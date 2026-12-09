@@ -102,6 +102,15 @@ describe("buildPublicDemoConfig", () => {
 		});
 	});
 
+	test.each([{}, { customDomain: HOST }])(
+		"%j: Bob's Workers AI binding is never in the public demo",
+		(inputs) => {
+			const text = renderPublicDemoConfig(buildPublicDemoConfig(inputs));
+			expect(buildPublicDemoConfig(inputs)).not.toHaveProperty("ai");
+			expect(text).not.toMatch(/"ai"|"AI"|workers.?ai/i);
+		},
+	);
+
 	test.each([{}, { customDomain: HOST }])("%j: no code, binding, variable or secret", (inputs) => {
 		const config: Record<string, unknown> = { ...buildPublicDemoConfig(inputs) };
 		for (const key of [

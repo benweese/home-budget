@@ -172,6 +172,7 @@ describe("routes any signed-in person may call", () => {
 			"PATCH /api/ledger/transactions/:id/private",
 			"POST /api/account/cards",
 			"POST /api/account/cards/remove",
+			"POST /api/bob",
 			"POST /api/entries",
 			"POST /api/entries/:id/undo",
 			"POST /api/envelope-editor",

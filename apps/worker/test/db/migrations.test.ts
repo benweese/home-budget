@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import {
 	ACCOUNT_ROLES,
 	ACTOR_KINDS,
+	BOB_CHANNELS,
 	CADENCE_KINDS,
 	ENTRY_SOURCES,
 	ENTRY_STATUSES,
@@ -79,6 +80,7 @@ describe("the migrations", () => {
 			["reconcile_runs", "mode", RUN_MODES],
 			["reconcile_runs", "outcome", RUN_OUTCOMES],
 			["audit_log", "actor_kind", ACTOR_KINDS],
+			["bob_asks", "channel", BOB_CHANNELS],
 		];
 		for (const [table, column, values] of checks) {
 			const list = values.map((v) => `'${v}'`).join(", ");
@@ -127,6 +129,7 @@ describe("the migrations", () => {
 			...history.map((n) => `${n}_no_delete`),
 			"audit_log_no_update",
 			"pull_log_no_update",
+			"bob_asks_no_update",
 			...history.filter((n) => !replaceable.includes(n)).map((n) => `${n}_no_replace`),
 			...idTables.map((n) => `${n}_id_fixed`),
 			"settings_key_fixed",
@@ -134,6 +137,6 @@ describe("the migrations", () => {
 			"envelope_weekly_amounts_weekly_only",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(15);
+		expect(history).toHaveLength(16);
 	});
 });

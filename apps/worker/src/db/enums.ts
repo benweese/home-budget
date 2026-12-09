@@ -6,6 +6,7 @@
 
 import type {
 	AccountRole,
+	BobChannel,
 	EntrySource,
 	EntryStatus,
 	EnvelopeKind,
@@ -33,6 +34,9 @@ export const SCHEDULE_UNITS = allOf<"week" | "month" | "year">()(["week", "month
 /** The movement kinds are fixed in code (core); the table holds only the words that match them. */
 export { MOVEMENT_KINDS };
 export type { MovementKind };
+
+/** Where a question to Bob came from (`bob_asks.channel`). */
+export const BOB_CHANNELS = allOf<BobChannel>()(["app", "discord"]);
 
 /** What a person can do in the app (release 1.0). A person with no role has no login (a child). */
 export const ROLES = ["admin", "member"] as const;

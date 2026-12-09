@@ -5,6 +5,7 @@
 
 import type { IsoDate } from "@home-budget/core";
 import type { BackupBucket, BackupDb } from "../backup/types.ts";
+import type { BobAi } from "../bob/ai.ts";
 import type { Db, Role } from "../db/index.ts";
 
 /**
@@ -39,6 +40,10 @@ export interface Bindings {
 	 * or an answer. Missing or not a Discord webhook address → nothing is posted, nothing else changes.
 	 */
 	readonly DISCORD_WEBHOOK_URL?: string | undefined;
+	/** Workers AI, bound as `AI` in the generated demo and production configs (never the public demo, never the local one: it needs a login to run). Missing → Bob answers only the suggested questions (`src/bob/`). */
+	readonly AI?: BobAi | undefined;
+	/** Optional: Bob's daily neuron cap as a plain whole number. Missing or odd → the default (`src/bob/neurons.ts`). */
+	readonly BOB_DAILY_NEURON_CAP?: string | undefined;
 }
 
 /** The signed-in person. */

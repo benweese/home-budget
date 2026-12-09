@@ -4,8 +4,9 @@ Bob is the in-app helper you can ask about the household's numbers, in the app a
 he looks numbers up and explains them. He never changes anything, never approves spending (for "can I spend $X" he
 reports what the app's own check says) and gives no tax, investing or retirement advice yet.
 
-This page is about the pure part, in `packages/core/src/bob/`. It holds no network call and no clock: the Worker
-injects the model, the snapshots and `now`. (The Worker route, the screen and the Discord side are built on top of it.)
+The first half of this page is about the pure part, in `packages/core/src/bob/`. It holds no network call and no clock: the
+Worker injects the model, the snapshots and `now`. [The Worker section](#the-worker-the-model-and-the-neuron-cap) says how that is
+done (`apps/worker/src/bob/`, the route, the daily cap). The screen and the Discord side are built on top of it.
 
 ## How an answer is made
 
@@ -99,3 +100,101 @@ and the types `BobAsker`, `BobAskInput`, `BobAnswer`, `BobModel`, `BobRun`, `Bob
 schemas (`bobAskBodySchema`, `bobAnswerSchema`) from `@home-budget/core/wire`. The model is
 `@cf/qwen/qwen3.8-27b`: set `reasoning_effort` to `low` (its default, `xhigh`, spends far more output tokens), and count
 a run's neurons from `modelCalls` and `usage` (a call without usage is unknown: count it at its worst case).
+
+## The Worker: the model, and the neuron cap
+
+`askBob(env, { asker, question, channel }, now)` in `apps/worker/src/bob/ask.ts` is the one entry point: the app's route and the
+Discord bot both call it. It **never throws** (anything unforeseen is an `unavailable` answer) and returns a `BobAnswer`:
+`answer`, `refused`, `unavailable`, or `resting` (with `resetsAt`, the start of the household's next day as an ISO instant).
+
+The order, cheapest first:
+
+1. **Check the question** (empty or over 500 characters is refused) and run core's **refusal check** (tax, investing,
+   retirement, orders to change Bob's rules). No model, no cost.
+2. **A suggested question** (a chip: the question equals a chip's words, ignoring case and spacing) is answered from facts with
+   `answerChip`: no model, **no cap use and no row**. It works with no `AI` bound and with the cap spent.
+3. **No model bound** (`env.AI` missing): free text is `unavailable`, in words that point at the suggestions.
+4. **The cap** and **the per-asker limit** (below): either one reached is a `resting` answer, with no model call.
+5. **Load the asker's data** the way the pages do (`loadHousehold`, `partnerSnapshotOf` / `dashboardSnapshotOf`, `privacyFor`), then
+   core's `answerQuestion` with the model.
+6. **Book what it cost** in `bob_asks` (best effort: a failed write never turns an answer into an error).
+
+### Who is asking
+
+The role comes from the database, never from the caller: a person row (not archived, with a role) gives that role; **an id with no
+row** (the shared Discord id `discord-household`, a child with no login, a stranger) is a **Member with no private envelopes of
+their own**, whatever role was passed in. So every private envelope is masked for them and nothing admin-only is offered. Core's tools
+look for the snapshot's viewer in its list of people, so for such an asker the Worker adds them to that list (as a Member) in the
+snapshot Bob reads; nothing else about the snapshot changes. The private envelopes are masked in the snapshot itself, so they are
+also not in what the model is given (a test reads the scripted model's messages for each asker).
+
+### The model
+
+`apps/worker/src/bob/ai.ts` is the only file that reads `env.AI` (a source test proves it). It wraps the binding as core's `BobModel`:
+`env.AI.run("@cf/qwen/qwen3.8-27b", { messages, max_tokens: 1000, reasoning_effort: "low", temperature: 0.2 })`, reads
+`choices[0].message.content` and `usage.prompt_tokens` / `completion_tokens` (the older `{ response }` shape too), and aborts a call
+after **20 seconds**. A reply with no text (a reasoning model that spent every token thinking) counts as a model failure, so core falls
+back to the tool's own words or says `unavailable`. Tests never call it: they pass a scripted model (`askBob`'s optional fourth
+argument, `{ model, timeoutMs }`, used only by tests) or a scripted `AI` binding.
+
+### The maths
+
+Workers AI bills **$0.011 per 1,000 neurons** and gives every account **10,000 neurons a day** free (the Workers Paid plan bills
+above that). For `@cf/qwen/qwen3.8-27b` Cloudflare's pricing page (checked 2026-12) says $0.45 per million input tokens and $3.20 per
+million output tokens, so:
+
+- input: 0.45 / 0.000011 = **40,909 neurons per million tokens** (0.041 a token)
+- output: 3.20 / 0.000011 = **290,909 neurons per million tokens** (0.291 a token)
+- a typical question is two calls, about 1,600 tokens in and 260 out: roughly **140 neurons**
+- a call with no token count in its reply is booked at its worst case: 4,000 tokens in and `max_tokens` (1,000) out = **455 neurons**
+
+Cached input is cheaper than the full price; counting it at the full price only overestimates, which is the safe side.
+
+### The limits
+
+| Limit               | Default | What it means                                                                                                                                        |
+| ------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Daily neuron cap    | 8,000   | 80% of the free 10,000: headroom for a call in flight when the cap is crossed. About 55 typical questions a day.                                     |
+| Questions per asker | 30      | Model-backed questions per person per household day, so one person can't use the household's allowance. About 4,200 neurons at 30 typical questions. |
+
+- **The day** is the household's calendar day (the `time_zone` Setting), not UTC's: the cap resets at the household's midnight,
+  and `resetsAt` is that instant in UTC. Workers AI's own free allowance resets at 00:00 UTC, so the two days don't line up; the
+  8,000 cap and the headroom absorb it, and the dashboard's number is the one to trust for the bill.
+- **The cap check** is `SUM(neurons)` of today's rows `>= cap` (so a cap of 500 rests at exactly 500 spent). It is checked before a
+  question and the question's own cost is booked after, so one question can take the day past the cap by its own cost; two at the
+  same moment can both pass. That is why the default sits below 10,000.
+- **`BOB_DAILY_NEURON_CAP`** (an optional plain variable) overrides the default. It must be a plain whole number from 0 to
+  1,000,000; anything else (blank, a sign, a decimal, `1e3`, a unit, a huge number) is ignored and the default stays. `0` switches
+  typed questions off for the day while the suggested questions keep working.
+- The shared Discord id is **one asker** with its own 30 a day (the household in the server shares it).
+- A resting answer comes with friendly words: "I'm resting for today ... the suggested questions still work, and I'll be back
+  tomorrow", or, for the per-asker limit, "You've asked me a lot of typed questions today, so I'm resting for you until tomorrow."
+
+### What is stored
+
+One row in **`bob_asks`** (migration 0019) per question that reached the model: an id, the household day, the moment, who asked
+(`person_id`, text with no foreign key so `discord-household` fits), the channel (`app` or `discord`), the neurons it cost and
+the number of model calls. **Never the question and never the answer.** The table is append-only (triggers refuse UPDATE, DELETE and
+a REPLACE over an existing id; nothing in the Worker upserts). Chips, refusals, resting answers and no-model answers write nothing.
+Nothing about a question or an answer is logged: no `console` call exists in Bob's code (a source test checks).
+
+### Turning Bob off
+
+- **Typed questions only:** unbind `AI` (remove the `ai` binding from the generated config, or delete the `AI` binding in the
+  dashboard) and deploy. Bob then answers only the suggested questions and says so. Or set `BOB_DAILY_NEURON_CAP` to `0`.
+- **Never on the public demo:** its config is assets only (a test proves `ai` is absent). The demo's own page answers chips from
+  the mock data and says free text needs the real app.
+- **Locally:** `wrangler.jsonc` has no `AI` binding (an `ai` binding makes `wrangler dev` and the Worker tests ask for a Cloudflare
+  login to start). Locally Bob answers the suggested questions only.
+
+### The route
+
+- `POST /api/bob` with `{ "question": "..." }` (Member and Admin) is a `BobAnswer`, always **200** (resting, refused and unavailable
+  too); a body that doesn't fit is 400, a body over 16 KB is 413. The asker is the signed-in person; the body names no one.
+- `GET /api/bob/chips` is `{ chips: [{ id, label }] }` for the asker's role (core's `bobChipsFor`), so the page and the demo offer
+  the same list. Asking a chip's `label` through `POST /api/bob` is the chip path above.
+
+### Asking from the Discord side
+
+Call `askBob(env, { asker: { id: "discord-household", name: "Household", role: "member" }, question, channel: "discord" }, new Date())`.
+It has no row in `people`, so it is a Member with no private envelopes, and everything private is masked.

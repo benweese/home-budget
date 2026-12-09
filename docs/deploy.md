@@ -23,6 +23,7 @@ of its own below.)
   Cron Trigger (`0 * * * *`, UTC) in both modes. The demo gets it too: it is the one place the backup and the restore drill
   run on a real bucket and database before production. It holds no
   secret: the backup's encryption key, `BACKUP_KEY`, is a Worker secret you set with `wrangler secret put` (step 5).
+  It also binds Workers AI as `AI` for Bob (see [Bob's model](#bobs-model-workers-ai) below).
 
 | Setting          | What it is                                                       | The generator refuses when                                                                                   |
 | ---------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -674,6 +675,29 @@ To remove a connection without replacing it, use Disconnect in Settings; it work
 **Running it locally.** Put a throwaway key in `apps/worker/.dev.vars` (git-ignored) as `SETTINGS_KEY=<value>`, never
 the real one. The tests use made-up keys of their own and never touch a network.
 
+## Bob's model (Workers AI)
+
+The generated demo and production configs bind **Workers AI** as `AI` (`"ai": { "binding": "AI" }`): that is how Bob answers
+typed questions (`@cf/qwen/qwen3.8-27b`, see [Bob](./bob.md)). There is no secret and no variable to set. What you need to know
+before you deploy it:
+
+- **It is a paid-plan feature past the free allowance.** Workers AI gives every account **10,000 neurons a day** free and bills
+  $0.011 per 1,000 neurons above that, which needs the **Workers Paid plan** (the $5 a month plan). Bob stops at **8,000 neurons a
+  day** on his own (a "resting" answer until the household's next midnight), so a normal month stays inside the free allowance.
+  The cap, the per-person limit and the maths are in [Bob](./bob.md#the-worker-the-model-and-the-neuron-cap).
+- **A different cap** is one plain variable: set `BOB_DAILY_NEURON_CAP` (a whole number of neurons) in the Worker's settings in the
+  Cloudflare dashboard. Anything that is not a plain whole number is ignored and the default stays. `0` switches typed questions
+  off while the suggested questions keep working. It is not in the generator on purpose: a config file shouldn't carry a number
+  that can cost money.
+- **To turn the model off**, remove the `ai` binding (delete the `AI` binding in the dashboard, or take the `ai` entry out of the
+  generated file and deploy). Bob then answers only the suggested questions, and says so for anything else. Nothing else changes.
+- **The local config has no `AI` binding** (`wrangler dev` and the tests would ask for a Cloudflare login to start). Locally Bob
+  answers the suggested questions only; the tests give him a scripted model and never call out.
+- **The public demo never has it:** its config is assets only (a test proves it).
+- **You deploy it yourself**, like everything else here: nothing in the repository or CI deploys, binds or bills anything.
+- **What it stores:** a count per typed question (the day, who, which channel, neurons, calls) in `bob_asks`; never the question
+  or the answer. Run the migration with the deploy as usual (`0019_bob_asks`).
+
 ## Send alerts to Discord (optional)
 
 The Worker can post job results and crash alerts to a Discord channel with the Worker secret `DISCORD_WEBHOOK_URL`. It is
@@ -735,7 +759,7 @@ that passes an allow-list.
 
 - **Checked by tests:** every refusal above; neither `AUTH_MODE` nor `NOW_OVERRIDE` can appear in a generated file;
   the fixed parts (assets, migrations folder, compatibility date and flags, the `DB` and `BACKUPS` bindings) match
-  `wrangler.jsonc`; the Cron Trigger is in both modes' generated files and not in `wrangler.jsonc`; no secret is in a
+  `wrangler.jsonc`; both deployed modes bind `AI` and the public demo never does; the Cron Trigger is in both modes' generated files and not in `wrangler.jsonc`; no secret is in a
   generated file; and a Worker with only the generated variables answers `/api/dev/*` with 404 (signed in or not) and
   refuses an `X-Now` header; every `/api/*` answer (errors included) has the security headers; a thrown database error
   is a plain 500.

@@ -14,6 +14,7 @@ import { ApiError } from "./errors.ts";
 import type { AppEnv } from "./env.ts";
 import { accountRoutes } from "./routes/account.ts";
 import { adminRoutes } from "./routes/admin.ts";
+import { bobRoutes } from "./routes/bob.ts";
 import { envelopeEditorRoutes } from "./routes/envelope-editor.ts";
 import { devJobRoutes, devRoutesOff } from "./routes/dev-jobs.ts";
 import { ledgerRoutes } from "./routes/ledger.ts";
@@ -47,6 +48,7 @@ export const api = new Hono<AppEnv>()
 	.use("*", authenticate, readClock)
 	.route("/", readRoutes)
 	.route("/", pageRoutes)
+	.route("/", bobRoutes)
 	.route("/", ledgerRoutes)
 	.route("/", envelopeEditorRoutes)
 	.route("/", accountRoutes)
