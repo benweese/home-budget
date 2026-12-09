@@ -38,14 +38,68 @@ const ENVELOPES = /\b(?:envelopes?|left|remaining|budget|groceries|shopping|eati
 const isWordChar = (char: string | undefined): boolean => char !== undefined && /[\p{L}\p{N}]/u.test(char);
 
 /** Whether `name` stands in `text` as whole words, any case. */
-function mentions(text: string, name: string): boolean {
+export function bobMentions(text: string, name: string): boolean {
 	const haystack = text.toLowerCase();
 	const needle = name.toLowerCase();
 	if (needle === "") return false;
 	for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + 1)) {
-		if (!isWordChar(haystack.at(at - 1)) && !isWordChar(haystack.at(at + needle.length))) return true;
+		// At the very start there is no character before (`.at(-1)` would be the last one).
+		const before = at === 0 ? undefined : haystack.at(at - 1);
+		if (!isWordChar(before) && !isWordChar(haystack.at(at + needle.length))) return true;
 	}
 	return false;
+}
+
+const MONTHS = [
+	"january",
+	"february",
+	"march",
+	"april",
+	"may",
+	"june",
+	"july",
+	"august",
+	"september",
+	"october",
+	"november",
+	"december",
+];
+// Each month by its three letters or in full ("Dec", "December"); September also as "Sept".
+const MONTH_WORD = MONTHS.map((m) => `${m.slice(0, 3)}(?:${m.slice(3)})?`)
+	.join("|")
+	.replace("sep(?:tember)?", "sep(?:t(?:ember)?)?");
+/** "Dec 5", "December 5th", "Dec. 5". */
+// eslint-disable-next-line security/detect-non-literal-regexp -- built from this file's own constants
+const MONTH_THEN_DAY = new RegExp(String.raw`\b(${MONTH_WORD})\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b`, "gi");
+/** "5 Dec", "5th of December". */
+// eslint-disable-next-line security/detect-non-literal-regexp -- built from this file's own constants
+const DAY_THEN_MONTH = new RegExp(
+	String.raw`\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(${MONTH_WORD})\b`,
+	"gi",
+);
+/** "12/5" (month first, as the app's household writes it). */
+const SLASH_DATE = /\b(\d{1,2})\/(\d{1,2})\b/g;
+
+/**
+ * Whether a question says the day a spend check was asked for: "today", "tomorrow", or a date written as it is (an ISO date,
+ * "Dec 5", "5th of December", "12/5"). A model may choose a day only if the question gave it.
+ */
+export function bobQuestionSaysDay(question: string, date: string): boolean {
+	if (date === "today") return /\btoday\b/i.test(question);
+	if (date === "tomorrow") return /\btomorrow\b/i.test(question);
+	if (question.includes(date)) return true;
+	const [, month, day] = /^\d{4}-(\d{2})-(\d{2})$/.exec(date) ?? [];
+	if (month === undefined || day === undefined) return false;
+	/** A month and a day as one comparable key: "12-5". */
+	const key = (m: number | string, d: number | string | undefined): string =>
+		`${String(Number(m))}-${String(Number(d))}`;
+	const monthNumber = (word: string | undefined): number =>
+		MONTHS.findIndex((m) => m.startsWith((word ?? "").toLowerCase().slice(0, 3))) + 1;
+	const reads: string[] = [];
+	for (const m of question.matchAll(MONTH_THEN_DAY)) reads.push(key(monthNumber(m[1]), m[2]));
+	for (const m of question.matchAll(DAY_THEN_MONTH)) reads.push(key(monthNumber(m[2]), m[1]));
+	for (const m of question.matchAll(SLASH_DATE)) reads.push(key(m[1] ?? "", m[2]));
+	return reads.includes(key(month, day));
 }
 
 /**
@@ -67,7 +121,7 @@ function pick(question: string, envelopeNames: readonly string[]): BobToolCall |
 	const amounts = bobQuestionAmounts(question);
 	const [amount] = amounts;
 	if (amounts.length === 1 && amount !== undefined && SPEND.test(question)) {
-		const named = envelopeNames.find((name) => mentions(question, name));
+		const named = envelopeNames.find((name) => bobMentions(question, name));
 		return {
 			tool: "can_i_spend",
 			amountCents: amount,

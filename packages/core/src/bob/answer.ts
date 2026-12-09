@@ -14,13 +14,15 @@
  */
 
 import { dateInZone } from "../dates.ts";
+import type { PartnerSnapshot } from "../partner.ts";
 import { factsAnswer } from "./facts.ts";
-import { bobQuestionAmounts, guessToolCall } from "./guess.ts";
+import { envelopeNameFor } from "../envelopes.ts";
+import { bobMentions, bobQuestionAmounts, bobQuestionSaysDay, guessToolCall } from "./guess.ts";
 import { BOB_NO_NUMBERS_WORDS } from "./chips.ts";
 import { buildPrompts, explainPrompt, parseToolCall, bobStripThinking } from "./prompts.ts";
 import { refusalFor } from "./refuse.ts";
 import { bobToolSpec, bobToolsForRole } from "./specs.ts";
-import { runBobTool } from "./tools.ts";
+import { bobVerifiedAsker, runBobTool } from "./tools.ts";
 import { validateAnswer } from "./validate.ts";
 import {
 	BOB_QUESTION_MAX,
@@ -147,6 +149,26 @@ async function load<T>(get: (() => T | Promise<T>) | undefined): Promise<T | und
 	}
 }
 
+/** Why a spend check isn't about what the question says, or nothing when it is (or the call isn't a spend check). */
+function spendProblem(call: BobToolCall, question: string, partner: PartnerSnapshot): string | undefined {
+	if (call.tool !== "can_i_spend") return undefined;
+	if (!bobQuestionAmounts(question).includes(call.amountCents)) return "amount-not-in-question";
+	if (call.envelope !== undefined && !envelopeInQuestion(call.envelope, question, partner)) {
+		return "envelope-not-in-question";
+	}
+	if (call.date !== undefined && !bobQuestionSaysDay(question, call.date)) return "date-not-in-question";
+	return undefined;
+}
+
+/** Whether the question names the envelope the call picked: by what was picked, or (for an id) by the name the asker sees. */
+function envelopeInQuestion(picked: string, question: string, partner: PartnerSnapshot): boolean {
+	if (bobMentions(question, picked)) return true;
+	const envelope = partner.ledger.envelopes.find((e) => e.id === picked);
+	if (envelope === undefined) return false;
+	const name = envelopeNameFor(envelope, partner.viewerId);
+	return name !== undefined && bobMentions(question, name);
+}
+
 /** The snapshots a call reads, loaded now. `partner` is already in hand. */
 async function snapshotsFor(
 	call: BobToolCall,
@@ -187,7 +209,7 @@ export async function answerQuestion(input: BobQuestionInput): Promise<BobRun> {
 }
 
 async function answerWith(input: BobQuestionInput, tally: Tally): Promise<BobRun> {
-	const { asker, snapshotFor, now, model } = input;
+	const { snapshotFor, now, model } = input;
 	const question = input.question.replace(/\s+/g, " ").trim();
 	if (question === "") return run(tally, { kind: "refused", text: BOB_EMPTY_QUESTION_WORDS }, "rules");
 	if (question.length > BOB_QUESTION_MAX) {
@@ -203,6 +225,8 @@ async function answerWith(input: BobQuestionInput, tally: Tally): Promise<BobRun
 			detail: "no-data",
 		});
 	}
+	// What the asker may do is what the snapshot's own people say, never just the asker's word.
+	const asker = bobVerifiedAsker(input.asker, partner);
 	let today: string | undefined;
 	try {
 		today = dateInZone(now, partner.timeZone);
@@ -220,13 +244,13 @@ async function answerWith(input: BobQuestionInput, tally: Tally): Promise<BobRun
 	} else {
 		const parsed = parseToolCall(picked, asker.role);
 		if (parsed.ok) {
-			// The model may not make up an amount: a spend check takes only one the question itself wrote.
-			const amountOk =
-				parsed.call.tool !== "can_i_spend" || bobQuestionAmounts(question).includes(parsed.call.amountCents);
-			if (amountOk) call = parsed.call;
+			// The model may not make up what a spend check is about: it takes the amount, the envelope and the day only
+			// when the question itself gave them.
+			const problem = spendProblem(parsed.call, question, partner);
+			if (problem === undefined) call = parsed.call;
 			else {
 				fallback = "bad-tool-call";
-				detail = "amount-not-in-question";
+				detail = problem;
 			}
 		} else if (parsed.reason === "not-allowed") {
 			return run(tally, { kind: "refused", text: bobNotForYouWords(asker.role) }, "rules", {
