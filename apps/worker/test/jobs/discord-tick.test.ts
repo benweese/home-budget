@@ -38,10 +38,12 @@ describe("the hourly trigger and the Discord channel", () => {
 		expect(spy).not.toHaveBeenCalled();
 	});
 
-	test("a tick that ran real jobs posts ONE message to the webhook, with counts and codes only", async () => {
+	test("a tick that ran real jobs posts ONE notice to the webhook, with counts and codes only (then the morning brief, its own message)", async () => {
 		const spy = posts().mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })));
 		await tick("2027-03-11T14:00:00Z", { ...localBindings(), DISCORD_WEBHOOK_URL: HOOK });
-		expect(spy).toHaveBeenCalledTimes(1);
+		// 09:00 household time: the day's brief has not gone yet, so it follows the notice.
+		expect(spy).toHaveBeenCalledTimes(2);
+		expect(contentOf(spy, 1)).toMatch(/^Good morning\. Today is /);
 		expect(spy.mock.calls[0]?.[0]).toBe(HOOK);
 		const content = contentOf(spy);
 		expect(content).toMatch(/^ℹ️ /);
@@ -52,8 +54,10 @@ describe("the hourly trigger and the Discord channel", () => {
 	});
 
 	test("a tick with nothing due posts nothing", async () => {
-		await tick("2027-03-12T14:00:00Z", { ...localBindings(), DISCORD_WEBHOOK_URL: HOOK });
+		// (The first tick runs the jobs and posts the day's brief; the second finds nothing to say.)
 		const spy = posts().mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })));
+		await tick("2027-03-12T14:00:00Z", { ...localBindings(), DISCORD_WEBHOOK_URL: HOOK });
+		spy.mockClear();
 		await tick("2027-03-12T14:30:00Z", { ...localBindings(), DISCORD_WEBHOOK_URL: HOOK });
 		expect(spy).not.toHaveBeenCalled();
 	});

@@ -88,6 +88,56 @@ A fund that has been spent from shows what savings owes checking as a minus ("Ow
 If the numbers can't be read (the database failed), the reply is one private line, "I couldn't read the numbers just now.",
 with no detail.
 
+## The morning brief
+
+Once a day, Budget Bob also posts **one message on its own** to the server's channel, with no command: the day's numbers, so
+the first look at the day doesn't need a question. It uses the same webhook as the alerts
+([Discord alerts](./ops-runbook#discord-alerts-optional), ADR 0024), so there is nothing new to set up: **it is on whenever
+`DISCORD_WEBHOOK_URL` is set** and off without it. There is no setting for it, and no direct message: it goes to the channel,
+where only you and your partner are.
+
+It is the same Member's view as the commands: a private envelope shows only as "Private" with its amounts, and nothing
+admin-only is in it. Unlike the older job notices (counts and words only), **this message has real amounts**, because you asked
+for it and the server is private.
+
+**What it says** (a section with nothing to say is left out; with nothing at all but the balance, that line alone):
+
+- The checking balance today and when the bank last updated.
+- The app's own "Numbers may be out of date" line, when the Partner page would show it.
+- "Heads up", when the forecast dips under the cushion: the app's own sentence, and the lowest day.
+- The bills and paychecks due **today and in the next three days**, with their names and amounts (a recurring item, or an
+  entry still marked Planned; a charge that already happened isn't "due").
+- The envelopes that are over their amount.
+- The funds that owe checking.
+
+Example (the made-up Addams household, on a morning with something to say):
+
+```text
+Good morning. Today is Thu, Dec 3.
+Checking today: $4,395.00. Updated today, 9:00 AM.
+Heads up: Never below zero through Tue, Mar 2. It dips under the $500.00 cushion on 2 days. Lowest is $483.38 on Mon, Dec 7.
+Coming up through Sun, Dec 6:
+• Fri, Dec 4: Gomez's dividends $3,100.00 (paycheck)
+• Fri, Dec 4: Mortgage set-aside −$725.00
+• Sat, Dec 5: Thing's manicure −$35.00
+• Sun, Dec 6: Pugsley's allowance −$10.00
+Envelopes over their amount:
+• Groceries: −$72.40 left (over its amount, of $245.00)
+Funds that owe checking:
+• Uncle Fester's gift: Started with $250.00, $210.00 left, Owed to checking −$40.00.
+```
+
+**When.** At the first hourly tick at or after **07:00 household time**, once per day (the household's own clock, so a
+clock change moves it with the day). It is remembered by a line in the audit log (`daily-brief@<date>`), written only after
+Discord took the message. If Discord says no, or the bank hasn't reported checking yet, nothing is remembered and the next hourly tick that morning tries again. **From
+noon it is given up for the day**, and tomorrow starts fresh. A tick that has a failed job reports the failure first and leaves
+the brief to the next tick. The message is kept under 1800 characters (a long list ends "…and N more"), mentions nobody and
+never has the webhook address in it.
+
+**See it without sending it.** `npm run discord:brief:preview -w @home-budget/worker` prints what the brief would say for the
+household in your local database (after `npm run db:reset:local -w @home-budget/worker`), and sends nothing; add a moment
+(`-- 2026-12-03T15:00:00Z`) to see another day. It never reads the webhook.
+
 ## How it works, in plain words
 
 - **Discord calls the app, not the other way round.** When someone uses `/bob`, Discord sends a signed web request to one
@@ -277,6 +327,11 @@ hold it, so nothing else changes.
   (which envelope was meant). Their figures and words are core's (`partnerHome`, `partnerCheck`, `dashboardHome`,
   `envelopesPage`); a test checks the Discord numbers equal the Partner snapshot's, and another that a private envelope's
   name, tag and id never appear in any reply.
+- The morning brief: `src/discord/brief.ts` (`briefText` is pure and tested: it reads the same snapshots as the commands, core's
+  `dashboardHome` and `envelopesPage` give every figure and sentence, and the due list is the lines of core's own forecast for
+  the next days; `loadBrief` loads them and never throws) and `src/jobs/brief.ts` (`postDailyBrief`: the time-of-day gate,
+  the once-a-day audit line, the post through `sendText`). `scheduled.ts` hands it the webhook address (it is the only reader of
+  the secret). Tests: `test/discord/brief.test.ts`, `test/jobs/daily-brief.test.ts`; the posts are always to a stubbed `fetch`.
 - To add a command: add it to `definitions.ts` (with its `/help` line) and a handler in `commands.ts` (a test checks they
   match), then run `discord:register`. Every command is read-only and answers the Member's view.
 - Tests sign requests with a key pair made in the test: no real key, token or id is anywhere in the repository.

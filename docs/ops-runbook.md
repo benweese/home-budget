@@ -275,11 +275,15 @@ Discord. Nothing is sent until you set the secret, and the app, the demo and the
   missed pull, with "N pulls in a row" when several went by; it rides in the tick's message when one is sent anyway). If the hourly
   trigger itself has stopped, nothing in the Worker can say so: point an uptime monitor at `GET /api/health?check=pull` (it answers 503
   while a pull is overdue; the route is behind Cloudflare Access like the rest, so the monitor needs an Access service token). See `docs/hourly-jobs.md`.
+- **A morning brief**, once a day from 07:00 household time (see [The morning brief](./discord-bot#the-morning-brief)): the
+  balance, anything due in the next three days, and the envelopes and funds that need a look. Unlike the lines above it holds
+  **real amounts** (your call, for a private server) and has no mark in front. It uses this same webhook: nothing more to set up,
+  and removing the secret turns it off too.
 - A Setting whose value the app can't read (the key only, never the value), once a day.
 - A tick that broke before it could run anything: "The hourly tick itself failed (Error), so no job ran this hour."
 - A crashed request: "A request crashed: GET /api/entries/:id/note (Error)" (the route pattern, never the real address), at most once every ten minutes per server instance.
 
-**What is never sent:** an amount, a name, a note, bank text, an id, a token, a key or the webhook itself. Only job names,
+**What is never sent (in the notices above; the morning brief is the one message that carries amounts):** an amount, a name, a note, bank text, an id, a token, a key or the webhook itself. Only job names,
 codes and counts (a backup line has table, row and byte counts), and the app's own plain sentences ("The last backup is over 25 hours old."). The message also cannot
 mention anyone (`@everyone` is just text). This is on purpose: Discord is a third party, and the plan keeps personal data out
 of logs and chats. There is no household chat through it: the plan has no messaging feature (Signal or iMessage), and

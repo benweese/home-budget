@@ -165,6 +165,23 @@ hours and the last pull that worked, it lists the pull slots that have come and 
   trigger outage short enough that the catch-up pull covers it (the data is fresh again, so nothing is overdue). Switching `off` to
   `dry-run` or `live` when the pull hours are more than six hours apart can raise one alert for a slot the dispatcher won't replay.
 
+## The morning brief
+
+The same hourly tick also posts **one daily message** to the Discord channel (`apps/worker/src/jobs/brief.ts`, text in
+`src/discord/brief.ts`; what it says is in [The Discord bot](./discord-bot#the-morning-brief)). It is not a job in the
+dispatcher's table (no hour in Settings, no `JobKind`): it is a slot of its own, **stateless like the pull slots**.
+
+- **When:** the first tick at or after 07:00 household time and before 12:00, once per local day. A tick before 07:00 does nothing; from 12:00
+  on the day is given up.
+- **Remembered by an audit line** `daily-brief@<local date>` (table `scheduled_job`, action `alert`), the way the overdue alert's
+  `pull-overdue@<slot>` is: written only after Discord took the post. No line = it goes again at the next tick (so a Discord
+  outage, or a bank that hasn't reported checking, retries each hour until noon). No migration (the audit log takes any record id) and
+  no Setting: it is on whenever `DISCORD_WEBHOOK_URL` is set, and without it the tick does not even read for it.
+- **Runs last:** after the jobs and the tick's own notice, and only when no job failed (a failure is thrown at once; the brief is
+  never what delays it, and the next tick makes it). It never throws and never changes what the tick did. Two ticks at the very same moment
+  could both post it (the line is written after, by design, like the overdue alert): a known limit.
+- It does not touch `lastRuns`: `daily-brief@…` is not a job's `<job>@<slot>` line. The health check's "first job line" can be any line in the table, as before.
+
 ## Trying it locally
 
 With the local server running, an Admin can run one tick at any moment. The Worker's notes show how to print a ready `curl` with `npm run dev:token -- gomez --curl /api/dev/run-jobs`; send it as a

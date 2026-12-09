@@ -129,7 +129,7 @@ export const spend: Handler = guarded(async ({ env, now, options }) => {
 // ---------------------------------------------------------------------------------------------------------------
 // /envelopes
 
-function envelopeLine(card: EnvelopeCard): string {
+export function envelopeLine(card: EnvelopeCard): string {
 	const notes = [
 		...(card.status === "over" ? ["over its amount"] : []),
 		card.small,
@@ -161,7 +161,7 @@ export const NO_FUNDS = "There are no funds right now.";
 /** The parts of a fund's row the reply says, in the Envelopes page's own words. */
 const FUND_FACTS = ["Started with", "Left", "Owed to checking", "Checking is ahead by"];
 
-function fundLine(row: EnvelopeRowView): string {
+export function fundLine(row: EnvelopeRowView): string {
 	const facts = row.facts
 		.filter((f) => FUND_FACTS.includes(f.term))
 		.map((f) => (f.term === "Left" ? f.text : `${f.term} ${f.text}`));
