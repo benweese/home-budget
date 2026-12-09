@@ -207,14 +207,11 @@ const NEW_CARD = { last4: "5555", owner: "alex" } as const;
 /** Every state, in the order the gallery shows them: a caption and the page in that state. */
 export const cardsStates = (): readonly (readonly [string, ComponentChildren])[] =>
 	// Every caption starts with the page's name: a landmark's name is its caption plus its heading, and the Aliases states have
-	// "The list" and more of the same words.
-	cardsStatesNamed().map(([title, node]) => [`Cards page: ${title}`, node]);
-
-const cardsStatesNamed = (): readonly (readonly [string, ComponentChildren])[] =>
-	cardsStatesRaw().map((state): readonly [string, ComponentChildren] => [
-		state[0],
-		/\btable\b|56rem/.test(state[0]) ? scrolled(state[0], state[1]) : state[1],
-	]);
+	// "The list" and more of the same words. The sideways-scrolling region of a wide state is named by the whole caption too.
+	cardsStatesRaw().map(([title, node]): readonly [string, ComponentChildren] => {
+		const caption = `Cards page: ${title}`;
+		return [caption, /\btable\b|56rem/.test(title) ? scrolled(caption, node) : node];
+	});
 
 const cardsStatesRaw = (): readonly (readonly [string, ComponentChildren])[] => [
 	["The list", view(LIST)],

@@ -301,10 +301,12 @@ const scrolled = (caption: string, shown: ComponentChildren): ComponentChildren 
 
 /** Every state, in the order the gallery shows them: a caption and the page in that state. */
 export const envelopeEditorStates = (): readonly (readonly [string, ComponentChildren])[] =>
-	envelopeEditorStatesRaw().map((state): readonly [string, ComponentChildren] => [
-		state[0],
-		/\btable\b|56rem/.test(state[0]) ? scrolled(state[0], state[1]) : state[1],
-	]);
+	// Every caption starts with the page's name, so a landmark's name (the caption, which names the sideways-scrolling region of a
+	// wide state too) never repeats the Aliases or Cards states' "The list as a table (from 56rem)".
+	envelopeEditorStatesRaw().map(([title, node]): readonly [string, ComponentChildren] => {
+		const caption = `Envelopes page: ${title}`;
+		return [caption, /\btable\b|56rem/.test(title) ? scrolled(caption, node) : node];
+	});
 
 const envelopeEditorStatesRaw = (): readonly (readonly [string, ComponentChildren])[] => [
 	["The list as compact rows", view(MAIN)],

@@ -37,6 +37,29 @@ test("every named landmark on the gallery has its own name (axe: landmark-unique
 	expect(names.some((n) => n.includes("Needs you Items waiting, every kind"))).toBe(true);
 });
 
+test("no two landmarks of one kind on the gallery share a name, whether the name comes from a label or a heading (axe: landmark-unique)", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
+	// A wide state sits in a labelled, sideways-scrolling region (`aria-label`), so the labels count too, not only headings.
+	const kind = (el: Element): string => {
+		const role = el.getAttribute("role") ?? (el.tagName === "SECTION" ? "region" : el.tagName.toLowerCase());
+		return role === "nav" ? "navigation" : role;
+	};
+	const named = [...root.querySelectorAll("[aria-label], [aria-labelledby]")].filter((el) =>
+		["region", "form", "navigation", "complementary", "search"].includes(kind(el)),
+	);
+	expect(named.length).toBeGreaterThan(100);
+	const seen = new Set<string>();
+	for (const el of named) {
+		const name = el.hasAttribute("aria-labelledby")
+			? nameOf(el, document)
+			: (el.getAttribute("aria-label") ?? "");
+		const key = `${kind(el)}:${name}`;
+		expect(seen.has(key), `two landmarks are named "${key}"`).toBe(false);
+		seen.add(key);
+	}
+});
+
 test("every id on the gallery is used once (the repeated views must not share ids)", async () => {
 	const root = mount(<Gallery />);
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
