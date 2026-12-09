@@ -104,31 +104,3 @@ describe("the Lynx Ledger phone bar", () => {
 		expect(rules(css, ".ledger-lowest-part")).toContain("white-space: nowrap");
 	});
 });
-
-// The second pair of day buttons under the days (the real measurements are in `components/LedgerBottomBar.test.tsx`).
-describe("the Lynx Ledger bottom day buttons", () => {
-	it("are two equal columns that stack when the bar is too narrow, asked of the bar in rem (so large text counts)", () => {
-		const day = rules(css, ".ledger-bottom-day");
-		expect(day).toContain("display: grid");
-		expect(day).toContain("grid-template-columns: repeat(2, minmax(0, 1fr))");
-		expect(rules(css, ".ledger-bottom-nav")).toContain("container: ledger-bottom-nav / inline-size");
-		const query = /@container ledger-bottom-nav \(max-width: ([\d.]+)rem\)\s*\{([\s\S]*?\})\s*\}/.exec(css);
-		expect(query).not.toBeNull();
-		expect(Number(query?.[1])).toBeGreaterThanOrEqual(19.5);
-		expect(query?.[2]).toContain("grid-template-columns: minmax(0, 1fr)");
-	});
-
-	it("show the one-day pair on a phone and the five-day pair from 60rem, one at a time, in rem", () => {
-		const from60 = mediaWith("(min-width: 60rem)", ".ledger-bottom-week");
-		expect(from60).not.toBe("");
-		expect(rules(css, ".ledger-bottom-week")).toContain("display: none");
-		expect(rules(from60, ".ledger-bottom-day")).toContain("display: none");
-		expect(rules(from60, ".ledger-bottom-week")).toContain("display: grid");
-		expect(css).not.toMatch(/\.ledger-bottom[^{]*\{[^}]*px/);
-	});
-
-	it("keeps each button's words whole and the reason under it inside the column", () => {
-		expect(rules(css, ".ledger-bottom-nav .hb-button")).toContain("overflow-wrap: break-word");
-		expect(rules(css, ".ledger-bottom-nav .hb-button-wrap")).toContain("min-width: 0");
-	});
-});

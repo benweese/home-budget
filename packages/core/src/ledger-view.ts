@@ -239,18 +239,6 @@ export interface LedgerNavButton {
 	readonly reason?: string;
 }
 
-/**
- * The words on the second pair of day buttons, under the days. They stay the same wherever the day is (the top bar's say
- * "Yesterday" and "Tomorrow" on today), and a phone's pair moves one day, a wide screen's the five on show, as the top bar's
- * Day before / Day after and Last week / Next week do (they use the same buttons, only these words).
- */
-export const LEDGER_BOTTOM_NAV_WORDS = {
-	previousDay: "Previous day",
-	nextDay: "Next day",
-	previousDays: `Previous ${String(LEDGER_COLUMNS)} days`,
-	nextDays: `Next ${String(LEDGER_COLUMNS)} days`,
-} as const;
-
 export interface LedgerNav {
 	/** "Fri Nov 27 to Thu Dec 3": the five columns on show. */
 	readonly rangeText: string;
