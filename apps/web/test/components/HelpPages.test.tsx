@@ -522,3 +522,96 @@ test("loadRole reads who is looking from the session alone: it answers when the 
 	// No session either: it fails, and the page then assumes nobody.
 	await expect(loadRole(() => Promise.reject(new Error("offline")))).rejects.toThrow("offline");
 });
+
+test("Help: a 'Jump to' list names every section, and each link goes to its own heading", async () => {
+	const root = mount(<HelpPage {...props()} />);
+	await loaded();
+	const nav = page.getByRole("navigation", { name: "Jump to" });
+	await expect.element(nav).toBeVisible();
+	const links = [...root.querySelectorAll<HTMLAnchorElement>(".hb-section-index a")];
+	expect(links.map((a) => a.textContent)).toEqual([
+		"Answers",
+		"Buttons",
+		"Old numbers",
+		"Notes",
+		"Who to ask",
+		"Limits",
+		"If it breaks",
+	]);
+	const headingsOfRegions = [...root.querySelectorAll("section.help-section h2, section.help-breaks h2")];
+	expect(links).toHaveLength(headingsOfRegions.length);
+	links.forEach((link, index) => {
+		const target = root.querySelector(link.getAttribute("href") ?? "#none");
+		expect(target, link.textContent).toBe(headingsOfRegions[index]);
+	});
+	// The list comes right after the intro and before the first section, so it is the first thing Tab meets after the menu.
+	const order = [...root.querySelectorAll(".help-intro, .hb-section-index, section")];
+	expect(order[0]?.className).toBe("help-intro");
+	expect(order[1]?.className).toContain("hb-section-index");
+});
+
+test("Help: pressing a Jump to link puts focus on that section's heading and brings it into view", async () => {
+	await page.viewport(402, 800);
+	const root = mount(<HelpPage {...props()} />);
+	await loaded();
+	await page.getByRole("link", { name: "If it breaks" }).click();
+	const heading = root.querySelector<HTMLElement>("section.help-breaks h2");
+	expect(document.activeElement).toBe(heading);
+	expect(heading?.getAttribute("tabindex")).toBe("-1");
+	const box = heading?.getBoundingClientRect();
+	expect(box?.top ?? -1).toBeGreaterThanOrEqual(0);
+	expect(box?.bottom ?? 9999).toBeLessThanOrEqual(800);
+	expect(location.hash).toBe("");
+});
+
+test("Help: the Jump to links are a wrapping row of 44px targets at every width, never a sideways scroll", async () => {
+	for (const [width, scale] of [
+		[1280, 1],
+		[402, 1],
+		[320, 1],
+		[320, 3],
+	] as const) {
+		await page.viewport(width, 800);
+		document.documentElement.style.fontSize = `${String(16 * scale)}px`;
+		const root = mount(<HelpPage {...props()} />);
+		try {
+			await loaded();
+			const nav = root.querySelector<HTMLElement>(".hb-section-index");
+			expect(nav, `${String(width)}px at ${String(scale)}x`).not.toBeNull();
+			for (const link of root.querySelectorAll(".hb-section-index a")) {
+				const box = link.getBoundingClientRect();
+				expect(box.height).toBeGreaterThanOrEqual(44);
+				expect(box.right, link.textContent).toBeLessThanOrEqual(document.documentElement.clientWidth + 0.5);
+			}
+			expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+				document.documentElement.clientWidth + 1,
+			);
+			// A row, not a column, even on a wide screen: the page is one narrow column and seven stacked links would push the text down.
+			const tops = new Set(
+				[...root.querySelectorAll(".hb-section-index a")].map((a) =>
+					Math.round(a.getBoundingClientRect().top),
+				),
+			);
+			if (width >= 402 && scale === 1) expect(tops.size).toBeLessThan(5);
+		} finally {
+			document.documentElement.style.fontSize = "";
+			root.remove();
+		}
+	}
+});
+
+test("Help: with forced colours the Jump to links keep their words and 44px boxes", async () => {
+	await page.viewport(402, 800);
+	await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
+	const root = mount(<HelpPage {...props()} />);
+	await loaded();
+	const links = [...root.querySelectorAll(".hb-section-index a")];
+	expect(links).toHaveLength(7);
+	for (const link of links) expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+});
+
+test("Emergency: it is short, so it has no Jump to list", async () => {
+	mount(<EmergencyPage {...props()} />);
+	await loaded();
+	await expect.element(page.getByRole("navigation", { name: "Jump to" })).not.toBeInTheDocument();
+});

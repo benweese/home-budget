@@ -53,8 +53,11 @@
 }
 .help-breaks h2 {
 	display: flex;
+	/* At 300% text the alert icon and the words don't fit side by side at 320px: the words drop under the icon (never sideways). */
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--hb-space-2);
+	overflow-wrap: anywhere;
 }
 /* The answer cards inside "What each answer means": a little air between them, their own heading size. */
 .help-section .hb-answer {

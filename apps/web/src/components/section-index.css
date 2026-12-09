@@ -27,13 +27,13 @@
 	overflow-wrap: anywhere;
 }
 @media (min-width: 56rem) {
-	/* Not sticky: a pinned column taller than a zoomed window would hide its last links. */
-	.hb-section-index ul {
+	/* Not sticky: a pinned column taller than a zoomed window would hide its last links. `--row` keeps the phone's row. */
+	.hb-section-index:not(.hb-section-index--row) ul {
 		display: grid;
 		gap: 0;
 		border-inline-start: 2px solid var(--hb-color-border);
 	}
-	.hb-section-index a {
+	.hb-section-index:not(.hb-section-index--row) a {
 		padding-inline: var(--hb-space-3);
 		width: 100%;
 	}

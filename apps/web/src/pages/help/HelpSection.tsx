@@ -7,16 +7,20 @@ export function HelpSection({
 	children,
 	className = "help-section",
 	icon,
+	headingId,
 }: {
 	title: string;
 	children: ComponentChildren;
 	className?: string;
 	icon?: ComponentChildren;
+	/** The heading's id, when a "Jump to" link points at it; the heading then takes focus (tabindex -1) when the link is pressed. */
+	headingId?: string | undefined;
 }) {
-	const id = useId();
+	const made = useId();
+	const id = headingId ?? made;
 	return (
 		<section class={`card ${className}`} aria-labelledby={id}>
-			<h2 id={id}>
+			<h2 id={id} tabIndex={headingId === undefined ? undefined : -1}>
 				{icon}
 				{title}
 			</h2>
