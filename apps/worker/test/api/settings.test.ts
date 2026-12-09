@@ -544,6 +544,7 @@ describe("the catalog matches what the app reads", () => {
 		expect(optional).toEqual(
 			[
 				SETTING_KEYS.setAside,
+				SETTING_KEYS.mortgageMonthly,
 				SETTING_KEYS.sanityCap,
 				SETTING_KEYS.adminPhone,
 				SETTING_KEYS.familyLenderName,

@@ -147,3 +147,19 @@ describe("a set-aside that changes in Settings", () => {
 		for (const line of lines) expect(line.amountCents).toBe(-80_000);
 	});
 });
+
+describe("a monthly mortgage amount in Settings", () => {
+	test("puts a Mortgage to trust transfer on each paycheck and drops the set-aside item's own lines", async () => {
+		await sql(
+			`INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('mortgage_monthly', '2026-01-01', '145000', 'Mortgage per month', '')`,
+		);
+		const res = await gomez.api.forecast.$get({ query: {} });
+		const lines = ok(res, await res.json()).days.flatMap((day) =>
+			day.lines.flatMap((line) => (line.kind === "recurring" ? [{ date: day.date, ...line }] : [])),
+		);
+		const transfers = lines.filter((line) => line.label === "Mortgage to trust");
+		expect(transfers.length).toBeGreaterThan(0);
+		for (const line of transfers) expect(line.amountCents).toBeLessThan(0);
+		expect(lines.some((line) => line.label === "Mortgage set-aside")).toBe(false);
+	});
+});

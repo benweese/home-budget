@@ -27,7 +27,7 @@ private: only the two adults are in it, so there is no one to keep apart.
   the dollars typed after `/spend`. `/spend` checks only: it never offers or does an Add it or a pull.
 - **Real amounts may appear** in replies, which are public in the channel (the server is private). Errors and refusals that
   can be known before Discord is answered are private to the asker. Every reply sets `allowed_mentions: { parse: [] }`.
-- **Private envelopes are left out of Discord altogether** (`/envelopes` and the morning brief list none, not even as "Private" with its amounts), decided by the household after the first build showed them; they can't be named or picked in `/spend` either.
+- **Private envelopes and bills show their amounts but never their names** (the household's final rule, 2026-12-09, after two changes of mind the same day). `/envelopes` and the brief list another person's private envelope as "Private" with its amounts, and it can't be named or picked in `/spend`. The brief's "Coming up (and overdue)" list keeps a private planned line in its place as "a private bill −$7.00" (date, amount and overdue day kept; no name, note, tag, id or paycheck mark: the line is built without them).
 - **Three Worker secrets, no bot token in the Worker.** `DISCORD_PUBLIC_KEY` (verifies Discord's signature), `DISCORD_APP_ID`
   and `DISCORD_GUILD_ID`. Each is read in one place (a source test says so), never logged and never in an answer. With no public
   key the route is a plain 404 and the bot is off. The bot token is used by hand, once, only to register commands

@@ -155,6 +155,17 @@ export const SETTING_SPECS: readonly SettingSpec[] = [
 		fieldHint: "Whole dollars or dollars and cents.",
 	}),
 	spec({
+		key: "mortgage_monthly",
+		label: "Mortgage per month",
+		group: "money",
+		type: "cents",
+		required: false,
+		help: 'The whole month\'s mortgage money for the trust. Each paycheck of $2,000 or more gets a "Mortgage to trust" transfer on its own day: what the trust still needs this month (this amount minus what is in it) divided by the paychecks left, so money taken out spreads over the rest of the month. While it is filled in, it replaces the Mortgage set-aside below and any recurring item that is the set-aside.',
+		fieldLabel: "Mortgage per month in dollars",
+		fieldHint: "Whole dollars or dollars and cents.",
+		fallback: "No transfers are made; the Mortgage set-aside is used instead.",
+	}),
+	spec({
 		key: "set_aside",
 		label: "Mortgage set-aside",
 		group: "money",

@@ -281,6 +281,7 @@ describe("the page's words", () => {
 			"household",
 		]);
 		expect(view.groups.find((g) => g.id === "money")?.rows.map((r) => r.key)).toEqual([
+			"mortgage_monthly",
 			"set_aside",
 			"family_loan_owed",
 			"family_lender_name",
