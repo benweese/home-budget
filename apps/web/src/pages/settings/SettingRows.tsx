@@ -11,7 +11,6 @@ import { DateField } from "../../components/DateField.tsx";
 import { ErrorSummary } from "../../components/ErrorSummary.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
-import { SummaryList } from "../../components/SummaryList.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { ValuesRemoving } from "./values-controller.ts";
 import type { ValuesUi } from "./values-ui.ts";
@@ -152,7 +151,7 @@ function ChangeForm({ row, view, ui }: { row: SettingRowView; view: SettingsPage
 				ui.onSave();
 			}}
 		>
-			<h4 id={titleId}>{heading}</h4>
+			<h5 id={titleId}>{heading}</h5>
 			<ErrorSummary
 				items={mistakes.map(({ key, fieldId, message }) => ({ key, fieldId, message }))}
 				onPick={(key) => {
@@ -252,9 +251,9 @@ function WaitingChange({
 }
 
 /**
- * One setting as a summary list: its name, the value now and since when, what the app does while it has none, and any change
- * that waits (a "Starts <day>: <value>" badge with Edit and Remove). Under it the history fold, the question before a removal,
- * and then either the form (in place, under this row) or the "Change <name>" button.
+ * One setting as a compact row: its name, the value now and since when, what the app does while it has none, and one
+ * "Change <name>" button beside them. Under it any change that waits (a "Starts <day>: <value>" badge with Edit and Remove), a
+ * fold with what the setting does and its history, the question before a removal, and then the form (in place, under this row).
  */
 export function SettingRow({
 	row,
@@ -271,49 +270,48 @@ export function SettingRow({
 	const open = ui.editing?.key === row.key && ui.editing.mode !== "off";
 	const asking = ui.removing?.key === row.key ? ui.removing : undefined;
 	const removingHere = asking !== undefined;
-	const items = [
-		{
-			term: W.nowTerm,
-			value: (
-				<>
-					<span class="sv-value">{row.currentText}</span>
-					{row.sinceText !== "" && <span class="sv-muted"> {row.sinceText}</span>}
-				</>
-			),
-		},
-		...(row.fallbackText === ""
-			? []
-			: [{ term: P.meanwhileTerm, value: <span class="sv-muted">{row.fallbackText}</span> }]),
-		...(row.scheduled.length === 0
-			? []
-			: [
-					{
-						term: W.laterTerm,
-						value: (
-							<ul class="sv-plain">
-								{row.scheduled.map((change) => (
-									<WaitingChange
-										key={change.day}
-										row={row}
-										change={change}
-										ui={ui}
-										quiet={open || removingHere}
-									/>
-								))}
-							</ul>
-						),
-					},
-				]),
-	];
 	return (
 		<li class="sv-row" id={rowDomId(idPrefix, row.key)}>
-			<h3 class="sv-row-title">{row.label}</h3>
-			<div class="sv-facts">
-				<SummaryList items={items} />
+			<div class="sv-row-head">
+				<div class="sv-row-text">
+					<h4 class="sv-row-title">{row.label}</h4>
+					<p class="sv-row-value">
+						<span class="sv-value">{row.currentText}</span>
+						{row.sinceText !== "" && <span class="sv-muted"> {row.sinceText}</span>}
+					</p>
+					{row.fallbackText !== "" && (
+						<p class="sv-muted sv-row-meanwhile">
+							{P.meanwhileTerm}: {row.fallbackText}
+						</p>
+					)}
+				</div>
+				{!open && (
+					<div class="sv-actions sv-row-change">
+						<span data-sv-focus={`change:${row.key}`}>
+							<Button
+								onPress={() => {
+									ui.onChange(row.key);
+								}}
+								variant="secondary"
+								label={W.changeLabel(row.label.toLowerCase())}
+							>
+								{W.change}
+							</Button>
+						</span>
+					</div>
+				)}
 			</div>
-			<p class="sv-help">{row.help}</p>
+			{row.scheduled.length > 0 && (
+				<ul class="sv-plain sv-row-later" aria-label={W.laterTerm}>
+					{row.scheduled.map((change) => (
+						<WaitingChange key={change.day} row={row} change={change} ui={ui} quiet={open || removingHere} />
+					))}
+				</ul>
+			)}
 			<details class="sv-history">
 				<summary>{W.historySummary(row.history.length)}</summary>
+				<p class="sv-help">{row.help}</p>
+				<p class="sv-history-title">{W.historyTitle}</p>
 				{row.history.length === 0 ? (
 					<p class="sv-muted">{W.noHistory}</p>
 				) : (
@@ -325,23 +323,7 @@ export function SettingRow({
 				)}
 			</details>
 			{asking !== undefined && <RemoveQuestion ask={asking} ui={ui} />}
-			{open ? (
-				<ChangeForm row={row} view={view} ui={ui} />
-			) : (
-				<div class="sv-actions">
-					<span data-sv-focus={`change:${row.key}`}>
-						<Button
-							onPress={() => {
-								ui.onChange(row.key);
-							}}
-							variant="secondary"
-							label={W.changeLabel(row.label.toLowerCase())}
-						>
-							{W.change}
-						</Button>
-					</span>
-				</div>
-			)}
+			{open && <ChangeForm row={row} view={view} ui={ui} />}
 		</li>
 	);
 }
