@@ -15,10 +15,26 @@ export const CARDS_WORDS = {
 
 	// The list
 	listHeading: "The list",
-	filterLabel: "Find a card",
-	filterHint: "Type digits, a person's name or words from the notes.",
+	filterLabel: "Find a card (digits, owner or notes)",
+	showLegend: "Show",
+	showAll: "All",
+	showFixing: "Needs fixing",
+	showEndedChoice: "Ended",
+	showProblems: "Show the ones that need fixing",
+	noneFixing: "Nothing needs fixing.",
+	noneFixingMatching: "Nothing that matches needs fixing.",
+	noneEnded: "No card has ended.",
+	noneEndedMatching: "No ended card has those words.",
+	showAllButton: "Show all",
+	showAllMatching: "Show all that match",
 	noneShown: "No card has those words.",
-	clearFilter: "Clear the filter",
+	clearFilter: "Clear the search",
+	listCaption: "Cards, with whose each is and the days it covers",
+	back: "Back to the list",
+	editingNow: "Editing now",
+	savedNow: "Saved now",
+	actionsHeader: "Actions",
+	cardTerm: "Card",
 	showEnded: "Show ended cards",
 	add: "Add a card",
 	emptyTitle: "No cards yet",
@@ -27,6 +43,12 @@ export const CARDS_WORDS = {
 	staleTitle: "The list may be out of date",
 	staleBody: "It couldn't be read again just now. Try again to see what is saved.",
 	tryAgain: "Try again",
+
+	/** The list's count while "Needs fixing" is picked: against the cards in use or yet to start, the same base as "All". */
+	countShowing: (shown: number, of: number): string => `Showing ${String(shown)} of ${String(of)}.`,
+	/** The list's count while "Ended" is picked: against the ended cards. */
+	countEnded: (shown: number, of: number): string =>
+		`Showing ${String(shown)} of ${String(of)} ended ${of === 1 ? "card" : "cards"}.`,
 
 	// One row
 	ownerTerm: "Belongs to",
@@ -41,6 +63,9 @@ export const CARDS_WORDS = {
 	removing: "Removing…",
 
 	// The form
+	moreHeading: "End or remove this card",
+	moreHint:
+		"End sets the last day it is used; earlier days keep it. Remove takes it out of the list; its row is kept in the history.",
 	formAddHeading: "New card",
 	formEditHeading: "Change a card",
 	last4Label: "Last 4 digits",
@@ -59,14 +84,14 @@ export const CARDS_WORDS = {
 	warningsTitle: "Heads up",
 
 	// Ending a card
-	endDayLabel: "Last day",
+	endDayLabel: "Day it ends",
 	endDayHint: "The last day the card is used. A replacement can start the day after.",
 	endConfirm: "End on this day",
 	ending: "Ending…",
 	endingLabel: "Ending card",
 	endClear: "No last day",
 	endClearHint: "Takes the last day away, so the card is in use again.",
-	endCancel: "Cancel",
+	endCancel: "Cancel ending",
 	endNeedsDay: "Pick the last day.",
 	endBadDay: "Pick a real day.",
 

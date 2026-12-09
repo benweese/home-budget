@@ -20,26 +20,47 @@ changes how later bank lines are read.
 
 ## What is on it
 
-1. **The list.** A count ("2 cards.", or "Showing 1 of 2." when a filter is on) and, when some rows need fixing, "1 needs
-   fixing." The count and that line cover the whole list, so a filter never hides a problem. Each row (a card, so a phone needs
-   no sideways scrolling) shows "Card ending 1031", who it **belongs to**, its **status** ("In use", "Starts Oct 1, 2026", "Ended
-   Sep 30, 2026"), its **days** and any **notes**. Rows in use come first, then ones yet to start, then ended ones. Ended rows are
-   hidden behind **Show ended cards** unless they have a problem. **Find a card** narrows the list by digits, a person's name or
-   words in the notes.
-2. **Rows that need fixing.** A row says why, in words, under "Needs fixing": a card that isn't four digits, a last day before
-   the first, the same card on two rows whose days overlap (reconcile ignores both until one is fixed), or an owner who is no
-   longer one of the people. These are the problems reconcile already finds (`cardRowProblems`); the page only words them.
-3. **The form.** **Add a card** and each row's **Edit** open it. Fields: **Last 4 digits**, **Belongs to** (the people with a
-   login), **First day** (empty = since always), **Last day** (empty = still in use) and **Notes**. Each mistake is written on its
-   own field and focus goes to the first one. Days that overlap another row for the same card are a mistake on the card field,
-   naming the other row's days. Changing a row says "Entries already placed keep the owner they have." Saving is checked again by
-   the server on its own rows, and a refusal from it is written on the fields it names.
-4. **End.** Each row's **End** opens a small box with the last day (today for a card in use). It refuses a day before the row's
-   first day, and a result that would overlap another row. After it the page says what the row now covers and the day a
-   replacement can start (the day after). A row that has a last day also offers **No last day**, which takes it away (under the
-   same overlap rule).
-5. **Remove.** Each row's **Remove** asks first ("Yes, remove it" or "No, keep it"). Removing **archives** the row: it leaves the
-   list and stops mapping its card, and the row is kept in the history, not deleted.
+The page is built from the shared **list kit** (the same parts the Aliases, Money movements and Recurring pages use). **The list
+comes first**; Edit opens a panel, and "Look up whose a bank line is" sits under the list as before.
+
+1. **The list.** A count ("2 cards.", or "Showing 1 of 2." when a search or "Show" narrows it) and, when some rows need fixing,
+   "1 needs fixing." with a button that shows just those. The count and that line cover the whole list, so a filter never hides a
+   problem. Then the **toolbar**: **Find a card (digits, owner or notes)** (narrows as you type), **Show** (All, Needs fixing,
+   Ended: native radio buttons) and the one **Add a card** button, then **Show ended cards** as before. Rows in use come first,
+   then ones yet to start, then ended ones; ended rows are hidden unless **Show ended cards** is on, **Show: Ended** is picked, or
+   they have a problem.
+   - **Two looks, one at a time.** From 56rem (the page reads the width, so a screen reader never meets both) the rows are a real
+     table: **Card** (each row's header, "Card ending 1031"), **Belongs to**, **Status** ("In use", "Starts Oct 1, 2026", "Ended
+     Sep 30, 2026", with the chips and why a row needs fixing), **Days**, **Notes** and an **Edit** button. Below 56rem each row is
+     compact: the **card** (a level-3 heading) with a 44px **Edit** button at its right, then "Owner · Status · Days", then chips
+     (Needs fixing, Editing now) and, for a row that needs fixing, why. A phone shows the first rows near the top of the page. The
+     notes, **End** and **Remove** are in the form Edit opens.
+   - **Nothing there yet** says why and has the page's one Add button (the toolbar is not drawn). **A search or Show that finds
+     nothing** says "No card has those words.", "Nothing needs fixing." ("Nothing that matches needs fixing." while a search is on)
+     or "No card has ended." with a button that brings the rows back ("Clear the search", "Show all", "Show all that match"). Each
+     of those buttons and "Show the ones that need fixing" disappears when pressed, so focus goes to the Find field or the checked
+     Show choice.
+2. **Rows that need fixing.** A row has a **Needs fixing** chip (an icon and the words) and says why under it: a card that isn't
+   four digits, a last day before the first, the same card on two rows whose days overlap (reconcile ignores both until one is
+   fixed), or an owner who is no longer one of the people. These are the problems reconcile already finds (`cardRowProblems`); the
+   page only words them.
+3. **The form.** **Add a card** and each row's **Edit** open it. From 56rem it sits in a **panel** (a raised region with a
+   heading, not a modal): under the table up to 70rem, beside it from 70rem. On a phone it takes the screen in place of the list,
+   with **Back to the list** first (the list is hidden, not removed, so Find and the look-up keep what was typed). Focus goes to the
+   form's heading, and Cancel (or Back) returns focus to the row's Edit, or to the Find field when Find or Show has hidden the
+   row. Fields: **Last 4 digits**, **Belongs to** (the people with a login), **First day** (empty = since always), **Last day**
+   (empty = still in use) and **Notes**. A card that is already saved also shows **Saved now**, a fold with the row's facts. Each
+   mistake is written on its own field; with two or more, **There is a problem** at the top of the form takes focus and links to
+   each field, and with one focus goes to that field. Days that overlap another row for the same card are a mistake on the card
+   field, naming the other row's days. Changing a row says "Entries already placed keep the owner they have." Saving is checked
+   again by the server on its own rows, and a refusal from it is written on the fields it names.
+4. **End or remove this card.** Under the form of a saved card (not a new one) is its own section with **End** and **Remove**,
+   named for the card and its days. **End** opens a small box with the day it ends (today for a card in use). It refuses a day
+   before the row's first day, and a result that would overlap another row. After it the page says what the row now covers and the
+   day a replacement can start (the day after), and the form closes. A row that has a last day also offers **No last day**, which
+   takes it away (under the same overlap rule). **Cancel ending** closes the box and returns focus to End.
+5. **Remove.** In the same section, **Remove** asks first ("Yes, remove it" or "No, keep it", focus on "No, keep it"). Removing
+   **archives** the row: it leaves the list and stops mapping its card, and the row is kept in the history, not deleted.
 6. **Look up whose a bank line is.** Paste one line from the bank, optionally pick a day (empty = today), say if the money came in
    and press **Look it up**. The page says the card on the line, the owner and the rule that decided: an alias that names an owner,
    a virtual-card charge, a payment to a household card, the row for that card on that day, or the household when no row covers
@@ -50,11 +71,12 @@ changes how later bank lines are read.
 
 A status box sits above the list before it has any words, so what a press says is announced: "Saved Card ending 2468.", "Ended
 Card ending 1313. It now covers: Through Dec 31, 2026.", "Removed Card ending 1031.", or "Nothing changed" with the reason when
-the server couldn't be reached. After a write focus moves to the status box; a refused form puts focus on the first field to fix;
-a refused End puts it on the day; a failed removal puts it back on that row's Remove button. A retry of the same press writes
-once, because it reuses the press's request id. If the list can't be read again after a write, the rows stay with "The list may
-be out of date" and Try again. A row that changed since it was opened ("That card changed since you opened it, so nothing was
-saved") or that someone else already removed says so, and the list is read again.
+the server couldn't be reached. After a write focus moves to the status box; a refused form puts focus on the error summary (two
+or more mistakes) or on the field to fix; a refused End puts it on the day; a failed removal puts it back on that row's Remove
+button (the form stays open). A retry of the same press writes once, because it reuses the press's request id. If the list can't
+be read again after a write, the rows stay with "The list may be out of date" and Try again. A row that changed since it was opened
+("That card changed since you opened it, so nothing was saved") or that someone else already removed says so, closes the form and
+the list is read again. A new card saved while Show is narrowed puts Show back on All, so it is seen.
 
 ## What a Member sees
 

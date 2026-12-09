@@ -979,15 +979,13 @@ interactions.push(
 		name: "cards: the add form open",
 		path: CARDS,
 		forced: true,
-		run: onCards(press("Add a card"), (p) =>
-			p.getByRole("heading", { level: 3, name: "New card" }).waitFor(),
-		),
+		run: onCards(press("Add a card"), (p) => p.getByRole("heading", { name: "New card" }).waitFor()),
 	},
 	{
 		name: "cards: a blank form saved (every mistake on its field)",
 		path: CARDS,
 		run: onCards(press("Add a card"), press("Save card"), (p) =>
-			p.getByText("Enter the last 4 digits of the card.").waitFor({ timeout: 5_000 }),
+			p.getByText("Enter the last 4 digits of the card.").first().waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -1002,14 +1000,17 @@ interactions.push(
 		name: "cards: the End box",
 		path: CARDS,
 		forced: true,
-		run: onCards(press(/^End Card ending 1313,/), (p) => p.getByLabel("Last day", { exact: true }).waitFor()),
+		run: onCards(press(/^Edit Card ending 1313,/), press(/^End Card ending 1313,/), (p) =>
+			p.getByLabel("Day it ends", { exact: true }).waitFor(),
+		),
 	},
 	{
 		name: "cards: a card ended on a day",
 		path: CARDS,
 		run: onCards(
+			press(/^Edit Card ending 1313,/),
 			press(/^End Card ending 1313,/),
-			(p) => p.getByLabel("Last day", { exact: true }).fill("2026-12-31"),
+			(p) => p.getByLabel("Day it ends", { exact: true }).fill("2026-12-31"),
 			press("End on this day"),
 			(p) => p.getByText(/^Ended Card ending 1313\./).waitFor({ timeout: 5_000 }),
 		),
@@ -1018,15 +1019,18 @@ interactions.push(
 		name: "cards: Remove asks first",
 		path: CARDS,
 		forced: true,
-		run: onCards(press(/^Remove Card ending 1313,/), (p) =>
+		run: onCards(press(/^Edit Card ending 1313,/), press(/^Remove Card ending 1313,/), (p) =>
 			p.getByRole("button", { name: "Yes, remove it" }).waitFor(),
 		),
 	},
 	{
 		name: "cards: Remove then Yes, remove it",
 		path: CARDS,
-		run: onCards(press(/^Remove Card ending 1031,/), press("Yes, remove it"), (p) =>
-			p.getByText("Removed Card ending 1031.").waitFor({ timeout: 5_000 }),
+		run: onCards(
+			press(/^Edit Card ending 1031,/),
+			press(/^Remove Card ending 1031,/),
+			press("Yes, remove it"),
+			(p) => p.getByText("Removed Card ending 1031.").waitFor({ timeout: 5_000 }),
 		),
 	},
 	{

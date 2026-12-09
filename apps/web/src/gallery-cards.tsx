@@ -16,6 +16,7 @@ import {
 import type { ComponentChildren } from "preact";
 import { CardsView, type CardsUi } from "./pages/cards/CardsPage.tsx";
 import { BLANK_FORM, type CardFormValues } from "./pages/cards/cards-controller.ts";
+import { cardsList } from "./pages/cards/cards-list.ts";
 import { CARDS_WORDS as W } from "./pages/cards/cards-words.ts";
 
 const day = parseIsoDate;
@@ -49,6 +50,8 @@ const ROWS: readonly CardRecord[] = [
 	{ id: "c-4", last4: "9090", owner: "alex", from: day("2027-01-15"), notes: "" },
 ];
 const LIST: CardsSnapshot = { ...BASE, cards: ROWS };
+/** One card, in use: Show: Ended has nothing to show. */
+const EMPTY_ENDED: CardsSnapshot = { ...BASE, cards: ROWS.slice(0, 1) };
 const EMPTY: CardsSnapshot = { ...BASE, cards: [] };
 const PROBLEMS: CardsSnapshot = {
 	...BASE,
@@ -65,8 +68,10 @@ const PROBLEMS: CardsSnapshot = {
 
 const UI: CardsUi = {
 	filter: "",
+	show: "all",
 	showEnded: false,
 	editing: undefined,
+	editingRow: undefined,
 	form: BLANK_FORM,
 	errors: {},
 	warnings: [],
@@ -83,6 +88,11 @@ const UI: CardsUi = {
 	lookMoneyIn: false,
 	lookResult: undefined,
 	onFilter: () => {},
+	onShow: () => {},
+	onShowProblems: () => {},
+	onClearSearch: () => {},
+	onShowAll: () => {},
+	onGoToField: () => {},
 	onShowEnded: () => {},
 	onAdd: () => {},
 	onEdit: () => {},
@@ -106,15 +116,28 @@ const UI: CardsUi = {
 };
 const FOCUS = { id: "status", seq: 0 } as const;
 
-/** The page in one state: `snapshot` is the table, `ui` what is typed and said. */
-function view(snapshot: CardsSnapshot, ui: Partial<CardsUi> = {}): ComponentChildren {
+/** The page in one state: `snapshot` is the table, `ui` what is typed and said, `layout` the compact list (a phone) or the table with the form beside it (from 56rem). */
+function view(
+	snapshot: CardsSnapshot,
+	ui: Partial<CardsUi> = {},
+	layout: "list" | "table" = "list",
+): ComponentChildren {
 	const merged = { ...UI, ...ui };
+	const page = cardsPage(snapshot, { filter: merged.filter, showEnded: merged.showEnded });
+	// The row the form is open on, worded from the whole table, as the page's controller does.
+	const open = merged.editing;
+	const editingRow =
+		open?.kind === "edit"
+			? cardsPage(snapshot, { showEnded: true }).rows.find((row) => row.id === open.id)
+			: undefined;
 	return (
 		<CardsView
 			state="ready"
 			message=""
-			view={cardsPage(snapshot, { filter: merged.filter, showEnded: merged.showEnded })}
-			ui={merged}
+			view={page}
+			list={cardsList(page, merged.show, snapshot.cards.length)}
+			layout={layout}
+			ui={{ ...merged, editingRow }}
 			focus={FOCUS}
 			onRetry={() => {}}
 		/>
@@ -127,14 +150,43 @@ function editor(
 	values: Partial<CardFormValues>,
 	id?: string,
 	ui: Partial<CardsUi> = {},
+	layout: "list" | "table" = "list",
 ): ComponentChildren {
 	const row = snapshot.cards.find((c) => c.id === id);
-	return view(snapshot, {
-		editing: row === undefined ? { kind: "new" } : { kind: "edit", id: row.id, basis: cardBasis(row) },
-		form: { ...BLANK_FORM, ...(row === undefined ? {} : cardFormFor(row)), ...values },
-		...ui,
-	});
+	return view(
+		snapshot,
+		{
+			editing: row === undefined ? { kind: "new" } : { kind: "edit", id: row.id, basis: cardBasis(row) },
+			form: { ...BLANK_FORM, ...(row === undefined ? {} : cardFormFor(row)), ...values },
+			...ui,
+		},
+		layout,
+	);
 }
+
+/** The change form open on the card `id`, with whatever the page holds beside it (an End box, a Remove question). */
+const changing = (
+	id: string,
+	ui: Partial<CardsUi> = {},
+	layout: "list" | "table" = "list",
+): ComponentChildren => editor(LIST, {}, id, ui, layout);
+
+/** An End box's day for the card `id`, as the page opens it. */
+const endBox = (id: string, day: string): Partial<CardsUi> => {
+	const row = ROWS.find((r) => r.id === id) ?? { id, last4: "", owner: "", notes: "" };
+	return { ending: { id, basis: cardBasis(row), day } };
+};
+
+/**
+ * A state drawn in the wide layout (a table, a panel beside or under the list) is wider than a phone's screen, and the gallery shows it
+ * at any width: it sits in a labelled region that scrolls sideways on its own, so the page itself never does. (The real page only
+ * draws the wide layout from 56rem, so it never needs this.)
+ */
+const scrolled = (caption: string, shown: ComponentChildren): ComponentChildren => (
+	<div class="gallery-scroll" role="region" tabIndex={0} aria-label={`${caption}, scrolls sideways`}>
+		{shown}
+	</div>
+);
 
 const looked = (
 	snapshot: CardsSnapshot,
@@ -158,11 +210,20 @@ export const cardsStates = (): readonly (readonly [string, ComponentChildren])[]
 	// "The list" and more of the same words.
 	cardsStatesNamed().map(([title, node]) => [`Cards page: ${title}`, node]);
 
-const cardsStatesNamed = (): readonly (readonly [string, ComponentChildren])[] => [
+const cardsStatesNamed = (): readonly (readonly [string, ComponentChildren])[] =>
+	cardsStatesRaw().map((state): readonly [string, ComponentChildren] => [
+		state[0],
+		/\btable\b|56rem/.test(state[0]) ? scrolled(state[0], state[1]) : state[1],
+	]);
+
+const cardsStatesRaw = (): readonly (readonly [string, ComponentChildren])[] => [
 	["The list", view(LIST)],
+	["The list as a table (from 56rem)", view(LIST, {}, "table")],
 	["The list with the ended cards shown", view(LIST, { showEnded: true })],
 	["No cards yet", view(EMPTY)],
 	["Rows that need fixing", view(PROBLEMS)],
+	["Show: Needs fixing, nothing to fix", view(LIST, { show: "fixing" })],
+	["Show: Ended, none ended", view(EMPTY_ENDED, { show: "ended", showEnded: true })],
 	["A filter with some rows", view(LIST, { filter: "sam", showEnded: true })],
 	["A filter that finds nothing", view(LIST, { filter: "zzzz" })],
 	["The add form, nothing typed yet", editor(LIST, {})],
@@ -180,13 +241,14 @@ const cardsStatesNamed = (): readonly (readonly [string, ComponentChildren])[] =
 	],
 	["The add form, ready to save", editor(LIST, NEW_CARD)],
 	[
-		"The change form, with its heads-up",
+		"The change form, with its heads-up and End or remove",
 		editor(LIST, { owner: "sam" }, "c-1", {
 			warnings: [
 				"Entries already placed keep the owner they have. Only bank lines read from now on use this change.",
 			],
 		}),
 	],
+	["The change form beside the table (from 56rem)", changing("c-3", {}, "table")],
 	[
 		"The add form, a change on its way",
 		editor(LIST, NEW_CARD, undefined, {
@@ -202,35 +264,15 @@ const cardsStatesNamed = (): readonly (readonly [string, ComponentChildren])[] =
 			notice: { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] },
 		}),
 	],
+	["The End box in the form, a card in use", changing("c-1", endBox("c-1", "2026-12-31"))],
 	[
-		"The End box, a card in use",
-		view(LIST, {
-			ending: {
-				id: "c-1",
-				basis: cardBasis(ROWS[0] ?? { last4: "", owner: "", notes: "" }),
-				day: "2026-12-31",
-			},
-		}),
+		"The End box in the form, a card with a last day",
+		changing("c-2", { ...endBox("c-2", "2026-09-30"), showEnded: true }),
 	],
 	[
-		"The End box, a card with a last day",
-		view(LIST, {
-			showEnded: true,
-			ending: {
-				id: "c-2",
-				basis: cardBasis(ROWS[1] ?? { last4: "", owner: "", notes: "" }),
-				day: "2026-09-30",
-			},
-		}),
-	],
-	[
-		"The End box, a day that isn't allowed",
-		view(LIST, {
-			ending: {
-				id: "c-3",
-				basis: cardBasis(ROWS[2] ?? { last4: "", owner: "", notes: "" }),
-				day: "2026-09-01",
-			},
+		"The End box in the form, a day that isn't allowed",
+		changing("c-3", {
+			...endBox("c-3", "2026-09-01"),
 			endError: "It can't end before it starts (Oct 1, 2026).",
 		}),
 	],
@@ -244,7 +286,7 @@ const cardsStatesNamed = (): readonly (readonly [string, ComponentChildren])[] =
 			},
 		}),
 	],
-	["Remove asking first", view(LIST, { confirmingRemove: "c-4" })],
+	["Remove asking first, in the form", changing("c-4", { confirmingRemove: "c-4" })],
 	[
 		"After removing",
 		view(LIST, {
@@ -300,7 +342,15 @@ const cardsStatesNamed = (): readonly (readonly [string, ComponentChildren])[] =
 	["Look up, nothing pasted", view(LIST, looked(LIST, ""))],
 	[
 		"Loading",
-		<CardsView state="loading" message="" view={undefined} ui={UI} focus={FOCUS} onRetry={() => {}} />,
+		<CardsView
+			state="loading"
+			message=""
+			view={undefined}
+			list={undefined}
+			ui={UI}
+			focus={FOCUS}
+			onRetry={() => {}}
+		/>,
 	],
 	[
 		"An error",
@@ -308,6 +358,7 @@ const cardsStatesNamed = (): readonly (readonly [string, ComponentChildren])[] =
 			state="error"
 			message={W.unreadable}
 			view={undefined}
+			list={undefined}
 			ui={UI}
 			focus={FOCUS}
 			onRetry={() => {}}
