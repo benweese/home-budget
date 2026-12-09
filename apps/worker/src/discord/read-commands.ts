@@ -20,7 +20,7 @@ import {
 	type PartnerCheckAnswer,
 } from "@home-budget/core";
 import { ApiError } from "../api/errors.ts";
-import { listReply, money, parseDollars } from "./format.ts";
+import { couldntFind, echo, listReply, money, parseDollars, plain } from "./format.ts";
 import { dashboardView, envelopesView, partnerView } from "./household.ts";
 import { pickEnvelope, type Choice } from "./pick.ts";
 import { say, type Handler } from "./reply.ts";
@@ -91,11 +91,16 @@ export const spend: Handler = guarded(async ({ env, now, options }) => {
 	if (typed !== "") {
 		const found = pickEnvelope(typed, choices);
 		if (found.kind === "several") {
-			return say(`More than one envelope fits "${typed}". Use its #tag instead.`, true);
+			return say(`More than one envelope fits "${echo(typed)}". Use its #tag instead.`, true);
 		}
 		if (found.kind === "none") {
-			const names = choices.map((c) => c.name).join(", ");
-			return say(`I couldn't find an envelope called "${typed}". You can pick: ${names}.`, true);
+			return say(
+				couldntFind(
+					typed,
+					choices.map((c) => c.name),
+				),
+				true,
+			);
 		}
 		chosen = found.choice;
 	}
@@ -113,7 +118,7 @@ export const spend: Handler = guarded(async ({ env, now, options }) => {
 	if (!result.ok) return say(result.problems.join(" "), true);
 	return say(
 		[
-			`Can we spend ${money(amount.cents)}${chosen === undefined ? "" : ` from ${chosen.name}`}?`,
+			`Can we spend ${money(amount.cents)}${chosen === undefined ? "" : ` from ${plain(chosen.name)}`}?`,
 			verdictLine(result),
 			...(result.answer === "pull" ? [MOVE_IN_APP] : []),
 			CHECK_ONLY,
@@ -131,7 +136,7 @@ function envelopeLine(card: EnvelopeCard): string {
 		// Another person's private envelope shows its amounts only, as the app does: no dates.
 		...(card.cadence === "custom" && !card.private ? [`through ${formatDay(card.periodEnd)}`] : []),
 	];
-	return `• ${card.name}: ${card.big} (${notes.join(", ")})`;
+	return `• ${plain(card.name)}: ${card.big} (${notes.join(", ")})`;
 }
 
 export const envelopes: Handler = guarded(async ({ env, now }) => {
@@ -162,7 +167,7 @@ function fundLine(row: EnvelopeRowView): string {
 		.map((f) => (f.term === "Left" ? f.text : `${f.term} ${f.text}`));
 	const closed = row.chips.includes("Closed") ? " (closed)" : "";
 	const settle = row.settlement === "" ? "" : ` ${row.settlement}`;
-	return `• ${row.title}${closed}: ${facts.join(", ")}.${settle}`;
+	return `• ${plain(row.title)}${closed}: ${facts.join(", ")}.${settle}`;
 }
 
 export const funds: Handler = guarded(async ({ env, now }) => {

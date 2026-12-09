@@ -33,6 +33,15 @@ describe("pickEnvelope", () => {
 		expect(pickEnvelope(typed, choices)).toEqual(found(id));
 	});
 
+	test("a curly apostrophe is the same as a straight one, typed or in the name", () => {
+		expect(pickEnvelope("Uncle Fester\u2019s gift", choices)).toEqual(found("fester"));
+		expect(pickEnvelope("uncle fester\u2018s gift", choices)).toEqual(found("fester"));
+		const curly: Choice[] = [{ id: "c", name: "Cousin Itt\u2019s hair", tag: "itt" }];
+		expect(pickEnvelope("cousin itt's hair", curly)).toEqual({ kind: "found", choice: curly[0] });
+		expect(pickEnvelope("COUSIN ITT\u2018S HAIR", curly)).toEqual({ kind: "found", choice: curly[0] });
+		expect(pickEnvelope("cousin itts hair", curly)).toEqual({ kind: "none" });
+	});
+
 	test("a name beats a tag; a '#' means a tag only", () => {
 		const both: Choice[] = [
 			{ id: "a", name: "Trip", tag: "other" },

@@ -1,7 +1,9 @@
+import { env } from "cloudflare:workers";
 import { envelopesPage } from "@home-budget/core";
 import { envelopesSnapshotSchema } from "@home-budget/core/wire";
 import { describe, expect, test } from "vitest";
 import { MAX_REPLY_CHARS } from "../../src/discord/ask-bob.ts";
+import { BAD_AMOUNT } from "../../src/discord/format.ts";
 import { COULDNT_READ, NO_BALANCE, NO_FUNDS } from "../../src/discord/read-commands.ts";
 import { call, seedApi, sql } from "../api/helpers.ts";
 import { NOW, ask, brokenDb } from "./support.ts";
@@ -100,6 +102,67 @@ describe("selecting an envelope", () => {
 	});
 });
 
+describe("words that Discord would read as formatting", () => {
+	test("an envelope's or fund's name is shown as written, never as bold, a link or a ping", async () => {
+		await insertEnvelopes(
+			row("loud", "*Loud* @everyone [x](y)", "loud"),
+			row("loud-fund", "_Fund_ <#chan>", "loudfund", "fund"),
+		);
+		const envelopes = (await ask("envelopes")).content.split("\n");
+		expect(envelopes.some((l) => l.startsWith("• \\*Loud\\* \\@everyone \\[x\\]\\(y\\): "))).toBe(true);
+		const funds = (await ask("funds")).content.split("\n");
+		expect(funds.some((l) => l.startsWith("• \\_Fund\\_ \\<\\#chan\\>: "))).toBe(true);
+		const spend = await ask("spend", { amount: 5, envelope: "#loud" });
+		expect(spend.content.split("\n")[0]).toBe(
+			"Can we spend $5.00 from \\*Loud\\* \\@everyone \\[x\\]\\(y\\)?",
+		);
+	});
+
+	test("what was typed comes back escaped, one line, at most 60 characters", async () => {
+		const typed = await ask("spend", { amount: 5, envelope: "**[click](http://x.test)** @everyone" });
+		expect(typed.ephemeral).toBe(true);
+		expect(typed.content).toContain(
+			`called "\\*\\*\\[click\\]\\(http://x.test\\)\\*\\* \\@everyone".\nYou can pick:\n`,
+		);
+		const long = await ask("spend", { amount: 5, envelope: "x".repeat(100) });
+		expect(long.content).toContain(`called "${"x".repeat(60)}…".`);
+		expect(long.content).not.toContain("x".repeat(61));
+		await insertEnvelopes(row("dup-one", "*Dup*", "dupone"), row("dup-two", "*dup*", "duptwo"));
+		const several = await ask("spend", { amount: 5, envelope: "*DUP*" });
+		expect(several).toMatchObject({
+			ephemeral: true,
+			content: `More than one envelope fits "\\*DUP\\*". Use its #tag instead.`,
+		});
+	});
+
+	test("an envelope typed as only spaces is no envelope at all", async () => {
+		const plainCheck = await ask("spend", { amount: 5 });
+		for (const envelope of ["   ", "\t", " \u00a0 "]) {
+			const reply = await ask("spend", { amount: 5, envelope });
+			expect(reply, JSON.stringify(envelope)).toEqual(plainCheck);
+		}
+		expect(plainCheck.content.startsWith("Can we spend $5.00?\n")).toBe(true);
+		expect(plainCheck.ephemeral).toBe(false);
+	});
+
+	test("an envelope named with a curly apostrophe is found either way", async () => {
+		for (const envelope of ["Uncle Fester\u2019s gift", "uncle fester's gift"]) {
+			const reply = await ask("spend", { amount: 5, envelope });
+			expect(reply.content.split("\n")[0], envelope).toBe("Can we spend $5.00 from Uncle Fester's gift?");
+		}
+	});
+
+	test("an amount with misplaced commas is refused, not read as a different amount", async () => {
+		for (const amount of ["12,50", "1,0,0", "1,00"]) {
+			const reply = await ask("spend", { amount });
+			expect(reply, amount).toMatchObject({ ephemeral: true, content: BAD_AMOUNT });
+		}
+		expect((await ask("spend", { amount: "1,000.50" })).content.split("\n")[0]).toBe(
+			"Can we spend $1,000.50?",
+		);
+	});
+});
+
 describe("long lists fit one message", () => {
 	test("/envelopes with a hundred envelopes ends '…and N more' under 2000 characters", async () => {
 		await insertEnvelopes(
@@ -139,19 +202,27 @@ describe("when nothing can be read or there is nothing to list", () => {
 	});
 
 	test("a bank that hasn't reported checking yet says so, privately", async () => {
-		await sql(`UPDATE accounts SET balance_cents = NULL WHERE role = 'checking'`);
-		for (const [name, options] of [
-			["balance", {}],
-			["envelopes", {}],
-			["spend", { amount: 5 }],
-		] as const) {
-			const reply = await ask(name, options);
-			expect(reply.content, name).toBe(NO_BALANCE);
-			expect(reply.ephemeral, name).toBe(true);
+		const original = await env.DB.prepare(
+			`SELECT balance_cents FROM accounts WHERE role = 'checking'`,
+		).first<{ balance_cents: number }>();
+		const before = original?.balance_cents;
+		if (before === undefined) throw new Error("the seed has a checking balance");
+		try {
+			await sql(`UPDATE accounts SET balance_cents = NULL WHERE role = 'checking'`);
+			for (const [name, options] of [
+				["balance", {}],
+				["envelopes", {}],
+				["spend", { amount: 5 }],
+			] as const) {
+				const reply = await ask(name, options);
+				expect(reply.content, name).toBe(NO_BALANCE);
+				expect(reply.ephemeral, name).toBe(true);
+			}
+			// The funds list doesn't need the forecast.
+			expect((await ask("funds")).ephemeral).toBe(false);
+		} finally {
+			await sql(`UPDATE accounts SET balance_cents = ${String(before)} WHERE role = 'checking'`);
 		}
-		// The funds list doesn't need the forecast.
-		expect((await ask("funds")).ephemeral).toBe(false);
-		await sql(`UPDATE accounts SET balance_cents = 482150 WHERE role = 'checking'`);
 	});
 
 	test("with every custom envelope archived: no funds, and only the weekly ones to pick", async () => {
@@ -159,7 +230,7 @@ describe("when nothing can be read or there is nothing to list", () => {
 		expect((await ask("funds")).content).toBe(NO_FUNDS);
 		const spend = await ask("spend", { amount: 5, envelope: "Fester" });
 		expect(spend.content).toBe(
-			`I couldn't find an envelope called "Fester". You can pick: Eating out, Groceries, Shopping.`,
+			`I couldn't find an envelope called "Fester".\nYou can pick:\n• Eating out\n• Groceries\n• Shopping`,
 		);
 		expect(spend.ephemeral).toBe(true);
 	});

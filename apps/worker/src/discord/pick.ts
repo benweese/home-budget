@@ -17,7 +17,12 @@ export type Pick =
 	| { readonly kind: "none" }
 	| { readonly kind: "several" };
 
-const lower = (text: string): string => text.trim().toLowerCase();
+/** Lower case, trimmed, with a curly apostrophe (as a phone keyboard types it) made straight, so "Fester’s" and "Fester's" are one name. */
+const lower = (text: string): string =>
+	text
+		.trim()
+		.toLowerCase()
+		.replace(/[\u2018\u2019]/g, "'");
 
 const outcome = (matches: readonly Choice[]): Pick | undefined => {
 	const [first, second] = matches;

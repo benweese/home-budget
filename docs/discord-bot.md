@@ -20,8 +20,9 @@ working as they are.
 ## What you can ask
 
 Every number command answers at once (no "thinking…"), in the channel, from the same numbers the app shows the
-**Member** (the partner's view): another person's private envelope is only "Private" with its amounts, and nothing
-admin-only is shown. The examples below are the made-up Addams household on a Thursday morning.
+**Member** (the partner's view): a private envelope is only "Private" with its amounts (the app shows the other person the
+same), and nothing admin-only is shown. Discord has no logins, so the bot treats everyone as nobody in particular: **any
+private envelope can't be picked in Discord (the viewer is nobody)**, not even your own. The examples below are the made-up Addams household on a Thursday morning.
 
 **`/balance`**
 
@@ -53,10 +54,13 @@ This only checks. Nothing was added.
 ```
 
 The answer (Yes, No, Ask Gomez (the admin), Unknown, or Over the envelope) and its reason are the Can I spend this? page's own words
-for today, never worked out again here. The amount is dollars with at most two decimals (`12`, `12.5`, `12.50`); a negative,
-zero, too many decimals or more than $10,000,000.00 is refused. The envelope is its name (any case) or its `#tag`; one that
-isn't there, or is another person's private envelope, gets a private "I couldn't find an envelope called …" with the names
-you can pick. **It never adds anything**: if the answer is "Over the envelope", the app offers to pull money from another
+for today, never worked out again here. The amount is dollars with at most two decimals (`12`, `12.5`, `12.50`, `1,000.50`);
+commas only go between groups of three digits (`12,50` is refused, not read as 1,250), and a negative, zero, too many decimals
+or more than $10,000,000.00 is refused. The envelope is its name (any case, a curly apostrophe is the same as a straight one)
+or its `#tag`; one that isn't there, or is a private envelope, gets a private "I couldn't find an envelope called …" with the
+names you can pick, one per line. What you typed is shown back on one line, cut to 60 characters, and any text that Discord
+would turn into bold, a link or a ping (`*`, `_`, `[`, `@` and so on) is shown as written. An envelope left blank or only spaces
+means no envelope. **It never adds anything**: if the answer is "Over the envelope", the app offers to pull money from another
 envelope and the bot says to do that in the app.
 
 **`/envelopes`**
@@ -89,8 +93,11 @@ with no detail.
 - **Discord calls the app, not the other way round.** When someone uses `/bob`, Discord sends a signed web request to one
   address on the app: `https://<app host>/api/discord/interactions`. The app answers it. There is no bot "logged in" and
   waiting, so nothing runs when nobody is asking.
-- **Number questions answer at once.** `/balance`, `/spend`, `/envelopes` and `/funds` read the household's numbers and reply
-  in the first response. Only `/bob` can take longer than Discord's three seconds.
+- **Number questions answer at once, with no safety net.** `/balance`, `/spend`, `/envelopes` and `/funds` read the
+  household's numbers and reply in the first response, which Discord wants within three seconds. They never say "thinking…"
+  and have no follow-up, so if the app is slow (a cold start, or a slow database read), Discord shows "The application did not
+  respond" and nothing else; asking again a moment later usually works. This has **not been measured on the real
+  deployment**: try `/balance` there first.
 - **Slow answers are posted after a short "Bob is thinking…".** Discord wants a first reply within three seconds. Bob can
   take longer, so the app replies "thinking" at once and fills in the answer when it has it. This uses a one-time address
   Discord hands over with the question, so the bot needs no password of its own for it.
@@ -98,8 +105,9 @@ with no detail.
   gets one short line ("This bot only works in the household's server.") and no data.
 - **Anyone in that server can ask.** The server is private (only you and your partner), so the app does not try to tell you
   apart. Every question is asked as "the household", with the **Member's view**: private envelopes stay hidden, and nothing
-  admin-only (the trust account, job health, Reconcile, Settings) is shown. If you ever invite a third person to the server,
-  they can ask the same questions. Keep it private.
+  admin-only (the trust account, job health, Reconcile, Settings) is shown. A private envelope shows as "Private" with its
+  amounts, the same as the app shows the other person (so it can't be named or picked in Discord). If you ever invite a third
+  person to the server, they can ask the same questions. Keep it private.
 - **Replies are public in the channel, and may contain real amounts.** That is by design, because the server is private.
   Error lines (a wrong server, a question that is too long) are shown only to the person who asked. A reply never pings
   anyone, even if the text contains `@everyone`.
@@ -219,7 +227,9 @@ whenever a command is added or changed. The commands are registered for your one
 In a channel of your server:
 
 1. Type `/help`. ✅ A list of the commands appears.
-2. Type `/balance`. ✅ Checking today, the bank's balance, when it was updated and the next payday.
+2. Type `/balance` **first**, and again after the app has been idle a while (a cold start is the slowest case). ✅ Checking today,
+   the bank's balance, when it was updated and the next payday, with no "The application did not respond". If it does fail
+   every time, see the troubleshooting list below before using the other number commands.
 3. Type `/spend`, enter an amount such as 12.50, and send. ✅ "Yes", "No" or "Ask …" with the reason, and "This only checks."
 4. Type `/bob`, choose it, type a question such as "How are we doing this week?", and send. ✅ "Budget Bob is thinking…", then
    the answer. (Until the in-app Bob is switched on, the answer is "Bob isn't switched on yet.")
@@ -244,7 +254,11 @@ hold it, so nothing else changes.
 - **The commands don't appear.** Run `npm run discord:register` again and read what it prints. A `403` means the bot isn't in the
   server yet (open the invite link from step 1 again). A `404` means the Application ID or Server ID is wrong. Then restart
   Discord (Ctrl+R or Cmd+R) or type `/` and wait a moment: the list is cached for a short time.
-- **"The application did not respond" (or the message stays on "thinking").** The app didn't answer in time or couldn't post the
+- **"The application did not respond" on `/balance`, `/spend`, `/envelopes` or `/funds`.** These answer inside Discord's
+  three seconds with no follow-up, so a slow first request (a cold start) or a slow database read shows this and nothing more.
+  Try again; the second try is usually fast. If it keeps happening, the reads are too slow for Discord's window and the
+  commands need to switch to "thinking…" and a follow-up (not built yet).
+- **"The application did not respond" on `/bob` (or the message stays on "thinking").** The app didn't answer in time or couldn't post the
   answer (if Bob itself fails, the message says so instead). Discord's own errors on the post are retried once. Try again in a minute. If it keeps happening, check the Worker's logs in Cloudflare for errors, and that
   `DISCORD_APP_ID` is the Application ID (the answer is posted to an address built from it).
 - **"This bot only works in the household's server."** The command came from a different server (or a direct message), or
@@ -259,7 +273,7 @@ hold it, so nothing else changes.
   `follow-up.ts` the "thinking" follow-up), the route `src/api/routes/discord.ts`, the registration script
   `scripts/discord-register.mjs`.
 - The number commands: `read-commands.ts` (the four handlers), `household.ts` (the snapshots as the made-up Member: the same
-  builders `GET /api/snapshot/partner` uses), `format.ts` (money text, the dollars-to-cents parse, "…and N more"), `pick.ts`
+  builders `GET /api/snapshot/partner` uses), `format.ts` (money text, the dollars-to-cents parse, `plain` text escaping, "…and N more"), `pick.ts`
   (which envelope was meant). Their figures and words are core's (`partnerHome`, `partnerCheck`, `dashboardHome`,
   `envelopesPage`); a test checks the Discord numbers equal the Partner snapshot's, and another that a private envelope's
   name, tag and id never appear in any reply.

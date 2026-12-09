@@ -78,7 +78,7 @@ describe("a private envelope never shows, whatever the command or the words", ()
 			expect(reply.ephemeral, envelope).toBe(true);
 			expect(reply.content, envelope).toContain("I couldn't find an envelope called");
 			expect(reply.content, envelope).toContain(
-				"You can pick: Eating out, Groceries, Shopping, Uncle Fester's gift.",
+				"You can pick:\n• Eating out\n• Groceries\n• Shopping\n• Uncle Fester's gift",
 			);
 		}
 	});

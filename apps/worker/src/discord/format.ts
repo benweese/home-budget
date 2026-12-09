@@ -15,6 +15,21 @@ export const BAD_AMOUNT = "Enter an amount in dollars and cents, like 12.50.";
 export const ZERO_AMOUNT = "Enter an amount greater than zero, like 12.50.";
 export const TOO_BIG_AMOUNT = `That's more than ${money(MAX_REQUEST_CENTS)}. Check the amount.`;
 
+/**
+ * Whether the commas in an amount sit only between groups of three digits: "1,000", "$1,000.50", "12,345,678.9" (the first group
+ * has one to three digits and no leading zero, every later one exactly three, and none in the cents). No commas at all is fine here.
+ */
+function commasBetweenThousands(text: string): boolean {
+	if (!text.includes(",")) return true;
+	const [whole = "", ...cents] = text.replace(/^\$/, "").split(".");
+	const [first = "", ...later] = whole.split(",");
+	return (
+		!cents.some((part) => part.includes(",")) &&
+		/^[1-9]\d{0,2}$/.test(first) &&
+		later.every((group) => /^\d{3}$/.test(group))
+	);
+}
+
 export type DollarsResult = { readonly cents: number } | { readonly problem: string };
 
 /**
@@ -34,6 +49,10 @@ export function parseDollars(value: unknown): DollarsResult {
 	}
 	// Spaces inside would be quietly dropped by the reader below ("1 2" is not twelve).
 	if (/\s/.test(text)) return { problem: BAD_AMOUNT };
+	// A dollar sign may only start it: the reader below would drop one from the middle ("10$0" is not a hundred).
+	if (text.lastIndexOf("$") > 0) return { problem: BAD_AMOUNT };
+	// The reader below drops every comma, so "12,50" would be twelve hundred and fifty. A comma may only sit between 3-digit groups.
+	if (!commasBetweenThousands(text)) return { problem: BAD_AMOUNT };
 	const parsed = parseAmountText(text);
 	// Too many digits to hold exactly is "too big", not "not an amount".
 	if ("problem" in parsed)
@@ -65,4 +84,34 @@ export function listReply(
 		if (text.length <= max) return text;
 	}
 	return fitToDiscord(lines(0));
+}
+
+/**
+ * Words made safe to put in a reply: every character Discord reads as formatting, a link, a mention or a heading gets a backslash
+ * in front (and so does the backslash itself). Used for anything typed or named by a person, so it shows as written and can't turn
+ * into bold text, a link or a ping.
+ */
+export const plain = (text: string): string => text.replace(/[\\*_`~|>[\]()<@#]/g, "\\$&");
+
+/** The most typed characters a reply repeats back. */
+export const ECHO_MAX = 60;
+
+/** What a person typed, repeated in a reply: on one line, cut to `ECHO_MAX` characters (then "…"), and made safe with `plain`. */
+export function echo(typed: string): string {
+	const characters = Array.from(
+		new Intl.Segmenter().segment(typed.replace(/\s+/g, " ").trim()),
+		(part) => part.segment,
+	);
+	const kept = characters.slice(0, ECHO_MAX).join("");
+	return plain(kept) + (characters.length > ECHO_MAX ? "…" : "");
+}
+
+/** The private line for an envelope that isn't there: what was typed, and the names that can be picked (cut to fit one message). */
+export function couldntFind(typed: string, names: readonly string[]): string {
+	const head = [`I couldn't find an envelope called "${echo(typed)}".`];
+	if (names.length === 0) return head.join("\n");
+	return listReply(
+		[...head, "You can pick:"],
+		names.map((name) => `• ${plain(name)}`),
+	);
 }
