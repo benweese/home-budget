@@ -525,7 +525,7 @@ describe("a private line stays in the due list with its amount and no name", () 
 			expect(Object.keys(late ?? {}).sort()).toEqual(["amountCents", "date", "redacted", "wasDue"]);
 		});
 
-		test("money coming in on a private line keeps its sign handling and is still just a private bill: no paycheck marker", async () => {
+		test("money coming in on a private line is worded as private money in, not a bill, with no paycheck marker", async () => {
 			const snap = await snapshot();
 			const pay = snap.ledger.recurring.find((r) => r.paycheck !== undefined);
 			const link = { itemId: pay?.id ?? "", scheduled: parseIsoDate("2026-12-04") };
@@ -546,8 +546,12 @@ describe("a private line stays in the due list with its amount and no name", () 
 				undefined,
 				NOW,
 			);
-			expect(rows(text)).toContain("• Fri, Dec 4: a private bill $3,100.00");
-			expect(redactedRows(text).join("")).not.toContain("paycheck");
+			expect(rows(text)).toContain("• Fri, Dec 4: private money in $3,100.00");
+			expect(
+				rows(text)
+					.filter((l) => l.includes("private money in"))
+					.join(""),
+			).not.toContain("paycheck");
 		});
 
 		test("a charged, pending or posted private line is not due at all, so it is not redacted into the list either", async () => {

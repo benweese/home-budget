@@ -109,7 +109,7 @@ for it and the server is private.
   entry still marked Planned; a charge that already happened isn't "due"). A planned item whose day has already passed is not
   passed off as today's: it reads `overdue: NAME (was due DATE)`, with its own date, at the top of the list.
   A planned entry in a private envelope, or one someone ticked Private, **keeps its amount but not its name**: it reads
-  `a private bill −$7.00` on its own day (or `overdue: a private bill −$7.00 (was due DATE)`; money coming in has no minus), with no
+  `a private bill −$7.00` on its own day (or `overdue: a private bill −$7.00 (was due DATE)`; money coming in reads `private money in $X`), with no
   name, note, tag or id, so you can see what is due without seeing what it is for.
   Recurring items name no envelope, so none can be private.
 - The envelopes that are over their amount (another person's private one reads "Private", with its amounts).

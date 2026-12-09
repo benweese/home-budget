@@ -121,13 +121,14 @@ function owesChecking(row: EnvelopeRowView): boolean {
 	return owed?.parts?.some((part) => typeof part !== "string" && part.cents < 0) === true;
 }
 
-/** What a redacted line says in place of the name (its amount and day are added around it). */
-const REDACTED_WORDS = "a private bill";
+/** What a redacted line says in place of the name (its amount and day are added around it): money out is a bill, money in is not. */
+const redactedWords = (amountCents: number): string =>
+	amountCents > 0 ? "private money in" : "a private bill";
 
 const dueLine = (due: DueLine): string => {
 	const what =
 		due.redacted === true
-			? `${REDACTED_WORDS} ${money(due.amountCents)}`
+			? `${redactedWords(due.amountCents)} ${money(due.amountCents)}`
 			: `${echo(due.name)} ${money(due.amountCents)}${due.paycheck ? " (paycheck)" : ""}`;
 	return due.wasDue === undefined
 		? `• ${formatDay(due.date)}: ${what}`
