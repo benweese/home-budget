@@ -1,5 +1,5 @@
 import { render } from "preact";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { Gallery } from "../../src/Gallery.tsx";
 import { GALLERY_PARTS, galleryPartFrom } from "../../src/gallery-parts.ts";
@@ -117,7 +117,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-recurring")).toBe(45);
 	expect(count("g-envelopes-page")).toBe(35);
 	expect(count("g-movements")).toBe(36);
-	expect(count("g-values")).toBe(45);
+	expect(count("g-values")).toBe(54);
 	expect(count("g-dash")).toBe(17);
 	expect(count("g-ledger")).toBe(39);
 	expect(count("g-find")).toBe(16);
@@ -428,6 +428,10 @@ test("showing the Envelopes states moves no focus into them, though several have
 });
 
 test("the Settings editor states show the form, every kind of mistake, going live and each answer, in words", async () => {
+	// A phone: a section opens as a page of its own, with Back.
+	await page.viewport(390, 844);
+	// The width stays for the tests after this one.
+	onTestFinished(() => page.viewport(1280, 900));
 	const root = mount(<Gallery part="values" />);
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-values']");
@@ -442,8 +446,12 @@ test("the Settings editor states show the form, every kind of mistake, going liv
 		"Someone changed this setting",
 		"That isn't a setting you can change",
 		"The settings may be out of date",
-		"Starting later",
-		"Jump to",
+		"Starts Sun, Dec 20, 2026",
+		"Back to Settings",
+		"Bank connection: Connected",
+		"Needs a value",
+		"Needs a look",
+		"Couldn't reach the server, so nothing changed.",
 		"Risky changes",
 		"Disconnect the bank",
 		"There is a problem",
