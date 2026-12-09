@@ -1,13 +1,24 @@
 import { ADMIN_FALLBACK_NAME, type PartnerHelp } from "@home-budget/core";
+import { useId } from "preact/hooks";
 import type { Role } from "../../data/data-source.ts";
 import { APP_NAME } from "../../app-name.ts";
 import { AnswerCard } from "../../components/AnswerCard.tsx";
 import { AppLink } from "../../components/AppLink.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
+import { SectionIndex } from "../../components/SectionIndex.tsx";
 import { TextAdmin } from "../../components/TextAdmin.tsx";
 import { BreaksCard } from "./BreaksCard.tsx";
 import { HelpSection } from "./HelpSection.tsx";
-import { answerMeanings, buttonMeanings, factsOf, helpWords, linkWords, loadWords } from "./help-words.ts";
+import {
+	answerMeanings,
+	buttonMeanings,
+	factsOf,
+	helpSections,
+	helpWords,
+	linkWords,
+	loadWords,
+	type HelpSectionId,
+} from "./help-words.ts";
 import { useHelp } from "./use-help.ts";
 
 export function Lines({ lines }: { lines: readonly string[] }) {
@@ -24,11 +35,21 @@ export function HelpBody({ help }: { help: PartnerHelp; role: Role | undefined }
 	const facts = factsOf(help, APP_NAME);
 	const words = helpWords(facts);
 	const links = linkWords();
+	const prefix = useId();
+	/** Each section's heading id: made once per page, so two copies on one screen (the tests) never share one. */
+	const headingId = (id: HelpSectionId) => `${prefix}-${id}`;
 	return (
 		<>
 			<p class="help-intro">{words.intro}</p>
 
-			<HelpSection title={words.answers.heading}>
+			<SectionIndex
+				heading={words.jumpTo}
+				items={helpSections(facts).map((section) => ({ id: headingId(section.id), label: section.label }))}
+				onPick={(id) => document.getElementById(id)?.focus()}
+				row
+			/>
+
+			<HelpSection title={words.answers.heading} headingId={headingId("answers")}>
 				<p>{words.answers.intro}</p>
 				{answerMeanings(facts).map((answer) => (
 					<AnswerCard
@@ -44,7 +65,7 @@ export function HelpBody({ help }: { help: PartnerHelp; role: Role | undefined }
 				))}
 			</HelpSection>
 
-			<HelpSection title={words.buttons.heading}>
+			<HelpSection title={words.buttons.heading} headingId={headingId("buttons")}>
 				<dl class="help-terms">
 					{buttonMeanings().map((item) => (
 						<div key={item.term}>
@@ -57,20 +78,20 @@ export function HelpBody({ help }: { help: PartnerHelp; role: Role | undefined }
 				</dl>
 			</HelpSection>
 
-			<HelpSection title={words.outOfDate.heading}>
+			<HelpSection title={words.outOfDate.heading} headingId={headingId("out-of-date")}>
 				<Lines lines={words.outOfDate.body} />
 			</HelpSection>
 
-			<HelpSection title={words.needsNote.heading}>
+			<HelpSection title={words.needsNote.heading} headingId={headingId("needs-note")}>
 				<Lines lines={words.needsNote.body} />
 			</HelpSection>
 
-			<HelpSection title={words.ask.heading}>
+			<HelpSection title={words.ask.heading} headingId={headingId("ask")}>
 				<Lines lines={words.ask.body} />
 				{help.textAdmin !== undefined && facts.role === "member" && <TextAdmin text={help.textAdmin} />}
 			</HelpSection>
 
-			<HelpSection title={words.cannot.heading}>
+			<HelpSection title={words.cannot.heading} headingId={headingId("cannot")}>
 				<p>{words.cannot.intro}</p>
 				<ul class="help-list">
 					{words.cannot.items.map((line) => (
@@ -79,7 +100,7 @@ export function HelpBody({ help }: { help: PartnerHelp; role: Role | undefined }
 				</ul>
 			</HelpSection>
 
-			<BreaksCard help={help} here="help" />
+			<BreaksCard help={help} here="help" headingId={headingId("breaks")} />
 
 			<nav class="help-more" aria-label={links.moreLabel}>
 				<AppLink href="/emergency" class="hb-footer-link">

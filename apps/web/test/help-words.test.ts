@@ -9,6 +9,7 @@ import {
 	linkWords,
 	loadWords,
 	factsOf,
+	helpSections,
 	upperFirst,
 	whoToAsk,
 	type Contact,
@@ -44,7 +45,9 @@ function strings(value: unknown): string[] {
 function everyLine(admin: string): string[] {
 	const facts = allFacts(admin);
 	return [
-		...facts.flatMap((f) => strings([answerMeanings(f), helpWords(f), emergencyWords(f), breaksWords(f)])),
+		...facts.flatMap((f) =>
+			strings([answerMeanings(f), helpWords(f), helpSections(f), emergencyWords(f), breaksWords(f)]),
+		),
 		...strings(buttonMeanings()),
 		...strings([linkWords(), loadWords(admin)]),
 	];
@@ -438,5 +441,45 @@ describe("the Help and Emergency words", () => {
 		expect(upperFirst("the admin")).toBe("The admin");
 		expect(upperFirst("Gomez")).toBe("Gomez");
 		expect(upperFirst("")).toBe("");
+	});
+
+	describe("the Jump to links", () => {
+		for (const f of allFacts("Gomez")) {
+			it(`name every section once, in page order, for a ${f.role} (${f.contact})`, () => {
+				const sections = helpSections(f);
+				const words = helpWords(f);
+				expect(sections.map((s) => s.id)).toEqual([
+					"answers",
+					"buttons",
+					"out-of-date",
+					"needs-note",
+					"ask",
+					"cannot",
+					"breaks",
+				]);
+				// Each link says which heading it goes to, and that heading is the page's own words.
+				expect(sections.map((s) => s.heading)).toEqual([
+					words.answers.heading,
+					words.buttons.heading,
+					words.outOfDate.heading,
+					words.needsNote.heading,
+					words.ask.heading,
+					words.cannot.heading,
+					breaksWords(f).title,
+				]);
+				expect(new Set(sections.map((s) => s.label)).size).toBe(sections.length);
+			});
+
+			it(`keep every link short enough to sit beside others on a phone (${f.role}, ${f.contact})`, () => {
+				for (const section of helpSections(f)) {
+					expect(section.label.length, section.label).toBeLessThanOrEqual(14);
+					expect(section.label.length).toBeGreaterThan(0);
+				}
+			});
+		}
+
+		it("the list is headed 'Jump to'", () => {
+			for (const f of allFacts("Gomez")) expect(helpWords(f).jumpTo).toBe("Jump to");
+		});
 	});
 });
