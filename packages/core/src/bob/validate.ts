@@ -59,8 +59,8 @@ const MONEY_BEFORE = new RegExp(
 	"giu",
 );
 /** A currency the app never writes ("€225", "£3"), and "50 cents": figures that can't be checked. */
-// eslint-disable-next-line security/detect-unsafe-regex -- bounded digit runs, then a currency sign or "cents"; runs on an answer of 1,900 characters at most
 const FOREIGN_MONEY =
+	// eslint-disable-next-line security/detect-unsafe-regex -- bounded digit runs, then a currency sign or "cents"; runs on an answer of 1,900 characters at most
 	/[€£¥₹]\s?\d{1,20}(?:,\d{3}){0,6}(?:\.\d{1,20})?|\d{1,20}(?:,\d{3}){0,6}(?:\.\d{1,20})?\s?cents?\b/giu;
 /** "12 days", "2 weeks", "80%", "80 percent": a number the facts must state with that very unit. */
 const UNIT_NUMBER =
