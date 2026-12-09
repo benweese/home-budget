@@ -117,6 +117,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-recurring")).toBe(52);
 	expect(count("g-envelopes-page")).toBe(35);
 	expect(count("g-movements")).toBe(36);
+	expect(count("g-bob")).toBe(15);
 	expect(count("g-values")).toBe(54);
 	expect(count("g-dash")).toBe(17);
 	expect(count("g-ledger")).toBe(39);
@@ -525,6 +526,44 @@ test("showing the Money movements states moves no focus into them, though severa
 	const root = mount(<Gallery part="movements" />);
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-movements']");
+	expect(section?.contains(document.activeElement)).toBe(false);
+});
+
+test("the Ask Bob states each have a caption and show Bob's words as plain text, and none of them moves focus", async () => {
+	const root = mount(<Gallery part="bob" />);
+	await expect
+		.element(page.getByRole("heading", { level: 1, name: /^Component gallery: Ask Bob/ }))
+		.toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-bob']");
+	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
+	const titles = states.map((s) => s.querySelector(".gallery-state-title")?.textContent ?? "");
+	for (const word of [
+		"First visit",
+		"Member view",
+		"loading",
+		"couldn't load",
+		"typed",
+		"length limit",
+		"thinking",
+		"Answer",
+		"multi-line",
+		"Resting",
+		"Refused",
+		"demo",
+		"Unavailable",
+		"Network error",
+	]) {
+		expect(
+			titles.some((t) => t.toLowerCase().includes(word.toLowerCase())),
+			word,
+		).toBe(true);
+	}
+	const text = (title: string): string =>
+		states.find((s) => s.querySelector(".gallery-state-title")?.textContent.startsWith(title))?.textContent ??
+		"";
+	expect(text("Resting")).toContain("Bob is back tomorrow at 9:00 AM.");
+	expect(text("Network error")).toContain("Try again");
+	expect(text("A multi-line answer")).toContain("Groceries: $120.00 left, of $200.00.");
 	expect(section?.contains(document.activeElement)).toBe(false);
 });
 

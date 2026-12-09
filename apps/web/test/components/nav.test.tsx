@@ -276,6 +276,7 @@ test("the phone's hamburger lists the registry's pages and a Manage section, not
 		"Can I spend this?",
 		"The Lynx Ledger",
 		"Envelopes",
+		"Ask Bob",
 		"Aliases",
 		"Cards",
 		"Recurring",
@@ -286,6 +287,7 @@ test("the phone's hamburger lists the registry's pages and a Manage section, not
 		"/spend?as=admin",
 		"/ledger?as=admin",
 		"/envelopes?as=admin",
+		"/bob?as=admin",
 		"/aliases?as=admin",
 		"/cards?as=admin",
 		"/recurring?as=admin",
@@ -294,6 +296,7 @@ test("the phone's hamburger lists the registry's pages and a Manage section, not
 	expect(visibleLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([
 		null,
 		"page",
+		null,
 		null,
 		null,
 		null,
@@ -633,7 +636,7 @@ test("after a switch the menu follows the new person: Reconcile and the Manage p
 	const account = () =>
 		[...root.querySelectorAll("nav[aria-label='Account menu'] a")].map((a) => a.textContent);
 	await expect.poll(account).toEqual(["Account"]);
-	expect(bar()).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes"]);
+	expect(bar()).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes", "Ask Bob"]);
 	await page.getByRole("button", { name: "Logged in as Morticia" }).click();
 	await expect.element(page.getByRole("button", { name: "Logged in as Gomez" })).toBeVisible();
 	await expect
@@ -643,6 +646,7 @@ test("after a switch the menu follows the new person: Reconcile and the Manage p
 			"Can I spend this?",
 			"The Lynx Ledger",
 			"Envelopes",
+			"Ask Bob",
 			"Reconcile",
 			"Aliases",
 			"Cards",
@@ -651,7 +655,9 @@ test("after a switch the menu follows the new person: Reconcile and the Manage p
 		]);
 	await expect.poll(account).toEqual(["Account", "Settings"]);
 	await page.getByRole("button", { name: "Logged in as Gomez" }).click();
-	await expect.poll(bar).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes"]);
+	await expect
+		.poll(bar)
+		.toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes", "Ask Bob"]);
 	await expect.poll(account).toEqual(["Account"]);
 });
 

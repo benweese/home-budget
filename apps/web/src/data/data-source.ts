@@ -14,6 +14,7 @@ import type {
 	AddChargeResult,
 	AliasesSnapshot,
 	AvatarKey,
+	BobAnswer,
 	CardsSnapshot,
 	IsoDate,
 	RecurringSnapshot,
@@ -544,8 +545,26 @@ export interface DataSource {
 	 * no longer there comes back as `gone`. Hand in the `requestId` of the press so a retry writes once.
 	 */
 	removeMovement(id: string, requestId: string): Promise<MovementRemoveResult>;
+	/**
+	 * Bob's suggested questions for the signed-in person's role, in order (a Member is offered fewer than the admin). Rejects with
+	 * {@link DataSourceError} when they can't be read. Only the words come back: a chip is asked by sending its text to {@link askBob}.
+	 */
+	bobChips(): Promise<readonly BobSuggestion[]>;
+	/**
+	 * Asks Bob one question and answers in core's `BobAnswer` (an answer, a resting Bob, a refusal or "unavailable": all four are
+	 * answers, not errors). A question that is a suggested chip's own words is answered from facts alone, with no model. The browser
+	 * never calls a model: the Worker does, and the public demo answers the suggested questions only. Rejects with
+	 * {@link DataSourceError} only when Bob can't be reached or the reply isn't a `BobAnswer`.
+	 */
+	askBob(question: string): Promise<BobAnswer>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
+}
+
+/** One of Bob's suggested questions: an id the server knows it by and the words it shows (and sends back to ask it). */
+export interface BobSuggestion {
+	readonly id: string;
+	readonly text: string;
 }
 
 /** What a failed API call knew: the HTTP status and the API's error code (the mock has neither). */

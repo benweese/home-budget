@@ -4,7 +4,7 @@ Bob is the in-app helper you can ask about the household's numbers, in the app a
 he looks numbers up and explains them. He never changes anything, never approves spending (for "can I spend $X" he
 reports what the app's own check says) and gives no tax, investing or retirement advice yet.
 
-This page is about the pure part, in `packages/core/src/bob/`. It holds no network call and no clock: the Worker
+Most of this document is about the pure part, in `packages/core/src/bob/`. It holds no network call and no clock: the Worker
 injects the model, the snapshots and `now`. (The Worker route, the screen and the Discord side are built on top of it.)
 
 ## How an answer is made
@@ -99,3 +99,23 @@ and the types `BobAsker`, `BobAskInput`, `BobAnswer`, `BobModel`, `BobRun`, `Bob
 schemas (`bobAskBodySchema`, `bobAnswerSchema`) from `@home-budget/core/wire`. The model is
 `@cf/qwen/qwen3.8-27b`: set `reasoning_effort` to `low` (its default, `xhigh`, spends far more output tokens), and count
 a run's neurons from `modelCalls` and `usage` (a call without usage is unknown: count it at its worst case).
+
+## The page
+
+Ask Bob is `/bob` in the app (both roles, "Ask Bob" in the Menu); the code is `apps/web/src/pages/bob/`. It is a read-only chat with one
+conversation, kept in memory for this visit and never saved.
+
+- **What it shows:** a heading and the line "Bob explains your numbers. He never approves a purchase.", the suggested questions as buttons
+  (a Member is offered fewer), a field labelled "Your question" with a button "Ask Bob", and the conversation (newest on top, so an answer
+  appears right under the field). The conversation is a polite `log`, so an answer is announced once, with its question. "Bob is thinking…"
+  is a status line, with no spinner. The button stays where it is and says why it can't be pressed (nothing typed, or Bob is still answering).
+- **Where it gets its words:** only from the app's `DataSource`. The API source calls `GET /api/bob/chips` (a list of `{ id, text }`) and
+  `POST /api/bob` with `{ question }`, and reads the reply with `bobAnswerSchema`. A chip is asked by sending its own words as the question, so the
+  Worker answers a question that is exactly a chip's text from facts alone (no model). The browser never calls a model.
+- **The public demo:** the mock answers the suggested questions with `bobChipsFor` / `answerChip` on the Addams household, and answers anything
+  typed with "Typing your own question needs the real app." There is no AI in the demo.
+- **The four answers:** an answer is plain text, one paragraph per line; a refusal and "unavailable" show Bob's words as given; a resting Bob shows
+  his friendly line and when he is back, in the household's time ("Bob is back tomorrow at 9:00 AM."). If Bob can't be reached the question stays on
+  screen with a "Try again" that sends it again.
+- **A test for the end-to-end side:** home-budget-e2e could open `/bob?as=admin`, press "When is the next payday?" and expect "Next payday is" in the
+  conversation, then type a question and expect the demo's "needs the real app" answer.
