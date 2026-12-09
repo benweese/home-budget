@@ -35,10 +35,12 @@ The page is built from the shared **list kit** (see [The Aliases page](./aliases
    (All, Needs fixing: native radio buttons) and the one **Add a money movement** button.
    - **Two looks, one at a time.** From 56rem (the page reads the width, so a screen reader never meets both) the rows are a real
      table in Match order: the Match is each row's header, then **Money in**, **Money out** (an allowance says who it is for:
-     "Allowance for Pugsley"), **Status** (how many recent lines it decides, the chips, why it needs fixing) and the Edit and
-     Remove buttons. Below 56rem each row is two lines: the **Match** (a level-3 heading), then "In: Savings in · Out: Savings
-     out" (an allowance: "In: Not used · Out: Allowance for Pugsley"), then chips (Needs fixing, Editing now), the recent lines
-     and why it needs fixing.
+     "Allowance for Pugsley"), **Status** (how many recent lines it decides, the chips, why it needs fixing) and one **Edit**
+     button. Below 56rem each row is one tidy pair of lines, with a rule between rows: the **Match** (a level-3 heading) with its
+     **Edit** button at the right on the same line (under it when the text is large), then "In: Savings in · Out: Savings out"
+     (an allowance: "In: Not used · Out: Allowance for Pugsley"); a row that needs fixing adds its chips (Needs fixing, Editing
+     now) and why. Edit is a 44px button named for its row ("Edit to trust"); nothing else is on a row (how many recent lines it
+     decides is in the form's **Saved now**). There are no figures on a row: a money movement has no amount.
    - **Nothing there yet** says why, what a money movement is for and has the page's one Add button (the toolbar is not drawn). **A
      search or Show that finds nothing** says "No match." (or "Nothing needs fixing.", or "Nothing that matches needs fixing."
      while a search is on) with a button that brings the rows back ("Clear the search", "Show all", "Show all that match"). Each of
@@ -52,6 +54,7 @@ The page is built from the shared **list kit** (see [The Aliases page](./aliases
    Find field when Find or Show has hidden that row meanwhile), under the table from 56rem to 70rem and beside it from 70rem; below
    56rem in the page under the toolbar (focus goes to the Match). If the width changes while it is open the form moves and keeps
    what was typed. A change to an existing row also shows **Saved now**, a fold with the row's facts as a key and value list.
+   **Remove** is in this form, under it (see 6): a new row's form has none.
    Fields: **Match**, the kind when the money comes in, the kind when it goes out, and, for an allowance, the person. Each mistake
    is written on its own field; with two or more, **There is a problem** at the top of the form takes focus and has a link to each
    field, and with one focus goes to that field. The server checks the form again on its own rows. **Heads up** warnings never
@@ -60,8 +63,9 @@ The page is built from the shared **list kit** (see [The Aliases page](./aliases
    what each becomes once saved: "Becomes Savings out.", "Another money movement wins: ...", or "These words fit, but this row has
    no kind for money going out." A line an alias names today says so ("already uses these words and gives ..."). A summary line
    above is announced as it changes; the list is not.
-6. **Remove.** Each row's **Remove** asks first (under the row, in both looks): "Yes, remove it" or "No, keep it". Removing
-   **archives** the row: it stops matching, and the row stays in the history. Nothing is deleted.
+6. **Remove.** The **Remove** button is in the form a row's Edit opens (under what the words would catch), not on the row. It asks
+   first, in the form: "Yes, remove it" or "No, keep it" (focus goes to "No, keep it", then back to Remove). Removing **archives**
+   the row: it stops matching, and the row stays in the history. Nothing is deleted. Closing the form closes the question. A search that hides the open row leaves **Remove**, its question and **Saved now** in the form: they read the whole table, not the search.
 
 ## What a press says
 

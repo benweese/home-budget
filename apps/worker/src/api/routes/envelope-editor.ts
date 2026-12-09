@@ -1,10 +1,12 @@
 /**
- * The Envelopes page's own routes, for anyone signed in (Member and Admin): its snapshot and its writes (save, close, reopen).
+ * The Envelopes page's own routes: its snapshot for anyone signed in (Member and Admin), and its writes (save, close, reopen, a
+ * fund's money) for the Admin only (`requireAdmin("envelopes")`, before the body is read; MR-132).
  * Core decides every one (`envelopeFormCheck`, `reopenCheck`) on the Worker's own rows, so the words and the limits are the
  * mock's; `envelope-writes.ts` persists only what passed. A check that doesn't pass is 200 data (`refused`, `blocked`, `stale`,
  * `gone`) and writes nothing. Every write is idempotent on its `requestId`, writes an audit line (who did it) and refuses a save
- * made from an older version of the envelope. Another person's private envelope is theirs alone to change: it answers
- * `blocked`, and its name, tag and id never leave (`privacy.ts`).
+ * made from an older version of the envelope. The Admin changes every envelope, a Member's private one too (so the Admin reads
+ * them all in full, `envelopesPrivacy`); a Member's read still cuts another person's private envelope to an opaque row, and its
+ * name, tag and id never leave (`privacy.ts`).
  */
 
 import {
@@ -14,7 +16,6 @@ import {
 	fundEntryAmount,
 	fundEntryNote,
 	fundMoneyCheck,
-	hiddenEnvelopeWords,
 	isArchived,
 	isEnvelopeLocked,
 	newTypedEntry,
@@ -40,9 +41,15 @@ import {
 	type FundMoneyResult,
 } from "@home-budget/core/wire";
 import { Hono } from "hono";
+import { requireAdmin } from "../auth.ts";
 import type { Db } from "../../db/index.ts";
 import type { AppEnv, Clock, Viewer } from "../env.ts";
-import { envelopesSnapshotFrom, loadEnvelopeVersions, takenTags } from "../envelopes-data.ts";
+import {
+	envelopesPrivacy,
+	envelopesSnapshotFrom,
+	loadEnvelopeVersions,
+	takenTags,
+} from "../envelopes-data.ts";
 import {
 	closeChange,
 	closeUsedUpEnvelopes,
@@ -56,7 +63,6 @@ import {
 } from "../envelope-writes.ts";
 import { fundEntryIdFor, persistFundMoney } from "../fund-writes.ts";
 import { loadHousehold, type Household } from "../load.ts";
-import { privacyFor } from "../privacy.ts";
 import { emptyQuery, idParam, validate } from "../schemas.ts";
 import { replayOf } from "../writes.ts";
 import { smallBody } from "./pages.ts";
@@ -64,7 +70,7 @@ import { smallBody } from "./pages.ts";
 /** Everything a write checks against, read fresh. */
 async function readState(db: Db, clock: Clock, viewer: Viewer) {
 	const [household, versions] = await Promise.all([loadHousehold(db), loadEnvelopeVersions(db)]);
-	const privacy = privacyFor(household, viewer);
+	const privacy = envelopesPrivacy(household, viewer);
 	const snapshot = envelopesSnapshotFrom(household, versions, clock, viewer);
 	return { household, versions, privacy, snapshot };
 }
@@ -72,8 +78,8 @@ async function readState(db: Db, clock: Clock, viewer: Viewer) {
 type State = Awaited<ReturnType<typeof readState>>;
 
 /**
- * The envelope a request names, as this viewer may change it: `gone` when there is none, `blocked` when it is another person's
- * private one, a weekly one or an archived one (closed, and its closing week has passed: MR-136), and `stale` when the history has
+ * The envelope a request names, as this viewer may change it: `gone` when there is none, `blocked` when it is a weekly one or an
+ * archived one (closed, and its closing week has passed: MR-136), and `stale` when the history has
  * moved on since `version` (left out for a write that only adds an entry). Otherwise its record and version.
  */
 function target(
@@ -86,10 +92,6 @@ function target(
 	| { readonly kind: "gone" | "stale" | "blocked"; readonly message: string } {
 	const raw = state.household.envelopes.find((e) => e.id === id);
 	if (raw === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
-	if (state.privacy.hides(id)) {
-		const maker = state.household.people.find((p) => p.id === raw.createdBy)?.name ?? "Someone";
-		return { kind: "blocked", message: hiddenEnvelopeWords(maker) };
-	}
 	if (isArchived(raw, clock.today)) return { kind: "blocked", message: ENVELOPE_ARCHIVED_WORDS };
 	const record = state.snapshot.envelopes.find((e) => e.id === id);
 	if (record === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
@@ -137,109 +139,116 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 	})
 
 	// Save an envelope (no `id` = a new one). Core checks the form again on the Worker's own rows, with every tag in use.
-	.post("/envelope-editor", smallBody, validate("json", envelopeSaveBodySchema), async (c) => {
-		const body = c.req.valid("json");
-		const db = c.get("db");
-		const viewer = c.get("viewer");
-		const clock = c.get("clock");
-		const request = JSON.stringify([
-			body.id ?? null,
-			body.version ?? null,
-			body.name,
-			body.tag,
-			body.kind,
-			body.start,
-			body.end,
-			body.cents,
-			body.private,
-		]);
-		const first = await replayEnvelope(db, body.requestId, viewer, request, envelopeSaveResultSchema);
-		if (first !== undefined) return c.json(first);
+	.post(
+		"/envelope-editor",
+		requireAdmin("envelopes"),
+		smallBody,
+		validate("json", envelopeSaveBodySchema),
+		async (c) => {
+			const body = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const request = JSON.stringify([
+				body.id ?? null,
+				body.version ?? null,
+				body.name,
+				body.tag,
+				body.kind,
+				body.start,
+				body.end,
+				body.cents,
+				body.private,
+			]);
+			const first = await replayEnvelope(db, body.requestId, viewer, request, envelopeSaveResultSchema);
+			if (first !== undefined) return c.json(first);
 
-		const state = await readState(db, clock, viewer);
-		let current: EnvelopeRecord | undefined;
-		if (body.id !== undefined) {
-			const found = target(state, clock, body.id, body.version ?? 0);
-			if (found.kind !== "ok") {
-				const answer: EnvelopeSaveResult = { kind: found.kind, message: found.message };
+			const state = await readState(db, clock, viewer);
+			let current: EnvelopeRecord | undefined;
+			if (body.id !== undefined) {
+				const found = target(state, clock, body.id, body.version ?? 0);
+				if (found.kind !== "ok") {
+					const answer: EnvelopeSaveResult = { kind: found.kind, message: found.message };
+					return c.json(answer);
+				}
+				current = found.record;
+			}
+			const checked = envelopeFormCheck(
+				{
+					today: clock.today,
+					taken: takenTags(state.household, state.privacy, false),
+					...(current === undefined ? {} : { current }),
+				},
+				{
+					...(body.id === undefined ? {} : { id: body.id }),
+					name: body.name,
+					tag: body.tag,
+					kind: body.kind,
+					start: body.start,
+					end: body.end,
+					amountText: amountText(body.cents),
+					private: body.private,
+				},
+			);
+			if (!checked.ok) {
+				const refused: EnvelopeSaveResult = { kind: "refused", errors: checked.errors, first: checked.first };
+				return c.json(refused);
+			}
+			const fields = fieldsOfRequest(checked.request);
+			const write = { requestId: body.requestId, request, viewer, clock };
+
+			if (current === undefined) {
+				const id = envelopeIdFor(body.requestId);
+				try {
+					await persistNewEnvelope(db, {
+						...write,
+						fields,
+						tag: checked.request.tag,
+						answer: { kind: "saved", id },
+					});
+				} catch (error) {
+					// Two copies of one press: the second insert is refused, and the first one's answer is the answer.
+					const raced = await replayEnvelope(db, body.requestId, viewer, request, envelopeSaveResultSchema);
+					if (raced === undefined) throw error;
+					return c.json(raced);
+				}
+				const saved: EnvelopeSaveResult = { kind: "saved", id };
+				return c.json(saved);
+			}
+
+			const before = fieldsOfEnvelope(state.household, current.id);
+			if (before === undefined) {
+				const answer: EnvelopeSaveResult = { kind: "blocked", message: WEEKLY_LOCKED };
 				return c.json(answer);
 			}
-			current = found.record;
-		}
-		const checked = envelopeFormCheck(
-			{
-				today: clock.today,
-				taken: takenTags(state.household, state.privacy, false),
-				...(current === undefined ? {} : { current }),
-			},
-			{
-				...(body.id === undefined ? {} : { id: body.id }),
-				name: body.name,
-				tag: body.tag,
-				kind: body.kind,
-				start: body.start,
-				end: body.end,
-				amountText: amountText(body.cents),
-				private: body.private,
-			},
-		);
-		if (!checked.ok) {
-			const refused: EnvelopeSaveResult = { kind: "refused", errors: checked.errors, first: checked.first };
-			return c.json(refused);
-		}
-		const fields = fieldsOfRequest(checked.request);
-		const write = { requestId: body.requestId, request, viewer, clock };
-
-		if (current === undefined) {
-			const id = envelopeIdFor(body.requestId);
-			try {
-				await persistNewEnvelope(db, {
-					...write,
-					fields,
-					tag: checked.request.tag,
-					answer: { kind: "saved", id },
-				});
-			} catch (error) {
-				// Two copies of one press: the second insert is refused, and the first one's answer is the answer.
-				const raced = await replayEnvelope(db, body.requestId, viewer, request, envelopeSaveResultSchema);
-				if (raced === undefined) throw error;
-				return c.json(raced);
+			const saved: EnvelopeSaveResult = { kind: "saved", id: current.id };
+			const changed = await persistEnvelopeChange(db, {
+				...write,
+				id: current.id,
+				version: body.version ?? 0,
+				change: updateChange(before, fields),
+				answer: saved,
+			});
+			if (changed) {
+				await closeUsedUpEnvelopes(db, clock);
+				return c.json(saved);
 			}
-			const saved: EnvelopeSaveResult = { kind: "saved", id };
-			return c.json(saved);
-		}
-
-		const before = fieldsOfEnvelope(state.household, current.id);
-		if (before === undefined) {
-			const answer: EnvelopeSaveResult = { kind: "blocked", message: WEEKLY_LOCKED };
+			const raced = await replayEnvelope(db, body.requestId, viewer, request, envelopeSaveResultSchema);
+			if (raced !== undefined) return c.json(raced);
+			// Not written: it vanished, or changed between the read and the write.
+			const again = target(await readState(db, clock, viewer), clock, current.id, body.version ?? 0);
+			const answer: EnvelopeSaveResult =
+				again.kind === "ok"
+					? { kind: "stale", message: ENVELOPE_STALE_WORDS }
+					: { kind: again.kind, message: again.message };
 			return c.json(answer);
-		}
-		const saved: EnvelopeSaveResult = { kind: "saved", id: current.id };
-		const changed = await persistEnvelopeChange(db, {
-			...write,
-			id: current.id,
-			version: body.version ?? 0,
-			change: updateChange(before, fields),
-			answer: saved,
-		});
-		if (changed) {
-			await closeUsedUpEnvelopes(db, clock);
-			return c.json(saved);
-		}
-		const raced = await replayEnvelope(db, body.requestId, viewer, request, envelopeSaveResultSchema);
-		if (raced !== undefined) return c.json(raced);
-		// Not written: it vanished, or changed between the read and the write.
-		const again = target(await readState(db, clock, viewer), clock, current.id, body.version ?? 0);
-		const answer: EnvelopeSaveResult =
-			again.kind === "ok"
-				? { kind: "stale", message: ENVELOPE_STALE_WORDS }
-				: { kind: again.kind, message: again.message };
-		return c.json(answer);
-	})
+		},
+	)
 
 	// Close or reopen an envelope: the same request-id and version rules as a save.
 	.post(
 		"/envelope-editor/:id/close",
+		requireAdmin("envelopes"),
 		smallBody,
 		validate("param", idParam),
 		validate("json", envelopeChangeBodySchema),
@@ -253,6 +262,7 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 	)
 	.post(
 		"/envelope-editor/:id/reopen",
+		requireAdmin("envelopes"),
 		smallBody,
 		validate("param", idParam),
 		validate("json", envelopeChangeBodySchema),
@@ -268,6 +278,7 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 	// Put money into a fund, or give some back (a check back): a typed entry tagged to the fund (MR-135).
 	.post(
 		"/envelope-editor/:id/fund-money",
+		requireAdmin("envelopes"),
 		smallBody,
 		validate("param", idParam),
 		validate("json", fundMoneyBodySchema),
