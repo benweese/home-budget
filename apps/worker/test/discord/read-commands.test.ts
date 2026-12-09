@@ -145,8 +145,14 @@ describe("what the Discord numbers are: the same as the Partner page's", () => {
 		const reply = await ask("envelopes");
 		expect(reply.ephemeral).toBe(false);
 		expect(reply.content).toContain("week of Tue, Dec 1");
-		const cards = [...home.envelopes.cards, ...home.envelopes.more];
-		expect(cards.length).toBeGreaterThanOrEqual(5);
+		const all = [...home.envelopes.cards, ...home.envelopes.more];
+		const cards = all.filter((card) => !card.private);
+		expect(cards.length).toBeGreaterThanOrEqual(3);
+		// Private envelopes are left out of Discord altogether.
+		expect(all.length).toBeGreaterThan(cards.length);
+		for (const card of all.filter((c) => c.private)) {
+			expect(reply.content.split("\n").some((l) => l.startsWith(`• ${card.name}:`))).toBe(false);
+		}
 		for (const card of cards) {
 			const line = reply.content.split("\n").find((l) => l.startsWith(`• ${card.name}:`));
 			expect(line, card.name).toBeDefined();

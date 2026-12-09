@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { describe, expect, test, vi } from "vitest";
 import type { Fetch } from "../../src/simplefin/client.ts";
 import {
@@ -6,6 +7,7 @@ import {
 	noticeText,
 	parseWebhook,
 	sendNotice,
+	sendText,
 } from "../../src/notify/discord.ts";
 
 // A made-up webhook: the id and the token are built from parts, nothing here is a real address.
@@ -109,6 +111,46 @@ describe("sendNotice", () => {
 		);
 		for (const spy of spies) expect(spy).not.toHaveBeenCalled();
 		vi.restoreAllMocks();
+	});
+});
+
+describe("sendText", () => {
+	const ok = () => Promise.resolve(new Response(null, { status: 204 }));
+
+	test("posts the words as they are (no mark), as Budget Bob, mentioning nobody", async () => {
+		const send = vi.fn<Fetch>(ok);
+		expect(await sendText(HOOK, "  Good morning @everyone  ", send)).toBe("sent");
+		const [url, init] = send.mock.calls[0] ?? [];
+		expect(url).toBe(HOOK);
+		expect(JSON.parse(typeof init?.body === "string" ? init.body : "null")).toEqual({
+			username: "Budget Bob",
+			content: "Good morning @everyone",
+			allowed_mentions: { parse: [] },
+		});
+	});
+
+	test("cuts at the same limit as a notice, keeps one at the limit whole", async () => {
+		const sent = async (text: string): Promise<string> => {
+			const send = vi.fn<Fetch>(ok);
+			await sendText(HOOK, text, send);
+			const body = send.mock.calls[0]?.[1]?.body;
+			return z.object({ content: z.string() }).parse(JSON.parse(typeof body === "string" ? body : "{}"))
+				.content;
+		};
+		const exact = "a".repeat(MAX_NOTICE_CHARS);
+		expect(await sent(exact)).toBe(exact);
+		expect(await sent(`${exact}b`)).toBe(`${"a".repeat(MAX_NOTICE_CHARS - 1)}…`);
+	});
+
+	test("no webhook, a bad one, Discord saying no or the network failing: answered, never thrown, never posted wrongly", async () => {
+		const send = vi.fn<Fetch>(ok);
+		expect(await sendText(undefined, "x", send)).toBe("off");
+		expect(await sendText("https://example.com/hook", "x", send)).toBe("bad-url");
+		expect(send).not.toHaveBeenCalled();
+		expect(await sendText(HOOK, "x", () => Promise.resolve(new Response("{}", { status: 429 })))).toBe(
+			"failed",
+		);
+		expect(await sendText(HOOK, "x", () => Promise.reject(new TypeError("down")))).toBe("failed");
 	});
 });
 

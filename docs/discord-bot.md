@@ -20,8 +20,8 @@ working as they are.
 ## What you can ask
 
 Every number command answers at once (no "thinking…"), in the channel, from the same numbers the app shows the
-**Member** (the partner's view): a private envelope is only "Private" with its amounts (the app shows the other person the
-same), and nothing admin-only is shown. Discord has no logins, so the bot treats everyone as nobody in particular: **any
+**Member** (the partner's view), except that **a private envelope is left out altogether** (no name, no amount, not even a
+"Private" line; the household's choice, 2026-12-09), and nothing admin-only is shown. Discord has no logins, so the bot treats everyone as nobody in particular: **any
 private envelope can't be picked in Discord (the viewer is nobody)**, not even your own. The examples below are the made-up Addams household on a Thursday morning.
 
 **`/balance`**
@@ -71,7 +71,6 @@ What's left in each open envelope (week of Tue, Dec 1):
 • Groceries: $127.60 left (of $245.00)
 • Shopping: $58.00 left (of $70.00)
 • Uncle Fester's gift: $250.00 left (of $250.00, through Sun, Jan 31)
-• Private: $271.00 left (of $400.00)
 ```
 
 **`/funds`**
@@ -87,6 +86,61 @@ A fund that has been spent from shows what savings owes checking as a minus ("Ow
 
 If the numbers can't be read (the database failed), the reply is one private line, "I couldn't read the numbers just now.",
 with no detail.
+
+## The morning brief
+
+Once a day, Budget Bob also posts **one message on its own** to the server's channel, with no command: the day's numbers, so
+the first look at the day doesn't need a question. It uses the same webhook as the alerts
+([Discord alerts](./ops-runbook#discord-alerts-optional), ADR 0024), so there is nothing new to set up: **it is on whenever
+`DISCORD_WEBHOOK_URL` is set** and off without it. There is no setting for it, and no direct message: it goes to the channel,
+where only you and your partner are.
+
+It is the same Member's view as the commands: a private envelope is left out, and nothing
+admin-only is in it. Unlike the older job notices (counts and words only), **this message has real amounts**, because you asked
+for it and the server is private.
+
+**What it says** (a section with nothing to say is left out; with nothing at all but the balance, that line alone):
+
+- The checking balance today and when the bank last updated.
+- The app's own stale line, when the dashboard would show it to a Member: "Numbers may be out of date — ask" followed by the admin's name.
+- "Heads up", when the forecast dips under the cushion: the app's own sentence, and the lowest day.
+- The bills, paychecks and set-asides due **today and in the next three days**, with their names and amounts (a recurring item, or an
+  entry still marked Planned; a charge that already happened isn't "due"). A planned item whose day has already passed is not
+  passed off as today's: it reads `overdue: NAME (was due DATE)`, with its own date, at the top of the list.
+  A planned entry in a private envelope, or one someone ticked Private, is left out of this list altogether (no name, no amount, no "Private" line); recurring items name no envelope, so none can be private.
+- The envelopes that are over their amount.
+- The funds that owe checking.
+
+Example (illustrative: the made-up Addams household, put together to show every section at once; the real message only has the sections that have something to say):
+
+```text
+Good morning. Today is Thu, Dec 3.
+Checking today: $4,395.00. Updated today, 9:00 AM.
+Heads up: Never below zero through Tue, Mar 2. It dips under the $500.00 cushion on 2 days. Lowest is $483.38 on Mon, Dec 7.
+Coming up (and overdue) through Sun, Dec 6:
+• overdue: Water bill −$50.00 (was due Tue, Dec 1)
+• Fri, Dec 4: Gomez's dividends $3,100.00 (paycheck)
+• Fri, Dec 4: Mortgage set-aside −$725.00
+• Sat, Dec 5: Thing's manicure −$35.00
+• Sun, Dec 6: Pugsley's allowance −$10.00
+Envelopes over their amount:
+• Groceries: −$72.40 left (over its amount, of $245.00)
+Funds that owe checking:
+• Uncle Fester's gift: Started with $250.00, $210.00 left, Owed to checking −$40.00.
+```
+
+**When.** At the first hourly tick at or after **07:00 household time**, once per day (the household's own clock, so a
+clock change moves it with the day). It is remembered by a line in the audit log (`daily-brief@<date>`), written only after
+Discord took the message. If Discord says no, or the bank hasn't reported checking yet, nothing is remembered and the next hourly tick that morning tries again. **From
+noon it is given up for the day**, and tomorrow starts fresh. A tick that has a failed job still posts its notice and then the brief, and **then** reports the
+failure as before (the failure is never swallowed). If Discord took the message but the audit line can't be written, the line is tried once more; if that fails
+too, the next tick that morning posts the brief again (rare, and a second copy is harmless). Nothing tells you when the brief can't be made (the bank hasn't reported yet, or the database won't answer): it is tried
+every hour until noon, then that day has none. The message is kept under 1800 characters (a long list ends "…and N more"), mentions nobody and
+never has the webhook address in it.
+
+**See it without sending it.** `npm run discord:brief:preview -w @home-budget/worker` prints what the brief would say for the
+household in your local database (after `npm run db:reset:local -w @home-budget/worker`), and sends nothing; add a moment
+(`-- 2026-12-03T15:00:00Z`) to see another day. It never reads the webhook.
 
 ## How it works, in plain words
 
@@ -105,8 +159,8 @@ with no detail.
   gets one short line ("This bot only works in the household's server.") and no data.
 - **Anyone in that server can ask.** The server is private (only you and your partner), so the app does not try to tell you
   apart. Every question is asked as "the household", with the **Member's view**: private envelopes stay hidden, and nothing
-  admin-only (the trust account, job health, Reconcile, Settings) is shown. A private envelope shows as "Private" with its
-  amounts, the same as the app shows the other person (so it can't be named or picked in Discord). If you ever invite a third
+  admin-only (the trust account, job health, Reconcile, Settings) is shown. A private envelope is left out altogether
+  (no name, no amount; it can't be named or picked in Discord). If you ever invite a third
   person to the server, they can ask the same questions. Keep it private.
 - **Replies are public in the channel, and may contain real amounts.** That is by design, because the server is private.
   Error lines (a wrong server, a question that is too long) are shown only to the person who asked. A reply never pings
@@ -277,6 +331,11 @@ hold it, so nothing else changes.
   (which envelope was meant). Their figures and words are core's (`partnerHome`, `partnerCheck`, `dashboardHome`,
   `envelopesPage`); a test checks the Discord numbers equal the Partner snapshot's, and another that a private envelope's
   name, tag and id never appear in any reply.
+- The morning brief: `src/discord/brief.ts` (`briefText` is pure and tested: it reads the same snapshots as the commands, core's
+  `dashboardHome` and `envelopesPage` give every figure and sentence, and the due list is the lines of core's own forecast for
+  the next days; `loadBrief` loads them and never throws) and `src/jobs/brief.ts` (`postDailyBrief`: the time-of-day gate,
+  the once-a-day audit line, the post through `sendText`). `scheduled.ts` hands it the webhook address (it is the only reader of
+  the secret). Tests: `test/discord/brief.test.ts`, `test/jobs/daily-brief.test.ts`; the posts are always to a stubbed `fetch`.
 - To add a command: add it to `definitions.ts` (with its `/help` line) and a handler in `commands.ts` (a test checks they
   match), then run `discord:register`. Every command is read-only and answers the Member's view.
 - Tests sign requests with a key pair made in the test: no real key, token or id is anywhere in the repository.

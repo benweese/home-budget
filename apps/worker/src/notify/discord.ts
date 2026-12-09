@@ -4,9 +4,11 @@
  * config file, never logged and never part of an answer. With no secret set (the local app, the demo, the tests) every call
  * here does nothing.
  *
- * What is sent is only our own plain words: the name of a job, a code, a count. Never an amount, a name, a note, bank text,
+ * What a notice sends is only our own plain words: the name of a job, a code, a count. Never an amount, a name, a note, bank text,
  * an id or a token (the callers build the lines; `notice` also keeps every message short and switches off mentions, so a
- * stray `@everyone` in a line can't ping anyone).
+ * stray `@everyone` in a line can't ping anyone). The one exception is the morning brief (`sendText`, `discord/brief.ts`), which
+ * carries real amounts because the household asked for it and the server is private; it still never holds an id, a token or
+ * the webhook, and mentions no one.
  *
  * Posting never throws and never logs: a Discord outage must not turn a good job into a failed one, and the app's logs
  * hold no values (a test checks `src/`). The answer says what happened, so a test or the test script can tell.
@@ -66,6 +68,28 @@ export async function sendNotice(
 	notice: Notice,
 	send: Fetch = (input, init) => fetch(input, init),
 ): Promise<SendResult> {
+	return post(webhookUrl, noticeText(notice), send);
+}
+
+/**
+ * Posts `text` as it is (no mark in front; cut to {@link MAX_NOTICE_CHARS}), as "Budget Bob", mentioning no one. The rules of
+ * {@link sendNotice} hold: never throws, never logs, the answer says what happened. For a message that is more than a notice
+ * (the morning brief); a notice goes through `sendNotice`.
+ */
+export function sendText(
+	webhookUrl: string | undefined,
+	text: string,
+	send: Fetch = (input, init) => fetch(input, init),
+): Promise<SendResult> {
+	const words = text.trim();
+	return post(
+		webhookUrl,
+		words.length > MAX_NOTICE_CHARS ? `${words.slice(0, MAX_NOTICE_CHARS - 1)}…` : words,
+		send,
+	);
+}
+
+async function post(webhookUrl: string | undefined, content: string, send: Fetch): Promise<SendResult> {
 	if (webhookUrl === undefined || webhookUrl.trim() === "") return "off";
 	const url = parseWebhook(webhookUrl);
 	if (url === undefined) return "bad-url";
@@ -74,11 +98,7 @@ export async function sendNotice(
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			// `parse: []` = no mention of anyone or any role, whatever the text says.
-			body: JSON.stringify({
-				username: "Budget Bob",
-				content: noticeText(notice),
-				allowed_mentions: { parse: [] },
-			}),
+			body: JSON.stringify({ username: "Budget Bob", content, allowed_mentions: { parse: [] } }),
 			redirect: "error",
 			signal: AbortSignal.timeout(POST_TIMEOUT_MS),
 		});

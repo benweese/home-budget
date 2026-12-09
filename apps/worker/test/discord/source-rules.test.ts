@@ -43,6 +43,27 @@ describe("where the Discord bot's secrets are touched", () => {
 		expect(codeFilesWith(/(?:Object\.(?:keys|values|entries)|\.\.\.)\s*\(?\s*(?:c\.)?env\b/)).toEqual([]);
 	});
 
+	test("the webhook secret stays with the two files that read it; the brief is handed the address and only it posts, through sendText", () => {
+		expect(codeFilesWith(/DISCORD_WEBHOOK_URL/)).toEqual([
+			"api/env.ts",
+			"api/errors.ts",
+			"jobs/scheduled.ts",
+		]);
+		expect(codeFilesWith(/\.DISCORD_WEBHOOK_URL\b/)).toEqual(["api/errors.ts", "jobs/scheduled.ts"]);
+		// The brief is built in discord/brief.ts (no network at all) and sent from jobs/brief.ts (the one caller of sendText).
+		expect(codeFilesWith(/\bsendText\(/)).toEqual(["jobs/brief.ts", "notify/discord.ts"]);
+		expect(
+			codeFilesWith(/\bfetch\b/).filter(
+				(file) => file.startsWith("discord/brief") || file === "jobs/brief.ts",
+			),
+		).toEqual([]);
+		for (const file of ["discord/brief.ts", "jobs/brief.ts"]) {
+			const text = files.find(([name]) => name === file)?.[1] ?? "";
+			expect(text, file).not.toMatch(/\bconsole\s*\./);
+			expect(text, file).not.toMatch(/Authorization|DISCORD_BOT_TOKEN/i);
+		}
+	});
+
 	test("the comment stripper keeps code and drops comments", () => {
 		expect(withoutComments("a // DISCORD_APP_ID\nb")).toBe("a \nb");
 		expect(withoutComments("a /* DISCORD_APP_ID */ b")).toBe("a  b");
