@@ -26,6 +26,10 @@ describe("the Money movements page sheet", () => {
 		expect(css).not.toMatch(/@media[^{]*\{\s*\.mov-editor/);
 	});
 
+	it("keeps the 'Saved now' fold's summary a 44px target", () => {
+		expect(body(".mov-saved summary")).toContain("min-height: var(--hb-target-min)");
+	});
+
 	it("sets Remove under the form with a rule above it, and the question has its own rule above, not a bar beside", () => {
 		expect(body(".mov-remove")).toContain("border-top: 1px solid var(--hb-color-divider)");
 		expect(body(".mov-confirm")).toContain("border-top: 4px solid var(--hb-color-tight)");

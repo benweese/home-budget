@@ -60,7 +60,7 @@ Both people can do all of it. There is no approval step: the audit history recor
    form (amount, day, note) in the editor's place, and Cancel returns to the row's Edit. A check back can't be more than the fund
    holds.
 6. **The weekly envelopes.** In their own card, as rows or a table with **See the charges** and no Edit: they are never closed,
-   renamed or archived here, and their amounts are set by the admin (the card says so once, not on every row).
+   renamed or archived here, and their amounts aren't changed here (the card says so once, not on every row).
 
 Both people see all of this and use the same buttons: what a person may change is core's call for each row (the maker's own
 private envelope, a shared envelope, a closed one), and a row they may not change says why in words instead of Edit.
@@ -125,7 +125,7 @@ Click an envelope (its card on Partner's page, the dashboard or the Lynx Ledger,
   arrives another way (the bank pull, the Ledger's add) shows the envelope as used up on the page straight away, but the closed day
   is saved the next time one of those writes runs.
 - **Two tabs, one envelope.** The version check refuses the second save ("It changed first"); nothing is overwritten.
-- **Weekly amounts** are the admin's, set elsewhere, and are out of this page's scope.
+- **Weekly amounts** are the admin's to change (the Worker's route for them is admin only), but nothing in the app sets them yet, so they are out of this page's scope.
 - **Charges page: weeks reach back about seven weeks** (the data the page reads carries every entry that far; older posted lines are left out of the snapshot). Fixing an old week needs a longer window.
 - **Charges page: a line does not link to its Ledger day**, because the Ledger has no address for a day yet.
 - **Charges page: a charge can't be edited from it.** Edit it in the Lynx Ledger.

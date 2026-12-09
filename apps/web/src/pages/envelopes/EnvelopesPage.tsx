@@ -182,7 +182,8 @@ function chipsOf(row: EnvelopeRowView, ui: EnvelopesUi): ComponentChildren[] {
 }
 
 /** The facts a compact row doesn't lead with: dates, a fund's given back and owed, the tag, who made it. */
-function DetailsList({ row }: { row: EnvelopeRowView }) {
+export function DetailsList({ row }: { row: Pick<EnvelopeRowView, "details"> }) {
+	if (row.details.length === 0) return null;
 	return (
 		<dl class="env-details">
 			{row.details.map((fact) => (

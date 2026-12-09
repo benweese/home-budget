@@ -587,6 +587,25 @@ describe("saving", () => {
 	});
 });
 
+describe("the open row", () => {
+	it("keeps the open row in core's words even when Find hides it, for the same table and the same row", async () => {
+		const { ctrl } = await ready();
+		expect(ctrl.editingRow()).toBeUndefined();
+		ctrl.openEdit("movement-3");
+		ctrl.setFilter("zzzz");
+		expect(matches(ctrl)).toEqual([]);
+		const first = ctrl.editingRow();
+		expect(first?.id).toBe("movement-3");
+		expect(ctrl.editingRow()).toBe(first);
+		ctrl.openAdd();
+		expect(ctrl.editingRow()).toBeUndefined();
+		ctrl.openEdit("movement-1");
+		expect(ctrl.editingRow()?.id).toBe("movement-1");
+		await ctrl.refresh();
+		expect(ctrl.editingRow()).not.toBe(first);
+	});
+});
+
 describe("removing", () => {
 	it("asks first: the question shows and focus goes to 'No, keep it'; Keep puts focus back on Remove and sends nothing", async () => {
 		const { ctrl, source } = await ready();
@@ -638,6 +657,28 @@ describe("removing", () => {
 		release();
 		await first;
 		expect(ctrl.removing.value).toBeUndefined();
+	});
+
+	it("while a save is on its way, Remove does nothing: nothing is sent and the notice stays as it was", async () => {
+		const good = createMockDataSource({ as: "admin" });
+		let release: (result: MovementSaveResult) => void = () => undefined;
+		const send = vi.fn((id: string, requestId: string) => good.removeMovement(id, requestId));
+		const ctrl = createMovementsController({
+			...good,
+			removeMovement: send,
+			saveMovement: () => new Promise<MovementSaveResult>((resolve) => (release = resolve)),
+		});
+		await ctrl.start();
+		ctrl.openAdd();
+		fill(ctrl, "Weekly treat");
+		const pending = ctrl.save();
+		const before = ctrl.notice.value;
+		await ctrl.remove("movement-3");
+		expect(send).not.toHaveBeenCalled();
+		expect(ctrl.removing.value).toBeUndefined();
+		expect(ctrl.notice.value).toBe(before);
+		release({ kind: "saved", id: "movement-new-1" });
+		await pending;
 	});
 
 	it("removing the row being edited closes its form", async () => {

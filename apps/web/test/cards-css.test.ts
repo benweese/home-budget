@@ -27,6 +27,10 @@ describe("the Cards page sheet", () => {
 		expect(css).not.toMatch(/@media[^{]*\{\s*\.crd-(editor|more)/);
 	});
 
+	it("keeps the 'Saved now' fold's summary a 44px target", () => {
+		expect(body(".crd-saved summary")).toContain("min-height: var(--hb-target-min)");
+	});
+
 	it("draws End and Remove as their own section under the form, with a rule above it", () => {
 		expect(body(".crd-more")).toContain("border-top: 2px solid var(--hb-color-border)");
 	});

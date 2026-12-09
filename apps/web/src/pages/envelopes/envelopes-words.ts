@@ -4,6 +4,8 @@
  * that takes a name is a function of it.
  */
 
+import { WEEKLY_LOCKED } from "@home-budget/core";
+
 export const ENVELOPES_WORDS = {
 	title: "Envelopes",
 	intro:
@@ -96,7 +98,7 @@ export const ENVELOPES_WORDS = {
 	// A fund's money back from savings and its check back
 	addMoney: "Money back from savings",
 	giveBack: "Give money back",
-	addMoneyLabel: (name: string): string => `Record money back from savings for ${name}`,
+	addMoneyLabel: (name: string): string => `Money back from savings for ${name}`,
 	giveBackLabel: (name: string): string => `Give money back from ${name}`,
 	depositHeading: (name: string): string => `Money back from savings for ${name}`,
 	returnHeading: (name: string): string => `Give money back from ${name}`,
@@ -136,7 +138,7 @@ export const ENVELOPES_WORDS = {
 	closedBody: "What was left goes back to your cash flow.",
 	reopened: (name: string): string => `Reopened ${name}.`,
 	reopenedBody: "What it has left is held back again.",
-	openWeekly: "The weekly envelopes can't be closed or renamed. Their amounts are set by the admin.",
+	openWeekly: WEEKLY_LOCKED,
 	forTheMaker: "Another person's private envelope",
 } as const;
 

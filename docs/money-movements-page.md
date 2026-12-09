@@ -65,7 +65,7 @@ The page is built from the shared **list kit** (see [The Aliases page](./aliases
    above is announced as it changes; the list is not.
 6. **Remove.** The **Remove** button is in the form a row's Edit opens (under what the words would catch), not on the row. It asks
    first, in the form: "Yes, remove it" or "No, keep it" (focus goes to "No, keep it", then back to Remove). Removing **archives**
-   the row: it stops matching, and the row stays in the history. Nothing is deleted. Closing the form closes the question.
+   the row: it stops matching, and the row stays in the history. Nothing is deleted. Closing the form closes the question. A search that hides the open row leaves **Remove**, its question and **Saved now** in the form: they read the whole table, not the search.
 
 ## What a press says
 

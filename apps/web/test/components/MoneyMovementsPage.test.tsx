@@ -1144,6 +1144,21 @@ test("from 56rem Remove is in the panel's form, asks there with focus on 'No, ke
 		.toBe(page.getByRole("button", { name: "Remove to trust", exact: true }).element());
 });
 
+test("a search that hides the open row on a wide screen leaves its Remove, its question and 'Saved now' in the form (they come from the whole table)", async () => {
+	const { root } = await wide();
+	await editRow("to trust");
+	await field(W.filterLabel).fill("zzzz");
+	await expect.poll(() => rows(root).length + root.querySelectorAll("tbody tr").length).toBe(0);
+	await expect.element(page.getByRole("button", { name: "Remove to trust", exact: true })).toBeVisible();
+	expect(root.querySelector(".mov-saved")?.textContent).toContain(W.savedNow);
+	await page.getByRole("button", { name: "Remove to trust", exact: true }).click();
+	await expect.element(page.getByRole("group", { name: "Remove to trust?" })).toBeVisible();
+	await field(W.filterLabel).fill("yyyy");
+	await flush();
+	await expect.element(page.getByRole("group", { name: "Remove to trust?" })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: W.yesRemove })).toBeVisible();
+});
+
 test("the form follows the width: an open form moves under the toolbar on a phone and keeps what was typed; focus follows it", async () => {
 	const { root } = await wide();
 	await addButton().click();

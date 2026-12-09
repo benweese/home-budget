@@ -219,7 +219,11 @@ export function LedgerReady({ view, form, editForm, adminName, ui, actions }: Le
 			)}
 			<LedgerNav
 				view={view}
-				onGo={actions.go}
+				onGo={(date) => {
+					// A press up here is never a press of the bottom pair: a bottom press that moved nothing must not leave its button behind.
+					fromBottom.current = undefined;
+					actions.go(date);
+				}}
 				onPick={actions.pick}
 				onType={actions.typePick}
 				pickError={ui.pickError}

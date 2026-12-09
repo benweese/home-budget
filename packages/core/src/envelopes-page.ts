@@ -279,7 +279,7 @@ export interface EnvelopesPage {
 export const isEnvelopeLocked = (e: EnvelopeRecord): boolean => e.builtIn || e.cadence === "weekly";
 
 export const WEEKLY_LOCKED =
-	"The weekly envelopes can't be closed or renamed. Their amounts are set by the admin.";
+	"The weekly envelopes can't be closed or renamed. Their amounts aren't changed here.";
 export const NOTHING_LEFT_TO_REOPEN = "It has nothing left. Raise the total first, then reopen it.";
 /** Why a closed envelope can't be reopened once its closing week has passed (MR-136). */
 export const ARCHIVED_WORDS =

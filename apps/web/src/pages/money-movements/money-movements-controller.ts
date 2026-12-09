@@ -16,6 +16,7 @@ import {
 	type MovementCatchReport,
 	type MovementFormField,
 	type MovementFormInput,
+	type MovementRowView,
 	type MovementTryResult,
 	type MovementsPage,
 	type MovementsSnapshot,
@@ -125,6 +126,23 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 		const built = movementsPage(snapshot, text);
 		pageMemo = { snapshot, filter: text, page: built };
 		return built;
+	};
+
+	/**
+	 * The money movement being changed in core's words, whatever Find or Show is narrowed to (the form's "Saved now" and its Remove
+	 * need it even when the list hides the row); kept for the same table and the same row.
+	 */
+	let editingRowMemo:
+		| { readonly snapshot: MovementsSnapshot; readonly id: string; readonly row: MovementRowView | undefined }
+		| undefined;
+	const editingRow = (): MovementRowView | undefined => {
+		const snapshot = snapshotOf();
+		const mode = editing.value;
+		if (snapshot === undefined || mode?.kind !== "edit") return undefined;
+		if (editingRowMemo?.snapshot === snapshot && editingRowMemo.id === mode.id) return editingRowMemo.row;
+		const row = movementsPage(snapshot).rows.find((r) => r.id === mode.id);
+		editingRowMemo = { snapshot, id: mode.id, row };
+		return row;
 	};
 
 	/** The rows the list shows: core's page narrowed by the "Show" choice. */
@@ -401,7 +419,7 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 
 	const remove = async (id: string): Promise<void> => {
 		const snapshot = snapshotOf();
-		if (snapshot === undefined || removing.value !== undefined) return;
+		if (snapshot === undefined || inFlight()) return;
 		const match = snapshot.movements.find((m) => m.id === id)?.match ?? "";
 		const key = `remove|${id}`;
 		const requestId = requestIdFor(key);
@@ -468,6 +486,7 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 		tried,
 		page,
 		list,
+		editingRow,
 		catches,
 		warnings,
 		tryResult,

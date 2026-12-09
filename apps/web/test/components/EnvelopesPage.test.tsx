@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { DataSourceError, type DataSource, type Role } from "../../src/data/data-source.ts";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
-import { EnvelopesPage } from "../../src/pages/envelopes/EnvelopesPage.tsx";
+import { DetailsList, EnvelopesPage } from "../../src/pages/envelopes/EnvelopesPage.tsx";
 import { ENVELOPES_WORDS as W } from "../../src/pages/envelopes/envelopes-words.ts";
 import { mount, spokenText, visibleText } from "./render.tsx";
 
@@ -700,6 +700,33 @@ test("a fund's form has Money back from savings and Give money back; a budget's 
 	await expect
 		.element(page.getByRole("button", { name: W.giveBackLabel("Uncle Fester's gift") }))
 		.toBeVisible();
+});
+
+test("the fund's money buttons are named from their visible words (WCAG 2.5.3): the name starts with what is drawn", async () => {
+	await open();
+	await ready();
+	await edit("Uncle Fester's gift").click();
+	for (const [visible, label] of [
+		[W.addMoney, W.addMoneyLabel("Uncle Fester's gift")],
+		[W.giveBack, W.giveBackLabel("Uncle Fester's gift")],
+	] as const) {
+		const button = page.getByRole("button", { name: label, exact: true });
+		await expect.element(button).toBeVisible();
+		expect(button.element().textContent.trim()).toBe(visible);
+		expect(label.startsWith(visible)).toBe(true);
+	}
+	expect(W.addMoneyLabel("Uncle Fester's gift")).toBe("Money back from savings for Uncle Fester's gift");
+});
+
+test("a row with no facts to list draws no empty fact list, and one with facts draws them", () => {
+	const root = mount(
+		<>
+			<DetailsList row={{ details: [] }} />
+			<DetailsList row={{ details: [{ term: "Tag", text: "#reunion" }] }} />
+		</>,
+	);
+	expect(root.querySelectorAll("dl.env-details")).toHaveLength(1);
+	expect(root.querySelector("dl.env-details dt")?.textContent).toBe("Tag");
 });
 
 test("Money back from savings opens its form in the editor's place with focus on its heading; Cancel goes back to the row's Edit", async () => {

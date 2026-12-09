@@ -59,6 +59,7 @@ comes first**; Edit opens a panel, and "Look up whose a bank line is" sits under
    before the row's first day, and a result that would overlap another row. After it the page says what the row now covers and the
    day a replacement can start (the day after), and the form closes. A row that has a last day also offers **No last day**, which
    takes it away (under the same overlap rule). **Cancel ending** closes the box and returns focus to End.
+   The section says both close the form, so any change typed in it is saved first.
 5. **Remove.** In the same section, **Remove** asks first ("Yes, remove it" or "No, keep it", focus on "No, keep it"). Removing
    **archives** the row: it leaves the list and stops mapping its card, and the row is kept in the history, not deleted.
 6. **Look up whose a bank line is.** Paste one line from the bank, optionally pick a day (empty = today), say if the money came in

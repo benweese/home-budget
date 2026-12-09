@@ -65,7 +65,7 @@ export const CARDS_WORDS = {
 	// The form
 	moreHeading: "End or remove this card",
 	moreHint:
-		"End sets the last day it is used; earlier days keep it. Remove takes it out of the list; its row is kept in the history.",
+		"End sets the last day it is used; earlier days keep it. Remove takes it out of the list; its row is kept in the history. Both close this form, so save any change first.",
 	formAddHeading: "New card",
 	formEditHeading: "Change a card",
 	last4Label: "Last 4 digits",

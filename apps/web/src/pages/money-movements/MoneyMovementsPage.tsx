@@ -46,6 +46,8 @@ export interface MovementsUi {
 	readonly show: Show;
 	/** The add / edit form is open for this, or none. */
 	readonly editing: Editing | undefined;
+	/** The row the form is open on, in core's words from the whole table (Find or Show may hide it from the list). */
+	readonly editingRow: MovementRowView | undefined;
 	readonly form: MovementFormValues;
 	readonly errors: FormErrors;
 	/** Words from a good form that don't block saving (an alias uses the same words). */
@@ -332,8 +334,7 @@ function MovementForm({ view, ui }: { view: MovementsPageView; ui: MovementsUi }
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	const adding = ui.editing?.kind !== "edit";
-	const editingId = ui.editing?.kind === "edit" ? ui.editing.id : undefined;
-	const saved = editingId === undefined ? undefined : view.rows.find((row) => row.id === editingId);
+	const saved = ui.editingRow;
 	const base = useId();
 	const idOf = (field: MovementFormField): string => `${base}-${field}`;
 	const mistakes = ERROR_ORDER.flatMap((field) => {
@@ -701,6 +702,7 @@ export function MovementsBody({ ctrl }: { ctrl: MovementsController }) {
 				filter: ctrl.filter.value,
 				show: ctrl.show.value,
 				editing: ctrl.editing.value,
+				editingRow: ctrl.editingRow(),
 				form: ctrl.form.value,
 				errors: ctrl.errors.value,
 				warnings: ctrl.warnings(),
