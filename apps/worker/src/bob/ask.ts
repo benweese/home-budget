@@ -12,7 +12,8 @@
  * usage log keeps counts only (`usage.ts`).
  *
  * An asker with no row in `people` (the shared Discord id) is a Member with no private envelopes of their own, whatever
- * role they claim: the role comes from the database when there is a row, and is `member` when there is not.
+ * role they claim: the role comes from the database when there is a row, and is `member` when there is not. Core reads such
+ * an asker the same way (`bobVerifiedAsker`), so the snapshots need no row added for them.
  */
 
 import {
@@ -35,7 +36,6 @@ import {
 	type BobModel,
 	type BobSnapshotLoader,
 	type BobSnapshots,
-	type PartnerSnapshot,
 } from "@home-budget/core";
 import { and, eq, isNull } from "drizzle-orm";
 import { clockAt } from "../api/clock.ts";
@@ -98,15 +98,6 @@ async function clockFor(db: Db, now: Date): Promise<Clock> {
 	return clockAt(now, false, rows);
 }
 
-/** Core's tools check the snapshot's viewer is in its own list of people: a Member with no row is put in it, as a Member. */
-function withViewerListed<S extends PartnerSnapshot>(snapshot: S, asker: BobAsker): S {
-	if (snapshot.people.some((p) => p.id === snapshot.viewerId)) return snapshot;
-	return {
-		...snapshot,
-		people: [...snapshot.people, { id: asker.id, name: asker.name, role: asker.role, avatar: null }],
-	};
-}
-
 /** Reads the household once, and hands out the asker's own snapshots (built as the pages build them) when core asks. */
 async function loaderFor(db: Db, clock: Clock, asker: BobAsker): Promise<BobSnapshotLoader> {
 	const [household, jobHealth] = await Promise.all([loadHousehold(db), loadJobHealth(db)]);
@@ -119,8 +110,8 @@ async function loaderFor(db: Db, clock: Clock, asker: BobAsker): Promise<BobSnap
 		jobHealth,
 	};
 	return {
-		partner: () => withViewerListed(partnerSnapshotOf(input), asker),
-		dashboard: () => withViewerListed(dashboardSnapshotOf(input), asker),
+		partner: () => partnerSnapshotOf(input),
+		dashboard: () => dashboardSnapshotOf(input),
 		// The bills list is for the Admin only (core checks the role too); a Member's loader has none.
 		...(asker.role === "admin" ? { recurring: () => recurringSnapshotOf(household, clock) } : {}),
 	};
