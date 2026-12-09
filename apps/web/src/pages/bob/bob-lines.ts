@@ -21,7 +21,17 @@ export function charactersLeft(typed: number, max: number): number | undefined {
 }
 
 /** When a resting Bob is back: already (the moment has passed), or the words for it. */
-export type BackWhen = { readonly kind: "passed" } | { readonly kind: "at"; readonly text: string };
+export type BackWhen =
+	| { readonly kind: "passed" }
+	| {
+			readonly kind: "at";
+			/** The day and the time in words: "today at 9:00 AM". */
+			readonly text: string;
+			/** The time alone: "9:00 AM". */
+			readonly time: string;
+			/** The day is tomorrow on the household's calendar. */
+			readonly tomorrow: boolean;
+	  };
 
 /**
  * When a resting Bob is back, in words on the household's clock: "today at 9:00 AM", "tomorrow at 9:00 AM" or
@@ -34,7 +44,8 @@ export function backWhen(resetsAt: string, now: Date, timeZone: string): BackWhe
 		const moment = momentInZone(at, timeZone);
 		const days = daysBetween(dateInZone(now, timeZone), moment.date);
 		const day = days <= 0 ? "today" : days === 1 ? "tomorrow" : formatDay(moment.date);
-		return { kind: "at", text: `${day} at ${formatTime(moment.hour, moment.minute)}` };
+		const time = formatTime(moment.hour, moment.minute);
+		return { kind: "at", text: `${day} at ${time}`, time, tomorrow: days === 1 };
 	} catch {
 		return undefined;
 	}

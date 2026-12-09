@@ -140,13 +140,15 @@ conversation, kept in memory for this visit and never saved.
   (a Member is offered fewer), a field labelled "Your question" with a button "Ask Bob", and the conversation (newest on top, so an answer
   appears right under the field). The conversation is a polite `log`, so an answer is announced once, with its question. "Bob is thinking…"
   is a status line, with no spinner. The button stays where it is and says why it can't be pressed (nothing typed, or Bob is still answering).
-- **Where it gets its words:** only from the app's `DataSource`. The API source calls `GET /api/bob/chips` (a list of `{ id, text }`) and
+- **Where it gets its words:** only from the app's `DataSource`. The API source calls `GET /api/bob/chips` (the Worker answers `{ chips: [{ id, label }] }`; the page reads exactly that and shows each `label` as the chip's words) and
   `POST /api/bob` with `{ question }`, and reads the reply with `bobAnswerSchema`. A chip is asked by sending its own words as the question, so the
   Worker answers a question that is exactly a chip's text from facts alone (no model). The browser never calls a model.
 - **The public demo:** the mock answers the suggested questions with `bobChipsFor` / `answerChip` on the Addams household, and answers anything
   typed with "Typing your own question needs the real app." There is no AI in the demo.
-- **The four answers:** an answer is plain text, one paragraph per line; a refusal and "unavailable" show Bob's words as given; a resting Bob shows
-  his friendly line and when he is back, in the household's time ("Bob is back tomorrow at 9:00 AM."). If Bob can't be reached the question stays on
-  screen with a "Try again" that sends it again.
+- **The four answers:** an answer is plain text, one paragraph per line. A refusal, an "unavailable" and a resting Bob each get a short written
+  line under "Bob" that says what kind of answer it is ("Bob can't help with that one", "Bob couldn't answer", "Bob is resting"), then his
+  words as given, and their own bar and outline (not colour alone). A resting Bob's own words already say he is back tomorrow, so the page adds only the
+  time as supporting text ("Back at 9:00 AM."), in the household's time; if he were back on another day it says which. If Bob can't be reached the
+  question stays on screen with a "Try again" that sends it again; focus then goes back to where the question came from (the chip, or the field).
 - **A test for the end-to-end side:** home-budget-e2e could open `/bob?as=admin`, press "When is the next payday?" and expect "Next payday is" in the
   conversation, then type a question and expect the demo's "needs the real app" answer.

@@ -15,6 +15,8 @@
 	max-width: 100%;
 	box-sizing: border-box;
 }
+/* One column, one width: the suggested questions, the form and the conversation share the body's left and right edge (the
+   form card's own 40rem stop is lifted here, as on Partner's page), so the cards line up like the other pages' do. */
 .bob-body {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -27,6 +29,9 @@
 	min-width: 0;
 	margin: 0;
 	box-sizing: border-box;
+}
+.bob-body > .bob-form {
+	max-width: none;
 }
 .bob-intro {
 	color: var(--hb-color-text-muted);
@@ -70,22 +75,25 @@
 	width: 100%;
 }
 
-/* The conversation. */
-.bob-talk {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-3);
-	align-content: start;
-}
+/* The conversation. Not a grid with a gap: the status box and the log are in the page from the first draw (so words that
+   arrive in them are announced) and are empty most of the time, and an empty grid item still gets its gap. In a block, each
+   child that has something in it is spaced from the one before by one gap, and an empty one takes no room at all. */
 .bob-talk > * {
 	margin: 0;
 	min-width: 0;
+}
+/* The shared card heading's own bottom margin would stack on the gap (an empty box between them stops them merging). */
+.card.bob-talk > h2 {
+	margin: 0;
+}
+.bob-talk > * + *:not(:empty) {
+	margin-block-start: var(--hb-space-3);
 }
 .bob-empty,
 .bob-back {
 	color: var(--hb-color-text-muted);
 }
-/* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
+/* The status box stays in the page while empty (zero height, not display: none, and no spacing), so words that arrive in it are announced. */
 .bob-status:empty {
 	display: block;
 	height: 0;
@@ -138,6 +146,28 @@
 	color: var(--hb-color-text-muted);
 	font-size: var(--hb-text-sm);
 	font-weight: 700;
+}
+/* An answer that isn't one says so in words (the kind line) and looks different: a bar and an outline all round in its own
+   token colour (refused: amber, unavailable: red, resting: the strong grey), so colour only adds to the words. */
+.bob-msg--bob[data-kind="refused"] {
+	--bob-tone: var(--hb-color-tight);
+}
+.bob-msg--bob[data-kind="unavailable"] {
+	--bob-tone: var(--hb-color-bad);
+}
+.bob-msg--bob[data-kind="resting"] {
+	--bob-tone: var(--hb-color-border-strong);
+}
+.bob-msg--bob[data-kind="refused"],
+.bob-msg--bob[data-kind="unavailable"],
+.bob-msg--bob[data-kind="resting"] {
+	border: 2px solid var(--bob-tone);
+	border-inline-start: 6px solid var(--bob-tone);
+}
+.bob-kind {
+	color: var(--hb-color-text);
+	font-weight: 700;
+	overflow-wrap: anywhere;
 }
 .bob-question,
 .bob-words p {

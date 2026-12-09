@@ -61,7 +61,7 @@ function view(chips: ChipsState, ui: Partial<BobUi> = {}): ComponentChildren {
 		turns: [],
 		pending: undefined,
 		failed: undefined,
-		focusSeq: 0,
+		focus: { id: "none", seq: 0 },
 		onDraft: () => undefined,
 		onSubmit: () => undefined,
 		onChip: () => undefined,
@@ -77,7 +77,7 @@ function view(chips: ChipsState, ui: Partial<BobUi> = {}): ComponentChildren {
 
 export function bobStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const resting = backWhen("2026-12-04T14:00:00Z", NOW, "America/New_York");
-	const back = resting?.kind === "at" ? W.backAt(resting.text) : undefined;
+	const back = resting?.kind === "at" ? W.backTime(resting.time) : undefined;
 	const typed = "What is left in the groceries envelope this week?";
 	return [
 		{
@@ -120,7 +120,7 @@ export function bobStates(): readonly { readonly title: string; readonly node: C
 						question: "Why is the tightest day so low?",
 						answer: {
 							kind: "resting",
-							text: "I've answered a lot today and I'm taking a rest.",
+							text: "I've answered a lot today and I'm taking a rest. I'll be back tomorrow.",
 							resetsAt: "2026-12-04T14:00:00Z",
 						},
 						...(back === undefined ? {} : { back }),
@@ -179,6 +179,7 @@ export function bobStates(): readonly { readonly title: string; readonly node: C
 				failed: {
 					question: "How are the funds doing?",
 					lines: ["Can't reach the server right now.", W.errorBody],
+					from: { kind: "chip", id: "funds" },
 				},
 			}),
 		},

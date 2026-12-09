@@ -33,7 +33,6 @@ describe("the Ask Bob page sheet", () => {
 			".bob",
 			".bob-body",
 			".bob-form",
-			".bob-talk",
 			".bob-turns",
 			".bob-turn",
 			".bob-msg",
@@ -56,6 +55,20 @@ describe("the Ask Bob page sheet", () => {
 		expect(body(".bob-msg--bob")).toContain("border-inline-start: 4px solid");
 		expect(body(".bob-msg--you")).toContain("border: 1px solid");
 		expect(body(".bob-msg--you")).not.toContain("border-inline-start");
+	});
+
+	it("is not a grid with a gap in the conversation: an empty live region would add a blank row (spacing is on what is there)", () => {
+		expect(body(".bob-talk")).toBe("");
+		expect(body(".bob-talk > * + *:not(:empty)")).toContain("margin-block-start: var(--hb-space-3)");
+	});
+
+	it("gives a refused, unavailable or resting Bob his own outline and bar, from tokens", () => {
+		for (const kind of ["refused", "unavailable", "resting"]) {
+			expect(css).toContain(`.bob-msg--bob[data-kind="${kind}"]`);
+		}
+		expect(css).toMatch(/--bob-tone:\s*var\(--hb-color-tight\)/);
+		expect(css).toMatch(/--bob-tone:\s*var\(--hb-color-bad\)/);
+		expect(css).toMatch(/--bob-tone:\s*var\(--hb-color-border-strong\)/);
 	});
 
 	it("keeps the status box and the log in the page while empty (zero height, never display: none)", () => {

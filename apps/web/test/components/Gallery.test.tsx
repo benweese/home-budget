@@ -561,7 +561,10 @@ test("the Ask Bob states each have a caption and show Bob's words as plain text,
 	const text = (title: string): string =>
 		states.find((s) => s.querySelector(".gallery-state-title")?.textContent.startsWith(title))?.textContent ??
 		"";
-	expect(text("Resting")).toContain("Bob is back tomorrow at 9:00 AM.");
+	expect(text("Resting")).toContain("Bob is resting");
+	expect(text("Resting")).toContain("I'll be back tomorrow.Back at 9:00 AM.");
+	expect(text("Refused (advice")).toContain("Bob can't help with that one");
+	expect(text("Unavailable")).toContain("Bob couldn't answer");
 	expect(text("Network error")).toContain("Try again");
 	expect(text("A multi-line answer")).toContain("Groceries: $120.00 left, of $200.00.");
 	expect(section?.contains(document.activeElement)).toBe(false);

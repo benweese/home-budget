@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RECONCILE_ACTIONS, parseIsoDate } from "@home-budget/core";
+import { RECONCILE_ACTIONS, bobChipsFor, parseIsoDate } from "@home-budget/core";
 import type { RecurringSaveBody } from "@home-budget/core/wire";
 import {
 	aliasesSnapshot,
@@ -2163,27 +2163,39 @@ describe("the Money movements page", () => {
 });
 
 describe("Bob", () => {
-	const CHIPS = [
-		{ id: "next-payday", text: "When is the next payday?" },
-		{ id: "left-this-week", text: "What is left in each envelope?" },
-	];
+	/** The Worker's own answer for `GET /api/bob/chips`: `{ chips: [{ id, label }] }`, made from core's list as its route does. */
+	const WORKER_CHIPS = {
+		chips: bobChipsFor("member").map((chip) => ({ id: chip.id, label: chip.label })),
+	};
 
-	it("reads the suggested questions from GET /api/bob/chips: a list of id and text", async () => {
-		const server = fakeServer(() => json(CHIPS));
-		expect(await (await server.open()).bobChips()).toEqual(CHIPS);
+	it("reads the suggested questions from GET /api/bob/chips as the Worker sends them, and turns each label into the chip's words", async () => {
+		const server = fakeServer(() => json(WORKER_CHIPS));
+		const chips = await (await server.open()).bobChips();
+		expect(WORKER_CHIPS.chips.length).toBeGreaterThan(1);
+		expect(chips).toEqual(WORKER_CHIPS.chips.map((chip) => ({ id: chip.id, text: chip.label })));
 		expect(server.calls).toEqual([{ method: "GET", path: "/api/bob/chips", body: undefined }]);
 	});
 
-	it("also reads them from { chips: [...] }, and ignores fields it doesn't use", async () => {
-		const server = fakeServer(() => json({ chips: [{ ...CHIPS[0], roles: ["member"] }] }));
-		expect(await (await server.open()).bobChips()).toEqual([CHIPS[0]]);
-	});
-
-	it("refuses a chip list that isn't one", async () => {
-		const server = fakeServer(() => json([{ id: "", text: "x" }]));
-		const error: unknown = await (await server.open()).bobChips().catch((e: unknown) => e);
-		expect(error).toBeInstanceOf(DataSourceError);
-		expect(error instanceof Error ? error.message : "").toContain("wasn't what this page expects");
+	it("ignores fields it doesn't use, and takes nothing but { chips: [{ id, label }] }", async () => {
+		const first = WORKER_CHIPS.chips.at(0);
+		if (first === undefined) throw new Error("core offers a chip");
+		const extra = fakeServer(() => json({ chips: [{ ...first, roles: ["member"] }] }));
+		expect(await (await extra.open()).bobChips()).toEqual([{ id: first.id, text: first.label }]);
+		const wrong = [
+			// A bare list, or the old `text` field, is not what the Worker sends.
+			WORKER_CHIPS.chips,
+			{ chips: [{ id: first.id, text: first.label }] },
+			{ chips: [{ id: "", label: "x" }] },
+			{ chips: [{ id: "a", label: "" }] },
+			{ chips: "none" },
+			{},
+		];
+		for (const body of wrong) {
+			const server = fakeServer(() => json(body));
+			const error: unknown = await (await server.open()).bobChips().catch((e: unknown) => e);
+			expect(error, JSON.stringify(body)).toBeInstanceOf(DataSourceError);
+			expect(error instanceof Error ? error.message : "").toContain("wasn't what this page expects");
+		}
 	});
 
 	it("sends only the question to POST /api/bob and reads each kind of answer", async () => {

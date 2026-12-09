@@ -169,6 +169,7 @@ describe("when Bob can't be reached", () => {
 		expect(ctrl.failed.value).toEqual({
 			question: "How are the funds doing?",
 			lines: ["Can't reach the server right now.", W.errorBody],
+			from: { kind: "field" },
 		});
 		expect(ctrl.pending.value).toBeUndefined();
 		expect(ctrl.turns.value).toEqual([]);
@@ -196,6 +197,51 @@ describe("when Bob can't be reached", () => {
 		waiting[1]?.reject(new DataSourceError(""));
 		await other;
 		expect(second.failed.value?.lines).toEqual([W.errorBody]);
+	});
+
+	it("remembers where a failed question came from: Try again after a chip puts focus back on that chip, never in the field", async () => {
+		const { source, waiting } = held();
+		const ctrl = createBobController(source);
+		const chip = ctrl.askChip({ id: "funds", text: "How are the funds doing?" });
+		// Asking a chip moves nothing.
+		expect(ctrl.focusTarget.value).toEqual({ id: "none", seq: 0 });
+		waiting[0]?.reject(new DataSourceError("Down."));
+		await chip;
+		expect(ctrl.failed.value?.from).toEqual({ kind: "chip", id: "funds" });
+		const retried = ctrl.retry();
+		expect(ctrl.focusTarget.value).toEqual({ id: "chip:funds", seq: 1 });
+		// It still knows the chip when the retry fails again, and when a different chip is asked next.
+		waiting[1]?.reject(new DataSourceError("Still down."));
+		await retried;
+		expect(ctrl.failed.value?.from).toEqual({ kind: "chip", id: "funds" });
+		const other = ctrl.askChip({ id: "bills", text: "What bills are coming up?" });
+		waiting[2]?.reject(new DataSourceError("Down."));
+		await other;
+		expect(ctrl.failed.value?.from).toEqual({ kind: "chip", id: "bills" });
+	});
+
+	it("Try again after a typed question puts focus back in the field", async () => {
+		const { source, waiting } = held();
+		const ctrl = createBobController(source);
+		ctrl.setDraft("Hi?");
+		const first = ctrl.submit();
+		waiting[0]?.reject(new DataSourceError("Down."));
+		await first;
+		const seq = ctrl.focusTarget.value.seq;
+		void ctrl.retry();
+		expect(ctrl.focusTarget.value).toEqual({ id: "field", seq: seq + 1 });
+	});
+
+	it("Try again for a typed question keeps whatever has been typed since", async () => {
+		const { source, waiting } = held();
+		const ctrl = createBobController(source);
+		ctrl.setDraft("First try");
+		const first = ctrl.submit();
+		waiting[0]?.reject(new DataSourceError("Down."));
+		await first;
+		ctrl.setDraft("Something new I started typing");
+		void ctrl.retry();
+		expect(ctrl.draft.value).toBe("Something new I started typing");
 	});
 
 	it("can fail again, and a failed chip is retried as the same chip's words", async () => {
@@ -233,8 +279,18 @@ describe("a resting Bob", () => {
 		const ctrl = createBobController(withAnswer(resting(at), base));
 		ctrl.setDraft("Hi?");
 		await ctrl.submit();
+		// Tomorrow is already in Bob's own words, so only the time is added.
+		expect(lastOf(ctrl.turns.value).back).toMatch(/^Back at \d{1,2}:\d{2} (AM|PM)\.$/);
+	});
+
+	it("names the day when it is not tomorrow", async () => {
+		const base = createMockDataSource({ as: "admin" });
+		const at = new Date(base.now().getTime() + 72 * 3_600_000).toISOString();
+		const ctrl = createBobController(withAnswer(resting(at), base));
+		ctrl.setDraft("Hi?");
+		await ctrl.submit();
 		expect(lastOf(ctrl.turns.value).back).toMatch(
-			/^Bob is back (tomorrow|today) at \d{1,2}:\d{2} (AM|PM)\.$/,
+			/^Bob is back \w{3}, \w{3} \d{1,2} at \d{1,2}:\d{2} (AM|PM)\.$/,
 		);
 	});
 

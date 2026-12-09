@@ -13,6 +13,7 @@ import {
 	type BobController,
 	type ChipsState,
 	type Failed,
+	type FocusTarget,
 	type Turn,
 } from "./bob-controller.ts";
 import { BOB_WORDS as W } from "./bob-words.ts";
@@ -30,8 +31,8 @@ export interface BobUi {
 	/** The question on its way. */
 	readonly pending: string | undefined;
 	readonly failed: Failed | undefined;
-	/** Moves focus to the field when it counts up (never on first draw). */
-	readonly focusSeq: number;
+	/** Where focus goes when `seq` counts up: the field, or a suggested question (never on first draw). */
+	readonly focus: FocusTarget;
 	readonly onDraft: (text: string) => void;
 	readonly onSubmit: () => void;
 	readonly onChip: (chip: BobSuggestion) => void;
@@ -51,6 +52,7 @@ function Message({
 	return (
 		<div class={`bob-msg bob-msg--${who}`} data-kind={kind}>
 			<p class="bob-who">{who === "you" ? W.you : W.bob}</p>
+			{kind !== undefined && kind !== "answer" && <p class="bob-kind">{W.kindLine[kind]}</p>}
 			{children}
 		</div>
 	);
@@ -84,16 +86,23 @@ function TurnItem({ turn }: { turn: Turn }) {
 function Chips({
 	state,
 	busy,
+	focus,
 	onChip,
 	onRetry,
 }: {
 	state: ChipsState;
 	busy: boolean;
+	focus: FocusTarget;
 	onChip: (chip: BobSuggestion) => void;
 	onRetry: () => void;
 }) {
 	const titleId = useId();
 	const label = useLabelledBy(titleId);
+	const buttons = useRef(new Map<string, HTMLButtonElement>());
+	useLayoutEffect(() => {
+		if (focus.seq > 0 && focus.id.startsWith("chip:"))
+			buttons.current.get(focus.id.slice("chip:".length))?.focus();
+	}, [focus.seq]);
 	return (
 		<section class="card bob-chips" aria-labelledby={label}>
 			<h2 id={titleId}>{W.chipsHeading}</h2>
@@ -112,6 +121,10 @@ function Chips({
 							<Button
 								variant="secondary"
 								busy={busy}
+								buttonRef={(el) => {
+									if (el === null) buttons.current.delete(chip.id);
+									else buttons.current.set(chip.id, el);
+								}}
 								onPress={() => {
 									onChip(chip);
 								}}
@@ -129,8 +142,8 @@ function Chips({
 function AskForm({ ui }: { ui: BobUi }) {
 	const field = useRef<HTMLInputElement>(null);
 	useLayoutEffect(() => {
-		if (ui.focusSeq > 0) field.current?.focus();
-	}, [ui.focusSeq]);
+		if (ui.focus.seq > 0 && ui.focus.id === "field") field.current?.focus();
+	}, [ui.focus.seq]);
 	return (
 		<form
 			class="card card--form bob-form"
@@ -180,8 +193,8 @@ function Conversation({ ui }: { ui: BobUi }) {
 				{ui.pending !== undefined && <p class="bob-thinking">{W.thinking}</p>}
 				{ui.failed !== undefined && ui.pending === undefined && (
 					<Banner tone="bad" title={W.errorTitle}>
-						{ui.failed.lines.map((line) => (
-							<p key={line}>{line}</p>
+						{ui.failed.lines.map((line, index) => (
+							<p key={index}>{line}</p>
 						))}
 						<Button onPress={ui.onRetry}>{W.tryAgain}</Button>
 					</Banner>
@@ -211,7 +224,13 @@ export function BobView({ chips, ui, onChipsRetry }: BobViewProps) {
 	return (
 		<div class="bob-body">
 			<p class="bob-intro">{W.intro}</p>
-			<Chips state={chips} busy={ui.pending !== undefined} onChip={ui.onChip} onRetry={onChipsRetry} />
+			<Chips
+				state={chips}
+				busy={ui.pending !== undefined}
+				focus={ui.focus}
+				onChip={ui.onChip}
+				onRetry={onChipsRetry}
+			/>
 			<AskForm ui={ui} />
 			<Conversation ui={ui} />
 		</div>
@@ -233,7 +252,7 @@ export function BobBody({ ctrl }: { ctrl: BobController }) {
 				turns: ctrl.turns.value,
 				pending: ctrl.pending.value,
 				failed: ctrl.failed.value,
-				focusSeq: ctrl.focusTarget.value.seq,
+				focus: ctrl.focusTarget.value,
 				onDraft: (text) => {
 					ctrl.setDraft(text);
 				},

@@ -19,3 +19,17 @@ describe("when Bob is back", () => {
 		expect(W.backAt("tomorrow at 9:00 AM")).toBe("Bob is back tomorrow at 9:00 AM.");
 	});
 });
+
+describe("the kind of an answer that isn't an answer", () => {
+	it("is a short plain line for each: refused, unavailable and resting (an ordinary answer has none)", () => {
+		expect(W.kindLine).toEqual({
+			refused: "Bob can't help with that one",
+			unavailable: "Bob couldn't answer",
+			resting: "Bob is resting",
+		});
+	});
+
+	it("gives only the time when the day is already said (Bob's own words say tomorrow)", () => {
+		expect(W.backTime("9:00 AM")).toBe("Back at 9:00 AM.");
+	});
+});

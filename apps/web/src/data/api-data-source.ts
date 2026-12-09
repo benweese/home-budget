@@ -189,11 +189,10 @@ const meSchema = z.object({
 const peopleSchema = z.object({
 	people: z.array(z.object({ id: z.string(), name: z.string(), avatar: z.enum(AVATAR_KEYS).nullable() })),
 });
-/** What `GET /api/bob/chips` answers: the suggested questions, as a list or as `{ chips: [...] }`. Only `id` and `text` are read. */
-const bobChipSchema = z.object({ id: z.string().min(1), text: z.string().min(1) });
+/** What `GET /api/bob/chips` answers: `{ chips: [{ id, label }] }`. The label is the chip's words; other fields are not read. */
 const bobChipsSchema = z
-	.union([z.array(bobChipSchema), z.object({ chips: z.array(bobChipSchema) })])
-	.transform((body) => (Array.isArray(body) ? body : body.chips));
+	.object({ chips: z.array(z.object({ id: z.string().min(1), label: z.string().min(1) })) })
+	.transform(({ chips }) => chips.map((chip): BobSuggestion => ({ id: chip.id, text: chip.label })));
 const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
 /** The words for a status the API gave no words for. */

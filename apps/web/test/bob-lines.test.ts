@@ -54,23 +54,45 @@ describe("backWhen", () => {
 	const zone = "America/New_York";
 
 	it("says today, with the time on the household's clock", () => {
-		expect(backWhen("2026-12-03T23:30:00Z", now, zone)).toEqual({ kind: "at", text: "today at 6:30 PM" });
+		expect(backWhen("2026-12-03T23:30:00Z", now, zone)).toEqual({
+			kind: "at",
+			text: "today at 6:30 PM",
+			time: "6:30 PM",
+			tomorrow: false,
+		});
 	});
 
 	it("says tomorrow", () => {
-		expect(backWhen("2026-12-04T14:00:00Z", now, zone)).toEqual({ kind: "at", text: "tomorrow at 9:00 AM" });
+		expect(backWhen("2026-12-04T14:00:00Z", now, zone)).toEqual({
+			kind: "at",
+			text: "tomorrow at 9:00 AM",
+			time: "9:00 AM",
+			tomorrow: true,
+		});
 	});
 
 	it("says the day for a later one", () => {
 		expect(backWhen("2026-12-06T14:05:00Z", now, zone)).toEqual({
 			kind: "at",
 			text: "Sun, Dec 6 at 9:05 AM",
+			time: "9:05 AM",
+			tomorrow: false,
 		});
 	});
 
 	it("uses the household's day, not UTC's: 11 PM there is already the next day in UTC", () => {
-		expect(backWhen("2026-12-04T04:30:00Z", now, zone)).toEqual({ kind: "at", text: "today at 11:30 PM" });
-		expect(backWhen("2026-12-04T05:30:00Z", now, zone)).toEqual({ kind: "at", text: "tomorrow at 12:30 AM" });
+		expect(backWhen("2026-12-04T04:30:00Z", now, zone)).toEqual({
+			kind: "at",
+			text: "today at 11:30 PM",
+			time: "11:30 PM",
+			tomorrow: false,
+		});
+		expect(backWhen("2026-12-04T05:30:00Z", now, zone)).toEqual({
+			kind: "at",
+			text: "tomorrow at 12:30 AM",
+			time: "12:30 AM",
+			tomorrow: true,
+		});
 	});
 
 	it("counts days on the household's calendar, not UTC's: 10 PM Thursday there is already Friday in UTC", () => {
@@ -78,6 +100,8 @@ describe("backWhen", () => {
 		expect(backWhen("2026-12-04T14:00:00Z", lateThursday, zone)).toEqual({
 			kind: "at",
 			text: "tomorrow at 9:00 AM",
+			time: "9:00 AM",
+			tomorrow: true,
 		});
 	});
 

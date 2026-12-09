@@ -60,6 +60,8 @@ describe("the local login is in the local build and in no other", () => {
 		expect(text.includes("Graveside"), "Graveside").toBe(false);
 		// It still talks to the API: the typed client and the schemas are in.
 		expect(text.includes("X-Server-Now"), "X-Server-Now").toBe(true);
+		// Ask Bob's two routes are in it: the browser asks the Worker.
+		expect(text.includes("/api/bob"), "/api/bob").toBe(true);
 	}, 120_000);
 
 	it("setting VITE_LOCAL_LOGIN in the shell can't switch the login on in a production build", async () => {
@@ -75,6 +77,8 @@ describe("the local login is in the local build and in no other", () => {
 		const text = await bundleText("production");
 		for (const marker of LOGIN_MARKERS) expect(text.includes(marker), marker).toBe(false);
 		expect(text.includes("X-Server-Now"), "X-Server-Now").toBe(false);
+		// The demo never asks a server for Bob's answers.
+		expect(text.includes("/api/bob"), "/api/bob").toBe(false);
 	}, 120_000);
 });
 

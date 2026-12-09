@@ -1,6 +1,7 @@
 /**
  * Every word the Ask Bob page says besides Bob's own answers (those come from core and the Worker and are shown as written).
- * Plain sentences, no money, no names: never inline words in a component.
+ * Plain sentences with no money and no names (the one number is how many characters are left in the field): never inline
+ * words in a component.
  */
 
 import { BOB_QUESTION_MAX } from "@home-budget/core";
@@ -12,7 +13,6 @@ export const BOB_WORDS = {
 	title: "Ask Bob",
 	intro: "Bob explains your numbers. He never approves a purchase.",
 	chipsHeading: "Suggested questions",
-	chipsGroup: "Suggested questions",
 	chipsUnavailableTitle: "Couldn't load the suggested questions",
 	chipsUnavailableBody: "You can still type a question below. Check the connection and try again.",
 	tryAgain: "Try again",
@@ -33,8 +33,15 @@ export const BOB_WORDS = {
 		left === 0
 			? `You've reached the limit of ${String(BOB_QUESTION_MAX)} characters.`
 			: `${String(left)} ${left === 1 ? "character" : "characters"} left.`,
-	/** The kind of answer, for a screen reader to hear before the words of a refusal or a resting Bob. */
-	resting: "Bob is resting.",
+	/** What kind of answer it is, written above Bob's own words when it isn't an answer (colour and the outline only add). */
+	kindLine: {
+		refused: "Bob can't help with that one",
+		unavailable: "Bob couldn't answer",
+		resting: "Bob is resting",
+	},
+	/** When a resting Bob is back, with the day ("today at 9:00 AM", "Sat, Dec 12 at 9:00 AM"). */
 	backAt: (when: string): string => `Bob is back ${when}.`,
+	/** The same when his own words already say "tomorrow": only the time, as supporting text. */
+	backTime: (time: string): string => `Back at ${time}.`,
 	backNow: "Bob should be back now. Try asking again.",
 } as const;

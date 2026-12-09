@@ -250,34 +250,90 @@ test("a multi-line answer keeps its lines: one paragraph each, in order", async 
 	]);
 });
 
-test("the other answers show Bob's words as given: refused, unavailable and the demo's own words", async () => {
-	for (const answer of [
-		{ kind: "refused", text: "I can't help with investing." },
-		{ kind: "unavailable", text: "I can't read the numbers right now." },
+test("the other answers show Bob's words as given, each under a written line that says what kind of answer it is", async () => {
+	for (const [answer, line] of [
+		[{ kind: "refused", text: "I can't help with investing." }, W.kindLine.refused],
+		[{ kind: "unavailable", text: "I can't read the numbers right now." }, W.kindLine.unavailable],
 	] as const) {
 		const { root } = await open({}, answering(answer));
 		await chipsReady();
 		await ask("Anything");
 		await expect.element(page.getByText(answer.text)).toBeVisible();
-		expect(root.querySelector("[data-kind]")?.getAttribute("data-kind")).toBe(answer.kind);
+		const message = root.querySelector(".bob-msg--bob");
+		expect(message?.getAttribute("data-kind")).toBe(answer.kind);
+		// The kind is words, right after "Bob" and before his own words.
+		expect(
+			[...(message?.querySelectorAll(".bob-who, .bob-kind, .bob-words") ?? [])].map((e) => e.textContent),
+		).toEqual([W.bob, line, answer.text]);
+		await expect.element(page.getByText(line, { exact: true })).toBeVisible();
 		root.remove();
 	}
 });
 
-test("a resting Bob: his friendly line, and when he is back on the household's clock", async () => {
+test("an ordinary answer has no kind line", async () => {
+	const { root } = await open({}, answering({ kind: "answer", text: "Next payday is Fri, Dec 4." }));
+	await chipsReady();
+	await ask("Anything");
+	await expect.element(page.getByText("Next payday is Fri, Dec 4.")).toBeVisible();
+	expect(root.querySelector(".bob-kind")).toBeNull();
+});
+
+test("each kind of answer has its own bar and outline, so it differs from an answer by more than its words", async () => {
+	const looks: Record<string, string> = {};
+	const answers: BobAnswer[] = [
+		{ kind: "answer", text: "Next payday is Fri, Dec 4." },
+		{ kind: "refused", text: "I can't help with investing." },
+		{ kind: "unavailable", text: "I can't read the numbers right now." },
+		{ kind: "resting", text: "I'm resting.", resetsAt: "2099-01-01T00:00:00Z" },
+	];
+	for (const answer of answers) {
+		const { root } = await open({}, answering(answer));
+		await chipsReady();
+		await ask("Anything");
+		await expect.element(page.getByText(answer.text)).toBeVisible();
+		const message = root.querySelector(".bob-msg--bob");
+		if (message === null) throw new Error("no answer");
+		const style = getComputedStyle(message);
+		looks[answer.kind] =
+			`${style.borderInlineStartColor} ${style.borderInlineStartWidth} ${style.borderTopColor} ${style.borderTopWidth}`;
+		root.remove();
+	}
+	expect(new Set(Object.values(looks)).size, JSON.stringify(looks)).toBe(4);
+	// The three that aren't answers are outlined all round (2px), an answer by the plain 1px line.
+	for (const kind of ["refused", "unavailable", "resting"]) expect(looks[kind]).toContain(" 2px");
+	expect(looks.answer).toContain(" 1px");
+});
+
+test("a resting Bob: his friendly line under a written kind line, and when he is back as supporting text that doesn't say 'tomorrow' twice", async () => {
 	const base = createMockDataSource({ as: "admin" });
-	const resetsAt = new Date(base.now().getTime() + 24 * 3_600_000).toISOString();
+	const tomorrow = new Date(base.now().getTime() + 24 * 3_600_000).toISOString();
 	const { root } = await open(
 		{},
-		answering({ kind: "resting", text: "I've answered a lot today and I'm resting.", resetsAt }),
+		answering({
+			kind: "resting",
+			text: "I've answered a lot today and I'm resting. I'll be back tomorrow.",
+			resetsAt: tomorrow,
+		}),
 	);
 	await chipsReady();
 	await ask("Anything");
-	await expect.element(page.getByText("I've answered a lot today and I'm resting.")).toBeVisible();
-	await expect
-		.element(page.getByText(/^Bob is back (today|tomorrow) at \d{1,2}:\d{2} (AM|PM)\.$/))
-		.toBeVisible();
-	expect(root.querySelector(".bob-back")).not.toBeNull();
+	await expect.element(page.getByText(/I'll be back tomorrow\.$/)).toBeVisible();
+	await expect.element(page.getByText(W.kindLine.resting, { exact: true })).toBeVisible();
+	// Bob's own words say "tomorrow"; the supporting line gives only the time.
+	await expect.element(page.getByText(/^Back at \d{1,2}:\d{2} (AM|PM)\.$/)).toBeVisible();
+	expect(root.querySelector(".bob-back")?.textContent).not.toMatch(/tomorrow/i);
+});
+
+test("a resting Bob who is back some other day says which day", async () => {
+	const base = createMockDataSource({ as: "admin" });
+	const later = new Date(base.now().getTime() + 72 * 3_600_000).toISOString();
+	const { root } = await open({}, answering({ kind: "resting", text: "I'm resting.", resetsAt: later }));
+	await chipsReady();
+	await ask("Anything");
+	await expect.element(page.getByText("I'm resting.")).toBeVisible();
+	expect(root.querySelector(".bob-back")?.textContent).toMatch(
+		/^Bob is back \w{3}, \w{3} \d{1,2} at \d{1,2}:\d{2} (AM|PM)\.$/,
+	);
 });
 
 test("a resting Bob whose time can't be told still shows his line, with nothing made up", async () => {
@@ -296,7 +352,7 @@ test("a resting Bob whose time can't be told still shows his line, with nothing 
 // ---------------------------------------------------------------------------------------------------------------
 // Errors
 
-test("a network error keeps the question, says so with Try again, and Try again sends it again with focus in the field", async () => {
+test("a network error keeps the question, says so with Try again, and Try again after a chip puts focus back on that chip, not in the field", async () => {
 	let calls = 0;
 	const { root } = await open({}, (source) => ({
 		...source,
@@ -308,7 +364,8 @@ test("a network error keeps the question, says so with Try again, and Try again 
 		},
 	}));
 	await chipsReady();
-	await page.getByRole("button", { name: "When is the next payday?" }).click();
+	const chip = page.getByRole("button", { name: "When is the next payday?" });
+	await chip.click();
 	await expect.element(page.getByText(W.errorTitle)).toBeVisible();
 	await expect.element(page.getByText("Can't reach the server right now.")).toBeVisible();
 	expect(root.querySelector(".bob-turn--waiting .bob-question")?.textContent).toBe(
@@ -320,6 +377,25 @@ test("a network error keeps the question, says so with Try again, and Try again 
 	await expect.element(page.getByText(/^Next payday is/)).toBeVisible();
 	expect(calls).toBe(2);
 	expect(root.querySelector(".bob-turn--waiting")).toBeNull();
+	expect(document.activeElement).toBe(chip.element());
+	expect(document.activeElement).not.toBe(field().element());
+});
+
+test("Try again after a typed question puts focus in the field", async () => {
+	let calls = 0;
+	const { root } = await open({}, (source) => ({
+		...source,
+		askBob: (question) => {
+			calls += 1;
+			return calls === 1 ? Promise.reject(new DataSourceError("Down.")) : source.askBob(question);
+		},
+	}));
+	await chipsReady();
+	await ask("In my own words");
+	await expect.element(page.getByText(W.errorTitle)).toBeVisible();
+	await page.getByRole("button", { name: W.tryAgain }).click();
+	await expect.element(page.getByText(DEMO_FREE_TEXT_WORDS)).toBeVisible();
+	expect(turnsOf(root)).toHaveLength(1);
 	expect(document.activeElement).toBe(field().element());
 });
 
@@ -433,6 +509,51 @@ for (const { label, width, height } of SIZES) {
 	});
 }
 
+test("the other kinds of answer never scroll sideways either, at 320px and at 300% text", async () => {
+	for (const [width, height] of [
+		[320, 568],
+		[134, 291],
+	] as const) {
+		for (const answer of [
+			{ kind: "refused", text: `${"I can't help with that. ".repeat(5)}${"x".repeat(80)}` },
+			{ kind: "unavailable", text: "I can't read the numbers right now." },
+			{ kind: "resting", text: "I'm resting. I'll be back tomorrow.", resetsAt: "2099-01-01T00:00:00Z" },
+		] satisfies BobAnswer[]) {
+			const { root } = await open({}, answering(answer), "admin", width);
+			await page.viewport(width, height);
+			await chipsReady();
+			await ask("Anything");
+			await expect.element(page.getByText(W.kindLine[answer.kind], { exact: true })).toBeVisible();
+			const html = document.documentElement;
+			expect(html.scrollWidth, `${String(width)} ${answer.kind}`).toBeLessThanOrEqual(html.clientWidth);
+			root.remove();
+		}
+	}
+});
+
+test("every press target is at least 44px high and wide, including Try again (measured, not read from the CSS)", async () => {
+	let calls = 0;
+	const { root } = await open({}, (source) => ({
+		...source,
+		askBob: (q) => {
+			calls += 1;
+			return calls === 1 ? Promise.reject(new DataSourceError("Down.")) : source.askBob(q);
+		},
+		bobChips: () => Promise.reject(new DataSourceError("down")),
+	}));
+	await expect.element(page.getByText(W.chipsUnavailableTitle)).toBeVisible();
+	await ask("In my own words");
+	await expect.element(page.getByText(W.errorTitle)).toBeVisible();
+	const targets = [...root.querySelectorAll<HTMLElement>("button, input")];
+	// Try again for the chips, Try again for the question, the field and Ask Bob.
+	expect(targets.length).toBeGreaterThanOrEqual(4);
+	for (const target of targets) {
+		const { width, height } = target.getBoundingClientRect();
+		expect(height, target.outerHTML.slice(0, 60)).toBeGreaterThanOrEqual(44);
+		expect(width, target.outerHTML.slice(0, 60)).toBeGreaterThanOrEqual(44);
+	}
+});
+
 test("at the largest text size on a phone nothing scrolls sideways", async () => {
 	document.documentElement.style.setProperty("font-size", "310%", "important");
 	try {
@@ -443,6 +564,111 @@ test("at the largest text size on a phone nothing scrolls sideways", async () =>
 		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
 	} finally {
 		document.documentElement.style.removeProperty("font-size");
+	}
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Geometry (measured in the browser, not read from the CSS)
+
+/** What a token is in pixels now (the page's own text size and any zoom included). */
+function tokenPx(name: string): number {
+	const probe = document.createElement("div");
+	probe.style.height = `var(${name})`;
+	document.body.append(probe);
+	const px = probe.getBoundingClientRect().height;
+	probe.remove();
+	return px;
+}
+const box = (el: Element | null): DOMRect => {
+	if (el === null) throw new Error("missing element");
+	return el.getBoundingClientRect();
+};
+
+test("the conversation's empty live regions take no row: one gap under its heading, and the card ends one padding after its last words", async () => {
+	const gap = tokenPx("--hb-space-3");
+	expect(gap).toBeGreaterThan(0);
+	const talk = (root: HTMLElement): HTMLElement => {
+		const found = root.querySelector<HTMLElement>(".bob-talk");
+		if (found === null) throw new Error("no conversation");
+		return found;
+	};
+	const bottomGap = (card: HTMLElement, last: Element | null): number => {
+		const style = getComputedStyle(card);
+		const inner = box(card).bottom - parseFloat(style.paddingBottom) - parseFloat(style.borderBottomWidth);
+		return inner - box(last).bottom;
+	};
+	for (const width of [402, 320, 1280]) {
+		// First visit: nothing asked. The empty status box and log are in the page (zero height) and the words follow the heading by one gap.
+		const first = await open({}, (s) => s, "admin", width);
+		await chipsReady();
+		const card = talk(first.root);
+		expect(first.root.querySelector(".bob-status")?.textContent).toBe("");
+		expect(box(first.root.querySelector(".bob-status")).height).toBe(0);
+		expect(box(first.root.querySelector(".bob-log")).height).toBe(0);
+		const heading = card.querySelector("h2");
+		expect(
+			box(card.querySelector(".bob-empty")).top - box(heading).bottom,
+			`${String(width)} empty`,
+		).toBeCloseTo(gap, 0);
+		expect(bottomGap(card, card.querySelector(".bob-empty")), `${String(width)} bottom`).toBeCloseTo(0, 0);
+		first.root.remove();
+		// After an answer: the first turn is one gap under the heading, and the card ends with the last turn.
+		const asked = await open(
+			{},
+			answering({ kind: "answer", text: "Next payday is Fri, Dec 4." }),
+			"admin",
+			width,
+		);
+		await chipsReady();
+		await ask("Anything");
+		await expect.element(page.getByText("Next payday is Fri, Dec 4.")).toBeVisible();
+		const card2 = talk(asked.root);
+		expect(
+			box(card2.querySelector(".bob-turns > li")).top - box(card2.querySelector("h2")).bottom,
+			`${String(width)} answer`,
+		).toBeCloseTo(gap, 0);
+		expect(
+			bottomGap(card2, card2.querySelector(".bob-turns > li:last-child")),
+			`${String(width)} bottom`,
+		).toBeCloseTo(0, 0);
+		asked.root.remove();
+	}
+});
+
+test("while Bob is thinking, the question, the status line and the (empty) log sit one gap apart with nothing blank between", async () => {
+	const gap = tokenPx("--hb-space-3");
+	const { root } = await open({}, (source) => ({
+		...source,
+		askBob: () => new Promise<BobAnswer>(() => undefined),
+	}));
+	await chipsReady();
+	await ask("Anything");
+	await expect.element(page.getByText(W.thinking)).toBeVisible();
+	const heading = root.querySelector(".bob-talk h2");
+	const waiting = root.querySelector(".bob-turn--waiting");
+	const status = root.querySelector(".bob-status");
+	expect(box(waiting).top - box(heading).bottom).toBeCloseTo(gap, 0);
+	expect(box(status).top - box(waiting).bottom).toBeCloseTo(gap, 0);
+	expect(box(root.querySelector(".bob-log")).height).toBe(0);
+});
+
+test("on a wide screen the suggested questions, the form and the conversation share one left and one right edge, as the heading does on the left", async () => {
+	for (const width of [1280, 1000, 760]) {
+		const { root } = await open({}, (s) => s, "admin", width);
+		await chipsReady();
+		await ask("Anything");
+		await expect.element(page.getByText(DEMO_FREE_TEXT_WORDS)).toBeVisible();
+		const cards = [".bob-chips", ".bob-form", ".bob-talk"].map((sel) => box(root.querySelector(sel)));
+		const title = box(root.querySelector(".page-title"));
+		for (const card of cards) {
+			expect(card.left, `${String(width)}px left`).toBeCloseTo(title.left, 0);
+			expect(card.left).toBeCloseTo(cards[0]?.left ?? -1, 0);
+			expect(card.right, `${String(width)}px right`).toBeCloseTo(cards[0]?.right ?? -1, 0);
+		}
+		// It is still a reading column, not the whole screen.
+		const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+		if (width >= 1000) expect(cards[0]?.width ?? 0).toBeLessThanOrEqual(48 * rem + 1);
+		root.remove();
 	}
 });
 

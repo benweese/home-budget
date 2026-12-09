@@ -24,15 +24,22 @@ export interface Turn {
 	readonly back?: string;
 }
 
-/** The question that couldn't be asked, and why in words (Try again sends the same question). */
+/** Where a question came from: the field, or a suggested question (by id). */
+export type AskedFrom = { readonly kind: "field" } | { readonly kind: "chip"; readonly id: string };
+
+/** The question that couldn't be asked, why in words, and where it came from (Try again sends the same question). */
 export interface Failed {
 	readonly question: string;
 	readonly lines: readonly string[];
+	readonly from: AskedFrom;
 }
 
-/** Where focus goes next: the field, or nowhere in particular. `seq` counts up so the page moves focus again to the same place. */
+/**
+ * Where focus goes next: the field, a suggested question (`chip:<id>`), or nowhere in particular. `seq` counts up so the page
+ * moves focus again to the same place.
+ */
 export interface FocusTarget {
-	readonly id: "none" | "field";
+	readonly id: "none" | "field" | `chip:${string}`;
 	readonly seq: number;
 }
 
@@ -47,8 +54,8 @@ export function createBobController(source: DataSource) {
 	const focusTarget = signal<FocusTarget>({ id: "none", seq: 0 });
 	let made = 0;
 
-	const focusField = (): void => {
-		focusTarget.value = { id: "field", seq: focusTarget.value.seq + 1 };
+	const focusOn = (id: FocusTarget["id"]): void => {
+		focusTarget.value = { id, seq: focusTarget.value.seq + 1 };
 	};
 
 	/** Why Submit can't be pressed right now, in words; none when it can. */
@@ -63,21 +70,26 @@ export function createBobController(source: DataSource) {
 		try {
 			const { timeZone } = await source.partnerSnapshot();
 			const when = backWhen(resetsAt, source.now(), timeZone);
-			return when === undefined ? undefined : when.kind === "passed" ? W.backNow : W.backAt(when.text);
+			if (when === undefined) return undefined;
+			if (when.kind === "passed") return W.backNow;
+			// A resting Bob's own words already say "tomorrow": then only the time is new.
+			return when.tomorrow ? W.backTime(when.time) : W.backAt(when.text);
 		} catch {
 			return undefined;
 		}
 	}
 
-	async function ask(question: string, from: "field" | "chip" | "retry"): Promise<void> {
+	/** `retrying` is a Try again: focus goes back to where the question came from (a chip, or the field), never to the other. */
+	async function ask(question: string, from: AskedFrom, retrying: boolean): Promise<void> {
 		const asked = question.trim();
 		if (asked === "" || pending.value !== undefined) return;
 		batch(() => {
 			pending.value = asked;
 			failed.value = undefined;
-			if (from === "field") draft.value = "";
+			if (from.kind === "field" && !retrying) draft.value = "";
 		});
-		if (from !== "chip") focusField();
+		if (from.kind === "field") focusOn("field");
+		else if (retrying) focusOn(`chip:${from.id}`);
 		try {
 			const answer = await source.askBob(asked);
 			const back = answer.kind === "resting" ? await backWords(answer.resetsAt) : undefined;
@@ -92,7 +104,7 @@ export function createBobController(source: DataSource) {
 		} catch (error) {
 			const why = error instanceof DataSourceError && error.message !== "" ? [error.message] : [];
 			batch(() => {
-				failed.value = { question: asked, lines: [...why, W.errorBody] };
+				failed.value = { question: asked, lines: [...why, W.errorBody], from };
 				pending.value = undefined;
 			});
 		}
@@ -121,16 +133,16 @@ export function createBobController(source: DataSource) {
 		},
 		/** Asks what is typed (nothing happens while it is empty or Bob is already answering). */
 		submit(): Promise<void> {
-			return ask(draft.value, "field");
+			return ask(draft.value, { kind: "field" }, false);
 		},
 		/** Asks a suggested question in its own words; what is typed stays. */
 		askChip(chip: BobSuggestion): Promise<void> {
-			return ask(chip.text, "chip");
+			return ask(chip.text, { kind: "chip", id: chip.id }, false);
 		},
 		/** Sends the question that failed again. */
 		retry(): Promise<void> {
 			const last = failed.value;
-			return last === undefined ? Promise.resolve() : ask(last.question, "retry");
+			return last === undefined ? Promise.resolve() : ask(last.question, last.from, true);
 		},
 	};
 }
