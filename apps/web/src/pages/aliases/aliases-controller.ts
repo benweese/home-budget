@@ -19,6 +19,7 @@ import {
 	type AliasMergeCheck,
 	type AliasMergeField,
 	type AliasMergeRequest,
+	type AliasRowView,
 	type AliasSaveRequest,
 	type AliasesPage,
 	type AliasesSnapshot,
@@ -189,6 +190,20 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 		return built;
 	};
 
+	/** The whole table's words (no search), kept for as long as the table is the same one. */
+	let allMemo: { readonly snapshot: AliasesSnapshot; readonly page: AliasesPage } | undefined;
+	/**
+	 * The row whose form is open, as the whole table words it (so a search that hides the row from the list doesn't take its "Saved now"
+	 * fold and its Remove button out of the open form). None for a new alias, or when the row is gone.
+	 */
+	const editingRow = (): AliasRowView | undefined => {
+		const mode = editing.value;
+		const snapshot = snapshotOf();
+		if (mode?.kind !== "edit" || snapshot === undefined) return undefined;
+		if (allMemo?.snapshot !== snapshot) allMemo = { snapshot, page: aliasesPage(snapshot, "") };
+		return allMemo.page.rows.find((row) => row.id === mode.id);
+	};
+
 	/** The rows the list shows: core's page narrowed by the "Show" choice. */
 	const list = (): AliasesList | undefined => {
 		const built = page();
@@ -333,6 +348,8 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 			editing.value = undefined;
 			form.value = BLANK_FORM;
 			errors.value = {};
+			// Remove's question lives in the form of the row it is about: it goes with the form.
+			confirmingRemove.value = undefined;
 		});
 	};
 
@@ -363,6 +380,7 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 			errors.value = {};
 			notice.value = undefined;
 			restOffer.value = undefined;
+			confirmingRemove.value = undefined;
 		});
 		moveFocus("form");
 	};
@@ -1049,6 +1067,7 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 		mergeAsk,
 		page,
 		list,
+		editingRow,
 		catches,
 		warnings,
 		tryResult,

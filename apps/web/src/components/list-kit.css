@@ -207,6 +207,35 @@
 	flex-wrap: wrap;
 	gap: var(--hb-space-1) var(--hb-space-2);
 }
+.hb-row-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--hb-space-1) var(--hb-space-3);
+}
+/* The title takes what is left and may shrink to a word before the button drops under it (large text, zoom). */
+.hb-row-head > .hb-row-title {
+	flex: 1 1 8rem;
+	margin: 0;
+	/* Centred on the 44px button beside it when the title is one line. */
+	padding-block: var(--hb-space-2);
+}
+/* The trailing button's wrapper is a flex box, so an inline wrapper adds no line-height gap under the button. */
+.hb-row-head > :not(.hb-row-title) {
+	display: flex;
+	align-items: center;
+}
+/* A dense list: a divider between rows instead of a box round each. */
+.hb-rows--dense {
+	gap: 0;
+}
+.hb-rows--dense .hb-row {
+	padding: var(--hb-space-1) 0;
+	border-width: 0 0 1px;
+	border-radius: 0;
+	background: none;
+}
 .hb-row-actions {
 	display: flex;
 	flex-wrap: wrap;
@@ -250,4 +279,8 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--hb-space-2);
+}
+/* A button's word is never broken in a narrow actions column ("Ed it"): the column keeps the button's width and the others give way. */
+.hb-table .hb-cell-actions button {
+	white-space: nowrap;
 }

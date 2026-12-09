@@ -14,6 +14,8 @@ comes out of it goes into [Accessibility](./accessibility), an ADR or a money ru
   - **[P]** the excerpt came from the primary page (the standard or the design system itself).
   - **[V]** a product's own help or marketing page (how an app behaves, not proof it works well).
   - **[S]** a secondary source (a university guide, a forum, another design system): a hint, not evidence.
+  - In sections 8 and 9 only, **[V]** instead means "the vendor's own page, read in full" and **[S]** means "a snippet or a
+    restated earlier finding". Each finding there says which.
 - Numbers that only a secondary source gave (such as "37% faster") are left out. A list of what could not be
   verified is at the end.
 - Data in examples is the fictional Addams household.
@@ -193,6 +195,90 @@ were read in full).
 - **WCAG 1.4.6 (Contrast, Enhanced)** asks for 7:1 for text. It is level AAA, so Budget Bob does not claim it, but the
   Increase Contrast palette now meets it for text (R34). (Cited from memory of the standard; not fetched.)
 
+## 8. Many settings: a list of sections that open
+
+Why Settings is a short list of sections, each opening to its own compact rows, and not one long page of cards. This
+subsection has its own tags, because the build box could reach only some sites this time: **[V]** the source page was read
+(fetched) in full for this subsection; **[S]** a search-result excerpt only (the page itself was blocked, so re-read it
+before quoting it in an ADR). The nngroup.com, w3.org, design-system.service.gov.uk and learn.microsoft.com hosts could not be
+opened.
+
+- **F46 [V]** Apple HIG, Lists and tables: "iOS Settings uses a hierarchy of lists to help people choose options"; to let
+  people drill into a row's subviews use a **disclosure indicator** (a chevron at the row's end), and an info button "doesn't
+  support navigation". <https://developer.apple.com/design/human-interface-guidelines/lists-and-tables>
+- **F47 [V]** Same page: "If each item consists of a large amount of text, consider alternatives that help you avoid displaying
+  over-large table rows. For example, you could list item titles only, letting people choose an item to reveal its content in a
+  detail view." Also "Keep item text succinct" and, for a table that navigates a hierarchy, keep the selected row highlighted
+  "to clarify the path people are taking".
+- **F48 [V]** Android design, Settings pattern: "Group settings in smaller relevant groups"; "For 15 or more settings, group
+  related settings under a subscreen"; subscreens are reached through a settings overview; "the label of the setting that opens
+  a group must match the subscreen title"; add search for complex hierarchies; "If a setting requires a longer explanation, add
+  a description on a second screen". Settings are "a manageable number of options".
+  <https://developer.android.com/design/ui/mobile/guides/patterns/settings>
+- **F49 [V]** Same page, Adaptive layout: use the list-detail layout, "the settings overview provides the primary list, while
+  subsequent subscreens adapt to detail panes", and do not let a single pane stretch to full width.
+- **F50 [V]** Android canonical list-detail layout: expanded widths show list and detail side by side and a selection updates the
+  detail pane; compact widths show "either the list or the detail", the detail replaces the list and Back returns to it; on a
+  resize the open item is kept, and a widened list "indicates that the item corresponding to the content in the detail pane is
+  selected". <https://developer.android.com/develop/adaptive-apps/guides/canonical-layouts>
+- **F51 [V]** Same Android settings page, Write for settings: labels should not be generic verbs ("Set, Change, Edit ...") or
+  repeat the section title. (Budget Bob's per-row button says "Change" but is named for the setting, "Change cushion", F28.)
+- **F52 [S]** W3C ARIA Authoring Practices, disclosure: a control (role button, `aria-expanded`, optional `aria-controls`)
+  shows or hides a section of content; Enter and Space toggle it. A section list that swaps whole views is navigation, not a
+  disclosure, so its buttons carry no `aria-expanded`; `aria-current` marks the open one beside the list.
+  <https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/>
+- **F53 [S]** WCAG 2.2 SC 1.4.10 Reflow: vertical-scrolling content must work at 320 CSS px wide (a 1280px window at 400%)
+  without two-dimensional scrolling. A short list and one section at a time keep each screen's height small when text is
+  enlarged. <https://www.w3.org/WAI/WCAG22/Understanding/reflow>
+- **F54 [S]** GOV.UK Details component: do not hide information most users need; details fit content only some people need,
+  and a series of questions belongs on separate pages. NN/g's progressive-disclosure article (search excerpt only) says the
+  approach suits applications with many options when secondary items move to a secondary area.
+  <https://design-system.service.gov.uk/components/details/> <https://www.nngroup.com/articles/progressive-disclosure/>
+
+- **R36. Settings is a short list of sections; a section opens to its rows (supersedes the "native fold, open on the first one"
+  of R21).** Twenty-three settings are well past the 15 that Android's pattern says to move to subscreens (F48), and Apple
+  lists titles and lets a person open one (F46, F47). Each list line is the section's name, a chevron and one line of what is in
+  it ("Cushion: $500.00, Escrow: $1,500.00 and 4 more"), and the button's own words are its accessible name. Keep the risky
+  section last (R23) and Find a setting on the list (F48).
+- **R37. One rendering at a time, by width.** Below 56rem the list and one open section are separate views (the section is a
+  page with a Back button that returns to the list with focus on its button); from 56rem the list is a column and the open section
+  sits beside it, the first open, the open one marked by an outline and `aria-current` (F49, F50, F46). Never both renderings in
+  the page.
+- **R38. A section is not a disclosure.** Use native buttons with no `aria-expanded` for a list that swaps views, and keep the
+  native `<details>` fold for the one place that is a true disclosure, a row's "What it does, and history" (F52, F54: that
+  content is for people who want it).
+- **R39. Rows are short: name, value, one Change button.** The paragraph moves into the row's fold (F47) so a row stays one
+  line plus a button; a waiting change, its Edit and Remove, and the form stay in the row, so nothing that was on the page is
+  lost. Keep "Change" named for its setting (F51, F28).
+- **R40. Check it at 320px and at 200% and 300% text** (F53): the list, one section and a section with a form open must not
+  scroll sideways; the first screen holds the heading, Find and the first sections (R33).
+
+## 9. List first, with the editor beside it or over it
+
+These four were read in full from the vendors' own pages, which is why they are tagged **[V]** here: this section was
+checked with the page text open, not from search excerpts. Apple's pages were read from the JSON that serves
+developer.apple.com, the Android page from its HTML, MDN through the MDN documentation tool.
+
+- **F62 [V] (read in full)** Android's list-detail layout: one pane lists items, another shows the item chosen from
+  the list. "In large windows, the list and detail panes appear side by side. In small windows, only one pane is
+  visible at a time, switching as users navigate."
+  <https://developer.android.com/develop/ui/compose/layouts/adaptive/list-detail>
+- **F63 [V] (read in full)** Apple, Split views: selecting an item in the primary pane shows its content in the
+  secondary pane. Use a split view in a regular, not a compact, environment: on an iPhone in portrait it is
+  hard to show several panes without wrapping or truncating the content. Ensure it is possible to navigate between
+  the panes in a logical way at every width. <https://developer.apple.com/design/human-interface-guidelines/split-views>
+- **F64 [V] (read in full)** Apple, Lists and tables: row-based text is easy to scan; keep item text succinct so
+  rows stay comfortable; "if each item consists of a large amount of text, consider ... list item titles only, letting
+  people choose an item to reveal its content in a detail view"; highlight the selected row persistently when the
+  table helps people navigate. <https://developer.apple.com/design/human-interface-guidelines/lists-and-tables>
+- **F65 [V] (read in full)** MDN, `<summary>`: the content of the `<details>` is the summary's accessible
+  description; `display: list-item` is the default, which is what draws the disclosure triangle. A heading placed
+  inside `<summary>` can lose its role: "Some still assign it a default button role, which removes all roles from its
+  children", so test on several platforms. <https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/summary>
+- **F66 [S] (earlier finding, restated)** F42 (Reflow, WCAG 1.4.10) still sets the limit: at a 320 CSS pixel width
+  (400% zoom of a 1280px window) nothing may scroll sideways, so a side panel cannot keep two columns at that width.
+  The panel therefore must drop under, or over, the list; it can never be a second column on a phone.
+
 ## What we already do right
 
 - **One money rule**: out is red with a real minus, in is green with no sign, plus hidden "Money out / in" words
@@ -289,6 +375,32 @@ were read in full).
   Needs fixing. Money movements: Match, then "In: Savings out Out: Mortgage payback"; allowance shows the person.
   Amounts and signs go through the shared money formatter.
 
+### Aliases: list first, edit panel second
+
+This replaces R15 for Aliases. R15 led the page with "Try a bank line"; the page now leads with the list (R46),
+because the list is the page's job and Try a bank line is a check on it.
+
+- **R46. List first, one compact row per alias, with a plain Edit button on the row.** Row: the match words, then one
+  line of envelope, owner and short status words ("Needs fixing", "Card payment"). Long text stays in the editor and
+  the rows stay short. A phone shows about a dozen rows before scrolling instead of three. (F64, F62, R5)
+- **R47. Edit opens a panel, never a new page.** From 56rem it sits under the list (56 to 70rem) or beside it (from
+  70rem), so the list stays visible and the selected row stays marked; on a phone it covers the list, with a **Back
+  to the list** button at the top and Cancel at the bottom, and the list is hidden, not removed, so a search the admin
+  typed is still there on Back. This follows how Android and Apple switch from two panes to one and keeps R6. (F62,
+  F63, F66)
+- **R48. Never two columns at a narrow width.** The cover applies below 56rem, which includes 200% and 300% zoom on a
+  phone, where the viewport is 201 and 134 CSS pixels wide. Both are checked for sideways scroll, also with
+  `prefers-contrast: more`. (F66, F42)
+- **R49. "Try a bank line" moves below the list into a labelled fold.** It is a check, not the main task. The fold's
+  heading stays outside the `<summary>` (the summary holds its own short words), so no browser can drop the heading
+  role; the fold opens by itself once the admin has typed a line or a result is showing, so a result is never hidden.
+  The summary keeps the browser's own triangle and a 44px height. (F65, R15)
+- **R50. One Remove, inside the editor.** Remove leaves the rows (they are Edit-only) and sits at the foot of the
+  open form with the same two-step "Yes, remove it / No, keep it", focus on the safe answer. It cannot be tapped by
+  mistake while scanning a list. (F64, R10)
+- **R51. Heading levels follow the cover.** When the form covers the list its heading is the page's second level and
+  the form's sections sit under it; beside the list it keeps today's levels. Both pass the axe heading-order check.
+
 ### Recurring
 
 - **R17. Type the items and group the list by type**: **Money out** (fixed, variable bill, flex), **Money in**
@@ -309,14 +421,64 @@ were read in full).
   rule (same amount, within ten days, two imported items never match) is a sensible starting test (F1). It needs core
   and a table first, so it is a proposal for a later PR.
 
+### Recurring: Upcoming first, then All items (F55 to F61, R41 to R45)
+
+How these were read: **[V]** means the page was read in full in this build session; **[S]** means only a search-result excerpt
+was seen (the network blocked w3.org, nngroup.com and the vendors' help sites, so the tags above (P, V, S) do not apply here;
+re-read each [S] page before quoting it in an ADR).
+
+- **F55 [V]** Apple HIG, segmented controls: use one for "closely related choices that affect an object, state, or view"; it
+  shows the chosen choice at a glance. On iOS, use it "to switch between closely related subviews", and a tab bar for
+  completely separate sections. Aim for no more than about five segments on iPhone, with nouns or noun phrases as labels
+  ("Upcoming", "All items"). <https://developer.apple.com/design/human-interface-guidelines/segmented-controls>
+- **F56 [S]** W3C ARIA Authoring Practices, tabs: `tablist`, `tab` and `tabpanel` roles; Left and Right move between tabs,
+  Tab leaves the tab list for the panel; activating on focus is optional. A tab needs script to keep `aria-selected` and
+  the roving tabindex right. A native radio group already gives the arrow keys, one stop in the Tab order and "1 of 2,
+  selected" to a screen reader, so it is the lower-risk switch for two views of one list.
+  <https://www.w3.org/WAI/ARIA/apg/patterns/tabs/>
+- **F57 [S]** NN/g, "Tabs, Used Right" (the summary only; the 12 guidelines were not seen), and secondary write-ups of it: tabs
+  suit parallel, related views with a short, stable set of short labels; they should look like tabs and show which one
+  is current. Not for unrelated destinations. <https://www.nngroup.com/videos/tabs-used-right/>
+- **F58 [S]** WCAG 2.2 SC 1.4.10 Reflow: content must work at 320 CSS px wide (vertical scrolling) without two-dimensional
+  scrolling, except where two-dimensional layout is essential (a data table, a map); 320px is 1280px at 400% zoom.
+  A list of rows reflows; seven narrow calendar columns would not. <https://www.w3.org/WAI/WCAG22/Understanding/reflow>
+- **F59 [S]** Copilot's Recurrings tab splits the month into paid and left to pay, with later and archived items
+  apart, and the web app has an "Expected this month" section; the dashboard has an "Upcoming" section. Dates first, then
+  the full list. <https://help.copilot.money/en/articles/9778259-recurrings-tab-overview>
+- **F60 [S]** Simplifi's Bills & Income has an Overview (a calendar and a Reminders list of what is upcoming, with Past Due
+  apart) and a separate All Series tab where each recurring series is viewed and edited, paused or deleted.
+  <https://support.simplifi.quicken.com/en/articles/4109588-using-the-bills-income-section>
+- **F61 [S]** YNAB shows scheduled transactions in a collapsible Scheduled section at the top of the register, "to see what
+  expenses are coming up", and lets a person view, edit, delete or "Enter Now" a single one or all future repeating ones.
+  <https://support.ynab.com/en_us/scheduled-transactions-a-guide-BygrAIFA9>
+
+- **R41. Open on what is due, keep the whole list one choice away** (F59, F60, F61). The page opens on **Upcoming**: every time
+  an item falls in the next 30 days, filed under "Within a week", "In 1 to 2 weeks" and "In 2 to 4 weeks", with the day
+  and how far off it is in words. **All items** is the list for managing (grouped by type, with Find and Show). Upcoming
+  answers "what is due soon"; All items answers "what do I have". The 30 days and the three headings are core's
+  (MR-172), not the page's.
+- **R42. Edit is a button with the word on it, on every item in both views** (F60, F61, F35). A mockup that hid Edit behind a
+  tap on the row gave no sign that a row could be changed, so each row and each upcoming line has a visible **Edit**
+  button of 44px or more, named for its item ("Edit Crypt insurance, Fri, Dec 4"); it opens the same form. End and
+  Remove stay in that form, under it, with the existing questions first (R19, F31). **Add an item** is one button near the
+  top, beside the view choice, in both views.
+- **R43. Switch views with a native radio group named "View", not ARIA tabs** (F55, F56, F57). Two views of one list are
+  segments, not separate sections; the radio group has the keys and the announcement for free, and no `aria-selected`
+  to get wrong. Labels are nouns. If a third view is ever added (a calendar), choose again by F57's rule for tabs.
+- **R44. On a phone the open form covers the list, with a Back button at its top** (F58). One column in reading order, nothing
+  beside anything, so it reflows at 320px and at 200% and 300% zoom; from 56rem the form is the panel beside a table, as
+  on the other editor pages. Cancel and Back do the same thing and focus returns to the Edit button that opened it.
+- **R45. Do not add a "left after bills" strip** (F59 shows apps that do). The snapshot holds no ledger, so it cannot say what
+  was paid; MR-171 already says why. Upcoming adds no totals of its own.
+
 ### Settings
 
 - **R21. Lay it out like a summary list, with a section index.** Each setting is a row: label, the value now and since
   when, a "Starts Dec 20: 600" badge when a change is waiting, and a **Change** link named "Change cushion" (F28).
   Sections in the order people look for them: **Money** (cushion, escrow), **Bank** (the connection, reconcile mode,
   pull hours), **Jobs** (health hour, backup hour), **People**, **Words the app looks for**, **Household**. From 56rem a
-  left index of the sections; on a phone a "Jump to" list of in-page links at the top. Each section is a native fold,
-  open on the first one, as today.
+  left index of the sections; on a phone a "Jump to" list of in-page links at the top. Each section is a native fold, open on the first
+  one. (The index and the folds were replaced by a list of sections that open: R34 to R37.)
 - **R22. One form open at a time, in place.** A Change opens the form under its row (phone) or in the side panel
   (wide, R6). "If you save" stays. A required setting with no value is a banner at the top that links to its row (F29).
 - **R23. Put danger on its own.** "Turn on live bank writes", "Disconnect" and any turn-off go in a plainly named last
@@ -384,5 +546,11 @@ were read in full).
 - How Copilot, Monarch and Simplifi look in use: only their help and marketing pages, no hands-on teardown, and no
   independent teardown of YNAB, Lunch Money or Mint's UX was found.
 - Any app's "not a duplicate" mark: none found (R20 is the app's own proposal).
+- Recurring, F56 to F61: only Apple's page (F55) was read in full; the rest are search excerpts. NN/g's 12 tab guidelines were not seen.
 - WCAG 2.4.3 and 1.3.2 (order) in R25 and 2.4.11 (focus not obscured) are cited from memory.
-- Apple's 44 point figure came from a forum post quoting the HIG.
+- Apple's 44 point figure came from a forum post quoting the HIG (the HIG's Lists and tables page itself was read for section 7).
+- Section 7: F44 to F46 are search excerpts (w3.org, nngroup.com and design-system.service.gov.uk could not be opened); the NN/g article, the APG disclosure page and the WCAG Reflow page should be read in full before they are quoted in an ADR.
+- Section 9 (F62 to F65) is the first part of this document read in full from a vendor's page. Material 3's own
+  "list-detail" page, GOV.UK, Carbon and W3C's pages were still blocked, so F66 repeats F42 rather than adding a page.
+  The R46 to R51 choices (the 56rem and 70rem breakpoints, the Back button, hide-not-remove) are this app's own
+  judgement from F62 to F66, not something a source says.

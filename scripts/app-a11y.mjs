@@ -835,9 +835,7 @@ interactions.push(
 		name: "aliases: the add form open",
 		path: ALIASES,
 		forced: true,
-		run: onAliases(press("Add an alias"), (p) =>
-			p.getByRole("heading", { level: 3, name: "New alias" }).waitFor(),
-		),
+		run: onAliases(press("Add an alias"), (p) => p.getByRole("heading", { name: "New alias" }).waitFor()),
 	},
 	{
 		name: "aliases: a blank form saved (every mistake on its field)",
@@ -892,12 +890,14 @@ interactions.push(
 		name: "aliases: Remove asks first",
 		path: ALIASES,
 		forced: true,
-		run: onAliases(press("Remove ATM"), (p) => p.getByRole("button", { name: "Yes, remove it" }).waitFor()),
+		run: onAliases(press("Edit ATM"), press("Remove ATM"), (p) =>
+			p.getByRole("button", { name: "Yes, remove it" }).waitFor(),
+		),
 	},
 	{
 		name: "aliases: Remove then Yes, remove it",
 		path: ALIASES,
-		run: onAliases(press("Remove ATM"), press("Yes, remove it"), (p) =>
+		run: onAliases(press("Edit ATM"), press("Remove ATM"), press("Yes, remove it"), (p) =>
 			p.getByText("It no longer matches anything.").waitFor({ timeout: 5_000 }),
 		),
 	},
@@ -914,7 +914,7 @@ interactions.push(
 		path: ALIASES,
 		forced: true,
 		run: onAliases(press("Add an alias"), press("Save alias"), (p) =>
-			p.getByRole("heading", { level: 4, name: "There is a problem" }).waitFor({ timeout: 5_000 }),
+			p.getByRole("heading", { name: "There is a problem" }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -930,12 +930,26 @@ interactions.push(
 		path: ALIASES,
 		forced: true,
 		run: onAliases(
+			// The fold under the list starts shut: open it by its heading.
+			(p) => p.getByText("Paste a line from the bank", { exact: true }).click(),
 			(p) => p.getByLabel("Bank line", { exact: true }).fill("Purchase authorized on 12/03 RAVENS ROOST NJ"),
 			press("Try it"),
 			(p) => p.getByText(/from the alias "Ravens Roost"/).waitFor({ timeout: 5_000 }),
 			(p) => p.getByLabel("Bank line", { exact: true }).fill("Online transfer to mortgage escrow"),
 			press("Try it"),
 			(p) => p.getByText("A money movement: mortgage payback.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "aliases: Merge aliases, two picked, then the panel",
+		path: ALIASES,
+		forced: true,
+		run: onAliases(
+			press("Merge aliases"),
+			(p) => p.getByRole("checkbox", { name: /^Pick/ }).nth(2).check(),
+			(p) => p.getByRole("checkbox", { name: /^Pick/ }).nth(3).check(),
+			press(/^Merge 2 aliases$/),
+			(p) => p.getByRole("heading", { name: /^Merge 2 aliases into one$/ }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -1056,12 +1070,23 @@ interactions.push(
 	},
 );
 
-// Recurring items: the form (new, and a new rule on a running item), the preview, End's day box, Remove's two steps, and the menu.
+// Recurring items: the page opens on Upcoming; most steps first switch to All items. The form (new, and a new rule on a running item), the
+// preview, End's day box and Remove's two steps (both in the item's form, after its Edit button), the Back button, and the menu.
 const RECURRING = "recurring?as=admin";
 const onRecurring =
 	(...steps) =>
 	async (page) => {
 		await page.getByRole("button", { name: "Add an item" }).waitFor({ timeout: 10_000 });
+		await page.getByRole("radio", { name: "All items" }).check();
+		await page.getByRole("heading", { level: 2, name: "The list" }).waitFor({ timeout: 5_000 });
+		for (const step of steps) await step(page);
+	};
+/** The same, but on Upcoming (the first look), where the steps start. */
+const onRecurringUpcoming =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Add an item" }).waitFor({ timeout: 10_000 });
+		await page.getByRole("heading", { level: 2, name: "Coming up" }).waitFor({ timeout: 5_000 });
 		for (const step of steps) await step(page);
 	};
 const typeItem = (name, amount) => async (page) => {
@@ -1114,14 +1139,17 @@ interactions.push(
 		name: "recurring: End asks for a day",
 		path: RECURRING,
 		forced: true,
-		run: onRecurring(press(/^End Crypt insurance$/), (p) => p.getByLabel("Last day").waitFor()),
+		run: onRecurring(press(/^Edit Crypt insurance$/), press(/^End Crypt insurance$/), (p) =>
+			p.getByLabel("End on this day").waitFor(),
+		),
 	},
 	{
 		name: "recurring: End on a good day",
 		path: RECURRING,
 		run: onRecurring(
+			press(/^Edit Crypt insurance$/),
 			press(/^End Crypt insurance$/),
-			(p) => p.getByLabel("Last day").fill("2026-12-31"),
+			(p) => p.getByLabel("End on this day").fill("2026-12-31"),
 			press(/^End it for Crypt insurance$/),
 			(p) => p.getByText("Crypt insurance now ends Dec 31, 2026.").waitFor({ timeout: 5_000 }),
 		),
@@ -1131,10 +1159,12 @@ interactions.push(
 		path: RECURRING,
 		forced: true,
 		run: onRecurring(
+			press(/^Edit Crypt insurance$/),
 			press(/^End Crypt insurance$/),
-			(p) => p.getByLabel("Last day").fill("2026-12-31"),
+			(p) => p.getByLabel("End on this day").fill("2026-12-31"),
 			press(/^End it for Crypt insurance$/),
 			(p) => p.getByText("Crypt insurance now ends Dec 31, 2026.").waitFor({ timeout: 5_000 }),
+			press(/^Edit Crypt insurance$/),
 			press(/^End Crypt insurance$/),
 			(p) => p.getByRole("button", { name: /^No end for Crypt insurance$/ }).waitFor(),
 		),
@@ -1143,10 +1173,12 @@ interactions.push(
 		name: "recurring: No end clears the last day",
 		path: RECURRING,
 		run: onRecurring(
+			press(/^Edit Crypt insurance$/),
 			press(/^End Crypt insurance$/),
-			(p) => p.getByLabel("Last day").fill("2026-12-31"),
+			(p) => p.getByLabel("End on this day").fill("2026-12-31"),
 			press(/^End it for Crypt insurance$/),
 			(p) => p.getByText("Crypt insurance now ends Dec 31, 2026.").waitFor({ timeout: 5_000 }),
+			press(/^Edit Crypt insurance$/),
 			press(/^End Crypt insurance$/),
 			press(/^No end for Crypt insurance$/),
 			(p) => p.getByText("Crypt insurance no longer has a last day.").waitFor({ timeout: 5_000 }),
@@ -1156,15 +1188,50 @@ interactions.push(
 		name: "recurring: Remove asks first",
 		path: RECURRING,
 		forced: true,
-		run: onRecurring(press(/^Remove Crypt insurance$/), (p) =>
+		run: onRecurring(press(/^Edit Crypt insurance$/), press(/^Remove Crypt insurance$/), (p) =>
 			p.getByRole("button", { name: "Yes, remove it" }).waitFor(),
 		),
 	},
 	{
 		name: "recurring: Remove then Yes, remove it",
 		path: RECURRING,
-		run: onRecurring(press(/^Remove Crypt insurance$/), press("Yes, remove it"), (p) =>
-			p.getByText("Removed Crypt insurance.").waitFor({ timeout: 5_000 }),
+		run: onRecurring(
+			press(/^Edit Crypt insurance$/),
+			press(/^Remove Crypt insurance$/),
+			press("Yes, remove it"),
+			(p) => p.getByText("Removed Crypt insurance.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: Upcoming, the first look",
+		path: RECURRING,
+		forced: true,
+		run: onRecurringUpcoming((p) =>
+			p.getByText("coming up in the next 30 days.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: Edit on an upcoming line opens the form, Back (a phone) or Cancel (wide) returns",
+		path: RECURRING,
+		run: onRecurringUpcoming(
+			press(/^Edit Crypt insurance, /),
+			(p) => p.getByRole("heading", { name: "Change an item" }).waitFor({ timeout: 5_000 }),
+			async (p) => {
+				// A phone covers the list with the form and a Back button; from 56rem the form sits beside the list and Cancel closes it.
+				const back = p.getByRole("button", { name: "Back to the list" });
+				await (
+					(await back.count()) > 0 ? back : p.getByRole("button", { name: "Cancel", exact: true })
+				).click();
+			},
+			(p) => p.getByRole("heading", { level: 2, name: "Coming up" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: the form's End and Remove, after Edit on an upcoming line",
+		path: RECURRING,
+		forced: true,
+		run: onRecurringUpcoming(press(/^Edit Crypt insurance, /), press(/^Remove Crypt insurance$/), (p) =>
+			p.getByRole("button", { name: "Yes, remove it" }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -1216,7 +1283,7 @@ interactions.push(
 		run: onEnvelopes(
 			press("Add an envelope"),
 			(p) => p.getByLabel("Name", { exact: true }).fill("Spring picnic"),
-			(p) => p.getByLabel("Last day").fill("2027-02-01"),
+			(p) => p.getByLabel("Last day", { exact: true }).fill("2027-02-01"),
 			(p) => p.getByLabel("Total", { exact: true }).fill("150"),
 			press("Save envelope"),
 			(p) => p.getByText("Added Spring picnic.").waitFor({ timeout: 5_000 }),
@@ -1389,18 +1456,30 @@ interactions.push(
 	},
 );
 
-// Settings editor: the list, a change form (good, mistaken, a later day), going live asking first, a saved change, waiting changes, and turn off, edit and remove.
+// Settings editor: the list of sections, each section open, a change form (good, mistaken, a later day), going live asking first, a saved change, waiting changes, and turn off, edit and remove.
 const VALUES = "settings?as=admin";
 const onValues =
 	(...steps) =>
 	async (page) => {
 		await page.getByRole("heading", { level: 2, name: "Household settings" }).waitFor({ timeout: 10_000 });
-		// The sections are folds with only the first open: the buttons these steps press are in the others.
-		await page.evaluate(() => {
-			for (const fold of document.querySelectorAll("details.sv-group")) fold.open = true;
-		});
 		for (const step of steps) await step(page);
 	};
+// Opens a section from the list (a phone shows it as a page of its own, a wide screen beside the list). Its title is the proof.
+const SECTION_TITLES = new Map([
+	["money", "Money"],
+	["bank", "Bank"],
+	["jobs", "Jobs"],
+	["people", "People"],
+	["words", "Words the app looks for"],
+	["household", "Household"],
+	["risky", "Risky changes"],
+]);
+const inSection = (id) => async (page) => {
+	await page.locator(`button.sv-section-btn[data-sv-section="${id}"]`).click();
+	await page
+		.getByRole("heading", { level: 3, name: SECTION_TITLES.get(id), exact: true })
+		.waitFor({ timeout: 5_000 });
+};
 const typeValue = (text) => async (page) => {
 	await page.locator("form.sv-form input").first().fill(text);
 };
@@ -1408,28 +1487,28 @@ interactions.push(
 	{
 		name: "settings editor: the cushion form open",
 		path: VALUES,
-		run: onValues(press("Change cushion"), (p) =>
-			p.getByRole("heading", { level: 4, name: "Change cushion" }).waitFor(),
+		run: onValues(inSection("money"), press("Change cushion"), (p) =>
+			p.getByRole("heading", { level: 5, name: "Change cushion" }).waitFor(),
 		),
 	},
 	{
 		name: "settings editor: a good cushion shows what saving would do",
 		path: VALUES,
-		run: onValues(press("Change cushion"), typeValue("600"), (p) =>
+		run: onValues(inSection("money"), press("Change cushion"), typeValue("600"), (p) =>
 			p.getByText("If you save").waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
 		name: "settings editor: an amount that isn't one is refused on its field",
 		path: VALUES,
-		run: onValues(press("Change cushion"), typeValue("abc"), press("Save change"), (p) =>
+		run: onValues(inSection("money"), press("Change cushion"), typeValue("abc"), press("Save change"), (p) =>
 			p.locator("form.sv-form [aria-invalid=true]").first().waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
 		name: "settings editor: a saved change",
 		path: VALUES,
-		run: onValues(press("Change cushion"), typeValue("600"), press("Save change"), (p) =>
+		run: onValues(inSection("money"), press("Change cushion"), typeValue("600"), press("Save change"), (p) =>
 			p.getByText("Cushion saved").waitFor({ timeout: 5_000 }),
 		),
 	},
@@ -1437,6 +1516,7 @@ interactions.push(
 		name: "settings editor: going live asks first",
 		path: VALUES,
 		run: onValues(
+			inSection("risky"),
 			press("Change reconcile mode"),
 			(p) => p.locator("form.sv-form select").selectOption("live"),
 			press("Save change"),
@@ -1447,6 +1527,7 @@ interactions.push(
 		name: "settings editor: going live, then Yes",
 		path: VALUES,
 		run: onValues(
+			inSection("risky"),
 			press("Change reconcile mode"),
 			(p) => p.locator("form.sv-form select").selectOption("live"),
 			press("Save change"),
@@ -1457,7 +1538,7 @@ interactions.push(
 	{
 		name: "settings editor: the admin's phone form (the saved number isn't shown)",
 		path: VALUES,
-		run: onValues(press("Change admin's phone number"), (p) =>
+		run: onValues(inSection("people"), press("Change admin's phone number"), (p) =>
 			p.getByText("The saved number isn't shown here.").waitFor({ timeout: 5_000 }),
 		),
 	},
@@ -1475,13 +1556,14 @@ interactions.push(
 		run: onValues(
 			(p) => p.getByRole("textbox", { name: "Find a setting" }).fill("zzzz"),
 			press("Clear the search"),
-			(p) => p.getByRole("heading", { level: 3, name: "Cushion" }).waitFor({ timeout: 5_000 }),
+			(p) => p.locator('button.sv-section-btn[data-sv-section="bank"]').waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
 		name: "settings editor: two mistakes at once show There is a problem",
 		path: VALUES,
 		run: onValues(
+			inSection("money"),
 			press("Change cushion"),
 			typeValue("abc"),
 			(p) => p.locator("form.sv-form input[type=date]").fill("2026-01-01"),
@@ -1490,44 +1572,57 @@ interactions.push(
 		),
 	},
 	{
-		name: "settings editor: a jump link opens its section",
+		name: "settings editor: a section button opens its section",
 		path: VALUES,
-		run: async (page) => {
-			await page.getByRole("heading", { level: 2, name: "Household settings" }).waitFor({ timeout: 10_000 });
-			await page.getByRole("link", { name: "Risky changes" }).click();
-			await page.getByRole("heading", { level: 3, name: "Turn off a setting" }).waitFor({ timeout: 5_000 });
-		},
+		run: onValues(inSection("risky"), (p) =>
+			p.getByRole("heading", { level: 4, name: "Turn off a setting" }).waitFor({ timeout: 5_000 }),
+		),
 	},
 	{
 		name: "settings editor: changes waiting for a day",
 		path: `${VALUES}&settings=scheduled`,
-		run: onValues((p) => p.getByText("Starting later").first().waitFor({ timeout: 5_000 })),
+		run: onValues(inSection("money"), (p) =>
+			p.getByText("Starts Sun, Dec 20, 2026").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	// Each section open, so axe reads every section's rows, the connection in Bank and Disconnect under the risky changes.
+	...[...SECTION_TITLES.keys()].map((id) => ({
+		name: `settings editor: the ${id} section open`,
+		path: `${VALUES}&simplefin=connected`,
+		run: onValues(inSection(id)),
+	})),
+	{
+		name: "settings editor: Disconnect asks first, under the risky changes",
+		path: `${VALUES}&simplefin=connected`,
+		run: onValues(inSection("risky"), press("Disconnect"), (p) =>
+			p.getByRole("button", { name: "Yes, disconnect" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: the encryption key missing flags Bank in the list",
+		path: `${VALUES}&simplefin=nokey`,
+		run: onValues((p) => p.getByText("Needs a look").waitFor({ timeout: 5_000 })),
 	},
 	// Turn off, edit and remove. The save button's name is exact: the row buttons carry longer names with the same start.
 	{
 		name: "settings editor: the turn off form (only the day)",
 		path: VALUES,
-		run: onValues(press("Turn off admin's phone number"), (p) =>
-			p.getByRole("heading", { level: 4, name: "Turn off admin's phone number" }).waitFor({ timeout: 5_000 }),
+		run: onValues(inSection("risky"), press("Turn off admin's phone number"), (p) =>
+			p.getByRole("heading", { level: 5, name: "Turn off admin's phone number" }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
-		name: "settings editor: a key that is turned off, every fold open",
+		name: "settings editor: a key that is turned off",
 		path: `${VALUES}&settings=off`,
-		run: onValues(
-			(p) =>
-				p.evaluate(() => {
-					for (const fold of document.querySelectorAll("details.sv-group")) fold.open = true;
-				}),
-			(p) => p.getByText("Turned off").first().waitFor({ timeout: 5_000 }),
-		),
+		run: onValues(inSection("money"), (p) => p.getByText("Turned off").first().waitFor({ timeout: 5_000 })),
 	},
 	{
 		name: "settings editor: editing a waiting change",
 		path: `${VALUES}&settings=scheduled`,
 		run: onValues(
+			inSection("money"),
 			press("Edit cushion change on Sun, Dec 20, 2026"),
-			(p) => p.getByRole("heading", { level: 4, name: "Edit the change to cushion" }).waitFor(),
+			(p) => p.getByRole("heading", { level: 5, name: "Edit the change to cushion" }).waitFor(),
 			typeValue("650"),
 			(p) => p.getByText("If you save").waitFor({ timeout: 5_000 }),
 			press("Save edit"),
@@ -1537,7 +1632,7 @@ interactions.push(
 	{
 		name: "settings editor: the question before removing a waiting change",
 		path: `${VALUES}&settings=scheduled`,
-		run: onValues(press("Remove cushion change on Sun, Dec 20, 2026"), (p) =>
+		run: onValues(inSection("money"), press("Remove cushion change on Sun, Dec 20, 2026"), (p) =>
 			p.getByRole("group", { name: "Remove this change?" }).waitFor({ timeout: 5_000 }),
 		),
 	},

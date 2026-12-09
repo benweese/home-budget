@@ -47,15 +47,13 @@ const pickCobwebs = async (): Promise<void> => {
 const openPanel = async (): Promise<void> => {
 	await pickCobwebs();
 	await mergeButton(3).click();
-	await expect.element(page.getByRole("heading", { level: 3, name: W.mergeHeading(3) })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: W.mergeHeading(3) })).toBeVisible();
 };
 const askCobwebs = async (): Promise<void> => {
 	await openPanel();
 	await page.getByRole("textbox", { name: W.mergeNameLabel, exact: true }).fill("Cobweb Subscription Box");
 	await page.getByRole("button", { name: W.mergeSave, exact: true }).click();
-	await expect
-		.element(page.getByRole("heading", { level: 3, name: "Also apply to 3 earlier entries?" }))
-		.toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "Also apply to 3 earlier entries?" })).toBeVisible();
 };
 const rowTitles = (root: HTMLElement): (string | undefined)[] =>
 	[...root.querySelectorAll<HTMLElement>(".hb-row")].map(
@@ -113,12 +111,14 @@ test("Cancel leaves picking: the boxes go and focus returns to the Merge aliases
 	expect(document.activeElement).toBe(startButton().element());
 });
 
-test("the panel: focus is on the name (the first field on a phone), every field is labelled, and it names what each picked row becomes", async () => {
+test("the panel: it covers the list on a phone with focus on its heading, every field is labelled, and it names what each picked row becomes", async () => {
 	const { root } = await open();
 	await openPanel();
 	expect(document.activeElement).toBe(
-		page.getByRole("textbox", { name: W.mergeNameLabel, exact: true }).element(),
+		page.getByRole("heading", { level: 2, name: W.mergeHeading(3) }).element(),
 	);
+	expect(root.querySelector(".ali-cover .ali-editor")).not.toBeNull();
+	expect(root.querySelector<HTMLElement>(".ali-main")?.hidden).toBe(true);
 	for (const label of [W.mergeNameLabel]) {
 		expect(page.getByRole("textbox", { name: label, exact: true }).element()).toBeTruthy();
 	}
@@ -271,7 +271,9 @@ for (const width of [320, 402, 1280]) {
 			const { root } = await open(width);
 			await steps(root);
 			await flush();
-			for (const el of root.querySelectorAll("button, input, select")) {
+			for (const el of [...root.querySelectorAll("button, input, select, summary")].filter((e) =>
+				e.checkVisibility(),
+			)) {
 				const box = el.getBoundingClientRect();
 				const label = `${name} at ${String(width)}: ${el.tagName}: ${el.textContent}`;
 				expect(box.height, label).toBeGreaterThanOrEqual(44);
@@ -302,7 +304,9 @@ test("native controls with visible names in every merge state, headings step dow
 			expect(style.animationName, name).toBe("none");
 			expect(Number.parseFloat(style.transitionDuration), name).toBe(0);
 		}
-		const levels = [...document.querySelectorAll("h1, h2, h3, h4")].map((h) => Number(h.tagName.slice(1)));
+		const levels = [...document.querySelectorAll("h1, h2, h3, h4")]
+			.filter((h) => h.checkVisibility())
+			.map((h) => Number(h.tagName.slice(1)));
 		for (const [i, level] of levels.entries()) {
 			if (i > 0)
 				expect(level - (levels.at(i - 1) ?? 0), `${name}: ${levels.join(",")}`).toBeLessThanOrEqual(1);

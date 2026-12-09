@@ -23,6 +23,7 @@ import {
 	recurringPreview,
 	RECURRING_FIELD_ORDER,
 	recurringSummary,
+	recurringUpcoming,
 	type PreviewReport,
 	type RecurringEndCheck,
 	type RecurringFormCheck,
@@ -30,8 +31,10 @@ import {
 	type RecurringFormInput,
 	type RecurringPage,
 	type RecurringRecord,
+	type RecurringRowView,
 	type RecurringSnapshot,
 	type RecurringSummary,
+	type RecurringUpcoming,
 } from "@home-budget/core";
 import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
@@ -60,13 +63,16 @@ export interface Notice {
 	readonly lines: readonly string[];
 }
 
+/** Which of the page's two views is open: what falls soon (the first look), or every item in a compact list. */
+export type View = "upcoming" | "all";
+
 /** Which rows the list shows: all, only the ones that need fixing, or only the ended ones (the "Show" choice). */
 export type Show = "all" | "fixing" | "ended";
 
 /**
  * Where focus goes next. `status`, `form` (a form just opened: the first field in the page, the panel's heading beside the list),
  * `summary` (the error summary), `add`, `find` (the Find field), `show` (the checked "Show" choice), `field:<field>`, `edit:<id>`,
- * `end:<id>`, `endday:<id>`, `remove:<id>`, `keep:<id>`. A row's own target can be gone (Find or Show has hidden the row): the page
+ * `end:<id>`, `fix-end:<id>`, `endday:<id>`, `remove:<id>`, `keep:<id>`. A row's own target can be gone (Find or Show has hidden the row): the page
  * then falls back to `find`, then to the list's heading.
  */
 export interface FocusTarget {
@@ -103,6 +109,8 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 	const kindFilter = signal("");
 	const showEnded = signal(false);
 	const show = signal<Show>("all");
+	/** The page opens on what falls soon; "All items" is the list for managing. State per mount, never saved. */
+	const view = signal<View>("upcoming");
 	const editing = signal<Editing | undefined>(undefined);
 	const form = signal<RecurringFormValues>(blankValues(parseIsoDate("2000-01-01")));
 	const errors = signal<FormErrors>({});
@@ -171,6 +179,18 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		return built;
 	};
 
+	/** What falls in the next 30 days, from the snapshot's own today; kept for as long as the table is the same one. */
+	let upcomingMemo:
+		{ readonly snapshot: RecurringSnapshot; readonly upcoming: RecurringUpcoming } | undefined;
+	const upcoming = (): RecurringUpcoming | undefined => {
+		const snapshot = snapshotOf();
+		if (snapshot === undefined) return undefined;
+		if (upcomingMemo?.snapshot === snapshot) return upcomingMemo.upcoming;
+		const built = recurringUpcoming(snapshot);
+		upcomingMemo = { snapshot, upcoming: built };
+		return built;
+	};
+
 	/** The rows to draw (core's page narrowed by "Show"), filed in groups; none until the table has loaded. */
 	const list = (): RecurringList | undefined => {
 		const snapshot = snapshotOf();
@@ -190,6 +210,27 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 	const editedItem = (): RecurringRecord | undefined => {
 		const mode = editing.value;
 		return mode?.kind === "edit" ? snapshotOf()?.items.find((i) => i.id === mode.id) : undefined;
+	};
+
+	/**
+	 * The item being changed in core's words, whatever Find or Show is narrowed to (the form's "Saved now" and its End / Remove need
+	 * it even when the list hides the row, or while the Upcoming view is open); kept for the same table and the same item.
+	 */
+	let editedRowMemo:
+		| {
+				readonly snapshot: RecurringSnapshot;
+				readonly id: string;
+				readonly row: RecurringRowView | undefined;
+		  }
+		| undefined;
+	const editedRow = (): RecurringRowView | undefined => {
+		const snapshot = snapshotOf();
+		const mode = editing.value;
+		if (snapshot === undefined || mode?.kind !== "edit") return undefined;
+		if (editedRowMemo?.snapshot === snapshot && editedRowMemo.id === mode.id) return editedRowMemo.row;
+		const row = recurringPage(snapshot, { showEnded: true }).rows.find((r) => r.id === mode.id);
+		editedRowMemo = { snapshot, id: mode.id, row };
+		return row;
 	};
 
 	/** True when the item being changed has begun: its rule changes through a new row, from a day the form asks for. */
@@ -341,9 +382,30 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 	// The three buttons in the list's own states are gone once pressed (the rows come back, or the problem line has done its job),
 	// so each sends focus to the control that now holds the answer.
 
-	/** "Show the ones that need fixing": narrow to them, and focus the Show choice (now "Needs fixing"). */
+	/** The View choice: Upcoming or All items. The choice itself keeps focus (the same radio, now checked). */
+	const setView = (value: View): void => {
+		batch(() => {
+			view.value = value;
+			// A question a row's problem opened (End this one) is drawn only in the All view: leave none half open and unseen in the other.
+			// The ones in the open form (its End and Remove) stay.
+			const open = editing.value?.kind === "edit" ? editing.value.id : undefined;
+			if (ending.value !== undefined && ending.value.id !== open && endingNow.value === undefined)
+				ending.value = undefined;
+			if (
+				confirmingRemove.value !== undefined &&
+				confirmingRemove.value !== open &&
+				removing.value === undefined
+			)
+				confirmingRemove.value = undefined;
+		});
+	};
+
+	/** "Show the ones that need fixing": open All items narrowed to them, and focus the Show choice (now "Needs fixing"). */
 	const showProblems = (): void => {
-		show.value = "fixing";
+		batch(() => {
+			view.value = "all";
+			show.value = "fixing";
+		});
 		moveFocus("show");
 	};
 
@@ -382,8 +444,14 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		moveFocus(first === undefined ? "form" : count >= ERROR_SUMMARY_FROM ? "summary" : `field:${first}`);
 	};
 
+	/** The form closes, and so does an End box or a Remove question that was open on the item it was changing (they live in the form). */
 	const closeForm = (): void => {
 		batch(() => {
+			const open = editing.value;
+			if (open?.kind === "edit") {
+				if (confirmingRemove.value === open.id) confirmingRemove.value = undefined;
+				if (ending.value?.id === open.id) ending.value = undefined;
+			}
 			editing.value = undefined;
 			errors.value = {};
 		});
@@ -553,7 +621,9 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		const box = ending.value;
 		if (box === undefined || endingNow.value !== undefined) return;
 		ending.value = undefined;
-		moveFocus(`end:${box.id}`);
+		// The End box of the open form goes back to the form's End button; one a row's same-name problem opened, to that problem's button.
+		const inForm = editing.value?.kind === "edit" && editing.value.id === box.id;
+		moveFocus(`${inForm ? "end" : "fix-end"}:${box.id}`);
 	};
 
 	/** Sends an end (a day) or a clear (`null`) for the item the End box is open on, once its check has passed. */
@@ -589,6 +659,9 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 			await refresh();
 			batch(() => {
 				ending.value = undefined;
+				// The form was opened on the row as it was: an End that was answered (or found the row changed) leaves it behind.
+				if (result.kind !== "refused" && editing.value?.kind === "edit" && editing.value.id === box.id)
+					closeForm();
 				if (result.kind === "ended") {
 					const said = result.on === null ? undefined : dayWithYear(result.on);
 					notice.value = {
@@ -694,6 +767,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		kindFilter,
 		showEnded,
 		show,
+		view,
 		editing,
 		form,
 		errors,
@@ -708,6 +782,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		page,
 		summary,
 		list,
+		upcoming,
 		check,
 		warnings,
 		plan,
@@ -715,12 +790,14 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		endCheck,
 		clearCheck,
 		startedEdit,
+		editedRow,
 		start,
 		refresh,
 		setFilter,
 		setKindFilter,
 		setShowEnded,
 		setShow,
+		setView,
 		showProblems,
 		clearSearch,
 		showAll,

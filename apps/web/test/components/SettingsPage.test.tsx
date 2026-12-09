@@ -20,11 +20,30 @@ async function open(options: MockOptions = {}, wrap: (source: DataSource) => Dat
 	const root = mount(<SettingsPage role="admin" source={source} />);
 	return { root, source };
 }
-/** The page has loaded. The sections are folds (the first open): the connection is in Bank, Disconnect in Risky changes, so open them all. */
-const ready = async (): Promise<void> => {
+/** The page has loaded (a phone shows the list of sections). */
+const loaded = async (): Promise<void> => {
 	await expect.element(page.getByRole("heading", { level: 2, name: VALUES_WORDS.heading })).toBeVisible();
-	for (const fold of document.querySelectorAll<HTMLDetailsElement>("details.sv-group")) fold.open = true;
-	await expect.element(page.getByRole("heading", { level: 3, name: P.connectionHeading })).toBeVisible();
+};
+/** Opens a section from the list; a wide screen shows it beside the list. */
+const openSection = async (title: string): Promise<void> => {
+	// `title` is one of the section names written in the tests, never typed by a person.
+	// eslint-disable-next-line security/detect-non-literal-regexp
+	await page.getByRole("button", { name: new RegExp(`^${title}`) }).click();
+	await expect.element(page.getByRole("heading", { level: 3, name: title, exact: true })).toBeVisible();
+};
+const goBack = async (): Promise<void> => {
+	await page.getByRole("button", { name: P.backToSections }).click();
+};
+/** The page has loaded and Bank is open: the connection is in Bank, Disconnect under Risky changes. */
+const ready = async (): Promise<void> => {
+	await loaded();
+	await openSection("Bank");
+	await expect.element(page.getByRole("heading", { level: 4, name: P.connectionHeading })).toBeVisible();
+};
+/** From Bank (or any section) to the risky changes, where Disconnect is. */
+const toRisky = async (): Promise<void> => {
+	await goBack();
+	await openSection("Risky changes");
 };
 /** The setup token's box (the page's "Find a setting" box is an input too). */
 const tokenInput = (root: HTMLElement): HTMLInputElement | null =>
@@ -62,10 +81,12 @@ test("error: says it couldn't load, with Try again that reads it again", async (
 				: source.simplefinStatus();
 		},
 	}));
+	await loaded();
+	await openSection("Bank");
 	await expect.element(page.getByText(W.loadErrorTitle)).toBeVisible();
 	await expect.element(page.getByText("Can't reach the server right now.")).toBeVisible();
 	await page.getByRole("button", { name: "Try again" }).click();
-	await ready();
+	await expect.element(page.getByRole("heading", { level: 4, name: P.connectionHeading })).toBeVisible();
 	expect(calls).toBe(2);
 });
 
@@ -101,12 +122,13 @@ test("not connected: says so in words, with a labelled token field, hint and a C
 	expect(input?.getAttribute("autocapitalize")).toBe("off");
 	expect(input?.getAttribute("autocorrect")).toBe("off");
 	expect(input?.getAttribute("autocomplete")).toBe("off");
-	// Nothing can be disconnected: no button for it, and the risky section says so.
-	expect(page.getByRole("button", { name: W.disconnect }).elements()).toHaveLength(0);
-	await expect.element(page.getByText(P.riskyNotConnected)).toBeVisible();
 	// The status box is in the page before it has words.
 	expect(statusBox(root).getAttribute("role")).toBe("status");
 	expect(statusBox(root).textContent).toBe("");
+	// Nothing can be disconnected: no button for it, and the risky section says so.
+	await toRisky();
+	expect(page.getByRole("button", { name: W.disconnect }).elements()).toHaveLength(0);
+	await expect.element(page.getByText(P.riskyNotConnected)).toBeVisible();
 });
 
 test("connecting: the button says Connecting…, ignores presses, the box says so; then connected", async () => {
@@ -139,8 +161,9 @@ test("connected: the status says Connected, the notice is in the status box with
 	expect(tokenInput(root)).toBeNull();
 	expect(root.innerHTML).not.toContain(TOKEN);
 	await expect.element(page.getByText(W.connectedHelp)).toBeVisible();
-	await expect.element(page.getByRole("button", { name: W.disconnect })).toBeVisible();
 	expect(root.querySelector("form")).toBeNull();
+	await toRisky();
+	await expect.element(page.getByRole("button", { name: W.disconnect })).toBeVisible();
 });
 
 test("a connection that was already there reads Connected from the start, and never shows it", async () => {
@@ -240,11 +263,13 @@ test("a saved connection the key can't open: says so, offers a new token to repl
 	await expect.element(page.getByText(W.unreadableTitle)).toBeVisible();
 	expect(root.querySelector(".set-status")?.textContent).toBe(`${W.statusLabel}: ${W.notConnected}`);
 	await expect.element(tokenField()).toBeVisible();
-	await expect.element(page.getByRole("button", { name: W.disconnect })).toBeVisible();
 	await paste();
 	await connectButton().click();
 	await expect.element(page.getByText(W.connectedNoticeTitle)).toBeVisible();
 	expect(root.querySelector(".set-status")?.textContent).toContain(W.connected);
+	// A connection it can't open can still be disconnected.
+	await toRisky();
+	await expect.element(page.getByRole("button", { name: W.disconnect })).toBeVisible();
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -253,7 +278,8 @@ test("a saved connection the key can't open: says so, offers a new token to repl
 test("Disconnect asks first, with focus on 'No, keep it'; keeping goes back to Disconnect and changes nothing", async () => {
 	const { root, source } = await open({ simplefin: "connected" });
 	const send = vi.spyOn(source, "simplefinDisconnect");
-	await ready();
+	await loaded();
+	await openSection("Risky changes");
 	await page.getByRole("button", { name: W.disconnect }).click();
 	await expect.element(page.getByText(W.disconnectQuestion)).toBeVisible();
 	expect(document.activeElement?.textContent).toBe(W.noKeep);
@@ -261,13 +287,17 @@ test("Disconnect asks first, with focus on 'No, keep it'; keeping goes back to D
 	await page.getByRole("button", { name: W.noKeep }).click();
 	expect(document.activeElement?.textContent).toBe(W.disconnect);
 	expect(send).not.toHaveBeenCalled();
+	expect(root.querySelector(".sv-pane h3")?.textContent).toBe("Risky changes");
+	await goBack();
+	await openSection("Bank");
 	expect(root.querySelector(".set-status")?.textContent).toContain(W.connected);
 });
 
 test("'Yes, disconnect' wipes it: Not connected, a notice in the status box with focus, the token field is back", async () => {
 	const { root, source } = await open({ simplefin: "connected" });
 	const send = vi.spyOn(source, "simplefinDisconnect");
-	await ready();
+	await loaded();
+	await openSection("Risky changes");
 	await page.getByRole("button", { name: W.disconnect }).click();
 	await page.getByRole("button", { name: W.yesDisconnect }).click();
 	await expect.element(page.getByText(W.disconnectedNoticeTitle)).toBeVisible();
@@ -278,34 +308,61 @@ test("'Yes, disconnect' wipes it: Not connected, a notice in the status box with
 });
 
 test("a disconnect that fails says nothing changed and puts focus back on Disconnect", async () => {
-	const { root } = await open({ simplefin: "connected" }, (s) => ({
+	await open({ simplefin: "connected" }, (s) => ({
 		...s,
 		simplefinDisconnect: () => Promise.reject(new Error("down")),
 	}));
-	await ready();
+	await loaded();
+	await openSection("Risky changes");
 	await page.getByRole("button", { name: W.disconnect }).click();
 	await page.getByRole("button", { name: W.yesDisconnect }).click();
 	await expect.element(page.getByText(W.problemTitle)).toBeVisible();
 	expect(document.activeElement?.textContent).toBe(W.disconnect);
-	expect(root.querySelector(".set-status")?.textContent).toContain(W.connected);
 });
 
-test("Find 'disconnect' keeps Bank in the page, so the answer to Disconnect has somewhere to show", async () => {
+test("Find 'disconnect' keeps Bank in the list, so the answer to Disconnect has somewhere to show", async () => {
 	const { root } = await open({ simplefin: "connected" });
-	await ready();
+	await loaded();
 	await page.getByRole("textbox", { name: "Find a setting" }).fill("disconnect");
+	await openSection("Risky changes");
 	await page.getByRole("button", { name: W.disconnect }).click();
 	await page.getByRole("button", { name: W.yesDisconnect }).click();
+	// The answer is in Bank's status box: Bank opens to show it, with focus there.
 	await expect.element(page.getByText(W.disconnectedNoticeTitle)).toBeVisible();
+	expect(root.querySelector(".sv-pane h3")?.textContent).toBe("Bank");
 	expect(document.activeElement).toBe(statusBox(root));
 });
 
 test("a question that is asking 'Disconnect?' stays in the page when the search then changes", async () => {
-	await open({ simplefin: "connected" });
-	await ready();
+	// Find sits beside the open section on a wide screen (a phone's section page has no search).
+	await page.viewport(1280, 900);
+	const source = createMockDataSource({ as: "admin", simplefin: "connected" });
+	mount(<SettingsPage role="admin" source={source} />);
+	await loaded();
+	await openSection("Risky changes");
 	await page.getByRole("button", { name: W.disconnect }).click();
 	await page.getByRole("textbox", { name: "Find a setting" }).fill("cushion");
 	await expect.element(page.getByRole("button", { name: W.yesDisconnect })).toBeVisible();
+});
+
+test("a Disconnect that fails says so beside Disconnect, in the section where it was pressed", async () => {
+	const { root } = await open({ simplefin: "connected" }, (s) => ({
+		...s,
+		simplefinDisconnect: () => Promise.reject(new Error("down")),
+	}));
+	await loaded();
+	await openSection("Risky changes");
+	await page.getByRole("button", { name: W.disconnect }).click();
+	await page.getByRole("button", { name: W.yesDisconnect }).click();
+	await expect.element(page.getByText(W.problemTitle)).toBeVisible();
+	expect(root.querySelector(".sv-pane h3")?.textContent).toBe("Risky changes");
+	expect(root.querySelector(".set-disc [role=status]")?.textContent).toContain(
+		"Couldn't reach the server, so nothing changed.",
+	);
+	// Bank's own box is not told about it.
+	await goBack();
+	await openSection("Bank");
+	expect(statusBox(root).textContent).toBe("");
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -417,56 +474,72 @@ test("a status that isn't connected is never stated as connected: the three stat
 // ---------------------------------------------------------------------------------------------------------------
 // Where the connection lives
 
-const foldOf = (root: HTMLElement, title: string): HTMLDetailsElement => {
-	const found = [...root.querySelectorAll<HTMLDetailsElement>("details.sv-group")].find((d) =>
-		d.querySelector("summary")?.textContent.startsWith(title),
-	);
-	if (found === undefined) throw new Error(`no section ${title}`);
-	return found;
-};
-const loaded = async (): Promise<void> => {
-	await expect.element(page.getByRole("heading", { level: 2, name: VALUES_WORDS.heading })).toBeVisible();
-};
-
 test("the connection is in the Bank section and Disconnect is the last of the risky changes", async () => {
 	const { root } = await open({ simplefin: "connected" });
 	await ready();
-	expect(foldOf(root, "Bank").querySelector(".set-conn")).not.toBeNull();
-	expect(foldOf(root, "Bank").querySelector(".set-confirm, [data-set-focus=disconnect]")).toBeNull();
-	const risky = foldOf(root, "Risky changes");
-	expect([...risky.querySelectorAll("h3.sv-block-title")].map((h) => h.textContent)).toEqual([
+	expect(root.querySelector(".sv-pane .set-conn")).not.toBeNull();
+	expect(root.querySelector(".sv-pane .set-confirm, .sv-pane [data-set-focus=disconnect]")).toBeNull();
+	await toRisky();
+	expect([...root.querySelectorAll(".sv-pane h4.sv-block-title")].map((h) => h.textContent)).toEqual([
 		"Live bank writes",
 		"Turn off a setting",
 		"Disconnect the bank",
 	]);
-	expect(risky.querySelector("[data-set-focus=disconnect]")).not.toBeNull();
+	expect(root.querySelector(".sv-pane [data-set-focus=disconnect]")).not.toBeNull();
 });
 
 test("Disconnect's answer lands in the connection's status box in Bank, which opens if it was closed, with focus there", async () => {
 	const { root } = await open({ simplefin: "connected" });
 	await loaded();
-	foldOf(root, "Risky changes").open = true;
-	expect(foldOf(root, "Bank").open).toBe(false);
+	await openSection("Risky changes");
 	await page.getByRole("button", { name: W.disconnect }).click();
 	await page.getByRole("button", { name: W.yesDisconnect }).click();
 	await expect.element(page.getByText(W.disconnectedNoticeTitle)).toBeVisible();
-	expect(foldOf(root, "Bank").open).toBe(true);
+	expect(root.querySelector(".sv-pane h3")?.textContent).toBe("Bank");
 	expect(document.activeElement).toBe(statusBox(root));
 });
 
-test("a key that can't be used opens the Bank section by itself, so the notice is never hidden in a closed fold", async () => {
-	const { root } = await open({ simplefin: "nokey" });
+test("the list says what the bank connection is: Connected, or Not connected, first in Bank's line", async () => {
+	const { root } = await open({ simplefin: "connected" });
 	await loaded();
-	await expect.element(page.getByText(W.keyMissingTitle)).toBeVisible();
-	expect(foldOf(root, "Bank").open).toBe(true);
+	await expect
+		.poll(() => root.querySelector('[data-sv-section="bank"] .sv-section-sum')?.textContent)
+		.toMatch(/^Bank connection: Connected/);
+	root.remove();
+	const { root: other } = await open();
+	await loaded();
+	await expect
+		.poll(() => other.querySelector('[data-sv-section="bank"] .sv-section-sum')?.textContent)
+		.toMatch(/^Bank connection: Not connected/);
 });
 
-test("a connection that can't be read says so in Bank, which opens by itself", async () => {
+test("a key that can't be used flags Bank in the list, and the notice is in Bank", async () => {
+	const { root } = await open({ simplefin: "nokey" });
+	await loaded();
+	await expect
+		.poll(() => root.querySelector('[data-sv-section="bank"] .sv-section-flag')?.textContent)
+		.toBe(P.flagAttention);
+	await openSection("Bank");
+	await expect.element(page.getByText(W.keyMissingTitle)).toBeVisible();
+});
+
+test("a connection that can't be read is flagged in the list, and says so in Bank", async () => {
 	const { root } = await open({}, (source) => ({
 		...source,
 		simplefinStatus: () => Promise.reject(new DataSourceError("Can't reach the server right now.")),
 	}));
 	await loaded();
+	await expect
+		.poll(() => root.querySelector('[data-sv-section="bank"] .sv-section-flag')?.textContent)
+		.toBe(P.flagAttention);
+	await openSection("Bank");
 	await expect.element(page.getByText(W.loadErrorTitle)).toBeVisible();
-	expect(foldOf(root, "Bank").open).toBe(true);
+});
+
+test("a saved connection the key can't open flags Bank in the list", async () => {
+	const { root } = await open({ simplefin: "unreadable" });
+	await loaded();
+	await expect
+		.poll(() => root.querySelector('[data-sv-section="bank"] .sv-section-flag')?.textContent)
+		.toBe(P.flagAttention);
 });

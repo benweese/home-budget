@@ -21,33 +21,28 @@ It changes earlier entries only when the admin says so: saving asks **"Also appl
 
 ## What is on it
 
-The page is built from the shared **list kit** (the same parts the Money movements, Recurring and Settings pages reuse), in this order:
+The page is built from the shared **list kit** (the same parts the Money movements, Recurring and Settings pages reuse). **The list comes first**; Edit opens a panel, and "Try a bank line" is a fold under the list. In this order:
 
-1. **Try a bank line**, first on the page. Paste one line from the bank, say if it was money coming in, and press **Try it**. The page says what the aliases make of it, the way reconcile reads it: the alias that wins (with its envelope and owner), the money
-   movement, two aliases that tie, or that no alias fits and what reconcile would call it. The answer follows the list: save an
-   alias and the same line reads differently. Under it, the precedence in words: the longest Match that fits wins, a money
-   movement always beats an alias, a tie guesses nothing, and there is no order to arrange (so nothing to drag).
-2. **The list.** A count ("7 aliases.", or "Showing 2 of 31." when a search or "Show" narrows it) and, when some rows need fixing,
+1. **The list.** A count ("7 aliases.", or "Showing 2 of 31." when a search or "Show" narrows it) and, when some rows need fixing,
    "2 need fixing." with a button that shows just those. The count and that line always cover the whole list, so a filter never hides a problem.
    Then the **toolbar**: **Find an alias (Match, merchant or notes)** (narrows as you type; capital letters and
    punctuation don't matter), **Show** (All, Needs fixing: native radio buttons) and the one **Add an alias** button.
    - **Two looks, one at a time.** From 56rem (the page reads the width, so a screen reader never meets both) the rows are a real table in
      Match order: the Match is each row's header, then Merchant (its notes under it), Envelope, Owner, Status (how many recent lines it wins, "Wins 2 of 12 recent lines.": the precedence in the row; the chips; why it needs fixing) and
-     the Edit and Remove buttons. Below 56rem each row is two lines: the **Match** (a level-3 heading, so heading navigation still lists the aliases), then "Merchant · Envelope · Owner", then chips
-     (Card payment, Needs fixing, Editing now), the recent lines and any notes.
+     an **Edit** button (rows have no Remove). Below 56rem each row is compact: the **Match** (a level-3 heading, so heading navigation still lists the aliases) with a 44px **Edit** button at its right, then "Merchant · Envelope · Owner", then chips
+     (Card payment, Needs fixing, Editing now). Rows sit closer together than before, so a phone shows the list near the top of the page.
    - **Nothing there yet** says why, what an alias is for and has the page's one Add button (the toolbar is not drawn). **A search or Show that finds
      nothing** says "No match." (or "Nothing needs fixing.", or "Nothing that matches needs fixing." while a search is on) with a button that brings the rows back
      ("Clear the search", "Show all", "Show all that match"). Each of those buttons and "Show the ones that need fixing" disappears when pressed, so focus goes to the Find field or the checked Show choice.
-3. **Rows that need fixing.** A row has a "Needs fixing" chip and says why, in words, under it: the same words as another row, an envelope that
+2. **Rows that need fixing.** A row has a "Needs fixing" chip and says why, in words, under it: the same words as another row, an envelope that
    is no longer offered, or a Match that a money movement also uses (the movement wins, so the alias never gets those lines).
-4. **The form.** **Add an alias** and each row's **Edit** open it: from 56rem in a **panel** (a raised region with a heading, not a
-   modal: the list stays, focus goes to the form's heading, and Cancel returns focus to the row's Edit or to Add, or to the Find field when Find or Show has hidden that row meanwhile). The panel sits under the table from 56rem to 70rem (six columns need the width) and beside it from 70rem; below 56rem in the page under the
-   toolbar (focus goes to the Match, as before). If the width changes while it is open the form moves and keeps what was typed. A change to an
+3. **The form.** **Add an alias** and each row's **Edit** open it: from 56rem in a **panel** (a raised region with a heading, not a
+   modal: the list stays, focus goes to the form's heading, and Cancel returns focus to the row's Edit or to Add, or to the Find field when Find or Show has hidden that row meanwhile). The panel sits under the table from 56rem to 70rem (six columns need the width) and beside it from 70rem; below 56rem it **covers the list** (the list and the Try fold are hidden, not removed, so a typed search is kept) with a **Back to the list** button at the top and Cancel at the bottom (Back and Cancel return to the row's Edit). If the width changes while it is open the form moves and keeps what was typed. A change to an
    existing row also shows **Saved now**, a fold with the row's facts as a key and value list. Fields: **Match**, **Canonical merchant**, **Default
    envelope**, **Default owner**, "This is a payment to a household credit card" and **Notes**. Each mistake is written on its
    own field; with two or more, **There is a problem** at the top of the form takes focus and has a link to each field, and with one focus goes to that field. The form is checked again by the server on its own rows, and a refusal from it
    is written on the fields it names. A Match that a money movement also uses is allowed, with a "Heads up" notice.
-5. **What this would catch.** Under the form (in the panel, or in the page on a phone), it updates as you type the Match and merchant. It lists
+4. **What this would catch.** Under the form (in the panel, or in the page on a phone), it updates as you type the Match and merchant. It lists
    the recent bank lines the words fit and what each becomes once the alias is saved:
    - "Becomes Graveside Grocer."
    - "Another alias wins: Graveside Fuel." (a longer alias keeps the line)
@@ -57,9 +52,9 @@ The page is built from the shared **list kit** (the same parts the Money movemen
    A line that reads as something else today says what it reads as now. The one-line summary above the list ("These words fit 3
    of 12 recent lines; 2 would become Graveside Grocer.") is announced as it changes; the list is not.
 
-6. **Remove.** Each row's **Remove** asks first (under the row, in both looks) ("Yes, remove it" or "No, keep it"). Removing **archives** the alias: it
+5. **Remove.** **Remove** is in the open form (rows only have Edit), at its foot, and asks first ("Yes, remove it" or "No, keep it"; focus goes to "No, keep it"). Removing **archives** the alias: it
    leaves the list and **stops matching anything**, and the row is kept in the history, not deleted.
-7. **Also apply to N earlier entries?** Pressing **Save alias** on a new alias, or on one whose Match, merchant, envelope or
+6. **Also apply to N earlier entries?** Pressing **Save alias** on a new alias, or on one whose Match, merchant, envelope or
    owner changed, first asks the server what the alias would change on the entries that are already there. If nothing would
    change, the alias is saved at once ("No earlier entries needed changing."). Otherwise the form steps aside and the question
    takes focus: the count, up to five of the changes in words ("Tue, Dec 1: ... Merchant becomes Graveside Grocer. Envelope
@@ -72,12 +67,19 @@ The page is built from the shared **list kit** (the same parts the Money movemen
    more)** asks again. The result is announced in the status box: "Applied to 12 entries.", or "10 applied, 2 changed meanwhile
    and were skipped." (shown as a caution) when someone changed an entry after the question was asked.
 
+## Try a bank line
+
+**Try a bank line** is a fold under the list (and last on the page). Its heading "Try a bank line" is outside the fold's summary ("Paste a line from the bank", with the browser's own triangle and a 44px height), so the heading is always a heading. It opens by itself when a line has been typed or an answer is showing. Paste one line from the bank, say if it was money coming in, and press **Try it**. The page says what the aliases make of it, the way reconcile reads it: the alias that wins (with its envelope and owner), the money
+movement, two aliases that tie, or that no alias fits and what reconcile would call it. The answer follows the list: save an
+alias and the same line reads differently. Under it, the precedence in words: the longest Match that fits wins, a money
+movement always beats an alias, a tie guesses nothing, and there is no order to arrange (so nothing to drag).
+
 ## What a press says
 
 A status box sits above the list before it has any words, so what a press says is announced: "Saved Graveside Grocer.", "Removed
 ATM. It no longer matches anything.", or "Nothing changed" with the reason when the server couldn't be reached. After a save or a
-removal focus moves to the status box; a refused form puts focus on the first field to fix (or on "There is a problem" when two or more fields are wrong); a failed removal puts it back on that
-row's Remove button. A retry of the same press writes once, because it reuses the press's request id. If the list can't be read
+removal focus moves to the status box; a refused form puts focus on the first field to fix (or on "There is a problem" when two or more fields are wrong); a failed removal puts it back on
+the form's Remove button. A retry of the same press writes once, because it reuses the press's request id. If the list can't be read
 again after a write, the rows stay with "The list may be out of date" and Try again. A row someone else already removed says so, and
 the list is read again.
 
@@ -116,7 +118,7 @@ person's edit after the entry was created, other than an apply, holds the envelo
 
 One company often has a row for each way the bank spells it. **Merge aliases** (under the toolbar, in the page) gives every row a
 box to pick it, with a count that is read out as it changes and a **Pick the ones shown** shortcut that follows the search. With two or more
-picked, **Merge N aliases** opens a panel (beside the table from 56rem, in the page on a phone): which picked row keeps its words, the one
+picked, **Merge N aliases** opens a panel (beside the table from 56rem, covering the list on a phone): which picked row keeps its words, the one
 name, envelope and owner (offered from what most of the rows already say), and whether to remove the rows the kept words already catch.
 Under it, one line per picked row says what happens to it, in words and a chip (Kept, Stays, Removed), so the admin reads the result before
 pressing Merge. A row is only removed when that changes nothing about what the table reads (MR-175).
@@ -174,17 +176,17 @@ switches are `?aliases=list|empty|problems`.
 The Aliases page is the first user of a small kit in `apps/web/src/components/`, so the other editor pages look and behave the same. Each
 part takes words and callbacks only; the page owns its rows, columns, words and focus ids. A page's CSS adds only what is special to it.
 
-| Part                       | What it does                                                                                                                                                          |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ListCounts`               | The counts line (a polite live region) and a button that shows the rows that need fixing.                                                                             |
-| `ListToolbar`              | A labelled Find field, the native "Show" radio group, then the page's one Add button.                                                                                 |
-| `EmptyState`, `NoMatch`    | Empty (why, what the page is for, one button) and "a search found nothing" (its own message, a Clear button).                                                         |
-| `DataList`, `CompactRow`   | One list, two looks, one at a time (`useMatchMedia`, 56rem): a table from `columns`, or the compact rows from `compact`. `extra(row)` goes under a row in both looks. |
-| `Chip`                     | A status in words (an optional icon, a visible outline).                                                                                                              |
-| `ListSplit`, `useWideList` | The editor in a panel beside the list from 56rem when the page passes `panel`; the page draws the same form in the page below it.                                     |
-| `ErrorSummary`             | "There is a problem" with a link to each field, from two mistakes; the page moves focus to it (`focusAttrs`), and to the field when there is one mistake.             |
-| `SummaryList`              | A row's facts as a key and value list.                                                                                                                                |
+| Part                       | What it does                                                                                                                                                                 |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ListCounts`               | The counts line (a polite live region) and a button that shows the rows that need fixing.                                                                                    |
+| `ListToolbar`              | A labelled Find field, the native "Show" radio group, then the page's one Add button.                                                                                        |
+| `EmptyState`, `NoMatch`    | Empty (why, what the page is for, one button) and "a search found nothing" (its own message, a Clear button).                                                                |
+| `DataList`, `CompactRow`   | One list, two looks, one at a time (`useMatchMedia`, 56rem): a table from `columns`, or the compact rows from `compact`. `extra(row)` goes under a row in both looks.        |
+| `Chip`                     | A status in words (an optional icon, a visible outline).                                                                                                                     |
+| `ListSplit`, `useWideList` | The editor in a panel beside the list from 56rem when the page passes `panel`; below it the page draws the same form over the list (hidden, not removed) with a Back button. |
+| `ErrorSummary`             | "There is a problem" with a link to each field, from two mistakes; the page moves focus to it (`focusAttrs`), and to the field when there is one mistake.                    |
+| `SummaryList`              | A row's facts as a key and value list.                                                                                                                                       |
 
 A page that uses it keeps the look the same by following these: the counts first, then the toolbar (left out while empty), then the list; a
-form opens with focus on its heading in the panel and on its first field in the page, and Cancel returns focus to the row's Edit; Edit and
+form opens with focus on its heading in the panel and on its heading when it covers the list too, and Cancel returns focus to the row's Edit; Edit and
 Remove buttons are named for their row; every state has words and an icon, never colour alone; and each state is on `/gallery`.

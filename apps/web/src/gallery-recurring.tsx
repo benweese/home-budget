@@ -14,6 +14,7 @@ import {
 	recurringPage,
 	recurringPreview,
 	recurringSummary,
+	recurringUpcoming,
 	planWords,
 	type RecurringFormInput,
 	type RecurringRecord,
@@ -89,6 +90,11 @@ const ITEMS: readonly RecurringRecord[] = [
 	},
 ];
 const LIST: RecurringSnapshot = { today: TODAY, items: ITEMS };
+function sampleItem(id: string): RecurringRecord {
+	const found = ITEMS.find((i) => i.id === id);
+	if (found === undefined) throw new Error(`No sample item ${id}`);
+	return found;
+}
 /** A rule that changed once: the old row ended the day before the new one began (so the old row can't lose its last day). */
 const RULE_CHANGED: RecurringSnapshot = {
 	today: TODAY,
@@ -118,6 +124,8 @@ const RULE_CHANGED: RecurringSnapshot = {
 		},
 	],
 };
+/** Items that all fall later than the Upcoming view looks: it says nothing is due. */
+const NOTHING_SOON: RecurringSnapshot = { today: TODAY, items: [sampleItem("r-6")] };
 /** Items that are all still running: "Show: Ended" has nothing to show. */
 const EMPTY_ENDED: RecurringSnapshot = { today: TODAY, items: ITEMS.slice(0, 3) };
 const EMPTY: RecurringSnapshot = { today: TODAY, items: [] };
@@ -183,6 +191,7 @@ const UI: RecurringUi = {
 	kind: "",
 	showEnded: false,
 	show: "all",
+	view: "all",
 	editing: undefined,
 	form: BLANK_FORM,
 	errors: {},
@@ -203,6 +212,7 @@ const UI: RecurringUi = {
 	onKind: () => {},
 	onShowEnded: () => {},
 	onShow: () => {},
+	onView: () => {},
 	onShowProblems: () => {},
 	onClearSearch: () => {},
 	onShowAll: () => {},
@@ -235,12 +245,19 @@ function view(
 		filter: merged.filter,
 		showEnded: merged.showEnded || merged.show === "ended",
 	});
+	const editedId = merged.editing?.kind === "edit" ? merged.editing.id : undefined;
 	return (
 		<RecurringView
 			state="ready"
 			message=""
 			view={page}
 			list={recurringList(page, recurringSummary(snapshot), merged.show, snapshot.items.length)}
+			upcoming={recurringUpcoming(snapshot)}
+			editedRow={
+				editedId === undefined
+					? undefined
+					: recurringPage(snapshot, { showEnded: true }).rows.find((row) => row.id === editedId)
+			}
 			layout={layout}
 			ui={merged}
 			focus={FOCUS}
@@ -330,6 +347,24 @@ const scrolled = (caption: string, shown: ComponentChildren): ComponentChildren 
 );
 
 const STATES = (): readonly (readonly [string, ComponentChildren])[] => [
+	["Upcoming (the first look)", view(LIST, { view: "upcoming" })],
+	["Upcoming as a table (from 56rem)", view(LIST, { view: "upcoming" }, "table")],
+	["Upcoming, rows that need fixing", view(PROBLEMS, { view: "upcoming" })],
+	["Upcoming, nothing due", view(NOTHING_SOON, { view: "upcoming" })],
+	[
+		"Upcoming, the edit form covers the list on a phone",
+		editor(LIST, editOf("r-2", { amount: "1250.00", effective: "2027-01-01" }), { view: "upcoming" }),
+	],
+	[
+		"Upcoming, the edit form beside the table (from 56rem)",
+		editor(LIST, editOf("r-3", { amount: "95.00", effective: "2027-01-01" }), { view: "upcoming" }, "table"),
+	],
+	["The edit form, End box open in it", editor(LIST, editOf("r-2"), endBox("r-2", "2027-03-31"))],
+	["The edit form, Remove asking first", editor(LIST, editOf("r-3"), { confirmingRemove: "r-3" })],
+	[
+		"The edit form, Remove asking first, entries already placed",
+		editor(LIST, editOf("r-4"), { confirmingRemove: "r-4" }),
+	],
 	["The list", view(LIST)],
 	["The list as a table (from 56rem)", view(LIST, {}, "table")],
 	["The list with ended items shown", view(LIST, { showEnded: true })],
@@ -419,8 +454,6 @@ const STATES = (): readonly (readonly [string, ComponentChildren])[] => [
 		"After No end",
 		view(LIST, { notice: { kind: "saved", title: W.cleared("Sample streaming"), lines: [] } }),
 	],
-	["Remove asking first", view(LIST, { confirmingRemove: "r-3" })],
-	["Remove asking first, entries already placed", view(LIST, { confirmingRemove: "r-4" })],
 	[
 		"After removing",
 		view(LIST, { notice: { kind: "removed", title: W.removed("Sample streaming"), lines: [W.removedBody] } }),
@@ -457,6 +490,8 @@ const STATES = (): readonly (readonly [string, ComponentChildren])[] => [
 			message=""
 			view={undefined}
 			list={undefined}
+			upcoming={undefined}
+			editedRow={undefined}
 			ui={UI}
 			focus={FOCUS}
 			onRetry={() => {}}
@@ -469,6 +504,8 @@ const STATES = (): readonly (readonly [string, ComponentChildren])[] => [
 			message={W.unreadable}
 			view={undefined}
 			list={undefined}
+			upcoming={undefined}
+			editedRow={undefined}
 			ui={UI}
 			focus={FOCUS}
 			onRetry={() => {}}

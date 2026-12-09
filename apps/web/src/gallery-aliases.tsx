@@ -129,6 +129,7 @@ const UI: AliasesUi = {
 	filter: "",
 	show: "all",
 	editing: undefined,
+	editingRow: undefined,
 	form: BLANK_FORM,
 	errors: {},
 	warnings: [],
@@ -193,6 +194,10 @@ function view(
 ): ComponentChildren {
 	const merged = { ...UI, ...ui };
 	const page = aliasesPage(snapshot, merged.filter);
+	// The row the form is open on, worded from the whole table, as the page's controller does.
+	const open = merged.editing;
+	const editingRow =
+		open?.kind === "edit" ? aliasesPage(snapshot, "").rows.find((row) => row.id === open.id) : undefined;
 	return (
 		<AliasesView
 			state="ready"
@@ -200,7 +205,7 @@ function view(
 			view={page}
 			list={aliasesList(page, merged.show, snapshot.aliases.length)}
 			layout={layout}
-			ui={merged}
+			ui={{ ...merged, editingRow }}
 			focus={FOCUS}
 			onRetry={() => {}}
 		/>
@@ -345,7 +350,7 @@ export const aliasesStates = (): readonly (readonly [string, ComponentChildren])
 	]);
 
 const aliasesStatesRaw = (): readonly (readonly [string, ComponentChildren])[] => [
-	["The list", view(LIST)],
+	["The list, with Try a bank line shut under it", view(LIST)],
 	["Merge aliases: the button that starts it", view(MERGEABLE)],
 	["Merge aliases: pick the rows, none picked yet", merge([], undefined)],
 	["Merge aliases: pick the rows, two picked", merge(["a-1", "a-13"], undefined)],
@@ -402,7 +407,7 @@ const aliasesStatesRaw = (): readonly (readonly [string, ComponentChildren])[] =
 	["No aliases yet, with the form open (no second Add button)", editor(EMPTY, {})],
 	["A filter with some rows", view(LIST, { filter: "fuel" })],
 	["A filter that finds nothing", view(LIST, { filter: "zzzz" })],
-	["The add form, nothing typed yet", editor(LIST, {})],
+	["The add form covering the list, nothing typed yet", editor(LIST, {})],
 	["The add form beside the list (from 56rem)", editor(LIST, {}, undefined, {}, "table")],
 	[
 		"The edit form beside the list (from 56rem), with what the row says now",
@@ -427,7 +432,10 @@ const aliasesStatesRaw = (): readonly (readonly [string, ComponentChildren])[] =
 			warnings: ["A money movement uses these same words, so it wins for every line that fits both."],
 		}),
 	],
-	["The edit form, another alias wins some lines", editor(LIST, LIST.aliases.at(0) ?? {}, "a-1")],
+	[
+		"The edit form covering the list, another alias wins some lines",
+		editor(LIST, LIST.aliases.at(0) ?? {}, "a-1"),
+	],
 	["The add form, two aliases tie", editor(LIST, { match: "Maple", merchant: "Maple Anything" })],
 	["The add form, a money movement wins", editor(LIST, { match: "escrow", merchant: "Escrow Company" })],
 	[
@@ -508,8 +516,14 @@ const aliasesStatesRaw = (): readonly (readonly [string, ComponentChildren])[] =
 			notice: { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] },
 		}),
 	],
-	["Remove asking first", view(LIST, { confirmingRemove: "a-7" })],
-	["Remove asking first, in the table", view(LIST, { confirmingRemove: "a-7" }, "table")],
+	[
+		"The edit form covering the list, Remove asking first",
+		editor(LIST, LIST.aliases.at(6) ?? {}, "a-7", { confirmingRemove: "a-7" }),
+	],
+	[
+		"The edit form beside the list (from 56rem), Remove asking first",
+		editor(LIST, LIST.aliases.at(6) ?? {}, "a-7", { confirmingRemove: "a-7" }, "table"),
+	],
 	[
 		"After removing",
 		view(LIST, { notice: { kind: "removed", title: W.removed("ATM"), lines: [W.removedBody] } }),

@@ -1,5 +1,5 @@
 import { render } from "preact";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { Gallery } from "../../src/Gallery.tsx";
 import { GALLERY_PARTS, galleryPartFrom } from "../../src/gallery-parts.ts";
@@ -114,10 +114,10 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-account")).toBe(28);
 	expect(count("g-aliases")).toBe(57);
 	expect(count("g-cards")).toBe(35);
-	expect(count("g-recurring")).toBe(45);
+	expect(count("g-recurring")).toBe(52);
 	expect(count("g-envelopes-page")).toBe(35);
 	expect(count("g-movements")).toBe(36);
-	expect(count("g-values")).toBe(45);
+	expect(count("g-values")).toBe(54);
 	expect(count("g-dash")).toBe(17);
 	expect(count("g-ledger")).toBe(39);
 	expect(count("g-find")).toBe(16);
@@ -325,7 +325,19 @@ test("the Aliases states show every kind of catch and every answer of Try a bank
 	expect(section?.querySelectorAll("table.hb-table").length).toBeGreaterThanOrEqual(4);
 	expect(section?.querySelectorAll(".hb-rows").length).toBeGreaterThanOrEqual(10);
 	// The form beside the table, the question in it, and the merge panel beside it.
-	expect(section?.querySelectorAll(".hb-panel").length).toBe(4);
+	expect(section?.querySelectorAll(".hb-split--open .hb-panel").length).toBe(5);
+	// On a phone an open form (or panel, or question) is in place of the list: 21 states cover it, each with the editor in it, and
+	// the list and the Try fold under it are hidden, not drawn.
+	const covers = [...(section?.querySelectorAll(".ali-cover") ?? [])];
+	expect(covers.length).toBe(21);
+	for (const cover of covers) {
+		expect(cover.querySelector("form[aria-labelledby], .ali-ask"), cover.textContent).not.toBeNull();
+		expect(cover.nextElementSibling?.classList.contains("ali-main")).toBe(true);
+		expect(cover.nextElementSibling?.hasAttribute("hidden")).toBe(true);
+	}
+	// The Try a bank line fold is shut under the list unless a line was typed or answered: the six Try states show it open.
+	expect(section?.querySelectorAll(".ali-try-fold[open]").length).toBe(6);
+	expect(section?.querySelectorAll(".ali-try-fold:not([open])").length).toBeGreaterThan(30);
 	// Merging several aliases into one: the button, the picks, the panel and what each row becomes.
 	for (const words of [
 		"Merge aliases",
@@ -428,6 +440,10 @@ test("showing the Envelopes states moves no focus into them, though several have
 });
 
 test("the Settings editor states show the form, every kind of mistake, going live and each answer, in words", async () => {
+	// A phone: a section opens as a page of its own, with Back.
+	await page.viewport(390, 844);
+	// The width stays for the tests after this one.
+	onTestFinished(() => page.viewport(1280, 900));
 	const root = mount(<Gallery part="values" />);
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-values']");
@@ -442,8 +458,12 @@ test("the Settings editor states show the form, every kind of mistake, going liv
 		"Someone changed this setting",
 		"That isn't a setting you can change",
 		"The settings may be out of date",
-		"Starting later",
-		"Jump to",
+		"Starts Sun, Dec 20, 2026",
+		"Back to Settings",
+		"Bank connection: Connected",
+		"Needs a value",
+		"Needs a look",
+		"Couldn't reach the server, so nothing changed.",
 		"Risky changes",
 		"Disconnect the bank",
 		"There is a problem",

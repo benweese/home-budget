@@ -65,7 +65,7 @@ jobs:
           ref: main
           path: e2e
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           # No npm cache: this job runs pull-request code, and a cache it wrote could be restored by a later run.
@@ -78,7 +78,7 @@ jobs:
       # Restore only: the save step below never runs for a pull request.
       - name: Restore the browsers
         id: browser-cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}-chromium-webkit
@@ -98,7 +98,7 @@ jobs:
           BROWSERS: ${{ steps.browsers.outputs.install }}
       - name: Save the browsers
         if: github.event_name != 'pull_request' && steps.browser-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: ${{ steps.browser-cache.outputs.cache-primary-key }}

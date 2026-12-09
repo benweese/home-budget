@@ -81,3 +81,27 @@ describe("the shared list kit's sheet", () => {
 		expect(wrap).toContain("max-width: 100%");
 	});
 });
+
+describe("the dense list and the row head", () => {
+	it("draws a dense row with a divider and no box, so the compact list is about a line and a half shorter per row", () => {
+		const dense = body(".hb-rows--dense .hb-row");
+		expect(dense).toContain("border-width: 0 0 1px");
+		expect(dense).toContain("background: none");
+		expect(dense).toContain("border-radius: 0");
+	});
+
+	it("puts the title and its trailing button on one line that wraps, so large text and zoom move the button under the title", () => {
+		const head = body(".hb-row-head");
+		expect(head).toContain("display: flex");
+		expect(head).toContain("flex-wrap: wrap");
+		expect(head).toContain("justify-content: space-between");
+		// The title takes what is left, and may shrink to a word before the button drops under it.
+		expect(body(".hb-row-head > .hb-row-title")).toContain("flex: 1 1 8rem");
+		// The title's heading margin is gone, so the facts sit right under the button's line.
+		expect(body(".hb-row-head > .hb-row-title")).toContain("margin: 0");
+	});
+
+	it("never breaks a button's word in the table's actions column", () => {
+		expect(body(".hb-table .hb-cell-actions button")).toContain("white-space: nowrap");
+	});
+});

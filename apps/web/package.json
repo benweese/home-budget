@@ -15,13 +15,13 @@
 		"@home-budget/ui-tokens": "*",
 		"@preact/signals": "2.11.4",
 		"hono": "4.13.23",
-		"preact": "11.2.0",
+		"preact": "11.3.0",
 		"zod": "4.6.7"
 	},
 	"devDependencies": {
 		"@home-budget/worker": "*",
 		"@preact/preset-vite": "2.10.6",
 		"@vitest/browser-playwright": "5.1.2",
-		"vite": "8.4.1"
+		"vite": "^8.4.1"
 	}
 }
