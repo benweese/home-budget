@@ -20,8 +20,8 @@ working as they are.
 ## What you can ask
 
 Every number command answers at once (no "thinking…"), in the channel, from the same numbers the app shows the
-**Member** (the partner's view): a private envelope is only "Private" with its amounts (the app shows the other person the
-same), and nothing admin-only is shown. Discord has no logins, so the bot treats everyone as nobody in particular: **any
+**Member** (the partner's view), except that **a private envelope is left out altogether** (no name, no amount, not even a
+"Private" line; the household's choice, 2026-12-09), and nothing admin-only is shown. Discord has no logins, so the bot treats everyone as nobody in particular: **any
 private envelope can't be picked in Discord (the viewer is nobody)**, not even your own. The examples below are the made-up Addams household on a Thursday morning.
 
 **`/balance`**
@@ -71,7 +71,6 @@ What's left in each open envelope (week of Tue, Dec 1):
 • Groceries: $127.60 left (of $245.00)
 • Shopping: $58.00 left (of $70.00)
 • Uncle Fester's gift: $250.00 left (of $250.00, through Sun, Jan 31)
-• Private: $271.00 left (of $400.00)
 ```
 
 **`/funds`**
@@ -96,7 +95,7 @@ the first look at the day doesn't need a question. It uses the same webhook as t
 `DISCORD_WEBHOOK_URL` is set** and off without it. There is no setting for it, and no direct message: it goes to the channel,
 where only you and your partner are.
 
-It is the same Member's view as the commands: a private envelope shows only as "Private" with its amounts, and nothing
+It is the same Member's view as the commands: a private envelope is left out, and nothing
 admin-only is in it. Unlike the older job notices (counts and words only), **this message has real amounts**, because you asked
 for it and the server is private.
 
@@ -159,8 +158,8 @@ household in your local database (after `npm run db:reset:local -w @home-budget/
   gets one short line ("This bot only works in the household's server.") and no data.
 - **Anyone in that server can ask.** The server is private (only you and your partner), so the app does not try to tell you
   apart. Every question is asked as "the household", with the **Member's view**: private envelopes stay hidden, and nothing
-  admin-only (the trust account, job health, Reconcile, Settings) is shown. A private envelope shows as "Private" with its
-  amounts, the same as the app shows the other person (so it can't be named or picked in Discord). If you ever invite a third
+  admin-only (the trust account, job health, Reconcile, Settings) is shown. A private envelope is left out altogether
+  (no name, no amount; it can't be named or picked in Discord). If you ever invite a third
   person to the server, they can ask the same questions. Keep it private.
 - **Replies are public in the channel, and may contain real amounts.** That is by design, because the server is private.
   Error lines (a wrong server, a question that is too long) are shown only to the person who asked. A reply never pings

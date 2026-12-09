@@ -129,6 +129,11 @@ export const spend: Handler = guarded(async ({ env, now, options }) => {
 // ---------------------------------------------------------------------------------------------------------------
 // /envelopes
 
+/** Discord shows no private envelope at all, not even as "Private" with its amounts. */
+export function visibleCards(cards: readonly EnvelopeCard[]): EnvelopeCard[] {
+	return cards.filter((card) => !card.private);
+}
+
 export function envelopeLine(card: EnvelopeCard): string {
 	const notes = [
 		...(card.status === "over" ? ["over its amount"] : []),
@@ -141,7 +146,7 @@ export function envelopeLine(card: EnvelopeCard): string {
 
 export const envelopes: Handler = guarded(async ({ env, now }) => {
 	const home = partnerHome(await partnerView(env, now), now);
-	const cards = [...home.envelopes.cards, ...home.envelopes.more];
+	const cards = visibleCards([...home.envelopes.cards, ...home.envelopes.more]);
 	return say(
 		listReply(
 			[

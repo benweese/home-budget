@@ -27,7 +27,7 @@ import {
 import { MAX_NOTICE_CHARS } from "../notify/discord.ts";
 import { echo, money } from "./format.ts";
 import { dashboardView, envelopesView } from "./household.ts";
-import { envelopeLine, fundLine } from "./read-commands.ts";
+import { envelopeLine, fundLine, visibleCards } from "./read-commands.ts";
 import type { Bindings } from "../api/env.ts";
 
 /** How many days past today the "coming up" list reaches: today and the three days after it. */
@@ -160,7 +160,9 @@ export function briefText(
 			: []),
 	];
 	const due = dueSoon(dashboard, home.today).map(dueLine);
-	const over = [...home.envelopes.cards, ...home.envelopes.more].filter((c) => c.status === "over");
+	const over = visibleCards([...home.envelopes.cards, ...home.envelopes.more]).filter(
+		(c) => c.status === "over",
+	);
 	const owing =
 		envelopes === undefined
 			? []

@@ -335,7 +335,7 @@ describe("envelopes and funds, from the Envelopes page's own rows", () => {
 		);
 	});
 
-	test("another person's private envelope shows as Private, never by name", async () => {
+	test("another person's private envelope is left out of the brief, never named, never counted", async () => {
 		await sql(
 			`INSERT INTO envelopes (id, name, tag, kind, cadence, custom_start, custom_end, custom_cents, private, built_in, created_by, created_at)
 			 VALUES ('hush', 'Secret stash', 'hush', 'budget', 'custom', '2026-12-01', '2026-12-31', 5000, 1, 0, 'gomez', '2026-12-01T00:00:00Z')`,
@@ -348,7 +348,7 @@ describe("envelopes and funds, from the Envelopes page's own rows", () => {
 			`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) VALUES ('b-3', 0, 'hush', 9000)`,
 		);
 		const text = (await loadBrief(localBindings(), NOW)) ?? "";
-		expect(text).toContain("• Private: ");
+		expect(text).not.toContain("Private");
 		for (const secret of ["Secret stash", "hush", "Surprise"]) expect(text).not.toContain(secret);
 	});
 
