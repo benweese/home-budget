@@ -153,3 +153,54 @@ export function LedgerNav({ view, onGo, onPick, onType, pickError }: LedgerNavPr
 		</div>
 	);
 }
+
+export interface LedgerNavBottomProps {
+	view: LedgerView;
+	onGo: (date: IsoDate) => void;
+}
+
+/**
+ * The same two moves again under the days, so a long Ledger doesn't need a trip back to the top: earlier and later, a
+ * week on a wide screen (five columns) and a day on a phone, exactly what the top bar's arrows do. Their words differ from
+ * the top bar's ("Earlier day", not "Day before") so each button has one name on the page; an end of the ledger says why in
+ * words only a screen reader hears (the top bar shows it).
+ */
+export function LedgerNavBottom({ view, onGo }: LedgerNavBottomProps) {
+	const { nav } = view;
+	return (
+		<div class="ledger-nav-bottom">
+			<div class="ledger-bottom-wide">
+				<NavButton
+					button={nav.lastWeek}
+					label="Earlier week"
+					icon={{ name: "left", side: "before" }}
+					onGo={onGo}
+					quiet
+				/>
+				<NavButton
+					button={nav.nextWeek}
+					label="Later week"
+					icon={{ name: "right", side: "after" }}
+					onGo={onGo}
+					quiet
+				/>
+			</div>
+			<div class="ledger-bottom-narrow">
+				<NavButton
+					button={nav.dayBefore}
+					label="Earlier day"
+					icon={{ name: "left", side: "before" }}
+					onGo={onGo}
+					quiet
+				/>
+				<NavButton
+					button={nav.dayAfter}
+					label="Later day"
+					icon={{ name: "right", side: "after" }}
+					onGo={onGo}
+					quiet
+				/>
+			</div>
+		</div>
+	);
+}
