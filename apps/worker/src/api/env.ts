@@ -44,6 +44,24 @@ export interface Bindings {
 	readonly AI?: BobAi | undefined;
 	/** Optional: Bob's daily neuron cap as a plain whole number. Missing or odd → the default (`src/bob/neurons.ts`). */
 	readonly BOB_DAILY_NEURON_CAP?: string | undefined;
+	/**
+	 * A Worker secret (`wrangler secret put DISCORD_PUBLIC_KEY`): the Discord app's public key (64 hex characters, from its General
+	 * Information page). It checks the signature on every request to `POST /api/discord/interactions` (`discord/verify.ts`); it
+	 * can't sign anything. Never a var, never in a config file, a log or an answer. Missing → that route is a plain 404 (the bot is off).
+	 */
+	readonly DISCORD_PUBLIC_KEY?: string | undefined;
+	/**
+	 * A Worker secret (`wrangler secret put DISCORD_APP_ID`): the Discord app's Application ID. It builds the address a slow
+	 * answer is posted to (`discord/follow-up.ts`). Never a var, never in a config file, a log or an answer. Missing or not an id →
+	 * a command that needs a slow answer says the bot isn't set up.
+	 */
+	readonly DISCORD_APP_ID?: string | undefined;
+	/**
+	 * A Worker secret (`wrangler secret put DISCORD_GUILD_ID`): the one Discord server (guild) the bot answers in. An interaction
+	 * from any other server, or a direct message, gets one short line and no data. Never a var, never in a config file, a log or an
+	 * answer. Missing or not an id → the bot answers nobody.
+	 */
+	readonly DISCORD_GUILD_ID?: string | undefined;
 }
 
 /** The signed-in person. */

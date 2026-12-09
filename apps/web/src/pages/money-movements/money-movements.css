@@ -92,6 +92,11 @@
 	font-weight: 400;
 }
 
+/* Remove sits under the form it is about, with a rule above (the question has its own rule above, so it replaces the button). */
+.mov-remove {
+	padding-top: var(--hb-space-3);
+	border-top: 1px solid var(--hb-color-divider);
+}
 .mov-confirm {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -114,6 +119,7 @@
 }
 /* What the row says now: a fold, shut until asked for. */
 .mov-saved summary {
+	min-height: var(--hb-target-min);
 	padding-block: var(--hb-space-3);
 	cursor: pointer;
 	font-weight: 700;

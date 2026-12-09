@@ -11,6 +11,7 @@
 		"dev:token": "node scripts/stub-token.mjs",
 		"discord:test": "node scripts/discord-test.mjs",
 		"bob:smoke": "node scripts/bob-smoke.mjs",
+		"discord:register": "node scripts/discord-register.mjs",
 		"typecheck": "tsc --noEmit -p . && tsc --noEmit -p scripts",
 		"config:generate": "node scripts/generate-config.mjs",
 		"backup:decrypt": "node scripts/backup-decrypt.mjs",

@@ -101,12 +101,29 @@ export function explainPrompt(question: string, facts: BobFacts): readonly BobMe
 	];
 }
 
+const THINK_OPEN = "<think>";
+const THINK_CLOSE = "</think>";
+
 /** A model's text without its thinking block (Qwen-style models may print one before the answer). */
 export function bobStripThinking(text: string): string {
-	return text
-		.replace(/<think>[\s\S]*?<\/think>/gi, "")
-		.replace(/<think>[\s\S]*$/i, "")
-		.trim();
+	// A model can hand back a non-string; reading it throws here (as `replace` did), and the caller falls back.
+	const whole = text.slice(0);
+	const at = (index: number, tag: string): boolean =>
+		whole.slice(index, index + tag.length).toLowerCase() === tag;
+	// One pass, no backtracking: drop each "<think>" up to its "</think>", or up to the end when it never closes.
+	let out = "";
+	let index = 0;
+	while (index < whole.length) {
+		if (!at(index, THINK_OPEN)) {
+			out += whole.charAt(index);
+			index += 1;
+			continue;
+		}
+		let close = index + THINK_OPEN.length;
+		while (close < whole.length && !at(close, THINK_CLOSE)) close += 1;
+		index = close + THINK_CLOSE.length;
+	}
+	return out.trim();
 }
 
 /** Why a tool pick was not taken. */

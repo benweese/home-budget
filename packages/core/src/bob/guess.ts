@@ -10,8 +10,9 @@ import { bobRoleMayUse } from "./specs.ts";
 import type { BobRole, BobToolCall } from "./types.ts";
 
 /** A dollar figure or a plain number in a question: "$12.50", "1,200", "40". */
-// eslint-disable-next-line security/detect-unsafe-regex -- one optional group, no nested repetition; runs on a question of 500 characters at most
-const AMOUNT = /\$?\s?\d[\d,]*(?:\.\d{1,2})?(?![\d.])/g;
+// A match starts only at the start of a digit run (no mid-run restarts) and a run is read up to 24 characters: a longer one is no amount.
+// eslint-disable-next-line security/detect-unsafe-regex -- bounded runs, one optional group; runs on a question of 500 characters at most
+const AMOUNT = /\$?\s?(?<![\d,])\d[\d,]{0,23}(?:\.\d{1,2})?(?![\d.])/g;
 
 /** Every distinct amount written in the question, in whole cents (more than $0, not past the limit). */
 export function bobQuestionAmounts(question: string): readonly number[] {

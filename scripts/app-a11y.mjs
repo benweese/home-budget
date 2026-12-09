@@ -979,15 +979,13 @@ interactions.push(
 		name: "cards: the add form open",
 		path: CARDS,
 		forced: true,
-		run: onCards(press("Add a card"), (p) =>
-			p.getByRole("heading", { level: 3, name: "New card" }).waitFor(),
-		),
+		run: onCards(press("Add a card"), (p) => p.getByRole("heading", { name: "New card" }).waitFor()),
 	},
 	{
 		name: "cards: a blank form saved (every mistake on its field)",
 		path: CARDS,
 		run: onCards(press("Add a card"), press("Save card"), (p) =>
-			p.getByText("Enter the last 4 digits of the card.").waitFor({ timeout: 5_000 }),
+			p.getByText("Enter the last 4 digits of the card.").first().waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -1002,14 +1000,17 @@ interactions.push(
 		name: "cards: the End box",
 		path: CARDS,
 		forced: true,
-		run: onCards(press(/^End Card ending 1313,/), (p) => p.getByLabel("Last day", { exact: true }).waitFor()),
+		run: onCards(press(/^Edit Card ending 1313,/), press(/^End Card ending 1313,/), (p) =>
+			p.getByLabel("Day it ends", { exact: true }).waitFor(),
+		),
 	},
 	{
 		name: "cards: a card ended on a day",
 		path: CARDS,
 		run: onCards(
+			press(/^Edit Card ending 1313,/),
 			press(/^End Card ending 1313,/),
-			(p) => p.getByLabel("Last day", { exact: true }).fill("2026-12-31"),
+			(p) => p.getByLabel("Day it ends", { exact: true }).fill("2026-12-31"),
 			press("End on this day"),
 			(p) => p.getByText(/^Ended Card ending 1313\./).waitFor({ timeout: 5_000 }),
 		),
@@ -1018,15 +1019,18 @@ interactions.push(
 		name: "cards: Remove asks first",
 		path: CARDS,
 		forced: true,
-		run: onCards(press(/^Remove Card ending 1313,/), (p) =>
+		run: onCards(press(/^Edit Card ending 1313,/), press(/^Remove Card ending 1313,/), (p) =>
 			p.getByRole("button", { name: "Yes, remove it" }).waitFor(),
 		),
 	},
 	{
 		name: "cards: Remove then Yes, remove it",
 		path: CARDS,
-		run: onCards(press(/^Remove Card ending 1031,/), press("Yes, remove it"), (p) =>
-			p.getByText("Removed Card ending 1031.").waitFor({ timeout: 5_000 }),
+		run: onCards(
+			press(/^Edit Card ending 1031,/),
+			press(/^Remove Card ending 1031,/),
+			press("Yes, remove it"),
+			(p) => p.getByText("Removed Card ending 1031.").waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -1252,7 +1256,7 @@ interactions.push(
 	},
 );
 
-// Envelopes: the add form, a blank form saved, a saved envelope, Close asking first then closing, Reopen, a fund's money forms, the Member's view, and the menu.
+// Envelopes: the add form, a blank form saved, a saved envelope, and (each after the row's Edit button, in the form's "More for this envelope") Close asking first then closing, Reopen, a fund's money forms, the Member's view-only page and its charges link, and the menu.
 const ENVELOPES = "envelopes?as=admin";
 const onEnvelopes =
 	(...steps) =>
@@ -1266,14 +1270,14 @@ interactions.push(
 		path: ENVELOPES,
 		forced: true,
 		run: onEnvelopes(press("Add an envelope"), (p) =>
-			p.getByRole("heading", { level: 3, name: "New envelope" }).waitFor(),
+			p.getByRole("heading", { name: "New envelope" }).waitFor(),
 		),
 	},
 	{
 		name: "envelopes: a blank form saved (every mistake on its field)",
 		path: ENVELOPES,
 		run: onEnvelopes(press("Add an envelope"), press("Save envelope"), (p) =>
-			p.getByText("Enter a name.").waitFor({ timeout: 5_000 }),
+			p.getByText("Enter a name.").first().waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -1302,21 +1306,24 @@ interactions.push(
 		name: "envelopes: Close asks first",
 		path: ENVELOPES,
 		forced: true,
-		run: onEnvelopes(press("Close Family reunion"), (p) =>
+		run: onEnvelopes(press("Edit Family reunion"), press("Close Family reunion"), (p) =>
 			p.getByRole("button", { name: "Yes, close it" }).waitFor(),
 		),
 	},
 	{
 		name: "envelopes: Close then Yes, close it",
 		path: ENVELOPES,
-		run: onEnvelopes(press("Close Family reunion"), press("Yes, close it"), (p) =>
-			p.getByText("Closed Family reunion.").waitFor({ timeout: 5_000 }),
+		run: onEnvelopes(
+			press("Edit Family reunion"),
+			press("Close Family reunion"),
+			press("Yes, close it"),
+			(p) => p.getByText("Closed Family reunion.").waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
 		name: "envelopes: Reopen a closed envelope",
 		path: ENVELOPES,
-		run: onEnvelopes(press("Reopen Science fair"), (p) =>
+		run: onEnvelopes(press("Edit Science fair"), press("Reopen Science fair"), (p) =>
 			p.getByText("Reopened Science fair.").waitFor({ timeout: 5_000 }),
 		),
 	},
@@ -1324,15 +1331,18 @@ interactions.push(
 		name: "envelopes: a fund's money back from savings form open",
 		path: ENVELOPES,
 		forced: true,
-		run: onEnvelopes(press("Record money back from savings for Uncle Fester's gift"), (p) =>
-			p.getByRole("heading", { name: "Money back from savings for Uncle Fester's gift" }).waitFor(),
+		run: onEnvelopes(
+			press("Edit Uncle Fester's gift"),
+			press("Money back from savings for Uncle Fester's gift"),
+			(p) => p.getByRole("heading", { name: "Money back from savings for Uncle Fester's gift" }).waitFor(),
 		),
 	},
 	{
 		name: "envelopes: a fund's blank money back saved (the mistake on its field)",
 		path: ENVELOPES,
 		run: onEnvelopes(
-			press("Record money back from savings for Uncle Fester's gift"),
+			press("Edit Uncle Fester's gift"),
+			press("Money back from savings for Uncle Fester's gift"),
 			press("Save money back"),
 			(p) => p.getByText("Enter an amount in dollars and cents, like 12.50.").waitFor({ timeout: 5_000 }),
 		),
@@ -1342,7 +1352,8 @@ interactions.push(
 		path: ENVELOPES,
 		forced: true,
 		run: onEnvelopes(
-			press("Record money back from savings for Uncle Fester's gift"),
+			press("Edit Uncle Fester's gift"),
+			press("Money back from savings for Uncle Fester's gift"),
 			(p) => p.getByLabel("Amount", { exact: true }).fill("40"),
 			press("Save money back"),
 			(p) =>
@@ -1353,6 +1364,7 @@ interactions.push(
 		name: "envelopes: a check back over what the fund holds is refused on its field",
 		path: ENVELOPES,
 		run: onEnvelopes(
+			press("Edit Uncle Fester's gift"),
 			press("Give money back from Uncle Fester's gift"),
 			(p) => p.getByLabel("Amount", { exact: true }).fill("999"),
 			press("Save check back"),
@@ -1364,6 +1376,7 @@ interactions.push(
 		name: "envelopes: a fund's check back saved",
 		path: ENVELOPES,
 		run: onEnvelopes(
+			press("Edit Uncle Fester's gift"),
 			press("Give money back from Uncle Fester's gift"),
 			(p) => p.getByLabel("Amount", { exact: true }).fill("50"),
 			press("Save check back"),
@@ -1371,15 +1384,26 @@ interactions.push(
 		),
 	},
 	{
-		name: "envelopes: the Member sees a private envelope hidden and uses the page",
+		name: "envelopes: the Member's view-only page (a private envelope hidden, no button)",
 		path: "envelopes?as=member",
 		forced: true,
-		run: onEnvelopes(
-			(p) => p.getByText("Gomez made a private envelope").waitFor({ timeout: 5_000 }),
-			press("Close Uncle Fester's gift"),
-			press("Yes, close it"),
-			(p) => p.getByText("Closed Uncle Fester's gift.").waitFor({ timeout: 5_000 }),
-		),
+		run: async (page) => {
+			await page.getByText("Gomez made a private envelope").waitFor({ timeout: 10_000 });
+			await page.getByText("Only the admin changes them.").waitFor({ timeout: 5_000 });
+			const buttons = await page
+				.getByRole("button", { name: /^(Add an envelope|Edit|Close|Reopen)/ })
+				.count();
+			if (buttons !== 0) throw new Error(`a Member sees ${String(buttons)} envelope-changing button(s)`);
+		},
+	},
+	{
+		name: "envelopes: the Member follows See the charges",
+		path: "envelopes?as=member",
+		run: async (page) => {
+			await page.getByText("Gomez made a private envelope").waitFor({ timeout: 10_000 });
+			await page.getByRole("link", { name: "See the charges for Uncle Fester's gift" }).click();
+			await page.getByRole("heading", { level: 1, name: "Uncle Fester's gift" }).waitFor({ timeout: 10_000 });
+		},
 	},
 	{
 		name: "envelopes: the Menu lists Envelopes for both",
@@ -1678,14 +1702,14 @@ interactions.push(
 		name: "money movements: Remove asks first",
 		path: MOVEMENTS,
 		forced: true,
-		run: onMovements(press("Remove to trust"), (p) =>
+		run: onMovements(press("Edit to trust"), press("Remove to trust"), (p) =>
 			p.getByRole("button", { name: "Yes, remove it" }).waitFor(),
 		),
 	},
 	{
 		name: "money movements: Remove then Yes, remove it",
 		path: MOVEMENTS,
-		run: onMovements(press("Remove to trust"), press("Yes, remove it"), (p) =>
+		run: onMovements(press("Edit to trust"), press("Remove to trust"), press("Yes, remove it"), (p) =>
 			p.getByText("It no longer matches anything.").waitFor({ timeout: 5_000 }),
 		),
 	},

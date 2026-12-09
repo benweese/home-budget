@@ -59,8 +59,9 @@ const MONEY_BEFORE = new RegExp(
 	"giu",
 );
 /** A currency the app never writes ("€225", "£3"), and "50 cents": figures that can't be checked. */
-// eslint-disable-next-line security/detect-unsafe-regex -- one number, then a currency sign or "cents"; runs on an answer of 1,900 characters at most
-const FOREIGN_MONEY = /[€£¥₹]\s?\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:,\d{3})*(?:\.\d+)?\s?cents?\b/giu;
+// eslint-disable-next-line security/detect-unsafe-regex -- bounded digit runs, then a currency sign or "cents"; runs on an answer of 1,900 characters at most
+const FOREIGN_MONEY =
+	/[€£¥₹]\s?\d{1,20}(?:,\d{3}){0,6}(?:\.\d{1,20})?|\d{1,20}(?:,\d{3}){0,6}(?:\.\d{1,20})?\s?cents?\b/giu;
 /** "12 days", "2 weeks", "80%", "80 percent": a number the facts must state with that very unit. */
 const UNIT_NUMBER =
 	// eslint-disable-next-line security/detect-unsafe-regex -- one number then one unit word; runs on an answer of 1,900 characters at most
@@ -249,16 +250,27 @@ const MARKUP = ["@", "<", ">", "`", "](", "http", "www.", "://"] as const;
 const ENTITY = /&(?:#\d+|#x[\da-f]+|[a-z]+);/i;
 /** A control or invisible character (zero-width, bidi override): anything but a line break or a tab. */
 const HIDDEN = /(?![\n\r\t])[\p{Cc}\p{Cf}]/u;
-/** Something that looks like an address: letters, digits and hyphens, a dot, and a top-level label ("discord.gg", "a.b.example"). */
-// eslint-disable-next-line security/detect-unsafe-regex -- character classes split by a literal dot; runs on an answer of 1,900 characters at most
-const DOTTED = /[a-z0-9-]+(?:\.[a-z0-9-]+)+/g;
-
 /** Whether a dotted token reads as a web address: its last label is two or more letters ("evil.com", "discord.gg"). */
 export const bobIsAddress = (token: string): boolean => /\.[a-z]{2,24}$/i.test(token);
 
 /** The first bare web address in a text (lower case): "evil.com", "discord.gg". "Dec. 9", "5.50" and "e.g." are not. */
 export function bobAddressIn(lower: string): string | undefined {
-	return lower.match(DOTTED)?.find(bobIsAddress);
+	// No regex over the whole text: split on anything that can't be in an address, then read each piece's dotted labels.
+	for (const piece of lower.split(/[^a-z0-9.-]+/)) {
+		const chain: string[] = [];
+		const found = [...piece.split("."), ""].flatMap((label) => {
+			if (label !== "") {
+				chain.push(label);
+				return [];
+			}
+			const joined = chain.length >= 2 ? [chain.join(".")] : [];
+			chain.length = 0;
+			return joined;
+		});
+		const address = found.find(bobIsAddress);
+		if (address !== undefined) return address;
+	}
+	return undefined;
 }
 
 /**

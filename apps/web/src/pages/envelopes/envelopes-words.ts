@@ -4,10 +4,12 @@
  * that takes a name is a function of it.
  */
 
+import { WEEKLY_LOCKED } from "@home-budget/core";
+
 export const ENVELOPES_WORDS = {
 	title: "Envelopes",
 	intro:
-		"Envelopes for one purpose, like a trip or a gift fund. Both of you can make, change and close them. The three weekly envelopes are fixed.",
+		"Envelopes for one purpose, like a trip or a gift fund. The admin makes, changes and closes them. The three weekly envelopes are fixed.",
 	loadErrorTitle: "Couldn't load the page",
 	unreadable: "Can't load the Envelopes page right now. Check the connection and try again.",
 	unreachable: "Couldn't reach the server, so nothing changed. Try again.",
@@ -17,6 +19,9 @@ export const ENVELOPES_WORDS = {
 	add: "Add an envelope",
 	emptyTitle: "No custom or fund envelopes yet",
 	emptyBody: "Add one for a trip, a party or a gift fund. Charges tagged with its word come out of it.",
+	emptyBodyMember: "The admin adds one for a trip, a party or a gift fund. It will show here.",
+	/** What a member reads where the admin has the Add button (MR-132). */
+	viewOnlyNote: "You can look at every envelope and see its charges. Only the admin changes them.",
 	openHeading: "Open",
 	closedHeading: "Closed",
 	weeklyHeading: "Weekly envelopes",
@@ -25,7 +30,21 @@ export const ENVELOPES_WORDS = {
 	staleBody: "It couldn't be read again just now. Try again to see what is saved.",
 	tryAgain: "Try again",
 
-	// One row
+	// One row, and the table from 56rem
+	listCaption: "Open envelopes",
+	closedCaption: "Closed envelopes",
+	weeklyCaption: "Weekly envelopes",
+	nameTerm: "Envelope",
+	leftTerm: "Left",
+	spentTerm: "Spent",
+	amountTerm: "Amount",
+	statusTerm: "Status and details",
+	actionsHeader: "Actions",
+	/** The fold in a compact row that holds its dates, tag and who made it; the rest of its name is for a screen reader. */
+	details: "Details",
+	detailsFor: (name: string): string => ` for ${name}`,
+	editingNow: "Editing now",
+	backToList: "Back to the list",
 	edit: "Edit",
 	close: "Close",
 	reopen: "Reopen",
@@ -42,6 +61,10 @@ export const ENVELOPES_WORDS = {
 	seeChargesFor: (name: string): string => ` for ${name}`,
 	closeLabel: (name: string): string => `Close ${name}`,
 	reopenLabel: (name: string): string => `Reopen ${name}`,
+
+	// What the open envelope's form holds besides its fields: the buttons that change the envelope itself
+	moreHeading: "More for this envelope",
+	moreHint: "Close or reopen it, or record a fund's money. These leave this form, so save any change first.",
 
 	// The form
 	formAddHeading: "New envelope",
@@ -78,7 +101,7 @@ export const ENVELOPES_WORDS = {
 	// A fund's money back from savings and its check back
 	addMoney: "Money back from savings",
 	giveBack: "Give money back",
-	addMoneyLabel: (name: string): string => `Record money back from savings for ${name}`,
+	addMoneyLabel: (name: string): string => `Money back from savings for ${name}`,
 	giveBackLabel: (name: string): string => `Give money back from ${name}`,
 	depositHeading: (name: string): string => `Money back from savings for ${name}`,
 	returnHeading: (name: string): string => `Give money back from ${name}`,
@@ -118,7 +141,7 @@ export const ENVELOPES_WORDS = {
 	closedBody: "What was left goes back to your cash flow.",
 	reopened: (name: string): string => `Reopened ${name}.`,
 	reopenedBody: "What it has left is held back again.",
-	openWeekly: "The weekly envelopes can't be closed or renamed.",
+	openWeekly: WEEKLY_LOCKED,
 	forTheMaker: "Another person's private envelope",
 } as const;
 
