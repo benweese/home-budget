@@ -111,6 +111,7 @@
 	overflow-wrap: anywhere;
 }
 .env-note {
+	display: block;
 	margin: 0;
 	overflow-wrap: anywhere;
 }

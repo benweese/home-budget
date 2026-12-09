@@ -846,6 +846,14 @@ test("a wide screen draws real tables (caption, column headers, the name as the 
 	expect(tables.at(0)?.textContent).toContain("#reunion");
 });
 
+test("where a row stands is a block of words, not a paragraph, so the gallery's wide states at the largest text have no squeezed paragraph", async () => {
+	const { root } = await wide();
+	await expect.poll(() => root.querySelector("table")).not.toBeNull();
+	const notes = [...root.querySelectorAll(".env-note")];
+	expect(notes.length).toBeGreaterThan(0);
+	expect(notes.map((note) => note.tagName)).not.toContain("P");
+});
+
 test("a wide screen keeps the table while the form is open beside or under it, with the form's heading focused", async () => {
 	const { root } = await open();
 	for (const width of [896, 1000, 1119, 1120, 1280]) {

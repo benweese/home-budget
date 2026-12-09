@@ -25,6 +25,11 @@ describe("the Envelopes page sheet", () => {
 		expect(css).not.toMatch(/@media[^{]*\{\s*\.env-figures/);
 	});
 
+	it("draws a row's words (where it stands, a fund's settlement) as blocks that break anywhere", () => {
+		expect(body(".env-note")).toContain("display: block");
+		expect(body(".env-note")).toContain("overflow-wrap: anywhere");
+	});
+
 	it("keeps the Details fold's summary a 44px target that reads as a control", () => {
 		const summary = body(".env-fold > summary");
 		expect(summary).toContain("min-height: var(--hb-target-min)");

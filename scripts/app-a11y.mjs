@@ -1256,7 +1256,7 @@ interactions.push(
 	},
 );
 
-// Envelopes: the add form, a blank form saved, a saved envelope, Close asking first then closing, Reopen, a fund's money forms, the Member's view, and the menu.
+// Envelopes: the add form, a blank form saved, a saved envelope, and (each after the row's Edit button, in the form's "More for this envelope") Close asking first then closing, Reopen, a fund's money forms, the Member's view, and the menu.
 const ENVELOPES = "envelopes?as=admin";
 const onEnvelopes =
 	(...steps) =>
@@ -1270,14 +1270,14 @@ interactions.push(
 		path: ENVELOPES,
 		forced: true,
 		run: onEnvelopes(press("Add an envelope"), (p) =>
-			p.getByRole("heading", { level: 3, name: "New envelope" }).waitFor(),
+			p.getByRole("heading", { name: "New envelope" }).waitFor(),
 		),
 	},
 	{
 		name: "envelopes: a blank form saved (every mistake on its field)",
 		path: ENVELOPES,
 		run: onEnvelopes(press("Add an envelope"), press("Save envelope"), (p) =>
-			p.getByText("Enter a name.").waitFor({ timeout: 5_000 }),
+			p.getByText("Enter a name.").first().waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -1306,21 +1306,24 @@ interactions.push(
 		name: "envelopes: Close asks first",
 		path: ENVELOPES,
 		forced: true,
-		run: onEnvelopes(press("Close Family reunion"), (p) =>
+		run: onEnvelopes(press("Edit Family reunion"), press("Close Family reunion"), (p) =>
 			p.getByRole("button", { name: "Yes, close it" }).waitFor(),
 		),
 	},
 	{
 		name: "envelopes: Close then Yes, close it",
 		path: ENVELOPES,
-		run: onEnvelopes(press("Close Family reunion"), press("Yes, close it"), (p) =>
-			p.getByText("Closed Family reunion.").waitFor({ timeout: 5_000 }),
+		run: onEnvelopes(
+			press("Edit Family reunion"),
+			press("Close Family reunion"),
+			press("Yes, close it"),
+			(p) => p.getByText("Closed Family reunion.").waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
 		name: "envelopes: Reopen a closed envelope",
 		path: ENVELOPES,
-		run: onEnvelopes(press("Reopen Science fair"), (p) =>
+		run: onEnvelopes(press("Edit Science fair"), press("Reopen Science fair"), (p) =>
 			p.getByText("Reopened Science fair.").waitFor({ timeout: 5_000 }),
 		),
 	},
@@ -1328,15 +1331,18 @@ interactions.push(
 		name: "envelopes: a fund's money back from savings form open",
 		path: ENVELOPES,
 		forced: true,
-		run: onEnvelopes(press("Record money back from savings for Uncle Fester's gift"), (p) =>
-			p.getByRole("heading", { name: "Money back from savings for Uncle Fester's gift" }).waitFor(),
+		run: onEnvelopes(
+			press("Edit Uncle Fester's gift"),
+			press("Money back from savings for Uncle Fester's gift"),
+			(p) => p.getByRole("heading", { name: "Money back from savings for Uncle Fester's gift" }).waitFor(),
 		),
 	},
 	{
 		name: "envelopes: a fund's blank money back saved (the mistake on its field)",
 		path: ENVELOPES,
 		run: onEnvelopes(
-			press("Record money back from savings for Uncle Fester's gift"),
+			press("Edit Uncle Fester's gift"),
+			press("Money back from savings for Uncle Fester's gift"),
 			press("Save money back"),
 			(p) => p.getByText("Enter an amount in dollars and cents, like 12.50.").waitFor({ timeout: 5_000 }),
 		),
@@ -1346,7 +1352,8 @@ interactions.push(
 		path: ENVELOPES,
 		forced: true,
 		run: onEnvelopes(
-			press("Record money back from savings for Uncle Fester's gift"),
+			press("Edit Uncle Fester's gift"),
+			press("Money back from savings for Uncle Fester's gift"),
 			(p) => p.getByLabel("Amount", { exact: true }).fill("40"),
 			press("Save money back"),
 			(p) =>
@@ -1357,6 +1364,7 @@ interactions.push(
 		name: "envelopes: a check back over what the fund holds is refused on its field",
 		path: ENVELOPES,
 		run: onEnvelopes(
+			press("Edit Uncle Fester's gift"),
 			press("Give money back from Uncle Fester's gift"),
 			(p) => p.getByLabel("Amount", { exact: true }).fill("999"),
 			press("Save check back"),
@@ -1368,6 +1376,7 @@ interactions.push(
 		name: "envelopes: a fund's check back saved",
 		path: ENVELOPES,
 		run: onEnvelopes(
+			press("Edit Uncle Fester's gift"),
 			press("Give money back from Uncle Fester's gift"),
 			(p) => p.getByLabel("Amount", { exact: true }).fill("50"),
 			press("Save check back"),
@@ -1380,6 +1389,7 @@ interactions.push(
 		forced: true,
 		run: onEnvelopes(
 			(p) => p.getByText("Gomez made a private envelope").waitFor({ timeout: 5_000 }),
+			press("Edit Uncle Fester's gift"),
 			press("Close Uncle Fester's gift"),
 			press("Yes, close it"),
 			(p) => p.getByText("Closed Uncle Fester's gift.").waitFor({ timeout: 5_000 }),

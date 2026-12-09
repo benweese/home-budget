@@ -205,8 +205,8 @@ export function DetailsList({ row }: { row: Pick<EnvelopeRowView, "details"> }) 
 function RowWords({ row, reason }: { row: EnvelopeRowView; reason: boolean }) {
 	return (
 		<>
-			{row.note !== "" && <p class="env-note">{row.note}</p>}
-			{row.settlement !== "" && <p class="env-note">{row.settlement}</p>}
+			{row.note !== "" && <span class="env-note">{row.note}</span>}
+			{row.settlement !== "" && <span class="env-note">{row.settlement}</span>}
 			{reason && row.reason !== "" && <p class="env-muted">{row.reason}</p>}
 		</>
 	);
