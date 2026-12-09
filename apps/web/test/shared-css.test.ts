@@ -92,3 +92,13 @@ describe("choice pills", () => {
 		expect(body(kit, ".hb-choice:has(input:checked) .hb-choice-mark")).toContain("var(--hb-color-brand)");
 	});
 });
+
+describe("the header's app name", () => {
+	it("wraps whole words, never breaking a word, and moves under the mark when its longest word doesn't fit beside it", () => {
+		const name = body(app, ".site-header .app-name");
+		expect(name).toContain("min-width: min-content");
+		expect(name).toContain("overflow-wrap: break-word");
+		expect(name).not.toContain("anywhere");
+		expect(body(app, ".site-header .site-brand")).toContain("flex-wrap: wrap");
+	});
+});

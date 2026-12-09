@@ -132,3 +132,12 @@ describe("the Lynx Ledger arrows under the days", () => {
 		expect(query?.[2]).toContain("grid-template-columns: minmax(0, 1fr)");
 	});
 });
+
+// "Checking today" at 300% text on a 320px phone: the figure follows its card's width so it stays on one line (real
+// measurements in `components/zoom-words.test.tsx`).
+describe("the Lynx Ledger's Checking today figure", () => {
+	it("sizes itself from its card (a size container), never above the usual 2.5rem", () => {
+		expect(rules(css, ".ledger-checking")).toContain("container-type: inline-size");
+		expect(rules(css, ".ledger-checking-amount")).toMatch(/font-size:\s*min\(var\(--hb-text-3xl\), 15cqw\)/);
+	});
+});

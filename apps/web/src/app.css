@@ -50,6 +50,8 @@ body {
 }
 .site-header .site-brand {
 	display: flex;
+	/* At the largest text sizes the name doesn't fit beside the mark: it moves under it, whole words only. */
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--hb-space-2);
 	min-width: 0;
@@ -62,9 +64,13 @@ body {
 	height: 2.5rem;
 	border-radius: 0.6rem;
 }
+/* The name takes the room left beside the mark, but never less than its longest word ("Budget"): when that word doesn't fit
+   beside the mark the name wraps to a line of its own, and its words break between themselves, never in the middle
+   (`break-word`, not `anywhere`: `anywhere` lets the name shrink to a letter and breaks "Budget" at 300% text on a 320px phone). */
 .site-header .app-name {
-	min-width: 0;
-	overflow-wrap: anywhere;
+	flex: 1 1 0;
+	min-width: min-content;
+	overflow-wrap: break-word;
 }
 @media (max-width: 39.99rem) {
 	.site-header {
