@@ -70,10 +70,13 @@ row that can't be changed says why in words instead of Edit.
 
 ## Private envelopes
 
-The maker (now always the admin, unless an envelope was made earlier by the member) can hide a budget envelope's name (a fund can't be hidden: "A fund can't be private. Everyone sees it."). The other person sees "Gomez made a private envelope" with its **total, spent and left**
-and nothing else: no name, tag, kind or dates, and an opaque id. Only the maker renames it, changes it, closes it, reopens it or
-turns Private off; for anyone else the buttons aren't there and the row says why. The Worker does this through its one privacy
-check (`privacyFor`), never in the page. The tag of a hidden envelope stays taken: trying it says only "that tag is already taken".
+The maker (now always the admin, unless an envelope was made earlier by the member) can hide a budget envelope's name (a fund can't be hidden: "A fund can't be private. Everyone sees it."). The member sees the admin's private envelope as "Gomez made a private envelope" with its **total, spent and left**
+and nothing else: no name, tag, kind or dates, and an opaque id, with no buttons and the reason in words. **The admin changes every envelope**, so the
+admin sees an envelope the member made as private by its name, tag, kind and dates, with every button: you can't edit what you
+can't read. This page is the one place that happens: its charges page, the Ledger, the dashboard and every note still show it as
+"Private" (the numbers stay), and only its maker turns **Private** on or off (the form says so in words in place of the box). The cut is made in core's
+`envelopesSnapshotOf` (it takes the viewer's role; for the admin it cuts nothing) and the Worker's `envelopesPrivacy`, never in the
+page. For the member the tag of a hidden envelope stays taken: trying it says only "that tag is already taken"; the admin is told which envelope has it.
 
 ## What a press says
 
@@ -88,7 +91,7 @@ changed first says so ("It changed first"), and the list is read again.
 
 - **Save, close, reopen and a fund's money are the admin's.** A member's call is refused (403, "Only an Admin can change the envelopes.") before the body is read, and nothing is written; the page's own data stays open to both. The mock refuses the same way.
 - **Save, close, reopen** run core's checks on the Worker's own rows. A check that doesn't pass is an answer, not an error:
-  `refused` (with the words for each field), `blocked` (a weekly envelope, someone else's private one, a reopen with nothing
+  `refused` (with the words for each field), `blocked` (a weekly envelope, an archived one, a reopen with nothing
   left), `stale` (the envelope changed since the person opened it: every write carries the **version** it was made from) or
   `gone`. Nothing is written for any of them.
 - **One write, one audit line** (who, before, after). A repeat of the same request id gets the first answer and writes nothing

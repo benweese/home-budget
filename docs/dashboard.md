@@ -148,7 +148,7 @@ The same page, with the admin's private parts left out. The member cannot get at
   Reconcile page.") instead of being left out.
 - **The notice reads "Numbers may be out of date" and asks them to ask the admin,** by name.
 - **A line about notes** tells them to add them on their own page.
-- **Another person's private envelope reads "Private".** The numbers still add up. See
+- **Another person's private envelope reads "Private".** The numbers still add up (the Envelopes page alone shows the Admin a Member's private envelope by name, to change it). See
   [the data model](./data-model#roles).
 
 ## Accessibility

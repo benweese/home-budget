@@ -192,6 +192,9 @@ import {
 	tightSnapshot,
 	withDashboardFacts,
 	envelopesSnapshot,
+	envelopesSnapshotFromFacts,
+	envelopeFacts,
+	reunionFacts,
 } from "../src/index.ts";
 
 /** A made-up terminal number on a bank line, built from parts. */
@@ -2800,6 +2803,30 @@ describe("the Envelopes page (MR-130 to MR-133)", () => {
 			(r) => r.title === "Gomez's train set",
 		);
 		expect(gomez).toMatchObject({ canEdit: true, canClose: true, chips: ["Private"] });
+		// The Admin changes every envelope: one Morticia made as private is read in full and has every button.
+		const surprise = {
+			...reunionFacts(),
+			id: "surprise",
+			name: "Fester surprise",
+			tag: "surprise",
+			private: true,
+			createdBy: "morticia",
+		};
+		const withHers = [...envelopeFacts("list"), surprise];
+		const adminView = envelopesPage(envelopesSnapshotFromFacts("gomez", withHers, demoToday), "admin");
+		expect(adminView.open.find((r) => r.id === "surprise")).toMatchObject({
+			title: "Fester surprise",
+			hidden: false,
+			chips: ["Private"],
+			canEdit: true,
+			canClose: true,
+			reason: "",
+		});
+		expect(adminView.open.some((r) => r.hidden)).toBe(false);
+		// Hers stays hers for the others: the Admin's own is hidden from her, and she reads hers by name.
+		const herView = envelopesSnapshotFromFacts("morticia", withHers, demoToday);
+		expect(herView.envelopes.find((e) => e.id === "surprise")).toMatchObject({ hidden: false, mine: true });
+		expect(JSON.stringify(herView)).not.toMatch(/train/i);
 		// Only the maker changes whether it is private.
 		const current = envelopesSnapshot("morticia").envelopes.find((e) => e.id === "reunion");
 		const snap = envelopesSnapshot("morticia");

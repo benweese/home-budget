@@ -8,9 +8,10 @@
  * (`envelopeSummary`), read by the Worker (or the mock) and passed in as {@link EnvelopeFacts}. This file only decides who
  * may see and change what, words the rows, and checks the form.
  *
- * Private (MR-132): the other person's private envelope reaches the page as a row with no name, tag, kind or dates, an opaque
- * id, and only its amount, spent and left. {@link envelopesSnapshotOf} makes that cut through a privacy port (the Worker's own
- * `privacyFor`), so no row is built from a name it may not show.
+ * Private (MR-132): the other person's private envelope reaches a member's page as a row with no name, tag, kind or dates, an
+ * opaque id, and only its amount, spent and left. {@link envelopesSnapshotOf} makes that cut through a privacy port (the Worker's
+ * own `privacyFor`), so no row is built from a name it may not show. The admin changes every envelope, one a member made as
+ * private too, so the admin's rows are never cut (an edit form with no name to edit would be no edit at all).
  */
 
 import { compareDates, isIsoDate, type IsoDate } from "./dates.ts";
@@ -121,6 +122,8 @@ export function envelopesSnapshotOf(
 	input: {
 		readonly today: IsoDate;
 		readonly viewerId: string;
+		/** The admin changes every envelope, so the admin is never shown a masked row; a member gets the privacy port's cut. */
+		readonly viewerRole: EnvelopeViewer;
 		readonly people: readonly { readonly id: string; readonly name: string }[];
 		readonly facts: readonly EnvelopeFacts[];
 		readonly taken: readonly TakenTag[];
@@ -137,9 +140,11 @@ export function envelopesSnapshotOf(
 			),
 	);
 	const envelopes = live.map((f): EnvelopeRecord => {
-		const hidden = privacy.hides(f.id);
+		// The admin changes every envelope (MR-132), another person's private one included, and can't without its name, tag, kind and
+		// dates: so the admin's rows are never masked here. Everyone else gets the privacy port's cut.
+		const hidden = input.viewerRole !== "admin" && privacy.hides(f.id);
 		const common = {
-			id: privacy.id(f.id),
+			id: hidden ? privacy.id(f.id) : f.id,
 			hidden,
 			builtIn: f.builtIn,
 			cadence: f.cadence,

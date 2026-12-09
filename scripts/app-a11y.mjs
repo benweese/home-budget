@@ -1256,7 +1256,7 @@ interactions.push(
 	},
 );
 
-// Envelopes: the add form, a blank form saved, a saved envelope, and (each after the row's Edit button, in the form's "More for this envelope") Close asking first then closing, Reopen, a fund's money forms, the Member's view, and the menu.
+// Envelopes: the add form, a blank form saved, a saved envelope, and (each after the row's Edit button, in the form's "More for this envelope") Close asking first then closing, Reopen, a fund's money forms, the Member's view-only page and its charges link, and the menu.
 const ENVELOPES = "envelopes?as=admin";
 const onEnvelopes =
 	(...steps) =>
@@ -1384,16 +1384,26 @@ interactions.push(
 		),
 	},
 	{
-		name: "envelopes: the Member sees a private envelope hidden and uses the page",
+		name: "envelopes: the Member's view-only page (a private envelope hidden, no button)",
 		path: "envelopes?as=member",
 		forced: true,
-		run: onEnvelopes(
-			(p) => p.getByText("Gomez made a private envelope").waitFor({ timeout: 5_000 }),
-			press("Edit Uncle Fester's gift"),
-			press("Close Uncle Fester's gift"),
-			press("Yes, close it"),
-			(p) => p.getByText("Closed Uncle Fester's gift.").waitFor({ timeout: 5_000 }),
-		),
+		run: async (page) => {
+			await page.getByText("Gomez made a private envelope").waitFor({ timeout: 10_000 });
+			await page.getByText("Only the admin changes them.").waitFor({ timeout: 5_000 });
+			const buttons = await page
+				.getByRole("button", { name: /^(Add an envelope|Edit|Close|Reopen)/ })
+				.count();
+			if (buttons !== 0) throw new Error(`a Member sees ${String(buttons)} envelope-changing button(s)`);
+		},
+	},
+	{
+		name: "envelopes: the Member follows See the charges",
+		path: "envelopes?as=member",
+		run: async (page) => {
+			await page.getByText("Gomez made a private envelope").waitFor({ timeout: 10_000 });
+			await page.getByRole("link", { name: "See the charges for Uncle Fester's gift" }).click();
+			await page.getByRole("heading", { level: 1, name: "Uncle Fester's gift" }).waitFor({ timeout: 10_000 });
+		},
 	},
 	{
 		name: "envelopes: the Menu lists Envelopes for both",

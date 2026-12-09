@@ -209,14 +209,14 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 		expect((await fundMoney("nobody", "fester", {})).status).toBe(401);
 	});
 
-	test("another person's private fund can't take money, and its note never shows the name", async () => {
-		// A fund can no longer be made private (MR-132), but one saved earlier still is: it stays hidden.
+	test("the Admin puts money into a private fund a Member made earlier, and the ledger's notes still never show its name", async () => {
+		// A fund can no longer be made private (MR-132), but one saved earlier still is: the Admin sees it and changes it.
 		await sql(
 			`INSERT INTO envelopes (id, name, tag, kind, cadence, custom_start, custom_end, custom_cents, private, built_in, created_by, created_at)
 			 VALUES ('secretfund', 'Secret gift fund', 'secretgift', 'fund', 'custom', '2026-12-01', '2026-12-31', 10000, 1, 0, 'morticia', '2026-12-01T12:00:00Z')`,
 		);
 		const saved = { id: "secretfund" };
-		// Money she put in while she could: tagged to the fund, so its note is masked for everyone else.
+		// Money she put in while she could: tagged to the fund, so its note is masked in the ledger for everyone else.
 		await sql(
 			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_by, created_at, updated_at)
 			 VALUES ('entry-secret-aunts', '2026-12-02', 3000, 'charged', 'typed', 0, 'From the aunts #secretgift', 'household', 'morticia', '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z')`,
@@ -233,16 +233,16 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 			note: "From the aunts",
 		});
 		expect((await refused(more)).status).toBe(403);
-		const other = await money("gomez", saved.id, { cents: 3_000 });
-		expect(other).toEqual({ kind: "blocked", message: "Only Morticia can change a private envelope." });
-		// Gomez reads her fund as a private envelope: its numbers, no name, no tag, no fund breakdown, and its note masked.
-		const hidden = (await snapshot("gomez")).envelopes.find((e) => e.hidden && e.amountCents === 10_000);
-		expect(hidden).toMatchObject({ name: null, tag: null, kind: null, fund: null, leftCents: 10_000 });
+		// Gomez changes every envelope, hers too: he reads the fund by name, with its breakdown, and puts money in.
+		const seen = (await snapshot("gomez")).envelopes.find((e) => e.id === saved.id);
+		expect(seen).toMatchObject({ hidden: false, name: "Secret gift fund", kind: "fund", madeBy: "Morticia" });
+		expect((await money("gomez", saved.id, { cents: 3_000 })).kind).toBe("recorded");
+		// The ledger's own rule is unchanged: another person's private envelope is never named in an entry's note.
 		const entries = await (await call("/api/entries?from=2026-12-01&to=2026-12-31", { as: "gomez" })).text();
 		expect(entries).not.toMatch(/secretgift|Secret gift/);
 		expect(entries).toContain("From the aunts #private");
-		const hiddenId = hidden?.id ?? "";
-		expect((await money("gomez", hiddenId, {})).kind).toBe("gone");
+		// An opaque id was never an envelope.
+		expect((await money("gomez", "private-1", {})).kind).toBe("gone");
 	});
 });
 

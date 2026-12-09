@@ -101,7 +101,10 @@ export function createMockEnvelopeEditor(options: {
 
 	const snapshot = (): EnvelopesSnapshot => envelopesSnapshotFromFacts(personId, facts, today);
 	const allTaken = (): TakenTag[] => [
-		...facts.map((f) => ({ tag: f.tag, ...(f.private && f.createdBy !== personId ? {} : { by: f.name }) })),
+		...facts.map((f) => ({
+			tag: f.tag,
+			...(role !== "admin" && f.private && f.createdBy !== personId ? {} : { by: f.name }),
+		})),
 		...envelopeReservedWords().filter((w) => !facts.some((f) => f.tag === w.tag)),
 	];
 	const replace = (id: string, next: (f: EnvelopeFacts) => EnvelopeFacts): void => {

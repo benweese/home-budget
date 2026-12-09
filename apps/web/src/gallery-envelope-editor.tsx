@@ -105,6 +105,17 @@ const SECRET = facts({
 	spentCents: 12_900,
 	leftCents: 27_100,
 });
+/** A private envelope the Member (Sam) made earlier: the Admin sees it in full and changes it; only Sam changes whether it is private. */
+const HERS = facts({
+	id: "hers",
+	name: "Birthday surprise",
+	tag: "surpriseparty",
+	private: true,
+	createdBy: "sam",
+	amountCents: 15_000,
+	spentCents: 3_200,
+	leftCents: 11_800,
+});
 const OVER = facts({
 	id: "over",
 	name: "Garden party",
@@ -156,13 +167,14 @@ const PAST = facts({
 	end: d("2026-10-31"),
 });
 
-/** What `viewer` may read of `list`: Sam's view hides Alex's private envelope. */
+/** What `viewer` may read of `list`: Sam (a member) doesn't see Alex's (the admin's) private envelope; the admin sees every one. */
 function snapshotOf(list: readonly EnvelopeFacts[], viewer = "alex"): EnvelopesSnapshot {
 	const hidden = list.filter((f) => f.private && f.createdBy !== viewer).map((f) => f.id);
 	return envelopesSnapshotOf(
 		{
 			today: TODAY,
 			viewerId: viewer,
+			viewerRole: viewer === "alex" ? "admin" : "member",
 			people: PEOPLE,
 			facts: list,
 			taken: [
@@ -179,6 +191,7 @@ function snapshotOf(list: readonly EnvelopeFacts[], viewer = "alex"): EnvelopesS
 
 const MAIN = snapshotOf([...WEEKLY, REUNION, GIFT, SECRET, OLD]);
 const THEIRS = snapshotOf([...WEEKLY, REUNION, GIFT, SECRET, OLD], "sam");
+const WITH_HERS = snapshotOf([...WEEKLY, REUNION, HERS]);
 const EMPTY = snapshotOf(WEEKLY);
 const MIXED = snapshotOf([...WEEKLY, REUNION, OVERSPENT, OVER, LATER, PAST, OLD, SPENT_OLD]);
 const FUNDS = snapshotOf([...WEEKLY, GIFT, POTLUCK, SHORT_FUND]);
@@ -359,7 +372,10 @@ const envelopeEditorStatesRaw = (): readonly (readonly [string, ComponentChildre
 	["The edit form", editing(MAIN, "reunion")],
 	["The edit form, a total under what is spent", editing(MAIN, "reunion", { amountText: "100" })],
 	["The edit form, a closed envelope", editing(MAIN, "old")],
-	["The edit form, someone else's shared envelope (the private box is theirs)", editing(THEIRS, "gift")],
+	[
+		"The edit form, a private envelope a Member made (the Admin changes it; the private box is hers)",
+		editing(WITH_HERS, "hers"),
+	],
 	["The edit form, a fund", editing(FUNDS, "potluck")],
 	["The edit form beside the table (from 56rem)", editing(MAIN, "reunion", {}, {}, "table")],
 	["Close asking first", editing(MAIN, "reunion", {}, { confirmingClose: "reunion" })],
@@ -449,12 +465,12 @@ const envelopeEditorStatesRaw = (): readonly (readonly [string, ComponentChildre
 		}),
 	],
 	[
-		"Someone else's private envelope, not for you to change",
-		view(THEIRS, {
+		"An envelope that can't be changed, not for you to change",
+		view(MAIN, {
 			notice: {
 				kind: "gone",
 				title: W.blockedTitle,
-				lines: ["Only Alex can change a private envelope."],
+				lines: ["The weekly envelopes can't be closed or renamed. Their amounts aren't changed here."],
 			},
 		}),
 	],

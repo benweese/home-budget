@@ -104,7 +104,14 @@ const privacyFor = (viewer: string) => {
 
 const snapshotFor = (viewer: string): EnvelopesSnapshot =>
 	envelopesSnapshotOf(
-		{ today: TODAY, viewerId: viewer, people, facts: everything, taken: [{ tag: "none", word: true }] },
+		{
+			today: TODAY,
+			viewerId: viewer,
+			viewerRole: viewer === "gomez" ? "admin" : "member",
+			people,
+			facts: everything,
+			taken: [{ tag: "none", word: true }],
+		},
 		privacyFor(viewer),
 	);
 
@@ -169,7 +176,14 @@ describe("envelopesSnapshotOf (MR-132)", () => {
 
 	it("names the maker, and 'Someone' for a person it doesn't know", () => {
 		const snap = envelopesSnapshotOf(
-			{ today: TODAY, viewerId: "gomez", people: [], facts: [facts({ id: "a", createdBy: "x" })], taken: [] },
+			{
+				today: TODAY,
+				viewerId: "gomez",
+				viewerRole: "admin",
+				people: [],
+				facts: [facts({ id: "a", createdBy: "x" })],
+				taken: [],
+			},
 			privacyFor("gomez"),
 		);
 		expect(snap.envelopes.at(0)?.madeBy).toBe("Someone");
@@ -372,7 +386,11 @@ describe("a row's key figures, details, alerts and note (compact rows)", () => {
 		const row = envelopeRow(record(), TODAY, "admin");
 		expect(termsOf(row.key)).toEqual(["Left", "Spent", "Total"]);
 		expect(termsOf(row.details)).toEqual(["Dates", "Tag", "Made by"]);
-		const weekly = envelopeRow(record({ builtIn: true, cadence: "weekly", start: null, end: null }), TODAY, "admin");
+		const weekly = envelopeRow(
+			record({ builtIn: true, cadence: "weekly", start: null, end: null }),
+			TODAY,
+			"admin",
+		);
 		expect(termsOf(weekly.key)).toEqual(["Left", "Spent", "This week's amount"]);
 		expect(termsOf(weekly.details)).toEqual(["Tag", "Made by"]);
 	});
@@ -521,10 +539,125 @@ describe("a Member views the page and changes nothing (MR-132)", () => {
 
 	it("an empty list is still empty for a Member", () => {
 		const empty = envelopesSnapshotOf(
-			{ today: TODAY, viewerId: "morticia", people, facts: [], taken: [] },
+			{ today: TODAY, viewerId: "morticia", viewerRole: "member", people, facts: [], taken: [] },
 			privacyFor("morticia"),
 		);
 		expect(envelopesPage(empty, "member")).toMatchObject({ empty: true, canChange: false });
+	});
+});
+
+describe("the Admin changes every envelope, a Member's private one too (MR-132)", () => {
+	const hers = facts({
+		id: "surprise",
+		name: "Fester surprise",
+		tag: "surprise",
+		private: true,
+		createdBy: "morticia",
+		amountCents: 30_000,
+		spentCents: 4_000,
+		leftCents: 26_000,
+	});
+	const list = [...everything, hers];
+	const snapshotOfList = (viewer: string, role: "admin" | "member"): EnvelopesSnapshot =>
+		envelopesSnapshotOf(
+			{ today: TODAY, viewerId: viewer, viewerRole: role, people, facts: list, taken: [] },
+			(() => {
+				const hidden = list.filter((f) => f.private && f.createdBy !== viewer).map((f) => f.id);
+				return {
+					hides: (id: string) => hidden.includes(id),
+					id: (id: string) => (hidden.includes(id) ? `private-${String(hidden.indexOf(id) + 1)}` : id),
+				};
+			})(),
+		);
+
+	it("gives the Admin the Member's private envelope by name, tag, kind and dates, with its real id", () => {
+		const seen = snapshotOfList("gomez", "admin").envelopes.find((e) => e.id === "surprise");
+		expect(seen).toMatchObject({
+			hidden: false,
+			name: "Fester surprise",
+			tag: "surprise",
+			kind: "budget",
+			private: true,
+			mine: false,
+			madeBy: "Morticia",
+			amountCents: 30_000,
+		});
+		expect(snapshotOfList("gomez", "admin").envelopes.some((e) => e.hidden)).toBe(false);
+	});
+
+	it("still hides it from every other viewer, and hides the Admin's own from the Member", () => {
+		const member = snapshotOfList("morticia", "member").envelopes;
+		expect(member.find((e) => e.id === "surprise")).toMatchObject({ hidden: false, mine: true });
+		const hiddenToMember = member.filter((e) => e.hidden);
+		expect(hiddenToMember).toHaveLength(1);
+		expect(hiddenToMember.at(0)).toMatchObject({ name: null, madeBy: "Gomez" });
+		// A Member who is not its maker doesn't get it either, whatever the role is called.
+		const other = snapshotOfList("pugsley", "member").envelopes.filter((e) => e.hidden);
+		expect(other).toHaveLength(2);
+		expect(JSON.stringify(other)).not.toMatch(/surprise|train/i);
+	});
+
+	it("the Admin's rows for it have every button an envelope of theirs has", () => {
+		const row = envelopesPage(snapshotOfList("gomez", "admin"), "admin").open.find(
+			(r) => r.id === "surprise",
+		);
+		expect(row).toMatchObject({
+			title: "Fester surprise",
+			hidden: false,
+			chips: ["Private"],
+			canEdit: true,
+			canClose: true,
+			canReopen: false,
+			canDeposit: false,
+			canReturn: false,
+			reason: "",
+		});
+	});
+
+	it("a masked row (a port that cut it) has no button even for the Admin: there is no name to edit", () => {
+		const masked = envelopeRow(
+			record({ hidden: true, name: null, tag: null, kind: null, private: true, mine: false }),
+			TODAY,
+			"admin",
+		);
+		expect(masked).toMatchObject({ canEdit: false, canClose: false, canReopen: false, canDeposit: false });
+		expect(masked.reason).toBe("Only Gomez can change a private envelope.");
+	});
+
+	it("a closed one of hers can be reopened by the Admin, and a weekly one stays locked", () => {
+		const closed = record({
+			id: "x",
+			private: true,
+			mine: false,
+			madeBy: "Morticia",
+			closedOn: d("2026-12-01"),
+		});
+		expect(envelopeRow(closed, TODAY, "admin")).toMatchObject({
+			canEdit: true,
+			canClose: false,
+			canReopen: true,
+		});
+		const weekly = record({ builtIn: true, cadence: "weekly", private: true, mine: false });
+		expect(envelopeRow(weekly, TODAY, "admin")).toMatchObject({ canEdit: false, reason: WEEKLY_LOCKED });
+	});
+
+	it("keeps the maker's own say over Private: the Admin can't switch it on or off", () => {
+		const current = record({ private: true, mine: false, madeBy: "Morticia" });
+		const form = { ...formFromRecord(current), private: false };
+		expect(envelopeFormCheck({ today: TODAY, taken: [], current }, form)).toMatchObject({
+			ok: false,
+			errors: { private: "Only Morticia can change whether this envelope is private." },
+		});
+		expect(envelopeFormCheck({ today: TODAY, taken: [], current }, formFromRecord(current))).toMatchObject({
+			ok: true,
+		});
+	});
+
+	it("a Member never gets a button, not even for the envelope she made", () => {
+		const own = envelopesPage(snapshotOfList("morticia", "member"), "member");
+		for (const row of [...own.open, ...own.closed, ...own.weekly]) {
+			expect(row, row.id).toMatchObject({ canEdit: false, canClose: false, canReopen: false });
+		}
 	});
 });
 
@@ -938,6 +1071,7 @@ describe("a fund on the page (MR-135)", () => {
 			{
 				today: TODAY,
 				viewerId: "morticia",
+				viewerRole: "member",
 				people,
 				facts: [
 					facts({
@@ -963,6 +1097,7 @@ describe("archived envelopes (MR-136)", () => {
 				{
 					today: d(today),
 					viewerId: "gomez",
+					viewerRole: "admin",
 					people,
 					facts: [facts({ id: "done", closedOn: d(closedOn) }), facts({ id: "open" })],
 					taken: [],
@@ -978,6 +1113,7 @@ describe("archived envelopes (MR-136)", () => {
 			{
 				today: d("2027-12-01"),
 				viewerId: "gomez",
+				viewerRole: "admin",
 				people,
 				facts: [facts({ id: "groceries", cadence: "weekly", builtIn: true, closedOn: d("2026-01-06") })],
 				taken: [],

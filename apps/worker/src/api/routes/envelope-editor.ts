@@ -4,8 +4,9 @@
  * Core decides every one (`envelopeFormCheck`, `reopenCheck`) on the Worker's own rows, so the words and the limits are the
  * mock's; `envelope-writes.ts` persists only what passed. A check that doesn't pass is 200 data (`refused`, `blocked`, `stale`,
  * `gone`) and writes nothing. Every write is idempotent on its `requestId`, writes an audit line (who did it) and refuses a save
- * made from an older version of the envelope. Another person's private envelope is theirs alone to change: it answers
- * `blocked`, and its name, tag and id never leave (`privacy.ts`).
+ * made from an older version of the envelope. The Admin changes every envelope, a Member's private one too (so the Admin reads
+ * them all in full, `envelopesPrivacy`); a Member's read still cuts another person's private envelope to an opaque row, and its
+ * name, tag and id never leave (`privacy.ts`).
  */
 
 import {
@@ -15,7 +16,6 @@ import {
 	fundEntryAmount,
 	fundEntryNote,
 	fundMoneyCheck,
-	hiddenEnvelopeWords,
 	isArchived,
 	isEnvelopeLocked,
 	newTypedEntry,
@@ -44,7 +44,12 @@ import { Hono } from "hono";
 import { requireAdmin } from "../auth.ts";
 import type { Db } from "../../db/index.ts";
 import type { AppEnv, Clock, Viewer } from "../env.ts";
-import { envelopesSnapshotFrom, loadEnvelopeVersions, takenTags } from "../envelopes-data.ts";
+import {
+	envelopesPrivacy,
+	envelopesSnapshotFrom,
+	loadEnvelopeVersions,
+	takenTags,
+} from "../envelopes-data.ts";
 import {
 	closeChange,
 	closeUsedUpEnvelopes,
@@ -58,7 +63,6 @@ import {
 } from "../envelope-writes.ts";
 import { fundEntryIdFor, persistFundMoney } from "../fund-writes.ts";
 import { loadHousehold, type Household } from "../load.ts";
-import { privacyFor } from "../privacy.ts";
 import { emptyQuery, idParam, validate } from "../schemas.ts";
 import { replayOf } from "../writes.ts";
 import { smallBody } from "./pages.ts";
@@ -66,7 +70,7 @@ import { smallBody } from "./pages.ts";
 /** Everything a write checks against, read fresh. */
 async function readState(db: Db, clock: Clock, viewer: Viewer) {
 	const [household, versions] = await Promise.all([loadHousehold(db), loadEnvelopeVersions(db)]);
-	const privacy = privacyFor(household, viewer);
+	const privacy = envelopesPrivacy(household, viewer);
 	const snapshot = envelopesSnapshotFrom(household, versions, clock, viewer);
 	return { household, versions, privacy, snapshot };
 }
@@ -74,8 +78,8 @@ async function readState(db: Db, clock: Clock, viewer: Viewer) {
 type State = Awaited<ReturnType<typeof readState>>;
 
 /**
- * The envelope a request names, as this viewer may change it: `gone` when there is none, `blocked` when it is another person's
- * private one, a weekly one or an archived one (closed, and its closing week has passed: MR-136), and `stale` when the history has
+ * The envelope a request names, as this viewer may change it: `gone` when there is none, `blocked` when it is a weekly one or an
+ * archived one (closed, and its closing week has passed: MR-136), and `stale` when the history has
  * moved on since `version` (left out for a write that only adds an entry). Otherwise its record and version.
  */
 function target(
@@ -88,10 +92,6 @@ function target(
 	| { readonly kind: "gone" | "stale" | "blocked"; readonly message: string } {
 	const raw = state.household.envelopes.find((e) => e.id === id);
 	if (raw === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
-	if (state.privacy.hides(id)) {
-		const maker = state.household.people.find((p) => p.id === raw.createdBy)?.name ?? "Someone";
-		return { kind: "blocked", message: hiddenEnvelopeWords(maker) };
-	}
 	if (isArchived(raw, clock.today)) return { kind: "blocked", message: ENVELOPE_ARCHIVED_WORDS };
 	const record = state.snapshot.envelopes.find((e) => e.id === id);
 	if (record === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
