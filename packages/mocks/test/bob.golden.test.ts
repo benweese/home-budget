@@ -368,11 +368,13 @@ describe("explain_low_point (admin)", () => {
 			"Checking today is $1,089.90.",
 			"It's tight. Below zero 2 days from today on. Lowest is −$335.05 on Mon, Dec 14.",
 		]);
-		expect(text).toContain("Money out on Thu, Dec 10: Roof repair, −$700.00.");
+		// An entry is never named by its note: Bob does not read the household's free text.
+		expect(text).toContain("Money out on Thu, Dec 10: A transaction, −$700.00.");
+		expect(text).not.toContain("Roof repair");
 	});
 
-	it("withholds another person's private lines by their note, even from a snapshot that still carries them", () => {
-		// Morticia's private gift is a Private line to Gomez; a tool handed the facts for it withholds it again.
+	it("never carries a line's note, so another person's private one can't reach the model, whatever the snapshot still holds", () => {
+		// Morticia's private gift is a Private line to Gomez; even a snapshot that still carries its note has it left out.
 		const snap = ledgerSnapshot("gomez");
 		const gift = snap.entryFacts.find((f) => f.privateBy === "morticia");
 		expect(gift).toBeDefined();
@@ -454,7 +456,8 @@ describe("explain_low_point (admin)", () => {
 		};
 		const text = say({ tool: "explain_low_point" }, { dashboard: zero }, gomez);
 		expect(text).not.toContain("Zero today");
-		expect(text).toContain("Model Rail Emporium");
+		expect(text).toContain("Money out on Thu, Dec 3: A transaction, −$129.00.");
+		expect(text).not.toContain("Model Rail Emporium");
 	});
 
 	it("says the same when the low day is today", () => {
