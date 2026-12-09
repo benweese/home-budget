@@ -1254,29 +1254,32 @@ interactions.push(
 		),
 	},
 	{
-		name: "envelopes: a fund's Add money form open",
+		name: "envelopes: a fund's money back from savings form open",
 		path: ENVELOPES,
 		forced: true,
-		run: onEnvelopes(press("Add money to Uncle Fester's gift"), (p) =>
-			p.getByRole("heading", { name: "Add money to Uncle Fester's gift" }).waitFor(),
+		run: onEnvelopes(press("Record money back from savings for Uncle Fester's gift"), (p) =>
+			p.getByRole("heading", { name: "Money back from savings for Uncle Fester's gift" }).waitFor(),
 		),
 	},
 	{
-		name: "envelopes: a fund's blank deposit saved (the mistake on its field)",
+		name: "envelopes: a fund's blank money back saved (the mistake on its field)",
 		path: ENVELOPES,
-		run: onEnvelopes(press("Add money to Uncle Fester's gift"), press("Save deposit"), (p) =>
-			p.getByText("Enter an amount in dollars and cents, like 12.50.").waitFor({ timeout: 5_000 }),
+		run: onEnvelopes(
+			press("Record money back from savings for Uncle Fester's gift"),
+			press("Save money back"),
+			(p) => p.getByText("Enter an amount in dollars and cents, like 12.50.").waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
-		name: "envelopes: a fund's deposit saved",
+		name: "envelopes: a fund's money back saved",
 		path: ENVELOPES,
 		forced: true,
 		run: onEnvelopes(
-			press("Add money to Uncle Fester's gift"),
+			press("Record money back from savings for Uncle Fester's gift"),
 			(p) => p.getByLabel("Amount", { exact: true }).fill("40"),
-			press("Save deposit"),
-			(p) => p.getByText("Added money to Uncle Fester's gift.").waitFor({ timeout: 5_000 }),
+			press("Save money back"),
+			(p) =>
+				p.getByText("Recorded money back from savings for Uncle Fester's gift.").waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -1752,12 +1755,12 @@ const ledgerEdits = () => [
 		),
 	},
 	{
-		name: "ledger: edit income (no envelope)",
+		name: "ledger: edit income (only funds listed)",
 		path: LEDGER_MEMBER,
 		run: onLedger(
 			pressEntry("Morticia's commission", "ahead", "2027-01-08"),
 			formTitle(/^Edit transaction: Morticia/),
-			seeText("Income has no envelope."),
+			seeText(/^Only a fund takes money in\./),
 		),
 	},
 	{
@@ -2126,12 +2129,12 @@ interactions.push(
 		),
 	},
 	{
-		name: "ledger: Add income (the envelope is off)",
+		name: "ledger: Add income (only funds listed)",
 		path: LEDGER,
 		run: onLedger(
 			openAdd,
 			(p) => p.getByRole("radio", { name: "Income (money in)" }).check(),
-			(p) => p.getByText("Income has no envelope.").waitFor(),
+			(p) => p.getByText(/^Only a fund takes money in\./).waitFor(),
 		),
 	},
 	{
