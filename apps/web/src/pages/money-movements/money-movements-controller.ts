@@ -89,7 +89,7 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 	const form = signal<MovementFormValues>(BLANK_FORM);
 	const errors = signal<FormErrors>({});
 	const saving = signal(false);
-	/** The row asking "Remove?" before it goes through. */
+	/** The row asking "Remove?" before it goes through (in the form that row's Edit opened). */
 	const confirmingRemove = signal<string | undefined>(undefined);
 	/** The row whose removal is on its way. */
 	const removing = signal<string | undefined>(undefined);
@@ -257,6 +257,8 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 			editing.value = undefined;
 			form.value = BLANK_FORM;
 			errors.value = {};
+			// Remove's question is part of the row's form: it goes when the form does.
+			confirmingRemove.value = undefined;
 		});
 	};
 
@@ -270,6 +272,7 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 			form.value = BLANK_FORM;
 			errors.value = {};
 			notice.value = undefined;
+			confirmingRemove.value = undefined;
 		});
 		moveFocus("form");
 	};

@@ -1682,14 +1682,14 @@ interactions.push(
 		name: "money movements: Remove asks first",
 		path: MOVEMENTS,
 		forced: true,
-		run: onMovements(press("Remove to trust"), (p) =>
+		run: onMovements(press("Edit to trust"), press("Remove to trust"), (p) =>
 			p.getByRole("button", { name: "Yes, remove it" }).waitFor(),
 		),
 	},
 	{
 		name: "money movements: Remove then Yes, remove it",
 		path: MOVEMENTS,
-		run: onMovements(press("Remove to trust"), press("Yes, remove it"), (p) =>
+		run: onMovements(press("Edit to trust"), press("Remove to trust"), press("Yes, remove it"), (p) =>
 			p.getByText("It no longer matches anything.").waitFor({ timeout: 5_000 }),
 		),
 	},

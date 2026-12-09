@@ -242,8 +242,10 @@ const movementsStatesRaw = (): readonly (readonly [string, ComponentChildren])[]
 			notice: { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] },
 		}),
 	],
-	["Money movements: remove asking first", view(LIST, { confirmingRemove: "m-4" })],
-	["Money movements: remove asking first, in the table", view(LIST, { confirmingRemove: "m-4" }, "table")],
+	[
+		"Money movements: the edit form, remove asking first",
+		editor(LIST, { match: "from trust", moneyIn: "trust return" }, "m-4", { confirmingRemove: "m-4" }),
+	],
 	[
 		"Money movements: after removing",
 		view(LIST, { notice: { kind: "removed", title: W.removed("from trust"), lines: [W.removedBody] } }),

@@ -185,6 +185,25 @@ describe("the form", () => {
 		});
 	});
 
+	it("Remove's question belongs to the open form: Add, Cancel and a save that closes the form all take it away", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEdit("movement-5");
+		ctrl.askRemove("movement-5");
+		expect(ctrl.confirmingRemove.value).toBe("movement-5");
+		ctrl.openAdd();
+		expect(ctrl.confirmingRemove.value).toBeUndefined();
+		ctrl.openEdit("movement-5");
+		ctrl.askRemove("movement-5");
+		ctrl.cancel();
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.confirmingRemove.value).toBeUndefined();
+		ctrl.openEdit("movement-5");
+		ctrl.askRemove("movement-5");
+		await ctrl.save();
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.confirmingRemove.value).toBeUndefined();
+	});
+
 	it("opening for a row that isn't there, or before the page has loaded, does nothing", async () => {
 		const { ctrl } = await ready();
 		ctrl.openEdit("movement-nope");

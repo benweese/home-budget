@@ -10,8 +10,12 @@ import { MOVEMENTS_WORDS as W } from "../../src/pages/money-movements/money-move
 import { mount, spokenText, unmountAll } from "./render.tsx";
 
 /** The page as the admin, in a mock state. `wrap` changes what the source does. */
-async function open(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
-	await page.viewport(390, 844);
+async function open(
+	options: MockOptions = {},
+	wrap: (source: DataSource) => DataSource = (s) => s,
+	width = 390,
+) {
+	await page.viewport(width, 844);
 	const mock = createMockDataSource({ as: "admin", ...options });
 	const source = wrap(mock);
 	const root = mount(<MoneyMovementsPage role="admin" source={source} />);
@@ -48,6 +52,11 @@ const chosen = (name: string): HTMLSelectElement => {
 	const el = select(name).element();
 	if (!(el instanceof HTMLSelectElement)) throw new Error(`${name} is not a select`);
 	return el;
+};
+/** Edit opens the row's form, where Remove lives. */
+const editRow = async (match: string): Promise<void> => {
+	await page.getByRole("button", { name: `Edit ${match}`, exact: true }).click();
+	await expect.element(page.getByRole("button", { name: `Remove ${match}`, exact: true })).toBeVisible();
 };
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
 const options = (el: Element): (string | null)[] =>
@@ -132,18 +141,52 @@ test("list: the heading, the intro, the count, and each row in Match order with 
 	expect(rows(root).find((r) => r.textContent.includes("from trust"))?.textContent).not.toContain(
 		"Allowance for",
 	);
-	// How many recent lines it decides is on the row too.
-	expect(rows(root).find((r) => r.textContent.includes("Coffin Cash"))?.textContent).toContain(
-		"Decides 1 of 20 recent lines.",
+	// How many recent lines it decides is in the form Edit opens ("Saved now"), not on the row.
+	expect(rows(root).find((r) => r.textContent.includes("Coffin Cash"))?.textContent).not.toContain(
+		"recent lines",
 	);
 });
 
-test("each row's buttons name the Match, so a list of buttons can be told apart", async () => {
-	await open();
+test("each row has ONE button, Edit, named for its Match; Remove is not on the rows", async () => {
+	const { root } = await open();
 	await ready();
 	await expect.element(page.getByRole("button", { name: "Edit to trust" })).toBeVisible();
-	await expect.element(page.getByRole("button", { name: "Remove to trust" })).toBeVisible();
 	expect(page.getByRole("button", { name: /^Edit / }).elements()).toHaveLength(7);
+	expect(page.getByRole("button", { name: /^Remove / }).elements()).toHaveLength(0);
+	for (const row of rows(root)) expect(row.querySelectorAll("button")).toHaveLength(1);
+});
+
+test("a row is one tidy line pair: the Match with Edit on its line, then the facts, and nothing else for a row that is fine", async () => {
+	const { root } = await open();
+	await ready();
+	const row = rows(root).find((r) => r.querySelector(".hb-row-title")?.textContent === "to trust");
+	expect(row?.children).toHaveLength(2);
+	const head = row?.querySelector(".hb-row-head");
+	expect(head?.querySelector("h3.hb-row-title")?.textContent).toBe("to trust");
+	expect(head?.querySelector("button")?.textContent).toBe("Edit");
+	expect(row?.querySelector(".hb-row-facts")).not.toBeNull();
+	expect(row?.querySelector(".hb-row-chips")).toBeNull();
+	expect(row?.querySelector(".hb-row-actions")).toBeNull();
+	expect(root.querySelector(".hb-rows--dense")).not.toBeNull();
+});
+
+test("Edit sits on the Match's line, at the right edge of the row, at 402px and 320px, with no sideways scroll", async () => {
+	for (const width of [402, 320]) {
+		const { root } = await open({}, (source) => source, width);
+		await ready();
+		const row = rows(root).find((r) => r.querySelector(".hb-row-title")?.textContent === "to trust");
+		const title = row?.querySelector(".hb-row-title")?.getBoundingClientRect();
+		const edit = row?.querySelector("button")?.getBoundingClientRect();
+		expect(title === undefined || edit === undefined).toBe(false);
+		if (title !== undefined && edit !== undefined) {
+			expect(edit.left).toBeGreaterThan(title.left);
+			expect(edit.top).toBeLessThan(title.bottom);
+			expect(edit.width).toBeGreaterThanOrEqual(44);
+			expect(edit.height).toBeGreaterThanOrEqual(44);
+		}
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+		unmountAll();
+	}
 });
 
 test("empty: says there are no money movements yet, what the page is for and has one button", async () => {
@@ -512,6 +555,7 @@ test("Remove asks first, with focus on 'No, keep it'; keeping goes back to Remov
 	const { root, source } = await open();
 	const send = vi.spyOn(source, "removeMovement");
 	await ready();
+	await editRow("to trust");
 	await page.getByRole("button", { name: "Remove to trust" }).click();
 	await expect.element(page.getByRole("group", { name: "Remove to trust?" })).toBeVisible();
 	await expect.element(page.getByText(/Remove "to trust"\? It stops matching lines\./)).toBeVisible();
@@ -525,6 +569,7 @@ test("Remove asks first, with focus on 'No, keep it'; keeping goes back to Remov
 test("'Yes, remove it' archives the row: the list loses it, the status box says it no longer matches anything and takes focus", async () => {
 	const { root, mock } = await open();
 	await ready();
+	await editRow("to trust");
 	await page.getByRole("button", { name: "Remove to trust" }).click();
 	await page.getByRole("button", { name: W.yesRemove }).click();
 	await expect.poll(() => statusBox(root).textContent).toContain("Removed to trust.");
@@ -540,6 +585,7 @@ test("a removal that fails says nothing changed, keeps the row and puts focus ba
 		removeMovement: () => Promise.reject(new Error("down")),
 	}));
 	await ready();
+	await editRow("to trust");
 	await page.getByRole("button", { name: "Remove to trust" }).click();
 	await page.getByRole("button", { name: W.yesRemove }).click();
 	await expect.poll(() => statusBox(root).textContent).toContain(W.problemTitle);
@@ -555,6 +601,7 @@ test("a row that is already gone says so in the server's words, and the list is 
 		removeMovement: () => Promise.resolve({ kind: "gone", message: "Gone words from the server." }),
 	}));
 	await ready();
+	await editRow("to trust");
 	await page.getByRole("button", { name: "Remove to trust" }).click();
 	await page.getByRole("button", { name: W.yesRemove }).click();
 	await expect.poll(() => statusBox(root).textContent).toContain(W.goneTitle);
@@ -673,6 +720,7 @@ const STATES: readonly [string, MockOptions, (root: HTMLElement) => Promise<void
 		"Remove asking",
 		{},
 		async () => {
+			await editRow("to trust");
 			await page.getByRole("button", { name: "Remove to trust" }).click();
 			await expect.element(page.getByRole("button", { name: W.yesRemove })).toBeVisible();
 		},
@@ -933,7 +981,7 @@ test("a search that finds nothing says 'No match' and Clear the search brings ba
 	expect(document.activeElement).toBe(field(W.filterLabel).element());
 });
 
-test("a phone shows the compact two-line row: the Match, then 'In: <side> · Out: <side>', chips and the recent lines", async () => {
+test("a phone shows the compact two-line row: the Match, then 'In: <side> · Out: <side>', and chips and why only for a row that needs fixing", async () => {
 	const { root } = await open({ movements: "problems" });
 	await ready();
 	expect(root.querySelector("table")).toBeNull();
@@ -981,7 +1029,8 @@ test("from 56rem the list is a real table: a caption, column headers, the Match 
 		"Decides 1 of 20 recent lines.",
 	]);
 	await expect.element(page.getByRole("button", { name: "Edit Coffin Cash", exact: true })).toBeVisible();
-	await expect.element(page.getByRole("button", { name: "Remove Coffin Cash", exact: true })).toBeVisible();
+	expect(page.getByRole("button", { name: /^Remove / }).elements()).toHaveLength(0);
+	for (const tr of root.querySelectorAll("tbody tr")) expect(tr.querySelectorAll("button")).toHaveLength(1);
 	expect(root.querySelectorAll("tbody tr")).toHaveLength(7);
 	// Problems read in words and an icon in the table, too.
 	unmountAll();
@@ -1076,17 +1125,23 @@ test("the error summary's links point at their fields (href) and its name says h
 	}
 });
 
-test("from 56rem Remove asks under its row, with focus on 'No, keep it', and the row's own Remove stays for a way back", async () => {
+test("from 56rem Remove is in the panel's form, asks there with focus on 'No, keep it', and Remove is the way back", async () => {
 	const { root } = await wide();
+	expect(page.getByRole("button", { name: /^Remove / }).elements()).toHaveLength(0);
+	await editRow("to trust");
+	const panel = root.querySelector(".hb-panel");
+	expect(panel?.contains(page.getByRole("button", { name: "Remove to trust", exact: true }).element())).toBe(
+		true,
+	);
 	await page.getByRole("button", { name: "Remove to trust", exact: true }).click();
 	await expect.element(page.getByRole("group", { name: "Remove to trust?" })).toBeVisible();
+	expect(panel?.contains(page.getByRole("group", { name: "Remove to trust?" }).element())).toBe(true);
 	expect(document.activeElement).toBe(page.getByRole("button", { name: W.noKeep }).element());
-	expect(root.querySelector(".hb-table-extra")).not.toBeNull();
+	expect(root.querySelector(".hb-table-extra")).toBeNull();
 	await page.getByRole("button", { name: W.noKeep }).click();
 	await expect
 		.poll(() => document.activeElement)
 		.toBe(page.getByRole("button", { name: "Remove to trust", exact: true }).element());
-	expect(root.querySelector(".hb-table-extra")).toBeNull();
 });
 
 test("the form follows the width: an open form moves under the toolbar on a phone and keeps what was typed; focus follows it", async () => {
@@ -1106,8 +1161,9 @@ test("the form follows the width: an open form moves under the toolbar on a phon
 	expect(typed(W.matchLabel).value).toBe("Weekly treat");
 });
 
-test("when the width crosses 56rem, focus on a row's 'No, keep it' follows the question to the other layout", async () => {
+test("when the width crosses 56rem, focus on 'No, keep it' follows the question to the other layout", async () => {
 	const { root } = await wide();
+	await editRow("to trust");
 	await page.getByRole("button", { name: "Remove to trust", exact: true }).click();
 	await expect.element(page.getByRole("group", { name: "Remove to trust?" })).toBeVisible();
 	expect(document.activeElement).toBe(page.getByRole("button", { name: W.noKeep }).element());
@@ -1116,11 +1172,69 @@ test("when the width crosses 56rem, focus on a row's 'No, keep it' follows the q
 	await expect
 		.poll(() => document.activeElement)
 		.toBe(page.getByRole("button", { name: W.noKeep }).element());
+	// The question is still the open row's, in the form in the page.
+	expect(root.querySelector(".mov-list-card > .mov-editor .mov-confirm")).not.toBeNull();
 	await page.viewport(1280, 900);
 	await expect.poll(() => root.querySelector(".hb-table")).not.toBeNull();
 	await expect
 		.poll(() => document.activeElement)
 		.toBe(page.getByRole("button", { name: W.noKeep }).element());
+});
+
+test("Cancel closes the form and its Remove question with it: the next time the form opens, Remove is asked afresh", async () => {
+	const { root, source } = await open();
+	const send = vi.spyOn(source, "removeMovement");
+	await ready();
+	await editRow("to trust");
+	await page.getByRole("button", { name: "Remove to trust", exact: true }).click();
+	await expect.element(page.getByRole("group", { name: "Remove to trust?" })).toBeVisible();
+	await page.getByRole("button", { name: W.cancel }).click();
+	expect(root.querySelector(".mov-confirm")).toBeNull();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("button", { name: "Edit to trust", exact: true }).element());
+	await editRow("to trust");
+	expect(root.querySelector(".mov-confirm")).toBeNull();
+	expect(send).not.toHaveBeenCalled();
+});
+
+test("Add and another row's Edit leave no Remove question behind, and a new row's form has no Remove", async () => {
+	const { root } = await open();
+	await ready();
+	await editRow("to trust");
+	await page.getByRole("button", { name: "Remove to trust", exact: true }).click();
+	await expect.element(page.getByRole("group", { name: "Remove to trust?" })).toBeVisible();
+	await addButton().click();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.formAddHeading })).toBeVisible();
+	expect(root.querySelector(".mov-confirm")).toBeNull();
+	expect(page.getByRole("button", { name: /^Remove / }).elements()).toHaveLength(0);
+	await page.getByRole("button", { name: "Edit Coffin Cash", exact: true }).click();
+	await expect.element(page.getByRole("button", { name: "Remove Coffin Cash", exact: true })).toBeVisible();
+	expect(page.getByRole("button", { name: /^Remove / }).elements()).toHaveLength(1);
+});
+
+test("a real 200% and 300% zoom (the window gets narrower): the rows stay readable, Edit is whole and the page never scrolls sideways", async () => {
+	// A text zoom of 200% / 300% on a 402px phone, and 200% on a 320px one, is a window about this many CSS px wide.
+	for (const width of [201, 160, 134]) {
+		const { root } = await open({ movements: "problems" }, (source) => source, width);
+		await ready();
+		for (const row of rows(root)) {
+			const edit = row.querySelector("button")?.getBoundingClientRect();
+			expect(edit === undefined, `${String(width)}px: a row has its Edit`).toBe(false);
+			if (edit !== undefined) {
+				expect(edit.left, `${String(width)}px: Edit starts inside the window`).toBeGreaterThanOrEqual(0);
+				expect(edit.right, `${String(width)}px: Edit ends inside the window`).toBeLessThanOrEqual(width);
+				expect(edit.height).toBeGreaterThanOrEqual(44);
+			}
+		}
+		expect(document.documentElement.scrollWidth, `${String(width)}px`).toBeLessThanOrEqual(width);
+		await page.getByRole("button", { name: "Edit Graveside", exact: true }).click();
+		await flush();
+		expect(document.documentElement.scrollWidth, `${String(width)}px with the form`).toBeLessThanOrEqual(
+			width,
+		);
+		unmountAll();
+	}
 });
 
 test("when the width crosses 56rem and focus was on a row's Edit, it follows the button to the other layout", async () => {

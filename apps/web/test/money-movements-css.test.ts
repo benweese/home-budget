@@ -26,6 +26,12 @@ describe("the Money movements page sheet", () => {
 		expect(css).not.toMatch(/@media[^{]*\{\s*\.mov-editor/);
 	});
 
+	it("sets Remove under the form with a rule above it, and the question has its own rule above, not a bar beside", () => {
+		expect(body(".mov-remove")).toContain("border-top: 1px solid var(--hb-color-divider)");
+		expect(body(".mov-confirm")).toContain("border-top: 4px solid var(--hb-color-tight)");
+		expect(body(".mov-confirm")).not.toMatch(/border-left|border-inline-start/);
+	});
+
 	it("has no shadow and no animation", () => {
 		expect(css).not.toMatch(/box-shadow|transition|animation/);
 	});
