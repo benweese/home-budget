@@ -3,6 +3,7 @@ import {
 	EMPTY_DAY_WORDS,
 	ledgerBalance,
 	ledgerDangerJump,
+	LEDGER_BOTTOM_NAV_WORDS,
 	ledgerView,
 	PRIVATE_DESCRIPTION,
 	redactLedgerFor,
@@ -1211,6 +1212,21 @@ describe("navigation", () => {
 		expect(v.nav.nextWeek).toEqual({ label: "Next week", focusDate: "2026-12-08", available: true });
 		expect(v.nav.dayBefore).toEqual({ label: "Yesterday", focusDate: "2026-12-02", available: true });
 		expect(v.nav.dayAfter).toEqual({ label: "Tomorrow", focusDate: "2026-12-04", available: true });
+	});
+
+	it("has fixed words for the second pair of buttons under the days, one that moves a day and one the five on show", () => {
+		expect(LEDGER_BOTTOM_NAV_WORDS).toEqual({
+			previousDay: "Previous day",
+			nextDay: "Next day",
+			previousDays: "Previous 5 days",
+			nextDays: "Next 5 days",
+		});
+		// None of them repeats a word the top bar's buttons carry, so a name finds one button.
+		const top = [v.nav.lastWeek, v.nav.nextWeek, v.nav.dayBefore, v.nav.dayAfter, v.nav.today].map(
+			(b) => b.label,
+		);
+		for (const words of Object.values(LEDGER_BOTTOM_NAV_WORDS))
+			for (const label of top) expect(words.includes(label)).toBe(false);
 	});
 
 	it("says Day before and Day after away from today, and Today comes back", () => {

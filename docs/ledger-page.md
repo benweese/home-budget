@@ -23,6 +23,7 @@ leaves it (see "What the server keeps" below).
 5. **Add a transaction**, when it is open (below).
 6. **The day buttons** and **Pick a day**.
 7. **The days.**
+8. **The day buttons again, under the days**, so you can keep paging without going back up (see "Moving around").
 
 ## The days
 
@@ -48,6 +49,13 @@ A **locked day** (every transaction Posted and confirmed by the bank) takes noth
   week / Back to today** on a wide screen. A button that cannot go anywhere says why. Moving puts focus on the day's
   heading and says the day and its balance.
 - **Pick a day** is a date field with a **Show this day** button. Typing does not move anything until you press it.
+- **Under the days, a second pair**: a left arrow with **Previous day** and a right arrow with **Next day** (on a wide
+  screen **Previous 5 days** and **Next 5 days**, which do what Last week and Next week do). They are the same
+  moves as the top buttons, with the same reason when you are at the start or the end of the ledger, so you can page days
+  from the bottom of a phone without scrolling back up. Each is 44px or taller, has its words as its name (the arrow is
+  only a picture), and sits in two equal columns that stack at large text. After you press one, focus stays on that button
+  (it does not jump to the top), the page is moved so the button stays where your finger was even if the new day is
+  taller or shorter, and the same live region says the day and its balance.
 
 ## Add a transaction
 

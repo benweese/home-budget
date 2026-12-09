@@ -16,7 +16,7 @@ import { Button } from "../../components/Button.tsx";
 import { AddTransaction, type AddTransactionActions, type AddTransactionUi } from "./AddTransaction.tsx";
 import { DayColumn } from "./DayColumn.tsx";
 import { EditTransaction, type EditTransactionActions, type EditTransactionUi } from "./EditTransaction.tsx";
-import { LedgerNav } from "./LedgerNav.tsx";
+import { LedgerBottomNav, LedgerNav } from "./LedgerNav.tsx";
 import type { EditFocus } from "./ledger-controller.ts";
 import { ActionsCard, CheckingCard, EnvelopesCard } from "./LedgerTop.tsx";
 
@@ -114,7 +114,7 @@ export function ReorderSwitch({ on, onToggle }: { on: boolean; onToggle: () => v
 
 /**
  * The page once it has loaded: the stale banner, "Checking today", the Danger zone and Add buttons, the envelopes, the
- * "Add a transaction" form when it is open, the day buttons and the days. A phone shows one day and a wide screen five (CSS
+ * "Add a transaction" form when it is open, the day buttons, the days and a second pair of day buttons under them. A phone shows one day and a wide screen five (CSS
  * chooses, in rem, so large text drops to one). Pure: it holds no state of its own beyond moving focus.
  */
 export function LedgerReady({ view, form, editForm, adminName, ui, actions }: LedgerViewProps) {
@@ -126,8 +126,23 @@ export function LedgerReady({ view, form, editForm, adminName, ui, actions }: Le
 	const findButton = useRef<HTMLButtonElement>(null);
 	const find = view.viewer.isAdmin ? actions.find : undefined;
 	const root = useRef<HTMLDivElement>(null);
+	// A press of the buttons under the days: where the button was on the screen, so it can stay there.
+	const fromBottom = useRef<{ readonly button: HTMLButtonElement; readonly top: number } | undefined>(
+		undefined,
+	);
 	useLayoutEffect(() => {
-		if (ui.moved > 0) root.current?.querySelector<HTMLElement>("[data-ledger-focus]")?.focus();
+		if (ui.moved === 0) return;
+		const pressed = fromBottom.current;
+		fromBottom.current = undefined;
+		if (pressed?.button.isConnected === true) {
+			// The top bar moves focus to the new day's heading. A press at the bottom keeps it on the button (the live region
+			// says the day), and the page is moved so the button stays under the finger, whatever the new day's height.
+			pressed.button.focus({ preventScroll: true });
+			const drift = pressed.button.getBoundingClientRect().top - pressed.top;
+			if (drift !== 0) window.scrollBy({ top: drift, behavior: "instant" });
+			return;
+		}
+		root.current?.querySelector<HTMLElement>("[data-ledger-focus]")?.focus();
 	}, [ui.moved]);
 	const focus = ui.editFocus;
 	useLayoutEffect(() => {
@@ -249,6 +264,17 @@ export function LedgerReady({ view, form, editForm, adminName, ui, actions }: Le
 					/>
 				))}
 			</div>
+			<LedgerBottomNav
+				view={view}
+				onGo={(date, pressed) => {
+					if (pressed !== null)
+						fromBottom.current = {
+							button: pressed,
+							top: pressed.getBoundingClientRect().top,
+						};
+					actions.go(date);
+				}}
+			/>
 			<div class="visually-hidden ledger-live" role="status">
 				{ui.announcement}
 			</div>

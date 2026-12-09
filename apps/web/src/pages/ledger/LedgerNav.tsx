@@ -1,5 +1,5 @@
-import type { LedgerNavButton, LedgerView } from "@home-budget/core";
-import { useId, useState } from "preact/hooks";
+import { LEDGER_BOTTOM_NAV_WORDS, type LedgerNavButton, type LedgerView } from "@home-budget/core";
+import { useId, useRef, useState } from "preact/hooks";
 import { Button } from "../../components/Button.tsx";
 import { DateField } from "../../components/DateField.tsx";
 import { Icon } from "../../components/Icon.tsx";
@@ -150,6 +150,65 @@ export function LedgerNav({ view, onGo, onPick, onType, pickError }: LedgerNavPr
 				/>
 			</div>
 			<PickDay key={nav.pick.value} view={view} onPick={onPick} onType={onType} pickError={pickError} />
+		</div>
+	);
+}
+
+export interface LedgerBottomNavProps {
+	view: LedgerView;
+	/** Given the day and the button pressed, so the page can leave focus on it instead of moving it to the day's heading. */
+	onGo: (date: IsoDate, pressed: HTMLButtonElement | null) => void;
+}
+
+/**
+ * The second pair of day buttons, under the days, so a phone can page days without going back to the top: an arrow and
+ * "Previous day" / "Next day" (the same buttons as the top bar's Day before / Day after, with fixed words so each name
+ * finds one button). A wide screen has "Previous 5 days" / "Next 5 days" (the top bar's Last week / Next week). Both are in
+ * the page and CSS shows one (the other is `display: none`). An end of the ledger makes its button unavailable, with the
+ * reason beside it, as at the top. No money or date maths: core's buttons are used as they are, only the words differ.
+ */
+export function LedgerBottomNav({ view, onGo: go }: LedgerBottomNavProps) {
+	const { nav } = view;
+	// The button pressed, noted as the press starts (before the button's own handler runs), so the page can leave focus on it.
+	const pressed = useRef<HTMLButtonElement | null>(null);
+	const onGo = (date: IsoDate): void => {
+		go(date, pressed.current);
+	};
+	return (
+		<div
+			class="ledger-bottom-nav"
+			onClickCapture={(event) => {
+				pressed.current = event.target instanceof Element ? event.target.closest("button") : null;
+			}}
+		>
+			<div class="ledger-bottom-day">
+				<NavButton
+					button={nav.dayBefore}
+					label={LEDGER_BOTTOM_NAV_WORDS.previousDay}
+					icon={{ name: "left", side: "before" }}
+					onGo={onGo}
+				/>
+				<NavButton
+					button={nav.dayAfter}
+					label={LEDGER_BOTTOM_NAV_WORDS.nextDay}
+					icon={{ name: "right", side: "after" }}
+					onGo={onGo}
+				/>
+			</div>
+			<div class="ledger-bottom-week">
+				<NavButton
+					button={nav.lastWeek}
+					label={LEDGER_BOTTOM_NAV_WORDS.previousDays}
+					icon={{ name: "left", side: "before" }}
+					onGo={onGo}
+				/>
+				<NavButton
+					button={nav.nextWeek}
+					label={LEDGER_BOTTOM_NAV_WORDS.nextDays}
+					icon={{ name: "right", side: "after" }}
+					onGo={onGo}
+				/>
+			</div>
 		</div>
 	);
 }

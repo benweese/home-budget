@@ -873,6 +873,7 @@ export {
 	type LedgerNav,
 	type LedgerNavButton,
 	type LedgerView,
+	LEDGER_BOTTOM_NAV_WORDS,
 } from "./ledger-view.ts";
 export {
 	INCOME_ENVELOPE_HINT,
