@@ -104,3 +104,25 @@ describe("the Lynx Ledger phone bar", () => {
 		expect(rules(css, ".ledger-lowest-part")).toContain("white-space: nowrap");
 	});
 });
+
+// The arrows under the days (the real measurements are in `components/LedgerBottomNav.test.tsx`).
+describe("the Lynx Ledger arrows under the days", () => {
+	it("are two equal columns, and only one pair (day or week) is drawn at a time", () => {
+		for (const pair of [".ledger-bottom-narrow", ".ledger-bottom-wide"]) {
+			expect(rules(css, pair)).toContain("grid-template-columns: repeat(2, minmax(0, 1fr))");
+		}
+		expect(rules(css, ".ledger-bottom-wide")).toContain("display: none");
+		expect(rules(wide, ".ledger-bottom-narrow")).toContain("display: none");
+		expect(rules(wide, ".ledger-bottom-wide")).toContain("display: grid");
+	});
+
+	it("stack when the bar itself is too narrow, asked in rem of the bar (so large text and zoom count, unlike a media query)", () => {
+		expect(rules(css, ".ledger-nav-bottom")).toContain("container: ledger-nav-bottom / inline-size");
+		const query = /@container ledger-nav-bottom \(max-width: ([\d.]+)rem\)\s*\{([\s\S]*?\})\s*\}/.exec(css);
+		expect(query).not.toBeNull();
+		// A container can't restyle itself: the query changes the pairs INSIDE the container.
+		expect(query?.[2]).toContain(".ledger-bottom-narrow");
+		expect(query?.[2]).toContain(".ledger-bottom-wide");
+		expect(query?.[2]).toContain("grid-template-columns: minmax(0, 1fr)");
+	});
+});

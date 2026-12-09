@@ -201,6 +201,36 @@ test("Tomorrow moves to Fri Dec 4, focus goes to its heading and the live region
 	expect(status(root)).toContain("$3,132.55");
 });
 
+test("the arrows under the days move a day the same way as the top ones, and focus goes to the heading", async () => {
+	const { root } = await open();
+	await userEvent.click(page.getByRole("button", { name: "Later day" }));
+	await vi.waitFor(() => {
+		expect(document.activeElement?.tagName).toBe("H2");
+	});
+	expect(document.activeElement?.textContent).toContain("Fri Dec 4");
+	expect(shownDays(root)).toEqual(["Fri Dec 4"]);
+	expect(status(root)).toContain("$3,132.55");
+	await userEvent.click(page.getByRole("button", { name: "Earlier day" }));
+	await vi.waitFor(() => {
+		expect(shownDays(root)).toEqual(["Thu Dec 3"]);
+	});
+	// Each name is on the page once, so a button can be found by its words; the week pair is not drawn on a phone.
+	expect(page.getByRole("button", { name: "Later day" }).elements()).toHaveLength(1);
+	expect(page.getByRole("button", { name: "Later week" }).elements()).toHaveLength(0);
+});
+
+test("the arrows under the days are not buttons that do nothing: at the end of the ledger they say why, in words only", async () => {
+	await open();
+	for (let step = 0; step < 200; step += 1) {
+		const earlier = page.getByRole("button", { name: "Earlier day" });
+		if (earlier.element().getAttribute("aria-disabled") === "true") break;
+		await userEvent.click(earlier);
+	}
+	const earlier = page.getByRole("button", { name: "Earlier day" });
+	await expect.element(earlier).toHaveAttribute("aria-disabled", "true");
+	await expect.element(earlier).toHaveAccessibleDescription(/\S/);
+});
+
 test("Today says why it does nothing when you are already on today (aria-disabled, with its reason)", async () => {
 	await open();
 	const today = page.getByRole("button", { name: "Today" });

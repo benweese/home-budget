@@ -16,7 +16,7 @@ import { Button } from "../../components/Button.tsx";
 import { AddTransaction, type AddTransactionActions, type AddTransactionUi } from "./AddTransaction.tsx";
 import { DayColumn } from "./DayColumn.tsx";
 import { EditTransaction, type EditTransactionActions, type EditTransactionUi } from "./EditTransaction.tsx";
-import { LedgerNav } from "./LedgerNav.tsx";
+import { LedgerNav, LedgerNavBottom } from "./LedgerNav.tsx";
 import type { EditFocus } from "./ledger-controller.ts";
 import { ActionsCard, CheckingCard, EnvelopesCard } from "./LedgerTop.tsx";
 
@@ -249,6 +249,7 @@ export function LedgerReady({ view, form, editForm, adminName, ui, actions }: Le
 					/>
 				))}
 			</div>
+			<LedgerNavBottom view={view} onGo={actions.go} />
 			<div class="visually-hidden ledger-live" role="status">
 				{ui.announcement}
 			</div>

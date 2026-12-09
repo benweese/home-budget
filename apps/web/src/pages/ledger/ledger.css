@@ -285,6 +285,45 @@
 		grid-template-columns: minmax(0, 1fr);
 	}
 }
+/* The two arrows under the days: a week on a wide screen, a day on a phone, one pair shown at a time. Two equal columns,
+   so neither can drop under the other; each button's words wrap inside it. */
+.ledger-nav-bottom {
+	margin-block-start: var(--hb-space-3);
+	container: ledger-nav-bottom / inline-size;
+}
+.ledger-bottom-wide {
+	display: none;
+}
+.ledger-bottom-narrow,
+.ledger-bottom-wide {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--hb-space-2) var(--hb-space-3);
+	align-items: stretch;
+}
+.ledger-bottom-narrow {
+	display: grid;
+}
+.ledger-nav-bottom .hb-button-wrap {
+	display: flex;
+	align-items: stretch;
+	min-width: 0;
+}
+.ledger-nav-bottom .hb-button {
+	flex: 1 1 auto;
+	padding-inline: var(--hb-space-1);
+	text-align: center;
+	justify-content: center;
+	overflow-wrap: break-word;
+}
+/* Too narrow for two buttons side by side (large text or zoom on a small screen): stack them, one full-width button each,
+   rather than break their words. Asked of the bar itself in rem, which follows the page's text size (a media query's rem
+   does not). A container can't restyle itself, so the query changes the pair inside it. */
+@container ledger-nav-bottom (max-width: 16rem) {
+	.ledger-bottom-narrow,
+	.ledger-bottom-wide {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
 .ledger-range {
 	margin: 0;
 	font-weight: 700;
@@ -365,6 +404,12 @@
 	}
 	.ledger-nav-narrow {
 		display: none;
+	}
+	.ledger-bottom-narrow {
+		display: none;
+	}
+	.ledger-bottom-wide {
+		display: grid;
 	}
 	.ledger-pick {
 		flex-wrap: nowrap;
