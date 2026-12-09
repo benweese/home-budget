@@ -1410,11 +1410,13 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				<section class="gallery-section" aria-labelledby="g-cards">
 					<h2 id="g-cards">Cards page states</h2>
 					<p>
-						The list (with rows that need fixing, ended cards shown, a filter, none shown and none at all),
-						the add and change form (nothing typed, every field wrong, ready, with its heads-up), a save on
-						its way, after saving, a refusal, the End box (a card in use, one with a last day, a day that
-						isn't allowed), after ending, Remove asking first, after removing, a card that changed, a call
-						that failed, a list that may be out of date, every answer of the look-up, loading and an error.
+						The list as compact rows and as a table (with rows that need fixing, ended cards shown, a filter,
+						Show with nothing to show, none shown and none at all), the add and change form (nothing typed,
+						every field wrong, ready, with its heads-up and its End or remove section, beside the table), a
+						save on its way, after saving, a refusal, the End box in the form (a card in use, one with a last
+						day, a day that isn't allowed), after ending, Remove asking first, after removing, a card that
+						changed, a call that failed, a list that may be out of date, every answer of the look-up, loading
+						and an error.
 					</p>
 					{cardsStates().map(([title, node]) => (
 						<State key={title} title={title}>
@@ -1470,12 +1472,13 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				<section class="gallery-section" aria-labelledby="g-envelopes-page">
 					<h2 id="g-envelopes-page">Envelopes page states</h2>
 					<p>
-						The list (open, closed and the weekly envelopes, every status, and the other person's private
-						envelope with only its amount, spent and left), the add and edit form (nothing typed, filled in, a
-						fund, every field wrong, a tag that is taken, a save on its way, a total under what is spent, a
-						closed envelope, someone else's shared envelope), after adding, saving, closing and reopening, a
-						refusal, an envelope that changed first, one already gone, one that is not yours to change, Close
-						asking first, a call that failed, a list that may be out of date, loading and an error.
+						The list (open, closed and the weekly envelopes, every status; a Member's view of it, with no
+						buttons and the Admin's private envelope with only its amount, spent and left), the add and edit
+						form (nothing typed, filled in, a fund, every field wrong, a tag that is taken, a save on its way,
+						a total under what is spent, a closed envelope, a private envelope a Member made), after adding,
+						saving, closing and reopening, a refusal, an envelope that changed first, one already gone, one
+						that can't be changed, Close asking first, a call that failed, a list that may be out of date,
+						loading and an error.
 					</p>
 					{envelopeEditorStates().map(([title, node]) => (
 						<State key={title} title={title}>

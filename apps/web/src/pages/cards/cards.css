@@ -1,4 +1,6 @@
-/* The Cards page (admin). One column in reading order on a phone;.
+/* The Cards page (admin): the list first, "Look up whose a bank line is" under it. One column in reading order on a phone, where an
+   open form takes the whole screen in place of the list; from 56rem the list is a table and the form sits beside it or under it
+   (the shared list kit, components/list-kit.css, draws the table, the compact rows, the toolbar and the panel).
    Colours, sizes and spacing come from the tokens; no animation; no inline styles (the CSP). */
 
 .crd {
@@ -20,7 +22,7 @@
 	gap: var(--hb-space-4);
 	align-content: start;
 	width: 100%;
-	max-width: 64rem;
+	max-width: 80rem;
 }
 .crd-body > * {
 	min-width: 0;
@@ -33,6 +35,29 @@
 }
 .crd-muted {
 	margin: 0;
+}
+
+/* The list, its intro and the look-up under it. Hidden (not removed) while a phone's form covers it, so Find and the look-up keep what was typed. */
+.crd-main {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+}
+.crd-main[hidden] {
+	display: none;
+}
+.crd-main > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+/* A rule above and below, not a box: at the largest text the box's side padding left a few words per line (the a11y check's five-character rule). */
+.crd-cover {
+	min-width: 0;
+	padding-inline: 0;
+	border-inline: 0;
+	border-radius: 0;
 }
 
 /* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
@@ -65,67 +90,106 @@
 	min-width: 0;
 	box-sizing: border-box;
 }
-.crd-count {
-	display: flex;
-	flex-wrap: wrap;
-	column-gap: var(--hb-space-3);
-	font-weight: 700;
-}
-.crd-problem-count {
-	display: inline-flex;
-	align-items: baseline;
-	gap: var(--hb-space-1);
-}
-.crd-toolbar {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-2);
-	align-items: start;
-}
-.crd-toolbar .hb-field {
-	min-width: 0;
-}
 .crd-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--hb-space-2);
 }
-@media (min-width: 40rem) {
-	.crd-toolbar {
-		grid-template-columns: minmax(0, 1fr) auto;
-	}
-}
 
-/* The list: stacked cards at every width, so a phone never needs sideways scrolling. */
-.crd-list {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-3);
+/* Table cells and compact rows (the kit draws the frame) */
+.crd-card {
+	display: block;
+	overflow-wrap: anywhere;
 }
-.crd-row {
+.crd-status {
+	display: block;
+}
+.crd-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1) var(--hb-space-2);
+	margin-top: var(--hb-space-1);
+}
+.crd-problems {
+	margin: var(--hb-space-1) 0 0;
+	padding-inline-start: var(--hb-space-4);
+	font-weight: 400;
+}
+.crd-confirm {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-2);
-	padding: var(--hb-space-3);
-	border: 1px solid var(--hb-color-border);
-	border-radius: var(--hb-radius-control);
-	background: var(--hb-color-surface-raised);
+	justify-items: start;
+	/* A rule above, not a bar beside: at the largest text a bar and its padding leave the words too narrow a column. */
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+}
+.crd-confirm > * {
+	margin: 0;
+}
+
+/* The form, and End and Remove under it: one column (in the page on a phone, in the panel from 56rem). */
+.crd-editor {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
 	min-width: 0;
 }
-.crd-row > * {
+/* What the row says now: a fold, shut until asked for. */
+.crd-saved summary {
+	min-height: var(--hb-target-min);
+	padding-block: var(--hb-space-3);
+	cursor: pointer;
+	font-weight: 700;
+}
+.crd-saved[open] summary {
+	margin-bottom: var(--hb-space-2);
+}
+.crd-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	justify-items: start;
+	min-width: 0;
+}
+.crd-form > * {
 	margin: 0;
 	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
 }
-.crd-row-title {
-	overflow-wrap: anywhere;
+.crd-form > div[data-crd-focus],
+.crd-form > .hb-error-summary,
+.crd-form > .crd-saved,
+.crd-form .hb-field {
+	width: 100%;
 }
-.crd-term {
-	font-weight: 400;
-	color: var(--hb-color-text-muted);
+/* End and Remove, under the form (they are not part of Save). A rule above, like the questions they open. */
+.crd-more {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+	min-width: 0;
+	padding-top: var(--hb-space-3);
+	border-top: 2px solid var(--hb-color-border);
 }
+.crd-more > * {
+	margin: 0;
+	min-width: 0;
+	max-width: 100%;
+}
+.crd-more .crd-confirm,
+.crd-more .crd-end {
+	width: 100%;
+}
+.crd-end {
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+	min-width: 0;
+}
+
+/* Look up whose a bank line is */
 .crd-facts {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -149,72 +213,6 @@
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 }
-.crd-problems {
-	border-top: 4px solid var(--hb-color-tight);
-	padding-top: var(--hb-space-2);
-}
-.crd-problems-title {
-	display: flex;
-	align-items: baseline;
-	gap: var(--hb-space-1);
-	margin: 0;
-	font-weight: 700;
-}
-.crd-problems ul {
-	margin: var(--hb-space-1) 0 0;
-	padding-inline-start: var(--hb-space-4);
-}
-.crd-confirm {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-2);
-	justify-items: start;
-	/* A rule above, not a bar beside: at the largest text a bar and its padding leave the words too narrow a column. */
-	border-top: 4px solid var(--hb-color-tight);
-	padding-top: var(--hb-space-2);
-}
-.crd-confirm > * {
-	margin: 0;
-}
-.crd-empty {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-2);
-	justify-items: start;
-}
-.crd-empty > * {
-	margin: 0;
-}
-
-/* The form, and the End box */
-.crd-editor {
-	/* A rule above and below, not a box: at the largest text a box and its padding, inside a card, leave the words too narrow a column. */
-	padding-block: var(--hb-space-3);
-	border-block: 2px solid var(--hb-color-border);
-}
-.crd-end {
-	border-top: 4px solid var(--hb-color-tight);
-	padding-top: var(--hb-space-2);
-	min-width: 0;
-}
-.crd-form {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-3);
-	justify-items: start;
-	min-width: 0;
-}
-.crd-form > * {
-	margin: 0;
-	min-width: 0;
-	max-width: 100%;
-	box-sizing: border-box;
-}
-.crd-form > div[data-crd-focus],
-.crd-form .hb-field {
-	width: 100%;
-}
-/* Look up whose a bank line is */
 .crd-look-result:empty {
 	display: block;
 	height: 0;

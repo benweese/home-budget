@@ -68,6 +68,10 @@ describe("the page's words", () => {
 		expect(CARDS_WORDS.ending.startsWith("Ending")).toBe(true);
 	});
 
+	it("the End / Remove hint says they leave the form, so a change is saved first", () => {
+		expect(CARDS_WORDS.moreHint).toContain("save any change first");
+	});
+
 	it("says plainly that a removal keeps the row and the placed entries, and that the look-up keeps nothing", () => {
 		const question = CARDS_WORDS.removeQuestion("Card ending 1031");
 		expect(question).toContain("kept in the history, not deleted");
