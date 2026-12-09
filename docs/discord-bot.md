@@ -103,11 +103,11 @@ for it and the server is private.
 **What it says** (a section with nothing to say is left out; with nothing at all but the balance, that line alone):
 
 - The checking balance today and when the bank last updated.
-- The app's own stale line, when the dashboard would show it to a Member: "Numbers may be out of date — ask <the Admin's name>."
+- The app's own stale line, when the dashboard would show it to a Member: "Numbers may be out of date — ask" followed by the admin's name.
 - "Heads up", when the forecast dips under the cushion: the app's own sentence, and the lowest day.
 - The bills, paychecks and set-asides due **today and in the next three days**, with their names and amounts (a recurring item, or an
   entry still marked Planned; a charge that already happened isn't "due"). A planned item whose day has already passed is not
-  passed off as today's: it reads "overdue: <name> (was due <date>)", with its own date, at the top of the list.
+  passed off as today's: it reads `overdue: NAME (was due DATE)`, with its own date, at the top of the list.
 - The envelopes that are over their amount.
 - The funds that owe checking.
 
