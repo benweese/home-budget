@@ -26,14 +26,14 @@ const env = (over: Partial<Bindings> = {}): Bindings => ({
 });
 
 /** Runs one interaction with a fake Bob; returns the reply and what was kept alive for afterward. */
-function run(
+async function run(
 	payload: unknown,
 	over: Partial<Bindings> = {},
 	ask = vi.fn<Ask>(() => Promise.resolve("An answer.")),
 ) {
 	const kept: Promise<void>[] = [];
 	const parsed = interactionSchema.parse(payload);
-	const response = respondToInteraction(
+	const response = await respondToInteraction(
 		env(over),
 		parsed,
 		NOW,
@@ -91,13 +91,13 @@ describe("the commands and their definitions match one to one", () => {
 });
 
 describe("respondToInteraction", () => {
-	test("a PING is a PONG, before any server check", () => {
-		expect(run({ type: 1 }, { DISCORD_GUILD_ID: undefined }).response).toEqual({ type: 1 });
+	test("a PING is a PONG, before any server check", async () => {
+		expect((await run({ type: 1 }, { DISCORD_GUILD_ID: undefined })).response).toEqual({ type: 1 });
 	});
 
-	test("anything that isn't a slash command is turned away privately", () => {
+	test("anything that isn't a slash command is turned away privately", async () => {
 		for (const type of [3, 4, 5]) {
-			expect(run({ type, guild_id: GUILD_ID }).response).toEqual({
+			expect((await run({ type, guild_id: GUILD_ID })).response).toEqual({
 				type: 4,
 				data: { content: NOT_A_COMMAND, flags: 64, allowed_mentions: { parse: [] } },
 			});
@@ -119,8 +119,8 @@ describe("respondToInteraction", () => {
 			command("bob", { question: "hi" }, "household"),
 			{ DISCORD_GUILD_ID: "household" },
 		],
-	])("%s: the one private line, and Bob is never asked", (_name, payload, over) => {
-		const { response, ask, settle } = run(payload, over);
+	])("%s: the one private line, and Bob is never asked", async (_name, payload, over) => {
+		const { response, ask, settle } = await run(payload, over);
 		expect(response).toEqual({
 			type: 4,
 			data: { content: WRONG_SERVER, flags: 64, allowed_mentions: { parse: [] } },
@@ -129,14 +129,14 @@ describe("respondToInteraction", () => {
 		return settle();
 	});
 
-	test("the same server id with a different value is another server", () => {
+	test("the same server id with a different value is another server", async () => {
 		const other = `${GUILD_ID.slice(0, -1)}9`;
-		expect(run(command("help", undefined, other)).response.data?.content).toBe(WRONG_SERVER);
+		expect((await run(command("help", undefined, other))).response.data?.content).toBe(WRONG_SERVER);
 	});
 
-	test("an unknown or missing command name", () => {
+	test("an unknown or missing command name", async () => {
 		for (const payload of [command("nope"), command(""), { type: 2, guild_id: GUILD_ID }]) {
-			expect(run(payload).response.data).toEqual({
+			expect((await run(payload)).response.data).toEqual({
 				content: UNKNOWN_COMMAND,
 				flags: 64,
 				allowed_mentions: { parse: [] },
@@ -144,8 +144,8 @@ describe("respondToInteraction", () => {
 		}
 	});
 
-	test("/help answers now, publicly, with no pings", () => {
-		const { response } = run(command("help"));
+	test("/help answers now, publicly, with no pings", async () => {
+		const { response } = await run(command("help"));
 		expect(response.type).toBe(4);
 		expect(response.data?.content).toContain("/bob");
 		expect(response.data?.flags).toBeUndefined();
@@ -154,7 +154,7 @@ describe("respondToInteraction", () => {
 
 	test("/bob defers, asks with the trimmed question and the real moment, and posts the answer", async () => {
 		const spy = patches();
-		const { response, ask, settle } = run(command("bob", { question: "  Can we afford pizza?  " }));
+		const { response, ask, settle } = await run(command("bob", { question: "  Can we afford pizza?  " }));
 		expect(response).toEqual({ type: 5, data: { allowed_mentions: { parse: [] } } });
 		await settle();
 		expect(ask).toHaveBeenCalledTimes(1);
@@ -171,7 +171,7 @@ describe("respondToInteraction", () => {
 
 	test("the answer cannot ping anyone and is cut at 2000 characters", async () => {
 		const spy = patches();
-		const { settle } = run(
+		const { settle } = await run(
 			command("bob", { question: "hi" }),
 			{},
 			vi.fn<Ask>(() => Promise.resolve(`@everyone ${"a".repeat(3000)}`)),
@@ -186,10 +186,10 @@ describe("respondToInteraction", () => {
 
 	test("a failed follow-up (rejected, or a 500 twice) is quiet", async () => {
 		const down = vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("network"));
-		await expect(run(command("bob", { question: "hi" })).settle()).resolves.toBeUndefined();
+		await expect((await run(command("bob", { question: "hi" }))).settle()).resolves.toBeUndefined();
 		expect(down).toHaveBeenCalledTimes(1);
 		down.mockReset().mockResolvedValue(new Response("no", { status: 500 }));
-		await expect(run(command("bob", { question: "hi" })).settle()).resolves.toBeUndefined();
+		await expect((await run(command("bob", { question: "hi" }))).settle()).resolves.toBeUndefined();
 		expect(down).toHaveBeenCalledTimes(2);
 	});
 
@@ -199,7 +199,7 @@ describe("respondToInteraction", () => {
 			.mockReset()
 			.mockResolvedValueOnce(new Response("no", { status: 500 }))
 			.mockResolvedValueOnce(new Response("{}", { status: 200 }));
-		await run(command("bob", { question: "hi" })).settle();
+		await (await run(command("bob", { question: "hi" }))).settle();
 		expect(spy).toHaveBeenCalledTimes(2);
 		expect(sentBody(spy, 1)).toEqual({ content: "An answer.", allowed_mentions: { parse: [] } });
 	});
@@ -214,7 +214,7 @@ describe("respondToInteraction", () => {
 		],
 	])("a Bob that %s: the 'thinking…' message is replaced with a plain apology", async (_how, fail) => {
 		const spy = patches();
-		const { response, settle } = run(command("bob", { question: "hi" }), {}, vi.fn<Ask>(fail));
+		const { response, settle } = await run(command("bob", { question: "hi" }), {}, vi.fn<Ask>(fail));
 		expect(response.type).toBe(5);
 		await expect(settle()).resolves.toBeUndefined();
 		expect(spy).toHaveBeenCalledTimes(1);
@@ -226,7 +226,7 @@ describe("respondToInteraction", () => {
 
 	test("a Bob that fails and a follow-up that fails too is still quiet", async () => {
 		vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network"));
-		const { settle } = run(
+		const { settle } = await run(
 			command("bob", { question: "hi" }),
 			{},
 			vi.fn<Ask>(() => Promise.reject(new Error("boom"))),
@@ -236,7 +236,7 @@ describe("respondToInteraction", () => {
 
 	test("the secrets are trimmed where they are read (a pasted trailing newline or space)", async () => {
 		const spy = patches();
-		const { response, settle } = run(command("bob", { question: "hi" }), {
+		const { response, settle } = await run(command("bob", { question: "hi" }), {
 			DISCORD_GUILD_ID: `${GUILD_ID}\n`,
 			DISCORD_APP_ID: ` ${APP_ID}\r\n`,
 		});
@@ -245,9 +245,11 @@ describe("respondToInteraction", () => {
 		expect(spy.mock.calls[0]?.[0]).toContain(`/webhooks/${APP_ID}/`);
 	});
 
-	test("a guild id that is only spaces or a newline is no guild at all", () => {
+	test("a guild id that is only spaces or a newline is no guild at all", async () => {
 		for (const blank of ["", " ", "\n"]) {
-			expect(run(command("help"), { DISCORD_GUILD_ID: blank }).response.data?.content).toBe(WRONG_SERVER);
+			expect((await run(command("help"), { DISCORD_GUILD_ID: blank })).response.data?.content).toBe(
+				WRONG_SERVER,
+			);
 		}
 	});
 
@@ -270,7 +272,7 @@ describe("respondToInteraction", () => {
 			[command("bob", { question: "q".repeat(500) }), undefined],
 		];
 		for (const [payload, text] of cases) {
-			const { response, settle } = run(payload);
+			const { response, settle } = await run(payload);
 			await settle();
 			if (text === undefined) expect(response.type).toBe(5);
 			else
@@ -287,7 +289,7 @@ describe("respondToInteraction", () => {
 		["an app id that isn't an id", { DISCORD_APP_ID: "bob" }],
 	])("with %s: private 'not set up', and Bob is never asked", async (_name, over) => {
 		const spy = patches();
-		const { response, ask, settle } = run(command("bob", { question: "hi" }), over);
+		const { response, ask, settle } = await run(command("bob", { question: "hi" }), over);
 		await settle();
 		expect(response.data?.content).toBe(NOT_READY);
 		expect(response.data?.flags).toBe(64);
@@ -295,17 +297,17 @@ describe("respondToInteraction", () => {
 		expect(spy).not.toHaveBeenCalled();
 	});
 
-	test("with no interaction token there is nowhere to post, so it is said privately", () => {
+	test("with no interaction token there is nowhere to post, so it is said privately", async () => {
 		const withToken = command("bob", { question: "hi" });
 		const noToken = Object.fromEntries(Object.entries(withToken).filter(([key]) => key !== "token"));
-		expect(run(noToken).response.data?.content).toBe(NOT_READY);
+		expect((await run(noToken)).response.data?.content).toBe(NOT_READY);
 	});
 
 	test.each(["../../x?y=", "short", "has space in it and is long enough", "a".repeat(501)])(
 		"an interaction token of the wrong shape (%j) is never put in a web address",
 		async (token) => {
 			const spy = patches();
-			const { settle } = run({ ...command("bob", { question: "hi" }), token });
+			const { settle } = await run({ ...command("bob", { question: "hi" }), token });
 			await settle();
 			expect(spy).not.toHaveBeenCalled();
 		},

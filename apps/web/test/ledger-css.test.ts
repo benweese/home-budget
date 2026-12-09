@@ -102,6 +102,12 @@ describe("the Lynx Ledger phone bar", () => {
 	it("draws 'Lowest day ahead:' as a block on a phone only, and keeps the amount and the day whole everywhere", () => {
 		expect(rules(phone, ".ledger-lowest-label")).toContain("display: block");
 		expect(rules(css, ".ledger-lowest-part")).toContain("white-space: nowrap");
+		// ...but never wider than the line: on a phone the box wraps its own words, so 300% text can't push the page sideways.
+		const box = rules(phone, ".ledger-lowest-part");
+		expect(box).toContain("display: inline-block");
+		expect(box).toContain("max-width: 100%");
+		expect(box).toContain("white-space: normal");
+		expect(box).toContain("overflow-wrap: anywhere");
 	});
 });
 
@@ -124,5 +130,14 @@ describe("the Lynx Ledger arrows under the days", () => {
 		expect(query?.[2]).toContain(".ledger-bottom-narrow");
 		expect(query?.[2]).toContain(".ledger-bottom-wide");
 		expect(query?.[2]).toContain("grid-template-columns: minmax(0, 1fr)");
+	});
+});
+
+// "Checking today" at 300% text on a 320px phone: the figure follows its card's width so it stays on one line (real
+// measurements in `components/zoom-words.test.tsx`).
+describe("the Lynx Ledger's Checking today figure", () => {
+	it("sizes itself from its card (a size container), never above the usual 2.5rem", () => {
+		expect(rules(css, ".ledger-checking")).toContain("container-type: inline-size");
+		expect(rules(css, ".ledger-checking-amount")).toMatch(/font-size:\s*min\(var\(--hb-text-3xl\), 15cqw\)/);
 	});
 });

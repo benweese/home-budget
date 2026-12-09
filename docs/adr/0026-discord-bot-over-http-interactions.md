@@ -21,8 +21,13 @@ private: only the two adults are in it, so there is no one to keep apart.
 - **The Member's view, read-only.** Discord has no logins, so every question is asked as one made-up household member
   (`discord-household`, role member): private envelopes masked, nothing admin-only (trust account, job health, Reconcile,
   Settings). No command writes anything: no add, move or undo.
+- **Questions about the numbers answer at once.** `/balance`, `/spend`, `/envelopes` and `/funds` read the household's rows, run
+  core's own view models and checks on the same snapshots the pages read (as the made-up Member), and reply in the first
+  response (type 4, no deferral). The figures and the Yes / No / Ask words are core's; the Worker only formats them and parses
+  the dollars typed after `/spend`. `/spend` checks only: it never offers or does an Add it or a pull.
 - **Real amounts may appear** in replies, which are public in the channel (the server is private). Errors and refusals that
   can be known before Discord is answered are private to the asker. Every reply sets `allowed_mentions: { parse: [] }`.
+- **Private envelopes are left out of Discord altogether** (`/envelopes` and the morning brief list none, not even as "Private" with its amounts), decided by the household after the first build showed them; they can't be named or picked in `/spend` either.
 - **Three Worker secrets, no bot token in the Worker.** `DISCORD_PUBLIC_KEY` (verifies Discord's signature), `DISCORD_APP_ID`
   and `DISCORD_GUILD_ID`. Each is read in one place (a source test says so), never logged and never in an answer. With no public
   key the route is a plain 404 and the bot is off. The bot token is used by hand, once, only to register commands
@@ -31,6 +36,10 @@ private: only the two adults are in it, so there is no one to keep apart.
   `waitUntil`, edits that message with the interaction's own token (valid 15 minutes). That needs no bot token. A follow-up has
   one 5 second limit, never throws and never logs. If Bob's work fails, the message says so instead of staying "thinking…". A 429
   or 5xx from Discord is tried once more, within that limit, unless `Retry-After` is over one second.
+- **A morning brief goes to the channel through the existing webhook.** One message a day (the first hourly tick from 07:00
+  household time, given up at noon), with real amounts, built from the same Member's-view snapshots as the commands. It needs no
+  bot token, no direct message, no migration and no Setting: it is on whenever `DISCORD_WEBHOOK_URL` is set, remembered by an
+  audit line `daily-brief@<date>` written only after Discord took it. The older job notices stay words and counts.
 - **The route is public, and the guards are the app's own.** Discord can't carry a Cloudflare Access login, so Access gets a
   Bypass application for exactly that one path. The guards, in order: the key is set (else 404); the Ed25519 signature over
   timestamp and raw body verifies and the timestamp is within five minutes (else 401, nothing parsed); the guild matches. It is

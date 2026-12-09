@@ -30,6 +30,12 @@ What someone reads when the page leaves them unsure. It covers, in this order:
    message for you.
 7. **If the app breaks:** the card below.
 
+**Jump to.** Under the intro there is a short "Jump to" list: one link for each of the seven sections above, in the same
+order (Answers, Buttons, Old numbers, Notes, Who to ask, Limits, If it breaks). Help is one long page, and at 200 to 300%
+text it is very long, so a link takes you to the section instead of scrolling. It is a row of links that wraps (never a
+sideways scroll), each a 44px target. Pressing one moves focus to that section's heading, so a keyboard or screen reader
+user lands there too, and the browser scrolls it into view. The Emergency page is short and has no list.
+
 ## Emergency (`/emergency`)
 
 What to do when the admin cannot be reached. It is a short, ordered list: try the admin again, open the household

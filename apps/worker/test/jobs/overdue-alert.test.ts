@@ -171,7 +171,9 @@ describe("a pull that never ran, seen from the hourly tick", () => {
 		// 03:00 slot is not (7 hours), and it never ran. The health check finds the last good pull old and fails the tick.
 		const spy = posts();
 		await expect(tick("2026-12-12T15:00:00Z")).rejects.toThrow(/Scheduled job failed: job-health/);
-		expect(spy).toHaveBeenCalledTimes(1);
+		// The tick's one notice (the alert rides in it), then the morning brief (10:00 is inside its window), then the throw.
+		expect(spy).toHaveBeenCalledTimes(2);
+		expect(contentOf(spy, 1)).toMatch(/^Good morning\./);
 		const content = contentOf(spy);
 		expect(content).toMatch(/^🚨 /);
 		expect(content).toMatch(/Backup: /);

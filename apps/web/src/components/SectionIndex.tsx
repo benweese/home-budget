@@ -13,6 +13,8 @@ export interface SectionIndexProps {
 	readonly items: readonly SectionIndexItem[];
 	/** A link was pressed: the page opens that section and moves focus there (the link's `href` is the fallback). */
 	readonly onPick: (id: string) => void;
+	/** Keep the links a wrapping row from 56rem too, for a page that is one narrow column (Help), not an index beside the sections. */
+	readonly row?: boolean;
 }
 
 /**
@@ -20,11 +22,14 @@ export interface SectionIndexProps {
  * left from 56rem (the same links, moved by CSS alone, so Tab order and reading order never change). Plain links with 44px
  * targets; nothing here is scripted beyond the page's own `onPick`.
  */
-export function SectionIndex({ heading, items, onPick }: SectionIndexProps) {
+export function SectionIndex({ heading, items, onPick, row = false }: SectionIndexProps) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	return (
-		<nav class="hb-section-index" aria-labelledby={labelledBy}>
+		<nav
+			class={row ? "hb-section-index hb-section-index--row" : "hb-section-index"}
+			aria-labelledby={labelledBy}
+		>
 			<p id={titleId} class="hb-section-index-title">
 				{heading}
 			</p>

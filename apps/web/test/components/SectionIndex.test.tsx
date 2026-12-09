@@ -67,3 +67,14 @@ test("no animation or transition, and nothing but the outline for depth", async 
 		expect(style.boxShadow).toBe("none");
 	}
 });
+
+test("row: the links stay a wrapping row on a wide screen too (a page with one narrow column)", async () => {
+	await page.viewport(1280, 800);
+	const root = mount(<SectionIndex heading="Jump to" items={ITEMS} onPick={() => {}} row />);
+	const boxes = [...root.querySelectorAll("a")].map((a) => a.getBoundingClientRect());
+	const first = boxes[0];
+	const second = boxes[1];
+	if (first === undefined || second === undefined) throw new Error("no links");
+	expect(Math.abs(second.top - first.top)).toBeLessThan(2);
+	expect(getComputedStyle(root.querySelector("ul") ?? root).borderInlineStartWidth).toBe("0px");
+});

@@ -6,6 +6,7 @@
  * - Only the one server named by the `DISCORD_GUILD_ID` secret gets anything. Another server, a direct message, or no
  *   server configured gets one short private line and nothing else.
  * - `allowed_mentions: { parse: [] }` on every reply, so no text can ping anyone.
+ * - A command that only reads the numbers answers at once (type 4, after reading D1); it never defers.
  * - A slow command gets Discord's "thinking…" reply now (type 5) and its answer posted afterward (`follow-up.ts`).
  *
  * `DISCORD_GUILD_ID` and `DISCORD_APP_ID` are read here and nowhere else (a source test says so).
@@ -88,13 +89,13 @@ async function answerLater(work: () => Promise<string>, appId: string, token: st
  * The reply to a signed, parsed interaction. `defer` keeps a promise alive after the reply is sent (the route passes
  * `executionCtx.waitUntil`).
  */
-export function respondToInteraction(
+export async function respondToInteraction(
 	env: Bindings,
 	interaction: Interaction,
 	now: Date,
 	defer: (work: Promise<void>) => void,
 	ask: (env: Bindings, question: string, now: Date) => Promise<string> = askBobForDiscord,
-): InteractionResponse {
+): Promise<InteractionResponse> {
 	if (interaction.type === PING) return { type: PONG };
 	if (interaction.type !== APPLICATION_COMMAND) return message(NOT_A_COMMAND, true);
 
@@ -110,7 +111,7 @@ export function respondToInteraction(
 			option.value === undefined ? [] : [[option.name, option.value] as const],
 		),
 	);
-	const reply = handler({ env, now, options, ask: (question) => ask(env, question, now) });
+	const reply = await handler({ env, now, options, ask: (question) => ask(env, question, now) });
 	if (reply.kind === "say") return message(reply.text, reply.ephemeral);
 
 	// A slow answer needs the app id and the interaction's token to be posted afterward; without them, say so now.

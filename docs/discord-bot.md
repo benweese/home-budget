@@ -1,9 +1,13 @@
 # The Discord bot
 
 Budget Bob can answer in your private Discord server. Type a slash command and Bob answers in the channel. Today there are
-two commands:
+these commands (see [What you can ask](#what-you-can-ask) for an example of each reply):
 
 - `/bob question: …` asks Bob anything about the household budget, in plain words.
+- `/balance` says what checking has today, when the bank last updated, and the next payday.
+- `/spend amount: … [envelope: …]` answers "can we spend this?" the way the Can I spend this? page does.
+- `/envelopes` shows what is left in each open envelope this week.
+- `/funds` shows what is in each fund and what savings owes checking.
 - `/help` lists what the bot can do (only commands that really exist).
 
 It is **read-only**: nothing you type in Discord can add, move or undo anything. It is **off until you finish the steps
@@ -13,11 +17,141 @@ The decisions behind it are in [ADR 0026](./adr/0026-discord-bot-over-http-inter
 already post to a channel (ADR 0024, [Discord alerts](./ops-runbook#discord-alerts-optional)) are a separate thing and keep
 working as they are.
 
+## What you can ask
+
+Every number command answers at once (no "thinking…"), in the channel, from the same numbers the app shows the
+**Member** (the partner's view), except that **a private envelope is left out altogether** (no name, no amount, not even a
+"Private" line; the household's choice, 2026-12-09), and nothing admin-only is shown. Discord has no logins, so the bot treats everyone as nobody in particular: **any
+private envelope can't be picked in Discord (the viewer is nobody)**, not even your own. The examples below are the made-up Addams household on a Thursday morning.
+
+**`/balance`**
+
+```text
+Checking today: $4,395.00
+In the bank: $4,821.50
+Updated today, 9:00 AM.
+Next payday: Fri, Dec 4 ($3,100.00)
+Lowest it gets: $4,395.00 on Thu, Dec 3.
+```
+
+"Checking today" is the same figure as the dashboard's tile (the bank's balance less what hasn't posted yet and the
+money held back for envelopes). When the numbers may be out of date (the same rule as the Partner page), the first line is
+"Numbers may be out of date — ask Gomez." and "Updated" says when the bank was last read. If the bank hasn't reported
+checking yet, the reply says so. There is no "left to spend today" figure in the app, so the bot doesn't invent one.
+
+**`/spend amount: 12.50`** and **`/spend amount: 12.50 envelope: groceries`**
+
+```text
+Can we spend $12.50 from Groceries?
+**Yes.** Groceries: $115.10 left after this.
+This only checks. Nothing was added.
+```
+
+```text
+Can we spend $5,000.00?
+**No.** Not right now. It would leave the account too low while the mortgage money is locked. Next payday is Fri, Dec 4.
+This only checks. Nothing was added.
+```
+
+The answer (Yes, No, Ask Gomez (the admin), Unknown, or Over the envelope) and its reason are the Can I spend this? page's own words
+for today, never worked out again here. The amount is dollars with at most two decimals (`12`, `12.5`, `12.50`, `1,000.50`);
+commas only go between groups of three digits (`12,50` is refused, not read as 1,250), and a negative, zero, too many decimals
+or more than $10,000,000.00 is refused. The envelope is its name (any case, a curly apostrophe is the same as a straight one)
+or its `#tag`; one that isn't there, or is a private envelope, gets a private "I couldn't find an envelope called …" with the
+names you can pick, one per line. What you typed is shown back on one line, cut to 60 characters, and any text that Discord
+would turn into bold, a link or a ping (`*`, `_`, `[`, `@` and so on) is shown as written. An envelope left blank or only spaces
+means no envelope. **It never adds anything**: if the answer is "Over the envelope", the app offers to pull money from another
+envelope and the bot says to do that in the app.
+
+**`/envelopes`**
+
+```text
+What's left in each open envelope (week of Tue, Dec 1):
+• Eating out: $48.50 left (of $75.00)
+• Groceries: $127.60 left (of $245.00)
+• Shopping: $58.00 left (of $70.00)
+• Uncle Fester's gift: $250.00 left (of $250.00, through Sun, Jan 31)
+```
+
+**`/funds`**
+
+```text
+What's in each fund, and what savings owes checking:
+• Uncle Fester's gift: Started with $250.00, $250.00 left, Owed to checking $0.00.
+```
+
+A fund that has been spent from shows what savings owes checking as a minus ("Owed to checking −$40.00"), a closed one says
+"(closed)", and one that is over says what to move between savings and checking. Money out is always "−$12.34" and money in
+"$12.34" (no colour in Discord). A long list ends "…and N more" so the reply always fits one message.
+
+If the numbers can't be read (the database failed), the reply is one private line, "I couldn't read the numbers just now.",
+with no detail.
+
+## The morning brief
+
+Once a day, Budget Bob also posts **one message on its own** to the server's channel, with no command: the day's numbers, so
+the first look at the day doesn't need a question. It uses the same webhook as the alerts
+([Discord alerts](./ops-runbook#discord-alerts-optional), ADR 0024), so there is nothing new to set up: **it is on whenever
+`DISCORD_WEBHOOK_URL` is set** and off without it. There is no setting for it, and no direct message: it goes to the channel,
+where only you and your partner are.
+
+It is the same Member's view as the commands: a private envelope is left out, and nothing
+admin-only is in it. Unlike the older job notices (counts and words only), **this message has real amounts**, because you asked
+for it and the server is private.
+
+**What it says** (a section with nothing to say is left out; with nothing at all but the balance, that line alone):
+
+- The checking balance today and when the bank last updated.
+- The app's own stale line, when the dashboard would show it to a Member: "Numbers may be out of date — ask" followed by the admin's name.
+- "Heads up", when the forecast dips under the cushion: the app's own sentence, and the lowest day.
+- The bills, paychecks and set-asides due **today and in the next three days**, with their names and amounts (a recurring item, or an
+  entry still marked Planned; a charge that already happened isn't "due"). A planned item whose day has already passed is not
+  passed off as today's: it reads `overdue: NAME (was due DATE)`, with its own date, at the top of the list.
+  A planned entry in a private envelope, or one someone ticked Private, is left out of this list altogether (no name, no amount, no "Private" line); recurring items name no envelope, so none can be private.
+- The envelopes that are over their amount.
+- The funds that owe checking.
+
+Example (illustrative: the made-up Addams household, put together to show every section at once; the real message only has the sections that have something to say):
+
+```text
+Good morning. Today is Thu, Dec 3.
+Checking today: $4,395.00. Updated today, 9:00 AM.
+Heads up: Never below zero through Tue, Mar 2. It dips under the $500.00 cushion on 2 days. Lowest is $483.38 on Mon, Dec 7.
+Coming up (and overdue) through Sun, Dec 6:
+• overdue: Water bill −$50.00 (was due Tue, Dec 1)
+• Fri, Dec 4: Gomez's dividends $3,100.00 (paycheck)
+• Fri, Dec 4: Mortgage set-aside −$725.00
+• Sat, Dec 5: Thing's manicure −$35.00
+• Sun, Dec 6: Pugsley's allowance −$10.00
+Envelopes over their amount:
+• Groceries: −$72.40 left (over its amount, of $245.00)
+Funds that owe checking:
+• Uncle Fester's gift: Started with $250.00, $210.00 left, Owed to checking −$40.00.
+```
+
+**When.** At the first hourly tick at or after **07:00 household time**, once per day (the household's own clock, so a
+clock change moves it with the day). It is remembered by a line in the audit log (`daily-brief@<date>`), written only after
+Discord took the message. If Discord says no, or the bank hasn't reported checking yet, nothing is remembered and the next hourly tick that morning tries again. **From
+noon it is given up for the day**, and tomorrow starts fresh. A tick that has a failed job still posts its notice and then the brief, and **then** reports the
+failure as before (the failure is never swallowed). If Discord took the message but the audit line can't be written, the line is tried once more; if that fails
+too, the next tick that morning posts the brief again (rare, and a second copy is harmless). Nothing tells you when the brief can't be made (the bank hasn't reported yet, or the database won't answer): it is tried
+every hour until noon, then that day has none. The message is kept under 1800 characters (a long list ends "…and N more"), mentions nobody and
+never has the webhook address in it.
+
+**See it without sending it.** `npm run discord:brief:preview -w @home-budget/worker` prints what the brief would say for the
+household in your local database (after `npm run db:reset:local -w @home-budget/worker`), and sends nothing; add a moment
+(`-- 2026-12-03T15:00:00Z`) to see another day. It never reads the webhook.
+
 ## How it works, in plain words
 
 - **Discord calls the app, not the other way round.** When someone uses `/bob`, Discord sends a signed web request to one
   address on the app: `https://<app host>/api/discord/interactions`. The app answers it. There is no bot "logged in" and
   waiting, so nothing runs when nobody is asking.
+- **Number questions answer at once, with no safety net.** `/balance`, `/spend`, `/envelopes` and `/funds` read the
+  household's numbers and reply in the first response, which Discord wants within three seconds. They never say "thinking…"
+  and have no follow-up, so if the app is slow (a cold start, or a slow database read), Discord shows "The application did not
+  respond" and nothing else; asking again a moment later usually works. This has **not been measured on the real
+  deployment**: try `/balance` there first.
 - **Slow answers are posted after a short "Bob is thinking…".** Discord wants a first reply within three seconds. Bob can
   take longer, so the app replies "thinking" at once and fills in the answer when it has it. This uses a one-time address
   Discord hands over with the question, so the bot needs no password of its own for it.
@@ -25,8 +159,9 @@ working as they are.
   gets one short line ("This bot only works in the household's server.") and no data.
 - **Anyone in that server can ask.** The server is private (only you and your partner), so the app does not try to tell you
   apart. Every question is asked as "the household", with the **Member's view**: private envelopes stay hidden, and nothing
-  admin-only (the trust account, job health, Reconcile, Settings) is shown. If you ever invite a third person to the server,
-  they can ask the same questions. Keep it private.
+  admin-only (the trust account, job health, Reconcile, Settings) is shown. A private envelope is left out altogether
+  (no name, no amount; it can't be named or picked in Discord). If you ever invite a third
+  person to the server, they can ask the same questions. Keep it private.
 - **Replies are public in the channel, and may contain real amounts.** That is by design, because the server is private.
   Error lines (a wrong server, a question that is too long) are shown only to the person who asked. A reply never pings
   anyone, even if the text contains `@everyone`.
@@ -138,7 +273,7 @@ npm run discord:register -w @home-budget/worker
 unset DISCORD_BOT_TOKEN
 ```
 
-✅ It prints "Registered 2 commands on the server: /bob, /help." and nothing else (it never prints the token). Run it again
+✅ It prints "Registered 6 commands on the server: /bob, /balance, /spend, /envelopes, /funds, /help." and nothing else (it never prints the token). Run it again
 whenever a command is added or changed. The commands are registered for your one server only, so they show up at once.
 
 ### 7. Try it
@@ -146,7 +281,11 @@ whenever a command is added or changed. The commands are registered for your one
 In a channel of your server:
 
 1. Type `/help`. ✅ A list of the commands appears.
-2. Type `/bob`, choose it, type a question such as "How are we doing this week?", and send. ✅ "Budget Bob is thinking…", then
+2. Type `/balance` **first**, and again after the app has been idle a while (a cold start is the slowest case). ✅ Checking today,
+   the bank's balance, when it was updated and the next payday, with no "The application did not respond". If it does fail
+   every time, see the troubleshooting list below before using the other number commands.
+3. Type `/spend`, enter an amount such as 12.50, and send. ✅ "Yes", "No" or "Ask …" with the reason, and "This only checks."
+4. Type `/bob`, choose it, type a question such as "How are we doing this week?", and send. ✅ "Budget Bob is thinking…", then
    the answer. (Until the in-app Bob is switched on, the answer is "Bob isn't switched on yet.")
 
 ## Turn it off
@@ -169,7 +308,11 @@ hold it, so nothing else changes.
 - **The commands don't appear.** Run `npm run discord:register` again and read what it prints. A `403` means the bot isn't in the
   server yet (open the invite link from step 1 again). A `404` means the Application ID or Server ID is wrong. Then restart
   Discord (Ctrl+R or Cmd+R) or type `/` and wait a moment: the list is cached for a short time.
-- **"The application did not respond" (or the message stays on "thinking").** The app didn't answer in time or couldn't post the
+- **"The application did not respond" on `/balance`, `/spend`, `/envelopes` or `/funds`.** These answer inside Discord's
+  three seconds with no follow-up, so a slow first request (a cold start) or a slow database read shows this and nothing more.
+  Try again; the second try is usually fast. If it keeps happening, the reads are too slow for Discord's window and the
+  commands need to switch to "thinking…" and a follow-up (not built yet).
+- **"The application did not respond" on `/bob` (or the message stays on "thinking").** The app didn't answer in time or couldn't post the
   answer (if Bob itself fails, the message says so instead). Discord's own errors on the post are retried once. Try again in a minute. If it keeps happening, check the Worker's logs in Cloudflare for errors, and that
   `DISCORD_APP_ID` is the Application ID (the answer is posted to an address built from it).
 - **"This bot only works in the household's server."** The command came from a different server (or a direct message), or
@@ -183,6 +326,16 @@ hold it, so nothing else changes.
   `commands.ts` the handlers, `definitions.ts` the command list the registration script sends, `ask-bob.ts` the bridge to Bob,
   `follow-up.ts` the "thinking" follow-up), the route `src/api/routes/discord.ts`, the registration script
   `scripts/discord-register.mjs`.
+- The number commands: `read-commands.ts` (the four handlers), `household.ts` (the snapshots as the made-up Member: the same
+  builders `GET /api/snapshot/partner` uses), `format.ts` (money text, the dollars-to-cents parse, `plain` text escaping, "…and N more"), `pick.ts`
+  (which envelope was meant). Their figures and words are core's (`partnerHome`, `partnerCheck`, `dashboardHome`,
+  `envelopesPage`); a test checks the Discord numbers equal the Partner snapshot's, and another that a private envelope's
+  name, tag and id never appear in any reply.
+- The morning brief: `src/discord/brief.ts` (`briefText` is pure and tested: it reads the same snapshots as the commands, core's
+  `dashboardHome` and `envelopesPage` give every figure and sentence, and the due list is the lines of core's own forecast for
+  the next days; `loadBrief` loads them and never throws) and `src/jobs/brief.ts` (`postDailyBrief`: the time-of-day gate,
+  the once-a-day audit line, the post through `sendText`). `scheduled.ts` hands it the webhook address (it is the only reader of
+  the secret). Tests: `test/discord/brief.test.ts`, `test/jobs/daily-brief.test.ts`; the posts are always to a stubbed `fetch`.
 - To add a command: add it to `definitions.ts` (with its `/help` line) and a handler in `commands.ts` (a test checks they
   match), then run `discord:register`. Every command is read-only and answers the Member's view.
 - Tests sign requests with a key pair made in the test: no real key, token or id is anywhere in the repository.

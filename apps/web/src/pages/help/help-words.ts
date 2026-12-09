@@ -178,6 +178,7 @@ export function helpWords(f: Facts) {
 	return {
 		title: "Help",
 		intro: `This page explains ${spend} in plain words.`,
+		jumpTo: "Jump to",
 		answers: {
 			heading: "What each answer means",
 			intro:
@@ -220,6 +221,31 @@ export function helpWords(f: Facts) {
 			],
 		},
 	};
+}
+
+export type HelpSectionId =
+	"answers" | "buttons" | "out-of-date" | "needs-note" | "ask" | "cannot" | "breaks";
+
+export interface HelpSectionLink {
+	readonly id: HelpSectionId;
+	/** The link's short words in the "Jump to" list. */
+	readonly label: string;
+	/** The section's own heading, exactly as the page draws it. */
+	readonly heading: string;
+}
+
+/** The Help page's sections in page order, with a short label for each "Jump to" link. */
+export function helpSections(f: Facts): readonly HelpSectionLink[] {
+	const words = helpWords(f);
+	return [
+		{ id: "answers", label: "Answers", heading: words.answers.heading },
+		{ id: "buttons", label: "Buttons", heading: words.buttons.heading },
+		{ id: "out-of-date", label: "Old numbers", heading: words.outOfDate.heading },
+		{ id: "needs-note", label: "Notes", heading: words.needsNote.heading },
+		{ id: "ask", label: "Who to ask", heading: words.ask.heading },
+		{ id: "cannot", label: "Limits", heading: words.cannot.heading },
+		{ id: "breaks", label: "If it breaks", heading: breaksWords(f).title },
+	];
 }
 
 /** The Emergency page: what to do when the admin cannot be reached. It points to the vault, it holds nothing. */
