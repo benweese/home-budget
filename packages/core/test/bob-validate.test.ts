@@ -12,7 +12,7 @@ const checking = facts(
 	{ text: "Next payday is Fri, Dec 4, $3,100.00 in (2 paychecks).", cents: 310_000 },
 );
 
-describe("figuresOf", () => {
+describe("bobFigures", () => {
 	it("reads money in every way a figure is written, with its sign", () => {
 		expect(bobFigures("$12.50, −$3.00, -$4, $1,000, $7.5, $-2.00").money).toEqual([
 			1250, -300, -400, 100_000, 750, -200,
@@ -57,7 +57,7 @@ describe("figuresOf", () => {
 	});
 });
 
-describe("allowedTokens", () => {
+describe("bobAllowedTokens", () => {
 	it("takes every figure the facts write and every cents they carry", () => {
 		const allowed = bobAllowedTokens(checking);
 		expect([...allowed.money].toSorted((a, b) => a - b)).toEqual([-2_000, 22_500, 310_000, 544_750]);

@@ -14,7 +14,7 @@ import {
 	type BobFacts,
 } from "../src/index.ts";
 
-describe("money and sentence", () => {
+describe("bobMoney and bobSentence", () => {
 	it("writes figures by the one money rule: out has the minus, in has no sign", () => {
 		expect(bobMoney(-2_000)).toBe("−$20.00");
 		expect(bobMoney(2_000)).toBe("$20.00");
@@ -120,7 +120,7 @@ describe("the chips", () => {
 	});
 });
 
-describe("amountsIn", () => {
+describe("bobQuestionAmounts", () => {
 	it("finds each distinct amount as whole cents", () => {
 		expect(bobQuestionAmounts("Can I spend $12.50?")).toEqual([1_250]);
 		expect(bobQuestionAmounts("40 dollars, or $1,200.5, or $40")).toEqual([4_000, 120_050]);

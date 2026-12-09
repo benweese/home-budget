@@ -13,7 +13,7 @@ import {
 const admin: BobAsker = { id: "gomez", name: "Gomez", role: "admin" };
 const member: BobAsker = { id: "morticia", name: "Morticia", role: "member" };
 
-describe("toolsForRole", () => {
+describe("bobToolsForRole", () => {
 	it("gives the admin every tool and the member only what Partner's page shows", () => {
 		expect(bobToolsForRole("admin").map((t) => t.name)).toEqual(BOB_TOOLS.map((t) => t.name));
 		expect(bobToolsForRole("member").map((t) => t.name)).toEqual(["can_i_spend", "envelopes", "next_payday"]);
@@ -91,7 +91,7 @@ describe("explainPrompt", () => {
 	});
 });
 
-describe("stripThinking", () => {
+describe("bobStripThinking", () => {
 	it("drops a thinking block and keeps the rest", () => {
 		expect(bobStripThinking("<think>hmm $5</think>\nHello")).toBe("Hello");
 		expect(bobStripThinking("A <think>x\ny</think> B")).toBe("A  B");
