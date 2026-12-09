@@ -983,7 +983,7 @@ describe("the API source: the Envelopes page", () => {
 	});
 
 	it("saves a new envelope once (the same request id is the same answer), then changes it, with its version", async () => {
-		const source = await open("morticia");
+		const source = await open("gomez");
 		const first = await source.saveEnvelope({ ...NEW, requestId: "contract-env-0001" });
 		expect(first.kind).toBe("saved");
 		expect(await source.saveEnvelope({ ...NEW, requestId: "contract-env-0001" })).toEqual(first);

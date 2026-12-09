@@ -192,6 +192,9 @@ import {
 	tightSnapshot,
 	withDashboardFacts,
 	envelopesSnapshot,
+	envelopesSnapshotFromFacts,
+	envelopeFacts,
+	reunionFacts,
 } from "../src/index.ts";
 
 /** A made-up terminal number on a bank line, built from parts. */
@@ -2712,7 +2715,7 @@ describe("money rules guard", () => {
 
 describe("the Envelopes page (MR-130 to MR-133)", () => {
 	rule("MR-130", "the list splits open, closed and weekly, and words each envelope", () => {
-		const page = envelopesPage(envelopesSnapshot("gomez"));
+		const page = envelopesPage(envelopesSnapshot("gomez"), "admin");
 		expect(page.countText).toBe("3 open envelopes, 1 closed.");
 		expect(page.open.map((r) => r.title)).toEqual([
 			"Uncle Fester's gift",
@@ -2774,7 +2777,7 @@ describe("the Envelopes page (MR-130 to MR-133)", () => {
 	});
 
 	rule("MR-132", "another person's private envelope shows only its amount, spent and left", () => {
-		const morticia = envelopesPage(envelopesSnapshot("morticia"));
+		const morticia = envelopesPage(envelopesSnapshot("morticia"), "member");
 		const hidden = morticia.open.find((r) => r.hidden);
 		expect(hidden).toMatchObject({
 			title: "Gomez made a private envelope",
@@ -2788,9 +2791,42 @@ describe("the Envelopes page (MR-130 to MR-133)", () => {
 			"Left: $271.00 left",
 		]);
 		expect(JSON.stringify(envelopesSnapshot("morticia"))).not.toMatch(/train/i);
+		// The member's whole page is view only: no row has a button, and the page says so.
+		expect(morticia.canChange).toBe(false);
+		expect(
+			[...morticia.open, ...morticia.closed, ...morticia.weekly].some(
+				(r) => r.canEdit || r.canClose || r.canReopen || r.canDeposit,
+			),
+		).toBe(false);
 		// Its maker reads it by name and may change it.
-		const gomez = envelopesPage(envelopesSnapshot("gomez")).open.find((r) => r.title === "Gomez's train set");
+		const gomez = envelopesPage(envelopesSnapshot("gomez"), "admin").open.find(
+			(r) => r.title === "Gomez's train set",
+		);
 		expect(gomez).toMatchObject({ canEdit: true, canClose: true, chips: ["Private"] });
+		// The Admin changes every envelope: one Morticia made as private is read in full and has every button.
+		const surprise = {
+			...reunionFacts(),
+			id: "surprise",
+			name: "Fester surprise",
+			tag: "surprise",
+			private: true,
+			createdBy: "morticia",
+		};
+		const withHers = [...envelopeFacts("list"), surprise];
+		const adminView = envelopesPage(envelopesSnapshotFromFacts("gomez", withHers, demoToday), "admin");
+		expect(adminView.open.find((r) => r.id === "surprise")).toMatchObject({
+			title: "Fester surprise",
+			hidden: false,
+			chips: ["Private"],
+			canEdit: true,
+			canClose: true,
+			reason: "",
+		});
+		expect(adminView.open.some((r) => r.hidden)).toBe(false);
+		// Hers stays hers for the others: the Admin's own is hidden from her, and she reads hers by name.
+		const herView = envelopesSnapshotFromFacts("morticia", withHers, demoToday);
+		expect(herView.envelopes.find((e) => e.id === "surprise")).toMatchObject({ hidden: false, mine: true });
+		expect(JSON.stringify(herView)).not.toMatch(/train/i);
 		// Only the maker changes whether it is private.
 		const current = envelopesSnapshot("morticia").envelopes.find((e) => e.id === "reunion");
 		const snap = envelopesSnapshot("morticia");
@@ -2812,7 +2848,7 @@ describe("the Envelopes page (MR-130 to MR-133)", () => {
 	});
 
 	rule("MR-133", "an envelope is closed by hand, and reopened only while something is left", () => {
-		const page = envelopesPage(envelopesSnapshot("gomez"));
+		const page = envelopesPage(envelopesSnapshot("gomez"), "admin");
 		const halloween = envelopesSnapshot("gomez").envelopes.find((e) => e.id === "science");
 		if (halloween === undefined) throw new Error("no science fair envelope");
 		// The science fair closed with its whole total unspent: $120.00 went back to cash flow, and it can be reopened.
@@ -2824,10 +2860,13 @@ describe("the Envelopes page (MR-130 to MR-133)", () => {
 			message: "It has nothing left. Raise the total first, then reopen it.",
 		});
 		// Open with nothing left: used up, it closes by itself.
-		const used = envelopesPage({
-			...envelopesSnapshot("gomez"),
-			envelopes: [{ ...halloween, closedOn: null, leftCents: 0 }],
-		});
+		const used = envelopesPage(
+			{
+				...envelopesSnapshot("gomez"),
+				envelopes: [{ ...halloween, closedOn: null, leftCents: 0 }],
+			},
+			"admin",
+		);
 		expect(used.open.at(0)?.status).toBe("Used up. It closes by itself.");
 	});
 });
@@ -2857,7 +2896,7 @@ describe("Fund envelopes and archiving (MR-135, MR-136)", () => {
 		"a fund starts with its own amount in savings; charges come off it and add to what checking is owed; income only pays that back",
 		() => {
 			// The demo's fund starts with Uncle Fester's $250.00, which sits in savings: nothing is in the Ledger yet.
-			const demo = envelopesPage(envelopesSnapshot("gomez")).open.find(
+			const demo = envelopesPage(envelopesSnapshot("gomez"), "admin").open.find(
 				(r) => r.title === "Uncle Fester's gift",
 			);
 			expect(demo?.facts.map((f) => `${f.term}: ${f.text}`)).toContain("Started with: $250.00");
@@ -2969,7 +3008,7 @@ describe("Fund envelopes and archiving (MR-135, MR-136)", () => {
 		// The weekly envelopes are never closed, so never archived.
 		expect(isArchived({ closedOn: d("2026-01-06"), builtIn: true }, d("2027-01-01"))).toBe(false);
 		// In the demo: Halloween (closed Nov 2) is archived and in no list; the science fair (closed Dec 1) is still in its week.
-		const page = envelopesPage(envelopesSnapshot("gomez"));
+		const page = envelopesPage(envelopesSnapshot("gomez"), "admin");
 		expect(page.closed.map((r) => r.title)).toEqual(["Science fair"]);
 		const halloween = envelopesSnapshot("gomez").envelopes.find((e) => e.id === "halloween");
 		expect(halloween).toBeUndefined();

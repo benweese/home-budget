@@ -258,7 +258,7 @@ export function RecurringRoute({ load = getDataSource }: { load?: () => Promise<
 }
 
 /**
- * Envelopes: both people use it, so it only needs the role to pick its back link. It fits a phone (stacked cards), so no
+ * Envelopes: both people read it and only the admin edits, so it takes the role. It fits a phone (stacked cards), so no
  * desktop-only wrapper.
  */
 export function EnvelopesRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {

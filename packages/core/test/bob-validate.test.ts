@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { BOB_TEXT_MAX, bobAllowedTokens, bobFigures, validateAnswer, type BobFacts } from "../src/index.ts";
+import {
+	BOB_TEXT_MAX,
+	bobAddressIn,
+	bobAllowedTokens,
+	bobFigures,
+	validateAnswer,
+	type BobFacts,
+} from "../src/index.ts";
 
 const facts = (...items: { text: string; cents?: number }[]): BobFacts => ({
 	tool: "balances",
@@ -434,5 +441,27 @@ describe("validateAnswer: figures with a unit, a spoken amount or a link", () =>
 		bad("It ought to spend less.", "approval", "ought to spend");
 		bad("You are able to afford more.", "approval", "able to afford");
 		ok("Groceries cannot afford much and you can't spend more.");
+	});
+});
+
+describe("long runs of one character stay fast", () => {
+	const quick = (run: () => void): void => {
+		const started = performance.now();
+		run();
+		expect(performance.now() - started).toBeLessThan(1_000);
+	};
+
+	it("figures", () => {
+		quick(() => bobFigures(`${"0".repeat(2_000)}.`));
+		quick(() => bobFigures(`€${"0".repeat(2_000)}x`));
+		expect(bobFigures("That is €225 or 50 cents.").bad).toEqual(["€225", "50 cents"]);
+	});
+
+	it("addresses", () => {
+		quick(() => bobAddressIn("-".repeat(30_000)));
+		expect(bobAddressIn("see evil.com now")).toBe("evil.com");
+		expect(bobAddressIn("a.a.a.a.a.a.a.a.a.a.a.a.a.evil.com")).toBe("a.a.a.a.a.a.a.a.a.a.a.a.a.evil.com");
+		expect(bobAddressIn("Dec. 9, 5.50 and e.g. fine")).toBeUndefined();
+		expect(bobAddressIn("a..com and .com")).toBeUndefined();
 	});
 });

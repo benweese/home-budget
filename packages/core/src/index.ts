@@ -685,6 +685,7 @@ export {
 	type EnvelopePrivacy,
 	type EnvelopeRecord,
 	type EnvelopeRowView,
+	type EnvelopeViewer,
 	type EnvelopeSaveRequest,
 	type FundFacts,
 	type EnvelopesPage,

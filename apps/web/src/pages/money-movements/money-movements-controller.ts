@@ -16,6 +16,7 @@ import {
 	type MovementCatchReport,
 	type MovementFormField,
 	type MovementFormInput,
+	type MovementRowView,
 	type MovementTryResult,
 	type MovementsPage,
 	type MovementsSnapshot,
@@ -89,7 +90,7 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 	const form = signal<MovementFormValues>(BLANK_FORM);
 	const errors = signal<FormErrors>({});
 	const saving = signal(false);
-	/** The row asking "Remove?" before it goes through. */
+	/** The row asking "Remove?" before it goes through (in the form that row's Edit opened). */
 	const confirmingRemove = signal<string | undefined>(undefined);
 	/** The row whose removal is on its way. */
 	const removing = signal<string | undefined>(undefined);
@@ -125,6 +126,23 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 		const built = movementsPage(snapshot, text);
 		pageMemo = { snapshot, filter: text, page: built };
 		return built;
+	};
+
+	/**
+	 * The money movement being changed in core's words, whatever Find or Show is narrowed to (the form's "Saved now" and its Remove
+	 * need it even when the list hides the row); kept for the same table and the same row.
+	 */
+	let editingRowMemo:
+		| { readonly snapshot: MovementsSnapshot; readonly id: string; readonly row: MovementRowView | undefined }
+		| undefined;
+	const editingRow = (): MovementRowView | undefined => {
+		const snapshot = snapshotOf();
+		const mode = editing.value;
+		if (snapshot === undefined || mode?.kind !== "edit") return undefined;
+		if (editingRowMemo?.snapshot === snapshot && editingRowMemo.id === mode.id) return editingRowMemo.row;
+		const row = movementsPage(snapshot).rows.find((r) => r.id === mode.id);
+		editingRowMemo = { snapshot, id: mode.id, row };
+		return row;
 	};
 
 	/** The rows the list shows: core's page narrowed by the "Show" choice. */
@@ -257,6 +275,8 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 			editing.value = undefined;
 			form.value = BLANK_FORM;
 			errors.value = {};
+			// Remove's question is part of the row's form: it goes when the form does.
+			confirmingRemove.value = undefined;
 		});
 	};
 
@@ -270,6 +290,7 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 			form.value = BLANK_FORM;
 			errors.value = {};
 			notice.value = undefined;
+			confirmingRemove.value = undefined;
 		});
 		moveFocus("form");
 	};
@@ -398,7 +419,7 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 
 	const remove = async (id: string): Promise<void> => {
 		const snapshot = snapshotOf();
-		if (snapshot === undefined || removing.value !== undefined) return;
+		if (snapshot === undefined || inFlight()) return;
 		const match = snapshot.movements.find((m) => m.id === id)?.match ?? "";
 		const key = `remove|${id}`;
 		const requestId = requestIdFor(key);
@@ -465,6 +486,7 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 		tried,
 		page,
 		list,
+		editingRow,
 		catches,
 		warnings,
 		tryResult,

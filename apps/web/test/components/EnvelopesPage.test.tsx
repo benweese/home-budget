@@ -1,10 +1,10 @@
-import { parseIsoDate } from "@home-budget/core";
+import { parseIsoDate, WEEKLY_LOCKED } from "@home-budget/core";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { DataSourceError, type DataSource, type Role } from "../../src/data/data-source.ts";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
-import { EnvelopesPage } from "../../src/pages/envelopes/EnvelopesPage.tsx";
+import { DetailsList, EnvelopesPage } from "../../src/pages/envelopes/EnvelopesPage.tsx";
 import { ENVELOPES_WORDS as W } from "../../src/pages/envelopes/envelopes-words.ts";
 import { mount, spokenText, visibleText } from "./render.tsx";
 
@@ -30,19 +30,32 @@ const statusBox = (root: HTMLElement): HTMLElement => {
 	if (found === null) throw new Error("no status box");
 	return found;
 };
-const rows = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".env-row")];
+/** The compact rows (a phone): one `li` each, in every list on the page. */
+const rows = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".hb-row")];
+const rowTitleOf = (row: HTMLElement): string | undefined => row.querySelector(".hb-row-title")?.textContent;
 const rowOf = (root: HTMLElement, title: string): HTMLElement => {
-	const found = rows(root).find((r) => r.querySelector("h4")?.textContent === title);
+	const found = rows(root).find((r) => rowTitleOf(r) === title);
 	if (found === undefined) throw new Error(`no row ${title}`);
 	return found;
 };
-const titles = (root: HTMLElement): (string | undefined)[] =>
-	rows(root).map((r) => r.querySelector("h4")?.textContent);
+const titles = (root: HTMLElement): (string | undefined)[] => rows(root).map(rowTitleOf);
+/** The count line above the lists ("3 open envelopes, 1 closed."). */
+const countLine = (root: HTMLElement): string =>
+	root.querySelector(".hb-list-count > span:first-child")?.textContent ?? "";
+const edit = (name: string) => page.getByRole("button", { name: `Edit ${name}`, exact: true });
+const more = (verb: string, name: string) =>
+	page.getByRole("button", { name: `${verb} ${name}`, exact: true });
+/** The page on a wide screen (a table, the form beside or under it). */
+async function wide(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
+	const opened = await open(options, wrap);
+	await page.viewport(1280, 900);
+	return opened;
+}
 const field = (name: string) => page.getByRole("textbox", { name, exact: true });
 const addButton = () => page.getByRole("button", { name: W.add });
 const openAdd = async (): Promise<void> => {
 	await addButton().click();
-	await expect.element(page.getByRole("heading", { level: 3, name: W.formAddHeading })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: W.formAddHeading })).toBeVisible();
 };
 const typed = (name: string): HTMLInputElement => {
 	const el = field(name).element();
@@ -97,46 +110,73 @@ test("opening the page doesn't move focus", async () => {
 	expect(root.contains(document.activeElement)).toBe(false);
 });
 
-test("list: heading, intro, count, Open and Closed groups, each row with its chips, status and facts", async () => {
+test("list: heading, intro, count, Open and Closed groups, each row a compact row with its chips and key figures", async () => {
 	const { root } = await open();
 	await ready();
 	await expect.element(page.getByRole("heading", { level: 1, name: W.title })).toBeVisible();
 	await expect.element(page.getByText(W.intro)).toBeVisible();
 	await expect.element(page.getByRole("heading", { level: 3, name: W.openHeading })).toBeVisible();
 	await expect.element(page.getByRole("heading", { level: 3, name: W.closedHeading })).toBeVisible();
-	expect(root.querySelector(".env-count")?.textContent).toBe("3 open envelopes, 1 closed.");
-	const open_ = rows(root).filter((r) => r.closest(".env-weekly-card") === null);
-	expect(open_.map((r) => r.querySelector("h4")?.textContent)).toEqual([
+	expect(countLine(root)).toBe("3 open envelopes, 1 closed.");
+	const listed = rows(root).filter((r) => r.closest(".env-weekly-card") === null);
+	expect(listed.map(rowTitleOf)).toEqual([
 		"Uncle Fester's gift",
 		"Family reunion",
 		"Gomez's train set",
 		"Science fair",
 	]);
-	expect(rowOf(root, "Uncle Fester's gift").querySelector(".env-chips")?.textContent).toContain("Fund");
-	expect(rowOf(root, "Gomez's train set").querySelector(".env-chips")?.textContent).toContain("Private");
-	expect(rowOf(root, "Science fair").querySelector(".env-chips")?.textContent).toContain("Closed");
-	expect(rowOf(root, "Family reunion").querySelector("dl")?.textContent).toContain("left");
-	expect(root.querySelector(".env-empty")).toBeNull();
+	const chips = (title: string): string =>
+		rowOf(root, title).querySelector(".hb-row-chips")?.textContent ?? "";
+	expect(chips("Uncle Fester's gift")).toContain("Fund");
+	expect(chips("Gomez's train set")).toContain("Private");
+	expect(chips("Science fair")).toContain("Closed");
+	expect(root.querySelector(".hb-empty")).toBeNull();
+	// One rendering: compact rows on a phone, never a table beside them.
+	expect(root.querySelector("table")).toBeNull();
+});
+
+test("a compact row leads with what is left, then spent, then the total: words and figures, one line", async () => {
+	const { root } = await open();
+	await ready();
+	const facts = rowOf(root, "Family reunion").querySelector<HTMLElement>(".hb-row-facts");
+	const text = facts?.textContent ?? "";
+	expect(text).toMatch(/^\$[\d,.]+ left/);
+	expect(text.indexOf("left")).toBeLessThan(text.indexOf("Spent"));
+	expect(text.indexOf("Spent")).toBeLessThan(text.indexOf("Total"));
+	// A fund says what it started with.
+	expect(rowOf(root, "Uncle Fester's gift").querySelector(".hb-row-facts")?.textContent).toContain(
+		"Started with",
+	);
 });
 
 test("a row's figures follow the money rule: what it has is green, what was spent is red with a minus", async () => {
 	const { root } = await open();
 	await ready();
-	const fact = (title: string, term: string): HTMLElement | undefined =>
-		[...rowOf(root, title).querySelectorAll<HTMLElement>("dl > div")]
-			.find((d) => d.querySelector("dt")?.textContent === term)
-			?.querySelector<HTMLElement>("dd") ?? undefined;
-	const total = fact("Family reunion", "Total")?.querySelector(".hb-money");
-	expect(total?.classList.contains("hb-money--in")).toBe(true);
-	const spent = fact("Family reunion", "Spent")?.querySelector(".hb-money");
-	expect(spent?.classList.contains("hb-money--out")).toBe(true);
-	expect(spent && visibleText(spent)).toMatch(/^\u2212\$/);
-	expect(spent && spokenText(spent)).toMatch(/^minus \$/);
-	const left = fact("Family reunion", "Left");
+	const figures = (title: string): HTMLElement[] => [
+		...rowOf(root, title).querySelectorAll<HTMLElement>(".hb-row-facts .env-figure"),
+	];
+	const [left, spent, total] = figures("Family reunion");
 	expect(left && visibleText(left)).toMatch(/ left$/);
+	expect(total?.querySelector(".hb-money")?.classList.contains("hb-money--in")).toBe(true);
+	const spentMoney = spent?.querySelector(".hb-money");
+	expect(spentMoney?.classList.contains("hb-money--out")).toBe(true);
+	expect(spentMoney && visibleText(spentMoney)).toMatch(/^\u2212\$/);
+	expect(spentMoney && spokenText(spentMoney)).toMatch(/^minus \$/);
 });
 
-test("each shown row links to its charges, named for the envelope; another person's private row has none", async () => {
+test("the dates, tag and maker are in a fold under each row: shut to begin with, with a name that says whose", async () => {
+	const { root } = await open();
+	await ready();
+	const fold = rowOf(root, "Family reunion").querySelector<HTMLDetailsElement>("details.env-fold");
+	expect(fold?.open).toBe(false);
+	await page.getByText("Details for Family reunion").click();
+	expect(fold?.open).toBe(true);
+	const text = fold?.textContent ?? "";
+	for (const word of ["Dates", "Tag", "#reunion", "Made by", "Gomez"]) expect(text, word).toContain(word);
+	expect(fold?.querySelector("summary")?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+});
+
+test("each shown row links to its charges (44px), named for the envelope, for the member too; another person's private row has none", async () => {
 	const { root } = await open({}, (s) => s, "member");
 	await ready();
 	const fund = rowOf(root, "Uncle Fester's gift").querySelector("a");
@@ -145,28 +185,38 @@ test("each shown row links to its charges, named for the envelope; another perso
 	expect(fund?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 	await expect.element(page.getByRole("link", { name: "See the charges for Family reunion" })).toBeVisible();
 	expect(rowOf(root, "Gomez made a private envelope").querySelector("a")).toBeNull();
+	// The weekly envelopes link too.
+	await expect.element(page.getByRole("link", { name: "See the charges for Groceries" })).toBeVisible();
 });
 
-test("each row's buttons name the envelope, so a list of buttons can be told apart", async () => {
+test("each row's Edit button names the envelope, so a list of buttons can be told apart; the others are in the form", async () => {
 	await open();
 	await ready();
-	await expect.element(page.getByRole("button", { name: "Edit Family reunion", exact: true })).toBeVisible();
-	await expect.element(page.getByRole("button", { name: "Close Family reunion", exact: true })).toBeVisible();
-	await expect.element(page.getByRole("button", { name: "Reopen Science fair", exact: true })).toBeVisible();
+	await expect.element(edit("Family reunion")).toBeVisible();
 	expect(page.getByRole("button", { name: /^Edit / }).elements()).toHaveLength(4);
-	expect(page.getByRole("button", { name: /^Close / }).elements()).toHaveLength(3);
-	expect(page.getByRole("button", { name: /^Reopen / }).elements()).toHaveLength(1);
+	expect(
+		page
+			.getByRole("button", { name: /^Edit / })
+			.elements()[0]
+			?.getBoundingClientRect().height,
+	).toBeGreaterThanOrEqual(44);
+	// Close, Reopen and the fund's buttons are not on the rows any more.
+	expect(page.getByRole("button", { name: /^(Close|Reopen) / }).elements()).toHaveLength(0);
+	expect(page.getByRole("button", { name: W.addMoney }).elements()).toHaveLength(0);
 });
 
-test("the weekly envelopes are listed with no buttons, and the card says they are fixed", async () => {
+test("the weekly envelopes are listed with a charges link and no buttons, and the card says once that they are fixed", async () => {
 	const { root } = await open();
 	await ready();
 	await expect.element(page.getByRole("heading", { level: 2, name: W.weeklyHeading })).toBeVisible();
 	await expect.element(page.getByText(W.openWeekly)).toBeVisible();
 	const weekly = root.querySelector<HTMLElement>(".env-weekly-card");
-	expect(weekly?.querySelectorAll("li")).toHaveLength(3);
+	expect(weekly?.querySelectorAll(".hb-row")).toHaveLength(3);
 	expect(weekly?.querySelectorAll("button")).toHaveLength(0);
+	expect(weekly?.querySelectorAll("a")).toHaveLength(3);
 	expect(weekly?.textContent).toContain("Groceries");
+	// Said once, above the rows (the text split around it has two parts), not once per row.
+	expect(weekly?.textContent.split(WEEKLY_LOCKED).length).toBe(2);
 });
 
 test("empty: says there is nothing yet and offers Add; the weekly envelopes still show", async () => {
@@ -175,20 +225,126 @@ test("empty: says there is nothing yet and offers Add; the weekly envelopes stil
 	await expect.element(page.getByRole("heading", { level: 3, name: W.emptyTitle })).toBeVisible();
 	await expect.element(page.getByText(W.emptyBody)).toBeVisible();
 	await expect.element(addButton()).toBeVisible();
-	expect(root.querySelector(".env-count")?.textContent).toBe("No custom or fund envelopes yet.");
-	expect(root.querySelectorAll(".env-weekly-card li")).toHaveLength(3);
+	// One Add button, in the empty state.
+	expect(page.getByRole("button", { name: W.add }).elements()).toHaveLength(1);
+	expect(countLine(root)).toBe("No custom or fund envelopes yet.");
+	expect(root.querySelectorAll(".env-weekly-card .hb-row")).toHaveLength(3);
 });
 
-test("the Member sees another person's private envelope with its numbers and no name, and no way to change it", async () => {
+test("an envelope that is over its amount or past its last day says so in a chip with words, and the count line says how many", async () => {
+	const { root } = await open({}, (s) => ({
+		...s,
+		envelopesEditorSnapshot: async () => {
+			const snapshot = await s.envelopesEditorSnapshot();
+			return {
+				...snapshot,
+				envelopes: snapshot.envelopes.map((e) =>
+					e.id === "reunion" ? { ...e, spentCents: 70_000, leftCents: -10_000 } : e,
+				),
+			};
+		},
+	}));
+	await ready();
+	expect(root.querySelector(".hb-list-count")?.textContent).toContain("1 needs a look.");
+	const chips = rowOf(root, "Family reunion").querySelector(".hb-row-chips");
+	expect(chips?.textContent).toContain("Over its amount");
+	expect(chips?.querySelector(".hb-chip--caution svg")).not.toBeNull();
+	expect(rowOf(root, "Family reunion").textContent).toContain("It is over its amount.");
+	// The others carry no caution chip.
+	expect(root.querySelectorAll(".hb-chip--caution")).toHaveLength(1);
+});
+
+test("the Member sees another person's private envelope with its numbers and no name, why it has no Edit, and no way to change it", async () => {
 	const { root } = await open({}, (s) => s, "member");
 	await ready();
 	const hidden = rowOf(root, "Gomez made a private envelope");
 	expect(hidden.textContent).not.toContain("train");
 	expect(hidden.querySelectorAll("button")).toHaveLength(0);
-	expect(hidden.querySelector("dl")?.textContent).toContain("left");
+	expect(hidden.querySelector(".hb-row-facts")?.textContent).toContain("left");
 	expect(hidden.querySelector(".env-muted")?.textContent).toBe("Only Gomez can change a private envelope.");
 	expect(hidden.querySelector("a")).toBeNull();
+	expect(hidden.querySelector("details")).toBeNull();
 	expect(linksOutsideCharges(root)).toHaveLength(0);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// A Member views the page and changes nothing (MR-132)
+
+test("a Member sees the whole list and the charges links, says only the admin changes it, and has no button", async () => {
+	const { root } = await open({}, (s) => s, "member");
+	await ready();
+	await expect.element(page.getByText(W.intro)).toBeVisible();
+	await expect.element(page.getByText(W.viewOnlyNote)).toBeVisible();
+	expect(addButton().elements()).toHaveLength(0);
+	expect(root.querySelectorAll("button")).toHaveLength(0);
+	expect(countLine(root)).toBe("3 open envelopes, 1 closed.");
+	expect(titles(root).slice(0, 4)).toEqual([
+		"Uncle Fester's gift",
+		"Family reunion",
+		"Gomez made a private envelope",
+		"Science fair",
+	]);
+	expect(root.querySelectorAll(".env-weekly-card li")).toHaveLength(3);
+	for (const name of ["Uncle Fester's gift", "Family reunion", "Science fair"]) {
+		await expect.element(page.getByRole("link", { name: `See the charges for ${name}` })).toBeVisible();
+	}
+	expect(
+		page.getByRole("button", { name: /^(Edit|Close|Reopen|Money back|Give money)/ }).elements(),
+	).toHaveLength(0);
+	// A row keeps its chips and its Details fold: only the buttons go.
+	expect(rowOf(root, "Uncle Fester's gift").querySelector(".hb-row-chips")?.textContent).toContain("Fund");
+	expect(rowOf(root, "Family reunion").querySelector("details.env-fold")).not.toBeNull();
+	// A closed envelope doesn't tell a Member how to reopen it.
+	expect(rowOf(root, "Science fair").querySelector(".env-muted")).toBeNull();
+});
+
+test("the Admin sees no view-only note, only Add", async () => {
+	await open();
+	await ready();
+	expect(page.getByText(W.viewOnlyNote).elements()).toHaveLength(0);
+	await expect.element(addButton()).toBeVisible();
+});
+
+test("a Member's page needs no sideways scrolling at 320px", async () => {
+	await open({}, (s) => s, "member");
+	await page.viewport(320, 700);
+	await ready();
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+});
+
+test("a Member with no envelopes yet is told the admin adds them, and has no Add", async () => {
+	const { root } = await open({ envelopes: "empty" }, (s) => s, "member");
+	await ready();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.emptyTitle })).toBeVisible();
+	await expect.element(page.getByText(W.emptyBodyMember)).toBeVisible();
+	expect(page.getByText(W.emptyBody).elements()).toHaveLength(0);
+	expect(addButton().elements()).toHaveLength(0);
+	expect(root.querySelectorAll(".env-weekly-card li")).toHaveLength(3);
+});
+
+test("a Member's own private envelope stays on the list by name, with its numbers, to look at", async () => {
+	const { root } = await open(
+		{},
+		(source) => ({
+			...source,
+			envelopesEditorSnapshot: async () => {
+				const snapshot = await source.envelopesEditorSnapshot();
+				return {
+					...snapshot,
+					envelopes: snapshot.envelopes.map((e) =>
+						e.id === "reunion" ? { ...e, private: true, mine: true, madeBy: "Morticia" } : e,
+					),
+				};
+			},
+		}),
+		"member",
+	);
+	await ready();
+	const own = rowOf(root, "Family reunion");
+	expect(own.querySelector(".hb-row-chips")?.textContent).toContain("Private");
+	expect(own.querySelector(".hb-row-facts")?.textContent).toContain("left");
+	expect(own.querySelectorAll("button")).toHaveLength(0);
+	await expect.element(page.getByRole("link", { name: "See the charges for Family reunion" })).toBeVisible();
 });
 
 /** Every link on the page except a row's own "See the charges" link (the page's only links). */
@@ -204,11 +360,13 @@ test("the page has no Back link: the menu is the way between pages", async () =>
 // ---------------------------------------------------------------------------------------------------------------
 // Add
 
-test("Add opens the form with focus on Name; the fields have labels, hints and the kind's two choices", async () => {
+test("Add opens the form with focus on its heading; the fields have labels, hints and the kind's two choices", async () => {
 	await open();
 	await ready();
 	await openAdd();
-	await expect.poll(() => document.activeElement).toBe(field(W.nameLabel).element());
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("heading", { name: W.formAddHeading }).element());
 	for (const label of [W.nameLabel, W.tagLabel, W.amountLabel])
 		await expect.element(field(label)).toBeVisible();
 	await expect.element(page.getByLabelText(W.startLabel)).toBeVisible();
@@ -233,16 +391,40 @@ test("the tag follows the name until it is typed by hand", async () => {
 	expect(typed(W.tagLabel).value).toBe("picnic");
 });
 
-test("Cancel closes the form and puts focus back on Add", async () => {
+test("Cancel closes the form and puts focus back on Add; so does Back to the list", async () => {
 	const { root } = await open();
 	await ready();
 	await openAdd();
 	await page.getByRole("button", { name: W.cancel }).click();
 	expect(root.querySelector("form")).toBeNull();
 	await expect.poll(() => document.activeElement).toBe(addButton().element());
+	await openAdd();
+	await page.getByRole("button", { name: W.backToList }).click();
+	expect(root.querySelector("form")).toBeNull();
+	await expect.poll(() => document.activeElement).toBe(addButton().element());
 });
 
-test("saving a blank form sends nothing, marks each field in words and puts focus on the first", async () => {
+test("on a phone the open form covers the lists (they are hidden, not gone) and starts with Back; a wide screen keeps the table beside it", async () => {
+	const { root } = await open();
+	await ready();
+	await openAdd();
+	// Hidden, not removed: what the page held stays.
+	expect(root.querySelector<HTMLElement>(".env-main")?.hidden).toBe(true);
+	expect(root.querySelector(".env-cover")).not.toBeNull();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.formAddHeading })).toBeVisible();
+	await page.getByRole("button", { name: W.cancel }).click();
+	expect(root.querySelector<HTMLElement>(".env-main")?.hidden).toBe(false);
+	await page.viewport(1280, 900);
+	await expect.poll(() => root.querySelector("table")).not.toBeNull();
+	await openAdd();
+	expect(root.querySelector<HTMLElement>(".env-main")?.hidden).toBe(false);
+	expect(root.querySelector(".env-cover")).toBeNull();
+	expect(root.querySelector(".hb-panel form")).not.toBeNull();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.formAddHeading })).toBeVisible();
+	expect(page.getByRole("button", { name: W.backToList }).elements()).toHaveLength(0);
+});
+
+test("saving a blank form sends nothing, marks each field in words and puts focus on the summary, whose links reach each field", async () => {
 	const { root, source } = await open();
 	const save = vi.spyOn(source, "saveEnvelope");
 	await ready();
@@ -250,6 +432,11 @@ test("saving a blank form sends nothing, marks each field in words and puts focu
 	await page.getByRole("button", { name: W.save }).click();
 	await expect.poll(() => root.querySelectorAll(".hb-error-text").length).toBeGreaterThanOrEqual(3);
 	expect(save).not.toHaveBeenCalled();
+	const summary = root.querySelector<HTMLElement>(".hb-error-summary");
+	await expect.poll(() => document.activeElement).toBe(summary);
+	expect(summary?.getAttribute("aria-labelledby")).not.toBeNull();
+	expect(summary?.querySelectorAll("a").length).toBeGreaterThanOrEqual(3);
+	await page.getByRole("link", { name: /Enter a name/ }).click();
 	await expect.poll(() => document.activeElement).toBe(field(W.nameLabel).element());
 	expect(field(W.nameLabel).element().getAttribute("aria-invalid")).toBe("true");
 	// A mistake leaves when its field is touched.
@@ -268,7 +455,7 @@ test("a good form saves: the status box says so and takes focus, the form closes
 	expect(titles(root)).toContain("Spring picnic");
 	expect(document.activeElement).toBe(statusBox(root));
 	expect(statusBox(root).getAttribute("role")).toBe("status");
-	expect(root.querySelector(".env-count")?.textContent).toBe("4 open envelopes, 1 closed.");
+	expect(countLine(root)).toBe("4 open envelopes, 1 closed.");
 	expect(source.envelopeAudit()).toHaveLength(1);
 	expect(source.envelopeAudit()[0]).toMatch(/^gomez: create env-req-/);
 });
@@ -284,7 +471,7 @@ test("a fund can be made, and it is never private: the box gives way to a note",
 	expect(page.getByRole("checkbox", { name: W.privateLabel }).elements()).toHaveLength(0);
 	await page.getByRole("button", { name: W.save }).click();
 	await expect.element(page.getByText("Added Savings pot.")).toBeVisible();
-	const chips = rowOf(root, "Savings pot").querySelector(".env-chips")?.textContent ?? "";
+	const chips = rowOf(root, "Savings pot").querySelector(".hb-row-chips")?.textContent ?? "";
 	expect(chips).toContain("Fund");
 	expect(chips).not.toContain("Private");
 });
@@ -389,58 +576,108 @@ test("after a save whose list couldn't be read again, the list says it may be ou
 test("Edit opens the form filled in, with the tag read-only and its reason; Save says Saved", async () => {
 	const { root } = await open();
 	await ready();
-	await page.getByRole("button", { name: "Edit Family reunion", exact: true }).click();
-	await expect.element(page.getByRole("heading", { level: 3, name: W.formEditHeading })).toBeVisible();
+	await edit("Family reunion").click();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.formEditHeading })).toBeVisible();
 	expect(typed(W.nameLabel).value).toBe("Family reunion");
 	expect(typed(W.tagLabel).value).toBe("reunion");
 	expect(typed(W.tagLabel).readOnly).toBe(true);
 	expect(typed(W.amountLabel).value).toBe("600.00");
 	await expect.element(page.getByText(W.tagLockedHint)).toBeVisible();
-	await expect.poll(() => document.activeElement).toBe(field(W.nameLabel).element());
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("heading", { name: W.formEditHeading }).element());
+	// The row being edited says so.
 	await field(W.nameLabel).fill("Reunion weekend");
 	await page.getByRole("button", { name: W.save }).click();
 	await expect.element(page.getByText("Saved Reunion weekend.")).toBeVisible();
 	expect(titles(root)).toContain("Reunion weekend");
 });
 
-test("Cancel on an edit puts focus back on that row's Edit button", async () => {
+test("the row being edited says so with a chip, and Cancel puts focus back on that row's Edit button", async () => {
+	const { root } = await wide();
+	await expect.poll(() => root.querySelector("table")).not.toBeNull();
+	await edit("Family reunion").click();
+	const cell = [...root.querySelectorAll("tbody tr")].find((r) => r.textContent.includes("Family reunion"));
+	expect(cell?.textContent).toContain(W.editingNow);
+	await page.getByRole("button", { name: W.cancel }).click();
+	await expect.poll(() => document.activeElement).toBe(edit("Family reunion").element());
+	expect(root.textContent).not.toContain(W.editingNow);
+});
+
+test("Cancel on a phone's edit puts focus back on that row's Edit button; so does Back to the list", async () => {
 	await open();
 	await ready();
-	const edit = page.getByRole("button", { name: "Edit Family reunion", exact: true });
-	await edit.click();
+	await edit("Family reunion").click();
 	await page.getByRole("button", { name: W.cancel }).click();
-	await expect.poll(() => document.activeElement).toBe(edit.element());
+	await expect.poll(() => document.activeElement).toBe(edit("Family reunion").element());
+	await edit("Family reunion").click();
+	await page.getByRole("button", { name: W.backToList }).click();
+	await expect.poll(() => document.activeElement).toBe(edit("Family reunion").element());
+});
+
+test("one mistake in an edit keeps focus on its field instead of the summary", async () => {
+	const { root } = await open();
+	await ready();
+	await edit("Family reunion").click();
+	await field(W.nameLabel).fill("");
+	await page.getByRole("button", { name: W.save }).click();
+	await expect.poll(() => document.activeElement).toBe(field(W.nameLabel).element());
+	expect(root.querySelector(".hb-error-summary")).toBeNull();
 });
 
 test("a total under what is spent is a heads-up that doesn't block saving", async () => {
 	await open();
 	await ready();
-	await page.getByRole("button", { name: "Edit Family reunion", exact: true }).click();
+	await edit("Family reunion").click();
 	await field(W.amountLabel).fill("100");
 	await expect.element(page.getByText(W.warningsTitle)).toBeVisible();
 	await page.getByRole("button", { name: W.save }).click();
 	await expect.element(page.getByText("Saved Family reunion.")).toBeVisible();
 });
 
-test("only the maker can change Private: the other person's edit form says who can instead of a checkbox", async () => {
-	await open({}, (s) => s, "member");
+test("the Admin edits a private envelope a Member made: it is on the list by name with its Edit, and the Private box is hers", async () => {
+	const { root } = await open({}, (source) => ({
+		...source,
+		envelopesEditorSnapshot: async () => {
+			const snapshot = await source.envelopesEditorSnapshot();
+			return {
+				...snapshot,
+				envelopes: snapshot.envelopes.map((e) =>
+					e.id === "reunion" ? { ...e, private: true, mine: false, madeBy: "Morticia" } : e,
+				),
+			};
+		},
+	}));
 	await ready();
-	await page.getByRole("button", { name: "Edit Family reunion", exact: true }).click();
-	await expect.element(page.getByText(W.privateLockedHint("Gomez"))).toBeVisible();
+	const row = rowOf(root, "Family reunion");
+	expect(row.querySelector(".hb-row-chips")?.textContent).toContain("Private");
+	expect(row.querySelector(".env-muted")).toBeNull();
+	await edit("Family reunion").click();
+	await expect.element(page.getByRole("textbox", { name: W.nameLabel })).toHaveValue("Family reunion");
+	await expect.element(page.getByText(W.privateLockedHint("Morticia"))).toBeVisible();
+	expect(page.getByRole("checkbox", { name: W.privateLabel }).elements()).toHaveLength(0);
+	await expect.element(more("Close", "Family reunion")).toBeVisible();
+});
+
+test("only the maker can change Private: an envelope the Member made says who can instead of a checkbox", async () => {
+	await open();
+	await ready();
+	await edit("Uncle Fester's gift").click();
+	await expect.element(page.getByText(W.privateLockedHint("Morticia"))).toBeVisible();
 	expect(page.getByRole("checkbox", { name: W.privateLabel }).elements()).toHaveLength(0);
 });
 
 test("the maker's own edit form has the Private checkbox, checked for a private envelope", async () => {
 	await open();
 	await ready();
-	await page.getByRole("button", { name: "Edit Gomez's train set", exact: true }).click();
+	await edit("Gomez's train set").click();
 	await expect.element(page.getByRole("checkbox", { name: W.privateLabel })).toBeChecked();
 });
 
 test("an edit of an envelope someone changed first says it changed, and shows what is saved", async () => {
 	const { root, source } = await open();
 	await ready();
-	await page.getByRole("button", { name: "Edit Family reunion", exact: true }).click();
+	await edit("Family reunion").click();
 	await source.saveEnvelope({
 		id: "reunion",
 		version: 0,
@@ -464,11 +701,12 @@ test("an edit of an envelope someone changed first says it changed, and shows wh
 // ---------------------------------------------------------------------------------------------------------------
 // Close and reopen
 
-test("Close asks first: the question says what happens, focus goes to the safe answer, and No goes back to Close", async () => {
+test("Close is in the open form's 'More for this envelope', not on the row; it asks first, focus goes to the safe answer, and No goes back to Close", async () => {
 	const { root } = await open();
 	await ready();
-	const close = page.getByRole("button", { name: "Close Family reunion", exact: true });
-	await close.click();
+	await edit("Family reunion").click();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.moreHeading })).toBeVisible();
+	await more("Close", "Family reunion").click();
 	const group = page.getByRole("group", { name: W.closeGroup("Family reunion") });
 	await expect.element(group).toBeVisible();
 	await expect.element(page.getByText(W.closeQuestion("Family reunion"))).toBeVisible();
@@ -477,62 +715,158 @@ test("Close asks first: the question says what happens, focus goes to the safe a
 		.toBe(page.getByRole("button", { name: W.noKeep }).element());
 	expect(titles(root)).toContain("Family reunion");
 	await page.getByRole("button", { name: W.noKeep }).click();
-	await expect
-		.poll(() => document.activeElement)
-		.toBe(page.getByRole("button", { name: "Close Family reunion", exact: true }).element());
+	await expect.poll(() => document.activeElement).toBe(more("Close", "Family reunion").element());
 	expect(page.getByRole("group", { name: W.closeGroup("Family reunion") }).elements()).toHaveLength(0);
 });
 
-test("Yes, close it closes: the row moves to Closed, the status says where what was left goes, focus is on the status", async () => {
+test("Yes, close it closes: the form shuts, the row moves to Closed, the status says where what was left goes, focus is on the status", async () => {
 	const { root, source } = await open();
 	await ready();
-	await page.getByRole("button", { name: "Close Family reunion", exact: true }).click();
+	await edit("Family reunion").click();
+	await more("Close", "Family reunion").click();
 	await page.getByRole("button", { name: W.yesClose }).click();
 	await expect.element(page.getByText("Closed Family reunion.")).toBeVisible();
 	await expect.element(page.getByText(W.closedBody)).toBeVisible();
-	expect(rowOf(root, "Family reunion").querySelector(".env-chips")?.textContent).toContain("Closed");
-	expect(root.querySelector(".env-count")?.textContent).toBe("2 open envelopes, 2 closed.");
+	expect(root.querySelector("form")).toBeNull();
+	expect(rowOf(root, "Family reunion").querySelector(".hb-row-chips")?.textContent).toContain("Closed");
+	expect(countLine(root)).toBe("2 open envelopes, 2 closed.");
 	expect(document.activeElement).toBe(statusBox(root));
 	expect(source.envelopeAudit()).toEqual(["gomez: close reunion"]);
-	await expect
-		.element(page.getByRole("button", { name: "Reopen Family reunion", exact: true }))
-		.toBeVisible();
+	// Now Reopen is in its form.
+	await edit("Family reunion").click();
+	await expect.element(more("Reopen", "Family reunion")).toBeVisible();
 });
 
-test("Reopen brings a closed envelope back to Open and says so", async () => {
+test("Reopen is in a closed envelope's form: it brings it back to Open, says so, and the form shuts onto the status", async () => {
 	const { root } = await open();
 	await ready();
-	await page.getByRole("button", { name: "Reopen Science fair", exact: true }).click();
+	await edit("Science fair").click();
+	await expect.element(page.getByText(W.closedNote)).toBeVisible();
+	await more("Reopen", "Science fair").click();
 	await expect.element(page.getByText("Reopened Science fair.")).toBeVisible();
 	await expect.element(page.getByText(W.reopenedBody)).toBeVisible();
-	expect(rowOf(root, "Science fair").querySelector(".env-chips")?.textContent ?? "").not.toContain("Closed");
-	await expect.element(page.getByRole("button", { name: "Close Science fair", exact: true })).toBeVisible();
+	expect(root.querySelector("form")).toBeNull();
+	expect(document.activeElement).toBe(statusBox(root));
+	expect(rowOf(root, "Science fair").querySelector(".hb-row-chips")?.textContent ?? "").not.toContain(
+		"Closed",
+	);
+	await edit("Science fair").click();
+	await expect.element(more("Close", "Science fair")).toBeVisible();
 });
 
-test("a close that hit a lost connection says nothing changed and goes back to the Close button", async () => {
+test("a close that hit a lost connection says nothing changed and goes back to the Close button in the form", async () => {
 	await open({}, (s) => ({
 		...s,
 		closeEnvelope: () => Promise.reject(new Error("lost")),
 	}));
 	await ready();
-	await page.getByRole("button", { name: "Close Family reunion", exact: true }).click();
+	await edit("Family reunion").click();
+	await more("Close", "Family reunion").click();
 	await page.getByRole("button", { name: W.yesClose }).click();
 	await expect.element(page.getByText(W.problemTitle)).toBeVisible();
-	await expect
-		.poll(() => document.activeElement)
-		.toBe(page.getByRole("button", { name: "Close Family reunion", exact: true }).element());
+	await expect.poll(() => document.activeElement).toBe(more("Close", "Family reunion").element());
 });
 
-test("closing something that changed first says so and shows the list as it is", async () => {
-	const { source } = await open();
+test("closing something that changed first says so, shuts the form and shows the list as it is", async () => {
+	const { root, source } = await open();
 	await ready();
+	await edit("Uncle Fester's gift").click();
 	await source.closeEnvelope("fester", { requestId: "other-0002", version: 0 });
-	await page.getByRole("button", { name: "Close Uncle Fester's gift", exact: true }).click();
+	await more("Close", "Uncle Fester's gift").click();
 	await page.getByRole("button", { name: W.yesClose }).click();
 	await expect.element(page.getByText(W.staleDoneTitle)).toBeVisible();
+	expect(root.querySelector("form")).toBeNull();
+	await edit("Uncle Fester's gift").click();
+	await expect.element(more("Reopen", "Uncle Fester's gift")).toBeVisible();
+});
+
+test("a new envelope's form has no 'More for this envelope': there is nothing to close yet", async () => {
+	await open();
+	await ready();
+	await openAdd();
+	expect(page.getByRole("heading", { name: W.moreHeading }).elements()).toHaveLength(0);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// A fund's money (in the form's More section)
+
+test("a fund's form has Money back from savings and Give money back; a budget's has neither", async () => {
+	await open();
+	await ready();
+	await edit("Family reunion").click();
+	expect(page.getByRole("button", { name: W.addMoney }).elements()).toHaveLength(0);
+	expect(page.getByRole("button", { name: W.giveBack }).elements()).toHaveLength(0);
+	await page.getByRole("button", { name: W.cancel }).click();
+	await edit("Uncle Fester's gift").click();
 	await expect
-		.element(page.getByRole("button", { name: "Reopen Uncle Fester's gift", exact: true }))
+		.element(page.getByRole("button", { name: W.addMoneyLabel("Uncle Fester's gift") }))
 		.toBeVisible();
+	await expect
+		.element(page.getByRole("button", { name: W.giveBackLabel("Uncle Fester's gift") }))
+		.toBeVisible();
+});
+
+test("the fund's money buttons are named from their visible words (WCAG 2.5.3): the name starts with what is drawn", async () => {
+	await open();
+	await ready();
+	await edit("Uncle Fester's gift").click();
+	for (const [visible, label] of [
+		[W.addMoney, W.addMoneyLabel("Uncle Fester's gift")],
+		[W.giveBack, W.giveBackLabel("Uncle Fester's gift")],
+	] as const) {
+		const button = page.getByRole("button", { name: label, exact: true });
+		await expect.element(button).toBeVisible();
+		expect(button.element().textContent.trim()).toBe(visible);
+		expect(label.startsWith(visible)).toBe(true);
+	}
+	expect(W.addMoneyLabel("Uncle Fester's gift")).toBe("Money back from savings for Uncle Fester's gift");
+});
+
+test("a row with no facts to list draws no empty fact list, and one with facts draws them", () => {
+	const root = mount(
+		<>
+			<DetailsList row={{ details: [] }} />
+			<DetailsList row={{ details: [{ term: "Tag", text: "#reunion" }] }} />
+		</>,
+	);
+	expect(root.querySelectorAll("dl.env-details")).toHaveLength(1);
+	expect(root.querySelector("dl.env-details dt")?.textContent).toBe("Tag");
+});
+
+test("Money back from savings opens its form in the editor's place with focus on its heading; Cancel goes back to the row's Edit", async () => {
+	const { root } = await open();
+	await ready();
+	await edit("Uncle Fester's gift").click();
+	await page.getByRole("button", { name: W.addMoneyLabel("Uncle Fester's gift") }).click();
+	const heading = page.getByRole("heading", { name: W.depositHeading("Uncle Fester's gift") });
+	await expect.element(heading).toBeVisible();
+	await expect.poll(() => document.activeElement).toBe(heading.element());
+	expect(page.getByRole("heading", { name: W.formEditHeading }).elements()).toHaveLength(0);
+	await page.getByRole("button", { name: W.cancelMoney }).click();
+	expect(root.querySelector("form")).toBeNull();
+	await expect.poll(() => document.activeElement).toBe(edit("Uncle Fester's gift").element());
+});
+
+test("a money form with two mistakes puts focus on its summary; a good one records, says so and takes focus to the status", async () => {
+	const { root, source } = await open();
+	await ready();
+	await edit("Uncle Fester's gift").click();
+	await page.getByRole("button", { name: W.giveBackLabel("Uncle Fester's gift") }).click();
+	await expect
+		.element(page.getByRole("heading", { name: W.returnHeading("Uncle Fester's gift") }))
+		.toBeVisible();
+	await page.getByLabelText(W.moneyDayLabel).fill("");
+	await page.getByRole("button", { name: W.saveReturn }).click();
+	await expect.poll(() => document.activeElement).toBe(root.querySelector(".hb-error-summary"));
+	await page.getByRole("link", { name: /amount/i }).click();
+	await expect.poll(() => document.activeElement).toBe(field(W.moneyAmountLabel).element());
+	await field(W.moneyAmountLabel).fill("10");
+	await page.getByLabelText(W.moneyDayLabel).fill("2026-12-02");
+	await page.getByRole("button", { name: W.saveReturn }).click();
+	await expect.element(page.getByText(W.givenBack("Uncle Fester's gift"))).toBeVisible();
+	expect(document.activeElement).toBe(statusBox(root));
+	expect(root.querySelector("form")).toBeNull();
+	expect(source.envelopeAudit().at(-1)).toMatch(/^gomez: /);
 });
 
 test("the status box is in the page before it has any words, so what it says is announced", async () => {
@@ -550,20 +884,189 @@ test("the page makes no animation and no inline style", async () => {
 	expect(root.querySelectorAll("[style]")).toHaveLength(0);
 });
 
-test("headings only go down one level at a time, in the list, with the form open, and when empty", async () => {
-	for (const options of [{}, { envelopes: "empty" } as const]) {
-		const { root } = await open(options);
+test("headings only go down one level at a time, in the list, with the form open (a phone covers the list; a wide screen keeps it), and when empty", async () => {
+	for (const width of [390, 1280]) {
+		for (const options of [{}, { envelopes: "empty" } as const]) {
+			const { root } = await open(options);
+			await page.viewport(width, 900);
+			await ready();
+			const check = (label: string): void => {
+				const levels = [...root.querySelectorAll("h1, h2, h3, h4")].map((h) => Number(h.tagName.slice(1)));
+				expect(levels.at(0), label).toBe(1);
+				levels.forEach((level, index) => {
+					if (index > 0)
+						expect(
+							level - (levels.at(index - 1) ?? 0),
+							`${label}: heading ${String(index)}`,
+						).toBeLessThanOrEqual(1);
+				});
+			};
+			check(`${String(width)} list`);
+			await addButton().click();
+			await expect.element(page.getByRole("heading", { name: W.formAddHeading })).toBeVisible();
+			check(`${String(width)} add form`);
+			if (!("envelopes" in options)) {
+				await page.getByRole("button", { name: W.cancel }).click();
+				await edit("Uncle Fester's gift").click();
+				await expect.element(page.getByRole("heading", { name: W.moreHeading })).toBeVisible();
+				check(`${String(width)} edit form`);
+			}
+			root.remove();
+		}
+	}
+});
+
+test("on a phone the weekly rows' titles are h3s under their own h2", async () => {
+	const { root } = await open();
+	await ready();
+	expect(root.querySelectorAll(".env-weekly-card h3")).toHaveLength(3);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// From 56rem: tables, the form under or beside them
+
+test("a wide screen draws real tables (caption, column headers, the name as the row header) and no compact rows: one rendering at a time", async () => {
+	const { root } = await wide();
+	await expect.poll(() => root.querySelector("table")).not.toBeNull();
+	expect(root.querySelectorAll(".hb-row")).toHaveLength(0);
+	const tables = [...root.querySelectorAll("table")];
+	expect(tables).toHaveLength(3);
+	expect(tables.map((t) => t.querySelector("caption")?.textContent)).toEqual([
+		W.listCaption,
+		W.closedCaption,
+		W.weeklyCaption,
+	]);
+	const headers = [...(tables.at(0)?.querySelectorAll("thead th") ?? [])].map((th) => th.textContent);
+	expect(headers).toEqual([W.nameTerm, W.leftTerm, W.spentTerm, W.amountTerm, W.statusTerm, W.actionsHeader]);
+	const firstRow = tables.at(0)?.querySelector("tbody tr");
+	expect(firstRow?.querySelector("th[scope=row]")?.textContent).toContain("Uncle Fester's gift");
+	// Every row keeps Edit and "See the charges", named for the envelope.
+	await expect.element(edit("Family reunion")).toBeVisible();
+	await expect.element(page.getByRole("link", { name: "See the charges for Family reunion" })).toBeVisible();
+	expect(tables.at(2)?.querySelectorAll("button")).toHaveLength(0);
+	expect(tables.at(2)?.querySelectorAll("a")).toHaveLength(3);
+	// The details have a column, not a fold.
+	expect(root.querySelectorAll("details")).toHaveLength(0);
+	expect(tables.at(0)?.textContent).toContain("#reunion");
+});
+
+test("where a row stands is a block of words, not a paragraph, so the gallery's wide states at the largest text have no squeezed paragraph", async () => {
+	const { root } = await wide();
+	await expect.poll(() => root.querySelector("table")).not.toBeNull();
+	const notes = [...root.querySelectorAll(".env-note")];
+	expect(notes.length).toBeGreaterThan(0);
+	expect(notes.map((note) => note.tagName)).not.toContain("P");
+});
+
+test("a wide screen keeps the table while the form is open beside or under it, with the form's heading focused", async () => {
+	const { root } = await open();
+	for (const width of [896, 1000, 1119, 1120, 1280]) {
+		await page.viewport(width, 900);
+		await expect.poll(() => root.querySelector("table")).not.toBeNull();
+		await edit("Family reunion").click();
+		await expect.poll(() => root.querySelector(".hb-panel")).not.toBeNull();
+		const label = `${String(width)}px`;
+		const heading = page.getByRole("heading", { level: 3, name: W.formEditHeading });
+		await expect.poll(() => document.activeElement, { message: label }).toBe(heading.element());
+		expect(document.documentElement.scrollWidth, label).toBeLessThanOrEqual(
+			document.documentElement.clientWidth,
+		);
+		const panel = root.querySelector(".hb-panel")?.getBoundingClientRect();
+		const list = root.querySelector(".hb-table")?.getBoundingClientRect();
+		if (panel !== undefined && list !== undefined) {
+			if (width < 1120) expect(panel.top, `${label}: under the table`).toBeGreaterThan(list.bottom - 1);
+			else expect(panel.left, `${label}: beside the table`).toBeGreaterThan(list.right - 1);
+		}
+		await page.getByRole("button", { name: W.cancel }).click();
+		await expect.poll(() => root.querySelector(".hb-panel")).toBeNull();
+		await expect.poll(() => document.activeElement).toBe(edit("Family reunion").element());
+	}
+});
+
+test("when the width crosses 56rem with the form open, the form moves and focus goes back to it", async () => {
+	const { root } = await open();
+	await ready();
+	await edit("Family reunion").click();
+	await expect.poll(() => root.querySelector(".env-cover")).not.toBeNull();
+	await page.viewport(1280, 900);
+	await expect.poll(() => root.querySelector(".hb-panel")).not.toBeNull();
+	await expect.poll(() => root.querySelector(".env-cover")).toBeNull();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("heading", { level: 3, name: W.formEditHeading }).element());
+});
+
+test("a wide screen's table says which row the form is open on, and Close is in that form", async () => {
+	const { root } = await wide();
+	await expect.poll(() => root.querySelector("table")).not.toBeNull();
+	await edit("Uncle Fester's gift").click();
+	await expect.element(more("Close", "Uncle Fester's gift")).toBeVisible();
+	await page.getByRole("button", { name: W.addMoneyLabel("Uncle Fester's gift") }).click();
+	await expect
+		.element(page.getByRole("heading", { level: 3, name: W.depositHeading("Uncle Fester's gift") }))
+		.toBeVisible();
+	const row = [...root.querySelectorAll("tbody tr")].find((r) => r.textContent.includes("Uncle Fester"));
+	expect(row?.textContent).toContain(W.editingNow);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Low vision: a real zoom is a narrower window (rem breakpoints follow it), so the widths are what 200% and 300% make of a phone
+
+test("no sideways scrolling at a phone's width, at 320px and at the width 200% and 300% zoom leave, on every screen of the page", async () => {
+	for (const width of [402, 320, 201, 134]) {
+		await page.viewport(width, 900);
+		const { root } = await open();
+		await page.viewport(width, 900);
 		await ready();
+		const label = `${String(width)}px`;
+		const fits = (what: string): void => {
+			expect(document.documentElement.scrollWidth, `${label}: ${what}`).toBeLessThanOrEqual(
+				document.documentElement.clientWidth,
+			);
+		};
+		fits("the list");
+		// The key figures are near the top: the first row's left figure is within the first screenful.
+		const firstFigure = root.querySelector(".hb-row-facts")?.getBoundingClientRect();
+		expect(firstFigure?.top ?? Infinity, `${label}: the first figures`).toBeLessThan(900 * 2);
+		await edit("Uncle Fester's gift").click();
+		await expect.element(page.getByRole("heading", { name: W.formEditHeading })).toBeVisible();
+		fits("the edit form with its More section");
+		await page.getByRole("button", { name: W.addMoneyLabel("Uncle Fester's gift") }).click();
+		await expect
+			.element(page.getByRole("heading", { name: W.depositHeading("Uncle Fester's gift") }))
+			.toBeVisible();
+		fits("the money form");
+		await page.getByRole("button", { name: W.cancelMoney }).click();
 		await addButton().click();
-		await expect.element(page.getByRole("heading", { level: 3, name: W.formAddHeading })).toBeVisible();
-		const levels = [...root.querySelectorAll("h1, h2, h3, h4")].map((h) => Number(h.tagName.slice(1)));
-		expect(levels.at(0)).toBe(1);
-		levels.forEach((level, index) => {
-			if (index > 0)
-				expect(level - (levels.at(index - 1) ?? 0), `heading ${String(index)}`).toBeLessThanOrEqual(1);
-		});
-		// The weekly envelopes sit under their own h2, so their titles are h3s.
-		expect(root.querySelectorAll(".env-weekly-card h3")).toHaveLength(3);
+		await page.getByRole("button", { name: W.save }).click();
+		await expect.poll(() => root.querySelector(".hb-error-summary")).not.toBeNull();
+		fits("the add form with its error summary");
 		root.remove();
+	}
+});
+
+test("no sideways scrolling with the root text size doubled, on a wide screen with the form open", async () => {
+	document.documentElement.style.fontSize = "32px";
+	try {
+		const { root } = await wide();
+		await page.viewport(1280, 900);
+		await edit("Family reunion").click();
+		await expect.element(page.getByRole("heading", { name: W.formEditHeading })).toBeVisible();
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+		root.remove();
+	} finally {
+		document.documentElement.style.fontSize = "";
+	}
+});
+
+test("every button, link and fold on a row is at least 44px tall, on a phone", async () => {
+	const { root } = await open();
+	await ready();
+	const targets = [
+		...root.querySelectorAll<HTMLElement>(".hb-row button, .hb-row a, .hb-row summary, .env-add button"),
+	];
+	expect(targets.length).toBeGreaterThan(8);
+	for (const target of targets) {
+		expect(target.getBoundingClientRect().height, target.textContent).toBeGreaterThanOrEqual(43.5);
 	}
 });

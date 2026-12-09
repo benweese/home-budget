@@ -177,6 +177,8 @@ describe("the chips", () => {
 describe("bobQuestionAmounts", () => {
 	it("finds each distinct amount as whole cents", () => {
 		expect(bobQuestionAmounts("Can I spend $12.50?")).toEqual([1_250]);
+		expect(bobQuestionAmounts(`${"0".repeat(5_000)}.`)).toEqual([]);
+		expect(bobQuestionAmounts("Is 1,200 and then $40 ok?")).toEqual([120_000, 4_000]);
 		expect(bobQuestionAmounts("40 dollars, or $1,200.5, or $40")).toEqual([4_000, 120_050]);
 		expect(bobQuestionAmounts("nothing here")).toEqual([]);
 		expect(bobQuestionAmounts("$0 or 0.00")).toEqual([]);

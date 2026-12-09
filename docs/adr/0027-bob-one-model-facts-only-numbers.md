@@ -1,4 +1,4 @@
-# 0026. Bob: one model, facts-only numbers
+# 0027. Bob: one model, facts-only numbers
 
 - **Status:** Accepted
 - **Date:** 2026-12-09
