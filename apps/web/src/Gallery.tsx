@@ -34,6 +34,7 @@ import { envelopeChargesStates } from "./gallery-envelope-charges.tsx";
 import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
 import { AccountMenu } from "./components/AccountMenu.tsx";
+import { bobStates } from "./gallery-bob.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
 import { SiteNav } from "./components/SiteNav.tsx";
 import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
@@ -1500,6 +1501,24 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						nothing counted, not found, loading and an error.
 					</p>
 					{envelopeChargesStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-bob") && (
+				<section class="gallery-section" aria-labelledby="g-bob">
+					<h2 id="g-bob">Ask Bob page states</h2>
+					<p>
+						A first visit with the suggested questions (and why the button can't be pressed yet), the member's
+						shorter list, the suggested questions loading and failing, a question typed, one near the length
+						limit, Bob thinking, an answer, a multi-line answer, a resting Bob with when he is back, a
+						refusal, the demo's answer to a typed question, unavailable, a network error with Try again, and a
+						member's answer.
+					</p>
+					{bobStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

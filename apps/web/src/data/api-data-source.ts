@@ -23,6 +23,7 @@ import {
 	aliasRemoveResultSchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
+	bobAnswerSchema,
 	cardEndResultSchema,
 	cardRemoveResultSchema,
 	cardSaveResultSchema,
@@ -109,6 +110,7 @@ import type {
 } from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
 import type {
+	BobAnswer,
 	BulkFixAnswer,
 	BulkUndoAnswer,
 	LedgerSearchAnswer,
@@ -142,6 +144,7 @@ import {
 	type AddEntryResult,
 	type AddTransactionRequest,
 	type AddTransactionResult,
+	type BobSuggestion,
 	type BulkFixRequest,
 	type BulkUndoRequest,
 	type EditTransactionRequest,
@@ -186,6 +189,10 @@ const meSchema = z.object({
 const peopleSchema = z.object({
 	people: z.array(z.object({ id: z.string(), name: z.string(), avatar: z.enum(AVATAR_KEYS).nullable() })),
 });
+/** What `GET /api/bob/chips` answers: `{ chips: [{ id, label }] }`. The label is the chip's words; other fields are not read. */
+const bobChipsSchema = z
+	.object({ chips: z.array(z.object({ id: z.string().min(1), label: z.string().min(1) })) })
+	.transform(({ chips }) => chips.map((chip): BobSuggestion => ({ id: chip.id, text: chip.label })));
 const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
 /** The words for a status the API gave no words for. */
@@ -821,6 +828,13 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					recurringRemoveResultSchema,
 				),
 			),
+
+		// Bob: the suggested questions and one question. The browser only asks the Worker; no model is ever called from here.
+		bobChips: (): Promise<readonly BobSuggestion[]> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/bob/chips`), bobChipsSchema)),
+
+		askBob: (question: string): Promise<BobAnswer> =>
+			call(async () => parsed(await sendJson(`${base}/api/bob`, { question }), bobAnswerSchema)),
 
 		// The Settings editor's routes, by path (the key is URL-encoded by hand). The body is exactly the strict schema's fields.
 		settingsSnapshot: (): Promise<SettingsSnapshot> =>

@@ -128,6 +128,7 @@ import { createMockAccount, type MockAccount } from "./mock-account.ts";
 import { createMockAliases, type MockAliases } from "./mock-aliases.ts";
 import { createMockBulkFix } from "./mock-bulk-fix.ts";
 import { createMockCards, type MockCards } from "./mock-cards.ts";
+import { createMockBob } from "./mock-bob.ts";
 import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
 import { createMockSettings, type MockSettings } from "./mock-settings.ts";
 import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelope-editor.ts";
@@ -649,6 +650,8 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		undoOne: undoLedgerChange,
 	});
 
+	const recurring = createMockRecurring(role, options.recurring, () => (broken ? unreachable() : undefined));
+
 	return {
 		scenario,
 		suggestedCheck:
@@ -1001,7 +1004,19 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		accountCards: account.accountCards,
 		...createMockAliases(role, options.aliases, () => (broken ? unreachable() : undefined)),
 		...createMockCards(role, options.cards, () => (broken ? unreachable() : undefined)),
-		...createMockRecurring(role, options.recurring, () => (broken ? unreachable() : undefined)),
+		...recurring,
+		...createMockBob({
+			asker: {
+				id: personId,
+				name: account.accountPeople().find((p) => p.id === personId)?.name ?? personId,
+				role,
+			},
+			now: clock,
+			partner: read,
+			dashboard: readDashboard,
+			recurring: () => recurring.recurringSnapshot(),
+			fail: () => (broken ? unreachable() : undefined),
+		}),
 		...createMockSettings(
 			role,
 			options.settings,

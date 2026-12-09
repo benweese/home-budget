@@ -19,6 +19,7 @@ import { DashboardPage } from "./pages/dashboard/DashboardPage.tsx";
 import { AliasesPage } from "./pages/aliases/AliasesPage.tsx";
 import { CardsPage } from "./pages/cards/CardsPage.tsx";
 import { RecurringPage } from "./pages/recurring/RecurringPage.tsx";
+import { BobPage } from "./pages/bob/BobPage.tsx";
 import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
 import { EnvelopeChargesPage } from "./pages/envelope-charges/EnvelopeChargesPage.tsx";
 import { MoneyMovementsPage } from "./pages/money-movements/MoneyMovementsPage.tsx";
@@ -281,6 +282,23 @@ export function EnvelopesRoute({ load = getDataSource }: { load?: () => Promise<
 	);
 }
 
+/** Ask Bob: both people use it and it reads nothing of its own (Bob answers for whoever is signed in), so it needs no role. */
+export function BobRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <BobPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Ask Bob</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
 /**
  * One envelope's charges (`/envelopes/:id`): reads the Lynx Ledger's snapshot, so it needs no role. The id is the address's
  * (an empty one, from a broken address, is no envelope: the page says so). It fits a phone, so no desktop-only wrapper.
@@ -426,6 +444,12 @@ export const routes: readonly Route[] = [
 		title: "Envelopes",
 		nav: "Envelopes",
 		render: () => <EnvelopesRoute />,
+	},
+	{
+		path: PATHS.bob,
+		title: "Ask Bob",
+		nav: "Ask Bob",
+		render: () => <BobRoute />,
 	},
 	{
 		path: ENVELOPE_CHARGES_ROUTE,

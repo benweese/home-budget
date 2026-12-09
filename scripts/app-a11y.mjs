@@ -1415,6 +1415,69 @@ interactions.push(
 	},
 );
 
+// Ask Bob (/bob): the first visit, a suggested question and its answer, a typed question (the demo answers suggested questions only), the Member's list, and the menu.
+const BOB = "bob?as=admin";
+const onBob =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "When is the next payday?" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const askTyped = (text) => async (page) => {
+	await page.getByLabel("Your question").fill(text);
+	await page.getByRole("button", { name: "Ask Bob", exact: true }).click();
+};
+interactions.push(
+	{
+		name: "bob: a suggested question is answered",
+		path: BOB,
+		forced: true,
+		run: onBob(press("When is the next payday?"), (p) =>
+			p.getByText(/^Next payday is/).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "bob: an answer of several lines",
+		path: BOB,
+		run: onBob(press("What is left in each envelope?"), (p) =>
+			p.getByText(/^Groceries: /).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "bob: two questions, the newest on top",
+		path: BOB,
+		run: onBob(
+			press("When is the next payday?"),
+			(p) => p.getByText(/^Next payday is/).waitFor({ timeout: 5_000 }),
+			press("How are the funds doing?"),
+			(p) => p.locator(".bob-turns > li").nth(1).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "bob: a typed question gets the demo's plain answer",
+		path: BOB,
+		forced: true,
+		run: onBob(askTyped("Can we afford a trip?"), (p) =>
+			p.getByText(/^Typing your own question needs the real app/).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "bob: the Member's shorter list of questions, answered",
+		path: "bob?as=member",
+		run: onBob(press("What is left in each envelope?"), (p) =>
+			p.getByText(/^Groceries: /).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "bob: the Menu lists Ask Bob for both",
+		path: BOB,
+		run: onBob(async (p) => {
+			await openPageMenu(p);
+			await p.getByRole("link", { name: "Ask Bob" }).first().waitFor();
+		}),
+	},
+);
+
 // One envelope's charges (/envelopes/<id>): reached from an envelope card, the week buttons, a card link by keyboard, and every state of the page.
 const CHARGES = "envelopes/groceries?as=admin";
 const onCharges =
@@ -2383,6 +2446,11 @@ const result = await runA11yChecks({
 				"envelopes/nope?as=admin",
 				"envelopes/groceries?as=admin&mock=loading",
 				"envelopes/groceries?as=admin&mock=error",
+				"bob?as=admin",
+				"bob?as=member",
+				"bob?as=admin&mock=loading",
+				"bob?as=admin&mock=error",
+				"bob",
 				"money-movements?as=admin",
 				"money-movements?as=admin&movements=empty",
 				"money-movements?as=admin&movements=problems",
@@ -2428,6 +2496,8 @@ const result = await runA11yChecks({
 				"envelopes?as=member",
 				"envelopes/groceries?as=admin",
 				"envelopes/fester?as=admin",
+				"bob?as=admin",
+				"bob?as=member",
 				"account?as=admin",
 				"spend",
 				"spend?mock=stale",

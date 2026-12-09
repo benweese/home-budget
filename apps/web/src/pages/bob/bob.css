@@ -1,0 +1,191 @@
+/* The Ask Bob page (both people). One column in reading order at every width: the intro, the suggested questions, the field,
+   then the conversation, newest on top. Colours, sizes and spacing come from the tokens; no animation; no inline styles (the CSP).
+   Who is speaking is always written ("You asked", "Bob"); the bar and outline only add. */
+
+.bob {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.bob > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+/* One column, one width: the suggested questions, the form and the conversation share the body's left and right edge (the
+   form card's own 40rem stop is lifted here, as on Partner's page), so the cards line up like the other pages' do. */
+.bob-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	width: 100%;
+	max-width: 48rem;
+}
+.bob-body > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.bob-body > .bob-form {
+	max-width: none;
+}
+.bob-intro {
+	color: var(--hb-color-text-muted);
+}
+
+/* The suggested questions: native buttons that wrap, one per line on a phone. */
+.bob-chip-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+.bob-chip-list > li {
+	min-width: 0;
+	max-width: 100%;
+}
+.bob-chip-list .hb-button-wrap {
+	max-width: 100%;
+}
+.bob-chip-list .hb-button {
+	text-align: start;
+}
+
+/* The question field and its button. */
+.bob-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	justify-items: start;
+	width: 100%;
+}
+.bob-form > * {
+	margin: 0;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.bob-form .hb-field {
+	width: 100%;
+}
+
+/* The conversation. Not a grid with a gap: the status box and the log are in the page from the first draw (so words that
+   arrive in them are announced) and are empty most of the time, and an empty grid item still gets its gap. In a block, each
+   child that has something in it is spaced from the one before by one gap, and an empty one takes no room at all. */
+.bob-talk > * {
+	margin: 0;
+	min-width: 0;
+}
+/* The shared card heading's own bottom margin would stack on the gap (an empty box between them stops them merging). */
+.card.bob-talk > h2 {
+	margin: 0;
+}
+.bob-talk > * + *:not(:empty) {
+	margin-block-start: var(--hb-space-3);
+}
+.bob-empty,
+.bob-back {
+	color: var(--hb-color-text-muted);
+}
+/* The status box stays in the page while empty (zero height, not display: none, and no spacing), so words that arrive in it are announced. */
+.bob-status:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+.bob-thinking {
+	color: var(--hb-color-text-muted);
+	font-weight: 700;
+}
+.bob-turns {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+}
+.bob-log:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+.bob-turn {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+}
+.bob-msg {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+	padding: var(--hb-space-3);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-surface-inner);
+	min-width: 0;
+}
+.bob-msg > * {
+	margin: 0;
+	min-width: 0;
+}
+/* At the largest text a message sits inside a card inside the page's padding, and the words need a column of at least five
+   characters of body text: narrow screens trade side padding for width (the bar and outline stay). */
+@media (max-width: 40rem) {
+	.bob-msg {
+		padding-inline: var(--hb-space-2);
+	}
+}
+/* You: an outline all round. Bob: a thick bar on the left. Either way the speaker's name is the first line. */
+.bob-msg--you {
+	border: 1px solid var(--hb-color-border);
+}
+.bob-msg--bob {
+	border: 1px solid var(--hb-color-border);
+	border-inline-start: 4px solid var(--hb-color-brand);
+}
+.bob-who {
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+	font-weight: 700;
+}
+/* An answer that isn't one says so in words (the kind line) and looks different: a bar and an outline all round in its own
+   token colour (refused: amber, unavailable: red, resting: the strong grey), so colour only adds to the words. */
+.bob-msg--bob[data-kind="refused"] {
+	--bob-tone: var(--hb-color-tight);
+}
+.bob-msg--bob[data-kind="unavailable"] {
+	--bob-tone: var(--hb-color-bad);
+}
+.bob-msg--bob[data-kind="resting"] {
+	--bob-tone: var(--hb-color-border-strong);
+}
+.bob-msg--bob[data-kind="refused"],
+.bob-msg--bob[data-kind="unavailable"],
+.bob-msg--bob[data-kind="resting"] {
+	border: 2px solid var(--bob-tone);
+	border-inline-start: 6px solid var(--bob-tone);
+}
+.bob-kind {
+	color: var(--hb-color-text);
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+.bob-question,
+.bob-words p {
+	overflow-wrap: anywhere;
+}
+/* An answer's lines keep their breaks: one paragraph each, a small gap between. */
+.bob-words {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+}
+.bob-words p {
+	margin: 0;
+}

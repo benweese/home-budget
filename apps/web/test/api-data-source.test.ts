@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RECONCILE_ACTIONS, parseIsoDate } from "@home-budget/core";
+import { RECONCILE_ACTIONS, bobChipsFor, parseIsoDate } from "@home-budget/core";
 import type { RecurringSaveBody } from "@home-budget/core/wire";
 import {
 	aliasesSnapshot,
@@ -2159,5 +2159,90 @@ describe("the Money movements page", () => {
 		]) {
 			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
 		}
+	});
+});
+
+describe("Bob", () => {
+	/** The Worker's own answer for `GET /api/bob/chips`: `{ chips: [{ id, label }] }`, made from core's list as its route does. */
+	const WORKER_CHIPS = {
+		chips: bobChipsFor("member").map((chip) => ({ id: chip.id, label: chip.label })),
+	};
+
+	it("reads the suggested questions from GET /api/bob/chips as the Worker sends them, and turns each label into the chip's words", async () => {
+		const server = fakeServer(() => json(WORKER_CHIPS));
+		const chips = await (await server.open()).bobChips();
+		expect(WORKER_CHIPS.chips.length).toBeGreaterThan(1);
+		expect(chips).toEqual(WORKER_CHIPS.chips.map((chip) => ({ id: chip.id, text: chip.label })));
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/bob/chips", body: undefined }]);
+	});
+
+	it("ignores fields it doesn't use, and takes nothing but { chips: [{ id, label }] }", async () => {
+		const first = WORKER_CHIPS.chips.at(0);
+		if (first === undefined) throw new Error("core offers a chip");
+		const extra = fakeServer(() => json({ chips: [{ ...first, roles: ["member"] }] }));
+		expect(await (await extra.open()).bobChips()).toEqual([{ id: first.id, text: first.label }]);
+		const wrong = [
+			// A bare list, or the old `text` field, is not what the Worker sends.
+			WORKER_CHIPS.chips,
+			{ chips: [{ id: first.id, text: first.label }] },
+			{ chips: [{ id: "", label: "x" }] },
+			{ chips: [{ id: "a", label: "" }] },
+			{ chips: "none" },
+			{},
+		];
+		for (const body of wrong) {
+			const server = fakeServer(() => json(body));
+			const error: unknown = await (await server.open()).bobChips().catch((e: unknown) => e);
+			expect(error, JSON.stringify(body)).toBeInstanceOf(DataSourceError);
+			expect(error instanceof Error ? error.message : "").toContain("wasn't what this page expects");
+		}
+	});
+
+	it("sends only the question to POST /api/bob and reads each kind of answer", async () => {
+		const answers = [
+			{ kind: "answer", text: "Next payday is Fri, Dec 4." },
+			{ kind: "resting", text: "I'm resting.", resetsAt: "2026-12-04T14:00:00Z" },
+			{ kind: "refused", text: "I can't help with that." },
+			{ kind: "unavailable", text: "I can't read the numbers right now." },
+		];
+		for (const answer of answers) {
+			const server = fakeServer(() => json(answer));
+			expect(await (await server.open()).askBob("When is the next payday?")).toEqual(answer);
+			expect(server.calls).toEqual([
+				{ method: "POST", path: "/api/bob", body: { question: "When is the next payday?" } },
+			]);
+		}
+	});
+
+	it("never takes an answer that isn't core's BobAnswer (an unknown kind, extra fields, empty text, a bad time)", async () => {
+		const bad = [
+			{ kind: "approved", text: "Go ahead." },
+			{ kind: "answer", text: "Hi.", extra: 1 },
+			{ kind: "answer", text: "" },
+			{ kind: "resting", text: "Resting.", resetsAt: "tomorrow" },
+			{ kind: "resting", text: "Resting." },
+			"just text",
+		];
+		for (const body of bad) {
+			const server = fakeServer(() => json(body));
+			const error: unknown = await (await server.open()).askBob("Hi").catch((e: unknown) => e);
+			expect(error, JSON.stringify(body)).toBeInstanceOf(DataSourceError);
+		}
+	});
+
+	it("says in words that it can't reach the server, and gives the server's own words for an error answer", async () => {
+		const offline = fakeServer(() => Promise.reject(new TypeError("offline")));
+		const unreachable: unknown = await (await offline.open()).askBob("Hi").catch((e: unknown) => e);
+		expect(unreachable).toMatchObject({
+			name: "DataSourceError",
+			message: "Can't reach the server right now.",
+		});
+		const failing = fakeServer(() =>
+			json({ error: { code: "bob_down", message: "Bob can't be asked right now." } }, 503),
+		);
+		const error: unknown = await (await failing.open()).askBob("Hi").catch((e: unknown) => e);
+		expect(error).toMatchObject({ message: "Bob can't be asked right now.", status: 503, code: "bob_down" });
+		const chips: unknown = await (await failing.open()).bobChips().catch((e: unknown) => e);
+		expect(chips).toBeInstanceOf(DataSourceError);
 	});
 });
