@@ -98,6 +98,14 @@ describe("bobStripThinking", () => {
 		expect(bobStripThinking("A <think>x\ny</think> B")).toBe("A  B");
 		expect(bobStripThinking("<think>never closed $5")).toBe("");
 		expect(bobStripThinking("plain")).toBe("plain");
+		expect(bobStripThinking("A <THINK>x</THINK>B <think>never closed")).toBe("A B");
+		expect(bobStripThinking("<think>a<think>b</think>c")).toBe("c");
+	});
+
+	it("stays fast on a text full of opening tags", () => {
+		const started = performance.now();
+		expect(bobStripThinking("<think>".repeat(20_000))).toBe("");
+		expect(performance.now() - started).toBeLessThan(1_000);
 	});
 });
 

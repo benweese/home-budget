@@ -1,8 +1,9 @@
 # The Envelopes page
 
-Where both people make, change, close and reopen **custom and fund envelopes**: an envelope for one purpose, like a trip, a party
+Where everyone looks at **custom and fund envelopes**, and only the admin makes, changes, closes and reopens them: an envelope for one purpose, like a trip, a party
 or a gift fund, with a first day, a last day and a total. It is at `/envelopes`, fits a phone, and is in the "Switch page" menu
 for the admin and the member alike on every screen width. The three weekly envelopes are listed but never changed here.
+The member sees the same list, the same numbers and the same "See the charges" links, with **no buttons** ([MR-132](./money-rules)).
 
 It reads one thing, the Envelopes snapshot (`GET /api/envelope-editor`), and core's view models word it
 ([MR-130 to MR-136](./money-rules)). The page decides nothing: the words, the checks and who may change what all come from
@@ -26,48 +27,71 @@ You can tag money in on the Add form, on the edit form and, as the admin, on a l
 too. **Money back from savings** records one by hand and **Give money back** records a "check back". Once it is over, the row
 says "Move $X from savings to checking." or "Move $X from checking to savings." ([MR-135](./money-rules)). Everyone sees a fund: a fund can't be private.
 
-Both people can do all of it. There is no approval step: the audit history records who did what.
+**Only the admin changes envelopes** (add, edit, close, reopen, a fund's money). The member views them all and follows each one's charges; the page says so in one line ("You can look at every envelope and see its charges. Only the admin changes them."), has no Add button, no Edit, Close or Reopen, and for an empty list says the admin adds them. A Member's own private envelope, made before this rule, stays on their list by name to look at. There is no approval step for the admin: the audit history records who did what.
 
 ## What is on it
 
-1. **The list.** A count ("3 open envelopes, 1 closed.") and the envelopes in two groups, **Open** and **Closed**. A row shows
-   the name, a chip for each of Fund, Private and Closed, where it stands today ("Open.", "Used up. It closes by itself.",
-   "Closed on Dec 1, 2026. It can be reopened through Dec 7, 2026; after that it is archived."), and its dates, total, spent, left, tag and who made it. Buttons name the envelope ("Edit Family
-   reunion"), so a list of buttons can be told apart.
-2. **The form.** **Add an envelope** and each row's **Edit** open it. Fields: **Name**, **Tag**, **Kind** (Budget or Fund),
-   **First day**, **Last day**, **Total** and "Make this envelope private". Each mistake is written on its own field and focus
-   goes to the first one. The server checks again on its own rows (a tag clash with an envelope the person can't see is worded
-   without naming it). **The tag can't change once the envelope is made**, because notes already use it. A total under what is
-   already spent is allowed, with a "Heads up".
-3. **Close.** **Close** asks first ("Yes, close it" or "No, keep it open", focus on the safe answer). The status then says what was
-   left goes back to your cash flow.
-4. **Reopen.** A closed envelope in the week it was closed in, with something left, has **Reopen**. One with nothing left says to
-   raise the total first (a fund needs nothing left). After the week it is archived and gone from the list.
-5. **A fund's money.** A fund row shows Started with (the total typed on the form), Spent, Given back, Left and Owed to checking. Every dollar figure follows the one money rule (MR-160): what an envelope has is green, what was spent or given back is red with a minus, and a Left below zero reads "−$12.50 left" with "It is over its amount." in the status line (never "−$12.50 over"). **Money back from savings**
-   and **Give money back** open a small form (amount, day, note) under the row; a check back can't be more than the fund holds.
-6. **The weekly envelopes.** In their own card, with no buttons: they are never closed, renamed or archived here, and their
-   amounts are set by the admin.
+1. **The list.** A count ("3 open envelopes, 1 closed.", with "1 needs a look." when an open one is over its amount or past its
+   last day) and the envelopes in two groups, **Open** and **Closed**. Each envelope is **one compact row** on a phone: its name
+   with an **Edit** button beside it, then what is **left**, what was **spent** and the **total** (a fund says what it **started
+   with**), then a chip for each of Fund, Private, Closed, Weekly, **Over its amount** and **Past its last day**, where it stands
+   when that is more than "Open." ("Used up. It closes by itself.", "Closed on Dec 1, 2026. It can be reopened through Dec 7, 2026;
+   after that it is archived."), a fund's "Move $X from savings to checking." line, **See the charges** (a 44px link, for
+   everyone), and a **Details** fold with its dates, tag, who made it and, for a fund, what was given back and what checking is
+   owed. From 56rem the same rows are a **table** (Envelope, Left, Spent, Amount, Status and details, then the buttons), with the
+   form under it (56rem to 70rem) or beside it (from 70rem); only one of the two looks is ever in the page. Buttons name the
+   envelope ("Edit Family reunion"), so a list of buttons can be told apart.
+2. **The form.** **Add an envelope** and each row's **Edit** open it. On a phone it takes the whole screen in place of the lists
+   (they are only hidden, so nothing is lost) and starts with **Back to the list**; from 56rem it sits in a panel and the table
+   stays. Its heading takes focus; Cancel or Back puts focus on the row's Edit (or on Add). Fields: **Name**, **Tag**, **Kind**
+   (Budget or Fund), **First day**, **Last day**, **Total** and "Make this envelope private". Each mistake is written on its own
+   field; from two mistakes a "There is a problem" summary with a link to each field takes focus, with one the field does. The
+   server checks again on its own rows (a tag clash with an envelope the person can't see is worded without naming it). **The tag
+   can't change once the envelope is made**, because notes already use it. A total under what is already spent is allowed, with a
+   "Heads up".
+3. **More for this envelope** (under the form of an envelope that exists; nothing for a new one). **Close** asks first ("Yes, close
+   it" or "No, keep it open", focus on the safe answer). The status then says what was left goes back to your cash flow and the
+   form shuts.
+4. **Reopen** (same place). A closed envelope in the week it was closed in, with something left, has **Reopen**. One with nothing
+   left says to raise the total first (a fund needs nothing left). After the week it is archived and gone from the list.
+5. **A fund's money.** A fund row shows Started with (the total typed on the form), Spent, Given back, Left and Owed to checking.
+   Every dollar figure follows the one money rule (MR-160): what an envelope has is green, what was spent or given back is red
+   with a minus, and a Left below zero reads "−$12.50 left" with an **Over its amount** chip and "It is over its amount." in words
+   (never "−$12.50 over"). **Money back from savings** and **Give money back** are in the fund's More section; each opens a small
+   form (amount, day, note) in the editor's place, and Cancel returns to the row's Edit. A check back can't be more than the fund
+   holds.
+6. **The weekly envelopes.** In their own card, as rows or a table with **See the charges** and no Edit: they are never closed,
+   renamed or archived here, and their amounts aren't changed here (the card says so once, not on every row).
+
+The member sees all of the list (the rows, the numbers, **See the charges**, the Details fold) and has none of the buttons: no Add, no Edit,
+no More section (so no Close, Reopen or money), and a one-line note says only the admin changes envelopes. An empty list says the admin adds
+envelopes. What the admin may change is core's call for each row (a weekly envelope and a closed envelope past its week can't be), and a
+row that can't be changed says why in words instead of Edit.
 
 ## Private envelopes
 
-The maker can hide a budget envelope's name (a fund can't be hidden: "A fund can't be private. Everyone sees it."). The other person sees "Gomez made a private envelope" with its **total, spent and left**
-and nothing else: no name, tag, kind or dates, and an opaque id. Only the maker renames it, changes it, closes it, reopens it or
-turns Private off; for anyone else the buttons aren't there and the row says why. The Worker does this through its one privacy
-check (`privacyFor`), never in the page. The tag of a hidden envelope stays taken: trying it says only "that tag is already taken".
+The maker (now always the admin, unless an envelope was made earlier by the member) can hide a budget envelope's name (a fund can't be hidden: "A fund can't be private. Everyone sees it."). The member sees the admin's private envelope as "Gomez made a private envelope" with its **total, spent and left**
+and nothing else: no name, tag, kind or dates, and an opaque id, with no buttons and the reason in words. **The admin changes every envelope**, so the
+admin sees an envelope the member made as private by its name, tag, kind and dates, with every button: you can't edit what you
+can't read. This page is the one place that happens: its charges page, the Ledger, the dashboard and every note still show it as
+"Private" (the numbers stay), and only its maker turns **Private** on or off (the form says so in words in place of the box). The cut is made in core's
+`envelopesSnapshotOf` (it takes the viewer's role; for the admin it cuts nothing) and the Worker's `envelopesPrivacy`, never in the
+page. For the member the tag of a hidden envelope stays taken: trying it says only "that tag is already taken"; the admin is told which envelope has it.
 
 ## What a press says
 
 A status box sits above the list before it has any words, so what a press says is announced: "Added Spring picnic.", "Closed
 Family reunion. What was left goes back to your cash flow.", or "Nothing changed" with the reason when the server couldn't be
 reached. After a save or a change focus moves to the status box; a refused form puts focus on the first field to fix; a failed
-close puts it back on that row's Close button. A retry of the same press writes once, because it reuses the press's request id.
+close puts it back on that Close button (it sits in the open form's More section). A retry of the same press writes once, because it reuses the press's request id.
 If the list can't be read again after a write, the rows stay with "The list may be out of date" and Try again. An envelope someone
 changed first says so ("It changed first"), and the list is read again.
 
 ## What the server does
 
+- **Save, close, reopen and a fund's money are the admin's.** A member's call is refused (403, "Only an Admin can change the envelopes.") before the body is read, and nothing is written; the page's own data stays open to both. The mock refuses the same way.
 - **Save, close, reopen** run core's checks on the Worker's own rows. A check that doesn't pass is an answer, not an error:
-  `refused` (with the words for each field), `blocked` (a weekly envelope, someone else's private one, a reopen with nothing
+  `refused` (with the words for each field), `blocked` (a weekly envelope, an archived one, a reopen with nothing
   left), `stale` (the envelope changed since the person opened it: every write carries the **version** it was made from) or
   `gone`. Nothing is written for any of them.
 - **One write, one audit line** (who, before, after). A repeat of the same request id gets the first answer and writes nothing
@@ -77,13 +101,13 @@ changed first says so ("It changed first"), and the list is read again.
   everywhere else the page works it out when it reads.
 - **Never deleted.** There is no delete route, and a database rule refuses one.
 
-| Call                                       | What it does                                                                                                                   |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /api/envelope-editor`                 | The page's data (every envelope as this person may see it, the tags already taken, today).                                     |
-| `POST /api/envelope-editor`                | Save: a new envelope, or the one named by `id` and `version`. Answers `saved`, `refused`, `gone`, `stale` or `blocked`.        |
-| `POST /api/envelope-editor/:id/close`      | Close. Answers `closed`, `gone`, `stale` or `blocked`.                                                                         |
-| `POST /api/envelope-editor/:id/reopen`     | Reopen. Answers `reopened`, `gone`, `stale` or `blocked`.                                                                      |
-| `POST /api/envelope-editor/:id/fund-money` | A fund's deposit or check back (body: request id, kind, cents, day, note). Answers `recorded`, `refused`, `gone` or `blocked`. |
+| Call                                       | What it does                                                                                                                               |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/envelope-editor`                 | The page's data (every envelope as this person may see it, the tags already taken, today). Admin and member.                               |
+| `POST /api/envelope-editor`                | Admin only. Save: a new envelope, or the one named by `id` and `version`. Answers `saved`, `refused`, `gone`, `stale` or `blocked`.        |
+| `POST /api/envelope-editor/:id/close`      | Admin only. Close. Answers `closed`, `gone`, `stale` or `blocked`.                                                                         |
+| `POST /api/envelope-editor/:id/reopen`     | Admin only. Reopen. Answers `reopened`, `gone`, `stale` or `blocked`.                                                                      |
+| `POST /api/envelope-editor/:id/fund-money` | Admin only. A fund's deposit or check back (body: request id, kind, cents, day, note). Answers `recorded`, `refused`, `gone` or `blocked`. |
 
 ## The charges behind an envelope
 
@@ -108,7 +132,7 @@ Click an envelope (its card on Partner's page, the dashboard or the Lynx Ledger,
   arrives another way (the bank pull, the Ledger's add) shows the envelope as used up on the page straight away, but the closed day
   is saved the next time one of those writes runs.
 - **Two tabs, one envelope.** The version check refuses the second save ("It changed first"); nothing is overwritten.
-- **Weekly amounts** are the admin's, set elsewhere, and are out of this page's scope.
+- **Weekly amounts** are the admin's to change (the Worker's route for them is admin only), but nothing in the app sets them yet, so they are out of this page's scope.
 - **Charges page: weeks reach back about seven weeks** (the data the page reads carries every entry that far; older posted lines are left out of the snapshot). Fixing an old week needs a longer window.
 - **Charges page: a line does not link to its Ledger day**, because the Ledger has no address for a day yet.
 - **Charges page: a charge can't be edited from it.** Edit it in the Lynx Ledger.

@@ -58,6 +58,7 @@ export default defineConfig({
 					{ text: "Bob", link: "/bob" },
 					{ text: "Deploying", link: "/deploy" },
 					{ text: "Operations runbook", link: "/ops-runbook" },
+					{ text: "The Discord bot", link: "/discord-bot" },
 				],
 			},
 			{
@@ -96,7 +97,8 @@ export default defineConfig({
 					{ text: "0021 Public demo", link: "/adr/0021-public-demo-is-files-only" },
 					{ text: "0022 The landing page", link: "/adr/0022-the-landing-page" },
 					{ text: "0020 The Lynx Ledger page", link: "/adr/0020-the-lynx-ledger-page" },
-					{ text: "0026 Bob: one model, facts-only", link: "/adr/0026-bob-one-model-facts-only-numbers" },
+					{ text: "0026 Discord bot", link: "/adr/0026-discord-bot-over-http-interactions" },
+					{ text: "0027 Bob: one model, facts-only", link: "/adr/0027-bob-one-model-facts-only-numbers" },
 				],
 			},
 		],

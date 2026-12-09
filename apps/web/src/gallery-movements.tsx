@@ -69,6 +69,7 @@ const UI: MovementsUi = {
 	filter: "",
 	show: "all",
 	editing: undefined,
+	editingRow: undefined,
 	form: BLANK_FORM,
 	errors: {},
 	warnings: [],
@@ -110,6 +111,10 @@ function view(
 ): ComponentChildren {
 	const merged = { ...UI, ...ui };
 	const page = movementsPage(snapshot, merged.filter);
+	// The row the form is open on, worded from the whole table, as the page's controller does.
+	const open = merged.editing;
+	const editingRow =
+		open?.kind === "edit" ? movementsPage(snapshot).rows.find((row) => row.id === open.id) : undefined;
 	return (
 		<MovementsView
 			state="ready"
@@ -117,7 +122,7 @@ function view(
 			view={page}
 			list={movementsList(page, merged.show, snapshot.movements.length)}
 			layout={layout}
-			ui={merged}
+			ui={{ ...merged, editingRow }}
 			focus={FOCUS}
 			onRetry={() => {}}
 		/>
@@ -242,8 +247,10 @@ const movementsStatesRaw = (): readonly (readonly [string, ComponentChildren])[]
 			notice: { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] },
 		}),
 	],
-	["Money movements: remove asking first", view(LIST, { confirmingRemove: "m-4" })],
-	["Money movements: remove asking first, in the table", view(LIST, { confirmingRemove: "m-4" }, "table")],
+	[
+		"Money movements: the edit form, remove asking first",
+		editor(LIST, { match: "from trust", moneyIn: "trust return" }, "m-4", { confirmingRemove: "m-4" }),
+	],
 	[
 		"Money movements: after removing",
 		view(LIST, { notice: { kind: "removed", title: W.removed("from trust"), lines: [W.removedBody] } }),

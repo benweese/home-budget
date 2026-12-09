@@ -1,6 +1,8 @@
-/* The Envelopes page (both people). One column in reading order at every width; the form is a rule above and below, not a box,
-   so large text keeps the words a usable column. Colours, sizes and spacing come from the tokens; no animation; no inline styles
-   (the CSP). */
+/* The Envelopes page (both people read it; only the admin edits): the list first, then the weekly envelopes. One column in reading order on a phone, where an open
+   form takes the whole screen in place of the lists; from 56rem each list is a table and the form sits under it or beside it (the
+   shared list kit, components/list-kit.css, draws the table, the compact rows and the panel). A row's figures lead (what is left,
+   spent, the total); the dates, tag and maker are in a fold below 56rem and a column from it. Colours, sizes and spacing come from
+   the tokens; no animation; no inline styles (the CSP). */
 
 .env {
 	grid-column: 1 / -1;
@@ -21,7 +23,7 @@
 	gap: var(--hb-space-4);
 	align-content: start;
 	width: 100%;
-	max-width: 48rem;
+	max-width: 80rem;
 }
 .env-body > * {
 	min-width: 0;
@@ -34,6 +36,29 @@
 }
 .env-muted {
 	margin: 0;
+}
+
+/* The lists, their intro and the weekly card. Hidden (not removed) while a phone's form covers them. */
+.env-main {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+}
+.env-main[hidden] {
+	display: none;
+}
+.env-main > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+/* A phone's open form: a rule above and below, not a box, so the words keep their width at the largest text. */
+.env-cover {
+	min-width: 0;
+	padding-inline: 0;
+	border-inline: 0;
+	border-radius: 0;
 }
 
 /* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
@@ -66,9 +91,6 @@
 	min-width: 0;
 	box-sizing: border-box;
 }
-.env-count {
-	font-weight: 700;
-}
 .env-add {
 	justify-self: start;
 }
@@ -78,98 +100,105 @@
 	gap: var(--hb-space-2);
 }
 
-/* The list: stacked cards at every width, so a phone never needs sideways scrolling. */
-.env-list {
-	list-style: none;
+/* A compact row: the three figures wrap whole, never in the middle ("Spent −$14.55"). */
+.env-figures {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--hb-space-3);
+	row-gap: 0;
+}
+.env-figure {
+	overflow-wrap: anywhere;
+}
+.env-note {
+	display: block;
 	margin: 0;
-	padding: 0;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-3);
-}
-.env-row {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-2);
-	padding: var(--hb-space-3);
-	border: 1px solid var(--hb-color-border);
-	border-radius: var(--hb-radius-control);
-	background: var(--hb-color-surface-raised);
-	min-width: 0;
-}
-.env-row > * {
-	margin: 0;
-	min-width: 0;
-}
-.env-row-title {
 	overflow-wrap: anywhere;
 }
 .env-chips {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--hb-space-1);
+	gap: var(--hb-space-1) var(--hb-space-2);
+	margin-top: var(--hb-space-1);
 }
-/* A label in words with a 2px outline: never colour alone. */
-.env-chip {
-	border: 2px solid var(--hb-color-border);
-	border-radius: var(--hb-radius-pill);
-	padding: 0 var(--hb-space-2);
-	font-size: var(--hb-text-sm);
-	font-weight: 700;
-}
-.env-status {
-	font-weight: 700;
-}
-/* As many columns as fit at 7rem each: two on any phone from 320px up (an envelope's ten facts read in half the height), one at 200% or 300% zoom or the largest text. rem, so the columns follow the text size. */
-.env-facts {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
-	gap: var(--hb-space-2) var(--hb-space-4);
-	margin: 0;
-}
-.env-facts > div {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	align-content: start;
-	min-width: 0;
-}
-.env-facts dt {
-	color: var(--hb-color-text-muted);
-}
-.env-facts dd {
-	margin: 0;
+.env-name {
+	display: block;
 	overflow-wrap: anywhere;
 }
+.env-term {
+	display: block;
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+/* "See the charges" and the Details fold share a line; an open fold takes the whole line under them. */
+.env-row-links {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: var(--hb-space-4);
+}
+.env-row-links > * {
+	min-width: 0;
+}
+.env-fold[open] {
+	flex-basis: 100%;
+}
+
+/* The fold: dates, tag and who made it. The summary is a 44px target in the link colour, underlined: it reads as something to press. */
+.env-fold > summary {
+	display: flex;
+	align-items: center;
+	min-height: var(--hb-target-min);
+	color: var(--hb-color-brand);
+	text-decoration: underline;
+	cursor: pointer;
+}
+.env-details {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+	margin: 0;
+}
+.env-details > div {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--hb-space-2);
+	min-width: 0;
+}
+.env-details dt {
+	color: var(--hb-color-text-muted);
+}
+.env-details dd {
+	margin: 0;
+	font-weight: 400;
+	overflow-wrap: anywhere;
+}
+
+/* The question before Close: a rule above, not a bar beside (at the largest text a bar and its padding leave the words too narrow). */
 .env-confirm {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-2);
 	justify-items: start;
-	/* A rule above, not a bar beside: at the largest text a bar and its padding leave the words too narrow a column. */
 	border-top: 4px solid var(--hb-color-tight);
 	padding-top: var(--hb-space-2);
 }
 .env-confirm > * {
 	margin: 0;
 }
-.env-empty {
+
+/* The editor: the form, and under it what changes the envelope itself. */
+.env-editor {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-2);
-	justify-items: start;
+	gap: var(--hb-space-3);
+	min-width: 0;
 }
-.env-empty > * {
-	margin: 0;
-}
-
-/* The form: a rule above and below, not a box. */
 .env-form {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-3);
 	justify-items: start;
-	padding-block: var(--hb-space-3);
-	border-block: 2px solid var(--hb-color-border);
 	min-width: 0;
 }
 .env-form > * {
@@ -185,6 +214,30 @@
 .env-form > div[data-env-focus] > .env-muted {
 	margin-top: var(--hb-space-1);
 }
-.env-charges-link {
+.env-form > .hb-error-summary {
+	width: 100%;
+}
+/* Close, Reopen and a fund's money: under the form (they are not part of Save), a rule above. */
+.env-more {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+	min-width: 0;
+	padding-top: var(--hb-space-3);
+	border-top: 2px solid var(--hb-color-border);
+}
+.env-more > * {
 	margin: 0;
+	min-width: 0;
+	max-width: 100%;
+}
+.env-more .env-confirm {
+	width: 100%;
+}
+
+/* A figure in a table cell stays whole ("−$145.50" never breaks after its minus); the table's own region scrolls if a column ever needs more. */
+.env-list-card .hb-table .hb-money,
+.env-weekly-card .hb-table .hb-money {
+	white-space: nowrap;
 }

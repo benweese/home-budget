@@ -9,10 +9,18 @@ import { ENVELOPES_WORDS as W } from "../src/pages/envelopes/envelopes-words.ts"
 
 const day = parseIsoDate;
 
-async function ready(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
-	const mock = createMockDataSource({ as: "admin", ...options });
+async function ready(
+	options: MockOptions = {},
+	wrap: (source: DataSource) => DataSource = (s) => s,
+	role: "admin" | "member" = "admin",
+) {
+	const mock = createMockDataSource({ as: role, ...options });
 	let n = 0;
-	const ctrl = createEnvelopesController(wrap(mock), () => `request-${String((n += 1)).padStart(4, "0")}`);
+	const ctrl = createEnvelopesController(
+		wrap(mock),
+		role,
+		() => `request-${String((n += 1)).padStart(4, "0")}`,
+	);
 	await ctrl.start();
 	// The mock itself (not the wrapped copy), so a test can read what it wrote.
 	return { ctrl, source: mock };
@@ -41,7 +49,7 @@ const fillNew = (ctrl: Ctrl, name = "Spring picnic"): void => {
 
 describe("loading", () => {
 	it("starts loading, then ready; an unreadable source is an error with its words, and a retry can recover", async () => {
-		const ctrl = createEnvelopesController(createMockDataSource({ as: "admin" }));
+		const ctrl = createEnvelopesController(createMockDataSource({ as: "admin" }), "admin");
 		expect(ctrl.load.value.kind).toBe("loading");
 		expect(ctrl.page()).toBeUndefined();
 		expect(ctrl.currentOf()).toBeUndefined();
@@ -57,7 +65,7 @@ describe("loading", () => {
 			envelopesEditorSnapshot: () =>
 				calls++ === 0 ? Promise.reject(new Error("boom")) : good.envelopesEditorSnapshot(),
 		};
-		const ctrl2 = createEnvelopesController(flaky);
+		const ctrl2 = createEnvelopesController(flaky, "admin");
 		await ctrl2.start();
 		expect(ctrl2.load.value).toEqual({ kind: "error", message: W.unreadable });
 		await ctrl2.start();
@@ -67,11 +75,14 @@ describe("loading", () => {
 	it("a retry shows Loading… again; a refresh keeps the page and notes when it couldn't read", async () => {
 		const good = createMockDataSource({ as: "admin" });
 		let fail = false;
-		const ctrl = createEnvelopesController({
-			...good,
-			envelopesEditorSnapshot: () =>
-				fail ? Promise.reject(new Error("down")) : good.envelopesEditorSnapshot(),
-		});
+		const ctrl = createEnvelopesController(
+			{
+				...good,
+				envelopesEditorSnapshot: () =>
+					fail ? Promise.reject(new Error("down")) : good.envelopesEditorSnapshot(),
+			},
+			"admin",
+		);
 		await ctrl.start();
 		const first = snapshotOf(ctrl);
 		const again = ctrl.start();
@@ -110,7 +121,7 @@ describe("the form", () => {
 		ctrl.openAdd();
 		expect(ctrl.editing.value).toEqual({ kind: "new" });
 		expect(ctrl.form.value).toMatchObject({ name: "", tag: "", amountText: "", private: false });
-		expect(ctrl.focusTarget.value).toEqual({ id: "field:name", seq: seq + 1 });
+		expect(ctrl.focusTarget.value).toEqual({ id: "form", seq: seq + 1 });
 		ctrl.cancel();
 		expect(ctrl.editing.value).toBeUndefined();
 		expect(ctrl.form.value).toBeUndefined();
@@ -183,7 +194,8 @@ describe("the form", () => {
 		ctrl.openAdd();
 		await ctrl.save();
 		expect(sent).toBe(0);
-		expect(ctrl.focusTarget.value.id).toBe("field:name");
+		// Four mistakes at once: focus goes to the summary, whose links reach the fields.
+		expect(ctrl.focusTarget.value.id).toBe("summary");
 		expect(ctrl.saving.value).toBe(false);
 	});
 
@@ -473,7 +485,7 @@ describe("closing and reopening", () => {
 		await ctrl.close(rowOf(ctrl, "fester").id);
 		await first;
 		expect(titles(ctrl, "closed")).not.toContain("Uncle Fester's gift");
-		const loading = createEnvelopesController(createMockDataSource({ as: "admin" }));
+		const loading = createEnvelopesController(createMockDataSource({ as: "admin" }), "admin");
 		loading.askClose("reunion");
 		expect(loading.confirmingClose.value).toBeUndefined();
 	});
@@ -528,17 +540,203 @@ describe("closing and reopening", () => {
 });
 
 describe("the Member", () => {
-	it("sees another person's private envelope hidden, and uses the page like the admin", async () => {
+	it("sees another person's private envelope hidden, with its numbers and no way to change it", async () => {
 		const { ctrl } = await ready({ as: "member" });
 		const rows = ctrl.page()?.open ?? [];
 		const hidden = rows.find((r) => r.hidden);
 		expect(hidden?.title).toBe("Gomez made a private envelope");
 		expect(hidden?.canEdit).toBe(false);
+		expect(hidden?.facts.map((f) => f.term)).toEqual(["Total", "Spent", "Left"]);
+	});
+});
+
+describe("a Member views the page and changes nothing", () => {
+	/** A source that counts every write that reaches it. */
+	const counted = (source: DataSource) => {
+		const calls: string[] = [];
+		return {
+			calls,
+			source: {
+				...source,
+				saveEnvelope: (body) => {
+					calls.push("save");
+					return source.saveEnvelope(body);
+				},
+				closeEnvelope: (id, body) => {
+					calls.push("close");
+					return source.closeEnvelope(id, body);
+				},
+				reopenEnvelope: (id, body) => {
+					calls.push("reopen");
+					return source.reopenEnvelope(id, body);
+				},
+				fundMoney: (id, body) => {
+					calls.push("money");
+					return source.fundMoney(id, body);
+				},
+			} satisfies DataSource,
+		};
+	};
+
+	it("lists every envelope, says the page can't be changed, and draws no button", async () => {
+		const { ctrl } = await ready({}, (s) => s, "member");
+		const page = ctrl.page();
+		expect(page?.canChange).toBe(false);
+		const admin = await ready();
+		// The same list; the Admin's private envelope is the one row a Member sees without its name.
+		const nameless = (title: string) =>
+			title === "Gomez made a private envelope" ? "Gomez's train set" : title;
+		expect(titles(ctrl, "open").map(nameless)).toEqual(titles(admin.ctrl, "open"));
+		expect(titles(ctrl, "closed")).toEqual(titles(admin.ctrl, "closed"));
+		expect(titles(ctrl, "weekly")).toEqual(titles(admin.ctrl, "weekly"));
+		const rows = [...(page?.open ?? []), ...(page?.closed ?? []), ...(page?.weekly ?? [])];
+		expect(rows.length).toBeGreaterThan(4);
+		expect(rows.some((r) => r.canEdit || r.canClose || r.canReopen || r.canDeposit || r.canReturn)).toBe(
+			false,
+		);
+		expect(admin.ctrl.page()?.canChange).toBe(true);
+	});
+
+	it("opens no form and sends nothing, whatever is pressed", async () => {
+		const mock = createMockDataSource({ as: "member" });
+		const { calls, source } = counted(mock);
+		const ctrl = createEnvelopesController(source, "member", () => "request-0001");
+		await ctrl.start();
+		const id = rowOf(ctrl, "reunion").id;
+		const fund = rowOf(ctrl, "fester").id;
+		ctrl.openAdd();
+		ctrl.openEdit(id);
+		ctrl.openMoney(fund, "deposit");
+		ctrl.askClose(id);
+		await ctrl.close(id);
+		const closedRow = snapshotOf(ctrl).envelopes.find((e) => e.closedOn !== null && !e.builtIn);
+		if (closedRow === undefined) throw new Error("expected a closed envelope");
+		await ctrl.reopen(closedRow.id);
+		await ctrl.save();
+		await ctrl.saveMoney();
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.form.value).toBeUndefined();
+		expect(ctrl.moneyForm.value).toBeUndefined();
+		expect(ctrl.confirmingClose.value).toBeUndefined();
+		expect(ctrl.notice.value).toBeUndefined();
+		expect(calls).toEqual([]);
+		expect(mock.envelopeAudit()).toEqual([]);
+	});
+
+	it("the Admin's presses still reach the source", async () => {
+		const mock = createMockDataSource({ as: "admin" });
+		const { calls, source } = counted(mock);
+		const ctrl = createEnvelopesController(source, "admin", () => "request-0001");
+		await ctrl.start();
+		await ctrl.close(rowOf(ctrl, "reunion").id);
+		expect(calls).toEqual(["close"]);
+	});
+});
+
+describe("the open editor and where focus goes (compact rows)", () => {
+	it("Add and Edit send focus to the editor's heading; the row open is `editedRow`", async () => {
+		const { ctrl } = await ready();
+		expect(ctrl.editedRow()).toBeUndefined();
+		ctrl.openAdd();
+		expect(ctrl.focusTarget.value.id).toBe("form");
+		expect(ctrl.editedRow()).toBeUndefined();
+		const reunion = rowOf(ctrl, "reunion");
+		ctrl.openEdit(reunion.id);
+		expect(ctrl.focusTarget.value.id).toBe("form");
+		expect(ctrl.editedRow()).toMatchObject({ id: reunion.id, title: "Family reunion", canClose: true });
+	});
+
+	it("`editedRow` finds a closed row and a fund's money form's row, and nothing for a row that has gone", async () => {
+		const { ctrl } = await ready();
+		const science = rowOf(ctrl, "science");
+		ctrl.openEdit(science.id);
+		expect(ctrl.editedRow()).toMatchObject({ id: science.id, canReopen: true });
+		const fester = rowOf(ctrl, "fester");
+		ctrl.openMoney(fester.id, "deposit");
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.editedRow()).toMatchObject({ id: fester.id, canDeposit: true });
+		const empty = await ready();
+		expect(empty.ctrl.editedRow()).toBeUndefined();
+	});
+
+	it("one mistake focuses its field; two or more focus the summary, whose links reach each field", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEdit(rowOf(ctrl, "reunion").id);
+		ctrl.setField("name", "");
+		await ctrl.save();
+		expect(Object.keys(ctrl.errors.value)).toEqual(["name"]);
+		expect(ctrl.focusTarget.value.id).toBe("field:name");
+		ctrl.setField("amountText", "");
+		await ctrl.save();
+		expect(Object.keys(ctrl.errors.value).sort()).toEqual(["amount", "name"]);
+		expect(ctrl.focusTarget.value.id).toBe("summary");
+		const seq = ctrl.focusTarget.value.seq;
+		ctrl.goToField("amount");
+		expect(ctrl.focusTarget.value).toEqual({ id: "field:amount", seq: seq + 1 });
+	});
+
+	it("a refusal from the server with one mistake focuses its field", async () => {
+		const { ctrl } = await ready({}, (s) => ({
+			...s,
+			saveEnvelope: (b) => s.saveEnvelope({ ...b, tag: "reunion" }),
+		}));
 		fillNew(ctrl);
 		await ctrl.save();
-		expect(ctrl.notice.value?.title).toBe("Added Spring picnic.");
+		expect(ctrl.focusTarget.value.id).toBe("field:tag");
+	});
+});
+
+describe("a fund's money form", () => {
+	it("opens on the fund with focus on its heading, closes the edit form, and Cancel goes back to the row's Edit", async () => {
+		const { ctrl } = await ready();
 		const fester = rowOf(ctrl, "fester");
-		await ctrl.close(fester.id);
-		expect(titles(ctrl, "closed")).toContain("Uncle Fester's gift");
+		ctrl.openEdit(fester.id);
+		ctrl.openMoney(fester.id, "deposit");
+		expect(ctrl.moneyForm.value).toMatchObject({ id: fester.id, kind: "deposit" });
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.focusTarget.value.id).toBe("money-form");
+		ctrl.cancelMoney();
+		expect(ctrl.moneyForm.value).toBeUndefined();
+		expect(ctrl.focusTarget.value.id).toBe(`edit:${fester.id}`);
+	});
+
+	it("a budget has no money form, and opening the edit form closes the money form", async () => {
+		const { ctrl } = await ready();
+		ctrl.openMoney(rowOf(ctrl, "reunion").id, "deposit");
+		expect(ctrl.moneyForm.value).toBeUndefined();
+		const fester = rowOf(ctrl, "fester");
+		ctrl.openMoney(fester.id, "return");
+		ctrl.openEdit(fester.id);
+		expect(ctrl.moneyForm.value).toBeUndefined();
+		expect(ctrl.editing.value).toEqual({ kind: "edit", id: fester.id });
+	});
+
+	it("an empty form has mistakes on its fields: the summary from two, the field from one", async () => {
+		const { ctrl } = await ready();
+		const fester = rowOf(ctrl, "fester");
+		ctrl.openMoney(fester.id, "deposit");
+		ctrl.setMoneyField("amountText", "");
+		ctrl.setMoneyField("day", "");
+		await ctrl.saveMoney();
+		expect(Object.keys(ctrl.moneyErrors.value).sort()).toEqual(["amount", "day"]);
+		expect(ctrl.focusTarget.value.id).toBe("summary");
+		ctrl.setMoneyField("day", "2026-12-02");
+		await ctrl.saveMoney();
+		expect(Object.keys(ctrl.moneyErrors.value)).toEqual(["amount"]);
+		expect(ctrl.focusTarget.value.id).toBe("money:amount");
+		const seq = ctrl.focusTarget.value.seq;
+		ctrl.goToMoneyField("day");
+		expect(ctrl.focusTarget.value).toEqual({ id: "money:day", seq: seq + 1 });
+	});
+
+	it("a good one records, closes the form and says so in the status box", async () => {
+		const { ctrl } = await ready();
+		const fester = rowOf(ctrl, "fester");
+		ctrl.openMoney(fester.id, "deposit");
+		ctrl.setMoneyField("amountText", "50");
+		await ctrl.saveMoney();
+		expect(ctrl.moneyForm.value).toBeUndefined();
+		expect(ctrl.notice.value).toMatchObject({ kind: "saved", title: W.deposited("Uncle Fester's gift") });
+		expect(ctrl.focusTarget.value.id).toBe("status");
 	});
 });

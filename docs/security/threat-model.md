@@ -9,7 +9,8 @@ today and what's still missing. Later work fills in the detail and adds threats 
 
 - **Risk:** someone signs in as a household user and reads or changes household money data.
 - **Current control:** server-side role checks on every route (a table of who may call what, with a test that fails on
-  an unlisted route; ADR 0018, [data model](../data-model)). Every API route but `/api/health` needs a login, the role is
+  an unlisted route; ADR 0018, [data model](../data-model)). Every API route needs a login except `/api/health` and `POST /api/discord/interactions` (signature + guild guarded, see
+  [The Discord endpoint is abused](#the-discord-endpoint-is-abused)), the role is
   read from the database on every request (never from the token), and the Worker verifies the Access token (next
   section). Nothing is deployed yet, so there is no runtime sign-in yet.
 - **Gap:** sign-in through Cloudflare Access with MFA (set up in Cloudflare, not in this repo), rate limits on sign-in
@@ -221,6 +222,23 @@ today and what's still missing. Later work fills in the detail and adds threats 
   last four is only four digits of a card number, with no way to spend anything. Whoever holds a card they shouldn't is
   freed by the admin, directly in the database for now (the admin's Cards page is not built yet); the person then adds
   their own. A rate limit on these writes would narrow the guessing and is not built (see the other rate-limit gaps).
+
+## The Discord endpoint is abused
+
+- **Risk:** `POST /api/discord/interactions` is the one route open without a login (Discord can't sign in to Cloudflare Access), so
+  someone forges, replays or reaches around it and reads household numbers through the bot.
+- **Current control:** the route is a 404 until the public-key secret is set. Before the body is read the headers must look
+  signed; then the Ed25519 signature over timestamp and raw body must verify against the app's public key and the timestamp must be
+  within five minutes (else a bare 401, nothing parsed); then the interaction must come from the one configured server
+  (a direct message or another server gets one line and no data). What the bot can show is the read-only Member's view (private
+  envelopes masked, nothing admin-only, no writes), and every question goes through Bob's shared daily cap. A copy of one real signed
+  request can be replayed inside its five-minute window: the bot is read-only and any extra Bob calls count against that cap, so the
+  cost is some used-up allowance, never a change or new data. The public key can only verify, and no bot token is in the Worker.
+  ADR 0026, [the setup guide](../discord-bot).
+- **Gap:** anyone who gets into the Discord server can ask the bot (the server is private; keeping it that way is part of the
+  security), and a leaked or reset Discord app key pair means requests can be forged until the key is changed. The Access Bypass
+  must cover exactly the one path: a wider one exposes the whole app, so the setup guide has a `curl` check for the path and for
+  a longer one. None of this has run against a live Discord or Access: **unconfirmed**.
 
 ## Parent-domain cookie tossing
 

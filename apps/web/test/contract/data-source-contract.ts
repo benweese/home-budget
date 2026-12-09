@@ -1040,6 +1040,64 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("the Envelopes page: everyone views, only the Admin changes", () => {
+			const FORBIDDEN = "Only an Admin can change the envelopes.";
+			const day = (iso: string) => parseIsoDate(iso);
+			const body = () => ({
+				name: "Contract picnic",
+				tag: unique("contractpicnic").replace(/\d/g, (d) => String.fromCharCode(97 + Number(d))),
+				kind: "budget" as const,
+				start: day("2026-12-10"),
+				end: day("2026-12-20"),
+				cents: 15_000,
+				private: false,
+				requestId: requestId(),
+			});
+
+			it("a Member reads the list, including the Admin's private envelope as an opaque row", async () => {
+				const snapshot = await (await world.open("morticia")).envelopesEditorSnapshot();
+				expect(snapshot.envelopes.length).toBeGreaterThan(3);
+				expect(snapshot.envelopes.some((e) => e.hidden)).toBe(true);
+			});
+
+			it("a Member can't save, close, reopen or put money in: a 403 with the Admin-only words, and nothing changes", async () => {
+				const member = await world.open("morticia");
+				const admin = await world.open("gomez");
+				const before = await admin.envelopesEditorSnapshot();
+				const calls = [
+					() => member.saveEnvelope(body()),
+					() => member.closeEnvelope("fester", { requestId: requestId(), version: 0 }),
+					() => member.reopenEnvelope("science", { requestId: requestId(), version: 0 }),
+					() =>
+						member.fundMoney("fester", {
+							requestId: requestId(),
+							kind: "deposit",
+							cents: 1_000,
+							day: day("2026-12-03"),
+							note: "",
+						}),
+				];
+				for (const attempt of calls) {
+					const error: unknown = await attempt().then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+					expect(error).toBeInstanceOf(DataSourceError);
+					expect(error instanceof DataSourceError && error.status).toBe(403);
+					expect(error instanceof DataSourceError && error.message).toBe(FORBIDDEN);
+				}
+				expect(await admin.envelopesEditorSnapshot()).toEqual(before);
+			});
+
+			it("the Admin still makes one, and it is on the list", async () => {
+				const admin = await world.open("gomez");
+				const made = await admin.saveEnvelope(body());
+				expect(made.kind).toBe("saved");
+				const id = made.kind === "saved" ? made.id : "";
+				expect((await admin.envelopesEditorSnapshot()).envelopes.some((e) => e.id === id)).toBe(true);
+			});
+		});
+
 		describe("the Reconcile page", () => {
 			it("the admin reads its data, which fits the wire shape and lists the people", async () => {
 				const snapshot = await (await world.open("gomez")).reconcileSnapshot();

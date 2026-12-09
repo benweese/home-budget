@@ -37,6 +37,29 @@ test("every named landmark on the gallery has its own name (axe: landmark-unique
 	expect(names.some((n) => n.includes("Needs you Items waiting, every kind"))).toBe(true);
 });
 
+test("no two landmarks of one kind on the gallery share a name, whether the name comes from a label or a heading (axe: landmark-unique)", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
+	// A wide state sits in a labelled, sideways-scrolling region (`aria-label`), so the labels count too, not only headings.
+	const kind = (el: Element): string => {
+		const role = el.getAttribute("role") ?? (el.tagName === "SECTION" ? "region" : el.tagName.toLowerCase());
+		return role === "nav" ? "navigation" : role;
+	};
+	const named = [...root.querySelectorAll("[aria-label], [aria-labelledby]")].filter((el) =>
+		["region", "form", "navigation", "complementary", "search"].includes(kind(el)),
+	);
+	expect(named.length).toBeGreaterThan(100);
+	const seen = new Set<string>();
+	for (const el of named) {
+		const name = el.hasAttribute("aria-labelledby")
+			? nameOf(el, document)
+			: (el.getAttribute("aria-label") ?? "");
+		const key = `${kind(el)}:${name}`;
+		expect(seen.has(key), `two landmarks are named "${key}"`).toBe(false);
+		seen.add(key);
+	}
+});
+
 test("every id on the gallery is used once (the repeated views must not share ids)", async () => {
 	const root = mount(<Gallery />);
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
@@ -113,10 +136,10 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-settings")).toBe(15);
 	expect(count("g-account")).toBe(28);
 	expect(count("g-aliases")).toBe(57);
-	expect(count("g-cards")).toBe(35);
+	expect(count("g-cards")).toBe(39);
 	expect(count("g-recurring")).toBe(52);
-	expect(count("g-envelopes-page")).toBe(35);
-	expect(count("g-movements")).toBe(36);
+	expect(count("g-envelopes-page")).toBe(39);
+	expect(count("g-movements")).toBe(35);
 	expect(count("g-bob")).toBe(15);
 	expect(count("g-values")).toBe(54);
 	expect(count("g-dash")).toBe(17);
@@ -427,6 +450,13 @@ test("the Envelopes states show the hidden private row, the form's mistakes and 
 		"Nothing changed",
 		"The list may be out of date",
 		"No custom or fund envelopes yet",
+		"Over its amount",
+		"Past its last day",
+		"need a look.",
+		"More for this envelope",
+		"Back to the list",
+		"There is a problem",
+		"Editing now",
 	]) {
 		expect(text, words).toContain(words);
 	}
@@ -515,7 +545,7 @@ test("the Money movements states show every kind of catch and every answer of Tr
 		expect(text, words).toContain(words);
 	}
 	// Both renderings of the list are shown, each in its own states: a table and the compact rows.
-	expect(section?.querySelectorAll("table.hb-table").length).toBeGreaterThanOrEqual(5);
+	expect(section?.querySelectorAll("table.hb-table").length).toBeGreaterThanOrEqual(4);
 	expect(section?.querySelectorAll(".hb-rows").length).toBeGreaterThanOrEqual(10);
 	expect(section?.querySelectorAll(".hb-panel").length).toBe(2);
 	expect(text).toContain("It stops matching lines.");
