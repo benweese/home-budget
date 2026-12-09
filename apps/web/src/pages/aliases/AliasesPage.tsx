@@ -1119,7 +1119,10 @@ export function AliasesView({ state, message, view, list, layout, ui, focus, onR
 		const target = editorTarget();
 		// Focus is lost when it was in the editor (which moved), or on a control the phone's form now hides (the browser has not yet
 		// moved focus off it: it is still the active element, but not on the screen).
-		const lost = active === null || active === document.body || !active.checkVisibility();
+		const lost =
+			active === null ||
+			active === document.body ||
+			(typeof active.checkVisibility === "function" && !active.checkVisibility());
 		if (target !== undefined && lost) focusOn(target);
 	}, [table]);
 	return (

@@ -30,14 +30,14 @@ The page is built from the shared **list kit** (the same parts the Money movemen
    - **Two looks, one at a time.** From 56rem (the page reads the width, so a screen reader never meets both) the rows are a real table in
      Match order: the Match is each row's header, then Merchant (its notes under it), Envelope, Owner, Status (how many recent lines it wins, "Wins 2 of 12 recent lines.": the precedence in the row; the chips; why it needs fixing) and
      an **Edit** button (rows have no Remove). Below 56rem each row is compact: the **Match** (a level-3 heading, so heading navigation still lists the aliases) with a 44px **Edit** button at its right, then "Merchant · Envelope · Owner", then chips
-     (Card payment, Needs fixing, Editing now), the recent lines and any notes. Rows sit closer together than before, so a phone shows the list near the top of the page.
+     (Card payment, Needs fixing, Editing now). Rows sit closer together than before, so a phone shows the list near the top of the page.
    - **Nothing there yet** says why, what an alias is for and has the page's one Add button (the toolbar is not drawn). **A search or Show that finds
      nothing** says "No match." (or "Nothing needs fixing.", or "Nothing that matches needs fixing." while a search is on) with a button that brings the rows back
      ("Clear the search", "Show all", "Show all that match"). Each of those buttons and "Show the ones that need fixing" disappears when pressed, so focus goes to the Find field or the checked Show choice.
 2. **Rows that need fixing.** A row has a "Needs fixing" chip and says why, in words, under it: the same words as another row, an envelope that
    is no longer offered, or a Match that a money movement also uses (the movement wins, so the alias never gets those lines).
 3. **The form.** **Add an alias** and each row's **Edit** open it: from 56rem in a **panel** (a raised region with a heading, not a
-   modal: the list stays, focus goes to the form's heading, and Cancel returns focus to the row's Edit or to Add, or to the Find field when Find or Show has hidden that row meanwhile). The panel sits under the table from 56rem to 70rem (six columns need the width) and beside it from 70rem; below 56rem it **covers the list** (the list and the Try fold are hidden, not removed, so a typed search is kept) with a **Back to the list** button at the top and Cancel at the bottom (focus goes to the Match, as before; Back and Cancel return to the row's Edit). If the width changes while it is open the form moves and keeps what was typed. A change to an
+   modal: the list stays, focus goes to the form's heading, and Cancel returns focus to the row's Edit or to Add, or to the Find field when Find or Show has hidden that row meanwhile). The panel sits under the table from 56rem to 70rem (six columns need the width) and beside it from 70rem; below 56rem it **covers the list** (the list and the Try fold are hidden, not removed, so a typed search is kept) with a **Back to the list** button at the top and Cancel at the bottom (Back and Cancel return to the row's Edit). If the width changes while it is open the form moves and keeps what was typed. A change to an
    existing row also shows **Saved now**, a fold with the row's facts as a key and value list. Fields: **Match**, **Canonical merchant**, **Default
    envelope**, **Default owner**, "This is a payment to a household credit card" and **Notes**. Each mistake is written on its
    own field; with two or more, **There is a problem** at the top of the form takes focus and has a link to each field, and with one focus goes to that field. The form is checked again by the server on its own rows, and a refusal from it
@@ -67,12 +67,14 @@ The page is built from the shared **list kit** (the same parts the Money movemen
    more)** asks again. The result is announced in the status box: "Applied to 12 entries.", or "10 applied, 2 changed meanwhile
    and were skipped." (shown as a caution) when someone changed an entry after the question was asked.
 
-## What a press says
+## Try a bank line
 
-7. **Try a bank line**, a fold under the list (and last on the page). Its heading "Try a bank line" is outside the fold's summary ("Paste a line from the bank", with the browser's own triangle and a 44px height), so the heading is always a heading. It opens by itself when a line has been typed or an answer is showing. Paste one line from the bank, say if it was money coming in, and press **Try it**. The page says what the aliases make of it, the way reconcile reads it: the alias that wins (with its envelope and owner), the money
-   movement, two aliases that tie, or that no alias fits and what reconcile would call it. The answer follows the list: save an
-   alias and the same line reads differently. Under it, the precedence in words: the longest Match that fits wins, a money
-   movement always beats an alias, a tie guesses nothing, and there is no order to arrange (so nothing to drag).
+**Try a bank line** is a fold under the list (and last on the page). Its heading "Try a bank line" is outside the fold's summary ("Paste a line from the bank", with the browser's own triangle and a 44px height), so the heading is always a heading. It opens by itself when a line has been typed or an answer is showing. Paste one line from the bank, say if it was money coming in, and press **Try it**. The page says what the aliases make of it, the way reconcile reads it: the alias that wins (with its envelope and owner), the money
+movement, two aliases that tie, or that no alias fits and what reconcile would call it. The answer follows the list: save an
+alias and the same line reads differently. Under it, the precedence in words: the longest Match that fits wins, a money
+movement always beats an alias, a tie guesses nothing, and there is no order to arrange (so nothing to drag).
+
+## What a press says
 
 A status box sits above the list before it has any words, so what a press says is announced: "Saved Graveside Grocer.", "Removed
 ATM. It no longer matches anything.", or "Nothing changed" with the reason when the server couldn't be reached. After a save or a
@@ -186,5 +188,5 @@ part takes words and callbacks only; the page owns its rows, columns, words and 
 | `SummaryList`              | A row's facts as a key and value list.                                                                                                                                       |
 
 A page that uses it keeps the look the same by following these: the counts first, then the toolbar (left out while empty), then the list; a
-form opens with focus on its heading in the panel and on its first field when it covers the list, and Cancel returns focus to the row's Edit; Edit and
+form opens with focus on its heading in the panel and on its heading when it covers the list too, and Cancel returns focus to the row's Edit; Edit and
 Remove buttons are named for their row; every state has words and an icon, never colour alone; and each state is on `/gallery`.
