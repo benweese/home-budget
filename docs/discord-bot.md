@@ -20,8 +20,8 @@ working as they are.
 ## What you can ask
 
 Every number command answers at once (no "thinking…"), in the channel, from the same numbers the app shows the
-**Member** (the partner's view), except that **a private envelope is left out altogether** (no name, no amount, not even a
-"Private" line; the household's choice, 2026-12-09), and nothing admin-only is shown. Discord has no logins, so the bot treats everyone as nobody in particular: **any
+**Member** (the partner's view): **a private envelope shows its amounts but never its name** (it is only "Private", the way the
+app shows the other person; the household's final rule, 2026-12-09), and nothing admin-only is shown. Discord has no logins, so the bot treats everyone as nobody in particular: **any
 private envelope can't be picked in Discord (the viewer is nobody)**, not even your own. The examples below are the made-up Addams household on a Thursday morning.
 
 **`/balance`**
@@ -71,6 +71,7 @@ What's left in each open envelope (week of Tue, Dec 1):
 • Groceries: $127.60 left (of $245.00)
 • Shopping: $58.00 left (of $70.00)
 • Uncle Fester's gift: $250.00 left (of $250.00, through Sun, Jan 31)
+• Private: $271.00 left (of $400.00)
 ```
 
 **`/funds`**
@@ -95,8 +96,8 @@ the first look at the day doesn't need a question. It uses the same webhook as t
 `DISCORD_WEBHOOK_URL` is set** and off without it. There is no setting for it, and no direct message: it goes to the channel,
 where only you and your partner are.
 
-It is the same Member's view as the commands: a private envelope is left out of the envelope and fund lines (a private bill in the due list is redacted, below), and nothing
-admin-only is in it. Unlike the older job notices (counts and words only), **this message has real amounts**, because you asked
+It is the same Member's view as the commands: a private envelope shows as "Private" with its amounts and a private bill in the due list shows its amount without its name
+(below), and nothing admin-only is in it. Unlike the older job notices (counts and words only), **this message has real amounts**, because you asked
 for it and the server is private.
 
 **What it says** (a section with nothing to say is left out; with nothing at all but the balance, that line alone):
@@ -107,11 +108,11 @@ for it and the server is private.
 - The bills, paychecks and set-asides due **today and in the next three days**, with their names and amounts (a recurring item, or an
   entry still marked Planned; a charge that already happened isn't "due"). A planned item whose day has already passed is not
   passed off as today's: it reads `overdue: NAME (was due DATE)`, with its own date, at the top of the list.
-  A planned entry in a private envelope, or one someone ticked Private, **stays in this list but redacted**: it reads
-  `a private bill (amount hidden)` on its own day (or `overdue: a private bill (amount hidden) (was due DATE)`), with no name, tag,
-  amount or paycheck mark, so you can see something is due without seeing what. The day it is due (or was due) is not hidden.
+  A planned entry in a private envelope, or one someone ticked Private, **keeps its amount but not its name**: it reads
+  `a private bill −$7.00` on its own day (or `overdue: a private bill −$7.00 (was due DATE)`; money coming in has no minus), with no
+  name, note, tag or id, so you can see what is due without seeing what it is for.
   Recurring items name no envelope, so none can be private.
-- The envelopes that are over their amount.
+- The envelopes that are over their amount (another person's private one reads "Private", with its amounts).
 - The funds that owe checking.
 
 Example (illustrative: the made-up Addams household, put together to show every section at once; the real message only has the sections that have something to say):
@@ -125,7 +126,7 @@ Coming up (and overdue) through Sun, Dec 6:
 • Fri, Dec 4: Gomez's dividends $3,100.00 (paycheck)
 • Fri, Dec 4: Mortgage set-aside −$725.00
 • Sat, Dec 5: Thing's manicure −$35.00
-• Sat, Dec 5: a private bill (amount hidden)
+• Sat, Dec 5: a private bill −$7.00
 • Sun, Dec 6: Pugsley's allowance −$10.00
 Envelopes over their amount:
 • Groceries: −$72.40 left (over its amount, of $245.00)
@@ -163,8 +164,8 @@ household in your local database (after `npm run db:reset:local -w @home-budget/
   gets one short line ("This bot only works in the household's server.") and no data.
 - **Anyone in that server can ask.** The server is private (only you and your partner), so the app does not try to tell you
   apart. Every question is asked as "the household", with the **Member's view**: private envelopes stay hidden, and nothing
-  admin-only (the trust account, job health, Reconcile, Settings) is shown. A private envelope is left out altogether
-  (no name, no amount; it can't be named or picked in Discord). If you ever invite a third
+  admin-only (the trust account, job health, Reconcile, Settings) is shown. A private envelope shows as "Private" with its
+  amounts, the same as the app shows the other person, and never its name (so it can't be named or picked in Discord). If you ever invite a third
   person to the server, they can ask the same questions. Keep it private.
 - **Replies are public in the channel, and may contain real amounts.** That is by design, because the server is private.
   Error lines (a wrong server, a question that is too long) are shown only to the person who asked. A reply never pings

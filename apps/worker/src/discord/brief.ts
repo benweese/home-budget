@@ -28,7 +28,7 @@ import {
 import { MAX_NOTICE_CHARS } from "../notify/discord.ts";
 import { echo, money } from "./format.ts";
 import { dashboardView, envelopesView } from "./household.ts";
-import { envelopeLine, fundLine, visibleCards } from "./read-commands.ts";
+import { envelopeLine, fundLine } from "./read-commands.ts";
 import type { Bindings } from "../api/env.ts";
 
 /** How many days past today the "coming up" list reaches: today and the three days after it. */
@@ -49,11 +49,12 @@ export interface OpenDue {
 }
 
 /**
- * A private planned line, kept in the list so the household sees a bill is coming, with nothing about it: only its day (and the day
- * it was due, when past due). It carries no name, amount, tag or paycheck mark at all, so no later edit can leak one.
+ * A private planned line: its day and its amount (the household decided amounts may show), and nothing that names it. It carries no
+ * name, note, tag, id or paycheck mark at all, so no later edit can leak one.
  */
 export interface RedactedDue {
 	readonly date: IsoDate;
+	readonly amountCents: number;
 	readonly wasDue?: IsoDate;
 	readonly redacted: true;
 }
@@ -68,8 +69,8 @@ function dueOf(line: ForecastLine, date: IsoDate, hidden: ReadonlySet<string>): 
 	if (line.kind === "entry" && line.status === "planned") {
 		// Past due: the forecast puts it on today; say the day it was really due.
 		const wasDue = line.pastDue ? { wasDue: line.entryDate } : {};
-		// A private line is built without its note, amount or paycheck mark, so nothing of it can reach the text.
-		if (hidden.has(line.entryId)) return { date, redacted: true, ...wasDue };
+		// A private line is built without its note, id or paycheck mark: only the amount stays, so no name can reach the text.
+		if (hidden.has(line.entryId)) return { date, amountCents: line.amountCents, redacted: true, ...wasDue };
 		return {
 			date,
 			name: line.note,
@@ -85,7 +86,7 @@ function dueOf(line: ForecastLine, date: IsoDate, hidden: ReadonlySet<string>): 
 const HIDDEN_TAG = /(^|[^\w#])#private(?!\w)/i;
 
 /**
- * What the brief redacts (the household decision: a private bill shows only as a due day, never its name or amount), found in the Member's-view
+ * What the brief keeps the name of out (the household decision: a private bill shows its day and amount, never its name), found in the Member's-view
  * snapshot the way its masks leave it: an entry with a part in a private envelope (another person's is an opaque `private-N` id with
  * `private: true`), a Private transaction someone else ticked (its note is the whole {@link PRIVATE_DESCRIPTION}), or a note that still
  * carries a hidden tag (`#private`, as a second guard). Recurring items name no envelope, so none can be private.
@@ -120,13 +121,13 @@ function owesChecking(row: EnvelopeRowView): boolean {
 	return owed?.parts?.some((part) => typeof part !== "string" && part.cents < 0) === true;
 }
 
-/** What a redacted line says in place of the name and amount (its day is added around it). */
-const REDACTED_WORDS = "a private bill (amount hidden)";
+/** What a redacted line says in place of the name (its amount and day are added around it). */
+const REDACTED_WORDS = "a private bill";
 
 const dueLine = (due: DueLine): string => {
 	const what =
 		due.redacted === true
-			? REDACTED_WORDS
+			? `${REDACTED_WORDS} ${money(due.amountCents)}`
 			: `${echo(due.name)} ${money(due.amountCents)}${due.paycheck ? " (paycheck)" : ""}`;
 	return due.wasDue === undefined
 		? `• ${formatDay(due.date)}: ${what}`
@@ -209,9 +210,8 @@ export function briefText(
 			: []),
 	];
 	const due = dueSoon(dashboard, home.today).map(dueLine);
-	const over = visibleCards([...home.envelopes.cards, ...home.envelopes.more]).filter(
-		(c) => c.status === "over",
-	);
+	// Another person's private envelope is listed as "Private" with its amounts, as the app shows it: never its name.
+	const over = [...home.envelopes.cards, ...home.envelopes.more].filter((c) => c.status === "over");
 	const owing =
 		envelopes === undefined
 			? []
