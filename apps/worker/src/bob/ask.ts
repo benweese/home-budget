@@ -3,17 +3,19 @@
  * whatever goes wrong, the caller gets an answer of kind `unavailable`.
  *
  *   check the question -> refuse tax / investing / rule-changing -> a suggested question is answered from facts (no model,
- *   no cost, no row) -> no model bound? say so -> over the day's neuron cap or the asker's limit? Bob is resting ->
- *   load the household's data for THIS asker -> core's `answerQuestion` with the model -> book what it cost
+ *   no cost, no row) -> no model bound? say so -> reserve a place (the day's neuron cap and the asker's limit are checked and
+ *   the question's worst case is booked in ONE statement; no place = Bob is resting) -> load the household's data for THIS
+ *   asker -> core's `answerQuestion` with the model -> book what it really cost
  *
  * The data goes through the same code as the pages (`loadHousehold`, `partnerSnapshotOf`, `dashboardSnapshotOf`,
  * `privacyFor`), so another person's private envelope reaches Bob, and so the model, masked as the asker would see it,
  * and a Member gets only what Partner's page shows. Nothing from the question or the answer is logged or stored: the
  * usage log keeps counts only (`usage.ts`).
  *
- * An asker with no row in `people` (the shared Discord id) is a Member with no private envelopes of their own, whatever
- * role they claim: the role comes from the database when there is a row, and is `member` when there is not. Core reads such
- * an asker the same way (`bobVerifiedAsker`), so the snapshots need no row added for them.
+ * An asker with no active row in `people` (the shared Discord id, a child with no login, an archived person, a stranger) is
+ * ONE guest: a Member with no private envelopes, whatever id, name or role they claim. They are read, counted and booked
+ * under the single id `GUEST_ID`, never the id they sent, so an archived person's id can't unmask their private envelopes
+ * and many made-up ids can't each have a daily allowance. Their name is cleaned (`cleanAskerName`) before it goes anywhere.
  */
 
 import {
@@ -28,6 +30,7 @@ import {
 	dateInZone,
 	addDays,
 	instantInZone,
+	momentInZone,
 	refusalFor,
 	type BobAnswer,
 	type BobAsker,
@@ -55,8 +58,9 @@ import {
 	dailyNeuronCap,
 	neuronsOfRun,
 	PER_ASKER_DAILY_LIMIT,
+	QUESTION_RESERVE_NEURONS,
 } from "./neurons.ts";
-import { recordAsk, usageOn } from "./usage.ts";
+import { nextUtcMidnight, reserveAsk, settleAsk, usageOn, type AskPlace } from "./usage.ts";
 
 /** What only tests change: a scripted model in place of Workers AI, and a shorter time limit. */
 export interface AskDeps {
@@ -66,30 +70,55 @@ export interface AskDeps {
 
 export const BOB_NO_MODEL_WORDS =
 	"I can only answer the suggested questions here right now. Pick one from the list.";
-export const BOB_RESTING_WORDS =
-	"I'm resting for today: I've answered all the typed questions I can for one day. The suggested questions still work, and I'll be back tomorrow.";
 export const BOB_ASKER_RESTING_WORDS =
-	"You've asked me a lot of typed questions today, so I'm resting for you until tomorrow. The suggested questions still work.";
+	"You've asked me a lot of typed questions today, so I'm resting for you until midnight. The suggested questions still work.";
+
+/** The id every asker with no active person row is read, counted and booked as. */
+export const GUEST_ID = "guest";
+/** The longest name taken from a caller with no person row. */
+const GUEST_NAME_MAX = 40;
+
+/**
+ * When the typed questions' shared allowance starts over, in the household's own clock ("7:00 PM today"): Cloudflare's free
+ * allowance resets at 00:00 UTC, which is the evening in the Americas and the morning in Asia, so the words say the local time.
+ */
+export function bobRestingWords(resetsAt: Date, timeZone: string, now: Date): string {
+	const local = momentInZone(resetsAt, timeZone);
+	const hour12 = local.hour % 12 === 0 ? 12 : local.hour % 12;
+	const time = `${String(hour12)}:${String(local.minute).padStart(2, "0")} ${local.hour < 12 ? "AM" : "PM"}`;
+	const when = dateInZone(resetsAt, timeZone) === dateInZone(now, timeZone) ? "today" : "tomorrow";
+	return `I'm resting for now: the typed questions share a daily allowance, and today's is used up. It starts over at ${time} ${when}. The suggested questions still work.`;
+}
+
+/** A name from a caller with no person row, made safe: control, format and line-break characters become spaces, 40 characters at most. */
+export function cleanAskerName(name: string): string {
+	const cleaned = name
+		.replace(/[\p{Cc}\p{Cf}]/gu, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+	const clipped = Array.from(cleaned).slice(0, GUEST_NAME_MAX).join("").trim();
+	return clipped === "" ? "Guest" : clipped;
+}
 
 const squash = (text: string): string => text.replace(/\s+/g, " ").trim();
 const sameQuestion = (a: string, b: string): boolean => squash(a).toLowerCase() === squash(b).toLowerCase();
 
 const unavailable = (): BobAnswer => ({ kind: "unavailable", text: BOB_NO_NUMBERS_WORDS });
 
-/** Who is really asking: the role comes from the database, never from the caller. No person row, or no login: a Member. */
-async function resolveAsker(
-	db: Db,
-	asker: BobAsker,
-): Promise<{ readonly asker: BobAsker; readonly known: boolean }> {
+/**
+ * Who is really asking: the role comes from the database, never from the caller. An id with no active person row, or a
+ * person with no login, is the one guest: a Member with the fixed id `GUEST_ID` and a cleaned name.
+ */
+export async function resolveAsker(db: Db, asker: BobAsker): Promise<BobAsker> {
 	const rows = await db
 		.select({ name: t.people.name, role: t.people.role })
 		.from(t.people)
 		.where(and(eq(t.people.id, asker.id), isNull(t.people.archivedAt)));
 	const person = rows.at(0);
 	if (person?.role === undefined || person.role === null) {
-		return { asker: { id: asker.id, name: asker.name, role: "member" }, known: false };
+		return { id: GUEST_ID, name: cleanAskerName(asker.name), role: "member" };
 	}
-	return { asker: { id: asker.id, name: person.name, role: person.role }, known: true };
+	return { id: asker.id, name: person.name, role: person.role };
 }
 
 /** The household's day for `now`, and its clock: the same `clockAt` every request uses. */
@@ -139,9 +168,20 @@ async function chipSnapshots(loader: BobSnapshotLoader, need: BobNeed): Promise<
 	}
 }
 
-/** The start of the household's next day, as the UTC instant the resting answer promises Bob wakes up. */
-export const nextDayStart = (now: Date, timeZone: string): Date =>
-	instantInZone(addDays(dateInZone(now, timeZone), 1), 0, 0, timeZone);
+/**
+ * The start of the household's next day, as the UTC instant the asker's "resting until midnight" promises. Most days that
+ * is 00:00 local time; where the clocks go forward AT midnight (Cairo, Beirut, Havana) 00:00 doesn't exist that night, and
+ * the day starts at the first moment that is on it.
+ */
+export function nextDayStart(now: Date, timeZone: string): Date {
+	const next = addDays(dateInZone(now, timeZone), 1);
+	let start = instantInZone(next, 0, 0, timeZone);
+	// A clock change always lands on the hour or half hour, so stepping by half hours finds the first moment on the new day.
+	for (let i = 0; i < 4 && dateInZone(start, timeZone) < next; i++)
+		start = new Date(start.getTime() + HALF_HOUR);
+	return start;
+}
+const HALF_HOUR = 30 * 60 * 1000;
 
 async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps): Promise<BobAnswer> {
 	const question = squash(input.question);
@@ -152,7 +192,7 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 
 	const db = createDb(env.DB);
 	const clock = await clockFor(db, now);
-	const { asker } = await resolveAsker(db, input.asker);
+	const asker = await resolveAsker(db, input.asker);
 
 	// A suggested question: the app's own words from facts, no model, no cap, no row.
 	const chip = bobChipsFor(asker.role).find((candidate) => sameQuestion(candidate.label, question));
@@ -165,33 +205,54 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 	const model = deps.model ?? modelFrom(env, deps.timeoutMs);
 	if (model === undefined) return { kind: "unavailable", text: BOB_NO_MODEL_WORDS };
 
-	// Resting: the household's neurons for today are spent, or this asker has used their share.
-	const usage = await usageOn(db, clock.today, asker.id);
-	const resetsAt = nextDayStart(now, clock.timeZone).toISOString();
-	if (capReached(usage.neurons, dailyNeuronCap(env.BOB_DAILY_NEURON_CAP))) {
-		return { kind: "resting", text: BOB_RESTING_WORDS, resetsAt };
+	// A place: the day's neurons are under the cap and this asker is under their limit, or Bob is resting. The check and the
+	// booking of the question's worst case are one statement, so questions at the same moment can't all pass one check.
+	const cap = dailyNeuronCap(env.BOB_DAILY_NEURON_CAP);
+	const place: AskPlace = {
+		day: clock.today,
+		at: now,
+		personKey: asker.id,
+		channel: input.channel,
+		reserve: QUESTION_RESERVE_NEURONS,
+		cap,
+		limit: PER_ASKER_DAILY_LIMIT,
+	};
+	if (!(await reserveAsk(db, place))) {
+		const usage = await usageOn(db, { day: clock.today, now, personKey: asker.id });
+		// The allowance is Cloudflare's, and it starts over at 00:00 UTC; an asker's limit starts over at the household's midnight.
+		if (askerLimitReached(usage.asks) && !capReached(usage.neurons, cap)) {
+			return {
+				kind: "resting",
+				text: BOB_ASKER_RESTING_WORDS,
+				resetsAt: nextDayStart(now, clock.timeZone).toISOString(),
+			};
+		}
+		const wakes = nextUtcMidnight(now);
+		return {
+			kind: "resting",
+			text: bobRestingWords(wakes, clock.timeZone, now),
+			resetsAt: wakes.toISOString(),
+		};
 	}
-	if (askerLimitReached(usage.asks, PER_ASKER_DAILY_LIMIT)) {
-		return { kind: "resting", text: BOB_ASKER_RESTING_WORDS, resetsAt };
-	}
-
-	const loader = await loaderFor(db, clock, asker);
-	const run = await answerQuestion({ question, asker, snapshotFor: loader, now, model });
-	if (run.modelCalls > 0) {
-		// Booking is best effort: a failed write must not turn a good answer into an error.
+	const settle = async (actual: number, modelCalls: number): Promise<void> => {
+		// Best effort: a failed write must not turn a good answer into an error (the worst case then simply stays booked).
 		try {
-			await recordAsk(db, {
-				day: clock.today,
-				at: now,
-				personId: asker.id,
-				channel: input.channel,
-				neurons: neuronsOfRun(run),
-				modelCalls: run.modelCalls,
-			});
+			await settleAsk(db, { ...place, reserved: place.reserve, actual, modelCalls });
 		} catch {
 			// Nothing to say: the question and the answer must not reach a log.
 		}
+	};
+
+	let loader: BobSnapshotLoader;
+	try {
+		loader = await loaderFor(db, clock, asker);
+	} catch (error) {
+		// Nothing reached the model: give the place back, then let the caller see "unavailable".
+		await settle(0, 0);
+		throw error;
 	}
+	const run = await answerQuestion({ question, asker, snapshotFor: loader, now, model });
+	await settle(neuronsOfRun(run), run.modelCalls);
 	return run.answer;
 }
 

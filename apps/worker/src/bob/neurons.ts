@@ -12,9 +12,11 @@
  * worst case instead: the longest prompt Bob builds is under 4,000 tokens and `max_tokens` stops the reply at 1,000, so
  * 4,000 x 0.0409 + 1,000 x 0.2909 = 455 neurons.
  *
- * The cap defaults to 8,000 a day: 80% of the free allowance, so a call in flight when the cap is crossed (or something
- * else on the account using Workers AI) can't push the day past 10,000 and onto the paid rate. That is about 55 typical
- * questions, or 17 questions where every call is a worst case. Each person may also use 30 model-backed questions a day,
+ * The cap defaults to 8,000 a day: 80% of the free allowance, so the last question to get in (it reserves its worst case, 910
+ * neurons, before it runs and may take the day past the cap by less than that) or something else on the account using
+ * Workers AI can't push the day past 10,000 and onto the paid rate. The cap's day is the UTC day, because that is when
+ * Cloudflare's allowance starts over (00:00 UTC); the per-asker limit follows the household's day instead. That is about 55
+ * typical questions, or 17 questions where every call is a worst case. Each person may also use 30 model-backed questions a day,
  * so one person can't spend the household's whole allowance (30 typical questions is about 4,200 neurons).
  */
 
@@ -38,6 +40,11 @@ export const neuronsForTokens = (inputTokens: number, outputTokens: number): num
 
 /** One call booked at its worst case: the longest prompt and the longest reply. */
 export const WORST_CASE_CALL_NEURONS = neuronsForTokens(BOB_WORST_INPUT_TOKENS, BOB_MAX_OUTPUT_TOKENS);
+
+/** The most model calls one question makes: pick a tool, then word its facts (`answerQuestion` in core). */
+export const MODEL_CALLS_PER_QUESTION = 2;
+/** What a question reserves before the model is called: every call at its worst case. The real cost is booked after. */
+export const QUESTION_RESERVE_NEURONS = MODEL_CALLS_PER_QUESTION * WORST_CASE_CALL_NEURONS;
 
 /** The household's daily neuron cap when nothing overrides it: 80% of the 10,000 free neurons. */
 export const DEFAULT_DAILY_NEURON_CAP = 8_000;
@@ -67,7 +74,10 @@ export function neuronsOfRun(run: {
 	return run.usageComplete ? counted : Math.max(counted, run.modelCalls * WORST_CASE_CALL_NEURONS);
 }
 
-/** True when the day's neurons have reached the cap (the cap itself is already too much: a question needs room under it). */
+/**
+ * True when the day's neurons have reached the cap. A question gets a place while they are UNDER it (`reserveAsk` in
+ * `usage.ts` asks the same question in SQL, in one statement), so the total can pass the cap by less than one reserve.
+ */
 export const capReached = (spentToday: number, cap: number): boolean => spentToday >= cap;
 
 /** True when this asker has used their model-backed questions for the day. */

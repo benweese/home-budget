@@ -683,7 +683,8 @@ before you deploy it:
 
 - **It is a paid-plan feature past the free allowance.** Workers AI gives every account **10,000 neurons a day** free and bills
   $0.011 per 1,000 neurons above that, which needs the **Workers Paid plan** (the $5 a month plan). Bob stops at **8,000 neurons a
-  day** on his own (a "resting" answer until the household's next midnight), so a normal month stays inside the free allowance.
+  day** on his own (a "resting" answer until the allowance starts over at 00:00 UTC, which the answer says in the household's own
+  clock), so a normal month stays inside the free allowance.
   The cap, the per-person limit and the maths are in [Bob](./bob.md#the-worker-the-model-and-the-neuron-cap).
 - **A different cap** is one plain variable: set `BOB_DAILY_NEURON_CAP` (a whole number of neurons) in the Worker's settings in the
   Cloudflare dashboard. Anything that is not a plain whole number is ignored and the default stays. `0` switches typed questions
@@ -693,10 +694,14 @@ before you deploy it:
   generated file and deploy). Bob then answers only the suggested questions, and says so for anything else. Nothing else changes.
 - **The local config has no `AI` binding** (`wrangler dev` and the tests would ask for a Cloudflare login to start). Locally Bob
   answers the suggested questions only; the tests give him a scripted model and never call out.
+- **Check the first real call before you rely on it.** The reply's shape hasn't been seen from the live service yet. With your own
+  account id and an API token that can use Workers AI in your shell, run `npm run bob:smoke -w @home-budget/worker`: it makes one tiny
+  call to Cloudflare's REST API and prints the reply's key names and types (never the words), with a plain verdict on what Bob
+  reads. See [Bob](./bob.md#the-model). It deploys nothing.
 - **The public demo never has it:** its config is assets only (a test proves it).
 - **You deploy it yourself**, like everything else here: nothing in the repository or CI deploys, binds or bills anything.
-- **What it stores:** a count per typed question (the day, who, which channel, neurons, calls) in `bob_asks`; never the question
-  or the answer. Run the migration with the deploy as usual (`0019_bob_asks`).
+- **What it stores:** two count lines per typed question (a reserve, then the real cost: the day, who, which channel, neurons,
+  calls) in `bob_asks`; never the question or the answer. Run the migration with the deploy as usual (`0019_bob_asks`).
 
 ## Send alerts to Discord (optional)
 

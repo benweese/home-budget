@@ -94,13 +94,13 @@ page shows only connected or not connected, and a disconnect sets the column bac
 
 ### The bank and what reconcile did
 
-| Table            | What it holds                                                                                                                                   |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `reconcile_runs` | One row per run: when, live or dry run, how it ended, its counts and the balance check.                                                         |
-| `pull_log`       | One row per account per bank pull. Never changed after it is written.                                                                           |
-| `job_health`     | A single row the "is the bank data fresh?" line reads.                                                                                          |
-| `audit_log`      | Who changed what and when, with the row before and after, for every write. Never changed after it is written.                                   |
-| `bob_asks`       | What Bob's model spent: one row per typed question (the day, who, channel, neurons, calls), never the words. Never changed after it is written. |
+| Table            | What it holds                                                                                                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reconcile_runs` | One row per run: when, live or dry run, how it ended, its counts and the balance check.                                                                                         |
+| `pull_log`       | One row per account per bank pull. Never changed after it is written.                                                                                                           |
+| `job_health`     | A single row the "is the bank data fresh?" line reads.                                                                                                                          |
+| `audit_log`      | Who changed what and when, with the row before and after, for every write. Never changed after it is written.                                                                   |
+| `bob_asks`       | What Bob's model spent: two rows per typed question (a reserve, then the real cost: the day, who, channel, neurons, calls), never the words. Never changed after it is written. |
 
 ### What is computed, never stored
 

@@ -20,6 +20,7 @@ const ask = (over: Partial<typeof t.bobAsks.$inferInsert> = {}): typeof t.bobAsk
 	askedAt: TS,
 	personId: "gomez",
 	channel: "app",
+	kind: "ask",
 	neurons: 120,
 	modelCalls: 2,
 	...over,
@@ -718,24 +719,41 @@ describe("bob_asks", () => {
 		await db.insert(t.bobAsks).values(ask({ personId: null }));
 	});
 
-	test("refuse a bad day, moment, channel, neuron count or call count", async () => {
+	test("take a negative neuron count only on an adjustment (a booking that gives back what a question did not use)", async () => {
+		await db.insert(t.bobAsks).values(ask({ kind: "adjust", neurons: -800, modelCalls: 2 }));
+		await db.insert(t.bobAsks).values(ask({ kind: "adjust", neurons: 0, modelCalls: 0 }));
+		await db.insert(t.bobAsks).values(ask({ kind: "ask", neurons: 910, modelCalls: 0 }));
+	});
+
+	test("refuse a bad day, moment, channel, kind, neuron count, call count or person id", async () => {
 		const bad: Partial<typeof t.bobAsks.$inferInsert>[] = [
 			{ askedOn: "2026-02-30" },
 			{ askedOn: "yesterday" },
 			{ askedAt: "2026-12-04 09:00:00" },
 			// @ts-expect-error a channel the types don't allow: the database must refuse it too
 			{ channel: "sms" },
+			// @ts-expect-error a kind the types don't allow: the database must refuse it too
+			{ kind: "refund" },
 			{ neurons: -1 },
+			{ kind: "ask", neurons: -1 },
 			{ neurons: 1_000_001 },
+			{ kind: "adjust", neurons: -1_000_001 },
+			{ kind: "adjust", neurons: 1_000_001 },
 			{ neurons: 12.5 },
-			{ modelCalls: 0 },
+			{ modelCalls: -1 },
 			{ modelCalls: 21 },
+			{ personId: "p".repeat(65) },
 		];
 		for (const over of bad) {
 			expect(await failure(() => db.insert(t.bobAsks).values(ask(over))), JSON.stringify(over)).toMatch(
 				/CHECK|constraint/i,
 			);
 		}
+	});
+
+	test("take a person id of exactly 64 characters, and none", async () => {
+		await db.insert(t.bobAsks).values(ask({ personId: "p".repeat(64) }));
+		await db.insert(t.bobAsks).values(ask({ personId: null }));
 	});
 
 	test("never replace a line: the same id again is refused", async () => {

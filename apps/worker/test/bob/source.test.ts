@@ -43,6 +43,15 @@ describe("Bob's source", () => {
 		const schema = code(sources["../../src/db/schema.ts"]);
 		const table = /export const bobAsks[\s\S]*?\n\);/.exec(schema)?.[0] ?? "";
 		const columns = [...table.matchAll(/\b(?:text|integer)\("([a-z_]+)"/g)].map((m) => m[1]);
-		expect(columns).toEqual(["id", "asked_on", "asked_at", "person_id", "channel", "neurons", "model_calls"]);
+		expect(columns).toEqual([
+			"id",
+			"asked_on",
+			"asked_at",
+			"person_id",
+			"channel",
+			"kind",
+			"neurons",
+			"model_calls",
+		]);
 	});
 });

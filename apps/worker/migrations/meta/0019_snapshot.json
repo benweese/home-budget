@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "53cbebc3-1f09-48ad-9372-656fed779741",
+  "id": "bd8d1d6d-a937-48cf-bea9-1513ad0db63b",
   "prevId": "cb785bcf-6820-4a5b-bcf2-1ad357051bf4",
   "tables": {
     "accounts": {
@@ -411,6 +411,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "neurons": {
           "name": "neurons",
           "type": "integer",
@@ -434,6 +441,13 @@
             "person_id"
           ],
           "isUnique": false
+        },
+        "bob_asks_at_idx": {
+          "name": "bob_asks_at_idx",
+          "columns": [
+            "asked_at"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -452,13 +466,21 @@
           "name": "bob_asks_channel",
           "value": "\"bob_asks\".\"channel\" IN ('app', 'discord')"
         },
+        "bob_asks_kind": {
+          "name": "bob_asks_kind",
+          "value": "\"bob_asks\".\"kind\" IN ('ask', 'adjust')"
+        },
         "bob_asks_neurons": {
           "name": "bob_asks_neurons",
-          "value": "typeof(\"bob_asks\".\"neurons\") = 'integer' AND \"bob_asks\".\"neurons\" BETWEEN 0 AND 1000000"
+          "value": "typeof(\"bob_asks\".\"neurons\") = 'integer' AND \"bob_asks\".\"neurons\" BETWEEN -1000000 AND 1000000 AND (\"bob_asks\".\"kind\" = 'adjust' OR \"bob_asks\".\"neurons\" >= 0)"
         },
         "bob_asks_calls": {
           "name": "bob_asks_calls",
-          "value": "typeof(\"bob_asks\".\"model_calls\") = 'integer' AND \"bob_asks\".\"model_calls\" BETWEEN 1 AND 20"
+          "value": "typeof(\"bob_asks\".\"model_calls\") = 'integer' AND \"bob_asks\".\"model_calls\" BETWEEN 0 AND 20"
+        },
+        "bob_asks_person": {
+          "name": "bob_asks_person",
+          "value": "\"bob_asks\".\"person_id\" IS NULL OR length(\"bob_asks\".\"person_id\") <= 64"
         }
       }
     },

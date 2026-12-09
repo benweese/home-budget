@@ -8,8 +8,7 @@
  * effort is `xhigh`, which spends far more output tokens: Bob always asks for `low`.
  */
 
-import type { BobMessage, BobModel } from "@home-budget/core";
-import { z } from "zod";
+import { bobStripThinking, type BobMessage, type BobModel } from "@home-budget/core";
 import type { Bindings } from "../api/env.ts";
 import { BOB_MAX_OUTPUT_TOKENS } from "./neurons.ts";
 
@@ -33,32 +32,53 @@ export interface BobAi {
 	) => Promise<unknown>;
 }
 
-// A reply is read, not trusted: only the text and the two token counts are taken.
-const completion = z.object({
-	choices: z.array(z.object({ message: z.object({ content: z.string().nullable() }) })).min(1),
-	usage: z.object({ prompt_tokens: z.number(), completion_tokens: z.number() }).optional(),
-});
-// The older shape some models still answer with.
-const legacy = z.object({ response: z.string() });
+// A reply is read, not trusted, and its shape is NOT yet verified against the live service (see docs/bob.md): only the text
+// and the two token counts are taken, from whichever of the known shapes is there, and anything odd is "no text" or "no usage".
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+	typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** What came back, or undefined when it is neither shape. */
+/** The `content` of a chat reply: a string, or a list of `{ text }` parts. Anything else is no text. */
+function contentText(content: unknown): string | undefined {
+	if (typeof content === "string") return content;
+	if (!Array.isArray(content)) return undefined;
+	const parts = content.flatMap((part: unknown) =>
+		isRecord(part) && typeof part["text"] === "string" ? [part["text"]] : [],
+	);
+	return parts.length === 0 ? undefined : parts.join("");
+}
+
+/** The model's words without any thinking block; undefined when nothing is left. Only `content` is ever used, never a reasoning field. */
+function answerText(raw: unknown): string | undefined {
+	const text = contentText(raw);
+	if (text === undefined) return undefined;
+	const words = bobStripThinking(text);
+	return words === "" ? undefined : words;
+}
+
+const count = (value: unknown): number | undefined =>
+	typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+
+/** Token counts under either naming (`prompt_tokens` / `completion_tokens` or `input_tokens` / `output_tokens`); both or nothing. */
+function tokenUsage(usage: unknown): { inputTokens: number; outputTokens: number } | undefined {
+	if (!isRecord(usage)) return undefined;
+	const inputTokens = count(usage["prompt_tokens"]) ?? count(usage["input_tokens"]);
+	const outputTokens = count(usage["completion_tokens"]) ?? count(usage["output_tokens"]);
+	return inputTokens === undefined || outputTokens === undefined ? undefined : { inputTokens, outputTokens };
+}
+
+/** What came back, or undefined when there is no usable text (an empty reply, a reply that is all thinking, a shape nobody knows). */
 function readReply(
 	reply: unknown,
 ): { text: string; usage?: { inputTokens: number; outputTokens: number } } | undefined {
-	const chat = completion.safeParse(reply);
-	if (chat.success) {
-		const text = chat.data.choices.at(0)?.message.content;
-		if (text === null || text === undefined || text.trim() === "") return undefined;
-		const usage = chat.data.usage;
-		return {
-			text,
-			...(usage === undefined
-				? {}
-				: { usage: { inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens } }),
-		};
-	}
-	const old = legacy.safeParse(reply);
-	return old.success && old.data.response.trim() !== "" ? { text: old.data.response } : undefined;
+	if (!isRecord(reply)) return undefined;
+	const choices: unknown = reply["choices"];
+	const choice: unknown = Array.isArray(choices) ? choices.at(0) : undefined;
+	const message = isRecord(choice) ? choice["message"] : undefined;
+	// The chat shape first; the older `{ response }` shape when there are no choices.
+	const text = answerText(isRecord(message) ? message["content"] : reply["response"]);
+	if (text === undefined) return undefined;
+	const usage = tokenUsage(reply["usage"]);
+	return { text, ...(usage === undefined ? {} : { usage }) };
 }
 
 /** Wraps the binding as core's model. A slow call is aborted after `timeoutMs`; a reply with no text is an error (core falls back). */

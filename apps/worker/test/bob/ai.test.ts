@@ -65,6 +65,115 @@ describe("the Workers AI adapter", () => {
 		await expect(workersAiModel(replying(reply)).complete(messages)).rejects.toThrow();
 	});
 
+	describe("a reply shape nobody has seen from the live service yet", () => {
+		const read = (reply: unknown) => workersAiModel(replying(reply)).complete(messages);
+
+		test("takes the text from content only: a thinking block in it is dropped", async () => {
+			const reply = await read({
+				choices: [{ message: { content: "<think>Let me work it out. 40 plus 2.</think>\n\nThe answer." } }],
+			});
+			expect(reply).toEqual({ text: "The answer." });
+		});
+
+		test("never uses a reasoning field as the answer, even when content is empty or absent", async () => {
+			for (const message of [
+				{ content: null, reasoning_content: "I would say this." },
+				{ reasoning: "I would say this." },
+				{ content: "", reasoning: "I would say this." },
+				{ content: "   ", reasoning_content: "I would say this." },
+			]) {
+				await expect(read({ choices: [{ message }] }), JSON.stringify(message)).rejects.toThrow();
+			}
+		});
+
+		test("content that is only a thinking block (or an unfinished one) is a failure", async () => {
+			await expect(read({ choices: [{ message: { content: "<think>hmm</think>" } }] })).rejects.toThrow();
+			await expect(
+				read({ choices: [{ message: { content: "<think>still thinking when tokens ran out" } }] }),
+			).rejects.toThrow();
+		});
+
+		test("a legacy reply's thinking block is dropped too", async () => {
+			expect(await read({ response: "<think>x</think>Older words." })).toEqual({ text: "Older words." });
+			await expect(read({ response: "<think>x</think>" })).rejects.toThrow();
+		});
+
+		test("content in parts (a list of text parts) is joined", async () => {
+			const reply = await read({
+				choices: [
+					{
+						message: {
+							content: [
+								{ type: "text", text: "One." },
+								{ type: "text", text: "Two." },
+							],
+						},
+					},
+				],
+			});
+			expect(reply).toEqual({ text: "One.Two." });
+		});
+
+		test("the first choice with text is not required: only the first choice is read", async () => {
+			await expect(
+				read({ choices: [{ message: { content: null } }, { message: { content: "Second." } }] }),
+			).rejects.toThrow();
+		});
+
+		test.each([
+			["prompt_tokens / completion_tokens", { prompt_tokens: 11, completion_tokens: 7 }],
+			["input_tokens / output_tokens", { input_tokens: 11, output_tokens: 7 }],
+		])("takes the token counts named %s", async (_name, usage) => {
+			const reply = await read({ choices: [{ message: { content: "Hi" } }], usage });
+			expect(reply).toEqual({ text: "Hi", usage: { inputTokens: 11, outputTokens: 7 } });
+		});
+
+		test("a count of zero is a count", async () => {
+			const reply = await read({
+				choices: [{ message: { content: "Hi" } }],
+				usage: { prompt_tokens: 0, completion_tokens: 0 },
+			});
+			expect(reply).toEqual({ text: "Hi", usage: { inputTokens: 0, outputTokens: 0 } });
+		});
+
+		test("takes the counts from a legacy reply too", async () => {
+			expect(await read({ response: "Hi", usage: { prompt_tokens: 3, completion_tokens: 2 } })).toEqual({
+				text: "Hi",
+				usage: { inputTokens: 3, outputTokens: 2 },
+			});
+		});
+
+		test.each([
+			["absent", undefined],
+			["null", null],
+			["an empty object", {}],
+			["only one count", { prompt_tokens: 5 }],
+			["counts that are text", { prompt_tokens: "5", completion_tokens: "2" }],
+			["a negative count", { prompt_tokens: -5, completion_tokens: 2 }],
+			["a fractional count", { prompt_tokens: 5.5, completion_tokens: 2 }],
+			["a count that is not finite", { prompt_tokens: Number.POSITIVE_INFINITY, completion_tokens: 2 }],
+			["only totals", { total_tokens: 99 }],
+		])("usage that is %s means no usage (the run is booked at its worst case)", async (_name, usage) => {
+			const reply = await read({ choices: [{ message: { content: "Hi" } }], usage });
+			expect(reply).toEqual({ text: "Hi" });
+		});
+
+		test("a count with a missing message or content key is a failure, not a crash", async () => {
+			await expect(read({ choices: [{}] })).rejects.toThrow();
+			await expect(read({ choices: [null] })).rejects.toThrow();
+			await expect(read({ choices: [{ message: null }] })).rejects.toThrow();
+			await expect(read({ choices: [{ message: {} }] })).rejects.toThrow();
+			await expect(read({ choices: [{ message: { content: 5 } }] })).rejects.toThrow();
+			await expect(read({ choices: "no" })).rejects.toThrow();
+		});
+
+		test("the text of an error says nothing about the reply (it could hold a question or an answer)", async () => {
+			await expect(
+				read({ choices: [{ message: { content: null, reasoning: "SECRET-WORDS" } }] }),
+			).rejects.toThrow(/^(?:(?!SECRET-WORDS)[\s\S])*$/);
+		});
+	});
+
 	test("a binding that throws is an error", async () => {
 		const ai: BobAi = { run: () => Promise.reject(new Error("5028")) };
 		await expect(workersAiModel(ai).complete(messages)).rejects.toThrow("5028");

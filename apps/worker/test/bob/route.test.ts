@@ -55,9 +55,10 @@ describe("POST /api/bob", () => {
 		expect(status).toBe(200);
 		expect(body).toEqual({ kind: "answer", text: "Your next payday is coming up." });
 		expect(AI.calls).toHaveLength(2);
+		// One question is two lines: the reserve, then what it really cost.
 		const mine = (await rows()).filter((r) => r.person_id === "morticia");
-		expect(mine).toHaveLength(before + 1);
-		expect(mine.at(-1)).toMatchObject({ channel: "app", model_calls: 2 });
+		expect(mine).toHaveLength(before + 2);
+		expect(mine.at(-1)).toMatchObject({ kind: "adjust", channel: "app", model_calls: 2 });
 	});
 
 	test("an Admin may ask too, and the asker is the session's person (the body names no one)", async () => {
@@ -97,7 +98,7 @@ describe("POST /api/bob", () => {
 		expect(refusal.status).toBe(200);
 		expect(bobAnswerSchema.parse(refusal.body).kind).toBe("refused");
 		// The 4th of January: a day nothing else in this file asked on.
-		await bookAsks("morticia", "2027-01-04", 1, 9_000);
+		await bookAsks("morticia", "2027-01-04", 1, 9_000, "2027-01-04T12:00:00.000Z");
 		const resting = await json("/api/bob", {
 			as: "morticia",
 			method: "POST",
@@ -106,10 +107,10 @@ describe("POST /api/bob", () => {
 			bindings: { AI: fakeAi() },
 		});
 		expect(resting.status).toBe(200);
-		expect(bobAnswerSchema.parse(resting.body)).toMatchObject({
-			kind: "resting",
-			resetsAt: "2027-01-05T05:00:00.000Z",
-		});
+		// The allowance is Cloudflare's, so it starts over at 00:00 UTC (7:00 PM that evening in New York).
+		const parsed = bobAnswerSchema.parse(resting.body);
+		expect(parsed).toMatchObject({ kind: "resting", resetsAt: "2027-01-05T00:00:00.000Z" });
+		expect(parsed.text).toContain("starts over at 7:00 PM today");
 	});
 
 	test.each([

@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import {
 	ACCOUNT_ROLES,
 	ACTOR_KINDS,
+	BOB_ASK_KINDS,
 	BOB_CHANNELS,
 	CADENCE_KINDS,
 	ENTRY_SOURCES,
@@ -81,6 +82,7 @@ describe("the migrations", () => {
 			["reconcile_runs", "outcome", RUN_OUTCOMES],
 			["audit_log", "actor_kind", ACTOR_KINDS],
 			["bob_asks", "channel", BOB_CHANNELS],
+			["bob_asks", "kind", BOB_ASK_KINDS],
 		];
 		for (const [table, column, values] of checks) {
 			const list = values.map((v) => `'${v}'`).join(", ");

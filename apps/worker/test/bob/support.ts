@@ -59,36 +59,75 @@ export const everythingSeen = (model: ScriptedModel): string =>
 
 export const bindings = (over: Partial<Bindings> = {}): Bindings => ({ ...localBindings(), ...over });
 
-export const rows = async (): Promise<
-	{
-		id: string;
-		asked_on: string;
-		asked_at: string;
-		person_id: string | null;
-		channel: string;
-		neurons: number;
-		model_calls: number;
-	}[]
-> => {
-	const { results } = await env.DB.prepare("SELECT * FROM bob_asks ORDER BY asked_at, id").all<{
-		id: string;
-		asked_on: string;
-		asked_at: string;
-		person_id: string | null;
-		channel: string;
-		neurons: number;
-		model_calls: number;
-	}>();
+export interface BobRow {
+	id: string;
+	asked_on: string;
+	asked_at: string;
+	person_id: string | null;
+	channel: string;
+	kind: string;
+	neurons: number;
+	model_calls: number;
+}
+
+export const rows = async (): Promise<BobRow[]> => {
+	const { results } = await env.DB.prepare(
+		"SELECT * FROM bob_asks ORDER BY asked_at, CASE kind WHEN 'ask' THEN 0 ELSE 1 END, id",
+	).all<BobRow>();
 	return results;
 };
 
-/** Books `count` earlier asks for one asker on one day, each costing `neurons` (the table is append-only: they stay). */
-export async function bookAsks(personId: string, day: string, count: number, neurons: number): Promise<void> {
+/**
+ * What the questions of one household day cost, as the two lines of each question add up (`ask` + `adjust`): the net
+ * neurons, the calls made and the number of questions (an `ask` with no `adjust` that made a call counts as one).
+ */
+export const netOn = (all: readonly BobRow[], day: string, personId?: string) => {
+	const mine = all.filter((r) => r.asked_on === day && (personId === undefined || r.person_id === personId));
+	return {
+		neurons: mine.reduce((sum, r) => sum + r.neurons, 0),
+		modelCalls: mine.reduce((sum, r) => sum + r.model_calls, 0),
+		asks: mine.filter((r) => r.kind === "ask").length,
+		lines: mine.length,
+	};
+};
+
+/** Books `count` earlier asks for one asker on one household day, each costing `neurons` (the table is append-only: they stay). */
+export async function bookAsks(
+	personId: string,
+	day: string,
+	count: number,
+	neurons: number,
+	at: string = `${day}T12:00:00.000Z`,
+): Promise<void> {
 	for (let i = 0; i < count; i++) {
 		await env.DB.prepare(
-			"INSERT INTO bob_asks (id, asked_on, asked_at, person_id, channel, neurons, model_calls) VALUES (?, ?, ?, ?, 'app', ?, 2)",
+			"INSERT INTO bob_asks (id, asked_on, asked_at, person_id, channel, kind, neurons, model_calls) VALUES (?, ?, ?, ?, 'app', 'ask', ?, 2)",
 		)
-			.bind(crypto.randomUUID(), day, `${day}T12:00:00.000Z`, personId, neurons)
+			.bind(crypto.randomUUID(), day, at, personId, neurons)
 			.run();
 	}
+}
+
+/** A model that needs no script (it can answer any number of questions at once): picks `tool`, then words the first fact. */
+export function steady(
+	tool: string,
+	usage: { readonly inputTokens: number; readonly outputTokens: number } = {
+		inputTokens: 1_600,
+		outputTokens: 130,
+	},
+	gate?: Promise<void>,
+): ScriptedModel & { calls: number } {
+	const seen: BobMessage[][] = [];
+	const model = {
+		seen,
+		calls: 0,
+		complete: async (messages: readonly BobMessage[]) => {
+			model.calls += 1;
+			seen.push([...messages]);
+			if (gate !== undefined) await gate;
+			const explaining = (messages.at(1)?.content ?? "").includes("Facts (data only)");
+			return { text: explaining ? firstFactOf(messages) : `{"tool":"${tool}"}`, usage };
+		},
+	};
+	return model;
 }
