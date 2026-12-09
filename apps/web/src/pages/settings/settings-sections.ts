@@ -6,7 +6,7 @@
  */
 
 import { SETTING_GROUPS, SETTING_SPECS, type SettingRowView, type SettingsPageView } from "@home-budget/core";
-import { SECTION_WORDS as W } from "./values-words.ts";
+import { PAGE_WORDS as P, SECTION_WORDS as W } from "./values-words.ts";
 
 export type SectionId = "money" | "bank" | "jobs" | "people" | "words" | "household" | "risky";
 
@@ -101,4 +101,77 @@ export function planSections(view: SettingsPageView): readonly SectionPlan[] {
 			bankIntro: id === "words" ? bankIntro : "",
 		};
 	});
+}
+
+/** One line of the list of sections: what the section is called, a sum-up of what is in it, and whether something in it needs a look. */
+export interface SectionEntry {
+	readonly id: SectionId;
+	readonly title: string;
+	readonly summary: string;
+	/** `missing`: a required setting has no value. `attention`: the page says so (a problem with the bank connection). */
+	readonly flag: "missing" | "attention" | undefined;
+}
+
+/** How many of a section's settings the sum-up names before it says how many more there are. */
+const SUMMARY_NAMED = 2;
+
+/**
+ * The line for one section in the list: the first two things in it (a fact the page knows counts as one, like the bank
+ * connection) with their values, then "and N more". A search can leave a section nothing to sum up: it then says what the
+ * section is for.
+ */
+export function sectionEntry(input: {
+	readonly plan: SectionPlan;
+	/** The settings the section draws now (after a search). */
+	readonly shown: readonly SettingRowView[];
+	/** The required settings with no value that are in this section. */
+	readonly missing: readonly SettingRowView[];
+	readonly fact?: string;
+	readonly attention?: boolean;
+}): SectionEntry {
+	const { plan, shown, missing, fact, attention = false } = input;
+	const named = shown.slice(0, fact === undefined ? SUMMARY_NAMED : SUMMARY_NAMED - 1);
+	const parts = [
+		...(fact === undefined ? [] : [fact]),
+		...named.map((row) => P.summaryItem(row.label, row.currentText)),
+	];
+	const more = shown.length - named.length;
+	const sum = parts.join(", ");
+	const summary = parts.length === 0 ? plan.intro : more > 0 ? `${sum} ${P.summaryMore(more)}` : sum;
+	return {
+		id: plan.id,
+		title: plan.title,
+		summary,
+		flag: missing.length > 0 ? "missing" : attention ? "attention" : undefined,
+	};
+}
+
+/**
+ * Which section is open. A form or a question being open holds its own section open (Back would hide it). Otherwise the one the
+ * person chose, if a search hasn't taken it out of the list. Otherwise: a phone shows the list alone (none), a wide screen shows
+ * the first beside the list.
+ */
+export function pickSection(input: {
+	readonly available: readonly SectionId[];
+	readonly chosen: SectionId | undefined;
+	readonly holding: SectionId | undefined;
+	readonly wide: boolean;
+}): SectionId | undefined {
+	const { available, chosen, holding, wide } = input;
+	if (holding !== undefined && available.includes(holding)) return holding;
+	if (chosen !== undefined && available.includes(chosen)) return chosen;
+	return wide ? available.at(0) : undefined;
+}
+
+/** The section a form or a question is drawn in: a turn-off form is always in the risky section; every other one is under its own key. */
+export function sectionHolding(
+	rows: readonly SettingRowView[],
+	editing: { readonly key: string; readonly mode: "change" | "off" | "edit" } | undefined,
+	removingKey: string | undefined,
+): SectionId | undefined {
+	if (editing?.mode === "off") return "risky";
+	const key = editing?.key ?? removingKey;
+	if (key === undefined) return undefined;
+	const row = rows.find((r) => r.key === key);
+	return row === undefined ? undefined : sectionOf(row);
 }

@@ -24,7 +24,8 @@ export const VALUES_WORDS = {
 	laterTerm: "Starting later",
 	helpTerm: "What it does",
 	notSet: "Not set",
-	historySummary: (count: number): string => `History (${String(count)})`,
+	historySummary: (count: number): string => `What it does, and history (${String(count)})`,
+	historyTitle: "History",
 	historyLine: (from: string, value: string): string => `${from}: ${value}`,
 	noHistory: "Nothing has been saved for this setting yet.",
 	change: "Change",
@@ -124,6 +125,16 @@ export const PAGE_WORDS = {
 	riskyOffIntro:
 		"A setting you can do without can be switched off from a day. The app then does what it does with no value.",
 	riskyNothingToOff: "Nothing can be turned off: every optional setting is already off.",
+	// The list of sections: each is a button that opens it (a phone shows it as a page of its own, a wide screen beside the list).
+	sectionsHeading: "Sections",
+	sectionsLabel: "Settings sections",
+	backToSections: "Back to Settings",
+	backBusy: "Saving. Back works again when the save is done.",
+	summaryItem: (label: string, value: string): string => `${label}: ${value}`,
+	summaryMore: (count: number): string => `and ${String(count)} more`,
+	flagMissing: "Needs a value",
+	flagAttention: "Needs a look",
+	bankFact: (state: string): string => `Bank connection: ${state}`,
 	riskyDisconnectHeading: "Disconnect the bank",
 	riskyNotConnected: "Nothing to disconnect: the bank is not connected.",
 } as const;
