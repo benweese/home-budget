@@ -44,7 +44,8 @@
 	box-sizing: border-box;
 }
 .set-card h2,
-.set-conn h3 {
+.set-conn h3,
+.set-conn h4 {
 	margin: 0;
 }
 .set-intro,

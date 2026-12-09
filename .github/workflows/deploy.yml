@@ -185,7 +185,7 @@ jobs:
         with:
           ref: ${{ steps.release.outputs.tag_name || inputs.redeploy_tag || github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           # No npm cache: this job holds deploy credentials, and a cache is a place to plant code for the next run.

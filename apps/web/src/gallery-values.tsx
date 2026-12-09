@@ -18,7 +18,9 @@ import {
 import type { SimplefinStatus } from "@home-budget/core/wire";
 import { ConnectionPanel, DisconnectPanel, type SettingsUi } from "./pages/settings/SettingsPage.tsx";
 import { ValuesView, type ValuesUi, type ValuesViewProps } from "./pages/settings/ValuesEditor.tsx";
-import { VALUES_WORDS as W } from "./pages/settings/values-words.ts";
+import type { SectionId } from "./pages/settings/settings-sections.ts";
+import { SETTINGS_WORDS } from "./pages/settings/settings-words.ts";
+import { PAGE_WORDS, VALUES_WORDS as W } from "./pages/settings/values-words.ts";
 
 // The rows are made up here, in the gallery's own file: the gallery ships in every build, so it never reads the mocks package.
 const row = (key: string, value: string, from = "2026-01-01") => ({
@@ -137,6 +139,7 @@ const BANK_UI: SettingsUi = {
 	disconnecting: false,
 	confirming: false,
 	notice: undefined,
+	noticeFrom: "connect",
 	onToken: () => {},
 	onConnect: () => {},
 	onAskDisconnect: () => {},
@@ -148,7 +151,18 @@ const BANK_FOCUS = { id: "status", seq: 0 } as const;
 const slots = (status: SimplefinStatus, ui: Partial<SettingsUi> = {}): Partial<ValuesViewProps> => ({
 	bank: <ConnectionPanel status={status} ui={{ ...BANK_UI, ...ui }} focus={BANK_FOCUS} />,
 	risky: <DisconnectPanel status={status} ui={{ ...BANK_UI, ...ui }} focus={BANK_FOCUS} />,
-	forceOpen: ["bank", "risky"],
+	hints: {
+		keepSlots: ["bank", "risky"],
+		facts: {
+			bank: PAGE_WORDS.bankFact(status.connected ? SETTINGS_WORDS.connected : SETTINGS_WORDS.notConnected),
+		},
+	},
+});
+
+/** The same state with one section open (a narrow screen starts on the list; a wide one shows the first section beside it anyway). */
+const inSection = (id: SectionId, extra: Partial<ValuesViewProps> = {}): Partial<ValuesViewProps> => ({
+	...extra,
+	hints: { ...extra.hints, startSection: id },
 });
 
 /** A change open for `key` with `value` typed on `day` (today when none): the form, its mistakes or its preview, as core words them. */
@@ -257,18 +271,60 @@ const LIVE = (() => {
 const TWO_MISTAKES = refused(LIST, "cushion", "abc", "2026-12-01");
 
 export const valuesStates = (): readonly (readonly [string, ComponentChildren])[] => [
-	["The settings, today's values and history", view(LIST)],
-	["Every section open, with the connection in Bank and Disconnect last", view(LIST, {}, slots(BANK_STATUS))],
+	["The list of sections (a wide screen also opens the first beside it)", view(LIST)],
+	["Money open: each setting with its value and one Change button", view(LIST, {}, inSection("money"))],
+	["Jobs open", view(LIST, {}, inSection("jobs"))],
+	["People open: the admin's number only ever masked", view(LIST, {}, inSection("people"))],
+	["Words the app looks for open, with the bank's own wording", view(LIST, {}, inSection("words"))],
+	["Household open", view(LIST, {}, inSection("household"))],
+	["Bank open: the connection", view(LIST, {}, inSection("bank", slots(BANK_STATUS)))],
 	[
-		"Every section open, not connected (nothing to disconnect)",
-		view(LIST, {}, slots({ ...BANK_STATUS, connected: false })),
+		"Bank open, not connected",
+		view(LIST, {}, inSection("bank", slots({ ...BANK_STATUS, connected: false }))),
+	],
+	[
+		"The list, the encryption key missing (Bank is flagged)",
+		view(
+			LIST,
+			{},
+			{
+				...slots({ ...BANK_STATUS, key: "missing" }),
+				hints: {
+					keepSlots: ["bank", "risky"],
+					attention: ["bank"],
+					facts: { bank: PAGE_WORDS.bankFact(SETTINGS_WORDS.connected) },
+				},
+			},
+		),
+	],
+	[
+		"Risky changes open: going live, turning a setting off, Disconnect",
+		view(LIST, {}, inSection("risky", slots(BANK_STATUS))),
+	],
+	[
+		"Risky changes open, not connected (nothing to disconnect)",
+		view(LIST, {}, inSection("risky", slots({ ...BANK_STATUS, connected: false }))),
+	],
+	[
+		"Risky changes open: a Disconnect that failed says so beside the button",
+		view(
+			LIST,
+			{},
+			inSection(
+				"risky",
+				slots(BANK_STATUS, {
+					noticeFrom: "disconnect",
+					notice: { kind: "problem", text: "Couldn't reach the server, so nothing changed. Try again." },
+				}),
+			),
+		),
 	],
 	[
 		"Disconnect asking first, under the risky changes",
-		view(LIST, {}, slots(BANK_STATUS, { confirming: true })),
+		view(LIST, {}, inSection("risky", slots(BANK_STATUS, { confirming: true }))),
 	],
-	["The risky changes open: going live, turning a setting off", view(LIST, {}, { forceOpen: ["risky"] })],
 	["Find a setting, one match", view(LIST, { find: "cushion" })],
+	["Find a setting, one match, its section open", view(LIST, { find: "cushion" }, inSection("money"))],
 	["Find a setting, a match in what a setting does", view(LIST, { find: "danger zone" })],
 	["Find a setting, nothing matches", view(LIST, { find: "zzzz" })],
 	[
@@ -282,8 +338,8 @@ export const valuesStates = (): readonly (readonly [string, ComponentChildren])[
 		),
 	],
 	["The cushion form, two things wrong: There is a problem, a link to each", TWO_MISTAKES],
-	["Changes waiting for a day", view(SCHEDULED)],
-	["A household with only what the app needs", view(BARE)],
+	["Changes waiting for a day", view(SCHEDULED, {}, inSection("money"))],
+	["A household with only what the app needs", view(BARE, {}, inSection("money"))],
 	["The cushion form, nothing changed yet", editor(LIST, "cushion", "500.00")],
 	["The cushion form, a good change from today", editor(LIST, "cushion", "600")],
 	["The cushion form, a good change from a later day", editor(LIST, "cushion", "600", {}, "2026-12-20")],
@@ -297,7 +353,7 @@ export const valuesStates = (): readonly (readonly [string, ComponentChildren])[
 	["The admin's phone form, empty (the saved number isn't shown)", editor(LIST, "admin_phone", "")],
 	["The admin's phone form, not a number", refused(LIST, "admin_phone", "12")],
 	["The escrow form", editor(LIST, "escrow", "1,600")],
-	["The spending limit, turned off", view(OFF)],
+	["The spending limit, turned off", view(OFF, {}, inSection("money"))],
 	["Turn off the spending limit, from today", offForm(LIST, "add_sanity_cap")],
 	["Turn off the spending limit, a day that has gone by", offForm(LIST, "add_sanity_cap", {}, "2026-12-01")],
 	["Edit the waiting cushion change, a good new amount", editForm(SCHEDULED, "cushion", "2026-12-20", "650")],

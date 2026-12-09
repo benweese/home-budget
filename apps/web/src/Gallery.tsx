@@ -333,6 +333,7 @@ const SET_UI: SettingsUi = {
 	disconnecting: false,
 	confirming: false,
 	notice: undefined,
+	noticeFrom: "connect",
 	onToken: () => {},
 	onConnect: () => {},
 	onAskDisconnect: () => {},
@@ -1446,13 +1447,15 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				<section class="gallery-section" aria-labelledby="g-values">
 					<h2 id="g-values">Settings editor states</h2>
 					<p>
-						Every key in its section (Money, Bank, Jobs, People, Words the app looks for, Household, then the
-						risky changes) with the index to jump between them, its value in force, history and what waits for
-						a day; Find a setting (a match, no match, a missing setting that stays); the connection in Bank
-						and Disconnect with the risky changes; the change form (a good change from today and from a later
-						day, every kind of mistake in words, two mistakes at once with the error summary, a fixed list,
-						the hours, the admin's number that is never shown whole); going live asking first; a save on its
-						way, after saving, a refusal, someone changing it first, a key that isn't offered, a call that
+						The list of sections (Money, Bank, Jobs, People, Words the app looks for, Household, then the
+						risky changes), each with a one-line sum-up and a flag when something needs a value or a look;
+						each section open (a phone shows it as a page of its own with Back, a wide screen beside the list)
+						with every key's value in force, history and what waits for a day; Find a setting (a match, no
+						match, a missing setting that stays); the connection in Bank and Disconnect with the risky changes
+						(asking first, and a Disconnect that failed); the change form (a good change from today and from a
+						later day, every kind of mistake in words, two mistakes at once with the error summary, a fixed
+						list, the hours, the admin's number that is never shown whole); going live asking first; a save on
+						its way, after saving, a refusal, someone changing it first, a key that isn't offered, a call that
 						failed, rows that may be out of date, required settings with no value, loading and an error.
 					</p>
 					{valuesStates().map(([title, node]) => (

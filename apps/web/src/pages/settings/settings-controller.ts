@@ -22,6 +22,9 @@ export type Notice =
 	| { readonly kind: "refused"; readonly reason: SimplefinRefusalReason; readonly text: string }
 	| { readonly kind: "problem"; readonly text: string };
 
+/** The press a notice answers. */
+export type NoticeFrom = "connect" | "disconnect";
+
 /** Where focus goes next: the status box, the token field, the Disconnect button or "No, keep it". */
 export interface FocusTarget {
 	readonly id: "status" | "token" | "disconnect" | "keep";
@@ -48,6 +51,8 @@ export function createSettingsController(source: DataSource) {
 	/** "Disconnect" asked first: "Yes, disconnect" / "No, keep it" are showing. */
 	const confirming = signal(false);
 	const notice = signal<Notice | undefined>(undefined);
+	/** Which press the notice answers: Connect (in Bank) or Disconnect (under Risky changes). Where its words are drawn follows it. */
+	const noticeFrom = signal<NoticeFrom>("connect");
 	const focusTarget = signal<FocusTarget>({ id: "status", seq: 0 });
 
 	const moveFocus = (id: FocusTarget["id"]): void => {
@@ -94,6 +99,7 @@ export function createSettingsController(source: DataSource) {
 		batch(() => {
 			connecting.value = true;
 			tokenError.value = undefined;
+			noticeFrom.value = "connect";
 			notice.value = { kind: "working", text: "Connecting…" };
 		});
 		try {
@@ -137,6 +143,7 @@ export function createSettingsController(source: DataSource) {
 		batch(() => {
 			confirming.value = false;
 			disconnecting.value = true;
+			noticeFrom.value = "disconnect";
 			notice.value = { kind: "working", text: "Disconnecting…" };
 		});
 		try {
@@ -166,6 +173,7 @@ export function createSettingsController(source: DataSource) {
 		disconnecting,
 		confirming,
 		notice,
+		noticeFrom,
 		focusTarget,
 		start,
 		setToken,

@@ -193,6 +193,64 @@ were read in full).
 - **WCAG 1.4.6 (Contrast, Enhanced)** asks for 7:1 for text. It is level AAA, so Budget Bob does not claim it, but the
   Increase Contrast palette now meets it for text (R34). (Cited from memory of the standard; not fetched.)
 
+## 8. Many settings: a list of sections that open
+
+Why Settings is a short list of sections, each opening to its own compact rows, and not one long page of cards. This
+subsection has its own tags, because the build box could reach only some sites this time: **[V]** the source page was read
+(fetched) in full for this subsection; **[S]** a search-result excerpt only (the page itself was blocked, so re-read it
+before quoting it in an ADR). The nngroup.com, w3.org, design-system.service.gov.uk and learn.microsoft.com hosts could not be
+opened.
+
+- **F46 [V]** Apple HIG, Lists and tables: "iOS Settings uses a hierarchy of lists to help people choose options"; to let
+  people drill into a row's subviews use a **disclosure indicator** (a chevron at the row's end), and an info button "doesn't
+  support navigation". <https://developer.apple.com/design/human-interface-guidelines/lists-and-tables>
+- **F47 [V]** Same page: "If each item consists of a large amount of text, consider alternatives that help you avoid displaying
+  over-large table rows. For example, you could list item titles only, letting people choose an item to reveal its content in a
+  detail view." Also "Keep item text succinct" and, for a table that navigates a hierarchy, keep the selected row highlighted
+  "to clarify the path people are taking".
+- **F48 [V]** Android design, Settings pattern: "Group settings in smaller relevant groups"; "For 15 or more settings, group
+  related settings under a subscreen"; subscreens are reached through a settings overview; "the label of the setting that opens
+  a group must match the subscreen title"; add search for complex hierarchies; "If a setting requires a longer explanation, add
+  a description on a second screen". Settings are "a manageable number of options".
+  <https://developer.android.com/design/ui/mobile/guides/patterns/settings>
+- **F49 [V]** Same page, Adaptive layout: use the list-detail layout, "the settings overview provides the primary list, while
+  subsequent subscreens adapt to detail panes", and do not let a single pane stretch to full width.
+- **F50 [V]** Android canonical list-detail layout: expanded widths show list and detail side by side and a selection updates the
+  detail pane; compact widths show "either the list or the detail", the detail replaces the list and Back returns to it; on a
+  resize the open item is kept, and a widened list "indicates that the item corresponding to the content in the detail pane is
+  selected". <https://developer.android.com/develop/adaptive-apps/guides/canonical-layouts>
+- **F51 [V]** Same Android settings page, Write for settings: labels should not be generic verbs ("Set, Change, Edit ...") or
+  repeat the section title. (Budget Bob's per-row button says "Change" but is named for the setting, "Change cushion", F28.)
+- **F52 [S]** W3C ARIA Authoring Practices, disclosure: a control (role button, `aria-expanded`, optional `aria-controls`)
+  shows or hides a section of content; Enter and Space toggle it. A section list that swaps whole views is navigation, not a
+  disclosure, so its buttons carry no `aria-expanded`; `aria-current` marks the open one beside the list.
+  <https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/>
+- **F53 [S]** WCAG 2.2 SC 1.4.10 Reflow: vertical-scrolling content must work at 320 CSS px wide (a 1280px window at 400%)
+  without two-dimensional scrolling. A short list and one section at a time keep each screen's height small when text is
+  enlarged. <https://www.w3.org/WAI/WCAG22/Understanding/reflow>
+- **F54 [S]** GOV.UK Details component: do not hide information most users need; details fit content only some people need,
+  and a series of questions belongs on separate pages. NN/g's progressive-disclosure article (search excerpt only) says the
+  approach suits applications with many options when secondary items move to a secondary area.
+  <https://design-system.service.gov.uk/components/details/> <https://www.nngroup.com/articles/progressive-disclosure/>
+
+- **R36. Settings is a short list of sections; a section opens to its rows (supersedes the "native fold, open on the first one"
+  of R21).** Twenty-three settings are well past the 15 that Android's pattern says to move to subscreens (F48), and Apple
+  lists titles and lets a person open one (F46, F47). Each list line is the section's name, a chevron and one line of what is in
+  it ("Cushion: $500.00, Escrow: $1,500.00 and 4 more"), and the button's own words are its accessible name. Keep the risky
+  section last (R23) and Find a setting on the list (F48).
+- **R37. One rendering at a time, by width.** Below 56rem the list and one open section are separate views (the section is a
+  page with a Back button that returns to the list with focus on its button); from 56rem the list is a column and the open section
+  sits beside it, the first open, the open one marked by an outline and `aria-current` (F49, F50, F46). Never both renderings in
+  the page.
+- **R38. A section is not a disclosure.** Use native buttons with no `aria-expanded` for a list that swaps views, and keep the
+  native `<details>` fold for the one place that is a true disclosure, a row's "What it does, and history" (F52, F54: that
+  content is for people who want it).
+- **R39. Rows are short: name, value, one Change button.** The paragraph moves into the row's fold (F47) so a row stays one
+  line plus a button; a waiting change, its Edit and Remove, and the form stay in the row, so nothing that was on the page is
+  lost. Keep "Change" named for its setting (F51, F28).
+- **R40. Check it at 320px and at 200% and 300% text** (F53): the list, one section and a section with a form open must not
+  scroll sideways; the first screen holds the heading, Find and the first sections (R33).
+
 ## What we already do right
 
 - **One money rule**: out is red with a real minus, in is green with no sign, plus hidden "Money out / in" words
@@ -365,8 +423,8 @@ re-read each [S] page before quoting it in an ADR).
   when, a "Starts Dec 20: 600" badge when a change is waiting, and a **Change** link named "Change cushion" (F28).
   Sections in the order people look for them: **Money** (cushion, escrow), **Bank** (the connection, reconcile mode,
   pull hours), **Jobs** (health hour, backup hour), **People**, **Words the app looks for**, **Household**. From 56rem a
-  left index of the sections; on a phone a "Jump to" list of in-page links at the top. Each section is a native fold,
-  open on the first one, as today.
+  left index of the sections; on a phone a "Jump to" list of in-page links at the top. Each section is a native fold, open on the first
+  one. (The index and the folds were replaced by a list of sections that open: R34 to R37.)
 - **R22. One form open at a time, in place.** A Change opens the form under its row (phone) or in the side panel
   (wide, R6). "If you save" stays. A required setting with no value is a banner at the top that links to its row (F29).
 - **R23. Put danger on its own.** "Turn on live bank writes", "Disconnect" and any turn-off go in a plainly named last
@@ -436,4 +494,5 @@ re-read each [S] page before quoting it in an ADR).
 - Any app's "not a duplicate" mark: none found (R20 is the app's own proposal).
 - Recurring, F56 to F61: only Apple's page (F55) was read in full; the rest are search excerpts. NN/g's 12 tab guidelines were not seen.
 - WCAG 2.4.3 and 1.3.2 (order) in R25 and 2.4.11 (focus not obscured) are cited from memory.
-- Apple's 44 point figure came from a forum post quoting the HIG.
+- Apple's 44 point figure came from a forum post quoting the HIG (the HIG's Lists and tables page itself was read for section 7).
+- Section 7: F44 to F46 are search excerpts (w3.org, nngroup.com and design-system.service.gov.uk could not be opened); the NN/g article, the APG disclosure page and the WCAG Reflow page should be read in full before they are quoted in an ADR.

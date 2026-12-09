@@ -23,32 +23,40 @@ history and is never touched.
 
 ## What is on it
 
-1. **Sections.** The page is one card in native folds, in this order: **Money** (cushion, escrow, mortgage set-aside, owed to family,
-   the Add it limit), **Bank** (the SimpleFIN connection, a line that points to the reconcile mode, the bank pull hours), **Jobs**
-   (health-check hour, backup hour, roll cap), **People** (the admin's phone number, the virtual card owner), **Words the app looks
-   for** (the mortgage, paycheck and tag words, then the bank's own wording under a warning that changing it changes how every bank
-   line is read), **Household** (the time zone, and any setting that has no section of its own yet) and **Risky changes** last.
-   The first fold is open. A fold holding an open form stays open.
-2. **The index.** A "Jump to" list of links at the top on a phone; from 56rem the same links are a column down the left. A link opens
-   its fold and puts focus on its title.
-3. **Find a setting.** One labelled field above the sections. It looks at the name, what the setting does, its value now and what
-   the app does while it has none, and says "Showing n of 23". It never hides a required setting with no value or the row a form is
-   open on. Nothing matching shows "No setting matches that" with a Clear button (focus goes back to the field).
-4. **Each setting** is a summary list: the name, **Now** (the value and since when), what the app does meanwhile (an optional key with
-   no value), and **Starting later**: a "Starts Sun, Dec 20, 2026: $600.00" badge for each change that waits, with its Edit and
-   Remove. Under it: what it does in plain words, **History (n)** and **`Change <name>`**. A key that has no row yet says "Not set".
-5. **The form** opens in place, under its row, on every screen width (no side panel: the folds already keep the page short). Only one
-   is open at a time. The value field fits the key: dollars for money, a native list for the reconcile mode (live, dry run, off) and
-   for a person, a number for hours, a text field for words and the phone number. **Starts on** is a native date field that starts
-   today. Each mistake is written on its own field; with two at once "There is a problem" sits at the top of the form with a link to
-   each field and focus on it, with one focus goes to the field. When the form is good, "If you save" says what will happen, in words,
-   before anything is sent.
-6. **Required settings with no value.** A banner at the top names them, with a link to each row that opens its fold and puts focus on
+1. **Sections that open.** The page is a short **list of sections**, each a native button with its name and a one-line sum-up
+   ("Cushion: $500.00, Escrow: $1,500.00 and 4 more"; Bank leads with "Bank connection: Connected"). In this order: **Money**
+   (cushion, escrow, mortgage set-aside, owed to family, the Add it limit), **Bank** (the SimpleFIN connection, a line that points to
+   the reconcile mode, the bank pull hours), **Jobs** (health-check hour, backup hour, roll cap), **People** (the admin's phone
+   number, the virtual card owner), **Words the app looks for** (the mortgage, paycheck and tag words, then the bank's own wording
+   under a warning that changing it changes how every bank line is read), **Household** (the time zone, and any setting that has no
+   section of its own yet) and **Risky changes** last. A section that holds a required setting with no value says "Needs a value";
+   Bank says "Needs a look" while the encryption key or the saved connection has a problem that stays until it is fixed.
+2. **One section at a time.** On a phone a press opens the section as a page of its own (its name takes focus) with **Back to
+   Settings** at the top; Back returns to the list with focus on that section's button, and closes any form or Remove question open in
+   the section (a Disconnect question stays until it is answered; it says why while a save is on its way). From 56rem the list is a column on the left and the open section sits
+   beside it (the first is open, the one open is marked and `aria-current`); there is no Back, and choosing another section closes
+   a form open in the first. Nothing is saved between visits: it starts on the list.
+3. **Find a setting.** One labelled field above the list of sections (a phone's section page has none: Back returns to it). It looks
+   at the name, what the setting does, its value now and what the app does while it has none, and says "Showing n of 23". Sections
+   with nothing to show leave the list and a section's sum-up names only what matched. It never hides a required setting with no
+   value or the row a form is open on. Nothing matching shows "No setting matches that" with a Clear button (focus goes back to the
+   field).
+4. **Each setting** is a compact row: its name, then the value now and since when, and one **`Change <name>`** button beside them
+   (under them when there is no room). Under it: a "Starts Sun, Dec 20, 2026: $600.00" badge for each change that waits, with its
+   Edit and Remove; and one native fold, **What it does, and history (n)**, holding what the setting does in plain words and its
+   history. An optional key with no value also says what the app does meanwhile. A key that has no row yet says "Not set".
+5. **The form** opens in place, under its row, on every screen width (no side panel). Only one is open at a time. The value field fits
+   the key: dollars for money, a native list for the reconcile mode (live, dry run, off) and for a person, a number for hours, a text
+   field for words and the phone number. **Starts on** is a native date field that starts today. Each mistake is written on its own
+   field; with two at once "There is a problem" sits at the top of the form with a link to each field and focus on it, with one focus
+   goes to the field. When the form is good, "If you save" says what will happen, in words, before anything is sent.
+6. **Required settings with no value.** A banner above the list names them, with a link to each row that opens its section and puts focus on
    the row's Change button. A required key with no value in force yet must start today.
-7. **Risky changes** (the last fold) holds what changes what the app does with the bank, or switches something off. Going live and Disconnect ask first (a two-step question); turning a setting off asks for the day it stops:
+7. **Risky changes** (the last section) holds what changes what the app does with the bank, or switches something off. Going live and Disconnect ask first (a two-step question); turning a setting off asks for the day it stops:
    **Live bank writes** (the reconcile mode, with the question before going live), **Turn off a setting** (a line and a **Turn off `<name>`**
    button for each optional key that has a value, which opens a form with only the day it stops) and **Disconnect the bank**
-   (the SimpleFIN connection's two-step question). A required key never has Turn off. A key that is off says "Turned off" and what the
+   (the SimpleFIN connection's two-step question; its answer, "Disconnected", is said in Bank's status box, so Bank opens with
+   focus there, while a Disconnect that is on its way or didn't go is said beside the button). A required key never has Turn off. A key that is off says "Turned off" and what the
    app does instead (for example "Add it has no spending limit.").
 8. **Edit and Remove.** Each change under "Starting later" has **Edit** and **Remove**, named for the change they act on
    ("Edit cushion change on Sun, Dec 20, 2026"). Edit opens the form with the row's value; its day is written out and can't change
