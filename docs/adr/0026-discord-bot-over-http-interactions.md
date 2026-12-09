@@ -21,6 +21,10 @@ private: only the two adults are in it, so there is no one to keep apart.
 - **The Member's view, read-only.** Discord has no logins, so every question is asked as one made-up household member
   (`discord-household`, role member): private envelopes masked, nothing admin-only (trust account, job health, Reconcile,
   Settings). No command writes anything: no add, move or undo.
+- **Questions about the numbers answer at once.** `/balance`, `/spend`, `/envelopes` and `/funds` read the household's rows, run
+  core's own view models and checks on the same snapshots the pages read (as the made-up Member), and reply in the first
+  response (type 4, no deferral). The figures and the Yes / No / Ask words are core's; the Worker only formats them and parses
+  the dollars typed after `/spend`. `/spend` checks only: it never offers or does an Add it or a pull.
 - **Real amounts may appear** in replies, which are public in the channel (the server is private). Errors and refusals that
   can be known before Discord is answered are private to the asker. Every reply sets `allowed_mentions: { parse: [] }`.
 - **Three Worker secrets, no bot token in the Worker.** `DISCORD_PUBLIC_KEY` (verifies Discord's signature), `DISCORD_APP_ID`

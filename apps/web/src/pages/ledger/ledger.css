@@ -73,8 +73,14 @@
 .ledger-checking p {
 	margin: 0;
 }
+/* The card is a size container so the figure can follow the card's width: at 300% text on a 320px phone 2.5rem is 120px and
+   "$1,089.90" can't fit a 250px card on one line. 15cqw holds eleven characters ("-$12,089.90") on a line; the usual size
+   (2.5rem) is the most it ever gets. A figure never breaks in the middle unless it can't fit at all (`anywhere` below). */
+.ledger-checking {
+	container-type: inline-size;
+}
 .ledger-checking-amount {
-	font-size: var(--hb-text-3xl);
+	font-size: min(var(--hb-text-3xl), 15cqw);
 	font-weight: 700;
 	line-height: 1.1;
 	overflow-wrap: anywhere;
@@ -350,6 +356,14 @@
 	/* "Lowest day ahead:" on a line of its own, then the amount and the day (a phone's card is too narrow for one line). */
 	.ledger-lowest-label {
 		display: block;
+	}
+	/* At 300% text on a 320px phone the day (or a big amount) is wider than the card. Each stays one box that moves to the next line
+	   whole, but a box is never wider than the line, and its own words wrap inside it as a last resort (never past the screen). */
+	.ledger-lowest-part {
+		display: inline-block;
+		max-width: 100%;
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	/* A phone's picker: its label on its own line, then the date box with Show this day level with it (the button sits on
 	   the box's row, not up beside the label). The label, box and button are the form's own flex items; the hint and the

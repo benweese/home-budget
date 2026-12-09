@@ -19,7 +19,7 @@ describe("planRegistration", () => {
 		expect(JSON.parse(plan.init.body)).toEqual(JSON.parse(JSON.stringify(COMMAND_DEFINITIONS)));
 		expect(plan.init.body).not.toContain(TOKEN);
 		expect(plan.url).not.toContain(TOKEN);
-		expect(plan.names).toEqual(["bob", "help"]);
+		expect(plan.names).toEqual(COMMAND_DEFINITIONS.map((d) => d.name));
 	});
 
 	test("never registers a global command: the address always has the server in it", () => {
@@ -115,7 +115,10 @@ describe("registerCommands", () => {
 		expect(url).toBe(`https://discord.com/api/v10/applications/${APP}/guilds/${GUILD}/commands`);
 		expect(init).toMatchObject({ method: "PUT", redirect: "error" });
 		expect(init?.signal).toBeInstanceOf(AbortSignal);
-		expect(result).toEqual({ message: "Registered 2 commands on the server: /bob, /help.", exitCode: 0 });
+		expect(result).toEqual({
+			message: `Registered ${String(COMMAND_DEFINITIONS.length)} commands on the server: ${COMMAND_DEFINITIONS.map((d) => `/${d.name}`).join(", ")}.`,
+			exitCode: 0,
+		});
 		expect(JSON.stringify(result)).not.toContain(TOKEN);
 	});
 
