@@ -1,0 +1,137 @@
+/**
+ * Bob's shapes: who asks, what the tools return (facts), what a tool call looks like and what Bob answers. Plain JSON
+ * throughout, so the Worker, the app and the Discord bot hold the same types. See `docs/bob.md`.
+ */
+
+import type { DashboardSnapshot } from "../dashboard.ts";
+import type { PartnerSnapshot } from "../partner.ts";
+import type { RecurringSnapshot } from "../recurring-page.ts";
+
+/** Bob has the household's two roles and no others. */
+export const BOB_ROLES = ["admin", "member"] as const;
+export type BobRole = (typeof BOB_ROLES)[number];
+
+/** Where a question came from. The answer is the same in both; the channel is for the Worker's own logs and limits. */
+export type BobChannel = "app" | "discord";
+
+/** The person asking, as the Worker resolved them from the signed-in session or the linked Discord account. */
+export interface BobAsker {
+	readonly id: string;
+	readonly name: string;
+	readonly role: BobRole;
+}
+
+/** What `askBob` is handed. */
+export interface BobAskInput {
+	readonly asker: BobAsker;
+	readonly question: string;
+	readonly channel: BobChannel;
+}
+
+/** The longest question taken, in characters (the request body is checked against it). */
+export const BOB_QUESTION_MAX = 500;
+/** The longest answer text, in characters: under Discord's 2,000-character message limit. */
+export const BOB_TEXT_MAX = 1900;
+
+/**
+ * One thing a tool found, in words. `text` is a whole sentence with every figure already written as the app writes it
+ * (money out has the minus, MR-160). `cents` is the same figure as a number when the sentence has one worth keeping;
+ * the validator reads both.
+ */
+export interface BobFact {
+	readonly label: string;
+	readonly text: string;
+	readonly cents?: number;
+}
+
+/** What a tool returns: every number Bob may say in an answer. */
+export interface BobFacts {
+	readonly tool: BobToolName;
+	readonly facts: readonly BobFact[];
+}
+
+export const BOB_TOOL_NAMES = [
+	"can_i_spend",
+	"balances",
+	"envelopes",
+	"funds",
+	"upcoming",
+	"explain_low_point",
+	"next_payday",
+] as const;
+export type BobToolName = (typeof BOB_TOOL_NAMES)[number];
+
+/**
+ * A tool call, as the model picks it or a chip maps to it. `amountCents` is whole cents; `envelope` is an envelope's
+ * name or id; `date` is a `YYYY-MM-DD` day, "today" or "tomorrow". The tool checks each of them again.
+ */
+export type BobToolCall =
+	| {
+			readonly tool: "can_i_spend";
+			readonly amountCents: number;
+			readonly envelope?: string;
+			readonly date?: string;
+	  }
+	| { readonly tool: "balances" }
+	| { readonly tool: "envelopes" }
+	| { readonly tool: "funds" }
+	| { readonly tool: "upcoming" }
+	| { readonly tool: "explain_low_point" }
+	| { readonly tool: "next_payday" };
+
+/**
+ * What Bob answers. `text` is plain text, safe to post as it is (no markup, no mentions, no links). `resetsAt` is when a
+ * resting Bob wakes up: an ISO 8601 instant in UTC. Core only ever makes "answer", "refused" and "unavailable"; "resting"
+ * is the Worker's neuron guard.
+ */
+export type BobAnswer =
+	| { readonly kind: "answer"; readonly text: string }
+	| { readonly kind: "resting"; readonly text: string; readonly resetsAt: string }
+	| { readonly kind: "refused"; readonly text: string }
+	| { readonly kind: "unavailable"; readonly text: string };
+
+/** Which snapshot a tool reads. The smallest that serves it. */
+export type BobNeed = "partner" | "dashboard" | "recurring";
+
+/**
+ * The snapshots a tool may read, all of them already shaped for the asker (the Worker builds them as it does for the pages,
+ * so another person's private envelope is masked here exactly as the asker would see it). A dashboard snapshot is also a
+ * partner snapshot, so a caller that has one need not load the other.
+ */
+export interface BobSnapshots {
+	readonly partner?: PartnerSnapshot;
+	readonly dashboard?: DashboardSnapshot;
+	readonly recurring?: RecurringSnapshot;
+}
+
+type MaybePromise<T> = T | Promise<T>;
+
+/** Loads a snapshot only when a tool needs it. A missing method, or `undefined`, means the data is not available. */
+export interface BobSnapshotLoader {
+	readonly partner: () => MaybePromise<PartnerSnapshot | undefined>;
+	readonly dashboard?: () => MaybePromise<DashboardSnapshot | undefined>;
+	readonly recurring?: () => MaybePromise<RecurringSnapshot | undefined>;
+}
+
+/** The loader for snapshots already in hand. */
+export function loaderOf(snapshots: BobSnapshots): BobSnapshotLoader {
+	return {
+		partner: () => snapshots.partner ?? snapshots.dashboard,
+		dashboard: () => snapshots.dashboard,
+		recurring: () => snapshots.recurring,
+	};
+}
+
+/** One message to the model. */
+export interface BobMessage {
+	readonly role: "system" | "user" | "assistant";
+	readonly content: string;
+}
+
+/** The model, injected: the Worker wraps Workers AI, tests script it. Core never calls out. */
+export interface BobModel {
+	readonly complete: (messages: readonly BobMessage[]) => Promise<{
+		readonly text: string;
+		readonly usage?: { readonly inputTokens: number; readonly outputTokens: number };
+	}>;
+}

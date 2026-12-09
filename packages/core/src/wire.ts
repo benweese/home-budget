@@ -869,3 +869,4 @@ export * from "./movements-wire.ts";
 export * from "./pull-now-wire.ts";
 export * from "./account-wire.ts";
 export * from "./ledger-search-wire.ts";
+export * from "./bob/wire.ts";
