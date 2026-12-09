@@ -70,7 +70,7 @@ function expectInert(text: string): void {
 	expect(bobAddressIn(text.toLowerCase())).toBeUndefined();
 }
 
-function withEnvelopeNamed(snapshot: DashboardSnapshot, from: string, name: string): DashboardSnapshot {
+function withEnvelopeNamed<S extends PartnerSnapshot>(snapshot: S, from: string, name: string): S {
 	return {
 		...snapshot,
 		ledger: {
