@@ -76,7 +76,7 @@ export const discordRoutes = new Hono<AppEnv>().post(
 		if (!parsed.success) throw new ApiError(400, "invalid_request", "The request couldn't be read.");
 
 		return c.json(
-			respondToInteraction(c.env, parsed.data, now, (work) => {
+			await respondToInteraction(c.env, parsed.data, now, (work) => {
 				c.executionCtx.waitUntil(work);
 			}),
 		);

@@ -10,6 +10,8 @@
 /** Discord's number for "slash command" and for a text option. */
 export const CHAT_INPUT = 1;
 export const STRING_OPTION = 3;
+/** Discord's "number" option: a decimal (it arrives as a JSON number, such as 12.5). */
+export const NUMBER_OPTION = 10;
 
 /** Discord ids ("snowflakes") are 17 to 20 digits; a little room either side. */
 export const SNOWFLAKE = /^\d{15,25}$/;
@@ -17,13 +19,25 @@ export const SNOWFLAKE = /^\d{15,25}$/;
 /** The longest question `/bob` takes. Discord enforces it on the option and the handler checks it again. */
 export const MAX_QUESTION_CHARS = 500;
 
+/**
+ * The most `/spend` takes, in whole dollars: the Worker's own request ceiling (core's `MAX_REQUEST_CENTS`, a test checks the two
+ * agree). This file has no imports, so the number is written out here.
+ */
+export const MAX_SPEND_DOLLARS = 10_000_000;
+
+/** The longest envelope name or tag `/spend` takes (the Envelopes page's own longest name). */
+export const MAX_ENVELOPE_WORDS = 60;
+
+/** One option. A text option has the length limits; a number option has the value limits (Discord checks both before sending). */
 export interface CommandOptionDefinition {
 	readonly type: number;
 	readonly name: string;
 	readonly description: string;
 	readonly required: boolean;
-	readonly min_length: number;
-	readonly max_length: number;
+	readonly min_length?: number;
+	readonly max_length?: number;
+	readonly min_value?: number;
+	readonly max_value?: number;
 }
 
 export interface CommandDefinition {
@@ -57,6 +71,52 @@ export const COMMAND_ENTRIES: readonly CommandEntry[] = [
 			],
 		},
 		help: "/bob question: ask Bob anything about the budget, in plain words. He only reads the numbers; he never changes anything.",
+	},
+	{
+		definition: {
+			name: "balance",
+			type: CHAT_INPUT,
+			description: "Checking today, when the bank last updated, and the next payday",
+		},
+		help: "/balance: checking today, when the bank last updated, and the next payday.",
+	},
+	{
+		definition: {
+			name: "spend",
+			type: CHAT_INPUT,
+			description: "Can we spend this? The same answer as the Can I spend this? page",
+			options: [
+				{
+					type: NUMBER_OPTION,
+					name: "amount",
+					description: "Dollars, like 12.50",
+					required: true,
+					min_value: 0.01,
+					max_value: MAX_SPEND_DOLLARS,
+				},
+				{
+					type: STRING_OPTION,
+					name: "envelope",
+					description: "An envelope's name or #tag (optional)",
+					required: false,
+					min_length: 1,
+					max_length: MAX_ENVELOPE_WORDS,
+				},
+			],
+		},
+		help: "/spend amount [envelope]: can we spend this? Yes, No or Ask, with the reason. It only checks; it never adds anything.",
+	},
+	{
+		definition: {
+			name: "envelopes",
+			type: CHAT_INPUT,
+			description: "What is left in each open envelope",
+		},
+		help: "/envelopes: what is left in each open envelope.",
+	},
+	{
+		definition: { name: "funds", type: CHAT_INPUT, description: "What is in each fund, and what is owed" },
+		help: "/funds: what is in each fund and what savings owes checking.",
 	},
 	{
 		definition: { name: "help", type: CHAT_INPUT, description: "See what Budget Bob can do here" },

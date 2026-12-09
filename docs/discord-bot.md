@@ -1,9 +1,13 @@
 # The Discord bot
 
 Budget Bob can answer in your private Discord server. Type a slash command and Bob answers in the channel. Today there are
-two commands:
+these commands (see [What you can ask](#what-you-can-ask) for an example of each reply):
 
 - `/bob question: …` asks Bob anything about the household budget, in plain words.
+- `/balance` says what checking has today, when the bank last updated, and the next payday.
+- `/spend amount: … [envelope: …]` answers "can we spend this?" the way the Can I spend this? page does.
+- `/envelopes` shows what is left in each open envelope this week.
+- `/funds` shows what is in each fund and what savings owes checking.
 - `/help` lists what the bot can do (only commands that really exist).
 
 It is **read-only**: nothing you type in Discord can add, move or undo anything. It is **off until you finish the steps
@@ -13,11 +17,80 @@ The decisions behind it are in [ADR 0026](./adr/0026-discord-bot-over-http-inter
 already post to a channel (ADR 0024, [Discord alerts](./ops-runbook#discord-alerts-optional)) are a separate thing and keep
 working as they are.
 
+## What you can ask
+
+Every number command answers at once (no "thinking…"), in the channel, from the same numbers the app shows the
+**Member** (the partner's view): another person's private envelope is only "Private" with its amounts, and nothing
+admin-only is shown. The examples below are the made-up Addams household on a Thursday morning.
+
+**`/balance`**
+
+```text
+Checking today: $4,395.00
+In the bank: $4,821.50
+Updated today, 9:00 AM.
+Next payday: Fri, Dec 4 ($3,100.00)
+Lowest it gets: $4,395.00 on Thu, Dec 3.
+```
+
+"Checking today" is the same figure as the dashboard's tile (the bank's balance less what hasn't posted yet and the
+money held back for envelopes). When the numbers may be out of date (the same rule as the Partner page), the first line is
+"Numbers may be out of date — ask Gomez." and "Updated" says when the bank was last read. If the bank hasn't reported
+checking yet, the reply says so. There is no "left to spend today" figure in the app, so the bot doesn't invent one.
+
+**`/spend amount: 12.50`** and **`/spend amount: 12.50 envelope: groceries`**
+
+```text
+Can we spend $12.50 from Groceries?
+**Yes.** Groceries: $115.10 left after this.
+This only checks. Nothing was added.
+```
+
+```text
+Can we spend $5,000.00?
+**No.** Not right now. It would leave the account too low while the mortgage money is locked. Next payday is Fri, Dec 4.
+This only checks. Nothing was added.
+```
+
+The answer (Yes, No, Ask Gomez (the admin), Unknown, or Over the envelope) and its reason are the Can I spend this? page's own words
+for today, never worked out again here. The amount is dollars with at most two decimals (`12`, `12.5`, `12.50`); a negative,
+zero, too many decimals or more than $10,000,000.00 is refused. The envelope is its name (any case) or its `#tag`; one that
+isn't there, or is another person's private envelope, gets a private "I couldn't find an envelope called …" with the names
+you can pick. **It never adds anything**: if the answer is "Over the envelope", the app offers to pull money from another
+envelope and the bot says to do that in the app.
+
+**`/envelopes`**
+
+```text
+What's left in each open envelope (week of Tue, Dec 1):
+• Eating out: $48.50 left (of $75.00)
+• Groceries: $127.60 left (of $245.00)
+• Shopping: $58.00 left (of $70.00)
+• Uncle Fester's gift: $250.00 left (of $250.00, through Sun, Jan 31)
+• Private: $271.00 left (of $400.00)
+```
+
+**`/funds`**
+
+```text
+What's in each fund, and what savings owes checking:
+• Uncle Fester's gift: Started with $250.00, $250.00 left, Owed to checking $0.00.
+```
+
+A fund that has been spent from shows what savings owes checking as a minus ("Owed to checking −$40.00"), a closed one says
+"(closed)", and one that is over says what to move between savings and checking. Money out is always "−$12.34" and money in
+"$12.34" (no colour in Discord). A long list ends "…and N more" so the reply always fits one message.
+
+If the numbers can't be read (the database failed), the reply is one private line, "I couldn't read the numbers just now.",
+with no detail.
+
 ## How it works, in plain words
 
 - **Discord calls the app, not the other way round.** When someone uses `/bob`, Discord sends a signed web request to one
   address on the app: `https://<app host>/api/discord/interactions`. The app answers it. There is no bot "logged in" and
   waiting, so nothing runs when nobody is asking.
+- **Number questions answer at once.** `/balance`, `/spend`, `/envelopes` and `/funds` read the household's numbers and reply
+  in the first response. Only `/bob` can take longer than Discord's three seconds.
 - **Slow answers are posted after a short "Bob is thinking…".** Discord wants a first reply within three seconds. Bob can
   take longer, so the app replies "thinking" at once and fills in the answer when it has it. This uses a one-time address
   Discord hands over with the question, so the bot needs no password of its own for it.
@@ -138,7 +211,7 @@ npm run discord:register -w @home-budget/worker
 unset DISCORD_BOT_TOKEN
 ```
 
-✅ It prints "Registered 2 commands on the server: /bob, /help." and nothing else (it never prints the token). Run it again
+✅ It prints "Registered 6 commands on the server: /bob, /balance, /spend, /envelopes, /funds, /help." and nothing else (it never prints the token). Run it again
 whenever a command is added or changed. The commands are registered for your one server only, so they show up at once.
 
 ### 7. Try it
@@ -146,7 +219,9 @@ whenever a command is added or changed. The commands are registered for your one
 In a channel of your server:
 
 1. Type `/help`. ✅ A list of the commands appears.
-2. Type `/bob`, choose it, type a question such as "How are we doing this week?", and send. ✅ "Budget Bob is thinking…", then
+2. Type `/balance`. ✅ Checking today, the bank's balance, when it was updated and the next payday.
+3. Type `/spend`, enter an amount such as 12.50, and send. ✅ "Yes", "No" or "Ask …" with the reason, and "This only checks."
+4. Type `/bob`, choose it, type a question such as "How are we doing this week?", and send. ✅ "Budget Bob is thinking…", then
    the answer. (Until the in-app Bob is switched on, the answer is "Bob isn't switched on yet.")
 
 ## Turn it off
@@ -183,6 +258,11 @@ hold it, so nothing else changes.
   `commands.ts` the handlers, `definitions.ts` the command list the registration script sends, `ask-bob.ts` the bridge to Bob,
   `follow-up.ts` the "thinking" follow-up), the route `src/api/routes/discord.ts`, the registration script
   `scripts/discord-register.mjs`.
+- The number commands: `read-commands.ts` (the four handlers), `household.ts` (the snapshots as the made-up Member: the same
+  builders `GET /api/snapshot/partner` uses), `format.ts` (money text, the dollars-to-cents parse, "…and N more"), `pick.ts`
+  (which envelope was meant). Their figures and words are core's (`partnerHome`, `partnerCheck`, `dashboardHome`,
+  `envelopesPage`); a test checks the Discord numbers equal the Partner snapshot's, and another that a private envelope's
+  name, tag and id never appear in any reply.
 - To add a command: add it to `definitions.ts` (with its `/help` line) and a handler in `commands.ts` (a test checks they
   match), then run `discord:register`. Every command is read-only and answers the Member's view.
 - Tests sign requests with a key pair made in the test: no real key, token or id is anywhere in the repository.
