@@ -254,6 +254,7 @@ const partnerFields = {
 		envelopes: z.array(envelope),
 		moves: z.array(envelopeMove),
 		setAside: z.array(setAsideAmount),
+		mortgageMonthly: opt(z.array(setAsideAmount)),
 	}),
 };
 

@@ -126,6 +126,7 @@ export const SETTING_KEYS = {
 	cushion: "cushion",
 	escrow: "escrow",
 	setAside: "set_aside",
+	mortgageMonthly: "mortgage_monthly",
 	familyLoanOwed: "family_loan_owed",
 	familyLenderName: "family_lender_name",
 	mortgageWords: "mortgage_words",

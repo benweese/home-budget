@@ -61,6 +61,7 @@ import {
 	tryLine,
 	bankHolidayName,
 	buildForecast,
+	MORTGAGE_TRANSFER_ID,
 	canonicalizeAll,
 	changeStatus,
 	checkEnvelope,
@@ -538,6 +539,45 @@ describe("Mortgage pot and lock", () => {
 		expect(["2026-12-01", "2026-12-03", "2026-12-31"].map(locked)).toEqual([true, true, true]);
 		expect(["2026-12-04", "2026-12-18", "2026-12-30"].map(locked)).toEqual([false, false, false]);
 	});
+});
+
+describe("Mortgage per month (MR-181)", () => {
+	const transfersOf = (input: typeof forecastInput) =>
+		buildForecast(input).days.flatMap((day) =>
+			day.lines.flatMap((line) =>
+				line.kind === "recurring" && line.itemId === MORTGAGE_TRANSFER_ID
+					? [[day.date, line.amountCents]]
+					: [],
+			),
+		);
+	const monthly = [{ from: d("2026-01-01"), cents: 145_000 }];
+
+	rule(
+		"MR-181",
+		"$1,450.00 a month: Dec 18 gets what the trust still needs; a borrow raises it; January splits three ways",
+		() => {
+			const on = { ...forecastInput, mortgageMonthly: monthly };
+			// The Dec 4 set-aside is already planned ($725.00), so only Dec 18 is left in December.
+			expect(transfersOf(on).slice(0, 4)).toEqual([
+				["2026-12-18", -72_500],
+				["2026-12-31", -48_334],
+				["2027-01-15", -48_333],
+				["2027-01-29", -48_333],
+			]);
+			const borrow = {
+				id: "entry-borrow",
+				date: d("2026-12-03"),
+				amountCents: 15_000,
+				status: "posted" as const,
+				note: "Borrow mortgage",
+				parts: [],
+				mortgage: "borrow" as const,
+			};
+			expect(transfersOf({ ...on, entries: [...on.entries, borrow] }).at(0)).toEqual(["2026-12-18", -87_500]);
+			// Off: the set-aside item is counted again and no transfer is made.
+			expect(transfersOf(forecastInput)).toEqual([]);
+		},
+	);
 });
 
 describe("Pending lifecycle and reconcile", () => {
