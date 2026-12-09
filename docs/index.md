@@ -30,6 +30,7 @@ these pages record the rules and why the app is built the way it is.
 - [Hourly jobs](./hourly-jobs): the one hourly trigger and how it decides which jobs are due.
 - [Deploying](./deploy): the commands that put the demo on Cloudflare, and the generated config they use.
 - [Operations runbook](./ops-runbook): the nightly encrypted backup, the restore drill, key custody, the monthly off-site copy and the alerts.
+- [The Discord bot](./discord-bot): the `/bob` and `/help` slash commands in your private server, how to set the bot up click by click, and why its one address is public.
 - [Threat model](./security/threat-model): the risks, what controls them today and what's still missing.
 - [Decisions](./adr/): architecture decision records (ADRs), one per decision, with the reasons.
 
