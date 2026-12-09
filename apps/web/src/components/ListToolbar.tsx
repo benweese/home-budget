@@ -24,9 +24,9 @@ export interface ListToolbarProps<V extends string> {
 	readonly find: string;
 	readonly onFind: (value: string) => void;
 	readonly show: ShowFilter<V>;
-	/** The page's one primary button: "Add an alias". */
-	readonly addLabel: string;
-	readonly onAdd: () => void;
+	/** The page's one primary button: "Add an alias". Leave both out when the page draws its Add button above, beside a view choice. */
+	readonly addLabel?: string;
+	readonly onAdd?: () => void;
 	/** Attributes for the wrappers of the Find field, the Show group and the Add button, so a page can move focus back to them. */
 	readonly attrs?: {
 		readonly find?: FocusAttrs;
@@ -65,9 +65,11 @@ export function ListToolbar<V extends string>({
 					}}
 				/>
 			</div>
-			<div class="hb-toolbar-add" {...attrs.add}>
-				<Button onPress={onAdd}>{addLabel}</Button>
-			</div>
+			{addLabel !== undefined && onAdd !== undefined && (
+				<div class="hb-toolbar-add" {...attrs.add}>
+					<Button onPress={onAdd}>{addLabel}</Button>
+				</div>
+			)}
 		</div>
 	);
 }

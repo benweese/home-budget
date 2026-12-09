@@ -367,6 +367,56 @@ opened.
   rule (same amount, within ten days, two imported items never match) is a sensible starting test (F1). It needs core
   and a table first, so it is a proposal for a later PR.
 
+### Recurring: Upcoming first, then All items (F55 to F61, R41 to R45)
+
+How these were read: **[V]** means the page was read in full in this build session; **[S]** means only a search-result excerpt
+was seen (the network blocked w3.org, nngroup.com and the vendors' help sites, so the tags above (P, V, S) do not apply here;
+re-read each [S] page before quoting it in an ADR).
+
+- **F55 [V]** Apple HIG, segmented controls: use one for "closely related choices that affect an object, state, or view"; it
+  shows the chosen choice at a glance. On iOS, use it "to switch between closely related subviews", and a tab bar for
+  completely separate sections. Aim for no more than about five segments on iPhone, with nouns or noun phrases as labels
+  ("Upcoming", "All items"). <https://developer.apple.com/design/human-interface-guidelines/segmented-controls>
+- **F56 [S]** W3C ARIA Authoring Practices, tabs: `tablist`, `tab` and `tabpanel` roles; Left and Right move between tabs,
+  Tab leaves the tab list for the panel; activating on focus is optional. A tab needs script to keep `aria-selected` and
+  the roving tabindex right. A native radio group already gives the arrow keys, one stop in the Tab order and "1 of 2,
+  selected" to a screen reader, so it is the lower-risk switch for two views of one list.
+  <https://www.w3.org/WAI/ARIA/apg/patterns/tabs/>
+- **F57 [S]** NN/g, "Tabs, Used Right" (the summary only; the 12 guidelines were not seen), and secondary write-ups of it: tabs
+  suit parallel, related views with a short, stable set of short labels; they should look like tabs and show which one
+  is current. Not for unrelated destinations. <https://www.nngroup.com/videos/tabs-used-right/>
+- **F58 [S]** WCAG 2.2 SC 1.4.10 Reflow: content must work at 320 CSS px wide (vertical scrolling) without two-dimensional
+  scrolling, except where two-dimensional layout is essential (a data table, a map); 320px is 1280px at 400% zoom.
+  A list of rows reflows; seven narrow calendar columns would not. <https://www.w3.org/WAI/WCAG22/Understanding/reflow>
+- **F59 [S]** Copilot's Recurrings tab splits the month into paid and left to pay, with later and archived items
+  apart, and the web app has an "Expected this month" section; the dashboard has an "Upcoming" section. Dates first, then
+  the full list. <https://help.copilot.money/en/articles/9778259-recurrings-tab-overview>
+- **F60 [S]** Simplifi's Bills & Income has an Overview (a calendar and a Reminders list of what is upcoming, with Past Due
+  apart) and a separate All Series tab where each recurring series is viewed and edited, paused or deleted.
+  <https://support.simplifi.quicken.com/en/articles/4109588-using-the-bills-income-section>
+- **F61 [S]** YNAB shows scheduled transactions in a collapsible Scheduled section at the top of the register, "to see what
+  expenses are coming up", and lets a person view, edit, delete or "Enter Now" a single one or all future repeating ones.
+  <https://support.ynab.com/en_us/scheduled-transactions-a-guide-BygrAIFA9>
+
+- **R41. Open on what is due, keep the whole list one choice away** (F59, F60, F61). The page opens on **Upcoming**: every time
+  an item falls in the next 30 days, filed under "Within a week", "In 1 to 2 weeks" and "In 2 to 4 weeks", with the day
+  and how far off it is in words. **All items** is the list for managing (grouped by type, with Find and Show). Upcoming
+  answers "what is due soon"; All items answers "what do I have". The 30 days and the three headings are core's
+  (MR-172), not the page's.
+- **R42. Edit is a button with the word on it, on every item in both views** (F60, F61, F35). A mockup that hid Edit behind a
+  tap on the row gave no sign that a row could be changed, so each row and each upcoming line has a visible **Edit**
+  button of 44px or more, named for its item ("Edit Crypt insurance, Fri, Dec 4"); it opens the same form. End and
+  Remove stay in that form, under it, with the existing questions first (R19, F31). **Add an item** is one button near the
+  top, beside the view choice, in both views.
+- **R43. Switch views with a native radio group named "View", not ARIA tabs** (F55, F56, F57). Two views of one list are
+  segments, not separate sections; the radio group has the keys and the announcement for free, and no `aria-selected`
+  to get wrong. Labels are nouns. If a third view is ever added (a calendar), choose again by F57's rule for tabs.
+- **R44. On a phone the open form covers the list, with a Back button at its top** (F58). One column in reading order, nothing
+  beside anything, so it reflows at 320px and at 200% and 300% zoom; from 56rem the form is the panel beside a table, as
+  on the other editor pages. Cancel and Back do the same thing and focus returns to the Edit button that opened it.
+- **R45. Do not add a "left after bills" strip** (F59 shows apps that do). The snapshot holds no ledger, so it cannot say what
+  was paid; MR-171 already says why. Upcoming adds no totals of its own.
+
 ### Settings
 
 - **R21. Lay it out like a summary list, with a section index.** Each setting is a row: label, the value now and since
@@ -442,6 +492,7 @@ opened.
 - How Copilot, Monarch and Simplifi look in use: only their help and marketing pages, no hands-on teardown, and no
   independent teardown of YNAB, Lunch Money or Mint's UX was found.
 - Any app's "not a duplicate" mark: none found (R20 is the app's own proposal).
+- Recurring, F56 to F61: only Apple's page (F55) was read in full; the rest are search excerpts. NN/g's 12 tab guidelines were not seen.
 - WCAG 2.4.3 and 1.3.2 (order) in R25 and 2.4.11 (focus not obscured) are cited from memory.
 - Apple's 44 point figure came from a forum post quoting the HIG (the HIG's Lists and tables page itself was read for section 7).
 - Section 7: F44 to F46 are search excerpts (w3.org, nngroup.com and design-system.service.gov.uk could not be opened); the NN/g article, the APG disclosure page and the WCAG Reflow page should be read in full before they are quoted in an ADR.
