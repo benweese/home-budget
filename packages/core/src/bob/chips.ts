@@ -4,7 +4,7 @@
  */
 
 import { factsAnswer } from "./facts.ts";
-import { runTool } from "./tools.ts";
+import { runBobTool } from "./tools.ts";
 import type { BobAnswer, BobAsker, BobRole, BobSnapshots, BobToolCall } from "./types.ts";
 
 export interface BobChip {
@@ -33,12 +33,12 @@ export const BOB_CHIPS: readonly BobChip[] = [
 ];
 
 /** The chips a role is offered, in order. */
-export const chipsFor = (role: BobRole): readonly BobChip[] =>
+export const bobChipsFor = (role: BobRole): readonly BobChip[] =>
 	BOB_CHIPS.filter((chip) => chip.roles.includes(role));
 
-export const NO_SUCH_CHIP = "I don't know that suggestion. Pick one from the list.";
-export const CHIP_NOT_FOR_YOU = "That suggestion isn't available to you.";
-export const NO_NUMBERS_WORDS = "I can't read the numbers right now. Try again in a little while.";
+export const BOB_NO_SUCH_CHIP = "I don't know that suggestion. Pick one from the list.";
+export const BOB_CHIP_NOT_FOR_YOU = "That suggestion isn't available to you.";
+export const BOB_NO_NUMBERS_WORDS = "I can't read the numbers right now. Try again in a little while.";
 
 /**
  * The answer to a chip, from facts alone (`factsAnswer`): no model. An unknown chip, or one the role isn't offered, is
@@ -51,10 +51,10 @@ export function answerChip(
 	asker: BobAsker,
 ): Extract<BobAnswer, { kind: "answer" | "refused" | "unavailable" }> {
 	const chip = BOB_CHIPS.find((candidate) => candidate.id === chipId);
-	if (chip === undefined) return { kind: "unavailable", text: NO_SUCH_CHIP };
+	if (chip === undefined) return { kind: "unavailable", text: BOB_NO_SUCH_CHIP };
 	if (!chip.roles.includes(asker.role)) {
-		return { kind: "refused", text: CHIP_NOT_FOR_YOU };
+		return { kind: "refused", text: BOB_CHIP_NOT_FOR_YOU };
 	}
-	const result = runTool(chip.call, snapshots, now, asker);
-	return result.ok ? factsAnswer(result.facts) : { kind: "unavailable", text: NO_NUMBERS_WORDS };
+	const result = runBobTool(chip.call, snapshots, now, asker);
+	return result.ok ? factsAnswer(result.facts) : { kind: "unavailable", text: BOB_NO_NUMBERS_WORDS };
 }

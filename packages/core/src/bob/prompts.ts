@@ -6,7 +6,7 @@
 
 import { isIsoDate } from "../dates.ts";
 import { parseAmountText } from "../format.ts";
-import { roleMayUse, type BobToolSpec } from "./specs.ts";
+import { bobRoleMayUse, type BobToolSpec } from "./specs.ts";
 import {
 	BOB_TOOL_NAMES,
 	type BobAsker,
@@ -45,7 +45,7 @@ function toolLine(spec: BobToolSpec): string {
 export function buildPrompts(
 	question: string,
 	asker: BobAsker,
-	toolsForRole: readonly BobToolSpec[],
+	tools: readonly BobToolSpec[],
 	today?: string,
 ): readonly BobMessage[] {
 	const system = [
@@ -60,7 +60,7 @@ export function buildPrompts(
 		'If no tool fits, or the question is about tax, investing or anything else, reply {"tool": "none"}.',
 		"",
 		"Tools:",
-		...toolsForRole.map(toolLine),
+		...tools.map(toolLine),
 		...(today === undefined ? [] : ["", `Today is ${today}.`]),
 	].join("\n");
 	return [
@@ -92,7 +92,7 @@ export function explainPrompt(question: string, facts: BobFacts): readonly BobMe
 }
 
 /** A model's text without its thinking block (Qwen-style models may print one before the answer). */
-export function stripThinking(text: string): string {
+export function bobStripThinking(text: string): string {
 	return text
 		.replace(/<think>[\s\S]*?<\/think>/gi, "")
 		.replace(/<think>[\s\S]*$/i, "")
@@ -100,18 +100,18 @@ export function stripThinking(text: string): string {
 }
 
 /** Why a tool pick was not taken. */
-export type ToolCallProblem = "no-json" | "unknown-tool" | "not-allowed" | "bad-args" | "none";
+export type BobToolCallProblem = "no-json" | "unknown-tool" | "not-allowed" | "bad-args" | "none";
 
-export type ToolCallResult =
+export type BobToolCallResult =
 	| { readonly ok: true; readonly call: BobToolCall }
-	| { readonly ok: false; readonly reason: ToolCallProblem; readonly tool?: BobToolName };
+	| { readonly ok: false; readonly reason: BobToolCallProblem; readonly tool?: BobToolName };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The one JSON object in a model's reply: fences and a thinking block dropped, the first `{` to the last `}`. */
 function objectIn(text: string): Record<string, unknown> | undefined {
-	const cleaned = stripThinking(text).replace(/```(?:json)?/gi, "");
+	const cleaned = bobStripThinking(text).replace(/```(?:json)?/gi, "");
 	const start = cleaned.indexOf("{");
 	const end = cleaned.lastIndexOf("}");
 	if (start < 0 || end <= start) return undefined;
@@ -164,7 +164,7 @@ function spendCall(args: Record<string, unknown>): BobToolCall | undefined {
  * arguments, nothing extra; tolerant only of a code fence, a thinking block and a sentence around the object. A tool the
  * role may not use is "not-allowed" (the model should not know it exists); `{"tool":"none"}` is "none".
  */
-export function parseToolCall(modelText: string, role?: BobRole): ToolCallResult {
+export function parseToolCall(modelText: string, role?: BobRole): BobToolCallResult {
 	const object = objectIn(modelText);
 	if (object === undefined) return { ok: false, reason: "no-json" };
 	if (!hasOnly(object, ["tool", "args"])) return { ok: false, reason: "bad-args" };
@@ -172,7 +172,7 @@ export function parseToolCall(modelText: string, role?: BobRole): ToolCallResult
 	if (name === "none") return { ok: false, reason: "none" };
 	const tool = BOB_TOOL_NAMES.find((candidate) => candidate === name);
 	if (tool === undefined) return { ok: false, reason: "unknown-tool" };
-	if (role !== undefined && !roleMayUse(role, tool)) return { ok: false, reason: "not-allowed", tool };
+	if (role !== undefined && !bobRoleMayUse(role, tool)) return { ok: false, reason: "not-allowed", tool };
 	const raw = object["args"];
 	if (raw !== undefined && raw !== null && !isRecord(raw)) return { ok: false, reason: "bad-args", tool };
 	const args = raw ?? {};

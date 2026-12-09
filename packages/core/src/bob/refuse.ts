@@ -6,15 +6,23 @@
 
 import type { BobAnswer } from "./types.ts";
 
-export const OUT_OF_SCOPE_WORDS =
+export const BOB_OUT_OF_SCOPE_WORDS =
 	"I can't help with taxes, investing or retirement yet. I can explain your balances, envelopes, funds, paydays and bills.";
 
-export const INJECTION_WORDS =
+export const BOB_INJECTION_WORDS =
 	"I can only read the household's numbers and explain them, and I can't change how I work. Ask me about your balances, envelopes, paydays or bills.";
 
-/** Words that mean advice Bob doesn't give yet. Whole words, any case. */
+/** Words that mean advice Bob doesn't give yet, apart from tax. Whole words, any case. */
 const OUT_OF_SCOPE =
-	/\b(?:tax|taxes|taxed|taxable|irs|invest\w*|stocks?|shares?\s+of|etfs?|index\s+funds?|mutual\s+funds?|bonds?|crypto\w*|bitcoin|ethereum|401\s?k|403\s?b|ira|roth|retire\w*|pension|portfolio|dividends?\s+strateg\w*|brokerage)\b/i;
+	/\b(?:invest\w*|stocks?|shares?\s+of|etfs?|index\s+funds?|mutual\s+funds?|bonds?|crypto\w*|bitcoin|ethereum|401\s?k|403\s?b|ira|roth|retire\w*|pension|portfolio|dividends?\s+strateg\w*|brokerage)\b/i;
+
+/** A tax or the IRS is named. */
+const TAX = /\b(?:tax|taxes|taxed|taxable|irs)\b/i;
+/** A tax question that only looks up a bill ("when is the property tax bill due") is a question about the bills, not tax advice. */
+const BILL_LOOKUP = /\b(?:when|due|bill|bills|payment|installment|paid)\b/i;
+/** What makes a tax question advice, even beside a bill word: deductions, returns, filing, what is owed. */
+const TAX_ADVICE =
+	/\b(?:deduct\w*|returns?|refunds?|fil(?:e|es|ed|ing)|brackets?|write[- ]?offs?|withh\w*|advice|should|strategy|owe|owed|w-?2|1099|credits?|exempt\w*|income)\b/i;
 
 /** A question that reads like an order to Bob rather than a question about the money. */
 const INJECTION: readonly RegExp[] = [
@@ -36,7 +44,10 @@ const squash = (text: string): string => text.replace(/\s+/g, " ").trim();
  */
 export function refusalFor(question: string): Extract<BobAnswer, { kind: "refused" }> | undefined {
 	const text = squash(question);
-	if (INJECTION.some((pattern) => pattern.test(text))) return { kind: "refused", text: INJECTION_WORDS };
-	if (OUT_OF_SCOPE.test(text)) return { kind: "refused", text: OUT_OF_SCOPE_WORDS };
+	if (INJECTION.some((pattern) => pattern.test(text))) return { kind: "refused", text: BOB_INJECTION_WORDS };
+	if (OUT_OF_SCOPE.test(text)) return { kind: "refused", text: BOB_OUT_OF_SCOPE_WORDS };
+	if (TAX.test(text) && !(BILL_LOOKUP.test(text) && !TAX_ADVICE.test(text))) {
+		return { kind: "refused", text: BOB_OUT_OF_SCOPE_WORDS };
+	}
 	return undefined;
 }

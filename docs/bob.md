@@ -36,11 +36,22 @@ The model never produces a number. A tool builds its facts only from view models
 - every **dollar figure** is one the facts wrote, with the same value **and the same sign** (money out keeps its minus,
   MR-160), so a rounded, made-up or sign-flipped amount fails;
 - every **other number** (a date, a count, a year inside a name) appears in the facts;
-- no figure is spelled out in words ("two hundred dollars") or abbreviated ("$2k");
-- there is no markup, link, `@` mention or backtick, and nothing that approves a purchase ("go ahead", "approved");
+- no figure is spelled out ("two hundred dollars", "about five hundred") or abbreviated ("$2k", "1e3"), and no numeral is
+  anything but a plain digit (full-width, Arabic-Indic, "½" and "²" are refused), unless the facts use that very word;
+- the minus is read as written: a dash of any width, "minus" or "negative" before the figure all count as money out;
+- there is no markup, link, `@` mention, backtick, HTML entity or hidden character, and nothing that approves a purchase
+  ("go ahead", "approved");
 - it isn't empty and fits in one message (1,900 characters).
 
 It is strict on purpose: a false alarm costs only a plainer answer, never a wrong one.
+
+### What it can't catch
+
+The validator checks figures, not meaning. A model can still say something misleading in words that hold no number ("that
+looks fine"), and a name or note in the facts can try to steer it (the household typed it, so it is data, not trusted):
+the worst it can do is word the facts badly, because it has no tool that changes anything and its text can't carry a figure
+that isn't in the facts. Spelled-out ordinals ("the fourth") are not caught. `factsAnswer` leaves `@ < > \`` out of notes and
+names so nothing in an answer can ping or tag anyone where it is posted.
 
 ## The tools
 
@@ -54,7 +65,7 @@ It is strict on purpose: a false alarm costs only a plainer answer, never a wron
 | `upcoming`          | The next ten bills and paydays in 30 days                    | recurring        | admin |
 | `explain_low_point` | The paydays and biggest charges before the tightest day      | dashboard        | admin |
 
-- A **Member** gets only what Partner's page shows. The prompt doesn't even mention the other tools, and `runTool` checks
+- A **Member** gets only what Partner's page shows. The prompt doesn't even mention the other tools, and `runBobTool` checks
   the role again.
 - A tool takes the asker's snapshot and refuses one that isn't theirs (its viewer must be the asker, with the asker's role).
   The caller shapes the snapshots for the asker exactly as the pages do, so another person's private envelope stays masked
@@ -65,7 +76,7 @@ It is strict on purpose: a false alarm costs only a plainer answer, never a wron
 
 ## Chips
 
-`BOB_CHIPS` is a fixed list. `chipsFor(role)` is what a role is offered, and `answerChip(chipId, snapshots, now, asker)`
+`BOB_CHIPS` is a fixed list. `bobChipsFor(role)` is what a role is offered, and `answerChip(chipId, snapshots, now, asker)`
 answers one in `factsAnswer`'s words. Member chips are next payday and what is left in each envelope; the admin also gets
 checking today, why the tightest day is low, the funds and the coming bills.
 
@@ -74,7 +85,7 @@ checking today, why the tightest day is low, the funds and the coming bills.
 1. Add its name to `BOB_TOOL_NAMES` and its call shape to `BobToolCall` (`types.ts`).
 2. Add a `BobToolSpec` to `BOB_TOOLS` (`specs.ts`): summary, arguments, roles, which snapshot it needs, and `explain: false`
    if its own words must be the answer.
-3. Write its facts function in `tools.ts` from an existing view model or rule and add a `case` to `runTool`. Use `money()`
+3. Write its facts function in `tools.ts` from an existing view model or rule and add a `case` to `runBobTool`. Use `bobMoney()`
    for every figure, put a whole sentence in each fact and the figure in `cents` when it has one. Keep the facts short: the
    answer must fit in one message.
 4. If it takes arguments, read them in `parseToolCall` (`prompts.ts`) and say how in the spec.
@@ -83,7 +94,7 @@ checking today, why the tightest day is low, the funds and the coming bills.
 
 ## For the Worker
 
-Import from `@home-budget/core`: `answerQuestion`, `answerChip`, `chipsFor`, `loaderOf`, `factsAnswer`, `BOB_QUESTION_MAX`
+Import from `@home-budget/core`: `answerQuestion`, `answerChip`, `bobChipsFor`, `bobLoaderOf`, `factsAnswer`, `BOB_QUESTION_MAX`
 and the types `BobAsker`, `BobAskInput`, `BobAnswer`, `BobModel`, `BobRun`, `BobSnapshotLoader`. Import the request and answer
 schemas (`bobAskBodySchema`, `bobAnswerSchema`) from `@home-budget/core/wire`. The model is
 `@cf/qwen/qwen3.8-27b`: set `reasoning_effort` to `low` (its default, `xhigh`, spends far more output tokens), and count

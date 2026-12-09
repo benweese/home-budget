@@ -18,21 +18,21 @@ import { formatDay } from "../format.ts";
 import { partnerCheck, partnerHome, type PartnerCheckAnswer, type PartnerSnapshot } from "../partner.ts";
 import type { RecurringSnapshot } from "../recurring-page.ts";
 import { recurringUpcoming } from "../recurring-upcoming.ts";
-import { money, sentence } from "./facts.ts";
-import { roleMayUse } from "./specs.ts";
+import { bobMoney, bobSentence } from "./facts.ts";
+import { bobRoleMayUse } from "./specs.ts";
 import type { BobAsker, BobFact, BobFacts, BobSnapshots, BobToolCall, BobToolName } from "./types.ts";
 
 /** The note a spend check carries: the check wants one, and nothing is ever saved from Bob's. */
 const CHECK_NOTE = "Asked Bob";
 /** How many bills and paydays "upcoming" lists. */
-export const UPCOMING_LINES = 10;
+export const BOB_UPCOMING_LINES = 10;
 /** How many of the biggest charges "explain_low_point" names, and how many paydays. */
-export const LOW_POINT_CHARGES = 5;
-export const LOW_POINT_PAYDAYS = 4;
+export const BOB_LOW_POINT_CHARGES = 5;
+export const BOB_LOW_POINT_PAYDAYS = 4;
 
 export type BobToolResult =
 	| { readonly ok: true; readonly facts: BobFacts }
-	| { readonly ok: false; readonly reason: "not-allowed" | "wrong-viewer" | "no-data" };
+	| { readonly ok: false; readonly reason: "not-allowed" | "wrong-viewer" | "no-data" | "failed" };
 
 const wrongViewer: BobToolResult = { ok: false, reason: "wrong-viewer" };
 
@@ -43,7 +43,7 @@ const ok = (tool: BobToolName, facts: readonly BobFact[]): BobToolResult => ({
 
 const fact = (label: string, text: string, cents?: number): BobFact => ({
 	label,
-	text: sentence(text),
+	text: bobSentence(text),
 	...(cents === undefined ? {} : { cents }),
 });
 
@@ -102,7 +102,7 @@ function canISpend(
 	return [
 		fact(
 			"Purchase",
-			`Checking a ${money(call.amountCents)} purchase on ${formatDay(day)}${envelopeName === undefined ? "" : ` from ${envelopeName}`}`,
+			`Checking a ${bobMoney(call.amountCents)} purchase on ${formatDay(day)}${envelopeName === undefined ? "" : ` from ${envelopeName}`}`,
 			call.amountCents,
 		),
 		fact("The check says", verdictWords(result, home.admin.name)),
@@ -156,7 +156,7 @@ function paydayFacts(snapshot: PartnerSnapshot, now: Date): readonly BobFact[] {
 			? fact("Next payday", "No payday is set up yet")
 			: fact(
 					"Next payday",
-					`Next payday is ${formatDay(pay.date)}, with ${money(pay.cents)} coming in`,
+					`Next payday is ${formatDay(pay.date)}, with ${bobMoney(pay.cents)} coming in`,
 					pay.cents,
 				),
 		...staleFacts(home.banner),
@@ -168,18 +168,18 @@ function balancesFacts(snapshot: DashboardSnapshot, now: Date): readonly BobFact
 	const { numbers } = home;
 	const pay = numbers.nextPayday;
 	return [
-		fact("Checking today", `Checking today is ${money(numbers.checkingCents)}`, numbers.checkingCents),
-		fact("In the bank", `The bank's posted balance is ${money(numbers.inBankCents)}`, numbers.inBankCents),
+		fact("Checking today", `Checking today is ${bobMoney(numbers.checkingCents)}`, numbers.checkingCents),
+		fact("In the bank", `The bank's posted balance is ${bobMoney(numbers.inBankCents)}`, numbers.inBankCents),
 		fact(
 			"Tightest day",
-			`The tightest day coming is ${formatDay(numbers.scariest.date)}, when checking ends the day at ${money(numbers.scariest.cents)}`,
+			`The tightest day coming is ${formatDay(numbers.scariest.date)}, when checking ends the day at ${bobMoney(numbers.scariest.cents)}`,
 			numbers.scariest.cents,
 		),
 		pay === undefined
 			? fact("Next payday", "No payday is set up yet")
 			: fact(
 					"Next payday",
-					`Next payday is ${formatDay(pay.date)}, with ${money(pay.cents)} coming in${pay.checks > 1 ? ` (${String(pay.checks)} paychecks)` : ""}`,
+					`Next payday is ${formatDay(pay.date)}, with ${bobMoney(pay.cents)} coming in${pay.checks > 1 ? ` (${String(pay.checks)} paychecks)` : ""}`,
 					pay.cents,
 				),
 		fact("Verdict", `${home.verdict.headline}. ${home.verdict.reason}`),
@@ -215,18 +215,18 @@ function fundsFacts(snapshot: PartnerSnapshot, now: Date): readonly BobFact[] {
 function upcomingFacts(snapshot: RecurringSnapshot): readonly BobFact[] {
 	const upcoming = recurringUpcoming(snapshot);
 	const lines = upcoming.groups.flatMap((group) => group.lines);
-	const shown = lines.slice(0, UPCOMING_LINES);
+	const shown = lines.slice(0, BOB_UPCOMING_LINES);
 	return [
 		fact("Coming up", upcoming.countText),
 		...shown.map((line) =>
 			fact(
 				line.name,
-				`${line.dayText} (${line.inText}): ${line.name}, ${money(line.amountCents)}`,
+				`${line.dayText} (${line.inText}): ${line.name}, ${bobMoney(line.amountCents)}`,
 				line.amountCents,
 			),
 		),
 		...(lines.length > shown.length
-			? [fact("Showing", `Showing the first ${String(UPCOMING_LINES)}, soonest first`)]
+			? [fact("Showing", `Showing the first ${String(BOB_UPCOMING_LINES)}, soonest first`)]
 			: []),
 	];
 }
@@ -266,29 +266,29 @@ function lowPointFacts(given: DashboardSnapshot, now: Date): readonly BobFact[] 
 	const name = (line: ForecastLine): string => lineName(line, snapshot.ledger.envelopes, snapshot.viewerId);
 	const paydays = lines
 		.filter(({ line }) => line.kind !== "reserve" && line.paycheck !== undefined && line.amountCents > 0)
-		.slice(0, LOW_POINT_PAYDAYS);
+		.slice(0, BOB_LOW_POINT_PAYDAYS);
 	// The biggest charges: the most money out first, then put back in date order.
 	const charges = lines
 		.filter(({ line }) => line.amountCents < 0)
 		.toSorted((a, b) => a.line.amountCents - b.line.amountCents)
-		.slice(0, LOW_POINT_CHARGES);
+		.slice(0, BOB_LOW_POINT_CHARGES);
 	const inOrder = [...paydays, ...charges].toSorted((a, b) => compareDates(a.day, b.day));
 	return [
 		fact(
 			"Tightest day",
-			`The tightest day coming is ${formatDay(low.date)}, when checking ends the day at ${money(low.cents)}`,
+			`The tightest day coming is ${formatDay(low.date)}, when checking ends the day at ${bobMoney(low.cents)}`,
 			low.cents,
 		),
 		fact(
 			"Checking today",
-			`Checking today is ${money(home.numbers.checkingCents)}`,
+			`Checking today is ${bobMoney(home.numbers.checkingCents)}`,
 			home.numbers.checkingCents,
 		),
 		fact("Verdict", `${home.verdict.headline}. ${home.verdict.reason}`),
 		...inOrder.map(({ day, line }) =>
 			fact(
 				name(line),
-				`${line.amountCents < 0 ? "Money out" : "Money in"} on ${formatDay(day)}: ${name(line)}, ${money(line.amountCents)}`,
+				`${line.amountCents < 0 ? "Money out" : "Money in"} on ${formatDay(day)}: ${name(line)}, ${bobMoney(line.amountCents)}`,
 				line.amountCents,
 			),
 		),
@@ -301,16 +301,25 @@ function lowPointFacts(given: DashboardSnapshot, now: Date): readonly BobFact[] 
 
 /**
  * Runs one tool call for one asker. `not-allowed` when the asker's role may not use the tool, `wrong-viewer` when the
- * snapshot isn't the asker's own, `no-data` when the snapshot the tool reads isn't there. Throws only where the page's own
- * functions would (a snapshot with no admin), which the Worker already guards.
+ * snapshot isn't the asker's own, `no-data` when the snapshot the tool reads isn't there, `failed` when the page's own
+ * functions can't read the snapshot (a snapshot with no admin). Never throws.
  */
-export function runTool(
+export function runBobTool(
 	call: BobToolCall,
 	snapshots: BobSnapshots,
 	now: Date,
 	asker: BobAsker,
 ): BobToolResult {
-	if (!roleMayUse(asker.role, call.tool)) return { ok: false, reason: "not-allowed" };
+	if (!bobRoleMayUse(asker.role, call.tool)) return { ok: false, reason: "not-allowed" };
+	try {
+		return runAllowed(call, snapshots, now, asker);
+	} catch {
+		// A snapshot the page's own functions can't read (no admin among its people, say): Bob says so, he doesn't throw.
+		return { ok: false, reason: "failed" };
+	}
+}
+
+function runAllowed(call: BobToolCall, snapshots: BobSnapshots, now: Date, asker: BobAsker): BobToolResult {
 	const partner = snapshots.partner ?? snapshots.dashboard;
 	const dashboard = snapshots.dashboard;
 	switch (call.tool) {

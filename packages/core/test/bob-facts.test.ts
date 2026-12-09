@@ -3,30 +3,30 @@ import {
 	BOB_CHIPS,
 	BOB_TEXT_MAX,
 	BOB_TOOLS,
-	amountsIn,
-	chipsFor,
+	bobQuestionAmounts,
+	bobChipsFor,
 	factsAnswer,
 	guessToolCall,
-	money,
-	roleMayUse,
-	sentence,
-	specOf,
+	bobMoney,
+	bobRoleMayUse,
+	bobSentence,
+	bobToolSpec,
 	type BobFacts,
 } from "../src/index.ts";
 
 describe("money and sentence", () => {
 	it("writes figures by the one money rule: out has the minus, in has no sign", () => {
-		expect(money(-2_000)).toBe("−$20.00");
-		expect(money(2_000)).toBe("$20.00");
-		expect(money(0)).toBe("$0.00");
-		expect(money(-123_456)).toBe("−$1,234.56");
+		expect(bobMoney(-2_000)).toBe("−$20.00");
+		expect(bobMoney(2_000)).toBe("$20.00");
+		expect(bobMoney(0)).toBe("$0.00");
+		expect(bobMoney(-123_456)).toBe("−$1,234.56");
 	});
 
 	it("ends a sentence once and keeps it on one line", () => {
-		expect(sentence("Hello")).toBe("Hello.");
-		expect(sentence("Hello.")).toBe("Hello.");
-		expect(sentence("Really?")).toBe("Really?");
-		expect(sentence("  two\n lines  ")).toBe("two lines.");
+		expect(bobSentence("Hello")).toBe("Hello.");
+		expect(bobSentence("Hello.")).toBe("Hello.");
+		expect(bobSentence("Really?")).toBe("Really?");
+		expect(bobSentence("  two\n lines  ")).toBe("two lines.");
 	});
 });
 
@@ -41,6 +41,12 @@ describe("factsAnswer", () => {
 			kind: "answer",
 			text: "One.\nTwo.\nThree.",
 		});
+	});
+
+	it("drops what could ping someone or open a link in a chat: a note or a name from the household is not trusted", () => {
+		const answer = factsAnswer(facts("Paid @everyone <@123> for `rent` and <b>more</b>"));
+		expect(answer.text).toBe("Paid everyone 123 for rent and bmore/b.");
+		expect(answer.text).not.toMatch(/[@<>`]/);
 	});
 
 	it("is the same every time", () => {
@@ -79,12 +85,12 @@ describe("factsAnswer", () => {
 describe("the tool catalog", () => {
 	it("has a spec for every tool, member tools are the page's, and every spec has a one-line summary", () => {
 		for (const spec of BOB_TOOLS) {
-			expect(specOf(spec.name)).toBe(spec);
+			expect(bobToolSpec(spec.name)).toBe(spec);
 			expect(spec.summary).not.toMatch(/\n/);
 		}
-		expect(roleMayUse("member", "explain_low_point")).toBe(false);
-		expect(roleMayUse("member", "can_i_spend")).toBe(true);
-		expect(roleMayUse("admin", "explain_low_point")).toBe(true);
+		expect(bobRoleMayUse("member", "explain_low_point")).toBe(false);
+		expect(bobRoleMayUse("member", "can_i_spend")).toBe(true);
+		expect(bobRoleMayUse("admin", "explain_low_point")).toBe(true);
 	});
 
 	it("never lets a verdict be reworded", () => {
@@ -97,13 +103,13 @@ describe("the chips", () => {
 		expect(new Set(BOB_CHIPS.map((c) => c.id)).size).toBe(BOB_CHIPS.length);
 		for (const chip of BOB_CHIPS) {
 			expect(chip.label).not.toMatch(/\d/);
-			for (const role of chip.roles) expect(roleMayUse(role, chip.call.tool)).toBe(true);
+			for (const role of chip.roles) expect(bobRoleMayUse(role, chip.call.tool)).toBe(true);
 		}
 	});
 
 	it("offer the admin more than the member, and the member only the page's own questions", () => {
-		expect(chipsFor("member").map((c) => c.id)).toEqual(["next-payday", "left-this-week"]);
-		expect(chipsFor("admin").map((c) => c.id)).toEqual([
+		expect(bobChipsFor("member").map((c) => c.id)).toEqual(["next-payday", "left-this-week"]);
+		expect(bobChipsFor("admin").map((c) => c.id)).toEqual([
 			"checking-today",
 			"tightest-day",
 			"next-payday",
@@ -116,13 +122,13 @@ describe("the chips", () => {
 
 describe("amountsIn", () => {
 	it("finds each distinct amount as whole cents", () => {
-		expect(amountsIn("Can I spend $12.50?")).toEqual([1_250]);
-		expect(amountsIn("40 dollars, or $1,200.5, or $40")).toEqual([4_000, 120_050]);
-		expect(amountsIn("nothing here")).toEqual([]);
-		expect(amountsIn("$0 or 0.00")).toEqual([]);
-		expect(amountsIn("$99999999999")).toEqual([]);
-		expect(amountsIn("$1,000,000.00")).toEqual([100_000_000]);
-		expect(amountsIn("$1,000,000.01")).toEqual([]);
+		expect(bobQuestionAmounts("Can I spend $12.50?")).toEqual([1_250]);
+		expect(bobQuestionAmounts("40 dollars, or $1,200.5, or $40")).toEqual([4_000, 120_050]);
+		expect(bobQuestionAmounts("nothing here")).toEqual([]);
+		expect(bobQuestionAmounts("$0 or 0.00")).toEqual([]);
+		expect(bobQuestionAmounts("$99999999999")).toEqual([]);
+		expect(bobQuestionAmounts("$1,000,000.00")).toEqual([100_000_000]);
+		expect(bobQuestionAmounts("$1,000,000.01")).toEqual([]);
 	});
 });
 

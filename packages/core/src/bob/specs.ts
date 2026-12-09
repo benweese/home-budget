@@ -76,16 +76,17 @@ export const BOB_TOOLS: readonly BobToolSpec[] = [
 ];
 
 /** The tool's spec; every name has one. */
-export function specOf(name: BobToolName): BobToolSpec {
+export function bobToolSpec(name: BobToolName): BobToolSpec {
 	const spec = BOB_TOOLS.find((s) => s.name === name);
 	if (spec === undefined) throw new RangeError(`No tool called ${name}`);
 	return spec;
 }
 
 /** The tools a role may use: the admin gets all of them; the member only what Partner's page shows. */
-export function toolsForRole(role: BobRole): readonly BobToolSpec[] {
+export function bobToolsForRole(role: BobRole): readonly BobToolSpec[] {
 	return BOB_TOOLS.filter((spec) => spec.roles.includes(role));
 }
 
 /** Whether a role may use a tool. */
-export const roleMayUse = (role: BobRole, name: BobToolName): boolean => specOf(name).roles.includes(role);
+export const bobRoleMayUse = (role: BobRole, name: BobToolName): boolean =>
+	bobToolSpec(name).roles.includes(role);

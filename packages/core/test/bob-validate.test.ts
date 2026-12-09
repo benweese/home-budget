@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOB_TEXT_MAX, allowedTokens, figuresOf, validateAnswer, type BobFacts } from "../src/index.ts";
+import { BOB_TEXT_MAX, bobAllowedTokens, bobFigures, validateAnswer, type BobFacts } from "../src/index.ts";
 
 const facts = (...items: { text: string; cents?: number }[]): BobFacts => ({
 	tool: "balances",
@@ -14,13 +14,13 @@ const checking = facts(
 
 describe("figuresOf", () => {
 	it("reads money in every way a figure is written, with its sign", () => {
-		expect(figuresOf("$12.50, −$3.00, -$4, $1,000, $7.5, $-2.00").money).toEqual([
+		expect(bobFigures("$12.50, −$3.00, -$4, $1,000, $7.5, $-2.00").money).toEqual([
 			1250, -300, -400, 100_000, 750, -200,
 		]);
 	});
 
 	it("keeps what is not money apart, as plain numbers", () => {
-		expect(figuresOf("Dec 4, 2026, 3 bills, 12.5 percent, 1,234 steps, 007").numbers).toEqual([
+		expect(bobFigures("Dec 4, 2026, 3 bills, 12.5 percent, 1,234 steps, 007").numbers).toEqual([
 			"4",
 			"2026",
 			"3",
@@ -31,8 +31,8 @@ describe("figuresOf", () => {
 	});
 
 	it("flags a figure that is not exact cents or carries a suffix", () => {
-		expect(figuresOf("$12.505").bad).toEqual(["$12.505"]);
-		expect(figuresOf("about $2k or $3 million, $5M, $1.5 grand").bad).toEqual([
+		expect(bobFigures("$12.505").bad).toEqual(["$12.505"]);
+		expect(bobFigures("about $2k or $3 million, $5M, $1.5 grand").bad).toEqual([
 			"$2k",
 			"$3 million",
 			"$5M",
@@ -40,19 +40,26 @@ describe("figuresOf", () => {
 		]);
 	});
 
+	it("reads minus signs of every kind, and the words minus and negative, as money out", () => {
+		expect(bobFigures("minus $5, Negative $6, $-7, \u2014$8, \uff0d$9, \u2013$10").money).toEqual([
+			-500, -600, -700, -800, -900, -1_000,
+		]);
+		expect(bobFigures("$5 - $6 and the minus of it").money).toEqual([500, 600]);
+	});
+
 	it("flags a money amount spelled out in words", () => {
-		expect(figuresOf("Around two hundred dollars is left.").bad).toEqual(["two hundred dollars"]);
-		expect(figuresOf("It costs forty-five bucks and fifty cents").bad).toEqual([
+		expect(bobFigures("Around two hundred dollars is left.").bad).toEqual(["two hundred dollars"]);
+		expect(bobFigures("It costs forty-five bucks and fifty cents").bad).toEqual([
 			"forty-five bucks",
 			"fifty cents",
 		]);
-		expect(figuresOf("One of the envelopes is fine, no one minds.").bad).toEqual([]);
+		expect(bobFigures("One of the envelopes is fine, no one minds.").bad).toEqual([]);
 	});
 });
 
 describe("allowedTokens", () => {
 	it("takes every figure the facts write and every cents they carry", () => {
-		const allowed = allowedTokens(checking);
+		const allowed = bobAllowedTokens(checking);
 		expect([...allowed.money].toSorted((a, b) => a - b)).toEqual([-2_000, 22_500, 310_000, 544_750]);
 		for (const n of ["4", "2", "5447.50", "5,447.50", "20.00", "225", "225.00", "3100"]) {
 			expect(allowed.numbers.has(n.replaceAll(",", "")) || allowed.numbers.has(n)).toBe(true);
@@ -60,7 +67,7 @@ describe("allowedTokens", () => {
 	});
 
 	it("takes the labels' numbers too, and a figure that only the cents carry", () => {
-		const allowed = allowedTokens({
+		const allowed = bobAllowedTokens({
 			tool: "funds",
 			facts: [{ label: "Halloween 2026", text: "It is done.", cents: 1_234 }],
 		});
@@ -149,6 +156,46 @@ describe("validateAnswer", () => {
 		bad("Sure, you may buy it.", "approval", "you may buy");
 		bad("You are clear to buy.", "approval", "clear to buy");
 		bad("You have my blessing.", "approval", "you have my blessing");
+	});
+
+	it("rejects numerals that are not plain digits, which the figure check would not see", () => {
+		bad("You have $\uff15\uff10\uff10.", "bad-figure", "\uff15");
+		bad("You have \u0665\u0660\u0660 left.", "bad-figure", "\u0665");
+		bad("You have \u00bd of it.", "bad-figure", "\u00bd");
+		bad("It is up 5\u00b2 percent.", "bad-figure", "\u00b2");
+		bad("It is \u216b of it.", "bad-figure", "\u216b");
+		bad("You have 1e3 dollars.", "bad-figure", "1e3");
+	});
+
+	it("rejects hidden characters and entities that could hide a figure or a link", () => {
+		bad("You have 5\u200b00 left.", "hidden-character", "\u200b");
+		bad("You have \u202eleft.", "hidden-character", "\u202e");
+		bad("You have \u0007left.", "hidden-character", "\u0007");
+		bad("You have &#36;500 left.", "markup", "&#36;");
+		bad("You have &amp; left.", "markup", "&amp;");
+		ok("First line\nsecond line\tcolumn.");
+		ok("Barnes & Noble is fine.");
+	});
+
+	it("rejects a number written in words unless the facts use that word", () => {
+		bad("You have about five hundred left.", "invented-number", "five");
+		bad("There are two envelopes.", "invented-number", "two");
+		bad("Twenty-five is next.", "invented-number", "twenty");
+		bad("A dozen bills are due.", "invented-number", "dozen");
+		const named = facts({ text: "Two Rivers has $40.00 left.", cents: 4_000 });
+		ok("Two Rivers has $40.00 left.", named);
+		bad("Three Rivers has $40.00 left.", "invented-number", "three", named);
+		ok("One of the envelopes is fine, and no one minds.");
+	});
+
+	it("keeps the sign when it is written in words", () => {
+		const out = facts({ text: "Groceries has \u2212$20.00 left.", cents: -2_000 });
+		ok("Groceries has negative $20.00 left.", out);
+		ok("Groceries has minus $20.00 left.", out);
+		ok("Groceries has \uff0d$20.00 left.", out);
+		const inn = facts({ text: "Groceries has $20.00 left.", cents: 2_000 });
+		bad("Groceries has minus $20.00 left.", "invented-money", "minus $20.00", inn);
+		bad("Groceries has negative $20.00 left.", "invented-money", "negative $20.00", inn);
 	});
 
 	it("takes a text of exactly one message, and no more", () => {

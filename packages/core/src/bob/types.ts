@@ -114,7 +114,7 @@ export interface BobSnapshotLoader {
 }
 
 /** The loader for snapshots already in hand. */
-export function loaderOf(snapshots: BobSnapshots): BobSnapshotLoader {
+export function bobLoaderOf(snapshots: BobSnapshots): BobSnapshotLoader {
 	return {
 		partner: () => snapshots.partner ?? snapshots.dashboard,
 		dashboard: () => snapshots.dashboard,

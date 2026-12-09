@@ -6,7 +6,7 @@
 
 import { parseAmountText } from "../format.ts";
 import { BOB_MAX_SPEND_CENTS } from "./prompts.ts";
-import { roleMayUse } from "./specs.ts";
+import { bobRoleMayUse } from "./specs.ts";
 import type { BobRole, BobToolCall } from "./types.ts";
 
 /** A dollar figure or a plain number in a question: "$12.50", "1,200", "40". */
@@ -14,7 +14,7 @@ import type { BobRole, BobToolCall } from "./types.ts";
 const AMOUNT = /\$?\s?\d[\d,]*(?:\.\d{1,2})?(?![\d.])/g;
 
 /** Every distinct amount written in the question, in whole cents (more than $0, not past the limit). */
-export function amountsIn(question: string): readonly number[] {
+export function bobQuestionAmounts(question: string): readonly number[] {
 	const found = new Set<number>();
 	for (const match of question.matchAll(AMOUNT)) {
 		const parsed = parseAmountText(match[0]);
@@ -60,11 +60,11 @@ export function guessToolCall(
 	envelopeNames: readonly string[] = [],
 ): BobToolCall | undefined {
 	const call = pick(question, envelopeNames);
-	return call !== undefined && roleMayUse(role, call.tool) ? call : undefined;
+	return call !== undefined && bobRoleMayUse(role, call.tool) ? call : undefined;
 }
 
 function pick(question: string, envelopeNames: readonly string[]): BobToolCall | undefined {
-	const amounts = amountsIn(question);
+	const amounts = bobQuestionAmounts(question);
 	const [amount] = amounts;
 	if (amounts.length === 1 && amount !== undefined && SPEND.test(question)) {
 		const named = envelopeNames.find((name) => mentions(question, name));
