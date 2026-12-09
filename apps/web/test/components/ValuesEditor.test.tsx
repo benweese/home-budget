@@ -972,7 +972,7 @@ test("Find a setting narrows the list of sections, says how many settings show, 
 	const { root } = await open();
 	await readyClosed();
 	await findBox().fill("cushion");
-	await expect.element(page.getByText("Showing 1 of 23.", { exact: false })).toBeVisible();
+	await expect.element(page.getByText("Showing 1 of 24.", { exact: false })).toBeVisible();
 	// Sections with nothing to show are gone from the list, and the one left sums up only what matched.
 	expect(sectionButtons(root).map((b) => b.querySelector(".sv-section-name")?.textContent)).toEqual([
 		"Money",
