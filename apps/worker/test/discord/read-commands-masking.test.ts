@@ -83,13 +83,13 @@ describe("a private envelope never shows, whatever the command or the words", ()
 		}
 	});
 
-	test("/envelopes shows each private envelope as the app does: 'Private' with its amounts, no dates", async () => {
+	test("/envelopes leaves every private envelope out: no name, no amount, no 'Private' line", async () => {
 		const reply = await ask("envelopes");
-		const lines = reply.content
-			.split("\n")
-			.filter((l) => l.startsWith("• Private"))
-			.sort();
-		expect(lines).toEqual(["• Private: $120.00 left (of $150.00)", "• Private: $271.00 left (of $400.00)"]);
+		expect(reply.content).not.toContain("Private");
+		for (const amount of ["$120.00", "$271.00", "$150.00", "$400.00"])
+			expect(reply.content).not.toContain(amount);
+		// The ones that are not private are all still there.
+		for (const name of ["Eating out", "Groceries", "Shopping"]) expect(reply.content).toContain(`• ${name}:`);
 	});
 
 	test("what a private envelope holds back still counts in the verdict, as it does for the other person", async () => {

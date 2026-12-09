@@ -129,7 +129,12 @@ export const spend: Handler = guarded(async ({ env, now, options }) => {
 // ---------------------------------------------------------------------------------------------------------------
 // /envelopes
 
-function envelopeLine(card: EnvelopeCard): string {
+/** Discord shows no private envelope at all, not even as "Private" with its amounts. */
+export function visibleCards(cards: readonly EnvelopeCard[]): EnvelopeCard[] {
+	return cards.filter((card) => !card.private);
+}
+
+export function envelopeLine(card: EnvelopeCard): string {
 	const notes = [
 		...(card.status === "over" ? ["over its amount"] : []),
 		card.small,
@@ -141,7 +146,7 @@ function envelopeLine(card: EnvelopeCard): string {
 
 export const envelopes: Handler = guarded(async ({ env, now }) => {
 	const home = partnerHome(await partnerView(env, now), now);
-	const cards = [...home.envelopes.cards, ...home.envelopes.more];
+	const cards = visibleCards([...home.envelopes.cards, ...home.envelopes.more]);
 	return say(
 		listReply(
 			[
@@ -161,7 +166,7 @@ export const NO_FUNDS = "There are no funds right now.";
 /** The parts of a fund's row the reply says, in the Envelopes page's own words. */
 const FUND_FACTS = ["Started with", "Left", "Owed to checking", "Checking is ahead by"];
 
-function fundLine(row: EnvelopeRowView): string {
+export function fundLine(row: EnvelopeRowView): string {
 	const facts = row.facts
 		.filter((f) => FUND_FACTS.includes(f.term))
 		.map((f) => (f.term === "Left" ? f.text : `${f.term} ${f.text}`));
