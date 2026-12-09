@@ -35,7 +35,7 @@ export const BOB_TEXT_MAX = 1900;
 
 /**
  * One thing a tool found, in words. `text` is a whole sentence with every figure already written as the app writes it
- * (money out has the minus, MR-160). `cents` is the same figure as a number when the sentence has one worth keeping;
+ * (money out has the minus). `cents` is the same figure as a number when the sentence has one worth keeping;
  * the validator reads both.
  */
 export interface BobFact {

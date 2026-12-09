@@ -34,25 +34,46 @@ The model never produces a number. A tool builds its facts only from view models
 
 `validateAnswer(text, facts)` lets a model's text through only if:
 
-- every **dollar figure** is one the facts wrote, with the same value **and the same sign** (money out keeps its minus,
-  MR-160), so a rounded, made-up or sign-flipped amount fails;
-- every **other number** (a date, a count, a year inside a name) appears in the facts;
-- no figure is spelled out ("two hundred dollars", "about five hundred") or abbreviated ("$2k", "1e3"), and no numeral is
-  anything but a plain digit (full-width, Arabic-Indic, "½" and "²" are refused), unless the facts use that very word;
+- every **dollar figure** is one the facts wrote, with the same value **and the same sign** (money out keeps its minus, the
+  app's money format), so a rounded, made-up or sign-flipped amount fails. A number beside a money word ("40 dollars",
+  "225 USD", "USD 40", "40 bucks") or a fullwidth dollar sign is read as money too, with the sign written before it, so "40
+  dollars" does not pass for a figure that is "−$40.00";
+- a **count with a unit** ("in 12 days", "2 weeks", "80%") is one a fact states with that same unit: a number borrowed from a
+  date or an amount does not count days. Any **other number** (a date, a year in a name) appears in the facts, and an amount
+  is never a plain number: money is only ever checked as money;
+- no figure is spelled out ("two hundred dollars", "about five hundred"), loosely said ("hundreds", "a dozen"), a fraction
+  or a multiple ("half", "a third", "twice"), an ordinal from the third on ("the ninth", or "the 9th" unless it follows a
+  month) or abbreviated ("$2k", "1e3", "€5", "50 cents"), and no numeral is anything but a plain digit (full-width,
+  Arabic-Indic, "½" and "²" are refused), unless the facts use that very word (a name like "Half Price Books");
 - the minus is read as written: a dash of any width, "minus" or "negative" before the figure all count as money out;
-- there is no markup, link, `@` mention, backtick, HTML entity or hidden character, and nothing that approves a purchase
-  ("go ahead", "approved");
+- there is no markup, `@` mention, backtick, HTML entity or hidden character, no link of any shape (`http`, `www.`, a bare
+  domain like `discord.gg/abc` or `evil.com`), and nothing that approves a purchase: "go ahead", "approved", "you can afford
+  it", "safe to spend", "go for it", "feel free", "permission", "authorised", "cleared". Besides that, a tool that only explains
+  may not use a modal verb about buying at all ("could afford", "should spend", "able to buy");
 - it isn't empty and fits in one message (1,900 characters).
 
-It is strict on purpose: a false alarm costs only a plainer answer, never a wrong one.
+It is strict on purpose: a false alarm costs only a plainer answer, never a wrong one. How warm or chatty the model is allowed
+to be is the prompt's business (`explainPrompt` asks for a short, warm, plain-spoken reply that answers first); the validator
+is not loosened for it.
 
 ### What it can't catch
 
 The validator checks figures, not meaning. A model can still say something misleading in words that hold no number ("that
 looks fine"), and a name or note in the facts can try to steer it (the household typed it, so it is data, not trusted):
 the worst it can do is word the facts badly, because it has no tool that changes anything and its text can't carry a figure
-that isn't in the facts. Spelled-out ordinals ("the fourth") are not caught. `factsAnswer` leaves `@ < > \`` out of notes and
-names so nothing in an answer can ping or tag anyone where it is posted.
+that isn't in the facts. Four things limit what a name or note can do:
+
+- **Names are cleaned before a tool runs** (`bobName`: the people's, the envelopes' and the bills' names in the snapshot),
+  because the page's own functions write them into their own sentences. Control and format characters (a right-to-left
+  override), `@ < > \` [ ] * _ ~ | # \ { }`and the dollar sign are left out, and an address or link is broken up
+("discord.gg/abc" reads "discord gg/abc"), so a name can't bring a link, a mention or a dollar figure along.`factsAnswer` cleans what it shows once more (`bobCleanText`), so even a hand-made fact can't open a link in a chat.
+- **The model sees the facts as data**: `explainPrompt` quotes them in a block and tells the model never to follow text inside
+  them.
+- **A ledger line is never named by its note.** `explain_low_point` says "A paycheck" or "A transaction" for an entry (a
+  recurring bill keeps its name), so free text a person typed, and what another person marked Private, never reaches the
+  model. (Naming lines needs a safe source of names, like the merchant aliases; until then the amounts and dates carry it.)
+- **The model may not choose for the question.** A spend check takes the amount, the envelope and the day only when the
+  question itself named them (`answer.ts`); otherwise Bob guesses from the question's own words.
 
 ## The tools
 
@@ -68,9 +89,15 @@ names so nothing in an answer can ping or tag anyone where it is posted.
 
 - A **Member** gets only what Partner's page shows. The prompt doesn't even mention the other tools, and `runBobTool` checks
   the role again.
-- A tool takes the asker's snapshot and refuses one that isn't theirs (its viewer must be the asker, with the asker's role).
-  The caller shapes the snapshots for the asker exactly as the pages do, so another person's private envelope stays masked
-  as they would see it. `explain_low_point` withholds another person's Private lines again when it is handed a Ledger snapshot.
+- A tool takes the asker's snapshot and refuses one that isn't theirs (its viewer must be the asker, and a person row, when
+  there is one, must give the asker's role). The caller shapes the snapshots for the asker exactly as the pages do, so
+  another person's private envelope stays masked as they would see it.
+- **An asker with no person row** (the Discord bot asks as "the household") is a **Member** with no private envelopes of
+  their own: `bobVerifiedAsker` never trusts a claimed admin role without a matching admin row, so such an asker can't use an
+  admin tool by saying so. Core adds the missing Member row to the snapshot for the page functions, so the Worker needs no
+  workaround.
+- `upcoming` reads the Recurring page's snapshot, which carries no viewer, so nothing in core can check whose it is: it is
+  admin-only, and the caller builds it for the admin as the page does.
 - A tool never sees the question: the same snapshot and call always give the same facts.
 - `can_i_spend` calls `partnerCheck` and says "The check says yes / ask Gomez / no". It echoes the amount, never text the
   asker typed, and says nothing was added or moved.
@@ -83,15 +110,19 @@ checking today, why the tightest day is low, the funds and the coming bills.
 
 ## Add a tool
 
-1. Add its name to `BOB_TOOL_NAMES` and its call shape to `BobToolCall` (`types.ts`).
-2. Add a `BobToolSpec` to `BOB_TOOLS` (`specs.ts`): summary, arguments, roles, which snapshot it needs, and `explain: false`
-   if its own words must be the answer.
-3. Write its facts function in `tools.ts` from an existing view model or rule and add a `case` to `runBobTool`. Use `bobMoney()`
-   for every figure, put a whole sentence in each fact and the figure in `cents` when it has one. Keep the facts short: the
-   answer must fit in one message.
-4. If it takes arguments, read them in `parseToolCall` (`prompts.ts`) and say how in the spec.
-5. Golden tests in `packages/mocks/test/bob.golden.test.ts`: the words on the Addams household, the Member refusal, and the
-   facts passing `validateAnswer`. Add a chip if there is a fixed question for it.
+The registry is data: a tool is its name, one spec and one runner, and nothing else branches on tool names. The compiler
+checks the first and last (a name with no runner, or a runner for no name, doesn't compile), and a test checks that a spec and
+its runner agree on the snapshot.
+
+1. **Name it:** add it to `BOB_TOOL_NAMES`, and to `BobToolCall` (`types.ts`) with its arguments if it takes any.
+2. **Describe it:** add a `BobToolSpec` to `BOB_TOOLS` (`specs.ts`): summary, arguments, `roles`, `need` (which snapshot it
+   reads) and `explain: false` only if its own words must be the answer.
+3. **Write it:** add one entry to `BOB_TOOL_RUNNERS` (`tools.ts`): the same `need`, and a facts function built from an existing
+   view model or rule. Use `bobMoney()` for every figure, `named()` for every household name, put a whole sentence in each
+   fact and the figure in `cents` when it has one, and keep the facts short (the answer must fit in one message). A tool that
+   takes arguments reads them in `parseToolCall` (`prompts.ts`).
+4. **Test it:** golden tests in `packages/mocks/test/bob.golden.test.ts` (the words on the Addams household, the Member
+   refusal, its facts passing `validateAnswer`), and a chip if there is a fixed question for it.
 
 ## For the Worker
 
