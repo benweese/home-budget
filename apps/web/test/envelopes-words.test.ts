@@ -1,3 +1,4 @@
+import { WEEKLY_LOCKED } from "@home-budget/core";
 import { describe, expect, it } from "vitest";
 import { ENVELOPES_WORDS, sentence } from "../src/pages/envelopes/envelopes-words.ts";
 
@@ -51,6 +52,15 @@ describe("the page's words", () => {
 		expect(ENVELOPES_WORDS.reopenLabel(name).startsWith(ENVELOPES_WORDS.reopen)).toBe(true);
 		expect(ENVELOPES_WORDS.savingLabel.startsWith("Saving")).toBe(true);
 		expect(ENVELOPES_WORDS.saving.startsWith("Saving")).toBe(true);
+		expect(ENVELOPES_WORDS.addMoneyLabel(name).startsWith(ENVELOPES_WORDS.addMoney)).toBe(true);
+		expect(ENVELOPES_WORDS.giveBackLabel(name).startsWith(ENVELOPES_WORDS.giveBack)).toBe(true);
+	});
+
+	it("the weekly note is core's own words and does not promise a way to set the amounts that the app doesn't have", () => {
+		expect(ENVELOPES_WORDS.openWeekly).toBe(WEEKLY_LOCKED);
+		expect(WEEKLY_LOCKED).toBe(
+			"The weekly envelopes can't be closed or renamed. Their amounts aren't changed here.",
+		);
 	});
 
 	it("says plainly that a close sends what is left back to cash flow and can be undone, and never promises a delete", () => {
