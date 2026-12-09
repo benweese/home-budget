@@ -165,7 +165,7 @@ export function briefText(
 		envelopes === undefined
 			? []
 			: (() => {
-					const page = envelopesPage(envelopes);
+					const page = envelopesPage(envelopes, "member");
 					// Only a fund's row has an "Owed to checking" fact (and another person's private one has no facts but its amounts).
 					return [...page.open, ...page.closed].filter(owesChecking);
 				})();
