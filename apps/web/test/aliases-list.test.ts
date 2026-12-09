@@ -1,7 +1,13 @@
 import { aliasesPage, type AliasesSnapshot } from "@home-budget/core";
 import { aliasesSnapshot } from "@home-budget/mocks";
 import { describe, expect, it } from "vitest";
-import { aliasesList } from "../src/pages/aliases/aliases-list.ts";
+import {
+	aliasesList,
+	coversList,
+	editorFocusTarget,
+	editorOpen,
+	tryStartsOpen,
+} from "../src/pages/aliases/aliases-list.ts";
 
 const withProblems = (): AliasesSnapshot => aliasesSnapshot("problems");
 const plain = (): AliasesSnapshot => aliasesSnapshot("list");
@@ -72,5 +78,44 @@ describe("the list the page draws", () => {
 		const hidden = aliasesList(aliasesPage(snapshot, "zzzz"), "fixing", snapshot.aliases.length);
 		expect(hidden.kind).toBe("no-match");
 		expect(hidden.rows).toHaveLength(0);
+	});
+});
+
+describe("where the editor goes (F62, R46)", () => {
+	const none = { editing: undefined, ask: undefined, merging: undefined, mergeAsk: undefined };
+
+	it("is open for a form, a question, the merge panel or the merge question, and closed for none of them", () => {
+		expect(editorOpen(none)).toBe(false);
+		expect(editorOpen({ ...none, editing: { kind: "new" } })).toBe(true);
+		expect(editorOpen({ ...none, editing: { kind: "edit", id: "a-1" } })).toBe(true);
+		expect(editorOpen({ ...none, ask: {} })).toBe(true);
+		expect(editorOpen({ ...none, merging: {} })).toBe(true);
+		expect(editorOpen({ ...none, mergeAsk: {} })).toBe(true);
+	});
+
+	it("covers the list only on a phone and only while an editor is open", () => {
+		expect(coversList(false, true)).toBe(true);
+		expect(coversList(false, false)).toBe(false);
+		// From 56rem the editor sits beside or under the table and the list stays.
+		expect(coversList(true, true)).toBe(false);
+		expect(coversList(true, false)).toBe(false);
+	});
+
+	it("sends focus to the question first, then the merge panel, then the form, always to a heading or the question itself", () => {
+		expect(editorFocusTarget(none)).toBeUndefined();
+		expect(editorFocusTarget({ ...none, editing: { kind: "new" } })).toBe("form-heading");
+		expect(editorFocusTarget({ ...none, merging: {} })).toBe("merge-heading");
+		expect(editorFocusTarget({ ...none, ask: {} })).toBe("ask");
+		expect(editorFocusTarget({ ...none, mergeAsk: {} })).toBe("ask");
+		// The question wins over the panel it came from.
+		expect(editorFocusTarget({ ...none, editing: { kind: "new" }, ask: {} })).toBe("ask");
+		expect(editorFocusTarget({ ...none, merging: {}, mergeAsk: {} })).toBe("ask");
+		expect(editorFocusTarget({ ...none, merging: {}, editing: { kind: "new" } })).toBe("merge-heading");
+	});
+
+	it("has the Try a bank line fold open only when something was typed or answered", () => {
+		expect(tryStartsOpen("", false)).toBe(false);
+		expect(tryStartsOpen("Purchase 12/01", false)).toBe(true);
+		expect(tryStartsOpen("", true)).toBe(true);
 	});
 });

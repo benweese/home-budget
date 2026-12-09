@@ -82,6 +82,7 @@ export const ALIASES_WORDS = {
 
 	// Try a bank line
 	tryHeading: "Try a bank line",
+	trySummary: "Paste a line from the bank",
 	tryIntro: "Paste a line from the bank to see what the aliases make of it, the way reconcile reads it.",
 	tryLabel: "Bank line",
 	tryMoneyIn: "This was money coming in",
@@ -100,6 +101,7 @@ export const ALIASES_WORDS = {
 	yesApply: (count: number): string => `Yes, apply to ${String(count)}`,
 	noSaveAlone: "No, save only the alias",
 	backToForm: "Back to the form",
+	backToList: "Back to the list",
 	notNow: "Not now",
 	savedAlone: "The earlier entries were not changed.",
 	nothingEarlier: "No earlier entries needed changing.",

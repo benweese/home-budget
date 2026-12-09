@@ -26,6 +26,8 @@ export interface DataListProps<T> {
 	readonly extra?: (row: T) => ComponentChildren | undefined;
 	/** Only for tests and `/gallery`: draw one look at any width. */
 	readonly layout?: "table" | "list";
+	/** The compact rows with a divider line between them instead of a box each (a long list that should stay short). */
+	readonly dense?: boolean;
 }
 
 /**
@@ -33,12 +35,21 @@ export interface DataListProps<T> {
  * screen reader never meets both): from 56rem a real table (a caption and column headers) to compare rows; below it a list of
  * compact two-line rows. The page gives the same rows to both.
  */
-export function DataList<T>({ rows, rowKey, caption, columns, compact, extra, layout }: DataListProps<T>) {
+export function DataList<T>({
+	rows,
+	rowKey,
+	caption,
+	columns,
+	compact,
+	extra,
+	layout,
+	dense,
+}: DataListProps<T>) {
 	const wide = useWideList();
 	const table = layout === undefined ? wide : layout === "table";
 	if (!table) {
 		return (
-			<ul class="hb-rows">
+			<ul class={dense === true ? "hb-rows hb-rows--dense" : "hb-rows"}>
 				{rows.map((row) => (
 					<li key={rowKey(row)} class="hb-row">
 						{compact(row)}
@@ -110,6 +121,7 @@ export function CompactRow({
 	chips,
 	children,
 	actions,
+	trailing,
 }: {
 	title: string;
 	/** The title's heading level: 3 (the default) under the page's list heading, 4 when rows sit in groups that have their own level-3 heading. */
@@ -119,11 +131,24 @@ export function CompactRow({
 	chips?: ComponentChildren;
 	children?: ComponentChildren;
 	actions?: ComponentChildren;
+	/**
+	 * One button for the title's own line (an "Edit" at the right edge): it comes right after the title in the page, so the page order is the
+	 * picture's. It wraps under the title when there is no room (large text, zoom).
+	 */
+	trailing?: ComponentChildren;
 }) {
 	const Title = level === 4 ? "h4" : "h3";
+	const heading = <Title class="hb-row-title">{title}</Title>;
 	return (
 		<>
-			<Title class="hb-row-title">{title}</Title>
+			{trailing !== undefined && trailing !== false && trailing !== null ? (
+				<div class="hb-row-head">
+					{heading}
+					{trailing}
+				</div>
+			) : (
+				heading
+			)}
 			<p class="hb-row-facts">{facts}</p>
 			{chips !== undefined && chips !== false && <p class="hb-row-chips">{chips}</p>}
 			{children}

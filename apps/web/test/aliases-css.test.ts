@@ -26,6 +26,25 @@ describe("the Aliases page sheet", () => {
 		expect(css).not.toMatch(/@media[^{]*\{\s*\.ali-editor/);
 	});
 
+	it("hides the list and the fold under a phone's form without removing them, so a hidden wrapper really is not drawn", () => {
+		expect(body(".ali-main")).toContain("display: grid");
+		expect(body(".ali-main[hidden]")).toContain("display: none");
+	});
+
+	it("draws the phone's cover as rules above and below, not a box, so the largest text keeps a readable column", () => {
+		const cover = body(".ali-cover");
+		expect(cover).toContain("padding-inline: 0");
+		expect(cover).toContain("border-inline: 0");
+	});
+
+	it("draws the Try a bank line fold with a 44px summary that keeps the browser's own marker", () => {
+		const summary = body(".ali-try-fold > summary");
+		expect(summary).toContain("min-height: var(--hb-target-min)");
+		expect(summary).toContain("display: list-item");
+		expect(summary).not.toMatch(/list-style/);
+		expect(css).not.toMatch(/::marker|-webkit-details-marker/);
+	});
+
 	it("has no shadow and no animation", () => {
 		expect(css).not.toMatch(/box-shadow|transition|animation/);
 	});

@@ -1232,3 +1232,65 @@ describe("Try a bank line", () => {
 		});
 	});
 });
+
+describe("Remove in the form of the row, and the row the form is open on (F62, R46)", () => {
+	it("reads the open row from the whole table, so a search that hides it keeps its Saved now and Remove", async () => {
+		const { ctrl } = await ready();
+		expect(ctrl.editingRow()).toBeUndefined();
+		ctrl.openAdd();
+		expect(ctrl.editingRow()).toBeUndefined();
+		ctrl.cancel();
+		ctrl.openEdit("alias-3");
+		expect(ctrl.editingRow()?.id).toBe("alias-3");
+		expect(ctrl.editingRow()?.match).toBe("Hemlock & Co");
+		ctrl.setFilter("atm");
+		expect(titles(ctrl)).toEqual(["ATM"]);
+		expect(ctrl.editingRow()?.match).toBe("Hemlock & Co");
+		// Not for a row that is gone.
+		ctrl.cancel();
+		ctrl.openEdit("alias-3");
+		await ctrl.remove("alias-3");
+		expect(ctrl.editingRow()).toBeUndefined();
+	});
+
+	it("takes Remove's question away with the form: Cancel, a new alias or another row never carries it over", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEdit("alias-2");
+		ctrl.askRemove("alias-2");
+		expect(ctrl.confirmingRemove.value).toBe("alias-2");
+		ctrl.cancel();
+		expect(ctrl.confirmingRemove.value).toBeUndefined();
+		ctrl.openEdit("alias-2");
+		ctrl.askRemove("alias-2");
+		ctrl.openAdd();
+		expect(ctrl.confirmingRemove.value).toBeUndefined();
+		ctrl.cancel();
+		ctrl.openEdit("alias-2");
+		ctrl.askRemove("alias-2");
+		ctrl.openEdit("alias-3");
+		expect(ctrl.confirmingRemove.value).toBeUndefined();
+	});
+
+	it("keeps the form open, with what was typed, when Remove is asked and then declined, and returns focus to the Remove button", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEdit("alias-2");
+		ctrl.setField("merchant", "Crypt Card Payments");
+		ctrl.askRemove("alias-2");
+		expect(ctrl.focusTarget.value.id).toBe("keep:alias-2");
+		ctrl.cancelRemove("alias-2");
+		expect(ctrl.focusTarget.value.id).toBe("remove:alias-2");
+		expect(ctrl.editing.value).toEqual({ kind: "edit", id: "alias-2" });
+		expect(ctrl.form.value.merchant).toBe("Crypt Card Payments");
+	});
+
+	it("closes the form and says so when the row it was open on is removed, with focus on the status box", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEdit("alias-2");
+		ctrl.askRemove("alias-2");
+		await ctrl.remove("alias-2");
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.confirmingRemove.value).toBeUndefined();
+		expect(ctrl.notice.value?.kind).toBe("removed");
+		expect(ctrl.focusTarget.value.id).toBe("status");
+	});
+});
