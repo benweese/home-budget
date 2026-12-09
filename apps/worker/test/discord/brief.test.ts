@@ -482,7 +482,7 @@ describe("a private line stays in the due list, redacted: its day, nothing else"
 			expect(hidden?.id).toMatch(/^private-\d+$/);
 			const open = await withEntry(base);
 			expect(open).toEqual([{ date: "2026-12-04", name: "Anything", amountCents: -700, paycheck: false }]);
-			const gone: readonly DueLine[] = [{ date: "2026-12-04", redacted: true }];
+			const gone: readonly DueLine[] = [{ date: parseIsoDate("2026-12-04"), redacted: true }];
 			expect(await withEntry({ ...base, parts: [{ envelopeId: hidden?.id ?? "", cents: 700 }] })).toEqual(
 				gone,
 			);
