@@ -44,11 +44,11 @@ describe("a locked day (Thu Dec 3)", () => {
 			belowZeroDays: 0,
 			underCushionDays: 0,
 		});
-		// The bank's posted balance is 6,124.00; today ends at 5,447.50 after what hasn't posted and the custom envelopes' reserves
+		// The bank's posted balance is 5,874.00; today ends at 5,447.50 after what hasn't posted and the custom envelopes' reserves
 		// (the weekly ones are held on Friday).
-		expect(h.numbers).toMatchObject({ checkingCents: 544_750, inBankCents: 612_400 });
+		expect(h.numbers).toMatchObject({ checkingCents: 544_750, inBankCents: 587_400 });
 		expect(h.tiles.map((t) => [t.id, t.value, t.sub])).toEqual([
-			["checking", "$5,447.50", "In the bank: $6,124.00"],
+			["checking", "$5,447.50", "In the bank: $5,874.00"],
 			["scariest", "$5,447.50", "Thu, Dec 3"],
 			["next-payday", "Fri, Dec 4", "$3,100.00"],
 			["mortgage", "Locked until Fri, Dec 4", ""],

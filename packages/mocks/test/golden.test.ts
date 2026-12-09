@@ -856,16 +856,16 @@ describe("Forecast, verdict and freshness", () => {
 
 	rule(
 		"MR-100",
-		"Dec 3 ends at $5,447.50 from the bank's $6,124.00; the series runs 90 days to Mar 2",
+		"Dec 3 ends at $5,447.50 from the bank's $5,874.00; the series runs 90 days to Mar 2",
 		() => {
 			const forecast = buildForecast(forecastInput);
 			expect(forecast.days).toHaveLength(90);
 			expect([forecast.days.at(0)?.date, forecast.last]).toEqual(["2026-12-03", "2027-03-02"]);
-			// $6,124.00 less the two unposted entries ($26.50 + $129.00) and the custom envelopes' reserves (271.00 and
-			// 250.00 dollars). The weekly envelopes' money (127.60, 58.00 and 48.50 left) is held on the week's Friday,
+			// $5,874.00 less the two unposted entries ($26.50 + $129.00) and the custom envelope's reserve ($271.00). The gift
+			// fund holds nothing back: its money is in savings (MR-135). The weekly envelopes' money (127.60, 58.00 and 48.50 left) is held on the week's Friday,
 			// Dec 4, not today.
-			expect(forecast.openingCents).toBe(612_400);
-			expect(forecast.days.at(0)?.endingCents).toBe(612_400 - 2_650 - 12_900 - 27_100 - 25_000);
+			expect(forecast.openingCents).toBe(587_400);
+			expect(forecast.days.at(0)?.endingCents).toBe(587_400 - 2_650 - 12_900 - 27_100);
 			expect(forecast.days.at(0)?.endingCents).toBe(544_750);
 			expect(forecast.days.at(1)?.endingCents).toBe(544_750 + 310_000 - 72_500 - 12_760 - 5_800 - 4_850);
 		},
@@ -1844,13 +1844,13 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180)", () => {
 		},
 	);
 
-	rule("MR-112", "Open is $832.50; with Groceries $12.40 over it is $694.90 and the cards agree", () => {
+	rule("MR-112", "Open is $582.50; with Groceries $12.40 over it is $444.90 and the cards agree", () => {
 		const v = ledgerView(gomez, demoNow);
-		expect(v.envelopes.open).toEqual({ cents: 83_250, text: "Open $832.50" });
+		expect(v.envelopes.open).toEqual({ cents: 58_250, text: "Open $582.50" });
 		expect(v.envelopes.cards.map((c) => c.big)).toEqual(["$137.60 left", "$15.90 left", "$29.00 left"]);
 		const over = ledgerView(overLedgerSnapshot(gomez), demoNow);
 		expect(over.envelopes.cards.at(0)?.big).toBe("−$12.40 left");
-		expect(over.envelopes.open).toEqual({ cents: 69_490, text: "Open $694.90" });
+		expect(over.envelopes.open).toEqual({ cents: 44_490, text: "Open $444.90" });
 	});
 
 	rule("MR-113", "the birthday present is Private transaction to Gomez and in full to Morticia", () => {
@@ -1978,12 +1978,11 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180)", () => {
 					message: "Tue Dec 1 is posted and locked, so nothing can be moved onto it. Pick another day.",
 				},
 			]);
-			// Income has no envelope; the direction is not changed by editing.
+			// Income takes only a fund (the demo has one); the direction is not changed by editing.
 			const paycheck = idOf(gomez, "Morticia's commission", "2027-01-08");
-			expect(ledgerEditForm(gomez, paycheck, demoNow)).toMatchObject({
-				direction: "in",
-				envelope: { editable: false, hint: "Income has no envelope." },
-			});
+			const income = ledgerEditForm(gomez, paycheck, demoNow);
+			expect(income).toMatchObject({ direction: "in", envelope: { editable: true } });
+			expect(income?.envelope.options.map((o) => o.label)).toEqual(["No envelope", "Uncle Fester's gift"]);
 		},
 	);
 
@@ -2150,7 +2149,7 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180)", () => {
 				fix: { ok: true },
 			});
 			expect(searchAmount(venmo?.amountCents ?? 0)).toEqual({ text: "\u2212$18.00", direction: "out" });
-			expect(find(gomez, { tag: "#fester" }).rows.map((r) => r.name)).toEqual(["Fund deposit #fester"]);
+			expect(find(gomez, { tag: "#fester" }).rows.map((r) => r.name)).toEqual([]);
 			// Newest first, paged, with every envelope the viewer may see (an archived one says so).
 			const page = find(gomez, { limit: 2 });
 			expect(page.rows.map((r) => r.date)).toEqual(["2027-03-02", "2027-03-01"]);
@@ -2158,7 +2157,7 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180)", () => {
 			expect(page.envelopes.map((e) => e.label)).toContain("Halloween 2026 (archived)");
 			// Money in, and a line that is not locked yet, say why they can't be fixed here.
 			const income = find(gomez, { direction: "in", to: d("2026-11-30") }).rows.at(0);
-			expect(income?.fix).toEqual({ ok: false, reason: "Money in has no envelope." });
+			expect(income?.fix).toEqual({ ok: false, reason: "Money in can only go to a fund, on the Ledger." });
 			expect(find(gomez, { q: "lurch", to: d("2027-03-02") }).rows.at(0)?.fix).toEqual({
 				ok: false,
 				reason: "Not locked yet. Change it on the Ledger.",
@@ -2664,9 +2663,16 @@ describe("Envelope charges (MR-150)", () => {
 		]);
 		const hers = summary(envelopeCharges(ledgerSnapshot("morticia"), demoNow, "shopping"));
 		expect(hers.notCounted.map((l) => l.name)).toEqual(["Birthday present for Gomez"]);
-		// A fund: its deposit is money in, with no sign.
+		// A fund: it starts with its own amount, which is in savings, so no line is counted until something is tagged to it.
 		const fund = summary(envelopeCharges(gomez, demoNow, "fester"));
-		expect(fund.lines.map((l) => [l.amountText, l.kindWord])).toEqual([["$250.00", "Put in"]]);
+		expect(fund.lines).toEqual([]);
+		expect(fund.figures.map((f) => [f.label, f.text])).toEqual([
+			["Started with", "$250.00"],
+			["Spent", "$0.00"],
+			["Given back", "$0.00"],
+			["Paid back", "$0.00"],
+			["Owed to checking", "$0.00"],
+		]);
 		expect(fund.leftText).toBe("$250.00 left");
 		// Another person's private envelope: the totals only.
 		const secret = summary(envelopeCharges(ledgerSnapshot("morticia"), demoNow, "private-1"));
@@ -2848,47 +2854,58 @@ describe("Fund envelopes and archiving (MR-135, MR-136)", () => {
 
 	rule(
 		"MR-135",
-		"a fund's tally is money in, less spent, less given back; a pull from savings changes nothing",
+		"a fund starts with its own amount in savings; charges come off it and add to what checking is owed; income only pays that back",
 		() => {
-			// The demo's fund holds Uncle Fester's $250.00 deposit and nothing else.
+			// The demo's fund starts with Uncle Fester's $250.00, which sits in savings: nothing is in the Ledger yet.
 			const demo = envelopesPage(envelopesSnapshot("gomez")).open.find(
 				(r) => r.title === "Uncle Fester's gift",
 			);
-			expect(demo?.facts.map((f) => `${f.term}: ${f.text}`)).toContain("Put in: $250.00");
-			// $64.00 spent on a gift, $50.00 checked back: $250.00 - $64.00 - $50.00 = $136.00 left.
+			expect(demo?.facts.map((f) => `${f.term}: ${f.text}`)).toContain("Started with: $250.00");
+			expect(demo?.facts.map((f) => `${f.term}: ${f.text}`)).toContain("Owed to checking: $0.00");
+			// $64.00 spent on a gift, $50.00 checked back: $250.00 - $64.00 - $50.00 = $136.00 left; checking paid $114.00.
 			const back: EnvelopeEntry = { ...spend(5_000, "2026-12-09"), fundReturn: true };
 			const figures = summaryWith([spend(6_400, "2026-12-08"), back]).fund;
-			expect(figures).toEqual({ putIn: 25_000, spent: 6_400, returned: 5_000 });
+			expect(figures).toEqual({ start: 25_000, spent: 6_400, returned: 5_000, paidBack: 0 });
 			expect(figures === undefined ? 0 : fundTally(figures).tally).toBe(13_600);
+			expect(figures === undefined ? 0 : fundTally(figures).owed).toBe(11_400);
 			expect(figures === undefined ? "" : fundSentence(figures)).toBe(
-				"$250.00 in, $64.00 spent, $50.00 given back: $136.00 left.",
+				"$250.00 to start, $64.00 spent, $50.00 given back: $136.00 left. Owed to checking: $114.00.",
 			);
-			// A reimbursement pull from savings is a money movement with no envelope: it is internal and the tally stays.
+			// A worked example: a $1,000.00 fund, a $300.00 charge, then $150.00 of income tagged to it.
+			const thousand = { start: 100_000, spent: 30_000, returned: 0, paidBack: 0 };
+			expect(fundTally(thousand)).toMatchObject({ tally: 70_000, owed: 30_000 });
+			expect(fundTally({ ...thousand, paidBack: 15_000 })).toMatchObject({ tally: 70_000, owed: 15_000 });
+			// A transfer from savings with no envelope is a money movement: internal, the figures stay.
 			const pull: EnvelopeEntry = { date: d("2026-12-09"), amountCents: 6_400, parts: [] };
 			expect(summaryWith([spend(6_400, "2026-12-08"), back, pull]).fund).toEqual(figures);
-			// A refund of something the fund paid for is money in again.
-			const refund: EnvelopeEntry = {
+			// Income tagged to the fund pays checking back and never raises the fund.
+			const income: EnvelopeEntry = {
 				date: d("2026-12-09"),
 				amountCents: 2_000,
 				parts: [{ envelopeId: "fester", cents: 2_000 }],
 			};
-			expect(summaryWith([spend(6_400, "2026-12-08"), refund]).fund).toEqual({
-				putIn: 27_000,
-				spent: 6_400,
-				returned: 0,
-			});
+			const paid = summaryWith([spend(6_400, "2026-12-08"), income]);
+			expect(paid.fund).toEqual({ start: 25_000, spent: 6_400, returned: 0, paidBack: 2_000 });
+			expect(paid.left).toBe(18_600);
 			// A fund never closes by itself, even at nothing left.
 			const used = summaryWith([spend(25_000, "2026-12-08")]);
 			expect(used.left).toBe(0);
 			expect(shouldAutoClose(fester, used)).toBe(false);
-			// Once the fund is over: what is left goes back to the giver, or more is asked for.
-			expect(fundSettlement({ putIn: 25_000, spent: 6_400, returned: 5_000 }, true).text).toBe(
-				"Check back $136.00.",
+			// A fund holds nothing back in the forecast: its money is not in checking.
+			expect(envelopeReserve(fester, summaryWith([]), d("2026-12-10"))).toBe(0);
+			// Once the fund is over: move what checking is owed, or what it is ahead by.
+			expect(fundSettlement({ start: 25_000, spent: 6_400, returned: 5_000, paidBack: 0 }, true).text).toBe(
+				"Move $114.00 from savings to checking.",
 			);
-			expect(fundSettlement({ putIn: 25_000, spent: 26_000, returned: 0 }, true).text).toBe(
-				"Ask for $10.00 more.",
+			expect(fundSettlement({ start: 25_000, spent: 26_000, returned: 0, paidBack: 26_000 }, true).text).toBe(
+				"Nothing to settle.",
 			);
-			expect(fundSettlement({ putIn: 25_000, spent: 6_400, returned: 5_000 }, false).text).toBe("");
+			expect(fundSettlement({ start: 25_000, spent: 26_000, returned: 0, paidBack: 27_000 }, true).text).toBe(
+				"Move $10.00 from checking to savings.",
+			);
+			expect(fundSettlement({ start: 25_000, spent: 6_400, returned: 5_000, paidBack: 0 }, false).text).toBe(
+				"",
+			);
 			// The two forms: a check back can't be more than the fund holds, and no day comes before the fund's first day.
 			const facts = { today: d("2026-12-10"), start: d("2026-10-30"), tallyCents: 13_600 };
 			expect(
@@ -2909,7 +2926,7 @@ describe("Fund envelopes and archiving (MR-135, MR-136)", () => {
 				ok: false,
 				errors: { day: "Pick Oct 30, 2026 or later: that is the fund's first day." },
 			});
-			// The cards show the same tally: "left" is the tally, "of" is what was put in.
+			// The cards show the same tally: "left" is the tally, "of" is what it started with.
 			const card = ledgerView(ledgerSnapshot("gomez"), demoNow).envelopes.more.find(
 				(c) => c.name === "Uncle Fester's gift",
 			);

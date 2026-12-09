@@ -18,9 +18,13 @@ weeks run Tuesday to Monday). After that it is **archived**: it drops out of thi
 spend check, Partner's and the Ledger's pickers, the alias envelope choice), its entries keep its name, and nothing is deleted
 ([MR-136](./money-rules)).
 
-A **fund** is money someone else gave you for a purpose. It keeps a tally: **put in, less spent, less given back**. You type
-each deposit in by hand (**Add money**), spending is any charge tagged with the fund's word, and when some goes back to the giver
-you press **Give money back** (a "check back"). A reimbursement from savings changes nothing. Everyone sees a fund: a fund can't be private. Once it is over, the row says "Check back $X." or "Ask for $X more." ([MR-135](./money-rules)).
+A **fund** is money held in savings for a purpose. It **starts with an amount** (the form's Starting amount) that is on the
+envelope only: it is not in the Ledger and not in your checking balance, so it holds nothing back in the forecast. Charges tagged
+with the fund's word are paid from checking: each comes off what the fund has left and adds to **what savings owes checking**.
+Money in tagged with the fund (a transfer back from savings, or any income) only pays that debt down: it never raises the fund.
+You can tag money in on the Add form, on the edit form and, as the admin, on a locked line; the fund's word in the note works
+too. **Money back from savings** records one by hand and **Give money back** records a "check back". Once it is over, the row
+says "Move $X from savings to checking." or "Move $X from checking to savings." ([MR-135](./money-rules)). Everyone sees a fund: a fund can't be private.
 
 Both people can do all of it. There is no approval step: the audit history records who did what.
 
@@ -39,7 +43,7 @@ Both people can do all of it. There is no approval step: the audit history recor
    left goes back to your cash flow.
 4. **Reopen.** A closed envelope in the week it was closed in, with something left, has **Reopen**. One with nothing left says to
    raise the total first (a fund needs nothing left). After the week it is archived and gone from the list.
-5. **A fund's money.** A fund row shows Expected (the total typed on the form), Put in, Spent, Given back and Left. Every dollar figure follows the one money rule (MR-160): what an envelope has is green, what was spent or given back is red with a minus, and a Left below zero reads "−$12.50 left" with "It is over its amount." in the status line (never "−$12.50 over"). **Add money**
+5. **A fund's money.** A fund row shows Started with (the total typed on the form), Spent, Given back, Left and Owed to checking. Every dollar figure follows the one money rule (MR-160): what an envelope has is green, what was spent or given back is red with a minus, and a Left below zero reads "−$12.50 left" with "It is over its amount." in the status line (never "−$12.50 over"). **Money back from savings**
    and **Give money back** open a small form (amount, day, note) under the row; a check back can't be more than the fund holds.
 6. **The weekly envelopes.** In their own card, with no buttons: they are never closed, renamed or archived here, and their
    amounts are set by the admin.
@@ -87,7 +91,7 @@ Click an envelope (its card on Partner's page, the dashboard or the Lynx Ledger,
 
 - **The week.** A weekly envelope shows this Tuesday-to-Monday week, with Previous week and Next week buttons for the weeks before (as far back as the page's data goes: about seven weeks, and the button says so). A custom envelope or a fund shows its own dates, from its first day on, late lines included.
 - **Each line** says its day, what it was, who it belongs to (the household's lines name nobody), its status (Planned, Charged, Pending or Posted) and this envelope's share of it. Money out is red with a minus sign ("−$87.40"), money in is green with none ("$250.00"); a screen reader hears "Money out" or "Money in" too.
-- **Totals** are the card's own words ("$137.60 left"), then Set aside, Moved and Spent, or for a fund Put in, Spent and Given back. For this week it also says what the forecast still holds back for the envelope.
+- **Totals** are the card's own words ("$137.60 left"), then Set aside, Moved and Spent, or for a fund Started with, Spent, Given back, Paid back and Owed to checking. For this week it also says what the forecast still holds back for the envelope.
 - **Not counted.** A line dated after today, and a refund on a weekly envelope (which gives nothing back), are listed in a second group with the reason, so nothing disappears.
 - **A rolled charge** (a Charged or Pending line the bank pull moved to a later day) is listed in the week it was spent in, on that day, with a note.
 - **Private.** A line another person marked Private shows its amount, day, status and owner but "Private transaction" for its words. Another person's private envelope shows its totals and who made it, and no lines.
@@ -95,9 +99,10 @@ Click an envelope (its card on Partner's page, the dashboard or the Lynx Ledger,
 
 ## Known limits
 
-- **Deposits aren't matched from the bank.** They are typed by hand, as decided. How a reimbursement pull from savings is matched
-  to a fund purchase is not built: it is a money movement with no envelope, so it is internal and never changes the tally.
-- **A deposit can't be marked private by itself.** A fund is never private, so its deposits' notes are shown to everyone.
+- **Paybacks aren't matched from the bank.** They are tagged by hand, as decided (money in with the fund's `#tag`, or the
+  envelope picked on the line). A pull from savings only counts once it is tagged to the fund (MR-135); an untagged money
+  movement is internal and never changes what is owed.
+- **A payback can't be marked private by itself.** A fund is never private, so its paybacks' notes are shown to everyone.
 - **Archived is computed, not stored.** No job runs; the passing of the closing week is what archives an envelope.
 - **Auto-close is recorded when a charge is added from the pages or an envelope is written from this page.** A charge that
   arrives another way (the bank pull, the Ledger's add) shows the envelope as used up on the page straight away, but the closed day

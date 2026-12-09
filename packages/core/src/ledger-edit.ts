@@ -34,7 +34,13 @@ import {
 } from "./entries.ts";
 import type { ForecastEntry } from "./forecast.ts";
 import { signedMoney } from "./format.ts";
-import { checkLedgerFields, ledgerAddForm, type LedgerDirection } from "./ledger-add.ts";
+import {
+	checkLedgerFields,
+	INCOME_ENVELOPE_HINT,
+	INCOME_NO_ENVELOPE,
+	ledgerAddForm,
+	type LedgerDirection,
+} from "./ledger-add.ts";
 import { entryOf, entryView, ledgerContext, shortDay, STATUS_WORDS } from "./ledger-columns.ts";
 import { columnKeyOf } from "./ledger-days.ts";
 import {
@@ -48,6 +54,7 @@ import { needsPaymentNote, NOTE_MAX_LENGTH } from "./payment-notes.ts";
 import {
 	ADMIN_FALLBACK_NAME,
 	envelopeOptionsOn,
+	incomeEnvelopeOptions,
 	type AddField,
 	type AddProblem,
 	type EnvelopeOption,
@@ -313,12 +320,23 @@ export function ledgerEditForm(
 	const noteOpen =
 		mode === "locked" && (adminFix || view.needsNote || facts.neededNote === true || isNameless(entry.note));
 	const bank = facts.source === "bank";
+	// A line whose day can't change (locked, or unlocked and still the bank's) is offered what covered its own day (MR-141).
+	// Money in is offered only "No envelope" and the funds (MR-135).
+	const allOptions =
+		mode === "locked" || unlocked ? envelopeOptionsOn(snapshot, entry.date, now) : add.envelopeOptions;
+	const dayOptions = direction === "in" ? incomeEnvelopeOptions(allOptions) : allOptions;
+	const fundsOpen = direction === "in" && dayOptions.some((o) => o.value !== "");
 	const envelopeOpen =
 		mode === "locked" &&
-		lockedEnvelopeOpen(facts, direction, envelopeId, split, entry.recurring !== undefined, adminFix);
-	// A line whose day can't change (locked, or unlocked and still the bank's) is offered what covered its own day (MR-141).
-	const dayOptions =
-		mode === "locked" || unlocked ? envelopeOptionsOn(snapshot, entry.date, now) : add.envelopeOptions;
+		lockedEnvelopeOpen(
+			facts,
+			direction,
+			envelopeId,
+			split,
+			entry.recurring !== undefined,
+			adminFix,
+			fundsOpen,
+		);
 
 	const values: LedgerEditValues = {
 		amountText: centsText(entry.amountCents),
@@ -443,10 +461,10 @@ export function ledgerEditForm(
 			...(unlocked ? { hint: UNLOCKED_DAY_HINT } : {}),
 		},
 		envelope: {
-			editable: (mode === "open" && direction === "out" && !split) || envelopeOpen,
+			editable: (mode === "open" && (direction === "out" || fundsOpen) && !split) || envelopeOpen,
 			options: withCurrent(dayOptions, envelopeId, view.envelope),
 			...(direction === "in"
-				? { hint: "Income has no envelope." }
+				? { hint: fundsOpen && !split ? INCOME_ENVELOPE_HINT : INCOME_NO_ENVELOPE }
 				: split
 					? { hint: SPLIT_HINT }
 					: envelopeOpen
@@ -523,14 +541,15 @@ function lockedEnvelopeOpen(
 	split: boolean,
 	recurring: boolean,
 	admin = false,
+	fundsOpen = false,
 ): boolean {
 	// A typed line that stands for a recurring item (a set-aside, a bill) has no envelope on purpose; only a bank line's
 	// own flags can open it, so such a line is never offered one by its lock alone.
 	if (recurring && facts.source !== "bank" && facts.neededNote !== true) return false;
 	// The admin fixes any money-out line's envelope (MR-141); a member only one that has none or needed filling in (MR-116).
+	// Money in takes only a fund (a payback, MR-135), a transfer from savings included.
 	return (
-		facts.movement !== true &&
-		direction === "out" &&
+		(direction === "out" ? facts.movement !== true : fundsOpen) &&
 		!split &&
 		(admin || envelopeId === "" || facts.neededNote === true)
 	);
@@ -726,7 +745,9 @@ export function ledgerEditCheck(
 	const bank = facts.source === "bank";
 	// The bank's amount and a split are kept as they are; everything else is the person's to change.
 	const keepAmount = bank || split || unlocked;
-	const pickable = ctx.home.envelopeOptions.some((o) => o.value === currentEnvelope);
+	const pickable = (
+		direction === "in" ? incomeEnvelopeOptions(ctx.home.envelopeOptions) : ctx.home.envelopeOptions
+	).some((o) => o.value === currentEnvelope);
 	const keepEnvelope =
 		split || (currentEnvelope !== "" && request.envelopeId === currentEnvelope && !pickable);
 	const checked = checkLedgerFields(
@@ -872,7 +893,9 @@ export function ledgerPrivateCheck(
 	let envelopeChanged = false;
 	const current = envelopeOf(entry);
 	const direction: LedgerDirection = entry.amountCents < 0 ? "out" : "in";
-	const options = envelopeOptionsOn(snapshot, entry.date, now);
+	const dayOptions = envelopeOptionsOn(snapshot, entry.date, now);
+	const options = direction === "in" ? incomeEnvelopeOptions(dayOptions) : dayOptions;
+	const fundsOpen = direction === "in" && options.some((o) => o.value !== "");
 	// What a member could do alone (MR-116): decides whether this save marks the line as one that needed filling in.
 	const openToMember = lockedEnvelopeOpen(
 		facts,
@@ -880,6 +903,8 @@ export function ledgerPrivateCheck(
 		current.id,
 		current.split,
 		entry.recurring !== undefined,
+		false,
+		fundsOpen,
 	);
 	if (request.envelopeId !== undefined && request.envelopeId !== current.id) {
 		if (!locked) return refused("Use Save changes on the edit form to change the envelope.");
@@ -891,6 +916,7 @@ export function ledgerPrivateCheck(
 				current.split,
 				entry.recurring !== undefined,
 				adminFix,
+				fundsOpen,
 			)
 		)
 			return refused(ENVELOPE_LOCKED);
@@ -955,7 +981,7 @@ export const BULK_REASONS = {
 	notAdmin: "Only the admin can fix envelopes here.",
 	notLocked: "Not locked yet. Change it on the Ledger.",
 	unlocked: "It is unlocked. Lock it again, or change it on the Ledger.",
-	moneyIn: "Money in has no envelope.",
+	moneyIn: "Money in can only go to a fund, on the Ledger.",
 	movement: "A money movement has no envelope.",
 	split: "It is split across envelopes. Change it on the Ledger.",
 	recurring: "A recurring item's line has no envelope on purpose.",

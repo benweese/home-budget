@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseIsoDate } from "@home-budget/core";
+import { INCOME_FUND_ONLY, parseIsoDate } from "@home-budget/core";
 import { demoNow } from "@home-budget/mocks";
 import { LEDGER_UNDONE_MESSAGE, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource, type MockDataSource } from "../src/data/mock-data-source.ts";
@@ -712,15 +712,35 @@ describe("the small rules behind adding and Undo", () => {
 		expect(ctrl.notice.value?.kind).toBe("undo-refused");
 	});
 
-	it("income sends no envelope even if one was picked after choosing it", async () => {
+	it("income takes a fund and nothing else: a budget envelope picked after choosing it is refused in words", async () => {
 		const { ctrl } = await ready();
 		ctrl.openAdd(d("2026-12-04"));
 		ctrl.setDirection("in");
 		ctrl.setEnvelope("eatingout");
 		fill(ctrl, "5.00", "Refund");
 		await ctrl.add();
+		expect(ctrl.errors.value).toEqual({ envelope: INCOME_FUND_ONLY });
+		expect(ctrl.notice.value?.kind).not.toBe("added");
+	});
+
+	it("income picked against a fund is added, and the fund stays picked when the direction changes to money in", async () => {
+		const { ctrl } = await ready();
+		ctrl.openAdd(d("2026-12-04"));
+		ctrl.setEnvelope("fester");
+		ctrl.setDirection("in");
+		expect(ctrl.envelopeId.value).toBe("fester");
+		fill(ctrl, "5.00", "From savings");
+		await ctrl.add();
 		expect(ctrl.errors.value).toEqual({});
 		expect(ctrl.notice.value?.kind).toBe("added");
+	});
+
+	it("choosing money in clears a budget envelope that was picked for the charge", async () => {
+		const { ctrl } = await ready();
+		ctrl.openAdd(d("2026-12-04"));
+		ctrl.setEnvelope("eatingout");
+		ctrl.setDirection("in");
+		expect(ctrl.envelopeId.value).toBe("");
 	});
 
 	it("Close does nothing while an add is out, so its outcome has somewhere to be said", async () => {

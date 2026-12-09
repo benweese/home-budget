@@ -67,10 +67,10 @@ export function envelopeFacts(scenario: EnvelopesScenario = "list"): EnvelopeFac
 					? {}
 					: {
 							fund: {
-								putInCents: summary.fund.putIn,
+								startCents: summary.fund.start,
 								spentCents: summary.fund.spent,
 								returnedCents: summary.fund.returned,
-								expectedCents: cadence.cents,
+								paidBackCents: summary.fund.paidBack,
 							},
 						}),
 			},

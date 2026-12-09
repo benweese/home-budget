@@ -132,7 +132,7 @@ describe("a holiday Thursday (Nov 26)", () => {
 			["Graveside Grocer", undefined],
 		]);
 		expect(friday.totals.outText).toBe("−$470.70");
-		expect(friday.end?.text).toBe("$2,440.85");
+		expect(friday.end?.text).toBe("$2,190.85");
 	});
 });
 
@@ -220,7 +220,7 @@ describe("an all-posted-and-confirmed day (Dec 1)", () => {
 			available: false,
 			reason: "Tue Dec 1 is posted and locked, so nothing can be added to it.",
 		});
-		expect(dec1.end?.text).toBe("$2,082.80");
+		expect(dec1.end?.text).toBe("$1,832.80");
 	});
 
 	it("isn't locked the next day, where a charge is Pending", () => {
@@ -238,7 +238,7 @@ describe("an over-spent envelope", () => {
 			["Shopping", "left", "$15.90 left"],
 			["Eating out", "left", "$29.00 left"],
 		]);
-		expect(v.envelopes.open.text).toBe("Open $694.90");
+		expect(v.envelopes.open.text).toBe("Open $444.90");
 		expect(v.envelopes.more.map((c) => c.name)).toEqual(["Gomez's train set", "Uncle Fester's gift"]);
 	});
 

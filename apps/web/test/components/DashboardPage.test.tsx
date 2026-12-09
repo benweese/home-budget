@@ -65,7 +65,7 @@ test("home: the title, the verdict, the tiles, the job-health line, Savings, the
 	await expect.element(page.getByText("Never below zero through Tue, Mar 2.")).toBeVisible();
 	const tiles = [...root.querySelectorAll(".dash-tile")].map((t) => t.textContent);
 	expect(tiles).toEqual([
-		"Checking today$5,447.50In the bank: $6,124.00",
+		"Checking today$5,447.50In the bank: $5,874.00",
 		"Scariest day$5,447.50Thu, Dec 3",
 		"Next payday  Fri, Dec 4$3,100.00".replace("  ", ""),
 		"MortgageLocked until Fri, Dec 4",

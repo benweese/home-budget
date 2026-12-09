@@ -7,6 +7,7 @@ import {
 	fundEntryAmount,
 	fundEntryNote,
 	fundMoneyCheck,
+	fundOwedWords,
 	fundSentence,
 	fundSettlement,
 	fundTally,
@@ -19,43 +20,78 @@ const d = parseIsoDate;
 const facts: FundMoneyFacts = { today: d("2026-12-10"), start: d("2026-12-01"), tallyCents: 14_500 };
 const input: FundMoneyInput = { amountText: "25", day: "2026-12-09", note: "Card from Uncle" };
 
-describe("fundTally and the settlement line (MR-135)", () => {
-	const figures = { putIn: 25_000, spent: 5_500, returned: 5_000 };
+describe("fundTally, what savings owes checking and the settlement line (MR-135)", () => {
+	// A $1,000.00 fund: $300.00 paid from checking, $150.00 paid back from savings.
+	const figures = { start: 100_000, spent: 30_000, returned: 0, paidBack: 15_000 };
 
-	it("is put in less spent less given back", () => {
-		expect(fundTally(figures)).toEqual({ ...figures, tally: 14_500 });
-		expect(fundTally({ putIn: 100, spent: 250, returned: 0 }).tally).toBe(-150);
+	it("the fund is its start less what was spent and given back; paid back never raises it", () => {
+		expect(fundTally(figures)).toEqual({ ...figures, tally: 70_000, owed: 15_000 });
+		expect(fundTally({ ...figures, paidBack: 0 }).tally).toBe(70_000);
+		expect(fundTally({ ...figures, paidBack: 999_999 }).tally).toBe(70_000);
+		expect(fundTally({ start: 100, spent: 250, returned: 0, paidBack: 0 }).tally).toBe(-150);
+		expect(fundTally({ start: 1_000, spent: 300, returned: 200, paidBack: 0 }).tally).toBe(500);
+	});
+
+	it("savings owes checking what was paid out, less what came back", () => {
+		expect(fundTally({ start: 100_000, spent: 30_000, returned: 0, paidBack: 0 }).owed).toBe(30_000);
+		expect(fundTally(figures).owed).toBe(15_000);
+		expect(fundTally({ ...figures, paidBack: 30_000 }).owed).toBe(0);
+		// More came back than went out: checking is ahead (a negative owed).
+		expect(fundTally({ ...figures, paidBack: 30_500 }).owed).toBe(-500);
+		// A check back is money out of checking too.
+		expect(fundTally({ start: 100_000, spent: 30_000, returned: 5_000, paidBack: 0 }).owed).toBe(35_000);
+	});
+
+	it("words what is owed, and when checking is ahead", () => {
+		expect(fundOwedWords(figures)).toBe("Owed to checking: $150.00.");
+		expect(fundOwedWords({ ...figures, paidBack: 30_000 })).toBe("Nothing owed to checking.");
+		expect(fundOwedWords({ ...figures, paidBack: 30_050 })).toBe("Checking is $0.50 ahead.");
+		expect(fundOwedWords({ start: 5, spent: 1, returned: 0, paidBack: 0 })).toBe("Owed to checking: $0.01.");
 	});
 
 	it("says nothing while the fund is still running", () => {
 		expect(fundSettlement(figures, false)).toEqual({ kind: "none", text: "" });
-		expect(fundSettlement({ putIn: 0, spent: 0, returned: 0 }, false)).toEqual({ kind: "none", text: "" });
+		expect(fundSettlement({ start: 0, spent: 0, returned: 0, paidBack: 0 }, false)).toEqual({
+			kind: "none",
+			text: "",
+		});
 	});
 
-	it("once it is over: check back what is left, ask for more when overspent, or nothing to settle", () => {
-		expect(fundSettlement(figures, true)).toEqual({ kind: "check-back", text: "Check back $145.00." });
-		expect(fundSettlement({ putIn: 10_000, spent: 12_550, returned: 0 }, true)).toEqual({
-			kind: "ask-more",
-			text: "Ask for $25.50 more.",
+	it("once it is over: move what is owed to checking, move any surplus back, or nothing to settle", () => {
+		expect(fundSettlement(figures, true)).toEqual({
+			kind: "to-checking",
+			text: "Move $150.00 from savings to checking.",
 		});
-		expect(fundSettlement({ putIn: 10_000, spent: 10_000, returned: 0 }, true)).toEqual({
+		expect(fundSettlement({ ...figures, paidBack: 30_000 }, true)).toEqual({
 			kind: "even",
 			text: "Nothing to settle.",
 		});
-		expect(fundSettlement({ putIn: 1, spent: 0, returned: 0 }, true).text).toBe("Check back $0.01.");
-		expect(fundSettlement({ putIn: 0, spent: 1, returned: 0 }, true).text).toBe("Ask for $0.01 more.");
+		expect(fundSettlement({ ...figures, paidBack: 31_000 }, true)).toEqual({
+			kind: "to-savings",
+			text: "Move $10.00 from checking to savings.",
+		});
+		expect(fundSettlement({ start: 0, spent: 1, returned: 0, paidBack: 0 }, true).text).toBe(
+			"Move $0.01 from savings to checking.",
+		);
+		expect(fundSettlement({ start: 0, spent: 1, returned: 0, paidBack: 2 }, true).text).toBe(
+			"Move $0.01 from checking to savings.",
+		);
 	});
 
 	it("says the tally in a sentence", () => {
-		expect(fundSentence(figures)).toBe("$250.00 in, $55.00 spent, $50.00 given back: $145.00 left.");
-		expect(fundSentence({ putIn: 100, spent: 250, returned: 0 })).toBe(
-			"$1.00 in, $2.50 spent, $0.00 given back: $1.50 over.",
+		expect(fundSentence(figures)).toBe(
+			"$1,000.00 to start, $300.00 spent, $0.00 given back: $700.00 left. Owed to checking: $150.00.",
+		);
+		expect(fundSentence({ start: 100, spent: 250, returned: 0, paidBack: 250 })).toBe(
+			"$1.00 to start, $2.50 spent, $0.00 given back: $1.50 over. Nothing owed to checking.",
 		);
 		// Exactly nothing left is "left", not "over".
-		expect(fundSentence({ putIn: 250, spent: 250, returned: 0 })).toBe(
-			"$2.50 in, $2.50 spent, $0.00 given back: $0.00 left.",
+		expect(fundSentence({ start: 250, spent: 250, returned: 0, paidBack: 0 })).toBe(
+			"$2.50 to start, $2.50 spent, $0.00 given back: $0.00 left. Owed to checking: $2.50.",
 		);
-		expect(fundSentence({ putIn: 251, spent: 250, returned: 0 }).endsWith("$0.01 left.")).toBe(true);
+		expect(fundSentence({ start: 251, spent: 250, returned: 0, paidBack: 0 }).includes("$0.01 left.")).toBe(
+			true,
+		);
 	});
 });
 

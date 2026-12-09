@@ -87,17 +87,21 @@ export interface EnvelopeMove {
 	readonly madeOn: IsoDate;
 }
 
-/** What a fund holds, in three parts (MR-135): money put in, spent out of it, and given back. All whole cents, never negative. */
+/**
+ * What a fund holds, in four parts (MR-135): the amount it started with (it sits in savings, never in the Ledger's account),
+ * what was spent out of it, what was given back, and what has come back into checking against it. All whole cents, never negative.
+ */
 export interface FundFigures {
-	readonly putIn: number;
+	readonly start: number;
 	readonly spent: number;
 	readonly returned: number;
+	readonly paidBack: number;
 }
 
 /**
  * One envelope's numbers for one period. `budget` and `left` are undefined when no amount is in force.
- * A fund (MR-135) reads the same shape: `budget` is what was put in, `spent` everything that went out (spending and
- * what was given back), `left` the tally, and `fund` splits the two kinds of money out.
+ * A fund (MR-135) reads the same shape: `budget` is its starting amount, `spent` everything that went out (spending and
+ * what was given back), `left` the tally, and `fund` splits the money out from the money paid back.
  */
 export interface EnvelopeSummary {
 	readonly envelopeId: string;
@@ -345,9 +349,9 @@ export function envelopeSummaryIn(
 
 /**
  * What an entry counts as for one envelope: money spent (a charge), a refund of money spent (it comes off a custom
- * envelope's spent; a weekly envelope ignores it), money put into a fund, or money given back from it.
+ * envelope's spent; a weekly envelope ignores it), money paid back against a fund, or money given back from it.
  */
-export type EntryEffectKind = "spent" | "refund" | "putIn" | "returned";
+export type EntryEffectKind = "spent" | "refund" | "paidBack" | "returned";
 
 /** One entry's counted share of an envelope: its kind and the sum of the envelope's parts of it (positive cents). */
 export interface EntryEffect {
@@ -362,7 +366,7 @@ export interface EntryEffect {
  * is this envelope's).
  * - A budget envelope counts each entry on its {@link spendDay}: a charge is spent, a refund comes off a custom
  *   envelope's spent (and is ignored by a weekly one).
- * - A fund counts each entry on its own date from the fund's first day: money in is put in, money out is spent, or
+ * - A fund counts each entry on its own date from the fund's first day: money in is paid back, money out is spent, or
  *   returned when it is marked as a return (MR-135).
  */
 export function entryEffect(
@@ -389,7 +393,7 @@ export function entryEffect(
 	if (!found) return undefined;
 	if (fund) {
 		return {
-			kind: entry.amountCents > 0 ? "putIn" : entry.fundReturn === true ? "returned" : "spent",
+			kind: entry.amountCents > 0 ? "paidBack" : entry.fundReturn === true ? "returned" : "spent",
 			cents,
 		};
 	}
@@ -433,12 +437,11 @@ function summarise(
 }
 
 /**
- * A fund's numbers (MR-135): the tally is money in, less what was spent, less what was returned. Money in is any entry that
- * brings money into the household with a part for the fund (a deposit typed by hand, or a refund of something the fund paid
- * for); money out with a part is spent, or returned when it is marked as a return. Entries count from the fund's first day up
- * to `today`, late ones included. A reimbursement from savings is a money movement with no envelope, so it never reaches the
- * fund: it is internal and leaves the tally as it is. The fund draws nothing from cash flow by itself: the cash is in the
- * account, and the forecast holds back what the fund still has (MR-054).
+ * A fund's numbers (MR-135). The fund's money sits in savings, so it is never in the Ledger: it is the amount the fund started
+ * with (the form's Total). Money out with a part for the fund is paid from checking: it is spent (or returned, when marked as a
+ * return) and comes off the fund. Money in with a part for the fund is checking being paid back from savings: it never raises
+ * the fund, it only brings down what checking is owed. Entries count from the fund's first day up to `today`, late ones
+ * included. A transfer from savings with no part for the fund is a money movement: internal, it changes nothing here.
  */
 function summariseFund(
 	envelope: Envelope,
@@ -446,26 +449,27 @@ function summariseFund(
 	today: IsoDate,
 	entries: readonly EnvelopeEntry[],
 ): EnvelopeSummary {
-	let putIn = 0;
+	const start = envelope.cadence.kind === "custom" ? envelope.cadence.cents : 0;
+	let paidBack = 0;
 	let spent = 0;
 	let returned = 0;
 	for (const entry of entries) {
 		const effect = entryEffect(envelope, period, today, entry);
 		if (effect === undefined) continue;
-		if (effect.kind === "putIn") putIn += effect.cents;
+		if (effect.kind === "paidBack") paidBack += effect.cents;
 		else if (effect.kind === "returned") returned += effect.cents;
 		else spent += effect.cents;
 	}
-	const left = putIn - spent - returned;
+	const left = start - spent - returned;
 	return {
 		envelopeId: envelope.id,
 		period,
-		budget: putIn,
+		budget: start,
 		spent: spent + returned,
 		moved: 0,
 		left,
 		over: left < 0,
-		fund: { putIn, spent, returned },
+		fund: { start, spent, returned, paidBack },
 	};
 }
 
@@ -482,6 +486,8 @@ export function reserveOpenThrough(period: EnvelopePeriod): IsoDate {
  * Open total reads it as is.
  */
 export function envelopeReserve(envelope: Envelope, summary: EnvelopeSummary, today: IsoDate): number {
+	// A fund's money sits in savings, not in the account the forecast reads: it holds nothing back (MR-135).
+	if (envelope.kind === "fund") return 0;
 	if (!isOpenOn(envelope, today) || summary.budget === undefined) return 0;
 	if (compareDates(today, summary.period.start) < 0) return summary.budget;
 	if (envelope.cadence.kind === "weekly" && compareDates(reserveOpenThrough(summary.period), today) < 0)
@@ -511,8 +517,7 @@ export function reserveHoldDay(
 
 /**
  * True when an open custom budget envelope should close by itself: nothing left. Reopening one at 0 left closes it again
- * unless its total is raised. A fund never closes by itself: at 0 it only means nothing has come in yet, or it is all spent,
- * and more can still be put in (MR-135).
+ * unless its total is raised. A fund never closes by itself: at 0 it is all spent, and its total can still be raised (MR-135).
  */
 export function shouldAutoClose(envelope: Envelope, summary: EnvelopeSummary): boolean {
 	return (

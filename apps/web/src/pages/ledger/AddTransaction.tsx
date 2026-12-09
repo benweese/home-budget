@@ -1,4 +1,5 @@
 import {
+	INCOME_ENVELOPE_HINT,
 	INCOME_NO_ENVELOPE,
 	type AddField,
 	type LedgerAddForm,
@@ -82,6 +83,8 @@ export function AddTransaction({
 	const envelopeBox = useRef<HTMLSelectElement>(null);
 	const noticeBox = useRef<HTMLDivElement>(null);
 	const income = ui.direction === "in";
+	// Money in takes only a fund; with no fund to pick the field stays off.
+	const incomeEnvelopeOn = form.directions.find((x) => x.value === "in")?.envelopeEnabled === true;
 	const invalid = ui.invalid;
 	useLayoutEffect(() => {
 		if (invalid === undefined) return;
@@ -148,13 +151,13 @@ export function AddTransaction({
 				</div>
 				<SelectField
 					label="Which envelope?"
-					value={income ? "" : ui.envelopeId}
-					options={income ? [{ value: "", label: "No envelope" }] : form.envelopeOptions}
+					value={ui.envelopeId}
+					options={income ? form.incomeEnvelopeOptions : form.envelopeOptions}
 					onChange={actions.setEnvelope}
-					{...(income ? { hint: INCOME_NO_ENVELOPE } : {})}
+					{...(income ? { hint: incomeEnvelopeOn ? INCOME_ENVELOPE_HINT : INCOME_NO_ENVELOPE } : {})}
 					error={ui.errors.envelope}
 					selectRef={envelopeBox}
-					disabled={income}
+					disabled={income && !incomeEnvelopeOn}
 				/>
 				<CheckboxField
 					label={form.private.label}

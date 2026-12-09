@@ -16,8 +16,8 @@ import { call, refused, seedApi, sql, NOW, type Who } from "./helpers.ts";
 
 seedApi();
 
-// The seed's "today" is Thu 2026-12-03. Uncle Fester's gift is a fund (Oct 30 to Jan 31, expecting $250.00, Morticia's, shared)
-// and the seed holds one $250.00 deposit in it. The train set is Gomez's private budget. Money here is MR-135 (a fund's tally) and MR-136 (archived).
+// The seed's "today" is Thu 2026-12-03. Uncle Fester's gift is a fund (Oct 30 to Jan 31, starting with $250.00 in savings, Morticia's,
+// shared) and the seed holds nothing tagged to it. The train set is Gomez's private budget. Money here is MR-135 (a fund's tally) and MR-136 (archived).
 let made = 0;
 const requestId = (): string => `fund-request-${String(++made).padStart(4, "0")}`;
 const rows = async (query: string): Promise<Record<string, unknown>[]> =>
@@ -55,7 +55,7 @@ const charge = (as: Who, envelopeId: string, amountCents: number, note: string) 
 	});
 
 describe("putting money into a fund and giving some back (MR-135)", () => {
-	test("a deposit is a typed money-in entry tagged to the fund, and the tally shows it", async () => {
+	test("money back from savings is a typed money-in entry tagged to the fund: it pays checking back and never raises the fund", async () => {
 		const rid = requestId();
 		const res = await fundMoney("morticia", "fester", {
 			requestId: rid,
@@ -97,10 +97,10 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 		expect(String(audit.at(0)?.["after"])).not.toMatch(/25000|Uncle/);
 		const row = await fester("gomez");
 		expect(row).toMatchObject({
-			amountCents: 50_000,
+			amountCents: 25_000,
 			spentCents: 0,
-			leftCents: 50_000,
-			fund: { putInCents: 50_000, spentCents: 0, returnedCents: 0, expectedCents: 25_000 },
+			leftCents: 25_000,
+			fund: { startCents: 25_000, spentCents: 0, returnedCents: 0, paidBackCents: 25_000 },
 		});
 	});
 
@@ -116,12 +116,12 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 		expect(back.kind).toBe("recorded");
 		const before = await fester("gomez");
 		expect(before.fund).toEqual({
-			putInCents: 50_000,
+			startCents: 25_000,
 			spentCents: 6_400,
 			returnedCents: 5_000,
-			expectedCents: 25_000,
+			paidBackCents: 25_000,
 		});
-		expect(before).toMatchObject({ amountCents: 50_000, spentCents: 11_400, leftCents: 38_600 });
+		expect(before).toMatchObject({ amountCents: 25_000, spentCents: 11_400, leftCents: 13_600 });
 		const returned = await rows(
 			`SELECT amount_cents, fund_return, note FROM entries WHERE id = 'fund-${back.kind === "recorded" ? back.entryId.slice(5) : ""}'`,
 		);
@@ -146,14 +146,14 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 
 	test("a check back can't be more than the fund holds, and nothing is written", async () => {
 		const lines = await rows("SELECT COUNT(*) AS n FROM entries");
-		const result = await money("gomez", "fester", { kind: "return", cents: 38_601 });
+		const result = await money("gomez", "fester", { kind: "return", cents: 13_601 });
 		expect(result).toEqual({
 			kind: "refused",
-			errors: { amount: "The fund holds only $386.00. Give back that much or less." },
+			errors: { amount: "The fund holds only $136.00. Give back that much or less." },
 			first: "amount",
 		});
 		expect(await rows("SELECT COUNT(*) AS n FROM entries")).toEqual(lines);
-		expect((await money("gomez", "fester", { kind: "return", cents: 38_600 })).kind).toBe("recorded");
+		expect((await money("gomez", "fester", { kind: "return", cents: 13_600 })).kind).toBe("recorded");
 		expect((await fester("gomez")).leftCents).toBe(0);
 	});
 
@@ -221,13 +221,67 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 		const other = await money("gomez", saved.id, { cents: 3_000 });
 		expect(other).toEqual({ kind: "blocked", message: "Only Morticia can change a private envelope." });
 		// Gomez reads her fund as a private envelope: its numbers, no name, no tag, no fund breakdown, and its note masked.
-		const hidden = (await snapshot("gomez")).envelopes.find((e) => e.hidden && e.amountCents === 3_000);
-		expect(hidden).toMatchObject({ name: null, tag: null, kind: null, fund: null, leftCents: 3_000 });
+		const hidden = (await snapshot("gomez")).envelopes.find((e) => e.hidden && e.amountCents === 10_000);
+		expect(hidden).toMatchObject({ name: null, tag: null, kind: null, fund: null, leftCents: 10_000 });
 		const entries = await (await call("/api/entries?from=2026-12-01&to=2026-12-31", { as: "gomez" })).text();
 		expect(entries).not.toMatch(/secretgift|Secret gift/);
 		expect(entries).toContain("From the aunts #private");
 		const hiddenId = hidden?.id ?? "";
 		expect((await money("gomez", hiddenId, {})).kind).toBe("gone");
+	});
+});
+
+describe("money in tagged to a fund pays checking back (MR-135)", () => {
+	const add = (as: Who, body: object) =>
+		call("/api/ledger/transactions", {
+			as,
+			method: "POST",
+			body: {
+				requestId: requestId(),
+				direction: "in",
+				amountText: "150.00",
+				note: "From savings",
+				date: "2026-12-03",
+				private: false,
+				...body,
+			},
+		});
+
+	test("an income line picked against the fund is written with a positive part, and only the paid-back figure moves", async () => {
+		const before = await fester("gomez");
+		const res = await add("gomez", { envelopeId: "fester" });
+		expect(res.status).toBe(200);
+		const body: { ok: boolean; entryId?: string } = await res.json();
+		expect(body.ok, JSON.stringify(body)).toBe(true);
+		expect(
+			await rows(`SELECT envelope_id, cents FROM entry_parts WHERE entry_id = '${body.entryId ?? ""}'`),
+		).toEqual([{ envelope_id: "fester", cents: 15_000 }]);
+		const after = await fester("gomez");
+		expect(after.leftCents).toBe(before.leftCents);
+		expect(after.amountCents).toBe(before.amountCents);
+		expect(after.fund?.paidBackCents).toBe((before.fund?.paidBackCents ?? 0) + 15_000);
+		expect(after.fund?.spentCents).toBe(before.fund?.spentCents);
+	});
+
+	test("the fund's #tag in the note of money in counts the same", async () => {
+		const before = await fester("gomez");
+		const res = await add("gomez", { note: "More from savings #fester" });
+		const body: { ok: boolean; entryId?: string } = await res.json();
+		expect(body.ok, JSON.stringify(body)).toBe(true);
+		expect(
+			await rows(`SELECT envelope_id, cents FROM entry_parts WHERE entry_id = '${body.entryId ?? ""}'`),
+		).toEqual([{ envelope_id: "fester", cents: 15_000 }]);
+		expect((await fester("gomez")).fund?.paidBackCents).toBe((before.fund?.paidBackCents ?? 0) + 15_000);
+	});
+
+	test("a budget envelope on money in is refused, and nothing is written", async () => {
+		const lines = await rows("SELECT COUNT(*) AS n FROM entries");
+		const res = await add("gomez", { envelopeId: "groceries" });
+		expect(await res.json()).toMatchObject({
+			ok: false,
+			problems: [{ field: "envelope", message: "Only a fund takes money in. Pick a fund, or No envelope." }],
+		});
+		expect(await rows("SELECT COUNT(*) AS n FROM entries")).toEqual(lines);
 	});
 });
 

@@ -171,32 +171,45 @@ test("another person's private envelope: totals only, no lines, and who made it"
 	expect(page.getByRole("heading", { level: 2, name: "Counted" }).elements()).toHaveLength(0);
 });
 
-test("a fund: put in as money in, with no sign; spent and given back as money out", async () => {
+test("a fund: paid back as money in, with no sign; spent and given back as money out", async () => {
 	const snapshot = withLine(
-		ledgerSnapshot("gomez"),
+		withLine(
+			ledgerSnapshot("gomez"),
+			{
+				id: "f-spend",
+				date: d("2026-11-20"),
+				amountCents: -6_400,
+				status: "posted",
+				note: "Fund gift",
+				parts: [{ envelopeId: "fester", cents: 6_400 }],
+			},
+			{ ownerId: "gomez" },
+		),
 		{
-			id: "f-spend",
-			date: d("2026-11-20"),
-			amountCents: -6_400,
+			id: "f-back",
+			date: d("2026-11-21"),
+			amountCents: 10_000,
 			status: "posted",
-			note: "Fund gift",
-			parts: [{ envelopeId: "fester", cents: 6_400 }],
+			note: "Fund paid back",
+			parts: [{ envelopeId: "fester", cents: 10_000 }],
 		},
 		{ ownerId: "gomez" },
 	);
 	const root = body(snapshot, "fester");
 	await expect.element(page.getByRole("heading", { level: 2, name: "Money in and out" })).toBeVisible();
 	const text = rowsOf(root);
-	expect(text.some((row) => row.includes("Money in: $250.00") && row.includes("Put in"))).toBe(true);
+	expect(text.some((row) => row.includes("Money in: $100.00") && row.includes("Paid back"))).toBe(true);
 	expect(text.some((row) => row.includes(`Money out: ${MINUS}$64.00`))).toBe(true);
 	expect(root.querySelector(".envc-left")?.textContent.trim()).toBe("$186.00 left");
 	const figures = [...root.querySelectorAll(".envc-figure")].map((f) =>
 		f.textContent.replace(/\s+/g, " ").trim(),
 	);
 	expect(figures.map((f) => f.replace(/Money (in|out): /, ""))).toEqual([
-		"Put in$250.00",
+		"Started with$250.00",
 		`Spent${MINUS}$64.00`,
 		"Given back$0.00",
+		"Paid back$100.00",
+		"Checking is ahead by$36.00",
 	]);
 	expect(root.querySelector(".envc-week")).toBeNull();
 	expect(page.getByRole("button", { name: "Previous week" }).elements()).toHaveLength(0);
@@ -273,7 +286,21 @@ test("a Private line keeps its amount, day and owner but not its description", (
 // Money display: the sign carries the meaning, the colour is the second signal
 
 test("money out is red with a real minus sign; money in is green with none", () => {
-	const fund = body(ledgerSnapshot("gomez"), "fester");
+	const fund = body(
+		withLine(
+			ledgerSnapshot("gomez"),
+			{
+				id: "f-back",
+				date: d("2026-11-21"),
+				amountCents: 25_000,
+				status: "posted",
+				note: "Fund paid back",
+				parts: [{ envelopeId: "fester", cents: 25_000 }],
+			},
+			{ ownerId: "gomez" },
+		),
+		"fester",
+	);
 	const inAmount = fund.querySelector(".envc-line .envc-money--in");
 	expect(inAmount?.textContent).toContain("$250.00");
 	expect(inAmount?.textContent).not.toMatch(/[+−-]/);

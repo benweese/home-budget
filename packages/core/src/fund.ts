@@ -1,12 +1,12 @@
 /**
- * Fund envelopes (MR-135): money someone else gave the household for a purpose (a gift fund, a relative's holiday money). A fund
- * is shown as a tally: **put in, less spent, less given back**. Everyone sees a fund unless it is private. Deposits are typed in
- * by hand (a money-in entry tagged to the fund) and so is a "check back" (money out tagged to the fund and marked as a return);
- * spending is any ordinary charge tagged to it. A reimbursement from savings is a money movement with no envelope, so it is
- * internal and never changes the tally.
+ * Fund envelopes (MR-135): money held in savings for a purpose (a gift fund, a relative's holiday money, a baby fund). A fund starts
+ * with an amount that lives in savings, so it is on the envelope and never in the Ledger's account. Charges tagged to the fund
+ * are paid from checking: each comes off what the fund has left and adds to what savings owes checking. Money in tagged to the
+ * fund is that debt being paid back from savings: it brings the owed amount down and never raises the fund. A "check back" is money
+ * out marked as a return, so it also comes off the fund. Everyone sees a fund unless it is private.
  *
- * The numbers themselves come from `envelopeSummary` (`envelopes.ts`). This file words the tally, says when the settlement line
- * shows ("Check back $X." / "Ask for $X more."), and checks the two forms that put money in or give it back. Pure: nothing here
+ * The numbers themselves come from `envelopeSummary` (`envelopes.ts`). This file words them, says when the settlement line shows
+ * ("Move $X from savings to checking."), and checks the two forms that pay checking back or give money back. Pure: nothing here
  * reads or writes a database, and the Worker runs the same checks again on its own rows.
  */
 
@@ -21,43 +21,56 @@ export const FUND_MAX_CENTS = 100_000_000;
 /** The longest note on a deposit or a check back. */
 export const FUND_MAX_NOTE = 80;
 /** The note a deposit or a check back gets when none is typed. */
-export const FUND_DEFAULT_NOTE = { deposit: "Fund deposit", return: "Fund check back" } as const;
+export const FUND_DEFAULT_NOTE = { deposit: "Back from savings", return: "Fund check back" } as const;
 
 export type FundMoneyKind = "deposit" | "return";
 
-/** What a fund's row shows: its three parts and the tally, as cents. */
+/** What a fund's row shows: its four parts, what is left and what savings owes checking, as cents. */
 export interface FundTally extends FundFigures {
-	/** Put in, less spent, less given back. Under 0 when more was spent than came in. */
+	/** Start, less spent, less given back. Under 0 when more was spent than the fund started with. */
 	readonly tally: number;
+	/**
+	 * What savings owes checking: spent and given back (paid from checking), less what has come back. Under 0 when more came back
+	 * than was paid out (checking is ahead).
+	 */
+	readonly owed: number;
 }
 
 /** The tally of a fund's figures. */
 export const fundTally = (figures: FundFigures): FundTally => ({
 	...figures,
-	tally: figures.putIn - figures.spent - figures.returned,
+	tally: figures.start - figures.spent - figures.returned,
+	owed: figures.spent + figures.returned - figures.paidBack,
 });
 
+/** What savings owes checking, in words: "Owed to checking: $150.00.", "Checking is $50.00 ahead." or "Nothing owed to checking." */
+export function fundOwedWords(figures: FundFigures): string {
+	const { owed } = fundTally(figures);
+	if (owed > 0) return `Owed to checking: ${formatMoney(owed)}.`;
+	if (owed < 0) return `Checking is ${formatMoney(-owed)} ahead.`;
+	return "Nothing owed to checking.";
+}
+
 /**
- * The settlement line, once the fund is over (its last day has passed, or it is closed): what is left goes back to the giver
- * ("Check back $X."), or more is needed when the fund was overspent ("Ask for $X more."). Before then, and when the tally is
- * exactly 0, it says nothing is due, or nothing at all while the fund is still running.
+ * The settlement line, once the fund is over (its last day has passed, or it is closed): the money to move so checking and
+ * savings are even again. Before then it says nothing.
  */
 export function fundSettlement(
 	figures: FundFigures,
 	over: boolean,
-): { readonly kind: "none" | "check-back" | "ask-more" | "even"; readonly text: string } {
+): { readonly kind: "none" | "to-checking" | "to-savings" | "even"; readonly text: string } {
 	if (!over) return { kind: "none", text: "" };
-	const { tally } = fundTally(figures);
-	if (tally > 0) return { kind: "check-back", text: `Check back ${formatMoney(tally)}.` };
-	if (tally < 0) return { kind: "ask-more", text: `Ask for ${formatMoney(-tally)} more.` };
+	const { owed } = fundTally(figures);
+	if (owed > 0) return { kind: "to-checking", text: `Move ${formatMoney(owed)} from savings to checking.` };
+	if (owed < 0) return { kind: "to-savings", text: `Move ${formatMoney(-owed)} from checking to savings.` };
 	return { kind: "even", text: "Nothing to settle." };
 }
 
-/** The tally in a sentence: "$250.00 in, $90.00 spent, $0.00 given back: $160.00 left." */
+/** The tally in a sentence: "$1,000.00 to start, $300.00 spent, $0.00 given back: $700.00 left. Owed to checking: $150.00." */
 export function fundSentence(figures: FundFigures): string {
 	const { tally } = fundTally(figures);
 	const left = tally < 0 ? `${formatMoney(-tally)} over` : `${formatMoney(tally)} left`;
-	return `${formatMoney(figures.putIn)} in, ${formatMoney(figures.spent)} spent, ${formatMoney(figures.returned)} given back: ${left}.`;
+	return `${formatMoney(figures.start)} to start, ${formatMoney(figures.spent)} spent, ${formatMoney(figures.returned)} given back: ${left}. ${fundOwedWords(figures)}`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

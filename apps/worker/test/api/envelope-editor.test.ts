@@ -96,7 +96,7 @@ describe("GET /api/envelope-editor", () => {
 			amountCents: 25_000,
 			spentCents: 0,
 			leftCents: 25_000,
-			fund: { putInCents: 25_000, spentCents: 0, returnedCents: 0, expectedCents: 25_000 },
+			fund: { startCents: 25_000, spentCents: 0, returnedCents: 0, paidBackCents: 0 },
 			mine: false,
 			madeBy: "Morticia",
 			private: false,

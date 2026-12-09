@@ -63,14 +63,16 @@ describe("Partner's home", () => {
 		expect(JSON.stringify(snap)).not.toMatch(/trains|train set/);
 	});
 
-	it("has the Open total of what the cards show, the same for both people (golden: $127.60 + $58.00 + $48.50 + $271.00 + $250.00)", () => {
-		expect(home.envelopes).toMatchObject({ openCents: 75_510, openText: "$755.10" });
+	it("has the Open total of what the cards show, the same for both people (golden: $127.60 + $58.00 + $48.50 + $271.00)", () => {
+		expect(home.envelopes).toMatchObject({ openCents: 50_510, openText: "$505.10" });
 		expect(partnerHome(partnerSnapshot("gomez"), demoNow).envelopes).toMatchObject({
-			openCents: 75_510,
-			openText: "$755.10",
+			openCents: 50_510,
+			openText: "$505.10",
 		});
-		// It is exactly the sum of what the cards say is left.
-		const cards = [...home.envelopes.cards, ...home.envelopes.more];
+		// It is exactly the sum of what the cards say is left, less a fund: its money is in savings, so nothing of it is held back.
+		const cards = [...home.envelopes.cards, ...home.envelopes.more].filter(
+			(c) => c.name !== "Uncle Fester's gift",
+		);
 		expect(cards.reduce((sum, c) => sum + (c.leftCents ?? 0), 0)).toBe(home.envelopes.openCents);
 	});
 
@@ -313,9 +315,11 @@ describe("the spend check, one worked example per answer", () => {
 		expect(a.add?.entry.status).toBe("charged");
 	});
 
-	it("a custom envelope with room covers it, and its own days only", () => {
+	it("a fund holds nothing back, so the whole purchase goes through cash flow; its own days only", () => {
 		const a = check(snap, request({ amountCents: 5_000, envelopeId: "fester", note: "card" }));
-		expect(a.reason).toBe("Uncle Fester's gift: $200.00 left after this.");
+		expect(a.reason).toBe(
+			"Lowest it gets is $5,397.50 on Thu, Dec 3, checked through Tue, Dec 15. Uncle Fester's gift: $200.00 left after this.",
+		);
 		const bad = partnerCheck(
 			snap,
 			request({ amountCents: 5_000, envelopeId: "fester", date: "2027-02-10" }),

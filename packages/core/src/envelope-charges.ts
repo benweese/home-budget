@@ -55,7 +55,13 @@ const STATUS_WORD: Readonly<Record<EntryStatus, string>> = {
 };
 
 const kindWord = (kind: EntryEffectKind): string =>
-	kind === "spent" ? "Spent" : kind === "refund" ? "Refund" : kind === "putIn" ? "Put in" : "Given back";
+	kind === "spent"
+		? "Spent"
+		: kind === "refund"
+			? "Refund"
+			: kind === "paidBack"
+				? "Paid back"
+				: "Given back";
 
 /** "Tue Dec 1": a day in a line (no comma, as the Ledger writes it). */
 const day = (date: IsoDate): string => formatDay(date).replace(",", "");
@@ -80,7 +86,7 @@ export interface EnvelopeChargeLine {
 	readonly status: EntryStatus;
 	/** Planned, Charged, Pending or Posted. */
 	readonly statusWord: string;
-	/** Spent, Refund, Put in or Given back. */
+	/** Spent, Refund, Paid back or Given back. */
 	readonly kind: EntryEffectKind;
 	readonly kindWord: string;
 	/** Who it belongs to; none for the household. */
@@ -251,7 +257,7 @@ export function envelopeCharges(
 		emptyText: foreign
 			? ""
 			: fund
-				? "Nothing has been put into or taken out of this fund yet."
+				? "Nothing has been paid out of or back into this fund yet."
 				: weekly
 					? `Nothing is counted against ${envelope.name} in this week.`
 					: `Nothing is counted against ${envelope.name} yet.`,
@@ -285,15 +291,24 @@ function heldBack(
 
 function figuresOf(summary: EnvelopeSummary, fund: boolean): readonly EnvelopeChargeFigure[] {
 	if (summary.fund !== undefined && fund) {
-		const { putIn, spent, returned } = summary.fund;
+		const { start, spent, returned, paidBack } = summary.fund;
+		const owed = spent + returned - paidBack;
 		return [
-			{ label: "Put in", text: formatMoney(putIn), ...(putIn > 0 ? { flow: "in" as const } : {}) },
+			{ label: "Started with", text: formatMoney(start) },
 			{ label: "Spent", text: moneyWithSign(-spent), ...(spent > 0 ? { flow: "out" as const } : {}) },
 			{
 				label: "Given back",
 				text: moneyWithSign(-returned),
 				...(returned > 0 ? { flow: "out" as const } : {}),
 			},
+			{ label: "Paid back", text: formatMoney(paidBack), ...(paidBack > 0 ? { flow: "in" as const } : {}) },
+			owed < 0
+				? { label: "Checking is ahead by", text: formatMoney(-owed), flow: "in" as const }
+				: {
+						label: "Owed to checking",
+						text: moneyWithSign(-owed),
+						...(owed > 0 ? { flow: "out" as const } : {}),
+					},
 		];
 	}
 	const figures: EnvelopeChargeFigure[] = [];
@@ -355,7 +370,15 @@ function lineOf(
 	const fund = envelope.cadence.kind === "custom" && envelope.kind === "fund";
 	const kind: EntryEffectKind =
 		counted ??
-		(fund ? (out ? (entry.fundReturn === true ? "returned" : "spent") : "putIn") : out ? "spent" : "refund");
+		(fund
+			? out
+				? entry.fundReturn === true
+					? "returned"
+					: "spent"
+				: "paidBack"
+			: out
+				? "spent"
+				: "refund");
 	const owner =
 		facts.ownerId === undefined || facts.ownerId === HOUSEHOLD
 			? undefined

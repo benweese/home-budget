@@ -77,7 +77,7 @@ test("on a phone Partner's envelopes start open (they are her main answer), and 
 	expect(root.querySelector(".spend-env-open")).toBeNull();
 	await toggle.click();
 	await expect.element(page.getByText("$127.60 left")).not.toBeVisible();
-	await expect.element(page.getByText(/^Open \$755\.10 held back/)).toBeVisible();
+	await expect.element(page.getByText(/^Open \$505\.10 held back/)).toBeVisible();
 });
 
 test("on a wide screen Partner's envelopes have no toggle at all", async () => {

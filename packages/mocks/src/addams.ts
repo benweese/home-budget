@@ -278,13 +278,14 @@ export const entries: readonly MockEntry[] = [
 		parts: [],
 	},
 	{
-		// Uncle Fester's gift fund: his $250.00, typed in by hand and tagged to the fund (MR-135). It is already in the bank balance.
+		// A transfer from savings with no envelope: a money movement, internal to the fund (MR-135). Uncle Fester's gift fund starts
+		// with $250.00 that sits in savings, so the fund itself is never in the Ledger.
 		date: d("2026-10-30"),
 		amountCents: 25_000,
-		note: "Fund deposit #fester",
+		note: "Transfer from savings",
 		owner: HOUSEHOLD,
 		status: "posted",
-		parts: [{ envelopeId: "fester", cents: 25_000 }],
+		parts: [],
 	},
 ];
 

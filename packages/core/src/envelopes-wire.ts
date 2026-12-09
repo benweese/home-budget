@@ -28,10 +28,10 @@ const kindSchema: z.ZodType<EditorKind> = z.enum(["budget", "fund"]);
 const nullable = <T extends z.ZodType>(schema: T) => z.union([schema, z.null()]);
 
 const fundFactsSchema: z.ZodType<FundFacts> = z.object({
-	putInCents: z.number().int(),
+	startCents: z.number().int(),
 	spentCents: z.number().int(),
 	returnedCents: z.number().int(),
-	expectedCents: z.number().int(),
+	paidBackCents: z.number().int(),
 });
 
 const recordSchema: z.ZodType<EnvelopeRecord> = z.object({

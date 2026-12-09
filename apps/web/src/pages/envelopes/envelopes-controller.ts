@@ -37,7 +37,7 @@ export type Editing = { readonly kind: "new" } | { readonly kind: "edit"; readon
 
 export type FormErrors = Readonly<Partial<Record<EnvelopeFormField, string>>>;
 
-/** The "Add money" or "Give money back" form is open on the fund `id`. */
+/** The "Money back from savings" or "Give money back" form is open on the fund `id`. */
 export interface MoneyForm {
 	readonly id: string;
 	readonly kind: FundMoneyKind;

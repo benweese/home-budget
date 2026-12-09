@@ -247,6 +247,7 @@ export {
 	fundEntryAmount,
 	fundEntryNote,
 	fundMoneyCheck,
+	fundOwedWords,
 	fundSentence,
 	fundSettlement,
 	fundTally,
@@ -550,6 +551,8 @@ export {
 	addDraft,
 	ADMIN_FALLBACK_NAME,
 	MOVE_STALE,
+	INCOME_FUND_ONLY,
+	incomeEnvelopeOptions,
 	NOTE_REQUIRED,
 	partnerAdd,
 	partnerCheck,
@@ -872,6 +875,7 @@ export {
 	type LedgerView,
 } from "./ledger-view.ts";
 export {
+	INCOME_ENVELOPE_HINT,
 	INCOME_NO_ENVELOPE,
 	ledgerAddCheck,
 	ledgerAddForm,

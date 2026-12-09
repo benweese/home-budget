@@ -202,12 +202,12 @@ export function envelopeChargesStates(): readonly ChargesState[] {
 			),
 		},
 		{
-			title: "A fund (put in, spent, given back)",
+			title: "A fund (spent, paid back, given back)",
 			node: viewOf(
 				snapshotOf(
 					[fund],
 					[
-						line("2026-11-02", -30_000, "fund", "Sample gift in"),
+						line("2026-11-02", -30_000, "fund", "Sample paid back"),
 						line("2026-11-20", 8_000, "fund", "Sample presents"),
 						line("2026-11-25", 2_000, "fund", "Sample check back", { fundReturn: true }),
 					],
