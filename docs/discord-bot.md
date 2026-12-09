@@ -163,7 +163,7 @@ household in your local database (after `npm run db:reset:local -w @home-budget/
 - **One server only.** The app answers only the server whose ID you give it. Another server, or a direct message to the bot,
   gets one short line ("This bot only works in the household's server.") and no data.
 - **Anyone in that server can ask.** The server is private (only you and your partner), so the app does not try to tell you
-  apart. Every question is asked as "the household", with the **Member's view**: private envelopes stay hidden, and nothing
+  apart. Every question is asked as "the household", with the **Member's view**: a private envelope shows only as "Private" (amounts, never its name), and nothing
   admin-only (the trust account, job health, Reconcile, Settings) is shown. A private envelope shows as "Private" with its
   amounts, the same as the app shows the other person, and never its name (so it can't be named or picked in Discord). If you ever invite a third
   person to the server, they can ask the same questions. Keep it private.
