@@ -767,10 +767,14 @@ function ListCard({ view, ui, table }: { view: EnvelopesPageView; ui: EnvelopesU
 				{W.listHeading}
 			</h2>
 			<ListCounts countText={view.countText} problemText={view.problemText} />
-			{!view.empty && (
-				<div class="env-add" data-env-focus="add">
-					<Button onPress={ui.onAdd}>{W.add}</Button>
-				</div>
+			{view.canChange ? (
+				!view.empty && (
+					<div class="env-add" data-env-focus="add">
+						<Button onPress={ui.onAdd}>{W.add}</Button>
+					</div>
+				)
+			) : (
+				<p class="env-muted">{W.viewOnlyNote}</p>
 			)}
 			{ui.stale && (
 				<Banner tone="caution" title={W.staleTitle}>
@@ -781,11 +785,11 @@ function ListCard({ view, ui, table }: { view: EnvelopesPageView; ui: EnvelopesU
 			{view.empty ? (
 				<EmptyState
 					title={W.emptyTitle}
-					{...(formOpen
+					{...(formOpen || !view.canChange
 						? {}
 						: { add: { label: W.add, onPress: ui.onAdd, attrs: { "data-env-focus": "add" } } })}
 				>
-					{W.emptyBody}
+					{view.canChange ? W.emptyBody : W.emptyBodyMember}
 				</EmptyState>
 			) : (
 				<>
@@ -983,11 +987,11 @@ export function EnvelopesBody({ ctrl }: { ctrl: EnvelopesController }) {
 }
 
 /**
- * Envelopes: the list of custom and fund envelopes, with a form to make or change one, and Close and Reopen. Both the admin and
- * the member use it. Another person's private envelope shows only its amount, spent and left.
+ * Envelopes: the list of custom and fund envelopes. Everyone reads it and follows "See the charges"; only the admin has the form
+ * to make or change one, and Close and Reopen (MR-132). Another person's private envelope shows only its amount, spent and left.
  */
-export function EnvelopesPage({ source }: { role: Role; source: DataSource }) {
-	const [ctrl] = useState(() => createEnvelopesController(source));
+export function EnvelopesPage({ role, source }: { role: Role; source: DataSource }) {
+	const [ctrl] = useState(() => createEnvelopesController(source, role));
 	useEffect(() => {
 		void ctrl.start();
 	}, [ctrl]);

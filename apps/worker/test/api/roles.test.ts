@@ -94,6 +94,20 @@ describe("the refusals the plan names, one by one", () => {
 		expect((await member("GET", "/api/reconcile?run=run-001")).status).toBe(403);
 	});
 
+	test("changing an envelope: the page's data is open to a Member, every write is refused", async () => {
+		expect((await call("/api/envelope-editor", { as: "morticia" })).status).toBe(200);
+		for (const path of [
+			"/api/envelope-editor",
+			"/api/envelope-editor/fester/close",
+			"/api/envelope-editor/fester/reopen",
+			"/api/envelope-editor/fester/fund-money",
+		]) {
+			const answer = await member("POST", path);
+			expect(answer.status, path).toBe(403);
+			expect(answer.message).toBe("Only an Admin can change the envelopes.");
+		}
+	});
+
 	test("the recurring, alias, card and money-movement editors", async () => {
 		for (const path of ["/api/recurring", "/api/aliases", "/api/cards", "/api/money-movements"]) {
 			expect((await member("GET", path)).status, `GET ${path}`).toBe(403);
@@ -174,10 +188,6 @@ describe("routes any signed-in person may call", () => {
 			"POST /api/account/cards/remove",
 			"POST /api/entries",
 			"POST /api/entries/:id/undo",
-			"POST /api/envelope-editor",
-			"POST /api/envelope-editor/:id/close",
-			"POST /api/envelope-editor/:id/fund-money",
-			"POST /api/envelope-editor/:id/reopen",
 			"POST /api/envelope-moves",
 			"POST /api/ledger/days/:date/order",
 			"POST /api/ledger/transactions",

@@ -25,7 +25,7 @@ import {
 	type FundMoneyKind,
 } from "@home-budget/core";
 import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
-import { DataSourceError, type DataSource } from "../../data/data-source.ts";
+import { DataSourceError, type DataSource, type Role } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { ENVELOPES_WORDS as W } from "./envelopes-words.ts";
 
@@ -69,7 +69,16 @@ export interface FocusTarget {
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
-export function createEnvelopesController(source: DataSource, makeRequestId: () => string = newRequestId) {
+/**
+ * `role` is who is looking: only the admin changes envelopes (MR-132), so for a member every press that would open a form or
+ * send a write does nothing (the Worker refuses it too, with a 403), and core's page has no button to press.
+ */
+export function createEnvelopesController(
+	source: DataSource,
+	role: Role,
+	makeRequestId: () => string = newRequestId,
+) {
+	const mayChange = role === "admin";
 	const load = signal<LoadState>({ kind: "loading" });
 	const editing = signal<Editing | undefined>(undefined);
 	const form = signal<EnvelopeFormInput | undefined>(undefined);
@@ -106,7 +115,7 @@ export function createEnvelopesController(source: DataSource, makeRequestId: () 
 		const snapshot = snapshotOf();
 		if (snapshot === undefined) return undefined;
 		if (pageMemo?.snapshot === snapshot) return pageMemo.page;
-		const built = envelopesPage(snapshot);
+		const built = envelopesPage(snapshot, role);
 		pageMemo = { snapshot, page: built };
 		return built;
 	};
@@ -196,7 +205,7 @@ export function createEnvelopesController(source: DataSource, makeRequestId: () 
 
 	const openAdd = (): void => {
 		const snapshot = snapshotOf();
-		if (snapshot === undefined || inFlight()) return;
+		if (!mayChange || snapshot === undefined || inFlight()) return;
 		batch(() => {
 			editing.value = { kind: "new" };
 			form.value = blankEnvelopeForm(snapshot.today);
@@ -211,7 +220,7 @@ export function createEnvelopesController(source: DataSource, makeRequestId: () 
 
 	const openEdit = (id: string): void => {
 		const row = snapshotOf()?.envelopes.find((e) => e.id === id);
-		if (row === undefined || row.hidden || inFlight()) return;
+		if (!mayChange || row === undefined || row.hidden || inFlight()) return;
 		batch(() => {
 			editing.value = { kind: "edit", id };
 			form.value = formFromRecord(row);
@@ -287,7 +296,8 @@ export function createEnvelopesController(source: DataSource, makeRequestId: () 
 	const save = async (): Promise<void> => {
 		const mode = editing.value;
 		const checked = check();
-		if (mode === undefined || checked === undefined || saving.value || moneySaving.value) return;
+		if (!mayChange || mode === undefined || checked === undefined || saving.value || moneySaving.value)
+			return;
 		if (!checked.ok) {
 			batch(() => {
 				errors.value = checked.errors;
@@ -359,7 +369,7 @@ export function createEnvelopesController(source: DataSource, makeRequestId: () 
 
 	/** The first press asks; "Yes, close it" goes through. */
 	const askClose = (id: string): void => {
-		if (snapshotOf() === undefined || inFlight()) return;
+		if (!mayChange || snapshotOf() === undefined || inFlight()) return;
 		confirmingClose.value = id;
 		moveFocus(`keep:${id}`);
 	};
@@ -382,7 +392,15 @@ export function createEnvelopesController(source: DataSource, makeRequestId: () 
 	const openMoney = (id: string, kind: FundMoneyKind): void => {
 		const snapshot = snapshotOf();
 		const row = snapshot?.envelopes.find((e) => e.id === id);
-		if (snapshot === undefined || row === undefined || row.fund === null || row.hidden || inFlight()) return;
+		if (
+			!mayChange ||
+			snapshot === undefined ||
+			row === undefined ||
+			row.fund === null ||
+			row.hidden ||
+			inFlight()
+		)
+			return;
 		batch(() => {
 			moneyForm.value = { id, kind, input: blankFundMoneyForm(snapshot.today) };
 			moneyErrors.value = {};
@@ -424,7 +442,7 @@ export function createEnvelopesController(source: DataSource, makeRequestId: () 
 		const open = moneyForm.value;
 		const snapshot = snapshotOf();
 		const row = moneyTarget();
-		if (open === undefined || snapshot === undefined || row === undefined || inFlight()) return;
+		if (!mayChange || open === undefined || snapshot === undefined || row === undefined || inFlight()) return;
 		const checked = fundMoneyCheck(
 			open.kind,
 			{ today: snapshot.today, start: row.start ?? snapshot.today, tallyCents: row.leftCents ?? 0 },
@@ -492,7 +510,8 @@ export function createEnvelopesController(source: DataSource, makeRequestId: () 
 	/** Close or reopen: one press, kept to one request id until it is answered. */
 	const change = async (action: "close" | "reopen", id: string): Promise<void> => {
 		const row = snapshotOf()?.envelopes.find((e) => e.id === id);
-		if (row === undefined || changing.value !== undefined || saving.value || moneySaving.value) return;
+		if (!mayChange || row === undefined || changing.value !== undefined || saving.value || moneySaving.value)
+			return;
 		const name = row.name ?? "";
 		const key = `${action}|${id}|${String(row.version)}`;
 		const requestId = requestIdFor(key);

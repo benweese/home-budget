@@ -9,10 +9,18 @@ import { ENVELOPES_WORDS as W } from "../src/pages/envelopes/envelopes-words.ts"
 
 const day = parseIsoDate;
 
-async function ready(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
-	const mock = createMockDataSource({ as: "admin", ...options });
+async function ready(
+	options: MockOptions = {},
+	wrap: (source: DataSource) => DataSource = (s) => s,
+	role: "admin" | "member" = "admin",
+) {
+	const mock = createMockDataSource({ as: role, ...options });
 	let n = 0;
-	const ctrl = createEnvelopesController(wrap(mock), () => `request-${String((n += 1)).padStart(4, "0")}`);
+	const ctrl = createEnvelopesController(
+		wrap(mock),
+		role,
+		() => `request-${String((n += 1)).padStart(4, "0")}`,
+	);
 	await ctrl.start();
 	// The mock itself (not the wrapped copy), so a test can read what it wrote.
 	return { ctrl, source: mock };
@@ -41,7 +49,7 @@ const fillNew = (ctrl: Ctrl, name = "Spring picnic"): void => {
 
 describe("loading", () => {
 	it("starts loading, then ready; an unreadable source is an error with its words, and a retry can recover", async () => {
-		const ctrl = createEnvelopesController(createMockDataSource({ as: "admin" }));
+		const ctrl = createEnvelopesController(createMockDataSource({ as: "admin" }), "admin");
 		expect(ctrl.load.value.kind).toBe("loading");
 		expect(ctrl.page()).toBeUndefined();
 		expect(ctrl.currentOf()).toBeUndefined();
@@ -57,7 +65,7 @@ describe("loading", () => {
 			envelopesEditorSnapshot: () =>
 				calls++ === 0 ? Promise.reject(new Error("boom")) : good.envelopesEditorSnapshot(),
 		};
-		const ctrl2 = createEnvelopesController(flaky);
+		const ctrl2 = createEnvelopesController(flaky, "admin");
 		await ctrl2.start();
 		expect(ctrl2.load.value).toEqual({ kind: "error", message: W.unreadable });
 		await ctrl2.start();
@@ -67,11 +75,14 @@ describe("loading", () => {
 	it("a retry shows Loading… again; a refresh keeps the page and notes when it couldn't read", async () => {
 		const good = createMockDataSource({ as: "admin" });
 		let fail = false;
-		const ctrl = createEnvelopesController({
-			...good,
-			envelopesEditorSnapshot: () =>
-				fail ? Promise.reject(new Error("down")) : good.envelopesEditorSnapshot(),
-		});
+		const ctrl = createEnvelopesController(
+			{
+				...good,
+				envelopesEditorSnapshot: () =>
+					fail ? Promise.reject(new Error("down")) : good.envelopesEditorSnapshot(),
+			},
+			"admin",
+		);
 		await ctrl.start();
 		const first = snapshotOf(ctrl);
 		const again = ctrl.start();
@@ -474,7 +485,7 @@ describe("closing and reopening", () => {
 		await ctrl.close(rowOf(ctrl, "fester").id);
 		await first;
 		expect(titles(ctrl, "closed")).not.toContain("Uncle Fester's gift");
-		const loading = createEnvelopesController(createMockDataSource({ as: "admin" }));
+		const loading = createEnvelopesController(createMockDataSource({ as: "admin" }), "admin");
 		loading.askClose("reunion");
 		expect(loading.confirmingClose.value).toBeUndefined();
 	});
@@ -529,18 +540,96 @@ describe("closing and reopening", () => {
 });
 
 describe("the Member", () => {
-	it("sees another person's private envelope hidden, and uses the page like the admin", async () => {
+	it("sees another person's private envelope hidden, with its numbers and no way to change it", async () => {
 		const { ctrl } = await ready({ as: "member" });
 		const rows = ctrl.page()?.open ?? [];
 		const hidden = rows.find((r) => r.hidden);
 		expect(hidden?.title).toBe("Gomez made a private envelope");
 		expect(hidden?.canEdit).toBe(false);
-		fillNew(ctrl);
+		expect(hidden?.facts.map((f) => f.term)).toEqual(["Total", "Spent", "Left"]);
+	});
+});
+
+describe("a Member views the page and changes nothing", () => {
+	/** A source that counts every write that reaches it. */
+	const counted = (source: DataSource) => {
+		const calls: string[] = [];
+		return {
+			calls,
+			source: {
+				...source,
+				saveEnvelope: (body) => {
+					calls.push("save");
+					return source.saveEnvelope(body);
+				},
+				closeEnvelope: (id, body) => {
+					calls.push("close");
+					return source.closeEnvelope(id, body);
+				},
+				reopenEnvelope: (id, body) => {
+					calls.push("reopen");
+					return source.reopenEnvelope(id, body);
+				},
+				fundMoney: (id, body) => {
+					calls.push("money");
+					return source.fundMoney(id, body);
+				},
+			} satisfies DataSource,
+		};
+	};
+
+	it("lists every envelope, says the page can't be changed, and draws no button", async () => {
+		const { ctrl } = await ready({}, (s) => s, "member");
+		const page = ctrl.page();
+		expect(page?.canChange).toBe(false);
+		const admin = await ready();
+		// The same list; the Admin's private envelope is the one row a Member sees without its name.
+		const nameless = (title: string) =>
+			title === "Gomez made a private envelope" ? "Gomez's train set" : title;
+		expect(titles(ctrl, "open").map(nameless)).toEqual(titles(admin.ctrl, "open"));
+		expect(titles(ctrl, "closed")).toEqual(titles(admin.ctrl, "closed"));
+		expect(titles(ctrl, "weekly")).toEqual(titles(admin.ctrl, "weekly"));
+		const rows = [...(page?.open ?? []), ...(page?.closed ?? []), ...(page?.weekly ?? [])];
+		expect(rows.length).toBeGreaterThan(4);
+		expect(rows.some((r) => r.canEdit || r.canClose || r.canReopen || r.canDeposit || r.canReturn)).toBe(
+			false,
+		);
+		expect(admin.ctrl.page()?.canChange).toBe(true);
+	});
+
+	it("opens no form and sends nothing, whatever is pressed", async () => {
+		const mock = createMockDataSource({ as: "member" });
+		const { calls, source } = counted(mock);
+		const ctrl = createEnvelopesController(source, "member", () => "request-0001");
+		await ctrl.start();
+		const id = rowOf(ctrl, "reunion").id;
+		const fund = rowOf(ctrl, "fester").id;
+		ctrl.openAdd();
+		ctrl.openEdit(id);
+		ctrl.openMoney(fund, "deposit");
+		ctrl.askClose(id);
+		await ctrl.close(id);
+		const closedRow = snapshotOf(ctrl).envelopes.find((e) => e.closedOn !== null && !e.builtIn);
+		if (closedRow === undefined) throw new Error("expected a closed envelope");
+		await ctrl.reopen(closedRow.id);
 		await ctrl.save();
-		expect(ctrl.notice.value?.title).toBe("Added Spring picnic.");
-		const fester = rowOf(ctrl, "fester");
-		await ctrl.close(fester.id);
-		expect(titles(ctrl, "closed")).toContain("Uncle Fester's gift");
+		await ctrl.saveMoney();
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.form.value).toBeUndefined();
+		expect(ctrl.moneyForm.value).toBeUndefined();
+		expect(ctrl.confirmingClose.value).toBeUndefined();
+		expect(ctrl.notice.value).toBeUndefined();
+		expect(calls).toEqual([]);
+		expect(mock.envelopeAudit()).toEqual([]);
+	});
+
+	it("the Admin's presses still reach the source", async () => {
+		const mock = createMockDataSource({ as: "admin" });
+		const { calls, source } = counted(mock);
+		const ctrl = createEnvelopesController(source, "admin", () => "request-0001");
+		await ctrl.start();
+		await ctrl.close(rowOf(ctrl, "reunion").id);
+		expect(calls).toEqual(["close"]);
 	});
 });
 

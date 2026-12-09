@@ -15,6 +15,7 @@ import {
 	type EnvelopeFacts,
 	type EnvelopeFormInput,
 	type EnvelopesSnapshot,
+	type EnvelopeViewer,
 } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
 import type { MoneyForm } from "./pages/envelopes/envelopes-controller.ts";
@@ -216,13 +217,17 @@ const UI: EnvelopesUi = {
 };
 const FOCUS = { id: "status", seq: 0 } as const;
 
-/** The page in one state: `snapshot` is the list, `ui` what is typed and said, `layout` the compact list (a phone) or the table with the form beside it (from 56rem). */
+/**
+ * The page in one state: `snapshot` is the list, `ui` what is typed and said, `layout` the compact list (a phone) or the table with
+ * the form beside it (from 56rem), `viewer` who looks (the admin changes, a member views).
+ */
 function view(
 	snapshot: EnvelopesSnapshot,
 	ui: Partial<EnvelopesUi> = {},
 	layout: "list" | "table" = "list",
+	viewer: EnvelopeViewer = "admin",
 ): ComponentChildren {
-	const words = envelopesPage(snapshot);
+	const words = envelopesPage(snapshot, viewer);
 	// The row an open form (or money form) is on, as the page words it.
 	const open = ui.editing?.kind === "edit" ? ui.editing.id : ui.money?.id;
 	const editedRow = [...words.open, ...words.closed, ...words.weekly].find((r) => r.id === open);
@@ -311,7 +316,10 @@ export const envelopeEditorStates = (): readonly (readonly [string, ComponentChi
 const envelopeEditorStatesRaw = (): readonly (readonly [string, ComponentChildren])[] => [
 	["The list as compact rows", view(MAIN)],
 	["The list as a table (from 56rem)", view(MAIN, {}, "table")],
-	["The list, the other person's view of a private envelope", view(THEIRS)],
+	[
+		"The list, a Member's view: no buttons, a private envelope of the Admin's hidden",
+		view(THEIRS, {}, "list", "member"),
+	],
 	["Every kind of status", view(MIXED)],
 	["No custom or fund envelopes yet", view(EMPTY)],
 	["Funds: the tally, and what to settle", view(FUNDS)],

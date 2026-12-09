@@ -1472,12 +1472,13 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				<section class="gallery-section" aria-labelledby="g-envelopes-page">
 					<h2 id="g-envelopes-page">Envelopes page states</h2>
 					<p>
-						The list (open, closed and the weekly envelopes, every status, and the other person's private
-						envelope with only its amount, spent and left), the add and edit form (nothing typed, filled in, a
-						fund, every field wrong, a tag that is taken, a save on its way, a total under what is spent, a
-						closed envelope, someone else's shared envelope), after adding, saving, closing and reopening, a
-						refusal, an envelope that changed first, one already gone, one that is not yours to change, Close
-						asking first, a call that failed, a list that may be out of date, loading and an error.
+						The list (open, closed and the weekly envelopes, every status; a Member's view of it, with no
+						buttons and the Admin's private envelope with only its amount, spent and left), the add and edit
+						form (nothing typed, filled in, a fund, every field wrong, a tag that is taken, a save on its way,
+						a total under what is spent, a closed envelope, someone else's shared envelope), after adding,
+						saving, closing and reopening, a refusal, an envelope that changed first, one already gone, one
+						that is not yours to change, Close asking first, a call that failed, a list that may be out of
+						date, loading and an error.
 					</p>
 					{envelopeEditorStates().map(([title, node]) => (
 						<State key={title} title={title}>

@@ -147,6 +147,7 @@ The app has two roles, set on the person's row in `people`. A person with no rol
 | Read Settings and the recurring items, aliases, cards, money movements         | Yes   | No     |
 | Read the SimpleFIN status and weekly envelope amounts                          | Yes   | No     |
 | Paste a SimpleFIN setup token, or disconnect SimpleFIN                         | Yes   | No     |
+| Add, change, close or reopen an envelope, or put money into a fund             | Yes   | No     |
 | Save or remove an alias (a removal archives it)                                | Yes   | No     |
 | Add, change, end or remove a recurring item (a removal archives it)            | Yes   | No     |
 | Open the Reconcile page and press its buttons                                  | Yes   | No     |

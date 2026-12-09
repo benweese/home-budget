@@ -1,5 +1,6 @@
 /**
- * The Envelopes page (MR-130 to MR-133): where the admin and the member create, edit, close and reopen custom and fund envelopes. Pure: a
+ * The Envelopes page (MR-130 to MR-133): where the admin creates, edits, closes and reopens custom and fund envelopes, and the member
+ * looks at them (view only, MR-132). Pure: a
  * plain-JSON {@link EnvelopesSnapshot} comes in, the page's words and checks go out, and a good form comes back as the request to
  * send. Nothing here reads or writes a database; the Worker runs the same checks again on its own rows before it writes.
  *
@@ -230,6 +231,9 @@ function owedFact(fund: FundFacts): EnvelopeFact {
 /** What was spent or given back: money out, so the figure wears the minus. */
 const outFact = (term: string, cents: number): EnvelopeFact => factOf(term, [{ cents: -cents }]);
 
+/** Who is looking: only the admin changes envelopes (MR-132); the member views them. */
+export type EnvelopeViewer = "admin" | "member";
+
 export interface EnvelopeRowView {
 	readonly id: string;
 	/** The name, or for another person's private envelope "<person> made a private envelope". */
@@ -267,6 +271,8 @@ export interface EnvelopesPage {
 	readonly closed: readonly EnvelopeRowView[];
 	/** The standing weekly envelopes: shown, never changed here. */
 	readonly weekly: readonly EnvelopeRowView[];
+	/** The viewer may add, change, close, reopen and fund envelopes (the admin); false for a member, who only looks. */
+	readonly canChange: boolean;
 	/** "2 open, 1 closed." / "No custom or fund envelopes yet." */
 	readonly countText: string;
 	/** "1 needs a look." / "2 need a look." for the open envelopes with an alert; empty when none has. */
@@ -356,8 +362,8 @@ function alertsOf(e: EnvelopeRecord, today: IsoDate): readonly string[] {
 	return [...(isOver(e) ? ["Over its amount"] : []), ...(isPastEnd(e, today) ? ["Past its last day"] : [])];
 }
 
-/** One envelope as a row. */
-export function envelopeRow(e: EnvelopeRecord, today: IsoDate): EnvelopeRowView {
+/** One envelope as a row. A member's row has the same words and numbers and none of the buttons (MR-132). */
+export function envelopeRow(e: EnvelopeRecord, today: IsoDate, viewer: EnvelopeViewer): EnvelopeRowView {
 	const chips: string[] = [];
 	if (e.builtIn) chips.push("Weekly");
 	if (e.kind === "fund") chips.push("Fund");
@@ -396,7 +402,7 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate): EnvelopeRowView 
 		facts.push({ term: "Made by", text: e.madeBy });
 	}
 	const status = statusOf(e, today);
-	const editable = !e.hidden && !isEnvelopeLocked(e);
+	const editable = viewer === "admin" && !e.hidden && !isEnvelopeLocked(e);
 	const reopen = reopenCheck(e, today);
 	const fund = editable && e.fund !== null;
 	const over = e.end !== null && compareDates(e.end, today) < 0;
@@ -416,7 +422,7 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate): EnvelopeRowView 
 		? hiddenReason(e.madeBy)
 		: isEnvelopeLocked(e)
 			? WEEKLY_LOCKED
-			: e.closedOn !== null && !reopen.ok
+			: viewer === "admin" && e.closedOn !== null && !reopen.ok
 				? reopen.message
 				: "";
 	return {
@@ -440,8 +446,8 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate): EnvelopeRowView 
 	};
 }
 
-/** The page's list, from the snapshot. */
-export function envelopesPage(snapshot: EnvelopesSnapshot): EnvelopesPage {
+/** The page's list, from the snapshot, for an admin (who changes envelopes) or a member (who looks). */
+export function envelopesPage(snapshot: EnvelopesSnapshot, viewer: EnvelopeViewer): EnvelopesPage {
 	const custom = snapshot.envelopes.filter((e) => !e.builtIn);
 	const byDay = (a: EnvelopeRecord, b: EnvelopeRecord): number =>
 		compareDates(a.start ?? snapshot.today, b.start ?? snapshot.today) ||
@@ -455,13 +461,14 @@ export function envelopesPage(snapshot: EnvelopesSnapshot): EnvelopesPage {
 				(a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
 		);
 	const rows = (list: readonly EnvelopeRecord[]): EnvelopeRowView[] =>
-		list.map((e) => envelopeRow(e, snapshot.today));
+		list.map((e) => envelopeRow(e, snapshot.today, viewer));
 	const weekly = snapshot.envelopes.filter((e) => e.builtIn);
 	const looks = open.filter((e) => alertsOf(e, snapshot.today).length > 0).length;
 	return {
 		open: rows(open),
 		closed: rows(closed),
 		weekly: rows(weekly),
+		canChange: viewer === "admin",
 		countText:
 			custom.length === 0
 				? "No custom or fund envelopes yet."

@@ -1,8 +1,9 @@
 # The Envelopes page
 
-Where both people make, change, close and reopen **custom and fund envelopes**: an envelope for one purpose, like a trip, a party
+Where everyone looks at **custom and fund envelopes**, and only the admin makes, changes, closes and reopens them: an envelope for one purpose, like a trip, a party
 or a gift fund, with a first day, a last day and a total. It is at `/envelopes`, fits a phone, and is in the "Switch page" menu
 for the admin and the member alike on every screen width. The three weekly envelopes are listed but never changed here.
+The member sees the same list, the same numbers and the same "See the charges" links, with **no buttons** ([MR-132](./money-rules)).
 
 It reads one thing, the Envelopes snapshot (`GET /api/envelope-editor`), and core's view models word it
 ([MR-130 to MR-136](./money-rules)). The page decides nothing: the words, the checks and who may change what all come from
@@ -26,7 +27,7 @@ You can tag money in on the Add form, on the edit form and, as the admin, on a l
 too. **Money back from savings** records one by hand and **Give money back** records a "check back". Once it is over, the row
 says "Move $X from savings to checking." or "Move $X from checking to savings." ([MR-135](./money-rules)). Everyone sees a fund: a fund can't be private.
 
-Both people can do all of it. There is no approval step: the audit history records who did what.
+**Only the admin changes envelopes** (add, edit, close, reopen, a fund's money). The member views them all and follows each one's charges; the page says so in one line ("You can look at every envelope and see its charges. Only the admin changes them."), has no Add button, no Edit, Close or Reopen, and for an empty list says the admin adds them. A Member's own private envelope, made before this rule, stays on their list by name to look at. There is no approval step for the admin: the audit history records who did what.
 
 ## What is on it
 
@@ -62,12 +63,14 @@ Both people can do all of it. There is no approval step: the audit history recor
 6. **The weekly envelopes.** In their own card, as rows or a table with **See the charges** and no Edit: they are never closed,
    renamed or archived here, and their amounts aren't changed here (the card says so once, not on every row).
 
-Both people see all of this and use the same buttons: what a person may change is core's call for each row (the maker's own
-private envelope, a shared envelope, a closed one), and a row they may not change says why in words instead of Edit.
+The member sees all of the list (the rows, the numbers, **See the charges**, the Details fold) and has none of the buttons: no Add, no Edit,
+no More section (so no Close, Reopen or money), and a one-line note says only the admin changes envelopes. An empty list says the admin adds
+envelopes. What the admin may change is core's call for each row (a weekly envelope and a closed envelope past its week can't be), and a
+row that can't be changed says why in words instead of Edit.
 
 ## Private envelopes
 
-The maker can hide a budget envelope's name (a fund can't be hidden: "A fund can't be private. Everyone sees it."). The other person sees "Gomez made a private envelope" with its **total, spent and left**
+The maker (now always the admin, unless an envelope was made earlier by the member) can hide a budget envelope's name (a fund can't be hidden: "A fund can't be private. Everyone sees it."). The other person sees "Gomez made a private envelope" with its **total, spent and left**
 and nothing else: no name, tag, kind or dates, and an opaque id. Only the maker renames it, changes it, closes it, reopens it or
 turns Private off; for anyone else the buttons aren't there and the row says why. The Worker does this through its one privacy
 check (`privacyFor`), never in the page. The tag of a hidden envelope stays taken: trying it says only "that tag is already taken".
@@ -83,6 +86,7 @@ changed first says so ("It changed first"), and the list is read again.
 
 ## What the server does
 
+- **Save, close, reopen and a fund's money are the admin's.** A member's call is refused (403, "Only an Admin can change the envelopes.") before the body is read, and nothing is written; the page's own data stays open to both. The mock refuses the same way.
 - **Save, close, reopen** run core's checks on the Worker's own rows. A check that doesn't pass is an answer, not an error:
   `refused` (with the words for each field), `blocked` (a weekly envelope, someone else's private one, a reopen with nothing
   left), `stale` (the envelope changed since the person opened it: every write carries the **version** it was made from) or
@@ -94,13 +98,13 @@ changed first says so ("It changed first"), and the list is read again.
   everywhere else the page works it out when it reads.
 - **Never deleted.** There is no delete route, and a database rule refuses one.
 
-| Call                                       | What it does                                                                                                                   |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /api/envelope-editor`                 | The page's data (every envelope as this person may see it, the tags already taken, today).                                     |
-| `POST /api/envelope-editor`                | Save: a new envelope, or the one named by `id` and `version`. Answers `saved`, `refused`, `gone`, `stale` or `blocked`.        |
-| `POST /api/envelope-editor/:id/close`      | Close. Answers `closed`, `gone`, `stale` or `blocked`.                                                                         |
-| `POST /api/envelope-editor/:id/reopen`     | Reopen. Answers `reopened`, `gone`, `stale` or `blocked`.                                                                      |
-| `POST /api/envelope-editor/:id/fund-money` | A fund's deposit or check back (body: request id, kind, cents, day, note). Answers `recorded`, `refused`, `gone` or `blocked`. |
+| Call                                       | What it does                                                                                                                               |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/envelope-editor`                 | The page's data (every envelope as this person may see it, the tags already taken, today). Admin and member.                               |
+| `POST /api/envelope-editor`                | Admin only. Save: a new envelope, or the one named by `id` and `version`. Answers `saved`, `refused`, `gone`, `stale` or `blocked`.        |
+| `POST /api/envelope-editor/:id/close`      | Admin only. Close. Answers `closed`, `gone`, `stale` or `blocked`.                                                                         |
+| `POST /api/envelope-editor/:id/reopen`     | Admin only. Reopen. Answers `reopened`, `gone`, `stale` or `blocked`.                                                                      |
+| `POST /api/envelope-editor/:id/fund-money` | Admin only. A fund's deposit or check back (body: request id, kind, cents, day, note). Answers `recorded`, `refused`, `gone` or `blocked`. |
 
 ## The charges behind an envelope
 

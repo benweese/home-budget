@@ -1,4 +1,4 @@
-/* The Envelopes page (both people): the list first, then the weekly envelopes. One column in reading order on a phone, where an open
+/* The Envelopes page (both people read it; only the admin edits): the list first, then the weekly envelopes. One column in reading order on a phone, where an open
    form takes the whole screen in place of the lists; from 56rem each list is a table and the form sits under it or beside it (the
    shared list kit, components/list-kit.css, draws the table, the compact rows and the panel). A row's figures lead (what is left,
    spent, the total); the dates, tag and maker are in a fold below 56rem and a column from it. Colours, sizes and spacing come from

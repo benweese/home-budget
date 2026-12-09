@@ -7,7 +7,8 @@
  * else rejects with a 409. An open custom budget envelope with nothing left closes by itself after each write, as the Worker does
  * (a fund never does). A closed envelope whose closing week has passed is archived: the page doesn't list it and every write
  * for it answers `blocked` in plain words (MR-136). A fund takes money in and a check back (MR-135): the same checks as the Worker.
- * The household starts as `?envelopes=list|empty` says; both people use the page.
+ * The household starts as `?envelopes=list|empty` says. Both people read the page; only the Admin changes anything: a Member's
+ * save, close, reopen or money call rejects 403 with the Worker's own words, before anything else is looked at.
  */
 
 import {
@@ -46,7 +47,7 @@ import {
 	shiftDay,
 	type EnvelopesScenario,
 } from "@home-budget/mocks";
-import { DataSourceError } from "./data-source.ts";
+import { DataSourceError, type Role } from "./data-source.ts";
 
 export interface MockEnvelopeEditor {
 	envelopesEditorSnapshot(): Promise<EnvelopesSnapshot>;
@@ -67,10 +68,13 @@ const attempt = <T>(run: () => Promise<T>): Promise<T> => {
 	}
 };
 
+/** The Worker's refusal (`requireAdmin("envelopes")`): the words and the status of a Member's write. */
+const NOT_FOR_YOU = "Only an Admin can change the envelopes.";
 const USED = "That request id was already used for something else. Make a new request.";
 
 export function createMockEnvelopeEditor(options: {
 	readonly personId: string;
+	readonly role: Role;
 	readonly start: EnvelopesScenario | undefined;
 	readonly clock: Date;
 	/** Whole days the public demo follows today by (0 for a scenario). */
@@ -78,7 +82,10 @@ export function createMockEnvelopeEditor(options: {
 	/** The mock's own failure switch (the `error` scenario rejects everything). */
 	readonly fail: () => Promise<never> | undefined;
 }): MockEnvelopeEditor {
-	const { personId, fail } = options;
+	const { personId, role, fail } = options;
+	/** A Member's write is refused first (403), like the Worker's guard; otherwise the mock's own failure switch. */
+	const guard = (): Promise<never> | undefined =>
+		role === "admin" ? fail() : Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
 	const today = dateInZone(options.clock, settings.timeZone);
 	let facts: readonly EnvelopeFacts[] = envelopeFacts(options.start ?? "list").map((f) => ({
 		...f,
@@ -190,7 +197,7 @@ export function createMockEnvelopeEditor(options: {
 
 		saveEnvelope: (body) =>
 			attempt(() => {
-				const blocked = fail();
+				const blocked = guard();
 				if (blocked !== undefined) return blocked;
 				const request = JSON.stringify([
 					body.id ?? null,
@@ -269,7 +276,7 @@ export function createMockEnvelopeEditor(options: {
 
 		fundMoney: (id, body) =>
 			attempt(() => {
-				const blocked = fail();
+				const blocked = guard();
 				if (blocked !== undefined) return blocked;
 				const first = seenMoney.get(body.requestId);
 				if (first !== undefined) return Promise.resolve(first);
@@ -322,7 +329,7 @@ export function createMockEnvelopeEditor(options: {
 		id: string,
 		body: EnvelopeChangeBody,
 	): Promise<EnvelopeChangeResult> {
-		const blocked = fail();
+		const blocked = guard();
 		if (blocked !== undefined) return blocked;
 		const request = `${action}|${id}|${String(body.version)}`;
 		const again = replay(seenChanges, seenSaves, body.requestId, request);

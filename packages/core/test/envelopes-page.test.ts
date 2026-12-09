@@ -178,7 +178,7 @@ describe("envelopesSnapshotOf (MR-132)", () => {
 
 describe("envelopesPage (MR-130)", () => {
 	it("splits open, closed and weekly, open by first day and closed latest first", () => {
-		const page = envelopesPage(snapshotFor("gomez"));
+		const page = envelopesPage(snapshotFor("gomez"), "admin");
 		expect(page.open.map((r) => r.id)).toEqual(["fester", "trains", "reunion"]);
 		expect(page.closed.map((r) => r.id)).toEqual(["halloween"]);
 		expect(page.weekly.map((r) => r.id)).toEqual(["groceries"]);
@@ -194,18 +194,21 @@ describe("envelopesPage (MR-130)", () => {
 				record({ id, closedOn: d(i === 2 ? "2026-10-01" : "2026-11-01") }),
 			),
 		};
-		expect(envelopesPage(snap).closed.map((r) => r.id)).toEqual(["a", "b", "c"]);
+		expect(envelopesPage(snap, "admin").closed.map((r) => r.id)).toEqual(["a", "b", "c"]);
 	});
 
 	it("says one open envelope in the singular, and the empty state", () => {
 		const one: EnvelopesSnapshot = { today: TODAY, taken: [], envelopes: [record()] };
-		expect(envelopesPage(one).countText).toBe("1 open envelope, 0 closed.");
+		expect(envelopesPage(one, "admin").countText).toBe("1 open envelope, 0 closed.");
 		const none: EnvelopesSnapshot = { today: TODAY, taken: [], envelopes: [] };
-		expect(envelopesPage(none)).toMatchObject({ empty: true, countText: "No custom or fund envelopes yet." });
+		expect(envelopesPage(none, "admin")).toMatchObject({
+			empty: true,
+			countText: "No custom or fund envelopes yet.",
+		});
 	});
 
 	it("a row has its dates, total, spent, left, tag and maker, and may be edited and closed", () => {
-		const row = envelopeRow(record(), TODAY);
+		const row = envelopeRow(record(), TODAY, "admin");
 		expect(row).toEqual({
 			id: "reunion",
 			title: "Family reunion",
@@ -243,13 +246,18 @@ describe("envelopesPage (MR-130)", () => {
 	});
 
 	it("chips: Fund, Private, Closed and Weekly", () => {
-		expect(envelopeRow(record({ kind: "fund", private: true }), TODAY).chips).toEqual(["Fund", "Private"]);
-		expect(envelopeRow(record({ closedOn: d("2026-12-01") }), TODAY).chips).toEqual(["Closed"]);
-		expect(envelopeRow(record({ builtIn: true, cadence: "weekly" }), TODAY).chips).toEqual(["Weekly"]);
+		expect(envelopeRow(record({ kind: "fund", private: true }), TODAY, "admin").chips).toEqual([
+			"Fund",
+			"Private",
+		]);
+		expect(envelopeRow(record({ closedOn: d("2026-12-01") }), TODAY, "admin").chips).toEqual(["Closed"]);
+		expect(envelopeRow(record({ builtIn: true, cadence: "weekly" }), TODAY, "admin").chips).toEqual([
+			"Weekly",
+		]);
 	});
 
 	it("the status says where it stands", () => {
-		const status = (over: Partial<EnvelopeRecord>) => envelopeRow(record(over), TODAY).status;
+		const status = (over: Partial<EnvelopeRecord>) => envelopeRow(record(over), TODAY, "admin").status;
 		expect(status({ start: d("2026-12-01"), end: d("2026-12-31") })).toBe("Open.");
 		expect(status({ start: d("2026-12-03"), end: d("2026-12-03") })).toBe("Open.");
 		expect(status({ start: d("2026-12-04") })).toBe("Starts on Dec 4, 2026.");
@@ -267,28 +275,30 @@ describe("envelopesPage (MR-130)", () => {
 
 	it("over is a minus on the left figure, said as over in the status, and no amount as no amount", () => {
 		const left = (over: Partial<EnvelopeRecord>) =>
-			envelopeRow(record(over), TODAY).facts.find((f) => f.term === "Left")?.text;
+			envelopeRow(record(over), TODAY, "admin").facts.find((f) => f.term === "Left")?.text;
 		// "left" with the minus, never "−$12.50 over": that would be a double negative.
 		expect(left({ leftCents: -1_250 })).toBe("−$12.50 left");
-		expect(envelopeRow(record({ leftCents: -1_250 }), TODAY).status).toBe(
+		expect(envelopeRow(record({ leftCents: -1_250 }), TODAY, "admin").status).toBe(
 			"Used up. It closes by itself. It is over its amount.",
 		);
-		expect(envelopeRow(record({ leftCents: 0 }), TODAY).status).toBe("Used up. It closes by itself.");
-		expect(envelopeRow(record({ leftCents: null, amountCents: null }), TODAY).status).toBe(
+		expect(envelopeRow(record({ leftCents: 0 }), TODAY, "admin").status).toBe(
+			"Used up. It closes by itself.",
+		);
+		expect(envelopeRow(record({ leftCents: null, amountCents: null }), TODAY, "admin").status).toBe(
 			"Starts on Dec 10, 2026.",
 		);
-		expect(envelopeRow(record({ builtIn: true, leftCents: -1 }), TODAY).status).toBe(
+		expect(envelopeRow(record({ builtIn: true, leftCents: -1 }), TODAY, "admin").status).toBe(
 			"Open every week. It is over its amount.",
 		);
 		expect(left({ leftCents: 0 })).toBe("$0.00 left");
 		expect(left({ leftCents: null, amountCents: null })).toBe("No amount set");
 		expect(
-			envelopeRow(record({ amountCents: null }), TODAY).facts.find((f) => f.term === "Total")?.text,
+			envelopeRow(record({ amountCents: null }), TODAY, "admin").facts.find((f) => f.term === "Total")?.text,
 		).toBe("No amount set");
 	});
 
 	it("another person's private envelope: its amount, spent and left, who made it, and no buttons", () => {
-		const row = envelopesPage(snapshotFor("morticia")).open.find((r) => r.hidden);
+		const row = envelopesPage(snapshotFor("morticia"), "member").open.find((r) => r.hidden);
 		expect(row).toEqual({
 			id: "private-1",
 			title: "Gomez made a private envelope",
@@ -316,12 +326,16 @@ describe("envelopesPage (MR-130)", () => {
 			settlement: "",
 			reason: "Only Gomez can change a private envelope.",
 		});
-		const hiddenNoAmount = envelopeRow(record({ hidden: true, name: null, amountCents: null }), TODAY);
+		const hiddenNoAmount = envelopeRow(
+			record({ hidden: true, name: null, amountCents: null }),
+			TODAY,
+			"admin",
+		);
 		expect(hiddenNoAmount.facts.at(0)?.text).toBe("No amount set");
 	});
 
 	it("a weekly envelope shows its amount this week, is locked, and says why", () => {
-		const row = envelopesPage(snapshotFor("gomez")).weekly.at(0);
+		const row = envelopesPage(snapshotFor("gomez"), "admin").weekly.at(0);
 		expect(row).toMatchObject({
 			canEdit: false,
 			canClose: false,
@@ -333,9 +347,9 @@ describe("envelopesPage (MR-130)", () => {
 	});
 
 	it("a closed envelope can be reopened while something is left, and says why not when nothing is", () => {
-		const closed = envelopeRow(record({ closedOn: d("2026-12-01") }), TODAY);
+		const closed = envelopeRow(record({ closedOn: d("2026-12-01") }), TODAY, "admin");
 		expect(closed).toMatchObject({ canReopen: true, canClose: false, canEdit: true, reason: "" });
-		const spent = envelopeRow(record({ closedOn: d("2026-12-01"), leftCents: 0 }), TODAY);
+		const spent = envelopeRow(record({ closedOn: d("2026-12-01"), leftCents: 0 }), TODAY, "admin");
 		expect(spent).toMatchObject({ canReopen: false, reason: NOTHING_LEFT_TO_REOPEN });
 	});
 });
@@ -355,16 +369,16 @@ describe("a row's key figures, details, alerts and note (compact rows)", () => {
 		});
 
 	it("key is Left, Spent and the total; details is what is left of the facts, in their order", () => {
-		const row = envelopeRow(record(), TODAY);
+		const row = envelopeRow(record(), TODAY, "admin");
 		expect(termsOf(row.key)).toEqual(["Left", "Spent", "Total"]);
 		expect(termsOf(row.details)).toEqual(["Dates", "Tag", "Made by"]);
-		const weekly = envelopeRow(record({ builtIn: true, cadence: "weekly", start: null, end: null }), TODAY);
+		const weekly = envelopeRow(record({ builtIn: true, cadence: "weekly", start: null, end: null }), TODAY, "admin");
 		expect(termsOf(weekly.key)).toEqual(["Left", "Spent", "This week's amount"]);
 		expect(termsOf(weekly.details)).toEqual(["Tag", "Made by"]);
 	});
 
 	it("a fund's key is Left, Spent and Started with; Given back and Owed to checking are details", () => {
-		const row = envelopeRow(fundRecord(), TODAY);
+		const row = envelopeRow(fundRecord(), TODAY, "admin");
 		expect(termsOf(row.key)).toEqual(["Left", "Spent", "Started with"]);
 		expect(termsOf(row.details)).toEqual(["Dates", "Given back", "Owed to checking", "Tag", "Made by"]);
 		// Every fact is in exactly one of the two, and nothing else is.
@@ -374,12 +388,12 @@ describe("a row's key figures, details, alerts and note (compact rows)", () => {
 	});
 
 	it("no amount set reads as such in Left and in the total", () => {
-		const row = envelopeRow(record({ leftCents: null, amountCents: null }), TODAY);
+		const row = envelopeRow(record({ leftCents: null, amountCents: null }), TODAY, "admin");
 		expect(row.key.map((f) => f.text)).toEqual(["No amount set", "−$100.00", "No amount set"]);
 	});
 
 	it("alerts: over its amount, and past its last day, only for an open envelope", () => {
-		const alerts = (over: Partial<EnvelopeRecord>) => envelopeRow(record(over), TODAY).alerts;
+		const alerts = (over: Partial<EnvelopeRecord>) => envelopeRow(record(over), TODAY, "admin").alerts;
 		expect(alerts({})).toEqual([]);
 		expect(alerts({ leftCents: -1 })).toEqual(["Over its amount"]);
 		expect(alerts({ leftCents: 0 })).toEqual([]);
@@ -401,7 +415,7 @@ describe("a row's key figures, details, alerts and note (compact rows)", () => {
 	});
 
 	it("note is the status unless it is only 'Open.'", () => {
-		const note = (over: Partial<EnvelopeRecord>) => envelopeRow(record(over), TODAY).note;
+		const note = (over: Partial<EnvelopeRecord>) => envelopeRow(record(over), TODAY, "admin").note;
 		expect(note({ start: d("2026-12-01"), end: d("2026-12-31") })).toBe("");
 		expect(note({ builtIn: true, cadence: "weekly", start: null, end: null })).toBe("");
 		expect(note({ start: d("2026-12-04") })).toBe("Starts on Dec 4, 2026.");
@@ -414,14 +428,14 @@ describe("a row's key figures, details, alerts and note (compact rows)", () => {
 			"Closed on Dec 1, 2026. It can be reopened through Dec 7, 2026; after that it is archived.",
 		);
 		// An open fund over its amount is said in words, as a budget is.
-		expect(envelopeRow(fundRecord({ leftCents: -1, start: d("2026-12-01") }), TODAY).note).toBe(
+		expect(envelopeRow(fundRecord({ leftCents: -1, start: d("2026-12-01") }), TODAY, "admin").note).toBe(
 			"Open. It is over its amount.",
 		);
 	});
 
 	it("the page counts the open envelopes that need a look, in words", () => {
 		const page = (...list: EnvelopeRecord[]) =>
-			envelopesPage({ today: TODAY, taken: [], envelopes: list }).problemText;
+			envelopesPage({ today: TODAY, taken: [], envelopes: list }, "admin").problemText;
 		expect(page(record())).toBe("");
 		expect(page(record({ leftCents: -1 }))).toBe("1 needs a look.");
 		expect(page(record({ id: "a", leftCents: -1 }), record({ id: "b", end: d("2026-12-02") }))).toBe(
@@ -434,6 +448,83 @@ describe("a row's key figures, details, alerts and note (compact rows)", () => {
 		expect(
 			page(record({ id: "w", builtIn: true, cadence: "weekly", start: null, end: null, leftCents: -1 })),
 		).toBe("");
+	});
+});
+
+describe("a Member views the page and changes nothing (MR-132)", () => {
+	const fundOf = (over: Partial<EnvelopeRecord> = {}): EnvelopeRecord =>
+		record({
+			kind: "fund",
+			leftCents: 13_600,
+			fund: { startCents: 25_000, spentCents: 6_400, returnedCents: 5_000, paidBackCents: 0 },
+			...over,
+		});
+	const none = {
+		canEdit: false,
+		canClose: false,
+		canReopen: false,
+		canDeposit: false,
+		canReturn: false,
+	} as const;
+
+	it("an open envelope shows its numbers and no button", () => {
+		const row = envelopeRow(record(), TODAY, "member");
+		expect(row).toMatchObject(none);
+		expect(row.facts.map((f) => f.term)).toEqual(["Dates", "Total", "Spent", "Left", "Tag", "Made by"]);
+		expect(row.status).toBe("Starts on Dec 10, 2026.");
+		// The Admin gets the same row with its buttons, so the Member's lack is the role's doing.
+		expect(envelopeRow(record(), TODAY, "admin")).toMatchObject({ canEdit: true, canClose: true });
+	});
+
+	it("a fund takes no money in and gives none back", () => {
+		expect(envelopeRow(fundOf(), TODAY, "member")).toMatchObject(none);
+		expect(envelopeRow(fundOf(), TODAY, "admin")).toMatchObject({ canDeposit: true, canReturn: true });
+	});
+
+	it("a closed envelope has no Reopen, and no 'raise the total' advice that would be the Admin's to follow", () => {
+		const closed = envelopeRow(record({ closedOn: d("2026-12-01") }), TODAY, "member");
+		expect(closed).toMatchObject({ ...none, reason: "" });
+		const spent = envelopeRow(record({ closedOn: d("2026-12-01"), leftCents: 0 }), TODAY, "member");
+		expect(spent).toMatchObject({ ...none, reason: "" });
+		expect(envelopeRow(record({ closedOn: d("2026-12-01"), leftCents: 0 }), TODAY, "admin").reason).toBe(
+			NOTHING_LEFT_TO_REOPEN,
+		);
+	});
+
+	it("keeps the words about what can never be changed: a weekly envelope, another person's private one", () => {
+		expect(envelopeRow(record({ builtIn: true, cadence: "weekly" }), TODAY, "member").reason).toBe(
+			WEEKLY_LOCKED,
+		);
+		const page = envelopesPage(snapshotFor("morticia"), "member");
+		expect(page.open.find((r) => r.hidden)?.reason).toBe("Only Gomez can change a private envelope.");
+	});
+
+	it("her own private envelope stays on her list, by name, to look at", () => {
+		const mine = envelopeRow(record({ private: true, mine: true, madeBy: "Morticia" }), TODAY, "member");
+		expect(mine).toMatchObject({ ...none, hidden: false, title: "Family reunion", chips: ["Private"] });
+		expect(mine.facts.map((f) => f.term)).toContain("Tag");
+	});
+
+	it("the page says who may change: the Admin yes, the Member no, with the same list either way", () => {
+		const admin = envelopesPage(snapshotFor("gomez"), "admin");
+		const member = envelopesPage(snapshotFor("gomez"), "member");
+		expect(admin.canChange).toBe(true);
+		expect(member.canChange).toBe(false);
+		expect(member.open.map((r) => r.id)).toEqual(admin.open.map((r) => r.id));
+		expect(member.closed.map((r) => r.id)).toEqual(admin.closed.map((r) => r.id));
+		expect(member.countText).toBe(admin.countText);
+		for (const row of [...member.open, ...member.closed, ...member.weekly]) {
+			expect(row, row.id).toMatchObject(none);
+		}
+		expect(admin.open.some((r) => r.canEdit)).toBe(true);
+	});
+
+	it("an empty list is still empty for a Member", () => {
+		const empty = envelopesSnapshotOf(
+			{ today: TODAY, viewerId: "morticia", people, facts: [], taken: [] },
+			privacyFor("morticia"),
+		);
+		expect(envelopesPage(empty, "member")).toMatchObject({ empty: true, canChange: false });
 	});
 });
 
@@ -753,7 +844,7 @@ describe("a fund on the page (MR-135)", () => {
 		});
 
 	it("shows what it started with, what came out, what is left and what savings owes checking", () => {
-		const row = envelopeRow(fundRecord(), TODAY);
+		const row = envelopeRow(fundRecord(), TODAY, "admin");
 		expect(row.facts.map((f) => `${f.term}: ${f.text}`)).toEqual([
 			"Dates: Dec 10, 2026 to Dec 20, 2026",
 			"Started with: $300.00",
@@ -774,6 +865,7 @@ describe("a fund on the page (MR-135)", () => {
 					fund: { startCents: 30_000, spentCents: 5_500, returnedCents: 5_000, paidBackCents },
 				}),
 				TODAY,
+				"admin",
 			).facts.find((f) => f.term.startsWith("Owed") || f.term.startsWith("Checking"));
 		expect(owed(10_500)).toMatchObject({ term: "Owed to checking", text: "$0.00" });
 		expect(owed(10_000)).toMatchObject({ term: "Owed to checking", text: "−$5.00" });
@@ -781,19 +873,19 @@ describe("a fund on the page (MR-135)", () => {
 	});
 
 	it("can't give a check back when nothing is left, and can still take money in", () => {
-		expect(envelopeRow(fundRecord({ leftCents: 0 }), TODAY)).toMatchObject({
+		expect(envelopeRow(fundRecord({ leftCents: 0 }), TODAY, "admin")).toMatchObject({
 			canDeposit: true,
 			canReturn: false,
 		});
-		expect(envelopeRow(fundRecord({ leftCents: -1 }), TODAY)).toMatchObject({ canReturn: false });
-		expect(envelopeRow(fundRecord({ leftCents: 1 }), TODAY)).toMatchObject({ canReturn: true });
-		expect(envelopeRow(fundRecord({ leftCents: null }), TODAY)).toMatchObject({ canReturn: false });
+		expect(envelopeRow(fundRecord({ leftCents: -1 }), TODAY, "admin")).toMatchObject({ canReturn: false });
+		expect(envelopeRow(fundRecord({ leftCents: 1 }), TODAY, "admin")).toMatchObject({ canReturn: true });
+		expect(envelopeRow(fundRecord({ leftCents: null }), TODAY, "admin")).toMatchObject({ canReturn: false });
 	});
 
 	it("a budget has neither button, and neither has another person's private fund", () => {
-		expect(envelopeRow(record(), TODAY)).toMatchObject({ canDeposit: false, canReturn: false });
+		expect(envelopeRow(record(), TODAY, "admin")).toMatchObject({ canDeposit: false, canReturn: false });
 		expect(
-			envelopeRow(fundRecord({ hidden: true, name: null, kind: null, fund: null }), TODAY),
+			envelopeRow(fundRecord({ hidden: true, name: null, kind: null, fund: null }), TODAY, "admin"),
 		).toMatchObject({
 			canDeposit: false,
 			canReturn: false,
@@ -803,24 +895,30 @@ describe("a fund on the page (MR-135)", () => {
 
 	it("says what is due once the last day has passed, or it is closed", () => {
 		const past = { start: d("2026-11-01"), end: d("2026-12-02") };
-		expect(envelopeRow(fundRecord(past), TODAY).settlement).toBe("Move $85.00 from savings to checking.");
-		expect(envelopeRow(fundRecord({ closedOn: d("2026-12-01") }), TODAY).settlement).toBe(
+		expect(envelopeRow(fundRecord(past), TODAY, "admin").settlement).toBe(
+			"Move $85.00 from savings to checking.",
+		);
+		expect(envelopeRow(fundRecord({ closedOn: d("2026-12-01") }), TODAY, "admin").settlement).toBe(
 			"Move $85.00 from savings to checking.",
 		);
 		const evened = { startCents: 1_000, spentCents: 1_250, returnedCents: 0, paidBackCents: 1_250 };
-		expect(envelopeRow(fundRecord({ ...past, fund: evened }), TODAY).settlement).toBe("Nothing to settle.");
+		expect(envelopeRow(fundRecord({ ...past, fund: evened }), TODAY, "admin").settlement).toBe(
+			"Nothing to settle.",
+		);
 		const ahead = { ...evened, paidBackCents: 1_300 };
-		expect(envelopeRow(fundRecord({ ...past, fund: ahead }), TODAY).settlement).toBe(
+		expect(envelopeRow(fundRecord({ ...past, fund: ahead }), TODAY, "admin").settlement).toBe(
 			"Move $0.50 from checking to savings.",
 		);
 		// Its last day is today: not over yet.
-		expect(envelopeRow(fundRecord({ end: TODAY }), TODAY).settlement).toBe("");
+		expect(envelopeRow(fundRecord({ end: TODAY }), TODAY, "admin").settlement).toBe("");
 	});
 
 	it("never says it is used up, even with nothing left", () => {
-		expect(envelopeRow(fundRecord({ leftCents: 0 }), TODAY).status).toBe("Starts on Dec 10, 2026.");
+		expect(envelopeRow(fundRecord({ leftCents: 0 }), TODAY, "admin").status).toBe("Starts on Dec 10, 2026.");
 		expect(isUsedUp(fundRecord({ leftCents: 0, start: d("2026-12-01") }))).toBe(false);
-		expect(envelopeRow(fundRecord({ leftCents: 0, start: d("2026-12-01") }), TODAY).status).toBe("Open.");
+		expect(envelopeRow(fundRecord({ leftCents: 0, start: d("2026-12-01") }), TODAY, "admin").status).toBe(
+			"Open.",
+		);
 	});
 
 	it("a closed fund reopens with nothing left, because its total can still be raised", () => {
@@ -890,7 +988,7 @@ describe("archived envelopes (MR-136)", () => {
 	});
 
 	it("a closed row says how long it can be reopened, and reopening after that is refused in plain words", () => {
-		expect(envelopeRow(record({ closedOn: d("2026-12-01") }), TODAY).status).toBe(
+		expect(envelopeRow(record({ closedOn: d("2026-12-01") }), TODAY, "admin").status).toBe(
 			"Closed on Dec 1, 2026. It can be reopened through Dec 7, 2026; after that it is archived.",
 		);
 		const later = d("2026-12-08");
@@ -901,8 +999,8 @@ describe("archived envelopes (MR-136)", () => {
 	});
 
 	it("a hidden closed envelope's status says only that it closed", () => {
-		expect(envelopeRow(record({ hidden: true, name: null, closedOn: d("2026-12-01") }), TODAY).status).toBe(
-			"Closed on Dec 1, 2026.",
-		);
+		expect(
+			envelopeRow(record({ hidden: true, name: null, closedOn: d("2026-12-01") }), TODAY, "admin").status,
+		).toBe("Closed on Dec 1, 2026.");
 	});
 });

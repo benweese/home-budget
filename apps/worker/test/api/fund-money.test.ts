@@ -57,7 +57,7 @@ const charge = (as: Who, envelopeId: string, amountCents: number, note: string) 
 describe("putting money into a fund and giving some back (MR-135)", () => {
 	test("money back from savings is a typed money-in entry tagged to the fund: it pays checking back and never raises the fund", async () => {
 		const rid = requestId();
-		const res = await fundMoney("morticia", "fester", {
+		const res = await fundMoney("gomez", "fester", {
 			requestId: rid,
 			kind: "deposit",
 			cents: 25_000,
@@ -78,7 +78,7 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 				status: "charged",
 				source: "typed",
 				owner: "household",
-				created_by: "morticia",
+				created_by: "gomez",
 				note: "Card from Uncle #fester",
 				fund_return: null,
 				date: "2026-12-02",
@@ -92,7 +92,7 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 			`SELECT action, actor_id, table_name, after FROM audit_log WHERE record_id = 'fund-${rid}'`,
 		);
 		expect(audit).toHaveLength(1);
-		expect(audit.at(0)).toMatchObject({ action: "create", actor_id: "morticia", table_name: "entries" });
+		expect(audit.at(0)).toMatchObject({ action: "create", actor_id: "gomez", table_name: "entries" });
 		// The audit line says who did what, never an amount or a note.
 		expect(String(audit.at(0)?.["after"])).not.toMatch(/25000|Uncle/);
 		const row = await fester("gomez");
@@ -176,7 +176,7 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 		).toEqual([]);
 	});
 
-	test("a repeat of the same press answers the same and writes once; someone else's repeat is a 409", async () => {
+	test("a repeat of the same press answers the same and writes once; the Member's repeat is refused (403)", async () => {
 		const body = { requestId: requestId(), kind: "deposit", cents: 700, day: "2026-12-03", note: "Once" };
 		const first = await (await fundMoney("gomez", "fester", body)).json();
 		const again = await (await fundMoney("gomez", "fester", body)).json();
@@ -184,7 +184,7 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 		expect(await rows(`SELECT COUNT(*) AS n FROM entries WHERE id = 'fund-${body.requestId}'`)).toEqual([
 			{ n: 1 },
 		]);
-		expect((await refused(await fundMoney("morticia", "fester", body))).status).toBe(409);
+		expect((await refused(await fundMoney("morticia", "fester", body))).status).toBe(403);
 	});
 
 	test("only a fund takes money: a budget, a weekly envelope, a missing one and a made-up id say so", async () => {
@@ -216,8 +216,23 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 			 VALUES ('secretfund', 'Secret gift fund', 'secretgift', 'fund', 'custom', '2026-12-01', '2026-12-31', 10000, 1, 0, 'morticia', '2026-12-01T12:00:00Z')`,
 		);
 		const saved = { id: "secretfund" };
-		const own = await money("morticia", saved.id, { cents: 3_000, note: "From the aunts" });
-		expect(own.kind).toBe("recorded");
+		// Money she put in while she could: tagged to the fund, so its note is masked for everyone else.
+		await sql(
+			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_by, created_at, updated_at)
+			 VALUES ('entry-secret-aunts', '2026-12-02', 3000, 'charged', 'typed', 0, 'From the aunts #secretgift', 'household', 'morticia', '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z')`,
+		);
+		await sql(
+			`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) VALUES ('entry-secret-aunts', 0, 'secretfund', 3000)`,
+		);
+		// She can't put more in now: only the Admin changes envelopes.
+		const more = await fundMoney("morticia", saved.id, {
+			requestId: requestId(),
+			kind: "deposit",
+			cents: 3_000,
+			day: "2026-12-03",
+			note: "From the aunts",
+		});
+		expect((await refused(more)).status).toBe(403);
 		const other = await money("gomez", saved.id, { cents: 3_000 });
 		expect(other).toEqual({ kind: "blocked", message: "Only Morticia can change a private envelope." });
 		// Gomez reads her fund as a private envelope: its numbers, no name, no tag, no fund breakdown, and its note masked.
