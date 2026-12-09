@@ -6,7 +6,7 @@ import {
 	type DashboardSnapshot,
 	type ForecastEntry,
 } from "@home-budget/core";
-import { describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test } from "vitest";
 import {
 	BRIEF_DAYS_AHEAD,
 	BRIEF_MAX_CHARS,
@@ -367,6 +367,101 @@ describe("envelopes and funds, from the Envelopes page's own rows", () => {
 			`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) SELECT 'b-5', 0, id, 1000 FROM envelopes WHERE kind = 'fund'`,
 		);
 		expect((await loadBrief(localBindings(), NOW)) ?? "").not.toContain("Funds that owe checking");
+	});
+});
+
+describe("what is due soon never shows a private envelope or a private line", () => {
+	const entry = (id: string, date: string, note: string, cents: number, privateBy?: string): string =>
+		`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_by, private_by, created_at, updated_at)
+		 VALUES ('${id}', '${date}', ${String(cents)}, 'planned', 'typed', 0, '${note}', 'gomez', 'gomez', ${privateBy === undefined ? "NULL" : `'${privateBy}'`}, '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z')`;
+	const part = (id: string, envelope: string, cents: number): string =>
+		`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) VALUES ('${id}', 0, '${envelope}', ${String(cents)})`;
+	const LEAKS = [
+		"Private",
+		"private",
+		"Hush gift",
+		"Late hush",
+		"Secret errand",
+		"#stash",
+		"417.23",
+		"205.55",
+		"91.19",
+	];
+
+	beforeAll(async () => {
+		await sql(
+			`INSERT INTO envelopes (id, name, tag, kind, cadence, custom_start, custom_end, custom_cents, private, built_in, created_by, created_at)
+			 VALUES ('stash', 'Secret hoard', 'stash', 'budget', 'custom', '2026-12-01', '2026-12-31', 50000, 1, 0, 'gomez', '2026-12-01T00:00:00Z')`,
+		);
+		// The control: a normal planned bill, due in the window, that must still show.
+		await sql(entry("plain", "2026-12-04", "Plumber", -12000));
+	});
+
+	const brief = async (): Promise<string> => (await loadBrief(localBindings(), NOW)) ?? "";
+
+	test("a planned entry in another person's private envelope, due in the window, is left out (the control still shows)", async () => {
+		await sql(entry("hush-soon", "2026-12-05", "Hush gift #stash", -41723));
+		await sql(part("hush-soon", "stash", 41723));
+		const text = await brief();
+		expect(text).toContain("• Fri, Dec 4: Plumber −$120.00");
+		for (const leak of LEAKS) expect(text).not.toContain(leak);
+	});
+
+	test("one past due is left out too, and is not called overdue", async () => {
+		await sql(entry("hush-late", "2026-12-01", "Late hush #stash", -20555));
+		await sql(part("hush-late", "stash", 20555));
+		const text = await brief();
+		expect(text).toContain("• Fri, Dec 4: Plumber −$120.00");
+		expect(text).not.toContain("• overdue:");
+		for (const leak of LEAKS) expect(text).not.toContain(leak);
+	});
+
+	test("an entry someone privately ticked is left out, whatever envelope it is in", async () => {
+		await sql(entry("ticked", "2026-12-05", "Secret errand", -9119, "gomez"));
+		await sql(entry("ticked-late", "2026-12-01", "Secret errand", -9119, "gomez"));
+		const text = await brief();
+		expect(text).toContain("• Fri, Dec 4: Plumber −$120.00");
+		for (const leak of LEAKS) expect(text).not.toContain(leak);
+	});
+
+	test("a private line split across a private and an ordinary envelope is left out whole", async () => {
+		await sql(entry("split", "2026-12-05", "Hush gift #stash", -41723));
+		await sql(part("split", "stash", 20000));
+		await sql(
+			`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) SELECT 'split', 1, id, 21723 FROM envelopes WHERE tag = 'groceries'`,
+		);
+		const text = await brief();
+		for (const leak of LEAKS) expect(text).not.toContain(leak);
+	});
+
+	test("an ordinary envelope's planned entry is still listed, so only private lines go", async () => {
+		await sql(entry("groc", "2026-12-05", "Weekly shop #groceries", -8800));
+		await sql(
+			`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) SELECT 'groc', 0, id, 8800 FROM envelopes WHERE tag = 'groceries'`,
+		);
+		expect(await brief()).toContain("• Sat, Dec 5: Weekly shop \\#groceries −$88.00");
+	});
+
+	test("the snapshot's own masks decide it: a private envelope id, and either private marker on a note, drop the line", async () => {
+		const snap = await snapshot();
+		const today = dashboardHome(snap, NOW).today;
+		const hidden = snap.ledger.envelopes.find((e) => e.private);
+		expect(hidden?.id).toMatch(/^private-\d+$/);
+		const withEntry = (e: ForecastEntry): readonly string[] =>
+			dueSoon({ ...snap, ledger: { ...snap.ledger, recurring: [], entries: [e] } }, today).map((d) => d.name);
+		const base = planned("x", "2026-12-04", "Anything", -700);
+		expect(withEntry(base)).toEqual(["Anything"]);
+		expect(withEntry({ ...base, parts: [{ envelopeId: hidden?.id ?? "", cents: 700 }] })).toEqual([]);
+		expect(withEntry({ ...base, note: "Private transaction" })).toEqual([]);
+		expect(withEntry({ ...base, note: "Gift #private:7" })).toEqual([]);
+		expect(withEntry({ ...base, note: "Gift #PRIVATE" })).toEqual([]);
+		expect(withEntry({ ...base, note: "#private" })).toEqual([]);
+		expect(withEntry({ ...base, note: "Gift #privateer" })).toEqual(["Gift #privateer"]);
+	});
+
+	test("the recurring items carry no envelope, so none can point at a private one", async () => {
+		const snap = await snapshot();
+		for (const item of snap.ledger.recurring) expect(Object.keys(item)).not.toContain("envelopeId");
 	});
 });
 

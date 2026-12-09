@@ -107,6 +107,7 @@ for it and the server is private.
 - The bills, paychecks and set-asides due **today and in the next three days**, with their names and amounts (a recurring item, or an
   entry still marked Planned; a charge that already happened isn't "due"). A planned item whose day has already passed is not
   passed off as today's: it reads `overdue: NAME (was due DATE)`, with its own date, at the top of the list.
+  A planned entry in a private envelope, or one someone ticked Private, is left out of this list altogether (no name, no amount, no "Private" line); recurring items name no envelope, so none can be private.
 - The envelopes that are over their amount.
 - The funds that owe checking.
 
