@@ -498,3 +498,75 @@ test("the panel is a raised surface with an outline and no shadow", async () => 
 	expect(style.borderTopWidth).toBe("1px");
 	expect(style.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
 });
+
+// A compact row with a button on its title's line, and the dense look (one row, divider lines instead of boxes)
+
+test("a compact row's trailing button sits on the title's line, after the title in the page order, and the title stays a heading", async () => {
+	await page.viewport(390, 844);
+	const root = mount(
+		<DataList
+			rows={ROWS}
+			rowKey={(row) => row.id}
+			caption="Things, by name"
+			columns={COLUMNS}
+			dense
+			compact={(row) => (
+				<CompactRow
+					title={row.name}
+					facts={row.place}
+					trailing={<button type="button">{`Edit ${row.name}`}</button>}
+				/>
+			)}
+		/>,
+	);
+	await expect.element(page.getByRole("button", { name: "Edit Maple" })).toBeVisible();
+	const row = root.querySelector(".hb-row");
+	const title = row?.querySelector("h3.hb-row-title");
+	const edit = row?.querySelector("button");
+	expect(title?.textContent).toBe("Maple");
+	// Same line: the button's top is inside the title's box, and the facts are below both.
+	const t = title?.getBoundingClientRect();
+	const b = edit?.getBoundingClientRect();
+	const f = row?.querySelector(".hb-row-facts")?.getBoundingClientRect();
+	if (t === undefined || b === undefined || f === undefined) throw new Error("no boxes");
+	expect(b.top).toBeLessThan(t.bottom);
+	expect(b.left).toBeGreaterThan(t.left);
+	expect(f.top).toBeGreaterThanOrEqual(Math.max(t.bottom, b.bottom) - 1);
+	// The page order is the picture's: the title, then the button, then the facts.
+	expect(title?.compareDocumentPosition(edit ?? title) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+	// The title and the button share one head box.
+	expect(row?.querySelector(".hb-row-head")).not.toBeNull();
+});
+
+test("the dense list has no box round each row: a divider line between rows, so a row is about a line and a half shorter", async () => {
+	await page.viewport(390, 844);
+	const dense = mount(
+		<DataList
+			rows={ROWS}
+			rowKey={(row) => row.id}
+			caption="Things, by name"
+			columns={COLUMNS}
+			dense
+			compact={(row) => <CompactRow title={row.name} facts={row.place} />}
+		/>,
+	);
+	await expect.element(page.getByText("Maple", { exact: true })).toBeVisible();
+	const row = dense.querySelector(".hb-row");
+	if (row === null) throw new Error("no row");
+	const style = getComputedStyle(row);
+	expect(style.borderTopWidth).toBe("0px");
+	expect(style.borderBottomWidth).toBe("1px");
+	expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+	expect(dense.querySelector("ul")?.classList.contains("hb-rows--dense")).toBe(true);
+});
+
+test("the default list keeps its boxes (nothing changes for the pages that do not ask for dense)", async () => {
+	await page.viewport(390, 844);
+	const root = mount(list());
+	await expect.element(page.getByText("Maple", { exact: true })).toBeVisible();
+	const row = root.querySelector(".hb-row");
+	if (row === null) throw new Error("no row");
+	expect(getComputedStyle(row).borderTopWidth).toBe("1px");
+	expect(root.querySelector(".hb-row-head")).toBeNull();
+	expect(root.querySelector("ul")?.classList.contains("hb-rows--dense")).toBe(false);
+});

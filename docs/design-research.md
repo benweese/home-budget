@@ -14,6 +14,8 @@ comes out of it goes into [Accessibility](./accessibility), an ADR or a money ru
   - **[P]** the excerpt came from the primary page (the standard or the design system itself).
   - **[V]** a product's own help or marketing page (how an app behaves, not proof it works well).
   - **[S]** a secondary source (a university guide, a forum, another design system): a hint, not evidence.
+  - In section 8 only, **[V]** instead means "the vendor's own page, read in full" and **[S]** means "a snippet or a
+    restated earlier finding". Each finding there says which.
 - Numbers that only a secondary source gave (such as "37% faster") are left out. A list of what could not be
   verified is at the end.
 - Data in examples is the fictional Addams household.
@@ -193,6 +195,32 @@ were read in full).
 - **WCAG 1.4.6 (Contrast, Enhanced)** asks for 7:1 for text. It is level AAA, so Budget Bob does not claim it, but the
   Increase Contrast palette now meets it for text (R34). (Cited from memory of the standard; not fetched.)
 
+## 8. List first, with the editor beside it or over it
+
+These four were read in full from the vendors' own pages, which is why they are tagged **[V]** here: this section was
+checked with the page text open, not from search excerpts. Apple's pages were read from the JSON that serves
+developer.apple.com, the Android page from its HTML, MDN through the MDN documentation tool.
+
+- **F62 [V] (read in full)** Android's list-detail layout: one pane lists items, another shows the item chosen from
+  the list. "In large windows, the list and detail panes appear side by side. In small windows, only one pane is
+  visible at a time, switching as users navigate."
+  <https://developer.android.com/develop/ui/compose/layouts/adaptive/list-detail>
+- **F63 [V] (read in full)** Apple, Split views: selecting an item in the primary pane shows its content in the
+  secondary pane. Use a split view in a regular, not a compact, environment: on an iPhone in portrait it is
+  hard to show several panes without wrapping or truncating the content. Ensure it is possible to navigate between
+  the panes in a logical way at every width. <https://developer.apple.com/design/human-interface-guidelines/split-views>
+- **F64 [V] (read in full)** Apple, Lists and tables: row-based text is easy to scan; keep item text succinct so
+  rows stay comfortable; "if each item consists of a large amount of text, consider ... list item titles only, letting
+  people choose an item to reveal its content in a detail view"; highlight the selected row persistently when the
+  table helps people navigate. <https://developer.apple.com/design/human-interface-guidelines/lists-and-tables>
+- **F65 [V] (read in full)** MDN, `<summary>`: the content of the `<details>` is the summary's accessible
+  description; `display: list-item` is the default, which is what draws the disclosure triangle. A heading placed
+  inside `<summary>` can lose its role: "Some still assign it a default button role, which removes all roles from its
+  children", so test on several platforms. <https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/summary>
+- **F66 [S] (earlier finding, restated)** F42 (Reflow, WCAG 1.4.10) still sets the limit: at a 320 CSS pixel width
+  (400% zoom of a 1280px window) nothing may scroll sideways, so a side panel cannot keep two columns at that width.
+  The panel therefore must drop under, or over, the list; it can never be a second column on a phone.
+
 ## What we already do right
 
 - **One money rule**: out is red with a real minus, in is green with no sign, plus hidden "Money out / in" words
@@ -288,6 +316,32 @@ were read in full).
 - **R16. Row content.** Aliases: Match, then "Graveside Grocer · Groceries · household"; chips for Card payment and
   Needs fixing. Money movements: Match, then "In: Savings out Out: Mortgage payback"; allowance shows the person.
   Amounts and signs go through the shared money formatter.
+
+### Aliases: list first, edit panel second
+
+This replaces R15 for Aliases. R15 led the page with "Try a bank line"; the page now leads with the list (R46),
+because the list is the page's job and Try a bank line is a check on it.
+
+- **R46. List first, one compact row per alias, with a plain Edit button on the row.** Row: the match words, then one
+  line of envelope, owner and short status words ("Needs fixing", "Card payment"). Long text stays in the editor and
+  the rows stay short. A phone shows about a dozen rows before scrolling instead of three. (F64, F62, R5)
+- **R47. Edit opens a panel, never a new page.** From 56rem it sits under the list (56 to 70rem) or beside it (from
+  70rem), so the list stays visible and the selected row stays marked; on a phone it covers the list, with a **Back
+  to the list** button at the top and Cancel at the bottom, and the list is hidden, not removed, so a search the admin
+  typed is still there on Back. This follows how Android and Apple switch from two panes to one and keeps R6. (F62,
+  F63, F66)
+- **R48. Never two columns at a narrow width.** The cover applies below 56rem, which includes 200% and 300% zoom on a
+  phone, where the viewport is 201 and 134 CSS pixels wide. Both are checked for sideways scroll, also with
+  `prefers-contrast: more`. (F66, F42)
+- **R49. "Try a bank line" moves below the list into a labelled fold.** It is a check, not the main task. The fold's
+  heading stays outside the `<summary>` (the summary holds its own short words), so no browser can drop the heading
+  role; the fold opens by itself once the admin has typed a line or a result is showing, so a result is never hidden.
+  The summary keeps the browser's own triangle and a 44px height. (F65, R15)
+- **R50. One Remove, inside the editor.** Remove leaves the rows (they are Edit-only) and sits at the foot of the
+  open form with the same two-step "Yes, remove it / No, keep it", focus on the safe answer. It cannot be tapped by
+  mistake while scanning a list. (F64, R10)
+- **R51. Heading levels follow the cover.** When the form covers the list its heading is the page's second level and
+  the form's sections sit under it; beside the list it keeps today's levels. Both pass the axe heading-order check.
 
 ### Recurring
 
@@ -386,3 +440,7 @@ were read in full).
 - Any app's "not a duplicate" mark: none found (R20 is the app's own proposal).
 - WCAG 2.4.3 and 1.3.2 (order) in R25 and 2.4.11 (focus not obscured) are cited from memory.
 - Apple's 44 point figure came from a forum post quoting the HIG.
+- Section 8 (F62 to F65) is the first part of this document read in full from a vendor's page. Material 3's own
+  "list-detail" page, GOV.UK, Carbon and W3C's pages were still blocked, so F66 repeats F42 rather than adding a page.
+  The R46 to R51 choices (the 56rem and 70rem breakpoints, the Back button, hide-not-remove) are this app's own
+  judgement from F62 to F66, not something a source says.

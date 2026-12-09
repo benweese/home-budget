@@ -835,9 +835,7 @@ interactions.push(
 		name: "aliases: the add form open",
 		path: ALIASES,
 		forced: true,
-		run: onAliases(press("Add an alias"), (p) =>
-			p.getByRole("heading", { level: 3, name: "New alias" }).waitFor(),
-		),
+		run: onAliases(press("Add an alias"), (p) => p.getByRole("heading", { name: "New alias" }).waitFor()),
 	},
 	{
 		name: "aliases: a blank form saved (every mistake on its field)",
@@ -892,12 +890,14 @@ interactions.push(
 		name: "aliases: Remove asks first",
 		path: ALIASES,
 		forced: true,
-		run: onAliases(press("Remove ATM"), (p) => p.getByRole("button", { name: "Yes, remove it" }).waitFor()),
+		run: onAliases(press("Edit ATM"), press("Remove ATM"), (p) =>
+			p.getByRole("button", { name: "Yes, remove it" }).waitFor(),
+		),
 	},
 	{
 		name: "aliases: Remove then Yes, remove it",
 		path: ALIASES,
-		run: onAliases(press("Remove ATM"), press("Yes, remove it"), (p) =>
+		run: onAliases(press("Edit ATM"), press("Remove ATM"), press("Yes, remove it"), (p) =>
 			p.getByText("It no longer matches anything.").waitFor({ timeout: 5_000 }),
 		),
 	},
@@ -914,7 +914,7 @@ interactions.push(
 		path: ALIASES,
 		forced: true,
 		run: onAliases(press("Add an alias"), press("Save alias"), (p) =>
-			p.getByRole("heading", { level: 4, name: "There is a problem" }).waitFor({ timeout: 5_000 }),
+			p.getByRole("heading", { name: "There is a problem" }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -930,12 +930,26 @@ interactions.push(
 		path: ALIASES,
 		forced: true,
 		run: onAliases(
+			// The fold under the list starts shut: open it by its heading.
+			(p) => p.getByText("Paste a line from the bank", { exact: true }).click(),
 			(p) => p.getByLabel("Bank line", { exact: true }).fill("Purchase authorized on 12/03 RAVENS ROOST NJ"),
 			press("Try it"),
 			(p) => p.getByText(/from the alias "Ravens Roost"/).waitFor({ timeout: 5_000 }),
 			(p) => p.getByLabel("Bank line", { exact: true }).fill("Online transfer to mortgage escrow"),
 			press("Try it"),
 			(p) => p.getByText("A money movement: mortgage payback.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "aliases: Merge aliases, two picked, then the panel",
+		path: ALIASES,
+		forced: true,
+		run: onAliases(
+			press("Merge aliases"),
+			(p) => p.getByRole("checkbox", { name: /^Pick/ }).nth(2).check(),
+			(p) => p.getByRole("checkbox", { name: /^Pick/ }).nth(3).check(),
+			press(/^Merge 2 aliases$/),
+			(p) => p.getByRole("heading", { name: /^Merge 2 aliases into one$/ }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{

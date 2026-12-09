@@ -1,4 +1,4 @@
-import type { ComponentChild } from "preact";
+import type { ComponentChild, ComponentChildren } from "preact";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type {
 	AliasMergeCheck,
@@ -42,7 +42,13 @@ import {
 	type RestOffer,
 	type Show,
 } from "./aliases-controller.ts";
-import type { AliasesList } from "./aliases-list.ts";
+import {
+	coversList,
+	editorFocusTarget,
+	editorOpen,
+	tryStartsOpen,
+	type AliasesList,
+} from "./aliases-list.ts";
 import { ALIASES_WORDS as W, sentence } from "./aliases-words.ts";
 
 /** Everything the page needs besides the list: what is typed, what is on its way, what to say, and what a press does. */
@@ -52,6 +58,8 @@ export interface AliasesUi {
 	readonly show: Show;
 	/** The add / edit form is open for this, or none. */
 	readonly editing: Editing | undefined;
+	/** The row the form is open on, worded from the whole table (a search never takes it away), or none for a new alias. */
+	readonly editingRow: AliasRowView | undefined;
 	readonly form: AliasFormValues;
 	readonly errors: FormErrors;
 	/** Words from a good form that don't block saving (a money movement uses the same words). */
@@ -150,6 +158,31 @@ function NoticeBanner({ notice }: { notice: Notice }) {
 
 const EDITING_CHIP = "Editing now";
 
+/**
+ * A heading at the level the editor sits at: beside or under the list (from 56rem) its heading is a level 3 under the list's level 2;
+ * covering the list (a phone) the list's heading is not in the page, so the editor's is a level 2 and what is under it steps down from it.
+ */
+type EditorLevel = 2 | 3 | 4;
+function Heading({
+	level,
+	children,
+	...rest
+}: {
+	level: EditorLevel;
+	children: ComponentChildren;
+	id?: string;
+	class?: string;
+	tabIndex?: number;
+	"data-ali-focus"?: string;
+}) {
+	if (level === 2) return <h2 {...rest}>{children}</h2>;
+	if (level === 3) return <h3 {...rest}>{children}</h3>;
+	return <h4 {...rest}>{children}</h4>;
+}
+/** The editor's top heading level and the one under it. */
+const editorLevels = (covering: boolean): { readonly top: 2 | 3; readonly under: 3 | 4 } =>
+	covering ? { top: 2, under: 3 } : { top: 3, under: 4 };
+
 /** The focus targets that are themselves the element to focus (the others are a wrapper around the control). */
 const OWN_FOCUS: ReadonlySet<string> = new Set([
 	"status",
@@ -194,38 +227,24 @@ function RowProblems({ row }: { row: AliasRowView }) {
 	);
 }
 
-/** Edit and Remove, each named for its row. A second press of Remove is harmless (it asks again). */
-function RowButtons({ row, ui }: { row: AliasRowView; ui: AliasesUi }) {
+/** The row's Edit button, named for the row. It is the row's one button: Remove is in the form it opens. */
+function EditButton({ row, ui }: { row: AliasRowView; ui: AliasesUi }) {
 	return (
-		<>
-			<span data-ali-focus={`edit:${row.id}`}>
-				<Button
-					onPress={() => {
-						ui.onEdit(row.id);
-					}}
-					variant="secondary"
-					label={W.editLabel(row.match)}
-				>
-					{W.edit}
-				</Button>
-			</span>
-			<span data-ali-focus={`remove:${row.id}`}>
-				<Button
-					onPress={() => {
-						ui.onAskRemove(row.id);
-					}}
-					variant="secondary"
-					busy={ui.removing === row.id}
-					label={W.removeLabel(row.match)}
-				>
-					{W.remove}
-				</Button>
-			</span>
-		</>
+		<span data-ali-focus={`edit:${row.id}`}>
+			<Button
+				onPress={() => {
+					ui.onEdit(row.id);
+				}}
+				variant="secondary"
+				label={W.editLabel(row.match)}
+			>
+				{W.edit}
+			</Button>
+		</span>
 	);
 }
 
-/** The two-step Remove question, under the row. Focus lands on the safe answer. */
+/** The two-step Remove question. Focus lands on the safe answer. */
 function RemoveQuestion({ row, ui }: { row: AliasRowView; ui: AliasesUi }) {
 	return (
 		<div class="ali-confirm" role="group" aria-label={W.removeGroup(row.match)}>
@@ -250,6 +269,27 @@ function RemoveQuestion({ row, ui }: { row: AliasRowView; ui: AliasesUi }) {
 					</Button>
 				</span>
 			</div>
+		</div>
+	);
+}
+
+/** Remove, in the form of the row it removes: a button, then (after a press) its question. A second press of the button is harmless. */
+function RemoveInForm({ row, ui }: { row: AliasRowView; ui: AliasesUi }) {
+	if (ui.confirmingRemove === row.id) return <RemoveQuestion row={row} ui={ui} />;
+	return (
+		<div class="ali-remove">
+			<span data-ali-focus={`remove:${row.id}`}>
+				<Button
+					onPress={() => {
+						ui.onAskRemove(row.id);
+					}}
+					variant="secondary"
+					busy={ui.removing === row.id}
+					label={W.removeLabel(row.match)}
+				>
+					{W.remove}
+				</Button>
+			</span>
 		</div>
 	);
 }
@@ -323,14 +363,18 @@ function columnsFor(ui: AliasesUi): readonly ListColumn<AliasRowView>[] {
 			headerHidden: true,
 			cell: (row) => (
 				<div class="hb-cell-actions">
-					<RowButtons row={row} ui={ui} />
+					<EditButton row={row} ui={ui} />
 				</div>
 			),
 		},
 	];
 }
 
-/** One compact row (below 56rem): the Match, then Merchant \u00b7 Envelope \u00b7 Owner, chips, and how many recent lines it wins. */
+/**
+ * One compact row (below 56rem), about a line and a half shorter than the two-line row it was: the Match with its Edit button on
+ * the same line, then Merchant \u00b7 Envelope \u00b7 Owner, and chips (and why, for a row that needs fixing). How many recent lines it
+ * wins, the notes and Remove are in the form Edit opens ("Saved now"); the table from 56rem has the recent lines in its Status column.
+ */
 function compactRow(row: AliasRowView, ui: AliasesUi) {
 	const chips = chipsOf(row, ui);
 	return (
@@ -338,11 +382,9 @@ function compactRow(row: AliasRowView, ui: AliasesUi) {
 			title={row.match}
 			facts={factsOf(row)}
 			{...(chips.length > 0 ? { chips } : {})}
-			actions={<RowButtons row={row} ui={ui} />}
+			trailing={<EditButton row={row} ui={ui} />}
 		>
 			{ui.picking && <PickBox row={row} ui={ui} written />}
-			<p class="ali-muted">{row.catchesText}</p>
-			{row.notes !== "" && <p class="ali-muted">{row.notes}</p>}
 			<RowProblems row={row} />
 		</CompactRow>
 	);
@@ -400,20 +442,28 @@ export function AskPanel({
 	ask,
 	ui,
 	merge = false,
+	covering = false,
 }: {
 	ask: Pick<Ask, "preview" | "rest">;
 	ui: AliasesUi;
 	/** The question is about a merge: the words say so. */
 	merge?: boolean;
+	/** It takes the whole screen in place of the list (a phone), so its heading is a level 2. */
+	covering?: boolean;
 }) {
+	const { top, under } = editorLevels(covering);
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	const { preview } = ask;
 	return (
 		<div class="ali-ask" role="group" aria-labelledby={labelledBy} tabIndex={-1} data-ali-focus="ask">
-			<h3 id={titleId}>{preview.question}</h3>
+			<Heading level={top} id={titleId}>
+				{preview.question}
+			</Heading>
 			<p class="ali-muted">{merge ? W.askMergeIntro : W.askIntro}</p>
-			<h4 class="ali-ask-label">{W.askSampleLabel}</h4>
+			<Heading level={under} class="ali-ask-label">
+				{W.askSampleLabel}
+			</Heading>
 			<ul class="ali-ask-list">
 				{preview.sample.map((line, index) => (
 					<li key={`${String(index)}:${line}`}>{line}</li>
@@ -468,12 +518,13 @@ function SavedNow({ row }: { row: AliasRowView }) {
 	);
 }
 
-function AliasForm({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
+/** The add / edit form. `covering`: it takes the whole screen in place of the list (a phone), so it starts with a Back button. */
+function AliasForm({ view, ui, covering }: { view: AliasesPageView; ui: AliasesUi; covering: boolean }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	const adding = ui.editing?.kind !== "edit";
-	const editingId = ui.editing?.kind === "edit" ? ui.editing.id : undefined;
-	const saved = editingId === undefined ? undefined : view.rows.find((row) => row.id === editingId);
+	const saved = ui.editingRow;
+	const { top, under } = editorLevels(covering);
 	const base = useId();
 	const idOf = (field: AliasFormField): string => `${base}-${field}`;
 	const mistakes = ERROR_ORDER.flatMap((field) => {
@@ -491,9 +542,14 @@ function AliasForm({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 					ui.onSave();
 				}}
 			>
-				<h3 id={titleId} tabIndex={-1} data-ali-focus="form-heading">
+				{covering && (
+					<Button onPress={ui.onCancel} variant="secondary" busy={ui.saving}>
+						{W.backToList}
+					</Button>
+				)}
+				<Heading level={top} id={titleId} tabIndex={-1} data-ali-focus="form-heading">
 					{adding ? W.formAddHeading : W.formEditHeading}
-				</h3>
+				</Heading>
 				{saved !== undefined && <SavedNow row={saved} />}
 				<ErrorSummary
 					items={mistakes}
@@ -502,6 +558,7 @@ function AliasForm({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 						if (field !== undefined) ui.onGoToField(field);
 					}}
 					focusAttrs={{ "data-ali-focus": "summary" }}
+					level={under}
 				/>
 				<div data-ali-focus="field:match">
 					<TextField
@@ -592,6 +649,7 @@ function AliasForm({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 				</div>
 			</form>
 			{ui.catches !== undefined && <CatchesPanel report={ui.catches} />}
+			{saved !== undefined && <RemoveInForm row={saved} ui={ui} />}
 		</div>
 	);
 }
@@ -621,10 +679,11 @@ function MergePlanList({ check }: { check: AliasMergeCheck }) {
 }
 
 /** The merge panel: which picked row keeps its words, the one name, envelope and owner, and what would happen to every row. */
-function MergePanel({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
+function MergePanel({ view, ui, covering }: { view: AliasesPageView; ui: AliasesUi; covering: boolean }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	const base = useId();
+	const { top, under } = editorLevels(covering);
 	const values = ui.merging;
 	if (values === undefined) return null;
 	const idOf = (field: AliasMergeField): string => `${base}-${field}`;
@@ -644,9 +703,9 @@ function MergePanel({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 					ui.onSaveMerge();
 				}}
 			>
-				<h3 id={titleId} tabIndex={-1} data-ali-focus="merge-heading">
+				<Heading level={top} id={titleId} tabIndex={-1} data-ali-focus="merge-heading">
 					{W.mergeHeading(ui.picked.size)}
-				</h3>
+				</Heading>
 				<div
 					class="ali-merge-picked"
 					tabIndex={-1}
@@ -671,6 +730,7 @@ function MergePanel({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 						if (field !== undefined) ui.onGoToMergeField(field);
 					}}
 					focusAttrs={{ "data-ali-focus": "summary" }}
+					level={under}
 				/>
 				<div data-ali-focus="merge-field:keep">
 					<SelectField
@@ -731,7 +791,7 @@ function MergePanel({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 					}}
 				/>
 				<div class="ali-merge-plan-box">
-					<h4>{W.mergePlanHeading}</h4>
+					<Heading level={under}>{W.mergePlanHeading}</Heading>
 					{ui.mergeCheck !== undefined && <MergePlanList check={ui.mergeCheck} />}
 				</div>
 				<div class="ali-actions">
@@ -829,44 +889,71 @@ function TryResult({ result }: { result: TryLineResult }) {
 	);
 }
 
-/** "Try a bank line": paste one line, say which way the money went, and see what the aliases make of it. */
+/**
+ * "Try a bank line": under the list, in a labelled card with a fold (the list is what the page is for; this is the occasional check).
+ * Paste one line, say which way the money went, and see what the aliases make of it. The heading stays outside the `summary` on
+ * purpose: some browsers give a summary the button role, which removes the roles of what is inside it (MDN), so a heading there is
+ * not reliably a heading. The fold starts open when a line was typed or answered (read once, so clearing the field never shuts it).
+ */
 export function TryCard({ ui }: { ui: AliasesUi }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
+	// Read once: after that the person owns the fold. A live `open` would shut it under their cursor when they clear the field.
+	const [startsOpen] = useState(() => tryStartsOpen(ui.tryText, ui.tryResult !== undefined));
 	return (
 		<section class="card ali-try" aria-labelledby={labelledBy}>
 			<h2 id={titleId}>{W.tryHeading}</h2>
-			<p class="ali-muted">{W.tryIntro}</p>
-			<form
-				class="ali-form"
-				noValidate
-				onSubmit={(event) => {
-					event.preventDefault();
-					ui.onTry();
-				}}
-			>
-				<TextField label={W.tryLabel} value={ui.tryText} onInput={ui.onTryText} autoComplete="off" verbatim />
-				<CheckboxField label={W.tryMoneyIn} checked={ui.tryMoneyIn} onChange={ui.onTryMoneyIn} />
-				<div class="ali-actions">
-					<Button submit>{W.tryButton}</Button>
+			<details class="ali-try-fold" open={startsOpen}>
+				<summary>{W.trySummary}</summary>
+				<div class="ali-try-body">
+					<p class="ali-muted">{W.tryIntro}</p>
+					<form
+						class="ali-form"
+						noValidate
+						onSubmit={(event) => {
+							event.preventDefault();
+							ui.onTry();
+						}}
+					>
+						<TextField
+							label={W.tryLabel}
+							value={ui.tryText}
+							onInput={ui.onTryText}
+							autoComplete="off"
+							verbatim
+						/>
+						<CheckboxField label={W.tryMoneyIn} checked={ui.tryMoneyIn} onChange={ui.onTryMoneyIn} />
+						<div class="ali-actions">
+							<Button submit>{W.tryButton}</Button>
+						</div>
+					</form>
+					<div role="status" class="ali-try-result">
+						{ui.tryResult !== undefined && <TryResult result={ui.tryResult} />}
+					</div>
+					<p class="ali-muted">{W.howRead}</p>
 				</div>
-			</form>
-			<div role="status" class="ali-try-result">
-				{ui.tryResult !== undefined && <TryResult result={ui.tryResult} />}
-			</div>
-			<p class="ali-muted">{W.howRead}</p>
+			</details>
 		</section>
 	);
 }
 
-/** What sits in the page under the toolbar while the form or the question is open (below 56rem), or beside the list (from it). */
-function editorOf({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
-	if (ui.mergeAsk !== undefined) return <AskPanel ask={{ ...ui.mergeAsk, rest: false }} ui={ui} merge />;
-	if (ui.ask !== undefined) return <AskPanel ask={ui.ask} ui={ui} />;
-	if (ui.merging !== undefined) return <MergePanel view={view} ui={ui} />;
+/** The open editor: the form, the merge panel or one of the two questions. It is drawn beside or under the table (from 56rem) or in place of the list (a phone). */
+function editorOf({ view, ui, covering }: { view: AliasesPageView; ui: AliasesUi; covering: boolean }) {
+	if (ui.mergeAsk !== undefined) {
+		return <AskPanel ask={{ ...ui.mergeAsk, rest: false }} ui={ui} merge covering={covering} />;
+	}
+	if (ui.ask !== undefined) return <AskPanel ask={ui.ask} ui={ui} covering={covering} />;
+	if (ui.merging !== undefined) return <MergePanel view={view} ui={ui} covering={covering} />;
 	// Keyed on the row, so changing from one row's form to another's (or to a new alias) starts a fresh form: the "Saved now" fold is shut again.
 	if (ui.editing !== undefined) {
-		return <AliasForm key={ui.editing.kind === "edit" ? ui.editing.id : "new"} view={view} ui={ui} />;
+		return (
+			<AliasForm
+				key={ui.editing.kind === "edit" ? ui.editing.id : "new"}
+				view={view}
+				ui={ui}
+				covering={covering}
+			/>
+		);
 	}
 	return undefined;
 }
@@ -875,21 +962,17 @@ function ListCard({
 	view,
 	list,
 	ui,
-	inPage,
 	table,
 }: {
 	view: AliasesPageView;
 	list: AliasesList;
 	ui: AliasesUi;
-	/** The form (or the question) is drawn here, in the page, rather than beside the list. */
-	inPage: boolean;
 	table: boolean;
 }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	// With the form (or the question) open, the empty state's Add would only start it over.
-	const formOpen =
-		ui.editing !== undefined || ui.ask !== undefined || ui.merging !== undefined || ui.mergeAsk !== undefined;
+	const formOpen = editorOpen(ui);
 	return (
 		<section class="card ali-list-card" aria-labelledby={labelledBy}>
 			<h2 id={titleId} tabIndex={-1} data-ali-focus="list-heading">
@@ -940,7 +1023,6 @@ function ListCard({
 					</Button>
 				</div>
 			)}
-			{inPage && editorOf({ view, ui })}
 			{list.kind === "empty" && (
 				<EmptyState
 					title={W.emptyTitle}
@@ -969,7 +1051,7 @@ function ListCard({
 					columns={columnsFor(ui)}
 					compact={(row) => compactRow(row, ui)}
 					layout={table ? "table" : "list"}
-					extra={(row) => (ui.confirmingRemove === row.id ? <RemoveQuestion row={row} ui={ui} /> : undefined)}
+					dense
 				/>
 			)}
 		</section>
@@ -996,6 +1078,7 @@ export function AliasesView({ state, message, view, list, layout, ui, focus, onR
 	const root = useRef<HTMLDivElement>(null);
 	const wideScreen = useWideList();
 	const table = layout === undefined ? wideScreen : layout === "table";
+	const covered = coversList(table, editorOpen(ui));
 	/** Focus on the element marked `name`, if it is on the page: itself for the ones that take focus themselves, otherwise the control inside it. */
 	const focusOn = (name: string): boolean => {
 		const target = Array.from(root.current?.querySelectorAll<HTMLElement>("[data-ali-focus]") ?? []).find(
@@ -1013,19 +1096,8 @@ export function AliasesView({ state, message, view, list, layout, ui, focus, onR
 		(inner ?? target).focus();
 		return true;
 	};
-	/** Where the open editor's focus goes: a form's heading beside the list, its first field in the page; the question itself. */
-	const editorTarget = (): string | undefined =>
-		ui.ask !== undefined || ui.mergeAsk !== undefined
-			? "ask"
-			: ui.merging !== undefined
-				? table
-					? "merge-heading"
-					: "merge-field:merchant"
-				: ui.editing === undefined
-					? undefined
-					: table
-						? "form-heading"
-						: "field:match";
+	/** Where the open editor's focus goes: its heading (beside the list and in place of it alike), or the question itself. */
+	const editorTarget = (): string | undefined => editorFocusTarget(ui);
 	useLayoutEffect(() => {
 		if (focus.seq === 0) return;
 		const id = focus.id === "form" || focus.id === "merge-form" ? (editorTarget() ?? "status") : focus.id;
@@ -1037,7 +1109,7 @@ export function AliasesView({ state, message, view, list, layout, ui, focus, onR
 				: [];
 		[id, ...fallbacks].some(focusOn);
 	}, [focus.id, focus.seq]);
-	// The form or the question moves when the width crosses 56rem (panel and page are two places in the DOM): if focus was inside it,
+	// The editor moves when the width crosses 56rem (beside the list, or in its place: two places in the DOM): if focus was inside it,
 	// it fell to the page, so it goes back to the editor.
 	const wasTable = useRef(table);
 	useLayoutEffect(() => {
@@ -1045,21 +1117,28 @@ export function AliasesView({ state, message, view, list, layout, ui, focus, onR
 		wasTable.current = table;
 		const active = document.activeElement;
 		const target = editorTarget();
-		if (target !== undefined && (active === null || active === document.body)) focusOn(target);
+		// Focus is lost when it was in the editor (which moved), or on a control the phone's form now hides (the browser has not yet
+		// moved focus off it: it is still the active element, but not on the screen).
+		const lost = active === null || active === document.body || !active.checkVisibility();
+		if (target !== undefined && lost) focusOn(target);
 	}, [table]);
 	return (
 		<div class="ali-body" ref={root}>
 			<LoadStatus state={state} title={W.loadErrorTitle} message={message} onRetry={onRetry} />
 			{state === "ready" && view !== undefined && list !== undefined && (
 				<>
-					<p class="ali-intro">{W.intro}</p>
 					<div tabIndex={-1} role="status" class="ali-notice-box" data-ali-focus="status">
 						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
 					</div>
-					<TryCard ui={ui} />
-					<ListSplit panel={table ? editorOf({ view, ui }) : undefined}>
-						<ListCard view={view} list={list} ui={ui} inPage={!table} table={table} />
-					</ListSplit>
+					{covered && <div class="hb-panel ali-cover">{editorOf({ view, ui, covering: true })}</div>}
+					{/* While an editor covers the list the list and the fold are only hidden, so what was typed in Find and Try stays. */}
+					<div class="ali-main" hidden={covered}>
+						<p class="ali-intro">{W.intro}</p>
+						<ListSplit panel={table ? editorOf({ view, ui, covering: false }) : undefined}>
+							<ListCard view={view} list={list} ui={ui} table={table} />
+						</ListSplit>
+						<TryCard ui={ui} />
+					</div>
 				</>
 			)}
 		</div>
@@ -1080,6 +1159,7 @@ export function AliasesBody({ ctrl }: { ctrl: AliasesController }) {
 				filter: ctrl.filter.value,
 				show: ctrl.show.value,
 				editing: ctrl.editing.value,
+				editingRow: ctrl.editingRow(),
 				form: ctrl.form.value,
 				errors: ctrl.errors.value,
 				warnings: ctrl.warnings(),

@@ -1,5 +1,6 @@
-/* The Aliases page (admin). One column in reading order on a phone; from 56rem the list is a table and the form sits beside it
-   (the shared list kit, components/list-kit.css, draws the table, the compact rows, the toolbar and the panel).
+/* The Aliases page (admin): the list first, "Try a bank line" in a fold under it. One column in reading order on a phone, where an
+   open form (or merge panel, or question) takes the whole screen in place of the list; from 56rem the list is a table and the form sits
+   beside it or under it (the shared list kit, components/list-kit.css, draws the table, the compact rows, the toolbar and the panel).
    Colours, sizes and spacing come from the tokens; no animation; no inline styles (the CSP). */
 
 .ali {
@@ -34,6 +35,29 @@
 }
 .ali-muted {
 	margin: 0;
+}
+
+/* The list, its intro and the fold under it. Hidden (not removed) while a phone's form covers it, so Find and Try keep what was typed. */
+.ali-main {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+}
+.ali-main[hidden] {
+	display: none;
+}
+.ali-main > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+/* A rule above and below, not a box: at the largest text the box's side padding left a few words per line (the a11y check's five-character rule). */
+.ali-cover {
+	min-width: 0;
+	padding-inline: 0;
+	border-inline: 0;
+	border-radius: 0;
 }
 
 /* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
@@ -169,10 +193,10 @@
 .ali-saved[open] summary {
 	margin-bottom: var(--hb-space-2);
 }
-/* On a phone the form is in the list's card: a rule above and below, not a box (words keep their width at the largest text). */
-.ali-list-card > .ali-editor {
-	padding-block: var(--hb-space-3);
-	border-block: 2px solid var(--hb-color-border);
+/* Remove sits under the form it is about, with a rule above (the question has its own rule above, so it replaces the button). */
+.ali-remove {
+	padding-top: var(--hb-space-3);
+	border-top: 1px solid var(--hb-color-divider);
 }
 .ali-form {
 	display: grid;
@@ -237,7 +261,26 @@
 	font-weight: 700;
 }
 
-/* Try a bank line */
+/* Try a bank line: a heading, then a fold under the list (the summary is a 44px target, bold, with the browser's own marker). */
+.ali-try-fold > summary {
+	display: list-item;
+	min-height: var(--hb-target-min);
+	box-sizing: border-box;
+	padding-block: var(--hb-space-2);
+	cursor: pointer;
+	font-weight: 700;
+}
+.ali-try-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	padding-top: var(--hb-space-2);
+}
+.ali-try-body > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
 .ali-try-result:empty {
 	display: block;
 	height: 0;

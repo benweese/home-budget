@@ -325,7 +325,19 @@ test("the Aliases states show every kind of catch and every answer of Try a bank
 	expect(section?.querySelectorAll("table.hb-table").length).toBeGreaterThanOrEqual(4);
 	expect(section?.querySelectorAll(".hb-rows").length).toBeGreaterThanOrEqual(10);
 	// The form beside the table, the question in it, and the merge panel beside it.
-	expect(section?.querySelectorAll(".hb-panel").length).toBe(4);
+	expect(section?.querySelectorAll(".hb-split--open .hb-panel").length).toBe(5);
+	// On a phone an open form (or panel, or question) is in place of the list: 21 states cover it, each with the editor in it, and
+	// the list and the Try fold under it are hidden, not drawn.
+	const covers = [...(section?.querySelectorAll(".ali-cover") ?? [])];
+	expect(covers.length).toBe(21);
+	for (const cover of covers) {
+		expect(cover.querySelector("form[aria-labelledby], .ali-ask"), cover.textContent).not.toBeNull();
+		expect(cover.nextElementSibling?.classList.contains("ali-main")).toBe(true);
+		expect(cover.nextElementSibling?.hasAttribute("hidden")).toBe(true);
+	}
+	// The Try a bank line fold is shut under the list unless a line was typed or answered: the six Try states show it open.
+	expect(section?.querySelectorAll(".ali-try-fold[open]").length).toBe(6);
+	expect(section?.querySelectorAll(".ali-try-fold:not([open])").length).toBeGreaterThan(30);
 	// Merging several aliases into one: the button, the picks, the panel and what each row becomes.
 	for (const words of [
 		"Merge aliases",
