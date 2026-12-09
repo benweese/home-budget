@@ -132,6 +132,7 @@ export function forecastInput(
 		envelopes: household.envelopes,
 		moves: household.moves.map((m) => m.move),
 		setAside: optionalCentsHistory(household.settingRows, SETTING_KEYS.setAside),
+		mortgageMonthly: optionalCentsHistory(household.settingRows, SETTING_KEYS.mortgageMonthly),
 	};
 }
 

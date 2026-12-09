@@ -196,6 +196,16 @@ export {
 	type MortgageKind,
 } from "./mortgage.ts";
 export {
+	MORTGAGE_SPLIT_MIN_PAYCHECK_CENTS,
+	MORTGAGE_TRANSFER_ID,
+	MORTGAGE_TRANSFER_NAME,
+	monthlyMortgageOn,
+	mortgageSplit,
+	type MonthlyMortgage,
+	type MortgageSplitInput,
+	type MortgageTransfer,
+} from "./mortgage-split.ts";
+export {
 	envelopeAmount,
 	envelopeNameFor,
 	envelopePeriod,

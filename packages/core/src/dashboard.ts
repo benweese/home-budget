@@ -54,6 +54,7 @@ import {
 	type UpdatedAt,
 } from "./freshness.ts";
 import { isInLockWindow, mortgagePot } from "./mortgage.ts";
+import { monthlyMortgageOn } from "./mortgage-split.ts";
 import { needsNoteRows } from "./payment-notes.ts";
 import {
 	partnerAdd,
@@ -630,14 +631,16 @@ function memberJobHealthOf(
 export const SET_ASIDE_MISSING = "The mortgage set-aside amount isn't filled in. Add it in Settings.";
 
 /**
- * Problems with the Settings rows, in plain words, for the Admin's warnings: the mortgage set-aside must be filled in,
+ * Problems with the Settings rows, in plain words, for the Admin's warnings: the mortgage set-aside (or the monthly mortgage) must be filled in,
  * which is a row in force today holding an amount above zero (cents are whole numbers: the forecast refuses anything else) (the forecast and the mortgage pot both
  * read it), plus whatever the Worker found that core can't see.
  */
 export function settingsProblems(snapshot: DashboardSnapshot, today: IsoDate): string[] {
 	const setAside = amountInForce(snapshot.ledger.setAside, today);
+	// A monthly mortgage amount is the other way to fill it in (MR-181): it replaces the per-transfer set-aside.
+	const monthly = monthlyMortgageOn(snapshot.ledger.mortgageMonthly ?? [], today);
 	return [
-		...(setAside === undefined || setAside <= 0 ? [SET_ASIDE_MISSING] : []),
+		...((setAside === undefined || setAside <= 0) && monthly === undefined ? [SET_ASIDE_MISSING] : []),
 		...(snapshot.settingsProblems ?? []),
 	];
 }
