@@ -6,6 +6,7 @@
 
 import type {
 	AccountRole,
+	BobChannel,
 	EntrySource,
 	EntryStatus,
 	EnvelopeKind,
@@ -33,6 +34,17 @@ export const SCHEDULE_UNITS = allOf<"week" | "month" | "year">()(["week", "month
 /** The movement kinds are fixed in code (core); the table holds only the words that match them. */
 export { MOVEMENT_KINDS };
 export type { MovementKind };
+
+/** Where a question to Bob came from (`bob_asks.channel`). */
+export const BOB_CHANNELS = allOf<BobChannel>()(["app", "discord"]);
+
+/**
+ * What a `bob_asks` line is (the table is append-only, so a question is booked in two lines): `ask` reserves a question's
+ * worst-case cost before the model is called; `adjust` then books the difference to what it really cost (negative when it
+ * cost less), and how many model calls were made.
+ */
+export const BOB_ASK_KINDS = ["ask", "adjust"] as const;
+export type BobAskKind = (typeof BOB_ASK_KINDS)[number];
 
 /** What a person can do in the app (release 1.0). A person with no role has no login (a child). */
 export const ROLES = ["admin", "member"] as const;

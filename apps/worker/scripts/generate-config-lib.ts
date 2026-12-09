@@ -13,6 +13,8 @@
  * files, no Worker code, no database, no bucket, no cron, no variable, no secret), so a stranger can be let in safely. It
  * takes no setting but the optional `CUSTOM_DOMAIN` (docs/deploy.md, Public demo).
  *
+ * Both deployed modes bind Workers AI as `AI` for Bob (`ai`), which has no secret and no variable; the public demo never does.
+ *
  * `SETTINGS_KEY` (the key that encrypts the SimpleFIN access URL in Settings) is a Worker SECRET like `BACKUP_KEY`: it is
  * set once with `wrangler secret put SETTINGS_KEY`, never read here, never written into a generated file and never
  * printed (a test proves it with the variable set). See docs/deploy.md.
@@ -187,6 +189,10 @@ export function buildConfig(inputs: Inputs) {
 				bucket_name: inputs.mode === "demo" ? "home-budget-demo-backups" : "home-budget-backups",
 			},
 		],
+		// Bob's model: Workers AI, bound as AI (src/bob/). Without it Bob answers only the suggested questions, so unbinding it turns
+		// the model off. It needs the Workers Paid plan for anything past the free daily neurons (docs/bob.md, docs/deploy.md).
+		// Never in the public demo (an assets-only config) and not in the local wrangler.jsonc (a local run would ask for a login).
+		ai: { binding: "AI" },
 		// One hourly Cron Trigger (UTC). It is the dispatcher's only entry (src/jobs/scheduled.ts): which job is due at the
 		// household's local time comes from Settings, not from here. It is in both modes on purpose: the demo is the one place
 		// the backup and the restore drill run on a real bucket and database before production.

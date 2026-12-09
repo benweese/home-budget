@@ -19,6 +19,8 @@ import { fourDigits, isFlag, isoDate, isoTimestamp, oneOf, wholeCents } from "./
 import {
 	ACCOUNT_ROLES,
 	ACTOR_KINDS,
+	BOB_ASK_KINDS,
+	BOB_CHANNELS,
 	CADENCE_KINDS,
 	ENTRY_SOURCES,
 	ENTRY_STATUSES,
@@ -35,6 +37,7 @@ import {
 } from "./enums.ts";
 import type {
 	ActorKind,
+	BobAskKind,
 	MovementKind,
 	PaycheckFlag,
 	RecurringKind,
@@ -43,7 +46,14 @@ import type {
 	RunMode,
 	RunOutcome,
 } from "./enums.ts";
-import type { AccountRole, EntrySource, EntryStatus, EnvelopeKind, Shift } from "@home-budget/core";
+import type {
+	AccountRole,
+	BobChannel,
+	EntrySource,
+	EntryStatus,
+	EnvelopeKind,
+	Shift,
+} from "@home-budget/core";
 
 const bool = (name: string) => integer(name, { mode: "boolean" });
 
@@ -680,6 +690,48 @@ export const auditLog = sqliteTable(
 	],
 );
 
+/**
+ * What Bob's model spent: one line per question that reached the model, never the question or the answer (only counts).
+ * The daily neuron cap and the per-asker limit read it (`src/bob/usage.ts`). Append-only (migration 0019's triggers).
+ * `person_id` is text with no foreign key on purpose: a question from Discord comes from the shared household id, which
+ * has no row in `people`.
+ */
+export const bobAsks = sqliteTable(
+	"bob_asks",
+	{
+		id: text("id").primaryKey(),
+		/** The household day the question was asked on (the cap resets with it). */
+		askedOn: text("asked_on").notNull(),
+		askedAt: text("asked_at").notNull(),
+		personId: text("person_id"),
+		channel: text("channel").$type<BobChannel>().notNull(),
+		/** `ask` reserves a question's worst case before the model is called; `adjust` books the real cost against it. */
+		kind: text("kind").$type<BobAskKind>().notNull(),
+		/**
+		 * Workers AI neurons (an estimate, rounded up; a call with no count is booked at its worst case). An `ask` is the
+		 * reserved worst case; an `adjust` is what the question really cost minus that (zero or negative), so the two lines
+		 * add up to the cost.
+		 */
+		neurons: integer("neurons").notNull(),
+		/** Model calls made: 0 on an `ask` (not known yet), the real number on its `adjust`. */
+		modelCalls: integer("model_calls").notNull(),
+	},
+	(t) => [
+		check("bob_asks_asked_on", isoDate(t.askedOn)),
+		check("bob_asks_asked_at", isoTimestamp(t.askedAt)),
+		check("bob_asks_channel", oneOf(t.channel, BOB_CHANNELS)),
+		check("bob_asks_kind", oneOf(t.kind, BOB_ASK_KINDS)),
+		check(
+			"bob_asks_neurons",
+			sql`typeof(${t.neurons}) = 'integer' AND ${t.neurons} BETWEEN -1000000 AND 1000000 AND (${t.kind} = 'adjust' OR ${t.neurons} >= 0)`,
+		),
+		check("bob_asks_calls", sql`typeof(${t.modelCalls}) = 'integer' AND ${t.modelCalls} BETWEEN 0 AND 20`),
+		check("bob_asks_person", sql`${t.personId} IS NULL OR length(${t.personId}) <= 64`),
+		index("bob_asks_day_idx").on(t.askedOn, t.personId),
+		index("bob_asks_at_idx").on(t.askedAt),
+	],
+);
+
 /** Every table, in an order where each table comes after the tables it points at (insert order for a seed). */
 export const TABLES = [
 	people,
@@ -700,4 +752,5 @@ export const TABLES = [
 	pullLog,
 	jobHealth,
 	auditLog,
+	bobAsks,
 ] as const;

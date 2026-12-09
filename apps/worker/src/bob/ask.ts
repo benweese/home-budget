@@ -1,22 +1,273 @@
 /**
- * A stand-in for Bob's brain until the real one lands: it answers that Bob isn't switched on. It has the real
- * module's signature, so the Discord bot (`src/discord/ask-bob.ts`) is written against the final shape. When the
- * "Build Bob in the app" PR merges it replaces this whole file (whichever PR merges second takes the other's version).
+ * `askBob`: the one entry point for a question to Bob, from the app (`POST /api/bob`) and from Discord. It never throws:
+ * whatever goes wrong, the caller gets an answer of kind `unavailable`.
+ *
+ *   check the question -> refuse tax / investing / rule-changing -> a suggested question is answered from facts (no model,
+ *   no cost, no row) -> no model bound? say so -> reserve a place (the day's neuron cap and the asker's limit are checked and
+ *   the question's worst case is booked in ONE statement; no place = Bob is resting) -> load the household's data for THIS
+ *   asker -> core's `answerQuestion` with the model -> book what it really cost
+ *
+ * The data goes through the same code as the pages (`loadHousehold`, `partnerSnapshotOf`, `dashboardSnapshotOf`,
+ * `privacyFor`), so another person's private envelope reaches Bob, and so the model, masked as the asker would see it,
+ * and a Member gets only what Partner's page shows. Nothing from the question or the answer is logged or stored: the
+ * usage log keeps counts only (`usage.ts`).
+ *
+ * An asker with no active row in `people` (the shared Discord id, a child with no login, an archived person, a stranger) is
+ * ONE guest: a Member with no private envelopes, whatever id, name or role they claim. They are read, counted and booked
+ * under the single id `GUEST_ID`, never the id they sent, so an archived person's id can't unmask their private envelopes
+ * and many made-up ids can't each have a daily allowance. Their name is cleaned (`cleanAskerName`) before it goes anywhere.
  */
 
-import type { Bindings } from "../api/env.ts";
+import {
+	answerChip,
+	answerQuestion,
+	bobChipsFor,
+	BOB_EMPTY_QUESTION_WORDS,
+	BOB_NO_NUMBERS_WORDS,
+	BOB_QUESTION_MAX,
+	BOB_QUESTION_TOO_LONG_WORDS,
+	bobToolSpec,
+	dateInZone,
+	addDays,
+	instantInZone,
+	momentInZone,
+	refusalFor,
+	type BobAnswer,
+	type BobAsker,
+	type BobAskInput,
+	type BobNeed,
+	type BobModel,
+	type BobSnapshotLoader,
+	type BobSnapshots,
+} from "@home-budget/core";
+import { and, eq, isNull } from "drizzle-orm";
+import { clockAt } from "../api/clock.ts";
+import type { Bindings, Clock, Viewer } from "../api/env.ts";
+import { loadHousehold } from "../api/load.ts";
+import { loadJobHealth } from "../api/reconcile-data.ts";
+import { recurringSnapshotOf } from "../api/recurring-data.ts";
+import { dashboardSnapshotOf, partnerSnapshotOf, type SnapshotInput } from "../api/snapshots.ts";
+import { settingsOn } from "../api/views.ts";
+import { createDb, settingColumns, settings, type Db } from "../db/index.ts";
+import * as t from "../db/schema.ts";
+import { SETTING_KEYS } from "../db/settings.ts";
+import { modelFrom } from "./ai.ts";
+import {
+	askerLimitReached,
+	capReached,
+	dailyNeuronCap,
+	neuronsOfRun,
+	PER_ASKER_DAILY_LIMIT,
+	QUESTION_RESERVE_NEURONS,
+} from "./neurons.ts";
+import { nextUtcMidnight, reserveAsk, settleAsk, usageOn, type AskPlace } from "./usage.ts";
 
-export type BobAnswer =
-	| { readonly kind: "answer"; readonly text: string }
-	| { readonly kind: "resting"; readonly text: string; readonly resetsAt: string }
-	| { readonly kind: "refused"; readonly text: string }
-	| { readonly kind: "unavailable"; readonly text: string };
-
-export interface BobQuestion {
-	readonly asker: { readonly id: string; readonly name: string; readonly role: "admin" | "member" };
-	readonly question: string;
-	readonly channel: "app" | "discord";
+/** What only tests change: a scripted model in place of Workers AI, and a shorter time limit. */
+export interface AskDeps {
+	readonly model?: BobModel;
+	readonly timeoutMs?: number;
 }
 
-export const askBob: (env: Bindings, input: BobQuestion, now: Date) => Promise<BobAnswer> = () =>
-	Promise.resolve({ kind: "unavailable", text: "Bob isn't switched on yet." });
+export const BOB_NO_MODEL_WORDS =
+	"I can only answer the suggested questions here right now. Pick one from the list.";
+export const BOB_ASKER_RESTING_WORDS =
+	"You've asked me a lot of typed questions today, so I'm resting for you until midnight. The suggested questions still work.";
+
+/** The id every asker with no active person row is read, counted and booked as. */
+export const GUEST_ID = "guest";
+/** The longest name taken from a caller with no person row. */
+const GUEST_NAME_MAX = 40;
+
+/**
+ * When the typed questions' shared allowance starts over, in the household's own clock ("7:00 PM today"): Cloudflare's free
+ * allowance resets at 00:00 UTC, which is the evening in the Americas and the morning in Asia, so the words say the local time.
+ */
+export function bobRestingWords(resetsAt: Date, timeZone: string, now: Date): string {
+	const local = momentInZone(resetsAt, timeZone);
+	const hour12 = local.hour % 12 === 0 ? 12 : local.hour % 12;
+	const time = `${String(hour12)}:${String(local.minute).padStart(2, "0")} ${local.hour < 12 ? "AM" : "PM"}`;
+	const when = dateInZone(resetsAt, timeZone) === dateInZone(now, timeZone) ? "today" : "tomorrow";
+	return `I'm resting for now: the typed questions share a daily allowance, and today's is used up. It starts over at ${time} ${when}. The suggested questions still work.`;
+}
+
+/** A name from a caller with no person row, made safe: control, format and line-break characters become spaces, 40 characters at most. */
+export function cleanAskerName(name: string): string {
+	const cleaned = name
+		.replace(/[\p{Cc}\p{Cf}]/gu, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+	const clipped = Array.from(cleaned).slice(0, GUEST_NAME_MAX).join("").trim();
+	return clipped === "" ? "Guest" : clipped;
+}
+
+const squash = (text: string): string => text.replace(/\s+/g, " ").trim();
+const sameQuestion = (a: string, b: string): boolean => squash(a).toLowerCase() === squash(b).toLowerCase();
+
+const unavailable = (): BobAnswer => ({ kind: "unavailable", text: BOB_NO_NUMBERS_WORDS });
+
+/**
+ * Who is really asking: the role comes from the database, never from the caller. An id with no active person row, or a
+ * person with no login, is the one guest: a Member with the fixed id `GUEST_ID` and a cleaned name.
+ */
+export async function resolveAsker(db: Db, asker: BobAsker): Promise<BobAsker> {
+	const rows = await db
+		.select({ name: t.people.name, role: t.people.role })
+		.from(t.people)
+		.where(and(eq(t.people.id, asker.id), isNull(t.people.archivedAt)));
+	const person = rows.at(0);
+	if (person?.role === undefined || person.role === null) {
+		return { id: GUEST_ID, name: cleanAskerName(asker.name), role: "member" };
+	}
+	return { id: asker.id, name: person.name, role: person.role };
+}
+
+/** The household's day for `now`, and its clock: the same `clockAt` every request uses. */
+async function clockFor(db: Db, now: Date): Promise<Clock> {
+	const rows = await db.select(settingColumns).from(settings).where(eq(settings.key, SETTING_KEYS.timeZone));
+	return clockAt(now, false, rows);
+}
+
+/** Reads the household once, and hands out the asker's own snapshots (built as the pages build them) when core asks. */
+async function loaderFor(db: Db, clock: Clock, asker: BobAsker): Promise<BobSnapshotLoader> {
+	const [household, jobHealth] = await Promise.all([loadHousehold(db), loadJobHealth(db)]);
+	const viewer: Viewer = { id: asker.id, name: asker.name, role: asker.role };
+	const input: SnapshotInput = {
+		household,
+		clock,
+		viewer,
+		settings: settingsOn(household, clock),
+		jobHealth,
+	};
+	return {
+		partner: () => partnerSnapshotOf(input),
+		dashboard: () => dashboardSnapshotOf(input),
+		// The bills list is for the Admin only (core checks the role too); a Member's loader has none.
+		...(asker.role === "admin" ? { recurring: () => recurringSnapshotOf(household, clock) } : {}),
+	};
+}
+
+/** The snapshots a chip's tool reads, built for the asker. Empty when they can't be built (the chip then says it can't read the numbers). */
+async function chipSnapshots(loader: BobSnapshotLoader, need: BobNeed): Promise<BobSnapshots> {
+	try {
+		switch (need) {
+			case "partner": {
+				const partner = await loader.partner();
+				return partner === undefined ? {} : { partner };
+			}
+			case "dashboard": {
+				const dashboard = await loader.dashboard?.();
+				return dashboard === undefined ? {} : { dashboard };
+			}
+			case "recurring": {
+				const recurring = await loader.recurring?.();
+				return recurring === undefined ? {} : { recurring };
+			}
+		}
+	} catch {
+		return {};
+	}
+}
+
+/**
+ * The start of the household's next day, as the UTC instant the asker's "resting until midnight" promises. Most days that
+ * is 00:00 local time; where the clocks go forward AT midnight (Cairo, Beirut, Havana) 00:00 doesn't exist that night, and
+ * the day starts at the first moment that is on it.
+ */
+export function nextDayStart(now: Date, timeZone: string): Date {
+	const next = addDays(dateInZone(now, timeZone), 1);
+	let start = instantInZone(next, 0, 0, timeZone);
+	// A clock change always lands on the hour or half hour, so stepping by half hours finds the first moment on the new day.
+	for (let i = 0; i < 4 && dateInZone(start, timeZone) < next; i++)
+		start = new Date(start.getTime() + HALF_HOUR);
+	return start;
+}
+const HALF_HOUR = 30 * 60 * 1000;
+
+async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps): Promise<BobAnswer> {
+	const question = squash(input.question);
+	if (question === "") return { kind: "refused", text: BOB_EMPTY_QUESTION_WORDS };
+	if (question.length > BOB_QUESTION_MAX) return { kind: "refused", text: BOB_QUESTION_TOO_LONG_WORDS };
+	const refusal = refusalFor(question);
+	if (refusal !== undefined) return refusal;
+
+	const db = createDb(env.DB);
+	const clock = await clockFor(db, now);
+	const asker = await resolveAsker(db, input.asker);
+
+	// A suggested question: the app's own words from facts, no model, no cap, no row.
+	const chip = bobChipsFor(asker.role).find((candidate) => sameQuestion(candidate.label, question));
+	if (chip !== undefined) {
+		const loader = await loaderFor(db, clock, asker);
+		const snapshots = await chipSnapshots(loader, bobToolSpec(chip.call.tool).need);
+		return answerChip(chip.id, snapshots, now, asker);
+	}
+
+	const model = deps.model ?? modelFrom(env, deps.timeoutMs);
+	if (model === undefined) return { kind: "unavailable", text: BOB_NO_MODEL_WORDS };
+
+	// A place: the day's neurons are under the cap and this asker is under their limit, or Bob is resting. The check and the
+	// booking of the question's worst case are one statement, so questions at the same moment can't all pass one check.
+	const cap = dailyNeuronCap(env.BOB_DAILY_NEURON_CAP);
+	const place: AskPlace = {
+		day: clock.today,
+		at: now,
+		personKey: asker.id,
+		channel: input.channel,
+		reserve: QUESTION_RESERVE_NEURONS,
+		cap,
+		limit: PER_ASKER_DAILY_LIMIT,
+	};
+	if (!(await reserveAsk(db, place))) {
+		const usage = await usageOn(db, { day: clock.today, now, personKey: asker.id });
+		// The allowance is Cloudflare's, and it starts over at 00:00 UTC; an asker's limit starts over at the household's midnight.
+		if (askerLimitReached(usage.asks) && !capReached(usage.neurons, cap)) {
+			return {
+				kind: "resting",
+				text: BOB_ASKER_RESTING_WORDS,
+				resetsAt: nextDayStart(now, clock.timeZone).toISOString(),
+			};
+		}
+		const wakes = nextUtcMidnight(now);
+		return {
+			kind: "resting",
+			text: bobRestingWords(wakes, clock.timeZone, now),
+			resetsAt: wakes.toISOString(),
+		};
+	}
+	const settle = async (actual: number, modelCalls: number): Promise<void> => {
+		// Best effort: a failed write must not turn a good answer into an error (the worst case then simply stays booked).
+		try {
+			await settleAsk(db, { ...place, reserved: place.reserve, actual, modelCalls });
+		} catch {
+			// Nothing to say: the question and the answer must not reach a log.
+		}
+	};
+
+	let loader: BobSnapshotLoader;
+	try {
+		loader = await loaderFor(db, clock, asker);
+	} catch (error) {
+		// Nothing reached the model: give the place back, then let the caller see "unavailable".
+		await settle(0, 0);
+		throw error;
+	}
+	const run = await answerQuestion({ question, asker, snapshotFor: loader, now, model });
+	await settle(neuronsOfRun(run), run.modelCalls);
+	return run.answer;
+}
+
+/**
+ * Answers a question for the app or Discord. Never throws. `deps` is for tests only (a scripted model, a short time limit).
+ */
+export async function askBob(
+	env: Bindings,
+	input: BobAskInput,
+	now: Date,
+	deps: AskDeps = {},
+): Promise<BobAnswer> {
+	try {
+		return await ask(env, input, now, deps);
+	} catch {
+		return unavailable();
+	}
+}

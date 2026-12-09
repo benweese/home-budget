@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
+import { BOB_NO_NUMBERS_WORDS } from "@home-budget/core";
 import { z } from "zod";
 import { UNKNOWN_COMMAND, WRONG_SERVER } from "../../src/discord/interactions.ts";
 import { COMMAND_ENTRIES } from "../../src/discord/definitions.ts";
@@ -318,7 +319,7 @@ describe("secrets stay secret", () => {
 	});
 });
 
-describe("/bob through the route (Bob is the stand-in until his module lands)", () => {
+describe("/bob through the route (no AI binding in the test, so Bob says he cannot read the numbers)", () => {
 	test("answers at once with the loading state, then posts into that same message", async () => {
 		const spy = discordCalls();
 		const { res, settle } = await send(keys, command("bob", { question: "Can we afford pizza?" }));
@@ -334,7 +335,7 @@ describe("/bob through the route (Bob is the stand-in until his module lands)", 
 		expect(init?.signal).toBeInstanceOf(AbortSignal);
 		expect(new Headers(init?.headers).has("authorization")).toBe(false);
 		expect(Patched.parse(sentBody(spy))).toEqual({
-			content: "Bob isn't switched on yet.",
+			content: BOB_NO_NUMBERS_WORDS,
 			allowed_mentions: { parse: [] },
 		});
 	});

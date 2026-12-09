@@ -102,6 +102,9 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/envelope-moves", access: "any" },
 	// Undo after Add it: the person who added the entry, or the admin (the rule is core's `canUndo`).
 	{ method: "POST", path: "/api/entries/:id/undo", access: "any" },
+	// Bob, the in-app helper: a question in, an answer out, and the suggested questions for the asker's role. Member and Admin; see routes/bob.ts.
+	{ method: "POST", path: "/api/bob", access: "any" },
+	{ method: "GET", path: "/api/bob/chips", access: "any" },
 	// The Lynx Ledger: its snapshot and its writes (add, edit, Private, remove, Undo). Member and Admin; see routes/ledger.ts.
 	{ method: "GET", path: "/api/snapshot/ledger", access: "any" },
 	{ method: "POST", path: "/api/ledger/transactions", access: "any" },

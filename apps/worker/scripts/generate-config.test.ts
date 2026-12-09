@@ -215,6 +215,7 @@ describe("buildConfig", () => {
 			vars: { TEAM_DOMAIN: TEAM, POLICY_AUD: AUD },
 			d1_databases: [{ binding: "DB", database_id: UUID, migrations_dir: "migrations" }],
 			r2_buckets: [{ binding: "BACKUPS", bucket_name: "home-budget-demo-backups" }],
+			ai: { binding: "AI" },
 			triggers: { crons: ["0 * * * *"] },
 		});
 	});
@@ -287,6 +288,16 @@ describe("buildConfig", () => {
 		},
 	);
 
+	test.each([demo, production])(
+		"$mode: Workers AI is bound as AI for Bob, with no variable or secret beside it",
+		(inputs) => {
+			const config = buildConfig(inputs);
+			expect(config.ai).toEqual({ binding: "AI" });
+			expect(Object.keys(config.vars).sort()).toEqual(["POLICY_AUD", "TEAM_DOMAIN"]);
+			expect(renderConfig(config)).not.toMatch(/BOB_DAILY_NEURON_CAP/);
+		},
+	);
+
 	test("the two modes never share a backup bucket", () => {
 		expect(buildConfig(demo).r2_buckets).not.toEqual(buildConfig(production).r2_buckets);
 	});
@@ -325,6 +336,7 @@ describe("buildConfig", () => {
 			"migrations",
 			"BACKUPS",
 			"home-budget-backups",
+			"AI",
 			"0 * * * *",
 		]);
 		// And each input appears exactly once.

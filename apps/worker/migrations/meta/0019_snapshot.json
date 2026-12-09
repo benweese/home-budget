@@ -1,0 +1,2337 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "bd8d1d6d-a937-48cf-bea9-1513ad0db63b",
+  "prevId": "cb785bcf-6820-4a5b-bcf2-1ad357051bf4",
+  "tables": {
+    "accounts": {
+      "name": "accounts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "last4": {
+          "name": "last4",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bank_account_id": {
+          "name": "bank_account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "words": {
+          "name": "words",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
+        },
+        "balance_cents": {
+          "name": "balance_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "available_cents": {
+          "name": "available_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "balance_as_of": {
+          "name": "balance_as_of",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "accounts_role_active": {
+          "name": "accounts_role_active",
+          "columns": [
+            "role"
+          ],
+          "isUnique": true,
+          "where": "\"accounts\".\"archived_at\" IS NULL"
+        },
+        "accounts_last4_active": {
+          "name": "accounts_last4_active",
+          "columns": [
+            "last4"
+          ],
+          "isUnique": true,
+          "where": "\"accounts\".\"archived_at\" IS NULL"
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "accounts_role": {
+          "name": "accounts_role",
+          "value": "\"accounts\".\"role\" IN ('checking', 'savings', 'trust')"
+        },
+        "accounts_last4": {
+          "name": "accounts_last4",
+          "value": "\"accounts\".\"last4\" IS NOT NULL AND (\"accounts\".\"last4\" IS NULL OR \"accounts\".\"last4\" GLOB '[0-9][0-9][0-9][0-9]')"
+        },
+        "accounts_words": {
+          "name": "accounts_words",
+          "value": "json_valid(\"accounts\".\"words\") AND json_type(\"accounts\".\"words\") = 'array'"
+        },
+        "accounts_cents": {
+          "name": "accounts_cents",
+          "value": "(\"accounts\".\"balance_cents\" IS NULL OR (typeof(\"accounts\".\"balance_cents\") = 'integer' AND \"accounts\".\"balance_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND (\"accounts\".\"available_cents\" IS NULL OR (typeof(\"accounts\".\"available_cents\") = 'integer' AND \"accounts\".\"available_cents\" BETWEEN -9007199254740991 AND 9007199254740991))"
+        },
+        "accounts_timestamps": {
+          "name": "accounts_timestamps",
+          "value": "(\"accounts\".\"balance_as_of\" IS NULL OR (substr(\"accounts\".\"balance_as_of\", 11, 1) = 'T'\n\t\tAND substr(\"accounts\".\"balance_as_of\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"accounts\".\"balance_as_of\", 1, 10)) IS substr(\"accounts\".\"balance_as_of\", 1, 10)\n\t\tAND substr(\"accounts\".\"balance_as_of\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"accounts\".\"balance_as_of\", 12, 8)) IS substr(\"accounts\".\"balance_as_of\", 12, 8)\n\t\tAND ((length(\"accounts\".\"balance_as_of\") = 20 AND substr(\"accounts\".\"balance_as_of\", 20, 1) = 'Z')\n\t\t\tOR (length(\"accounts\".\"balance_as_of\") BETWEEN 22 AND 30 AND substr(\"accounts\".\"balance_as_of\", 20, 1) = '.' AND substr(\"accounts\".\"balance_as_of\", -1) = 'Z'\n\t\t\t\tAND substr(\"accounts\".\"balance_as_of\", 21, length(\"accounts\".\"balance_as_of\") - 21) NOT GLOB '*[^0-9]*')))) AND (\"accounts\".\"created_at\" IS NULL OR (substr(\"accounts\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"accounts\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"accounts\".\"created_at\", 1, 10)) IS substr(\"accounts\".\"created_at\", 1, 10)\n\t\tAND substr(\"accounts\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"accounts\".\"created_at\", 12, 8)) IS substr(\"accounts\".\"created_at\", 12, 8)\n\t\tAND ((length(\"accounts\".\"created_at\") = 20 AND substr(\"accounts\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"accounts\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"accounts\".\"created_at\", 20, 1) = '.' AND substr(\"accounts\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"accounts\".\"created_at\", 21, length(\"accounts\".\"created_at\") - 21) NOT GLOB '*[^0-9]*')))) AND (\"accounts\".\"archived_at\" IS NULL OR (substr(\"accounts\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"accounts\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"accounts\".\"archived_at\", 1, 10)) IS substr(\"accounts\".\"archived_at\", 1, 10)\n\t\tAND substr(\"accounts\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"accounts\".\"archived_at\", 12, 8)) IS substr(\"accounts\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"accounts\".\"archived_at\") = 20 AND substr(\"accounts\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"accounts\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"accounts\".\"archived_at\", 20, 1) = '.' AND substr(\"accounts\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"accounts\".\"archived_at\", 21, length(\"accounts\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "aliases": {
+      "name": "aliases",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "match": {
+          "name": "match",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "merchant": {
+          "name": "merchant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "envelope_id": {
+          "name": "envelope_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "card_payment": {
+          "name": "card_payment",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "aliases_match_idx": {
+          "name": "aliases_match_idx",
+          "columns": [
+            "match"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "aliases_envelope_id_envelopes_id_fk": {
+          "name": "aliases_envelope_id_envelopes_id_fk",
+          "tableFrom": "aliases",
+          "tableTo": "envelopes",
+          "columnsFrom": [
+            "envelope_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "aliases_card_payment": {
+          "name": "aliases_card_payment",
+          "value": "(\"aliases\".\"card_payment\" IS NULL OR \"aliases\".\"card_payment\" IN (0, 1))"
+        },
+        "aliases_created_at": {
+          "name": "aliases_created_at",
+          "value": "(\"aliases\".\"created_at\" IS NULL OR (substr(\"aliases\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"aliases\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"aliases\".\"created_at\", 1, 10)) IS substr(\"aliases\".\"created_at\", 1, 10)\n\t\tAND substr(\"aliases\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"aliases\".\"created_at\", 12, 8)) IS substr(\"aliases\".\"created_at\", 12, 8)\n\t\tAND ((length(\"aliases\".\"created_at\") = 20 AND substr(\"aliases\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"aliases\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"aliases\".\"created_at\", 20, 1) = '.' AND substr(\"aliases\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"aliases\".\"created_at\", 21, length(\"aliases\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "aliases_archived_at": {
+          "name": "aliases_archived_at",
+          "value": "(\"aliases\".\"archived_at\" IS NULL OR (substr(\"aliases\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"aliases\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"aliases\".\"archived_at\", 1, 10)) IS substr(\"aliases\".\"archived_at\", 1, 10)\n\t\tAND substr(\"aliases\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"aliases\".\"archived_at\", 12, 8)) IS substr(\"aliases\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"aliases\".\"archived_at\") = 20 AND substr(\"aliases\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"aliases\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"aliases\".\"archived_at\", 20, 1) = '.' AND substr(\"aliases\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"aliases\".\"archived_at\", 21, length(\"aliases\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "audit_log": {
+      "name": "audit_log",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "at": {
+          "name": "at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actor_kind": {
+          "name": "actor_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "table_name": {
+          "name": "table_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "record_id": {
+          "name": "record_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "before": {
+          "name": "before",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "after": {
+          "name": "after",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "audit_log_record_idx": {
+          "name": "audit_log_record_idx",
+          "columns": [
+            "table_name",
+            "record_id"
+          ],
+          "isUnique": false
+        },
+        "audit_log_at_idx": {
+          "name": "audit_log_at_idx",
+          "columns": [
+            "at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "audit_log_actor_id_people_id_fk": {
+          "name": "audit_log_actor_id_people_id_fk",
+          "tableFrom": "audit_log",
+          "tableTo": "people",
+          "columnsFrom": [
+            "actor_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "audit_log_run_id_reconcile_runs_id_fk": {
+          "name": "audit_log_run_id_reconcile_runs_id_fk",
+          "tableFrom": "audit_log",
+          "tableTo": "reconcile_runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "audit_log_at": {
+          "name": "audit_log_at",
+          "value": "(\"audit_log\".\"at\" IS NULL OR (substr(\"audit_log\".\"at\", 11, 1) = 'T'\n\t\tAND substr(\"audit_log\".\"at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"audit_log\".\"at\", 1, 10)) IS substr(\"audit_log\".\"at\", 1, 10)\n\t\tAND substr(\"audit_log\".\"at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"audit_log\".\"at\", 12, 8)) IS substr(\"audit_log\".\"at\", 12, 8)\n\t\tAND ((length(\"audit_log\".\"at\") = 20 AND substr(\"audit_log\".\"at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"audit_log\".\"at\") BETWEEN 22 AND 30 AND substr(\"audit_log\".\"at\", 20, 1) = '.' AND substr(\"audit_log\".\"at\", -1) = 'Z'\n\t\t\t\tAND substr(\"audit_log\".\"at\", 21, length(\"audit_log\".\"at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "audit_log_actor_kind": {
+          "name": "audit_log_actor_kind",
+          "value": "\"audit_log\".\"actor_kind\" IN ('person', 'reconcile', 'system')"
+        },
+        "audit_log_actor": {
+          "name": "audit_log_actor",
+          "value": "(\"audit_log\".\"actor_kind\" = 'person') = (\"audit_log\".\"actor_id\" IS NOT NULL)"
+        },
+        "audit_log_json": {
+          "name": "audit_log_json",
+          "value": "(\"audit_log\".\"before\" IS NULL OR json_valid(\"audit_log\".\"before\")) AND (\"audit_log\".\"after\" IS NULL OR json_valid(\"audit_log\".\"after\"))"
+        }
+      }
+    },
+    "bob_asks": {
+      "name": "bob_asks",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "asked_on": {
+          "name": "asked_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "asked_at": {
+          "name": "asked_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "neurons": {
+          "name": "neurons",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "model_calls": {
+          "name": "model_calls",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "bob_asks_day_idx": {
+          "name": "bob_asks_day_idx",
+          "columns": [
+            "asked_on",
+            "person_id"
+          ],
+          "isUnique": false
+        },
+        "bob_asks_at_idx": {
+          "name": "bob_asks_at_idx",
+          "columns": [
+            "asked_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "bob_asks_asked_on": {
+          "name": "bob_asks_asked_on",
+          "value": "(\"bob_asks\".\"asked_on\" IS NULL OR (\"bob_asks\".\"asked_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"bob_asks\".\"asked_on\") IS \"bob_asks\".\"asked_on\"))"
+        },
+        "bob_asks_asked_at": {
+          "name": "bob_asks_asked_at",
+          "value": "(\"bob_asks\".\"asked_at\" IS NULL OR (substr(\"bob_asks\".\"asked_at\", 11, 1) = 'T'\n\t\tAND substr(\"bob_asks\".\"asked_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"bob_asks\".\"asked_at\", 1, 10)) IS substr(\"bob_asks\".\"asked_at\", 1, 10)\n\t\tAND substr(\"bob_asks\".\"asked_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"bob_asks\".\"asked_at\", 12, 8)) IS substr(\"bob_asks\".\"asked_at\", 12, 8)\n\t\tAND ((length(\"bob_asks\".\"asked_at\") = 20 AND substr(\"bob_asks\".\"asked_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"bob_asks\".\"asked_at\") BETWEEN 22 AND 30 AND substr(\"bob_asks\".\"asked_at\", 20, 1) = '.' AND substr(\"bob_asks\".\"asked_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"bob_asks\".\"asked_at\", 21, length(\"bob_asks\".\"asked_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "bob_asks_channel": {
+          "name": "bob_asks_channel",
+          "value": "\"bob_asks\".\"channel\" IN ('app', 'discord')"
+        },
+        "bob_asks_kind": {
+          "name": "bob_asks_kind",
+          "value": "\"bob_asks\".\"kind\" IN ('ask', 'adjust')"
+        },
+        "bob_asks_neurons": {
+          "name": "bob_asks_neurons",
+          "value": "typeof(\"bob_asks\".\"neurons\") = 'integer' AND \"bob_asks\".\"neurons\" BETWEEN -1000000 AND 1000000 AND (\"bob_asks\".\"kind\" = 'adjust' OR \"bob_asks\".\"neurons\" >= 0)"
+        },
+        "bob_asks_calls": {
+          "name": "bob_asks_calls",
+          "value": "typeof(\"bob_asks\".\"model_calls\") = 'integer' AND \"bob_asks\".\"model_calls\" BETWEEN 0 AND 20"
+        },
+        "bob_asks_person": {
+          "name": "bob_asks_person",
+          "value": "\"bob_asks\".\"person_id\" IS NULL OR length(\"bob_asks\".\"person_id\") <= 64"
+        }
+      }
+    },
+    "cards": {
+      "name": "cards",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "last4": {
+          "name": "last4",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from_date": {
+          "name": "from_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "to_date": {
+          "name": "to_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "cards_owner_people_id_fk": {
+          "name": "cards_owner_people_id_fk",
+          "tableFrom": "cards",
+          "tableTo": "people",
+          "columnsFrom": [
+            "owner"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "cards_last4": {
+          "name": "cards_last4",
+          "value": "\"cards\".\"last4\" IS NOT NULL AND (\"cards\".\"last4\" IS NULL OR \"cards\".\"last4\" GLOB '[0-9][0-9][0-9][0-9]')"
+        },
+        "cards_dates": {
+          "name": "cards_dates",
+          "value": "(\"cards\".\"from_date\" IS NULL OR (\"cards\".\"from_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"cards\".\"from_date\") IS \"cards\".\"from_date\")) AND (\"cards\".\"to_date\" IS NULL OR (\"cards\".\"to_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"cards\".\"to_date\") IS \"cards\".\"to_date\")) AND (\"cards\".\"from_date\" IS NULL OR \"cards\".\"to_date\" IS NULL OR \"cards\".\"to_date\" >= \"cards\".\"from_date\")"
+        },
+        "cards_created_at": {
+          "name": "cards_created_at",
+          "value": "(\"cards\".\"created_at\" IS NULL OR (substr(\"cards\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"cards\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"cards\".\"created_at\", 1, 10)) IS substr(\"cards\".\"created_at\", 1, 10)\n\t\tAND substr(\"cards\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"cards\".\"created_at\", 12, 8)) IS substr(\"cards\".\"created_at\", 12, 8)\n\t\tAND ((length(\"cards\".\"created_at\") = 20 AND substr(\"cards\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"cards\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"cards\".\"created_at\", 20, 1) = '.' AND substr(\"cards\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"cards\".\"created_at\", 21, length(\"cards\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "cards_archived_at": {
+          "name": "cards_archived_at",
+          "value": "(\"cards\".\"archived_at\" IS NULL OR (substr(\"cards\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"cards\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"cards\".\"archived_at\", 1, 10)) IS substr(\"cards\".\"archived_at\", 1, 10)\n\t\tAND substr(\"cards\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"cards\".\"archived_at\", 12, 8)) IS substr(\"cards\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"cards\".\"archived_at\") = 20 AND substr(\"cards\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"cards\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"cards\".\"archived_at\", 20, 1) = '.' AND substr(\"cards\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"cards\".\"archived_at\", 21, length(\"cards\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "entries": {
+      "name": "entries",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "date": {
+          "name": "date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "previous_amount_cents": {
+          "name": "previous_amount_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "expected_final_cents": {
+          "name": "expected_final_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "confirmed": {
+          "name": "confirmed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "merchant": {
+          "name": "merchant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "movement_kind": {
+          "name": "movement_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "recurring_id": {
+          "name": "recurring_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "scheduled_date": {
+          "name": "scheduled_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "posted_on": {
+          "name": "posted_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "fund_return": {
+          "name": "fund_return",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "private_by": {
+          "name": "private_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "needed_note": {
+          "name": "needed_note",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "unlocked": {
+          "name": "unlocked",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "entries_date_idx": {
+          "name": "entries_date_idx",
+          "columns": [
+            "date"
+          ],
+          "isUnique": false
+        },
+        "entries_status_idx": {
+          "name": "entries_status_idx",
+          "columns": [
+            "status"
+          ],
+          "isUnique": false
+        },
+        "entries_recurring_idx": {
+          "name": "entries_recurring_idx",
+          "columns": [
+            "recurring_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "entries_recurring_id_recurring_id_fk": {
+          "name": "entries_recurring_id_recurring_id_fk",
+          "tableFrom": "entries",
+          "tableTo": "recurring",
+          "columnsFrom": [
+            "recurring_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "entries_created_by_people_id_fk": {
+          "name": "entries_created_by_people_id_fk",
+          "tableFrom": "entries",
+          "tableTo": "people",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "entries_private_by_people_id_fk": {
+          "name": "entries_private_by_people_id_fk",
+          "tableFrom": "entries",
+          "tableTo": "people",
+          "columnsFrom": [
+            "private_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "entries_date": {
+          "name": "entries_date",
+          "value": "\"entries\".\"date\" IS NOT NULL AND (\"entries\".\"date\" IS NULL OR (\"entries\".\"date\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"entries\".\"date\") IS \"entries\".\"date\")) AND (\"entries\".\"scheduled_date\" IS NULL OR (\"entries\".\"scheduled_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"entries\".\"scheduled_date\") IS \"entries\".\"scheduled_date\"))"
+        },
+        "entries_posted_on": {
+          "name": "entries_posted_on",
+          "value": "(\"entries\".\"posted_on\" IS NULL OR (\"entries\".\"posted_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"entries\".\"posted_on\") IS \"entries\".\"posted_on\"))"
+        },
+        "entries_fund_return": {
+          "name": "entries_fund_return",
+          "value": "\"entries\".\"fund_return\" IS NULL OR (\"entries\".\"fund_return\" = 1 AND \"entries\".\"amount_cents\" < 0)"
+        },
+        "entries_cents": {
+          "name": "entries_cents",
+          "value": "(\"entries\".\"amount_cents\" IS NULL OR (typeof(\"entries\".\"amount_cents\") = 'integer' AND \"entries\".\"amount_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND (\"entries\".\"previous_amount_cents\" IS NULL OR (typeof(\"entries\".\"previous_amount_cents\") = 'integer' AND \"entries\".\"previous_amount_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND (\"entries\".\"expected_final_cents\" IS NULL OR (typeof(\"entries\".\"expected_final_cents\") = 'integer' AND \"entries\".\"expected_final_cents\" BETWEEN -9007199254740991 AND 9007199254740991))"
+        },
+        "entries_status": {
+          "name": "entries_status",
+          "value": "\"entries\".\"status\" IN ('planned', 'charged', 'pending', 'posted')"
+        },
+        "entries_source": {
+          "name": "entries_source",
+          "value": "\"entries\".\"source\" IN ('typed', 'bank')"
+        },
+        "entries_movement_kind": {
+          "name": "entries_movement_kind",
+          "value": "\"entries\".\"movement_kind\" IN ('mortgage borrow', 'mortgage payback', 'savings in', 'savings out', 'hobby transfer', 'trust return', 'family loan in', 'family loan payback', 'allowance')"
+        },
+        "entries_confirmed": {
+          "name": "entries_confirmed",
+          "value": "\"entries\".\"confirmed\" IN (0, 1) AND (\"entries\".\"confirmed\" = 0 OR \"entries\".\"status\" = 'posted')"
+        },
+        "entries_unlocked": {
+          "name": "entries_unlocked",
+          "value": "\"entries\".\"unlocked\" IN (0, 1) AND (\"entries\".\"unlocked\" = 0 OR (\"entries\".\"status\" = 'posted' AND \"entries\".\"confirmed\" = 0))"
+        },
+        "entries_sort_order": {
+          "name": "entries_sort_order",
+          "value": "\"entries\".\"sort_order\" IS NULL OR (typeof(\"entries\".\"sort_order\") = 'integer' AND \"entries\".\"sort_order\" >= 0 AND \"entries\".\"sort_order\" < 1000)"
+        },
+        "entries_owner": {
+          "name": "entries_owner",
+          "value": "length(\"entries\".\"owner\") > 0"
+        },
+        "entries_expected_final": {
+          "name": "entries_expected_final",
+          "value": "\"entries\".\"expected_final_cents\" IS NULL OR \"entries\".\"status\" = 'pending'"
+        },
+        "entries_amount_changed": {
+          "name": "entries_amount_changed",
+          "value": "\"entries\".\"previous_amount_cents\" IS NULL OR (\"entries\".\"status\" <> 'planned' AND \"entries\".\"previous_amount_cents\" <> \"entries\".\"amount_cents\")"
+        },
+        "entries_timestamps": {
+          "name": "entries_timestamps",
+          "value": "(\"entries\".\"created_at\" IS NULL OR (substr(\"entries\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"entries\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"entries\".\"created_at\", 1, 10)) IS substr(\"entries\".\"created_at\", 1, 10)\n\t\tAND substr(\"entries\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"entries\".\"created_at\", 12, 8)) IS substr(\"entries\".\"created_at\", 12, 8)\n\t\tAND ((length(\"entries\".\"created_at\") = 20 AND substr(\"entries\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"entries\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"entries\".\"created_at\", 20, 1) = '.' AND substr(\"entries\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"entries\".\"created_at\", 21, length(\"entries\".\"created_at\") - 21) NOT GLOB '*[^0-9]*')))) AND (\"entries\".\"updated_at\" IS NULL OR (substr(\"entries\".\"updated_at\", 11, 1) = 'T'\n\t\tAND substr(\"entries\".\"updated_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"entries\".\"updated_at\", 1, 10)) IS substr(\"entries\".\"updated_at\", 1, 10)\n\t\tAND substr(\"entries\".\"updated_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"entries\".\"updated_at\", 12, 8)) IS substr(\"entries\".\"updated_at\", 12, 8)\n\t\tAND ((length(\"entries\".\"updated_at\") = 20 AND substr(\"entries\".\"updated_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"entries\".\"updated_at\") BETWEEN 22 AND 30 AND substr(\"entries\".\"updated_at\", 20, 1) = '.' AND substr(\"entries\".\"updated_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"entries\".\"updated_at\", 21, length(\"entries\".\"updated_at\") - 21) NOT GLOB '*[^0-9]*')))) AND (\"entries\".\"archived_at\" IS NULL OR (substr(\"entries\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"entries\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"entries\".\"archived_at\", 1, 10)) IS substr(\"entries\".\"archived_at\", 1, 10)\n\t\tAND substr(\"entries\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"entries\".\"archived_at\", 12, 8)) IS substr(\"entries\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"entries\".\"archived_at\") = 20 AND substr(\"entries\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"entries\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"entries\".\"archived_at\", 20, 1) = '.' AND substr(\"entries\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"entries\".\"archived_at\", 21, length(\"entries\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "entry_parts": {
+      "name": "entry_parts",
+      "columns": {
+        "entry_id": {
+          "name": "entry_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "envelope_id": {
+          "name": "envelope_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cents": {
+          "name": "cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "entry_parts_envelope": {
+          "name": "entry_parts_envelope",
+          "columns": [
+            "entry_id",
+            "envelope_id"
+          ],
+          "isUnique": true
+        },
+        "entry_parts_envelope_idx": {
+          "name": "entry_parts_envelope_idx",
+          "columns": [
+            "envelope_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "entry_parts_entry_id_entries_id_fk": {
+          "name": "entry_parts_entry_id_entries_id_fk",
+          "tableFrom": "entry_parts",
+          "tableTo": "entries",
+          "columnsFrom": [
+            "entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "entry_parts_envelope_id_envelopes_id_fk": {
+          "name": "entry_parts_envelope_id_envelopes_id_fk",
+          "tableFrom": "entry_parts",
+          "tableTo": "envelopes",
+          "columnsFrom": [
+            "envelope_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "entry_parts_entry_id_position_pk": {
+          "columns": [
+            "entry_id",
+            "position"
+          ],
+          "name": "entry_parts_entry_id_position_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "entry_parts_cents": {
+          "name": "entry_parts_cents",
+          "value": "(\"entry_parts\".\"cents\" IS NULL OR (typeof(\"entry_parts\".\"cents\") = 'integer' AND \"entry_parts\".\"cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"entry_parts\".\"cents\" > 0"
+        },
+        "entry_parts_position": {
+          "name": "entry_parts_position",
+          "value": "typeof(\"entry_parts\".\"position\") = 'integer' AND \"entry_parts\".\"position\" >= 0"
+        }
+      }
+    },
+    "envelope_moves": {
+      "name": "envelope_moves",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "period_start": {
+          "name": "period_start",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from_envelope_id": {
+          "name": "from_envelope_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "to_envelope_id": {
+          "name": "to_envelope_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cents": {
+          "name": "cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "by_person_id": {
+          "name": "by_person_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "made_on": {
+          "name": "made_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "envelope_moves_period": {
+          "name": "envelope_moves_period",
+          "columns": [
+            "period_start"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "envelope_moves_from_envelope_id_envelopes_id_fk": {
+          "name": "envelope_moves_from_envelope_id_envelopes_id_fk",
+          "tableFrom": "envelope_moves",
+          "tableTo": "envelopes",
+          "columnsFrom": [
+            "from_envelope_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "envelope_moves_to_envelope_id_envelopes_id_fk": {
+          "name": "envelope_moves_to_envelope_id_envelopes_id_fk",
+          "tableFrom": "envelope_moves",
+          "tableTo": "envelopes",
+          "columnsFrom": [
+            "to_envelope_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "envelope_moves_by_person_id_people_id_fk": {
+          "name": "envelope_moves_by_person_id_people_id_fk",
+          "tableFrom": "envelope_moves",
+          "tableTo": "people",
+          "columnsFrom": [
+            "by_person_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "envelope_moves_cents": {
+          "name": "envelope_moves_cents",
+          "value": "(\"envelope_moves\".\"cents\" IS NULL OR (typeof(\"envelope_moves\".\"cents\") = 'integer' AND \"envelope_moves\".\"cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"envelope_moves\".\"cents\" > 0"
+        },
+        "envelope_moves_distinct": {
+          "name": "envelope_moves_distinct",
+          "value": "\"envelope_moves\".\"from_envelope_id\" <> \"envelope_moves\".\"to_envelope_id\""
+        },
+        "envelope_moves_dates": {
+          "name": "envelope_moves_dates",
+          "value": "(\"envelope_moves\".\"period_start\" IS NULL OR (\"envelope_moves\".\"period_start\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"envelope_moves\".\"period_start\") IS \"envelope_moves\".\"period_start\")) AND (\"envelope_moves\".\"made_on\" IS NULL OR (\"envelope_moves\".\"made_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"envelope_moves\".\"made_on\") IS \"envelope_moves\".\"made_on\"))"
+        },
+        "envelope_moves_created_at": {
+          "name": "envelope_moves_created_at",
+          "value": "(\"envelope_moves\".\"created_at\" IS NULL OR (substr(\"envelope_moves\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"envelope_moves\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"envelope_moves\".\"created_at\", 1, 10)) IS substr(\"envelope_moves\".\"created_at\", 1, 10)\n\t\tAND substr(\"envelope_moves\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"envelope_moves\".\"created_at\", 12, 8)) IS substr(\"envelope_moves\".\"created_at\", 12, 8)\n\t\tAND ((length(\"envelope_moves\".\"created_at\") = 20 AND substr(\"envelope_moves\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"envelope_moves\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"envelope_moves\".\"created_at\", 20, 1) = '.' AND substr(\"envelope_moves\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"envelope_moves\".\"created_at\", 21, length(\"envelope_moves\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "envelope_moves_archived_at": {
+          "name": "envelope_moves_archived_at",
+          "value": "(\"envelope_moves\".\"archived_at\" IS NULL OR (substr(\"envelope_moves\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"envelope_moves\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"envelope_moves\".\"archived_at\", 1, 10)) IS substr(\"envelope_moves\".\"archived_at\", 1, 10)\n\t\tAND substr(\"envelope_moves\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"envelope_moves\".\"archived_at\", 12, 8)) IS substr(\"envelope_moves\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"envelope_moves\".\"archived_at\") = 20 AND substr(\"envelope_moves\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"envelope_moves\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"envelope_moves\".\"archived_at\", 20, 1) = '.' AND substr(\"envelope_moves\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"envelope_moves\".\"archived_at\", 21, length(\"envelope_moves\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "envelope_weekly_amounts": {
+      "name": "envelope_weekly_amounts",
+      "columns": {
+        "envelope_id": {
+          "name": "envelope_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "effective_from": {
+          "name": "effective_from",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cents": {
+          "name": "cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "envelope_weekly_amounts_envelope_id_envelopes_id_fk": {
+          "name": "envelope_weekly_amounts_envelope_id_envelopes_id_fk",
+          "tableFrom": "envelope_weekly_amounts",
+          "tableTo": "envelopes",
+          "columnsFrom": [
+            "envelope_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "envelope_weekly_amounts_envelope_id_effective_from_pk": {
+          "columns": [
+            "envelope_id",
+            "effective_from"
+          ],
+          "name": "envelope_weekly_amounts_envelope_id_effective_from_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "envelope_weekly_amounts_cents": {
+          "name": "envelope_weekly_amounts_cents",
+          "value": "(\"envelope_weekly_amounts\".\"cents\" IS NULL OR (typeof(\"envelope_weekly_amounts\".\"cents\") = 'integer' AND \"envelope_weekly_amounts\".\"cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"envelope_weekly_amounts\".\"cents\" >= 0"
+        },
+        "envelope_weekly_amounts_effective_from": {
+          "name": "envelope_weekly_amounts_effective_from",
+          "value": "(\"envelope_weekly_amounts\".\"effective_from\" IS NULL OR (\"envelope_weekly_amounts\".\"effective_from\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"envelope_weekly_amounts\".\"effective_from\") IS \"envelope_weekly_amounts\".\"effective_from\"))"
+        }
+      }
+    },
+    "envelopes": {
+      "name": "envelopes",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tag": {
+          "name": "tag",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cadence": {
+          "name": "cadence",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "custom_start": {
+          "name": "custom_start",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "custom_end": {
+          "name": "custom_end",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "custom_cents": {
+          "name": "custom_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "closed_on": {
+          "name": "closed_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "private": {
+          "name": "private",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "built_in": {
+          "name": "built_in",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "envelopes_tag_unique": {
+          "name": "envelopes_tag_unique",
+          "columns": [
+            "tag"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "envelopes_created_by_people_id_fk": {
+          "name": "envelopes_created_by_people_id_fk",
+          "tableFrom": "envelopes",
+          "tableTo": "people",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "envelopes_kind": {
+          "name": "envelopes_kind",
+          "value": "\"envelopes\".\"kind\" IN ('budget', 'fund')"
+        },
+        "envelopes_cadence": {
+          "name": "envelopes_cadence",
+          "value": "\"envelopes\".\"cadence\" IN ('weekly', 'custom')"
+        },
+        "envelopes_cadence_fields": {
+          "name": "envelopes_cadence_fields",
+          "value": "(\"envelopes\".\"cadence\" = 'weekly' AND \"envelopes\".\"custom_start\" IS NULL AND \"envelopes\".\"custom_end\" IS NULL AND \"envelopes\".\"custom_cents\" IS NULL)\n\t\t\t\tOR (\"envelopes\".\"cadence\" = 'custom' AND \"envelopes\".\"custom_start\" IS NOT NULL AND \"envelopes\".\"custom_end\" IS NOT NULL\n\t\t\t\t\tAND (\"envelopes\".\"custom_cents\" IS NULL OR (typeof(\"envelopes\".\"custom_cents\") = 'integer' AND \"envelopes\".\"custom_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"envelopes\".\"custom_cents\" >= 0 AND \"envelopes\".\"custom_end\" >= \"envelopes\".\"custom_start\")"
+        },
+        "envelopes_dates": {
+          "name": "envelopes_dates",
+          "value": "(\"envelopes\".\"custom_start\" IS NULL OR (\"envelopes\".\"custom_start\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"envelopes\".\"custom_start\") IS \"envelopes\".\"custom_start\")) AND (\"envelopes\".\"custom_end\" IS NULL OR (\"envelopes\".\"custom_end\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"envelopes\".\"custom_end\") IS \"envelopes\".\"custom_end\")) AND (\"envelopes\".\"closed_on\" IS NULL OR (\"envelopes\".\"closed_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"envelopes\".\"closed_on\") IS \"envelopes\".\"closed_on\"))"
+        },
+        "envelopes_built_in": {
+          "name": "envelopes_built_in",
+          "value": "\"envelopes\".\"built_in\" = 0 OR (\"envelopes\".\"cadence\" = 'weekly' AND \"envelopes\".\"closed_on\" IS NULL AND \"envelopes\".\"archived_at\" IS NULL)"
+        },
+        "envelopes_flags": {
+          "name": "envelopes_flags",
+          "value": "(\"envelopes\".\"private\" IS NULL OR \"envelopes\".\"private\" IN (0, 1)) AND (\"envelopes\".\"built_in\" IS NULL OR \"envelopes\".\"built_in\" IN (0, 1))"
+        },
+        "envelopes_created_at": {
+          "name": "envelopes_created_at",
+          "value": "(\"envelopes\".\"created_at\" IS NULL OR (substr(\"envelopes\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"envelopes\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"envelopes\".\"created_at\", 1, 10)) IS substr(\"envelopes\".\"created_at\", 1, 10)\n\t\tAND substr(\"envelopes\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"envelopes\".\"created_at\", 12, 8)) IS substr(\"envelopes\".\"created_at\", 12, 8)\n\t\tAND ((length(\"envelopes\".\"created_at\") = 20 AND substr(\"envelopes\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"envelopes\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"envelopes\".\"created_at\", 20, 1) = '.' AND substr(\"envelopes\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"envelopes\".\"created_at\", 21, length(\"envelopes\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "envelopes_archived_at": {
+          "name": "envelopes_archived_at",
+          "value": "(\"envelopes\".\"archived_at\" IS NULL OR (substr(\"envelopes\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"envelopes\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"envelopes\".\"archived_at\", 1, 10)) IS substr(\"envelopes\".\"archived_at\", 1, 10)\n\t\tAND substr(\"envelopes\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"envelopes\".\"archived_at\", 12, 8)) IS substr(\"envelopes\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"envelopes\".\"archived_at\") = 20 AND substr(\"envelopes\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"envelopes\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"envelopes\".\"archived_at\", 20, 1) = '.' AND substr(\"envelopes\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"envelopes\".\"archived_at\", 21, length(\"envelopes\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "job_health": {
+      "name": "job_health",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "last_good_pull_at": {
+          "name": "last_good_pull_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_good_live_run_at": {
+          "name": "last_good_live_run_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_error_at": {
+          "name": "last_error_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "needs_relogin": {
+          "name": "needs_relogin",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "job_health_single_row": {
+          "name": "job_health_single_row",
+          "value": "\"job_health\".\"id\" = 1"
+        },
+        "job_health_needs_relogin": {
+          "name": "job_health_needs_relogin",
+          "value": "(\"job_health\".\"needs_relogin\" IS NULL OR \"job_health\".\"needs_relogin\" IN (0, 1))"
+        },
+        "job_health_timestamps": {
+          "name": "job_health_timestamps",
+          "value": "(\"job_health\".\"last_good_pull_at\" IS NULL OR (substr(\"job_health\".\"last_good_pull_at\", 11, 1) = 'T'\n\t\tAND substr(\"job_health\".\"last_good_pull_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"job_health\".\"last_good_pull_at\", 1, 10)) IS substr(\"job_health\".\"last_good_pull_at\", 1, 10)\n\t\tAND substr(\"job_health\".\"last_good_pull_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"job_health\".\"last_good_pull_at\", 12, 8)) IS substr(\"job_health\".\"last_good_pull_at\", 12, 8)\n\t\tAND ((length(\"job_health\".\"last_good_pull_at\") = 20 AND substr(\"job_health\".\"last_good_pull_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"job_health\".\"last_good_pull_at\") BETWEEN 22 AND 30 AND substr(\"job_health\".\"last_good_pull_at\", 20, 1) = '.' AND substr(\"job_health\".\"last_good_pull_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"job_health\".\"last_good_pull_at\", 21, length(\"job_health\".\"last_good_pull_at\") - 21) NOT GLOB '*[^0-9]*')))) AND (\"job_health\".\"last_good_live_run_at\" IS NULL OR (substr(\"job_health\".\"last_good_live_run_at\", 11, 1) = 'T'\n\t\tAND substr(\"job_health\".\"last_good_live_run_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"job_health\".\"last_good_live_run_at\", 1, 10)) IS substr(\"job_health\".\"last_good_live_run_at\", 1, 10)\n\t\tAND substr(\"job_health\".\"last_good_live_run_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"job_health\".\"last_good_live_run_at\", 12, 8)) IS substr(\"job_health\".\"last_good_live_run_at\", 12, 8)\n\t\tAND ((length(\"job_health\".\"last_good_live_run_at\") = 20 AND substr(\"job_health\".\"last_good_live_run_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"job_health\".\"last_good_live_run_at\") BETWEEN 22 AND 30 AND substr(\"job_health\".\"last_good_live_run_at\", 20, 1) = '.' AND substr(\"job_health\".\"last_good_live_run_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"job_health\".\"last_good_live_run_at\", 21, length(\"job_health\".\"last_good_live_run_at\") - 21) NOT GLOB '*[^0-9]*')))) AND (\"job_health\".\"last_error_at\" IS NULL OR (substr(\"job_health\".\"last_error_at\", 11, 1) = 'T'\n\t\tAND substr(\"job_health\".\"last_error_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"job_health\".\"last_error_at\", 1, 10)) IS substr(\"job_health\".\"last_error_at\", 1, 10)\n\t\tAND substr(\"job_health\".\"last_error_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"job_health\".\"last_error_at\", 12, 8)) IS substr(\"job_health\".\"last_error_at\", 12, 8)\n\t\tAND ((length(\"job_health\".\"last_error_at\") = 20 AND substr(\"job_health\".\"last_error_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"job_health\".\"last_error_at\") BETWEEN 22 AND 30 AND substr(\"job_health\".\"last_error_at\", 20, 1) = '.' AND substr(\"job_health\".\"last_error_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"job_health\".\"last_error_at\", 21, length(\"job_health\".\"last_error_at\") - 21) NOT GLOB '*[^0-9]*')))) AND (\"job_health\".\"updated_at\" IS NULL OR (substr(\"job_health\".\"updated_at\", 11, 1) = 'T'\n\t\tAND substr(\"job_health\".\"updated_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"job_health\".\"updated_at\", 1, 10)) IS substr(\"job_health\".\"updated_at\", 1, 10)\n\t\tAND substr(\"job_health\".\"updated_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"job_health\".\"updated_at\", 12, 8)) IS substr(\"job_health\".\"updated_at\", 12, 8)\n\t\tAND ((length(\"job_health\".\"updated_at\") = 20 AND substr(\"job_health\".\"updated_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"job_health\".\"updated_at\") BETWEEN 22 AND 30 AND substr(\"job_health\".\"updated_at\", 20, 1) = '.' AND substr(\"job_health\".\"updated_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"job_health\".\"updated_at\", 21, length(\"job_health\".\"updated_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "ledger_work": {
+      "name": "ledger_work",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "entry_id": {
+          "name": "entry_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payload": {
+          "name": "payload",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "audit_count": {
+          "name": "audit_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "ledger_work_at_idx": {
+          "name": "ledger_work_at_idx",
+          "columns": [
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "ledger_work_actor_id_people_id_fk": {
+          "name": "ledger_work_actor_id_people_id_fk",
+          "tableFrom": "ledger_work",
+          "tableTo": "people",
+          "columnsFrom": [
+            "actor_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ledger_work_kind": {
+          "name": "ledger_work_kind",
+          "value": "\"ledger_work\".\"kind\" IN ('request', 'undo')"
+        },
+        "ledger_work_payload": {
+          "name": "ledger_work_payload",
+          "value": "json_valid(\"ledger_work\".\"payload\")"
+        },
+        "ledger_work_at": {
+          "name": "ledger_work_at",
+          "value": "(\"ledger_work\".\"created_at\" IS NULL OR (substr(\"ledger_work\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"ledger_work\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"ledger_work\".\"created_at\", 1, 10)) IS substr(\"ledger_work\".\"created_at\", 1, 10)\n\t\tAND substr(\"ledger_work\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"ledger_work\".\"created_at\", 12, 8)) IS substr(\"ledger_work\".\"created_at\", 12, 8)\n\t\tAND ((length(\"ledger_work\".\"created_at\") = 20 AND substr(\"ledger_work\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"ledger_work\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"ledger_work\".\"created_at\", 20, 1) = '.' AND substr(\"ledger_work\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"ledger_work\".\"created_at\", 21, length(\"ledger_work\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "money_movements": {
+      "name": "money_movements",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "match": {
+          "name": "match",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "money_in": {
+          "name": "money_in",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "money_out": {
+          "name": "money_out",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "money_movements_person_id_people_id_fk": {
+          "name": "money_movements_person_id_people_id_fk",
+          "tableFrom": "money_movements",
+          "tableTo": "people",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "money_movements_in": {
+          "name": "money_movements_in",
+          "value": "\"money_movements\".\"money_in\" IN ('mortgage borrow', 'mortgage payback', 'savings in', 'savings out', 'hobby transfer', 'trust return', 'family loan in', 'family loan payback', 'allowance')"
+        },
+        "money_movements_out": {
+          "name": "money_movements_out",
+          "value": "\"money_movements\".\"money_out\" IN ('mortgage borrow', 'mortgage payback', 'savings in', 'savings out', 'hobby transfer', 'trust return', 'family loan in', 'family loan payback', 'allowance')"
+        },
+        "money_movements_one_side": {
+          "name": "money_movements_one_side",
+          "value": "\"money_movements\".\"money_in\" IS NOT NULL OR \"money_movements\".\"money_out\" IS NOT NULL"
+        },
+        "money_movements_person": {
+          "name": "money_movements_person",
+          "value": "\"money_movements\".\"person_id\" IS NULL OR ifnull(\"money_movements\".\"money_in\", '') = 'allowance' OR ifnull(\"money_movements\".\"money_out\", '') = 'allowance'"
+        },
+        "money_movements_created_at": {
+          "name": "money_movements_created_at",
+          "value": "(\"money_movements\".\"created_at\" IS NULL OR (substr(\"money_movements\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"money_movements\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"money_movements\".\"created_at\", 1, 10)) IS substr(\"money_movements\".\"created_at\", 1, 10)\n\t\tAND substr(\"money_movements\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"money_movements\".\"created_at\", 12, 8)) IS substr(\"money_movements\".\"created_at\", 12, 8)\n\t\tAND ((length(\"money_movements\".\"created_at\") = 20 AND substr(\"money_movements\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"money_movements\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"money_movements\".\"created_at\", 20, 1) = '.' AND substr(\"money_movements\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"money_movements\".\"created_at\", 21, length(\"money_movements\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "money_movements_archived_at": {
+          "name": "money_movements_archived_at",
+          "value": "(\"money_movements\".\"archived_at\" IS NULL OR (substr(\"money_movements\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"money_movements\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"money_movements\".\"archived_at\", 1, 10)) IS substr(\"money_movements\".\"archived_at\", 1, 10)\n\t\tAND substr(\"money_movements\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"money_movements\".\"archived_at\", 12, 8)) IS substr(\"money_movements\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"money_movements\".\"archived_at\") = 20 AND substr(\"money_movements\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"money_movements\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"money_movements\".\"archived_at\", 20, 1) = '.' AND substr(\"money_movements\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"money_movements\".\"archived_at\", 21, length(\"money_movements\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "people": {
+      "name": "people",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "tag": {
+          "name": "tag",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "access_subject": {
+          "name": "access_subject",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "avatar": {
+          "name": "avatar",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dashboard_order": {
+          "name": "dashboard_order",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dashboard_layout": {
+          "name": "dashboard_layout",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "people_tag_unique": {
+          "name": "people_tag_unique",
+          "columns": [
+            "tag"
+          ],
+          "isUnique": true
+        },
+        "people_access_subject_unique": {
+          "name": "people_access_subject_unique",
+          "columns": [
+            "access_subject"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "people_role": {
+          "name": "people_role",
+          "value": "\"people\".\"role\" IN ('admin', 'member')"
+        },
+        "people_created_at": {
+          "name": "people_created_at",
+          "value": "(\"people\".\"created_at\" IS NULL OR (substr(\"people\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"people\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"people\".\"created_at\", 1, 10)) IS substr(\"people\".\"created_at\", 1, 10)\n\t\tAND substr(\"people\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"people\".\"created_at\", 12, 8)) IS substr(\"people\".\"created_at\", 12, 8)\n\t\tAND ((length(\"people\".\"created_at\") = 20 AND substr(\"people\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"people\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"people\".\"created_at\", 20, 1) = '.' AND substr(\"people\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"people\".\"created_at\", 21, length(\"people\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "people_archived_at": {
+          "name": "people_archived_at",
+          "value": "(\"people\".\"archived_at\" IS NULL OR (substr(\"people\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"people\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"people\".\"archived_at\", 1, 10)) IS substr(\"people\".\"archived_at\", 1, 10)\n\t\tAND substr(\"people\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"people\".\"archived_at\", 12, 8)) IS substr(\"people\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"people\".\"archived_at\") = 20 AND substr(\"people\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"people\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"people\".\"archived_at\", 20, 1) = '.' AND substr(\"people\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"people\".\"archived_at\", 21, length(\"people\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "pull_log": {
+      "name": "pull_log",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pulled_at": {
+          "name": "pulled_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ok": {
+          "name": "ok",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "item_count": {
+          "name": "item_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "pending_count": {
+          "name": "pending_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "bank_updated_on": {
+          "name": "bank_updated_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "pull_log_run_idx": {
+          "name": "pull_log_run_idx",
+          "columns": [
+            "run_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "pull_log_run_id_reconcile_runs_id_fk": {
+          "name": "pull_log_run_id_reconcile_runs_id_fk",
+          "tableFrom": "pull_log",
+          "tableTo": "reconcile_runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pull_log_account_id_accounts_id_fk": {
+          "name": "pull_log_account_id_accounts_id_fk",
+          "tableFrom": "pull_log",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "pull_log_ok": {
+          "name": "pull_log_ok",
+          "value": "(\"pull_log\".\"ok\" IS NULL OR \"pull_log\".\"ok\" IN (0, 1))"
+        },
+        "pull_log_timestamps": {
+          "name": "pull_log_timestamps",
+          "value": "(\"pull_log\".\"pulled_at\" IS NULL OR (substr(\"pull_log\".\"pulled_at\", 11, 1) = 'T'\n\t\tAND substr(\"pull_log\".\"pulled_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"pull_log\".\"pulled_at\", 1, 10)) IS substr(\"pull_log\".\"pulled_at\", 1, 10)\n\t\tAND substr(\"pull_log\".\"pulled_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"pull_log\".\"pulled_at\", 12, 8)) IS substr(\"pull_log\".\"pulled_at\", 12, 8)\n\t\tAND ((length(\"pull_log\".\"pulled_at\") = 20 AND substr(\"pull_log\".\"pulled_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"pull_log\".\"pulled_at\") BETWEEN 22 AND 30 AND substr(\"pull_log\".\"pulled_at\", 20, 1) = '.' AND substr(\"pull_log\".\"pulled_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"pull_log\".\"pulled_at\", 21, length(\"pull_log\".\"pulled_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "pull_log_bank_updated_on": {
+          "name": "pull_log_bank_updated_on",
+          "value": "(\"pull_log\".\"bank_updated_on\" IS NULL OR (\"pull_log\".\"bank_updated_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"pull_log\".\"bank_updated_on\") IS \"pull_log\".\"bank_updated_on\"))"
+        },
+        "pull_log_counts": {
+          "name": "pull_log_counts",
+          "value": "\"pull_log\".\"item_count\" >= 0 AND \"pull_log\".\"pending_count\" >= 0"
+        }
+      }
+    },
+    "reconcile_runs": {
+      "name": "reconcile_runs",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "window_from": {
+          "name": "window_from",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "window_to": {
+          "name": "window_to",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "today": {
+          "name": "today",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "matched": {
+          "name": "matched",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "amount_differs": {
+          "name": "amount_differs",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "missing": {
+          "name": "missing",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "extra": {
+          "name": "extra",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "pending": {
+          "name": "pending",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "added": {
+          "name": "added",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "updated": {
+          "name": "updated",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "balance_diff_cents": {
+          "name": "balance_diff_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "reconcile_runs_started_idx": {
+          "name": "reconcile_runs_started_idx",
+          "columns": [
+            "started_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "reconcile_runs_mode": {
+          "name": "reconcile_runs_mode",
+          "value": "\"reconcile_runs\".\"mode\" IN ('live', 'dry-run')"
+        },
+        "reconcile_runs_outcome": {
+          "name": "reconcile_runs_outcome",
+          "value": "\"reconcile_runs\".\"outcome\" IN ('ok', 'error', 'needs-relogin')"
+        },
+        "reconcile_runs_dates": {
+          "name": "reconcile_runs_dates",
+          "value": "(\"reconcile_runs\".\"window_from\" IS NULL OR (\"reconcile_runs\".\"window_from\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"reconcile_runs\".\"window_from\") IS \"reconcile_runs\".\"window_from\")) AND (\"reconcile_runs\".\"window_to\" IS NULL OR (\"reconcile_runs\".\"window_to\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"reconcile_runs\".\"window_to\") IS \"reconcile_runs\".\"window_to\")) AND (\"reconcile_runs\".\"today\" IS NULL OR (\"reconcile_runs\".\"today\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"reconcile_runs\".\"today\") IS \"reconcile_runs\".\"today\"))"
+        },
+        "reconcile_runs_timestamps": {
+          "name": "reconcile_runs_timestamps",
+          "value": "(\"reconcile_runs\".\"started_at\" IS NULL OR (substr(\"reconcile_runs\".\"started_at\", 11, 1) = 'T'\n\t\tAND substr(\"reconcile_runs\".\"started_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"reconcile_runs\".\"started_at\", 1, 10)) IS substr(\"reconcile_runs\".\"started_at\", 1, 10)\n\t\tAND substr(\"reconcile_runs\".\"started_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"reconcile_runs\".\"started_at\", 12, 8)) IS substr(\"reconcile_runs\".\"started_at\", 12, 8)\n\t\tAND ((length(\"reconcile_runs\".\"started_at\") = 20 AND substr(\"reconcile_runs\".\"started_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"reconcile_runs\".\"started_at\") BETWEEN 22 AND 30 AND substr(\"reconcile_runs\".\"started_at\", 20, 1) = '.' AND substr(\"reconcile_runs\".\"started_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"reconcile_runs\".\"started_at\", 21, length(\"reconcile_runs\".\"started_at\") - 21) NOT GLOB '*[^0-9]*')))) AND (\"reconcile_runs\".\"finished_at\" IS NULL OR (substr(\"reconcile_runs\".\"finished_at\", 11, 1) = 'T'\n\t\tAND substr(\"reconcile_runs\".\"finished_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"reconcile_runs\".\"finished_at\", 1, 10)) IS substr(\"reconcile_runs\".\"finished_at\", 1, 10)\n\t\tAND substr(\"reconcile_runs\".\"finished_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"reconcile_runs\".\"finished_at\", 12, 8)) IS substr(\"reconcile_runs\".\"finished_at\", 12, 8)\n\t\tAND ((length(\"reconcile_runs\".\"finished_at\") = 20 AND substr(\"reconcile_runs\".\"finished_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"reconcile_runs\".\"finished_at\") BETWEEN 22 AND 30 AND substr(\"reconcile_runs\".\"finished_at\", 20, 1) = '.' AND substr(\"reconcile_runs\".\"finished_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"reconcile_runs\".\"finished_at\", 21, length(\"reconcile_runs\".\"finished_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "reconcile_runs_balance": {
+          "name": "reconcile_runs_balance",
+          "value": "(\"reconcile_runs\".\"balance_diff_cents\" IS NULL OR (typeof(\"reconcile_runs\".\"balance_diff_cents\") = 'integer' AND \"reconcile_runs\".\"balance_diff_cents\" BETWEEN -9007199254740991 AND 9007199254740991))"
+        },
+        "reconcile_runs_counts": {
+          "name": "reconcile_runs_counts",
+          "value": "\"reconcile_runs\".\"matched\" >= 0 AND \"reconcile_runs\".\"amount_differs\" >= 0 AND \"reconcile_runs\".\"missing\" >= 0 AND \"reconcile_runs\".\"extra\" >= 0 AND \"reconcile_runs\".\"pending\" >= 0 AND \"reconcile_runs\".\"added\" >= 0 AND \"reconcile_runs\".\"updated\" >= 0"
+        },
+        "reconcile_runs_dry_writes": {
+          "name": "reconcile_runs_dry_writes",
+          "value": "\"reconcile_runs\".\"mode\" = 'live' OR (\"reconcile_runs\".\"added\" = 0 AND \"reconcile_runs\".\"updated\" = 0)"
+        }
+      }
+    },
+    "recurring": {
+      "name": "recurring",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "paycheck": {
+          "name": "paycheck",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "unit": {
+          "name": "unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "every": {
+          "name": "every",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "weekday": {
+          "name": "weekday",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "day_of_month": {
+          "name": "day_of_month",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_day": {
+          "name": "last_day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "start_date": {
+          "name": "start_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end_date": {
+          "name": "end_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "shift": {
+          "name": "shift",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "subkind": {
+          "name": "subkind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "recurring_amount_cents": {
+          "name": "recurring_amount_cents",
+          "value": "(\"recurring\".\"amount_cents\" IS NULL OR (typeof(\"recurring\".\"amount_cents\") = 'integer' AND \"recurring\".\"amount_cents\" BETWEEN -9007199254740991 AND 9007199254740991))"
+        },
+        "recurring_kind": {
+          "name": "recurring_kind",
+          "value": "\"recurring\".\"kind\" IN ('fixed', 'variable bill', 'flex', 'transfer', 'income')"
+        },
+        "recurring_subkind": {
+          "name": "recurring_subkind",
+          "value": "\"recurring\".\"subkind\" IS NULL OR (\"recurring\".\"subkind\" IN ('subscription', 'other') AND ((\"recurring\".\"subkind\" = 'subscription' AND \"recurring\".\"kind\" = 'fixed') OR (\"recurring\".\"subkind\" = 'other' AND \"recurring\".\"kind\" = 'transfer')))"
+        },
+        "recurring_paycheck": {
+          "name": "recurring_paycheck",
+          "value": "\"recurring\".\"paycheck\" IN ('paycheck', 'mortgage paycheck')"
+        },
+        "recurring_unit": {
+          "name": "recurring_unit",
+          "value": "\"recurring\".\"unit\" IN ('week', 'month', 'year')"
+        },
+        "recurring_shift": {
+          "name": "recurring_shift",
+          "value": "\"recurring\".\"shift\" IN ('before', 'after', 'none')"
+        },
+        "recurring_every": {
+          "name": "recurring_every",
+          "value": "typeof(\"recurring\".\"every\") = 'integer' AND \"recurring\".\"every\" >= 1"
+        },
+        "recurring_day": {
+          "name": "recurring_day",
+          "value": "(\"recurring\".\"unit\" = 'week' AND typeof(\"recurring\".\"weekday\") = 'integer' AND \"recurring\".\"weekday\" BETWEEN 0 AND 6 AND \"recurring\".\"day_of_month\" IS NULL AND \"recurring\".\"last_day\" = 0)\n\t\t\t\tOR (\"recurring\".\"unit\" IN ('month', 'year') AND \"recurring\".\"weekday\" IS NULL AND (\n\t\t\t\t\t(typeof(\"recurring\".\"day_of_month\") = 'integer' AND \"recurring\".\"day_of_month\" BETWEEN 1 AND 31 AND \"recurring\".\"last_day\" = 0)\n\t\t\t\t\tOR (\"recurring\".\"day_of_month\" IS NULL AND \"recurring\".\"last_day\" = 1)))"
+        },
+        "recurring_last_day": {
+          "name": "recurring_last_day",
+          "value": "(\"recurring\".\"last_day\" IS NULL OR \"recurring\".\"last_day\" IN (0, 1))"
+        },
+        "recurring_start_date": {
+          "name": "recurring_start_date",
+          "value": "(\"recurring\".\"start_date\" IS NULL OR (\"recurring\".\"start_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"recurring\".\"start_date\") IS \"recurring\".\"start_date\"))"
+        },
+        "recurring_end_date": {
+          "name": "recurring_end_date",
+          "value": "(\"recurring\".\"end_date\" IS NULL OR (\"recurring\".\"end_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"recurring\".\"end_date\") IS \"recurring\".\"end_date\")) AND (\"recurring\".\"end_date\" IS NULL OR \"recurring\".\"end_date\" >= \"recurring\".\"start_date\")"
+        },
+        "recurring_created_at": {
+          "name": "recurring_created_at",
+          "value": "(\"recurring\".\"created_at\" IS NULL OR (substr(\"recurring\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"recurring\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"recurring\".\"created_at\", 1, 10)) IS substr(\"recurring\".\"created_at\", 1, 10)\n\t\tAND substr(\"recurring\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"recurring\".\"created_at\", 12, 8)) IS substr(\"recurring\".\"created_at\", 12, 8)\n\t\tAND ((length(\"recurring\".\"created_at\") = 20 AND substr(\"recurring\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"recurring\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"recurring\".\"created_at\", 20, 1) = '.' AND substr(\"recurring\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"recurring\".\"created_at\", 21, length(\"recurring\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "recurring_archived_at": {
+          "name": "recurring_archived_at",
+          "value": "(\"recurring\".\"archived_at\" IS NULL OR (substr(\"recurring\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"recurring\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"recurring\".\"archived_at\", 1, 10)) IS substr(\"recurring\".\"archived_at\", 1, 10)\n\t\tAND substr(\"recurring\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"recurring\".\"archived_at\", 12, 8)) IS substr(\"recurring\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"recurring\".\"archived_at\") = 20 AND substr(\"recurring\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"recurring\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"recurring\".\"archived_at\", 20, 1) = '.' AND substr(\"recurring\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"recurring\".\"archived_at\", 21, length(\"recurring\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "roll_state": {
+      "name": "roll_state",
+      "columns": {
+        "entry_id": {
+          "name": "entry_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "origin": {
+          "name": "origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "vanished_on": {
+          "name": "vanished_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "roll_state_entry_id_entries_id_fk": {
+          "name": "roll_state_entry_id_entries_id_fk",
+          "tableFrom": "roll_state",
+          "tableTo": "entries",
+          "columnsFrom": [
+            "entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "roll_state_dates": {
+          "name": "roll_state_dates",
+          "value": "(\"roll_state\".\"origin\" IS NULL OR (\"roll_state\".\"origin\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"roll_state\".\"origin\") IS \"roll_state\".\"origin\")) AND (\"roll_state\".\"vanished_on\" IS NULL OR (\"roll_state\".\"vanished_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"roll_state\".\"vanished_on\") IS \"roll_state\".\"vanished_on\"))"
+        }
+      }
+    },
+    "settings": {
+      "name": "settings",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "effective_from": {
+          "name": "effective_from",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "sealed_value": {
+          "name": "sealed_value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "settings_key_effective_from_pk": {
+          "columns": [
+            "key",
+            "effective_from"
+          ],
+          "name": "settings_key_effective_from_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "settings_effective_from": {
+          "name": "settings_effective_from",
+          "value": "(\"settings\".\"effective_from\" IS NULL OR (\"settings\".\"effective_from\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"settings\".\"effective_from\") IS \"settings\".\"effective_from\"))"
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

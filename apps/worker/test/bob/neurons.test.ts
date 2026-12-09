@@ -1,0 +1,120 @@
+import { describe, expect, test } from "vitest";
+import {
+	askerLimitReached,
+	BOB_MAX_OUTPUT_TOKENS,
+	BOB_WORST_INPUT_TOKENS,
+	capReached,
+	dailyNeuronCap,
+	DEFAULT_DAILY_NEURON_CAP,
+	MAX_DAILY_NEURON_CAP,
+	neuronsForTokens,
+	neuronsOfRun,
+	PER_ASKER_DAILY_LIMIT,
+	WORST_CASE_CALL_NEURONS,
+} from "../../src/bob/neurons.ts";
+
+describe("neuronsForTokens", () => {
+	test("prices a million tokens at the model's rate, in and out", () => {
+		expect(neuronsForTokens(1_000_000, 0)).toBe(40_909);
+		expect(neuronsForTokens(0, 1_000_000)).toBe(290_909);
+		expect(neuronsForTokens(1_000_000, 1_000_000)).toBe(40_909 + 290_909);
+		expect(neuronsForTokens(0, 0)).toBe(0);
+	});
+
+	test("rounds up: a single token is a whole neuron, never zero", () => {
+		expect(neuronsForTokens(1, 0)).toBe(1);
+		expect(neuronsForTokens(0, 1)).toBe(1);
+		// 1,600 in + 260 out (a typical question): 65.45 + 75.64 = 141.09
+		expect(neuronsForTokens(1_600, 260)).toBe(142);
+	});
+
+	test("matches the arithmetic written down in docs/bob.md", () => {
+		// $0.45 / M in and $3.20 / M out, at $0.011 per 1,000 neurons.
+		expect(Math.round(0.45 / 0.000011)).toBe(40_909);
+		expect(Math.round(3.2 / 0.000011)).toBe(290_909);
+	});
+});
+
+describe("the worst case", () => {
+	test("is the longest prompt and the longest reply, 455 neurons", () => {
+		expect(BOB_WORST_INPUT_TOKENS).toBe(4_000);
+		expect(BOB_MAX_OUTPUT_TOKENS).toBe(1_000);
+		expect(WORST_CASE_CALL_NEURONS).toBe(455);
+		expect(WORST_CASE_CALL_NEURONS).toBe(neuronsForTokens(4_000, 1_000));
+	});
+});
+
+describe("neuronsOfRun", () => {
+	const usage = { inputTokens: 1_000, outputTokens: 100 };
+
+	test("counts the tokens the model reported when every call reported them", () => {
+		expect(neuronsOfRun({ modelCalls: 2, usage, usageComplete: true })).toBe(neuronsForTokens(1_000, 100));
+	});
+
+	test("books each call at its worst case when a count is missing, unless the tokens already cost more", () => {
+		expect(neuronsOfRun({ modelCalls: 2, usage, usageComplete: false })).toBe(2 * WORST_CASE_CALL_NEURONS);
+		expect(
+			neuronsOfRun({ modelCalls: 1, usage: { inputTokens: 0, outputTokens: 0 }, usageComplete: false }),
+		).toBe(WORST_CASE_CALL_NEURONS);
+		const huge = { inputTokens: 100_000, outputTokens: 50_000 };
+		expect(neuronsOfRun({ modelCalls: 1, usage: huge, usageComplete: false })).toBe(
+			neuronsForTokens(100_000, 50_000),
+		);
+	});
+});
+
+describe("dailyNeuronCap", () => {
+	test("defaults to 8,000: 80% of the 10,000 free neurons", () => {
+		expect(DEFAULT_DAILY_NEURON_CAP).toBe(8_000);
+		expect(dailyNeuronCap(undefined)).toBe(8_000);
+	});
+
+	test("takes a plain whole number, including 0 and the largest allowed", () => {
+		expect(dailyNeuronCap("500")).toBe(500);
+		expect(dailyNeuronCap("0")).toBe(0);
+		expect(dailyNeuronCap("12000")).toBe(12_000);
+		expect(dailyNeuronCap(String(MAX_DAILY_NEURON_CAP))).toBe(MAX_DAILY_NEURON_CAP);
+	});
+
+	test.each([
+		"",
+		" ",
+		"abc",
+		"-1",
+		"+5",
+		"1.5",
+		"1e3",
+		"0x10",
+		" 100",
+		"100 ",
+		"1,000",
+		"99999999",
+		"1000001",
+		"9".repeat(400),
+	])("falls back to the default for %j", (value) => {
+		expect(dailyNeuronCap(value)).toBe(DEFAULT_DAILY_NEURON_CAP);
+	});
+});
+
+describe("the limits", () => {
+	test("the cap is reached AT the cap, not after it", () => {
+		expect(capReached(7_999, 8_000)).toBe(false);
+		expect(capReached(8_000, 8_000)).toBe(true);
+		expect(capReached(8_001, 8_000)).toBe(true);
+		expect(capReached(0, 0)).toBe(true);
+	});
+
+	test("an asker has 30 model-backed questions a day: the 31st rests", () => {
+		expect(PER_ASKER_DAILY_LIMIT).toBe(30);
+		expect(askerLimitReached(29)).toBe(false);
+		expect(askerLimitReached(30)).toBe(true);
+		expect(askerLimitReached(31)).toBe(true);
+		expect(askerLimitReached(2, 3)).toBe(false);
+		expect(askerLimitReached(3, 3)).toBe(true);
+	});
+
+	test("the default cap leaves headroom under the free allowance, and 30 typical questions fit inside it", () => {
+		expect(DEFAULT_DAILY_NEURON_CAP).toBeLessThan(10_000);
+		expect(PER_ASKER_DAILY_LIMIT * neuronsForTokens(1_600, 260)).toBeLessThan(DEFAULT_DAILY_NEURON_CAP);
+	});
+});

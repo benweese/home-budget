@@ -10,6 +10,20 @@ const TS = "2026-12-04T09:00:00.000Z";
 
 beforeAll(async () => {
 	await seedAddams(db);
+	// Bob's usage log is empty in the seed (a fresh household has asked nothing): one line for the guard tests.
+	await db.insert(t.bobAsks).values(ask({ id: "ask-seed" }));
+});
+
+const ask = (over: Partial<typeof t.bobAsks.$inferInsert> = {}): typeof t.bobAsks.$inferInsert => ({
+	id: `ask-${crypto.randomUUID()}`,
+	askedOn: "2026-12-04",
+	askedAt: TS,
+	personId: "gomez",
+	channel: "app",
+	kind: "ask",
+	neurons: 120,
+	modelCalls: 2,
+	...over,
 });
 
 let next = 0;
@@ -278,6 +292,7 @@ describe("no delete path", () => {
 		"pull_log",
 		"job_health",
 		"audit_log",
+		"bob_asks",
 	];
 
 	test.each(protectedTables)("%s refuses DELETE", async (table) => {
@@ -295,6 +310,7 @@ describe("no delete path", () => {
 	test("the audit log and the pull log are append-only", async () => {
 		expect(await failure(() => sqlRun("UPDATE audit_log SET action = 'x'"))).toMatch(/append-only/);
 		expect(await failure(() => sqlRun("UPDATE pull_log SET ok = 0"))).toMatch(/append-only/);
+		expect(await failure(() => sqlRun("UPDATE bob_asks SET neurons = 0"))).toMatch(/append-only/);
 	});
 
 	test("an entry's parts and roll state are working data and can be replaced", async () => {
@@ -693,5 +709,61 @@ describe("the audit log", () => {
 		const rows = await db.select().from(t.auditLog).orderBy(t.auditLog.id);
 		expect(rows.map((r) => r.id)).toEqual([...rows.map((r) => r.id)].sort((a, b) => a - b));
 		expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
+	});
+});
+
+describe("bob_asks", () => {
+	test("take a line from a person or from the shared Discord id (no people row needed)", async () => {
+		await db.insert(t.bobAsks).values(ask());
+		await db.insert(t.bobAsks).values(ask({ personId: "discord-household", channel: "discord" }));
+		await db.insert(t.bobAsks).values(ask({ personId: null }));
+	});
+
+	test("take a negative neuron count only on an adjustment (a booking that gives back what a question did not use)", async () => {
+		await db.insert(t.bobAsks).values(ask({ kind: "adjust", neurons: -800, modelCalls: 2 }));
+		await db.insert(t.bobAsks).values(ask({ kind: "adjust", neurons: 0, modelCalls: 0 }));
+		await db.insert(t.bobAsks).values(ask({ kind: "ask", neurons: 910, modelCalls: 0 }));
+	});
+
+	test("refuse a bad day, moment, channel, kind, neuron count, call count or person id", async () => {
+		const bad: Partial<typeof t.bobAsks.$inferInsert>[] = [
+			{ askedOn: "2026-02-30" },
+			{ askedOn: "yesterday" },
+			{ askedAt: "2026-12-04 09:00:00" },
+			// @ts-expect-error a channel the types don't allow: the database must refuse it too
+			{ channel: "sms" },
+			// @ts-expect-error a kind the types don't allow: the database must refuse it too
+			{ kind: "refund" },
+			{ neurons: -1 },
+			{ kind: "ask", neurons: -1 },
+			{ neurons: 1_000_001 },
+			{ kind: "adjust", neurons: -1_000_001 },
+			{ kind: "adjust", neurons: 1_000_001 },
+			{ neurons: 12.5 },
+			{ modelCalls: -1 },
+			{ modelCalls: 21 },
+			{ personId: "p".repeat(65) },
+		];
+		for (const over of bad) {
+			expect(await failure(() => db.insert(t.bobAsks).values(ask(over))), JSON.stringify(over)).toMatch(
+				/CHECK|constraint/i,
+			);
+		}
+	});
+
+	test("take a person id of exactly 64 characters, and none", async () => {
+		await db.insert(t.bobAsks).values(ask({ personId: "p".repeat(64) }));
+		await db.insert(t.bobAsks).values(ask({ personId: null }));
+	});
+
+	test("never replace a line: the same id again is refused", async () => {
+		const again = ask({ id: "ask-once" });
+		await db.insert(t.bobAsks).values(again);
+		expect(await failure(() => db.insert(t.bobAsks).values({ ...again, neurons: 1 }))).toMatch(
+			/already exists|UNIQUE|constraint/i,
+		);
+		expect(
+			await failure(() => sqlRun("INSERT OR REPLACE INTO bob_asks SELECT * FROM bob_asks LIMIT 1")),
+		).toMatch(/already exists|UNIQUE|constraint/i);
 	});
 });
