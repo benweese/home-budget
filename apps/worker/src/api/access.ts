@@ -12,6 +12,7 @@ export const ADMIN_ACTIONS = {
 	recurring: "see or change the recurring items",
 	aliases: "see or change the aliases",
 	cards: "see or change the cards",
+	tags: "see or change the defined tag list",
 	movements: "see or change the money movements",
 	simplefin: "see or change the SimpleFIN connection",
 	unlock: "unlock or lock again an entry, or unlock a day",
@@ -42,6 +43,7 @@ export function permissionsFor(role: "admin" | "member"): Record<AdminAction, bo
 		recurring: admin,
 		aliases: admin,
 		cards: admin,
+		tags: admin,
 		movements: admin,
 		simplefin: admin,
 		unlock: admin,
@@ -185,6 +187,11 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/cards", access: "admin", action: "cards" },
 	{ method: "POST", path: "/api/cards/:id/end", access: "admin", action: "cards" },
 	{ method: "POST", path: "/api/cards/:id/remove", access: "admin", action: "cards" },
+	// The defined tag list (MR-190 to MR-193): the list the pickers read (everyone), and the Tags page's data and writes (the Admin only). See routes/tags.ts.
+	{ method: "GET", path: "/api/tags", access: "any" },
+	{ method: "GET", path: "/api/tags/snapshot", access: "admin", action: "tags" },
+	{ method: "POST", path: "/api/tags", access: "admin", action: "tags" },
+	{ method: "POST", path: "/api/tags/:id/archive", access: "admin", action: "tags" },
 	{ method: "GET", path: "/api/money-movements", access: "admin", action: "movements" },
 	// The Money movements page (MR-122): its data, saving a row and removing (archiving) one. Written for real.
 	{ method: "GET", path: "/api/money-movements/snapshot", access: "admin", action: "movements" },

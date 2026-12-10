@@ -9,6 +9,7 @@ import {
 	recurringSnapshot,
 	movementsSnapshot,
 	settingsSnapshot,
+	tagsSnapshot,
 } from "@home-budget/mocks";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createApiDataSource } from "../src/data/api-data-source.ts";
@@ -2523,5 +2524,125 @@ describe("Bob", () => {
 		expect(error).toMatchObject({ message: "Bob can't be asked right now.", status: 503, code: "bob_down" });
 		const chips: unknown = await (await failing.open()).bobChips().catch((e: unknown) => e);
 		expect(chips).toBeInstanceOf(DataSourceError);
+	});
+});
+
+describe("the Tags page and the pickers' list", () => {
+	const admin = (answer: Parameters<typeof fakeServer>[0]) => fakeServer(answer, "admin");
+	const table = tagsSnapshot("list");
+	const body = { requestId: "press-tag-0001", name: "pets", label: "Pets", note: "" } as const;
+
+	it("the pickers read GET /api/tags and nothing goes with it", async () => {
+		const list = { tags: [{ id: "tag-1", name: "bill", label: "Bill", archived: false }] };
+		const server = fakeServer(() => json(list));
+		const read = await (await server.open()).definedTags();
+		expect(read).toEqual(list);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/tags", body: undefined }]);
+		// A row that carries the admin's note is not a picker row, and is refused rather than passed on.
+		const withNote = { tags: [{ ...list.tags[0], note: "For the admin" }] };
+		const refused: unknown = await (
+			await fakeServer(() => json(withNote)).open()
+		)
+			.definedTags()
+			.catch((e: unknown) => e);
+		expect(refused).toBeInstanceOf(DataSourceError);
+		expect(String(refused)).not.toContain("For the admin");
+	});
+
+	it("the page reads GET /api/tags/snapshot, and an answer that isn't a tag snapshot is refused in words, quoting nothing", async () => {
+		const server = admin(() => json(table));
+		expect(await (await server.open()).tagsSnapshot()).toEqual(table);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/tags/snapshot", body: undefined }]);
+		for (const odd of [{ tags: "none", secret: "do-not-quote" }, [], "text"]) {
+			const source = await admin(() => json(odd)).open();
+			const error: unknown = await source.tagsSnapshot().catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(DataSourceError);
+			expect(String(error)).toContain("wasn't what this page expects");
+			expect(String(error)).not.toContain("do-not-quote");
+		}
+	});
+
+	it("a save posts exactly the row's fields and the press's request id, and nothing stray rides along", async () => {
+		const server = admin(() => json({ kind: "saved", id: "tag-9", change: "created" }));
+		const source = await server.open();
+		const withStray = { ...body, stray: "x" };
+		expect(await source.saveTag(withStray)).toEqual({ kind: "saved", id: "tag-9", change: "created" });
+		await source.saveTag({ ...body, id: "tag-9", basis: "what it was", note: "For the pets" });
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/tags",
+				body: { requestId: "press-tag-0001", name: "pets", label: "Pets", note: "" },
+			},
+			{
+				method: "POST",
+				path: "/api/tags",
+				body: {
+					requestId: "press-tag-0001",
+					id: "tag-9",
+					basis: "what it was",
+					name: "pets",
+					label: "Pets",
+					note: "For the pets",
+				},
+			},
+		]);
+	});
+
+	it("an archive posts the request id, basis and choice to the row's own route, with the id URL-encoded", async () => {
+		const server = admin(() => json({ kind: "archived", archived: true, same: false }));
+		const source = await server.open();
+		expect(
+			await source.archiveTag("tag/../me", { requestId: "press-tag-0002", basis: "b", archived: true }),
+		).toEqual({ kind: "archived", archived: true, same: false });
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/tags/tag%2F..%2Fme/archive",
+				body: { requestId: "press-tag-0002", basis: "b", archived: true },
+			},
+		]);
+	});
+
+	it("a refusal, a changed row and a gone row are answers with the server's words, not errors", async () => {
+		const refused = { kind: "refused", errors: { name: "Use letters and digits." }, first: "name" };
+		expect(await (await admin(() => json(refused)).open()).saveTag(body)).toEqual(refused);
+		const stale = { kind: "stale", message: "That tag changed since you opened it." };
+		const gone = { kind: "gone", message: "That tag is already gone." };
+		for (const answer of [stale, gone]) {
+			const source = await admin(() => json(answer)).open();
+			expect(await source.saveTag({ ...body, id: "tag-9", basis: "b" })).toEqual(answer);
+			expect(
+				await source.archiveTag("tag-9", { requestId: "press-tag-0003", basis: "b", archived: false }),
+			).toEqual(answer);
+		}
+	});
+
+	it("an odd answer (an unknown field name, an unknown kind) is refused in words", async () => {
+		for (const odd of [
+			{ kind: "refused", errors: { colour: "red" }, first: "name" },
+			{ kind: "refused", errors: {}, first: "colour" },
+			{ kind: "maybe" },
+		]) {
+			const source = await admin(() => json(odd)).open();
+			await expect(source.saveTag(body)).rejects.toThrow("wasn't what this page expects");
+			await expect(
+				source.archiveTag("tag-1", { requestId: "press-tag-0004", basis: "b", archived: true }),
+			).rejects.toThrow("wasn't what this page expects");
+		}
+	});
+
+	it("a server that can't be reached says so, whichever call", async () => {
+		const down = await fakeServer(() => {
+			throw new TypeError("network");
+		}, "admin").open();
+		for (const call of [
+			() => down.definedTags(),
+			() => down.tagsSnapshot(),
+			() => down.saveTag(body),
+			() => down.archiveTag("tag-1", { requestId: "press-tag-0005", basis: "b", archived: true }),
+		]) {
+			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
+		}
 	});
 });

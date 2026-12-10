@@ -1152,6 +1152,81 @@ interactions.push(
 	},
 );
 
+// Tags: the form, the archive question, the words used in notes but not on the list, and the menu.
+const TAGS = "tags?as=admin";
+const onTags =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Add a tag" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const typeTag = (name, label) => async (page) => {
+	await page.getByLabel("Name", { exact: true }).fill(name);
+	await page.getByLabel("Label", { exact: true }).fill(label);
+};
+interactions.push(
+	{
+		name: "tags: the add form open",
+		path: TAGS,
+		forced: true,
+		run: onTags(press("Add a tag"), (p) => p.getByRole("heading", { name: "New tag" }).waitFor()),
+	},
+	{
+		name: "tags: a blank form saved (every mistake on its field)",
+		path: TAGS,
+		run: onTags(press("Add a tag"), press("Save tag"), (p) =>
+			p.getByText("Enter the label people will read, like Subscription.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "tags: a saved tag",
+		path: TAGS,
+		forced: true,
+		run: onTags(press("Add a tag"), typeTag("pets", "Pets"), press("Save tag"), (p) =>
+			p.getByText("Saved #pets.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "tags: Archive asks first",
+		path: TAGS,
+		forced: true,
+		run: onTags(press("Edit #gift"), press("Archive #gift"), (p) =>
+			p.getByRole("button", { name: "Yes, archive it" }).waitFor(),
+		),
+	},
+	{
+		name: "tags: Archive then Yes, archive it",
+		path: TAGS,
+		run: onTags(press("Edit #gift"), press("Archive #gift"), press("Yes, archive it"), (p) =>
+			p.getByText("Archived #gift.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "tags: a word used in notes, added to the list",
+		path: TAGS,
+		forced: true,
+		run: onTags(press("Add to the tag list: #pumpkins"), (p) =>
+			p.getByRole("heading", { name: "New tag" }).waitFor(),
+		),
+	},
+	{
+		name: "tags: a filter that finds nothing",
+		path: TAGS,
+		run: onTags(
+			(p) => p.getByLabel("Find a tag (name, label or note)").fill("zzzz"),
+			(p) => p.getByText("No tag has those words.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "tags: the Menu lists Tags for the admin",
+		path: TAGS,
+		run: onTags(async (p) => {
+			await openManage(p);
+			await p.getByRole("link", { name: "Tags" }).first().waitFor();
+		}),
+	},
+);
+
 // Recurring items: the page opens on Upcoming; most steps first switch to All items. The form (new, and a new rule on a running item), the
 // preview, End's day box and Remove's two steps (both in the item's form, after its Edit button), the Back button, and the menu.
 const RECURRING = "recurring?as=admin";
@@ -2577,6 +2652,12 @@ const result = await runA11yChecks({
 				"cards?as=admin&mock=loading",
 				"cards?as=admin&mock=error",
 				"cards",
+				"tags?as=admin",
+				"tags?as=admin&tags=empty",
+				"tags?as=admin&tags=problems",
+				"tags?as=admin&mock=loading",
+				"tags?as=admin&mock=error",
+				"tags",
 				"recurring?as=admin",
 				"recurring?as=admin&recurring=empty",
 				"recurring?as=admin&recurring=problems",
@@ -2646,6 +2727,8 @@ const result = await runA11yChecks({
 				"aliases?as=admin&aliases=problems",
 				"cards?as=admin",
 				"cards?as=admin&cards=problems",
+				"tags?as=admin",
+				"tags?as=admin&tags=problems",
 				"recurring?as=admin",
 				"recurring?as=admin&recurring=problems",
 				"envelopes?as=admin",

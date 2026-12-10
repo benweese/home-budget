@@ -17,6 +17,7 @@ import { loadHelp, loadRole } from "./pages/help/load.ts";
 import { DashboardPage } from "./pages/dashboard/DashboardPage.tsx";
 import { AliasesPage } from "./pages/aliases/AliasesPage.tsx";
 import { CardsPage } from "./pages/cards/CardsPage.tsx";
+import { TagsPage } from "./pages/tags/TagsPage.tsx";
 import { RecurringPage } from "./pages/recurring/RecurringPage.tsx";
 import { BobPage } from "./pages/bob/BobPage.tsx";
 import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
@@ -175,6 +176,30 @@ export function AliasesRoute({ load = getDataSource }: { load?: () => Promise<Da
 	return (
 		<div class="route-note">
 			<h1 class="page-title">Aliases</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/**
+ * Tags: needs to know the role first. The admin gets the page; anyone else gets a plain "This page is for the admin" note and the
+ * page's data is never read. It fits a phone (stacked cards), so no desktop-only wrapper.
+ */
+export function TagsRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const loadWho = useCallback(
+		() => load().then(async (source) => ({ source, role: (await source.session()).role })),
+		[load],
+	);
+	const [state, retry] = useLoaded(loadWho);
+	if (state.kind === "ready") return <TagsPage role={state.value.role} source={state.value.source} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Tags</h1>
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"
@@ -460,6 +485,14 @@ export const routes: readonly Route[] = [
 		audience: "admin",
 		group: "Manage",
 		render: () => <CardsRoute />,
+	},
+	{
+		path: PATHS.tags,
+		title: "Tags",
+		nav: "Tags",
+		audience: "admin",
+		group: "Manage",
+		render: () => <TagsRoute />,
 	},
 	{
 		path: PATHS.recurring,

@@ -175,7 +175,8 @@ describe("export: what a checked import writes", () => {
 		const header = dump.split("\n").filter((l) => l.startsWith("-- table "));
 		expect(header.map((l) => l.split(" ")[2])).toEqual(UPLOAD_TABLES.map((t) => t.name));
 		const inFile = countInserts(dump);
-		for (const l of header) expect(inFile.get(l.split(" ")[2] ?? "")).toBe(Number(l.split(" ")[3]));
+		// A table with no rows (the defined tag list: nothing imports it) has a header line and no INSERT.
+		for (const l of header) expect(inFile.get(l.split(" ")[2] ?? "") ?? 0).toBe(Number(l.split(" ")[3]));
 		expect(inFile.get("entries")).toBe(33);
 	});
 

@@ -124,7 +124,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
     that need a deployed-style login pass `{ AUTH_MODE: undefined, TEAM_DOMAIN, POLICY_AUD }` as bindings. No test
     touches the network.
 - **Admin-only writes:** the routes exist as stubs (except a weekly envelope's amount (`PUT /api/envelopes/:id/weekly-amounts`, below), the Reconcile buttons, the SimpleFIN token / disconnect routes and the Aliases and Cards pages' saves, ends and removals, and the Settings editor's writes and the Recurring items page's save / end / remove, below): Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
-  Recurring, aliases, cards, money movements, SimpleFIN and weekly amounts are Admin-only.
+  Recurring, aliases, cards, tags, money movements, SimpleFIN and weekly amounts are Admin-only.
 - **One clock:** `api/clock.ts` is the only file that calls `new Date()`. Every route reads `c.var.clock`
   (`today`, `now`, `timeZone`, from Settings). `X-Now: <ISO instant with zone>` overrides it, but only when
   `NOW_OVERRIDE=allowed` (local var); otherwise 400 `now_override_not_allowed`. A bad value is 400 `invalid_now`.
@@ -136,7 +136,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   nothing from the Admin there** (a Member's private envelope is read by name, so it can be edited); its charges, the ledger,
   the dashboard and notes still go through `privacyFor`, and `test/api/masking.test.ts` knows the one path.
   `test/api/masking.test.ts` scans every route's answer for the other person's private name, tag and id. Notes are
-  masked by the tag pattern and by the tag's exact text (a tag with digits). A private envelope is never offered to
+  masked by the tag pattern and by the tag's exact text (a tag the pattern can't read, such as one imported with digits). A private envelope is never offered to
   another person to add to: the spend check's envelope list leaves it out, and a write naming it (by `private-N` or
   its real id) is refused as an unknown envelope. Bank-balance trust and job-health detail
   (`lastGoodPullAt`, mode, errors) are Admin-only.
@@ -252,6 +252,13 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 - **Merge aliases (MR-175):** `POST /api/aliases/merge-preview` (Admin only, writes nothing) answers core's `aliasMergeCheck` + `aliasMergeApplyPlan` as the apply preview, `refused` or `gone`; `POST /api/aliases/merge` writes ONE `db.batch` (`api/alias-merge-writes.ts`): an audit line on the kept row guarded by "every picked row still active and the request id unseen", the kept row, each other row (archived or renamed) with its own audit line guarded on the kept row's line, then the entries (`applyStatements`). A row archived meanwhile is `gone` with nothing written; a repeat answers the first answer; other changes under the id are 409. Tests: `test/api/aliases-merge.test.ts`.
 - **One alias per place (MR-200):** `aliasFormCheck` on the Worker's own rows refuses a new or renamed alias whose name another live one has (no unique index: two simultaneous saves can both pass, and old twins load and show Needs fixing). `GET /api/aliases/names` (both roles, `access: "any"`, `loadAliasNames` / `aliasNamesFor` in `aliases-data.ts`) feeds the Ledger's type-ahead (MR-201): the names of live aliases, no alias on an envelope the viewer's privacy hides, and `match` only for the Admin.
 - Tests: `test/api/aliases.test.ts`, `test/api/aliases-apply.test.ts`, and the API source's cases at the end of `test/api/data-source-contract.test.ts`.
+
+## Tags page (`api/tags-data.ts`, `api/tag-writes.ts`, `api/routes/tags.ts`; `docs/tags.md`, MR-190 to MR-193)
+
+- **Table `tags`** (migration `0031_tags.sql`): `id`, `name` (unique, lowercase slug), `label`, `note`, `created_at`, `archived_at`. Triggers: no delete, no replace, `id` fixed, **`name` fixed** (a note writes it), and `tags_name_key` (two names that differ only by hyphens are one word, the way the note reader compares them). Nothing is seeded by the migration; the local demo seed adds four fictional tags. It is in `UPLOAD_TABLES` (`scripts/import/src/upload-format.ts`): every row goes up, an archived one too.
+- **Routes:** `GET /api/tags` (any signed-in person: `{ tags }` not archived, by label, for a picker; each row is `PickerTag`: id, name, label and archived, never the admin's `note`), `GET /api/tags/snapshot` (Admin: `TagsSnapshot` with every row, the words that already mean something and the unknown words the viewer's readable notes use; another person's private transactions are left out, and a private envelope's tag the viewer can't see is a `hidden` word that is never named), `POST /api/tags` (Admin; `TagSaveBody`, `id` + `basis` = change that row) and `POST /api/tags/:id/archive` (Admin; `{ requestId, basis, archived }`). Same answers as Cards: `saved` | `refused` | `stale` | `gone`, and `archived`.
+- **Writes** run core's `tagSaveCheck` / `tagArchiveCheck` on the Worker's own rows (words built by `tagWordsOf`, hidden ones included), then persist in one `db.batch` with one audit line, guarded by the request id (`requestUnseen`) and the row's state; a second press with the same id replays the first answer. A name is only written on create.
+- Tests: `test/api/tags.test.ts`, the DB triggers in `test/db/`, and the API source's cases in `test/api/data-source-contract.test.ts`.
 
 ## Cards page (`api/cards-data.ts`, `api/card-writes.ts`, `api/routes/admin.ts`; `docs/cards-page.md`, MR-126)
 

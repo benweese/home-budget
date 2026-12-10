@@ -909,6 +909,7 @@ export const ledgerReorderAnswerSchema: z.ZodType<LedgerReorderAnswer> = z.union
 export * from "./simplefin-wire.ts";
 export * from "./aliases-wire.ts";
 export * from "./cards-wire.ts";
+export * from "./tags-wire.ts";
 export * from "./recurring-wire.ts";
 export * from "./settings-wire.ts";
 export * from "./envelopes-wire.ts";
