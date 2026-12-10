@@ -15,6 +15,7 @@ import {
 	mortgageNoteKind,
 	recordBalanceOnDay,
 	scheduledDates,
+	aliasOwnerOf,
 	addDays,
 	type Entry,
 	type Forecast,
@@ -113,17 +114,28 @@ export function forecastInput(
 			...(entry.spentOn === undefined ? {} : { spentOn: entry.spentOn }),
 		};
 	});
-	const recurring = household.recurring.map((item): ForecastRecurring => ({
-		id: item.id,
-		name: item.name,
-		amountCents: item.amountCents,
-		schedule: item.schedule,
-		...(item.paycheck === undefined ? {} : { paycheck: item.paycheck }),
-		...(mortgageNoteKind(item.name, item.amountCents, household.movementRows, settings.mortgageWords) ===
-		"set-aside"
-			? { setAside: true }
-			: {}),
-	}));
+	const recurring = household.recurring.map((item): ForecastRecurring => {
+		// A recurring item has no owner of its own: the alias its name fits gives its usual owner (MR-182).
+		const ownerId = aliasOwnerOf(
+			item.name,
+			item.amountCents,
+			household.aliases,
+			household.movementRows,
+			settings.bankLineWords,
+		);
+		return {
+			id: item.id,
+			name: item.name,
+			amountCents: item.amountCents,
+			schedule: item.schedule,
+			...(item.paycheck === undefined ? {} : { paycheck: item.paycheck }),
+			...(ownerId === undefined ? {} : { ownerId }),
+			...(mortgageNoteKind(item.name, item.amountCents, household.movementRows, settings.mortgageWords) ===
+			"set-aside"
+				? { setAside: true }
+				: {}),
+		};
+	});
 	return {
 		today,
 		openingCents: checkingOpeningCents(household, today, settings.timeZone),

@@ -149,6 +149,7 @@ import {
 	moneyDirection,
 	owedTitle,
 	partsText,
+	pullReconcile,
 	signedMoney,
 } from "@home-budget/core";
 import {
@@ -386,6 +387,66 @@ describe("Owners", () => {
 		const old = on({ ...morticiasCard, last4: "0666" }, "2026-10-01");
 		expect(old).toMatchObject({ owner: HOUSEHOLD, reason: { rule: "default", unknownCard: "0666" } });
 	});
+});
+
+describe("Who a bank line's entry belongs to (MR-182)", () => {
+	rule(
+		"MR-182",
+		"a Planned bill nobody owned takes Morticia's card as it posts; a typed charge and an alias's household keep theirs",
+		() => {
+			const planned = (id: string, note: string, more: Partial<ReconcileEntry> = {}): ReconcileEntry => ({
+				id,
+				date: d("2026-12-02"),
+				amountCents: -1_200,
+				note,
+				status: "planned",
+				source: "typed",
+				confirmed: false,
+				...more,
+			});
+			const line = (id: string, description: string): BankItem => ({
+				id,
+				amountCents: -1_200,
+				description,
+				pending: false,
+				posted: d("2026-12-02"),
+			});
+			const nobody = { owner: HOUSEHOLD, madeByPerson: false };
+			const ownerOf = (entry: ReconcileEntry, description: string, madeByPerson = false) =>
+				pullReconcile({
+					bankItems: [line("b1", description)],
+					entries: [entry],
+					aliases,
+					movements: movementRows,
+					words: bankLineWords,
+					accounts: [],
+					cards,
+					mortgageWords: [],
+					paycheckWords: [],
+					virtualCardOwner: ownerSettings.virtualCardOwner,
+					entryOwners: new Map([[entry.id, { ...nobody, madeByPerson }]]),
+					today: demoToday,
+					windowFrom: d("2026-11-20"),
+					rollState: new Map(),
+					rollCapDays: 3,
+				}).updates.at(0)?.owner;
+			expect(ownerOf(planned("e1", "Cobweb Cafe"), "Cobweb Cafe Card 1031")).toBe("morticia");
+			expect(ownerOf(planned("e2", "Cobweb Cafe"), "Cobweb Cafe Card 1031", true)).toBeUndefined();
+			expect(ownerOf(planned("e3", "Cobweb Cafe"), "Cobweb Cafe Card 4444")).toBeUndefined();
+			// A card beats "a recurring item is the household's" (MR-040 order).
+			expect(
+				resolveOwner(
+					{
+						recurringItem: "Cobweb Cafe",
+						bankLine: { virtualCard: false, cardPayment: false, last4: "1031" },
+					},
+					d("2026-12-02"),
+					cards,
+					ownerSettings,
+				).owner,
+			).toBe("morticia");
+		},
+	);
 });
 
 describe("Envelopes", () => {

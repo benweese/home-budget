@@ -47,13 +47,33 @@ describe("resolveOwner: precedence, first match wins", () => {
 		expect(owner(rest)).toEqual({ owner: "pat", reason: { rule: "alias", alias: "Corner Deli" } });
 	});
 
-	it("3. a recurring item is the household's", () => {
-		expect(
-			owner({ recurringItem: "Water bill", bankLine: { virtualCard: true, cardPayment: false } }),
-		).toEqual({
+	it("3. a recurring item with no card to go by is the household's", () => {
+		expect(owner({ recurringItem: "Water bill" })).toEqual({
 			owner: HOUSEHOLD,
 			reason: { rule: "recurring", item: "Water bill" },
 		});
+		// A card the registry doesn't know says nothing: the recurring rule still reads (and the card isn't flagged).
+		expect(
+			owner({
+				recurringItem: "Water bill",
+				bankLine: { virtualCard: false, cardPayment: false, last4: "9999" },
+			}).reason,
+		).toEqual({ rule: "recurring", item: "Water bill" });
+	});
+
+	it("3b. a card beats a recurring item: a bill paid on a person's card is theirs (MR-182)", () => {
+		expect(
+			owner({
+				recurringItem: "Water bill",
+				bankLine: { virtualCard: false, cardPayment: false, last4: "1111" },
+			}),
+		).toEqual({ owner: "pat", reason: { rule: "card", last4: "1111" } });
+		expect(
+			owner({ recurringItem: "Water bill", bankLine: { virtualCard: true, cardPayment: false } }),
+		).toEqual({ owner: "pat", reason: { rule: "virtual-card" } });
+		expect(
+			owner({ recurringItem: "Water bill", bankLine: { virtualCard: false, cardPayment: true } }),
+		).toEqual({ owner: HOUSEHOLD, reason: { rule: "card-payment" } });
 	});
 
 	it("4a. a virtual-card charge goes to the settings' owner", () => {

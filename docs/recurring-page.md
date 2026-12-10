@@ -16,6 +16,10 @@ Friday, the electric bill on the 20th, the insurance on the last day of the mont
 Nothing here moves money or rewrites entries that already exist. **Entries already placed stay where they are**, and the page
 says how many an item has before a change or a removal.
 
+A recurring item has no owner field. On the Ledger its Planned row shows the usual owner of the **alias its name fits** (the
+Aliases page's "usual owner"; MR-182), and nobody when no alias fits. A bank line paid on a person's card gives that person to
+the entry it pairs with (MR-182).
+
 ## What is on it
 
 1. **Two views.** A **View** choice (two native radio buttons, **Upcoming** and **All items**) sits above the list, with one

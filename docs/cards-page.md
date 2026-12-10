@@ -16,7 +16,8 @@ listed goes to the household and is flagged ("whose card is this?"). A replaced 
 the old row ends the day before, so history keeps its owner.
 
 This page is where the admin keeps that list. Nothing here moves money. **Changing a row does not rewrite earlier entries**: it
-changes how later bank lines are read.
+changes how later bank lines are read. The one exception (MR-182): when the bank pairs a line with an entry nobody owned (the
+household's, not typed by a person, no `#tag` in its note), the card on that line gives it its owner as it posts.
 
 ## What is on it
 

@@ -190,6 +190,10 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 			mortgageWords: settings.mortgageWords,
 			paycheckWords: settings.paycheckWords,
 			virtualCardOwner: settings.virtualCardOwner,
+			// Who each entry belongs to, so a bank line can give an entry nobody owned the card's or alias's owner (MR-182).
+			entryOwners: new Map(
+				household.entries.map((e) => [e.id, { owner: e.owner, madeByPerson: e.createdBy !== undefined }]),
+			),
 			today,
 			windowFrom: from,
 			rollState: oldRoll,

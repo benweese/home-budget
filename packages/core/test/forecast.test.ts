@@ -239,6 +239,29 @@ describe("entries", () => {
 	});
 });
 
+describe("recurring items: whose they are (MR-182)", () => {
+	it("carries the item's owner onto each of its lines, and none when it has none", () => {
+		const owned = {
+			...item("phone", -4_000, { unit: "month", every: 1, day: 20, start: d("2026-01-01"), shift: "none" }),
+			ownerId: "morticia",
+		};
+		const plain = item("rent", -9_000, {
+			unit: "month",
+			every: 1,
+			day: 21,
+			start: d("2026-01-01"),
+			shift: "none",
+		});
+		const lines = buildForecast(input({ recurring: [owned, plain] })).days.flatMap((x) => x.lines);
+		const phone = lines.filter((l) => l.kind === "recurring" && l.itemId === "phone");
+		expect(phone.length).toBeGreaterThan(0);
+		expect(phone.every((l) => l.kind === "recurring" && l.ownerId === "morticia")).toBe(true);
+		const rent = lines.filter((l) => l.kind === "recurring" && l.itemId === "rent");
+		expect(rent.length).toBeGreaterThan(0);
+		expect(rent.every((l) => l.kind === "recurring" && l.ownerId === undefined)).toBe(true);
+	});
+});
+
 describe("recurring items", () => {
 	const bill = item("bill", -21_350, {
 		unit: "month",

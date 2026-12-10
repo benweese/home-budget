@@ -591,6 +591,73 @@ describe("what a live pull does to entries that need care", () => {
 		});
 	});
 
+	test("a card line gives the entry it pairs with the card's owner, unless a person typed that entry (MR-182)", async () => {
+		const at = "2026-12-08T11:30:00.000Z";
+		const base = {
+			date: "2026-12-08",
+			status: "planned" as const,
+			source: "typed" as const,
+			confirmed: false,
+			owner: "household",
+			createdAt: at,
+			updatedAt: at,
+		};
+		await db()
+			.insert(t.entries)
+			.values([
+				{ ...base, id: "entry-card-bill", amountCents: -1_200, note: "Corner Grocer" },
+				{
+					...base,
+					id: "entry-card-typed",
+					amountCents: -300,
+					note: "Gargoyle Hardware",
+					createdBy: "morticia",
+				},
+			]);
+		const line = (id: string, amount: string, description: string) => ({
+			id,
+			posted: epoch("2026-12-08T17:00:00Z"),
+			amount,
+			description,
+			pending: false,
+		});
+		const answer = {
+			...goodAnswer,
+			accounts: [
+				{
+					...goodAnswer.accounts[0],
+					transactions: [
+						line("card-1", "-12.00", "Corner Grocer Card 1031"),
+						line("card-2", "-3.00", "Gargoyle Hardware Card 1031"),
+					],
+				},
+				...goodAnswer.accounts.slice(1),
+			],
+		};
+		await runPull(db(), "live", new Date("2026-12-08T11:45:00Z"), {
+			settingsKey: TEST_KEY,
+			send: bank(answer).send,
+		});
+		const rows = await db().select().from(t.entries).where(eq(t.entries.note, "Corner Grocer"));
+		expect(rows.at(0)).toMatchObject({
+			id: "entry-card-bill",
+			status: "posted",
+			confirmed: true,
+			owner: "morticia",
+		});
+		const typed = (await db().select().from(t.entries).where(eq(t.entries.id, "entry-card-typed"))).at(0);
+		expect(typed).toMatchObject({ status: "posted", owner: "household" });
+		// The owner change is in the audit line, with the amounts and day and no bank text.
+		const audit = (
+			await db()
+				.select()
+				.from(t.auditLog)
+				.where(and(eq(t.auditLog.tableName, "entries"), eq(t.auditLog.recordId, "entry-card-bill")))
+		).at(0);
+		expect(JSON.parse(audit?.before ?? "{}")).toMatchObject({ owner: "household" });
+		expect(JSON.parse(audit?.after ?? "{}")).toMatchObject({ owner: "morticia", why: "bank" });
+	});
+
 	test("a change that lost a race to a person's edit is skipped, with no audit line and no roll state", async () => {
 		const at = "2026-12-08T11:00:00.000Z";
 		await db().insert(t.entries).values({
