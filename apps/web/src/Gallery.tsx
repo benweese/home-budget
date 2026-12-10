@@ -178,6 +178,7 @@ const reconRun = (id: string, startedAt: string, over: Partial<ReconcileSnapshot
 	added: 0,
 	updated: 0,
 	balanceDiffCents: 0,
+	error: null,
 	...over,
 });
 const reconPull = (runId: string, startedAt: string, ok = true) =>

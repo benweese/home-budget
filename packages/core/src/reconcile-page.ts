@@ -6,8 +6,8 @@
  * and money is only formatted (integer cents; no floats).
  *
  * - **Last run:** when, whether it was live or a dry run, whether it worked, its counts and its balance check. A dry
- *   run counts as a warning (it wrote nothing); a failed run says only "The latest bank pull failed." (what the bank
- *   said stays on the server).
+ *   run counts as a warning (it wrote nothing); a failed run says "The latest bank pull failed." and, under it, the reason the
+ *   run saved (the app's own sentence; what the bank said stays on the server).
  * - **Needs you:** Didn't post and Drop this?, each with a reason in words, how long it has been waiting, and the buttons
  *   core says it offers. Only these count in "N items need you". **For your information:** Not at bank and Amount
  *   differs have no button, so they are listed apart and never counted ("Nothing needs you." stays reachable).
@@ -59,6 +59,11 @@ export interface RunFacts {
 	readonly updated: number;
 	/** Bank minus record at the posted-through day; none while the check isn't turned on. */
 	readonly balanceDiffCents: number | null;
+	/**
+	 * Why a failed run failed: the run's own plain sentence (the app's words, plus an HTTP status or a host name when the bridge
+	 * gave one), never bank text. None for a run that worked or a failure saved without one.
+	 */
+	readonly error: string | null;
 }
 
 /** One line of the pull log: one account in one pull. */
@@ -298,6 +303,8 @@ export interface LastRunView {
 	readonly modeLabel: string;
 	/** What happened, in words: it worked, it was a dry run, or the pull failed. */
 	readonly outcomeText: string;
+	/** Why it failed, in the run's own words ("Why: SimpleFIN answered with an error (HTTP 503)."), or none. */
+	readonly reasonText: string | null;
 	readonly tone: "good" | "caution" | "bad";
 	readonly icon: "check" | "alert";
 	readonly counts: readonly { readonly label: string; readonly value: number }[];
@@ -311,6 +318,8 @@ export interface RunRow {
 	readonly modeLabel: string;
 	readonly failed: boolean;
 	readonly outcomeText: string;
+	/** Why it failed, or none (as {@link LastRunView.reasonText}). */
+	readonly reasonText: string | null;
 	/** "12 matched, 1 amount differs, ...". */
 	readonly summary: string;
 	readonly balanceText: string;
@@ -385,6 +394,12 @@ const balanceWords = (diffCents: number | null): string =>
 const outcomeWords = (outcome: RunOutcome): string =>
 	outcome === "ok" ? "It worked." : outcome === "needs-relogin" ? RELOGIN_WORDS : FAILED_PULL_WORDS;
 
+/** "Why: <the saved sentence>" for a failed run that saved one; none otherwise. */
+const reasonOf = (run: RunFacts): string | null => {
+	const error = run.error?.trim() ?? "";
+	return runFailed(run) && error.length > 0 ? `Why: ${error}` : null;
+};
+
 const modeLabelOf = (run: RunFacts): string => (run.mode === "dry-run" ? "Dry run" : "Live run");
 
 function summaryOf(run: RunFacts): string {
@@ -415,6 +430,7 @@ function lastRunOf(run: RunFacts, today: IsoDate, timeZone: string): LastRunView
 			: dry
 				? "It was a dry run: it reported what it would do and wrote nothing."
 				: "It worked.",
+		reasonText: reasonOf(run),
 		tone: failed ? "bad" : dry ? "caution" : "good",
 		icon: failed || dry ? "alert" : "check",
 		counts: [
@@ -605,6 +621,7 @@ export function reconcilePage(
 				modeLabel: modeLabelOf(run),
 				failed: runFailed(run),
 				outcomeText: runFailed(run) ? outcomeWords(run.outcome) : "Worked.",
+				reasonText: reasonOf(run),
 				summary: summaryOf(run),
 				balanceText: balanceWords(run.balanceDiffCents),
 			})),
