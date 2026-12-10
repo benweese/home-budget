@@ -47,8 +47,12 @@ export interface TagWord {
 export const wordOwnerText = (kind: TagWord["kind"]): string =>
 	kind === "fund" ? "a fund's tag" : kind === "owner" ? "a person's tag" : "an envelope's tag";
 
-/** A name as the list stores it: letters, digits and single hyphens, lower case, starting with a letter. */
-const NAME_SHAPE = /^[a-z](?:[a-z0-9]|-(?=[a-z0-9]))*$/;
+/**
+ * A name as the list stores it: lower case letters and single hyphens, starting and ending with a letter. No digits: the note reader
+ * has always ended a word at a digit (`#groceries-2` is `#groceries`, `#A123` is plain text), so a name with one could never be read.
+ */
+const WORD_SHAPE = /^[a-z]+$/;
+const nameShapeOk = (name: string): boolean => name.split("-").every((word) => WORD_SHAPE.test(word));
 
 /** What was typed as a tag name, tidied: spaces trimmed, one leading `#` dropped, lower case. */
 export const tidyTagName = (text: string): string => text.trim().replace(/^#/, "").toLowerCase();
@@ -63,8 +67,8 @@ export const labelKey = (label: string): string => label.toLowerCase().replace(/
 export function tagNameProblem(name: string): string | undefined {
 	if (name === "") return "Enter a name for the tag.";
 	if (name.length > TAG_NAME_MAX) return `Use at most ${String(TAG_NAME_MAX)} characters.`;
-	if (!NAME_SHAPE.test(name)) {
-		return "Use lowercase letters, digits and hyphens only, starting with a letter and with no hyphen at the end, like bill or eating-out.";
+	if (!nameShapeOk(name)) {
+		return "Use lowercase letters and hyphens only, starting and ending with a letter, like bill or eating-out.";
 	}
 	return undefined;
 }
@@ -221,9 +225,13 @@ export function tagUsage(
 		const out = entry.amountCents < 0 ? -entry.amountCents : 0;
 		const into = entry.amountCents > 0 ? entry.amountCents : 0;
 		let tagged = false;
+		// An entry counts once under a tag however many spellings its note uses (`#sub` and `#subscription`, the name and the label).
+		const seenIds = new Set<string>();
 		for (const tag of resolveNoteTags(entry.note, defined, words)) {
 			if (tag.kind === "defined" && tag.tag !== undefined) {
 				tagged = true;
+				if (seenIds.has(tag.tag.id)) continue;
+				seenIds.add(tag.tag.id);
 				const row = byId.get(tag.tag.id) ?? { tag: tag.tag, count: 0, out: 0, in: 0 };
 				row.count += 1;
 				row.out += out;

@@ -9,12 +9,13 @@
  */
 
 import { tagArchiveCheck, tagSaveCheck, type DefinedTag, type TagsSnapshot } from "@home-budget/core";
-import type {
-	DefinedTagsList,
-	TagArchiveBody,
-	TagArchiveResult,
-	TagSaveBody,
-	TagSaveResult,
+import {
+	pickerTagOf,
+	type DefinedTagsList,
+	type TagArchiveBody,
+	type TagArchiveResult,
+	type TagSaveBody,
+	type TagSaveResult,
 } from "@home-budget/core/wire";
 import { tagsSnapshot, type TagsScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
@@ -53,7 +54,14 @@ export function createMockTags(
 	const read = (): TagsSnapshot => ({ ...seed, tags: rows });
 
 	return {
-		definedTags: () => fail() ?? Promise.resolve({ tags: rows.filter((r) => !r.archived).sort(byLabel) }),
+		definedTags: () =>
+			fail() ??
+			Promise.resolve({
+				tags: rows
+					.filter((r) => !r.archived)
+					.sort(byLabel)
+					.map(pickerTagOf),
+			}),
 		tagsSnapshot: () => guard() ?? Promise.resolve(read()),
 		saveTag: (body) => {
 			const blocked = guard();

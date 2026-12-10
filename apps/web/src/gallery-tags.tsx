@@ -170,7 +170,7 @@ const tagsStatesRaw = (): readonly (readonly [string, ComponentChildren])[] => [
 		"The add form, every field wrong",
 		editor(BARE, { name: "Eating Out", note: "n".repeat(250) }, undefined, {
 			errors: {
-				name: "Use lowercase letters, digits and hyphens only, starting with a letter and with no hyphen at the end, like bill or eating-out.",
+				name: "Use lowercase letters and hyphens only, starting and ending with a letter, like bill or eating-out.",
 				label: "Enter the label people will read, like Subscription.",
 				note: "Use at most 200 characters.",
 			},

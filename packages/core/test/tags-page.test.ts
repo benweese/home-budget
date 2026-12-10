@@ -184,6 +184,31 @@ describe("tagFormCheck", () => {
 		});
 	});
 
+	it("refuses a new name that is another tag's label, spelled any way the note reader would take it", () => {
+		const labelled: TagsSnapshot = {
+			...snapshot,
+			tags: [...snapshot.tags, tag("present", "Gift"), tag("dinner", "Treat night", { archived: true })],
+		};
+		const gift = tagFormCheck(labelled, { name: "gift", label: "Birthday", note: "" });
+		expect(gift).toMatchObject({
+			ok: false,
+			first: "name",
+			errors: { name: "Another tag already uses those words (#present)." },
+		});
+		// Hyphens and case don't matter, and an archived tag's label still counts.
+		expect(tagFormCheck(labelled, { name: "treat-night", label: "Dinner out", note: "" })).toMatchObject({
+			ok: false,
+			errors: { name: "Another tag already uses those words (#dinner)." },
+		});
+		expect(tagFormCheck(labelled, { name: "giftcard", label: "Gift card", note: "" }).ok).toBe(true);
+		// Its own label, on its own row, is not a clash.
+		const own = tag("present", "Gift");
+		expect(
+			tagFormCheck(labelled, { id: own.id, basis: tagBasis(own), name: "present", label: "Gift", note: "" })
+				.ok,
+		).toBe(true);
+	});
+
 	it("refuses a word an envelope, a fund or a person already uses, and says so in words", () => {
 		for (const [name, owner] of [
 			["groceries", "an envelope's tag"],

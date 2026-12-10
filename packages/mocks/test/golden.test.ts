@@ -3149,7 +3149,7 @@ describe("tags (MR-190 to MR-193)", () => {
 				{ id: "tag-7", name: "dining", label: "Eating out", note: "", archived: false },
 			];
 			expect(resolveNoteTags("#Eating_Out", labelled, []).map((t) => t.kind)).toEqual(["defined"]);
-			expect(resolveNoteTags("#gomez #none #tax2026", defined, words).map((t) => t.kind)).toEqual([
+			expect(resolveNoteTags("#gomez #none #taxes", defined, words).map((t) => t.kind)).toEqual([
 				"owner",
 				"none",
 				"unknown",

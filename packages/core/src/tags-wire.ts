@@ -41,13 +41,34 @@ export const tagsSnapshotSchema: z.ZodType<TagsSnapshot> = z.object({
 	unlisted: z.array(unlistedSchema),
 });
 
+/**
+ * A tag as a picker sees it: the word and the words people read, and nothing the admin keeps for themself. The row's `note` is the
+ * admin's (what the tag is for), so it is never sent to the pickers, whoever asks.
+ */
+export type PickerTag = Omit<DefinedTag, "note">;
+
+/** The row a picker is sent: a defined tag without its admin-only note. */
+export const pickerTagOf = ({ id, name, label, archived }: DefinedTag): PickerTag => ({
+	id,
+	name,
+	label,
+	archived,
+});
+
+const pickerTagSchema: z.ZodType<PickerTag> = z.strictObject({
+	id: z.string(),
+	name: z.string(),
+	label: z.string(),
+	archived: z.boolean(),
+});
+
 /** What a picker reads (any signed-in person): the tags on the list that aren't archived, in the order the list shows them. */
 export interface DefinedTagsList {
-	readonly tags: readonly DefinedTag[];
+	readonly tags: readonly PickerTag[];
 }
 
 export const definedTagsListSchema: z.ZodType<DefinedTagsList> = z.object({
-	tags: z.array(definedTagSchema),
+	tags: z.array(pickerTagSchema),
 });
 
 /** A save: the row's fields and the press's id, so a retry writes once. */

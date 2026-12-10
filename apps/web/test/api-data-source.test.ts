@@ -2254,11 +2254,20 @@ describe("the Tags page and the pickers' list", () => {
 	const body = { requestId: "press-tag-0001", name: "pets", label: "Pets", note: "" } as const;
 
 	it("the pickers read GET /api/tags and nothing goes with it", async () => {
-		const list = { tags: [{ id: "tag-1", name: "bill", label: "Bill", note: "", archived: false }] };
+		const list = { tags: [{ id: "tag-1", name: "bill", label: "Bill", archived: false }] };
 		const server = fakeServer(() => json(list));
 		const read = await (await server.open()).definedTags();
 		expect(read).toEqual(list);
 		expect(server.calls).toEqual([{ method: "GET", path: "/api/tags", body: undefined }]);
+		// A row that carries the admin's note is not a picker row, and is refused rather than passed on.
+		const withNote = { tags: [{ ...list.tags[0], note: "For the admin" }] };
+		const refused: unknown = await (
+			await fakeServer(() => json(withNote)).open()
+		)
+			.definedTags()
+			.catch((e: unknown) => e);
+		expect(refused).toBeInstanceOf(DataSourceError);
+		expect(String(refused)).not.toContain("For the admin");
 	});
 
 	it("the page reads GET /api/tags/snapshot, and an answer that isn't a tag snapshot is refused in words, quoting nothing", async () => {

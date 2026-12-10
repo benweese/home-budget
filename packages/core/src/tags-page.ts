@@ -246,8 +246,12 @@ export function tagFormCheck(snapshot: TagsSnapshot, input: TagFormInput): TagFo
 	} else {
 		const problem = tagNameProblem(name);
 		const twin = others.find((t) => tagKey(t.name) === tagKey(name));
+		// Another tag's label is the same word to a note (`#gift` reads as the tag labelled "Gift"), so it can't be a new name either.
+		const labelTwin = others.find((t) => labelKey(t.label) === labelKey(name));
 		if (problem !== undefined) mistakes.set("name", problem);
-		else if (twin !== undefined) {
+		else if (twin === undefined && labelTwin !== undefined) {
+			mistakes.set("name", `Another tag already uses those words (#${labelTwin.name}).`);
+		} else if (twin !== undefined) {
 			mistakes.set(
 				"name",
 				twin.archived

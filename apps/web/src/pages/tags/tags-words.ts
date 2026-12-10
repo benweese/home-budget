@@ -70,7 +70,7 @@ export const TAGS_WORDS = {
 	formEditHeading: "Change a tag",
 	nameLabel: "Name",
 	nameHint:
-		"Lowercase letters, digits and hyphens, like bill or eating-out. Notes write it as #name. Leave out the #.",
+		"Lowercase letters and hyphens, like bill or eating-out. Notes write it as #name. Leave out the #.",
 	nameFixedHint:
 		"A tag's name can't change, because notes already write it. Change the label, or archive this tag and add a new one.",
 	labelLabel: "Label",
