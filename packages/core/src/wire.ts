@@ -637,6 +637,7 @@ const runFacts = z.object({
 	added: z.number().int().nonnegative(),
 	updated: z.number().int().nonnegative(),
 	balanceDiffCents: centsSchema.nullable(),
+	error: z.string().max(500).nullable(),
 });
 
 /**
