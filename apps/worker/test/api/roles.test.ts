@@ -101,6 +101,8 @@ describe("the refusals the plan names, one by one", () => {
 			"/api/envelope-editor/fester/close",
 			"/api/envelope-editor/fester/reopen",
 			"/api/envelope-editor/fester/fund-money",
+			"/api/envelope-editor/fester/fund-correction",
+			"/api/envelope-editor/fester/fund-correction/fcor-none/undo",
 		]) {
 			const answer = await member("POST", path);
 			expect(answer.status, path).toBe(403);

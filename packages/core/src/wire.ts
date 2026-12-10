@@ -22,7 +22,7 @@ import {
 } from "./dashboard-arrange.ts";
 import type { DashboardSnapshot } from "./dashboard.ts";
 import type { AddChargeResult } from "./dashboard.ts";
-import type { Envelope, EnvelopeMove, EnvelopePart } from "./envelopes.ts";
+import type { Envelope, EnvelopeMove, EnvelopePart, FundCorrection } from "./envelopes.ts";
 import type { EntryStatus } from "./entries.ts";
 import type { ForecastEntry, ForecastRecurring, SetAsideAmount } from "./forecast.ts";
 import { RECURRING_ITEM_KINDS } from "./recurring-page.ts";
@@ -153,6 +153,14 @@ const recurring: z.ZodType<ForecastRecurring> = z.object({
 	setAside: opt(z.boolean()),
 });
 
+const fundCorrection: z.ZodType<FundCorrection> = z.object({
+	id,
+	date: isoDateSchema,
+	cents: centsSchema.refine((cents) => cents !== 0, { error: "A correction is never 0." }),
+	note: z.string().max(200),
+	by: id,
+});
+
 const envelope: z.ZodType<Envelope> = z.object({
 	id,
 	name: text,
@@ -174,6 +182,7 @@ const envelope: z.ZodType<Envelope> = z.object({
 	private: z.boolean(),
 	createdBy: id,
 	builtIn: z.boolean(),
+	corrections: opt(z.array(fundCorrection)),
 });
 
 const envelopeMove: z.ZodType<EnvelopeMove> = z.object({
