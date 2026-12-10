@@ -168,7 +168,7 @@ describe("the page's words for turn off, edit and remove", () => {
 		expect(row("cushion").canTurnOff).toBe(false);
 		expect(row("reconcile_mode").canTurnOff).toBe(false);
 		// No row at all: nothing to turn off. Its newest row already blank: nothing more to turn off.
-		expect(row("set_aside").canTurnOff).toBe(false);
+		expect(row("family_lender_name").canTurnOff).toBe(false);
 		expect(row("backup_hour").canTurnOff).toBe(false);
 		for (const view of all)
 			if (SETTING_SPECS.find((s) => s.key === view.key)?.required) expect(view.canTurnOff).toBe(false);
@@ -261,8 +261,8 @@ describe("turning an optional key off", () => {
 	});
 
 	it("refuses when there is nothing to turn off on that day, or it is already off", () => {
-		expect(refusal(off("set_aside", "2026-12-04"))["effectiveFrom"]).toBe(
-			"Mortgage set-aside has no value from that day, so there is nothing to turn off.",
+		expect(refusal(off("family_lender_name", "2026-12-04"))["effectiveFrom"]).toBe(
+			"Who the family loan is owed to has no value from that day, so there is nothing to turn off.",
 		);
 		// backup_hour is turned off from Dec 10: a later day is already off then.
 		expect(refusal(off("backup_hour", "2026-12-12"))["effectiveFrom"]).toBe(
@@ -473,7 +473,7 @@ describe("removing a row that waits for a later day", () => {
 			kind: "gone",
 			message: SETTING_STARTED_WORDS,
 		});
-		expect(remove("set_aside", "2026-12-20")).toEqual({
+		expect(remove("family_lender_name", "2026-12-20")).toEqual({
 			ok: false,
 			kind: "gone",
 			message: SETTING_GONE_WORDS,

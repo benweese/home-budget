@@ -77,6 +77,7 @@ function LastRun({ last }: { last: LastRunView }) {
 					<strong>{last.modeLabel}</strong>, {last.whenText}. {last.outcomeText}
 				</span>
 			</p>
+			{last.reasonText !== null && <p class="rec-reason">{last.reasonText}</p>}
 			<p class="rec-balance">{last.balanceText}</p>
 			<dl class="rec-counts">
 				{last.counts.map((count) => (
@@ -260,6 +261,7 @@ function RunItem({ row }: { row: RunRow }) {
 					{row.outcomeText}
 				</span>
 			</p>
+			{row.reasonText !== null && <p class="rec-run-summary">{row.reasonText}</p>}
 			<p class="rec-run-summary">{row.summary}</p>
 			<p class="rec-run-summary">{row.balanceText}</p>
 		</li>
