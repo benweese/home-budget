@@ -144,6 +144,39 @@ describe("the admin fixes a locked line directly", () => {
 		expect(await partsNow()).toEqual([]);
 	});
 
+	test("tags with amounts in the note split the charge across envelopes, a fund included", async () => {
+		await lockedOld();
+		const res = await read(await fix("gomez", { note: "Graveside Grocer #fester #science:20" }));
+		expect(res.ok).toBe(true);
+		expect(res.plan?.confirmation).toBe(
+			"Saved. Graveside Grocer #fester #science:20, split across 2 envelopes.",
+		);
+		const parts = [...(await partsNow())].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+		expect(parts).toEqual([
+			["fester", 6_740],
+			["science", 2_000],
+		]);
+		expect(await row()).toMatchObject({
+			amountCents: -8_740,
+			status: "posted",
+			confirmed: true,
+			unlocked: false,
+		});
+		const line = (await lines())[0];
+		expect(JSON.parse(line?.before ?? "{}")).toEqual({ envelope: "groceries" });
+		expect(JSON.parse(line?.after ?? "{}")).toMatchObject({ envelope: "split", note: "changed" });
+	});
+
+	test("a split that doesn't add up is refused on the note and writes nothing", async () => {
+		await lockedOld();
+		const audit = (await lines()).length;
+		const res = await read(await fix("gomez", { note: "Graveside Grocer #fester:50 #science:50" }));
+		expect(res).toMatchObject({ ok: false, kind: "fields" });
+		expect(res.problems?.[0]?.field).toBe("note");
+		expect(await partsNow()).toEqual([["groceries", 8_740]]);
+		expect((await lines()).length).toBe(audit);
+	});
+
 	test("a split line says so on both sides when only its note is fixed", async () => {
 		await lockedOld();
 		await db().delete(t.entryParts).where(eq(t.entryParts.entryId, ID));

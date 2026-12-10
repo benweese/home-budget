@@ -33,7 +33,7 @@ import {
 	type EntryStatus,
 } from "./entries.ts";
 import type { ForecastEntry } from "./forecast.ts";
-import { signedMoney } from "./format.ts";
+import { parseAmountText, signedMoney } from "./format.ts";
 import {
 	checkLedgerFields,
 	INCOME_ENVELOPE_HINT,
@@ -501,7 +501,19 @@ export function ledgerEditForm(
 function envelopeLabel(options: readonly EnvelopeOption[], parts: readonly EnvelopePart[]): string {
 	const id = parts.at(0)?.envelopeId;
 	if (id === undefined) return "no envelope";
+	if (parts.length > 1) return `split across ${String(parts.length)} envelopes`;
 	return `in ${options.find((o) => o.value === id)?.label ?? "an envelope"}`;
+}
+
+/**
+ * The envelope parts a note's tags give when they split the charge across two or more envelopes ("#bfund #xmas:30": the tag with
+ * an amount takes that, a bare one takes the rest). Fewer than two parts, or tags that don't work out, give none: a single
+ * tag has to agree with the envelope picked, and a bad one is reported by the usual checks.
+ */
+function splitOfNote(snapshot: LedgerSnapshot, note: string, cents: number): readonly EnvelopePart[] {
+	const tags = readNoteTags(note, cents, snapshot.tagVocabulary);
+	const parts = tags.envelopeParts ?? []; // none when the tags have problems
+	return parts.length >= 2 ? parts : [];
 }
 
 /** What the banner says is still open on a locked line with no envelope: an envelope is a label, never money. */
@@ -509,7 +521,8 @@ const ENVELOPE_OPEN_WORDS = " The envelope stays open: it only labels the spendi
 const ENVELOPE_OPEN_HINT = "The bank confirmed it, but you can still say which envelope it was for.";
 const ADMIN_ENVELOPE_HINT =
 	"Lists the envelopes that covered this day. Changing it only relabels the spending: no balance or day changes.";
-const ADMIN_NOTE_HINT = "Fix the words if they are wrong. A #tag in the note has to agree with the envelope.";
+const ADMIN_NOTE_HINT =
+	"Fix the words if they are wrong. A #tag in the note has to agree with the envelope. Tags with amounts split the charge: #bfund #xmas:30.";
 
 /** The words for what a locked entry fixes: "amount, day, envelope, status and note", less what stays open. */
 function fixedWords(noteOpen: boolean, envelopeOpen: boolean): string {
@@ -750,6 +763,17 @@ export function ledgerEditCheck(
 	).some((o) => o.value === currentEnvelope);
 	const keepEnvelope =
 		split || (currentEnvelope !== "" && request.envelopeId === currentEnvelope && !pickable);
+	// Tags that split the charge across envelopes win over the envelope the line already has (what the alias gave it); an envelope
+	// the person picked now still has to agree with the tags.
+	const typedAmount = keepAmount ? undefined : parseAmountText(request.amountText);
+	const splitCents =
+		typedAmount !== undefined && !("problem" in typedAmount)
+			? typedAmount.cents
+			: Math.abs(entry.amountCents);
+	const retag =
+		!sameTagList(request.note, entry.note) &&
+		(request.envelopeId ?? "") === currentEnvelope &&
+		splitOfNote(snapshot, request.note, splitCents).length > 0;
 	const checked = checkLedgerFields(
 		snapshot,
 		{
@@ -757,7 +781,9 @@ export function ledgerEditCheck(
 			amount: keepAmount ? { cents: Math.abs(entry.amountCents) } : { text: request.amountText },
 			note: request.note,
 			date: request.date,
-			...(!keepEnvelope && request.envelopeId !== undefined ? { envelopeId: request.envelopeId } : {}),
+			...(!keepEnvelope && !retag && request.envelopeId !== undefined
+				? { envelopeId: request.envelopeId }
+				: {}),
 			unchangedCents: Math.abs(entry.amountCents),
 			// An unlocked line keeps its day (checked above), so an old one is not refused as too far back.
 			...(unlocked ? { unchangedDay: entry.date, envelopeOnDay: true } : {}),
@@ -775,8 +801,9 @@ export function ledgerEditCheck(
 		after = moved.entry;
 	}
 	const confirmed = after.confirmed;
+	// A split line keeps its parts, unless its note's tags now split the charge another way.
 	const parts: readonly EnvelopePart[] =
-		split || keepEnvelope
+		(split || keepEnvelope) && !retag
 			? entry.parts.map((p) => ({ ...p, cents: split ? p.cents : Math.abs(drafted.amountCents) }))
 			: drafted.parts;
 	const privateBy = privateByAfter(facts, viewerId, request.private);
@@ -929,6 +956,31 @@ export function ledgerPrivateCheck(
 				: [{ envelopeId: request.envelopeId, cents: Math.abs(entry.amountCents) }];
 		envelopeChanged = true;
 	}
+	// Tags that split the charge across two or more envelopes ("#bfund #xmas:30") set the parts, when the envelope itself wasn't
+	// changed in this save. Every part has to be an envelope that covered the line's day, and the line has to take an envelope.
+	let splitByTags = false;
+	if (adminFix && !envelopeChanged && !sameTagList(note, entry.note)) {
+		const typed = splitOfNote(snapshot, note, Math.abs(entry.amountCents));
+		if (typed.length > 0) {
+			if (
+				!lockedEnvelopeOpen(
+					facts,
+					direction,
+					current.id,
+					false,
+					entry.recurring !== undefined,
+					true,
+					fundsOpen,
+				)
+			)
+				return refused(ENVELOPE_LOCKED);
+			if (!typed.every((p) => options.some((o) => o.value === p.envelopeId)))
+				return fieldsFailed([{ field: "note", message: ENVELOPE_NOT_AVAILABLE }]);
+			parts = typed;
+			envelopeChanged = true;
+			splitByTags = true;
+		}
+	}
 	// The admin may change a #tag, but the tags still have to say what the line says (MR-141).
 	if (adminFix && (envelopeChanged || !sameTagList(note, entry.note))) {
 		const now0 = readNoteTags(entry.note, Math.abs(entry.amountCents), snapshot.tagVocabulary);
@@ -940,7 +992,11 @@ export function ledgerPrivateCheck(
 		if (tags.owner !== now0.owner) return fieldsFailed([{ field: "note", message: OWNER_TAG_LOCKED }]);
 		const finalId = parts.at(0)?.envelopeId;
 		const typedParts = tags.envelopeParts;
-		if (typedParts !== undefined && !(typedParts.length === 1 && typedParts.at(0)?.envelopeId === finalId)) {
+		if (
+			!splitByTags &&
+			typedParts !== undefined &&
+			!(typedParts.length === 1 && typedParts.at(0)?.envelopeId === finalId)
+		) {
 			return fieldsFailed([{ field: envelopeChanged ? "envelope" : "note", message: TAG_ENVELOPE_MISMATCH }]);
 		}
 	}
