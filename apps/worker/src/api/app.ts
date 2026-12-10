@@ -14,6 +14,7 @@ import { ApiError } from "./errors.ts";
 import type { AppEnv } from "./env.ts";
 import { accountRoutes } from "./routes/account.ts";
 import { adminRoutes } from "./routes/admin.ts";
+import { aliasCleanupRoutes } from "./routes/alias-cleanup.ts";
 import { bobRoutes } from "./routes/bob.ts";
 import { discordRoutes } from "./routes/discord.ts";
 import { envelopeEditorRoutes } from "./routes/envelope-editor.ts";
@@ -53,6 +54,7 @@ export const api = new Hono<AppEnv>()
 	.route("/", readRoutes)
 	.route("/", pageRoutes)
 	.route("/", bobRoutes)
+	.route("/", aliasCleanupRoutes)
 	.route("/", ledgerRoutes)
 	.route("/", envelopeEditorRoutes)
 	.route("/", accountRoutes)

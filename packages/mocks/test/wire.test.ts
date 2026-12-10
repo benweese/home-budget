@@ -11,6 +11,8 @@ import {
 	addChargeResultSchema,
 	aliasApplyPreviewBodySchema,
 	aliasApplyPreviewResultSchema,
+	aliasCleanupBodySchema,
+	aliasCleanupResultSchema,
 	aliasMergeBodySchema,
 	aliasMergePreviewBodySchema,
 	aliasMergePreviewResultSchema,
@@ -1008,5 +1010,48 @@ describe("the Money movements page on the wire", () => {
 		expect(movementRemoveResultSchema.safeParse({ kind: "removed" }).success).toBe(true);
 		expect(movementRemoveResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
 		expect(movementRemoveResultSchema.safeParse({ kind: "saved" }).success).toBe(false);
+	});
+});
+
+describe("Tidy up with Bob on the wire (MR-212 to MR-214)", () => {
+	it("the request is nothing or one cursor, and nothing else", () => {
+		expect(aliasCleanupBodySchema.safeParse({}).success).toBe(true);
+		expect(aliasCleanupBodySchema.safeParse({ cursor: "after-this" }).success).toBe(true);
+		for (const bad of [{ cursor: "" }, { cursor: "x".repeat(601) }, { cursor: 4 }, { limit: 5 }, "x", null]) {
+			expect(aliasCleanupBodySchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+		}
+	});
+
+	it("each kind of answer reads, and an odd one does not", () => {
+		const group = {
+			id: "g1",
+			keepId: "alias-1",
+			name: "Cobweb",
+			aliasIds: ["alias-1", "alias-2"],
+			bankNames: [],
+		};
+		const answers = [
+			{ kind: "proposal", groups: [group], dropped: 0, looked: 4, remaining: 0 },
+			{ kind: "proposal", groups: [], dropped: 2, looked: 120, remaining: 9, next: "cursor" },
+			{ kind: "resting", text: "Resting.", back: "2026-12-04T00:00:00.000Z" },
+			{ kind: "unavailable", text: "No model." },
+			{ kind: "junk", text: "No." },
+		];
+		for (const answer of answers) expect(aliasCleanupResultSchema.safeParse(answer).success).toBe(true);
+		for (const odd of [
+			{ kind: "proposal", groups: [{ ...group, name: "" }], dropped: 0, looked: 1, remaining: 0 },
+			{ kind: "proposal", groups: [group], dropped: -1, looked: 1, remaining: 0 },
+			{
+				kind: "proposal",
+				groups: Array.from({ length: 31 }, () => group),
+				dropped: 0,
+				looked: 1,
+				remaining: 0,
+			},
+			{ kind: "resting", text: "Resting." },
+			{ kind: "maybe" },
+		]) {
+			expect(aliasCleanupResultSchema.safeParse(odd).success, JSON.stringify(odd)).toBe(false);
+		}
 	});
 });

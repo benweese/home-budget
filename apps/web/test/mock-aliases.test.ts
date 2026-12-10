@@ -1,6 +1,7 @@
-import { aliasFormCheck, aliasesPage } from "@home-budget/core";
+import { aliasCleanupInput, aliasFormCheck, aliasesPage } from "@home-budget/core";
 import {
 	aliasApplyPreviewResultSchema,
+	aliasCleanupResultSchema,
 	aliasMergeResultSchema,
 	aliasNamesSchema,
 	aliasSaveResultSchema,
@@ -10,6 +11,7 @@ import {
 import { aliasesSnapshot } from "@home-budget/mocks";
 import { describe, expect, it } from "vitest";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
+import { cannedReply, mockCleanupProposal } from "../src/data/mock-alias-cleanup.ts";
 import { mockOptionsFromSearch } from "../src/data/mock-options.ts";
 
 // The mock's Aliases table. The API source answers the same shapes; its own tests (fake fetch) are in api-data-source.test.ts.
@@ -471,5 +473,55 @@ describe("merging aliases (MR-175)", () => {
 			"Can't reach the server right now.",
 		);
 		await expect(down.previewAliasMerge(body)).rejects.toThrow("Can't reach the server right now.");
+	});
+});
+
+describe("Tidy up with Bob (canned)", () => {
+	it("proposes made-up groups from the demo table, names only refs the batch holds, and writes nothing", async () => {
+		const source = admin();
+		const before = JSON.stringify((await source.aliasesSnapshot()).aliases);
+		const answer = await source.proposeAliasCleanup({});
+		expect(aliasCleanupResultSchema.safeParse(answer).success).toBe(true);
+		expect(answer.kind).toBe("proposal");
+		if (answer.kind !== "proposal") return;
+		expect(answer.groups.map((g) => g.name)).toEqual([
+			"Hemlock & Co.",
+			"The Raven's Roost",
+			"Wednesday Wigs",
+		]);
+		expect(answer.groups.map((g) => g.id)).toEqual(["g1", "g2", "g3"]);
+		expect(answer.remaining).toBe(0);
+		expect(JSON.stringify((await source.aliasesSnapshot()).aliases)).toBe(before);
+	});
+
+	it("a Member's call rejects 403; the error scenario rejects with its words", async () => {
+		await expect(createMockDataSource({ as: "member" }).proposeAliasCleanup({})).rejects.toMatchObject({
+			status: 403,
+		});
+		await expect(
+			createMockDataSource({ as: "admin", scenario: "error" }).proposeAliasCleanup({}),
+		).rejects.toThrow("Can't reach the server right now.");
+	});
+
+	it("an empty alias table still proposes bank-name-only groups (new aliases), from the demo's own bank names", () => {
+		const answer = mockCleanupProposal({ ...aliasesSnapshot("empty"), lines: [] }, {});
+		expect(answer.kind).toBe("proposal");
+		if (answer.kind !== "proposal") return;
+		expect(answer.groups.every((g) => g.aliasIds.length === 0)).toBe(true);
+		expect(answer.groups.map((g) => g.name)).toEqual(["Hemlock & Co.", "Wednesday Wigs"]);
+	});
+
+	it("a cursor from the answer continues after it (and a stale one still answers)", async () => {
+		const source = admin();
+		const first = await source.proposeAliasCleanup({});
+		expect(first.kind).toBe("proposal");
+		const again = await source.proposeAliasCleanup({ cursor: "zzzz" });
+		expect(again).toMatchObject({ kind: "proposal", groups: [], remaining: 0 });
+	});
+
+	it("the canned reply only names refs that the batch holds, and drops a group it can't fill", () => {
+		const input = aliasCleanupInput([], ["Hemlock Cafe 12"], {});
+		const reply: unknown = JSON.parse(cannedReply(input));
+		expect(reply).toEqual({ groups: [] });
 	});
 });

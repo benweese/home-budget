@@ -1,0 +1,101 @@
+/* "Tidy up with Bob" on the Aliases page: a section inside the list card (admin only). One column in reading order at every width, so
+   320px and 300% text never scroll sideways; each suggested group is a plain outlined box, never a table. Colours, sizes and spacing
+   come from the tokens; no animation; no inline styles (the CSP). */
+
+.tidy {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+	border-top: 1px solid var(--hb-color-divider);
+	padding-top: var(--hb-space-3);
+}
+.tidy > *,
+.tidy-block > *,
+.tidy-card > *,
+.tidy-intro > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
+.tidy-title {
+	margin: 0;
+}
+.tidy-intro,
+.tidy-block {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	justify-items: start;
+}
+.tidy-muted {
+	color: var(--hb-color-text-muted);
+}
+.tidy-summary {
+	font-weight: 700;
+}
+
+/* The status box stays in the page while empty (zero height), so words that arrive in it are announced; focus lands here by script. */
+.tidy-status:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+.tidy-status:focus,
+.tidy-subheading:focus,
+.tidy-card-heading:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.tidy-subheading,
+.tidy-card-heading,
+.tidy-list-heading {
+	margin: 0;
+}
+
+.tidy-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+
+.tidy-cards {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	width: 100%;
+}
+.tidy-card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	justify-items: start;
+	padding: var(--hb-space-3);
+	border: 2px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+}
+.tidy-card .hb-field {
+	width: 100%;
+	max-width: 32rem;
+}
+.tidy-members ul,
+.tidy-confirm-list,
+.tidy-confirm-list ul {
+	margin: 0;
+	padding-inline-start: var(--hb-space-4);
+	display: grid;
+	gap: var(--hb-space-1);
+	overflow-wrap: anywhere;
+}
+.tidy-members-label {
+	font-weight: 700;
+	margin: 0 0 var(--hb-space-1);
+}
+.tidy-problem {
+	color: var(--hb-color-text);
+	border-inline-start: 4px solid var(--hb-color-tight);
+	padding-inline-start: var(--hb-space-2);
+}

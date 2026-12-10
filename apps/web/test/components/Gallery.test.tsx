@@ -136,6 +136,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-settings")).toBe(15);
 	expect(count("g-account")).toBe(28);
 	expect(count("g-aliases")).toBe(62);
+	expect(count("g-tidy")).toBe(20);
 	expect(count("g-cards")).toBe(39);
 	expect(count("g-recurring")).toBe(52);
 	expect(count("g-envelopes-page")).toBe(39);

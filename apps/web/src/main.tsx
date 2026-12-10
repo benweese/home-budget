@@ -13,6 +13,7 @@ import "./pages/reconcile/reconcile.css";
 import "./pages/settings/settings.css";
 import "./pages/account/account.css";
 import "./pages/aliases/aliases.css";
+import "./pages/aliases/tidy.css";
 import "./pages/cards/cards.css";
 import "./pages/recurring/recurring.css";
 import "./pages/settings/values.css";
