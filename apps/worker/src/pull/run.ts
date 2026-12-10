@@ -22,6 +22,7 @@ import { asc, isNull } from "drizzle-orm";
 import { clockAt } from "../api/clock.ts";
 import { loadHousehold } from "../api/load.ts";
 import type { Db } from "../db/index.ts";
+import { loadPersonEditedIds } from "../api/aliases-data.ts";
 import { aliasFromRow, accountFromRow, cardFromRow, rollStateFromRow } from "../db/map.ts";
 import * as t from "../db/schema.ts";
 import { householdSettings } from "../db/settings.ts";
@@ -178,6 +179,8 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 			const rebind = matches.find((m) => m.row.id === a.id)?.rebind;
 			return accountFromRow(rebind === undefined ? a : { ...a, bankAccountId: rebind });
 		});
+		// An entry a person typed or has changed since is theirs to own: the bank never changes its owner.
+		const personEdited = await loadPersonEditedIds(db);
 		const oldRoll = new Map(rollRows.map((r) => [r.entryId, rollStateFromRow(r)]));
 		const result = pullReconcile({
 			bankItems: lines(checking.bank),
@@ -192,7 +195,10 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 			virtualCardOwner: settings.virtualCardOwner,
 			// Who each entry belongs to, so a bank line can give an entry nobody owned the card's or alias's owner (MR-182).
 			entryOwners: new Map(
-				household.entries.map((e) => [e.id, { owner: e.owner, madeByPerson: e.createdBy !== undefined }]),
+				household.entries.map((e) => [
+					e.id,
+					{ owner: e.owner, madeByPerson: e.createdBy !== undefined || personEdited.has(e.id) },
+				]),
 			),
 			today,
 			windowFrom: from,

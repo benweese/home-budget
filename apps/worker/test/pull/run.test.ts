@@ -658,6 +658,77 @@ describe("what a live pull does to entries that need care", () => {
 		expect(JSON.parse(audit?.after ?? "{}")).toMatchObject({ owner: "morticia", why: "bank" });
 	});
 
+	test("an entry a person has changed keeps its owner, and a dry run writes no owner (MR-182)", async () => {
+		const at = "2026-12-08T11:35:00.000Z";
+		const base = {
+			date: "2026-12-08",
+			status: "planned" as const,
+			source: "typed" as const,
+			confirmed: false,
+			owner: "household",
+			createdAt: at,
+			updatedAt: at,
+		};
+		await db()
+			.insert(t.entries)
+			.values([
+				{ ...base, id: "entry-card-edited", amountCents: -1_700, note: "Cobweb Cafe" },
+				{ ...base, id: "entry-card-dry", amountCents: -1_800, note: "Corner Bakery" },
+			]);
+		// A person changed the first one's note after it was made.
+		await db().insert(t.auditLog).values({
+			at,
+			actorKind: "person",
+			actorId: "gomez",
+			action: "update",
+			tableName: "entries",
+			recordId: "entry-card-edited",
+			before: "{}",
+			after: "{}",
+		});
+		const line = (id: string, amount: string, description: string) => ({
+			id,
+			posted: epoch("2026-12-08T17:00:00Z"),
+			amount,
+			description,
+			pending: false,
+		});
+		const answer = {
+			...goodAnswer,
+			accounts: [
+				{
+					...goodAnswer.accounts[0],
+					transactions: [
+						line("card-3", "-17.00", "Cobweb Cafe Card 1031"),
+						line("card-4", "-18.00", "Corner Bakery Card 1031"),
+					],
+				},
+				...goodAnswer.accounts.slice(1),
+			],
+		};
+		const owners = async () =>
+			(await db().select().from(t.entries))
+				.filter((e) => e.id === "entry-card-edited" || e.id === "entry-card-dry")
+				.map((e) => [e.id, e.status, e.owner]);
+		// Dry run first: it saves no entry change at all.
+		await runPull(db(), "dry-run", new Date("2026-12-08T11:40:00Z"), {
+			settingsKey: TEST_KEY,
+			send: bank(answer).send,
+		});
+		expect(await owners()).toEqual([
+			["entry-card-edited", "planned", "household"],
+			["entry-card-dry", "planned", "household"],
+		]);
+		await runPull(db(), "live", new Date("2026-12-08T11:50:00Z"), {
+			settingsKey: TEST_KEY,
+			send: bank(answer).send,
+		});
+		expect(await owners()).toEqual([
+			["entry-card-edited", "posted", "household"],
+			["entry-card-dry", "posted", "morticia"],
+		]);
+	});
+
 	test("a change that lost a race to a person's edit is skipped, with no audit line and no roll state", async () => {
 		const at = "2026-12-08T11:00:00.000Z";
 		await db().insert(t.entries).values({

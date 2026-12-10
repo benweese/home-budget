@@ -195,6 +195,15 @@ describe("pullReconcile: the owner of an entry the bank pairs (MR-182)", () => {
 		expect(r.updates[0]?.owner).toBeUndefined();
 	});
 
+	it("reads the card on the day the bank placed the entry, as for a line added new", () => {
+		const replaced = [{ last4: "1031", owner: "morticia", from: d("2026-12-05") }];
+		const r = pair("Cobweb Cafe Card 1031", [planned({ date: d("2026-12-04") })], household(), {
+			cards: replaced,
+		});
+		expect(r.updates[0]?.after.date).toBe("2026-12-05");
+		expect(r.updates[0]?.owner).toBe("morticia");
+	});
+
 	it("gives it a virtual-card charge's owner too", () => {
 		const r = pair("VCX 12/05 Cobweb Cafe VCARDCO", [planned()]);
 		expect(r.updates[0]?.owner).toBe("gomez");

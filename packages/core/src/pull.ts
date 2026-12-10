@@ -64,7 +64,7 @@ export interface PullInput {
 export interface EntryOwnerFacts {
 	/** A person id or `household`. */
 	readonly owner: string;
-	/** A person typed it in (its owner started as them, MR-042): never changed by a bank line. */
+	/** A person typed it in (its owner started as them, MR-042) or has changed it since: never changed by a bank line. */
 	readonly madeByPerson: boolean;
 }
 
@@ -142,7 +142,12 @@ function windowOf(input: PullInput): ReconcileWindow {
  * own: it belongs to the household, nobody typed it and its note carries no `#tag` (a tag is hand-set, MR-040). The owner
  * is then the alias's usual owner, else the card rules, read off the bank line the same way a new line is.
  */
-function pairedOwner(before: ReconcileEntry, bank: BankItem, input: PullInput): string | undefined {
+function pairedOwner(
+	before: ReconcileEntry,
+	after: Entry,
+	bank: BankItem,
+	input: PullInput,
+): string | undefined {
 	const facts = input.entryOwners?.get(before.id);
 	if (facts === undefined || facts.madeByPerson || facts.owner !== HOUSEHOLD) return undefined;
 	if (noteTags(before.note).length > 0) return undefined;
@@ -158,7 +163,8 @@ function pairedOwner(before: ReconcileEntry, bank: BankItem, input: PullInput): 
 				...(read.last4 === undefined ? {} : { last4: read.last4 }),
 			},
 		},
-		before.date,
+		// The day the entry sits on once the bank has placed it, as for a line added new.
+		after.date,
 		input.cards,
 		{ virtualCardOwner: input.virtualCardOwner },
 	);
@@ -237,7 +243,7 @@ export function pullReconcile(input: PullInput): PullResult {
 	});
 
 	const updates: PullUpdate[] = plan.updates.map((u): PullUpdate => {
-		const owner = pairedOwner(u.before, u.bank, input);
+		const owner = pairedOwner(u.before, u.after, u.bank, input);
 		return { before: u.before, after: u.after, why: "bank", ...(owner === undefined ? {} : { owner }) };
 	});
 	const skipped: PullSkip[] = plan.skipped.map((s) => ({ entry: s.entry, reason: s.reason }));
