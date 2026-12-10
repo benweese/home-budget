@@ -321,9 +321,10 @@ test("job health: a dry-run setting and a failed pull are said in words, bold, w
 	expect(getComputedStyle(line ?? root).fontWeight).toBe("700");
 });
 
-test("job health: the Settings warning (no set-aside amount) is in the line, in words", async () => {
+test("job health: the Settings warning (no mortgage amount) is in the line, in words", async () => {
 	const { root, home } = await openChanged((snapshot) => ({
 		...snapshot,
+		escrow: [],
 		ledger: { ...snapshot.ledger, setAside: [] },
 	}));
 	expect(home.jobHealth.warnings).toContain(SET_ASIDE_MISSING);

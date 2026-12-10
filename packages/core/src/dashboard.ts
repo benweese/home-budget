@@ -628,7 +628,7 @@ function memberJobHealthOf(
 }
 
 /** The text of the set-aside warning (the check below and its tests share it). */
-export const SET_ASIDE_MISSING = "The mortgage set-aside amount isn't filled in. Add it in Settings.";
+export const SET_ASIDE_MISSING = "The mortgage amount isn't filled in. Add the Escrow in Settings.";
 
 /**
  * Problems with the Settings rows, in plain words, for the Admin's warnings: the mortgage set-aside (or the monthly mortgage) must be filled in,
@@ -637,8 +637,8 @@ export const SET_ASIDE_MISSING = "The mortgage set-aside amount isn't filled in.
  */
 export function settingsProblems(snapshot: DashboardSnapshot, today: IsoDate): string[] {
 	const setAside = amountInForce(snapshot.ledger.setAside, today);
-	// A monthly mortgage amount is the other way to fill it in (MR-181): it replaces the per-transfer set-aside.
-	const monthly = monthlyMortgageOn(snapshot.ledger.mortgageMonthly ?? [], today);
+	// The Escrow is the other way to fill it in (MR-181): the split works the transfers out from it.
+	const monthly = monthlyMortgageOn(snapshot.escrow, today);
 	return [
 		...((setAside === undefined || setAside <= 0) && monthly === undefined ? [SET_ASIDE_MISSING] : []),
 		...(snapshot.settingsProblems ?? []),

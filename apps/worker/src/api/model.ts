@@ -132,7 +132,8 @@ export function forecastInput(
 		envelopes: household.envelopes,
 		moves: household.moves.map((m) => m.move),
 		setAside: optionalCentsHistory(household.settingRows, SETTING_KEYS.setAside),
-		mortgageMonthly: optionalCentsHistory(household.settingRows, SETTING_KEYS.mortgageMonthly),
+		// The Escrow is the mortgage for one month: the forecast splits it across the paychecks (MR-181).
+		mortgageMonthly: settingCentsHistory(household.settingRows, SETTING_KEYS.escrow),
 	};
 }
 

@@ -196,6 +196,12 @@ export {
 	type MortgageKind,
 } from "./mortgage.ts";
 export {
+	mortgageSetAsideEnds,
+	type RetireEnd,
+	type RetireInput,
+	type RetireItem,
+} from "./mortgage-retire.ts";
+export {
 	MORTGAGE_SPLIT_MIN_PAYCHECK_CENTS,
 	MORTGAGE_TRANSFER_ID,
 	MORTGAGE_TRANSFER_NAME,

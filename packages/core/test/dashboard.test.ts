@@ -1039,13 +1039,22 @@ describe("the job-health line for a Member", () => {
 });
 
 describe("Settings problems on the Admin's job-health line", () => {
+	// With no Escrow in force: the Escrow is the other way to fill the amount in (MR-181), tested apart below.
 	const admin = (extra: Partial<DashboardSnapshot>, setAside = base.ledger.setAside) =>
-		home({ ...base, ...extra, ledger: { ...base.ledger, setAside } }).jobHealth;
-	const MISSING = "The mortgage set-aside amount isn't filled in. Add it in Settings.";
+		home({ ...base, escrow: [], ...extra, ledger: { ...base.ledger, setAside } }).jobHealth;
+	const MISSING = "The mortgage amount isn't filled in. Add the Escrow in Settings.";
 
 	it("is quiet when the set-aside amount is a positive number of cents in force today", () => {
 		expect(admin({}).warnings).toEqual([]);
 		expect(admin({}, [{ from: d("2026-12-03"), cents: 1 }]).ok).toBe(true);
+	});
+	it("is quiet without a set-aside while the Escrow is filled in, and warns again when that is too", () => {
+		const withEscrow = (escrow: DashboardSnapshot["escrow"]) =>
+			home({ ...base, escrow, ledger: { ...base.ledger, setAside: [] } }).jobHealth.warnings;
+		expect(withEscrow([{ from: d("2026-01-01"), cents: 150_000 }])).toEqual([]);
+		expect(withEscrow([{ from: d("2026-01-01"), cents: 0 }])).toEqual([MISSING]);
+		expect(withEscrow([{ from: d("2026-12-04"), cents: 150_000 }])).toEqual([MISSING]);
+		expect(withEscrow([])).toEqual([MISSING]);
 	});
 	it("warns when there is no set-aside row at all", () => {
 		const line = admin({}, []);

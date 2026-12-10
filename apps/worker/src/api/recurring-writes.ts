@@ -302,3 +302,40 @@ export async function persistItemRemove(db: Db, write: RemoveItemWrite): Promise
 	const archived = results.at(1);
 	return Array.isArray(archived) && archived.length > 0;
 }
+
+/**
+ * Ends a recurring item by itself (the system, not a person): one audit line and the end day, only while the item is still active and
+ * still ends when it was read. Returns whether it ended. The Escrow split uses it to retire the old mortgage set-aside items (MR-181).
+ */
+export async function persistAutoEnd(
+	db: Db,
+	id: string,
+	endOn: IsoDate,
+	was: IsoDate | undefined,
+	clock: Clock,
+	why: string,
+): Promise<boolean> {
+	const at = clock.now.toISOString();
+	const stillSo = sql`EXISTS (SELECT 1 FROM recurring WHERE id = ${id} AND archived_at IS NULL AND end_date IS ${was ?? null})`;
+	const statements: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
+		db.insert(t.auditLog).select(
+			sql`SELECT NULL, ${at}, 'system', NULL, 'update', 'recurring', ${id},
+				${JSON.stringify({ endDate: was ?? null })}, ${JSON.stringify({ endDate: endOn, auto: true, why })}, NULL WHERE ${stillSo}`,
+		),
+		db
+			.update(t.recurring)
+			.set({ endDate: endOn })
+			.where(
+				and(
+					eq(t.recurring.id, id),
+					isNull(t.recurring.archivedAt),
+					sql`end_date IS ${was ?? null}`,
+					sql`EXISTS (SELECT 1 FROM audit_log WHERE table_name = 'recurring' AND record_id = ${id} AND at = ${at} AND actor_kind = 'system')`,
+				),
+			)
+			.returning({ id: t.recurring.id }),
+	];
+	const results: unknown[] = await db.batch(statements);
+	const ended = results.at(1);
+	return Array.isArray(ended) && ended.length > 0;
+}

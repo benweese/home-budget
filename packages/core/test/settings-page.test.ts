@@ -250,7 +250,7 @@ describe("the page's words", () => {
 		const aside = view.groups.flatMap((g) => g.rows).find((r) => r.key === "set_aside");
 		expect(aside?.currentText).toBe("Not set");
 		expect(aside?.inForce).toBe(false);
-		expect(aside?.fallbackText).toContain("set-aside");
+		expect(aside?.fallbackText).toContain("Escrow");
 		expect(view.missing).toEqual([]);
 		const bare = settingsPage(snap([raw("cushion", "2026-01-01", "1")]));
 		expect(bare.missing).toContain("Escrow");
@@ -281,7 +281,6 @@ describe("the page's words", () => {
 			"household",
 		]);
 		expect(view.groups.find((g) => g.id === "money")?.rows.map((r) => r.key)).toEqual([
-			"mortgage_monthly",
 			"set_aside",
 			"family_loan_owed",
 			"family_lender_name",
