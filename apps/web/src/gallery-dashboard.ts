@@ -4,6 +4,8 @@
  * data, and none of it is the mock household (the API build must not carry that).
  */
 
+import { DataSourceError } from "./data/data-source.ts";
+import type { DashboardSource } from "./pages/dashboard/dashboard-controller.ts";
 import {
 	dashboardHome,
 	parseIsoDate,
@@ -12,6 +14,7 @@ import {
 	type Envelope,
 	type ForecastEntry,
 	type ForecastRecurring,
+	type StoredLayout,
 	type JobHealthFacts,
 } from "@home-budget/core";
 
@@ -210,4 +213,28 @@ function snapshotFor(which: GalleryDashboard): DashboardSnapshot {
 /** The dashboard as the page would read it in the given state. */
 export function galleryDashboard(which: GalleryDashboard): DashboardHome {
 	return dashboardHome(snapshotFor(which), GALLERY_NOW);
+}
+
+/**
+ * A tiny in-memory source for the editable states (made-up facts, nothing saved anywhere): it reads the state's snapshot with
+ * whatever layouts have been "saved" laid over it, or, with `failSaves`, refuses every save so the failure shows.
+ */
+export function galleryDashboardSource(which: GalleryDashboard, failSaves = false): DashboardSource {
+	let layout: StoredLayout = {};
+	return {
+		dashboardSnapshot: () =>
+			Promise.resolve({
+				...snapshotFor(which),
+				...(layout.wide === undefined && layout.phone === undefined ? {} : { dashboardLayout: layout }),
+			}),
+		saveDashboardLayout: (mode, entries) => {
+			if (failSaves) return Promise.reject(new DataSourceError("Couldn't save that."));
+			const wide = mode === "wide" ? entries : (layout.wide ?? null);
+			const phone = mode === "phone" ? entries : (layout.phone ?? null);
+			layout = { ...(wide === null ? {} : { wide }), ...(phone === null ? {} : { phone }) };
+			return Promise.resolve();
+		},
+		addCharge: () => Promise.resolve({ kind: "problem", problems: ["Not in the gallery."] }),
+		now: () => GALLERY_NOW,
+	};
 }

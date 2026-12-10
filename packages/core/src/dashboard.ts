@@ -21,9 +21,12 @@ import {
 	USUAL_SHOW,
 	dashboardLayoutFor,
 	isUsualLayout,
+	placeUsual,
 	startsHidden,
+	usualRows,
 	usualSpan,
 	isMovableWidget,
+	widgetAllowed,
 	type ChartDays,
 	type DashboardMode,
 	type StoredLayout,
@@ -145,7 +148,11 @@ export interface DashboardWidget {
 	readonly shown: boolean;
 	/** How many of the grid's three columns it takes on a wide screen (always 1 on a phone). */
 	readonly span: WidgetSpan;
-	/** The person hid it: it isn't drawn, and is offered under "Hidden cards". */
+	/** Its column (0 to 2) and row on a wide screen's grid, and how many rows tall it is there (a phone's card is as tall as its words). */
+	readonly x: number;
+	readonly y: number;
+	readonly h: number;
+	/** The person hid it: it isn't drawn, and is offered under "Add a widget". */
 	readonly hidden: boolean;
 	/** What it shows (the tiles drawn, the days the chart covers); only At a glance and the chart read it. */
 	readonly show: WidgetShow;
@@ -165,24 +172,29 @@ export function dashboardLayout(role: "admin" | "member", mode: DashboardMode): 
 			id,
 			shown: true,
 			span: movable ? usualSpan(id, mode) : mode === "wide" ? 3 : 1,
+			x: 0,
+			y: 0,
+			h: movable ? usualRows(id) : 1,
 			hidden: movable && startsHidden(id, mode),
 			show: USUAL_SHOW,
 		};
 	};
 	const spot = (id: DashboardWidgetId): DashboardWidget => ({ ...card(id), shown: false, hidden: false });
-	const addCharge = card("add-charge");
-	const chart = card("chart");
-	return [
-		card("verdict"),
-		card("job-health"),
-		...(role === "admin" ? [spot("flags")] : []),
-		card("needs-note"),
-		card("tiles"),
-		card("savings"),
-		card("owed-to-family"),
-		...(mode === "wide" ? [addCharge, chart, card("envelopes")] : [chart, card("envelopes"), addCharge]),
-		spot("ask-bob"),
-	];
+	// A card the role may not have (an admin-only widget, for a member) is not in the layout at all.
+	const allowed = (id: DashboardWidgetId): boolean => !isMovableWidget(id) || widgetAllowed(id, role);
+	const only = (...ids: DashboardWidgetId[]): DashboardWidget[] => ids.filter(allowed).map(card);
+	const tail: DashboardWidgetId[] =
+		mode === "wide" ? ["add-charge", "chart", "envelopes"] : ["chart", "envelopes", "add-charge"];
+	return placeUsual(
+		[
+			...only("verdict", "job-health"),
+			...(role === "admin" ? [spot("flags")] : []),
+			...only("needs-note", "tiles", "savings", "owed-to-family"),
+			...only(...tail),
+			spot("ask-bob"),
+		],
+		mode,
+	);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
