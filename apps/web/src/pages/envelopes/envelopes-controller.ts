@@ -10,12 +10,15 @@ import {
 	blankEnvelopeForm,
 	blankFundCorrectionForm,
 	blankFundMoneyForm,
+	envelopeDay,
 	envelopeFormCheck,
+	envelopeWeek,
 	envelopesPage,
 	formFromRecord,
 	fundCorrectionCheck,
 	fundMoneyCheck,
 	suggestEnvelopeTag,
+	weekOpensAgain,
 	type EnvelopeFormField,
 	type EnvelopeFormInput,
 	type EnvelopeRecord,
@@ -25,6 +28,7 @@ import {
 	type FundMoneyField,
 	type FundMoneyInput,
 	type FundMoneyKind,
+	type WeekAction,
 } from "@home-budget/core";
 import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { DataSourceError, type DataSource, type Role } from "../../data/data-source.ts";
@@ -101,6 +105,8 @@ export function createEnvelopesController(
 ) {
 	/** A fund's correction and its Undo stay the admin's (MR-138); every other press works for both people. */
 	const mayCorrect = role === "admin";
+	/** Closing a weekly envelope for the week stays the admin's (MR-184). */
+	const mayCloseWeek = role === "admin";
 	const load = signal<LoadState>({ kind: "loading" });
 	const editing = signal<Editing | undefined>(undefined);
 	const form = signal<EnvelopeFormInput | undefined>(undefined);
@@ -702,6 +708,83 @@ export function createEnvelopesController(
 		}
 	};
 
+	/** The day a week closed now opens again, in words ("Dec 8, 2026"). */
+	const weekReopensOn = (): string => {
+		const today = snapshotOf()?.today;
+		return today === undefined ? "next week" : envelopeDay(weekOpensAgain(today));
+	};
+
+	/**
+	 * Close a weekly envelope for this week, or reopen it (MR-184, MR-185): one press, kept to one request id until it is answered.
+	 * It is its own press (not a close for good), so the list is read again, a notice says what happened and when it opens again, and
+	 * focus stays on the row's week button (which has just become Reopen, or Close this week) so a keyboard user is where they were.
+	 */
+	const changeWeek = async (action: WeekAction, id: string): Promise<void> => {
+		const snapshot = snapshotOf();
+		const row = snapshot?.envelopes.find((e) => e.id === id);
+		if (
+			!mayCloseWeek ||
+			snapshot === undefined ||
+			row === undefined ||
+			changing.value !== undefined ||
+			saving.value ||
+			moneySaving.value
+		)
+			return;
+		const name = row.name ?? "";
+		// The week this page is showing: the Worker answers "stale" when it is no longer the current one (the week rolled over).
+		const weekStart = envelopeWeek(snapshot.today).start;
+		const key = `${action}-week|${id}|${String(row.version)}|${weekStart}`;
+		const requestId = requestIdFor(key);
+		batch(() => {
+			changing.value = id;
+			notice.value = {
+				kind: "working",
+				title: action === "close" ? W.closingWeek : W.reopeningWeek,
+				lines: [],
+			};
+		});
+		try {
+			const body = { requestId, version: row.version, weekStart };
+			const result =
+				action === "close"
+					? await source.closeEnvelopeWeek(id, body)
+					: await source.reopenEnvelopeWeek(id, body);
+			requestIds.delete(key);
+			await refresh();
+			batch(() => {
+				if (result.kind === "closed") {
+					notice.value = {
+						kind: "closed",
+						title: W.weekClosed(name),
+						lines: [W.weekClosedBody(weekReopensOn())],
+					};
+				} else if (result.kind === "reopened") {
+					notice.value = { kind: "closed", title: W.weekReopened(name), lines: [W.weekReopenedBody] };
+				} else {
+					notice.value = {
+						kind: "gone",
+						title:
+							result.kind === "gone"
+								? W.goneTitle
+								: result.kind === "stale"
+									? W.staleDoneTitle
+									: W.blockedTitle,
+						lines: [result.message],
+					};
+				}
+			});
+			moveFocus(`week:${id}`);
+		} catch (error) {
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
+			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			// Nothing changed and the row is still listed.
+			moveFocus(`week:${id}`);
+		} finally {
+			changing.value = undefined;
+		}
+	};
+
 	return {
 		role,
 		load,
@@ -740,6 +823,8 @@ export function createEnvelopesController(
 		cancelClose,
 		close: (id: string) => change("close", id),
 		reopen: (id: string) => change("reopen", id),
+		closeWeek: (id: string) => changeWeek("close", id),
+		reopenWeek: (id: string) => changeWeek("reopen", id),
 	};
 }
 

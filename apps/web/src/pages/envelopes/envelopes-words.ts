@@ -55,6 +55,16 @@ export const ENVELOPES_WORDS = {
 	seeCharges: "See the charges",
 	seeChargesFor: (name: string): string => ` for ${name}`,
 	closeLabel: (name: string): string => `Close ${name}`,
+	// A weekly envelope closed for the week only (MR-184, MR-185)
+	closeWeek: "Close this week",
+	closeWeekLabel: (name: string): string => `Close this week, ${name}`,
+	reopenWeekLabel: (name: string): string => `Reopen ${name} for this week`,
+	closingWeek: "Closing for this week…",
+	reopeningWeek: "Reopening…",
+	weekClosed: (name: string): string => `${name} is closed for this week.`,
+	weekClosedBody: (opens: string): string => `Nothing is held back for it. It opens again on ${opens}.`,
+	weekReopened: (name: string): string => `Reopened ${name}.`,
+	weekReopenedBody: "What it has left is held back again this week.",
 	reopenLabel: (name: string): string => `Reopen ${name}`,
 
 	// What the open envelope's form holds besides its fields: the buttons that change the envelope itself

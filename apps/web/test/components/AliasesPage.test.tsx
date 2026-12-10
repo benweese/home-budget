@@ -7,6 +7,7 @@ import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
 import { AliasesPage } from "../../src/pages/aliases/AliasesPage.tsx";
 import { ALIASES_WORDS as W } from "../../src/pages/aliases/aliases-words.ts";
+import { TIDY_WORDS } from "../../src/pages/aliases/tidy-words.ts";
 import { mount, spokenText, unmountAll } from "./render.tsx";
 
 /** The page as the admin, in a mock state. `wrap` changes what the source does. */
@@ -1140,7 +1141,9 @@ const expectNoClippedCells = (root: HTMLElement, label: string): void => {
 	const table = rect(root.querySelector(".hb-table"));
 	const card = rect(root.querySelector(".ali-list-card"));
 	expect(table.right, `${label}: table inside the card`).toBeLessThanOrEqual(card.right + 1);
-	for (const cell of root.querySelectorAll<HTMLElement>(".hb-table th, .hb-table td")) {
+	for (const cell of root.querySelectorAll<HTMLElement>(
+		".ali-list-card .hb-table th, .ali-list-card .hb-table td",
+	)) {
 		const box = cell.getBoundingClientRect();
 		expect(cell.scrollWidth, `${label}: ${cell.textContent}`).toBeLessThanOrEqual(cell.clientWidth + 1);
 		expect(box.right, `${label}: ${cell.textContent}`).toBeLessThanOrEqual(table.right + 1);
@@ -1152,7 +1155,8 @@ test("the list leads the page: it comes before 'Try a bank line', in the page an
 	const { root } = await open();
 	await ready();
 	const headings = [...root.querySelectorAll("h2")].map((h) => h.textContent);
-	expect(headings).toEqual([W.listHeading, W.tryHeading]);
+	// The admin's "Tidy up with Bob" section sits between the list and the fold.
+	expect(headings).toEqual([W.listHeading, TIDY_WORDS.heading, W.tryHeading]);
 	const find = root.querySelector(".ali-list-card .hb-toolbar input");
 	const bankLine = root.querySelector(".ali-try input");
 	expect(find?.compareDocumentPosition(bankLine ?? root) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -1289,11 +1293,11 @@ test("from 56rem the list is a real table: a caption, column headers, the Match 
 	expect(page.getByRole("button", { name: /^Remove / }).elements()).toHaveLength(0);
 	const edit = page.getByRole("button", { name: "Edit Graveside", exact: true }).element();
 	expect(rect(edit).height).toBeLessThan(60);
-	expect(root.querySelectorAll("tbody tr")).toHaveLength(7);
+	expect(root.querySelectorAll(".ali-list-card tbody tr")).toHaveLength(7);
 	// Problems read in words and an icon in the table, too.
 	unmountAll();
 	const problems = await wide({ aliases: "problems" });
-	const fixing = [...problems.root.querySelectorAll("tbody tr")].filter(
+	const fixing = [...problems.root.querySelectorAll(".ali-list-card tbody tr")].filter(
 		(tr) => tr.querySelector(".ali-problems") !== null,
 	);
 	expect(fixing).toHaveLength(3);
@@ -1315,7 +1319,7 @@ test("from 56rem Edit opens the form in a panel beside the list: the list stays,
 	expect(rect(panel).left).toBeGreaterThan(rect(root.querySelector(".hb-table")).right - 1);
 	expect(rect(panel).top).toBeLessThan(rect(root.querySelector(".hb-table")).bottom);
 	expect(rows(root)).toHaveLength(0);
-	expect(root.querySelectorAll("tbody tr")).toHaveLength(7);
+	expect(root.querySelectorAll(".ali-list-card tbody tr")).toHaveLength(7);
 	// It is a normal region of the page with a heading, not a dialog.
 	expect(root.querySelector("[role=dialog], dialog")).toBeNull();
 	expect(panel?.querySelector("form[aria-labelledby]")).not.toBeNull();
@@ -1401,7 +1405,7 @@ test("from 56rem Remove is in the panel: it asks there, with focus on 'No, keep 
 	expect(root.querySelector("tr.hb-table-extra")).toBeNull();
 	const group = root.querySelector(".hb-panel [role=group]");
 	expect(group?.getAttribute("aria-label")).toBe("Remove ATM?");
-	expect(root.querySelectorAll("tbody tr")).toHaveLength(7);
+	expect(root.querySelectorAll(".ali-list-card tbody tr")).toHaveLength(7);
 	await keep.click();
 	await expect.poll(() => root.querySelector(".hb-panel [role=group]")).toBeNull();
 	await expect
@@ -1412,7 +1416,7 @@ test("from 56rem Remove is in the panel: it asks there, with focus on 'No, keep 
 	await page.getByRole("button", { name: W.yesRemove }).click();
 	await expect.element(page.getByText("Removed ATM.")).toBeVisible();
 	await expect.poll(() => root.querySelector(".hb-panel")).toBeNull();
-	expect(root.querySelectorAll("tbody tr")).toHaveLength(6);
+	expect(root.querySelectorAll(".ali-list-card tbody tr")).toHaveLength(6);
 	expect(document.activeElement).toBe(statusBox(root));
 });
 
@@ -1508,7 +1512,7 @@ test("a search that hides the open row on a wide screen leaves its Remove and 'S
 	await page.getByRole("button", { name: "Edit Graveside", exact: true }).click();
 	await expect.element(page.getByRole("button", { name: "Remove Graveside", exact: true })).toBeVisible();
 	await field(W.filterLabel).fill("atm");
-	await expect.poll(() => root.querySelectorAll("tbody tr").length).toBe(1);
+	await expect.poll(() => root.querySelectorAll(".ali-list-card tbody tr").length).toBe(1);
 	await expect.element(page.getByRole("button", { name: "Remove Graveside", exact: true })).toBeVisible();
 	await expect.element(page.getByText(W.savedNow)).toBeVisible();
 });
@@ -1628,7 +1632,7 @@ test("from 56rem Cancel with the row hidden also lands on the Find field", async
 	await page.getByRole("button", { name: "Edit Graveside", exact: true }).click();
 	await expect.poll(() => root.querySelector(".hb-panel")).not.toBeNull();
 	await field(W.filterLabel).fill("atm");
-	await expect.poll(() => root.querySelectorAll("tbody tr").length).toBe(1);
+	await expect.poll(() => root.querySelectorAll(".ali-list-card tbody tr").length).toBe(1);
 	await page.getByRole("button", { name: W.cancel }).click();
 	await expect.poll(() => document.activeElement).toBe(field(W.filterLabel).element());
 });

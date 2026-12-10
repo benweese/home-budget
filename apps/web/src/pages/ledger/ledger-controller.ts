@@ -33,6 +33,7 @@ import {
 	type AddField,
 	type AliasName,
 	type AliasesSnapshot,
+	type PickerTag,
 	type EntryStatus,
 	type IsoDate,
 	type LedgerAddForm,
@@ -132,6 +133,8 @@ const withBehind = (text: string): string => `${text}${text.endsWith(".") ? "" :
 
 export function createLedgerController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
+	/** The defined tags the add and edit forms offer (MR-194): read beside the ledger, and left empty when they can't be read (the forms just have no picker). */
+	const pickTags = signal<readonly PickerTag[]>([]);
 	/** The day the person asked to see: none = today's column. Held inside the ledger's days by core. */
 	const focusDate = signal<IsoDate | undefined>(undefined);
 	/** Counts up each time the day on show changes by a press (not on load), so the page can move focus to its heading. */
@@ -316,9 +319,19 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		return ledgerWithPlaces(ledgerWithPlaces(snapshot, confirmed), pendingSaves.flat());
 	};
 
+	/** Reads the tag list for the pickers. A failure is not the page's: the forms stay as they were, with no picker. */
+	const readTags = async (): Promise<void> => {
+		try {
+			pickTags.value = (await source.definedTags()).tags;
+		} catch {
+			/* no picker */
+		}
+	};
+
 	/** Reads the page's data. On a first load or a retry the page shows "Loading…" until it arrives. */
 	const start = async (): Promise<void> => {
 		load.value = { kind: "loading" };
+		void readTags();
 		try {
 			// A save of a day's order still going lands first, so the read can't bring back the order from before it.
 			if (inFlight > 0) await orderQueue;
@@ -1226,6 +1239,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 
 	return {
 		load,
+		pickTags,
 		start,
 		refresh,
 		reordering,

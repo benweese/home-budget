@@ -12,7 +12,7 @@ import {
 	type EnvelopeSaveResult,
 } from "@home-budget/core/wire";
 import type { EnvelopeRecord, EnvelopesSnapshot } from "@home-budget/core";
-import { WEEKLY_LOCKED, WEEKLY_LOCKED_MEMBER } from "@home-budget/core";
+import { WEEKLY_LOCKED } from "@home-budget/core";
 import { call, refused, seedApi, sql, type Who } from "./helpers.ts";
 
 seedApi();
@@ -457,12 +457,12 @@ describe("POST /api/envelope-editor: changing an envelope", () => {
 				envelopeSaveResultSchema.parse(
 					await (await post("morticia", { ...NEW, id, tag: id, version, requestId: requestId() })).json(),
 				),
-			).toEqual({ kind: "blocked", message: WEEKLY_LOCKED_MEMBER });
+			).toEqual({ kind: "blocked", message: WEEKLY_LOCKED });
 			for (const what of ["close", "reopen"] as const) {
 				const res = await change("morticia", id, what, { requestId: requestId(), version });
 				expect(envelopeChangeResultSchema.parse(await res.json())).toEqual({
 					kind: "blocked",
-					message: WEEKLY_LOCKED_MEMBER,
+					message: WEEKLY_LOCKED,
 				});
 			}
 		}

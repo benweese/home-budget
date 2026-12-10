@@ -19,8 +19,6 @@ import {
 	shouldAutoClose,
 	suggestEnvelopeTag,
 	WEEKLY_LOCKED,
-	WEEKLY_LOCKED_MEMBER,
-	weeklyWords,
 	type EnvelopeFacts,
 	type EnvelopeFormInput,
 	type EnvelopeRecord,
@@ -518,17 +516,11 @@ describe("a Member changes custom and fund envelopes like the Admin (MR-132)", (
 		expect(spent).toMatchObject({ canEdit: true, canReopen: false, reason: NOTHING_LEFT_TO_REOPEN });
 	});
 
-	it("a weekly envelope stays locked for a Member, with the reason in words that say who changes its amount", () => {
+	it("a weekly envelope stays locked for a Member, with the reason in words that name the admin as the one who changes it", () => {
 		const weekly = record({ builtIn: true, cadence: "weekly" });
-		const row = envelopeRow(weekly, TODAY, "member");
-		expect(row).toMatchObject({ ...none, reason: WEEKLY_LOCKED_MEMBER });
-		expect(WEEKLY_LOCKED_MEMBER).toBe(
-			"The weekly envelopes can't be closed or renamed. Only the admin changes their amounts, and not here.",
-		);
-		// The Admin's words are the old ones: nobody changes a weekly amount on this page.
+		expect(envelopeRow(weekly, TODAY, "member")).toMatchObject({ ...none, reason: WEEKLY_LOCKED });
+		// Both people read the same words (MR-183, MR-184): only the admin closes a weekly envelope for the week or changes its amount.
 		expect(envelopeRow(weekly, TODAY, "admin").reason).toBe(WEEKLY_LOCKED);
-		expect(weeklyWords("member")).toBe(WEEKLY_LOCKED_MEMBER);
-		expect(weeklyWords("admin")).toBe(WEEKLY_LOCKED);
 	});
 
 	it("another person's private envelope is a row with no button and the maker's name in the reason", () => {
@@ -556,7 +548,7 @@ describe("a Member changes custom and fund envelopes like the Admin (MR-132)", (
 		expect(member.closed.map((r) => r.id)).toEqual(admin.closed.map((r) => r.id));
 		expect(member.countText).toBe(admin.countText);
 		expect(admin.weeklyNote).toBe(WEEKLY_LOCKED);
-		expect(member.weeklyNote).toBe(WEEKLY_LOCKED_MEMBER);
+		expect(member.weeklyNote).toBe(WEEKLY_LOCKED);
 		expect(member.open.some((r) => r.canEdit)).toBe(true);
 		for (const row of member.weekly) expect(row, row.id).toMatchObject(none);
 	});
@@ -566,7 +558,7 @@ describe("a Member changes custom and fund envelopes like the Admin (MR-132)", (
 			{ today: TODAY, viewerId: "morticia", viewerRole: "member", people, facts: [], taken: [] },
 			privacyFor("morticia"),
 		);
-		expect(envelopesPage(empty, "member")).toMatchObject({ empty: true, weeklyNote: WEEKLY_LOCKED_MEMBER });
+		expect(envelopesPage(empty, "member")).toMatchObject({ empty: true, weeklyNote: WEEKLY_LOCKED });
 	});
 });
 

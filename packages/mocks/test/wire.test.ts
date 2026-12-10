@@ -11,6 +11,8 @@ import {
 	addChargeResultSchema,
 	aliasApplyPreviewBodySchema,
 	aliasApplyPreviewResultSchema,
+	aliasCleanupBodySchema,
+	aliasCleanupResultSchema,
 	aliasMergeBodySchema,
 	aliasMergePreviewBodySchema,
 	aliasMergePreviewResultSchema,
@@ -27,6 +29,13 @@ import {
 	cardSaveBodySchema,
 	cardSaveResultSchema,
 	cardsSnapshotSchema,
+	definedTagsListSchema,
+	pickerTagOf,
+	tagArchiveBodySchema,
+	tagArchiveResultSchema,
+	tagSaveBodySchema,
+	tagSaveResultSchema,
+	tagsSnapshotSchema,
 	recurringEndBodySchema,
 	recurringEndResultSchema,
 	recurringRemoveBodySchema,
@@ -72,6 +81,7 @@ import {
 import {
 	aliasesSnapshot,
 	cardsSnapshot,
+	tagsSnapshot,
 	recurringSnapshot,
 	envelopesSnapshot,
 	movementsSnapshot,
@@ -412,6 +422,18 @@ describe("the Aliases page on the wire", () => {
 		}
 	});
 
+	it("carries a store's numbers, and refuses numbers that make no sense", () => {
+		const snapshot = aliasesSnapshot();
+		expect(snapshot.varying?.length).toBe(1);
+		const bad = plainObject(overTheWire(snapshot));
+		const parses = (varying: unknown): boolean =>
+			aliasesSnapshotSchema.safeParse({ ...bad, varying }).success;
+		expect(parses(overTheWire(snapshot.varying))).toBe(true);
+		expect(parses([{ ...plainObject(overTheWire(snapshot.varying?.at(0))), count: -1 }])).toBe(false);
+		expect(parses([{ ...plainObject(overTheWire(snapshot.varying?.at(0))), months: "none" }])).toBe(false);
+		expect(parses([{ ...plainObject(overTheWire(snapshot.varying?.at(0))), lowestCents: null }])).toBe(false);
+	});
+
 	it("refuses a snapshot with a money movement kind that doesn't exist", () => {
 		const bad = plainObject(overTheWire(aliasesSnapshot()));
 		expect(
@@ -570,6 +592,65 @@ describe("the Aliases page on the wire", () => {
 		expect(aliasRemoveResultSchema.safeParse({ kind: "removed" }).success).toBe(true);
 		expect(aliasRemoveResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
 		expect(aliasRemoveResultSchema.safeParse({ kind: "saved" }).success).toBe(false);
+	});
+});
+
+describe("the Tags page on the wire", () => {
+	it("every state of the snapshot survives JSON unchanged, and the pickers' list is the same rows", () => {
+		for (const scenario of ["list", "empty", "problems"] as const) {
+			const snapshot = tagsSnapshot(scenario);
+			expect(tagsSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+			expect(definedTagsListSchema.parse(overTheWire({ tags: snapshot.tags.map(pickerTagOf) }))).toEqual({
+				tags: snapshot.tags.map(pickerTagOf),
+			});
+			// A row that still carries the admin's note is refused: the picker's shape has no room for it.
+			expect(definedTagsListSchema.safeParse(overTheWire({ tags: snapshot.tags })).success).toBe(
+				snapshot.tags.length === 0,
+			);
+		}
+	});
+
+	it("refuses a snapshot with a word kind that doesn't exist or a count of zero", () => {
+		const good = plainObject(overTheWire(tagsSnapshot()));
+		expect(tagsSnapshotSchema.safeParse(good).success).toBe(true);
+		expect(tagsSnapshotSchema.safeParse({ ...good, words: [{ tag: "x", kind: "mystery" }] }).success).toBe(
+			false,
+		);
+		expect(tagsSnapshotSchema.safeParse({ ...good, unlisted: [{ name: "x", count: 0 }] }).success).toBe(
+			false,
+		);
+		expect(tagsSnapshotSchema.safeParse({ ...good, tags: [{ id: "t", name: "x" }] }).success).toBe(false);
+	});
+
+	it("takes a save and an archive with the press's id and nothing extra", () => {
+		const save = { requestId: "r1", name: "pets", label: "Pets", note: "" };
+		expect(tagSaveBodySchema.safeParse(save).success).toBe(true);
+		expect(tagSaveBodySchema.safeParse({ ...save, id: "tag-1", basis: "b" }).success).toBe(true);
+		expect(tagSaveBodySchema.safeParse({ ...save, extra: 1 }).success).toBe(false);
+		expect(tagSaveBodySchema.safeParse({ ...save, requestId: "" }).success).toBe(false);
+		const archive = { requestId: "r2", basis: "b", archived: true };
+		expect(tagArchiveBodySchema.safeParse(archive).success).toBe(true);
+		expect(tagArchiveBodySchema.safeParse({ ...archive, archived: "yes" }).success).toBe(false);
+		expect(tagArchiveBodySchema.safeParse({ ...archive, extra: 1 }).success).toBe(false);
+	});
+
+	it("reads each answer a save or an archive can give, and nothing else", () => {
+		for (const answer of [
+			{ kind: "saved", id: "tag-1", change: "created" },
+			{ kind: "refused", errors: { name: "Words." }, first: "name" },
+			{ kind: "stale", message: "Changed." },
+			{ kind: "gone", message: "Gone." },
+		]) {
+			expect(tagSaveResultSchema.safeParse(answer).success).toBe(true);
+		}
+		expect(tagSaveResultSchema.safeParse({ kind: "saved", id: "t", change: "deleted" }).success).toBe(false);
+		expect(
+			tagSaveResultSchema.safeParse({ kind: "refused", errors: { colour: "x" }, first: "name" }).success,
+		).toBe(false);
+		expect(tagArchiveResultSchema.safeParse({ kind: "archived", archived: false, same: true }).success).toBe(
+			true,
+		);
+		expect(tagArchiveResultSchema.safeParse({ kind: "saved" }).success).toBe(false);
 	});
 });
 
@@ -1008,5 +1089,48 @@ describe("the Money movements page on the wire", () => {
 		expect(movementRemoveResultSchema.safeParse({ kind: "removed" }).success).toBe(true);
 		expect(movementRemoveResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
 		expect(movementRemoveResultSchema.safeParse({ kind: "saved" }).success).toBe(false);
+	});
+});
+
+describe("Tidy up with Bob on the wire (MR-212 to MR-214)", () => {
+	it("the request is nothing or one cursor, and nothing else", () => {
+		expect(aliasCleanupBodySchema.safeParse({}).success).toBe(true);
+		expect(aliasCleanupBodySchema.safeParse({ cursor: "after-this" }).success).toBe(true);
+		for (const bad of [{ cursor: "" }, { cursor: "x".repeat(601) }, { cursor: 4 }, { limit: 5 }, "x", null]) {
+			expect(aliasCleanupBodySchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+		}
+	});
+
+	it("each kind of answer reads, and an odd one does not", () => {
+		const group = {
+			id: "g1",
+			keepId: "alias-1",
+			name: "Cobweb",
+			aliasIds: ["alias-1", "alias-2"],
+			bankNames: [],
+		};
+		const answers = [
+			{ kind: "proposal", groups: [group], dropped: 0, looked: 4, remaining: 0 },
+			{ kind: "proposal", groups: [], dropped: 2, looked: 120, remaining: 9, next: "cursor" },
+			{ kind: "resting", text: "Resting.", back: "2026-12-04T00:00:00.000Z" },
+			{ kind: "unavailable", text: "No model." },
+			{ kind: "junk", text: "No." },
+		];
+		for (const answer of answers) expect(aliasCleanupResultSchema.safeParse(answer).success).toBe(true);
+		for (const odd of [
+			{ kind: "proposal", groups: [{ ...group, name: "" }], dropped: 0, looked: 1, remaining: 0 },
+			{ kind: "proposal", groups: [group], dropped: -1, looked: 1, remaining: 0 },
+			{
+				kind: "proposal",
+				groups: Array.from({ length: 31 }, () => group),
+				dropped: 0,
+				looked: 1,
+				remaining: 0,
+			},
+			{ kind: "resting", text: "Resting." },
+			{ kind: "maybe" },
+		]) {
+			expect(aliasCleanupResultSchema.safeParse(odd).success, JSON.stringify(odd)).toBe(false);
+		}
 	});
 });

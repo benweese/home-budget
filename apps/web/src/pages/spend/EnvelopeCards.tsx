@@ -7,15 +7,18 @@ import { envelopeChargesPath } from "../../paths.ts";
 import { ENVELOPES_WIDE, useMatchMedia } from "../../use-match-media.ts";
 
 /**
- * One envelope as a sentence in reading order: "Groceries, $127.60 left of $245.00". Its name is a link to the envelope's
+ * One envelope as a sentence in reading order: "Groceries, $127.60 left of $245.00". A weekly envelope closed for the week reads
+ * "Shopping, Closed this week, $12.00 spent" with a padlock: it holds nothing back, so no "left" is promised (MR-184). Its name is a link to the envelope's
  * charges; the link's box is stretched over the whole card (CSS), so the card is the target.
  */
 function Card({ card, asOf }: { card: EnvelopeCard; asOf: string | undefined }) {
 	const over = card.status === "over";
 	const unset = card.status === "not set up";
+	// Closed for the week (MR-184), and not over: a padlock beside the words "Closed this week" (never only a colour).
+	const closed = card.status === "closed";
 	return (
 		<li
-			class={`spend-envelope${card.dimmed ? " spend-envelope--dimmed" : ""}${over ? " spend-envelope--over" : ""}`}
+			class={`spend-envelope${card.dimmed ? " spend-envelope--dimmed" : ""}${over ? " spend-envelope--over" : ""}${closed ? " spend-envelope--closed" : ""}`}
 		>
 			<p>
 				<span class="spend-envelope-name">
@@ -28,6 +31,7 @@ function Card({ card, asOf }: { card: EnvelopeCard; asOf: string | undefined }) 
 				{card.private && card.name !== "Private" && <span class="spend-tag">Private</span>}
 				<span class={`spend-envelope-big hb-amount${over ? " spend-over" : ""}`}>
 					{over && <Icon name="alert" />}
+					{closed && <Icon name="lock" />}
 					{over && <span class="visually-hidden">Over budget, </span>}
 					<MoneyParts parts={card.bigParts} />
 				</span>{" "}

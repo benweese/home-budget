@@ -1,5 +1,17 @@
-import { NOTHING_LEFT_TO_REOPEN, parseIsoDate, weeklyWords } from "@home-budget/core";
-import { ENVELOPE_GONE_WORDS, ENVELOPE_STALE_WORDS, envelopesSnapshotSchema } from "@home-budget/core/wire";
+import {
+	NOTHING_LEFT_TO_REOPEN,
+	addDays,
+	envelopeWeek,
+	parseIsoDate,
+	WEEKLY_LOCKED,
+	type IsoDate,
+} from "@home-budget/core";
+import {
+	ENVELOPE_GONE_WORDS,
+	ENVELOPE_STALE_WORDS,
+	WEEK_ROLLED_WORDS,
+	envelopesSnapshotSchema,
+} from "@home-budget/core/wire";
 import { envelopesSnapshot } from "@home-budget/mocks";
 import { describe, expect, it } from "vitest";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
@@ -12,6 +24,10 @@ const day = parseIsoDate;
 
 const as = (who: "admin" | "member", envelopes?: "list" | "empty") =>
 	createMockDataSource({ as: who, ...(envelopes === undefined ? {} : { envelopes }) });
+
+/** The first day of the week the page is showing: what a press for the week names. */
+const weekOf = async (source: ReturnType<typeof as>): Promise<IsoDate> =>
+	envelopeWeek((await source.envelopesEditorSnapshot()).today).start;
 
 const NEW = {
 	name: "Spring picnic",
@@ -232,7 +248,7 @@ describe("a Member changes envelopes like the Admin (MR-132)", () => {
 	it("a weekly envelope is blocked in words that say only the Admin changes its amount", async () => {
 		const source = as("member");
 		const weekly = await idOf(source, "groceries");
-		const words = weeklyWords("member");
+		const words = WEEKLY_LOCKED;
 		expect(
 			await source.saveEnvelope({ ...NEW, id: weekly.id, version: weekly.version, tag: "groceries" }),
 		).toEqual({ kind: "blocked", message: words });
@@ -427,6 +443,139 @@ describe("closing and reopening", () => {
 			kind: "blocked",
 			message: NOTHING_LEFT_TO_REOPEN,
 		});
+	});
+});
+
+describe("a weekly envelope closed for the week (MR-184, MR-185)", () => {
+	it("the Admin closes Shopping for this week and reopens it; the row keeps its figures and the version moves", async () => {
+		const source = as("admin");
+		const before = await idOf(source, "shopping");
+		expect(before).not.toHaveProperty("closedThisWeek");
+		expect(
+			await source.closeEnvelopeWeek(before.id, {
+				requestId: "request-0100",
+				version: before.version,
+				weekStart: await weekOf(source),
+			}),
+		).toEqual({ kind: "closed" });
+		const closed = await idOf(source, "shopping");
+		expect(closed).toMatchObject({
+			closedThisWeek: true,
+			version: before.version + 1,
+			leftCents: before.leftCents,
+		});
+		expect(envelopesSnapshotSchema.safeParse(await source.envelopesEditorSnapshot()).success).toBe(true);
+		expect(
+			await source.reopenEnvelopeWeek(before.id, {
+				requestId: "request-0101",
+				version: closed.version,
+				weekStart: await weekOf(source),
+			}),
+		).toEqual({ kind: "reopened" });
+		expect(await idOf(source, "shopping")).not.toHaveProperty("closedThisWeek");
+		expect(source.envelopeAudit()).toEqual(["gomez: close-week shopping", "gomez: reopen-week shopping"]);
+	});
+
+	it("a Member sees it closed but both calls reject 403 with the Worker's words, before anything is looked at", async () => {
+		const member = as("member");
+		const shopping = await idOf(member, "shopping");
+		const weekStart = await weekOf(member);
+		for (const run of [
+			() => member.closeEnvelopeWeek(shopping.id, { requestId: "request-0102", version: 0, weekStart }),
+			() => member.reopenEnvelopeWeek(shopping.id, { requestId: "request-0103", version: 0, weekStart }),
+		]) {
+			await expect(run()).rejects.toMatchObject({ status: 403 });
+		}
+	});
+
+	it("a repeat answers the same and writes once; the id for something else is a 409", async () => {
+		const source = as("admin");
+		const body = { requestId: "request-0104", version: 0, weekStart: await weekOf(source) };
+		expect(await source.closeEnvelopeWeek("eatingout", body)).toEqual({ kind: "closed" });
+		expect(await source.closeEnvelopeWeek("eatingout", body)).toEqual({ kind: "closed" });
+		expect(source.envelopeAudit()).toEqual(["gomez: close-week eatingout"]);
+		await expect(source.reopenEnvelopeWeek("eatingout", body)).rejects.toMatchObject({ status: 409 });
+	});
+
+	it("says in words when the week is already closed, not closed, stale, gone or not a weekly envelope", async () => {
+		const source = as("admin");
+		await source.closeEnvelopeWeek("groceries", {
+			requestId: "request-0105",
+			version: 0,
+			weekStart: await weekOf(source),
+		});
+		expect(
+			await source.closeEnvelopeWeek("groceries", {
+				requestId: "request-0106",
+				version: 1,
+				weekStart: await weekOf(source),
+			}),
+		).toMatchObject({
+			kind: "blocked",
+			message: "It is already closed for this week. The list has been read again.",
+		});
+		expect(
+			await source.closeEnvelopeWeek("groceries", {
+				requestId: "request-0107",
+				version: 0,
+				weekStart: await weekOf(source),
+			}),
+		).toMatchObject({
+			kind: "stale",
+		});
+		expect(
+			await source.reopenEnvelopeWeek("shopping", {
+				requestId: "request-0108",
+				version: 0,
+				weekStart: await weekOf(source),
+			}),
+		).toMatchObject({
+			kind: "blocked",
+			message: "It isn't closed this week. The list has been read again.",
+		});
+		expect(
+			await source.closeEnvelopeWeek("reunion", {
+				requestId: "request-0109",
+				version: 0,
+				weekStart: await weekOf(source),
+			}),
+		).toMatchObject({
+			kind: "blocked",
+		});
+		expect(
+			await source.closeEnvelopeWeek("nothing", {
+				requestId: "request-0110",
+				version: 0,
+				weekStart: await weekOf(source),
+			}),
+		).toEqual({
+			kind: "gone",
+			message: ENVELOPE_GONE_WORDS,
+		});
+	});
+
+	it("answers stale, and writes nothing, when the week the page showed is over (the week rolled over)", async () => {
+		const source = as("admin");
+		const shopping = await idOf(source, "shopping");
+		const thisWeek = await weekOf(source);
+		const lastWeek = addDays(thisWeek, -7);
+		const nextWeek = addDays(thisWeek, 7);
+		for (const weekStart of [lastWeek, nextWeek]) {
+			for (const action of ["closeEnvelopeWeek", "reopenEnvelopeWeek"] as const) {
+				expect(
+					await source[action](shopping.id, {
+						requestId: `request-${weekStart}`,
+						version: shopping.version,
+						weekStart,
+					}),
+				).toEqual({
+					kind: "stale",
+					message: WEEK_ROLLED_WORDS,
+				});
+			}
+		}
+		expect(source.envelopeAudit()).toEqual([]);
+		expect(await idOf(source, "shopping")).toEqual(shopping);
 	});
 });
 

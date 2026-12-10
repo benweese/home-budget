@@ -24,6 +24,7 @@ import {
 	type FundMoneyKind,
 } from "./fund.ts";
 import { isIsoDate, type IsoDate } from "./dates.ts";
+import { weeklyLaterSchema } from "./weekly-amount-wire.ts";
 
 // See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
 z.config({ jitless: true });
@@ -61,6 +62,8 @@ const recordSchema: z.ZodType<EnvelopeRecord> = z.object({
 	madeBy: z.string(),
 	version: z.number().int().min(0),
 	fund: nullable(fundFactsSchema),
+	closedThisWeek: opt(z.literal(true)),
+	later: opt(weeklyLaterSchema),
 });
 
 const takenSchema: z.ZodType<TakenTag> = z.object({
@@ -109,6 +112,23 @@ export interface EnvelopeChangeBody {
 
 export const envelopeChangeBodySchema: z.ZodType<EnvelopeChangeBody> = z
 	.object({ requestId: z.string().min(1).max(100), version: z.number().int().min(0) })
+	.strict();
+
+/**
+ * Closing or reopening a weekly envelope for a week (MR-184): the press's id, the version the page was showing, and the week it was
+ * showing (the first day of the week holding the page's "today"). The Worker answers `stale` when that is no longer the current
+ * week, so a page left open across the Monday-to-Tuesday midnight can't close or reopen the new week by pressing for the old one.
+ */
+export interface WeekChangeBody extends EnvelopeChangeBody {
+	readonly weekStart: IsoDate;
+}
+
+export const weekChangeBodySchema: z.ZodType<WeekChangeBody> = z
+	.object({
+		requestId: z.string().min(1).max(100),
+		version: z.number().int().min(0),
+		weekStart: isoDateSchema,
+	})
 	.strict();
 
 const FIELDS = [
@@ -166,6 +186,10 @@ export const envelopeChangeResultSchema: z.ZodType<EnvelopeChangeResult> = z.uni
 export const ENVELOPE_GONE_WORDS = "That envelope is already gone. The list has been read again.";
 export const ENVELOPE_STALE_WORDS =
 	"That envelope changed since you opened it. The list has been read again.";
+
+/** What a week press says when the week the page showed is over (MR-184): nothing was changed. */
+export const WEEK_ROLLED_WORDS =
+	"A new week has started since you opened this page, so nothing was changed. The list has been read again.";
 
 /** The words shared by the Worker and the mock for an envelope that is archived (MR-136): closed, and its closing week has passed. */
 export const ENVELOPE_ARCHIVED_WORDS =

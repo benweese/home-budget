@@ -12,11 +12,11 @@ import {
 	envelopesSnapshotOf,
 	formFromRecord,
 	parseIsoDate,
+	WEEKLY_LOCKED,
 	type EnvelopeFacts,
 	type EnvelopeFormInput,
 	type EnvelopesSnapshot,
 	type EnvelopeViewer,
-	WEEKLY_LOCKED_MEMBER,
 } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
 import type { MoneyForm } from "./pages/envelopes/envelopes-controller.ts";
@@ -61,6 +61,24 @@ const WEEKLY: EnvelopeFacts[] = [
 		version: 0,
 	},
 ];
+/** Shopping closed for this week (MR-184): the row says so and has Reopen. */
+const SHOPPING_CLOSED: EnvelopeFacts = {
+	id: "shopping",
+	name: "Shopping",
+	tag: "shopping",
+	kind: "budget",
+	cadence: "weekly",
+	amountCents: 9_000,
+	spentCents: 1_200,
+	leftCents: 7_800,
+	private: false,
+	createdBy: "alex",
+	builtIn: true,
+	version: 2,
+	closedThisWeek: true,
+};
+const SHOPPING_OPEN: EnvelopeFacts = { ...SHOPPING_CLOSED, version: 1, closedThisWeek: undefined };
+
 const REUNION = facts({ id: "reunion", name: "Family reunion", tag: "reunion" });
 const GIFT = facts({
 	id: "gift",
@@ -169,7 +187,7 @@ const PAST = facts({
 });
 
 /** What `viewer` may read of `list`: Sam (a member) doesn't see Alex's (the admin's) private envelope; the admin sees every one. */
-function snapshotOf(list: readonly EnvelopeFacts[], viewer = "alex"): EnvelopesSnapshot {
+export function snapshotOf(list: readonly EnvelopeFacts[], viewer = "alex"): EnvelopesSnapshot {
 	const hidden = list.filter((f) => f.private && f.createdBy !== viewer).map((f) => f.id);
 	return envelopesSnapshotOf(
 		{
@@ -198,9 +216,11 @@ const HER_VIEW = snapshotOf([...WEEKLY, REUNION, GIFT, SECRET, HERS], "sam");
 const EMPTY = snapshotOf(WEEKLY);
 const EMPTY_HERS = snapshotOf(WEEKLY, "sam");
 const MIXED = snapshotOf([...WEEKLY, REUNION, OVERSPENT, OVER, LATER, PAST, OLD, SPENT_OLD]);
+const WEEK_CLOSED = snapshotOf([...WEEKLY, SHOPPING_CLOSED, REUNION]);
+const WEEK_OPEN = snapshotOf([...WEEKLY, SHOPPING_OPEN, REUNION]);
 const FUNDS = snapshotOf([...WEEKLY, GIFT, POTLUCK, SHORT_FUND]);
 
-const UI: EnvelopesUi = {
+export const UI: EnvelopesUi = {
 	role: "admin",
 	editing: undefined,
 	form: undefined,
@@ -233,15 +253,16 @@ const UI: EnvelopesUi = {
 	onCancelClose: () => {},
 	onClose: () => {},
 	onReopen: () => {},
+	onWeek: () => {},
 	onRefresh: () => {},
 };
-const FOCUS = { id: "status", seq: 0 } as const;
+export const FOCUS = { id: "status", seq: 0 } as const;
 
 /**
  * The page in one state: `snapshot` is the list, `ui` what is typed and said, `layout` the compact list (a phone) or the table with
  * the form beside it (from 56rem), `viewer` who looks (both change custom and fund envelopes; the words differ a little).
  */
-function view(
+export function view(
 	snapshot: EnvelopesSnapshot,
 	ui: Partial<EnvelopesUi> = {},
 	layout: "list" | "table" = "list",
@@ -371,7 +392,7 @@ const envelopeEditorStatesRaw = (): readonly (readonly [string, ComponentChildre
 		"A Member's press on a weekly envelope, answered in words",
 		view(
 			THEIRS,
-			{ notice: { kind: "gone", title: W.blockedTitle, lines: [WEEKLY_LOCKED_MEMBER] } },
+			{ notice: { kind: "gone", title: W.blockedTitle, lines: [WEEKLY_LOCKED] } },
 			"list",
 			"member",
 		),
@@ -392,6 +413,36 @@ const envelopeEditorStatesRaw = (): readonly (readonly [string, ComponentChildre
 		),
 	],
 	["Every kind of status", view(MIXED)],
+	["A weekly envelope: Close this week on each row", view(WEEK_OPEN)],
+	["A weekly envelope closed for the week: its status in words and Reopen", view(WEEK_CLOSED)],
+	["A weekly envelope closed for the week, as a table (from 56rem)", view(WEEK_CLOSED, {}, "table")],
+	[
+		"A weekly envelope closed for the week, a Member's view: the words and no button",
+		view(WEEK_CLOSED, {}, "list", "member"),
+	],
+	[
+		"Closing a weekly envelope for the week, on its way",
+		view(WEEK_OPEN, {
+			changing: "shopping",
+			notice: { kind: "working", title: W.closingWeek, lines: [] },
+		}),
+	],
+	[
+		"A weekly envelope closed for the week, said after the press",
+		view(WEEK_CLOSED, {
+			notice: {
+				kind: "closed",
+				title: W.weekClosed("Shopping"),
+				lines: [W.weekClosedBody("Dec 8, 2026")],
+			},
+		}),
+	],
+	[
+		"A weekly envelope reopened, said after the press",
+		view(WEEK_OPEN, {
+			notice: { kind: "closed", title: W.weekReopened("Shopping"), lines: [W.weekReopenedBody] },
+		}),
+	],
 	["No custom or fund envelopes yet", view(EMPTY)],
 	["Funds: the tally, and what to settle", view(FUNDS)],
 	["The add form, nothing typed yet", adding({})],
@@ -555,7 +606,7 @@ const envelopeEditorStatesRaw = (): readonly (readonly [string, ComponentChildre
 			notice: {
 				kind: "gone",
 				title: W.blockedTitle,
-				lines: ["The weekly envelopes can't be closed or renamed. Their amounts aren't changed here."],
+				lines: [WEEKLY_LOCKED],
 			},
 		}),
 	],

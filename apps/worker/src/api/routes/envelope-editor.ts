@@ -25,7 +25,7 @@ import {
 	isEnvelopeLocked,
 	newTypedEntry,
 	reopenCheck,
-	weeklyWords,
+	WEEKLY_LOCKED,
 	type EnvelopeRecord,
 } from "@home-budget/core";
 import {
@@ -95,13 +95,7 @@ async function readState(db: Db, clock: Clock, viewer: Viewer) {
 	const [household, versions] = await Promise.all([loadHousehold(db), loadEnvelopeVersions(db)]);
 	const privacy = envelopesPrivacy(household, viewer);
 	const snapshot = envelopesSnapshotFrom(household, versions, clock, viewer);
-	return {
-		household,
-		versions,
-		privacy,
-		snapshot,
-		role: viewer.role === "admin" ? "admin" : "member",
-	} as const;
+	return { household, versions, privacy, snapshot };
 }
 
 type State = Awaited<ReturnType<typeof readState>>;
@@ -125,7 +119,7 @@ function target(
 	if (isArchived(raw, clock.today)) return { kind: "blocked", message: ENVELOPE_ARCHIVED_WORDS };
 	const record = state.snapshot.envelopes.find((e) => e.id === id);
 	if (record === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
-	if (isEnvelopeLocked(record)) return { kind: "blocked", message: weeklyWords(state.role) };
+	if (isEnvelopeLocked(record)) return { kind: "blocked", message: WEEKLY_LOCKED };
 	if (version !== undefined && (state.versions.get(id) ?? 0) !== version) {
 		return { kind: "stale", message: ENVELOPE_STALE_WORDS };
 	}
@@ -243,7 +237,7 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 
 		const before = fieldsOfEnvelope(state.household, current.id);
 		if (before === undefined) {
-			const answer: EnvelopeSaveResult = { kind: "blocked", message: weeklyWords(state.role) };
+			const answer: EnvelopeSaveResult = { kind: "blocked", message: WEEKLY_LOCKED };
 			return c.json(answer);
 		}
 		const saved: EnvelopeSaveResult = { kind: "saved", id: current.id };

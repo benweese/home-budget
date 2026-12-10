@@ -17,12 +17,22 @@ import { ALIAS_MAX_MATCH_ALL, ALIAS_MAX_MERCHANT, ALIAS_MAX_NOTES } from "./alia
 import type { AliasName } from "./aliases-names.ts";
 import { ALIAS_APPLY_CAP } from "./aliases-apply.ts";
 import type { AliasMergeField, AliasMergeRequest } from "./aliases-merge.ts";
+import { isIsoDate, type IsoDate } from "./dates.ts";
+import {
+	VARY_MONTHS,
+	VARY_SAMPLE,
+	type VaryAmount,
+	type VaryMonth,
+	type VaryingStore,
+} from "./varying-spend.ts";
 import { MOVEMENT_KINDS, type BankLineWords, type MovementKind, type MovementRow } from "./matching.ts";
 
 // See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
 z.config({ jitless: true });
 
 const opt = z.exactOptional;
+
+const isoDateSchema: z.ZodType<IsoDate> = z.string().refine(isIsoDate, { error: "Not a YYYY-MM-DD day." });
 
 const choiceSchema: z.ZodType<AliasChoice> = z.object({ value: z.string(), label: z.string() });
 
@@ -34,6 +44,31 @@ const aliasRecordSchema: z.ZodType<AliasRecord> = z.object({
 	owner: opt(z.string()),
 	cardPayment: opt(z.boolean()),
 	notes: z.string(),
+});
+
+const centsOut = z.number().int().min(0);
+const varyAmountSchema: z.ZodType<VaryAmount> = z.object({
+	entryId: z.string(),
+	date: isoDateSchema,
+	cents: centsOut,
+	daysAgo: z.number().int().min(0),
+});
+const varyMonthSchema: z.ZodType<VaryMonth> = z.object({
+	month: z.string().regex(/^\d{4}-\d{2}$/),
+	label: z.string(),
+	totalCents: centsOut,
+	count: z.number().int().min(0),
+});
+export const varyingStoreSchema: z.ZodType<VaryingStore> = z.object({
+	aliasId: z.string(),
+	merchant: z.string(),
+	count: z.number().int().min(0),
+	recent: z.array(varyAmountSchema).max(VARY_SAMPLE),
+	typicalCents: centsOut.nullable(),
+	lowestCents: centsOut,
+	highestCents: centsOut,
+	lastVsTypicalCents: z.number().int().nullable(),
+	months: z.array(varyMonthSchema).max(VARY_MONTHS),
 });
 
 const movementKindSchema = z.custom<MovementKind>((value) => MOVEMENT_KINDS.some((kind) => kind === value), {
@@ -64,6 +99,7 @@ export const aliasesSnapshotSchema: z.ZodType<AliasesSnapshot> = z.object({
 	movements: z.array(movementRowSchema),
 	words: bankLineWordsSchema,
 	lines: z.array(sampleLineSchema),
+	varying: opt(z.array(varyingStoreSchema)),
 });
 
 /**

@@ -40,8 +40,8 @@ describe("the route table lists every route, and only real ones", () => {
 				action,
 			).toBe(true);
 		}
-		// The things the plan names that are still stubs, each with a guarded write path too (aliases is built: see aliases.test.ts; so are Cards, Settings and Recurring: see cards.test.ts, settings.test.ts and recurring.test.ts).
-		for (const action of ["simplefin", "unlock", "weeklyAmounts"] as const) {
+		// The things the plan names that are still stubs, each with a guarded write path too (aliases is built: see aliases.test.ts; so is the weekly amount write: see weekly-amount.test.ts; so are Cards, Settings and Recurring: see cards.test.ts, settings.test.ts and recurring.test.ts).
+		for (const action of ["simplefin", "unlock"] as const) {
 			expect(
 				adminRoutes.some((r) => r.action === action && r.stub === true),
 				action,
@@ -115,7 +115,7 @@ describe("the refusals the plan names, one by one", () => {
 			expect(answer.status, path).toBe(403);
 			expect(answer.message).toBe("Only an Admin can correct what a fund has left, or undo a correction.");
 		}
-		// Everything else about envelopes is still the Admin's: the weekly amounts' read and write.
+		// Everything else about envelopes is still the Admin's: the weekly amounts' read and write, and closing a weekly envelope for the week.
 		const others = API_ROUTES.filter(
 			(r) => r.path.startsWith("/api/envelope") && !r.path.startsWith("/api/envelope-editor"),
 		);
@@ -123,6 +123,8 @@ describe("the refusals the plan names, one by one", () => {
 			"GET /api/envelopes any",
 			"GET /api/envelopes/:id/weekly-amounts admin",
 			"POST /api/envelope-moves any",
+			"POST /api/envelopes/:id/close-week admin",
+			"POST /api/envelopes/:id/reopen-week admin",
 			"PUT /api/envelopes/:id/weekly-amounts admin",
 		]);
 	});
@@ -154,6 +156,8 @@ describe("the refusals the plan names, one by one", () => {
 	test("weekly envelope amounts", async () => {
 		expect((await member("GET", "/api/envelopes/groceries/weekly-amounts")).status).toBe(403);
 		expect((await member("PUT", "/api/envelopes/groceries/weekly-amounts")).status).toBe(403);
+		expect((await member("POST", "/api/envelopes/groceries/close-week")).status).toBe(403);
+		expect((await member("POST", "/api/envelopes/groceries/reopen-week")).status).toBe(403);
 	});
 });
 
@@ -172,6 +176,8 @@ describe("an Admin passes the same routes", () => {
 		const takesNoBody =
 			isTick ||
 			route.path === "/api/reconcile/pull" ||
+			// Its body is only an optional cursor: with none it is the first batch (no model is bound in this test: "unavailable").
+			route.path === "/api/aliases/cleanup-proposal" ||
 			(route.method === "DELETE" && route.path === "/api/simplefin");
 		expect(res.status).toBe(route.stub === true ? 501 : route.method === "GET" || takesNoBody ? 200 : 400);
 		if (route.stub === true) {
