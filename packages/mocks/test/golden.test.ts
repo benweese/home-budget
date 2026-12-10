@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	addDays,
+	DEFAULT_TAX_PLACE_ID,
 	partnerAdd,
 	partnerCheck,
 	priceWithTax,
@@ -514,7 +515,7 @@ describe("Spend check", () => {
 		"MR-182",
 		"$40.00 at 7.25% is $2.90 tax; half a cent rounds up; the envelope and Add it use the total",
 		() => {
-			expect(settings.salesTaxPlace).toBe("lincoln-ne");
+			expect(settings.salesTaxPlace).toBe(DEFAULT_TAX_PLACE_ID);
 			expect([4_000, 1_250, 1_000, 1, 12_000].map((c) => salesTaxCents(c, 725))).toEqual([
 				290, 91, 73, 0, 870,
 			]);
@@ -527,8 +528,8 @@ describe("Spend check", () => {
 			});
 			// The same $40.00 at each place of the tax places table, and where groceries are taxed.
 			expect(TAX_PLACES.map((p) => [p.id, salesTaxCents(4_000, p.rateBp), p.groceriesTaxed])).toEqual([
-				["omaha-ne", 280, false],
 				["lincoln-ne", 290, false],
+				["omaha-ne", 280, false],
 				["sioux-falls-sd", 248, true],
 				["council-bluffs-ia", 280, false],
 			]);

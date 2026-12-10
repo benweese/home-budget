@@ -155,7 +155,7 @@ describe("parseToolCall", () => {
 
 	it("tells the model the place ids it may pick", () => {
 		const spec = BOB_TOOLS.find((t) => t.name === "can_i_spend");
-		expect(spec?.args).toContain("omaha-ne, lincoln-ne, sioux-falls-sd, council-bluffs-ia");
+		expect(spec?.args).toContain("lincoln-ne, omaha-ne, sioux-falls-sd, council-bluffs-ia");
 	});
 
 	it("is tolerant of code fences, a thinking block and a sentence around the object", () => {

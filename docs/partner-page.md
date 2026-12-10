@@ -30,14 +30,14 @@ Fill in the form and press **Check**. Check saves nothing.
 | **What is it?**                | A few words, so you know what it was later. Add it needs this.                                                                                                                                                                               |
 | **When?**                      | **Today**, or **Pick a day** for another one. A picked day can be up to 28 days back or 120 ahead.                                                                                                                                           |
 | **Which envelope?**            | The envelope it comes out of, or none.                                                                                                                                                                                                       |
-| **Where are you buying this?** | The place whose sales tax is added: it starts on the household's default place; Omaha, Lincoln, Sioux Falls and Council Bluffs are on the list.                                                                                              |
+| **Where are you buying this?** | The place whose sales tax is added: it starts on the household's default place; Lincoln, Omaha, Sioux Falls and Council Bluffs are on the list.                                                                                              |
 | **No sales tax on this**       | A box, unticked. Tick it for something with no sales tax. Where the state exempts groceries it says "for example groceries"; where it taxes them (South Dakota) it says so and asks you to tick it only for things that really are tax free. |
 
 If something can't be checked, "Can't check that yet" says what, in words, and focus moves to the field to fix.
 
 ### Sales tax
 
-The household's default place is a Setting (**Sales tax place**, in Money; if it has no value the app uses the first place on the list, Omaha; a household that buys mostly elsewhere sets it once).
+The household's default place is a Setting (**Sales tax place**, in Money; if it has no value the app uses the first place on the list).
 The "Where are you buying this?" list starts there and changes the rate used for this one check; it goes back to the default for the next
 purchase. The amount you type is the price: the check runs on the price **plus the tax**, and Add it writes that total. The answer
 starts with the three numbers, **Price**, **Sales tax (place and rate)**, like "Sales tax (Omaha, NE 7%)", and **Total**. Tick **No sales

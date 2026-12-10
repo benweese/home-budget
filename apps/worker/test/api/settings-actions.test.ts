@@ -1,7 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, test, vi } from "vitest";
 import {
-	DEFAULT_TAX_PLACE_ID,
 	parseIsoDate,
 	SETTING_STALE_WORDS,
 	SETTING_STARTED_WORDS,
@@ -636,16 +635,14 @@ describe("the sales tax place (MR-182) is a choice from the places and is kept a
 		const day = "2027-06-01";
 		expect((await save("sales_tax_place", "omaha-ne", day)).kind).toBe("saved");
 		expect((await settingRows("sales_tax_place")).map((r) => [r["effective_from"], r["value"]])).toEqual([
-			["2026-01-01", "lincoln-ne"],
 			[day, "omaha-ne"],
 		]);
 		const rows = await settingRowsWhere();
 		expect(householdSettings(rows, parseIsoDate("2027-05-31")).salesTaxPlace).toBe("lincoln-ne");
 		expect(householdSettings(rows, parseIsoDate(day)).salesTaxPlace).toBe("omaha-ne");
 		expect((await turnOff("sales_tax_place", "2027-07-01")).kind).toBe("saved");
-		// A turned-off (blank) row is the app's own default place, not the seeded household's earlier row.
 		expect(householdSettings(await settingRowsWhere(), parseIsoDate("2027-07-01")).salesTaxPlace).toBe(
-			DEFAULT_TAX_PLACE_ID,
+			"lincoln-ne",
 		);
 	});
 

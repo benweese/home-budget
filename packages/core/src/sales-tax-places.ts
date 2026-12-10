@@ -23,7 +23,7 @@ export interface TaxPiece {
 export interface TaxPlace {
 	/** Stable key, kept in the Settings row and on the wire: lower case letters and dashes. */
 	readonly id: string;
-	/** What people see: "Omaha, NE". */
+	/** What people see: "Lincoln, NE". */
 	readonly label: string;
 	/** The name of the city, as it is said in a question ("Sioux Falls"). */
 	readonly city: string;
@@ -58,24 +58,6 @@ const IOWA_STATE_BP = 600;
 
 export const TAX_PLACES: readonly TaxPlace[] = [
 	{
-		id: "omaha-ne",
-		label: "Omaha, NE",
-		city: "Omaha",
-		stateCode: "NE",
-		state: "Nebraska",
-		rateBp: 700,
-		pieces: [
-			{ name: "Nebraska state", rateBp: NEBRASKA_STATE_BP },
-			{ name: "Omaha city", rateBp: 150 },
-		],
-		groceriesTaxed: false,
-		aliases: [],
-		source:
-			"Nebraska Department of Revenue sales and use tax rate table (state 5.5%, Omaha city 1.5%, plain retail: the restaurant tax is not here). Groceries: Nebraska exempts food for home consumption. Confirmed via secondary sources, check the official table.",
-		asOf: CHECKED,
-		watch: "A few districts inside Omaha's mail area have another rate; the table is for the city itself.",
-	},
-	{
 		id: "lincoln-ne",
 		label: "Lincoln, NE",
 		city: "Lincoln",
@@ -92,6 +74,24 @@ export const TAX_PLACES: readonly TaxPlace[] = [
 			"Nebraska Department of Revenue sales and use tax rate table (state 5.5%, city rate by city ordinance; the city's renewal was approved in April 2025 and runs to 2033). Groceries: Nebraska exempts food for home consumption. Confirmed via secondary sources, check the official table.",
 		asOf: CHECKED,
 		watch: "",
+	},
+	{
+		id: "omaha-ne",
+		label: "Omaha, NE",
+		city: "Omaha",
+		stateCode: "NE",
+		state: "Nebraska",
+		rateBp: 700,
+		pieces: [
+			{ name: "Nebraska state", rateBp: NEBRASKA_STATE_BP },
+			{ name: "Omaha city", rateBp: 150 },
+		],
+		groceriesTaxed: false,
+		aliases: [],
+		source:
+			"Nebraska Department of Revenue sales and use tax rate table (state 5.5%, Omaha city 1.5%, plain retail: the restaurant tax is not here). Groceries: Nebraska exempts food for home consumption. Confirmed via secondary sources, check the official table.",
+		asOf: CHECKED,
+		watch: "A few districts inside Omaha's mail area have another rate; the table is for the city itself.",
 	},
 	{
 		id: "sioux-falls-sd",
@@ -133,7 +133,7 @@ export const TAX_PLACES: readonly TaxPlace[] = [
 ];
 
 /** The place a household has until it picks one, and the Can I spend page starts on: the first row. */
-export const DEFAULT_TAX_PLACE_ID = "omaha-ne";
+export const DEFAULT_TAX_PLACE_ID = "lincoln-ne";
 
 /** The Settings value (and the page's choice) for a household that adds no sales tax at all. */
 export const NO_TAX_PLACE_ID = "none";

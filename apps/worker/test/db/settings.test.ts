@@ -151,7 +151,7 @@ describe("householdSettings, read from the seeded database", () => {
 			reconcileMode: "dry-run",
 			rollCapDays: 3,
 			sanityCapCents: 10_000_000,
-			salesTaxPlace: mockSettings.salesTaxPlace,
+			salesTaxPlace: DEFAULT_TAX_PLACE_ID,
 			adminSmsLink: `sms:${mockSettings.adminPhone}?&body=`,
 			tagAliases: mockSettings.tagAliases,
 			settingsProblems: [],
@@ -174,13 +174,12 @@ describe("householdSettings, read from the seeded database", () => {
 	});
 
 	test("the sales tax place (MR-182): no row, a blank row, a place and an explicit none are different things", async () => {
-		// The seeded household has a place of its own; "no row" is the table without it.
-		const all = (await db.select().from(t.settings)).filter((r) => r.key !== "sales_tax_place");
+		const all = await db.select().from(t.settings);
 		const place = (value: string, on = "2026-12-03") =>
 			householdSettings([...all, row("sales_tax_place", on, value)], demoToday);
 		// No row, or a turned-off (blank) one: the app's default place, and nothing to report.
-		expect(householdSettings(all, demoToday).salesTaxPlace).toBe(DEFAULT_TAX_PLACE_ID);
-		expect(place("").salesTaxPlace).toBe(DEFAULT_TAX_PLACE_ID);
+		expect(householdSettings(all, demoToday).salesTaxPlace).toBe("lincoln-ne");
+		expect(place("").salesTaxPlace).toBe("lincoln-ne");
 		expect(place("").settingsProblems).toEqual([]);
 		for (const id of ["lincoln-ne", "omaha-ne", "sioux-falls-sd", "council-bluffs-ia"]) {
 			expect(place(id).salesTaxPlace).toBe(id);
@@ -189,17 +188,16 @@ describe("householdSettings, read from the seeded database", () => {
 		expect(place("none").salesTaxPlace).toBe("none");
 		expect(place("none").settingsProblems).toEqual([]);
 		// It is effective-dated like every Setting: a row that starts later changes nothing yet.
-		expect(place("sioux-falls-sd", "2027-01-01").salesTaxPlace).toBe(DEFAULT_TAX_PLACE_ID);
+		expect(place("omaha-ne", "2027-01-01").salesTaxPlace).toBe("lincoln-ne");
 	});
 
 	test("a sales tax place that is none of the places uses the default and says so in plain words, never the value", async () => {
-		// The seeded household has a place of its own; "no row" is the table without it.
-		const all = (await db.select().from(t.settings)).filter((r) => r.key !== "sales_tax_place");
-		for (const value of ["seven", "725", "Lincoln, NE", "atlantis", "NONE"]) {
+		const all = await db.select().from(t.settings);
+		for (const value of ["seven", "725", "Omaha, NE", "atlantis", "NONE"]) {
 			const read = householdSettings([...all, row("sales_tax_place", "2026-12-03", value)], demoToday);
-			expect(read.salesTaxPlace).toBe(DEFAULT_TAX_PLACE_ID);
+			expect(read.salesTaxPlace).toBe("lincoln-ne");
 			expect(read.settingsProblems).toEqual([
-				"The sales tax place in Settings isn't one of the places, so the checks use Omaha, NE.",
+				"The sales tax place in Settings isn't one of the places, so the checks use Lincoln, NE.",
 			]);
 			expect(JSON.stringify(read.settingsProblems)).not.toContain(value);
 		}

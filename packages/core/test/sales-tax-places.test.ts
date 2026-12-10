@@ -31,18 +31,18 @@ const place = (id: string): TaxPlace => {
 describe("the table of tax places", () => {
 	it("is exactly these places, in this order, the default first", () => {
 		expect(TAX_PLACES.map((p) => p.id)).toEqual([
-			"omaha-ne",
 			"lincoln-ne",
+			"omaha-ne",
 			"sioux-falls-sd",
 			"council-bluffs-ia",
 		]);
 		expect(TAX_PLACES.map((p) => p.label)).toEqual([
-			"Omaha, NE",
 			"Lincoln, NE",
+			"Omaha, NE",
 			"Sioux Falls, SD",
 			"Council Bluffs, IA",
 		]);
-		expect(DEFAULT_TAX_PLACE_ID).toBe("omaha-ne");
+		expect(DEFAULT_TAX_PLACE_ID).toBe("lincoln-ne");
 		expect(DEFAULT_TAX_PLACE).toBe(TAX_PLACES.at(0));
 	});
 
@@ -95,8 +95,8 @@ describe("the table of tax places", () => {
 			p.state,
 		]);
 		expect(facts).toEqual([
-			["omaha-ne", 700, [550, 150], false, "Nebraska"],
 			["lincoln-ne", 725, [550, 175], false, "Nebraska"],
+			["omaha-ne", 700, [550, 150], false, "Nebraska"],
 			["sioux-falls-sd", 620, [420, 200], true, "South Dakota"],
 			["council-bluffs-ia", 700, [600, 100], false, "Iowa"],
 		]);
@@ -109,11 +109,11 @@ describe("the table of tax places", () => {
 	});
 
 	it.each([
-		// price, then the tax at each place in table order: Omaha, Lincoln, Sioux Falls, Council Bluffs
-		[1250, [88, 91, 78, 88]], // 90.625 up; 87.5 and 77.5 are exact halves: up
-		[4000, [280, 290, 248, 280]],
-		[1000, [70, 73, 62, 70]], // 72.5 is exactly half: up
-		[9999, [700, 725, 620, 700]],
+		// price, then the tax at each place in table order: Lincoln, Omaha, Sioux Falls, Council Bluffs
+		[1250, [91, 88, 78, 88]], // 90.625 up; 87.5 and 77.5 are exact halves: up
+		[4000, [290, 280, 248, 280]],
+		[1000, [73, 70, 62, 70]], // 72.5 is exactly half: up
+		[9999, [725, 700, 620, 700]],
 		[1, [0, 0, 0, 0]],
 		[0, [0, 0, 0, 0]],
 	])("golden: %i cents of price is taxed at each place", (price, taxes) => {
@@ -123,8 +123,8 @@ describe("the table of tax places", () => {
 
 describe("the household's place from a stored value", () => {
 	it("is the default place for no row or a blank one", () => {
-		expect(taxPlaceFrom(undefined)).toEqual({ placeId: "omaha-ne" });
-		expect(taxPlaceFrom("")).toEqual({ placeId: "omaha-ne" });
+		expect(taxPlaceFrom(undefined)).toEqual({ placeId: "lincoln-ne" });
+		expect(taxPlaceFrom("")).toEqual({ placeId: "lincoln-ne" });
 	});
 
 	it("reads a place id, and none as a household with no tax", () => {
@@ -134,14 +134,14 @@ describe("the household's place from a stored value", () => {
 
 	it("falls back to the default, flagged, for a value that is no place", () => {
 		for (const bad of ["725", "Lincoln, NE", "lincoln", "atlantis", " omaha-ne", "NONE"]) {
-			expect(taxPlaceFrom(bad)).toEqual({ placeId: "omaha-ne", bad: true });
+			expect(taxPlaceFrom(bad)).toEqual({ placeId: "lincoln-ne", bad: true });
 		}
 	});
 
 	it("offers each place with its rate, then no tax", () => {
 		expect(TAX_PLACE_CHOICES).toEqual([
-			{ value: "omaha-ne", label: "Omaha, NE (7%)" },
 			{ value: "lincoln-ne", label: "Lincoln, NE (7.25%)" },
+			{ value: "omaha-ne", label: "Omaha, NE (7%)" },
 			{ value: "sioux-falls-sd", label: "Sioux Falls, SD (6.2%)" },
 			{ value: "council-bluffs-ia", label: "Council Bluffs, IA (7%)" },
 			{ value: "none", label: "No sales tax added" },

@@ -351,9 +351,9 @@ export interface MoveForm {
 /** One place on the page's "Where are you buying this?" list, with the words of its "No sales tax on this" box. */
 export interface TaxPlaceOption {
 	readonly value: string;
-	/** "Omaha, NE (7%)". */
+	/** "Lincoln, NE (7.25%)". */
 	readonly label: string;
-	/** "Sales tax (Omaha, NE 7%)" is drawn from the answer; these two are the box under the list. */
+	/** "Sales tax (Lincoln, NE 7.25%)" is drawn from the answer; these two are the box under the list. */
 	readonly noTaxLabel: string;
 	readonly noTaxHint: string;
 }

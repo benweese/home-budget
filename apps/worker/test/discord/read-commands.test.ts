@@ -71,8 +71,8 @@ describe("the new commands are in the registry", () => {
 				description: "",
 				required: false,
 				choices: [
-					{ name: "Omaha, NE", value: "omaha-ne" },
 					{ name: "Lincoln, NE", value: "lincoln-ne" },
+					{ name: "Omaha, NE", value: "omaha-ne" },
 					{ name: "Sioux Falls, SD", value: "sioux-falls-sd" },
 					{ name: "Council Bluffs, IA", value: "council-bluffs-ia" },
 				],

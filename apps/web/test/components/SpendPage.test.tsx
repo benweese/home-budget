@@ -834,8 +834,8 @@ test("the place list: labelled, native, 44px, starting on the household's defaul
 	expect(list.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 	await expect.element(placeList()).toHaveValue("lincoln-ne");
 	expect([...list.querySelectorAll("option")].map((o) => o.text)).toEqual([
-		"Omaha, NE (7%)",
 		"Lincoln, NE (7.25%)",
+		"Omaha, NE (7%)",
 		"Sioux Falls, SD (6.2%)",
 		"Council Bluffs, IA (7%)",
 	]);
