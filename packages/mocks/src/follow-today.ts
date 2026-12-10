@@ -41,7 +41,6 @@ import {
 	type RecurringFacts,
 	type RunFacts,
 	type Schedule,
-	type SetAsideAmount,
 } from "@home-budget/core";
 import { demoToday, settings } from "./addams.ts";
 
@@ -89,7 +88,6 @@ function shiftEntry(
 	entry: ForecastEntry,
 	days: number,
 	rules: ReadonlyMap<string, ForecastRecurring>,
-	setAside: readonly SetAsideAmount[],
 ): ForecastEntry {
 	const link = entry.recurring;
 	if (link === undefined) return { ...entry, date: shiftDay(entry.date, days) };
@@ -116,28 +114,11 @@ function shiftEntry(
 		occurrence !== undefined && was !== undefined && was.actual === entry.date
 			? occurrence.actual
 			: shiftDay(entry.date, days);
-	// The set-aside takes the amount in force on the day it lands, as the forecast does for the ones it adds itself.
-	const inForce = rule.setAside === true ? amountInForce(setAside, date) : undefined;
 	return {
 		...entry,
 		date,
-		...(inForce === undefined ? {} : { amountCents: -inForce }),
 		recurring: { ...link, scheduled },
 	};
-}
-
-/** The set-aside amount in force on a day: the latest setting that has begun (inclusive); none before the first. */
-function amountInForce(setAside: readonly SetAsideAmount[], on: IsoDate): number | undefined {
-	let found: SetAsideAmount | undefined;
-	for (const setting of setAside) {
-		if (
-			daysBetween(setting.from, on) >= 0 &&
-			(found === undefined || daysBetween(found.from, setting.from) > 0)
-		) {
-			found = setting;
-		}
-	}
-	return found?.cents;
 }
 
 function shiftEnvelope(envelope: Envelope, days: number): Envelope {
@@ -192,7 +173,7 @@ export function shiftPartnerSnapshot<S extends PartnerSnapshot>(snapshot: S, day
 		...(snapshot.added === undefined ? {} : { added: snapshot.added.map((a) => shiftAdded(a, days)) }),
 		ledger: {
 			...ledger,
-			entries: ledger.entries.map((e) => shiftEntry(e, days, rules, ledger.setAside)),
+			entries: ledger.entries.map((e) => shiftEntry(e, days, rules)),
 			recurring: ledger.recurring.map((r) => ({ ...r, schedule: shiftSchedule(r.schedule, days) })),
 			envelopes: ledger.envelopes.map((e) => shiftEnvelope(e, days)),
 			moves: ledger.moves.map((m) => shiftMove(m, days)),

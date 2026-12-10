@@ -25,10 +25,10 @@ const snapshot = settingsSnapshotOf({
 	rows: [
 		{ key: "cushion", effectiveFrom: parseIsoDate("2026-01-01"), value: "50000", label: "Cushion" },
 		{
-			key: "set_aside",
+			key: "add_sanity_cap",
 			effectiveFrom: parseIsoDate("2026-01-01"),
-			value: "20000",
-			label: "Mortgage set-aside",
+			value: "1000000",
+			label: "Spending limit for Add it",
 		},
 	],
 });
@@ -57,7 +57,6 @@ describe("the sections", () => {
 		expect(keysIn("money")).toEqual([
 			"cushion",
 			"escrow",
-			"set_aside",
 			"family_loan_owed",
 			"family_lender_name",
 			"add_sanity_cap",
@@ -148,7 +147,7 @@ describe("the list of sections", () => {
 		const money = sectionEntry({ plan: plan("money"), shown: shownOf("money"), missing: [] });
 		expect(money.id).toBe("money");
 		expect(money.title).toBe("Money");
-		expect(money.summary).toBe("Cushion: $500.00, Escrow: Not set and 4 more");
+		expect(money.summary).toBe("Cushion: $500.00, Escrow: Not set and 3 more");
 		expect(money.flag).toBeUndefined();
 	});
 
@@ -181,7 +180,7 @@ describe("the list of sections", () => {
 			missing: [],
 			fact: "Fact: Yes",
 		});
-		expect(many.summary).toBe("Fact: Yes, Cushion: $500.00 and 5 more");
+		expect(many.summary).toBe("Fact: Yes, Cushion: $500.00 and 4 more");
 	});
 
 	it("falls back to the section's own line when a search leaves it nothing to sum up", () => {
@@ -263,7 +262,7 @@ describe("which section holds a form", () => {
 	});
 
 	it("is the section of the key a removal question is open on", () => {
-		expect(sectionHolding(rows, undefined, "set_aside")).toBe("money");
+		expect(sectionHolding(rows, undefined, "add_sanity_cap")).toBe("money");
 	});
 
 	it("is none with nothing open, and none for a key the page doesn't have", () => {

@@ -155,17 +155,6 @@ export const SETTING_SPECS: readonly SettingSpec[] = [
 		fieldHint: "Whole dollars or dollars and cents.",
 	}),
 	spec({
-		key: "set_aside",
-		label: "Mortgage set-aside",
-		group: "money",
-		type: "cents",
-		required: false,
-		help: "Only used for a month the split can't cover (no Escrow filled in, or no paycheck of $2,000 or more). Normally the app works the transfers out from Escrow itself.",
-		fieldLabel: "Set-aside in dollars",
-		fieldHint: "Whole dollars or dollars and cents.",
-		fallback: "The dashboard warns while neither this nor the Escrow is filled in.",
-	}),
-	spec({
 		key: "family_loan_owed",
 		label: "Owed to family",
 		group: "money",

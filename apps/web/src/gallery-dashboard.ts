@@ -86,7 +86,6 @@ const WITHOUT_SAVINGS: DashboardSnapshot = {
 		],
 		recurring: [payday("a", 4, 300_000), payday("b", 18, 300_000)],
 		moves: [],
-		setAside: [{ from: d("2026-01-01"), cents: 72_500 }],
 		envelopes: [weekly("groceries", "Groceries", 24_500), weekly("fun", "Fun", 7_000)],
 	},
 };

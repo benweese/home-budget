@@ -43,9 +43,9 @@ describe("the Addams ledger is believable", () => {
 	const forecast = forecastOf(gomez);
 	const cents = forecast.days.map((day) => day.endingCents);
 
-	it("rises and falls around the paydays between about $360 and $4,250 and never goes below zero", () => {
+	it("rises and falls around the paydays between about $360 and $4,320 and never goes below zero", () => {
 		expect(Math.min(...cents)).toBe(36_495);
-		expect(Math.max(...cents)).toBe(424_305);
+		expect(Math.max(...cents)).toBe(431_805);
 		expect(cents.every((c) => c > 0)).toBe(true);
 	});
 
@@ -348,8 +348,8 @@ describe("a ledger that goes below zero", () => {
 			["Wed Dec 30: $276.25 (under the cushion)", "under"],
 			["Wed Jan 13: $444.25 (under the cushion)", "under"],
 			["Thu Jan 14: −$43.15 (below zero)", "below"],
-			["Wed Feb 10: $411.75 (under the cushion)", "under"],
-			["Thu Feb 11: $163.75 (under the cushion)", "under"],
+			["Wed Feb 10: $461.75 (under the cushion)", "under"],
+			["Thu Feb 11: $213.75 (under the cushion)", "under"],
 		]);
 	});
 

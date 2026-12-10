@@ -409,7 +409,7 @@ describe("the Help and Emergency words", () => {
 			adminSmsLink: ["sms:+1", "555", "0100", "?&body="].join(""),
 			freshness: { mode: "live", lastLiveOkAt: 0, needsReauth: false },
 			tagVocabulary: { envelopes: [], owners: [] },
-			ledger: { openingCents: 0, entries: [], recurring: [], moves: [], setAside: [], envelopes: [] },
+			ledger: { openingCents: 0, entries: [], recurring: [], moves: [], envelopes: [] },
 		};
 		expect(factsOf(partnerHelp(snapshot), APP)).toMatchObject({
 			admin: "Gomez",

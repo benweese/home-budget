@@ -5,7 +5,6 @@ import * as t from "../../src/db/schema.ts";
 import { seedAddams } from "../../src/db/seed.ts";
 import {
 	householdSettings,
-	optionalCentsHistory,
 	optionalSettingOn,
 	settingCents,
 	settingCount,
@@ -119,15 +118,6 @@ describe("turned-off optional keys (a blank row)", () => {
 		expect(optionalSettingOn(rows, "set_aside", d("2027-02-01"))?.value).toBe("30000");
 		expect(optionalSettingOn(rows, "nothing", d("2027-02-01"))).toBeUndefined();
 	});
-
-	test("the set-aside history keeps the off day as an `off` entry, in day order", () => {
-		expect(optionalCentsHistory(rows, "set_aside")).toEqual([
-			{ from: d("2026-01-01"), cents: 20000 },
-			{ from: d("2026-12-01"), cents: 0, off: true },
-			{ from: d("2027-02-01"), cents: 30000 },
-		]);
-		expect(optionalCentsHistory([], "set_aside")).toEqual([]);
-	});
 });
 
 describe("householdSettings, read from the seeded database", () => {
@@ -142,7 +132,6 @@ describe("householdSettings, read from the seeded database", () => {
 			timeZone: mockSettings.timeZone,
 			cushionCents: mockSettings.cushionCents,
 			escrowCents: mockSettings.escrowCents,
-			setAsideCents: mockSettings.setAsideCents,
 			familyLenderName: mockSettings.familyLenderName,
 			familyLoanOwedCents: mockSettings.familyLoanOwedCents,
 			mortgageWords: mockSettings.mortgageWords,
@@ -239,16 +228,6 @@ describe("householdSettings, read from the seeded database", () => {
 		expect(broken.settingsProblems).toEqual([
 			'The tag spellings in Settings can\'t be read. Use a JSON list like {"tag": ["spelling"]}.',
 		]);
-	});
-
-	test("set_aside is optional here: without a row the check reports it, nothing throws", async () => {
-		const rows = await db.select().from(t.settings);
-		const read = householdSettings(
-			rows.filter((r) => r.key !== "set_aside"),
-			demoToday,
-		);
-		expect(read).not.toHaveProperty("setAsideCents");
-		expect(householdSettings(rows, demoToday).setAsideCents).toBe(mockSettings.setAsideCents);
 	});
 
 	test("add_sanity_cap is optional: without the row there is no cap", async () => {

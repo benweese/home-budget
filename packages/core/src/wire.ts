@@ -24,7 +24,7 @@ import type { DashboardSnapshot } from "./dashboard.ts";
 import type { AddChargeResult } from "./dashboard.ts";
 import type { Envelope, EnvelopeMove, EnvelopePart } from "./envelopes.ts";
 import type { EntryStatus } from "./entries.ts";
-import type { ForecastEntry, ForecastRecurring, SetAsideAmount } from "./forecast.ts";
+import type { ForecastEntry, ForecastRecurring, DatedAmount } from "./forecast.ts";
 import { AVATAR_KEYS } from "./avatars.ts";
 import type { FreshnessFacts, FreshnessInput, MemberFreshnessFacts } from "./freshness.ts";
 import { MAX_SETTING_TEXT } from "./settings-page.ts";
@@ -183,7 +183,7 @@ const envelopeMove: z.ZodType<EnvelopeMove> = z.object({
 	madeOn: isoDateSchema,
 });
 
-const setAsideAmount: z.ZodType<SetAsideAmount> = z.object({
+const datedAmount: z.ZodType<DatedAmount> = z.object({
 	from: isoDateSchema,
 	cents: centsSchema,
 	off: z.exactOptional(z.literal(true)),
@@ -253,8 +253,7 @@ const partnerFields = {
 		recurring: z.array(recurring),
 		envelopes: z.array(envelope),
 		moves: z.array(envelopeMove),
-		setAside: z.array(setAsideAmount),
-		mortgageMonthly: opt(z.array(setAsideAmount)),
+		mortgageMonthly: opt(z.array(datedAmount)),
 	}),
 };
 
@@ -304,9 +303,9 @@ const dashboardFields = {
 		z.strictObject(memberFreshnessFacts) satisfies z.ZodType<MemberFreshnessFacts>,
 		z.object({ ...freshnessFacts, lastFailedAt: opt(z.number().int()) }),
 	]),
-	escrow: z.array(setAsideAmount),
+	escrow: z.array(datedAmount),
 	savings: opt(z.object({ cents: centsSchema, asOfAt: z.number().int() })),
-	familyLoanOwed: z.array(setAsideAmount),
+	familyLoanOwed: z.array(datedAmount),
 	familyLenderName: opt(z.string().max(MAX_SETTING_TEXT)),
 	familyLoanMoves: opt(z.array(z.object({ date: isoDateSchema, cents: z.number().int() }))),
 	settingsProblems: opt(z.array(text)),

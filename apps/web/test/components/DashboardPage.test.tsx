@@ -1,6 +1,6 @@
 import {
 	dashboardHome,
-	SET_ASIDE_MISSING,
+	ESCROW_MISSING,
 	type DashboardSnapshot,
 	type JobHealthFacts,
 } from "@home-budget/core";
@@ -325,10 +325,10 @@ test("job health: the Settings warning (no mortgage amount) is in the line, in w
 	const { root, home } = await openChanged((snapshot) => ({
 		...snapshot,
 		escrow: [],
-		ledger: { ...snapshot.ledger, setAside: [] },
+		ledger: { ...snapshot.ledger },
 	}));
-	expect(home.jobHealth.warnings).toContain(SET_ASIDE_MISSING);
-	await expect.element(page.getByText(SET_ASIDE_MISSING, { exact: false }).first()).toBeVisible();
+	expect(home.jobHealth.warnings).toContain(ESCROW_MISSING);
+	await expect.element(page.getByText(ESCROW_MISSING, { exact: false }).first()).toBeVisible();
 	expect(root.querySelector(".dash-health-line--warn")).not.toBeNull();
 });
 

@@ -30,7 +30,6 @@ import { coreEntry, type StoredEntry } from "../db/map.ts";
 import {
 	SETTING_KEYS,
 	householdSettings,
-	optionalCentsHistory,
 	settingCentsHistory,
 	type HouseholdSettings,
 } from "../db/settings.ts";
@@ -131,7 +130,6 @@ export function forecastInput(
 		recurring,
 		envelopes: household.envelopes,
 		moves: household.moves.map((m) => m.move),
-		setAside: optionalCentsHistory(household.settingRows, SETTING_KEYS.setAside),
 		// The Escrow is the mortgage for one month: the forecast splits it across the paychecks (MR-181).
 		mortgageMonthly: settingCentsHistory(household.settingRows, SETTING_KEYS.escrow),
 	};

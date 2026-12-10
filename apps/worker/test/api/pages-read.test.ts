@@ -71,7 +71,6 @@ describe("GET /api/snapshot/partner", () => {
 		expect(snapshot.ledger.recurring.map((r) => [r.name, r.amountCents, r.schedule])).toEqual(
 			mock.ledger.recurring.map((r) => [r.name, r.amountCents, r.schedule]),
 		);
-		expect(snapshot.ledger.setAside.at(0)).toEqual(mock.ledger.setAside.at(0));
 		// Gomez's private envelope reaches Morticia as the same opaque id and name the mock gives her.
 		const byId = new Map(snapshot.ledger.envelopes.map((e) => [e.id, e]));
 		for (const envelope of mock.ledger.envelopes) expect(byId.get(envelope.id)).toEqual(envelope);
