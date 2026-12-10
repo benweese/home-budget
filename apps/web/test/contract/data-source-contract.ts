@@ -1078,6 +1078,14 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 							day: day("2026-12-03"),
 							note: "",
 						}),
+					() =>
+						member.fundCorrection("fester", {
+							requestId: requestId(),
+							leftCents: 1_000,
+							day: day("2026-12-03"),
+							note: "",
+						}),
+					() => member.undoFundCorrection("fester", "fcor-none", { requestId: requestId() }),
 				];
 				for (const attempt of calls) {
 					const error: unknown = await attempt().then(
