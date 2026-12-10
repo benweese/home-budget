@@ -16,6 +16,7 @@ import {
 	noVerdictReason,
 	parseIsoDate,
 	TIGHT_MAX_DAYS,
+	widgetAllowed,
 	type DashboardHome,
 	type DashboardSnapshot,
 	type Envelope,
@@ -134,6 +135,11 @@ describe("the layout", () => {
 			["add-charge", 1, false, true],
 			["chart", 3, false, true],
 			["envelopes", 3, false, true],
+			["insights-highlights", 3, false, true],
+			["insights-month", 1, true, true],
+			["insights-envelopes", 2, true, true],
+			["insights-stores", 2, true, true],
+			["insights-trend", 3, true, true],
 			["ask-bob", 3, false, false],
 		]);
 	});
@@ -150,6 +156,11 @@ describe("the layout", () => {
 			["chart", 1, false, true],
 			["envelopes", 1, false, true],
 			["add-charge", 1, false, true],
+			["insights-highlights", 1, false, true],
+			["insights-month", 1, true, true],
+			["insights-envelopes", 1, true, true],
+			["insights-stores", 1, true, true],
+			["insights-trend", 1, true, true],
 			["ask-bob", 1, false, false],
 		]);
 	});
@@ -165,6 +176,11 @@ describe("the layout", () => {
 			"add-charge",
 			"chart",
 			"envelopes",
+			"insights-highlights",
+			"insights-month",
+			"insights-envelopes",
+			"insights-stores",
+			"insights-trend",
 			"ask-bob",
 		]);
 		expect(
@@ -1464,5 +1480,41 @@ describe("the snapshot", () => {
 
 	it("needs a viewer who is in the household", () => {
 		expect(() => home({ ...base, viewerId: "pugsley" })).toThrow("no person pugsley");
+	});
+});
+
+describe("the Insights widgets in the layout", () => {
+	const startState = (role: "admin" | "member", mode: "wide" | "phone") =>
+		dashboardLayout(role, mode)
+			.filter((w) => w.id.startsWith("insights-"))
+			.map((w) => [w.id, w.hidden]);
+
+	it("puts Highlights on for the admin and leaves the other four under Add a widget, on both screens", () => {
+		for (const mode of ["wide", "phone"] as const) {
+			expect(startState("admin", mode)).toEqual([
+				["insights-highlights", false],
+				["insights-month", true],
+				["insights-envelopes", true],
+				["insights-stores", true],
+				["insights-trend", true],
+			]);
+		}
+	});
+
+	it("leaves every Insights widget under Add a widget for a Member, who may still add them", () => {
+		for (const mode of ["wide", "phone"] as const) {
+			expect(startState("member", mode).map(([, hidden]) => hidden)).toEqual([true, true, true, true, true]);
+		}
+		expect(widgetAllowed("insights-highlights", "member")).toBe(true);
+	});
+
+	it("keeps the cards that existed as they were: only Owed to family starts hidden, on a phone", () => {
+		const hidden = (role: "admin" | "member", mode: "wide" | "phone") =>
+			dashboardLayout(role, mode)
+				.filter((w) => w.hidden && !w.id.startsWith("insights-"))
+				.map((w) => w.id);
+		expect(hidden("admin", "wide")).toEqual([]);
+		expect(hidden("admin", "phone")).toEqual(["owed-to-family"]);
+		expect(hidden("member", "phone")).toEqual(["owed-to-family"]);
 	});
 });

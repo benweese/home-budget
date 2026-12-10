@@ -1,0 +1,230 @@
+{
+	"today": "2026-12-10",
+	"timeZone": "America/New_York",
+	"history": {
+		"state": "one-month",
+		"firstDay": "2026-12-02",
+		"monthCount": 1
+	},
+	"months": [
+		{
+			"month": "2026-12",
+			"label": "December 2026",
+			"short": "Dec",
+			"totalCents": 15190,
+			"count": 3,
+			"current": true,
+			"days": 10,
+			"coverage": "from-mid-month"
+		}
+	],
+	"compare": {
+		"available": false,
+		"gap": "no-history",
+		"thisMonth": "2026-12",
+		"lastMonth": "2026-11",
+		"thisLabel": "December 2026",
+		"lastLabel": "November 2026",
+		"dayCount": 10,
+		"lastDayCount": 10,
+		"thisCents": 15190,
+		"lastLikeForLikeCents": 0,
+		"lastFullCents": 0,
+		"changeCents": 0,
+		"changePercent": null,
+		"rangeText": "Dec 1 to 10, against Nov 1 to 10"
+	},
+	"byEnvelope": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"hidden": false,
+			"kind": "weekly",
+			"thisCents": 8740,
+			"lastCents": 0,
+			"lastFullCents": 0,
+			"changeCents": 0,
+			"changePercent": null,
+			"changeText": "",
+			"sharePercent": 58
+		},
+		{
+			"id": "shopping",
+			"name": "Shopping",
+			"hidden": false,
+			"kind": "weekly",
+			"thisCents": 3800,
+			"lastCents": 0,
+			"lastFullCents": 0,
+			"changeCents": 0,
+			"changePercent": null,
+			"changeText": "",
+			"sharePercent": 25
+		},
+		{
+			"id": "eatingout",
+			"name": "Eating out",
+			"hidden": false,
+			"kind": "weekly",
+			"thisCents": 2650,
+			"lastCents": 0,
+			"lastFullCents": 0,
+			"changeCents": 0,
+			"changePercent": null,
+			"changeText": "",
+			"sharePercent": 17
+		}
+	],
+	"byStore": [
+		{
+			"key": "gravesidegrocer",
+			"name": "Graveside Grocer",
+			"hidden": false,
+			"thisCents": 8740,
+			"lastCents": 0,
+			"lastFullCents": 0,
+			"changeCents": 0,
+			"changePercent": null,
+			"changeText": "",
+			"count": 1,
+			"sharePercent": 58
+		},
+		{
+			"key": "hemlockandco",
+			"name": "Hemlock & Co.",
+			"hidden": false,
+			"thisCents": 3800,
+			"lastCents": 0,
+			"lastFullCents": 0,
+			"changeCents": 0,
+			"changePercent": null,
+			"changeText": "",
+			"count": 1,
+			"sharePercent": 25
+		},
+		{
+			"key": "theravensroost",
+			"name": "The Raven's Roost",
+			"hidden": false,
+			"thisCents": 2650,
+			"lastCents": 0,
+			"lastFullCents": 0,
+			"changeCents": 0,
+			"changePercent": null,
+			"changeText": "",
+			"count": 1,
+			"sharePercent": 17
+		}
+	],
+	"topStores": {
+		"thisMonth": [
+			{
+				"key": "gravesidegrocer",
+				"name": "Graveside Grocer",
+				"cents": 8740,
+				"count": 1,
+				"sharePercent": 58
+			},
+			{
+				"key": "hemlockandco",
+				"name": "Hemlock & Co.",
+				"cents": 3800,
+				"count": 1,
+				"sharePercent": 25
+			},
+			{
+				"key": "theravensroost",
+				"name": "The Raven's Roost",
+				"cents": 2650,
+				"count": 1,
+				"sharePercent": 17
+			}
+		],
+		"lastThreeMonths": [
+			{
+				"key": "gravesidegrocer",
+				"name": "Graveside Grocer",
+				"cents": 8740,
+				"count": 1,
+				"sharePercent": 58
+			},
+			{
+				"key": "hemlockandco",
+				"name": "Hemlock & Co.",
+				"cents": 3800,
+				"count": 1,
+				"sharePercent": 25
+			},
+			{
+				"key": "theravensroost",
+				"name": "The Raven's Roost",
+				"cents": 2650,
+				"count": 1,
+				"sharePercent": 17
+			}
+		],
+		"threeMonthsText": "December",
+		"privateThisCents": 0,
+		"privateLastThreeCents": 0
+	},
+	"trend": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"hidden": false,
+			"kind": "weekly",
+			"cents": [
+				8740
+			],
+			"totalCents": 8740
+		},
+		{
+			"id": "shopping",
+			"name": "Shopping",
+			"hidden": false,
+			"kind": "weekly",
+			"cents": [
+				3800
+			],
+			"totalCents": 3800
+		},
+		{
+			"id": "eatingout",
+			"name": "Eating out",
+			"hidden": false,
+			"kind": "weekly",
+			"cents": [
+				2650
+			],
+			"totalCents": 2650
+		}
+	],
+	"highlights": [
+		{
+			"kind": "history-short",
+			"text": "There is only this month on record so far, so there is nothing to compare it with yet. The comparisons start once a month has gone by.",
+			"facts": {
+				"monthCount": 1
+			}
+		},
+		{
+			"kind": "top-store",
+			"text": "Graveside Grocer is where the most went this month: $87.40 in 1 purchase, 58% of everything spent.",
+			"facts": {
+				"store": "Graveside Grocer",
+				"cents": 8740,
+				"sharePercent": 58,
+				"count": 1
+			}
+		},
+		{
+			"kind": "top-envelope",
+			"text": "Groceries took the most this month: $87.40, 58% of everything spent.",
+			"facts": {
+				"envelope": "Groceries",
+				"cents": 8740,
+				"sharePercent": 58
+			}
+		}
+	]
+}

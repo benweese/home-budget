@@ -533,6 +533,7 @@ export {
 	spansOf,
 	spanWords,
 	startsHidden,
+	startsHiddenFor,
 	tilesShown,
 	TILE_CHOICES,
 	usualSpan,
@@ -1221,3 +1222,4 @@ export {
 	type LedgerReorderResult,
 } from "./ledger-reorder.ts";
 export * from "./bob/index.ts";
+export * from "./insights/index.ts";

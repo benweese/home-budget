@@ -1,0 +1,65 @@
+{
+	"today": "2026-12-10",
+	"timeZone": "America/New_York",
+	"history": {
+		"state": "empty",
+		"firstDay": "2026-11-01",
+		"monthCount": 2
+	},
+	"months": [
+		{
+			"month": "2026-11",
+			"label": "November 2026",
+			"short": "Nov",
+			"totalCents": 0,
+			"count": 0,
+			"current": false,
+			"days": 30,
+			"coverage": "full"
+		},
+		{
+			"month": "2026-12",
+			"label": "December 2026",
+			"short": "Dec",
+			"totalCents": 0,
+			"count": 0,
+			"current": true,
+			"days": 10,
+			"coverage": "full"
+		}
+	],
+	"compare": {
+		"available": true,
+		"thisMonth": "2026-12",
+		"lastMonth": "2026-11",
+		"thisLabel": "December 2026",
+		"lastLabel": "November 2026",
+		"dayCount": 10,
+		"lastDayCount": 10,
+		"thisCents": 0,
+		"lastLikeForLikeCents": 0,
+		"lastFullCents": 0,
+		"changeCents": 0,
+		"changePercent": null,
+		"rangeText": "Dec 1 to 10, against Nov 1 to 10"
+	},
+	"byEnvelope": [],
+	"byStore": [],
+	"topStores": {
+		"thisMonth": [],
+		"lastThreeMonths": [],
+		"threeMonthsText": "November and December",
+		"privateThisCents": 0,
+		"privateLastThreeCents": 0
+	},
+	"trend": [],
+	"highlights": [
+		{
+			"kind": "history-empty",
+			"text": "Nothing has been spent in the last 6 months, so there is nothing to show yet.",
+			"facts": {
+				"months": 6
+			}
+		}
+	]
+}

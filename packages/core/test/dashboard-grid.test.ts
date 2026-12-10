@@ -423,6 +423,12 @@ describe("reading a stored layout (the migration)", () => {
 			"job-health",
 			"add-charge",
 			"envelopes",
+			// The cards that came after this list was saved follow it (Highlights is drawn, the rest wait under Add a widget).
+			"insights-highlights",
+			"insights-month",
+			"insights-envelopes",
+			"insights-stores",
+			"insights-trend",
 		]);
 		expect(layout.find((w) => w.id === "tiles")?.show.tiles).toEqual(["checking", "mortgage"]);
 		expect(layout.find((w) => w.id === "owed-to-family")?.hidden).toBe(true);
@@ -544,9 +550,9 @@ describe("edits on a wide screen, in words", () => {
 
 	it("moves a card one step and says where it went", () => {
 		const edit = ok(moveWidgetBy(usual, "wide", "savings", "right"));
-		expect(edit.words).toBe("Moved Savings right. It is now 5 of 8, in column 2.");
+		expect(edit.words).toBe("Moved Savings right. It is now 5 of 9, in column 2.");
 		const down = ok(moveWidgetBy(usual, "wide", "tiles", "down"));
-		expect(down.words).toMatch(/^Moved At a glance down\. It is now \d of 8, in column 1\.$/);
+		expect(down.words).toMatch(/^Moved At a glance down\. It is now \d of 9, in column 1\.$/);
 	});
 
 	it("says when a card can't go further", () => {
@@ -565,10 +571,10 @@ describe("edits on a wide screen, in words", () => {
 			kind: "end",
 			words: "Add a charge can't go further right.",
 		});
-		expect(moveWidgetBy(usual, "wide", "envelopes", "down")).toEqual({
+		expect(moveWidgetBy(usual, "wide", "insights-highlights", "down")).toEqual({
 			ok: false,
 			kind: "end",
-			words: "Envelopes this week can't go lower.",
+			words: "Highlights can't go lower.",
 		});
 	});
 
@@ -621,7 +627,7 @@ describe("edits on a wide screen, in words", () => {
 		const wide = ok(applyGridChange(usual, "wide", "savings", raw("savings", 0, 15, 2, 5)));
 		expect(wide.words).toBe("Savings is now 2 columns wide.");
 		const moved = ok(applyGridChange(usual, "wide", "savings", raw("savings", 1, 15, 1, 5)));
-		expect(moved.words).toMatch(/^Moved Savings\. It is now \d of 8, in column 2\.$/);
+		expect(moved.words).toMatch(/^Moved Savings\. It is now \d of 9, in column 2\.$/);
 		// A drag that ends where it began, a card that isn't drawn and a phone change nothing.
 		expect(applyGridChange(usual, "wide", "savings", raw("savings", 0, 15, 1, 5))).toEqual({
 			ok: false,
@@ -664,7 +670,7 @@ describe("edits on a wide screen, in words", () => {
 		});
 		const back = ok(addWidget(hidden, "wide", "owed-to-family"));
 		expect(layoutFrom(back.entries).find((w) => w.id === "owed-to-family")).toMatchObject({ x: 1, y: 15 });
-		expect(back.words).toBe("Added Owed to family. It is now 5 of 8, in column 2.");
+		expect(back.words).toBe("Added Owed to family. It is now 5 of 9, in column 2.");
 	});
 
 	it("keeps a hidden card's size for when it comes back", () => {

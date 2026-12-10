@@ -1,0 +1,304 @@
+{
+	"viewerId": "gomez",
+	"timeZone": "America/New_York",
+	"aliases": [
+		{
+			"match": "Graveside",
+			"merchant": "Graveside Grocer",
+			"envelopeId": "groceries"
+		},
+		{
+			"match": "Hemlock & Co",
+			"merchant": "Hemlock & Co.",
+			"envelopeId": "shopping"
+		},
+		{
+			"match": "Ravens Roost",
+			"merchant": "The Raven's Roost",
+			"envelopeId": "eatingout"
+		},
+		{
+			"match": "Model Rail",
+			"merchant": "Model Rail Emporium"
+		},
+		{
+			"match": "Cellar Market",
+			"merchant": "Cellar Market",
+			"envelopeId": "groceries"
+		}
+	],
+	"movements": [
+		{
+			"match": "to trust",
+			"moneyOut": "hobby transfer"
+		},
+		{
+			"match": "Fester loan",
+			"moneyIn": "family loan in",
+			"moneyOut": "family loan payback"
+		}
+	],
+	"now": "2026-12-10T15:00:00Z",
+	"months": 6,
+	"historyStart": "2026-10-01",
+	"envelopes": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"tag": "groceries",
+			"kind": "budget",
+			"private": false,
+			"createdBy": "gomez",
+			"builtIn": true,
+			"weekly": 22500
+		},
+		{
+			"id": "shopping",
+			"name": "Shopping",
+			"tag": "shopping",
+			"kind": "budget",
+			"private": false,
+			"createdBy": "gomez",
+			"builtIn": true,
+			"weekly": 9000
+		},
+		{
+			"id": "eatingout",
+			"name": "Eating out",
+			"tag": "eatingout",
+			"kind": "budget",
+			"private": false,
+			"createdBy": "gomez",
+			"builtIn": true,
+			"weekly": 7500
+		}
+	],
+	"entries": [
+		{
+			"id": "e001",
+			"date": "2026-10-03",
+			"cents": -8100,
+			"status": "posted",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 8100]]
+		},
+		{
+			"id": "e002",
+			"date": "2026-10-10",
+			"cents": -9300,
+			"status": "posted",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 9300]]
+		},
+		{
+			"id": "e003",
+			"date": "2026-10-17",
+			"cents": -8800,
+			"status": "posted",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 8800]]
+		},
+		{
+			"id": "e004",
+			"date": "2026-10-24",
+			"cents": -9000,
+			"status": "posted",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 9000]]
+		},
+		{
+			"id": "e005",
+			"date": "2026-10-31",
+			"cents": -8400,
+			"status": "posted",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 8400]]
+		},
+		{
+			"id": "e006",
+			"date": "2026-10-08",
+			"cents": -3200,
+			"status": "posted",
+			"note": "The Raven's Roost",
+			"parts": [["eatingout", 3200]]
+		},
+		{
+			"id": "e007",
+			"date": "2026-10-22",
+			"cents": -4100,
+			"status": "posted",
+			"note": "The Raven's Roost",
+			"parts": [["eatingout", 4100]]
+		},
+		{
+			"id": "e008",
+			"date": "2026-10-15",
+			"cents": -5600,
+			"status": "posted",
+			"note": "Hemlock & Co.",
+			"parts": [["shopping", 5600]]
+		},
+		{
+			"id": "e009",
+			"date": "2026-11-04",
+			"cents": -8200,
+			"status": "posted",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 8200]]
+		},
+		{
+			"id": "e010",
+			"date": "2026-11-08",
+			"cents": -9100,
+			"status": "posted",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 9100]]
+		},
+		{
+			"id": "e011",
+			"date": "2026-11-14",
+			"cents": -8500,
+			"status": "posted",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 8500]]
+		},
+		{
+			"id": "e012",
+			"date": "2026-11-21",
+			"cents": -9400,
+			"status": "posted",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 9400]]
+		},
+		{
+			"id": "e013",
+			"date": "2026-11-28",
+			"cents": -8800,
+			"status": "posted",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 8800]]
+		},
+		{
+			"id": "e014",
+			"date": "2026-11-06",
+			"cents": -2800,
+			"status": "posted",
+			"note": "The Raven's Roost",
+			"parts": [["eatingout", 2800]]
+		},
+		{
+			"id": "e015",
+			"date": "2026-11-20",
+			"cents": -5200,
+			"status": "posted",
+			"note": "The Raven's Roost",
+			"parts": [["eatingout", 5200]]
+		},
+		{
+			"id": "e016",
+			"date": "2026-11-27",
+			"cents": -3100,
+			"status": "posted",
+			"note": "The Raven's Roost",
+			"parts": [["eatingout", 3100]]
+		},
+		{
+			"id": "e017",
+			"date": "2026-11-12",
+			"cents": -6400,
+			"status": "posted",
+			"note": "Hemlock & Co.",
+			"parts": [["shopping", 6400]]
+		},
+		{
+			"id": "e018",
+			"date": "2026-11-18",
+			"cents": -12900,
+			"status": "posted",
+			"note": "Model Rail Emporium",
+			"parts": []
+		},
+		{
+			"id": "e019",
+			"date": "2026-12-01",
+			"cents": -8740,
+			"status": "posted",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 8740]]
+		},
+		{
+			"id": "e020",
+			"date": "2026-12-05",
+			"cents": -9400,
+			"status": "posted",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 9400]]
+		},
+		{
+			"id": "e021",
+			"date": "2026-12-07",
+			"cents": -3900,
+			"status": "posted",
+			"note": "Cellar Market",
+			"parts": [["groceries", 3900]]
+		},
+		{
+			"id": "e022",
+			"date": "2026-12-02",
+			"cents": -2650,
+			"status": "posted",
+			"note": "The Raven's Roost",
+			"parts": [["eatingout", 2650]]
+		},
+		{
+			"id": "e023",
+			"date": "2026-12-03",
+			"cents": -1200,
+			"status": "posted",
+			"note": "Hemlock & Co.",
+			"parts": [["shopping", 1200]]
+		},
+		{
+			"id": "e024",
+			"date": "2026-12-09",
+			"cents": -3800,
+			"status": "posted",
+			"note": "Hemlock & Co.",
+			"parts": [["shopping", 3800]]
+		},
+		{
+			"id": "e025",
+			"date": "2026-12-04",
+			"cents": 310000,
+			"status": "planned",
+			"note": "Gomez's dividends",
+			"parts": []
+		},
+		{
+			"id": "e026",
+			"date": "2026-11-30",
+			"cents": -50000,
+			"status": "posted",
+			"note": "Transfer to trust",
+			"parts": []
+		},
+		{
+			"id": "e027",
+			"date": "2026-12-04",
+			"cents": -72500,
+			"status": "posted",
+			"note": "Mortgage set-aside",
+			"parts": [],
+			"mortgage": "set-aside"
+		},
+		{
+			"id": "e028",
+			"date": "2026-12-14",
+			"cents": -6000,
+			"status": "planned",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 6000]]
+		}
+	],
+	"facts": []
+}

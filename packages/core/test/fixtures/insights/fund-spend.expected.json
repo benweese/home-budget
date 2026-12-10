@@ -1,0 +1,195 @@
+{
+	"today": "2026-12-10",
+	"timeZone": "America/New_York",
+	"history": {
+		"state": "ok",
+		"firstDay": "2026-11-01",
+		"monthCount": 2
+	},
+	"months": [
+		{
+			"month": "2026-11",
+			"label": "November 2026",
+			"short": "Nov",
+			"totalCents": 14400,
+			"count": 2,
+			"current": false,
+			"days": 30,
+			"coverage": "full"
+		},
+		{
+			"month": "2026-12",
+			"label": "December 2026",
+			"short": "Dec",
+			"totalCents": 11800,
+			"count": 2,
+			"current": true,
+			"days": 10,
+			"coverage": "full"
+		}
+	],
+	"compare": {
+		"available": true,
+		"thisMonth": "2026-12",
+		"lastMonth": "2026-11",
+		"thisLabel": "December 2026",
+		"lastLabel": "November 2026",
+		"dayCount": 10,
+		"lastDayCount": 10,
+		"thisCents": 11800,
+		"lastLikeForLikeCents": 8000,
+		"lastFullCents": 14400,
+		"changeCents": 3800,
+		"changePercent": 48,
+		"rangeText": "Dec 1 to 10, against Nov 1 to 10"
+	},
+	"byEnvelope": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"hidden": false,
+			"kind": "weekly",
+			"thisCents": 8800,
+			"lastCents": 8000,
+			"lastFullCents": 8000,
+			"changeCents": 800,
+			"changePercent": 10,
+			"changeText": "Up $8.00 (10%) on last month",
+			"sharePercent": 75
+		},
+		{
+			"id": "fester",
+			"name": "Uncle Fester's gift",
+			"hidden": false,
+			"kind": "fund",
+			"thisCents": 3000,
+			"lastCents": 0,
+			"lastFullCents": 6400,
+			"changeCents": 3000,
+			"changePercent": null,
+			"changeText": "New this month",
+			"sharePercent": 25
+		}
+	],
+	"byStore": [
+		{
+			"key": "gravesidegrocer",
+			"name": "Graveside Grocer",
+			"hidden": false,
+			"thisCents": 8800,
+			"lastCents": 8000,
+			"lastFullCents": 8000,
+			"changeCents": 800,
+			"changePercent": 10,
+			"changeText": "Up $8.00 (10%) on last month",
+			"count": 1,
+			"sharePercent": 75
+		},
+		{
+			"key": "hemlockandco",
+			"name": "Hemlock & Co.",
+			"hidden": false,
+			"thisCents": 3000,
+			"lastCents": 0,
+			"lastFullCents": 6400,
+			"changeCents": 3000,
+			"changePercent": null,
+			"changeText": "New this month",
+			"count": 1,
+			"sharePercent": 25
+		}
+	],
+	"topStores": {
+		"thisMonth": [
+			{
+				"key": "gravesidegrocer",
+				"name": "Graveside Grocer",
+				"cents": 8800,
+				"count": 1,
+				"sharePercent": 75
+			},
+			{
+				"key": "hemlockandco",
+				"name": "Hemlock & Co.",
+				"cents": 3000,
+				"count": 1,
+				"sharePercent": 25
+			}
+		],
+		"lastThreeMonths": [
+			{
+				"key": "gravesidegrocer",
+				"name": "Graveside Grocer",
+				"cents": 16800,
+				"count": 2,
+				"sharePercent": 64
+			},
+			{
+				"key": "hemlockandco",
+				"name": "Hemlock & Co.",
+				"cents": 9400,
+				"count": 2,
+				"sharePercent": 36
+			}
+		],
+		"threeMonthsText": "November and December",
+		"privateThisCents": 0,
+		"privateLastThreeCents": 0
+	},
+	"trend": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"hidden": false,
+			"kind": "weekly",
+			"cents": [
+				8000,
+				8800
+			],
+			"totalCents": 16800
+		},
+		{
+			"id": "fester",
+			"name": "Uncle Fester's gift",
+			"hidden": false,
+			"kind": "fund",
+			"cents": [
+				6400,
+				3000
+			],
+			"totalCents": 9400
+		}
+	],
+	"highlights": [
+		{
+			"kind": "month-vs-last",
+			"text": "You have spent $118.00 so far this month, 48% more than the same days last month ($80.00).",
+			"facts": {
+				"thisCents": 11800,
+				"lastCents": 8000,
+				"changeCents": 3800,
+				"changePercent": 48,
+				"dayCount": 10
+			}
+		},
+		{
+			"kind": "top-store",
+			"text": "Graveside Grocer is where the most went this month: $88.00 in 1 purchase, 75% of everything spent.",
+			"facts": {
+				"store": "Graveside Grocer",
+				"cents": 8800,
+				"sharePercent": 75,
+				"count": 1
+			}
+		},
+		{
+			"kind": "top-envelope",
+			"text": "Groceries took the most this month: $88.00, 75% of everything spent.",
+			"facts": {
+				"envelope": "Groceries",
+				"cents": 8800,
+				"sharePercent": 75
+			}
+		}
+	]
+}

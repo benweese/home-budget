@@ -35,6 +35,11 @@ export interface WidgetSpec {
 	readonly rows: SizeRange;
 	/** Starts hidden on a phone (it needs a wider screen; Add brings it). */
 	readonly phoneHidden: boolean;
+	/**
+	 * Who has it on from the start. Left out: everyone who may have it. `admin`: only the admin (a member finds it under
+	 * "Add a widget"). `nobody`: nobody; it waits under "Add a widget" for whoever wants it.
+	 */
+	readonly startsFor?: "admin" | "nobody";
 	/** What the card lets a person change about what it shows, if anything. */
 	readonly settings?: WidgetSettingsKind;
 }
@@ -111,6 +116,51 @@ export const MOVABLE_WIDGETS = [
 		rows: { min: 8, def: 18, max: 30 },
 		phoneHidden: false,
 	},
+	{
+		id: "insights-highlights",
+		title: "Highlights",
+		audience: "both",
+		cols: { min: 1, def: 3, max: 3 },
+		rows: { min: 4, def: 9, max: 24 },
+		phoneHidden: false,
+		startsFor: "admin",
+	},
+	{
+		id: "insights-month",
+		title: "This month vs last month",
+		audience: "both",
+		cols: { min: 1, def: 1, max: 3 },
+		rows: { min: 6, def: 12, max: 30 },
+		phoneHidden: false,
+		startsFor: "nobody",
+	},
+	{
+		id: "insights-envelopes",
+		title: "Spend by envelope",
+		audience: "both",
+		cols: { min: 1, def: 2, max: 3 },
+		rows: { min: 6, def: 16, max: 40 },
+		phoneHidden: false,
+		startsFor: "nobody",
+	},
+	{
+		id: "insights-stores",
+		title: "Top stores",
+		audience: "both",
+		cols: { min: 1, def: 2, max: 3 },
+		rows: { min: 6, def: 18, max: 40 },
+		phoneHidden: false,
+		startsFor: "nobody",
+	},
+	{
+		id: "insights-trend",
+		title: "Last few months",
+		audience: "both",
+		cols: { min: 1, def: 3, max: 3 },
+		rows: { min: 6, def: 16, max: 40 },
+		phoneHidden: false,
+		startsFor: "nobody",
+	},
 ] as const satisfies readonly WidgetSpec[];
 
 export type MovableWidgetId = (typeof MOVABLE_WIDGETS)[number]["id"];
@@ -176,6 +226,19 @@ export const usualRows = (id: MovableWidgetId): number => specOf(id).rows.def;
 /** Whether a card starts hidden in a layout (Owed to family on a phone). */
 export const startsHidden = (id: MovableWidgetId, mode: "wide" | "phone"): boolean =>
 	mode === "phone" && specOf(id).phoneHidden;
+
+/**
+ * Whether a card starts hidden for a role on a screen: for a phone (`startsHidden`), or because the table says it starts for the
+ * admin only or for nobody (the Insights widgets: Highlights is on for the admin, the rest wait under "Add a widget").
+ */
+export const startsHiddenFor = (
+	id: MovableWidgetId,
+	mode: "wide" | "phone",
+	role: "admin" | "member",
+): boolean => {
+	const starts = specOf(id).startsFor;
+	return startsHidden(id, mode) || starts === "nobody" || (starts === "admin" && role !== "admin");
+};
 
 /** Whether a role may have a card at all: an admin-only widget is never in a member's layout, whatever was saved. */
 export const widgetAllowed = (
