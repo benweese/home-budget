@@ -62,7 +62,6 @@ const snapshotOf = (rows: ReturnType<typeof requiredRows>): SettingsSnapshot =>
 const usualRows = () => [
 	row("cushion", "40000", "2025-09-01"),
 	...requiredRows(),
-	row("set_aside", "20000"),
 	row("add_sanity_cap", "10000000"),
 	row("admin_phone", PHONE),
 ];

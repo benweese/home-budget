@@ -978,20 +978,11 @@ describe("Forecast, verdict and freshness", () => {
 		expect(memberLine(35)).toBe("Bank numbers are a little late.");
 		expect(memberLine(36)).toBe("Bank numbers may be out of date.");
 
-		// The Admin is also warned when neither the set-aside amount nor the Escrow is filled in.
-		const noSetAside = (cents: number) =>
-			dashboardHome(
-				{
-					...withDashboardFacts({
-						...gomez,
-						ledger: { ...gomez.ledger, setAside: [{ from: parseIsoDate("2026-01-01"), cents }] },
-					}),
-					escrow: [],
-				},
-				demoNow,
-			).jobHealth.warnings;
-		expect(noSetAside(72_500)).toEqual([]);
-		expect(noSetAside(0)).toEqual(["The mortgage amount isn't filled in. Add the Escrow in Settings."]);
+		// The Admin is also warned when the Escrow isn't filled in.
+		const withEscrow = (escrow: ReturnType<typeof withDashboardFacts>["escrow"]) =>
+			dashboardHome({ ...withDashboardFacts(gomez), escrow }, demoNow).jobHealth.warnings;
+		expect(withEscrow([{ from: parseIsoDate("2026-01-01"), cents: 150_000 }])).toEqual([]);
+		expect(withEscrow([])).toEqual(["The mortgage amount isn't filled in. Add the Escrow in Settings."]);
 	});
 });
 

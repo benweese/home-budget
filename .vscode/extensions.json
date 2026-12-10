@@ -1,0 +1,6 @@
+{
+	"recommendations": [
+		"cloudflare.cloudflare-workers-bindings-extension",
+		"ms-edgedevtools.vscode-edge-devtools"
+	]
+}

@@ -8,7 +8,7 @@
 import type { IsoDate } from "./dates.ts";
 import { compareDates } from "./dates.ts";
 import type { EntryStatus } from "./entries.ts";
-import type { SetAsideAmount } from "./forecast.ts";
+import type { DatedAmount } from "./forecast.ts";
 import { entryMovement, type MovementRow } from "./matching.ts";
 import type { MovementKind } from "./matching.ts";
 
@@ -48,11 +48,11 @@ export function familyLoanMove(
  * moves alone never make a balance. It can go below 0 when more is paid back than was owed; the page says so.
  */
 export function familyLoanOwed(
-	amounts: readonly SetAsideAmount[],
+	amounts: readonly DatedAmount[],
 	moves: readonly FamilyLoanMove[],
 	today: IsoDate,
 ): number | undefined {
-	let base: SetAsideAmount | undefined;
+	let base: DatedAmount | undefined;
 	for (const amount of amounts) {
 		if (compareDates(amount.from, today) <= 0 && (!base || compareDates(base.from, amount.from) < 0)) {
 			base = amount;
