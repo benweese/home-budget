@@ -70,6 +70,7 @@ export async function loadHousehold(db: Db): Promise<Household> {
 		envelopeRows,
 		amountRows,
 		moveRows,
+		correctionRows,
 		entryRows,
 		partRows,
 		movementRows,
@@ -87,6 +88,11 @@ export async function loadHousehold(db: Db): Promise<Household> {
 			.from(t.envelopeMoves)
 			.where(isNull(t.envelopeMoves.archivedAt))
 			.orderBy(asc(t.envelopeMoves.id)),
+		db
+			.select()
+			.from(t.fundCorrections)
+			.where(isNull(t.fundCorrections.undoneAt))
+			.orderBy(asc(t.fundCorrections.createdAt), asc(t.fundCorrections.id)),
 		db
 			.select()
 			.from(t.entries)
@@ -113,7 +119,7 @@ export async function loadHousehold(db: Db): Promise<Household> {
 	const amountsByEnvelope = groupBy(amountRows, (a) => a.envelopeId);
 	const every = envelopeRows.map((row) => ({
 		archived: row.archivedAt !== null,
-		envelope: envelopeFromRows(row, amountsByEnvelope.get(row.id) ?? []),
+		envelope: envelopeFromRows(row, amountsByEnvelope.get(row.id) ?? [], correctionRows),
 	}));
 	return {
 		people,
