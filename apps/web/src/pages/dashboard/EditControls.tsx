@@ -64,8 +64,6 @@ export function ArrangeBar({
 					</Button>
 				)}
 			</div>
-			{arranging && <p class="dash-arrange-hint">{ARRANGE_WORDS.editing[mode]}</p>}
-			{arranging && <p class="dash-arrange-hint">{ARRANGE_WORDS.hint[mode]}</p>}
 			<div class="dash-arrange-line">
 				<p class="dash-arrange-say" role="status">
 					{ctrl.arrangeSay.value}
@@ -80,6 +78,13 @@ export function ArrangeBar({
 					</Button>
 				)}
 			</div>
+			{arranging && (
+				<details class="dash-arrange-help">
+					<summary>How editing works</summary>
+					<p class="dash-arrange-hint">{ARRANGE_WORDS.editing[mode]}</p>
+					<p class="dash-arrange-hint">{ARRANGE_WORDS.hint[mode]}</p>
+				</details>
+			)}
 		</div>
 	);
 }
@@ -182,7 +187,7 @@ export function EditToolbar({
 		selected === undefined ? undefined : layout.find((w) => w.id === selected && w.shown && !w.hidden);
 	if (selected === undefined || widget === undefined) {
 		return (
-			<section class="card dash-toolbar" aria-labelledby={headingId}>
+			<section class="dash-toolbar" aria-labelledby={headingId}>
 				<h2 id={headingId} tabIndex={-1} data-edit-toolbar-heading>
 					Edit a card
 				</h2>
@@ -197,71 +202,75 @@ export function EditToolbar({
 	const [minRows, maxRows] = [rowsOf(selected).min, rowsOf(selected).max];
 	const least = Math.max(minRows, ctrl.needed.value[selected] ?? 0);
 	return (
-		<section class="card dash-toolbar" aria-labelledby={headingId}>
-			<h2 id={headingId} tabIndex={-1} data-edit-toolbar-heading>
-				{`Selected: ${title}`}
-			</h2>
-			<p class="dash-toolbar-place">
-				{`${place === undefined ? "" : `${place.words}. `}Column ${String(widget.x + 1)}, ${spanWords(widget.span)} wide, ${String(rows)} rows tall.`}
-			</p>
-			<div class="dash-toolbar-row" role="group" aria-label={`Move ${title}`}>
-				{MOVES.map((move) => (
+		<section class="dash-toolbar" aria-labelledby={headingId}>
+			<div class="dash-toolbar-head">
+				<h2 id={headingId} tabIndex={-1} data-edit-toolbar-heading>
+					{`Selected: ${title}`}
+				</h2>
+				<p class="dash-toolbar-place">
+					{`${place === undefined ? "" : `${place.words}. `}Column ${String(widget.x + 1)}, ${spanWords(widget.span)} wide, ${String(rows)} rows tall.`}
+				</p>
+			</div>
+			<div class="dash-toolbar-controls">
+				<div class="dash-toolbar-row" role="group" aria-label={`Move ${title}`}>
+					{MOVES.map((move) => (
+						<Button
+							key={move.dir}
+							variant="secondary"
+							label={`${move.word}, ${title}`}
+							onPress={() => {
+								ctrl.moveBy(selected, move.dir);
+							}}
+						>
+							<Icon name={move.icon} />
+							{move.word}
+						</Button>
+					))}
+				</div>
+				<div class="dash-toolbar-row" role="group" aria-label={`Size of ${title}`}>
+					<SelectField
+						label={`Width of ${title}`}
+						value={String(widget.span)}
+						options={spans
+							.filter((span) => span >= minSpanOf(selected) && span <= maxSpanOf(selected))
+							.map((span) => ({ value: String(span), label: spanWords(span) }))}
+						onChange={(value) => {
+							const span = spans.find((s) => String(s) === value);
+							if (span !== undefined) ctrl.setSpan("wide", selected, span satisfies WidgetSpan);
+						}}
+					/>
 					<Button
-						key={move.dir}
 						variant="secondary"
-						label={`${move.word}, ${title}`}
+						label={`Shorter, ${title}`}
 						onPress={() => {
-							ctrl.moveBy(selected, move.dir);
+							ctrl.setRows(selected, rows - 1);
+						}}
+						{...(rows <= least ? { unavailableReason: `${title} is as short as it can be.` } : {})}
+					>
+						Shorter
+					</Button>
+					<Button
+						variant="secondary"
+						label={`Taller, ${title}`}
+						onPress={() => {
+							ctrl.setRows(selected, rows + 1);
+						}}
+						{...(rows >= maxRows ? { unavailableReason: `${title} is as tall as it can be.` } : {})}
+					>
+						Taller
+					</Button>
+				</div>
+				<div class="dash-toolbar-row">
+					<Button
+						variant="secondary"
+						label={`Hide ${title}`}
+						onPress={() => {
+							ctrl.hideCard("wide", selected);
 						}}
 					>
-						<Icon name={move.icon} />
-						{move.word}
+						Hide
 					</Button>
-				))}
-			</div>
-			<div class="dash-toolbar-row" role="group" aria-label={`Size of ${title}`}>
-				<SelectField
-					label={`Width of ${title}`}
-					value={String(widget.span)}
-					options={spans
-						.filter((span) => span >= minSpanOf(selected) && span <= maxSpanOf(selected))
-						.map((span) => ({ value: String(span), label: spanWords(span) }))}
-					onChange={(value) => {
-						const span = spans.find((s) => String(s) === value);
-						if (span !== undefined) ctrl.setSpan("wide", selected, span satisfies WidgetSpan);
-					}}
-				/>
-				<Button
-					variant="secondary"
-					label={`Shorter, ${title}`}
-					onPress={() => {
-						ctrl.setRows(selected, rows - 1);
-					}}
-					{...(rows <= least ? { unavailableReason: `${title} is as short as it can be.` } : {})}
-				>
-					Shorter
-				</Button>
-				<Button
-					variant="secondary"
-					label={`Taller, ${title}`}
-					onPress={() => {
-						ctrl.setRows(selected, rows + 1);
-					}}
-					{...(rows >= maxRows ? { unavailableReason: `${title} is as tall as it can be.` } : {})}
-				>
-					Taller
-				</Button>
-			</div>
-			<div class="dash-toolbar-row">
-				<Button
-					variant="secondary"
-					label={`Hide ${title}`}
-					onPress={() => {
-						ctrl.hideCard("wide", selected);
-					}}
-				>
-					Hide
-				</Button>
+				</div>
 			</div>
 			<Settings id={selected} widget={widget} mode="wide" ctrl={ctrl} title={title} />
 		</section>

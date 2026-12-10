@@ -54,7 +54,16 @@ const BEHIND = " The numbers on this page may be out of date: reload the page.";
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
-export function createDashboardController(source: DataSource, makeRequestId: () => string = newRequestId) {
+/** The part of the data source the dashboard reads and writes through (the gallery gives it a small in-memory one). */
+export type DashboardSource = Pick<
+	DataSource,
+	"dashboardSnapshot" | "saveDashboardLayout" | "addCharge" | "now"
+>;
+
+export function createDashboardController(
+	source: DashboardSource,
+	makeRequestId: () => string = newRequestId,
+) {
 	const load = signal<LoadState>({ kind: "loading" });
 
 	// The form.

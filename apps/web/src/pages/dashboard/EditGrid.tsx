@@ -24,6 +24,7 @@ import {
 import type { ComponentChild } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Button } from "../../components/Button.tsx";
+import { Icon } from "../../components/Icon.tsx";
 import type { DashboardController } from "./dashboard-controller.ts";
 import {
 	CELL_REM,
@@ -74,6 +75,10 @@ function EditFrame({
 			<div class={`dash-edit-body dash-w--${id}`} inert>
 				{children}
 			</div>
+			<span class="dash-edit-tab" aria-hidden="true">
+				<Icon name="grip" />
+				<span>{title}</span>
+			</span>
 			<button
 				type="button"
 				class="dash-edit-select"

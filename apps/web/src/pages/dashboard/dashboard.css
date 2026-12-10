@@ -553,8 +553,13 @@
 /* Editing the dashboard: the switch row, the hint, and the line the last edit said (with Undo after a Hide). No animation anywhere. */
 .dash-arrange {
 	position: relative;
-	display: grid;
-	gap: var(--hb-space-2);
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-2) var(--hb-space-4);
+}
+.dash-arrange-help[open] {
+	flex: 1 0 100%;
 }
 .dash-arrange-buttons {
 	display: flex;
@@ -570,6 +575,9 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--hb-space-2) var(--hb-space-3);
+}
+.dash-arrange-line {
+	flex: 1 1 14rem;
 }
 .dash-arrange-line > * {
 	min-width: 0;
@@ -591,20 +599,65 @@
 	margin: 0;
 }
 
-/* The toolbar for the selected card (a wide screen): the buttons that do what dragging does. */
-.dash-toolbar {
+/* The edit bar of a wide screen: the switch row, the last thing said, and the toolbar for the selected card (the buttons that do
+   what dragging does). It stays at the top of the window while editing, so the buttons are never a long scroll from the card;
+   the page's scroll padding keeps a focused card from sliding under it (SC 2.4.11). Only where the window is tall enough. */
+.dash-editbar {
 	display: grid;
 	gap: var(--hb-space-3);
+	margin-bottom: var(--hb-space-4);
 }
-.dash-toolbar > h2,
+.dash-editbar-plain {
+	display: contents;
+}
+@media (min-width: 56rem) and (min-height: 40rem) {
+	.dash-editbar {
+		position: sticky;
+		top: 0;
+		z-index: 20;
+	}
+	:root:has(.dash-editbar) {
+		scroll-padding-top: 12rem;
+	}
+}
+.dash-arrange-help > summary {
+	min-height: var(--hb-target-min);
+	display: flex;
+	align-items: center;
+	cursor: pointer;
+	font-weight: 600;
+}
+.dash-toolbar {
+	display: grid;
+	gap: var(--hb-space-2);
+	border-top: 1px solid var(--hb-color-border);
+	padding-top: var(--hb-space-3);
+}
+.dash-toolbar-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--hb-space-1) var(--hb-space-3);
+}
+.dash-toolbar-head > h2,
+.dash-toolbar-head > p,
 .dash-toolbar > p {
 	margin: 0;
+}
+.dash-toolbar-head > h2 {
+	font-size: var(--hb-text-md);
+}
+.dash-toolbar-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: var(--hb-space-2) var(--hb-space-4);
 }
 .dash-toolbar-row {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: end;
-	gap: var(--hb-space-3);
+	gap: var(--hb-space-2);
 }
 .dash-toolbar-row .hb-field {
 	margin: 0;
@@ -746,6 +799,38 @@
 	flex: 1 1 auto;
 	min-width: 0;
 }
+/* The name and grip of a card while editing: a tab on its top edge (it sits in the gap above and the card's own padding, so it covers
+   none of the words). Only a picture of what the card is for: the whole card is the handle, and the button over it has the name. */
+.dash-edit-tab {
+	position: absolute;
+	z-index: 2;
+	top: -0.875rem;
+	left: var(--hb-space-3);
+	display: inline-flex;
+	align-items: center;
+	gap: var(--hb-space-1);
+	max-width: calc(100% - 2 * var(--hb-space-3));
+	padding: 0 var(--hb-space-2) 0 var(--hb-space-1);
+	min-height: 1.5rem;
+	border: 1px solid var(--hb-color-border-strong);
+	border-radius: var(--hb-radius-card);
+	background: var(--hb-color-surface-inner);
+	color: var(--hb-color-text);
+	font-size: var(--hb-text-sm);
+	font-weight: 600;
+	line-height: 1.2;
+	pointer-events: none;
+}
+.dash-edit-tab > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.dash-edit-frame--selected > .dash-edit-tab {
+	border-color: var(--hb-color-brand);
+	background: var(--hb-color-brand);
+	color: var(--hb-color-on-brand, var(--hb-color-bg));
+}
 .dash-edit-select {
 	position: absolute;
 	inset: 0;
@@ -815,6 +900,16 @@
 	display: none;
 }
 @media (forced-colors: active) {
+	.dash-edit-tab {
+		border-color: CanvasText;
+		background: Canvas;
+		color: CanvasText;
+	}
+	.dash-edit-frame--selected > .dash-edit-tab {
+		border-color: Highlight;
+		background: Highlight;
+		color: HighlightText;
+	}
 	.dash-edit-frame {
 		border-color: CanvasText;
 	}

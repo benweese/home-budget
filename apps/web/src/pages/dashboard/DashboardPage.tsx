@@ -62,8 +62,12 @@ export function DashboardReady({
 				</Banner>
 			)}
 			<p class="page-updated spend-updated">{updatedLine(home.freshness.updated)}</p>
-			{ctrl !== undefined && <ArrangeBar home={home} mode={mode} ctrl={ctrl} />}
-			{ctrl !== undefined && arranging && wide && <EditToolbar layout={layout} home={home} ctrl={ctrl} />}
+			{ctrl !== undefined && (
+				<div class={arranging && wide ? "card dash-editbar" : "dash-editbar-plain"}>
+					<ArrangeBar home={home} mode={mode} ctrl={ctrl} />
+					{arranging && wide && <EditToolbar layout={layout} home={home} ctrl={ctrl} />}
+				</div>
+			)}
 			{ctrl !== undefined && arranging && <HiddenCards layout={layout} home={home} mode={mode} ctrl={ctrl} />}
 			{ctrl !== undefined && arranging && wide ? (
 				<EditGrid layout={layout} home={home} ctrl={ctrl} />
