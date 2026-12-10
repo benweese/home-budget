@@ -264,7 +264,7 @@ test("no links, no navigation", () => {
 	expect(root.querySelector("nav")).toBeNull();
 });
 
-test("the phone's hamburger lists the registry's pages and a Manage section, not Reconcile, the gallery, Account or Settings", async () => {
+test("the phone's hamburger lists the registry's pages (Reconcile too) and a Manage section, not the gallery, Account or Settings", async () => {
 	await page.viewport(390, 844);
 	history.replaceState(null, "", "/spend?as=admin");
 	navigate("/spend", { replace: true });
@@ -277,6 +277,7 @@ test("the phone's hamburger lists the registry's pages and a Manage section, not
 		"The Lynx Ledger",
 		"Envelopes",
 		"Ask Bob",
+		"Reconcile",
 		"Aliases",
 		"Cards",
 		"Tags",
@@ -289,6 +290,7 @@ test("the phone's hamburger lists the registry's pages and a Manage section, not
 		"/ledger?as=admin",
 		"/envelopes?as=admin",
 		"/bob?as=admin",
+		"/reconcile?as=admin",
 		"/aliases?as=admin",
 		"/cards?as=admin",
 		"/tags?as=admin",
@@ -778,78 +780,52 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 	return { promise, resolve };
 }
 
-test("/reconcile on a phone: the desktop-only card is there while the role is still being read, never a Loading… line, with no links yet", async () => {
+test("/reconcile on a phone: the page's heading and Loading… while the role is read, then the page itself with Pull now", async () => {
 	await page.viewport(390, 844);
 	const { promise, resolve: answer } = deferred<DataSource>();
 	const source = createMockDataSource({ as: "admin" });
-	const read = vi.spyOn(source, "reconcileSnapshot");
 	const root = mount(<ReconcileRoute load={() => promise} />);
-	await expect
-		.element(page.getByRole("heading", { level: 2, name: "This screen is desktop only" }))
-		.toBeVisible();
-	const shown = (el: Element | null) => el?.checkVisibility({ checkVisibilityCSS: true }) === true;
-	expect(root.querySelector(".load-status")).toBeNull();
-	expect(root.textContent).not.toContain("Loading");
-	expect([...root.querySelectorAll("h1")].filter((h) => shown(h)).map((h) => h.textContent)).toEqual([
-		"Reconcile",
-	]);
-	// The admin's pages are not offered until the role is known (they are the admin's).
-	expect(root.querySelectorAll(".desktop-only-card a")).toHaveLength(0);
-	expect(root.querySelector(".desktop-only-card")?.textContent).not.toContain("You can use these pages");
-	// The admin's session arrives: still the card (it never has links), and the page itself is never built or read.
+	await expect.element(page.getByText("Loading…")).toBeVisible();
+	expect(root.querySelector(".desktop-only")).toBeNull();
 	answer(source);
-	await expect.poll(() => root.querySelector(".desktop-only-card")?.textContent).not.toContain("Try again");
-	await expect
-		.element(page.getByRole("heading", { level: 2, name: "This screen is desktop only" }))
-		.toBeVisible();
-	expect(root.querySelector(".rec")).toBeNull();
-	expect(root.querySelector(".desktop-only-page")?.childElementCount).toBe(0);
-	expect(read).not.toHaveBeenCalled();
+	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Pull now", exact: true })).toBeVisible();
+	expect(root.textContent).not.toContain("desktop only");
 });
 
-test("/reconcile on a phone when the role can't be read: the card says so and has its own Try again", async () => {
+test("/reconcile on a phone when the role can't be read: it says so and has its own Try again", async () => {
 	await page.viewport(390, 844);
 	const load = flaky(1);
 	const root = mount(<ReconcileRoute load={load} />);
 	await expect.element(page.getByText("Couldn't load the page")).toBeVisible();
 	const retry = page.getByRole("button", { name: "Try again" });
 	await expect.element(retry).toBeVisible();
-	expect(root.querySelector(".desktop-only-card button")).not.toBeNull();
-	expect(root.querySelectorAll(".desktop-only-card a")).toHaveLength(0);
+	expect(root.querySelector(".desktop-only")).toBeNull();
 	await retry.click();
-	// The admin's card: no Try again any more, and no links.
-	await expect.poll(() => root.querySelector(".desktop-only-card button")).toBeNull();
-	expect(root.querySelectorAll(".desktop-only-card a")).toHaveLength(0);
-	expect(root.querySelector(".rec")).toBeNull();
+	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
+	expect(root.querySelector(".rec")).not.toBeNull();
 });
 
-test("/reconcile: the page is built when the screen is widened to 56rem, and not before", async () => {
+test("/reconcile: the page is there at 800px and at 1000px alike (no 56rem cut-off)", async () => {
 	await page.viewport(800, 900);
 	const root = mount(<ReconcileRoute load={() => Promise.resolve(createMockDataSource({ as: "admin" }))} />);
-	await expect
-		.element(page.getByRole("heading", { level: 2, name: "This screen is desktop only" }))
-		.toBeVisible();
-	expect(root.querySelector(".rec")).toBeNull();
+	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
 	await page.viewport(1000, 900);
 	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
-	await page.viewport(800, 900);
-	await expect.poll(() => root.querySelector(".rec")).toBeNull();
+	expect(root.querySelector(".desktop-only")).toBeNull();
 });
 
-test("/reconcile on a phone, for someone else: the card gives way to 'This page is for the admin', and the page's data is never read", async () => {
+test("/reconcile on a phone, for someone else: 'This page is for the admin', and the page's data is never read", async () => {
 	await page.viewport(390, 844);
 	const { promise, resolve: answer } = deferred<DataSource>();
 	const source = createMockDataSource();
 	const read = vi.spyOn(source, "reconcileSnapshot");
 	const root = mount(<ReconcileRoute load={() => promise} />);
-	await expect
-		.element(page.getByRole("heading", { level: 2, name: "This screen is desktop only" }))
-		.toBeVisible();
 	answer(source);
 	await expect
 		.element(page.getByRole("heading", { level: 1, name: "This page is for the admin" }))
 		.toBeVisible();
-	expect(root.textContent).not.toContain("This screen is desktop only");
+	expect(root.textContent).not.toContain("Last run");
 	expect(read).not.toHaveBeenCalled();
 });
 

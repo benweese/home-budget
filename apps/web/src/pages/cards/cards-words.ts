@@ -6,7 +6,7 @@
 
 export const CARDS_WORDS = {
 	title: "Cards",
-	intro: "Which card ends in which four digits, whose it is, and from which day to which day.",
+	intro: "Which card ends in which four digits, who it belongs to, and from which day to which day.",
 	forAdminTitle: "This page is for the admin",
 	forAdminBody: "It isn't available to you. You can check a purchase on the Can I spend this? page.",
 	loadErrorTitle: "Couldn't load the page",
@@ -96,9 +96,9 @@ export const CARDS_WORDS = {
 	endBadDay: "Pick a real day.",
 
 	// Look up a card owner
-	lookHeading: "Look up whose a bank line is",
+	lookHeading: "Check who a bank line belongs to",
 	lookIntro:
-		"Paste a line from the bank to see whose it is, the way reconcile decides. The line is only read here: it is never saved.",
+		"Paste a line from the bank to see which person it belongs to, the way Reconcile decides. The line is only read here: it is never saved.",
 	lookLabel: "Bank line",
 	lookDayLabel: "Day",
 	lookDayHint: "Leave it empty for today. A card can change hands, so the day matters.",
@@ -109,7 +109,7 @@ export const CARDS_WORDS = {
 	lookOwner: "Owner",
 	lookRule: "Because",
 	lookDay: "Day",
-	lookResultLabel: "Whose the line is",
+	lookResultLabel: "Who the line belongs to",
 
 	// What a press says (in the status box)
 	workingSave: "Saving…",

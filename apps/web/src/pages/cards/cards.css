@@ -1,4 +1,4 @@
-/* The Cards page (admin): the list first, "Look up whose a bank line is" under it. One column in reading order on a phone, where an
+/* The Cards page (admin): the list first, "Check who a bank line belongs to" under it. One column in reading order on a phone, where an
    open form takes the whole screen in place of the list; from 56rem the list is a table and the form sits beside it or under it
    (the shared list kit, components/list-kit.css, draws the table, the compact rows, the toolbar and the panel).
    Colours, sizes and spacing come from the tokens; no animation; no inline styles (the CSP). */
@@ -189,7 +189,7 @@
 	min-width: 0;
 }
 
-/* Look up whose a bank line is */
+/* Check who a bank line belongs to */
 .crd-facts {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);

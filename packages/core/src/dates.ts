@@ -150,21 +150,35 @@ export function momentInZone(instant: Date, timeZone: string): ZonedMoment {
 	};
 }
 
+/** How far the clock in `timeZone` is ahead of UTC at `utcMs`, in milliseconds (to the minute). */
+function offsetAt(utcMs: number, timeZone: string): number {
+	const shown = momentInZone(new Date(utcMs), timeZone);
+	return Date.parse(`${shown.date}T${two(shown.hour)}:${two(shown.minute)}:00Z`) - utcMs;
+}
+
+const two = (n: number): string => String(n).padStart(2, "0");
+
+/** Longer than any clock change can be from the moment asked for, and shorter than the gap between two changes. */
+const AROUND_MS = 26 * 60 * 60 * 1000;
+
 /**
  * The instant at which a clock in `timeZone` shows `date` at `hour:minute`: the other way round from
  * {@link momentInZone}, for turning a wall-clock time someone typed into a stored moment. A time that happens twice
  * (the clocks go back) gives the earlier one; a time that never happens (they go forward) gives the moment after
- * the change. Throws on an unknown time zone.
+ * the change: the time moved on by the length of the gap (02:30 on a night the clocks skip 02:00 to 03:00 is 03:30; 00:00
+ * where they skip 00:00 to 01:00 is 01:00). Throws on an unknown time zone.
+ *
+ * The wall time read as if it were UTC is within a day of the answer, so the zone's offsets a day either side of it are the
+ * only two that can apply (before and after any change near it): each gives one candidate, and the earliest one that really
+ * shows the wall time is the answer. If neither does, the time is in a gap, and the offset from before the change puts it
+ * the gap's length later, after the change.
  */
 export function instantInZone(date: IsoDate, hour: number, minute: number, timeZone: string): Date {
-	const two = (n: number): string => String(n).padStart(2, "0");
 	const wall = Date.parse(`${date}T${two(hour)}:${two(minute)}:00Z`);
-	let guess = wall;
-	for (let i = 0; i < 3; i++) {
-		const shown = momentInZone(new Date(guess), timeZone);
-		const diff = wall - Date.parse(`${shown.date}T${two(shown.hour)}:${two(shown.minute)}:00Z`);
-		if (diff === 0) break;
-		guess += diff;
-	}
-	return new Date(guess);
+	const before = offsetAt(wall - AROUND_MS, timeZone);
+	const after = offsetAt(wall + AROUND_MS, timeZone);
+	const shows = (instant: number): boolean => offsetAt(instant, timeZone) === wall - instant;
+	const candidates = [wall - before, wall - after].filter(shows);
+	if (candidates.length > 0) return new Date(Math.min(...candidates));
+	return new Date(wall - before);
 }

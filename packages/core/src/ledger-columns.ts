@@ -257,8 +257,14 @@ export function entryView(
 }
 
 /** A forecast line for a recurring occurrence no entry stands for: shown as a Planned entry, with no row behind it. */
-function recurringView(line: RecurringLine, date: IsoDate, key: IsoDate): LedgerEntryView {
+function recurringView(
+	ctx: LedgerContext,
+	line: RecurringLine,
+	date: IsoDate,
+	key: IsoDate,
+): LedgerEntryView {
 	const out = line.amountCents < 0;
+	const owner = personOf(ctx.snapshot.people, line.ownerId);
 	return {
 		id: `recurring:${line.itemId}:${line.scheduled}`,
 		virtual: true,
@@ -279,6 +285,7 @@ function recurringView(line: RecurringLine, date: IsoDate, key: IsoDate): Ledger
 		fromBank: false,
 		recurring: true,
 		private: false,
+		...(owner === undefined ? {} : { owner }),
 		needsNote: false,
 	};
 }
@@ -416,7 +423,7 @@ export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 	// The usual order: the day, money in first, then as stored. The household's own order (MR-155) goes over it.
 	const usual = [
 		...realEntries.map((e) => entryView(ctx, e, factsFor(e), key)),
-		...virtual.map(({ date, line }) => recurringView(line, date, key)),
+		...virtual.map(({ date, line }) => recurringView(ctx, line, date, key)),
 	]
 		.map((view, order) => ({ view, order }))
 		.sort(

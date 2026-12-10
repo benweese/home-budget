@@ -33,3 +33,4 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0025](./0025-reordering-the-lines-of-a-day)              | Reordering the lines of a day: one saved order for the household, display only | Accepted |
 | [0026](./0026-discord-bot-over-http-interactions)         | Discord bot over HTTP: one server, read-only, a signed public route            | Accepted |
 | [0027](./0027-bob-one-model-facts-only-numbers)           | Bob: one model, facts-only numbers                                             | Accepted |
+| [0028](./0028-gridstack-for-the-dashboard-grid)           | Gridstack for the dashboard grid: drag to move and resize, loaded only editing | Accepted |

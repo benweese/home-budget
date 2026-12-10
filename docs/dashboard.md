@@ -59,7 +59,7 @@ this order, with an alert icon:
 - No bank pull has worked yet.
 - No bank pull has worked in a number of hours (from 26 hours on).
 - The latest bank pull failed.
-- A Settings problem, such as the mortgage set-aside amount not being filled in.
+- A Settings problem, such as the Escrow (the monthly mortgage) not being filled in.
 
 The **Reconcile** button next to it opens [the Reconcile page](./reconcile-page), which is where you decide what to do
 about entries the bank did not match. The details of why a pull failed stay on the server; the page only says that it did.
@@ -117,26 +117,40 @@ the page are read again.
 "2 Venmo payments need a note — Morticia can add them on their own page." The line only counts the payments still
 waiting for a note. The member writes the notes on their own page, so there is nothing for the admin to press here.
 
-## Customizing the dashboard
+## Editing the dashboard
 
-"Customize the dashboard" (above the cards) puts a bar over each card with its name, where it sits ("3 of 7") and:
+"Edit dashboard" (above the widgets) turns editing on; "Done editing" turns it off. Outside editing the page is plain and
+nothing can be dragged by accident. What you can do:
 
-- **Move up** and **Move down**. The bar is also a drag handle: drop a card on another and it takes that place. Shift with
-  the up or down arrow on a button moves too.
-- **Width** (a wide screen only): 1, 2 or 3 columns. A wide screen is a grid of three columns and cards flow left to right,
-  then down. The balance chart needs at least 2.
-- **Hide**: takes the card off. It goes to **Hidden cards** above the grid, where **Add** puts it back at the end. The last
-  card left can't be hidden.
-- **Settings** (At a glance and the balance chart only): which of the four tiles show (at least one), and whether the chart
-  covers 30, 60 or 90 days.
+- **Move.** On a wide screen, press a widget to pick it, then drag it by its body to another place, or use **Move left**,
+  **Move right**, **Move up** and **Move down** in the edit bar (a step trades places with the nearest widget that way, or
+  moves one column when nothing is in the way). Shift with an arrow on a picked widget does the same. A widget that has
+  nowhere to go says so ("Savings can't go higher.").
+- **Resize.** Drag the corner of a widget, or use the **Width** choice (1, 2 or 3 columns) and **Shorter** and **Taller** in the
+  edit bar. A widget is never shorter than its words need, and the balance chart is at least 2 columns wide. A larger
+  text size makes a widget taller by itself instead of cutting its words off.
+- **Hide and Add.** **Hide** takes a widget off, says so and offers **Undo**. **Add a widget** (above the grid) lists the
+  hidden ones; **Add** puts one in the first free place for its size. The last widget left can't be hidden.
+- **Settings** (At a glance and the balance chart only): which of the four tiles show (at least one), and whether the
+  chart covers 30, 60 or 90 days.
+- **Back to the usual layout** resets the screen you are editing.
+
+Dragging is only a shortcut: every drag has a button next to it, so nothing needs a drag (WCAG 2.2 SC 2.5.7). The edit bar
+sticks to the top of a tall window so its buttons are never far from the widget; every move, resize, hide and add is said
+in a status line, and a save that fails puts the layout back, says so and offers **Try again**.
 
 **Two layouts.** A wide screen and a phone each have their own layout for each person, and the page shows the one that fits
-the screen. "Customize" edits the one you are looking at and says which ("You are editing the phone layout"); to change the
-other, open the page on that kind of screen. The phone starts without Owed to family: Add brings it. "Back to the usual
-layout" resets only the layout you are editing. See MR-120.
+the screen. "Edit dashboard" edits the one you are looking at and says which ("You are editing the desktop layout"); to
+change the other, open the page on that kind of screen. A phone is one column: each widget has its own bar with **Move up**,
+**Move down** and **Hide**, and no dragging. The phone starts without Owed to family: Add brings it. See MR-120.
 
-Each edit is said in words and saved for that person only (the Member's page keeps its own layouts). "Done customizing"
-takes the bars away. Nothing moves without a press, and nothing needs a drag.
+Each edit is saved for that person only (the Member's page keeps its own layouts). A Member never gets a widget that is for
+the admin only.
+
+**For the next widget** (flags, the inbox, insights): a widget is one row in core's widget table
+(`packages/core/src/dashboard-widgets.ts`: id, title, who may have it, its least, usual and most columns and rows) and one
+view in the web registry (`apps/web/src/pages/dashboard/widgets.tsx`). The grid, the edit bar, saving and the gallery read
+those two, so nothing else changes. Details: [ADR 0028](./adr/0028-gridstack-for-the-dashboard-grid).
 
 ## What a Member sees
 

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from "vitest";
-import { dashboardHome, partnerHome, SET_ASIDE_MISSING } from "@home-budget/core";
+import { dashboardHome, partnerHome, ESCROW_MISSING } from "@home-budget/core";
 import { dashboardSnapshotSchema, partnerSnapshotSchema } from "@home-budget/core/wire";
 import { settings as mockSettings } from "@home-budget/mocks";
 import { call, NOW, seedApi, sql } from "./helpers.ts";
@@ -197,14 +197,12 @@ describe("the set-aside check", () => {
 	});
 
 	test("warns the Admin when the amount in force is zero, in plain words, and not the Member", async () => {
-		await put("set_aside", "0");
 		await put("escrow", "0");
 		try {
-			expect(await warningsFor("gomez")).toEqual([SET_ASIDE_MISSING]);
+			expect(await warningsFor("gomez")).toEqual([ESCROW_MISSING]);
 			expect(await warningsFor("morticia")).toEqual([]);
 			expect((await read("/api/snapshot/dashboard", "morticia")).text).not.toContain("isn't filled in");
 		} finally {
-			await put("set_aside", String(mockSettings.setAsideCents));
 			await put("escrow", String(mockSettings.escrowCents));
 		}
 		expect(await warningsFor("gomez")).toEqual([]);
