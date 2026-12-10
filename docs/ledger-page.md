@@ -74,6 +74,11 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   Which envelope? and Status, each mistake on its own field and once in a summary ("Nothing was saved. Fix the 2 marked
   fields and try again."), with focus on the first. A day that is posted and locked takes nothing moved onto it.
   A bank-sourced entry's Amount is read-only (the bank sets it). Income can only go to a fund, with the reason beside it.
+- **The fields are a grid.** Amount, What is it? and Which day? share one row, Which envelope? and Status the next (the Add form's
+  three share one too). In a row every control is the same height (44px at least) with the same top and bottom edge, and the
+  labels, hints and errors each line up too, so a long hint or an error under one field never moves its neighbour's box. The
+  columns are measured in rem on the form's own width: three from 34rem (What is it? a half wider than the other two), two from 28rem, one below that, so a phone, a 320px
+  screen and large text (300%) get one full-width column and never scroll sideways. Tab order is the order drawn.
 - **Status by hand.** You can set an unconfirmed entry to any status, both ways, for when the bank is slow. A Posted you
   set yourself shows "Awaiting the bank" and is not locked; the confirmation says "It locks once the bank confirms it."
 - **Locked (Posted and confirmed by the bank):** read-only, with the reason (the banner says who can unlock it: "Only Gomez can unlock it." for a Member, with the admin's name from the household's people). **Private** is always

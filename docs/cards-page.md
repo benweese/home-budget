@@ -1,6 +1,6 @@
 # The Cards page
 
-The admin's list of **cards**: the last four digits of a card, whose it is, and from which day to which day. It is **admin only**
+The admin's list of **cards**: the last four digits of a card, who it belongs to, and from which day to which day. It is **admin only**
 (`/cards`) and fits a phone. It is in the admin's "Switch page" menu on every screen width. Anyone else who opens it sees "This
 page is for the admin" and none of the data.
 
@@ -10,7 +10,7 @@ functions reconcile does, so what the page says about a bank line is what reconc
 
 ## In plain words
 
-A bank line says which card paid ("... Card 1031"), not whose it is. The Cards registry says "card 1031 is Morticia's from Oct 1".
+A bank line says which card paid ("... Card 1031"), not who it belongs to. The Cards registry says "card 1031 is Morticia's from Oct 1".
 Reconcile reads the four digits off a line, finds the row that covers that day and gives the line to its owner. A card nobody
 listed goes to the household and is flagged ("whose card is this?"). A replaced card is a **new row from an effective day**, and
 the old row ends the day before, so history keeps its owner.
@@ -21,7 +21,7 @@ changes how later bank lines are read.
 ## What is on it
 
 The page is built from the shared **list kit** (the same parts the Aliases, Money movements and Recurring pages use). **The list
-comes first**; Edit opens a panel, and "Look up whose a bank line is" sits under the list as before.
+comes first**; Edit opens a panel, and "Check who a bank line belongs to" sits under the list as before.
 
 1. **The list.** A count ("2 cards.", or "Showing 1 of 2." when a search or "Show" narrows it) and, when some rows need fixing,
    "1 needs fixing." with a button that shows just those. The count and that line cover the whole list, so a filter never hides a
@@ -62,7 +62,7 @@ comes first**; Edit opens a panel, and "Look up whose a bank line is" sits under
    The section says both close the form, so any change typed in it is saved first.
 5. **Remove.** In the same section, **Remove** asks first ("Yes, remove it" or "No, keep it", focus on "No, keep it"). Removing
    **archives** the row: it leaves the list and stops mapping its card, and the row is kept in the history, not deleted.
-6. **Look up whose a bank line is.** Paste one line from the bank, optionally pick a day (empty = today), say if the money came in
+6. **Check who a bank line belongs to.** Paste one line from the bank, optionally pick a day (empty = today), say if the money came in
    and press **Look it up**. The page says the card on the line, the owner and the rule that decided: an alias that names an owner,
    a virtual-card charge, a payment to a household card, the row for that card on that day, or the household when no row covers
    it (flagged). A money movement says it has no card rule. The answer follows the list: save a row and the same line reads

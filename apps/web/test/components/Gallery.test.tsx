@@ -414,7 +414,7 @@ test("the Cards states show every answer of the look-up and every End box, each 
 		"A money movement (mortgage payback), so no card rule applies.",
 		"There is no card number on the line",
 		"Pick a real day, or leave the day empty for today.",
-		"Paste a bank line to see whose it is.",
+		"Paste a bank line to see who it belongs to.",
 		"Needs fixing",
 		"No cards yet",
 		"It can't end before it starts (Oct 1, 2026).",
