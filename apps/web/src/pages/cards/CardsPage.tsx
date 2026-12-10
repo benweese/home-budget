@@ -548,7 +548,7 @@ function LookResult({ result }: { result: CardLookupResult }) {
 	);
 }
 
-/** "Look up whose a bank line is": paste one line, an optional day and which way the money went. The line is only read, never kept. */
+/** "Check who a bank line belongs to": paste one line, an optional day and which way the money went. The line is only read, never kept. */
 export function LookupCard({ ui }: { ui: CardsUi }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);

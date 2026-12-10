@@ -245,7 +245,7 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 			>
 				{open && (
 					<>
-						<div class="ledger-add-grid">
+						<div class="ledger-add-grid ledger-add-grid--3">
 							<TextField
 								label="Amount"
 								hint={form.amount.hint}

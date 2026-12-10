@@ -141,3 +141,26 @@ describe("the Lynx Ledger's Checking today figure", () => {
 		expect(rules(css, ".ledger-checking-amount")).toMatch(/font-size:\s*min\(var\(--hb-text-3xl\), 15cqw\)/);
 	});
 });
+
+// The Add and Edit forms' rows of fields (real measurements in `components/LedgerEditGrid.test.tsx`).
+describe("the Ledger form's rows of fields", () => {
+	it("are real grids with minmax(0, 1fr) tracks: one column, two from 28rem, three (the 3-field row) from 34rem, in rem of the form", () => {
+		expect(rules(css, ".ledger-add-form")).toContain("container-type: inline-size");
+		expect(rules(css, ".ledger-add-grid")).toContain("grid-template-columns: minmax(0, 1fr)");
+		const two = /@container \(min-width: 28rem\)\s*\{([\s\S]*?\})\s*\}/.exec(css);
+		expect(two?.[1]).toContain("repeat(2, minmax(0, 1fr))");
+		const three = /@container \(min-width: 34rem\)\s*\{([\s\S]*?\})\s*\}/.exec(css);
+		expect(three?.[1]).toContain(".ledger-add-grid--3");
+		expect(three?.[1]).toContain("repeat(3, minmax(0, 1fr))");
+	});
+
+	it("give each field four subgrid rows (label, control, hint, error), so a row's controls line up and stretch to one height", () => {
+		expect(rules(css, ".ledger-add-grid > .hb-field")).toContain("grid-template-rows: subgrid");
+		expect(rules(css, ".ledger-add-grid > .hb-field")).toContain("grid-row: span 4");
+		expect(rules(css, ".ledger-add-grid > .hb-field > .hb-label")).toContain("grid-row: 1");
+		expect(rules(css, ".ledger-add-grid > .hb-field > .hb-input")).toContain("grid-row: 2");
+		expect(rules(css, ".ledger-add-grid > .hb-field > .hb-input")).toContain("align-self: stretch");
+		expect(rules(css, ".ledger-add-grid > .hb-field > .hb-hint")).toContain("grid-row: 3");
+		expect(rules(css, ".ledger-add-grid > .hb-field > .hb-error")).toContain("grid-row: 4");
+	});
+});

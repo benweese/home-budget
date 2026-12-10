@@ -21,7 +21,7 @@ changes how later bank lines are read.
 ## What is on it
 
 The page is built from the shared **list kit** (the same parts the Aliases, Money movements and Recurring pages use). **The list
-comes first**; Edit opens a panel, and "Look up whose a bank line is" sits under the list as before.
+comes first**; Edit opens a panel, and "Check who a bank line belongs to" sits under the list as before.
 
 1. **The list.** A count ("2 cards.", or "Showing 1 of 2." when a search or "Show" narrows it) and, when some rows need fixing,
    "1 needs fixing." with a button that shows just those. The count and that line cover the whole list, so a filter never hides a
@@ -62,7 +62,7 @@ comes first**; Edit opens a panel, and "Look up whose a bank line is" sits under
    The section says both close the form, so any change typed in it is saved first.
 5. **Remove.** In the same section, **Remove** asks first ("Yes, remove it" or "No, keep it", focus on "No, keep it"). Removing
    **archives** the row: it leaves the list and stops mapping its card, and the row is kept in the history, not deleted.
-6. **Look up whose a bank line is.** Paste one line from the bank, optionally pick a day (empty = today), say if the money came in
+6. **Check who a bank line belongs to.** Paste one line from the bank, optionally pick a day (empty = today), say if the money came in
    and press **Look it up**. The page says the card on the line, the owner and the rule that decided: an alias that names an owner,
    a virtual-card charge, a payment to a household card, the row for that card on that day, or the household when no row covers
    it (flagged). A money movement says it has no card rule. The answer follows the list: save a row and the same line reads
