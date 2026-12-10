@@ -112,6 +112,8 @@ export interface AliasesUi {
 	readonly onPickShown: () => void;
 	readonly onClearPicks: () => void;
 	readonly onOpenMerge: () => void;
+	/** "Merge them" on a row that shares its name with others (MR-200): picks those rows and opens the merge panel on them. */
+	readonly onMergeSameName: (ids: readonly string[]) => void;
 	readonly onCancelMerge: () => void;
 	readonly onMergeField: <K extends keyof MergeFormValues>(field: K, value: MergeFormValues[K]) => void;
 	readonly onGoToMergeField: (field: AliasMergeField) => void;
@@ -216,14 +218,28 @@ function chipsOf(row: AliasRowView, ui: AliasesUi): ComponentChild[] {
 }
 
 /** Why a row needs fixing, one sentence each (under its chips; nothing for a row that is fine). */
-function RowProblems({ row }: { row: AliasRowView }) {
+function RowProblems({ row, ui }: { row: AliasRowView; ui: AliasesUi }) {
 	if (row.problems.length === 0) return null;
+	const shared = row.sameNameIds.length;
 	return (
-		<ul class="ali-problems">
-			{row.problems.map((problem) => (
-				<li key={problem}>{sentence(problem)}</li>
-			))}
-		</ul>
+		<>
+			<ul class="ali-problems">
+				{row.problems.map((problem) => (
+					<li key={problem}>{sentence(problem)}</li>
+				))}
+			</ul>
+			{shared > 1 && !ui.picking && (
+				<Button
+					variant="secondary"
+					label={W.mergeSameNameLabel(shared, row.merchant, row.match)}
+					onPress={() => {
+						ui.onMergeSameName(row.sameNameIds);
+					}}
+				>
+					{W.mergeSameName(shared, row.merchant)}
+				</Button>
+			)}
+		</>
 	);
 }
 
@@ -352,7 +368,7 @@ function columnsFor(ui: AliasesUi): readonly ListColumn<AliasRowView>[] {
 					<>
 						<span class="ali-recent">{row.catchesText}</span>
 						{chips.length > 0 && <span class="ali-chips">{chips}</span>}
-						<RowProblems row={row} />
+						<RowProblems row={row} ui={ui} />
 					</>
 				);
 			},
@@ -385,7 +401,7 @@ function compactRow(row: AliasRowView, ui: AliasesUi) {
 			trailing={<EditButton row={row} ui={ui} />}
 		>
 			{ui.picking && <PickBox row={row} ui={ui} written />}
-			<RowProblems row={row} />
+			<RowProblems row={row} ui={ui} />
 		</CompactRow>
 	);
 }
@@ -1197,6 +1213,7 @@ export function AliasesBody({ ctrl }: { ctrl: AliasesController }) {
 				onPickShown: ctrl.pickShown,
 				onClearPicks: ctrl.clearPicks,
 				onOpenMerge: ctrl.openMerge,
+				onMergeSameName: ctrl.mergeSameName,
 				onCancelMerge: ctrl.cancelMerge,
 				onMergeField: ctrl.setMergeField,
 				onGoToMergeField: ctrl.goToMergeField,

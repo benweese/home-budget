@@ -14,6 +14,7 @@ import {
 	ALIAS_GONE_WORDS,
 	ENVELOPE_GONE_WORDS,
 	MOVEMENT_GONE_WORDS,
+	aliasNamesSchema,
 	aliasesSnapshotSchema,
 	cardsSnapshotSchema,
 	dashboardSnapshotSchema,
@@ -583,6 +584,17 @@ describe("the API source: the Aliases page", () => {
 		]) {
 			expect((await failure(call)).status).toBe(403);
 		}
+	});
+
+	it("reads the names for the type-ahead as either person: the admin's with each Match, a Member's without", async () => {
+		const admin = await (await open("gomez")).aliasNames();
+		expect(aliasNamesSchema.safeParse(admin).success).toBe(true);
+		expect(admin.names.length).toBeGreaterThan(0);
+		expect(admin.names.every((n) => n.match !== undefined)).toBe(true);
+		const member = await (await open("morticia")).aliasNames();
+		expect(aliasNamesSchema.safeParse(member).success).toBe(true);
+		expect(member.names.length).toBeGreaterThan(0);
+		expect(member.names.every((n) => n.match === undefined)).toBe(true);
 	});
 
 	it("saves a new row (the same request id is the same answer and writes once), then changes it", async () => {

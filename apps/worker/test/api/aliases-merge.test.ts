@@ -135,21 +135,18 @@ describe("POST /api/aliases/merge", () => {
 			requestId: request,
 			ids: [ids["a"], ids["b"], ids["c"], ids["d"]],
 			keepId: ids["a"],
-			merchant: "Funko",
+			merchant: String(ids["word"]),
 		});
-		expect(result).toEqual({ kind: "merged", id: ids["a"], removed: 2, changed: 2 });
+		expect(result).toEqual({ kind: "merged", id: ids["a"], removed: 3, changed: 1 });
+		// The kept row takes the one name and the words of the row that wasn't inside its own, as another spelling.
 		expect(await aliasRow(String(ids["a"]))).toMatchObject({
-			merchant: "Funko",
+			merchant: ids["word"],
 			envelope_id: "shopping",
 			owner: "gomez",
 			archived_at: null,
+			match: `${String(ids["word"])} | FNKm*Pop`,
 		});
-		expect(await aliasRow(String(ids["d"]))).toMatchObject({
-			merchant: "Funko",
-			envelope_id: "shopping",
-			owner: "gomez",
-			archived_at: null,
-		});
+		expect(await aliasRow(String(ids["d"]))).toMatchObject({ archived_at: ASKED, merchant: "FNKm Pop" });
 		// Archived: the row stays (never deleted) with the time of the merge, and its fields as they were.
 		expect(await aliasRow(String(ids["b"]))).toMatchObject({ archived_at: ASKED, merchant: "Funkom" });
 		expect(await aliasRow(String(ids["c"]))).toMatchObject({ archived_at: ASKED, merchant: "Funkom LLC" });
@@ -161,9 +158,9 @@ describe("POST /api/aliases/merge", () => {
 		expect(kept?.actor_id).toBe("gomez");
 		expect(JSON.parse(String(kept?.before))).toMatchObject({ merchant: "Funkom Pop" });
 		expect(JSON.parse(String(kept?.after))).toMatchObject({
-			merchant: "Funko",
+			merchant: ids["word"],
 			answer: result,
-			merge: { ids: [ids["a"], ids["b"], ids["c"], ids["d"]], removed: [ids["b"], ids["c"]] },
+			merge: { ids: [ids["a"], ids["b"], ids["c"], ids["d"]], removed: [ids["b"], ids["c"], ids["d"]] },
 		});
 		const removedLine = await one(
 			`SELECT action, before, after FROM audit_log WHERE record_id = '${String(ids["b"])}' AND table_name = 'aliases' AND action = 'archive'`,
@@ -179,7 +176,8 @@ describe("POST /api/aliases/merge", () => {
 			await (await call("/api/aliases/snapshot", { as: "gomez" })).json(),
 		);
 		expect(snapshot.aliases.map((a) => a.id)).not.toContain(ids["b"]);
-		expect(snapshot.aliases.map((a) => a.id)).toContain(ids["d"]);
+		expect(snapshot.aliases.map((a) => a.id)).not.toContain(ids["d"]);
+		expect(snapshot.aliases.map((a) => a.id)).toContain(ids["a"]);
 	});
 
 	test("a repeat of the press gets the first answer and writes once; the same id for other changes is a 409", async () => {
@@ -189,7 +187,7 @@ describe("POST /api/aliases/merge", () => {
 			requestId: request,
 			ids: [ids["a"], ids["b"], ids["c"], ids["d"]],
 			keepId: ids["a"],
-			merchant: "Funko",
+			merchant: String(ids["word"]),
 		};
 		const first = await mergeOf(body);
 		const lines = await count("SELECT id FROM audit_log");
@@ -232,12 +230,12 @@ describe("POST /api/aliases/merge", () => {
 		const result = await mergeOf({
 			ids: [ids["a"], ids["b"], ids["c"], ids["d"]],
 			keepId: ids["a"],
-			merchant: "Funko",
+			merchant: String(ids["word"]),
 			removeCovered: false,
 		});
 		expect(result).toMatchObject({ kind: "merged", removed: 0, changed: 4 });
 		expect(await count(`SELECT id FROM aliases WHERE id LIKE 'fm-%-k' AND archived_at IS NULL`)).toBe(4);
-		expect(await count(`SELECT id FROM aliases WHERE id LIKE 'fm-%-k' AND merchant = 'Funko'`)).toBe(4);
+		expect(await count(`SELECT id FROM aliases WHERE id LIKE 'fm-%-k' AND merchant = 'Funkok'`)).toBe(4);
 	});
 
 	test("answers `gone` when a picked row was removed since the page read it", async () => {
@@ -263,6 +261,7 @@ describe("the question before a merge: POST /api/aliases/merge-preview", () => {
 		const result = await previewOf({
 			ids: [ids["a"], ids["b"], ids["c"], ids["d"]],
 			keepId: ids["a"],
+			merchant: String(ids["word"]),
 		});
 		expect(result.kind).toBe("preview");
 		if (result.kind !== "preview") return;
@@ -270,7 +269,7 @@ describe("the question before a merge: POST /api/aliases/merge-preview", () => {
 		expect(result.count).toBe(2);
 		expect(result.question).toBe("Also apply to 2 earlier entries?");
 		expect(result.heldWords).toEqual(["1 locked entry keeps what the bank confirmed."]);
-		expect(result.sample.join(" ")).toContain("Merchant becomes Funko.");
+		expect(result.sample.join(" ")).toContain("Merchant becomes Funkop.");
 		expect(await count("SELECT id FROM audit_log")).toBe(audit);
 		expect((await entryRow("mp-a"))?.merchant).toBe("Funkop");
 	});
@@ -285,10 +284,14 @@ describe("the question before a merge: POST /api/aliases/merge-preview", () => {
 describe("a merge with an apply", () => {
 	test("changes the merged rows and the earlier entries in one write, a line for each entry", async () => {
 		const ids = await setup("x");
-		await bankEntry("mx-a", "FUNKOX POP STORE", { date: "2026-11-24", merchant: "Funkox" });
+		await bankEntry("mx-a", "FUNKOX POP STORE", { date: "2026-11-24", merchant: "Funkox Old" });
 		await bankEntry("mx-b", "FNKX*POP ONLINE", { date: "2026-11-25" });
 		await bankEntry("mx-locked", "FUNKOX LLC", { confirmed: true });
-		const body = { ids: [ids["a"], ids["b"], ids["c"], ids["d"]], keepId: ids["a"], merchant: "Funko" };
+		const body = {
+			ids: [ids["a"], ids["b"], ids["c"], ids["d"]],
+			keepId: ids["a"],
+			merchant: String(ids["word"]),
+		};
 		const asked = await previewOf(body);
 		if (asked.kind !== "preview") throw new Error("no preview");
 		const request = requestId();
@@ -300,19 +303,27 @@ describe("a merge with an apply", () => {
 		});
 		expect(result).toMatchObject({
 			kind: "merged",
-			removed: 2,
+			removed: 3,
 			applied: { applied: 2, skipped: 0, rest: 0, words: "Applied to 2 entries." },
 		});
-		expect(await entryRow("mx-a")).toMatchObject({ merchant: "Funko", owner: "gomez", envelope: "shopping" });
-		expect(await entryRow("mx-b")).toMatchObject({ merchant: "Funko", owner: "gomez", envelope: "shopping" });
+		expect(await entryRow("mx-a")).toMatchObject({
+			merchant: "Funkox",
+			owner: "gomez",
+			envelope: "shopping",
+		});
+		expect(await entryRow("mx-b")).toMatchObject({
+			merchant: "Funkox",
+			owner: "gomez",
+			envelope: "shopping",
+		});
 		expect(await entryRow("mx-locked")).toMatchObject({ merchant: null, updated_at: AT });
 		// 4 alias lines (the kept row's and three more) and one for each entry.
 		expect(await count("SELECT id FROM audit_log")).toBe(audit + 4 + 2);
 		const line = await one(
 			`SELECT before, after FROM audit_log WHERE record_id = 'mx-a' AND json_extract(after, '$.requestId') = '${request}'`,
 		);
-		expect(JSON.parse(String(line?.before))).toMatchObject({ merchant: "Funkox" });
-		expect(JSON.parse(String(line?.after))).toMatchObject({ viaAlias: ids["a"], merchant: "Funko" });
+		expect(JSON.parse(String(line?.before))).toMatchObject({ merchant: "Funkox Old" });
+		expect(JSON.parse(String(line?.after))).toMatchObject({ viaAlias: ids["a"], merchant: "Funkox" });
 		// A repeat says the same, and writes nothing more.
 		const again = await mergeOf({
 			...body,
@@ -327,7 +338,11 @@ describe("a merge with an apply", () => {
 		const ids = await setup("y");
 		await bankEntry("my-a", "FUNKOY POP STORE", { date: "2026-11-24" });
 		await bankEntry("my-b", "FUNKOY POP ONLINE", { date: "2026-11-25" });
-		const body = { ids: [ids["a"], ids["b"], ids["c"], ids["d"]], keepId: ids["a"], merchant: "Funko" };
+		const body = {
+			ids: [ids["a"], ids["b"], ids["c"], ids["d"]],
+			keepId: ids["a"],
+			merchant: String(ids["word"]),
+		};
 		const asked = await previewOf(body);
 		if (asked.kind !== "preview") throw new Error("no preview");
 		expect(asked.count).toBe(2);
@@ -340,7 +355,7 @@ describe("a merge with an apply", () => {
 			kind: "merged",
 			applied: { applied: 1, skipped: 1, rest: 0, words: "1 applied, 1 changed meanwhile and was skipped." },
 		});
-		expect((await entryRow("my-a"))?.merchant).toBe("Funko");
+		expect((await entryRow("my-a"))?.merchant).toBe("Funkoy");
 		expect((await entryRow("my-b"))?.merchant).toBeNull();
 	});
 });

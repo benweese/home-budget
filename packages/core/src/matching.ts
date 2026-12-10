@@ -207,32 +207,58 @@ export function wordsMatch(match: readonly string[], text: readonly string[], tr
 	return false;
 }
 
+/** Several spellings of one place sit in one alias Match, split by this mark ("Graveside | Graveside Grocer #12"). */
+export const MATCH_SEPARATOR = "|";
+
+/** An alias's Match as its spellings, each as words; a spelling with no words is dropped (MR-200). */
+export function matchPhrases(match: string): string[][] {
+	return match
+		.split(MATCH_SEPARATOR)
+		.map((spelling) => matchWords(spelling))
+		.filter((words) => words.length > 0);
+}
+
+interface Spelling {
+	readonly words: string[];
+	readonly length: number;
+}
+
 /**
- * A row's Match as words, worked out once per row: the same table is searched for every line of a pull. Rows are not
- * changed in place (an edit is a new row object), so the answer never goes stale.
+ * A row's spellings as words, worked out once per row: the same table is searched for every line of a pull. Rows are not
+ * changed in place (an edit is a new row object), so the answer never goes stale. An alias row may hold several spellings
+ * (split by {@link MATCH_SEPARATOR}); a money movement's Match is always one.
  */
-const matchWordsOf = new WeakMap<object, { readonly words: string[]; readonly length: number }>();
-function wordsOfRow(row: { readonly match: string }): { readonly words: string[]; readonly length: number } {
-	const known = matchWordsOf.get(row);
+const spellingsOf = new WeakMap<object, readonly Spelling[]>();
+const oneSpellingOf = new WeakMap<object, readonly Spelling[]>();
+function spellingsOfRow(row: { readonly match: string }, several: boolean): readonly Spelling[] {
+	const cache = several ? spellingsOf : oneSpellingOf;
+	const known = cache.get(row);
 	if (known) return known;
-	const words = matchWords(row.match);
-	const made = { words, length: words.join(" ").length };
-	matchWordsOf.set(row, made);
+	const all = several ? matchPhrases(row.match) : [matchWords(row.match)];
+	const made = all.map((words) => ({ words, length: words.join(" ").length }));
+	cache.set(row, made);
 	return made;
 }
 
-/** Every row whose Match occurs in the text and is as long as the longest one, in table order; none when no row fits. */
+/**
+ * Every row whose Match occurs in the text and is as long as the longest one, in table order; none when no row fits. A row with
+ * several spellings counts by the longest one that fits.
+ */
 function tiedLongest<T extends { readonly match: string }>(
 	rows: readonly T[],
 	text: string,
 	truncated: boolean,
+	several: boolean,
 ): T[] {
 	const words = matchWords(text);
 	let best = 0;
 	let tied: T[] = [];
 	for (const row of rows) {
-		const { words: match, length } = wordsOfRow(row);
-		if (!wordsMatch(match, words, truncated)) continue;
+		let length = 0;
+		for (const spelling of spellingsOfRow(row, several)) {
+			if (spelling.length > length && wordsMatch(spelling.words, words, truncated)) length = spelling.length;
+		}
+		if (length === 0) continue;
 		if (length > best) {
 			best = length;
 			tied = [row];
@@ -247,7 +273,7 @@ function longest<T extends { readonly match: string }>(
 	text: string,
 	truncated: boolean,
 ): T | undefined {
-	return tiedLongest(rows, text, truncated).at(0);
+	return tiedLongest(rows, text, truncated, false).at(0);
 }
 
 /**
@@ -328,8 +354,8 @@ export function matchLine(
 	const debit = virtual === undefined ? debitMerchant(text, words) : undefined;
 	const segment = virtual ?? debit ?? text.trim();
 	const carded = virtual !== undefined || debit !== undefined;
-	let fits = tiedLongest(aliases, segment, carded);
-	if (fits.length === 0 && debit !== undefined) fits = tiedLongest(aliases, text, false);
+	let fits = tiedLongest(aliases, segment, carded, true);
+	if (fits.length === 0 && debit !== undefined) fits = tiedLongest(aliases, text, false, true);
 	const alias = fits.at(0);
 	const merchants = new Set(fits.map((row) => matchWords(row.merchant).join("")));
 	const last4 = cardLast4(text, words);
@@ -346,22 +372,32 @@ export function matchLine(
 
 const matchKey = (match: string): string => matchWords(match).join(" ");
 
-function duplicates(rows: readonly { readonly match: string }[]): Map<number, number> {
+/** Every spelling of an alias's Match as a key (its words joined), without repeats. */
+export const aliasSpellingKeys = (match: string): string[] => [
+	...new Set(matchPhrases(match).map((words) => words.join(" "))),
+];
+
+function duplicates(
+	rows: readonly { readonly match: string }[],
+	keysOf: (match: string) => readonly string[],
+): Map<number, number> {
 	const first = new Map<string, number>();
 	const dupOf = new Map<number, number>();
 	rows.forEach((row, i) => {
-		const key = matchKey(row.match);
-		if (key === "") return;
-		const seen = first.get(key);
-		if (seen === undefined) first.set(key, i);
-		else dupOf.set(i, seen);
+		for (const key of keysOf(row.match)) {
+			if (key === "") continue;
+			const seen = first.get(key);
+			if (seen === undefined) first.set(key, i);
+			else if (seen !== i && !dupOf.has(i)) dupOf.set(i, seen);
+		}
 	});
 	return dupOf;
 }
 
 /**
  * Problems in the Aliases table, by row index: no Match, no canonical merchant, an envelope or owner that doesn't
- * exist, or the same Match as an earlier row.
+ * exist, or a spelling that an earlier row already has. (Two rows with the same canonical merchant are a different
+ * problem, MR-200, and the page says so; they still match, so they are not left out here.)
  */
 export function aliasRowProblems(
 	rows: readonly AliasRow[],
@@ -372,9 +408,9 @@ export function aliasRowProblems(
 	const add = (i: number, p: string): void => {
 		problems.set(i, [...(problems.get(i) ?? []), p]);
 	};
-	const dupOf = duplicates(rows);
+	const dupOf = duplicates(rows, aliasSpellingKeys);
 	rows.forEach((row, i) => {
-		if (matchKey(row.match) === "") add(i, "needs a Match");
+		if (aliasSpellingKeys(row.match).length === 0) add(i, "needs a Match");
 		if (row.merchant.trim() === "") add(i, "needs a canonical merchant");
 		if (row.envelopeId !== undefined && !envelopeIds.includes(row.envelopeId)) add(i, "no such envelope");
 		if (row.owner !== undefined && !ownerIds.includes(row.owner)) add(i, "no such owner");
@@ -396,7 +432,7 @@ export function movementRowProblems(
 	const add = (i: number, p: string): void => {
 		problems.set(i, [...(problems.get(i) ?? []), p]);
 	};
-	const dupOf = duplicates(rows);
+	const dupOf = duplicates(rows, (match) => [matchKey(match)]);
 	rows.forEach((row, i) => {
 		if (matchKey(row.match) === "") add(i, "needs a Match");
 		if (row.moneyIn === undefined && row.moneyOut === undefined)
@@ -417,6 +453,6 @@ export function overlappingMatches(
 	aliases: readonly AliasRow[],
 	movements: readonly MovementRow[],
 ): string[] {
-	const aliasKeys = new Set(aliases.map((a) => matchKey(a.match)));
+	const aliasKeys = new Set(aliases.flatMap((a) => aliasSpellingKeys(a.match)));
 	return movements.map((m) => m.match).filter((match) => aliasKeys.has(matchKey(match)));
 }

@@ -16,11 +16,20 @@
  */
 
 import { aliasApplyPlan, type AliasApplyInput, type AliasApplyPlan } from "./aliases-apply.ts";
-import { matchLine, matchWords, wordsMatch, type AliasRow } from "./matching.ts";
+import {
+	MATCH_SEPARATOR,
+	matchLine,
+	matchPhrases,
+	matchWords,
+	wordsMatch,
+	type AliasRow,
+} from "./matching.ts";
 import { canonicalKey } from "./merchants.ts";
 import {
+	ALIAS_MAX_MATCH_ALL,
 	aliasEnvelopeProblem,
 	aliasMerchantProblem,
+	aliasNameClash,
 	aliasOwnerProblem,
 	aliasRowsInUse,
 	HOUSEHOLD_CHOICE,
@@ -44,7 +53,11 @@ export interface AliasMergeInput {
 	readonly merchant: string;
 	readonly envelopeId: string;
 	readonly owner: string;
-	/** Remove the picked rows the kept words already catch. */
+	/**
+	 * Join the other picked rows into the kept one (one alias per place, MR-200): a row whose words the kept Match already
+	 * catches is removed, and a row with other words is removed after its words are added to the kept Match as more spellings.
+	 * Off: every other row stays as it is (they will share a name, and the list says so).
+	 */
 	readonly removeCovered: boolean;
 }
 
@@ -60,7 +73,7 @@ export interface AliasMergeRequest {
 
 export type AliasMergeField = "ids" | "keep" | "merchant" | "envelope" | "owner";
 
-/** What happens to a picked row: it is the one kept, it stays under the new name, or it is removed (archived). */
+/** What happens to a picked row: it is the one kept, it stays under the new name, or it is removed (archived; its words may move to the kept row). */
 export type AliasMergeFate = "kept" | "stays" | "removed";
 
 export interface AliasMergeRow {
@@ -193,6 +206,14 @@ const labelOf = (
 function changesOf(snapshot: AliasesSnapshot, before: AliasRecord, after: AliasRecord): string {
 	const bits: string[] = [];
 	if (before.merchant !== after.merchant) bits.push(`name ${before.merchant} becomes ${after.merchant}`);
+	if (before.match !== after.match) {
+		const had = new Set(before.match.split(MATCH_SEPARATOR).map((t) => matchWords(t).join(" ")));
+		const added = after.match
+			.split(MATCH_SEPARATOR)
+			.map((t) => t.trim())
+			.filter((t) => !had.has(matchWords(t).join(" ")));
+		bits.push(`match adds ${added.map((t) => `"${t}"`).join(", ")}`);
+	}
 	if (before.envelopeId !== after.envelopeId) {
 		const was = labelOf(
 			snapshot.envelopes,
@@ -220,14 +241,12 @@ function changesOf(snapshot: AliasesSnapshot, before: AliasRecord, after: AliasR
 const sentenceOf = (bits: string): string => `${bits.charAt(0).toUpperCase()}${bits.slice(1)}.`;
 
 /** Why a picked row that isn't removed stays. */
-type StayReason = "chosen" | "words" | "card" | "reads";
+type StayReason = "chosen" | "card" | "reads";
 
-const STAY_WORDS = (reason: StayReason, keptMatch: string): string => {
+const STAY_WORDS = (reason: StayReason): string => {
 	switch (reason) {
 		case "chosen":
 			return "Stays, as you chose.";
-		case "words":
-			return `Stays: its words don't include "${keptMatch}".`;
 		case "card":
 			return "Stays: its Card payment setting is different.";
 		case "reads":
@@ -253,7 +272,18 @@ export function aliasMergeCheck(snapshot: AliasesSnapshot, input: AliasMergeInpu
 
 	const merchant = input.merchant.trim();
 	const merchantWords = aliasMerchantProblem(snapshot, merchant);
+	// One alias per place (MR-200): the merged name may be a picked row's, never one that is not in this merge.
+	const outside =
+		merchantWords === undefined
+			? aliasNameClash(
+					snapshot.aliases.filter((a) => !ids.includes(a.id)),
+					merchant,
+				)
+			: undefined;
 	if (merchantWords !== undefined) errors.merchant = merchantWords;
+	else if (outside !== undefined) {
+		errors.merchant = `There's already an alias called "${outside.merchant}" that isn't in this merge. Pick it too, or choose another name.`;
+	}
 	const envelopeWords = aliasEnvelopeProblem(snapshot, input.envelopeId);
 	if (envelopeWords !== undefined) errors.envelope = envelopeWords;
 	const ownerWords = aliasOwnerProblem(snapshot, input.owner);
@@ -264,29 +294,65 @@ export function aliasMergeCheck(snapshot: AliasesSnapshot, input: AliasMergeInpu
 		return { ok: false, errors, first: first ?? "keep" };
 	}
 
-	const changedRow = (row: AliasRecord): AliasRecord => ({
+	// Which picked rows may go. A row goes when its Card payment flag is the same as the kept one's; the words of a row the kept
+	// Match does not already catch are added to the kept Match as more spellings, so the one alias still catches them.
+	const keptSpellings = matchPhrases(keptBefore.match);
+	const spellingsOf = (row: AliasRecord): { readonly text: string; readonly words: string[] }[] =>
+		row.match
+			.split(MATCH_SEPARATOR)
+			.map((text) => ({ text: text.trim(), words: matchWords(text) }))
+			.filter((spelling) => spelling.words.length > 0);
+	const uncovered = (row: AliasRecord): string[] =>
+		spellingsOf(row)
+			.filter((spelling) => !keptSpellings.some((kept) => wordsMatch(kept, spelling.words, false)))
+			.map((spelling) => spelling.text);
+	/** The kept row's Match once the rows in `removing` have joined it: its own spellings, then each joined row's new ones, once each. */
+	const keptMatchWith = (removing: ReadonlySet<string>): string => {
+		const texts = [
+			...keptBefore.match
+				.split(MATCH_SEPARATOR)
+				.map((t) => t.trim())
+				.filter((t) => t !== ""),
+		];
+		const seen = new Set(texts.map((t) => matchWords(t).join(" ")));
+		for (const row of [...picked].sort(tableOrder)) {
+			if (!removing.has(row.id)) continue;
+			for (const text of uncovered(row)) {
+				const key = matchWords(text).join(" ");
+				if (seen.has(key)) continue;
+				seen.add(key);
+				texts.push(text);
+			}
+		}
+		return texts.join(` ${MATCH_SEPARATOR} `);
+	};
+	const changedRow = (row: AliasRecord, match: string): AliasRecord => ({
 		id: row.id,
-		match: row.match,
+		match,
 		merchant,
 		...(input.envelopeId === "" ? {} : { envelopeId: input.envelopeId }),
 		...(input.owner === "" ? {} : { owner: input.owner }),
 		...(row.cardPayment === undefined ? {} : { cardPayment: row.cardPayment }),
 		notes: row.notes,
 	});
-	const afterOf = new Map(picked.map((row) => [row.id, changedRow(row)]));
-	const keptAfter = afterOf.get(keptBefore.id) ?? changedRow(keptBefore);
-	const tableWithout = (removing: ReadonlySet<string>): AliasRecord[] =>
-		snapshot.aliases.flatMap((a) => (removing.has(a.id) ? [] : [afterOf.get(a.id) ?? a]));
+	const afterOfWith = (removing: ReadonlySet<string>): Map<string, AliasRecord> =>
+		new Map(
+			picked.map((row) => [
+				row.id,
+				changedRow(row, row.id === keptBefore.id ? keptMatchWith(removing) : row.match),
+			]),
+		);
+	const tableWithout = (removing: ReadonlySet<string>): AliasRecord[] => {
+		const afterOf = afterOfWith(removing);
+		return snapshot.aliases.flatMap((a) => (removing.has(a.id) ? [] : [afterOf.get(a.id) ?? a]));
+	};
 
-	// Which picked rows may go: the kept words are inside theirs and the Card payment flag is the same ...
-	const keptWords = matchWords(keptBefore.match);
 	const reasons = new Map<string, StayReason>();
 	const candidates = new Set<string>();
 	for (const row of picked) {
 		if (row.id === keptBefore.id) continue;
 		if (!input.removeCovered) reasons.set(row.id, "chosen");
 		else if ((row.cardPayment === true) !== (keptBefore.cardPayment === true)) reasons.set(row.id, "card");
-		else if (!wordsMatch(keptWords, matchWords(row.match), false)) reasons.set(row.id, "words");
 		else candidates.add(row.id);
 	}
 	// ... and the merged name still wins what they won. A row that fails stays, and the rest are checked again without it.
@@ -326,6 +392,17 @@ export function aliasMergeCheck(snapshot: AliasesSnapshot, input: AliasMergeInpu
 		}
 	}
 
+	const afterOf = afterOfWith(removing);
+	const keptAfter = afterOf.get(keptBefore.id) ?? changedRow(keptBefore, keptBefore.match);
+	if (keptAfter.match.length > ALIAS_MAX_MATCH_ALL) {
+		return {
+			ok: false,
+			errors: {
+				ids: `Their words would not fit in one Match (at most ${String(ALIAS_MAX_MATCH_ALL)} characters). Merge fewer aliases, or keep some of them.`,
+			},
+			first: "ids",
+		};
+	}
 	const table = tableWithout(removing);
 	const survivors = [
 		keptAfter,
@@ -335,14 +412,18 @@ export function aliasMergeCheck(snapshot: AliasesSnapshot, input: AliasMergeInpu
 			.flatMap((row) => afterOf.get(row.id) ?? []),
 	];
 	const rows: AliasMergeRow[] = [...picked].sort(tableOrder).map((row): AliasMergeRow => {
-		const after = afterOf.get(row.id) ?? changedRow(row);
+		const after = afterOf.get(row.id) ?? changedRow(row, row.match);
 		const bits = changesOf(snapshot, row, after);
 		if (removing.has(row.id)) {
+			const moved = uncovered(row).filter((text) => keptAfter.match.includes(text));
 			return {
 				id: row.id,
 				match: row.match,
 				fate: "removed",
-				text: `Removed: "${keptBefore.match}" already catches these words.`,
+				text:
+					moved.length === 0
+						? `Removed: "${keptBefore.match}" already catches these words.`
+						: `Removed: its words move into the Match of "${keptBefore.match}".`,
 			};
 		}
 		if (row.id === keptBefore.id) {
@@ -353,7 +434,7 @@ export function aliasMergeCheck(snapshot: AliasesSnapshot, input: AliasMergeInpu
 				text: bits === "" ? "Kept as it is." : `Kept. ${sentenceOf(bits)}`,
 			};
 		}
-		const why = STAY_WORDS(reasons.get(row.id) ?? "chosen", keptBefore.match);
+		const why = STAY_WORDS(reasons.get(row.id) ?? "chosen");
 		return {
 			id: row.id,
 			match: row.match,

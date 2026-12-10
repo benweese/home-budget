@@ -58,6 +58,11 @@ and focus goes to Amount.
   reason beside it, when there is none.
 - **Amount, What is it?, Which day?** Each mistake appears on its own field and once in a summary ("Nothing was added.
   Fix the 3 marked fields and try again."); focus goes to the first one. A locked day is refused in words.
+- **Type-ahead (MR-201).** "What is it?" lists the names of the aliases that fit what is typed, in the browser's own list under the field
+  (a native `datalist`, so no script handles focus: the field is a combobox to a screen reader). Both people get it; only the admin's
+  list also reaches a name by the bank's words in its Match. It never offers an archived alias, one on a private envelope the viewer
+  can't see, the name already typed, or anything after a `#tag` begins. Picking one only fills the field: a typed name is just as good.
+  The same list is on the edit form's "What is it?".
 - **Private** hides what it was from the other person. They still see the amount, day and envelope.
 - **Close** puts the form away; while an add is on its way it says "Wait until it is added." and does nothing, so the outcome is always said where you are looking.
 - **Add transaction** writes it and a box under the form says "Added. Gloom Coffee, -$6.40, Thu Dec 3. It is Charged ...".
@@ -92,6 +97,16 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   Private), but its **Amount and Which day? are read-only** and say why (set the status to Charged first to change them), it can't be
   dragged, and its button says **Unlocked**. **Lock it again** puts the lock back by hand (one press; it drops anything not saved yet).
   Neither leaves an Undo (the other button is the way back); each writes one line to the audit log. A Member sees no button.
+- **Rename a bank line, and make it an alias (admin only, MR-202).** When the admin changes the name of a line **the bank made**, one
+  box appears under the first row of fields, never ticked. If the new name is an alias's name it reads "Also add the bank's name as
+  another match for Hemlock & Co." (the old name becomes another spelling after a `|` in that alias's Match, so there is still one
+  alias per place, MR-200); if no alias has the name it reads "Make "Raven Roost Cafe" an alias" (one new alias: the old name as its
+  Match, no envelope or owner, not applied to earlier entries). A hint under the box says what it will do. **It acts on Save, after the
+  line is saved**, through the Aliases page's own save and check, and the same box says the result ("Made ... an alias." or "The alias
+  was not added. There's already an alias called ...", or "Couldn't reach the server, so the alias was not added."); the line stays
+  saved either way. When the bank's words are already another alias's, the line says why there is no box. A Member never sees it.
+  The old name used is the line's note as reconcile kept it (the shortened merchant, without #tags), never the bank's raw text,
+  which the app does not store.
 - **Someone else's Private transaction** opens as "Private transaction", read-only, and says only they can undo it.
 - **Save changes** writes it. A box under the form says what was done ("Saved. Lurch Hardware, -$35.00, Charged.") with
   **Undo**; focus goes back to the entry's button.
