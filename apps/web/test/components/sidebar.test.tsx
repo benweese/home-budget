@@ -410,7 +410,10 @@ test("a press on the page behind the panel (the dim strip at its right) closes i
 	expect(document.activeElement).toBe(root.querySelector(".site-menu-button"));
 	// A press inside the panel does not close it.
 	await openPanel(root);
-	await page.getByRole("dialog", { name: "Menu" }).click({ position: { x: 100, y: 400 } });
+	const body = root.querySelector(".site-panel-body");
+	expect(body).not.toBeNull();
+	// The panel body's own corner: padding, no link or button under it.
+	if (body !== null) await page.elementLocator(body).click({ position: { x: 2, y: 2 } });
 	expect(root.querySelector("dialog")?.open).toBe(true);
 });
 

@@ -158,7 +158,7 @@ const menuLink = (page, name) =>
 /** Opens the page navigation where it is the phone's panel (the header's Menu button); on a wide screen the sidebar is already there. */
 const openPageMenu = async (page) => {
 	const button = page.locator(".site-menu-button");
-	if ((await button.count()) > 0) {
+	if ((await button.count()) > 0 && (await page.locator("dialog.site-panel[open]").count()) === 0) {
 		await button.click();
 		await page.locator("dialog.site-panel[open]").waitFor();
 	}
@@ -169,13 +169,17 @@ const groupButton = (page, name) =>
 /** The admin's editors (Aliases, Cards, Recurring, Money movements): open the page navigation, and open the Manage group if it was closed. */
 const openManage = async (page) => {
 	await openPageMenu(page);
-	const manage = page.locator("nav[aria-label='Switch page'] details", { has: groupButton(page, "Manage") });
-	if (!(await manage.evaluate((d) => d.open))) await groupButton(page, "Manage").click();
+	const manage = groupButton(page, "Manage");
+	if (!(await manage.evaluate((summary) => summary.closest("details")?.open === true))) await manage.click();
 };
 /** An entry of the avatar menu (Account, Settings, Log out). */
 const accountLink = (page, name) =>
 	page.getByRole("navigation", { name: "Account menu" }).getByRole("link", { name, exact: true });
-const openAvatarMenu = (page) => page.locator(".site-account-summary").click();
+/** The avatar menu is at the foot of the sidebar: on a phone that is inside the Menu panel, which is opened first. */
+const openAvatarMenu = async (page) => {
+	await openPageMenu(page);
+	await page.locator(".site-account-summary").click();
+};
 const press = (name) => (page) => page.getByRole("button", { name }).click();
 const interactions = [
 	{ name: "spend: Yes", path: SPEND, forced: true, run: onSpend(check("40", "shoes"), seeHeading("Yes")) },
@@ -665,6 +669,8 @@ interactions.push(
 		path: DASH,
 		run: onDash(async (p) => {
 			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
+			// The sidebar gives way to the Menu button once the page has measured the larger text: wait for it.
+			await p.locator(".site-menu-button").waitFor();
 			await openPageMenu(p);
 			await menuLink(p, "Can I spend this?").waitFor();
 			const edge = await p.evaluate(() => {

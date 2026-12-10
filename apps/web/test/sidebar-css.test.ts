@@ -121,6 +121,16 @@ describe("the sidebar's rows", () => {
 		);
 		expect(bodies(forced, '.sidebar-link[aria-current="page"]')).toContain("outline: 2px solid LinkText");
 		expect(bodies(forced, ".sidebar-badge")).toContain("border-color: CanvasText");
+		// Forced colours draw a clear border in a system colour: the other rows' bar is painted as the background so only one shows.
+		expect(bodies(forced, ".sidebar-link")).toContain("border-inline-start-color: Canvas");
+	});
+
+	it("let the gallery's rem-wide sidebar states shrink to a small screen at large text (a minmax(0, 1fr) column), never the page scrolling", () => {
+		const rule =
+			/\.gallery-state:has\(> \.gallery-sidebar, > \.gallery-panel, > \.gallery-phone-header\) \{([^}]*)\}/.exec(
+				css,
+			);
+		expect(rule?.[1]).toContain("grid-template-columns: minmax(0, 1fr)");
 	});
 
 	it("turn a closed group's chevron to point right (a turn, not an animation)", () => {

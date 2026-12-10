@@ -468,6 +468,10 @@ ul.gallery-row {
 	.sidebar-link {
 		forced-color-adjust: auto;
 	}
+	/* A transparent border is drawn in a system colour here: paint the other rows' bar as the page's own background so only the current page's bar shows. */
+	.sidebar-link {
+		border-inline-start-color: Canvas;
+	}
 	.sidebar-link[aria-current="page"] {
 		color: LinkText;
 		border-inline-start-color: LinkText;
@@ -705,6 +709,11 @@ html:has(dialog.site-panel:modal) {
 	padding: var(--hb-space-3);
 	background: var(--hb-color-surface-raised);
 	border: 1px solid var(--hb-color-divider);
+}
+/* These states are as wide as a rem count (15rem, 24rem, 26rem), so at 310% text on a phone they are wider than the screen:
+   the caption's column takes only the room there is, and the state shrinks to it, never the page scrolling sideways. */
+.gallery-state:has(> .gallery-sidebar, > .gallery-panel, > .gallery-phone-header) {
+	grid-template-columns: minmax(0, 1fr);
 }
 .gallery-sidebar--room > .sidebar-foot,
 .gallery-panel .sidebar-foot {

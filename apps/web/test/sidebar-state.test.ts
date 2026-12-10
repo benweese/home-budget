@@ -38,6 +38,19 @@ describe("reading what was closed", () => {
 		expect([...readClosedGroups(storage, undefined)]).toEqual([]);
 	});
 
+	it('never reads with no person, not even under the word "undefined" (nothing is leaked between people)', () => {
+		const asked: string[] = [];
+		const storage: GroupStorage = {
+			getItem: (key) => {
+				asked.push(key);
+				return '{"closed":["Manage"]}';
+			},
+			setItem: () => undefined,
+		};
+		expect([...readClosedGroups(storage, undefined)]).toEqual([]);
+		expect(asked).toEqual([]);
+	});
+
 	it("reads the closed groups of that person only", () => {
 		const storage = memory({
 			[sidebarStorageKey("gomez")]: '{"closed":["Manage","Bob"]}',
