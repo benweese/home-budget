@@ -306,16 +306,33 @@ export {
 	type SpendAnswer,
 } from "./spend.ts";
 export {
-	DEFAULT_SALES_TAX_BP,
 	MAX_SALES_TAX_BP,
 	MAX_TAXED_PRICE_CENTS,
 	priceWithTax,
 	salesTaxCents,
-	salesTaxLine,
-	salesTaxRateFrom,
 	salesTaxRateText,
 	type PriceBreakdown,
 } from "./sales-tax.ts";
+export {
+	DEFAULT_TAX_PLACE,
+	DEFAULT_TAX_PLACE_ID,
+	NO_TAX_PLACE_ID,
+	NO_TAX_PLACE_LABEL,
+	noTaxHint,
+	noTaxLabel,
+	placeInQuestion,
+	questionNamesPlace,
+	salesTaxLine,
+	salesTaxName,
+	TAX_PLACE_CHOICES,
+	TAX_PLACES,
+	taxPlaceById,
+	taxPlaceFrom,
+	taxPlaceWhere,
+	taxPlaceNameWithRate,
+	type TaxPiece,
+	type TaxPlace,
+} from "./sales-tax-places.ts";
 export {
 	aliasRowProblems,
 	cardLast4,

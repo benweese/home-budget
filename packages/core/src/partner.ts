@@ -51,6 +51,7 @@ import {
 	type SpendAnswer,
 } from "./spend.ts";
 import { MAX_TAXED_PRICE_CENTS, priceWithTax, salesTaxRateText, type PriceBreakdown } from "./sales-tax.ts";
+import { noTaxHint, noTaxLabel, TAX_PLACES, taxPlaceById, type TaxPlace } from "./sales-tax-places.ts";
 import { readNoteTags, type TagVocabulary } from "./tags.ts";
 
 /** How far back "Pick a day" goes, in days (a past week is logged where it happened). */
@@ -81,10 +82,11 @@ export interface PartnerSnapshot {
 	/** A purchase this size or bigger can't be added from the page; none = no limit. */
 	readonly sanityCapCents?: number;
 	/**
-	 * The household's local sales tax rate in basis points (725 is 7.25%, MR-182), from the `sales_tax_rate_bp` Setting. None
-	 * (a snapshot from before the setting) is 0: no tax is added. The Worker and the demo always fill it in.
+	 * The household's default tax place (MR-182): an id from `TAX_PLACES`, or `none` for a household that adds no sales tax, from
+	 * the `sales_tax_place` Setting. None (a snapshot from before the setting) or an id nobody knows is no tax. The Worker and
+	 * the demo always fill it in.
 	 */
-	readonly salesTaxBp?: number;
+	readonly salesTaxPlace?: string;
 	/**
 	 * The ready-made start of the text-message link for "Text <admin>": `sms:<number>?&body=`, with the message put on the
 	 * end (`smsHref`). The number is never a field of its own. None = no link (the message can still be copied).
@@ -346,6 +348,16 @@ export interface MoveForm {
 	readonly week: { readonly start: IsoDate; readonly end: IsoDate };
 }
 
+/** One place on the page's "Where are you buying this?" list, with the words of its "No sales tax on this" box. */
+export interface TaxPlaceOption {
+	readonly value: string;
+	/** "Lincoln, NE (7.25%)". */
+	readonly label: string;
+	/** "Sales tax (Lincoln, NE 7.25%)" is drawn from the answer; these two are the box under the list. */
+	readonly noTaxLabel: string;
+	readonly noTaxHint: string;
+}
+
 export interface PartnerHome {
 	readonly today: IsoDate;
 	readonly viewer: { readonly id: string; readonly name: string; readonly isAdmin: boolean };
@@ -388,8 +400,16 @@ export interface PartnerHome {
 	/** "Pick a day" limits. */
 	readonly pickDay: { readonly min: IsoDate; readonly max: IsoDate };
 	readonly noteMaxLength: number;
-	/** The household's sales tax: its rate, in words, and whether the "No sales tax on this" box has anything to turn off (a rate above 0). */
-	readonly salesTax: { readonly rateBp: number; readonly rateText: string; readonly canExempt: boolean };
+	/**
+	 * The household's sales tax: the places the page offers under "Where are you buying this?", the household's default one, and
+	 * whether the "No sales tax on this" box has anything to turn off (the household adds tax). No places and no default when it
+	 * does not.
+	 */
+	readonly salesTax: {
+		readonly canExempt: boolean;
+		readonly defaultPlaceId: string;
+		readonly places: readonly TaxPlaceOption[];
+	};
 	readonly textAdmin?: AdminText;
 }
 
@@ -501,17 +521,30 @@ export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 		needsNote: viewer.id === admin.id ? [] : needsNoteRows(snapshot.ledger.entries, today),
 		pickDay: { min: addDays(today, -PICK_DAY_BACK_DAYS), max: addDays(today, PICK_DAY_AHEAD_DAYS) },
 		noteMaxLength: NOTE_MAX_LENGTH,
-		salesTax: {
-			rateBp: salesTaxBpOf(snapshot),
-			rateText: salesTaxRateText(salesTaxBpOf(snapshot)),
-			canExempt: salesTaxBpOf(snapshot) > 0,
-		},
+		salesTax: salesTaxOf(snapshot),
 		...withText(adminText(ctx, `Hi ${admin.name}, I have a question about the budget.`)),
 	};
 }
 
-/** The household's rate in force: the snapshot's, or 0 (no tax) for one that has none. */
-const salesTaxBpOf = (snapshot: PartnerSnapshot): number => snapshot.salesTaxBp ?? 0;
+/** The household's default tax place: the snapshot's, or none (no tax) for a snapshot with none or one nobody knows. */
+const householdPlaceOf = (snapshot: PartnerSnapshot): TaxPlace | undefined =>
+	taxPlaceById(snapshot.salesTaxPlace);
+
+/** The page's tax words (see `PartnerHome.salesTax`). */
+function salesTaxOf(snapshot: PartnerSnapshot): PartnerHome["salesTax"] {
+	const home = householdPlaceOf(snapshot);
+	if (home === undefined) return { canExempt: false, defaultPlaceId: "", places: [] };
+	return {
+		canExempt: true,
+		defaultPlaceId: home.id,
+		places: TAX_PLACES.map((place) => ({
+			value: place.id,
+			label: `${place.label} (${salesTaxRateText(place.rateBp)})`,
+			noTaxLabel: noTaxLabel(place),
+			noTaxHint: noTaxHint(place),
+		})),
+	};
+}
 
 /** `{ textAdmin }`, or nothing when there's nobody to text (the types here don't allow `undefined` values). */
 const withText = (text: AdminText | undefined): { textAdmin?: AdminText } =>
@@ -535,6 +568,11 @@ export interface SpendRequest {
 	 * the amount as typed.
 	 */
 	readonly noTax?: boolean;
+	/**
+	 * Where the purchase is made: a place id from `TAX_PLACES`. Left out, the household's default place. A household that adds no
+	 * tax ignores it; an id nobody knows is a problem.
+	 */
+	readonly placeId?: string;
 }
 
 export type AnswerKind = "yes" | "ask" | "no" | "unknown" | "pull";
@@ -856,9 +894,15 @@ function prepare(
 		ok: false,
 		problems: [`That is more than the app takes once tax is added. Ask ${ctx.admin.name} to add it.`],
 	};
-	const rate = salesTaxBpOf(snapshot);
+	const household = householdPlaceOf(snapshot);
+	const asked = request.placeId === undefined ? undefined : taxPlaceById(request.placeId);
+	if (household !== undefined && request.placeId !== undefined && asked === undefined) {
+		return { ok: false, problems: ["I don't know that place. Pick one from the list."] };
+	}
+	const place = household === undefined ? undefined : (asked ?? household);
+	const rate = place?.rateBp ?? 0;
 	if (rate > 0 && c.amountCents > MAX_TAXED_PRICE_CENTS) return tooBig;
-	const price = priceWithTax(c.amountCents, rate, request.noTax === true);
+	const price = priceWithTax(c.amountCents, rate, request.noTax === true, place?.id);
 	if (price.totalCents > MAX_TAXED_PRICE_CENTS) return tooBig;
 	return { ctx, c: { ...c, amountCents: price.totalCents, price } };
 }

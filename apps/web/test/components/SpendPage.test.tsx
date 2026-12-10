@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { partnerCheck } from "@home-budget/core";
 import { demoNow, partnerSnapshot } from "@home-budget/mocks";
@@ -14,7 +14,7 @@ afterEach(async () => {
 /**
  * Mounts the page on the mock source and waits until it has loaded (or shows its loading / error state). The household here
  * has no sales tax (`tax: "off"`), so the answers below are about the amounts as typed; `openTaxed` is the household that adds
- * its local rate (MR-182), which the sales tax tests further down use.
+ * its default place's rate (MR-182), which the sales tax tests further down use.
  */
 async function open(options: MockOptions = {}) {
 	return openTaxed({ tax: "off", ...options });
@@ -812,15 +812,123 @@ test("tax on: the box is there, unticked and described; the answer shows price, 
 	await expect.element(taxBox()).not.toBeChecked();
 	await expect
 		.element(taxBox())
-		.toHaveAccessibleDescription("Otherwise 7.25% sales tax is added to the amount.");
+		.toHaveAccessibleDescription(
+			"Tick this for things with no sales tax, for example groceries. Otherwise 7.25% sales tax is added to the amount.",
+		);
 	await check("40");
 	await expect.element(heading("Yes")).toBeVisible();
-	expect(priceLines(root)).toEqual(["Price$40.00", "Sales tax (7.25%)$2.90", "Total$42.90"]);
+	expect(priceLines(root)).toEqual(["Price$40.00", "Sales tax (Lincoln, NE 7.25%)$2.90", "Total$42.90"]);
 	// The figures are Money, drawn plain, and the page says the total again where Add it will write it.
 	expect(root.querySelectorAll(".spend-price .hb-money--plain")).toHaveLength(3);
 	await expect
 		.element(page.getByText('Add $42.90 ($40.00 plus $2.90 sales tax) for "shoes" on Thu, Dec 3.'))
 		.toBeVisible();
+});
+
+const placeList = () => page.getByRole("combobox", { name: "Where are you buying this?" });
+
+test("the place list: labelled, native, 44px, starting on the household's default place with every place and its rate", async () => {
+	const { root } = await openTaxed();
+	const list = placeList().element();
+	expect(list.tagName).toBe("SELECT");
+	expect(list.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	await expect.element(placeList()).toHaveValue("lincoln-ne");
+	expect([...list.querySelectorAll("option")].map((o) => o.text)).toEqual([
+		"Lincoln, NE (7.25%)",
+		"Omaha, NE (7%)",
+		"Sioux Falls, SD (6.2%)",
+		"Council Bluffs, IA (7%)",
+	]);
+	// It sits with the tax box, after "Which envelope?", and is reached by keyboard in that order.
+	page.getByLabelText("Which envelope?").element().focus();
+	await userEvent.tab();
+	expect(document.activeElement).toBe(list);
+	await userEvent.tab();
+	expect(document.activeElement).toBe(taxBox().element());
+	// The list is in the check form, right after "Which envelope?" and before the box.
+	const form = root.querySelector(".spend-form:not(.spend-move)");
+	const order = [...(form?.querySelectorAll("select, input[type='checkbox']") ?? [])];
+	expect(order.slice(-3)).toEqual([
+		page.getByLabelText("Which envelope?").element(),
+		list,
+		taxBox().element(),
+	]);
+});
+
+test("the place list starts on the household's own default place, whichever it is", async () => {
+	await openTaxed({ place: "council-bluffs-ia" });
+	await expect.element(placeList()).toHaveValue("council-bluffs-ia");
+	await check("40");
+	await expect.element(heading("Yes")).toBeVisible();
+	await expect.element(page.getByText("Sales tax (Council Bluffs, IA 7%)")).toBeVisible();
+});
+
+describe.each([
+	// place id, label, rate text, price $40.00 -> tax, total, groceries taxed
+	["lincoln-ne", "Lincoln, NE", "7.25%", "$2.90", "$42.90", false],
+	["omaha-ne", "Omaha, NE", "7%", "$2.80", "$42.80", false],
+	["sioux-falls-sd", "Sioux Falls, SD", "6.2%", "$2.48", "$42.48", true],
+	["council-bluffs-ia", "Council Bluffs, IA", "7%", "$2.80", "$42.80", false],
+] as const)("buying in %s", (id, label, rate, tax, total, groceriesTaxed) => {
+	test("the answer works the tax at that place and names it next to Sales tax", async () => {
+		const { root, source } = await openTaxed();
+		await userEvent.selectOptions(placeList(), id);
+		await check("40");
+		await expect.element(heading("Yes")).toBeVisible();
+		expect(priceLines(root)).toEqual(["Price$40.00", `Sales tax (${label} ${rate})${tax}`, `Total${total}`]);
+		await page.getByRole("button", { name: "Add it" }).click();
+		await expect
+			.element(page.getByText(`Added ${total} ($40.00 plus ${tax} sales tax) for "shoes" on Thu, Dec 3.`))
+			.toBeVisible();
+		expect(source.writes().map((w) => w.plan.entry.amountCents)).toEqual([
+			-Number(total.replace(/[$.]/g, "")),
+		]);
+		// The list is back on the household's place for the next purchase.
+		await expect.element(placeList()).toHaveValue("lincoln-ne");
+	});
+
+	test("the box says what the state does with groceries, and is never ticked for you", async () => {
+		await openTaxed();
+		await userEvent.selectOptions(placeList(), id);
+		const box = page.getByRole("checkbox", {
+			name: groceriesTaxed ? "No sales tax on this" : "No sales tax on this (for example groceries)",
+			exact: true,
+		});
+		await expect.element(box).not.toBeChecked();
+		await expect
+			.element(box)
+			.toHaveAccessibleDescription(
+				groceriesTaxed
+					? `South Dakota taxes groceries, so tick this only for things that really are tax free. Otherwise ${rate} sales tax is added to the amount.`
+					: `Tick this for things with no sales tax, for example groceries. Otherwise ${rate} sales tax is added to the amount.`,
+			);
+	});
+
+	test("no sales tax on this here: the tax is None, the place is still said by the list", async () => {
+		const { root } = await openTaxed();
+		await userEvent.selectOptions(placeList(), id);
+		root.querySelector<HTMLInputElement>("input[type='checkbox']")?.click();
+		await check("40");
+		expect(priceLines(root)).toEqual(["Price$40.00", "Sales taxNone", "Total$40.00"]);
+		await expect.element(placeList()).toHaveValue(id);
+	});
+});
+
+test("changing the place takes the old answer away, like any other field", async () => {
+	const { root } = await openTaxed();
+	await check("40");
+	await expect.element(heading("Yes")).toBeVisible();
+	await userEvent.selectOptions(placeList(), "omaha-ne");
+	expect(root.querySelector(".hb-answer")).toBeNull();
+});
+
+test("changing the place keeps a ticked box ticked (the person said it, the app does not take it back)", async () => {
+	await openTaxed();
+	await taxBox().click();
+	await userEvent.selectOptions(placeList(), "sioux-falls-sd");
+	await expect
+		.element(page.getByRole("checkbox", { name: "No sales tax on this", exact: true }))
+		.toBeChecked();
 });
 
 test("tax on: the price lines come first in the answer, before the reason", async () => {
@@ -871,9 +979,10 @@ test("changing the box takes the old answer away, like any other field", async (
 	expect(root.querySelector(".hb-answer")).toBeNull();
 });
 
-test("rate 0: no box, no price lines, no words about tax", async () => {
+test("a household with no sales tax: no place list, no box, no price lines, no words about tax", async () => {
 	const { root } = await open();
 	await expect.element(page.getByLabelText("Amount")).toBeVisible();
+	expect(root.textContent).not.toContain("Where are you buying this?");
 	expect(root.querySelector("input[type='checkbox']")).toBeNull();
 	await check("40");
 	await expect.element(heading("Yes")).toBeVisible();
@@ -904,10 +1013,28 @@ test("the box is one native checkbox, a 44px target, reachable by keyboard and t
 	expect(rect.height).toBeGreaterThanOrEqual(44);
 	page.getByLabelText("Which envelope?").element().focus();
 	await userEvent.tab();
+	expect(document.activeElement).toBe(placeList().element());
+	await userEvent.tab();
 	expect(document.activeElement).toBe(box);
 	await userEvent.keyboard(" ");
 	await expect.element(taxBox()).toBeChecked();
 	expect(root.querySelectorAll("input[type='checkbox']")).toHaveLength(1);
+});
+
+test("the place list and the box wrap and stay whole at 320px with large text", async () => {
+	await page.viewport(320, 700);
+	document.documentElement.style.fontSize = "200%";
+	try {
+		const { root } = await openTaxed();
+		await userEvent.selectOptions(placeList(), "sioux-falls-sd");
+		await expect.element(placeList()).toBeVisible();
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+		const list = placeList().element();
+		expect(list.getBoundingClientRect().right).toBeLessThanOrEqual(document.documentElement.clientWidth);
+		expect(root.textContent).toContain("South Dakota taxes groceries");
+	} finally {
+		document.documentElement.style.fontSize = "";
+	}
 });
 
 test("with large text the price lines wrap instead of scrolling sideways, and every figure stays whole", async () => {

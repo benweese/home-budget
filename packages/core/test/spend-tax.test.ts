@@ -33,7 +33,7 @@ const base: PartnerSnapshot = {
 	],
 	timeZone: "America/New_York",
 	cushionCents: 50_000,
-	salesTaxBp: 725,
+	salesTaxPlace: "lincoln-ne",
 	freshness: { mode: "live", lastLiveOkAt: now.getTime() - 3_600_000, needsReauth: false },
 	tagVocabulary: {
 		envelopes: [
@@ -65,10 +65,10 @@ const check = (
 	if (!result.ok) throw new Error(result.problems.join(" "));
 	return result;
 };
-const withRate = (salesTaxBp: number | undefined): PartnerSnapshot => {
+const withPlace = (salesTaxPlace: string | undefined): PartnerSnapshot => {
 	const rest: { -readonly [K in keyof PartnerSnapshot]: PartnerSnapshot[K] } = { ...base };
-	delete rest.salesTaxBp;
-	return salesTaxBp === undefined ? rest : { ...rest, salesTaxBp };
+	delete rest.salesTaxPlace;
+	return salesTaxPlace === undefined ? rest : { ...rest, salesTaxPlace };
 };
 
 describe("sales tax on the spend check (MR-182)", () => {
@@ -80,6 +80,7 @@ describe("sales tax on the spend check (MR-182)", () => {
 			taxCents: 290,
 			totalCents: 4290,
 			rateBp: 725,
+			placeId: "lincoln-ne",
 		});
 		expect(answer.answer).toBe("yes");
 	});
@@ -97,24 +98,98 @@ describe("sales tax on the spend check (MR-182)", () => {
 			taxCents: 0,
 			totalCents: 4000,
 			rateBp: 725,
+			placeId: "lincoln-ne",
 		});
 	});
 
 	it("a rate of 0 adds nothing and has nothing to turn off", () => {
 		for (const noTax of [false, true]) {
-			const answer = check({ amountCents: 4000, noTax }, withRate(0));
+			const answer = check({ amountCents: 4000, noTax }, withPlace("none"));
 			expect(answer.price).toMatchObject({ kind: "none", taxCents: 0, totalCents: 4000 });
 		}
-		expect(partnerHome(withRate(0), now).salesTax).toEqual({ rateBp: 0, rateText: "0%", canExempt: false });
+		expect(partnerHome(withPlace("none"), now).salesTax).toEqual({
+			canExempt: false,
+			defaultPlaceId: "",
+			places: [],
+		});
 	});
 
 	it("a snapshot with no rate adds nothing (it comes from before the setting)", () => {
-		expect(check({ amountCents: 4000 }, withRate(undefined)).price.kind).toBe("none");
+		expect(check({ amountCents: 4000 }, withPlace(undefined)).price.kind).toBe("none");
 	});
 
-	it("the home screen says the rate", () => {
-		expect(partnerHome(base, now).salesTax).toEqual({ rateBp: 725, rateText: "7.25%", canExempt: true });
-		expect(partnerHome(withRate(700), now).salesTax.rateText).toBe("7%");
+	it("the home screen lists the places, starting on the household's default", () => {
+		const { salesTax } = partnerHome(base, now);
+		expect(salesTax.canExempt).toBe(true);
+		expect(salesTax.defaultPlaceId).toBe("lincoln-ne");
+		expect(salesTax.places.map((p) => p.label)).toEqual([
+			"Lincoln, NE (7.25%)",
+			"Omaha, NE (7%)",
+			"Sioux Falls, SD (6.2%)",
+			"Council Bluffs, IA (7%)",
+		]);
+		expect(partnerHome(withPlace("omaha-ne"), now).salesTax.defaultPlaceId).toBe("omaha-ne");
+	});
+
+	it("the box words follow the place: groceries are the example where untaxed, a warning where taxed", () => {
+		const { places } = partnerHome(base, now).salesTax;
+		const byId = (id: string) => places.find((p) => p.value === id);
+		expect(byId("omaha-ne")?.noTaxLabel).toBe("No sales tax on this (for example groceries)");
+		expect(byId("omaha-ne")?.noTaxHint).toContain("for example groceries");
+		expect(byId("omaha-ne")?.noTaxHint).toContain("Otherwise 7% sales tax is added");
+		expect(byId("sioux-falls-sd")?.noTaxLabel).toBe("No sales tax on this");
+		expect(byId("sioux-falls-sd")?.noTaxHint).toBe(
+			"South Dakota taxes groceries, so tick this only for things that really are tax free. Otherwise 6.2% sales tax is added to the amount.",
+		);
+	});
+
+	it("a purchase made in another place is taxed at that place's rate, and says which", () => {
+		expect(check({ amountCents: 4000, placeId: "omaha-ne" }).price).toEqual({
+			kind: "taxed",
+			priceCents: 4000,
+			taxCents: 280,
+			totalCents: 4280,
+			rateBp: 700,
+			placeId: "omaha-ne",
+		});
+		expect(check({ amountCents: 4000, placeId: "sioux-falls-sd" }).price).toMatchObject({
+			taxCents: 248,
+			totalCents: 4248,
+			rateBp: 620,
+		});
+		expect(check({ amountCents: 4000, placeId: "council-bluffs-ia", noTax: true }).price).toMatchObject({
+			kind: "exempt",
+			rateBp: 700,
+			placeId: "council-bluffs-ia",
+		});
+	});
+
+	it("naming the household's own place is the same as naming none", () => {
+		expect(check({ amountCents: 1999, placeId: "lincoln-ne" }).price).toEqual(
+			check({ amountCents: 1999 }).price,
+		);
+	});
+
+	it("a place nobody knows is a problem, and a household with no tax ignores the place", () => {
+		const unknown = partnerCheck(base, request({ amountCents: 4000, placeId: "atlantis" }), now);
+		expect(unknown).toEqual({ ok: false, problems: ["I don't know that place. Pick one from the list."] });
+		expect(check({ amountCents: 4000, placeId: "omaha-ne" }, withPlace("none")).price.kind).toBe("none");
+		expect(
+			partnerCheck(withPlace("none"), request({ amountCents: 4000, placeId: "atlantis" }), now),
+		).toMatchObject({
+			ok: true,
+		});
+	});
+
+	it("a household default nobody knows adds no tax (a snapshot from a newer app)", () => {
+		expect(check({ amountCents: 4000 }, withPlace("atlantis")).price.kind).toBe("none");
+	});
+
+	it("Add it writes the total at the place's rate", () => {
+		const result = partnerAdd(base, request({ amountCents: 4000, placeId: "omaha-ne" }), now);
+		if (result.kind !== "write") throw new Error(result.kind);
+		expect(result.plan.entry.amountCents).toBe(-4280);
+		expect(result.plan.price).toMatchObject({ placeId: "omaha-ne", taxCents: 280 });
 	});
 
 	it("cash flow runs on the total: a price that fits alone can be too much with its tax", () => {
@@ -170,7 +245,7 @@ describe("sales tax on the spend check (MR-182)", () => {
 	});
 
 	it("with a rate of 0 the words are the old words", () => {
-		const result = partnerAdd(withRate(0), request({ amountCents: 4000 }), now);
+		const result = partnerAdd(withPlace("none"), request({ amountCents: 4000 }), now);
 		if (result.kind !== "write") throw new Error(result.kind);
 		expect(result.plan.summary).toBe('Add $40.00 for "shoes" on Thu, Dec 3.');
 		expect(result.message).toBe('Added $40.00 for "shoes" on Thu, Dec 3.');
@@ -198,7 +273,7 @@ describe("sales tax on the spend check (MR-182)", () => {
 		expect(partnerCheck(base, request({ amountCents: 1_000_000_000, noTax: true }), now)).toMatchObject({
 			ok: true,
 		});
-		expect(partnerCheck(withRate(0), request({ amountCents: 1_000_000_000 }), now)).toMatchObject({
+		expect(partnerCheck(withPlace("none"), request({ amountCents: 1_000_000_000 }), now)).toMatchObject({
 			ok: true,
 		});
 	});

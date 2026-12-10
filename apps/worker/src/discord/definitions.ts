@@ -1,11 +1,13 @@
 /**
  * What the bot's commands are called and what they take: the one list `npm run discord:register` sends to Discord and
  * `commands.ts` attaches a handler to (a test checks every name here has exactly one handler). Plain data with no
- * imports, so the registration script can read it in plain Node without pulling in the Worker.
+ * Worker imports (only core's plain table of tax places), so the registration script can read it in plain Node without pulling in the Worker.
  *
  * Only guild commands are ever registered (one server, never global). Discord's rules: a name is 1 to 32 lowercase
  * letters, digits, `-` or `_`; a description is 1 to 100 characters.
  */
+
+import { TAX_PLACES } from "@home-budget/core";
 
 /** Discord's number for "slash command" and for a text option. */
 export const CHAT_INPUT = 1;
@@ -28,6 +30,9 @@ export const MAX_SPEND_DOLLARS = 10_000_000;
 /** The two choices of `/spend`'s `tax` option: add the household's sales tax (the default), or none (groceries, for example). */
 export const SPEND_TAX_APPLY = "apply";
 export const SPEND_TAX_NONE = "none";
+
+/** Discord takes at most 25 choices for one option; the table of tax places is far shorter, and a test holds it there. */
+export const MAX_OPTION_CHOICES = 25;
 
 /** The longest envelope name or tag `/spend` takes (the Envelopes page's own longest name). */
 export const MAX_ENVELOPE_WORDS = 60;
@@ -118,9 +123,19 @@ export const COMMAND_ENTRIES: readonly CommandEntry[] = [
 						{ name: "No sales tax on this", value: SPEND_TAX_NONE },
 					],
 				},
+				{
+					type: STRING_OPTION,
+					name: "place",
+					description: "Where it is bought, for its sales tax (the usual place if left out)",
+					required: false,
+					choices: TAX_PLACES.slice(0, MAX_OPTION_CHOICES).map((place) => ({
+						name: place.label,
+						value: place.id,
+					})),
+				},
 			],
 		},
-		help: "/spend amount [envelope] [tax]: can we spend this? Yes, No or Ask, with the reason. The household's sales tax is added unless you pick no tax. It only checks; it never adds anything.",
+		help: "/spend amount [envelope] [tax] [place]: can we spend this? Yes, No or Ask, with the reason. The sales tax of the usual place (or the place you pick) is added unless you pick no tax. It only checks; it never adds anything.",
 	},
 	{
 		definition: {

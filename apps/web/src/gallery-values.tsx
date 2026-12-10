@@ -354,10 +354,10 @@ export const valuesStates = (): readonly (readonly [string, ComponentChildren])[
 	["The admin's phone form, not a number", refused(LIST, "admin_phone", "12")],
 	["The escrow form", editor(LIST, "escrow", "1,600")],
 	[
-		"The sales tax rate form, a good change (a percent, kept in hundredths)",
-		editor(LIST, "sales_tax_rate_bp", "7.5"),
+		"The sales tax place form, a good change (a place from the list)",
+		editor(LIST, "sales_tax_place", "omaha-ne"),
 	],
-	["The sales tax rate form, more than the app takes", refused(LIST, "sales_tax_rate_bp", "30")],
+	["The sales tax place form, something that is not a place", refused(LIST, "sales_tax_place", "atlantis")],
 	["The spending limit, turned off", view(OFF, {}, inSection("money"))],
 	["Turn off the spending limit, from today", offForm(LIST, "add_sanity_cap")],
 	["Turn off the spending limit, a day that has gone by", offForm(LIST, "add_sanity_cap", {}, "2026-12-01")],

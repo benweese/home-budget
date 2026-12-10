@@ -343,3 +343,52 @@ describe("bobQuestionSaysNoTax", () => {
 		expect(bobQuestionSaysNoTax("no tax")).toBe(true);
 	});
 });
+
+describe("parseSpendQuestion: the place a purchase is made", () => {
+	it.each([
+		["can I spend $40 in Omaha", "omaha-ne"],
+		["Can I spend $40 in Omaha?", "omaha-ne"],
+		["can I spend $40 at Sioux Falls", "sioux-falls-sd"],
+		["can I spend $40 in council bluffs", "council-bluffs-ia"],
+		["can I spend $40 in Council Bluffs, Iowa", "council-bluffs-ia"],
+		["can we afford 40 in Omaha, NE", "omaha-ne"],
+		["is $40 in Sioux Falls ok", "sioux-falls-sd"],
+		["can I spend $40 in Lincoln", "lincoln-ne"],
+	])("%s is bought in %s", (question, place) => {
+		expect(call(question)).toEqual({ tool: "can_i_spend", amountCents: 4000, place });
+	});
+
+	it("takes the place with a day, an envelope and no tax, in any order", () => {
+		expect(call("can I spend $25 on groceries in Omaha tomorrow, no tax")).toEqual({
+			tool: "can_i_spend",
+			amountCents: 2500,
+			envelope: "Groceries",
+			date: "tomorrow",
+			tax: "none",
+			place: "omaha-ne",
+		});
+		expect(call("can I spend $25 at Sioux Falls without sales tax on shopping")).toMatchObject({
+			envelope: "Shopping",
+			tax: "none",
+			place: "sioux-falls-sd",
+		});
+	});
+
+	it("says nothing about the place when the question names none", () => {
+		expect(call("can I spend $40")).not.toHaveProperty("place");
+	});
+
+	it('is not plain when a place is named without "in" or "at"', () => {
+		expect(read("can I spend $40 omaha")).toBeUndefined();
+		expect(read("can I spend $40 on omaha steaks")).toBeUndefined();
+	});
+
+	it("is not plain when it names two places", () => {
+		expect(read("can I spend $40 in Omaha or Sioux Falls")).toBeUndefined();
+		expect(read("can I spend $40 in Omaha and in Council Bluffs")).toBeUndefined();
+	});
+
+	it("keeps the place out of the words the refusal check reads only when it is a plain spend question", () => {
+		expect(read("can I spend $40 in Omaha")?.rest).toBe("can I spend $40 in Omaha");
+	});
+});

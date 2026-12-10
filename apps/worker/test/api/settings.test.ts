@@ -545,7 +545,7 @@ describe("the catalog matches what the app reads", () => {
 			[
 				SETTING_KEYS.setAside,
 				SETTING_KEYS.sanityCap,
-				SETTING_KEYS.salesTaxRate,
+				SETTING_KEYS.salesTaxPlace,
 				SETTING_KEYS.adminPhone,
 				SETTING_KEYS.familyLenderName,
 				SETTING_KEYS.tagAliases,
@@ -565,7 +565,7 @@ describe("the catalog matches what the app reads", () => {
 			reconcile_mode: "off",
 			job_health_hour: "5",
 			job_pull_hours: "6, 12",
-			sales_tax_rate_bp: "7.25%",
+			sales_tax_place: "omaha-ne",
 		};
 		for (const [key, text] of Object.entries(typed)) {
 			const spec = settingSpec(key);

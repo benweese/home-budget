@@ -17,6 +17,7 @@ import { dateInZone, parseIsoDate } from "../dates.ts";
 import type { PartnerSnapshot } from "../partner.ts";
 import { bobName, factsAnswer } from "./facts.ts";
 import { envelopeNameFor } from "../envelopes.ts";
+import { questionNamesPlace } from "../sales-tax-places.ts";
 import { bobMentions, bobQuestionAmounts, bobQuestionSaysDay, guessToolCall } from "./guess.ts";
 import { BOB_NO_NUMBERS_WORDS } from "./chips.ts";
 import { buildPrompts, explainPrompt, parseToolCall, bobStripThinking } from "./prompts.ts";
@@ -182,6 +183,7 @@ function spendProblem(call: BobToolCall, question: string, partner: PartnerSnaps
 	}
 	if (call.date !== undefined && !bobQuestionSaysDay(question, call.date)) return "date-not-in-question";
 	if (call.tax === "none" && !bobQuestionSaysNoTax(question)) return "tax-not-in-question";
+	if (call.place !== undefined && !questionNamesPlace(question, call.place)) return "place-not-in-question";
 	return undefined;
 }
 

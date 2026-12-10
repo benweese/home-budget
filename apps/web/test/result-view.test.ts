@@ -30,6 +30,7 @@ describe("resultView", () => {
 			taxCents: 290,
 			totalCents: 4_290,
 			rateBp: 725,
+			placeId: "lincoln-ne",
 		});
 		expect(view.textAdmin).toBeUndefined();
 	});

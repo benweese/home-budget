@@ -104,6 +104,8 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 	const envelopeId = signal("");
 	/** "No sales tax on this" (MR-182): off by default, so the tax is added until the person says otherwise. */
 	const noTax = signal(false);
+	/** Where the purchase is made (MR-182): a tax place id, or "" for the household's default place (the page's first choice). */
+	const placeId = signal("");
 	const amountError = signal<string | undefined>(undefined);
 	const dayError = signal<string | undefined>(undefined);
 	/** The core's reasons a request can't be checked (a day out of range, the app's limit…). */
@@ -244,6 +246,8 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 			// The box is only on the page when there is a rate to turn off, so a ticked box left over from before the rate
 			// changed to 0 is never sent.
 			...(noTax.value && data.home.salesTax.canExempt ? { noTax: true } : {}),
+			// Same for the place: a household that adds no tax has none to pick.
+			...(placeId.value !== "" && data.home.salesTax.canExempt ? { placeId: placeId.value } : {}),
 		};
 		const result = partnerCheck(data.snapshot, request, source.now());
 		batch(() => {
@@ -266,6 +270,7 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 			when.value = "today";
 			envelopeId.value = "";
 			noTax.value = false;
+			placeId.value = "";
 			amountError.value = undefined;
 			dayError.value = undefined;
 			problems.value = [];
@@ -499,6 +504,7 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 		day,
 		envelopeId,
 		noTax,
+		placeId,
 		amountError,
 		dayError,
 		problems,
@@ -533,6 +539,9 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 		},
 		setNoTax: (value: boolean) => {
 			edit(noTax, value);
+		},
+		setPlace: (value: string) => {
+			edit(placeId, value);
 		},
 		setNoteDraft: (entryId: string, value: string) => {
 			noteDrafts.value = { ...noteDrafts.value, [entryId]: value };
@@ -590,6 +599,7 @@ export type CheckFormControls = Pick<
 	| "day"
 	| "envelopeId"
 	| "noTax"
+	| "placeId"
 	| "amountError"
 	| "dayError"
 	| "problems"
@@ -600,6 +610,7 @@ export type CheckFormControls = Pick<
 	| "setDay"
 	| "setEnvelope"
 	| "setNoTax"
+	| "setPlace"
 	| "check"
 >;
 

@@ -67,6 +67,16 @@ describe("a plain Can I spend question typed in the demo (no model, with the hou
 		}
 	});
 
+	it("works the tax at the place the question names, and names it when it is not the household's default", async () => {
+		const omaha = await createMockDataSource({ as: "member" }).askBob("Can I spend $12.50 in Omaha?");
+		expect(omaha.text).toContain("$12.50 purchase plus $0.88 sales tax (7%) in Omaha, NE, $13.38 in all");
+		// A household whose default place is Omaha does not need it said.
+		const home = await createMockDataSource({ as: "member", place: "omaha-ne" }).askBob(
+			"Can I spend $12.50 in Omaha?",
+		);
+		expect(home.text).toContain("$12.50 purchase plus $0.88 sales tax (7%), $13.38 in all");
+	});
+
 	it("takes 'no tax' as the person typing it says it, and a household with no tax adds none", async () => {
 		const exempt = await createMockDataSource({ as: "member" }).askBob(
 			"Can I spend $12.50 on groceries, no tax?",

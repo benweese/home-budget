@@ -585,14 +585,14 @@ describe("a bad Setting", () => {
 		expect(row?.after).not.toContain("sometimes");
 	});
 
-	test("a sales tax rate the checks can't read is said once a day, by key only, and costs no job anything", async () => {
-		await setSetting("sales_tax_rate_bp", "seven percent", "2027-05-01");
+	test("a sales tax place the checks can't read is said once a day, by key only, and costs no job anything", async () => {
+		await setSetting("sales_tax_place", "seven percent", "2027-05-01");
 		const tick = await runDueJobs(db(), at("2027-05-01T15:00:00Z")); // 10:00 local
-		expect(tick.configErrors).toContain("sales_tax_rate_bp");
-		expect(tick.newConfigErrors).toContain("sales_tax_rate_bp");
+		expect(tick.configErrors).toContain("sales_tax_place");
+		expect(tick.newConfigErrors).toContain("sales_tax_place");
 		expect(jobs(tick)).toEqual(["job-health@2027-05-01T06", "backup@2027-05-01T09"]);
-		const row = (await configLines()).find((r) => r.recordId === "config-error@sales_tax_rate_bp@2027-05-01");
-		expect(JSON.parse(row?.after ?? "null")).toEqual({ key: "sales_tax_rate_bp", fallback: "default" });
+		const row = (await configLines()).find((r) => r.recordId === "config-error@sales_tax_place@2027-05-01");
+		expect(JSON.parse(row?.after ?? "null")).toEqual({ key: "sales_tax_place", fallback: "default" });
 		expect(row?.after).not.toContain("seven");
 		const again = await runDueJobs(db(), at("2027-05-01T16:00:00Z"));
 		expect(again.newConfigErrors).toEqual([]);

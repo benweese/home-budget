@@ -630,26 +630,31 @@ describe("the writes guard themselves (a race the check could not see)", () => {
 	});
 });
 
-describe("the sales tax rate (MR-182) goes in as a percent and is kept in basis points", () => {
-	test("7.5% is stored as 750, the household's reader takes it from its day, and turning it off puts the default back", async () => {
+describe("the sales tax place (MR-182) is a choice from the places and is kept as its id", () => {
+	test("Omaha is stored by id, the household's reader takes it from its day, and turning it off puts the default back", async () => {
 		const day = "2027-06-01";
-		expect((await save("sales_tax_rate_bp", "7.5%", day)).kind).toBe("saved");
-		expect((await settingRows("sales_tax_rate_bp")).map((r) => [r["effective_from"], r["value"]])).toEqual([
-			[day, "750"],
+		expect((await save("sales_tax_place", "omaha-ne", day)).kind).toBe("saved");
+		expect((await settingRows("sales_tax_place")).map((r) => [r["effective_from"], r["value"]])).toEqual([
+			[day, "omaha-ne"],
 		]);
 		const rows = await settingRowsWhere();
-		expect(householdSettings(rows, parseIsoDate("2027-05-31")).salesTaxBp).toBe(725);
-		expect(householdSettings(rows, parseIsoDate(day)).salesTaxBp).toBe(750);
-		expect((await turnOff("sales_tax_rate_bp", "2027-07-01")).kind).toBe("saved");
-		expect(householdSettings(await settingRowsWhere(), parseIsoDate("2027-07-01")).salesTaxBp).toBe(725);
+		expect(householdSettings(rows, parseIsoDate("2027-05-31")).salesTaxPlace).toBe("lincoln-ne");
+		expect(householdSettings(rows, parseIsoDate(day)).salesTaxPlace).toBe("omaha-ne");
+		expect((await turnOff("sales_tax_place", "2027-07-01")).kind).toBe("saved");
+		expect(householdSettings(await settingRowsWhere(), parseIsoDate("2027-07-01")).salesTaxPlace).toBe(
+			"lincoln-ne",
+		);
 	});
 
-	test("0% is a real value (no tax), and more than the app takes is refused in words", async () => {
-		expect((await save("sales_tax_rate_bp", "0", "2027-08-01")).kind).toBe("saved");
-		expect(householdSettings(await settingRowsWhere(), parseIsoDate("2027-08-01")).salesTaxBp).toBe(0);
+	test("none is a real value (no tax), and anything that is not a place is refused in words", async () => {
+		expect((await save("sales_tax_place", "none", "2027-08-01")).kind).toBe("saved");
+		expect(householdSettings(await settingRowsWhere(), parseIsoDate("2027-08-01")).salesTaxPlace).toBe(
+			"none",
+		);
 		const before = await counts();
-		const refusedSave = await save("sales_tax_rate_bp", "30", "2027-09-01");
-		expect(refusedSave.kind).toBe("refused");
+		for (const typed of ["7.25", "Omaha, NE", "atlantis"]) {
+			expect((await save("sales_tax_place", typed, "2027-09-01")).kind).toBe("refused");
+		}
 		expect(await counts()).toEqual(before);
 	});
 });

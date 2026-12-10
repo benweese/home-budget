@@ -5,6 +5,7 @@
  */
 
 import {
+	NO_TAX_PLACE_ID,
 	applyLedgerWrite,
 	canUndo,
 	checkUndo,
@@ -369,7 +370,8 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 											: start;
 		return {
 			...scenic,
-			...(options.tax === "off" ? { salesTaxBp: 0 } : {}),
+			...(options.place === undefined ? {} : { salesTaxPlace: options.place }),
+			...(options.tax === "off" ? { salesTaxPlace: NO_TAX_PLACE_ID } : {}),
 			added: [...(scenic.added ?? []), ...written.map((w) => w.fact)],
 			ledger: {
 				...scenic.ledger,

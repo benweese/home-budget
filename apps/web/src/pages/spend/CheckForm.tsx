@@ -9,6 +9,42 @@ import { SelectField } from "../../components/SelectField.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { CheckFormControls } from "./spend-controller.ts";
 
+/**
+ * Where the purchase is made, and the box for something with no sales tax. The list starts on the household's default place; the
+ * box's words follow the place chosen (where the state taxes groceries it says so, and never ticks itself).
+ */
+function SalesTaxFields({
+	ctrl,
+	places,
+	defaultPlaceId,
+}: {
+	ctrl: CheckFormControls;
+	places: PartnerHome["salesTax"]["places"];
+	defaultPlaceId: string;
+}) {
+	const chosenId = ctrl.placeId.value === "" ? defaultPlaceId : ctrl.placeId.value;
+	const chosen = places.find((place) => place.value === chosenId);
+	return (
+		<>
+			<SelectField
+				label="Where are you buying this?"
+				value={chosenId}
+				options={places}
+				onChange={ctrl.setPlace}
+				hint="The sales tax is added for this place."
+			/>
+			{chosen !== undefined && (
+				<CheckboxField
+					label={chosen.noTaxLabel}
+					hint={chosen.noTaxHint}
+					checked={ctrl.noTax.value}
+					onChange={ctrl.setNoTax}
+				/>
+			)}
+		</>
+	);
+}
+
 /** "Can I spend this?": what, how much, which day, which envelope, then Check. */
 export function CheckForm({ ctrl, home }: { ctrl: CheckFormControls; home: PartnerHome }) {
 	const picking = ctrl.when.value === "pick";
@@ -77,11 +113,10 @@ export function CheckForm({ ctrl, home }: { ctrl: CheckFormControls; home: Partn
 				onChange={ctrl.setEnvelope}
 			/>
 			{home.salesTax.canExempt && (
-				<CheckboxField
-					label="No sales tax on this (for example groceries)"
-					hint={`Otherwise ${home.salesTax.rateText} sales tax is added to the amount.`}
-					checked={ctrl.noTax.value}
-					onChange={ctrl.setNoTax}
+				<SalesTaxFields
+					ctrl={ctrl}
+					places={home.salesTax.places}
+					defaultPlaceId={home.salesTax.defaultPlaceId}
 				/>
 			)}
 			<div role="status" class="spend-notice-box">

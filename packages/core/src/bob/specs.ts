@@ -3,6 +3,7 @@
  * asker's role may use (`toolsForRole`), and the tools check the role again when they run.
  */
 
+import { TAX_PLACES } from "../sales-tax-places.ts";
 import type { BobNeed, BobRole, BobToolName } from "./types.ts";
 
 export interface BobToolSpec {
@@ -26,7 +27,7 @@ export const BOB_TOOLS: readonly BobToolSpec[] = [
 		name: "can_i_spend",
 		summary:
 			"Runs the app's own spend check for a purchase and reports what it says (yes, ask, no). Bob never decides.",
-		args: '"amount": the dollars in the question as written, like "12.50" (required); "envelope": an envelope name, only if the question names one; "date": "today", "tomorrow" or YYYY-MM-DD, only if the question says when; "tax": "none", only if the question says there is no sales tax on it',
+		args: `"amount": the dollars in the question as written, like "12.50" (required); "envelope": an envelope name, only if the question names one; "date": "today", "tomorrow" or YYYY-MM-DD, only if the question says when; "tax": "none", only if the question says there is no sales tax on it; "place": one of ${TAX_PLACES.map((p) => p.id).join(", ")}, only if the question says where it is bought (in Omaha, at Sioux Falls)`,
 		roles: BOTH,
 		need: "partner",
 		explain: false,

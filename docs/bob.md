@@ -12,7 +12,7 @@ done (`apps/worker/src/bob/`, the route, the daily cap). The screen and the Disc
 
 1. **Chips** (suggested questions) are answered from facts alone: no model, no cost. The public demo answers chips only, and a
    plain "Can I spend $12.50?" (below).
-2. **A plain "Can I spend $12.50?"** is answered from the app's own spend check, with the household's sales tax, in fixed words: no
+2. **A plain "Can I spend $12.50?"** is answered from the app's own spend check, with the household's sales tax (the default place's, or the one the question names), in fixed words: no
    model, no cost ([below](#a-plain-can-i-spend-question-with-no-model)).
 3. **Free text** goes through `answerQuestion`:
    1. `refusalFor` turns away tax, investing, retirement and anything that tries to change Bob's rules, with fixed words and
@@ -115,7 +115,11 @@ whole question has to fit, with exactly one amount ($, "dollars", "bucks", or on
 day, at most one envelope named as whole words, and nothing that makes it another question (a condition, a time span, a bill, a
 second thing to look up, "how much can I spend"). Anything else, such as "can I spend 2 hours there", goes on to the model as before.
 
-- **The sales tax** comes from the household's rate like the page: the amount is the price and the check is on the total. Saying "no
+- **The place**: "in Omaha", "at Sioux Falls", "in council bluffs, iowa" (a place of core's table, said after in, at, near, around, from or within)
+  names where it is bought; left out it is the household's default place, and the answer names the place only when it is not the default.
+  Two places, or a place's name said any other way ("can I spend $40 omaha"), is not read here and goes to the model, which may pick a
+  place only when the question says it (`place-not-in-question`).
+- **The sales tax** comes from the place's rate like the page: the amount is the price and the check is on the total. Saying "no
   tax", "tax free", "without sales tax" or "tax included" / "out the door" means none is added; "plus tax" is what it already does.
   "With tax" alone is ambiguous, so it isn't read. A question that talks about tax in any other way is still turned away by
   `refusalFor`, which now reads a spend question's tax words as part of the check (`bobRefusalFor`).

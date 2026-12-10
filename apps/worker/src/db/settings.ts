@@ -5,13 +5,12 @@
  */
 
 import {
-	DEFAULT_SALES_TAX_BP,
+	DEFAULT_TAX_PLACE,
 	MAX_SETTING_TEXT,
 	parseIsoDate,
 	parseTagAliases,
-	salesTaxRateFrom,
-	salesTaxRateText,
 	smsLinkFor,
+	taxPlaceFrom,
 	type BankLineWords,
 	type IsoDate,
 	type SetAsideAmount,
@@ -136,7 +135,7 @@ export const SETTING_KEYS = {
 	virtualCardOwner: "virtual_card_owner",
 	reconcileMode: "reconcile_mode",
 	sanityCap: "add_sanity_cap",
-	salesTaxRate: "sales_tax_rate_bp",
+	salesTaxPlace: "sales_tax_place",
 	adminPhone: "admin_phone",
 	tagAliases: "tag_aliases",
 	rollCapDays: "roll_cap_days",
@@ -170,10 +169,11 @@ export interface HouseholdSettings {
 	/** The optional spending limit for Add it (it refuses at or above it). Optional: a household without the row has no cap here. */
 	readonly sanityCapCents?: number;
 	/**
-	 * The household's local sales tax rate in basis points (MR-182): the optional `sales_tax_rate_bp` row, or the app's default
-	 * when there is none, it is turned off, or the value can't be read (the last is also in `settingsProblems`).
+	 * The household's default tax place (MR-182): the optional `sales_tax_place` row (a place id from core's table, or `none`
+	 * for no tax), or the app's default place when there is none, it is turned off, or the value can't be read (the last is
+	 * also in `settingsProblems`).
 	 */
-	readonly salesTaxBp: number;
+	readonly salesTaxPlace: string;
 	/**
 	 * The ready-made start of the "Text <admin>" link (`sms:<number>?&body=`) made from the `admin_phone` row; left out
 	 * when there is no row or it isn't a phone number. The bare number never leaves the Settings row.
@@ -186,12 +186,12 @@ export interface HouseholdSettings {
 	readonly bankLineWords: BankLineWords;
 }
 
-/** The sales tax rate in force on a day (MR-182): the row's value, or the default; `bad` when the stored value can't be read. */
-export function salesTaxBpOn(
+/** The default tax place in force on a day (MR-182): the row's value, or the default place; `bad` when the stored value names no place. */
+export function salesTaxPlaceOn(
 	rows: readonly SettingRow[],
 	day: IsoDate,
-): { readonly rateBp: number; readonly bad?: true } {
-	return salesTaxRateFrom(optionalSettingOn(rows, SETTING_KEYS.salesTaxRate, day)?.value);
+): { readonly placeId: string; readonly bad?: true } {
+	return taxPlaceFrom(optionalSettingOn(rows, SETTING_KEYS.salesTaxPlace, day)?.value);
 }
 
 /** Reads every key the Worker needs as of `day`. Throws (naming the key) when one has no value in force. */
@@ -207,7 +207,7 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 	const adminSmsLink = phone === undefined ? undefined : smsLinkFor(phone.value);
 	const aliasRow = optionalSettingOn(rows, SETTING_KEYS.tagAliases, day);
 	const aliases = aliasRow === undefined ? { aliases: {}, problems: [] } : parseTagAliases(aliasRow.value);
-	const taxRate = salesTaxBpOn(rows, day);
+	const taxPlace = salesTaxPlaceOn(rows, day);
 	const setAside = optionalSettingOn(rows, SETTING_KEYS.setAside, day);
 	// The editor stops at MAX_SETTING_TEXT characters and the wire schema (core `wire.ts`) holds the snapshot to the same
 	// cap, so a longer stored value (written by hand) is left out and said so, never allowed to break the dashboard.
@@ -229,13 +229,13 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 		...(optionalSettingOn(rows, SETTING_KEYS.sanityCap, day) === undefined
 			? {}
 			: { sanityCapCents: settingCents(rows, SETTING_KEYS.sanityCap, day) }),
-		salesTaxBp: taxRate.rateBp,
+		salesTaxPlace: taxPlace.placeId,
 		...(adminSmsLink === undefined ? {} : { adminSmsLink }),
 		tagAliases: aliases.aliases,
 		settingsProblems: [
-			...(taxRate.bad === true
+			...(taxPlace.bad === true
 				? [
-						`The sales tax rate in Settings can't be read, so the checks use ${salesTaxRateText(DEFAULT_SALES_TAX_BP)}.`,
+						`The sales tax place in Settings isn't one of the places, so the checks use ${DEFAULT_TAX_PLACE.label}.`,
 					]
 				: []),
 			...(phone !== undefined && adminSmsLink === undefined

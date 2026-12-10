@@ -375,7 +375,19 @@ interactions.push(
 		path: SPEND,
 		forced: true,
 		run: onSpend(check("40", "shoes"), seeHeading("Yes"), (p) =>
-			p.getByText(/^Sales tax \(7\.25%\)/).waitFor(),
+			p.getByText(/^Sales tax \(Lincoln, NE 7\.25%\)/).waitFor(),
+		),
+	},
+	{
+		name: "spend tax: bought in Sioux Falls (the state taxes groceries), place named next to Sales tax",
+		path: SPEND,
+		forced: true,
+		run: onSpend(
+			(p) => p.getByLabel("Where are you buying this?").selectOption("sioux-falls-sd"),
+			(p) => p.getByText(/^South Dakota taxes groceries/).waitFor(),
+			check("40", "shoes"),
+			seeHeading("Yes"),
+			(p) => p.getByText(/^Sales tax \(Sioux Falls, SD 6\.2%\)/).waitFor(),
 		),
 	},
 	{

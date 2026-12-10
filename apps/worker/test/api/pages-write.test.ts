@@ -88,6 +88,33 @@ describe("POST /api/entries: Add it", () => {
 		]);
 	});
 
+	test("placeId writes the total at that place's rate, and an unknown place writes nothing (MR-182)", async () => {
+		const id = requestId();
+		const res = await post("/api/entries", "morticia", {
+			kind: "add",
+			...shoes,
+			placeId: "omaha-ne",
+			requestId: id,
+		});
+		// $30.00 at Omaha's 7% is $2.10.
+		expect(await res.json()).toMatchObject({
+			kind: "write",
+			message: 'Added $32.10 ($30.00 plus $2.10 sales tax) for "shoes" on Thu, Dec 3.',
+		});
+		expect(await all(`SELECT amount_cents FROM entries WHERE id = 'entry-${id}'`)).toEqual([
+			{ amount_cents: -3_210 },
+		]);
+		const before = await count("entries");
+		const bad = await post("/api/entries", "morticia", {
+			kind: "add",
+			...shoes,
+			placeId: "atlantis",
+			requestId: requestId(),
+		});
+		expect(await bad.json()).toMatchObject({ kind: "problem" });
+		expect(await count("entries")).toBe(before);
+	});
+
 	test("the Admin may add too; the owner is still the person at the keyboard", async () => {
 		const id = requestId();
 		const res = await post("/api/entries", "gomez", { kind: "add", ...shoes, requestId: id });

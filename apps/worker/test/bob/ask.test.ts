@@ -583,6 +583,13 @@ describe("a plain Can I spend question (answered with no model)", () => {
 		expect(model.seen).toHaveLength(0);
 	});
 
+	test("reads the place out of the words, and names it only when it is not the household's usual one", async () => {
+		const omaha = await q(morticia, "Can I spend $50 in Omaha?", 74, { model: never() });
+		expect(factsOf(omaha)).toContain("$50.00 purchase plus $3.50 sales tax (7%) in Omaha, NE, $53.50 in all");
+		const usual = await q(morticia, "Can I spend $50 in Lincoln?", 75, { model: never() });
+		expect(factsOf(usual)).toContain("$50.00 purchase plus $3.63 sales tax (7.25%), $53.63 in all");
+	});
+
 	test("costs no neurons: one counted line with 0 neurons and 0 calls under a key of its own, and no typed-question place", async () => {
 		await q(morticia, "Can I spend $12.50 tomorrow?", 71, { model: never() });
 		expect((await rows()).filter((r) => r.asked_on === dayOf(71))).toMatchObject([

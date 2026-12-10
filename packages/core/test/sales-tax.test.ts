@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-	DEFAULT_SALES_TAX_BP,
-	MAX_SALES_TAX_BP,
-	priceWithTax,
-	salesTaxCents,
-	salesTaxLine,
-	salesTaxRateFrom,
-	salesTaxRateText,
-} from "../src/index.ts";
+import { MAX_SALES_TAX_BP, priceWithTax, salesTaxCents, salesTaxRateText } from "../src/index.ts";
 
 describe("salesTaxCents (MR-182): whole cents, half a cent rounds up", () => {
 	it.each([
@@ -65,7 +57,7 @@ describe("salesTaxCents (MR-182): whole cents, half a cent rounds up", () => {
 
 describe("priceWithTax", () => {
 	it("adds the tax to the price", () => {
-		expect(priceWithTax(1250, DEFAULT_SALES_TAX_BP, false)).toEqual({
+		expect(priceWithTax(1250, 725, false)).toEqual({
 			kind: "taxed",
 			priceCents: 1250,
 			taxCents: 91,
@@ -103,42 +95,25 @@ describe("priceWithTax", () => {
 	});
 });
 
-describe("salesTaxRateText and salesTaxRateFrom", () => {
+describe("salesTaxRateText", () => {
 	it.each([
 		[725, "7.25%"],
 		[700, "7%"],
 		[750, "7.5%"],
+		[620, "6.2%"],
 		[5, "0.05%"],
 		[0, "0%"],
 		[2500, "25%"],
 	])("%i bp reads %s", (bp, text) => {
 		expect(salesTaxRateText(bp)).toBe(text);
 	});
-
-	it("reads a stored value, and falls back to the default for none or one it can't read", () => {
-		expect(salesTaxRateFrom("700")).toEqual({ rateBp: 700 });
-		expect(salesTaxRateFrom("0")).toEqual({ rateBp: 0 });
-		// The top rate is a rate, and leading zeros don't change a number (five digits is as long as a stored rate gets).
-		expect(salesTaxRateFrom("2500")).toEqual({ rateBp: 2500 });
-		expect(salesTaxRateFrom("02500")).toEqual({ rateBp: 2500 });
-		expect(salesTaxRateFrom(undefined)).toEqual({ rateBp: DEFAULT_SALES_TAX_BP });
-		expect(salesTaxRateFrom("")).toEqual({ rateBp: DEFAULT_SALES_TAX_BP });
-		for (const bad of ["7.25", "-5", "2501", "abc", " 725", "1e3", "99999999999999999999"]) {
-			expect(salesTaxRateFrom(bad)).toEqual({ rateBp: DEFAULT_SALES_TAX_BP, bad: true });
-		}
-	});
-
-	it("the default is the household's local combined rate", () => {
-		expect(DEFAULT_SALES_TAX_BP).toBe(725);
-	});
 });
 
-describe("salesTaxLine", () => {
-	it("words each state", () => {
-		expect(salesTaxLine(priceWithTax(1250, 725, false))).toBe(
-			"$12.50 plus $0.91 sales tax (7.25%) is $13.41.",
-		);
-		expect(salesTaxLine(priceWithTax(1250, 725, true))).toBe("No sales tax on this, so it stays $12.50.");
-		expect(salesTaxLine(priceWithTax(1250, 0, false))).toBe("");
+describe("priceWithTax names its place", () => {
+	it("keeps the place id on a taxed and an exempt price, and on none when there is no rate", () => {
+		expect(priceWithTax(1250, 700, false, "omaha-ne")).toMatchObject({ kind: "taxed", placeId: "omaha-ne" });
+		expect(priceWithTax(1250, 700, true, "omaha-ne")).toMatchObject({ kind: "exempt", placeId: "omaha-ne" });
+		expect(priceWithTax(1250, 0, false, "omaha-ne")).not.toHaveProperty("placeId");
+		expect(priceWithTax(1250, 700, false)).not.toHaveProperty("placeId");
 	});
 });

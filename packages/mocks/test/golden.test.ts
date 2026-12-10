@@ -8,11 +8,12 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	addDays,
-	DEFAULT_SALES_TAX_BP,
+	DEFAULT_TAX_PLACE_ID,
 	partnerAdd,
 	partnerCheck,
 	priceWithTax,
 	salesTaxCents,
+	TAX_PLACES,
 	ledgerOrderStep,
 	ledgerReorderCheck,
 	envelopeCharges,
@@ -514,8 +515,7 @@ describe("Spend check", () => {
 		"MR-182",
 		"$40.00 at 7.25% is $2.90 tax; half a cent rounds up; the envelope and Add it use the total",
 		() => {
-			expect(settings.salesTaxBp).toBe(DEFAULT_SALES_TAX_BP);
-			expect(DEFAULT_SALES_TAX_BP).toBe(725);
+			expect(settings.salesTaxPlace).toBe(DEFAULT_TAX_PLACE_ID);
 			expect([4_000, 1_250, 1_000, 1, 12_000].map((c) => salesTaxCents(c, 725))).toEqual([
 				290, 91, 73, 0, 870,
 			]);
@@ -526,6 +526,13 @@ describe("Spend check", () => {
 				totalCents: 4_290,
 				rateBp: 725,
 			});
+			// The same $40.00 at each place of the tax places table, and where groceries are taxed.
+			expect(TAX_PLACES.map((p) => [p.id, salesTaxCents(4_000, p.rateBp), p.groceriesTaxed])).toEqual([
+				["lincoln-ne", 290, false],
+				["omaha-ne", 280, false],
+				["sioux-falls-sd", 248, true],
+				["council-bluffs-ia", 280, false],
+			]);
 			const morticia = partnerSnapshot("morticia");
 			const request = { amountCents: 12_000, note: "feast", date: "2026-12-03", envelopeId: "groceries" };
 			// $120.00 + $8.70 = $128.70 against $127.60 left: $1.10 over, so a pull of $1.10 is offered.

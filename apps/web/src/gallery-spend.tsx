@@ -1,5 +1,5 @@
 /**
- * Can I spend this? with the household's sales tax, for `/gallery` (MR-182): the Check form with its "No sales tax on this" box,
+ * Can I spend this? with sales tax, for `/gallery` (MR-182): the Check form with its "Where are you buying this?" list and its "No sales tax on this" box,
  * and the answer with its price, tax and total, in each state (tax added, tax turned off for one purchase, a household with no tax,
  * the tax tipping a purchase over its envelope, a No, an unreadable amount). The real `CheckForm` and `Result` on made-up data
  * (`gallery-envelopes.ts`), checked by core's own `partnerCheck`, so the words and figures are the real ones. Nothing here is
@@ -8,6 +8,8 @@
 
 import { signal } from "@preact/signals";
 import {
+	DEFAULT_TAX_PLACE_ID,
+	NO_TAX_PLACE_ID,
 	partnerCheck,
 	partnerHome,
 	type PartnerHome,
@@ -21,12 +23,12 @@ import { Result } from "./pages/spend/Result.tsx";
 import { resultView, type PullChoice } from "./pages/spend/result-view.ts";
 import type { Checked, CheckFormControls, ResultControls } from "./pages/spend/spend-controller.ts";
 
-/** The made-up household with its rate: 7.25%, or 0 for a household that adds no tax. */
-const snapshot = (rateBp: number, openingCents?: number): PartnerSnapshot => {
+/** The made-up household with its default tax place (the app's default, or `none` for a household that adds no tax). */
+const snapshot = (placeId: string, openingCents?: number): PartnerSnapshot => {
 	const week = snapshotFor("week");
 	return {
 		...week,
-		salesTaxBp: rateBp,
+		salesTaxPlace: placeId,
 		...(openingCents === undefined ? {} : { ledger: { ...week.ledger, openingCents } }),
 	};
 };
@@ -38,6 +40,7 @@ function formControls(
 	fields: {
 		amount?: string;
 		noTax?: boolean;
+		placeId?: string;
 		amountError?: string;
 		problems?: readonly string[];
 		envelopeId?: string;
@@ -50,6 +53,7 @@ function formControls(
 		day: signal("2026-12-03"),
 		envelopeId: signal(fields.envelopeId ?? ""),
 		noTax: signal(fields.noTax ?? false),
+		placeId: signal(fields.placeId ?? ""),
 		amountError: signal(fields.amountError),
 		dayError: signal(undefined),
 		problems: signal(fields.problems ?? []),
@@ -60,6 +64,7 @@ function formControls(
 		setDay: NOTHING,
 		setEnvelope: NOTHING,
 		setNoTax: NOTHING,
+		setPlace: NOTHING,
 		check: NOTHING,
 	};
 }
@@ -75,12 +80,12 @@ const resultControls: ResultControls = {
 
 /** The answer for one made-up purchase, read the way the page reads it (core's check, then the page's view of it). */
 function answerFor(
-	rateBp: number,
+	placeId: string,
 	request: SpendRequest,
 	choice: PullChoice = { kind: "open" },
 	openingCents?: number,
 ): { readonly home: PartnerHome; readonly checked: Checked } {
-	const snap = snapshot(rateBp, openingCents);
+	const snap = snapshot(placeId, openingCents);
 	const answer = partnerCheck(snap, request, GALLERY_ENVELOPES_NOW);
 	if (!answer.ok) throw new Error(answer.problems.join(" "));
 	return {
@@ -107,19 +112,19 @@ const GROCERIES: SpendRequest = {
 
 /** The form and its answer, one under the other, as the page draws them. */
 function Both({
-	rateBp,
+	placeId = DEFAULT_TAX_PLACE_ID,
 	request,
 	fields,
 	choice,
 	openingCents,
 }: {
-	rateBp: number;
+	placeId?: string;
 	request: SpendRequest;
 	fields: Parameters<typeof formControls>[0];
 	choice?: PullChoice;
 	openingCents?: number;
 }) {
-	const { home, checked } = answerFor(rateBp, request, choice, openingCents);
+	const { home, checked } = answerFor(placeId, request, choice, openingCents);
 	return (
 		<div class="spend-main">
 			<CheckForm ctrl={formControls(fields)} home={home} />
@@ -129,8 +134,8 @@ function Both({
 }
 
 export const spendTaxStates = (): readonly { readonly title: string; readonly node: ComponentChildren }[] => {
-	const empty = answerFor(725, SHOES);
-	const none = answerFor(0, SHOES);
+	const empty = answerFor(DEFAULT_TAX_PLACE_ID, SHOES);
+	const none = answerFor(NO_TAX_PLACE_ID, SHOES);
 	return [
 		{
 			title: "The form, nothing asked yet (the box is there, unticked)",
@@ -138,11 +143,11 @@ export const spendTaxStates = (): readonly { readonly title: string; readonly no
 		},
 		{
 			title: "Sales tax added: price, tax and total, then the answer",
-			node: <Both rateBp={725} request={SHOES} fields={{ amount: "40" }} />,
+			node: <Both request={SHOES} fields={{ amount: "40" }} />,
 		},
 		{
 			title: "No sales tax on this, ticked: the tax is None and the total is the price",
-			node: <Both rateBp={725} request={{ ...SHOES, noTax: true }} fields={{ amount: "40", noTax: true }} />,
+			node: <Both request={{ ...SHOES, noTax: true }} fields={{ amount: "40", noTax: true }} />,
 		},
 		{
 			title: "A household with no sales tax: no box, no price lines",
@@ -154,14 +159,37 @@ export const spendTaxStates = (): readonly { readonly title: string; readonly no
 			),
 		},
 		{
+			title: "Bought in Omaha, NE (groceries untaxed there): the line names the place and its rate",
+			node: (
+				<Both request={{ ...SHOES, placeId: "omaha-ne" }} fields={{ amount: "40", placeId: "omaha-ne" }} />
+			),
+		},
+		{
+			title: "Bought in Sioux Falls, SD (the state taxes groceries): the box says so, and is not ticked",
+			node: (
+				<Both
+					request={{ ...SHOES, placeId: "sioux-falls-sd" }}
+					fields={{ amount: "40", placeId: "sioux-falls-sd" }}
+				/>
+			),
+		},
+		{
+			title: "Bought in Council Bluffs, IA, no sales tax on this ticked",
+			node: (
+				<Both
+					request={{ ...SHOES, placeId: "council-bluffs-ia", noTax: true }}
+					fields={{ amount: "40", placeId: "council-bluffs-ia", noTax: true }}
+				/>
+			),
+		},
+		{
 			title: "The tax tips it over the envelope: the answer is about the total",
-			node: <Both rateBp={725} request={GROCERIES} fields={{ amount: "120", envelopeId: "groceries" }} />,
+			node: <Both request={GROCERIES} fields={{ amount: "120", envelopeId: "groceries" }} />,
 		},
 		{
 			title: "Too much for what the account will have, with tax: a No",
 			node: (
 				<Both
-					rateBp={725}
 					request={{ ...SHOES, amountCents: 280_000 }}
 					fields={{ amount: "2800" }}
 					openingCents={300_000}

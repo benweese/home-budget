@@ -107,6 +107,7 @@ export const spend: Handler = guarded(async ({ env, now, options }) => {
 		chosen = found.choice;
 	}
 
+	const placeRaw = options.get("place");
 	const result = partnerCheck(
 		snapshot,
 		{
@@ -116,11 +117,13 @@ export const spend: Handler = guarded(async ({ env, now, options }) => {
 			...(chosen === undefined ? {} : { envelopeId: chosen.id }),
 			// "tax: none" (groceries, for example): the household's sales tax is added unless the person says there is none.
 			...(options.get("tax") === SPEND_TAX_NONE ? { noTax: true } : {}),
+			// "place": where it is bought; left out, the household's default place.
+			...(typeof placeRaw === "string" && placeRaw !== "" ? { placeId: placeRaw } : {}),
 		},
 		now,
 	);
 	if (!result.ok) return say(result.problems.join(" "), true);
-	const taxLine = salesTaxLine(result.price);
+	const taxLine = salesTaxLine(result.price, home.salesTax.defaultPlaceId);
 	return say(
 		[
 			`Can we spend ${money(amount.cents)}${chosen === undefined ? "" : ` from ${plain(chosen.name)}`}?`,

@@ -63,7 +63,7 @@ const morticia: BobAsker = { id: "morticia", name: "Morticia", role: "member" };
 
 const adminSnaps: BobSnapshots = { dashboard: dashboardSnapshot("gomez"), recurring: recurringSnapshot() };
 /** The worked examples below are the spend check before sales tax (a rate of 0); sales tax has its own examples (MR-182). */
-const untaxed = (snapshot: PartnerSnapshot): PartnerSnapshot => ({ ...snapshot, salesTaxBp: 0 });
+const untaxed = (snapshot: PartnerSnapshot): PartnerSnapshot => ({ ...snapshot, salesTaxPlace: "none" });
 const memberSnaps: BobSnapshots = { partner: untaxed(partnerSnapshot("morticia")) };
 
 /** The text of a tool's facts, or the reason it didn't run. */
@@ -1265,6 +1265,31 @@ describe("can_i_spend with sales tax (MR-182)", () => {
 		]);
 	});
 
+	it("works the tax at the place the call names, and names it only when it is not the household's usual one", () => {
+		// $50.00 at Omaha's 7% is $3.50, at Sioux Falls's 6.2% $3.10, and the household's own place is not named.
+		expect(spend({ amountCents: 5_000, place: "omaha-ne" })).toEqual([
+			"Checking a $50.00 purchase plus $3.50 sales tax (7%) in Omaha, NE, $53.50 in all, on Thu, Dec 3.",
+			"The check says yes.",
+			"Lowest it gets is $5,394.00 on Thu, Dec 3, checked through Tue, Dec 15.",
+			"Bob only looks things up, so nothing was added or moved.",
+		]);
+		expect(spend({ amountCents: 5_000, place: "sioux-falls-sd" }).at(0)).toBe(
+			"Checking a $50.00 purchase plus $3.10 sales tax (6.2%) in Sioux Falls, SD, $53.10 in all, on Thu, Dec 3.",
+		);
+		expect(spend({ amountCents: 5_000, place: "council-bluffs-ia", tax: "none" }).at(0)).toBe(
+			"Checking a $50.00 purchase with no sales tax in Council Bluffs, IA on Thu, Dec 3.",
+		);
+		expect(spend({ amountCents: 5_000, place: "lincoln-ne" }).at(0)).toBe(
+			"Checking a $50.00 purchase plus $3.63 sales tax (7.25%), $53.63 in all, on Thu, Dec 3.",
+		);
+	});
+
+	it("says it can't run the check for a place it doesn't know", () => {
+		expect(spend({ amountCents: 5_000, place: "atlantis" }).at(0)).toBe(
+			"The check can't run: I don't know that place. Pick one from the list.",
+		);
+	});
+
 	it("checks the envelope on the total", () => {
 		// Groceries has $127.60 left: $120.00 plus 7.25% is $128.70, which is over by $1.10.
 		expect(spend({ amountCents: 12_000, envelope: "groceries" }).slice(0, 3)).toEqual([
@@ -1314,6 +1339,39 @@ describe("a plain spend question is answered with no model", () => {
 			"Checking a $40.00 purchase with no sales tax on Fri, Dec 4.",
 		);
 		expect(run).toMatchObject({ modelCalls: 0, source: "facts" });
+	});
+
+	it("reads the place out of the words, and names it", async () => {
+		const run = await answerSpendQuestion(input("can I spend $40 in Omaha"));
+		expect(run?.answer.text.split("\n").at(0)).toBe(
+			"Checking a $40.00 purchase plus $2.80 sales tax (7%) in Omaha, NE, $42.80 in all, on Thu, Dec 3.",
+		);
+		expect(run).toMatchObject({ modelCalls: 0, source: "facts" });
+		const sioux = await answerSpendQuestion(input("can I spend $40 at Sioux Falls, no tax"));
+		expect(sioux?.answer.text.split("\n").at(0)).toBe(
+			"Checking a $40.00 purchase with no sales tax in Sioux Falls, SD on Thu, Dec 3.",
+		);
+		// The household's own place is the usual: the words are the same as with none named.
+		const usual = await answerSpendQuestion(input("can I spend $40 in Lincoln"));
+		expect(usual?.answer.text.split("\n").at(0)).toBe(
+			"Checking a $40.00 purchase plus $2.90 sales tax (7.25%), $42.90 in all, on Thu, Dec 3.",
+		);
+	});
+
+	it("leaves a place named in other words to the model, which may only pick one the question says", async () => {
+		expect(await answerSpendQuestion(input("can I spend $40 omaha"))).toBeUndefined();
+		const guessed = scripted('{"tool":"can_i_spend","args":{"amount":"20","place":"omaha-ne"}}');
+		const bad = await answerQuestion({ ...input("Hmm, can I spend $20 on groceries"), model: guessed });
+		expect(bad).toMatchObject({ fallback: "bad-tool-call", detail: "place-not-in-question" });
+		const unknown = scripted('{"tool":"can_i_spend","args":{"amount":"20","place":"atlantis"}}');
+		const nope = await answerQuestion({ ...input("Hmm, can I spend $20 in Omaha"), model: unknown });
+		expect(nope.fallback).toBe("bad-tool-call");
+		const said = scripted('{"tool":"can_i_spend","args":{"amount":"20","place":"omaha-ne"}}');
+		const good = await answerQuestion({ ...input("Hmm, can I spend $20 in Omaha"), model: said });
+		expect(good.fallback).toBeUndefined();
+		expect(good.answer.text.split("\n").at(0)).toBe(
+			"Checking a $20.00 purchase plus $1.40 sales tax (7%) in Omaha, NE, $21.40 in all, on Thu, Dec 3.",
+		);
 	});
 
 	it("is not read as tax advice, but is still refused when it is something else", async () => {

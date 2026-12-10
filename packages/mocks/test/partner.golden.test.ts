@@ -31,7 +31,7 @@ import {
 const d = parseIsoDate;
 // The worked examples of the spend rules before sales tax are shown at a rate of 0, so their numbers are the ones the rules write
 // down; sales tax (MR-182) has its own examples in golden.test.ts.
-const snap: PartnerSnapshot = { ...partnerSnapshot(), salesTaxBp: 0 };
+const snap: PartnerSnapshot = { ...partnerSnapshot(), salesTaxPlace: "none" };
 const request = (o: Partial<SpendRequest> & Pick<SpendRequest, "amountCents">): SpendRequest => ({
 	note: "shoes",
 	date: "2026-12-03",

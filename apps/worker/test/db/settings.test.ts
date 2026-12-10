@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { bankLineWords, demoToday, ownerSettings, settings as mockSettings } from "@home-budget/mocks";
-import { DEFAULT_SALES_TAX_BP, MAX_SETTING_TEXT, parseIsoDate } from "@home-budget/core";
+import { DEFAULT_TAX_PLACE_ID, MAX_SETTING_TEXT, parseIsoDate } from "@home-budget/core";
 import * as t from "../../src/db/schema.ts";
 import { seedAddams } from "../../src/db/seed.ts";
 import {
@@ -151,7 +151,7 @@ describe("householdSettings, read from the seeded database", () => {
 			reconcileMode: "dry-run",
 			rollCapDays: 3,
 			sanityCapCents: 10_000_000,
-			salesTaxBp: DEFAULT_SALES_TAX_BP,
+			salesTaxPlace: DEFAULT_TAX_PLACE_ID,
 			adminSmsLink: `sms:${mockSettings.adminPhone}?&body=`,
 			tagAliases: mockSettings.tagAliases,
 			settingsProblems: [],
@@ -173,34 +173,34 @@ describe("householdSettings, read from the seeded database", () => {
 		expect(off.settingsProblems).toEqual([]);
 	});
 
-	test("the sales tax rate (MR-182): no row, a blank row, a row and an explicit 0 are four different things", async () => {
+	test("the sales tax place (MR-182): no row, a blank row, a place and an explicit none are different things", async () => {
 		const all = await db.select().from(t.settings);
-		const rate = (value: string, on = "2026-12-03") =>
-			householdSettings([...all, row("sales_tax_rate_bp", on, value)], demoToday);
-		// No row, or a turned-off (blank) one: the app's default, and nothing to report.
-		expect(householdSettings(all, demoToday).salesTaxBp).toBe(725);
-		expect(rate("").salesTaxBp).toBe(725);
-		expect(rate("").settingsProblems).toEqual([]);
-		expect(rate("600").salesTaxBp).toBe(600);
-		expect(rate("0").salesTaxBp).toBe(0);
-		expect(rate("0").settingsProblems).toEqual([]);
+		const place = (value: string, on = "2026-12-03") =>
+			householdSettings([...all, row("sales_tax_place", on, value)], demoToday);
+		// No row, or a turned-off (blank) one: the app's default place, and nothing to report.
+		expect(householdSettings(all, demoToday).salesTaxPlace).toBe("lincoln-ne");
+		expect(place("").salesTaxPlace).toBe("lincoln-ne");
+		expect(place("").settingsProblems).toEqual([]);
+		for (const id of ["lincoln-ne", "omaha-ne", "sioux-falls-sd", "council-bluffs-ia"]) {
+			expect(place(id).salesTaxPlace).toBe(id);
+			expect(place(id).settingsProblems).toEqual([]);
+		}
+		expect(place("none").salesTaxPlace).toBe("none");
+		expect(place("none").settingsProblems).toEqual([]);
 		// It is effective-dated like every Setting: a row that starts later changes nothing yet.
-		expect(rate("600", "2027-01-01").salesTaxBp).toBe(725);
+		expect(place("omaha-ne", "2027-01-01").salesTaxPlace).toBe("lincoln-ne");
 	});
 
-	test("a sales tax rate that can't be read uses the default and says so in plain words, never the value", async () => {
+	test("a sales tax place that is none of the places uses the default and says so in plain words, never the value", async () => {
 		const all = await db.select().from(t.settings);
-		for (const value of ["seven", "7.25", "2501", "-5", "1e3"]) {
-			const read = householdSettings([...all, row("sales_tax_rate_bp", "2026-12-03", value)], demoToday);
-			expect(read.salesTaxBp).toBe(725);
+		for (const value of ["seven", "725", "Omaha, NE", "atlantis", "NONE"]) {
+			const read = householdSettings([...all, row("sales_tax_place", "2026-12-03", value)], demoToday);
+			expect(read.salesTaxPlace).toBe("lincoln-ne");
 			expect(read.settingsProblems).toEqual([
-				"The sales tax rate in Settings can't be read, so the checks use 7.25%.",
+				"The sales tax place in Settings isn't one of the places, so the checks use Lincoln, NE.",
 			]);
+			expect(JSON.stringify(read.settingsProblems)).not.toContain(value);
 		}
-		// 25% is the highest the app takes.
-		expect(
-			householdSettings([...all, row("sales_tax_rate_bp", "2026-12-03", "2500")], demoToday).salesTaxBp,
-		).toBe(2500);
 	});
 
 	test("the lender's name is trimmed, and one over the editor's cap is left out and said so (it can't break the snapshot)", async () => {

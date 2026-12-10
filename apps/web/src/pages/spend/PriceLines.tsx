@@ -1,4 +1,4 @@
-import { salesTaxRateText, type PriceBreakdown } from "@home-budget/core";
+import { salesTaxName, type PriceBreakdown } from "@home-budget/core";
 import { Money } from "../../components/Money.tsx";
 
 /**
@@ -19,7 +19,7 @@ export function PriceLines({ price }: { price: PriceBreakdown }) {
 				</dd>
 			</div>
 			<div>
-				<dt>{price.kind === "taxed" ? `Sales tax (${salesTaxRateText(price.rateBp)})` : "Sales tax"}</dt>
+				<dt>{price.kind === "taxed" ? salesTaxName(price) : "Sales tax"}</dt>
 				<dd>{price.kind === "taxed" ? <Money cents={price.taxCents} plain /> : "None"}</dd>
 			</div>
 			<div class="spend-price-total">

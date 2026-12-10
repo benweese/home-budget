@@ -623,6 +623,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 							date: request.date,
 							...(request.envelopeId === undefined ? {} : { envelopeId: request.envelopeId }),
 							...(request.noTax === true ? { noTax: true } : {}),
+							...(request.placeId === undefined ? {} : { placeId: request.placeId }),
 							...(request.pull === undefined ? {} : { pull: request.pull }),
 							requestId: request.requestId,
 						},

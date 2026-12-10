@@ -56,6 +56,7 @@ import {
 import { isInLockWindow, mortgagePot } from "./mortgage.ts";
 import { MORTGAGE_SPLIT_MIN_PAYCHECK_CENTS, monthlyMortgageOn } from "./mortgage-split.ts";
 import { needsNoteRows } from "./payment-notes.ts";
+import { NO_TAX_PLACE_ID } from "./sales-tax-places.ts";
 import {
 	partnerAdd,
 	partnerHome,
@@ -957,7 +958,7 @@ export function dashboardAddCharge(
 	const { amountCents, note, date, envelopeId } = request;
 	const result = partnerAdd(
 		// The amount is the charge as typed: no sales tax is added to it here (MR-114, MR-182).
-		{ ...snapshot, salesTaxBp: 0 },
+		{ ...snapshot, salesTaxPlace: NO_TAX_PLACE_ID },
 		{ amountCents, note, date, ...(envelopeId === undefined ? {} : { envelopeId }) },
 		now,
 	);

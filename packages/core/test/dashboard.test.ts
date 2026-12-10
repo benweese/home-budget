@@ -1415,7 +1415,7 @@ describe("Add a charge", () => {
 	});
 
 	it("takes the amount as typed, with no sales tax added, whatever the household's rate is (MR-182)", () => {
-		const result = dashboardAddCharge({ ...s, salesTaxBp: 725 }, charge, now);
+		const result = dashboardAddCharge({ ...s, salesTaxPlace: "lincoln-ne" }, charge, now);
 		expect(result).toMatchObject({
 			kind: "write",
 			message: 'Added $40.00 for "shoes" on Thu, Dec 3.',

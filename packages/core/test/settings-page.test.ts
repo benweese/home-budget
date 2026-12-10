@@ -133,9 +133,10 @@ describe("the catalog", () => {
 		expect(SETTING_SPECS.some((s) => SEALED_SETTING_KEYS.includes(s.key))).toBe(false);
 	});
 
-	it("gives a fixed list to reconcile_mode and none to the rest", () => {
+	it("gives a fixed list to reconcile_mode and the sales tax place, and none to the rest", () => {
 		expect(settingSpec("reconcile_mode")?.choices?.map((c) => c.value)).toEqual(["live", "dry-run", "off"]);
 		expect(SETTING_SPECS.filter((s) => s.choices !== undefined).map((s) => s.key)).toEqual([
+			"sales_tax_place",
 			"reconcile_mode",
 		]);
 	});
@@ -285,7 +286,7 @@ describe("the page's words", () => {
 			"family_loan_owed",
 			"family_lender_name",
 			"add_sanity_cap",
-			"sales_tax_rate_bp",
+			"sales_tax_place",
 		]);
 	});
 
@@ -392,37 +393,34 @@ describe("the value checks", () => {
 		expect(stored("add_sanity_cap", "0.01")).toBe("1");
 	});
 
-	it("the sales tax rate: a percent becomes whole basis points, never a float", () => {
-		expect(stored("sales_tax_rate_bp", "7.25")).toBe("725");
-		expect(stored("sales_tax_rate_bp", "7.25%")).toBe("725");
-		expect(stored("sales_tax_rate_bp", "7")).toBe("700");
-		expect(stored("sales_tax_rate_bp", "7.5")).toBe("750");
-		expect(stored("sales_tax_rate_bp", "0")).toBe("0");
-		expect(stored("sales_tax_rate_bp", "0.05")).toBe("5");
-		expect(stored("sales_tax_rate_bp", "25")).toBe("2500");
-		expect(error("sales_tax_rate_bp", "25.01")).toContain("too high");
-		expect(error("sales_tax_rate_bp", "26")).toContain("too high");
-		expect(error("sales_tax_rate_bp", "7.255")).toContain("at most two decimals");
-		expect(error("sales_tax_rate_bp", "-1")).toContain("at most two decimals");
-		expect(error("sales_tax_rate_bp", "seven")).toContain("at most two decimals");
-		expect(error("sales_tax_rate_bp", "725")).toContain("at most two decimals");
-		expect(error("sales_tax_rate_bp", "7.25.5")).toContain("at most two decimals");
-		expect(error("sales_tax_rate_bp", "7.")).toContain("at most two decimals");
+	it("the sales tax place: one of the places or none, nothing else", () => {
+		expect(stored("sales_tax_place", "lincoln-ne")).toBe("lincoln-ne");
+		expect(stored("sales_tax_place", " sioux-falls-sd ")).toBe("sioux-falls-sd");
+		expect(stored("sales_tax_place", "none")).toBe("none");
+		expect(error("sales_tax_place", "7.25")).toBe("Pick one of the choices.");
+		expect(error("sales_tax_place", "Omaha, NE")).toBe("Pick one of the choices.");
+		expect(error("sales_tax_place", "atlantis")).toBe("Pick one of the choices.");
+		expect(error("sales_tax_place", "")).toBe("Pick one.");
 	});
 
-	it("the sales tax rate reads back as a percent, and can be turned off", () => {
-		const spec = settingSpec("sales_tax_rate_bp");
+	it("the sales tax place reads back as a place and its rate, and can be turned off", () => {
+		const spec = settingSpec("sales_tax_place");
 		if (spec === undefined) throw new Error("no spec");
 		expect(spec.required).toBe(false);
-		expect(spec.fallback).toBe("The checks use 7.25%.");
-		expect(settingValueText(spec, "725")).toBe("7.25%");
-		expect(settingValueText(spec, "700")).toBe("7%");
+		expect(spec.type).toBe("choice");
+		expect(spec.fallback).toBe("The checks use the first place on the list.");
+		expect(spec.choices?.map((c) => c.value)).toEqual([
+			"lincoln-ne",
+			"omaha-ne",
+			"sioux-falls-sd",
+			"council-bluffs-ia",
+			"none",
+		]);
+		expect(settingValueText(spec, "omaha-ne")).toBe("Omaha, NE (7%)");
+		expect(settingValueText(spec, "none")).toBe("No sales tax added");
 		expect(settingValueText(spec, "")).toBe("Turned off");
-		expect(settingValueText(spec, "2501")).toContain("Can't be read");
-		expect(settingValueText(spec, "x")).toContain("Can't be read");
-		expect(settingInputText(spec, "725")).toBe("7.25");
-		expect(settingInputText(spec, "700")).toBe("7");
-		expect(settingInputText(spec, "9999999")).toBe("");
+		expect(settingValueText(spec, "725")).toContain("Can't be read");
+		expect(settingInputText(spec, "council-bluffs-ia")).toBe("council-bluffs-ia");
 	});
 
 	it("a blank is refused for every type, in the words that fit", () => {

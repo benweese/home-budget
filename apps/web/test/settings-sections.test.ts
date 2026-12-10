@@ -61,7 +61,7 @@ describe("the sections", () => {
 			"family_loan_owed",
 			"family_lender_name",
 			"add_sanity_cap",
-			"sales_tax_rate_bp",
+			"sales_tax_place",
 		]);
 		expect(keysIn("bank")).toEqual(["job_pull_hours"]);
 		expect(keysIn("jobs")).toEqual(["job_health_hour", "backup_hour", "roll_cap_days"]);

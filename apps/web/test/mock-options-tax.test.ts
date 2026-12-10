@@ -12,3 +12,17 @@ describe("?tax=off (MR-182)", () => {
 		expect(mockOptionsFromSearch("?tax=", true)).toEqual({});
 	});
 });
+
+describe("?place=<id> (MR-182)", () => {
+	it("starts a household whose default tax place is that place", () => {
+		expect(mockOptionsFromSearch("?place=omaha-ne", true).place).toBe("omaha-ne");
+		expect(mockOptionsFromSearch("?place=sioux-falls-sd", true).place).toBe("sioux-falls-sd");
+	});
+
+	it("is ignored when mock mode is off, or for a word that is no place", () => {
+		expect(mockOptionsFromSearch("?place=omaha-ne", false)).toEqual({});
+		expect(mockOptionsFromSearch("?place=atlantis", true)).toEqual({});
+		expect(mockOptionsFromSearch("?place=none", true)).toEqual({});
+		expect(mockOptionsFromSearch("?place=", true)).toEqual({});
+	});
+});

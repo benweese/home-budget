@@ -13,6 +13,8 @@
  * - the day: today, tonight, tomorrow, "2026-12-05", "Dec 5", "12/5" (a month and day is the next one that is not more than 28 days
  *   gone, so it needs `today`).
  * - the envelope: an envelope's name (from `names`) standing in the question as whole words. Two different envelopes is not read.
+ * - the place: "in Omaha", "at Sioux Falls", "in council bluffs, iowa": a place from the tax places table (`placeInQuestion`); left
+ *   out it is the household's default place. Two different places is not read.
  * - the tax: "no tax", "without sales tax", "tax free", "tax exempt" and the like mean no sales tax on this one; "tax included",
  *   "including tax", "after tax", "out the door" mean the amount already has the tax in it, so none is added; "plus tax" and
  *   "before tax" say what is already the default. Any other mention of tax ("with tax" could mean either) is not read.
@@ -22,6 +24,7 @@ import { isIsoDate, addDays, parseIsoDate, type IsoDate } from "../dates.ts";
 import { parseAmountText } from "../format.ts";
 import { BOB_MAX_SPEND_CENTS } from "./prompts.ts";
 import { bobMentions } from "./guess.ts";
+import { placeInQuestion } from "../sales-tax-places.ts";
 import { refusalFor } from "./refuse.ts";
 import { BOB_QUESTION_MAX, type BobAnswer, type BobToolCall } from "./types.ts";
 
@@ -298,7 +301,9 @@ export function parseSpendQuestion(
 	const taxed = taxOf(text);
 	if (taxed === undefined) return undefined;
 	if (!LEADS.some((lead) => lead.test(taxed.rest))) return undefined;
-	const when = dayOf(taxed.rest, options.today);
+	const placed = placeInQuestion(taxed.rest);
+	if (placed === undefined) return undefined;
+	const when = dayOf(placed.rest, options.today);
 	if (when === undefined) return undefined;
 	if (NOT_PLAIN.test(when.rest)) return undefined;
 	const amountCents = amountOf(when.rest);
@@ -312,6 +317,7 @@ export function parseSpendQuestion(
 			...(envelope.name === undefined ? {} : { envelope: envelope.name }),
 			...(when.date === "unset" ? {} : { date: when.date }),
 			...(taxed.tax === "none" ? { tax: "none" as const } : {}),
+			...(placed.place === undefined ? {} : { place: placed.place.id }),
 		},
 		rest: taxed.rest,
 	};
