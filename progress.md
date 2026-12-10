@@ -15,3 +15,14 @@ Two tracks at a time. Writer subagent, then a fresh reviewer-finisher who opens 
 | Bob for everyone + Ask Bob box on four pages (feat) | branch pushed, PR not open yet | | claude/bob-dock-bn5 | reviewer opens the PR |
 | Halfway handoff page (this branch, never merged, no PR) | built and pushed | | handoff/overnight-5 | rebuilt at the end of the run |
 | Sidebar menu, Ledger drag, flags, inbox, Bob tools, avatar, finishing jobs | queued | | | |
+
+## Update (second half)
+| Task | Status | PR | Branch |
+|------|--------|----|--------|
+| Savings plans (stack base) | PR open, clean | #245 | claude/savings-plans-bn5 |
+| Bob proposes and writes plans, app + Discord (stacked on #245) | PR open | #252 | claude/bob-plans-bn5 |
+| Insights as five dashboard widgets | PR open | #251 | claude/insights-widgets-bn5 |
+| Bob for everyone + Ask Bob box on four pages | PR open, clean | #248 | claude/bob-dock-bn5 |
+| Sales tax by place + Bob no-AI spend | PR open, waits on e2e #56 | #239 | claude/spend-tax-bn5 |
+| e2e: tax specs (merge before #239) | PR open | home-budget-e2e #56 | claude/tax-e2e-bn5 |
+| Members edit envelopes | PR open, clean | #233 | claude/member-envelopes-bn5 |
