@@ -254,6 +254,7 @@ describe("envelopesPage (MR-130)", () => {
 			canReopen: false,
 			canDeposit: false,
 			canReturn: false,
+			canCorrect: false,
 			settlement: "",
 			reason: "",
 		});
@@ -337,6 +338,7 @@ describe("envelopesPage (MR-130)", () => {
 			canReopen: false,
 			canDeposit: false,
 			canReturn: false,
+			canCorrect: false,
 			settlement: "",
 			reason: "Only Gomez can change a private envelope.",
 		});
@@ -483,6 +485,7 @@ describe("a Member views the page and changes nothing (MR-132)", () => {
 		canReopen: false,
 		canDeposit: false,
 		canReturn: false,
+		canCorrect: false,
 	} as const;
 
 	it("an open envelope shows its numbers and no button", () => {
@@ -610,6 +613,7 @@ describe("the Admin changes every envelope, a Member's private one too (MR-132)"
 			canReopen: false,
 			canDeposit: false,
 			canReturn: false,
+			canCorrect: false,
 			reason: "",
 		});
 	});
@@ -1015,6 +1019,33 @@ describe("a fund on the page (MR-135)", () => {
 		expect(envelopeRow(fundRecord({ leftCents: null }), TODAY, "admin")).toMatchObject({ canReturn: false });
 	});
 
+	it("the admin may correct a fund's Left (MR-138), also when nothing is left; a member and a budget may not", () => {
+		expect(envelopeRow(fundRecord({ leftCents: 0 }), TODAY, "admin")).toMatchObject({ canCorrect: true });
+		expect(envelopeRow(fundRecord({ leftCents: -1 }), TODAY, "admin")).toMatchObject({ canCorrect: true });
+		expect(envelopeRow(fundRecord({ leftCents: 1 }), TODAY, "member")).toMatchObject({ canCorrect: false });
+		expect(envelopeRow(record(), TODAY, "admin")).toMatchObject({ canCorrect: false });
+	});
+
+	it("a fund's corrected figure is a row of its own, and the owed line follows it (MR-138)", () => {
+		const row = envelopeRow(
+			fundRecord({
+				leftCents: 15_000,
+				fund: {
+					startCents: 25_000,
+					spentCents: 6_400,
+					returnedCents: 0,
+					paidBackCents: 2_000,
+					adjustedCents: 3_600,
+				},
+			}),
+			TODAY,
+			"admin",
+		);
+		const facts = row.facts.map((f) => `${f.term}: ${f.text}`);
+		expect(facts).toContain("Corrected: \u2212$36.00");
+		expect(facts).toContain("Owed to checking: \u2212$80.00");
+	});
+
 	it("a budget has neither button, and neither has another person's private fund", () => {
 		expect(envelopeRow(record(), TODAY, "admin")).toMatchObject({ canDeposit: false, canReturn: false });
 		expect(
@@ -1022,6 +1053,7 @@ describe("a fund on the page (MR-135)", () => {
 		).toMatchObject({
 			canDeposit: false,
 			canReturn: false,
+			canCorrect: false,
 			settlement: "",
 		});
 	});

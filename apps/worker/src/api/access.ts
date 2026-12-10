@@ -128,6 +128,14 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/envelope-editor/:id/reopen", access: "admin", action: "envelopes" },
 	// A fund's money in and its check back (MR-135): a typed entry tagged to the fund.
 	{ method: "POST", path: "/api/envelope-editor/:id/fund-money", access: "admin", action: "envelopes" },
+	// Correct what a fund has left, and undo one correction (MR-138): a dated, audited line; nothing old is rewritten.
+	{ method: "POST", path: "/api/envelope-editor/:id/fund-correction", access: "admin", action: "envelopes" },
+	{
+		method: "POST",
+		path: "/api/envelope-editor/:id/fund-correction/:cid/undo",
+		access: "admin",
+		action: "envelopes",
+	},
 	// Unlock one locked line and lock it again (MR-140): the Admin only, written for real; see routes/ledger.ts.
 	{ method: "POST", path: "/api/entries/:id/unlock", access: "admin", action: "unlock" },
 	{ method: "POST", path: "/api/entries/:id/relock", access: "admin", action: "unlock" },

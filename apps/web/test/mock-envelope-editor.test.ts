@@ -161,6 +161,14 @@ describe("a Member views the page and changes nothing", () => {
 				day: day("2026-12-03"),
 				note: "",
 			}),
+		() =>
+			source.fundCorrection("fester", {
+				requestId: "request-0034",
+				leftCents: 1_000,
+				day: day("2026-12-03"),
+				note: "",
+			}),
+		() => source.undoFundCorrection("fester", "fcor-request-0034", { requestId: "request-0035" }),
 	];
 
 	it("rejects every write with a 403 and the Worker's words, and writes nothing", async () => {
@@ -468,5 +476,110 @@ describe("a weekly envelope closed for the week (MR-184, MR-185)", () => {
 		}
 		expect(source.envelopeAudit()).toEqual([]);
 		expect(await idOf(source, "shopping")).toEqual(shopping);
+	});
+});
+
+describe("correcting what a fund has left (MR-138)", () => {
+	const fester = async (source: ReturnType<typeof as>) => {
+		const row = await idOf(source, "fester");
+		if (row.fund === null) throw new Error("fester is a fund");
+		return row;
+	};
+
+	it("Left becomes what was typed, Owed to checking follows, and the fund carries what was corrected", async () => {
+		const source = as("admin");
+		const before = await fester(source);
+		const target = (before.leftCents ?? 0) - 3_600;
+		const answer = await source.fundCorrection("fester", {
+			requestId: "request-0040",
+			leftCents: target,
+			day: day("2026-12-02"),
+			note: "Mis-typed a move",
+		});
+		expect(answer.kind).toBe("recorded");
+		expect(answer.kind === "recorded" && answer.correctionId).toBe("fcor-request-0040");
+		expect(answer.kind === "recorded" ? answer.message : "").toContain("Owed to checking went up by $36.00.");
+		const after = await fester(source);
+		expect(after.leftCents).toBe(target);
+		expect(after.fund).toEqual({ ...before.fund, adjustedCents: 3_600 });
+		expect(envelopesSnapshotSchema.safeParse(await source.envelopesEditorSnapshot()).success).toBe(true);
+		expect(source.envelopeAudit()).toEqual(["gomez: correct fester"]);
+	});
+
+	it("a repeat of the same press answers the same and writes once", async () => {
+		const source = as("admin");
+		const left = ((await fester(source)).leftCents ?? 0) - 1_000;
+		const body = { requestId: "request-0041", leftCents: left, day: day("2026-12-03"), note: "" };
+		const first = await source.fundCorrection("fester", body);
+		expect(await source.fundCorrection("fester", body)).toEqual(first);
+		expect((await fester(source)).fund?.adjustedCents).toBe(1_000);
+		expect(source.envelopeAudit()).toHaveLength(1);
+	});
+
+	it("says what is wrong on its own field and writes nothing", async () => {
+		const source = as("admin");
+		const row = await fester(source);
+		const more = await source.fundCorrection("fester", {
+			requestId: "request-0042",
+			leftCents: (row.fund?.startCents ?? 0) + 1,
+			day: day("2026-12-03"),
+			note: "",
+		});
+		expect(more).toMatchObject({ kind: "refused", first: "left" });
+		const same = await source.fundCorrection("fester", {
+			requestId: "request-0043",
+			leftCents: row.leftCents ?? 0,
+			day: day("2026-12-03"),
+			note: "",
+		});
+		expect(same).toMatchObject({ kind: "refused", first: "left" });
+		expect(await fester(source)).toEqual(row);
+		expect(source.envelopeAudit()).toEqual([]);
+	});
+
+	it("only a fund is corrected, and a missing envelope is gone", async () => {
+		const source = as("admin");
+		const budget = await idOf(source, "reunion");
+		expect(
+			await source.fundCorrection(budget.id, {
+				requestId: "request-0044",
+				leftCents: 100,
+				day: day("2026-12-03"),
+				note: "",
+			}),
+		).toMatchObject({ kind: "blocked" });
+		expect(
+			await source.fundCorrection("nothing-here", {
+				requestId: "request-0045",
+				leftCents: 100,
+				day: day("2026-12-03"),
+				note: "",
+			}),
+		).toMatchObject({ kind: "gone" });
+	});
+
+	it("Undo puts the numbers back and drops the fund's adjustment; a second Undo says it is gone", async () => {
+		const source = as("admin");
+		const before = await fester(source);
+		const made = await source.fundCorrection("fester", {
+			requestId: "request-0046",
+			leftCents: (before.leftCents ?? 0) - 500,
+			day: day("2026-12-03"),
+			note: "",
+		});
+		if (made.kind !== "recorded") throw new Error("not recorded");
+		const undone = await source.undoFundCorrection("fester", made.correctionId, {
+			requestId: "request-0047",
+		});
+		expect(undone.kind).toBe("undone");
+		expect(await fester(source)).toEqual(before);
+		expect(
+			await source.undoFundCorrection("fester", made.correctionId, { requestId: "request-0048" }),
+		).toMatchObject({ kind: "gone" });
+		expect(
+			await source.undoFundCorrection("fester", "fcor-none", { requestId: "request-0049" }),
+		).toMatchObject({
+			kind: "gone",
+		});
 	});
 });

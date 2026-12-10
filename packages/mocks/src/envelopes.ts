@@ -72,6 +72,7 @@ export function envelopeFacts(scenario: EnvelopesScenario = "list"): EnvelopeFac
 								spentCents: summary.fund.spent,
 								returnedCents: summary.fund.returned,
 								paidBackCents: summary.fund.paidBack,
+								...(summary.fund.adjusted === undefined ? {} : { adjustedCents: summary.fund.adjusted }),
 							},
 						}),
 			},

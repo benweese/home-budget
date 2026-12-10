@@ -68,6 +68,7 @@ export async function loadHousehold(db: Db): Promise<Household> {
 		amountRows,
 		closureRows,
 		moveRows,
+		correctionRows,
 		entryRows,
 		partRows,
 		movementRows,
@@ -85,6 +86,11 @@ export async function loadHousehold(db: Db): Promise<Household> {
 			.from(t.envelopeMoves)
 			.where(isNull(t.envelopeMoves.archivedAt))
 			.orderBy(asc(t.envelopeMoves.id)),
+		db
+			.select()
+			.from(t.fundCorrections)
+			.where(isNull(t.fundCorrections.undoneAt))
+			.orderBy(asc(t.fundCorrections.createdAt), asc(t.fundCorrections.id)),
 		db
 			.select()
 			.from(t.entries)
@@ -115,6 +121,7 @@ export async function loadHousehold(db: Db): Promise<Household> {
 			row,
 			amountsByEnvelope.get(row.id) ?? [],
 			closuresByEnvelope.get(row.id) ?? [],
+			correctionRows,
 		),
 	}));
 	return {

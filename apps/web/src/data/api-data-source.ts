@@ -31,6 +31,8 @@ import {
 	envelopeChangeResultSchema,
 	envelopeSaveResultSchema,
 	envelopesSnapshotSchema,
+	fundCorrectionResultSchema,
+	fundCorrectionUndoResultSchema,
 	fundMoneyResultSchema,
 	dashboardLayoutResultSchema,
 	dashboardSnapshotSchema,
@@ -91,6 +93,10 @@ import type {
 	EnvelopeChangeResult,
 	EnvelopeSaveBody,
 	EnvelopeSaveResult,
+	FundCorrectionBody,
+	FundCorrectionResult,
+	FundCorrectionUndoBody,
+	FundCorrectionUndoResult,
 	FundMoneyBody,
 	FundMoneyResult,
 	MovementRemoveResult,
@@ -970,6 +976,34 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					fundMoneyResultSchema,
 				),
 			),
+		fundCorrection: (id: string, body: FundCorrectionBody): Promise<FundCorrectionResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelope-editor/${encodeURIComponent(id)}/fund-correction`, {
+						requestId: body.requestId,
+						leftCents: body.leftCents,
+						day: body.day,
+						note: body.note,
+					}),
+					fundCorrectionResultSchema,
+				),
+			),
+
+		undoFundCorrection: (
+			id: string,
+			correctionId: string,
+			body: FundCorrectionUndoBody,
+		): Promise<FundCorrectionUndoResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(
+						`${base}/api/envelope-editor/${encodeURIComponent(id)}/fund-correction/${encodeURIComponent(correctionId)}/undo`,
+						{ requestId: body.requestId },
+					),
+					fundCorrectionUndoResultSchema,
+				),
+			),
+
 		// The Money movements routes, the same way (the id is URL-encoded by hand).
 		movementsSnapshot: (): Promise<MovementsSnapshot> =>
 			call(async () =>

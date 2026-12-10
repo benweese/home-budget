@@ -33,10 +33,12 @@ import {
 	spendDay,
 	type Envelope,
 	type EntryEffectKind,
+	type FundCorrection,
 	type EnvelopePeriod,
 	type EnvelopeSummary,
 } from "./envelopes.ts";
 import type { EntryStatus } from "./entries.ts";
+import { fundCorrectionName } from "./fund.ts";
 import { formatDay, formatMoney, MINUS } from "./format.ts";
 import type { ForecastEntry } from "./forecast.ts";
 import { factsOf, isWithheldFrom, PRIVATE_DESCRIPTION, type LedgerSnapshot } from "./ledger.ts";
@@ -56,14 +58,19 @@ const STATUS_WORD: Readonly<Record<EntryStatus, string>> = {
 	posted: "Posted",
 };
 
-const kindWord = (kind: EntryEffectKind): string =>
+/** What a line is: one of an entry's effects, or a fund's correction of what it has left (MR-138). */
+export type ChargeLineKind = EntryEffectKind | "corrected";
+
+const kindWord = (kind: ChargeLineKind): string =>
 	kind === "spent"
 		? "Spent"
 		: kind === "refund"
 			? "Refund"
 			: kind === "paidBack"
 				? "Paid back"
-				: "Given back";
+				: kind === "corrected"
+					? "Correction"
+					: "Given back";
 
 /** "Tue Dec 1": a day in a line (no comma, as the Ledger writes it). */
 const day = (date: IsoDate): string => formatDay(date).replace(",", "");
@@ -88,9 +95,11 @@ export interface EnvelopeChargeLine {
 	readonly status: EntryStatus;
 	/** Planned, Charged, Pending or Posted. */
 	readonly statusWord: string;
-	/** Spent, Refund, Paid back or Given back. */
-	readonly kind: EntryEffectKind;
+	/** Spent, Refund, Paid back, Given back, or a fund's Correction. */
+	readonly kind: ChargeLineKind;
 	readonly kindWord: string;
+	/** A fund's correction: its id, so the page can offer Undo (the id is not an entry's). */
+	readonly correctionId?: string;
 	/** Who it belongs to; none for the household. */
 	readonly owner?: { readonly id: string; readonly name: string; readonly avatar: AvatarKey | null };
 	/** Counted in the totals. */
@@ -301,8 +310,8 @@ function heldBack(
 
 function figuresOf(summary: EnvelopeSummary, fund: boolean): readonly EnvelopeChargeFigure[] {
 	if (summary.fund !== undefined && fund) {
-		const { start, spent, returned, paidBack } = summary.fund;
-		const owed = spent + returned - paidBack;
+		const { start, spent, returned, paidBack, adjusted } = summary.fund;
+		const owed = spent + returned + (adjusted ?? 0) - paidBack;
 		return [
 			{ label: "Started with", text: formatMoney(start) },
 			{ label: "Spent", text: moneyWithSign(-spent), ...(spent > 0 ? { flow: "out" as const } : {}) },
@@ -311,6 +320,15 @@ function figuresOf(summary: EnvelopeSummary, fund: boolean): readonly EnvelopeCh
 				text: moneyWithSign(-returned),
 				...(returned > 0 ? { flow: "out" as const } : {}),
 			},
+			...(adjusted === undefined
+				? []
+				: [
+						{
+							label: "Corrected",
+							text: moneyWithSign(-adjusted),
+							...(adjusted === 0 ? {} : { flow: adjusted > 0 ? ("out" as const) : ("in" as const) }),
+						},
+					]),
 			{ label: "Paid back", text: formatMoney(paidBack), ...(paidBack > 0 ? { flow: "in" as const } : {}) },
 			owed < 0
 				? { label: "Checking is ahead by", text: formatMoney(-owed), flow: "in" as const }
@@ -358,11 +376,43 @@ function lineViews(
 		const effect = entryEffect(envelope, period, today, entry);
 		views.push(lineOf(snapshot, envelope, entry, counts, share, effect?.kind, today));
 	}
+	// A fund's corrections (MR-138): its own dated lines, counted like spending from their day, never an entry.
+	if (fund) {
+		for (const correction of envelope.corrections ?? []) {
+			if (compareDates(period.start, correction.date) > 0 || compareDates(correction.date, today) > 0)
+				continue;
+			views.push(correctionLine(correction));
+		}
+	}
 	// Newest first; the same day keeps the snapshot's order.
 	return views
 		.map((view, index) => ({ view, index }))
 		.sort((a, b) => compareDates(b.view.date, a.view.date) || a.index - b.index)
 		.map((item) => item.view);
+}
+
+/** A correction as a line: money out when it takes from what is left (owed grows), money in when it puts back. */
+function correctionLine(correction: FundCorrection): EnvelopeChargeLine {
+	const out = correction.cents > 0;
+	const signed = -correction.cents;
+	return {
+		id: correction.id,
+		date: correction.date,
+		dayText: day(correction.date),
+		name: fundCorrectionName(correction.note),
+		withheld: false,
+		direction: out ? "out" : "in",
+		directionWords: out ? "Money out" : "Money in",
+		amountCents: signed,
+		amountText: moneyWithSign(signed),
+		status: "posted",
+		statusWord: "Correction",
+		kind: "corrected",
+		kindWord: kindWord("corrected"),
+		correctionId: correction.id,
+		counted: true,
+		notes: [],
+	};
 }
 
 function lineOf(

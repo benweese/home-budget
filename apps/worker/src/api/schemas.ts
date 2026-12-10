@@ -63,6 +63,11 @@ export const reconcileQuery = z.object({ run: z.string().min(1).max(64).optional
 export const emptyQuery = z.object({}).strict();
 
 export const idParam = z.object({ id: z.string().min(1).max(64) });
+/** A fund and one of its corrections. */
+export const fundCorrectionParam = z.object({
+	id: z.string().min(1).max(64),
+	cid: z.string().min(1).max(80),
+});
 export const keyParam = z.object({ key: z.string().min(1).max(64) });
 /** A setting's key and the day of one of its rows. */
 export const keyDayParam = z.object({ key: z.string().min(1).max(64), day: isoDateSchema });

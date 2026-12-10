@@ -26,6 +26,23 @@ export type Cadence =
 	| { readonly kind: "weekly"; readonly amounts: readonly WeeklyAmount[] }
 	| { readonly kind: "custom"; readonly start: IsoDate; readonly end: IsoDate; readonly cents: number };
 
+/**
+ * A correction of what a fund has left (MR-138): the admin types what Left should be, and the app records the difference as
+ * one dated line. It is not money: nothing in checking or in the Ledger moves. It counts like spending, so what the fund has
+ * left, and what savings owes checking, follow from it. The old movements are never rewritten.
+ */
+export interface FundCorrection {
+	readonly id: string;
+	/** The day it counts from: on or after the fund's first day, and not after the day it was made. */
+	readonly date: IsoDate;
+	/** Whole cents taken off what the fund has left (positive: more was spent than recorded) or put back (negative). Never 0. */
+	readonly cents: number;
+	/** What the admin typed, or "" when nothing. */
+	readonly note: string;
+	/** The person who made it. */
+	readonly by: string;
+}
+
 export interface Envelope {
 	readonly id: string;
 	readonly name: string;
@@ -46,6 +63,8 @@ export interface Envelope {
 	 * and it opens again by itself the week after. Left out when there is none; a custom envelope never has one.
 	 */
 	readonly closedWeeks?: readonly IsoDate[];
+	/** A fund's corrections that have not been undone (MR-138). Only a fund reads them; absent when there are none. */
+	readonly corrections?: readonly FundCorrection[];
 }
 
 /** One run of an envelope's cadence: a week, or the custom date range. Both days inclusive. */
@@ -95,12 +114,15 @@ export interface EnvelopeMove {
 /**
  * What a fund holds, in four parts (MR-135): the amount it started with (it sits in savings, never in the Ledger's account),
  * what was spent out of it, what was given back, and what has come back into checking against it. All whole cents, never negative.
+ * `adjusted` is the sum of the fund's corrections (MR-138): signed, taken off what is left when positive. It is left out when the
+ * fund has no correction, so a fund nobody corrected reads as before.
  */
 export interface FundFigures {
 	readonly start: number;
 	readonly spent: number;
 	readonly returned: number;
 	readonly paidBack: number;
+	readonly adjusted?: number;
 }
 
 /**
@@ -476,6 +498,7 @@ function summarise(
  * return) and comes off the fund. Money in with a part for the fund is checking being paid back from savings: it never raises
  * the fund, it only brings down what checking is owed. Entries count from the fund's first day up to `today`, late ones
  * included. A transfer from savings with no part for the fund is a money movement: internal, it changes nothing here.
+ * A correction (MR-138) counts like spending, from its own day: it comes off what is left and adds to what is owed.
  */
 function summariseFund(
 	envelope: Envelope,
@@ -494,16 +517,24 @@ function summariseFund(
 		else if (effect.kind === "returned") returned += effect.cents;
 		else spent += effect.cents;
 	}
-	const left = start - spent - returned;
+	let adjusted = 0;
+	let corrections = 0;
+	for (const correction of envelope.corrections ?? []) {
+		assertCents(correction.cents, "correction cents");
+		if (compareDates(correction.date, period.start) < 0 || compareDates(correction.date, today) > 0) continue;
+		adjusted += correction.cents;
+		corrections += 1;
+	}
+	const left = start - spent - returned - adjusted;
 	return {
 		envelopeId: envelope.id,
 		period,
 		budget: start,
-		spent: spent + returned,
+		spent: spent + returned + adjusted,
 		moved: 0,
 		left,
 		over: left < 0,
-		fund: { start, spent, returned, paidBack },
+		fund: { start, spent, returned, paidBack, ...(corrections > 0 ? { adjusted } : {}) },
 	};
 }
 

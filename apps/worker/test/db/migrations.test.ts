@@ -120,6 +120,7 @@ describe("the migrations", () => {
 			"recurring",
 			"envelopes",
 			"envelope_moves",
+			"fund_corrections",
 			"entries",
 			"aliases",
 			"money_movements",
