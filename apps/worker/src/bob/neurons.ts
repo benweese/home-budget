@@ -65,9 +65,9 @@ export function dailyNeuronCap(value: string | undefined): number {
 }
 
 /**
- * What a run of the model cost. The service's own neuron count (`usage.neurons`) is booked as it is, rounded up, for every call
- * that reported one. Each of the other calls is priced from its tokens when it reported them, and otherwise at the worst case
- * (the larger of the two when some call is unknown).
+ * What a run of the model cost. The service's own neuron counts (`usage.neurons`) are summed over the calls that reported one
+ * and rounded up once, on the sum (two calls of 10.4 book 21). Each of the other calls is priced from its tokens when it reported
+ * them, and otherwise at the worst case (the larger of the two when some call is unknown).
  */
 export function neuronsOfRun(run: {
 	readonly modelCalls: number;
