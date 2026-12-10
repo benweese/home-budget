@@ -74,7 +74,7 @@ const fieldsShape = {
 	note: z.string().max(PLAN_MAX_NOTE * slack),
 };
 
-const proposalSchema: z.ZodType<PlanProposal> = z.discriminatedUnion("kind", [
+export const planProposalSchema: z.ZodType<PlanProposal> = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("create"), plan: z.object({ ...fieldsShape, holder }).strict() }).strict(),
 	z
 		.object({
@@ -121,7 +121,7 @@ export interface PlanWriteBody {
 }
 
 export const planWriteBodySchema: z.ZodType<PlanWriteBody> = z
-	.object({ requestId: z.string().min(1).max(54), proposal: proposalSchema })
+	.object({ requestId: z.string().min(1).max(54), proposal: planProposalSchema })
 	.strict();
 
 const FIELDS = [
