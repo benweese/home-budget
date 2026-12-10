@@ -1590,7 +1590,7 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				</section>
 			)}
 
-			{shown("g-dash") && (
+			{shown("g-dash-edit") && (
 				<section class="gallery-section" aria-labelledby="g-dash-edit">
 					<h2 id="g-dash-edit">Edit dashboard states</h2>
 					<p>
