@@ -127,6 +127,26 @@ export const ENVELOPES_WORDS = {
 	givenBackBody: "The fund's amount went down by what was given back. It is in your balance as money out.",
 	moneyRefusedBody: "Fix the field marked below, then save again.",
 
+	// A fund's correction of what is left (MR-138)
+	correct: "Correct what's left",
+	correctLabel: (name: string): string => `Correct what's left in ${name}`,
+	correctHeading: (name: string): string => `Correct what's left in ${name}`,
+	correctAmountLabel: "What should be left?",
+	correctAmountHint:
+		"In dollars. Type a minus first if the fund should be over, like -35.00. It can't be more than the fund started with.",
+	correctDayLabel: "Counts from",
+	correctDayHint:
+		"The day the fix counts from. Checking doesn't change: only what is left and what is owed to checking.",
+	correctNoteLabel: "Note (optional)",
+	correctNoteHint: "A few words for the history, like what was typed wrong.",
+	saveCorrection: "Save correction",
+	savingCorrection: "Saving correction",
+	corrected: (name: string): string => `Corrected what's left in ${name}.`,
+	undoCorrection: "Undo this correction",
+	undoCorrectionLabel: (name: string): string => `Undo this correction in ${name}`,
+	workingUndo: "Undoing…",
+	undone: "Undid the correction.",
+
 	// What a press says (in the status box)
 	workingSave: "Saving…",
 	refusedTitle: "Nothing was saved",

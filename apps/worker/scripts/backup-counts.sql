@@ -6,6 +6,7 @@ SELECT 'recurring' AS table_name, count(*) AS row_count FROM recurring;
 SELECT 'envelopes' AS table_name, count(*) AS row_count FROM envelopes;
 SELECT 'envelope_weekly_amounts' AS table_name, count(*) AS row_count FROM envelope_weekly_amounts;
 SELECT 'envelope_moves' AS table_name, count(*) AS row_count FROM envelope_moves;
+SELECT 'fund_corrections' AS table_name, count(*) AS row_count FROM fund_corrections;
 SELECT 'entries' AS table_name, count(*) AS row_count FROM entries;
 SELECT 'entry_parts' AS table_name, count(*) AS row_count FROM entry_parts;
 SELECT 'roll_state' AS table_name, count(*) AS row_count FROM roll_state;

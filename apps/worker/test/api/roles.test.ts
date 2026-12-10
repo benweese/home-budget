@@ -106,6 +106,15 @@ describe("the refusals the plan names, one by one", () => {
 			const res = await call(path, { as: "morticia", method: "POST", body: {} });
 			expect(res.status, path).toBe(400);
 		}
+		// A fund's correction and its Undo stay the Admin's (MR-138): refused before the body is read.
+		for (const path of [
+			"/api/envelope-editor/fester/fund-correction",
+			"/api/envelope-editor/fester/fund-correction/fcor-none/undo",
+		]) {
+			const answer = await member("POST", path);
+			expect(answer.status, path).toBe(403);
+			expect(answer.message).toBe("Only an Admin can correct what a fund has left, or undo a correction.");
+		}
 		// Everything else about envelopes is still the Admin's: the weekly amounts' read and write.
 		const others = API_ROUTES.filter(
 			(r) => r.path.startsWith("/api/envelope") && !r.path.startsWith("/api/envelope-editor"),

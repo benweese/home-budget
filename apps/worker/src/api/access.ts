@@ -1,7 +1,7 @@
 /**
  * Who may call what: the table every route is listed in. `ADMIN_ACTIONS` names the things only an Admin may do
  * (Settings, the Reconcile page, the recurring / alias / card / money-movement editors, SimpleFIN, unlocking, weekly
- * envelope amounts); `API_ROUTES` lists every route with its access. The Envelopes page's writes are `any` (MR-132: both
+ * envelope amounts, correcting what a fund has left); `API_ROUTES` lists every route with its access. The Envelopes page's writes are `any` (MR-132: both
  * people make, change, close and reopen custom and fund envelopes), so they are not in the Admin list. A test fails when a registered route is missing
  * here (or a row here has no route), so a new route has to be classified, and when a Member can reach an Admin row.
  */
@@ -18,6 +18,7 @@ export const ADMIN_ACTIONS = {
 	unlock: "unlock or lock again an entry, or unlock a day",
 	bulkFix: "find lines on the Ledger and fix their envelopes in bulk",
 	weeklyAmounts: "see or change weekly envelope amounts",
+	fundCorrections: "correct what a fund has left, or undo a correction",
 } as const;
 
 export type AdminAction = keyof typeof ADMIN_ACTIONS;
@@ -46,6 +47,7 @@ export function permissionsFor(role: "admin" | "member"): Record<AdminAction, bo
 		unlock: admin,
 		bulkFix: admin,
 		weeklyAmounts: admin,
+		fundCorrections: admin,
 	};
 }
 
@@ -123,6 +125,20 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/envelope-editor/:id/reopen", access: "any" },
 	// A fund's money in and its check back (MR-135): a typed entry tagged to the fund.
 	{ method: "POST", path: "/api/envelope-editor/:id/fund-money", access: "any" },
+	// Correct what a fund has left, and undo one correction (MR-138): a dated, audited line; nothing old is rewritten. The one
+	// envelope write that stays the Admin's (MR-132 opens the others to both people).
+	{
+		method: "POST",
+		path: "/api/envelope-editor/:id/fund-correction",
+		access: "admin",
+		action: "fundCorrections",
+	},
+	{
+		method: "POST",
+		path: "/api/envelope-editor/:id/fund-correction/:cid/undo",
+		access: "admin",
+		action: "fundCorrections",
+	},
 	// Unlock one locked line and lock it again (MR-140): the Admin only, written for real; see routes/ledger.ts.
 	{ method: "POST", path: "/api/entries/:id/unlock", access: "admin", action: "unlock" },
 	{ method: "POST", path: "/api/entries/:id/relock", access: "admin", action: "unlock" },

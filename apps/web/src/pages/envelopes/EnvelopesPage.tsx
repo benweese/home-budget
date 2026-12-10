@@ -9,7 +9,6 @@ import type {
 	EnvelopeFormInput,
 	FundMoneyField,
 	FundMoneyInput,
-	FundMoneyKind,
 } from "@home-budget/core";
 import { AppLink } from "../../components/AppLink.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
@@ -37,6 +36,7 @@ import {
 	type FormErrors,
 	type MoneyErrors,
 	type MoneyForm,
+	type MoneyFormKind,
 	type Notice,
 } from "./envelopes-controller.ts";
 import { coversList, editedId, editorFocusTarget, editorOpen } from "./envelopes-list.ts";
@@ -61,6 +61,8 @@ export interface EnvelopesUi {
 	readonly money: MoneyForm | undefined;
 	readonly moneyErrors: MoneyErrors;
 	readonly moneySaving: boolean;
+	/** The fund and name of the correction just made, so the status box can offer its Undo; none otherwise. */
+	readonly undoable: { readonly fundName: string } | undefined;
 	/** The envelope asking "Close?" before it goes through. */
 	readonly confirmingClose: string | undefined;
 	/** The envelope whose close or reopen is on its way. */
@@ -76,10 +78,11 @@ export interface EnvelopesUi {
 	readonly onField: <K extends keyof EnvelopeFormInput>(field: K, value: EnvelopeFormInput[K]) => void;
 	readonly onSave: () => void;
 	readonly onCancel: () => void;
-	readonly onOpenMoney: (id: string, kind: FundMoneyKind) => void;
+	readonly onOpenMoney: (id: string, kind: MoneyFormKind) => void;
 	readonly onMoneyField: <K extends keyof FundMoneyInput>(field: K, value: FundMoneyInput[K]) => void;
 	readonly onSaveMoney: () => void;
 	readonly onCancelMoney: () => void;
+	readonly onUndoCorrection: () => void;
 	readonly onAskClose: (id: string) => void;
 	readonly onCancelClose: (id: string) => void;
 	readonly onClose: (id: string) => void;
@@ -361,7 +364,7 @@ function MoreActions({ row, ui, level }: { row: EnvelopeRowView; ui: EnvelopesUi
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	const Title = level === 3 ? "h3" : "h4";
-	if (!row.canDeposit && !row.canReturn && !row.canClose && !row.canReopen) return null;
+	if (!row.canDeposit && !row.canReturn && !row.canCorrect && !row.canClose && !row.canReopen) return null;
 	const busy = ui.changing === row.id;
 	return (
 		<section class="env-more" aria-labelledby={labelledBy}>
@@ -394,6 +397,19 @@ function MoreActions({ row, ui, level }: { row: EnvelopeRowView; ui: EnvelopesUi
 								label={W.giveBackLabel(row.title)}
 							>
 								{W.giveBack}
+							</Button>
+						</span>
+					)}
+					{row.canCorrect && (
+						<span data-env-focus={`correct:${row.id}`}>
+							<Button
+								onPress={() => {
+									ui.onOpenMoney(row.id, "correct");
+								}}
+								variant="secondary"
+								label={W.correctLabel(row.title)}
+							>
+								{W.correct}
 							</Button>
 						</span>
 					)}
@@ -450,6 +466,7 @@ function MoneyFormView({
 	const base = useId();
 	const idOf = (field: FundMoneyField): string => `${base}-${field}`;
 	const deposit = form.kind === "deposit";
+	const correct = form.kind === "correct";
 	const mistakes = MONEY_ORDER.flatMap((field) => {
 		const message = ui.moneyErrors[field];
 		return message === undefined ? [] : [{ key: field, fieldId: idOf(field), message }];
@@ -471,7 +488,7 @@ function MoneyFormView({
 					</Button>
 				)}
 				<Heading level={covering ? 2 : 3} id={headingId} tabIndex={-1} data-env-focus="money-heading">
-					{deposit ? W.depositHeading(title) : W.returnHeading(title)}
+					{correct ? W.correctHeading(title) : deposit ? W.depositHeading(title) : W.returnHeading(title)}
 				</Heading>
 				<ErrorSummary
 					items={mistakes}
@@ -485,13 +502,13 @@ function MoneyFormView({
 				<div data-env-focus="money:amount">
 					<TextField
 						id={idOf("amount")}
-						label={W.moneyAmountLabel}
-						hint={deposit ? W.depositAmountHint : W.returnAmountHint}
+						label={correct ? W.correctAmountLabel : W.moneyAmountLabel}
+						hint={correct ? W.correctAmountHint : deposit ? W.depositAmountHint : W.returnAmountHint}
 						value={form.input.amountText}
 						onInput={(value) => {
 							ui.onMoneyField("amountText", value);
 						}}
-						inputMode="decimal"
+						inputMode={correct ? "text" : "decimal"}
 						autoComplete="off"
 						error={ui.moneyErrors.amount}
 					/>
@@ -499,8 +516,8 @@ function MoneyFormView({
 				<div data-env-focus="money:day">
 					<DateField
 						id={idOf("day")}
-						label={W.moneyDayLabel}
-						hint={deposit ? W.depositDayHint : W.returnDayHint}
+						label={correct ? W.correctDayLabel : W.moneyDayLabel}
+						hint={correct ? W.correctDayHint : deposit ? W.depositDayHint : W.returnDayHint}
 						value={form.input.day}
 						onInput={(value) => {
 							ui.onMoneyField("day", value);
@@ -511,8 +528,8 @@ function MoneyFormView({
 				<div data-env-focus="money:note">
 					<TextField
 						id={idOf("note")}
-						label={W.moneyNoteLabel}
-						hint={W.moneyNoteHint}
+						label={correct ? W.correctNoteLabel : W.moneyNoteLabel}
+						hint={correct ? W.correctNoteHint : W.moneyNoteHint}
 						value={form.input.note}
 						onInput={(value) => {
 							ui.onMoneyField("note", value);
@@ -527,15 +544,19 @@ function MoneyFormView({
 						busy={ui.moneySaving}
 						label={
 							ui.moneySaving
-								? deposit
-									? W.savingDeposit
-									: W.savingReturn
-								: deposit
-									? W.saveDeposit
-									: W.saveReturn
+								? correct
+									? W.savingCorrection
+									: deposit
+										? W.savingDeposit
+										: W.savingReturn
+								: correct
+									? W.saveCorrection
+									: deposit
+										? W.saveDeposit
+										: W.saveReturn
 						}
 					>
-						{ui.moneySaving ? W.saving : deposit ? W.saveDeposit : W.saveReturn}
+						{ui.moneySaving ? W.saving : correct ? W.saveCorrection : deposit ? W.saveDeposit : W.saveReturn}
 					</Button>
 					<Button onPress={ui.onCancelMoney} variant="secondary" busy={ui.moneySaving}>
 						{W.cancelMoney}
@@ -757,6 +778,15 @@ function editorOf({ ui, covering }: { ui: EnvelopesUi; covering: boolean }) {
 	return undefined;
 }
 
+/** The fund whose correction was just made, while the status box may still offer its Undo. */
+function undoableOf(ctrl: EnvelopesController): EnvelopesUi["undoable"] {
+	const made = ctrl.madeCorrection.value;
+	if (made === undefined) return undefined;
+	const row = ctrl.page();
+	const named = [...(row?.open ?? []), ...(row?.closed ?? [])].find((r) => r.id === made.fundId);
+	return { fundName: named?.title ?? "" };
+}
+
 function ListCard({ view, ui, table }: { view: EnvelopesPageView; ui: EnvelopesUi; table: boolean }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
@@ -911,6 +941,18 @@ export function EnvelopesView({ state, message, view, layout, ui, focus, onRetry
 					<div tabIndex={-1} role="status" class="env-notice-box" data-env-focus="status">
 						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
 					</div>
+					{ui.undoable !== undefined && ui.notice?.kind === "saved" && (
+						<div class="env-actions env-undo">
+							<Button
+								onPress={ui.onUndoCorrection}
+								variant="secondary"
+								busy={ui.moneySaving}
+								label={W.undoCorrectionLabel(ui.undoable.fundName)}
+							>
+								{W.undoCorrection}
+							</Button>
+						</div>
+					)}
 					{covered && <div class="hb-panel env-cover">{editorOf({ ui, covering: true })}</div>}
 					{/* While an editor covers the list the list is only hidden, so the page keeps its place. */}
 					<div class="env-main" hidden={covered}>
@@ -947,6 +989,7 @@ export function EnvelopesBody({ ctrl }: { ctrl: EnvelopesController }) {
 				money: ctrl.moneyForm.value,
 				moneyErrors: ctrl.moneyErrors.value,
 				moneySaving: ctrl.moneySaving.value,
+				undoable: undoableOf(ctrl),
 				confirmingClose: ctrl.confirmingClose.value,
 				changing: ctrl.changing.value,
 				notice: ctrl.notice.value,
@@ -966,6 +1009,9 @@ export function EnvelopesBody({ ctrl }: { ctrl: EnvelopesController }) {
 					void ctrl.saveMoney();
 				},
 				onCancelMoney: ctrl.cancelMoney,
+				onUndoCorrection: () => {
+					void ctrl.undoCorrection();
+				},
 				onAskClose: ctrl.askClose,
 				onCancelClose: ctrl.cancelClose,
 				onClose: (id) => {

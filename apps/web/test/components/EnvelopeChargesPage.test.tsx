@@ -462,3 +462,79 @@ test("the week buttons are 44px targets", async () => {
 		expect(box.width).toBeGreaterThanOrEqual(44);
 	}
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// A fund's correction of what is left (MR-138)
+
+/** The mock ledger with a correction on the fund: $50.00 taken off what is left, on Nov 22. */
+function withCorrection(snapshot: LedgerSnapshot): LedgerSnapshot {
+	return {
+		...snapshot,
+		ledger: {
+			...snapshot.ledger,
+			envelopes: snapshot.ledger.envelopes.map((e) =>
+				e.id === "fester"
+					? {
+							...e,
+							corrections: [
+								{ id: "fcor-1", date: d("2026-11-22"), cents: 5_000, note: "Mis-typed a move", by: "gomez" },
+							],
+						}
+					: e,
+			),
+		},
+	};
+}
+
+test("a fund's correction is a line of its own with a Corrected figure, and only the admin's page offers Undo", async () => {
+	const corrected = withCorrection(ledgerSnapshot("gomez"));
+	const root = body(corrected, "fester");
+	await expect.element(page.getByText("Correction: Mis-typed a move")).toBeVisible();
+	const text = rowsOf(root);
+	expect(
+		text.some(
+			(row) => row.includes("Correction: Mis-typed a move") && row.includes(`Money out: ${MINUS}$50.00`),
+		),
+	).toBe(true);
+	const figures = [...root.querySelectorAll(".envc-figure")].map((f) =>
+		f.textContent
+			.replace(/\s+/g, " ")
+			.trim()
+			.replace(/Money (in|out): /, ""),
+	);
+	expect(figures).toContain(`Corrected${MINUS}$50.00`);
+	expect(page.getByRole("button", { name: /^Undo/ }).elements()).toHaveLength(0);
+});
+
+test("Undo on a correction line asks the source once, says what it did and reads the page again", async () => {
+	let corrected = true;
+	const asked: string[] = [];
+	await open("fester", {}, (source) => ({
+		...source,
+		ledgerSnapshot: async () => {
+			const snapshot = await source.ledgerSnapshot();
+			return corrected ? withCorrection(snapshot) : snapshot;
+		},
+		undoFundCorrection: (id, correctionId, undoBody) => {
+			asked.push(`${id}|${correctionId}|${undoBody.requestId === "" ? "no id" : "id"}`);
+			corrected = false;
+			return Promise.resolve({ kind: "undone", message: "The correction is undone." });
+		},
+	}));
+	await expect.element(page.getByText("Correction: Mis-typed a move")).toBeVisible();
+	await userEvent.click(
+		page.getByRole("button", { name: "Undo Correction: Mis-typed a move on Sun Nov 22" }),
+	);
+	await expect.element(page.getByText("The correction is undone.")).toBeVisible();
+	await expect.poll(() => page.getByText("Correction: Mis-typed a move").elements().length).toBe(0);
+	expect(asked).toEqual(["fester|fcor-1|id"]);
+});
+
+test("a member's page has no Undo even when a correction is there", async () => {
+	await open("fester", { as: "member" }, (source) => ({
+		...source,
+		ledgerSnapshot: async () => withCorrection(await source.ledgerSnapshot()),
+	}));
+	await expect.element(page.getByText("Correction: Mis-typed a move")).toBeVisible();
+	expect(page.getByRole("button", { name: /^Undo/ }).elements()).toHaveLength(0);
+});

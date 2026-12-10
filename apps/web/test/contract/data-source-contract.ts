@@ -1083,6 +1083,34 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				expect(await admin.envelopesEditorSnapshot()).toEqual(before);
 			});
 
+			it("a Member can't correct what a fund has left or undo a correction: 403 with the Worker's words, and nothing changes", async () => {
+				const member = await world.open("morticia");
+				const admin = await world.open("gomez");
+				const before = await admin.envelopesEditorSnapshot();
+				const calls = [
+					() =>
+						member.fundCorrection("fester", {
+							requestId: requestId(),
+							leftCents: 1_000,
+							day: day("2026-12-03"),
+							note: "",
+						}),
+					() => member.undoFundCorrection("fester", "fcor-none", { requestId: requestId() }),
+				];
+				for (const attempt of calls) {
+					const error: unknown = await attempt().then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+					expect(error).toBeInstanceOf(DataSourceError);
+					expect(error instanceof DataSourceError && error.status).toBe(403);
+					expect(error instanceof DataSourceError && error.message).toBe(
+						"Only an Admin can correct what a fund has left, or undo a correction.",
+					);
+				}
+				expect(await admin.envelopesEditorSnapshot()).toEqual(before);
+			});
+
 			it("a Member closes and reopens an open, shared envelope, and the list shows each step", async () => {
 				const member = await world.open("morticia");
 				const list = (await member.envelopesEditorSnapshot()).envelopes;

@@ -212,6 +212,7 @@ const UI: EnvelopesUi = {
 	money: undefined,
 	moneyErrors: {},
 	moneySaving: false,
+	undoable: undefined,
 	confirmingClose: undefined,
 	changing: undefined,
 	notice: undefined,
@@ -227,6 +228,7 @@ const UI: EnvelopesUi = {
 	onMoneyField: () => {},
 	onSaveMoney: () => {},
 	onCancelMoney: () => {},
+	onUndoCorrection: () => {},
 	onAskClose: () => {},
 	onCancelClose: () => {},
 	onClose: () => {},
@@ -311,6 +313,11 @@ function editing(
 /** A fund's money form open on `id`. */
 function money(id: string, kind: "deposit" | "return", values: Partial<MoneyForm["input"]> = {}): MoneyForm {
 	return { id, kind, input: { ...blankFundMoneyForm(TODAY), ...values } };
+}
+
+/** A fund's correction form open on `id`: what it should have left sits in the first field. */
+function correction(id: string, values: Partial<MoneyForm["input"]> = {}): MoneyForm {
+	return { id, kind: "correct", input: { amountText: "90.00", day: TODAY, note: "", ...values } };
 }
 
 const GOOD = { name: "Pumpkin patch", tag: "pumpkin", end: "2026-12-20", amountText: "75" } as const;
@@ -456,6 +463,33 @@ const envelopeEditorStatesRaw = (): readonly (readonly [string, ComponentChildre
 	[
 		"A fund's add money form beside the table (from 56rem)",
 		view(FUNDS, { money: money("gift", "deposit", { amountText: "50", note: "From Grandma" }) }, "table"),
+	],
+	["A fund's correction form, what it shows now typed in", view(FUNDS, { money: correction("potluck") })],
+	[
+		"A fund's correction form, a fund that can't have that much left",
+		view(FUNDS, {
+			money: correction("potluck", { amountText: "500", day: "2026-13-01" }),
+			moneyErrors: {
+				amount:
+					"The fund started with $120.00, so it can't have more than that left. Change its starting amount instead.",
+				day: "Pick a real day.",
+			},
+		}),
+	],
+	[
+		"A fund's correction form beside the table (from 56rem)",
+		view(FUNDS, { money: correction("gift", { amountText: "-35.00", note: "Mis-typed a move" }) }, "table"),
+	],
+	[
+		"After a correction, with its Undo",
+		view(FUNDS, {
+			undoable: { fundName: "Potluck fund" },
+			notice: {
+				kind: "saved",
+				title: W.corrected("Potluck fund"),
+				lines: ["The fund now has $90.00 left. Owed to checking went up by $30.00."],
+			},
+		}),
 	],
 	[
 		"After adding money",
