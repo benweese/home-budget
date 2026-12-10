@@ -39,6 +39,7 @@ import {
 	SPLIT_HINT,
 	REMOVE_NOT_OFFERED,
 	redactLedgerFor,
+	entryEffect,
 	type Envelope,
 	type EnvelopePart,
 	type ForecastEntry,
@@ -48,7 +49,7 @@ import {
 	type LedgerPrivateRequest,
 	type LedgerSnapshot,
 } from "../src/index.ts";
-import { d, ledgerOf, now, weekly } from "./ledger-fixture.ts";
+import { d, ledgerOf, now, today, weekly } from "./ledger-fixture.ts";
 
 /**
  * The member's rules (MR-116) on the same household: while a describe turns this on, Gomez, the signed-in person of every
@@ -1970,7 +1971,7 @@ describe("the admin's form on a locked line (MR-141)", () => {
 			"Lists the envelopes that covered this day. Changing it only relabels the spending: no balance or day changes.",
 		);
 		expect(f.note.hint).toBe(
-			"Fix the words if they are wrong. A #tag in the note has to agree with the envelope.",
+			"Fix the words if they are wrong. A #tag in the note has to agree with the envelope. Tags with amounts split the charge: #bfund #xmas:30.",
 		);
 		expect(f.banner?.text).toBe(
 			"The bank confirmed it as posted, so its amount, day and status can't change and it can't be removed. You can still fix its envelope and note here and press Save: that only relabels the spending, so no balance, day or lock changes. Unlock it with the button below only to change its amount or day. Private is always available.",
@@ -2223,6 +2224,240 @@ describe("an unlocked line takes the envelopes of its own day (MR-141)", () => {
 	it("holds an open line to today's open envelopes, as before", () => {
 		const open = ledgerEditCheck(mixed, edit("charged", { envelopeId: "xmas" }), now);
 		expect(fields(open).problems.at(0)).toMatchObject({ field: "envelope" });
+	});
+});
+
+describe("a note's tags split one charge across envelopes", () => {
+	// Two funds and a budget envelope: "#bfund #gift:4" puts $4.00 in the gift fund and the rest in the baby fund.
+	const funded: LedgerSnapshot = {
+		...mixed,
+		tagVocabulary: {
+			...mixed.tagVocabulary,
+			envelopes: [
+				...mixed.tagVocabulary.envelopes,
+				{ tag: "bfund", envelopeId: "bfund" },
+				{ tag: "gift", envelopeId: "giftfund" },
+				{ tag: "later", envelopeId: "later-fund" },
+			],
+		},
+		ledger: {
+			...mixed.ledger,
+			envelopes: [
+				...mixed.ledger.envelopes,
+				custom("bfund", "Baby fund", "2026-11-01", "2027-03-01", { kind: "fund" }),
+				custom("giftfund", "Gift fund", "2026-11-01", "2027-03-01", { kind: "fund" }),
+			],
+		},
+	};
+	const ids = (parts: readonly EnvelopePart[]) =>
+		Object.fromEntries(
+			[...parts].sort((a, b) => a.envelopeId.localeCompare(b.envelopeId)).map((p) => [p.envelopeId, p.cents]),
+		);
+
+	describe("on a locked line (the admin's fix)", () => {
+		it("splits it: the tag with an amount takes that, the bare one takes the rest", () => {
+			const plan = saved(fix("plain", { note: "Pharmacy #bfund #gift:4" }, funded));
+			expect(ids(plan.write.parts)).toEqual({ bfund: 500, giftfund: 400 });
+			expect(plan.write).toMatchObject({
+				note: "Pharmacy #bfund #gift:4",
+				amountCents: -900,
+				status: "posted",
+				confirmed: true,
+				unlocked: false,
+				// It had no envelope, so a member could have filled it in: it stays fixable.
+				neededNote: true,
+			});
+			expect(plan.confirmation).toBe("Saved. Pharmacy #bfund #gift:4, split across 2 envelopes.");
+		});
+
+		it("reads the same whichever tag comes first, and the parts always add up to the charge", () => {
+			const plan = saved(fix("plain", { note: "Pharmacy #gift:4 #bfund" }, funded));
+			expect(ids(plan.write.parts)).toEqual({ bfund: 500, giftfund: 400 });
+			expect(plan.write.parts.reduce((sum, p) => sum + p.cents, 0)).toBe(900);
+		});
+
+		it("wins over the envelope the line already had, which the form sends back unchanged", () => {
+			const plan = saved(
+				fix("labelled", { note: "Corner Shop #bfund #gift:4", envelopeId: "groceries" }, funded),
+			);
+			expect(ids(plan.write.parts)).toEqual({ bfund: 300, giftfund: 400 });
+			// Only the admin could change an envelope that was already there, so the line stays the admin's.
+			expect(plan.write.neededNote).toBe(false);
+		});
+
+		it("re-splits a line that was already split", () => {
+			const plan = saved(fix("locked-split", { note: "Warehouse #groceries:10 #bfund" }, funded));
+			expect(ids(plan.write.parts)).toEqual({ bfund: 2_000, groceries: 1_000 });
+		});
+
+		it("counts against each fund: spent by its part only, the amount and day unchanged", () => {
+			const plan = saved(fix("plain", { note: "Pharmacy #bfund #gift:4" }, funded));
+			const entry = { date: d("2026-11-30"), amountCents: -900, parts: plan.write.parts };
+			const effect = (id: string) => {
+				const envelope = funded.ledger.envelopes.find((e) => e.id === id);
+				if (envelope === undefined) throw new Error(id);
+				return entryEffect(envelope, { start: d("2026-11-01"), end: d("2027-03-01") }, today, entry);
+			};
+			expect(effect("bfund")).toEqual({ kind: "spent", cents: 500 });
+			expect(effect("giftfund")).toEqual({ kind: "spent", cents: 400 });
+		});
+
+		it("says what is wrong with parts that don't work out, on the note, and saves nothing", () => {
+			const over = fields(fix("plain", { note: "Pharmacy #bfund #gift:20" }, funded)).problems;
+			expect(over).toHaveLength(1);
+			expect(over.at(0)?.field).toBe("note");
+			const both = fields(fix("plain", { note: "Pharmacy #bfund #gift" }, funded)).problems;
+			expect(both.at(0)?.field).toBe("note");
+			const short = fields(fix("plain", { note: "Pharmacy #bfund:2 #gift:4" }, funded)).problems;
+			expect(short.at(0)?.field).toBe("note");
+		});
+
+		it("refuses a part for an envelope that didn't cover the line's day", () => {
+			expect(fields(fix("plain", { note: "Pharmacy #bfund #later:4" }, funded)).problems).toEqual([
+				{ field: "note", message: ENVELOPE_NOT_AVAILABLE },
+			]);
+		});
+
+		it("refuses it when the envelope is picked differently in the same save", () => {
+			expect(
+				fields(fix("plain", { note: "Pharmacy #bfund #gift:4", envelopeId: "shopping" }, funded)).problems,
+			).toEqual([{ field: "envelope", message: TAG_ENVELOPE_MISMATCH }]);
+		});
+
+		it("lets #none take part of the charge out of the envelopes: the parts then total less than the charge", () => {
+			const plan = saved(fix("plain", { note: "Pharmacy #none:2 #bfund:3 #gift" }, funded));
+			expect(ids(plan.write.parts)).toEqual({ bfund: 300, giftfund: 400 });
+			const open = saved(
+				ledgerEditCheck(funded, edit("charged", { note: "Lurch #none:2 #bfund:3 #gift" }), now),
+			);
+			expect(ids(open.write.parts)).toEqual({ bfund: 300, giftfund: 2_710 });
+		});
+
+		it("on money in, splits only across funds (each is paid back its part), and refuses a money movement", () => {
+			const plan = saved(fix("locked-in", { note: "Gift card #bfund #gift:4" }, funded));
+			expect(ids(plan.write.parts)).toEqual({ bfund: 4_600, giftfund: 400 });
+			expect(fields(fix("locked-in", { note: "Gift card #groceries #gift:4" }, funded)).problems).toEqual([
+				{ field: "note", message: TAG_ENVELOPE_MISMATCH },
+			]);
+			expect(refused(fix("transfer", { note: "Savings out #bfund #gift:4" }, funded))).toBe(ENVELOPE_LOCKED);
+		});
+
+		it("doesn't re-split when the tags haven't changed, even in another order", () => {
+			const old = withNote("labelled", "Corner Shop #bfund #gift:4", funded);
+			const kept = [{ envelopeId: "groceries", cents: 700 }];
+			expect(saved(fix("labelled", { note: "Corner Shop #gift:4 #bfund" }, old)).write.parts).toEqual(kept);
+			expect(saved(fix("labelled", { note: "Corner Shop #bfund #gift:4 again" }, old)).write.parts).toEqual(
+				kept,
+			);
+		});
+
+		it("keeps a split when the tags are taken out of the note", () => {
+			const tagged = withNote("locked-split", "Warehouse #groceries:20 #shopping", funded);
+			expect(saved(fix("locked-split", { note: "Warehouse run" }, tagged)).write.parts).toEqual(
+				tagged.ledger.entries.find((e) => e.id === "locked-split")?.parts,
+			);
+		});
+
+		it("leaves it to the admin: a member can't add tags to a locked line", () => {
+			asMember = true;
+			try {
+				expect(
+					fields(fix("filled", { note: "Venmo - dinner #bfund #gift:4" }, funded)).problems.at(0),
+				).toMatchObject({
+					field: "note",
+				});
+			} finally {
+				asMember = false;
+			}
+		});
+	});
+
+	describe("on an open line", () => {
+		it("splits it, and wins over the envelope the line already has", () => {
+			const plan = saved(ledgerEditCheck(funded, edit("planned", { note: "Raven #bfund #gift:4" }), now));
+			expect(ids(plan.write.parts)).toEqual({ bfund: 4_100, giftfund: 400 });
+			expect(plan.write.amountCents).toBe(-4_500);
+		});
+
+		it("splits a line that had no envelope, and one whose amount is edited in the same save", () => {
+			const plain = saved(ledgerEditCheck(funded, edit("charged", { note: "Lurch #bfund #gift:4" }), now));
+			expect(ids(plain.write.parts)).toEqual({ bfund: 2_810, giftfund: 400 });
+			const bigger = saved(
+				ledgerEditCheck(funded, edit("charged", { note: "Lurch #bfund #gift:4", amountText: "50.00" }), now),
+			);
+			expect(ids(bigger.write.parts)).toEqual({ bfund: 4_600, giftfund: 400 });
+		});
+
+		it("still refuses an envelope picked in the same save that the tags don't match", () => {
+			const result = fields(
+				ledgerEditCheck(
+					funded,
+					edit("planned", { note: "Raven #bfund #gift:4", envelopeId: "shopping" }),
+					now,
+				),
+			);
+			expect(result.problems).toEqual([
+				{ field: "note", message: "The note's #tag and the envelope you picked don't match. Use just one." },
+			]);
+		});
+
+		it("re-splits a line that was already split, and keeps its split when the tags go", () => {
+			const retagged = saved(
+				ledgerEditCheck(funded, edit("split", { note: "Big shop #shopping:10 #groceries" }), now),
+			);
+			expect(ids(retagged.write.parts)).toEqual({ groceries: 5_000, shopping: 1_000 });
+			const untagged = saved(ledgerEditCheck(funded, edit("split", { note: "Big shop run" }), now));
+			expect(ids(untagged.write.parts)).toEqual({ groceries: 4_000, shopping: 2_000 });
+		});
+
+		it("keeps a split on the bank's amount: an unlocked bank line takes the split with its amount as it is", () => {
+			const open = unlockedOf("plain", funded);
+			const plan = saved(
+				ledgerEditCheck(open, edit("plain", { note: "Pharmacy #bfund #gift:4", amountText: "99.00" }), now),
+			);
+			expect(ids(plan.write.parts)).toEqual({ bfund: 500, giftfund: 400 });
+			expect(plan.write.amountCents).toBe(-900);
+		});
+
+		it("on money in keeps the fund it was paid back to unless the split is all funds", () => {
+			const paid = (id: string, parts: readonly EnvelopePart[]): LedgerSnapshot => ({
+				...funded,
+				ledger: {
+					...funded.ledger,
+					entries: funded.ledger.entries.map((e) => (e.id === id ? { ...e, parts } : e)),
+				},
+			});
+			const fundPart = [{ envelopeId: "bfund", cents: 12_500 }];
+			const kept = paid("income", fundPart);
+			// A budget envelope in the split: money in takes only funds, so the note's tags are ignored and the fund part stays.
+			const mixedTags = saved(
+				ledgerEditCheck(
+					kept,
+					edit("income", { note: "Refund #groceries:5 #gift", envelopeId: "bfund" }),
+					now,
+				),
+			);
+			expect(mixedTags.write.parts).toEqual(fundPart);
+			// Only funds: the payback is split between them.
+			const funds = saved(
+				ledgerEditCheck(kept, edit("income", { note: "Refund #bfund:25 #gift", envelopeId: "bfund" }), now),
+			);
+			expect(ids(funds.write.parts)).toEqual({ bfund: 2_500, giftfund: 10_000 });
+		});
+
+		it("leaves an old mismatch alone when the tags haven't changed", () => {
+			// The stored note already says #bfund #gift:4 but the parts say Groceries: only changed tags re-split.
+			const old = withNote("planned", "Raven #bfund #gift:4", funded);
+			expect(
+				fields(ledgerEditCheck(old, edit("planned", { note: "Raven #bfund #gift:4" }), now)).problems.at(0)
+					?.field,
+			).toBe("note");
+		});
+
+		it("leaves a single tag as it was: it still has to agree with the envelope", () => {
+			const result = fields(ledgerEditCheck(funded, edit("planned", { note: "Raven #gift" }), now));
+			expect(result.problems.at(0)?.field).toBe("note");
+		});
 	});
 });
 
