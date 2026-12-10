@@ -52,3 +52,14 @@ export const BOB_DISCORD_PRIVATE_WORDS =
 	"Discord is shared, so I never make, show or change a private plan here. Use the app for that.";
 export const BOB_DISCORD_NO_PERSON_WORDS =
 	"I can't tell who you are in Discord yet, so I can't save anything for you. Ask the admin to add your Discord id in Settings.";
+
+/** What a press on a held proposal says when it can't be saved (the Worker and the demo say the same words). */
+export const BOB_PROPOSAL_GONE_WORDS = "I don't have that suggestion any more. Ask me again.";
+export const BOB_PROPOSAL_EXPIRED_WORDS =
+	"That suggestion has run out of time (it lasts 15 minutes). Ask me again.";
+export const BOB_PROPOSAL_CANCELLED_WORDS = "That was cancelled, so nothing was saved.";
+export const BOB_PROPOSAL_NOT_YOURS_WORDS =
+	"That suggestion was made for someone else, so only they can confirm it.";
+export const BOB_PROPOSAL_CHANNEL_WORDS =
+	"That suggestion was made somewhere else. Confirm it where I showed it, or ask me again here.";
+export const BOB_PROPOSAL_DONE_ELSEWHERE_WORDS = "That was already decided, so nothing more was saved.";

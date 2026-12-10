@@ -4,7 +4,13 @@
  * words in a component.
  */
 
-import { BOB_QUESTION_MAX } from "@home-budget/core";
+import {
+	BOB_CANCEL_LABEL,
+	BOB_CONFIRM_LABEL,
+	BOB_PROPOSAL_MINUTES,
+	BOB_QUESTION_MAX,
+	BOB_UNDO_LABEL,
+} from "@home-budget/core";
 
 /** Within this many characters of the limit the field shows how many are left. */
 export const BOB_COUNTER_FROM = 50;
@@ -38,6 +44,23 @@ export const BOB_WORDS = {
 		refused: "Bob can't help with that one",
 		unavailable: "Bob couldn't answer",
 		resting: "Bob is resting",
+		proposal: "Bob suggests",
+	},
+	/** What Bob suggests that writes: the card's words around core's own text (the text of what would be saved is never written here). */
+	proposal: {
+		heading: "What would be saved",
+		window: `Nothing is saved until you press ${BOB_CONFIRM_LABEL}. This suggestion lasts ${String(BOB_PROPOSAL_MINUTES)} minutes.`,
+		pickLegend: "Pick one to save",
+		pickFirst: "Pick one first.",
+		confirm: BOB_CONFIRM_LABEL,
+		cancel: BOB_CANCEL_LABEL,
+		undo: BOB_UNDO_LABEL,
+		working: "Working on it…",
+		saved: "Saved.",
+		undone: "Undone.",
+		notSaved: "Not saved.",
+		unreachable: "Couldn't reach the server, so nothing was changed. Try again.",
+		resultLabel: "What happened to the suggestion",
 	},
 	/** When a resting Bob is back, with the day ("today at 9:00 AM", "Sat, Dec 12 at 9:00 AM"). */
 	backAt: (when: string): string => `Bob is back ${when}.`,

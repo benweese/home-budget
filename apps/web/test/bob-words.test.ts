@@ -26,7 +26,18 @@ describe("the kind of an answer that isn't an answer", () => {
 			refused: "Bob can't help with that one",
 			unavailable: "Bob couldn't answer",
 			resting: "Bob is resting",
+			proposal: "Bob suggests",
 		});
+	});
+
+	it("what Bob suggests that writes: the buttons are core's labels, and the card's words say nothing is saved before Confirm", () => {
+		expect(W.proposal.confirm).toBe("Confirm");
+		expect(W.proposal.cancel).toBe("Cancel");
+		expect(W.proposal.undo).toBe("Undo");
+		expect(W.proposal.window).toBe(
+			"Nothing is saved until you press Confirm. This suggestion lasts 15 minutes.",
+		);
+		expect(W.proposal.unreachable).toMatch(/nothing was changed/);
 	});
 
 	it("gives only the time when the day is already said (Bob's own words say tomorrow)", () => {

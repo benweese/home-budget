@@ -6,7 +6,9 @@
 
 import {
 	answerChip,
+	bobAct,
 	bobChipsFor,
+	dateInZone,
 	type BobAnswer,
 	type BobAsker,
 	type BobSnapshots,
@@ -14,7 +16,10 @@ import {
 	type PartnerSnapshot,
 	type RecurringSnapshot,
 } from "@home-budget/core";
+import { settings } from "@home-budget/mocks";
+import type { BobProposalResult } from "@home-budget/core/wire";
 import type { BobSuggestion, Role } from "./data-source.ts";
+import { createMockProposals, type MockBobWrites } from "./mock-bob-proposals.ts";
 
 /** What Bob says to a question typed in the demo, which can only answer the suggested ones. */
 export const DEMO_FREE_TEXT_WORDS =
@@ -31,11 +36,15 @@ export interface MockBobParts {
 	readonly recurring: () => Promise<RecurringSnapshot>;
 	/** The mock's own failure switch (the `error` scenario rejects everything). */
 	readonly fail: () => Promise<never> | undefined;
+	/** The plan and charge writes the demo already has: a confirmed proposal goes through them, after core's own checks. */
+	readonly writes: MockBobWrites;
 }
 
 export interface MockBob {
 	bobChips(): Promise<readonly BobSuggestion[]>;
 	askBob(question: string): Promise<BobAnswer>;
+	bobProposalConfirm(id: string): Promise<BobProposalResult>;
+	bobProposalCancel(id: string): Promise<BobProposalResult>;
 }
 
 export function createMockBob(parts: MockBobParts): MockBob {
@@ -47,13 +56,33 @@ export function createMockBob(parts: MockBobParts): MockBob {
 		role === "admin"
 			? { dashboard: parts.dashboard(), recurring: await parts.recurring() }
 			: { partner: parts.partner() };
+	const proposals = createMockProposals(parts.writes, parts.asker.id, () => parts.now);
 	return {
+		bobProposalConfirm: (id) => parts.fail() ?? proposals.confirm(id),
+		bobProposalCancel: (id) => parts.fail() ?? proposals.cancel(id),
 		bobChips: () => parts.fail() ?? Promise.resolve(offered()),
 		askBob: async (question) => {
 			const failed = parts.fail();
 			if (failed !== undefined) return failed;
 			const chip = offered().find((candidate) => sameWords(candidate.text) === sameWords(question));
-			if (chip === undefined) return { kind: "refused", text: DEMO_FREE_TEXT_WORDS };
+			if (chip === undefined) {
+				// A typed request to write is read by core, with no model: it is a proposal to confirm, or words about why not.
+				const outcome = await bobAct({
+					question,
+					now: parts.now,
+					today: dateInZone(parts.now, settings.timeZone),
+					viewerId: parts.asker.id,
+					channel: "app",
+					plans: () => parts.writes.plans(),
+					charge: () => Promise.resolve(parts.dashboard()),
+				});
+				if (outcome.kind === "say") return { kind: outcome.tone, text: outcome.text };
+				if (outcome.kind === "propose") {
+					const held = proposals.hold(parts.now, outcome.drafts);
+					return { kind: "proposal", text: outcome.intro, choices: held.choices, expiresAt: held.expiresAt };
+				}
+				return { kind: "refused", text: DEMO_FREE_TEXT_WORDS };
+			}
 			return answerChip(chip.id, await snapshotsFor(), parts.now, parts.asker);
 		},
 	};

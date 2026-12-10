@@ -202,7 +202,7 @@ test("the admin's number is only ever shown masked: no digits beyond the last tw
 	// The list's sum-up of People is masked too.
 	await page.getByRole("button", { name: P.backToSections }).click();
 	const sum = root.querySelector('[data-sv-section="people"] .sv-section-sum')?.textContent ?? "";
-	expect(sum.replace(/\D/g, "").length).toBeLessThanOrEqual(2);
+	expect(sum.replace(/and \d+ more/, "").replace(/\D/g, "").length).toBeLessThanOrEqual(2);
 });
 
 test("a sealed row is never shown, and no change button is offered for it", async () => {
@@ -972,7 +972,7 @@ test("Find a setting narrows the list of sections, says how many settings show, 
 	const { root } = await open();
 	await readyClosed();
 	await findBox().fill("cushion");
-	await expect.element(page.getByText("Showing 1 of 22.", { exact: false })).toBeVisible();
+	await expect.element(page.getByText("Showing 1 of 24.", { exact: false })).toBeVisible();
 	// Sections with nothing to show are gone from the list, and the one left sums up only what matched.
 	expect(sectionButtons(root).map((b) => b.querySelector(".sv-section-name")?.textContent)).toEqual([
 		"Money",

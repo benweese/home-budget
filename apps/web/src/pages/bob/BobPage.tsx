@@ -8,6 +8,8 @@ import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { BobSuggestion, DataSource } from "../../data/data-source.ts";
 import { answerLines } from "./bob-lines.ts";
+import type { ProposalState } from "./bob-proposals.ts";
+import { ProposalCard } from "./ProposalCard.tsx";
 import {
 	createBobController,
 	type BobController,
@@ -37,7 +39,22 @@ export interface BobUi {
 	readonly onSubmit: () => void;
 	readonly onChip: (chip: BobSuggestion) => void;
 	readonly onRetry: () => void;
+	/** What Bob suggested that writes, by turn (see `bob-proposals.ts`), and what the card's buttons do. */
+	readonly proposals: ReadonlyMap<number, ProposalState>;
+	readonly onPick: (turnId: number, choiceId: string) => void;
+	readonly onConfirm: (turnId: number) => void;
+	readonly onCancel: (turnId: number) => void;
+	readonly onUndo: (turnId: number) => void;
 }
+
+/** A suggestion whose turn has no state yet is shown as just arrived. */
+const FRESH: ProposalState = {
+	picked: undefined,
+	working: undefined,
+	outcome: undefined,
+	undone: undefined,
+	unreachable: false,
+};
 
 /** One speaker's words. "You asked" and "Bob" are written, never only a colour or a side. */
 function Message({
@@ -69,14 +86,37 @@ function Words({ text }: { text: string }) {
 	);
 }
 
-function TurnItem({ turn }: { turn: Turn }) {
+function TurnItem({ turn, ui }: { turn: Turn; ui: BobUi }) {
+	const { answer } = turn;
 	return (
 		<li class="bob-turn">
 			<Message who="you">
 				<p class="bob-question">{turn.question}</p>
 			</Message>
 			<Message who="bob" kind={turn.answer.kind}>
-				<Words text={turn.answer.text} />
+				<Words text={answer.text} />
+				{answer.kind === "proposal" && (
+					<ProposalCard
+						turnId={turn.id}
+						answer={answer}
+						state={ui.proposals.get(turn.id) ?? { ...FRESH, picked: answer.choices.length === 1 ? answer.choices[0]?.id : undefined }}
+						focus={ui.focus}
+						handlers={{
+							onPick: (id) => {
+								ui.onPick(turn.id, id);
+							},
+							onConfirm: () => {
+								ui.onConfirm(turn.id);
+							},
+							onCancel: () => {
+								ui.onCancel(turn.id);
+							},
+							onUndo: () => {
+								ui.onUndo(turn.id);
+							},
+						}}
+					/>
+				)}
 				{turn.back !== undefined && <p class="bob-back">{turn.back}</p>}
 			</Message>
 		</li>
@@ -204,7 +244,7 @@ function Conversation({ ui }: { ui: BobUi }) {
 				{ui.turns.length > 0 && (
 					<ol class="bob-turns">
 						{[...ui.turns].reverse().map((turn) => (
-							<TurnItem key={turn.id} turn={turn} />
+							<TurnItem key={turn.id} turn={turn} ui={ui} />
 						))}
 					</ol>
 				)}
@@ -264,6 +304,19 @@ export function BobBody({ ctrl }: { ctrl: BobController }) {
 				},
 				onRetry: () => {
 					void ctrl.retry();
+				},
+				proposals: ctrl.proposals.states.value,
+				onPick: (turnId, id) => {
+					ctrl.proposals.pick(turnId, id);
+				},
+				onConfirm: (turnId) => {
+					void ctrl.proposals.confirm(turnId);
+				},
+				onCancel: (turnId) => {
+					void ctrl.proposals.cancel(turnId);
+				},
+				onUndo: (turnId) => {
+					void ctrl.proposals.undo(turnId);
 				},
 			}}
 		/>

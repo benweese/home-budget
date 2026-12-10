@@ -14,6 +14,12 @@
  */
 
 import {
+	BOB_PROPOSAL_CANCELLED_WORDS,
+	BOB_PROPOSAL_CHANNEL_WORDS,
+	BOB_PROPOSAL_DONE_ELSEWHERE_WORDS,
+	BOB_PROPOSAL_EXPIRED_WORDS,
+	BOB_PROPOSAL_GONE_WORDS,
+	BOB_PROPOSAL_NOT_YOURS_WORDS,
 	BOB_PROPOSAL_MINUTES,
 	BOB_UNDO_CHARGE_WORDS,
 	BOB_UNDO_LABEL,
@@ -43,16 +49,6 @@ import * as t from "../db/schema.ts";
 export const PROPOSALS_PER_DAY = 20;
 export const PROPOSAL_LIMIT_WORDS =
 	"I've suggested a lot of changes today, so I'm not making more until tomorrow. You can still make any of them on its page.";
-
-export const PROPOSAL_GONE_WORDS = "I don't have that suggestion any more. Ask me again.";
-export const PROPOSAL_EXPIRED_WORDS =
-	"That suggestion has run out of time (it lasts 15 minutes). Ask me again.";
-export const PROPOSAL_CANCELLED_WORDS = "That was cancelled, so nothing was saved.";
-export const PROPOSAL_NOT_YOURS_WORDS =
-	"That suggestion was made for someone else, so only they can confirm it.";
-export const PROPOSAL_CHANNEL_WORDS =
-	"That suggestion was made somewhere else. Confirm it where I showed it, or ask me again here.";
-export const PROPOSAL_DONE_ELSEWHERE_WORDS = "That was already decided, so nothing more was saved.";
 
 /** An unguessable id: `bp_` and 22 URL-safe characters (128 random bits). */
 export function newProposalId(): string {
@@ -131,8 +127,8 @@ const find = (db: Db, id: string): Promise<Row | undefined> =>
 
 /** Who may act on a row, and from where: undefined when fine, else the words. */
 function whoProblem(row: Row, who: Viewer, channel: BobChannel): BobProposalResult | undefined {
-	if (row.askerId !== who.id) return refuse("not-yours", PROPOSAL_NOT_YOURS_WORDS);
-	if (row.channel !== channel) return refuse("refused", PROPOSAL_CHANNEL_WORDS);
+	if (row.askerId !== who.id) return refuse("not-yours", BOB_PROPOSAL_NOT_YOURS_WORDS);
+	if (row.channel !== channel) return refuse("refused", BOB_PROPOSAL_CHANNEL_WORDS);
 	return undefined;
 }
 
@@ -154,9 +150,9 @@ async function expire(db: Db, id: string, at: string): Promise<void> {
 
 /** What a repeat or a late press of a decided row says. */
 function decidedWords(row: Row): BobProposalResult {
-	if (row.status === "done") return storedResult(row) ?? refuse("refused", PROPOSAL_DONE_ELSEWHERE_WORDS);
-	if (row.status === "cancelled") return refuse("cancelled", PROPOSAL_CANCELLED_WORDS);
-	return refuse("expired", PROPOSAL_EXPIRED_WORDS);
+	if (row.status === "done") return storedResult(row) ?? refuse("refused", BOB_PROPOSAL_DONE_ELSEWHERE_WORDS);
+	if (row.status === "cancelled") return refuse("cancelled", BOB_PROPOSAL_CANCELLED_WORDS);
+	return refuse("expired", BOB_PROPOSAL_EXPIRED_WORDS);
 }
 
 /** The write itself, through the app's own validated path. Throws only for what throws everywhere (a database fault). */
@@ -238,7 +234,7 @@ export async function confirmProposal(
 	id: string,
 ): Promise<BobProposalResult> {
 	const row = await find(db, id);
-	if (row === undefined) return refuse("gone", PROPOSAL_GONE_WORDS);
+	if (row === undefined) return refuse("gone", BOB_PROPOSAL_GONE_WORDS);
 	const problem = whoProblem(row, who, channel);
 	if (problem !== undefined) return problem;
 	const at = clock.now.toISOString();
@@ -251,9 +247,9 @@ export async function confirmProposal(
 			await expire(db, id, at);
 			const now = await find(db, id);
 			return now === undefined
-				? refuse("gone", PROPOSAL_GONE_WORDS)
+				? refuse("gone", BOB_PROPOSAL_GONE_WORDS)
 				: now.status === "open"
-					? refuse("refused", PROPOSAL_DONE_ELSEWHERE_WORDS)
+					? refuse("refused", BOB_PROPOSAL_DONE_ELSEWHERE_WORDS)
 					: decidedWords(now);
 		}
 		// A choice taken: its other choices are off.
@@ -267,7 +263,7 @@ export async function confirmProposal(
 	} else return decidedWords(row);
 
 	const parsed = bobProposalPayloadSchema.safeParse(JSON.parse(row.payload));
-	if (!parsed.success) return refuse("refused", PROPOSAL_GONE_WORDS);
+	if (!parsed.success) return refuse("refused", BOB_PROPOSAL_GONE_WORDS);
 	const payload = parsed.data;
 	const before = payload.kind === "plan" ? await loadAllPlans(db) : [];
 	const done = await write(db, clock, who, channel, row, payload);
@@ -293,7 +289,7 @@ export async function cancelProposal(
 	id: string,
 ): Promise<BobProposalResult> {
 	const row = await find(db, id);
-	if (row === undefined) return refuse("gone", PROPOSAL_GONE_WORDS);
+	if (row === undefined) return refuse("gone", BOB_PROPOSAL_GONE_WORDS);
 	const problem = whoProblem(row, who, channel);
 	if (problem !== undefined) return problem;
 	const at = clock.now.toISOString();
@@ -302,5 +298,5 @@ export async function cancelProposal(
 	);
 	const now = await find(db, id);
 	if (now?.status === "done") return decidedWords(now);
-	return refuse("cancelled", PROPOSAL_CANCELLED_WORDS);
+	return refuse("cancelled", BOB_PROPOSAL_CANCELLED_WORDS);
 }

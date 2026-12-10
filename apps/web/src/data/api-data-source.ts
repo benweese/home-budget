@@ -25,6 +25,7 @@ import {
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
 	bobAnswerSchema,
+	bobProposalResultSchema,
 	cardEndResultSchema,
 	cardRemoveResultSchema,
 	cardSaveResultSchema,
@@ -118,6 +119,7 @@ import type {
 	SettingRemoveResult,
 	SettingSaveBody,
 	SettingSaveResult,
+	BobProposalResult,
 } from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
 import type {
@@ -851,6 +853,22 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 
 		askBob: (question: string): Promise<BobAnswer> =>
 			call(async () => parsed(await sendJson(`${base}/api/bob`, { question }), bobAnswerSchema)),
+
+		// A press on what Bob proposed: only the id goes (the Worker holds the rest), and every outcome is an answer.
+		bobProposalConfirm: (id: string): Promise<BobProposalResult> =>
+			call(async () =>
+				parsed(
+					await sendWithLogin(`${base}/api/bob/proposals/${encodeURIComponent(id)}/confirm`, { method: "POST" }),
+					bobProposalResultSchema,
+				),
+			),
+		bobProposalCancel: (id: string): Promise<BobProposalResult> =>
+			call(async () =>
+				parsed(
+					await sendWithLogin(`${base}/api/bob/proposals/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+					bobProposalResultSchema,
+				),
+			),
 
 		// The Settings editor's routes, by path (the key is URL-encoded by hand). The body is exactly the strict schema's fields.
 		settingsSnapshot: (): Promise<SettingsSnapshot> =>

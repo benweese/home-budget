@@ -308,6 +308,13 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const notes = new Map<string, string>();
 	const seen = new Map<string, AddEntryResult>();
 	const seenCharges = new Map<string, AddChargeResult>();
+	/** The entry a charge made, by the request id that made it (so Bob can offer its Undo). */
+	const chargeEntryIds = new Map<string, string>();
+	let built: MockDataSource | undefined;
+	const liveMock = (): MockDataSource => {
+		if (built === undefined) throw new Error("the mock data source is not built yet");
+		return built;
+	};
 	const seenMoves = new Map<string, MoveResult>();
 	const seenUndos = new Map<string, UndoResult>();
 	/** Entries taken back (Undo archives, never deletes): gone from the next read, whoever wrote them. */
@@ -654,7 +661,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 
 	const recurring = createMockRecurring(role, options.recurring, () => (broken ? unreachable() : undefined));
 
-	return {
+	const mock: MockDataSource = {
 		scenario,
 		suggestedCheck:
 			scenario === undefined
@@ -838,7 +845,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			if (first !== undefined) return Promise.resolve(first);
 			const result = dashboardAddCharge(readDashboard(), spend, clock);
 			if (result.kind === "write") {
-				record(result.plan);
+				chargeEntryIds.set(requestId, record(result.plan));
 				seenCharges.set(requestId, result);
 			}
 			return Promise.resolve(result);
@@ -1018,6 +1025,17 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			dashboard: readDashboard,
 			recurring: () => recurring.recurringSnapshot(),
 			fail: () => (broken ? unreachable() : undefined),
+			writes: {
+				plans: () => liveMock().plansSnapshot(),
+				writePlan: (requestId, proposal) => liveMock().writePlan(requestId, proposal),
+				addCharge: async (request, requestId) => {
+					const answer = await liveMock().addCharge({ ...request, requestId });
+					return answer.kind === "write"
+						? { ok: true, message: answer.message, entryId: chargeEntryIds.get(requestId) ?? "" }
+						: { ok: false, message: answer.problems.join(" ") };
+				},
+				undoEntry: (entryId, requestId) => liveMock().undo(entryId, requestId),
+			},
 		}),
 		...createMockSettings(
 			role,
@@ -1048,4 +1066,6 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		reconcileWrites: () => reconcileWrites,
 		ledgerAudit: () => audit,
 	};
+	built = mock;
+	return mock;
 }

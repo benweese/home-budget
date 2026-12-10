@@ -100,6 +100,7 @@ import type {
 	SimplefinConnectResult,
 	SimplefinDisconnectResult,
 	SimplefinStatus,
+	BobProposalResult,
 } from "@home-budget/core/wire";
 
 export type Role = "admin" | "member";
@@ -584,6 +585,15 @@ export interface DataSource {
 	 * {@link DataSourceError} only when Bob can't be reached or the reply isn't a `BobAnswer`.
 	 */
 	askBob(question: string): Promise<BobAnswer>;
+	/**
+	 * Confirms something Bob proposed (an `askBob` answer of kind `proposal`) by the id of the choice taken. Only the id is sent:
+	 * the server holds what was proposed and writes it through the app's own checks, so no figure can change on the way. Every
+	 * outcome is an answer (saved, refused, expired, cancelled, not yours, gone), not an error; a `saved` may carry an Undo, itself
+	 * confirmed with this same call. Rejects with {@link DataSourceError} only when the server can't be reached.
+	 */
+	bobProposalConfirm(id: string): Promise<BobProposalResult>;
+	/** Cancels what Bob proposed (all of its choices): nothing is saved. */
+	bobProposalCancel(id: string): Promise<BobProposalResult>;
 	/**
 	 * Everything the Savings plans page reads (both roles): the viewer's own plans and everyone's shared ones in full, the other
 	 * person's private plans as the amount set aside and nothing else, and what the household can carry (core's `PlansSnapshot`).
