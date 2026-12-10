@@ -956,7 +956,8 @@ export function dashboardAddCharge(
 ): AddChargeResult {
 	const { amountCents, note, date, envelopeId } = request;
 	const result = partnerAdd(
-		snapshot,
+		// The amount is the charge as typed: no sales tax is added to it here (MR-114, MR-182).
+		{ ...snapshot, salesTaxBp: 0 },
 		{ amountCents, note, date, ...(envelopeId === undefined ? {} : { envelopeId }) },
 		now,
 	);

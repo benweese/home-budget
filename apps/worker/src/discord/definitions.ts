@@ -25,6 +25,10 @@ export const MAX_QUESTION_CHARS = 500;
  */
 export const MAX_SPEND_DOLLARS = 10_000_000;
 
+/** The two choices of `/spend`'s `tax` option: add the household's sales tax (the default), or none (groceries, for example). */
+export const SPEND_TAX_APPLY = "apply";
+export const SPEND_TAX_NONE = "none";
+
 /** The longest envelope name or tag `/spend` takes (the Envelopes page's own longest name). */
 export const MAX_ENVELOPE_WORDS = 60;
 
@@ -38,6 +42,8 @@ export interface CommandOptionDefinition {
 	readonly max_length?: number;
 	readonly min_value?: number;
 	readonly max_value?: number;
+	/** A fixed list the person picks from (Discord shows it as a menu); the value is what the handler receives. */
+	readonly choices?: readonly { readonly name: string; readonly value: string }[];
 }
 
 export interface CommandDefinition {
@@ -102,9 +108,19 @@ export const COMMAND_ENTRIES: readonly CommandEntry[] = [
 					min_length: 1,
 					max_length: MAX_ENVELOPE_WORDS,
 				},
+				{
+					type: STRING_OPTION,
+					name: "tax",
+					description: "Add the household's sales tax? The usual is yes; pick no for groceries",
+					required: false,
+					choices: [
+						{ name: "Add sales tax (the usual)", value: SPEND_TAX_APPLY },
+						{ name: "No sales tax on this", value: SPEND_TAX_NONE },
+					],
+				},
 			],
 		},
-		help: "/spend amount [envelope]: can we spend this? Yes, No or Ask, with the reason. It only checks; it never adds anything.",
+		help: "/spend amount [envelope] [tax]: can we spend this? Yes, No or Ask, with the reason. The household's sales tax is added unless you pick no tax. It only checks; it never adds anything.",
 	},
 	{
 		definition: {

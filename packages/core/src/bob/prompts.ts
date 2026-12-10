@@ -163,7 +163,7 @@ function amountCents(value: unknown): number | undefined {
 }
 
 function spendCall(args: Record<string, unknown>): BobToolCall | undefined {
-	if (!hasOnly(args, ["amount", "envelope", "date"])) return undefined;
+	if (!hasOnly(args, ["amount", "envelope", "date", "tax"])) return undefined;
 	const cents = amountCents(args["amount"]);
 	if (cents === undefined) return undefined;
 	const envelope = args["envelope"];
@@ -178,11 +178,14 @@ function spendCall(args: Record<string, unknown>): BobToolCall | undefined {
 			return undefined;
 		}
 	}
+	const tax = args["tax"];
+	if (tax !== undefined && tax !== "none") return undefined;
 	return {
 		tool: "can_i_spend",
 		amountCents: cents,
 		...(typeof envelope === "string" ? { envelope: envelope.trim() } : {}),
 		...(typeof date === "string" ? { date } : {}),
+		...(tax === "none" ? { tax } : {}),
 	};
 }
 

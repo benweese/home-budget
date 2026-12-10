@@ -24,14 +24,25 @@ through. Expect the answers' wording, the button names and the messages to chang
 
 Fill in the form and press **Check**. Check saves nothing.
 
-| Field               | What to put                                                                                        |
-| ------------------- | -------------------------------------------------------------------------------------------------- |
-| **Amount**          | Dollars and cents, like 12.50.                                                                     |
-| **What is it?**     | A few words, so you know what it was later. Add it needs this.                                     |
-| **When?**           | **Today**, or **Pick a day** for another one. A picked day can be up to 28 days back or 120 ahead. |
-| **Which envelope?** | The envelope it comes out of, or none.                                                             |
+| Field                    | What to put                                                                                        |
+| ------------------------ | -------------------------------------------------------------------------------------------------- |
+| **Amount**               | Dollars and cents, like 12.50.                                                                     |
+| **What is it?**          | A few words, so you know what it was later. Add it needs this.                                     |
+| **When?**                | **Today**, or **Pick a day** for another one. A picked day can be up to 28 days back or 120 ahead. |
+| **Which envelope?**      | The envelope it comes out of, or none.                                                             |
+| **No sales tax on this** | A box, unticked. Tick it for something with no sales tax, groceries for example.                   |
 
 If something can't be checked, "Can't check that yet" says what, in words, and focus moves to the field to fix.
+
+### Sales tax
+
+The household's local sales tax rate is a Setting (**Sales tax rate**, in Money; if it has no value the app uses its own default). The
+amount you type is the price: the check runs on the price **plus the tax**, and Add it writes that total. The answer starts with the
+three numbers, **Price**, **Sales tax (rate)** and **Total**. Tick **No sales tax on this** and the tax is **None** and the total is
+the price. The box starts unticked every time, so the tax is on unless you say otherwise; the app never guesses that something is
+groceries. A rate of 0 hides the box and the three numbers, and the page works as it did before. The tax is worked out once per
+purchase and rounded to the nearest cent, half a cent up ([MR-182](money-rules.md)). The Lynx Ledger's and the dashboard's add forms
+take the amount as typed: they are for a charge that already has its tax in it.
 
 ## The answers
 

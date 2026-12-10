@@ -306,6 +306,17 @@ export {
 	type SpendAnswer,
 } from "./spend.ts";
 export {
+	DEFAULT_SALES_TAX_BP,
+	MAX_SALES_TAX_BP,
+	MAX_TAXED_PRICE_CENTS,
+	priceWithTax,
+	salesTaxCents,
+	salesTaxLine,
+	salesTaxRateFrom,
+	salesTaxRateText,
+	type PriceBreakdown,
+} from "./sales-tax.ts";
+export {
 	aliasRowProblems,
 	cardLast4,
 	debitMerchant,

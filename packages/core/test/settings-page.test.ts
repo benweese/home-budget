@@ -285,6 +285,7 @@ describe("the page's words", () => {
 			"family_loan_owed",
 			"family_lender_name",
 			"add_sanity_cap",
+			"sales_tax_rate_bp",
 		]);
 	});
 
@@ -389,6 +390,39 @@ describe("the value checks", () => {
 	it("the spending limit has to be more than zero", () => {
 		expect(error("add_sanity_cap", "0")).toContain("more than $0.00");
 		expect(stored("add_sanity_cap", "0.01")).toBe("1");
+	});
+
+	it("the sales tax rate: a percent becomes whole basis points, never a float", () => {
+		expect(stored("sales_tax_rate_bp", "7.25")).toBe("725");
+		expect(stored("sales_tax_rate_bp", "7.25%")).toBe("725");
+		expect(stored("sales_tax_rate_bp", "7")).toBe("700");
+		expect(stored("sales_tax_rate_bp", "7.5")).toBe("750");
+		expect(stored("sales_tax_rate_bp", "0")).toBe("0");
+		expect(stored("sales_tax_rate_bp", "0.05")).toBe("5");
+		expect(stored("sales_tax_rate_bp", "25")).toBe("2500");
+		expect(error("sales_tax_rate_bp", "25.01")).toContain("too high");
+		expect(error("sales_tax_rate_bp", "26")).toContain("too high");
+		expect(error("sales_tax_rate_bp", "7.255")).toContain("at most two decimals");
+		expect(error("sales_tax_rate_bp", "-1")).toContain("at most two decimals");
+		expect(error("sales_tax_rate_bp", "seven")).toContain("at most two decimals");
+		expect(error("sales_tax_rate_bp", "725")).toContain("at most two decimals");
+		expect(error("sales_tax_rate_bp", "7.25.5")).toContain("at most two decimals");
+		expect(error("sales_tax_rate_bp", "7.")).toContain("at most two decimals");
+	});
+
+	it("the sales tax rate reads back as a percent, and can be turned off", () => {
+		const spec = settingSpec("sales_tax_rate_bp");
+		if (spec === undefined) throw new Error("no spec");
+		expect(spec.required).toBe(false);
+		expect(spec.fallback).toBe("The checks use 7.25%.");
+		expect(settingValueText(spec, "725")).toBe("7.25%");
+		expect(settingValueText(spec, "700")).toBe("7%");
+		expect(settingValueText(spec, "")).toBe("Turned off");
+		expect(settingValueText(spec, "2501")).toContain("Can't be read");
+		expect(settingValueText(spec, "x")).toContain("Can't be read");
+		expect(settingInputText(spec, "725")).toBe("7.25");
+		expect(settingInputText(spec, "700")).toBe("7");
+		expect(settingInputText(spec, "9999999")).toBe("");
 	});
 
 	it("a blank is refused for every type, in the words that fit", () => {

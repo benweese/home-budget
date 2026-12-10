@@ -46,6 +46,7 @@ import type {
 	SaveNoteResult,
 } from "./partner.ts";
 import { SMS_LINK_START } from "./partner.ts";
+import { MAX_SALES_TAX_BP, type PriceBreakdown } from "./sales-tax.ts";
 import { RECONCILE_ACTIONS, RECONCILE_ITEM_KINDS, type ReconcileAction } from "./reconcile-items.ts";
 import type { ReconcilePageEntry, ReconcileSnapshot } from "./reconcile-page.ts";
 import type { LedgerEntryFacts, LedgerSnapshot } from "./ledger.ts";
@@ -79,6 +80,9 @@ export const isoDateSchema: z.ZodType<IsoDate> = z
 
 /** Whole cents: a safe integer. */
 export const centsSchema: z.ZodType<number> = z.number().int();
+
+/** A sales tax rate in basis points (MR-182): a whole number from 0 up to the biggest rate the Settings take. */
+export const salesTaxBpSchema: z.ZodType<number> = z.number().int().min(0).max(MAX_SALES_TAX_BP);
 
 /**
  * The most any one request may carry, either way: $10,000,000.00. Far above any real purchase and far below the point
@@ -240,6 +244,7 @@ const partnerFields = {
 	timeZone: text,
 	cushionCents: centsSchema,
 	sanityCapCents: opt(centsSchema),
+	salesTaxBp: opt(salesTaxBpSchema),
 	adminSmsLink: opt(z.string().regex(SMS_LINK_START)),
 	tagVocabulary,
 	added: opt(
@@ -395,6 +400,8 @@ const spendFields = {
 	/** Checked as a real day inside "Pick a day" by core, so the words a person sees come from core. */
 	date: z.string().max(32),
 	envelopeId: opt(id),
+	/** "No sales tax on this" (MR-182): left out, the household's tax is added to the price. */
+	noTax: opt(z.boolean()),
 };
 
 /** Add it: Partner's `PartnerAddRequest` plus the request id. Unknown fields are refused (no owner from the body). */
@@ -457,10 +464,20 @@ const newEntry: z.ZodType<NewEntry> = z.object({
 	parts: z.array(envelopePart),
 });
 
+/** The price, its sales tax and the total (MR-182). */
+const priceBreakdown: z.ZodType<PriceBreakdown> = z.object({
+	kind: z.enum(["taxed", "exempt", "none"]),
+	priceCents: centsSchema,
+	taxCents: centsSchema,
+	totalCents: centsSchema,
+	rateBp: salesTaxBpSchema,
+});
+
 const addPlan: z.ZodType<AddPlan> = z.object({
 	entry: newEntry,
 	move: opt(envelopeMove),
 	summary: text,
+	price: priceBreakdown,
 });
 
 const pullOffer: z.ZodType<PullOffer> = z.object({
@@ -505,6 +522,7 @@ const checkAnswer: z.ZodType<PartnerCheckAnswer> = z.object({
 	icon: z.enum(["check", "alert", "cross", "question"]),
 	reason: text,
 	stale: z.boolean(),
+	price: priceBreakdown,
 	pulls: z.array(pullOffer),
 	declined: opt(declinedPull),
 	add: opt(addPlan),

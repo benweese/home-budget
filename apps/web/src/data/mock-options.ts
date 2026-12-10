@@ -62,6 +62,8 @@ export interface MockOptions {
 	readonly settings?: SettingsScenario;
 	/** Which envelopes the Envelopes page starts with (`?envelopes=list|empty`); none = the usual household. */
 	readonly envelopes?: EnvelopesScenario;
+	/** `?tax=off`: a household whose sales tax rate is 0, so the checks add no tax and the page has no "No sales tax" box (MR-182). */
+	readonly tax?: "off";
 	/** Which table the Money movements page starts with (`?movements=list|empty|problems`); none = the usual list. */
 	readonly movements?: MovementsScenario;
 }
@@ -132,5 +134,6 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(settings === undefined ? {} : { settings }),
 		...(envelopes === undefined ? {} : { envelopes }),
 		...(movements === undefined ? {} : { movements }),
+		...(params.get("tax") === "off" ? { tax: "off" as const } : {}),
 	};
 }

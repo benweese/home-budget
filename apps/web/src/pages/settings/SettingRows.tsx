@@ -45,7 +45,7 @@ function ValueField({ row, ui, id }: { row: SettingRowView; ui: ValuesUi; id: st
 		);
 	}
 	const mode =
-		row.type === "cents"
+		row.type === "cents" || row.type === "rate"
 			? "decimal"
 			: row.type === "count" || row.type === "hour" || row.type === "hours"
 				? "numeric"

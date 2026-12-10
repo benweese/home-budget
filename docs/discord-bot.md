@@ -5,7 +5,7 @@ these commands (see [What you can ask](#what-you-can-ask) for an example of each
 
 - `/bob question: …` asks Bob anything about the household budget, in plain words.
 - `/balance` says what checking has today, when the bank last updated, and the next payday.
-- `/spend amount: … [envelope: …]` answers "can we spend this?" the way the Can I spend this? page does.
+- `/spend amount: … [envelope: …] [tax: …]` answers "can we spend this?" the way the Can I spend this? page does, with the household's sales tax added unless you pick "No sales tax on this".
 - `/envelopes` shows what is left in each open envelope this week.
 - `/funds` shows what is in each fund and what savings owes checking.
 - `/help` lists what the bot can do (only commands that really exist).
@@ -52,6 +52,16 @@ Can we spend $5,000.00?
 **No.** Not right now. It would leave the account too low while the mortgage money is locked. Next payday is Fri, Dec 4.
 This only checks. Nothing was added.
 ```
+
+**Sales tax (MR-182).** The household's local sales tax is added to the amount before it is checked, so the reply has a line under the
+question with the three numbers (`$12.50 plus $0.91 sales tax (7.25%) is $13.41.`) and the answer is about the total. The optional
+`tax` choice is **Add sales tax (the usual)** or **No sales tax on this** (groceries, for example); left out it is the usual, and the
+reply then says `No sales tax on this, so it stays $12.50.` A household whose rate is 0 has no tax line at all. The `tax` choice is new
+with this change, so **run `npm run discord:register -w @home-budget/worker` again** (step 6 of [Set it up](#6-add-the-commands-to-your-server))
+or Discord won't offer it; until then `/spend` works as before, with the tax added.
+
+A plain typed question to `/bob` ("can I spend $12.50 on groceries, no tax?") is answered the same way, from the app's own spend check
+with no model and no cost (see [bob.md](bob.md#a-plain-can-i-spend-question-with-no-model)).
 
 The answer (Yes, No, Ask Gomez (the admin), Unknown, or Over the envelope) and its reason are the Can I spend this? page's own words
 for today, never worked out again here. The amount is dollars with at most two decimals (`12`, `12.5`, `12.50`, `1,000.50`);

@@ -157,6 +157,7 @@ export function partnerSnapshotOf(input: SnapshotInput, options: SnapshotOptions
 		timeZone: settings.timeZone,
 		cushionCents: settings.cushionCents,
 		...(settings.sanityCapCents === undefined ? {} : { sanityCapCents: settings.sanityCapCents }),
+		salesTaxBp: settings.salesTaxBp,
 		...(settings.adminSmsLink === undefined ? {} : { adminSmsLink: settings.adminSmsLink }),
 		freshness: pullFacts(input),
 		tagVocabulary: vocabularyFor(household, privacy, settings),

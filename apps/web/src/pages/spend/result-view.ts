@@ -9,6 +9,7 @@ import type {
 	AdminText,
 	AnswerIcon,
 	PartnerCheckAnswer,
+	PriceBreakdown,
 	PullOffer,
 } from "@home-budget/core";
 import type { Tone } from "../../components/AnswerCard.tsx";
@@ -24,6 +25,8 @@ export interface ResultView {
 	readonly icon: AnswerIcon;
 	readonly heading: string;
 	readonly reason: string;
+	/** The price, its sales tax and the total the answer is about (MR-182); `none` when the household adds no tax. */
+	readonly price: PriceBreakdown;
 	/** The offers to choose from (only while a pull is open). */
 	readonly offers: readonly PullOffer[];
 	/** What Add it writes; none while an offer waits for a choice. */
@@ -52,7 +55,7 @@ const toneOf = (answer: PartnerCheckAnswer): Tone => {
 };
 
 export function resultView(answer: PartnerCheckAnswer, choice: PullChoice): ResultView {
-	const shared = { addProblems: answer.addProblems, warnings: answer.warnings };
+	const shared = { addProblems: answer.addProblems, warnings: answer.warnings, price: answer.price };
 	const noOffers = choice.kind === "open" && answer.pulls.length === 0;
 	if (answer.answer === "pull" && answer.declined !== undefined && (choice.kind === "declined" || noOffers)) {
 		// "No thanks" (or nothing to pull from): cash flow already took the overage, so the answer is Yes.

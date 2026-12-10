@@ -21,7 +21,9 @@
 import {
 	answerChip,
 	answerQuestion,
+	answerSpendQuestion,
 	bobChipsFor,
+	bobRefusalFor,
 	BOB_EMPTY_QUESTION_WORDS,
 	BOB_NO_NUMBERS_WORDS,
 	BOB_QUESTION_MAX,
@@ -30,8 +32,8 @@ import {
 	dateInZone,
 	addDays,
 	instantInZone,
+	isPlainSpendQuestion,
 	momentInZone,
-	refusalFor,
 	type BobAnswer,
 	type BobAsker,
 	type BobAskInput,
@@ -60,7 +62,15 @@ import {
 	PER_ASKER_DAILY_LIMIT,
 	QUESTION_RESERVE_NEURONS,
 } from "./neurons.ts";
-import { nextUtcMidnight, reserveAsk, settleAsk, usageOn, type AskPlace } from "./usage.ts";
+import {
+	DIRECT_ASKS_PER_DAY,
+	nextUtcMidnight,
+	reserveAsk,
+	reserveDirectAsk,
+	settleAsk,
+	usageOn,
+	type AskPlace,
+} from "./usage.ts";
 
 /** What only tests change: a scripted model in place of Workers AI, and a shorter time limit. */
 export interface AskDeps {
@@ -70,6 +80,8 @@ export interface AskDeps {
 
 export const BOB_NO_MODEL_WORDS =
 	"I can only answer the suggested questions here right now. Pick one from the list.";
+export const BOB_DIRECT_LIMIT_WORDS =
+	"You've asked me a lot of Can I spend questions today, so I'm resting for you until midnight. The suggested questions still work.";
 export const BOB_ASKER_RESTING_WORDS =
 	"You've asked me a lot of typed questions today, so I'm resting for you until midnight. The suggested questions still work.";
 
@@ -187,7 +199,8 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 	const question = squash(input.question);
 	if (question === "") return { kind: "refused", text: BOB_EMPTY_QUESTION_WORDS };
 	if (question.length > BOB_QUESTION_MAX) return { kind: "refused", text: BOB_QUESTION_TOO_LONG_WORDS };
-	const refusal = refusalFor(question);
+	// A plain spend question may say "no tax"; every other question that talks tax is refused, as before.
+	const refusal = bobRefusalFor(question);
 	if (refusal !== undefined) return refusal;
 
 	const db = createDb(env.DB);
@@ -200,6 +213,33 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 		const loader = await loaderFor(db, clock, asker);
 		const snapshots = await chipSnapshots(loader, bobToolSpec(chip.call.tool).need);
 		return answerChip(chip.id, snapshots, now, asker);
+	}
+
+	// A plain "Can I spend $12.50?" (with or without "no tax"): the app's own spend check, worded from the facts. No model, no
+	// neurons, and not one of the asker's typed-question places, so it works while Bob is resting or no model is bound. It does
+	// leave one counted line, so a loop of them can't run up the database (`reserveDirectAsk`).
+	if (isPlainSpendQuestion(question)) {
+		const placed = await reserveDirectAsk(db, {
+			day: clock.today,
+			at: now,
+			personKey: asker.id,
+			channel: input.channel,
+			limit: DIRECT_ASKS_PER_DAY,
+		});
+		if (!placed) {
+			return {
+				kind: "resting",
+				text: BOB_DIRECT_LIMIT_WORDS,
+				resetsAt: nextDayStart(now, clock.timeZone).toISOString(),
+			};
+		}
+		const direct = await answerSpendQuestion({
+			question,
+			asker,
+			snapshotFor: await loaderFor(db, clock, asker),
+			now,
+		});
+		if (direct !== undefined) return direct.answer;
 	}
 
 	const model = deps.model ?? modelFrom(env, deps.timeoutMs);

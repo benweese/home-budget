@@ -218,7 +218,7 @@ describe("Add it", () => {
 		await ctrl.add();
 		expect(ctrl.notice.value).toEqual({
 			kind: "added",
-			text: 'Added $40.00 for "shoes" on Thu, Dec 3.',
+			text: 'Added $42.90 ($40.00 plus $2.90 sales tax) for "shoes" on Thu, Dec 3.',
 			undoEntryId: "new-1",
 		});
 		expect(ctrl.noticeSeq.value).toBe(1);
@@ -530,7 +530,7 @@ describe("after a write or a changed answer", () => {
 		expect(mock.writes()).toHaveLength(1);
 		const notice = ctrl.notice.value;
 		expect(notice?.kind === "added" ? notice.text : "").toBe(
-			'Added $40.00 for "shoes" on Thu, Dec 3. The numbers below may be out of date: reload the page.',
+			'Added $42.90 ($40.00 plus $2.90 sales tax) for "shoes" on Thu, Dec 3. The numbers below may be out of date: reload the page.',
 		);
 	});
 
@@ -656,7 +656,10 @@ describe("Recently added and Undo", () => {
 		fill(ctrl, "15", "socks");
 		ctrl.check();
 		await ctrl.add();
-		expect(ctrl.notice.value).toEqual({ kind: "added", text: 'Added $15.00 for "socks" on Thu, Dec 3.' });
+		expect(ctrl.notice.value).toEqual({
+			kind: "added",
+			text: 'Added $16.09 ($15.00 plus $1.09 sales tax) for "socks" on Thu, Dec 3.',
+		});
 	});
 
 	it("an Undo that can't reach the server says nothing was undone, and the press can be tried again", async () => {

@@ -29,7 +29,8 @@ const count = async (table: string, where = "1 = 1"): Promise<number> =>
 
 let counter = 0;
 const requestId = (): string => `request-${String((counter += 1)).padStart(4, "0")}`;
-const shoes = { amountCents: 4_000, note: "shoes", date: "2026-12-03" };
+// $30.00: with the default sales tax each Add it takes $32.18 (MR-182), and the Shopping envelope has to last the whole file.
+const shoes = { amountCents: 3_000, note: "shoes", date: "2026-12-03" };
 
 describe("POST /api/entries: Add it", () => {
 	test("writes the entry, its envelope part and an audit line, owned by the session person", async () => {
@@ -44,12 +45,12 @@ describe("POST /api/entries: Add it", () => {
 		const body = await res.json();
 		expect(body).toMatchObject({
 			kind: "write",
-			message: 'Added $40.00 for "shoes" on Thu, Dec 3 to Shopping.',
+			message: 'Added $32.18 ($30.00 plus $2.18 sales tax) for "shoes" on Thu, Dec 3 to Shopping.',
 		});
 		const [row] = await all(`SELECT * FROM entries WHERE id = 'entry-${id}'`);
 		expect(row).toMatchObject({
 			date: "2026-12-03",
-			amount_cents: -4_000,
+			amount_cents: -3_218,
 			status: "charged",
 			source: "typed",
 			confirmed: 0,
@@ -60,7 +61,7 @@ describe("POST /api/entries: Add it", () => {
 		});
 		expect(
 			await all(`SELECT envelope_id, cents, position FROM entry_parts WHERE entry_id = 'entry-${id}'`),
-		).toEqual([{ envelope_id: "shopping", cents: 4_000, position: 0 }]);
+		).toEqual([{ envelope_id: "shopping", cents: 3_218, position: 0 }]);
 		const [audit] = await all(`SELECT * FROM audit_log WHERE record_id = 'entry-${id}'`);
 		expect(audit).toMatchObject({
 			actor_kind: "person",
@@ -68,6 +69,23 @@ describe("POST /api/entries: Add it", () => {
 			action: "create",
 			table_name: "entries",
 		});
+	});
+
+	test("noTax writes the price as typed, and says so (MR-182)", async () => {
+		const id = requestId();
+		const res = await post("/api/entries", "morticia", {
+			kind: "add",
+			...shoes,
+			noTax: true,
+			requestId: id,
+		});
+		expect(await res.json()).toMatchObject({
+			kind: "write",
+			message: 'Added $30.00 (no sales tax) for "shoes" on Thu, Dec 3.',
+		});
+		expect(await all(`SELECT amount_cents FROM entries WHERE id = 'entry-${id}'`)).toEqual([
+			{ amount_cents: -3_000 },
+		]);
 	});
 
 	test("the Admin may add too; the owner is still the person at the keyboard", async () => {
@@ -707,7 +725,7 @@ describe("a write is all or nothing", () => {
 		if (result.kind !== "write") return;
 		const plan = {
 			...result.plan,
-			entry: { ...result.plan.entry, parts: [{ envelopeId: "no-such-envelope", cents: 4_000 }] },
+			entry: { ...result.plan.entry, parts: [{ envelopeId: "no-such-envelope", cents: 3_218 }] },
 		};
 		const before = [await count("entries"), await count("entry_parts"), await count("audit_log")];
 		await expect(

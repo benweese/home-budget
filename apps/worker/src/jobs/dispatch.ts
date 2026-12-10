@@ -40,6 +40,7 @@ import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import {
 	RECONCILE_MODES,
+	salesTaxBpOn,
 	SETTING_KEYS,
 	settingOn,
 	type ReconcileMode,
@@ -245,6 +246,8 @@ export async function runDueJobs(
 	const onBad = (key: string): void => void bad.add(key);
 	const mode = modeOrOff(rows, today, onBad);
 	const schedule = jobScheduleFrom(rows, today, onBad);
+	// The sales tax rate isn't a job's setting, but a value the checks can't read is the same kind of news: said once a day.
+	if (salesTaxBpOn(rows, today).bad === true) onBad(SETTING_KEYS.salesTaxRate);
 	const here = momentInZone(now, timeZone);
 	const lastRuns = await loadLastRuns(db, slotKey(here.date, here.hour));
 	const due = dueJobs({ now, timeZone, schedule, mode, lastRuns });

@@ -25,6 +25,7 @@ import { addDays, daysBetween, isIsoDate, type IsoDate } from "./dates.ts";
 import { formatDay, formatMoney, formatTime, parseAmountText } from "./format.ts";
 import { DEFAULT_JOB_SCHEDULE, jobScheduleProblems, MAX_PULLS_PER_DAY } from "./job-dispatch.ts";
 import { smsLinkFor } from "./partner.ts";
+import { DEFAULT_SALES_TAX_BP, MAX_SALES_TAX_BP, salesTaxRateText } from "./sales-tax.ts";
 import { DEFAULT_ROLL_CAP_DAYS } from "./roll.ts";
 import { parseTagAliases } from "./tags.ts";
 
@@ -45,6 +46,7 @@ export const SEALED_SETTING_KEYS: readonly string[] = ["simplefin_access"];
 
 export type SettingType =
 	| "cents"
+	| "rate"
 	| "count"
 	| "choice"
 	| "person"
@@ -195,6 +197,17 @@ export const SETTING_SPECS: readonly SettingSpec[] = [
 		fieldLabel: "Limit in dollars",
 		fieldHint: "More than zero. A purchase at or above it is refused.",
 		fallback: "Add it has no spending limit.",
+	}),
+	spec({
+		key: "sales_tax_rate_bp",
+		label: "Sales tax rate",
+		group: "money",
+		type: "rate",
+		required: false,
+		help: 'The household\'s local combined sales tax rate. The Can I spend this? check, Bob and the Discord /spend add it to a price before checking it, and each check can say "No sales tax on this" (groceries, for example). Stored in whole hundredths of a percent, so the money stays whole cents.',
+		fieldLabel: "Rate in percent",
+		fieldHint: `A percent with up to two decimals, like ${salesTaxRateText(DEFAULT_SALES_TAX_BP).replace("%", "")} or 0 for no tax. At most ${salesTaxRateText(MAX_SALES_TAX_BP).replace("%", "")}.`,
+		fallback: `The checks use ${salesTaxRateText(DEFAULT_SALES_TAX_BP)}.`,
 	}),
 	spec({
 		key: "reconcile_mode",
@@ -558,6 +571,11 @@ export function settingValueText(
 				? formatMoney(Number(stored))
 				: unreadable;
 		}
+		case "rate": {
+			return /^\d{1,5}$/.test(stored) && Number(stored) <= MAX_SALES_TAX_BP
+				? salesTaxRateText(Number(stored))
+				: unreadable;
+		}
 		case "count": {
 			return /^\d+$/.test(stored) ? `${stored} business ${stored === "1" ? "day" : "days"}` : unreadable;
 		}
@@ -595,6 +613,10 @@ export function settingInputText(s: SettingSpec, stored: string): string {
 	switch (s.type) {
 		case "cents":
 			return /^\d+$/.test(stored) && Number.isSafeInteger(Number(stored)) ? dollarsText(Number(stored)) : "";
+		case "rate":
+			return /^\d{1,5}$/.test(stored) && Number(stored) <= MAX_SALES_TAX_BP
+				? salesTaxRateText(Number(stored)).replace("%", "")
+				: "";
 		case "hours": {
 			const hours = storedHours(stored);
 			return hours === undefined ? "" : hours.join(", ");
@@ -890,6 +912,19 @@ export function settingValueCheck(
 				return bad("The limit has to be more than $0.00, or it would refuse every purchase.");
 			}
 			return good(String(amount.cents));
+		}
+		case "rate": {
+			// "7.25", "7.25%", "7": whole percents with up to two decimals, kept as whole hundredths of a percent.
+			const [whole = "", fraction, extra] = typed.replace(/\s?%$/, "").split(".");
+			const readable =
+				extra === undefined &&
+				/^\d{1,2}$/.test(whole) &&
+				(fraction === undefined || /^\d{1,2}$/.test(fraction));
+			if (!readable) return bad("Enter a percent like 7.25, with at most two decimals.");
+			const bp = Number(whole) * 100 + Number((fraction ?? "").padEnd(2, "0"));
+			if (bp > MAX_SALES_TAX_BP)
+				return bad(`That is too high: ${salesTaxRateText(MAX_SALES_TAX_BP)} at most.`);
+			return good(String(bp));
 		}
 		case "count": {
 			if (!/^\d{1,3}$/.test(typed))

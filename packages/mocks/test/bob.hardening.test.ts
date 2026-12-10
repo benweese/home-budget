@@ -401,9 +401,10 @@ describe("the model may not pick the envelope or the day for the question", () =
 			},
 		};
 	}
+	// "Hmm, " keeps the question off the no-model route, so these tests are about the model's pick (the route has its own tests).
 	const ask = (question: string, model: BobModel) =>
 		answerQuestion({
-			question,
+			question: `Hmm, ${question}`,
 			asker: morticia,
 			now: demoNow,
 			model,
@@ -435,7 +436,7 @@ describe("the model may not pick the envelope or the day for the question", () =
 	it("takes the name the asker sees for a private envelope of their own, by its id", async () => {
 		const gomezAsks = (question: string, model: BobModel) =>
 			answerQuestion({
-				question,
+				question: `Hmm, ${question}`,
 				asker: gomez,
 				now: demoNow,
 				model,

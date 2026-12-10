@@ -102,6 +102,8 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 	const when = signal<When>("today");
 	const day = signal("");
 	const envelopeId = signal("");
+	/** "No sales tax on this" (MR-182): off by default, so the tax is added until the person says otherwise. */
+	const noTax = signal(false);
 	const amountError = signal<string | undefined>(undefined);
 	const dayError = signal<string | undefined>(undefined);
 	/** The core's reasons a request can't be checked (a day out of range, the app's limit…). */
@@ -239,6 +241,9 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 			note: note.value,
 			date: picked,
 			...(envelopeId.value === "" ? {} : { envelopeId: envelopeId.value }),
+			// The box is only on the page when there is a rate to turn off, so a ticked box left over from before the rate
+			// changed to 0 is never sent.
+			...(noTax.value && data.home.salesTax.canExempt ? { noTax: true } : {}),
 		};
 		const result = partnerCheck(data.snapshot, request, source.now());
 		batch(() => {
@@ -260,6 +265,7 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 			note.value = "";
 			when.value = "today";
 			envelopeId.value = "";
+			noTax.value = false;
 			amountError.value = undefined;
 			dayError.value = undefined;
 			problems.value = [];
@@ -492,6 +498,7 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 		when,
 		day,
 		envelopeId,
+		noTax,
 		amountError,
 		dayError,
 		problems,
@@ -523,6 +530,9 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 		},
 		setEnvelope: (value: string) => {
 			edit(envelopeId, value);
+		},
+		setNoTax: (value: boolean) => {
+			edit(noTax, value);
 		},
 		setNoteDraft: (entryId: string, value: string) => {
 			noteDrafts.value = { ...noteDrafts.value, [entryId]: value };
@@ -570,3 +580,31 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 }
 
 export type SpendController = ReturnType<typeof createSpendController>;
+
+/** What the Check form reads and calls: a part of the controller, so `/gallery` can draw the form in any state without a data source. */
+export type CheckFormControls = Pick<
+	SpendController,
+	| "amount"
+	| "note"
+	| "when"
+	| "day"
+	| "envelopeId"
+	| "noTax"
+	| "amountError"
+	| "dayError"
+	| "problems"
+	| "invalid"
+	| "setAmount"
+	| "setNote"
+	| "setWhen"
+	| "setDay"
+	| "setEnvelope"
+	| "setNoTax"
+	| "check"
+>;
+
+/** What the answer reads and calls (the same reason). */
+export type ResultControls = Pick<
+	SpendController,
+	"adding" | "confirmingLog" | "acceptPull" | "declinePull" | "add" | "cancelLog"
+>;

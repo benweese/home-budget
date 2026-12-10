@@ -80,7 +80,8 @@ const BASE: PartnerSnapshot = {
 	},
 };
 
-function snapshotFor(which: GalleryEnvelopes): PartnerSnapshot {
+/** The made-up snapshot behind each state (the gallery's spend states check a purchase against it). */
+export function snapshotFor(which: GalleryEnvelopes): PartnerSnapshot {
 	const { ledger } = BASE;
 	switch (which) {
 		case "week":

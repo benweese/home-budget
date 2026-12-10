@@ -4,6 +4,7 @@
  */
 
 import {
+	DEFAULT_SALES_TAX_BP,
 	HOUSEHOLD,
 	withTagAliases,
 	type AvatarKey,
@@ -50,6 +51,8 @@ export const settings: {
 	readonly escrowCents: number;
 	readonly setAsideCents: number;
 	readonly familyLoanOwedCents: number;
+	/** The Can I spend this? sales tax rate in basis points (the optional `sales_tax_rate_bp` row): the app's own default, so the demo shows tax. */
+	readonly salesTaxBp: number;
 	/** Who the family loan is owed to: the optional `family_lender_name` Settings row (a made-up relative). */
 	readonly familyLenderName: string;
 	/** Words that make a note or transfer memo mortgage money (typos included). */
@@ -66,6 +69,7 @@ export const settings: {
 	escrowCents: 150_000,
 	setAsideCents: 72_500,
 	familyLoanOwedCents: 1_300_000,
+	salesTaxBp: DEFAULT_SALES_TAX_BP,
 	familyLenderName: "Uncle Fester",
 	mortgageWords: ["mortgage", "mortage"],
 	paycheckWords: ["payroll", "direct dep", "nightshade holdings"],

@@ -15,11 +15,13 @@ import {
 	formatMoment,
 	partnerCheck,
 	partnerHome,
+	salesTaxLine,
 	type EnvelopeCard,
 	type EnvelopeRowView,
 	type PartnerCheckAnswer,
 } from "@home-budget/core";
 import { ApiError } from "../api/errors.ts";
+import { SPEND_TAX_NONE } from "./definitions.ts";
 import { couldntFind, echo, listReply, money, parseDollars, plain } from "./format.ts";
 import { dashboardView, envelopesView, partnerView } from "./household.ts";
 import { pickEnvelope, type Choice } from "./pick.ts";
@@ -112,13 +114,17 @@ export const spend: Handler = guarded(async ({ env, now, options }) => {
 			note: "",
 			date: home.today,
 			...(chosen === undefined ? {} : { envelopeId: chosen.id }),
+			// "tax: none" (groceries, for example): the household's sales tax is added unless the person says there is none.
+			...(options.get("tax") === SPEND_TAX_NONE ? { noTax: true } : {}),
 		},
 		now,
 	);
 	if (!result.ok) return say(result.problems.join(" "), true);
+	const taxLine = salesTaxLine(result.price);
 	return say(
 		[
 			`Can we spend ${money(amount.cents)}${chosen === undefined ? "" : ` from ${plain(chosen.name)}`}?`,
+			...(taxLine === "" ? [] : [taxLine]),
 			verdictLine(result),
 			...(result.answer === "pull" ? [MOVE_IN_APP] : []),
 			CHECK_ONLY,

@@ -2,14 +2,15 @@ import type { PartnerHome } from "@home-budget/core";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
+import { CheckboxField } from "../../components/CheckboxField.tsx";
 import { ChoiceField } from "../../components/ChoiceField.tsx";
 import { DateField } from "../../components/DateField.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
 import { TextField } from "../../components/TextField.tsx";
-import type { SpendController } from "./spend-controller.ts";
+import type { CheckFormControls } from "./spend-controller.ts";
 
 /** "Can I spend this?": what, how much, which day, which envelope, then Check. */
-export function CheckForm({ ctrl, home }: { ctrl: SpendController; home: PartnerHome }) {
+export function CheckForm({ ctrl, home }: { ctrl: CheckFormControls; home: PartnerHome }) {
 	const picking = ctrl.when.value === "pick";
 	const problems = ctrl.problems.value;
 	// A Check that can't run puts focus on the field to fix (its error is in the field's description).
@@ -75,6 +76,14 @@ export function CheckForm({ ctrl, home }: { ctrl: SpendController; home: Partner
 				options={home.envelopeOptions}
 				onChange={ctrl.setEnvelope}
 			/>
+			{home.salesTax.canExempt && (
+				<CheckboxField
+					label="No sales tax on this (for example groceries)"
+					hint={`Otherwise ${home.salesTax.rateText} sales tax is added to the amount.`}
+					checked={ctrl.noTax.value}
+					onChange={ctrl.setNoTax}
+				/>
+			)}
 			<div role="status" class="spend-notice-box">
 				{problems.length > 0 && (
 					<Banner tone="bad" title="Can't check that yet">

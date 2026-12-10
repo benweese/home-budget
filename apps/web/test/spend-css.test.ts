@@ -161,6 +161,23 @@ describe("answer cards on Partner's page", () => {
 	});
 });
 
+describe("the price lines of a taxed answer (MR-182)", () => {
+	it("wrap and shrink instead of scrolling sideways: flex rows that wrap, no fixed widths", () => {
+		expect(body(".spend-price")).toContain("minmax(0, 1fr)");
+		expect(body(".spend-price > div")).toContain("flex-wrap: wrap");
+		expect(body(".spend-price > div")).toContain("min-width: 0");
+		expect(body(".spend-price dd")).toContain("overflow-wrap: anywhere");
+		expect(body(".spend-price")).not.toMatch(/(?<![-\w])width:\s*\d/);
+		expect(body(".spend-price > div")).not.toMatch(/(?<![-\w])width:\s*\d/);
+	});
+
+	it("the total is set off with a rule and bold, in the theme's border colour", () => {
+		const total = body(".spend-price-total");
+		expect(total).toContain("border-top: 1px solid var(--hb-color-border)");
+		expect(total).toContain("font-weight: 700");
+	});
+});
+
 describe("no animation", () => {
 	it("the page sheet has no transition or animation", () => {
 		expect(css).not.toMatch(/\b(transition|animation|@keyframes)\b/);
