@@ -28,6 +28,7 @@ import {
 	cardSaveResultSchema,
 	cardsSnapshotSchema,
 	definedTagsListSchema,
+	pickerTagOf,
 	tagArchiveBodySchema,
 	tagArchiveResultSchema,
 	tagSaveBodySchema,
@@ -583,9 +584,13 @@ describe("the Tags page on the wire", () => {
 		for (const scenario of ["list", "empty", "problems"] as const) {
 			const snapshot = tagsSnapshot(scenario);
 			expect(tagsSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
-			expect(definedTagsListSchema.parse(overTheWire({ tags: snapshot.tags }))).toEqual({
-				tags: snapshot.tags,
+			expect(definedTagsListSchema.parse(overTheWire({ tags: snapshot.tags.map(pickerTagOf) }))).toEqual({
+				tags: snapshot.tags.map(pickerTagOf),
 			});
+			// A row that still carries the admin's note is refused: the picker's shape has no room for it.
+			expect(definedTagsListSchema.safeParse(overTheWire({ tags: snapshot.tags })).success).toBe(
+				snapshot.tags.length === 0,
+			);
 		}
 	});
 

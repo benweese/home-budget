@@ -15,10 +15,12 @@ seedApi();
 let made = 0;
 const requestId = (): string => `tag-request-${String(++made).padStart(4, "0")}`;
 let freshCount = 0;
-/** A name no other test has used. */
+/** A name no other test has used (letters and hyphens only: a tag name can't hold a digit). */
 const fresh = (): string => {
 	freshCount += 1;
-	return `fresh-${"abcdefghijklmnopqrstuvwxyz".charAt(freshCount % 26)}${String(freshCount)}`;
+	const letters = "abcdefghijklmnopqrstuvwxyz";
+	const word = `${letters.charAt(Math.floor(freshCount / 26) % 26)}${letters.charAt(freshCount % 26)}`;
+	return `fresh-${word}`;
 };
 
 const rows = async (query: string): Promise<Record<string, unknown>[]> =>
@@ -89,6 +91,26 @@ describe("GET /api/tags (the pickers' list)", () => {
 			expect(list.tags.every((t) => !t.archived)).toBe(true);
 		}
 		expect((await call("/api/tags")).status).toBe(401);
+	});
+
+	test("never carries the admin's note on a tag: a Member (and the picker) gets the id, name and label only", async () => {
+		// The seeded Bill and Subscription rows hold a note for the admin.
+		const rowsWithNotes = await rows("SELECT name FROM tags WHERE note <> '' AND archived_at IS NULL");
+		expect(rowsWithNotes.length).toBeGreaterThan(0);
+		for (const who of ["morticia", "gomez"] as const) {
+			const res = await call("/api/tags", { as: who });
+			const parsed = await res.clone().json<{ tags: Record<string, unknown>[] }>();
+			const body = await res.text();
+			expect(parsed.tags.length).toBeGreaterThan(0);
+			for (const row of parsed.tags)
+				expect(Object.keys(row).sort()).toEqual(["archived", "id", "label", "name"]);
+			expect(body).not.toContain("Rent, power");
+			expect(body).not.toContain("Streaming");
+		}
+		// The admin still reads the notes where they belong: the Tags page's own snapshot.
+		const snap = await snapshot();
+		expect(snap.tags.some((t) => t.note !== "")).toBe(true);
+		expect((await call("/api/tags/snapshot", { as: "morticia" })).status).toBe(403);
 	});
 });
 
@@ -219,6 +241,22 @@ describe("POST /api/tags: a new row", () => {
 			);
 			expect(answer, name).toMatchObject({ kind: "refused", first: "name" });
 			if (answer.kind === "refused") expect(answer.errors.name, name).toMatch(words);
+		}
+		expect(await counts()).toEqual(before);
+	});
+
+	test("refuses a new name that is another tag's label, however it is spelled, and writes nothing", async () => {
+		const row = await made1({ label: "Quarterly Treat" });
+		const before = await counts();
+		for (const name of ["quarterly-treat", "quarterlytreat"]) {
+			const answer = tagSaveResultSchema.parse(
+				await (await post("gomez", { requestId: requestId(), name, label: "Another one", note: "" })).json(),
+			);
+			expect(answer, name).toMatchObject({
+				kind: "refused",
+				first: "name",
+				errors: { name: `Another tag already uses those words (#${row.name}).` },
+			});
 		}
 		expect(await counts()).toEqual(before);
 	});

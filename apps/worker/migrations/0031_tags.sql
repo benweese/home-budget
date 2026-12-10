@@ -5,7 +5,7 @@ CREATE TABLE `tags` (
 	`note` text DEFAULT '' NOT NULL,
 	`created_at` text NOT NULL,
 	`archived_at` text,
-	CONSTRAINT "tags_name" CHECK(length("tags"."name") BETWEEN 1 AND 30 AND "tags"."name" GLOB '[a-z]*' AND "tags"."name" NOT GLOB '*[^a-z0-9-]*' AND "tags"."name" NOT GLOB '*--*' AND "tags"."name" NOT GLOB '*-'),
+	CONSTRAINT "tags_name" CHECK(length("tags"."name") BETWEEN 1 AND 30 AND "tags"."name" GLOB '[a-z]*' AND "tags"."name" NOT GLOB '*[^a-z-]*' AND "tags"."name" NOT GLOB '*--*' AND "tags"."name" NOT GLOB '*-'),
 	CONSTRAINT "tags_label" CHECK(length(trim("tags"."label")) BETWEEN 1 AND 40),
 	CONSTRAINT "tags_note" CHECK(length("tags"."note") <= 200),
 	CONSTRAINT "tags_created_at" CHECK(("tags"."created_at" IS NULL OR (substr("tags"."created_at", 11, 1) = 'T'

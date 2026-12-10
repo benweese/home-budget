@@ -28,7 +28,7 @@ read against it (MR-191), the usage numbers for Insights (MR-192) and the page's
 - `packages/core`: `defined-tags.ts` (the row, `tagNameProblem`, `takenWordProblem`, `resolveNoteTags`, `unlistedNoteTags`,
   `tagUsage`), `tags-page.ts` (the page's view model and checks) and `tags-wire.ts` (the shapes that cross the wire).
 - `apps/worker`: table `tags` (migration `0031_tags.sql`, with triggers that keep a name from changing, a row from being replaced
-  or deleted, and two names that differ only by hyphens from both existing), routes `GET /api/tags` (the pickers), `GET
+  or deleted, and two names that differ only by hyphens from both existing), routes `GET /api/tags` (the pickers: id, name, label and archived, never the admin's note), `GET
 /api/tags/snapshot`, `POST /api/tags` and `POST /api/tags/:id/archive` (admin). A write is checked by the same core functions as
   the page, repeats nothing for the same request id, and writes one audit line.
 - `apps/web`: `pages/tags/` and the gallery states (`/gallery?part=tags`). The demo (`?tags=list|empty|problems`) has four

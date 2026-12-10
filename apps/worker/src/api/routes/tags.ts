@@ -9,6 +9,7 @@
 import { TAG_STALE_WORDS, tagArchiveCheck, tagSaveCheck } from "@home-budget/core";
 import {
 	definedTagsListSchema,
+	pickerTagOf,
 	tagArchiveBodySchema,
 	tagArchiveResultSchema,
 	tagSaveBodySchema,
@@ -33,10 +34,17 @@ const byLabel = (a: { label: string; name: string }, b: { label: string; name: s
 };
 
 export const tagRoutes = new Hono<AppEnv>()
-	// What a picker reads: the tags on the list that aren't archived. Any signed-in person.
+	// What a picker reads: the tags on the list that aren't archived, without the admin's note. Any signed-in person.
 	.get("/tags", validate("query", emptyQuery), async (c) => {
 		const rows = await loadTagRows(c.get("db"));
-		return c.json(definedTagsListSchema.parse({ tags: rows.filter((r) => !r.archived).sort(byLabel) }));
+		return c.json(
+			definedTagsListSchema.parse({
+				tags: rows
+					.filter((r) => !r.archived)
+					.sort(byLabel)
+					.map(pickerTagOf),
+			}),
+		);
 	})
 
 	// The Tags page's data: every row, the words that already mean something, and the unknown words the notes use.

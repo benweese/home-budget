@@ -33,7 +33,7 @@ const defined: DefinedTag[] = [
 	tag("subscription", "Subscription"),
 	tag("eating-out-treat", "Treat night"),
 	tag("old-fees", "Old fees", { archived: true }),
-	tag("tax2026", "Tax 2026"),
+	tag("tax-year", "Tax year"),
 ];
 
 const words: TagWord[] = [
@@ -50,8 +50,8 @@ describe("tag names", () => {
 		expect(tidyTagLabel("  Eating   out  ")).toBe("Eating out");
 	});
 
-	it("takes lowercase letters, digits and single hyphens, starting with a letter", () => {
-		for (const ok of ["bill", "a", "eating-out", "tax2026", "a1-b2-c3", "x".repeat(TAG_NAME_MAX)]) {
+	it("takes lowercase letters and single hyphens only, the way every other tag in a note is read", () => {
+		for (const ok of ["bill", "a", "eating-out", "a-b-c", "x".repeat(TAG_NAME_MAX)]) {
 			expect(tagNameProblem(ok), ok).toBeUndefined();
 		}
 		for (const bad of [
@@ -65,8 +65,12 @@ describe("tag names", () => {
 			"bill!",
 			"#bill",
 			"é",
+			// A digit would change how notes that already hold `#A123` or `#xmas2` read, so no name has one.
+			"tax2026",
+			"a1",
+			"tax-2026",
 		]) {
-			expect(tagNameProblem(bad), bad).toMatch(/lowercase letters, digits and hyphens/);
+			expect(tagNameProblem(bad), bad).toMatch(/lowercase letters and hyphens/);
 		}
 		expect(tagNameProblem("")).toBe("Enter a name for the tag.");
 		expect(tagNameProblem("x".repeat(TAG_NAME_MAX + 1))).toBe(
@@ -87,7 +91,7 @@ describe("tag names", () => {
 
 	it("matches a person's tag whatever its case in the list of words", () => {
 		const cased: TagWord[] = [{ tag: "Gomez", kind: "owner" }];
-		expect(resolveNoteTags("#gomez #GOMEZ2", [], cased).map((t) => t.kind)).toEqual(["owner", "unknown"]);
+		expect(resolveNoteTags("#gomez #GOMEZ", [], cased).map((t) => t.kind)).toEqual(["owner"]);
 	});
 
 	it("says nothing about whose a private envelope's word is, and reads that word as an envelope", () => {
@@ -107,6 +111,14 @@ describe("tag names", () => {
 	it("keys a label by its letters and digits", () => {
 		expect(labelKey("Eating out!")).toBe("eatingout");
 		expect(labelKey("Tax 2026")).toBe("tax2026");
+	});
+
+	it("a hand-typed #word with a digit after a letter is not a tag word: it reads as it always did", () => {
+		const kinds = (note: string) => resolveNoteTags(note, defined, words).map((t) => t.name);
+		expect(kinds("Order #A123 Hardware")).toEqual([]);
+		expect(kinds("#tax2026 #xmas2")).toEqual([]);
+		// The part before a hyphen and digit is the word, as it was.
+		expect(kinds("Hardware #groceries-2:30")).toEqual(["groceries"]);
 	});
 });
 
@@ -132,9 +144,9 @@ describe("resolveNoteTags", () => {
 		// The label: "Treat night" is #treatnight, #treat-night or #Treat_Night.
 		expect(row("#treat-night")).toBe("eating-out-treat");
 		expect(row("#Treat_Night")).toBe("eating-out-treat");
-		expect(row("#tax2026")).toBe("tax2026");
-		expect(row("#tax-2026")).toBe("tax2026");
-		expect(row("#tax2027")).toBeUndefined();
+		expect(row("#tax-year")).toBe("tax-year");
+		expect(row("#TaxYear")).toBe("tax-year");
+		expect(row("#tax-years")).toBeUndefined();
 	});
 
 	it("lets the name win over another tag's label", () => {
@@ -200,8 +212,10 @@ describe("resolveNoteTags", () => {
 		expect(stripNoteTags("Hemlock #groceries:30 #bill")).toBe("Hemlock");
 	});
 
-	it("reads a tag with digits, which the note reader now strips too", () => {
-		expect(stripNoteTags("Taxes #tax2026 paid")).toBe("Taxes paid");
+	it("strips what it always stripped and nothing more: a word with a digit stays in the note", () => {
+		expect(stripNoteTags("Taxes #tax-year paid")).toBe("Taxes paid");
+		expect(stripNoteTags("Taxes #tax2026 paid")).toBe("Taxes #tax2026 paid");
+		expect(stripNoteTags("Order #A123 Hardware")).toBe("Order #A123 Hardware");
 	});
 });
 
@@ -278,6 +292,27 @@ describe("tagUsage", () => {
 		]);
 		expect(usage.untaggedCount).toBe(2);
 		expect(usage.unlisted).toEqual([]);
+	});
+
+	it("counts an entry once under a tag however many ways its note spells it (the name and the label)", () => {
+		const labelled = [tag("sub", "Subscription"), tag("bill", "Bill")];
+		const usage = tagUsage(
+			[
+				entry("2026-12-02", -1_000, "Box #sub #subscription"),
+				entry("2026-12-03", -2_000, "Box #Subscription #SUB #sub:5 #bill"),
+				entry("2026-12-04", 500, "Back #sub #subscription"),
+			],
+			labelled,
+			range,
+			words,
+		);
+		expect(usage.rows.map((r) => [r.name, r.count, r.outCents, r.inCents])).toEqual([
+			["sub", 3, 3_000, 500],
+			["bill", 1, 2_000, 0],
+		]);
+		// An unknown word spelled twice is one use too.
+		const unknown = tagUsage([entry("2026-12-02", -700, "#pumpkin #Pumpkin")], [], range, words);
+		expect(unknown.unlisted).toEqual([{ name: "pumpkin", count: 1, outCents: 700, inCents: 0 }]);
 	});
 
 	it("keeps the range's two days and leaves out the days around it", () => {

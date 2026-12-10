@@ -544,7 +544,7 @@ export const tags = sqliteTable(
 	(t) => [
 		check(
 			"tags_name",
-			sql`length(${t.name}) BETWEEN 1 AND 30 AND ${t.name} GLOB '[a-z]*' AND ${t.name} NOT GLOB '*[^a-z0-9-]*' AND ${t.name} NOT GLOB '*--*' AND ${t.name} NOT GLOB '*-'`,
+			sql`length(${t.name}) BETWEEN 1 AND 30 AND ${t.name} GLOB '[a-z]*' AND ${t.name} NOT GLOB '*[^a-z-]*' AND ${t.name} NOT GLOB '*--*' AND ${t.name} NOT GLOB '*-'`,
 		),
 		check("tags_label", sql`length(trim(${t.label})) BETWEEN 1 AND 40`),
 		check("tags_note", sql`length(${t.note}) <= 200`),

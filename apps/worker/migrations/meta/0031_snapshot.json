@@ -2385,7 +2385,7 @@
       "checkConstraints": {
         "tags_name": {
           "name": "tags_name",
-          "value": "length(\"tags\".\"name\") BETWEEN 1 AND 30 AND \"tags\".\"name\" GLOB '[a-z]*' AND \"tags\".\"name\" NOT GLOB '*[^a-z0-9-]*' AND \"tags\".\"name\" NOT GLOB '*--*' AND \"tags\".\"name\" NOT GLOB '*-'"
+          "value": "length(\"tags\".\"name\") BETWEEN 1 AND 30 AND \"tags\".\"name\" GLOB '[a-z]*' AND \"tags\".\"name\" NOT GLOB '*[^a-z-]*' AND \"tags\".\"name\" NOT GLOB '*--*' AND \"tags\".\"name\" NOT GLOB '*-'"
         },
         "tags_label": {
           "name": "tags_label",

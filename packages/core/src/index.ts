@@ -279,6 +279,7 @@ export {
 export {
 	editDistance,
 	NO_ENVELOPE_TAG,
+	NOTE_TAG_PATTERN,
 	noteTags,
 	parseTagAliases,
 	readNoteTags,
