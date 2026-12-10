@@ -96,6 +96,7 @@ test("every page of the page menu is in one sidebar group: Daily (the default), 
 		["/reconcile", "Manage"],
 		["/aliases", "Manage"],
 		["/cards", "Manage"],
+		["/tags", "Manage"],
 		["/recurring", "Manage"],
 		["/money-movements", "Manage"],
 	]);
@@ -165,13 +166,14 @@ test("desktop, admin: the sidebar has Daily, Manage and Bob, each with its pages
 	const groups = [...root.querySelectorAll('nav[aria-label="Switch page"] details')];
 	expect(groups.map((g) => texts([...g.querySelectorAll("a")]))).toEqual([
 		["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes"],
-		["Reconcile", "Aliases", "Cards", "Recurring", "Money movements"],
+		["Reconcile", "Aliases", "Cards", "Tags", "Recurring", "Money movements"],
 		["Ask Bob"],
 	]);
 	const links = visibleNavLinks(root);
 	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([
 		null,
 		"page",
+		null,
 		null,
 		null,
 		null,
@@ -235,6 +237,7 @@ test("desktop, admin: on a page under Manage the page is marked with aria-curren
 		"page",
 		null,
 		null,
+		null,
 	]);
 });
 
@@ -294,7 +297,15 @@ test("desktop, member: no Manage group, no Reconcile and none of the editors, no
 	for (const word of ["Reconcile", "Settings", "Aliases", "Manage"]) {
 		expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain(word);
 	}
-	for (const path of ["/reconcile", "/settings", "/aliases", "/cards", "/tags", "/recurring", "/money-movements"]) {
+	for (const path of [
+		"/reconcile",
+		"/settings",
+		"/aliases",
+		"/cards",
+		"/tags",
+		"/recurring",
+		"/money-movements",
+	]) {
 		expect(root.querySelector(`nav a[href^="${path}"]`)).toBeNull();
 	}
 });
@@ -360,7 +371,7 @@ test("keyboard, desktop: Tab walks each group's name then its pages, the avatar 
 	if (!(first instanceof HTMLElement)) throw new Error("no sidebar");
 	first.focus();
 	const walked: (string | null | undefined)[] = [document.activeElement?.textContent];
-	for (let i = 0; i < 14; i++) {
+	for (let i = 0; i < 15; i++) {
 		await userEvent.tab();
 		walked.push(document.activeElement?.textContent);
 	}
@@ -374,6 +385,7 @@ test("keyboard, desktop: Tab walks each group's name then its pages, the avatar 
 		"Reconcile",
 		"Aliases",
 		"Cards",
+		"Tags",
 		"Recurring",
 		"Money movements",
 		"Bob",

@@ -417,6 +417,22 @@ test("a press on the page behind the panel (the dim strip at its right) closes i
 	expect(root.querySelector("dialog")?.open).toBe(true);
 });
 
+test("a press that starts inside the panel and ends on the page behind it (a text selection dragged out) does not close it", async () => {
+	const root = await shell("admin", 402);
+	const dialog = await openPanel(root);
+	const inside = dialog.querySelector(".sidebar-group-name");
+	expect(inside).not.toBeNull();
+	// The browser reports such a drag as a click on the dialog itself (the common ancestor), after a pointerdown inside it.
+	inside?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+	dialog.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	expect(dialog.open).toBe(true);
+	// A press that starts on the page behind it still closes it.
+	dialog.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+	dialog.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+	await expect.poll(() => dialog.open).toBe(false);
+});
+
 test("picking a page closes the panel and goes there; focus lands on the page, not on the Menu button", async () => {
 	const root = await shell("admin", 390);
 	const dialog = await openPanel(root);

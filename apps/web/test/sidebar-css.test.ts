@@ -84,6 +84,10 @@ describe("the phone's panel", () => {
 		expect(bodies(css, "html:has(dialog.site-panel:modal)")).toContain("overflow: hidden");
 	});
 
+	it("keeps the scrollbar's room while the page's scroll is locked, so the width the script measures does not jump past 74rem and shut the panel it just opened", () => {
+		expect(bodies(css, "html:has(dialog.site-panel:modal)")).toContain("scrollbar-gutter: stable");
+	});
+
 	it("has no animation, transition or keyframes anywhere", () => {
 		expect(css).not.toMatch(/\b(transition|animation|@keyframes)\b/);
 	});

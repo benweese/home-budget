@@ -140,6 +140,9 @@ export function MenuPanel({
 	children: ComponentChildren;
 }) {
 	const dialog = useRef<HTMLDialogElement>(null);
+	// Whether the current press began on the dialog itself (the page behind it), so a drag that began inside the panel
+	// (selecting text) and ended outside it is not mistaken for a press on the page behind.
+	const pressBegan = useRef(false);
 	useEffect(() => {
 		const el = dialog.current;
 		if (el === null) return;
@@ -155,9 +158,14 @@ export function MenuPanel({
 			class="site-panel"
 			aria-label={label}
 			onClose={onClosed}
+			onPointerDown={(event) => {
+				pressBegan.current = event.target === event.currentTarget;
+			}}
 			onClick={(event) => {
-				// A press on the dim page behind lands on the dialog itself (its own box is all panel, no padding).
-				if (event.target === event.currentTarget) onDismiss?.();
+				// A press on the dim page behind lands on the dialog itself (its own box is all panel, no padding), and began there.
+				const began = pressBegan.current;
+				pressBegan.current = false;
+				if (began && event.target === event.currentTarget) onDismiss?.();
 			}}
 		>
 			{open && (
