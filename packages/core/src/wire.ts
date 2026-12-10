@@ -10,11 +10,16 @@
 
 import { z } from "zod";
 import { isIsoDate, type IsoDate } from "./dates.ts";
+import { MAX_ROW } from "./dashboard-grid.ts";
 import {
+	GRID_COLUMNS,
 	isMovableWidget,
+	maxSpanOf,
 	minSpanOf,
 	MOVABLE_WIDGETS,
+	rowsOf,
 	TILE_CHOICES,
+	usualSpan,
 	type DashboardMode,
 	type MovableWidgetId,
 	type StoredEntry,
@@ -24,7 +29,7 @@ import type { DashboardSnapshot } from "./dashboard.ts";
 import type { AddChargeResult } from "./dashboard.ts";
 import type { Envelope, EnvelopeMove, EnvelopePart, FundCorrection } from "./envelopes.ts";
 import type { EntryStatus } from "./entries.ts";
-import type { ForecastEntry, ForecastRecurring, SetAsideAmount } from "./forecast.ts";
+import type { ForecastEntry, ForecastRecurring, DatedAmount } from "./forecast.ts";
 import { RECURRING_ITEM_KINDS } from "./recurring-page.ts";
 import { AVATAR_KEYS } from "./avatars.ts";
 import type { FreshnessFacts, FreshnessInput, MemberFreshnessFacts } from "./freshness.ts";
@@ -151,6 +156,7 @@ const recurring: z.ZodType<ForecastRecurring> = z.object({
 	paycheck: opt(z.enum(["paycheck", "mortgage paycheck"])),
 	kind: opt(z.enum(RECURRING_ITEM_KINDS)),
 	setAside: opt(z.boolean()),
+	ownerId: opt(id),
 });
 
 const fundCorrection: z.ZodType<FundCorrection> = z.object({
@@ -194,7 +200,7 @@ const envelopeMove: z.ZodType<EnvelopeMove> = z.object({
 	madeOn: isoDateSchema,
 });
 
-const setAsideAmount: z.ZodType<SetAsideAmount> = z.object({
+const datedAmount: z.ZodType<DatedAmount> = z.object({
 	from: isoDateSchema,
 	cents: centsSchema,
 	off: z.exactOptional(z.literal(true)),
@@ -264,8 +270,7 @@ const partnerFields = {
 		recurring: z.array(recurring),
 		envelopes: z.array(envelope),
 		moves: z.array(envelopeMove),
-		setAside: z.array(setAsideAmount),
-		mortgageMonthly: opt(z.array(setAsideAmount)),
+		mortgageMonthly: opt(z.array(datedAmount)),
 	}),
 };
 
@@ -286,6 +291,15 @@ const storedEntrySchema: z.ZodType<StoredEntry> = z
 	.object({
 		id: movableWidgetSchema,
 		span: opt(z.union([z.literal(1), z.literal(2), z.literal(3)])),
+		h: opt(z.number().int().min(1).max(MAX_ROW)),
+		x: opt(
+			z
+				.number()
+				.int()
+				.min(0)
+				.max(GRID_COLUMNS - 1),
+		),
+		y: opt(z.number().int().min(0).max(MAX_ROW)),
 		hidden: opt(z.literal(true)),
 		tiles: opt(
 			z
@@ -307,7 +321,28 @@ const layoutEntries = z
 	})
 	.refine((entries) => entries.every((e) => e.span === undefined || e.span >= minSpanOf(e.id)), {
 		error: "A card is too narrow.",
-	});
+	})
+	.refine((entries) => entries.every((e) => e.span === undefined || e.span <= maxSpanOf(e.id)), {
+		error: "A card is too wide.",
+	})
+	.refine(
+		(entries) =>
+			entries.every((e) => {
+				const rows = rowsOf(e.id);
+				return e.h === undefined || (e.h >= rows.min && e.h <= rows.max);
+			}),
+		{ error: "A card is the wrong height." },
+	)
+	.refine((entries) => entries.every((e) => (e.x === undefined) === (e.y === undefined)), {
+		error: "A place needs both a column and a row.",
+	})
+	.refine(
+		(entries) =>
+			entries.every((e) => e.x === undefined || e.x + (e.span ?? usualSpan(e.id, "wide")) <= GRID_COLUMNS),
+		{
+			error: "A card runs off the right edge.",
+		},
+	);
 
 const dashboardFields = {
 	...partnerFields,
@@ -315,9 +350,9 @@ const dashboardFields = {
 		z.strictObject(memberFreshnessFacts) satisfies z.ZodType<MemberFreshnessFacts>,
 		z.object({ ...freshnessFacts, lastFailedAt: opt(z.number().int()) }),
 	]),
-	escrow: z.array(setAsideAmount),
+	escrow: z.array(datedAmount),
 	savings: opt(z.object({ cents: centsSchema, asOfAt: z.number().int() })),
-	familyLoanOwed: z.array(setAsideAmount),
+	familyLoanOwed: z.array(datedAmount),
 	familyLenderName: opt(z.string().max(MAX_SETTING_TEXT)),
 	familyLoanMoves: opt(z.array(z.object({ date: isoDateSchema, cents: z.number().int() }))),
 	settingsProblems: opt(z.array(text)),
@@ -329,7 +364,7 @@ const dashboardFields = {
 
 /**
  * Saving the viewer's layout for one screen (MR-120): the movable cards in order, each with only what differs from the
- * usual (width, hidden, the tiles, the chart's days), or `null` for the app's own layout. A whole replacement of that one
+ * usual (width, height, hidden, the tiles, the chart's days) and, for a wide screen, each card's column and row, or `null` for the app's own layout. A whole replacement of that one
  * screen's layout, so repeating it writes the same thing and the other screen's layout is untouched. Anything but known
  * cards, a width the card can take and a tile or day count it offers is a 400.
  */
@@ -648,6 +683,7 @@ const runFacts = z.object({
 	added: z.number().int().nonnegative(),
 	updated: z.number().int().nonnegative(),
 	balanceDiffCents: centsSchema.nullable(),
+	error: z.string().max(500).nullable(),
 });
 
 /**

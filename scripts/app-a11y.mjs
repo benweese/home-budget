@@ -368,6 +368,21 @@ const onDash =
 		await page.getByRole("button", { name: "Add charge" }).waitFor({ timeout: 10_000 });
 		for (const step of steps) await step(page);
 	};
+/** Whether the page shows the wide grid (from 56rem): the edit controls are a toolbar for the picked card there, a bar on each card on a phone. */
+const isWide = (page) => (page.viewportSize()?.width ?? 0) >= 900;
+const editDashboard = async (page) => {
+	await page.getByRole("button", { name: "Edit dashboard" }).click();
+	// The drag editor is loaded the first time; its cards are on the page once it has taken them on.
+	if (isWide(page)) await page.locator(".grid-stack-item").first().waitFor({ timeout: 10_000 });
+};
+/** On the wide grid a card is picked (the button over it) before its toolbar acts on it; on a phone every card has its own bar. */
+const pickCard = (title) => async (page) => {
+	if (isWide(page))
+		await page
+			.getByRole("button", { name: `${title}, `, exact: false })
+			.first()
+			.click();
+};
 /** Phone width only: the envelope cards start collapsed on the dashboard, behind a toggle. From 60rem there is none. */
 const openEnvelopes = async (page) => {
 	const toggle = page.getByRole("button", { name: "Envelopes this week" });
@@ -382,15 +397,19 @@ const addCharge =
 		if (day !== undefined) await page.getByLabel("Which day?").fill(day);
 		await page.getByRole("button", { name: "Add charge" }).click();
 	};
-// Reconcile (admin, desktop width only): on a phone the "desktop only" card is all there is, so a step that needs the page
-// is skipped there. The page and the card are both in the document, and CSS shows one.
+// Reconcile (admin; every width). Below 40rem the history is one closed disclosure, so a step that needs its filter or
+// its table opens it first (`openHistory`).
 const RECON = "reconcile?as=admin";
+/** On a phone, opens the folded history (a no-op where it is a plain card). */
+const openHistory = async (page) => {
+	const fold = page.locator("details.rec-history");
+	if ((await fold.count()) > 0 && (await fold.getAttribute("open")) === null)
+		await fold.locator("summary").click();
+};
 const onReconcile =
 	(...steps) =>
 	async (page) => {
 		await page.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
-		if (await page.getByRole("heading", { level: 2, name: "This screen is desktop only" }).isVisible())
-			return;
 		await page.getByRole("heading", { level: 2, name: "Last run" }).waitFor({ timeout: 10_000 });
 		for (const step of steps) await step(page);
 	};
@@ -402,19 +421,19 @@ interactions.push(
 		run: onDash((p) => p.getByText("Show the numbers").click()),
 	},
 	{
-		name: "dashboard: Customize the dashboard, bars, width, Hide and Hidden cards showing",
+		name: "dashboard: Edit dashboard, the edit controls, Move, Width, Hide and Add a widget showing",
 		path: DASH,
 		forced: true,
-		run: onDash(
-			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
-			(p) => p.getByRole("button", { name: "Move up, Balance chart" }).waitFor({ timeout: 5_000 }),
+		run: onDash(editDashboard, pickCard("Balance chart"), (p) =>
+			p.getByRole("button", { name: "Move up, Balance chart" }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
 		name: "dashboard: a card moved with its button, Moved and Back to the usual layout on",
 		path: DASH,
 		run: onDash(
-			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
+			editDashboard,
+			pickCard("Balance chart"),
 			(p) => p.getByRole("button", { name: "Move up, Balance chart" }).click(),
 			(p) =>
 				p
@@ -424,21 +443,25 @@ interactions.push(
 		),
 	},
 	{
-		name: "dashboard: a card hidden, the Hidden cards list with its Add button",
+		name: "dashboard: a card hidden, Undo and the Add a widget list with its Add button",
 		path: DASH,
 		run: onDash(
-			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
+			editDashboard,
+			pickCard("Savings"),
 			(p) => p.getByRole("button", { name: "Hide Savings" }).click(),
 			(p) => p.getByRole("button", { name: "Add Savings" }).waitFor({ timeout: 5_000 }),
+			(p) => p.getByRole("button", { name: "Undo hiding Savings" }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
 		name: "dashboard: At a glance and the chart's settings open",
 		path: DASH,
 		run: onDash(
-			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
-			(p) => p.getByText("Settings, At a glance").click(),
+			editDashboard,
+			pickCard("Balance chart"),
 			(p) => p.getByText("Settings, Balance chart").click(),
+			pickCard("At a glance"),
+			(p) => p.getByText("Settings, At a glance").click(),
 			(p) => p.getByRole("checkbox", { name: "Scariest day" }).click(),
 			(p) => p.getByText("At a glance now shows 3 tiles.").first().waitFor({ timeout: 5_000 }),
 		),
@@ -447,8 +470,14 @@ interactions.push(
 		name: "dashboard: a card moved with Shift and an arrow",
 		path: DASH,
 		run: onDash(
-			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
-			(p) => p.getByRole("button", { name: "Move up, Add a charge" }).focus(),
+			editDashboard,
+			async (p) => {
+				// A phone's bar has Move up; a wide card is the button that picks it.
+				const target = isWide(p)
+					? p.getByRole("button", { name: /^Add a charge, / })
+					: p.getByRole("button", { name: "Move up, Add a charge" });
+				await target.focus();
+			},
 			(p) => p.keyboard.press("Shift+ArrowUp"),
 			(p) =>
 				p
@@ -456,6 +485,44 @@ interactions.push(
 					.first()
 					.waitFor({ timeout: 5_000 }),
 		),
+	},
+	{
+		// The drag editor (Gridstack, loaded on the first press of Edit dashboard): a real mouse drag and a corner drag. The scan that
+		// follows includes the CSP check, so a style the library wrote that the policy blocks fails here. Wide screens only.
+		name: "dashboard: a card dragged and its corner dragged on the wide grid",
+		path: DASH,
+		run: onDash(editDashboard, async (p) => {
+			if (!isWide(p)) return;
+			const card = p.locator('.grid-stack-item[data-dash-id="savings"]');
+			// Centred in the window, clear of the edit bar that sticks to the top.
+			await card.evaluate((el) => {
+				el.scrollIntoView({ block: "center" });
+			});
+			const box = await card.boundingBox();
+			if (box === null) throw new Error("no Savings card");
+			const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+			await p.mouse.move(from.x, from.y);
+			await p.mouse.down();
+			await p.mouse.move(from.x + box.width + 24, from.y, { steps: 12 });
+			await p.mouse.up();
+			await p
+				.getByText(/^Moved Savings\./)
+				.first()
+				.waitFor({ timeout: 5_000 });
+			const corner = await p
+				.locator('.grid-stack-item[data-dash-id="savings"] .ui-resizable-se')
+				.boundingBox();
+			if (corner === null) throw new Error("no resize handle");
+			const at = { x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 };
+			await p.mouse.move(at.x, at.y);
+			await p.mouse.down();
+			await p.mouse.move(at.x, at.y + 96, { steps: 12 });
+			await p.mouse.up();
+			await p
+				.getByText(/^Savings is now \d+ rows tall\./)
+				.first()
+				.waitFor({ timeout: 5_000 });
+		}),
 	},
 	{
 		name: "dashboard: Show the numbers open (below zero)",
@@ -611,10 +678,26 @@ interactions.push(
 		),
 	},
 	{
+		name: "reconcile: the history opened (a phone's folded disclosure, the pulls table and Show more)",
+		path: RECON,
+		run: onReconcile(openHistory, (p) =>
+			p.getByRole("table", { name: /Bank pulls/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: Pull now answers right under the button",
+		path: RECON,
+		run: onReconcile(
+			(p) => p.getByRole("button", { name: "Pull now", exact: true }).click(),
+			(p) => p.getByText(/^Pulled and saved\./).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
 		name: "reconcile: the run filter (Dry runs)",
 		path: RECON,
 		run: onReconcile(
-			(p) => p.getByRole("radio", { name: /^Dry runs/ }).click(),
+			openHistory,
+			(p) => p.getByRole("radio", { name: /^Dry runs/ }).check(),
 			(p) => p.getByText(/^Showing 2 of 2 runs\./).waitFor({ timeout: 5_000 }),
 		),
 	},
@@ -622,7 +705,8 @@ interactions.push(
 		name: "reconcile: a filter with nothing in it",
 		path: `${RECON}&mock=cleanrun`,
 		run: onReconcile(
-			(p) => p.getByRole("radio", { name: /^Failed runs/ }).click(),
+			openHistory,
+			(p) => p.getByRole("radio", { name: /^Failed runs/ }).check(),
 			(p) => p.getByText("No runs match this filter.").waitFor({ timeout: 5_000 }),
 		),
 	},
@@ -631,24 +715,18 @@ interactions.push(
 		path: `${RECON}&mock=error`,
 		run: async (p) => {
 			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
-			// On a phone the card is all there is (the page is not shown), so there is no Try again to reach.
-			if (await p.getByRole("heading", { level: 2, name: "This screen is desktop only" }).isVisible()) return;
 			await p.getByRole("button", { name: "Try again" }).first().waitFor({ timeout: 10_000 });
 		},
 	},
 	{
-		name: "reconcile: the Menu lists Reconcile and marks it (admin, desktop width); a phone's Menu leaves it out",
+		name: "reconcile: the Menu lists Reconcile and marks it (admin), on a phone too",
 		path: "reconcile?as=admin",
 		run: async (p) => {
 			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
 			await openPageMenu(p);
-			if ((p.viewportSize()?.width ?? 0) >= 900) await menuLink(p, "Reconcile").waitFor();
-			else {
-				await p.getByRole("heading", { level: 2, name: "This screen is desktop only" }).waitFor();
-				if ((await menuLink(p, "Reconcile").count()) > 0) throw new Error("a phone's Menu lists Reconcile");
-				// This page is short: the open list would sit over the footer's links, which is its job, not a finding.
-				await p.keyboard.press("Escape");
-			}
+			await menuLink(p, "Reconcile").waitFor();
+			// The open list on a phone would sit over the footer's links, which is its job, not a finding.
+			if ((p.viewportSize()?.width ?? 0) < 900) await p.keyboard.press("Escape");
 		},
 	},
 	{
@@ -1709,7 +1787,7 @@ interactions.push(
 		path: VALUES,
 		run: onValues(
 			(p) => p.getByRole("textbox", { name: "Find a setting" }).fill("cushion"),
-			(p) => p.getByText("Showing 1 of 23.", { exact: false }).waitFor({ timeout: 5_000 }),
+			(p) => p.getByText("Showing 1 of 22.", { exact: false }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{

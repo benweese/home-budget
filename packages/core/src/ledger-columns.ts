@@ -282,6 +282,7 @@ function recurringView(
 		movement: line.itemId === MORTGAGE_TRANSFER_ID,
 		amountCents: line.amountCents,
 	});
+	const owner = personOf(ctx.snapshot.people, line.ownerId);
 	return {
 		id: `recurring:${line.itemId}:${line.scheduled}`,
 		virtual: true,
@@ -303,6 +304,7 @@ function recurringView(
 		recurring: true,
 		...(kind === undefined ? {} : { kind }),
 		private: false,
+		...(owner === undefined ? {} : { owner }),
 		needsNote: false,
 	};
 }

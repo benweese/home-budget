@@ -15,6 +15,7 @@ import {
 	mortgageNoteKind,
 	recordBalanceOnDay,
 	scheduledDates,
+	aliasOwnerOf,
 	addDays,
 	type Entry,
 	type Forecast,
@@ -30,7 +31,6 @@ import { coreEntry, type StoredEntry } from "../db/map.ts";
 import {
 	SETTING_KEYS,
 	householdSettings,
-	optionalCentsHistory,
 	settingCentsHistory,
 	type HouseholdSettings,
 } from "../db/settings.ts";
@@ -113,18 +113,29 @@ export function forecastInput(
 			...(entry.spentOn === undefined ? {} : { spentOn: entry.spentOn }),
 		};
 	});
-	const recurring = household.recurring.map((item): ForecastRecurring => ({
-		id: item.id,
-		name: item.name,
-		amountCents: item.amountCents,
-		schedule: item.schedule,
-		...(item.paycheck === undefined ? {} : { paycheck: item.paycheck }),
-		kind: item.kind,
-		...(mortgageNoteKind(item.name, item.amountCents, household.movementRows, settings.mortgageWords) ===
-		"set-aside"
-			? { setAside: true }
-			: {}),
-	}));
+	const recurring = household.recurring.map((item): ForecastRecurring => {
+		// A recurring item has no owner of its own: the alias its name fits gives its usual owner (MR-186).
+		const ownerId = aliasOwnerOf(
+			item.name,
+			item.amountCents,
+			household.aliases,
+			household.movementRows,
+			settings.bankLineWords,
+		);
+		return {
+			id: item.id,
+			name: item.name,
+			amountCents: item.amountCents,
+			schedule: item.schedule,
+			...(item.paycheck === undefined ? {} : { paycheck: item.paycheck }),
+			...(ownerId === undefined ? {} : { ownerId }),
+			kind: item.kind,
+			...(mortgageNoteKind(item.name, item.amountCents, household.movementRows, settings.mortgageWords) ===
+			"set-aside"
+				? { setAside: true }
+				: {}),
+		};
+	});
 	return {
 		today,
 		openingCents: checkingOpeningCents(household, today, settings.timeZone),
@@ -132,7 +143,6 @@ export function forecastInput(
 		recurring,
 		envelopes: household.envelopes,
 		moves: household.moves.map((m) => m.move),
-		setAside: optionalCentsHistory(household.settingRows, SETTING_KEYS.setAside),
 		// The Escrow is the mortgage for one month: the forecast splits it across the paychecks (MR-181).
 		mortgageMonthly: settingCentsHistory(household.settingRows, SETTING_KEYS.escrow),
 	};

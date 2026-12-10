@@ -30,7 +30,7 @@ import {
 } from "@home-budget/core";
 import { envelopes } from "./addams.ts";
 import { withDashboardFacts } from "./dashboard.ts";
-import { forecastRecurring, forecastSetAside } from "./forecast.ts";
+import { forecastRecurring } from "./forecast.ts";
 import { demoNow, partnerSnapshot, redactPrivate } from "./partner.ts";
 
 const d = parseIsoDate;
@@ -325,7 +325,6 @@ export function ledgerSnapshot(viewerId: "gomez" | "morticia" = "gomez"): Ledger
 			recurring: ledgerRecurring,
 			envelopes,
 			moves: [],
-			setAside: forecastSetAside,
 		},
 		entryFacts: facts,
 	};
@@ -380,7 +379,6 @@ export function emptyLedgerSnapshot(snapshot: LedgerSnapshot): LedgerSnapshot {
 			recurring: [],
 			envelopes: [],
 			moves: [],
-			setAside: [],
 		},
 		entryFacts: [],
 		added: [],

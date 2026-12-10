@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	aliasOwnerOf,
 	aliasRowProblems,
 	cardLast4,
 	debitMerchant,
@@ -271,5 +272,34 @@ describe("debitMonthDay and purchaseDate", () => {
 		expect(purchaseDate("Purchase authorized on 11/31 Hemlock", d("2026-12-07"), words)).toBeUndefined();
 		expect(purchaseDate("Purchase authorized on 12/00 Hemlock", d("2026-12-07"), words)).toBeUndefined();
 		expect(purchaseDate("Coffee", d("2026-12-07"), words)).toBeUndefined();
+	});
+});
+
+describe("aliasOwnerOf (MR-186)", () => {
+	const owner = (name: string, rows: readonly AliasRow[] = aliases) =>
+		aliasOwnerOf(name, -1_000, rows, movements, words);
+
+	it("is the usual owner of the alias the name fits", () => {
+		expect(owner("Hemlock & Co. monthly")).toBe("morticia");
+	});
+
+	it("is nobody's when the alias has no owner, no alias fits or a money movement does", () => {
+		expect(owner("Graveside Grocer")).toBeUndefined();
+		expect(owner("Cobweb Cleaners")).toBeUndefined();
+		expect(owner("Coffin Cash")).toBeUndefined();
+	});
+
+	it("is nobody's when two aliases for different merchants tie", () => {
+		const tied: AliasRow[] = [
+			{ match: "Cobweb", merchant: "Cobweb Cafe", owner: "gomez" },
+			{ match: "Cobweb", merchant: "Cobweb Cleaners", owner: "morticia" },
+		];
+		expect(owner("Cobweb", tied)).toBeUndefined();
+	});
+
+	it("is household when the alias says so", () => {
+		expect(
+			owner("Raven's Roost", [{ match: "Raven's Roost", merchant: "The Raven's Roost", owner: "household" }]),
+		).toBe("household");
 	});
 });

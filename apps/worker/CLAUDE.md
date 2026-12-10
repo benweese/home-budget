@@ -68,6 +68,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   `db:migrate:local` and `db:seed:local` do the two steps. `wrangler dev` uses the same local state. The seed is a
   script on `--local` only; there is no seed route. The `DB` binding in `wrangler.jsonc` is a placeholder
   (`"local"`): demo and production bind their own in the generated config (above).
+- **A recurring item's owner (MR-186):** there is no column. `loadHousehold` also reads the (not archived) aliases, and `forecastInput` gives each recurring item `ownerId` = core's `aliasOwnerOf` on its name, so the Ledger's Planned row shows it.
 - **Stored but checked in the Worker:** an entry's or alias's `owner` is a person id or `household` (no FK, there is
   no household row); a weekly amount only belongs to a weekly envelope; envelope parts add up (`resolveSplit`).
 - **Mapping conventions:** optional core fields are absent, never `undefined` / `null`; a read re-checks dates
@@ -151,6 +152,15 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 - **Try it locally:** `npm run db:reset:local -w @home-budget/worker`, `npm run app:build`, `npm run dev:worker`; then
   `npm run dev:token -- gomez` (or `morticia`) prints a stub token, and `npm run dev:token -- gomez --curl /api/me`
   prints a ready `curl`. Add `-H 'X-Now: 2026-03-02T15:00:00Z'` to pretend it is another moment.
+- **Debugging** (local only; never `--remote`): `.vscode/extensions.json` recommends "Cloudflare Workers" (`cloudflare.cloudflare-workers-bindings-extension`, manages a Worker's
+  bindings) and "Microsoft Edge Tools for VS Code" (`ms-edgedevtools.vscode-edge-devtools`, DevTools inside the editor for the web app).
+  - _Browse the local D1:_ run `npm run db:reset:local -w @home-budget/worker`, `npm run app:build`, then `npm run dev:worker`, and press `e` in that
+    terminal (or open `/cdn-cgi/local/explorer` on the dev server's address): Wrangler's Local Explorer lists the tables and runs SQL against the same local
+    state the Worker reads. From the command line, in `apps/worker`: `npx wrangler d1 execute DB --local --command "SELECT id, name FROM people"`.
+  - _Breakpoint a route:_ open VS Code's command palette, "Debug: JavaScript Debug Terminal", run `npm run dev:worker` there (VS Code attaches to it),
+    set a breakpoint in a `src/**/*.ts` file, then call the route: `npm run dev:token -- gomez --curl /api/me` prints a ready `curl`. Outside VS Code,
+    `wrangler dev` serves an inspector on port 9229 (`--inspector-port` changes it) and the `d` key opens DevTools on it (`d` is off inside a debug
+    terminal). Tests run in workerd (`npm test`), not under this inspector.
 - **Tests:** `test/api/helpers.ts` (`seedApi`, `call`, `withToken`, `NOW`) · call the app with a role, never with
   a fake session. Seed with `seedAddams`; the dev logins (`src/dev/logins.ts`) are added by `seedApi`.
 - **Page snapshots** (`snapshots.ts`, `routes/pages.ts`): `GET /api/snapshot/partner` and `/dashboard` return core's
@@ -215,8 +225,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   never a field of any answer. `GET /api/settings` is the Admin's own Settings page and does list the row. A value that
   isn't a phone number gives no link and a warning for the Admin); `tag_aliases` (JSON `{ "<tag>": ["<other spelling>"] }`;
   `withTagAliases` adds the spellings to the tag vocabulary beside their tag, an unreadable list means none plus a warning,
-  a spelling that clashes or a tag nothing uses is skipped with a warning; no editor yet); `set_aside` (`householdSettings`
-  no longer throws without it: the Admin's dashboard line warns "The mortgage amount isn't filled in"). The
+  a spelling that clashes or a tag nothing uses is skipped with a warning; no editor yet); the Escrow (the Admin's dashboard line warns "The mortgage amount isn't filled in" while it is missing). The
   Admin's warnings (`DashboardSnapshot.settingsProblems`, from `settings.settingsProblems` and the alias check) never reach a Member.
   Known limit: the Admin's "already a tag" warning can reveal that a typed spelling equals someone's private tag (accepted:
   only the Admin edits Settings, and the warning names no envelope). A Member's vocabulary never gets it: the spellings are applied
@@ -276,7 +285,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 - **One loader** (`loadSettingsSnapshot`) feeds the read and the write's re-check. It leaves out `SIMPLEFIN_KEY` (the sealed row), reads only catalog keys, and masks the admin's phone through core's `settingRecordOf`. People offered: those with a role.
 - **Writes** run core's `settingFormCheck` on the Worker's own rows. Going live answers `{ kind: "confirm" }` unless the body has `confirmed: true`. Persisting is a plain INSERT (never replace or upsert): a guarded audit line first (table `settings`, record `<key>@<day>`, carrying the request id, the request and the answer; the phone's line says only that it changed and its fingerprint leaves the value out), then the row inserted only while that line exists. Both are guarded on the key's rows, so a lost race writes nothing and answers `stale`. The version stamp is `<rows>@<newest day>#<fingerprint of every day=value>` (core's `settingVersion`), so an EDIT also moves it.
 - **Edit and remove** (`persistSettingEdit` / `persistSettingRemove`): one batch of an audit line (`update` / `archive`, guarded on `keyUnchanged` = the key's rows read as `day=value` lines still equal what the check saw, the row still waiting, the request id unseen) and then an UPDATE of `value` / a DELETE guarded on the same and on that line. **Migration 0009** relaxes `settings_no_delete` (same name): a DELETE passes only when the newest `audit_log` line is an `archive` line for that row (`<key>@<day>`) and the row isn't `simplefin_access`; every other settings DELETE still aborts. The archive line's `before` is the whole row (a phone: only `set: true`). The Worker never deletes a settings row any other way. Only a row strictly after the household's today is touched.
-- **Blank = off:** the readers of OPTIONAL keys treat a blank row in force as none (`optionalSettingOn`, `optionalCentsHistory` in `db/settings.ts` for the set-aside, `jobScheduleFrom` for the hours). A set-aside `off` entry makes the forecast use each item's own amount (core's `SetAsideAmount.off`). A repeat gets the first answer; another person or other changes under the same id is a 409.
+- **Blank = off:** the readers of OPTIONAL keys treat a blank row in force as none (`optionalSettingOn`, `jobScheduleFrom` for the hours). A repeat gets the first answer; another person or other changes under the same id is a 409.
 - Tests: `test/api/settings.test.ts`, `test/api/settings-actions.test.ts` (turn off, edit, remove, the guards and the trigger), and the API source's cases in `test/api/data-source-contract.test.ts`.
 
 ## Account details (`api/account-data.ts`, `api/account-writes.ts`, `api/routes/account.ts`; `docs/data-model.md` "A person's own details")
@@ -380,7 +389,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   "Checking" or the last 4 in the name, one candidate only) · `pull/run.ts` (`runPull(db, mode, now, { settingsKey, send? })`) · `pull/persist.ts` (`savePull`, one `db.batch`) ·
   `jobs/bodies.ts` wires it in as the `pull` body (`SETTINGS_KEY` is read there and in `admin.ts` only: `source-rules.test.ts`).
 - **The rules are core's** (`pullReconcile`): names, matching, write plan with placement on the posted day, roll forward. The Worker only loads rows, calls it and saves the answer.
-  Entries it adds get owner from the alias / cards / virtual-card rules, the alias's envelope as a part for money out, a `merchant` and a movement kind; `source: bank`, no creator.
+  Entries it adds get owner from the alias / cards / virtual-card rules; an entry it pairs with that nobody owned gets the same owner on its update (`entryOwners` in: `madeByPerson` is a creator or any person audit line (`loadPersonEditedIds`); `PullUpdate.owner` out, one `owner` column and the audit line's old and new owner, MR-186); the alias's envelope as a part for money out, a `merchant` and a movement kind; `source: bank`, no creator.
 - **Live vs dry-run** (`reconcile_mode`, effective-dated rows; the import leaves `dry-run`; going live is a new row, `docs/deploy.md`): dry-run saves the run, the pull log and the job-health row's last good pull only.
   Live also writes entries (one UPDATE per changed entry, guarded on the `updated_at` the pull read, so a person's edit in between wins and that change is skipped), audit lines
   (`system`, with the run id; conditional on the change having landed), roll state, each account's balance (`accounts.balance_cents`, which the forecast and the day lock read) and

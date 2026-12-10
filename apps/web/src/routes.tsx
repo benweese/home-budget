@@ -5,7 +5,6 @@
 
 import { useCallback, useEffect, useState } from "preact/hooks";
 import { APP_NAME } from "./app-name.ts";
-import { DesktopOnly } from "./components/DesktopOnly.tsx";
 import { LoadStatus } from "./components/LoadStatus.tsx";
 import { getDataSource, MOCK_MODE } from "./data/index.ts";
 import { personOfSession } from "./data/signed-in.ts";
@@ -115,8 +114,8 @@ export function LedgerRoute({ load = getDataSource }: { load?: () => Promise<Dat
 }
 
 /**
- * Reconcile: needs to know the role first. The admin gets the page, inside the desktop-only wrapper (a phone sees "This
- * screen is desktop only" instead, from the first paint, even while the role is still being read); anyone else gets a plain "This page is for the admin" note on any screen, never the page or its data.
+ * Reconcile: needs to know the role first. The admin gets the page on any screen (a phone included: the admin checks
+ * the bank pull from a phone); anyone else gets a plain "This page is for the admin" note, never the page or its data.
  */
 export function ReconcileRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const loadWho = useCallback(
@@ -124,42 +123,17 @@ export function ReconcileRoute({ load = getDataSource }: { load?: () => Promise<
 		[load],
 	);
 	const [state, retry] = useLoaded(loadWho);
-	if (state.kind === "ready") {
-		const { source, role } = state.value;
-		const page = <ReconcilePage role={role} source={source} />;
-		if (role !== "admin") return page;
-		return <DesktopOnly title="Reconcile">{page}</DesktopOnly>;
-	}
-	// While the role is read (or can't be) the phone already shows the card, not a "Loading…" that the card then
-	// replaces. When the read failed it says so
-	// and has its own Try again, so the phone's half is never left without a way on. A wide screen gets the page's
-	// heading and the same status. (If the role then isn't the admin's, the card gives way to "This page is for the
-	// admin".)
-	const failed = state.kind === "error";
+	if (state.kind === "ready") return <ReconcilePage role={state.value.role} source={state.value.source} />;
 	return (
-		<DesktopOnly
-			title="Reconcile"
-			note={
-				failed ? (
-					<LoadStatus
-						state="error"
-						title="Couldn't load the page"
-						message="Check the connection and try again."
-						onRetry={retry}
-					/>
-				) : null
-			}
-		>
-			<div class="route-note">
-				<h1 class="page-title">Reconcile</h1>
-				<LoadStatus
-					state={state.kind}
-					title="Couldn't load the page"
-					message="Check the connection and try again."
-					onRetry={retry}
-				/>
-			</div>
-		</DesktopOnly>
+		<div class="route-note">
+			<h1 class="page-title">Reconcile</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
 	);
 }
 
@@ -487,7 +461,6 @@ export const routes: readonly Route[] = [
 		title: "Reconcile",
 		nav: "Reconcile",
 		audience: "admin",
-		desktopOnly: true,
 		render: () => <ReconcileRoute />,
 	},
 	{

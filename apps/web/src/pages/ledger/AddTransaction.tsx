@@ -122,7 +122,7 @@ export function AddTransaction({
 						actions.setDirection(value === "in" ? "in" : "out");
 					}}
 				/>
-				<div class="ledger-add-grid">
+				<div class="ledger-add-grid ledger-add-grid--3">
 					<TextField
 						label="Amount"
 						{...(direction === undefined ? {} : { hint: direction.amountHint })}

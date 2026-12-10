@@ -728,6 +728,17 @@ describe("entries and their marks", () => {
 		expect(both.entries.map((e) => e.virtual)).toEqual([false]);
 	});
 
+	it("shows the owner of a recurring item on its Planned row, and nobody for the household or none (MR-186)", () => {
+		const row = (ownerId?: string) => {
+			const s = ledgerOf({ recurring: [{ ...payday, ...(ownerId === undefined ? {} : { ownerId }) }] });
+			return col(ledgerView(s, now), "2026-12-04").entries.at(0);
+		};
+		expect(row("morticia")?.owner).toEqual({ id: "morticia", name: "Morticia" });
+		expect(row("household")?.owner).toBeUndefined();
+		expect(row()?.owner).toBeUndefined();
+		expect(row("someone-gone")?.owner).toBeUndefined();
+	});
+
 	it("shows another person's private envelope as Private, and joins several", () => {
 		const items = viewOf(
 			[

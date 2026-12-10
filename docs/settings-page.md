@@ -25,7 +25,7 @@ history and is never touched.
 
 1. **Sections that open.** The page is a short **list of sections**, each a native button with its name and a one-line sum-up
    ("Cushion: $500.00, Escrow: $1,500.00 and 4 more"; Bank leads with "Bank connection: Connected"). In this order: **Money**
-   (cushion, escrow, mortgage set-aside, owed to family, the Add it limit), **Bank** (the SimpleFIN connection, a line that points to
+   (cushion, escrow, owed to family, the Add it limit), **Bank** (the SimpleFIN connection, a line that points to
    the reconcile mode, the bank pull hours), **Jobs** (health-check hour, backup hour, roll cap), **People** (the admin's phone
    number, the virtual card owner), **Words the app looks for** (the mortgage, paycheck and tag words, then the bank's own wording
    under a warning that changing it changes how every bank line is read), **Household** (the time zone, and any setting that has no
@@ -37,7 +37,7 @@ history and is never touched.
    beside it (the first is open, the one open is marked and `aria-current`); there is no Back, and choosing another section closes
    a form open in the first. Nothing is saved between visits: it starts on the list.
 3. **Find a setting.** One labelled field above the list of sections (a phone's section page has none: Back returns to it). It looks
-   at the name, what the setting does, its value now and what the app does while it has none, and says "Showing n of 23". Sections
+   at the name, what the setting does, its value now and what the app does while it has none, and says "Showing n of 22". Sections
    with nothing to show leave the list and a section's sum-up names only what matched. It never hides a required setting with no
    value or the row a form is open on. Nothing matching shows "No setting matches that" with a Clear button (focus goes back to the
    field).
@@ -74,7 +74,7 @@ history and is never touched.
   off**.
 - **Turn off** adds a new row from today or a later day whose value is blank. Every reader of an optional key reads a blank as
   "none": the Add it limit means no limit, the phone has no Text link, the tag spellings are none, an hour is its default, and the
-  mortgage set-aside goes back to each item's own amount. It is refused for a required key, for a key with no value from that day,
+  family-loan lender name goes back to "family". It is refused for a required key, for a key with no value from that day,
   and for a key already off from that day.
 - **Edit and remove** are only for a row strictly after today, and only while the key is as the page showed it (an edit counts as a
   change). An edit keeps the row's day and is checked like a save, including the question before going live; the same value is

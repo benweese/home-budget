@@ -14,6 +14,7 @@
 import {
 	avatarOf,
 	cleanDashboardLayout,
+	layoutForRole,
 	cleanDashboardOrder,
 	entriesForSnapshot,
 	HOUSEHOLD,
@@ -176,7 +177,6 @@ export function partnerSnapshotOf(input: SnapshotInput, options: SnapshotOptions
 		ledger: {
 			openingCents: ledger.openingCents,
 			recurring: ledger.recurring,
-			setAside: ledger.setAside,
 			...(ledger.mortgageMonthly === undefined ? {} : { mortgageMonthly: ledger.mortgageMonthly }),
 			// Only the entries the pages can read (`entriesForSnapshot`): a year of history is most of the response.
 			entries: (options.whole === true
@@ -215,7 +215,7 @@ function dashboardLayoutOf(input: SnapshotInput): StoredLayout {
 	const stored = input.household.people.find((p) => p.id === input.viewer.id)?.dashboardLayout;
 	if (stored === undefined || stored === null) return {};
 	try {
-		return cleanDashboardLayout(JSON.parse(stored));
+		return layoutForRole(cleanDashboardLayout(JSON.parse(stored)), input.viewer.role);
 	} catch {
 		return {};
 	}

@@ -9,9 +9,8 @@ import {
 	type ForecastEntry,
 	type ForecastInput,
 	type ForecastRecurring,
-	type SetAsideAmount,
 } from "@home-budget/core";
-import { demoToday, entries, envelopes, moves, recurring, settings } from "./addams.ts";
+import { demoToday, entries, envelopes, moves, recurring } from "./addams.ts";
 
 const d = parseIsoDate;
 
@@ -27,7 +26,7 @@ const slug = (name: string): string =>
 		.replace(/[^a-z0-9]+/g, "-")
 		.replace(/^-|-$/g, "");
 
-/** The recurring items with an id each; the mortgage set-aside takes its amount from the setting. */
+/** The recurring items with an id each; the old mortgage set-aside reads as one (the Escrow split replaces it). */
 export const forecastRecurring: readonly ForecastRecurring[] = recurring.map((item) => ({
 	id: slug(item.name),
 	name: item.name,
@@ -37,12 +36,6 @@ export const forecastRecurring: readonly ForecastRecurring[] = recurring.map((it
 	kind: item.kind,
 	...(item.name === "Mortgage set-aside" ? { setAside: true } : {}),
 }));
-
-/** The set-aside setting: the household's amount, raised from the new year. */
-export const forecastSetAside: readonly SetAsideAmount[] = [
-	{ from: d("2026-01-01"), cents: settings.setAsideCents },
-	{ from: d("2027-01-01"), cents: 75_000 },
-];
 
 /** The scheduled date each linked mock entry stands for. */
 const standsFor: Readonly<Record<string, string>> = {
@@ -67,7 +60,7 @@ export const forecastEntries: readonly ForecastEntry[] = [
 	{
 		id: "entry-set-aside",
 		date: d("2026-12-04"),
-		amountCents: -settings.setAsideCents,
+		amountCents: -72_500,
 		status: "planned",
 		note: "Mortgage set-aside",
 		parts: [],
@@ -83,5 +76,4 @@ export const forecastInput: ForecastInput = {
 	recurring: forecastRecurring,
 	envelopes,
 	moves,
-	setAside: forecastSetAside,
 };

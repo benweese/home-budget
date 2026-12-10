@@ -76,7 +76,6 @@ function snapshot(
 				weekly("secret", "Surprise gift", { private: true, createdBy: "gomez" }),
 			],
 			moves: [],
-			setAside: [],
 		},
 	};
 }
