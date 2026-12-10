@@ -21,8 +21,8 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   moves and refuses the rest ("posted → pending happens only by hand"); a confirmed Posted is locked and takes no move
   (MR-030). Source typed / bank, Amount changed keeps the amount before. Locks are computed, never stored:
   locked = Posted + confirmed by reconcile; unlocking clears the confirmation and sets `Entry.unlocked` (MR-140: `unlockEntry` / `relockEntry`; reconcile's `confirmByReconcile`, a hand `changeStatus` and a changing `setBankAmount` clear the mark). Who may unlock is `ledgerUnlockCheck` / `ledgerRelockCheck` (the viewer must be the admin) and the Worker's `requireAdmin`.
-- **Owners:** `resolveOwner` — set by hand > alias owner > recurring → household > card rules (virtual card →
-  the settings' owner, card payment → household, debit card → Cards registry on that date) > household. The
+- **Owners:** `resolveOwner` — set by hand > alias owner > card rules (virtual card →
+  the settings' owner, card payment → household, debit card → Cards registry on that date) > recurring → household > household (MR-040, MR-186). The
   reason comes back with the owner and is never stored. People are ids from settings; reading the bank line
   (virtual card? card payment? which card?) happens before these rules.
 - **Cards page** (`cards-page.ts`, `cards-wire.ts`; `docs/cards-page.md`, MR-126): the admin's Cards registry editor. `cardsPage(snapshot, { filter, showEnded })` words the list (problems come from `cardRowProblems`, plus an owner who isn't a person),
@@ -59,7 +59,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
 - **Reconcile roll forward:** `rollPlan(bankItems, match, today, state, opts)` gives moves (entry id → day), vanished
   entries, "Didn't post" and "Drop this?"; the caller keeps `RollState` (origin, vanished day) per entry id. An entry matched to a pending item keeps its origin (a move starts it): the spend day (`spentOn`) survives the pending roll, and `reconcileLists` never lists a Pending entry as Didn't post; a posted match or a Posted entry drops the state.
 - **The bank pull** (`pull.ts`): `pullReconcile(input)` is the whole reconcile for one pull, composed from the parts above: names (`canonicalizeAll`), `reconcileMatch`, `reconcilePlan`, `rollPlan`; it
-  adds each new line's owner (`resolveOwner`), merchant, movement kind and the alias's envelope part, and turns "vanished" into a status change back to Charged. It returns adds, updates (with `why`), skipped
+  adds each new line's owner (`resolveOwner`), merchant, movement kind and the alias's envelope part, and turns "vanished" into a status change back to Charged. A bank line paired with an entry nobody owned (household, not typed by a person, no `#tag`; `PullInput.entryOwners`, `pairedOwner`) puts its alias's or card's owner on that update (`PullUpdate.owner`, MR-186). `aliasOwnerOf` (matching.ts) is the usual owner of the alias a name fits: the Worker puts it on a recurring item (`ForecastRecurring.ownerId`) so its Planned Ledger row shows it. It returns adds, updates (with `why`), skipped
   changes, moves and the next roll state; the Worker (`apps/worker/src/pull/`) loads rows, calls it and saves the answer. Pure, no clock.
 - **Reconcile items and undo** (`reconcile-items.ts`, `undo.ts`; MR-103, MR-104): `reconcileLists` works out Didn't post, Drop this?
   and Not at bank from entries + roll state + the newest live run; `actionsFor(kind)` says which buttons an item offers

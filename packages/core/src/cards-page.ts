@@ -1,5 +1,5 @@
 /**
- * The Cards page (MR-126): the admin's list of "last four digits of a card -> whose it is, from which day to which day".
+ * The Cards page (MR-126): the admin's list of "last four digits of a card -> who it belongs to, from which day to which day".
  * Pure: a plain-JSON {@link CardsSnapshot} comes in, the page's words and checks go out, and a good form comes back as the
  * request to send. Nothing here reads or writes a database; the Worker runs the same checks again on its own rows before it
  * writes.
@@ -696,7 +696,7 @@ export type CardLookupResult =
 			readonly dayText: string;
 	  };
 
-const LOOKUP_EMPTY = "Paste a bank line to see whose it is.";
+const LOOKUP_EMPTY = "Paste a bank line to see who it belongs to.";
 const LOOKUP_BAD_DAY = "Pick a real day, or leave the day empty for today.";
 
 /**

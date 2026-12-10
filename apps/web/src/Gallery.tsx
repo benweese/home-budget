@@ -313,6 +313,7 @@ const RECON_UI: ReconcileUi = {
 	pressed: undefined,
 	confirming: undefined,
 	notice: undefined,
+	pullNotice: undefined,
 	pulling: false,
 	onPullNow: () => {},
 	stale: false,
@@ -417,7 +418,7 @@ const LOGIN_LONG: readonly DemoPerson[] = [
 	{ as: "member", id: "sample-b", name: "Wednesday", avatar: null },
 ];
 
-/** The header's page menu, with made-up pages (Reconcile is a desktop-only one: the list leaves it out below 56rem; the last two sit under "Manage"). */
+/** The header's page menu, with made-up pages (Reconcile is a desktop-only one here, only to show that look: the list leaves it out below 56rem; the last two sit under "Manage"). */
 const MENU_LINKS = [
 	{ path: "/dashboard", label: "Dashboard", current: true, desktopOnly: false },
 	{ path: "/spend", label: "Can I spend this?", current: false, desktopOnly: false },
@@ -1179,6 +1180,22 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 							message=""
 							view={reconView(RECON_OFF)}
 							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="After Pull now: the bank didn't answer">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_BASE)}
+							ui={{
+								...RECON_UI,
+								pullNotice: {
+									kind: "problem",
+									text: "The bank didn't answer, so nothing changed.",
+								},
+							}}
 							focus={RECON_FOCUS}
 							onRetry={() => {}}
 						/>
