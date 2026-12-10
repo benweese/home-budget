@@ -37,7 +37,7 @@ import { addedFactsOf } from "./added.ts";
 import type { Clock, Viewer } from "./env.ts";
 import type { Household } from "./load.ts";
 import { familyLoanMovesOf, forecastInput } from "./model.ts";
-import { hiddenNameOf, privacyFor, type Privacy } from "./privacy.ts";
+import { hiddenNameOf, isHiddenClosedPlan, privacyFor, type Privacy } from "./privacy.ts";
 import type { JobHealthRecord } from "./reconcile-data.ts";
 
 export interface SnapshotInput {
@@ -121,11 +121,23 @@ const peopleOf = (household: Household): PartnerPerson[] =>
 		p.role === null ? [] : [{ id: p.id, name: p.name, role: p.role, avatar: avatarOf(p.avatar) }],
 	);
 
-/** Another person's private envelope as the viewer may know it: an opaque id and the name `Private`. */
-const masked = (envelope: Envelope, privacy: Privacy): Envelope =>
-	privacy.hides(envelope.id)
-		? { ...envelope, id: privacy.id(envelope.id), name: hiddenNameOf(envelope), tag: privacy.id(envelope.id) }
-		: envelope;
+/**
+ * Another person's private envelope as the viewer may know it: an opaque id and the name `Private` (`Private plan` for a plan). A
+ * closed private plan still has to be in the list (the forecast reads it: closed, it holds nothing), but the day it was closed is its
+ * owner's: the day it began stands in, which closes it from the first day and so holds nothing either.
+ */
+const masked = (envelope: Envelope, privacy: Privacy): Envelope => {
+	if (!privacy.hides(envelope.id)) return envelope;
+	const hidden = {
+		...envelope,
+		id: privacy.id(envelope.id),
+		name: hiddenNameOf(envelope),
+		tag: privacy.id(envelope.id),
+	};
+	return isHiddenClosedPlan(privacy, envelope) && envelope.cadence.kind === "custom"
+		? { ...hidden, closedOn: envelope.cadence.start }
+		: hidden;
+};
 
 /** Nothing hidden: only for deciding what to store (a note that holds another person's private tag), never for an answer. */
 const OPEN: Privacy = {

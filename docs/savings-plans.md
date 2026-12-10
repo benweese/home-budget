@@ -62,11 +62,17 @@ Discord confirm one with a button. They build on the seams named below and add n
 - Asking for a plan by id that you may not read, or that doesn't exist: the same `gone` answer.
 - The private plan's envelope is private too, so every existing surface (Ledger, Partner, the dashboard, Bob's facts) shows
   "Private plan" and the amount, never the name or tag. The holder's last day is never the target date.
+- A private plan that has been closed holds nothing, so the other person's Envelopes list leaves it out, and in the snapshots
+  (which the forecast reads) it is closed from the day it began: the day it was really closed is never told.
 - The audit history and the Worker's logs hold no plan words.
 
 ## Limits
 
 - No stale-version check: two people editing one shared plan, the last save wins.
+- The other person's line for an open private plan carries the day the plan began (it is the envelope's first day, which the
+  forecast and the cards read to count what was spent). It names nothing, but it is not hidden.
+- Two presses at once on one plan are not serialised: money set aside by the other person in the instant a shared plan is made
+  private still lands (only that amount, which the private line shows anyway).
 - The headroom is read from the 90-day forecast and carried forward; a plan far out is an estimate, and the review says
   "behind" or "ahead" as it goes.
 - Future set-asides are not forecast lines. Only money already set aside is held back; planned amounts come off what is free.

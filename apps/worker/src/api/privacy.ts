@@ -20,6 +20,13 @@ export const PRIVATE_PLAN_LABEL = "Private plan";
 export const hiddenNameOf = (envelope: Pick<Envelope, "plan"> | undefined): string =>
 	envelope?.plan === true ? PRIVATE_PLAN_LABEL : PRIVATE_NAME;
 
+/**
+ * Another person's private plan that has been closed: it holds nothing, so it is on no list of envelopes at all, and where it
+ * must stay (the snapshots' envelope list, which the forecast reads) the day it was closed is not told: see `masked` in snapshots.ts.
+ */
+export const isHiddenClosedPlan = (privacy: Pick<Privacy, "hides">, envelope: Envelope): boolean =>
+	envelope.plan === true && envelope.closedOn !== undefined && privacy.hides(envelope.id);
+
 /** What a hidden envelope's tag reads as in a note. */
 export const PRIVATE_TAG = "#private";
 

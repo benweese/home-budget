@@ -315,6 +315,28 @@ test("a save that can't reach the server says so, keeps the form and a retry wri
 	expect(ids[0]).toBe(ids[1]);
 });
 
+test("a refusal on a field the form has no box for (the amount each time) is said in words, not lost", async () => {
+	await open({}, "member", 402, (source) => ({
+		...source,
+		writePlan: () =>
+			Promise.resolve({
+				result: "refused",
+				message: "That is more than what is left to save, $10.00.",
+				errors: { amount: "That is more than what is left to save, $10.00." },
+				first: "amount",
+			}),
+	}));
+	await startButton().click();
+	await fill("Weather vane", "600");
+	await check();
+	await page.getByRole("button", { name: W.save }).click();
+	await expect
+		.element(page.getByRole("status").getByText("That is more than what is left to save, $10.00."))
+		.toBeVisible();
+	await expect.element(page.getByRole("status")).toHaveFocus();
+	await expect.element(page.getByRole("heading", { name: W.startHeading })).toBeVisible();
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // Changing, closing, money set aside
 

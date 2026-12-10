@@ -66,6 +66,18 @@ const messageOf = (error: unknown, fallback: string): string =>
 /** The fields whose change makes the options out of date. */
 const MONEY_FIELDS = new Set<keyof PlanFormInput>(["costText", "savedText", "date", "period", "holder"]);
 
+/** The form's fields a refusal can be written beside; any other (the amount each time, a day) has no box on the form, so its words go in the notice. */
+const FORM_FIELDS: ReadonlySet<PlanField> = new Set([
+	"name",
+	"cost",
+	"saved",
+	"date",
+	"period",
+	"holder",
+	"private",
+	"note",
+]);
+
 /** The option picked on first showing the choices: Steady when there is one, else the first. */
 const recommended = (choices: PlanChoices): PlanOptionKey | undefined =>
 	(choices.options.find((o) => o.key === "steady") ?? choices.options.at(0))?.key;
@@ -346,11 +358,14 @@ export function createPlansController(source: DataSource, makeRequestId: () => s
 				moveFocus("status");
 			} else if (result.result === "refused") {
 				formRequest = undefined;
+				// A refusal on a field the form has is written on it; one on a field it doesn't (the amount each time, set from the
+				// option picked, when the plan changed since the Check) is said in the notice, so it is never silent.
+				const onField = result.first !== null && FORM_FIELDS.has(result.first) ? result.first : undefined;
 				batch(() => {
 					form.value = { ...current, errors: result.errors, choices: undefined, chosen: undefined };
-					notice.value = undefined;
+					notice.value = onField === undefined ? noticeFrom(result) : undefined;
 				});
-				moveFocus(result.first === null ? "form-heading" : `field:${result.first}`);
+				moveFocus(onField === undefined ? "status" : `field:${onField}`);
 			} else {
 				batch(() => {
 					closeForm();

@@ -556,6 +556,28 @@ describe("a private plan is hidden from the Admin, except for the amount set asi
 		expect(partner).not.toMatch(/"tag":"plan[a-z]{6}"/);
 	});
 
+	test("a closed private plan says nothing of when it was closed, and is not on the Envelopes list at all", async () => {
+		const id = await secret();
+		// The day it began is not today, so a leaked closing day (today) can't hide behind it.
+		await env.DB.prepare("UPDATE envelopes SET custom_start = '2026-11-20' WHERE id = ?").bind(id).run();
+		await write("morticia", { kind: "close", planId: id });
+		const list = JSON.stringify(
+			await (await call("/api/envelopes?includeClosed=true", { as: "gomez" })).json(),
+		);
+		// Other tests' open private plans may be on the list; this closed one (begun 2026-11-20) is not.
+		expect(list).not.toContain("2026-11-20");
+		expect(list).not.toContain('"closedOn":"2026-12-03"');
+		for (const path of ["/api/snapshot/partner", "/api/snapshot/ledger", "/api/snapshot/dashboard"]) {
+			const text = JSON.stringify(await (await call(path, { as: "gomez" })).json());
+			const at = text.indexOf('"start":"2026-11-20"');
+			expect(at, path).toBeGreaterThan(-1);
+			// The one line the closed plan leaves: its own start stands in for the closing day, which is never told.
+			const line = text.slice(at, text.indexOf('"builtIn"', at));
+			expect(line, path).toContain('"closedOn":"2026-11-20"');
+			expect(line, path).not.toContain("2026-12-03");
+		}
+	});
+
 	test("the Admin can't reach it by id: every proposal is `gone`, the same words as an id that was never there, and nothing is written", async () => {
 		const id = await secret();
 		const proposals: object[] = [
