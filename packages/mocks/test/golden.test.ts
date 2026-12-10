@@ -12,6 +12,9 @@ import {
 	ledgerReorderCheck,
 	envelopeCharges,
 	partnerHome,
+	partnerCheck,
+	weekChangeCheck,
+	envelopeRow,
 	MINUS,
 	planWords,
 	recurringBasis,
@@ -41,6 +44,9 @@ import {
 	reopenableThrough,
 	type EnvelopeEntry,
 	envelopesPage,
+	canChangeWeeklyAmount,
+	weeklyAmountCheck,
+	weeklyAmountSavedWords,
 	reopenCheck,
 	aliasCatches,
 	aliasFormCheck,
@@ -102,6 +108,11 @@ import {
 	bulkFixPreview,
 	bulkFixSummary,
 	ledgerSearch,
+	searchLedger,
+	NO_FILTERS,
+	EMPTY_FIND_FORM,
+	findFormCheck,
+	type LedgerFindQuery,
 	type LedgerSearchQuery,
 	searchAmount,
 	tallyBulk,
@@ -194,6 +205,8 @@ import {
 	savingsAccountLines,
 	settings,
 	staleSnapshot,
+	closedWeekSnapshot,
+	overSnapshot,
 	tagVocabulary,
 	tightSnapshot,
 	withDashboardFacts,
@@ -1899,7 +1912,7 @@ describe("the Money movements page (MR-122)", () => {
 	});
 });
 
-describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180)", () => {
+describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to MR-199)", () => {
 	const gomez = ledgerSnapshot("gomez");
 	const morticia = ledgerSnapshot("morticia");
 	const column = (v: ReturnType<typeof ledgerView>, key: string) => {
@@ -2451,6 +2464,146 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180)", () => {
 				demoNow,
 			);
 			expect(!asMember.ok && asMember.message).toBe("Only Gomez can do that.");
+		},
+	);
+
+	const everyLine: LedgerFindQuery = { ...NO_FILTERS, limit: 200 };
+	const found = (snapshot: typeof gomez, filters: Partial<LedgerFindQuery>) =>
+		searchLedger(snapshot, { ...everyLine, ...filters }, demoNow);
+
+	rule(
+		"MR-196",
+		"search the Ledger: words, tag, days, amount, direction, envelope, owner and status, newest day first, with the count and what went out and came in",
+		() => {
+			// Gloom Coffee, charged or posted, money out, in the Eating out envelope, on Gomez: six lines, $134.00 out, nothing in.
+			const coffee = found(gomez, {
+				text: "gloom coffee",
+				direction: "out",
+				envelope: "eatingout",
+				owner: "gomez",
+				to: d("2026-12-03"),
+			});
+			expect(coffee.count).toBe(6);
+			expect(coffee.outCents).toBe(13_400);
+			expect(coffee.inCents).toBe(0);
+			expect(coffee.countText).toBe("6 matches, $134.00 out, $0.00 in");
+			expect(coffee.days.map((day) => day.date)).toEqual([
+				"2026-12-03",
+				"2026-11-28",
+				"2026-11-21",
+				"2026-11-16",
+				"2026-11-11",
+				"2026-11-06",
+			]);
+			expect(coffee.days.at(0)?.dayText).toBe("Thu, Dec 3, 2026");
+			// Amount range (sizes, both ends included) and status: Posted lines from $520.00 to $725.00: two mortgage set-asides, the hearse
+			// payment and the tires.
+			const big = found(gomez, { minCents: 52_000, maxCents: 72_500, status: "posted" });
+			expect(big.days.flatMap((day) => day.lines.map((l) => l.id))).toEqual([
+				"led-015",
+				"led-006",
+				"led-005",
+				"led-002",
+			]);
+			expect(big.outCents).toBe(72_500 + 61_200 + 52_000 + 72_500);
+			// Money in; the household (no person) as owner; a tag has none in the Addams data.
+			expect(found(gomez, { direction: "in", status: "posted", to: d("2026-12-03") }).inCents).toBe(
+				310_000 + 310_000 + 145_000 + 4_200 + 25_000,
+			);
+			expect(found(gomez, { tag: "#anything" }).count).toBe(0);
+			expect(
+				found(gomez, { owner: "household", text: "hearse" }).days.flatMap((x) => x.lines.map((l) => l.id)),
+			).toEqual(["led-050", "led-006", "led-004"]);
+			// Pending and planned.
+			expect(found(gomez, { status: "pending" }).count).toBe(1);
+			expect(found(gomez, { status: "pending" }).days.at(0)?.lines.at(0)?.name).toBe("The Raven's Roost");
+		},
+	);
+
+	rule(
+		"MR-197",
+		"search reads only what the viewer can read: another person's Private line is found as Private transaction, never by its words, and its amount still counts",
+		() => {
+			const gift = "birthday present";
+			// Gomez never finds the words Morticia hid; he finds the line as what the Ledger shows him.
+			expect(found(gomez, { text: gift }).count).toBe(0);
+			expect(found(gomez, { text: "present" }).count).toBe(0);
+			const seen = found(gomez, { text: "private transaction" });
+			expect(seen.days.flatMap((x) => x.lines)).toMatchObject([
+				{
+					id: "led-147",
+					name: "Private transaction",
+					withheld: true,
+					amountCents: -4_800,
+					envelope: "Shopping",
+				},
+			]);
+			// Morticia, who made it Private, finds it by its words.
+			expect(found(morticia, { text: gift }).days.flatMap((x) => x.lines.map((l) => l.id))).toEqual([
+				"led-147",
+			]);
+			// Its amount is in the totals either way, so both read the same count and money.
+			const all = found(gomez, {});
+			expect(all).toMatchObject({ count: 155, outCents: 1_169_990, inCents: 923_200 });
+			expect(found(morticia, {})).toMatchObject({ count: 155, outCents: 1_169_990, inCents: 923_200 });
+		},
+	);
+
+	rule(
+		"MR-198",
+		"the search form: words and a tag trimmed, days real and in order, amounts in dollars and cents with the largest not under the smallest, every mistake on its own field",
+		() => {
+			const good = findFormCheck({
+				...EMPTY_FIND_FORM,
+				text: "  Gloom   Coffee ",
+				min: "$5.00",
+				max: "45",
+				from: "2026-11-01",
+				to: "2026-11-30",
+			});
+			expect(good).toMatchObject({
+				ok: true,
+				filters: {
+					text: "Gloom Coffee",
+					minCents: 500,
+					maxCents: 4_500,
+					from: "2026-11-01",
+					to: "2026-11-30",
+				},
+			});
+			const bad = findFormCheck({
+				...EMPTY_FIND_FORM,
+				from: "2026-12-01",
+				to: "2026-11-01",
+				min: "9",
+				max: "8.99",
+			});
+			expect(!bad.ok && bad.problems.map((p) => [p.field, p.message])).toEqual([
+				["to", "The last day can't be before the first day."],
+				["max", "The largest amount can't be less than the smallest."],
+			]);
+			expect(!bad.ok && bad.summary).toBe("Nothing was searched. Fix the 2 marked fields and try again.");
+		},
+	);
+
+	rule(
+		"MR-199",
+		"search pages by cursor: a page holds at most 200 lines, the next starts after the last, and the count and totals are of every match",
+		() => {
+			const first = found(gomez, { limit: 100 });
+			expect(first).toMatchObject({ count: 155, shown: 100, nextCursor: "2026-12-03|led-055" });
+			const second = found(gomez, {
+				limit: 100,
+				...(first.nextCursor === undefined ? {} : { cursor: first.nextCursor }),
+			});
+			expect(second).toMatchObject({
+				count: 155,
+				shown: 55,
+				outCents: first.outCents,
+				inCents: first.inCents,
+			});
+			expect(second.nextCursor).toBeUndefined();
+			expect(found(gomez, { limit: 100_000 }).shown).toBe(155);
 		},
 	);
 
@@ -3078,6 +3231,183 @@ describe("the Envelopes page (MR-130 to MR-133)", () => {
 		);
 		expect(used.open.at(0)?.status).toBe("Used up. It closes by itself.");
 	});
+});
+
+describe("A weekly envelope closed for the week (MR-184, MR-185)", () => {
+	const snapshot = partnerSnapshot("morticia");
+	const closed = closedWeekSnapshot(snapshot);
+	const cardOf = (home: ReturnType<typeof partnerHome>, id: string) =>
+		[...home.envelopes.cards, ...home.envelopes.more].find((c) => c.id === id);
+
+	rule(
+		"MR-184",
+		"closed for the week, Shopping holds nothing back and its card says so; what was spent still shows; next week it is open again",
+		() => {
+			const before = partnerHome(snapshot, demoNow);
+			const after = partnerHome(closed, demoNow);
+			// Thu Dec 3: Shopping holds $70.00 after a $20.00 move and has $58.00 left; $12.00 is spent.
+			expect(cardOf(before, "shopping")).toMatchObject({
+				status: "left",
+				big: "$58.00 left",
+				small: "of $70.00",
+			});
+			expect(cardOf(after, "shopping")).toMatchObject({
+				status: "closed",
+				closed: true,
+				big: "Closed this week",
+				small: "$12.00 spent",
+			});
+			expect(cardOf(after, "shopping")).not.toHaveProperty("leftCents");
+			// The other two cards are as they were, and the Open total drops by the $58.00 no longer held back.
+			expect(cardOf(after, "groceries")).toEqual(cardOf(before, "groceries"));
+			expect([before.envelopes.openText, after.envelopes.openText]).toEqual(["$505.10", "$447.10"]);
+			// The Ledger's cards and Open total read the same envelopes: Shopping's $15.90 there is no longer held back.
+			const ledgerOpen = ledgerSnapshot("gomez");
+			const ledgerClosed = {
+				...ledgerOpen,
+				ledger: { ...ledgerOpen.ledger, envelopes: closedWeekSnapshot(snapshot).ledger.envelopes },
+			};
+			expect(ledgerView(ledgerOpen, demoNow).envelopes.open.text).toBe("Open $582.50");
+			expect(ledgerView(ledgerClosed, demoNow).envelopes.open.text).toBe("Open $566.60");
+			expect(ledgerView(ledgerClosed, demoNow).envelopes.cards.map((c) => c.big)).toEqual([
+				"$137.60 left",
+				"Closed this week",
+				"$29.00 left",
+			]);
+			// The forecast: the week's Friday no longer holds $58.00, so Dec 4 ends $58.00 higher and today is the same.
+			const forecast = (s: typeof snapshot) => buildForecast({ ...s.ledger, today: demoToday });
+			expect(forecast(closed).days.at(0)?.endingCents).toBe(forecast(snapshot).days.at(0)?.endingCents);
+			expect(forecast(closed).days.at(1)?.endingCents).toBe(
+				(forecast(snapshot).days.at(1)?.endingCents ?? 0) + 5_800,
+			);
+			// Money can't be moved into or out of a closed envelope, and the spend check takes its purchase through cash flow.
+			expect(after.moveForm.options.map((o) => o.value)).toEqual(["groceries", "eatingout"]);
+			const answer = partnerCheck(
+				closed,
+				{ amountCents: 2_000, note: "shoes", date: "2026-12-03", envelopeId: "shopping" },
+				demoNow,
+			);
+			expect(answer.ok && answer.envelope).toMatchObject({ status: "closed", when: "this" });
+			expect(answer.ok && answer.reason).toContain(
+				"Shopping is closed this week, so the budget covers all of it.",
+			);
+			// Over stays visible: a closed week that went past its amount still reads over.
+			const over = closedWeekSnapshot(overSnapshot(snapshot), ["groceries"]);
+			expect(cardOf(partnerHome(over, demoNow), "groceries")).toMatchObject({
+				status: "over",
+				closed: true,
+				big: "−$12.40 left",
+				small: "of $225.00, closed this week",
+			});
+			// Next week it is open again: the next week's reserve is the full amount, and nothing is left to undo.
+			const nextWeek = new Date("2026-12-08T15:00:00Z");
+			const later = partnerHome(closed, nextWeek);
+			expect(cardOf(later, "shopping")).toMatchObject({
+				status: "left",
+				big: "$90.00 left",
+				small: "of $90.00",
+			});
+			expect(cardOf(later, "shopping")).not.toHaveProperty("closed");
+		},
+	);
+
+	rule(
+		"MR-185",
+		"the admin closes a weekly envelope for this week and reopens it any day of the week; a member only sees it; nothing else can be closed this way",
+		() => {
+			const page = envelopesPage(envelopesSnapshot("gomez"), "admin");
+			expect(page.weekly.map((r) => [r.title, r.weekAction])).toEqual([
+				["Groceries", "close"],
+				["Shopping", "close"],
+				["Eating out", "close"],
+			]);
+			const record = envelopesSnapshot("gomez").envelopes.find((e) => e.id === "shopping");
+			if (record === undefined) throw new Error("no shopping");
+			const closedRecord = { ...record, closedThisWeek: true as const };
+			const row = envelopeRow(closedRecord, demoToday, "admin");
+			expect(row).toMatchObject({ weekAction: "reopen", chips: ["Weekly", "Closed this week"] });
+			expect(row.status).toBe(
+				"Closed this week. Nothing is held back for it; it opens again on Dec 8, 2026.",
+			);
+			expect(envelopeRow(closedRecord, demoToday, "member")).not.toHaveProperty("weekAction");
+			expect(weekChangeCheck(record, "close", "admin")).toEqual({ ok: true });
+			expect(weekChangeCheck(closedRecord, "reopen", "admin")).toEqual({ ok: true });
+			expect(weekChangeCheck(record, "close", "member")).toMatchObject({ ok: false });
+			expect(weekChangeCheck(closedRecord, "close", "admin")).toMatchObject({ ok: false });
+			expect(weekChangeCheck(record, "reopen", "admin")).toMatchObject({ ok: false });
+			const fund = envelopesSnapshot("gomez").envelopes.find((e) => e.id === "fester");
+			expect(fund === undefined ? undefined : weekChangeCheck(fund, "close", "admin")).toMatchObject({
+				ok: false,
+			});
+		},
+	);
+});
+
+describe("A weekly envelope's amount (MR-183)", () => {
+	rule(
+		"MR-183",
+		"the admin changes Groceries from this week or next; earlier weeks keep their amount; the same amount, or a member, is refused",
+		() => {
+			const snapshot = envelopesSnapshot("gomez");
+			const groceries = snapshot.envelopes.find((e) => e.id === "groceries");
+			if (groceries === undefined) throw new Error("no groceries envelope");
+			// Thu Dec 3: Groceries holds $225.00 a week, $117.40 spent, $127.60 left.
+			expect(groceries).toMatchObject({ amountCents: 22_500, spentCents: 11_740, leftCents: 12_760 });
+			const check = (amountText: string, start: string) =>
+				weeklyAmountCheck({ today: snapshot.today, current: groceries }, { amountText, start });
+			expect(check("250", "this-week")).toEqual({
+				ok: true,
+				request: { cents: 25_000, start: "this-week" },
+				from: "2026-12-01",
+				warnings: [],
+			});
+			expect(check("250", "next-week")).toMatchObject({ ok: true, from: "2026-12-08" });
+			// The amount is the envelope's own row: with the new row in, this week holds $250.00 ($152.60 left) and the week
+			// before still holds $225.00.
+			const base = envelope("groceries");
+			const changed: Envelope = {
+				...base,
+				cadence: {
+					kind: "weekly",
+					amounts: [
+						...(base.cadence.kind === "weekly" ? base.cadence.amounts : []),
+						{ from: d("2026-12-01"), cents: 25_000 },
+					],
+				},
+			};
+			const swapped = envelopes.map((e) => (e.id === "groceries" ? changed : e));
+			const week = (date: string) => envelopeSummary(changed, d(date), demoToday, entries, moves, swapped);
+			const before = envelopeSummary(
+				envelope("groceries"),
+				d("2026-12-03"),
+				demoToday,
+				entries,
+				moves,
+				envelopes,
+			);
+			expect(before).toMatchObject({ budget: 22_500, left: 12_760 });
+			expect(week("2026-12-03")).toMatchObject({ budget: 25_000, left: 15_260 });
+			expect(week("2026-11-26")?.budget).toBe(22_500);
+			// Refused: what the week already holds; and an amount that isn't dollars and cents.
+			expect(check("225", "this-week")).toMatchObject({ ok: false, first: "amount" });
+			expect(check("", "this-week")).toMatchObject({ ok: false, first: "amount" });
+			// $0.00 is good (nothing held back); under what is spent is a heads-up, not a refusal.
+			expect(check("0", "next-week")).toMatchObject({ ok: true, warnings: [] });
+			expect(check("50", "this-week")).toMatchObject({
+				ok: true,
+				warnings: [
+					"$117.40 is already spent this week, which is more than this amount. It will show as over.",
+				],
+			});
+			expect(weeklyAmountSavedWords("Groceries", 25_000, d("2026-12-01"), snapshot.today)).toBe(
+				"Groceries is now $250.00 a week, from Dec 1, 2026.",
+			);
+			// Only the admin: a member's page has no Change amount.
+			const member = envelopesSnapshot("morticia").envelopes.find((e) => e.id === "groceries");
+			expect(member === undefined ? undefined : canChangeWeeklyAmount(member, "member")).toBe(false);
+			expect(canChangeWeeklyAmount(groceries, "admin")).toBe(true);
+		},
+	);
 });
 
 describe("Fund envelopes and archiving (MR-135, MR-136)", () => {

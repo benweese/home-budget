@@ -28,6 +28,8 @@ import type {
 	LedgerLockPlan,
 	LedgerPrivateRequest,
 	LedgerRemovePlan,
+	LedgerFindQuery,
+	LedgerFound,
 	LedgerSearchAnswer,
 	LedgerSearchQuery,
 	BulkLineRequest,
@@ -67,9 +69,12 @@ import type {
 	CardSaveBody,
 	CardSaveResult,
 	EnvelopeChangeBody,
+	WeekChangeBody,
 	EnvelopeChangeResult,
 	EnvelopeSaveBody,
 	EnvelopeSaveResult,
+	WeeklyAmountBody,
+	WeeklyAmountResult,
 	FundCorrectionBody,
 	FundCorrectionResult,
 	FundCorrectionUndoBody,
@@ -314,6 +319,11 @@ export interface DataSource {
 	 */
 	searchLedger(query: LedgerSearchQuery): Promise<LedgerSearchAnswer>;
 	/**
+	 * Searches the Ledger (MR-196 to MR-199): one page of the lines the viewer may read, old ones too, with filters, newest day first
+	 * (core's `searchLedger`). Admin and Member. The answer carries the count and totals of every match and where the next page starts.
+	 */
+	findLedgerLines(query: LedgerFindQuery): Promise<LedgerFound>;
+	/**
 	 * Puts many lines in one envelope, each through the single-line fix (core's `bulkFixCheck`, MR-141): a line that changed since it
 	 * was listed is skipped and counted, never an error. Admin only (a Member's call rejects 403). Idempotent on `requestId`.
 	 */
@@ -533,12 +543,28 @@ export interface DataSource {
 	/** Reopens a closed envelope that has something left. Same answers and request-id rule as a save. */
 	reopenEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
 	/**
+	 * Closes a weekly envelope for the week holding today (MR-184): it holds nothing back until next week, when it opens again by
+	 * itself. Admin only (a Member's call is refused, 403). Same answers (`closed`, `gone`, `stale`, `blocked`) and request-id rule as
+	 * a close; an envelope already closed for the week, or not a weekly one, is `blocked` with the words. The body names the week the
+	 * page showed (`weekStart`): when the week has rolled over since, the answer is `stale` and nothing is written.
+	 */
+	closeEnvelopeWeek(id: string, body: WeekChangeBody): Promise<EnvelopeChangeResult>;
+	/** Takes that back, on any day of that week (`reopened`). Same answers and request-id rule. */
+	reopenEnvelopeWeek(id: string, body: WeekChangeBody): Promise<EnvelopeChangeResult>;
+	/**
 	 * Puts money into a fund (a deposit) or gives some back (a check back): a typed entry tagged to the fund. Both roles; never
 	 * another person's private fund. The server checks the form again on its own numbers (a check back can't be more than the fund
 	 * holds); a form that isn't good comes back as `refused` with core's words per field, and `gone` / `blocked` are answers too. Hand
 	 * in the `requestId` of the press so a retry writes once.
 	 */
 	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
+	/**
+	 * Changes a weekly envelope's amount from this week's or next week's first day (admin only, MR-183: a Member's call rejects
+	 * with {@link DataSourceError} status 403). The server checks the form again on its own rows: a form that isn't good comes back
+	 * as `refused` with core's words per field; an envelope that is gone, changed since (`version`) or not a weekly one comes back as
+	 * `gone`, `stale` or `blocked` (answers, not errors). Hand in the `requestId` of the press so a retry writes once.
+	 */
+	saveWeeklyAmount(id: string, body: WeeklyAmountBody): Promise<WeeklyAmountResult>;
 	/**
 	 * Corrects what a fund has left (admin only, MR-138): the body says what Left should be, the day it counts from and a note.
 	 * The server works out the difference from its own numbers and writes one dated, audited correction: no entry is rewritten or

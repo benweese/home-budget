@@ -138,13 +138,15 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-aliases")).toBe(62);
 	expect(count("g-cards")).toBe(39);
 	expect(count("g-recurring")).toBe(52);
-	expect(count("g-envelopes-page")).toBe(43);
+	expect(count("g-envelopes-page")).toBe(50);
+	expect(count("g-weekly-amount")).toBe(14);
 	expect(count("g-movements")).toBe(35);
 	expect(count("g-bob")).toBe(15);
 	expect(count("g-values")).toBe(54);
 	expect(count("g-dash")).toBe(17);
 	expect(count("g-ledger")).toBe(45);
 	expect(count("g-find")).toBe(16);
+	expect(count("g-search")).toBe(12);
 });
 
 test("each state of the Lynx Ledger has a caption, and the Danger zone says its colour in words", async () => {
@@ -227,16 +229,20 @@ test("the envelope cards have a state for each case: collapsed, open, wide, over
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-envelopes']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
-	expect(states.length).toBe(11);
+	expect(states.length).toBe(15);
 	const toggles = states.map(
 		(s) => s.querySelector(".spend-env-toggle")?.getAttribute("aria-expanded") ?? "none",
 	);
-	// collapsed, open, wide, over (collapsed, open), no amount, stale (collapsed, open), private x2, none.
+	// collapsed, open, wide, over (collapsed, open), closed (open, collapsed, wide), closed and over (open), no amount, stale (collapsed, open), private x2, none.
 	expect(toggles).toEqual([
 		"false",
 		"true",
 		"none",
 		"false",
+		"true",
+		"true",
+		"false",
+		"none",
 		"true",
 		"true",
 		"false",
@@ -254,13 +260,20 @@ test("the envelope cards have a state for each case: collapsed, open, wide, over
 		"Open $395.00 held back for this week's envelopes",
 		undefined,
 		undefined,
+		"Open $377.60 held back for this week's envelopes",
+		undefined,
+		undefined,
+		undefined,
 		"Open $496.10 held back for this week's envelopes",
 		undefined,
 		undefined,
 		undefined,
 		undefined,
 	]);
-	expect(section?.querySelectorAll(".spend-envelope--over").length).toBe(2);
+	// The over-spent state and the one that is closed and over (still over: the charge was made).
+	expect(section?.querySelectorAll(".spend-envelope--over").length).toBe(2 + 1);
+	// A closed card says "Closed this week" in words, with its padlock, in the closed states only.
+	expect(section?.querySelectorAll(".spend-envelope--closed").length).toBe(6);
 	expect(section?.querySelectorAll(".spend-envelope--dimmed").length).toBeGreaterThan(0);
 });
 
@@ -490,9 +503,14 @@ test("the Envelopes states show the hidden private row, the form's mistakes and 
 		"Back to the list",
 		"There is a problem",
 		"Editing now",
+		"Close this week",
+		"Closed this week.",
+		"It opens again on Dec 8, 2026.",
 	]) {
 		expect(text, words).toContain(words);
 	}
+	// A closed weekly row offers Reopen, named for its envelope (a name, not only the words on the button).
+	expect(section?.querySelector("button[aria-label='Reopen Shopping for this week']")).not.toBeNull();
 	expect(section?.querySelectorAll("[style]")).toHaveLength(0);
 });
 

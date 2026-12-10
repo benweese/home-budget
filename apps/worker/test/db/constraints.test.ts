@@ -12,6 +12,19 @@ beforeAll(async () => {
 	await seedAddams(db);
 	// Bob's usage log is empty in the seed (a fresh household has asked nothing): one line for the guard tests.
 	await db.insert(t.bobAsks).values(ask({ id: "ask-seed" }));
+	// Nothing is closed for a week in the seed: one closure for the guard tests.
+	await db.insert(t.envelopeClosures).values(closure({ weekStart: "2026-12-01" }));
+});
+
+const closure = (
+	over: Partial<typeof t.envelopeClosures.$inferInsert> = {},
+): typeof t.envelopeClosures.$inferInsert => ({
+	envelopeId: "shopping",
+	weekStart: "2026-12-08",
+	closedBy: "gomez",
+	closedAt: TS,
+	reopenedAt: null,
+	...over,
 });
 
 const ask = (over: Partial<typeof t.bobAsks.$inferInsert> = {}): typeof t.bobAsks.$inferInsert => ({
@@ -282,6 +295,7 @@ describe("no delete path", () => {
 		"recurring",
 		"envelopes",
 		"envelope_weekly_amounts",
+		"envelope_closures",
 		"envelope_moves",
 		"entries",
 		"aliases",
@@ -787,5 +801,62 @@ describe("bob_asks", () => {
 		expect(
 			await failure(() => sqlRun("INSERT OR REPLACE INTO bob_asks SELECT * FROM bob_asks LIMIT 1")),
 		).toMatch(/already exists|UNIQUE|constraint/i);
+	});
+});
+
+describe("envelope_closures", () => {
+	test("take a weekly envelope's week, closed and then reopened", async () => {
+		await db.insert(t.envelopeClosures).values(closure({ envelopeId: "eatingout", weekStart: "2026-12-15" }));
+		await sqlRun(
+			"UPDATE envelope_closures SET reopened_at = '2026-12-16T09:00:00.000Z' WHERE envelope_id = 'eatingout' AND week_start = '2026-12-15'",
+		);
+		await sqlRun(
+			"UPDATE envelope_closures SET reopened_at = NULL, closed_at = '2026-12-17T09:00:00.000Z' WHERE envelope_id = 'eatingout' AND week_start = '2026-12-15'",
+		);
+	});
+
+	test("refuse a bad week, a bad moment, an unknown envelope or person", async () => {
+		const bad: Partial<typeof t.envelopeClosures.$inferInsert>[] = [
+			{ weekStart: "2026-02-30" },
+			{ weekStart: "this week" },
+			{ closedAt: "2026-12-04 09:00:00" },
+			{ reopenedAt: "yesterday" },
+			{ envelopeId: "nothing" },
+			{ closedBy: "nobody" },
+		];
+		for (const over of bad) {
+			expect(
+				await failure(() =>
+					db.insert(t.envelopeClosures).values(closure({ weekStart: "2026-12-22", ...over })),
+				),
+				JSON.stringify(over),
+			).toMatch(/CHECK|FOREIGN KEY|constraint/i);
+		}
+	});
+
+	test("never close the same week twice as two rows: the key is the envelope and the week", async () => {
+		expect(
+			await failure(() => db.insert(t.envelopeClosures).values(closure({ weekStart: "2026-12-01" }))),
+		).toMatch(/already exists|UNIQUE|constraint/i);
+		expect(
+			await failure(() =>
+				sqlRun("INSERT OR REPLACE INTO envelope_closures SELECT * FROM envelope_closures LIMIT 1"),
+			),
+		).toMatch(/already exists|UNIQUE|constraint/i);
+	});
+
+	test("never change which envelope or week a row is for", async () => {
+		expect(await failure(() => sqlRun("UPDATE envelope_closures SET week_start = '2026-12-29'"))).toMatch(
+			/never change/,
+		);
+		expect(await failure(() => sqlRun("UPDATE envelope_closures SET envelope_id = 'groceries'"))).toMatch(
+			/never change/,
+		);
+	});
+
+	test("only a weekly envelope can be closed for a week", async () => {
+		expect(
+			await failure(() => db.insert(t.envelopeClosures).values(closure({ envelopeId: "fester" }))),
+		).toMatch(/Only a weekly envelope/);
 	});
 });

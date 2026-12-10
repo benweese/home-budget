@@ -107,7 +107,14 @@ test("every page of the page menu is in one sidebar group: Daily (the default), 
 
 test("every route not in the menu is there on purpose, with the reason written down", () => {
 	const left = routes.filter((r) => r.nav === undefined);
-	expect(left.map((r) => r.path)).toEqual(["/", "/envelopes/:id", "/help", "/emergency", "/gallery"]);
+	expect(left.map((r) => r.path)).toEqual([
+		"/",
+		"/ledger/search",
+		"/envelopes/:id",
+		"/help",
+		"/emergency",
+		"/gallery",
+	]);
 	for (const route of left) expect(route.navExcluded?.trim().length ?? 0).toBeGreaterThan(10);
 });
 

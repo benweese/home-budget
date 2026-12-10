@@ -192,6 +192,39 @@ test("over-spent: the red amount and alert icon show when open, and the Open tot
 	expect(root.querySelector(".spend-envelope--over svg")?.getAttribute("aria-hidden")).toBe("true");
 });
 
+test("closed for the week: the cards say Closed this week in words with a padlock, say what was spent, and the Open total leaves them out (phone and wide)", async () => {
+	await page.viewport(PHONE, 800);
+	const root = widget("closed");
+	await expectOpen("$377.60");
+	await toggle().click();
+	const cards = [...root.querySelectorAll(".spend-envelope--closed")];
+	expect(cards).toHaveLength(2);
+	for (const card of cards) {
+		expect(visibleText(card)).toContain("Closed this week");
+		// The words are the signal; the padlock beside them is decoration.
+		expect(card.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+		// No "left": a closed envelope promises nothing.
+		expect(visibleText(card)).not.toContain("left");
+	}
+	// Shopping spent nothing, so it says nothing is held back; Eating out says what was spent.
+	expect(visibleText(cards[0] ?? document.body)).toContain("Nothing is held back");
+	expect(visibleText(cards[1] ?? document.body)).toContain("$26.50 spent");
+	// Wide: the same cards, no toggle.
+	await page.viewport(DESKTOP, 800);
+	await expect.poll(() => document.querySelector(".spend-env-toggle")).toBeNull();
+	expect(root.querySelectorAll(".spend-envelope--closed")).toHaveLength(2);
+});
+
+test("closed and over: still red with a minus and the alert icon, and it says it is closed", async () => {
+	await page.viewport(PHONE, 800);
+	const root = widget("closed-over", true);
+	const card = root.querySelector(".spend-envelope--over");
+	expect(card?.classList.contains("spend-envelope--closed")).toBe(false);
+	expect(card && visibleText(card)).toContain("−$55.00 left");
+	expect(card && visibleText(card)).toContain("closed this week");
+	expect(card?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+});
+
 test("no amount set: the card says Not set up and who to ask, and adds nothing to the Open total", async () => {
 	await page.viewport(PHONE, 800);
 	widget("no-amount");
@@ -250,12 +283,14 @@ test("the total shown is core's, to the cent, for every state", () => {
 	const states: readonly GalleryEnvelopes[] = [
 		"week",
 		"over",
+		"closed",
+		"closed-over",
 		"no-amount",
 		"private-owner",
 		"private-other",
 		"stale",
 	];
-	const expected = ["$496.10", "$395.00", "$197.60", "$796.10", "$796.10", "$496.10"];
+	const expected = ["$496.10", "$395.00", "$377.60", "$395.00", "$197.60", "$796.10", "$796.10", "$496.10"];
 	expect(states.map((s) => galleryEnvelopes(s).envelopes.openText)).toEqual(expected);
 });
 
