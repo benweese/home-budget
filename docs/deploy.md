@@ -733,7 +733,7 @@ writes nothing. In order, from `apps/worker` unless noted:
    id, or, for a row whose id isn't there yet, by the name ("Checking") or the last 4 in the name, and remembers it.
 5. **First pull, a dry run.** The import leaves `reconcile_mode` at `dry-run`. The next 03, 09, 15 or 21 o'clock pull
    records a run and a pull-log line per account and changes no entry. To see it sooner, use Cloudflare's dashboard
-   (Worker, Settings, Triggers, Cron, "Trigger") or wait. Open the Reconcile page (desktop): the last run should say Dry run,
+   (Worker, Settings, Triggers, Cron, "Trigger") or wait. Open the Reconcile page (phone or desktop): the last run should say Dry run,
    "Matched", "Missing", and the counts should look like the week you remember. ✅ the run says OK.
 6. **Go live, only once step 5's dry run looks right.** Settings are effective-dated rows, so the switch is a new row from today. Replace `<today>` with
    today's date as `YYYY-MM-DD` in the household time zone. This **writes to the live database**:

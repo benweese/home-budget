@@ -32,9 +32,9 @@ export type Notice =
 	| { readonly kind: "refused"; readonly text: string }
 	| { readonly kind: "problem"; readonly text: string };
 
-/** Where focus goes after a press: the status box, a row (its first button), or "No, keep it". */
+/** Where focus goes after a press: a status box, a row (its first button), or "No, keep it". */
 export interface FocusTarget {
-	/** "status" (the status box), an item id (its row's first button) or `<item id>#no` (the "No, keep it" button). */
+	/** "status" (the status box in Needs you), "pull-status" (the box under Pull now), an item id (its row's first button) or `<item id>#no` (the "No, keep it" button). */
 	readonly id: string;
 	/** Counts up each time, so the page moves focus again even to the same place. */
 	readonly seq: number;
@@ -58,7 +58,10 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 	);
 	/** The item that is asking "Drop this?" before it goes through. */
 	const confirming = signal<string | undefined>(undefined);
+	/** What the last press on an item said (shown in Needs you). */
 	const notice = signal<Notice | undefined>(undefined);
+	/** What the last "Pull now" said. It has its own box right under the button, so on a phone the answer isn't a screen away. */
+	const pullNotice = signal<Notice | undefined>(undefined);
 	/** "Pull now" has been pressed and its answer is on its way (it can take a while: the bank is asked). */
 	const pulling = signal(false);
 	const focusTarget = signal<FocusTarget>({ id: "status", seq: 0 });
@@ -162,6 +165,7 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 		batch(() => {
 			confirming.value = undefined;
 			pressed.value = { itemId, action };
+			pullNotice.value = undefined;
 			notice.value = { kind: "working", text: "Saving…" };
 		});
 		try {
@@ -205,25 +209,26 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 		batch(() => {
 			confirming.value = undefined;
 			pulling.value = true;
-			notice.value = { kind: "working", text: "Pulling the bank…" };
+			notice.value = undefined;
+			pullNotice.value = { kind: "working", text: "Pulling the bank…" };
 		});
 		try {
 			const result = await source.pullNow();
 			const fresh = await refresh();
 			const words = result.message;
 			batch(() => {
-				notice.value =
+				pullNotice.value =
 					result.kind === "done"
 						? { kind: "done", text: fresh === undefined ? `${words}${BEHIND}` : words }
 						: result.kind === "refused"
 							? { kind: "refused", text: words }
 							: { kind: "problem", text: words };
-				moveFocus("status");
+				moveFocus("pull-status");
 			});
 		} catch (error) {
 			batch(() => {
-				notice.value = { kind: "problem", text: messageOf(error, UNREACHABLE) };
-				moveFocus("status");
+				pullNotice.value = { kind: "problem", text: messageOf(error, UNREACHABLE) };
+				moveFocus("pull-status");
 			});
 		} finally {
 			pulling.value = false;
@@ -239,6 +244,7 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 		pressed,
 		confirming,
 		notice,
+		pullNotice,
 		focusTarget,
 		staleList,
 		view,

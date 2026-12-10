@@ -4,11 +4,12 @@
  * request; the data is household-sized, so the routes filter in memory.
  */
 
-import type { AccountRole, EnvelopeMove, MovementRow } from "@home-budget/core";
+import type { AccountRole, AliasRow, EnvelopeMove, MovementRow } from "@home-budget/core";
 import { asc, isNull } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import {
+	aliasFromRow,
 	entryFromRows,
 	envelopeFromRows,
 	moveFromRow,
@@ -49,6 +50,8 @@ export interface Household {
 	readonly moves: readonly MoveRecord[];
 	readonly entries: readonly StoredEntry[];
 	readonly movementRows: readonly MovementRow[];
+	/** The Aliases table (not archived): a recurring item's usual owner comes from the alias its name fits (MR-186). */
+	readonly aliases: readonly AliasRow[];
 	readonly accounts: readonly AccountBalances[];
 }
 
@@ -73,6 +76,7 @@ export async function loadHousehold(db: Db): Promise<Household> {
 		movementRows,
 		accountRows,
 		rollRows,
+		aliasRows,
 	] = await db.batch([
 		db.select().from(t.people).where(isNull(t.people.archivedAt)).orderBy(asc(t.people.id)),
 		db.select(t.settingColumns).from(t.settings),
@@ -102,6 +106,7 @@ export async function loadHousehold(db: Db): Promise<Household> {
 			.orderBy(asc(t.moneyMovements.id)),
 		db.select().from(t.accounts).where(isNull(t.accounts.archivedAt)).orderBy(asc(t.accounts.id)),
 		db.select().from(t.rollState).orderBy(asc(t.rollState.entryId)),
+		db.select().from(t.aliases).where(isNull(t.aliases.archivedAt)).orderBy(asc(t.aliases.id)),
 	]);
 	const partsByEntry = groupBy(partRows, (p) => p.entryId);
 	// The day each rolled entry started rolling from: an unposted charge keeps counting in the week it was spent in.
@@ -129,6 +134,7 @@ export async function loadHousehold(db: Db): Promise<Household> {
 			return origin === undefined ? stored : { ...stored, spentOn: origin };
 		}),
 		movementRows: movementRows.map(movementFromRow),
+		aliases: aliasRows.map(aliasFromRow),
 		accounts: accountRows.map((a) => ({
 			role: a.role,
 			balanceCents: a.balanceCents,

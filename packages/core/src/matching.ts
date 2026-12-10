@@ -344,6 +344,21 @@ export function matchLine(
 	};
 }
 
+/**
+ * The usual owner of the merchant a name reads as (MR-186): the owner of the alias the name fits, or undefined when none fits,
+ * the alias has no owner, or two aliases for different merchants tie (nothing is guessed). A money movement's name has none.
+ */
+export function aliasOwnerOf(
+	name: string,
+	amountCents: number,
+	aliases: readonly AliasRow[],
+	movements: readonly MovementRow[],
+	words: BankLineWords,
+): OwnerId | undefined {
+	const read = matchLine(name, amountCents, aliases, movements, words);
+	return read.kind === "merchant" && read.tied === undefined ? read.alias?.owner : undefined;
+}
+
 const matchKey = (match: string): string => matchWords(match).join(" ");
 
 function duplicates(rows: readonly { readonly match: string }[]): Map<number, number> {
