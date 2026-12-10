@@ -79,7 +79,7 @@ const BASE: LedgerSnapshot = {
 	tagVocabulary: { envelopes: [], owners: [] },
 	escrow: [],
 	familyLoanOwed: [],
-	ledger: { openingCents: 900_000, entries: [], recurring: [], envelopes: [], moves: [], setAside: [] },
+	ledger: { openingCents: 900_000, entries: [], recurring: [], envelopes: [], moves: [] },
 	entryFacts: [],
 };
 
@@ -111,7 +111,12 @@ export interface ChargesState {
 	readonly node: ComponentChildren;
 }
 
-function viewOf(snapshot: LedgerSnapshot, envelopeId: string, weekOf?: IsoDate): ComponentChildren {
+function viewOf(
+	snapshot: LedgerSnapshot,
+	envelopeId: string,
+	weekOf?: IsoDate,
+	admin = false,
+): ComponentChildren {
 	const charges = envelopeCharges(snapshot, NOW, envelopeId, weekOf);
 	return (
 		<div class="envc">
@@ -121,6 +126,16 @@ function viewOf(snapshot: LedgerSnapshot, envelopeId: string, weekOf?: IsoDate):
 					onWeek={() => {
 						// A picture of the page: the buttons do nothing here.
 					}}
+					{...(admin
+						? {
+								undo: {
+									busy: false,
+									onUndo: () => {
+										// Also a picture.
+									},
+								},
+							}
+						: {})}
 				/>
 			) : (
 				<EnvelopeNotFound />
@@ -213,6 +228,34 @@ export function envelopeChargesStates(): readonly ChargesState[] {
 					],
 				),
 				"fund",
+			),
+		},
+		{
+			title: "A fund with a correction of what is left, as the admin sees it (Undo on its line)",
+			node: viewOf(
+				snapshotOf(
+					[
+						{
+							...fund,
+							corrections: [
+								{
+									id: "sample-fix",
+									date: d("2026-11-22"),
+									cents: 5_000,
+									note: "Fix a mis-typed move",
+									by: "sample-1",
+								},
+							],
+						},
+					],
+					[
+						line("2026-11-02", -30_000, "fund", "Sample paid back"),
+						line("2026-11-20", 8_000, "fund", "Sample presents"),
+					],
+				),
+				"fund",
+				undefined,
+				true,
 			),
 		},
 		{

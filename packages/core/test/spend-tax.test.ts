@@ -47,7 +47,6 @@ const base: PartnerSnapshot = {
 		entries: [],
 		recurring: [],
 		moves: [],
-		setAside: [],
 		envelopes: [weekly("groceries", "Groceries", 22_500), weekly("shopping", "Shopping", 9_000)],
 	},
 };

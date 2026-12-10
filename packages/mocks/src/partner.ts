@@ -142,7 +142,6 @@ export function partnerSnapshot(viewerId: "morticia" | "gomez" = "morticia"): Pa
 			recurring: forecastInput.recurring,
 			envelopes: forecastInput.envelopes,
 			moves: forecastInput.moves,
-			setAside: forecastInput.setAside,
 		},
 	});
 }

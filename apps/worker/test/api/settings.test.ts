@@ -543,7 +543,6 @@ describe("the catalog matches what the app reads", () => {
 			.sort();
 		expect(optional).toEqual(
 			[
-				SETTING_KEYS.setAside,
 				SETTING_KEYS.sanityCap,
 				SETTING_KEYS.salesTaxPlace,
 				SETTING_KEYS.adminPhone,

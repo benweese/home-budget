@@ -13,7 +13,6 @@ import {
 	taxPlaceFrom,
 	type BankLineWords,
 	type IsoDate,
-	type SetAsideAmount,
 	type TagAliases,
 } from "@home-budget/core";
 import type { settingColumns } from "./schema.ts";
@@ -77,22 +76,6 @@ export function settingCentsHistory(
 		});
 }
 
-/**
- * Every value an OPTIONAL money setting has had, like {@link settingCentsHistory}, and a blank (turned off) row becomes an
- * `off` entry: from that day nothing is in force, so the forecast's item keeps its own amount.
- */
-export function optionalCentsHistory(rows: readonly SettingRow[], key: string): SetAsideAmount[] {
-	const own = rows.filter((row) => row.key === key);
-	const live = settingCentsHistory(
-		own.filter((row) => row.value !== ""),
-		key,
-	);
-	const off = own
-		.filter((row) => row.value === "")
-		.map((row): SetAsideAmount => ({ from: parseIsoDate(row.effectiveFrom), cents: 0, off: true }));
-	return [...live, ...off].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
-}
-
 /** A whole-number setting, 0 or more (a count of days). */
 export function settingCount(rows: readonly SettingRow[], key: string, day: IsoDate): number {
 	const { value } = requireSetting(rows, key, day);
@@ -127,7 +110,6 @@ export const SETTING_KEYS = {
 	timeZone: "time_zone",
 	cushion: "cushion",
 	escrow: "escrow",
-	setAside: "set_aside",
 	familyLoanOwed: "family_loan_owed",
 	familyLenderName: "family_lender_name",
 	mortgageWords: "mortgage_words",
@@ -156,8 +138,6 @@ export interface HouseholdSettings {
 	readonly timeZone: string;
 	readonly cushionCents: number;
 	readonly escrowCents: number;
-	/** The mortgage set-aside amount in force; left out when no row is in force (the dashboard's check reports it). */
-	readonly setAsideCents?: number;
 	readonly familyLoanOwedCents: number;
 	/** The optional `family_lender_name` row: who the family loan is owed to (the dashboard's "Owed to <name>"); left out when none. */
 	readonly familyLenderName?: string;
@@ -208,7 +188,6 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 	const aliasRow = optionalSettingOn(rows, SETTING_KEYS.tagAliases, day);
 	const aliases = aliasRow === undefined ? { aliases: {}, problems: [] } : parseTagAliases(aliasRow.value);
 	const taxPlace = salesTaxPlaceOn(rows, day);
-	const setAside = optionalSettingOn(rows, SETTING_KEYS.setAside, day);
 	// The editor stops at MAX_SETTING_TEXT characters and the wire schema (core `wire.ts`) holds the snapshot to the same
 	// cap, so a longer stored value (written by hand) is left out and said so, never allowed to break the dashboard.
 	const typedLender = optionalSettingOn(rows, SETTING_KEYS.familyLenderName, day)?.value.trim();
@@ -218,7 +197,6 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 		timeZone: settingText(rows, SETTING_KEYS.timeZone, day),
 		cushionCents: settingCents(rows, SETTING_KEYS.cushion, day),
 		escrowCents: settingCents(rows, SETTING_KEYS.escrow, day),
-		...(setAside === undefined ? {} : { setAsideCents: settingCents(rows, SETTING_KEYS.setAside, day) }),
 		familyLoanOwedCents: settingCents(rows, SETTING_KEYS.familyLoanOwed, day),
 		...(lender === undefined || lender === "" ? {} : { familyLenderName: lender }),
 		mortgageWords: settingList(rows, SETTING_KEYS.mortgageWords, day),

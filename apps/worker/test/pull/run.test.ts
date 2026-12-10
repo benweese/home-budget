@@ -591,6 +591,286 @@ describe("what a live pull does to entries that need care", () => {
 		});
 	});
 
+	test("a card line gives the entry it pairs with the card's owner, unless a person typed that entry (MR-186)", async () => {
+		const at = "2026-12-08T11:30:00.000Z";
+		const base = {
+			date: "2026-12-08",
+			status: "planned" as const,
+			source: "typed" as const,
+			confirmed: false,
+			owner: "household",
+			createdAt: at,
+			updatedAt: at,
+		};
+		await db()
+			.insert(t.entries)
+			.values([
+				{ ...base, id: "entry-card-bill", amountCents: -1_200, note: "Corner Grocer" },
+				{
+					...base,
+					id: "entry-card-typed",
+					amountCents: -300,
+					note: "Gargoyle Hardware",
+					createdBy: "morticia",
+				},
+			]);
+		const line = (id: string, amount: string, description: string) => ({
+			id,
+			posted: epoch("2026-12-08T17:00:00Z"),
+			amount,
+			description,
+			pending: false,
+		});
+		const answer = {
+			...goodAnswer,
+			accounts: [
+				{
+					...goodAnswer.accounts[0],
+					transactions: [
+						line("card-1", "-12.00", "Corner Grocer Card 1031"),
+						line("card-2", "-3.00", "Gargoyle Hardware Card 1031"),
+					],
+				},
+				...goodAnswer.accounts.slice(1),
+			],
+		};
+		await runPull(db(), "live", new Date("2026-12-08T11:45:00Z"), {
+			settingsKey: TEST_KEY,
+			send: bank(answer).send,
+		});
+		const rows = await db().select().from(t.entries).where(eq(t.entries.note, "Corner Grocer"));
+		expect(rows.at(0)).toMatchObject({
+			id: "entry-card-bill",
+			status: "posted",
+			confirmed: true,
+			owner: "morticia",
+		});
+		const typed = (await db().select().from(t.entries).where(eq(t.entries.id, "entry-card-typed"))).at(0);
+		expect(typed).toMatchObject({ status: "posted", owner: "household" });
+		// The owner change is in the audit line, with the amounts and day and no bank text.
+		const audit = (
+			await db()
+				.select()
+				.from(t.auditLog)
+				.where(and(eq(t.auditLog.tableName, "entries"), eq(t.auditLog.recordId, "entry-card-bill")))
+		).at(0);
+		expect(JSON.parse(audit?.before ?? "{}")).toMatchObject({ owner: "household" });
+		expect(JSON.parse(audit?.after ?? "{}")).toMatchObject({ owner: "morticia", why: "bank" });
+	});
+
+	test("an entry a person has changed keeps its owner, and a dry run writes no owner (MR-186)", async () => {
+		const at = "2026-12-08T11:35:00.000Z";
+		const base = {
+			date: "2026-12-08",
+			status: "planned" as const,
+			source: "typed" as const,
+			confirmed: false,
+			owner: "household",
+			createdAt: at,
+			updatedAt: at,
+		};
+		await db()
+			.insert(t.entries)
+			.values([
+				{ ...base, id: "entry-card-edited", amountCents: -1_700, note: "Cobweb Cafe" },
+				{ ...base, id: "entry-card-dry", amountCents: -1_800, note: "Corner Bakery" },
+			]);
+		// A person changed the first one's note after it was made.
+		await db().insert(t.auditLog).values({
+			at,
+			actorKind: "person",
+			actorId: "gomez",
+			action: "update",
+			tableName: "entries",
+			recordId: "entry-card-edited",
+			before: "{}",
+			after: "{}",
+		});
+		const line = (id: string, amount: string, description: string) => ({
+			id,
+			posted: epoch("2026-12-08T17:00:00Z"),
+			amount,
+			description,
+			pending: false,
+		});
+		const answer = {
+			...goodAnswer,
+			accounts: [
+				{
+					...goodAnswer.accounts[0],
+					transactions: [
+						line("card-3", "-17.00", "Cobweb Cafe Card 1031"),
+						line("card-4", "-18.00", "Corner Bakery Card 1031"),
+					],
+				},
+				...goodAnswer.accounts.slice(1),
+			],
+		};
+		const owners = async () =>
+			(await db().select().from(t.entries))
+				.filter((e) => e.id === "entry-card-edited" || e.id === "entry-card-dry")
+				.map((e) => [e.id, e.status, e.owner]);
+		// Dry run first: it saves no entry change at all.
+		await runPull(db(), "dry-run", new Date("2026-12-08T11:40:00Z"), {
+			settingsKey: TEST_KEY,
+			send: bank(answer).send,
+		});
+		expect(await owners()).toEqual([
+			["entry-card-edited", "planned", "household"],
+			["entry-card-dry", "planned", "household"],
+		]);
+		await runPull(db(), "live", new Date("2026-12-08T11:50:00Z"), {
+			settingsKey: TEST_KEY,
+			send: bank(answer).send,
+		});
+		expect(await owners()).toEqual([
+			["entry-card-edited", "posted", "household"],
+			["entry-card-dry", "posted", "morticia"],
+		]);
+	});
+
+	describe("who a paired entry belongs to, more cases (MR-186)", () => {
+		const at = "2026-12-08T11:35:00.000Z";
+		const planned = {
+			date: "2026-12-08",
+			status: "planned" as const,
+			source: "typed" as const,
+			confirmed: false,
+			owner: "household",
+			createdAt: at,
+			updatedAt: at,
+		};
+		/** Today's answer with only these lines on checking (posted on the 8th unless `pending`). */
+		const answerWith = (
+			...lines: { id: string; amount: string; description: string; pending?: boolean }[]
+		) => ({
+			...goodAnswer,
+			accounts: [
+				{
+					...goodAnswer.accounts[0],
+					transactions: lines.map((l) => ({
+						id: l.id,
+						posted: l.pending === true ? 0 : epoch("2026-12-08T17:00:00Z"),
+						amount: l.amount,
+						description: l.description,
+						pending: l.pending === true,
+					})),
+				},
+				...goodAnswer.accounts.slice(1),
+			],
+		});
+		const pull = (answer: unknown, when: string) =>
+			runPull(db(), "live", new Date(when), { settingsKey: TEST_KEY, send: bank(answer).send });
+		const entryRow = async (id: string) =>
+			(await db().select().from(t.entries).where(eq(t.entries.id, id))).at(0);
+		const auditOf = async (id: string) =>
+			db()
+				.select()
+				.from(t.auditLog)
+				.where(and(eq(t.auditLog.tableName, "entries"), eq(t.auditLog.recordId, id)));
+
+		test("a second pull of the same line changes nothing: the same owner and no second audit line", async () => {
+			await db()
+				.insert(t.entries)
+				.values({ ...planned, id: "entry-owner-twice", amountCents: -2_100, note: "Gloom Florist" });
+			const answer = answerWith({ id: "twice-1", amount: "-21.00", description: "Gloom Florist Card 1031" });
+			await pull(answer, "2026-12-08T12:10:00Z");
+			expect(await entryRow("entry-owner-twice")).toMatchObject({ status: "posted", owner: "morticia" });
+			const first = await auditOf("entry-owner-twice");
+			expect(first).toHaveLength(1);
+			const stamp = (await entryRow("entry-owner-twice"))?.updatedAt;
+			await pull(answer, "2026-12-08T12:20:00Z");
+			expect(await entryRow("entry-owner-twice")).toMatchObject({ owner: "morticia", updatedAt: stamp });
+			expect(await auditOf("entry-owner-twice")).toHaveLength(1);
+		});
+
+		test("an alias apply by a person (an audit line marked viaAlias) is not a person's change: the owner is still filled", async () => {
+			await db()
+				.insert(t.entries)
+				.values({ ...planned, id: "entry-owner-alias", amountCents: -2_200, note: "Webbed Cleaners" });
+			await db().insert(t.auditLog).values({
+				at,
+				actorKind: "person",
+				actorId: "gomez",
+				action: "update",
+				tableName: "entries",
+				recordId: "entry-owner-alias",
+				before: "{}",
+				after: '{"viaAlias":"alias-made-up"}',
+			});
+			await pull(
+				answerWith({ id: "alias-1", amount: "-22.00", description: "Webbed Cleaners Card 1031" }),
+				"2026-12-08T12:11:00Z",
+			);
+			expect(await entryRow("entry-owner-alias")).toMatchObject({ status: "posted", owner: "morticia" });
+		});
+
+		test("a locked entry (Posted and confirmed) gains no owner, and no audit line is written for it", async () => {
+			await db()
+				.insert(t.entries)
+				.values({
+					...planned,
+					id: "entry-owner-locked",
+					amountCents: -2_300,
+					note: "Hollow Tree Books",
+					status: "posted",
+					confirmed: true,
+					postedOn: "2026-12-08",
+				});
+			await pull(
+				answerWith({ id: "locked-1", amount: "-23.00", description: "Hollow Tree Books Card 1031" }),
+				"2026-12-08T12:12:00Z",
+			);
+			expect(await entryRow("entry-owner-locked")).toMatchObject({ status: "posted", owner: "household" });
+			expect(await auditOf("entry-owner-locked")).toHaveLength(0);
+		});
+
+		test("an entry the roll moves is given the owner of the card on the day it moves to", async () => {
+			// The card changes hands on the 7th; the planned bill is on the 6th, and rolls up to the 7th behind the bank.
+			await db().insert(t.cards).values({
+				id: "card-owner-roll",
+				last4: "4242",
+				owner: "gomez",
+				fromDate: "2026-12-07",
+				createdAt: at,
+			});
+			await db()
+				.insert(t.entries)
+				.values([
+					{
+						...planned,
+						id: "entry-owner-roll",
+						date: "2026-12-06",
+						amountCents: -2_400,
+						note: "Moss Bakery",
+					},
+					{
+						...planned,
+						id: "entry-owner-roll-b",
+						date: "2026-12-06",
+						amountCents: -2_500,
+						note: "Fern Pottery",
+					},
+				]);
+			const answer = answerWith(
+				{ id: "roll-0", amount: "-1.00", description: "Moon Mart" },
+				{ id: "roll-1", amount: "-24.00", description: "Moss Bakery Card 4242", pending: true },
+			);
+			// A line the bank posted on the 4th sets the posted-through day behind the pending one.
+			const posted = answer.accounts[0]?.transactions[0];
+			if (posted === undefined) throw new Error("seed");
+			posted.posted = epoch("2026-12-04T17:00:00Z");
+			await pull(answer, "2026-12-08T12:13:00Z");
+			expect(await entryRow("entry-owner-roll")).toMatchObject({
+				status: "pending",
+				date: "2026-12-07",
+				owner: "gomez",
+			});
+			// Not paired with a line: nothing changes its owner.
+			expect((await entryRow("entry-owner-roll-b"))?.owner).toBe("household");
+		});
+	});
+
 	test("a change that lost a race to a person's edit is skipped, with no audit line and no roll state", async () => {
 		const at = "2026-12-08T11:00:00.000Z";
 		await db().insert(t.entries).values({

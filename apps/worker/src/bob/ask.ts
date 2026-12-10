@@ -183,17 +183,11 @@ async function chipSnapshots(loader: BobSnapshotLoader, need: BobNeed): Promise<
 /**
  * The start of the household's next day, as the UTC instant the asker's "resting until midnight" promises. Most days that
  * is 00:00 local time; where the clocks go forward AT midnight (Cairo, Beirut, Havana) 00:00 doesn't exist that night, and
- * the day starts at the first moment that is on it.
+ * the day starts at the first moment that is on it, which is what core's `instantInZone` gives for a time in a skipped hour.
  */
 export function nextDayStart(now: Date, timeZone: string): Date {
-	const next = addDays(dateInZone(now, timeZone), 1);
-	let start = instantInZone(next, 0, 0, timeZone);
-	// A clock change always lands on the hour or half hour, so stepping by half hours finds the first moment on the new day.
-	for (let i = 0; i < 4 && dateInZone(start, timeZone) < next; i++)
-		start = new Date(start.getTime() + HALF_HOUR);
-	return start;
+	return instantInZone(addDays(dateInZone(now, timeZone), 1), 0, 0, timeZone);
 }
-const HALF_HOUR = 30 * 60 * 1000;
 
 async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps): Promise<BobAnswer> {
 	const question = squash(input.question);

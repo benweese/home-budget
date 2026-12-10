@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	ESCROW_MISSING,
 	addDays,
 	bankHolidayName,
 	CHART_PADDING_PERCENT,
@@ -80,7 +81,6 @@ const withoutSavings: DashboardSnapshot = {
 		entries: [],
 		recurring: [],
 		moves: [],
-		setAside: [{ from: d("2026-01-01"), cents: 72_500 }],
 		envelopes: [],
 	},
 };
@@ -1015,7 +1015,7 @@ describe("the job-health line for a Member", () => {
 		};
 		const shown = home({
 			...broken,
-			ledger: { ...base.ledger, setAside: [] },
+			ledger: { ...base.ledger },
 			settingsProblems: ["x"],
 		}).jobHealth;
 		expect(shown.ok).toBe(true);
@@ -1039,57 +1039,30 @@ describe("the job-health line for a Member", () => {
 });
 
 describe("Settings problems on the Admin's job-health line", () => {
-	// With no Escrow in force: the Escrow is the other way to fill the amount in (MR-181), tested apart below.
-	const admin = (extra: Partial<DashboardSnapshot>, setAside = base.ledger.setAside) =>
-		home({ ...base, escrow: [], ...extra, ledger: { ...base.ledger, setAside } }).jobHealth;
-	const MISSING = "The mortgage amount isn't filled in. Add the Escrow in Settings.";
+	const admin = (extra: Partial<DashboardSnapshot>, escrow = base.escrow) =>
+		home({ ...base, ...extra, escrow }).jobHealth;
+	const MISSING = ESCROW_MISSING;
 
-	it("is quiet when the set-aside amount is a positive number of cents in force today", () => {
+	it("is quiet when the Escrow is a positive number of cents in force today", () => {
 		expect(admin({}).warnings).toEqual([]);
 		expect(admin({}, [{ from: d("2026-12-03"), cents: 1 }]).ok).toBe(true);
 	});
-	it("is quiet without a set-aside while the Escrow is filled in, and warns again when that is too", () => {
-		const withEscrow = (escrow: DashboardSnapshot["escrow"]) =>
-			home({
-				...base,
-				escrow,
-				ledger: { ...base.ledger, setAside: [], recurring: [{ ...payday, amountCents: 310_000 }] },
-			}).jobHealth.warnings;
-		expect(withEscrow([{ from: d("2026-01-01"), cents: 150_000 }])).toEqual([]);
-		// The Escrow only counts while a paycheck of $2,000 or more carries the split.
-		const noPaycheck = home({
-			...base,
-			escrow: [{ from: d("2026-01-01"), cents: 150_000 }],
-			ledger: {
-				...base.ledger,
-				setAside: [],
-				recurring: base.ledger.recurring.map((r) => ({
-					...r,
-					amountCents: Math.min(r.amountCents, 199_999),
-				})),
-			},
-		}).jobHealth.warnings;
-		expect(noPaycheck).toEqual([MISSING]);
-		expect(withEscrow([{ from: d("2026-01-01"), cents: 0 }])).toEqual([MISSING]);
-		expect(withEscrow([{ from: d("2026-12-04"), cents: 150_000 }])).toEqual([MISSING]);
-		expect(withEscrow([])).toEqual([MISSING]);
-	});
-	it("warns when there is no set-aside row at all", () => {
+	it("warns when there is no Escrow row at all", () => {
 		const line = admin({}, []);
 		expect(line).toMatchObject({ ok: false, icon: "alert", warnings: [MISSING] });
 		expect(line.text).toBe(`${MISSING} The last good pull today, 5:00 AM.`);
 	});
 	it("warns when the amount is zero, or its row starts after today", () => {
 		expect(admin({}, [{ from: d("2026-01-01"), cents: 0 }]).warnings).toEqual([MISSING]);
-		expect(admin({}, [{ from: d("2026-12-04"), cents: 72_500 }]).warnings).toEqual([MISSING]);
+		expect(admin({}, [{ from: d("2026-12-04"), cents: 150_000 }]).warnings).toEqual([MISSING]);
 	});
 	it("judges the row in force today, not an older or a later one", () => {
 		const rows = [
-			{ from: d("2026-01-01"), cents: 72_500 },
+			{ from: d("2026-01-01"), cents: 150_000 },
 			{ from: d("2026-12-01"), cents: 0 },
 		];
 		expect(admin({}, rows).warnings).toEqual([MISSING]);
-		expect(admin({}, [...rows, { from: d("2026-12-03"), cents: 80_000 }]).warnings).toEqual([]);
+		expect(admin({}, [...rows, { from: d("2026-12-03"), cents: 160_000 }]).warnings).toEqual([]);
 	});
 	it("adds the server's own Settings problems after it, and keeps the bank's warnings first", () => {
 		const line = admin(

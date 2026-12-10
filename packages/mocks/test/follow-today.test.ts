@@ -270,26 +270,6 @@ describe("entries for rules the fixtures don't use", () => {
 		expect(found?.recurring?.scheduled).toBe("2026-12-25");
 	});
 
-	it("a set-aside on the very day a new amount begins takes the new amount", () => {
-		// With no bank-day shift the set-aside lands on Friday 1 January itself.
-		const rules = base.ledger.recurring.map((r) =>
-			r.setAside === true && r.schedule.unit === "week"
-				? { ...r, schedule: { ...r.schedule, shift: "none" as const } }
-				: r,
-		);
-		const planned: ForecastEntry = {
-			...entry("set-aside", "mortgage-set-aside", "2026-12-04", "2026-12-04"),
-			amountCents: -72_500,
-			mortgage: "set-aside",
-		};
-		const snapshot: PartnerSnapshot = {
-			...base,
-			ledger: { ...base.ledger, recurring: rules, entries: [...base.ledger.entries, planned] },
-		};
-		const found = shiftPartnerSnapshot(snapshot, 28).ledger.entries.find((e) => e.id === "set-aside");
-		expect([found?.date, found?.amountCents]).toEqual(["2027-01-01", -75_000]);
-	});
-
 	it("an entry a reconcile had rolled off its rule's day moves by the shift, not back onto the rule's day", () => {
 		// The dividends are due Fri 4 December; this one was rolled to Mon 7 December. Three weeks on, Friday 25 December is a
 		// bank holiday, but the entry sits where it was rolled to, three weeks later.
@@ -479,8 +459,6 @@ describe("shiftPartnerSnapshot", () => {
 		expect(after.people).toBe(before.people);
 		expect(after.tagVocabulary).toBe(before.tagVocabulary);
 		expect(after.ledger.openingCents).toBe(before.ledger.openingCents);
-		expect(after.ledger.setAside).toBe(before.ledger.setAside);
-		// (The set-aside entry's amount follows the setting in force on its new day: tested with the month boundaries.)
 		const plain = (e: ForecastEntry) => [
 			e.id,
 			e.mortgage === "set-aside" ? 0 : e.amountCents,
@@ -881,49 +859,6 @@ describe("the month and year boundaries", () => {
 			(e) => e.recurring?.itemId === "mortgage-set-aside",
 		);
 		expect(setAside?.date).toBe("2026-12-31");
-	});
-
-	it("the set-aside change on 1 January stays on 1 January: the old amount on the days before it, the new one from it", () => {
-		let before = 0;
-		let after = 0;
-		for (const days of [14, 21, 28, 35, 42]) {
-			const { forecast } = forecastAt(days);
-			for (const day of forecast.days) {
-				for (const line of day.lines) {
-					if (line.kind !== "recurring" || line.itemId !== "mortgage-set-aside") continue;
-					// The amount is the one in force on the day it lands (a New Year's Day payday lands on Dec 31, the old amount).
-					const newYear = day.date >= "2027-01-01";
-					expect(line.amountCents, `${String(days)}: ${day.date}`).toBe(newYear ? -75_000 : -72_500);
-					if (newYear) after += 1;
-					else before += 1;
-				}
-			}
-		}
-		expect(before).toBeGreaterThan(0);
-		expect(after).toBeGreaterThan(0);
-	});
-
-	it("the planned set-aside entry has the amount in force on the day it lands, before and after 1 January", () => {
-		let before = 0;
-		let after = 0;
-		for (const days of SHIFTS) {
-			const entry = shiftPartnerSnapshot(partnerSnapshot("gomez"), days).ledger.entries.find(
-				(e) => e.mortgage === "set-aside",
-			);
-			expect(entry, String(days)).toBeDefined();
-			if (entry === undefined) continue;
-			const newYear = entry.date >= "2027-01-01";
-			expect(entry.amountCents, `${String(days)}: ${entry.date}`).toBe(newYear ? -75_000 : -72_500);
-			if (newYear) after += 1;
-			else before += 1;
-		}
-		expect(before).toBeGreaterThan(0);
-		expect(after).toBeGreaterThan(100);
-		// The one that lands on New Year's Day is paid on 31 December, and takes December's amount.
-		const holiday = shiftPartnerSnapshot(partnerSnapshot("gomez"), 28).ledger.entries.find(
-			(e) => e.mortgage === "set-aside",
-		);
-		expect([holiday?.date, holiday?.amountCents]).toEqual(["2026-12-31", -72_500]);
 	});
 
 	it("the calendar rules keep their day of the month through the month ends, the year end and leap day", () => {

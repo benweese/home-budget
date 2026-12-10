@@ -117,7 +117,6 @@ describe("the catalog", () => {
 			"job_health_hour",
 			"backup_hour",
 			"time_zone",
-			"set_aside",
 			"add_sanity_cap",
 			"roll_cap_days",
 			"tag_aliases",
@@ -148,7 +147,15 @@ describe("the snapshot", () => {
 		expect(snapshot.settings.map((r) => r.key)).toEqual(SETTING_SPECS.map((s) => s.key));
 		expect(snapshot.other).toEqual(["legacy_thing"]);
 		expect(JSON.stringify(snapshot)).not.toContain("simplefin_access");
-		expect(snapshot.settings.find((r) => r.key === "set_aside")?.rows).toEqual([]);
+		expect(snapshot.settings.find((r) => r.key === "set_aside")).toBeUndefined();
+		// A leftover row of a retired key stays in the table but is not listed as "also in the table".
+		const left = snap([
+			...BASE,
+			raw("set_aside", "2026-01-01", "72500"),
+			raw("mortgage_monthly", "2026-01-01", "1"),
+		]);
+		expect(left.other).toEqual(["legacy_thing"]);
+		expect(left.settings.some((r) => r.key === "set_aside")).toBe(false);
 	});
 
 	it("drops a sealed row even when it is passed in", () => {
@@ -248,15 +255,15 @@ describe("the page's words", () => {
 
 	it("says 'Not set' with what the app does for an optional key, and lists required keys with no value", () => {
 		const view = settingsPage(snap());
-		const aside = view.groups.flatMap((g) => g.rows).find((r) => r.key === "set_aside");
-		expect(aside?.currentText).toBe("Not set");
-		expect(aside?.inForce).toBe(false);
-		expect(aside?.fallbackText).toContain("Escrow");
+		const limit = view.groups.flatMap((g) => g.rows).find((r) => r.key === "add_sanity_cap");
+		expect(limit?.currentText).toBe("Not set");
+		expect(limit?.inForce).toBe(false);
+		expect(limit?.fallbackText).toContain("no spending limit");
 		expect(view.missing).toEqual([]);
 		const bare = settingsPage(snap([raw("cushion", "2026-01-01", "1")]));
 		expect(bare.missing).toContain("Escrow");
 		expect(bare.missing).not.toContain("Cushion");
-		expect(bare.missing).not.toContain("Mortgage set-aside");
+		expect(bare.missing).not.toContain("Spending limit for Add it");
 	});
 
 	it("lists the featured keys first and each key once: the groups hold only the rest", () => {
@@ -282,7 +289,6 @@ describe("the page's words", () => {
 			"household",
 		]);
 		expect(view.groups.find((g) => g.id === "money")?.rows.map((r) => r.key)).toEqual([
-			"set_aside",
 			"family_loan_owed",
 			"family_lender_name",
 			"add_sanity_cap",
@@ -426,7 +432,7 @@ describe("the value checks", () => {
 	it("a blank is refused for every type, in the words that fit", () => {
 		for (const s of SETTING_SPECS) expect(error(s.key, "   ")).not.toBe("");
 		expect(error("cushion", "")).toBe("Enter a value. A setting always needs one.");
-		expect(error("set_aside", "")).toBe("Enter a value. To have none, use Turn off.");
+		expect(error("add_sanity_cap", "")).toBe("Enter a value. To have none, use Turn off.");
 		expect(error("reconcile_mode", "")).toBe("Pick one.");
 		expect(error("virtual_card_owner", "")).toBe("Pick one.");
 		expect(error("tag_aliases", "")).toBe("Type {} for no other spellings.");
@@ -544,8 +550,8 @@ describe("the form check", () => {
 			expected: stampOf(snap(), "cushion"),
 		});
 		expect(startFor(snapshot, "admin_phone").value).toBe("");
-		expect(startFor(snapshot, "set_aside")).toEqual({
-			key: "set_aside",
+		expect(startFor(snapshot, "add_sanity_cap")).toEqual({
+			key: "add_sanity_cap",
 			value: "",
 			effectiveFrom: "2026-12-03",
 			expected: "0@none",
@@ -580,7 +586,7 @@ describe("the form check", () => {
 			...BASE.filter((r) => r.key !== "cushion"),
 		];
 		expect(okOf(check("cushion", "600", {}, snap(rows))).label).toBe("Buffer");
-		expect(okOf(check("set_aside", "725")).label).toBe("Mortgage set-aside");
+		expect(okOf(check("add_sanity_cap", "725")).label).toBe("Spending limit for Add it");
 	});
 
 	it("refuses a day that has gone by, and a day too far ahead; allows the first and last good day", () => {
@@ -626,7 +632,7 @@ describe("the form check", () => {
 		expect(okOf(today).stored).toBe("500");
 		// An optional key may start later.
 		const optional = settingFormCheck(snap([]), {
-			...startFor(snap([]), "set_aside"),
+			...startFor(snap([]), "add_sanity_cap"),
 			value: "5",
 			effectiveFrom: "2027-01-01",
 		});
@@ -671,7 +677,11 @@ describe("the form check", () => {
 		expect(settingFormCheck(withNewRow, old)).toMatchObject({ ok: false, kind: "stale" });
 		// A key with no rows has its own stamp.
 		expect(
-			settingFormCheck(snap(), { ...startFor(snap(), "set_aside"), value: "1", expected: "1@2026-01-01" }),
+			settingFormCheck(snap(), {
+				...startFor(snap(), "add_sanity_cap"),
+				value: "1",
+				expected: "1@2026-01-01",
+			}),
 		).toMatchObject({
 			kind: "stale",
 		});
@@ -821,15 +831,15 @@ describe("the edges", () => {
 
 	it("a key whose rows are all still to come is labelled by its first row", () => {
 		const rows = [
-			...BASE.filter((r) => r.key !== "set_aside"),
-			raw("set_aside", "2027-02-01", "100", "Set aside A"),
-			raw("set_aside", "2027-03-01", "200", "Set aside B"),
+			...BASE.filter((r) => r.key !== "add_sanity_cap"),
+			raw("add_sanity_cap", "2027-02-01", "100", "Limit A"),
+			raw("add_sanity_cap", "2027-03-01", "200", "Limit B"),
 		];
 		const view = settingsPage(snap(rows));
 		const found = [...view.featured, ...view.groups.flatMap((g) => g.rows)].find(
-			(r) => r.key === "set_aside",
+			(r) => r.key === "add_sanity_cap",
 		);
-		expect(found?.label).toBe("Set aside A");
+		expect(found?.label).toBe("Limit A");
 	});
 
 	it("only the person-type key offers the people; every other key offers its own fixed list", () => {

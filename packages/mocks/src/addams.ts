@@ -49,7 +49,6 @@ export const settings: {
 	readonly timeZone: string;
 	readonly cushionCents: number;
 	readonly escrowCents: number;
-	readonly setAsideCents: number;
 	readonly familyLoanOwedCents: number;
 	/** The household's default tax place (the optional `sales_tax_place` row): the app's own default, so the demo shows tax. */
 	readonly salesTaxPlace: string;
@@ -67,7 +66,6 @@ export const settings: {
 	timeZone: "America/New_York",
 	cushionCents: 50_000,
 	escrowCents: 150_000,
-	setAsideCents: 72_500,
 	familyLoanOwedCents: 1_300_000,
 	salesTaxPlace: DEFAULT_TAX_PLACE_ID,
 	familyLenderName: "Uncle Fester",

@@ -166,6 +166,125 @@ describe("pullReconcile: entries the bank matches", () => {
 	});
 });
 
+describe("pullReconcile: the owner of an entry the bank pairs (MR-186)", () => {
+	const cards = [
+		{ last4: "1313", owner: "gomez" },
+		{ last4: "1031", owner: "morticia" },
+	];
+	/** A Planned bill with no hand-set owner: the household by default, nobody typed it. */
+	const planned = (more: Partial<ReconcileEntry> = {}) =>
+		entry("e1", "2026-12-05", -900, "Cobweb Cafe", { status: "planned", source: "typed", ...more });
+	const household = (more: { madeByPerson?: boolean } = {}) =>
+		new Map([["e1", { owner: "household", madeByPerson: more.madeByPerson ?? false }]]);
+	const pair = (
+		line: string,
+		entries: ReconcileEntry[],
+		owners = household(),
+		more: Partial<PullInput> = {},
+	) => run([bank("b1", -900, line, "2026-12-05")], entries, { cards, entryOwners: owners, ...more });
+
+	it("gives a household entry the owner of the card on the bank line it pairs with", () => {
+		const r = pair("Cobweb Cafe Card 1031", [planned()]);
+		expect(r.updates).toHaveLength(1);
+		expect(r.updates[0]?.owner).toBe("morticia");
+	});
+
+	it("uses the card's owner on the day, not today", () => {
+		const dated = [{ last4: "1031", owner: "morticia", from: d("2026-12-06") }];
+		const r = pair("Cobweb Cafe Card 1031", [planned()], household(), { cards: dated });
+		expect(r.updates[0]?.owner).toBeUndefined();
+	});
+
+	it("reads the card on the day the bank placed the entry, as for a line added new", () => {
+		const replaced = [{ last4: "1031", owner: "morticia", from: d("2026-12-05") }];
+		const r = pair("Cobweb Cafe Card 1031", [planned({ date: d("2026-12-04") })], household(), {
+			cards: replaced,
+		});
+		expect(r.updates[0]?.after.date).toBe("2026-12-05");
+		expect(r.updates[0]?.owner).toBe("morticia");
+	});
+
+	it("reads the card on the day a rolled entry ends up on (a pending line moves it up), not the day it came from", () => {
+		// The card changed hands on Dec 7. The entry is on Dec 6 and rolls up to Dec 7 behind the bank's posted-through day.
+		const handed = [{ last4: "1031", owner: "morticia", from: d("2026-12-07") }];
+		const r = run(
+			[bank("b0", -100, "Moon Mart", "2026-12-04"), bank("b1", -900, "Cobweb Cafe Card 1031")],
+			[entry("e1", "2026-12-06", -900, "Cobweb Cafe", { status: "planned" })],
+			{ cards: handed, entryOwners: household() },
+		);
+		expect(r.moves).toEqual([{ entryId: "e1", to: "2026-12-07", reason: "pending" }]);
+		expect(r.updates.find((u) => u.before.id === "e1")?.owner).toBe("morticia");
+	});
+
+	it("reads the card on the day it is rolled from when the card changed hands after that day", () => {
+		const handed = [{ last4: "1031", owner: "morticia", from: d("2026-12-08") }];
+		const r = run(
+			[bank("b0", -100, "Moon Mart", "2026-12-04"), bank("b1", -900, "Cobweb Cafe Card 1031")],
+			[entry("e1", "2026-12-06", -900, "Cobweb Cafe", { status: "planned" })],
+			{ cards: handed, entryOwners: household() },
+		);
+		expect(r.updates.find((u) => u.before.id === "e1")?.owner).toBeUndefined();
+	});
+
+	it("gives it a virtual-card charge's owner too", () => {
+		const r = pair("VCX 12/05 Cobweb Cafe VCARDCO", [planned()]);
+		expect(r.updates[0]?.owner).toBe("gomez");
+	});
+
+	it("prefers the alias's usual owner to the card", () => {
+		const own: AliasRow[] = [{ match: "cobweb cafe", merchant: "Cobweb Cafe", owner: "gomez" }];
+		const r = pair("Cobweb Cafe Card 1031", [planned()], household(), { aliases: own });
+		expect(r.updates[0]?.owner).toBe("gomez");
+	});
+
+	it("keeps the household when the alias says household, even on a person's card", () => {
+		const own: AliasRow[] = [{ match: "cobweb cafe", merchant: "Cobweb Cafe", owner: "household" }];
+		const r = pair("Cobweb Cafe Card 1031", [planned()], household(), { aliases: own });
+		expect(r.updates[0]?.owner).toBeUndefined();
+	});
+
+	it("goes by the household for a payment to a household card, even on a person's card digits", () => {
+		const pay: AliasRow[] = [{ match: "crypt card", merchant: "Crypt Card", cardPayment: true }];
+		const r = pair("Crypt Card payment Card 1031", [planned()], household(), { aliases: pay });
+		expect(r.updates[0]?.owner).toBeUndefined();
+	});
+
+	it("guesses nothing when two aliases for different merchants tie, and goes by the card", () => {
+		const tied: AliasRow[] = [
+			{ match: "cobweb", merchant: "Cobweb Cafe", owner: "gomez" },
+			{ match: "cobweb", merchant: "Cobweb Cleaners", owner: "gomez" },
+		];
+		const r = pair("Cobweb Cafe Card 1031", [planned()], household(), { aliases: tied });
+		expect(r.updates[0]?.owner).toBe("morticia");
+	});
+
+	it("leaves an entry a person typed alone, whoever's card it was bought with", () => {
+		const r = pair("Cobweb Cafe Card 1031", [planned()], household({ madeByPerson: true }));
+		expect(r.updates[0]?.owner).toBeUndefined();
+	});
+
+	it("leaves an entry that already has a person as its owner alone", () => {
+		const owned = new Map([["e1", { owner: "gomez", madeByPerson: false }]]);
+		const r = pair("Cobweb Cafe Card 1031", [planned()], owned);
+		expect(r.updates[0]?.owner).toBeUndefined();
+	});
+
+	it("leaves an entry whose note carries a #tag alone (a tag is hand-set)", () => {
+		const r = pair("Cobweb Cafe Card 1031", [planned({ note: "Cobweb Cafe #household" })]);
+		expect(r.updates[0]?.owner).toBeUndefined();
+	});
+
+	it("leaves the household when the card isn't in the registry", () => {
+		const r = pair("Cobweb Cafe Card 4444", [planned()]);
+		expect(r.updates[0]?.owner).toBeUndefined();
+	});
+
+	it("says nothing about the owner when the run was given no owners", () => {
+		const r = run([bank("b1", -900, "Cobweb Cafe Card 1031", "2026-12-05")], [planned()], { cards });
+		expect(r.updates[0]?.owner).toBeUndefined();
+	});
+});
+
 describe("pullReconcile: entries the bank doesn't show", () => {
 	it("rolls an unposted entry to the next business day and keeps its state", () => {
 		const r = run(

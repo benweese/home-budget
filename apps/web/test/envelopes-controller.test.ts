@@ -1,4 +1,4 @@
-import { parseIsoDate } from "@home-budget/core";
+import { fundLeftText, parseIsoDate } from "@home-budget/core";
 import type { EnvelopeSaveBody } from "@home-budget/core/wire";
 import { describe, expect, it } from "vitest";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
@@ -738,5 +738,87 @@ describe("a fund's money form", () => {
 		expect(ctrl.moneyForm.value).toBeUndefined();
 		expect(ctrl.notice.value).toMatchObject({ kind: "saved", title: W.deposited("Uncle Fester's gift") });
 		expect(ctrl.focusTarget.value.id).toBe("status");
+	});
+});
+
+describe("correcting what a fund has left (MR-138)", () => {
+	it("opens on the fund with what it shows typed in, as its own kind of money form, with focus on its heading", async () => {
+		const { ctrl } = await ready();
+		const fester = rowOf(ctrl, "fester");
+		ctrl.openMoney(fester.id, "correct");
+		const open = ctrl.moneyForm.value;
+		expect(open).toMatchObject({ id: fester.id, kind: "correct" });
+		expect(open?.input.amountText).toBe(fundLeftText(fester.leftCents ?? 0));
+		expect(open?.input.note).toBe("");
+		expect(ctrl.focusTarget.value.id).toBe("money-form");
+	});
+
+	it("a form that is wrong shows its mistake on the amount input and keeps the fund as it was", async () => {
+		const { ctrl } = await ready();
+		const fester = rowOf(ctrl, "fester");
+		ctrl.openMoney(fester.id, "correct");
+		ctrl.setMoneyField("amountText", "99999");
+		await ctrl.saveMoney();
+		expect(Object.keys(ctrl.moneyErrors.value)).toEqual(["amount"]);
+		expect(ctrl.moneyErrors.value.amount).toMatch(/started with/);
+		expect(ctrl.focusTarget.value.id).toBe("money:amount");
+		expect(ctrl.madeCorrection.value).toBeUndefined();
+		expect(rowOf(ctrl, "fester").leftCents).toBe(fester.leftCents);
+	});
+
+	it("a good one records, closes the form, says what changed, and offers Undo, which puts it back", async () => {
+		const { ctrl } = await ready();
+		const fester = rowOf(ctrl, "fester");
+		ctrl.openMoney(fester.id, "correct");
+		ctrl.setMoneyField("amountText", "10.00");
+		ctrl.setMoneyField("note", "Mis-typed a move");
+		await ctrl.saveMoney();
+		expect(ctrl.moneyForm.value).toBeUndefined();
+		expect(ctrl.notice.value).toMatchObject({
+			kind: "saved",
+			title: W.corrected("Uncle Fester's gift"),
+			lines: [expect.stringContaining("The fund now has $10.00 left.")],
+		});
+		expect(ctrl.madeCorrection.value?.fundId).toBe(fester.id);
+		expect(rowOf(ctrl, "fester").leftCents).toBe(1_000);
+		expect(ctrl.focusTarget.value.id).toBe("status");
+
+		await ctrl.undoCorrection();
+		expect(ctrl.madeCorrection.value).toBeUndefined();
+		expect(ctrl.notice.value).toMatchObject({ kind: "saved", title: W.undone });
+		expect(rowOf(ctrl, "fester").leftCents).toBe(fester.leftCents);
+		// Nothing is left to undo.
+		await ctrl.undoCorrection();
+		expect(ctrl.notice.value).toMatchObject({ kind: "saved", title: W.undone });
+	});
+
+	it("a Member has no correction form and no Undo", async () => {
+		const { ctrl } = await ready({ as: "member" }, (s) => s, "member");
+		const fester = rowOf(ctrl, "fester");
+		ctrl.openMoney(fester.id, "correct");
+		expect(ctrl.moneyForm.value).toBeUndefined();
+		await ctrl.undoCorrection();
+		expect(ctrl.notice.value).toBeUndefined();
+	});
+
+	it("an unreachable server says so and keeps the form's request id for a retry", async () => {
+		let attempts = 0;
+		const ids: string[] = [];
+		const { ctrl } = await ready({}, (source) => ({
+			...source,
+			fundCorrection: (id, body) => {
+				ids.push(body.requestId);
+				return attempts++ === 0 ? Promise.reject(new Error("offline")) : source.fundCorrection(id, body);
+			},
+		}));
+		const fester = rowOf(ctrl, "fester");
+		ctrl.openMoney(fester.id, "correct");
+		ctrl.setMoneyField("amountText", "10.00");
+		await ctrl.saveMoney();
+		expect(ctrl.notice.value).toMatchObject({ kind: "problem", title: W.problemTitle });
+		expect(ctrl.moneyForm.value).toBeDefined();
+		await ctrl.saveMoney();
+		expect(ids[0]).toBe(ids[1]);
+		expect(ctrl.notice.value).toMatchObject({ kind: "saved" });
 	});
 });

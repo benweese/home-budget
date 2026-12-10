@@ -118,7 +118,7 @@ export async function loadAliasesSnapshot(
 }
 
 /** The ids of the entries a person has changed since they were added: any audit line by a person that isn't an alias apply. */
-async function loadPersonEditedIds(db: Db): Promise<Set<string>> {
+export async function loadPersonEditedIds(db: Db): Promise<Set<string>> {
 	const rows = await db
 		.selectDistinct({ id: t.auditLog.recordId })
 		.from(t.auditLog)
