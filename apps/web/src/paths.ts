@@ -8,6 +8,8 @@ export const PATHS = {
 	dashboard: "/dashboard",
 	spend: "/spend",
 	ledger: "/ledger",
+	/** The Ledger's Search page (MR-196): reached by a link on the Ledger, never from the menu. */
+	ledgerSearch: "/ledger/search",
 	envelopes: "/envelopes",
 	bob: "/bob",
 	reconcile: "/reconcile",

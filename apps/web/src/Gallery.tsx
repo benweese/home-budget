@@ -28,6 +28,7 @@ import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { accountStates } from "./gallery-account.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
 import { findStates } from "./gallery-find.tsx";
+import { searchStates } from "./gallery-search.tsx";
 import { cardsStates } from "./gallery-cards.tsx";
 import { recurringStates } from "./gallery-recurring.tsx";
 import { envelopeChargesStates } from "./gallery-envelope-charges.tsx";
@@ -1469,6 +1470,22 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						may be out of date.
 					</p>
 					{findStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-search") && (
+				<section class="gallery-section" aria-labelledby="g-search">
+					<h2 id="g-search">Search the Ledger states</h2>
+					<p>
+						The Ledger's Search page: nothing searched yet, searching, a call that failed, the matches by day,
+						more to show, loading more, a failed load of more, no match, no transactions at all, More filters
+						with every field filled in, one mistake and two (with the summary).
+					</p>
+					{searchStates().map(([title, node]) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

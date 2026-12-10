@@ -10,6 +10,7 @@ import "../../src/pages/dashboard/dashboard.css";
 import "../../src/pages/help/help.css";
 import "../../src/pages/ledger/ledger.css";
 import "../../src/pages/ledger/find/find.css";
+import "../../src/pages/ledger/search/search.css";
 import "../../src/pages/reconcile/reconcile.css";
 import "../../src/pages/settings/settings.css";
 import "../../src/pages/aliases/aliases.css";

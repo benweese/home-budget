@@ -139,6 +139,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// Unlock one locked line and lock it again (MR-140): the Admin only, written for real; see routes/ledger.ts.
 	{ method: "POST", path: "/api/entries/:id/unlock", access: "admin", action: "unlock" },
 	{ method: "POST", path: "/api/entries/:id/relock", access: "admin", action: "unlock" },
+	// Search the Ledger (MR-196 to MR-199): every line the viewer may read, with filters. Member and Admin; see routes/ledger.ts.
+	{ method: "GET", path: "/api/ledger/find", access: "any" },
 	// Find and fix (MR-180): search every line, put many in one envelope, undo the batch. The Admin only; see routes/ledger.ts.
 	{ method: "GET", path: "/api/ledger/search", access: "admin", action: "bulkFix" },
 	{ method: "POST", path: "/api/ledger/bulk-fix", access: "admin", action: "bulkFix" },

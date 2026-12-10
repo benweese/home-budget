@@ -28,6 +28,8 @@ import type {
 	LedgerLockPlan,
 	LedgerPrivateRequest,
 	LedgerRemovePlan,
+	LedgerFindQuery,
+	LedgerFound,
 	LedgerSearchAnswer,
 	LedgerSearchQuery,
 	BulkLineRequest,
@@ -316,6 +318,11 @@ export interface DataSource {
 	 * Ledger's weeks), newest first (core's `ledgerSearch`). A Member's call rejects with {@link DataSourceError} status 403.
 	 */
 	searchLedger(query: LedgerSearchQuery): Promise<LedgerSearchAnswer>;
+	/**
+	 * Searches the Ledger (MR-196 to MR-199): one page of the lines the viewer may read, old ones too, with filters, newest day first
+	 * (core's `searchLedger`). Admin and Member. The answer carries the count and totals of every match and where the next page starts.
+	 */
+	findLedgerLines(query: LedgerFindQuery): Promise<LedgerFound>;
 	/**
 	 * Puts many lines in one envelope, each through the single-line fix (core's `bulkFixCheck`, MR-141): a line that changed since it
 	 * was listed is skipped and counted, never an error. Admin only (a Member's call rejects 403). Idempotent on `requestId`.

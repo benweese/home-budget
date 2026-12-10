@@ -1998,6 +1998,80 @@ const showDay = (day) => async (page) => {
 const formTitle = (title) => (page) =>
 	page.getByRole("heading", { level: 2, name: title }).waitFor({ timeout: 5_000 });
 const seeText = (text) => (page) => page.getByText(text).first().waitFor({ timeout: 5_000 });
+// Search the Ledger (/ledger/search): the matches by day, More filters open, one mistake and two, no match, and Show more.
+const SEARCH = "ledger/search?as=admin";
+const SEARCH_MEMBER = "ledger/search?as=member";
+const onSearch =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("textbox", { name: "Find in names and notes" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const findFor = (words) => (page) =>
+	page.getByRole("textbox", { name: "Find in names and notes" }).fill(words);
+const openMoreFilters = (page) => page.getByText("More filters", { exact: true }).click();
+const seeResults = (name) => (page) =>
+	page.getByRole("heading", { level: 2, name }).waitFor({ timeout: 5_000 });
+const ledgerSearches = () => [
+	{
+		name: "ledger search: the matches by day (the admin)",
+		path: SEARCH,
+		forced: true,
+		run: onSearch(findFor("gloom coffee"), press("Search"), seeResults(/^\d+ matches/)),
+	},
+	{
+		name: "ledger search: the matches by day (the member)",
+		path: SEARCH_MEMBER,
+		run: onSearch(findFor("birthday present"), press("Search"), seeResults(/^1 match,/)),
+	},
+	{
+		name: "ledger search: More filters open, every field",
+		path: SEARCH,
+		forced: true,
+		run: onSearch(
+			openMoreFilters,
+			(p) => p.getByLabel("Smallest amount").fill("5"),
+			seeText("Which way did the money go?"),
+		),
+	},
+	{
+		name: "ledger search: one mistake, on its field",
+		path: SEARCH,
+		run: onSearch(
+			openMoreFilters,
+			(p) => p.getByLabel("Smallest amount").fill("twelve"),
+			press("Search"),
+			seeText(/Enter an amount in dollars and cents/),
+		),
+	},
+	{
+		name: "ledger search: two mistakes, with the summary",
+		path: SEARCH,
+		forced: true,
+		run: onSearch(
+			openMoreFilters,
+			(p) => p.getByLabel("Smallest amount").fill("twelve"),
+			(p) => p.getByLabel("Largest amount").fill("many"),
+			press("Search"),
+			(p) => p.getByRole("group", { name: /There is a problem/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger search: no match, Clear the search",
+		path: SEARCH,
+		run: onSearch(
+			findFor("zebra"),
+			press("Search"),
+			seeResults("No matches"),
+			seeText(/No transactions match/),
+		),
+	},
+	{
+		name: "ledger search: every line, with Show more",
+		path: SEARCH,
+		run: onSearch(press("Search"), seeResults(/^\d+ matches/), press("Show more"), seeText("Showing 100 of")),
+	},
+];
 const ledgerEdits = () => [
 	{
 		name: "ledger: edit a Planned transaction",
@@ -2435,6 +2509,7 @@ interactions.push(
 			await p.getByRole("button", { name: "Try again" }).waitFor({ timeout: 5_000 });
 		},
 	},
+	...ledgerSearches(),
 );
 
 // An open Menu is a dropdown laid over the page, so it partly covers whatever sits under it, and axe's target-size
@@ -2555,6 +2630,9 @@ const result = await runA11yChecks({
 				`${LEDGER}&mock=loading`,
 				`${LEDGER}&mock=error`,
 				"ledger",
+				SEARCH,
+				SEARCH_MEMBER,
+				`${SEARCH}&mock=error`,
 				"some/unknown/page",
 			],
 	forcedPages: fullGallery
@@ -2594,6 +2672,7 @@ const result = await runA11yChecks({
 				`${LEDGER}&mock=red`,
 				`${LEDGER}&mock=stale`,
 				"ledger",
+				SEARCH,
 			],
 	interactions: fullGallery ? [] : interactions,
 	inlineLinks: "main p",

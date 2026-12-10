@@ -18,7 +18,9 @@ import {
 	parseIsoDate,
 	partnerHome,
 	recentlyAdded,
+	NO_FILTERS,
 	type LedgerAddRequest,
+	type LedgerFound,
 	movableOrder,
 } from "@home-budget/core";
 import {
@@ -1644,6 +1646,96 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				expect(answer.kind).toBe("gone");
 				expect((await gomez.accountProfile()).cards.map((c) => c.id)).toContain(theirs?.id);
 				expect((await (await world.open("morticia")).removeAccountCard("no-such-card")).kind).toBe("gone");
+			});
+		});
+
+		describe.runIf(world.ledger === true)("Search the Ledger (MR-196 to MR-199)", () => {
+			const everything = { ...NO_FILTERS, limit: 200 };
+			const flat = (found: LedgerFound): string[] => found.days.flatMap((d) => d.lines.map((l) => l.id));
+			const post = (source: DataSource, note: string, over: Partial<LedgerAddRequest> = {}) =>
+				source.addTransaction({
+					direction: "out",
+					amountText: "6.40",
+					note,
+					date: "2026-12-04",
+					private: false,
+					...over,
+					requestId: requestId(),
+				});
+
+			it("both people search: newest day first, the count and totals of every match, paged by cursor", async () => {
+				for (const who of ["gomez", "morticia"] as const) {
+					const source = await world.open(who);
+					const all = await source.findLedgerLines(everything);
+					expect(all.count).toBeGreaterThan(5);
+					const dates = all.days.map((d) => d.date);
+					expect([...dates].sort().reverse()).toEqual(dates);
+					expect(all.outCents).toBeGreaterThan(0);
+					const first = await source.findLedgerLines({ ...NO_FILTERS, limit: 3 });
+					expect(first).toMatchObject({
+						shown: 3,
+						count: all.count,
+						outCents: all.outCents,
+						inCents: all.inCents,
+					});
+					expect(first.nextCursor).toBeDefined();
+					const next = await source.findLedgerLines({
+						...NO_FILTERS,
+						limit: 3,
+						cursor: first.nextCursor ?? "",
+					});
+					expect(flat(next)).toEqual(flat(all).slice(3, 6));
+					const out = await source.findLedgerLines({ ...everything, direction: "out" });
+					expect(out.inCents).toBe(0);
+					expect(out.outCents).toBe(all.outCents);
+				}
+			});
+
+			it("a line is found by its words, and by the day, amount and status asked for", async () => {
+				const source = await world.open("gomez");
+				const note = unique("search lamp ");
+				const added = await post(source, note, { amountText: "12.34" });
+				expect(added.ok).toBe(true);
+				const id = added.ok ? added.entryId : "";
+				expect(flat(await source.findLedgerLines({ ...everything, text: note.toUpperCase() }))).toEqual([id]);
+				const sized = await source.findLedgerLines({
+					...everything,
+					text: note,
+					minCents: 1_234,
+					maxCents: 1_234,
+					direction: "out",
+				});
+				expect(sized).toMatchObject({ count: 1, outCents: 1_234, inCents: 0 });
+				expect((await source.findLedgerLines({ ...everything, text: note, minCents: 1_235 })).count).toBe(0);
+				expect(
+					(await source.findLedgerLines({ ...everything, text: note, owner: "nobody-here" })).count,
+				).toBe(0);
+			});
+
+			it("another person's Private line is found as Private transaction, never by its words; its maker finds it by them", async () => {
+				const her = await world.open("morticia");
+				const note = unique("search secret ");
+				const added = await post(her, note, { private: true });
+				expect(added.ok).toBe(true);
+				const id = added.ok ? added.entryId : "";
+				const admin = await world.open("gomez");
+				expect((await admin.findLedgerLines({ ...everything, text: note })).count).toBe(0);
+				expect(
+					(await admin.findLedgerLines({ ...everything, text: note.split(" ").at(-1) ?? note })).count,
+				).toBe(0);
+				// Where the two share one store (the real Worker) the line is there, as what the Ledger shows everyone; a store of its own
+				// (the mock) has no line to show him, and either way the words are nowhere in what he reads.
+				const seen = await admin.findLedgerLines({ ...everything, text: "private transaction" });
+				const line = seen.days.flatMap((d) => d.lines).find((l) => l.id === id);
+				if (line !== undefined) expect(line).toMatchObject({ name: "Private transaction", withheld: true });
+				expect(JSON.stringify(seen)).not.toContain(note);
+				expect(JSON.stringify(await admin.findLedgerLines(everything))).not.toContain(note);
+				expect(flat(await her.findLedgerLines({ ...everything, text: note }))).toEqual([id]);
+			});
+
+			it("a call that fails rejects with the source's own error", async () => {
+				const source = await world.failing();
+				await expect(source.findLedgerLines(everything)).rejects.toBeInstanceOf(DataSourceError);
 			});
 		});
 
