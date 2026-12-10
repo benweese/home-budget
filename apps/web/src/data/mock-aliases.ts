@@ -37,6 +37,7 @@ import {
 import {
 	ALIAS_APPLY_TODAY,
 	aliasApplyEntries,
+	aliasVaryingStores,
 	aliasesSnapshot,
 	envelopes,
 	type AliasesScenario,
@@ -89,7 +90,8 @@ export function createMockAliases(
 	let made = 0;
 	const guard = (): Promise<never> | undefined =>
 		role === "admin" ? fail() : Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
-	const read = (): AliasesSnapshot => ({ ...seed, aliases: rows });
+	// What each store's amounts did follows the table: a new alias for a store brings its numbers, a removed one takes them away (MR-211).
+	const read = (): AliasesSnapshot => ({ ...seed, aliases: rows, varying: aliasVaryingStores(rows) });
 	const planFor = (
 		before: AliasRecord | undefined,
 		request: Omit<AliasRecord, "id">,
