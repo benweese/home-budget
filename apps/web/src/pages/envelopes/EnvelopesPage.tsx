@@ -10,6 +10,7 @@ import type {
 	FundMoneyField,
 	FundMoneyInput,
 	FundMoneyKind,
+	WeekAction,
 } from "@home-budget/core";
 import { AppLink } from "../../components/AppLink.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
@@ -82,6 +83,8 @@ export interface EnvelopesUi {
 	readonly onCancelClose: (id: string) => void;
 	readonly onClose: (id: string) => void;
 	readonly onReopen: (id: string) => void;
+	/** Close a weekly envelope for this week, or reopen it (MR-184). */
+	readonly onWeek: (id: string, action: WeekAction) => void;
 	readonly onRefresh: () => void;
 }
 
@@ -151,6 +154,27 @@ function EditButton({ row, ui }: { row: EnvelopeRowView; ui: EnvelopesUi }) {
 				label={W.editLabel(row.title)}
 			>
 				{W.edit}
+			</Button>
+		</span>
+	);
+}
+
+/** A weekly row's own button (MR-184): "Close this week", or "Reopen" once it is closed for the week. Only the admin has one. */
+function WeekButton({ row, ui }: { row: EnvelopeRowView; ui: EnvelopesUi }) {
+	const action = row.weekAction;
+	if (action === undefined) return null;
+	const closing = action === "close";
+	return (
+		<span data-env-focus={`week:${row.id}`}>
+			<Button
+				onPress={() => {
+					ui.onWeek(row.id, action);
+				}}
+				variant="secondary"
+				busy={ui.changing === row.id}
+				label={closing ? W.closeWeekLabel(row.title) : W.reopenWeekLabel(row.title)}
+			>
+				{closing ? W.closeWeek : W.reopen}
 			</Button>
 		</span>
 	);
@@ -243,7 +267,13 @@ function compactRow(row: EnvelopeRowView, ui: EnvelopesUi, level: 3 | 4, reason:
 			level={level}
 			facts={<KeyFigures row={row} />}
 			{...(chips.length > 0 ? { chips } : {})}
-			trailing={row.canEdit ? <EditButton row={row} ui={ui} /> : undefined}
+			trailing={
+				row.canEdit ? (
+					<EditButton row={row} ui={ui} />
+				) : row.weekAction !== undefined ? (
+					<WeekButton row={row} ui={ui} />
+				) : undefined
+			}
 		>
 			<RowWords row={row} reason={reason} />
 			<div class="env-row-links">
@@ -316,6 +346,7 @@ function columnsFor(ui: EnvelopesUi, reason: boolean): readonly ListColumn<Envel
 				<div class="hb-cell-actions">
 					<ChargesLink row={row} />
 					<EditButton row={row} ui={ui} />
+					<WeekButton row={row} ui={ui} />
 				</div>
 			),
 		},
@@ -886,7 +917,7 @@ export function EnvelopesView({ state, message, view, layout, ui, focus, onRetry
 					? "money-heading"
 					: focus.id;
 		// A row's own button can be gone (the row closed, or its form replaced the button): the list's heading is the place to be.
-		const fallbacks = /^(edit|add|keep|close|reopen|deposit|giveback):|^add$/.test(id)
+		const fallbacks = /^(edit|add|keep|close|reopen|deposit|giveback|week):|^add$/.test(id)
 			? ["list-heading"]
 			: [];
 		[id, ...fallbacks].some(focusOn);
@@ -974,6 +1005,9 @@ export function EnvelopesBody({ ctrl }: { ctrl: EnvelopesController }) {
 				},
 				onReopen: (id) => {
 					void ctrl.reopen(id);
+				},
+				onWeek: (id, action) => {
+					void (action === "close" ? ctrl.closeWeek(id) : ctrl.reopenWeek(id));
 				},
 				onRefresh: () => {
 					void ctrl.refresh();

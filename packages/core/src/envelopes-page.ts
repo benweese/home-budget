@@ -14,9 +14,10 @@
  * private too, so the admin's rows are never cut (an edit form with no name to edit would be no edit at all).
  */
 
-import { compareDates, isIsoDate, type IsoDate } from "./dates.ts";
+import { addDays, compareDates, isIsoDate, type IsoDate } from "./dates.ts";
 import { fundSettlement } from "./fund.ts";
-import { isArchived, reopenableThrough } from "./envelopes.ts";
+import { CLOSED_WEEK_WORDS, isArchived, reopenableThrough } from "./envelopes.ts";
+import { envelopeWeek } from "./weeks.ts";
 import { formatMoney, parseAmountText, partsText, type MoneyPart } from "./format.ts";
 
 /** Longest name, tag and total the page takes (the Worker enforces the same). */
@@ -63,6 +64,8 @@ export interface EnvelopeFacts {
 	readonly version: number;
 	/** A fund's three parts (MR-135); none for a budget. */
 	readonly fund?: FundFacts | undefined;
+	/** A weekly envelope closed for the week holding today (MR-184); left out otherwise. */
+	readonly closedThisWeek?: true | undefined;
 }
 
 /** What a viewer may know of one envelope. A hidden one (another person's private envelope) has no name, tag, kind or dates. */
@@ -89,6 +92,8 @@ export interface EnvelopeRecord {
 	readonly version: number;
 	/** A fund's three parts, for a viewer who may see the envelope; null for a budget and for a hidden envelope (its kind is hidden). */
 	readonly fund: FundFacts | null;
+	/** A weekly envelope closed for this week (MR-184): it holds nothing back until next week. Left out otherwise. */
+	readonly closedThisWeek?: true;
 }
 
 /**
@@ -156,6 +161,7 @@ export function envelopesSnapshotOf(
 			mine: f.createdBy === input.viewerId,
 			madeBy: nameOf(f.createdBy),
 			version: f.version,
+			...(f.closedThisWeek === true ? { closedThisWeek: true as const } : {}),
 		};
 		if (hidden) return { ...common, name: null, tag: null, kind: null, start: null, end: null, fund: null };
 		return {
@@ -267,6 +273,8 @@ export interface EnvelopeRowView {
 	readonly settlement: string;
 	/** Why there are no buttons (or why Reopen can't be used), as visible words; empty when nothing needs saying. */
 	readonly reason: string;
+	/** The admin's button on a weekly row (MR-184): close it for this week, or reopen it. Left out when the viewer has none. */
+	readonly weekAction?: WeekAction;
 }
 
 export interface EnvelopesPage {
@@ -286,11 +294,28 @@ export interface EnvelopesPage {
 	readonly empty: boolean;
 }
 
-/** A weekly envelope is never closed, renamed or archived here. */
+/** The day a weekly envelope closed for this week opens again by itself: next week's first day (MR-184). */
+export const weekOpensAgain = (today: IsoDate): IsoDate => addDays(envelopeWeek(today).end, 1);
+
+/** What the admin may do with a weekly envelope's week (MR-184): close it for this week only, or take that back. */
+export type WeekAction = "close" | "reopen";
+
+/**
+ * The button a weekly row has for this viewer: the admin closes a weekly envelope for the week holding today, and reopens it any day
+ * that week. A member has none, and neither has a custom or fund envelope (those close for good, MR-130).
+ */
+export const weekActionOf = (e: EnvelopeRecord, viewer: EnvelopeViewer): WeekAction | undefined =>
+	viewer === "admin" && e.builtIn && e.cadence === "weekly" && !e.hidden
+		? e.closedThisWeek === true
+			? "reopen"
+			: "close"
+		: undefined;
+
+/** A weekly envelope is never closed for good, renamed or archived here. */
 export const isEnvelopeLocked = (e: EnvelopeRecord): boolean => e.builtIn || e.cadence === "weekly";
 
 export const WEEKLY_LOCKED =
-	"The weekly envelopes can't be closed or renamed. Their amounts aren't changed here.";
+	"The weekly envelopes can't be renamed or closed for good. Only the admin can close one for the week.";
 export const NOTHING_LEFT_TO_REOPEN = "It has nothing left. Raise the total first, then reopen it.";
 /** Why a closed envelope can't be reopened once its closing week has passed (MR-136). */
 export const ARCHIVED_WORDS =
@@ -340,6 +365,13 @@ function statusOf(e: EnvelopeRecord, today: IsoDate): { readonly text: string; r
 		return { text, plain: false };
 	}
 	const over = isOver(e) ? OVER_WORDS : "";
+	if (e.builtIn && e.closedThisWeek === true) {
+		const opens = envelopeDay(weekOpensAgain(today));
+		return {
+			text: `${CLOSED_WEEK_WORDS}. Nothing is held back for it; it opens again on ${opens}.${over}`,
+			plain: false,
+		};
+	}
 	if (e.builtIn) return { text: `Open every week.${over}`, plain: over === "" };
 	if (isUsedUp(e)) return { text: `Used up. It closes by itself.${over}`, plain: false };
 	if (e.start !== null && compareDates(e.start, today) > 0)
@@ -371,6 +403,7 @@ function alertsOf(e: EnvelopeRecord, today: IsoDate): readonly string[] {
 export function envelopeRow(e: EnvelopeRecord, today: IsoDate, viewer: EnvelopeViewer): EnvelopeRowView {
 	const chips: string[] = [];
 	if (e.builtIn) chips.push("Weekly");
+	if (e.builtIn && e.closedThisWeek === true) chips.push(CLOSED_WEEK_WORDS);
 	if (e.kind === "fund") chips.push("Fund");
 	if (e.private) chips.push("Private");
 	if (e.closedOn !== null) chips.push("Closed");
@@ -407,6 +440,7 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate, viewer: EnvelopeV
 		facts.push({ term: "Made by", text: e.madeBy });
 	}
 	const status = statusOf(e, today);
+	const weekAction = weekActionOf(e, viewer);
 	const editable = viewer === "admin" && !e.hidden && !isEnvelopeLocked(e);
 	const reopen = reopenCheck(e, today);
 	const fund = editable && e.fund !== null;
@@ -448,6 +482,7 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate, viewer: EnvelopeV
 		canReturn: fund && e.leftCents !== null && e.leftCents > 0,
 		settlement,
 		reason,
+		...(weekAction === undefined ? {} : { weekAction }),
 	};
 }
 

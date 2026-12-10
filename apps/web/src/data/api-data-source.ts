@@ -932,6 +932,28 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				),
 			),
 
+		closeEnvelopeWeek: (id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelopes/${encodeURIComponent(id)}/close-week`, {
+						requestId: body.requestId,
+						version: body.version,
+					}),
+					envelopeChangeResultSchema,
+				),
+			),
+
+		reopenEnvelopeWeek: (id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelopes/${encodeURIComponent(id)}/reopen-week`, {
+						requestId: body.requestId,
+						version: body.version,
+					}),
+					envelopeChangeResultSchema,
+				),
+			),
+
 		fundMoney: (id: string, body: FundMoneyBody): Promise<FundMoneyResult> =>
 			call(async () =>
 				parsed(

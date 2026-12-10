@@ -79,6 +79,8 @@ export function envelopeFactsOf(
 			createdBy: e.createdBy,
 			builtIn: e.builtIn,
 			version: versions.get(e.id) ?? 0,
+			// A weekly envelope closed for this week (MR-184): the page says so and offers Reopen.
+			...(summary?.closed === true ? { closedThisWeek: true as const } : {}),
 		};
 	});
 }

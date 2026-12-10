@@ -1098,6 +1098,70 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("a weekly envelope closed for the week (MR-184, MR-185)", () => {
+			const FORBIDDEN = "Only an Admin can close a weekly envelope for the week, or reopen it.";
+			const weekly = async (source: DataSource) => {
+				const found = (await source.envelopesEditorSnapshot()).envelopes.find((e) => e.id === "eatingout");
+				if (found === undefined) throw new Error("no Eating out envelope");
+				return found;
+			};
+
+			it("a Member can't close or reopen a week: a 403 with the Admin-only words, and nothing changes", async () => {
+				const member = await world.open("morticia");
+				const admin = await world.open("gomez");
+				const before = await admin.envelopesEditorSnapshot();
+				for (const attempt of [
+					() => member.closeEnvelopeWeek("eatingout", { requestId: requestId(), version: 0 }),
+					() => member.reopenEnvelopeWeek("eatingout", { requestId: requestId(), version: 0 }),
+				]) {
+					const error: unknown = await attempt().then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+					expect(error).toBeInstanceOf(DataSourceError);
+					expect(error instanceof DataSourceError && error.status).toBe(403);
+					expect(error instanceof DataSourceError && error.message).toBe(FORBIDDEN);
+				}
+				expect(await admin.envelopesEditorSnapshot()).toEqual(before);
+			});
+
+			it("the Admin closes Eating out for the week, reads it closed, and reopens it", async () => {
+				const admin = await world.open("gomez");
+				const before = await weekly(admin);
+				expect(before.closedThisWeek).toBeUndefined();
+				expect(
+					await admin.closeEnvelopeWeek("eatingout", { requestId: requestId(), version: before.version }),
+				).toEqual({ kind: "closed" });
+				const closed = await weekly(admin);
+				expect(closed).toMatchObject({ closedThisWeek: true, version: before.version + 1 });
+				// Closing a week that is closed is answered in words, not an error.
+				expect(
+					await admin.closeEnvelopeWeek("eatingout", { requestId: requestId(), version: closed.version }),
+				).toMatchObject({ kind: "blocked", message: expect.stringContaining("already closed") as unknown });
+				expect(
+					await admin.reopenEnvelopeWeek("eatingout", { requestId: requestId(), version: closed.version }),
+				).toEqual({ kind: "reopened" });
+				expect((await weekly(admin)).closedThisWeek).toBeUndefined();
+			});
+
+			it("a repeat of the same press answers the same; a stale page and a custom envelope are told in words", async () => {
+				const admin = await world.open("gomez");
+				const version = (await weekly(admin)).version;
+				const press = { requestId: requestId(), version };
+				expect(await admin.closeEnvelopeWeek("eatingout", press)).toEqual({ kind: "closed" });
+				expect(await admin.closeEnvelopeWeek("eatingout", press)).toEqual({ kind: "closed" });
+				expect(
+					await admin.reopenEnvelopeWeek("eatingout", { requestId: requestId(), version }),
+				).toMatchObject({ kind: "stale" });
+				expect(
+					await admin.reopenEnvelopeWeek("eatingout", { requestId: requestId(), version: version + 1 }),
+				).toEqual({ kind: "reopened" });
+				expect(await admin.closeEnvelopeWeek("fester", { requestId: requestId(), version: 0 })).toMatchObject(
+					{ kind: "blocked" },
+				);
+			});
+		});
+
 		describe("the Reconcile page", () => {
 			it("the admin reads its data, which fits the wire shape and lists the people", async () => {
 				const snapshot = await (await world.open("gomez")).reconcileSnapshot();

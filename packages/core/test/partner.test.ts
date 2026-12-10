@@ -1177,3 +1177,94 @@ describe("checking the move form", () => {
 		expect([...refusals].sort()).toEqual(["left", "pick", "same", "stale", "zero"]);
 	}, 30_000);
 });
+
+describe("a weekly envelope closed for the week (MR-184)", () => {
+	const THIS_WEEK = d("2026-12-01");
+	const closedBase = (
+		closedIds: readonly string[],
+		entries: PartnerSnapshot["ledger"]["entries"] = [],
+	): PartnerSnapshot => ({
+		...base,
+		ledger: {
+			...base.ledger,
+			entries,
+			envelopes: base.ledger.envelopes.map((e) =>
+				closedIds.includes(e.id) ? { ...e, closedWeeks: [THIS_WEEK] } : e,
+			),
+		},
+	});
+	const spentOn = (envelopeId: string, cents: number): PartnerSnapshot["ledger"]["entries"][number] => ({
+		id: `spent-${envelopeId}`,
+		date: d("2026-12-02"),
+		amountCents: -cents,
+		status: "posted",
+		note: "shoes",
+		parts: [{ envelopeId, cents }],
+	});
+	const cardOf = (s: PartnerSnapshot, id: string) => {
+		const found = partnerHome(s, now).envelopes.cards.find((c) => c.id === id);
+		if (found === undefined) throw new Error(`no card ${id}`);
+		return found;
+	};
+
+	it("says Closed this week and that nothing is held back when nothing was spent: no amount left is promised", () => {
+		const card = cardOf(closedBase(["shopping"]), "shopping");
+		expect(card.status).toBe("closed");
+		expect(card.closed).toBe(true);
+		expect(card.bigParts).toEqual(["Closed this week"]);
+		expect(card.small).toBe("Nothing is held back");
+		expect(card).not.toHaveProperty("leftCents");
+	});
+
+	it("says what was spent when something was", () => {
+		const card = cardOf(closedBase(["shopping"], [spentOn("shopping", 1_200)]), "shopping");
+		expect(card.status).toBe("closed");
+		expect(card.small).toBe("$12.00 spent");
+	});
+
+	it("stays over, and says it is closed, when it went past its amount before it was closed", () => {
+		const card = cardOf(closedBase(["shopping"], [spentOn("shopping", 12_000)]), "shopping");
+		expect(card.status).toBe("over");
+		expect(card.closed).toBe(true);
+		expect(card.bigParts).toEqual([{ cents: -3_000 }, " left"]);
+		expect(card.small).toBe("of $90.00, closed this week");
+		expect(card.leftCents).toBe(0);
+	});
+
+	it("leaves an envelope that is open alone, and another closed one doesn't change it", () => {
+		const card = cardOf(closedBase(["shopping"]), "groceries");
+		expect(card.status).toBe("left");
+		expect(card).not.toHaveProperty("closed");
+		expect(card.small).toBe("of $225.00");
+	});
+
+	it("offers no closed envelope in the move form, in either list", () => {
+		const ids = partnerHome(closedBase(["shopping"]), now).moveForm.options.map((o) => o.value);
+		expect(ids).toEqual(["groceries"]);
+	});
+
+	it("a purchase on it goes wholly through cash flow, in words, this week and another", () => {
+		const s = closedBase(["shopping"]);
+		const a = check({ amountCents: 1_000, envelopeId: "shopping" }, s);
+		expect(a.envelope).toMatchObject({ status: "closed", when: "this" });
+		expect(a.reason).toContain("Shopping is closed this week, so the budget covers all of it.");
+		// The week after has not been closed: it checks as usual.
+		const next = check({ amountCents: 1_000, envelopeId: "shopping", date: "2026-12-09" }, s);
+		expect(next.envelope).toMatchObject({ status: "ok", when: "future" });
+	});
+
+	it("names the week when it is not this one", () => {
+		const s: PartnerSnapshot = {
+			...base,
+			ledger: {
+				...base.ledger,
+				envelopes: base.ledger.envelopes.map((e) =>
+					e.id === "shopping" ? { ...e, closedWeeks: [d("2026-12-08")] } : e,
+				),
+			},
+		};
+		const a = check({ amountCents: 1_000, envelopeId: "shopping", date: "2026-12-09" }, s);
+		expect(a.envelope).toMatchObject({ status: "closed", when: "future" });
+		expect(a.reason).toContain("Shopping is closed the week of Tue, Dec 8, so the budget covers all of it.");
+	});
+});

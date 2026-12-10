@@ -1710,6 +1710,59 @@ describe("the Envelopes page", () => {
 		);
 	});
 
+	it("close and reopen for the week post to the envelope's own week routes, with the id URL-encoded", async () => {
+		const server = admin(() => json({ kind: "closed" }));
+		const source = await server.open();
+		expect(await source.closeEnvelopeWeek("env/../me", { requestId: "press-env-0020", version: 2 })).toEqual({
+			kind: "closed",
+		});
+		const reopenServer = admin(() => json({ kind: "reopened" }));
+		const reopen = await reopenServer.open();
+		expect(await reopen.reopenEnvelopeWeek("env-1", { requestId: "press-env-0021", version: 5 })).toEqual({
+			kind: "reopened",
+		});
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/envelopes/env%2F..%2Fme/close-week",
+				body: { requestId: "press-env-0020", version: 2 },
+			},
+		]);
+		expect(reopenServer.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/envelopes/env-1/reopen-week",
+				body: { requestId: "press-env-0021", version: 5 },
+			},
+		]);
+	});
+
+	it("a week close answers in words (gone, stale, blocked) or is refused when it is not what the page expects", async () => {
+		for (const answer of [
+			{ kind: "gone", message: "That envelope is already gone. The list has been read again." },
+			{ kind: "stale", message: "It changed first. The list has been read again." },
+			{ kind: "blocked", message: "It is already closed for this week. The list has been read again." },
+		]) {
+			const source = await admin(() => json(answer)).open();
+			expect(await source.closeEnvelopeWeek("env-1", { requestId: "press-env-0022", version: 0 })).toEqual(
+				answer,
+			);
+		}
+		const odd = await admin(() => json({ kind: "maybe" })).open();
+		await expect(
+			odd.reopenEnvelopeWeek("env-1", { requestId: "press-env-0023", version: 0 }),
+		).rejects.toThrow("wasn't what this page expects");
+		const forbidden = await admin(() =>
+			json(
+				{ error: { code: "forbidden", message: "Only an Admin can close a weekly envelope for the week." } },
+				403,
+			),
+		).open();
+		await expect(
+			forbidden.closeEnvelopeWeek("env-1", { requestId: "press-env-0024", version: 0 }),
+		).rejects.toMatchObject({ status: 403 });
+	});
+
 	it("a reused request id (409) reads in its words; no connection is unreachable", async () => {
 		const reused = await admin(() =>
 			json({ error: { code: "conflict", message: "That request id was already used." } }, 409),

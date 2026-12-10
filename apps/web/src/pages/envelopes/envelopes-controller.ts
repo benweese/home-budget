@@ -9,11 +9,13 @@ import { batch, signal } from "@preact/signals";
 import {
 	blankEnvelopeForm,
 	blankFundMoneyForm,
+	envelopeDay,
 	envelopeFormCheck,
 	envelopesPage,
 	formFromRecord,
 	fundMoneyCheck,
 	suggestEnvelopeTag,
+	weekOpensAgain,
 	type EnvelopeFormField,
 	type EnvelopeFormInput,
 	type EnvelopeRecord,
@@ -23,6 +25,7 @@ import {
 	type FundMoneyField,
 	type FundMoneyInput,
 	type FundMoneyKind,
+	type WeekAction,
 } from "@home-budget/core";
 import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { DataSourceError, type DataSource, type Role } from "../../data/data-source.ts";
@@ -558,6 +561,73 @@ export function createEnvelopesController(
 		}
 	};
 
+	/** The day a week closed now opens again, in words ("Dec 8, 2026"). */
+	const weekReopensOn = (): string => {
+		const today = snapshotOf()?.today;
+		return today === undefined ? "next week" : envelopeDay(weekOpensAgain(today));
+	};
+
+	/**
+	 * Close a weekly envelope for this week, or reopen it (MR-184, MR-185): one press, kept to one request id until it is answered.
+	 * It is its own press (not a close for good), so the list is read again, a notice says what happened and when it opens again, and
+	 * focus stays on the row's week button (which has just become Reopen, or Close this week) so a keyboard user is where they were.
+	 */
+	const changeWeek = async (action: WeekAction, id: string): Promise<void> => {
+		const row = snapshotOf()?.envelopes.find((e) => e.id === id);
+		if (!mayChange || row === undefined || changing.value !== undefined || saving.value || moneySaving.value)
+			return;
+		const name = row.name ?? "";
+		const key = `${action}-week|${id}|${String(row.version)}`;
+		const requestId = requestIdFor(key);
+		batch(() => {
+			changing.value = id;
+			notice.value = {
+				kind: "working",
+				title: action === "close" ? W.closingWeek : W.reopeningWeek,
+				lines: [],
+			};
+		});
+		try {
+			const body = { requestId, version: row.version };
+			const result =
+				action === "close"
+					? await source.closeEnvelopeWeek(id, body)
+					: await source.reopenEnvelopeWeek(id, body);
+			requestIds.delete(key);
+			await refresh();
+			batch(() => {
+				if (result.kind === "closed") {
+					notice.value = {
+						kind: "closed",
+						title: W.weekClosed(name),
+						lines: [W.weekClosedBody(weekReopensOn())],
+					};
+				} else if (result.kind === "reopened") {
+					notice.value = { kind: "closed", title: W.weekReopened(name), lines: [W.weekReopenedBody] };
+				} else {
+					notice.value = {
+						kind: "gone",
+						title:
+							result.kind === "gone"
+								? W.goneTitle
+								: result.kind === "stale"
+									? W.staleDoneTitle
+									: W.blockedTitle,
+						lines: [result.message],
+					};
+				}
+			});
+			moveFocus(`week:${id}`);
+		} catch (error) {
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
+			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			// Nothing changed and the row is still listed.
+			moveFocus(`week:${id}`);
+		} finally {
+			changing.value = undefined;
+		}
+	};
+
 	return {
 		load,
 		editing,
@@ -593,6 +663,8 @@ export function createEnvelopesController(
 		cancelClose,
 		close: (id: string) => change("close", id),
 		reopen: (id: string) => change("reopen", id),
+		closeWeek: (id: string) => changeWeek("close", id),
+		reopenWeek: (id: string) => changeWeek("reopen", id),
 	};
 }
 

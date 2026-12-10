@@ -194,6 +194,26 @@ export function overSnapshot(snapshot: PartnerSnapshot): PartnerSnapshot {
 	};
 }
 
+/**
+ * Shopping is closed for this week (MR-184): "we are not shopping this week". Nothing is held back for it and its card says so; its
+ * $12.00 already spent still shows. Groceries and Eating out are as usual.
+ */
+export function closedWeekSnapshot(
+	snapshot: PartnerSnapshot,
+	closedIds: readonly string[] = ["shopping"],
+): PartnerSnapshot {
+	const weekStart = d("2026-12-01");
+	return {
+		...snapshot,
+		ledger: {
+			...snapshot.ledger,
+			envelopes: snapshot.ledger.envelopes.map((e) =>
+				closedIds.includes(e.id) ? { ...e, closedWeeks: [weekStart] } : e,
+			),
+		},
+	};
+}
+
 /** The checking balance is down to about $450 in the mortgage lock window: almost anything is a No. */
 export function lockSnapshot(snapshot: PartnerSnapshot): PartnerSnapshot {
 	return {

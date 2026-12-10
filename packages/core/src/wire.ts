@@ -172,6 +172,7 @@ const envelope: z.ZodType<Envelope> = z.object({
 	private: z.boolean(),
 	createdBy: id,
 	builtIn: z.boolean(),
+	closedWeeks: opt(z.array(isoDateSchema)),
 });
 
 const envelopeMove: z.ZodType<EnvelopeMove> = z.object({
@@ -482,7 +483,7 @@ const declinedPull: z.ZodType<DeclinedPull> = z.object({
 const envelopeOutcome: z.ZodType<EnvelopeOutcome> = z.object({
 	envelopeId: id,
 	name: text,
-	status: z.enum(["ok", "over", "log", "unset"]),
+	status: z.enum(["ok", "over", "log", "unset", "closed"]),
 	when: z.enum(["past", "this", "future"]),
 	periodStart: isoDateSchema,
 	leftCents: opt(centsSchema),

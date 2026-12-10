@@ -13,6 +13,7 @@
 
 import { addDays, dateInZone, daysBetween, isIsoDate, type IsoDate } from "./dates.ts";
 import {
+	CLOSED_WEEK_WORDS,
 	envelopeNameFor,
 	envelopePeriod,
 	envelopeReserve,
@@ -290,15 +291,17 @@ export interface EnvelopeCard {
 	readonly cadence: "weekly" | "custom";
 	readonly periodStart: IsoDate;
 	readonly periodEnd: IsoDate;
-	readonly status: "left" | "over" | "not set up";
-	/** What's left (≥ 0); with `overCents` when over. Left out when no amount is set. */
+	readonly status: "left" | "over" | "not set up" | "closed";
+	/** Set when a weekly envelope is closed for this week (MR-184), whether or not it is over: it holds nothing back. */
+	readonly closed?: true;
+	/** What's left (≥ 0); with `overCents` when over. Left out when no amount is set, and when the envelope is closed and not over. */
 	readonly leftCents?: number;
 	readonly overCents?: number;
 	/** The amount it started with plus what was moved in or out. */
 	readonly ofCents?: number;
 	/** "$127.60 left", "−$20.00 left" (over: the minus says so, the page adds the word) or "Not set up" (MR-160). */
 	readonly big: string;
-	/** `big` in parts, so a page draws the amount red or green: `[{ cents }, " left"]`. */
+	/** `big` in parts, so a page draws the amount red or green: `[{ cents }, " left"]`; "Closed this week" for a closed one. */
 	readonly bigParts: readonly MoneyPart[];
 	/** "of $245.00", or who to ask when no amount is set. */
 	readonly small: string;
@@ -390,8 +393,24 @@ function cardOf(ctx: Context, envelope: Envelope, asOfText: string | undefined):
 	if (summary === undefined) return undefined;
 	const { left, budget } = summary;
 	const over = left !== undefined && left < 0;
+	// Closed for the week and not over (MR-184): nothing is held back, so no "left" is promised; what was spent still shows.
+	const closedOnly = summary.closed === true && !over;
 	// Always "left": below zero the figure wears the minus, and "−$20.00 over" would read as a double negative.
-	const bigParts: readonly MoneyPart[] = left === undefined ? ["Not set up"] : [{ cents: left }, " left"];
+	const bigParts: readonly MoneyPart[] = closedOnly
+		? [CLOSED_WEEK_WORDS]
+		: left === undefined
+			? ["Not set up"]
+			: [{ cents: left }, " left"];
+	const of = budget === undefined ? undefined : formatMoney(budget + summary.moved);
+	const small = closedOnly
+		? summary.spent > 0
+			? `${formatMoney(summary.spent)} spent`
+			: "Nothing is held back"
+		: of === undefined
+			? `Ask ${ctx.admin.name} to set the weekly amount`
+			: summary.closed === true
+				? `of ${of}, closed this week`
+				: `of ${of}`;
 	return {
 		id: envelope.id,
 		name: nameOf(ctx, envelope),
@@ -399,16 +418,14 @@ function cardOf(ctx: Context, envelope: Envelope, asOfText: string | undefined):
 		cadence: envelope.cadence.kind,
 		periodStart: summary.period.start,
 		periodEnd: summary.period.end,
-		status: left === undefined ? "not set up" : over ? "over" : "left",
-		...(left === undefined ? {} : { leftCents: Math.max(left, 0) }),
+		status: closedOnly ? "closed" : left === undefined ? "not set up" : over ? "over" : "left",
+		...(summary.closed === true ? { closed: true as const } : {}),
+		...(left === undefined || closedOnly ? {} : { leftCents: Math.max(left, 0) }),
 		...(left === undefined || !over ? {} : { overCents: -left }),
 		...(budget === undefined ? {} : { ofCents: budget + summary.moved }),
 		big: partsText(bigParts),
 		bigParts,
-		small:
-			budget === undefined
-				? `Ask ${ctx.admin.name} to set the weekly amount`
-				: `of ${formatMoney(budget + summary.moved)}`,
+		small,
 		dimmed: asOfText !== undefined,
 	};
 }
@@ -480,7 +497,8 @@ export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 		],
 		moveForm: {
 			options: cards
-				.filter((c) => c.cadence === "weekly" && usable.has(c.id))
+				// A weekly envelope closed for the week holds nothing back, so there is nothing to move out of it or into it (MR-184).
+				.filter((c) => c.cadence === "weekly" && usable.has(c.id) && c.closed !== true)
 				.map((c) => ({
 					value: c.id,
 					label: c.name,
@@ -568,8 +586,8 @@ export interface DeclinedPull {
 export interface EnvelopeOutcome {
 	readonly envelopeId: string;
 	readonly name: string;
-	/** ok: enough left. over: short. log: a past period, logged there with no check. unset: no amount in force. */
-	readonly status: "ok" | "over" | "log" | "unset";
+	/** ok: enough left. over: short. log: a past period, logged there with no check. unset: no amount in force. closed: closed for that week. */
+	readonly status: "ok" | "over" | "log" | "unset" | "closed";
 	readonly when: EnvelopeWhen;
 	readonly periodStart: IsoDate;
 	readonly leftCents?: number;
@@ -905,6 +923,10 @@ function envelopeSentence(ctx: Context, e: Evaluated["envelope"]): string {
 		return weekly
 			? `It goes in ${name} for the week of ${formatDay(e.summary.period.start)}.`
 			: `It goes in ${name}.`;
+	}
+	if (check.status === "closed") {
+		const when = check.when === "this" ? "this week" : `the week of ${formatDay(e.summary.period.start)}`;
+		return `${name} is closed ${when}, so the budget covers all of it.`;
 	}
 	if (check.status === "over") {
 		const where = !weekly

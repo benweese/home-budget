@@ -20,10 +20,12 @@ import {
 	isArchived,
 	isEnvelopeLocked,
 	reopenCheck,
+	weekChangeCheck,
 	type EnvelopeFacts,
 	type EnvelopeRecord,
 	type EnvelopesSnapshot,
 	type TakenTag,
+	type WeekAction,
 } from "@home-budget/core";
 import {
 	ENVELOPE_ARCHIVED_WORDS,
@@ -54,6 +56,8 @@ export interface MockEnvelopeEditor {
 	saveEnvelope(body: EnvelopeSaveBody): Promise<EnvelopeSaveResult>;
 	closeEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
 	reopenEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
+	closeEnvelopeWeek(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
+	reopenEnvelopeWeek(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
 	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
 	/** What the Worker would write in the audit log, in order: who did what to which envelope (never what it held). */
 	envelopeAudit(): readonly string[];
@@ -70,6 +74,8 @@ const attempt = <T>(run: () => Promise<T>): Promise<T> => {
 
 /** The Worker's refusal (`requireAdmin("envelopes")`): the words and the status of a Member's write. */
 const NOT_FOR_YOU = "Only an Admin can change the envelopes.";
+/** The Worker's refusal for the week buttons (`requireAdmin("closeWeek")`). */
+const NOT_FOR_YOU_WEEK = "Only an Admin can close a weekly envelope for the week, or reopen it.";
 const USED = "That request id was already used for something else. Make a new request.";
 
 export function createMockEnvelopeEditor(options: {
@@ -324,8 +330,38 @@ export function createMockEnvelopeEditor(options: {
 
 		closeEnvelope: (id, body) => attempt(() => change("close", id, body)),
 		reopenEnvelope: (id, body) => attempt(() => change("reopen", id, body)),
+		closeEnvelopeWeek: (id, body) => attempt(() => changeWeek("close", id, body)),
+		reopenEnvelopeWeek: (id, body) => attempt(() => changeWeek("reopen", id, body)),
 		envelopeAudit: () => audit,
 	};
+
+	/** Closes a weekly envelope for this week, or reopens it (MR-184, MR-185): the checks are core's, the write is the mock's own. */
+	function changeWeek(
+		action: WeekAction,
+		id: string,
+		body: EnvelopeChangeBody,
+	): Promise<EnvelopeChangeResult> {
+		const blocked =
+			role === "admin" ? fail() : Promise.reject(new DataSourceError(NOT_FOR_YOU_WEEK, { status: 403 }));
+		if (blocked !== undefined) return blocked;
+		const request = `${action}-week|${id}|${String(body.version)}`;
+		const again = replay(seenChanges, seenSaves, body.requestId, request);
+		if (again !== undefined) return Promise.resolve(again);
+		const raw = facts.find((f) => f.id === id);
+		const record = snapshot().envelopes.find((e) => e.id === id);
+		if (raw === undefined || record === undefined) {
+			return Promise.resolve({ kind: "gone", message: ENVELOPE_GONE_WORDS });
+		}
+		if (raw.version !== body.version)
+			return Promise.resolve({ kind: "stale", message: ENVELOPE_STALE_WORDS });
+		const checked = weekChangeCheck(record, action, "admin");
+		if (!checked.ok) return Promise.resolve({ kind: "blocked", message: checked.message });
+		replace(id, (f) => ({ ...f, closedThisWeek: action === "close" ? true : undefined }));
+		audit.push(`${personId}: ${action}-week ${id}`);
+		const result: EnvelopeChangeResult = { kind: action === "close" ? "closed" : "reopened" };
+		seenChanges.set(body.requestId, { request, result });
+		return Promise.resolve(result);
+	}
 
 	function change(
 		action: "close" | "reopen",

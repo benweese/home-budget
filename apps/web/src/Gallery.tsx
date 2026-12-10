@@ -598,6 +598,30 @@ const ENVELOPE_STATES: readonly {
 	{ which: "over", title: "Phone, collapsed, an envelope over its week", narrow: true, startOpen: false },
 	{ which: "over", title: "Phone, open, an envelope over its week", narrow: true, startOpen: true },
 	{
+		which: "closed",
+		title: "Phone, open, two weekly envelopes closed for the week",
+		narrow: true,
+		startOpen: true,
+	},
+	{
+		which: "closed",
+		title: "Phone, collapsed, two weekly envelopes closed (the Open total leaves them out)",
+		narrow: true,
+		startOpen: false,
+	},
+	{
+		which: "closed",
+		title: "From 60rem: closed for the week, the cards always shown",
+		narrow: false,
+		startOpen: false,
+	},
+	{
+		which: "closed-over",
+		title: "Phone, open, an envelope over its week and closed for it",
+		narrow: true,
+		startOpen: true,
+	},
+	{
 		which: "no-amount",
 		title: "Phone, open, a weekly envelope with no amount",
 		narrow: true,

@@ -213,6 +213,7 @@ export {
 	type MortgageTransfer,
 } from "./mortgage-split.ts";
 export {
+	CLOSED_WEEK_WORDS,
 	envelopeAmount,
 	envelopeNameFor,
 	envelopePeriod,
@@ -223,6 +224,7 @@ export {
 	envelopeSummaryIn,
 	isArchived,
 	isOpenOn,
+	isWeekClosed,
 	moveProblems,
 	pullCandidates,
 	reopenableThrough,
@@ -691,6 +693,8 @@ export {
 	NOTHING_LEFT_TO_REOPEN,
 	reopenCheck,
 	suggestEnvelopeTag,
+	weekActionOf,
+	weekOpensAgain,
 	WEEKLY_LOCKED,
 	type EditorKind,
 	type EnvelopeFact,
@@ -708,7 +712,17 @@ export {
 	type EnvelopesPage,
 	type EnvelopesSnapshot,
 	type TakenTag,
+	type WeekAction,
 } from "./envelopes-page.ts";
+export {
+	ALREADY_CLOSED_FOR_WEEK,
+	CLOSE_WEEK_NOT_FOR_YOU,
+	closeWeekReason,
+	NOT_CLOSED_FOR_WEEK,
+	ONLY_WEEKLY_CLOSES_FOR_WEEK,
+	weekChangeCheck,
+	type WeekChangeCheck,
+} from "./close-week.ts";
 export {
 	ALIAS_MAX_MATCH,
 	ALIAS_MAX_MERCHANT,

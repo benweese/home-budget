@@ -63,6 +63,7 @@ export function envelopeFacts(scenario: EnvelopesScenario = "list"): EnvelopeFac
 				createdBy: envelope.createdBy,
 				builtIn: envelope.builtIn,
 				version: 0,
+				...(summary.closed === true ? { closedThisWeek: true as const } : {}),
 				...(summary.fund === undefined || cadence.kind !== "custom"
 					? {}
 					: {

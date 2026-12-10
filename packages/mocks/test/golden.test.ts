@@ -12,6 +12,9 @@ import {
 	ledgerReorderCheck,
 	envelopeCharges,
 	partnerHome,
+	partnerCheck,
+	weekChangeCheck,
+	envelopeRow,
 	MINUS,
 	planWords,
 	recurringBasis,
@@ -190,6 +193,8 @@ import {
 	savingsAccountLines,
 	settings,
 	staleSnapshot,
+	closedWeekSnapshot,
+	overSnapshot,
 	tagVocabulary,
 	tightSnapshot,
 	withDashboardFacts,
@@ -2923,6 +2928,116 @@ describe("the Envelopes page (MR-130 to MR-133)", () => {
 		);
 		expect(used.open.at(0)?.status).toBe("Used up. It closes by itself.");
 	});
+});
+
+describe("A weekly envelope closed for the week (MR-184, MR-185)", () => {
+	const snapshot = partnerSnapshot("morticia");
+	const closed = closedWeekSnapshot(snapshot);
+	const cardOf = (home: ReturnType<typeof partnerHome>, id: string) =>
+		[...home.envelopes.cards, ...home.envelopes.more].find((c) => c.id === id);
+
+	rule(
+		"MR-184",
+		"closed for the week, Shopping holds nothing back and its card says so; what was spent still shows; next week it is open again",
+		() => {
+			const before = partnerHome(snapshot, demoNow);
+			const after = partnerHome(closed, demoNow);
+			// Thu Dec 3: Shopping holds $70.00 after a $20.00 move and has $58.00 left; $12.00 is spent.
+			expect(cardOf(before, "shopping")).toMatchObject({
+				status: "left",
+				big: "$58.00 left",
+				small: "of $70.00",
+			});
+			expect(cardOf(after, "shopping")).toMatchObject({
+				status: "closed",
+				closed: true,
+				big: "Closed this week",
+				small: "$12.00 spent",
+			});
+			expect(cardOf(after, "shopping")).not.toHaveProperty("leftCents");
+			// The other two cards are as they were, and the Open total drops by the $58.00 no longer held back.
+			expect(cardOf(after, "groceries")).toEqual(cardOf(before, "groceries"));
+			expect([before.envelopes.openText, after.envelopes.openText]).toEqual(["$505.10", "$447.10"]);
+			// The Ledger's cards and Open total read the same envelopes: Shopping's $15.90 there is no longer held back.
+			const ledgerOpen = ledgerSnapshot("gomez");
+			const ledgerClosed = {
+				...ledgerOpen,
+				ledger: { ...ledgerOpen.ledger, envelopes: closedWeekSnapshot(snapshot).ledger.envelopes },
+			};
+			expect(ledgerView(ledgerOpen, demoNow).envelopes.open.text).toBe("Open $582.50");
+			expect(ledgerView(ledgerClosed, demoNow).envelopes.open.text).toBe("Open $566.60");
+			expect(ledgerView(ledgerClosed, demoNow).envelopes.cards.map((c) => c.big)).toEqual([
+				"$137.60 left",
+				"Closed this week",
+				"$29.00 left",
+			]);
+			// The forecast: the week's Friday no longer holds $58.00, so Dec 4 ends $58.00 higher and today is the same.
+			const forecast = (s: typeof snapshot) => buildForecast({ ...s.ledger, today: demoToday });
+			expect(forecast(closed).days.at(0)?.endingCents).toBe(forecast(snapshot).days.at(0)?.endingCents);
+			expect(forecast(closed).days.at(1)?.endingCents).toBe(
+				(forecast(snapshot).days.at(1)?.endingCents ?? 0) + 5_800,
+			);
+			// Money can't be moved into or out of a closed envelope, and the spend check takes its purchase through cash flow.
+			expect(after.moveForm.options.map((o) => o.value)).toEqual(["groceries", "eatingout"]);
+			const answer = partnerCheck(
+				closed,
+				{ amountCents: 2_000, note: "shoes", date: "2026-12-03", envelopeId: "shopping" },
+				demoNow,
+			);
+			expect(answer.ok && answer.envelope).toMatchObject({ status: "closed", when: "this" });
+			expect(answer.ok && answer.reason).toContain(
+				"Shopping is closed this week, so the budget covers all of it.",
+			);
+			// Over stays visible: a closed week that went past its amount still reads over.
+			const over = closedWeekSnapshot(overSnapshot(snapshot), ["groceries"]);
+			expect(cardOf(partnerHome(over, demoNow), "groceries")).toMatchObject({
+				status: "over",
+				closed: true,
+				big: "−$12.40 left",
+				small: "of $225.00, closed this week",
+			});
+			// Next week it is open again: the next week's reserve is the full amount, and nothing is left to undo.
+			const nextWeek = new Date("2026-12-08T15:00:00Z");
+			const later = partnerHome(closed, nextWeek);
+			expect(cardOf(later, "shopping")).toMatchObject({
+				status: "left",
+				big: "$90.00 left",
+				small: "of $90.00",
+			});
+			expect(cardOf(later, "shopping")).not.toHaveProperty("closed");
+		},
+	);
+
+	rule(
+		"MR-185",
+		"the admin closes a weekly envelope for this week and reopens it any day of the week; a member only sees it; nothing else can be closed this way",
+		() => {
+			const page = envelopesPage(envelopesSnapshot("gomez"), "admin");
+			expect(page.weekly.map((r) => [r.title, r.weekAction])).toEqual([
+				["Groceries", "close"],
+				["Shopping", "close"],
+				["Eating out", "close"],
+			]);
+			const record = envelopesSnapshot("gomez").envelopes.find((e) => e.id === "shopping");
+			if (record === undefined) throw new Error("no shopping");
+			const closedRecord = { ...record, closedThisWeek: true as const };
+			const row = envelopeRow(closedRecord, demoToday, "admin");
+			expect(row).toMatchObject({ weekAction: "reopen", chips: ["Weekly", "Closed this week"] });
+			expect(row.status).toBe(
+				"Closed this week. Nothing is held back for it; it opens again on Dec 8, 2026.",
+			);
+			expect(envelopeRow(closedRecord, demoToday, "member")).not.toHaveProperty("weekAction");
+			expect(weekChangeCheck(record, "close", "admin")).toEqual({ ok: true });
+			expect(weekChangeCheck(closedRecord, "reopen", "admin")).toEqual({ ok: true });
+			expect(weekChangeCheck(record, "close", "member")).toMatchObject({ ok: false });
+			expect(weekChangeCheck(closedRecord, "close", "admin")).toMatchObject({ ok: false });
+			expect(weekChangeCheck(record, "reopen", "admin")).toMatchObject({ ok: false });
+			const fund = envelopesSnapshot("gomez").envelopes.find((e) => e.id === "fester");
+			expect(fund === undefined ? undefined : weekChangeCheck(fund, "close", "admin")).toMatchObject({
+				ok: false,
+			});
+		},
+	);
 });
 
 describe("Fund envelopes and archiving (MR-135, MR-136)", () => {

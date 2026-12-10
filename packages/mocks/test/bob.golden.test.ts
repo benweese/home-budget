@@ -40,6 +40,7 @@ import {
 } from "@home-budget/core";
 import {
 	badSnapshot,
+	closedWeekSnapshot,
 	dashboardSnapshot,
 	demoNow,
 	ledgerSnapshot,
@@ -140,6 +141,19 @@ describe("envelopes", () => {
 	it("shows an envelope that is over with the minus on its left figure", () => {
 		const text = say({ tool: "envelopes" }, { partner: overSnapshot(partnerSnapshot("morticia")) }, morticia);
 		expect(lines(text).at(1)).toBe("Groceries: −$12.40 left (over its amount), of $225.00.");
+	});
+
+	it("says an envelope closed for the week is closed, not what is left, so it is never reported as spendable (MR-184)", () => {
+		const text = say(
+			{ tool: "envelopes" },
+			{ partner: closedWeekSnapshot(partnerSnapshot("morticia")) },
+			morticia,
+		);
+		expect(lines(text).slice(1, 4)).toEqual([
+			"Groceries: $127.60 left, of $245.00.",
+			"Shopping: Closed this week, $12.00 spent.",
+			"Eating out: $48.50 left, of $75.00.",
+		]);
 	});
 
 	it("passes on the stale warning with Gomez's name for the member", () => {

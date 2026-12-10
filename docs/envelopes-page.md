@@ -2,7 +2,7 @@
 
 Where everyone looks at **custom and fund envelopes**, and only the admin makes, changes, closes and reopens them: an envelope for one purpose, like a trip, a party
 or a gift fund, with a first day, a last day and a total. It is at `/envelopes`, fits a phone, and is in the "Switch page" menu
-for the admin and the member alike on every screen width. The three weekly envelopes are listed but never changed here.
+for the admin and the member alike on every screen width. The three weekly envelopes are listed but never edited here; the admin can close one for the week.
 The member sees the same list, the same numbers and the same "See the charges" links, with **no buttons** ([MR-132](./money-rules)).
 
 It reads one thing, the Envelopes snapshot (`GET /api/envelope-editor`), and core's view models word it
@@ -60,11 +60,18 @@ says "Move $X from savings to checking." or "Move $X from checking to savings." 
    (never "−$12.50 over"). **Money back from savings** and **Give money back** are in the fund's More section; each opens a small
    form (amount, day, note) in the editor's place, and Cancel returns to the row's Edit. A check back can't be more than the fund
    holds.
-6. **The weekly envelopes.** In their own card, as rows or a table with **See the charges** and no Edit: they are never closed,
-   renamed or archived here, and their amounts aren't changed here (the card says so once, not on every row).
+6. **The weekly envelopes.** In their own card, as rows or a table with **See the charges** and no Edit: they are never closed
+   for good, renamed or archived here, and their amounts aren't changed here (the card says so once, not on every row).
+7. **Close this week (MR-184, MR-185).** The admin can close a weekly envelope for the current week only ("we are not shopping
+   this week"): each weekly row has a **Close this week** button (named for the envelope, 44px). A closed week holds nothing
+   back (the forecast and the Open total leave the unspent allowance out), the cards and the row say **Closed this week** in
+   words (with a padlock, never only colour), and the envelope opens again by itself on the next week's first day. Charges already
+   made still count and show, so an envelope that was over stays over (red, with its minus). The row then offers **Reopen**
+   (named "Reopen Shopping for this week"), any day of that week. There is no confirm step: nothing is lost and Reopen undoes it.
+   The Member sees "Closed this week" but has no button; the card says only the admin can close one for the week.
 
 The member sees all of the list (the rows, the numbers, **See the charges**, the Details fold) and has none of the buttons: no Add, no Edit,
-no More section (so no Close, Reopen or money), and a one-line note says only the admin changes envelopes. An empty list says the admin adds
+no More section (so no Close, Reopen or money) and no Close this week, and a one-line note says only the admin changes envelopes. An empty list says the admin adds
 envelopes. What the admin may change is core's call for each row (a weekly envelope and a closed envelope past its week can't be), and a
 row that can't be changed says why in words instead of Edit.
 
@@ -107,6 +114,8 @@ changed first says so ("It changed first"), and the list is read again.
 | `POST /api/envelope-editor`                | Admin only. Save: a new envelope, or the one named by `id` and `version`. Answers `saved`, `refused`, `gone`, `stale` or `blocked`.        |
 | `POST /api/envelope-editor/:id/close`      | Admin only. Close. Answers `closed`, `gone`, `stale` or `blocked`.                                                                         |
 | `POST /api/envelope-editor/:id/reopen`     | Admin only. Reopen. Answers `reopened`, `gone`, `stale` or `blocked`.                                                                      |
+| `POST /api/envelopes/:id/close-week`       | Admin only. Close a weekly envelope for the current week (body: request id, version). Answers `closed`, `gone`, `stale` or `blocked`.      |
+| `POST /api/envelopes/:id/reopen-week`      | Admin only. Reopen it for the week. Answers `reopened`, `gone`, `stale` or `blocked`.                                                      |
 | `POST /api/envelope-editor/:id/fund-money` | Admin only. A fund's deposit or check back (body: request id, kind, cents, day, note). Answers `recorded`, `refused`, `gone` or `blocked`. |
 
 ## The charges behind an envelope

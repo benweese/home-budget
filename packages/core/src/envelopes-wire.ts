@@ -53,6 +53,7 @@ const recordSchema: z.ZodType<EnvelopeRecord> = z.object({
 	madeBy: z.string(),
 	version: z.number().int().min(0),
 	fund: nullable(fundFactsSchema),
+	closedThisWeek: opt(z.literal(true)),
 });
 
 const takenSchema: z.ZodType<TakenTag> = z.object({

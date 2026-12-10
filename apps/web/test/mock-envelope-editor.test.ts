@@ -328,3 +328,77 @@ describe("closing and reopening", () => {
 		});
 	});
 });
+
+describe("a weekly envelope closed for the week (MR-184, MR-185)", () => {
+	it("the Admin closes Shopping for this week and reopens it; the row keeps its figures and the version moves", async () => {
+		const source = as("admin");
+		const before = await idOf(source, "shopping");
+		expect(before).not.toHaveProperty("closedThisWeek");
+		expect(
+			await source.closeEnvelopeWeek(before.id, { requestId: "request-0100", version: before.version }),
+		).toEqual({ kind: "closed" });
+		const closed = await idOf(source, "shopping");
+		expect(closed).toMatchObject({
+			closedThisWeek: true,
+			version: before.version + 1,
+			leftCents: before.leftCents,
+		});
+		expect(envelopesSnapshotSchema.safeParse(await source.envelopesEditorSnapshot()).success).toBe(true);
+		expect(
+			await source.reopenEnvelopeWeek(before.id, { requestId: "request-0101", version: closed.version }),
+		).toEqual({ kind: "reopened" });
+		expect(await idOf(source, "shopping")).not.toHaveProperty("closedThisWeek");
+		expect(source.envelopeAudit()).toEqual(["gomez: close-week shopping", "gomez: reopen-week shopping"]);
+	});
+
+	it("a Member sees it closed but both calls reject 403 with the Worker's words, before anything is looked at", async () => {
+		const member = as("member");
+		const shopping = await idOf(member, "shopping");
+		for (const run of [
+			() => member.closeEnvelopeWeek(shopping.id, { requestId: "request-0102", version: 0 }),
+			() => member.reopenEnvelopeWeek(shopping.id, { requestId: "request-0103", version: 0 }),
+		]) {
+			await expect(run()).rejects.toMatchObject({ status: 403 });
+		}
+	});
+
+	it("a repeat answers the same and writes once; the id for something else is a 409", async () => {
+		const source = as("admin");
+		const body = { requestId: "request-0104", version: 0 };
+		expect(await source.closeEnvelopeWeek("eatingout", body)).toEqual({ kind: "closed" });
+		expect(await source.closeEnvelopeWeek("eatingout", body)).toEqual({ kind: "closed" });
+		expect(source.envelopeAudit()).toEqual(["gomez: close-week eatingout"]);
+		await expect(source.reopenEnvelopeWeek("eatingout", body)).rejects.toMatchObject({ status: 409 });
+	});
+
+	it("says in words when the week is already closed, not closed, stale, gone or not a weekly envelope", async () => {
+		const source = as("admin");
+		await source.closeEnvelopeWeek("groceries", { requestId: "request-0105", version: 0 });
+		expect(
+			await source.closeEnvelopeWeek("groceries", { requestId: "request-0106", version: 1 }),
+		).toMatchObject({
+			kind: "blocked",
+			message: "It is already closed for this week. The list has been read again.",
+		});
+		expect(
+			await source.closeEnvelopeWeek("groceries", { requestId: "request-0107", version: 0 }),
+		).toMatchObject({
+			kind: "stale",
+		});
+		expect(
+			await source.reopenEnvelopeWeek("shopping", { requestId: "request-0108", version: 0 }),
+		).toMatchObject({
+			kind: "blocked",
+			message: "It isn't closed this week. The list has been read again.",
+		});
+		expect(
+			await source.closeEnvelopeWeek("reunion", { requestId: "request-0109", version: 0 }),
+		).toMatchObject({
+			kind: "blocked",
+		});
+		expect(await source.closeEnvelopeWeek("nothing", { requestId: "request-0110", version: 0 })).toEqual({
+			kind: "gone",
+			message: ENVELOPE_GONE_WORDS,
+		});
+	});
+});

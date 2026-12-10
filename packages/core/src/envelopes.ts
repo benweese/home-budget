@@ -41,6 +41,11 @@ export interface Envelope {
 	readonly createdBy: string;
 	/** One of the standing weekly envelopes: never closed, renamed or archived. */
 	readonly builtIn: boolean;
+	/**
+	 * The first days of the weeks a weekly envelope is closed for (MR-184): that week it holds nothing back and shows as closed,
+	 * and it opens again by itself the week after. Left out when there is none; a custom envelope never has one.
+	 */
+	readonly closedWeeks?: readonly IsoDate[];
 }
 
 /** One run of an envelope's cadence: a week, or the custom date range. Both days inclusive. */
@@ -112,10 +117,19 @@ export interface EnvelopeSummary {
 	readonly left: number | undefined;
 	readonly over: boolean;
 	readonly fund?: FundFigures;
+	/** Set only when a weekly envelope is closed for this week (MR-184): its reserve is 0 and a page says "Closed this week". */
+	readonly closed?: true;
 }
 
 /** A weekly period's reserve stays open through the first Wednesday after it ends (late posts), then is 0. */
 const OPEN_THROUGH_WEEKDAY = 3;
+
+/** What a card and a row say of a weekly envelope closed for the week (MR-184): in words, never only a colour. */
+export const CLOSED_WEEK_WORDS = "Closed this week";
+
+/** True when a weekly envelope is closed for the week that starts on `period.start` (MR-184). */
+export const isWeekClosed = (envelope: Envelope, period: EnvelopePeriod): boolean =>
+	envelope.cadence.kind === "weekly" && (envelope.closedWeeks ?? []).some((week) => week === period.start);
 
 const dollars = (cents: number): string => "$" + (cents / 100).toFixed(2);
 
@@ -433,6 +447,7 @@ function summarise(
 		moved,
 		left,
 		over: left !== undefined && left < 0,
+		...(isWeekClosed(envelope, period) ? { closed: true as const } : {}),
 	};
 }
 
@@ -489,6 +504,8 @@ export function envelopeReserve(envelope: Envelope, summary: EnvelopeSummary, to
 	// A fund's money sits in savings, not in the account the forecast reads: it holds nothing back (MR-135).
 	if (envelope.kind === "fund") return 0;
 	if (!isOpenOn(envelope, today) || summary.budget === undefined) return 0;
+	// A weekly envelope closed for this week holds nothing back (MR-184): what was spent still counts, what is unspent is free.
+	if (summary.closed === true) return 0;
 	if (compareDates(today, summary.period.start) < 0) return summary.budget;
 	if (envelope.cadence.kind === "weekly" && compareDates(reserveOpenThrough(summary.period), today) < 0)
 		return 0;
@@ -550,6 +567,7 @@ export function pullCandidates(
 				s.envelopeId !== shortOf &&
 				envelope.cadence.kind === "weekly" &&
 				isOpenOn(envelope, today) &&
+				s.closed !== true &&
 				s.left !== undefined &&
 				s.left >= shortfallCents
 			);

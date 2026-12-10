@@ -16,6 +16,7 @@ export const ADMIN_ACTIONS = {
 	simplefin: "see or change the SimpleFIN connection",
 	unlock: "unlock or lock again an entry, or unlock a day",
 	bulkFix: "find lines on the Ledger and fix their envelopes in bulk",
+	closeWeek: "close a weekly envelope for the week, or reopen it",
 	weeklyAmounts: "see or change weekly envelope amounts",
 	envelopes: "change the envelopes",
 } as const;
@@ -45,6 +46,7 @@ export function permissionsFor(role: "admin" | "member"): Record<AdminAction, bo
 		simplefin: admin,
 		unlock: admin,
 		bulkFix: admin,
+		closeWeek: admin,
 		weeklyAmounts: admin,
 		envelopes: admin,
 	};
@@ -115,6 +117,9 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/ledger/undo/:id", access: "any" },
 	// Putting a day's lines in order (MR-155): display only, one order for the household. Member and Admin.
 	{ method: "POST", path: "/api/ledger/days/:date/order", access: "any" },
+	// A weekly envelope closed for this week (MR-184, MR-185): the Admin only, written for real; see routes/envelope-week.ts.
+	{ method: "POST", path: "/api/envelopes/:id/close-week", access: "admin", action: "closeWeek" },
+	{ method: "POST", path: "/api/envelopes/:id/reopen-week", access: "admin", action: "closeWeek" },
 	// The Envelopes page (MR-130 to MR-133): everyone reads its data (the Member views and drills into the charges); only the Admin
 	// saves, closes, reopens or funds an envelope. See routes/envelope-editor.ts.
 	{ method: "GET", path: "/api/envelope-editor", access: "any" },

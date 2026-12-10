@@ -522,6 +522,14 @@ export interface DataSource {
 	/** Reopens a closed envelope that has something left. Same answers and request-id rule as a save. */
 	reopenEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
 	/**
+	 * Closes a weekly envelope for the week holding today (MR-184): it holds nothing back until next week, when it opens again by
+	 * itself. Admin only (a Member's call is refused, 403). Same answers (`closed`, `gone`, `stale`, `blocked`) and request-id rule as
+	 * a close; an envelope already closed for the week, or not a weekly one, is `blocked` with the words.
+	 */
+	closeEnvelopeWeek(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
+	/** Takes that back, on any day of that week (`reopened`). Same answers and request-id rule. */
+	reopenEnvelopeWeek(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
+	/**
 	 * Puts money into a fund (a deposit) or gives some back (a check back): a typed entry tagged to the fund. Both roles; never
 	 * another person's private fund. The server checks the form again on its own numbers (a check back can't be more than the fund
 	 * holds); a form that isn't good comes back as `refused` with core's words per field, and `gone` / `blocked` are answers too. Hand

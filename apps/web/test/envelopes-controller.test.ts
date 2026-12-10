@@ -539,6 +539,168 @@ describe("closing and reopening", () => {
 	});
 });
 
+describe("closing a weekly envelope for the week (MR-184, MR-185)", () => {
+	const shoppingOf = (ctrl: Ctrl) => rowOf(ctrl, "shopping");
+	const weekActions = (ctrl: Ctrl): (string | undefined)[] =>
+		ctrl.page()?.weekly.map((r) => r.weekAction) ?? [];
+
+	it("the Admin's weekly rows each offer Close this week", async () => {
+		const { ctrl } = await ready();
+		expect(weekActions(ctrl)).toEqual(["close", "close", "close"]);
+	});
+
+	it("Close this week closes it, says when it opens again, offers Reopen, keeps focus on that row's button and writes an audit line", async () => {
+		const { ctrl, source } = await ready();
+		const shopping = shoppingOf(ctrl);
+		const pending = ctrl.closeWeek(shopping.id);
+		expect(ctrl.changing.value).toBe(shopping.id);
+		expect(ctrl.notice.value).toEqual({ kind: "working", title: W.closingWeek, lines: [] });
+		await pending;
+		expect(ctrl.changing.value).toBeUndefined();
+		expect(ctrl.notice.value).toEqual({
+			kind: "closed",
+			title: "Shopping is closed for this week.",
+			lines: ["Nothing is held back for it. It opens again on Dec 8, 2026."],
+		});
+		expect(ctrl.focusTarget.value.id).toBe(`week:${shopping.id}`);
+		expect(weekActions(ctrl)).toEqual(["close", "reopen", "close"]);
+		expect(ctrl.page()?.weekly.find((r) => r.id === shopping.id)?.chips).toContain("Closed this week");
+		expect(source.envelopeAudit()).toEqual(["gomez: close-week shopping"]);
+	});
+
+	it("Reopen takes it back and says what is held back again", async () => {
+		const { ctrl } = await ready();
+		const shopping = shoppingOf(ctrl);
+		await ctrl.closeWeek(shopping.id);
+		await ctrl.reopenWeek(shopping.id);
+		expect(ctrl.notice.value).toEqual({
+			kind: "closed",
+			title: "Reopened Shopping.",
+			lines: [W.weekReopenedBody],
+		});
+		expect(weekActions(ctrl)).toEqual(["close", "close", "close"]);
+		expect(ctrl.focusTarget.value.id).toBe(`week:${shopping.id}`);
+	});
+
+	it("a stale or blocked answer is told in words", async () => {
+		const { ctrl, source } = await ready();
+		const shopping = shoppingOf(ctrl);
+		await source.closeEnvelopeWeek(shopping.id, { requestId: "other-0001", version: 0 });
+		await ctrl.closeWeek(shopping.id);
+		expect(ctrl.notice.value?.title).toBe(W.staleDoneTitle);
+		// The list was read again, so the second press is from the new version and the week is already closed.
+		await ctrl.closeWeek(shopping.id);
+		expect(ctrl.notice.value).toMatchObject({ title: W.blockedTitle });
+		expect(ctrl.notice.value?.lines.join(" ")).toContain("already closed for this week");
+	});
+
+	it("ignores a missing envelope and a press while one is on its way", async () => {
+		const { ctrl } = await ready();
+		await ctrl.closeWeek("nothing");
+		expect(ctrl.notice.value).toBeUndefined();
+		const first = ctrl.closeWeek(shoppingOf(ctrl).id);
+		await ctrl.closeWeek(rowOf(ctrl, "groceries").id);
+		await first;
+		expect(weekActions(ctrl)).toEqual(["close", "reopen", "close"]);
+	});
+
+	it("a lost connection keeps the request id for the retry, and goes back to the button", async () => {
+		let lose = true;
+		const ids: string[] = [];
+		const { ctrl, source } = await ready({}, (s) => ({
+			...s,
+			closeEnvelopeWeek: async (id, b) => {
+				ids.push(b.requestId);
+				const answer = await s.closeEnvelopeWeek(id, b);
+				if (lose) {
+					lose = false;
+					throw new Error("lost");
+				}
+				return answer;
+			},
+		}));
+		const shopping = shoppingOf(ctrl);
+		await ctrl.closeWeek(shopping.id);
+		expect(ctrl.notice.value).toEqual({ kind: "problem", title: W.problemTitle, lines: [W.unreachable] });
+		expect(ctrl.focusTarget.value.id).toBe(`week:${shopping.id}`);
+		expect(ctrl.changing.value).toBeUndefined();
+		await ctrl.closeWeek(shopping.id);
+		expect(ids).toEqual(["request-0001", "request-0001"]);
+		expect(ctrl.notice.value?.kind).toBe("closed");
+		expect(source.envelopeAudit()).toEqual(["gomez: close-week shopping"]);
+	});
+
+	it("each envelope, and each way (close, reopen), has its own request id while a press waits to be retried", async () => {
+		const ids: string[] = [];
+		const lose = (s: DataSource): DataSource => ({
+			...s,
+			closeEnvelopeWeek: async (id, b) => {
+				ids.push(`close ${id} ${b.requestId}`);
+				await s.closeEnvelopeWeek(id, b);
+				throw new Error("lost");
+			},
+			reopenEnvelopeWeek: async (id, b) => {
+				ids.push(`reopen ${id} ${b.requestId}`);
+				return s.reopenEnvelopeWeek(id, b);
+			},
+		});
+		const { ctrl } = await ready({}, lose);
+		await ctrl.closeWeek(shoppingOf(ctrl).id);
+		await ctrl.closeWeek(rowOf(ctrl, "groceries").id);
+		await ctrl.reopenWeek(shoppingOf(ctrl).id);
+		const only = ids.map((line) => line.split(" ").at(-1));
+		expect(new Set(only).size).toBe(3);
+	});
+
+	it("an error answer from the server ends the press and the next press is a new one", async () => {
+		const ids: string[] = [];
+		let reject = true;
+		const { ctrl } = await ready({}, (s) => ({
+			...s,
+			closeEnvelopeWeek: (id, b) => {
+				ids.push(b.requestId);
+				if (reject) {
+					reject = false;
+					return Promise.reject(new DataSourceError("The server said no.", { status: 500 }));
+				}
+				return s.closeEnvelopeWeek(id, b);
+			},
+		}));
+		const shopping = shoppingOf(ctrl);
+		await ctrl.closeWeek(shopping.id);
+		expect(ctrl.notice.value?.lines).toEqual(["The server said no."]);
+		await ctrl.closeWeek(shopping.id);
+		expect(ids).toEqual(["request-0001", "request-0002"]);
+	});
+
+	it("a Member's weekly rows have no button and a press sends nothing", async () => {
+		const mock = createMockDataSource({ as: "member" });
+		const calls: string[] = [];
+		const ctrl = createEnvelopesController(
+			{
+				...mock,
+				closeEnvelopeWeek: (id, body) => {
+					calls.push("close-week");
+					return mock.closeEnvelopeWeek(id, body);
+				},
+				reopenEnvelopeWeek: (id, body) => {
+					calls.push("reopen-week");
+					return mock.reopenEnvelopeWeek(id, body);
+				},
+			},
+			"member",
+			() => "request-0001",
+		);
+		await ctrl.start();
+		expect(weekActions(ctrl)).toEqual([undefined, undefined, undefined]);
+		await ctrl.closeWeek(shoppingOf(ctrl).id);
+		await ctrl.reopenWeek(shoppingOf(ctrl).id);
+		expect(ctrl.notice.value).toBeUndefined();
+		expect(calls).toEqual([]);
+		expect(mock.envelopeAudit()).toEqual([]);
+	});
+});
+
 describe("the Member", () => {
 	it("sees another person's private envelope hidden, with its numbers and no way to change it", async () => {
 		const { ctrl } = await ready({ as: "member" });
