@@ -79,6 +79,11 @@ export interface ForecastRecurring {
 	readonly paycheck?: PaycheckKind;
 	/** The item reads as the old mortgage set-aside: it feeds the pot, and the Escrow split replaces it (MR-181). */
 	readonly setAside?: boolean;
+	/**
+	 * Whose it is, when the item's name fits an alias with a usual owner (MR-186): a person id or `household`. Set by the Worker,
+	 * which holds the aliases; the forecast only carries it onto the item's lines.
+	 */
+	readonly ownerId?: string;
 }
 
 /** A setting's amount from a day on (inclusive). The one in force is the latest `from`. */
@@ -128,6 +133,8 @@ export interface RecurringLine {
 	readonly scheduled: IsoDate;
 	readonly amountCents: number;
 	readonly paycheck?: PaycheckKind;
+	/** Whose it is (see {@link ForecastRecurring.ownerId}). */
+	readonly ownerId?: string;
 }
 
 /** An envelope's reserve (negative: money held back). */
@@ -297,6 +304,7 @@ export function buildForecast(input: ForecastInput): Forecast {
 				scheduled,
 				amountCents,
 				...(item.paycheck ? { paycheck: item.paycheck } : {}),
+				...(item.ownerId === undefined ? {} : { ownerId: item.ownerId }),
 			});
 			if (item.setAside) potEntries.push({ date: actual, amountCents, kind: "set-aside" });
 		}
