@@ -332,7 +332,7 @@ test("phone, admin: the hamburger has Reconcile and Aliases, both fit a phone", 
 		"Money movements",
 	]);
 	// One list: no second row of the same links, and the menu bar is not in the page at all.
-	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(10);
+	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(11);
 	expect(root.querySelector(".site-menubar")).toBeNull();
 	// The editors are a written section of the same list ("Manage" and its own list of five), not a second button.
 	const heading = root.querySelector(".site-nav-heading");

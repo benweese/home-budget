@@ -308,6 +308,7 @@ test("the phone's hamburger lists the registry's pages (Reconcile too) and a Man
 		null,
 		null,
 		null,
+		null,
 	]);
 });
 
