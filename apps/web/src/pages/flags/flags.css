@@ -100,7 +100,7 @@
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-1);
 	min-width: 0;
-	padding: 0 var(--hb-space-2) var(--hb-space-2);
+	padding: 0 0 var(--hb-space-2);
 }
 .ledger-flag-details {
 	min-width: 0;
@@ -125,7 +125,7 @@
 	gap: var(--hb-space-2);
 	justify-items: start;
 	min-width: 0;
-	padding: var(--hb-space-2);
+	padding: var(--hb-space-2) 0;
 }
 .ledger-flag-body > p {
 	margin: 0;
