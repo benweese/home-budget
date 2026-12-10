@@ -69,7 +69,7 @@ export function TagPicker({ tags, note, maxLength, onNote, disabled = false }: T
 					</label>
 				))}
 			</div>
-			<p role="status" class="hb-hint hb-tagpick-problem">
+			<p aria-live="polite" class="hb-hint hb-tagpick-problem">
 				{problem}
 			</p>
 		</fieldset>
