@@ -50,7 +50,7 @@ export const base: LedgerSnapshot = {
 	},
 	escrow: [],
 	familyLoanOwed: [],
-	ledger: { openingCents: 100_000, entries: [], recurring: [], envelopes: [], moves: [], setAside: [] },
+	ledger: { openingCents: 100_000, entries: [], recurring: [], envelopes: [], moves: [] },
 	entryFacts: [],
 };
 

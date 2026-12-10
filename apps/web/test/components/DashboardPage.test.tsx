@@ -1,6 +1,6 @@
 import {
 	dashboardHome,
-	SET_ASIDE_MISSING,
+	ESCROW_MISSING,
 	type DashboardSnapshot,
 	type JobHealthFacts,
 } from "@home-budget/core";
@@ -325,10 +325,10 @@ test("job health: the Settings warning (no mortgage amount) is in the line, in w
 	const { root, home } = await openChanged((snapshot) => ({
 		...snapshot,
 		escrow: [],
-		ledger: { ...snapshot.ledger, setAside: [] },
+		ledger: { ...snapshot.ledger },
 	}));
-	expect(home.jobHealth.warnings).toContain(SET_ASIDE_MISSING);
-	await expect.element(page.getByText(SET_ASIDE_MISSING, { exact: false }).first()).toBeVisible();
+	expect(home.jobHealth.warnings).toContain(ESCROW_MISSING);
+	await expect.element(page.getByText(ESCROW_MISSING, { exact: false }).first()).toBeVisible();
 	expect(root.querySelector(".dash-health-line--warn")).not.toBeNull();
 });
 
@@ -1005,6 +1005,8 @@ test("the chart fits its box at a phone width and at a desktop width, and is wid
 	const desk = await open();
 	const wide = desk.root.querySelector("svg[role='img']");
 	await expect.poll(() => wide?.getBoundingClientRect().width ?? 0).toBeGreaterThan(phoneWidth + 200);
+	// The app's page has a gutter of at least 1rem; the grid reaches half a gap (0.5rem) into it, never past it.
+	desk.root.style.padding = "1rem";
 	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
 });
 
@@ -1204,7 +1206,7 @@ test("the keyboard reaches every control in reading order, and nothing hidden", 
 		if (stops.at(-1) !== label.trim()) stops.push(label.trim());
 	}
 	expect(stops.slice(0, 10)).toEqual([
-		"Customize the dashboard",
+		"Edit dashboard",
 		"Reconcile",
 		"Show the numbers",
 		"Envelopes this week",

@@ -52,6 +52,7 @@ import {
 	type GalleryLedger,
 } from "./gallery-ledger.ts";
 import { DashboardReady } from "./pages/dashboard/DashboardPage.tsx";
+import { GalleryDashboardEdit, type EditStep } from "./gallery-dashboard-edit.tsx";
 import { BreaksCard } from "./pages/help/BreaksCard.tsx";
 import { DayColumn } from "./pages/ledger/DayColumn.tsx";
 import { LedgerReady, ReorderSwitch, type LedgerActions } from "./pages/ledger/LedgerView.tsx";
@@ -178,6 +179,7 @@ const reconRun = (id: string, startedAt: string, over: Partial<ReconcileSnapshot
 	added: 0,
 	updated: 0,
 	balanceDiffCents: 0,
+	error: null,
 	...over,
 });
 const reconPull = (runId: string, startedAt: string, ok = true) =>
@@ -311,6 +313,7 @@ const RECON_UI: ReconcileUi = {
 	pressed: undefined,
 	confirming: undefined,
 	notice: undefined,
+	pullNotice: undefined,
 	pulling: false,
 	onPullNow: () => {},
 	stale: false,
@@ -415,7 +418,7 @@ const LOGIN_LONG: readonly DemoPerson[] = [
 	{ as: "member", id: "sample-b", name: "Wednesday", avatar: null },
 ];
 
-/** The header's page menu, with made-up pages (Reconcile is a desktop-only one: the list leaves it out below 56rem; the last two sit under "Manage"). */
+/** The header's page menu, with made-up pages (Reconcile is a desktop-only one here, only to show that look: the list leaves it out below 56rem; the last two sit under "Manage"). */
 const MENU_LINKS = [
 	{ path: "/dashboard", label: "Dashboard", current: true, desktopOnly: false },
 	{ path: "/spend", label: "Can I spend this?", current: false, desktopOnly: false },
@@ -466,6 +469,29 @@ const DASH_STATES: readonly (readonly [GalleryDashboard, string])[] = [
 	["owed-credit", "More paid back than was owed: the lender owes the household (green, no sign)"],
 	["owed-credit-no-lender", "The same with no lender's name: Family owes the household"],
 	["owed-paid-off", "Paid off to the cent: Owed to the lender, $0.00, neutral"],
+];
+
+/** The dashboard being edited (made-up data, in memory): what is done to it first, and whether saving fails. */
+const DASH_EDIT_STATES: readonly {
+	readonly title: string;
+	readonly steps: readonly EditStep[];
+	readonly failSaves?: boolean;
+}[] = [
+	{ title: "Edit dashboard: off (the button above the cards)", steps: [] },
+	{ title: "Edit dashboard: on, no card picked (the edit bar and Add a widget)", steps: ["edit"] },
+	{
+		title: "Edit dashboard: on, Savings picked (Move, Width, Height and Hide for it)",
+		steps: ["edit", "pick-savings"],
+	},
+	{
+		title: "Edit dashboard: Savings hidden (Undo, and Add under Add a widget)",
+		steps: ["edit", "hide-savings"],
+	},
+	{
+		title: "Edit dashboard: a move that couldn't be saved (the layout goes back, the status line says so)",
+		steps: ["edit", "move-chart"],
+		failSaves: true,
+	},
 ];
 
 const LEDGER_STATES: readonly (readonly [GalleryLedger, string])[] = [
@@ -1178,6 +1204,22 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 							onRetry={() => {}}
 						/>
 					</State>
+					<State title="After Pull now: the bank didn't answer">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_BASE)}
+							ui={{
+								...RECON_UI,
+								pullNotice: {
+									kind: "problem",
+									text: "The bank didn't answer, so nothing changed.",
+								},
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
 					<State title="Drop this? asking first">
 						<ReconcileView
 							state="ready"
@@ -1600,6 +1642,25 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						<State key={which} title={title}>
 							<div class="dash">
 								<DashboardReady home={galleryDashboard(which)} />
+							</div>
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-dash-edit") && (
+				<section class="gallery-section" aria-labelledby="g-dash-edit">
+					<h2 id="g-dash-edit">Edit dashboard states</h2>
+					<p>
+						The dashboard with its Edit dashboard button, from a made-up household kept in memory: nothing is
+						saved. On a wide screen the cards are a three-column grid with a name tab, a corner to drag and
+						one edit bar (Move, Width, Height, Hide) that acts on the picked card; on a phone each card has
+						its own bar. The drag editor loads when editing starts.
+					</p>
+					{DASH_EDIT_STATES.map((state) => (
+						<State key={state.title} title={state.title}>
+							<div class="dash">
+								<GalleryDashboardEdit steps={state.steps} failSaves={state.failSaves === true} />
 							</div>
 						</State>
 					))}

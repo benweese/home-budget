@@ -35,6 +35,7 @@ const run = (id: string, startedAt: string, over: Partial<RunFacts> = {}): RunFa
 	added: 0,
 	updated: 0,
 	balanceDiffCents: 0,
+	error: null,
 	...over,
 });
 
@@ -67,6 +68,7 @@ const dryYesterday = run("run-004", "2026-12-02T20:00:00Z", {
 });
 const failedYesterday = run("run-003", "2026-12-02T14:00:00Z", {
 	outcome: "error",
+	error: "SimpleFIN answered with an error (HTTP 503).",
 	matched: 0,
 	pending: 0,
 	balanceDiffCents: null,
@@ -181,6 +183,7 @@ export function reconcileSnapshot(scenario: ReconcileScenario = "items"): Reconc
 		case "failed": {
 			const failed = run("run-005", "2026-12-03T08:00:00Z", {
 				outcome: "error",
+				error: "SimpleFIN answered with an error (HTTP 503).",
 				matched: 0,
 				pending: 0,
 				balanceDiffCents: null,
