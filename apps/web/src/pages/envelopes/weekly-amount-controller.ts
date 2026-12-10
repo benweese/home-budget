@@ -45,8 +45,8 @@ const messageOf = (error: unknown, fallback: string): string =>
 export interface WeeklyPage {
 	/** The Envelopes page's list as it stands (none while it loads). */
 	readonly snapshot: () => EnvelopesSnapshot | undefined;
-	/** Reads the list again after a write. */
-	readonly refresh: () => Promise<void>;
+	/** Reads the list again after a write (false when that read failed: the page itself then says the list may be out of date). */
+	readonly refresh: () => Promise<boolean>;
 }
 
 export function createWeeklyAmountController(

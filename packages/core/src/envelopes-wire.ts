@@ -15,7 +15,14 @@ import type {
 	TakenTag,
 } from "./envelopes-page.ts";
 import { ENVELOPE_MAX_CENTS, ENVELOPE_MAX_NAME, ENVELOPE_MAX_TAG } from "./envelopes-page.ts";
-import { FUND_MAX_CENTS, FUND_MAX_NOTE, type FundMoneyField, type FundMoneyKind } from "./fund.ts";
+import {
+	FUND_CORRECTION_MAX_CENTS,
+	FUND_MAX_CENTS,
+	FUND_MAX_NOTE,
+	type FundCorrectionField,
+	type FundMoneyField,
+	type FundMoneyKind,
+} from "./fund.ts";
 import { isIsoDate, type IsoDate } from "./dates.ts";
 import { weeklyLaterSchema } from "./weekly-amount-wire.ts";
 
@@ -33,6 +40,7 @@ const fundFactsSchema: z.ZodType<FundFacts> = z.object({
 	spentCents: z.number().int(),
 	returnedCents: z.number().int(),
 	paidBackCents: z.number().int(),
+	adjustedCents: opt(z.number().int()),
 });
 
 const recordSchema: z.ZodType<EnvelopeRecord> = z.object({
@@ -219,3 +227,82 @@ export const fundMoneyResultSchema: z.ZodType<FundMoneyResult> = z.union([
 
 /** Said when a fund can't take money (not a fund, or no longer there). */
 export const FUND_ONLY_WORDS = "Only a fund takes money in or gives a check back.";
+
+// ---------------------------------------------------------------------------------------------------------------
+// A fund's correction and its Undo (MR-138)
+
+/**
+ * Correcting what a fund has left: the press's id, what Left should be (signed cents: a fund that is over has a negative one), the
+ * day the correction counts from and an optional note. The Worker works out the difference from its own numbers, so a page that
+ * was open a while still ends with Left as typed.
+ */
+export interface FundCorrectionBody {
+	readonly requestId: string;
+	readonly leftCents: number;
+	readonly day: IsoDate;
+	readonly note: string;
+}
+
+export const fundCorrectionBodySchema: z.ZodType<FundCorrectionBody> = z
+	.object({
+		requestId: z.string().min(8).max(50),
+		leftCents: z.number().int().min(-FUND_CORRECTION_MAX_CENTS).max(FUND_CORRECTION_MAX_CENTS),
+		day: isoDateSchema.refine((day) => day >= "2000-01-01" && day <= "2100-12-31", {
+			error: "Pick a day from 2000 through 2100.",
+		}),
+		note: z.string().max(FUND_MAX_NOTE * 2),
+	})
+	.strict();
+
+const CORRECTION_FIELDS = ["left", "day", "note"] as const satisfies readonly FundCorrectionField[];
+
+export type FundCorrectionResult =
+	| {
+			readonly kind: "recorded";
+			readonly correctionId: string;
+			/** What it did, in words ("The fund now has $650.00 left. Owed to checking went up by $50.00."). */
+			readonly message: string;
+	  }
+	| {
+			readonly kind: "refused";
+			readonly errors: Readonly<Partial<Record<FundCorrectionField, string>>>;
+			readonly first: FundCorrectionField;
+	  }
+	| { readonly kind: "gone"; readonly message: string }
+	| { readonly kind: "blocked"; readonly message: string };
+
+export const fundCorrectionResultSchema: z.ZodType<FundCorrectionResult> = z.union([
+	z.object({ kind: z.literal("recorded"), correctionId: z.string(), message: z.string() }),
+	z.object({
+		kind: z.literal("refused"),
+		errors: z.partialRecord(z.enum(CORRECTION_FIELDS), z.string()),
+		first: z.enum(CORRECTION_FIELDS),
+	}),
+	z.object({ kind: z.literal("gone"), message: z.string() }),
+	z.object({ kind: z.literal("blocked"), message: z.string() }),
+]);
+
+/** Undoing one correction: only the press's id; the correction is in the path. */
+export interface FundCorrectionUndoBody {
+	readonly requestId: string;
+}
+
+export const fundCorrectionUndoBodySchema: z.ZodType<FundCorrectionUndoBody> = z
+	.object({ requestId: z.string().min(8).max(50) })
+	.strict();
+
+export type FundCorrectionUndoResult =
+	| { readonly kind: "undone"; readonly message: string }
+	| { readonly kind: "gone"; readonly message: string }
+	| { readonly kind: "blocked"; readonly message: string };
+
+export const fundCorrectionUndoResultSchema: z.ZodType<FundCorrectionUndoResult> = z.union([
+	z.object({ kind: z.literal("undone"), message: z.string() }),
+	z.object({ kind: z.literal("gone"), message: z.string() }),
+	z.object({ kind: z.literal("blocked"), message: z.string() }),
+]);
+
+/** Said when a correction can't be made or undone: not a fund, or no longer there. */
+export const FUND_CORRECTION_ONLY_WORDS = "Only a fund can be corrected.";
+/** Said when the correction to undo is not there (it was undone already, or never was). */
+export const FUND_CORRECTION_GONE_WORDS = "That correction is already undone. The list has been read again.";

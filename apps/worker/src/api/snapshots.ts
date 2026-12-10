@@ -122,10 +122,13 @@ const peopleOf = (household: Household): PartnerPerson[] =>
 	);
 
 /** Another person's private envelope as the viewer may know it: an opaque id and the name `Private`. */
-const masked = (envelope: Envelope, privacy: Privacy): Envelope =>
-	privacy.hides(envelope.id)
-		? { ...envelope, id: privacy.id(envelope.id), name: PRIVATE_NAME, tag: privacy.id(envelope.id) }
-		: envelope;
+const masked = (envelope: Envelope, privacy: Privacy): Envelope => {
+	if (!privacy.hides(envelope.id)) return envelope;
+	// A fund's corrections carry notes: they never go with a masked envelope (MR-138).
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- taken out of the copy on purpose
+	const { corrections: _notes, ...rest } = envelope;
+	return { ...rest, id: privacy.id(envelope.id), name: PRIVATE_NAME, tag: privacy.id(envelope.id) };
+};
 
 /** Nothing hidden: only for deciding what to store (a note that holds another person's private tag), never for an answer. */
 const OPEN: Privacy = {

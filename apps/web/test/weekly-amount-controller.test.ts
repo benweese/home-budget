@@ -58,7 +58,7 @@ describe("who may open it", () => {
 	it("before the list has loaded nothing can be opened", () => {
 		const weekly = createWeeklyAmountController(createMockDataSource({ as: "admin" }), "admin", {
 			snapshot: () => undefined,
-			refresh: () => Promise.resolve(),
+			refresh: () => Promise.resolve(true),
 		});
 		expect(weekly.canChange("groceries")).toBe(false);
 		weekly.openFor("groceries");

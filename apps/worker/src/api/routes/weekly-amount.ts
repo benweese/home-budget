@@ -13,6 +13,7 @@ import {
 	isArchived,
 	weeklyAmountCheck,
 	type EnvelopeRecord,
+	type IsoDate,
 } from "@home-budget/core";
 import {
 	ENVELOPE_ARCHIVED_WORDS,
@@ -54,7 +55,7 @@ export const weeklyAmountRoutes = new Hono<AppEnv>().put(
 			| {
 					readonly kind: "ok";
 					readonly record: EnvelopeRecord;
-					readonly before: (from: string) => number | null;
+					readonly before: (from: IsoDate) => number | null;
 			  }
 			| { readonly kind: "gone" | "stale" | "blocked"; readonly message: string }
 		> => {
