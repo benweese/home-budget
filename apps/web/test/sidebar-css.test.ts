@@ -73,7 +73,7 @@ describe("the phone's panel", () => {
 		expect(open).toContain("position: fixed");
 		expect(open).toContain("inset: 0 auto 0 0");
 		expect(open).toContain("height: 100dvh");
-		expect(open).toContain("width: min(20rem, calc(100vw - 44px))");
+		expect(open).toContain("width: min(20rem, calc(100% - 44px))");
 		expect(open).toContain("overflow-y: auto");
 		expect(open).toContain("overscroll-behavior: contain");
 		// Its own box has no padding, so a press that lands on the dialog is a press on the page behind it.

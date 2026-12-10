@@ -572,8 +572,8 @@ dialog.site-panel {
 dialog.site-panel[open] {
 	position: fixed;
 	inset: 0 auto 0 0;
-	/* Up to 20rem (so large text has room to read), but at least 44px of the page always stays at the right to press on. */
-	width: min(20rem, calc(100vw - 44px));
+	/* Up to 20rem (so large text has room to read), but at least 44px of the page always stays at the right to press on (100% of a fixed box is the window without its scrollbar, which `scrollbar-gutter` below keeps). */
+	width: min(20rem, calc(100% - 44px));
 	max-width: none;
 	height: 100dvh;
 	max-height: none;

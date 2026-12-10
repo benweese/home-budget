@@ -40,6 +40,9 @@ sections, the avatar menu at its foot and, on a phone, the same sidebar as a pan
 - **Measured in the page's own rem.** A media query counts a rem as the browser's default 16px, so 200% or 300% text would keep the
   sidebar and squeeze the page. The width test is a CSS container query on the shell box (container queries count the page's own
   rem), and the same width is read in script with a hidden probe element (`useRemWide`), so large text switches to the panel.
+- **The locked page keeps its scrollbar's room** (`scrollbar-gutter: stable` while the panel is open), so a window just under 74rem does
+  not measure as wide the moment the page's scrollbar goes, which would close the panel it just opened; the panel is `min(20rem, 100% - 44px)`
+  wide (100% of a fixed box is the window without its scrollbar), so a strip of the page is always left to press on.
 - **The demo login stays in the header** (the banner landmark), so the sidebar holds pages and the avatar only. The brand stays there too.
 
 ## Consequences
