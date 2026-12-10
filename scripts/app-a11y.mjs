@@ -397,15 +397,19 @@ const addCharge =
 		if (day !== undefined) await page.getByLabel("Which day?").fill(day);
 		await page.getByRole("button", { name: "Add charge" }).click();
 	};
-// Reconcile (admin, desktop width only): on a phone the "desktop only" card is all there is, so a step that needs the page
-// is skipped there. The page and the card are both in the document, and CSS shows one.
+// Reconcile (admin; every width). Below 40rem the history is one closed disclosure, so a step that needs its filter or
+// its table opens it first (`openHistory`).
 const RECON = "reconcile?as=admin";
+/** On a phone, opens the folded history (a no-op where it is a plain card). */
+const openHistory = async (page) => {
+	const fold = page.locator("details.rec-history");
+	if ((await fold.count()) > 0 && (await fold.getAttribute("open")) === null)
+		await fold.locator("summary").click();
+};
 const onReconcile =
 	(...steps) =>
 	async (page) => {
 		await page.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
-		if (await page.getByRole("heading", { level: 2, name: "This screen is desktop only" }).isVisible())
-			return;
 		await page.getByRole("heading", { level: 2, name: "Last run" }).waitFor({ timeout: 10_000 });
 		for (const step of steps) await step(page);
 	};
@@ -674,9 +678,25 @@ interactions.push(
 		),
 	},
 	{
+		name: "reconcile: the history opened (a phone's folded disclosure, the pulls table and Show more)",
+		path: RECON,
+		run: onReconcile(openHistory, (p) =>
+			p.getByRole("table", { name: /Bank pulls/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: Pull now answers right under the button",
+		path: RECON,
+		run: onReconcile(
+			(p) => p.getByRole("button", { name: "Pull now", exact: true }).click(),
+			(p) => p.getByText(/^Pulled and saved\./).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
 		name: "reconcile: the run filter (Dry runs)",
 		path: RECON,
 		run: onReconcile(
+			openHistory,
 			(p) => p.getByRole("radio", { name: /^Dry runs/ }).check(),
 			(p) => p.getByText(/^Showing 2 of 2 runs\./).waitFor({ timeout: 5_000 }),
 		),
@@ -685,6 +705,7 @@ interactions.push(
 		name: "reconcile: a filter with nothing in it",
 		path: `${RECON}&mock=cleanrun`,
 		run: onReconcile(
+			openHistory,
 			(p) => p.getByRole("radio", { name: /^Failed runs/ }).check(),
 			(p) => p.getByText("No runs match this filter.").waitFor({ timeout: 5_000 }),
 		),
@@ -694,24 +715,18 @@ interactions.push(
 		path: `${RECON}&mock=error`,
 		run: async (p) => {
 			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
-			// On a phone the card is all there is (the page is not shown), so there is no Try again to reach.
-			if (await p.getByRole("heading", { level: 2, name: "This screen is desktop only" }).isVisible()) return;
 			await p.getByRole("button", { name: "Try again" }).first().waitFor({ timeout: 10_000 });
 		},
 	},
 	{
-		name: "reconcile: the Menu lists Reconcile and marks it (admin, desktop width); a phone's Menu leaves it out",
+		name: "reconcile: the Menu lists Reconcile and marks it (admin), on a phone too",
 		path: "reconcile?as=admin",
 		run: async (p) => {
 			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
 			await openPageMenu(p);
-			if ((p.viewportSize()?.width ?? 0) >= 900) await menuLink(p, "Reconcile").waitFor();
-			else {
-				await p.getByRole("heading", { level: 2, name: "This screen is desktop only" }).waitFor();
-				if ((await menuLink(p, "Reconcile").count()) > 0) throw new Error("a phone's Menu lists Reconcile");
-				// This page is short: the open list would sit over the footer's links, which is its job, not a finding.
-				await p.keyboard.press("Escape");
-			}
+			await menuLink(p, "Reconcile").waitFor();
+			// The open list on a phone would sit over the footer's links, which is its job, not a finding.
+			if ((p.viewportSize()?.width ?? 0) < 900) await p.keyboard.press("Escape");
 		},
 	},
 	{
