@@ -528,6 +528,83 @@ describe("Find and fix", () => {
 		expect(new URLSearchParams(seen).has("from")).toBe(false);
 	});
 
+	it("a Ledger search sends only what is set, as the query string, and reads the page", async () => {
+		const answer = {
+			count: 1,
+			outCents: 4_218,
+			inCents: 0,
+			days: [
+				{
+					date: "2026-03-04",
+					dayText: "Wed, Mar 4, 2026",
+					lines: [
+						{
+							id: "led-1",
+							date: "2026-03-04",
+							name: "Cake #bfund",
+							withheld: false,
+							amountCents: -4_218,
+							status: "posted",
+							statusWord: "Posted",
+							envelope: "No envelope",
+							owner: { id: "gomez", name: "Gomez", avatar: null },
+							recurring: false,
+						},
+					],
+				},
+			],
+			shown: 1,
+			countParts: [
+				"1 match",
+				", ",
+				{ cents: 4_218, plain: true },
+				" out, ",
+				{ cents: 0, plain: true },
+				" in",
+			],
+			countText: "1 match, $42.18 out, $0.00 in",
+		};
+		let seen = "";
+		const send: typeof fetch = (input) => {
+			const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost");
+			if (url.pathname === "/api/me")
+				return Promise.resolve(json({ person: { id: "gomez", name: "Gomez" }, role: "admin" }));
+			if (url.pathname === "/api/people")
+				return Promise.resolve(json({ people: [{ id: "gomez", name: "Gomez", avatar: null }] }));
+			seen = `${url.pathname}${url.search}`;
+			return Promise.resolve(json(answer));
+		};
+		const api = await createApiDataSource({ base: "http://localhost", fetch: send });
+		const found = await api.findLedgerLines({
+			text: "cake",
+			tag: "",
+			from: day("2026-01-01"),
+			minCents: 500,
+			direction: "out",
+			envelope: "none",
+			owner: "",
+			status: "any",
+			recurring: true,
+			limit: 50,
+			cursor: "2026-03-04|led-2",
+		});
+		expect(found.countText).toBe("1 match, $42.18 out, $0.00 in");
+		expect(found.days.at(0)?.lines.at(0)?.owner).toEqual({ id: "gomez", name: "Gomez", avatar: null });
+		const url = new URL(seen, "http://localhost");
+		expect(url.pathname).toBe("/api/ledger/find");
+		const params = Object.fromEntries(url.searchParams);
+		expect(params).toEqual({
+			q: "cake",
+			from: "2026-01-01",
+			min: "500",
+			direction: "out",
+			envelope: "none",
+			recurring: "1",
+			limit: "50",
+			cursor: "2026-03-04|led-2",
+		});
+	});
+
 	it("Fix them posts the envelope, the lines with their versions and the press's request id", async () => {
 		const server = fakeServer(() => json(done), "admin");
 		const answer = await (

@@ -39,6 +39,8 @@ import {
 	movementsSnapshotSchema,
 	bulkFixAnswerSchema,
 	bulkUndoAnswerSchema,
+	findParamsOf,
+	ledgerFoundSchema,
 	ledgerSearchAnswerSchema,
 	searchParamsOf,
 	ledgerAddAnswerSchema,
@@ -113,6 +115,8 @@ import type {
 	BobAnswer,
 	BulkFixAnswer,
 	BulkUndoAnswer,
+	LedgerFindQuery,
+	LedgerFound,
 	LedgerSearchAnswer,
 	LedgerSearchQuery,
 	AccountProfile,
@@ -560,6 +564,11 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					await client.api.ledger.search.$get({ query: searchParamsOf(query) }),
 					ledgerSearchAnswerSchema,
 				),
+			),
+
+		findLedgerLines: (query: LedgerFindQuery): Promise<LedgerFound> =>
+			call(async () =>
+				parsed(await client.api.ledger.find.$get({ query: findParamsOf(query) }), ledgerFoundSchema),
 			),
 
 		bulkFixEnvelopes: (request: BulkFixRequest): Promise<BulkFixAnswer> =>

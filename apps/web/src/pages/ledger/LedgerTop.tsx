@@ -2,9 +2,11 @@ import type { LedgerView } from "@home-budget/core";
 import type { Ref } from "preact";
 import { useId } from "preact/hooks";
 import { Icon } from "../../components/Icon.tsx";
+import { LinkButton } from "../../components/LinkButton.tsx";
 import { Money, MoneyParts } from "../../components/Money.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { EnvelopeCards } from "../spend/EnvelopeCards.tsx";
+import { PATHS } from "../../paths.ts";
 import { lowestLine } from "./lowest-line.ts";
 
 /** "Checking today": the forecast's end-of-day balance with words and an icon, the lowest day ahead, the Updated line. */
@@ -98,6 +100,9 @@ export function ActionsCard({ view, addOpen, addId, onJump, onToggleAdd, addRef,
 						Find and fix
 					</button>
 				)}
+				<LinkButton href={PATHS.ledgerSearch} internal>
+					Search
+				</LinkButton>
 			</div>
 			{danger.hidden ? (
 				<p class="ledger-line ledger-tone--ok">

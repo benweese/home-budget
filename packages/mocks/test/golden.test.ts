@@ -99,6 +99,11 @@ import {
 	bulkFixPreview,
 	bulkFixSummary,
 	ledgerSearch,
+	searchLedger,
+	NO_FILTERS,
+	EMPTY_FIND_FORM,
+	findFormCheck,
+	type LedgerFindQuery,
 	type LedgerSearchQuery,
 	searchAmount,
 	tallyBulk,
@@ -1744,7 +1749,7 @@ describe("the Money movements page (MR-122)", () => {
 	});
 });
 
-describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180)", () => {
+describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to MR-199)", () => {
 	const gomez = ledgerSnapshot("gomez");
 	const morticia = ledgerSnapshot("morticia");
 	const column = (v: ReturnType<typeof ledgerView>, key: string) => {
@@ -2296,6 +2301,143 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180)", () => {
 				demoNow,
 			);
 			expect(!asMember.ok && asMember.message).toBe("Only Gomez can do that.");
+		},
+	);
+
+	const everyLine: LedgerFindQuery = { ...NO_FILTERS, limit: 200 };
+	const found = (snapshot: typeof gomez, filters: Partial<LedgerFindQuery>) =>
+		searchLedger(snapshot, { ...everyLine, ...filters }, demoNow);
+
+	rule(
+		"MR-196",
+		"search the Ledger: words, tag, days, amount, direction, envelope, owner and status, newest day first, with the count and what went out and came in",
+		() => {
+			// Gloom Coffee, charged or posted, money out, in the Eating out envelope, on Gomez: six lines, $134.00 out, nothing in.
+			const coffee = found(gomez, {
+				text: "gloom coffee",
+				direction: "out",
+				envelope: "eatingout",
+				owner: "gomez",
+				to: d("2026-12-03"),
+			});
+			expect(coffee.count).toBe(6);
+			expect(coffee.outCents).toBe(13_400);
+			expect(coffee.inCents).toBe(0);
+			expect(coffee.countText).toBe("6 matches, $134.00 out, $0.00 in");
+			expect(coffee.days.map((day) => day.date)).toEqual([
+				"2026-12-03",
+				"2026-11-28",
+				"2026-11-21",
+				"2026-11-16",
+				"2026-11-11",
+				"2026-11-06",
+			]);
+			expect(coffee.days.at(0)?.dayText).toBe("Thu, Dec 3, 2026");
+			// Amount range (sizes, both ends included) and status: Posted lines from $520.00 to $725.00: two mortgage set-asides, the hearse
+			// payment and the tires.
+			const big = found(gomez, { minCents: 52_000, maxCents: 72_500, status: "posted" });
+			expect(big.days.flatMap((day) => day.lines.map((l) => l.id))).toEqual([
+				"led-015",
+				"led-006",
+				"led-005",
+				"led-002",
+			]);
+			expect(big.outCents).toBe(72_500 + 61_200 + 52_000 + 72_500);
+			// Money in; the household (no person) as owner; a tag has none in the Addams data.
+			expect(found(gomez, { direction: "in", status: "posted", to: d("2026-12-03") }).inCents).toBe(
+				310_000 + 310_000 + 145_000 + 4_200 + 25_000,
+			);
+			expect(found(gomez, { tag: "#anything" }).count).toBe(0);
+			expect(
+				found(gomez, { owner: "household", text: "hearse" }).days.flatMap((x) => x.lines.map((l) => l.id)),
+			).toEqual(["led-050", "led-006", "led-004"]);
+			// Pending and planned.
+			expect(found(gomez, { status: "pending" }).count).toBe(1);
+			expect(found(gomez, { status: "pending" }).days.at(0)?.lines.at(0)?.name).toBe("The Raven's Roost");
+		},
+	);
+
+	rule(
+		"MR-197",
+		"search reads only what the viewer can read: another person's Private line is found as Private transaction, never by its words, and its amount still counts",
+		() => {
+			const gift = "birthday present";
+			// Gomez never finds the words Morticia hid; he finds the line as what the Ledger shows him.
+			expect(found(gomez, { text: gift }).count).toBe(0);
+			expect(found(gomez, { text: "present" }).count).toBe(0);
+			const seen = found(gomez, { text: "private transaction" });
+			expect(seen.days.flatMap((x) => x.lines)).toMatchObject([
+				{
+					id: "led-147",
+					name: "Private transaction",
+					withheld: true,
+					amountCents: -4_800,
+					envelope: "Shopping",
+				},
+			]);
+			// Morticia, who made it Private, finds it by its words.
+			expect(found(morticia, { text: gift }).days.flatMap((x) => x.lines.map((l) => l.id))).toEqual([
+				"led-147",
+			]);
+			// Its amount is in the totals either way, so both read the same count and money.
+			const all = found(gomez, {});
+			expect(all).toMatchObject({ count: 155, outCents: 1_169_990, inCents: 923_200 });
+			expect(found(morticia, {})).toMatchObject({ count: 155, outCents: 1_169_990, inCents: 923_200 });
+		},
+	);
+
+	rule(
+		"MR-198",
+		"the search form: words and a tag trimmed, days real and in order, amounts in dollars and cents with the largest not under the smallest, every mistake on its own field",
+		() => {
+			const good = findFormCheck({
+				...EMPTY_FIND_FORM,
+				text: "  Gloom   Coffee ",
+				min: "$5.00",
+				max: "45",
+				from: "2026-11-01",
+				to: "2026-11-30",
+			});
+			expect(good).toMatchObject({
+				ok: true,
+				filters: {
+					text: "Gloom Coffee",
+					minCents: 500,
+					maxCents: 4_500,
+					from: "2026-11-01",
+					to: "2026-11-30",
+				},
+			});
+			const bad = findFormCheck({
+				...EMPTY_FIND_FORM,
+				from: "2026-12-01",
+				to: "2026-11-01",
+				min: "9",
+				max: "8.99",
+			});
+			expect(!bad.ok && bad.problems.map((p) => [p.field, p.message])).toEqual([
+				["to", "The last day can't be before the first day."],
+				["max", "The largest amount can't be less than the smallest."],
+			]);
+			expect(!bad.ok && bad.summary).toBe("Nothing was searched. Fix the 2 marked fields and try again.");
+		},
+	);
+
+	rule(
+		"MR-199",
+		"search pages by cursor: a page holds at most 200 lines, the next starts after the last, and the count and totals are of every match",
+		() => {
+			const first = found(gomez, { limit: 100 });
+			expect(first).toMatchObject({ count: 155, shown: 100, nextCursor: "2026-12-03|led-055" });
+			const second = found(gomez, { limit: 100, cursor: first.nextCursor });
+			expect(second).toMatchObject({
+				count: 155,
+				shown: 55,
+				outCents: first.outCents,
+				inCents: first.inCents,
+			});
+			expect(second.nextCursor).toBeUndefined();
+			expect(found(gomez, { limit: 100_000 }).shown).toBe(155);
 		},
 	);
 
