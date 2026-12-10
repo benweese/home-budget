@@ -8,7 +8,7 @@
  * come out. The Worker runs the same check on its own rows. The days (this week's Tuesday) come from `envelopeWeek`.
  */
 
-import { weekActionOf, type EnvelopeRecord, type EnvelopeViewer, type WeekAction } from "./envelopes-page.ts";
+import type { EnvelopeRecord, EnvelopeViewer, WeekAction } from "./envelopes-page.ts";
 
 /** Why a member has no button on a weekly row (MR-132: a member looks, the admin changes). */
 export const CLOSE_WEEK_NOT_FOR_YOU = "Only the admin closes a weekly envelope for the week.";
@@ -41,12 +41,3 @@ export function weekChangeCheck(
 	if (action === "reopen" && !closed) return { ok: false, message: NOT_CLOSED_FOR_WEEK };
 	return { ok: true };
 }
-
-/** Why a weekly row has no week button, in words; empty when it has one or is not a weekly row. */
-export const closeWeekReason = (record: EnvelopeRecord, viewer: EnvelopeViewer): string =>
-	record.builtIn &&
-	record.cadence === "weekly" &&
-	!record.hidden &&
-	weekActionOf(record, viewer) === undefined
-		? CLOSE_WEEK_NOT_FOR_YOU
-		: "";

@@ -20,6 +20,7 @@ import {
 	isArchived,
 	envelopeSummary,
 	isOpenOn,
+	closedMoveProblems,
 	moveProblems,
 	type Envelope,
 	type EnvelopeMove,
@@ -1297,7 +1298,8 @@ export function partnerMove(snapshot: PartnerSnapshot, request: MoveRequest, now
 		by: ctx.viewer.id,
 		madeOn: ctx.today,
 	};
-	const problems = moveProblems(move, envelopes);
+	// A weekly envelope closed for the week holds nothing back: no move into it or out of it, even from a stale tab (MR-184).
+	const problems = [...moveProblems(move, envelopes), ...closedMoveProblems(move, envelopes)];
 	if (problems.length > 0) return { kind: "problem", problems: problems.map(sentence) };
 	const source = summaryOf(ctx, from, ctx.today);
 	if (source === undefined || !pullStillCovers(source, request.cents)) {

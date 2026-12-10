@@ -68,7 +68,9 @@ says "Move $X from savings to checking." or "Move $X from checking to savings." 
    words (with a padlock, never only colour), and the envelope opens again by itself on the next week's first day. Charges already
    made still count and show, so an envelope that was over stays over (red, with its minus). The row then offers **Reopen**
    (named "Reopen Shopping for this week"), any day of that week. There is no confirm step: nothing is lost and Reopen undoes it.
-   The Member sees "Closed this week" but has no button; the card says only the admin can close one for the week.
+   The Member sees "Closed this week" but has no button; the card says only the admin can close one for the week. A closed row's
+   figures say **Closed** where they would say how much is left (an over envelope keeps its minus). The press names the week the
+   page showed: left open past the Monday-to-Tuesday midnight, it is told a new week has started and the list is read again.
 
 The member sees all of the list (the rows, the numbers, **See the charges**, the Details fold) and has none of the buttons: no Add, no Edit,
 no More section (so no Close, Reopen or money) and no Close this week, and a one-line note says only the admin changes envelopes. An empty list says the admin adds

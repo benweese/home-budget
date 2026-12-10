@@ -213,6 +213,7 @@ export {
 	type MortgageTransfer,
 } from "./mortgage-split.ts";
 export {
+	CLOSED_THAT_WEEK_WORDS,
 	CLOSED_WEEK_WORDS,
 	envelopeAmount,
 	envelopeNameFor,
@@ -225,6 +226,7 @@ export {
 	isArchived,
 	isOpenOn,
 	isWeekClosed,
+	closedMoveProblems,
 	moveProblems,
 	pullCandidates,
 	reopenableThrough,
@@ -717,7 +719,6 @@ export {
 export {
 	ALREADY_CLOSED_FOR_WEEK,
 	CLOSE_WEEK_NOT_FOR_YOU,
-	closeWeekReason,
 	NOT_CLOSED_FOR_WEEK,
 	ONLY_WEEKLY_CLOSES_FOR_WEEK,
 	weekChangeCheck,

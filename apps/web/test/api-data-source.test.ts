@@ -15,6 +15,7 @@ import { createApiDataSource } from "../src/data/api-data-source.ts";
 import { DataSourceError } from "../src/data/data-source.ts";
 
 const day = parseIsoDate;
+const THIS_WEEK = day("2026-12-01");
 
 // The API source against a fake `fetch`: what it sends, and how it reads what comes back (no Worker, no network).
 
@@ -1713,26 +1714,38 @@ describe("the Envelopes page", () => {
 	it("close and reopen for the week post to the envelope's own week routes, with the id URL-encoded", async () => {
 		const server = admin(() => json({ kind: "closed" }));
 		const source = await server.open();
-		expect(await source.closeEnvelopeWeek("env/../me", { requestId: "press-env-0020", version: 2 })).toEqual({
+		expect(
+			await source.closeEnvelopeWeek("env/../me", {
+				requestId: "press-env-0020",
+				version: 2,
+				weekStart: THIS_WEEK,
+			}),
+		).toEqual({
 			kind: "closed",
 		});
 		const reopenServer = admin(() => json({ kind: "reopened" }));
 		const reopen = await reopenServer.open();
-		expect(await reopen.reopenEnvelopeWeek("env-1", { requestId: "press-env-0021", version: 5 })).toEqual({
+		expect(
+			await reopen.reopenEnvelopeWeek("env-1", {
+				requestId: "press-env-0021",
+				version: 5,
+				weekStart: THIS_WEEK,
+			}),
+		).toEqual({
 			kind: "reopened",
 		});
 		expect(server.calls).toEqual([
 			{
 				method: "POST",
 				path: "/api/envelopes/env%2F..%2Fme/close-week",
-				body: { requestId: "press-env-0020", version: 2 },
+				body: { requestId: "press-env-0020", version: 2, weekStart: THIS_WEEK },
 			},
 		]);
 		expect(reopenServer.calls).toEqual([
 			{
 				method: "POST",
 				path: "/api/envelopes/env-1/reopen-week",
-				body: { requestId: "press-env-0021", version: 5 },
+				body: { requestId: "press-env-0021", version: 5, weekStart: THIS_WEEK },
 			},
 		]);
 	});
@@ -1744,13 +1757,17 @@ describe("the Envelopes page", () => {
 			{ kind: "blocked", message: "It is already closed for this week. The list has been read again." },
 		]) {
 			const source = await admin(() => json(answer)).open();
-			expect(await source.closeEnvelopeWeek("env-1", { requestId: "press-env-0022", version: 0 })).toEqual(
-				answer,
-			);
+			expect(
+				await source.closeEnvelopeWeek("env-1", {
+					requestId: "press-env-0022",
+					version: 0,
+					weekStart: THIS_WEEK,
+				}),
+			).toEqual(answer);
 		}
 		const odd = await admin(() => json({ kind: "maybe" })).open();
 		await expect(
-			odd.reopenEnvelopeWeek("env-1", { requestId: "press-env-0023", version: 0 }),
+			odd.reopenEnvelopeWeek("env-1", { requestId: "press-env-0023", version: 0, weekStart: THIS_WEEK }),
 		).rejects.toThrow("wasn't what this page expects");
 		const forbidden = await admin(() =>
 			json(
@@ -1759,7 +1776,7 @@ describe("the Envelopes page", () => {
 			),
 		).open();
 		await expect(
-			forbidden.closeEnvelopeWeek("env-1", { requestId: "press-env-0024", version: 0 }),
+			forbidden.closeEnvelopeWeek("env-1", { requestId: "press-env-0024", version: 0, weekStart: THIS_WEEK }),
 		).rejects.toMatchObject({ status: 403 });
 	});
 

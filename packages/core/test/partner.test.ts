@@ -1243,6 +1243,47 @@ describe("a weekly envelope closed for the week (MR-184)", () => {
 		expect(ids).toEqual(["groceries"]);
 	});
 
+	it("refuses a move into or out of it, in words, as a stale tab or a direct call would send one", () => {
+		const s = closedBase(["shopping"]);
+		const into = partnerMove(s, { fromEnvelopeId: "groceries", toEnvelopeId: "shopping", cents: 1_000 }, now);
+		expect(into).toEqual({ kind: "problem", problems: ["Shopping is closed this week."] });
+		const out = partnerMove(s, { fromEnvelopeId: "shopping", toEnvelopeId: "groceries", cents: 1_000 }, now);
+		expect(out).toEqual({ kind: "problem", problems: ["Shopping is closed this week."] });
+		// Reopened (not in the list of closed weeks), the same move is written.
+		const open = partnerMove(
+			base,
+			{ fromEnvelopeId: "groceries", toEnvelopeId: "shopping", cents: 1_000 },
+			now,
+		);
+		expect(open.kind).toBe("write");
+	});
+
+	it("offers no pull from it, refuses an accepted one, and a pull into it is never needed", () => {
+		const entries = [spentOn("groceries", 22_000)];
+		const open = closedBase([], entries);
+		const closed = closedBase(["shopping"], entries);
+		const offered = (s: PartnerSnapshot) =>
+			check({ amountCents: 2_000, envelopeId: "groceries" }, s).pulls.map((p) => p.fromEnvelopeId);
+		expect(offered(open)).toEqual(["shopping"]);
+		expect(offered(closed)).toEqual([]);
+		const forced = partnerAdd(
+			closed,
+			{
+				amountCents: 2_000,
+				note: "shoes",
+				date: "2026-12-03",
+				envelopeId: "groceries",
+				pull: { fromEnvelopeId: "shopping", cents: 1_500 },
+			},
+			now,
+		);
+		expect(forced.kind).toBe("changed");
+		// Into a closed envelope: it is closed, so it is never short and never takes a pull.
+		const into = check({ amountCents: 2_000, envelopeId: "shopping" }, closed);
+		expect(into.envelope).toMatchObject({ status: "closed" });
+		expect(into.pulls).toEqual([]);
+	});
+
 	it("a purchase on it goes wholly through cash flow, in words, this week and another", () => {
 		const s = closedBase(["shopping"]);
 		const a = check({ amountCents: 1_000, envelopeId: "shopping" }, s);

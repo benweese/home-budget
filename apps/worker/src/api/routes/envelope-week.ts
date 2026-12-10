@@ -10,6 +10,7 @@ import {
 	envelopeWeek,
 	isArchived,
 	weekChangeCheck,
+	type IsoDate,
 	type EnvelopeRecord,
 	type WeekAction,
 } from "@home-budget/core";
@@ -17,7 +18,8 @@ import {
 	ENVELOPE_ARCHIVED_WORDS,
 	ENVELOPE_GONE_WORDS,
 	ENVELOPE_STALE_WORDS,
-	envelopeChangeBodySchema,
+	WEEK_ROLLED_WORDS,
+	weekChangeBodySchema,
 	envelopeChangeResultSchema,
 	type EnvelopeChangeResult,
 } from "@home-budget/core/wire";
@@ -61,10 +63,14 @@ async function changeWeek(
 	id: string,
 	requestId: string,
 	version: number,
+	weekStart: IsoDate,
 ): Promise<EnvelopeChangeResult> {
-	const request = JSON.stringify([`${action}-week`, id, version]);
+	const request = JSON.stringify([`${action}-week`, id, version, weekStart]);
 	const first = await replayEnvelope(db, requestId, viewer, request, envelopeChangeResultSchema);
 	if (first !== undefined) return first;
+	// The page showed an earlier week: the week has rolled over since (MR-184). Nothing is written, and the page reads again.
+	const week = envelopeWeek(clock.today).start;
+	if (weekStart !== week) return { kind: "stale", message: WEEK_ROLLED_WORDS };
 	const found = await read(db, clock, viewer, id, version);
 	if (found.kind !== "ok") return { kind: found.kind, message: found.message };
 	const checked = weekChangeCheck(found.record, action, viewer.role === "admin" ? "admin" : "member");
@@ -78,7 +84,7 @@ async function changeWeek(
 		id,
 		version,
 		action,
-		week: envelopeWeek(clock.today).start,
+		week,
 		answer,
 	});
 	// Landed, or a copy of this press landed first: either way its answer is the answer.
@@ -97,12 +103,21 @@ export const envelopeWeekRoutes = new Hono<AppEnv>()
 		requireAdmin("closeWeek"),
 		smallBody,
 		validate("param", idParam),
-		validate("json", envelopeChangeBodySchema),
+		validate("json", weekChangeBodySchema),
 		async (c) => {
 			const { id } = c.req.valid("param");
-			const { requestId, version } = c.req.valid("json");
+			const { requestId, version, weekStart } = c.req.valid("json");
 			return c.json(
-				await changeWeek(c.get("db"), c.get("clock"), c.get("viewer"), "close", id, requestId, version),
+				await changeWeek(
+					c.get("db"),
+					c.get("clock"),
+					c.get("viewer"),
+					"close",
+					id,
+					requestId,
+					version,
+					weekStart,
+				),
 			);
 		},
 	)
@@ -111,12 +126,21 @@ export const envelopeWeekRoutes = new Hono<AppEnv>()
 		requireAdmin("closeWeek"),
 		smallBody,
 		validate("param", idParam),
-		validate("json", envelopeChangeBodySchema),
+		validate("json", weekChangeBodySchema),
 		async (c) => {
 			const { id } = c.req.valid("param");
-			const { requestId, version } = c.req.valid("json");
+			const { requestId, version, weekStart } = c.req.valid("json");
 			return c.json(
-				await changeWeek(c.get("db"), c.get("clock"), c.get("viewer"), "reopen", id, requestId, version),
+				await changeWeek(
+					c.get("db"),
+					c.get("clock"),
+					c.get("viewer"),
+					"reopen",
+					id,
+					requestId,
+					version,
+					weekStart,
+				),
 			);
 		},
 	);

@@ -15,6 +15,7 @@ import {
 	amountText,
 	dateInZone,
 	envelopeFormCheck,
+	envelopeWeek,
 	fundMoneyCheck,
 	hiddenEnvelopeWords,
 	isArchived,
@@ -32,7 +33,9 @@ import {
 	ENVELOPE_GONE_WORDS,
 	ENVELOPE_STALE_WORDS,
 	FUND_ONLY_WORDS,
+	WEEK_ROLLED_WORDS,
 	type EnvelopeChangeBody,
+	type WeekChangeBody,
 	type EnvelopeChangeResult,
 	type EnvelopeSaveBody,
 	type EnvelopeSaveResult,
@@ -56,8 +59,8 @@ export interface MockEnvelopeEditor {
 	saveEnvelope(body: EnvelopeSaveBody): Promise<EnvelopeSaveResult>;
 	closeEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
 	reopenEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
-	closeEnvelopeWeek(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
-	reopenEnvelopeWeek(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
+	closeEnvelopeWeek(id: string, body: WeekChangeBody): Promise<EnvelopeChangeResult>;
+	reopenEnvelopeWeek(id: string, body: WeekChangeBody): Promise<EnvelopeChangeResult>;
 	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
 	/** What the Worker would write in the audit log, in order: who did what to which envelope (never what it held). */
 	envelopeAudit(): readonly string[];
@@ -336,17 +339,17 @@ export function createMockEnvelopeEditor(options: {
 	};
 
 	/** Closes a weekly envelope for this week, or reopens it (MR-184, MR-185): the checks are core's, the write is the mock's own. */
-	function changeWeek(
-		action: WeekAction,
-		id: string,
-		body: EnvelopeChangeBody,
-	): Promise<EnvelopeChangeResult> {
+	function changeWeek(action: WeekAction, id: string, body: WeekChangeBody): Promise<EnvelopeChangeResult> {
 		const blocked =
 			role === "admin" ? fail() : Promise.reject(new DataSourceError(NOT_FOR_YOU_WEEK, { status: 403 }));
 		if (blocked !== undefined) return blocked;
-		const request = `${action}-week|${id}|${String(body.version)}`;
+		const request = `${action}-week|${id}|${String(body.version)}|${body.weekStart}`;
 		const again = replay(seenChanges, seenSaves, body.requestId, request);
 		if (again !== undefined) return Promise.resolve(again);
+		// The week the page showed is over (the mock's day moves with the public demo): nothing is changed.
+		if (body.weekStart !== envelopeWeek(today).start) {
+			return Promise.resolve({ kind: "stale", message: WEEK_ROLLED_WORDS });
+		}
 		const raw = facts.find((f) => f.id === id);
 		const record = snapshot().envelopes.find((e) => e.id === id);
 		if (raw === undefined || record === undefined) {

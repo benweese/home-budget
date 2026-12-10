@@ -167,6 +167,18 @@ describe("envelopes", () => {
 });
 
 describe("the figures facts carry", () => {
+	it("carries no figure for an envelope closed for the week, so none can be read as spendable (MR-184)", () => {
+		const cents = (snap: BobSnapshots) => {
+			const result = runBobTool({ tool: "envelopes" }, snap, demoNow, morticia);
+			return result.ok
+				? result.facts.facts.filter((f) => f.label !== "Week").map((f) => [f.label, f.cents])
+				: [];
+		};
+		const closed = cents({ partner: closedWeekSnapshot(partnerSnapshot("morticia")) });
+		expect(closed.find(([label]) => label === "Shopping")).toEqual(["Shopping", undefined]);
+		expect(closed.find(([label]) => label === "Groceries")).toEqual(["Groceries", 12_760]);
+	});
+
 	const centsOf = (call: BobToolCall, snaps: BobSnapshots, asker: BobAsker): (number | undefined)[] => {
 		const result = runBobTool(call, snaps, demoNow, asker);
 		return result.ok ? result.facts.facts.map((f) => f.cents) : [];

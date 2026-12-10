@@ -344,6 +344,9 @@ export function reopenCheck(
 
 function leftFact(e: EnvelopeRecord): EnvelopeFact {
 	if (e.leftCents === null) return { term: "Left", text: "No amount set" };
+	// Closed for the week and not over (MR-184): it holds nothing back, so no "left" is promised (the status says when it opens again).
+	if (e.builtIn && e.closedThisWeek === true && e.leftCents >= 0)
+		return { term: "This week", text: "Closed" };
 	// Always "left": a figure below zero wears the minus, and "−$12.50 over" would read as a double negative.
 	return factOf("Left", [{ cents: e.leftCents }, " left"]);
 }

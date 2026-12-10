@@ -11,6 +11,7 @@ import {
 	blankFundMoneyForm,
 	envelopeDay,
 	envelopeFormCheck,
+	envelopeWeek,
 	envelopesPage,
 	formFromRecord,
 	fundMoneyCheck,
@@ -573,11 +574,21 @@ export function createEnvelopesController(
 	 * focus stays on the row's week button (which has just become Reopen, or Close this week) so a keyboard user is where they were.
 	 */
 	const changeWeek = async (action: WeekAction, id: string): Promise<void> => {
-		const row = snapshotOf()?.envelopes.find((e) => e.id === id);
-		if (!mayChange || row === undefined || changing.value !== undefined || saving.value || moneySaving.value)
+		const snapshot = snapshotOf();
+		const row = snapshot?.envelopes.find((e) => e.id === id);
+		if (
+			!mayChange ||
+			snapshot === undefined ||
+			row === undefined ||
+			changing.value !== undefined ||
+			saving.value ||
+			moneySaving.value
+		)
 			return;
 		const name = row.name ?? "";
-		const key = `${action}-week|${id}|${String(row.version)}`;
+		// The week this page is showing: the Worker answers "stale" when it is no longer the current one (the week rolled over).
+		const weekStart = envelopeWeek(snapshot.today).start;
+		const key = `${action}-week|${id}|${String(row.version)}|${weekStart}`;
 		const requestId = requestIdFor(key);
 		batch(() => {
 			changing.value = id;
@@ -588,7 +599,7 @@ export function createEnvelopesController(
 			};
 		});
 		try {
-			const body = { requestId, version: row.version };
+			const body = { requestId, version: row.version, weekStart };
 			const result =
 				action === "close"
 					? await source.closeEnvelopeWeek(id, body)

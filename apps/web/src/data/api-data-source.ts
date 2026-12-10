@@ -87,6 +87,7 @@ import type {
 	CardSaveBody,
 	CardSaveResult,
 	EnvelopeChangeBody,
+	WeekChangeBody,
 	EnvelopeChangeResult,
 	EnvelopeSaveBody,
 	EnvelopeSaveResult,
@@ -932,23 +933,25 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				),
 			),
 
-		closeEnvelopeWeek: (id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult> =>
+		closeEnvelopeWeek: (id: string, body: WeekChangeBody): Promise<EnvelopeChangeResult> =>
 			call(async () =>
 				parsed(
 					await sendJson(`${base}/api/envelopes/${encodeURIComponent(id)}/close-week`, {
 						requestId: body.requestId,
 						version: body.version,
+						weekStart: body.weekStart,
 					}),
 					envelopeChangeResultSchema,
 				),
 			),
 
-		reopenEnvelopeWeek: (id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult> =>
+		reopenEnvelopeWeek: (id: string, body: WeekChangeBody): Promise<EnvelopeChangeResult> =>
 			call(async () =>
 				parsed(
 					await sendJson(`${base}/api/envelopes/${encodeURIComponent(id)}/reopen-week`, {
 						requestId: body.requestId,
 						version: body.version,
+						weekStart: body.weekStart,
 					}),
 					envelopeChangeResultSchema,
 				),

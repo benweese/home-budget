@@ -127,6 +127,9 @@ const OPEN_THROUGH_WEEKDAY = 3;
 /** What a card and a row say of a weekly envelope closed for the week (MR-184): in words, never only a colour. */
 export const CLOSED_WEEK_WORDS = "Closed this week";
 
+/** What a card says of a past week the envelope was closed for (MR-184): the week it was viewed for is not the one holding today. */
+export const CLOSED_THAT_WEEK_WORDS = "Closed that week";
+
 /** True when a weekly envelope is closed for the week that starts on `period.start` (MR-184). */
 export const isWeekClosed = (envelope: Envelope, period: EnvelopePeriod): boolean =>
 	envelope.cadence.kind === "weekly" && (envelope.closedWeeks ?? []).some((week) => week === period.start);
@@ -256,6 +259,22 @@ export function moveProblems(move: EnvelopeMove, envelopes: readonly Envelope[])
 		);
 	}
 	return problems;
+}
+
+/**
+ * What stops a move into or out of a weekly envelope closed for the move's week (MR-184): it holds nothing back, so there is
+ * nothing to move out of it or into it. Kept apart from {@link moveProblems} so a move made before the envelope was closed keeps
+ * counting in its figures; only a new move is refused. Empty when neither end is closed that week.
+ */
+export function closedMoveProblems(move: EnvelopeMove, envelopes: readonly Envelope[]): string[] {
+	const ids = move.from === move.to ? [move.from] : [move.from, move.to];
+	return ids.flatMap((id) => {
+		const envelope = envelopes.find((e) => e.id === id);
+		return envelope !== undefined &&
+			isWeekClosed(envelope, { start: move.periodStart, end: move.periodStart })
+			? [`${envelope.name} is closed this week`]
+			: [];
+	});
 }
 
 /**

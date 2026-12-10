@@ -11,6 +11,8 @@ CREATE TABLE `envelope_closures` (
 	PRIMARY KEY(`envelope_id`, `week_start`),
 	FOREIGN KEY (`envelope_id`) REFERENCES `envelopes`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`closed_by`) REFERENCES `people`(`id`) ON UPDATE no action ON DELETE no action,
+	-- week_start is the first day of the envelope week (a Tuesday: weeks run Tuesday to Monday in the household's time zone, from
+	-- `envelopeWeek`). The CHECK only keeps it a real date; the Worker writes the week holding today and refuses a press for another.
 	CONSTRAINT "envelope_closures_week_start" CHECK(("envelope_closures"."week_start" IS NULL OR ("envelope_closures"."week_start" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date("envelope_closures"."week_start") IS "envelope_closures"."week_start"))),
 	CONSTRAINT "envelope_closures_closed_at" CHECK(("envelope_closures"."closed_at" IS NULL OR (substr("envelope_closures"."closed_at", 11, 1) = 'T'
 		AND substr("envelope_closures"."closed_at", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr("envelope_closures"."closed_at", 1, 10)) IS substr("envelope_closures"."closed_at", 1, 10)

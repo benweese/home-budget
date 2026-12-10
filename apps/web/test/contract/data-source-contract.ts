@@ -9,8 +9,10 @@
  */
 
 import {
+	addDays,
 	dashboardHome,
 	dateInZone,
+	envelopeWeek,
 	ledgerView,
 	partnerCheck,
 	parseIsoDate,
@@ -25,6 +27,7 @@ import {
 	partnerSnapshotSchema,
 	pullNowResultSchema,
 	reconcileSnapshotSchema,
+	WEEK_ROLLED_WORDS,
 } from "@home-budget/core/wire";
 import { describe, expect, it } from "vitest";
 import { DataSourceError, type DataSource, type EditTransactionRequest } from "../../src/data/data-source.ts";
@@ -1100,6 +1103,8 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 
 		describe("a weekly envelope closed for the week (MR-184, MR-185)", () => {
 			const FORBIDDEN = "Only an Admin can close a weekly envelope for the week, or reopen it.";
+			const thisWeek = async (source: DataSource) =>
+				envelopeWeek((await source.envelopesEditorSnapshot()).today).start;
 			const weekly = async (source: DataSource) => {
 				const found = (await source.envelopesEditorSnapshot()).envelopes.find((e) => e.id === "eatingout");
 				if (found === undefined) throw new Error("no Eating out envelope");
@@ -1110,9 +1115,10 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				const member = await world.open("morticia");
 				const admin = await world.open("gomez");
 				const before = await admin.envelopesEditorSnapshot();
+				const weekStart = await thisWeek(admin);
 				for (const attempt of [
-					() => member.closeEnvelopeWeek("eatingout", { requestId: requestId(), version: 0 }),
-					() => member.reopenEnvelopeWeek("eatingout", { requestId: requestId(), version: 0 }),
+					() => member.closeEnvelopeWeek("eatingout", { requestId: requestId(), version: 0, weekStart }),
+					() => member.reopenEnvelopeWeek("eatingout", { requestId: requestId(), version: 0, weekStart }),
 				]) {
 					const error: unknown = await attempt().then(
 						() => undefined,
@@ -1127,38 +1133,75 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 
 			it("the Admin closes Eating out for the week, reads it closed, and reopens it", async () => {
 				const admin = await world.open("gomez");
+				const weekStart = await thisWeek(admin);
 				const before = await weekly(admin);
 				expect(before.closedThisWeek).toBeUndefined();
 				expect(
-					await admin.closeEnvelopeWeek("eatingout", { requestId: requestId(), version: before.version }),
+					await admin.closeEnvelopeWeek("eatingout", {
+						requestId: requestId(),
+						version: before.version,
+						weekStart,
+					}),
 				).toEqual({ kind: "closed" });
 				const closed = await weekly(admin);
 				expect(closed).toMatchObject({ closedThisWeek: true, version: before.version + 1 });
 				// Closing a week that is closed is answered in words, not an error.
 				expect(
-					await admin.closeEnvelopeWeek("eatingout", { requestId: requestId(), version: closed.version }),
+					await admin.closeEnvelopeWeek("eatingout", {
+						requestId: requestId(),
+						version: closed.version,
+						weekStart,
+					}),
 				).toMatchObject({ kind: "blocked", message: expect.stringContaining("already closed") as unknown });
 				expect(
-					await admin.reopenEnvelopeWeek("eatingout", { requestId: requestId(), version: closed.version }),
+					await admin.reopenEnvelopeWeek("eatingout", {
+						requestId: requestId(),
+						version: closed.version,
+						weekStart,
+					}),
 				).toEqual({ kind: "reopened" });
 				expect((await weekly(admin)).closedThisWeek).toBeUndefined();
 			});
 
 			it("a repeat of the same press answers the same; a stale page and a custom envelope are told in words", async () => {
 				const admin = await world.open("gomez");
+				const weekStart = await thisWeek(admin);
 				const version = (await weekly(admin)).version;
-				const press = { requestId: requestId(), version };
+				const press = { requestId: requestId(), version, weekStart };
 				expect(await admin.closeEnvelopeWeek("eatingout", press)).toEqual({ kind: "closed" });
 				expect(await admin.closeEnvelopeWeek("eatingout", press)).toEqual({ kind: "closed" });
 				expect(
-					await admin.reopenEnvelopeWeek("eatingout", { requestId: requestId(), version }),
+					await admin.reopenEnvelopeWeek("eatingout", { requestId: requestId(), version, weekStart }),
 				).toMatchObject({ kind: "stale" });
 				expect(
-					await admin.reopenEnvelopeWeek("eatingout", { requestId: requestId(), version: version + 1 }),
+					await admin.reopenEnvelopeWeek("eatingout", {
+						requestId: requestId(),
+						version: version + 1,
+						weekStart,
+					}),
 				).toEqual({ kind: "reopened" });
-				expect(await admin.closeEnvelopeWeek("fester", { requestId: requestId(), version: 0 })).toMatchObject(
-					{ kind: "blocked" },
-				);
+				expect(
+					await admin.closeEnvelopeWeek("fester", { requestId: requestId(), version: 0, weekStart }),
+				).toMatchObject({ kind: "blocked" });
+			});
+		});
+
+		describe("a week press from a page that is a week old (MR-184)", () => {
+			it("is told the week changed and writes nothing, whichever button it pressed", async () => {
+				const admin = await world.open("gomez");
+				const before = await admin.envelopesEditorSnapshot();
+				const found = before.envelopes.find((e) => e.id === "groceries");
+				if (found === undefined) throw new Error("no Groceries envelope");
+				const old = addDays(envelopeWeek(before.today).start, -7);
+				for (const action of ["closeEnvelopeWeek", "reopenEnvelopeWeek"] as const) {
+					const answer = await admin[action]("groceries", {
+						requestId: requestId(),
+						version: found.version,
+						weekStart: old,
+					});
+					expect(answer).toEqual({ kind: "stale", message: WEEK_ROLLED_WORDS });
+				}
+				expect(await admin.envelopesEditorSnapshot()).toEqual(before);
 			});
 		});
 

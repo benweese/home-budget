@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { entry, ledgerOf } from "./ledger-fixture.ts";
 import {
 	buildForecast,
 	checkEnvelope,
@@ -15,14 +16,17 @@ import {
 	pullCandidates,
 	weekActionOf,
 	weekChangeCheck,
-	closeWeekReason,
+	closedMoveProblems,
+	envelopeCharges,
 	ALREADY_CLOSED_FOR_WEEK,
 	CLOSE_WEEK_NOT_FOR_YOU,
+	CLOSED_THAT_WEEK_WORDS,
 	CLOSED_WEEK_WORDS,
 	NOT_CLOSED_FOR_WEEK,
 	ONLY_WEEKLY_CLOSES_FOR_WEEK,
 	type Envelope,
 	type EnvelopeEntry,
+	type EnvelopeMove,
 	type EnvelopeFacts,
 	type EnvelopeRecord,
 	type EnvelopeSummary,
@@ -240,10 +244,6 @@ describe("closing and reopening a week from the Envelopes page (MR-184)", () => 
 			ok: false,
 			message: ONLY_WEEKLY_CLOSES_FOR_WEEK,
 		});
-		// A member's reason is only for a weekly row they could see; another person's hidden row or a custom one has none.
-		expect(closeWeekReason({ ...ok, hidden: true }, "member")).toBe("");
-		expect(closeWeekReason({ ...ok, builtIn: false }, "member")).toBe("");
-		expect(closeWeekReason({ ...ok, cadence: "custom" }, "member")).toBe("");
 	});
 
 	it("a custom envelope never reads as closed for the week, whatever its record says", () => {
@@ -251,12 +251,6 @@ describe("closing and reopening a week from the Envelopes page (MR-184)", () => 
 		const row = envelopeRow(custom, TODAY, "admin");
 		expect(row.chips).not.toContain(CLOSED_WEEK_WORDS);
 		expect(row.status).not.toContain(CLOSED_WEEK_WORDS);
-	});
-
-	it("says why a member has no button, and nothing for the admin or a custom envelope", () => {
-		expect(closeWeekReason(record(), "member")).toBe(CLOSE_WEEK_NOT_FOR_YOU);
-		expect(closeWeekReason(record(), "admin")).toBe("");
-		expect(closeWeekReason(record({ builtIn: false, cadence: "custom" }), "member")).toBe("");
 	});
 
 	it("refuses what the page could not have asked for, in words", () => {
@@ -274,5 +268,167 @@ describe("closing and reopening a week from the Envelopes page (MR-184)", () => 
 			ok: false,
 			message: ONLY_WEEKLY_CLOSES_FOR_WEEK,
 		});
+	});
+});
+
+describe("a closed row's figures say closed, not how much is left (MR-184)", () => {
+	const record = (leftCents: number, closedThisWeek: boolean): EnvelopeRecord => {
+		const found = envelopesSnapshotOf(
+			{
+				today: TODAY,
+				viewerId: "gomez",
+				viewerRole: "admin",
+				people: [{ id: "gomez", name: "Gomez" }],
+				facts: [
+					{
+						id: "shopping",
+						name: "Shopping",
+						tag: "shopping",
+						kind: "budget",
+						cadence: "weekly",
+						amountCents: 9_000,
+						spentCents: 9_000 - leftCents,
+						leftCents,
+						private: false,
+						createdBy: "gomez",
+						builtIn: true,
+						version: 0,
+						...(closedThisWeek ? { closedThisWeek: true as const } : {}),
+					},
+				],
+				taken: [],
+			},
+			{ hides: () => false, id: (id) => id },
+		).envelopes.at(0);
+		if (found === undefined) throw new Error("no record");
+		return found;
+	};
+	const left = (row: ReturnType<typeof envelopeRow>) => row.facts.find((f) => f.term === "Left");
+
+	it("an open row says how much is left", () => {
+		const row = envelopeRow(record(7_800, false), TODAY, "admin");
+		expect(left(row)?.text).toBe("$78.00 left");
+		expect(row.key.at(0)?.term).toBe("Left");
+	});
+
+	it("a closed row has no Left fact and says it is closed, beside the spent and the amount", () => {
+		const row = envelopeRow(record(7_800, true), TODAY, "member");
+		expect(left(row)).toBeUndefined();
+		expect(row.facts.map((f) => f.text)).not.toContain("$78.00 left");
+		expect(row.key.at(0)).toEqual({ term: "This week", text: "Closed" });
+		expect(row.key.map((f) => f.term)).toEqual(["This week", "Spent", "This week's amount"]);
+		expect(row.facts.map((f) => f.term)).toEqual([
+			"This week's amount",
+			"Spent",
+			"This week",
+			"Tag",
+			"Made by",
+		]);
+		expect(row.status).toContain("Nothing is held back");
+	});
+
+	it("a closed row with exactly nothing left is closed too, and a custom envelope never reads closed", () => {
+		const exact = envelopeRow(record(0, true), TODAY, "admin");
+		expect(left(exact)).toBeUndefined();
+		expect(exact.key.at(0)).toEqual({ term: "This week", text: "Closed" });
+		const custom = envelopeRow({ ...record(7_800, true), builtIn: false }, TODAY, "admin");
+		expect(left(custom)?.text).toBe("$78.00 left");
+	});
+
+	it("a closed row that is over keeps its figure, since that figure is the news", () => {
+		const row = envelopeRow(record(-500, true), TODAY, "admin");
+		expect(left(row)?.text).toBe("−$5.00 left");
+		expect(row.status).toContain("It is over its amount.");
+	});
+});
+
+describe("another week of an envelope that was closed for a week (MR-184)", () => {
+	const WEEK_N = "2026-12-01";
+	const WEEK_N_EARLIER = "2026-11-24";
+	const closed = weekly("shopping", 9_000, { closedWeeks: [d(WEEK_N)] });
+	const spendOn = (date: string, cents: number) => spend("shopping", cents, date);
+	const snapshotWith = (entries: readonly EnvelopeEntry[]) =>
+		ledgerOf({
+			envelopes: [closed],
+			entries: entries.map((e) => entry(e.date, e.amountCents, { note: "Corner Grocer", parts: e.parts })),
+		});
+	const leftIn = (at: string, weekOf?: string): string => {
+		const view = envelopeCharges(
+			snapshotWith([spendOn("2026-12-02", 1_200), spendOn("2026-11-26", 900)]),
+			new Date(at),
+			"shopping",
+			weekOf === undefined ? undefined : d(weekOf),
+		);
+		if (view.kind !== "ready") throw new Error("not ready");
+		return view.leftText;
+	};
+
+	it("says Closed this week only in the week that holds today", () => {
+		expect(leftIn("2026-12-03T15:00:00Z")).toBe(CLOSED_WEEK_WORDS);
+		expect(leftIn("2026-12-03T15:00:00Z", WEEK_N)).toBe(CLOSED_WEEK_WORDS);
+	});
+
+	it("says Closed that week for the closed week once it is past", () => {
+		expect(CLOSED_THAT_WEEK_WORDS).toBe("Closed that week");
+		// The next week (Dec 9 is its Wednesday): the page opens on it, and the week switcher steps back to the closed one.
+		expect(leftIn("2026-12-09T15:00:00Z", WEEK_N)).toBe(CLOSED_THAT_WEEK_WORDS);
+	});
+
+	it("shows the normal figure for any other week: the closure is only for the week it names", () => {
+		expect(leftIn("2026-12-09T15:00:00Z")).toBe("$90.00 left");
+		expect(leftIn("2026-12-09T15:00:00Z", WEEK_N_EARLIER)).toBe("$81.00 left");
+		// Viewed from the closed week itself, the week before it is just a week.
+		expect(leftIn("2026-12-03T15:00:00Z", WEEK_N_EARLIER)).toBe("$81.00 left");
+	});
+
+	it("a closed week that was overspent says over, this week or past", () => {
+		const view = (at: string, weekOf?: string) => {
+			const found = envelopeCharges(
+				snapshotWith([spendOn("2026-12-02", 9_500)]),
+				new Date(at),
+				"shopping",
+				weekOf === undefined ? undefined : d(weekOf),
+			);
+			if (found.kind !== "ready") throw new Error("not ready");
+			return found.leftText;
+		};
+		expect(view("2026-12-03T15:00:00Z")).toBe("$5.00 over");
+		expect(view("2026-12-09T15:00:00Z", WEEK_N)).toBe("$5.00 over");
+	});
+});
+
+describe("a move into or out of a closed weekly envelope is refused (MR-184)", () => {
+	const move = (over: Partial<EnvelopeMove> = {}): EnvelopeMove => ({
+		periodStart: THIS_WEEK,
+		from: "groceries",
+		to: "shopping",
+		cents: 1_000,
+		by: "gomez",
+		madeOn: TODAY,
+		...over,
+	});
+	const all = [closedShopping, groceries];
+
+	it("says which envelope is closed this week, for either end", () => {
+		expect(closedMoveProblems(move(), all)).toEqual(["shopping is closed this week"]);
+		expect(closedMoveProblems(move({ from: "shopping", to: "groceries" }), all)).toEqual([
+			"shopping is closed this week",
+		]);
+		expect(closedMoveProblems(move(), [shopping, groceries])).toEqual([]);
+	});
+
+	it("names each closed one once, and only for the week the closure names", () => {
+		const both = [closedShopping, weekly("groceries", 22_500, { closedWeeks: [THIS_WEEK] })];
+		expect(closedMoveProblems(move(), both)).toEqual([
+			"groceries is closed this week",
+			"shopping is closed this week",
+		]);
+		expect(closedMoveProblems(move({ periodStart: NEXT_WEEK }), all)).toEqual([]);
+	});
+
+	it("does not take away a move made before the envelope was closed: the figures keep it", () => {
+		const earlier = move({ madeOn: d("2026-12-02") });
+		const s = envelopeSummary(closedShopping, TODAY, TODAY, [], [earlier], all);
+		expect(s).toMatchObject({ moved: 1_000, left: 10_000, closed: true });
 	});
 });

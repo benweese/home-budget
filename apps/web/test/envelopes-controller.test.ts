@@ -1,5 +1,5 @@
-import { parseIsoDate } from "@home-budget/core";
-import type { EnvelopeSaveBody } from "@home-budget/core/wire";
+import { envelopeWeek, parseIsoDate } from "@home-budget/core";
+import { WEEK_ROLLED_WORDS, type EnvelopeSaveBody } from "@home-budget/core/wire";
 import { describe, expect, it } from "vitest";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
@@ -585,13 +585,32 @@ describe("closing a weekly envelope for the week (MR-184, MR-185)", () => {
 	it("a stale or blocked answer is told in words", async () => {
 		const { ctrl, source } = await ready();
 		const shopping = shoppingOf(ctrl);
-		await source.closeEnvelopeWeek(shopping.id, { requestId: "other-0001", version: 0 });
+		await source.closeEnvelopeWeek(shopping.id, {
+			requestId: "other-0001",
+			version: 0,
+			weekStart: envelopeWeek((await source.envelopesEditorSnapshot()).today).start,
+		});
 		await ctrl.closeWeek(shopping.id);
 		expect(ctrl.notice.value?.title).toBe(W.staleDoneTitle);
 		// The list was read again, so the second press is from the new version and the week is already closed.
 		await ctrl.closeWeek(shopping.id);
 		expect(ctrl.notice.value).toMatchObject({ title: W.blockedTitle });
 		expect(ctrl.notice.value?.lines.join(" ")).toContain("already closed for this week");
+	});
+
+	it("sends the week the page showed, and says so in words when the week has rolled over since", async () => {
+		const sent: string[] = [];
+		const { ctrl } = await ready({}, (s) => ({
+			...s,
+			closeEnvelopeWeek: (id, b) => {
+				sent.push(b.weekStart);
+				return Promise.resolve({ kind: "stale", message: WEEK_ROLLED_WORDS });
+			},
+		}));
+		const shopping = shoppingOf(ctrl);
+		await ctrl.closeWeek(shopping.id);
+		expect(sent).toEqual([envelopeWeek(snapshotOf(ctrl).today).start]);
+		expect(ctrl.notice.value).toEqual({ kind: "gone", title: W.staleDoneTitle, lines: [WEEK_ROLLED_WORDS] });
 	});
 
 	it("ignores a missing envelope and a press while one is on its way", async () => {
