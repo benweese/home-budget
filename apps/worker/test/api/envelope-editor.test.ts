@@ -969,6 +969,36 @@ describe("a Member changes envelopes like the Admin (MR-132): no approval step, 
 		});
 	});
 
+	test("the Admin's archived private envelope is gone to her too, not archived: its real id says nothing", async () => {
+		await sql(
+			`INSERT INTO envelopes (id, name, tag, kind, cadence, custom_start, custom_end, custom_cents, closed_on, private, built_in, created_by, created_at)
+			 VALUES ('oldsecret', 'Old secret', 'oldsecret', 'budget', 'custom', '2026-09-01', '2026-09-30', 10000, '2026-10-02', 1, 0, 'gomez', '2026-09-01T12:00:00Z')`,
+		);
+		const saved = await post("morticia", {
+			...NEW,
+			id: "oldsecret",
+			tag: "oldsecret",
+			version: 0,
+			requestId: requestId(),
+		});
+		expect(envelopeSaveResultSchema.parse(await saved.json())).toEqual({
+			kind: "gone",
+			message: ENVELOPE_GONE_WORDS,
+		});
+		const reopen = await change("morticia", "oldsecret", "reopen", { requestId: requestId(), version: 0 });
+		expect(envelopeChangeResultSchema.parse(await reopen.json())).toEqual({
+			kind: "gone",
+			message: ENVELOPE_GONE_WORDS,
+		});
+		// The Admin still meets the archived words for it.
+		const his = await change("gomez", "oldsecret", "reopen", { requestId: requestId(), version: 0 });
+		expect(envelopeChangeResultSchema.parse(await his.json())).toEqual({
+			kind: "blocked",
+			message: ENVELOPE_ARCHIVED_WORDS,
+		});
+		expect(await count("audit_log", "record_id = 'oldsecret'")).toBe(0);
+	});
+
 	test("a tag the Admin's private envelope has is refused without saying whose, or what, it is", async () => {
 		const res = await post("morticia", { ...NEW, tag: "trains", requestId: requestId() });
 		const text = await res.text();

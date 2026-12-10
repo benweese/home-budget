@@ -97,7 +97,8 @@ function target(
 	| { readonly kind: "ok"; readonly record: EnvelopeRecord }
 	| { readonly kind: "gone" | "stale" | "blocked"; readonly message: string } {
 	const raw = state.household.envelopes.find((e) => e.id === id);
-	if (raw === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
+	// Another person's private envelope is `gone` to a Member whatever its state: its archived words would say it exists.
+	if (raw === undefined || state.privacy.hides(id)) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
 	if (isArchived(raw, clock.today)) return { kind: "blocked", message: ENVELOPE_ARCHIVED_WORDS };
 	const record = state.snapshot.envelopes.find((e) => e.id === id);
 	if (record === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
