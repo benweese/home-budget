@@ -148,10 +148,10 @@ describe("the Escrow splits across the paychecks", () => {
 	});
 });
 
-describe("a set-aside that changes in Settings", () => {
-	test("the schedule's later set-asides follow the setting, not the recurring item's own amount", async () => {
+describe("an old set-aside item once the Escrow is off", () => {
+	test("counts again at its own amount, since the split no longer covers the month", async () => {
 		await sql(
-			`INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('set_aside', '2027-01-01', '80000', 'Mortgage set-aside', ''), ('escrow', '2026-12-31', '0', 'Escrow', '')`,
+			`INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('escrow', '2026-12-31', '0', 'Escrow', '')`,
 		);
 		const res = await gomez.api.forecast.$get({ query: {} });
 		const lines = ok(res, await res.json())
@@ -159,6 +159,6 @@ describe("a set-aside that changes in Settings", () => {
 			.flatMap((day) => day.lines)
 			.filter((line) => line.kind === "recurring" && line.label === "Mortgage set-aside");
 		expect(lines.length).toBeGreaterThan(0);
-		for (const line of lines) expect(line.amountCents).toBe(-80_000);
+		for (const line of lines) expect(line.amountCents).toBe(-72_500);
 	});
 });

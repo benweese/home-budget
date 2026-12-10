@@ -116,9 +116,12 @@
 	color: var(--hb-color-text-muted);
 	font-size: 0.9rem;
 }
+/* The figure moves to the next line whole, and breaks inside only as a last resort: a line's checkbox takes 72px at 300% text,
+   so on a 320px phone a nowrap amount made the whole list wider than the screen. */
 .find-amount {
 	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 .find-amount--out {
 	color: var(--hb-color-bad);

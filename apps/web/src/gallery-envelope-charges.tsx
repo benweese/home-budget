@@ -79,7 +79,7 @@ const BASE: LedgerSnapshot = {
 	tagVocabulary: { envelopes: [], owners: [] },
 	escrow: [],
 	familyLoanOwed: [],
-	ledger: { openingCents: 900_000, entries: [], recurring: [], envelopes: [], moves: [], setAside: [] },
+	ledger: { openingCents: 900_000, entries: [], recurring: [], envelopes: [], moves: [] },
 	entryFacts: [],
 };
 

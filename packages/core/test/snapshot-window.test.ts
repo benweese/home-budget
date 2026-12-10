@@ -164,10 +164,7 @@ describe("a trimmed snapshot reads exactly like the full one", () => {
 			envelopes,
 			openingCents: 250_000,
 		});
-		return {
-			...base,
-			ledger: { ...base.ledger, setAside: [{ from: d("2026-01-01"), cents: 50_000 }] },
-		};
+		return base;
 	};
 
 	const nows = [
