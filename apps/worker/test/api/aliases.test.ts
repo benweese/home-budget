@@ -1,8 +1,9 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
-import { aliasFormCheck, parseIsoDate, tryLine, type AliasesSnapshot } from "@home-budget/core";
+import { aliasFormCheck, aliasesPage, parseIsoDate, tryLine, type AliasesSnapshot } from "@home-budget/core";
 import {
 	ALIAS_GONE_WORDS,
+	aliasNamesSchema,
 	aliasRemoveResultSchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
@@ -277,7 +278,15 @@ describe("POST /api/aliases: a new row", () => {
 		const before = await counts();
 		for (const envelopeId of ["trains", "surprise", "halloween", "nope"]) {
 			expect(
-				await (await post("gomez", { ...FORM, match: fresh(), envelopeId, requestId: requestId() })).json(),
+				await (
+					await post("gomez", {
+						...FORM,
+						match: fresh(),
+						merchant: fresh(),
+						envelopeId,
+						requestId: requestId(),
+					})
+				).json(),
 			).toEqual({
 				kind: "refused",
 				errors: { envelope: "Pick one of the envelopes in the list." },
@@ -286,7 +295,13 @@ describe("POST /api/aliases: a new row", () => {
 		}
 		expect(
 			await (
-				await post("gomez", { ...FORM, match: fresh(), owner: "wednesday", requestId: requestId() })
+				await post("gomez", {
+					...FORM,
+					match: fresh(),
+					merchant: fresh(),
+					owner: "wednesday",
+					requestId: requestId(),
+				})
 			).json(),
 		).toEqual({
 			kind: "refused",
@@ -345,6 +360,7 @@ describe("POST /api/aliases: a new row", () => {
 		const body = {
 			...FORM,
 			match: "Field Rail",
+			merchant: "Field Rail Co",
 			envelopeId: "shopping",
 			owner: "gomez",
 			cardPayment: true,
@@ -368,7 +384,13 @@ describe("POST /api/aliases: a new row", () => {
 				status: 409,
 			});
 		}
-		const bare = { ...FORM, match: "Field Rail", cardPayment: true, requestId: request };
+		const bare = {
+			...FORM,
+			match: "Field Rail",
+			merchant: "Field Rail Co",
+			cardPayment: true,
+			requestId: request,
+		};
 		expect((await post("gomez", bare)).status).toBe(409);
 		expect(await counts()).toEqual(after);
 	});
@@ -644,7 +666,7 @@ describe("a row id that is taken but isn't this request's", () => {
 			 VALUES ('alias-req-${request}', 'Taken Rail', 'Taken Rail', 0, '', '2026-12-01T00:00:00.000Z')`,
 		);
 		const before = await counts();
-		const res = await post("gomez", { ...FORM, match: fresh(), requestId: request });
+		const res = await post("gomez", { ...FORM, match: fresh(), merchant: fresh(), requestId: request });
 		expect(res.status).toBe(500);
 		expect(await counts()).toEqual(before);
 	});
@@ -745,5 +767,157 @@ describe("the writes themselves guard the row and the request (a race between tw
 		expect(await rows(`SELECT archived_at FROM aliases WHERE id = '${other}'`)).toEqual([
 			{ archived_at: null },
 		]);
+	});
+});
+
+describe("GET /api/aliases/names: what the Ledger's type-ahead suggests from (MR-201)", () => {
+	const names = async (as: Who) => {
+		const res = await call("/api/aliases/names", { as });
+		expect(res.status).toBe(200);
+		return aliasNamesSchema.parse(await res.json()).names;
+	};
+
+	test("is open to both roles; the Admin gets each Match, a Member names only", async () => {
+		const admin = await names("gomez");
+		expect(admin.find((n) => n.name === "Graveside Grocer")).toEqual({
+			name: "Graveside Grocer",
+			match: "Graveside",
+		});
+		const member = await names("morticia");
+		expect(member.map((n) => n.name)).toEqual(admin.map((n) => n.name));
+		expect(JSON.stringify(member)).not.toContain("match");
+		expect((await call("/api/aliases/names", { as: "nobody" })).status).toBe(401);
+	});
+
+	test("leaves out an archived alias, and one tied to a private envelope the viewer did not make", async () => {
+		await sql(
+			`INSERT INTO aliases (id, match, merchant, envelope_id, card_payment, notes, created_at)
+			 VALUES ('nm-private', 'Tiny Tracks', 'Tiny Tracks Hobby', 'trains', 0, '', '2026-12-01T00:00:00.000Z')`,
+		);
+		await sql(
+			`INSERT INTO aliases (id, match, merchant, card_payment, notes, created_at, archived_at)
+			 VALUES ('nm-gone', 'Old Haunt', 'Old Haunt Diner', 0, '', '2026-12-01T00:00:00.000Z', '2026-12-02T00:00:00.000Z')`,
+		);
+		// The train set is Gomez's own private envelope: he sees the alias tied to it, Morticia never does.
+		expect((await names("gomez")).map((n) => n.name)).toContain("Tiny Tracks Hobby");
+		const member = JSON.stringify(await names("morticia"));
+		expect(member).not.toContain("Tiny Tracks");
+		for (const who of ["gomez", "morticia"] as const) {
+			expect(JSON.stringify(await names(who))).not.toContain("Old Haunt");
+		}
+	});
+});
+
+describe("one alias per place (MR-200)", () => {
+	test("a new alias for a place that has one is refused with the one named, and writes nothing", async () => {
+		const before = await counts();
+		for (const merchant of ["Hemlock & Co.", "hemlock and co", " HEMLOCK  &  CO "]) {
+			const res = await post("gomez", {
+				...FORM,
+				match: fresh(),
+				merchant,
+				requestId: requestId(),
+			});
+			expect(await res.json()).toEqual({
+				kind: "refused",
+				errors: { merchant: 'There\'s already an alias called "Hemlock & Co.": use it, or merge them.' },
+				first: "merchant",
+			});
+		}
+		expect(await counts()).toEqual(before);
+	});
+
+	test("renaming a row into another row's name is refused; keeping its own name is fine", async () => {
+		const before = await counts();
+		const clash = await post("gomez", {
+			...FORM,
+			id: "alias-002",
+			match: "Graveside Fuel",
+			merchant: "graveside grocer",
+			requestId: requestId(),
+		});
+		expect(await clash.json()).toMatchObject({
+			kind: "refused",
+			errors: { merchant: 'There\'s already an alias called "Graveside Grocer": use it, or merge them.' },
+		});
+		expect(await counts()).toEqual(before);
+		const same = await post("gomez", {
+			...FORM,
+			id: "alias-002",
+			match: "Graveside Fuel",
+			merchant: "Graveside Fuel",
+			notes: "Fuel is not groceries.",
+			requestId: requestId(),
+		});
+		expect(await same.json()).toEqual({ kind: "saved", id: "alias-002" });
+	});
+
+	test("an old duplicate still loads, is flagged with the rest of its name's group, and can still be edited", async () => {
+		await sql(
+			`INSERT INTO aliases (id, match, merchant, card_payment, notes, created_at)
+			 VALUES ('dup-1', 'Dup Spot One', 'Dup Spot', 0, '', '2026-12-01T00:00:00.000Z'),
+			        ('dup-2', 'Dup Spot Two', 'dup spot', 0, '', '2026-12-01T00:00:00.000Z')`,
+		);
+		const snap = await snapshot();
+		expect(snap.aliases.filter((a) => a.merchant.toLowerCase() === "dup spot")).toHaveLength(2);
+		const page = aliasesPage(snap);
+		expect(page.rows.find((r) => r.id === "dup-1")?.sameNameIds).toEqual(["dup-1", "dup-2"]);
+		expect(page.rows.find((r) => r.id === "dup-1")?.problems).toEqual([
+			'1 other alias is also called "Dup Spot": merge them into one',
+		]);
+		const edit = await post("gomez", {
+			...FORM,
+			id: "dup-2",
+			match: "Dup Spot Two",
+			merchant: "dup spot",
+			notes: "Edited.",
+			requestId: requestId(),
+		});
+		expect(await edit.json()).toEqual({ kind: "saved", id: "dup-2" });
+	});
+});
+
+describe("one alias, several spellings (MR-200)", () => {
+	test("an edit adds a spelling to the Match, and a line with it now reads as the alias", async () => {
+		const res = await post("gomez", {
+			...FORM,
+			id: "alias-003",
+			match: "Hemlock & Co | HLMK CO",
+			merchant: "Hemlock & Co.",
+			envelopeId: "shopping",
+			notes: "",
+			requestId: requestId(),
+		});
+		expect(await res.json()).toEqual({ kind: "saved", id: "alias-003" });
+		const snap = await snapshot();
+		expect(snap.aliases.find((a) => a.id === "alias-003")?.match).toBe("Hemlock & Co | HLMK CO");
+		expect(tryLine(snap, { text: "HLMK CO 12", moneyIn: false })).toMatchObject({
+			kind: "alias",
+			aliasId: "alias-003",
+		});
+	});
+
+	test("a spelling another alias already has is refused, naming that alias", async () => {
+		const res = await post("gomez", {
+			...FORM,
+			id: "alias-001",
+			match: "Graveside | hlmk co!",
+			merchant: "Graveside Grocer",
+			envelopeId: "groceries",
+			notes: "",
+			requestId: requestId(),
+		});
+		const answer = aliasSaveResultSchema.parse(await res.json());
+		expect(answer).toMatchObject({ kind: "refused", first: "match" });
+		expect(answer.kind === "refused" ? answer.errors.match : "").toContain("Hemlock & Co | HLMK CO");
+	});
+
+	test("a Match too long for one alias is refused in words by the same check", async () => {
+		const spots = Array.from({ length: 50 }, (_, i) => `Spot ${String(i)}`).join(" | ");
+		const res = await post("gomez", { ...FORM, match: spots, merchant: fresh(), requestId: requestId() });
+		expect(await res.json()).toMatchObject({
+			kind: "refused",
+			errors: { match: "Keep the Match to 400 characters in all." },
+		});
 	});
 });

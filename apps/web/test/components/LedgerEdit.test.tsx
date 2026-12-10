@@ -38,6 +38,7 @@ const ACTIONS: LedgerActions = {
 		setEnvelope: noop,
 		setStatus: noop,
 		setPrivate: noop,
+		setRename: noop,
 		save: noop,
 		askRemove: noop,
 		keepIt: noop,
@@ -421,7 +422,7 @@ test("mistakes name every bad field, summarise them, and focus goes to the first
 	const { root, source } = await open();
 	await userEvent.click(entryButton("Lurch Hardware"));
 	await userEvent.fill(page.getByRole("textbox", { name: "Amount" }), "0");
-	await userEvent.fill(page.getByRole("textbox", { name: "What is it?" }), "");
+	await userEvent.fill(page.getByRole("combobox", { name: "What is it?" }), "");
 	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
 	await expect
 		.element(page.getByText("Nothing was saved. Fix the 2 marked fields and try again."))
@@ -572,7 +573,7 @@ test("the admin fixes a locked line's envelope and note in one Save: it stays lo
 	});
 	await userEvent.click(page.getByRole("button", { name: /^View Graveside Grocer.*\$87\.40/ }));
 	await userEvent.selectOptions(page.getByLabelText("Which envelope?"), "shopping");
-	await userEvent.fill(page.getByRole("textbox", { name: "What is it?" }), "Graveside Grocer - party");
+	await userEvent.fill(page.getByRole("combobox", { name: "What is it?" }), "Graveside Grocer - party");
 	await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
 	await expect.element(page.getByText("Saved. Graveside Grocer - party, in Shopping.")).toBeVisible();
 	expect(source.ledgerAudit()).toEqual(["Envelope or note fixed on a locked line on the Lynx Ledger."]);
@@ -599,10 +600,10 @@ test("a locked Venmo that needed a note: the note is filled in, ends 'Needs a no
 		await expect.element(entryButton("Venmo")).toBeVisible();
 	});
 	await userEvent.click(entryButton("Venmo"));
-	await userEvent.fill(page.getByRole("textbox", { name: "What is it?" }), "Venmo payment");
+	await userEvent.fill(page.getByRole("combobox", { name: "What is it?" }), "Venmo payment");
 	await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
 	await expect.element(page.getByText(/That still doesn't say what it was/)).toBeVisible();
-	await userEvent.fill(page.getByRole("textbox", { name: "What is it?" }), "Venmo - birthday cake");
+	await userEvent.fill(page.getByRole("combobox", { name: "What is it?" }), "Venmo - birthday cake");
 	await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
 	await expect
 		.element(page.getByText("Saved. Venmo - birthday cake. It no longer needs a note."))
@@ -613,7 +614,7 @@ test("a locked Venmo that needed a note: the note is filled in, ends 'Needs a no
 	expect(row?.textContent).not.toContain("Needs a note");
 	await userEvent.click(entryButton("Venmo - birthday cake"));
 	await expect
-		.element(page.getByRole("textbox", { name: "What is it?" }))
+		.element(page.getByRole("combobox", { name: "What is it?" }))
 		.toHaveValue("Venmo - birthday cake");
 	expect(root.querySelector(".ledger-edit")?.textContent).toContain(
 		"Fix the words if they are wrong. A #tag in the note has to agree with the envelope. Tags with amounts split the charge: #bfund #xmas:30.",
@@ -838,7 +839,7 @@ test("an unlocked line takes a new note and envelope, keeps the bank's amount an
 	await userEvent.click(page.getByRole("button", { name: "Unlock this line" }));
 	await userEvent.click(page.getByRole("button", { name: "Yes, unlock it" }));
 	await expect.element(page.getByRole("button", { name: "Lock it again" })).toBeVisible();
-	await userEvent.fill(page.getByRole("textbox", { name: "What is it?" }), "Graveside Grocer - party food");
+	await userEvent.fill(page.getByRole("combobox", { name: "What is it?" }), "Graveside Grocer - party food");
 	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
 	await expect.element(page.getByText(/^Saved\. Graveside Grocer - party food, −\$87\.40/)).toBeVisible();
 	// Still the bank's line, still Posted, still unlocked.

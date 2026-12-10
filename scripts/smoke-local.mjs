@@ -6,7 +6,7 @@
 // What it drives, as Morticia (phone, 390px): Check a purchase, Add it, see it in Recently added, Undo it, Add it again,
 // Move money between two envelopes, reload and see both persisted. Then as Gomez (desktop): the dashboard and
 // Partner's page with the Member's row, and the Reconcile page (local demo rows): Skip this one, Still coming, Drop this?
-// asking first, a reload, the desktop-only card on a phone, and "This page is for the admin" for Morticia. The clock is pinned (`now=`, the seed's Thursday) so every run reads the same.
+// asking first, a reload, the page on a phone (last run, Pull now, history folded), and "This page is for the admin" for Morticia. The clock is pinned (`now=`, the seed's Thursday) so every run reads the same.
 //
 // Output: screenshots and two silent .webm files (Add it -> Undo on a phone; Skip -> Still coming on the Reconcile page)
 // into SMOKE_OUT (default: a folder in the OS temp dir),
@@ -419,16 +419,27 @@ async function main() {
 		await shot(fp, "desktop-reconcile-forced-colours.png");
 		await forced.close();
 
-		// A phone: the admin gets the desktop-only card; Morticia gets "This page is for the admin".
+		// A phone: the admin gets the page (last run, Pull now, the history folded); Morticia gets "This page is for the admin".
 		const small = await browser.newContext({ viewport: { width: 390, height: 844 } });
 		const sp = await small.newPage();
 		await sp.goto(url("reconcile", "gomez"));
 		await sp.getByRole("heading", { level: 1, name: "Reconcile" }).waitFor({ timeout: 15_000 });
-		// The heading shows while the session is still being read; the card follows once the role is known.
-		const card = sp.getByText("This screen is desktop only").first();
-		await card.waitFor({ state: "visible", timeout: 10_000 }).catch(() => undefined);
-		check(await card.isVisible(), "on a phone the admin sees the desktop-only card");
-		await shot(sp, "phone-reconcile-desktop-only.png");
+		await sp
+			.getByRole("heading", { level: 2, name: "Last run" })
+			.waitFor({ state: "visible", timeout: 10_000 });
+		check(
+			await sp.getByRole("button", { name: "Pull now", exact: true }).isVisible(),
+			"on a phone the admin sees Pull now",
+		);
+		check(
+			(await sp.getByText("This screen is desktop only").count()) === 0,
+			"on a phone there is no desktop-only card",
+		);
+		check(
+			(await sp.locator("details.rec-history[open]").count()) === 0,
+			"on a phone the history starts folded",
+		);
+		await shot(sp, "phone-reconcile.png");
 		await small.close();
 		const member = await browser.newContext({ viewport: { width: 390, height: 844 } });
 		const mp = await member.newPage();

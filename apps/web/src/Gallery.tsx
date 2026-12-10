@@ -313,6 +313,7 @@ const RECON_UI: ReconcileUi = {
 	pressed: undefined,
 	confirming: undefined,
 	notice: undefined,
+	pullNotice: undefined,
 	pulling: false,
 	onPullNow: () => {},
 	stale: false,
@@ -417,7 +418,7 @@ const LOGIN_LONG: readonly DemoPerson[] = [
 	{ as: "member", id: "sample-b", name: "Wednesday", avatar: null },
 ];
 
-/** The header's page menu, with made-up pages (Reconcile is a desktop-only one: the list leaves it out below 56rem; the last two sit under "Manage"). */
+/** The header's page menu, with made-up pages (Reconcile is a desktop-only one here, only to show that look: the list leaves it out below 56rem; the last two sit under "Manage"). */
 const MENU_LINKS = [
 	{ path: "/dashboard", label: "Dashboard", current: true, desktopOnly: false },
 	{ path: "/spend", label: "Can I spend this?", current: false, desktopOnly: false },
@@ -549,6 +550,25 @@ const LEDGER_EDIT_STATES: readonly (readonly [GalleryEdit, string])[] = [
 	],
 ];
 
+/** The "What is it?" type-ahead and the offer after a rename (MR-201, MR-202). */
+const LEDGER_ALIAS_ADD_STATES: readonly (readonly [GalleryAdd, string])[] = [
+	["type-ahead", "Add a transaction: typing a name, with the browser's list of alias names under the field"],
+];
+
+const LEDGER_ALIAS_EDIT_STATES: readonly (readonly [GalleryEdit, string])[] = [
+	[
+		"rename-add",
+		"Edit transaction: the admin renamed a bank line to an alias that exists (offer to add the bank's name to it)",
+	],
+	["rename-add-ticked", "Edit transaction: the same offer, ticked"],
+	["rename-new", "Edit transaction: renamed to a new name (offer to make one alias)"],
+	[
+		"rename-blocked",
+		"Edit transaction: renamed, but the bank's words are another alias's (the offer says why not)",
+	],
+	["rename-member", "Edit transaction: a member typing a name (the list, and no offer)"],
+];
+
 /** The Reorder lines button and bars (made-up data: nothing is saved). */
 const LEDGER_REORDER_STATES: readonly (readonly [GalleryLedger, "off" | "on" | "failed", string])[] = [
 	["default", "off", "Reorder lines: off (one button above the days)"],
@@ -581,6 +601,7 @@ const LEDGER_NO_ACTIONS: LedgerActions = {
 		setEnvelope: () => {},
 		setStatus: () => {},
 		setPrivate: () => {},
+		setRename: () => {},
 		save: () => {},
 		askRemove: () => {},
 		keepIt: () => {},
@@ -1183,6 +1204,22 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 							onRetry={() => {}}
 						/>
 					</State>
+					<State title="After Pull now: the bank didn't answer">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_BASE)}
+							ui={{
+								...RECON_UI,
+								pullNotice: {
+									kind: "problem",
+									text: "The bank didn't answer, so nothing changed.",
+								},
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
 					<State title="Drop this? asking first">
 						<ReconcileView
 							state="ready"
@@ -1731,6 +1768,40 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 												/>
 											))}
 									</div>
+								</div>
+							</State>
+						);
+					})}
+					{LEDGER_ALIAS_ADD_STATES.map(([which, title]) => {
+						const { view, form, adminName } = galleryLedger("default");
+						return (
+							<State key={which} title={title}>
+								<div class="ledger">
+									<LedgerReady
+										view={view}
+										form={form}
+										adminName={adminName}
+										ui={galleryLedgerUi(galleryAddUi(which))}
+										actions={LEDGER_NO_ACTIONS}
+									/>
+								</div>
+							</State>
+						);
+					})}
+					{LEDGER_ALIAS_EDIT_STATES.map(([which, title]) => {
+						const { view, form, adminName } = galleryLedger("default");
+						const edit = galleryEdit(which);
+						return (
+							<State key={which} title={title}>
+								<div class="ledger">
+									<LedgerReady
+										view={view}
+										form={form}
+										editForm={edit.form}
+										adminName={adminName}
+										ui={galleryLedgerUi(undefined, edit)}
+										actions={LEDGER_NO_ACTIONS}
+									/>
 								</div>
 							</State>
 						);
