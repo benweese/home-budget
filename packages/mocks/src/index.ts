@@ -11,5 +11,6 @@ export * from "./envelopes.ts";
 export * from "./ledger.ts";
 export * from "./follow-today.ts";
 export * from "./cards.ts";
+export * from "./tags.ts";
 export * from "./recurring.ts";
 export * from "./movements.ts";

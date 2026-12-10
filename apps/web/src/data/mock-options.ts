@@ -7,6 +7,7 @@
 import type {
 	AliasesScenario,
 	CardsScenario,
+	TagsScenario,
 	EnvelopesScenario,
 	RecurringScenario,
 	MovementsScenario,
@@ -58,6 +59,8 @@ export interface MockOptions {
 	readonly reconcile?: MockReconcileStart;
 	/** Which table the Cards page starts with (`?cards=list|empty|problems`); none = the usual list. */
 	readonly cards?: CardsScenario;
+	/** Which list the Tags page starts with (`?tags=list|empty|problems`); none = the usual list. */
+	readonly tags?: TagsScenario;
 	/** Which table the Recurring items page starts with (`?recurring=list|empty|problems|history`); none = the usual list. */
 	readonly recurring?: RecurringScenario;
 	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off`); none = the usual rows. */
@@ -101,6 +104,8 @@ export type MockReconcileStart = (typeof MOCK_RECONCILE_STARTS)[number];
 
 /** The tables the mock Cards page can start with (`?cards=...`). */
 export const MOCK_CARDS_STARTS = ["list", "empty", "problems"] as const satisfies readonly CardsScenario[];
+/** The lists the mock Tags page can start with (`?tags=...`). */
+export const MOCK_TAGS_STARTS = ["list", "empty", "problems"] as const satisfies readonly TagsScenario[];
 /** The tables the mock Money movements page can start with (`?movements=...`). */
 export const MOCK_MOVEMENTS_STARTS = [
 	"list",
@@ -122,6 +127,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const aliases = MOCK_ALIASES_STARTS.find((s) => s === params.get("aliases"));
 	const reconcile = MOCK_RECONCILE_STARTS.find((s) => s === params.get("reconcile"));
 	const cards = MOCK_CARDS_STARTS.find((s) => s === params.get("cards"));
+	const tags = MOCK_TAGS_STARTS.find((s) => s === params.get("tags"));
 	const recurring = MOCK_RECURRING_STARTS.find((s) => s === params.get("recurring"));
 	const settings = MOCK_SETTINGS_STARTS.find((s) => s === params.get("settings"));
 	const envelopes = MOCK_ENVELOPES_STARTS.find((s) => s === params.get("envelopes"));
@@ -137,6 +143,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(aliases === undefined ? {} : { aliases }),
 		...(reconcile === undefined ? {} : { reconcile }),
 		...(cards === undefined ? {} : { cards }),
+		...(tags === undefined ? {} : { tags }),
 		...(recurring === undefined ? {} : { recurring }),
 		...(settings === undefined ? {} : { settings }),
 		...(envelopes === undefined ? {} : { envelopes }),

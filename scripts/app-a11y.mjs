@@ -1152,6 +1152,81 @@ interactions.push(
 	},
 );
 
+// Tags: the form, the archive question, the words used in notes but not on the list, and the menu.
+const TAGS = "tags?as=admin";
+const onTags =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Add a tag" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const typeTag = (name, label) => async (page) => {
+	await page.getByLabel("Name", { exact: true }).fill(name);
+	await page.getByLabel("Label", { exact: true }).fill(label);
+};
+interactions.push(
+	{
+		name: "tags: the add form open",
+		path: TAGS,
+		forced: true,
+		run: onTags(press("Add a tag"), (p) => p.getByRole("heading", { name: "New tag" }).waitFor()),
+	},
+	{
+		name: "tags: a blank form saved (every mistake on its field)",
+		path: TAGS,
+		run: onTags(press("Add a tag"), press("Save tag"), (p) =>
+			p.getByText("Enter the label people will read, like Subscription.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "tags: a saved tag",
+		path: TAGS,
+		forced: true,
+		run: onTags(press("Add a tag"), typeTag("pets", "Pets"), press("Save tag"), (p) =>
+			p.getByText("Saved #pets.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "tags: Archive asks first",
+		path: TAGS,
+		forced: true,
+		run: onTags(press("Edit #gift"), press("Archive #gift"), (p) =>
+			p.getByRole("button", { name: "Yes, archive it" }).waitFor(),
+		),
+	},
+	{
+		name: "tags: Archive then Yes, archive it",
+		path: TAGS,
+		run: onTags(press("Edit #gift"), press("Archive #gift"), press("Yes, archive it"), (p) =>
+			p.getByText("Archived #gift.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "tags: a word used in notes, added to the list",
+		path: TAGS,
+		forced: true,
+		run: onTags(press("Add to the tag list: #pumpkins"), (p) =>
+			p.getByRole("heading", { name: "New tag" }).waitFor(),
+		),
+	},
+	{
+		name: "tags: a filter that finds nothing",
+		path: TAGS,
+		run: onTags(
+			(p) => p.getByLabel("Find a tag (name, label or note)").fill("zzzz"),
+			(p) => p.getByText("No tag has those words.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "tags: the Menu lists Tags for the admin",
+		path: TAGS,
+		run: onTags(async (p) => {
+			await openManage(p);
+			await p.getByRole("link", { name: "Tags" }).first().waitFor();
+		}),
+	},
+);
+
 // Recurring items: the page opens on Upcoming; most steps first switch to All items. The form (new, and a new rule on a running item), the
 // preview, End's day box and Remove's two steps (both in the item's form, after its Edit button), the Back button, and the menu.
 const RECURRING = "recurring?as=admin";
@@ -1998,6 +2073,80 @@ const showDay = (day) => async (page) => {
 const formTitle = (title) => (page) =>
 	page.getByRole("heading", { level: 2, name: title }).waitFor({ timeout: 5_000 });
 const seeText = (text) => (page) => page.getByText(text).first().waitFor({ timeout: 5_000 });
+// Search the Ledger (/ledger/search): the matches by day, More filters open, one mistake and two, no match, and Show more.
+const SEARCH = "ledger/search?as=admin";
+const SEARCH_MEMBER = "ledger/search?as=member";
+const onSearch =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("textbox", { name: "Find in names and notes" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const findFor = (words) => (page) =>
+	page.getByRole("textbox", { name: "Find in names and notes" }).fill(words);
+const openMoreFilters = (page) => page.getByText("More filters", { exact: true }).click();
+const seeResults = (name) => (page) =>
+	page.getByRole("heading", { level: 2, name }).waitFor({ timeout: 5_000 });
+const ledgerSearches = () => [
+	{
+		name: "ledger search: the matches by day (the admin)",
+		path: SEARCH,
+		forced: true,
+		run: onSearch(findFor("gloom coffee"), press("Search"), seeResults(/^\d+ matches/)),
+	},
+	{
+		name: "ledger search: the matches by day (the member)",
+		path: SEARCH_MEMBER,
+		run: onSearch(findFor("birthday present"), press("Search"), seeResults(/^1 match,/)),
+	},
+	{
+		name: "ledger search: More filters open, every field",
+		path: SEARCH,
+		forced: true,
+		run: onSearch(
+			openMoreFilters,
+			(p) => p.getByLabel("Smallest amount").fill("5"),
+			seeText("Which way did the money go?"),
+		),
+	},
+	{
+		name: "ledger search: one mistake, on its field",
+		path: SEARCH,
+		run: onSearch(
+			openMoreFilters,
+			(p) => p.getByLabel("Smallest amount").fill("twelve"),
+			press("Search"),
+			seeText(/Enter an amount in dollars and cents/),
+		),
+	},
+	{
+		name: "ledger search: two mistakes, with the summary",
+		path: SEARCH,
+		forced: true,
+		run: onSearch(
+			openMoreFilters,
+			(p) => p.getByLabel("Smallest amount").fill("twelve"),
+			(p) => p.getByLabel("Largest amount").fill("many"),
+			press("Search"),
+			(p) => p.getByRole("group", { name: /There is a problem/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger search: no match, Clear the search",
+		path: SEARCH,
+		run: onSearch(
+			findFor("zebra"),
+			press("Search"),
+			seeResults("No matches"),
+			seeText(/No transactions match/),
+		),
+	},
+	{
+		name: "ledger search: every line, with Show more",
+		path: SEARCH,
+		run: onSearch(press("Search"), seeResults(/^\d+ matches/), press("Show more"), seeText("Showing 100 of")),
+	},
+];
 const ledgerEdits = () => [
 	{
 		name: "ledger: edit a Planned transaction",
@@ -2435,6 +2584,7 @@ interactions.push(
 			await p.getByRole("button", { name: "Try again" }).waitFor({ timeout: 5_000 });
 		},
 	},
+	...ledgerSearches(),
 );
 
 // An open Menu is a dropdown laid over the page, so it partly covers whatever sits under it, and axe's target-size
@@ -2502,6 +2652,12 @@ const result = await runA11yChecks({
 				"cards?as=admin&mock=loading",
 				"cards?as=admin&mock=error",
 				"cards",
+				"tags?as=admin",
+				"tags?as=admin&tags=empty",
+				"tags?as=admin&tags=problems",
+				"tags?as=admin&mock=loading",
+				"tags?as=admin&mock=error",
+				"tags",
 				"recurring?as=admin",
 				"recurring?as=admin&recurring=empty",
 				"recurring?as=admin&recurring=problems",
@@ -2555,6 +2711,9 @@ const result = await runA11yChecks({
 				`${LEDGER}&mock=loading`,
 				`${LEDGER}&mock=error`,
 				"ledger",
+				SEARCH,
+				SEARCH_MEMBER,
+				`${SEARCH}&mock=error`,
 				"some/unknown/page",
 			],
 	forcedPages: fullGallery
@@ -2568,6 +2727,8 @@ const result = await runA11yChecks({
 				"aliases?as=admin&aliases=problems",
 				"cards?as=admin",
 				"cards?as=admin&cards=problems",
+				"tags?as=admin",
+				"tags?as=admin&tags=problems",
 				"recurring?as=admin",
 				"recurring?as=admin&recurring=problems",
 				"envelopes?as=admin",
@@ -2594,6 +2755,7 @@ const result = await runA11yChecks({
 				`${LEDGER}&mock=red`,
 				`${LEDGER}&mock=stale`,
 				"ledger",
+				SEARCH,
 			],
 	interactions: fullGallery ? [] : interactions,
 	inlineLinks: "main p",

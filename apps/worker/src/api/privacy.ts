@@ -5,7 +5,13 @@
  * archiving a private envelope never un-hides it. Every route builds its answer through one `Privacy`.
  */
 
-import { envelopeNameFor, PRIVATE_DESCRIPTION, tagSpellings, type Envelope } from "@home-budget/core";
+import {
+	envelopeNameFor,
+	NOTE_TAG_PATTERN,
+	PRIVATE_DESCRIPTION,
+	tagSpellings,
+	type Envelope,
+} from "@home-budget/core";
 import { everyTagAlias } from "../db/settings.ts";
 import type { Viewer } from "./env.ts";
 import type { Household } from "./load.ts";
@@ -16,9 +22,7 @@ export const PRIVATE_NAME = "Private";
 /** What a hidden envelope's tag reads as in a note. */
 export const PRIVATE_TAG = "#private";
 
-// The same tag shape as core's note tags: `#name`, optionally `:amount`, not inside a word.
-// eslint-disable-next-line security/detect-unsafe-regex -- no nested repetition; runs on one short note
-const NOTE_TAG = /(^|[^\w#])#([a-z][a-z_-]*)(:[^\s#]*)?(?!\w)/gi;
+// Notes are read with core's own pattern (`NOTE_TAG_PATTERN`), never a copy: a hidden tag is masked wherever the app reads one.
 const normalizeTag = (name: string): string => name.toLowerCase().replace(/[_-]/g, "");
 const WORD = /\w/;
 
@@ -72,8 +76,10 @@ export function privacyFor(
 	);
 	const maskNote = (note: string): string => {
 		if (hidden.length === 0) return note;
-		const read = note.replace(NOTE_TAG, (whole, before: string, name: string, amount: string | undefined) =>
-			names.has(normalizeTag(name)) ? `${before}${PRIVATE_TAG}${amount ?? ""}` : whole,
+		const read = note.replace(
+			NOTE_TAG_PATTERN,
+			(whole, before: string, name: string, amount: string | undefined) =>
+				names.has(normalizeTag(name)) ? `${before}${PRIVATE_TAG}${amount ?? ""}` : whole,
 		);
 		// A tag the pattern can't read (digits, say) is still masked, by its exact text.
 		return maskLiteral(read, hiddenTags);

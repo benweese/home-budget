@@ -255,6 +255,35 @@ export const envelopeWeeklyAmounts = sqliteTable(
 	],
 );
 
+/**
+ * A weekly envelope closed for one week (MR-184): "we are not shopping this week". One row per envelope and week (the week's first
+ * day, a Tuesday); while `reopened_at` is empty the envelope holds nothing back that week. It opens again by itself the week after, so
+ * nothing ever clears a row: a reopen fills `reopened_at`, and closing the same week again clears it (the audit log keeps each press).
+ * Rows are never deleted or re-keyed.
+ */
+export const envelopeClosures = sqliteTable(
+	"envelope_closures",
+	{
+		envelopeId: text("envelope_id")
+			.notNull()
+			.references(() => envelopes.id),
+		/** The first day of the week it is closed for. */
+		weekStart: text("week_start").notNull(),
+		closedBy: text("closed_by")
+			.notNull()
+			.references(() => people.id),
+		closedAt: text("closed_at").notNull(),
+		/** When the admin took the closure back; none while it stands. */
+		reopenedAt: text("reopened_at"),
+	},
+	(t) => [
+		primaryKey({ columns: [t.envelopeId, t.weekStart] }),
+		check("envelope_closures_week_start", isoDate(t.weekStart)),
+		check("envelope_closures_closed_at", isoTimestamp(t.closedAt)),
+		check("envelope_closures_reopened_at", isoTimestamp(t.reopenedAt)),
+	],
+);
+
 /** Money moved between two envelopes within one period. Archived, never deleted. */
 export const envelopeMoves = sqliteTable(
 	"envelope_moves",
@@ -564,6 +593,33 @@ export const cards = sqliteTable(
 );
 
 /**
+ * The defined tag list (MR-190): a short list of tags the household chose on purpose. A tag is still written in a note as `#name`,
+ * so the stored form of a tag on an entry is the note; this table gives a word a label and a note, and says it is on purpose. The
+ * name is a lowercase slug, unique, and never changes (a trigger holds it); a row is archived, never deleted.
+ */
+export const tags = sqliteTable(
+	"tags",
+	{
+		id: text("id").primaryKey(),
+		name: text("name").notNull().unique(),
+		label: text("label").notNull(),
+		note: text("note").notNull().default(""),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check(
+			"tags_name",
+			sql`length(${t.name}) BETWEEN 1 AND 30 AND ${t.name} GLOB '[a-z]*' AND ${t.name} NOT GLOB '*[^a-z-]*' AND ${t.name} NOT GLOB '*--*' AND ${t.name} NOT GLOB '*-'`,
+		),
+		check("tags_label", sql`length(trim(${t.label})) BETWEEN 1 AND 40`),
+		check("tags_note", sql`length(${t.note}) <= 200`),
+		check("tags_created_at", isoTimestamp(t.createdAt)),
+		check("tags_archived_at", isoTimestamp(t.archivedAt)),
+	],
+);
+
+/**
  * The Accounts settings list: which connected bank account is checking, savings or the trust, by last 4. Also the
  * bank's last reported balances (the only balances stored; the forecast's balances are computed).
  */
@@ -776,6 +832,7 @@ export const TABLES = [
 	recurring,
 	envelopes,
 	envelopeWeeklyAmounts,
+	envelopeClosures,
 	envelopeMoves,
 	fundCorrections,
 	entries,
@@ -785,6 +842,7 @@ export const TABLES = [
 	aliases,
 	moneyMovements,
 	cards,
+	tags,
 	accounts,
 	reconcileRuns,
 	pullLog,

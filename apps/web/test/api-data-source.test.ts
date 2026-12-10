@@ -9,12 +9,14 @@ import {
 	recurringSnapshot,
 	movementsSnapshot,
 	settingsSnapshot,
+	tagsSnapshot,
 } from "@home-budget/mocks";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createApiDataSource } from "../src/data/api-data-source.ts";
 import { DataSourceError } from "../src/data/data-source.ts";
 
 const day = parseIsoDate;
+const THIS_WEEK = day("2026-12-01");
 
 // The API source against a fake `fetch`: what it sends, and how it reads what comes back (no Worker, no network).
 
@@ -526,6 +528,83 @@ describe("Find and fix", () => {
 		expect(new URLSearchParams(seen).get("direction")).toBe("out");
 		expect(new URLSearchParams(seen).has("tag")).toBe(false);
 		expect(new URLSearchParams(seen).has("from")).toBe(false);
+	});
+
+	it("a Ledger search sends only what is set, as the query string, and reads the page", async () => {
+		const answer = {
+			count: 1,
+			outCents: 4_218,
+			inCents: 0,
+			days: [
+				{
+					date: "2026-03-04",
+					dayText: "Wed, Mar 4, 2026",
+					lines: [
+						{
+							id: "led-1",
+							date: "2026-03-04",
+							name: "Cake #bfund",
+							withheld: false,
+							amountCents: -4_218,
+							status: "posted",
+							statusWord: "Posted",
+							envelope: "No envelope",
+							owner: { id: "gomez", name: "Gomez", avatar: null },
+							recurring: false,
+						},
+					],
+				},
+			],
+			shown: 1,
+			countParts: [
+				"1 match",
+				", ",
+				{ cents: 4_218, plain: true },
+				" out, ",
+				{ cents: 0, plain: true },
+				" in",
+			],
+			countText: "1 match, $42.18 out, $0.00 in",
+		};
+		let seen = "";
+		const send: typeof fetch = (input) => {
+			const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost");
+			if (url.pathname === "/api/me")
+				return Promise.resolve(json({ person: { id: "gomez", name: "Gomez" }, role: "admin" }));
+			if (url.pathname === "/api/people")
+				return Promise.resolve(json({ people: [{ id: "gomez", name: "Gomez", avatar: null }] }));
+			seen = `${url.pathname}${url.search}`;
+			return Promise.resolve(json(answer));
+		};
+		const api = await createApiDataSource({ base: "http://localhost", fetch: send });
+		const found = await api.findLedgerLines({
+			text: "cake",
+			tag: "",
+			from: day("2026-01-01"),
+			minCents: 500,
+			direction: "out",
+			envelope: "none",
+			owner: "",
+			status: "any",
+			recurring: true,
+			limit: 50,
+			cursor: "2026-03-04|led-2",
+		});
+		expect(found.countText).toBe("1 match, $42.18 out, $0.00 in");
+		expect(found.days.at(0)?.lines.at(0)?.owner).toEqual({ id: "gomez", name: "Gomez", avatar: null });
+		const url = new URL(seen, "http://localhost");
+		expect(url.pathname).toBe("/api/ledger/find");
+		const params = Object.fromEntries(url.searchParams);
+		expect(params).toEqual({
+			q: "cake",
+			from: "2026-01-01",
+			min: "500",
+			direction: "out",
+			envelope: "none",
+			recurring: "1",
+			limit: "50",
+			cursor: "2026-03-04|led-2",
+		});
 	});
 
 	it("Fix them posts the envelope, the lines with their versions and the press's request id", async () => {
@@ -1803,6 +1882,75 @@ describe("the Envelopes page", () => {
 		);
 	});
 
+	it("close and reopen for the week post to the envelope's own week routes, with the id URL-encoded", async () => {
+		const server = admin(() => json({ kind: "closed" }));
+		const source = await server.open();
+		expect(
+			await source.closeEnvelopeWeek("env/../me", {
+				requestId: "press-env-0020",
+				version: 2,
+				weekStart: THIS_WEEK,
+			}),
+		).toEqual({
+			kind: "closed",
+		});
+		const reopenServer = admin(() => json({ kind: "reopened" }));
+		const reopen = await reopenServer.open();
+		expect(
+			await reopen.reopenEnvelopeWeek("env-1", {
+				requestId: "press-env-0021",
+				version: 5,
+				weekStart: THIS_WEEK,
+			}),
+		).toEqual({
+			kind: "reopened",
+		});
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/envelopes/env%2F..%2Fme/close-week",
+				body: { requestId: "press-env-0020", version: 2, weekStart: THIS_WEEK },
+			},
+		]);
+		expect(reopenServer.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/envelopes/env-1/reopen-week",
+				body: { requestId: "press-env-0021", version: 5, weekStart: THIS_WEEK },
+			},
+		]);
+	});
+
+	it("a week close answers in words (gone, stale, blocked) or is refused when it is not what the page expects", async () => {
+		for (const answer of [
+			{ kind: "gone", message: "That envelope is already gone. The list has been read again." },
+			{ kind: "stale", message: "It changed first. The list has been read again." },
+			{ kind: "blocked", message: "It is already closed for this week. The list has been read again." },
+		]) {
+			const source = await admin(() => json(answer)).open();
+			expect(
+				await source.closeEnvelopeWeek("env-1", {
+					requestId: "press-env-0022",
+					version: 0,
+					weekStart: THIS_WEEK,
+				}),
+			).toEqual(answer);
+		}
+		const odd = await admin(() => json({ kind: "maybe" })).open();
+		await expect(
+			odd.reopenEnvelopeWeek("env-1", { requestId: "press-env-0023", version: 0, weekStart: THIS_WEEK }),
+		).rejects.toThrow("wasn't what this page expects");
+		const forbidden = await admin(() =>
+			json(
+				{ error: { code: "forbidden", message: "Only an Admin can close a weekly envelope for the week." } },
+				403,
+			),
+		).open();
+		await expect(
+			forbidden.closeEnvelopeWeek("env-1", { requestId: "press-env-0024", version: 0, weekStart: THIS_WEEK }),
+		).rejects.toMatchObject({ status: 403 });
+	});
+
 	it("a reused request id (409) reads in its words; no connection is unreachable", async () => {
 		const reused = await admin(() =>
 			json({ error: { code: "conflict", message: "That request id was already used." } }, 409),
@@ -1822,6 +1970,58 @@ describe("the Envelopes page", () => {
 		]) {
 			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
 		}
+	});
+});
+
+describe("a weekly envelope's Change amount", () => {
+	const admin = (answer: Parameters<typeof fakeServer>[0]) => fakeServer(answer, "admin");
+	const body = { requestId: "press-wk-0001", version: 3, cents: 25_000, start: "next-week" } as const;
+
+	it("sends a PUT to the envelope's weekly-amounts route, the id URL-encoded, with only the four fields", async () => {
+		const server = admin(() => json({ kind: "saved", from: "2026-12-08" }));
+		const source = await server.open();
+		expect(await source.saveWeeklyAmount("env/../me", body)).toEqual({ kind: "saved", from: "2026-12-08" });
+		expect(server.calls).toEqual([
+			{ method: "PUT", path: "/api/envelopes/env%2F..%2Fme/weekly-amounts", body },
+		]);
+	});
+
+	it("a refusal, a gone, a stale and a blocked answer are answers with the server's words, not errors", async () => {
+		const answers = [
+			{ kind: "refused", errors: { amount: "Enter an amount." }, first: "amount" },
+			{ kind: "gone", message: "That envelope is already gone. The list has been read again." },
+			{ kind: "stale", message: "It changed first. The list has been read again." },
+			{ kind: "blocked", message: "Only a weekly envelope has a weekly amount." },
+		];
+		for (const answer of answers) {
+			expect(await (await admin(() => json(answer)).open()).saveWeeklyAmount("groceries", body)).toEqual(
+				answer,
+			);
+		}
+	});
+
+	it("an odd answer is refused in words; a 403, a reused request id (409) and no connection are errors", async () => {
+		const odd = await admin(() =>
+			json({ kind: "refused", errors: { colour: "red" }, first: "amount" }),
+		).open();
+		await expect(odd.saveWeeklyAmount("groceries", body)).rejects.toThrow("wasn't what this page expects");
+		const forbidden = await admin(() =>
+			json(
+				{ error: { code: "forbidden", message: "Only an Admin can see or change weekly envelope amounts." } },
+				403,
+			),
+		).open();
+		await expect(forbidden.saveWeeklyAmount("groceries", body)).rejects.toMatchObject({ status: 403 });
+		const reused = await admin(() =>
+			json({ error: { code: "conflict", message: "That request id was already used." } }, 409),
+		).open();
+		await expect(reused.saveWeeklyAmount("groceries", body)).rejects.toMatchObject({ status: 409 });
+		const down = await admin(() => {
+			throw new TypeError("Failed to fetch");
+		}).open();
+		await expect(down.saveWeeklyAmount("groceries", body)).rejects.toMatchObject({
+			message: "Can't reach the server right now.",
+		});
 	});
 });
 
@@ -2337,5 +2537,125 @@ describe("Bob", () => {
 		expect(error).toMatchObject({ message: "Bob can't be asked right now.", status: 503, code: "bob_down" });
 		const chips: unknown = await (await failing.open()).bobChips().catch((e: unknown) => e);
 		expect(chips).toBeInstanceOf(DataSourceError);
+	});
+});
+
+describe("the Tags page and the pickers' list", () => {
+	const admin = (answer: Parameters<typeof fakeServer>[0]) => fakeServer(answer, "admin");
+	const table = tagsSnapshot("list");
+	const body = { requestId: "press-tag-0001", name: "pets", label: "Pets", note: "" } as const;
+
+	it("the pickers read GET /api/tags and nothing goes with it", async () => {
+		const list = { tags: [{ id: "tag-1", name: "bill", label: "Bill", archived: false }] };
+		const server = fakeServer(() => json(list));
+		const read = await (await server.open()).definedTags();
+		expect(read).toEqual(list);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/tags", body: undefined }]);
+		// A row that carries the admin's note is not a picker row, and is refused rather than passed on.
+		const withNote = { tags: [{ ...list.tags[0], note: "For the admin" }] };
+		const refused: unknown = await (
+			await fakeServer(() => json(withNote)).open()
+		)
+			.definedTags()
+			.catch((e: unknown) => e);
+		expect(refused).toBeInstanceOf(DataSourceError);
+		expect(String(refused)).not.toContain("For the admin");
+	});
+
+	it("the page reads GET /api/tags/snapshot, and an answer that isn't a tag snapshot is refused in words, quoting nothing", async () => {
+		const server = admin(() => json(table));
+		expect(await (await server.open()).tagsSnapshot()).toEqual(table);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/tags/snapshot", body: undefined }]);
+		for (const odd of [{ tags: "none", secret: "do-not-quote" }, [], "text"]) {
+			const source = await admin(() => json(odd)).open();
+			const error: unknown = await source.tagsSnapshot().catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(DataSourceError);
+			expect(String(error)).toContain("wasn't what this page expects");
+			expect(String(error)).not.toContain("do-not-quote");
+		}
+	});
+
+	it("a save posts exactly the row's fields and the press's request id, and nothing stray rides along", async () => {
+		const server = admin(() => json({ kind: "saved", id: "tag-9", change: "created" }));
+		const source = await server.open();
+		const withStray = { ...body, stray: "x" };
+		expect(await source.saveTag(withStray)).toEqual({ kind: "saved", id: "tag-9", change: "created" });
+		await source.saveTag({ ...body, id: "tag-9", basis: "what it was", note: "For the pets" });
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/tags",
+				body: { requestId: "press-tag-0001", name: "pets", label: "Pets", note: "" },
+			},
+			{
+				method: "POST",
+				path: "/api/tags",
+				body: {
+					requestId: "press-tag-0001",
+					id: "tag-9",
+					basis: "what it was",
+					name: "pets",
+					label: "Pets",
+					note: "For the pets",
+				},
+			},
+		]);
+	});
+
+	it("an archive posts the request id, basis and choice to the row's own route, with the id URL-encoded", async () => {
+		const server = admin(() => json({ kind: "archived", archived: true, same: false }));
+		const source = await server.open();
+		expect(
+			await source.archiveTag("tag/../me", { requestId: "press-tag-0002", basis: "b", archived: true }),
+		).toEqual({ kind: "archived", archived: true, same: false });
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/tags/tag%2F..%2Fme/archive",
+				body: { requestId: "press-tag-0002", basis: "b", archived: true },
+			},
+		]);
+	});
+
+	it("a refusal, a changed row and a gone row are answers with the server's words, not errors", async () => {
+		const refused = { kind: "refused", errors: { name: "Use letters and digits." }, first: "name" };
+		expect(await (await admin(() => json(refused)).open()).saveTag(body)).toEqual(refused);
+		const stale = { kind: "stale", message: "That tag changed since you opened it." };
+		const gone = { kind: "gone", message: "That tag is already gone." };
+		for (const answer of [stale, gone]) {
+			const source = await admin(() => json(answer)).open();
+			expect(await source.saveTag({ ...body, id: "tag-9", basis: "b" })).toEqual(answer);
+			expect(
+				await source.archiveTag("tag-9", { requestId: "press-tag-0003", basis: "b", archived: false }),
+			).toEqual(answer);
+		}
+	});
+
+	it("an odd answer (an unknown field name, an unknown kind) is refused in words", async () => {
+		for (const odd of [
+			{ kind: "refused", errors: { colour: "red" }, first: "name" },
+			{ kind: "refused", errors: {}, first: "colour" },
+			{ kind: "maybe" },
+		]) {
+			const source = await admin(() => json(odd)).open();
+			await expect(source.saveTag(body)).rejects.toThrow("wasn't what this page expects");
+			await expect(
+				source.archiveTag("tag-1", { requestId: "press-tag-0004", basis: "b", archived: true }),
+			).rejects.toThrow("wasn't what this page expects");
+		}
+	});
+
+	it("a server that can't be reached says so, whichever call", async () => {
+		const down = await fakeServer(() => {
+			throw new TypeError("network");
+		}, "admin").open();
+		for (const call of [
+			() => down.definedTags(),
+			() => down.tagsSnapshot(),
+			() => down.saveTag(body),
+			() => down.archiveTag("tag-1", { requestId: "press-tag-0005", basis: "b", archived: true }),
+		]) {
+			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
+		}
 	});
 });

@@ -187,6 +187,7 @@ const envelope: z.ZodType<Envelope> = z.object({
 	private: z.boolean(),
 	createdBy: id,
 	builtIn: z.boolean(),
+	closedWeeks: opt(z.array(isoDateSchema)),
 	corrections: opt(z.array(fundCorrection)),
 });
 
@@ -527,7 +528,7 @@ const declinedPull: z.ZodType<DeclinedPull> = z.object({
 const envelopeOutcome: z.ZodType<EnvelopeOutcome> = z.object({
 	envelopeId: id,
 	name: text,
-	status: z.enum(["ok", "over", "log", "unset"]),
+	status: z.enum(["ok", "over", "log", "unset", "closed"]),
 	when: z.enum(["past", "this", "future"]),
 	periodStart: isoDateSchema,
 	leftCents: opt(centsSchema),
@@ -915,11 +916,14 @@ export const ledgerReorderAnswerSchema: z.ZodType<LedgerReorderAnswer> = z.union
 export * from "./simplefin-wire.ts";
 export * from "./aliases-wire.ts";
 export * from "./cards-wire.ts";
+export * from "./tags-wire.ts";
 export * from "./recurring-wire.ts";
 export * from "./settings-wire.ts";
 export * from "./envelopes-wire.ts";
+export * from "./weekly-amount-wire.ts";
 export * from "./movements-wire.ts";
 export * from "./pull-now-wire.ts";
 export * from "./account-wire.ts";
 export * from "./ledger-search-wire.ts";
+export * from "./ledger-find-wire.ts";
 export * from "./bob/wire.ts";

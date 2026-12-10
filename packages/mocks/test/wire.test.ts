@@ -27,6 +27,13 @@ import {
 	cardSaveBodySchema,
 	cardSaveResultSchema,
 	cardsSnapshotSchema,
+	definedTagsListSchema,
+	pickerTagOf,
+	tagArchiveBodySchema,
+	tagArchiveResultSchema,
+	tagSaveBodySchema,
+	tagSaveResultSchema,
+	tagsSnapshotSchema,
 	recurringEndBodySchema,
 	recurringEndResultSchema,
 	recurringRemoveBodySchema,
@@ -72,6 +79,7 @@ import {
 import {
 	aliasesSnapshot,
 	cardsSnapshot,
+	tagsSnapshot,
 	recurringSnapshot,
 	envelopesSnapshot,
 	movementsSnapshot,
@@ -602,6 +610,65 @@ describe("the Aliases page on the wire", () => {
 		expect(aliasRemoveResultSchema.safeParse({ kind: "removed" }).success).toBe(true);
 		expect(aliasRemoveResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
 		expect(aliasRemoveResultSchema.safeParse({ kind: "saved" }).success).toBe(false);
+	});
+});
+
+describe("the Tags page on the wire", () => {
+	it("every state of the snapshot survives JSON unchanged, and the pickers' list is the same rows", () => {
+		for (const scenario of ["list", "empty", "problems"] as const) {
+			const snapshot = tagsSnapshot(scenario);
+			expect(tagsSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+			expect(definedTagsListSchema.parse(overTheWire({ tags: snapshot.tags.map(pickerTagOf) }))).toEqual({
+				tags: snapshot.tags.map(pickerTagOf),
+			});
+			// A row that still carries the admin's note is refused: the picker's shape has no room for it.
+			expect(definedTagsListSchema.safeParse(overTheWire({ tags: snapshot.tags })).success).toBe(
+				snapshot.tags.length === 0,
+			);
+		}
+	});
+
+	it("refuses a snapshot with a word kind that doesn't exist or a count of zero", () => {
+		const good = plainObject(overTheWire(tagsSnapshot()));
+		expect(tagsSnapshotSchema.safeParse(good).success).toBe(true);
+		expect(tagsSnapshotSchema.safeParse({ ...good, words: [{ tag: "x", kind: "mystery" }] }).success).toBe(
+			false,
+		);
+		expect(tagsSnapshotSchema.safeParse({ ...good, unlisted: [{ name: "x", count: 0 }] }).success).toBe(
+			false,
+		);
+		expect(tagsSnapshotSchema.safeParse({ ...good, tags: [{ id: "t", name: "x" }] }).success).toBe(false);
+	});
+
+	it("takes a save and an archive with the press's id and nothing extra", () => {
+		const save = { requestId: "r1", name: "pets", label: "Pets", note: "" };
+		expect(tagSaveBodySchema.safeParse(save).success).toBe(true);
+		expect(tagSaveBodySchema.safeParse({ ...save, id: "tag-1", basis: "b" }).success).toBe(true);
+		expect(tagSaveBodySchema.safeParse({ ...save, extra: 1 }).success).toBe(false);
+		expect(tagSaveBodySchema.safeParse({ ...save, requestId: "" }).success).toBe(false);
+		const archive = { requestId: "r2", basis: "b", archived: true };
+		expect(tagArchiveBodySchema.safeParse(archive).success).toBe(true);
+		expect(tagArchiveBodySchema.safeParse({ ...archive, archived: "yes" }).success).toBe(false);
+		expect(tagArchiveBodySchema.safeParse({ ...archive, extra: 1 }).success).toBe(false);
+	});
+
+	it("reads each answer a save or an archive can give, and nothing else", () => {
+		for (const answer of [
+			{ kind: "saved", id: "tag-1", change: "created" },
+			{ kind: "refused", errors: { name: "Words." }, first: "name" },
+			{ kind: "stale", message: "Changed." },
+			{ kind: "gone", message: "Gone." },
+		]) {
+			expect(tagSaveResultSchema.safeParse(answer).success).toBe(true);
+		}
+		expect(tagSaveResultSchema.safeParse({ kind: "saved", id: "t", change: "deleted" }).success).toBe(false);
+		expect(
+			tagSaveResultSchema.safeParse({ kind: "refused", errors: { colour: "x" }, first: "name" }).success,
+		).toBe(false);
+		expect(tagArchiveResultSchema.safeParse({ kind: "archived", archived: false, same: true }).success).toBe(
+			true,
+		);
+		expect(tagArchiveResultSchema.safeParse({ kind: "saved" }).success).toBe(false);
 	});
 });
 

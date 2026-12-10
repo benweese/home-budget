@@ -28,11 +28,14 @@ import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { accountStates } from "./gallery-account.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
 import { findStates } from "./gallery-find.tsx";
+import { searchStates } from "./gallery-search.tsx";
 import { cardsStates } from "./gallery-cards.tsx";
+import { tagsStates } from "./gallery-tags.tsx";
 import { recurringStates } from "./gallery-recurring.tsx";
 import { envelopeChargesStates } from "./gallery-envelope-charges.tsx";
 import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
+import { weeklyAmountStates } from "./gallery-weekly-amount.tsx";
 import { AccountMenu } from "./components/AccountMenu.tsx";
 import { bobStates } from "./gallery-bob.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
@@ -449,6 +452,7 @@ const MENU_LINKS = [
 	{ path: "/reconcile", label: "Reconcile", current: false, desktopOnly: true },
 	{ path: "/aliases", label: "Aliases", current: false, desktopOnly: false, group: "Manage" },
 	{ path: "/cards", label: "Cards", current: false, desktopOnly: false, group: "Manage" },
+	{ path: "/tags", label: "Tags", current: false, desktopOnly: false, group: "Manage" },
 ] as const;
 
 /** Who the avatar menus are shown for: a person with a built-in avatar (the admin) and one with initials (a member). */
@@ -668,6 +672,30 @@ const ENVELOPE_STATES: readonly {
 	{ which: "week", title: "From 60rem: no toggle, the cards always shown", narrow: false, startOpen: false },
 	{ which: "over", title: "Phone, collapsed, an envelope over its week", narrow: true, startOpen: false },
 	{ which: "over", title: "Phone, open, an envelope over its week", narrow: true, startOpen: true },
+	{
+		which: "closed",
+		title: "Phone, open, two weekly envelopes closed for the week",
+		narrow: true,
+		startOpen: true,
+	},
+	{
+		which: "closed",
+		title: "Phone, collapsed, two weekly envelopes closed (the Open total leaves them out)",
+		narrow: true,
+		startOpen: false,
+	},
+	{
+		which: "closed",
+		title: "From 60rem: closed for the week, the cards always shown",
+		narrow: false,
+		startOpen: false,
+	},
+	{
+		which: "closed-over",
+		title: "Phone, open, an envelope over its week and closed for it",
+		narrow: true,
+		startOpen: true,
+	},
 	{
 		which: "no-amount",
 		title: "Phone, open, a weekly envelope with no amount",
@@ -953,7 +981,7 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						<SiteNav links={MENU_LINKS} label="Switch page, closed example" forceMenu />
 					</State>
 					<State title="Menu, open: the current page marked">
-						<div class="gallery-menu-room">
+						<div class="gallery-menu-room gallery-menu-room--page-list">
 							<SiteNav links={MENU_LINKS} label="Switch page, open example" startOpen forceMenu />
 						</div>
 					</State>
@@ -1486,6 +1514,22 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				</section>
 			)}
 
+			{shown("g-search") && (
+				<section class="gallery-section" aria-labelledby="g-search">
+					<h2 id="g-search">Search the Ledger states</h2>
+					<p>
+						The Ledger's Search page: nothing searched yet, searching, a call that failed, the matches by day,
+						more to show, loading more, a failed load of more, no match, no transactions at all, More filters
+						with every field filled in, one mistake and two (with the summary).
+					</p>
+					{searchStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
 			{shown("g-aliases") && (
 				<section class="gallery-section" aria-labelledby="g-aliases">
 					<h2 id="g-aliases">Aliases page states</h2>
@@ -1517,6 +1561,26 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						and an error.
 					</p>
 					{cardsStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-tags") && (
+				<section class="gallery-section" aria-labelledby="g-tags">
+					<h2 id="g-tags">Tags page states</h2>
+					<p>
+						The list as compact rows and as a table (with words from notes to add, rows that need fixing,
+						archived tags shown, a filter, Show with nothing to show, none shown, every tag archived and none
+						at all), the add and change form (nothing typed, every field wrong, a word that already means
+						something, ready, from a word in notes, the name fixed, beside the table), a save on its way,
+						after saving, a refusal, Archive asking first, an archived tag with Restore, after archiving and
+						restoring, a tag that changed, a call that failed, a list that may be out of date, loading and an
+						error.
+					</p>
+					{tagsStates().map(([title, node]) => (
 						<State key={title} title={title}>
 							{node}
 						</State>
@@ -1579,6 +1643,24 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						loading and an error.
 					</p>
 					{envelopeEditorStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-weekly-amount") && (
+				<section class="gallery-section" aria-labelledby="g-weekly-amount">
+					<h2 id="g-weekly-amount">Weekly amount states</h2>
+					<p>
+						The weekly envelopes with a Change amount button for the admin (a change waiting for a later week
+						named in words), the same as a table, a Member's view with no buttons, the form (nothing typed, a
+						change waiting, the amount wrong, every field wrong, an amount under what is spent, beside the
+						table), a save on its way, after saving, a refusal, an envelope that changed first and a call that
+						failed.
+					</p>
+					{weeklyAmountStates().map(([title, node]) => (
 						<State key={title} title={title}>
 							{node}
 						</State>
