@@ -150,6 +150,16 @@ import {
 	owedTitle,
 	partsText,
 	signedMoney,
+	resolveNoteTags,
+	tagFormCheck,
+	tagNameProblem,
+	tagUsage,
+	takenWordProblem,
+	tagArchiveCheck,
+	tagBasis,
+	tagBlankForm,
+	tagSaveCheck,
+	unlistedNoteTags,
 } from "@home-budget/core";
 import {
 	accounts,
@@ -167,6 +177,9 @@ import {
 	aliasRecords,
 	aliasesSnapshot,
 	cardsSnapshot,
+	definedTagRecords,
+	tagWords,
+	tagsSnapshot,
 	recurringSnapshot,
 	ALIAS_APPLY_TODAY,
 	settingsSnapshot,
@@ -3071,6 +3084,132 @@ describe("Fund envelopes and archiving (MR-135, MR-136)", () => {
 		expect(reopenCheck(science, demoToday)).toEqual({ ok: true });
 		expect(reopenCheck(science, d("2026-12-08"))).toEqual({ ok: false, message: ARCHIVED_WORDS });
 	});
+});
+
+describe("tags (MR-190 to MR-193)", () => {
+	const defined = definedTagRecords();
+	const words = tagWords();
+
+	rule("MR-190", "a word that already means something can't be a tag, and a name never changes", () => {
+		for (const name of ["groceries", "none", "gomez"]) {
+			expect(takenWordProblem(name, words)).toMatch(/^#(none|groceries|gomez) /);
+		}
+		expect(takenWordProblem("groceries", words)).toBe(
+			"#groceries is already an envelope's tag, and that meaning stays. Pick another word.",
+		);
+		expect(takenWordProblem("gomez", words)).toContain("a person's tag");
+		expect(takenWordProblem("pets", words)).toBeUndefined();
+		const snapshot = tagsSnapshot();
+		const bill = snapshot.tags.find((t) => t.name === "bill");
+		if (bill === undefined) throw new Error("no bill tag");
+		const form = { name: "", label: "Bills", note: "" };
+		const twin = tagFormCheck(snapshot, { ...form, name: "Bill" });
+		expect(twin).toMatchObject({ ok: false, first: "name" });
+		expect(tagFormCheck(snapshot, { ...form, name: "groceries" })).toMatchObject({
+			ok: false,
+			first: "name",
+		});
+		expect(tagFormCheck(snapshot, { ...form, name: "pets", label: "Pets" })).toMatchObject({ ok: true });
+		expect(tagNameProblem("eating-")).toBeDefined();
+		expect(tagNameProblem("eating-out")).toBeUndefined();
+		// A saved tag's name can't be typed over.
+		const rename = tagFormCheck(snapshot, {
+			id: bill.id,
+			name: "invoice",
+			label: bill.label,
+			note: bill.note,
+		});
+		expect(rename).toMatchObject({ ok: false, first: "name" });
+		// Archived tags still read as defined.
+		const archived = resolveNoteTags("Crypt #old-crypt-fees", defined, words);
+		expect(archived.map((t) => [t.name, t.kind])).toEqual([["old-crypt-fees", "defined"]]);
+	});
+
+	rule(
+		"MR-191",
+		"a note's words are sorted, the envelope's meaning wins, and unknown words are listed",
+		() => {
+			const read = resolveNoteTags("Hemlock & Co. #groceries:30 #shopping #gift #bill", defined, words);
+			expect(read.map((t) => [t.name, t.kind])).toEqual([
+				["groceries", "envelope"],
+				["shopping", "envelope"],
+				["gift", "defined"],
+				["bill", "defined"],
+			]);
+			expect(read.at(0)?.text).toBe("#groceries:30");
+			// A word is read once, in the order typed; a label matches with case, `_` and `-` ignored.
+			expect(resolveNoteTags("#Gift #gift", defined, words)).toHaveLength(1);
+			const labelled = [
+				...defined,
+				{ id: "tag-7", name: "dining", label: "Eating out", note: "", archived: false },
+			];
+			expect(resolveNoteTags("#Eating_Out", labelled, []).map((t) => t.kind)).toEqual(["defined"]);
+			expect(resolveNoteTags("#gomez #none #tax2026", defined, words).map((t) => t.kind)).toEqual([
+				"owner",
+				"none",
+				"unknown",
+			]);
+			expect(
+				unlistedNoteTags(["Corner Grocer #pumpkins #Pumpkins", "Fence #pumpkins #gift"], defined, words),
+			).toEqual([{ name: "pumpkins", count: 2 }]);
+		},
+	);
+
+	rule("MR-192", "usage counts an entry under every tag it carries, out and in apart", () => {
+		const usage = tagUsage(
+			[
+				{ date: d("2026-12-01"), amountCents: -1_200, note: "Power #bill" },
+				{ date: d("2026-12-02"), amountCents: -3_000, note: "Bday #bill #gift" },
+				{ date: d("2026-12-03"), amountCents: 500, note: "Return #gift" },
+				{ date: d("2026-12-04"), amountCents: -900, note: "Corner Grocer #groceries" },
+				{ date: d("2026-12-09"), amountCents: -700, note: "Later #bill" },
+			],
+			defined,
+			{ from: d("2026-12-01"), to: d("2026-12-07") },
+			words,
+		);
+		expect(usage.rows.map((r) => [r.name, r.count, r.outCents, r.inCents])).toEqual([
+			["bill", 2, 4_200, 0],
+			["gift", 2, 3_000, 500],
+		]);
+		expect(usage.untaggedCount).toBe(1);
+		expect(usage.unlisted).toEqual([]);
+	});
+
+	rule(
+		"MR-193",
+		"the Tags page's checks: a changed row is stale, a gone row is gone, a twin label is refused",
+		() => {
+			const snapshot = tagsSnapshot();
+			const gift = snapshot.tags.find((t) => t.name === "gift");
+			if (gift === undefined) throw new Error("no gift tag");
+			const edit = { id: gift.id, basis: tagBasis(gift), name: "gift", label: "Gifts", note: "" };
+			expect(tagSaveCheck(snapshot, edit)).toMatchObject({ ok: true, plan: { kind: "edit" } });
+			expect(tagSaveCheck(snapshot, { ...edit, basis: "an older version" })).toMatchObject({
+				ok: false,
+				kind: "stale",
+			});
+			expect(tagSaveCheck(snapshot, { ...edit, id: "tag-nobody" })).toMatchObject({
+				ok: false,
+				kind: "gone",
+			});
+			expect(tagSaveCheck(snapshot, { ...edit, label: "Bill" })).toMatchObject({
+				ok: false,
+				kind: "refused",
+				first: "label",
+			});
+			expect(tagFormCheck(snapshot, tagBlankForm())).toMatchObject({ ok: false });
+			expect(tagArchiveCheck(snapshot, { id: gift.id, basis: tagBasis(gift), archived: true })).toMatchObject(
+				{
+					ok: true,
+					same: false,
+				},
+			);
+			expect(unlistedNoteTags(["x #pumpkins"], snapshot.tags, snapshot.words)).toEqual([
+				{ name: "pumpkins", count: 1 },
+			]);
+		},
+	);
 });
 
 describe("showing money (MR-160)", () => {

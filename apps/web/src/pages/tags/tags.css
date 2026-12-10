@@ -1,0 +1,197 @@
+/* The Tags page (admin): the words notes use that aren't on the list first, then the list. One column in reading order on a phone,
+   where an open form takes the whole screen in place of the list; from 56rem the list is a table and the form sits beside it or under it
+   (the shared list kit, components/list-kit.css, draws the table, the compact rows, the toolbar and the panel).
+   Colours, sizes and spacing come from the tokens; no animation; no inline styles (the CSP). */
+
+.tg {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.tg > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.tg-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	width: 100%;
+	max-width: 80rem;
+}
+.tg-body > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.tg-intro,
+.tg-muted {
+	color: var(--hb-color-text-muted);
+}
+.tg-muted {
+	margin: 0;
+}
+
+/* The unknown words, the intro and the list. Hidden (not removed) while a phone's form covers it, so Find keeps what was typed. */
+.tg-main {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+}
+.tg-main[hidden] {
+	display: none;
+}
+.tg-main > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+/* A rule above and below, not a box: at the largest text the box's side padding left a few words per line (the a11y check's five-character rule). */
+.tg-cover {
+	min-width: 0;
+	padding-inline: 0;
+	border-inline: 0;
+	border-radius: 0;
+}
+
+/* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
+.tg-notice-box:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+/* Focus lands here after a press, by script: it shows a ring too (:focus, not only :focus-visible), so it is never lost. */
+.tg-notice-box:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.tg-working {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}
+
+/* The cards */
+.tg-list-card,
+.tg-unlisted {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+}
+.tg-list-card > *,
+.tg-unlisted > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
+.tg-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+
+/* Words the notes use that aren't on the list: each is one line with its one button (the button wraps under the words at large text). */
+.tg-unlisted-list {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.tg-unlisted-list > li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--hb-space-2) var(--hb-space-3);
+	min-width: 0;
+	padding-block: var(--hb-space-2);
+	border-top: 1px solid var(--hb-color-border);
+}
+.tg-unlisted-words {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+/* Table cells and compact rows (the kit draws the frame) */
+.tg-tag {
+	display: inline-block;
+	overflow-wrap: anywhere;
+}
+.tg-status {
+	display: block;
+}
+.tg-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1) var(--hb-space-2);
+	margin-top: var(--hb-space-1);
+}
+.tg-problems {
+	margin: var(--hb-space-1) 0 0;
+	padding-inline-start: var(--hb-space-4);
+	font-weight: 400;
+}
+.tg-confirm {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+	/* A rule above, not a bar beside: at the largest text a bar and its padding leave the words too narrow a column. */
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+}
+.tg-confirm > * {
+	margin: 0;
+}
+
+/* The form, and Archive under it: one column (in the page on a phone, in the panel from 56rem). */
+.tg-editor {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	min-width: 0;
+}
+.tg-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	justify-items: start;
+	min-width: 0;
+}
+.tg-form > * {
+	margin: 0;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.tg-form > div[data-tg-focus],
+.tg-form > .hb-error-summary,
+.tg-form .hb-field {
+	width: 100%;
+}
+/* Archive and Restore, under the form (they are not part of Save). A rule above, like the question they open. */
+.tg-more {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+	min-width: 0;
+	padding-top: var(--hb-space-3);
+	border-top: 2px solid var(--hb-color-border);
+}
+.tg-more > * {
+	margin: 0;
+	min-width: 0;
+	max-width: 100%;
+}
+.tg-more .tg-confirm {
+	width: 100%;
+}

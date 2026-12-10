@@ -42,12 +42,15 @@ export interface NoteTags {
 	readonly lookAlikes: LookAlikeTag[];
 }
 
-/** A `#tag`, optionally `:amount`, not inside a word. Tags start with a letter and may hold `_` and `-`. */
+/** A `#tag`, optionally `:amount`, not inside a word. Tags start with a letter and may hold digits, `_` and `-`. */
 // eslint-disable-next-line security/detect-unsafe-regex -- no nested repetition; runs on one short note
-const TAG = /(^|[^\w#])#([a-z][a-z_-]*)(:[^\s#]*)?(?!\w)/gi;
+const TAG = /(^|[^\w#])#([a-z][a-z0-9_-]*)(:[^\s#]*)?(?!\w)/gi;
 
 /** A tag name for comparing: lower case, without `_` or `-` (so `#eating-out` = `#eatingout`). */
 const normalize = (name: string): string => name.toLowerCase().replace(/[_-]/g, "");
+
+/** The key two spellings of one tag share (`eating-out`, `Eating_Out` and `eatingout` are one): what the defined tag list compares too. */
+export const tagKey = normalize;
 
 /** Every `#tag` in a note, in order: its name (as typed), the amount part after `:` (or ""), and its text. */
 export function noteTags(note: string): { name: string; part: string; text: string }[] {

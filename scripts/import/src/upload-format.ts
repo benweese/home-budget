@@ -40,6 +40,8 @@ export const UPLOAD_TABLES: readonly UploadTable[] = [
 	{ name: "aliases", activeOnly: true },
 	{ name: "money_movements", activeOnly: true },
 	{ name: "cards", activeOnly: true },
+	// The defined tag list (MR-190): every row goes up, an archived one too (old notes still read it as defined).
+	{ name: "tags" },
 	{ name: "accounts", activeOnly: true },
 ];
 

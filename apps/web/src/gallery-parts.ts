@@ -33,6 +33,7 @@ export const GALLERY_PARTS = {
 	values: { title: "Settings editor", sections: ["g-values"] },
 	aliases: { title: "Aliases", sections: ["g-aliases"] },
 	cards: { title: "Cards", sections: ["g-cards"] },
+	tags: { title: "Tags", sections: ["g-tags"] },
 	recurring: { title: "Recurring items", sections: ["g-recurring"] },
 	envelopes: { title: "Envelopes", sections: ["g-envelopes-page", "g-envelope-charges"] },
 	movements: { title: "Money movements", sections: ["g-movements"] },

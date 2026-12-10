@@ -15,6 +15,7 @@ import {
 	auditLines,
 	bankLineWords,
 	cards as mockCards,
+	definedTagRecords,
 	entryRecords,
 	envelopes as mockEnvelopes,
 	jobHealth as mockJobHealth,
@@ -40,6 +41,7 @@ import {
 	moveRow,
 	recurringRow,
 	rollStateRow,
+	tagRow,
 	type RecurringItem,
 	type StoredEntry,
 } from "./map.ts";
@@ -62,6 +64,7 @@ export interface SeedRows {
 	readonly aliases: Insert<typeof t.aliases>[];
 	readonly moneyMovements: Insert<typeof t.moneyMovements>[];
 	readonly cards: Insert<typeof t.cards>[];
+	readonly tags: Insert<typeof t.tags>[];
 	readonly accounts: Insert<typeof t.accounts>[];
 	readonly reconcileRuns: Insert<typeof t.reconcileRuns>[];
 	readonly pullLog: Insert<typeof t.pullLog>[];
@@ -190,6 +193,7 @@ export function addamsSeedRows(): SeedRows {
 		aliases: mockAliases.map((a, i) => aliasRow(a, `alias-${pad(i + 1)}`, SEEDED_AT)),
 		moneyMovements: movementRows.map((m, i) => movementRow(m, `movement-${pad(i + 1)}`, SEEDED_AT)),
 		cards: mockCards.map((c, i) => cardRow(c, `card-${pad(i + 1)}`, SEEDED_AT)),
+		tags: definedTagRecords().map((tag) => tagRow(tag, SEEDED_AT)),
 		accounts: mockAccounts.map((a) => {
 			const balance = accountBalances[a.role];
 			return {
@@ -286,6 +290,7 @@ export function seedTables(rows: SeedRows = addamsSeedRows()): SeedTable[] {
 		seedTable(t.aliases, rows.aliases),
 		seedTable(t.moneyMovements, rows.moneyMovements),
 		seedTable(t.cards, rows.cards),
+		seedTable(t.tags, rows.tags),
 		seedTable(t.accounts, rows.accounts),
 		seedTable(t.reconcileRuns, rows.reconcileRuns),
 		seedTable(t.pullLog, rows.pullLog),

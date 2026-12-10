@@ -302,7 +302,7 @@ test("the header's page menu, avatar menu and demo login have their states", asy
 	expect(states.at(2)?.querySelectorAll("nav > ul > li > a").length).toBeGreaterThan(1);
 	expect(
 		[...(states.at(3)?.querySelectorAll(".site-menubar-group-list a") ?? [])].map((a) => a.textContent),
-	).toEqual(["Aliases", "Cards"]);
+	).toEqual(["Aliases", "Cards", "Tags"]);
 	// The extra menus have their own landmark names, so the page's real navigations stay unique.
 	const names = [...root.querySelectorAll("nav[aria-label]")].map((n) => n.getAttribute("aria-label"));
 	expect(new Set(names).size).toBe(names.length);

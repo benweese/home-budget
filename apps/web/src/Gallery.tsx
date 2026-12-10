@@ -29,6 +29,7 @@ import { accountStates } from "./gallery-account.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
 import { findStates } from "./gallery-find.tsx";
 import { cardsStates } from "./gallery-cards.tsx";
+import { tagsStates } from "./gallery-tags.tsx";
 import { recurringStates } from "./gallery-recurring.tsx";
 import { envelopeChargesStates } from "./gallery-envelope-charges.tsx";
 import { valuesStates } from "./gallery-values.tsx";
@@ -421,6 +422,7 @@ const MENU_LINKS = [
 	{ path: "/reconcile", label: "Reconcile", current: false, desktopOnly: true },
 	{ path: "/aliases", label: "Aliases", current: false, desktopOnly: false, group: "Manage" },
 	{ path: "/cards", label: "Cards", current: false, desktopOnly: false, group: "Manage" },
+	{ path: "/tags", label: "Tags", current: false, desktopOnly: false, group: "Manage" },
 ] as const;
 
 /** Who the avatar menus are shown for: a person with a built-in avatar (the admin) and one with initials (a member). */
@@ -1420,6 +1422,26 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						and an error.
 					</p>
 					{cardsStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-tags") && (
+				<section class="gallery-section" aria-labelledby="g-tags">
+					<h2 id="g-tags">Tags page states</h2>
+					<p>
+						The list as compact rows and as a table (with words from notes to add, rows that need fixing,
+						archived tags shown, a filter, Show with nothing to show, none shown, every tag archived and none
+						at all), the add and change form (nothing typed, every field wrong, a word that already means
+						something, ready, from a word in notes, the name fixed, beside the table), a save on its way,
+						after saving, a refusal, Archive asking first, an archived tag with Restore, after archiving and
+						restoring, a tag that changed, a call that failed, a list that may be out of date, loading and an
+						error.
+					</p>
+					{tagsStates().map(([title, node]) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

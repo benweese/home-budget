@@ -527,6 +527,33 @@ export const cards = sqliteTable(
 );
 
 /**
+ * The defined tag list (MR-190): a short list of tags the household chose on purpose. A tag is still written in a note as `#name`,
+ * so the stored form of a tag on an entry is the note; this table gives a word a label and a note, and says it is on purpose. The
+ * name is a lowercase slug, unique, and never changes (a trigger holds it); a row is archived, never deleted.
+ */
+export const tags = sqliteTable(
+	"tags",
+	{
+		id: text("id").primaryKey(),
+		name: text("name").notNull().unique(),
+		label: text("label").notNull(),
+		note: text("note").notNull().default(""),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check(
+			"tags_name",
+			sql`length(${t.name}) BETWEEN 1 AND 30 AND ${t.name} GLOB '[a-z]*' AND ${t.name} NOT GLOB '*[^a-z0-9-]*' AND ${t.name} NOT GLOB '*--*' AND ${t.name} NOT GLOB '*-'`,
+		),
+		check("tags_label", sql`length(trim(${t.label})) BETWEEN 1 AND 40`),
+		check("tags_note", sql`length(${t.note}) <= 200`),
+		check("tags_created_at", isoTimestamp(t.createdAt)),
+		check("tags_archived_at", isoTimestamp(t.archivedAt)),
+	],
+);
+
+/**
  * The Accounts settings list: which connected bank account is checking, savings or the trust, by last 4. Also the
  * bank's last reported balances (the only balances stored; the forecast's balances are computed).
  */
@@ -747,6 +774,7 @@ export const TABLES = [
 	aliases,
 	moneyMovements,
 	cards,
+	tags,
 	accounts,
 	reconcileRuns,
 	pullLog,
