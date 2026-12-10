@@ -79,6 +79,7 @@ test("after a switch the menu follows the new person: Reconcile and the Manage p
 			"Reconcile",
 			"Aliases",
 			"Cards",
+			"Tags",
 			"Recurring",
 			"Money movements",
 			"Ask Bob",

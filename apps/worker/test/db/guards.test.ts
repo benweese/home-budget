@@ -23,6 +23,7 @@ const noReplace = [
 	"aliases",
 	"money_movements",
 	"cards",
+	"tags",
 	"accounts",
 	"reconcile_runs",
 	"pull_log",

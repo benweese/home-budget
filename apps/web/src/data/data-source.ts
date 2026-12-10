@@ -16,6 +16,7 @@ import type {
 	AvatarKey,
 	BobAnswer,
 	CardsSnapshot,
+	TagsSnapshot,
 	IsoDate,
 	RecurringSnapshot,
 	EnvelopesSnapshot,
@@ -53,6 +54,8 @@ import type {
 	AccountChangeBody,
 	AccountResult,
 	AliasApplyPreviewBody,
+	AliasCleanupBody,
+	AliasCleanupResult,
 	AliasNames,
 	AliasApplyPreviewResult,
 	AliasMergeBody,
@@ -68,6 +71,11 @@ import type {
 	CardRemoveResult,
 	CardSaveBody,
 	CardSaveResult,
+	DefinedTagsList,
+	TagArchiveBody,
+	TagArchiveResult,
+	TagSaveBody,
+	TagSaveResult,
 	EnvelopeChangeBody,
 	WeekChangeBody,
 	EnvelopeChangeResult,
@@ -451,6 +459,13 @@ export interface DataSource {
 	 */
 	mergeAliases(body: AliasMergeBody): Promise<AliasMergeResult>;
 	/**
+	 * Asks Bob's model to PROPOSE which aliases and bank names are one place (admin only, MR-212; one batch, `cursor` = the last
+	 * answer's `next` for the one after). It changes nothing and stores nothing: the groups live in the page until it is left, and
+	 * applying one is {@link mergeAliases} and {@link saveAlias}. Resting, no model and an answer that couldn't be read are answers
+	 * (`kind`), not errors; a Member's call rejects 403.
+	 */
+	proposeAliasCleanup(body: AliasCleanupBody): Promise<AliasCleanupResult>;
+	/**
 	 * Removes one alias (admin only). It is archived, never deleted: it stops matching and leaves the list. A row that is no
 	 * longer there comes back as `gone`. Hand in the `requestId` of the press so a retry writes once.
 	 */
@@ -479,6 +494,28 @@ export interface DataSource {
 	 * row comes back `stale`, a missing one `gone`. Hand in the press's `requestId`.
 	 */
 	removeCard(id: string, body: CardRemoveBody): Promise<CardRemoveResult>;
+	/**
+	 * The defined tag list a picker offers (anyone signed in): the tags that aren't archived, by label (MR-190). Plain JSON; core's
+	 * `resolveNoteTags` reads a note with it. Rejects with {@link DataSourceError} when it can't be read.
+	 */
+	definedTags(): Promise<DefinedTagsList>;
+	/**
+	 * Everything the Tags page reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): every row (an
+	 * archived one too), the words that already mean something in notes, and the unknown words the notes use (MR-193).
+	 */
+	tagsSnapshot(): Promise<TagsSnapshot>;
+	/**
+	 * Saves one tag row (admin only): a new row, or the row named by `id` (with the `basis` the person saw; only its label and note
+	 * change). The server checks again on its own rows: a form that isn't good comes back `refused` with core's per-field words, a
+	 * row that changed since it was read as `stale`, one that is no longer there as `gone` (all answers, not errors). Hand in the
+	 * press's `requestId` so a retry writes once.
+	 */
+	saveTag(body: TagSaveBody): Promise<TagSaveResult>;
+	/**
+	 * Archives (`archived: true`) or restores one tag row (admin only). It is never deleted: an archived tag leaves the pickers and
+	 * old notes still read it. A changed row comes back `stale`, a missing one `gone`. Hand in the press's `requestId`.
+	 */
+	archiveTag(id: string, body: TagArchiveBody): Promise<TagArchiveResult>;
 	/**
 	 * Everything the Recurring items page reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): today and
 	 * the active items, each with the entries tied to it. Plain JSON; core's `recurringPage`, `recurringFormCheck` and `recurringPreview`

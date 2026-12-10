@@ -137,7 +137,7 @@ const check =
 		await page.getByLabel("Amount").fill(amount);
 		await page.getByLabel("What is it?").fill(note);
 		if (day) {
-			await page.getByRole("radio", { name: "Pick a day" }).check();
+			await page.getByRole("radio", { name: "Pick a day" }).click();
 			await page.getByLabel("Which day?").fill(day);
 		}
 		if (envelope) await page.getByLabel("Which envelope?").selectOption({ label: envelope });
@@ -859,7 +859,7 @@ interactions.push(
 		name: "account: a picture picked and saved",
 		path: ACCOUNT,
 		run: onAccount(
-			(p) => p.getByRole("radio", { name: "Leaf" }).check(),
+			(p) => p.getByRole("radio", { name: "Leaf" }).click(),
 			press("Save picture"),
 			(p) => p.getByText("Saved. Your picture is now leaf.").waitFor({ timeout: 5_000 }),
 		),
@@ -1075,8 +1075,8 @@ interactions.push(
 		forced: true,
 		run: onAliases(
 			press("Merge aliases"),
-			(p) => p.getByRole("checkbox", { name: /^Pick/ }).nth(2).check(),
-			(p) => p.getByRole("checkbox", { name: /^Pick/ }).nth(3).check(),
+			(p) => p.getByRole("checkbox", { name: /^Pick/ }).nth(2).click(),
+			(p) => p.getByRole("checkbox", { name: /^Pick/ }).nth(3).click(),
 			press(/^Merge 2 aliases$/),
 			(p) => p.getByRole("heading", { name: /^Merge 2 aliases into one$/ }).waitFor({ timeout: 5_000 }),
 		),
@@ -1203,6 +1203,81 @@ interactions.push(
 	},
 );
 
+// Tags: the form, the archive question, the words used in notes but not on the list, and the menu.
+const TAGS = "tags?as=admin";
+const onTags =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Add a tag" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const typeTag = (name, label) => async (page) => {
+	await page.getByLabel("Name", { exact: true }).fill(name);
+	await page.getByLabel("Label", { exact: true }).fill(label);
+};
+interactions.push(
+	{
+		name: "tags: the add form open",
+		path: TAGS,
+		forced: true,
+		run: onTags(press("Add a tag"), (p) => p.getByRole("heading", { name: "New tag" }).waitFor()),
+	},
+	{
+		name: "tags: a blank form saved (every mistake on its field)",
+		path: TAGS,
+		run: onTags(press("Add a tag"), press("Save tag"), (p) =>
+			p.getByText("Enter the label people will read, like Subscription.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "tags: a saved tag",
+		path: TAGS,
+		forced: true,
+		run: onTags(press("Add a tag"), typeTag("pets", "Pets"), press("Save tag"), (p) =>
+			p.getByText("Saved #pets.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "tags: Archive asks first",
+		path: TAGS,
+		forced: true,
+		run: onTags(press("Edit #gift"), press("Archive #gift"), (p) =>
+			p.getByRole("button", { name: "Yes, archive it" }).waitFor(),
+		),
+	},
+	{
+		name: "tags: Archive then Yes, archive it",
+		path: TAGS,
+		run: onTags(press("Edit #gift"), press("Archive #gift"), press("Yes, archive it"), (p) =>
+			p.getByText("Archived #gift.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "tags: a word used in notes, added to the list",
+		path: TAGS,
+		forced: true,
+		run: onTags(press("Add to the tag list: #pumpkins"), (p) =>
+			p.getByRole("heading", { name: "New tag" }).waitFor(),
+		),
+	},
+	{
+		name: "tags: a filter that finds nothing",
+		path: TAGS,
+		run: onTags(
+			(p) => p.getByLabel("Find a tag (name, label or note)").fill("zzzz"),
+			(p) => p.getByText("No tag has those words.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "tags: the Menu lists Tags for the admin",
+		path: TAGS,
+		run: onTags(async (p) => {
+			await openManage(p);
+			await p.getByRole("link", { name: "Tags" }).first().waitFor();
+		}),
+	},
+);
+
 // Recurring items: the page opens on Upcoming; most steps first switch to All items. The form (new, and a new rule on a running item), the
 // preview, End's day box and Remove's two steps (both in the item's form, after its Edit button), the Back button, and the menu.
 const RECURRING = "recurring?as=admin";
@@ -1210,7 +1285,7 @@ const onRecurring =
 	(...steps) =>
 	async (page) => {
 		await page.getByRole("button", { name: "Add an item" }).waitFor({ timeout: 10_000 });
-		await page.getByRole("radio", { name: "All items" }).check();
+		await page.getByRole("radio", { name: "All items" }).click();
 		await page.getByRole("heading", { level: 2, name: "The list" }).waitFor({ timeout: 5_000 });
 		for (const step of steps) await step(page);
 	};
@@ -2282,7 +2357,7 @@ const ledgerEdits = () => [
 			pressEntry("Graveside Grocer", "back"),
 			formTitle("Graveside Grocer"),
 			seeText(/Locked\./),
-			(p) => p.getByRole("checkbox", { name: "Private" }).check(),
+			(p) => p.getByRole("checkbox", { name: "Private" }).click(),
 			(p) => p.getByRole("button", { name: "Save", exact: true }).click(),
 			(p) => p.getByRole("button", { name: /^Undo/ }).waitFor({ timeout: 5_000 }),
 		),
@@ -2415,7 +2490,7 @@ const findDay = (day) => async (page) => {
 	await page.getByRole("heading", { level: 3, name: /lines? found/ }).waitFor({ timeout: 5_000 });
 };
 const findPick = async (page) => {
-	await page.getByRole("checkbox", { name: /^Select all/ }).check();
+	await page.getByRole("checkbox", { name: /^Select all/ }).click();
 	await page.getByText(/^\d+ lines? picked$/).waitFor({ timeout: 5_000 });
 };
 const findChoose = (label) => async (page) => {
@@ -2503,6 +2578,33 @@ interactions.push(
 interactions.push(
 	{ name: "ledger: Add a transaction open", path: LEDGER, forced: true, run: onLedger(openAdd) },
 	{
+		name: "ledger: Add with tags ticked and a tag typed in the note",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			openAdd,
+			(p) => p.getByLabel("What is it?").fill("Corner Grocer #gift"),
+			(p) => p.getByRole("group", { name: "Tags", exact: true }).getByLabel("Bill", { exact: true }).click(),
+			(p) =>
+				p
+					.getByLabel("What is it?")
+					.inputValue()
+					.then((v) =>
+						v === "Corner Grocer #gift #bill" ? undefined : Promise.reject(new Error(`the note says ${v}`)),
+					),
+		),
+	},
+	{
+		name: "ledger: Add, a tag that doesn't fit is refused in words",
+		path: LEDGER,
+		run: onLedger(
+			openAdd,
+			(p) => p.getByLabel("What is it?").fill("x".repeat(97)),
+			(p) => p.getByRole("group", { name: "Tags", exact: true }).getByLabel("Bill", { exact: true }).click(),
+			(p) => p.getByText(/^There isn't room for #bill/).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
 		name: "ledger: Add with mistakes on every field",
 		path: LEDGER,
 		forced: true,
@@ -2518,7 +2620,7 @@ interactions.push(
 		path: LEDGER,
 		run: onLedger(
 			openAdd,
-			(p) => p.getByRole("radio", { name: "Income (money in)" }).check(),
+			(p) => p.getByRole("radio", { name: "Income (money in)" }).click(),
 			(p) => p.getByText(/^Only a fund takes money in\./).waitFor(),
 		),
 	},
@@ -2628,6 +2730,12 @@ const result = await runA11yChecks({
 				"cards?as=admin&mock=loading",
 				"cards?as=admin&mock=error",
 				"cards",
+				"tags?as=admin",
+				"tags?as=admin&tags=empty",
+				"tags?as=admin&tags=problems",
+				"tags?as=admin&mock=loading",
+				"tags?as=admin&mock=error",
+				"tags",
 				"recurring?as=admin",
 				"recurring?as=admin&recurring=empty",
 				"recurring?as=admin&recurring=problems",
@@ -2697,6 +2805,8 @@ const result = await runA11yChecks({
 				"aliases?as=admin&aliases=problems",
 				"cards?as=admin",
 				"cards?as=admin&cards=problems",
+				"tags?as=admin",
+				"tags?as=admin&tags=problems",
 				"recurring?as=admin",
 				"recurring?as=admin&recurring=problems",
 				"envelopes?as=admin",

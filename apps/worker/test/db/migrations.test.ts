@@ -125,6 +125,7 @@ describe("the migrations", () => {
 			"aliases",
 			"money_movements",
 			"cards",
+			"tags",
 			"accounts",
 			"reconcile_runs",
 		];
@@ -140,8 +141,10 @@ describe("the migrations", () => {
 			"envelope_weekly_amounts_weekly_only",
 			"envelope_closures_key_fixed",
 			"envelope_closures_weekly_only",
+			"tags_name_fixed",
+			"tags_name_key",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(18);
+		expect(history).toHaveLength(19);
 	});
 });

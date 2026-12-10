@@ -136,6 +136,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-settings")).toBe(15);
 	expect(count("g-account")).toBe(28);
 	expect(count("g-aliases")).toBe(62);
+	expect(count("g-tidy")).toBe(22);
 	expect(count("g-cards")).toBe(39);
 	expect(count("g-recurring")).toBe(52);
 	expect(count("g-envelopes-page")).toBe(50);
@@ -144,7 +145,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-bob")).toBe(15);
 	expect(count("g-values")).toBe(54);
 	expect(count("g-dash")).toBe(17);
-	expect(count("g-ledger")).toBe(45);
+	expect(count("g-ledger")).toBe(49);
 	expect(count("g-find")).toBe(16);
 	expect(count("g-search")).toBe(12);
 });

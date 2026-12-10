@@ -10,6 +10,7 @@ import {
 	type AccountRow,
 	type AliasRow,
 	type CardRow,
+	type DefinedTag,
 	type Entry,
 	type Envelope,
 	type EnvelopeMove,
@@ -37,6 +38,7 @@ import type {
 	moneyMovements,
 	recurring,
 	rollState,
+	tags,
 } from "./schema.ts";
 
 type Row<T extends { $inferSelect: unknown }> = T["$inferSelect"];
@@ -521,6 +523,22 @@ export function cardRow(
 		createdAt,
 		archivedAt: archivedAt ?? null,
 	};
+}
+
+/** A defined tag as the `tags` table stores it (an archived one carries the moment it was archived). */
+export function tagRow(tag: DefinedTag, createdAt: string): Insert<typeof tags> {
+	return {
+		id: tag.id,
+		name: tag.name,
+		label: tag.label,
+		note: tag.note,
+		createdAt,
+		archivedAt: tag.archived ? createdAt : null,
+	};
+}
+
+export function tagFromRow(row: Row<typeof tags>): DefinedTag {
+	return { id: row.id, name: row.name, label: row.label, note: row.note, archived: row.archivedAt !== null };
 }
 
 export function cardFromRow(row: Row<typeof cards>): CardRow {

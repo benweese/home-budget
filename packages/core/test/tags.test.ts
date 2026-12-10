@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+	NOTE_TAG_PATTERN,
 	editDistance,
 	noteTags,
+	stripNoteTags,
 	parseTagAliases,
 	readNoteTags,
+	removeNoteTags,
 	tagSpellings,
 	withTagAliases,
 	type TagVocabulary,
@@ -30,6 +33,100 @@ describe("noteTags", () => {
 			{ name: "snacks", part: ":62", text: "#snacks:62" },
 			{ name: "games", part: "", text: "#games" },
 		]);
+	});
+});
+
+describe("removeNoteTags", () => {
+	it("takes out the tags it is told to, each with the space before it", () => {
+		expect(removeNoteTags("Lunch #a #b #c", (n) => n === "b")).toBe("Lunch #a #c");
+		expect(removeNoteTags("Lunch #a #b", (n) => n === "b")).toBe("Lunch #a");
+	});
+
+	it("asks about each word as typed, and takes the split amount with it", () => {
+		const asked: string[] = [];
+		expect(
+			removeNoteTags("x #Eating_Out:12.50 #y", (n) => {
+				asked.push(n);
+				return n === "Eating_Out";
+			}),
+		).toBe("x #y");
+		expect(asked).toEqual(["Eating_Out", "y"]);
+	});
+
+	it("keeps a note with nothing to take out exactly as it was, spaces and all", () => {
+		const note = "  Lunch   #a  ";
+		expect(removeNoteTags(note, () => false)).toBe(note);
+		expect(removeNoteTags("no tags here", () => true)).toBe("no tags here");
+	});
+
+	it("leaves the character before a tag that isn't a space, and drops the space left at the start", () => {
+		expect(removeNoteTags("(#a)", () => true)).toBe("()");
+		expect(removeNoteTags("#a Lunch", () => true)).toBe("Lunch");
+		expect(removeNoteTags("a,#b", (n) => n === "b")).toBe("a,");
+	});
+
+	it("doesn't touch a # inside a word", () => {
+		expect(removeNoteTags("item#4 #a", () => true)).toBe("item#4");
+	});
+});
+
+/** The pattern notes were read with before the defined tag list (copied here on purpose: it must never drift). */
+// eslint-disable-next-line security/detect-unsafe-regex -- no nested repetition; runs on one short note
+const LEGACY_TAG = /(^|[^\w#])#([a-z][a-z_-]*)(:[^\s#]*)?(?!\w)/gi;
+
+describe("the note reader reads every existing note as it always did", () => {
+	const notes = [
+		"Hardware #groceries-2:30",
+		"Hardware #groceries-2",
+		"#none-2",
+		"#none-2:5 #shopping",
+		"#xmas:34",
+		"#xmas2",
+		"Order #A123 Hardware",
+		"#tax2026",
+		"#tax-2026",
+		"#tax_2026 paid",
+		"#a1",
+		"#a_1:5",
+		"#eating-out:12.50 #Eating_Out",
+		"#groceries:62 #shopping",
+		"mail#pat ##sam #9x #-x",
+		"(#bill) and [#gift]",
+		"#bill, #gift. #fun!",
+		"#snacks:$5.5,#games",
+		"#éclair #naïve",
+		"#x_ #y- #_z",
+		"café #latte2 later",
+		"",
+		"no tags # at all",
+	];
+
+	it.each(notes)("%s", (note) => {
+		const old = [...note.matchAll(LEGACY_TAG)].map((m) => [m.index, m[0], m[1], m[2], m[3]]);
+		const now = [...note.matchAll(NOTE_TAG_PATTERN)].map((m) => [m.index, m[0], m[1], m[2], m[3]]);
+		expect(now).toEqual(old);
+		expect(stripNoteTags(note)).toBe(note.replace(LEGACY_TAG, "$1").replace(/\s+/g, " ").trim());
+	});
+
+	it("is the very same pattern, so a note that read one way can't read another", () => {
+		expect(NOTE_TAG_PATTERN.source).toBe(LEGACY_TAG.source);
+		expect(NOTE_TAG_PATTERN.flags).toBe(LEGACY_TAG.flags);
+	});
+
+	it("pins what a word with a digit reads as: the letters before it when a hyphen or an underscore comes first, else plain text", () => {
+		expect(noteTags("Hardware #groceries-2:30").map((t) => t.text)).toEqual(["#groceries"]);
+		expect(noteTags("#none-2").map((t) => t.text)).toEqual(["#none"]);
+		expect(noteTags("#xmas:34").map((t) => t.text)).toEqual(["#xmas:34"]);
+		expect(noteTags("Order #A123 Hardware")).toEqual([]);
+		expect(noteTags("#tax2026 #xmas2")).toEqual([]);
+		expect(stripNoteTags("Order #A123 Hardware")).toBe("Order #A123 Hardware");
+	});
+
+	it("reads #none-2 as #none and #snacks-2 as #snacks, as a split, with no look-alike", () => {
+		expect(read("Hardware #snacks-2").envelopeParts).toEqual([{ envelopeId: "env-snacks", cents: 10_000 }]);
+		expect(read("#none-2").envelopeParts).toEqual([]);
+		expect(read("Order #A123 Hardware").lookAlikes).toEqual([]);
+		expect(read("#snacks2").lookAlikes).toEqual([]);
 	});
 });
 

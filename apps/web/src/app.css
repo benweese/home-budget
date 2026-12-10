@@ -279,9 +279,12 @@ body {
 .gallery-section > h2 {
 	overflow-wrap: anywhere;
 }
-/* An open menu's list is drawn over what follows it: leave it room in the gallery. */
+/* An open menu's list is drawn over what follows it: leave it room in the gallery (a page's link list with a Manage group is taller). */
 .gallery-menu-room {
-	min-height: 12rem;
+	min-height: 14rem;
+}
+.gallery-menu-room--page-list {
+	min-height: 24rem;
 }
 .gallery-row {
 	display: flex;

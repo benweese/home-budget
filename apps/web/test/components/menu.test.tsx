@@ -69,6 +69,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/reconcile",
 		"/aliases",
 		"/cards",
+		"/tags",
 		"/recurring",
 		"/money-movements",
 		"/account",
@@ -132,11 +133,12 @@ test("Envelopes is in the menu for both roles, on a phone and on a wide screen",
 	expect(envelopes?.desktopOnly).toBeUndefined();
 });
 
-test("only the admin is offered Reconcile, Aliases, Cards, Recurring, Money movements and Settings, and every one of them fits a phone", () => {
+test("only the admin is offered Reconcile, Aliases, Cards, Tags, Recurring, Money movements and Settings, and every one of them fits a phone", () => {
 	expect(routes.filter((r) => r.audience !== undefined).map((r) => [r.path, r.audience])).toEqual([
 		["/reconcile", "admin"],
 		["/aliases", "admin"],
 		["/cards", "admin"],
+		["/tags", "admin"],
 		["/recurring", "admin"],
 		["/money-movements", "admin"],
 		["/settings", "admin"],
@@ -187,6 +189,7 @@ test("desktop, admin: the sidebar has Daily, Manage and Bob, each with its pages
 		"/reconcile?as=admin",
 		"/aliases?as=admin",
 		"/cards?as=admin",
+		"/tags?as=admin",
 		"/recurring?as=admin",
 		"/money-movements?as=admin",
 		"/bob?as=admin",
@@ -291,7 +294,7 @@ test("desktop, member: no Manage group, no Reconcile and none of the editors, no
 	for (const word of ["Reconcile", "Settings", "Aliases", "Manage"]) {
 		expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain(word);
 	}
-	for (const path of ["/reconcile", "/settings", "/aliases", "/cards", "/recurring", "/money-movements"]) {
+	for (const path of ["/reconcile", "/settings", "/aliases", "/cards", "/tags", "/recurring", "/money-movements"]) {
 		expect(root.querySelector(`nav a[href^="${path}"]`)).toBeNull();
 	}
 });
@@ -311,6 +314,7 @@ test("phone, admin: the Menu panel has the same groups, and Reconcile and Aliase
 		"Reconcile",
 		"Aliases",
 		"Cards",
+		"Tags",
 		"Recurring",
 		"Money movements",
 		"Ask Bob",
@@ -320,7 +324,7 @@ test("phone, admin: the Menu panel has the same groups, and Reconcile and Aliase
 	await page.viewport(1280, 900);
 	// Widened, the panel closes and the same navigation is the sidebar column, with the same pages.
 	await expect.poll(() => root.querySelector("dialog.site-panel")).toBeNull();
-	await expect.poll(() => visibleNavLinks(root).length).toBe(10);
+	await expect.poll(() => visibleNavLinks(root).length).toBe(11);
 	expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
 	expect(root.querySelector(".site-menu-button")).toBeNull();
 });
