@@ -6,7 +6,7 @@
 
 export const CARDS_WORDS = {
 	title: "Cards",
-	intro: "Which card ends in which four digits, whose it is, and from which day to which day.",
+	intro: "Which card ends in which four digits, who it belongs to, and from which day to which day.",
 	forAdminTitle: "This page is for the admin",
 	forAdminBody: "It isn't available to you. You can check a purchase on the Can I spend this? page.",
 	loadErrorTitle: "Couldn't load the page",

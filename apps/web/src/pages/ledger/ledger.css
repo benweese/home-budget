@@ -150,15 +150,14 @@
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-3);
 	max-width: 40rem;
+	/* A size container, so the rows of fields below are measured in rem of the form's own box. */
+	container-type: inline-size;
 }
 /* A row of fields is a real grid: one column by default (a phone, and any large text, because the widths below are rem
    measured on the form's own box), two from 28rem, three from 34rem. Every field spans four ROWS of the grid (label,
    control, hint, error) through a subgrid, so across a row the labels, the controls (the same height: the tallest one's, never
    less than 44px), the hints and the errors each line up, whatever any one of them says; an error or a hint under one field
    only makes the rows taller, it never moves a neighbour's control. DOM order is the Tab order; nothing is reordered. */
-.ledger-add-form {
-	container-type: inline-size;
-}
 .ledger-add-grid {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -175,7 +174,7 @@
 }
 @container (min-width: 34rem) {
 	.ledger-add-grid--3 {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
 	}
 }
 .ledger-add-grid > .hb-field {

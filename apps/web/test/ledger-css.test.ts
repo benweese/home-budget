@@ -144,14 +144,14 @@ describe("the Lynx Ledger's Checking today figure", () => {
 
 // The Add and Edit forms' rows of fields (real measurements in `components/LedgerEditGrid.test.tsx`).
 describe("the Ledger form's rows of fields", () => {
-	it("are real grids with minmax(0, 1fr) tracks: one column, two from 28rem, three (the 3-field row) from 34rem, in rem of the form", () => {
+	it("are real grids with minmax(0, 1fr) tracks: one column, two from 28rem, three (the 3-field row, the middle one 1.5 times as wide) from 34rem, in rem of the form", () => {
 		expect(rules(css, ".ledger-add-form")).toContain("container-type: inline-size");
 		expect(rules(css, ".ledger-add-grid")).toContain("grid-template-columns: minmax(0, 1fr)");
 		const two = /@container \(min-width: 28rem\)\s*\{([\s\S]*?\})\s*\}/.exec(css);
 		expect(two?.[1]).toContain("repeat(2, minmax(0, 1fr))");
 		const three = /@container \(min-width: 34rem\)\s*\{([\s\S]*?\})\s*\}/.exec(css);
 		expect(three?.[1]).toContain(".ledger-add-grid--3");
-		expect(three?.[1]).toContain("repeat(3, minmax(0, 1fr))");
+		expect(three?.[1]).toContain("minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr)");
 	});
 
 	it("give each field four subgrid rows (label, control, hint, error), so a row's controls line up and stretch to one height", () => {

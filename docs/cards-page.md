@@ -1,6 +1,6 @@
 # The Cards page
 
-The admin's list of **cards**: the last four digits of a card, whose it is, and from which day to which day. It is **admin only**
+The admin's list of **cards**: the last four digits of a card, who it belongs to, and from which day to which day. It is **admin only**
 (`/cards`) and fits a phone. It is in the admin's "Switch page" menu on every screen width. Anyone else who opens it sees "This
 page is for the admin" and none of the data.
 
@@ -10,7 +10,7 @@ functions reconcile does, so what the page says about a bank line is what reconc
 
 ## In plain words
 
-A bank line says which card paid ("... Card 1031"), not whose it is. The Cards registry says "card 1031 is Morticia's from Oct 1".
+A bank line says which card paid ("... Card 1031"), not who it belongs to. The Cards registry says "card 1031 is Morticia's from Oct 1".
 Reconcile reads the four digits off a line, finds the row that covers that day and gives the line to its owner. A card nobody
 listed goes to the household and is flagged ("whose card is this?"). A replaced card is a **new row from an effective day**, and
 the old row ends the day before, so history keeps its owner.

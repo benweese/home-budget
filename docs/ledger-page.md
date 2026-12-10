@@ -77,7 +77,7 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
 - **The fields are a grid.** Amount, What is it? and Which day? share one row, Which envelope? and Status the next (the Add form's
   three share one too). In a row every control is the same height (44px at least) with the same top and bottom edge, and the
   labels, hints and errors each line up too, so a long hint or an error under one field never moves its neighbour's box. The
-  columns are measured in rem on the form's own width: three from 34rem, two from 28rem, one below that, so a phone, a 320px
+  columns are measured in rem on the form's own width: three from 34rem (What is it? a half wider than the other two), two from 28rem, one below that, so a phone, a 320px
   screen and large text (300%) get one full-width column and never scroll sideways. Tab order is the order drawn.
 - **Status by hand.** You can set an unconfirmed entry to any status, both ways, for when the bank is slow. A Posted you
   set yourself shows "Awaiting the bank" and is not locked; the confirmation says "It locks once the bank confirms it."

@@ -872,8 +872,8 @@ export function CardsBody({ ctrl }: { ctrl: CardsController }) {
 }
 
 /**
- * Cards: the admin's list of "last four digits of a card, whose it is, from which day to which day", with a form to add or
- * change one, an End box, and a box to look up whose a pasted bank line is. Admin only: anyone else gets a plain "not for you"
+ * Cards: the admin's list of "last four digits of a card, who it belongs to, from which day to which day", with a form to add or
+ * change one, an End box, and a box to check who a pasted bank line belongs to. Admin only: anyone else gets a plain "not for you"
  * note and nothing of the page; the source is never read for them.
  */
 export function CardsPage({ role, source }: { role: Role; source: DataSource }) {
