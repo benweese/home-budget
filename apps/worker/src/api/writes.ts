@@ -39,7 +39,7 @@ const runBatch = async (db: Db, statements: readonly BatchItem<"sqlite">[]): Pro
  */
 export async function usedByOtherRoute(
 	db: Db,
-	tableName: "entries" | "envelope_moves",
+	tableName: "entries" | "envelope_moves" | "fund_corrections",
 	recordId: string,
 ): Promise<boolean> {
 	const line = await db
@@ -63,7 +63,7 @@ export async function usedByOtherRoute(
  */
 export async function replayOf<S extends z.ZodType>(
 	db: Db,
-	tableName: "entries" | "envelope_moves",
+	tableName: "entries" | "envelope_moves" | "fund_corrections",
 	recordId: string,
 	viewer: Viewer,
 	answer: S,

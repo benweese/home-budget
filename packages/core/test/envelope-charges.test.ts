@@ -572,6 +572,119 @@ describe("a fund", () => {
 	});
 });
 
+describe("a fund's corrections in its history (MR-138)", () => {
+	// The worked example: $1,000.00 in savings, $300.00 tagged out, $150.00 tagged in, and Left corrected from $700.00 to $650.00.
+	const base = custom("keepsake", {
+		name: "Keepsake fund",
+		kind: "fund",
+		cadence: { kind: "custom", start: d("2026-11-01"), end: d("2026-12-31"), cents: 100_000 },
+	});
+	const entries = [
+		out("2026-11-10", 30_000, "keepsake", "Trip deposit", { status: "posted" }),
+		entry("2026-11-12", 15_000, {
+			note: "Back from savings",
+			parts: [{ envelopeId: "keepsake", cents: 15_000 }],
+			status: "posted",
+		}),
+	];
+	const corrected = (corrections: Envelope["corrections"]): Envelope => ({
+		...base,
+		...(corrections === undefined ? {} : { corrections }),
+	});
+	const fix = { id: "fcor-1", date: d("2026-11-20"), cents: 5_000, note: "Mis-typed a move", by: "gomez" };
+
+	it("shows the correction as its own line and figure; Left and Owed follow, and the old lines are the same", () => {
+		const view = charges(ledgerOf({ entries, envelopes: [corrected([fix])] }), "keepsake");
+		expect(view.leftText).toBe("$650.00 left");
+		expect(view.figures).toEqual([
+			{ label: "Started with", text: "$1,000.00" },
+			{ label: "Spent", text: `${MINUS}$300.00`, flow: "out" },
+			{ label: "Given back", text: "$0.00" },
+			{ label: "Corrected", text: `${MINUS}$50.00`, flow: "out" },
+			{ label: "Paid back", text: "$150.00", flow: "in" },
+			{ label: "Owed to checking", text: `${MINUS}$200.00`, flow: "out" },
+		]);
+		expect(view.lines.map((l) => [l.name, l.kindWord, l.amountText, l.counted])).toEqual([
+			["Correction: Mis-typed a move", "Correction", `${MINUS}$50.00`, true],
+			["Back from savings", "Paid back", "$150.00", true],
+			["Trip deposit", "Spent", `${MINUS}$300.00`, true],
+		]);
+		const line = view.lines.find((l) => l.kind === "corrected");
+		expect(line).toMatchObject({
+			id: "fcor-1",
+			correctionId: "fcor-1",
+			direction: "out",
+			directionWords: "Money out",
+			dayText: "Fri Nov 20",
+			withheld: false,
+			notes: [],
+		});
+		// The lines it sits among are exactly what they are without it.
+		const without = charges(ledgerOf({ entries, envelopes: [base] }), "keepsake");
+		expect(view.lines.filter((l) => l.kind !== "corrected")).toEqual(without.lines);
+		expect(without.leftText).toBe("$700.00 left");
+		expect(without.figures.map((f) => f.label)).not.toContain("Corrected");
+	});
+
+	it("a correction that puts money back reads as money in, and corrections add up", () => {
+		const back = { id: "fcor-2", date: d("2026-11-25"), cents: -2_000, note: "", by: "gomez" };
+		const view = charges(ledgerOf({ entries, envelopes: [corrected([fix, back])] }), "keepsake");
+		expect(view.leftText).toBe("$670.00 left");
+		expect(view.figures.find((f) => f.label === "Corrected")).toEqual({
+			label: "Corrected",
+			text: `${MINUS}$30.00`,
+			flow: "out",
+		});
+		const line = view.lines.find((l) => l.id === "fcor-2");
+		expect(line).toMatchObject({ name: "Correction", direction: "in", amountText: "$20.00" });
+	});
+
+	it("corrections that cancel leave a Corrected figure of zero with no colour", () => {
+		const there = { id: "fcor-3", date: d("2026-11-20"), cents: 1_000, note: "", by: "gomez" };
+		const gone = { id: "fcor-4", date: d("2026-11-21"), cents: -1_000, note: "", by: "gomez" };
+		const view = charges(ledgerOf({ entries, envelopes: [corrected([there, gone])] }), "keepsake");
+		expect(view.figures.find((f) => f.label === "Corrected")).toEqual({ label: "Corrected", text: "$0.00" });
+		expect(view.leftText).toBe("$700.00 left");
+	});
+
+	it("leaves out a correction dated before the fund's first day or after today", () => {
+		const early = { ...fix, id: "fcor-5", date: d("2026-10-31") };
+		const late = { ...fix, id: "fcor-6", date: d("2026-12-04") };
+		const view = charges(ledgerOf({ entries, envelopes: [corrected([early, late])] }), "keepsake");
+		expect(view.lines.some((l) => l.kind === "corrected")).toBe(false);
+		expect(view.leftText).toBe("$700.00 left");
+	});
+
+	it("counts a correction dated today and one dated on the fund's first day", () => {
+		const onToday = { ...fix, id: "fcor-7", date: today };
+		const onFirstDay = { ...fix, id: "fcor-8", date: d("2026-11-01"), cents: 1_000 };
+		const view = charges(ledgerOf({ entries, envelopes: [corrected([onToday, onFirstDay])] }), "keepsake");
+		expect(view.lines.filter((l) => l.kind === "corrected").map((l) => l.id)).toEqual(["fcor-7", "fcor-8"]);
+		expect(view.leftText).toBe("$640.00 left");
+	});
+
+	it("a corrected fund with nothing else is not empty", () => {
+		const view = charges(ledgerOf({ envelopes: [corrected([fix])] }), "keepsake");
+		expect(view.lines.map((l) => l.kind)).toEqual(["corrected"]);
+		expect(view.figures.at(-1)).toEqual({ label: "Owed to checking", text: `${MINUS}$50.00`, flow: "out" });
+	});
+
+	it("shows another person's private fund as totals only: no correction line, no note", () => {
+		const secret = corrected([fix]);
+		const view = charges(
+			ledgerOf({ entries, envelopes: [{ ...secret, private: true, createdBy: "morticia" }] }),
+			"keepsake",
+		);
+		expect(view.lines).toEqual([]);
+		expect(view.linesHidden).toBe(true);
+	});
+
+	it("a budget envelope never shows a correction", () => {
+		const budget = custom("trip", { corrections: [fix] });
+		expect(charges(ledgerOf({ envelopes: [budget] }), "trip").lines).toEqual([]);
+	});
+});
+
 describe("not found", () => {
 	it("is not found for an id that isn't an envelope", () => {
 		expect(envelopeCharges(ledgerOf({ envelopes: [groceries] }), now, "nope")).toEqual({ kind: "not-found" });

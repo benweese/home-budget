@@ -9,7 +9,7 @@
 
 import { mortgageNoteKind } from "./accounts.ts";
 import { addDays, compareDates, type IsoDate } from "./dates.ts";
-import type { PaycheckKind, SetAsideAmount } from "./forecast.ts";
+import type { PaycheckKind, DatedAmount } from "./forecast.ts";
 import { MORTGAGE_SPLIT_MIN_PAYCHECK_CENTS, monthlyMortgageOn } from "./mortgage-split.ts";
 import type { MovementRow } from "./matching.ts";
 import { scheduledDates, type Schedule } from "./schedule.ts";
@@ -32,7 +32,7 @@ export interface RetireInput {
 	/** The active (not archived) recurring items. */
 	readonly items: readonly RetireItem[];
 	/** The Escrow setting's history. */
-	readonly escrow: readonly SetAsideAmount[];
+	readonly escrow: readonly DatedAmount[];
 	readonly movements: readonly MovementRow[];
 	readonly mortgageWords: readonly string[];
 }

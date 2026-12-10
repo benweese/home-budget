@@ -268,7 +268,6 @@ describe("the split in the forecast", () => {
 		recurring: [pay("pay", 310_000)],
 		envelopes: [],
 		moves: [],
-		setAside: [],
 		mortgageMonthly: monthly(300_000),
 		...over,
 	});
@@ -348,7 +347,6 @@ describe("the split in the forecast", () => {
 		};
 		const input = base({
 			recurring: [pay("pay", 310_000), setAsideItem],
-			setAside: [{ from: d("2026-01-01"), cents: 72_500 }],
 		});
 		const ids = (f: ForecastInput) =>
 			new Set(
@@ -480,7 +478,6 @@ describe("the split in the forecast", () => {
 		// The amount starts Jan 15: December and January have none in force when they are read, so their set-asides stay.
 		const input = base({
 			recurring: [pay("pay", 310_000), setAsideItem],
-			setAside: [{ from: d("2026-01-01"), cents: 72_500 }],
 			mortgageMonthly: [{ from: d("2027-01-15"), cents: 145_000 }],
 		});
 		expect(itemLines(input)).toEqual(expect.arrayContaining(["2027-01-15", "2027-01-29"]));
@@ -490,7 +487,6 @@ describe("the split in the forecast", () => {
 	it("keeps the set-aside items when no paycheck qualifies, rather than losing the money", () => {
 		const input = base({
 			recurring: [pay("pay", 150_000), setAsideItem],
-			setAside: [{ from: d("2026-01-01"), cents: 72_500 }],
 		});
 		expect(transfers(input)).toEqual([]);
 		expect(itemLines(input).length).toBeGreaterThan(0);

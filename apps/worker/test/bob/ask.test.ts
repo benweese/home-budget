@@ -1013,6 +1013,7 @@ describe("nextDayStart when a clock change skips midnight", () => {
 		["Africa/Cairo", "2026-04-23T12:00:00Z", "2026-04-23T22:00:00.000Z"],
 		["Asia/Beirut", "2026-03-28T12:00:00Z", "2026-03-28T22:00:00.000Z"],
 		["America/Havana", "2026-03-07T12:00:00Z", "2026-03-08T05:00:00.000Z"],
+		["America/Sao_Paulo", "2018-11-03T12:00:00Z", "2018-11-04T03:00:00.000Z"],
 	])("%s: the new day starts at the first moment that is on it", (zone, now, expected) => {
 		const start = nextDayStart(new Date(now), zone);
 		expect(start.toISOString()).toBe(expected);
