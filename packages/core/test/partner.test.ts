@@ -183,6 +183,50 @@ describe("the next payday", () => {
 	});
 });
 
+describe("today's balance", () => {
+	const plain: PartnerSnapshot = {
+		...base,
+		ledger: { ...base.ledger, envelopes: [], openingCents: 100_000 },
+	};
+	const entry = (id: string, date: string, amountCents: number, status: "planned" | "posted") => ({
+		id,
+		date: d(date),
+		amountCents,
+		status,
+		note: id,
+		parts: [],
+	});
+
+	it("is the bank's balance with nothing else counted", () => {
+		expect(partnerHome(plain, now).checkingCents).toBe(100_000);
+	});
+
+	it("takes off what hasn't posted today and what is past due, but not what the bank already has", () => {
+		const s: PartnerSnapshot = {
+			...plain,
+			ledger: {
+				...plain.ledger,
+				entries: [
+					entry("planned-today", "2026-12-03", -2_650, "planned"),
+					entry("past-due", "2026-12-02", -1_000, "planned"),
+					entry("already-posted", "2026-12-03", -9_999, "posted"),
+					entry("tomorrow", "2026-12-04", -5_000, "planned"),
+				],
+			},
+		};
+		expect(partnerHome(s, now).checkingCents).toBe(100_000 - 2_650 - 1_000);
+	});
+
+	it("can be below zero, and is the same for the admin and the member", () => {
+		const s: PartnerSnapshot = {
+			...plain,
+			ledger: { ...plain.ledger, entries: [entry("big", "2026-12-03", -120_000, "planned")] },
+		};
+		expect(partnerHome(s, now).checkingCents).toBe(-20_000);
+		expect(partnerHome({ ...s, viewerId: "gomez" }, now).checkingCents).toBe(-20_000);
+	});
+});
+
 describe("home cards", () => {
 	it("hides closed envelopes, lists a custom one that hasn't started, and shows Private with amounts", () => {
 		const home = partnerHome(base, now);
