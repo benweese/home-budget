@@ -14,6 +14,7 @@
 		"@home-budget/mocks": "*",
 		"@home-budget/ui-tokens": "*",
 		"@preact/signals": "2.11.4",
+		"gridstack": "14.1.1",
 		"hono": "4.13.23",
 		"preact": "11.3.0",
 		"zod": "4.6.7"

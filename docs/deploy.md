@@ -417,14 +417,14 @@ moves all of it forward by **whole weeks** when a visitor opens the page, so "to
 real day (the household's New York day, not the visitor's). Nothing is rebuilt or redeployed: the files are the same every
 day and the browser does the arithmetic, so the demo reads as this week without anyone touching it.
 
-- Whole weeks keep every weekday and every every-N-weeks rhythm (paydays, the set-aside, the manicure) as written, measured
+- Whole weeks keep every weekday and every every-N-weeks rhythm (paydays, the manicure) as written, measured
   from "today": the next payday is always the day after the demo Thursday, so the demo always has a payday coming and a good
   verdict. Against the calendar the fortnight can start a week later, so a payday that lands on a bank holiday does so only in
   some weeks; when it does, it sits on the business day before it, as the forecast would put it (a payday on Friday 25 December
   is paid on Thursday 24 December).
 - Monthly and yearly rules (the gallery on the 15th, the electric on the 20th, the insurance on the last day) and settings that
-  take effect from a day (the set-aside change on 1 January 2027) stay on the calendar, and the app works them out for the
-  new day itself. The amount of the set-aside therefore changes on 1 January 2027 whatever week the demo is on, for the planned one as for the ones the forecast adds.
+  take effect from a day (the escrow, what is owed) stay on the calendar, and the app works them out for the
+  new day itself.
 - The bank was "read this morning" and the savings balance "as of today" on every visit.
 - Scenario switches (`?mock=stale`, `?mock=unlocked` ...) and a clock in the address (`?now=...`) are exactly what they say:
   they keep the fixtures' own dates.

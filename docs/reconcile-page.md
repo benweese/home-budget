@@ -46,15 +46,16 @@ and says who can open it. Nothing differs on a phone: the admin gets the same pa
 
 "Nothing needs you." is the good answer. If the household is on a dry run (the mode in Settings), the lists come from the
 last **live** run, because a dry run writes nothing and so can't say what was missed; a line on the page says so. A failed
-pull says only "The latest bank pull failed." (or "The bank connection needs a new login."): what the bank said stays on the
-server.
+pull says "The latest bank pull failed." (or "The bank connection needs a new login.") and, under it, the reason the run saved
+("Why: SimpleFIN answered with an error (HTTP 503)."): the app's own sentence, never what the bank said.
 
 ## What is on it
 
 1. **The mode and the last run.** The Settings mode in plain words (live, dry run or off), then the newest run: when
    (on the household's clock), live or dry run, whether it worked, its counts, and its balance check ("The bank is $12.50
-   lower than the record."). A dry run that worked is a **warning** (it wrote nothing). A run that failed says only
-   "The latest bank pull failed." (or "The bank connection needs a new login."): what the bank said stays on the server.
+   lower than the record."). A dry run that worked is a **warning** (it wrote nothing). A run that failed says
+   "The latest bank pull failed." (or "The bank connection needs a new login.") with the saved reason under it, in the last run and
+   in the history ("Why: SimpleFIN answered with an error (HTTP 503)."): the app's own sentence, never what the bank said.
 2. **Needs you.** The entries that have a button, from the lists in [MR-103](./money-rules): Didn't post and Drop this?. Each
    item shows what it is for, the day, the amount (money in has a plus), why it is here in words, how long it has waited, and who
    added it (a name with an avatar) when a person did. "N items need you." counts only these, so "Nothing needs you." is

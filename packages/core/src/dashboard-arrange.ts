@@ -13,102 +13,89 @@
  */
 
 import { dashboardLayout, type DashboardWidget, type DashboardWidgetId, type TileId } from "./dashboard.ts";
+import {
+	addItem,
+	adoptGrid,
+	clampItem,
+	flowItems,
+	readingOrder,
+	removeItem,
+	resizeTo,
+	sameGrid,
+	settle,
+	stepItem,
+	MAX_ROW,
+	type Direction,
+	type GridItem,
+	type RowsNeeded,
+} from "./dashboard-grid.ts";
+import {
+	CHART_DAYS,
+	GRID_COLUMNS,
+	isMovableWidget,
+	MOVABLE_WIDGETS,
+	maxSpanOf,
+	minSpanOf,
+	rowsOf,
+	settingsKindOf,
+	spansOf,
+	startsHidden,
+	TILE_CHOICES,
+	USUAL_SHOW,
+	usualRows,
+	usualSpan,
+	widgetAllowed,
+	widgetTitle,
+	type ChartDays,
+	type MovableWidgetId,
+	type WidgetShow,
+	type WidgetSpan,
+	type WidgetSpec,
+} from "./dashboard-widgets.ts";
 
-// ---------------------------------------------------------------------------------------------------------------
-// The cards
+// The widget table lives in dashboard-widgets.ts; these are re-exported so the page keeps one import.
+export {
+	CHART_DAYS,
+	GRID_COLUMNS,
+	isMovableWidget,
+	MOVABLE_WIDGETS,
+	maxSpanOf,
+	minSpanOf,
+	rowsOf,
+	settingsKindOf,
+	spansOf,
+	startsHidden,
+	TILE_CHOICES,
+	USUAL_SHOW,
+	usualRows,
+	usualSpan,
+	widgetAllowed,
+	widgetTitle,
+};
+export type { ChartDays, MovableWidgetId, WidgetShow, WidgetSpan };
 
 /** Which of the two layouts: a wide screen (from 56rem) or a phone. */
 export type DashboardMode = "wide" | "phone";
 export const DASHBOARD_MODES: readonly DashboardMode[] = ["wide", "phone"];
 
-/** How many of the grid's three columns a card takes. */
-export type WidgetSpan = 1 | 2 | 3;
-export const GRID_COLUMNS = 3;
-
-/** The chart's choices: how many days it covers. */
-export const CHART_DAYS = [30, 60, 90] as const;
-export type ChartDays = (typeof CHART_DAYS)[number];
-
-/** The four tiles of "At a glance", in their order, with the name each goes by in the settings. */
-export const TILE_CHOICES = [
-	{ id: "checking", label: "Checking today" },
-	{ id: "scariest", label: "Scariest day" },
-	{ id: "next-payday", label: "Next payday" },
-	{ id: "mortgage", label: "Mortgage" },
-] as const satisfies readonly { readonly id: TileId; readonly label: string }[];
-
-/** What a card shows, once settled: the tiles drawn and the days the chart covers. Only some cards use each. */
-export interface WidgetShow {
-	readonly tiles: readonly TileId[];
-	readonly chartDays: ChartDays;
-}
-
-/** What a card shows when nobody changed it. */
-export const USUAL_SHOW: WidgetShow = { tiles: TILE_CHOICES.map((t) => t.id), chartDays: 90 };
-
-/**
- * The cards a person can move, in the fixed layout's order for a phone, with the name each is called, the narrowest it
- * may be (the chart needs room for its lines), its width on a wide screen and whether it starts hidden on a phone.
- */
-export const MOVABLE_WIDGETS = [
-	{ id: "verdict", title: "Verdict", minSpan: 1, wideSpan: 3, phoneHidden: false },
-	{ id: "job-health", title: "Bank status", minSpan: 1, wideSpan: 3, phoneHidden: false },
-	{ id: "tiles", title: "At a glance", minSpan: 1, wideSpan: 3, phoneHidden: false },
-	{ id: "savings", title: "Savings", minSpan: 1, wideSpan: 1, phoneHidden: false },
-	{ id: "owed-to-family", title: "Owed to family", minSpan: 1, wideSpan: 1, phoneHidden: true },
-	{ id: "chart", title: "Balance chart", minSpan: 2, wideSpan: 3, phoneHidden: false },
-	{ id: "envelopes", title: "Envelopes this week", minSpan: 1, wideSpan: 3, phoneHidden: false },
-	{ id: "add-charge", title: "Add a charge", minSpan: 1, wideSpan: 1, phoneHidden: false },
-] as const satisfies readonly {
-	readonly id: DashboardWidgetId;
-	readonly title: string;
-	readonly minSpan: WidgetSpan;
-	readonly wideSpan: WidgetSpan;
-	readonly phoneHidden: boolean;
-}[];
-
-export type MovableWidgetId = (typeof MOVABLE_WIDGETS)[number]["id"];
-
-const MOVABLE_IDS: readonly string[] = MOVABLE_WIDGETS.map((w) => w.id);
-
-/** Whether an id is a card that can be moved. */
-export const isMovableWidget = (id: string): id is MovableWidgetId => MOVABLE_IDS.includes(id);
-
-/** The name a card goes by when it is edited ("Savings"); the id itself for one that doesn't move. */
-export const widgetTitle = (id: DashboardWidgetId): string =>
-	MOVABLE_WIDGETS.find((w) => w.id === id)?.title ?? id;
-
-/** What a card's settings may change: At a glance its tiles, the chart its days; every other card has none. */
-export const settingsKindOf = (id: MovableWidgetId): "tiles" | "chart" | undefined =>
-	id === "tiles" ? "tiles" : id === "chart" ? "chart" : undefined;
-
-const spec = (id: MovableWidgetId) => MOVABLE_WIDGETS.find((w) => w.id === id) ?? MOVABLE_WIDGETS[0];
-
-/** The narrowest a card may be on a wide screen: 1 for most, 2 for the chart. */
-export const minSpanOf = (id: MovableWidgetId): WidgetSpan => spec(id).minSpan;
-
-/** The widths a card may take on a wide screen, narrowest first. */
-export const spansOf = (id: MovableWidgetId): readonly WidgetSpan[] =>
-	([1, 2, 3] as const).filter((s) => s >= minSpanOf(id));
-
-/** A card's width on a wide screen when nobody changed it; a phone is always one column. */
-export const usualSpan = (id: MovableWidgetId, mode: DashboardMode): WidgetSpan =>
-	mode === "wide" ? spec(id).wideSpan : 1;
-
-/** Whether a card starts hidden in a layout (Owed to family on a phone). */
-export const startsHidden = (id: MovableWidgetId, mode: DashboardMode): boolean =>
-	mode === "phone" && spec(id).phoneHidden;
+const columnsOf = (mode: DashboardMode): number => (mode === "wide" ? GRID_COLUMNS : 1);
 
 // ---------------------------------------------------------------------------------------------------------------
 // What is stored
 
 /**
- * One card of a saved layout. Only what differs from the usual is kept: a width other than the usual, `hidden`, the tiles
- * when not all four, the days when not 90. The list is the movable cards in the order they sit.
+ * One card of a saved layout. Only what differs from the usual is kept: a width other than the usual (`span`, in
+ * columns), a height other than the usual (`h`, in rows), `hidden`, the tiles when not all four, the days when not 90.
+ * A wide layout that was moved on the grid also has `x` (column, 0 to 2) and `y` (row) for every card it shows; a list
+ * without them (saved before the grid, or any phone list) is read as cards flowing in order. The list is the movable
+ * cards in the order they sit (reading order: top to bottom, left to right).
  */
 export interface StoredEntry {
 	readonly id: MovableWidgetId;
 	readonly span?: WidgetSpan;
+	readonly h?: number;
+	readonly x?: number;
+	readonly y?: number;
 	readonly hidden?: true;
 	readonly tiles?: readonly TileId[];
 	readonly chartDays?: ChartDays;
@@ -122,19 +109,31 @@ export interface StoredLayout {
 
 const isSpan = (n: unknown): n is WidgetSpan => n === 1 || n === 2 || n === 3;
 const isChartDays = (n: unknown): n is ChartDays => CHART_DAYS.some((d) => d === n);
+const isWhole = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n);
 const isRecord = (v: unknown): v is Record<string, unknown> =>
 	typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** One stored entry, whatever was stored: a bad width, tile list or day count is left out (the usual one stands). */
 function cleanEntry(raw: unknown): StoredEntry | undefined {
 	if (!isRecord(raw)) return undefined;
-	const { id, span, hidden, tiles, chartDays } = raw;
+	const { id, span, h, x, y, hidden, tiles, chartDays } = raw;
 	if (typeof id !== "string" || !isMovableWidget(id)) return undefined;
 	const tileList: readonly unknown[] = Array.isArray(tiles) ? tiles : [];
 	const goodTiles = TILE_CHOICES.map((t) => t.id).filter((t) => tileList.includes(t));
+	const goodSpan = isSpan(span) && span >= minSpanOf(id) && span <= maxSpanOf(id) ? span : undefined;
+	const rows = rowsOf(id);
+	const goodRows = isWhole(h) && h >= rows.min && h <= rows.max ? h : undefined;
+	// A place only counts as a pair, inside the grid for the card's width.
+	const width = goodSpan ?? usualSpan(id, "wide");
+	const placed =
+		isWhole(x) && isWhole(y) && x >= 0 && x + width <= GRID_COLUMNS && y >= 0 && y <= MAX_ROW
+			? { x, y }
+			: undefined;
 	return {
 		id,
-		...(isSpan(span) && span >= minSpanOf(id) ? { span } : {}),
+		...(goodSpan === undefined ? {} : { span: goodSpan }),
+		...(goodRows === undefined ? {} : { h: goodRows }),
+		...(placed === undefined || hidden === true ? {} : placed),
 		...(hidden === true ? { hidden: true as const } : {}),
 		...(goodTiles.length > 0 && goodTiles.length < TILE_CHOICES.length ? { tiles: goodTiles } : {}),
 		...(isChartDays(chartDays) && chartDays !== 90 ? { chartDays } : {}),
@@ -174,6 +173,31 @@ export function withStoredMode(
 	const mine = entries === null ? undefined : cleanEntries(entries);
 	const wide = mode === "wide" ? mine : saved.wide;
 	const phone = mode === "phone" ? mine : saved.phone;
+	return { ...(wide === undefined ? {} : { wide }), ...(phone === undefined ? {} : { phone }) };
+}
+
+/** Whether every card of a list is one this role may have (an admin-only widget is never in a Member's layout). */
+export const entriesAllowedFor = (
+	role: "admin" | "member",
+	entries: readonly StoredEntry[],
+	specs: readonly WidgetSpec[] = MOVABLE_WIDGETS,
+): boolean => entries.every((e) => widgetAllowed(e.id, role, specs));
+
+/**
+ * A saved layout with the cards this role may not have left out, so a Member is never handed an admin-only widget whatever
+ * was stored. A screen left with no card reads as not customized.
+ */
+export function layoutForRole(
+	saved: StoredLayout,
+	role: "admin" | "member",
+	specs: readonly WidgetSpec[] = MOVABLE_WIDGETS,
+): StoredLayout {
+	const keep = (entries: readonly StoredEntry[] | undefined): readonly StoredEntry[] | undefined => {
+		const kept = entries?.filter((e) => widgetAllowed(e.id, role, specs));
+		return kept === undefined || kept.length === 0 ? undefined : kept;
+	};
+	const wide = keep(saved.wide);
+	const phone = keep(saved.phone);
 	return { ...(wide === undefined ? {} : { wide }), ...(phone === undefined ? {} : { phone }) };
 }
 
@@ -223,12 +247,13 @@ function withOrder(layout: readonly DashboardWidget[], order: readonly MovableWi
 	});
 }
 
-/** A card with a stored entry's width, hidden flag and settings laid over its usual ones. */
+/** A card with a stored entry's width, height, hidden flag and settings laid over its usual ones. */
 function withEntry(w: DashboardWidget, entry: StoredEntry, mode: DashboardMode): DashboardWidget {
 	if (!isMovableWidget(w.id)) return w;
 	return {
 		...w,
 		span: mode === "wide" ? (entry.span ?? w.span) : 1,
+		h: mode === "wide" ? (entry.h ?? w.h) : w.h,
 		hidden: entry.hidden === true,
 		show: {
 			tiles: entry.tiles ?? w.show.tiles,
@@ -237,9 +262,57 @@ function withEntry(w: DashboardWidget, entry: StoredEntry, mode: DashboardMode):
 	};
 }
 
+/** A card that is drawn: not a reserved spot and not hidden by the person. */
+const isSeen = (w: DashboardWidget): boolean => w.shown && !w.hidden && isMovableWidget(w.id);
+
+/** The cards drawn, as grid items (a phone's are one column wide). */
+const itemsOf = (layout: readonly DashboardWidget[]): GridItem[] =>
+	layout.flatMap((w) =>
+		isSeen(w) && isMovableWidget(w.id) ? [{ id: w.id, x: w.x, y: w.y, w: w.span, h: w.h }] : [],
+	);
+
+/**
+ * The layout with these items' places laid over the cards drawn, and the movable slots filled in reading order (the cards
+ * drawn top to bottom, left to right, then the hidden ones as they were), so the page's order, and Tab, is the picture.
+ */
+function withItems(layout: readonly DashboardWidget[], items: readonly GridItem[]): DashboardWidget[] {
+	const placed = layout.map((w) => {
+		const item = items.find((i) => i.id === w.id);
+		return item === undefined || !isMovableWidget(w.id)
+			? w
+			: { ...w, x: item.x, y: item.y, span: spanFrom(item.w), h: item.h };
+	});
+	const seen = readingOrder(items).map((i) => i.id);
+	const rest = movableOrder(placed).filter((id) => !seen.includes(id));
+	return withOrder(placed, [...seen, ...rest]);
+}
+
+const spanFrom = (w: number): WidgetSpan => (w <= 1 ? 1 : w >= 3 ? 3 : 2);
+
+/** The cards drawn flowed in the order they sit (the way a list with no places was always drawn). */
+function flowed(layout: readonly DashboardWidget[], mode: DashboardMode): DashboardWidget[] {
+	const seen = layout.filter(isSeen);
+	const items = flowItems(
+		seen.flatMap((w) =>
+			isMovableWidget(w.id) ? [{ id: w.id, w: mode === "wide" ? w.span : 1, h: w.h }] : [],
+		),
+		columnsOf(mode),
+	);
+	return layout.map((w) => {
+		const item = items.find((i) => i.id === w.id);
+		return item === undefined ? w : { ...w, x: item.x, y: item.y };
+	});
+}
+
+/** The app's own layout with every card drawn put in its place (flowed in order). `dashboardLayout` calls this. */
+export const placeUsual = (layout: readonly DashboardWidget[], mode: DashboardMode): DashboardWidget[] =>
+	flowed(layout, mode);
+
 /**
  * The layout a person sees in one mode: the app's own layout with their saved one laid over it. With none saved for
- * this mode, the old single order (if they had one) seeds the order.
+ * this mode, the old single order (if they had one) seeds the order. A wide list with a place for every card it shows is
+ * laid out as saved (clamped, nothing overlapping, as high as it goes); any other list flows in its order, which is what
+ * a list saved before the grid always meant. A card that is new goes in the first free place.
  */
 export function dashboardLayoutFor(
 	role: "admin" | "member",
@@ -253,23 +326,43 @@ export function dashboardLayoutFor(
 	const entries = mode === "wide" ? cleaned.wide : cleaned.phone;
 	const baseIds = movableOrder(base);
 	if (entries === undefined) {
-		return withOrder(base, arrangedIds(baseIds, cleanDashboardOrder(legacyOrder)));
+		return flowed(withOrder(base, arrangedIds(baseIds, cleanDashboardOrder(legacyOrder))), mode);
 	}
 	const order = arrangedIds(
 		baseIds,
 		entries.map((e) => e.id),
 	);
-	const placed = withOrder(base, order);
-	return placed.map((w) => {
+	const laid = withOrder(base, order).map((w) => {
 		const entry = entries.find((e) => e.id === w.id);
 		return entry === undefined ? w : withEntry(w, entry, mode);
 	});
+	const drawn = laid.filter(isSeen);
+	const withPlace = drawn.filter((w) =>
+		entries.some((e) => e.id === w.id && e.x !== undefined && e.y !== undefined),
+	);
+	const known = drawn.filter((w) => entries.some((e) => e.id === w.id));
+	// Every card the list knows has a place: use them. (A card the list doesn't know is new, and added below.)
+	if (mode !== "wide" || known.length === 0 || withPlace.length !== known.length) return flowed(laid, mode);
+	let items = settle(
+		withPlace.flatMap((w) => {
+			const e = entries.find((x) => x.id === w.id);
+			return isMovableWidget(w.id) && e !== undefined
+				? [clampItem({ id: w.id, x: e.x ?? 0, y: e.y ?? 0, w: w.span, h: w.h })]
+				: [];
+		}),
+	);
+	for (const w of drawn) {
+		if (isMovableWidget(w.id) && !items.some((i) => i.id === w.id)) {
+			items = addItem(items, w.id, { w: w.span, h: w.h });
+		}
+	}
+	return withItems(laid, items);
 }
 
 /**
- * The stored form of a layout: the movable cards in order, each with only what differs from the usual width and settings.
- * `hidden` is spelled out positively and absent means shown, so a card the app starts hidden (Owed to family on a phone)
- * that the person shows is stored as shown.
+ * The stored form of a layout: the movable cards in order, each with only what differs from the usual width, height and
+ * settings. On a wide screen every card drawn also has its column and row. `hidden` is spelled out positively and absent
+ * means shown, so a card the app starts hidden (Owed to family on a phone) that the person shows is stored as shown.
  */
 function storable(layout: readonly DashboardWidget[], mode: DashboardMode): StoredEntry[] {
 	return layout.flatMap((w): StoredEntry[] => {
@@ -279,6 +372,8 @@ function storable(layout: readonly DashboardWidget[], mode: DashboardMode): Stor
 			{
 				id,
 				...(mode === "wide" && w.span !== usualSpan(id, mode) ? { span: w.span } : {}),
+				...(mode === "wide" && w.h !== usualRows(id) ? { h: w.h } : {}),
+				...(mode === "wide" && !w.hidden ? { x: w.x, y: w.y } : {}),
 				...(w.hidden ? { hidden: true as const } : {}),
 				...(w.show.tiles.length === TILE_CHOICES.length ? {} : { tiles: w.show.tiles }),
 				...(w.show.chartDays === 90 ? {} : { chartDays: w.show.chartDays }),
@@ -302,14 +397,11 @@ export function isUsualLayout(
 export const sameOrder = (a: readonly string[], b: readonly string[]): boolean =>
 	a.length === b.length && a.every((id, i) => id === b.at(i));
 
-/** A card that is drawn: not a reserved spot and not hidden by the person. */
-const isSeen = (w: DashboardWidget): boolean => w.shown && !w.hidden && isMovableWidget(w.id);
-
 /** The cards drawn, in order. */
 const seenCards = (layout: readonly DashboardWidget[]): MovableWidgetId[] =>
 	layout.flatMap((w) => (isSeen(w) && isMovableWidget(w.id) ? [w.id] : []));
 
-/** The cards the person hid, in the order they sit: what the "Hidden cards" list offers. */
+/** The cards the person hid, in the order they sit: what the "Add a widget" list offers. */
 export const hiddenCards = (
 	layout: readonly DashboardWidget[],
 ): readonly { readonly id: MovableWidgetId; readonly title: string }[] =>
@@ -359,13 +451,24 @@ const done = (
 	words,
 });
 
-/** What a move says once done: "Moved Savings up. It is now 3 of 7." */
-const movedWords = (layout: readonly DashboardWidget[], id: MovableWidgetId, how: string): string => {
+/** Where a card sits, in words: "3 of 7", and on a wide screen "in column 2". */
+function placeWords(layout: readonly DashboardWidget[], mode: DashboardMode, id: MovableWidgetId): string {
 	const place = widgetPlace(layout, id);
-	return `Moved ${widgetTitle(id)} ${how}.${place === undefined ? "" : ` It is now ${place.words}.`}`;
-};
+	if (place === undefined) return "";
+	const card = layout.find((w) => w.id === id);
+	const column = mode === "wide" && card !== undefined ? `, in column ${String(card.x + 1)}` : "";
+	return ` It is now ${place.words}${column}.`;
+}
 
-/** Moves a card one place up (-1) or down (1) among the cards drawn. At either end it says so instead. */
+/** What a move says once done: "Moved Savings up. It is now 3 of 7, in column 1." */
+const movedWords = (
+	layout: readonly DashboardWidget[],
+	mode: DashboardMode,
+	id: MovableWidgetId,
+	how: string,
+): string => `Moved ${widgetTitle(id)}${how === "" ? "" : ` ${how}`}.${placeWords(layout, mode, id)}`;
+
+/** Moves a card one place up (-1) or down (1) among the cards drawn: a phone's way (one column, by order). At either end it says so instead. */
 export function moveWidgetStep(
 	layout: readonly DashboardWidget[],
 	mode: DashboardMode,
@@ -384,22 +487,58 @@ export function moveWidgetStep(
 			words: `${widgetTitle(id)} is already ${step < 0 ? "first" : "last"}.`,
 		};
 	}
-	const next = withOrder(layout, reorder(movableOrder(layout), id, neighbour));
-	return done(next, mode, movedWords(next, id, step < 0 ? "up" : "down"));
+	// On a wide screen the cards flow again in the new order (the old way of laying them out, kept as a step by order).
+	const reordered = withOrder(layout, reorder(movableOrder(layout), id, neighbour));
+	const next = mode === "wide" ? flowed(reordered, mode) : reordered;
+	return done(next, mode, movedWords(next, mode, id, step < 0 ? "up" : "down"));
 }
 
-/** Moves a card onto another card's place (a drop): it takes that place and the cards between shift along. */
-export function moveWidgetOnto(
+/** How a card that can't take a step is told so: "can't go higher". */
+function cantGo(dir: Direction): string {
+	switch (dir) {
+		case "left":
+			return "further left";
+		case "right":
+			return "further right";
+		case "up":
+			return "higher";
+		case "down":
+			return "lower";
+	}
+}
+
+/**
+ * Moves a card one step in a direction on a wide screen: it trades places with the nearest card that way, or, with none
+ * there, shifts one column sideways. A card at the edge with nothing to trade with says "Savings can't go higher."
+ */
+export function moveWidgetBy(
 	layout: readonly DashboardWidget[],
 	mode: DashboardMode,
 	id: MovableWidgetId,
-	onto: MovableWidgetId,
+	dir: Direction,
 ): LayoutEdit {
-	const seen = seenCards(layout);
-	if (id === onto || !seen.includes(id) || !seen.includes(onto)) return { ok: false, kind: "same" };
-	const next = withOrder(layout, reorder(movableOrder(layout), id, onto));
-	return done(next, mode, movedWords(next, id, seen.indexOf(id) > seen.indexOf(onto) ? "up" : "down"));
+	const items = itemsOf(layout);
+	if (mode !== "wide" || !items.some((i) => i.id === id)) return { ok: false, kind: "same" };
+	const next = stepItem(items, id, dir);
+	if (next === undefined) {
+		return { ok: false, kind: "end", words: `${widgetTitle(id)} can't go ${cantGo(dir)}.` };
+	}
+	const moved = withItems(layout, next);
+	return done(moved, mode, movedWords(moved, mode, id, dir));
 }
+
+/** The words for a card that changed size: "Savings is now 2 columns wide and 5 rows tall." (only what changed). */
+function sizeWords(id: MovableWidgetId, before: GridItem, after: GridItem): string {
+	const parts = [
+		...(after.w === before.w ? [] : [`${spanWords(spanFrom(after.w))} wide`]),
+		...(after.h === before.h ? [] : [rowWords(after.h, "tall")]),
+	];
+	return `${widgetTitle(id)} is now ${parts.join(" and ")}.`;
+}
+
+/** "5 rows tall" / "1 row tall". */
+export const rowWords = (rows: number, how: string): string =>
+	`${String(rows)} ${rows === 1 ? "row" : "rows"} ${how}`;
 
 /** Gives a card a width (a wide screen only). A width it can't take, or the one it has, changes nothing. */
 export function setWidgetSpan(
@@ -417,8 +556,84 @@ export function setWidgetSpan(
 			words: `${widgetTitle(id)} needs at least ${spanWords(minSpanOf(id))}.`,
 		};
 	}
-	const next = layout.map((w) => (w.id === id ? { ...w, span } : w));
-	return done(next, mode, `${widgetTitle(id)} is now ${spanWords(span)} wide.`);
+	if (span > maxSpanOf(id)) {
+		return {
+			ok: false,
+			kind: "refused",
+			words: `${widgetTitle(id)} takes at most ${spanWords(maxSpanOf(id))}.`,
+		};
+	}
+	if (!isSeen(current)) {
+		// A hidden card keeps the width it will come back with.
+		return done(
+			layout.map((w) => (w.id === id ? { ...w, span } : w)),
+			mode,
+			`${widgetTitle(id)} is now ${spanWords(span)} wide.`,
+		);
+	}
+	const items = itemsOf(layout);
+	const before = items.find((i) => i.id === id);
+	const next = resizeTo(items, id, { w: span });
+	const after = next.find((i) => i.id === id);
+	if (before === undefined || after === undefined) return { ok: false, kind: "same" };
+	return done(withItems(layout, next), mode, sizeWords(id, before, after));
+}
+
+/** Gives a card a height in rows (a wide screen only). Under its least or over its most says so; the same height changes nothing. */
+export function setWidgetRows(
+	layout: readonly DashboardWidget[],
+	mode: DashboardMode,
+	id: MovableWidgetId,
+	rows: number,
+): LayoutEdit {
+	const current = layout.find((w) => w.id === id);
+	if (mode !== "wide" || current === undefined || !isSeen(current) || current.h === rows) {
+		return { ok: false, kind: "same" };
+	}
+	const range = rowsOf(id);
+	if (rows < range.min) {
+		return {
+			ok: false,
+			kind: "refused",
+			words: `${widgetTitle(id)} needs at least ${rowWords(range.min, "tall")}.`,
+		};
+	}
+	if (rows > range.max) {
+		return {
+			ok: false,
+			kind: "refused",
+			words: `${widgetTitle(id)} takes at most ${rowWords(range.max, "tall")}.`,
+		};
+	}
+	const items = itemsOf(layout);
+	const before = items.find((i) => i.id === id);
+	const next = resizeTo(items, id, { h: rows });
+	const after = next.find((i) => i.id === id);
+	if (before === undefined || after === undefined) return { ok: false, kind: "same" };
+	return done(withItems(layout, next), mode, sizeWords(id, before, after));
+}
+
+/**
+ * What a drag or a resize on the grid brought back, taken in: `raw` is whatever the grid library reported for the cards
+ * (untrusted), `id` the card the person moved. It is read through `adoptGrid`, so the entries are always a layout this
+ * model could have made. Nothing changed is `same`.
+ */
+export function applyGridChange(
+	layout: readonly DashboardWidget[],
+	mode: DashboardMode,
+	id: MovableWidgetId,
+	raw: readonly unknown[],
+	needed: RowsNeeded = {},
+): LayoutEdit {
+	const items = itemsOf(layout);
+	const before = items.find((i) => i.id === id);
+	if (mode !== "wide" || before === undefined) return { ok: false, kind: "same" };
+	const next = adoptGrid(items, raw, GRID_COLUMNS, undefined, needed);
+	const after = next.find((i) => i.id === id);
+	if (after === undefined || sameGrid(items, next)) return { ok: false, kind: "same" };
+	const resized = after.w !== before.w || after.h !== before.h;
+	const moved = withItems(layout, next);
+	return done(moved, mode, resized ? sizeWords(id, before, after) : movedWords(moved, mode, id, ""));
 }
 
 /** Takes a card off the dashboard (it stays in the list of hidden cards, with what it showed). */
@@ -433,11 +648,12 @@ export function hideWidget(
 	if (seenCards(layout).length === 1) {
 		return { ok: false, kind: "refused", words: `${widgetTitle(id)} is the last card, so it stays.` };
 	}
-	const next = layout.map((w) => (w.id === id ? { ...w, hidden: true } : w));
-	return done(next, mode, `Hid ${widgetTitle(id)}. Add puts it back, under Hidden cards.`);
+	const hidden = layout.map((w) => (w.id === id ? { ...w, hidden: true } : w));
+	const next = mode === "wide" ? withItems(hidden, removeItem(itemsOf(layout), id)) : hidden;
+	return done(next, mode, `Hid ${widgetTitle(id)}. Add puts it back, under Add a widget.`);
 }
 
-/** Puts a hidden card back, at the end. */
+/** Puts a hidden card back: on a wide screen in the first free place for its size, on a phone at the end. */
 export function addWidget(
 	layout: readonly DashboardWidget[],
 	mode: DashboardMode,
@@ -448,14 +664,14 @@ export function addWidget(
 	const order = movableOrder(layout);
 	const lastSeen = seenCards(layout).at(-1);
 	const shown = layout.map((w) => (w.id === id ? { ...w, hidden: false } : w));
-	// After the last card drawn; with none drawn, where it already is.
-	const next = lastSeen === undefined ? shown : withOrder(shown, reorderAfter(order, id, lastSeen));
-	const place = widgetPlace(next, id);
-	return done(
-		next,
-		mode,
-		`Added ${widgetTitle(id)}.${place === undefined ? "" : ` It is now ${place.words}.`}`,
-	);
+	let next: DashboardWidget[];
+	if (mode === "wide") {
+		next = withItems(shown, addItem(itemsOf(layout), id, { w: current.span, h: current.h }));
+	} else {
+		// After the last card drawn; with none drawn, where it already is.
+		next = lastSeen === undefined ? shown : withOrder(shown, reorderAfter(order, id, lastSeen));
+	}
+	return done(next, mode, `Added ${widgetTitle(id)}.${placeWords(next, mode, id)}`);
 }
 
 /** The movable ids with `id` taken out and put right after `after`. */
@@ -515,13 +731,24 @@ export const tilesShown = <T extends { readonly id: TileId }>(
 
 /** What the customize controls say, in the words the page uses. */
 export const ARRANGE_WORDS = {
-	open: "Customize the dashboard",
-	on: "Customizing. Each card now has a bar with Move up, Move down, Width, Hide and, for some cards, Settings.",
-	done: "Done customizing",
+	open: "Edit dashboard",
+	on: {
+		wide: "Editing the dashboard. Press a card to select it.",
+		phone: "Editing the dashboard. Each card has Move up, Move down and Hide buttons.",
+	},
+	done: "Done editing",
 	reset: "Back to the usual layout",
 	resetDone: "Back in the usual layout.",
-	hint: "Drag a card by its bar to another place, or use its Move up and Move down buttons (Shift with the up or down arrow on a button does the same). Hide takes a card off; Add under Hidden cards puts it back. Changes are saved for you only.",
+	hint: {
+		wide: "Press a card to select it, then drag it to move it or drag its corner to resize it. The buttons do the same without dragging: Move, Width, Height and Hide. Add puts a hidden widget back. Changes are saved for you only.",
+		phone:
+			"Use each card's Move up, Move down and Hide buttons. Add puts a hidden widget back. Changes are saved for you only.",
+	},
 	saveFailed: "Couldn't reach the server, so that wasn't saved. Try again.",
+	tryAgain: "Try again",
+	retrying: "Saving again.",
+	undo: "Undo",
+	undone: "is back where it was.",
 	editing: {
 		wide: "You are editing the desktop layout, three columns wide. Your phone has its own layout: open this page on your phone to change it.",
 		phone:

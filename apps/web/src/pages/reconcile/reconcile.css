@@ -106,6 +106,10 @@
 .rec-outcome--bad .hb-icon {
 	color: var(--hb-color-bad);
 }
+.rec .rec-reason {
+	margin-top: var(--hb-space-1);
+	overflow-wrap: anywhere;
+}
 .rec .rec-balance {
 	margin-top: var(--hb-space-1);
 	color: var(--hb-color-text-muted);
