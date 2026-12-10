@@ -7,6 +7,7 @@ import type { MockOptions } from "../../src/data/mock-options.ts";
 import { DetailsList, EnvelopesPage } from "../../src/pages/envelopes/EnvelopesPage.tsx";
 import { ENVELOPES_WORDS as W } from "../../src/pages/envelopes/envelopes-words.ts";
 import { mount, spokenText, visibleText } from "./render.tsx";
+import { besideAt } from "./split-widths.ts";
 
 const day = parseIsoDate;
 
@@ -48,7 +49,7 @@ const more = (verb: string, name: string) =>
 /** The page on a wide screen (a table, the form beside or under it). */
 async function wide(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
 	const opened = await open(options, wrap);
-	await page.viewport(1280, 900);
+	await page.viewport(1400, 900);
 	return opened;
 }
 const field = (name: string) => page.getByRole("textbox", { name, exact: true });
@@ -999,7 +1000,7 @@ test("where a row stands is a block of words, not a paragraph, so the gallery's 
 
 test("a wide screen keeps the table while the form is open beside or under it, with the form's heading focused", async () => {
 	const { root } = await open();
-	for (const width of [896, 1000, 1119, 1120, 1280]) {
+	for (const width of [896, 1000, 1119, 1120, 1183, 1184, 1280, 1359, 1360, 1440]) {
 		await page.viewport(width, 900);
 		await expect.poll(() => root.querySelector("table")).not.toBeNull();
 		await edit("Family reunion").click();
@@ -1013,7 +1014,7 @@ test("a wide screen keeps the table while the form is open beside or under it, w
 		const panel = root.querySelector(".hb-panel")?.getBoundingClientRect();
 		const list = root.querySelector(".hb-table")?.getBoundingClientRect();
 		if (panel !== undefined && list !== undefined) {
-			if (width < 1120) expect(panel.top, `${label}: under the table`).toBeGreaterThan(list.bottom - 1);
+			if (!besideAt(width)) expect(panel.top, `${label}: under the table`).toBeGreaterThan(list.bottom - 1);
 			else expect(panel.left, `${label}: beside the table`).toBeGreaterThan(list.right - 1);
 		}
 		await page.getByRole("button", { name: W.cancel }).click();

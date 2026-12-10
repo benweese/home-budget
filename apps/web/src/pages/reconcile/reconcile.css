@@ -23,7 +23,8 @@
 .rec-body > * {
 	min-width: 0;
 }
-@media (min-width: 64rem) {
+/* 64rem of page: from 79rem where the sidebar takes 15rem of the screen (74rem and up). */
+@media (min-width: 64rem) and (max-width: 73.99rem), (min-width: 79rem) {
 	.rec-body {
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 		/* The last row takes the spare height, so the history can be taller than the two cards beside it without gaps. */

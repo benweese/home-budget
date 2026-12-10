@@ -4,7 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 import { APP_NAME } from "./app-name.ts";
 import { Banner } from "./components/Banner.tsx";
 import { AppLink } from "./components/AppLink.tsx";
-import { SiteHeader } from "./components/SiteHeader.tsx";
+import { SiteChrome } from "./components/SiteChrome.tsx";
 import { demoEpoch } from "./demo-switch.ts";
 import { sessionStamp } from "./session-refresh.ts";
 import type { AvatarPerson } from "./avatar-model.ts";
@@ -13,6 +13,7 @@ import { personOfSession, readSession } from "./data/signed-in.ts";
 import { MOCK_MODE, signOutFallback } from "./data/index.ts";
 import { checkHealth, statusLine, type ApiStatus } from "./health.ts";
 import { accountLinks, matchRoute, navLinks, routeParam } from "./route-match.ts";
+import { navCounts } from "./nav-counts.ts";
 import { currentPath } from "./router.ts";
 import { routes } from "./routes.tsx";
 
@@ -120,37 +121,43 @@ export function App() {
 			<a class="skip-link" href="#main">
 				Skip to main content
 			</a>
-			<SiteHeader
-				links={navLinks(routes, currentPath.value, role)}
-				accountLinks={accountLinks(routes, currentPath.value, role)}
-				known={role !== undefined}
-				person={person}
-				failed={failed}
-				demo={MOCK_MODE}
-				logOutHref={signOutUrl}
-			/>
-			<main id="main" tabIndex={-1} class="layout">
-				{route === undefined ? (
-					<div class="route-note">
-						<h1 class="page-title">Page not found</h1>
-						<Banner tone="info" title="There's nothing at this address.">
-							<p>Check the link, or start again from the home page.</p>
-						</Banner>
-						<AppLink href="/" class="hb-footer-link">
-							Go to the home page
-						</AppLink>
+			<div class="shell">
+				<div class="shell-body">
+					<SiteChrome
+						links={navLinks(routes, currentPath.value, role, navCounts.value)}
+						accountLinks={accountLinks(routes, currentPath.value, role)}
+						known={role !== undefined}
+						person={person}
+						failed={failed}
+						demo={MOCK_MODE}
+						logOutHref={signOutUrl}
+					/>
+					<div class="shell-page">
+						<main id="main" tabIndex={-1} class="layout">
+							{route === undefined ? (
+								<div class="route-note">
+									<h1 class="page-title">Page not found</h1>
+									<Banner tone="info" title="There's nothing at this address.">
+										<p>Check the link, or start again from the home page.</p>
+									</Banner>
+									<AppLink href="/" class="hb-footer-link">
+										Go to the home page
+									</AppLink>
+								</div>
+							) : (
+								// The demo's person switch starts the page over (a new household, as a reload would).
+								<Fragment key={epoch}>{route.render(routeParam(route, currentPath.value))}</Fragment>
+							)}
+						</main>
+						<footer class="site-footer">
+							<p>
+								<a href="https://github.com/benweese/home-budget">Source code</a>
+							</p>
+							<p data-api-status={apiStatus.value}>{statusLine(apiStatus.value, MOCK_MODE)}</p>
+						</footer>
 					</div>
-				) : (
-					// The demo's person switch starts the page over (a new household, as a reload would).
-					<Fragment key={epoch}>{route.render(routeParam(route, currentPath.value))}</Fragment>
-				)}
-			</main>
-			<footer class="site-footer">
-				<p>
-					<a href="https://github.com/benweese/home-budget">Source code</a>
-				</p>
-				<p data-api-status={apiStatus.value}>{statusLine(apiStatus.value, MOCK_MODE)}</p>
-			</footer>
+				</div>
+			</div>
 		</>
 	);
 }

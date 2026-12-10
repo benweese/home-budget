@@ -3,6 +3,12 @@
 import type { ComponentChild } from "preact";
 import type { Role } from "./data/data-source.ts";
 
+/** The sidebar's groups, in the order they are drawn. A route's `group` is one of these; with none it is in "Daily". */
+export const NAV_GROUPS = ["Daily", "Manage", "Bob"] as const;
+export type NavGroup = (typeof NAV_GROUPS)[number];
+/** The group a route with no `group` is filed under, so a new page appears in the menu without the registry saying where. */
+export const DEFAULT_NAV_GROUP: NavGroup = "Daily";
+
 export interface Route {
 	/**
 	 * Exact path, no trailing slash (except "/"). The last segment may be a named part, `/envelopes/:id`: it matches any one
@@ -25,10 +31,16 @@ export interface Route {
 	 */
 	readonly accountMenu?: true;
 	/**
-	 * The page menu's group this page sits under ("Manage": the admin's editors), instead of at the top level. The menu
-	 * draws the group as one dropdown on a wide screen and a labelled section on a phone. Group pages keep `audience`.
+	 * The sidebar group this page sits under: "Daily" (the pages used every day; the default when a route says nothing),
+	 * "Manage" (the admin's editors) or "Bob". A group with no page offered to this person is not drawn. Group pages keep `audience`.
 	 */
-	readonly group?: string;
+	readonly group?: NavGroup;
+	/**
+	 * What a count on this page's menu entry is counting ("unread"): the badge's written words are "<count> <badgeNoun>".
+	 * The counts themselves are not in the registry: the shell passes them to `navLinks` (keyed by path), so a page with a
+	 * `badgeNoun` shows a badge only while it has a count above zero.
+	 */
+	readonly badgeNoun?: string;
 	/** The page. `param` is the decoded value of the path's `:name` part, undefined for a route without one. */
 	readonly render: (param: string | undefined) => ComponentChild;
 }
@@ -91,13 +103,38 @@ export interface NavLink {
 	readonly current: boolean;
 	/** True for a page that needs a wide screen: the Menu leaves it out below 56rem. */
 	readonly desktopOnly: boolean;
-	/** The group the page sits under in the menu (from the route's `group`), if any. */
-	readonly group?: string;
+	/** The group the page sits under in the menu (from the route's `group`); the menu files a page with none under "Daily". */
+	readonly group?: NavGroup;
+	/** A count to draw beside the page's name (never zero: a page with nothing to count has no badge). */
+	readonly badge?: NavBadge;
 }
+
+/** A count on a menu entry: the number, and the words a screen reader hears with it ("3 unread"). */
+export interface NavBadge {
+	readonly count: number;
+	readonly words: string;
+}
+
+/** The counts the shell knows, by route path (the Inbox's unread count, once it exists). A path with none is not here. */
+export type NavCounts = Readonly<Record<string, number>>;
 
 /** Whether a person with this role (undefined while it isn't known) is offered the route in the navigation. */
 export function offeredTo(route: Route, role: Role | undefined): boolean {
 	return route.audience === undefined || route.audience === role;
+}
+
+function badgeFields(badge: NavBadge | undefined): { badge?: NavBadge } {
+	return badge === undefined ? {} : { badge };
+}
+
+/** The badge for a route: its count when there is one above zero (whole numbers only), worded by the route's `badgeNoun`. */
+function badgeOf(route: Route, counts: NavCounts | undefined): NavBadge | undefined {
+	const count = counts?.[route.path];
+	if (count === undefined || !Number.isInteger(count) || count <= 0) return undefined;
+	return {
+		count,
+		words: route.badgeNoun === undefined ? String(count) : `${String(count)} ${route.badgeNoun}`,
+	};
 }
 
 function linksOf(
@@ -105,6 +142,7 @@ function linksOf(
 	path: string,
 	role: Role | undefined,
 	account: boolean,
+	counts?: NavCounts,
 ): NavLink[] {
 	const here = normalizePath(path);
 	return routes.flatMap((r) =>
@@ -117,6 +155,7 @@ function linksOf(
 						current: r.path === here,
 						desktopOnly: r.desktopOnly === true,
 						...(r.group === undefined ? {} : { group: r.group }),
+						...badgeFields(badgeOf(r, counts)),
 					},
 				],
 	);
@@ -127,8 +166,8 @@ function linksOf(
  * in the registry's order, marking the one at `path`. A role that isn't known yet (still loading, or unreadable) gets
  * what everyone gets: nothing admin-only.
  */
-export function navLinks(routes: readonly Route[], path: string, role?: Role): NavLink[] {
-	return linksOf(routes, path, role, false);
+export function navLinks(routes: readonly Route[], path: string, role?: Role, counts?: NavCounts): NavLink[] {
+	return linksOf(routes, path, role, false, counts);
 }
 
 /** The pages under the avatar (Account, Settings for the admin), same rules as {@link navLinks}. */
