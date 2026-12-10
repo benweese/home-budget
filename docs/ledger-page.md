@@ -109,7 +109,7 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   no stale guard; a change in the instant between that read and the write is still overwritten). When the Aliases changed in a way
   that makes it a different offer, nothing is written and the notice says so. When the old name is already read by another alias or a
   money movement (the line's note is then that alias's own name, not the bank's words), the line says why there is no box, in a polite
-  status: adding it to another alias would take that alias's lines. A Member never sees it.
+  live region (not a second status: the form has one): adding it to another alias would take that alias's lines. A Member never sees it.
   The old name used is the line's note as reconcile kept it (the shortened merchant, without #tags), never the bank's raw text,
   which the app does not store.
 - **Someone else's Private transaction** opens as "Private transaction", read-only, and says only they can undo it.
