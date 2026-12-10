@@ -8,6 +8,7 @@
 import {
 	canUndo,
 	dashboardAddCharge,
+	entriesAllowedFor,
 	partnerAdd,
 	partnerMove,
 	partnerSaveNote,
@@ -130,6 +131,10 @@ export const pageRoutes = new Hono<AppEnv>()
 	// money, so it leaves no audit line.
 	.put("/dashboard/layout", smallBody, validate("json", dashboardLayoutBodySchema), async (c) => {
 		const { mode, entries } = c.req.valid("json");
+		// A card the viewer's role may not have (an admin-only widget, for a Member) is never stored for them.
+		if (entries !== null && !entriesAllowedFor(c.get("viewer").role, entries)) {
+			throw new ApiError(400, "invalid_request", "That card isn't one you can have on your dashboard.");
+		}
 		const result: DashboardLayoutResult = { kind: "saved", mode, entries };
 		const column = t.people.dashboardLayout;
 		// A column that is empty, isn't JSON or isn't an object starts over as an empty object.

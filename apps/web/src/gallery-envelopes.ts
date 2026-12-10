@@ -81,7 +81,6 @@ const BASE: PartnerSnapshot = {
 		entries: [spent("g", 11_740, "groceries"), spent("e", 2_650, "eating")],
 		recurring: [],
 		moves: [],
-		setAside: [],
 		envelopes: [
 			weekly("groceries", "Groceries", 24_500),
 			weekly("shopping", "Shopping", 7_000),

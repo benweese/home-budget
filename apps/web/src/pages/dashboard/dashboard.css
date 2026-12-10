@@ -22,6 +22,11 @@
 		font-size: min(var(--hb-text-xl), 14vw);
 	}
 }
+.dash {
+	/* One row of the wide grid, and half the gap between two cards: Gridstack's `cellHeight` and `margin` (grid-binding.ts) say the same. */
+	--dash-row-size: 2rem;
+	--dash-gap: 0.5rem;
+}
 .dash-grid-widgets {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -42,19 +47,31 @@
 .dash-w {
 	container-type: inline-size;
 }
+/* A wide screen: three columns of rows 2rem tall. Each card sits where its layout entry says (--dash-col, --dash-row, a width of
+   --dash-span columns and --dash-rows rows, set from the page) and fills that area; a row grows with its words, never clips them.
+   Cards are inset by half the gap, and the grid pulls that back at the edges, so the gap between two cards is one gap. Tab goes
+   in the layout's order, which is the picture's reading order. */
 @media (min-width: 56rem) {
 	.dash-grid-widgets {
 		grid-template-columns: repeat(3, minmax(0, 1fr));
-		column-gap: var(--hb-space-5);
+		grid-auto-rows: minmax(var(--dash-row-size), auto);
+		gap: 0;
+		margin: calc(-1 * var(--dash-gap));
+		align-items: stretch;
 	}
-	.dash-span-1 {
-		grid-column: span 1;
+	.dash-grid-widgets > .dash-w[data-dash-id] {
+		grid-column: var(--dash-col) / span var(--dash-span);
+		grid-row: var(--dash-row) / span var(--dash-rows);
+		margin: var(--dash-gap);
+		display: flex;
+		flex-direction: column;
 	}
-	.dash-span-2 {
-		grid-column: span 2;
+	.dash-w > * {
+		flex: 1 1 auto;
+		min-width: 0;
 	}
-	.dash-span-3 {
-		grid-column: span 3;
+	.dash-w--loose {
+		margin-bottom: var(--hb-space-4);
 	}
 }
 /* The verdict sits one step lighter than the cards, as in the prototype (its left bar and words keep their tone). */
@@ -533,12 +550,16 @@
 	}
 }
 
-/* Rearranging the cards: the switch row, then each card with a bar above it (its drag handle and its Move up / Move down
-   buttons). No animation; the held card is dashed, the card it would land on gets the brand outline. */
+/* Editing the dashboard: the switch row, the hint, and the line the last edit said (with Undo after a Hide). No animation anywhere. */
 .dash-arrange {
 	position: relative;
-	display: grid;
-	gap: var(--hb-space-2);
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-2) var(--hb-space-4);
+}
+.dash-arrange-help[open] {
+	flex: 1 0 100%;
 }
 .dash-arrange-buttons {
 	display: flex;
@@ -549,6 +570,18 @@
 .dash-arrange-say {
 	margin: 0;
 }
+.dash-arrange-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-2) var(--hb-space-3);
+}
+.dash-arrange-line {
+	flex: 1 1 14rem;
+}
+.dash-arrange-line > * {
+	min-width: 0;
+}
 /* The status line stays in the page (so a screen reader has it before it has words) but takes no room when empty. */
 .dash-arrange-say:empty {
 	position: absolute;
@@ -557,24 +590,102 @@
 	overflow: hidden;
 	clip-path: inset(50%);
 }
-.dash-w--arranging {
+.dash-edit-note {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-2);
-	align-content: start;
-	border-radius: var(--hb-radius-card);
+	justify-items: start;
 }
-.dash-w--arranging > * {
+.dash-edit-note > p {
+	margin: 0;
+}
+
+/* The edit bar of a wide screen: the switch row, the last thing said, and the toolbar for the selected card (the buttons that do
+   what dragging does). It stays at the top of the window while editing, so the buttons are never a long scroll from the card;
+   the page's scroll padding keeps a focused card from sliding under it (SC 2.4.11). Only where the window is tall enough. */
+.dash-editbar {
+	display: grid;
+	gap: var(--hb-space-3);
+	margin-bottom: var(--hb-space-4);
+}
+.dash-editbar-plain {
+	display: contents;
+}
+@media (min-width: 56rem) and (min-height: 40rem) {
+	.dash-editbar {
+		position: sticky;
+		top: 0;
+		z-index: 20;
+		/* At a larger text size the bar would fill the window: it keeps to two fifths of it and scrolls inside. */
+		max-height: 40vh;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+	:root:has(.dash-editbar) {
+		scroll-padding-top: 12rem;
+	}
+}
+.dash-arrange-help > summary {
+	min-height: var(--hb-target-min);
+	display: flex;
+	align-items: center;
+	cursor: pointer;
+	font-weight: 600;
+}
+.dash-toolbar {
+	display: grid;
+	gap: var(--hb-space-2);
+	border-top: 1px solid var(--hb-color-border);
+	padding-top: var(--hb-space-3);
+}
+.dash-toolbar-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--hb-space-1) var(--hb-space-3);
+}
+.dash-toolbar-head > h2,
+.dash-toolbar-head > p,
+.dash-toolbar > p {
+	margin: 0;
+}
+.dash-toolbar-head > h2 {
+	font-size: var(--hb-text-md);
+}
+.dash-toolbar-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: var(--hb-space-2) var(--hb-space-4);
+}
+.dash-toolbar-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: var(--hb-space-2);
+}
+.dash-toolbar-row .hb-field {
+	margin: 0;
 	min-width: 0;
 }
-.dash-w--held {
-	outline: 2px dashed var(--hb-color-brand);
-	outline-offset: 2px;
-	opacity: 1;
+.dash-toolbar-row .hb-error {
+	display: none;
 }
-.dash-w--drop {
-	outline: 3px solid var(--hb-color-brand);
-	outline-offset: 2px;
+.dash-toolbar .hb-icon {
+	margin-right: var(--hb-space-2);
+}
+
+/* A phone: each card has a bar above it (its place, Move up, Move down, Hide). */
+@media (max-width: 55.9375rem) {
+	.dash-w--arranging {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--hb-space-2);
+		align-content: start;
+		border-radius: var(--hb-radius-card);
+	}
+	.dash-w--arranging > * {
+		min-width: 0;
+	}
 }
 .dash-bar {
 	display: flex;
@@ -585,7 +696,6 @@
 	border: 1px solid var(--hb-color-border);
 	border-radius: var(--hb-radius-card);
 	background: var(--hb-color-surface-inner);
-	cursor: grab;
 }
 .dash-bar-title {
 	display: inline-flex;
@@ -600,15 +710,7 @@
 .dash-bar-place {
 	font-weight: 400;
 }
-/* The width select sits in the bar with the buttons: its label above, no gap rows under it. */
-.dash-bar .hb-field {
-	margin: 0;
-	min-width: 0;
-}
-.dash-bar .hb-error {
-	display: none;
-}
-/* A card's settings: a disclosure under its bar, a tile list or a select inside. */
+/* A card's settings: a disclosure under its bar (or in the toolbar), a tile list or a select inside. */
 .dash-settings {
 	border: 1px solid var(--hb-color-border);
 	border-radius: var(--hb-radius-card);
@@ -616,7 +718,7 @@
 	padding: 0 var(--hb-space-3);
 }
 .dash-settings > summary {
-	min-height: 2.75rem;
+	min-height: var(--hb-target-min);
 	display: flex;
 	align-items: center;
 	cursor: pointer;
@@ -635,7 +737,7 @@
 	padding: 0;
 	font-weight: 600;
 }
-/* The hidden cards: each with its Add button. */
+/* The hidden widgets: each with its Add button. */
 .dash-hidden-list {
 	list-style: none;
 	margin: 0;
@@ -655,9 +757,177 @@
 	min-width: 0;
 	overflow-wrap: anywhere;
 }
+
+/* The wide editor. Gridstack positions each item with left, top, width and height (CSS custom properties and `calc()` set from
+   script, which the CSP allows); the rules below are the app's own stylesheet for it, so the library's stylesheet (data: images,
+   keyframe animations, print rules) is never loaded. */
+.dash-edit-grid {
+	position: relative;
+	margin: calc(-1 * var(--dash-gap));
+}
+.dash-edit-grid > .grid-stack-item {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: var(--gs-column-width);
+	height: var(--gs-cell-height);
+	box-sizing: border-box;
+}
+/* A card while editing: the preview of what it shows (inert, so it is not in the tab order or read twice) under one native button
+   that picks it. A dashed outline says "can be picked"; a solid brand one says "this is the one". */
+.dash-edit-frame {
+	position: relative;
+	box-sizing: border-box;
+	height: 100%;
+	border: 3px dashed var(--hb-color-border-strong);
+	border-radius: var(--hb-radius-card);
+}
+.dash-edit-grid > .grid-stack-item > .dash-edit-frame {
+	position: absolute;
+	inset: var(--dash-gap);
+	height: auto;
+}
+.dash-edit-frame--selected {
+	border-style: solid;
+	border-color: var(--hb-color-brand);
+}
+.dash-edit-body {
+	height: 100%;
+	overflow: hidden;
+	border-radius: var(--hb-radius-card);
+	display: flex;
+	flex-direction: column;
+	container-type: inline-size;
+}
+.dash-edit-body > * {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+/* The name and grip of a card while editing: a tab on its top edge (it sits in the gap above and the card's own padding, so it covers
+   none of the words). Only a picture of what the card is for: the whole card is the handle, and the button over it has the name. */
+.dash-edit-tab {
+	position: absolute;
+	z-index: 2;
+	top: -0.875rem;
+	left: var(--hb-space-3);
+	display: inline-flex;
+	align-items: center;
+	gap: var(--hb-space-1);
+	max-width: calc(100% - 2 * var(--hb-space-3));
+	padding: 0 var(--hb-space-2) 0 var(--hb-space-1);
+	min-height: 1.5rem;
+	border: 1px solid var(--hb-color-border-strong);
+	border-radius: var(--hb-radius-card);
+	background: var(--hb-color-surface-inner);
+	color: var(--hb-color-text);
+	font-size: var(--hb-text-sm);
+	font-weight: 600;
+	line-height: 1.2;
+	pointer-events: none;
+}
+.dash-edit-tab > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.dash-edit-frame--selected > .dash-edit-tab {
+	border-color: var(--hb-color-brand);
+	background: var(--hb-color-brand);
+	color: var(--hb-color-on-brand, var(--hb-color-bg));
+}
+.dash-edit-select {
+	position: absolute;
+	inset: 0;
+	box-sizing: border-box;
+	width: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: inherit;
+	background: transparent;
+	color: inherit;
+	cursor: grab;
+}
+.dash-edit-select:hover {
+	background: color-mix(in srgb, var(--hb-color-brand) 12%, transparent);
+}
+.dash-edit-select:focus-visible {
+	outline-offset: 2px;
+}
+.ui-draggable-dragging > .dash-edit-frame {
+	border-style: solid;
+	border-color: var(--hb-color-brand);
+}
+.ui-draggable-dragging .dash-edit-select {
+	cursor: grabbing;
+}
+.dash-edit-grid > .grid-stack-item.ui-draggable-dragging,
+.dash-edit-grid > .grid-stack-item.ui-resizable-resizing {
+	z-index: 5;
+}
+/* The drop spot Gridstack shows while a card is dragged or resized. */
+.dash-edit-grid > .grid-stack-placeholder > .placeholder-content {
+	position: absolute;
+	inset: var(--dash-gap);
+	border: 3px solid var(--hb-color-brand);
+	border-radius: var(--hb-radius-card);
+	box-sizing: border-box;
+}
+/* The resize handle: the bottom-right corner, a 44px target with an L drawn in CSS (no image). */
+.dash-edit-grid > .grid-stack-item > .ui-resizable-handle {
+	position: absolute;
+	z-index: 3;
+	display: none;
+}
+.dash-edit-grid > .grid-stack-item > .ui-resizable-se {
+	display: block;
+	right: var(--dash-gap);
+	bottom: var(--dash-gap);
+	width: var(--hb-target-min);
+	height: var(--hb-target-min);
+	cursor: se-resize;
+	touch-action: none;
+}
+.dash-edit-grid > .grid-stack-item > .ui-resizable-se::after {
+	content: "";
+	position: absolute;
+	right: 0.5rem;
+	bottom: 0.5rem;
+	width: 1.25rem;
+	height: 1.25rem;
+	box-sizing: border-box;
+	border-right: 4px solid var(--hb-color-brand);
+	border-bottom: 4px solid var(--hb-color-brand);
+	border-bottom-right-radius: 0.375rem;
+}
+.dash-edit-grid > .grid-stack-item.ui-draggable-dragging > .ui-resizable-handle {
+	display: none;
+}
 @media (forced-colors: active) {
-	.dash-w--held,
-	.dash-w--drop {
-		outline-color: Highlight;
+	.dash-edit-tab {
+		border-color: CanvasText;
+		background: Canvas;
+		color: CanvasText;
+	}
+	.dash-edit-frame--selected > .dash-edit-tab {
+		border-color: Highlight;
+		background: Highlight;
+		color: HighlightText;
+	}
+	.dash-edit-frame {
+		border-color: CanvasText;
+	}
+	.dash-edit-frame--selected,
+	.ui-draggable-dragging > .dash-edit-frame,
+	.dash-edit-grid > .grid-stack-placeholder > .placeholder-content {
+		border-color: Highlight;
+	}
+	.dash-edit-select:hover {
+		background: transparent;
+		outline: 2px solid Highlight;
+		outline-offset: -3px;
+	}
+	.dash-edit-grid > .grid-stack-item > .ui-resizable-se::after {
+		border-color: CanvasText;
 	}
 }

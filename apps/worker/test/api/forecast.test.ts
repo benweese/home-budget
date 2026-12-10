@@ -66,7 +66,6 @@ const expectedInput: ForecastInput = {
 	})),
 	envelopes,
 	moves,
-	setAside: [{ from: parseIsoDate("2026-01-01"), cents: settings.setAsideCents }],
 	// The Escrow is the mortgage for a month: the forecast splits it across the paychecks (MR-181).
 	mortgageMonthly: [{ from: parseIsoDate("2026-01-01"), cents: settings.escrowCents }],
 };

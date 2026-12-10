@@ -82,7 +82,7 @@ describe("healthProblems", () => {
 	});
 
 	test("a failure newer than the last good pull is a problem; a note on a good pull is not", () => {
-		const good = hoursAgo(7);
+		const good = hoursAgo(13);
 		expect(
 			codes(facts({ pull: pullRow({ lastGoodPullAt: good, lastErrorAt: hoursAgo(1), lastError: "x" }) })),
 		).toEqual(["pull-failed"]);
@@ -194,7 +194,7 @@ describe("healthProblems", () => {
 		]);
 	});
 
-	test("a failed pull is only raised once no pull has worked for over 6 hours (the next slot may fix it)", () => {
+	test("a failed pull is only raised once no pull has worked for over 12 hours (one missed slot is not raised again)", () => {
 		const failed = (goodHoursAgo: number) =>
 			facts({
 				pull: pullRow({
@@ -204,8 +204,31 @@ describe("healthProblems", () => {
 					lastErrorAt: hoursAgo(1),
 				}),
 			});
-		expect(codes(failed(6))).toEqual([]);
-		expect(codes(failed(7))).toEqual(["pull-failed"]);
+		expect(codes(failed(12))).toEqual([]);
+		expect(codes(failed(13))).toEqual(["pull-failed"]);
+	});
+
+	test("the 3 AM pull failing alone does not raise health at 6 AM, but two in a row do (3 PM good, then 9 PM and 3 AM failed)", () => {
+		// 9 PM good, 3 AM failed: at 6 AM the last good pull is 9 hours old.
+		const oneMissed = facts({
+			pull: pullRow({
+				lastGoodPullAt: hoursAgo(9),
+				lastGoodLiveRunAt: hoursAgo(9),
+				lastError: "x",
+				lastErrorAt: hoursAgo(3),
+			}),
+		});
+		expect(codes(oneMissed)).toEqual([]);
+		// 3 PM good, 9 PM and 3 AM failed: at 6 AM the last good pull is 15 hours old.
+		const twoMissed = facts({
+			pull: pullRow({
+				lastGoodPullAt: hoursAgo(15),
+				lastGoodLiveRunAt: hoursAgo(15),
+				lastError: "x",
+				lastErrorAt: hoursAgo(3),
+			}),
+		});
+		expect(codes(twoMissed)).toEqual(["pull-failed"]);
 	});
 
 	test("the messages are exactly our own sentences", () => {

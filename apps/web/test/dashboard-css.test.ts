@@ -74,15 +74,13 @@ describe("the chart's marks under the shading", () => {
 describe("the dashboard's layout rules (the Lynx Ledger look)", () => {
 	const wide = css.slice(css.indexOf("@media (min-width: 56rem)"), css.indexOf("/* The verdict sits"));
 
-	it("from 56rem the grid is three columns, and a card takes the number of columns its class says", () => {
+	it("from 56rem the grid is three columns, and a card sits at the column, row, width and height its layout entry says", () => {
 		expect(body(wide, ".dash-grid-widgets")).toContain("grid-template-columns: repeat(3, minmax(0, 1fr))");
-		for (const span of [1, 2, 3]) {
-			expect(body(wide, `.dash-span-${String(span)}`), String(span)).toContain(
-				`grid-column: span ${String(span)}`,
-			);
-		}
-		// Below 56rem there is one column and no span rule outside the media query.
-		expect(rule(css.slice(0, css.indexOf("@media (min-width: 56rem)")), ".dash-span-3")).toBeUndefined();
+		const card = body(wide, ".dash-grid-widgets > .dash-w[data-dash-id]");
+		expect(card).toContain("grid-column: var(--dash-col) / span var(--dash-span)");
+		expect(card).toContain("grid-row: var(--dash-row) / span var(--dash-rows)");
+		// Below 56rem there is one column and no place rule outside the media query.
+		expect(css.slice(0, css.indexOf("@media (min-width: 56rem)"))).not.toContain("--dash-col");
 		expect(body(css, ".dash-grid-widgets")).toContain("grid-template-columns: minmax(0, 1fr)");
 	});
 

@@ -9,7 +9,7 @@ export default defineProject({
 	resolve: { dedupe: ["preact"] },
 	// Dependencies the page tests import for the first time are pre-bundled up front: finding them mid-run reloads the
 	// browser in the middle of a test file.
-	optimizeDeps: { include: ["@preact/signals"] },
+	optimizeDeps: { include: ["@preact/signals", "gridstack"] },
 	test: {
 		name: "web-components",
 		include: ["test/components/**/*.test.tsx"],
