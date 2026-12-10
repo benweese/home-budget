@@ -6,21 +6,29 @@
  * The Worker never stores the bank's raw text, so the "recent lines" are the notes of the entries that came from the
  * bank in the last {@link RECENT_LINE_DAYS} days (tags stripped), newest first. A line that would show another
  * person's private envelope, or a charge another person ticked Private, is left out, never masked.
+ * `skip` (the entries a person has changed: "Tidy up with Bob" passes them) leaves out lines whose note may hold typed words.
  */
 
 import {
 	addDays,
 	aliasApplyPlan,
 	aliasMergeApplyPlan,
+	canonicalKey,
 	stripNoteTags,
+	varyWindowStart,
+	varyingSpend,
+	VARY_ENTRY_LIMIT,
 	type AliasApplyEntry,
 	type AliasApplyPlan,
 	type AliasChoice,
+	type AliasName,
 	type AliasMergePlan,
 	type AliasRecord,
 	type AliasSaveRequest,
 	type AliasesSnapshot,
 	type MovementLine,
+	type VaryEntry,
+	type VaryingStore,
 } from "@home-budget/core";
 import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
@@ -46,6 +54,21 @@ export async function loadAliasRecords(db: Db): Promise<AliasRecord[]> {
 	return rows.map((row) => ({ id: row.id, ...aliasFromRow(row), notes: row.notes }));
 }
 
+/**
+ * The alias names the type-ahead suggests from (MR-201), for one viewer. An alias tied to a private envelope the viewer didn't
+ * create is left out (its name might say what the envelope is for). The admin also gets each alias's Match, so the bank's words
+ * can be typed; a Member gets names only.
+ */
+export function aliasNamesFor(
+	aliases: readonly AliasRecord[],
+	privacy: Privacy,
+	viewer: Viewer,
+): AliasName[] {
+	return aliases
+		.filter((a) => a.envelopeId === undefined || !privacy.hides(a.envelopeId))
+		.map((a) => ({ name: a.merchant, ...(viewer.role === "admin" ? { match: a.match } : {}) }));
+}
+
 /** Envelopes an alias may point at: open, shared (never a private one, so no private name leaves) and for spending. */
 const envelopeChoices = (household: Household): AliasChoice[] =>
 	household.envelopes
@@ -65,10 +88,11 @@ function recentLines(
 	privacy: Privacy,
 	today: Clock["today"],
 	withNotes: boolean,
+	skip: ReadonlySet<string>,
 ): MovementLine[] {
 	const from = addDays(today, -RECENT_LINE_DAYS);
 	const lines = household.entries.flatMap((entry): MovementLine[] => {
-		if (entry.source !== "bank" || entry.date < from) return [];
+		if (entry.source !== "bank" || entry.date < from || skip.has(entry.id)) return [];
 		// Another person's private envelope, or a note that names one: the line is not sent at all.
 		if (entry.parts.some((p) => privacy.hides(p.envelopeId)) || privacy.note(entry.note) !== entry.note) {
 			return [];
@@ -88,21 +112,81 @@ function recentLines(
 	return lines.reverse().slice(0, RECENT_LINE_LIMIT);
 }
 
-/** The page's data, from rows already read. */
+/**
+ * The posted money out of every store the household has an alias for (MR-211), in the months the numbers read, newest first
+ * (sorted here by date, then id, never trusting the order the rows were loaded in) and at most {@link VARY_ENTRY_LIMIT} for a
+ * store: only these are handed to core, so the work and the answer stay small however long the history is. The rows are already
+ * in memory (`loadHousehold`), so no query is made and no bound parameter is spent. A line that would show another person's
+ * private envelope, or a charge another person ticked Private, is left out, as in {@link recentLines}.
+ */
+export function varyingEntries(
+	household: Household,
+	privacy: Privacy,
+	aliases: readonly AliasRecord[],
+	today: Clock["today"],
+): VaryEntry[] {
+	const tracked = new Set(aliases.map((a) => canonicalKey(a.merchant)));
+	tracked.delete("");
+	if (tracked.size === 0) return [];
+	const from = varyWindowStart(today);
+	const seen = household.entries.filter((entry) => {
+		if (entry.status !== "posted" || entry.amountCents >= 0 || entry.date < from || entry.date > today)
+			return false;
+		if (entry.merchant === undefined || !tracked.has(canonicalKey(entry.merchant))) return false;
+		if (entry.parts.some((p) => privacy.hides(p.envelopeId)) || privacy.note(entry.note) !== entry.note)
+			return false;
+		return !privacy.entryHidden(entry.id);
+	});
+	// Newest first, so a busy store's cap drops its oldest lines.
+	seen.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+	const taken = new Map<string, number>();
+	const out: VaryEntry[] = [];
+	for (const entry of seen) {
+		const merchant = entry.merchant;
+		if (merchant === undefined) continue;
+		const key = canonicalKey(merchant);
+		if ((taken.get(key) ?? 0) >= VARY_ENTRY_LIMIT) continue;
+		taken.set(key, (taken.get(key) ?? 0) + 1);
+		out.push({
+			id: entry.id,
+			date: entry.date,
+			amountCents: entry.amountCents,
+			status: entry.status,
+			merchant,
+		});
+	}
+	return out;
+}
+
+/** What every store with an alias and posted spending did (MR-211), from rows already read. */
+export function varyingStoresOf(
+	household: Household,
+	aliases: readonly AliasRecord[],
+	clock: Clock,
+	viewer: Viewer,
+): VaryingStore[] {
+	const entries = varyingEntries(household, privacyFor(household, viewer), aliases, clock.today);
+	return varyingSpend(entries, aliases, clock.now, clock.timeZone);
+}
+
+/** The page's data, from rows already read. `withVarying` adds the stores' numbers (only the page's own read asks). */
 export function aliasesSnapshotOf(
 	household: Household,
 	aliases: readonly AliasRecord[],
 	clock: Clock,
 	viewer: Viewer,
 	withNotes = false,
+	skip: ReadonlySet<string> = new Set(),
+	withVarying = false,
 ): AliasesSnapshot & { readonly lines: readonly MovementLine[] } {
 	return {
+		...(withVarying ? { varying: varyingStoresOf(household, aliases, clock, viewer) } : {}),
 		aliases,
 		envelopes: envelopeChoices(household),
 		people: ownerChoices(household),
 		movements: household.movementRows,
 		words: settingsOn(household, clock).bankLineWords,
-		lines: recentLines(household, privacyFor(household, viewer), clock.today, withNotes),
+		lines: recentLines(household, privacyFor(household, viewer), clock.today, withNotes, skip),
 	};
 }
 
@@ -112,9 +196,10 @@ export async function loadAliasesSnapshot(
 	clock: Clock,
 	viewer: Viewer,
 	withNotes = false,
+	withVarying = false,
 ): Promise<AliasesSnapshot & { readonly lines: readonly MovementLine[] }> {
 	const [household, aliases] = await Promise.all([loadHousehold(db), loadAliasRecords(db)]);
-	return aliasesSnapshotOf(household, aliases, clock, viewer, withNotes);
+	return aliasesSnapshotOf(household, aliases, clock, viewer, withNotes, new Set(), withVarying);
 }
 
 /** The ids of the entries a person has changed since they were added: any audit line by a person that isn't an alias apply. */
@@ -268,4 +353,10 @@ export async function readMergeApply(
 		cap: args.cap,
 	});
 	return { plan, stored: new Map(known.map((c) => [c.stored.id, c.stored])) };
+}
+
+/** Reads the names the type-ahead suggests from, fresh, for this viewer. */
+export async function loadAliasNames(db: Db, viewer: Viewer): Promise<AliasName[]> {
+	const [household, aliases] = await Promise.all([loadHousehold(db), loadAliasRecords(db)]);
+	return aliasNamesFor(aliases, privacyFor(household, viewer), viewer);
 }

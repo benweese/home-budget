@@ -20,6 +20,7 @@ import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { Money } from "../../components/Money.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import type { DataSource, Role } from "../../data/data-source.ts";
+import { HEADER_ONE_ROW, useMatchMedia } from "../../use-match-media.ts";
 import {
 	createReconcileController,
 	type FocusTarget,
@@ -34,6 +35,8 @@ export interface ReconcileUi {
 	/** The item asking "Drop this?" before it goes through. */
 	readonly confirming: string | undefined;
 	readonly notice: Notice | undefined;
+	/** What the last "Pull now" said: shown right under the button. */
+	readonly pullNotice: Notice | undefined;
 	/** "Pull now" was pressed and its answer is on its way. */
 	readonly pulling: boolean;
 	readonly onPullNow: () => void;
@@ -306,13 +309,17 @@ function Pulls({ pulls, emptyText }: { pulls: readonly PullRow[]; emptyText: str
 	);
 }
 
+/**
+ * The run history and the bank pulls. From 40rem it is a card with a heading. On a phone it is folded behind one native
+ * disclosure (closed): the last run and Pull now lead the page, and everything older is one press away.
+ */
 function History({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
+	const phone = !useMatchMedia(HEADER_ONE_ROW);
 	const { history } = view;
-	return (
-		<section class="card rec-history" aria-labelledby={labelledBy}>
-			<h2 id={titleId}>History</h2>
+	const body = (
+		<>
 			<p class="rec-intro">Every run and every bank pull, newest first. Nothing is deleted.</p>
 			<ChoiceField
 				legend="Show runs"
@@ -345,6 +352,23 @@ function History({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 				</div>
 			)}
 			<Pulls pulls={history.pulls} emptyText={history.pullsEmptyText} />
+		</>
+	);
+	if (phone) {
+		const runs = history.filters.find((f) => f.value === "all")?.count ?? 0;
+		return (
+			<details class="card rec-history rec-history--fold">
+				<summary>{`History: every run and bank pull (${String(runs)} ${runs === 1 ? "run" : "runs"})`}</summary>
+				<div role="group" aria-label="History">
+					{body}
+				</div>
+			</details>
+		);
+	}
+	return (
+		<section class="card rec-history" aria-labelledby={labelledBy}>
+			<h2 id={titleId}>History</h2>
+			{body}
 		</section>
 	);
 }
@@ -355,17 +379,23 @@ function Ready({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 	const pull = pullNowButton(view.mode);
 	return (
 		<>
-			<p class="rec-mode">
-				<Icon name={view.modeWarning ? "alert" : "check"} />
-				<span>{view.modeText}</span>
-				<Button
-					busy={ui.pulling || ui.pressed !== undefined}
-					{...(pull.unavailableReason === undefined ? {} : { unavailableReason: pull.unavailableReason })}
-					onPress={ui.onPullNow}
-				>
-					{pull.label}
-				</Button>
-			</p>
+			<div class="rec-top">
+				<p class="rec-mode">
+					<Icon name={view.modeWarning ? "alert" : "check"} />
+					<span>{view.modeText}</span>
+					<Button
+						busy={ui.pulling || ui.pressed !== undefined}
+						{...(pull.unavailableReason === undefined ? {} : { unavailableReason: pull.unavailableReason })}
+						onPress={ui.onPullNow}
+					>
+						{pull.label}
+					</Button>
+				</p>
+				{/* Right under the button, so a phone sees the answer where it pressed. It exists before its words, so they are announced. */}
+				<div tabIndex={-1} role="status" class="rec-pull-status" data-rec-focus="pull-status">
+					{ui.pullNotice !== undefined && <NoticeBanner notice={ui.pullNotice} />}
+				</div>
+			</div>
 			{view.lastRun === undefined ? (
 				<section class="card rec-none" aria-labelledby={noneLabelledBy}>
 					<h2 id={noneId}>Last run</h2>
@@ -405,8 +435,11 @@ export function ReconcileView({ state, message, view, ui, focus, onRetry }: Reco
 			(el) => el.dataset["recFocus"] === focus.id,
 		);
 		if (target === undefined) return;
-		// The status box takes focus itself (its Try again button, if any, is not where the words are).
-		(focus.id === "status" ? target : (target.querySelector<HTMLElement>("button") ?? target)).focus();
+		// A status box takes focus itself (its Try again button, if any, is not where the words are).
+		(focus.id === "status" || focus.id === "pull-status"
+			? target
+			: (target.querySelector<HTMLElement>("button") ?? target)
+		).focus();
 	}, [focus.id, focus.seq]);
 	return (
 		<div ref={root} class="rec-body">
@@ -429,6 +462,7 @@ export function ReconcileBody({ ctrl }: { ctrl: ReconcileController }) {
 				pressed: ctrl.pressed.value,
 				confirming: ctrl.confirming.value,
 				notice: ctrl.notice.value,
+				pullNotice: ctrl.pullNotice.value,
 				pulling: ctrl.pulling.value,
 				onPullNow: () => {
 					void ctrl.pullNow();

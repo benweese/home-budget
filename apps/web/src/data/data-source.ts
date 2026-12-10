@@ -16,6 +16,7 @@ import type {
 	AvatarKey,
 	BobAnswer,
 	CardsSnapshot,
+	TagsSnapshot,
 	IsoDate,
 	RecurringSnapshot,
 	EnvelopesSnapshot,
@@ -28,6 +29,8 @@ import type {
 	LedgerLockPlan,
 	LedgerPrivateRequest,
 	LedgerRemovePlan,
+	LedgerFindQuery,
+	LedgerFound,
 	LedgerSearchAnswer,
 	LedgerSearchQuery,
 	BulkLineRequest,
@@ -51,6 +54,9 @@ import type {
 	AccountChangeBody,
 	AccountResult,
 	AliasApplyPreviewBody,
+	AliasCleanupBody,
+	AliasCleanupResult,
+	AliasNames,
 	AliasApplyPreviewResult,
 	AliasMergeBody,
 	AliasMergePreviewBody,
@@ -65,10 +71,18 @@ import type {
 	CardRemoveResult,
 	CardSaveBody,
 	CardSaveResult,
+	DefinedTagsList,
+	TagArchiveBody,
+	TagArchiveResult,
+	TagSaveBody,
+	TagSaveResult,
 	EnvelopeChangeBody,
+	WeekChangeBody,
 	EnvelopeChangeResult,
 	EnvelopeSaveBody,
 	EnvelopeSaveResult,
+	WeeklyAmountBody,
+	WeeklyAmountResult,
 	FundCorrectionBody,
 	FundCorrectionResult,
 	FundCorrectionUndoBody,
@@ -313,6 +327,11 @@ export interface DataSource {
 	 */
 	searchLedger(query: LedgerSearchQuery): Promise<LedgerSearchAnswer>;
 	/**
+	 * Searches the Ledger (MR-196 to MR-199): one page of the lines the viewer may read, old ones too, with filters, newest day first
+	 * (core's `searchLedger`). Admin and Member. The answer carries the count and totals of every match and where the next page starts.
+	 */
+	findLedgerLines(query: LedgerFindQuery): Promise<LedgerFound>;
+	/**
 	 * Puts many lines in one envelope, each through the single-line fix (core's `bulkFixCheck`, MR-141): a line that changed since it
 	 * was listed is skipped and counted, never an error. Admin only (a Member's call rejects 403). Idempotent on `requestId`.
 	 */
@@ -405,6 +424,12 @@ export interface DataSource {
 	 */
 	removeAccountCard(id: string): Promise<AccountResult>;
 	/**
+	 * The alias names the Lynx Ledger's "What is it?" field suggests from (both roles). The admin also gets each alias's Match (the
+	 * bank's words); a Member gets names only, and neither gets an alias tied to someone else's private envelope. Core's
+	 * `aliasSuggestions` picks from it.
+	 */
+	aliasNames(): Promise<AliasNames>;
+	/**
 	 * Everything the Aliases page reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): the
 	 * active aliases, what an alias may point at, the money movements, the bank's words and some recent lines. Plain JSON;
 	 * core's `aliasesPage`, `aliasCatches` and `tryLine` word it.
@@ -434,6 +459,13 @@ export interface DataSource {
 	 */
 	mergeAliases(body: AliasMergeBody): Promise<AliasMergeResult>;
 	/**
+	 * Asks Bob's model to PROPOSE which aliases and bank names are one place (admin only, MR-212; one batch, `cursor` = the last
+	 * answer's `next` for the one after). It changes nothing and stores nothing: the groups live in the page until it is left, and
+	 * applying one is {@link mergeAliases} and {@link saveAlias}. Resting, no model and an answer that couldn't be read are answers
+	 * (`kind`), not errors; a Member's call rejects 403.
+	 */
+	proposeAliasCleanup(body: AliasCleanupBody): Promise<AliasCleanupResult>;
+	/**
 	 * Removes one alias (admin only). It is archived, never deleted: it stops matching and leaves the list. A row that is no
 	 * longer there comes back as `gone`. Hand in the `requestId` of the press so a retry writes once.
 	 */
@@ -462,6 +494,28 @@ export interface DataSource {
 	 * row comes back `stale`, a missing one `gone`. Hand in the press's `requestId`.
 	 */
 	removeCard(id: string, body: CardRemoveBody): Promise<CardRemoveResult>;
+	/**
+	 * The defined tag list a picker offers (anyone signed in): the tags that aren't archived, by label (MR-190). Plain JSON; core's
+	 * `resolveNoteTags` reads a note with it. Rejects with {@link DataSourceError} when it can't be read.
+	 */
+	definedTags(): Promise<DefinedTagsList>;
+	/**
+	 * Everything the Tags page reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): every row (an
+	 * archived one too), the words that already mean something in notes, and the unknown words the notes use (MR-193).
+	 */
+	tagsSnapshot(): Promise<TagsSnapshot>;
+	/**
+	 * Saves one tag row (admin only): a new row, or the row named by `id` (with the `basis` the person saw; only its label and note
+	 * change). The server checks again on its own rows: a form that isn't good comes back `refused` with core's per-field words, a
+	 * row that changed since it was read as `stale`, one that is no longer there as `gone` (all answers, not errors). Hand in the
+	 * press's `requestId` so a retry writes once.
+	 */
+	saveTag(body: TagSaveBody): Promise<TagSaveResult>;
+	/**
+	 * Archives (`archived: true`) or restores one tag row (admin only). It is never deleted: an archived tag leaves the pickers and
+	 * old notes still read it. A changed row comes back `stale`, a missing one `gone`. Hand in the press's `requestId`.
+	 */
+	archiveTag(id: string, body: TagArchiveBody): Promise<TagArchiveResult>;
 	/**
 	 * Everything the Recurring items page reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): today and
 	 * the active items, each with the entries tied to it. Plain JSON; core's `recurringPage`, `recurringFormCheck` and `recurringPreview`
@@ -526,12 +580,28 @@ export interface DataSource {
 	/** Reopens a closed envelope that has something left. Same answers and request-id rule as a save. */
 	reopenEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
 	/**
+	 * Closes a weekly envelope for the week holding today (MR-184): it holds nothing back until next week, when it opens again by
+	 * itself. Admin only (a Member's call is refused, 403). Same answers (`closed`, `gone`, `stale`, `blocked`) and request-id rule as
+	 * a close; an envelope already closed for the week, or not a weekly one, is `blocked` with the words. The body names the week the
+	 * page showed (`weekStart`): when the week has rolled over since, the answer is `stale` and nothing is written.
+	 */
+	closeEnvelopeWeek(id: string, body: WeekChangeBody): Promise<EnvelopeChangeResult>;
+	/** Takes that back, on any day of that week (`reopened`). Same answers and request-id rule. */
+	reopenEnvelopeWeek(id: string, body: WeekChangeBody): Promise<EnvelopeChangeResult>;
+	/**
 	 * Puts money into a fund (a deposit) or gives some back (a check back): a typed entry tagged to the fund. Both roles; never
 	 * another person's private fund. The server checks the form again on its own numbers (a check back can't be more than the fund
 	 * holds); a form that isn't good comes back as `refused` with core's words per field, and `gone` / `blocked` are answers too. Hand
 	 * in the `requestId` of the press so a retry writes once.
 	 */
 	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
+	/**
+	 * Changes a weekly envelope's amount from this week's or next week's first day (admin only, MR-183: a Member's call rejects
+	 * with {@link DataSourceError} status 403). The server checks the form again on its own rows: a form that isn't good comes back
+	 * as `refused` with core's words per field; an envelope that is gone, changed since (`version`) or not a weekly one comes back as
+	 * `gone`, `stale` or `blocked` (answers, not errors). Hand in the `requestId` of the press so a retry writes once.
+	 */
+	saveWeeklyAmount(id: string, body: WeeklyAmountBody): Promise<WeeklyAmountResult>;
 	/**
 	 * Corrects what a fund has left (admin only, MR-138): the body says what Left should be, the day it counts from and a note.
 	 * The server works out the difference from its own numbers and writes one dated, audited correction: no entry is rewritten or

@@ -8,6 +8,7 @@ import type {
 	CatchOutcome,
 	CatchReport,
 	AliasFormField,
+	VaryingTableView,
 	TryLineResult,
 } from "@home-budget/core";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
@@ -50,6 +51,7 @@ import {
 	type AliasesList,
 } from "./aliases-list.ts";
 import { ALIASES_WORDS as W, sentence } from "./aliases-words.ts";
+import { TidyWithBob } from "./TidyWithBob.tsx";
 
 /** Everything the page needs besides the list: what is typed, what is on its way, what to say, and what a press does. */
 export interface AliasesUi {
@@ -112,6 +114,8 @@ export interface AliasesUi {
 	readonly onPickShown: () => void;
 	readonly onClearPicks: () => void;
 	readonly onOpenMerge: () => void;
+	/** "Merge them" on a row that shares its name with others (MR-200): picks those rows and opens the merge panel on them. */
+	readonly onMergeSameName: (ids: readonly string[]) => void;
 	readonly onCancelMerge: () => void;
 	readonly onMergeField: <K extends keyof MergeFormValues>(field: K, value: MergeFormValues[K]) => void;
 	readonly onGoToMergeField: (field: AliasMergeField) => void;
@@ -216,14 +220,28 @@ function chipsOf(row: AliasRowView, ui: AliasesUi): ComponentChild[] {
 }
 
 /** Why a row needs fixing, one sentence each (under its chips; nothing for a row that is fine). */
-function RowProblems({ row }: { row: AliasRowView }) {
+function RowProblems({ row, ui }: { row: AliasRowView; ui: AliasesUi }) {
 	if (row.problems.length === 0) return null;
+	const shared = row.sameNameIds.length;
 	return (
-		<ul class="ali-problems">
-			{row.problems.map((problem) => (
-				<li key={problem}>{sentence(problem)}</li>
-			))}
-		</ul>
+		<>
+			<ul class="ali-problems">
+				{row.problems.map((problem) => (
+					<li key={problem}>{sentence(problem)}</li>
+				))}
+			</ul>
+			{shared > 1 && !ui.picking && (
+				<Button
+					variant="secondary"
+					label={W.mergeSameNameLabel(shared, row.merchant, row.match)}
+					onPress={() => {
+						ui.onMergeSameName(row.sameNameIds);
+					}}
+				>
+					{W.mergeSameName(shared, row.merchant)}
+				</Button>
+			)}
+		</>
 	);
 }
 
@@ -352,7 +370,7 @@ function columnsFor(ui: AliasesUi): readonly ListColumn<AliasRowView>[] {
 					<>
 						<span class="ali-recent">{row.catchesText}</span>
 						{chips.length > 0 && <span class="ali-chips">{chips}</span>}
-						<RowProblems row={row} />
+						<RowProblems row={row} ui={ui} />
 					</>
 				);
 			},
@@ -385,7 +403,7 @@ function compactRow(row: AliasRowView, ui: AliasesUi) {
 			trailing={<EditButton row={row} ui={ui} />}
 		>
 			{ui.picking && <PickBox row={row} ui={ui} written />}
-			<RowProblems row={row} />
+			<RowProblems row={row} ui={ui} />
 		</CompactRow>
 	);
 }
@@ -492,6 +510,80 @@ export function AskPanel({
 				</Button>
 			</div>
 		</div>
+	);
+}
+
+/**
+ * What a store's amounts did over time (MR-211), for a saved alias whose store has posted spending: what is usual in words, then
+ * two small real tables (the last amounts, and money out by month). Words and figures, no picture and no colour that carries
+ * anything. The numbers are core's (`varyingSpend`, worded by `varyingTableView`); nothing is worked out here.
+ */
+export function VaryingPanel({ table, level }: { table: VaryingTableView; level: 3 | 4 }) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
+	return (
+		<section class="ali-varying" aria-labelledby={labelledBy}>
+			<Heading level={level} id={titleId}>
+				{table.heading}
+			</Heading>
+			{table.summary.map((line) => (
+				<p key={line} class="ali-varying-line">
+					{line}
+				</p>
+			))}
+			<div class="hb-table-wrap ali-varying-wrap">
+				<table class="hb-table ali-varying-table">
+					<caption>{table.amountsCaption}</caption>
+					<thead>
+						<tr>
+							<th scope="col">{W.varyingDay}</th>
+							<th scope="col" class="ali-varying-num">
+								{W.varyingSpent}
+							</th>
+						</tr>
+					</thead>
+					<tbody>
+						{table.amounts.map((row) => (
+							<tr key={row.entryId}>
+								<th scope="row">
+									{row.dayText}
+									<span class="ali-varying-sub">{row.agoText}</span>
+								</th>
+								<td class="ali-varying-num">
+									<Money cents={row.moneyCents} flow />
+								</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</div>
+			<div class="hb-table-wrap ali-varying-wrap">
+				<table class="hb-table ali-varying-table">
+					<caption>{table.monthsCaption}</caption>
+					<thead>
+						<tr>
+							<th scope="col">{W.varyingMonth}</th>
+							<th scope="col" class="ali-varying-num">
+								{W.varyingSpent}
+							</th>
+						</tr>
+					</thead>
+					<tbody>
+						{table.months.map((row) => (
+							<tr key={row.label}>
+								<th scope="row">
+									{row.label}
+									<span class="ali-varying-sub">{row.countText}</span>
+								</th>
+								<td class="ali-varying-num">
+									<Money cents={row.moneyCents} flow />
+								</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</div>
+		</section>
 	);
 }
 
@@ -649,6 +741,7 @@ function AliasForm({ view, ui, covering }: { view: AliasesPageView; ui: AliasesU
 				</div>
 			</form>
 			{ui.catches !== undefined && <CatchesPanel report={ui.catches} />}
+			{saved?.varying !== undefined && <VaryingPanel table={saved.varying} level={under} />}
 			{saved !== undefined && <RemoveInForm row={saved} ui={ui} />}
 		</div>
 	);
@@ -1071,10 +1164,22 @@ export interface AliasesViewProps {
 	readonly ui: AliasesUi;
 	readonly focus: FocusTarget;
 	readonly onRetry: () => void;
+	/** "Tidy up with Bob" (TidyWithBob.tsx), placed under the list (before "Try a bank line") and left out while the table is empty; left out where the page has no source (the gallery shows it apart). */
+	readonly tidy?: ComponentChildren;
 }
 
 /** The page below its heading, from plain props (so `/gallery` and the tests can show every state). */
-export function AliasesView({ state, message, view, list, layout, ui, focus, onRetry }: AliasesViewProps) {
+export function AliasesView({
+	state,
+	message,
+	view,
+	list,
+	layout,
+	ui,
+	focus,
+	onRetry,
+	tidy,
+}: AliasesViewProps) {
 	const root = useRef<HTMLDivElement>(null);
 	const wideScreen = useWideList();
 	const table = layout === undefined ? wideScreen : layout === "table";
@@ -1140,6 +1245,7 @@ export function AliasesView({ state, message, view, list, layout, ui, focus, onR
 						<ListSplit panel={table ? editorOf({ view, ui, covering: false }) : undefined}>
 							<ListCard view={view} list={list} ui={ui} table={table} />
 						</ListSplit>
+						{list.kind !== "empty" && tidy}
 						<TryCard ui={ui} />
 					</div>
 				</>
@@ -1149,7 +1255,7 @@ export function AliasesView({ state, message, view, list, layout, ui, focus, onR
 }
 
 /** The view wired to the page's controller. */
-export function AliasesBody({ ctrl }: { ctrl: AliasesController }) {
+export function AliasesBody({ ctrl, tidy }: { ctrl: AliasesController; tidy?: ComponentChildren }) {
 	const state = ctrl.load.value;
 	return (
 		<AliasesView
@@ -1158,6 +1264,7 @@ export function AliasesBody({ ctrl }: { ctrl: AliasesController }) {
 			view={ctrl.page()}
 			list={ctrl.list()}
 			focus={ctrl.focusTarget.value}
+			tidy={tidy}
 			ui={{
 				filter: ctrl.filter.value,
 				show: ctrl.show.value,
@@ -1197,6 +1304,7 @@ export function AliasesBody({ ctrl }: { ctrl: AliasesController }) {
 				onPickShown: ctrl.pickShown,
 				onClearPicks: ctrl.clearPicks,
 				onOpenMerge: ctrl.openMerge,
+				onMergeSameName: ctrl.mergeSameName,
 				onCancelMerge: ctrl.cancelMerge,
 				onMergeField: ctrl.setMergeField,
 				onGoToMergeField: ctrl.goToMergeField,
@@ -1263,7 +1371,17 @@ function AdminAliases({ source }: { source: DataSource }) {
 	return (
 		<div class="ali">
 			<h1 class="page-title">{W.title}</h1>
-			<AliasesBody ctrl={ctrl} />
+			<AliasesBody
+				ctrl={ctrl}
+				tidy={
+					<TidyWithBob
+						source={source}
+						onChanged={() => {
+							void ctrl.refresh();
+						}}
+					/>
+				}
+			/>
 		</div>
 	);
 }

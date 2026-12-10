@@ -38,7 +38,7 @@ The page is built from the shared **list kit** (see [The Aliases page](./aliases
      "Allowance for Pugsley"), **Status** (how many recent lines it decides, the chips, why it needs fixing) and one **Edit**
      button. Below 56rem each row is one tidy pair of lines, with a rule between rows: the **Match** (a level-3 heading) with its
      **Edit** button at the right on the same line (under it when the text is large), then "In: Savings in · Out: Savings out"
-     (an allowance: "In: Not used · Out: Allowance for Pugsley"); a row that needs fixing adds its chips (Needs fixing, Editing
+     (an allowance: "In: Not used · Out: Allowance for Pugsley"); a row that needs fixing has its chips (Needs fixing, Editing
      now) and why. Edit is a 44px button named for its row ("Edit to trust"); nothing else is on a row (how many recent lines it
      decides is in the form's **Saved now**). There are no figures on a row: a money movement has no amount.
    - **Nothing there yet** says why, what a money movement is for and has the page's one Add button (the toolbar is not drawn). **A
@@ -48,7 +48,8 @@ The page is built from the shared **list kit** (see [The Aliases page](./aliases
      Show choice.
 3. **Rows that need fixing.** A row has a "Needs fixing" chip and says why, in words, under it: the same words as another row, an
    allowance with no person, a person who is gone, or a Match that an alias also uses (the movement wins, so the alias never gets
-   those lines).
+   those lines). An alias may hold several spellings ("A | B"): the movement's words count as used when they equal any one
+   spelling, not when they only equal all of them run together.
 4. **The form.** **Add a money movement** and each row's **Edit** open it: from 56rem in a **panel** (a raised region with a heading,
    not a modal: the list stays, focus goes to the form's heading, and Cancel returns focus to the row's Edit or to Add, or to the
    Find field when Find or Show has hidden that row meanwhile), under the table from 56rem to 70rem and beside it from 70rem; below

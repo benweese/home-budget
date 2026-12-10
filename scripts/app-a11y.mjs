@@ -137,7 +137,7 @@ const check =
 		await page.getByLabel("Amount").fill(amount);
 		await page.getByLabel("What is it?").fill(note);
 		if (day) {
-			await page.getByRole("radio", { name: "Pick a day" }).check();
+			await page.getByRole("radio", { name: "Pick a day" }).click();
 			await page.getByLabel("Which day?").fill(day);
 		}
 		if (envelope) await page.getByLabel("Which envelope?").selectOption({ label: envelope });
@@ -397,15 +397,19 @@ const addCharge =
 		if (day !== undefined) await page.getByLabel("Which day?").fill(day);
 		await page.getByRole("button", { name: "Add charge" }).click();
 	};
-// Reconcile (admin, desktop width only): on a phone the "desktop only" card is all there is, so a step that needs the page
-// is skipped there. The page and the card are both in the document, and CSS shows one.
+// Reconcile (admin; every width). Below 40rem the history is one closed disclosure, so a step that needs its filter or
+// its table opens it first (`openHistory`).
 const RECON = "reconcile?as=admin";
+/** On a phone, opens the folded history (a no-op where it is a plain card). */
+const openHistory = async (page) => {
+	const fold = page.locator("details.rec-history");
+	if ((await fold.count()) > 0 && (await fold.getAttribute("open")) === null)
+		await fold.locator("summary").click();
+};
 const onReconcile =
 	(...steps) =>
 	async (page) => {
 		await page.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
-		if (await page.getByRole("heading", { level: 2, name: "This screen is desktop only" }).isVisible())
-			return;
 		await page.getByRole("heading", { level: 2, name: "Last run" }).waitFor({ timeout: 10_000 });
 		for (const step of steps) await step(page);
 	};
@@ -674,9 +678,25 @@ interactions.push(
 		),
 	},
 	{
+		name: "reconcile: the history opened (a phone's folded disclosure, the pulls table and Show more)",
+		path: RECON,
+		run: onReconcile(openHistory, (p) =>
+			p.getByRole("table", { name: /Bank pulls/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: Pull now answers right under the button",
+		path: RECON,
+		run: onReconcile(
+			(p) => p.getByRole("button", { name: "Pull now", exact: true }).click(),
+			(p) => p.getByText(/^Pulled and saved\./).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
 		name: "reconcile: the run filter (Dry runs)",
 		path: RECON,
 		run: onReconcile(
+			openHistory,
 			(p) => p.getByRole("radio", { name: /^Dry runs/ }).check(),
 			(p) => p.getByText(/^Showing 2 of 2 runs\./).waitFor({ timeout: 5_000 }),
 		),
@@ -685,6 +705,7 @@ interactions.push(
 		name: "reconcile: a filter with nothing in it",
 		path: `${RECON}&mock=cleanrun`,
 		run: onReconcile(
+			openHistory,
 			(p) => p.getByRole("radio", { name: /^Failed runs/ }).check(),
 			(p) => p.getByText("No runs match this filter.").waitFor({ timeout: 5_000 }),
 		),
@@ -694,24 +715,18 @@ interactions.push(
 		path: `${RECON}&mock=error`,
 		run: async (p) => {
 			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
-			// On a phone the card is all there is (the page is not shown), so there is no Try again to reach.
-			if (await p.getByRole("heading", { level: 2, name: "This screen is desktop only" }).isVisible()) return;
 			await p.getByRole("button", { name: "Try again" }).first().waitFor({ timeout: 10_000 });
 		},
 	},
 	{
-		name: "reconcile: the Menu lists Reconcile and marks it (admin, desktop width); a phone's Menu leaves it out",
+		name: "reconcile: the Menu lists Reconcile and marks it (admin), on a phone too",
 		path: "reconcile?as=admin",
 		run: async (p) => {
 			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
 			await openPageMenu(p);
-			if ((p.viewportSize()?.width ?? 0) >= 900) await menuLink(p, "Reconcile").waitFor();
-			else {
-				await p.getByRole("heading", { level: 2, name: "This screen is desktop only" }).waitFor();
-				if ((await menuLink(p, "Reconcile").count()) > 0) throw new Error("a phone's Menu lists Reconcile");
-				// This page is short: the open list would sit over the footer's links, which is its job, not a finding.
-				await p.keyboard.press("Escape");
-			}
+			await menuLink(p, "Reconcile").waitFor();
+			// The open list on a phone would sit over the footer's links, which is its job, not a finding.
+			if ((p.viewportSize()?.width ?? 0) < 900) await p.keyboard.press("Escape");
 		},
 	},
 	{
@@ -793,7 +808,7 @@ interactions.push(
 		name: "account: a picture picked and saved",
 		path: ACCOUNT,
 		run: onAccount(
-			(p) => p.getByRole("radio", { name: "Leaf" }).check(),
+			(p) => p.getByRole("radio", { name: "Leaf" }).click(),
 			press("Save picture"),
 			(p) => p.getByText("Saved. Your picture is now leaf.").waitFor({ timeout: 5_000 }),
 		),
@@ -1009,8 +1024,8 @@ interactions.push(
 		forced: true,
 		run: onAliases(
 			press("Merge aliases"),
-			(p) => p.getByRole("checkbox", { name: /^Pick/ }).nth(2).check(),
-			(p) => p.getByRole("checkbox", { name: /^Pick/ }).nth(3).check(),
+			(p) => p.getByRole("checkbox", { name: /^Pick/ }).nth(2).click(),
+			(p) => p.getByRole("checkbox", { name: /^Pick/ }).nth(3).click(),
 			press(/^Merge 2 aliases$/),
 			(p) => p.getByRole("heading", { name: /^Merge 2 aliases into one$/ }).waitFor({ timeout: 5_000 }),
 		),
@@ -1137,6 +1152,81 @@ interactions.push(
 	},
 );
 
+// Tags: the form, the archive question, the words used in notes but not on the list, and the menu.
+const TAGS = "tags?as=admin";
+const onTags =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Add a tag" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const typeTag = (name, label) => async (page) => {
+	await page.getByLabel("Name", { exact: true }).fill(name);
+	await page.getByLabel("Label", { exact: true }).fill(label);
+};
+interactions.push(
+	{
+		name: "tags: the add form open",
+		path: TAGS,
+		forced: true,
+		run: onTags(press("Add a tag"), (p) => p.getByRole("heading", { name: "New tag" }).waitFor()),
+	},
+	{
+		name: "tags: a blank form saved (every mistake on its field)",
+		path: TAGS,
+		run: onTags(press("Add a tag"), press("Save tag"), (p) =>
+			p.getByText("Enter the label people will read, like Subscription.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "tags: a saved tag",
+		path: TAGS,
+		forced: true,
+		run: onTags(press("Add a tag"), typeTag("pets", "Pets"), press("Save tag"), (p) =>
+			p.getByText("Saved #pets.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "tags: Archive asks first",
+		path: TAGS,
+		forced: true,
+		run: onTags(press("Edit #gift"), press("Archive #gift"), (p) =>
+			p.getByRole("button", { name: "Yes, archive it" }).waitFor(),
+		),
+	},
+	{
+		name: "tags: Archive then Yes, archive it",
+		path: TAGS,
+		run: onTags(press("Edit #gift"), press("Archive #gift"), press("Yes, archive it"), (p) =>
+			p.getByText("Archived #gift.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "tags: a word used in notes, added to the list",
+		path: TAGS,
+		forced: true,
+		run: onTags(press("Add to the tag list: #pumpkins"), (p) =>
+			p.getByRole("heading", { name: "New tag" }).waitFor(),
+		),
+	},
+	{
+		name: "tags: a filter that finds nothing",
+		path: TAGS,
+		run: onTags(
+			(p) => p.getByLabel("Find a tag (name, label or note)").fill("zzzz"),
+			(p) => p.getByText("No tag has those words.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "tags: the Menu lists Tags for the admin",
+		path: TAGS,
+		run: onTags(async (p) => {
+			await openManage(p);
+			await p.getByRole("link", { name: "Tags" }).first().waitFor();
+		}),
+	},
+);
+
 // Recurring items: the page opens on Upcoming; most steps first switch to All items. The form (new, and a new rule on a running item), the
 // preview, End's day box and Remove's two steps (both in the item's form, after its Edit button), the Back button, and the menu.
 const RECURRING = "recurring?as=admin";
@@ -1144,7 +1234,7 @@ const onRecurring =
 	(...steps) =>
 	async (page) => {
 		await page.getByRole("button", { name: "Add an item" }).waitFor({ timeout: 10_000 });
-		await page.getByRole("radio", { name: "All items" }).check();
+		await page.getByRole("radio", { name: "All items" }).click();
 		await page.getByRole("heading", { level: 2, name: "The list" }).waitFor({ timeout: 5_000 });
 		for (const step of steps) await step(page);
 	};
@@ -2040,6 +2130,80 @@ const showDay = (day) => async (page) => {
 const formTitle = (title) => (page) =>
 	page.getByRole("heading", { level: 2, name: title }).waitFor({ timeout: 5_000 });
 const seeText = (text) => (page) => page.getByText(text).first().waitFor({ timeout: 5_000 });
+// Search the Ledger (/ledger/search): the matches by day, More filters open, one mistake and two, no match, and Show more.
+const SEARCH = "ledger/search?as=admin";
+const SEARCH_MEMBER = "ledger/search?as=member";
+const onSearch =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("textbox", { name: "Find in names and notes" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const findFor = (words) => (page) =>
+	page.getByRole("textbox", { name: "Find in names and notes" }).fill(words);
+const openMoreFilters = (page) => page.getByText("More filters", { exact: true }).click();
+const seeResults = (name) => (page) =>
+	page.getByRole("heading", { level: 2, name }).waitFor({ timeout: 5_000 });
+const ledgerSearches = () => [
+	{
+		name: "ledger search: the matches by day (the admin)",
+		path: SEARCH,
+		forced: true,
+		run: onSearch(findFor("gloom coffee"), press("Search"), seeResults(/^\d+ matches/)),
+	},
+	{
+		name: "ledger search: the matches by day (the member)",
+		path: SEARCH_MEMBER,
+		run: onSearch(findFor("birthday present"), press("Search"), seeResults(/^1 match,/)),
+	},
+	{
+		name: "ledger search: More filters open, every field",
+		path: SEARCH,
+		forced: true,
+		run: onSearch(
+			openMoreFilters,
+			(p) => p.getByLabel("Smallest amount").fill("5"),
+			seeText("Which way did the money go?"),
+		),
+	},
+	{
+		name: "ledger search: one mistake, on its field",
+		path: SEARCH,
+		run: onSearch(
+			openMoreFilters,
+			(p) => p.getByLabel("Smallest amount").fill("twelve"),
+			press("Search"),
+			seeText(/Enter an amount in dollars and cents/),
+		),
+	},
+	{
+		name: "ledger search: two mistakes, with the summary",
+		path: SEARCH,
+		forced: true,
+		run: onSearch(
+			openMoreFilters,
+			(p) => p.getByLabel("Smallest amount").fill("twelve"),
+			(p) => p.getByLabel("Largest amount").fill("many"),
+			press("Search"),
+			(p) => p.getByRole("group", { name: /There is a problem/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger search: no match, Clear the search",
+		path: SEARCH,
+		run: onSearch(
+			findFor("zebra"),
+			press("Search"),
+			seeResults("No matches"),
+			seeText(/No transactions match/),
+		),
+	},
+	{
+		name: "ledger search: every line, with Show more",
+		path: SEARCH,
+		run: onSearch(press("Search"), seeResults(/^\d+ matches/), press("Show more"), seeText("Showing 100 of")),
+	},
+];
 const ledgerEdits = () => [
 	{
 		name: "ledger: edit a Planned transaction",
@@ -2199,7 +2363,7 @@ const ledgerEdits = () => [
 			pressEntry("Graveside Grocer", "back"),
 			formTitle("Graveside Grocer"),
 			seeText(/Locked\./),
-			(p) => p.getByRole("checkbox", { name: "Private" }).check(),
+			(p) => p.getByRole("checkbox", { name: "Private" }).click(),
 			(p) => p.getByRole("button", { name: "Save", exact: true }).click(),
 			(p) => p.getByRole("button", { name: /^Undo/ }).waitFor({ timeout: 5_000 }),
 		),
@@ -2332,7 +2496,7 @@ const findDay = (day) => async (page) => {
 	await page.getByRole("heading", { level: 3, name: /lines? found/ }).waitFor({ timeout: 5_000 });
 };
 const findPick = async (page) => {
-	await page.getByRole("checkbox", { name: /^Select all/ }).check();
+	await page.getByRole("checkbox", { name: /^Select all/ }).click();
 	await page.getByText(/^\d+ lines? picked$/).waitFor({ timeout: 5_000 });
 };
 const findChoose = (label) => async (page) => {
@@ -2420,6 +2584,33 @@ interactions.push(
 interactions.push(
 	{ name: "ledger: Add a transaction open", path: LEDGER, forced: true, run: onLedger(openAdd) },
 	{
+		name: "ledger: Add with tags ticked and a tag typed in the note",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			openAdd,
+			(p) => p.getByLabel("What is it?").fill("Corner Grocer #gift"),
+			(p) => p.getByRole("group", { name: "Tags", exact: true }).getByLabel("Bill", { exact: true }).click(),
+			(p) =>
+				p
+					.getByLabel("What is it?")
+					.inputValue()
+					.then((v) =>
+						v === "Corner Grocer #gift #bill" ? undefined : Promise.reject(new Error(`the note says ${v}`)),
+					),
+		),
+	},
+	{
+		name: "ledger: Add, a tag that doesn't fit is refused in words",
+		path: LEDGER,
+		run: onLedger(
+			openAdd,
+			(p) => p.getByLabel("What is it?").fill("x".repeat(97)),
+			(p) => p.getByRole("group", { name: "Tags", exact: true }).getByLabel("Bill", { exact: true }).click(),
+			(p) => p.getByText(/^There isn't room for #bill/).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
 		name: "ledger: Add with mistakes on every field",
 		path: LEDGER,
 		forced: true,
@@ -2435,7 +2626,7 @@ interactions.push(
 		path: LEDGER,
 		run: onLedger(
 			openAdd,
-			(p) => p.getByRole("radio", { name: "Income (money in)" }).check(),
+			(p) => p.getByRole("radio", { name: "Income (money in)" }).click(),
 			(p) => p.getByText(/^Only a fund takes money in\./).waitFor(),
 		),
 	},
@@ -2477,6 +2668,7 @@ interactions.push(
 			await p.getByRole("button", { name: "Try again" }).waitFor({ timeout: 5_000 });
 		},
 	},
+	...ledgerSearches(),
 );
 
 // An open Menu is a dropdown laid over the page, so it partly covers whatever sits under it, and axe's target-size
@@ -2544,6 +2736,12 @@ const result = await runA11yChecks({
 				"cards?as=admin&mock=loading",
 				"cards?as=admin&mock=error",
 				"cards",
+				"tags?as=admin",
+				"tags?as=admin&tags=empty",
+				"tags?as=admin&tags=problems",
+				"tags?as=admin&mock=loading",
+				"tags?as=admin&mock=error",
+				"tags",
 				"recurring?as=admin",
 				"recurring?as=admin&recurring=empty",
 				"recurring?as=admin&recurring=problems",
@@ -2597,6 +2795,9 @@ const result = await runA11yChecks({
 				`${LEDGER}&mock=loading`,
 				`${LEDGER}&mock=error`,
 				"ledger",
+				SEARCH,
+				SEARCH_MEMBER,
+				`${SEARCH}&mock=error`,
 				"some/unknown/page",
 			],
 	forcedPages: fullGallery
@@ -2610,6 +2811,8 @@ const result = await runA11yChecks({
 				"aliases?as=admin&aliases=problems",
 				"cards?as=admin",
 				"cards?as=admin&cards=problems",
+				"tags?as=admin",
+				"tags?as=admin&tags=problems",
 				"recurring?as=admin",
 				"recurring?as=admin&recurring=problems",
 				"envelopes?as=admin",
@@ -2636,6 +2839,7 @@ const result = await runA11yChecks({
 				`${LEDGER}&mock=red`,
 				`${LEDGER}&mock=stale`,
 				"ledger",
+				SEARCH,
 			],
 	interactions: fullGallery ? [] : interactions,
 	inlineLinks: "main p",

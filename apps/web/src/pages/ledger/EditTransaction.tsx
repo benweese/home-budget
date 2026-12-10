@@ -1,4 +1,4 @@
-import type { AddField, EntryStatus, LedgerEditForm } from "@home-budget/core";
+import type { AddField, EntryStatus, LedgerEditForm, PickerTag, RenameOffer } from "@home-budget/core";
 import { useId, useLayoutEffect, useRef } from "preact/hooks";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
@@ -7,6 +7,7 @@ import { DateField } from "../../components/DateField.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
+import { TagPicker } from "../../components/TagPicker.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { EditNotice, FieldErrors } from "./ledger-controller.ts";
 
@@ -18,6 +19,8 @@ export interface EditTransactionUi {
 	readonly envelopeId: string;
 	readonly status: EntryStatus;
 	readonly isPrivate: boolean;
+	/** The defined tags the picker offers (not archived); none (or none given): no picker. */
+	readonly tags?: readonly PickerTag[] | undefined;
 	readonly errors: FieldErrors;
 	/** "Nothing was saved. Fix the 2 marked fields and try again." or "". */
 	readonly summary: string;
@@ -38,6 +41,10 @@ export interface EditTransactionUi {
 	readonly noticeSeq: number;
 	/** The Undo that is on its way. */
 	readonly undoing?: string | undefined;
+	/** Alias names to type ahead with in "What is it?" (MR-201); none = the field has no list. */
+	readonly suggestions?: readonly string[] | undefined;
+	/** The admin's offer after a rename of a line the bank made (MR-202), and whether its box is ticked; none = no offer. */
+	readonly rename?: { readonly offer: RenameOffer; readonly checked: boolean } | undefined;
 }
 
 export interface EditTransactionActions {
@@ -47,6 +54,8 @@ export interface EditTransactionActions {
 	readonly setEnvelope: (value: string) => void;
 	readonly setStatus: (value: EntryStatus) => void;
 	readonly setPrivate: (value: boolean) => void;
+	/** Ticks or unticks the rename offer's box. */
+	readonly setRename: (on: boolean) => void;
 	readonly save: () => void;
 	readonly askRemove: () => void;
 	readonly keepIt: () => void;
@@ -116,6 +125,39 @@ function Notice({
 		case "problem":
 			return <Banner tone="bad" title={notice.text} />;
 	}
+}
+
+/**
+ * The one line under "What is it?" after the admin renames a line the bank made (MR-202): a native box, never ticked for
+ * them. The alias is written only on Save (after the line), so the words say what Save will do. When the offer can't be
+ * made the line says why, in plain words, with no box.
+ */
+function RenameLine({
+	offer,
+	checked,
+	onChange,
+}: {
+	offer: RenameOffer;
+	checked: boolean;
+	onChange: (on: boolean) => void;
+}) {
+	// The reason sits in a polite live region (aria-live, not role="status": the form has one status box and the page's
+	// tests count on it) that is on the page before it has words, so a screen reader says it when it appears (the offer
+	// comes and goes as the name is typed) without cutting in on what is being typed.
+	return (
+		<>
+			{(offer.kind === "add-spelling" || offer.kind === "new-alias") && (
+				<CheckboxField label={offer.label} hint={offer.hint} checked={checked} onChange={onChange} />
+			)}
+			<div aria-live="polite">
+				{offer.kind === "blocked" && (
+					<p class="hb-hint" data-rename-blocked="">
+						{`The bank's name can't be saved as an alias. ${offer.message}`}
+					</p>
+				)}
+			</div>
+		</>
+	);
 }
 
 /**
@@ -266,6 +308,7 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 								maxLength={form.note.maxLength}
 								error={ui.errors.note}
 								inputRef={noteBox}
+								suggestions={ui.suggestions}
 							/>
 							<DateField
 								label="Which day?"
@@ -279,6 +322,16 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 								inputRef={dayBox}
 							/>
 						</div>
+						{ui.rename !== undefined && (
+							<RenameLine offer={ui.rename.offer} checked={ui.rename.checked} onChange={actions.setRename} />
+						)}
+						{/* One full-width row under the note: the grid above is the page's own and stays as it is. */}
+						<TagPicker
+							tags={ui.tags ?? []}
+							note={ui.note}
+							maxLength={form.note.maxLength}
+							onNote={actions.setNote}
+						/>
 						<div class="ledger-add-grid">
 							<SelectField
 								label="Which envelope?"
@@ -304,16 +357,28 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 					</>
 				)}
 				{!open && form.note.editable && (
-					<TextField
-						label="What is it?"
-						hint={form.note.hint}
-						value={ui.note}
-						onInput={actions.setNote}
-						autoComplete="off"
-						maxLength={form.note.maxLength}
-						error={ui.errors.note}
-						inputRef={noteBox}
-					/>
+					<>
+						<TextField
+							label="What is it?"
+							hint={form.note.hint}
+							value={ui.note}
+							onInput={actions.setNote}
+							autoComplete="off"
+							maxLength={form.note.maxLength}
+							error={ui.errors.note}
+							inputRef={noteBox}
+							suggestions={ui.suggestions}
+						/>
+						<TagPicker
+							tags={ui.tags ?? []}
+							note={ui.note}
+							maxLength={form.note.maxLength}
+							onNote={actions.setNote}
+						/>
+					</>
+				)}
+				{!open && form.note.editable && ui.rename !== undefined && (
+					<RenameLine offer={ui.rename.offer} checked={ui.rename.checked} onChange={actions.setRename} />
 				)}
 				{!open && form.envelope.editable && (
 					<SelectField

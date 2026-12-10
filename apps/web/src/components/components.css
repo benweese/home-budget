@@ -512,3 +512,25 @@
 		border-color: ButtonText;
 	}
 }
+
+/* Tag picker: the defined tags as checkbox pills (the choice-group look), each with a drawn box and tick. The status line under
+   them stays in the page (zero height) while it has no words, so words put into it are announced. */
+.hb-tagpick-hint {
+	font-size: var(--hb-text-sm);
+}
+.hb-tagpick-choice .hb-check-mark {
+	width: 1.25rem;
+	height: 1.25rem;
+	font-size: 1rem;
+}
+.hb-tagpick-choice:has(input:checked) .hb-check-mark {
+	border-color: var(--hb-color-brand);
+	color: var(--hb-color-brand);
+}
+.hb-tagpick-problem {
+	margin: 0;
+}
+.hb-tagpick-problem:empty {
+	height: 0;
+	margin-top: calc(-1 * var(--hb-space-1));
+}

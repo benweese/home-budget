@@ -91,6 +91,15 @@ function Payday({ home }: { home: PartnerHome }) {
 					</span>
 				</p>
 			)}
+			<p class="hb-amount spend-checking">
+				Checking today:{" "}
+				<span class="spend-payday-amount">
+					<Money cents={home.checkingCents} />
+				</span>
+				{home.freshness.asOfText !== undefined && (
+					<span class="spend-asof"> ({home.freshness.asOfText})</span>
+				)}
+			</p>
 		</section>
 	);
 }

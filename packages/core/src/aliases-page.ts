@@ -12,6 +12,8 @@
 import { HOUSEHOLD } from "./owners.ts";
 import {
 	aliasRowProblems,
+	aliasSpellingKeys,
+	MATCH_SEPARATOR,
 	matchLine,
 	matchWords,
 	type AliasRow,
@@ -20,9 +22,14 @@ import {
 } from "./matching.ts";
 import { canonicalKey, nameProblem, type NameProblem } from "./merchants.ts";
 import { signedMoney } from "./format.ts";
+import { varyingTableView, type VaryingStore, type VaryingTableView } from "./varying-spend.ts";
 
-/** Longest Match, canonical merchant and notes the page takes (the Worker enforces the same). */
+/**
+ * Longest spelling in a Match, longest whole Match, canonical merchant and notes the page takes (the Worker enforces the same).
+ * One alias may hold several spellings of its place's bank words, split by a bar (MR-200).
+ */
 export const ALIAS_MAX_MATCH = 80;
+export const ALIAS_MAX_MATCH_ALL = 400;
 export const ALIAS_MAX_MERCHANT = 80;
 export const ALIAS_MAX_NOTES = 200;
 
@@ -59,6 +66,8 @@ export interface AliasesSnapshot {
 	readonly movements: readonly MovementRow[];
 	readonly words: BankLineWords;
 	readonly lines: readonly SampleLine[];
+	/** What each store's amounts did over the last months (MR-211), worked out by the server for the stores that have posted spending; none = none sent. */
+	readonly varying?: readonly VaryingStore[];
 }
 
 /** The household as an owner, with the name every screen uses for it. */
@@ -82,10 +91,17 @@ export interface AliasRowView {
 	readonly ownerLabel: string;
 	readonly cardPayment: boolean;
 	readonly notes: string;
+	/** What this store's amounts did over time, in words, when the store has posted spending and the server sent its numbers (MR-211). */
+	readonly varying?: VaryingTableView;
 	/** Plain-words problems with the row (a duplicate Match, an envelope that is gone ...). Empty = fine. */
 	readonly problems: readonly string[];
 	/** How many of the recent lines this row wins, in words ("Wins 3 of 12 recent lines." / "Catches no recent lines."). */
 	readonly catchesText: string;
+	/**
+	 * When other live aliases have this row's name (MR-200): every row that does, this one included, in the table's order, so the
+	 * page can offer to merge them. Empty when the name is the row's alone.
+	 */
+	readonly sameNameIds: readonly string[];
 }
 
 export interface AliasesPage {
@@ -139,10 +155,53 @@ function winCounts(snapshot: AliasesSnapshot): Map<string, number> {
 	return wins;
 }
 
-/** The movement words that are also an alias's Match: the movement wins, so the alias never gets those lines. */
+/** The words for one alias's store, or none (the store has no posted spending, or the server sent none). */
+function varyingOf(snapshot: AliasesSnapshot, alias: AliasRecord): VaryingTableView | undefined {
+	const store = snapshot.varying?.find((v) => v.aliasId === alias.id);
+	return store === undefined ? undefined : varyingTableView(store);
+}
+
+/** The movement words that are also one of an alias's spellings: the movement wins, so the alias never gets those lines. */
 function movementOverlap(snapshot: AliasesSnapshot, match: string): boolean {
-	const key = matchWords(match).join(" ");
-	return key !== "" && snapshot.movements.some((m) => matchWords(m.match).join(" ") === key);
+	const keys = aliasSpellingKeys(match);
+	return snapshot.movements.some((m) => keys.includes(matchWords(m.match).join(" ")));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// One alias per place (MR-200)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** A name as a place is compared: case, spacing, punctuation ignored, "&" read as "and" ("Hemlock & Co." = "hemlock and co"). */
+export const aliasNameKey = (name: string): string => canonicalKey(name);
+
+/**
+ * The live alias that already has this place's name (the first in the table's order), other than the row `exceptId` being edited;
+ * none when the name is blank or free.
+ */
+export function aliasNameClash<T extends { readonly id: string; readonly merchant: string }>(
+	aliases: readonly T[],
+	merchant: string,
+	exceptId?: string,
+): T | undefined {
+	const key = aliasNameKey(merchant);
+	if (key === "") return undefined;
+	return aliases.find((a) => a.id !== exceptId && aliasNameKey(a.merchant) === key);
+}
+
+/** What a second alias for the same place is told: use the one that is there, or merge them. */
+export const aliasNameClashWords = (existing: { readonly merchant: string }): string =>
+	`There's already an alias called "${existing.merchant}": use it, or merge them.`;
+
+/** The rows that share a name with another row, by id: each id maps to its whole group (the table's order). */
+function sharedNames(aliases: readonly AliasRecord[]): Map<string, string[]> {
+	const groups = new Map<string, string[]>();
+	for (const a of aliases) {
+		const key = aliasNameKey(a.merchant);
+		if (key !== "") groups.set(key, [...(groups.get(key) ?? []), a.id]);
+	}
+	const out = new Map<string, string[]>();
+	for (const ids of groups.values()) if (ids.length > 1) for (const id of ids) out.set(id, ids);
+	return out;
 }
 
 /**
@@ -153,6 +212,7 @@ export function aliasesPage(snapshot: AliasesSnapshot, filter = ""): AliasesPage
 	const problems = problemsByRow(snapshot);
 	const wins = winCounts(snapshot);
 	const total = snapshot.lines.length;
+	const shared = sharedNames(snapshot.aliases);
 	const views: AliasRowView[] = snapshot.aliases.map((a, i) => {
 		// The shared check says "same Match as row 3" by table order; the list is in Match order, so name the other row's words.
 		const own = (problems.get(i) ?? []).map((p) => {
@@ -163,7 +223,14 @@ export function aliasesPage(snapshot: AliasesSnapshot, filter = ""): AliasesPage
 		if (movementOverlap(snapshot, a.match)) {
 			own.push("A money movement uses the same words, so it wins for every line that fits both");
 		}
+		const sameName = shared.get(a.id) ?? [];
+		if (sameName.length > 1) {
+			own.push(
+				`${String(sameName.length - 1)} other ${sameName.length === 2 ? "alias is" : "aliases are"} also called "${a.merchant}": merge them into one`,
+			);
+		}
 		const n = wins.get(a.id) ?? 0;
+		const varying = varyingOf(snapshot, a);
 		return {
 			id: a.id,
 			match: a.match,
@@ -181,8 +248,10 @@ export function aliasesPage(snapshot: AliasesSnapshot, filter = ""): AliasesPage
 				"Someone who isn't listed",
 			),
 			cardPayment: a.cardPayment === true,
+			...(varying === undefined ? {} : { varying }),
 			notes: a.notes,
 			problems: own,
+			sameNameIds: sameName,
 			catchesText:
 				total === 0
 					? "No recent lines to compare."
@@ -249,6 +318,24 @@ export interface AliasSaveRequest {
 	readonly owner?: string;
 	readonly cardPayment: boolean;
 	readonly notes: string;
+}
+
+/**
+ * The save request that changes an existing alias's Match (and, when asked, its name) and nothing else: the row as it is with
+ * those written over it. Every field the row has is written back (a copy, not a list of the fields this code knows), so one
+ * added to the table later round-trips instead of being reset by the save. `match` and `merchant` are the checked ones from
+ * {@link aliasFormCheck}'s request.
+ */
+export function aliasRowWrite(
+	row: AliasRecord,
+	changed: { readonly match: string; readonly merchant?: string },
+): AliasSaveRequest {
+	return {
+		...row,
+		match: changed.match,
+		merchant: changed.merchant ?? row.merchant,
+		cardPayment: row.cardPayment === true,
+	};
 }
 
 export type AliasFormCheck =
@@ -358,22 +445,55 @@ export function aliasFormCheck(snapshot: AliasesSnapshot, input: AliasFormInput)
 	const errors: Partial<Record<AliasFormField, string>> = {};
 	const row = draftRecord(input);
 
-	const matchProblem = nameProblem(row.match, snapshot.words);
-	const matchWordsProblem = matchProblem === undefined ? undefined : matchProblemWords(matchProblem);
-	if (matchWordsProblem !== undefined) {
-		errors.match = matchWordsProblem;
-	} else if (row.match.length > ALIAS_MAX_MATCH) {
-		errors.match = `Keep the Match to ${String(ALIAS_MAX_MATCH)} characters or fewer.`;
+	// One of each: a spelling that reads the same as an earlier one (case, spacing and punctuation ignored) is dropped, so the
+	// saved Match never says "A | B | B".
+	const seenSpellings = new Set<string>();
+	const spellings = row.match
+		.split(MATCH_SEPARATOR)
+		.map((spelling) => spelling.trim())
+		.filter((spelling) => spelling !== "")
+		.filter((spelling) => {
+			const key = matchWords(spelling).join(" ");
+			if (key === "") return true;
+			if (seenSpellings.has(key)) return false;
+			seenSpellings.add(key);
+			return true;
+		});
+	// Each spelling must be a real name by the same rule a single Match always was.
+	const spellingProblems: (NameProblem | undefined)[] =
+		spellings.length === 0 ? ["empty"] : spellings.map((spelling) => nameProblem(spelling, snapshot.words));
+	const matchWordsText = spellingProblems
+		.map((problem) => (problem === undefined ? undefined : matchProblemWords(problem)))
+		.find((words) => words !== undefined);
+	if (matchWordsText !== undefined) {
+		errors.match = matchWordsText;
+	} else if (spellings.some((spelling) => spelling.length > ALIAS_MAX_MATCH)) {
+		errors.match =
+			spellings.length === 1
+				? `Keep the Match to ${String(ALIAS_MAX_MATCH)} characters or fewer.`
+				: `Keep each spelling in the Match to ${String(ALIAS_MAX_MATCH)} characters or fewer.`;
+	} else if (row.match.length > ALIAS_MAX_MATCH_ALL) {
+		errors.match = `Keep the Match to ${String(ALIAS_MAX_MATCH_ALL)} characters in all.`;
 	} else {
-		const key = matchWords(row.match).join(" ");
-		const clash = snapshot.aliases.find((a) => a.id !== input.id && matchWords(a.match).join(" ") === key);
+		const keys = aliasSpellingKeys(row.match);
+		const clash = snapshot.aliases.find(
+			(a) => a.id !== input.id && aliasSpellingKeys(a.match).some((key) => keys.includes(key)),
+		);
 		if (clash !== undefined) {
 			errors.match = `"${clash.match}" already has these words, and it gives ${clash.merchant}. Change that one instead.`;
 		}
 	}
 
 	const merchantWords = aliasMerchantProblem(snapshot, row.merchant);
+	// A row keeps the name it has (an old duplicate can still be edited, and is merged to fix); only a new name must be free.
+	const current = input.id === undefined ? undefined : snapshot.aliases.find((a) => a.id === input.id);
+	const renamed = current === undefined || aliasNameKey(current.merchant) !== aliasNameKey(row.merchant);
+	const sameName =
+		merchantWords === undefined && renamed
+			? aliasNameClash(snapshot.aliases, row.merchant, input.id)
+			: undefined;
 	if (merchantWords !== undefined) errors.merchant = merchantWords;
+	else if (sameName !== undefined) errors.merchant = aliasNameClashWords(sameName);
 	const envelopeWords = aliasEnvelopeProblem(snapshot, input.envelopeId);
 	if (envelopeWords !== undefined) errors.envelope = envelopeWords;
 	const ownerWords = aliasOwnerProblem(snapshot, input.owner);
@@ -391,7 +511,8 @@ export function aliasFormCheck(snapshot: AliasesSnapshot, input: AliasFormInput)
 	}
 	const request: AliasSaveRequest = {
 		...(input.id === undefined ? {} : { id: input.id }),
-		match: row.match,
+		// The spellings, tidied: one space round each bar, no empty one.
+		match: spellings.join(` ${MATCH_SEPARATOR} `),
 		merchant: row.merchant,
 		...(row.envelopeId === undefined ? {} : { envelopeId: row.envelopeId }),
 		...(row.owner === undefined ? {} : { owner: row.owner }),

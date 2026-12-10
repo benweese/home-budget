@@ -204,9 +204,14 @@ function envelopesFacts(snapshot: PartnerSnapshot, now: Date): readonly BobFact[
 			lines.push(fact(name, `${name}${through} has no amount set. ${card.small}`));
 			continue;
 		}
-		const cents = card.status === "over" ? -(card.overCents ?? 0) : (card.leftCents ?? 0);
 		const over = card.status === "over" ? " (over its amount)" : "";
-		lines.push(fact(name, `${name}${through}: ${card.big}${over}, ${card.small}`, cents));
+		const text = `${name}${through}: ${card.big}${over}, ${card.small}`;
+		// A weekly envelope closed for the week holds nothing back: its fact carries no figure, so none can be read as spendable (MR-184).
+		if (card.status === "closed") {
+			lines.push(fact(name, text));
+			continue;
+		}
+		lines.push(fact(name, text, card.status === "over" ? -(card.overCents ?? 0) : (card.leftCents ?? 0)));
 	}
 	return [...lines, ...staleFacts(home.banner)];
 }

@@ -199,3 +199,15 @@ describe("the limits", () => {
 		expect(PER_ASKER_DAILY_LIMIT * neuronsForTokens(1_600, 260)).toBeLessThan(DEFAULT_DAILY_NEURON_CAP);
 	});
 });
+
+describe("the cost of one batch of tidying (CLEANUP_*)", () => {
+	test("reserves one call's worst case: the longest prompt and the 2,000-token reply, under a typed question's two calls", async () => {
+		const { CLEANUP_MAX_OUTPUT_TOKENS, CLEANUP_RESERVE_NEURONS, BOB_WORST_INPUT_TOKENS } =
+			await import("../../src/bob/neurons.ts");
+		expect(CLEANUP_MAX_OUTPUT_TOKENS).toBe(2_000);
+		expect(CLEANUP_RESERVE_NEURONS).toBe(
+			Math.ceil((BOB_WORST_INPUT_TOKENS * 40_909 + 2_000 * 290_909) / 1_000_000),
+		);
+		expect(CLEANUP_RESERVE_NEURONS).toBe(746);
+	});
+});

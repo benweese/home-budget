@@ -780,3 +780,51 @@ describe("the small rules behind adding and Undo", () => {
 		expect(ctrl.pickError.value).toBeUndefined();
 	});
 });
+
+describe("the tag list for the pickers (MR-194)", () => {
+	it("is read with the page: the tags on the list that aren't archived, in the list's order", async () => {
+		const { ctrl } = await ready();
+		expect(ctrl.pickTags.value.map((t) => t.name)).toEqual(["bill", "gift", "subscription"]);
+		expect(ctrl.pickTags.value.every((t) => !t.archived)).toBe(true);
+	});
+
+	it("is empty before it arrives, and the page doesn't wait for it", async () => {
+		let release: () => void = () => {};
+		const mock = createMockDataSource({ now: demoNow, as: "admin" });
+		const slow: DataSource = {
+			...mock,
+			definedTags: async () => {
+				await new Promise<void>((resolve) => {
+					release = resolve;
+				});
+				return mock.definedTags();
+			},
+		};
+		const ctrl = createLedgerController(slow, ids());
+		await ctrl.start();
+		expect(ctrl.load.value.kind).toBe("ready");
+		expect(ctrl.pickTags.value).toEqual([]);
+		release();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(ctrl.pickTags.value).toHaveLength(3);
+	});
+
+	it("leaves the page working with no picker when the list can't be read, and keeps what it had on a later failure", async () => {
+		let down = true;
+		const { ctrl } = await ready({}, (mock) => ({
+			...mock,
+			definedTags: () => (down ? Promise.reject(new Error("offline")) : mock.definedTags()),
+		}));
+		expect(ctrl.load.value.kind).toBe("ready");
+		expect(ctrl.pickTags.value).toEqual([]);
+		down = false;
+		await ctrl.start();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(ctrl.pickTags.value).toHaveLength(3);
+		down = true;
+		await ctrl.start();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(ctrl.pickTags.value).toHaveLength(3);
+		expect(ctrl.load.value.kind).toBe("ready");
+	});
+});

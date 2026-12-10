@@ -399,6 +399,7 @@ describe("POST /api/aliases with an apply", () => {
 		const res = await save("gomez", {
 			...FORM,
 			match: "Odd Moment",
+			merchant: "Odd Moment Shop",
 			requestId: requestId(),
 			apply: { asOf: "last tuesday", count: 1 },
 		});

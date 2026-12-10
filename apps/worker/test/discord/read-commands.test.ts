@@ -156,6 +156,21 @@ describe("what the Discord numbers are: the same as the Partner page's", () => {
 		expect(reply.content).toContain("• Groceries: $127.60 left (of $245.00)");
 	});
 
+	test("/envelopes says a weekly envelope closed for the week is closed, not what is left (MR-184)", async () => {
+		await env.DB.prepare(
+			"INSERT INTO envelope_closures (envelope_id, week_start, closed_by, closed_at) VALUES ('shopping', '2026-12-01', 'gomez', '2026-12-03T14:00:00.000Z')",
+		).run();
+		try {
+			const reply = await ask("envelopes");
+			expect(reply.content).toContain("• Shopping: Closed this week ($12.00 spent)");
+			expect(reply.content).toContain("• Groceries: $127.60 left (of $245.00)");
+		} finally {
+			await env.DB.prepare(
+				"UPDATE envelope_closures SET reopened_at = '2026-12-03T15:00:00.000Z' WHERE envelope_id = 'shopping'",
+			).run();
+		}
+	});
+
 	test("/funds is the Envelopes page's fund row", async () => {
 		const snapshot = envelopesSnapshotSchema.parse(await asMorticia("/api/envelope-editor"));
 		const rows = [

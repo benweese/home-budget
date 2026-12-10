@@ -24,7 +24,7 @@ Partner's page is the first real screen. It needs a path per page, and it must r
   holds every route to one or the other. `audience: "admin"` offers a page only to the admin (Reconcile; a role not yet
   known, or a session that can't be read, is offered nothing admin-only; the page checks the role itself too, so a
   typed address never opens it for a Member). `desktopOnly` marks a page that needs a wide screen: the phone's row of
-  links leaves it out, and from 56rem the menu lists it. Both Dashboard and Can I spend this? are offered to both roles
+  links leaves it out, and from 56rem the menu lists it (no route uses it now: Reconcile moved to every screen). Both Dashboard and Can I spend this? are offered to both roles
   (the dashboard has a Member variant).
 - **Desktop-only pages:** `DesktopOnly` puts the page and a "This screen is desktop only" card in the page together
   and CSS shows one: below 56rem the card (what is going on in plain words and links to the pages that fit a phone),
@@ -107,8 +107,8 @@ The second `DataSource` implementation (`src/data/api-data-source.ts`) reads and
 ## Addendum: the page menu
 
 Updated: the Switch page navigation described above is now one hamburger `<details>` menu ("Menu") at every width, not
-a row of plain links on a phone and a menu from 56rem. A `desktopOnly` page is still offered only from 56rem; below
-that the Menu leaves it out. Everything else in the Decision stands (the registry is the one source, the links are real
+a row of plain links on a phone and a menu from 56rem. A `desktopOnly` page, if there were one, is still offered only
+from 56rem; below that the Menu leaves it out. Everything else in the Decision stands (the registry is the one source, the links are real
 `<a href>`s, Escape and leaving it close the menu).
 
 ## Addendum: the menu bar and the avatar menu

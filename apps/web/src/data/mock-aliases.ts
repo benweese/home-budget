@@ -22,6 +22,9 @@ import {
 import {
 	ALIAS_GONE_WORDS,
 	type AliasApplyPreviewBody,
+	type AliasCleanupBody,
+	type AliasCleanupResult,
+	type AliasNames,
 	type AliasApplyPreviewResult,
 	type AliasMergeBody,
 	type AliasMergePreviewBody,
@@ -34,13 +37,17 @@ import {
 import {
 	ALIAS_APPLY_TODAY,
 	aliasApplyEntries,
+	aliasVaryingStores,
 	aliasesSnapshot,
 	envelopes,
 	type AliasesScenario,
 } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
+import { mockCleanupProposal } from "./mock-alias-cleanup.ts";
 
 export interface MockAliases {
+	/** The names the Ledger suggests from (both roles): the admin also gets each Match; a Member never gets an alias on the admin's private envelope. */
+	aliasNames(): Promise<AliasNames>;
 	aliasesSnapshot(): Promise<AliasesSnapshot>;
 	saveAlias(body: AliasSaveBody): Promise<AliasSaveResult>;
 	removeAlias(id: string, requestId: string): Promise<AliasRemoveResult>;
@@ -50,6 +57,8 @@ export interface MockAliases {
 	mergeAliases(body: AliasMergeBody): Promise<AliasMergeResult>;
 	/** The question before a merge: how many earlier entries the merged rows would change (nothing is written). */
 	previewAliasMerge(body: AliasMergePreviewBody): Promise<AliasMergePreviewResult>;
+	/** One batch of Bob's proposals (canned; nothing is applied: that is {@link mergeAliases} and {@link saveAlias}). */
+	proposeAliasCleanup(body: AliasCleanupBody): Promise<AliasCleanupResult>;
 	/** The aliases that were removed (archived), oldest first, for tests to look at. */
 	archivedAliases(): readonly AliasRecord[];
 	/** The earlier entries as they are now (an apply changes them), for tests to look at. */
@@ -81,7 +90,8 @@ export function createMockAliases(
 	let made = 0;
 	const guard = (): Promise<never> | undefined =>
 		role === "admin" ? fail() : Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
-	const read = (): AliasesSnapshot => ({ ...seed, aliases: rows });
+	// What each store's amounts did follows the table: a new alias for a store brings its numbers, a removed one takes them away (MR-211).
+	const read = (): AliasesSnapshot => ({ ...seed, aliases: rows, varying: aliasVaryingStores(rows) });
 	const planFor = (
 		before: AliasRecord | undefined,
 		request: Omit<AliasRecord, "id">,
@@ -153,6 +163,17 @@ export function createMockAliases(
 	const seenMerges = new Map<string, AliasMergeResult>();
 
 	return {
+		aliasNames: () => {
+			const hidden = new Set(envelopes.filter((e) => e.private && role !== "admin").map((e) => e.id));
+			return (
+				fail() ??
+				Promise.resolve({
+					names: rows
+						.filter((a) => a.envelopeId === undefined || !hidden.has(a.envelopeId))
+						.map((a) => ({ name: a.merchant, ...(role === "admin" ? { match: a.match } : {}) })),
+				})
+			);
+		},
 		aliasesSnapshot: () => guard() ?? Promise.resolve(read()),
 		saveAlias: (body) => {
 			const blocked = guard();
@@ -329,6 +350,11 @@ export function createMockAliases(
 			const result: AliasRemoveResult = { kind: "removed" };
 			seenRemoves.set(requestId, result);
 			return Promise.resolve(result);
+		},
+		proposeAliasCleanup: (body) => {
+			const blocked = guard();
+			if (blocked !== undefined) return blocked;
+			return Promise.resolve(mockCleanupProposal(read(), body));
 		},
 		archivedAliases: () => archived,
 		aliasEntries: () => entries,

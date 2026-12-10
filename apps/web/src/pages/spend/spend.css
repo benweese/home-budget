@@ -240,6 +240,14 @@
 .spend-envelope--dimmed .hb-money--out {
 	color: var(--hb-color-bad);
 }
+/* Closed for the week (MR-184): the padlock and the words "Closed this week" say so; the muted colour (still >= 4.5:1) says it holds nothing. */
+.spend-envelope--closed .spend-envelope-big {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--hb-space-2);
+	color: var(--hb-color-text-muted);
+}
 .spend-more {
 	margin-top: var(--hb-space-3);
 }
@@ -303,6 +311,14 @@
 .spend-payday-amount {
 	font-weight: 700;
 }
+/* Checking today sits under the payday line on a phone; in the wide strip it is the next item on the line. */
+.spend-checking {
+	margin: var(--hb-space-1) 0 0;
+}
+/* The minus stays with its figure when large text wraps the line. */
+.spend-checking .hb-money {
+	white-space: nowrap;
+}
 /* On a wide screen Next payday is a slim strip: the heading and the day sit on one line. */
 @media (min-width: 60rem) {
 	.spend-payday {
@@ -313,6 +329,9 @@
 	}
 	.spend-payday h2 {
 		margin-bottom: 0;
+	}
+	.spend-checking {
+		margin: 0;
 	}
 }
 
