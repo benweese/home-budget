@@ -151,6 +151,15 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 - **Try it locally:** `npm run db:reset:local -w @home-budget/worker`, `npm run app:build`, `npm run dev:worker`; then
   `npm run dev:token -- gomez` (or `morticia`) prints a stub token, and `npm run dev:token -- gomez --curl /api/me`
   prints a ready `curl`. Add `-H 'X-Now: 2026-03-02T15:00:00Z'` to pretend it is another moment.
+- **Debugging** (local only; never `--remote`): `.vscode/extensions.json` recommends "Cloudflare Workers" (`cloudflare.cloudflare-workers-bindings-extension`, manages a Worker's
+  bindings) and "Microsoft Edge Tools for VS Code" (`ms-edgedevtools.vscode-edge-devtools`, DevTools inside the editor for the web app).
+  - _Browse the local D1:_ run `npm run db:reset:local -w @home-budget/worker`, `npm run app:build`, then `npm run dev:worker`, and press `e` in that
+    terminal (or open `/cdn-cgi/local/explorer` on the dev server's address): Wrangler's Local Explorer lists the tables and runs SQL against the same local
+    state the Worker reads. From the command line, in `apps/worker`: `npx wrangler d1 execute DB --local --command "SELECT id, name FROM people"`.
+  - _Breakpoint a route:_ open VS Code's command palette, "Debug: JavaScript Debug Terminal", run `npm run dev:worker` there (VS Code attaches to it),
+    set a breakpoint in a `src/**/*.ts` file, then call the route: `npm run dev:token -- gomez --curl /api/me` prints a ready `curl`. Outside VS Code,
+    `wrangler dev` serves an inspector on port 9229 (`--inspector-port` changes it) and the `d` key opens DevTools on it (`d` is off inside a debug
+    terminal). Tests run in workerd (`npm test`), not under this inspector.
 - **Tests:** `test/api/helpers.ts` (`seedApi`, `call`, `withToken`, `NOW`) · call the app with a role, never with
   a fake session. Seed with `seedAddams`; the dev logins (`src/dev/logins.ts`) are added by `seedApi`.
 - **Page snapshots** (`snapshots.ts`, `routes/pages.ts`): `GET /api/snapshot/partner` and `/dashboard` return core's
