@@ -275,31 +275,6 @@ const RECON_BASE: ReconcileSnapshot = {
 		],
 	},
 };
-// Differences at a store whose amount varies (MR-210): one inside what it usually does (expected), one far above it (a problem),
-// one at a marked store with too few earlier amounts to judge (an ordinary difference).
-const RECON_VARIES: ReconcileSnapshot = {
-	...RECON_BASE,
-	needsAdmin: {
-		...RECON_BASE.needsAdmin,
-		amountDiffers: [
-			reconEntry("e6", "Sample market", -12_400, "2026-12-02", {
-				status: "posted" as const,
-				previousAmountCents: -10_000,
-				varying: { merchant: "Sample Market", priorCents: [9_000, 11_000, 10_000, 8_000, 10_500] },
-			}),
-			reconEntry("e7", "Sample market", -31_000, "2026-12-02", {
-				status: "posted" as const,
-				previousAmountCents: -10_000,
-				varying: { merchant: "Sample Market", priorCents: [9_000, 11_000, 10_000, 8_000, 10_500] },
-			}),
-			reconEntry("e8", "New market", -6_300, "2026-12-02", {
-				status: "posted" as const,
-				previousAmountCents: -5_000,
-				varying: { merchant: "New Market", priorCents: [4_000, 5_500] },
-			}),
-		],
-	},
-};
 const RECON_EMPTY = { amountDiffers: [], dropAsks: [], didntPost: [], notAtBank: [] };
 const RECON_CLEAN: ReconcileSnapshot = {
 	...RECON_BASE,
@@ -1179,16 +1154,6 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 							state="ready"
 							message=""
 							view={reconView(RECON_BASE)}
-							ui={RECON_UI}
-							focus={RECON_FOCUS}
-							onRetry={() => {}}
-						/>
-					</State>
-					<State title="Amount differs at a store whose amount varies: expected, far above usual and too few to judge">
-						<ReconcileView
-							state="ready"
-							message=""
-							view={reconView(RECON_VARIES)}
 							ui={RECON_UI}
 							focus={RECON_FOCUS}
 							onRetry={() => {}}

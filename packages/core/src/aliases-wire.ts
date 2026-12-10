@@ -43,7 +43,6 @@ const aliasRecordSchema: z.ZodType<AliasRecord> = z.object({
 	envelopeId: opt(z.string()),
 	owner: opt(z.string()),
 	cardPayment: opt(z.boolean()),
-	varies: opt(z.boolean()),
 	notes: z.string(),
 });
 
@@ -66,8 +65,8 @@ export const varyingStoreSchema: z.ZodType<VaryingStore> = z.object({
 	count: z.number().int().min(0),
 	recent: z.array(varyAmountSchema).max(VARY_SAMPLE),
 	typicalCents: centsOut.nullable(),
-	lowestCents: centsOut.nullable(),
-	highestCents: centsOut.nullable(),
+	lowestCents: centsOut,
+	highestCents: centsOut,
 	lastVsTypicalCents: z.number().int().nullable(),
 	months: z.array(varyMonthSchema).max(VARY_MONTHS),
 });
@@ -140,7 +139,6 @@ export const aliasSaveBodySchema: z.ZodType<AliasSaveBody> = z
 		envelopeId: opt(z.string().min(1).max(100)),
 		owner: opt(z.string().min(1).max(100)),
 		cardPayment: z.boolean(),
-		varies: opt(z.boolean()),
 		notes: z.string().max(ALIAS_MAX_NOTES * 2),
 		apply: opt(
 			z
@@ -235,7 +233,6 @@ export const aliasApplyPreviewBodySchema: z.ZodType<AliasApplyPreviewBody> = z
 		envelopeId: opt(z.string().min(1).max(100)),
 		owner: opt(z.string().min(1).max(100)),
 		cardPayment: z.boolean(),
-		varies: opt(z.boolean()),
 		notes: z.string().max(ALIAS_MAX_NOTES * 2),
 		again: opt(z.boolean()),
 	})

@@ -1,15 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-	EXPECTED_TAG,
 	VARY_MIN_SAMPLES,
-	VARY_SAMPLE,
-	expectedToVaryView,
 	medianCents,
 	monthLabel,
 	parseIsoDate,
 	usualDifferenceWords,
-	varyExpectation,
-	varyPriorCents,
 	varyWindowStart,
 	varyingSpend,
 	varyingTableView,
@@ -18,7 +13,7 @@ import {
 
 const d = parseIsoDate;
 const NOW = new Date("2026-12-10T15:00:00Z");
-const grocer = { id: "alias-1", merchant: "Corner Grocer", varies: true };
+const grocer = { id: "alias-1", merchant: "Corner Grocer" };
 const entry = (id: string, date: string, cents: number, over: Partial<VaryEntry> = {}): VaryEntry => ({
 	id,
 	date: d(date),
@@ -73,9 +68,30 @@ describe("varyingSpend", () => {
 		expect(store?.recent.map((r) => r.entryId)).not.toContain("z");
 	});
 
-	it("lists only tracked aliases", () => {
-		const out = varyingSpend(entries, [grocer, { id: "alias-2", merchant: "Corner Grocer" }], NOW);
-		expect(out.map((s) => s.aliasId)).toEqual(["alias-1"]);
+	it("tracks every alias with no switch, in the aliases' order, and leaves out one whose store has no posted spending", () => {
+		const out = varyingSpend(
+			entries,
+			[{ id: "alias-3", merchant: "Fuel Stop" }, grocer, { id: "alias-2", merchant: "CORNER grocer" }],
+			NOW,
+		);
+		expect(out.map((s) => [s.aliasId, s.merchant, s.count])).toEqual([
+			["alias-1", "Corner Grocer", 5],
+			["alias-2", "CORNER grocer", 5],
+		]);
+	});
+
+	it("puts the newest first from the dates, whatever order the entries come in", () => {
+		const [forward] = varyingSpend(entries, [grocer], NOW);
+		const [backward] = varyingSpend([...entries].reverse(), [grocer], NOW);
+		const [shuffled] = varyingSpend(
+			[entries[2], entries[0], entries[4], entries[1], entries[3]].filter((e) => e !== undefined),
+			[grocer],
+			NOW,
+		);
+		const ids = ["a", "b", "c", "d", "e"];
+		expect(forward?.recent.map((r) => r.entryId)).toEqual(ids);
+		expect(backward?.recent.map((r) => r.entryId)).toEqual(ids);
+		expect(shuffled?.recent.map((r) => r.entryId)).toEqual(ids);
 	});
 
 	it("reads the amounts newest first with days ago, typical, lowest, highest and last against typical", () => {
@@ -111,7 +127,7 @@ describe("varyingSpend", () => {
 			entry(`m${String(i)}`, `2026-1${String(i % 3)}-0${String(1 + (i % 9))}`, 1_000 + i),
 		);
 		const [store] = varyingSpend(many, [grocer], NOW);
-		expect(store?.recent).toHaveLength(VARY_SAMPLE);
+		expect(store?.recent).toHaveLength(8);
 		expect(store?.count).toBe(10);
 	});
 
@@ -125,17 +141,8 @@ describe("varyingSpend", () => {
 		expect(three?.typicalCents).toBe(10_000);
 	});
 
-	it("gives empty numbers for a store with no entries", () => {
-		const [store] = varyingSpend([], [grocer], NOW);
-		expect(store).toMatchObject({
-			count: 0,
-			recent: [],
-			typicalCents: null,
-			lowestCents: null,
-			highestCents: null,
-			lastVsTypicalCents: null,
-		});
-		expect(store?.months).toHaveLength(6);
+	it("has nothing for a store with no entries", () => {
+		expect(varyingSpend([], [grocer], NOW)).toEqual([]);
 	});
 
 	it("counts only posted money out of this store, up to today, inside six months", () => {
@@ -166,12 +173,9 @@ describe("varyingSpend", () => {
 	});
 
 	it("never tracks a blank merchant", () => {
-		const [store] = varyingSpend(
-			[entry("x", "2026-12-01", 3_000, { merchant: "" })],
-			[{ id: "z", merchant: "", varies: true }],
-			NOW,
-		);
-		expect(store?.count).toBe(0);
+		expect(
+			varyingSpend([entry("x", "2026-12-01", 3_000, { merchant: "" })], [{ id: "z", merchant: "" }], NOW),
+		).toEqual([]);
 	});
 
 	it("breaks a tie on the same day by id, newest id first", () => {
@@ -188,9 +192,7 @@ describe("varyingSpend", () => {
 		const e = [entry("x", "2026-12-10", 100)];
 		expect(varyingSpend(e, [grocer], late, "America/New_York")[0]?.recent).toHaveLength(1);
 		expect(varyingSpend(e, [grocer], late, "UTC")[0]?.recent).toHaveLength(1);
-		expect(varyingSpend([entry("y", "2026-12-11", 100)], [grocer], late, "America/New_York")[0]?.count).toBe(
-			0,
-		);
+		expect(varyingSpend([entry("y", "2026-12-11", 100)], [grocer], late, "America/New_York")).toEqual([]);
 		expect(varyingSpend([entry("y", "2026-12-11", 100)], [grocer], late, "UTC")[0]?.count).toBe(1);
 	});
 
@@ -208,87 +210,11 @@ describe("varyingSpend", () => {
 	});
 });
 
-describe("varyPriorCents", () => {
-	const all = [
-		entry("self", "2026-12-08", 14_000),
-		entry("a", "2026-12-01", 9_000),
-		entry("b", "2026-11-24", 10_000),
-		entry("later", "2026-12-09", 1_000),
-		entry("older", "2026-05-01", 1_000),
-		entry("other", "2026-12-02", 1_000, { merchant: "Fuel Stop" }),
-	];
-	it("lists the store's earlier amounts newest first, leaving out the line itself, later days and anything outside six months", () => {
-		expect(varyPriorCents(all, "Corner Grocer", { id: "self", date: d("2026-12-08") })).toEqual([
-			9_000, 10_000,
-		]);
-	});
-	it("counts the line's own day", () => {
-		const same = [...all, entry("same-day", "2026-12-08", 2_000)];
-		expect(varyPriorCents(same, "Corner Grocer", { id: "self", date: d("2026-12-08") })).toEqual([
-			2_000, 9_000, 10_000,
-		]);
-	});
-	it("stops at 8", () => {
-		const nine = Array.from({ length: 9 }, (_, i) =>
-			entry(`n${String(i)}`, `2026-11-${String(10 + i)}`, 100 + i),
-		);
-		expect(varyPriorCents(nine, "Corner Grocer", { id: "self", date: d("2026-12-08") })).toHaveLength(8);
-	});
-});
-
-describe("varyExpectation", () => {
-	const prior = [9_000, 11_000, 10_000]; // typical 10,000, highest 11,000
-	it("makes no judgement with fewer than three amounts", () => {
-		expect(varyExpectation(-10_000, [9_000, 11_000])).toEqual({ kind: "unknown" });
-		expect(varyExpectation(-10_000, [])).toEqual({ kind: "unknown" });
-	});
-	it("makes no judgement for money in", () => {
-		expect(varyExpectation(10_000, prior)).toEqual({ kind: "unknown" });
-		expect(varyExpectation(0, prior)).toEqual({ kind: "unknown" });
-	});
-	it("expects an amount inside the range, and says how far from typical", () => {
-		expect(varyExpectation(-12_400, prior)).toEqual({
-			kind: "expected",
-			amountCents: 12_400,
-			typicalCents: 10_000,
-			lowestCents: 9_000,
-			highestCents: 11_000,
-			samples: 3,
-			differenceCents: 2_400,
-		});
-	});
-	it("expects a lower amount, however small", () => {
-		const r = varyExpectation(-100, prior);
-		expect(r).toMatchObject({ kind: "expected", differenceCents: -9_900 });
-	});
-	it("expects exactly 50 per cent above the highest but not a cent more", () => {
-		expect(varyExpectation(-16_500, prior).kind).toBe("expected");
-		expect(varyExpectation(-16_501, prior).kind).toBe("far");
-	});
-	it("uses only the latest 8", () => {
-		const nine = [10_000, 10_000, 10_000, 10_000, 10_000, 10_000, 10_000, 10_000, 90_000];
-		expect(varyExpectation(-16_000, nine)).toMatchObject({ kind: "far", samples: 8, highestCents: 10_000 });
-	});
-});
-
 describe("words", () => {
 	it("words the difference from usual", () => {
 		expect(usualDifferenceWords(1_240)).toBe("$12.40 more than usual.");
 		expect(usualDifferenceWords(-500)).toBe("$5.00 less than usual.");
 		expect(usualDifferenceWords(0)).toBe("Right at the usual amount.");
-	});
-	it("words an expected reading and nothing else", () => {
-		const reading = varyExpectation(-12_400, [9_000, 11_000, 10_000]);
-		expect(expectedToVaryView(reading, "Corner Grocer")).toEqual({
-			tagText: EXPECTED_TAG,
-			usualText:
-				"Usual at Corner Grocer: $100.00, the middle of the last 3 amounts (from $90.00 to $110.00).",
-			differenceText: "$24.00 more than usual.",
-			typicalCents: 10_000,
-			differenceCents: 2_400,
-		});
-		expect(expectedToVaryView(varyExpectation(-99_900, [9_000, 11_000, 10_000]), "x")).toBeUndefined();
-		expect(expectedToVaryView({ kind: "unknown" }, "x")).toBeUndefined();
 	});
 	it("words one store's table", () => {
 		const [store] = varyingSpend(
@@ -302,7 +228,7 @@ describe("words", () => {
 			NOW,
 		);
 		const view = varyingTableView(store ?? fail());
-		expect(view.heading).toBe("How the amount varies at Corner Grocer");
+		expect(view.heading).toBe("Spending at Corner Grocer");
 		expect(view.summary).toEqual([
 			"Usual: $100.00, the middle of the last 4 amounts.",
 			"Lowest $90.00, highest $110.00.",
@@ -334,10 +260,7 @@ describe("words", () => {
 		});
 		expect(view.months.at(-2)?.countText).toBe("1 amount");
 	});
-	it("says so when there is nothing, or too little", () => {
-		const none = varyingTableView(varyingSpend([], [grocer], NOW)[0] ?? fail());
-		expect(none.summary).toEqual(["No posted amounts at Corner Grocer in the last 6 months."]);
-		expect(none.hasAmounts).toBe(false);
+	it("says so when there is too little", () => {
 		const two = varyingTableView(
 			varyingSpend([entry("a", "2026-12-09", 500), entry("b", "2026-12-08", 700)], [grocer], NOW)[0] ??
 				fail(),
@@ -349,7 +272,6 @@ describe("words", () => {
 		const one = varyingTableView(varyingSpend([entry("a", "2026-12-09", 500)], [grocer], NOW)[0] ?? fail());
 		expect(one.summary[0]).toBe("1 posted amount so far. It takes 3 to say what is usual.");
 		expect(one.amounts[0]?.agoText).toBe("yesterday");
-		expect(one.hasAmounts).toBe(true);
 		expect(one.amountsCaption).toBe("The last 1 amount, newest first");
 		expect(two.amountsCaption).toBe("The last 2 amounts, newest first");
 	});

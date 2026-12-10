@@ -4,6 +4,7 @@ import {
 	aliasFormCheck,
 	aliasesPage,
 	CATCH_LIST_LIMIT,
+	parseIsoDate,
 	tryLine,
 	type AliasFormInput,
 	type AliasRecord,
@@ -721,76 +722,37 @@ describe("a Match with several spellings (MR-200)", () => {
 	});
 });
 
-describe("the amount is different every time (MR-210)", () => {
-	const marked = snapshot({
+describe("what a store's amounts did (MR-211)", () => {
+	const store = (aliasId: string, merchant: string) => ({
+		aliasId,
+		merchant,
+		count: 1,
+		recent: [{ entryId: "e1", date: parseIsoDate("2026-12-01"), cents: 8_412, daysAgo: 2 }],
+		typicalCents: null,
+		lowestCents: 8_412,
+		highestCents: 8_412,
+		lastVsTypicalCents: null,
+		months: [],
+	});
+	const base = snapshot({
 		aliases: [
-			alias("a1", "Graveside", "Graveside Grocer", { envelopeId: "groceries", varies: true }),
+			alias("a1", "Graveside", "Graveside Grocer", { envelopeId: "groceries" }),
 			alias("a2", "Graveside Fuel", "Graveside Fuel"),
 		],
 	});
 
-	it("is a plain false on a row until it is ticked", () => {
-		const rows = aliasesPage(marked).rows;
-		expect(rows.map((r) => [r.id, r.varies])).toEqual([
-			["a1", true],
-			["a2", false],
-		]);
-	});
-
-	it("goes into the request only when ticked, and a ticked draft is read the same way", () => {
-		const on = aliasFormCheck(marked, form({ varies: true }));
-		expect(on.ok && on.request.varies).toBe(true);
-		const off = aliasFormCheck(marked, form({ varies: false }));
-		expect(off.ok && "varies" in off.request).toBe(false);
-		const absent = aliasFormCheck(marked, form());
-		expect(absent.ok && "varies" in absent.request).toBe(false);
-	});
-
-	it("carries the marked row's numbers in words, and none for a row that is not marked", () => {
-		const withNumbers = {
-			...marked,
-			varying: [
-				{
-					aliasId: "a1",
-					merchant: "Graveside Grocer",
-					count: 0,
-					recent: [],
-					typicalCents: null,
-					lowestCents: null,
-					highestCents: null,
-					lastVsTypicalCents: null,
-					months: [],
-				},
-				// A row that is not marked is never given numbers, whatever the server sent.
-				{
-					aliasId: "a2",
-					merchant: "Graveside Fuel",
-					count: 0,
-					recent: [],
-					typicalCents: null,
-					lowestCents: null,
-					highestCents: null,
-					lastVsTypicalCents: null,
-					months: [],
-				},
-			],
-		};
-		const rows = aliasesPage(withNumbers).rows;
-		expect(rows.find((r) => r.id === "a1")?.varying?.heading).toBe(
-			"How the amount varies at Graveside Grocer",
-		);
+	it("carries a row's numbers in words when the server sent them, and none for a row it sent nothing for", () => {
+		const rows = aliasesPage({ ...base, varying: [store("a1", "Graveside Grocer")] }).rows;
+		expect(rows.find((r) => r.id === "a1")?.varying?.heading).toBe("Spending at Graveside Grocer");
 		expect(rows.find((r) => r.id === "a2")?.varying).toBeUndefined();
-		// A marked row the server sent nothing for has none either.
-		expect(aliasesPage(marked).rows.find((r) => r.id === "a1")?.varying).toBeUndefined();
+		expect(aliasesPage(base).rows.find((r) => r.id === "a1")?.varying).toBeUndefined();
 	});
 
-	it("does not change what the alias catches", () => {
-		const plain = snapshot({
-			aliases: [alias("a1", "Graveside", "Graveside Grocer", { envelopeId: "groceries" })],
-		});
-		const withFlag = snapshot({
-			aliases: [alias("a1", "Graveside", "Graveside Grocer", { envelopeId: "groceries", varies: true })],
-		});
-		expect(aliasesPage(withFlag).rows[0]?.catchesText).toBe(aliasesPage(plain).rows[0]?.catchesText);
+	it("does not change what an alias catches", () => {
+		const plain = aliasesPage(base).rows.map((r) => r.catchesText);
+		const withNumbers = aliasesPage({ ...base, varying: [store("a1", "Graveside Grocer")] }).rows.map(
+			(r) => r.catchesText,
+		);
+		expect(withNumbers).toEqual(plain);
 	});
 });

@@ -414,7 +414,6 @@ describe("writing then reading back", () => {
 			.insert(t.aliases)
 			.values([
 				aliasRow({ match: "bare", merchant: "Bare" }, "rt-alias-1", NOW),
-				aliasRow({ match: "chain", merchant: "Chain", varies: true }, "rt-alias-3", NOW),
 				aliasRow(
 					{ match: "full", merchant: "Full", cardPayment: true, owner: "household", envelopeId: "groceries" },
 					"rt-alias-2",
@@ -426,12 +425,6 @@ describe("writing then reading back", () => {
 			match: "bare",
 			merchant: "Bare",
 		});
-		expect(aliasFromRow(find(rows, (r) => r.id === "rt-alias-3"))).toEqual({
-			match: "chain",
-			merchant: "Chain",
-			varies: true,
-		});
-		expect(find(rows, (r) => r.id === "rt-alias-1").varies).toBe(false);
 		expect(aliasFromRow(find(rows, (r) => r.id === "rt-alias-2"))).toEqual({
 			match: "full",
 			merchant: "Full",

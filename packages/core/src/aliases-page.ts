@@ -66,7 +66,7 @@ export interface AliasesSnapshot {
 	readonly movements: readonly MovementRow[];
 	readonly words: BankLineWords;
 	readonly lines: readonly SampleLine[];
-	/** The numbers of every alias marked "The amount is different every time" (MR-211), worked out by the server; none = none sent. */
+	/** What each store's amounts did over the last months (MR-211), worked out by the server for the stores that have posted spending; none = none sent. */
 	readonly varying?: readonly VaryingStore[];
 }
 
@@ -90,10 +90,8 @@ export interface AliasRowView {
 	readonly envelopeLabel: string;
 	readonly ownerLabel: string;
 	readonly cardPayment: boolean;
-	/** The amount is different every time (MR-210). */
-	readonly varies: boolean;
 	readonly notes: string;
-	/** How this store's amounts vary over time, in words, when it is marked and the server sent its numbers (MR-211). */
+	/** What this store's amounts did over time, in words, when the store has posted spending and the server sent its numbers (MR-211). */
 	readonly varying?: VaryingTableView;
 	/** Plain-words problems with the row (a duplicate Match, an envelope that is gone ...). Empty = fine. */
 	readonly problems: readonly string[];
@@ -157,9 +155,8 @@ function winCounts(snapshot: AliasesSnapshot): Map<string, number> {
 	return wins;
 }
 
-/** The words for one marked alias's numbers, or none (not marked, or the server sent none). */
+/** The words for one alias's store, or none (the store has no posted spending, or the server sent none). */
 function varyingOf(snapshot: AliasesSnapshot, alias: AliasRecord): VaryingTableView | undefined {
-	if (alias.varies !== true) return undefined;
 	const store = snapshot.varying?.find((v) => v.aliasId === alias.id);
 	return store === undefined ? undefined : varyingTableView(store);
 }
@@ -251,7 +248,6 @@ export function aliasesPage(snapshot: AliasesSnapshot, filter = ""): AliasesPage
 				"Someone who isn't listed",
 			),
 			cardPayment: a.cardPayment === true,
-			varies: a.varies === true,
 			...(varying === undefined ? {} : { varying }),
 			notes: a.notes,
 			problems: own,
@@ -310,8 +306,6 @@ export interface AliasFormInput {
 	readonly envelopeId: string;
 	readonly owner: string;
 	readonly cardPayment: boolean;
-	/** The amount is different every time. Absent = false (an older caller). */
-	readonly varies?: boolean;
 	readonly notes: string;
 }
 
@@ -323,8 +317,6 @@ export interface AliasSaveRequest {
 	readonly envelopeId?: string;
 	readonly owner?: string;
 	readonly cardPayment: boolean;
-	/** Present only when true (a ticked box); absent writes false. */
-	readonly varies?: boolean;
 	readonly notes: string;
 }
 
@@ -439,7 +431,6 @@ export function draftRecord(input: AliasFormInput): AliasRecord {
 		...(input.envelopeId === "" ? {} : { envelopeId: input.envelopeId }),
 		...(input.owner === "" ? {} : { owner: input.owner }),
 		cardPayment: input.cardPayment,
-		...(input.varies === true ? { varies: true } : {}),
 		notes: input.notes.trim(),
 	};
 }
@@ -526,7 +517,6 @@ export function aliasFormCheck(snapshot: AliasesSnapshot, input: AliasFormInput)
 		...(row.envelopeId === undefined ? {} : { envelopeId: row.envelopeId }),
 		...(row.owner === undefined ? {} : { owner: row.owner }),
 		cardPayment: row.cardPayment === true,
-		...(row.varies === true ? { varies: true } : {}),
 		notes: row.notes,
 	};
 	return { ok: true, request, warnings };

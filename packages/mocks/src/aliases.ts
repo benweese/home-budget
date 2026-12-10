@@ -18,7 +18,7 @@ import {
 import { aliases, bankLineWords, envelopes, movementRows, people } from "./addams.ts";
 
 /** The states the page shows: the usual table, no aliases yet, and a table with rows that need fixing. */
-export type AliasesScenario = "list" | "empty" | "problems" | "varies";
+export type AliasesScenario = "list" | "empty" | "problems";
 
 const notes: Readonly<Record<string, string>> = {
 	Graveside: "The corner grocer, in person and online.",
@@ -63,8 +63,13 @@ export function aliasSampleLines(): SampleLine[] {
 	];
 }
 
-/** The page's data in a state, as plain JSON. */
+/** The page's data in a state, as plain JSON: the table of the state and what each store's amounts did (MR-211). */
 export function aliasesSnapshot(scenario: AliasesScenario = "list"): AliasesSnapshot {
+	const table = aliasesTable(scenario);
+	return { ...table, varying: aliasVaryingStores(table.aliases) };
+}
+
+function aliasesTable(scenario: AliasesScenario): AliasesSnapshot {
 	const base = {
 		envelopes: aliasEnvelopeChoices(),
 		people: aliasOwnerChoices(),
@@ -99,28 +104,20 @@ export function aliasesSnapshot(scenario: AliasesScenario = "list"): AliasesSnap
 					{ id: "alias-22", match: "to mortgage", merchant: "Mortgage", notes: "" },
 				],
 			};
-		case "varies": {
-			// The corner grocer's amount is different every time (MR-210); one more marked store has too few amounts to say what is usual.
-			const rows: AliasRecord[] = [
-				...aliasRecords().map((row) => (row.match === "Graveside" ? { ...row, varies: true } : row)),
-				{ id: "alias-30", match: "Moonlit", merchant: "Moonlit Market", varies: true, notes: "" },
-			];
-			return { ...base, aliases: rows, varying: aliasVaryingStores(rows) };
-		}
 		default:
 			return { ...base, aliases: aliasRecords() };
 	}
 }
 
-/** The demo's moment for the numbers of a marked store (the demo's own now, the household's zone). */
+/** The demo's moment for the numbers of a store (the demo's own now, the household's zone). */
 export const ALIAS_VARY_NOW = new Date("2026-12-03T15:00:00Z");
 
 /** The household's zone, as the demo reads it. */
 const DEMO_ZONE = "America/New_York";
 
 /**
- * Posted money out at the corner grocer over the last months, newest last in the array, and two at Moonlit Market. All made up;
- * each id is unique and the dates are inside the six months before the demo's Dec 3.
+ * Posted money out at the corner grocer over the last months, oldest first, and two at a market. All made up; each id is unique and the dates are
+ * inside the six months before the demo's Dec 3.
  */
 export function aliasVaryEntries(): VaryEntry[] {
 	const grocer = (id: string, date: string, cents: number): VaryEntry => ({
@@ -141,6 +138,7 @@ export function aliasVaryEntries(): VaryEntry[] {
 		grocer("vary-g08", "2026-11-22", 10_860),
 		grocer("vary-g09", "2026-11-29", 9_120),
 		grocer("vary-g10", "2026-12-01", 8_412),
+		// Two at a market with no alias in the table: it shows up once an alias is made for it.
 		{
 			id: "vary-m01",
 			date: parseIsoDate("2026-11-20"),
@@ -158,7 +156,7 @@ export function aliasVaryEntries(): VaryEntry[] {
 	];
 }
 
-/** The numbers of the marked rows among `rows`, from the demo's entries. */
+/** The numbers of every store among `rows` that has posted money out in the demo's entries. */
 export const aliasVaryingStores = (rows: readonly AliasRecord[]) =>
 	varyingSpend(aliasVaryEntries(), rows, ALIAS_VARY_NOW, DEMO_ZONE);
 

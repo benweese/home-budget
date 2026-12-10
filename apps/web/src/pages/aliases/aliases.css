@@ -228,7 +228,7 @@
 	margin: 0;
 	min-width: 0;
 }
-/* How a marked store's amounts vary (MR-211): words, then two small tables. Nothing here is a picture or relies on colour. */
+/* What a store's amounts did over time (MR-211): words, then two small tables. Nothing here is a picture or relies on colour. */
 .ali-varying {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);

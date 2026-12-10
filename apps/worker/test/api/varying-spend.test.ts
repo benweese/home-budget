@@ -1,6 +1,11 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
+import { VARY_ENTRY_LIMIT, addDays, parseIsoDate } from "@home-budget/core";
 import { aliasSaveResultSchema, aliasesSnapshotSchema } from "@home-budget/core/wire";
+import { varyingEntries } from "../../src/api/aliases-data.ts";
+import { loadHousehold } from "../../src/api/load.ts";
+import { privacyFor } from "../../src/api/privacy.ts";
+import { createDb } from "../../src/db/index.ts";
 import { call, seedApi, sql, type Who } from "./helpers.ts";
 
 seedApi();
@@ -20,8 +25,6 @@ const snapshot = async () => {
 	expect(res.status).toBe(200);
 	return aliasesSnapshotSchema.parse(await res.json());
 };
-const rows = async (query: string): Promise<Record<string, unknown>[]> =>
-	(await env.DB.prepare(query).all()).results;
 
 const AT = "2026-12-01T12:00:00.000Z";
 const posted = (id: string, date: string, cents: number, merchant: string | null, over = "") =>
@@ -30,165 +33,134 @@ const posted = (id: string, date: string, cents: number, merchant: string | null
 		 VALUES ('${id}', '${date}', ${String(-cents)}, 'posted', 'bank', 1, 'Bat Bazaar line', 'household', ${merchant === null ? "NULL" : `'${merchant}'`}, '${AT}', '${AT}'${over === "" ? "" : `, '${over}'`})`,
 	);
 
-describe("the amount is different every time: saving it (MR-210)", () => {
-	test("a new alias can be marked, the flag is stored as 1 and the snapshot sends it only when true", async () => {
-		const result = await saved({ match: "Bat Bazaar", merchant: "Bat Bazaar Market", varies: true });
-		expect(result.kind).toBe("saved");
-		const id = result.kind === "saved" ? result.id : "";
-		expect((await rows(`SELECT varies FROM aliases WHERE id = '${id}'`))[0]?.varies).toBe(1);
-		const row = (await snapshot()).aliases.find((a) => a.id === id);
-		expect(row?.varies).toBe(true);
-		const other = (await snapshot()).aliases.find((a) => a.id === "alias-001");
-		expect(other && "varies" in other).toBe(false);
-	});
-
-	test("unticking writes 0 again; a save that never mentions it is the same as unticked; each change leaves an audit line with the flag", async () => {
-		const first = await saved({ match: "Moth Mart", merchant: "Moth Mart Foods", varies: true });
-		const id = first.kind === "saved" ? first.id : "";
-		const off = await saved({ id, match: "Moth Mart", merchant: "Moth Mart Foods", varies: false });
-		expect(off.kind).toBe("saved");
-		expect((await rows(`SELECT varies FROM aliases WHERE id = '${id}'`))[0]?.varies).toBe(0);
-		const on = await saved({ id, match: "Moth Mart", merchant: "Moth Mart Foods", varies: true });
-		expect(on.kind).toBe("saved");
-		const absent = await saved({ id, match: "Moth Mart", merchant: "Moth Mart Foods" });
-		expect(absent.kind).toBe("saved");
-		expect((await rows(`SELECT varies FROM aliases WHERE id = '${id}'`))[0]?.varies).toBe(0);
-		const lines = await rows(
-			`SELECT json_extract(before, '$.varies') AS b, json_extract(after, '$.varies') AS a FROM audit_log WHERE table_name = 'aliases' AND record_id = '${id}' ORDER BY id`,
-		);
-		expect(lines.map((l) => [l.b, l.a])).toEqual([
-			[null, 1],
-			[1, 0],
-			[0, 1],
-			[1, 0],
-		]);
-	});
-
-	test("the same request id with the flag changed is a conflict, and a repeat writes once", async () => {
-		const id = requestId();
-		const body = {
-			requestId: id,
-			cardPayment: false,
-			notes: "",
-			match: "Owl Outlet",
-			merchant: "Owl Outlet Foods",
-			varies: true,
-		};
-		const a = await post("gomez", body);
-		const b = await post("gomez", body);
-		expect(a.status).toBe(200);
-		expect(await b.json()).toEqual(await a.clone().json());
-		const changed = await post("gomez", { ...body, varies: false });
-		expect(changed.status).toBe(409);
-	});
-
-	test("a Member cannot save it", async () => {
-		const res = await post("morticia", {
-			requestId: requestId(),
-			cardPayment: false,
-			notes: "",
-			match: "Rat Roost",
-			merchant: "Rat Roost Foods",
-			varies: true,
-		});
-		expect(res.status).toBe(403);
-	});
-
-	test("a body whose varies is not a boolean is refused", async () => {
-		const res = await post("gomez", {
-			requestId: requestId(),
-			cardPayment: false,
-			notes: "",
-			match: "Rat Roost",
-			merchant: "Rat Roost Foods",
-			varies: "yes",
-		});
-		expect(res.status).toBe(400);
-	});
-});
-
-describe("the marked stores' numbers (MR-211)", () => {
-	test("only marked stores get numbers; posted money out of that merchant in the last six months; a Private line and another person's private envelope are left out", async () => {
-		const marked = await saved({ match: "Crow Cart", merchant: "Crow Cart Foods", varies: true });
+describe("what each store's amounts did, for every alias (MR-211)", () => {
+	test("a store with an alias gets numbers with no switch: posted money out of that merchant in the last six months, a Private line and another person's private envelope left out", async () => {
+		const withAlias = await saved({ match: "Crow Cart", merchant: "Crow Cart Foods" });
 		const plain = await saved({ match: "Crow Plain", merchant: "Crow Plain Foods" });
-		expect(marked.kind === "saved" && plain.kind === "saved").toBe(true);
-		const markedId = marked.kind === "saved" ? marked.id : "";
+		expect(withAlias.kind === "saved" && plain.kind === "saved").toBe(true);
+		const aliasId = withAlias.kind === "saved" ? withAlias.id : "";
 		await posted("cc-1", "2026-12-02", 8_000, "Crow Cart Foods");
 		await posted("cc-2", "2026-11-20", 12_000, "Crow Cart Foods");
 		await posted("cc-3", "2026-10-05", 10_000, "crow cart foods");
 		await posted("cc-old", "2026-05-05", 99_000, "Crow Cart Foods");
-		await posted("cc-other", "2026-12-02", 55_000, "Crow Plain Foods");
+		// The first day of the oldest month counted is inside the window.
+		await posted("cc-edge", "2026-07-01", 6_000, "Crow Cart Foods");
 		await posted("cc-secret", "2026-12-02", 77_000, "Crow Cart Foods", "morticia");
+		await posted("cc-nobody", "2026-12-02", 44_000, "Crow Nobody Foods");
 		await sql(
 			`INSERT INTO envelopes (id, name, tag, kind, cadence, custom_start, custom_end, custom_cents, private, built_in, created_by, created_at)
 			 VALUES ('crow-secret', 'Crow surprise', 'crowsurprise', 'budget', 'custom', '2026-12-01', '2026-12-31', 15000, 1, 0, 'morticia', '2026-12-01T00:00:00Z')`,
 		);
 		await posted("cc-private-env", "2026-12-02", 66_000, "Crow Cart Foods");
+		// A note that names another person's private envelope by its tag keeps the line out, as a part would.
+		await posted("cc-tagged", "2026-12-02", 33_000, "Crow Cart Foods");
+		await sql("UPDATE entries SET note = 'Treat #crowsurprise' WHERE id = 'cc-tagged'");
 		await sql(
 			"INSERT INTO entry_parts (entry_id, position, envelope_id, cents) VALUES ('cc-private-env', 0, 'crow-secret', 66000)",
 		);
 		const snap = await snapshot();
-		expect(snap.varying?.map((v) => v.aliasId)).toContain(markedId);
-		expect(snap.varying?.some((v) => v.merchant === "Crow Plain Foods")).toBe(false);
-		const store = snap.varying?.find((v) => v.aliasId === markedId);
+		const store = snap.varying?.find((v) => v.aliasId === aliasId);
 		expect(store?.recent.map((r) => [r.entryId, r.cents])).toEqual([
 			["cc-1", 8_000],
 			["cc-2", 12_000],
 			["cc-3", 10_000],
+			["cc-edge", 6_000],
 		]);
-		expect(store?.typicalCents).toBe(10_000);
+		expect(store?.typicalCents).toBe(9_000);
 		expect(store?.months.at(-1)?.totalCents).toBe(8_000);
+		// The other alias has no posted spending yet, so it has no numbers; a merchant with no alias is not tracked.
+		expect(snap.varying?.some((v) => v.merchant === "Crow Plain Foods")).toBe(false);
+		expect(snap.varying?.some((v) => v.merchant === "Crow Nobody Foods")).toBe(false);
 		expect(JSON.stringify(snap)).not.toMatch(
-			/crow-secret|Crow surprise|cc-secret|cc-private-env|77000|66000/,
+			/crow-secret|Crow surprise|cc-secret|cc-private-env|cc-tagged|77000|66000|33000/,
 		);
+	});
+
+	test("the newest amounts come first by date, then id, whatever order the rows were loaded in, and a store is capped", async () => {
+		const household = await loadHousehold(createDb(env.DB));
+		const template = household.entries.find((e) => e.id === "cc-1");
+		if (template === undefined) throw new Error("the first test seeds cc-1");
+		const day = parseIsoDate("2026-12-03");
+		const make = (id: string, date: string) => ({ ...template, id, date: parseIsoDate(date) });
+		const aliases = [{ id: "alias-x", match: "Crow Cart", merchant: "Crow Cart Foods", notes: "" }];
+		const entries = [
+			make("o-b", "2026-12-01"),
+			make("o-a", "2026-12-01"),
+			make("o-new", "2026-12-02"),
+			make("o-old", "2026-11-01"),
+		];
+		const order = (list: typeof entries) =>
+			varyingEntries(
+				{ ...household, entries: list },
+				privacyFor(household, { id: "gomez", name: "Gomez", role: "admin" }),
+				aliases,
+				day,
+			).map((e) => e.id);
+		const expected = ["o-new", "o-b", "o-a", "o-old"];
+		expect(order(entries)).toEqual(expected);
+		// A store with no name is never tracked, even by an entry with no name.
+		expect(
+			varyingEntries(
+				{ ...household, entries: [{ ...template, merchant: "" }] },
+				privacyFor(household, { id: "gomez", name: "Gomez", role: "admin" }),
+				[{ id: "alias-blank", match: "x", merchant: "", notes: "" }],
+				day,
+			),
+		).toEqual([]);
+		expect(order([...entries].reverse())).toEqual(expected);
+		expect(
+			order([entries[3] ?? template, entries[1] ?? template, entries[2] ?? template, entries[0] ?? template]),
+		).toEqual(expected);
+		// More than the cap for one store: the newest are kept, the oldest dropped.
+		const many = Array.from({ length: VARY_ENTRY_LIMIT + 5 }, (_, i) =>
+			make(`m-${String(i).padStart(4, "0")}`, addDays(day, -(i % 150)).toString()),
+		);
+		const kept = order(many);
+		expect(kept).toHaveLength(VARY_ENTRY_LIMIT);
+		expect(kept.at(0)).toBe("m-0300");
+		// The five oldest (the last day, the day before it and the one before that) are the ones dropped.
+		expect(kept).toContain("m-0297");
+		for (const gone of ["m-0149", "m-0299", "m-0148", "m-0298", "m-0147"]) expect(kept).not.toContain(gone);
 	});
 
 	test("the numbers are sent by the page's own read only: saves and the apply questions never carry them", async () => {
 		const res = await call("/api/aliases/apply-preview", {
 			as: "gomez",
 			method: "POST",
-			body: { match: "Crow Cart", merchant: "Crow Cart Foods", cardPayment: false, varies: true, notes: "" },
+			body: { match: "Crow Cart", merchant: "Crow Cart Foods", cardPayment: false, notes: "" },
 		});
 		expect(res.status).toBe(200);
 		expect(JSON.stringify(await res.json())).not.toContain("varying");
+		const result = await saved({ match: "Crow Cart Two", merchant: "Crow Cart Foods" });
+		expect(JSON.stringify(result)).not.toContain("varying");
 	});
 
-	test("a store with nothing posted still gets its (empty) numbers", async () => {
-		const made = await saved({ match: "Empty Larder", merchant: "Empty Larder Foods", varies: true });
+	test("a store with an alias and nothing posted in the six months has no numbers", async () => {
+		const made = await saved({ match: "Empty Larder", merchant: "Empty Larder Foods" });
 		const id = made.kind === "saved" ? made.id : "";
-		const store = (await snapshot()).varying?.find((v) => v.aliasId === id);
-		expect(store).toMatchObject({ count: 0, recent: [], typicalCents: null });
-		expect(store?.months).toHaveLength(6);
+		expect((await snapshot()).varying?.some((v) => v.aliasId === id)).toBe(false);
+	});
+
+	test("a Member cannot read the page's data", async () => {
+		expect((await call("/api/aliases/snapshot", { as: "morticia" })).status).toBe(403);
 	});
 });
 
-describe("Reconcile: the difference at a marked store (MR-210)", () => {
-	const differs = (id: string, cents: number, prev: number, merchant: string) =>
-		sql(
-			`INSERT INTO entries (id, date, amount_cents, previous_amount_cents, status, source, confirmed, note, owner, merchant, created_at, updated_at)
-			 VALUES ('${id}', '2026-12-02', ${String(-cents)}, ${String(-prev)}, 'posted', 'bank', 1, 'Differs line', 'household', '${merchant}', '${AT}', '${AT}')`,
-		);
-
-	test("the line carries the store's earlier amounts, newest first, leaving itself out; other lines carry none", async () => {
-		await saved({ match: "Fox Foods", merchant: "Fox Foods Market", varies: true });
+describe("Reconcile reads an amount that differs as it always did", () => {
+	test("a line whose amount the bank changed carries no history, at a store with an alias or not", async () => {
+		await saved({ match: "Fox Foods", merchant: "Fox Foods Market" });
 		await posted("fx-1", "2026-11-28", 9_000, "Fox Foods Market");
 		await posted("fx-2", "2026-11-21", 11_000, "Fox Foods Market");
 		await posted("fx-3", "2026-11-14", 10_000, "Fox Foods Market");
-		await posted("fx-later", "2026-12-03", 1_000, "Fox Foods Market");
-		await differs("fx-differs", 12_400, 10_000, "Fox Foods Market");
-		await differs("fx-plain", 12_400, 10_000, "Unmarked Store");
+		await sql(
+			`INSERT INTO entries (id, date, amount_cents, previous_amount_cents, status, source, confirmed, note, owner, merchant, created_at, updated_at)
+			 VALUES ('fx-differs', '2026-12-02', -12400, -10000, 'posted', 'bank', 1, 'Differs line', 'household', 'Fox Foods Market', '${AT}', '${AT}')`,
+		);
 		const res = await call("/api/reconcile", { as: "gomez" });
 		expect(res.status).toBe(200);
-		const body: { needsAdmin: { amountDiffers: { id: string; varying?: unknown }[] } } = await res.json();
-		const byId = new Map(body.needsAdmin.amountDiffers.map((e) => [e.id, e]));
-		expect(byId.get("fx-differs")?.varying).toEqual({
-			merchant: "Fox Foods Market",
-			priorCents: [9_000, 11_000, 10_000],
-		});
-		expect(byId.get("fx-plain") && "varying" in (byId.get("fx-plain") ?? {})).toBe(false);
-	});
-
-	test("a Member is refused before anything is read", async () => {
-		expect((await call("/api/reconcile", { as: "morticia" })).status).toBe(403);
+		const body: { needsAdmin: { amountDiffers: { id: string }[] } } = await res.json();
+		const line = body.needsAdmin.amountDiffers.find((e) => e.id === "fx-differs");
+		expect(line).toBeDefined();
+		expect(JSON.stringify(line)).not.toMatch(/varying|priorCents/);
 	});
 });

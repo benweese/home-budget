@@ -209,7 +209,6 @@ function chipsOf(row: AliasRowView, ui: AliasesUi): ComponentChild[] {
 	return [
 		...(open ? [<Chip key="editing">{EDITING_CHIP}</Chip>] : []),
 		...(row.cardPayment ? [<Chip key="card">{W.cardTerm}</Chip>] : []),
-		...(row.varies ? [<Chip key="varies">{W.variesTerm}</Chip>] : []),
 		...(row.problems.length > 0
 			? [
 					<Chip key="fix" tone="caution" icon="alert">
@@ -515,9 +514,9 @@ export function AskPanel({
 }
 
 /**
- * How a store's amounts vary over time (MR-211), for a saved alias marked "The amount is different every time": what is usual in
- * words, then two small real tables (the last amounts, and money out by month). Words and figures, no picture and no colour that
- * carries anything. The numbers are core's (`varyingSpend`, worded by `varyingTableView`); nothing is worked out here.
+ * What a store's amounts did over time (MR-211), for a saved alias whose store has posted spending: what is usual in words, then
+ * two small real tables (the last amounts, and money out by month). Words and figures, no picture and no colour that carries
+ * anything. The numbers are core's (`varyingSpend`, worded by `varyingTableView`); nothing is worked out here.
  */
 export function VaryingPanel({ table, level }: { table: VaryingTableView; level: 3 | 4 }) {
 	const titleId = useId();
@@ -532,34 +531,32 @@ export function VaryingPanel({ table, level }: { table: VaryingTableView; level:
 					{line}
 				</p>
 			))}
-			{table.hasAmounts && (
-				<div class="hb-table-wrap ali-varying-wrap">
-					<table class="hb-table ali-varying-table">
-						<caption>{table.amountsCaption}</caption>
-						<thead>
-							<tr>
-								<th scope="col">{W.varyingDay}</th>
-								<th scope="col" class="ali-varying-num">
-									{W.varyingSpent}
+			<div class="hb-table-wrap ali-varying-wrap">
+				<table class="hb-table ali-varying-table">
+					<caption>{table.amountsCaption}</caption>
+					<thead>
+						<tr>
+							<th scope="col">{W.varyingDay}</th>
+							<th scope="col" class="ali-varying-num">
+								{W.varyingSpent}
+							</th>
+						</tr>
+					</thead>
+					<tbody>
+						{table.amounts.map((row) => (
+							<tr key={row.entryId}>
+								<th scope="row">
+									{row.dayText}
+									<span class="ali-varying-sub">{row.agoText}</span>
 								</th>
+								<td class="ali-varying-num">
+									<Money cents={row.moneyCents} flow />
+								</td>
 							</tr>
-						</thead>
-						<tbody>
-							{table.amounts.map((row) => (
-								<tr key={row.entryId}>
-									<th scope="row">
-										{row.dayText}
-										<span class="ali-varying-sub">{row.agoText}</span>
-									</th>
-									<td class="ali-varying-num">
-										<Money cents={row.moneyCents} flow />
-									</td>
-								</tr>
-							))}
-						</tbody>
-					</table>
-				</div>
-			)}
+						))}
+					</tbody>
+				</table>
+			</div>
 			<div class="hb-table-wrap ali-varying-wrap">
 				<table class="hb-table ali-varying-table">
 					<caption>{table.monthsCaption}</caption>
@@ -605,7 +602,6 @@ function SavedNow({ row }: { row: AliasRowView }) {
 					{ term: W.envelopeTerm, value: row.envelopeLabel },
 					{ term: W.ownerTerm, value: row.ownerLabel },
 					{ term: W.cardTerm, value: row.cardPayment ? W.cardYes : W.cardNo },
-					{ term: W.variesTerm, value: row.varies ? W.variesYes : W.variesNo },
 					...(row.notes === "" ? [] : [{ term: W.notesTerm, value: row.notes }]),
 					{ term: W.recentTerm, value: row.catchesText },
 				]}
@@ -711,14 +707,6 @@ function AliasForm({ view, ui, covering }: { view: AliasesPageView; ui: AliasesU
 					checked={ui.form.cardPayment}
 					onChange={(checked) => {
 						ui.onField("cardPayment", checked);
-					}}
-				/>
-				<CheckboxField
-					label={W.variesLabel}
-					hint={W.variesHint}
-					checked={ui.form.varies}
-					onChange={(checked) => {
-						ui.onField("varies", checked);
 					}}
 				/>
 				<div data-ali-focus="field:notes">

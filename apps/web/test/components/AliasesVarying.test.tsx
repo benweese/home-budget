@@ -6,7 +6,7 @@ import { AliasesPage } from "../../src/pages/aliases/AliasesPage.tsx";
 import { ALIASES_WORDS as W } from "../../src/pages/aliases/aliases-words.ts";
 import { mount } from "./render.tsx";
 
-/** "The amount is different every time" (MR-210) and how a marked store's amounts vary (MR-211) on the Aliases page. */
+/** What a store's amounts did (MR-211) on the Aliases page: shown for any saved alias whose store has posted spending, no switch. */
 async function open(options: MockOptions = {}, width = 390, height = 844) {
 	await page.viewport(width, height);
 	const mock = createMockDataSource({ as: "admin", ...options });
@@ -15,53 +15,22 @@ async function open(options: MockOptions = {}, width = 390, height = 844) {
 	return { root, mock };
 }
 const edit = (match: string) => page.getByRole("button", { name: `Edit ${match}`, exact: true });
-const box = () => page.getByRole("checkbox", { name: W.variesLabel, exact: true });
 const section = (root: HTMLElement): HTMLElement | null => root.querySelector<HTMLElement>(".ali-varying");
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
 
-test("the form has a native checkbox with a visible label and a hint, unticked for a new alias", async () => {
-	await open();
-	await page.getByRole("button", { name: W.add }).click();
-	await expect.element(page.getByRole("heading", { level: 2, name: W.formAddHeading })).toBeVisible();
-	const el = box().element();
-	expect(el).toBeInstanceOf(HTMLInputElement);
-	expect(el instanceof HTMLInputElement && el.type).toBe("checkbox");
-	expect(el instanceof HTMLInputElement && el.checked).toBe(false);
-	await expect.element(page.getByText(W.variesLabel, { exact: true })).toBeVisible();
-	await expect.element(page.getByText(W.variesHint, { exact: true })).toBeVisible();
-	// The hint is read with the box, and the box is a 44px target.
-	expect(el.getAttribute("aria-describedby")).not.toBeNull();
-	expect(el.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-});
-
-test("ticking the box and saving marks the row with a chip in words; the edit form shows it ticked; unticking takes the chip away", async () => {
+test("the form has no box for it: nothing to tick, nothing on a row, nothing in the saved facts", async () => {
 	const { root } = await open();
-	expect(root.textContent).not.toContain(W.variesTerm);
 	await edit("Graveside").click();
-	await expect.element(box()).toBeVisible();
-	await box().click();
-	await page.getByRole("button", { name: /^Save alias/ }).click();
-	await expect.element(page.getByText("Saved Graveside Grocer.")).toBeVisible();
-	await flush();
-	const row = [...root.querySelectorAll<HTMLElement>(".hb-row")].find(
-		(r) => r.querySelector(".hb-row-title")?.textContent === "Graveside",
-	);
-	expect(row?.textContent).toContain(W.variesTerm);
-	await edit("Graveside").click();
-	const ticked = box().element();
-	expect(ticked instanceof HTMLInputElement && ticked.checked).toBe(true);
-	await box().click();
-	await page.getByRole("button", { name: /^Save alias/ }).click();
-	await expect.element(page.getByText("Saved Graveside Grocer.")).toBeVisible();
-	await flush();
-	expect(root.textContent).not.toContain(W.variesTerm);
+	await expect.element(page.getByRole("heading", { level: 2, name: W.formEditHeading })).toBeVisible();
+	expect(root.textContent).not.toMatch(/different every time|Amount varies|Expected to vary/);
+	expect(page.getByRole("checkbox", { name: /different every time/ }).elements()).toHaveLength(0);
 });
 
-test("a marked store's edit form says how its amounts vary: words, then the last amounts and the months as real tables", async () => {
-	const { root } = await open({ aliases: "varies" });
+test("a saved alias's edit form says what its store's amounts did: words, then the last amounts and the months as real tables", async () => {
+	const { root } = await open();
 	await edit("Graveside").click();
 	await expect
-		.element(page.getByRole("heading", { level: 3, name: "How the amount varies at Graveside Grocer" }))
+		.element(page.getByRole("heading", { level: 3, name: "Spending at Graveside Grocer" }))
 		.toBeVisible();
 	const panel = section(root);
 	expect(panel).not.toBeNull();
@@ -96,11 +65,19 @@ test("a marked store's edit form says how its amounts vary: words, then the last
 	expect(panel?.querySelector("img, svg, canvas")).toBeNull();
 });
 
-test("too few amounts to say what is usual says so, and still lists what there is", async () => {
-	const { root } = await open({ aliases: "varies" });
+test("a new alias for a store with posted spending shows its numbers once it is saved, too few to say what is usual says so", async () => {
+	const { root } = await open();
+	await page.getByRole("button", { name: W.add }).click();
+	await page.getByRole("textbox", { name: "Match", exact: true }).fill("Moonlit");
+	await page.getByRole("textbox", { name: "Canonical merchant", exact: true }).fill("Moonlit Market");
+	// Not saved yet: nothing to show.
+	expect(section(root)).toBeNull();
+	await page.getByRole("button", { name: /^Save alias/ }).click();
+	await expect.element(page.getByText("Saved Moonlit Market.")).toBeVisible();
+	await flush();
 	await edit("Moonlit").click();
 	await expect
-		.element(page.getByRole("heading", { level: 3, name: "How the amount varies at Moonlit Market" }))
+		.element(page.getByRole("heading", { level: 3, name: "Spending at Moonlit Market" }))
 		.toBeVisible();
 	const text = section(root)?.textContent ?? "";
 	expect(text).toContain("2 posted amounts so far. It takes 3 to say what is usual.");
@@ -108,42 +85,15 @@ test("too few amounts to say what is usual says so, and still lists what there i
 	expect(section(root)?.querySelectorAll("table")[0]?.querySelectorAll("tbody tr")).toHaveLength(2);
 });
 
-test("a marked store with nothing posted yet says so and still shows its months", async () => {
-	const { root } = await open({ aliases: "varies" });
-	await page.getByRole("button", { name: W.add }).click();
-	await page.getByRole("textbox", { name: "Match", exact: true }).fill("Birch Grocer");
-	await page.getByRole("textbox", { name: "Canonical merchant", exact: true }).fill("Birch Grocer");
-	await box().click();
-	await page.getByRole("button", { name: /^Save alias/ }).click();
-	await expect.element(page.getByText("Saved Birch Grocer.")).toBeVisible();
-	await flush();
-	await edit("Birch Grocer").click();
-	await expect
-		.element(page.getByRole("heading", { level: 3, name: "How the amount varies at Birch Grocer" }))
-		.toBeVisible();
-	expect(section(root)?.textContent).toContain("No posted amounts at Birch Grocer in the last 6 months.");
-	expect(section(root)?.querySelectorAll("table")).toHaveLength(1);
-	expect(section(root)?.querySelectorAll("tbody tr")).toHaveLength(6);
-});
-
-test("a store that is not marked has no such section, and unticking in the form hides nothing until it is saved", async () => {
-	const { root } = await open({ aliases: "varies" });
+test("an alias whose store has no posted spending shows nothing, and so does the add form", async () => {
+	const { root } = await open();
 	await edit("Graveside Fuel").click();
 	await expect.element(page.getByRole("heading", { level: 2, name: W.formEditHeading })).toBeVisible();
 	expect(section(root)).toBeNull();
 	await page.getByRole("button", { name: W.backToList }).click();
-	await edit("Graveside").click();
-	expect(section(root)).not.toBeNull();
-	await box().click();
-	expect(section(root)).not.toBeNull();
-});
-
-test("the saved fold lists Amount varies as a fact of the row", async () => {
-	const { root } = await open({ aliases: "varies" });
-	await edit("Graveside").click();
-	const fold = root.querySelector<HTMLElement>(".ali-saved");
-	expect(fold?.textContent).toContain(W.variesTerm);
-	expect(fold?.textContent).toContain(W.variesYes);
+	await page.getByRole("button", { name: W.add }).click();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.formAddHeading })).toBeVisible();
+	expect(section(root)).toBeNull();
 });
 
 const SIZES = [
@@ -153,11 +103,11 @@ const SIZES = [
 	{ label: "300% zoom (134px)", width: 134, height: 291 },
 ] as const;
 for (const { label, width, height } of SIZES) {
-	test(`${label}: a marked store's tables and the new box never scroll sideways and every target is 44px`, async () => {
-		const { root } = await open({ aliases: "varies" }, width, height);
+	test(`${label}: a store's tables never scroll sideways`, async () => {
+		const { root } = await open({}, width, height);
 		await edit("Graveside").click();
 		await expect
-			.element(page.getByRole("heading", { level: 3, name: "How the amount varies at Graveside Grocer" }))
+			.element(page.getByRole("heading", { level: 3, name: "Spending at Graveside Grocer" }))
 			.toBeVisible();
 		const doc = document.documentElement;
 		expect(doc.scrollWidth, label).toBeLessThanOrEqual(doc.clientWidth);
@@ -167,15 +117,14 @@ for (const { label, width, height } of SIZES) {
 				doc.clientWidth + 1,
 			);
 		}
-		expect(box().element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 	});
 }
 
 test("300% zoom (134px): a figure is never split across lines, and the tables still do not scroll the page", async () => {
-	const { root } = await open({ aliases: "varies" }, 134, 291);
+	const { root } = await open({}, 134, 291);
 	await edit("Graveside").click();
 	await expect
-		.element(page.getByRole("heading", { level: 3, name: "How the amount varies at Graveside Grocer" }))
+		.element(page.getByRole("heading", { level: 3, name: "Spending at Graveside Grocer" }))
 		.toBeVisible();
 	const cells = root.querySelectorAll<HTMLElement>(".ali-varying td.ali-varying-num");
 	expect(cells.length).toBeGreaterThan(0);

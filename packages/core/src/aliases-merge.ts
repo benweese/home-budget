@@ -243,7 +243,7 @@ function changesOf(snapshot: AliasesSnapshot, before: AliasRecord, after: AliasR
 const sentenceOf = (bits: string): string => `${bits.charAt(0).toUpperCase()}${bits.slice(1)}.`;
 
 /** Why a picked row that isn't removed stays. */
-type StayReason = "chosen" | "card" | "varies" | "reads";
+type StayReason = "chosen" | "card" | "reads";
 
 const STAY_WORDS = (reason: StayReason): string => {
 	switch (reason) {
@@ -251,8 +251,6 @@ const STAY_WORDS = (reason: StayReason): string => {
 			return "Stays, as you chose.";
 		case "card":
 			return "Stays: its Card payment setting is different.";
-		case "varies":
-			return "Stays: it is marked as a store whose amount is different every time, and the kept row is not.";
 		case "reads":
 			return "Stays: without it, another alias or a different row would read some lines differently.";
 	}
@@ -337,7 +335,6 @@ export function aliasMergeCheck(snapshot: AliasesSnapshot, input: AliasMergeInpu
 		...(input.envelopeId === "" ? {} : { envelopeId: input.envelopeId }),
 		...(input.owner === "" ? {} : { owner: input.owner }),
 		...(row.cardPayment === undefined ? {} : { cardPayment: row.cardPayment }),
-		...(row.varies === true ? { varies: true } : {}),
 		notes: row.notes,
 	});
 	const afterOfWith = (removing: ReadonlySet<string>): Map<string, AliasRecord> =>
@@ -358,7 +355,6 @@ export function aliasMergeCheck(snapshot: AliasesSnapshot, input: AliasMergeInpu
 		if (row.id === keptBefore.id) continue;
 		if (!input.removeCovered) reasons.set(row.id, "chosen");
 		else if ((row.cardPayment === true) !== (keptBefore.cardPayment === true)) reasons.set(row.id, "card");
-		else if (row.varies === true && keptBefore.varies !== true) reasons.set(row.id, "varies");
 		else candidates.add(row.id);
 	}
 	// ... and the merged name still wins what they won. A row that fails stays, and the rest are checked again without it.

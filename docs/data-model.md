@@ -87,13 +87,13 @@ page shows only connected or not connected, and a disconnect sets the column bac
 
 ### Matching words
 
-| Table             | What it holds                                                                                                                 |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `aliases`         | Words that pick out a merchant, with its usual envelope and owner (and `varies`: the amount is different every time, MR-210). |
-| `money_movements` | Words that mean a kind of money movement (the kinds themselves are fixed in code).                                            |
-| `cards`           | A card's last four digits and whose it is, with dates.                                                                        |
-| `tags`            | The defined tag list: a name, a label and a note for each, and when it was archived.                                          |
-| `accounts`        | Which bank account is checking, savings or the trust, and the bank's last balances.                                           |
+| Table             | What it holds                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------ |
+| `aliases`         | Words that pick out a merchant, with its usual envelope and owner.                   |
+| `money_movements` | Words that mean a kind of money movement (the kinds themselves are fixed in code).   |
+| `cards`           | A card's last four digits and whose it is, with dates.                               |
+| `tags`            | The defined tag list: a name, a label and a note for each, and when it was archived. |
+| `accounts`        | Which bank account is checking, savings or the trust, and the bank's last balances.  |
 
 ### The bank and what reconcile did
 

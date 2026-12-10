@@ -4031,54 +4031,12 @@ describe("showing money (MR-160)", () => {
 	});
 });
 
-describe("Stores whose amount varies (MR-210, MR-211)", () => {
-	const grocer = { id: "alias-1", merchant: "Graveside Grocer", varies: true };
-
-	rule(
-		"MR-210",
-		"a bank line at a store marked 'The amount is different every time' is Expected to vary inside its usual range; far above it, or with too few amounts, it is an ordinary Amount differs",
-		() => {
-			const items = reconcilePage(reconcileSnapshot("varies"), demoNow).info.groups.find(
-				(g) => g.kind === "amount-differs",
-			)?.items;
-			// Electric company (no marked store), then the problems, then the expected one last.
-			expect(items?.map((i) => [i.label, i.amountText, i.expected?.tagText])).toEqual([
-				["Electric company", "\u2212$142.18", undefined],
-				["Graveside Grocer", "\u2212$310.00", undefined],
-				["Moonlit Market", "\u2212$63.00", undefined],
-				["Graveside Grocer", "\u2212$124.00", "Expected to vary"],
-			]);
-			const expected = items?.at(3)?.expected;
-			expect(expected?.differenceText).toBe("$24.00 more than usual.");
-			expect(expected?.usualText).toBe(
-				"Usual at Graveside Grocer: $100.00, the middle of the last 5 amounts (from $80.00 to $110.00).",
-			);
-			// Still listed under Amount differs, and it never counts as needing the admin.
-			expect(items?.every((i) => i.kindLabel === "Amount differs" && i.actions.length === 0)).toBe(true);
-			// The Aliases page: the marked row says so, and the box is part of the saved request.
-			const marked = aliasesSnapshot("varies");
-			expect(
-				aliasesPage(marked)
-					.rows.filter((r) => r.varies)
-					.map((r) => r.merchant),
-			).toEqual(["Graveside Grocer", "Moonlit Market"]);
-			const form = aliasFormCheck(marked, {
-				id: "alias-1",
-				match: "Graveside",
-				merchant: "Graveside Grocer",
-				envelopeId: "groceries",
-				owner: "",
-				cardPayment: false,
-				varies: true,
-				notes: "",
-			});
-			expect(form.ok && form.request.varies).toBe(true);
-		},
-	);
+describe("What each store's amounts did (MR-211)", () => {
+	const grocer = { id: "alias-1", merchant: "Graveside Grocer" };
 
 	rule(
 		"MR-211",
-		"a marked store's last 8 amounts, typical, lowest, highest, the latest against typical and six months of money out, in integer cents",
+		"a store with an alias has its last 8 amounts, typical, lowest, highest, the latest against typical and six months of money out, in integer cents, with nothing to switch on",
 		() => {
 			const [store] = varyingSpend(aliasVaryEntries(), [grocer], ALIAS_VARY_NOW, "America/New_York");
 			expect(store?.count).toBe(10);
@@ -4101,6 +4059,14 @@ describe("Stores whose amount varies (MR-210, MR-211)", () => {
 				"Usual: $95.48, the middle of the last 8 amounts.",
 				"Lowest $80.30, highest $121.05.",
 				"The latest was $11.36 less than usual.",
+			]);
+			// The Aliases page: the corner grocer's row carries its numbers; an alias whose store has no spending carries none.
+			const rows = aliasesPage(aliasesSnapshot()).rows;
+			expect(rows.find((r) => r.merchant === "Graveside Grocer")?.varying?.heading).toBe(
+				"Spending at Graveside Grocer",
+			);
+			expect(rows.filter((r) => r.varying !== undefined).map((r) => r.merchant)).toEqual([
+				"Graveside Grocer",
 			]);
 		},
 	);

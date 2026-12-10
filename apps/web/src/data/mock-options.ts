@@ -55,8 +55,6 @@ export interface MockOptions {
 	readonly simplefin?: MockSimplefinStart;
 	/** Which table the Aliases page starts with (`?aliases=list|empty|problems`); none = the usual list. */
 	readonly aliases?: AliasesScenario;
-	/** Which state the Reconcile page starts in (`?reconcile=varies`: lines at a store whose amount varies); none = the usual one. */
-	readonly reconcile?: MockReconcileStart;
 	/** Which table the Cards page starts with (`?cards=list|empty|problems`); none = the usual list. */
 	readonly cards?: CardsScenario;
 	/** Which list the Tags page starts with (`?tags=list|empty|problems`); none = the usual list. */
@@ -95,12 +93,7 @@ export const MOCK_ALIASES_STARTS = [
 	"list",
 	"empty",
 	"problems",
-	"varies",
 ] as const satisfies readonly AliasesScenario[];
-
-/** The states the mock Reconcile page can be put in besides the scenario's own (`?reconcile=...`). */
-export const MOCK_RECONCILE_STARTS = ["varies"] as const;
-export type MockReconcileStart = (typeof MOCK_RECONCILE_STARTS)[number];
 
 /** The tables the mock Cards page can start with (`?cards=...`). */
 export const MOCK_CARDS_STARTS = ["list", "empty", "problems"] as const satisfies readonly CardsScenario[];
@@ -125,7 +118,6 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const as = (["member", "admin"] as const).find((r) => r === params.get("as"));
 	const simplefin = MOCK_SIMPLEFIN_STARTS.find((s) => s === params.get("simplefin"));
 	const aliases = MOCK_ALIASES_STARTS.find((s) => s === params.get("aliases"));
-	const reconcile = MOCK_RECONCILE_STARTS.find((s) => s === params.get("reconcile"));
 	const cards = MOCK_CARDS_STARTS.find((s) => s === params.get("cards"));
 	const tags = MOCK_TAGS_STARTS.find((s) => s === params.get("tags"));
 	const recurring = MOCK_RECURRING_STARTS.find((s) => s === params.get("recurring"));
@@ -141,7 +133,6 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(params.get("avatars") === "none" ? { noAvatars: true } : {}),
 		...(simplefin === undefined ? {} : { simplefin }),
 		...(aliases === undefined ? {} : { aliases }),
-		...(reconcile === undefined ? {} : { reconcile }),
 		...(cards === undefined ? {} : { cards }),
 		...(tags === undefined ? {} : { tags }),
 		...(recurring === undefined ? {} : { recurring }),

@@ -388,7 +388,7 @@ describe("the undo and Reconcile button wire shapes", () => {
 	});
 
 	it("the Reconcile page's data survives JSON unchanged in every state, and drops what the page never reads", () => {
-		for (const scenario of ["items", "clean", "none", "failed", "varies"] as const) {
+		for (const scenario of ["items", "clean", "none", "failed"] as const) {
 			const snapshot = reconcileSnapshot(scenario);
 			expect(reconcileSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
 		}
@@ -416,42 +416,22 @@ describe("the undo and Reconcile button wire shapes", () => {
 
 describe("the Aliases page on the wire", () => {
 	it("every state of the snapshot survives JSON unchanged", () => {
-		for (const scenario of ["list", "empty", "problems", "varies"] as const) {
+		for (const scenario of ["list", "empty", "problems"] as const) {
 			const snapshot = aliasesSnapshot(scenario);
 			expect(aliasesSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
 		}
 	});
 
-	it("carries the varies flag and a marked store's numbers, and refuses numbers that make no sense", () => {
-		const snapshot = aliasesSnapshot("varies");
-		expect(snapshot.varying?.length).toBe(2);
+	it("carries a store's numbers, and refuses numbers that make no sense", () => {
+		const snapshot = aliasesSnapshot();
+		expect(snapshot.varying?.length).toBe(1);
 		const bad = plainObject(overTheWire(snapshot));
 		const parses = (varying: unknown): boolean =>
 			aliasesSnapshotSchema.safeParse({ ...bad, varying }).success;
-		const good = overTheWire(snapshot.varying);
-		expect(parses(good)).toBe(true);
+		expect(parses(overTheWire(snapshot.varying))).toBe(true);
 		expect(parses([{ ...plainObject(overTheWire(snapshot.varying?.at(0))), count: -1 }])).toBe(false);
 		expect(parses([{ ...plainObject(overTheWire(snapshot.varying?.at(0))), months: "none" }])).toBe(false);
-		expect(
-			aliasSaveBodySchema.safeParse({
-				requestId: "r1",
-				match: "Maple",
-				merchant: "Maple Market",
-				cardPayment: false,
-				varies: true,
-				notes: "",
-			}).success,
-		).toBe(true);
-		expect(
-			aliasSaveBodySchema.safeParse({
-				requestId: "r1",
-				match: "Maple",
-				merchant: "Maple Market",
-				cardPayment: false,
-				varies: "yes",
-				notes: "",
-			}).success,
-		).toBe(false);
+		expect(parses([{ ...plainObject(overTheWire(snapshot.varying?.at(0))), lowestCents: null }])).toBe(false);
 	});
 
 	it("refuses a snapshot with a money movement kind that doesn't exist", () => {

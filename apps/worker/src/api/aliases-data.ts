@@ -15,7 +15,6 @@ import {
 	aliasMergeApplyPlan,
 	canonicalKey,
 	stripNoteTags,
-	varyPriorCents,
 	varyWindowStart,
 	varyingSpend,
 	VARY_ENTRY_LIMIT,
@@ -114,10 +113,11 @@ function recentLines(
 }
 
 /**
- * The posted money out of the stores marked "The amount is different every time" (MR-211), in the months the numbers read, newest first
- * and at most {@link VARY_ENTRY_LIMIT} for a store: only these are handed to core, so the work and the answer stay small however long
- * the history is. The rows are already in memory (`loadHousehold`), so no query is made and no bound parameter is spent. A line that would
- * show another person's private envelope, or a charge another person ticked Private, is left out, as in {@link recentLines}.
+ * The posted money out of every store the household has an alias for (MR-211), in the months the numbers read, newest first
+ * (sorted here by date, then id, never trusting the order the rows were loaded in) and at most {@link VARY_ENTRY_LIMIT} for a
+ * store: only these are handed to core, so the work and the answer stay small however long the history is. The rows are already
+ * in memory (`loadHousehold`), so no query is made and no bound parameter is spent. A line that would show another person's
+ * private envelope, or a charge another person ticked Private, is left out, as in {@link recentLines}.
  */
 export function varyingEntries(
 	household: Household,
@@ -125,61 +125,40 @@ export function varyingEntries(
 	aliases: readonly AliasRecord[],
 	today: Clock["today"],
 ): VaryEntry[] {
-	const tracked = new Set(aliases.filter((a) => a.varies === true).map((a) => canonicalKey(a.merchant)));
+	const tracked = new Set(aliases.map((a) => canonicalKey(a.merchant)));
 	tracked.delete("");
 	if (tracked.size === 0) return [];
 	const from = varyWindowStart(today);
+	const seen = household.entries.filter((entry) => {
+		if (entry.status !== "posted" || entry.amountCents >= 0 || entry.date < from || entry.date > today)
+			return false;
+		if (entry.merchant === undefined || !tracked.has(canonicalKey(entry.merchant))) return false;
+		if (entry.parts.some((p) => privacy.hides(p.envelopeId)) || privacy.note(entry.note) !== entry.note)
+			return false;
+		return !privacy.entryHidden(entry.id);
+	});
+	// Newest first, so a busy store's cap drops its oldest lines.
+	seen.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
 	const taken = new Map<string, number>();
 	const out: VaryEntry[] = [];
-	// Newest first, so a busy store's cap drops its oldest lines.
-	for (const entry of [...household.entries].reverse()) {
-		if (entry.status !== "posted" || entry.amountCents >= 0 || entry.date < from || entry.date > today)
-			continue;
-		if (entry.merchant === undefined) continue;
-		const key = canonicalKey(entry.merchant);
-		if (!tracked.has(key) || (taken.get(key) ?? 0) >= VARY_ENTRY_LIMIT) continue;
-		if (entry.parts.some((p) => privacy.hides(p.envelopeId)) || privacy.note(entry.note) !== entry.note)
-			continue;
-		if (privacy.entryHidden(entry.id)) continue;
+	for (const entry of seen) {
+		const merchant = entry.merchant;
+		if (merchant === undefined) continue;
+		const key = canonicalKey(merchant);
+		if ((taken.get(key) ?? 0) >= VARY_ENTRY_LIMIT) continue;
 		taken.set(key, (taken.get(key) ?? 0) + 1);
 		out.push({
 			id: entry.id,
 			date: entry.date,
 			amountCents: entry.amountCents,
 			status: entry.status,
-			merchant: entry.merchant,
+			merchant,
 		});
 	}
 	return out;
 }
 
-/**
- * For each of these entries that sits at a marked store (by its saved merchant): the store's name and its earlier posted amounts,
- * newest first, at most 8 (core's `varyPriorCents`; MR-210). An entry at no marked store has none. The history read is the one
- * {@link varyingEntries} keeps, so the months before it are not looked at.
- */
-export function varyingPriors(
-	household: Household,
-	aliases: readonly AliasRecord[],
-	clock: Clock,
-	viewer: Viewer,
-	lines: readonly StoredEntry[],
-): Map<string, { readonly merchant: string; readonly priorCents: readonly number[] }> {
-	const tracked = new Set(aliases.filter((a) => a.varies === true).map((a) => canonicalKey(a.merchant)));
-	const out = new Map<string, { readonly merchant: string; readonly priorCents: readonly number[] }>();
-	if (tracked.size === 0) return out;
-	const pool = varyingEntries(household, privacyFor(household, viewer), aliases, clock.today);
-	for (const line of lines) {
-		if (line.merchant === undefined || !tracked.has(canonicalKey(line.merchant))) continue;
-		out.set(line.id, {
-			merchant: line.merchant,
-			priorCents: varyPriorCents(pool, line.merchant, { id: line.id, date: line.date }),
-		});
-	}
-	return out;
-}
-
-/** The numbers of every marked alias (MR-211), from rows already read. */
+/** What every store with an alias and posted spending did (MR-211), from rows already read. */
 export function varyingStoresOf(
 	household: Household,
 	aliases: readonly AliasRecord[],
@@ -190,7 +169,7 @@ export function varyingStoresOf(
 	return varyingSpend(entries, aliases, clock.now, clock.timeZone);
 }
 
-/** The page's data, from rows already read. `withVarying` adds the marked stores' numbers (only the page's own read asks). */
+/** The page's data, from rows already read. `withVarying` adds the stores' numbers (only the page's own read asks). */
 export function aliasesSnapshotOf(
 	household: Household,
 	aliases: readonly AliasRecord[],
@@ -302,7 +281,6 @@ export function recordOfRequest(id: string, request: AliasSaveRequest): AliasRec
 		...(request.envelopeId === undefined ? {} : { envelopeId: request.envelopeId }),
 		...(request.owner === undefined ? {} : { owner: request.owner }),
 		cardPayment: request.cardPayment,
-		...(request.varies === true ? { varies: true } : {}),
 		notes: request.notes,
 	};
 }

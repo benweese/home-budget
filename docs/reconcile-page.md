@@ -36,10 +36,6 @@ since the page was read, the press writes nothing and the page says so in words.
 - **For your information** has **Not at bank** (typed in as posted, but no bank line matches it) and **Amount differs**
   (the bank's amount replaced yours; the card shows both). These have no button, so they never count in "N items need you".
 
-### Amount differs at a store whose amount varies
-
-A grocery chain's total is different every visit, so on the [Aliases page](./aliases-page) the admin can tick **The amount is different every time** for it ([MR-210](./money-rules)). A line under Amount differs at such a store is then tagged **Expected to vary** (a chip with an icon and the words), with how far from usual it is ("$24.00 more than usual.") and what usual is ("Usual at Graveside Grocer: $100.00, the middle of the last 5 amounts (from $80.00 to $110.00)."), when it is no more than 50 per cent above the highest of the store's latest 8 posted amounts. It is still listed under "Amount differs", still shows the bank's amount and what it was, and still has no button or count in "N items need you"; the differences that are not expected are listed first. A difference more than 50 per cent above that highest, a store with fewer than 3 earlier amounts, and money in all read as an ordinary Amount differs. Reconcile itself is unchanged: it still sets the bank's amount.
-
 ### What a Member sees
 
 Nothing of the data. The Reconcile page is admin only. A member who opens the address sees "This page is for the admin",

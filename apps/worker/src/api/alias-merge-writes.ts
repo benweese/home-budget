@@ -76,18 +76,13 @@ export function applyWriteOf(reading: ApplyReading, count: number, shownAt: numb
  */
 const rowsAre = (rows: readonly MergeRowWrite[]) => {
 	const asked = JSON.stringify(
-		rows.map((row) => ({
-			...row.before,
-			id: row.id,
-			cardPayment: row.before.cardPayment ? 1 : 0,
-			varies: row.before.varies ? 1 : 0,
-		})),
+		rows.map((row) => ({ ...row.before, id: row.id, cardPayment: row.before.cardPayment ? 1 : 0 })),
 	);
 	return sql`(SELECT COUNT(*) FROM aliases a, json_each(${asked}) j
 		WHERE a.id = json_extract(j.value, '$.id') AND a.archived_at IS NULL
 		AND a.match IS json_extract(j.value, '$.match') AND a.merchant IS json_extract(j.value, '$.merchant')
 		AND a.envelope_id IS json_extract(j.value, '$.envelopeId') AND a.owner IS json_extract(j.value, '$.owner')
-		AND a.card_payment IS json_extract(j.value, '$.cardPayment') AND a.varies IS json_extract(j.value, '$.varies') AND a.notes IS json_extract(j.value, '$.notes')) = ${rows.length}`;
+		AND a.card_payment IS json_extract(j.value, '$.cardPayment') AND a.notes IS json_extract(j.value, '$.notes')) = ${rows.length}`;
 };
 
 /** Writes a merge. Returns false when it wasn't written: a picked row isn't active any more or was changed since it was read, or this request id was already used. */

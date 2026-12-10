@@ -107,28 +107,30 @@ const varyEntries = (amounts: readonly (readonly [string, number])[], merchant: 
 		merchant,
 	}));
 const GALLERY_NOW = new Date("2026-12-03T15:00:00Z");
-/** Maple Market marked "The amount is different every time", with its numbers worked out by core; Pine & Co marked with two amounts only; Acorn Bakery marked with none. */
-const varyingRows = (marked: readonly string[]): AliasesSnapshot["aliases"] =>
-	[...ROWS, { id: "a-15", match: "Acorn", merchant: "Acorn Bakery", notes: "" }].map((row) =>
-		marked.includes(row.id) ? { ...row, varies: true } : row,
-	);
-const variesSnapshot = (marked: readonly string[], entries: readonly VaryEntry[]): AliasesSnapshot => {
-	const aliases = varyingRows(marked);
-	return { ...BASE, aliases, varying: varyingSpend(entries, aliases, GALLERY_NOW, "America/New_York") };
+/** The list with one more store (Acorn Bakery) that has no posted spending, and what each store's amounts did, worked out by core. */
+const HISTORY_ROWS: AliasesSnapshot["aliases"] = [
+	...ROWS,
+	{ id: "a-15", match: "Acorn", merchant: "Acorn Bakery", notes: "" },
+];
+const HISTORY: AliasesSnapshot = {
+	...BASE,
+	aliases: HISTORY_ROWS,
+	varying: varyingSpend(
+		[
+			...varyEntries(MAPLE_AMOUNTS, "Maple Market"),
+			...varyEntries(
+				[
+					["2026-11-12", 2_450],
+					["2026-12-02", 3_100],
+				],
+				"Pine & Co.",
+			),
+		],
+		HISTORY_ROWS,
+		GALLERY_NOW,
+		"America/New_York",
+	),
 };
-const VARIES: AliasesSnapshot = variesSnapshot(
-	["a-1", "a-3", "a-15"],
-	[
-		...varyEntries(MAPLE_AMOUNTS, "Maple Market"),
-		...varyEntries(
-			[
-				["2026-11-12", 2_450],
-				["2026-12-02", 3_100],
-			],
-			"Pine & Co.",
-		),
-	],
-);
 const EMPTY: AliasesSnapshot = { ...BASE, aliases: [] };
 const PROBLEMS: AliasesSnapshot = {
 	...BASE,
@@ -465,27 +467,21 @@ const aliasesStatesRaw = (): readonly (readonly [string, ComponentChildren])[] =
 		}),
 	],
 	["The list as a table (from 56rem)", view(LIST, {}, "table")],
-	["Amount varies: the list, three stores marked", view(VARIES)],
-	["Amount varies: the list as a table (from 56rem)", view(VARIES, {}, "table")],
 	[
-		"Amount varies: the edit form covering the list, a store with its amounts",
-		editor(VARIES, { ...ROWS[0], envelopeId: "groceries", varies: true }, "a-1"),
+		"Spending history: the edit form covering the list, a store with its amounts",
+		editor(HISTORY, { ...ROWS[0], envelopeId: "groceries" }, "a-1"),
 	],
 	[
-		"Amount varies: the edit form beside the list (from 56rem), a store with its amounts",
-		editor(VARIES, { ...ROWS[0], envelopeId: "groceries", varies: true }, "a-1", {}, "table"),
+		"Spending history: the edit form beside the list (from 56rem), a store with its amounts",
+		editor(HISTORY, { ...ROWS[0], envelopeId: "groceries" }, "a-1", {}, "table"),
 	],
 	[
-		"Amount varies: a store with too few amounts to say what is usual",
-		editor(VARIES, { ...ROWS[2], envelopeId: "shopping", varies: true }, "a-3"),
+		"Spending history: a store with too few amounts to say what is usual",
+		editor(HISTORY, { ...ROWS[2], envelopeId: "shopping" }, "a-3"),
 	],
 	[
-		"Amount varies: a store with no posted amounts yet",
-		editor(VARIES, { match: "Acorn", merchant: "Acorn Bakery", varies: true }, "a-15"),
-	],
-	[
-		"Amount varies: the add form with the box ticked",
-		editor(LIST, { match: "Birch Grocer", merchant: "Birch Grocer", varies: true }),
+		"Spending history: a store with no posted spending shows nothing",
+		editor(HISTORY, { match: "Acorn", merchant: "Acorn Bakery" }, "a-15"),
 	],
 	["No aliases yet", view(EMPTY)],
 	["Rows that need fixing", view(PROBLEMS)],

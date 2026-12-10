@@ -132,10 +132,10 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 		root.querySelector(`section[aria-labelledby='${heading}']`)?.querySelectorAll(".gallery-state").length;
 	expect(count("g-recent")).toBe(7);
 	expect(count("g-move")).toBe(8);
-	expect(count("g-reconcile")).toBe(19);
+	expect(count("g-reconcile")).toBe(18);
 	expect(count("g-settings")).toBe(15);
 	expect(count("g-account")).toBe(28);
-	expect(count("g-aliases")).toBe(62);
+	expect(count("g-aliases")).toBe(66);
 	expect(count("g-tidy")).toBe(22);
 	expect(count("g-cards")).toBe(39);
 	expect(count("g-recurring")).toBe(52);
@@ -364,10 +364,10 @@ test("the Aliases states show every kind of catch and every answer of Try a bank
 	expect(section?.querySelectorAll(".hb-rows").length).toBeGreaterThanOrEqual(10);
 	// The form beside the table, the question in it, and the merge panel beside it.
 	expect(section?.querySelectorAll(".hb-split--open .hb-panel").length).toBe(6);
-	// On a phone an open form (or panel, or question) is in place of the list: 28 states cover it, each with the editor in it, and
+	// On a phone an open form (or panel, or question) is in place of the list: 27 states cover it, each with the editor in it, and
 	// the list and the Try fold under it are hidden, not drawn.
 	const covers = [...(section?.querySelectorAll(".ali-cover") ?? [])];
-	expect(covers.length).toBe(28);
+	expect(covers.length).toBe(27);
 	for (const cover of covers) {
 		expect(cover.querySelector("form[aria-labelledby], .ali-ask"), cover.textContent).not.toBeNull();
 		expect(cover.nextElementSibling?.classList.contains("ali-main")).toBe(true);

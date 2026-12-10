@@ -90,13 +90,8 @@ export function createMockAliases(
 	let made = 0;
 	const guard = (): Promise<never> | undefined =>
 		role === "admin" ? fail() : Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
-	const marked = (list: readonly AliasRecord[]): boolean => list.some((r) => r.varies === true);
-	const read = (): AliasesSnapshot => ({
-		...seed,
-		aliases: rows,
-		// The marked stores' numbers follow the table: ticking a box adds its store, unticking takes it away (MR-211).
-		...(marked(rows) || seed.varying !== undefined ? { varying: aliasVaryingStores(rows) } : {}),
-	});
+	// What each store's amounts did follows the table: a new alias for a store brings its numbers, a removed one takes them away (MR-211).
+	const read = (): AliasesSnapshot => ({ ...seed, aliases: rows, varying: aliasVaryingStores(rows) });
 	const planFor = (
 		before: AliasRecord | undefined,
 		request: Omit<AliasRecord, "id">,
@@ -196,13 +191,12 @@ export function createMockAliases(
 				envelopeId: request.envelopeId ?? "",
 				owner: request.owner ?? "",
 				cardPayment: request.cardPayment,
-				...(request.varies === true ? { varies: true } : {}),
 				notes: request.notes,
 			});
 			if (!checked.ok) {
 				return Promise.resolve({ kind: "refused", errors: checked.errors, first: checked.first });
 			}
-			const { id: given, envelopeId, owner, cardPayment, varies, ...text } = checked.request;
+			const { id: given, envelopeId, owner, cardPayment, ...text } = checked.request;
 			made += given === undefined ? 1 : 0;
 			const id = given ?? `alias-new-${String(made)}`;
 			const row: AliasRecord = {
@@ -212,7 +206,6 @@ export function createMockAliases(
 				...(envelopeId === undefined ? {} : { envelopeId }),
 				...(owner === undefined ? {} : { owner }),
 				cardPayment,
-				...(varies === true ? { varies: true } : {}),
 				notes: text.notes,
 			};
 			const before = rows.find((r) => r.id === given);
@@ -240,7 +233,6 @@ export function createMockAliases(
 				envelopeId: body.envelopeId ?? "",
 				owner: body.owner ?? "",
 				cardPayment: body.cardPayment,
-				...(body.varies === true ? { varies: true } : {}),
 				notes: body.notes,
 			});
 			if (!checked.ok) {

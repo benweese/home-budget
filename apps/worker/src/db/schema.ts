@@ -522,15 +522,12 @@ export const aliases = sqliteTable(
 		owner: text("owner"),
 		/** A payment to a household credit card. */
 		cardPayment: bool("card_payment").notNull().default(false),
-		/** The amount is different every time (a grocery chain): reconcile expects it to vary and the app tracks it (MR-210). Unticking sets it back to 0. */
-		varies: bool("varies").notNull().default(false),
 		notes: text("notes").notNull().default(""),
 		createdAt: text("created_at").notNull(),
 		archivedAt: text("archived_at"),
 	},
 	(t) => [
 		check("aliases_card_payment", isFlag(t.cardPayment)),
-		check("aliases_varies", isFlag(t.varies)),
 		check("aliases_created_at", isoTimestamp(t.createdAt)),
 		check("aliases_archived_at", isoTimestamp(t.archivedAt)),
 		index("aliases_match_idx").on(t.match),

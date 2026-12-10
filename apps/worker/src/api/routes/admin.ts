@@ -99,14 +99,7 @@ import { Hono } from "hono";
 import { kindFromColumns } from "../../db/map.ts";
 import * as t from "../../db/schema.ts";
 import { API_ROUTES } from "../access.ts";
-import {
-	loadAliasRecords,
-	loadAliasesSnapshot,
-	readApply,
-	readMergeApply,
-	recordOfRequest,
-	varyingPriors,
-} from "../aliases-data.ts";
+import { loadAliasesSnapshot, readApply, readMergeApply, recordOfRequest } from "../aliases-data.ts";
 import { applyWriteOf, persistAliasMerge } from "../alias-merge-writes.ts";
 import {
 	aliasIdFor,
@@ -417,9 +410,6 @@ export const adminRoutes = new Hono<AppEnv>()
 				bankUpdatedOn: pull.bankUpdatedOn === null ? null : parseIsoDate(pull.bankUpdatedOn),
 			}));
 		const amountChanged = household.entries.filter((e) => e.previousAmountCents !== undefined);
-		// A line at a store marked "The amount is different every time" carries that store's earlier amounts, so core can say
-		// whether the difference is expected (MR-210).
-		const priors = varyingPriors(household, await loadAliasRecords(db), clock, viewer, amountChanged);
 		// Each item carries its entry, built once through the viewer's privacy (notes and envelope names masked).
 		const withEntry = <T extends { readonly entryId: string }>(items: readonly T[]) => {
 			const byId = new Map(household.entries.map((e) => [e.id, e]));
@@ -439,10 +429,7 @@ export const adminRoutes = new Hono<AppEnv>()
 			runs: chosenRuns,
 			pulls: pullViews,
 			needsAdmin: {
-				amountDiffers: entryViews(household, clock, viewer, amountChanged).map((view) => {
-					const varying = priors.get(view.id);
-					return varying === undefined ? view : { ...view, varying };
-				}),
+				amountDiffers: entryViews(household, clock, viewer, amountChanged),
 				dropAsks: withEntry(lists.dropAsks),
 				didntPost: withEntry(lists.didntPost),
 				notAtBank: withEntry(lists.notAtBank),
@@ -781,7 +768,6 @@ export const adminRoutes = new Hono<AppEnv>()
 				envelopeId: r.envelopeId,
 				owner: r.owner,
 				cardPayment: r.cardPayment,
-				varies: r.varies,
 				notes: r.notes,
 			})),
 		});
@@ -811,8 +797,6 @@ export const adminRoutes = new Hono<AppEnv>()
 			body.owner ?? null,
 			body.cardPayment,
 			body.notes,
-			// Ticked is part of what was asked; a save that never mentions it reads as it always did.
-			...(body.varies === true ? ["varies"] : []),
 			// An apply is part of what was asked; a save without one reads as it always did.
 			...(body.apply === undefined ? [] : [body.apply.asOf, body.apply.count]),
 		]);
@@ -838,7 +822,6 @@ export const adminRoutes = new Hono<AppEnv>()
 			envelopeId: body.envelopeId ?? "",
 			owner: body.owner ?? "",
 			cardPayment: body.cardPayment,
-			...(body.varies === true ? { varies: true } : {}),
 			notes: body.notes,
 		});
 		if (!checked.ok) {
@@ -950,7 +933,6 @@ export const adminRoutes = new Hono<AppEnv>()
 				envelopeId: body.envelopeId ?? "",
 				owner: body.owner ?? "",
 				cardPayment: body.cardPayment,
-				...(body.varies === true ? { varies: true } : {}),
 				notes: body.notes,
 			});
 			if (!checked.ok) {
