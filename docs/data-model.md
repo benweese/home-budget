@@ -103,6 +103,7 @@ page shows only connected or not connected, and a disconnect sets the column bac
 | `job_health`     | A single row the "is the bank data fresh?" line reads.                                                                                                                          |
 | `audit_log`      | Who changed what and when, with the row before and after, for every write. Never changed after it is written.                                                                   |
 | `bob_asks`       | What Bob's model spent: two rows per typed question (a reserve, then the real cost: the day, who, channel, neurons, calls), never the words. Never changed after it is written. |
+| `bob_proposals`  | What Bob suggested that writes (ADR 0030): who it is for, the channel, the payload core made, the words shown, a status and the answer; a row is decided once and kept (never deleted or replaced), an Undo is a row that points at the one it takes back. A suggestion lasts 15 minutes. |
 
 ### What is computed, never stored
 

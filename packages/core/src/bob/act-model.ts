@@ -65,8 +65,12 @@ function objectIn(text: string): Record<string, unknown> | undefined {
 const only = (r: Record<string, unknown>, keys: readonly string[]): boolean =>
 	Object.keys(r).every((k) => keys.includes(k));
 
-/** An amount as the model wrote it, only if the question wrote the same figure. */
+/** A figure written with a minus ("-$5", "$-5", "minus 5"): a request with one is never a model's to read as a plain amount. */
+const MINUS_FIGURE = /(?<![\p{L}\p{N}])(?:[-−]|minus\s)\s?\$?\s?\d|\$\s?[-−]\s?\d/iu;
+
+/** An amount as the model wrote it, only if the question wrote the same figure (and wrote no minus on any figure). */
 function amountOf(value: unknown, question: string): number | undefined {
+	if (MINUS_FIGURE.test(question)) return undefined;
 	const text = typeof value === "string" ? value : typeof value === "number" ? String(value) : undefined;
 	if (text === undefined) return undefined;
 	const parsed = parseAmountText(text);

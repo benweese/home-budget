@@ -130,6 +130,36 @@ conversation, kept in memory for this visit and never saved.
 - **A test for the end-to-end side:** home-budget-e2e could open `/bob?as=admin`, press "When is the next payday?" and expect "Next payday is" in the
   conversation, then type a question and expect the demo's "needs the real app" answer.
 
+## Suggestions that write (ADR 0030, MR-227)
+
+Bob can also be asked to do a small thing, in the app and in Discord: add a charge, start a savings plan, change one, close one or set
+money aside for one. **He only proposes; the app writes.**
+
+| You type | Bob proposes |
+| --- | --- |
+| "add a charge of $12.50 at Corner Market on Groceries" | the charge, in the app's words (`dashboardAddCharge`'s summary) |
+| "I want to buy a laptop for $400 by Jan 15, 2027" | a choice of ways to save for it (core's `planSavings`), one card each |
+| "change my greenhouse plan to $350" / "the greenhouse now costs $5,000" / "move the greenhouse plan to July 4" | an edit (the amount set aside each period, the cost, the date) |
+| "pause the telescope plan" / "close the telescope plan" | closing it (it can be reopened by the Undo, or on the page) |
+| "I put $50 toward the greenhouse" (optionally "on Dec 2") | a set-aside for it |
+
+- **How a request is read.** `parseBobAct` (core, no model) reads the words by fixed patterns: one dollar figure, an optional day, a
+  name. A question that merely mentions these words ("can I put $50 toward…?") is a question, not a request. The plan or envelope is found by name
+  among the ones that person may see; a vague name asks "Which plan?". An amount that isn't whole cents, is zero, negative or more than $1,000,000
+  is refused in words. A request the patterns can't read may go to the model, which can only **pick** one of five tools (a charge, plan options,
+  an edit, a close, a deposit) with arguments that must appear in the question; it never words a card (`parseActPick`).
+- **What is shown.** "Bob suggests", then the exact words of what would be saved (`describeProposal` for a plan, the charge's own summary),
+  then **Confirm** and **Cancel**. With several plan options you pick one first (Confirm says why it waits). Nothing is saved before Confirm,
+  and a suggestion lasts 15 minutes.
+- **What happens on Confirm.** The Worker holds the proposal (`bob_proposals`, `src/bob/proposals.ts`); the page sends only its id
+  (`POST /api/bob/proposals/:id/confirm` or `/cancel`, both roles, your own proposals only). The server claims it once, then calls the app's own
+  validated writer with a request id made from it (a double press writes once), then says "Saved." and, where it can be taken back, offers an **Undo**
+  (itself a held proposal; an Undo has no Undo). Anything the app refuses (a plan that changed, an envelope that can't cover it) is said in words and writes nothing.
+- **Limits.** 20 suggestions per person per household day. A deterministic reading uses no model and no neurons; only a model pick is counted against the cap.
+- **Not here.** Reconcile and every admin editor stay admin-only pages: Bob writes only what a Member may write. A private plan is the owner's:
+  nobody else can name it to Bob, and in Discord nobody can.
+- **The demo** does the same in memory (`apps/web/src/data/mock-bob-proposals.ts`) with the same core checks and no model; a request it can't read says "needs the real app".
+
 ## Add a tool
 
 The registry is data: a tool is its name, one spec and one runner, and nothing else branches on tool names. The compiler

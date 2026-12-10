@@ -226,9 +226,12 @@ function readDay(text: string, today: IsoDate, mode: "future" | "nearest"): Date
 // ---------------------------------------------------------------------------------------------------------------
 // Amounts
 
-/** A money figure: an optional minus, an optional dollar sign, digits with commas and cents. Not part of a longer word or number. */
+/**
+ * A money figure: an optional minus (before or after the dollar sign), an optional dollar sign, digits with commas and cents.
+ * Not part of a longer word or number. Groups: 1 a minus before, 2 the dollar sign, 3 a minus after it, 4 the digits.
+ */
 const AMOUNT =
-	/(?<![\p{L}\p{N}.,$])(minus\s+|[-−]\s?)?(\$)?\s?(\d[\d,]*(?:\.\d+)?)(?![\p{L}\p{N}]|[.,]\d)/giu;
+	/(?<![\p{L}\p{N}.,$])(minus\s+|[-−]\s?)?(\$)?\s?([-−]\s?)?(\d[\d,]*(?:\.\d+)?)(?![\p{L}\p{N}]|[.,]\d)/giu;
 
 interface AmountRead {
 	/** The text with the amount taken out. */
@@ -248,8 +251,8 @@ function readAmount(text: string, max: number): AmountRead {
 	const rest = `${text.slice(0, only.index)} ${text.slice(only.index + only[0].length)}`
 		.replace(/\s+/g, " ")
 		.trim();
-	if (only[1] !== undefined) return { rest, cents: undefined, bad: true };
-	const parsed = parseAmountText(only[3] ?? "");
+	if (only[1] !== undefined || only[3] !== undefined) return { rest, cents: undefined, bad: true };
+	const parsed = parseAmountText(only[4] ?? "");
 	if (!("cents" in parsed) || parsed.cents <= 0 || parsed.cents > max)
 		return { rest, cents: undefined, bad: true };
 	return { rest, cents: parsed.cents, bad: false };

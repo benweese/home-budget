@@ -27,7 +27,7 @@ history and is never touched.
    ("Cushion: $500.00, Escrow: $1,500.00 and 4 more"; Bank leads with "Bank connection: Connected"). In this order: **Money**
    (cushion, escrow, owed to family, the Add it limit), **Bank** (the SimpleFIN connection, a line that points to
    the reconcile mode, the bank pull hours), **Jobs** (health-check hour, backup hour, roll cap), **People** (the admin's phone
-   number, the virtual card owner), **Words the app looks for** (the mortgage, paycheck and tag words, then the bank's own wording
+   number, the admin's and the member's Discord user id, the virtual card owner), **Words the app looks for** (the mortgage, paycheck and tag words, then the bank's own wording
    under a warning that changing it changes how every bank line is read), **Household** (the time zone, and any setting that has no
    section of its own yet) and **Risky changes** last. A section that holds a required setting with no value says "Needs a value";
    Bank says "Needs a look" while the encryption key or the saved connection has a problem that stays until it is fixed.

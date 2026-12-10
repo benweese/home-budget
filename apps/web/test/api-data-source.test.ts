@@ -2310,6 +2310,39 @@ describe("Bob", () => {
 		}
 	});
 
+	it("reads a proposal as an answer, and a press sends only the id (confirm and cancel by path, no body)", async () => {
+		const proposal = {
+			kind: "proposal",
+			text: "Here is the charge I would add.",
+			choices: [{ id: "bp_abcdefghijklmnopqrstuv", label: "Add the charge", text: "Add $1.00." }],
+			expiresAt: "2026-12-03T15:15:00.000Z",
+		};
+		const asked = fakeServer(() => json(proposal));
+		expect(await (await asked.open()).askBob("add a charge of $1 at Cafe")).toEqual(proposal);
+
+		const saved = { result: "saved", message: "Added.", undo: { id: "bp_zyxwvutsrqponmlkjihgfe", label: "Undo", text: "Take it back." } };
+		const server = fakeServer(() => json(saved));
+		const source = await server.open();
+		expect(await source.bobProposalConfirm("bp_abcdefghijklmnopqrstuv")).toEqual(saved);
+		expect(await source.bobProposalCancel("bp_abcdefghijklmnopqrstuv")).toEqual(saved);
+		expect(server.calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+			"POST /api/bob/proposals/bp_abcdefghijklmnopqrstuv/confirm",
+			"POST /api/bob/proposals/bp_abcdefghijklmnopqrstuv/cancel",
+		]);
+		for (const call of server.calls) expect(call.body).toBeUndefined();
+	});
+
+	it("never takes a press answer that isn't the schema's, and URL-encodes the id", async () => {
+		for (const body of [{ result: "approved", message: "Ok." }, { result: "saved" }, { result: "gone", message: "" }, "x"]) {
+			const server = fakeServer(() => json(body));
+			const error: unknown = await (await server.open()).bobProposalConfirm("bp_x").catch((e: unknown) => e);
+			expect(error, JSON.stringify(body)).toBeInstanceOf(DataSourceError);
+		}
+		const server = fakeServer(() => json({ result: "gone", message: "Gone." }));
+		await (await server.open()).bobProposalCancel("a/b c");
+		expect(server.calls.at(0)?.path).toBe("/api/bob/proposals/a%2Fb%20c/cancel");
+	});
+
 	it("says in words that it can't reach the server, and gives the server's own words for an error answer", async () => {
 		const offline = fakeServer(() => Promise.reject(new TypeError("offline")));
 		const unreachable: unknown = await (await offline.open()).askBob("Hi").catch((e: unknown) => e);

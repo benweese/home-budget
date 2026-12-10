@@ -88,6 +88,37 @@ A fund that has been spent from shows what savings owes checking as a minus ("Ow
 If the numbers can't be read (the database failed), the reply is one private line, "I couldn't read the numbers just now.",
 with no detail.
 
+## Bob's suggestions and their buttons (Confirm, Cancel, Undo)
+
+`/bob` can also be asked to do something small: "I put $50 toward the greenhouse", "add a charge of $12.50 at Corner Market on
+Groceries", "change my greenhouse plan to $350", or "I want to buy a laptop for $400". Bob does **not** save it. He replies with
+exactly what would be saved (the app's own words) and a **Confirm** button and a **Cancel** button (for a new plan, one button for
+each way to save for it, and a Cancel). **Nothing is saved until Confirm is pressed**, within 15 minutes, by the person it was made for.
+Pressing Confirm edits the message to say "Saved." plus what was saved, and, where it can be taken back, an **Undo** button (one press, then it is gone).
+
+```text
+Bob: Here is the charge I would add. Nothing is saved until you confirm.
+
+Add $12.50 for "Corner Market" on Thu, Dec 3 to Groceries.
+[ Confirm ] [ Cancel ]
+```
+
+The rules are the app's rules, because the same code does the saving ([ADR 0030](./adr/0030-bob-proposes-the-app-writes)):
+
+- **Who is pressing.** Discord has no logins, so the admin sets two Settings: **Admin's Discord user id** and **Member's Discord user id**
+  (Settings, People; in Discord turn on Developer Mode, right-click the person, Copy User ID). A button press from a Discord user whose
+  id is one of those is saved as that person, with the usual audit line ("by Bob, in Discord"), and with **Member permissions only**,
+  even for the admin's own id. Someone nobody mapped gets a private line ("I can't tell who you are in Discord yet") and nothing happens.
+  The id is only an address: it can't sign in or read anything.
+- **Only the person it was made for** can press it. Anyone else gets a private line, the message stays as it was, nothing is saved.
+- **Private plans never appear here.** Discord is a shared room, so Bob never makes, names, shows or changes a private plan in it.
+  Asking for one gets "Discord is shared, so I never make, show or change a private plan here. Use the app for that."
+- **Money is the app's.** The amount, the day and the plan are read from your words by fixed rules (a dollar figure you wrote, a date you
+  wrote, a plan you can see by name); the plan options are the app's own. No AI works out or changes a number that is saved.
+- **A press twice** (or Discord retrying) saves once and shows the same answer. A suggestion that has run out of time says so and saves
+  nothing.
+- No new slash command and no `npm run discord:register` is needed: the buttons ride on the `/bob` reply.
+
 ## The morning brief
 
 Once a day, Budget Bob also posts **one message on its own** to the server's channel, with no command: the day's numbers, so
@@ -292,6 +323,9 @@ In a channel of your server:
 3. Type `/spend`, enter an amount such as 12.50, and send. ✅ "Yes", "No" or "Ask …" with the reason, and "This only checks."
 4. Type `/bob`, choose it, type a question such as "How are we doing this week?", and send. ✅ "Budget Bob is thinking…", then
    the answer. (Until the in-app Bob is switched on, the answer is "Bob isn't switched on yet.")
+5. In Settings, People, set "Member's Discord user id" to your own id. Then type `/bob`, send "I put $10 toward the greenhouse"
+   (or any plan you have), and press **Confirm** under the reply. ✅ The message becomes "Saved." with an **Undo** button; a friend with
+   no id set who presses Confirm on a suggestion of yours sees only a private line, and nothing is saved.
 
 ## Turn it off
 
@@ -341,6 +375,9 @@ hold it, so nothing else changes.
   the next days; `loadBrief` loads them and never throws) and `src/jobs/brief.ts` (`postDailyBrief`: the time-of-day gate,
   the once-a-day audit line, the post through `sendText`). `scheduled.ts` hands it the webhook address (it is the only reader of
   the secret). Tests: `test/discord/brief.test.ts`, `test/jobs/daily-brief.test.ts`; the posts are always to a stubbed `fetch`.
+- Bob's buttons: `message.ts` (the message and its button row; `custom_id` is `bobp:ok:<id>` / `bobp:no:<id>`), `buttons.ts` (a press:
+  find the person with `people.ts`, then `confirmProposal` / `cancelProposal` in `src/bob/proposals.ts`, answer by updating the message),
+  `interactions.ts` (message components are type 3, answered type 7). Tests: `test/discord/buttons.test.ts`.
 - To add a command: add it to `definitions.ts` (with its `/help` line) and a handler in `commands.ts` (a test checks they
   match), then run `discord:register`. Every command is read-only and answers the Member's view.
 - Tests sign requests with a key pair made in the test: no real key, token or id is anywhere in the repository.
