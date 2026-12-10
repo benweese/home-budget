@@ -154,6 +154,7 @@ const recurring: z.ZodType<ForecastRecurring> = z.object({
 	schedule,
 	paycheck: opt(z.enum(["paycheck", "mortgage paycheck"])),
 	setAside: opt(z.boolean()),
+	ownerId: opt(id),
 });
 
 const fundCorrection: z.ZodType<FundCorrection> = z.object({

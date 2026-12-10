@@ -330,6 +330,7 @@ export {
 	debitMonthDay,
 	entryMovement,
 	matchLine,
+	aliasOwnerOf,
 	matchWords,
 	MOVEMENT_KINDS,
 	movementFor,
@@ -401,6 +402,7 @@ export {
 	type PullResult,
 	type PullSkip,
 	type PullUpdate,
+	type EntryOwnerFacts,
 } from "./pull.ts";
 export {
 	DEFAULT_ROLL_CAP_DAYS,
