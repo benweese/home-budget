@@ -772,6 +772,103 @@ describe("closing, pulls, problems and privacy", () => {
 	});
 });
 
+describe("a fund's corrections (MR-138)", () => {
+	const base: Envelope = {
+		...party,
+		id: "gift",
+		name: "Gift fund",
+		tag: "gift",
+		kind: "fund",
+		cadence: { kind: "custom", start: d("2026-12-01"), end: d("2027-01-31"), cents: 100_000 },
+	};
+	const today = d("2026-12-10");
+	const money = (date: string, amountCents: number): EnvelopeEntry => ({
+		date: d(date),
+		amountCents,
+		parts: [{ envelopeId: "gift", cents: Math.abs(amountCents) }],
+	});
+	// A $1,000.00 fund, a $300.00 charge and $150.00 paid back: $700.00 left, $150.00 owed, as MR-135 has it.
+	const history = [money("2026-12-05", -30_000), money("2026-12-08", 15_000)];
+	const correction = (id: string, date: string, cents: number) => ({
+		id,
+		date: d(date),
+		cents,
+		note: "",
+		by: "gomez",
+	});
+	const read = (corrections: Envelope["corrections"], entries = history) => {
+		const fund: Envelope = corrections === undefined ? base : { ...base, corrections };
+		return envelopeSummary(fund, d("2026-12-01"), today, entries, [], [fund]);
+	};
+
+	it("a fund nobody corrected reads exactly as before, with no adjusted figure at all", () => {
+		const summary = read(undefined);
+		expect(summary).toMatchObject({ left: 70_000, spent: 30_000 });
+		expect(summary?.fund).toEqual({ start: 100_000, spent: 30_000, returned: 0, paidBack: 15_000 });
+		expect(read([])?.fund).toEqual({ start: 100_000, spent: 30_000, returned: 0, paidBack: 15_000 });
+	});
+
+	it("a correction that takes $50.00 off comes off what is left and adds to what is owed, and moves no entry", () => {
+		const summary = read([correction("c1", "2026-12-09", 5_000)]);
+		expect(summary).toMatchObject({ budget: 100_000, spent: 35_000, left: 65_000, over: false });
+		expect(summary?.fund).toEqual({
+			start: 100_000,
+			spent: 30_000,
+			returned: 0,
+			paidBack: 15_000,
+			adjusted: 5_000,
+		});
+	});
+
+	it("a correction that puts $40.00 back raises what is left and lowers what is owed", () => {
+		const summary = read([correction("c1", "2026-12-09", -4_000)]);
+		expect(summary).toMatchObject({ spent: 26_000, left: 74_000 });
+		expect(summary?.fund?.adjusted).toBe(-4_000);
+	});
+
+	it("several corrections add up, and a pair that cancels still says the fund was corrected", () => {
+		expect(
+			read([correction("c1", "2026-12-06", 5_000), correction("c2", "2026-12-09", 2_500)]),
+		).toMatchObject({
+			left: 62_500,
+			fund: { adjusted: 7_500 },
+		});
+		const cancelled = read([correction("c1", "2026-12-06", 5_000), correction("c2", "2026-12-09", -5_000)]);
+		expect(cancelled).toMatchObject({ left: 70_000, fund: { adjusted: 0 } });
+	});
+
+	it("counts a correction dated today, and ignores one dated after today or before the fund's first day", () => {
+		expect(read([correction("c1", "2026-12-10", 100)])).toMatchObject({
+			left: 69_900,
+			fund: { adjusted: 100 },
+		});
+		const ignored = read([correction("c1", "2026-12-11", 100), correction("c2", "2026-11-30", 100)]);
+		expect(ignored).toMatchObject({ left: 70_000 });
+		expect(ignored?.fund).toEqual({ start: 100_000, spent: 30_000, returned: 0, paidBack: 15_000 });
+	});
+
+	it("takes the fund over when it takes off more than is left", () => {
+		expect(read([correction("c1", "2026-12-09", 75_000)])).toMatchObject({ left: -5_000, over: true });
+	});
+
+	it("only a fund reads corrections: a budget envelope with some is unchanged", () => {
+		const budget: Envelope = { ...party, corrections: [correction("c1", "2026-12-09", 5_000)] };
+		const plain = envelopeSummary(party, d("2026-12-01"), today, [], [], [party]);
+		expect(envelopeSummary(budget, d("2026-12-01"), today, [], [], [budget])).toEqual(plain);
+	});
+
+	it("is whole cents only", () => {
+		expect(() => read([correction("c1", "2026-12-09", 0.5)])).toThrow(RangeError);
+	});
+
+	it("a fund holds nothing back in the forecast, corrected or not", () => {
+		const fund: Envelope = { ...base, corrections: [correction("c1", "2026-12-09", 5_000)] };
+		const summary = envelopeSummary(fund, d("2026-12-01"), today, history, [], [fund]);
+		expect(summary).toBeDefined();
+		if (summary !== undefined) expect(envelopeReserve(fund, summary, today)).toBe(0);
+	});
+});
+
 describe("a fund's tally (MR-135)", () => {
 	// A $1,000.00 fund that sits in savings: its start is the form's Total.
 	const fund: Envelope = {
