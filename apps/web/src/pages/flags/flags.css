@@ -1,0 +1,150 @@
+/* Warning flags: the dashboard's Flags card and the flag under a Lynx Ledger line. Colours, sizes and spacing come from the tokens.
+   Severity is words in a chip (and an icon), never colour alone; nothing animates; every box can shrink, so the largest text and a
+   320px screen never scroll sideways. */
+
+.flag-list,
+.flag-undo-list {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	margin: var(--hb-space-3) 0 0;
+	padding: 0;
+	list-style: none;
+}
+.flag-item {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+	min-width: 0;
+	padding: var(--hb-space-3);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-card);
+	background: var(--hb-color-surface-inner);
+}
+.flag-item--high {
+	border-width: 2px;
+	border-color: var(--hb-color-tight);
+}
+.flag-top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--hb-space-2);
+	margin: 0;
+	min-width: 0;
+}
+.flag-amount {
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+.flag-title {
+	margin: 0;
+	font-size: var(--hb-text-base);
+	overflow-wrap: anywhere;
+}
+.flag-reason {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.flag-actions {
+	margin: var(--hb-space-2) 0 0;
+}
+.flag-more {
+	margin: var(--hb-space-3) 0 0;
+	color: var(--hb-color-text-muted);
+}
+.flag-empty {
+	margin-top: var(--hb-space-2);
+}
+.flag-empty-words {
+	display: flex;
+	align-items: baseline;
+	gap: var(--hb-space-2);
+	margin: 0;
+	font-weight: 700;
+}
+.flag-empty-words .hb-icon {
+	color: var(--hb-color-good);
+}
+.flag-error {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+.flag-failure {
+	display: flex;
+	align-items: baseline;
+	gap: var(--hb-space-2);
+	margin: var(--hb-space-2) 0 0;
+	color: var(--hb-color-bad);
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+.flag-undo {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-2);
+	min-width: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.flag-undo-list {
+	margin-top: var(--hb-space-3);
+}
+
+/* On a Lynx Ledger line. */
+.ledger-flag {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+	min-width: 0;
+	padding: 0 var(--hb-space-2) var(--hb-space-2);
+}
+.ledger-flag-details {
+	min-width: 0;
+}
+.ledger-flag-summary {
+	display: flex;
+	align-items: baseline;
+	gap: var(--hb-space-2);
+	min-height: 2.75rem;
+	box-sizing: border-box;
+	padding: var(--hb-space-1) var(--hb-space-2);
+	border: 1px solid var(--hb-color-tight);
+	border-radius: var(--hb-radius-control);
+	color: var(--hb-color-tight);
+	font-size: var(--hb-text-sm);
+	font-weight: 700;
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+.ledger-flag-body {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+	min-width: 0;
+	padding: var(--hb-space-2);
+}
+.ledger-flag-body > p {
+	margin: 0;
+}
+.flag-severity {
+	font-weight: 700;
+}
+
+@media (forced-colors: active) {
+	.flag-item,
+	.flag-item--high,
+	.ledger-flag-summary {
+		border-color: CanvasText;
+		color: CanvasText;
+	}
+	.flag-item--high {
+		border-width: 3px;
+	}
+	.flag-failure {
+		color: CanvasText;
+	}
+}

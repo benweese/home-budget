@@ -20,6 +20,7 @@ import "./pages/envelopes/envelopes.css";
 import "./pages/envelope-charges/envelope-charges.css";
 import "./pages/money-movements/money-movements.css";
 import "./pages/bob/bob.css";
+import "./pages/flags/flags.css";
 import { render } from "preact";
 import { App } from "./App.tsx";
 

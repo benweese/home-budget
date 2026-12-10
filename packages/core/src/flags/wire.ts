@@ -135,6 +135,9 @@ export type FlagWriteAnswer =
 	| { readonly kind: "done"; readonly flagId: string; readonly repeat: boolean }
 	| { readonly kind: "unknown"; readonly message: string };
 
+/** The words for a flag id that nothing raises right now (a stale page, or an id that was never one). */
+export const FLAG_UNKNOWN_WORDS = "That flag isn't raised any more. Nothing was changed.";
+
 export const flagWriteAnswerSchema: z.ZodType<FlagWriteAnswer> = z.union([
 	z.strictObject({ kind: z.literal("done"), flagId: flagIdSchema, repeat: z.boolean() }),
 	z.strictObject({ kind: z.literal("unknown"), message: text }),

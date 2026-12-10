@@ -35,6 +35,7 @@ import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
 import { AccountMenu } from "./components/AccountMenu.tsx";
 import { bobStates } from "./gallery-bob.tsx";
+import { flagsStates } from "./gallery-flags.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
 import { SiteNav } from "./components/SiteNav.tsx";
 import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
@@ -1581,6 +1582,23 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						member's answer.
 					</p>
 					{bobStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-flags") && (
+				<section class="gallery-section" aria-labelledby="g-flags">
+					<h2 id="g-flags">Warning flags states</h2>
+					<p>
+						The dashboard's Flags card (checking, couldn't read, nothing looks off, Gomez's list with a
+						Private charge that shows its amount and no name, Morticia's list, more than fit, after a Dismiss
+						with Undo, a Dismiss that couldn't be sent) and the flag under a Lynx Ledger line (closed, open,
+						after a Dismiss with Undo, a Dismiss that couldn't be sent).
+					</p>
+					{flagsStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

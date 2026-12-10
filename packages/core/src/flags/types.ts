@@ -26,6 +26,13 @@ export type FlagRule = (typeof FLAG_RULES)[number];
 export const FLAG_SEVERITIES = ["low", "medium", "high"] as const;
 export type FlagSeverity = (typeof FLAG_SEVERITIES)[number];
 
+/** How a severity reads on screen: words, never a colour alone. */
+export const FLAG_SEVERITY_WORDS: Readonly<Record<FlagSeverity, string>> = {
+	high: "Check soon",
+	medium: "Worth a look",
+	low: "Just so you know",
+};
+
 /** The cadence a new subscription seems to have. */
 export type FlagCadence = "week" | "month" | "year";
 

@@ -9,6 +9,7 @@
 import { LEDGER_UNDONE_MESSAGE } from "@home-budget/core";
 import type {
 	AccountProfile,
+	FlagsView,
 	DashboardMode,
 	StoredEntry,
 	AddChargeResult,
@@ -46,6 +47,7 @@ import type {
 	UndoResult,
 } from "@home-budget/core";
 import type {
+	FlagWriteAnswer,
 	BulkFixAnswer,
 	BulkUndoAnswer,
 	AccountChangeBody,
@@ -581,6 +583,20 @@ export interface DataSource {
 	 * {@link DataSourceError} only when Bob can't be reached or the reply isn't a `BobAnswer`.
 	 */
 	askBob(question: string): Promise<BobAnswer>;
+	/**
+	 * The warning flags raised right now for the signed-in person (core's `flagsFor`): not dismissed, highest first, with the name
+	 * of anything private to someone else withheld (the amount shows). Both roles read it. Rejects with {@link DataSourceError}
+	 * when it can't be read.
+	 */
+	flagsSnapshot(): Promise<FlagsView>;
+	/**
+	 * Dismisses a flag for the whole household (either person hides it for both). A flag that isn't raised any more comes back as
+	 * `unknown` and nothing is written. Hand in the `requestId` of the press so a retry writes once. Rejects with
+	 * {@link DataSourceError} when it can't be reached.
+	 */
+	dismissFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
+	/** Shows a dismissed flag again (the Undo line after Dismiss). Same answers and request id as {@link DataSource.dismissFlag}. */
+	undoDismissFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

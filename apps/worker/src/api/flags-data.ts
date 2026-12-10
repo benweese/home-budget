@@ -18,7 +18,7 @@ import {
 	type IsoDate,
 	type RawFlag,
 } from "@home-budget/core";
-import type { FlagWriteAnswer } from "@home-budget/core/wire";
+import { FLAG_UNKNOWN_WORDS, type FlagWriteAnswer } from "@home-budget/core/wire";
 import { desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import type { FlagDismissalKind } from "../db/enums.ts";
@@ -114,9 +114,6 @@ export async function flagsViewFor(db: Db, clock: Clock, viewer: Viewer): Promis
 	);
 	return flagsFor(raised, { viewerId: viewer.id, dismissed, now: clock.now, timeZone: clock.timeZone });
 }
-
-/** The words for an id that no flag has right now. */
-export const FLAG_UNKNOWN_WORDS = "That flag isn't raised any more. Nothing was changed.";
 
 /** What a write came to: the answer to send, or a request id that was used for something else. */
 export type FlagWrite =

@@ -842,7 +842,9 @@ describe("flag_dismissals", () => {
 
 	test("never replaced, updated or deleted", async () => {
 		expect(
-			await failure(() => sqlRun("INSERT OR REPLACE INTO flag_dismissals SELECT * FROM flag_dismissals LIMIT 1")),
+			await failure(() =>
+				sqlRun("INSERT OR REPLACE INTO flag_dismissals SELECT * FROM flag_dismissals LIMIT 1"),
+			),
 		).toMatch(/already exists|UNIQUE|constraint/i);
 		expect(await failure(() => sqlRun("DELETE FROM flag_dismissals"))).toMatch(/archived, never deleted/);
 	});

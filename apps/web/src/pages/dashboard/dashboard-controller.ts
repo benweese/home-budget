@@ -36,6 +36,7 @@ import {
 	widgetTitle,
 } from "@home-budget/core";
 import { DataSourceError, type AddChargeRequest, type DataSource } from "../../data/data-source.ts";
+import { createFlagsController, type FlagsSource } from "../flags/flags-controller.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 
 export type LoadState =
@@ -64,8 +65,11 @@ export type DashboardSource = Pick<
 export function createDashboardController(
 	source: DashboardSource,
 	makeRequestId: () => string = newRequestId,
+	/** What the Flags card reads and writes through (the page's own source); none = no Flags card content. */
+	flagsSource?: FlagsSource,
 ) {
 	const load = signal<LoadState>({ kind: "loading" });
+	const flags = flagsSource === undefined ? undefined : createFlagsController(flagsSource, makeRequestId);
 
 	// The form.
 	const amount = signal("");
@@ -179,6 +183,8 @@ export function createDashboardController(
 	/** Reads the page's data. On a first load or a retry the page shows "Loading…" until it arrives. */
 	const start = async (): Promise<void> => {
 		load.value = { kind: "loading" };
+		// The Flags card reads on its own and is never waited for: the page's numbers come first.
+		void flags?.start();
 		try {
 			const before = moves;
 			const data = adopt(await readNow(), before);
@@ -516,6 +522,7 @@ export function createDashboardController(
 
 	return {
 		load,
+		flags,
 		start,
 		arranging,
 		arrangeSay,

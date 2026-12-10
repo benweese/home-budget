@@ -34,7 +34,7 @@ test("without the drag library the editor says so, the buttons still move a card
 	await expect.element(page.getByText(/^Moved Savings right\./).first()).toBeVisible();
 	await page.getByRole("button", { name: "Try again" }).click();
 	await vi.waitFor(() => {
-		expect(root.querySelectorAll(".grid-stack-item")).toHaveLength(8);
+		expect(root.querySelectorAll(".grid-stack-item")).toHaveLength(9);
 	});
 	expect(root.textContent).not.toContain("Couldn't load the drag editor");
 });

@@ -21,6 +21,7 @@ import {
 } from "@home-budget/core";
 import {
 	dashboardSnapshotSchema,
+	flagsViewSchema,
 	ledgerSnapshotSchema,
 	partnerSnapshotSchema,
 	pullNowResultSchema,
@@ -1510,6 +1511,65 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("Warning flags", () => {
+			it("both roles read the flags raised now, in plain JSON the wire schema accepts, highest first, each with a plain reason", async () => {
+				for (const who of ["gomez", "morticia"] as const) {
+					const view = await (await world.open(who)).flagsSnapshot();
+					expect(flagsViewSchema.parse(JSON.parse(JSON.stringify(view)))).toEqual(view);
+					expect(view.flags.length).toBeGreaterThan(0);
+					const order = { high: 0, medium: 1, low: 2 } as const;
+					const ranks = view.flags.map((flag) => order[flag.severity]);
+					expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+					for (const flag of view.flags) expect(flag.reason.length).toBeGreaterThan(10);
+				}
+			});
+
+			it("Dismiss takes a flag off, the same press again is a repeat, and Undo brings it back", async () => {
+				const source = await world.open("gomez");
+				const first = (await source.flagsSnapshot()).flags.at(0);
+				if (first === undefined) throw new Error("no flag to dismiss");
+				const press = requestId();
+				const done = await source.dismissFlag(first.id, press);
+				expect(done).toEqual({ kind: "done", flagId: first.id, repeat: false });
+				expect((await source.flagsSnapshot()).flags.some((flag) => flag.id === first.id)).toBe(false);
+				expect(await source.dismissFlag(first.id, press)).toEqual({
+					kind: "done",
+					flagId: first.id,
+					repeat: true,
+				});
+				const back = await source.undoDismissFlag(first.id, requestId());
+				expect(back).toEqual({ kind: "done", flagId: first.id, repeat: false });
+				expect((await source.flagsSnapshot()).flags.some((flag) => flag.id === first.id)).toBe(true);
+			});
+
+			it("an id nothing raises is an answer, not an error, and writes nothing", async () => {
+				const source = await world.open("morticia");
+				const before = await source.flagsSnapshot();
+				const answer = await source.dismissFlag("flag-big-charge-zzzzzzzzzzz", requestId());
+				expect(answer.kind).toBe("unknown");
+				expect((await source.undoDismissFlag("flag-big-charge-zzzzzzzzzzz", requestId())).kind).toBe(
+					"unknown",
+				);
+				const after = await source.flagsSnapshot();
+				expect(after.flags).toEqual(before.flags);
+				expect(after.dismissedCount).toBe(before.dismissedCount);
+			});
+
+			it("a request id used for another press is a refusal with words", async () => {
+				const source = await world.open("gomez");
+				const first = (await source.flagsSnapshot()).flags.at(0);
+				if (first === undefined) throw new Error("no flag");
+				const press = requestId();
+				await source.dismissFlag(first.id, press);
+				const error: unknown = await source.undoDismissFlag(first.id, press).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(error).toBeInstanceOf(DataSourceError);
+				await source.undoDismissFlag(first.id, requestId());
+			});
+		});
+
 		describe("failures", () => {
 			it("every read and write rejects with a DataSourceError that has words", async () => {
 				const source = await world.failing();
@@ -1523,6 +1583,9 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 						source.addCharge({ amountCents: 100, note: "x", date: "2026-12-03", requestId: requestId() }),
 					saveNote: () => source.saveNote({ entryId: "pay-1", amountCents: -1, text: "x" }),
 					undo: () => source.undo("entry-x", requestId()),
+					flagsSnapshot: () => source.flagsSnapshot(),
+					dismissFlag: () => source.dismissFlag("flag-big-charge-zzzzzzzzzzz", requestId()),
+					undoDismissFlag: () => source.undoDismissFlag("flag-big-charge-zzzzzzzzzzz", requestId()),
 					accountProfile: () => source.accountProfile(),
 					saveAccountProfile: () => source.saveAccountProfile({ field: "avatar", avatar: "initials" }),
 					addAccountCard: () => source.addAccountCard("4321", requestId()),

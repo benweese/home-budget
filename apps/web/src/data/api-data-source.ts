@@ -20,6 +20,8 @@ import {
 	aliasApplyPreviewResultSchema,
 	aliasMergePreviewResultSchema,
 	aliasNamesSchema,
+	flagsViewSchema,
+	flagWriteAnswerSchema,
 	aliasMergeResultSchema,
 	aliasRemoveResultSchema,
 	aliasSaveResultSchema,
@@ -99,6 +101,7 @@ import type {
 	FundCorrectionUndoBody,
 	FundCorrectionUndoResult,
 	FundMoneyBody,
+	FlagWriteAnswer,
 	FundMoneyResult,
 	MovementRemoveResult,
 	MovementSaveBody,
@@ -119,6 +122,7 @@ import type {
 import { AVATAR_KEYS } from "@home-budget/core";
 import type {
 	BobAnswer,
+	FlagsView,
 	BulkFixAnswer,
 	BulkUndoAnswer,
 	LedgerSearchAnswer,
@@ -838,6 +842,20 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					await sendJson(`${base}/api/recurring/${encodeURIComponent(id)}/remove`, { requestId, basis }),
 					recurringRemoveResultSchema,
 				),
+			),
+
+		// Warning flags: what is raised, and the household's dismiss and undo of one (the answers are checked by core's wire schemas).
+		flagsSnapshot: (): Promise<FlagsView> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/flags`), flagsViewSchema)),
+
+		dismissFlag: (flagId: string, requestId: string): Promise<FlagWriteAnswer> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/flags/dismiss`, { flagId, requestId }), flagWriteAnswerSchema),
+			),
+
+		undoDismissFlag: (flagId: string, requestId: string): Promise<FlagWriteAnswer> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/flags/undo`, { flagId, requestId }), flagWriteAnswerSchema),
 			),
 
 		// Bob: the suggested questions and one question. The browser only asks the Worker; no model is ever called from here.

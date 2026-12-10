@@ -24,6 +24,10 @@ async function open(options: MockOptions = { as: "admin" }) {
 	const root = mount(<DashboardPage source={source} />);
 	if (options.scenario !== "loading" && options.scenario !== "error") {
 		await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();
+		// The Flags card reads on its own: wait until it has what it will show, so every test sees the settled page.
+		await vi.waitFor(() => {
+			expect(root.querySelector(".dash-flags")?.textContent ?? "").not.toContain("Checking for flags");
+		});
 	}
 	return { root, source };
 }
@@ -103,12 +107,15 @@ test("desktop width: the dashboard shows the envelope cards at once, with no tog
 test("headings go h1, then h2s in the layout's order; no level is skipped (phone: no Owed to family)", async () => {
 	await page.viewport(390, 844);
 	const { root } = await open();
+	// The flags' own titles are h3s under the Flags card (checked in FlagsCard.test.tsx).
 	const levels = [...root.querySelectorAll("h1, h2, h3, h4")]
 		.filter(visible)
+		.filter((h) => !h.classList.contains("flag-title"))
 		.map((h) => `${h.tagName} ${h.textContent}`);
 	expect(levels).toEqual([
 		"H1 Dashboard",
 		"H2 You're okay",
+		"H2 Flags",
 		"H2 At a glance",
 		"H2 Savings",
 		"H2 Checking balance, next 90 days",
@@ -132,12 +139,13 @@ test("one h1 and a labelled region for every card; no empty landmark or heading"
 	for (const h of root.querySelectorAll("h1, h2")) expect(h.textContent.trim()).not.toBe("");
 });
 
-test("only the big cards are named regions (At a glance, chart, envelopes, Add a charge); the small ones are plain sections", async () => {
+test("only the big cards are named regions (Flags, At a glance, chart, envelopes, Add a charge); the small ones are plain sections", async () => {
 	const { root } = await open();
 	const names = [
 		...root.querySelectorAll("section[aria-labelledby], section[aria-label], [role='region']"),
 	].map((el) => document.getElementById(el.getAttribute("aria-labelledby") ?? "")?.textContent);
 	expect(names).toEqual([
+		"Flags",
 		"At a glance",
 		"Checking balance, next 90 days",
 		"Envelopes this week",
@@ -408,10 +416,10 @@ test("admin: the Reconcile link is a real link to /reconcile and keeps the query
 // ---------------------------------------------------------------------------------------------------------------
 // The reserved spots
 
-test("the reserved flags and Ask Bob spots are hidden, empty, unnamed, unfocusable and not announced", async () => {
+test("the reserved Ask Bob spot is hidden, empty, unnamed, unfocusable and not announced", async () => {
 	const { root } = await open();
 	const spots = [...root.querySelectorAll("[data-reserved]")];
-	expect(spots.map((s) => s.getAttribute("data-reserved"))).toEqual(["flags", "ask-bob"]);
+	expect(spots.map((s) => s.getAttribute("data-reserved"))).toEqual(["ask-bob"]);
 	for (const spot of spots) {
 		expect(spot.hasAttribute("hidden")).toBe(true);
 		expect(spot.children.length).toBe(0);
@@ -423,7 +431,7 @@ test("the reserved flags and Ask Bob spots are hidden, empty, unnamed, unfocusab
 		html(spot).focus();
 		expect(document.activeElement).not.toBe(spot);
 	}
-	// The Member has no flags spot: only Ask Bob's.
+	// The Member has the same one.
 	root.remove();
 	const member = await open({});
 	expect(
@@ -1194,7 +1202,7 @@ test("the keyboard reaches every control in reading order, and nothing hidden", 
 	await open();
 	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 	const stops: string[] = [];
-	for (let i = 0; i < 15; i++) {
+	for (let i = 0; i < 25; i++) {
 		await userEvent.tab();
 		const el = document.activeElement;
 		if (el === null || el === document.body) break;
@@ -1205,9 +1213,11 @@ test("the keyboard reaches every control in reading order, and nothing hidden", 
 		// A native date field has a stop for each of month, day and year: one entry for the field.
 		if (stops.at(-1) !== label.trim()) stops.push(label.trim());
 	}
-	expect(stops.slice(0, 10)).toEqual([
+	// Every flag has its own Dismiss: one stop here, so each is counted once.
+	expect(stops.slice(0, 11)).toEqual([
 		"Edit dashboard",
 		"Reconcile",
+		"Dismiss",
 		"Show the numbers",
 		"Envelopes this week",
 		"Amount",
