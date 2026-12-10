@@ -106,18 +106,18 @@ test("a pick that would make the note too long is refused in words, the box stay
 	await expect.element(box("Bill")).not.toBeChecked();
 	expect(noteValue()).toBe(long);
 	// The words are in a status that was in the page before it had any, and go away with the next press that works.
-	expect(group().element().querySelector("[role=status]")?.textContent).toContain("There isn't room");
+	expect(group().element().querySelector("[aria-live=polite]")?.textContent).toContain("There isn't room");
 	await note().fill("short");
 	await expect.element(page.getByText(/^There isn't room/)).not.toBeInTheDocument();
 	await box("Gift").click();
 	expect(noteValue()).toBe("short #gift");
-	expect(group().element().querySelector("[role=status]")?.textContent).toBe("");
+	expect(group().element().querySelector("[aria-live=polite]")?.textContent).toBe("");
 });
 
 test("the status line is in the page before it has words, with no height, so what it says is announced", async () => {
 	await open();
 	await openAdd();
-	const line = group().element().querySelector<HTMLElement>("[role=status]");
+	const line = group().element().querySelector<HTMLElement>("[aria-live=polite]");
 	expect(line).not.toBeNull();
 	expect(line?.textContent).toBe("");
 	expect(getComputedStyle(line ?? document.body).display).not.toBe("none");
