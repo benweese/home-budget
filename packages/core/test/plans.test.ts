@@ -9,6 +9,8 @@ import {
 	fitOf,
 	futureSlots,
 	headroomOver,
+	householdPlanning,
+	noHeadroomPlanning,
 	parseIsoDate,
 	payGapDays,
 	paydaysBetween,
@@ -20,7 +22,6 @@ import {
 	type Forecast,
 	type ForecastInput,
 	type ForecastRecurring,
-	type IsoDate,
 	type Plan,
 	type PlanningFacts,
 } from "../src/index.ts";
@@ -49,7 +50,10 @@ const BILLS: ForecastRecurring = {
 	schedule: { unit: "month", every: 1, day: 20, start: d("2026-01-01"), shift: "after" },
 };
 
-const forecastOf = (openingCents: number, recurring = [PAY, RENT, BILLS]): { input: ForecastInput; forecast: Forecast } => {
+const forecastOf = (
+	openingCents: number,
+	recurring = [PAY, RENT, BILLS],
+): { input: ForecastInput; forecast: Forecast } => {
 	const input: ForecastInput = {
 		today: TODAY,
 		openingCents,
@@ -63,7 +67,11 @@ const forecastOf = (openingCents: number, recurring = [PAY, RENT, BILLS]): { inp
 };
 
 /** Planning facts with chosen headroom, over the real payday list. */
-const planning = (paycheckCents: number, weekCents = Math.floor(paycheckCents / 2), from = d("2026-11-01")): PlanningFacts => ({
+const planning = (
+	paycheckCents: number,
+	weekCents = Math.floor(paycheckCents / 2),
+	from = d("2026-11-01"),
+): PlanningFacts => ({
 	cushionCents: 50_000,
 	paydays: paydaysBetween([PAY], from, d("2029-01-01")),
 	from,
@@ -160,7 +168,13 @@ describe("MR-201: the headroom from the forecast", () => {
 
 	it("is 0 when a day is already under the cushion, and when no slot falls in the forecast", () => {
 		const { forecast } = forecastOf(0);
-		expect(headroomOver(forecast, 10_000_000, forecast.days.filter((x) => x.flags.payday).map((x) => x.date))).toBe(0);
+		expect(
+			headroomOver(
+				forecast,
+				10_000_000,
+				forecast.days.filter((x) => x.flags.payday).map((x) => x.date),
+			),
+		).toBe(0);
 		expect(headroomOver(forecast, 50_000, [])).toBe(0);
 	});
 
@@ -193,26 +207,77 @@ describe("MR-201: the headroom from the forecast", () => {
 
 	it("planningFacts reads both kinds from the forecast and lists the paydays from the earliest start", () => {
 		const { input, forecast } = forecastOf(900_000);
-		const facts = planningFacts({ forecast, cushionCents: 50_000, recurring: input.recurring, from: d("2026-12-01") });
+		const facts = planningFacts({
+			forecast,
+			cushionCents: 50_000,
+			recurring: input.recurring,
+			from: d("2026-12-01"),
+		});
 		expect(facts.from).toBe(d("2026-12-01"));
 		expect(facts.paydays.at(0)).toBe(d("2026-12-04"));
 		expect(facts.headroom.paycheckCents).toBeGreaterThan(0);
 		expect(facts.headroom.weekCents).toBeGreaterThan(0);
 		expect(facts.hiddenCommitted).toEqual({ paycheckCents: 0, weekCents: 0 });
 		// A start after today is read from today.
-		expect(planningFacts({ forecast, cushionCents: 50_000, recurring: input.recurring, from: d("2027-01-01") }).from).toBe(TODAY);
-		const hidden = { paycheckCents: 5_000, weekCents: 2_500 };
-		expect(planningFacts({ forecast, cushionCents: 50_000, recurring: input.recurring, from: TODAY, hiddenCommitted: hidden }).hiddenCommitted).toEqual(hidden);
+		expect(
+			planningFacts({ forecast, cushionCents: 50_000, recurring: input.recurring, from: d("2027-01-01") })
+				.from,
+		).toBe(TODAY);
+		// Other people's private plans take their planned amounts, in both units; a closed or saved-up one takes none.
+		const hiddenPlans = [
+			plan({ id: "h1", planCents: 5_000, private: true }),
+			plan({ id: "h2", planCents: 2_000, period: "week", private: true }),
+			plan({ id: "h3", planCents: 9_000, private: true, closedOn: d("2026-12-05") }),
+		];
+		const withHidden = planningFacts({
+			forecast,
+			cushionCents: 50_000,
+			recurring: input.recurring,
+			from: TODAY,
+			hiddenPlans,
+		});
+		expect(withHidden.hiddenCommitted).toEqual({ paycheckCents: 5_000 + 4_000, weekCents: 2_500 + 2_000 });
+	});
+
+	it("householdPlanning builds the forecast; noHeadroomPlanning keeps the paydays and frees nothing", () => {
+		const { input } = forecastOf(900_000);
+		const facts = householdPlanning({
+			forecastInput: input,
+			cushionCents: 50_000,
+			recurring: input.recurring,
+			from: TODAY,
+		});
+		expect(facts.headroom.paycheckCents).toBeGreaterThan(0);
+		const none = noHeadroomPlanning({
+			today: TODAY,
+			cushionCents: 50_000,
+			recurring: input.recurring,
+			from: TODAY,
+		});
+		expect(none.headroom).toEqual({ paycheckCents: 0, weekCents: 0 });
+		expect(none.paydays).toEqual(facts.paydays);
 	});
 });
 
 describe("commitments and what is free", () => {
 	const facts = planning(70_000);
 	it("a paycheck plan takes its amount each paycheck and the week equivalent, rounded up; a week plan the other way", () => {
-		expect(commitmentOf(plan({ planCents: 10_000 }), 14)).toEqual({ paycheckCents: 10_000, weekCents: 5_000 });
-		expect(commitmentOf(plan({ planCents: 10_001 }), 14)).toEqual({ paycheckCents: 10_001, weekCents: 5_001 });
-		expect(commitmentOf(plan({ period: "week", planCents: 5_000 }), 14)).toEqual({ paycheckCents: 10_000, weekCents: 5_000 });
-		expect(commitmentOf(plan({ period: "week", planCents: 5_001 }), 14)).toEqual({ paycheckCents: 10_002, weekCents: 5_001 });
+		expect(commitmentOf(plan({ planCents: 10_000 }), 14)).toEqual({
+			paycheckCents: 10_000,
+			weekCents: 5_000,
+		});
+		expect(commitmentOf(plan({ planCents: 10_001 }), 14)).toEqual({
+			paycheckCents: 10_001,
+			weekCents: 5_001,
+		});
+		expect(commitmentOf(plan({ period: "week", planCents: 5_000 }), 14)).toEqual({
+			paycheckCents: 10_000,
+			weekCents: 5_000,
+		});
+		expect(commitmentOf(plan({ period: "week", planCents: 5_001 }), 14)).toEqual({
+			paycheckCents: 10_002,
+			weekCents: 5_001,
+		});
 	});
 
 	it("a closed or fully saved plan takes nothing", () => {
@@ -222,7 +287,10 @@ describe("commitments and what is free", () => {
 	});
 
 	it("sums every plan, the hidden ones' amounts too, and leaves one out by id", () => {
-		const withHidden: PlanningFacts = { ...facts, hiddenCommitted: { paycheckCents: 3_000, weekCents: 1_500 } };
+		const withHidden: PlanningFacts = {
+			...facts,
+			hiddenCommitted: { paycheckCents: 3_000, weekCents: 1_500 },
+		};
 		const plans = [plan({ id: "a", planCents: 10_000 }), plan({ id: "b", planCents: 20_000 })];
 		expect(committedBy(plans, withHidden)).toEqual({ paycheckCents: 33_000, weekCents: 16_500 });
 		expect(committedBy(plans, withHidden, "b")).toEqual({ paycheckCents: 13_000, weekCents: 6_500 });
@@ -248,7 +316,14 @@ describe("commitments and what is free", () => {
 
 describe("MR-202: planSavings goldens", () => {
 	const run = (over: Partial<Parameters<typeof planSavings>[0]> = {}, headroom = 70_000) =>
-		planSavings({ today: TODAY, costCents: 60_000, savedCents: 0, period: "paycheck", planning: planning(headroom), ...over });
+		planSavings({
+			today: TODAY,
+			costCents: 60_000,
+			savedCents: 0,
+			period: "paycheck",
+			planning: planning(headroom),
+			...over,
+		});
 	const shape = (c: ReturnType<typeof planSavings>) =>
 		c.options.map((o) => [o.key, o.amountCents, o.count, o.finishOn, o.fit]);
 
@@ -264,12 +339,18 @@ describe("MR-202: planSavings goldens", () => {
 		]);
 		const [faster, steady] = c.options;
 		expect(faster?.words).toBe("Set aside $600.00 once, on Fri, Dec 18, 2026.");
-		expect(steady?.words).toBe("Set aside $300.00 each paycheck for 2 paychecks. Paid for by Thu, Dec 31, 2026.");
+		expect(steady?.words).toBe(
+			"Set aside $300.00 each paycheck for 2 paychecks. Paid for by Thu, Dec 31, 2026.",
+		);
 		expect(steady?.fitWords).toBe("Fits comfortably. You would still have $400.00 free each paycheck.");
-		expect(faster?.fitWords).toBe("Tight. It takes most of what is free, $100.00 would be left each paycheck.");
+		expect(faster?.fitWords).toBe(
+			"Tight. It takes most of what is free, $100.00 would be left each paycheck.",
+		);
 		expect(steady?.headroomLeftCents).toBe(40_000);
 		// Both units: $300.00 every 14 days is $150.00 a week; two paychecks reach three week starts.
-		expect([steady?.perPaycheckCents, steady?.perWeekCents, steady?.paychecks, steady?.weeks]).toEqual([30_000, 15_000, 2, 3]);
+		expect([steady?.perPaycheckCents, steady?.perWeekCents, steady?.paychecks, steady?.weeks]).toEqual([
+			30_000, 15_000, 2, 3,
+		]);
 		expect(c.words).toBe("$600.00 is left to save. $700.00 is free each paycheck for a new plan.");
 	});
 
@@ -306,7 +387,7 @@ describe("MR-202: planSavings goldens", () => {
 		expect(c.options.at(0)?.fitWords).toBe("Does not fit. Nothing is free each paycheck for a new plan.");
 		expect(c.needMoreCents).toBe(each);
 		expect(c.words).toContain("This does not fit yet.");
-		expect(c.words).toContain(`About ${`$${(each / 100).toFixed(2)}`} more would have to be free each paycheck.`);
+		expect(c.words).toContain(`About $${(each / 100).toFixed(2)} more would have to be free each paycheck.`);
 	});
 
 	it("a little headroom but too much to buy: the long plan, and the gap to close", () => {
@@ -321,7 +402,12 @@ describe("MR-202: planSavings goldens", () => {
 	it("a date that is too soon: nothing comes before it, so the soonest is the next paycheck, all at once", () => {
 		const c = run({ targetDate: d("2026-12-15") });
 		const date = c.options.find((o) => o.key === "date");
-		expect([date?.amountCents, date?.count, date?.finishOn, date?.meetsDate]).toEqual([60_000, 1, d("2026-12-18"), false]);
+		expect([date?.amountCents, date?.count, date?.finishOn, date?.meetsDate]).toEqual([
+			60_000,
+			1,
+			d("2026-12-18"),
+			false,
+		]);
 		expect(c.dateWords).toBe(
 			"No paycheck comes before Tue, Dec 15, 2026. The soonest it can be paid for is Fri, Dec 18, 2026, with all $600.00 set aside at once.",
 		);
@@ -385,24 +471,45 @@ describe("MR-202: planSavings goldens", () => {
 	});
 
 	it("other people's private plans take their amounts without being named", () => {
-		const hidden: PlanningFacts = { ...planning(70_000), hiddenCommitted: { paycheckCents: 20_000, weekCents: 10_000 } };
-		expect(planSavings({ today: TODAY, costCents: 60_000, savedCents: 0, period: "paycheck", planning: hidden }).availableCents).toBe(50_000);
+		const hidden: PlanningFacts = {
+			...planning(70_000),
+			hiddenCommitted: { paycheckCents: 20_000, weekCents: 10_000 },
+		};
+		expect(
+			planSavings({ today: TODAY, costCents: 60_000, savedCents: 0, period: "paycheck", planning: hidden })
+				.availableCents,
+		).toBe(50_000);
 	});
 
 	it("a week plan sets aside on each Tuesday and reads the week headroom", () => {
 		const c = run({ period: "week" }, 70_000);
 		expect(c.availableCents).toBe(35_000);
 		const faster = c.options.at(0);
-		expect([faster?.amountCents, faster?.count, faster?.firstOn, faster?.finishOn]).toEqual([30_000, 2, d("2026-12-15"), d("2026-12-22")]);
+		expect([faster?.amountCents, faster?.count, faster?.firstOn, faster?.finishOn]).toEqual([
+			30_000,
+			2,
+			d("2026-12-15"),
+			d("2026-12-22"),
+		]);
 		expect(faster?.words).toBe("Set aside $300.00 each week for 2 weeks. Paid for by Tue, Dec 22, 2026.");
-		expect([faster?.perWeekCents, faster?.perPaycheckCents, faster?.weeks, faster?.paychecks]).toEqual([30_000, 60_000, 2, 1]);
+		expect([faster?.perWeekCents, faster?.perPaycheckCents, faster?.weeks, faster?.paychecks]).toEqual([
+			30_000, 60_000, 2, 1,
+		]);
 	});
 
 	it("no paycheck known: says to ask the admin", () => {
 		const none: PlanningFacts = { ...planning(70_000), paydays: [] };
-		const c = planSavings({ today: TODAY, costCents: 60_000, savedCents: 0, period: "paycheck", planning: none });
+		const c = planSavings({
+			today: TODAY,
+			costCents: 60_000,
+			savedCents: 0,
+			period: "paycheck",
+			planning: none,
+		});
 		expect(c.state).toBe("no-slots");
-		expect(c.words).toBe("No paycheck is set up yet, so there is nothing to plan around. Ask the admin to add the paychecks.");
+		expect(c.words).toBe(
+			"No paycheck is set up yet, so there is nothing to plan around. Ask the admin to add the paychecks.",
+		);
 	});
 
 	it("refuses an amount that is not whole cents", () => {
@@ -414,7 +521,13 @@ describe("MR-202: planSavings goldens", () => {
 describe("MR-204: reviewPlan", () => {
 	const facts = planning(70_000);
 	const TODAY2 = d("2027-01-02"); // Dec 4, Dec 18 and Dec 31 are due; the next is Jan 15.
-	const deposit = (cents: number, id = "x1") => ({ id, day: d("2026-12-05"), cents, note: "", by: "morticia" });
+	const deposit = (cents: number, id = "x1") => ({
+		id,
+		day: d("2026-12-05"),
+		cents,
+		note: "",
+		by: "morticia",
+	});
 
 	it("on track: what was expected by now is set aside", () => {
 		const r = reviewPlan(plan({ deposits: [deposit(30_000)] }), TODAY2, facts);
@@ -463,14 +576,28 @@ describe("MR-204: reviewPlan", () => {
 		const r = reviewPlan(plan({ openingCents: 20_000, deposits: [deposit(30_000)] }), TODAY2, facts);
 		expect([r.expectedCents, r.status]).toEqual([50_000, "on-track"]);
 		// The cost is the ceiling.
-		expect(reviewPlan(plan({ planCents: 30_000, deposits: [deposit(10_000)] }), TODAY2, facts).expectedCents).toBe(60_000);
+		expect(
+			reviewPlan(plan({ planCents: 30_000, deposits: [deposit(10_000)] }), TODAY2, facts).expectedCents,
+		).toBe(60_000);
 	});
 
 	it("done and closed plans say so and plan nothing", () => {
 		const all = reviewPlan(plan({ deposits: [deposit(60_000)] }), TODAY2, facts);
-		expect([all.status, all.words, all.recalc, all.nextOn]).toEqual(["done", "All saved. Nothing more to set aside.", null, null]);
-		const closed = reviewPlan(plan({ closedOn: d("2026-12-20"), deposits: [deposit(10_000)] }), TODAY2, facts);
-		expect([closed.status, closed.words]).toEqual(["closed", "Closed on Sun, Dec 20, 2026 with $100.00 set aside."]);
+		expect([all.status, all.words, all.recalc, all.nextOn]).toEqual([
+			"done",
+			"All saved. Nothing more to set aside.",
+			null,
+			null,
+		]);
+		const closed = reviewPlan(
+			plan({ closedOn: d("2026-12-20"), deposits: [deposit(10_000)] }),
+			TODAY2,
+			facts,
+		);
+		expect([closed.status, closed.words]).toEqual([
+			"closed",
+			"Closed on Sun, Dec 20, 2026 with $100.00 set aside.",
+		]);
 	});
 
 	it("a plan with a date recomputes toward that date; fit is judged against what the other plans leave", () => {
@@ -496,6 +623,3 @@ describe("MR-204: reviewPlan", () => {
 		expect(plannedFinishOn(plan({ costCents: 100_000_000, planCents: 1 }), facts)).toBeNull();
 	});
 });
-
-const _types: IsoDate | undefined = undefined;
-void _types;

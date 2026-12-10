@@ -13,6 +13,13 @@ import type { Household } from "./load.ts";
 /** What a private envelope's name reads as to everyone but its creator. */
 export const PRIVATE_NAME = "Private";
 
+/** What a private savings plan's envelope reads as to everyone but its maker: the line says what it is, and nothing about it. */
+export const PRIVATE_PLAN_LABEL = "Private plan";
+
+/** The name another person sees for a hidden envelope. */
+export const hiddenNameOf = (envelope: Pick<Envelope, "plan"> | undefined): string =>
+	envelope?.plan === true ? PRIVATE_PLAN_LABEL : PRIVATE_NAME;
+
 /** What a hidden envelope's tag reads as in a note. */
 export const PRIVATE_TAG = "#private";
 

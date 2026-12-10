@@ -25,7 +25,8 @@ import {
 	type PlanPeriod,
 } from "./types.ts";
 
-export type PlanField = "name" | "cost" | "saved" | "date" | "amount" | "period" | "holder" | "private" | "note" | "day";
+export type PlanField =
+	"name" | "cost" | "saved" | "date" | "amount" | "period" | "holder" | "private" | "note" | "day";
 
 /** Everything a plan is made of that a person decides. */
 export interface PlanFields {
@@ -49,7 +50,13 @@ export type PlanProposal =
 	| { readonly kind: "edit"; readonly planId: string; readonly changes: PlanChanges }
 	| { readonly kind: "close"; readonly planId: string }
 	| { readonly kind: "reopen"; readonly planId: string }
-	| { readonly kind: "deposit"; readonly planId: string; readonly cents: number; readonly day: IsoDate; readonly note: string }
+	| {
+			readonly kind: "deposit";
+			readonly planId: string;
+			readonly cents: number;
+			readonly day: IsoDate;
+			readonly note: string;
+	  }
 	| { readonly kind: "undeposit"; readonly planId: string; readonly depositId: string };
 
 /** A change to the stored rows, in the order to make it. */
@@ -78,7 +85,8 @@ export type PlanCheck =
 	  };
 
 export const PLAN_GONE_WORDS = "That plan isn't there any more.";
-export const PRIVATE_SAVINGS_WORDS = "A plan kept in savings can't be private: only a plan kept in checking can.";
+export const PRIVATE_SAVINGS_WORDS =
+	"A plan kept in savings can't be private: only a plan kept in checking can.";
 
 const holderWords = (holder: PlanHolder): string =>
 	holder === "savings"
@@ -109,20 +117,26 @@ export function describeProposal(proposal: PlanProposal, current?: Plan): string
 			const list: string[] = [];
 			if (c.name !== undefined) list.push(`rename it to "${c.name}"`);
 			if (c.costCents !== undefined) list.push(`change what it costs to ${formatMoney(c.costCents)}`);
-			if (c.savedCents !== undefined) list.push(`change what was already saved to ${formatMoney(c.savedCents)}`);
+			if (c.savedCents !== undefined)
+				list.push(`change what was already saved to ${formatMoney(c.savedCents)}`);
 			if (c.targetDate !== undefined) {
 				list.push(c.targetDate === null ? "take off the date" : `want it by ${longDay(c.targetDate)}`);
 			}
 			if (c.planCents !== undefined) {
-				list.push(`set aside ${formatMoney(c.planCents)} each ${unitOf(c.period ?? current?.period ?? "paycheck")}`);
+				list.push(
+					`set aside ${formatMoney(c.planCents)} each ${unitOf(c.period ?? current?.period ?? "paycheck")}`,
+				);
 			} else if (c.period !== undefined) list.push(`set money aside each ${unitOf(c.period)}`);
 			if (c.private !== undefined) {
-				list.push(c.private ? "make it private (the other person sees only the amount set aside)" : "share it with the other person");
+				list.push(
+					c.private
+						? "make it private (the other person sees only the amount set aside)"
+						: "share it with the other person",
+				);
 			}
-			if (c.note !== undefined) list.push(c.note === "" ? "clear the note" : `change the note to "${c.note}"`);
-			return list.length === 0
-				? `Change ${named}: nothing changes.`
-				: `Change ${named}: ${list.join("; ")}.`;
+			if (c.note !== undefined)
+				list.push(c.note === "" ? "clear the note" : `change the note to "${c.note}"`);
+			return list.length === 0 ? `Change ${named}: nothing changes.` : `Change ${named}: ${list.join("; ")}.`;
 		}
 		case "close":
 			return current?.holder === "savings"
@@ -145,7 +159,18 @@ export function describeProposal(proposal: PlanProposal, current?: Plan): string
 // Checking fields
 
 type Errors = Partial<Record<PlanField, string>>;
-const FIELD_ORDER = ["name", "cost", "saved", "date", "amount", "period", "holder", "private", "note", "day"] as const satisfies readonly PlanField[];
+const FIELD_ORDER = [
+	"name",
+	"cost",
+	"saved",
+	"date",
+	"amount",
+	"period",
+	"holder",
+	"private",
+	"note",
+	"day",
+] as const satisfies readonly PlanField[];
 
 function firstOf(errors: Errors): PlanField | undefined {
 	return FIELD_ORDER.find((f) => errors[f] !== undefined);
@@ -156,10 +181,14 @@ export function planFieldProblems(fields: PlanFields, today: IsoDate, savedNow?:
 	const errors: Errors = {};
 	const name = fields.name.trim();
 	if (name === "") errors.name = "Say what you want to buy.";
-	else if (name.length > PLAN_MAX_NAME) errors.name = `Keep the name to ${String(PLAN_MAX_NAME)} characters or fewer.`;
-	if (!Number.isSafeInteger(fields.costCents) || fields.costCents <= 0) errors.cost = "Enter what it costs: more than $0.";
-	else if (fields.costCents > PLAN_MAX_CENTS) errors.cost = `Keep the cost to ${formatMoney(PLAN_MAX_CENTS)} or less.`;
-	const saved = Number.isSafeInteger(fields.savedCents) && fields.savedCents >= 0 ? fields.savedCents : undefined;
+	else if (name.length > PLAN_MAX_NAME)
+		errors.name = `Keep the name to ${String(PLAN_MAX_NAME)} characters or fewer.`;
+	if (!Number.isSafeInteger(fields.costCents) || fields.costCents <= 0)
+		errors.cost = "Enter what it costs: more than $0.";
+	else if (fields.costCents > PLAN_MAX_CENTS)
+		errors.cost = `Keep the cost to ${formatMoney(PLAN_MAX_CENTS)} or less.`;
+	const saved =
+		Number.isSafeInteger(fields.savedCents) && fields.savedCents >= 0 ? fields.savedCents : undefined;
 	if (saved === undefined) errors.saved = "Enter what is already saved, or $0.";
 	else if (errors.cost === undefined && savedNow === undefined && saved >= fields.costCents) {
 		errors.saved = "That is already the whole cost, so there is nothing to plan.";
@@ -171,12 +200,14 @@ export function planFieldProblems(fields: PlanFields, today: IsoDate, savedNow?:
 		}
 	}
 	const left = errors.cost === undefined ? fields.costCents - (savedNow ?? saved ?? 0) : 0;
-	if (!Number.isSafeInteger(fields.planCents) || fields.planCents <= 0) errors.amount = "Enter how much to set aside each time: more than $0.";
+	if (!Number.isSafeInteger(fields.planCents) || fields.planCents <= 0)
+		errors.amount = "Enter how much to set aside each time: more than $0.";
 	else if (left > 0 && fields.planCents > left) {
 		errors.amount = `That is more than what is left to save, ${formatMoney(left)}.`;
 	}
 	if (fields.private && fields.holder === "savings") errors.private = PRIVATE_SAVINGS_WORDS;
-	if (fields.note.length > PLAN_MAX_NOTE) errors.note = `Keep the note to ${String(PLAN_MAX_NOTE)} characters or fewer.`;
+	if (fields.note.length > PLAN_MAX_NOTE)
+		errors.note = `Keep the note to ${String(PLAN_MAX_NOTE)} characters or fewer.`;
 	return errors;
 }
 
@@ -244,7 +275,9 @@ export function applyPlanWrites(plans: readonly Plan[], writes: readonly PlanWri
 		if (write.op === "insert") next = [...next, write.plan];
 		else if (write.op === "update") next = next.map((p) => (p.id === write.plan.id ? write.plan : p));
 		else if (write.op === "deposit") {
-			next = next.map((p) => (p.id === write.planId ? { ...p, deposits: [...p.deposits, write.deposit] } : p));
+			next = next.map((p) =>
+				p.id === write.planId ? { ...p, deposits: [...p.deposits, write.deposit] } : p,
+			);
 		} else {
 			next = next.map((p) =>
 				p.id === write.planId ? { ...p, deposits: p.deposits.filter((d) => d.id !== write.depositId) } : p,
@@ -278,7 +311,8 @@ export function planProposalCheck(
 			if (c.private !== undefined && c.private !== plan.private && plan.ownerId !== viewerId) {
 				return invalid({ private: "Only the person who made a plan changes whether it is private." });
 			}
-			if (plan.closedOn !== null) return invalid({ name: "A closed plan can't be changed. Reopen it first." });
+			if (plan.closedOn !== null)
+				return invalid({ name: "A closed plan can't be changed. Reopen it first." });
 			const merged: PlanFields = {
 				name: c.name ?? plan.name,
 				costCents: c.costCents ?? plan.costCents,
@@ -313,26 +347,57 @@ export function planProposalCheck(
 		}
 		case "close":
 			if (plan.closedOn !== null) return invalid({ name: "That plan is already closed." });
-			return done(plan.id, `Closed the plan "${plan.name}".`, [{ op: "update", plan: { ...plan, closedOn: today } }], plans);
+			return done(
+				plan.id,
+				`Closed the plan "${plan.name}".`,
+				[{ op: "update", plan: { ...plan, closedOn: today } }],
+				plans,
+			);
 		case "reopen":
 			if (plan.closedOn === null) return invalid({ name: "That plan is already open." });
-			return done(plan.id, `Reopened the plan "${plan.name}".`, [{ op: "update", plan: { ...plan, closedOn: null } }], plans);
+			return done(
+				plan.id,
+				`Reopened the plan "${plan.name}".`,
+				[{ op: "update", plan: { ...plan, closedOn: null } }],
+				plans,
+			);
 		case "deposit": {
 			const errors: Errors = {};
 			if (plan.closedOn !== null) errors.amount = "A closed plan can't take more. Reopen it first.";
-			else if (!Number.isSafeInteger(proposal.cents) || proposal.cents <= 0) errors.amount = "Enter an amount more than $0.";
-			else if (proposal.cents > PLAN_MAX_CENTS) errors.amount = `Keep it to ${formatMoney(PLAN_MAX_CENTS)} or less.`;
+			else if (!Number.isSafeInteger(proposal.cents) || proposal.cents <= 0)
+				errors.amount = "Enter an amount more than $0.";
+			else if (proposal.cents > PLAN_MAX_CENTS)
+				errors.amount = `Keep it to ${formatMoney(PLAN_MAX_CENTS)} or less.`;
 			if (!isIsoDate(proposal.day)) errors.day = "Pick a real day.";
-			else if (compareDates(proposal.day, today) > 0) errors.day = "Pick today or an earlier day: money can't be set aside in the future.";
-			else if (compareDates(proposal.day, plan.startedOn) < 0) errors.day = `Pick ${longDay(plan.startedOn)} or later: that is the plan's first day.`;
-			if (proposal.note.length > PLAN_MAX_NOTE) errors.note = `Keep the note to ${String(PLAN_MAX_NOTE)} characters or fewer.`;
+			else if (compareDates(proposal.day, today) > 0)
+				errors.day = "Pick today or an earlier day: money can't be set aside in the future.";
+			else if (compareDates(proposal.day, plan.startedOn) < 0)
+				errors.day = `Pick ${longDay(plan.startedOn)} or later: that is the plan's first day.`;
+			if (proposal.note.length > PLAN_MAX_NOTE)
+				errors.note = `Keep the note to ${String(PLAN_MAX_NOTE)} characters or fewer.`;
 			if (firstOf(errors) !== undefined) return invalid(errors);
-			const deposit: PlanDeposit = { id: ctx.newDepositId, day: proposal.day, cents: proposal.cents, note: proposal.note.trim(), by: viewerId };
-			return done(plan.id, `Set aside ${formatMoney(proposal.cents)} for "${plan.name}".`, [{ op: "deposit", planId: plan.id, deposit }], plans);
+			const deposit: PlanDeposit = {
+				id: ctx.newDepositId,
+				day: proposal.day,
+				cents: proposal.cents,
+				note: proposal.note.trim(),
+				by: viewerId,
+			};
+			return done(
+				plan.id,
+				`Set aside ${formatMoney(proposal.cents)} for "${plan.name}".`,
+				[{ op: "deposit", planId: plan.id, deposit }],
+				plans,
+			);
 		}
 		case "undeposit":
 			if (!plan.deposits.some((d) => d.id === proposal.depositId)) return gone;
-			return done(plan.id, `Took back that amount for "${plan.name}".`, [{ op: "undeposit", planId: plan.id, depositId: proposal.depositId }], plans);
+			return done(
+				plan.id,
+				`Took back that amount for "${plan.name}".`,
+				[{ op: "undeposit", planId: plan.id, depositId: proposal.depositId }],
+				plans,
+			);
 	}
 }
 
@@ -366,7 +431,11 @@ export const blankPlanForm = (): PlanFormInput => ({
 
 export type PlanFormCheck =
 	| { readonly ok: true; readonly fields: PlanFields }
-	| { readonly ok: false; readonly errors: Readonly<Partial<Record<PlanField, string>>>; readonly first: PlanField };
+	| {
+			readonly ok: false;
+			readonly errors: Readonly<Partial<Record<PlanField, string>>>;
+			readonly first: PlanField;
+	  };
 
 /**
  * Reads what was typed into the fields (the amount each time is optional here: a Check with no amount asks for the options). A day

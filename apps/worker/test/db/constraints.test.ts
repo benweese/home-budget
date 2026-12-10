@@ -303,7 +303,8 @@ describe("no delete path", () => {
 	});
 
 	test("the seed covers every table that has the guard", () => {
-		expect(protectedTables).toHaveLength(t.TABLES.length - 3);
+		// The three working tables, and plan_deposits: the Addams seed holds no savings plan (its guards are tested in plans.test.ts).
+		expect(protectedTables).toHaveLength(t.TABLES.length - 4);
 		expect(t.TABLES.map((x) => getTableName(x))).toEqual(expect.arrayContaining(protectedTables));
 	});
 

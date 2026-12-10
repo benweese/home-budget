@@ -37,7 +37,7 @@ import { addedFactsOf } from "./added.ts";
 import type { Clock, Viewer } from "./env.ts";
 import type { Household } from "./load.ts";
 import { familyLoanMovesOf, forecastInput } from "./model.ts";
-import { PRIVATE_NAME, privacyFor, type Privacy } from "./privacy.ts";
+import { hiddenNameOf, privacyFor, type Privacy } from "./privacy.ts";
 import type { JobHealthRecord } from "./reconcile-data.ts";
 
 export interface SnapshotInput {
@@ -124,7 +124,7 @@ const peopleOf = (household: Household): PartnerPerson[] =>
 /** Another person's private envelope as the viewer may know it: an opaque id and the name `Private`. */
 const masked = (envelope: Envelope, privacy: Privacy): Envelope =>
 	privacy.hides(envelope.id)
-		? { ...envelope, id: privacy.id(envelope.id), name: PRIVATE_NAME, tag: privacy.id(envelope.id) }
+		? { ...envelope, id: privacy.id(envelope.id), name: hiddenNameOf(envelope), tag: privacy.id(envelope.id) }
 		: envelope;
 
 /** Nothing hidden: only for deciding what to store (a note that holds another person's private tag), never for an answer. */

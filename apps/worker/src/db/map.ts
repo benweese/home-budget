@@ -200,6 +200,8 @@ export function envelopeFromRows(
 		createdBy: row.createdBy,
 		builtIn: row.builtIn,
 		...(row.closedOn === null ? {} : { closedOn: date(row.closedOn) }),
+		// Holds a savings plan (MR-200): the plan closes it, never "nothing left".
+		...(row.goalTargetCents === null ? {} : { plan: true as const }),
 	};
 	if (row.cadence === "weekly") {
 		const own = amounts

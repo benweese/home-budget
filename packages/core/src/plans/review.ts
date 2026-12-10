@@ -19,7 +19,12 @@ export type PlanStatus = "waiting" | "on-track" | "ahead" | "behind" | "done" | 
 export interface PlanRecalc {
 	readonly remainingCents: number;
 	/** Keep the finish day: set aside this much each period from now (0 when it is all saved). */
-	readonly keepFinish: { readonly amountCents: number; readonly count: number; readonly fit: PlanFit; readonly fitWords: string } | null;
+	readonly keepFinish: {
+		readonly amountCents: number;
+		readonly count: number;
+		readonly fit: PlanFit;
+		readonly fitWords: string;
+	} | null;
 	/** Keep the planned amount: the day it is then paid for (null when that is past what the next two years hold). */
 	readonly keepAmount: { readonly finishOn: IsoDate; readonly count: number } | null;
 }
@@ -99,10 +104,16 @@ export function reviewPlan(
 	if (finish !== null) {
 		const amount = ceilDiv(remaining, Math.max(1, toGo.length));
 		const fit = fitOf(amount, available);
-		keepFinish = { amountCents: amount, count: Math.max(1, toGo.length), fit, fitWords: fitWords(fit, amount, available, plan.period) };
+		keepFinish = {
+			amountCents: amount,
+			count: Math.max(1, toGo.length),
+			fit,
+			fitWords: fitWords(fit, amount, available, plan.period),
+		};
 	}
 	const keepSlot = upcoming.at(ceilDiv(remaining, plan.planCents) - 1);
-	const keepAmount = keepSlot === undefined ? null : { finishOn: keepSlot, count: ceilDiv(remaining, plan.planCents) };
+	const keepAmount =
+		keepSlot === undefined ? null : { finishOn: keepSlot, count: ceilDiv(remaining, plan.planCents) };
 	const recalc: PlanRecalc = { remainingCents: remaining, keepFinish, keepAmount };
 	let words: string;
 	if (status === "waiting") {
@@ -119,7 +130,9 @@ export function reviewPlan(
 			);
 		}
 		if (keepAmount !== null) {
-			parts.push(`Or keep ${formatMoney(plan.planCents)} each ${unit} and it is paid for by ${longDay(keepAmount.finishOn)}.`);
+			parts.push(
+				`Or keep ${formatMoney(plan.planCents)} each ${unit} and it is paid for by ${longDay(keepAmount.finishOn)}.`,
+			);
 		}
 		words = [lead, ...parts].join(" ");
 	}

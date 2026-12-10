@@ -29,7 +29,11 @@ import { privacyFor, type Privacy } from "./privacy.ts";
  */
 export function envelopesPrivacy(household: Household, viewer: Viewer): Privacy {
 	const base = privacyFor(household, viewer);
-	return viewer.role === "admin" ? { ...base, hides: () => false, id: (id) => id } : base;
+	if (viewer.role !== "admin") return base;
+	// A private savings plan is stronger than a private envelope (MR-200): even the Admin sees only its amount, never its name or tag.
+	const plans = new Set(household.everyEnvelope.filter((e) => e.plan === true).map((e) => e.id));
+	const hides = (id: string): boolean => plans.has(id) && base.hides(id);
+	return { ...base, hides, id: (id) => (hides(id) ? base.id(id) : id) };
 }
 
 /** Each envelope's version: how many lines its history holds. A save made from an older count is stale. */
@@ -49,38 +53,41 @@ export function envelopeFactsOf(
 	clock: Clock,
 ): EnvelopeFacts[] {
 	const moves = household.moves.map((m) => m.move);
-	return household.envelopes.map((e): EnvelopeFacts => {
-		const cadence = e.cadence;
-		const at = cadence.kind === "custom" ? cadence.start : clock.today;
-		const summary = envelopeSummary(e, at, clock.today, household.entries, moves, household.envelopes);
-		return {
-			id: e.id,
-			name: e.name,
-			tag: e.tag,
-			kind: e.kind,
-			cadence: cadence.kind,
-			...(cadence.kind === "custom" ? { start: cadence.start, end: cadence.end } : {}),
-			amountCents: summary?.budget ?? null,
-			spentCents: summary?.spent ?? 0,
-			leftCents: summary?.left ?? null,
-			// A fund's parts: what it started with (the form's Total), what came out of it, what was paid back. Core worked them out.
-			...(summary?.fund === undefined || cadence.kind !== "custom"
-				? {}
-				: {
-						fund: {
-							startCents: summary.fund.start,
-							spentCents: summary.fund.spent,
-							returnedCents: summary.fund.returned,
-							paidBackCents: summary.fund.paidBack,
-						},
-					}),
-			...(e.closedOn === undefined ? {} : { closedOn: e.closedOn }),
-			private: e.private,
-			createdBy: e.createdBy,
-			builtIn: e.builtIn,
-			version: versions.get(e.id) ?? 0,
-		};
-	});
+	// A savings plan's envelope is changed on the Savings plans page, never here (its amount is what is set aside).
+	return household.envelopes
+		.filter((e) => e.plan !== true)
+		.map((e): EnvelopeFacts => {
+			const cadence = e.cadence;
+			const at = cadence.kind === "custom" ? cadence.start : clock.today;
+			const summary = envelopeSummary(e, at, clock.today, household.entries, moves, household.envelopes);
+			return {
+				id: e.id,
+				name: e.name,
+				tag: e.tag,
+				kind: e.kind,
+				cadence: cadence.kind,
+				...(cadence.kind === "custom" ? { start: cadence.start, end: cadence.end } : {}),
+				amountCents: summary?.budget ?? null,
+				spentCents: summary?.spent ?? 0,
+				leftCents: summary?.left ?? null,
+				// A fund's parts: what it started with (the form's Total), what came out of it, what was paid back. Core worked them out.
+				...(summary?.fund === undefined || cadence.kind !== "custom"
+					? {}
+					: {
+							fund: {
+								startCents: summary.fund.start,
+								spentCents: summary.fund.spent,
+								returnedCents: summary.fund.returned,
+								paidBackCents: summary.fund.paidBack,
+							},
+						}),
+				...(e.closedOn === undefined ? {} : { closedOn: e.closedOn }),
+				private: e.private,
+				createdBy: e.createdBy,
+				builtIn: e.builtIn,
+				version: versions.get(e.id) ?? 0,
+			};
+		});
 }
 
 /**

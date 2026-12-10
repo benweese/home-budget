@@ -214,9 +214,44 @@ export const envelopes = sqliteTable(
 			.references(() => people.id),
 		createdAt: text("created_at").notNull(),
 		archivedAt: text("archived_at"),
+		/**
+		 * A savings plan's goal (MR-200, ADR 0029). All null = a plain envelope (today's behaviour). A goal sits on a custom envelope:
+		 * its target is what the item costs, the opening amount what was already saved, the plan amount what is set aside each
+		 * period. `custom_cents` is then what is set aside so far (the opening amount plus every `plan_deposits` row), kept in step by
+		 * the Worker's one write path; the forecast holds it back like any envelope.
+		 */
+		goalTargetCents: integer("goal_target_cents"),
+		goalTargetDate: text("goal_target_date"),
+		goalPlanCents: integer("goal_plan_cents"),
+		goalPeriod: text("goal_period").$type<"paycheck" | "week">(),
+		goalOpeningCents: integer("goal_opening_cents"),
+		goalNote: text("goal_note"),
+		/** 1 = a private plan: hidden from the other person entirely, the admin included (they see only what is set aside). */
+		goalPrivate: bool("goal_private"),
 	},
 	(t) => [
 		check("envelopes_kind", oneOf(t.kind, ENVELOPE_KINDS)),
+		check(
+			"envelopes_goal",
+			sql`${t.goalTargetCents} IS NULL OR (typeof(${t.goalTargetCents}) = 'integer' AND ${t.goalTargetCents} BETWEEN 1 AND 9007199254740991
+				AND ${t.goalPlanCents} IS NOT NULL AND ${t.goalPeriod} IS NOT NULL AND ${t.goalOpeningCents} IS NOT NULL
+				AND ${t.cadence} = 'custom' AND ${t.builtIn} = 0 AND ${t.goalPrivate} IS NOT NULL)`,
+		),
+		check(
+			"envelopes_goal_parts",
+			sql`${t.goalTargetCents} IS NOT NULL OR (${t.goalTargetDate} IS NULL AND ${t.goalPlanCents} IS NULL AND ${t.goalPeriod} IS NULL
+				AND ${t.goalOpeningCents} IS NULL AND ${t.goalNote} IS NULL AND ${t.goalPrivate} IS NULL)`,
+		),
+		check(
+			"envelopes_goal_values",
+			sql`${isoDate(t.goalTargetDate)} AND (${t.goalPlanCents} IS NULL OR (${wholeCents(t.goalPlanCents)} AND ${t.goalPlanCents} > 0))
+				AND (${t.goalOpeningCents} IS NULL OR (${wholeCents(t.goalOpeningCents)} AND ${t.goalOpeningCents} >= 0))
+				AND (${t.goalPeriod} IS NULL OR ${t.goalPeriod} IN ('paycheck', 'week')) AND ${isFlag(t.goalPrivate)}`,
+		),
+		check(
+			"envelopes_goal_private",
+			sql`${t.goalPrivate} IS NULL OR ${t.goalPrivate} = 0 OR (${t.kind} = 'budget' AND ${t.private} = 1)`,
+		),
 		check("envelopes_cadence", oneOf(t.cadence, CADENCE_KINDS)),
 		check(
 			"envelopes_cadence_fields",
@@ -282,6 +317,35 @@ export const envelopeMoves = sqliteTable(
 		check("envelope_moves_created_at", isoTimestamp(t.createdAt)),
 		check("envelope_moves_archived_at", isoTimestamp(t.archivedAt)),
 		index("envelope_moves_period").on(t.periodStart),
+	],
+);
+
+/**
+ * What was set aside for a savings plan, one row per amount (MR-204). The plan's envelope holds the sum (`custom_cents`); a row
+ * taken back is archived, never deleted.
+ */
+export const planDeposits = sqliteTable(
+	"plan_deposits",
+	{
+		id: text("id").primaryKey(),
+		envelopeId: text("envelope_id")
+			.notNull()
+			.references(() => envelopes.id),
+		day: text("day").notNull(),
+		cents: integer("cents").notNull(),
+		note: text("note").notNull().default(""),
+		byPersonId: text("by_person_id")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("plan_deposits_cents", sql`${wholeCents(t.cents)} AND ${t.cents} > 0`),
+		check("plan_deposits_day", sql`${isoDate(t.day)} AND ${t.day} IS NOT NULL`),
+		check("plan_deposits_created_at", isoTimestamp(t.createdAt)),
+		check("plan_deposits_archived_at", isoTimestamp(t.archivedAt)),
+		index("plan_deposits_envelope").on(t.envelopeId),
 	],
 );
 
@@ -740,6 +804,7 @@ export const TABLES = [
 	envelopes,
 	envelopeWeeklyAmounts,
 	envelopeMoves,
+	planDeposits,
 	entries,
 	entryParts,
 	rollState,

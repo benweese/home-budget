@@ -14,13 +14,7 @@
 import { compareDates, type IsoDate } from "../dates.ts";
 import { formatDay, formatMoney } from "../format.ts";
 import { payGapDays, futureSlots, setAsideDays } from "./slots.ts";
-import {
-	PLAN_MAX_DAYS,
-	savedOf,
-	type Plan,
-	type PlanPeriod,
-	type PlanningFacts,
-} from "./types.ts";
+import { PLAN_MAX_DAYS, savedOf, type Plan, type PlanPeriod, type PlanningFacts } from "./types.ts";
 
 /** An option fits comfortably when it takes at most this share of what is free. */
 export const COMFORT_PERCENT = 60;
@@ -83,11 +77,7 @@ export function committedBy(
 }
 
 /** What a new plan may set aside each period: the headroom less what the other plans take (never below 0). */
-export function availableFor(
-	planning: PlanningFacts,
-	committed: Committed,
-	period: PlanPeriod,
-): number {
+export function availableFor(planning: PlanningFacts, committed: Committed, period: PlanPeriod): number {
 	return period === "week"
 		? Math.max(0, planning.headroom.weekCents - committed.weekCents)
 		: Math.max(0, planning.headroom.paycheckCents - committed.paycheckCents);
@@ -100,7 +90,12 @@ export function fitOf(amountCents: number, availableCents: number): PlanFit {
 }
 
 /** The fit in a sentence, with the number that explains it. */
-export function fitWords(fit: PlanFit, amountCents: number, availableCents: number, period: PlanPeriod): string {
+export function fitWords(
+	fit: PlanFit,
+	amountCents: number,
+	availableCents: number,
+	period: PlanPeriod,
+): string {
 	const unit = unitOf(period);
 	if (fit === "none") {
 		return availableCents <= 0
@@ -175,7 +170,8 @@ export interface PlanSavingsInput {
 }
 
 function assertCents(cents: number, what: string): void {
-	if (!Number.isSafeInteger(cents) || cents < 0) throw new RangeError(`${what} must be whole cents: ${String(cents)}`);
+	if (!Number.isSafeInteger(cents) || cents < 0)
+		throw new RangeError(`${what} must be whole cents: ${String(cents)}`);
 }
 
 interface Shape {
@@ -259,7 +255,12 @@ export function planSavings(input: PlanSavingsInput): PlanChoices {
 		availableCents: available,
 	};
 	if (remaining === 0) {
-		return { ...base, state: "done", options: [], words: "It is already saved: there is nothing left to set aside." };
+		return {
+			...base,
+			state: "done",
+			options: [],
+			words: "It is already saved: there is nothing left to set aside.",
+		};
 	}
 	const slots = futureSlots(period, planning, today);
 	const unit = unitOf(period);
@@ -268,7 +269,8 @@ export function planSavings(input: PlanSavingsInput): PlanChoices {
 			...base,
 			state: "no-slots",
 			options: [],
-			words: "No paycheck is set up yet, so there is nothing to plan around. Ask the admin to add the paychecks.",
+			words:
+				"No paycheck is set up yet, so there is nothing to plan around. Ask the admin to add the paychecks.",
 		};
 	}
 	const target = input.targetDate ?? null;

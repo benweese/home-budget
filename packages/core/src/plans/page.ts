@@ -4,7 +4,7 @@
  * rows go out; a person's own plans and the shared ones are the only plans a snapshot holds in full.
  */
 
-import { compareDates, type IsoDate } from "../dates.ts";
+import { compareDates } from "../dates.ts";
 import { formatDay, formatMoney } from "../format.ts";
 import { availableFor, committedBy, longDay } from "./plan.ts";
 import { reviewPlan, type PlanRecalc, type PlanStatus } from "./review.ts";
@@ -146,7 +146,8 @@ function rowOf(plan: Plan, snapshot: PlansSnapshot): PlanRowView {
 export function plansPage(snapshot: PlansSnapshot): PlansPage {
 	const open = snapshot.plans.filter((p) => p.closedOn === null);
 	const closed = snapshot.plans.filter((p) => p.closedOn !== null);
-	const byStart = (a: Plan, b: Plan): number => compareDates(a.startedOn, b.startedOn) || (a.id < b.id ? -1 : 1);
+	const byStart = (a: Plan, b: Plan): number =>
+		compareDates(a.startedOn, b.startedOn) || (a.id < b.id ? -1 : 1);
 	const byClosed = (a: Plan, b: Plan): number =>
 		compareDates(b.closedOn ?? b.startedOn, a.closedOn ?? a.startedOn) || (a.id < b.id ? -1 : 1);
 	const committed = committedBy(snapshot.plans, snapshot.planning);

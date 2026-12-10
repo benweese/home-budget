@@ -9,19 +9,16 @@
 
 import { addDays, compareDates, daysBetween, type IsoDate } from "../dates.ts";
 import type { Forecast, ForecastInput } from "../forecast.ts";
+import { PLAN_MAX_DAYS } from "./types.ts";
 import { scheduledDates } from "../schedule.ts";
 import { envelopeWeek } from "../weeks.ts";
-import { PLAN_MAX_DAYS, type PlanPeriod, type PlanningFacts } from "./types.ts";
+import { type PlanPeriod, type PlanningFacts } from "./types.ts";
 
 /** The days between paychecks when fewer than two are known. */
 export const DEFAULT_PAY_GAP_DAYS = 14;
 
 /** Every payday in `from`–`to`: each recurring item marked as a paycheck, on the day it really lands. Sorted, each day once. */
-export function paydaysBetween(
-	recurring: ForecastInput["recurring"],
-	from: IsoDate,
-	to: IsoDate,
-): IsoDate[] {
+export function paydaysBetween(recurring: ForecastInput["recurring"], from: IsoDate, to: IsoDate): IsoDate[] {
 	const days = new Set<IsoDate>();
 	for (const item of recurring) {
 		if (item.paycheck === undefined) continue;
@@ -89,29 +86,4 @@ export function headroomOver(forecast: Forecast, cushionCents: number, slots: re
 		best = best === undefined ? each : Math.min(best, each);
 	}
 	return best ?? 0;
-}
-
-/** What the server hands every plan check: the paydays, and the headroom for a paycheck plan and for a week plan. */
-export function planningFacts(input: {
-	readonly forecast: Forecast;
-	readonly cushionCents: number;
-	readonly recurring: ForecastInput["recurring"];
-	/** The earliest day a plan's schedule is read from (an open plan's start), or today. */
-	readonly from: IsoDate;
-	readonly hiddenCommitted?: PlanningFacts["hiddenCommitted"];
-}): PlanningFacts {
-	const { forecast, cushionCents } = input;
-	const from = compareDates(input.from, forecast.today) < 0 ? input.from : forecast.today;
-	const paydays = paydaysBetween(input.recurring, from, addDays(forecast.today, PLAN_MAX_DAYS));
-	const inForecast = (d: IsoDate): boolean => compareDates(d, forecast.today) >= 0 && compareDates(d, forecast.last) <= 0;
-	return {
-		cushionCents,
-		paydays,
-		from,
-		headroom: {
-			paycheckCents: headroomOver(forecast, cushionCents, paydays.filter(inForecast)),
-			weekCents: headroomOver(forecast, cushionCents, weekStartsBetween(forecast.today, forecast.last)),
-		},
-		hiddenCommitted: input.hiddenCommitted ?? { paycheckCents: 0, weekCents: 0 },
-	};
 }
