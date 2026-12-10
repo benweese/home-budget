@@ -51,6 +51,7 @@ import type {
 	AccountChangeBody,
 	AccountResult,
 	AliasApplyPreviewBody,
+	AliasNames,
 	AliasApplyPreviewResult,
 	AliasMergeBody,
 	AliasMergePreviewBody,
@@ -404,6 +405,12 @@ export interface DataSource {
 	 * as `gone`. Removing one that is already removed is fine.
 	 */
 	removeAccountCard(id: string): Promise<AccountResult>;
+	/**
+	 * The alias names the Lynx Ledger's "What is it?" field suggests from (both roles). The admin also gets each alias's Match (the
+	 * bank's words); a Member gets names only, and neither gets an alias tied to someone else's private envelope. Core's
+	 * `aliasSuggestions` picks from it.
+	 */
+	aliasNames(): Promise<AliasNames>;
 	/**
 	 * Everything the Aliases page reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): the
 	 * active aliases, what an alias may point at, the money movements, the bank's words and some recent lines. Plain JSON;

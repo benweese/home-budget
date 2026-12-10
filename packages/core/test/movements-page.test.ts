@@ -173,6 +173,32 @@ describe("movementsPage", () => {
 		expect(page.problemText).toBe("1 needs fixing.");
 	});
 
+	describe("an alias with several spellings (MR-200)", () => {
+		const several = [{ match: "Graveside | Crypt Cafe", merchant: "Graveside Grocer" }];
+		const only = (match: string) =>
+			snapshot({ movements: [row("m-9", match, { moneyOut: "savings out" })], aliases: several });
+
+		it("warns on the row when the words equal one spelling, and not when they equal all of them run together", () => {
+			expect(movementsPage(only("crypt cafe")).rows[0]?.problems).toEqual([
+				'An alias ("Graveside | Crypt Cafe", Graveside Grocer) uses the same words, so this money movement wins for every line that fits both',
+			]);
+			expect(movementsPage(only("graveside")).rows[0]?.problems).toHaveLength(1);
+			expect(movementsPage(only("graveside crypt cafe")).rows[0]?.problems).toEqual([]);
+		});
+
+		it("warns in the form for one spelling, and not for all of them joined", () => {
+			const check = (match: string) => {
+				const result = movementFormCheck(only("x"), form({ match, moneyOut: "savings out" }));
+				if (!result.ok) throw new Error("not ok");
+				return result.warnings;
+			};
+			expect(check("Crypt Cafe")).toEqual([
+				'An alias ("Graveside | Crypt Cafe") already uses these words and gives Graveside Grocer. A money movement wins for every line that fits both, so the alias stops getting those lines.',
+			]);
+			expect(check("graveside crypt cafe").filter((w) => w.startsWith("An alias"))).toEqual([]);
+		});
+	});
+
 	it("does not give a line to a row that has problems, or to the wrong direction", () => {
 		const page = movementsPage(
 			snapshot({
