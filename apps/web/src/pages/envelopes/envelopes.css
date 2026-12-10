@@ -99,6 +99,9 @@
 	flex-wrap: wrap;
 	gap: var(--hb-space-2);
 }
+.env-undo {
+	margin-top: var(--hb-space-2);
+}
 
 /* A compact row: the three figures wrap whole, never in the middle ("Spent −$14.55"). */
 .env-figures {

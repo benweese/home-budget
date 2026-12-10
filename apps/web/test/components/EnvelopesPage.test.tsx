@@ -869,6 +869,45 @@ test("a money form with two mistakes puts focus on its summary; a good one recor
 	expect(source.envelopeAudit().at(-1)).toMatch(/^gomez: /);
 });
 
+test("Correct what's left: the button is named from its visible words, the form opens with focus on its heading, a wrong amount names its field, a good one says what changed and Undo puts it back", async () => {
+	const { root, source } = await open();
+	await ready();
+	await edit("Uncle Fester's gift").click();
+	const button = page.getByRole("button", { name: W.correctLabel("Uncle Fester's gift"), exact: true });
+	await expect.element(button).toBeVisible();
+	expect(button.element().textContent.trim()).toBe(W.correct);
+	expect(W.correctLabel("Uncle Fester's gift").startsWith(W.correct)).toBe(true);
+	await button.click();
+	const heading = page.getByRole("heading", { name: W.correctHeading("Uncle Fester's gift") });
+	await expect.element(heading).toBeVisible();
+	await expect.poll(() => document.activeElement).toBe(heading.element());
+	// More than the fund started with: refused on the amount field, nothing written.
+	await field(W.correctAmountLabel).fill("999999");
+	await page.getByRole("button", { name: W.saveCorrection }).click();
+	await expect.element(page.getByText(/The fund started with \$250\.00/)).toBeVisible();
+	expect(source.envelopeAudit()).toEqual([]);
+	await field(W.correctAmountLabel).fill("10.00");
+	await field(W.correctNoteLabel).fill("Mis-typed a move");
+	await page.getByRole("button", { name: W.saveCorrection }).click();
+	await expect.element(page.getByText(W.corrected("Uncle Fester's gift"))).toBeVisible();
+	await expect.element(page.getByText(/The fund now has \$10\.00 left\./)).toBeVisible();
+	expect(document.activeElement).toBe(statusBox(root));
+	expect(root.querySelector("form")).toBeNull();
+	await page.getByRole("button", { name: W.undoCorrectionLabel("Uncle Fester's gift") }).click();
+	await expect.element(page.getByText(W.undone)).toBeVisible();
+	expect(page.getByRole("button", { name: W.undoCorrection }).elements()).toHaveLength(0);
+	expect(source.envelopeAudit().map((line) => line.replace(/^gomez: /, ""))).toEqual([
+		"correct fester",
+		"undo correction fester",
+	]);
+});
+
+test("a member sees no Correct what's left, even on a fund", async () => {
+	await open({}, (s) => s, "member");
+	await ready();
+	expect(page.getByRole("button", { name: W.correct }).elements()).toHaveLength(0);
+});
+
 test("the status box is in the page before it has any words, so what it says is announced", async () => {
 	const { root } = await open();
 	await ready();

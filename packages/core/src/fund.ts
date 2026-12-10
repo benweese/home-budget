@@ -12,7 +12,7 @@
 
 import { compareDates, isIsoDate, type IsoDate } from "./dates.ts";
 import type { FundFigures } from "./envelopes.ts";
-import { formatMoney, parseAmountText } from "./format.ts";
+import { formatMoney, MINUS, parseAmountText } from "./format.ts";
 
 export type { FundFigures } from "./envelopes.ts";
 
@@ -36,12 +36,15 @@ export interface FundTally extends FundFigures {
 	readonly owed: number;
 }
 
-/** The tally of a fund's figures. */
-export const fundTally = (figures: FundFigures): FundTally => ({
-	...figures,
-	tally: figures.start - figures.spent - figures.returned,
-	owed: figures.spent + figures.returned - figures.paidBack,
-});
+/** The tally of a fund's figures. A correction (MR-138) comes off what is left and adds to what is owed, like spending. */
+export const fundTally = (figures: FundFigures): FundTally => {
+	const adjusted = figures.adjusted ?? 0;
+	return {
+		...figures,
+		tally: figures.start - figures.spent - figures.returned - adjusted,
+		owed: figures.spent + figures.returned + adjusted - figures.paidBack,
+	};
+};
 
 /** What savings owes checking, in words: "Owed to checking: $150.00.", "Checking is $50.00 ahead." or "Nothing owed to checking." */
 export function fundOwedWords(figures: FundFigures): string {
@@ -70,8 +73,14 @@ export function fundSettlement(
 export function fundSentence(figures: FundFigures): string {
 	const { tally } = fundTally(figures);
 	const left = tally < 0 ? `${formatMoney(-tally)} over` : `${formatMoney(tally)} left`;
-	return `${formatMoney(figures.start)} to start, ${formatMoney(figures.spent)} spent, ${formatMoney(figures.returned)} given back: ${left}. ${fundOwedWords(figures)}`;
+	const corrected =
+		figures.adjusted === undefined ? "" : `, ${fundCorrectionAmount(figures.adjusted)} by corrections`;
+	return `${formatMoney(figures.start)} to start, ${formatMoney(figures.spent)} spent, ${formatMoney(figures.returned)} given back${corrected}: ${left}. ${fundOwedWords(figures)}`;
 }
+
+/** A correction's amount as money: taken off what is left reads "−$50.00" (money out), put back reads "$50.00". */
+export const fundCorrectionAmount = (cents: number): string =>
+	cents > 0 ? `${MINUS}${formatMoney(cents)}` : formatMoney(-cents);
 
 // ---------------------------------------------------------------------------------------------------------------
 // The two forms: put money in, give money back
@@ -178,3 +187,127 @@ export function fundEntryNote(request: Pick<FundMoneyRequest, "kind" | "note">, 
 /** What the entry's amount is: a deposit comes in (positive), a check back goes out (negative). */
 export const fundEntryAmount = (request: Pick<FundMoneyRequest, "kind" | "cents">): number =>
 	request.kind === "deposit" ? request.cents : -request.cents;
+
+// ---------------------------------------------------------------------------------------------------------------
+// The correction form: type what the fund should have left (MR-138)
+// ---------------------------------------------------------------------------------------------------------------
+
+export type FundCorrectionField = "left" | "day" | "note";
+
+/** What is typed: what the fund should have left, the day the correction counts from ("" = none yet), and an optional note. */
+export interface FundCorrectionInput {
+	readonly leftText: string;
+	readonly day: string;
+	readonly note: string;
+}
+
+/** What the check knows besides the form. */
+export interface FundCorrectionFacts {
+	readonly today: IsoDate;
+	/** The fund's first day: a correction dated before it would not count, so it is refused. */
+	readonly start: IsoDate;
+	/** What the fund started with: it can't be corrected to have more left than that (change its starting amount instead). */
+	readonly startCents: number;
+	/** What the fund shows as left now (negative when it is over). */
+	readonly leftCents: number;
+}
+
+/** The write: what Left should be, and the difference that makes it so. */
+export interface FundCorrectionRequest {
+	/** What the fund should have left, in cents (negative when it is over). */
+	readonly leftCents: number;
+	/** What is taken off what is left: positive when Left goes down, negative when it goes up. Never 0. */
+	readonly deltaCents: number;
+	readonly day: IsoDate;
+	/** What is typed, trimmed ("" when nothing). */
+	readonly note: string;
+}
+
+export type FundCorrectionCheck =
+	| { readonly ok: true; readonly request: FundCorrectionRequest }
+	| {
+			readonly ok: false;
+			readonly errors: Readonly<Partial<Record<FundCorrectionField, string>>>;
+			/** The first field to fix, in the order the form shows them. */
+			readonly first: FundCorrectionField;
+	  };
+
+const CORRECTION_ORDER = ["left", "day", "note"] as const satisfies readonly FundCorrectionField[];
+
+/** The longest a corrected "left" may be, either way, in cents (the same ceiling as an envelope's total). */
+export const FUND_CORRECTION_MAX_CENTS = FUND_MAX_CENTS;
+
+/** A fund's left as the form's own text ("700.00", "-35.00"): what the field starts with. */
+export const fundLeftText = (cents: number): string => {
+	const whole = String(Math.trunc(Math.abs(cents) / 100));
+	const fraction = String(Math.abs(cents) % 100).padStart(2, "0");
+	return `${cents < 0 ? "-" : ""}${whole}.${fraction}`;
+};
+
+/** Blank starting values: what the fund shows now, today, no note. */
+export const blankFundCorrectionForm = (today: IsoDate, leftCents: number): FundCorrectionInput => ({
+	leftText: fundLeftText(leftCents),
+	day: today,
+	note: "",
+});
+
+/** What "left" reads as, in words: "$700.00 left" or "$35.00 over". */
+export const fundLeftWords = (cents: number): string =>
+	cents < 0 ? `${formatMoney(-cents)} over` : `${formatMoney(cents)} left`;
+
+/**
+ * Checks a correction before anything is sent. The amount is what the fund should have LEFT, in dollars and cents ("700", "$700.00",
+ * "-35.00" when it should be over): more than the fund started with is refused (that is its starting amount's to change), and so is
+ * what it already shows (nothing would change). The day is a real day from the fund's first day up to today. Each mistake is on its
+ * own field.
+ */
+export function fundCorrectionCheck(
+	facts: FundCorrectionFacts,
+	input: FundCorrectionInput,
+): FundCorrectionCheck {
+	const errors: Partial<Record<FundCorrectionField, string>> = {};
+	const typed = input.leftText.trim();
+	const negative = typed.startsWith("-") || typed.startsWith(MINUS);
+	const amount = parseAmountText(negative ? typed.slice(1) : typed);
+	let leftCents = 0;
+	if ("problem" in amount) errors.left = amount.problem;
+	else if (amount.cents > FUND_CORRECTION_MAX_CENTS) {
+		errors.left = `Keep it to ${formatMoney(FUND_CORRECTION_MAX_CENTS)} or less.`;
+	} else {
+		leftCents = negative ? -amount.cents : amount.cents;
+		if (leftCents > facts.startCents) {
+			errors.left = `The fund started with ${formatMoney(facts.startCents)}, so it can't have more than that left. Change its starting amount instead.`;
+		} else if (leftCents === facts.leftCents) {
+			errors.left = `It already shows ${fundLeftWords(facts.leftCents)}. Type what it should be.`;
+		}
+	}
+
+	const day = isIsoDate(input.day) ? input.day : undefined;
+	if (day === undefined) errors.day = input.day === "" ? "Pick a day." : "Pick a real day.";
+	else if (compareDates(day, facts.start) < 0) {
+		errors.day = `Pick ${dayWords(facts.start)} or later: that is the fund's first day.`;
+	} else if (compareDates(day, facts.today) > 0) errors.day = "Pick today or an earlier day.";
+
+	const note = input.note.trim();
+	if (note.length > FUND_MAX_NOTE)
+		errors.note = `Keep the note to ${String(FUND_MAX_NOTE)} characters or fewer.`;
+
+	const first = CORRECTION_ORDER.find((field) => Object.keys(errors).includes(field));
+	if (first !== undefined) return { ok: false, errors, first };
+	if (day === undefined) throw new RangeError("a checked form lost its day");
+	return { ok: true, request: { leftCents, deltaCents: facts.leftCents - leftCents, day, note } };
+}
+
+/** What a saved correction says it did: "The fund now has $650.00 left. Owed to checking went up by $50.00." */
+export function fundCorrectionDone(request: FundCorrectionRequest): string {
+	const owed = request.deltaCents > 0 ? "went up" : "went down";
+	const now =
+		request.leftCents < 0
+			? `The fund is now ${formatMoney(-request.leftCents)} over.`
+			: `The fund now has ${formatMoney(request.leftCents)} left.`;
+	return `${now} Owed to checking ${owed} by ${formatMoney(Math.abs(request.deltaCents))}.`;
+}
+
+/** The name a correction goes by in a fund's history: "Correction" or "Correction: <note>". */
+export const fundCorrectionName = (note: string): string =>
+	note === "" ? "Correction" : `Correction: ${note}`;

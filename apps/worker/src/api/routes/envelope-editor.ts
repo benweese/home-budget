@@ -14,7 +14,10 @@ import {
 	envelopeFormCheck,
 	envelopeSummary,
 	fundEntryAmount,
+	fundCorrectionCheck,
+	fundCorrectionDone,
 	fundEntryNote,
+	fundLeftText,
 	fundMoneyCheck,
 	isArchived,
 	isEnvelopeLocked,
@@ -27,16 +30,26 @@ import {
 	ENVELOPE_ARCHIVED_WORDS,
 	ENVELOPE_GONE_WORDS,
 	ENVELOPE_STALE_WORDS,
+	FUND_CORRECTION_GONE_WORDS,
+	FUND_CORRECTION_ONLY_WORDS,
 	FUND_ONLY_WORDS,
 	envelopeChangeBodySchema,
 	envelopeChangeResultSchema,
 	envelopeSaveBodySchema,
 	envelopeSaveResultSchema,
 	envelopesSnapshotSchema,
+	fundCorrectionBodySchema,
+	fundCorrectionResultSchema,
+	fundCorrectionUndoBodySchema,
+	fundCorrectionUndoResultSchema,
 	fundMoneyBodySchema,
 	fundMoneyResultSchema,
 	type EnvelopeChangeResult,
 	type EnvelopeSaveResult,
+	type FundCorrectionBody,
+	type FundCorrectionResult,
+	type FundCorrectionUndoBody,
+	type FundCorrectionUndoResult,
 	type FundMoneyBody,
 	type FundMoneyResult,
 } from "@home-budget/core/wire";
@@ -61,9 +74,17 @@ import {
 	updateChange,
 	type EnvelopeFields,
 } from "../envelope-writes.ts";
-import { fundEntryIdFor, persistFundMoney } from "../fund-writes.ts";
+import {
+	countFundCorrections,
+	fundCorrectionIdFor,
+	fundEntryIdFor,
+	persistFundCorrection,
+	persistFundCorrectionUndo,
+	persistFundMoney,
+	replayFundCorrectionUndo,
+} from "../fund-writes.ts";
 import { loadHousehold, type Household } from "../load.ts";
-import { emptyQuery, idParam, validate } from "../schemas.ts";
+import { emptyQuery, fundCorrectionParam, idParam, validate } from "../schemas.ts";
 import { replayOf } from "../writes.ts";
 import { smallBody } from "./pages.ts";
 
@@ -286,7 +307,158 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 			const { id } = c.req.valid("param");
 			return c.json(await fundMoney(c.get("db"), c.get("clock"), c.get("viewer"), id, c.req.valid("json")));
 		},
+	)
+
+	// Correct what a fund has left: a dated line of its own, never a rewrite of the old ones (MR-138).
+	.post(
+		"/envelope-editor/:id/fund-correction",
+		requireAdmin("envelopes"),
+		smallBody,
+		validate("param", idParam),
+		validate("json", fundCorrectionBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			return c.json(
+				await fundCorrection(c.get("db"), c.get("clock"), c.get("viewer"), id, c.req.valid("json")),
+			);
+		},
+	)
+
+	// Undo one correction: it stops counting, and stays in the fund's history (MR-138).
+	.post(
+		"/envelope-editor/:id/fund-correction/:cid/undo",
+		requireAdmin("envelopes"),
+		smallBody,
+		validate("param", fundCorrectionParam),
+		validate("json", fundCorrectionUndoBodySchema),
+		async (c) => {
+			const { id, cid } = c.req.valid("param");
+			return c.json(
+				await undoFundCorrection(c.get("db"), c.get("clock"), c.get("viewer"), id, cid, c.req.valid("json")),
+			);
+		},
 	);
+
+const FUND_CORRECTION_CHANGED_WORDS =
+	"The fund was corrected by someone else first, so nothing was written. Read its numbers again and try again.";
+
+/**
+ * Corrects what a fund has left. Core checks the form again on the fund's own numbers (`fundCorrectionCheck`: the difference is
+ * worked out here, from what the fund shows now) and `fund-writes.ts` persists one dated row and its audit line. The same request
+ * id answers the same and writes once; another person's repeat is a 409.
+ */
+async function fundCorrection(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	id: string,
+	body: FundCorrectionBody,
+): Promise<FundCorrectionResult> {
+	const correctionId = fundCorrectionIdFor(body.requestId);
+	const first = await replayOf(db, "fund_corrections", correctionId, viewer, fundCorrectionResultSchema);
+	if (first !== undefined) return first;
+	// Read before the numbers: a correction made in between moves the count, and this one is then not written.
+	const known = await countFundCorrections(db, id);
+	const state = await readState(db, clock, viewer);
+	const found = target(state, clock, id, undefined);
+	if (found.kind !== "ok")
+		return { kind: found.kind === "gone" ? "gone" : "blocked", message: found.message };
+	const envelope = state.household.envelopes.find((e) => e.id === id);
+	if (envelope === undefined || envelope.cadence.kind !== "custom" || envelope.kind !== "fund") {
+		return { kind: "blocked", message: FUND_CORRECTION_ONLY_WORDS };
+	}
+	const summary = envelopeSummary(
+		envelope,
+		envelope.cadence.start,
+		clock.today,
+		state.household.entries,
+		state.household.moves.map((m) => m.move),
+		state.household.envelopes,
+	);
+	const checked = fundCorrectionCheck(
+		{
+			today: clock.today,
+			start: envelope.cadence.start,
+			startCents: envelope.cadence.cents,
+			leftCents: summary?.left ?? 0,
+		},
+		{ leftText: fundLeftText(body.leftCents), day: body.day, note: body.note },
+	);
+	if (!checked.ok) return { kind: "refused", errors: checked.errors, first: checked.first };
+	const { request } = checked;
+	const answer: FundCorrectionResult = {
+		kind: "recorded",
+		correctionId,
+		message: fundCorrectionDone(request),
+	};
+	try {
+		const written = await persistFundCorrection(db, {
+			requestId: body.requestId,
+			viewer,
+			clock,
+			fundId: id,
+			request,
+			answer,
+			known,
+		});
+		if (written === undefined) return { kind: "blocked", message: FUND_CORRECTION_CHANGED_WORDS };
+	} catch (error) {
+		// Two copies of one press: the second insert is refused, and the first one's answer is the answer.
+		const raced = await replayOf(db, "fund_corrections", correctionId, viewer, fundCorrectionResultSchema);
+		if (raced === undefined) throw error;
+		return raced;
+	}
+	return answer;
+}
+
+/** Undoes one correction of this fund. A correction that is not there, or is already undone, is `gone`. */
+async function undoFundCorrection(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	id: string,
+	correctionId: string,
+	body: FundCorrectionUndoBody,
+): Promise<FundCorrectionUndoResult> {
+	const first = await replayFundCorrectionUndo(
+		db,
+		correctionId,
+		body.requestId,
+		viewer,
+		fundCorrectionUndoResultSchema,
+	);
+	if (first !== undefined) return first;
+	const state = await readState(db, clock, viewer);
+	const found = target(state, clock, id, undefined);
+	if (found.kind !== "ok")
+		return { kind: found.kind === "gone" ? "gone" : "blocked", message: found.message };
+	const envelope = state.household.envelopes.find((e) => e.id === id);
+	if (envelope === undefined || envelope.kind !== "fund") {
+		return { kind: "blocked", message: FUND_CORRECTION_ONLY_WORDS };
+	}
+	const counted = envelope.corrections?.find((c) => c.id === correctionId);
+	if (counted === undefined) return { kind: "gone", message: FUND_CORRECTION_GONE_WORDS };
+	const answer: FundCorrectionUndoResult = {
+		kind: "undone",
+		message: "The correction is undone. The fund's numbers are back as they were.",
+	};
+	const undone = await persistFundCorrectionUndo(db, {
+		requestId: body.requestId,
+		viewer,
+		clock,
+		correctionId,
+		answer,
+	});
+	if (undone) return answer;
+	const raced = await replayFundCorrectionUndo(
+		db,
+		correctionId,
+		body.requestId,
+		viewer,
+		fundCorrectionUndoResultSchema,
+	);
+	return raced ?? { kind: "gone", message: FUND_CORRECTION_GONE_WORDS };
+}
 
 /**
  * Records a deposit or a check back on a fund. Core checks the form again on the fund's own numbers (`fundMoneyCheck`) and says what

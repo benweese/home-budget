@@ -138,14 +138,15 @@ function RenameLine({
 	checked: boolean;
 	onChange: (on: boolean) => void;
 }) {
-	// The reason sits in a polite status that is on the page before it has words, so a screen reader says it when it appears
-	// (the offer comes and goes as the name is typed) without cutting in on what is being typed.
+	// The reason sits in a polite live region (aria-live, not role="status": the form has one status box and the page's
+	// tests count on it) that is on the page before it has words, so a screen reader says it when it appears (the offer
+	// comes and goes as the name is typed) without cutting in on what is being typed.
 	return (
 		<>
 			{(offer.kind === "add-spelling" || offer.kind === "new-alias") && (
 				<CheckboxField label={offer.label} hint={offer.hint} checked={checked} onChange={onChange} />
 			)}
-			<div role="status">
+			<div aria-live="polite">
 				{offer.kind === "blocked" && (
 					<p class="hb-hint" data-rename-blocked="">
 						{`The bank's name can't be saved as an alias. ${offer.message}`}

@@ -36,6 +36,7 @@ import {
 	type MovementRow,
 	ARCHIVED_WORDS,
 	envelopeFormCheck,
+	fundCorrectionName,
 	fundMoneyCheck,
 	fundSentence,
 	fundSettlement,
@@ -3329,6 +3330,46 @@ describe("Fund envelopes and archiving (MR-135, MR-136)", () => {
 			expect(familyLoanOwed(base, moves, d("2026-12-03"))).toBe(1_285_000);
 			// No amount in Settings: the card isn't set up, whatever the entries say.
 			expect(familyLoanOwed([], moves, d("2026-12-03"))).toBeUndefined();
+		},
+	);
+
+	rule(
+		"MR-138",
+		"correcting what a fund has left is its own dated line: Left follows what was typed, Owed to checking follows Left, and Undo puts both back",
+		() => {
+			// The demo's fund starts with $250.00. $64.00 spent, $20.00 paid back: $186.00 left, $44.00 owed to checking.
+			const paid: EnvelopeEntry = {
+				date: d("2026-12-09"),
+				amountCents: 2_000,
+				parts: [{ envelopeId: "fester", cents: 2_000 }],
+			};
+			const base = summaryWith([spend(6_400, "2026-12-08"), paid]);
+			expect(base.left).toBe(18_600);
+			expect(base.fund?.adjusted).toBeUndefined();
+			// The admin finds it should have $150.00 left: a $36.00 correction on Dec 8, counted like spending.
+			const fix = { id: "fcor-1", date: d("2026-12-08"), cents: 18_600 - 15_000, note: "", by: "gomez" };
+			const withFix: Envelope = { ...fester, corrections: [fix] };
+			const run = (fund: Envelope) =>
+				envelopeSummary(
+					fund,
+					fund.cadence.kind === "custom" ? fund.cadence.start : demoToday,
+					d("2026-12-10"),
+					[...entries, spend(6_400, "2026-12-08"), paid],
+					moves,
+					envelopes,
+				);
+			const corrected = run(withFix);
+			expect(corrected?.left).toBe(15_000);
+			expect(corrected?.fund?.adjusted).toBe(3_600);
+			// Owed to checking = spent + given back + corrected - paid back = 64.00 + 0 + 36.00 - 20.00.
+			const figures = corrected?.fund;
+			if (figures === undefined) throw new Error("no fund figures");
+			expect(fundTally(figures).owed).toBe(8_000);
+			// Undo drops the row: every number is what it was.
+			expect(run(fester)).toEqual(run({ ...fester, corrections: [] }));
+			expect(run(fester)?.left).toBe(18_600);
+			// A correction without a note is just "Correction" in the fund's history.
+			expect(fundCorrectionName("")).toBe("Correction");
 		},
 	);
 
