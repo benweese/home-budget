@@ -23,7 +23,7 @@ export const BOB_WORDS = {
 	chipsUnavailableBody: "You can still type a question below. Check the connection and try again.",
 	tryAgain: "Try again",
 	formLabel: "Your question",
-	hint: "Ask about your envelopes, paydays, bills or the checking balance. Bob only explains: he can't change anything.",
+	hint: "Ask about your envelopes, paydays, bills or the checking balance. Bob explains, and can suggest a charge or a savings plan for you to confirm.",
 	submit: "Ask Bob",
 	submitEmpty: "Type a question first.",
 	submitBusy: "Bob is still answering.",

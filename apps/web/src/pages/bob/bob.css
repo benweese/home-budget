@@ -252,7 +252,7 @@
 	display: grid;
 	gap: var(--hb-space-2);
 }
-/* A choice: a native radio with its name and its exact words; the whole label is the (44px) target. */
+/* A choice: a native radio with its name and its exact words; the radio itself is a 44px target (the check wants the input, not only its label). */
 .bob-proposal-choice {
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr);
@@ -266,8 +266,8 @@
 }
 .bob-proposal-choice input {
 	grid-row: 1 / span 2;
-	width: 1.5rem;
-	height: 1.5rem;
+	width: 2.75rem;
+	height: 2.75rem;
 	margin: 0;
 	accent-color: var(--hb-color-brand);
 }

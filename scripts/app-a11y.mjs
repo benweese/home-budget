@@ -1850,7 +1850,7 @@ interactions.push(
 		path: VALUES,
 		run: onValues(
 			(p) => p.getByRole("textbox", { name: "Find a setting" }).fill("cushion"),
-			(p) => p.getByText("Showing 1 of 22.", { exact: false }).waitFor({ timeout: 5_000 }),
+			(p) => p.getByText("Showing 1 of 24.", { exact: false }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
