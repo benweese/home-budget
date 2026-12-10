@@ -529,7 +529,7 @@ export function VaryingPanel({ table, level }: { table: VaryingTableView; level:
 						</thead>
 						<tbody>
 							{table.amounts.map((row) => (
-								<tr key={`${row.dayText}:${String(row.moneyCents)}`}>
+								<tr key={row.entryId}>
 									<th scope="row">
 										{row.dayText}
 										<span class="ali-varying-sub">{row.agoText}</span>

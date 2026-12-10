@@ -170,3 +170,30 @@ for (const { label, width, height } of SIZES) {
 		expect(box().element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 	});
 }
+
+test("300% zoom (134px): a figure is never split across lines, and the tables still do not scroll the page", async () => {
+	const { root } = await open({ aliases: "varies" }, 134, 291);
+	await edit("Graveside").click();
+	await expect
+		.element(page.getByRole("heading", { level: 3, name: "How the amount varies at Graveside Grocer" }))
+		.toBeVisible();
+	const cells = root.querySelectorAll<HTMLElement>(".ali-varying td.ali-varying-num");
+	expect(cells.length).toBeGreaterThan(0);
+	for (const cell of cells) {
+		expect(getComputedStyle(cell).whiteSpace).toBe("nowrap");
+		// One line box for the whole figure (the words kept for a screen reader are off screen and not counted).
+		const tops = new Set<number>();
+		const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+		for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+			if (node.parentElement?.closest(".visually-hidden") != null || (node.textContent ?? "").trim() === "")
+				continue;
+			const range = document.createRange();
+			range.selectNodeContents(node);
+			for (const rect of range.getClientRects()) tops.add(Math.round(rect.top));
+		}
+		const lines = tops;
+		expect(lines.size, cell.textContent).toBe(1);
+	}
+	const doc = document.documentElement;
+	expect(doc.scrollWidth).toBeLessThanOrEqual(doc.clientWidth);
+});

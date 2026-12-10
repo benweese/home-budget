@@ -317,12 +317,15 @@ describe("words", () => {
 		);
 		expect(more.summary.at(-1)).toBe("The latest was $24.00 more than usual.");
 		expect(view.amounts[0]).toEqual({
+			entryId: "t",
 			dayText: "Thu, Dec 10",
 			agoText: "today",
 			amountText: "$100.00",
 			moneyCents: -10_000,
 		});
 		expect(view.amounts[1]?.agoText).toBe("2 days ago");
+		// Each row carries its entry's id, so a drawn row's key is never the day and the amount (two the same day for the same sum).
+		expect(view.amounts.map((a) => a.entryId)).toEqual(["t", "a", "b", "c"]);
 		expect(view.months.at(-1)).toEqual({
 			label: "Dec 2026",
 			totalText: "$300.00",

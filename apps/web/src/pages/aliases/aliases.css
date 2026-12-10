@@ -250,13 +250,12 @@
 	font-weight: 700;
 	padding-block: var(--hb-space-2);
 }
-.ali-varying-table {
-	/* Two columns that share the width, so a narrow screen or large text wraps the words and never scrolls the page. */
-	table-layout: fixed;
-}
 .ali-varying-table th,
 .ali-varying-table td {
 	padding-inline: var(--hb-space-2);
+}
+.ali-varying-table th {
+	/* The day or month wraps by words (and breaks a very long word); a figure is never split, see the number column. */
 	overflow-wrap: anywhere;
 }
 .ali-varying-sub {
@@ -267,6 +266,8 @@
 .ali-varying-table .ali-varying-num {
 	text-align: end;
 	font-variant-numeric: tabular-nums;
+	/* A figure is one unbroken string: the day column gives way first, and a table still wider than its wrapper scrolls inside it. */
+	white-space: nowrap;
 }
 .ali-catches-summary {
 	font-weight: 700;

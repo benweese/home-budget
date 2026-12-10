@@ -168,9 +168,8 @@ export function varyingStoresOf(
 	clock: Clock,
 	viewer: Viewer,
 ): VaryingStore[] {
-	const { timeZone } = settingsOn(household, clock);
 	const entries = varyingEntries(household, privacyFor(household, viewer), aliases, clock.today);
-	return varyingSpend(entries, aliases, clock.now, timeZone);
+	return varyingSpend(entries, aliases, clock.now, clock.timeZone);
 }
 
 /** The page's data, from rows already read. `withVarying` adds the marked stores' numbers (only the page's own read asks). */

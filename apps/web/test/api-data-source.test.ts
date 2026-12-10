@@ -975,10 +975,8 @@ describe("the Aliases page", () => {
 		const source = await server.open();
 		await source.saveAlias({ ...body, varies: true });
 		await source.saveAlias({ ...body, varies: false });
-		expect(server.calls.map((call) => (call.body as Record<string, unknown>)["varies"])).toEqual([
-			true,
-			false,
-		]);
+		const sent = server.calls.map((call): unknown => Reflect.get(Object(call.body), "varies"));
+		expect(sent).toEqual([true, false]);
 		const asked = admin(() => json({ kind: "refused", errors: {}, first: "match" }));
 		const askSource = await asked.open();
 		await askSource.previewAliasApply({ ...body, varies: true });

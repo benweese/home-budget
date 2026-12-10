@@ -312,6 +312,8 @@ export function expectedToVaryView(reading: VaryReading, merchant: string): Expe
 // In words, for a small table
 
 export interface VaryingAmountRow {
+	/** The entry this amount is (a stable key for a drawn row). */
+	readonly entryId: string;
 	/** "Tue, Dec 1". */
 	readonly dayText: string;
 	/** "9 days ago", "today". */
@@ -383,6 +385,7 @@ export function varyingTableView(store: VaryingStore): VaryingTableView {
 		hasAmounts: recent.length > 0,
 		amountsCaption: `The last ${plural(recent.length, "amount", "amounts")}, newest first`,
 		amounts: recent.map((r) => ({
+			entryId: r.entryId,
 			dayText: formatDay(r.date),
 			agoText: agoWords(r.daysAgo),
 			amountText: formatMoney(r.cents),

@@ -182,6 +182,9 @@ weekly amount) is recorded in the audit log; those are updated, and one you made
 or weekly amount an earlier import wrote that the new file no longer has can't be deleted (Settings and weekly amounts
 are never deleted); the run lists it.
 
+An alias's "The amount is different every time" box (`aliases.varies`) is not in the history file, so a re-import writes each alias with it
+unticked: tick it again on the Aliases page afterwards (the earlier import's rows are archived with their box, nothing is deleted).
+
 **A re-run refuses to throw away work done in the app.** Archiving the earlier import's rows would put aside anything
 changed on top of them, so before it archives anything the run looks, and stops (exit `1`, nothing changed, with the
 reasons in words) when:
