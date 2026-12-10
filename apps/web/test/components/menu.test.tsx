@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import "../../src/app.css";
 import { App } from "../../src/App.tsx";
 import { DesktopOnly } from "../../src/components/DesktopOnly.tsx";
+import { getDataSource } from "../../src/data/index.ts";
 import { PATHS } from "../../src/paths.ts";
 import { matchRoute } from "../../src/route-match.ts";
 import { navigate } from "../../src/router.ts";
@@ -46,10 +47,15 @@ async function openManage(root: HTMLElement): Promise<void> {
 	await expect.poll(() => root.querySelector(".site-menubar-group")?.hasAttribute("open")).toBe(true);
 	await expect.poll(() => shown(root.querySelector(".site-menubar-group-list a") ?? root)).toBe(true);
 }
-/** The shell's "Switch page" menu once the session has been read (the demo login names the person then). */
+/**
+ * The shell's "Switch page" menu once the shell has read the session: the role decides what the menu lists (an admin's
+ * Manage group is not there before it), and the avatar button is drawn from the same read, so it is the signal. The demo
+ * login's button is NOT: it makes a read of its own, which can answer first, leaving a menu without Manage.
+ */
 async function readyShell(path: string, search: string): Promise<HTMLElement> {
 	const root = await openShell(path, search);
 	await expect.poll(() => root.querySelector(".site-person button") !== null).toBe(true);
+	await expect.poll(() => root.querySelector(".site-account-summary") !== null).toBe(true);
 	return root;
 }
 
@@ -193,6 +199,24 @@ test("desktop, admin: on a page under Manage the Manage button is marked and say
 	await page.getByRole("link", { name: "Dashboard" }).click();
 	await expect.poll(() => location.pathname).toBe("/dashboard");
 	expect(root.querySelector(".site-menubar-group-button")?.getAttribute("data-here")).toBeNull();
+});
+
+test("desktop, admin: the shell is ready only when the menu is complete, even if the app's own session read is the slow one", async () => {
+	await page.viewport(1280, 900);
+	history.replaceState(null, "", "/spend?as=admin");
+	// The app and the demo login each read the session; hold back the app's read (the one that decides the role) so the login's button comes first.
+	const source = await getDataSource();
+	const real = source.session.bind(source);
+	source.session = async () => {
+		if (new Error().stack?.includes("signed-in")) await new Promise((resolve) => setTimeout(resolve, 150));
+		return real();
+	};
+	try {
+		const root = await readyShell("/spend", "?as=admin");
+		expect(root.querySelector(".site-menubar-group-button"), "Manage is in the menu bar").not.toBeNull();
+	} finally {
+		source.session = real;
+	}
 });
 
 test("desktop, admin: Manage is a disclosure, not a hover menu: it opens on a press, a second press shuts it, Escape and a press elsewhere shut it", async () => {
