@@ -34,23 +34,22 @@ describe("customizing the cards", () => {
 
 	it("the switch turns it on and off and lets go of anything held", async () => {
 		const { ctrl } = await ready();
-		ctrl.drag.dragging.value = "savings";
-		ctrl.drag.over.value = "chart";
-		ctrl.toggleArranging();
+		ctrl.toggleArranging("wide");
+		ctrl.select("savings");
 		expect(ctrl.arranging.value).toBe(true);
-		expect(ctrl.drag.dragging.value).toBeUndefined();
-		expect(ctrl.drag.over.value).toBeUndefined();
-		ctrl.toggleArranging();
+		expect(ctrl.selected.value).toBe("savings");
+		ctrl.toggleArranging("wide");
+		expect(ctrl.selected.value).toBeUndefined();
 		expect(ctrl.arranging.value).toBe(false);
 	});
 
 	it("turning it on says so, and Done clears the line of the last move", async () => {
 		const { ctrl } = await ready();
-		ctrl.toggleArranging();
-		expect(ctrl.arrangeSay.value).toBe(ARRANGE_WORDS.on);
+		ctrl.toggleArranging("wide");
+		expect(ctrl.arrangeSay.value).toBe(ARRANGE_WORDS.on.wide);
 		ctrl.moveCard("wide", "chart", -1);
 		expect(ctrl.arrangeFocus.value).toBeDefined();
-		ctrl.toggleArranging();
+		ctrl.toggleArranging("wide");
 		expect(ctrl.arrangeSay.value).toBe("");
 		expect(ctrl.arrangeFocus.value).toBeUndefined();
 	});
@@ -60,10 +59,10 @@ describe("customizing the cards", () => {
 			...m,
 			saveDashboardLayout: () => Promise.reject(new Error("boom")),
 		}));
-		ctrl.toggleArranging();
+		ctrl.toggleArranging("wide");
 		ctrl.moveCard("wide", "chart", -1);
 		await settle();
-		ctrl.toggleArranging();
+		ctrl.toggleArranging("wide");
 		expect(ctrl.arrangeSay.value).toBe("Couldn't reach the server, so that wasn't saved. Try again.");
 	});
 
@@ -111,7 +110,7 @@ describe("customizing the cards", () => {
 		const after = orderOf(ctrl);
 		expect(after.indexOf("chart")).toBe(before.indexOf("chart") - 1);
 		expect(homeOf(ctrl).customized.wide).toBe(true);
-		expect(ctrl.arrangeSay.value).toMatch(/^Moved Balance chart up\. It is now \d of \d\.$/);
+		expect(ctrl.arrangeSay.value).toMatch(/^Moved Balance chart up\. It is now \d of \d, in column \d\.$/);
 		expect(ctrl.arrangeFocus.value).toMatchObject({ where: "bar", id: "chart", dir: "up", seq: 1 });
 		await settle();
 		// A fresh read (another page load) comes back in the same order.
@@ -145,18 +144,53 @@ describe("customizing the cards", () => {
 		expect(ctrl.arrangeSay.value.trim()).toBe(one);
 	});
 
-	it("a drop puts the card in the place of the one it landed on", async () => {
+	it("a drag brings back the grid as it has it: core reads it, shows it and saves it", async () => {
+		const { ctrl, mock } = await ready();
+		const wide = homeOf(ctrl).layouts.wide;
+		const savings = wide.find((w) => w.id === "savings");
+		if (savings === undefined) throw new Error("no savings");
+		// The grid says Savings went to the second column of its row; the others are as they were.
+		const raw = wide.flatMap((w) =>
+			w.shown && !w.hidden && w.id !== "needs-note"
+				? [{ id: w.id, x: w.id === "savings" ? 1 : w.x, y: w.y, w: w.span, h: w.h }]
+				: [],
+		);
+		ctrl.gridChange("savings", raw);
+		const moved = homeOf(ctrl).layouts.wide.find((w) => w.id === "savings");
+		expect(moved?.x).toBe(1);
+		expect(homeOf(ctrl).customized.wide).toBe(true);
+		expect(ctrl.arrangeFocus.value).toMatchObject({ where: "card", id: "savings" });
+		expect(ctrl.gridEpoch.value).toBe(1);
+		await settle();
+		const again = createDashboardController(mock, () => "req");
+		await again.start();
+		expect(homeOf(again).layouts.wide.find((w) => w.id === "savings")?.x).toBe(1);
+	});
+
+	it("a drag that changes nothing still draws the grid again and hands focus back to the card", async () => {
 		const { ctrl } = await ready();
-		const before = orderOf(ctrl);
-		ctrl.dropCard("wide", "add-charge", "tiles");
-		const after = orderOf(ctrl);
-		expect(after.indexOf("add-charge")).toBe(before.indexOf("tiles"));
-		expect(ctrl.arrangeSay.value).toMatch(/^Moved Add a charge up\./);
-		// A drop sets no focus (the mouse did it); onto itself does nothing.
-		expect(ctrl.arrangeFocus.value).toBeUndefined();
-		const now = orderOf(ctrl);
-		ctrl.dropCard("wide", "add-charge", "add-charge");
-		expect(orderOf(ctrl)).toEqual(now);
+		const raw = homeOf(ctrl).layouts.wide.flatMap((w) =>
+			w.shown && !w.hidden && w.id !== "needs-note" ? [{ id: w.id, x: w.x, y: w.y, w: w.span, h: w.h }] : [],
+		);
+		ctrl.gridChange("chart", raw);
+		expect(homeOf(ctrl).customized.wide).toBe(false);
+		expect(ctrl.gridEpoch.value).toBe(1);
+		expect(ctrl.arrangeFocus.value).toMatchObject({ where: "card", id: "chart" });
+	});
+
+	it("junk from the grid is ignored: an unknown card, a bad number, a card too wide", async () => {
+		const { ctrl } = await ready();
+		const before = homeOf(ctrl).layouts.wide;
+		ctrl.gridChange("nope", []);
+		ctrl.gridChange("savings", ["x", null, { id: "nope", x: 1 }, { id: "savings", x: "left", y: Number.NaN, w: 99, h: -4 }]);
+		const after = homeOf(ctrl).layouts.wide;
+		const savings = after.find((w) => w.id === "savings");
+		expect(savings?.span).toBeLessThanOrEqual(3);
+		expect(savings?.x ?? 0).toBeGreaterThanOrEqual(0);
+		for (const w of after) {
+			if (!w.shown || w.hidden || !before.some((b) => b.id === w.id)) continue;
+			expect(w.x + w.span).toBeLessThanOrEqual(3);
+		}
 	});
 
 	it("ignores ids that aren't cards that move", async () => {
@@ -164,8 +198,6 @@ describe("customizing the cards", () => {
 		const before = orderOf(ctrl);
 		ctrl.moveCard("wide", "flags", 1);
 		ctrl.moveCard("wide", "nope", 1);
-		ctrl.dropCard("wide", "nope", "tiles");
-		ctrl.dropCard("wide", "tiles", "nope");
 		expect(orderOf(ctrl)).toEqual(before);
 		expect(ctrl.arrangeSay.value).toBe("");
 	});
@@ -256,7 +288,6 @@ describe("customizing the cards", () => {
 	it("nothing moves before the page has loaded", () => {
 		const ctrl = createDashboardController(createMockDataSource({ as: "admin" }), () => "req");
 		ctrl.moveCard("wide", "chart", -1);
-		ctrl.dropCard("wide", "chart", "tiles");
 		ctrl.resetLayout("wide");
 		expect(ctrl.load.value.kind).toBe("loading");
 		expect(ctrl.arrangeSay.value).toBe("");
@@ -451,9 +482,10 @@ describe("width, hide and add, and what a card shows", () => {
 		expect(widgetOf(again, "wide", "savings").hidden).toBe(true);
 		ctrl.addCard("wide", "savings");
 		expect(widgetOf(ctrl, "wide", "savings").hidden).toBe(false);
-		expect(ctrl.arrangeSay.value).toBe("Added Savings. It is now 8 of 8.");
-		expect(ctrl.arrangeFocus.value).toMatchObject({ where: "bar", id: "savings", dir: "up" });
-		expect(orderOf(ctrl).at(-1)).toBe("savings");
+		// A wide screen puts it in the first free place and selects it; focus goes to its card.
+		expect(ctrl.arrangeSay.value).toBe("Added Savings. It is now 4 of 8, in column 1.");
+		expect(ctrl.arrangeFocus.value).toMatchObject({ where: "card", id: "savings" });
+		expect(ctrl.selected.value).toBe("savings");
 	});
 
 	it("the last card stays, and says so", async () => {

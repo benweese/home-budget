@@ -11,13 +11,17 @@ import {
 	dashboardHome,
 	dayFromText,
 	addWidget,
+	applyGridChange,
 	hideWidget,
 	isMovableWidget,
-	moveWidgetOnto,
+	moveWidgetBy,
 	moveWidgetStep,
 	parseAmountText,
+	setWidgetRows,
 	setWidgetShow,
 	setWidgetSpan,
+	type Direction,
+	type RowsNeeded,
 	type DashboardHome,
 	type DashboardMode,
 	type DashboardSnapshot,
@@ -28,9 +32,9 @@ import {
 	type StoredEntry,
 	type StoredLayout,
 	type WidgetSpan,
+	widgetTitle,
 } from "@home-budget/core";
 import { DataSourceError, type AddChargeRequest, type DataSource } from "../../data/data-source.ts";
-import { createDragState } from "../../move/drag-move.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 
 export type LoadState =
@@ -87,10 +91,21 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 				readonly seq: number;
 		  }
 		| { readonly where: "hidden"; readonly id: MovableWidgetId; readonly seq: number }
+		| { readonly where: "card"; readonly id: MovableWidgetId; readonly seq: number }
+		| { readonly where: "toolbar"; readonly seq: number }
 		| undefined
 	>(undefined);
 	let arrangeFocusSeq = 0;
-	const drag = createDragState();
+	/** The card picked on the grid (a wide screen): the edit buttons act on it. */
+	const selected = signal<MovableWidgetId | undefined>(undefined);
+	/** The rows each card's words need on the grid, as the page measured them (a card is drawn at least this tall). */
+	const needed = signal<RowsNeeded>({});
+	/** Counts up after every drag or resize, so the grid is drawn from the layout again even when the layout didn't change. */
+	const gridEpoch = signal(0);
+	/** The last card taken off, with the layouts to go back to: the Undo line under the edit controls. */
+	const undoable = signal<
+		{ readonly mode: DashboardMode; readonly entries: readonly StoredEntry[] | null; readonly title: string } | undefined
+	>(undefined);
 	/** What the server has for each screen: the saved entries, or null for the app's own layout. */
 	let confirmed: Record<DashboardMode, readonly StoredEntry[] | null> = { wide: null, phone: null };
 	let saving: Promise<void> = Promise.resolve();
@@ -283,23 +298,26 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 		});
 	};
 
+	/** Takes an edit in: says it, saves it, moves focus. Returns whether it was an edit at all. */
 	const takeEdit = (
 		mode: DashboardMode,
 		edit: LayoutEdit,
 		focus?: NonNullable<typeof arrangeFocus.value>,
-	): void => {
+	): boolean => {
 		if (!edit.ok) {
 			if (edit.kind !== "same") arrangeWords(edit.words);
-			return;
+			return false;
 		}
 		batch(() => {
 			arrangeWords(edit.words);
+			undoable.value = undefined;
 			if (focus !== undefined) {
 				arrangeFocusSeq += 1;
 				arrangeFocus.value = { ...focus, seq: arrangeFocusSeq };
 			}
 		});
 		saveLayout(mode, edit.entries);
+		return true;
 	};
 
 	/** The layout shown for a screen, once the page has loaded. */
@@ -308,7 +326,7 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 		return current.kind === "ready" ? current.home.layouts[mode] : undefined;
 	};
 
-	/** Move up (-1) or down (1) one place among the cards drawn. */
+	/** Move up (-1) or down (1) one place among the cards drawn (a phone's step, and a wide screen's step by order). */
 	const moveCard = (mode: DashboardMode, id: string, step: -1 | 1, focusDir?: "up" | "down"): void => {
 		const layout = layoutOf(mode);
 		if (layout === undefined || !isMovableWidget(id)) return;
@@ -320,11 +338,11 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 		});
 	};
 
-	/** A card dropped onto another's place. */
-	const dropCard = (mode: DashboardMode, id: string, onto: string): void => {
-		const layout = layoutOf(mode);
-		if (layout === undefined || !isMovableWidget(id) || !isMovableWidget(onto)) return;
-		takeEdit(mode, moveWidgetOnto(layout, mode, id, onto));
+	/** Moves a card one step left, right, up or down on the wide grid; focus stays on the button (or the card) that asked. */
+	const moveBy = (id: MovableWidgetId, dir: Direction, focus?: "card"): void => {
+		const layout = layoutOf("wide");
+		if (layout === undefined) return;
+		takeEdit("wide", moveWidgetBy(layout, "wide", id, dir), focus === "card" ? { where: "card", id, seq: 0 } : undefined);
 	};
 
 	/** Gives a card a width (a wide screen). */
@@ -333,17 +351,82 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 		if (layout !== undefined) takeEdit(mode, setWidgetSpan(layout, mode, id, span));
 	};
 
-	/** Hides a card; focus goes to its Add button in the hidden list. */
-	const hideCard = (mode: DashboardMode, id: MovableWidgetId): void => {
-		const layout = layoutOf(mode);
-		if (layout !== undefined) takeEdit(mode, hideWidget(layout, mode, id), { where: "hidden", id, seq: 0 });
+	/**
+	 * Gives a card a height in rows (a wide screen). The grid draws a card at least as tall as its words need, so a step
+	 * is taken from the height it is drawn at, and a card can't be made shorter than its words allow.
+	 */
+	const setRows = (id: MovableWidgetId, rows: number): void => {
+		const layout = layoutOf("wide");
+		const card = layout?.find((w) => w.id === id);
+		if (layout === undefined || card === undefined) return;
+		const least = needed.value[id] ?? 0;
+		if (rows < least) {
+			arrangeWords(`${widgetTitle(id)} is as short as its words allow.`);
+			return;
+		}
+		takeEdit("wide", setWidgetRows(layout, "wide", id, rows));
 	};
 
-	/** Puts a hidden card back at the end; focus goes to its bar. */
+	/** The height a card is drawn at now: what it is stored with, or what its words need if that is more. */
+	const rowsDrawn = (id: MovableWidgetId): number | undefined => {
+		const card = layoutOf("wide")?.find((w) => w.id === id);
+		return card === undefined ? undefined : Math.max(card.h, needed.value[id] ?? 0);
+	};
+
+	/**
+	 * What the grid reported after a drag or a resize of `id`: every card as the grid has it. It is read by core, which
+	 * clamps and settles it, and only that is shown and saved; the page then draws the grid from the result.
+	 */
+	const gridChange = (id: string, raw: readonly unknown[]): void => {
+		const layout = layoutOf("wide");
+		gridEpoch.value += 1;
+		if (layout === undefined || !isMovableWidget(id)) return;
+		const taken = takeEdit("wide", applyGridChange(layout, "wide", id, raw, needed.value), {
+			where: "card",
+			id,
+			seq: 0,
+		});
+		// A drag that changed nothing still hands focus back to the card.
+		if (!taken) {
+			arrangeFocusSeq += 1;
+			arrangeFocus.value = { where: "card", id, seq: arrangeFocusSeq };
+		}
+	};
+
+	/** Hides a card; focus goes to its Add button in the hidden list, and the status line offers Undo. */
+	const hideCard = (mode: DashboardMode, id: MovableWidgetId): void => {
+		const layout = layoutOf(mode);
+		if (layout === undefined) return;
+		const before = shownLayouts()[mode];
+		const taken = takeEdit(mode, hideWidget(layout, mode, id), { where: "hidden", id, seq: 0 });
+		if (!taken) return;
+		batch(() => {
+			if (selected.value === id) selected.value = undefined;
+			undoable.value = { mode, entries: before, title: widgetTitle(id) };
+		});
+	};
+
+	/** Takes the last Hide back: the layout goes to what it was, with the card where it was. */
+	const undoHide = (): void => {
+		const last = undoable.value;
+		if (last === undefined) return;
+		batch(() => {
+			undoable.value = undefined;
+			arrangeWords(`${last.title} ${ARRANGE_WORDS.undone}`);
+		});
+		saveLayout(last.mode, last.entries);
+	};
+
+	/** Puts a hidden card back (first free place on a wide screen, the end on a phone); focus goes to it. */
 	const addCard = (mode: DashboardMode, id: MovableWidgetId): void => {
 		const layout = layoutOf(mode);
-		if (layout !== undefined)
-			takeEdit(mode, addWidget(layout, mode, id), { where: "bar", id, dir: "up", seq: 0 });
+		if (layout === undefined) return;
+		const taken = takeEdit(
+			mode,
+			addWidget(layout, mode, id),
+			mode === "wide" ? { where: "card", id, seq: 0 } : { where: "bar", id, dir: "up", seq: 0 },
+		);
+		if (taken && mode === "wide") selected.value = id;
 	};
 
 	/** Changes what a card shows. */
@@ -356,8 +439,30 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 	const resetLayout = (mode: DashboardMode): void => {
 		const current = load.value;
 		if (current.kind !== "ready" || !current.home.customized[mode]) return;
-		arrangeWords(ARRANGE_WORDS.resetDone);
+		batch(() => {
+			undoable.value = undefined;
+			arrangeWords(ARRANGE_WORDS.resetDone);
+		});
 		saveLayout(mode, null);
+	};
+
+	/** Picks a card on the grid, or none. Focus goes to the edit buttons when a card is picked (they are what it is for). */
+	const select = (id: MovableWidgetId | undefined, focus = false): void => {
+		batch(() => {
+			selected.value = id;
+			if (id !== undefined && focus) {
+				arrangeFocusSeq += 1;
+				arrangeFocus.value = { where: "toolbar", seq: arrangeFocusSeq };
+			}
+		});
+	};
+
+	/** What the grid measured: the rows each card's words need. A change draws the grid again. */
+	const setNeeded = (next: RowsNeeded): void => {
+		const now = needed.value;
+		const keys = new Set([...Object.keys(now), ...Object.keys(next)]);
+		if ([...keys].every((k) => (now as Record<string, number | undefined>)[k] === (next as Record<string, number | undefined>)[k])) return;
+		needed.value = next;
 	};
 
 	return {
@@ -366,22 +471,31 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 		arranging,
 		arrangeSay,
 		arrangeFocus,
-		drag,
-		toggleArranging: () => {
+		selected,
+		select,
+		needed,
+		setNeeded,
+		gridEpoch,
+		undoable,
+		undoHide,
+		toggleArranging: (mode: DashboardMode) => {
 			const on = !arranging.value;
 			batch(() => {
 				arranging.value = on;
-				drag.dragging.value = undefined;
-				drag.over.value = undefined;
+				selected.value = undefined;
+				undoable.value = undefined;
 				arrangeFocus.value = undefined;
-				// Said as the bars appear (the hint is not live); on Done the old line goes, unless it is a failure.
-				if (on) arrangeWords(ARRANGE_WORDS.on);
+				// Said as the controls appear (the hint is not live); on Done the old line goes, unless it is a failure.
+				if (on) arrangeWords(ARRANGE_WORDS.on[mode]);
 				else if (!sayIsFailure) arrangeSay.value = "";
 			});
 		},
 		moveCard,
-		dropCard,
+		moveBy,
 		setSpan,
+		setRows,
+		rowsDrawn,
+		gridChange,
 		hideCard,
 		addCard,
 		setShow,

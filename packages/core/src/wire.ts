@@ -10,11 +10,16 @@
 
 import { z } from "zod";
 import { isIsoDate, type IsoDate } from "./dates.ts";
+import { MAX_ROW } from "./dashboard-grid.ts";
 import {
+	GRID_COLUMNS,
 	isMovableWidget,
+	maxSpanOf,
 	minSpanOf,
 	MOVABLE_WIDGETS,
+	rowsOf,
 	TILE_CHOICES,
+	usualSpan,
 	type DashboardMode,
 	type MovableWidgetId,
 	type StoredEntry,
@@ -275,6 +280,15 @@ const storedEntrySchema: z.ZodType<StoredEntry> = z
 	.object({
 		id: movableWidgetSchema,
 		span: opt(z.union([z.literal(1), z.literal(2), z.literal(3)])),
+		h: opt(z.number().int().min(1).max(MAX_ROW)),
+		x: opt(
+			z
+				.number()
+				.int()
+				.min(0)
+				.max(GRID_COLUMNS - 1),
+		),
+		y: opt(z.number().int().min(0).max(MAX_ROW)),
 		hidden: opt(z.literal(true)),
 		tiles: opt(
 			z
@@ -296,7 +310,28 @@ const layoutEntries = z
 	})
 	.refine((entries) => entries.every((e) => e.span === undefined || e.span >= minSpanOf(e.id)), {
 		error: "A card is too narrow.",
-	});
+	})
+	.refine((entries) => entries.every((e) => e.span === undefined || e.span <= maxSpanOf(e.id)), {
+		error: "A card is too wide.",
+	})
+	.refine(
+		(entries) =>
+			entries.every((e) => {
+				const rows = rowsOf(e.id);
+				return e.h === undefined || (e.h >= rows.min && e.h <= rows.max);
+			}),
+		{ error: "A card is the wrong height." },
+	)
+	.refine((entries) => entries.every((e) => (e.x === undefined) === (e.y === undefined)), {
+		error: "A place needs both a column and a row.",
+	})
+	.refine(
+		(entries) =>
+			entries.every((e) => e.x === undefined || e.x + (e.span ?? usualSpan(e.id, "wide")) <= GRID_COLUMNS),
+		{
+			error: "A card runs off the right edge.",
+		},
+	);
 
 const dashboardFields = {
 	...partnerFields,

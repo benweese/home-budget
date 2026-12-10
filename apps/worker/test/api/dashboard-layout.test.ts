@@ -63,6 +63,43 @@ describe("PUT /api/dashboard/layout: each person's own layouts of the dashboard,
 		expect(await stored("gomez")).toBeNull();
 	});
 
+	test("keeps the grid's places and heights additively: the same JSON column, nothing else changes", async () => {
+		const placed = [
+			{ id: "verdict", x: 0, y: 0 },
+			{ id: "savings", x: 1, y: 4, h: 6 },
+			{ id: "chart", span: 2, x: 0, y: 10, h: 20 },
+			{ id: "owed-to-family", hidden: true },
+		];
+		const res = await put("gomez", { mode: "wide", entries: placed });
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ kind: "saved", mode: "wide", entries: placed });
+		expect((await snapshot("gomez")).dashboardLayout).toEqual({ wide: placed });
+		expect(JSON.parse(String(await stored("gomez")))).toEqual({ wide: placed });
+		// A list saved before the grid is still accepted and read back as it was.
+		expect((await put("gomez", { mode: "wide", entries: WIDE })).status).toBe(200);
+		expect((await snapshot("gomez")).dashboardLayout).toEqual({ wide: WIDE });
+		expect((await put("gomez", { mode: "wide", entries: null })).status).toBe(200);
+	});
+
+	test("refuses a place or height that can't be a layout: off the grid, half a place, too tall or short, too wide a card", async () => {
+		for (const entries of [
+			[{ id: "savings", x: 3, y: 0 }],
+			[{ id: "savings", x: 0 }],
+			[{ id: "savings", y: 2 }],
+			[{ id: "savings", x: -1, y: 0 }],
+			[{ id: "savings", x: 0, y: 401 }],
+			[{ id: "savings", x: 0.5, y: 0 }],
+			[{ id: "savings", x: 2, y: 0, span: 2 }],
+			[{ id: "chart", x: 2, y: 0 }],
+			[{ id: "savings", h: 2 }],
+			[{ id: "savings", h: 13 }],
+			[{ id: "savings", h: 4.5 }],
+		]) {
+			expect((await put("gomez", { mode: "wide", entries })).status, JSON.stringify(entries)).toBe(400);
+		}
+		expect(await stored("gomez")).toBeNull();
+	});
+
 	test("refuses a card that doesn't move, an unknown one, a repeat, a width the card can't take, a bad tile or day count, an empty list, a body with more in it, and what isn't a list", async () => {
 		for (const entries of [
 			[{ id: "flags" }],
