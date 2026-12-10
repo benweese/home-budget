@@ -49,6 +49,70 @@ describe("the Workers AI adapter", () => {
 		expect(reply).toEqual({ text: "Hi" });
 	});
 
+	test("the real reply shape (confirmed by a live call): content, a separate reasoning field, tokens and neurons", async () => {
+		const reply = await workersAiModel(
+			replying({
+				id: "chatcmpl-x",
+				object: "chat.completion",
+				model: "@cf/qwen/qwen3.8-27b",
+				choices: [
+					{
+						index: 0,
+						message: {
+							role: "assistant",
+							content: "Hello there.",
+							reasoning: "thinking out loud",
+							refusal: null,
+						},
+						finish_reason: "stop",
+					},
+				],
+				usage: {
+					prompt_tokens: 49,
+					completion_tokens: 40,
+					total_tokens: 89,
+					prompt_tokens_details: { cached_tokens: 0 },
+					neurons: 12.5,
+				},
+			}),
+		).complete(messages);
+		expect(reply).toEqual({
+			text: "Hello there.",
+			usage: { inputTokens: 49, outputTokens: 40 },
+			neurons: 12.5,
+		});
+	});
+
+	test("takes usage.neurons even when the token counts are missing", async () => {
+		const reply = await workersAiModel(
+			replying({ choices: [{ message: { content: "Hi" } }], usage: { neurons: 3 } }),
+		).complete(messages);
+		expect(reply).toEqual({ text: "Hi", neurons: 3 });
+	});
+
+	test("a neuron count of zero is a real count", async () => {
+		const reply = await workersAiModel(
+			replying({ choices: [{ message: { content: "Hi" } }], usage: { neurons: 0 } }),
+		).complete(messages);
+		expect(reply).toEqual({ text: "Hi", neurons: 0 });
+	});
+
+	test.each([
+		["a string", "12"],
+		["negative", -1],
+		["slightly negative", -0.5],
+		["not finite", Number.POSITIVE_INFINITY],
+		["null", null],
+	])("a neuron count that is %s is no count", async (_name, neurons) => {
+		const reply = await workersAiModel(
+			replying({
+				choices: [{ message: { content: "Hi" } }],
+				usage: { prompt_tokens: 1, completion_tokens: 2, neurons },
+			}),
+		).complete(messages);
+		expect(reply).toEqual({ text: "Hi", usage: { inputTokens: 1, outputTokens: 2 } });
+	});
+
 	test("reads the older { response } shape too", async () => {
 		const reply = await workersAiModel(replying({ response: "Older words." })).complete(messages);
 		expect(reply).toEqual({ text: "Older words." });

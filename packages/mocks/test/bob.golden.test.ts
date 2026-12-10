@@ -709,7 +709,8 @@ describe("chips", () => {
 // ---------------------------------------------------------------------------------------------------------------
 // The orchestrator, with a scripted model.
 
-type Reply = string | Error | { text: string; usage?: { inputTokens: number; outputTokens: number } };
+type Reply =
+	string | Error | { text: string; usage?: { inputTokens: number; outputTokens: number }; neurons?: number };
 
 function scripted(...replies: Reply[]): BobModel & { readonly seen: BobMessage[][] } {
 	const seen: BobMessage[][] = [];
@@ -860,6 +861,85 @@ describe("answerQuestion", () => {
 			const run = await ask("What is left?", morticia, scripted('{"tool":"envelopes"}', words));
 			expect(run.answer).toEqual({ kind: "answer", text: GROCERIES_FACTS });
 			expect(run).toMatchObject({ source: "facts", fallback: "invalid-text", detail: reason });
+		}
+	});
+
+	it("takes a call's own neuron count when the model reports one, and leaves its tokens out of the token tally", async () => {
+		const reply = (text: string, neurons?: number) => ({
+			text,
+			usage: { inputTokens: 300, outputTokens: 40 },
+			...(neurons === undefined ? {} : { neurons }),
+		});
+		const words = "Groceries has $127.60 left this week, of $245.00, and Shopping has $58.00 left.";
+		const both = await ask(
+			"What is left in groceries?",
+			morticia,
+			scripted(reply('{"tool":"envelopes"}', 61.25), reply(words, 80)),
+		);
+		expect(both).toMatchObject({
+			modelCalls: 2,
+			reportedNeurons: 141.25,
+			reportedCalls: 2,
+			usage: { inputTokens: 0, outputTokens: 0 },
+			usageComplete: true,
+		});
+		const one = await ask(
+			"What is left in groceries?",
+			morticia,
+			scripted(reply('{"tool":"envelopes"}', 61), reply(words)),
+		);
+		expect(one).toMatchObject({
+			modelCalls: 2,
+			reportedNeurons: 61,
+			reportedCalls: 1,
+			usage: { inputTokens: 300, outputTokens: 40 },
+			usageComplete: true,
+		});
+		const none = await ask(
+			"What is left in groceries?",
+			morticia,
+			scripted(reply('{"tool":"envelopes"}'), reply(words)),
+		);
+		expect(none).toMatchObject({
+			reportedNeurons: 0,
+			reportedCalls: 0,
+			usage: { inputTokens: 600, outputTokens: 80 },
+		});
+	});
+
+	it("takes a count of zero as a real count (a free call), not as no count", async () => {
+		const run = await ask(
+			"What is left in groceries?",
+			morticia,
+			scripted(
+				{ text: '{"tool":"envelopes"}', usage: { inputTokens: 10, outputTokens: 5 }, neurons: 0 },
+				{
+					text: "Groceries has $127.60 left this week.",
+					usage: { inputTokens: 10, outputTokens: 5 },
+					neurons: 0,
+				},
+			),
+		);
+		expect(run).toMatchObject({
+			reportedNeurons: 0,
+			reportedCalls: 2,
+			usage: { inputTokens: 0, outputTokens: 0 },
+			usageComplete: true,
+		});
+	});
+
+	it("ignores a neuron count that is not a plain non-negative number", async () => {
+		for (const neurons of [Number.NaN, Number.POSITIVE_INFINITY, -5, -0.5]) {
+			const run = await ask(
+				"What is left in groceries?",
+				morticia,
+				scripted(
+					{ text: '{"tool":"envelopes"}', usage: { inputTokens: 10, outputTokens: 5 }, neurons },
+					{ text: "Groceries has $127.60 left this week.", neurons },
+				),
+			);
+			expect(run).toMatchObject({ reportedNeurons: 0, reportedCalls: 0, usageComplete: false });
+			expect(run.usage).toEqual({ inputTokens: 10, outputTokens: 5 });
 		}
 	});
 

@@ -61,9 +61,16 @@ export interface BobRun {
 	readonly detail?: string;
 	/** Model calls started, including one that failed: each may cost neurons. */
 	readonly modelCalls: number;
-	/** Tokens the model reported, summed. */
+	/** Neurons the model reported, summed over the calls that reported a count (those calls' tokens are left out of `usage`). */
+	readonly reportedNeurons: number;
+	/** How many calls reported a neuron count. */
+	readonly reportedCalls: number;
+	/** Tokens summed over the calls that reported no neuron count. */
 	readonly usage: { readonly inputTokens: number; readonly outputTokens: number };
-	/** False when a call reported no usage (or failed), so `usage` is a lower bound: count `modelCalls` at a worst case. */
+	/**
+	 * False when a call that reported no neuron count also reported no tokens (or failed), so what is known is a lower bound:
+	 * count each such call (`modelCalls - reportedCalls` at most) at a worst case.
+	 */
 	readonly usageComplete: boolean;
 }
 
@@ -99,6 +106,8 @@ interface Tally {
 	calls: number;
 	input: number;
 	output: number;
+	neurons: number;
+	reported: number;
 	complete: boolean;
 }
 
@@ -114,6 +123,8 @@ const run = (
 	...(extra.fallback === undefined ? {} : { fallback: extra.fallback }),
 	...(extra.detail === undefined ? {} : { detail: extra.detail }),
 	modelCalls: tally.calls,
+	reportedNeurons: tally.neurons,
+	reportedCalls: tally.reported,
 	usage: { inputTokens: tally.input, outputTokens: tally.output },
 	usageComplete: tally.complete,
 });
@@ -128,8 +139,16 @@ async function ask(
 	try {
 		const reply = await model.complete(messages);
 		const usage = reply.usage;
-		// A count that isn't a number (a model that reports something odd) is as good as none.
-		if (usage !== undefined && Number.isFinite(usage.inputTokens) && Number.isFinite(usage.outputTokens)) {
+		const neurons = reply.neurons;
+		// The service's own neuron count is the real cost: take it and don't price the same call's tokens again.
+		if (neurons !== undefined && Number.isFinite(neurons) && neurons >= 0) {
+			tally.neurons += neurons;
+			tally.reported += 1;
+		} else if (
+			usage !== undefined &&
+			Number.isFinite(usage.inputTokens) &&
+			Number.isFinite(usage.outputTokens)
+		) {
 			tally.input += usage.inputTokens;
 			tally.output += usage.outputTokens;
 		} else tally.complete = false;
@@ -194,7 +213,7 @@ async function snapshotsFor(
  * them, so what they may not see is already masked); a tool refuses a snapshot that isn't theirs. Never throws.
  */
 export async function answerQuestion(input: BobQuestionInput): Promise<BobRun> {
-	const tally: Tally = { calls: 0, input: 0, output: 0, complete: true };
+	const tally: Tally = { calls: 0, input: 0, output: 0, neurons: 0, reported: 0, complete: true };
 	try {
 		return await answerWith(input, tally);
 	} catch {
