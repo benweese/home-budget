@@ -22,6 +22,7 @@ import {
 	type WidgetSpan,
 } from "@home-budget/core";
 import { useId } from "preact/hooks";
+import { useLabelledBy } from "../../components/StateScope.tsx";
 import { Button } from "../../components/Button.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
@@ -107,9 +108,10 @@ export function HiddenCards({
 	ctrl: DashboardController;
 }) {
 	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
 	const hidden = hiddenCards(layout);
 	return (
-		<section class="card dash-hidden" aria-labelledby={titleId}>
+		<section class="card dash-hidden" aria-labelledby={labelledBy}>
 			<h2 id={titleId}>Add a widget</h2>
 			{hidden.length === 0 ? (
 				<p>Every widget is on the dashboard.</p>
@@ -187,12 +189,13 @@ export function EditToolbar({
 	ctrl: DashboardController;
 }) {
 	const headingId = useId();
+	const labelledBy = useLabelledBy(headingId);
 	const selected = ctrl.selected.value;
 	const widget =
 		selected === undefined ? undefined : layout.find((w) => w.id === selected && w.shown && !w.hidden);
 	if (selected === undefined || widget === undefined) {
 		return (
-			<section class="dash-toolbar" aria-labelledby={headingId}>
+			<section class="dash-toolbar" aria-labelledby={labelledBy}>
 				<h2 id={headingId} tabIndex={-1} data-edit-toolbar-heading>
 					Edit a card
 				</h2>
@@ -207,7 +210,7 @@ export function EditToolbar({
 	const [minRows, maxRows] = [rowsOf(selected).min, rowsOf(selected).max];
 	const least = Math.max(minRows, ctrl.needed.value[selected] ?? 0);
 	return (
-		<section class="dash-toolbar" aria-labelledby={headingId}>
+		<section class="dash-toolbar" aria-labelledby={labelledBy}>
 			<div class="dash-toolbar-head">
 				<h2 id={headingId} tabIndex={-1} data-edit-toolbar-heading>
 					{`Selected: ${title}`}
@@ -277,7 +280,7 @@ export function EditToolbar({
 					</Button>
 				</div>
 			</div>
-			<Settings id={selected} widget={widget} mode="wide" ctrl={ctrl} title={title} />
+			<Settings key={selected} id={selected} widget={widget} mode="wide" ctrl={ctrl} title={title} />
 		</section>
 	);
 }

@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
 	adoptGrid,
+	cleanDashboardLayout,
 	clampItem,
+	dashboardLayoutFor,
+	hideWidget,
+	isMovableWidget,
+	moveWidgetStep,
+	overlaps,
+	setWidgetRows,
+	setWidgetSpan,
 	firstFree,
 	flowItems,
 	MAX_ROW,
@@ -180,5 +188,85 @@ describe("what a drag brings back: which cards the person moved", () => {
 			{ id: "tiles", x: 0, y: 0, w: 1, h: 5 },
 		];
 		expect(loose(prev, raw)).toEqual(["savings 0,5,1,5", "tiles 0,0,1,5"]);
+	});
+});
+
+describe("reading and editing a stored layout: the edges", () => {
+	const wideOf = (entries: unknown) => cleanDashboardLayout({ wide: entries }).wide;
+
+	it("a width of one column is kept, and a height at its least or most is kept", () => {
+		expect(wideOf([{ id: "verdict", span: 1 }])).toEqual([{ id: "verdict", span: 1 }]);
+		// Savings: 3 to 12 rows.
+		expect(wideOf([{ id: "savings", h: 3 }])).toEqual([{ id: "savings", h: 3 }]);
+		expect(wideOf([{ id: "savings", h: 12 }])).toEqual([{ id: "savings", h: 12 }]);
+		expect(wideOf([{ id: "savings", h: 2 }])).toEqual([{ id: "savings" }]);
+		expect(wideOf([{ id: "savings", h: 13 }])).toEqual([{ id: "savings" }]);
+	});
+
+	it("a place is kept down to the last row, and is not kept for a hidden card", () => {
+		expect(wideOf([{ id: "savings", x: 0, y: MAX_ROW }])).toEqual([{ id: "savings", x: 0, y: MAX_ROW }]);
+		expect(wideOf([{ id: "savings", x: 0, y: MAX_ROW + 1 }])).toEqual([{ id: "savings" }]);
+		expect(wideOf([{ id: "savings", x: 1, y: 2, hidden: true }])).toEqual([{ id: "savings", hidden: true }]);
+	});
+
+	it("a list with a place for the one card it knows is laid out as saved, and a phone's list is always one column", () => {
+		const one = dashboardLayoutFor("admin", "wide", { wide: [{ id: "savings", x: 2, y: 0 }] });
+		expect(one.find((w) => w.id === "savings")).toMatchObject({ x: 2, y: 0 });
+		const phone = dashboardLayoutFor("admin", "phone", {
+			phone: [
+				{ id: "savings", x: 2, y: 0 },
+				{ id: "tiles", x: 0, y: 5 },
+			],
+		});
+		expect(phone.filter((w) => w.shown).map((w) => w.x)).toEqual(phone.filter((w) => w.shown).map(() => 0));
+	});
+
+	it("a card the list doesn't know is put in the first free place, overlapping nothing", () => {
+		const layout = dashboardLayoutFor("admin", "wide", { wide: [{ id: "savings", x: 0, y: 0 }] });
+		const drawn = layout.filter((w) => w.shown && !w.hidden && w.id !== "needs-note");
+		expect(drawn.length).toBeGreaterThan(5);
+		for (const a of drawn) {
+			for (const b of drawn) {
+				if (a.id === b.id) continue;
+				expect(overlaps({ x: a.x, y: a.y, w: a.span, h: a.h }, { x: b.x, y: b.y, w: b.span, h: b.h })).toBe(
+					false,
+				);
+			}
+		}
+	});
+
+	it("moves a card up from second place, and says it is now first", () => {
+		const phone = dashboardLayoutFor("admin", "phone", {});
+		const second = phone.filter((w) => w.shown && !w.hidden).at(1);
+		if (second === undefined || !isMovableWidget(second.id)) throw new Error("no second card");
+		const edit = moveWidgetStep(phone, "phone", second.id, -1);
+		expect(edit.ok).toBe(true);
+		if (edit.ok) expect(edit.words).toMatch(/up\. It is now 1 of /);
+	});
+
+	it("sets the width of a card that is hidden, for when it comes back, and its height up to the most", () => {
+		const layout = dashboardLayoutFor("admin", "wide", { wide: [{ id: "savings", hidden: true }] });
+		const edit = setWidgetSpan(layout, "wide", "savings", 2);
+		expect(edit.ok).toBe(true);
+		if (edit.ok)
+			expect(edit.entries.find((e) => e.id === "savings")).toMatchObject({ span: 2, hidden: true });
+		// A hidden card has no height to change.
+		expect(setWidgetRows(layout, "wide", "savings", 8)).toEqual({ ok: false, kind: "same" });
+		// Its most is allowed; one more is refused.
+		const shown = dashboardLayoutFor("admin", "wide", {});
+		expect(setWidgetRows(shown, "wide", "savings", 12).ok).toBe(true);
+		expect(setWidgetRows(shown, "wide", "savings", 13).ok).toBe(false);
+		// A card that isn't in the layout changes nothing.
+		const without = shown.filter((w) => w.id !== "savings");
+		expect(setWidgetRows(without, "wide", "savings", 8)).toEqual({ ok: false, kind: "same" });
+	});
+
+	it("hiding a card on a wide screen lets the cards below rise into its place", () => {
+		const layout = dashboardLayoutFor("admin", "wide", {});
+		const edit = hideWidget(layout, "wide", "verdict");
+		expect(edit.ok).toBe(true);
+		if (!edit.ok) return;
+		const after = dashboardLayoutFor("admin", "wide", { wide: edit.entries });
+		expect(after.find((w) => w.id === "job-health")?.y).toBe(0);
 	});
 });

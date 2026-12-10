@@ -14,6 +14,7 @@ import {
 	applyGridChange,
 	hideWidget,
 	isMovableWidget,
+	MOVABLE_WIDGETS,
 	moveWidgetBy,
 	moveWidgetStep,
 	parseAmountText,
@@ -498,14 +499,7 @@ export function createDashboardController(
 	/** What the grid measured: the rows each card's words need. A change draws the grid again. */
 	const setNeeded = (next: RowsNeeded): void => {
 		const now = needed.value;
-		const keys = new Set([...Object.keys(now), ...Object.keys(next)]);
-		if (
-			[...keys].every(
-				(k) =>
-					(now as Record<string, number | undefined>)[k] === (next as Record<string, number | undefined>)[k],
-			)
-		)
-			return;
+		if (MOVABLE_WIDGETS.every((w) => now[w.id] === next[w.id])) return;
 		needed.value = next;
 	};
 
