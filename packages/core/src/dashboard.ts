@@ -152,7 +152,7 @@ export interface DashboardWidget {
 	readonly x: number;
 	readonly y: number;
 	readonly h: number;
-	/** The person hid it: it isn't drawn, and is offered under "Hidden cards". */
+	/** The person hid it: it isn't drawn, and is offered under "Add a widget". */
 	readonly hidden: boolean;
 	/** What it shows (the tiles drawn, the days the chart covers); only At a glance and the chart read it. */
 	readonly show: WidgetShow;

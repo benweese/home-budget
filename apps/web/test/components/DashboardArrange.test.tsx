@@ -232,6 +232,10 @@ test("Hide takes the card off, says so, offers Undo, and the card shows in the a
 	});
 	await expect.element(page.getByText("Savings is back where it was.").first()).toBeVisible();
 	expect(page.getByRole("button", { name: "Undo hiding Savings" }).elements()).toHaveLength(0);
+	// The Undo button went away with the press: focus is on the card that came back, not lost to the page.
+	await vi.waitFor(() => {
+		expect(document.activeElement?.getAttribute("data-edit-select")).toBe("savings");
+	});
 	await settle();
 	expect((await entryOf(source, "savings"))?.hidden).toBeUndefined();
 });
@@ -329,6 +333,10 @@ test("a save that fails puts the layout back and says so, with the server's word
 		);
 	});
 	expect(page.getByRole("button", { name: "Try again" }).elements()).toHaveLength(0);
+	// The Try again button went away with the press: focus is on the edit switch, not lost to the page.
+	await vi.waitFor(() => {
+		expect(document.activeElement?.textContent).toBe("Done editing");
+	});
 	// A new edit also clears it.
 	await page.getByRole("button", { name: "Move left, Savings" }).click();
 	await expect.element(page.getByText(/^Moved Savings left\./).first()).toBeVisible();
@@ -447,6 +455,21 @@ test("on a phone Hide offers Undo and the Add list; Add puts a card back at the 
 		expect(document.activeElement?.getAttribute("aria-label")).toBe("Add Savings");
 	});
 	await page.getByRole("button", { name: "Add Savings" }).click();
+	await vi.waitFor(() => {
+		expect(root.querySelector(".dash-w--savings")).not.toBeNull();
+	});
+	await vi.waitFor(() => {
+		expect(document.activeElement?.getAttribute("aria-label")).toBe("Move up, Savings");
+	});
+});
+
+test("on a phone Undo puts the card back and focus goes to its bar", async () => {
+	const { root } = await edit(414);
+	await page.getByRole("button", { name: "Hide Savings" }).click();
+	await vi.waitFor(() => {
+		expect(root.querySelector(".dash-w--savings")).toBeNull();
+	});
+	await page.getByRole("button", { name: "Undo hiding Savings" }).click();
 	await vi.waitFor(() => {
 		expect(root.querySelector(".dash-w--savings")).not.toBeNull();
 	});

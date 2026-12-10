@@ -50,6 +50,7 @@ import {
 	type MovableWidgetId,
 	type WidgetShow,
 	type WidgetSpan,
+	type WidgetSpec,
 } from "./dashboard-widgets.ts";
 
 // The widget table lives in dashboard-widgets.ts; these are re-exported so the page keeps one import.
@@ -172,6 +173,31 @@ export function withStoredMode(
 	const mine = entries === null ? undefined : cleanEntries(entries);
 	const wide = mode === "wide" ? mine : saved.wide;
 	const phone = mode === "phone" ? mine : saved.phone;
+	return { ...(wide === undefined ? {} : { wide }), ...(phone === undefined ? {} : { phone }) };
+}
+
+/** Whether every card of a list is one this role may have (an admin-only widget is never in a Member's layout). */
+export const entriesAllowedFor = (
+	role: "admin" | "member",
+	entries: readonly StoredEntry[],
+	specs: readonly WidgetSpec[] = MOVABLE_WIDGETS,
+): boolean => entries.every((e) => widgetAllowed(e.id, role, specs));
+
+/**
+ * A saved layout with the cards this role may not have left out, so a Member is never handed an admin-only widget whatever
+ * was stored. A screen left with no card reads as not customized.
+ */
+export function layoutForRole(
+	saved: StoredLayout,
+	role: "admin" | "member",
+	specs: readonly WidgetSpec[] = MOVABLE_WIDGETS,
+): StoredLayout {
+	const keep = (entries: readonly StoredEntry[] | undefined): readonly StoredEntry[] | undefined => {
+		const kept = entries?.filter((e) => widgetAllowed(e.id, role, specs));
+		return kept === undefined || kept.length === 0 ? undefined : kept;
+	};
+	const wide = keep(saved.wide);
+	const phone = keep(saved.phone);
 	return { ...(wide === undefined ? {} : { wide }), ...(phone === undefined ? {} : { phone }) };
 }
 
@@ -375,7 +401,7 @@ export const sameOrder = (a: readonly string[], b: readonly string[]): boolean =
 const seenCards = (layout: readonly DashboardWidget[]): MovableWidgetId[] =>
 	layout.flatMap((w) => (isSeen(w) && isMovableWidget(w.id) ? [w.id] : []));
 
-/** The cards the person hid, in the order they sit: what the "Hidden cards" list offers. */
+/** The cards the person hid, in the order they sit: what the "Add a widget" list offers. */
 export const hiddenCards = (
 	layout: readonly DashboardWidget[],
 ): readonly { readonly id: MovableWidgetId; readonly title: string }[] =>
@@ -624,7 +650,7 @@ export function hideWidget(
 	}
 	const hidden = layout.map((w) => (w.id === id ? { ...w, hidden: true } : w));
 	const next = mode === "wide" ? withItems(hidden, removeItem(itemsOf(layout), id)) : hidden;
-	return done(next, mode, `Hid ${widgetTitle(id)}. Add puts it back, under Hidden cards.`);
+	return done(next, mode, `Hid ${widgetTitle(id)}. Add puts it back, under Add a widget.`);
 }
 
 /** Puts a hidden card back: on a wide screen in the first free place for its size, on a phone at the end. */

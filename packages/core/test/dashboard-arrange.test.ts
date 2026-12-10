@@ -509,9 +509,9 @@ describe("giving a card a width", () => {
 describe("hiding and adding a card", () => {
 	const wide = layoutOf("wide");
 
-	it("hides a card, which then has no place and is offered under Hidden cards", () => {
+	it("hides a card, which then has no place and is offered under Add a widget", () => {
 		const done = applied("wide", hideWidget(wide, "wide", "savings"));
-		expect(done.words).toBe("Hid Savings. Add puts it back, under Hidden cards.");
+		expect(done.words).toBe("Hid Savings. Add puts it back, under Add a widget.");
 		expect(seen(done.layout)).not.toContain("savings");
 		expect(hiddenCards(done.layout).map((c) => c.id)).toEqual(["savings"]);
 		expect(widgetPlace(done.layout, "chart")?.words).toBe("6 of 7");

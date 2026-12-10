@@ -30,6 +30,8 @@ function focusTarget(
 			return find(`[data-edit-select="${where.id}"]`);
 		case "toolbar":
 			return find("[data-edit-toolbar-heading]");
+		case "edit":
+			return find(".dash-arrange-buttons button");
 	}
 }
 

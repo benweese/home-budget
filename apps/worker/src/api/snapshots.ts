@@ -14,6 +14,7 @@
 import {
 	avatarOf,
 	cleanDashboardLayout,
+	layoutForRole,
 	cleanDashboardOrder,
 	entriesForSnapshot,
 	HOUSEHOLD,
@@ -212,7 +213,7 @@ function dashboardLayoutOf(input: SnapshotInput): StoredLayout {
 	const stored = input.household.people.find((p) => p.id === input.viewer.id)?.dashboardLayout;
 	if (stored === undefined || stored === null) return {};
 	try {
-		return cleanDashboardLayout(JSON.parse(stored));
+		return layoutForRole(cleanDashboardLayout(JSON.parse(stored)), input.viewer.role);
 	} catch {
 		return {};
 	}

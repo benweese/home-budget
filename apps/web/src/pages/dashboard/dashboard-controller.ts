@@ -103,6 +103,7 @@ export function createDashboardController(
 		| { readonly where: "hidden"; readonly id: MovableWidgetId; readonly seq: number }
 		| { readonly where: "card"; readonly id: MovableWidgetId; readonly seq: number }
 		| { readonly where: "toolbar"; readonly seq: number }
+		| { readonly where: "edit"; readonly seq: number }
 		| undefined
 	>(undefined);
 	let arrangeFocusSeq = 0;
@@ -117,6 +118,7 @@ export function createDashboardController(
 		| {
 				readonly mode: DashboardMode;
 				readonly entries: readonly StoredEntry[] | null;
+				readonly id: MovableWidgetId;
 				readonly title: string;
 		  }
 		| undefined
@@ -429,7 +431,7 @@ export function createDashboardController(
 		if (!taken) return;
 		batch(() => {
 			if (selected.value === id) selected.value = undefined;
-			undoable.value = { mode, entries: before, title: widgetTitle(id) };
+			undoable.value = { mode, entries: before, id, title: widgetTitle(id) };
 		});
 	};
 
@@ -440,6 +442,9 @@ export function createDashboardController(
 		batch(() => {
 			failed.value = undefined;
 			arrangeWords(ARRANGE_WORDS.retrying);
+			// The Try again button is going away: focus goes to the edit switch, which stays.
+			arrangeFocusSeq += 1;
+			arrangeFocus.value = { where: "edit", seq: arrangeFocusSeq };
 		});
 		saveLayout(last.mode, last.entries);
 	};
@@ -451,6 +456,12 @@ export function createDashboardController(
 		batch(() => {
 			undoable.value = undefined;
 			arrangeWords(`${last.title} ${ARRANGE_WORDS.undone}`);
+			// The Undo button is going away: focus goes to the card that came back (its button on the grid, its bar on a phone).
+			arrangeFocusSeq += 1;
+			arrangeFocus.value =
+				last.mode === "wide"
+					? { where: "card", id: last.id, seq: arrangeFocusSeq }
+					: { where: "bar", id: last.id, dir: "up", seq: arrangeFocusSeq };
 		});
 		saveLayout(last.mode, last.entries);
 	};

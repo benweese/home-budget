@@ -9,10 +9,12 @@ import {
 	clearOverlaps,
 	compact,
 	dashboardLayoutFor,
+	entriesAllowedFor,
 	firstFree,
 	flowItems,
 	hideWidget,
 	isUsualLayout,
+	layoutForRole,
 	MAX_ROW,
 	moveTo,
 	moveWidgetBy,
@@ -710,5 +712,32 @@ describe("who may have a widget", () => {
 		expect(widgetAllowed("verdict", "member", adminOnly)).toBe(false);
 		expect(widgetAllowed("verdict", "admin", adminOnly)).toBe(true);
 		expect(widgetAllowed("verdict", "member", table)).toBe(true);
+	});
+
+	it("keeps an admin-only card out of what a member saves and is handed", () => {
+		const entries: readonly StoredEntry[] = [{ id: "verdict" }, { id: "savings", x: 0, y: 0 }];
+		// Today's table has none for the admin only: both roles may have all of these.
+		expect(entriesAllowedFor("member", entries)).toBe(true);
+		// A table that makes Savings admin-only: a member's list with it is refused, the admin's is fine.
+		const adminSavings: readonly WidgetSpec[] = [
+			...table.filter((w) => w.id === "verdict"),
+			{
+				id: "savings",
+				title: "Savings",
+				audience: "admin",
+				cols: { min: 1, def: 1, max: 3 },
+				rows: { min: 3, def: 5, max: 12 },
+				phoneHidden: false,
+			},
+		];
+		expect(entriesAllowedFor("member", entries, adminSavings)).toBe(false);
+		expect(entriesAllowedFor("admin", entries, adminSavings)).toBe(true);
+		expect(entriesAllowedFor("member", [{ id: "verdict" }], adminSavings)).toBe(true);
+		expect(entriesAllowedFor("member", [], adminSavings)).toBe(true);
+		// What is stored is read without it for a member, whole for the admin; a screen left empty is not customized.
+		const saved = { wide: entries, phone: [{ id: "savings" as const }] };
+		expect(layoutForRole(saved, "member", adminSavings)).toEqual({ wide: [{ id: "verdict" }] });
+		expect(layoutForRole(saved, "admin", adminSavings)).toEqual(saved);
+		expect(layoutForRole({}, "member", adminSavings)).toEqual({});
 	});
 });

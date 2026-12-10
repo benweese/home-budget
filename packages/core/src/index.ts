@@ -496,6 +496,8 @@ export {
 	minSpanOf,
 	MOVABLE_WIDGETS,
 	applyGridChange,
+	entriesAllowedFor,
+	layoutForRole,
 	maxSpanOf,
 	moveWidgetBy,
 	moveWidgetStep,
