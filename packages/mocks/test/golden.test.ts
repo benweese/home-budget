@@ -62,6 +62,7 @@ import {
 	bankHolidayName,
 	buildForecast,
 	MORTGAGE_TRANSFER_ID,
+	mortgageSetAsideEnds,
 	canonicalizeAll,
 	changeStatus,
 	checkEnvelope,
@@ -541,7 +542,7 @@ describe("Mortgage pot and lock", () => {
 	});
 });
 
-describe("Mortgage per month (MR-181)", () => {
+describe("The Escrow split (MR-181)", () => {
 	const transfersOf = (input: typeof forecastInput) =>
 		buildForecast(input).days.flatMap((day) =>
 			day.lines.flatMap((line) =>
@@ -576,6 +577,16 @@ describe("Mortgage per month (MR-181)", () => {
 			expect(transfersOf({ ...on, entries: [...on.entries, borrow] }).at(0)).toEqual(["2026-12-18", -87_500]);
 			// Off: the set-aside item is counted again and no transfer is made.
 			expect(transfersOf(forecastInput)).toEqual([]);
+			// The change-over: the Addams set-aside item is ended the day before today; the paychecks and other bills stay.
+			expect(
+				mortgageSetAsideEnds({
+					today: demoToday,
+					items: recurring.map((r, i) => ({ ...r, id: `recurring-${String(i)}` })),
+					escrow: monthly,
+					movements: movementRows,
+					mortgageWords: settings.mortgageWords,
+				}).map((end) => [recurring[Number(end.id.slice("recurring-".length))]?.name, end.endOn]),
+			).toEqual([["Mortgage set-aside", "2026-12-02"]]);
 		},
 	);
 });
@@ -963,17 +974,20 @@ describe("Forecast, verdict and freshness", () => {
 		expect(memberLine(35)).toBe("Bank numbers are a little late.");
 		expect(memberLine(36)).toBe("Bank numbers may be out of date.");
 
-		// The Admin is also warned when the set-aside amount isn't filled in.
+		// The Admin is also warned when neither the set-aside amount nor the Escrow is filled in.
 		const noSetAside = (cents: number) =>
 			dashboardHome(
-				withDashboardFacts({
-					...gomez,
-					ledger: { ...gomez.ledger, setAside: [{ from: parseIsoDate("2026-01-01"), cents }] },
-				}),
+				{
+					...withDashboardFacts({
+						...gomez,
+						ledger: { ...gomez.ledger, setAside: [{ from: parseIsoDate("2026-01-01"), cents }] },
+					}),
+					escrow: [],
+				},
 				demoNow,
 			).jobHealth.warnings;
 		expect(noSetAside(72_500)).toEqual([]);
-		expect(noSetAside(0)).toEqual(["The mortgage set-aside amount isn't filled in. Add it in Settings."]);
+		expect(noSetAside(0)).toEqual(["The mortgage amount isn't filled in. Add the Escrow in Settings."]);
 	});
 });
 

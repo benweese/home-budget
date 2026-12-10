@@ -54,7 +54,7 @@ import {
 	type UpdatedAt,
 } from "./freshness.ts";
 import { isInLockWindow, mortgagePot } from "./mortgage.ts";
-import { monthlyMortgageOn } from "./mortgage-split.ts";
+import { MORTGAGE_SPLIT_MIN_PAYCHECK_CENTS, monthlyMortgageOn } from "./mortgage-split.ts";
 import { needsNoteRows } from "./payment-notes.ts";
 import {
 	partnerAdd,
@@ -628,17 +628,21 @@ function memberJobHealthOf(
 }
 
 /** The text of the set-aside warning (the check below and its tests share it). */
-export const SET_ASIDE_MISSING = "The mortgage set-aside amount isn't filled in. Add it in Settings.";
+export const SET_ASIDE_MISSING = "The mortgage amount isn't filled in. Add the Escrow in Settings.";
 
 /**
- * Problems with the Settings rows, in plain words, for the Admin's warnings: the mortgage set-aside (or the monthly mortgage) must be filled in,
+ * Problems with the Settings rows, in plain words, for the Admin's warnings: the mortgage set-aside (or the Escrow, while a paycheck of $2,000 or more carries the split) must be filled in,
  * which is a row in force today holding an amount above zero (cents are whole numbers: the forecast refuses anything else) (the forecast and the mortgage pot both
  * read it), plus whatever the Worker found that core can't see.
  */
 export function settingsProblems(snapshot: DashboardSnapshot, today: IsoDate): string[] {
 	const setAside = amountInForce(snapshot.ledger.setAside, today);
-	// A monthly mortgage amount is the other way to fill it in (MR-181): it replaces the per-transfer set-aside.
-	const monthly = monthlyMortgageOn(snapshot.ledger.mortgageMonthly ?? [], today);
+	// The Escrow is the other way to fill it in (MR-181): the split works the transfers out from it, but only on a paycheck
+	// of the minimum, so an Escrow with no such paycheck leaves the set-aside as the only way the money is counted.
+	const splits = snapshot.ledger.recurring.some(
+		(item) => item.paycheck !== undefined && item.amountCents >= MORTGAGE_SPLIT_MIN_PAYCHECK_CENTS,
+	);
+	const monthly = splits ? monthlyMortgageOn(snapshot.escrow, today) : undefined;
 	return [
 		...((setAside === undefined || setAside <= 0) && monthly === undefined ? [SET_ASIDE_MISSING] : []),
 		...(snapshot.settingsProblems ?? []),

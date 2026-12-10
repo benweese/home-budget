@@ -185,7 +185,7 @@ test("list: the heading, the intro, the count, and each item with every fact in 
 	const saved = root.querySelector(".rci-saved");
 	// What is tied to the item, and where its amount comes from, are in the form now (the row stays one line).
 	expect(root.textContent).toContain("2 entries dated today or later are tied to it.");
-	expect(root.textContent).toContain("Its amount comes from the Settings page");
+	expect(root.textContent).toContain("The app works the mortgage out from the Escrow in Settings now");
 	for (const term of [W.amountTerm, W.kindTerm, W.repeatsTerm, W.statusTerm, W.comingTerm]) {
 		expect(saved?.textContent, term).toContain(term);
 	}

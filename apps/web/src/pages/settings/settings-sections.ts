@@ -26,7 +26,6 @@ const SECTION_OF_KEY: Readonly<Record<string, SectionId>> = {
 	cushion: "money",
 	escrow: "money",
 	set_aside: "money",
-	mortgage_monthly: "money",
 	family_loan_owed: "money",
 	family_lender_name: "money",
 	add_sanity_cap: "money",

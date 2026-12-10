@@ -133,10 +133,25 @@ describe("the mortgage helpers", () => {
 	});
 });
 
+describe("the Escrow splits across the paychecks", () => {
+	test("puts a Mortgage to trust transfer on each paycheck and drops the set-aside item's own lines", async () => {
+		const res = await gomez.api.forecast.$get({ query: {} });
+		const lines = ok(res, await res.json()).days.flatMap((day) =>
+			day.lines.flatMap((line) => (line.kind === "recurring" ? [{ date: day.date, ...line }] : [])),
+		);
+		const transfers = lines.filter((line) => line.label === "Mortgage to trust");
+		const february = transfers.filter((l) => l.date.startsWith("2027-02"));
+		expect(february.map((l) => l.amountCents)).toEqual([-75_000, -75_000]);
+		expect(transfers.length).toBeGreaterThan(0);
+		for (const line of transfers) expect(line.amountCents).toBeLessThan(0);
+		expect(lines.some((line) => line.label === "Mortgage set-aside")).toBe(false);
+	});
+});
+
 describe("a set-aside that changes in Settings", () => {
 	test("the schedule's later set-asides follow the setting, not the recurring item's own amount", async () => {
 		await sql(
-			`INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('set_aside', '2027-01-01', '80000', 'Mortgage set-aside', '')`,
+			`INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('set_aside', '2027-01-01', '80000', 'Mortgage set-aside', ''), ('escrow', '2026-12-31', '0', 'Escrow', '')`,
 		);
 		const res = await gomez.api.forecast.$get({ query: {} });
 		const lines = ok(res, await res.json())
@@ -145,21 +160,5 @@ describe("a set-aside that changes in Settings", () => {
 			.filter((line) => line.kind === "recurring" && line.label === "Mortgage set-aside");
 		expect(lines.length).toBeGreaterThan(0);
 		for (const line of lines) expect(line.amountCents).toBe(-80_000);
-	});
-});
-
-describe("a monthly mortgage amount in Settings", () => {
-	test("puts a Mortgage to trust transfer on each paycheck and drops the set-aside item's own lines", async () => {
-		await sql(
-			`INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('mortgage_monthly', '2026-01-01', '145000', 'Mortgage per month', '')`,
-		);
-		const res = await gomez.api.forecast.$get({ query: {} });
-		const lines = ok(res, await res.json()).days.flatMap((day) =>
-			day.lines.flatMap((line) => (line.kind === "recurring" ? [{ date: day.date, ...line }] : [])),
-		);
-		const transfers = lines.filter((line) => line.label === "Mortgage to trust");
-		expect(transfers.length).toBeGreaterThan(0);
-		for (const line of transfers) expect(line.amountCents).toBeLessThan(0);
-		expect(lines.some((line) => line.label === "Mortgage set-aside")).toBe(false);
 	});
 });
