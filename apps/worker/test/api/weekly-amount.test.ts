@@ -2,11 +2,12 @@ import { env } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
 import {
 	envelopesSnapshotSchema,
+	partnerSnapshotSchema,
 	weeklyAmountResultSchema,
 	type WeeklyAmountResult,
 } from "@home-budget/core/wire";
-import type { EnvelopeRecord } from "@home-budget/core";
-import { call, refused, seedApi, type Who } from "./helpers.ts";
+import { partnerHome, type EnvelopeRecord } from "@home-budget/core";
+import { call, NOW, refused, seedApi, type Who } from "./helpers.ts";
 
 seedApi();
 
@@ -184,6 +185,60 @@ describe("PUT /api/envelopes/:id/weekly-amounts (the Admin changes Shopping, Eat
 		]) {
 			expect(await refused(await put("gomez", "groceries", bad))).toMatchObject({ status: 400 });
 		}
+	});
+
+	test("after a save Partner's page reads the new amount: the card's total and what is left both rise by the change", async () => {
+		const card = async () => {
+			const res = await call("/api/snapshot/partner", { as: "morticia" });
+			const home = partnerHome(partnerSnapshotSchema.parse(await res.json()), new Date(NOW));
+			return [...home.envelopes.cards, ...home.envelopes.more].find((c) => c.id === "groceries");
+		};
+		const [before, found] = [await card(), await record("gomez", "groceries")];
+		const cents = (found.amountCents ?? 0) + 3_000;
+		expect(await change("groceries", { cents, start: "this-week" })).toMatchObject({ kind: "saved" });
+		const after = await card();
+		expect(after?.ofCents).toBe((before?.ofCents ?? 0) + 3_000);
+		expect(after?.leftCents).toBe((before?.leftCents ?? 0) + 3_000);
+	});
+
+	test("two presses from the same version sent together: one is saved, the other is stale, and one row is written", async () => {
+		const found = await record("gomez", "groceries");
+		const send = (cents: number) =>
+			put("gomez", "groceries", {
+				requestId: requestId(),
+				version: found.version,
+				cents,
+				start: "this-week",
+			});
+		const [a, b] = await Promise.all([send(31_000), send(32_000)]);
+		const answers = [
+			weeklyAmountResultSchema.parse(await a.json()),
+			weeklyAmountResultSchema.parse(await b.json()),
+		];
+		expect(answers.map((r) => r.kind).sort()).toEqual(["saved", "stale"]);
+		const saved = answers[0]?.kind === "saved" ? 31_000 : 32_000;
+		expect((await amountsOf("groceries")).at(-1)).toEqual({ from: "2026-12-01", cents: saved });
+		expect((await record("gomez", "groceries")).version).toBe(found.version + 1);
+	});
+
+	test("an archived envelope (Halloween, closed weeks ago) is blocked and nothing is written", async () => {
+		const lines = await auditLines("halloween");
+		expect(await change("halloween", { cents: 1_000, start: "this-week", version: 0 })).toMatchObject({
+			kind: "blocked",
+		});
+		expect(await auditLines("halloween")).toBe(lines);
+		expect(await amountsOf("halloween")).toEqual([]);
+	});
+
+	test("next week's amount equal to the change already waiting is refused and writes nothing", async () => {
+		// Eating out has $60.00 waiting from Dec 8 (set above).
+		const lines = await auditLines("eatingout");
+		expect(await change("eatingout", { cents: 6_000, start: "next-week" })).toEqual({
+			kind: "refused",
+			errors: { amount: "That is already the amount for next week. Enter a different amount." },
+			first: "amount",
+		});
+		expect(await auditLines("eatingout")).toBe(lines);
 	});
 
 	test("the GET list shows every row, the new ones too", async () => {

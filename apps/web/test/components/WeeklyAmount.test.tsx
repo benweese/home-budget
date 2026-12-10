@@ -21,6 +21,12 @@ async function open(as: Role = "admin", wrap: (source: DataSource) => DataSource
 }
 const change = (name: string) => page.getByRole("button", { name: W.changeLabel(name), exact: true });
 const amountField = () => page.getByRole("textbox", { name: W.amountLabel, exact: true });
+/** What the amount field holds, found by its role and name; a field that isn't a text input is a failure, not a cast. */
+const amountValue = (): string => {
+	const field = amountField().element();
+	if (!(field instanceof HTMLInputElement)) throw new Error("the amount field is not a text input");
+	return field.value;
+};
 const formHeading = (name: string) => page.getByRole("heading", { level: 3, name: W.heading(name) });
 const weeklyStatus = (root: HTMLElement): HTMLElement => {
 	const found = root.querySelector<HTMLElement>(".env-weekly-card [role=status]");
@@ -59,7 +65,7 @@ test("pressing it opens the form under the rows: focus on its heading, this week
 	await expect.element(formHeading("Shopping")).toBeVisible();
 	expect(document.activeElement).toBe(formHeading("Shopping").element());
 	expect(root.querySelector(".env-weekly-editor")?.textContent).toContain("It holds $90.00 a week now.");
-	expect((amountField().element() as HTMLInputElement).value).toBe("90.00");
+	expect(amountValue()).toBe("90.00");
 	await expect.element(page.getByRole("radio", { name: "This week, from Dec 1, 2026" })).toBeChecked();
 	await expect.element(page.getByRole("radio", { name: "Next week, from Dec 8, 2026" })).not.toBeChecked();
 	// Every control is named by a visible label and is 44px.
@@ -165,7 +171,7 @@ test("a lost connection says nothing changed, keeps the form and what was typed,
 	await save().click();
 	await expect.poll(() => weeklyStatus(root).textContent).toContain("Couldn't reach it.");
 	expect(weeklyStatus(root).textContent).toContain(W.problemTitle);
-	expect((amountField().element() as HTMLInputElement).value).toBe("230");
+	expect(amountValue()).toBe("230");
 	await save().click();
 	await expect.poll(() => weeklyStatus(root).textContent).toContain("Groceries is now $230.00 a week");
 });

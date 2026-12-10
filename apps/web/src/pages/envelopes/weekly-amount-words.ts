@@ -16,9 +16,7 @@ export const WEEKLY_AMOUNT_WORDS = {
 	saving: "Saving…",
 	savingLabel: "Saving the amount",
 	cancel: "Cancel",
-	backToList: "Back to the list",
 	warningsTitle: "Heads up",
-	statusLabel: "What changed",
 
 	// What a press says
 	working: "Saving the amount…",

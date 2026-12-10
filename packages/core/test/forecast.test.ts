@@ -1037,6 +1037,37 @@ describe("envelope reserve day: the week's Friday", () => {
 		expect(reserves(bridge).at(0)).toEqual(["2026-11-27", "old", -10_000]);
 	});
 
+	it("a this-week row and a next-week row change the reserve for exactly those weeks, and never an earlier one (MR-183)", () => {
+		// What the weekly amount form writes: a row from this week's Tuesday (Dec 1) and one from next week's (Dec 8).
+		const changed = weekly("shopping", 10_000, {
+			cadence: {
+				kind: "weekly",
+				amounts: [
+					{ from: d("2026-11-24"), cents: 10_000 },
+					{ from: d("2026-12-01"), cents: 12_000 },
+					{ from: d("2026-12-08"), cents: 8_000 },
+				],
+			},
+		});
+		const held = (f: Forecast) =>
+			f.days.flatMap((x) =>
+				x.lines.flatMap((l) => (l.kind === "reserve" ? [[x.date, l.amountCents] as const] : [])),
+			);
+		// Standing on Thursday Dec 3: this week (held Fri Dec 4) takes the first row, the next two the second, whatever the older amount.
+		expect(held(buildForecast(input({ envelopes: [changed] }))).slice(0, 3)).toEqual([
+			["2026-12-04", -12_000],
+			["2026-12-11", -8_000],
+			["2026-12-18", -8_000],
+		]);
+		// Standing a week earlier, the week before the rows begin is still the old amount.
+		expect(held(buildForecast(input({ today: d("2026-11-26"), envelopes: [changed] }))).slice(0, 4)).toEqual([
+			["2026-11-27", -10_000],
+			["2026-12-04", -12_000],
+			["2026-12-11", -8_000],
+			["2026-12-18", -8_000],
+		]);
+	});
+
 	it("leaves a custom envelope where it was (its start day, or today when it has passed); a fund holds back only what was put in", () => {
 		const fund: Envelope = weekly("fund", 0, {
 			kind: "fund",

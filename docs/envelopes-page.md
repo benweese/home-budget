@@ -133,6 +133,7 @@ Click an envelope (its card on Partner's page, the dashboard or the Lynx Ledger,
   is saved the next time one of those writes runs.
 - **Two tabs, one envelope.** The version check refuses the second save ("It changed first"); nothing is overwritten.
 - **Weekly amounts** are changed from this week or next (MR-183), one change at a time: the form shows the next change that is waiting, not every one planned further out, and a change for next week replaces the row of that week. A weekly envelope's name, tag and Private setting are never edited, and a built-in envelope can't be closed, archived or deleted.
+- **Weekly amounts: rows dated mid-week, and a passed Tuesday.** A weekly-amount row that already exists with a first day in the middle of a week (the seed or the import wrote it, the form never does) can override a this-week change for the later weeks, because the amount in force is the latest row that has begun by a week's first day. And a this-week change is dated at that week's Tuesday even when it has passed, so it changes "left" for the whole week at once, charges already made included.
 - **Charges page: weeks reach back about seven weeks** (the data the page reads carries every entry that far; older posted lines are left out of the snapshot). Fixing an old week needs a longer window.
 - **Charges page: a line does not link to its Ledger day**, because the Ledger has no address for a day yet.
 - **Charges page: a charge can't be edited from it.** Edit it in the Lynx Ledger.

@@ -1188,6 +1188,36 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				expect(await send("fester", {})).toMatchObject({ kind: "blocked" });
 				expect(await weekly(admin, "groceries")).toEqual(groceries);
 			});
+
+			it("refuses a next-week amount equal to the change already waiting for next week, and writes nothing", async () => {
+				const admin = await world.open("gomez");
+				const before = await weekly(admin, "shopping");
+				const waiting = (before.amountCents ?? 0) + 777;
+				const send = (cents: number, version: number) =>
+					admin.saveWeeklyAmount("shopping", { requestId: requestId(), version, cents, start: "next-week" });
+				expect((await send(waiting, before.version)).kind).toBe("saved");
+				const queued = await weekly(admin, "shopping");
+				expect(queued.later).toMatchObject({ cents: waiting });
+				expect(await send(waiting, queued.version)).toMatchObject({
+					kind: "refused",
+					first: "amount",
+					errors: { amount: "That is already the amount for next week. Enter a different amount." },
+				});
+				expect(await weekly(admin, "shopping")).toEqual(queued);
+			});
+
+			it("blocks a change to an archived envelope (Halloween closed weeks ago) and writes nothing", async () => {
+				const admin = await world.open("gomez");
+				const snapshot = await admin.envelopesEditorSnapshot();
+				const result = await admin.saveWeeklyAmount("halloween", {
+					requestId: requestId(),
+					version: 0,
+					cents: 1_000,
+					start: "this-week",
+				});
+				expect(result.kind).toBe("blocked");
+				expect(await admin.envelopesEditorSnapshot()).toEqual(snapshot);
+			});
 		});
 
 		describe("the Reconcile page", () => {
