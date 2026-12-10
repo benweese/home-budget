@@ -93,6 +93,13 @@ describe("Partner's page layout", () => {
 		expect(wide).toMatch(/\.spend-payday h2\s*\{[^}]*margin-bottom: 0/);
 	});
 
+	it("Checking today sits under the payday line on a phone and on the strip's line from 60rem; its minus stays with its figure", () => {
+		const wide = mediaHolding("(min-width: 60rem)", ".spend-checking {");
+		expect(wide).toMatch(/\.spend-checking\s*\{[^}]*margin: 0/);
+		expect(rules(withoutMedia(css), ".spend-checking").join("\n")).toContain("margin: var(--hb-space-1) 0 0");
+		expect(rules(withoutMedia(css), ".spend-checking .hb-money").join("\n")).toContain("white-space: nowrap");
+	});
+
 	it("on a phone Next payday is not a strip (the heading, then the day under it)", () => {
 		const phone = withoutMedia(css);
 		expect(rules(phone, ".spend-payday").join("\n")).not.toContain("display: flex");

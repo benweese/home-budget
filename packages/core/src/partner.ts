@@ -350,6 +350,11 @@ export interface PartnerHome {
 	readonly admin: { readonly id: string; readonly name: string };
 	/** The first payday after today and what its paychecks add up to; none when no payday is set up. */
 	readonly nextPayday?: { readonly date: IsoDate; readonly cents: number };
+	/**
+	 * Checking today: today's end-of-day balance in the forecast, the same figure as the dashboard's "Checking today" tile and
+	 * the Ledger's header (MR-108). Below zero when overdrawn.
+	 */
+	readonly checkingCents: number;
 	/** "Next payday: Fri, Dec 4 ($3,100.00)". */
 	readonly paydayLine: string;
 	/** `paydayLine` in parts, so a page draws the amount green. */
@@ -450,7 +455,8 @@ function openTotal(ctx: Context): number {
 export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 	const ctx = contextOf(snapshot, now);
 	const { freshness, today, admin, viewer } = ctx;
-	const pay = nextPayday(forecastOf(ctx));
+	const forecast = forecastOf(ctx);
+	const pay = nextPayday(forecast);
 	const asOfText = freshness.stale
 		? freshness.asOf === undefined
 			? "Not updated yet"
@@ -468,6 +474,7 @@ export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 		viewer: { id: viewer.id, name: viewer.name, isAdmin: viewer.id === admin.id },
 		admin: { id: admin.id, name: admin.name },
 		...(pay === undefined ? {} : { nextPayday: pay }),
+		checkingCents: forecast.days.at(0)?.endingCents ?? forecast.openingCents,
 		paydayLine: partsText(paydayParts),
 		paydayParts,
 		freshness: {
