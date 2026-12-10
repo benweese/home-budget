@@ -170,6 +170,11 @@ import {
 	pullReconcile,
 	signedMoney,
 	resolveNoteTags,
+	entryKindOf,
+	type RecurringItemKind,
+	pickTag,
+	tagChoices,
+	unpickTag,
 	tagFormCheck,
 	tagNameProblem,
 	tagUsage,
@@ -3909,6 +3914,87 @@ describe("tags (MR-190 to MR-193)", () => {
 			expect(unlistedNoteTags(["x #pumpkins"], snapshot.tags, snapshot.words)).toEqual([
 				{ name: "pumpkins", count: 1 },
 			]);
+		},
+	);
+});
+
+describe("tags and kinds on the Ledger's forms and rows (MR-194, MR-195)", () => {
+	const tags = definedTagRecords().filter((t) => !t.archived);
+	const tag = (name: string) => {
+		const found = tags.find((t) => t.name === name);
+		if (found === undefined) throw new Error(`no ${name} tag`);
+		return found;
+	};
+
+	rule(
+		"MR-194",
+		"the picker and the note never disagree: picking writes #name, unpicking takes it out",
+		() => {
+			const bill = tag("bill");
+			const picked = pickTag("Corner Grocer", bill, tags, 200);
+			expect(picked).toEqual({ ok: true, note: "Corner Grocer #bill" });
+			if (!picked.ok) throw new Error("expected a pick");
+			expect(tagChoices(picked.note, tags).map((c) => [c.tag.name, c.picked])).toEqual([
+				["bill", true],
+				["subscription", false],
+				["gift", false],
+			]);
+			// A tag typed by hand shows ticked the same way, and a word on no list stays plain text.
+			expect(
+				tagChoices("Dinner #Gift #pumpkins", tags)
+					.filter((c) => c.picked)
+					.map((c) => c.tag.name),
+			).toEqual(["gift"]);
+			// Unpicking takes every spelling out with its space, and nothing else.
+			expect(unpickTag("Dinner #gift #pumpkins #Gift", tag("gift"), tags)).toBe("Dinner #pumpkins");
+			expect(unpickTag(picked.note, bill, tags)).toBe("Corner Grocer");
+			// A pick that wouldn't fit is refused, and the note is left as it was.
+			expect(pickTag("x".repeat(195), bill, tags, 200)).toEqual({
+				ok: false,
+				message: "There isn't room for #bill: a note holds 200 characters.",
+			});
+			// An envelope's word keeps its meaning: a tag with the same word can't be ticked by it.
+			const clash = [{ id: "tag-x", name: "groceries", label: "Groceries", note: "", archived: false }];
+			expect(tagChoices("Lunch #groceries", clash, tagWords()).map((c) => c.picked)).toEqual([false]);
+		},
+	);
+
+	rule(
+		"MR-195",
+		"a line's kind comes from its recurring item; otherwise money in is Income and a movement a Transfer",
+		() => {
+			const view = ledgerView(ledgerSnapshot("gomez"), demoNow, d("2026-11-06"));
+			const entry = (key: string, name: string) => {
+				const found = view.columns.find((c) => c.key === key)?.entries.find((e) => e.name === name);
+				if (found === undefined) throw new Error(`no ${name} on ${key}`);
+				return found;
+			};
+			// A line made from a recurring item has that item's kind: the dividends are Income, planned or posted.
+			expect(entry("2026-11-06", "Gomez's dividends")).toMatchObject({
+				recurring: true,
+				kind: { label: "Income" },
+			});
+			const dec = ledgerView(ledgerSnapshot("gomez"), demoNow);
+			const planned = (name: string) =>
+				dec.columns.flatMap((c) => c.entries).find((e) => e.name === name && e.virtual)?.kind?.label;
+			expect(planned("Mortgage set-aside")).toBe("Bill");
+			expect(planned("Thing's manicure")).toBe("Other");
+			// A typed line with no link says nothing: the app never guesses "Bill".
+			expect(
+				dec.columns.flatMap((c) => c.entries).find((e) => e.name === "Hearse insurance")?.kind,
+			).toBeUndefined();
+			// The recurring kinds read in words; with no item, a movement is a Transfer and hand-typed money in is Money in.
+			const of = (kind: RecurringItemKind) =>
+				entryKindOf({ recurringKind: kind, movement: false, amountCents: -100 })?.label;
+			expect(
+				(["fixed", "variable bill", "flex", "subscription", "transfer", "income", "other"] as const).map(of),
+			).toEqual(["Bill", "Bill", "Other", "Subscription", "Transfer", "Income", "Other"]);
+			expect(entryKindOf({ movement: true, amountCents: -500 })?.label).toBe("Transfer");
+			expect(entryKindOf({ movement: false, amountCents: 500 })?.label).toBe("Money in");
+			expect(entryKindOf({ movement: false, amountCents: -500 })).toBeUndefined();
+			expect(entryKindOf({ recurringKind: "subscription", movement: true, amountCents: 500 })?.label).toBe(
+				"Subscription",
+			);
 		},
 	);
 });

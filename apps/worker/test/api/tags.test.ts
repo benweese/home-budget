@@ -441,3 +441,63 @@ describe("POST /api/tags/:id/archive", () => {
 		expect(res.status).toBe(400);
 	});
 });
+
+describe("GET /api/tags drops a tag whose word has come to mean something else", () => {
+	// A tag row can be on the list first and an envelope made with the same word afterwards (or the row is old): ticking it in a note
+	// would then write a word that moves money. The picker is told nothing about why, so the row just isn't offered.
+	const inserted = [
+		["zz-taken-envelope", "ticket", "Ticket"],
+		["zz-taken-spelling", "grocery", "Grocery run"],
+		["zz-taken-fund", "fester", "Fester gift"],
+		["zz-taken-person", "morticia", "Morticia stuff"],
+		["zz-taken-none", "none", "None"],
+		["zz-taken-private", "private", "Private"],
+		["zz-taken-hidden", "surprise", "Surprise"],
+		["zz-taken-own", "trains", "Trains"],
+		["zz-taken-free", "freeword", "Free word"],
+	] as const;
+
+	const offered = async (as: Who): Promise<string[]> =>
+		definedTagsListSchema.parse(await (await call("/api/tags", { as })).json()).tags.map((t) => t.name);
+
+	test("leaves out an envelope's, a spelling's, a fund's, a person's, #none's and a private envelope's word, for everyone", async () => {
+		await addSurprise();
+		await env.DB.prepare(
+			`INSERT INTO envelopes (id, name, tag, kind, cadence, custom_start, custom_end, custom_cents, private, built_in, created_by, created_at)
+			 VALUES ('ticket', 'Tickets', 'ticket', 'budget', 'custom', '2026-12-01', '2026-12-31', 5000, 0, 0, 'gomez', '2026-12-01T10:00:00.000Z')`,
+		).run();
+		for (const [id, name, label] of inserted) {
+			await env.DB.prepare(
+				"INSERT INTO tags (id, name, label, note, created_at) VALUES (?, ?, ?, '', '2026-12-01T10:00:00.000Z')",
+			)
+				.bind(id, name, label)
+				.run();
+		}
+		for (const who of ["gomez", "morticia"] as const) {
+			const names = await offered(who);
+			expect(names, who).toContain("freeword");
+			expect(names, who).toContain("bill");
+			for (const [, name] of inserted.filter(([, name]) => name !== "freeword")) {
+				expect(names, `${who}: #${name}`).not.toContain(name);
+			}
+		}
+	});
+
+	test("says nothing about why: every row is the same four fields, and nothing else comes with the list", async () => {
+		for (const who of ["gomez", "morticia"] as const) {
+			const body = await (await call("/api/tags", { as: who })).json<{ tags: Record<string, unknown>[] }>();
+			expect(Object.keys(body)).toEqual(["tags"]);
+			for (const row of body.tags)
+				expect(Object.keys(row).sort()).toEqual(["archived", "id", "label", "name"]);
+		}
+	});
+
+	test("brings a row back once its word is free again (nothing was deleted)", async () => {
+		await env.DB.prepare(
+			"UPDATE envelopes SET archived_at = NULL, tag = 'tickets' WHERE id = 'ticket'",
+		).run();
+		expect(await offered("gomez")).toContain("ticket");
+		const stored = await rows("SELECT archived_at FROM tags WHERE name = 'ticket'");
+		expect(stored).toEqual([{ archived_at: null }]);
+	});
+});

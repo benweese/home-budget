@@ -28,7 +28,7 @@ read against it (MR-191), the usage numbers for Insights (MR-192) and the page's
 - `packages/core`: `defined-tags.ts` (the row, `tagNameProblem`, `takenWordProblem`, `resolveNoteTags`, `unlistedNoteTags`,
   `tagUsage`), `tags-page.ts` (the page's view model and checks) and `tags-wire.ts` (the shapes that cross the wire).
 - `apps/worker`: table `tags` (migration `0031_tags.sql`, with triggers that keep a name from changing, a row from being replaced
-  or deleted, and two names that differ only by hyphens from both existing), routes `GET /api/tags` (the pickers: id, name, label and archived, never the admin's note), `GET
+  or deleted, and two names that differ only by hyphens from both existing), routes `GET /api/tags` (the pickers: id, name, label and archived, never the admin's note, and without a tag whose word an envelope, a fund, a person or a private envelope has taken since), `GET
 /api/tags/snapshot`, `POST /api/tags` and `POST /api/tags/:id/archive` (admin). A write is checked by the same core functions as
   the page, repeats nothing for the same request id, and writes one audit line.
 - `apps/web`: `pages/tags/` and the gallery states (`/gallery?part=tags`). The demo (`?tags=list|empty|problems`) has four
@@ -66,10 +66,34 @@ returns:
 Both days of the range count. An entry with two tags counts in full under each, so sum one row, never the rows. Money out and in are
 kept apart as positive cents. Nothing is stored; no page shows it yet.
 
+## Picking a tag while typing a note
+
+The Lynx Ledger's **Add a transaction** and **Edit transaction** forms have a **Tags** group under the note (MR-194): one checkbox for
+each tag on the list that isn't archived. The note is still the only place a tag is kept, so the boxes hold no copy of it:
+
+- Ticking a box writes `#name` on the end of the note, and unticking takes it out (with its space; the rest of the note stays as typed).
+- A `#tag` typed in the note shows ticked, by its name or its label in any case. A word on no list stays plain text with no box.
+- A tick that wouldn't fit in the note's length says so in words and changes nothing.
+- The pure functions are `tagChoices`, `pickTag` and `unpickTag` in `packages/core/src/tag-picker.ts`; the control is
+  `apps/web/src/components/TagPicker.tsx`, read from `GET /api/tags`. A list that can't be read, or an empty one, leaves the form as it was.
+
+## The kind of a transaction
+
+Separate from tags, every line on the Ledger says in words what kind it is: Bill, Subscription, Income, Money in, Transfer or
+Other (MR-195); another person's Private transaction has none. It is worked out, never stored: a line made from a recurring item has that item's
+kind; with no item, a money movement is a Transfer and money in typed by hand is Money in (Income is only for a recurring item of kind
+Income); otherwise it has none.
+
 ## Known limits
 
 - A tag can't be renamed; archive it and add a new one.
-- The list is for notes. The kind of a transaction (Bill, Subscription, Income, Transfer) comes from its recurring item, not from a
-  tag, and is a separate piece of work.
+- The picker reads only the tags on the list. A word that already means an envelope, a fund or a person is not ticked by it, but
+  the pickers don't know which envelopes exist, so a list row that clashes with a newer envelope's word is shown ticked by the picker
+  (the Tags page marks that row "Needs fixing", and the note still reads as the envelope).
+- A bank alias could one day carry a kind of its own (a bank line for a streaming service reading Subscription before reconcile
+  links it to an item). It doesn't yet: a bank line with no recurring item has no kind until it is made from one, apart from money in
+  (Income) and a money movement (Transfer).
+- The Money movements page's own notes are about a rule, not a transaction, so they have no picker.
+- Insights doesn't use the tag counts yet (`tagUsage` is ready for it).
 - Notes that already say a word are not rewritten when a tag is added, archived or restored: the list changes how a word is read, never
   the note.

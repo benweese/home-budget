@@ -33,6 +33,7 @@ export const forecastRecurring: readonly ForecastRecurring[] = recurring.map((it
 	amountCents: item.amountCents,
 	schedule: item.schedule,
 	...(item.paycheck ? { paycheck: item.paycheck } : {}),
+	kind: item.kind,
 	...(item.name === "Mortgage set-aside" ? { setAside: true } : {}),
 }));
 

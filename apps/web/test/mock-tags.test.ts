@@ -52,6 +52,16 @@ describe("reading", () => {
 			expect(list.tags.map((t) => t.name)).toEqual(["bill", "gift", "subscription"]);
 		}
 		expect((await admin("empty").definedTags()).tags).toEqual([]);
+		for (const row of (await admin("list").definedTags()).tags) expect(row).not.toHaveProperty("note");
+	});
+
+	it("leaves a tag out of the pickers once its word means something else, as the Worker does", async () => {
+		// In `problems`, an envelope took #science after the row was added: the page flags it, and the picker no longer offers it.
+		const snapshot = await admin("problems").tagsSnapshot();
+		expect(snapshot.tags.map((t) => t.name)).toContain("science");
+		const names = (await admin("problems").definedTags()).tags.map((t) => t.name);
+		expect(names).not.toContain("science");
+		expect(names).toContain("bill");
 	});
 
 	it("a Member's page calls reject 403 and the error scenario rejects with its words", async () => {

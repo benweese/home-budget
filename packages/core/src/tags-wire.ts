@@ -11,8 +11,10 @@ import {
 	TAG_NAME_MAX,
 	TAG_NOTE_MAX,
 	type DefinedTag,
+	type PickerTag,
 	type TagWord,
 	type UnlistedTag,
+	pickerTagOf,
 } from "./defined-tags.ts";
 import type { TagFormField, TagSaveRequest, TagsSnapshot } from "./tags-page.ts";
 
@@ -41,19 +43,7 @@ export const tagsSnapshotSchema: z.ZodType<TagsSnapshot> = z.object({
 	unlisted: z.array(unlistedSchema),
 });
 
-/**
- * A tag as a picker sees it: the word and the words people read, and nothing the admin keeps for themself. The row's `note` is the
- * admin's (what the tag is for), so it is never sent to the pickers, whoever asks.
- */
-export type PickerTag = Omit<DefinedTag, "note">;
-
-/** The row a picker is sent: a defined tag without its admin-only note. */
-export const pickerTagOf = ({ id, name, label, archived }: DefinedTag): PickerTag => ({
-	id,
-	name,
-	label,
-	archived,
-});
+export { pickerTagOf, type PickerTag };
 
 const pickerTagSchema: z.ZodType<PickerTag> = z.strictObject({
 	id: z.string(),
