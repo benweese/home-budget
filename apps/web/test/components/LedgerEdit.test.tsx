@@ -616,7 +616,7 @@ test("a locked Venmo that needed a note: the note is filled in, ends 'Needs a no
 		.element(page.getByRole("textbox", { name: "What is it?" }))
 		.toHaveValue("Venmo - birthday cake");
 	expect(root.querySelector(".ledger-edit")?.textContent).toContain(
-		"Fix the words if they are wrong. A #tag in the note has to agree with the envelope.",
+		"Fix the words if they are wrong. A #tag in the note has to agree with the envelope. Tags with amounts split the charge: #bfund #xmas:30.",
 	);
 });
 
