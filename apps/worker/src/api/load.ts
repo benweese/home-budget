@@ -4,8 +4,8 @@
  * request; the data is household-sized, so the routes filter in memory.
  */
 
-import type { AccountRole, AliasRow, EnvelopeMove, MovementRow } from "@home-budget/core";
-import { asc, isNull } from "drizzle-orm";
+import type { AccountRole, AliasRow, EnvelopeMove, IsoDate, MovementRow } from "@home-budget/core";
+import { and, asc, gte, isNull } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import {
@@ -62,7 +62,14 @@ export function groupBy<T>(rows: readonly T[], key: (row: T) => string): Map<str
 	return groups;
 }
 
-export async function loadHousehold(db: Db): Promise<Household> {
+/**
+ * `entriesFrom` reads only the entries dated on or after that day (Insights reads a few months, never the whole history); every
+ * other table is read whole. Left out, every entry is read.
+ */
+export async function loadHousehold(
+	db: Db,
+	options: { readonly entriesFrom?: IsoDate } = {},
+): Promise<Household> {
 	const [
 		people,
 		settingRows,
@@ -96,7 +103,12 @@ export async function loadHousehold(db: Db): Promise<Household> {
 		db
 			.select()
 			.from(t.entries)
-			.where(isNull(t.entries.archivedAt))
+			.where(
+				and(
+					isNull(t.entries.archivedAt),
+					options.entriesFrom === undefined ? undefined : gte(t.entries.date, options.entriesFrom),
+				),
+			)
 			.orderBy(asc(t.entries.date), asc(t.entries.id)),
 		db.select().from(t.entryParts).orderBy(asc(t.entryParts.entryId), asc(t.entryParts.position)),
 		db

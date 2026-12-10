@@ -128,10 +128,7 @@
 			"name": "Groceries",
 			"hidden": false,
 			"kind": "weekly",
-			"cents": [
-				3000,
-				8500
-			],
+			"cents": [3000, 8500],
 			"totalCents": 11500
 		},
 		{
@@ -139,10 +136,7 @@
 			"name": "Shopping",
 			"hidden": false,
 			"kind": "weekly",
-			"cents": [
-				4700,
-				5700
-			],
+			"cents": [4700, 5700],
 			"totalCents": 10400
 		},
 		{
@@ -150,10 +144,7 @@
 			"name": "No envelope",
 			"hidden": false,
 			"kind": "none",
-			"cents": [
-				4000,
-				1000
-			],
+			"cents": [4000, 1000],
 			"totalCents": 5000
 		}
 	],

@@ -117,6 +117,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/ledger/days/:date/order", access: "any" },
 	// The Envelopes page (MR-130 to MR-133): everyone reads its data (the Member views and drills into the charges); only the Admin
 	// saves, closes, reopens or funds an envelope. See routes/envelope-editor.ts.
+	// The Insights widgets' one read (MR-230): where the money is going, built for whoever asks (private amounts shown, names hidden). Member and Admin; see routes/insights.ts.
+	{ method: "GET", path: "/api/insights", access: "any" },
 	{ method: "GET", path: "/api/envelope-editor", access: "any" },
 	{ method: "POST", path: "/api/envelope-editor", access: "admin", action: "envelopes" },
 	{ method: "POST", path: "/api/envelope-editor/:id/close", access: "admin", action: "envelopes" },

@@ -226,11 +226,7 @@
 			"name": "Groceries",
 			"hidden": false,
 			"kind": "weekly",
-			"cents": [
-				43600,
-				44000,
-				22040
-			],
+			"cents": [43600, 44000, 22040],
 			"totalCents": 109640
 		},
 		{
@@ -238,11 +234,7 @@
 			"name": "Eating out",
 			"hidden": false,
 			"kind": "weekly",
-			"cents": [
-				7300,
-				11100,
-				2650
-			],
+			"cents": [7300, 11100, 2650],
 			"totalCents": 21050
 		},
 		{
@@ -250,11 +242,7 @@
 			"name": "Shopping",
 			"hidden": false,
 			"kind": "weekly",
-			"cents": [
-				5600,
-				6400,
-				5000
-			],
+			"cents": [5600, 6400, 5000],
 			"totalCents": 17000
 		},
 		{
@@ -262,11 +250,7 @@
 			"name": "No envelope",
 			"hidden": false,
 			"kind": "none",
-			"cents": [
-				0,
-				12900,
-				0
-			],
+			"cents": [0, 12900, 0],
 			"totalCents": 12900
 		}
 	],

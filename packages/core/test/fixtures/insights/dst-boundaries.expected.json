@@ -112,11 +112,7 @@
 			"name": "Groceries",
 			"hidden": false,
 			"kind": "weekly",
-			"cents": [
-				0,
-				3000,
-				28000
-			],
+			"cents": [0, 3000, 28000],
 			"totalCents": 31000
 		}
 	],

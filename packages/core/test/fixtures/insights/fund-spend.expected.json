@@ -142,10 +142,7 @@
 			"name": "Groceries",
 			"hidden": false,
 			"kind": "weekly",
-			"cents": [
-				8000,
-				8800
-			],
+			"cents": [8000, 8800],
 			"totalCents": 16800
 		},
 		{
@@ -153,10 +150,7 @@
 			"name": "Uncle Fester's gift",
 			"hidden": false,
 			"kind": "fund",
-			"cents": [
-				6400,
-				3000
-			],
+			"cents": [6400, 3000],
 			"totalCents": 9400
 		}
 	],

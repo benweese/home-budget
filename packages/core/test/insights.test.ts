@@ -687,6 +687,24 @@ describe("private things keep their amount and lose their name (MR-056, MR-113)"
 		expect(v.highlights.map((h) => h.text).join(" ")).not.toMatch(/Private\b(?! purchases)/);
 	});
 
+	it("withholds the name of a store whose alias belongs to another person's private envelope, even on a charge with no envelope", () => {
+		const aliases = [{ match: "Secret", merchant: "Secret Admirer Boutique", envelopeId: "private-1" }];
+		const e = [spend("2026-12-02", 7_000, "Secret Admirer Boutique", null)];
+		const v = view(e, "2026-12-10", { envelopes: [...ENVELOPES, hidden], aliases });
+		expect(v.byStore.map((s) => [s.name, s.hidden, s.thisCents])).toEqual([
+			["Private purchases", true, 7_000],
+		]);
+		expect(v.byEnvelope.at(0)).toMatchObject({ name: "No envelope", thisCents: 7_000 });
+		expect(JSON.stringify(v)).not.toMatch(/Secret|Admirer|Boutique/);
+		// The person who made the envelope reads the alias's name.
+		const mineToo = view(e, "2026-12-10", {
+			viewerId: "morticia",
+			envelopes: [...ENVELOPES, hidden],
+			aliases,
+		});
+		expect(mineToo.byStore.at(0)).toMatchObject({ name: "Secret Admirer Boutique", hidden: false });
+	});
+
 	it("names an envelope to the person who made it", () => {
 		const v = view([spend("2026-12-02", 16_000, "Model Rail Emporium", "trains")], "2026-12-10", {
 			envelopes: [...ENVELOPES, mine],

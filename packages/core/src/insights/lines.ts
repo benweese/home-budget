@@ -114,16 +114,21 @@ export function spendLines(input: InsightsInput, today: IsoDate): SpendLines {
 		const withheld =
 			isWithheldFrom(entryFacts, input.viewerId) || entry.note === PRIVATE_DESCRIPTION || hiddenEnvelope;
 		let storeKey = PRIVATE_STORE_KEY;
-		if (withheld) {
+		const resolved = withheld
+			? undefined
+			: resolveMerchant(stripNoteTags(entry.note), input.aliases, input.movements, {
+					amountCents: entry.amountCents,
+					words: input.words,
+					note: entry.note,
+				});
+		// A name the Money movements table reads as a transfer or loan is not spending.
+		if (resolved?.resolved === true && resolved.source === "movement") continue;
+		// An alias made for another person's private envelope would give away what that envelope is for: its name is withheld too.
+		const aliasEnvelope = resolved?.resolved === true ? resolved.alias?.envelopeId : undefined;
+		const aliasHidden = aliasEnvelope !== undefined && envelopeLabels.get(aliasEnvelope)?.hidden === true;
+		if (resolved === undefined || aliasHidden) {
 			stores.set(PRIVATE_STORE_KEY, { name: PRIVATE_STORE_NAME, hidden: true });
 		} else {
-			const resolved = resolveMerchant(stripNoteTags(entry.note), input.aliases, input.movements, {
-				amountCents: entry.amountCents,
-				words: input.words,
-				note: entry.note,
-			});
-			// A name the Money movements table reads as a transfer or loan is not spending.
-			if (resolved.resolved && resolved.source === "movement") continue;
 			const name = (resolved.resolved ? resolved.canonical : resolved.name).trim();
 			const key = canonicalKey(name);
 			storeKey = key === "" ? UNNAMED_STORE_KEY : key;

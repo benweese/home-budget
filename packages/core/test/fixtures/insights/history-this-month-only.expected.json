@@ -173,9 +173,7 @@
 			"name": "Groceries",
 			"hidden": false,
 			"kind": "weekly",
-			"cents": [
-				8740
-			],
+			"cents": [8740],
 			"totalCents": 8740
 		},
 		{
@@ -183,9 +181,7 @@
 			"name": "Shopping",
 			"hidden": false,
 			"kind": "weekly",
-			"cents": [
-				3800
-			],
+			"cents": [3800],
 			"totalCents": 3800
 		},
 		{
@@ -193,9 +189,7 @@
 			"name": "Eating out",
 			"hidden": false,
 			"kind": "weekly",
-			"cents": [
-				2650
-			],
+			"cents": [2650],
 			"totalCents": 2650
 		}
 	],
