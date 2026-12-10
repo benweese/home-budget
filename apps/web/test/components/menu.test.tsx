@@ -207,13 +207,19 @@ test("desktop, admin: the shell is ready only when the menu is complete, even if
 	// The app and the demo login each read the session; hold back the app's read (the one that decides the role) so the login's button comes first.
 	const source = await getDataSource();
 	const real = source.session.bind(source);
+	let held = 0;
 	source.session = async () => {
-		if (new Error().stack?.includes("signed-in")) await new Promise((resolve) => setTimeout(resolve, 150));
+		if (new Error().stack?.includes("signed-in")) {
+			held += 1;
+			await new Promise((resolve) => setTimeout(resolve, 150));
+		}
 		return real();
 	};
 	try {
 		const root = await readyShell("/spend", "?as=admin");
 		expect(root.querySelector(".site-menubar-group-button"), "Manage is in the menu bar").not.toBeNull();
+		// The test means nothing if the app's read was never the held one (say, signed-in.ts were renamed).
+		expect(held, "the app's own session read was held back").toBeGreaterThan(0);
 	} finally {
 		source.session = real;
 	}
