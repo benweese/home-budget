@@ -1715,18 +1715,28 @@ describe("One alias per place, type-ahead and the rename offer (MR-200 to MR-202
 		"renaming a bank line offers one alias: another match for the named one, or a new one",
 		() => {
 			const snapshot = aliasesSnapshot();
-			const toExisting = aliasRenameOffer(snapshot, { from: "The Raven's Roost", to: "hemlock & co" });
+			// The bank's words as a note keeps them: no alias reads "RVN RST 12", so a rename can offer to learn them.
+			const toExisting = aliasRenameOffer(snapshot, { from: "RVN RST 12", to: "hemlock & co" });
 			expect(toExisting).toMatchObject({
 				kind: "add-spelling",
 				label: "Also add the bank's name as another match for Hemlock & Co.",
-				request: { id: "alias-3", match: "Hemlock & Co | The Raven's Roost", merchant: "Hemlock & Co." },
+				request: { id: "alias-3", match: "Hemlock & Co | RVN RST 12", merchant: "Hemlock & Co." },
 			});
-			const toNew = aliasRenameOffer(snapshot, { from: "The Raven's Roost", to: "Raven Roost Cafe" });
+			const toNew = aliasRenameOffer(snapshot, { from: "RVN RST 12", to: "Raven Roost Cafe" });
 			expect(toNew).toMatchObject({
 				kind: "new-alias",
 				label: 'Make "Raven Roost Cafe" an alias',
-				request: { match: "The Raven's Roost", merchant: "Raven Roost Cafe", cardPayment: false },
+				request: { match: "RVN RST 12", merchant: "Raven Roost Cafe", cardPayment: false },
 			});
+			// A note an alias already reads is that alias's own name, not the bank's words: adding it elsewhere would take its lines.
+			expect(aliasRenameOffer(snapshot, { from: "The Raven's Roost", to: "hemlock & co" })).toMatchObject({
+				kind: "blocked",
+			});
+			expect(aliasRenameOffer(snapshot, { from: "The Raven's Roost", to: "Raven Roost Cafe" })).toMatchObject(
+				{
+					kind: "blocked",
+				},
+			);
 			// Nothing when the name didn't change (tags and letters aside), or when the bank's words are no use as a Match.
 			expect(aliasRenameOffer(snapshot, { from: "The Raven's Roost", to: "the ravens roost #fun" })).toEqual({
 				kind: "none",

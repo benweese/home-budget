@@ -235,6 +235,38 @@ describe("aliasRenameOffer", () => {
 		});
 	});
 
+	it("adding a spelling keeps every other field", () => {
+		// A field this code has never heard of (one a later change adds to the row) must come back as it was.
+		const row = {
+			id: "a1",
+			match: "Graveside",
+			merchant: "Graveside Grocer",
+			envelopeId: "groceries",
+			owner: "household",
+			cardPayment: true,
+			notes: "Fridays",
+			varies: true,
+			colour: "green",
+		};
+		const offer = aliasRenameOffer(table({ aliases: [row] }), {
+			from: "GRVSD GRCR 12",
+			to: "Graveside Grocer",
+		});
+		expect(offer.kind === "add-spelling" && offer.request).toEqual({
+			...row,
+			match: "Graveside | GRVSD GRCR 12",
+		});
+	});
+
+	it("never repeats a spelling when the bank's name is one the alias has", () => {
+		const t = table({
+			aliases: [{ id: "a1", match: "Graveside | GRVSD", merchant: "Graveside Grocer", notes: "" }],
+		});
+		const offer = aliasRenameOffer(t, { from: "grvsd.", to: "Graveside Grocer" });
+		// The alias already catches it: nothing to add.
+		expect(offer).toEqual({ kind: "none" });
+	});
+
 	it("says nothing when that alias already catches the bank's name", () => {
 		expect(aliasRenameOffer(table(), { from: "Graveside Mart 4", to: "Graveside Grocer" })).toEqual({
 			kind: "none",
@@ -276,6 +308,70 @@ describe("aliasRenameOffer", () => {
 	it("is blocked when a new alias would repeat another alias's match", () => {
 		const offer = aliasRenameOffer(table(), { from: "Graveside", to: "Graveside Pumpkins" });
 		expect(offer.kind).toBe("blocked");
+	});
+
+	describe("when the old name is already read by an alias or a money movement", () => {
+		// The line's note is then the alias's merchant name ("The Raven's Roost"), not the bank's text.
+		const roost = table({
+			aliases: [
+				{ id: "a1", match: "Graveside", merchant: "Graveside Grocer", notes: "" },
+				{ id: "a2", match: "roost", merchant: "The Raven's Roost", notes: "" },
+			],
+		});
+
+		it("does not add that alias's name as a spelling of another alias, so it never steals the lines", () => {
+			const offer = aliasRenameOffer(roost, { from: "The Raven's Roost", to: "Graveside Grocer" });
+			expect(offer).toEqual({
+				kind: "blocked",
+				message:
+					"\"The Raven's Roost\" is already caught by the alias The Raven's Roost. Adding it to another alias would take that alias's lines, so change that one instead.",
+			});
+		});
+
+		it("does not make a new alias out of it either", () => {
+			const offer = aliasRenameOffer(roost, { from: "The Raven's Roost", to: "Cobweb Box" });
+			expect(offer.kind).toBe("blocked");
+			expect(offer.kind === "blocked" && offer.message).toContain("The Raven's Roost");
+		});
+
+		it("still says nothing when that alias is the one that has the new name", () => {
+			expect(aliasRenameOffer(roost, { from: "The Raven's Roost", to: "the ravens roost" })).toEqual({
+				kind: "none",
+			});
+		});
+
+		it("names every alias when two tie for the old name", () => {
+			const tied = table({
+				aliases: [
+					{ id: "a1", match: "raven", merchant: "The Raven's Roost", notes: "" },
+					{ id: "a2", match: "roost", merchant: "Roost Hardware", notes: "" },
+					{ id: "a3", match: "Graveside", merchant: "Graveside Grocer", notes: "" },
+				],
+			});
+			const offer = aliasRenameOffer(tied, { from: "Raven Roost", to: "Graveside Grocer" });
+			expect(offer.kind === "blocked" && offer.message).toContain(
+				"the aliases The Raven's Roost and Roost Hardware",
+			);
+		});
+
+		it("is blocked, not silent, when two aliases tie for the old name and one of them has the new name", () => {
+			const tied = table({
+				aliases: [
+					{ id: "a1", match: "raven", merchant: "The Raven's Roost", notes: "" },
+					{ id: "a2", match: "roost", merchant: "Roost Hardware", notes: "" },
+				],
+			});
+			const offer = aliasRenameOffer(tied, { from: "Raven Roost", to: "The Raven's Roost" });
+			expect(offer.kind).toBe("blocked");
+		});
+
+		it("is blocked when a money movement already reads the old name, in either direction", () => {
+			const moved = table({ movements: [{ match: "owed to cousin", moneyOut: "family loan payback" }] });
+			const offer = aliasRenameOffer(moved, { from: "Owed to Cousin", to: "Graveside Grocer" });
+			expect(offer.kind === "blocked" && offer.message).toContain('"owed to cousin"');
+			const inbound = table({ movements: [{ match: "owed to cousin", moneyIn: "family loan in" }] });
+			expect(aliasRenameOffer(inbound, { from: "Owed to Cousin", to: "Cobweb Box" }).kind).toBe("blocked");
+		});
 	});
 
 	it("offers nothing when the bank's name is no use as a match, or the new name is no use as a name", () => {

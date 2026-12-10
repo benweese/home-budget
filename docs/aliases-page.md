@@ -79,6 +79,16 @@ so an older table can already hold twins; they load as before, show **Needs fixi
 keeps its own name can still be edited. The Ledger reads the names from `GET /api/aliases/names` (both people; the admin's carry the
 Match) for its type-ahead and offers to add a renamed bank line as another match or a new alias (MR-201, MR-202).
 
+- **A spelling is kept once.** Spellings that read the same (capitals, spaces and punctuation ignored) are saved once, so a Match never
+  says "A | B | B".
+- **A money movement and a spelling:** the movement wins a line when its words equal any one spelling of an alias, and the page warns
+  about it; the movement's words equal all the spellings run together ("A B" against "A | B") is not the same words, and no warning.
+- **Alias names are household-visible.** Both people see them in the Ledger's type-ahead (only an alias on an envelope the viewer
+  can't see is left out), so never put anything private in a name. The Match is the admin's alone.
+- **Names are compared by their ASCII letters and digits only** (the same rule a Match uses: "Café" reads as "caf", and a name with
+  no ASCII letters or digits has no words at all and is refused). So two names that differ only by an accented or non-Latin letter can
+  be called the same place (a false "There's already an alias called ..."): give one of them a plain-letter spelling, or merge them.
+
 ## Try a bank line
 
 **Try a bank line** is a fold under the list (and last on the page). Its heading "Try a bank line" is outside the fold's summary ("Paste a line from the bank", with the browser's own triangle and a 44px height), so the heading is always a heading. It opens by itself when a line has been typed or an answer is showing. Paste one line from the bank, say if it was money coming in, and press **Try it**. The page says what the aliases make of it, the way reconcile reads it: the alias that wins (with its envelope and owner), the money
@@ -167,7 +177,9 @@ that is already gone says so (`gone`). A removal **archives** the row: it leaves
 database (an alias is never deleted). Each change writes one audit line (who, before, after), and a repeat of the same request id
 gets the first answer and writes nothing more; the same id used for other changes is refused as a conflict.
 
-**Known limit:** the duplicate-words and one-name checks run on the rows read a moment before the write, with no database rule behind them. Two
+**Known limit:** the alias save has **no stale-row guard**: it writes every field it is sent over the row (it does not check that the row is
+the one the page read). The Ledger's rename offer therefore reads the Aliases table again just before it writes and sends that row with
+only its Match changed, but a change made between that read and the write is still overwritten. The duplicate-words and one-name checks run on the rows read a moment before the write, with no database rule behind them. Two
 admin tabs saving at the same moment can add the same words twice, or one edit can overwrite the other (the last save wins, and
 both are in the audit lines). The list marks a repeated Match as needing a fix. With one admin this is not worth a rule yet.
 

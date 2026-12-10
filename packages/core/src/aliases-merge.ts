@@ -17,6 +17,7 @@
 
 import { aliasApplyPlan, type AliasApplyInput, type AliasApplyPlan } from "./aliases-apply.ts";
 import {
+	aliasSpellingKeys,
 	MATCH_SEPARATOR,
 	matchLine,
 	matchPhrases,
@@ -415,7 +416,10 @@ export function aliasMergeCheck(snapshot: AliasesSnapshot, input: AliasMergeInpu
 		const after = afterOf.get(row.id) ?? changedRow(row, row.match);
 		const bits = changesOf(snapshot, row, after);
 		if (removing.has(row.id)) {
-			const moved = uncovered(row).filter((text) => keptAfter.match.includes(text));
+			// Moved when a spelling the kept Match did not catch is one of its spellings now: compared by words, never by the
+			// letters of the text (a short spelling is not "moved" just because its letters sit inside a longer one).
+			const keptKeys = aliasSpellingKeys(keptAfter.match);
+			const moved = uncovered(row).filter((text) => keptKeys.includes(matchWords(text).join(" ")));
 			return {
 				id: row.id,
 				match: row.match,

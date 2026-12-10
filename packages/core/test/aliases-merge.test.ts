@@ -234,6 +234,27 @@ describe("aliasMergeCheck: what is refused", () => {
 	});
 });
 
+describe("aliasMergeCheck: which removed rows' words moved", () => {
+	it("compares spellings by their words, not by the letters of the text", () => {
+		// Two rows write the same words differently ("FNK*Pop", "fnk pop"): the second's words reach the kept Match through the first,
+		// so it says its words moved; and a row that adds nothing says the kept Match already catches it.
+		const snap = snapshot({
+			aliases: [
+				alias("f1", "Funko", "Funko Pop", { envelopeId: "hobbies", owner: "gomez" }),
+				alias("f4", "FNK*Pop", "Funko Pop"),
+				alias("f6", "fnk pop", "Funko Pop"),
+				alias("f3", "Funko LLC", "Funko Pop"),
+			],
+		});
+		const plan = planOf({ ids: ["f1", "f4", "f6", "f3"], keepId: "f1", merchant: "Funko Pop" }, snap);
+		expect(plan.kept.match).toBe("Funko | FNK*Pop");
+		const textOf = (id: string) => plan.rows.find((r) => r.id === id)?.text;
+		expect(textOf("f4")).toBe('Removed: its words move into the Match of "Funko".');
+		expect(textOf("f6")).toBe('Removed: its words move into the Match of "Funko".');
+		expect(textOf("f3")).toBe('Removed: "Funko" already catches these words.');
+	});
+});
+
 describe("aliasMergeCheck: the plan", () => {
 	it("renames every row, keeps the chosen one, removes the rows its words catch and folds the other rows' words into its Match", () => {
 		const plan = planOf();
