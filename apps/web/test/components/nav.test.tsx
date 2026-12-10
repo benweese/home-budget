@@ -280,6 +280,7 @@ test("the phone's hamburger lists the registry's pages (Reconcile too) and a Man
 		"Reconcile",
 		"Aliases",
 		"Cards",
+		"Tags",
 		"Recurring",
 		"Money movements",
 	]);
@@ -292,12 +293,14 @@ test("the phone's hamburger lists the registry's pages (Reconcile too) and a Man
 		"/reconcile?as=admin",
 		"/aliases?as=admin",
 		"/cards?as=admin",
+		"/tags?as=admin",
 		"/recurring?as=admin",
 		"/money-movements?as=admin",
 	]);
 	expect(visibleLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([
 		null,
 		"page",
+		null,
 		null,
 		null,
 		null,
@@ -653,6 +656,7 @@ test("after a switch the menu follows the new person: Reconcile and the Manage p
 			"Reconcile",
 			"Aliases",
 			"Cards",
+			"Tags",
 			"Recurring",
 			"Money movements",
 		]);

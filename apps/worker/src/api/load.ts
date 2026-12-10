@@ -76,6 +76,7 @@ export async function loadHousehold(
 		recurringRows,
 		envelopeRows,
 		amountRows,
+		closureRows,
 		moveRows,
 		correctionRows,
 		entryRows,
@@ -90,6 +91,7 @@ export async function loadHousehold(
 		db.select().from(t.recurring).where(isNull(t.recurring.archivedAt)).orderBy(asc(t.recurring.id)),
 		db.select().from(t.envelopes).orderBy(asc(t.envelopes.id)),
 		db.select().from(t.envelopeWeeklyAmounts),
+		db.select().from(t.envelopeClosures),
 		db
 			.select()
 			.from(t.envelopeMoves)
@@ -144,9 +146,15 @@ export async function loadHousehold(
 		}),
 	);
 	const amountsByEnvelope = groupBy(amountRows, (a) => a.envelopeId);
+	const closuresByEnvelope = groupBy(closureRows, (c) => c.envelopeId);
 	const every = envelopeRows.map((row) => ({
 		archived: row.archivedAt !== null,
-		envelope: envelopeFromRows(row, amountsByEnvelope.get(row.id) ?? [], correctionRows),
+		envelope: envelopeFromRows(
+			row,
+			amountsByEnvelope.get(row.id) ?? [],
+			closuresByEnvelope.get(row.id) ?? [],
+			correctionRows,
+		),
 	}));
 	return {
 		people,

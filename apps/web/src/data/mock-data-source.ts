@@ -95,7 +95,7 @@ import {
 	unlockedSnapshot,
 	withDashboardFacts,
 } from "@home-budget/mocks";
-import type { LedgerSearchQuery } from "@home-budget/core";
+import { searchLedger, type LedgerFindQuery, type LedgerSearchQuery } from "@home-budget/core";
 import {
 	DataSourceError,
 	LEDGER_UNDONE_MESSAGE,
@@ -128,6 +128,7 @@ import { createMockAccount, type MockAccount } from "./mock-account.ts";
 import { createMockAliases, type MockAliases } from "./mock-aliases.ts";
 import { createMockBulkFix } from "./mock-bulk-fix.ts";
 import { createMockCards, type MockCards } from "./mock-cards.ts";
+import { createMockTags, type MockTags } from "./mock-tags.ts";
 import { createMockBob } from "./mock-bob.ts";
 import { createMockInsights } from "./mock-insights.ts";
 import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
@@ -165,6 +166,8 @@ export interface MockDataSource extends DataSource {
 	accountCards: MockAccount["accountCards"];
 	/** The card rows the Cards page removed (archived, not deleted), oldest first. */
 	archivedCards: MockCards["archivedCards"];
+	/** Every tag row, an archived one too (archived, never deleted). */
+	allTags: MockTags["allTags"];
 	/** The recurring items the Recurring items page removed (archived, not deleted), oldest first. */
 	archivedRecurring: MockRecurring["archivedRecurring"];
 	/** The Aliases page's earlier entries as they are now (an apply changes them), and a way to change one after the question. */
@@ -808,6 +811,8 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			changeLock(request.requestId, request.entryId, "relock"),
 		undoLedgerChange,
 		searchLedger: (query: LedgerSearchQuery) => (broken ? unreachable() : bulk.search(query)),
+		findLedgerLines: (query: LedgerFindQuery) =>
+			broken ? unreachable() : Promise.resolve(searchLedger(readLedger(), query, clock)),
 		bulkFixEnvelopes: (request: BulkFixRequest) => (broken ? unreachable() : bulk.fix(request)),
 		undoBulkFix: (request: BulkUndoRequest) => (broken ? unreachable() : bulk.undo(request)),
 		reorderLedgerDay: (request: ReorderDayRequest): Promise<ReorderDayResult> => {
@@ -1005,6 +1010,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		accountCards: account.accountCards,
 		...createMockAliases(role, options.aliases, () => (broken ? unreachable() : undefined)),
 		...createMockCards(role, options.cards, () => (broken ? unreachable() : undefined)),
+		...createMockTags(role, options.tags, () => (broken ? unreachable() : undefined)),
 		...recurring,
 		...createMockBob({
 			asker: {

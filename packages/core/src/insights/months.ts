@@ -54,7 +54,7 @@ export function daysInMonth(month: MonthKey): number {
 }
 
 /** "December 2026". */
-export function monthLabel(month: MonthKey): string {
+export function insightMonthLabel(month: MonthKey): string {
 	const { year, index } = partsOf(month);
 	return `${MONTH_NAMES.at(index) ?? ""} ${String(year)}`;
 }

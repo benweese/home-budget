@@ -11,7 +11,7 @@ import {
 	INSIGHTS_DEFAULT_MONTHS,
 	insightsMonthCount,
 	monthBefore,
-	monthLabel,
+	insightMonthLabel,
 	monthName,
 	monthOf,
 	monthShort,
@@ -114,7 +114,7 @@ describe("months", () => {
 	});
 
 	it("words a month and orders them", () => {
-		expect(monthLabel("2026-12")).toBe("December 2026");
+		expect(insightMonthLabel("2026-12")).toBe("December 2026");
 		expect(monthName("2026-01")).toBe("January");
 		expect(monthShort("2026-09")).toBe("Sep");
 		expect(monthBefore("2026-11", "2026-12")).toBe(true);

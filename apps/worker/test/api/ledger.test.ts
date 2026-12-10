@@ -24,7 +24,12 @@ const Body = z.looseObject({
 	undoId: z.string().optional(),
 	firstField: z.string().optional(),
 	entryFacts: z.array(z.looseObject({ entryId: z.string() })).optional(),
-	ledger: z.looseObject({ entries: z.array(z.looseObject({ id: z.string() })) }).optional(),
+	ledger: z
+		.looseObject({
+			entries: z.array(z.looseObject({ id: z.string() })),
+			recurring: z.array(z.looseObject({ id: z.string(), kind: z.string().optional() })).optional(),
+		})
+		.optional(),
 });
 const read = async (res: Response) => Body.parse(await res.json());
 
@@ -96,6 +101,27 @@ describe("the ledger snapshot", () => {
 			});
 			expect(facts?.privateBy).toBeUndefined();
 			expect(body.ledger?.entries.some((e) => e.id === id)).toBe(true);
+		}
+	});
+
+	test("carries each recurring item's kind, so a line made from it can say what it is (MR-195)", async () => {
+		// A subscription is stored as a fixed bill with a subkind: the snapshot says Subscription, the kind the Recurring page shows.
+		const [fixed] = await all("SELECT id FROM recurring WHERE kind = 'fixed' AND subkind IS NULL LIMIT 1");
+		const id = String(fixed?.id);
+		await env.DB.prepare("UPDATE recurring SET subkind = 'subscription' WHERE id = ?").bind(id).run();
+		try {
+			for (const as of ["gomez", "morticia"] as const) {
+				const body = await read(await call("/api/snapshot/ledger", { as }));
+				const kinds = new Map((body.ledger?.recurring ?? []).map((r) => [r.id, r.kind]));
+				expect(kinds.get(id), as).toBe("subscription");
+				expect(
+					[...kinds.values()].every((k) => k !== undefined),
+					as,
+				).toBe(true);
+				expect(new Set(kinds.values()).size, as).toBeGreaterThan(1);
+			}
+		} finally {
+			await env.DB.prepare("UPDATE recurring SET subkind = NULL WHERE id = ?").bind(id).run();
 		}
 	});
 

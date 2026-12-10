@@ -4,6 +4,7 @@ import {
 	aliasFormCheck,
 	aliasesPage,
 	CATCH_LIST_LIMIT,
+	parseIsoDate,
 	tryLine,
 	type AliasFormInput,
 	type AliasRecord,
@@ -718,5 +719,40 @@ describe("a Match with several spellings (MR-200)", () => {
 		const check = aliasFormCheck(snapshot(), form({ match: "Cobweb | To Mortgage", merchant: "Cobweb Box" }));
 		expect(check).toMatchObject({ ok: true });
 		if (check.ok) expect(check.warnings).toHaveLength(1);
+	});
+});
+
+describe("what a store's amounts did (MR-211)", () => {
+	const store = (aliasId: string, merchant: string) => ({
+		aliasId,
+		merchant,
+		count: 1,
+		recent: [{ entryId: "e1", date: parseIsoDate("2026-12-01"), cents: 8_412, daysAgo: 2 }],
+		typicalCents: null,
+		lowestCents: 8_412,
+		highestCents: 8_412,
+		lastVsTypicalCents: null,
+		months: [],
+	});
+	const base = snapshot({
+		aliases: [
+			alias("a1", "Graveside", "Graveside Grocer", { envelopeId: "groceries" }),
+			alias("a2", "Graveside Fuel", "Graveside Fuel"),
+		],
+	});
+
+	it("carries a row's numbers in words when the server sent them, and none for a row it sent nothing for", () => {
+		const rows = aliasesPage({ ...base, varying: [store("a1", "Graveside Grocer")] }).rows;
+		expect(rows.find((r) => r.id === "a1")?.varying?.heading).toBe("Spending at Graveside Grocer");
+		expect(rows.find((r) => r.id === "a2")?.varying).toBeUndefined();
+		expect(aliasesPage(base).rows.find((r) => r.id === "a1")?.varying).toBeUndefined();
+	});
+
+	it("does not change what an alias catches", () => {
+		const plain = aliasesPage(base).rows.map((r) => r.catchesText);
+		const withNumbers = aliasesPage({ ...base, varying: [store("a1", "Graveside Grocer")] }).rows.map(
+			(r) => r.catchesText,
+		);
+		expect(withNumbers).toEqual(plain);
 	});
 });

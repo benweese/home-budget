@@ -14,7 +14,7 @@ import {
 	dayOfMonth,
 	daysInMonth,
 	monthBefore,
-	monthLabel,
+	insightMonthLabel,
 	monthName,
 	monthOf,
 	monthShort,
@@ -108,7 +108,7 @@ export function buildInsights(input: InsightsInput, options: InsightsOptions): I
 		const isCurrent = month === current;
 		return {
 			month,
-			label: monthLabel(month),
+			label: insightMonthLabel(month),
 			short: monthShort(month),
 			totalCents: sum(here),
 			count: distinct(here),
@@ -147,8 +147,8 @@ export function buildInsights(input: InsightsInput, options: InsightsOptions): I
 		...(gap === undefined ? {} : { gap }),
 		thisMonth: current,
 		lastMonth,
-		thisLabel: monthLabel(current),
-		lastLabel: monthLabel(lastMonth),
+		thisLabel: insightMonthLabel(current),
+		lastLabel: insightMonthLabel(lastMonth),
 		dayCount,
 		lastDayCount,
 		thisCents,

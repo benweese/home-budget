@@ -249,6 +249,15 @@ describe("privacyFor", () => {
 		expect(mask("#gift20")).toBe("#gift20");
 	});
 
+	test("reads a digit like core does: it ends the word, and the rest stays text", () => {
+		// `#secret-gift-2` is the tag `#secret-gift` followed by "-2", exactly as the note reader splits it.
+		expect(mask("a #secret-gift-2 b")).toBe("a #private-2 b");
+		expect(mask("#secret-gift-2:5")).toBe("#private-2:5");
+		// `#gift2-x` can't be read by the pattern, so its exact text hides it (and the rest stays text).
+		expect(mask("a #gift2-x b")).toBe("a #private-x b");
+		expect(mask("#gift2 #gift2:5 #gift2x")).toBe("#private #private:5 #gift2x");
+	});
+
 	test("gives each hidden envelope an opaque id, in id order, and leaves the others' ids alone", () => {
 		expect(["a", "b", "c", "d"].map(privacy.id)).toEqual(["private-1", "b", "c", "private-2"]);
 		expect(["a", "b", "c", "d", "zzz"].map(privacy.hides)).toEqual([true, false, false, true, false]);
