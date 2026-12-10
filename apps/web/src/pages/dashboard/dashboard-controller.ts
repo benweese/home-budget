@@ -120,6 +120,10 @@ export function createDashboardController(
 		  }
 		| undefined
 	>(undefined);
+	/** The edit that couldn't be saved (the screen went back to what the server has): Try again saves it again. */
+	const failed = signal<
+		{ readonly mode: DashboardMode; readonly entries: readonly StoredEntry[] | null } | undefined
+	>(undefined);
 	/** What the server has for each screen: the saved entries, or null for the app's own layout. */
 	let confirmed: Record<DashboardMode, readonly StoredEntry[] | null> = { wide: null, phone: null };
 	let saving: Promise<void> = Promise.resolve();
@@ -300,7 +304,10 @@ export function createDashboardController(
 					delete pending.wide;
 					delete pending.phone;
 					showLayouts(confirmed);
-					arrangeWords(messageOf(error, ARRANGE_WORDS.saveFailed), true);
+					batch(() => {
+						failed.value = { mode, entries };
+						arrangeWords(messageOf(error, ARRANGE_WORDS.saveFailed), true);
+					});
 				}
 			} finally {
 				inFlight -= 1;
@@ -325,6 +332,7 @@ export function createDashboardController(
 		batch(() => {
 			arrangeWords(edit.words);
 			undoable.value = undefined;
+			failed.value = undefined;
 			if (focus !== undefined) {
 				arrangeFocusSeq += 1;
 				arrangeFocus.value = { ...focus, seq: arrangeFocusSeq };
@@ -424,6 +432,17 @@ export function createDashboardController(
 		});
 	};
 
+	/** Saves the edit that failed again: the screen shows it once more, and it is written behind it. */
+	const retrySave = (): void => {
+		const last = failed.value;
+		if (last === undefined) return;
+		batch(() => {
+			failed.value = undefined;
+			arrangeWords(ARRANGE_WORDS.retrying);
+		});
+		saveLayout(last.mode, last.entries);
+	};
+
 	/** Takes the last Hide back: the layout goes to what it was, with the card where it was. */
 	const undoHide = (): void => {
 		const last = undoable.value;
@@ -459,6 +478,7 @@ export function createDashboardController(
 		if (current.kind !== "ready" || !current.home.customized[mode]) return;
 		batch(() => {
 			undoable.value = undefined;
+			failed.value = undefined;
 			arrangeWords(ARRANGE_WORDS.resetDone);
 		});
 		saveLayout(mode, null);
@@ -502,12 +522,15 @@ export function createDashboardController(
 		gridEpoch,
 		undoable,
 		undoHide,
+		failed,
+		retrySave,
 		toggleArranging: (mode: DashboardMode) => {
 			const on = !arranging.value;
 			batch(() => {
 				arranging.value = on;
 				selected.value = undefined;
 				undoable.value = undefined;
+				failed.value = undefined;
 				arrangeFocus.value = undefined;
 				// Said as the controls appear (the hint is not live); on Done the old line goes, unless it is a failure.
 				if (on) arrangeWords(ARRANGE_WORDS.on[mode]);

@@ -68,6 +68,11 @@ export function ArrangeBar({
 				<p class="dash-arrange-say" role="status">
 					{ctrl.arrangeSay.value}
 				</p>
+				{arranging && ctrl.failed.value?.mode === mode && (
+					<Button variant="secondary" onPress={ctrl.retrySave}>
+						{ARRANGE_WORDS.tryAgain}
+					</Button>
+				)}
 				{arranging && undo !== undefined && undo.mode === mode && (
 					<Button
 						variant="secondary"

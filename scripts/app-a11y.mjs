@@ -490,6 +490,10 @@ interactions.push(
 		run: onDash(editDashboard, async (p) => {
 			if (!isWide(p)) return;
 			const card = p.locator('.grid-stack-item[data-dash-id="savings"]');
+			// Centred in the window, clear of the edit bar that sticks to the top.
+			await card.evaluate((el) => {
+				el.scrollIntoView({ block: "center" });
+			});
 			const box = await card.boundingBox();
 			if (box === null) throw new Error("no Savings card");
 			const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };

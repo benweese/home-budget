@@ -319,9 +319,19 @@ test("a save that fails puts the layout back and says so, with the server's word
 			itemOf(root, "owed-to-family").getBoundingClientRect().left,
 		);
 	});
+	// The line has a Try again button: it saves the same edit again, and the card goes where it was sent.
 	fail = false;
-	await page.getByRole("button", { name: "Move right, Savings" }).click();
-	await expect.element(page.getByText(/^Moved Savings right\./).first()).toBeVisible();
+	await page.getByRole("button", { name: "Try again" }).click();
+	await expect.element(page.getByText("Saving again.").first()).toBeVisible();
+	await vi.waitFor(() => {
+		expect(itemOf(root, "savings").getBoundingClientRect().left).toBeGreaterThan(
+			itemOf(root, "owed-to-family").getBoundingClientRect().left - 2,
+		);
+	});
+	expect(page.getByRole("button", { name: "Try again" }).elements()).toHaveLength(0);
+	// A new edit also clears it.
+	await page.getByRole("button", { name: "Move left, Savings" }).click();
+	await expect.element(page.getByText(/^Moved Savings left\./).first()).toBeVisible();
 });
 
 test("a Member edits the same grid, and the layout is theirs alone", async () => {

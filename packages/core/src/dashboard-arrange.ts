@@ -719,6 +719,8 @@ export const ARRANGE_WORDS = {
 			"Use each card's Move up, Move down and Hide buttons. Add puts a hidden widget back. Changes are saved for you only.",
 	},
 	saveFailed: "Couldn't reach the server, so that wasn't saved. Try again.",
+	tryAgain: "Try again",
+	retrying: "Saving again.",
 	undo: "Undo",
 	undone: "is back where it was.",
 	editing: {
