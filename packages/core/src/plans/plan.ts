@@ -312,7 +312,7 @@ export function planSavings(input: PlanSavingsInput): PlanChoices {
 			.slice(0, 2);
 		chosen = [dateOption, ...others];
 	}
-	chosen = chosen.toSorted((a, b) => compareDates(a.finishOn, b.finishOn) || b.amountCents - a.amountCents);
+	chosen = chosen.toSorted((a, b) => compareDates(a.finishOn, b.finishOn));
 
 	if (!chosen.some((o) => o.fit !== "none")) {
 		// Nothing fits: the longest plan the next two years allow, and how much more room it needs.

@@ -35,6 +35,7 @@ import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
 import { AccountMenu } from "./components/AccountMenu.tsx";
 import { bobStates } from "./gallery-bob.tsx";
+import { plansStates } from "./gallery-plans.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
 import { SiteNav } from "./components/SiteNav.tsx";
 import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
@@ -1519,6 +1520,25 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						member's answer.
 					</p>
 					{bobStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-plans") && (
+				<section class="gallery-section" aria-labelledby="g-plans">
+					<h2 id="g-plans">Savings plans page states</h2>
+					<p>
+						Loading, an error with Try again, no plans yet, Morticia's list (on track, ahead, behind and a
+						closed plan), Gomez's list with Morticia's private plan as an amount only, a write on its way,
+						Close asking first, every notice, a list that may be out of date, and the form: nothing typed,
+						every field wrong, the options when they fit comfortably, when they are tight, when nothing fits,
+						a date too soon and a date that fits, a plan kept in savings, a private plan, changing someone
+						else's shared plan, changing your own, and a save on its way.
+					</p>
+					{plansStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

@@ -1,0 +1,357 @@
+/* The Savings plans page (both people read and write it): the key numbers first, then the plans, then the form when it is open.
+   One column in reading order on a phone; from 40rem the plans sit two across, from 64rem three. A plan's figures lead, and its
+   bar is a picture of the same percent that the words say. Colours, sizes and spacing come from the tokens; no animation; no
+   inline styles (the CSP: the bar's width is set from script through the CSSOM). */
+
+.plans {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.plans > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.plans-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	width: 100%;
+	max-width: 80rem;
+}
+.plans-body > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.plans-main {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-5);
+	align-content: start;
+}
+.plans-main[hidden] {
+	display: none;
+}
+.plans-main > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.plans-section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+}
+.plans-section > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.plans-muted {
+	color: var(--hb-color-text-muted);
+	margin: 0;
+}
+
+/* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
+.plans-notice-box:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+.plans-notice-box:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.plans-working {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}
+
+/* At a glance */
+.plans-glance {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	max-width: 40rem;
+}
+.plans-glance > * {
+	margin: 0;
+	min-width: 0;
+}
+
+/* The list of plans */
+.plans-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+@media (min-width: 40rem) {
+	.plans-list {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+	}
+}
+.plans-card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	align-content: start;
+	min-width: 0;
+}
+.plans-card > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
+.plans-name {
+	overflow-wrap: anywhere;
+}
+.plans-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1) var(--hb-space-2);
+}
+.plans-figures {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--hb-space-3);
+	font-size: var(--hb-text-lg);
+}
+.plans-figure {
+	overflow-wrap: anywhere;
+}
+.plans-line {
+	overflow-wrap: anywhere;
+}
+.plans-review {
+	font-weight: 600;
+}
+.plans-add {
+	justify-self: start;
+}
+.plans-empty {
+	display: grid;
+	gap: var(--hb-space-2);
+	max-width: 40rem;
+}
+.plans-empty > * {
+	margin: 0;
+}
+
+/* The bar: a track with an outline and a fill. The width of the fill comes from script; the words say the same thing. */
+.plans-bar {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	height: 0.875rem;
+	border: 2px solid var(--hb-color-border-strong);
+	border-radius: var(--hb-radius-pill);
+	background: var(--hb-color-bg);
+	overflow: hidden;
+}
+.plans-bar-fill {
+	display: block;
+	height: 100%;
+	width: 0;
+	background: var(--hb-color-brand);
+}
+.plans-card[data-status="behind"] .plans-bar-fill {
+	background: var(--hb-color-tight);
+}
+.plans-card[data-status="done"] .plans-bar-fill {
+	background: var(--hb-color-good);
+}
+
+.plans-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+.plans-actions > span {
+	max-width: 100%;
+}
+.plans-confirm {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+}
+.plans-confirm > * {
+	margin: 0;
+}
+.plans-error {
+	margin: 0;
+	color: var(--hb-color-bad);
+	font-weight: 600;
+}
+
+/* The fold of money set aside: the summary is a 44px target in the link colour, underlined, so it reads as something to press. */
+.plans-fold > summary {
+	display: flex;
+	align-items: center;
+	min-height: var(--hb-target-min);
+	color: var(--hb-color-brand);
+	text-decoration: underline;
+	cursor: pointer;
+}
+.plans-deposits {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: var(--hb-space-2);
+}
+.plans-deposits li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--hb-space-2);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+/* The form */
+.plans-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+	max-width: 40rem;
+}
+.plans-form > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
+.plans-fields {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.plans-fields > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+
+/* The options a Check found: native radios, each a box with its numbers; the chosen one has a stronger outline. */
+.plans-options {
+	display: grid;
+	gap: var(--hb-space-2);
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.plans-options:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.plans-options > legend {
+	padding: 0;
+}
+.plans-options > p {
+	margin: 0;
+}
+.plans-option-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: var(--hb-space-2);
+}
+.plans-stale {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+.plans-option {
+	position: relative;
+	display: grid;
+	gap: var(--hb-space-1);
+	box-sizing: border-box;
+	max-width: 100%;
+	min-width: 0;
+	min-height: var(--hb-target-min);
+	padding: var(--hb-space-3);
+	border: 2px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	cursor: pointer;
+}
+.plans-option:has(input:checked) {
+	border-color: var(--hb-color-brand);
+	background: var(--hb-color-surface-raised);
+}
+.plans-option:has(input:focus-visible) {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+/* The real radio covers the whole option (so the input itself is the 44px target) and is invisible; the circle by the name
+   shows the state (the same as the choice pills). */
+.plans-option input {
+	position: absolute;
+	inset: -2px;
+	width: calc(100% + 4px);
+	height: calc(100% + 4px);
+	margin: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+.plans-option-mark {
+	flex: none;
+	box-sizing: border-box;
+	width: 1.25rem;
+	height: 1.25rem;
+	border: 2px solid var(--hb-color-border);
+	border-radius: 50%;
+}
+.plans-option:has(input:checked) .plans-option-mark {
+	border-color: var(--hb-color-brand);
+	background: radial-gradient(circle, var(--hb-color-brand) 0 45%, transparent 50%);
+}
+.plans-option-title {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-1) var(--hb-space-2);
+}
+.plans-option-line {
+	display: block;
+	overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+	.plans-bar {
+		border-color: CanvasText;
+	}
+	.plans-bar-fill {
+		forced-color-adjust: none;
+		background: Highlight;
+	}
+	.plans-card[data-status="behind"] .plans-bar-fill,
+	.plans-card[data-status="done"] .plans-bar-fill {
+		background: Highlight;
+	}
+	.plans-option,
+	.plans-option-mark {
+		border-color: ButtonText;
+	}
+	.plans-option:has(input:checked) .plans-option-mark {
+		border-color: Highlight;
+	}
+	.plans-option:has(input:checked) {
+		border-width: 4px;
+		border-color: Highlight;
+	}
+}

@@ -20,7 +20,7 @@ import { partnerSnapshot } from "./partner.ts";
 
 const d = parseIsoDate;
 
-/** The states the page shows: the usual plans, none yet, and a household with little free each paycheck (so the options are tight). */
+/** The states the page shows: the usual plans, none yet, and a household with no plans yet and little free each paycheck (so the options are tight). */
 export type PlansScenario = "list" | "empty" | "lean";
 
 /** Everyone who has a login, as the page names them. */
@@ -28,7 +28,7 @@ export const plansPeople = people.flatMap((p) => (p.role === "kid" ? [] : [{ id:
 
 /** Plans the Addams household has made: the greenhouse (shared, on track), Gomez's telescope (shared, behind) and Morticia's private gift. */
 export function planFixtures(scenario: PlansScenario = "list"): readonly Plan[] {
-	if (scenario === "empty") return [];
+	if (scenario === "empty" || scenario === "lean") return [];
 	return [
 		{
 			id: "plan-greenhouse",

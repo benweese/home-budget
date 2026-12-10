@@ -63,6 +63,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/spend",
 		"/ledger",
 		"/envelopes",
+		"/plans",
 		"/bob",
 		"/reconcile",
 		"/aliases",
@@ -153,15 +154,25 @@ test("desktop, admin: the menu bar lists Dashboard, Can I spend this?, The Lynx 
 		"Can I spend this?",
 		"The Lynx Ledger",
 		"Envelopes",
+		"Savings plans",
 		"Ask Bob",
 		"Reconcile",
 	]);
-	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([null, "page", null, null, null, null]);
+	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([
+		null,
+		"page",
+		null,
+		null,
+		null,
+		null,
+		null,
+	]);
 	expect(links.map((a) => a.getAttribute("href"))).toEqual([
 		"/dashboard?as=admin",
 		"/spend?as=admin",
 		"/ledger?as=admin",
 		"/envelopes?as=admin",
+		"/plans?as=admin",
 		"/bob?as=admin",
 		"/reconcile?as=admin",
 	]);
@@ -253,6 +264,7 @@ test("on Reconcile the menu marks Reconcile", async () => {
 		null,
 		null,
 		null,
+		null,
 		"page",
 	]);
 });
@@ -265,6 +277,7 @@ test("desktop, member: no Reconcile, no Manage group and none of its pages, no S
 		"Can I spend this?",
 		"The Lynx Ledger",
 		"Envelopes",
+		"Savings plans",
 		"Ask Bob",
 	]);
 	await openAccountMenu(root);
@@ -293,6 +306,7 @@ test("phone, admin: the hamburger leaves out Reconcile (a desktop page) but has 
 		"Can I spend this?",
 		"The Lynx Ledger",
 		"Envelopes",
+		"Savings plans",
 		"Ask Bob",
 		"Aliases",
 		"Cards",
@@ -300,7 +314,7 @@ test("phone, admin: the hamburger leaves out Reconcile (a desktop page) but has 
 		"Money movements",
 	]);
 	// One list: no second row of the same links, and the menu bar is not in the page at all.
-	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(9);
+	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(10);
 	expect(root.querySelector(".site-menubar")).toBeNull();
 	// The editors are a written section of the same list ("Manage" and its own list of four), not a second button.
 	const heading = root.querySelector(".site-nav-heading");
@@ -318,7 +332,15 @@ test("phone, admin: the hamburger leaves out Reconcile (a desktop page) but has 
 	// Widened, the same navigation becomes the menu bar, with Reconcile.
 	await expect
 		.poll(() => visibleNavLinks(root).map((a) => a.textContent))
-		.toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes", "Ask Bob", "Reconcile"]);
+		.toEqual([
+			"Dashboard",
+			"Can I spend this?",
+			"The Lynx Ledger",
+			"Envelopes",
+			"Savings plans",
+			"Ask Bob",
+			"Reconcile",
+		]);
 	expect(root.querySelector('nav[aria-label="Switch page"] > details')).toBeNull();
 	expect(root.querySelector(".site-menubar-group-button")?.textContent).toBe("Manage");
 });
@@ -332,6 +354,7 @@ test("a tablet under 56rem is a phone for this: no Reconcile in the Menu, the ca
 		"Can I spend this?",
 		"The Lynx Ledger",
 		"Envelopes",
+		"Savings plans",
 		"Ask Bob",
 		"Aliases",
 		"Cards",
@@ -363,7 +386,7 @@ test("keyboard, desktop: Tab walks the menu bar's links then the Manage button, 
 	if (!(first instanceof HTMLElement)) throw new Error("no menu bar");
 	first.focus();
 	const walked: (string | null | undefined)[] = [document.activeElement?.textContent];
-	for (let i = 0; i < 6; i++) {
+	for (let i = 0; i < 7; i++) {
 		await userEvent.tab();
 		walked.push(document.activeElement?.textContent);
 	}
@@ -372,6 +395,7 @@ test("keyboard, desktop: Tab walks the menu bar's links then the Manage button, 
 		"Can I spend this?",
 		"The Lynx Ledger",
 		"Envelopes",
+		"Savings plans",
 		"Ask Bob",
 		"Reconcile",
 		"Manage",

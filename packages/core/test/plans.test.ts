@@ -166,6 +166,22 @@ describe("MR-201: the headroom from the forecast", () => {
 		}
 	});
 
+	it("a set-aside counts on its own day: for one on any day, the room is the least of that day and every later day", () => {
+		const { forecast } = forecastOf(450_000);
+		const cushion = 50_000;
+		for (const [i, day] of forecast.days.entries()) {
+			const later = forecast.days.slice(i).map((x) => x.endingCents - cushion);
+			expect(headroomOver(forecast, cushion, [day.date])).toBe(Math.max(0, Math.min(...later)));
+		}
+		// Two on one day share the room, rounded down.
+		const first = forecast.days.at(0);
+		const room = Math.max(0, Math.min(...forecast.days.map((x) => x.endingCents - cushion)));
+		if (first !== undefined)
+			expect(headroomOver(forecast, cushion, [first.date, first.date, first.date])).toBe(
+				Math.floor(room / 3),
+			);
+	});
+
 	it("is 0 when a day is already under the cushion, and when no slot falls in the forecast", () => {
 		const { forecast } = forecastOf(0);
 		expect(
@@ -426,6 +442,38 @@ describe("MR-202: planSavings goldens", () => {
 		expect(c.dateWords).toBe("To be paid for by Sun, Jan 31, 2027, set aside $150.00 each paycheck.");
 	});
 
+	it("a date on a payday counts that payday, and the same plan as Steady is listed once", () => {
+		const c = run({ targetDate: d("2026-12-31") });
+		expect(shape(c)).toEqual([
+			["faster", 60_000, 1, d("2026-12-18"), "tight"],
+			["date", 30_000, 2, d("2026-12-31"), "comfortable"],
+			["gentler", 20_000, 3, d("2027-01-15"), "comfortable"],
+		]);
+		const date = c.options.find((o) => o.key === "date");
+		expect(date?.meetsDate).toBe(true);
+		// Faster and Gentler finish on or after the date: only the one that is on time says so.
+		expect(c.options.map((o) => o.meetsDate)).toEqual([true, true, false]);
+		expect(c.dateWords).toBe("To be paid for by Thu, Dec 31, 2026, set aside $300.00 each paycheck.");
+	});
+
+	it("nothing fits and there is a date: the date's plan is listed with the long one, with its own words", () => {
+		const c = run({ costCents: 5_000_000, targetDate: d("2027-03-31") }, 10_000);
+		expect(c.state).toBe("nothing-fits");
+		expect(c.options.map((o) => o.key)).toEqual(["date", "gentlest"]);
+		expect(c.dateWords).toContain("To be paid for by Wed, Mar 31, 2027");
+		expect(c.dateWords).toContain("which does not fit.");
+	});
+
+	it("one cent free: a plan of one cent each time, and the longest plan that still has slots", () => {
+		const c = run({ costCents: 3 }, 1);
+		expect(shape(c)).toEqual([["faster", 1, 3, d("2027-01-15"), "tight"]]);
+		const slots = futureSlots("paycheck", planning(1), TODAY).length;
+		const longest = run({ costCents: slots }, 1);
+		expect(longest.options.at(0)?.count).toBe(slots);
+		// One more cent than there are slots cannot be met one cent at a time.
+		expect(run({ costCents: slots + 1 }, 1).state).toBe("nothing-fits");
+	});
+
 	it("a date that does not fit says so, and what it would take", () => {
 		const c = run({ costCents: 600_000, targetDate: d("2027-01-31") }, 70_000);
 		const date = c.options.find((o) => o.key === "date");
@@ -563,6 +611,20 @@ describe("MR-204: reviewPlan", () => {
 		expect(reviewPlan(plan({ deposits: [deposit(24_999)] }), TODAY2, facts).status).toBe("behind");
 		expect(reviewPlan(plan({ deposits: [deposit(35_000)] }), TODAY2, facts).status).toBe("on-track");
 		expect(reviewPlan(plan({ deposits: [deposit(35_001)] }), TODAY2, facts).status).toBe("ahead");
+	});
+
+	it("half a planned amount is rounded down, so an odd amount is behind one cent sooner", () => {
+		const odd = (cents: number) => plan({ planCents: 10_001, deposits: [deposit(cents)] });
+		// Three set-asides are due: $300.03 expected, half of $100.01 is $50.00 (down).
+		expect(reviewPlan(odd(25_003), TODAY2, facts).status).toBe("on-track");
+		expect(reviewPlan(odd(25_002), TODAY2, facts).status).toBe("behind");
+		expect(reviewPlan(odd(35_003), TODAY2, facts).status).toBe("on-track");
+		expect(reviewPlan(odd(35_004), TODAY2, facts).status).toBe("ahead");
+	});
+
+	it("a plan saved past its cost is done, and says by how much", () => {
+		const r = reviewPlan(plan({ deposits: [deposit(70_000)] }), TODAY2, facts);
+		expect([r.status, r.differenceCents, r.expectedCents]).toEqual(["done", 10_000, 60_000]);
 	});
 
 	it("a set-aside due today is not due yet: payday morning is not behind", () => {

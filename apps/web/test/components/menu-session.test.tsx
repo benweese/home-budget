@@ -83,6 +83,7 @@ const ADMIN_MENU = [
 	"Can I spend this?",
 	"The Lynx Ledger",
 	"Envelopes",
+	"Savings plans",
 	"Ask Bob",
 	"Reconcile",
 	"Aliases",
@@ -104,12 +105,13 @@ async function openShell(path: string): Promise<HTMLElement> {
 test("the session can't be read: the page opens, the menu has no Reconcile, a quiet line says why, nothing is thrown", async () => {
 	const root = await openShell("/spend");
 	await expect.element(page.getByText("Couldn't load your name. Some links may be missing.")).toBeVisible();
-	await expect.poll(() => menuTexts(root).length).toBe(6);
+	await expect.poll(() => menuTexts(root).length).toBe(7);
 	expect(menuTexts(root)).toEqual([
 		"Dashboard",
 		"Can I spend this?",
 		"The Lynx Ledger",
 		"Envelopes",
+		"Savings plans",
 		"Ask Bob",
 		"Account",
 	]);
@@ -168,6 +170,7 @@ test("after the demo's person switch the old role is not used while the new read
 		"Can I spend this?",
 		"The Lynx Ledger",
 		"Envelopes",
+		"Savings plans",
 		"Ask Bob",
 		"Account",
 	]);

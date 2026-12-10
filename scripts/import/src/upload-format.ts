@@ -45,7 +45,7 @@ export const UPLOAD_TABLES: readonly UploadTable[] = [
 
 /**
  * Tables that never go up, each for a reason: the logs and the job state are this computer's own history (the real app
- * writes its own), and the roll state, Bob's daily question counts and the Ledger's undo and retry notes are working data the app makes. A test fails when a migration adds a table that is
+ * writes its own), and the roll state, Bob's daily question counts the Ledger's undo and retry notes are working data the app makes, and a savings plan's set-asides (`plan_deposits`) are made in the app: the spreadsheet history has no plans. A test fails when a migration adds a table that is
  * in neither list, so a new table is always decided on purpose.
  */
 export const NOT_UPLOADED: readonly string[] = [
@@ -53,6 +53,7 @@ export const NOT_UPLOADED: readonly string[] = [
 	"bob_asks",
 	"job_health",
 	"ledger_work",
+	"plan_deposits",
 	"pull_log",
 	"reconcile_runs",
 	"roll_state",

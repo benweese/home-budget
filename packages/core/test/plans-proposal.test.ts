@@ -168,6 +168,10 @@ describe("the form", () => {
 		// A typed but wrong amount still counts as a mistake on a Check.
 		const bad = planFormCheck({ ...input, amountText: "x" }, TODAY, false);
 		expect(bad.ok).toBe(false);
+		// So does an amount that parses but is nothing: only a blank one is skipped.
+		const zero = planFormCheck({ ...input, amountText: "0" }, TODAY, false);
+		expect(zero.ok).toBe(false);
+		if (!zero.ok) expect(zero.first).toBe("amount");
 	});
 });
 
@@ -405,6 +409,7 @@ describe("MR-205: the one write path", () => {
 		});
 		expect(bad({ day: d("2026-12-01") }).ok).toBe(true);
 		expect(bad({ note: "n".repeat(PLAN_MAX_NOTE + 1) })).toMatchObject({ first: "note" });
+		expect(bad({ note: "n".repeat(PLAN_MAX_NOTE) }).ok).toBe(true);
 		const closedPlan = plan({ id: "c", closedOn: d("2026-12-08") });
 		expect(
 			planProposalCheck(
@@ -747,6 +752,13 @@ describe("the tag a plan's envelope gets", () => {
 			...Array.from({ length: 26 }, (_, i) => ({ tag: `kiln${String.fromCharCode(97 + i)}` })),
 		];
 		expect(planTag("Kiln", false, "plan-abc", taken)).toBe("kilnaa");
+	});
+
+	it("keeps finding a free tag through 703 tries (a, b ... zz, aaa...), then says there is none", () => {
+		const taken: { tag: string }[] = [];
+		for (let i = 0; i < 703; i++) taken.push({ tag: planTag("Kiln", false, "plan-abc", taken) });
+		expect(new Set(taken.map((t) => t.tag)).size).toBe(703);
+		expect(() => planTag("Kiln", false, "plan-abc", taken)).toThrow(RangeError);
 	});
 
 	it("a private plan's tag is made of its id alone, never its name", () => {
