@@ -286,6 +286,40 @@ export const envelopeMoves = sqliteTable(
 );
 
 /**
+ * Corrections of what a fund has left (MR-138): the admin types what Left should be and the difference is kept as one dated line.
+ * It is not money: nothing in checking or the Ledger moves, and no earlier movement is rewritten. `cents` is signed (taken off what
+ * is left when positive, put back when negative) and never 0. Undo sets `undone_at` and `undone_by` (once); the row stays, and the
+ * audit log has the create and the undo. Nothing is deleted.
+ */
+export const fundCorrections = sqliteTable(
+	"fund_corrections",
+	{
+		id: text("id").primaryKey(),
+		envelopeId: text("envelope_id")
+			.notNull()
+			.references(() => envelopes.id),
+		day: text("day").notNull(),
+		cents: integer("cents").notNull(),
+		note: text("note").notNull(),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		undoneAt: text("undone_at"),
+		undoneBy: text("undone_by").references(() => people.id),
+	},
+	(t) => [
+		check("fund_corrections_cents", sql`${wholeCents(t.cents)} AND ${t.cents} <> 0`),
+		check("fund_corrections_day", isoDate(t.day)),
+		check("fund_corrections_note", sql`length(${t.note}) <= 200`),
+		check("fund_corrections_created_at", isoTimestamp(t.createdAt)),
+		check("fund_corrections_undone_at", isoTimestamp(t.undoneAt)),
+		check("fund_corrections_undone", sql`(${t.undoneAt} IS NULL) = (${t.undoneBy} IS NULL)`),
+		index("fund_corrections_envelope").on(t.envelopeId),
+	],
+);
+
+/**
  * Entries: one amount on one day. Status Planned / Charged / Pending / Posted and source typed / bank are the
  * two fixed choices; `previous_amount_cents` is "Amount changed" (what it was before the bank's amount);
  * `expected_final_cents` is the tip-style override on a Pending entry; `confirmed` is reconcile having matched a
@@ -743,6 +777,7 @@ export const TABLES = [
 	envelopes,
 	envelopeWeeklyAmounts,
 	envelopeMoves,
+	fundCorrections,
 	entries,
 	entryParts,
 	rollState,

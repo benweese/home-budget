@@ -2,7 +2,7 @@
   "version": "6",
   "dialect": "sqlite",
   "id": "d9d9a89d-a57c-44ca-a1a1-2e00ffed18c7",
-  "prevId": "817538ce-4af9-4a8b-8304-39f7b2647c26",
+  "prevId": "ef5fbae3-5084-426e-8de7-36f6e2b0c92f",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -1359,6 +1359,152 @@
         "envelopes_archived_at": {
           "name": "envelopes_archived_at",
           "value": "(\"envelopes\".\"archived_at\" IS NULL OR (substr(\"envelopes\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"envelopes\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"envelopes\".\"archived_at\", 1, 10)) IS substr(\"envelopes\".\"archived_at\", 1, 10)\n\t\tAND substr(\"envelopes\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"envelopes\".\"archived_at\", 12, 8)) IS substr(\"envelopes\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"envelopes\".\"archived_at\") = 20 AND substr(\"envelopes\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"envelopes\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"envelopes\".\"archived_at\", 20, 1) = '.' AND substr(\"envelopes\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"envelopes\".\"archived_at\", 21, length(\"envelopes\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "fund_corrections": {
+      "name": "fund_corrections",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "envelope_id": {
+          "name": "envelope_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "day": {
+          "name": "day",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cents": {
+          "name": "cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "undone_at": {
+          "name": "undone_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "undone_by": {
+          "name": "undone_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "fund_corrections_envelope": {
+          "name": "fund_corrections_envelope",
+          "columns": [
+            "envelope_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "fund_corrections_envelope_id_envelopes_id_fk": {
+          "name": "fund_corrections_envelope_id_envelopes_id_fk",
+          "tableFrom": "fund_corrections",
+          "tableTo": "envelopes",
+          "columnsFrom": [
+            "envelope_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "fund_corrections_created_by_people_id_fk": {
+          "name": "fund_corrections_created_by_people_id_fk",
+          "tableFrom": "fund_corrections",
+          "tableTo": "people",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "fund_corrections_undone_by_people_id_fk": {
+          "name": "fund_corrections_undone_by_people_id_fk",
+          "tableFrom": "fund_corrections",
+          "tableTo": "people",
+          "columnsFrom": [
+            "undone_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "fund_corrections_cents": {
+          "name": "fund_corrections_cents",
+          "value": "(\"fund_corrections\".\"cents\" IS NULL OR (typeof(\"fund_corrections\".\"cents\") = 'integer' AND \"fund_corrections\".\"cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"fund_corrections\".\"cents\" <> 0"
+        },
+        "fund_corrections_day": {
+          "name": "fund_corrections_day",
+          "value": "(\"fund_corrections\".\"day\" IS NULL OR (\"fund_corrections\".\"day\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"fund_corrections\".\"day\") IS \"fund_corrections\".\"day\"))"
+        },
+        "fund_corrections_note": {
+          "name": "fund_corrections_note",
+          "value": "length(\"fund_corrections\".\"note\") <= 200"
+        },
+        "fund_corrections_created_at": {
+          "name": "fund_corrections_created_at",
+          "value": "(\"fund_corrections\".\"created_at\" IS NULL OR (substr(\"fund_corrections\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"fund_corrections\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"fund_corrections\".\"created_at\", 1, 10)) IS substr(\"fund_corrections\".\"created_at\", 1, 10)\n\t\tAND substr(\"fund_corrections\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"fund_corrections\".\"created_at\", 12, 8)) IS substr(\"fund_corrections\".\"created_at\", 12, 8)\n\t\tAND ((length(\"fund_corrections\".\"created_at\") = 20 AND substr(\"fund_corrections\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"fund_corrections\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"fund_corrections\".\"created_at\", 20, 1) = '.' AND substr(\"fund_corrections\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"fund_corrections\".\"created_at\", 21, length(\"fund_corrections\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "fund_corrections_undone_at": {
+          "name": "fund_corrections_undone_at",
+          "value": "(\"fund_corrections\".\"undone_at\" IS NULL OR (substr(\"fund_corrections\".\"undone_at\", 11, 1) = 'T'\n\t\tAND substr(\"fund_corrections\".\"undone_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"fund_corrections\".\"undone_at\", 1, 10)) IS substr(\"fund_corrections\".\"undone_at\", 1, 10)\n\t\tAND substr(\"fund_corrections\".\"undone_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"fund_corrections\".\"undone_at\", 12, 8)) IS substr(\"fund_corrections\".\"undone_at\", 12, 8)\n\t\tAND ((length(\"fund_corrections\".\"undone_at\") = 20 AND substr(\"fund_corrections\".\"undone_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"fund_corrections\".\"undone_at\") BETWEEN 22 AND 30 AND substr(\"fund_corrections\".\"undone_at\", 20, 1) = '.' AND substr(\"fund_corrections\".\"undone_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"fund_corrections\".\"undone_at\", 21, length(\"fund_corrections\".\"undone_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "fund_corrections_undone": {
+          "name": "fund_corrections_undone",
+          "value": "(\"fund_corrections\".\"undone_at\" IS NULL) = (\"fund_corrections\".\"undone_by\" IS NULL)"
         }
       }
     },
