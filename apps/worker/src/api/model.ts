@@ -129,6 +129,7 @@ export function forecastRecurringOf(household: Household, settings: HouseholdSet
 			schedule: item.schedule,
 			...(item.paycheck === undefined ? {} : { paycheck: item.paycheck }),
 			...(ownerId === undefined ? {} : { ownerId }),
+			kind: item.kind,
 			...(mortgageNoteKind(item.name, item.amountCents, household.movementRows, settings.mortgageWords) ===
 			"set-aside"
 				? { setAside: true }

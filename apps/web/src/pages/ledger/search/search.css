@@ -1,0 +1,136 @@
+/* The Ledger's Search page (MR-196 to MR-199). Mobile first; every size from tokens, so large text just grows it. Targets are 44px
+   (the shared fields and buttons), the matches are stacked rows (never a table that scrolls sideways), a long name wraps, and
+   nothing here moves. The amount is the shared Money (its sign and its words carry the direction; the colour is a second cue). */
+
+.ledger-search {
+	display: grid;
+	gap: var(--hb-space-4);
+	align-content: start;
+	max-width: 56rem;
+	min-width: 0;
+}
+.ledger-search > * {
+	min-width: 0;
+	margin: 0;
+}
+.ls {
+	display: grid;
+	gap: var(--hb-space-4);
+	align-content: start;
+	min-width: 0;
+}
+.ls > * {
+	min-width: 0;
+}
+.ls-intro,
+.ls-idle,
+.ls-showing,
+.ls-meta {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}
+.ls-form {
+	display: grid;
+	gap: var(--hb-space-3);
+	min-width: 0;
+}
+.ls-more {
+	min-width: 0;
+}
+.ls-more-summary {
+	display: flex;
+	align-items: center;
+	min-height: 2.75rem;
+	font-weight: 700;
+	cursor: pointer;
+}
+.ls-more-summary:focus-visible,
+.ls-results-title:focus-visible {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.ls-fields {
+	display: grid;
+	gap: var(--hb-space-3);
+	padding-block-start: var(--hb-space-2);
+	min-width: 0;
+}
+.ls-pair {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+	gap: var(--hb-space-3);
+}
+.ls-buttons,
+.ls-more-box {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-3);
+	align-items: center;
+}
+/* No grid gap: the two status boxes under the matches are always in the page (so a screen reader announces what lands in them)
+   and are empty most of the time, and an empty box must not add a gap row. Spacing is the top margin of each child that has
+   something in it (the heading, the first child, has none). */
+.ls-results {
+	display: grid;
+	min-width: 0;
+}
+.ls-results > :not(:empty):not(:first-child) {
+	margin-block-start: var(--hb-space-3);
+}
+.ls-results-title,
+.ls-day-title {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.ls-day {
+	display: grid;
+	gap: var(--hb-space-2);
+	min-width: 0;
+}
+.ls-day-title {
+	font-size: 1rem;
+	color: var(--hb-color-text-muted);
+}
+.ls-lines {
+	display: grid;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.ls-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: var(--hb-space-3);
+	row-gap: var(--hb-space-1);
+	padding-block: var(--hb-space-2);
+	border-top: 1px solid var(--hb-color-divider);
+	min-width: 0;
+}
+.ls-line:last-child {
+	border-bottom: 1px solid var(--hb-color-divider);
+}
+.ls-name {
+	flex: 1 1 12rem;
+	min-width: 0;
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+.ls-amount {
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.ls-meta {
+	font-size: 0.9rem;
+	overflow-wrap: anywhere;
+}
+.ls-owner {
+	font-size: 0.9rem;
+	min-width: 0;
+}
+@media (forced-colors: active) {
+	.ls-line {
+		border-color: CanvasText;
+	}
+}

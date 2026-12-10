@@ -19,6 +19,7 @@ import {
 	addChargeResultSchema,
 	aliasApplyPreviewResultSchema,
 	aliasMergePreviewResultSchema,
+	aliasCleanupResultSchema,
 	aliasNamesSchema,
 	flagsViewSchema,
 	flagWriteAnswerSchema,
@@ -31,12 +32,17 @@ import {
 	cardRemoveResultSchema,
 	cardSaveResultSchema,
 	cardsSnapshotSchema,
+	definedTagsListSchema,
+	tagArchiveResultSchema,
+	tagSaveResultSchema,
+	tagsSnapshotSchema,
 	envelopeChangeResultSchema,
 	envelopeSaveResultSchema,
 	envelopesSnapshotSchema,
 	fundCorrectionResultSchema,
 	fundCorrectionUndoResultSchema,
 	fundMoneyResultSchema,
+	weeklyAmountResultSchema,
 	dashboardLayoutResultSchema,
 	dashboardSnapshotSchema,
 	movementRemoveResultSchema,
@@ -44,6 +50,8 @@ import {
 	movementsSnapshotSchema,
 	bulkFixAnswerSchema,
 	bulkUndoAnswerSchema,
+	findParamsOf,
+	ledgerFoundSchema,
 	ledgerSearchAnswerSchema,
 	searchParamsOf,
 	ledgerAddAnswerSchema,
@@ -77,6 +85,8 @@ import type {
 	AccountChangeBody,
 	AccountResult,
 	AliasApplyPreviewBody,
+	AliasCleanupBody,
+	AliasCleanupResult,
 	AliasNames,
 	AliasApplyPreviewResult,
 	AliasMergeBody,
@@ -92,7 +102,9 @@ import type {
 	CardRemoveResult,
 	CardSaveBody,
 	CardSaveResult,
+	DefinedTagsList,
 	EnvelopeChangeBody,
+	WeekChangeBody,
 	EnvelopeChangeResult,
 	EnvelopeSaveBody,
 	EnvelopeSaveResult,
@@ -103,6 +115,8 @@ import type {
 	FundMoneyBody,
 	FlagWriteAnswer,
 	FundMoneyResult,
+	WeeklyAmountBody,
+	WeeklyAmountResult,
 	MovementRemoveResult,
 	MovementSaveBody,
 	MovementSaveResult,
@@ -118,6 +132,10 @@ import type {
 	SettingRemoveResult,
 	SettingSaveBody,
 	SettingSaveResult,
+	TagArchiveBody,
+	TagArchiveResult,
+	TagSaveBody,
+	TagSaveResult,
 } from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
 import type {
@@ -125,6 +143,8 @@ import type {
 	FlagsView,
 	BulkFixAnswer,
 	BulkUndoAnswer,
+	LedgerFindQuery,
+	LedgerFound,
 	LedgerSearchAnswer,
 	LedgerSearchQuery,
 	AccountProfile,
@@ -132,6 +152,7 @@ import type {
 	AddChargeResult,
 	AliasesSnapshot,
 	CardsSnapshot,
+	TagsSnapshot,
 	EnvelopesSnapshot,
 	DashboardSnapshot,
 	IsoDate,
@@ -314,6 +335,18 @@ function cardSaveJson(body: CardSaveBody): Record<string, unknown> {
 		...(body.from === undefined ? {} : { from: body.from }),
 		...(body.to === undefined ? {} : { to: body.to }),
 		notes: body.notes,
+	};
+}
+
+/** The tag save's body with exactly the fields the Worker's strict schema takes (nothing stray rides along). */
+function tagSaveJson(body: TagSaveBody): Record<string, unknown> {
+	return {
+		requestId: body.requestId,
+		...(body.id === undefined ? {} : { id: body.id }),
+		...(body.basis === undefined ? {} : { basis: body.basis }),
+		name: body.name,
+		label: body.label,
+		note: body.note,
 	};
 }
 
@@ -574,6 +607,11 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				),
 			),
 
+		findLedgerLines: (query: LedgerFindQuery): Promise<LedgerFound> =>
+			call(async () =>
+				parsed(await client.api.ledger.find.$get({ query: findParamsOf(query) }), ledgerFoundSchema),
+			),
+
 		bulkFixEnvelopes: (request: BulkFixRequest): Promise<BulkFixAnswer> =>
 			call(async () =>
 				parsed(
@@ -774,6 +812,16 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				),
 			),
 
+		proposeAliasCleanup: (body: AliasCleanupBody): Promise<AliasCleanupResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/aliases/cleanup-proposal`, {
+						...(body.cursor === undefined ? {} : { cursor: body.cursor }),
+					}),
+					aliasCleanupResultSchema,
+				),
+			),
+
 		removeAlias: (id: string, requestId: string): Promise<AliasRemoveResult> =>
 			call(async () =>
 				parsed(
@@ -809,6 +857,28 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						basis: body.basis,
 					}),
 					cardRemoveResultSchema,
+				),
+			),
+
+		// The defined tag list: the pickers' read (anyone), then the Tags page's routes, the same way as Cards.
+		definedTags: (): Promise<DefinedTagsList> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/tags`), definedTagsListSchema)),
+
+		tagsSnapshot: (): Promise<TagsSnapshot> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/tags/snapshot`), tagsSnapshotSchema)),
+
+		saveTag: (body: TagSaveBody): Promise<TagSaveResult> =>
+			call(async () => parsed(await sendJson(`${base}/api/tags`, tagSaveJson(body)), tagSaveResultSchema)),
+
+		archiveTag: (id: string, body: TagArchiveBody): Promise<TagArchiveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/tags/${encodeURIComponent(id)}/archive`, {
+						requestId: body.requestId,
+						basis: body.basis,
+						archived: body.archived,
+					}),
+					tagArchiveResultSchema,
 				),
 			),
 
@@ -961,6 +1031,30 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				),
 			),
 
+		closeEnvelopeWeek: (id: string, body: WeekChangeBody): Promise<EnvelopeChangeResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelopes/${encodeURIComponent(id)}/close-week`, {
+						requestId: body.requestId,
+						version: body.version,
+						weekStart: body.weekStart,
+					}),
+					envelopeChangeResultSchema,
+				),
+			),
+
+		reopenEnvelopeWeek: (id: string, body: WeekChangeBody): Promise<EnvelopeChangeResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelopes/${encodeURIComponent(id)}/reopen-week`, {
+						requestId: body.requestId,
+						version: body.version,
+						weekStart: body.weekStart,
+					}),
+					envelopeChangeResultSchema,
+				),
+			),
+
 		fundMoney: (id: string, body: FundMoneyBody): Promise<FundMoneyResult> =>
 			call(async () =>
 				parsed(
@@ -972,6 +1066,17 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						note: body.note,
 					}),
 					fundMoneyResultSchema,
+				),
+			),
+		saveWeeklyAmount: (id: string, body: WeeklyAmountBody): Promise<WeeklyAmountResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(
+						`${base}/api/envelopes/${encodeURIComponent(id)}/weekly-amounts`,
+						{ requestId: body.requestId, version: body.version, cents: body.cents, start: body.start },
+						"PUT",
+					),
+					weeklyAmountResultSchema,
 				),
 			),
 		fundCorrection: (id: string, body: FundCorrectionBody): Promise<FundCorrectionResult> =>

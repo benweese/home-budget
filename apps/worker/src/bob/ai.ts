@@ -91,7 +91,11 @@ function readReply(
 }
 
 /** Wraps the binding as core's model. A slow call is aborted after `timeoutMs`; a reply with no text is an error (core falls back). */
-export function workersAiModel(ai: BobAi, timeoutMs: number = MODEL_TIMEOUT_MS): BobModel {
+export function workersAiModel(
+	ai: BobAi,
+	timeoutMs: number = MODEL_TIMEOUT_MS,
+	maxTokens: number = BOB_MAX_OUTPUT_TOKENS,
+): BobModel {
 	return {
 		complete: async (messages) => {
 			const controller = new AbortController();
@@ -106,7 +110,7 @@ export function workersAiModel(ai: BobAi, timeoutMs: number = MODEL_TIMEOUT_MS):
 				const reply = await Promise.race([
 					ai.run(
 						BOB_MODEL_ID,
-						{ messages, max_tokens: BOB_MAX_OUTPUT_TOKENS, reasoning_effort: "low", temperature: 0.2 },
+						{ messages, max_tokens: maxTokens, reasoning_effort: "low", temperature: 0.2 },
 						{ signal: controller.signal },
 					),
 					timeout,
@@ -122,5 +126,8 @@ export function workersAiModel(ai: BobAi, timeoutMs: number = MODEL_TIMEOUT_MS):
 }
 
 /** The model for this deployment, or undefined when Workers AI isn't bound (Bob then answers only the suggested questions). */
-export const modelFrom = (env: Bindings, timeoutMs: number = MODEL_TIMEOUT_MS): BobModel | undefined =>
-	env.AI === undefined ? undefined : workersAiModel(env.AI, timeoutMs);
+export const modelFrom = (
+	env: Bindings,
+	timeoutMs: number = MODEL_TIMEOUT_MS,
+	maxTokens: number = BOB_MAX_OUTPUT_TOKENS,
+): BobModel | undefined => (env.AI === undefined ? undefined : workersAiModel(env.AI, timeoutMs, maxTokens));

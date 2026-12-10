@@ -52,6 +52,7 @@ export default defineConfig({
 					{ text: "The Reconcile page", link: "/reconcile-page" },
 					{ text: "The Aliases page", link: "/aliases-page" },
 					{ text: "The Cards page", link: "/cards-page" },
+					{ text: "The Tags page", link: "/tags" },
 					{ text: "The Recurring items page", link: "/recurring-page" },
 					{ text: "The Settings editor", link: "/settings-page" },
 					{ text: "The Envelopes page", link: "/envelopes-page" },

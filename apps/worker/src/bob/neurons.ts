@@ -46,6 +46,15 @@ export const MODEL_CALLS_PER_QUESTION = 2;
 /** What a question reserves before the model is called: every call at its worst case. The real cost is booked after. */
 export const QUESTION_RESERVE_NEURONS = MODEL_CALLS_PER_QUESTION * WORST_CASE_CALL_NEURONS;
 
+/**
+ * "Tidy up with Bob" (`cleanup.ts`) is ONE call per batch, so it books one call's worst case: a prompt of at most
+ * {@link BOB_WORST_INPUT_TOKENS} (core caps a batch's item text at 7,000 characters, about 2,500 tokens, plus the rules) and a
+ * reply of at most {@link CLEANUP_MAX_OUTPUT_TOKENS} (a reasoning model spends part of them thinking): 4,000 x 0.0409 +
+ * 2,000 x 0.2909 = 746 neurons, against 910 for a typed question. A batch typically costs about 2,600 tokens in and 600 out.
+ */
+export const CLEANUP_MAX_OUTPUT_TOKENS = 2_000;
+export const CLEANUP_RESERVE_NEURONS = neuronsForTokens(BOB_WORST_INPUT_TOKENS, CLEANUP_MAX_OUTPUT_TOKENS);
+
 /** The household's daily neuron cap when nothing overrides it: 80% of the 10,000 free neurons. */
 export const DEFAULT_DAILY_NEURON_CAP = 8_000;
 /** A cap above this is a typo, not a plan: it would spend money. Beyond it the default is used. */

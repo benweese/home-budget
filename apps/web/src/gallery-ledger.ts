@@ -29,6 +29,7 @@ import {
 	type LedgerAddRequest,
 	type LedgerSnapshot,
 	type LedgerView,
+	type PickerTag,
 } from "@home-budget/core";
 import { GALLERY_NOW } from "./gallery-dashboard.ts";
 import type { AddTransactionUi } from "./pages/ledger/AddTransaction.tsx";
@@ -177,12 +178,14 @@ const RECURRING: readonly ForecastRecurring[] = [
 		name: "Sample pay",
 		amountCents: 350_000,
 		paycheck: "paycheck",
+		kind: "income",
 		schedule: { unit: "month", every: 1, day: 4, start: d("2026-01-01"), shift: "none" },
 	},
 	{
 		id: "rent",
 		name: "Sample rent",
 		amountCents: -120_000,
+		kind: "fixed",
 		schedule: { unit: "month", every: 1, day: 10, start: d("2026-01-01"), shift: "none" },
 	},
 ];
@@ -336,7 +339,17 @@ export function galleryLedger(which: GalleryLedger, focus?: IsoDate): GalleryLed
 	};
 }
 
-export type GalleryAdd = "empty" | "errors" | "income" | "added" | "locked-day" | "adding" | "type-ahead";
+export type GalleryAdd =
+	| "empty"
+	| "errors"
+	| "income"
+	| "added"
+	| "locked-day"
+	| "adding"
+	| "type-ahead"
+	| "tags"
+	| "tags-picked"
+	| "tags-none";
 
 /** Made-up alias names, as the Aliases page holds them (for the type-ahead and the offer after a rename). */
 const SAMPLE_NAMES: readonly AliasName[] = [
@@ -361,6 +374,13 @@ const SAMPLE_ALIASES: AliasesSnapshot = {
 	},
 	lines: [],
 };
+
+/** The defined tags the pickers offer in the gallery: made up, none archived. */
+const SAMPLE_TAGS: readonly PickerTag[] = [
+	{ id: "tag-s1", name: "bill", label: "Bill", archived: false },
+	{ id: "tag-s2", name: "subscription", label: "Subscription", archived: false },
+	{ id: "tag-s3", name: "gift", label: "Gift", archived: false },
+];
 
 const TODAY = "2026-12-03";
 
@@ -419,6 +439,19 @@ export function galleryAddUi(which: GalleryAdd): AddTransactionUi {
 			return { ...base, direction: "in", amount: "1200.00", note: "Sample refund" };
 		case "adding":
 			return { ...base, amount: "12.50", note: "Sample coffee", adding: true };
+		case "tags":
+			return { ...base, amount: "12.50", note: "Sample coffee", tags: SAMPLE_TAGS };
+		// A typed #bill shows ticked; #pumpkins is on no list, so it stays plain text in the note.
+		case "tags-picked":
+			return {
+				...base,
+				amount: "60.00",
+				note: "Sample power #bill #gift #pumpkins",
+				tags: SAMPLE_TAGS,
+			};
+		// The list could not be read (or is empty): the form is as it always was.
+		case "tags-none":
+			return { ...base, amount: "12.50", note: "Sample coffee #bill", tags: [] };
 		case "added": {
 			const result = ledgerAddCheck(
 				BASE,
@@ -465,7 +498,8 @@ export type GalleryEdit =
 	| "rename-add-ticked"
 	| "rename-new"
 	| "rename-blocked"
-	| "rename-member";
+	| "rename-member"
+	| "tags";
 
 const EDIT_ENTRY: Readonly<Record<GalleryEdit, string>> = {
 	planned: "gl-12",
@@ -492,6 +526,7 @@ const EDIT_ENTRY: Readonly<Record<GalleryEdit, string>> = {
 	"rename-new": "gl-04",
 	"rename-blocked": "gl-04",
 	"rename-member": "gl-04",
+	tags: "gl-12",
 };
 
 export interface GalleryEditPage {
@@ -595,6 +630,9 @@ export function galleryEdit(which: GalleryEdit): GalleryEditPage {
 				ui: { ...ui, note: "sam", suggestions: aliasSuggestions(SAMPLE_NAMES, "sam") },
 				openId: id,
 			};
+		// A Planned charge whose note carries a tag: its box is ticked, the others are offered.
+		case "tags":
+			return { form, ui: { ...ui, note: `${ui.note} #subscription`, tags: SAMPLE_TAGS }, openId: id };
 		case "errors":
 			return { form, ui: refused({ amountText: "twelve", note: "", date: "2030-01-01" }), openId: id };
 		case "locked-day":

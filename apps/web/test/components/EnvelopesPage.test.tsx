@@ -201,22 +201,136 @@ test("each row's Edit button names the envelope, so a list of buttons can be tol
 			?.getBoundingClientRect().height,
 	).toBeGreaterThanOrEqual(44);
 	// Close, Reopen and the fund's buttons are not on the rows any more.
-	expect(page.getByRole("button", { name: /^(Close|Reopen) / }).elements()).toHaveLength(0);
+	// (The weekly envelopes' "Close this week" buttons are another thing: see below.)
+	expect(page.getByRole("button", { name: /^(Close|Reopen) (?!this week)/ }).elements()).toHaveLength(0);
 	expect(page.getByRole("button", { name: W.addMoney }).elements()).toHaveLength(0);
 });
 
-test("the weekly envelopes are listed with a charges link and no buttons, and the card says once that they are fixed", async () => {
+test("the weekly envelopes are listed with a charges link and, for the admin, a Change amount and a Close this week button each (no Edit), and the card says once what is fixed", async () => {
 	const { root } = await open();
 	await ready();
 	await expect.element(page.getByRole("heading", { level: 2, name: W.weeklyHeading })).toBeVisible();
 	await expect.element(page.getByText(W.openWeekly)).toBeVisible();
 	const weekly = root.querySelector<HTMLElement>(".env-weekly-card");
 	expect(weekly?.querySelectorAll(".hb-row")).toHaveLength(3);
-	expect(weekly?.querySelectorAll("button")).toHaveLength(0);
+	expect([...(weekly?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
+		"Change amount",
+		W.closeWeek,
+		"Change amount",
+		W.closeWeek,
+		"Change amount",
+		W.closeWeek,
+	]);
 	expect(weekly?.querySelectorAll("a")).toHaveLength(3);
 	expect(weekly?.textContent).toContain("Groceries");
 	// Said once, above the rows (the text split around it has two parts), not once per row.
 	expect(weekly?.textContent.split(WEEKLY_LOCKED).length).toBe(2);
+});
+
+const weekButton = (verb: "Close this week" | "Reopen", name: string) =>
+	page.getByRole("button", {
+		name: verb === "Reopen" ? `Reopen ${name} for this week` : `Close this week, ${name}`,
+		exact: true,
+	});
+
+test("a weekly row's Close this week button is a 44px target named for the envelope; pressing it closes the week, says when it opens again, and keeps focus on the button, now Reopen", async () => {
+	const { root, source } = await open();
+	await ready();
+	const button = weekButton("Close this week", "Shopping");
+	await expect.element(button).toBeVisible();
+	expect(button.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	await button.click();
+	await expect.element(page.getByText("Shopping is closed for this week.")).toBeVisible();
+	await expect
+		.element(page.getByText("Nothing is held back for it. It opens again on Dec 8, 2026."))
+		.toBeVisible();
+	// The row says it in words, not only in colour, and the button now offers Reopen.
+	expect(rowOf(root, "Shopping").querySelector(".hb-row-chips")?.textContent).toContain("Closed this week");
+	expect(rowOf(root, "Shopping").textContent).toContain("Nothing is held back for it");
+	await expect.element(weekButton("Reopen", "Shopping")).toBeVisible();
+	expect(document.activeElement).toBe(weekButton("Reopen", "Shopping").element());
+	expect(source.envelopeAudit()).toEqual(["gomez: close-week shopping"]);
+	// The other two weekly envelopes still offer to close.
+	await expect.element(weekButton("Close this week", "Groceries")).toBeVisible();
+	await expect.element(weekButton("Close this week", "Eating out")).toBeVisible();
+});
+
+test("Reopen brings the week back: the chip goes, the status says what is held back again, and focus stays on the button", async () => {
+	const { root, source } = await open();
+	await ready();
+	await weekButton("Close this week", "Shopping").click();
+	await expect.element(weekButton("Reopen", "Shopping")).toBeVisible();
+	await weekButton("Reopen", "Shopping").click();
+	await expect.element(page.getByText("Reopened Shopping.")).toBeVisible();
+	await expect.element(page.getByText("What it has left is held back again this week.")).toBeVisible();
+	expect(rowOf(root, "Shopping").querySelector(".hb-row-chips")?.textContent ?? "").not.toContain(
+		"Closed this week",
+	);
+	await expect.element(weekButton("Close this week", "Shopping")).toBeVisible();
+	expect(document.activeElement).toBe(weekButton("Close this week", "Shopping").element());
+	expect(source.envelopeAudit()).toEqual(["gomez: close-week shopping", "gomez: reopen-week shopping"]);
+});
+
+test("the Member has no week buttons, and the card says in words that only the admin can close a week", async () => {
+	const { root } = await open({}, (s) => s, "member");
+	await ready();
+	const weekly = root.querySelector<HTMLElement>(".env-weekly-card");
+	expect(weekly?.querySelectorAll("button")).toHaveLength(0);
+	expect(weekly?.textContent).toContain("Only the admin can close one for the week or change its amount.");
+});
+
+test("while a week is being closed the button says it is busy, and a second press does nothing", async () => {
+	let calls = 0;
+	let finish: () => void = () => undefined;
+	const held = new Promise<void>((resolve) => {
+		finish = resolve;
+	});
+	await open({}, (s) => ({
+		...s,
+		closeEnvelopeWeek: async (id, body) => {
+			calls += 1;
+			await held;
+			return s.closeEnvelopeWeek(id, body);
+		},
+	}));
+	await ready();
+	await weekButton("Close this week", "Shopping").click();
+	await expect.element(page.getByText("Closing for this week…")).toBeVisible();
+	await expect.element(weekButton("Close this week", "Shopping")).toHaveAttribute("aria-disabled", "true");
+	await weekButton("Close this week", "Shopping").click({ force: true });
+	expect(calls).toBe(1);
+	finish();
+	await expect.element(page.getByText("Shopping is closed for this week.")).toBeVisible();
+	expect(calls).toBe(1);
+});
+
+test("a close for the week that hit a lost connection says nothing changed, and focus stays on the button", async () => {
+	await open({}, (s) => ({ ...s, closeEnvelopeWeek: () => Promise.reject(new Error("lost")) }));
+	await ready();
+	await weekButton("Close this week", "Shopping").click();
+	await expect.element(page.getByText(W.problemTitle)).toBeVisible();
+	await expect.poll(() => document.activeElement).toBe(weekButton("Close this week", "Shopping").element());
+});
+
+test("wide: the weekly table's last column holds the charges link, Change amount and the week button; closed rows say Closed this week in the Status column", async () => {
+	const { root } = await wide();
+	await expect.poll(() => root.querySelector("table")).not.toBeNull();
+	const weekly = [...root.querySelectorAll("table")].at(2);
+	await weekButton("Close this week", "Shopping").click();
+	await expect.element(weekButton("Reopen", "Shopping")).toBeVisible();
+	const row = [...(weekly?.querySelectorAll("tbody tr") ?? [])].find((r) =>
+		(r.querySelector("th")?.textContent ?? "").includes("Shopping"),
+	);
+	expect(row?.textContent).toContain("Closed this week");
+	expect(row?.querySelectorAll("a")).toHaveLength(1);
+	// Change amount (MR-183) stays beside the week button (MR-184).
+	expect([...(row?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
+		"Change amount",
+		"Reopen",
+	]);
+	expect(weekButton("Reopen", "Shopping").element().getBoundingClientRect().height).toBeGreaterThanOrEqual(
+		44,
+	);
 });
 
 test("empty: says there is nothing yet and offers Add; the weekly envelopes still show", async () => {
@@ -982,7 +1096,15 @@ test("a wide screen draws real tables (caption, column headers, the name as the 
 	// Every row keeps Edit and "See the charges", named for the envelope.
 	await expect.element(edit("Family reunion")).toBeVisible();
 	await expect.element(page.getByRole("link", { name: "See the charges for Family reunion" })).toBeVisible();
-	expect(tables.at(2)?.querySelectorAll("button")).toHaveLength(0);
+	// The weekly table: the charges link, Change amount and Close this week for each row, and nothing else.
+	expect([...(tables.at(2)?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
+		"Change amount",
+		W.closeWeek,
+		"Change amount",
+		W.closeWeek,
+		"Change amount",
+		W.closeWeek,
+	]);
 	expect(tables.at(2)?.querySelectorAll("a")).toHaveLength(3);
 	// The details have a column, not a fold.
 	expect(root.querySelectorAll("details")).toHaveLength(0);

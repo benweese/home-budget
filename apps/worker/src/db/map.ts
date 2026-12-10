@@ -10,6 +10,7 @@ import {
 	type AccountRow,
 	type AliasRow,
 	type CardRow,
+	type DefinedTag,
 	type Entry,
 	type Envelope,
 	type EnvelopeMove,
@@ -30,12 +31,14 @@ import type {
 	entries,
 	entryParts,
 	envelopeMoves,
+	envelopeClosures,
 	envelopeWeeklyAmounts,
 	envelopes,
 	fundCorrections,
 	moneyMovements,
 	recurring,
 	rollState,
+	tags,
 } from "./schema.ts";
 
 type Row<T extends { $inferSelect: unknown }> = T["$inferSelect"];
@@ -226,6 +229,7 @@ export function fundCorrectionRow(
 export function envelopeFromRows(
 	row: Row<typeof envelopes>,
 	amounts: readonly Row<typeof envelopeWeeklyAmounts>[],
+	closures: readonly Row<typeof envelopeClosures>[] = [],
 	corrections: readonly Row<typeof fundCorrections>[] = [],
 ): Envelope {
 	const base = {
@@ -243,7 +247,15 @@ export function envelopeFromRows(
 			.filter((a) => a.envelopeId === row.id)
 			.map((a) => ({ from: date(a.effectiveFrom), cents: cents(a.cents, `Envelope ${row.id} amount`) }))
 			.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
-		return { ...base, cadence: { kind: "weekly", amounts: own } };
+		// The weeks it stands closed for (MR-184): a reopened one is no longer closed.
+		const closedWeeks = closures
+			.filter((c) => c.envelopeId === row.id && c.reopenedAt === null)
+			.map((c) => date(c.weekStart));
+		return {
+			...base,
+			cadence: { kind: "weekly", amounts: own },
+			...(closedWeeks.length === 0 ? {} : { closedWeeks }),
+		};
 	}
 	if (row.customStart === null || row.customEnd === null || row.customCents === null) {
 		throw new RangeError(`Custom envelope ${row.id} is missing its dates or amount`);
@@ -511,6 +523,22 @@ export function cardRow(
 		createdAt,
 		archivedAt: archivedAt ?? null,
 	};
+}
+
+/** A defined tag as the `tags` table stores it (an archived one carries the moment it was archived). */
+export function tagRow(tag: DefinedTag, createdAt: string): Insert<typeof tags> {
+	return {
+		id: tag.id,
+		name: tag.name,
+		label: tag.label,
+		note: tag.note,
+		createdAt,
+		archivedAt: tag.archived ? createdAt : null,
+	};
+}
+
+export function tagFromRow(row: Row<typeof tags>): DefinedTag {
+	return { id: row.id, name: row.name, label: row.label, note: row.note, archived: row.archivedAt !== null };
 }
 
 export function cardFromRow(row: Row<typeof cards>): CardRow {

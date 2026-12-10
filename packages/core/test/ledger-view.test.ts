@@ -572,6 +572,42 @@ describe("entries and their marks", () => {
 			expect(v).toMatchObject({ withheld: true, name: PRIVATE_DESCRIPTION, postedNote: "Posted Wed Dec 2" });
 		});
 
+		it("carries no kind on another person's Private entry, though the same line shows one to the person it is private to (MR-113, MR-195)", () => {
+			const row = lockedEntry("2026-11-27", 11_240, "Refund");
+			const facts = [{ ...row.facts, privateBy: "morticia", movement: true }];
+			const s = ledgerOf({ entries: [row.entry], facts });
+			const asOwner = col(
+				ledgerView({ ...s, viewerId: "morticia" }, now, d("2026-11-27")),
+				"2026-11-27",
+			).entries;
+			expect(asOwner.at(0)).toMatchObject({ withheld: false, kind: { id: "transfer", label: "Transfer" } });
+			const asOther = col(
+				ledgerView(redactLedgerFor(s, "gomez"), now, d("2026-11-27")),
+				"2026-11-27",
+			).entries;
+			expect(asOther.at(0)).toMatchObject({ withheld: true });
+			expect(asOther.at(0)).not.toHaveProperty("kind");
+			// Money in alone would read Income, and that is withheld too.
+			const income = ledgerOf({ entries: [row.entry], facts: [{ ...row.facts, privateBy: "morticia" }] });
+			const seen = col(ledgerView(redactLedgerFor(income, "gomez"), now, d("2026-11-27")), "2026-11-27");
+			expect(seen.entries.at(0)).not.toHaveProperty("kind");
+		});
+
+		it("says Money in for a hand-typed line of money in, Transfer for a movement, and no kind for money out with nothing behind it (MR-195)", () => {
+			const refund = lockedEntry("2026-11-27", 11_240, "Refund");
+			const moved = lockedEntry("2026-11-27", -2_000, "To savings");
+			const spent = lockedEntry("2026-11-27", -3_000, "Hearse polish");
+			const s = ledgerOf({
+				entries: [refund.entry, moved.entry, spent.entry],
+				facts: [refund.facts, { ...moved.facts, movement: true }, spent.facts],
+			});
+			const seen = col(ledgerView(s, now, d("2026-11-27")), "2026-11-27").entries;
+			const kindOf = (name: string) => seen.find((e) => e.name === name)?.kind?.label;
+			expect(kindOf("Refund")).toBe("Money in");
+			expect(kindOf("To savings")).toBe("Transfer");
+			expect(kindOf("Hearse polish")).toBeUndefined();
+		});
+
 		it("changes no balance and no lock", () => {
 			const row = lockedEntry("2026-11-27", -11_240, "Grocer");
 			const plain = ledgerOf({ entries: [row.entry], facts: [row.facts] });

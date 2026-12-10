@@ -7,6 +7,7 @@ import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
 import { AliasesPage } from "../../src/pages/aliases/AliasesPage.tsx";
 import { ALIASES_WORDS as W } from "../../src/pages/aliases/aliases-words.ts";
+import { TIDY_WORDS } from "../../src/pages/aliases/tidy-words.ts";
 import { mount, spokenText, unmountAll } from "./render.tsx";
 
 /** The page as the admin, in a mock state. `wrap` changes what the source does. */
@@ -1152,7 +1153,8 @@ test("the list leads the page: it comes before 'Try a bank line', in the page an
 	const { root } = await open();
 	await ready();
 	const headings = [...root.querySelectorAll("h2")].map((h) => h.textContent);
-	expect(headings).toEqual([W.listHeading, W.tryHeading]);
+	// The admin's "Tidy up with Bob" section sits between the list and the fold.
+	expect(headings).toEqual([W.listHeading, TIDY_WORDS.heading, W.tryHeading]);
 	const find = root.querySelector(".ali-list-card .hb-toolbar input");
 	const bankLine = root.querySelector(".ali-try input");
 	expect(find?.compareDocumentPosition(bankLine ?? root) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

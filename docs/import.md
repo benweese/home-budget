@@ -230,11 +230,11 @@ differs.
   mode 0700, files 0600): `household-data.sql`, `manifest.json` and `counts.sql`. It never overwrites a folder.
 
 What goes up: people, settings, recurring items, envelopes, weekly amounts, envelope moves, entries and their parts,
-aliases, money movements, cards and accounts, in that order (parents before children), as one `INSERT` per line, data
+aliases, money movements, cards, the defined tag list and accounts, in that order (parents before children), as one `INSERT` per line, data
 only (no schema, no migrations ledger, no transaction statements). Only **active** rows go
 of the tables an import re-run archives rows in (entries, recurring, aliases, cards, accounts, envelope moves, money
 movements, and the parts of active entries): an earlier run's rows are history, not data. People, settings, envelopes and
-weekly amounts have no run id and go as they are, so a leftover row there goes up too: the export can't tell it from yours.
+weekly amounts have no run id and go as they are, so a leftover row there goes up too: the export can't tell it from yours. The defined tag list (`tags`) is the same: the import makes no tags, so a row there is one someone added in the local app, and every row goes up, an archived one too (old notes still read it).
 
 What stays out, on purpose:
 
