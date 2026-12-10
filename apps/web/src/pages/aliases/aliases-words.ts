@@ -64,7 +64,8 @@ export const ALIASES_WORDS = {
 	formAddHeading: "New alias",
 	formEditHeading: "Change an alias",
 	matchLabel: "Match",
-	matchHint: "The words the bank puts on the line. Capital letters and punctuation don't matter.",
+	matchHint:
+		"The words the bank puts on the line. Capital letters and punctuation don't matter. If the bank spells the place more than one way, put a | between the spellings.",
 	merchantLabel: "Canonical merchant",
 	merchantHint: "The one name the app uses for this merchant.",
 	envelopeLabel: "Default envelope",
@@ -139,12 +140,17 @@ export const ALIASES_WORDS = {
 	mergeNameLabel: "One name for all of them",
 	mergeNameHint: "The merchant name every picked alias will give.",
 	mergeKeepLabel: "Keep these words",
-	mergeKeepHint: "The Match that stays. The others that contain these words can go.",
+	mergeKeepHint:
+		"The Match that stays. The words of the others are added to it after a |, unless it already catches them.",
 	mergeEnvelopeLabel: "Envelope for all of them",
 	mergeOwnerLabel: "Owner for all of them",
-	mergeRemoveLabel: "Remove the aliases the kept words already catch",
+	mergeRemoveLabel: "Remove the other aliases once the kept one catches their words",
 	mergeRemoveHint:
-		"They are archived, not deleted. Only the ones that can go without changing how any line reads are removed; the others stay and get the new name.",
+		"They are archived, not deleted. One that can't go without changing how a line reads stays, with the new name, and then needs fixing.",
+	mergeSameName: (count: number, merchant: string): string =>
+		`Merge the ${String(count)} aliases called ${merchant}`,
+	mergeSameNameLabel: (count: number, merchant: string, match: string): string =>
+		`Merge the ${String(count)} aliases called ${merchant} (this one: ${match})`,
 	mergePlanHeading: "What would happen",
 	mergeSave: "Merge",
 	mergeSaving: "Merging…",

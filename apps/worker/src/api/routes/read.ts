@@ -5,10 +5,12 @@
  */
 
 import { addDays, avatarOf, daysBetween, type IsoDate } from "@home-budget/core";
+import { aliasNamesSchema } from "@home-budget/core/wire";
 import { Hono } from "hono";
 import { permissionsFor } from "../access.ts";
 import type { AppEnv } from "../env.ts";
 import { ApiError } from "../errors.ts";
+import { loadAliasNames } from "../aliases-data.ts";
 import { dashboardResponse } from "../dashboard.ts";
 import { loadHousehold } from "../load.ts";
 import { householdForecast } from "../model.ts";
@@ -67,6 +69,13 @@ export const readRoutes = new Hono<AppEnv>()
 				tag: p.tag,
 			})),
 		});
+	})
+
+	// The alias names the Ledger's "What is it?" field suggests (MR-201). Both roles: a Member gets names only, never a Match,
+	// and neither sees an alias tied to someone else's private envelope.
+	.get("/aliases/names", validate("query", emptyQuery), async (c) => {
+		const names = await loadAliasNames(c.get("db"), c.get("viewer"));
+		return c.json(aliasNamesSchema.parse({ names }));
 	})
 
 	.get("/entries", validate("query", entriesQuery), async (c) => {

@@ -525,6 +525,202 @@ describe("tryLine", () => {
 	});
 });
 
+describe("one alias per place (MR-200)", () => {
+	it("takes a Match of exactly 400 characters over several spellings, and refuses 401", () => {
+		const spelling = (letter: string, n: number): string => letter.repeat(n);
+		const spellings = [
+			spelling("a", 80),
+			spelling("b", 80),
+			spelling("c", 80),
+			spelling("d", 80),
+			spelling("e", 68),
+		];
+		const match = spellings.join(" | ");
+		expect(match.length).toBe(400);
+		expect(aliasFormCheck(snapshot(), form({ match, merchant: "Many Spellings" })).ok).toBe(true);
+		const over = aliasFormCheck(
+			snapshot(),
+			form({ match: `${match}x`.replace("eeee", "eeeex"), merchant: "Many Spellings" }),
+		);
+		expect(over.ok).toBe(false);
+		if (!over.ok) expect(over.errors.match).toBe("Keep the Match to 400 characters in all.");
+	});
+
+	it("does not call two rows with no name one place", () => {
+		const s = snapshot({
+			aliases: [...snapshot().aliases, alias("b1", "Blank One", ""), alias("b2", "Blank Two", "")],
+		});
+		const rows = aliasesPage(s).rows.filter((r) => r.match.startsWith("Blank"));
+		expect(rows).toHaveLength(2);
+		for (const row of rows) expect(row.sameNameIds).toEqual([]);
+	});
+
+	it("refuses a new alias for a place that has one, whatever its case, spacing, punctuation or &", () => {
+		const s = snapshot({
+			aliases: [...snapshot().aliases, alias("a4", "Hemlock", "Hemlock & Co.")],
+		});
+		for (const name of ["Hemlock & Co.", "hemlock and co", "  HEMLOCK  &  CO ", "Hemlock, and Co"]) {
+			const check = aliasFormCheck(s, form({ match: "Hemlock Hardware", merchant: name }));
+			expect(check.ok).toBe(false);
+			if (!check.ok) {
+				expect(check.errors.merchant).toBe(
+					'There\'s already an alias called "Hemlock & Co.": use it, or merge them.',
+				);
+				expect(check.first).toBe("merchant");
+			}
+		}
+		expect(aliasFormCheck(s, form({ match: "Hemlock Hardware", merchant: "Hemlock Hardware" })).ok).toBe(
+			true,
+		);
+	});
+
+	it("refuses renaming a row into another row's name, but lets a row keep its own", () => {
+		const renamed = aliasFormCheck(
+			snapshot(),
+			form({ id: "a2", match: "Graveside Fuel", merchant: "graveside grocer" }),
+		);
+		expect(renamed.ok).toBe(false);
+		if (!renamed.ok) expect(renamed.errors.merchant).toContain('"Graveside Grocer"');
+		const same = aliasFormCheck(
+			snapshot(),
+			form({ id: "a1", match: "Graveside", merchant: "GRAVESIDE GROCER" }),
+		);
+		expect(same.ok).toBe(true);
+	});
+
+	it("lets an old duplicate be edited under the name it has, so it can be fixed", () => {
+		const dupes = snapshot({
+			aliases: [alias("d1", "Cobweb", "Cobweb Box"), alias("d2", "Cobweb Subscription", "cobweb box")],
+		});
+		expect(
+			aliasFormCheck(
+				dupes,
+				form({ id: "d2", match: "Cobweb Subscription", merchant: "cobweb box", notes: "x" }),
+			).ok,
+		).toBe(true);
+		expect(aliasFormCheck(dupes, form({ match: "Cobweb Pets", merchant: "Cobweb Box" })).ok).toBe(false);
+	});
+
+	it("marks every alias that shares a name as needing a fix, names how many others, and lists the group to merge", () => {
+		const s = snapshot({
+			aliases: [
+				...snapshot().aliases,
+				alias("a4", "Gravesid", "graveside  grocer"),
+				alias("a5", "Graveside Gro", "Graveside Grocer!"),
+			],
+		});
+		const page = aliasesPage(s);
+		const byId = new Map(page.rows.map((r) => [r.id, r]));
+		expect(byId.get("a1")?.sameNameIds).toEqual(["a1", "a4", "a5"]);
+		expect(byId.get("a4")?.sameNameIds).toEqual(["a1", "a4", "a5"]);
+		expect(byId.get("a2")?.sameNameIds).toEqual([]);
+		expect(byId.get("a1")?.problems).toEqual([
+			'2 other aliases are also called "Graveside Grocer": merge them into one',
+		]);
+		expect(byId.get("a5")?.problems).toEqual([
+			'2 other aliases are also called "Graveside Grocer!": merge them into one',
+		]);
+		expect(page.problemText).toBe("3 need fixing.");
+		const pair = aliasesPage(
+			snapshot({ aliases: [alias("p1", "Cobweb", "Cobweb Box"), alias("p2", "Cobwebs", "COBWEB BOX")] }),
+		);
+		expect(pair.rows.at(0)?.problems).toEqual([
+			'1 other alias is also called "Cobweb Box": merge them into one',
+		]);
+	});
+
+	it("still reads lines with the duplicates (a duplicate is a warning, never switched off)", () => {
+		const dupes = snapshot({
+			aliases: [alias("d1", "Cobweb", "Cobweb Box"), alias("d2", "Cobweb Subscription", "Cobweb Box")],
+		});
+		const result = tryLine(dupes, { text: "Cobweb Subscription 12", moneyIn: false });
+		expect(result).toMatchObject({ kind: "alias", aliasId: "d2" });
+	});
+});
+
+describe("a Match with several spellings (MR-200)", () => {
+	it("accepts spellings split by a bar and saves them tidied", () => {
+		const check = aliasFormCheck(
+			snapshot(),
+			form({ match: " Cobweb|  Cobweb Box 12 | ", merchant: "Cobweb Box" }),
+		);
+		expect(check).toMatchObject({ ok: true, request: { match: "Cobweb | Cobweb Box 12" } });
+	});
+
+	it("keeps one of each spelling: the same words again (case, spacing, punctuation) are dropped", () => {
+		const check = aliasFormCheck(
+			snapshot(),
+			form({ match: "Cobweb | Cobweb Box 12 | COBWEB  | cobweb  BOX 12", merchant: "Cobweb Box" }),
+		);
+		expect(check).toMatchObject({ ok: true, request: { match: "Cobweb | Cobweb Box 12" } });
+		expect(
+			aliasFormCheck(snapshot(), form({ match: "Cobweb | Cobweb", merchant: "Cobweb Box" })),
+		).toMatchObject({ ok: true, request: { match: "Cobweb" } });
+	});
+
+	it("does not drop a spelling that has no words: it is still refused", () => {
+		const check = aliasFormCheck(snapshot(), form({ match: "Cobweb | !!!", merchant: "Cobweb Box" }));
+		expect(check.ok).toBe(false);
+	});
+
+	it("checks each spelling as a real Match", () => {
+		const check = aliasFormCheck(snapshot(), form({ match: "Cobweb | Card", merchant: "Cobweb Box" }));
+		expect(check.ok).toBe(false);
+		if (!check.ok)
+			expect(check.errors.match).toBe(
+				"Those are the bank's own words, and every line has them. Add the merchant's name.",
+			);
+		const empty = aliasFormCheck(snapshot(), form({ match: " | ", merchant: "Cobweb Box" }));
+		if (!empty.ok) expect(empty.errors.match).toBe("Enter the words the bank shows for this merchant.");
+	});
+
+	it("limits one spelling to 80 characters and the whole Match to 400", () => {
+		const one = aliasFormCheck(
+			snapshot(),
+			form({ match: `Cobweb ${"x".repeat(80)}`, merchant: "Cobweb Box" }),
+		);
+		if (!one.ok) expect(one.errors.match).toBe("Keep the Match to 80 characters or fewer.");
+		else throw new Error("expected a refusal");
+		const several = aliasFormCheck(
+			snapshot(),
+			form({ match: `Cobweb | Cobweb ${"x".repeat(80)}`, merchant: "Cobweb Box" }),
+		);
+		if (!several.ok)
+			expect(several.errors.match).toBe("Keep each spelling in the Match to 80 characters or fewer.");
+		else throw new Error("expected a refusal");
+		const spots = Array.from({ length: 50 }, (_, i) => `Spot ${String(i)}`).join(" | ");
+		const all = aliasFormCheck(snapshot(), form({ match: spots, merchant: "Cobweb Box" }));
+		if (!all.ok) expect(all.errors.match).toBe("Keep the Match to 400 characters in all.");
+		else throw new Error("expected a refusal");
+	});
+
+	it("refuses a spelling another alias already has, naming that alias", () => {
+		const check = aliasFormCheck(snapshot(), form({ match: "Cobweb | graveside!", merchant: "Cobweb Box" }));
+		expect(check.ok).toBe(false);
+		if (!check.ok)
+			expect(check.errors.match).toBe(
+				'"Graveside" already has these words, and it gives Graveside Grocer. Change that one instead.',
+			);
+	});
+
+	it("catches a line by any spelling and shows what each would become", () => {
+		const report = aliasCatches(snapshot(), form({ match: "Cobweb | Cob Subs", merchant: "Cobweb Box" }));
+		expect(report.caught).toBe(1);
+		const line = { text: debit("COB SUBS 12"), amountCents: -100 };
+		const more = aliasCatches(
+			snapshot({ lines: [line] }),
+			form({ match: "Cobweb | Cob Subs", merchant: "Cobweb Box" }),
+		);
+		expect(more.wins).toBe(1);
+	});
+
+	it("warns when a money movement uses any one spelling", () => {
+		const check = aliasFormCheck(snapshot(), form({ match: "Cobweb | To Mortgage", merchant: "Cobweb Box" }));
+		expect(check).toMatchObject({ ok: true });
+		if (check.ok) expect(check.warnings).toHaveLength(1);
+	});
+});
+
 describe("the amount is different every time (MR-210)", () => {
 	const marked = snapshot({
 		aliases: [

@@ -38,7 +38,7 @@ at a width measured in text sizes, not pixels, so a person with large text gets 
 Each transaction says its amount by the one money rule (MR-160: out is red with a minus, "−$19.50"; in is green with no sign, "$3,100.00"; a screen reader hears "Money out" or "Money in"),
 its status as a word and a shape (Planned, Charged, Pending, Posted), a lock on a Posted transaction the bank has
 confirmed, a clock on a Pending one, and tags such as its envelope, who it belongs to, "From the bank", "Recurring",
-"Private" and "Needs a note". Each transaction is a button: pressing it opens it for editing (see Edit, make Private and remove).
+"Private" and "Needs a note" (a recurring item's Planned row shows its usual owner too, MR-186). Each transaction is a button: pressing it opens it for editing (see Edit, make Private and remove).
 
 A **locked day** (every transaction Posted and confirmed by the bank) takes nothing new and has no Add button; it says why.
 
@@ -58,6 +58,11 @@ and focus goes to Amount.
   reason beside it, when there is none.
 - **Amount, What is it?, Which day?** Each mistake appears on its own field and once in a summary ("Nothing was added.
   Fix the 3 marked fields and try again."); focus goes to the first one. A locked day is refused in words.
+- **Type-ahead (MR-201).** "What is it?" lists the names of the aliases that fit what is typed, in the browser's own list under the field
+  (a native `datalist`, so no script handles focus: the field is a combobox to a screen reader). Both people get it; only the admin's
+  list also reaches a name by the bank's words in its Match. It never offers an archived alias, one on a private envelope the viewer
+  can't see, the name already typed, or anything after a `#tag` begins. Picking one only fills the field: a typed name is just as good.
+  The same list is on the edit form's "What is it?".
 - **Private** hides what it was from the other person. They still see the amount, day and envelope.
 - **Close** puts the form away; while an add is on its way it says "Wait until it is added." and does nothing, so the outcome is always said where you are looking.
 - **Add transaction** writes it and a box under the form says "Added. Gloom Coffee, -$6.40, Thu Dec 3. It is Charged ...".
@@ -74,6 +79,11 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   Which envelope? and Status, each mistake on its own field and once in a summary ("Nothing was saved. Fix the 2 marked
   fields and try again."), with focus on the first. A day that is posted and locked takes nothing moved onto it.
   A bank-sourced entry's Amount is read-only (the bank sets it). Income can only go to a fund, with the reason beside it.
+- **The fields are a grid.** Amount, What is it? and Which day? share one row, Which envelope? and Status the next (the Add form's
+  three share one too). In a row every control is the same height (44px at least) with the same top and bottom edge, and the
+  labels, hints and errors each line up too, so a long hint or an error under one field never moves its neighbour's box. The
+  columns are measured in rem on the form's own width: three from 34rem (What is it? a half wider than the other two), two from 28rem, one below that, so a phone, a 320px
+  screen and large text (300%) get one full-width column and never scroll sideways. Tab order is the order drawn.
 - **Status by hand.** You can set an unconfirmed entry to any status, both ways, for when the bank is slow. A Posted you
   set yourself shows "Awaiting the bank" and is not locked; the confirmation says "It locks once the bank confirms it."
 - **Locked (Posted and confirmed by the bank):** read-only, with the reason (the banner says who can unlock it: "Only Gomez can unlock it." for a Member, with the admin's name from the household's people). **Private** is always
@@ -92,6 +102,21 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   Private), but its **Amount and Which day? are read-only** and say why (set the status to Charged first to change them), it can't be
   dragged, and its button says **Unlocked**. **Lock it again** puts the lock back by hand (one press; it drops anything not saved yet).
   Neither leaves an Undo (the other button is the way back); each writes one line to the audit log. A Member sees no button.
+- **Rename a bank line, and make it an alias (admin only, MR-202).** When the admin changes the name of a line **the bank made**, one
+  box appears under the first row of fields, never ticked. If the new name is an alias's name it reads "Also add the bank's name as
+  another match for Hemlock & Co." (the old name becomes another spelling after a `|` in that alias's Match, so there is still one
+  alias per place, MR-200); if no alias has the name it reads "Make "Raven Roost Cafe" an alias" (one new alias: the old name as its
+  Match, no envelope or owner, not applied to earlier entries). A hint under the box says what it will do. **It acts on Save, after the
+  line is saved**, through the Aliases page's own save and check, and the same box says the result ("Made ... an alias." or "The alias
+  was not added. There's already an alias called ...", or "Couldn't reach the server, so the alias may not have been added: check the
+  Aliases page." when the connection drops during the write); the line stays saved either way. Just before it writes, the page reads
+  the Aliases table again and works the offer out afresh, so it never saves an old copy of the alias over a newer one (the route has
+  no stale guard; a change in the instant between that read and the write is still overwritten). When the Aliases changed in a way
+  that makes it a different offer, nothing is written and the notice says so. When the old name is already read by another alias or a
+  money movement (the line's note is then that alias's own name, not the bank's words), the line says why there is no box, in a polite
+  live region (not a second status: the form has one): adding it to another alias would take that alias's lines. A Member never sees it.
+  The old name used is the line's note as reconcile kept it (the shortened merchant, without #tags), never the bank's raw text,
+  which the app does not store.
 - **Someone else's Private transaction** opens as "Private transaction", read-only, and says only they can undo it.
 - **Save changes** writes it. A box under the form says what was done ("Saved. Lurch Hardware, -$35.00, Charged.") with
   **Undo**; focus goes back to the entry's button.

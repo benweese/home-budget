@@ -13,7 +13,8 @@ import type {
 	AliasesSnapshot,
 	SampleLine,
 } from "./aliases-page.ts";
-import { ALIAS_MAX_MATCH, ALIAS_MAX_MERCHANT, ALIAS_MAX_NOTES } from "./aliases-page.ts";
+import { ALIAS_MAX_MATCH_ALL, ALIAS_MAX_MERCHANT, ALIAS_MAX_NOTES } from "./aliases-page.ts";
+import type { AliasName } from "./aliases-names.ts";
 import { ALIAS_APPLY_CAP } from "./aliases-apply.ts";
 import type { AliasMergeField, AliasMergeRequest } from "./aliases-merge.ts";
 import { isIsoDate, type IsoDate } from "./dates.ts";
@@ -103,6 +104,18 @@ export const aliasesSnapshotSchema: z.ZodType<AliasesSnapshot> = z.object({
 });
 
 /**
+ * The alias names the type-ahead suggests from (MR-201), for either role: the live aliases' names, and for the admin only each
+ * alias's Match (the bank's words). The Worker leaves out an alias tied to an envelope the viewer can't see.
+ */
+export interface AliasNames {
+	readonly names: readonly AliasName[];
+}
+
+export const aliasNamesSchema: z.ZodType<AliasNames> = z.object({
+	names: z.array(z.object({ name: z.string(), match: opt(z.string()) })),
+});
+
+/**
  * "Yes, apply it to the earlier entries" (MR-123): the moment the question was worked out (`asOf`, from the preview) and how many
  * entries it said. The Worker applies only entries that were already there and untouched at `asOf`, and no more than `count`.
  */
@@ -122,7 +135,7 @@ export const aliasSaveBodySchema: z.ZodType<AliasSaveBody> = z
 		// A new row's id is made from this one (the Worker adds a prefix), and an id is at most 64 characters long.
 		requestId: z.string().min(1).max(54),
 		id: opt(z.string().min(1).max(100)),
-		match: z.string().max(ALIAS_MAX_MATCH * 2),
+		match: z.string().max(ALIAS_MAX_MATCH_ALL * 2),
 		merchant: z.string().max(ALIAS_MAX_MERCHANT * 2),
 		envelopeId: opt(z.string().min(1).max(100)),
 		owner: opt(z.string().min(1).max(100)),
@@ -217,7 +230,7 @@ export interface AliasApplyPreviewBody extends AliasSaveRequest {
 export const aliasApplyPreviewBodySchema: z.ZodType<AliasApplyPreviewBody> = z
 	.object({
 		id: opt(z.string().min(1).max(100)),
-		match: z.string().max(ALIAS_MAX_MATCH * 2),
+		match: z.string().max(ALIAS_MAX_MATCH_ALL * 2),
 		merchant: z.string().max(ALIAS_MAX_MERCHANT * 2),
 		envelopeId: opt(z.string().min(1).max(100)),
 		owner: opt(z.string().min(1).max(100)),

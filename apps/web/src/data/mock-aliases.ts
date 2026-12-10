@@ -22,6 +22,7 @@ import {
 import {
 	ALIAS_GONE_WORDS,
 	type AliasApplyPreviewBody,
+	type AliasNames,
 	type AliasApplyPreviewResult,
 	type AliasMergeBody,
 	type AliasMergePreviewBody,
@@ -42,6 +43,8 @@ import {
 import { DataSourceError, type Role } from "./data-source.ts";
 
 export interface MockAliases {
+	/** The names the Ledger suggests from (both roles): the admin also gets each Match; a Member never gets an alias on the admin's private envelope. */
+	aliasNames(): Promise<AliasNames>;
 	aliasesSnapshot(): Promise<AliasesSnapshot>;
 	saveAlias(body: AliasSaveBody): Promise<AliasSaveResult>;
 	removeAlias(id: string, requestId: string): Promise<AliasRemoveResult>;
@@ -160,6 +163,17 @@ export function createMockAliases(
 	const seenMerges = new Map<string, AliasMergeResult>();
 
 	return {
+		aliasNames: () => {
+			const hidden = new Set(envelopes.filter((e) => e.private && role !== "admin").map((e) => e.id));
+			return (
+				fail() ??
+				Promise.resolve({
+					names: rows
+						.filter((a) => a.envelopeId === undefined || !hidden.has(a.envelopeId))
+						.map((a) => ({ name: a.merchant, ...(role === "admin" ? { match: a.match } : {}) })),
+				})
+			);
+		},
 		aliasesSnapshot: () => guard() ?? Promise.resolve(read()),
 		saveAlias: (body) => {
 			const blocked = guard();

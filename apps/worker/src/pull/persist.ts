@@ -193,7 +193,10 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 
 		// One UPDATE per changed entry: the bank's change (status, amount, confirmation) and the roll's day together.
 		const moveTo = new Map(live.moves.map((m) => [m.entryId, m.to]));
-		const changes = new Map<string, { before: StoredEntry; after: ReturnType<typeof facts>; why: string }>();
+		const changes = new Map<
+			string,
+			{ before: StoredEntry; after: ReturnType<typeof facts>; why: string; owner?: string }
+		>();
 		for (const u of live.updates) {
 			const before = live.stored.get(u.before.id);
 			if (before === undefined) continue;
@@ -201,6 +204,7 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 				before,
 				after: facts({ ...u.after, date: moveTo.get(before.id) ?? u.after.date }),
 				why: u.why,
+				...(u.owner === undefined ? {} : { owner: u.owner }),
 			});
 		}
 		for (const [entryId, to] of moveTo) {
@@ -224,6 +228,8 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 						// status), the unlock is over (MR-140).
 						unlocked: false,
 						postedOn: after.postedOn,
+						// The owner the bank line gave an entry nobody owned (MR-186); otherwise the column is left as it is.
+						...(change.owner === undefined ? {} : { owner: change.owner }),
 						// A line rolled to another day is a new line there: it loses its place among its old day's lines (MR-155).
 						...(after.date === before.date ? {} : { sortOrder: null }),
 						// A tip's expected final only lives on a Pending entry.
@@ -240,7 +246,19 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 					.returning({ id: t.entries.id }),
 			);
 			statements.push(
-				auditAfterUpdate(db, at, entryId, facts(before), { ...after, why: change.why, pull: run.id }, run.id),
+				auditAfterUpdate(
+					db,
+					at,
+					entryId,
+					change.owner === undefined ? facts(before) : { ...facts(before), owner: before.owner },
+					{
+						...after,
+						...(change.owner === undefined ? {} : { owner: change.owner }),
+						why: change.why,
+						pull: run.id,
+					},
+					run.id,
+				),
 			);
 		}
 

@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+	aliasOwnerOf,
 	aliasRowProblems,
+	aliasSpellingKeys,
 	cardLast4,
 	debitMerchant,
 	debitMonthDay,
 	matchLine,
+	matchPhrases,
 	matchWords,
 	movementRowProblems,
 	overlappingMatches,
@@ -193,6 +196,22 @@ describe("matchLine", () => {
 	});
 });
 
+describe("spellings of one Match (MR-200)", () => {
+	it("lists each spelling once, as its words, in order", () => {
+		expect(aliasSpellingKeys("Pine | pine! | Pine Co  | ")).toEqual(["pine", "pine co"]);
+		expect(aliasSpellingKeys(" | ")).toEqual([]);
+	});
+
+	it("names the first earlier row a later row repeats, when its spellings repeat two", () => {
+		const rows: AliasRow[] = [
+			{ match: "Alpha", merchant: "One" },
+			{ match: "Beta", merchant: "Two" },
+			{ match: "Gamma | beta | ALPHA", merchant: "Three" },
+		];
+		expect(aliasRowProblems(rows, [], ["household"]).get(2)).toEqual(["same Match as row 2"]);
+	});
+});
+
 describe("table problems", () => {
 	it("flags alias rows", () => {
 		const rows: AliasRow[] = [
@@ -271,5 +290,98 @@ describe("debitMonthDay and purchaseDate", () => {
 		expect(purchaseDate("Purchase authorized on 11/31 Hemlock", d("2026-12-07"), words)).toBeUndefined();
 		expect(purchaseDate("Purchase authorized on 12/00 Hemlock", d("2026-12-07"), words)).toBeUndefined();
 		expect(purchaseDate("Coffee", d("2026-12-07"), words)).toBeUndefined();
+	});
+});
+
+describe("aliasOwnerOf (MR-186)", () => {
+	const owner = (name: string, rows: readonly AliasRow[] = aliases) =>
+		aliasOwnerOf(name, -1_000, rows, movements, words);
+
+	it("is the usual owner of the alias the name fits", () => {
+		expect(owner("Hemlock & Co. monthly")).toBe("morticia");
+	});
+
+	it("is nobody's when the alias has no owner, no alias fits or a money movement does", () => {
+		expect(owner("Graveside Grocer")).toBeUndefined();
+		expect(owner("Cobweb Cleaners")).toBeUndefined();
+		expect(owner("Coffin Cash")).toBeUndefined();
+	});
+
+	it("is nobody's when two aliases for different merchants tie", () => {
+		const tied: AliasRow[] = [
+			{ match: "Cobweb", merchant: "Cobweb Cafe", owner: "gomez" },
+			{ match: "Cobweb", merchant: "Cobweb Cleaners", owner: "morticia" },
+		];
+		expect(owner("Cobweb", tied)).toBeUndefined();
+	});
+
+	it("is household when the alias says so", () => {
+		expect(
+			owner("Raven's Roost", [{ match: "Raven's Roost", merchant: "The Raven's Roost", owner: "household" }]),
+		).toBe("household");
+	});
+});
+
+describe("one Match with several spellings (MR-200)", () => {
+	const one: AliasRow[] = [
+		{ match: "Graveside | Graveside Grocer #12", merchant: "Graveside Grocer" },
+		{ match: "Graveside Fuel", merchant: "Graveside Fuel" },
+	];
+
+	it("reads a Match as its spellings, split by a bar, empty ones dropped", () => {
+		expect(matchPhrases("Graveside | Graveside Grocer #12")).toEqual([
+			["graveside"],
+			["graveside", "grocer", "12"],
+		]);
+		expect(matchPhrases("Hemlock & Co")).toEqual([["hemlock", "and", "co"]]);
+		expect(matchPhrases(" | ")).toEqual([]);
+		expect(matchPhrases("")).toEqual([]);
+		expect(matchPhrases("one||two")).toEqual([["one"], ["two"]]);
+	});
+
+	it("catches a line by any one spelling", () => {
+		const read = matchLine(
+			"Purchase authorized on 12/01 GRAVESIDE GROCER #12 NJ Card 1031",
+			-100,
+			one,
+			[],
+			words,
+		);
+		expect(read.kind === "merchant" && read.merchant).toBe("Graveside Grocer");
+		const other = matchLine("Graveside only", -100, one, [], words);
+		expect(other.kind === "merchant" && other.merchant).toBe("Graveside Grocer");
+	});
+
+	it("lets the longest spelling that fits decide, so a longer alias still wins", () => {
+		const read = matchLine("Graveside Fuel 0044", -100, one, [], words);
+		expect(read.kind === "merchant" && read.merchant).toBe("Graveside Fuel");
+		const own = matchLine("Graveside Grocer #12", -100, one, [], words);
+		expect(own.kind === "merchant" && own.tied).toBeUndefined();
+	});
+
+	it("does not split a money movement's Match", () => {
+		const row: MovementRow = { match: "to | trust", moneyOut: "hobby transfer" };
+		expect(matchLine("just trust", -100, [], [row], words).kind).toBe("merchant");
+		expect(matchLine("pay to trust", -100, [], [row], words).kind).toBe("movement");
+	});
+
+	it("flags a row that shares any spelling with an earlier row, and a row with no spelling", () => {
+		const rows: AliasRow[] = [
+			{ match: "Graveside | Gravesid", merchant: "Graveside Grocer" },
+			{ match: "Fuel | graveside!", merchant: "Graveside Fuel" },
+			{ match: " | ", merchant: "Nothing" },
+		];
+		expect(aliasRowProblems(rows, [], [])).toEqual(
+			new Map([
+				[1, ["same Match as row 1"]],
+				[2, ["needs a Match"]],
+			]),
+		);
+	});
+
+	it("lists a movement Match that is any one spelling of an alias", () => {
+		expect(overlappingMatches(one, [{ match: "graveside", moneyOut: "hobby transfer" }])).toEqual([
+			"graveside",
+		]);
 	});
 });

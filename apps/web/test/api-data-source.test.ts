@@ -916,6 +916,22 @@ describe("the Aliases page", () => {
 		expect(server.calls).toEqual([{ method: "GET", path: "/api/aliases/snapshot", body: undefined }]);
 	});
 
+	it("reads GET /api/aliases/names for the type-ahead and sends nothing with it", async () => {
+		const names = { names: [{ name: "Cobweb Subscription Box", match: "Cobweb" }, { name: "Crypt Card" }] };
+		const server = admin(() => json(names));
+		expect(await (await server.open()).aliasNames()).toEqual(names);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/aliases/names", body: undefined }]);
+	});
+
+	it("an answer that isn't a list of names is refused in words, quoting nothing", async () => {
+		for (const odd of [{ names: "none", secret: "do-not-quote" }, [], { names: [{ nope: 1 }] }]) {
+			const source = await admin(() => json(odd)).open();
+			const error: unknown = await source.aliasNames().catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(DataSourceError);
+			expect(String(error)).not.toContain("do-not-quote");
+		}
+	});
+
 	it("an answer that isn't an Aliases snapshot is refused in words, quoting nothing", async () => {
 		for (const odd of [{ aliases: "none", secret: "do-not-quote" }, [], "text"]) {
 			const source = await admin(() => json(odd)).open();

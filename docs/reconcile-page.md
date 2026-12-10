@@ -1,7 +1,7 @@
 # The Reconcile page
 
-The admin's page for what the bank pulls and reconcile found. It is **admin only** and **desktop width only** (`/reconcile`):
-it is in the admin's Menu from 56rem up, and a phone shows the "This screen is desktop only" card (its words say what to do; the Menu goes to the pages that fit a phone). Anyone else who opens it sees "This page is for the admin" and none of the data. On a phone the card is there from the first paint, while the app is still finding out who is using it (no "Loading…" line first). If the role can't be read it says so and has its own "Try again" button. A Member who lands there sees that card for that moment and then "This page is for the admin". The page itself is only built from 56rem up, so a phone never builds it or reads its data.
+The admin's page for what the bank pulls and reconcile found. It is **admin only** and fits **every screen** (`/reconcile`):
+it is in the admin's Menu on a phone and on a computer, so the admin can check a failed bank pull and press **Pull now** from an iPhone (checked at 402px and 320px, at 200% to 300% text and in high contrast). Anyone else who opens it sees "This page is for the admin" and none of the data. While the app finds out who is using it the page says "Loading…"; if the role can't be read it says so and has its own "Try again" button. On a phone it is one column; from 64rem the history sits beside the last run. **Pull now** is a full-width button on a phone, and its answer (pulled and saved, a dry run, refused, or failed) shows right under it, not further down the page.
 
 It reads one thing, the Reconcile snapshot (`GET /api/reconcile`), and core's `reconcilePage` turns it into words
 ([MR-106](./money-rules)). The page decides nothing.
@@ -44,7 +44,7 @@ A grocery chain's total is different every visit, so on the [Aliases page](./ali
 
 Nothing of the data. The Reconcile page is admin only. A member who opens the address sees "This page is for the admin",
 and the server refuses their request before it reads anything. On the dashboard their **Reconcile** button is switched off
-and says who can open it. Anyone on a phone sees "This screen is desktop only".
+and says who can open it. Nothing differs on a phone: the admin gets the same page.
 
 ### When there is nothing to do
 
@@ -71,7 +71,7 @@ pull says "The latest bank pull failed." (or "The bank connection needs a new lo
 3. **For your information.** Not at bank and Amount differs have no button, so they are listed in their own card, never counted
    in "Needs you". Amount differs shows the bank's amount and what it was. Every entry's age reads the same way everywhere:
    "Dated today.", "Dated 3 days ago." or "Dated in 3 days.".
-4. **History.** The newest 25 runs, dry runs marked "Dry run" in words and a dashed border. A filter (native radio buttons, "Show
+4. **History.** The newest 25 runs, dry runs marked "Dry run" in words and a dashed border. A filter (native radio buttons, "Show On a phone (under 40rem) the whole history is folded behind one closed button, "History: every run and bank pull", so the last run and Pull now lead the page; one press opens it.
    runs") narrows it: All, Live, Dry runs, Failed runs, each with its count. "Show more" (a native button) adds 25 more runs; the
    status line says "Showing 25 of 60 runs." (of the runs under the filter) and focus stays on the button, which stays on the
    page and says "All runs are shown." when there are no more. The **Bank pulls** table (one line per account per pull, a real

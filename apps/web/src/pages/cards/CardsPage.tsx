@@ -548,7 +548,7 @@ function LookResult({ result }: { result: CardLookupResult }) {
 	);
 }
 
-/** "Look up whose a bank line is": paste one line, an optional day and which way the money went. The line is only read, never kept. */
+/** "Check who a bank line belongs to": paste one line, an optional day and which way the money went. The line is only read, never kept. */
 export function LookupCard({ ui }: { ui: CardsUi }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
@@ -872,8 +872,8 @@ export function CardsBody({ ctrl }: { ctrl: CardsController }) {
 }
 
 /**
- * Cards: the admin's list of "last four digits of a card, whose it is, from which day to which day", with a form to add or
- * change one, an End box, and a box to look up whose a pasted bank line is. Admin only: anyone else gets a plain "not for you"
+ * Cards: the admin's list of "last four digits of a card, who it belongs to, from which day to which day", with a form to add or
+ * change one, an End box, and a box to check who a pasted bank line belongs to. Admin only: anyone else gets a plain "not for you"
  * note and nothing of the page; the source is never read for them.
  */
 export function CardsPage({ role, source }: { role: Role; source: DataSource }) {

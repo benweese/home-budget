@@ -825,6 +825,28 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 		moveFocus("merge-form");
 	};
 
+	/**
+	 * "Merge them" on a row that shares its name with others (MR-200): merge mode opens with those rows picked and the
+	 * merge panel open on them, so the way to one alias per place is one press and a look at the plan.
+	 */
+	const mergeSameName = (ids: readonly string[]): void => {
+		const snapshot = snapshotOf();
+		if (snapshot === undefined || inFlight() || editing.value !== undefined) return;
+		const live = snapshot.aliases.filter((a) => ids.includes(a.id)).map((a) => a.id);
+		if (live.length < 2) return;
+		const start = aliasMergeDefaults(snapshot, live);
+		batch(() => {
+			picking.value = true;
+			picked.value = new Set(live);
+			merging.value = { ...start, removeCovered: true };
+			mergeErrors.value = {};
+			notice.value = undefined;
+			restOffer.value = undefined;
+			confirmingRemove.value = undefined;
+		});
+		moveFocus("merge-form");
+	};
+
 	const cancelMerge = (): void => {
 		if (merging.value === undefined || inFlight()) return;
 		batch(() => {
@@ -1111,6 +1133,7 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 		pickShown,
 		clearPicks,
 		openMerge,
+		mergeSameName,
 		cancelMerge,
 		setMergeField,
 		mergeCheck,

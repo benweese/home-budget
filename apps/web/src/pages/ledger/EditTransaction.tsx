@@ -1,4 +1,4 @@
-import type { AddField, EntryStatus, LedgerEditForm } from "@home-budget/core";
+import type { AddField, EntryStatus, LedgerEditForm, RenameOffer } from "@home-budget/core";
 import { useId, useLayoutEffect, useRef } from "preact/hooks";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
@@ -38,6 +38,10 @@ export interface EditTransactionUi {
 	readonly noticeSeq: number;
 	/** The Undo that is on its way. */
 	readonly undoing?: string | undefined;
+	/** Alias names to type ahead with in "What is it?" (MR-201); none = the field has no list. */
+	readonly suggestions?: readonly string[] | undefined;
+	/** The admin's offer after a rename of a line the bank made (MR-202), and whether its box is ticked; none = no offer. */
+	readonly rename?: { readonly offer: RenameOffer; readonly checked: boolean } | undefined;
 }
 
 export interface EditTransactionActions {
@@ -47,6 +51,8 @@ export interface EditTransactionActions {
 	readonly setEnvelope: (value: string) => void;
 	readonly setStatus: (value: EntryStatus) => void;
 	readonly setPrivate: (value: boolean) => void;
+	/** Ticks or unticks the rename offer's box. */
+	readonly setRename: (on: boolean) => void;
 	readonly save: () => void;
 	readonly askRemove: () => void;
 	readonly keepIt: () => void;
@@ -116,6 +122,39 @@ function Notice({
 		case "problem":
 			return <Banner tone="bad" title={notice.text} />;
 	}
+}
+
+/**
+ * The one line under "What is it?" after the admin renames a line the bank made (MR-202): a native box, never ticked for
+ * them. The alias is written only on Save (after the line), so the words say what Save will do. When the offer can't be
+ * made the line says why, in plain words, with no box.
+ */
+function RenameLine({
+	offer,
+	checked,
+	onChange,
+}: {
+	offer: RenameOffer;
+	checked: boolean;
+	onChange: (on: boolean) => void;
+}) {
+	// The reason sits in a polite live region (aria-live, not role="status": the form has one status box and the page's
+	// tests count on it) that is on the page before it has words, so a screen reader says it when it appears (the offer
+	// comes and goes as the name is typed) without cutting in on what is being typed.
+	return (
+		<>
+			{(offer.kind === "add-spelling" || offer.kind === "new-alias") && (
+				<CheckboxField label={offer.label} hint={offer.hint} checked={checked} onChange={onChange} />
+			)}
+			<div aria-live="polite">
+				{offer.kind === "blocked" && (
+					<p class="hb-hint" data-rename-blocked="">
+						{`The bank's name can't be saved as an alias. ${offer.message}`}
+					</p>
+				)}
+			</div>
+		</>
+	);
 }
 
 /**
@@ -245,7 +284,7 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 			>
 				{open && (
 					<>
-						<div class="ledger-add-grid">
+						<div class="ledger-add-grid ledger-add-grid--3">
 							<TextField
 								label="Amount"
 								hint={form.amount.hint}
@@ -266,6 +305,7 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 								maxLength={form.note.maxLength}
 								error={ui.errors.note}
 								inputRef={noteBox}
+								suggestions={ui.suggestions}
 							/>
 							<DateField
 								label="Which day?"
@@ -279,6 +319,9 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 								inputRef={dayBox}
 							/>
 						</div>
+						{ui.rename !== undefined && (
+							<RenameLine offer={ui.rename.offer} checked={ui.rename.checked} onChange={actions.setRename} />
+						)}
 						<div class="ledger-add-grid">
 							<SelectField
 								label="Which envelope?"
@@ -313,7 +356,11 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 						maxLength={form.note.maxLength}
 						error={ui.errors.note}
 						inputRef={noteBox}
+						suggestions={ui.suggestions}
 					/>
+				)}
+				{!open && form.note.editable && ui.rename !== undefined && (
+					<RenameLine offer={ui.rename.offer} checked={ui.rename.checked} onChange={actions.setRename} />
 				)}
 				{!open && form.envelope.editable && (
 					<SelectField

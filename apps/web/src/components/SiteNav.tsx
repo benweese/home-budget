@@ -19,8 +19,8 @@ import { useDisclosure } from "./use-disclosure.ts";
  * `<details>` dropdown button ("Manage", a disclosure, not a hover menu) with its pages in a list under it; in the phone's
  * hamburger it is a labelled section (a heading and its own list) so every page is one press from the open menu.
  *
- * A page that needs a wide screen (`desktopOnly`, Reconcile) is only in the list from 56rem, as the phone's menu
- * always left it out: it would only lead to the "This screen is desktop only" card. Someone who opens that address on
+ * A page that needs a wide screen (`desktopOnly`; none today) is only in the list from 56rem, as the phone's menu
+ * leaves it out: it would only lead to the "This screen is desktop only" card. Someone who opens that address on
  * a phone still gets the card, with links to the pages that fit. Account, Settings and Log out are not here: they live
  * under the avatar (`AccountMenu`).
  */

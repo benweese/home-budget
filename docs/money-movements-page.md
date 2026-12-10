@@ -48,7 +48,8 @@ The page is built from the shared **list kit** (see [The Aliases page](./aliases
      Show choice.
 3. **Rows that need fixing.** A row has a "Needs fixing" chip and says why, in words, under it: the same words as another row, an
    allowance with no person, a person who is gone, or a Match that an alias also uses (the movement wins, so the alias never gets
-   those lines).
+   those lines). An alias may hold several spellings ("A | B"): the movement's words count as used when they equal any one
+   spelling, not when they only equal all of them run together.
 4. **The form.** **Add a money movement** and each row's **Edit** open it: from 56rem in a **panel** (a raised region with a heading,
    not a modal: the list stays, focus goes to the form's heading, and Cancel returns focus to the row's Edit or to Add, or to the
    Find field when Find or Show has hidden that row meanwhile), under the table from 56rem to 70rem and beside it from 70rem; below

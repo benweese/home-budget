@@ -1721,3 +1721,45 @@ test("when the width crosses 56rem, focus that was elsewhere (on the Find field)
 		.poll(() => document.activeElement)
 		.toBe(page.getByRole("heading", { level: 2, name: W.formAddHeading }).element());
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// One alias per place (MR-200): rows that already share a name
+
+const withTwin = (source: DataSource): DataSource =>
+	new Proxy(source, {
+		get(target, key, receiver) {
+			if (key === "aliasesSnapshot") {
+				return async () => {
+					const snapshot = await target.aliasesSnapshot();
+					return {
+						...snapshot,
+						aliases: [
+							...snapshot.aliases,
+							{ id: "twin-1", match: "Hemlock Cafe", merchant: "hemlock & co", notes: "" },
+						],
+					};
+				};
+			}
+			return Reflect.get(target, key, receiver) as unknown;
+		},
+	});
+
+test("two rows with one name both say Needs fixing and why, and each offers to merge them; the button opens the merge on those two", async () => {
+	const { root } = await open({}, withTwin);
+	await ready();
+	const fixing = rows(root).filter((r) => r.textContent.includes(W.needsFixing));
+	expect(fixing.map((r) => r.querySelector(".hb-row-title")?.textContent).sort()).toEqual([
+		"Hemlock & Co",
+		"Hemlock Cafe",
+	]);
+	for (const row of fixing) expect(row.textContent).toContain("is also called");
+	const buttons = page.getByRole("button", { name: /^Merge the 2 aliases called/ });
+	expect(buttons.elements().length).toBe(2);
+	// The accessible name holds the visible words and says which row it is on.
+	const names = buttons.elements().map((b) => b.getAttribute("aria-label") ?? b.textContent);
+	expect(new Set(names).size).toBe(2);
+	await userEvent.click(page.getByRole("button", { name: /^Merge the 2 aliases called.*Hemlock Cafe/ }));
+	await expect.element(page.getByRole("heading", { name: W.mergeHeading(2) })).toBeVisible();
+	// In merge mode the rows have boxes and the buttons are gone (the panel is the way on).
+	expect(page.getByRole("button", { name: /^Merge the 2 aliases called/ }).elements().length).toBe(0);
+});
