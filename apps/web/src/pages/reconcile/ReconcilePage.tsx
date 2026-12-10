@@ -353,10 +353,13 @@ function History({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 		</>
 	);
 	if (phone) {
+		const runs = history.filters.find((f) => f.value === "all")?.count ?? 0;
 		return (
 			<details class="card rec-history rec-history--fold">
-				<summary>{`History: every run and bank pull (${String(history.filters.find((f) => f.value === "all")?.count ?? 0)} runs)`}</summary>
-				{body}
+				<summary>{`History: every run and bank pull (${String(runs)} ${runs === 1 ? "run" : "runs"})`}</summary>
+				<div role="group" aria-label="History">
+					{body}
+				</div>
 			</details>
 		);
 	}

@@ -766,7 +766,7 @@ test("with text at 200% nothing scrolls sideways and the history table scrolls i
 	}
 });
 
-test("on a phone (402px at 200% text, 320px at 300%) a failed pull, the buttons and the drop question stay readable: no sideways scroll, 44px targets", async () => {
+test("on a phone (402px at 200% text, 320px at 300%) a failed pull, the buttons and the opened history stay readable: no sideways scroll, 44px targets", async () => {
 	for (const [width, fontPx] of [
 		[402, 32],
 		[320, 48],
@@ -782,6 +782,8 @@ test("on a phone (402px at 200% text, 320px at 300%) a failed pull, the buttons 
 				.toBe(true);
 			// The failure is in words in the Last run card and marked with the alert icon in the history.
 			expect(root.querySelector(".rec-last")?.textContent).toContain("The latest bank pull failed.");
+			root.querySelector<HTMLElement>("details.rec-history summary")?.click();
+			await expect.element(page.getByRole("radio", { name: /^Failed runs/ })).toBeVisible();
 			expect(root.querySelector(".rec-run-failed .hb-icon")).not.toBeNull();
 			const small = [...root.querySelectorAll<HTMLElement>("button, input[type='radio'], .hb-choice")]
 				.filter((el) => el.checkVisibility({ checkVisibilityCSS: true }))
@@ -917,7 +919,7 @@ test("on a phone the last run and Pull now lead, and the history is one closed d
 	const fold = root.querySelector<HTMLDetailsElement>("details.rec-history");
 	if (fold === null) throw new Error("no history disclosure");
 	expect(fold.open).toBe(false);
-	expect(root.querySelector("h2.rec-history, section.rec-history")).toBeNull();
+	expect(root.querySelector("section.rec-history")).toBeNull();
 	// The last run (with its failure) and Pull now come before the history and are in view without opening it.
 	const order = [".rec-mode", ".rec-last", "details.rec-history"].map(
 		(sel) => root.querySelector(sel)?.getBoundingClientRect().top ?? -1,
@@ -938,6 +940,34 @@ test("on a phone the last run and Pull now lead, and the history is one closed d
 	await ready();
 	expect(wide.querySelector("details.rec-history")).toBeNull();
 	await expect.element(page.getByRole("heading", { level: 2, name: "History" })).toBeVisible();
+});
+
+test("the history folds below 40rem and is a card from it (639px against 640px)", async () => {
+	for (const [width, folded] of [
+		[639, true],
+		[640, false],
+	] as const) {
+		await page.viewport(width, 900);
+		const root = mount(<ReconcilePage role="admin" source={createMockDataSource({ as: "admin" })} />);
+		await ready();
+		expect(root.querySelector("details.rec-history") !== null).toBe(folded);
+		root.remove();
+	}
+});
+
+test("the folded history says '1 run' for one run and keeps the Bank pulls heading in a group named History", async () => {
+	await page.viewport(402, 874);
+	const root = mount(
+		<ReconcilePage
+			role="admin"
+			source={changed((s) => ({ ...s, runs: s.runs.slice(0, 1) }))(createMockDataSource({ as: "admin" }))}
+		/>,
+	);
+	await ready();
+	expect(root.querySelector("details.rec-history summary")?.textContent).toContain("(1 run)");
+	expect(root.querySelector("details.rec-history [role=group][aria-label=History] h3")?.textContent).toBe(
+		"Bank pulls",
+	);
 });
 
 test("Pull now: the answer sits right under the button on a phone, 402px and 320px, and the page doesn't scroll sideways", async () => {
@@ -971,9 +1001,7 @@ test("Pull now: pressing an item's button clears the pull answer, and Pull now c
 	await ready();
 	await page.getByRole("button", { name: "Pull now", exact: true }).click();
 	await expect.element(page.getByText(/^Pulled and saved\./)).toBeVisible();
-	const first = items(root).at(0)?.querySelector("button");
-	if (!(first instanceof HTMLElement)) throw new Error("no item button");
-	first.click();
+	await page.getByRole("button", { name: /^Skip this one: Thing/ }).click();
 	await expect.poll(() => statusBox(root).textContent).not.toBe("");
 	expect(pullStatusBox(root).textContent).toBe("");
 	await page.getByRole("button", { name: "Pull now", exact: true }).click();

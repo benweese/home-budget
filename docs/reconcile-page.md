@@ -66,7 +66,7 @@ server.
 3. **For your information.** Not at bank and Amount differs have no button, so they are listed in their own card, never counted
    in "Needs you". Amount differs shows the bank's amount and what it was. Every entry's age reads the same way everywhere:
    "Dated today.", "Dated 3 days ago." or "Dated in 3 days.".
-4. **History.** The newest 25 runs, dry runs marked "Dry run" in words and a dashed border. A filter (native radio buttons, "Show
+4. **History.** The newest 25 runs, dry runs marked "Dry run" in words and a dashed border. A filter (native radio buttons, "Show On a phone (under 40rem) the whole history is folded behind one closed button, "History: every run and bank pull", so the last run and Pull now lead the page; one press opens it.
    runs") narrows it: All, Live, Dry runs, Failed runs, each with its count. "Show more" (a native button) adds 25 more runs; the
    status line says "Showing 25 of 60 runs." (of the runs under the filter) and focus stays on the button, which stays on the
    page and says "All runs are shown." when there are no more. The **Bank pulls** table (one line per account per pull, a real
