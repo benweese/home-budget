@@ -47,6 +47,8 @@ import {
 	reopenCheck,
 	aliasCatches,
 	aliasFormCheck,
+	aliasRenameOffer,
+	aliasSuggestions,
 	aliasesPage,
 	cardFormCheck,
 	cardLookup,
@@ -1699,6 +1701,106 @@ describe("Merge aliases (MR-175)", () => {
 				["bank-0007", "Cobweb Subscription Box"],
 				["bank-0006", "Cobweb Subscription Box"],
 			]);
+		},
+	);
+});
+
+describe("One alias per place, type-ahead and the rename offer (MR-200 to MR-202)", () => {
+	const form = (match: string, merchant: string) => ({
+		match,
+		merchant,
+		envelopeId: "",
+		owner: "",
+		cardPayment: false,
+		notes: "",
+	});
+
+	rule(
+		"MR-200",
+		"a second alias with a name the table already has is refused; spellings share one alias",
+		() => {
+			const snapshot = aliasesSnapshot();
+			// "Hemlock & Co." exists: the same name in other letters and with "and" for "&" is the same name.
+			const clash = aliasFormCheck(snapshot, form("Hemlock Cafe", "hemlock and co"));
+			expect(clash).toMatchObject({ ok: false, first: "merchant" });
+			expect(!clash.ok && clash.errors.merchant).toBe(
+				'There\'s already an alias called "Hemlock & Co.": use it, or merge them.',
+			);
+			// Several spellings in one Match are one alias, and read a line by any of them.
+			const spellings = aliasFormCheck(snapshot, form("Hemlock Cafe | HMLK CO", "Hemlock Cafe"));
+			expect(spellings).toMatchObject({ ok: true, request: { match: "Hemlock Cafe | HMLK CO" } });
+			// A spelling another alias already has is a repeated Match.
+			const repeated = aliasFormCheck(snapshot, form("Hemlock Cafe | hemlock & co", "Hemlock Cafe"));
+			expect(repeated.ok).toBe(false);
+			// A table made before the rule loads, and each twin says so and lists the rows to merge.
+			const twins = {
+				...snapshot,
+				aliases: [
+					...snapshot.aliases,
+					{ id: "twin-1", match: "Hemlock Cafe", merchant: "hemlock & co", notes: "" },
+				],
+			};
+			const rows = aliasesPage(twins).rows.filter((r) => r.sameNameIds.length > 0);
+			expect(rows.map((r) => r.match)).toEqual(["Hemlock & Co", "Hemlock Cafe"]);
+			expect(rows.every((r) => r.sameNameIds.join() === "alias-3,twin-1")).toBe(true);
+			expect(rows.every((r) => r.problems.some((p) => p.includes("is also called")))).toBe(true);
+		},
+	);
+
+	rule("MR-201", "typing offers alias names in order; never a private, archived or already-typed one", () => {
+		const names = aliasesSnapshot().aliases.map((a) => ({ name: a.merchant, match: a.match }));
+		expect(aliasSuggestions(names, "grave")).toEqual(["Graveside Fuel", "Graveside Grocer"]);
+		// The admin's Match words reach the name; a Member's names carry no Match.
+		expect(aliasSuggestions(names, "ravens")).toEqual(["The Raven's Roost"]);
+		const member = names.map(({ name }) => ({ name }));
+		expect(aliasSuggestions(names, "atm")).toEqual(["Cash"]);
+		expect(aliasSuggestions(member, "atm")).toEqual([]);
+		expect(aliasSuggestions(names, "Graveside Grocer")).toEqual([]);
+		expect(aliasSuggestions(names, "grave #gifts")).toEqual([]);
+		expect(aliasSuggestions(names, "")).toEqual([]);
+		const hidden = [
+			{ name: "Secret Shop", envelopeId: "private-one" },
+			{ name: "Secret Cafe", archived: true },
+		];
+		expect(aliasSuggestions(hidden, "secret", 8, ["private-one"])).toEqual([]);
+		expect(aliasSuggestions(names, "c", 3)).toHaveLength(3);
+	});
+
+	rule(
+		"MR-202",
+		"renaming a bank line offers one alias: another match for the named one, or a new one",
+		() => {
+			const snapshot = aliasesSnapshot();
+			// The bank's words as a note keeps them: no alias reads "RVN RST 12", so a rename can offer to learn them.
+			const toExisting = aliasRenameOffer(snapshot, { from: "RVN RST 12", to: "hemlock & co" });
+			expect(toExisting).toMatchObject({
+				kind: "add-spelling",
+				label: "Also add the bank's name as another match for Hemlock & Co.",
+				request: { id: "alias-3", match: "Hemlock & Co | RVN RST 12", merchant: "Hemlock & Co." },
+			});
+			const toNew = aliasRenameOffer(snapshot, { from: "RVN RST 12", to: "Raven Roost Cafe" });
+			expect(toNew).toMatchObject({
+				kind: "new-alias",
+				label: 'Make "Raven Roost Cafe" an alias',
+				request: { match: "RVN RST 12", merchant: "Raven Roost Cafe", cardPayment: false },
+			});
+			// A note an alias already reads is that alias's own name, not the bank's words: adding it elsewhere would take its lines.
+			expect(aliasRenameOffer(snapshot, { from: "The Raven's Roost", to: "hemlock & co" })).toMatchObject({
+				kind: "blocked",
+			});
+			expect(aliasRenameOffer(snapshot, { from: "The Raven's Roost", to: "Raven Roost Cafe" })).toMatchObject(
+				{
+					kind: "blocked",
+				},
+			);
+			// Nothing when the name didn't change (tags and letters aside), or when the bank's words are no use as a Match.
+			expect(aliasRenameOffer(snapshot, { from: "The Raven's Roost", to: "the ravens roost #fun" })).toEqual({
+				kind: "none",
+			});
+			expect(aliasRenameOffer(snapshot, { from: "Card", to: "Raven Roost Cafe" })).toEqual({ kind: "none" });
+			// Another alias already has the bank's words: blocked, in the Aliases page's own words.
+			const blocked = aliasRenameOffer(snapshot, { from: "Graveside", to: "Raven Roost Cafe" });
+			expect(blocked).toMatchObject({ kind: "blocked" });
 		},
 	);
 });

@@ -321,11 +321,14 @@ export {
 } from "./spend.ts";
 export {
 	aliasRowProblems,
+	aliasSpellingKeys,
 	cardLast4,
 	debitMerchant,
 	debitMonthDay,
 	entryMovement,
+	MATCH_SEPARATOR,
 	matchLine,
+	matchPhrases,
 	aliasOwnerOf,
 	matchWords,
 	MOVEMENT_KINDS,
@@ -783,7 +786,18 @@ export {
 	type WeeklyStart,
 } from "./weekly-amount.ts";
 export {
+	aliasRenameOffer,
+	aliasSuggestions,
+	SUGGESTION_LIMIT,
+	type AliasName,
+	type RenameOffer,
+} from "./aliases-names.ts";
+export {
 	ALIAS_MAX_MATCH,
+	ALIAS_MAX_MATCH_ALL,
+	aliasNameClash,
+	aliasNameClashWords,
+	aliasNameKey,
 	ALIAS_MAX_MERCHANT,
 	ALIAS_MAX_NOTES,
 	aliasCatches,
