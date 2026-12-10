@@ -188,16 +188,11 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/simplefin/token", access: "admin", action: "simplefin" },
 	{ method: "DELETE", path: "/api/simplefin", access: "admin", action: "simplefin" },
 	{ method: "GET", path: "/api/envelopes/:id/weekly-amounts", access: "admin", action: "weeklyAmounts" },
+	// Change a weekly envelope's amount from a week's first day (MR-183). Written for real; see routes/weekly-amount.ts.
+	{ method: "PUT", path: "/api/envelopes/:id/weekly-amounts", access: "admin", action: "weeklyAmounts" },
 	// Local only: one hourly tick at the X-Now moment (404 unless NOW_OVERRIDE=allowed); see routes/dev-jobs.ts.
 	{ method: "POST", path: "/api/dev/run-jobs", access: "admin", action: "reconcile" },
 	// Writes that come with later work: the guard is in place and tested; nothing is written.
 	{ method: "POST", path: "/api/simplefin/test", access: "admin", action: "simplefin", stub: true },
 	{ method: "POST", path: "/api/days/:date/unlock", access: "admin", action: "unlock", stub: true },
-	{
-		method: "PUT",
-		path: "/api/envelopes/:id/weekly-amounts",
-		access: "admin",
-		action: "weeklyAmounts",
-		stub: true,
-	},
 ];

@@ -35,6 +35,7 @@ import {
 	fundCorrectionResultSchema,
 	fundCorrectionUndoResultSchema,
 	fundMoneyResultSchema,
+	weeklyAmountResultSchema,
 	dashboardLayoutResultSchema,
 	dashboardSnapshotSchema,
 	movementRemoveResultSchema,
@@ -100,6 +101,8 @@ import type {
 	FundCorrectionUndoResult,
 	FundMoneyBody,
 	FundMoneyResult,
+	WeeklyAmountBody,
+	WeeklyAmountResult,
 	MovementRemoveResult,
 	MovementSaveBody,
 	MovementSaveResult,
@@ -954,6 +957,17 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						note: body.note,
 					}),
 					fundMoneyResultSchema,
+				),
+			),
+		saveWeeklyAmount: (id: string, body: WeeklyAmountBody): Promise<WeeklyAmountResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(
+						`${base}/api/envelopes/${encodeURIComponent(id)}/weekly-amounts`,
+						{ requestId: body.requestId, version: body.version, cents: body.cents, start: body.start },
+						"PUT",
+					),
+					weeklyAmountResultSchema,
 				),
 			),
 		fundCorrection: (id: string, body: FundCorrectionBody): Promise<FundCorrectionResult> =>
