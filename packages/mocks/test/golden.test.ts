@@ -3282,14 +3282,14 @@ describe("tags and kinds on the Ledger's forms and rows (MR-194, MR-195)", () =>
 			expect(
 				dec.columns.flatMap((c) => c.entries).find((e) => e.name === "Hearse insurance")?.kind,
 			).toBeUndefined();
-			// The recurring kinds read in words; with no item, a movement is a Transfer and money in is Income.
+			// The recurring kinds read in words; with no item, a movement is a Transfer and hand-typed money in is Money in.
 			const of = (kind: RecurringItemKind) =>
 				entryKindOf({ recurringKind: kind, movement: false, amountCents: -100 })?.label;
 			expect(
 				(["fixed", "variable bill", "flex", "subscription", "transfer", "income", "other"] as const).map(of),
 			).toEqual(["Bill", "Bill", "Other", "Subscription", "Transfer", "Income", "Other"]);
 			expect(entryKindOf({ movement: true, amountCents: -500 })?.label).toBe("Transfer");
-			expect(entryKindOf({ movement: false, amountCents: 500 })?.label).toBe("Income");
+			expect(entryKindOf({ movement: false, amountCents: 500 })?.label).toBe("Money in");
 			expect(entryKindOf({ movement: false, amountCents: -500 })).toBeUndefined();
 			expect(entryKindOf({ recurringKind: "subscription", movement: true, amountCents: 500 })?.label).toBe(
 				"Subscription",

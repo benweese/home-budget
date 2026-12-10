@@ -4,12 +4,12 @@
  * note and unpicking takes it out, and a `#tag` typed by hand shows ticked the same way. Pure: notes in, notes out.
  */
 
-import { resolveNoteTags, type DefinedTag, type TagWord } from "./defined-tags.ts";
+import { resolveNoteTags, type PickerTag, type TagWord } from "./defined-tags.ts";
 import { removeNoteTags } from "./tags.ts";
 
 /** One choice in the picker: a tag on the list, and whether the note carries it. */
 export interface TagChoice {
-	readonly tag: DefinedTag;
+	readonly tag: PickerTag;
 	readonly picked: boolean;
 }
 
@@ -19,7 +19,7 @@ export interface TagChoice {
  */
 export function tagChoices(
 	note: string,
-	tags: readonly DefinedTag[],
+	tags: readonly PickerTag[],
 	words: readonly TagWord[] = [],
 ): TagChoice[] {
 	const carried = new Set<string>();
@@ -35,8 +35,8 @@ export type TagPick =
 /** What picking `tag` does to `note`: `#name` goes on the end, after one space (a note that is blank becomes just the tag). Already there: nothing changes. */
 export function pickTag(
 	note: string,
-	tag: DefinedTag,
-	tags: readonly DefinedTag[],
+	tag: PickerTag,
+	tags: readonly PickerTag[],
 	maxLength: number,
 	words: readonly TagWord[] = [],
 ): TagPick {
@@ -55,8 +55,8 @@ export function pickTag(
 /** What unpicking `tag` does to `note`: every `#word` that reads as it goes (with its space), the rest of the note stays as typed. */
 export function unpickTag(
 	note: string,
-	tag: DefinedTag,
-	tags: readonly DefinedTag[],
+	tag: PickerTag,
+	tags: readonly PickerTag[],
 	words: readonly TagWord[] = [],
 ): string {
 	return removeNoteTags(note, (name) => {

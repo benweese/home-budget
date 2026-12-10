@@ -29,7 +29,7 @@ import {
 	NOT_THERE,
 	shortDay,
 	type AddField,
-	type DefinedTag,
+	type PickerTag,
 	type EntryStatus,
 	type IsoDate,
 	type LedgerAddForm,
@@ -129,7 +129,7 @@ const withBehind = (text: string): string => `${text}${text.endsWith(".") ? "" :
 export function createLedgerController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	/** The defined tags the add and edit forms offer (MR-194): read beside the ledger, and left empty when they can't be read (the forms just have no picker). */
-	const pickTags = signal<readonly DefinedTag[]>([]);
+	const pickTags = signal<readonly PickerTag[]>([]);
 	/** The day the person asked to see: none = today's column. Held inside the ledger's days by core. */
 	const focusDate = signal<IsoDate | undefined>(undefined);
 	/** Counts up each time the day on show changes by a press (not on load), so the page can move focus to its heading. */

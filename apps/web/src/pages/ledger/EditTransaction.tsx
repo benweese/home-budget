@@ -1,4 +1,4 @@
-import type { AddField, DefinedTag, EntryStatus, LedgerEditForm } from "@home-budget/core";
+import type { AddField, PickerTag, EntryStatus, LedgerEditForm } from "@home-budget/core";
 import { useId, useLayoutEffect, useRef } from "preact/hooks";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
@@ -20,7 +20,7 @@ export interface EditTransactionUi {
 	readonly status: EntryStatus;
 	readonly isPrivate: boolean;
 	/** The defined tags the picker offers (not archived); none (or none given): no picker. */
-	readonly tags?: readonly DefinedTag[] | undefined;
+	readonly tags?: readonly PickerTag[] | undefined;
 	readonly errors: FieldErrors;
 	/** "Nothing was saved. Fix the 2 marked fields and try again." or "". */
 	readonly summary: string;

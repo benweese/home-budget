@@ -2,7 +2,7 @@ import {
 	INCOME_ENVELOPE_HINT,
 	INCOME_NO_ENVELOPE,
 	type AddField,
-	type DefinedTag,
+	type PickerTag,
 	type LedgerAddForm,
 	type LedgerDirection,
 } from "@home-budget/core";
@@ -27,7 +27,7 @@ export interface AddTransactionUi {
 	readonly envelopeId: string;
 	readonly isPrivate: boolean;
 	/** The defined tags the picker offers (not archived); none (or none given): no picker. */
-	readonly tags?: readonly DefinedTag[] | undefined;
+	readonly tags?: readonly PickerTag[] | undefined;
 	readonly errors: FieldErrors;
 	/** "Nothing was added. Fix the 2 marked fields and try again." or "". */
 	readonly summary: string;

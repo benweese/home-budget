@@ -28,7 +28,7 @@ read against it (MR-191), the usage numbers for Insights (MR-192) and the page's
 - `packages/core`: `defined-tags.ts` (the row, `tagNameProblem`, `takenWordProblem`, `resolveNoteTags`, `unlistedNoteTags`,
   `tagUsage`), `tags-page.ts` (the page's view model and checks) and `tags-wire.ts` (the shapes that cross the wire).
 - `apps/worker`: table `tags` (migration `0031_tags.sql`, with triggers that keep a name from changing, a row from being replaced
-  or deleted, and two names that differ only by hyphens from both existing), routes `GET /api/tags` (the pickers: id, name, label and archived, never the admin's note), `GET
+  or deleted, and two names that differ only by hyphens from both existing), routes `GET /api/tags` (the pickers: id, name, label and archived, never the admin's note, and without a tag whose word an envelope, a fund, a person or a private envelope has taken since), `GET
 /api/tags/snapshot`, `POST /api/tags` and `POST /api/tags/:id/archive` (admin). A write is checked by the same core functions as
   the page, repeats nothing for the same request id, and writes one audit line.
 - `apps/web`: `pages/tags/` and the gallery states (`/gallery?part=tags`). The demo (`?tags=list|empty|problems`) has four
@@ -75,9 +75,10 @@ each tag on the list that isn't archived. The note is still the only place a tag
 
 ## The kind of a transaction
 
-Separate from tags, every line on the Ledger and every row of the Money movements list says in words what kind it is: Bill,
-Subscription, Income, Transfer or Other (MR-195). It is worked out, never stored: a line made from a recurring item has that item's
-kind; with no item, money in is Income and a money movement is a Transfer; otherwise it has none.
+Separate from tags, every line on the Ledger says in words what kind it is: Bill, Subscription, Income, Money in, Transfer or
+Other (MR-195); another person's Private transaction has none. It is worked out, never stored: a line made from a recurring item has that item's
+kind; with no item, a money movement is a Transfer and money in typed by hand is Money in (Income is only for a recurring item of kind
+Income); otherwise it has none.
 
 ## Known limits
 

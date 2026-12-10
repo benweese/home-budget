@@ -23,10 +23,22 @@ describe("entryKindOf", () => {
 		expect(entryKindOf({ recurringKind: "fixed", movement: false, amountCents: 900 })?.id).toBe("bill");
 	});
 
-	it("reads a movement as a Transfer, and money in with no item as Income", () => {
+	it("reads a movement as a Transfer, and hand-typed money in (no recurring item) as Money in", () => {
 		expect(entryKindOf({ movement: true, amountCents: -500 })).toBe(ENTRY_KINDS.transfer);
 		expect(entryKindOf({ movement: true, amountCents: 500 })).toBe(ENTRY_KINDS.transfer);
-		expect(entryKindOf({ movement: false, amountCents: 1 })).toBe(ENTRY_KINDS.income);
+		expect(entryKindOf({ movement: false, amountCents: 1 })).toBe(ENTRY_KINDS.moneyIn);
+		expect(ENTRY_KINDS.moneyIn.label).toBe("Money in");
+	});
+
+	it("keeps the word Income for a recurring item of kind income, whatever the line's sign", () => {
+		expect(entryKindOf({ recurringKind: "income", movement: false, amountCents: 5_000 })).toBe(
+			ENTRY_KINDS.income,
+		);
+		expect(entryKindOf({ recurringKind: "income", movement: false, amountCents: -5_000 })?.label).toBe(
+			"Income",
+		);
+		// A refund typed in by hand is not income: it is only money that came in.
+		expect(entryKindOf({ movement: false, amountCents: 5_000 })?.label).not.toBe("Income");
 	});
 
 	it("never guesses: money out with no item and no movement, and a zero line, have no kind", () => {
@@ -39,6 +51,7 @@ describe("entryKindOf", () => {
 			"Bill",
 			"Subscription",
 			"Income",
+			"Money in",
 			"Transfer",
 			"Other",
 		]);

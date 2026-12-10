@@ -307,6 +307,8 @@ export {
 	unlistedNoteTags,
 	wordOwnerText,
 	type DefinedTag,
+	type PickerTag,
+	pickerTagOf,
 	type NoteTagKind,
 	type ResolvedNoteTag,
 	type TagUsage,

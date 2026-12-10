@@ -46,8 +46,21 @@ function EntryContent({ entry }: { entry: LedgerEntryView }) {
 				</>
 			),
 		},
-		// What kind of line it is, in words (MR-195): part of the line's name for a screen reader, like the other chips.
-		...(entry.kind === undefined ? [] : [{ key: "kind", node: entry.kind.label }]),
+		// What kind of line it is, in words (MR-195): part of the line's name for a screen reader, like the other chips, with a visually
+		// hidden "Kind: " in front so "Other" or "Transfer" isn't read as a stray word.
+		...(entry.kind === undefined
+			? []
+			: [
+					{
+						key: "kind",
+						node: (
+							<>
+								<span class="visually-hidden">Kind: </span>
+								{entry.kind.label}
+							</>
+						),
+					},
+				]),
 		...(entry.awaitingBank ? [{ key: "awaiting", node: "Awaiting the bank" }] : []),
 		...(entry.unlocked
 			? [

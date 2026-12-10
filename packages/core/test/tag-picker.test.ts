@@ -125,3 +125,51 @@ describe("unpickTag", () => {
 		expect(picked.ok && unpickTag(picked.note, gift, tags)).toBe(note);
 	});
 });
+
+describe("the picker reads a note the way the note is typed", () => {
+	const ticked = (note: string) => tagChoices(note, tags).map((c) => c.picked);
+
+	it("ticks a tag that carries a split amount, and unticking takes the amount with it (what a tick and an untick do)", () => {
+		expect(ticked("Power #bill:30")).toEqual([true, false, false]);
+		expect(pickTag("Power #bill:30", bill, tags, 200)).toEqual({ ok: true, note: "Power #bill:30" });
+		expect(unpickTag("Power #bill:30", bill, tags)).toBe("Power");
+		expect(unpickTag("Power #bill:30 #gift", bill, tags)).toBe("Power #gift");
+		// Ticking again after that writes the plain tag, no amount.
+		expect(pickTag(unpickTag("Power #bill:30", bill, tags), bill, tags, 200)).toEqual({
+			ok: true,
+			note: "Power #bill",
+		});
+	});
+
+	it("doesn't read a tag inside a longer word, either side: #billing and foo#bill are not #bill", () => {
+		expect(ticked("Power #billing")).toEqual([false, false, false]);
+		expect(ticked("Power foo#bill")).toEqual([false, false, false]);
+		expect(ticked("Power #bill-ing #bills")).toEqual([false, false, false]);
+		expect(pickTag("Power #billing", bill, tags, 200)).toEqual({ ok: true, note: "Power #billing #bill" });
+		expect(unpickTag("Power #billing #bill", bill, tags)).toBe("Power #billing");
+		expect(unpickTag("Power foo#bill", bill, tags)).toBe("Power foo#bill");
+		expect(unpickTag("Power #billing", bill, tags)).toBe("Power #billing");
+	});
+
+	it("takes out each spelling when a tag is typed twice, whatever the case", () => {
+		expect(ticked("Power #bill #Bill")).toEqual([true, false, false]);
+		expect(unpickTag("Power #bill #Bill", bill, tags)).toBe("Power");
+		expect(unpickTag("#bill Power #BILL", bill, tags)).toBe("Power");
+		expect(pickTag("Power #bill #Bill", bill, tags, 200)).toEqual({ ok: true, note: "Power #bill #Bill" });
+	});
+
+	it("reads a tag at the start of the note and inside brackets", () => {
+		expect(ticked("(#bill) Power")).toEqual([true, false, false]);
+		expect(ticked("#bill Power")).toEqual([true, false, false]);
+		expect(unpickTag("(#bill) Power", bill, tags)).toBe("() Power");
+		expect(unpickTag("#bill Power", bill, tags)).toBe("Power");
+		expect(unpickTag("#bill", bill, tags)).toBe("");
+		expect(pickTag("(#bill)", bill, tags, 200)).toEqual({ ok: true, note: "(#bill)" });
+	});
+
+	it("counts a tag typed by its name and again by its label as one tick, and unticking takes both out", () => {
+		expect(ticked("Out #eating-treat #Eating_Out")).toEqual([false, false, true]);
+		expect(unpickTag("Out #eating-treat #Eating_Out #bill", eating, tags)).toBe("Out #bill");
+		expect(pickTag("Out #Eating_Out", eating, tags, 200)).toEqual({ ok: true, note: "Out #Eating_Out" });
+	});
+});

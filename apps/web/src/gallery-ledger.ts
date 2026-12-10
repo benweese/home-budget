@@ -25,7 +25,7 @@ import {
 	type LedgerAddRequest,
 	type LedgerSnapshot,
 	type LedgerView,
-	type DefinedTag,
+	type PickerTag,
 } from "@home-budget/core";
 import { GALLERY_NOW } from "./gallery-dashboard.ts";
 import type { AddTransactionUi } from "./pages/ledger/AddTransaction.tsx";
@@ -340,10 +340,10 @@ export type GalleryAdd =
 	"empty" | "errors" | "income" | "added" | "locked-day" | "adding" | "tags" | "tags-picked" | "tags-none";
 
 /** The defined tags the pickers offer in the gallery: made up, none archived. */
-const SAMPLE_TAGS: readonly DefinedTag[] = [
-	{ id: "tag-s1", name: "bill", label: "Bill", note: "", archived: false },
-	{ id: "tag-s2", name: "subscription", label: "Subscription", note: "", archived: false },
-	{ id: "tag-s3", name: "gift", label: "Gift", note: "", archived: false },
+const SAMPLE_TAGS: readonly PickerTag[] = [
+	{ id: "tag-s1", name: "bill", label: "Bill", archived: false },
+	{ id: "tag-s2", name: "subscription", label: "Subscription", archived: false },
+	{ id: "tag-s3", name: "gift", label: "Gift", archived: false },
 ];
 
 const TODAY = "2026-12-03";

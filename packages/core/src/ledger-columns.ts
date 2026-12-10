@@ -243,7 +243,8 @@ export function entryView(
 		unlocked,
 		fromBank: facts.source === "bank",
 		recurring: entry.recurring !== undefined,
-		...(kind === undefined ? {} : { kind }),
+		// Another person's Private transaction says nothing about what it is, so no kind either (MR-113).
+		...(kind === undefined || withheld ? {} : { kind }),
 		private: facts.privateBy !== undefined,
 		...(envelope === undefined ? {} : { envelope }),
 		...(owner === undefined ? {} : { owner }),

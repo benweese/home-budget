@@ -2,7 +2,6 @@ import type { ComponentChild } from "preact";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import {
 	ALLOWANCE,
-	ENTRY_KINDS,
 	type MovementCatchOutcome,
 	type MovementCatchReport,
 	type MovementFormField,
@@ -119,8 +118,6 @@ const OWN_FOCUS: ReadonlySet<string> = new Set(["status", "summary", "form-headi
 function chipsOf(row: MovementRowView, ui: MovementsUi): ComponentChild[] {
 	const open = ui.editing?.kind === "edit" && ui.editing.id === row.id;
 	return [
-		// Every row here is a money movement, and a money movement reads as a Transfer (MR-195).
-		<Chip key="kind">{ENTRY_KINDS.transfer.label}</Chip>,
 		...(open ? [<Chip key="editing">{W.editingNow}</Chip>] : []),
 		...(row.problems.length > 0
 			? [

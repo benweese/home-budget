@@ -1,10 +1,10 @@
-import { pickTag, tagChoices, unpickTag, type DefinedTag } from "@home-budget/core";
+import { pickTag, tagChoices, unpickTag, type PickerTag } from "@home-budget/core";
 import { useId, useState } from "preact/hooks";
 import { Icon } from "./Icon.tsx";
 
 export interface TagPickerProps {
 	/** The tags on the list that can be picked (not archived), in the order they are shown. None: nothing is drawn. */
-	tags: readonly DefinedTag[];
+	tags: readonly PickerTag[];
 	/** The note as it is now. The picker holds no copy: what is ticked is read from it. */
 	note: string;
 	/** The note's longest length (a pick that wouldn't fit is refused in words). */

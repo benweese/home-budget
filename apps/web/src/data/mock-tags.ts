@@ -8,7 +8,13 @@
  * every admin-only call.
  */
 
-import { tagArchiveCheck, tagSaveCheck, type DefinedTag, type TagsSnapshot } from "@home-budget/core";
+import {
+	tagArchiveCheck,
+	tagSaveCheck,
+	takenWordProblem,
+	type DefinedTag,
+	type TagsSnapshot,
+} from "@home-budget/core";
 import {
 	pickerTagOf,
 	type DefinedTagsList,
@@ -57,8 +63,9 @@ export function createMockTags(
 		definedTags: () =>
 			fail() ??
 			Promise.resolve({
+				// Like the Worker: a word that has come to mean something else is not offered, with no reason.
 				tags: rows
-					.filter((r) => !r.archived)
+					.filter((r) => !r.archived && takenWordProblem(r.name, seed.words) === undefined)
 					.sort(byLabel)
 					.map(pickerTagOf),
 			}),

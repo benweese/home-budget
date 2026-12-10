@@ -300,23 +300,37 @@ const entryWith = (kind: LedgerEntryView["kind"]): LedgerEntryView => {
 	return kind === undefined ? found : { ...found, kind };
 };
 
+/** The kind chip's name as a screen reader hears it: a visually hidden "Kind: " in front of the words. */
+const kindName = (label: string): string => `Kind: ${label}`;
+
 test("a line's kind is a chip with its words, and part of the button's name for a screen reader", () => {
 	for (const kind of Object.values(ENTRY_KINDS)) {
 		const entry = entryWith(kind);
 		const root = mount(<EntryButton entry={entry} onOpen={() => {}} />);
 		const chips = [...root.querySelectorAll(".ledger-chip")].map((c) => c.textContent);
-		expect(chips, kind.label).toContain(kind.label);
+		expect(chips, kind.label).toContain(kindName(kind.label));
 		const button = root.querySelector("button");
-		expect(button?.textContent, kind.label).toContain(kind.label);
+		expect(button?.textContent, kind.label).toContain(kindName(kind.label));
 		// Its words come right after the status chip, set apart by the comma a screen reader hears.
-		expect(chips.indexOf(kind.label)).toBe(1);
+		expect(chips.indexOf(kindName(kind.label))).toBe(1);
 	}
+});
+
+test("the kind chip says what it is to a screen reader: 'Kind: ' is in the name but visually hidden", () => {
+	const root = mount(<EntryButton entry={entryWith(ENTRY_KINDS.bill)} onOpen={() => {}} />);
+	const chip = [...root.querySelectorAll(".ledger-chip")].find((c) => c.textContent === "Kind: Bill");
+	expect(chip?.querySelector(".visually-hidden")?.textContent).toBe("Kind: ");
+	// Only the prefix is hidden: the words are drawn.
+	expect([...(chip?.childNodes ?? [])].filter((n) => n.nodeType === 3).map((n) => n.textContent)).toEqual([
+		"Bill",
+	]);
 });
 
 test("a line with no kind has no kind chip", () => {
 	const root = mount(<EntryButton entry={entryWith(undefined)} onOpen={() => {}} />);
 	const chips = [...root.querySelectorAll(".ledger-chip")].map((c) => c.textContent);
-	for (const kind of Object.values(ENTRY_KINDS)) expect(chips).not.toContain(kind.label);
+	for (const kind of Object.values(ENTRY_KINDS)) expect(chips).not.toContain(kindName(kind.label));
+	expect(chips.some((c) => c.startsWith("Kind: "))).toBe(false);
 });
 
 test("on the page, the planned dividends say Income, the set-aside Bill, and a typed line with no item says no kind", async () => {
@@ -329,11 +343,11 @@ test("on the page, the planned dividends say Income, the set-aside Bill, and a t
 		[...(dec4?.querySelectorAll(".ledger-entry") ?? [])].find((e) => e.textContent.includes(name));
 	const chipsOf = (el: Element | undefined) =>
 		[...(el?.querySelectorAll(".ledger-chip") ?? [])].map((c) => c.textContent);
-	expect(chipsOf(line("Gomez's dividends"))).toContain("Income");
-	expect(chipsOf(line("Mortgage set-aside"))).toContain("Bill");
+	expect(chipsOf(line("Gomez's dividends"))).toContain(kindName("Income"));
+	expect(chipsOf(line("Mortgage set-aside"))).toContain(kindName("Bill"));
 	const typed = [...root.querySelectorAll(".ledger-entry")].find((e) =>
 		e.textContent.includes("Lurch Hardware"),
 	);
-	const kinds = Object.values(ENTRY_KINDS).map((k) => k.label);
+	const kinds = Object.values(ENTRY_KINDS).map((k) => kindName(k.label));
 	expect(chipsOf(typed).filter((c) => kinds.includes(c))).toEqual([]);
 });
