@@ -970,6 +970,21 @@ describe("the Aliases page", () => {
 		});
 	});
 
+	it("the Amount varies box rides along on a save and on the question only when the form has it", async () => {
+		const server = admin(() => json({ kind: "saved", id: "alias-9" }));
+		const source = await server.open();
+		await source.saveAlias({ ...body, varies: true });
+		await source.saveAlias({ ...body, varies: false });
+		expect(server.calls.map((call) => (call.body as Record<string, unknown>)["varies"])).toEqual([
+			true,
+			false,
+		]);
+		const asked = admin(() => json({ kind: "refused", errors: {}, first: "match" }));
+		const askSource = await asked.open();
+		await askSource.previewAliasApply({ ...body, varies: true });
+		expect(asked.calls.at(0)?.body).toMatchObject({ varies: true });
+	});
+
 	it("a save that applies posts the moment and count of the question with it, and reads what was applied", async () => {
 		const applied = {
 			applied: 2,

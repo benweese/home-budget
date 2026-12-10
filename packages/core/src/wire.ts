@@ -46,6 +46,7 @@ import type {
 	SaveNoteResult,
 } from "./partner.ts";
 import { SMS_LINK_START } from "./partner.ts";
+import { VARY_SAMPLE } from "./varying-spend.ts";
 import { RECONCILE_ACTIONS, RECONCILE_ITEM_KINDS, type ReconcileAction } from "./reconcile-items.ts";
 import type { ReconcilePageEntry, ReconcileSnapshot } from "./reconcile-page.ts";
 import type { LedgerEntryFacts, LedgerSnapshot } from "./ledger.ts";
@@ -601,6 +602,12 @@ const reconcileEntry: z.ZodType<ReconcilePageEntry> = z.object({
 	note: text,
 	status: z.enum(["planned", "charged", "pending", "posted"]),
 	createdBy: id.nullable(),
+	varying: z.exactOptional(
+		z.object({
+			merchant: z.string().max(200),
+			priorCents: z.array(z.number().int().min(0)).max(VARY_SAMPLE),
+		}),
+	),
 });
 
 const itemFields = {

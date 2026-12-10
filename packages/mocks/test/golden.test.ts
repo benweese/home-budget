@@ -150,8 +150,12 @@ import {
 	owedTitle,
 	partsText,
 	signedMoney,
+	varyingSpend,
+	varyingTableView,
 } from "@home-budget/core";
 import {
+	ALIAS_VARY_NOW,
+	aliasVaryEntries,
 	accounts,
 	aliases,
 	badSnapshot,
@@ -3100,3 +3104,82 @@ describe("showing money (MR-160)", () => {
 		expect(keys).toContain("family_lender_name");
 	});
 });
+
+describe("Stores whose amount varies (MR-210, MR-211)", () => {
+	const grocer = { id: "alias-1", merchant: "Graveside Grocer", varies: true };
+
+	rule(
+		"MR-210",
+		"a bank line at a store marked 'The amount is different every time' is Expected to vary inside its usual range; far above it, or with too few amounts, it is an ordinary Amount differs",
+		() => {
+			const items = reconcilePage(reconcileSnapshot("varies"), demoNow).info.groups.find(
+				(g) => g.kind === "amount-differs",
+			)?.items;
+			// Electric company (no marked store), then the problems, then the expected one last.
+			expect(items?.map((i) => [i.label, i.amountText, i.expected?.tagText])).toEqual([
+				["Electric company", "\u2212$142.18", undefined],
+				["Graveside Grocer", "\u2212$310.00", undefined],
+				["Moonlit Market", "\u2212$63.00", undefined],
+				["Graveside Grocer", "\u2212$124.00", "Expected to vary"],
+			]);
+			const expected = items?.at(3)?.expected;
+			expect(expected?.differenceText).toBe("$24.00 more than usual.");
+			expect(expected?.usualText).toBe(
+				"Usual at Graveside Grocer: $100.00, the middle of the last 5 amounts (from $80.00 to $110.00).",
+			);
+			// Still listed under Amount differs, and it never counts as needing the admin.
+			expect(items?.every((i) => i.kindLabel === "Amount differs" && i.actions.length === 0)).toBe(true);
+			// The Aliases page: the marked row says so, and the box is part of the saved request.
+			const marked = aliasesSnapshot("varies");
+			expect(
+				aliasesPage(marked)
+					.rows.filter((r) => r.varies)
+					.map((r) => r.merchant),
+			).toEqual(["Graveside Grocer", "Moonlit Market"]);
+			const form = aliasFormCheck(marked, {
+				id: "alias-1",
+				match: "Graveside",
+				merchant: "Graveside Grocer",
+				envelopeId: "groceries",
+				owner: "",
+				cardPayment: false,
+				varies: true,
+				notes: "",
+			});
+			expect(form.ok && form.request.varies).toBe(true);
+		},
+	);
+
+	rule(
+		"MR-211",
+		"a marked store's last 8 amounts, typical, lowest, highest, the latest against typical and six months of money out, in integer cents",
+		() => {
+			const [store] = varyingSpend(aliasVaryEntries(), [grocer], ALIAS_VARY_NOW, "America/New_York");
+			expect(store?.count).toBe(10);
+			expect(store?.recent.map((r) => r.cents)).toEqual([
+				8_412, 9_120, 10_860, 8_030, 12_105, 9_975, 11_340, 8_800,
+			]);
+			expect(store?.typicalCents).toBe(9_548);
+			expect(store?.lowestCents).toBe(8_030);
+			expect(store?.highestCents).toBe(12_105);
+			expect(store?.lastVsTypicalCents).toBe(-1_136);
+			expect(store?.months.map((m) => [m.month, m.totalCents, m.count])).toEqual([
+				["2026-07", 9_450, 1],
+				["2026-08", 19_000, 2],
+				["2026-09", 11_340, 1],
+				["2026-10", 22_080, 2],
+				["2026-11", 28_010, 3],
+				["2026-12", 8_412, 1],
+			]);
+			expect(varyingTableView(store ?? fail()).summary).toEqual([
+				"Usual: $95.48, the middle of the last 8 amounts.",
+				"Lowest $80.30, highest $121.05.",
+				"The latest was $11.36 less than usual.",
+			]);
+		},
+	);
+});
+
+function fail(): never {
+	throw new Error("expected a value");
+}

@@ -14,6 +14,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hook
 import { AvatarName } from "../../components/Avatar.tsx";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
+import { Chip } from "../../components/Chip.tsx";
 import { ChoiceField } from "../../components/ChoiceField.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
@@ -122,6 +123,14 @@ function Item({ item, ui }: { item: ItemView; ui: ReconcileUi }) {
 						</dd>
 					</div>
 				</dl>
+			)}
+			{item.expected !== undefined && (
+				<div class="rec-expected">
+					<p class="rec-expected-tag">
+						<Chip icon="info">{item.expected.tagText}</Chip> <span>{item.expected.differenceText}</span>
+					</p>
+					<p class="rec-item-meta">{item.expected.usualText}</p>
+				</div>
 			)}
 			{item.addedBy !== undefined && (
 				<p class="rec-item-meta">

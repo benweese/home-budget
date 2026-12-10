@@ -1334,6 +1334,7 @@ test("from 56rem Edit opens the form in a panel beside the list: the list stays,
 		W.envelopeTerm,
 		W.ownerTerm,
 		W.cardTerm,
+		W.variesTerm,
 		W.notesTerm,
 		W.recentTerm,
 	]);

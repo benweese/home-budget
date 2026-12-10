@@ -20,6 +20,7 @@ import {
 } from "./matching.ts";
 import { canonicalKey, nameProblem, type NameProblem } from "./merchants.ts";
 import { signedMoney } from "./format.ts";
+import { varyingTableView, type VaryingStore, type VaryingTableView } from "./varying-spend.ts";
 
 /** Longest Match, canonical merchant and notes the page takes (the Worker enforces the same). */
 export const ALIAS_MAX_MATCH = 80;
@@ -59,6 +60,8 @@ export interface AliasesSnapshot {
 	readonly movements: readonly MovementRow[];
 	readonly words: BankLineWords;
 	readonly lines: readonly SampleLine[];
+	/** The numbers of every alias marked "The amount is different every time" (MR-211), worked out by the server; none = none sent. */
+	readonly varying?: readonly VaryingStore[];
 }
 
 /** The household as an owner, with the name every screen uses for it. */
@@ -81,7 +84,11 @@ export interface AliasRowView {
 	readonly envelopeLabel: string;
 	readonly ownerLabel: string;
 	readonly cardPayment: boolean;
+	/** The amount is different every time (MR-210). */
+	readonly varies: boolean;
 	readonly notes: string;
+	/** How this store's amounts vary over time, in words, when it is marked and the server sent its numbers (MR-211). */
+	readonly varying?: VaryingTableView;
 	/** Plain-words problems with the row (a duplicate Match, an envelope that is gone ...). Empty = fine. */
 	readonly problems: readonly string[];
 	/** How many of the recent lines this row wins, in words ("Wins 3 of 12 recent lines." / "Catches no recent lines."). */
@@ -139,6 +146,13 @@ function winCounts(snapshot: AliasesSnapshot): Map<string, number> {
 	return wins;
 }
 
+/** The words for one marked alias's numbers, or none (not marked, or the server sent none). */
+function varyingOf(snapshot: AliasesSnapshot, alias: AliasRecord): VaryingTableView | undefined {
+	if (alias.varies !== true) return undefined;
+	const store = snapshot.varying?.find((v) => v.aliasId === alias.id);
+	return store === undefined ? undefined : varyingTableView(store);
+}
+
 /** The movement words that are also an alias's Match: the movement wins, so the alias never gets those lines. */
 function movementOverlap(snapshot: AliasesSnapshot, match: string): boolean {
 	const key = matchWords(match).join(" ");
@@ -164,6 +178,7 @@ export function aliasesPage(snapshot: AliasesSnapshot, filter = ""): AliasesPage
 			own.push("A money movement uses the same words, so it wins for every line that fits both");
 		}
 		const n = wins.get(a.id) ?? 0;
+		const varying = varyingOf(snapshot, a);
 		return {
 			id: a.id,
 			match: a.match,
@@ -181,6 +196,8 @@ export function aliasesPage(snapshot: AliasesSnapshot, filter = ""): AliasesPage
 				"Someone who isn't listed",
 			),
 			cardPayment: a.cardPayment === true,
+			varies: a.varies === true,
+			...(varying === undefined ? {} : { varying }),
 			notes: a.notes,
 			problems: own,
 			catchesText:
@@ -237,6 +254,8 @@ export interface AliasFormInput {
 	readonly envelopeId: string;
 	readonly owner: string;
 	readonly cardPayment: boolean;
+	/** The amount is different every time. Absent = false (an older caller). */
+	readonly varies?: boolean;
 	readonly notes: string;
 }
 
@@ -248,6 +267,8 @@ export interface AliasSaveRequest {
 	readonly envelopeId?: string;
 	readonly owner?: string;
 	readonly cardPayment: boolean;
+	/** Present only when true (a ticked box); absent writes false. */
+	readonly varies?: boolean;
 	readonly notes: string;
 }
 
@@ -344,6 +365,7 @@ export function draftRecord(input: AliasFormInput): AliasRecord {
 		...(input.envelopeId === "" ? {} : { envelopeId: input.envelopeId }),
 		...(input.owner === "" ? {} : { owner: input.owner }),
 		cardPayment: input.cardPayment,
+		...(input.varies === true ? { varies: true } : {}),
 		notes: input.notes.trim(),
 	};
 }
@@ -396,6 +418,7 @@ export function aliasFormCheck(snapshot: AliasesSnapshot, input: AliasFormInput)
 		...(row.envelopeId === undefined ? {} : { envelopeId: row.envelopeId }),
 		...(row.owner === undefined ? {} : { owner: row.owner }),
 		cardPayment: row.cardPayment === true,
+		...(row.varies === true ? { varies: true } : {}),
 		notes: row.notes,
 	};
 	return { ok: true, request, warnings };

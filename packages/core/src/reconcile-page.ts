@@ -34,6 +34,7 @@ import {
 } from "./reconcile-items.ts";
 import { DROP_ASK_DAYS } from "./roll.ts";
 import { stripNoteTags } from "./tags.ts";
+import { expectedToVaryView, varyExpectation, type ExpectedToVaryView } from "./varying-spend.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
 // The snapshot
@@ -87,6 +88,11 @@ export interface ReconcilePageEntry {
 	readonly status: EntryStatus;
 	/** The person who added it through the app; none for entries from the bank or a schedule. */
 	readonly createdBy: string | null;
+	/**
+	 * Set by the server when the entry is a store the admin marked "The amount is different every time" (MR-210): the store's
+	 * name and its earlier posted amounts (positive cents, newest first, at most 8, leaving this entry out).
+	 */
+	readonly varying?: { readonly merchant: string; readonly priorCents: readonly number[] };
 }
 
 export interface ReconcilePerson {
@@ -226,6 +232,9 @@ function kindIntro(kind: ReconcileItemKind): string {
 	}
 }
 
+/** What an expected difference says about itself, after the plain reason. */
+export const EXPECTED_REASON = "This store's amount is different every time, so this is expected.";
+
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
 
 /**
@@ -278,6 +287,11 @@ export interface ItemView {
 		readonly nowCents: number;
 		readonly wasCents: number;
 	};
+	/**
+	 * Amount differs at a store marked as varying, inside what it usually does (MR-210): the tag "Expected to vary" and how far
+	 * from usual. Absent for every other item, and for a difference far beyond the store's range (an ordinary problem).
+	 */
+	readonly expected?: ExpectedToVaryView;
 	readonly addedBy?: ReconcilePerson;
 	readonly actions: readonly ActionView[];
 }
@@ -444,6 +458,13 @@ function itemOf(
 	const note = stripNoteTags(entry.note);
 	const label = note === "" ? "No note" : note;
 	const dayText = formatDay(entry.date);
+	const expected =
+		kind === "amount-differs" && entry.varying !== undefined
+			? expectedToVaryView(
+					varyExpectation(entry.amountCents, entry.varying.priorCents),
+					entry.varying.merchant,
+				)
+			: undefined;
 	const addedBy = entry.createdBy === null ? undefined : people.find((p) => p.id === entry.createdBy);
 	return {
 		id: reconcileItemId(kind, entry.id),
@@ -466,6 +487,7 @@ function itemOf(
 					},
 				}
 			: {}),
+		...(expected === undefined ? {} : { expected }),
 		...(addedBy === undefined ? {} : { addedBy }),
 		actions: actionsFor(kind).map((action) => ({
 			action,
@@ -518,7 +540,7 @@ function groupsOf(
 	);
 	const amountDiffers = needsAdmin.amountDiffers.map((entry) => {
 		const was = entry.previousAmountCents;
-		return itemOf(
+		const item = itemOf(
 			{ kind: "amount-differs", entryId: entry.id, entry },
 			was === null
 				? "Reconcile set the bank's amount."
@@ -526,7 +548,10 @@ function groupsOf(
 			datedWords(entry.date, today),
 			people,
 		);
+		return item.expected === undefined ? item : { ...item, reason: `${item.reason} ${EXPECTED_REASON}` };
 	});
+	// A difference that is expected sits after the ones that are not: the problems come first (the sort is stable).
+	amountDiffers.sort((a, b) => Number(a.expected !== undefined) - Number(b.expected !== undefined));
 	const itemsOf = (kind: ReconcileItemKind): readonly ItemView[] => {
 		switch (kind) {
 			case "didnt-post":

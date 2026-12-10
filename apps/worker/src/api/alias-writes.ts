@@ -38,6 +38,7 @@ export interface AliasFields {
 	readonly envelopeId: string | null;
 	readonly owner: string | null;
 	readonly cardPayment: boolean;
+	readonly varies: boolean;
 	readonly notes: string;
 }
 
@@ -47,6 +48,7 @@ export const fieldsOf = (row: Omit<AliasRecord, "id">): AliasFields => ({
 	envelopeId: row.envelopeId ?? null,
 	owner: row.owner ?? null,
 	cardPayment: row.cardPayment === true,
+	varies: row.varies === true,
 	notes: row.notes,
 });
 

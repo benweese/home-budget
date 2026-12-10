@@ -150,6 +150,7 @@ describe("the form", () => {
 			envelopeId: "groceries",
 			owner: "",
 			cardPayment: false,
+			varies: false,
 			notes: "The corner grocer, in person and online.",
 		});
 		expect(ctrl.confirmingRemove.value).toBeUndefined();
@@ -203,6 +204,8 @@ describe("the form", () => {
 		expect(Object.keys(ctrl.errors.value)).toEqual(["merchant", "owner", "notes"]);
 		ctrl.setField("cardPayment", true);
 		expect(Object.keys(ctrl.errors.value)).toEqual(["merchant", "owner", "notes"]);
+		ctrl.setField("varies", true);
+		expect(Object.keys(ctrl.errors.value)).toEqual(["merchant", "owner", "notes"]);
 		ctrl.setField("owner", "gomez");
 		ctrl.setField("notes", "n");
 		ctrl.setField("merchant", "m");
@@ -213,6 +216,7 @@ describe("the form", () => {
 			envelopeId: "shopping",
 			owner: "gomez",
 			cardPayment: true,
+			varies: true,
 			notes: "n",
 		});
 	});

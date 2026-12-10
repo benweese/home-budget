@@ -222,6 +222,7 @@ describe("flags, timestamps, whole cents and owners", () => {
 			"UPDATE envelopes SET private = 'abc' WHERE id = 'trains'",
 			"UPDATE envelopes SET built_in = 2 WHERE id = 'groceries'",
 			"UPDATE aliases SET card_payment = 2",
+			"UPDATE aliases SET varies = 2",
 			"UPDATE recurring SET last_day = 2",
 			"UPDATE job_health SET needs_relogin = 2",
 			`INSERT INTO pull_log (id, run_id, account_id, pulled_at, ok) VALUES ('p-bad', 'run-001', 'account-checking', '${TS}', 2)`,

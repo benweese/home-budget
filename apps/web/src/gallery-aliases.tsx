@@ -8,10 +8,13 @@ import {
 	aliasCatches,
 	aliasMergeCheck,
 	aliasesPage,
+	parseIsoDate,
 	tryLine,
+	varyingSpend,
 	type AliasFormInput,
 	type AliasMergeInput,
 	type AliasesSnapshot,
+	type VaryEntry,
 } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
 import { AliasesView, type AliasesUi } from "./pages/aliases/AliasesPage.tsx";
@@ -81,6 +84,50 @@ const ROWS: AliasesSnapshot["aliases"] = [
 	{ id: "a-7", match: "ATM", merchant: "Cash", notes: "" },
 ];
 const LIST: AliasesSnapshot = { ...BASE, aliases: ROWS };
+
+/** Posted money out at Maple Market, over the months before the gallery's Dec 3 (made up). */
+const MAPLE_AMOUNTS = [
+	["2026-07-18", 9_450],
+	["2026-08-09", 10_200],
+	["2026-09-20", 11_340],
+	["2026-10-11", 9_975],
+	["2026-10-25", 12_105],
+	["2026-11-08", 8_030],
+	["2026-11-22", 10_860],
+	["2026-11-29", 9_120],
+	["2026-12-01", 8_412],
+] as const;
+const varyEntries = (amounts: readonly (readonly [string, number])[], merchant: string): VaryEntry[] =>
+	amounts.map(([day, cents], i) => ({
+		id: `${merchant}-${String(i)}`,
+		date: parseIsoDate(day),
+		amountCents: -cents,
+		status: "posted",
+		merchant,
+	}));
+const GALLERY_NOW = new Date("2026-12-03T15:00:00Z");
+/** Maple Market marked "The amount is different every time", with its numbers worked out by core; Pine & Co marked with two amounts only; Acorn Bakery marked with none. */
+const varyingRows = (marked: readonly string[]): AliasesSnapshot["aliases"] =>
+	[...ROWS, { id: "a-15", match: "Acorn", merchant: "Acorn Bakery", notes: "" }].map((row) =>
+		marked.includes(row.id) ? { ...row, varies: true } : row,
+	);
+const variesSnapshot = (marked: readonly string[], entries: readonly VaryEntry[]): AliasesSnapshot => {
+	const aliases = varyingRows(marked);
+	return { ...BASE, aliases, varying: varyingSpend(entries, aliases, GALLERY_NOW, "America/New_York") };
+};
+const VARIES: AliasesSnapshot = variesSnapshot(
+	["a-1", "a-3", "a-15"],
+	[
+		...varyEntries(MAPLE_AMOUNTS, "Maple Market"),
+		...varyEntries(
+			[
+				["2026-11-12", 2_450],
+				["2026-12-02", 3_100],
+			],
+			"Pine & Co.",
+		),
+	],
+);
 const EMPTY: AliasesSnapshot = { ...BASE, aliases: [] };
 const PROBLEMS: AliasesSnapshot = {
 	...BASE,
@@ -395,6 +442,28 @@ const aliasesStatesRaw = (): readonly (readonly [string, ComponentChildren])[] =
 		}),
 	],
 	["The list as a table (from 56rem)", view(LIST, {}, "table")],
+	["Amount varies: the list, three stores marked", view(VARIES)],
+	["Amount varies: the list as a table (from 56rem)", view(VARIES, {}, "table")],
+	[
+		"Amount varies: the edit form covering the list, a store with its amounts",
+		editor(VARIES, { ...ROWS[0], envelopeId: "groceries", varies: true }, "a-1"),
+	],
+	[
+		"Amount varies: the edit form beside the list (from 56rem), a store with its amounts",
+		editor(VARIES, { ...ROWS[0], envelopeId: "groceries", varies: true }, "a-1", {}, "table"),
+	],
+	[
+		"Amount varies: a store with too few amounts to say what is usual",
+		editor(VARIES, { ...ROWS[2], envelopeId: "shopping", varies: true }, "a-3"),
+	],
+	[
+		"Amount varies: a store with no posted amounts yet",
+		editor(VARIES, { match: "Acorn", merchant: "Acorn Bakery", varies: true }, "a-15"),
+	],
+	[
+		"Amount varies: the add form with the box ticked",
+		editor(LIST, { match: "Birch Grocer", merchant: "Birch Grocer", varies: true }),
+	],
 	["No aliases yet", view(EMPTY)],
 	["Rows that need fixing", view(PROBLEMS)],
 	["Rows that need fixing, as a table", view(PROBLEMS, {}, "table")],

@@ -464,6 +464,7 @@ describe("POST /api/aliases with an id: changing a row", () => {
 			envelopeId: "shopping",
 			owner: null,
 			cardPayment: false,
+			varies: false,
 			notes: "Monthly box.",
 		});
 		expect(JSON.parse(String(line?.after))).toMatchObject({
@@ -667,6 +668,7 @@ describe("the writes themselves guard the row and the request (a race between tw
 		envelopeId: null,
 		owner: null,
 		cardPayment: false,
+		varies: false,
 		notes: "",
 	});
 	const base = (requestId: string) => ({

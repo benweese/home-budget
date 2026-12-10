@@ -228,6 +228,46 @@
 	margin: 0;
 	min-width: 0;
 }
+/* How a marked store's amounts vary (MR-211): words, then two small tables. Nothing here is a picture or relies on colour. */
+.ali-varying {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	align-content: start;
+	min-width: 0;
+}
+.ali-varying > * {
+	margin: 0;
+	min-width: 0;
+}
+.ali-varying-wrap {
+	/* A wrapper at its own width, so a table never makes the page scroll sideways. */
+	width: 100%;
+}
+.ali-varying-table caption {
+	/* A visible title for each table, left like its words. */
+	text-align: start;
+	font-weight: 700;
+	padding-block: var(--hb-space-2);
+}
+.ali-varying-table {
+	/* Two columns that share the width, so a narrow screen or large text wraps the words and never scrolls the page. */
+	table-layout: fixed;
+}
+.ali-varying-table th,
+.ali-varying-table td {
+	padding-inline: var(--hb-space-2);
+	overflow-wrap: anywhere;
+}
+.ali-varying-sub {
+	display: block;
+	font-weight: 400;
+	color: var(--hb-color-text-muted);
+}
+.ali-varying-table .ali-varying-num {
+	text-align: end;
+	font-variant-numeric: tabular-nums;
+}
 .ali-catches-summary {
 	font-weight: 700;
 }

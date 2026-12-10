@@ -313,7 +313,9 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 
 	// The Reconcile page's store: what each button did shows on the next read.
 	const reconcileStart = shiftReconcileSnapshot(
-		reconcileSnapshot(RECONCILE_SCENARIO[scenario ?? "stale"] ?? "items"),
+		reconcileSnapshot(
+			options.reconcile === "varies" ? "varies" : (RECONCILE_SCENARIO[scenario ?? "stale"] ?? "items"),
+		),
 		days,
 	);
 	const reconcileFrom = shiftReconcileRecurring(reconcileRecurring, days);

@@ -48,6 +48,8 @@ export interface AliasFormValues {
 	readonly envelopeId: string;
 	readonly owner: string;
 	readonly cardPayment: boolean;
+	/** "The amount is different every time" (MR-210). */
+	readonly varies: boolean;
 	readonly notes: string;
 }
 
@@ -124,6 +126,7 @@ export const BLANK_FORM: AliasFormValues = {
 	envelopeId: "",
 	owner: "",
 	cardPayment: false,
+	varies: false,
 	notes: "",
 };
 
@@ -397,6 +400,7 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 				envelopeId: row.envelopeId ?? "",
 				owner: row.owner ?? "",
 				cardPayment: row.cardPayment === true,
+				varies: row.varies === true,
 				notes: row.notes,
 			};
 			errors.value = {};
@@ -421,7 +425,11 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 			form.value = { ...form.value, [field]: value };
 			// A mistake is cleared as soon as the field is touched; the form is checked again at the next save.
 			const key: AliasFormField | undefined =
-				field === "envelopeId" ? "envelope" : field === "cardPayment" ? undefined : field;
+				field === "envelopeId"
+					? "envelope"
+					: field === "cardPayment" || field === "varies"
+						? undefined
+						: field;
 			if (key !== undefined && errors.value[key] !== undefined) {
 				errors.value = Object.fromEntries(Object.entries(errors.value).filter(([name]) => name !== key));
 			}
@@ -953,6 +961,7 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 										...(request.envelopeId === undefined ? {} : { envelopeId: request.envelopeId }),
 										...(request.owner === undefined ? {} : { owner: request.owner }),
 										cardPayment: kept.cardPayment === true,
+										...(kept.varies === true ? { varies: true } : {}),
 										notes: kept.notes,
 									},
 									count: left,

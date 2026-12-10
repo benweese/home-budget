@@ -260,6 +260,7 @@ function aliasSaveJson(body: AliasSaveBody): Record<string, unknown> {
 		...(body.envelopeId === undefined ? {} : { envelopeId: body.envelopeId }),
 		...(body.owner === undefined ? {} : { owner: body.owner }),
 		cardPayment: body.cardPayment,
+		...(body.varies === undefined ? {} : { varies: body.varies }),
 		notes: body.notes,
 		...(body.apply === undefined ? {} : { apply: { asOf: body.apply.asOf, count: body.apply.count } }),
 	};
@@ -274,6 +275,7 @@ function aliasPreviewJson(body: AliasApplyPreviewBody): Record<string, unknown> 
 		...(body.envelopeId === undefined ? {} : { envelopeId: body.envelopeId }),
 		...(body.owner === undefined ? {} : { owner: body.owner }),
 		cardPayment: body.cardPayment,
+		...(body.varies === undefined ? {} : { varies: body.varies }),
 		notes: body.notes,
 		...(body.again === undefined ? {} : { again: body.again }),
 	};

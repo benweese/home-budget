@@ -181,7 +181,10 @@ export interface ReconcileResponse {
 	readonly pulls: PullView[];
 	readonly needsAdmin: {
 		/** Entries reconcile set the bank's amount on ("was $X"), still Pending or Posted. */
-		readonly amountDiffers: EntryView[];
+		readonly amountDiffers: (EntryView & {
+			/** A marked store's name and its earlier posted amounts (positive cents, newest first), so the page can say whether the difference is expected (MR-210). */
+			readonly varying?: { readonly merchant: string; readonly priorCents: readonly number[] };
+		})[];
 		/** Pending items that vanished at the bank a week or more ago: "Drop this?" (`id`, `kind` and `actions` are core's). */
 		readonly dropAsks: (DropAskItem & { readonly entry: EntryView })[];
 		/** Unposted entries that rolled their cap and stay put: Still coming / Skip this one / Ended. */

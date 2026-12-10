@@ -142,3 +142,21 @@ describe("the migrations", () => {
 		expect(history).toHaveLength(16);
 	});
 });
+
+describe("the aliases.varies column (0032)", () => {
+	test("is added in place: every old row reads 0, and the table keeps its guard triggers", async () => {
+		const sql = await tableSql("aliases");
+		expect(sql).toContain("`varies` integer DEFAULT false NOT NULL");
+		expect(sql).toContain('CONSTRAINT "aliases_varies" CHECK(`varies` IN (0, 1))');
+		const { results } = await env.DB.prepare(
+			"SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'aliases' ORDER BY name",
+		).all<{ name: string }>();
+		expect(results.map((r) => r.name)).toEqual([
+			"aliases_id_fixed",
+			"aliases_no_delete",
+			"aliases_no_replace",
+		]);
+		const migration = env.TEST_MIGRATIONS.find((m) => m.name.includes("aliases_varies"));
+		expect(migration?.queries.join("\n")).not.toMatch(/DROP\s+TABLE|CREATE\s+TABLE/i);
+	});
+});

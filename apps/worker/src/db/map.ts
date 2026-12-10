@@ -412,6 +412,7 @@ export function aliasRow(
 		envelopeId: alias.envelopeId ?? null,
 		owner: alias.owner ?? null,
 		cardPayment: alias.cardPayment ?? false,
+		varies: alias.varies ?? false,
 		createdAt,
 		archivedAt: archivedAt ?? null,
 	};
@@ -425,6 +426,7 @@ export function aliasFromRow(row: Row<typeof aliases>): AliasRow {
 		...(row.envelopeId === null ? {} : { envelopeId: row.envelopeId }),
 		...(row.owner === null ? {} : { owner: row.owner }),
 		...(row.cardPayment ? { cardPayment: true } : {}),
+		...(row.varies ? { varies: true } : {}),
 	};
 }
 

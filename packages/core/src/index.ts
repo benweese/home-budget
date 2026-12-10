@@ -59,6 +59,7 @@ export {
 export {
 	datedWords,
 	DROP_CONFIRM,
+	EXPECTED_REASON,
 	DRY_RUN_NOTE,
 	FAILED_PULL_WORDS,
 	filterRuns,
@@ -1154,3 +1155,32 @@ export {
 	type LedgerReorderResult,
 } from "./ledger-reorder.ts";
 export * from "./bob/index.ts";
+
+export {
+	EXPECTED_TAG,
+	VARY_ENTRY_LIMIT,
+	VARY_FAR_PERCENT,
+	VARY_MIN_SAMPLES,
+	VARY_MONTHS,
+	VARY_SAMPLE,
+	expectedToVaryView,
+	medianCents,
+	monthLabel,
+	usualDifferenceWords,
+	varyExpectation,
+	varyPriorCents,
+	varyWindowStart,
+	varyingSpend,
+	varyingTableView,
+	type ExpectedToVaryView,
+	type VaryAlias,
+	type VaryAmount,
+	type VaryEntry,
+	type VaryFacts,
+	type VaryMonth,
+	type VaryReading,
+	type VaryingAmountRow,
+	type VaryingMonthRow,
+	type VaryingStore,
+	type VaryingTableView,
+} from "./varying-spend.ts";

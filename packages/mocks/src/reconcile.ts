@@ -20,7 +20,7 @@ import { people, settings } from "./addams.ts";
 const d = parseIsoDate;
 
 /** The states the page shows: items waiting, a clean run, no runs yet, and a failed latest pull. */
-export type ReconcileScenario = "items" | "clean" | "none" | "failed";
+export type ReconcileScenario = "items" | "clean" | "none" | "failed" | "varies";
 
 const run = (id: string, startedAt: string, over: Partial<RunFacts> = {}): RunFacts => ({
 	id,
@@ -104,6 +104,28 @@ const hardware = entry("entry-009", "2026-11-25", -2_760, "Hardware store #shopp
 const electric = entry("entry-010", "2026-12-01", -14_218, "Electric company", {
 	status: "posted",
 	previousAmountCents: -14_000,
+});
+
+/**
+ * Lines at the corner grocer, a store marked "The amount is different every time" (MR-210). Its earlier posted amounts run
+ * from $80.00 to $110.00 (typical $100.00): one line is inside that range (expected), one is far above it (a problem), and one
+ * is at a store with too few earlier amounts to judge (an ordinary difference).
+ */
+const grocerPrior = [9_000, 11_000, 10_000, 8_000, 10_500];
+const grocerInRange = entry("entry-011", "2026-12-02", -12_400, "Graveside Grocer", {
+	status: "posted",
+	previousAmountCents: -10_000,
+	varying: { merchant: "Graveside Grocer", priorCents: grocerPrior },
+});
+const grocerFar = entry("entry-012", "2026-12-02", -31_000, "Graveside Grocer", {
+	status: "posted",
+	previousAmountCents: -10_000,
+	varying: { merchant: "Graveside Grocer", priorCents: grocerPrior },
+});
+const newStore = entry("entry-013", "2026-12-02", -6_300, "Moonlit Market", {
+	status: "posted",
+	previousAmountCents: -5_000,
+	varying: { merchant: "Moonlit Market", priorCents: [4_000, 5_500] },
 });
 
 const didntPost: (DidntPostItem & { readonly entry: ReconcilePageEntry })[] = [
@@ -197,7 +219,8 @@ export function reconcileSnapshot(scenario: ReconcileScenario = "items"): Reconc
 				needsAdmin: none,
 			};
 		}
-		case "items": {
+		case "items":
+		case "varies": {
 			const runs = [liveToday, dryYesterday, failedYesterday, offBalance, dryFirst];
 			return {
 				...base,
@@ -210,7 +233,12 @@ export function reconcileSnapshot(scenario: ReconcileScenario = "items"): Reconc
 					...pullsOf(offBalance),
 					...pullsOf(dryFirst),
 				],
-				needsAdmin: { amountDiffers: [electric], dropAsks, didntPost, notAtBank },
+				needsAdmin: {
+					amountDiffers: scenario === "varies" ? [electric, grocerInRange, grocerFar, newStore] : [electric],
+					dropAsks,
+					didntPost,
+					notAtBank,
+				},
 			};
 		}
 	}

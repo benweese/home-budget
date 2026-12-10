@@ -52,9 +52,10 @@ The page is built from the shared **list kit** (the same parts the Money movemen
    A line that reads as something else today says what it reads as now. The one-line summary above the list ("These words fit 3
    of 12 recent lines; 2 would become Graveside Grocer.") is announced as it changes; the list is not.
 
-5. **Remove.** **Remove** is in the open form (rows only have Edit), at its foot, and asks first ("Yes, remove it" or "No, keep it"; focus goes to "No, keep it"). Removing **archives** the alias: it
+5. **The amount is different every time** (MR-210). A native checkbox in the form, after "This is a payment to a household credit card", with a visible label and a hint under it: "Tick this for a store like a grocery chain. Reconcile then reads a difference from the bank's amount as expected to vary, and the app keeps track of what you spend there." A marked row has an **Amount varies** chip (in the list and in "Saved now"). The box changes nothing about what the alias catches, so saving only the box asks no "Also apply to earlier entries?" question. See "Stores whose amount varies" below.
+6. **Remove.** **Remove** is in the open form (rows only have Edit), at its foot, and asks first ("Yes, remove it" or "No, keep it"; focus goes to "No, keep it"). Removing **archives** the alias: it
    leaves the list and **stops matching anything**, and the row is kept in the history, not deleted.
-6. **Also apply to N earlier entries?** Pressing **Save alias** on a new alias, or on one whose Match, merchant, envelope or
+7. **Also apply to N earlier entries?** Pressing **Save alias** on a new alias, or on one whose Match, merchant, envelope or
    owner changed, first asks the server what the alias would change on the entries that are already there. If nothing would
    change, the alias is saved at once ("No earlier entries needed changing."). Otherwise the form steps aside and the question
    takes focus: the count, up to five of the changes in words ("Tue, Dec 1: ... Merchant becomes Graveside Grocer. Envelope
@@ -66,6 +67,35 @@ The page is built from the shared **list kit** (the same parts the Money movemen
    most **200 entries** are applied at once, the newest first. When more wait, the answer says so and **Apply the rest (N
    more)** asks again. The result is announced in the status box: "Applied to 12 entries.", or "10 applied, 2 changed meanwhile
    and were skipped." (shown as a caution) when someone changed an entry after the question was asked.
+
+## Stores whose amount varies
+
+A grocery chain is one store with a new total on every visit, so Reconcile's "Amount differs" is the wrong alarm for it. The admin ticks **The amount is different every time** on that store's alias (stored as `aliases.varies`, migration `0032`: 0 or 1, default 0, added in place; unticking writes 0 again). Two things follow, both worked out by core:
+
+- **Reconcile** ([MR-210](./money-rules)). A line under "Amount differs" at a marked store is tagged **Expected to vary**, with how far from usual it is and what usual is, when it is no more than 50 per cent above the store's highest of its latest 8 posted amounts (typical = their median, in integer cents; fewer than 3 amounts says nothing). It stays in the list ("Amount differs" is still its heading) and still shows the bank's amount and what it was, after the differences that are not expected. A difference far above the range reads as an ordinary Amount differs. See [the Reconcile page](./reconcile-page).
+- **Over time** ([MR-211](./money-rules)). The Aliases page shows, in the open edit form of a saved, marked alias, **How the amount varies at <store>**: the usual amount, the lowest and highest, how the latest compares, and two small tables, "The last 8 amounts, newest first" (day, how long ago, spent) and "Money out by month, the last 6 months" (month, number of amounts, spent). Words and figures only: no chart image, and no colour carries anything (money out is "−$84.12" with its words for a screen reader). A store with fewer than 3 amounts says "2 posted amounts so far. It takes 3 to say what is usual." and still lists them; one with none says "No posted amounts at <store> in the last 6 months." and still shows its months. A row that is not marked has no such section. The tables have two columns that share the width, so 320px, 402px and 300% text never scroll the page.
+
+**Why here and not on Reconcile.** The flag lives on the alias, and the Aliases page works on a phone; Reconcile is admin-only and desktop width only, so the history would be out of reach where the admin may well be standing in the aisle. Reconcile only gets the one line it needs, "Usual at <store>: $100.00, the middle of the last 5 amounts (from $80.00 to $110.00)."
+
+### The shape (for the Insights widgets)
+
+`varyingSpend(entries, aliases, now, timeZone?)` in `@home-budget/core` (`varying-spend.ts`) is pure. `entries` are `{ id, date, amountCents, status, merchant? }` (money out is negative; only posted money out of a store's canonical merchant, dated up to today and inside the last 6 calendar months, counts); `aliases` are anything with `{ id, merchant, varies? }` (an alias with `varies` not true is skipped); `now` is the moment asked and `timeZone` the household's (default UTC) for "today". It returns one `VaryingStore` per marked alias, in the aliases' order:
+
+| Field                         | Meaning                                                                                                                               |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `aliasId`, `merchant`         | The alias and its canonical name.                                                                                                     |
+| `count`                       | Posted money-out entries in the 6 months.                                                                                             |
+| `recent`                      | The latest 8, newest first: `{ entryId, date, cents (positive), daysAgo }`.                                                           |
+| `typicalCents`                | Median of `recent` (an even count averages the middle two, half a cent rounds up); `null` below 3 amounts.                            |
+| `lowestCents`, `highestCents` | Least and most of `recent`; `null` when there are none.                                                                               |
+| `lastVsTypicalCents`          | Newest amount minus typical (positive = more than usual); `null` without a typical.                                                   |
+| `months`                      | 6 items, oldest first, this month last: `{ month: "2026-12", label: "Dec 2026", totalCents (positive), count }`; an empty month is 0. |
+
+`varyingTableView(store)` words one store for a table (`heading`, `summary` lines, `amounts` and `months` rows with `moneyCents` as money out, `hasAmounts`). A widget calls `varyingSpend` with its own entries; it never needs the Worker's snapshot.
+
+On the wire the Aliases snapshot carries `varying` (an array of `VaryingStore`, `varyingStoreSchema`), only on the page's own read (`GET /api/aliases/snapshot`), never on the saves and questions. The Worker reads no extra rows: `loadHousehold` already has every entry, so `varyingEntries` keeps only the marked stores' posted money out inside the 6 months (at most 300 a store, newest first), leaves out another person's Private entries and private envelopes as the "recent lines" do, and hands them to `varyingSpend`. No bound parameter is spent, so D1's 100-parameter limit never comes into it. Only a day, an amount and the saved merchant are used; raw bank text is never read or kept.
+
+**Known limits:** a store is matched by the entry's saved merchant, so an entry that never got the alias's name (typed by hand, or from before the alias existed, until "Also apply to earlier entries" names it) is not counted. Reconcile's earlier amounts come from the same 6-month window ending today, so a line older than that has no history and reads as an ordinary difference. A merge keeps a marked row unless the kept row is marked as well.
 
 ## Try a bank line
 
@@ -159,12 +189,12 @@ gets the first answer and writes nothing more; the same id used for other change
 admin tabs saving at the same moment can add the same words twice, or one edit can overwrite the other (the last save wins, and
 both are in the audit lines). The list marks a repeated Match as needing a fix. With one admin this is not worth a rule yet.
 
-| Call                              | What it does                                                                                                                          |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/aliases/snapshot`       | The page's data (the active rows, the envelopes and people an alias may name, the money movements, the bank words, the recent lines). |
-| `POST /api/aliases`               | Save a row: a new one, or the one named by `id`. Answers `saved`, `refused` or `gone`. With `apply` it also applies the alias.        |
-| `POST /api/aliases/apply-preview` | The question before a save: how many earlier entries it would change, a sample in words, what is left alone. Writes nothing.          |
-| `POST /api/aliases/:id/remove`    | Archive a row. Answers `removed` or `gone`.                                                                                           |
+| Call                              | What it does                                                                                                                                                                                         |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/aliases/snapshot`       | The page's data (the active rows with their `varies` flag, the envelopes and people an alias may name, the money movements, the bank words, the recent lines and, for the marked stores, `varying`). |
+| `POST /api/aliases`               | Save a row: a new one, or the one named by `id`. Answers `saved`, `refused` or `gone`. With `apply` it also applies the alias.                                                                       |
+| `POST /api/aliases/apply-preview` | The question before a save: how many earlier entries it would change, a sample in words, what is left alone. Writes nothing.                                                                         |
+| `POST /api/aliases/:id/remove`    | Archive a row. Answers `removed` or `gone`.                                                                                                                                                          |
 
 ## In the demo
 

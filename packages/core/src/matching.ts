@@ -41,6 +41,8 @@ export interface AliasRow {
 	readonly owner?: OwnerId;
 	/** A payment to a household credit card (owned by the household by the card rules). */
 	readonly cardPayment?: boolean;
+	/** The amount is different every time (a grocery chain): Reconcile expects it to vary and the app tracks it (MR-210). Absent = false. */
+	readonly varies?: boolean;
 }
 
 /** One Money movements row: the kind for money in and for money out (either may be missing). */

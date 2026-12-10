@@ -360,6 +360,7 @@ describe("the write itself is atomic and guarded", () => {
 		envelopeId: null,
 		owner: null,
 		cardPayment: false,
+		varies: false,
 		notes: "",
 	});
 	const write = (

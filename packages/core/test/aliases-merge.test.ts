@@ -279,6 +279,43 @@ describe("aliasMergeCheck: the plan", () => {
 		expect(card.survivors.find((r) => r.id === "f1")?.cardPayment).toBeUndefined();
 	});
 
+	it("keeps a row marked as varying when the kept row is not, and says so", () => {
+		const snap = snapshot({
+			aliases: [
+				alias("f1", "Funko", "Funko Pop", { envelopeId: "hobbies", owner: "gomez" }),
+				alias("v1", "Funko Pop", "Funko Pop", { varies: true }),
+			],
+		});
+		const plan = planOf({ ids: ["f1", "v1"], keepId: "f1" }, snap);
+		expect(plan.removedIds).toEqual([]);
+		expect(
+			plan.rows
+				.find((r) => r.id === "v1")
+				?.text.startsWith(
+					"Stays: it is marked as a store whose amount is different every time, and the kept row is not.",
+				),
+		).toBe(true);
+		expect(plan.survivors.find((r) => r.id === "v1")?.varies).toBe(true);
+		// The kept row marked: the covered row may go, and the mark stays on the kept row.
+		const kept = snapshot({
+			aliases: [
+				alias("f1", "Funko", "Funko Pop", { envelopeId: "hobbies", owner: "gomez", varies: true }),
+				alias("v1", "Funko Pop", "Funko Pop", { varies: true }),
+			],
+		});
+		const both = planOf({ ids: ["f1", "v1"], keepId: "f1" }, kept);
+		expect(both.removedIds).toEqual(["v1"]);
+		expect(both.kept.varies).toBe(true);
+		// A covered row that is not marked may go when the kept one is.
+		const plainRow = snapshot({
+			aliases: [
+				alias("f1", "Funko", "Funko Pop", { envelopeId: "hobbies", owner: "gomez", varies: true }),
+				alias("v1", "Funko Pop", "Funko Pop"),
+			],
+		});
+		expect(planOf({ ids: ["f1", "v1"], keepId: "f1" }, plainRow).removedIds).toEqual(["v1"]);
+	});
+
 	it("removes nothing when not asked, and every picked row stays", () => {
 		const plan = planOf({ removeCovered: false });
 		expect(plan.removedIds).toEqual([]);
