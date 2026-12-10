@@ -135,7 +135,7 @@ const LEADS: readonly RegExp[] = [
 
 /** A condition, a time span, a bill, a comparison, a second thing to look up: not a plain "can I spend this". */
 const NOT_PLAIN_TEXT =
-	"how|what|when|why|which|who|whether|if|unless|until|after|before|since|while|instead|rather|payday|paycheck|paychecks|bill|bills|mortgage|balance|monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|weekend|weeks|month|months|year|years|daily|weekly|monthly|yearly|per|each|every|yesterday|next|last|later|soon|percent|minute|minutes|hour|hours|day|days|times|than|more|less|total|only|also|then|tell|show|explain|list|give";
+	"how|what|when|why|which|who|whether|if|unless|until|after|before|since|while|instead|rather|payday|paycheck|paychecks|bill|bills|mortgage|balance|monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|weekend|weeks|month|months|year|years|daily|weekly|monthly|yearly|per|each|every|yesterday|next|last|later|soon|percent|minute|minutes|hour|hours|day|days|times|than|more|less|total|only|also|then|tell|show|explain|list|give|two|three|four|five|six|seven|eight|nine|ten|twelve|dozen|couple|pair|pairs|few|several|both|apiece";
 const NOT_PLAIN = new RegExp(
 	`\\b(?:${NOT_PLAIN_TEXT})\\b|\\d\\s?%|\\d{1,2}:\\d{2}|\\b\\d{1,2}\\s?(?:am|pm)\\b|\\bw\\/|\\/(?:week|month|day|year|mo|wk)\\b`,
 	"i",
@@ -255,7 +255,12 @@ function amountOf(text: string): number | undefined {
 	const marked = [...text.matchAll(DOLLAR_SIGN), ...text.matchAll(DOLLAR_WORD)];
 	if (marked.length > 1) return undefined;
 	const only = marked.at(0);
-	if (only !== undefined) return cents(only[1] ?? "");
+	if (only !== undefined) {
+		// Another number beside the marked one ("2 tickets at $40", "$40 x 2") may be a count the price is per: not plain.
+		const others = text.replace(DOLLAR_SIGN, " ").replace(DOLLAR_WORD, " ");
+		if (/\d/.test(others)) return undefined;
+		return cents(only[1] ?? "");
+	}
 	const bare = [...text.matchAll(BARE)];
 	const one = bare.at(0);
 	if (bare.length !== 1 || one === undefined) return undefined;

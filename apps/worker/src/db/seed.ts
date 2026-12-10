@@ -86,6 +86,7 @@ const SETTING_LABELS = new Map<string, string>(
 		[SETTING_KEYS.reconcileMode]: "Reconcile mode",
 		[SETTING_KEYS.rollCapDays]: "Roll cap (business days)",
 		[SETTING_KEYS.sanityCap]: "Optional spending limit for Add it (cents)",
+		[SETTING_KEYS.salesTaxPlace]: "Sales tax place",
 		[SETTING_KEYS.adminPhone]: "Admin's phone number (for Text <admin>)",
 		[SETTING_KEYS.tagAliases]: "Other spellings of note tags (JSON)",
 		[SETTING_KEYS.bankVirtualCardStart]: "Virtual card line starts with",
@@ -113,6 +114,8 @@ function settingRows(): Insert<typeof t.settings>[] {
 		[SETTING_KEYS.rollCapDays, String(DEFAULT_ROLL_CAP_DAYS)],
 		// $100,000.00: Add it refuses anything at or above it and tells the person to ask the admin.
 		[SETTING_KEYS.sanityCap, "10000000"],
+		// The made-up household's tax place (MR-182); a real household has its own row, or gets the app's default place.
+		[SETTING_KEYS.salesTaxPlace, mockSettings.salesTaxPlace],
 		[SETTING_KEYS.adminPhone, mockSettings.adminPhone],
 		[SETTING_KEYS.tagAliases, JSON.stringify(mockSettings.tagAliases)],
 		[SETTING_KEYS.bankVirtualCardStart, bankLineWords.virtualCard.start],

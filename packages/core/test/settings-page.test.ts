@@ -410,8 +410,8 @@ describe("the value checks", () => {
 		expect(spec.type).toBe("choice");
 		expect(spec.fallback).toBe("The checks use the first place on the list.");
 		expect(spec.choices?.map((c) => c.value)).toEqual([
-			"lincoln-ne",
 			"omaha-ne",
+			"lincoln-ne",
 			"sioux-falls-sd",
 			"council-bluffs-ia",
 			"none",

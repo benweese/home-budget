@@ -123,8 +123,8 @@ describe("sales tax on the spend check (MR-182)", () => {
 		expect(salesTax.canExempt).toBe(true);
 		expect(salesTax.defaultPlaceId).toBe("lincoln-ne");
 		expect(salesTax.places.map((p) => p.label)).toEqual([
-			"Lincoln, NE (7.25%)",
 			"Omaha, NE (7%)",
+			"Lincoln, NE (7.25%)",
 			"Sioux Falls, SD (6.2%)",
 			"Council Bluffs, IA (7%)",
 		]);

@@ -22,7 +22,6 @@ describe("parseSpendQuestion: phrasings that are a plain spend check", () => {
 		["could we spend 40 dollars", { amountCents: 4000 }],
 		["may I spend $5", { amountCents: 500 }],
 		["should we buy a $60 jacket", { amountCents: 6000 }],
-		["can I buy 3 shirts for $20", { amountCents: 2000 }],
 		["hey bob, can I spend $30?", { amountCents: 3000 }],
 		["Bob can we afford $75", { amountCents: 7500 }],
 		["please can I spend $9.99", { amountCents: 999 }],
@@ -326,8 +325,26 @@ describe("parseSpendQuestion: near misses go to the model", () => {
 		expect(read("can we afford 40 items")).toBeUndefined();
 	});
 
-	it("a dollar amount and a bare count: the dollars are the amount", () => {
-		expect(call("can I buy 2 shirts for $30 at the mall")?.amountCents).toBe(3000);
+	// A count beside the dollars may mean the price is per item ("2 tickets at $40" is $80): never guessed, the model asks.
+	it.each([
+		"can I buy 2 shirts for $30 at the mall",
+		"can I buy 3 shirts for $20",
+		"can I buy 2 tickets at $40",
+		"can I buy two tickets at $40",
+		"can I spend $40 x 2",
+		"can I spend 2 x $40",
+		"can I spend $40 for 2",
+		"can I buy a pair of shoes for $40",
+		"can I spend $40 and 2 more",
+		"can I spend 40 dollars on 3 of them",
+	])("a dollar amount beside a count is not plain: %s", (question) => {
+		expect(read(question)).toBeUndefined();
+	});
+
+	it("a dollar amount with a space or a word is still the one amount", () => {
+		expect(call("can I spend $ 12.50")?.amountCents).toBe(1250);
+		expect(call("can I spend 40 dollars on groceries")?.amountCents).toBe(4000);
+		expect(call("can I spend $40 on Dec 5")?.amountCents).toBe(4000);
 	});
 });
 
