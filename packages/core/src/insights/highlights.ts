@@ -5,6 +5,7 @@
  * most, then the monthly average. With too little history it says so (MR-185) instead of guessing.
  */
 
+import { UNNAMED_STORE_KEY } from "./lines.ts";
 import type { Highlight, InsightsView } from "./types.ts";
 import {
 	compareText,
@@ -98,8 +99,13 @@ export function highlightsOf(input: {
 
 	if (spentThisMonth > 0) {
 		const store = view.topStores.thisMonth.at(0);
-		// "Where the most went" is only true when private purchases (which no sentence names) did not take more.
-		if (store !== undefined && store.cents >= view.topStores.privateThisCents) {
+		// "Where the most went" is only true when private purchases (which no sentence names) did not take more, and it is no
+		// place at all when the biggest "store" is the notes that have no words.
+		if (
+			store !== undefined &&
+			store.key !== UNNAMED_STORE_KEY &&
+			store.cents >= view.topStores.privateThisCents
+		) {
 			out.push(
 				topStore({
 					name: store.name,

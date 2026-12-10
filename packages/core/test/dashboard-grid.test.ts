@@ -509,6 +509,46 @@ describe("reading a stored layout (the migration)", () => {
 		expect(env?.y).toBeGreaterThanOrEqual(30);
 	});
 
+	it("gives an admin with a layout saved before Insights Highlights at the first free place, and the other four stay under Add a widget", () => {
+		// The cards and places of the dashboard as it was before the Insights widgets existed (what such a person saved).
+		const before: StoredEntry[] = [
+			{ id: "verdict", x: 0, y: 0 },
+			{ id: "job-health", x: 0, y: 5 },
+			{ id: "tiles", x: 0, y: 9 },
+			{ id: "savings", x: 0, y: 15 },
+			{ id: "owed-to-family", x: 1, y: 15 },
+			{ id: "add-charge", x: 2, y: 15 },
+			{ id: "chart", x: 0, y: 33 },
+			{ id: "envelopes", x: 0, y: 57 },
+		];
+		const old = layoutFrom(before);
+		// Nothing they had moved; Highlights is drawn under everything, full width.
+		expect(place(old, "verdict")).toEqual([0, 0, 3, 5]);
+		expect(place(old, "chart")).toEqual([0, 33, 3, 24]);
+		expect(place(old, "envelopes")).toEqual([0, 57, 3, 10]);
+		expect(place(old, "insights-highlights")).toEqual([0, 67, 3, 9]);
+		expect(old.find((w) => w.id === "insights-highlights")?.hidden).toBe(false);
+		for (const id of ["insights-month", "insights-envelopes", "insights-stores", "insights-trend"] as const) {
+			expect(old.find((w) => w.id === id)?.hidden).toBe(true);
+		}
+		// A gap too small for it (Savings hidden: one column wide) is not used; with the chart hidden everything under it rises
+		// (as it always does) and Highlights is drawn under the last card.
+		const noSavings = layoutFrom(
+			before.map((e) => (e.id === "savings" ? { id: e.id, hidden: true as const } : e)),
+		);
+		expect(place(noSavings, "insights-highlights")).toEqual([0, 67, 3, 9]);
+		const noChart = layoutFrom(
+			before.map((e) => (e.id === "chart" ? { id: e.id, hidden: true as const } : e)),
+		);
+		expect(place(noChart, "envelopes")).toEqual([0, 33, 3, 10]);
+		expect(place(noChart, "insights-highlights")).toEqual([0, 43, 3, 9]);
+		// A Member's layout never gets it, and the same saved list gives them none of the five.
+		const member = layoutFrom(before, "member");
+		expect(member.filter((w) => w.id.startsWith("insights-") && !w.hidden)).toEqual([]);
+		// Saving what the person sees (no edit) stores nothing new for the cards they have not added: the stored format is unchanged.
+		expect(isUsualLayout("admin", "wide", layoutFrom([]))).toBe(true);
+	});
+
 	it("takes an overlapping stored layout and makes it one this model could have made", () => {
 		const back = layoutFrom([
 			{ id: "verdict", x: 0, y: 0 },

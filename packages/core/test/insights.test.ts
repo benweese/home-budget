@@ -1071,7 +1071,7 @@ describe("the sentences", () => {
 		const v = view(e, "2026-12-10", { envelopes: [...ENVELOPES, hidden], historyStart: d("2026-11-01") });
 		const text = v.highlights.map((h) => h.text);
 		expect(text).toContain(
-			"A private envelope is up $200.00 (200%) on last month, mostly from one private purchase.",
+			"A private envelope is up $200.00 (200%) on last month, mostly from private purchases.",
 		);
 		expect(text).toContain("A private envelope took the most this month: $300.00, 100% of everything spent.");
 		expect(v.highlights.find((h) => h.kind === "envelope-up")?.facts).toMatchObject({
@@ -1268,5 +1268,79 @@ describe("the small edges", () => {
 			(h) => h.kind === "envelope-up",
 		)?.text;
 		expect(text).toBe("Groceries is up $120.00 (75%) on last month, mostly from Another Place.");
+	});
+});
+
+describe("review fixes: nothing about another person's envelope but its amount, and sentences that match their figures", () => {
+	const hiddenFund: Envelope = {
+		id: "private-1",
+		name: "Private",
+		tag: "private-1",
+		kind: "fund",
+		cadence: { kind: "custom", start: d("2026-11-01"), end: d("2027-12-31"), cents: 40_000 },
+		private: true,
+		createdBy: "morticia",
+		builtIn: false,
+	};
+	const ownFund: Envelope = { ...hiddenFund, id: "gift", name: "Gift fund", tag: "gift", createdBy: "gomez" };
+
+	it("does not say another person's private envelope is a fund (or weekly, or custom): only that it is one", () => {
+		const e = [
+			spend("2026-11-02", 2_000, "Graveside Grocer"),
+			spend("2026-12-02", 16_000, "Secret Admirer Boutique", "private-1"),
+		];
+		const v = view(e, "2026-12-10", { envelopes: [...ENVELOPES, hiddenFund], historyStart: d("2026-11-01") });
+		expect(v.byEnvelope.find((r) => r.id === "private-1")).toMatchObject({ hidden: true, kind: "none" });
+		expect(v.trend.find((r) => r.id === "private-1")).toMatchObject({ hidden: true, kind: "none" });
+	});
+
+	it("still says a fund the viewer made is a fund", () => {
+		const e = [spend("2026-12-02", 16_000, "Corner Bakery", "gift")];
+		const v = view(e, "2026-12-10", { envelopes: [...ENVELOPES, ownFund] });
+		expect(v.byEnvelope.at(0)).toMatchObject({ name: "Gift fund", hidden: false, kind: "fund" });
+	});
+
+	it("says 'mostly from private purchases' (they are pooled, so it can't say one) when a hidden store leads the rise", () => {
+		const e = [
+			spend("2026-11-03", 10_000, "Secret", "private-1"),
+			spend("2026-12-03", 15_000, "Secret", "private-1"),
+			spend("2026-12-04", 15_000, "Secret", "private-1"),
+		];
+		const v = view(e, "2026-12-10", { envelopes: [...ENVELOPES, hiddenFund], historyStart: d("2026-11-01") });
+		expect(v.highlights.find((h) => h.kind === "envelope-up")?.text).toBe(
+			"A private envelope is up $200.00 (200%) on last month, mostly from private purchases.",
+		);
+	});
+
+	it("does not say '0% more' for a change too small to round to a percent", () => {
+		const e = [
+			spend("2026-11-03", 10_000, "Graveside Grocer"),
+			spend("2026-12-03", 10_001, "Graveside Grocer"),
+		];
+		const v = view(e, "2026-12-10", { historyStart: d("2026-11-01") });
+		expect(v.compare.changePercent).toBe(0);
+		expect(v.highlights.find((h) => h.kind === "month-vs-last")?.text).toBe(
+			"You have spent $100.01 so far this month, about the same as on the same days last month ($100.00).",
+		);
+		const less = [
+			spend("2026-11-03", 10_001, "Graveside Grocer"),
+			spend("2026-12-03", 10_000, "Graveside Grocer"),
+		];
+		expect(
+			view(less, "2026-12-10", { historyStart: d("2026-11-01") }).highlights.find(
+				(h) => h.kind === "month-vs-last",
+			)?.text,
+		).toBe(
+			"You have spent $100.00 so far this month, about the same as on the same days last month ($100.01).",
+		);
+	});
+
+	it("does not call 'No name' the place where the most went", () => {
+		const e = [spend("2026-12-03", 9_000, ""), spend("2026-12-04", 1_000, "Graveside Grocer")];
+		const v = view(e, "2026-12-10", { historyStart: d("2026-11-01") });
+		expect(v.topStores.thisMonth.at(0)?.name).toBe("No name");
+		expect(kinds(v)).not.toContain("top-store");
+		const named = [spend("2026-12-03", 1_000, ""), spend("2026-12-04", 9_000, "Graveside Grocer")];
+		expect(kinds(view(named, "2026-12-10", { historyStart: d("2026-11-01") }))).toContain("top-store");
 	});
 });

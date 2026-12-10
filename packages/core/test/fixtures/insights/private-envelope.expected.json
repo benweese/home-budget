@@ -48,7 +48,7 @@
 			"id": "private-1",
 			"name": "Private",
 			"hidden": true,
-			"kind": "custom",
+			"kind": "none",
 			"thisCents": 16000,
 			"lastCents": 12000,
 			"lastFullCents": 12000,
@@ -140,7 +140,7 @@
 			"id": "private-1",
 			"name": "Private",
 			"hidden": true,
-			"kind": "custom",
+			"kind": "none",
 			"cents": [12000, 16000],
 			"totalCents": 28000
 		},
@@ -175,7 +175,7 @@
 		},
 		{
 			"kind": "envelope-up",
-			"text": "A private envelope is up $40.00 (33%) on last month, mostly from one private purchase.",
+			"text": "A private envelope is up $40.00 (33%) on last month, mostly from private purchases.",
 			"facts": {
 				"envelope": null,
 				"changeCents": 4000,

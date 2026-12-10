@@ -82,7 +82,10 @@ export function monthVsLast(input: {
 			? `${base}. Nothing was spent on the same days last month.`
 			: change === 0
 				? `${base}, the same as on the same days last month.`
-				: `${base}, ${String(Math.abs(changePercent ?? 0))}% ${change > 0 ? "more" : "less"} than the same days last month (${formatMoney(lastCents)}).`;
+				: changePercent === 0
+					? // Too small to be a whole percent: "0% more" would sound like no change at all.
+						`${base}, about the same as on the same days last month (${formatMoney(lastCents)}).`
+					: `${base}, ${String(Math.abs(changePercent ?? 0))}% ${change > 0 ? "more" : "less"} than the same days last month (${formatMoney(lastCents)}).`;
 	return {
 		kind: "month-vs-last",
 		text,
@@ -108,7 +111,7 @@ export function envelopeMove(input: {
 		input.storeName === null
 			? ""
 			: input.storeHidden
-				? ", mostly from one private purchase"
+				? ", mostly from private purchases"
 				: `, mostly from ${input.storeName}`;
 	return {
 		kind: direction === "up" ? "envelope-up" : "envelope-down",

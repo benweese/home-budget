@@ -44,7 +44,7 @@ Every widget has the same four states, and each is on `/gallery` (part `insights
 ## Private envelopes and purchases
 
 The totals are the same for both people; what is **named** is not. Another person's private envelope is a row called
-**Private** with its amount. A purchase in it, or one that someone else ticked Private, is counted but never named:
+**Private** with its amount, and nothing else about it (not even whether it is a fund). A purchase in it, or one that someone else ticked Private, is counted but never named:
 "Private purchases" in the store lists, and "Private purchases, names hidden: −$54.00" beside the top-stores lists. What the
 person made private themselves is named to them. The Worker does the hiding before anything is sent, so a Member cannot
 read another person's private name by asking for it.

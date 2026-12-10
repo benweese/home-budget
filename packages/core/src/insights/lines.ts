@@ -58,7 +58,8 @@ export interface SpendLines {
 }
 
 const PRIVATE_STORE_KEY = "\u0000private";
-const UNNAMED_STORE_KEY = "\u0000unnamed";
+/** The store of a note with no words in it. */
+export const UNNAMED_STORE_KEY = "\u0000unnamed";
 const UNNAMED_STORE_NAME = "No name";
 
 const kindWord = (envelope: Envelope): EnvelopeKindWord =>
@@ -67,7 +68,10 @@ const kindWord = (envelope: Envelope): EnvelopeKindWord =>
 /** The label of an envelope as the viewer may read it: a hidden one is "Private". */
 function labelOf(envelope: Envelope, viewerId: string): EnvelopeLabel {
 	const name = envelopeNameFor(envelope, viewerId);
-	return { name: name ?? PRIVATE_ENVELOPE_NAME, hidden: name === undefined, kind: kindWord(envelope) };
+	// Another person's private envelope shows its amount and nothing else: not even whether it is a fund.
+	return name === undefined
+		? { name: PRIVATE_ENVELOPE_NAME, hidden: true, kind: "none" }
+		: { name, hidden: false, kind: kindWord(envelope) };
 }
 
 const NO_ENVELOPE_LABEL: EnvelopeLabel = { name: NO_ENVELOPE_ROW_NAME, hidden: false, kind: "none" };

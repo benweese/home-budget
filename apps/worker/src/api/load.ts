@@ -5,7 +5,7 @@
  */
 
 import type { AccountRole, AliasRow, EnvelopeMove, IsoDate, MovementRow } from "@home-budget/core";
-import { and, asc, gte, isNull } from "drizzle-orm";
+import { and, asc, gte, inArray, isNull } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import {
@@ -63,8 +63,8 @@ export function groupBy<T>(rows: readonly T[], key: (row: T) => string): Map<str
 }
 
 /**
- * `entriesFrom` reads only the entries dated on or after that day (Insights reads a few months, never the whole history); every
- * other table is read whole. Left out, every entry is read.
+ * `entriesFrom` reads only the entries dated on or after that day, and only their parts (Insights reads a few months, never the
+ * whole history); every other table is read whole. Left out, every entry is read.
  */
 export async function loadHousehold(
 	db: Db,
@@ -110,7 +110,22 @@ export async function loadHousehold(
 				),
 			)
 			.orderBy(asc(t.entries.date), asc(t.entries.id)),
-		db.select().from(t.entryParts).orderBy(asc(t.entryParts.entryId), asc(t.entryParts.position)),
+		db
+			.select()
+			.from(t.entryParts)
+			// Only the parts of the entries read (a subquery, not a list of ids, which D1 caps at 100 variables).
+			.where(
+				options.entriesFrom === undefined
+					? undefined
+					: inArray(
+							t.entryParts.entryId,
+							db
+								.select({ id: t.entries.id })
+								.from(t.entries)
+								.where(and(isNull(t.entries.archivedAt), gte(t.entries.date, options.entriesFrom))),
+						),
+			)
+			.orderBy(asc(t.entryParts.entryId), asc(t.entryParts.position)),
 		db
 			.select()
 			.from(t.moneyMovements)
