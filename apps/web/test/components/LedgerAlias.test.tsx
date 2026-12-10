@@ -166,6 +166,14 @@ test("when another alias already reads the bank's words, there is no box and the
 	const line = panel.querySelector("[data-rename-blocked]");
 	expect(line?.textContent).toContain("The bank's name can't be saved as an alias.");
 	expect(line?.textContent).toContain("Corner Diner");
+	// Said politely: the line sits in a status that is on the page whether or not it has words.
+	expect(line?.closest("[role=status]")).not.toBeNull();
+});
+
+test("the status is on the page, empty, while an offer with a box is shown", () => {
+	const { panel } = editState("rename-add");
+	const empty = Array.from(panel.querySelectorAll("[role=status]")).filter((el) => el.textContent === "");
+	expect(empty.length).toBeGreaterThan(0);
 });
 
 test("a Member gets the list and never the offer", async () => {
@@ -209,6 +217,18 @@ test("on the page, the Add form's field lists the alias names for what is typed"
 test("on the page, the admin renames a bank line, ticks the box, saves: the line is saved and the alias is made, said in one line", async () => {
 	await page.viewport(1280, 900);
 	const { source } = await openPage();
+	// In the demo an alias already reads this note (so no offer is made, see the controller tests): free the note first.
+	const raven = (await source.aliasesSnapshot()).aliases.find((a) => a.merchant === "The Raven's Roost");
+	if (raven === undefined) throw new Error("no alias for the line");
+	await source.saveAlias({
+		requestId: "free-raven",
+		id: raven.id,
+		match: "Roost Diner",
+		merchant: raven.merchant,
+		...(raven.envelopeId === undefined ? {} : { envelopeId: raven.envelopeId }),
+		cardPayment: false,
+		notes: "",
+	});
 	await userEvent.click(page.getByRole("button", { name: /^Edit The Raven's Roost/ }));
 	const field = page.getByRole("combobox", { name: "What is it?" });
 	await expect.element(field).toHaveValue("The Raven's Roost");

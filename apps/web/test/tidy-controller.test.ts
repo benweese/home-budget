@@ -376,6 +376,32 @@ describe("applying", () => {
 		expect(changed).toHaveBeenCalledTimes(1);
 	});
 
+	it("writes the bank names back as the whole row, so a field the page doesn't know survives", async () => {
+		const { mock, group, keepId } = await cobwebs();
+		const written: object[] = [];
+		const { ctrl } = ready((s) => ({
+			...s,
+			proposeAliasCleanup: () => Promise.resolve(proposal([group])),
+			aliasesSnapshot: async () => {
+				const list = await mock.aliasesSnapshot();
+				return { ...list, aliases: list.aliases.map((a) => ({ ...a, varies: true })) };
+			},
+			previewAliasMerge: (b) => mock.previewAliasMerge(b),
+			mergeAliases: (b) => mock.mergeAliases(b),
+			saveAlias: (b) => {
+				written.push(b);
+				return mock.saveAlias(b);
+			},
+		}));
+		await ctrl.start();
+		ctrl.setTicked("g1", true);
+		await ctrl.check();
+		await ctrl.confirm();
+		expect(written).toHaveLength(1);
+		expect(written[0]).toMatchObject({ id: keepId, varies: true });
+		expect(JSON.stringify(written[0])).toContain("Spider Web Co 7");
+	});
+
 	it("a merge the server refuses at the write is a failed group with its reason, and nothing is reported as changed", async () => {
 		const { mock, group } = await cobwebs();
 		const { ctrl, changed } = ready((s) => ({

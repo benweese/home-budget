@@ -103,8 +103,13 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   alias per place, MR-200); if no alias has the name it reads "Make "Raven Roost Cafe" an alias" (one new alias: the old name as its
   Match, no envelope or owner, not applied to earlier entries). A hint under the box says what it will do. **It acts on Save, after the
   line is saved**, through the Aliases page's own save and check, and the same box says the result ("Made ... an alias." or "The alias
-  was not added. There's already an alias called ...", or "Couldn't reach the server, so the alias was not added."); the line stays
-  saved either way. When the bank's words are already another alias's, the line says why there is no box. A Member never sees it.
+  was not added. There's already an alias called ...", or "Couldn't reach the server, so the alias may not have been added: check the
+  Aliases page." when the connection drops during the write); the line stays saved either way. Just before it writes, the page reads
+  the Aliases table again and works the offer out afresh, so it never saves an old copy of the alias over a newer one (the route has
+  no stale guard; a change in the instant between that read and the write is still overwritten). When the Aliases changed in a way
+  that makes it a different offer, nothing is written and the notice says so. When the old name is already read by another alias or a
+  money movement (the line's note is then that alias's own name, not the bank's words), the line says why there is no box, in a polite
+  status: adding it to another alias would take that alias's lines. A Member never sees it.
   The old name used is the line's note as reconcile kept it (the shortened merchant, without #tags), never the bank's raw text,
   which the app does not store.
 - **Someone else's Private transaction** opens as "Private transaction", read-only, and says only they can undo it.

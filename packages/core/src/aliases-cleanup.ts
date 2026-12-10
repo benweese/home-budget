@@ -28,6 +28,7 @@ import {
 	aliasMerchantProblem,
 	aliasNameKey,
 	aliasRowsInUse,
+	aliasRowWrite,
 	type AliasFormInput,
 	type AliasRecord,
 	type AliasSaveRequest,
@@ -509,7 +510,16 @@ export function aliasCleanupSpellings(
 	const match = [target.match, ...added].join(` ${MATCH_SEPARATOR} `);
 	const checked = aliasFormCheck(snapshot, formOf(target, { match, merchant }));
 	if (!checked.ok) return { ok: false, reason: firstProblem(checked.errors, checked.first) };
-	return { ok: true, save: { request: checked.request, created: false, added } };
+	// The row as it is with its Match (and name) changed: every field it has is written back, as the rename offer does, so a field
+	// this code doesn't know (`varies`, or one added later) round-trips instead of being reset.
+	return {
+		ok: true,
+		save: {
+			request: aliasRowWrite(target, { match: checked.request.match, merchant: checked.request.merchant }),
+			created: false,
+			added,
+		},
+	};
 }
 
 /**

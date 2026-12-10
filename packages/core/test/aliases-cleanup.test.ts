@@ -562,6 +562,33 @@ describe("aliasCleanupPlan", () => {
 		).toBe(false);
 	});
 
+	it("writes the alias row back whole, with only its Match (and name) changed, like the rename offer", () => {
+		// A field this code has never heard of (`varies`, or one a later change adds) must come back as it was.
+		const row = {
+			...alias("id-7", "Wig Shop", "Wig Shop", {
+				envelopeId: "groceries",
+				owner: "gomez",
+				cardPayment: true,
+				notes: "Fridays",
+			}),
+			varies: true,
+			colour: "green",
+		};
+		const rows = table([row]);
+		const added = aliasCleanupSpellings(rows, { aliasId: "id-7", name: "Wig Shop", bankNames: ["WGSHP 12"] });
+		expect(added.ok && added.save?.request).toEqual({ ...row, match: "Wig Shop | WGSHP 12" });
+		const renamed = aliasCleanupSpellings(rows, { aliasId: "id-7", name: "Wigs Galore", bankNames: [] });
+		expect(renamed.ok && renamed.save?.request).toEqual({ ...row, merchant: "Wigs Galore" });
+		// A new alias is a fresh row: nothing to copy.
+		const made = aliasCleanupSpellings(rows, { name: "Corner Grocer", bankNames: ["CRNR GRCR 4"] });
+		expect(made.ok && made.save?.request).toEqual({
+			match: "CRNR GRCR 4",
+			merchant: "Corner Grocer",
+			cardPayment: false,
+			notes: "",
+		});
+	});
+
 	it("is checked against the Match's 400 characters", () => {
 		const long = alias(
 			"id-9",

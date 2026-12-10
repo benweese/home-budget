@@ -307,6 +307,24 @@ export interface AliasSaveRequest {
 	readonly notes: string;
 }
 
+/**
+ * The save request that changes an existing alias's Match (and, when asked, its name) and nothing else: the row as it is with
+ * those written over it. Every field the row has is written back (a copy, not a list of the fields this code knows), so one
+ * added to the table later round-trips instead of being reset by the save. `match` and `merchant` are the checked ones from
+ * {@link aliasFormCheck}'s request.
+ */
+export function aliasRowWrite(
+	row: AliasRecord,
+	changed: { readonly match: string; readonly merchant?: string },
+): AliasSaveRequest {
+	return {
+		...row,
+		match: changed.match,
+		merchant: changed.merchant ?? row.merchant,
+		cardPayment: row.cardPayment === true,
+	};
+}
+
 export type AliasFormCheck =
 	| { readonly ok: true; readonly request: AliasSaveRequest; readonly warnings: readonly string[] }
 	| {
@@ -414,10 +432,20 @@ export function aliasFormCheck(snapshot: AliasesSnapshot, input: AliasFormInput)
 	const errors: Partial<Record<AliasFormField, string>> = {};
 	const row = draftRecord(input);
 
+	// One of each: a spelling that reads the same as an earlier one (case, spacing and punctuation ignored) is dropped, so the
+	// saved Match never says "A | B | B".
+	const seenSpellings = new Set<string>();
 	const spellings = row.match
 		.split(MATCH_SEPARATOR)
 		.map((spelling) => spelling.trim())
-		.filter((spelling) => spelling !== "");
+		.filter((spelling) => spelling !== "")
+		.filter((spelling) => {
+			const key = matchWords(spelling).join(" ");
+			if (key === "") return true;
+			if (seenSpellings.has(key)) return false;
+			seenSpellings.add(key);
+			return true;
+		});
 	// Each spelling must be a real name by the same rule a single Match always was.
 	const spellingProblems: (NameProblem | undefined)[] =
 		spellings.length === 0 ? ["empty"] : spellings.map((spelling) => nameProblem(spelling, snapshot.words));

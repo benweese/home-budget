@@ -674,24 +674,48 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	/**
 	 * The ticked offer, written after the line was saved (one alias, through the same route as the Aliases page): what to say
 	 * about it. The line stays saved whatever happens here; a refusal or a lost connection is said in words.
+	 *
+	 * The Aliases table is read again first and the offer worked out afresh from it: the alias route has no stale guard (it writes
+	 * every field it is sent), so saving the offer made when the form opened could write an old copy of the row over a newer one.
+	 * Only an offer of the same kind on the same alias is written. A change between that read and the write can't be seen.
 	 */
-	const writeRenameOffer = async (offer: RenameOffer): Promise<string> => {
+	const writeRenameOffer = async (
+		offer: RenameOffer,
+		names: { readonly from: string; readonly to: string },
+	): Promise<string> => {
 		if (offer.kind !== "add-spelling" && offer.kind !== "new-alias") return "";
+		let fresh: RenameOffer;
 		try {
-			const result = await source.saveAlias({ ...offer.request, requestId: makeRequestId() });
+			const table = await source.aliasesSnapshot();
+			aliasTable.value = table;
+			fresh = aliasRenameOffer(table, names);
+		} catch {
+			// Nothing was sent, so nothing was added.
+			return "Couldn't reach the server, so the alias was not added. Check the Aliases page.";
+		}
+		if (fresh.kind === "blocked") return `The alias was not added. ${fresh.message}`;
+		if (
+			(fresh.kind !== "add-spelling" && fresh.kind !== "new-alias") ||
+			fresh.kind !== offer.kind ||
+			(fresh.kind === "add-spelling" && offer.kind === "add-spelling" && fresh.aliasId !== offer.aliasId)
+		) {
+			return "The Aliases changed while this was open, so the alias was not added. Check the Aliases page.";
+		}
+		try {
+			const result = await source.saveAlias({ ...fresh.request, requestId: makeRequestId() });
 			if (result.kind === "saved") {
 				// The table and the names changed: read them again for the next line.
 				void loadTable();
 				namesRead = false;
 				void loadNames();
-				return offer.kind === "add-spelling"
-					? `Added "${offer.spelling}" as another match for ${offer.merchant}.`
-					: `Made "${offer.merchant}" an alias.`;
+				return fresh.kind === "add-spelling"
+					? `Added "${fresh.spelling}" as another match for ${fresh.merchant}.`
+					: `Made "${fresh.merchant}" an alias.`;
 			}
 			const first = result.kind === "refused" ? result.errors[result.first] : result.message;
 			return `The alias was not added. ${first ?? "Check the Aliases page."}`;
 		} catch {
-			return "Couldn't reach the server, so the alias was not added.";
+			return "Couldn't reach the server, so the alias may not have been added: check the Aliases page.";
 		}
 	};
 
@@ -734,6 +758,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		}
 		// The offer as it stands now, if the box is ticked: written after the line, never before it.
 		const offer = renameChecked.value ? renameOffer.value : undefined;
+		const offerNames = form.renameFrom === undefined ? undefined : { from: form.renameFrom, to: eNote.value };
 		saving.value = true;
 		batch(() => {
 			eErrors.value = {};
@@ -748,7 +773,8 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 				editRefuse(result);
 				return;
 			}
-			const aliasSaid = offer === undefined ? "" : await writeRenameOffer(offer);
+			const aliasSaid =
+				offer === undefined || offerNames === undefined ? "" : await writeRenameOffer(offer, offerNames);
 			await saved(
 				id,
 				aliasSaid === "" ? result.plan.confirmation : `${result.plan.confirmation} ${aliasSaid}`,

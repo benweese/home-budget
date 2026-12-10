@@ -13,6 +13,7 @@ import {
 	aliasNameClash,
 	aliasNameKey,
 	aliasRowsInUse,
+	aliasRowWrite,
 	type AliasFormInput,
 	type AliasRecord,
 	type AliasSaveRequest,
@@ -107,7 +108,7 @@ export type RenameOffer =
 			readonly spelling: string;
 			readonly label: string;
 			readonly hint: string;
-			/** The alias as it will be saved (an edit of that row: only its Match changes). */
+			/** The alias as it will be saved: a copy of that row with only its Match changed. */
 			readonly request: AliasSaveRequest;
 	  }
 	/** No alias has the new name: make one, with the bank's name as its Match. */
@@ -124,7 +125,7 @@ export type RenameOffer =
 
 const NONE: RenameOffer = { kind: "none" };
 
-/** The row as the form holds it, for `aliasFormCheck`. */
+/** The row as the form holds it, for `aliasFormCheck` (a check only: the add-spelling offer saves the row itself, see below). */
 const inputOf = (row: AliasRecord, match: string): AliasFormInput => ({
 	id: row.id,
 	match,
@@ -159,14 +160,33 @@ export function aliasRenameOffer(
 	if ((problem !== undefined && problem !== "digits only") || from.length > ALIAS_MAX_MATCH) return NONE;
 
 	const target = aliasNameClash(snapshot.aliases, to);
+	// The line's note is what reconcile made of the bank's text: when an alias or a money movement already reads it, the note is
+	// that alias's merchant name, not bank words. Adding it to another alias (or making an alias of it) would take that
+	// alias's lines, or lose to the movement, so say so instead of offering.
+	const rows = aliasRowsInUse(snapshot);
+	const moved = [-1, 1]
+		.map((amount) => matchLine(from, amount, rows, snapshot.movements, snapshot.words))
+		.find((read) => read.kind === "movement");
+	if (moved?.kind === "movement") {
+		return {
+			kind: "blocked",
+			message: `"${from}" is already read as a money movement ("${moved.row.match}"), and a money movement wins over an alias, so it can't be added to one.`,
+		};
+	}
+	const read = matchLine(from, -1, rows, snapshot.movements, snapshot.words);
+	if (read.kind === "merchant" && read.alias !== undefined) {
+		const reads = snapshot.aliases.find(
+			(a) => a.match === read.alias?.match && a.merchant === read.alias.merchant,
+		);
+		if (read.tied === undefined && target !== undefined && reads?.id === target.id) return NONE;
+		const names = (read.tied ?? [read.alias]).map((row) => row.merchant);
+		const unique = names.filter((name, i) => names.indexOf(name) === i);
+		return {
+			kind: "blocked",
+			message: `"${from}" is already caught by ${unique.length === 1 ? "the alias" : "the aliases"} ${unique.join(" and ")}. Adding it to another alias would take ${unique.length === 1 ? "that alias's" : "their"} lines, so change that one instead.`,
+		};
+	}
 	if (target !== undefined) {
-		const read = matchLine(from, -1, aliasRowsInUse(snapshot), snapshot.movements, snapshot.words);
-		if (read.kind === "merchant" && read.tied === undefined && read.alias !== undefined) {
-			const reads = snapshot.aliases.find(
-				(a) => a.match === read.alias?.match && a.merchant === read.alias.merchant,
-			);
-			if (reads?.id === target.id) return NONE;
-		}
 		const checked = aliasFormCheck(snapshot, inputOf(target, `${target.match} ${MATCH_SEPARATOR} ${from}`));
 		if (!checked.ok) {
 			return { kind: "blocked", message: checked.errors.match ?? checked.errors.notes ?? "Can't add that." };
@@ -178,7 +198,9 @@ export function aliasRenameOffer(
 			spelling: from,
 			label: `Also add the bank's name as another match for ${target.merchant}`,
 			hint: `Adds "${from}" to its Match. Nothing else about it changes.`,
-			request: checked.request,
+			// The row as it is with only its Match changed: every field it has is written back, so one added to the table later
+			// round-trips instead of being reset by this save (the tidy-up's spellings write the same way).
+			request: aliasRowWrite(target, { match: checked.request.match }),
 		};
 	}
 

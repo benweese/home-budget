@@ -647,6 +647,22 @@ describe("a Match with several spellings (MR-200)", () => {
 		expect(check).toMatchObject({ ok: true, request: { match: "Cobweb | Cobweb Box 12" } });
 	});
 
+	it("keeps one of each spelling: the same words again (case, spacing, punctuation) are dropped", () => {
+		const check = aliasFormCheck(
+			snapshot(),
+			form({ match: "Cobweb | Cobweb Box 12 | COBWEB  | cobweb  BOX 12", merchant: "Cobweb Box" }),
+		);
+		expect(check).toMatchObject({ ok: true, request: { match: "Cobweb | Cobweb Box 12" } });
+		expect(
+			aliasFormCheck(snapshot(), form({ match: "Cobweb | Cobweb", merchant: "Cobweb Box" })),
+		).toMatchObject({ ok: true, request: { match: "Cobweb" } });
+	});
+
+	it("does not drop a spelling that has no words: it is still refused", () => {
+		const check = aliasFormCheck(snapshot(), form({ match: "Cobweb | !!!", merchant: "Cobweb Box" }));
+		expect(check.ok).toBe(false);
+	});
+
 	it("checks each spelling as a real Match", () => {
 		const check = aliasFormCheck(snapshot(), form({ match: "Cobweb | Card", merchant: "Cobweb Box" }));
 		expect(check.ok).toBe(false);
