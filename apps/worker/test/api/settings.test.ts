@@ -545,6 +545,8 @@ describe("the catalog matches what the app reads", () => {
 			[
 				SETTING_KEYS.sanityCap,
 				SETTING_KEYS.adminPhone,
+				SETTING_KEYS.discordUserAdmin,
+				SETTING_KEYS.discordUserMember,
 				SETTING_KEYS.familyLenderName,
 				SETTING_KEYS.tagAliases,
 				...Object.values(JOB_SETTING_KEYS),

@@ -116,6 +116,9 @@ export const SETTING_KEYS = {
 	reconcileMode: "reconcile_mode",
 	sanityCap: "add_sanity_cap",
 	adminPhone: "admin_phone",
+	/** The Discord user ids of the admin and the member (`discord/people.ts`). */
+	discordUserAdmin: "discord_user_admin",
+	discordUserMember: "discord_user_member",
 	tagAliases: "tag_aliases",
 	rollCapDays: "roll_cap_days",
 	bankVirtualCardStart: "bank_virtual_card_start",

@@ -31,6 +31,7 @@ import {
 	type UndoResult,
 } from "@home-budget/core/wire";
 import { eq, sql } from "drizzle-orm";
+import type { z } from "zod";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { Db } from "../../db/index.ts";
@@ -56,6 +57,9 @@ import {
 	replayOf,
 	usedByOtherRoute,
 } from "../writes.ts";
+
+/** The body of Add it or Add a charge, as the route validated it. */
+export type EntryRequest = z.output<typeof entryRequestSchema>;
 
 /** Everything a snapshot needs, read fresh. */
 export async function readInput(
@@ -112,6 +116,121 @@ export const smallBody = bodyLimit({
 	onError: (c) => c.json(errorBody("payload_too_large", "That request is too large."), 413),
 });
 
+/**
+ * Add it and Add a charge as ONE function, so the route and Bob's confirm run the same code: the same checks on fresh rows, the same
+ * audit line, the same idempotency on the request id (a repeat gets the first answer; the same id used by another route is a 409).
+ */
+export async function addEntryFor(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	body: EntryRequest,
+): Promise<PartnerAddAnswer | PartnerAddResult> {
+	const id = entryIdFor(body.requestId);
+	const first = await replayOf(db, "entries", id, viewer, partnerAddResultSchema);
+	if (first !== undefined) return withEntryId(first, id);
+	if (await usedByOtherRoute(db, "envelope_moves", moveIdFor(body.requestId))) throw USED;
+
+	const input = await readInput(db, clock, viewer);
+	const { requestId, ...request } = body;
+	const result: PartnerAddResult = safely(() =>
+		request.kind === "charge"
+			? dashboardAddCharge(dashboardSnapshotOf(input), spendOf(request), clock.now)
+			: partnerAdd(
+					partnerSnapshotOf(input),
+					{ ...spendOf(request), ...(request.pull === undefined ? {} : { pull: request.pull }) },
+					clock.now,
+				),
+	);
+	if (result.kind !== "write") return result;
+	const problems = planProblems(input.household, result.plan);
+	if (problems.length > 0) return { kind: "problem" as const, problems };
+	try {
+		await persistAdd(db, { requestId, viewer, clock, plan: result.plan, answer: result });
+	} catch (error) {
+		// The same request id arriving twice at once: the second insert is refused, and it gets the first's answer.
+		const raced = await replayOf(db, "entries", id, viewer, partnerAddResultSchema);
+		if (raced !== undefined) return withEntryId(raced, id);
+		throw error;
+	}
+	// A charge may use an envelope up: it closes by itself now, not on the next change made on the Envelopes page.
+	await closeUsedUpEnvelopes(db, clock);
+	return withEntryId(result, id);
+}
+
+/**
+ * Undo after Add it: archives the entry (and the move a pull made) while it is unlocked and untouched, for the person who added it
+ * or the admin. A refusal is data in words, and writes nothing. Idempotent on the request id. The route and Bob's confirm both run it.
+ */
+export async function undoEntryFor(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	id: string,
+	requestId: string,
+): Promise<UndoResult> {
+	const first = await replayByRequest(db, id, requestId, viewer, undoResultSchema);
+	if (first !== undefined) return first;
+	const refuse = (
+		reason: Extract<UndoResult, { kind: "refused" }>["reason"],
+		message: string,
+	): UndoResult => ({
+		kind: "refused",
+		reason,
+		message,
+	});
+	const row = await db.select().from(t.entries).where(eq(t.entries.id, id)).get();
+	// Someone else's Private transaction reads as "not yours" to everyone, the admin too (only they can take it back).
+	if (row !== undefined && row.privateBy !== null && row.privateBy !== viewer.id) {
+		const stranger = notYours();
+		return refuse(stranger.reason, stranger.message);
+	}
+	const verdict = canUndo(
+		row === undefined
+			? undefined
+			: {
+					id: row.id,
+					source: row.source,
+					status: row.status,
+					confirmed: row.confirmed,
+					createdBy: row.createdBy,
+					createdAt: row.createdAt,
+					updatedAt: row.updatedAt,
+					archived: row.archivedAt !== null,
+					changedSince: await changedSinceAdd(db, id),
+				},
+		viewer,
+	);
+	if (!verdict.ok || row === undefined) {
+		const reason = verdict.ok ? "not-found" : verdict.reason;
+		return refuse(reason, verdict.ok ? "That entry isn't there. Reload the page." : verdict.message);
+	}
+	const moveId = await pullMoveOf(db, id);
+	const movedBack = moveId !== undefined;
+	const answer: UndoResult = {
+		kind: "undone",
+		entryId: id,
+		movedBack,
+		message: movedBack
+			? "Undone. The entry and the move between envelopes are archived, not deleted."
+			: "Undone. The entry is archived, not deleted.",
+	};
+	const done = await persistUndo(db, {
+		entryId: id,
+		updatedAt: row.updatedAt,
+		requestId,
+		viewer,
+		clock,
+		moveId,
+		answer,
+	});
+	if (done) return answer;
+	// Lost a race: the same request arriving twice at once gets the first answer; anything else changed first.
+	const raced = await replayByRequest(db, id, requestId, viewer, undoResultSchema);
+	if (raced !== undefined) return raced;
+	return refuse("changed", "This one changed while you were undoing it. Reload the page.");
+}
+
 export const pageRoutes = new Hono<AppEnv>()
 	.get("/snapshot/partner", validate("query", emptyQuery), async (c) => {
 		const input = await readInput(c.get("db"), c.get("clock"), c.get("viewer"), { withAdded: true });
@@ -157,40 +276,7 @@ export const pageRoutes = new Hono<AppEnv>()
 	// Add it (`kind: "add"`) and Add a charge (`kind: "charge"`). Idempotent on `requestId`: the repeat gets the
 	// first answer and writes nothing. The owner and `created_by` are never read from the body (the schema is strict).
 	.post("/entries", smallBody, validate("json", entryRequestSchema), async (c) => {
-		const body = c.req.valid("json");
-		const db = c.get("db");
-		const viewer = c.get("viewer");
-		const clock = c.get("clock");
-		const id = entryIdFor(body.requestId);
-		const first = await replayOf(db, "entries", id, viewer, partnerAddResultSchema);
-		if (first !== undefined) return c.json(withEntryId(first, id));
-		if (await usedByOtherRoute(db, "envelope_moves", moveIdFor(body.requestId))) throw USED;
-
-		const input = await readInput(db, clock, viewer);
-		const { requestId, ...request } = body;
-		const result: PartnerAddResult = safely(() =>
-			request.kind === "charge"
-				? dashboardAddCharge(dashboardSnapshotOf(input), spendOf(request), clock.now)
-				: partnerAdd(
-						partnerSnapshotOf(input),
-						{ ...spendOf(request), ...(request.pull === undefined ? {} : { pull: request.pull }) },
-						clock.now,
-					),
-		);
-		if (result.kind !== "write") return c.json(result);
-		const problems = planProblems(input.household, result.plan);
-		if (problems.length > 0) return c.json({ kind: "problem" as const, problems });
-		try {
-			await persistAdd(db, { requestId, viewer, clock, plan: result.plan, answer: result });
-		} catch (error) {
-			// The same request id arriving twice at once: the second insert is refused, and it gets the first's answer.
-			const raced = await replayOf(db, "entries", id, viewer, partnerAddResultSchema);
-			if (raced !== undefined) return c.json(withEntryId(raced, id));
-			throw error;
-		}
-		// A charge may use an envelope up: it closes by itself now, not on the next change made on the Envelopes page.
-		await closeUsedUpEnvelopes(db, clock);
-		return c.json(withEntryId(result, id));
+		return c.json(await addEntryFor(c.get("db"), c.get("clock"), c.get("viewer"), c.req.valid("json")));
 	})
 
 	// Needs a note: only the note changes. The note core builds is re-made from the real (unmasked) row so another
@@ -244,71 +330,7 @@ export const pageRoutes = new Hono<AppEnv>()
 		async (c) => {
 			const { id } = c.req.valid("param");
 			const { requestId } = c.req.valid("json");
-			const db = c.get("db");
-			const viewer = c.get("viewer");
-			const clock = c.get("clock");
-			const first = await replayByRequest(db, id, requestId, viewer, undoResultSchema);
-			if (first !== undefined) return c.json(first);
-			const refuse = (
-				reason: Extract<UndoResult, { kind: "refused" }>["reason"],
-				message: string,
-			): UndoResult => ({
-				kind: "refused",
-				reason,
-				message,
-			});
-			const row = await db.select().from(t.entries).where(eq(t.entries.id, id)).get();
-			// Someone else's Private transaction reads as "not yours" to everyone, the admin too (only they can take it back).
-			if (row !== undefined && row.privateBy !== null && row.privateBy !== viewer.id) {
-				const stranger = notYours();
-				return c.json(refuse(stranger.reason, stranger.message));
-			}
-			const verdict = canUndo(
-				row === undefined
-					? undefined
-					: {
-							id: row.id,
-							source: row.source,
-							status: row.status,
-							confirmed: row.confirmed,
-							createdBy: row.createdBy,
-							createdAt: row.createdAt,
-							updatedAt: row.updatedAt,
-							archived: row.archivedAt !== null,
-							changedSince: await changedSinceAdd(db, id),
-						},
-				viewer,
-			);
-			if (!verdict.ok || row === undefined) {
-				const reason = verdict.ok ? "not-found" : verdict.reason;
-				return c.json(
-					refuse(reason, verdict.ok ? "That entry isn't there. Reload the page." : verdict.message),
-				);
-			}
-			const moveId = await pullMoveOf(db, id);
-			const movedBack = moveId !== undefined;
-			const answer: UndoResult = {
-				kind: "undone",
-				entryId: id,
-				movedBack,
-				message: movedBack
-					? "Undone. The entry and the move between envelopes are archived, not deleted."
-					: "Undone. The entry is archived, not deleted.",
-			};
-			const done = await persistUndo(db, {
-				entryId: id,
-				updatedAt: row.updatedAt,
-				requestId,
-				viewer,
-				clock,
-				moveId,
-				answer,
-			});
-			if (done) return c.json(answer);
-			// Lost a race: the same request arriving twice at once gets the first answer; anything else changed first.
-			const raced = await replayByRequest(db, id, requestId, viewer, undoResultSchema);
-			if (raced !== undefined) return c.json(raced);
-			return c.json(refuse("changed", "This one changed while you were undoing it. Reload the page."));
+			return c.json(await undoEntryFor(c.get("db"), c.get("clock"), c.get("viewer"), id, requestId));
 		},
 	)
 

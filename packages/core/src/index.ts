@@ -1104,6 +1104,7 @@ export {
 	settingInputText,
 	settingOffCheck,
 	MAX_SETTING_TEXT,
+	DISCORD_USER_ID,
 	settingRecordOf,
 	settingRemoveCheck,
 	settingSpec,

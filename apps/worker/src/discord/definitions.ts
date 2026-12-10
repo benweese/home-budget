@@ -70,7 +70,7 @@ export const COMMAND_ENTRIES: readonly CommandEntry[] = [
 				},
 			],
 		},
-		help: "/bob question: ask Bob anything about the budget, in plain words. He only reads the numbers; he never changes anything.",
+		help: "/bob question: ask Bob anything about the budget, in plain words. He can also suggest a charge or a savings plan (nothing is saved until you press Confirm).",
 	},
 	{
 		definition: {

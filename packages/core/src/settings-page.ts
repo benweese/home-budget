@@ -50,6 +50,7 @@ export type SettingType =
 	| "person"
 	| "text"
 	| "phone"
+	| "discord-user"
 	| "hour"
 	| "hours"
 	| "words"
@@ -129,6 +130,9 @@ const spec = (
 	featured: false,
 	...s,
 });
+
+/** A Discord user id (a "snowflake"): 17 to 20 digits. */
+export const DISCORD_USER_ID = /^\d{17,20}$/;
 
 const WORDS_HINT = "Separate words with commas. Capital letters don't matter.";
 
@@ -253,6 +257,28 @@ export const SETTING_SPECS: readonly SettingSpec[] = [
 		fieldLabel: "New phone number",
 		fieldHint: "7 to 15 digits, with an optional + at the start. Spaces, dashes and brackets are fine.",
 		fallback: "Partner's page has no Text link.",
+	}),
+	spec({
+		key: "discord_user_admin",
+		label: "Admin's Discord user id",
+		group: "people",
+		type: "discord-user",
+		required: false,
+		help: "Who the admin is in Discord, so a button they press there (Confirm on a charge or a savings plan Bob suggested) is saved as them, with the same checks as in the app. It is not a secret: an id alone can't sign in or read anything.",
+		fieldLabel: "Discord user id",
+		fieldHint: "17 to 20 digits. Discord: Developer Mode on, then right-click the person and Copy User ID.",
+		fallback: "The admin can't confirm a suggestion from Discord.",
+	}),
+	spec({
+		key: "discord_user_member",
+		label: "Member's Discord user id",
+		group: "people",
+		type: "discord-user",
+		required: false,
+		help: "Who the member is in Discord, so a button they press there (Confirm on a charge or a savings plan Bob suggested) is saved as them, with the same checks as in the app. It is not a secret: an id alone can't sign in or read anything.",
+		fieldLabel: "Discord user id",
+		fieldHint: "17 to 20 digits. Discord: Developer Mode on, then right-click the person and Copy User ID.",
+		fallback: "The member can't confirm a suggestion from Discord.",
 	}),
 	spec({
 		key: "virtual_card_owner",
@@ -581,6 +607,7 @@ export function settingValueText(
 		case "text":
 		case "timezone":
 		case "phone":
+		case "discord-user":
 			return stored;
 	}
 }
@@ -931,6 +958,14 @@ export function settingValueCheck(
 				return bad("That isn't a phone number: use 7 to 15 digits, with an optional + at the start.");
 			}
 			return good(number);
+		}
+		case "discord-user": {
+			if (!DISCORD_USER_ID.test(typed)) {
+				return bad(
+					"A Discord user id is 17 to 20 digits. In Discord, turn on Developer Mode, then right-click the person and Copy User ID.",
+				);
+			}
+			return good(typed);
 		}
 		case "timezone": {
 			if (!/^[A-Za-z]/.test(typed) || !typed.split("/").every((part) => /^[A-Za-z0-9_+-]+$/.test(part))) {

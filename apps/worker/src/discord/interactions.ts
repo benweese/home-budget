@@ -15,7 +15,9 @@
 import { z } from "zod";
 import type { Bindings } from "../api/env.ts";
 import { findHandler, type CommandInput } from "./commands.ts";
-import { FAILED_TEXT, askBobForDiscord, fitToDiscord } from "./ask-bob.ts";
+import { FAILED_TEXT, askBobForDiscordMessage, fitToDiscord } from "./ask-bob.ts";
+import { respondToButton } from "./buttons.ts";
+import type { DiscordMessage } from "./message.ts";
 import { isSnowflake, postFollowUp } from "./follow-up.ts";
 
 const optionValue = z.union([z.string(), z.number(), z.boolean()]);
@@ -25,9 +27,13 @@ export const interactionSchema = z.object({
 	type: z.number().int(),
 	token: z.string().optional(),
 	guild_id: z.string().nullish(),
+	/** Who pressed or typed: a server member's `user.id` (or `user.id` alone in a direct message). */
+	member: z.object({ user: z.object({ id: z.string() }).optional() }).optional(),
+	user: z.object({ id: z.string() }).optional(),
 	data: z
 		.object({
 			name: z.string().optional(),
+			custom_id: z.string().optional(),
 			options: z.array(z.object({ name: z.string(), value: optionValue.optional() })).optional(),
 		})
 		.optional(),
@@ -38,9 +44,11 @@ export type Interaction = z.infer<typeof interactionSchema>;
 /** Discord's interaction types and reply types (the numbers). */
 const PING = 1;
 const APPLICATION_COMMAND = 2;
+const MESSAGE_COMPONENT = 3;
 const PONG = 1;
 const MESSAGE = 4;
 const DEFERRED_MESSAGE = 5;
+const UPDATE_MESSAGE = 7;
 /** The message flag that shows a reply only to the person who asked. */
 const EPHEMERAL = 64;
 
@@ -48,6 +56,7 @@ export interface InteractionResponse {
 	readonly type: number;
 	readonly data?: {
 		readonly content?: string;
+		readonly components?: readonly unknown[];
 		readonly flags?: number;
 		readonly allowed_mentions: { readonly parse: readonly never[] };
 	};
@@ -75,14 +84,18 @@ export const NOT_A_COMMAND = "I only answer slash commands. Try /help.";
  * Does the slow work and posts what it says into the "thinking…" message. Whatever goes wrong (Bob's work rejects, or throws
  * before it returns a promise), the message is replaced with the plain apology instead of being left "thinking…". Never rejects.
  */
-async function answerLater(work: () => Promise<string>, appId: string, token: string): Promise<void> {
-	let text: string;
+async function answerLater(
+	work: () => Promise<string | DiscordMessage>,
+	appId: string,
+	token: string,
+): Promise<void> {
+	let message: string | DiscordMessage;
 	try {
-		text = await work();
+		message = await work();
 	} catch {
-		text = FAILED_TEXT;
+		message = FAILED_TEXT;
 	}
-	await postFollowUp(appId, token, text);
+	await postFollowUp(appId, token, message);
 }
 
 /**
@@ -94,13 +107,31 @@ export async function respondToInteraction(
 	interaction: Interaction,
 	now: Date,
 	defer: (work: Promise<void>) => void,
-	ask: (env: Bindings, question: string, now: Date) => Promise<string> = askBobForDiscord,
+	ask: (
+		env: Bindings,
+		question: string,
+		now: Date,
+		userId: string | undefined,
+	) => Promise<string | DiscordMessage> = askBobForDiscordMessage,
 ): Promise<InteractionResponse> {
 	if (interaction.type === PING) return { type: PONG };
-	if (interaction.type !== APPLICATION_COMMAND) return message(NOT_A_COMMAND, true);
+	if (interaction.type !== APPLICATION_COMMAND && interaction.type !== MESSAGE_COMPONENT) {
+		return message(NOT_A_COMMAND, true);
+	}
 
 	const guild = env.DISCORD_GUILD_ID?.trim();
 	if (!isSnowflake(guild) || interaction.guild_id !== guild) return message(WRONG_SERVER, true);
+	const userId = interaction.member?.user?.id ?? interaction.user?.id;
+
+	// A button under something Bob proposed: confirm or cancel it as the person the pressing user is (`buttons.ts`).
+	if (interaction.type === MESSAGE_COMPONENT) {
+		const reply = await respondToButton(env, interaction.data?.custom_id, userId, now);
+		if (reply.kind === "private") return message(reply.text, true);
+		return {
+			type: UPDATE_MESSAGE,
+			data: { content: reply.text, components: reply.components, allowed_mentions: NO_MENTIONS },
+		};
+	}
 
 	const name = interaction.data?.name;
 	const handler = name === undefined ? undefined : findHandler(name);
@@ -111,7 +142,7 @@ export async function respondToInteraction(
 			option.value === undefined ? [] : [[option.name, option.value] as const],
 		),
 	);
-	const reply = await handler({ env, now, options, ask: (question) => ask(env, question, now) });
+	const reply = await handler({ env, now, options, ask: (question) => ask(env, question, now, userId) });
 	if (reply.kind === "say") return message(reply.text, reply.ephemeral);
 
 	// A slow answer needs the app id and the interaction's token to be posted afterward; without them, say so now.

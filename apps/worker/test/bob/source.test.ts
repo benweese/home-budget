@@ -15,9 +15,11 @@ describe("Bob's source", () => {
 	test("reads Bob's files", () => {
 		expect(bobFiles.map(([file]) => named(file)).sort()).toEqual([
 			"api/routes/bob.ts",
+			"bob/act.ts",
 			"bob/ai.ts",
 			"bob/ask.ts",
 			"bob/neurons.ts",
+			"bob/proposals.ts",
 			"bob/usage.ts",
 		]);
 	});

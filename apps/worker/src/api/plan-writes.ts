@@ -194,6 +194,8 @@ export async function applyPlanProposal(
 	viewer: Viewer,
 	proposal: PlanProposal,
 	requestId: string,
+	/** Where the confirm came from when it was not the page ("bob-app", "bob-discord"): the audit line says so. */
+	via?: string,
 ): Promise<PlanWriteResult> {
 	const hash = await sha256(JSON.stringify(proposal));
 	const first = await replayOf(db, requestId, viewer, hash);
@@ -250,6 +252,7 @@ export async function applyPlanProposal(
 			kind: proposal.kind,
 			plan: checked.planId,
 			changed,
+			...(via === undefined ? {} : { via }),
 			requestId,
 			request: hash,
 			answer: logged,

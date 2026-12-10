@@ -9,7 +9,14 @@
  * app"'s; this adapter is the only thing here that knows its shape.
  */
 
-import type { Bindings } from "../api/env.ts";
+import { clockAt } from "../api/clock.ts";
+import type { BobAsker } from "@home-budget/core";
+import type { Bindings, Clock } from "../api/env.ts";
+import { createDb, settingColumns, settings, type Db } from "../db/index.ts";
+import { SETTING_KEYS } from "../db/settings.ts";
+import { eq } from "drizzle-orm";
+import { discordPerson } from "./people.ts";
+import { proposalButtons, proposalText, type DiscordMessage } from "./message.ts";
 import { askBob } from "../bob/ask.ts";
 
 /** Discord refuses a message over 2000 characters. */
@@ -17,6 +24,22 @@ export const MAX_REPLY_CHARS = 2000;
 
 /** Who Discord questions are asked as. Never an admin, never a real person. */
 export const HOUSEHOLD_ASKER = { id: "discord-household", name: "Household", role: "member" } as const;
+
+/** The household's day for `now` (the same clock every request uses). */
+async function clockForDiscord(db: Db, now: Date): Promise<Clock> {
+	const rows = await db.select(settingColumns).from(settings).where(eq(settings.key, SETTING_KEYS.timeZone));
+	return clockAt(now, false, rows);
+}
+
+/** The person a Discord user is, or none (also none when the lookup itself fails: then nothing can be proposed, but questions still work). */
+async function personOf(env: Bindings, now: Date, userId: string | undefined): Promise<BobAsker | undefined> {
+	try {
+		const db = createDb(env.DB);
+		return await discordPerson(db, await clockForDiscord(db, now), userId);
+	} catch {
+		return undefined;
+	}
+}
 
 /** What is said when Bob can't be reached or answers with nothing. */
 export const FAILED_TEXT = "Bob couldn't answer just now. Try again in a bit.";
@@ -46,7 +69,7 @@ export function inWords(resetsAt: string, now: Date): string | undefined {
 
 type Answer = Awaited<ReturnType<typeof askBob>>;
 
-function textFor(answer: Answer, now: Date): string {
+function textFor(answer: Exclude<Answer, { kind: "proposal" }>, now: Date): string {
 	switch (answer.kind) {
 		case "answer":
 		case "refused":
@@ -59,7 +82,44 @@ function textFor(answer: Answer, now: Date): string {
 	}
 }
 
-/** Bob's answer to `question`, as the message to post (at most 2000 characters). */
+/**
+ * Bob's answer to `question`, as the message to post: its text (at most 2000 characters) and, when Bob proposed something, a
+ * Confirm button and a Cancel button (or a button per choice). `userId` is the Discord user asking: it is mapped to a person
+ * (`people.ts`) so a request that writes can be proposed for them; with none, nothing can be proposed.
+ */
+export async function askBobForDiscordMessage(
+	env: Bindings,
+	question: string,
+	now: Date,
+	userId: string | undefined,
+	ask: typeof askBob = askBob,
+): Promise<DiscordMessage> {
+	try {
+		const person = await personOf(env, now, userId);
+		const answer = await ask(
+			env,
+			{
+				asker: HOUSEHOLD_ASKER,
+				question,
+				channel: "discord",
+				...(person === undefined ? {} : { proposeAs: person }),
+			},
+			now,
+		);
+		if (answer.kind === "proposal") {
+			return {
+				content: fitToDiscord(proposalText(answer.text, answer.choices)),
+				components: proposalButtons(answer.choices),
+			};
+		}
+		const text = textFor(answer, now).trim();
+		return { content: fitToDiscord(text === "" ? FAILED_TEXT : text) };
+	} catch {
+		return { content: FAILED_TEXT };
+	}
+}
+
+/** Bob's answer to `question` as plain text only (a proposal has no buttons here: it is turned into its words). */
 export async function askBobForDiscord(
 	env: Bindings,
 	question: string,
@@ -68,7 +128,7 @@ export async function askBobForDiscord(
 ): Promise<string> {
 	try {
 		const answer = await ask(env, { asker: HOUSEHOLD_ASKER, question, channel: "discord" }, now);
-		const text = textFor(answer, now).trim();
+		const text = (answer.kind === "proposal" ? answer.text : textFor(answer, now)).trim();
 		return fitToDiscord(text === "" ? FAILED_TEXT : text);
 	} catch {
 		return FAILED_TEXT;

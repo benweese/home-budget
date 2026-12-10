@@ -141,6 +141,6 @@ describe("the migrations", () => {
 			"envelope_weekly_amounts_weekly_only",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(18);
+		expect(history).toHaveLength(19);
 	});
 });

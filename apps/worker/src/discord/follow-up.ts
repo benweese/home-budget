@@ -10,6 +10,7 @@
 import type { Fetch } from "../simplefin/client.ts";
 import { fitToDiscord } from "./ask-bob.ts";
 import { SNOWFLAKE } from "./definitions.ts";
+import type { DiscordMessage } from "./message.ts";
 
 export const FOLLOW_UP_TIMEOUT_MS = 5000;
 
@@ -41,13 +42,20 @@ export const isSnowflake = (value: string | undefined): value is string =>
 export async function postFollowUp(
 	appId: string,
 	interactionToken: string,
-	text: string,
+	message: string | DiscordMessage,
 	send: Fetch = (input, init) => fetch(input, init),
 	pause: Pause = sleep,
 ): Promise<boolean> {
 	if (!SNOWFLAKE.test(appId) || !TOKEN.test(interactionToken)) return false;
 	const url = `https://discord.com/api/v10/webhooks/${appId}/${interactionToken}/messages/@original`;
-	const body = JSON.stringify({ content: fitToDiscord(text), allowed_mentions: { parse: [] } });
+	const { content, components } =
+		typeof message === "string" ? { content: message, components: undefined } : message;
+	// Buttons are sent only when Bob's own answer has them.
+	const body = JSON.stringify({
+		content: fitToDiscord(content),
+		...(components === undefined ? {} : { components }),
+		allowed_mentions: { parse: [] },
+	});
 	const signal = AbortSignal.timeout(FOLLOW_UP_TIMEOUT_MS);
 	const patch = () =>
 		send(url, {

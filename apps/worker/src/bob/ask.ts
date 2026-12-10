@@ -51,14 +51,17 @@ import { settingsOn } from "../api/views.ts";
 import { createDb, settingColumns, settings, type Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import { SETTING_KEYS } from "../db/settings.ts";
+import { actContext, pickAct, proposeFromPatterns, worthPicking, type ActContext } from "./act.ts";
 import { modelFrom } from "./ai.ts";
 import {
 	askerLimitReached,
 	capReached,
 	dailyNeuronCap,
+	neuronsForTokens,
 	neuronsOfRun,
 	PER_ASKER_DAILY_LIMIT,
 	QUESTION_RESERVE_NEURONS,
+	WORST_CASE_CALL_NEURONS,
 } from "./neurons.ts";
 import { nextUtcMidnight, reserveAsk, settleAsk, usageOn, type AskPlace } from "./usage.ts";
 
@@ -177,6 +180,24 @@ export function nextDayStart(now: Date, timeZone: string): Date {
 	return instantInZone(addDays(dateInZone(now, timeZone), 1), 0, 0, timeZone);
 }
 
+/** What the model-pick call cost: its own count, its tokens, or (it failed, or said nothing) the worst case. */
+function neuronsOfPick(pick: Awaited<ReturnType<typeof pickAct>>): number {
+	const { reply } = pick;
+	if (reply?.neurons !== undefined && Number.isFinite(reply.neurons) && reply.neurons >= 0) {
+		return Math.ceil(reply.neurons);
+	}
+	if (reply?.usage !== undefined) return neuronsForTokens(reply.usage.inputTokens, reply.usage.outputTokens);
+	return pick.calls === 0 ? 0 : WORST_CASE_CALL_NEURONS;
+}
+
+/** Who a request that writes is for: the app's person; in Discord, the person the Discord user maps to (if any). */
+function actingFor(db: Db, clock: Clock, input: BobAskInput, asker: BobAsker): ActContext {
+	if (input.channel === "app")
+		return actContext(db, clock, "app", asker, asker.id === GUEST_ID ? undefined : asker);
+	// Discord reads the shared household view (the guest: a Member, no private envelopes) and writes as the mapped person.
+	return actContext(db, clock, "discord", asker, input.proposeAs === undefined ? undefined : input.proposeAs);
+}
+
 async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps): Promise<BobAnswer> {
 	const question = squash(input.question);
 	if (question === "") return { kind: "refused", text: BOB_EMPTY_QUESTION_WORDS };
@@ -195,6 +216,12 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 		const snapshots = await chipSnapshots(loader, bobToolSpec(chip.call.tool).need);
 		return answerChip(chip.id, snapshots, now, asker);
 	}
+
+	// A request that writes ("add a charge of ...", "I want to buy ..."): read by patterns, no model, no neurons. The answer is a
+	// proposal to confirm, or words about what is missing; nothing is saved here (`act.ts`).
+	const acting = actingFor(db, clock, input, asker);
+	const proposed = await proposeFromPatterns(acting, question, now);
+	if (proposed !== undefined) return proposed;
 
 	const model = deps.model ?? modelFrom(env, deps.timeoutMs);
 	if (model === undefined) return { kind: "unavailable", text: BOB_NO_MODEL_WORDS };
@@ -245,8 +272,20 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 		await settle(0, 0);
 		throw error;
 	}
+	// Patterns found no request, but it may be one in other words: one model call picks a tool, under core's checks (`act.ts`).
+	let pick: Awaited<ReturnType<typeof pickAct>> | undefined;
+	if (worthPicking(acting, question)) {
+		pick = await pickAct(acting, model, question, now);
+		if (pick.answer !== undefined) {
+			await settle(neuronsOfPick(pick), pick.calls);
+			return pick.answer;
+		}
+	}
 	const run = await answerQuestion({ question, asker, snapshotFor: loader, now, model });
-	await settle(neuronsOfRun(run), run.modelCalls);
+	await settle(
+		neuronsOfRun(run) + (pick === undefined ? 0 : neuronsOfPick(pick)),
+		run.modelCalls + (pick?.calls ?? 0),
+	);
 	return run.answer;
 }
 

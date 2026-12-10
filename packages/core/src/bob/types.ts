@@ -26,6 +26,11 @@ export interface BobAskInput {
 	readonly asker: BobAsker;
 	readonly question: string;
 	readonly channel: BobChannel;
+	/**
+	 * Discord only: the person the pressing Discord user is (the Worker maps the user id to a person), who would confirm a
+	 * request that writes. Without it nothing can be proposed. In the app the asker is the person.
+	 */
+	readonly proposeAs?: BobAsker;
 }
 
 /** The longest question taken, in characters (the request body is checked against it). */

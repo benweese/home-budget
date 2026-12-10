@@ -16,7 +16,7 @@ import { localBindings } from "../api/helpers.ts";
 import { APP_ID, GUILD_ID, INTERACTION_TOKEN, OTHER_GUILD_ID, command, sentBody } from "./helpers.ts";
 
 const Reply = z.object({ content: z.string() });
-type Ask = (env: Bindings, question: string, now: Date) => Promise<string>;
+type Ask = (env: Bindings, question: string, now: Date, userId?: string) => Promise<string>;
 const NOW = new Date("2026-12-03T15:00:00Z");
 const env = (over: Partial<Bindings> = {}): Bindings => ({
 	...localBindings(),
@@ -96,7 +96,7 @@ describe("respondToInteraction", () => {
 	});
 
 	test("anything that isn't a slash command is turned away privately", async () => {
-		for (const type of [3, 4, 5]) {
+		for (const type of [4, 5]) {
 			expect((await run({ type, guild_id: GUILD_ID })).response).toEqual({
 				type: 4,
 				data: { content: NOT_A_COMMAND, flags: 64, allowed_mentions: { parse: [] } },
@@ -162,6 +162,7 @@ describe("respondToInteraction", () => {
 			expect.objectContaining({ DISCORD_GUILD_ID: GUILD_ID }),
 			"Can we afford pizza?",
 			NOW,
+			undefined,
 		);
 		expect(spy.mock.calls[0]?.[0]).toBe(
 			`https://discord.com/api/v10/webhooks/${APP_ID}/${INTERACTION_TOKEN}/messages/@original`,
