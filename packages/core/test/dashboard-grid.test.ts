@@ -61,8 +61,8 @@ const place = (layout: ReturnType<typeof layoutFrom>, id: MovableWidgetId) => {
 function rng(seed: number): () => number {
 	let s = seed;
 	return () => {
-		s = (s * 1664525 + 1013904223) % 4294967296;
-		return s / 4294967296;
+		s = (s * 1_664_525 + 1_013_904_223) % 2 ** 32;
+		return s / 2 ** 32;
 	};
 }
 const IDS: readonly MovableWidgetId[] = [
