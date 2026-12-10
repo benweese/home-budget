@@ -481,3 +481,41 @@ export function planFormCheck(input: PlanFormInput, today: IsoDate, needAmount =
 	const first = firstOf(errors);
 	return first === undefined ? { ok: true, fields } : { ok: false, errors, first };
 }
+
+/** A plan's own cents as the form types them: "300.00". */
+const centsText = (cents: number): string => {
+	const whole = Math.floor(cents / 100);
+	const rest = cents % 100;
+	return `${String(whole)}.${String(rest).padStart(2, "0")}`;
+};
+
+/** The form filled in from a plan, for editing it (the amount each time is left for the options to fill). */
+export function planFormOf(plan: Plan): PlanFormInput {
+	return {
+		name: plan.name,
+		costText: centsText(plan.costCents),
+		savedText: plan.openingCents === 0 ? "" : centsText(plan.openingCents),
+		date: plan.targetDate ?? "",
+		amountText: "",
+		period: plan.period,
+		holder: plan.holder,
+		private: plan.private,
+		note: plan.note,
+	};
+}
+
+/** What differs between a plan and the fields now asked for: only those go in an `edit` proposal. */
+export function planChangesOf(plan: Plan, fields: PlanFields): PlanChanges {
+	const changes: {
+		-readonly [K in keyof PlanChanges]: PlanChanges[K];
+	} = {};
+	if (fields.name !== plan.name) changes.name = fields.name;
+	if (fields.costCents !== plan.costCents) changes.costCents = fields.costCents;
+	if (fields.savedCents !== plan.openingCents) changes.savedCents = fields.savedCents;
+	if (fields.targetDate !== plan.targetDate) changes.targetDate = fields.targetDate;
+	if (fields.planCents !== plan.planCents) changes.planCents = fields.planCents;
+	if (fields.period !== plan.period) changes.period = fields.period;
+	if (fields.private !== plan.private) changes.private = fields.private;
+	if (fields.note !== plan.note) changes.note = fields.note;
+	return changes;
+}

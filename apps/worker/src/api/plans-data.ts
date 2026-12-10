@@ -4,14 +4,14 @@
  * A plan is a goal on an envelope (ADR 0029); this is the ONE place the goal columns are read. Every other reader of envelopes (the
  * ledger, the dashboard, Bob, the Discord brief) goes through `loadHousehold` and `privacyFor` and never sees a goal's target, date,
  * note or deposits: a private plan's envelope is a private envelope, so all of them already show it as "Private plan" with its
- * amounts. Here, privacy is decided once, in `visibleTo`: another person's private plan is not in the answer at all, only the amount
+ * amounts. Here, privacy is decided once, in core's `plansSnapshotFor`: another person's private plan is not in the answer at all, only the amount
  * set aside, as a bare number.
  */
 
 import {
 	householdPlanning,
 	noHeadroomPlanning,
-	savedOf,
+	plansSnapshotFor,
 	type Plan,
 	type PlanningFacts,
 	type PlansSnapshot,
@@ -88,21 +88,14 @@ export async function loadAllPlans(db: Db): Promise<Plan[]> {
 	});
 }
 
-/** A person's own plans and everyone's shared ones; another person's private plan is not theirs to see. */
-export const visibleTo = (plans: readonly Plan[], viewerId: string): Plan[] =>
-	plans.filter((p) => !p.private || p.ownerId === viewerId);
-
 /** What the household can carry, from its forecast; the other people's private plans take their amounts without being named. */
-export function planningOf(
+function planningOf(
 	household: Household,
 	clock: Clock,
-	plans: readonly Plan[],
-	viewerId: string,
+	hiddenPlans: readonly Plan[],
+	from: IsoDate,
 ): PlanningFacts {
 	const settings = householdSettings(household.settingRows, clock.today);
-	const open = plans.filter((p) => p.closedOn === null);
-	const from = open.reduce<IsoDate>((first, p) => (p.startedOn < first ? p.startedOn : first), clock.today);
-	const hiddenPlans = open.filter((p) => p.private && p.ownerId !== viewerId);
 	const common = { cushionCents: settings.cushionCents, from, hiddenPlans };
 	try {
 		const input = forecastInput(household, clock.today, settings);
@@ -130,17 +123,13 @@ export function plansSnapshotFrom(
 	clock: Clock,
 	viewer: Viewer,
 ): PlansSnapshot {
-	return {
+	return plansSnapshotFor({
 		today: clock.today,
 		viewerId: viewer.id,
 		people: household.people.flatMap((p) => (p.role === null ? [] : [{ id: p.id, name: p.name }])),
-		plans: visibleTo(plans, viewer.id),
-		// Another person's private plan reaches the page as the amount set aside and nothing else (a closed one holds nothing).
-		hidden: plans
-			.filter((p) => p.private && p.ownerId !== viewer.id && p.closedOn === null)
-			.map((p) => ({ savedCents: savedOf(p) })),
-		planning: planningOf(household, clock, plans, viewer.id),
-	};
+		plans,
+		planningFor: (hiddenPlans, from) => planningOf(household, clock, hiddenPlans, from),
+	});
 }
 
 /** Reads everything the page needs, fresh. */

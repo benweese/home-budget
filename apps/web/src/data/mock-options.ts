@@ -10,6 +10,7 @@ import type {
 	EnvelopesScenario,
 	RecurringScenario,
 	MovementsScenario,
+	PlansScenario,
 	SettingsScenario,
 } from "@home-budget/mocks";
 import type { Role } from "./data-source.ts";
@@ -62,6 +63,8 @@ export interface MockOptions {
 	readonly settings?: SettingsScenario;
 	/** Which envelopes the Envelopes page starts with (`?envelopes=list|empty`); none = the usual household. */
 	readonly envelopes?: EnvelopesScenario;
+	/** Which plans the Savings plans page starts with (`?plans=list|empty|lean`); none = the usual household. */
+	readonly plans?: PlansScenario;
 	/** Which table the Money movements page starts with (`?movements=list|empty|problems`); none = the usual list. */
 	readonly movements?: MovementsScenario;
 }
@@ -84,6 +87,9 @@ export const MOCK_SETTINGS_STARTS = [
 
 /** The households the mock Envelopes page can start with (`?envelopes=...`). */
 export const MOCK_ENVELOPES_STARTS = ["list", "empty"] as const satisfies readonly EnvelopesScenario[];
+
+/** The households the mock Savings plans page can start with (`?plans=...`). */
+export const MOCK_PLANS_STARTS = ["list", "empty", "lean"] as const satisfies readonly PlansScenario[];
 
 /** The tables the mock Aliases page can start with (`?aliases=...`). */
 export const MOCK_ALIASES_STARTS = [
@@ -117,6 +123,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const recurring = MOCK_RECURRING_STARTS.find((s) => s === params.get("recurring"));
 	const settings = MOCK_SETTINGS_STARTS.find((s) => s === params.get("settings"));
 	const envelopes = MOCK_ENVELOPES_STARTS.find((s) => s === params.get("envelopes"));
+	const plans = MOCK_PLANS_STARTS.find((s) => s === params.get("plans"));
 	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
 	const raw = params.get("now");
 	const now = raw === null || raw === "" ? undefined : new Date(raw);
@@ -131,6 +138,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(recurring === undefined ? {} : { recurring }),
 		...(settings === undefined ? {} : { settings }),
 		...(envelopes === undefined ? {} : { envelopes }),
+		...(plans === undefined ? {} : { plans }),
 		...(movements === undefined ? {} : { movements }),
 	};
 }

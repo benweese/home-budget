@@ -6,3 +6,4 @@ export * from "./review.ts";
 export * from "./proposal.ts";
 export * from "./page.ts";
 export * from "./tag.ts";
+export * from "./snapshot.ts";

@@ -67,6 +67,7 @@ let vanished = 0;
 // The API source against the same contract the mock passes (apps/web/test/contract).
 describeDataSourceContract("the API", () => ({
 	ledger: true,
+	shared: true,
 	open: (who) => open(who),
 	failing: async () => {
 		const down = { value: false };

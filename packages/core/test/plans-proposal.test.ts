@@ -9,9 +9,13 @@ import {
 	planFor,
 	lettersOfId,
 	planFormCheck,
+	planFormOf,
+	planChangesOf,
 	planTag,
 	planProposalCheck,
 	plansPage,
+	plansSnapshotFor,
+	plansVisibleTo,
 	PLAN_GONE_WORDS,
 	PLAN_MAX_CENTS,
 	PLAN_MAX_NAME,
@@ -766,5 +770,141 @@ describe("the tag a plan's envelope gets", () => {
 				everything.map((tag) => ({ tag })),
 			),
 		).toThrow(RangeError);
+	});
+});
+
+describe("editing from the form", () => {
+	const plan: Plan = {
+		id: "plan-a",
+		name: "Sundial",
+		costCents: 90_000,
+		targetDate: null,
+		openingCents: 12_050,
+		planCents: 15_000,
+		period: "paycheck",
+		note: "garden",
+		private: false,
+		holder: "checking",
+		ownerId: "morticia",
+		startedOn: parseIsoDate("2026-12-01"),
+		closedOn: null,
+		deposits: [],
+	};
+
+	it("fills the form from a plan, with the amount left blank for the options", () => {
+		expect(planFormOf(plan)).toEqual({
+			name: "Sundial",
+			costText: "900.00",
+			savedText: "120.50",
+			date: "",
+			amountText: "",
+			period: "paycheck",
+			holder: "checking",
+			private: false,
+			note: "garden",
+		});
+		expect(planFormOf({ ...plan, openingCents: 0, targetDate: parseIsoDate("2027-03-01") })).toMatchObject({
+			savedText: "",
+			date: "2027-03-01",
+		});
+		expect(planFormOf({ ...plan, costCents: 5 }).costText).toBe("0.05");
+	});
+
+	it("names only what changed", () => {
+		const same = {
+			name: plan.name,
+			costCents: plan.costCents,
+			savedCents: plan.openingCents,
+			targetDate: plan.targetDate,
+			planCents: plan.planCents,
+			period: plan.period,
+			holder: plan.holder,
+			private: plan.private,
+			note: plan.note,
+		};
+		expect(planChangesOf(plan, same)).toEqual({});
+		expect(
+			planChangesOf(plan, {
+				...same,
+				name: "Big sundial",
+				costCents: 1,
+				savedCents: 2,
+				targetDate: parseIsoDate("2027-03-01"),
+				planCents: 3,
+				period: "week",
+				private: true,
+				note: "",
+			}),
+		).toEqual({
+			name: "Big sundial",
+			costCents: 1,
+			savedCents: 2,
+			targetDate: "2027-03-01",
+			planCents: 3,
+			period: "week",
+			private: true,
+			note: "",
+		});
+	});
+});
+
+describe("the snapshot for one viewer", () => {
+	const plan = (over: Partial<Plan>): Plan => ({
+		id: "plan-a",
+		name: "Sundial",
+		costCents: 90_000,
+		targetDate: null,
+		openingCents: 1_000,
+		planCents: 15_000,
+		period: "paycheck",
+		note: "",
+		private: false,
+		holder: "checking",
+		ownerId: "morticia",
+		startedOn: d("2026-12-01"),
+		closedOn: null,
+		deposits: [],
+		...over,
+	});
+	const plans = [
+		plan({}),
+		plan({ id: "plan-b", name: "Secret", private: true, openingCents: 4_000 }),
+		plan({ id: "plan-c", name: "Old secret", private: true, closedOn: d("2026-12-05") }),
+		plan({ id: "plan-d", name: "Early", startedOn: d("2026-11-20"), ownerId: "gomez" }),
+	];
+	const asked: { hidden: number; from: string }[] = [];
+	const facts = {
+		cushionCents: 0,
+		paydays: [],
+		from: TODAY,
+		headroom: { paycheckCents: 0, weekCents: 0 },
+		hiddenCommitted: { paycheckCents: 0, weekCents: 0 },
+	};
+	const snapshot = (viewerId: string) =>
+		plansSnapshotFor({
+			today: TODAY,
+			viewerId,
+			people: [],
+			plans,
+			planningFor: (hidden, from) => {
+				asked.push({ hidden: hidden.length, from });
+				return facts;
+			},
+		});
+
+	it("hands the owner every plan but tells the planner nothing hidden", () => {
+		const own = snapshot("morticia");
+		expect(own.plans.map((p) => p.id)).toEqual(["plan-a", "plan-b", "plan-c", "plan-d"]);
+		expect(own.hidden).toEqual([]);
+		expect(asked.at(-1)).toEqual({ hidden: 0, from: "2026-11-20" });
+	});
+
+	it("gives the other person the shared plans in full and a private open one as an amount only", () => {
+		const other = snapshot("gomez");
+		expect(other.plans.map((p) => p.id)).toEqual(["plan-a", "plan-d"]);
+		expect(other.hidden).toEqual([{ savedCents: 4_000 }]);
+		expect(JSON.stringify(other)).not.toContain("Secret");
+		expect(asked.at(-1)).toEqual({ hidden: 1, from: "2026-11-20" });
+		expect(plansVisibleTo(plans, "gomez")).toHaveLength(2);
 	});
 });
