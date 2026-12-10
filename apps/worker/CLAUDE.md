@@ -250,6 +250,8 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 - **Writes** run core's `tagSaveCheck` / `tagArchiveCheck` on the Worker's own rows (words built by `tagWordsOf`, hidden ones included), then persist in one `db.batch` with one audit line, guarded by the request id (`requestUnseen`) and the row's state; a second press with the same id replays the first answer. A name is only written on create.
 - Tests: `test/api/tags.test.ts`, the DB triggers in `test/db/`, and the API source's cases in `test/api/data-source-contract.test.ts`.
 
+- **Kinds on the forecast's recurring list** (MR-195): `model.ts` copies each recurring item's page kind (`item.kind`: a subscription is the fixed bill with subkind `subscription`, read back by `kindFromColumns`) onto `ForecastRecurring.kind`, so the Ledger snapshot carries it and core's view model shows a line made from the item with the same kind. Nothing is stored: the link is `entries.recurring_id`. `test/api/ledger.test.ts` checks it.
+
 ## Cards page (`api/cards-data.ts`, `api/card-writes.ts`, `api/routes/admin.ts`; `docs/cards-page.md`, MR-126)
 
 - **Routes (Admin only, 403 before the body is read):** `GET /api/cards/snapshot` → core's `CardsSnapshot` (parsed through `cardsSnapshotSchema` on the way out; people are those with a role, plus the aliases, movements, bank words and virtual-card owner the look-up reads a line with),

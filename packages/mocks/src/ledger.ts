@@ -23,6 +23,7 @@ import {
 	type DashboardSnapshot,
 	type ForecastEntry,
 	type ForecastRecurring,
+	type RecurringItemKind,
 	type IsoDate,
 	type LedgerEntryFacts,
 	type LedgerSnapshot,
@@ -44,26 +45,33 @@ export const ledgerToday: IsoDate = d("2026-12-03");
 export const ledgerOpeningCents = 156_800;
 
 /** Bills on top of the household's paychecks and standing items, each on a day of the month (shift none). */
-const monthly = (id: string, name: string, cents: number, day: number): ForecastRecurring => ({
+const monthly = (
+	id: string,
+	name: string,
+	cents: number,
+	day: number,
+	kind: RecurringItemKind,
+): ForecastRecurring => ({
 	id,
 	name,
 	amountCents: -cents,
+	kind,
 	schedule: { unit: "month", every: 1, day, start: d("2026-01-01"), shift: "none" },
 });
 
 /** The recurring items the ledger forecasts: the household's own, plus bills spread through the month. */
 export const ledgerRecurring: readonly ForecastRecurring[] = [
 	...forecastRecurring,
-	monthly("hearse-insurance", "Hearse insurance", 23_000, 2),
-	monthly("hearse-payment", "Hearse payment", 61_200, 10),
-	monthly("internet-and-phone", "Internet and phone", 23_400, 11),
-	monthly("water", "Water", 7_800, 13),
-	monthly("credit-card-first", "Credit card payment", 45_000, 14),
-	monthly("credit-card-second", "Credit card payment", 45_000, 28),
-	monthly("school-first", "School lunches and supplies", 35_000, 6),
-	monthly("school-second", "School lunches and supplies", 35_000, 20),
-	monthly("streaming", "Streaming and music", 30_000, 15),
-	monthly("family-payback", "Paying back the family", 30_000, 27),
+	monthly("hearse-insurance", "Hearse insurance", 23_000, 2, "fixed"),
+	monthly("hearse-payment", "Hearse payment", 61_200, 10, "fixed"),
+	monthly("internet-and-phone", "Internet and phone", 23_400, 11, "fixed"),
+	monthly("water", "Water", 7_800, 13, "variable bill"),
+	monthly("credit-card-first", "Credit card payment", 45_000, 14, "fixed"),
+	monthly("credit-card-second", "Credit card payment", 45_000, 28, "fixed"),
+	monthly("school-first", "School lunches and supplies", 35_000, 6, "flex"),
+	monthly("school-second", "School lunches and supplies", 35_000, 20, "flex"),
+	monthly("streaming", "Streaming and music", 30_000, 15, "subscription"),
+	monthly("family-payback", "Paying back the family", 30_000, 27, "transfer"),
 ];
 
 interface Row {

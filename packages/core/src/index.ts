@@ -282,6 +282,7 @@ export {
 	noteTags,
 	parseTagAliases,
 	readNoteTags,
+	removeNoteTags,
 	stripNoteTags,
 	tagKey,
 	tagSpellings,
@@ -313,6 +314,14 @@ export {
 	type TagWord,
 	type UnlistedTag,
 } from "./defined-tags.ts";
+export { pickTag, tagChoices, unpickTag, type TagChoice, type TagPick } from "./tag-picker.ts";
+export {
+	ENTRY_KINDS,
+	entryKindOf,
+	type EntryKind,
+	type EntryKindId,
+	type EntryKindInput,
+} from "./entry-kind.ts";
 export {
 	TAG_FIELD_ORDER,
 	TAG_GONE_WORDS,

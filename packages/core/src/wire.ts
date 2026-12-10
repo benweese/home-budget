@@ -25,6 +25,7 @@ import type { AddChargeResult } from "./dashboard.ts";
 import type { Envelope, EnvelopeMove, EnvelopePart } from "./envelopes.ts";
 import type { EntryStatus } from "./entries.ts";
 import type { ForecastEntry, ForecastRecurring, SetAsideAmount } from "./forecast.ts";
+import { RECURRING_ITEM_KINDS } from "./recurring-page.ts";
 import { AVATAR_KEYS } from "./avatars.ts";
 import type { FreshnessFacts, FreshnessInput, MemberFreshnessFacts } from "./freshness.ts";
 import { MAX_SETTING_TEXT } from "./settings-page.ts";
@@ -148,6 +149,7 @@ const recurring: z.ZodType<ForecastRecurring> = z.object({
 	amountCents: centsSchema,
 	schedule,
 	paycheck: opt(z.enum(["paycheck", "mortgage paycheck"])),
+	kind: opt(z.enum(RECURRING_ITEM_KINDS)),
 	setAside: opt(z.boolean()),
 });
 

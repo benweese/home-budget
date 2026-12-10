@@ -156,16 +156,19 @@ test("each row has ONE button, Edit, named for its Match; Remove is not on the r
 	for (const row of rows(root)) expect(row.querySelectorAll("button")).toHaveLength(1);
 });
 
-test("a row is one tidy line pair: the Match with Edit on its line, then the facts, and nothing else for a row that is fine", async () => {
+test("a row is one tidy line pair: the Match with Edit on its line, then the facts, and only its kind for a row that is fine", async () => {
 	const { root } = await open();
 	await ready();
 	const row = rows(root).find((r) => r.querySelector(".hb-row-title")?.textContent === "to trust");
-	expect(row?.children).toHaveLength(2);
+	expect(row?.children).toHaveLength(3);
 	const head = row?.querySelector(".hb-row-head");
 	expect(head?.querySelector("h3.hb-row-title")?.textContent).toBe("to trust");
 	expect(head?.querySelector("button")?.textContent).toBe("Edit");
 	expect(row?.querySelector(".hb-row-facts")).not.toBeNull();
-	expect(row?.querySelector(".hb-row-chips")).toBeNull();
+	// A money movement reads as a Transfer, in words: the one chip a row that is fine has (MR-195).
+	expect([...(row?.querySelectorAll(".hb-row-chips .hb-chip") ?? [])].map((c) => c.textContent)).toEqual([
+		"Transfer",
+	]);
 	expect(row?.querySelector(".hb-row-actions")).toBeNull();
 	expect(root.querySelector(".hb-rows--dense")).not.toBeNull();
 });
@@ -987,10 +990,16 @@ test("a phone shows the compact two-line row: the Match, then 'In: <side> · Out
 	expect(root.querySelector("table")).toBeNull();
 	const row = rows(root).find((r) => r.querySelector(".hb-row-title")?.textContent === "pocket money");
 	expect(row?.querySelector(".hb-row-facts")?.textContent).toBe("In: Not used \u00b7 Out: Allowance");
-	expect([...(row?.querySelectorAll(".hb-chip") ?? [])].map((c) => c.textContent)).toEqual([W.needsFixing]);
+	expect([...(row?.querySelectorAll(".hb-chip") ?? [])].map((c) => c.textContent)).toEqual([
+		"Transfer",
+		W.needsFixing,
+	]);
 	expect(row?.textContent).toContain("An allowance needs the person it's for.");
-	// A plain row has no chip line at all.
-	expect(rows(root).at(0)?.querySelector(".hb-row-chips")).toBeNull();
+	// A plain row has only its kind, and no reason line.
+	expect([...(rows(root).at(0)?.querySelectorAll(".hb-chip") ?? [])].map((c) => c.textContent)).toEqual([
+		"Transfer",
+	]);
+	expect(rows(root).at(0)?.querySelector(".mov-problems")).toBeNull();
 });
 
 test("a row's heading: a compact row's Match is a level-3 heading, so heading navigation still lists the money movements", async () => {
@@ -1026,7 +1035,7 @@ test("from 56rem the list is a real table: a caption, column headers, the Match 
 	expect([...coffin.querySelectorAll("td")].map((td) => td.textContent.trim()).slice(0, 3)).toEqual([
 		"Not used",
 		"Allowance for Pugsley",
-		"Decides 1 of 20 recent lines.",
+		"Decides 1 of 20 recent lines.Transfer",
 	]);
 	await expect.element(page.getByRole("button", { name: "Edit Coffin Cash", exact: true })).toBeVisible();
 	expect(page.getByRole("button", { name: /^Remove / }).elements()).toHaveLength(0);

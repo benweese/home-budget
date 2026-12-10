@@ -33,6 +33,8 @@ import { formatDay, signedMoney } from "./format.ts";
 import { HOUSEHOLD } from "./owners.ts";
 import { partnerHome, type PartnerHome, type PartnerPerson } from "./partner.ts";
 import { needsPaymentNote } from "./payment-notes.ts";
+import { MORTGAGE_TRANSFER_ID } from "./mortgage-split.ts";
+import { entryKindOf, type EntryKind } from "./entry-kind.ts";
 import { clampToRange, columnDatesOf, columnRules, ledgerRange, type LedgerRange } from "./ledger-days.ts";
 import { orderWithin } from "./ledger-order.ts";
 import {
@@ -133,6 +135,8 @@ export interface LedgerEntryView {
 	readonly unlocked: boolean;
 	readonly fromBank: boolean;
 	readonly recurring: boolean;
+	/** What kind of line it is (Bill, Subscription, Income, Transfer, Other), or none when nothing says (MR-195). */
+	readonly kind?: EntryKind;
 	/** The Private tag (shown to everyone, whoever can read the description). */
 	readonly private: boolean;
 	/** The envelope(s) it draws on; another person's private envelope reads "Private". None = no envelope. */
@@ -213,6 +217,12 @@ export function entryView(
 		facts.createdBy ?? ctx.snapshot.added?.find((a) => a.entryId === entry.id)?.addedBy,
 	);
 	const envelope = envelopeWords(ctx, entry);
+	const kind = entryKindOf({
+		recurringKind:
+			entry.recurring === undefined ? undefined : ctx.recurringById.get(entry.recurring.itemId)?.kind,
+		movement: facts.movement === true,
+		amountCents: entry.amountCents,
+	});
 	return {
 		id: entry.id,
 		virtual: false,
@@ -233,6 +243,7 @@ export function entryView(
 		unlocked,
 		fromBank: facts.source === "bank",
 		recurring: entry.recurring !== undefined,
+		...(kind === undefined ? {} : { kind }),
 		private: facts.privateBy !== undefined,
 		...(envelope === undefined ? {} : { envelope }),
 		...(owner === undefined ? {} : { owner }),
@@ -257,8 +268,19 @@ export function entryView(
 }
 
 /** A forecast line for a recurring occurrence no entry stands for: shown as a Planned entry, with no row behind it. */
-function recurringView(line: RecurringLine, date: IsoDate, key: IsoDate): LedgerEntryView {
+function recurringView(
+	ctx: LedgerContext,
+	line: RecurringLine,
+	date: IsoDate,
+	key: IsoDate,
+): LedgerEntryView {
 	const out = line.amountCents < 0;
+	// The kind of the item that makes the line; the mortgage transfers the forecast makes have no item of their own, so they read as a transfer.
+	const kind = entryKindOf({
+		recurringKind: ctx.recurringById.get(line.itemId)?.kind,
+		movement: line.itemId === MORTGAGE_TRANSFER_ID,
+		amountCents: line.amountCents,
+	});
 	return {
 		id: `recurring:${line.itemId}:${line.scheduled}`,
 		virtual: true,
@@ -278,6 +300,7 @@ function recurringView(line: RecurringLine, date: IsoDate, key: IsoDate): Ledger
 		unlocked: false,
 		fromBank: false,
 		recurring: true,
+		...(kind === undefined ? {} : { kind }),
 		private: false,
 		needsNote: false,
 	};
@@ -416,7 +439,7 @@ export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 	// The usual order: the day, money in first, then as stored. The household's own order (MR-155) goes over it.
 	const usual = [
 		...realEntries.map((e) => entryView(ctx, e, factsFor(e), key)),
-		...virtual.map(({ date, line }) => recurringView(line, date, key)),
+		...virtual.map(({ date, line }) => recurringView(ctx, line, date, key)),
 	]
 		.map((view, order) => ({ view, order }))
 		.sort(

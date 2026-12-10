@@ -119,6 +119,7 @@ export function forecastInput(
 		amountCents: item.amountCents,
 		schedule: item.schedule,
 		...(item.paycheck === undefined ? {} : { paycheck: item.paycheck }),
+		kind: item.kind,
 		...(mortgageNoteKind(item.name, item.amountCents, household.movementRows, settings.mortgageWords) ===
 		"set-aside"
 			? { setAside: true }

@@ -37,8 +37,8 @@ at a width measured in text sizes, not pixels, so a person with large text gets 
 
 Each transaction says its amount by the one money rule (MR-160: out is red with a minus, "−$19.50"; in is green with no sign, "$3,100.00"; a screen reader hears "Money out" or "Money in"),
 its status as a word and a shape (Planned, Charged, Pending, Posted), a lock on a Posted transaction the bank has
-confirmed, a clock on a Pending one, and tags such as its envelope, who it belongs to, "From the bank", "Recurring",
-"Private" and "Needs a note". Each transaction is a button: pressing it opens it for editing (see Edit, make Private and remove).
+confirmed, a clock on a Pending one, and tags such as its **kind** (Bill, Subscription, Income, Transfer or Other: MR-195), its envelope, who it belongs to, "From the bank", "Recurring",
+"Private" and "Needs a note". The kind comes from the recurring item a line was made from; with no such item, money in reads Income and a money movement reads Transfer, and anything else has no kind (the app never guesses "Bill"). Nothing about it is stored. Each transaction is a button: pressing it opens it for editing (see Edit, make Private and remove).
 
 A **locked day** (every transaction Posted and confirmed by the bank) takes nothing new and has no Add button; it says why.
 
@@ -58,6 +58,7 @@ and focus goes to Amount.
   reason beside it, when there is none.
 - **Amount, What is it?, Which day?** Each mistake appears on its own field and once in a summary ("Nothing was added.
   Fix the 3 marked fields and try again."); focus goes to the first one. A locked day is refused in words.
+- **Tags** (under the note, when the household has a tag list): one checkbox for each tag on the list (see [Tags](./tags)). Ticking one writes `#name` into the note, unticking takes it out, and a `#tag` you type shows ticked: the note is the one place a tag is kept (MR-194). Optional; a pick that wouldn't fit in the note says so and changes nothing.
 - **Private** hides what it was from the other person. They still see the amount, day and envelope.
 - **Close** puts the form away; while an add is on its way it says "Wait until it is added." and does nothing, so the outcome is always said where you are looking.
 - **Add transaction** writes it and a box under the form says "Added. Gloom Coffee, -$6.40, Thu Dec 3. It is Charged ...".

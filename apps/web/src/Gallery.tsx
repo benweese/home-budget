@@ -488,6 +488,13 @@ const LEDGER_ADD_STATES: readonly (readonly [GalleryAdd, string])[] = [
 	["added", "Add a transaction: added, with Undo"],
 ];
 
+/** The tag picker's states (MR-194), after the other form states so their places stay as they were. */
+const LEDGER_TAG_STATES: readonly (readonly [GalleryAdd, string])[] = [
+	["tags", "Add a transaction: the tag picker under the note, nothing ticked"],
+	["tags-picked", "Add a transaction: tags typed in the note show ticked, a word on no list stays text"],
+	["tags-none", "Add a transaction: no tags on the list, so no picker"],
+];
+
 const LEDGER_EDIT_STATES: readonly (readonly [GalleryEdit, string])[] = [
 	["planned", "Edit transaction: a Planned charge (every field, Remove offered)"],
 	[
@@ -1705,6 +1712,40 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 							</div>
 						</div>
 					</State>
+					{LEDGER_TAG_STATES.map(([which, title]) => {
+						const { view, form, adminName } = galleryLedger("default");
+						return (
+							<State key={which} title={title}>
+								<div class="ledger">
+									<LedgerReady
+										view={view}
+										form={form}
+										adminName={adminName}
+										ui={galleryLedgerUi(galleryAddUi(which))}
+										actions={LEDGER_NO_ACTIONS}
+									/>
+								</div>
+							</State>
+						);
+					})}
+					{(() => {
+						const { view, form, adminName } = galleryLedger("default");
+						const edit = galleryEdit("tags");
+						return (
+							<State title="Edit transaction: the tag picker, with a tag in the note ticked">
+								<div class="ledger">
+									<LedgerReady
+										view={view}
+										form={form}
+										editForm={edit.form}
+										adminName={adminName}
+										ui={galleryLedgerUi(undefined, edit)}
+										actions={LEDGER_NO_ACTIONS}
+									/>
+								</div>
+							</State>
+						);
+					})()}
 					<State title="Loading">
 						<LoadStatus state="loading" title="Couldn't load the page" message="" onRetry={() => {}} />
 					</State>
