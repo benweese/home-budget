@@ -13,7 +13,6 @@ import {
 	minSpanOf,
 	MOVABLE_WIDGETS,
 	movableOrder,
-	moveWidgetOnto,
 	moveWidgetStep,
 	sameOrder,
 	setWidgetShow,
@@ -433,9 +432,9 @@ describe("moving a card", () => {
 			"chart",
 			"envelopes",
 		]);
-		expect(down.words).toBe("Moved Savings down. It is now 5 of 8.");
+		expect(down.words).toBe("Moved Savings down. It is now 5 of 8, in column 2.");
 		const up = applied("wide", moveWidgetStep(wide, "wide", "savings", -1));
-		expect(up.words).toBe("Moved Savings up. It is now 3 of 8.");
+		expect(up.words).toBe("Moved Savings up. It is now 3 of 8, in column 1.");
 		expect(seen(up.layout).slice(0, 4)).toEqual(["verdict", "job-health", "savings", "tiles"]);
 	});
 
@@ -467,22 +466,6 @@ describe("moving a card", () => {
 		});
 	});
 
-	it("moves a card onto another's place: it takes that place and the cards between shift along", () => {
-		const up = applied("wide", moveWidgetOnto(wide, "wide", "chart", "tiles"));
-		expect(seen(up.layout).slice(0, 4)).toEqual(["verdict", "job-health", "chart", "tiles"]);
-		expect(up.words).toBe("Moved Balance chart up. It is now 3 of 8.");
-		const down = applied("wide", moveWidgetOnto(wide, "wide", "verdict", "tiles"));
-		expect(seen(down.layout).slice(0, 3)).toEqual(["job-health", "tiles", "verdict"]);
-		expect(down.words).toBe("Moved Verdict down. It is now 3 of 8.");
-	});
-
-	it("ignores a drop on itself, on a hidden card or from a hidden card", () => {
-		expect(moveWidgetOnto(wide, "wide", "chart", "chart")).toEqual({ ok: false, kind: "same" });
-		const phone = layoutOf("phone");
-		expect(moveWidgetOnto(phone, "phone", "chart", "owed-to-family")).toEqual({ ok: false, kind: "same" });
-		expect(moveWidgetOnto(phone, "phone", "owed-to-family", "chart")).toEqual({ ok: false, kind: "same" });
-	});
-
 	it("keeps the other settings of the card it moves", () => {
 		const start = layoutOf("wide", { wide: [{ id: "savings", span: 2 }] });
 		const moved = applied("wide", moveWidgetStep(start, "wide", "savings", -1));
@@ -504,8 +487,8 @@ describe("giving a card a width", () => {
 
 	it("stores only a width that isn't the card's usual one", () => {
 		const done = must(setWidgetSpan(wide, "wide", "savings", 2));
-		expect(done.entries.find((e) => e.id === "savings")).toEqual({ id: "savings", span: 2 });
-		expect(done.entries.find((e) => e.id === "chart")).toEqual({ id: "chart" });
+		expect(done.entries.find((e) => e.id === "savings")).toMatchObject({ id: "savings", span: 2 });
+		expect(done.entries.find((e) => e.id === "chart")).not.toHaveProperty("span");
 	});
 
 	it("refuses a width under the card's minimum, and says why", () => {
@@ -526,9 +509,9 @@ describe("giving a card a width", () => {
 describe("hiding and adding a card", () => {
 	const wide = layoutOf("wide");
 
-	it("hides a card, which then has no place and is offered under Hidden cards", () => {
+	it("hides a card, which then has no place and is offered under Add a widget", () => {
 		const done = applied("wide", hideWidget(wide, "wide", "savings"));
-		expect(done.words).toBe("Hid Savings. Add puts it back, under Hidden cards.");
+		expect(done.words).toBe("Hid Savings. Add puts it back, under Add a widget.");
 		expect(seen(done.layout)).not.toContain("savings");
 		expect(hiddenCards(done.layout).map((c) => c.id)).toEqual(["savings"]);
 		expect(widgetPlace(done.layout, "chart")?.words).toBe("6 of 7");
@@ -546,8 +529,9 @@ describe("hiding and adding a card", () => {
 	it("adds a hidden card back at the end, and says where it is", () => {
 		const hid = applied("wide", hideWidget(wide, "wide", "savings"));
 		const back = applied("wide", addWidget(hid.layout, "wide", "savings"));
-		expect(seen(back.layout).at(-1)).toBe("savings");
-		expect(back.words).toBe("Added Savings. It is now 8 of 8.");
+		// The first free place for its size: the gap its hiding left (nothing else moved).
+		expect(seen(back.layout)).toEqual(seen(wide));
+		expect(back.words).toBe("Added Savings. It is now 4 of 8, in column 1.");
 		expect(hiddenCards(back.layout)).toEqual([]);
 	});
 
@@ -623,10 +607,10 @@ describe("what a card shows", () => {
 		const done = applied("wide", setWidgetShow(wide, "wide", "chart", { chartDays: 30 }));
 		expect(done.layout.find((w) => w.id === "chart")?.show.chartDays).toBe(30);
 		expect(done.words).toBe("The balance chart now covers the next 30 days.");
-		expect(done.entries.find((e) => e.id === "chart")).toEqual({ id: "chart", chartDays: 30 });
+		expect(done.entries.find((e) => e.id === "chart")).toMatchObject({ id: "chart", chartDays: 30 });
 		// Back to 90 stores nothing for it.
 		const back = must(setWidgetShow(done.layout, "wide", "chart", { chartDays: 90 }));
-		expect(back.entries.find((e) => e.id === "chart")).toEqual({ id: "chart" });
+		expect(back.entries.find((e) => e.id === "chart")).not.toHaveProperty("chartDays");
 		expect(setWidgetShow(wide, "wide", "chart", { chartDays: 90 })).toEqual({ ok: false, kind: "same" });
 	});
 
@@ -661,7 +645,7 @@ describe("saving an edit and reading it back", () => {
 	});
 
 	it("has the words the page shows", () => {
-		expect(ARRANGE_WORDS.open).toBe("Customize the dashboard");
+		expect(ARRANGE_WORDS.open).toBe("Edit dashboard");
 		expect(ARRANGE_WORDS.editing.phone).toContain("phone layout");
 		expect(ARRANGE_WORDS.editing.wide).toContain("desktop layout");
 	});

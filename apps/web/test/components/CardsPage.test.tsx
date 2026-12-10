@@ -696,7 +696,7 @@ test("look up: a card in use gives its owner, the card, the day and the rule in 
 	expect(root.querySelector(".crd-look-words svg[aria-hidden=true]")).not.toBeNull();
 });
 
-test("look up: the day matters, a card nobody listed says whose it is not, and a day that isn't real is asked again", async () => {
+test("look up: the day matters, a card nobody listed says who it belongs to is not known, and a day that isn't real is asked again", async () => {
 	const { root } = await open();
 	await ready();
 	await lookBox().fill("Purchase authorized on 09/20 CORNER SHOP NJ Card 0666");
@@ -710,7 +710,7 @@ test("look up: the day matters, a card nobody listed says whose it is not, and a
 		.toContain("reconcile flags it: whose card is this? Add a row for it.");
 	await lookBox().fill("");
 	await page.getByRole("button", { name: W.lookButton }).click();
-	await expect.poll(() => lookResult(root)).toContain("Paste a bank line to see whose it is.");
+	await expect.poll(() => lookResult(root)).toContain("Paste a bank line to see who it belongs to.");
 });
 
 test("look up: Enter in the field looks it up, and the answer follows the table after a save", async () => {

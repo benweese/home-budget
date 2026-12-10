@@ -12,7 +12,7 @@ const noLink: PartnerSnapshot = {
 	cushionCents: 0,
 	freshness: { mode: "live", lastLiveOkAt: 0, needsReauth: false },
 	tagVocabulary: { envelopes: [], owners: [] },
-	ledger: { openingCents: 0, entries: [], recurring: [], moves: [], setAside: [], envelopes: [] },
+	ledger: { openingCents: 0, entries: [], recurring: [], moves: [], envelopes: [] },
 };
 const base: PartnerSnapshot = { ...noLink, adminSmsLink: ["sms:+1", "555", "0100", "?&body="].join("") };
 

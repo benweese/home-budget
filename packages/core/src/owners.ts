@@ -1,7 +1,7 @@
 /**
  * Owners: every entry belongs to one person or to the household. The owner comes from the first rule that
- * applies: set by hand > the alias's default owner > matched to a recurring item (household) > the card rules >
- * household. The reason is computed with the owner every time, never stored.
+ * applies: set by hand > the alias's default owner > the card rules (a virtual-card charge, a card payment, a registered
+ * card) > matched to a recurring item (household) > household (MR-040). The reason is computed with the owner every time, never stored.
  *
  * People are ids from settings; no person, card or merchant word lives in this code. Reading a bank line
  * (is it a virtual-card charge, a card payment, which card) happens before these rules run.
@@ -128,21 +128,22 @@ export function resolveOwner(
 		return { owner: inputs.manual.owner, reason: { rule: "manual", imported: inputs.manual.imported } };
 	}
 	if (inputs.alias) return { owner: inputs.alias.owner, reason: { rule: "alias", alias: inputs.alias.name } };
-	if (inputs.recurringItem !== undefined) {
-		return { owner: HOUSEHOLD, reason: { rule: "recurring", item: inputs.recurringItem } };
-	}
 	const line = inputs.bankLine;
 	if (line?.virtualCard) return { owner: settings.virtualCardOwner, reason: { rule: "virtual-card" } };
 	if (line?.cardPayment) return { owner: HOUSEHOLD, reason: { rule: "card-payment" } };
+	// A registered card decides the owner; a recurring item's line paid on a person's card is that person's (MR-040).
+	const row = line?.last4 === undefined ? undefined : cardRowOn(cards, line.last4, date);
+	if (row) {
+		const reason: OwnerReason =
+			row.from === undefined
+				? { rule: "card", last4: row.last4 }
+				: { rule: "card", last4: row.last4, from: row.from };
+		return { owner: row.owner, reason };
+	}
+	if (inputs.recurringItem !== undefined) {
+		return { owner: HOUSEHOLD, reason: { rule: "recurring", item: inputs.recurringItem } };
+	}
 	if (line?.last4 !== undefined) {
-		const row = cardRowOn(cards, line.last4, date);
-		if (row) {
-			const reason: OwnerReason =
-				row.from === undefined
-					? { rule: "card", last4: row.last4 }
-					: { rule: "card", last4: row.last4, from: row.from };
-			return { owner: row.owner, reason };
-		}
 		const last4 = line.last4;
 		const problems = cardRowProblems(cards);
 		const blocked = cards.some(

@@ -105,7 +105,7 @@ test("a clean run: it worked, the balance matches, nothing needs you, no buttons
 	await expect.element(page.getByText("Live: each run writes what it finds.")).toBeVisible();
 });
 
-test("a failed latest pull: says only 'The latest bank pull failed.' and marks the pull lines Failed", async () => {
+test("a failed latest pull: says 'The latest bank pull failed.' with the saved reason, and marks the pull lines Failed", async () => {
 	const { root } = await open({ scenario: "failedpull" });
 	await ready();
 	await expect.element(page.getByText(/The latest bank pull failed\./).first()).toBeVisible();
@@ -113,6 +113,11 @@ test("a failed latest pull: says only 'The latest bank pull failed.' and marks t
 	const failedCells = [...root.querySelectorAll("td.rec-run-failed")].map((td) => td.textContent);
 	expect(failedCells).toEqual(["Failed", "Failed", "Failed"]);
 	expect(root.querySelector(".rec-last .rec-outcome--bad")).not.toBeNull();
+	// The reason the run saved is shown under the fixed words, in the last run and in the history.
+	expect(root.querySelector(".rec-last .rec-reason")?.textContent).toBe(
+		"Why: SimpleFIN answered with an error (HTTP 503).",
+	);
+	expect(root.querySelector(".rec-run .rec-run-summary")?.textContent).toContain("Why: SimpleFIN answered");
 });
 
 test("a dry run is a warning and is marked Dry run in words", async () => {

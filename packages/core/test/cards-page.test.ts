@@ -548,7 +548,7 @@ describe("cardLookup", () => {
 		cardLookup(snap, { text, day, moneyIn });
 
 	it("asks for a line, and for a real day", () => {
-		expect(look("   ")).toEqual({ kind: "empty", text: "Paste a bank line to see whose it is." });
+		expect(look("   ")).toEqual({ kind: "empty", text: "Paste a bank line to see who it belongs to." });
 		expect(look("x", "tomorrow")).toEqual({
 			kind: "badDay",
 			text: "Pick a real day, or leave the day empty for today.",

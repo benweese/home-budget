@@ -249,7 +249,6 @@ const BASE = ((): LedgerSnapshot => {
 				},
 			],
 			moves: [],
-			setAside: [],
 		},
 		entryFacts: facts,
 	};
