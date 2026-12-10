@@ -16,6 +16,7 @@ import {
 	type AliasApplyEntry,
 	type AliasApplyPlan,
 	type AliasChoice,
+	type AliasName,
 	type AliasMergePlan,
 	type AliasRecord,
 	type AliasSaveRequest,
@@ -44,6 +45,21 @@ export async function loadAliasRecords(db: Db): Promise<AliasRecord[]> {
 		.where(isNull(t.aliases.archivedAt))
 		.orderBy(asc(t.aliases.id));
 	return rows.map((row) => ({ id: row.id, ...aliasFromRow(row), notes: row.notes }));
+}
+
+/**
+ * The alias names the type-ahead suggests from (MR-201), for one viewer. An alias tied to a private envelope the viewer didn't
+ * create is left out (its name might say what the envelope is for). The admin also gets each alias's Match, so the bank's words
+ * can be typed; a Member gets names only.
+ */
+export function aliasNamesFor(
+	aliases: readonly AliasRecord[],
+	privacy: Privacy,
+	viewer: Viewer,
+): AliasName[] {
+	return aliases
+		.filter((a) => a.envelopeId === undefined || !privacy.hides(a.envelopeId))
+		.map((a) => ({ name: a.merchant, ...(viewer.role === "admin" ? { match: a.match } : {}) }));
 }
 
 /** Envelopes an alias may point at: open, shared (never a private one, so no private name leaves) and for spending. */
@@ -268,4 +284,10 @@ export async function readMergeApply(
 		cap: args.cap,
 	});
 	return { plan, stored: new Map(known.map((c) => [c.stored.id, c.stored])) };
+}
+
+/** Reads the names the type-ahead suggests from, fresh, for this viewer. */
+export async function loadAliasNames(db: Db, viewer: Viewer): Promise<AliasName[]> {
+	const [household, aliases] = await Promise.all([loadHousehold(db), loadAliasRecords(db)]);
+	return aliasNamesFor(aliases, privacyFor(household, viewer), viewer);
 }
