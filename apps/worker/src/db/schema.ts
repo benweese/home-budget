@@ -25,6 +25,7 @@ import {
 	ENTRY_SOURCES,
 	ENTRY_STATUSES,
 	ENVELOPE_KINDS,
+	FLAG_DISMISSAL_KINDS,
 	MOVEMENT_KINDS,
 	PAYCHECK_FLAGS,
 	RECURRING_KINDS,
@@ -38,6 +39,7 @@ import {
 import type {
 	ActorKind,
 	BobAskKind,
+	FlagDismissalKind,
 	MovementKind,
 	PaycheckFlag,
 	RecurringKind,
@@ -766,6 +768,39 @@ export const bobAsks = sqliteTable(
 	],
 );
 
+/**
+ * Warning flags a person hid or showed again (MR-245, docs/flags.md). Append-only like the other logs (migration 0028's triggers):
+ * a dismissal is a `dismissed` row (`snooze_until` empty = for good, else hidden through that day), taking one back is a new
+ * `undone` row, and the latest row for a flag id is its state. Household-wide: either person hiding a flag hides it for both.
+ * `flag_id` is a flag's stable id (a hash, no text from the household), and is only ever written for a flag the rules raise right
+ * then. `request_id` makes a press idempotent.
+ */
+export const flagDismissals = sqliteTable(
+	"flag_dismissals",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		requestId: text("request_id").notNull(),
+		flagId: text("flag_id").notNull(),
+		kind: text("kind").$type<FlagDismissalKind>().notNull(),
+		/** For a `dismissed` row: the last day it stays hidden; none = for good. Always none on an `undone` row. */
+		snoozeUntil: text("snooze_until"),
+		personId: text("person_id")
+			.notNull()
+			.references(() => people.id),
+		at: text("at").notNull(),
+	},
+	(t) => [
+		check("flag_dismissals_kind", oneOf(t.kind, FLAG_DISMISSAL_KINDS)),
+		check("flag_dismissals_at", isoTimestamp(t.at)),
+		check("flag_dismissals_snooze_until", isoDate(t.snoozeUntil)),
+		check("flag_dismissals_snooze_kind", sql`${t.snoozeUntil} IS NULL OR ${t.kind} = 'dismissed'`),
+		check("flag_dismissals_request", sql`length(${t.requestId}) BETWEEN 8 AND 58`),
+		check("flag_dismissals_flag", sql`length(${t.flagId}) BETWEEN 10 AND 64`),
+		uniqueIndex("flag_dismissals_request_idx").on(t.requestId),
+		index("flag_dismissals_flag_idx").on(t.flagId, t.id),
+	],
+);
+
 /** Every table, in an order where each table comes after the tables it points at (insert order for a seed). */
 export const TABLES = [
 	people,
@@ -788,4 +823,5 @@ export const TABLES = [
 	jobHealth,
 	auditLog,
 	bobAsks,
+	flagDismissals,
 ] as const;

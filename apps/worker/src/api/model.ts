@@ -88,13 +88,9 @@ export function checkingOpeningCents(household: Household, today: IsoDate, timeZ
 	return postedBalanceToday(balance, asOfDay, today, household.entries);
 }
 
-/** The forecast's input from the stored household, as of `today`. */
-export function forecastInput(
-	household: Household,
-	today: IsoDate,
-	settings: HouseholdSettings = householdSettings(household.settingRows, today),
-): ForecastInput {
-	const entries = household.entries.map((entry): ForecastEntry => {
+/** The forecast's entries from the stored household. */
+export function forecastEntriesOf(household: Household, settings: HouseholdSettings): ForecastEntry[] {
+	return household.entries.map((entry): ForecastEntry => {
 		const mortgage = entryMortgageKind(entry, household.movementRows, settings.mortgageWords);
 		return {
 			id: entry.id,
@@ -113,7 +109,11 @@ export function forecastInput(
 			...(entry.spentOn === undefined ? {} : { spentOn: entry.spentOn }),
 		};
 	});
-	const recurring = household.recurring.map((item): ForecastRecurring => {
+}
+
+/** The forecast's recurring items from the stored household. */
+export function forecastRecurringOf(household: Household, settings: HouseholdSettings): ForecastRecurring[] {
+	return household.recurring.map((item): ForecastRecurring => {
 		// A recurring item has no owner of its own: the alias its name fits gives its usual owner (MR-186).
 		const ownerId = aliasOwnerOf(
 			item.name,
@@ -135,11 +135,19 @@ export function forecastInput(
 				: {}),
 		};
 	});
+}
+
+/** The forecast's input from the stored household, as of `today`. */
+export function forecastInput(
+	household: Household,
+	today: IsoDate,
+	settings: HouseholdSettings = householdSettings(household.settingRows, today),
+): ForecastInput {
 	return {
 		today,
 		openingCents: checkingOpeningCents(household, today, settings.timeZone),
-		entries,
-		recurring,
+		entries: forecastEntriesOf(household, settings),
+		recurring: forecastRecurringOf(household, settings),
 		envelopes: household.envelopes,
 		moves: household.moves.map((m) => m.move),
 		// The Escrow is the mortgage for one month: the forecast splits it across the paychecks (MR-181).

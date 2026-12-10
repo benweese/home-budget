@@ -1,0 +1,324 @@
+import { env } from "cloudflare:workers";
+import { describe, expect, test } from "vitest";
+import { addDays, parseIsoDate } from "@home-budget/core";
+import { flagsViewSchema, flagWriteAnswerSchema } from "@home-budget/core/wire";
+import { FLAG_HISTORY_DAYS } from "../../src/api/flags-data.ts";
+import { loadHousehold } from "../../src/api/load.ts";
+import { createDb } from "../../src/db/index.ts";
+import { call, NOW, refused, seedApi, sql, type Who } from "./helpers.ts";
+
+seedApi();
+
+// The seed's "today" is Thu 2026-12-03. The Addams seed already raises two kinds on its own (the train set and Groceries are on
+// pace to run out; two recurring bills haven't shown up), so the planted ones below are found by their reason, not by position.
+const TODAY = parseIsoDate("2026-12-03");
+const ago = (days: number): string => addDays(TODAY, -days);
+
+let n = 0;
+async function charge(
+	date: string,
+	cents: number,
+	note: string,
+	over: { privateBy?: string; envelope?: string } = {},
+) {
+	n += 1;
+	const id = `flag-test-${String(n).padStart(3, "0")}`;
+	await sql(
+		`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_by, private_by, created_at, updated_at)
+		 VALUES ('${id}', '${date}', -${String(cents)}, 'posted', 'typed', 1, '${note}', 'gomez', 'gomez', ${over.privateBy === undefined ? "NULL" : `'${over.privateBy}'`}, '2026-12-01T12:00:00Z', '2026-12-01T12:00:00Z')`,
+	);
+	return id;
+}
+
+const read = async (as: Who) => {
+	const res = await call("/api/flags", { as });
+	expect(res.status).toBe(200);
+	return flagsViewSchema.parse(await res.json());
+};
+const flagFor = async (as: Who, rule: string, text: string) =>
+	(await read(as)).flags.find((f) => f.rule === rule && (f.reason.includes(text) || f.name === text));
+
+let counter = 0;
+const requestId = (): string => `flag-request-${String((counter += 1)).padStart(4, "0")}`;
+const post = (path: string, as: Who, body: unknown) => call(path, { as, method: "POST", body });
+const count = async (table: string, where = "1 = 1"): Promise<number> => {
+	const { results } = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`).all();
+	return Number(results.at(0)?.n);
+};
+
+describe("GET /api/flags", () => {
+	test("is open to both roles, closed to nobody signed in, and takes no query", async () => {
+		expect((await call("/api/flags")).status).toBe(401);
+		expect((await call("/api/flags?x=1", { as: "gomez" })).status).toBe(400);
+		const view = await read("gomez");
+		expect(view.checkedText).toBe("Checked today, 10:00 AM.");
+		expect(view.emptyText).toBe("Nothing looks off.");
+	});
+
+	test("the seed's own pace and missing-bill flags, with severity words and plain reasons", async () => {
+		const view = await read("gomez");
+		const rules = view.flags.map((f) => f.rule);
+		expect(rules).toContain("envelope-pace");
+		expect(rules).toContain("missing-bill");
+		for (const flag of view.flags) {
+			expect(flag.reason.length).toBeGreaterThan(10);
+			expect(["low", "medium", "high"]).toContain(flag.severity);
+		}
+		// Highest first.
+		const order = { high: 0, medium: 1, low: 2 } as const;
+		expect(view.flags.map((f) => order[f.severity])).toEqual(
+			[...view.flags.map((f) => order[f.severity])].sort((a, b) => a - b),
+		);
+	});
+
+	test("a charge far above the usual at that place is flagged, with the usual in its reason", async () => {
+		for (const days of [60, 45, 30, 15]) await charge(ago(days), 5_200, "Graveside Grocer");
+		const big = await charge(ago(1), 17_000, "Graveside Grocer");
+		const flag = await flagFor("morticia", "big-charge", "Graveside Grocer");
+		expect(flag).toBeDefined();
+		expect(flag?.subject.entryIds).toEqual([big]);
+		expect(flag?.amountCents).toBe(-17_000);
+		expect(flag?.reason).toContain("usual");
+		expect(flag?.facts).toMatchObject({
+			rule: "big-charge",
+			chargeCents: 17_000,
+			usualCents: 5_200,
+			priorCount: 5,
+		});
+	});
+
+	test("two like charges a day apart are flagged as a possible double charge", async () => {
+		const a = await charge(ago(2), 2_350, "Crypt Coffee Cart");
+		const b = await charge(ago(1), 2_350, "Crypt Coffee Cart");
+		const flag = await flagFor("gomez", "double-charge", "Crypt Coffee Cart");
+		expect(flag?.subject.entryIds.toSorted()).toEqual([a, b]);
+		expect(flag?.facts).toMatchObject({ rule: "double-charge", chargeCents: 2_350 });
+	});
+
+	test("a near-miss (a different amount a day later) raises nothing", async () => {
+		await charge(ago(2), 1_900, "Moat Cleaners");
+		await charge(ago(1), 4_800, "Moat Cleaners");
+		expect(await flagFor("gomez", "double-charge", "Moat Cleaners")).toBeUndefined();
+		expect(await flagFor("gomez", "big-charge", "Moat Cleaners")).toBeUndefined();
+	});
+
+	test("a charge that started repeating is flagged as a new subscription", async () => {
+		// The record has to reach back 30 days before the first charge, or "new" only means "short".
+		await charge(ago(100), 880, "Gargoyle Polish");
+		await charge(ago(59), 1_299, "Ghoulflix");
+		await charge(ago(30), 1_299, "Ghoulflix");
+		await charge(ago(1), 1_299, "Ghoulflix");
+		const flag = await flagFor("gomez", "new-subscription", "Ghoulflix");
+		expect(flag).toBeDefined();
+		expect(flag?.facts).toMatchObject({ rule: "new-subscription", chargeCents: 1_299, every: "month" });
+	});
+
+	test("the missing bill's plain reason names how late it is", async () => {
+		const flag = (await read("gomez")).flags.find((f) => f.rule === "missing-bill");
+		expect(flag?.reason).toMatch(/days late/);
+	});
+});
+
+describe("what is private to someone else: the amount shows, the name does not", () => {
+	test("a Member sees the train set's pace flag without its name; its owner sees it", async () => {
+		const own = (await read("gomez")).flags.find((f) => f.subject.envelopeId === "trains");
+		expect(own?.hidden).toBe(false);
+		expect(own?.name).toBe("Gomez's train set");
+		const other = (await read("morticia")).flags.find((f) => f.rule === "envelope-pace" && f.hidden);
+		expect(other).toBeDefined();
+		expect(other?.name).toBeUndefined();
+		expect(other?.amountCents).toBe(own?.amountCents);
+		expect(other?.subject.envelopeId).toBeUndefined();
+		const text = JSON.stringify(await (await call("/api/flags", { as: "morticia" })).json());
+		for (const secret of ["train set", "trains", "Gomez"]) expect(text).not.toContain(secret);
+	});
+
+	test("a charge ticked Private by one person reads as Private to the other, with its amount", async () => {
+		for (const days of [70, 50, 35, 20])
+			await charge(ago(days), 5_900, "Raven Taxidermy", { privateBy: "gomez" });
+		await charge(ago(2), 30_000, "Raven Taxidermy", { privateBy: "gomez" });
+		const mine = await flagFor("gomez", "big-charge", "Raven Taxidermy");
+		expect(mine?.hidden).toBe(false);
+		const view = await read("morticia");
+		const theirs = view.flags.find((f) => f.rule === "big-charge" && f.amountCents === -30_000);
+		expect(theirs).toBeDefined();
+		expect(theirs?.hidden).toBe(true);
+		expect(theirs?.name).toBeUndefined();
+		const text = JSON.stringify(await (await call("/api/flags", { as: "morticia" })).json());
+		expect(text).not.toContain("Raven");
+		expect(text).not.toContain("Taxidermy");
+	});
+});
+
+describe("the read is bounded", () => {
+	test("loadHousehold with entriesSince reads only the window, parts and roll state included", async () => {
+		const db = createDb(env.DB);
+		const old = await charge(ago(FLAG_HISTORY_DAYS + 30), 1_000, "Long ago");
+		await sql(
+			`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) VALUES ('${old}', 0, 'groceries', 1000)`,
+		);
+		const whole = await loadHousehold(db);
+		const windowed = await loadHousehold(db, { entriesSince: addDays(TODAY, -FLAG_HISTORY_DAYS) });
+		expect(whole.entries.some((e) => e.id === old)).toBe(true);
+		expect(windowed.entries.some((e) => e.id === old)).toBe(false);
+		expect(windowed.entries.every((e) => e.date >= addDays(TODAY, -FLAG_HISTORY_DAYS))).toBe(true);
+		expect(windowed.entries.length).toBeGreaterThan(0);
+		// What stays keeps its parts.
+		const kept = whole.entries.find(
+			(e) => e.parts.length > 0 && e.date >= addDays(TODAY, -FLAG_HISTORY_DAYS),
+		);
+		expect(windowed.entries.find((e) => e.id === kept?.id)?.parts).toEqual(kept?.parts);
+	});
+});
+
+describe("dismiss and undo", () => {
+	test("a dismissal hides the flag for BOTH people, writes one row and one audit line saying who", async () => {
+		const flag = await flagFor("gomez", "double-charge", "Crypt Coffee Cart");
+		if (flag === undefined) throw new Error("planted flag missing");
+		const id = requestId();
+		const rows = await count("flag_dismissals");
+		const audits = await count("audit_log", "table_name = 'flag_dismissals'");
+		const res = await post("/api/flags/dismiss", "morticia", { flagId: flag.id, requestId: id });
+		expect(res.status).toBe(200);
+		expect(flagWriteAnswerSchema.parse(await res.json())).toEqual({
+			kind: "done",
+			flagId: flag.id,
+			repeat: false,
+		});
+		expect(await count("flag_dismissals")).toBe(rows + 1);
+		expect(await count("audit_log", "table_name = 'flag_dismissals'")).toBe(audits + 1);
+		const { results } = await env.DB.prepare(
+			"SELECT actor_id, action, record_id, after FROM audit_log WHERE table_name = 'flag_dismissals' ORDER BY id DESC LIMIT 1",
+		).all();
+		expect(results.at(0)).toMatchObject({ actor_id: "morticia", action: "dismiss", record_id: flag.id });
+		expect(String(results.at(0)?.after)).not.toMatch(/Crypt|2350|23\.50/);
+		for (const as of ["gomez", "morticia"] as const) {
+			const view = await read(as);
+			expect(view.flags.some((f) => f.id === flag.id)).toBe(false);
+			expect(view.dismissedCount).toBeGreaterThanOrEqual(1);
+		}
+	});
+
+	test("the same request again is a repeat and writes nothing; another press under that id is a 409", async () => {
+		const flag = await flagFor("gomez", "new-subscription", "Ghoulflix");
+		if (flag === undefined) throw new Error("planted flag missing");
+		const id = requestId();
+		await post("/api/flags/dismiss", "gomez", { flagId: flag.id, requestId: id });
+		const rows = await count("flag_dismissals");
+		const again = await post("/api/flags/dismiss", "gomez", { flagId: flag.id, requestId: id });
+		expect(flagWriteAnswerSchema.parse(await again.json())).toEqual({
+			kind: "done",
+			flagId: flag.id,
+			repeat: true,
+		});
+		expect(await count("flag_dismissals")).toBe(rows);
+		// The other person, or the undo kind, under the same id.
+		expect((await post("/api/flags/dismiss", "morticia", { flagId: flag.id, requestId: id })).status).toBe(
+			409,
+		);
+		expect((await post("/api/flags/undo", "gomez", { flagId: flag.id, requestId: id })).status).toBe(409);
+		expect(await count("flag_dismissals")).toBe(rows);
+	});
+
+	test("undo shows it again, and the rows are only ever added", async () => {
+		const flag = (await read("gomez")).flags.find((f) => f.rule === "new-subscription");
+		expect(flag).toBeUndefined();
+		const rows = await env.DB.prepare(
+			"SELECT flag_id FROM flag_dismissals WHERE kind = 'dismissed' ORDER BY id DESC LIMIT 1",
+		).all();
+		const flagId = String(rows.results.at(0)?.flag_id);
+		const before = await count("flag_dismissals");
+		const res = await post("/api/flags/undo", "morticia", { flagId, requestId: requestId() });
+		expect(flagWriteAnswerSchema.parse(await res.json())).toMatchObject({ kind: "done", repeat: false });
+		expect(await count("flag_dismissals")).toBe(before + 1);
+		expect((await read("gomez")).flags.some((f) => f.id === flagId)).toBe(true);
+		// A new dismissal after the undo hides it again (the newest row wins).
+		await post("/api/flags/dismiss", "gomez", { flagId, requestId: requestId() });
+		expect((await read("gomez")).flags.some((f) => f.id === flagId)).toBe(false);
+	});
+
+	test("a snooze hides it only until its day, and is refused when it is not after today or past a year", async () => {
+		const flag = (await read("gomez")).flags.find((f) => f.rule === "missing-bill");
+		if (flag === undefined) throw new Error("seed flag missing");
+		for (const bad of ["2026-12-03", "2026-12-02", "2027-12-05"]) {
+			const res = await post("/api/flags/dismiss", "gomez", {
+				flagId: flag.id,
+				requestId: requestId(),
+				snoozeUntil: bad,
+			});
+			expect(res.status, bad).toBe(400);
+		}
+		const ok = await post("/api/flags/dismiss", "gomez", {
+			flagId: flag.id,
+			requestId: requestId(),
+			snoozeUntil: "2026-12-05",
+		});
+		expect(ok.status).toBe(200);
+		expect((await read("gomez")).flags.some((f) => f.id === flag.id)).toBe(false);
+		// Two days on, the snooze is over.
+		const later = await call("/api/flags", { as: "gomez", now: "2026-12-06T15:00:00Z" });
+		const view = flagsViewSchema.parse(await later.json());
+		expect(view.flags.some((f) => f.id === flag.id)).toBe(true);
+	});
+
+	test("a guessed id, a stale id and a hostile id write nothing", async () => {
+		const rows = await count("flag_dismissals");
+		const audits = await count("audit_log");
+		const guessed = await post("/api/flags/dismiss", "gomez", {
+			flagId: "flag-big-charge-abcdefghijk",
+			requestId: requestId(),
+		});
+		expect(guessed.status).toBe(200);
+		expect(flagWriteAnswerSchema.parse(await guessed.json()).kind).toBe("unknown");
+		const undone = await post("/api/flags/undo", "morticia", {
+			flagId: "flag-missing-bill-00000000000",
+			requestId: requestId(),
+		});
+		expect(flagWriteAnswerSchema.parse(await undone.json()).kind).toBe("unknown");
+		for (const flagId of [
+			"'; DROP TABLE flag_dismissals; --",
+			"flag-big-charge-abcdefghijk'--",
+			"x".repeat(5_000),
+			"../../etc/passwd",
+			"",
+		]) {
+			const res = await post("/api/flags/dismiss", "gomez", { flagId, requestId: requestId() });
+			expect(res.status, flagId.slice(0, 20)).toBe(400);
+		}
+		// A body that names a person, or has extra keys, is refused: the actor is always the session.
+		const extra = await post("/api/flags/dismiss", "gomez", {
+			flagId: "flag-big-charge-abcdefghijk",
+			requestId: requestId(),
+			personId: "morticia",
+		});
+		expect(extra.status).toBe(400);
+		expect(await count("flag_dismissals")).toBe(rows);
+		expect(await count("audit_log")).toBe(audits);
+	});
+
+	test("a body over 16 KB is a 413, nobody signed in is a 401, and a bad request id is a 400", async () => {
+		expect((await post("/api/flags/dismiss", "nobody", {})).status).toBe(401);
+		expect((await post("/api/flags/undo", "nobody", {})).status).toBe(401);
+		const huge = await post("/api/flags/dismiss", "gomez", { flagId: "x".repeat(20_000), requestId: "r" });
+		expect(huge.status).toBe(413);
+		const short = await post("/api/flags/dismiss", "gomez", {
+			flagId: "flag-big-charge-abcdefghijk",
+			requestId: "short",
+		});
+		expect((await refused(short)).status).toBe(400);
+	});
+
+	test("the table refuses an update, a delete and a replace of a dismissal", async () => {
+		await expect(sql("UPDATE flag_dismissals SET kind = 'undone'")).rejects.toThrow();
+		await expect(sql("DELETE FROM flag_dismissals")).rejects.toThrow();
+		await expect(
+			sql(
+				"INSERT OR REPLACE INTO flag_dismissals (id, request_id, flag_id, kind, person_id, at) VALUES (1, 'replace-me-1', 'flag-big-charge-abcdefghijk', 'dismissed', 'gomez', '2026-12-03T15:00:00.000Z')",
+			),
+		).rejects.toThrow();
+	});
+});
+
+test("the clock the flags use is the request's own (NOW)", () => {
+	expect(NOW).toBe("2026-12-03T15:00:00Z");
+});

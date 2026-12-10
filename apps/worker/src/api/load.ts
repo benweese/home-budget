@@ -4,8 +4,8 @@
  * request; the data is household-sized, so the routes filter in memory.
  */
 
-import type { AccountRole, AliasRow, EnvelopeMove, MovementRow } from "@home-budget/core";
-import { asc, isNull } from "drizzle-orm";
+import type { AccountRole, AliasRow, EnvelopeMove, IsoDate, MovementRow } from "@home-budget/core";
+import { and, asc, gte, inArray, isNull } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import {
@@ -62,7 +62,24 @@ export function groupBy<T>(rows: readonly T[], key: (row: T) => string): Map<str
 	return groups;
 }
 
-export async function loadHousehold(db: Db): Promise<Household> {
+/** What `loadHousehold` may be told. */
+export interface LoadOptions {
+	/**
+	 * Read only the entries dated on or after this day (their parts and roll state with them), for a read that needs only a window
+	 * of history (the warning flags). Everything else (the household's settings, recurring items, envelopes, aliases) is read whole.
+	 * Left out = every entry, as every other read has it.
+	 */
+	readonly entriesSince?: IsoDate;
+}
+
+export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<Household> {
+	const since = options.entriesSince;
+	const entryWhere =
+		since === undefined
+			? isNull(t.entries.archivedAt)
+			: and(isNull(t.entries.archivedAt), gte(t.entries.date, since));
+	// The entries a bounded read keeps: parts and roll state are read for those alone.
+	const keptEntryIds = db.select({ id: t.entries.id }).from(t.entries).where(entryWhere);
 	const [
 		people,
 		settingRows,
@@ -93,19 +110,23 @@ export async function loadHousehold(db: Db): Promise<Household> {
 			.from(t.fundCorrections)
 			.where(isNull(t.fundCorrections.undoneAt))
 			.orderBy(asc(t.fundCorrections.createdAt), asc(t.fundCorrections.id)),
+		db.select().from(t.entries).where(entryWhere).orderBy(asc(t.entries.date), asc(t.entries.id)),
 		db
 			.select()
-			.from(t.entries)
-			.where(isNull(t.entries.archivedAt))
-			.orderBy(asc(t.entries.date), asc(t.entries.id)),
-		db.select().from(t.entryParts).orderBy(asc(t.entryParts.entryId), asc(t.entryParts.position)),
+			.from(t.entryParts)
+			.where(since === undefined ? undefined : inArray(t.entryParts.entryId, keptEntryIds))
+			.orderBy(asc(t.entryParts.entryId), asc(t.entryParts.position)),
 		db
 			.select()
 			.from(t.moneyMovements)
 			.where(isNull(t.moneyMovements.archivedAt))
 			.orderBy(asc(t.moneyMovements.id)),
 		db.select().from(t.accounts).where(isNull(t.accounts.archivedAt)).orderBy(asc(t.accounts.id)),
-		db.select().from(t.rollState).orderBy(asc(t.rollState.entryId)),
+		db
+			.select()
+			.from(t.rollState)
+			.where(since === undefined ? undefined : inArray(t.rollState.entryId, keptEntryIds))
+			.orderBy(asc(t.rollState.entryId)),
 		db.select().from(t.aliases).where(isNull(t.aliases.archivedAt)).orderBy(asc(t.aliases.id)),
 	]);
 	const partsByEntry = groupBy(partRows, (p) => p.entryId);

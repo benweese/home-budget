@@ -41,6 +41,7 @@ const seen = (layout: readonly DashboardWidget[]) =>
 const WIDE_USUAL = [
 	"verdict",
 	"job-health",
+	"flags",
 	"tiles",
 	"savings",
 	"owed-to-family",
@@ -51,6 +52,7 @@ const WIDE_USUAL = [
 const PHONE_USUAL = [
 	"verdict",
 	"job-health",
+	"flags",
 	"tiles",
 	"savings",
 	"owed-to-family",
@@ -94,7 +96,8 @@ describe("which cards move, and how wide they may be", () => {
 	});
 
 	it("leaves the reserved spots and the card that draws nothing of its own where they are", () => {
-		for (const id of ["flags", "ask-bob", "needs-note"] as const) expect(isMovableWidget(id)).toBe(false);
+		for (const id of ["ask-bob", "needs-note"] as const) expect(isMovableWidget(id)).toBe(false);
+		expect(isMovableWidget("flags")).toBe(true);
 		expect(isMovableWidget("chart")).toBe(true);
 		expect(isMovableWidget("nope")).toBe(false);
 	});
@@ -102,7 +105,8 @@ describe("which cards move, and how wide they may be", () => {
 	it("names a card by its title, and one that doesn't move by its id", () => {
 		expect(widgetTitle("tiles")).toBe("At a glance");
 		expect(widgetTitle("job-health")).toBe("Bank status");
-		expect(widgetTitle("flags")).toBe("flags");
+		expect(widgetTitle("flags")).toBe("Flags");
+		expect(widgetTitle("ask-bob")).toBe("ask-bob");
 	});
 
 	it("gives the chart a two-column minimum and every other card one", () => {
@@ -151,6 +155,7 @@ describe("what is stored", () => {
 			wide: [
 				{ id: "chart", span: 2, hidden: true, tiles: ["checking"], chartDays: 30 },
 				{ id: "savings", span: 3 },
+				{ id: "flags" },
 				{ id: "tiles", tiles: ["checking", "scariest"] },
 			],
 		});
@@ -188,6 +193,7 @@ describe("what is stored", () => {
 			"chart",
 			"verdict",
 			"savings",
+			"flags",
 		]);
 		expect(cleanDashboardOrder("chart")).toEqual([]);
 		expect(cleanDashboardOrder(undefined)).toEqual([]);
@@ -224,6 +230,7 @@ describe("which cards have settings", () => {
 		expect(MOVABLE_WIDGETS.map((w) => [w.id, settingsKindOf(w.id)])).toEqual([
 			["verdict", undefined],
 			["job-health", undefined],
+			["flags", undefined],
 			["tiles", "tiles"],
 			["savings", undefined],
 			["owed-to-family", undefined],
@@ -252,6 +259,7 @@ describe("applying a layout", () => {
 			"envelopes",
 			"verdict",
 			"job-health",
+			"flags",
 			"tiles",
 			"savings",
 			"owed-to-family",
@@ -264,6 +272,7 @@ describe("applying a layout", () => {
 			"add-charge",
 			"verdict",
 			"job-health",
+			"flags",
 			"tiles",
 			"savings",
 			"owed-to-family",
@@ -293,7 +302,7 @@ describe("applying a layout", () => {
 		expect(by("savings")?.span).toBe(3);
 		// Cards left out of the list are in the app's own state, and each reserved place keeps its index.
 		expect(by("owed-to-family")).toMatchObject({ span: 1, hidden: false });
-		for (const id of ["flags", "needs-note", "ask-bob"] as const) {
+		for (const id of ["needs-note", "ask-bob"] as const) {
 			expect(mine.findIndex((w) => w.id === id)).toBe(usual.findIndex((w) => w.id === id));
 		}
 		expect(mine.map((w) => w.shown)).toEqual(usual.map((w) => w.shown));
@@ -324,6 +333,7 @@ describe("applying a layout", () => {
 			"envelopes",
 			"verdict",
 			"job-health",
+			"flags",
 			"tiles",
 			"savings",
 			"owed-to-family",
@@ -331,11 +341,12 @@ describe("applying a layout", () => {
 		]);
 	});
 
-	it("is the same for the member, whose layout is the same cards without the flags spot", () => {
+	it("is the same for the member, whose layout is the same cards (Flags is on for both)", () => {
 		const saved: StoredLayout = { wide: full("wide", ["add-charge"]) };
 		const member = layoutOf("wide", saved, "member");
 		expect(movableOrder(member).at(0)).toBe("add-charge");
-		expect(ids(member)).not.toContain("flags");
+		expect(ids(member)).toContain("flags");
+		expect(movableOrder(layoutOf("wide", undefined, "member"))).toEqual(WIDE_USUAL);
 	});
 });
 
@@ -383,10 +394,10 @@ describe("whether a layout is the usual one", () => {
 describe("where a card sits, what is hidden and what a card shows", () => {
 	it("counts only the cards drawn: a hidden card has no place", () => {
 		const mine = layoutOf("phone");
-		expect(widgetPlace(mine, "verdict")).toEqual({ position: 1, total: 7, words: "1 of 7" });
-		expect(widgetPlace(mine, "add-charge")?.words).toBe("7 of 7");
+		expect(widgetPlace(mine, "verdict")).toEqual({ position: 1, total: 8, words: "1 of 8" });
+		expect(widgetPlace(mine, "add-charge")?.words).toBe("8 of 8");
 		expect(widgetPlace(mine, "owed-to-family")).toBeUndefined();
-		expect(widgetPlace(mine, "flags")).toBeUndefined();
+		expect(widgetPlace(mine, "ask-bob")).toBeUndefined();
 	});
 
 	it("lists the hidden cards in the order they sit, each by title", () => {
@@ -425,6 +436,7 @@ describe("moving a card", () => {
 		expect(seen(down.layout)).toEqual([
 			"verdict",
 			"job-health",
+			"flags",
 			"tiles",
 			"owed-to-family",
 			"savings",
@@ -432,10 +444,10 @@ describe("moving a card", () => {
 			"chart",
 			"envelopes",
 		]);
-		expect(down.words).toBe("Moved Savings down. It is now 5 of 8, in column 2.");
+		expect(down.words).toBe("Moved Savings down. It is now 6 of 9, in column 2.");
 		const up = applied("wide", moveWidgetStep(wide, "wide", "savings", -1));
-		expect(up.words).toBe("Moved Savings up. It is now 3 of 8, in column 1.");
-		expect(seen(up.layout).slice(0, 4)).toEqual(["verdict", "job-health", "savings", "tiles"]);
+		expect(up.words).toBe("Moved Savings up. It is now 4 of 9, in column 1.");
+		expect(seen(up.layout).slice(0, 5)).toEqual(["verdict", "job-health", "flags", "savings", "tiles"]);
 	});
 
 	it("says so at either end and saves nothing", () => {
@@ -455,8 +467,8 @@ describe("moving a card", () => {
 		const phone = layoutOf("phone");
 		// Owed to family sits between Savings and the chart but is hidden: Savings goes below the chart in one step.
 		const down = applied("phone", moveWidgetStep(phone, "phone", "savings", 1));
-		expect(seen(down.layout).slice(2, 5)).toEqual(["tiles", "chart", "savings"]);
-		expect(down.words).toBe("Moved Savings down. It is now 5 of 7.");
+		expect(seen(down.layout).slice(3, 6)).toEqual(["tiles", "chart", "savings"]);
+		expect(down.words).toBe("Moved Savings down. It is now 6 of 8.");
 	});
 
 	it("does nothing for a card that isn't drawn", () => {
@@ -514,7 +526,7 @@ describe("hiding and adding a card", () => {
 		expect(done.words).toBe("Hid Savings. Add puts it back, under Add a widget.");
 		expect(seen(done.layout)).not.toContain("savings");
 		expect(hiddenCards(done.layout).map((c) => c.id)).toEqual(["savings"]);
-		expect(widgetPlace(done.layout, "chart")?.words).toBe("6 of 7");
+		expect(widgetPlace(done.layout, "chart")?.words).toBe("7 of 8");
 	});
 
 	it("keeps the card's width and settings while it is hidden", () => {
@@ -531,7 +543,7 @@ describe("hiding and adding a card", () => {
 		const back = applied("wide", addWidget(hid.layout, "wide", "savings"));
 		// The first free place for its size: the gap its hiding left (nothing else moved).
 		expect(seen(back.layout)).toEqual(seen(wide));
-		expect(back.words).toBe("Added Savings. It is now 4 of 8, in column 1.");
+		expect(back.words).toBe("Added Savings. It is now 5 of 9, in column 1.");
 		expect(hiddenCards(back.layout)).toEqual([]);
 	});
 
@@ -539,7 +551,7 @@ describe("hiding and adding a card", () => {
 		const phone = layoutOf("phone");
 		const done = applied("phone", addWidget(phone, "phone", "owed-to-family"));
 		expect(seen(done.layout).at(-1)).toBe("owed-to-family");
-		expect(done.words).toBe("Added Owed to family. It is now 8 of 8.");
+		expect(done.words).toBe("Added Owed to family. It is now 9 of 9.");
 		expect(done.entries.find((e) => e.id === "owed-to-family")).toEqual({ id: "owed-to-family" });
 		expect(isUsualLayout("admin", "phone", done.layout)).toBe(false);
 	});

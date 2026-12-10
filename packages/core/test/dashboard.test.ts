@@ -126,7 +126,7 @@ describe("the layout", () => {
 		expect(shape("wide")).toEqual([
 			["verdict", 3, false, true],
 			["job-health", 3, false, true],
-			["flags", 3, false, false],
+			["flags", 3, false, true],
 			["needs-note", 3, false, true],
 			["tiles", 3, false, true],
 			["savings", 1, false, true],
@@ -142,7 +142,7 @@ describe("the layout", () => {
 		expect(shape("phone")).toEqual([
 			["verdict", 1, false, true],
 			["job-health", 1, false, true],
-			["flags", 1, false, false],
+			["flags", 1, false, true],
 			["needs-note", 1, false, true],
 			["tiles", 1, false, true],
 			["savings", 1, false, true],
@@ -154,10 +154,11 @@ describe("the layout", () => {
 		]);
 	});
 
-	it("gives Partner the same dashboard without the hidden flags spot, and keeps Ask Bob", () => {
+	it("gives Partner the same dashboard, Flags included, and keeps Ask Bob", () => {
 		expect(dashboardLayout("member", "wide").map((w) => w.id)).toEqual([
 			"verdict",
 			"job-health",
+			"flags",
 			"needs-note",
 			"tiles",
 			"savings",
