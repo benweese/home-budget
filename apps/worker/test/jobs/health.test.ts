@@ -208,7 +208,7 @@ describe("healthProblems", () => {
 		expect(codes(failed(13))).toEqual(["pull-failed"]);
 	});
 
-	test("the 3 AM pull failing alone does not raise health at 6 AM, but two in a row do (9 PM, 3 AM, 9 AM slots)", () => {
+	test("the 3 AM pull failing alone does not raise health at 6 AM, but two in a row do (3 PM good, then 9 PM and 3 AM failed)", () => {
 		// 9 PM good, 3 AM failed: at 6 AM the last good pull is 9 hours old.
 		const oneMissed = facts({
 			pull: pullRow({
@@ -219,7 +219,7 @@ describe("healthProblems", () => {
 			}),
 		});
 		expect(codes(oneMissed)).toEqual([]);
-		// 9 PM good, 3 AM and 9 AM failed: the next check (6 AM the day after) sees 33 hours.
+		// 3 PM good, 9 PM and 3 AM failed: at 6 AM the last good pull is 15 hours old.
 		const twoMissed = facts({
 			pull: pullRow({
 				lastGoodPullAt: hoursAgo(15),

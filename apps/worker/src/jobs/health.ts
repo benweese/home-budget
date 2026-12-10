@@ -9,7 +9,7 @@
  * - **needs-relogin**: the bank connection needs a new login in SimpleFIN Bridge.
  * - **pull-failed**: the newest pull failed, no pull has worked since, and the last good one is over
  *   {@link PULL_FAILED_AFTER_HOURS} hours old (or there never was one). The pull's own failed run is already an alert; a single
- *   missed slot, which the next slot may fix, is not raised again here (see the constant for why that takes 12 hours, not 6).
+ *   missed slot, which the next slot may fix, is not raised again here on the default schedule (see the constant for why that takes 12 hours, not 6).
  * - **pull-stale / pull-late**: live mode only, from core's freshness rules (`jobStatus`): the last good LIVE run is
  *   older than {@link JOB_LATE_HOURS} (late) or {@link DATA_STALE_HOURS} (stale), or checking's bank-updated day is too old.
  *   In dry-run mode the last good pull of any kind is held to {@link JOB_LATE_HOURS} (pull-late).
@@ -41,8 +41,10 @@ export const BACKUP_LATE_HOURS = 25;
  * A failed pull is only a health problem when no pull has worked for this long: the next slot is hours away and may fix it.
  * The default slots are 6 hours apart and the check runs 3 hours after the 3 AM one, so after ONE missed 3 AM pull the last
  * good one (9 PM) is already 9 hours old. At 6 that single miss always raised this too (a second alert for the same
- * failure, 2026-12-10); 12 lets one missed slot pass and raises once two in a row have failed. A failure that goes on is still
- * heard: every failed pull is its own alert, and live mode's late (26 h) and stale (36 h) rules catch the rest.
+ * failure, 2026-12-10); 12 lets one missed slot pass and raises once two in a row have failed (on the default schedule: with
+ * slots further apart, one miss already leaves the last good pull over 12 hours old and is raised). This check is not what
+ * hears a failure that goes on: every failed pull is its own alert, and live mode's late (26 h) and stale (36 h) rules catch
+ * the rest. A slot that fails alone every day, between good ones, is heard only by its own alert.
  */
 export const PULL_FAILED_AFTER_HOURS = 12;
 const JOB_RECORD_TABLE = "scheduled_job";
