@@ -507,13 +507,22 @@ function envelopeLabel(options: readonly EnvelopeOption[], parts: readonly Envel
 
 /**
  * The envelope parts a note's tags give when they split the charge across two or more envelopes ("#bfund #xmas:30": the tag with
- * an amount takes that, a bare one takes the rest). Fewer than two parts, or tags that don't work out, give none: a single
- * tag has to agree with the envelope picked, and a bad one is reported by the usual checks.
+ * an amount takes that, a bare one takes the rest). Fewer than two parts, tags that don't work out or, on money in, a part that
+ * isn't a fund give none: a single tag has to agree with the envelope picked, and a bad one is reported by the usual checks.
  */
-function splitOfNote(snapshot: LedgerSnapshot, note: string, cents: number): readonly EnvelopePart[] {
+function splitOfNote(
+	snapshot: LedgerSnapshot,
+	note: string,
+	cents: number,
+	direction: LedgerDirection,
+): readonly EnvelopePart[] {
 	const tags = readNoteTags(note, cents, snapshot.tagVocabulary);
 	const parts = tags.envelopeParts ?? []; // none when the tags have problems
-	return parts.length >= 2 ? parts : [];
+	// A `#none` part has no envelope, so it is not among the parts: what it takes is simply in no envelope (as in the add form).
+	if (parts.length < 2) return [];
+	// Money in takes only funds (MR-135): a split with any other envelope in it is ignored, as the add form does.
+	const funds = new Set(snapshot.ledger.envelopes.filter((e) => e.kind === "fund").map((e) => e.id));
+	return direction === "in" && !parts.every((p) => funds.has(p.envelopeId)) ? [] : parts;
 }
 
 /** What the banner says is still open on a locked line with no envelope: an envelope is a label, never money. */
@@ -773,7 +782,7 @@ export function ledgerEditCheck(
 	const retag =
 		!sameTagList(request.note, entry.note) &&
 		(request.envelopeId ?? "") === currentEnvelope &&
-		splitOfNote(snapshot, request.note, splitCents).length > 0;
+		splitOfNote(snapshot, request.note, splitCents, direction).length > 0;
 	const checked = checkLedgerFields(
 		snapshot,
 		{
@@ -960,7 +969,7 @@ export function ledgerPrivateCheck(
 	// changed in this save. Every part has to be an envelope that covered the line's day, and the line has to take an envelope.
 	let splitByTags = false;
 	if (adminFix && !envelopeChanged && !sameTagList(note, entry.note)) {
-		const typed = splitOfNote(snapshot, note, Math.abs(entry.amountCents));
+		const typed = splitOfNote(snapshot, note, Math.abs(entry.amountCents), direction);
 		if (typed.length > 0) {
 			if (
 				!lockedEnvelopeOpen(

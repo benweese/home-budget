@@ -269,6 +269,21 @@ describe("the admin fixes a locked line directly", () => {
 		expect(await partsNow()).toEqual([["groceries", 8_740]]);
 	});
 
+	test("Undo puts a split back to the one envelope the line had", async () => {
+		await lockedOld();
+		const saved = await read(await fix("gomez", { note: "Graveside Grocer #fester #science:20" }));
+		expect(await partsNow()).toHaveLength(2);
+		const undone = await call(`/api/ledger/undo/${String(saved.undoId)}`, {
+			as: "gomez",
+			method: "POST",
+			now: NOW,
+			body: { requestId: requestId() },
+		});
+		expect(z.looseObject({ kind: z.string() }).parse(await undone.json()).kind).toBe("undone");
+		expect(await row()).toMatchObject({ note: "Graveside Grocer", confirmed: true });
+		expect(await partsNow()).toEqual([["groceries", 8_740]]);
+	});
+
 	test("refuses an envelope that was archived, one that did not cover the day, and one that does not exist, writing nothing", async () => {
 		await lockedOld();
 		const audit = (await lines()).length;

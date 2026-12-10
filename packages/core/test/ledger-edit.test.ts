@@ -2324,11 +2324,20 @@ describe("a note's tags split one charge across envelopes", () => {
 			).toEqual([{ field: "envelope", message: TAG_ENVELOPE_MISMATCH }]);
 		});
 
+		it("lets #none take part of the charge out of the envelopes: the parts then total less than the charge", () => {
+			const plan = saved(fix("plain", { note: "Pharmacy #none:2 #bfund:3 #gift" }, funded));
+			expect(ids(plan.write.parts)).toEqual({ bfund: 300, giftfund: 400 });
+			const open = saved(
+				ledgerEditCheck(funded, edit("charged", { note: "Lurch #none:2 #bfund:3 #gift" }), now),
+			);
+			expect(ids(open.write.parts)).toEqual({ bfund: 300, giftfund: 2_710 });
+		});
+
 		it("on money in, splits only across funds (each is paid back its part), and refuses a money movement", () => {
 			const plan = saved(fix("locked-in", { note: "Gift card #bfund #gift:4" }, funded));
 			expect(ids(plan.write.parts)).toEqual({ bfund: 4_600, giftfund: 400 });
 			expect(fields(fix("locked-in", { note: "Gift card #groceries #gift:4" }, funded)).problems).toEqual([
-				{ field: "note", message: ENVELOPE_NOT_AVAILABLE },
+				{ field: "note", message: TAG_ENVELOPE_MISMATCH },
 			]);
 			expect(refused(fix("transfer", { note: "Savings out #bfund #gift:4" }, funded))).toBe(ENVELOPE_LOCKED);
 		});
@@ -2399,6 +2408,41 @@ describe("a note's tags split one charge across envelopes", () => {
 			expect(ids(retagged.write.parts)).toEqual({ groceries: 5_000, shopping: 1_000 });
 			const untagged = saved(ledgerEditCheck(funded, edit("split", { note: "Big shop run" }), now));
 			expect(ids(untagged.write.parts)).toEqual({ groceries: 4_000, shopping: 2_000 });
+		});
+
+		it("keeps a split on the bank's amount: an unlocked bank line takes the split with its amount as it is", () => {
+			const open = unlockedOf("plain", funded);
+			const plan = saved(
+				ledgerEditCheck(open, edit("plain", { note: "Pharmacy #bfund #gift:4", amountText: "99.00" }), now),
+			);
+			expect(ids(plan.write.parts)).toEqual({ bfund: 500, giftfund: 400 });
+			expect(plan.write.amountCents).toBe(-900);
+		});
+
+		it("on money in keeps the fund it was paid back to unless the split is all funds", () => {
+			const paid = (id: string, parts: readonly EnvelopePart[]): LedgerSnapshot => ({
+				...funded,
+				ledger: {
+					...funded.ledger,
+					entries: funded.ledger.entries.map((e) => (e.id === id ? { ...e, parts } : e)),
+				},
+			});
+			const fundPart = [{ envelopeId: "bfund", cents: 12_500 }];
+			const kept = paid("income", fundPart);
+			// A budget envelope in the split: money in takes only funds, so the note's tags are ignored and the fund part stays.
+			const mixedTags = saved(
+				ledgerEditCheck(
+					kept,
+					edit("income", { note: "Refund #groceries:5 #gift", envelopeId: "bfund" }),
+					now,
+				),
+			);
+			expect(mixedTags.write.parts).toEqual(fundPart);
+			// Only funds: the payback is split between them.
+			const funds = saved(
+				ledgerEditCheck(kept, edit("income", { note: "Refund #bfund:25 #gift", envelopeId: "bfund" }), now),
+			);
+			expect(ids(funds.write.parts)).toEqual({ bfund: 2_500, giftfund: 10_000 });
 		});
 
 		it("leaves an old mismatch alone when the tags haven't changed", () => {
