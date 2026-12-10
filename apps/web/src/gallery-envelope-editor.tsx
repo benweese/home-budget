@@ -61,6 +61,24 @@ const WEEKLY: EnvelopeFacts[] = [
 		version: 0,
 	},
 ];
+/** Shopping closed for this week (MR-184): the row says so and has Reopen. */
+const SHOPPING_CLOSED: EnvelopeFacts = {
+	id: "shopping",
+	name: "Shopping",
+	tag: "shopping",
+	kind: "budget",
+	cadence: "weekly",
+	amountCents: 9_000,
+	spentCents: 1_200,
+	leftCents: 7_800,
+	private: false,
+	createdBy: "alex",
+	builtIn: true,
+	version: 2,
+	closedThisWeek: true,
+};
+const SHOPPING_OPEN: EnvelopeFacts = { ...SHOPPING_CLOSED, version: 1, closedThisWeek: undefined };
+
 const REUNION = facts({ id: "reunion", name: "Family reunion", tag: "reunion" });
 const GIFT = facts({
 	id: "gift",
@@ -195,6 +213,8 @@ const THEIRS = snapshotOf([...WEEKLY, REUNION, GIFT, SECRET, OLD], "sam");
 const WITH_HERS = snapshotOf([...WEEKLY, REUNION, HERS]);
 const EMPTY = snapshotOf(WEEKLY);
 const MIXED = snapshotOf([...WEEKLY, REUNION, OVERSPENT, OVER, LATER, PAST, OLD, SPENT_OLD]);
+const WEEK_CLOSED = snapshotOf([...WEEKLY, SHOPPING_CLOSED, REUNION]);
+const WEEK_OPEN = snapshotOf([...WEEKLY, SHOPPING_OPEN, REUNION]);
 const FUNDS = snapshotOf([...WEEKLY, GIFT, POTLUCK, SHORT_FUND]);
 
 export const UI: EnvelopesUi = {
@@ -229,6 +249,7 @@ export const UI: EnvelopesUi = {
 	onCancelClose: () => {},
 	onClose: () => {},
 	onReopen: () => {},
+	onWeek: () => {},
 	onRefresh: () => {},
 };
 export const FOCUS = { id: "status", seq: 0 } as const;
@@ -342,6 +363,36 @@ const envelopeEditorStatesRaw = (): readonly (readonly [string, ComponentChildre
 		view(THEIRS, {}, "list", "member"),
 	],
 	["Every kind of status", view(MIXED)],
+	["A weekly envelope: Close this week on each row", view(WEEK_OPEN)],
+	["A weekly envelope closed for the week: its status in words and Reopen", view(WEEK_CLOSED)],
+	["A weekly envelope closed for the week, as a table (from 56rem)", view(WEEK_CLOSED, {}, "table")],
+	[
+		"A weekly envelope closed for the week, a Member's view: the words and no button",
+		view(WEEK_CLOSED, {}, "list", "member"),
+	],
+	[
+		"Closing a weekly envelope for the week, on its way",
+		view(WEEK_OPEN, {
+			changing: "shopping",
+			notice: { kind: "working", title: W.closingWeek, lines: [] },
+		}),
+	],
+	[
+		"A weekly envelope closed for the week, said after the press",
+		view(WEEK_CLOSED, {
+			notice: {
+				kind: "closed",
+				title: W.weekClosed("Shopping"),
+				lines: [W.weekClosedBody("Dec 8, 2026")],
+			},
+		}),
+	],
+	[
+		"A weekly envelope reopened, said after the press",
+		view(WEEK_OPEN, {
+			notice: { kind: "closed", title: W.weekReopened("Shopping"), lines: [W.weekReopenedBody] },
+		}),
+	],
 	["No custom or fund envelopes yet", view(EMPTY)],
 	["Funds: the tally, and what to settle", view(FUNDS)],
 	["The add form, nothing typed yet", adding({})],

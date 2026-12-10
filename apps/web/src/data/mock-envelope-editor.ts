@@ -15,6 +15,7 @@ import {
 	amountText,
 	dateInZone,
 	envelopeFormCheck,
+	envelopeWeek,
 	fundCorrectionCheck,
 	fundCorrectionDone,
 	fundLeftText,
@@ -23,10 +24,12 @@ import {
 	isArchived,
 	isEnvelopeLocked,
 	reopenCheck,
+	weekChangeCheck,
 	type EnvelopeFacts,
 	type EnvelopeRecord,
 	type EnvelopesSnapshot,
 	type TakenTag,
+	type WeekAction,
 } from "@home-budget/core";
 import {
 	ENVELOPE_ARCHIVED_WORDS,
@@ -35,7 +38,9 @@ import {
 	FUND_CORRECTION_GONE_WORDS,
 	FUND_CORRECTION_ONLY_WORDS,
 	FUND_ONLY_WORDS,
+	WEEK_ROLLED_WORDS,
 	type EnvelopeChangeBody,
+	type WeekChangeBody,
 	type EnvelopeChangeResult,
 	type EnvelopeSaveBody,
 	type EnvelopeSaveResult,
@@ -66,6 +71,8 @@ export interface MockEnvelopeEditor {
 	saveEnvelope(body: EnvelopeSaveBody): Promise<EnvelopeSaveResult>;
 	closeEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
 	reopenEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
+	closeEnvelopeWeek(id: string, body: WeekChangeBody): Promise<EnvelopeChangeResult>;
+	reopenEnvelopeWeek(id: string, body: WeekChangeBody): Promise<EnvelopeChangeResult>;
 	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
 	saveWeeklyAmount(id: string, body: WeeklyAmountBody): Promise<WeeklyAmountResult>;
 	fundCorrection(id: string, body: FundCorrectionBody): Promise<FundCorrectionResult>;
@@ -89,6 +96,8 @@ const attempt = <T>(run: () => Promise<T>): Promise<T> => {
 
 /** The Worker's refusal (`requireAdmin("envelopes")`): the words and the status of a Member's write. */
 const NOT_FOR_YOU = "Only an Admin can change the envelopes.";
+/** The Worker's refusal for the week buttons (`requireAdmin("closeWeek")`). */
+const NOT_FOR_YOU_WEEK = "Only an Admin can close a weekly envelope for the week, or reopen it.";
 const USED = "That request id was already used for something else. Make a new request.";
 
 export function createMockEnvelopeEditor(options: {
@@ -429,6 +438,8 @@ export function createMockEnvelopeEditor(options: {
 
 		closeEnvelope: (id, body) => attempt(() => change("close", id, body)),
 		reopenEnvelope: (id, body) => attempt(() => change("reopen", id, body)),
+		closeEnvelopeWeek: (id, body) => attempt(() => changeWeek("close", id, body)),
+		reopenEnvelopeWeek: (id, body) => attempt(() => changeWeek("reopen", id, body)),
 		saveWeeklyAmount: createMockWeeklyAmount({
 			isAdmin: role === "admin",
 			today,
@@ -440,6 +451,34 @@ export function createMockEnvelopeEditor(options: {
 		}),
 		envelopeAudit: () => audit,
 	};
+
+	/** Closes a weekly envelope for this week, or reopens it (MR-184, MR-185): the checks are core's, the write is the mock's own. */
+	function changeWeek(action: WeekAction, id: string, body: WeekChangeBody): Promise<EnvelopeChangeResult> {
+		const blocked =
+			role === "admin" ? fail() : Promise.reject(new DataSourceError(NOT_FOR_YOU_WEEK, { status: 403 }));
+		if (blocked !== undefined) return blocked;
+		const request = `${action}-week|${id}|${String(body.version)}|${body.weekStart}`;
+		const again = replay(seenChanges, seenSaves, body.requestId, request);
+		if (again !== undefined) return Promise.resolve(again);
+		// The week the page showed is over (the mock's day moves with the public demo): nothing is changed.
+		if (body.weekStart !== envelopeWeek(today).start) {
+			return Promise.resolve({ kind: "stale", message: WEEK_ROLLED_WORDS });
+		}
+		const raw = facts.find((f) => f.id === id);
+		const record = snapshot().envelopes.find((e) => e.id === id);
+		if (raw === undefined || record === undefined) {
+			return Promise.resolve({ kind: "gone", message: ENVELOPE_GONE_WORDS });
+		}
+		if (raw.version !== body.version)
+			return Promise.resolve({ kind: "stale", message: ENVELOPE_STALE_WORDS });
+		const checked = weekChangeCheck(record, action, "admin");
+		if (!checked.ok) return Promise.resolve({ kind: "blocked", message: checked.message });
+		replace(id, (f) => ({ ...f, closedThisWeek: action === "close" ? true : undefined }));
+		audit.push(`${personId}: ${action}-week ${id}`);
+		const result: EnvelopeChangeResult = { kind: action === "close" ? "closed" : "reopened" };
+		seenChanges.set(body.requestId, { request, result });
+		return Promise.resolve(result);
+	}
 
 	function change(
 		action: "close" | "reopen",

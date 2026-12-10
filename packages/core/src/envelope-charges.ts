@@ -25,6 +25,8 @@ import type { AvatarKey } from "./avatars.ts";
 import { addDays, compareDates, dateInZone, type IsoDate } from "./dates.ts";
 import {
 	entryEffect,
+	CLOSED_THAT_WEEK_WORDS,
+	CLOSED_WEEK_WORDS,
 	envelopeReserve,
 	envelopeSummary,
 	isArchived,
@@ -256,7 +258,15 @@ export function envelopeCharges(
 		...(weekly ? { week: weekSwitcher(found, today, earliest) } : {}),
 		...(envelope.closedOn === undefined ? {} : { closedText: `Closed on ${day(envelope.closedOn)}` }),
 		leftText:
-			left === undefined ? "Not set up" : over ? `${formatMoney(-left)} over` : `${formatMoney(left)} left`,
+			left === undefined
+				? "Not set up"
+				: over
+					? `${formatMoney(-left)} over`
+					: summary.closed === true
+						? isCurrent
+							? CLOSED_WEEK_WORDS
+							: CLOSED_THAT_WEEK_WORDS
+						: `${formatMoney(left)} left`,
 		over,
 		notSetUp: left === undefined,
 		figures: figuresOf(summary, fund),

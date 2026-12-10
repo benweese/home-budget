@@ -138,8 +138,10 @@ describe("the migrations", () => {
 			"settings_key_fixed",
 			"envelope_weekly_amounts_key_fixed",
 			"envelope_weekly_amounts_weekly_only",
+			"envelope_closures_key_fixed",
+			"envelope_closures_weekly_only",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(17);
+		expect(history).toHaveLength(18);
 	});
 });

@@ -59,8 +59,25 @@ describe("the page's words", () => {
 	it("the weekly note is core's own words and does not promise a way to set the amounts that the app doesn't have", () => {
 		expect(ENVELOPES_WORDS.openWeekly).toBe(WEEKLY_LOCKED);
 		expect(WEEKLY_LOCKED).toBe(
-			"The weekly envelopes can't be closed or renamed. Only the admin changes their amounts.",
+			"The weekly envelopes can't be renamed or closed for good. Only the admin can close one for the week or change its amount.",
 		);
+	});
+
+	it("a weekly row's week button says its visible words first, then the envelope (so the name holds the label)", () => {
+		const name = "Shopping";
+		expect(ENVELOPES_WORDS.closeWeekLabel(name).startsWith(ENVELOPES_WORDS.closeWeek)).toBe(true);
+		expect(ENVELOPES_WORDS.reopenWeekLabel(name).startsWith(ENVELOPES_WORDS.reopen)).toBe(true);
+		expect(ENVELOPES_WORDS.closeWeekLabel(name)).toContain(name);
+		expect(ENVELOPES_WORDS.reopenWeekLabel(name)).toBe("Reopen Shopping for this week");
+	});
+
+	it("says what closing for the week did, when it opens again, and that nothing is lost", () => {
+		expect(ENVELOPES_WORDS.weekClosed("Shopping")).toBe("Shopping is closed for this week.");
+		expect(ENVELOPES_WORDS.weekClosedBody("Dec 8, 2026")).toBe(
+			"Nothing is held back for it. It opens again on Dec 8, 2026.",
+		);
+		expect(ENVELOPES_WORDS.weekReopened("Shopping")).toBe("Reopened Shopping.");
+		expect(ENVELOPES_WORDS.weekReopenedBody).toBe("What it has left is held back again this week.");
 	});
 
 	it("says plainly that a close sends what is left back to cash flow and can be undone, and never promises a delete", () => {

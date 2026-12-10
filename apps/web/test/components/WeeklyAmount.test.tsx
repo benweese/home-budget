@@ -54,9 +54,7 @@ test("a member has no Change amount button and reads who does", async () => {
 	const { root } = await open("member");
 	await expect.element(page.getByRole("heading", { level: 2, name: E.weeklyHeading })).toBeVisible();
 	expect(root.querySelectorAll("button").length).toBe(0);
-	expect(root.querySelector(".env-weekly-card")?.textContent).toContain(
-		"Only the admin changes their amounts.",
-	);
+	expect(root.querySelector(".env-weekly-card")?.textContent).toContain(WEEKLY_LOCKED);
 });
 
 test("pressing it opens the form under the rows: focus on its heading, this week's amount in the field, the weeks named with their days", async () => {
