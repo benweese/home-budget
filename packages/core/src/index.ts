@@ -714,6 +714,7 @@ export {
 } from "./envelopes-page.ts";
 export {
 	aliasCleanupBankNames,
+	aliasCleanupFacts,
 	aliasCleanupInput,
 	aliasCleanupMessages,
 	aliasCleanupPlan,
@@ -728,6 +729,9 @@ export {
 	CLEANUP_NAME_MAX,
 	parseAliasProposal,
 	type CleanupApproval,
+	type CleanupFacts,
+	type CleanupField,
+	type CleanupMemberFacts,
 	type TidyGroup,
 	type CleanupInput,
 	type CleanupItem,

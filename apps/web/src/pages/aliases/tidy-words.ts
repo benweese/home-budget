@@ -5,6 +5,8 @@
  */
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
+const listOf = (words: readonly string[]): string =>
+	words.length <= 2 ? words.join(" and ") : `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
 
 export const TIDY_WORDS = {
 	heading: "Tidy up with Bob",
@@ -57,10 +59,38 @@ export const TIDY_WORDS = {
 	nameLabel: "Name for this place",
 	nameHint: "The one alias will have this name.",
 	membersLabel: "In this group",
-	aliasMember: (merchant: string, match: string): string => `Alias "${merchant}" (Match: ${match})`,
+	aliasMember: (
+		merchant: string,
+		match: string,
+		envelope: string,
+		owner: string,
+		cardPayment: boolean,
+	): string =>
+		`Alias "${merchant}" (Match: ${match}). Envelope: ${envelope}. Owner: ${owner}.${cardPayment ? " Card payment." : ""}`,
 	goneMember: "An alias that is already gone",
 	bankMember: (name: string): string => `Bank name "${name}"`,
 	onlyBank: "Only bank names, so ticking this makes a new alias.",
+	factsNote: "The envelope and owner of each alias come from your own list. They were not sent to Bob.",
+	disagreeTitle: (fields: readonly string[]): string => `These disagree on ${listOf(fields)}`,
+	disagreeBody: (fields: readonly string[], envelope: string, owner: string): string => {
+		const gives = [
+			...(fields.includes("envelope") ? [`envelope ${envelope}`] : []),
+			...(fields.includes("owner") ? [`owner ${owner}`] : []),
+		];
+		return [
+			...(gives.length > 0
+				? [
+						`If you merge them, the alias gets ${listOf(gives)}. That is the choice most of them share, and a tie goes to the alias with the shortest Match.`,
+					]
+				: []),
+			...(fields.includes("card payment")
+				? ["An alias with another Card payment setting stays as its own row."]
+				: []),
+			"This group is not ticked. Check it, then tick it yourself.",
+		].join(" ");
+	},
+	tickAllHeld: (n: number): string =>
+		`${plural(n, "group that disagrees is", "groups that disagree are")} left unticked by this button. Tick ${n === 1 ? "it" : "them"} yourself.`,
 	cantApply: (reason: string): string => `Can't be applied as it is: ${reason}`,
 	skip: "Skip this group",
 	skipLabel: (name: string): string => `Skip this group: ${name}`,
@@ -99,8 +129,8 @@ export const TIDY_WORDS = {
 	nothingDone: "No group was applied.",
 	outcomeDone: (name: string, archives: number, spellings: number, created: boolean): string =>
 		`${name}: done. ${plural(archives, "alias", "aliases")} archived, ${plural(spellings, "spelling", "spellings")} added${created ? ", one new alias made" : ""}.`,
-	outcomePartial: (name: string, reason: string): string =>
-		`${name}: merged, but the bank names were not added. ${reason}`,
+	outcomePartial: (name: string, reason: string, leftover: readonly string[]): string =>
+		`${name}: merged, but ${leftover.length === 0 ? "the name was not saved" : `the bank names were not added: ${leftover.map((n) => `"${n}"`).join(", ")}`}. ${reason} The group is still listed above, so you can try again.`,
 	outcomeFailed: (name: string, reason: string): string => `${name}: not done. ${reason}`,
 	outcomeNotTried: (name: string): string =>
 		`${name}: not tried, because a step before it failed. It is still ticked.`,

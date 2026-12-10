@@ -62,7 +62,9 @@ test("pressing it runs, then lands on the suggestions' heading with a card per g
 	expect(ticks().elements()).toHaveLength(3);
 	for (const box of ticks().elements()) expect((box as HTMLInputElement).checked).toBe(false);
 	expect(root.querySelectorAll(".tidy-card")).toHaveLength(3);
-	expect(root.textContent).toContain(W.aliasMember("Hemlock & Co.", "Hemlock & Co"));
+	expect(root.textContent).toContain(
+		W.aliasMember("Hemlock & Co.", "Hemlock & Co", "Shopping", "Not set", false),
+	);
 	expect(root.textContent).toContain(W.bankMember("HMLK CO 8812"));
 	expect(root.textContent).toContain(W.onlyBank);
 });
@@ -195,6 +197,109 @@ test("nothing to tidy: says so, offers Close, and Close goes back to the start",
 	await page.getByRole("button", { name: W.close, exact: true }).click();
 	await expect.element(start()).toBeVisible();
 	expect(document.activeElement).toBe(start().element());
+});
+
+/** Two aliases of one company that disagree, proposed with a bank-names-only group beside them. */
+async function disagreeingSource(bankNames: readonly string[] = []) {
+	const mock = createMockDataSource({ as: "admin" });
+	for (const [n, [match, merchant, envelopeId, owner]] of [
+		["Cobweb", "Cobweb Box", "groceries", "gomez"],
+		["Cobweb Subscription", "Cobweb Box Co", "shopping", "morticia"],
+	].entries()) {
+		await mock.saveAlias({
+			requestId: `dis-${String(n)}`,
+			match: match ?? "",
+			merchant: merchant ?? "",
+			envelopeId: envelopeId ?? "",
+			owner: owner ?? "",
+			cardPayment: false,
+			notes: "",
+		});
+	}
+	const list = await mock.aliasesSnapshot();
+	const ids = ["Cobweb", "Cobweb Subscription"].map((m) => list.aliases.find((a) => a.match === m)?.id ?? "");
+	const answer: AliasCleanupResult = {
+		kind: "proposal",
+		groups: [
+			{ id: "g1", name: "Cobweb Box", aliasIds: ids, bankNames },
+			{ id: "g2", name: "Acorn Bakery", aliasIds: [], bankNames: ["Acorn Bakery 3", "ACORN BAKERY 9"] },
+		],
+		dropped: 0,
+		looked: 5,
+		remaining: 0,
+	};
+	// The page reads and writes through the seeded mock (the one the aliases are in).
+	const wrap = (s: DataSource): DataSource => ({
+		...s,
+		proposeAliasCleanup: () => Promise.resolve(answer),
+		aliasesSnapshot: () => mock.aliasesSnapshot(),
+		previewAliasMerge: (b) => mock.previewAliasMerge(b),
+		mergeAliases: (b) => mock.mergeAliases(b),
+		saveAlias: (b) => mock.saveAlias(b),
+	});
+	return { wrap, mock };
+}
+
+test("aliases that disagree: the card says so and names what the merge would pick, shows each alias's envelope and owner, and stays unticked", async () => {
+	const { wrap } = await disagreeingSource();
+	const { root } = await open(402, wrap);
+	await start().click();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.proposalsTitle(2) })).toBeVisible();
+	const card = root.querySelector(".tidy-card");
+	expect(card?.textContent).toContain("These disagree on envelope and owner");
+	expect(card?.textContent).toContain("envelope Groceries and owner Gomez");
+	expect(card?.textContent).toContain("Envelope: Groceries. Owner: Gomez.");
+	expect(card?.textContent).toContain("Envelope: Shopping. Owner: Morticia.");
+	expect(root.textContent).toContain(W.factsNote);
+	for (const box of ticks().elements()) expect((box as HTMLInputElement).checked).toBe(false);
+	// Tick every group leaves the disagreeing card alone, and says so.
+	expect(root.textContent).toContain(W.tickAllHeld(1));
+	await page.getByRole("button", { name: W.tickAll, exact: true }).click();
+	expect(
+		ticks()
+			.elements()
+			.map((box) => (box as HTMLInputElement).checked),
+	).toEqual([false, true]);
+});
+
+test("aliases that disagree, ticked by hand: the summary lists every alias's change before anything is written", async () => {
+	const { wrap, mock } = await disagreeingSource();
+	const { root } = await open(402, wrap);
+	await start().click();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.proposalsTitle(2) })).toBeVisible();
+	await ticks().first().click();
+	await apply().click();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.confirmHeading })).toBeVisible();
+	const text = root.querySelector(".tidy-confirm-list")?.textContent ?? "";
+	expect(text).toContain("These disagree on envelope and owner");
+	expect(text).toContain('"Cobweb": Kept');
+	expect(text).toContain('"Cobweb Subscription": Removed');
+	expect(text).toContain("Its envelope Shopping is not kept: the alias uses Groceries.");
+	expect(text).toContain("Its owner Morticia is not kept: the alias uses Gomez.");
+	expect(mock.archivedAliases()).toHaveLength(0);
+});
+
+test("a group merged but not finished stays on the page with its bank names, and the outcome lists them", async () => {
+	const { wrap } = await disagreeingSource(["Spider Web Co 7"]);
+	const { root } = await open(402, (s) => ({
+		...wrap(s),
+		saveAlias: () => Promise.resolve({ kind: "gone", message: "That alias is gone." }),
+	}));
+	await start().click();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.proposalsTitle(2) })).toBeVisible();
+	await ticks().first().click();
+	await apply().click();
+	await page.getByRole("button", { name: W.confirmYesOne, exact: true }).click();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.appliedTitleProblem })).toBeVisible();
+	expect(root.textContent).toContain(
+		W.outcomePartial("Cobweb Box", "That alias is gone.", ["Spider Web Co 7"]),
+	);
+	await page.getByRole("button", { name: W.moreLeft, exact: true }).click();
+	// The group is back as what is left to do: the alias that holds the place, and the bank name that was not added.
+	const card = root.querySelector(".tidy-card");
+	expect(card?.textContent).toContain('Alias "Cobweb Box"');
+	expect(card?.textContent).toContain(W.bankMember("Spider Web Co 7"));
+	expect(card?.textContent).not.toContain("These disagree");
 });
 
 test("a partial failure is listed in words, per group, and the banner points at the Aliases list", async () => {

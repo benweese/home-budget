@@ -5,6 +5,7 @@
  */
 
 import {
+	aliasCleanupFacts,
 	aliasCleanupPlan,
 	type AliasesSnapshot,
 	type CleanupApproval,
@@ -33,6 +34,11 @@ export interface CardView {
 	readonly members: readonly CardMember[];
 	/** True when the group holds only bank names: ticking it makes a new alias. */
 	readonly onlyBank: boolean;
+	/**
+	 * Set when the group's aliases do not agree on envelope, owner or Card payment: a merge would change one of them without the
+	 * admin choosing it, so the card says so (what the merge would pick is named) and "Tick every group" leaves it alone.
+	 */
+	readonly disagree?: { readonly title: string; readonly body: string };
 	/** Why the group can't be applied with this name, in a sentence; none when it can (or when the list isn't known yet). */
 	readonly problem?: string;
 }
@@ -51,7 +57,8 @@ const memo = new WeakMap<AliasesSnapshot, Map<string, CleanupPlan>>();
 function planFor(snapshot: AliasesSnapshot, card: TidyCard): CleanupPlan {
 	const known = memo.get(snapshot) ?? new Map<string, CleanupPlan>();
 	memo.set(snapshot, known);
-	const key = `${card.group.id}\u0000${card.name}`;
+	// By what the card holds (a half-done group is rewritten under the same id), not by its id alone.
+	const key = JSON.stringify([card.group.aliasIds, card.group.bankNames, card.group.keepId ?? "", card.name]);
 	const hit = known.get(key);
 	if (hit !== undefined) return hit;
 	const made = aliasCleanupPlan(snapshot, approvalOf(card));
@@ -61,12 +68,18 @@ function planFor(snapshot: AliasesSnapshot, card: TidyCard): CleanupPlan {
 
 export function cardViews(cards: readonly TidyCard[], snapshot: AliasesSnapshot | undefined): CardView[] {
 	return cards.map((card, index) => {
+		// The facts are drawn from the admin's own list here, never sent to the model.
+		const facts = snapshot === undefined ? undefined : aliasCleanupFacts(snapshot, card.group.aliasIds);
 		const members: CardMember[] = [
 			...card.group.aliasIds.map((id): CardMember => {
 				const row = snapshot?.aliases.find((a) => a.id === id);
+				const fact = facts?.members.find((m) => m.id === id);
 				return {
 					kind: "alias",
-					text: row === undefined ? W.goneMember : W.aliasMember(row.merchant, row.match),
+					text:
+						row === undefined || fact === undefined
+							? W.goneMember
+							: W.aliasMember(row.merchant, row.match, fact.envelope, fact.owner, fact.cardPayment),
 				};
 			}),
 			...card.group.bankNames.map((name): CardMember => ({ kind: "bank", text: W.bankMember(name) })),
@@ -79,6 +92,14 @@ export function cardViews(cards: readonly TidyCard[], snapshot: AliasesSnapshot 
 			heading: W.groupHeading(index + 1, cards.length),
 			members,
 			onlyBank: card.group.aliasIds.length === 0,
+			...(facts === undefined || facts.disagree.length === 0
+				? {}
+				: {
+						disagree: {
+							title: W.disagreeTitle(facts.disagree),
+							body: W.disagreeBody(facts.disagree, facts.envelope, facts.owner),
+						},
+					}),
 			...(plan === undefined || plan.ok ? {} : { problem: W.cantApply(reasonSentence(plan.reason)) }),
 		};
 	});

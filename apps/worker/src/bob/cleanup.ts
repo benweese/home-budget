@@ -6,7 +6,7 @@
  *
  *   no model bound? say so (no cost) -> read the household as nobody sees it (every private envelope hidden) -> build one batch
  *   (fewer than two items: nothing to ask, no cost) -> take a place in the day's neuron allowance with `takePlace`, the SAME
- *   bookkeeping as Bob's typed questions (resting when it is spent) -> one model call -> book what it cost -> read the answer
+ *   bookkeeping as Bob's typed questions (resting when it is spent, in words that fit this button) -> one model call -> book what it cost -> read the answer
  *
  * It never throws for a model problem and never logs: the audit line keeps counts, never a name. Nothing about a proposal is stored.
  */
@@ -25,17 +25,24 @@ import {
 	type AliasCleanupBody,
 	type AliasCleanupResult,
 } from "@home-budget/core/wire";
-import { aliasesSnapshotOf, loadAliasRecords } from "../api/aliases-data.ts";
+import { aliasesSnapshotOf, loadAliasRecords, loadPersonEditedIds } from "../api/aliases-data.ts";
 import type { Bindings, Clock, Viewer } from "../api/env.ts";
 import { loadHousehold } from "../api/load.ts";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import { modelFrom } from "./ai.ts";
-import { takePlace } from "./ask.ts";
+import { takePlace, type RestingWords } from "./ask.ts";
 import { CLEANUP_MAX_OUTPUT_TOKENS, CLEANUP_RESERVE_NEURONS, neuronsOfRun } from "./neurons.ts";
 
 /** A batch is one call that writes a few hundred tokens of JSON: longer than a typed question's 20 seconds. */
 export const CLEANUP_TIMEOUT_MS = 45_000;
+
+/** What the tidy-up says when it rests: the same allowance and limit as Bob's questions, in words that fit this button. */
+export const CLEANUP_RESTING: RestingWords = {
+	cap: (startsOver) =>
+		`I'm resting for now: the model shares a daily allowance, and today's is used up. It starts over at ${startsOver}.`,
+	asker: "You've used the model a lot today, so I'm resting for you until midnight.",
+};
 
 /** What only tests change: a scripted model in place of Workers AI, and a shorter time limit. */
 export interface CleanupDeps {
@@ -48,10 +55,27 @@ const NOBODY: Viewer = { id: "tidy-nobody", name: "Nobody", role: "member" };
 
 /** The household as the model may see it: aliases not tied to a private envelope (of anyone), and the bank names no alias catches. */
 export async function cleanupInputFor(db: Db, clock: Clock, body: AliasCleanupBody): Promise<CleanupInput> {
-	const [household, aliases] = await Promise.all([loadHousehold(db), loadAliasRecords(db)]);
+	const [household, aliases, edited] = await Promise.all([
+		loadHousehold(db),
+		loadAliasRecords(db),
+		loadPersonEditedIds(db),
+	]);
 	const privateIds = new Set(household.everyEnvelope.filter((e) => e.private).map((e) => e.id));
 	// Lines are read as nobody would read them: a line that touches a private envelope, or a ticked-Private charge, is not in them.
-	const snapshot = aliasesSnapshotOf(household, aliases, clock, NOBODY);
+	// A bank line a person has changed (renamed in the Ledger, say) keeps its source but its note may now hold typed words, so it
+	// is not used either: only names the bank itself wrote are offered (an alias apply is not a person's change).
+	const shown = aliasesSnapshotOf(household, aliases, clock, NOBODY, false, edited);
+	// An alias tied to a private (or closed) envelope is not "in use" on a list that doesn't offer that envelope, so it would catch
+	// nothing and its bank names would be offered. Here every envelope is known (matching only: no label is ever sent), so the
+	// name only a private alias catches stays out.
+	const known = new Set(shown.envelopes.map((e) => e.value));
+	const snapshot = {
+		...shown,
+		envelopes: [
+			...shown.envelopes,
+			...household.everyEnvelope.filter((e) => !known.has(e.id)).map((e) => ({ value: e.id, label: e.name })),
+		],
+	};
 	return aliasCleanupInput(
 		aliases,
 		aliasCleanupBankNames(snapshot),
@@ -103,6 +127,7 @@ export async function proposeAliasCleanup(
 		personKey: viewer.id,
 		channel: "app",
 		reserve: CLEANUP_RESERVE_NEURONS,
+		words: CLEANUP_RESTING,
 	});
 	if (taken.kind === "resting") return { kind: "resting", text: taken.text, back: taken.resetsAt };
 

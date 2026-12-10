@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	aliasCleanupBankNames,
+	aliasCleanupFacts,
 	aliasCleanupInput,
 	aliasCleanupMessages,
 	aliasCleanupPlan,
@@ -772,5 +773,128 @@ describe("what a plan says, in words and in counts", () => {
 		const bad = aliasCleanupPlan(table(two), { name: "Corner Grocer Co", aliasIds: ["t1"], bankNames: [] });
 		expect(bad.ok).toBe(false);
 		expect(!bad.ok && bad.reason.length).toBeGreaterThan(10);
+	});
+});
+
+describe("a bar in a bank name (MR-212)", () => {
+	it("never offers a bank name with a bar: it would be saved as several spellings", () => {
+		const input = aliasCleanupInput([], ["Evil Shop | Target", "Evil Shop|Target", "Fine Name"]);
+		expect(input.items.map((i) => i.name)).toEqual(["Fine Name"]);
+		expect(input.total).toBe(1);
+	});
+
+	it("never turns a bank name with a bar into spellings, for an alias or for a new one", () => {
+		const snapshot = table([alias("b1", "Corner Grocer", "Corner Grocer")]);
+		const onto = aliasCleanupSpellings(snapshot, {
+			aliasId: "b1",
+			name: "Corner Grocer",
+			bankNames: ["Evil Shop | Target", "CRNR GRCR 7"],
+		});
+		expect(onto).toMatchObject({ ok: true, save: { added: ["CRNR GRCR 7"] } });
+		expect(onto.ok && onto.save?.request.match).toBe("Corner Grocer | CRNR GRCR 7");
+		const onlyBar = aliasCleanupSpellings(snapshot, {
+			aliasId: "b1",
+			name: "Corner Grocer",
+			bankNames: ["Evil Shop | Target"],
+		});
+		expect(onlyBar).toEqual({ ok: true });
+		const fresh = aliasCleanupSpellings(snapshot, { name: "Evil Shop", bankNames: ["Evil Shop | Target"] });
+		expect(fresh).toEqual({ ok: false, reason: "These bank names are no use as words to match." });
+	});
+});
+
+describe("aliases that disagree (MR-214)", () => {
+	const mixed = table([
+		alias("m1", "Corner Grocer", "Corner", { envelopeId: "groceries", owner: "gomez" }),
+		alias("m2", "Corner Grocer", "Corner Grocer Co", { envelopeId: "env-fun", owner: "gomez" }),
+		alias("m3", "Corner Grocer", "Corner Grocer Inc", { envelopeId: "groceries", cardPayment: true }),
+	]);
+	const withFun = { ...mixed, envelopes: [...mixed.envelopes, { value: "env-fun", label: "Fun money" }] };
+
+	it("says each alias's envelope and owner in words, and what they disagree on", () => {
+		const facts = aliasCleanupFacts(withFun, ["m1", "m2", "m3", "gone"]);
+		expect(facts.members).toEqual([
+			{ id: "m1", envelope: "Groceries", owner: "Gomez", cardPayment: false },
+			{ id: "m2", envelope: "Fun money", owner: "Gomez", cardPayment: false },
+			{ id: "m3", envelope: "Groceries", owner: "Not set", cardPayment: true },
+		]);
+		expect(facts.disagree).toEqual(["envelope", "owner", "card payment"]);
+		expect(facts.envelope).toBe("Groceries");
+		expect(facts.owner).toBe("Gomez");
+	});
+
+	it("agreeing aliases, a single alias and a missing alias do not disagree", () => {
+		const same = table([
+			alias("s1", "Pets", "Pugsley Pets", { envelopeId: "groceries" }),
+			alias("s2", "Pets", "Pets Place", { envelopeId: "groceries" }),
+		]);
+		expect(aliasCleanupFacts(same, ["s1", "s2"]).disagree).toEqual([]);
+		expect(aliasCleanupFacts(same, ["s1"]).disagree).toEqual([]);
+		expect(aliasCleanupFacts(same, ["nope"])).toMatchObject({ members: [], disagree: [] });
+	});
+
+	it("tells envelope, owner and Card payment apart", () => {
+		const one = (over: Partial<AliasRecord>) =>
+			aliasCleanupFacts(
+				table([
+					alias("d1", "Pets", "Pets", { envelopeId: "groceries", owner: "gomez" }),
+					alias("d2", "Pets", "Pets Place", { envelopeId: "groceries", owner: "gomez", ...over }),
+				]),
+				["d1", "d2"],
+			).disagree;
+		expect(one({})).toEqual([]);
+		expect(one({ envelopeId: "env-other" })).toEqual(["envelope"]);
+		expect(one({ owner: "morticia" })).toEqual(["owner"]);
+		expect(one({ cardPayment: true })).toEqual(["card payment"]);
+	});
+
+	it("names an envelope or owner the lists don't offer without leaking an id", () => {
+		const odd = table([
+			alias("o1", "Pets", "Pets", { envelopeId: "env-hidden-id", owner: "someone-else" }),
+			alias("o2", "Pets", "Pets Place"),
+		]);
+		const facts = aliasCleanupFacts(odd, ["o1", "o2"]);
+		expect(facts.members.at(0)).toMatchObject({
+			envelope: "An envelope that isn't offered here",
+			owner: "Someone who isn't listed",
+		});
+		expect(JSON.stringify(facts)).not.toContain("env-hidden-id");
+		expect(facts.disagree).toEqual(["envelope", "owner"]);
+	});
+
+	it("the plan says it, shows every row's change and what a removed row loses, and the envelope is the most common", () => {
+		const plan = aliasCleanupPlan(withFun, {
+			keepId: "m1",
+			name: "Corner Grocer",
+			aliasIds: ["m1", "m2", "m3"],
+			bankNames: [],
+		});
+		expect(plan.ok).toBe(true);
+		if (!plan.ok) return;
+		expect(plan.disagree).toEqual(["envelope", "owner", "card payment"]);
+		expect(plan.merge).toMatchObject({ envelopeId: "groceries", owner: "gomez" });
+		expect(plan.lines).toEqual([
+			"3 aliases become Corner Grocer: 1 removed, 1 changed, 1 already right.",
+			"These disagree on envelope, owner and card payment. The merged alias gets envelope Groceries and owner Gomez, the choice most of them share (a tie goes to the alias with the shortest Match). An alias with another Card payment setting stays as its own row.",
+			'"Corner": Kept as it is.',
+			'"Corner Grocer Co": Removed: "Corner" already catches these words. Its envelope Fun money is not kept: the alias uses Groceries.',
+			'"Corner Grocer Inc": Stays: its Card payment setting is different. Owner Not set becomes Gomez.',
+		]);
+	});
+
+	it("a kept row says what its envelope becomes", () => {
+		const two = {
+			...withFun,
+			aliases: withFun.aliases.filter((a) => a.id !== "m3"),
+		};
+		const keepFun = aliasCleanupPlan(two, {
+			keepId: "m2",
+			name: "Corner Grocer",
+			aliasIds: ["m1", "m2"],
+			bankNames: [],
+		});
+		expect(keepFun.ok && keepFun.lines).toContain(
+			'"Corner Grocer Co": Kept. Match adds "Corner", envelope Fun money becomes Groceries.',
+		);
 	});
 });

@@ -128,6 +128,11 @@ function Card({ card, ui }: { card: CardView; ui: TidyUi }) {
 				hint={W.nameHint}
 				maxLength={80}
 			/>
+			{card.disagree !== undefined && (
+				<Banner tone="caution" title={card.disagree.title}>
+					<p>{card.disagree.body}</p>
+				</Banner>
+			)}
 			{card.problem !== undefined && <p class="tidy-problem">{card.problem}</p>}
 			<CheckboxField
 				label={W.merge}
@@ -152,7 +157,11 @@ function Card({ card, ui }: { card: CardView; ui: TidyUi }) {
 
 function Proposals({ ui }: { ui: TidyUi }) {
 	const ticked = ui.cards.filter((card) => card.ticked).length;
-	const allTicked = ticked === ui.cards.length;
+	// A group whose aliases disagree is never ticked by the button: the admin checks it and ticks it.
+	const tickable = ui.cards.filter((card) => card.disagree === undefined);
+	const held = ui.cards.length - tickable.length;
+	const allTicked =
+		(tickable.length > 0 && tickable.every((card) => card.ticked)) || (tickable.length === 0 && ticked > 0);
 	return (
 		<div class="tidy-block">
 			<h3 class="tidy-subheading" tabIndex={-1} data-tidy-focus="heading">
@@ -173,16 +182,20 @@ function Proposals({ ui }: { ui: TidyUi }) {
 					<p>{ui.problem}</p>
 				</Banner>
 			)}
-			<Actions>
-				<Button
-					variant="secondary"
-					onPress={() => {
-						ui.onTickAll(!allTicked);
-					}}
-				>
-					{allTicked ? W.untickAll : W.tickAll}
-				</Button>
-			</Actions>
+			<p class="tidy-muted">{W.factsNote}</p>
+			{(tickable.length > 0 || ticked > 0) && (
+				<Actions>
+					<Button
+						variant="secondary"
+						onPress={() => {
+							ui.onTickAll(!allTicked);
+						}}
+					>
+						{allTicked ? W.untickAll : W.tickAll}
+					</Button>
+				</Actions>
+			)}
+			{held > 0 && <p class="tidy-muted">{W.tickAllHeld(held)}</p>}
 			<ul class="tidy-cards">
 				{ui.cards.map((card) => (
 					<Card key={card.id} card={card} ui={ui} />
@@ -266,7 +279,7 @@ const outcomeLine = (outcome: Outcome): string => {
 		case "done":
 			return W.outcomeDone(outcome.name, outcome.archived, outcome.added, outcome.created);
 		case "partial":
-			return W.outcomePartial(outcome.name, outcome.reason ?? "");
+			return W.outcomePartial(outcome.name, outcome.reason ?? "", outcome.leftover ?? []);
 		case "failed":
 			return W.outcomeFailed(outcome.name, outcome.reason ?? "");
 		case "not-tried":

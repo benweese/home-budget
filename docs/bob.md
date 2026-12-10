@@ -312,8 +312,9 @@ prompt and a batch of names (never anything tied to a private envelope, never an
 JSON that core reads strictly. Nothing the model returns is applied without the admin.
 
 - **One cap.** It takes a place from the same `takePlace` as a question, so a batch counts against the **same daily neuron cap** (8,000) and
-  against the admin's 30 model uses a household day. When either is spent the answer is the same resting words (they say "typed
-  questions"; the suggested questions are not affected, and neither is anything but this one button).
+  against the admin's 30 model uses a household day. When either is spent the button rests, with the same limits and the same moment
+  Bob is back, in words that fit it (`CLEANUP_RESTING`: "I'm resting for now: the model shares a daily allowance ...", not "typed
+  questions"; `takePlace` takes the words as a parameter, Bob's own stay the default). Nothing but this one button is affected.
 - **Cost.** One call per batch (no second call). The batch holds at most 120 names and 7,000 characters, the reply is limited to 2,000
   tokens (`CLEANUP_MAX_OUTPUT_TOKENS`, passed to `workersAiModel`), and the call times out after 45 seconds. The worst case reserved
   before the call is 4,000 tokens in and 2,000 out = **746 neurons** (`CLEANUP_RESERVE_NEURONS`); the real cost (`usage.neurons`, else

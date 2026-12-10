@@ -1793,6 +1793,12 @@ describe("Tidy up the aliases with Bob (MR-212 to MR-214)", () => {
 		for (const hidden of ["Tomb Tonic", "wednesday-private", "c-1", "alias-3", "gomez", "$"]) {
 			expect(prompt, hidden).not.toContain(hidden);
 		}
+		// A bank name with a bar would be saved as several spellings: never offered.
+		expect(
+			aliasCleanupInput(table().aliases, ["Evil Shop | Target", "Web Spinners 4"], {}).items.map(
+				(i) => i.name,
+			),
+		).not.toContain("Evil Shop | Target");
 		// A long table is shown in batches: the first holds at most the limit, and the cursor carries on after it.
 		const first = aliasCleanupInput(table().aliases, banks, { maxItems: 4 }, new Set(["wednesday-private"]));
 		expect(first.items).toHaveLength(4);
@@ -1910,6 +1916,11 @@ describe("Tidy up the aliases with Bob (MR-212 to MR-214)", () => {
 			expect(
 				aliasCleanupPlan(snapshot, { name: "Gone Co", aliasIds: ["c-1", "nope"], bankNames: [] }).ok,
 			).toBe(false);
+			// A bank name with a bar is never turned into spellings, and every alias's change is in the plan's lines.
+			expect(
+				aliasCleanupPlan(snapshot, { name: "Web Spinners", aliasIds: [], bankNames: ["Web | Spinners 4"] }),
+			).toEqual({ ok: false, reason: "These bank names are no use as words to match." });
+			expect(plan.lines.filter((line) => line.startsWith('"'))).toHaveLength(3);
 		},
 	);
 });

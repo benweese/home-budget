@@ -22,12 +22,32 @@ const TABLE: AliasesSnapshot = {
 		{ id: "a-2", match: "Maple Mkt #2", merchant: "Maple Mkt", envelopeId: "groceries", notes: "" },
 		{ id: "a-3", match: "Pine & Co", merchant: "Pine & Co.", envelopeId: "shopping", notes: "" },
 		{ id: "a-4", match: "Lakeside Diner", merchant: "Lakeside Diner", notes: "" },
+		{
+			id: "a-5",
+			match: "Cobweb",
+			merchant: "Cobweb Box",
+			envelopeId: "groceries",
+			owner: "gomez",
+			notes: "",
+		},
+		{
+			id: "a-6",
+			match: "Cobweb Subscription",
+			merchant: "Cobweb Box Co",
+			envelopeId: "shopping",
+			owner: "morticia",
+			cardPayment: true,
+			notes: "",
+		},
 	],
 	envelopes: [
 		{ value: "groceries", label: "Groceries" },
 		{ value: "shopping", label: "Shopping" },
 	],
-	people: [],
+	people: [
+		{ value: "gomez", label: "Gomez" },
+		{ value: "morticia", label: "Morticia" },
+	],
 	movements: [],
 	words: {
 		virtualCard: { start: "VCX", marker: "VCARDCO" },
@@ -67,7 +87,14 @@ const G4: TidyGroup = {
 	aliasIds: ["a-4"],
 	bankNames: ["Lakeside Grill 2"],
 };
-const GROUPS: readonly TidyGroup[] = [G1, G2, G3, G4];
+// The two aliases disagree on envelope, owner and Card payment: the card says so, and nothing ticks it for the admin.
+const G5: TidyGroup = {
+	id: "g5",
+	name: "Cobweb Box",
+	aliasIds: ["a-5", "a-6"],
+	bankNames: [],
+};
+const GROUPS: readonly TidyGroup[] = [G1, G2, G3, G4, G5];
 
 const card = (group: TidyGroup, ticked: boolean): TidyCard => ({ group, name: group.name, ticked });
 const noop = (): void => undefined;
@@ -130,7 +157,7 @@ export function tidyStates(): [string, ComponentChildren][] {
 			view(
 				ui({
 					kind: "resting",
-					text: "I'm resting for now: the typed questions share a daily allowance, and today's is used up. It starts over at 7:00 PM today. The suggested questions still work.",
+					text: "I'm resting for now: the model shares a daily allowance, and today's is used up. It starts over at 7:00 PM today.",
 				}),
 			),
 		],
@@ -168,6 +195,10 @@ export function tidyStates(): [string, ComponentChildren][] {
 			"Tidy up: suggestions with some ticked, one that can't be applied, more batches and a thrown-away group",
 			view(ui(proposals, { batch: { looked: 120, dropped: 2, remaining: 31, next: "cursor" } }, ticked)),
 		],
+		[
+			"Tidy up: a group whose aliases disagree (a warning, left unticked)",
+			view(ui(proposals, { batch: BATCH }, [card(G5, false), card(G1, false)])),
+		],
 		["Tidy up: one suggestion left", view(ui(proposals, { batch: BATCH }, [card(G3, true)]))],
 		[
 			"Tidy up: checking the ticked groups could not run",
@@ -177,6 +208,16 @@ export function tidyStates(): [string, ComponentChildren][] {
 		[
 			"Tidy up: the summary before applying",
 			view(ui({ kind: "confirm", items: confirmed }, { totals }, ticked)),
+		],
+		[
+			"Tidy up: the summary for a group whose aliases disagree (every alias's change is listed)",
+			view(
+				ui(
+					{ kind: "confirm", items: confirmItems(["g5"]) },
+					{ totals: aliasCleanupTotals(confirmItems(["g5"]).map((i) => i.plan)) },
+					[card(G5, true)],
+				),
+			),
 		],
 		[
 			"Tidy up: the summary when nothing can be applied",
@@ -224,6 +265,8 @@ export function tidyStates(): [string, ComponentChildren][] {
 								added: 0,
 								created: false,
 								reason: '"PNE CO 4" already has these words.',
+								leftover: ["PNE CO 4", "PINE AND CO 8812"],
+								keepId: "a-3",
 							},
 							{
 								id: "g4",

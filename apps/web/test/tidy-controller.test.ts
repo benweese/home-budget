@@ -47,6 +47,49 @@ const proposal = (
 	...(more.next === undefined ? {} : { next: more.next }),
 });
 
+/** Two aliases of one company that disagree on envelope and owner, and one proposal that merges them. */
+async function disagreeing() {
+	const mock = createMockDataSource({ as: "admin" });
+	await mock.saveAlias({
+		requestId: "dis-0",
+		match: "Cobweb",
+		merchant: "Cobweb Box",
+		envelopeId: "groceries",
+		owner: "gomez",
+		cardPayment: false,
+		notes: "",
+	});
+	await mock.saveAlias({
+		requestId: "dis-1",
+		match: "Cobweb Subscription",
+		merchant: "Cobweb Box Co",
+		envelopeId: "shopping",
+		owner: "morticia",
+		cardPayment: false,
+		notes: "",
+	});
+	const list = await mock.aliasesSnapshot();
+	const ids = ["Cobweb", "Cobweb Subscription"].map((m) => list.aliases.find((a) => a.match === m)?.id ?? "");
+	const group: TidyGroup = { id: "g1", name: "Cobweb Box", aliasIds: ids, bankNames: [] };
+	const wrap = (s: DataSource): DataSource => ({
+		...s,
+		proposeAliasCleanup: () => Promise.resolve(proposal([group, { ...ALONE, id: "g2" }])),
+		aliasesSnapshot: () => mock.aliasesSnapshot(),
+		previewAliasMerge: (b) => mock.previewAliasMerge(b),
+		mergeAliases: (b) => mock.mergeAliases(b),
+		saveAlias: (b) => mock.saveAlias(b),
+	});
+	return { mock, ids, group, wrap };
+}
+
+/** A bank-names-only group: it cannot disagree. */
+const ALONE: TidyGroup = {
+	id: "g2",
+	name: "Acorn Bakery",
+	aliasIds: [],
+	bankNames: ["Acorn Bakery 3", "ACORN BAKERY 9"],
+};
+
 /** The three spellings saved, and one proposal that merges them. */
 async function cobwebs() {
 	const mock = createMockDataSource({ as: "admin" });
@@ -87,8 +130,9 @@ describe("asking for a batch", () => {
 		const { ctrl } = ready();
 		await ctrl.start();
 		const [first, , third] = ctrl.views();
+		// Each alias says its envelope and owner in words (drawn from the admin's own list, never sent to the model).
 		expect(first?.members.map((m) => m.text)).toEqual([
-			W.aliasMember("Hemlock & Co.", "Hemlock & Co"),
+			W.aliasMember("Hemlock & Co.", "Hemlock & Co", "Shopping", "Not set", false),
 			W.bankMember("Hemlock Cafe 12"),
 			W.bankMember("HMLK CO 8812"),
 		]);
@@ -192,6 +236,40 @@ describe("ticking, naming and skipping", () => {
 		expect(ctrl.cards.value.every((c) => c.ticked)).toBe(true);
 		ctrl.tickAll(false);
 		expect(ctrl.cards.value.some((c) => c.ticked)).toBe(false);
+	});
+
+	it("a group whose aliases disagree says so on its card, with what the merge would pick, and Tick every group leaves it alone", async () => {
+		const { wrap, mock } = await disagreeing();
+		const { ctrl } = ready(wrap);
+		await ctrl.start();
+		const [first, second] = ctrl.views();
+		expect(first?.disagree?.title).toBe("These disagree on envelope and owner");
+		expect(first?.disagree?.body).toContain("envelope Groceries and owner Gomez");
+		expect(first?.members.map((m) => m.text)).toEqual([
+			expect.stringContaining("Envelope: Groceries. Owner: Gomez."),
+			expect.stringContaining("Envelope: Shopping. Owner: Morticia."),
+		]);
+		expect(second?.disagree).toBeUndefined();
+		// Never ticked by default, and not by Tick every group either.
+		expect(ctrl.cards.value.map((c) => c.ticked)).toEqual([false, false]);
+		ctrl.tickAll(true);
+		expect(ctrl.cards.value.map((c) => c.ticked)).toEqual([false, true]);
+		// By hand it can be ticked, and Untick takes everything.
+		ctrl.setTicked("g1", true);
+		expect(ctrl.cards.value.map((c) => c.ticked)).toEqual([true, true]);
+		ctrl.tickAll(false);
+		expect(ctrl.cards.value.map((c) => c.ticked)).toEqual([false, false]);
+		// The summary lists every alias's change, so nothing happens unseen.
+		ctrl.setTicked("g1", true);
+		await ctrl.check();
+		const phase = ctrl.phase.value;
+		const item = phase.kind === "confirm" ? phase.items.at(0) : undefined;
+		const lines = item?.plan.ok ? item.plan.lines : [];
+		expect(lines.at(1)).toContain("These disagree on envelope and owner");
+		expect(lines.some((line) => line.includes("Kept"))).toBe(true);
+		expect(lines.some((line) => line.includes("Its envelope Shopping is not kept"))).toBe(true);
+		// Checking writes nothing.
+		expect(mock.archivedAliases()).toHaveLength(0);
 	});
 
 	it("renaming changes only that card, and a name core won't take shows its reason live", async () => {
@@ -425,17 +503,20 @@ describe("applying", () => {
 		expect(changed).not.toHaveBeenCalled();
 	});
 
-	it("a merge that went through but whose spellings were refused is partial: the group leaves the list and the page is told", async () => {
-		const { mock, group } = await cobwebs();
+	it("a merge that went through but whose spellings were refused is partial: the card stays as what is left, and the outcome lists the bank names", async () => {
+		const { mock, group, keepId } = await cobwebs();
+		let refuse = true;
 		const { ctrl, changed } = ready((s) => ({
 			...s,
 			proposeAliasCleanup: () => Promise.resolve(proposal([group])),
 			aliasesSnapshot: () => mock.aliasesSnapshot(),
 			previewAliasMerge: (b) => mock.previewAliasMerge(b),
 			mergeAliases: (b) => mock.mergeAliases(b),
-			saveAlias: () => Promise.resolve({ kind: "gone", message: "That alias is gone." }),
+			saveAlias: (b) =>
+				refuse ? Promise.resolve({ kind: "gone", message: "That alias is gone." }) : mock.saveAlias(b),
 		}));
 		await ctrl.start();
+		ctrl.setName("g1", "Cobweb Subscription Box");
 		ctrl.setTicked("g1", true);
 		await ctrl.check();
 		await ctrl.confirm();
@@ -444,9 +525,37 @@ describe("applying", () => {
 			status: "partial",
 			archived: 2,
 			reason: "That alias is gone.",
+			leftover: ["Spider Web Co 7"],
+			keepId,
+		});
+		// The page is told (the merge is written), and the group is still on the page: the alias that holds the place plus the bank
+		// names that were not added, unticked, with its name as typed, so the admin can try again from here.
+		expect(changed).toHaveBeenCalledTimes(1);
+		expect(ctrl.cards.value).toHaveLength(1);
+		expect(ctrl.cards.value.at(0)).toMatchObject({
+			name: "Cobweb Subscription Box",
+			ticked: false,
+			group: { id: "g1", aliasIds: [keepId], bankNames: ["Spider Web Co 7"] },
+		});
+		const [view] = ctrl.views();
+		expect(view?.members.map((m) => m.kind)).toEqual(["alias", "bank"]);
+		expect(view?.problem).toBeUndefined();
+		// Try again from the page: it now only adds the bank name.
+		refuse = false;
+		ctrl.continueAfter();
+		ctrl.setTicked("g1", true);
+		await ctrl.check();
+		await ctrl.confirm();
+		const again = ctrl.phase.value;
+		expect(again.kind === "applied" && again.outcomes.at(0)).toMatchObject({
+			status: "done",
+			archived: 0,
+			added: 1,
 		});
 		expect(ctrl.cards.value).toEqual([]);
-		expect(changed).toHaveBeenCalledTimes(1);
+		expect((await mock.aliasesSnapshot()).aliases.find((a) => a.id === keepId)?.match).toContain(
+			"Spider Web Co 7",
+		);
 	});
 
 	it("when the server can't be reached midway, the group fails, the rest are 'not tried' and stay ticked", async () => {

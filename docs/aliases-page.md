@@ -169,7 +169,7 @@ is empty) asks Bob's model to **suggest** which of them are one place. The model
 through the checks this page already has.
 
 **What is sent to the model.** Alias names and up to six of their spellings each, plus the 60 most recent distinct bank names no alias
-catches (the stored shortened names, never the bank's raw text). Never an amount, a person, an envelope's name, a note, a date or a
+catches (the stored shortened names, never the bank's raw text; a name with a `|` in it is not offered, and a bank line a person has changed, such as one renamed in the Ledger, is not used because its note may hold what they typed). Never an amount, a person, an envelope's name, a note, a date or a
 database id, and **nothing tied to a private envelope** (the admin's own included, and bank lines are read as nobody, so a private line is
 hidden too). The model answers in short refs (`a1`, `b3`), and the app maps them back, so no id ever leaves the app. The page says all
 of this before the button is pressed. The names are put in the prompt as quoted data inside a delimited block, with control characters,
@@ -181,17 +181,18 @@ a place in the sort order, so aliases saved in between don't make one repeat or 
 unrelated-looking abbreviation) can land in different batches and so are not seen together.
 
 **What comes back.** Each suggestion is a card: a native checkbox **Merge these** (nothing is ticked at first), a labelled field **Name for
-this place** the admin can edit, the members in words ("Alias "Hemlock & Co." (Match: Hemlock & Co)", "Bank name "HMLK CO 8812""),
-and **Skip this group**. Core reads the answer strictly (MR-213): not JSON, or the wrong shape, is "Bob's answer couldn't be used"; a
+this place** the admin can edit, the members in words ("Alias "Hemlock & Co." (Match: Hemlock & Co). Envelope: Shopping. Owner: Not set.", "Bank name "HMLK CO 8812"" — the envelope and owner are drawn
+from the admin's own list and are not sent to the model), and **Skip this group**. When the group's aliases disagree on envelope, owner or Card payment, the card carries a
+caution "These disagree on envelope and owner" naming what a merge would pick, and it is never ticked for the admin: **Tick every group** leaves it alone and says so. Core reads the answer strictly (MR-213): not JSON, or the wrong shape, is "Bob's answer couldn't be used"; a
 group with a made-up name or ref, fewer than two members, a member already used, a name with a `|` or over 80 characters is thrown away
 and counted. A card whose name another alias already has says so at once ("Can't be applied as it is: ...").
 
 **Applying.** **Apply the ticked groups** first shows one summary: how many aliases will be archived, how many spellings added, how many
-new aliases made, and which ticked groups can't be applied and why. **Yes, tidy these groups** applies one group at a time through the
+new aliases made, every alias's change ("Kept. Envelope X becomes Y", the envelope and owner a removed alias had), and which ticked groups can't be applied and why. **Yes, tidy these groups** applies one group at a time through the
 existing routes: the merge (`merge-preview`, then `merge`, MR-175) and then the alias save (`POST /api/aliases`, MR-200) for the bank
 names, on the alias list read fresh for each group. The spellings are added the way the ledger's rename offer adds one: the alias row is written back whole with only its Match (and name) changed (core's `aliasRowWrite`), so every field it has, `varies` included, round-trips. A group of bank names alone makes one new alias (no envelope, no owner). Earlier
-entries are never changed. If a group fails, or the merge went through but the spellings were refused, the result lists it in words and
-the others carry on; a lost connection stops the run and names the groups not tried (they stay ticked). **Nothing the model says is
+entries are never changed. If a group fails, or the merge went through but the spellings were refused, the result lists it in words (for a half-done group, with the bank names that were not added) and
+the others carry on; a half-done group stays on the page as the alias that now holds the place plus those bank names, unticked, so it can be tried again; a lost connection stops the run and names the groups not tried (they stay ticked). **Nothing the model says is
 stored**: close the section, or leave the page, and it is gone.
 
 **States.** Idle, running (a polite status), resting (Bob's own words when the day's allowance is used up), unavailable (no model bound),

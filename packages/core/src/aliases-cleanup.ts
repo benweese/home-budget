@@ -19,6 +19,7 @@ import {
 	aliasMergeCheck,
 	aliasMergeDefaults,
 	ALIAS_MERGE_MAX,
+	labelOf,
 	type AliasMergeRequest,
 } from "./aliases-merge.ts";
 import {
@@ -29,6 +30,9 @@ import {
 	aliasNameKey,
 	aliasRowsInUse,
 	aliasRowWrite,
+	HOUSEHOLD_CHOICE,
+	NO_ENVELOPE_LABEL,
+	NO_OWNER_LABEL,
 	type AliasFormInput,
 	type AliasRecord,
 	type AliasSaveRequest,
@@ -166,6 +170,8 @@ export function aliasCleanupInput(
 		const name = cleanPromptText(bank, ALIAS_MAX_MATCH);
 		// What comes back must be what is stored: a name the cleaning would change is not offered.
 		if (name === "" || name !== bank.replace(/\s+/g, " ").trim()) continue;
+		// A bar is the line between two spellings of a Match: a name with one would be saved as several (MR-212).
+		if (bank.includes(MATCH_SEPARATOR)) continue;
 		const key = canonicalKey(name);
 		if (key === "" || seen.has(key)) continue;
 		seen.add(key);
@@ -320,14 +326,16 @@ export function parseAliasProposal(raw: string, input: CleanupInput): CleanupPar
 	} catch {
 		return { ok: false, reason: "not-json" };
 	}
-	if (!isRecord(parsed) || Object.keys(parsed).join() !== "groups" || !Array.isArray(parsed["groups"])) {
+	const proposed: unknown = isRecord(parsed) ? parsed["groups"] : undefined;
+	if (!isRecord(parsed) || Object.keys(parsed).join() !== "groups" || !Array.isArray(proposed)) {
 		return { ok: false, reason: "bad-shape" };
 	}
+	const entries: readonly unknown[] = proposed;
 	const byRef = new Map(input.items.map((item, index) => [item.ref, { item, index }]));
 	const used = new Set<string>();
 	const groups: TidyGroup[] = [];
 	let dropped = 0;
-	for (const entry of parsed["groups"] as unknown[]) {
+	for (const entry of entries) {
 		if (groups.length >= CLEANUP_MAX_GROUPS) {
 			dropped += 1;
 			continue;
@@ -369,7 +377,8 @@ function readGroup(
 	if (name === undefined || !Array.isArray(members)) return undefined;
 	if (keep !== undefined && keep !== null && typeof keep !== "string") return undefined;
 	const known = new Map<string, { readonly item: CleanupItem; readonly index: number }>();
-	for (const ref of members as unknown[]) {
+	const refs: readonly unknown[] = members;
+	for (const ref of refs) {
 		const found = typeof ref === "string" ? byRef.get(ref) : undefined;
 		if (found !== undefined) known.set(found.item.ref, found);
 	}
@@ -431,7 +440,9 @@ export type CleanupPlan =
 			readonly spellings: number;
 			/** New aliases made (0 or 1). */
 			readonly creates: number;
-			/** What happens, in words, one line each. */
+			/** What the group's aliases do not agree on (envelope, owner, Card payment); empty when they agree. */
+			readonly disagree: readonly CleanupField[];
+			/** What happens, in words, one line each: every picked alias's change is here, so nothing happens unseen. */
 			readonly lines: readonly string[];
 	  }
 	| { readonly ok: false; readonly reason: string };
@@ -480,6 +491,8 @@ export function aliasCleanupSpellings(
 		const key = matchWords(text).join(" ");
 		const problem = nameProblem(text, snapshot.words);
 		if (key === "" || seen.has(key) || text.length > ALIAS_MAX_MATCH) return [];
+		// Never a name with a bar in it: it would be saved as several spellings, not the one that was proposed.
+		if (text.includes(MATCH_SEPARATOR)) return [];
 		if (problem !== undefined && problem !== "digits only") return [];
 		seen.add(key);
 		return [text];
@@ -520,6 +533,103 @@ export function aliasCleanupSpellings(
 			added,
 		},
 	};
+}
+
+/** What an alias holds that a merge may change without the model or the admin saying so. */
+export type CleanupField = "envelope" | "owner" | "card payment";
+
+/** One alias of a group as the admin reads it (never sent to the model): its envelope and owner in words. */
+export interface CleanupMemberFacts {
+	readonly id: string;
+	readonly envelope: string;
+	readonly owner: string;
+	readonly cardPayment: boolean;
+}
+
+export interface CleanupFacts {
+	/** The group's aliases that are still in the table, in the group's order. */
+	readonly members: readonly CleanupMemberFacts[];
+	/** What the aliases do not agree on; empty when they agree (or there is only one). */
+	readonly disagree: readonly CleanupField[];
+	/** The envelope and owner a merge would give all of them (the most common ones, a tie to the kept alias), in words. */
+	readonly envelope: string;
+	readonly owner: string;
+}
+
+const ENVELOPE_GONE = "An envelope that isn't offered here";
+const OWNER_GONE = "Someone who isn't listed";
+
+/**
+ * The envelope and owner of each alias in a group, in words, and whether they disagree on envelope, owner or Card payment. A merge
+ * (MR-175) gives every alias the envelope and owner most of them have (a tie goes to the kept alias), so aliases that disagree
+ * would be changed without anyone choosing it: the page shows these facts and holds such a group back (MR-214). Read from the
+ * admin's own table, never sent to the model.
+ */
+export function aliasCleanupFacts(snapshot: AliasesSnapshot, aliasIds: readonly string[]): CleanupFacts {
+	const ids = [...new Set(aliasIds)];
+	const rows = ids.flatMap((id) => snapshot.aliases.filter((a) => a.id === id));
+	const people = [HOUSEHOLD_CHOICE, ...snapshot.people];
+	const members = rows.map((row): CleanupMemberFacts => ({
+		id: row.id,
+		envelope: labelOf(snapshot.envelopes, row.envelopeId, NO_ENVELOPE_LABEL, ENVELOPE_GONE),
+		owner: labelOf(people, row.owner, NO_OWNER_LABEL, OWNER_GONE),
+		cardPayment: row.cardPayment === true,
+	}));
+	// The same defaults the merge itself uses (`aliasCleanupPlan`).
+	const defaults = aliasMergeDefaults(snapshot, ids);
+	const differs = (pick: (row: AliasRecord) => string): boolean => new Set(rows.map(pick)).size > 1;
+	const disagree: CleanupField[] = [
+		...(differs((r) => r.envelopeId ?? "") ? (["envelope"] as const) : []),
+		...(differs((r) => r.owner ?? "") ? (["owner"] as const) : []),
+		...(differs((r) => (r.cardPayment === true ? "card" : "")) ? (["card payment"] as const) : []),
+	];
+	return {
+		members,
+		disagree,
+		envelope: labelOf(
+			snapshot.envelopes,
+			defaults.envelopeId === "" ? undefined : defaults.envelopeId,
+			NO_ENVELOPE_LABEL,
+			ENVELOPE_GONE,
+		),
+		owner: labelOf(people, defaults.owner === "" ? undefined : defaults.owner, NO_OWNER_LABEL, OWNER_GONE),
+	};
+}
+
+const listOf = (words: readonly string[]): string =>
+	words.length <= 2 ? words.join(" and ") : `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
+
+/** The one line that says a group's aliases disagree and what the merge does about it. */
+function disagreeLine(facts: CleanupFacts): string {
+	const gives = [
+		...(facts.disagree.includes("envelope") ? [`envelope ${facts.envelope}`] : []),
+		...(facts.disagree.includes("owner") ? [`owner ${facts.owner}`] : []),
+	];
+	const card = facts.disagree.includes("card payment")
+		? "An alias with another Card payment setting stays as its own row."
+		: "";
+	const picked =
+		gives.length === 0
+			? ""
+			: `The merged alias gets ${listOf(gives)}, the choice most of them share (a tie goes to the alias with the shortest Match).`;
+	return `These disagree on ${listOf(facts.disagree)}. ${[picked, card].filter((t) => t !== "").join(" ")}`;
+}
+
+/** What a removed alias held that the merged alias does not keep (its envelope and owner), in words; empty when nothing is lost. */
+function removedFacts(snapshot: AliasesSnapshot, before: AliasRecord, kept: AliasRecord): string {
+	const people = [HOUSEHOLD_CHOICE, ...snapshot.people];
+	const bits: string[] = [];
+	if ((before.envelopeId ?? "") !== (kept.envelopeId ?? "")) {
+		const was = labelOf(snapshot.envelopes, before.envelopeId, NO_ENVELOPE_LABEL, ENVELOPE_GONE);
+		const now = labelOf(snapshot.envelopes, kept.envelopeId, NO_ENVELOPE_LABEL, ENVELOPE_GONE);
+		bits.push(`Its envelope ${was} is not kept: the alias uses ${now}.`);
+	}
+	if ((before.owner ?? "") !== (kept.owner ?? "")) {
+		const was = labelOf(people, before.owner, NO_OWNER_LABEL, OWNER_GONE);
+		const now = labelOf(people, kept.owner, NO_OWNER_LABEL, OWNER_GONE);
+		bits.push(`Its owner ${was} is not kept: the alias uses ${now}.`);
+	}
+	return bits.join(" ");
 }
 
 /**
@@ -563,10 +673,16 @@ export function aliasCleanupPlan(snapshot: AliasesSnapshot, approval: CleanupApp
 		archives = plan.removedIds.length;
 		if (archives > 0 || plan.changed > 0) {
 			merge = plan.request;
-			lines.push(
-				plan.summary,
-				...plan.rows.filter((r) => r.fate === "stays").map((r) => `"${r.match}": ${r.text}`),
-			);
+			const facts = aliasCleanupFacts(snapshot, ids);
+			lines.push(plan.summary);
+			if (facts.disagree.length > 0) lines.push(disagreeLine(facts));
+			// Every picked alias, so a change of envelope or owner (and the words of a removed alias that are not kept) is read first.
+			for (const row of plan.rows) {
+				const before = rows.find((r) => r.id === row.id);
+				const lost =
+					row.fate === "removed" && before !== undefined ? removedFacts(snapshot, before, plan.kept) : "";
+				lines.push(`"${row.match}": ${row.text}${lost === "" ? "" : ` ${lost}`}`);
+			}
 		}
 		table = { ...snapshot, aliases: plan.table };
 	} else if (rows.length === 1) {
@@ -607,6 +723,7 @@ export function aliasCleanupPlan(snapshot: AliasesSnapshot, approval: CleanupApp
 		archives,
 		spellings,
 		creates,
+		disagree: aliasCleanupFacts(snapshot, ids).disagree,
 		lines,
 	};
 }

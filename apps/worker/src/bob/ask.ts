@@ -79,16 +79,34 @@ export const GUEST_ID = "guest";
 /** The longest name taken from a caller with no person row. */
 const GUEST_NAME_MAX = 40;
 
+/** What Bob says when he rests: the words for the shared allowance (given the moment it starts over) and for one person's limit. */
+export interface RestingWords {
+	readonly cap: (startsOver: string) => string;
+	readonly asker: string;
+}
+
+/** Bob's own words, for a typed question. Another use of the model (the tidy-up) brings its own. */
+export const BOB_RESTING: RestingWords = {
+	cap: (startsOver) =>
+		`I'm resting for now: the typed questions share a daily allowance, and today's is used up. It starts over at ${startsOver}. The suggested questions still work.`,
+	asker: BOB_ASKER_RESTING_WORDS,
+};
+
 /**
- * When the typed questions' shared allowance starts over, in the household's own clock ("7:00 PM today"): Cloudflare's free
+ * When the shared allowance starts over, in the household's own clock ("7:00 PM today"): Cloudflare's free
  * allowance resets at 00:00 UTC, which is the evening in the Americas and the morning in Asia, so the words say the local time.
  */
-export function bobRestingWords(resetsAt: Date, timeZone: string, now: Date): string {
+export function bobRestingWords(
+	resetsAt: Date,
+	timeZone: string,
+	now: Date,
+	words: RestingWords = BOB_RESTING,
+): string {
 	const local = momentInZone(resetsAt, timeZone);
 	const hour12 = local.hour % 12 === 0 ? 12 : local.hour % 12;
 	const time = `${String(hour12)}:${String(local.minute).padStart(2, "0")} ${local.hour < 12 ? "AM" : "PM"}`;
 	const when = dateInZone(resetsAt, timeZone) === dateInZone(now, timeZone) ? "today" : "tomorrow";
-	return `I'm resting for now: the typed questions share a daily allowance, and today's is used up. It starts over at ${time} ${when}. The suggested questions still work.`;
+	return words.cap(`${time} ${when}`);
 }
 
 /** A name from a caller with no person row, made safe: control, format and line-break characters become spaces, 40 characters at most. */
@@ -191,6 +209,8 @@ export interface PlaceFor {
 	readonly channel: BobChannel;
 	/** The worst case, reserved up front. */
 	readonly reserve: number;
+	/** What is said when there is no place (Bob's own words when left out). */
+	readonly words?: RestingWords;
 }
 
 export type TakenPlace =
@@ -230,14 +250,14 @@ export async function takePlace(
 		if (askerLimitReached(usage.asks) && !capReached(usage.neurons, cap)) {
 			return {
 				kind: "resting",
-				text: BOB_ASKER_RESTING_WORDS,
+				text: (use.words ?? BOB_RESTING).asker,
 				resetsAt: nextDayStart(now, clock.timeZone).toISOString(),
 			};
 		}
 		const wakes = nextUtcMidnight(now);
 		return {
 			kind: "resting",
-			text: bobRestingWords(wakes, clock.timeZone, now),
+			text: bobRestingWords(wakes, clock.timeZone, now, use.words),
 			resetsAt: wakes.toISOString(),
 		};
 	}

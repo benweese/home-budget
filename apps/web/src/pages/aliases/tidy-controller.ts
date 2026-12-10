@@ -35,6 +35,9 @@ export interface Outcome {
 	readonly added: number;
 	readonly created: boolean;
 	readonly reason?: string;
+	/** `partial` only: the bank names that were not added, and the alias that now holds the place (the group goes back to the page as these). */
+	readonly leftover?: readonly string[];
+	readonly keepId?: string;
 }
 
 export type TidyPhase =
@@ -145,8 +148,16 @@ export function createTidyController(
 	const setTicked = (id: string, value: boolean): void => {
 		cards.value = cards.value.map((card) => (card.group.id === id ? { ...card, ticked: value } : card));
 	};
+	/** Ticks every group but the ones whose aliases disagree (those are ticked by hand); unticking takes them all. */
 	const tickAll = (value: boolean): void => {
-		cards.value = cards.value.map((card) => ({ ...card, ticked: value }));
+		const held = new Set(
+			views()
+				.filter((view) => view.disagree !== undefined)
+				.map((view) => view.id),
+		);
+		cards.value = cards.value.map((card) =>
+			value && held.has(card.group.id) ? card : { ...card, ticked: value },
+		);
 	};
 
 	/** Leaves the proposals when no card is left: nothing to tidy in this batch (or the next batch to look at). */
@@ -226,6 +237,7 @@ export function createTidyController(
 		const base = { id: card.group.id, name: card.name };
 		let archived = 0;
 		let merged = false;
+		let heldBy: string | undefined;
 		const fail = (reason: string): Outcome => ({
 			...base,
 			status: merged ? "partial" : "failed",
@@ -233,6 +245,10 @@ export function createTidyController(
 			added: 0,
 			created: false,
 			reason: reasonSentence(reason),
+			// The merge is written: what is left to do is the bank names, on the alias that now holds the place.
+			...(merged
+				? { leftover: card.group.bankNames, ...(heldBy === undefined ? {} : { keepId: heldBy }) }
+				: {}),
 		});
 		let list = await source.aliasesSnapshot();
 		const plan = aliasCleanupPlan(list, approvalOf(card));
@@ -244,6 +260,7 @@ export function createTidyController(
 			if (answer.kind === "gone") return fail(answer.message);
 			requestIds.delete(key);
 			merged = true;
+			heldBy = plan.keepId;
 			archived = answer.removed;
 			list = await source.aliasesSnapshot();
 		}
@@ -279,6 +296,7 @@ export function createTidyController(
 		const outcomes: Outcome[] = [];
 		moveFocus("status");
 		let wrote = false;
+		let fresh: AliasesSnapshot | undefined;
 		try {
 			for (const [index, card] of todo.entries()) {
 				phase.value = { kind: "applying", at: index + 1, of: todo.length };
@@ -310,15 +328,40 @@ export function createTidyController(
 					break;
 				}
 			}
+			// Read the list again so the cards that stay are described by what is there now (best effort: the old list still stands).
+			if (wrote) {
+				try {
+					fresh = await source.aliasesSnapshot();
+				} catch {
+					fresh = undefined;
+				}
+			}
 		} finally {
 			busy = false;
 		}
-		// A group that was tried and went through (or half through) is finished with; one that failed or wasn't tried stays.
-		const finished = new Set(
-			outcomes.filter((o) => o.status === "done" || o.status === "partial").map((o) => o.id),
-		);
+		// A group that went through is finished with. One that failed or wasn't tried stays as it was. One that went half through
+		// (merged, the bank names refused) stays as what is left to do: the alias that now holds the place, and the bank names.
+		const finished = new Set(outcomes.filter((o) => o.status === "done").map((o) => o.id));
+		const halfway = new Map(outcomes.filter((o) => o.status === "partial").map((o) => [o.id, o]));
 		batch(() => {
-			cards.value = cards.value.filter((card) => !finished.has(card.group.id));
+			cards.value = cards.value
+				.filter((card) => !finished.has(card.group.id))
+				.map((card) => {
+					const out = halfway.get(card.group.id);
+					if (out === undefined) return card;
+					return {
+						...card,
+						ticked: false,
+						group: {
+							id: card.group.id,
+							...(out.keepId === undefined ? {} : { keepId: out.keepId }),
+							name: card.group.name,
+							aliasIds: out.keepId === undefined ? [] : [out.keepId],
+							bankNames: out.leftover ?? [],
+						},
+					};
+				});
+			if (fresh !== undefined) snapshot.value = fresh;
 			phase.value = { kind: "applied", outcomes };
 		});
 		moveFocus("heading");

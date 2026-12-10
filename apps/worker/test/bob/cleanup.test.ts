@@ -5,6 +5,7 @@ import {
 	CLEANUP_UNAVAILABLE_WORDS,
 } from "@home-budget/core/wire";
 import { describe, expect, test } from "vitest";
+import { CLEANUP_RESTING } from "../../src/bob/cleanup.ts";
 import { CLEANUP_RESERVE_NEURONS } from "../../src/bob/neurons.ts";
 import { call, json, refused, seedApi, sql } from "../api/helpers.ts";
 import { bookAsks, rows } from "./support.ts";
@@ -352,6 +353,87 @@ describe("when the answer is not usable", () => {
 	});
 });
 
+/** A bank line as the bank wrote it (open, so a person may edit it), on a day inside the recent lines. */
+const bankLine = (id: string, note: string, cents = -4321) =>
+	sql(
+		`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_by, created_at, updated_at)
+		 VALUES ('${id}', '2026-12-02', ${String(cents)}, 'pending', 'bank', 0, '${note}', 'gomez', NULL, '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z')`,
+	);
+
+/** The names (and refs) in the prompt the model was given. */
+const itemsOf = (call: Seen | undefined): { ref: string; name: string }[] =>
+	(call?.messages.at(1)?.content ?? "")
+		.split("\n")
+		.filter((l) => l.startsWith("{"))
+		.map((l) => JSON.parse(l) as { ref: string; name: string });
+
+describe("what a person typed never reaches the model", () => {
+	test("a bank line a person renamed in the Ledger is not offered, though its source is still the bank", async () => {
+		await bankLine("entry-930", "Moat Mart 31");
+		await bankLine("entry-931", "Fester typed words 7");
+		await bankLine("entry-932", "Gargoyle Garage 4");
+		// A person renames one line in the Ledger (MR-202): its note changes, its source stays bank.
+		await sql(
+			`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) VALUES ('entry-931', 0, 'shopping', 4321)`,
+		);
+		const edit = await call("/api/ledger/transactions/entry-931", {
+			as: "gomez",
+			method: "PATCH",
+			body: {
+				amountText: "43.21",
+				note: "Fester typed words 7 and his private joke",
+				date: "2026-12-02",
+				envelopeId: "shopping",
+				status: "pending",
+				private: false,
+				requestId: "tidy-rename-0001",
+			},
+			now: day(16),
+		});
+		expect(edit.status).toBe(200);
+		const edited = await env.DB.prepare(`SELECT note, source FROM entries WHERE id = 'entry-931'`).first<{
+			note: string;
+			source: string;
+		}>();
+		expect(edited?.note).toContain("private joke");
+		expect(edited?.source).toBe("bank");
+
+		const AI = fakeAi(() => '{"groups":[]}');
+		expect(await result(await propose("gomez", 16, {}, AI))).toMatchObject({ kind: "proposal" });
+		const prompt = AI.calls[0]?.messages.map((m) => m.content).join("\n") ?? "";
+		const names = itemsOf(AI.calls[0]).map((i) => i.name);
+		expect(names).toContain("Moat Mart 31");
+		expect(names).toContain("Gargoyle Garage 4");
+		expect(prompt).not.toMatch(/Fester|private joke|typed words/);
+	});
+
+	test("an alias apply is not a person's edit: that bank line is still offered", async () => {
+		await bankLine("entry-933", "Crypt Keeper Cafe 12");
+		await sql(
+			`INSERT INTO audit_log (at, actor_kind, actor_id, action, table_name, record_id, before, after)
+			 VALUES ('2026-12-03T12:00:00Z', 'person', 'gomez', 'update', 'entries', 'entry-933', NULL, '{"viaAlias":"alias-1","merchant":"Crypt Cafe"}')`,
+		);
+		const AI = fakeAi(() => '{"groups":[]}');
+		await result(await propose("gomez", 18, {}, AI));
+		expect(itemsOf(AI.calls[0]).map((i) => i.name)).toContain("Crypt Keeper Cafe 12");
+	});
+
+	test("a bank name that only a private alias catches is not offered, and neither is the private alias", async () => {
+		await sql(
+			`INSERT INTO aliases (id, match, merchant, envelope_id, owner, card_payment, notes, created_at)
+			 VALUES ('alias-95', 'Velvet Rope', 'Velvet Rope Club', 'trains', 'gomez', 0, '', '2026-12-01T00:00:00Z')`,
+		);
+		await bankLine("entry-934", "VELVET ROPE 88");
+		await bankLine("entry-935", "Dumbwaiter Depot 3");
+		const AI = fakeAi(() => '{"groups":[]}');
+		await result(await propose("gomez", 19, {}, AI));
+		const prompt = AI.calls[0]?.messages.map((m) => m.content).join("\n") ?? "";
+		const names = itemsOf(AI.calls[0]).map((i) => i.name);
+		expect(names).toContain("Dumbwaiter Depot 3");
+		expect(prompt).not.toMatch(/velvet/i);
+	});
+});
+
 describe("the day's allowance", () => {
 	test("when the cap is spent Bob rests, with the same words and moment, and the model is never called", async () => {
 		await bookAsks("gomez", "2026-12-21", 1, 8_000, "2026-12-21T09:00:00.000Z");
@@ -360,6 +442,8 @@ describe("the day's allowance", () => {
 		expect(answer).toMatchObject({ kind: "resting", back: "2026-12-22T00:00:00.000Z" });
 		expect(answer.kind === "resting" && answer.text).toContain("I'm resting for now");
 		expect(answer.kind === "resting" && answer.text).toContain("starts over at");
+		// This is not a typed question, so the words don't talk about typed or suggested questions.
+		expect(answer.kind === "resting" && answer.text).not.toMatch(/typed|suggested/);
 		expect(AI.calls).toHaveLength(0);
 	});
 
@@ -392,8 +476,54 @@ describe("the day's allowance", () => {
 		await bookAsks("gomez", "2026-12-24", 30, 1, "2026-12-24T09:00:00.000Z");
 		const AI = fakeAi(() => '{"groups":[]}');
 		const answer = await result(await propose("gomez", 14, {}, AI));
-		expect(answer.kind === "resting" && answer.text).toContain("resting for you until midnight");
+		expect(answer.kind === "resting" && answer.text).toBe(CLEANUP_RESTING.asker);
+		expect(answer.kind === "resting" && answer.text).not.toMatch(/typed|suggested/);
 		expect(AI.calls).toHaveLength(0);
+	});
+
+	test("two batches at once at the cap's boundary: a place is given only while the day is under the cap, so exactly one is placed", async () => {
+		const press =
+			(cap: number, n: number, AI: { run: (model: string, inputs: unknown) => Promise<unknown> }) =>
+			async () =>
+				result(
+					await call("/api/aliases/cleanup-proposal", {
+						as: "gomez",
+						method: "POST",
+						body: {},
+						now: day(n),
+						bindings: { AI, BOB_DAILY_NEURON_CAP: String(cap) },
+					}),
+				);
+		// A cap equal to one batch's reserve: the first press books it, and the day is then no longer under the cap.
+		let open: () => void = () => undefined;
+		const gate = new Promise<void>((resolve) => {
+			open = resolve;
+		});
+		const AI = fakeAi(() => '{"groups":[]}');
+		const slow = { run: async (m: string, i: unknown) => (await gate, AI.run(m, i)) };
+		const one = press(CLEANUP_RESERVE_NEURONS, 17, slow);
+		const first = one();
+		const second = one();
+		// The one turned away answers at once; the one placed waits for the model.
+		const turnedAway = await Promise.race([
+			first.then((a) => (a.kind === "resting" ? a : new Promise<never>(() => undefined))),
+			second.then((a) => (a.kind === "resting" ? a : new Promise<never>(() => undefined))),
+		]);
+		expect(turnedAway.kind).toBe("resting");
+		open();
+		const answers = await Promise.all([first, second]);
+		expect(answers.filter((a) => a.kind === "resting")).toHaveLength(1);
+		expect(answers.filter((a) => a.kind === "proposal")).toHaveLength(1);
+		expect(AI.calls).toHaveLength(1);
+
+		// One neuron more room: the first leaves the day under the cap, so the second is placed too.
+		const roomy = fakeAi(() => '{"groups":[]}');
+		const both = await Promise.all([
+			press(CLEANUP_RESERVE_NEURONS + 1, 20, roomy)(),
+			press(CLEANUP_RESERVE_NEURONS + 1, 20, roomy)(),
+		]);
+		expect(both.filter((a) => a.kind === "proposal")).toHaveLength(2);
+		expect(roomy.calls).toHaveLength(2);
 	});
 
 	test("nothing to compare is no call and no cost", async () => {
