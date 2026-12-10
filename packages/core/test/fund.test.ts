@@ -1,17 +1,27 @@
 import { describe, expect, it } from "vitest";
 import {
+	blankFundCorrectionForm,
 	blankFundMoneyForm,
+	FUND_CORRECTION_MAX_CENTS,
 	FUND_DEFAULT_NOTE,
 	FUND_MAX_CENTS,
 	FUND_MAX_NOTE,
+	fundCorrectionAmount,
+	fundCorrectionCheck,
+	fundCorrectionDone,
+	fundCorrectionName,
 	fundEntryAmount,
 	fundEntryNote,
+	fundLeftText,
+	fundLeftWords,
 	fundMoneyCheck,
 	fundOwedWords,
 	fundSentence,
 	fundSettlement,
 	fundTally,
 	parseIsoDate,
+	type FundCorrectionFacts,
+	type FundCorrectionInput,
 	type FundMoneyFacts,
 	type FundMoneyInput,
 } from "../src/index.ts";
@@ -205,5 +215,197 @@ describe("what the entry says and does", () => {
 	it("a deposit comes in and a check back goes out", () => {
 		expect(fundEntryAmount({ kind: "deposit", cents: 2_500 })).toBe(2_500);
 		expect(fundEntryAmount({ kind: "return", cents: 2_500 })).toBe(-2_500);
+	});
+});
+
+describe("a correction on a fund's tally (MR-138)", () => {
+	// $1,000.00 to start, $300.00 spent, $150.00 paid back, then a correction that takes $50.00 off what is left.
+	const figures = { start: 100_000, spent: 30_000, returned: 0, paidBack: 15_000, adjusted: 5_000 };
+
+	it("comes off what is left and adds to what is owed, like spending", () => {
+		expect(fundTally(figures)).toEqual({ ...figures, tally: 65_000, owed: 20_000 });
+		expect(fundTally({ ...figures, adjusted: -4_000 })).toMatchObject({ tally: 74_000, owed: 11_000 });
+		expect(fundTally({ ...figures, adjusted: 0 })).toMatchObject({ tally: 70_000, owed: 15_000 });
+		// Absent reads as 0.
+		const plain = {
+			start: figures.start,
+			spent: figures.spent,
+			returned: figures.returned,
+			paidBack: figures.paidBack,
+		};
+		expect(fundTally(plain)).toMatchObject({ tally: 70_000, owed: 15_000 });
+	});
+
+	it("words what is owed and settles on the corrected number", () => {
+		expect(fundOwedWords(figures)).toBe("Owed to checking: $200.00.");
+		expect(fundSettlement(figures, true)).toEqual({
+			kind: "to-checking",
+			text: "Move $200.00 from savings to checking.",
+		});
+	});
+
+	it("says it in the sentence only when the fund was corrected", () => {
+		expect(fundSentence(figures)).toBe(
+			"$1,000.00 to start, $300.00 spent, $0.00 given back, \u2212$50.00 by corrections: $650.00 left. Owed to checking: $200.00.",
+		);
+		expect(fundSentence({ ...figures, adjusted: -4_000 })).toContain(", $40.00 by corrections:");
+		const plain = {
+			start: figures.start,
+			spent: figures.spent,
+			returned: figures.returned,
+			paidBack: figures.paidBack,
+		};
+		expect(fundSentence(plain)).not.toContain("correction");
+	});
+
+	it("writes a correction as money: taken off is red-minus, put back is plain", () => {
+		expect(fundCorrectionAmount(5_000)).toBe("\u2212$50.00");
+		expect(fundCorrectionAmount(-4_000)).toBe("$40.00");
+	});
+});
+
+describe("fundCorrectionCheck: type what the fund should have left (MR-138)", () => {
+	const facts: FundCorrectionFacts = {
+		today: d("2026-12-10"),
+		start: d("2026-12-01"),
+		startCents: 100_000,
+		leftCents: 70_000,
+	};
+	const typed = (extra: Partial<FundCorrectionInput> = {}): FundCorrectionInput => ({
+		leftText: "650",
+		day: "2026-12-10",
+		note: "",
+		...extra,
+	});
+	const refusedWith = (input: FundCorrectionInput, f: FundCorrectionFacts = facts) => {
+		const checked = fundCorrectionCheck(f, input);
+		if (checked.ok) throw new Error("expected a refusal");
+		return checked;
+	};
+
+	it("turns what Left should be into the difference to record", () => {
+		expect(fundCorrectionCheck(facts, typed())).toEqual({
+			ok: true,
+			request: { leftCents: 65_000, deltaCents: 5_000, day: d("2026-12-10"), note: "" },
+		});
+		// Left goes UP: the correction is negative.
+		expect(fundCorrectionCheck(facts, typed({ leftText: "$740.50" }))).toMatchObject({
+			ok: true,
+			request: { leftCents: 74_050, deltaCents: -4_050 },
+		});
+	});
+
+	it("reads dollars and cents the way every amount field does, with a leading minus for a fund that is over", () => {
+		expect(fundCorrectionCheck(facts, typed({ leftText: "  1,000.00 " }))).toMatchObject({
+			ok: true,
+			request: { leftCents: 100_000, deltaCents: -30_000 },
+		});
+		expect(fundCorrectionCheck(facts, typed({ leftText: "-35.00" }))).toMatchObject({
+			ok: true,
+			request: { leftCents: -3_500, deltaCents: 73_500 },
+		});
+		expect(fundCorrectionCheck(facts, typed({ leftText: "\u221235" }))).toMatchObject({
+			ok: true,
+			request: { leftCents: -3_500 },
+		});
+		expect(fundCorrectionCheck(facts, typed({ leftText: "0" }))).toMatchObject({
+			ok: true,
+			request: { leftCents: 0, deltaCents: 70_000 },
+		});
+	});
+
+	it("keeps a trimmed note and the day", () => {
+		expect(
+			fundCorrectionCheck(facts, typed({ note: "  missed the cake  ", day: "2026-12-03" })),
+		).toMatchObject({
+			ok: true,
+			request: { note: "missed the cake", day: d("2026-12-03") },
+		});
+	});
+
+	it("refuses what is not an amount, with the mistake on the field", () => {
+		for (const text of ["", "abc", "12.345", "1.2.3", "$", "--5"]) {
+			const refused = refusedWith(typed({ leftText: text }));
+			expect(refused.first).toBe("left");
+			expect(refused.errors.left).toBe("Enter an amount in dollars and cents, like 12.50.");
+		}
+		expect(refusedWith(typed({ leftText: "1000001" })).errors.left).toBe("Keep it to $1,000,000.00 or less.");
+		expect(FUND_CORRECTION_MAX_CENTS).toBe(FUND_MAX_CENTS);
+	});
+
+	it("refuses more than the fund started with, and says where that is changed", () => {
+		expect(refusedWith(typed({ leftText: "1000.01" })).errors.left).toBe(
+			"The fund started with $1,000.00, so it can't have more than that left. Change its starting amount instead.",
+		);
+		expect(fundCorrectionCheck(facts, typed({ leftText: "1000" })).ok).toBe(true);
+	});
+
+	it("refuses what it already shows: nothing would change", () => {
+		expect(refusedWith(typed({ leftText: "700.00" })).errors.left).toBe(
+			"It already shows $700.00 left. Type what it should be.",
+		);
+		expect(refusedWith(typed({ leftText: "-35" }), { ...facts, leftCents: -3_500 }).errors.left).toBe(
+			"It already shows $35.00 over. Type what it should be.",
+		);
+	});
+
+	it("refuses a day that is not real, before the fund's first day, or still to come", () => {
+		expect(refusedWith(typed({ day: "" })).errors.day).toBe("Pick a day.");
+		expect(refusedWith(typed({ day: "2026-02-30" })).errors.day).toBe("Pick a real day.");
+		expect(refusedWith(typed({ day: "2026-11-30" })).errors.day).toBe(
+			"Pick Dec 1, 2026 or later: that is the fund's first day.",
+		);
+		expect(refusedWith(typed({ day: "2026-12-11" })).errors.day).toBe("Pick today or an earlier day.");
+		expect(fundCorrectionCheck(facts, typed({ day: "2026-12-01" })).ok).toBe(true);
+	});
+
+	it("limits the note, and reports the first mistake in the form's order", () => {
+		expect(refusedWith(typed({ note: "x".repeat(FUND_MAX_NOTE + 1) })).errors.note).toBe(
+			"Keep the note to 80 characters or fewer.",
+		);
+		expect(fundCorrectionCheck(facts, typed({ note: "x".repeat(FUND_MAX_NOTE) })).ok).toBe(true);
+		const all = refusedWith({ leftText: "x", day: "", note: "x".repeat(FUND_MAX_NOTE + 1) });
+		expect(Object.keys(all.errors)).toEqual(["left", "day", "note"]);
+		expect(all.first).toBe("left");
+		expect(refusedWith(typed({ day: "", note: "x".repeat(FUND_MAX_NOTE + 1) })).first).toBe("day");
+		expect(refusedWith(typed({ note: "x".repeat(FUND_MAX_NOTE + 1) })).first).toBe("note");
+	});
+});
+
+describe("the correction form's words (MR-138)", () => {
+	it("starts on what the fund shows now, today, no note", () => {
+		expect(blankFundCorrectionForm(d("2026-12-10"), 70_000)).toEqual({
+			leftText: "700.00",
+			day: "2026-12-10",
+			note: "",
+		});
+		expect(blankFundCorrectionForm(d("2026-12-10"), -3_505).leftText).toBe("-35.05");
+		expect(blankFundCorrectionForm(d("2026-12-10"), 5).leftText).toBe("0.05");
+		expect(fundLeftText(0)).toBe("0.00");
+		expect(fundLeftText(123_456)).toBe("1234.56");
+	});
+
+	it("says left or over", () => {
+		expect(fundLeftWords(70_000)).toBe("$700.00 left");
+		expect(fundLeftWords(0)).toBe("$0.00 left");
+		expect(fundLeftWords(-3_500)).toBe("$35.00 over");
+	});
+
+	it("says what a saved correction did to Left and to what is owed", () => {
+		const base = { day: d("2026-12-10"), note: "" };
+		expect(fundCorrectionDone({ ...base, leftCents: 65_000, deltaCents: 5_000 })).toBe(
+			"The fund now has $650.00 left. Owed to checking went up by $50.00.",
+		);
+		expect(fundCorrectionDone({ ...base, leftCents: 74_050, deltaCents: -4_050 })).toBe(
+			"The fund now has $740.50 left. Owed to checking went down by $40.50.",
+		);
+		expect(fundCorrectionDone({ ...base, leftCents: -3_500, deltaCents: 73_500 })).toBe(
+			"The fund is now $35.00 over. Owed to checking went up by $735.00.",
+		);
+	});
+
+	it("names a correction in the history", () => {
+		expect(fundCorrectionName("")).toBe("Correction");
+		expect(fundCorrectionName("missed the cake")).toBe("Correction: missed the cake");
 	});
 });

@@ -15,6 +15,7 @@ import {
 	type Envelope,
 	type EnvelopeMove,
 	type EnvelopePart,
+	type FundCorrection,
 	type IsoDate,
 	type MovementRow,
 	type RecurringItemKind,
@@ -32,6 +33,7 @@ import type {
 	envelopeMoves,
 	envelopeWeeklyAmounts,
 	envelopes,
+	fundCorrections,
 	moneyMovements,
 	recurring,
 	rollState,
@@ -188,10 +190,45 @@ export function envelopeRows(envelope: Envelope, createdAt: string, archivedAt?:
 	};
 }
 
-/** The envelope a row and its amounts make, with the amounts in date order. */
+/** A correction of a fund's left (MR-138) as core reads it. */
+export function fundCorrectionFromRow(row: Row<typeof fundCorrections>): FundCorrection {
+	return {
+		id: row.id,
+		date: date(row.day),
+		cents: cents(row.cents, `Correction ${row.id} amount`),
+		note: row.note,
+		by: row.createdBy,
+	};
+}
+
+/** A correction as a row, for the seed and the tests; `undone` is the moment and the person of an Undo. */
+export function fundCorrectionRow(
+	correction: FundCorrection,
+	envelopeId: string,
+	createdAt: string,
+	undone?: { readonly at: string; readonly by: string },
+): Insert<typeof fundCorrections> {
+	return {
+		id: correction.id,
+		envelopeId,
+		day: correction.date,
+		cents: correction.cents,
+		note: correction.note,
+		createdBy: correction.by,
+		createdAt,
+		undoneAt: undone?.at ?? null,
+		undoneBy: undone?.by ?? null,
+	};
+}
+
+/**
+ * The envelope a row and its amounts make, with the amounts in date order. A fund's corrections that were not undone ride on it
+ * (MR-138), in the order they were made; a fund with none carries no `corrections` at all.
+ */
 export function envelopeFromRows(
 	row: Row<typeof envelopes>,
 	amounts: readonly Row<typeof envelopeWeeklyAmounts>[],
+	corrections: readonly Row<typeof fundCorrections>[] = [],
 ): Envelope {
 	const base = {
 		id: row.id,
@@ -213,6 +250,9 @@ export function envelopeFromRows(
 	if (row.customStart === null || row.customEnd === null || row.customCents === null) {
 		throw new RangeError(`Custom envelope ${row.id} is missing its dates or amount`);
 	}
+	const own = corrections
+		.filter((c) => c.envelopeId === row.id && c.undoneAt === null)
+		.map(fundCorrectionFromRow);
 	return {
 		...base,
 		cadence: {
@@ -221,6 +261,8 @@ export function envelopeFromRows(
 			end: date(row.customEnd),
 			cents: cents(row.customCents, `Envelope ${row.id} amount`),
 		},
+		// Only a fund reads them (MR-138); one with none carries nothing.
+		...(row.kind === "fund" && own.length > 0 ? { corrections: own } : {}),
 	};
 }
 
