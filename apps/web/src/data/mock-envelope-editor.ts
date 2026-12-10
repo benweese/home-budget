@@ -15,6 +15,9 @@ import {
 	amountText,
 	dateInZone,
 	envelopeFormCheck,
+	fundCorrectionCheck,
+	fundCorrectionDone,
+	fundLeftText,
 	fundMoneyCheck,
 	hiddenEnvelopeWords,
 	isArchived,
@@ -29,11 +32,17 @@ import {
 	ENVELOPE_ARCHIVED_WORDS,
 	ENVELOPE_GONE_WORDS,
 	ENVELOPE_STALE_WORDS,
+	FUND_CORRECTION_GONE_WORDS,
+	FUND_CORRECTION_ONLY_WORDS,
 	FUND_ONLY_WORDS,
 	type EnvelopeChangeBody,
 	type EnvelopeChangeResult,
 	type EnvelopeSaveBody,
 	type EnvelopeSaveResult,
+	type FundCorrectionBody,
+	type FundCorrectionResult,
+	type FundCorrectionUndoBody,
+	type FundCorrectionUndoResult,
 	type FundMoneyBody,
 	type FundMoneyResult,
 } from "@home-budget/core/wire";
@@ -55,6 +64,12 @@ export interface MockEnvelopeEditor {
 	closeEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
 	reopenEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
 	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
+	fundCorrection(id: string, body: FundCorrectionBody): Promise<FundCorrectionResult>;
+	undoFundCorrection(
+		id: string,
+		correctionId: string,
+		body: FundCorrectionUndoBody,
+	): Promise<FundCorrectionUndoResult>;
 	/** What the Worker would write in the audit log, in order: who did what to which envelope (never what it held). */
 	envelopeAudit(): readonly string[];
 }
@@ -97,6 +112,10 @@ export function createMockEnvelopeEditor(options: {
 	const seenSaves = new Map<string, { readonly request: string; readonly result: EnvelopeSaveResult }>();
 	const seenChanges = new Map<string, { readonly request: string; readonly result: EnvelopeChangeResult }>();
 	const seenMoney = new Map<string, FundMoneyResult>();
+	const seenCorrections = new Map<string, FundCorrectionResult>();
+	const seenUndos = new Map<string, FundCorrectionUndoResult>();
+	/** A fund's corrections (MR-138), in the order made: the signed difference each took off Left, and whether Undo has stopped it. */
+	const corrections: { id: string; fundId: string; cents: number; undone: boolean }[] = [];
 	const nameOf = (id: string): string => people.find((p) => p.id === id)?.name ?? id;
 
 	const snapshot = (): EnvelopesSnapshot => envelopesSnapshotFromFacts(personId, facts, today);
@@ -109,6 +128,28 @@ export function createMockEnvelopeEditor(options: {
 	];
 	const replace = (id: string, next: (f: EnvelopeFacts) => EnvelopeFacts): void => {
 		facts = facts.map((f) => (f.id === id ? { ...next(f), version: f.version + 1 } : f));
+	};
+	/** Puts a fund's counted corrections into its numbers again (a fund none was made on carries none, as in the Worker). */
+	const applyCorrections = (id: string): void => {
+		const counted = corrections.filter((c) => c.fundId === id && !c.undone);
+		const adjusted = counted.reduce((sum, c) => sum + c.cents, 0);
+		facts = facts.map((f) => {
+			if (f.id !== id || f.fund === undefined) return f;
+			const { startCents, spentCents, returnedCents, paidBackCents } = f.fund;
+			const fund: NonNullable<EnvelopeFacts["fund"]> = {
+				startCents,
+				spentCents,
+				returnedCents,
+				paidBackCents,
+				...(counted.length === 0 ? {} : { adjustedCents: adjusted }),
+			};
+			return {
+				...f,
+				fund,
+				spentCents: spentCents + returnedCents + adjusted,
+				leftCents: startCents - spentCents - returnedCents - adjusted,
+			};
+		});
 	};
 	/** Closes each open custom envelope with nothing left, by itself. */
 	const closeUsedUp = (): void => {
@@ -311,14 +352,74 @@ export function createMockEnvelopeEditor(options: {
 								...f,
 								fund: next,
 								amountCents: next.startCents,
-								spentCents: next.spentCents + next.returnedCents,
-								leftCents: next.startCents - next.spentCents - next.returnedCents,
+								spentCents: next.spentCents + next.returnedCents + (next.adjustedCents ?? 0),
+								leftCents: next.startCents - next.spentCents - next.returnedCents - (next.adjustedCents ?? 0),
 							}
 						: f,
 				);
 				audit.push(`${personId}: ${deposit ? "deposit" : "check back"} ${id}`);
 				const result: FundMoneyResult = { kind: "recorded", entryId: `fund-${body.requestId}` };
 				seenMoney.set(body.requestId, result);
+				return Promise.resolve(result);
+			}),
+
+		fundCorrection: (id, body) =>
+			attempt(() => {
+				const blocked = guard();
+				if (blocked !== undefined) return blocked;
+				const first = seenCorrections.get(body.requestId);
+				if (first !== undefined) return Promise.resolve(first);
+				const found = target(id, undefined);
+				if (found.kind !== "ok")
+					return Promise.resolve({
+						kind: found.kind === "gone" ? "gone" : "blocked",
+						message: found.message,
+					});
+				const raw = facts.find((f) => f.id === id);
+				if (raw?.fund === undefined || raw.start === undefined)
+					return Promise.resolve({ kind: "blocked", message: FUND_CORRECTION_ONLY_WORDS });
+				const checked = fundCorrectionCheck(
+					{ today, start: raw.start, startCents: raw.fund.startCents, leftCents: raw.leftCents ?? 0 },
+					{ leftText: fundLeftText(body.leftCents), day: body.day, note: body.note },
+				);
+				if (!checked.ok)
+					return Promise.resolve({ kind: "refused", errors: checked.errors, first: checked.first });
+				const correctionId = `fcor-${body.requestId}`;
+				corrections.push({ id: correctionId, fundId: id, cents: checked.request.deltaCents, undone: false });
+				applyCorrections(id);
+				audit.push(`${personId}: correct ${id}`);
+				const result: FundCorrectionResult = {
+					kind: "recorded",
+					correctionId,
+					message: fundCorrectionDone(checked.request),
+				};
+				seenCorrections.set(body.requestId, result);
+				return Promise.resolve(result);
+			}),
+
+		undoFundCorrection: (id, correctionId, body) =>
+			attempt(() => {
+				const blocked = guard();
+				if (blocked !== undefined) return blocked;
+				const first = seenUndos.get(body.requestId);
+				if (first !== undefined) return Promise.resolve(first);
+				const found = target(id, undefined);
+				if (found.kind !== "ok")
+					return Promise.resolve({
+						kind: found.kind === "gone" ? "gone" : "blocked",
+						message: found.message,
+					});
+				const own = corrections.find((c) => c.id === correctionId && c.fundId === id);
+				if (own === undefined || own.undone)
+					return Promise.resolve({ kind: "gone", message: FUND_CORRECTION_GONE_WORDS });
+				own.undone = true;
+				applyCorrections(id);
+				audit.push(`${personId}: undo correction ${id}`);
+				const result: FundCorrectionUndoResult = {
+					kind: "undone",
+					message: "The correction is undone. The fund's numbers are back as they were.",
+				};
+				seenUndos.set(body.requestId, result);
 				return Promise.resolve(result);
 			}),
 

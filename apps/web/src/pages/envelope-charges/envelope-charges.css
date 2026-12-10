@@ -92,6 +92,7 @@
 		"name amount"
 		"day status"
 		"who who"
+		"undo undo"
 		"notes notes";
 	gap: var(--hb-space-1) var(--hb-space-3);
 	padding: var(--hb-space-3);
@@ -116,6 +117,10 @@
 }
 .envc-who:empty {
 	display: none;
+}
+.envc-undo {
+	grid-area: undo;
+	justify-self: start;
 }
 .envc-status {
 	grid-area: status;
@@ -148,6 +153,7 @@
 		grid-template-columns: 7.5rem minmax(0, 1fr) minmax(0, 9rem) 7rem 7.5rem;
 		grid-template-areas:
 			"day name who status amount"
+			"undo undo undo undo undo"
 			"notes notes notes notes notes";
 		align-items: center;
 	}

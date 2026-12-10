@@ -38,6 +38,8 @@ export interface FundFacts {
 	readonly spentCents: number;
 	readonly returnedCents: number;
 	readonly paidBackCents: number;
+	/** The sum of the fund's corrections (MR-138): signed, taken off what is left when positive. Left out when it has none. */
+	readonly adjustedCents?: number;
 }
 
 /** What one envelope is, before anyone's privacy is applied: the stored fields plus the numbers the envelope rules gave. */
@@ -228,7 +230,7 @@ const hasFact = (term: string, cents: number): EnvelopeFact => factOf(term, [{ c
  * ("Owed to checking −$150.00"). More paid back than paid out reads "Checking is ahead" in words, with the amount in green.
  */
 function owedFact(fund: FundFacts): EnvelopeFact {
-	const owed = fund.spentCents + fund.returnedCents - fund.paidBackCents;
+	const owed = fund.spentCents + fund.returnedCents + (fund.adjustedCents ?? 0) - fund.paidBackCents;
 	if (owed < 0) return factOf("Checking is ahead by", [{ cents: -owed }]);
 	return factOf("Owed to checking", [{ cents: -owed }]);
 }
@@ -263,6 +265,8 @@ export interface EnvelopeRowView {
 	/** A fund the viewer may put money into or take a check back from (MR-135). */
 	readonly canDeposit: boolean;
 	readonly canReturn: boolean;
+	/** A fund the viewer may correct what is left of (MR-138): the admin, on a fund they may change. */
+	readonly canCorrect: boolean;
 	/** A fund's settlement line ("Move $12.00 from savings to checking."), once the fund is over; empty otherwise. */
 	readonly settlement: string;
 	/** Why there are no buttons (or why Reopen can't be used), as visible words; empty when nothing needs saying. */
@@ -394,7 +398,17 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate, viewer: EnvelopeV
 			const started = hasFact("Started with", e.fund.startCents);
 			const spent = outFact("Spent", e.fund.spentCents);
 			const left = leftFact(e);
-			facts.push(started, spent, outFact("Given back", e.fund.returnedCents), left, owedFact(e.fund));
+			// A correction (MR-138), when the fund has had one: taken off what is left reads as money out, put back as money in.
+			const corrected =
+				e.fund.adjustedCents === undefined ? [] : [factOf("Corrected", [{ cents: -e.fund.adjustedCents }])];
+			facts.push(
+				started,
+				spent,
+				outFact("Given back", e.fund.returnedCents),
+				...corrected,
+				left,
+				owedFact(e.fund),
+			);
 			key = [left, spent, started];
 		} else {
 			const total = totalFact(e.builtIn ? "This week's amount" : "Total", e);
@@ -420,6 +434,7 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate, viewer: EnvelopeV
 						spent: e.fund.spentCents,
 						returned: e.fund.returnedCents,
 						paidBack: e.fund.paidBackCents,
+						...(e.fund.adjustedCents === undefined ? {} : { adjusted: e.fund.adjustedCents }),
 					},
 					over || e.closedOn !== null,
 				).text;
@@ -446,6 +461,7 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate, viewer: EnvelopeV
 		canReopen: editable && reopen.ok,
 		canDeposit: fund,
 		canReturn: fund && e.leftCents !== null && e.leftCents > 0,
+		canCorrect: fund,
 		settlement,
 		reason,
 	};
