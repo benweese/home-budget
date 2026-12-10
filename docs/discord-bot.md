@@ -29,12 +29,12 @@ private envelope can't be picked in Discord (the viewer is nobody)**, not even y
 **Who sees what.** Discord and the app say the same numbers: a question asked here is answered from the same Member's snapshots the app gives
 the partner, so the two never disagree (`apps/worker/test/bob/everyone.test.ts` checks `/balance`, `/envelopes` and `/funds` against Bob).
 
-| Thing                                                                | In the app (admin) | In the app (Member) | In Discord (`/bob`, `/balance`, `/envelopes`, `/funds`, `/spend`, the morning brief) |
-| -------------------------------------------------------------------- | ------------------ | ------------------- | ------------------------------------------------------------------------------------ |
-| Balances, funds, bills, the tightest day and why, paydays, envelopes | yes                | yes                 | yes                                                                                  |
-| Another person's private envelope or Private transaction             | amount only        | amount only         | amount only (it is "Private", never named, and has no dates)                         |
-| Your own private envelope, by name                                   | yes                | yes                 | no (the viewer is nobody in particular)                                              |
-| Bank-pull state, reconcile, Settings, aliases, cards, trust account  | admin pages only   | no                  | no (never in a reply, a brief or a Bob answer)                                       |
+| Thing                                                                                 | In the app (admin) | In the app (Member) | In Discord (`/bob`, `/balance`, `/envelopes`, `/funds`, `/spend`, the morning brief) |
+| ------------------------------------------------------------------------------------- | ------------------ | ------------------- | ------------------------------------------------------------------------------------ |
+| Balances, funds, bills, the tightest day and why, paydays, envelopes                  | yes                | yes                 | yes                                                                                  |
+| Another person's private envelope or Private transaction                              | amount only        | amount only         | amount only (it is "Private", never named, and has no dates)                         |
+| Your own private envelope, by name                                                    | yes                | yes                 | no (the viewer is nobody in particular)                                              |
+| Bank-pull state, reconcile, Settings (but the cushion), aliases, cards, trust account | admin pages only   | no                  | no (never in a reply, a brief or a Bob answer)                                       |
 
 **`/balance`**
 

@@ -95,11 +95,11 @@ differs is the asker's _view_, never the tool list:
   never does**. Another person's private envelope is "Private" (no name, tag, id or dates: `envelopes` leaves the "through" date off,
   as the Envelopes page and the Discord `/envelopes` do), the reserve for it in `explain_low_point` is "Envelope reserve for Private",
   and a ledger line is never named by its note ("A transaction", "A paycheck"), so a Private transaction counts with its amount and no
-  words. A fund can't be private (MR-135), so `funds` has nothing to hide, and the bills list (`upcoming`) holds only each recurring item's name,
+  words. A new fund can't be private (MR-135), but an older private fund is masked like any private envelope (`funds` names it "Private", with its amounts; tested in `everyone-settings.test.ts`), and the bills list (`upcoming`) holds only each recurring item's name,
   amount and schedule, which a Member's own snapshot already carries (`ledger.recurring`).
 - **Admin-only facts stay admin-only.** No tool reads them, and a Member's snapshots don't hold them: the bank-pull state (mode, login,
   last error, last good pull: a Member gets only the small `memberFreshness` shape, so "Numbers may be out of date — ask Gomez." and nothing
-  more), the reconcile lists, the Settings values and problems, the admin's phone number, the aliases and cards editors and the Recurring
+  more), the reconcile lists, the Settings values and problems (one is shown on purpose: the verdict's reason names the cushion, as the Dashboard's chart and the Discord morning brief already do for everyone), the admin's phone number, the aliases and cards editors and the Recurring
   editor's problems. Bob has no tool for any of them, and a model that picks a made-up tool or extra arguments is turned away
   (`parseToolCall` accepts exactly a known tool and exactly its arguments). A test (`apps/worker/test/bob/everyone-hostile.test.ts`) seeds
   such data and a hostile model and proves none of it reaches a Member's answer or the model's prompt.
@@ -340,13 +340,13 @@ exists in Bob's code (a source test checks).
 
 ### Who sees what, in one table
 
-| Thing                                                                  | Admin (app) | Member (app) | Discord (the guest) |
-| ---------------------------------------------------------------------- | ----------- | ------------ | ------------------- |
-| Every Bob tool and chip (balances, funds, bills, tightest day, ...)    | yes         | yes          | yes                 |
-| Another person's private envelope or Private transaction               | amount only | amount only  | amount only         |
-| Your own private envelope, by name                                     | yes         | yes          | none (no one)       |
-| Bank-pull state, reconcile mode and lists, last error, Settings values | not in Bob  | no           | no                  |
-| Typed questions (a model)                                              | yes         | yes          | yes                 |
+| Thing                                                                                    | Admin (app) | Member (app) | Discord (the guest) |
+| ---------------------------------------------------------------------------------------- | ----------- | ------------ | ------------------- |
+| Every Bob tool and chip (balances, funds, bills, tightest day, ...)                      | yes         | yes          | yes                 |
+| Another person's private envelope or Private transaction                                 | amount only | amount only  | amount only         |
+| Your own private envelope, by name                                                       | yes         | yes          | none (no one)       |
+| Bank-pull state, reconcile mode and lists, last error, Settings values (but the cushion) | not in Bob  | no           | no                  |
+| Typed questions (a model)                                                                | yes         | yes          | yes                 |
 
 "Not in Bob" for the admin means no Bob tool reads it either: the admin's own pages show it, Bob never does.
 

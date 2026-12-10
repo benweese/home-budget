@@ -12,6 +12,7 @@ import { DockContext } from "../../src/pages/bob/dock-context.ts";
 import { DOCK_WORDS as D } from "../../src/pages/bob/bob-dock-words.ts";
 import { BOB_WORDS as W } from "../../src/pages/bob/bob-words.ts";
 import { routes } from "../../src/routes.tsx";
+import { switchDemoTo } from "../../src/demo-switch.ts";
 import { navigate } from "../../src/router.ts";
 import { mount, spokenText } from "./render.tsx";
 
@@ -439,6 +440,24 @@ test("Keep talking in Ask Bob opens the page with the same conversation, and a q
 	await expect.element(page.getByText("In my own words")).toBeVisible();
 	await expect.element(page.getByText(DEMO_FREE_TEXT_WORDS)).toBeVisible();
 	expect(root.querySelectorAll(".bob-turns > li")).toHaveLength(1);
+});
+
+test("switching the demo to the other person starts a new conversation: nothing the admin asked is in the Member's box or on Ask Bob", async () => {
+	history.replaceState(null, "", "/spend?as=admin");
+	navigate("/spend", { replace: true });
+	const root = mount(<App />);
+	await expect.element(field()).toBeVisible();
+	await ask("What the admin asked");
+	await expect.element(page.getByText("What the admin asked")).toBeVisible();
+	switchDemoTo("member");
+	await expect.poll(() => location.search).toBe("?as=member");
+	await expect.element(field()).toBeVisible();
+	await expect.element(page.getByText("What the admin asked")).not.toBeInTheDocument();
+	expect(root.querySelector(".bob-dock-turn")).toBeNull();
+	navigate("/bob", { replace: true });
+	await expect.element(page.getByRole("heading", { level: 1, name: W.title })).toBeVisible();
+	expect(root.querySelectorAll(".bob-turns > li")).toHaveLength(0);
+	expect(root.textContent).not.toContain("What the admin asked");
 });
 
 // ---------------------------------------------------------------------------------------------------------------
