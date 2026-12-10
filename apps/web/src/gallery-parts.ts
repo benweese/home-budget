@@ -32,6 +32,7 @@ export const GALLERY_PARTS = {
 	settings: { title: "Settings and Account", sections: ["g-settings", "g-account"] },
 	values: { title: "Settings editor", sections: ["g-values"] },
 	aliases: { title: "Aliases", sections: ["g-aliases"] },
+	tidy: { title: "Tidy up with Bob", sections: ["g-tidy"] },
 	cards: { title: "Cards", sections: ["g-cards"] },
 	tags: { title: "Tags", sections: ["g-tags"] },
 	recurring: { title: "Recurring items", sections: ["g-recurring"] },

@@ -54,6 +54,8 @@ import type {
 	AccountChangeBody,
 	AccountResult,
 	AliasApplyPreviewBody,
+	AliasCleanupBody,
+	AliasCleanupResult,
 	AliasNames,
 	AliasApplyPreviewResult,
 	AliasMergeBody,
@@ -456,6 +458,13 @@ export interface DataSource {
 	 * back `refused` with core's words, a row that is no longer there `gone`. Hand in the `requestId` of the press so a retry writes once.
 	 */
 	mergeAliases(body: AliasMergeBody): Promise<AliasMergeResult>;
+	/**
+	 * Asks Bob's model to PROPOSE which aliases and bank names are one place (admin only, MR-212; one batch, `cursor` = the last
+	 * answer's `next` for the one after). It changes nothing and stores nothing: the groups live in the page until it is left, and
+	 * applying one is {@link mergeAliases} and {@link saveAlias}. Resting, no model and an answer that couldn't be read are answers
+	 * (`kind`), not errors; a Member's call rejects 403.
+	 */
+	proposeAliasCleanup(body: AliasCleanupBody): Promise<AliasCleanupResult>;
 	/**
 	 * Removes one alias (admin only). It is archived, never deleted: it stops matching and leaves the list. A row that is no
 	 * longer there comes back as `gone`. Hand in the `requestId` of the press so a retry writes once.

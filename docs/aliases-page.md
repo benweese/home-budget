@@ -163,6 +163,52 @@ answers the same; other changes under it are refused. A row archived meanwhile m
 **Known limits:** only the removed row's own words and the recent lines are checked, not every line that could ever come (a future line that holds its words together with another company's longer alias could read differently; turn off "remove" to keep every row); a row changed in another tab after the merge was worked out stops the whole merge (nothing is written and the page says it is gone and reads the list again); no Undo for a merge yet (a removed row can be added again by hand; the audit line keeps its old words); at most 40 rows a merge;
 the merge panel isn't offered while a form or a question is open.
 
+## Tidy up with Bob (MR-212 to MR-214)
+
+The goal is **one alias per place**. A household that has used the app for a while has several spellings of the same place, as separate
+aliases and as bank names no alias catches yet. **Tidy up with Bob** (a section under the list, before "Try a bank line", admin only, not shown while the table
+is empty) asks Bob's model to **suggest** which of them are one place. The model only proposes. The admin ticks, and the app applies
+through the checks this page already has.
+
+**What is sent to the model.** Alias names and up to six of their spellings each, plus the 60 most recent distinct bank names no alias
+catches (the stored shortened names, never the bank's raw text; a name with a `|` in it is not offered, and a bank line a person has changed, such as one renamed in the Ledger, is not used because its note may hold what they typed). Never an amount, a person, an envelope's name, a note, a date or a
+database id, and **nothing tied to a private envelope** (the admin's own included, and bank lines are read as nobody, so a private line is
+hidden too). The model answers in short refs (`a1`, `b3`), and the app maps them back, so no id ever leaves the app. The page says all
+of this before the button is pressed. The names are put in the prompt as quoted data inside a delimited block, with control characters,
+angle brackets and runs of quotes taken out, and the model is told that nothing in them is an instruction.
+
+**Batches.** At most 120 names and 7,000 characters of name text in one batch, which keeps a run's cost predictable. Names are sorted
+together so twins sit side by side. When more are left, the page says how many and offers "Run again for the next batch"; the cursor is
+a place in the sort order, so aliases saved in between don't make one repeat or vanish. Limit: twins that sort far apart (a name and its
+unrelated-looking abbreviation) can land in different batches and so are not seen together.
+
+**What comes back.** Each suggestion is a card: a native checkbox **Merge these** (nothing is ticked at first), a labelled field **Name for
+this place** the admin can edit, the members in words ("Alias "Hemlock & Co." (Match: Hemlock & Co). Envelope: Shopping. Owner: Not set.", "Bank name "HMLK CO 8812"" — the envelope and owner are drawn
+from the admin's own list and are not sent to the model), and **Skip this group**. When the group's aliases disagree on envelope, owner or Card payment, the card carries a
+caution "These disagree on envelope and owner" naming what a merge would pick, and it is never ticked for the admin: **Tick every group** leaves it alone and says so. Core reads the answer strictly (MR-213): not JSON, or the wrong shape, is "Bob's answer couldn't be used"; a
+group with a made-up name or ref, fewer than two members, a member already used, a name with a `|` or over 80 characters is thrown away
+and counted. A card whose name another alias already has says so at once ("Can't be applied as it is: ...").
+
+**Applying.** **Apply the ticked groups** first shows one summary: how many aliases will be archived, how many spellings added, how many
+new aliases made, every alias's change ("Kept. Envelope X becomes Y", the envelope and owner a removed alias had), and which ticked groups can't be applied and why. **Yes, tidy these groups** applies one group at a time through the
+existing routes: the merge (`merge-preview`, then `merge`, MR-175) and then the alias save (`POST /api/aliases`, MR-200) for the bank
+names, on the alias list read fresh for each group. The spellings are added the way the ledger's rename offer adds one: the alias row is written back whole with only its Match (and name) changed (core's `aliasRowWrite`), so every field it has, `varies` included, round-trips. A group of bank names alone makes one new alias (no envelope, no owner). Earlier
+entries are never changed. If a group fails, or the merge went through but the spellings were refused, the result lists it in words (for a half-done group, with the bank names that were not added) and
+the others carry on; a half-done group stays on the page as the alias that now holds the place plus those bank names, unticked, so it can be tried again; a lost connection stops the run and names the groups not tried (they stay ticked). **Nothing the model says is
+stored**: close the section, or leave the page, and it is gone.
+
+**States.** Idle, running (a polite status), resting (Bob's own words when the day's allowance is used up), unavailable (no model bound),
+junk, unreachable, nothing to tidy, the suggestions, checking, the summary, applying, done, and done with some groups left undone. After a
+press whose button goes away, focus lands on the status box or the next heading, never nowhere. Every state is on `/gallery` (part
+`tidy`).
+
+| Call                                 | What it does                                                                                                              |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/aliases/cleanup-proposal` | Admin only. `{}` or `{ cursor }`. Answers `proposal`, `resting`, `unavailable` or `junk` (always 200); a Member gets 403. |
+
+It writes nothing but one audit line with counts (never any name or text). It uses the same model, the same daily neuron cap and the
+same per-person limit as Ask Bob (`docs/bob.md`, "A second use of the model").
+
 ## Where the recent lines come from
 
 "Recent lines" are what the page compares an alias against (how many a Match wins, what a new Match would catch). The Worker
@@ -196,7 +242,8 @@ both are in the audit lines). The list marks a repeated Match as needing a fix. 
 ## In the demo
 
 The public demo keeps the list in the tab only: what you add or remove is in memory, and a reload starts again. The demo's
-switches are `?aliases=list|empty|problems`.
+switches are `?aliases=list|empty|problems`. "Tidy up with Bob" there answers with a canned set of suggestions about made-up places (there
+is no model in the demo), read by the same core code as the real thing.
 
 ## The list kit
 

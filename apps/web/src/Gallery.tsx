@@ -27,6 +27,7 @@ import { MoneyGallery } from "./gallery-money.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { accountStates } from "./gallery-account.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
+import { tidyStates } from "./gallery-tidy.tsx";
 import { findStates } from "./gallery-find.tsx";
 import { searchStates } from "./gallery-search.tsx";
 import { cardsStates } from "./gallery-cards.tsx";
@@ -1506,6 +1507,25 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						Try a bank line, loading and an error.
 					</p>
 					{aliasesStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-tidy") && (
+				<section class="gallery-section" aria-labelledby="g-tidy">
+					<h2 id="g-tidy">Tidy up with Bob states</h2>
+					<p>
+						On the Aliases page: idle (what is sent, and that it only suggests), Bob reading, resting, the
+						model not available, an answer that couldn't be read, the server not reached, nothing to tidy (the
+						last batch, and with more batches left), the suggestions (nothing ticked, some ticked with one
+						that can't be applied, one left, a check that couldn't run), checking, the summary (with a group
+						refused, and with nothing to apply), applying, and done (more waiting, a next batch, and some
+						groups left undone).
+					</p>
+					{tidyStates().map(([title, node]) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

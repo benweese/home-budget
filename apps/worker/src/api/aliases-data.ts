@@ -6,6 +6,7 @@
  * The Worker never stores the bank's raw text, so the "recent lines" are the notes of the entries that came from the
  * bank in the last {@link RECENT_LINE_DAYS} days (tags stripped), newest first. A line that would show another
  * person's private envelope, or a charge another person ticked Private, is left out, never masked.
+ * `skip` (the entries a person has changed: "Tidy up with Bob" passes them) leaves out lines whose note may hold typed words.
  */
 
 import {
@@ -81,10 +82,11 @@ function recentLines(
 	privacy: Privacy,
 	today: Clock["today"],
 	withNotes: boolean,
+	skip: ReadonlySet<string>,
 ): MovementLine[] {
 	const from = addDays(today, -RECENT_LINE_DAYS);
 	const lines = household.entries.flatMap((entry): MovementLine[] => {
-		if (entry.source !== "bank" || entry.date < from) return [];
+		if (entry.source !== "bank" || entry.date < from || skip.has(entry.id)) return [];
 		// Another person's private envelope, or a note that names one: the line is not sent at all.
 		if (entry.parts.some((p) => privacy.hides(p.envelopeId)) || privacy.note(entry.note) !== entry.note) {
 			return [];
@@ -111,6 +113,7 @@ export function aliasesSnapshotOf(
 	clock: Clock,
 	viewer: Viewer,
 	withNotes = false,
+	skip: ReadonlySet<string> = new Set(),
 ): AliasesSnapshot & { readonly lines: readonly MovementLine[] } {
 	return {
 		aliases,
@@ -118,7 +121,7 @@ export function aliasesSnapshotOf(
 		people: ownerChoices(household),
 		movements: household.movementRows,
 		words: settingsOn(household, clock).bankLineWords,
-		lines: recentLines(household, privacyFor(household, viewer), clock.today, withNotes),
+		lines: recentLines(household, privacyFor(household, viewer), clock.today, withNotes, skip),
 	};
 }
 

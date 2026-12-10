@@ -178,6 +178,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/aliases/snapshot", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/apply-preview", access: "admin", action: "aliases" },
+	{ method: "POST", path: "/api/aliases/cleanup-proposal", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/merge", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/merge-preview", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/:id/remove", access: "admin", action: "aliases" },
