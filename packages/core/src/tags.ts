@@ -69,6 +69,17 @@ export function noteTags(note: string): { name: string; part: string; text: stri
 	return out;
 }
 
+/**
+ * The note without the `#tags` whose word `drop` says yes to (with their `:amount`), and nothing else touched: the space before a
+ * removed tag goes with it, so "Coffee #bill #gift" without `#bill` is "Coffee #gift". A note that loses nothing comes back as it was.
+ */
+export function removeNoteTags(note: string, drop: (name: string) => boolean): string {
+	const out = note.replace(TAG, (whole, lead: string, name: string) =>
+		drop(name) ? (/\s/.test(lead) ? "" : lead) : whole,
+	);
+	return out === note ? note : out.trimStart();
+}
+
 /** The note without its `#tags`, spaces tidied: what's compared with a bank line. */
 export function stripNoteTags(note: string): string {
 	return note.replace(TAG, "$1").replace(/\s+/g, " ").trim();

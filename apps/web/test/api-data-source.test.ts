@@ -1200,6 +1200,47 @@ describe("the Aliases page", () => {
 		]);
 	});
 
+	it("Tidy up with Bob posts the cursor (or nothing) to /api/aliases/cleanup-proposal and reads each kind of answer", async () => {
+		const group = {
+			id: "g1",
+			keepId: "alias-1",
+			name: "Cobweb",
+			aliasIds: ["alias-1", "alias-2"],
+			bankNames: [],
+		};
+		const answers = [
+			{ kind: "proposal", groups: [group], dropped: 1, looked: 12, remaining: 3, next: "cursor-1" },
+			{ kind: "resting", text: "I'm resting for now.", back: "2026-12-04T00:00:00.000Z" },
+			{ kind: "unavailable", text: "No model here." },
+			{ kind: "junk", text: "Couldn't read it." },
+		];
+		for (const answer of answers) {
+			const server = admin(() => json(answer));
+			const source = await server.open();
+			expect(await source.proposeAliasCleanup({})).toEqual(answer);
+			expect(await source.proposeAliasCleanup({ cursor: "cursor-1" })).toEqual(answer);
+			expect(server.calls).toEqual([
+				{ method: "POST", path: "/api/aliases/cleanup-proposal", body: {} },
+				{ method: "POST", path: "/api/aliases/cleanup-proposal", body: { cursor: "cursor-1" } },
+			]);
+		}
+	});
+
+	it("Tidy up with Bob: an odd answer is refused in words, a 403 is the server's words, no connection is unreachable", async () => {
+		const odd = await admin(() => json({ kind: "proposal", groups: [{ id: "g1" }] })).open();
+		await expect(odd.proposeAliasCleanup({})).rejects.toThrow("wasn't what this page expects");
+		const forbidden = await fakeServer(() =>
+			json({ error: { code: "forbidden", message: "Only an Admin can use the Aliases page." } }, 403),
+		).open();
+		await expect(forbidden.proposeAliasCleanup({})).rejects.toMatchObject({ status: 403, code: "forbidden" });
+		const down = await admin(() => {
+			throw new TypeError("Failed to fetch");
+		}).open();
+		await expect(down.proposeAliasCleanup({})).rejects.toMatchObject({
+			message: "Can't reach the server right now.",
+		});
+	});
+
 	it("a merge's refusal and gone answers are read as answers; an odd answer or a 403 is an error", async () => {
 		const merge = { ids: ["alias-1", "alias-2"], keepId: "alias-1", merchant: "Cobweb", removeCovered: true };
 		const refused = { kind: "refused", errors: { merchant: "Enter the name." }, first: "merchant" };

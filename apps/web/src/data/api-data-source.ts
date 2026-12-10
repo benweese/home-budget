@@ -19,6 +19,7 @@ import {
 	addChargeResultSchema,
 	aliasApplyPreviewResultSchema,
 	aliasMergePreviewResultSchema,
+	aliasCleanupResultSchema,
 	aliasNamesSchema,
 	aliasMergeResultSchema,
 	aliasRemoveResultSchema,
@@ -82,6 +83,8 @@ import type {
 	AccountChangeBody,
 	AccountResult,
 	AliasApplyPreviewBody,
+	AliasCleanupBody,
+	AliasCleanupResult,
 	AliasNames,
 	AliasApplyPreviewResult,
 	AliasMergeBody,
@@ -804,6 +807,16 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 							: { apply: { asOf: body.apply.asOf, count: body.apply.count } }),
 					}),
 					aliasMergeResultSchema,
+				),
+			),
+
+		proposeAliasCleanup: (body: AliasCleanupBody): Promise<AliasCleanupResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/aliases/cleanup-proposal`, {
+						...(body.cursor === undefined ? {} : { cursor: body.cursor }),
+					}),
+					aliasCleanupResultSchema,
 				),
 			),
 

@@ -34,6 +34,20 @@ export interface DefinedTag {
 }
 
 /**
+ * A tag as a picker or a note reader needs it: the word and the words people read, and nothing the admin keeps for themself. The
+ * row's `note` is the admin's (what the tag is for), so the pickers are never sent it; every reader below takes this smaller shape.
+ */
+export type PickerTag = Omit<DefinedTag, "note">;
+
+/** The row a picker is sent: a defined tag without its admin-only note. */
+export const pickerTagOf = ({ id, name, label, archived }: DefinedTag): PickerTag => ({
+	id,
+	name,
+	label,
+	archived,
+});
+
+/**
  * What a tag word already means in the app, whatever the list says: an envelope's tag, a fund's, or a person's. `hidden` is a private
  * envelope's tag that the viewer may not see (or the `#private` that stands for it): it still wins in notes, and a refusal never says
  * more than that the word can't be used.
@@ -103,7 +117,7 @@ export interface ResolvedNoteTag {
 	/** What the word is. */
 	readonly kind: NoteTagKind;
 	/** The list's row, when `kind` is `defined`. */
-	readonly tag?: DefinedTag;
+	readonly tag?: PickerTag;
 }
 
 /**
@@ -112,7 +126,7 @@ export interface ResolvedNoteTag {
  */
 export function resolveNoteTags(
 	note: string,
-	defined: readonly DefinedTag[],
+	defined: readonly PickerTag[],
 	words: readonly TagWord[],
 ): ResolvedNoteTag[] {
 	const out: ResolvedNoteTag[] = [];
@@ -157,7 +171,7 @@ export interface UnlistedTag {
  */
 export function unlistedNoteTags(
 	notes: readonly string[],
-	defined: readonly DefinedTag[],
+	defined: readonly PickerTag[],
 	words: readonly TagWord[],
 ): UnlistedTag[] {
 	const counts = new Map<string, number>();
@@ -213,11 +227,11 @@ export interface TagUsage {
  */
 export function tagUsage(
 	entries: readonly TagUsageEntry[],
-	defined: readonly DefinedTag[],
+	defined: readonly PickerTag[],
 	range: { readonly from: IsoDate; readonly to: IsoDate },
 	words: readonly TagWord[] = [],
 ): TagUsage {
-	const byId = new Map<string, { tag: DefinedTag; count: number; out: number; in: number }>();
+	const byId = new Map<string, { tag: PickerTag; count: number; out: number; in: number }>();
 	const other = new Map<string, { count: number; out: number; in: number }>();
 	let untaggedCount = 0;
 	for (const entry of entries) {

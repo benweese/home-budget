@@ -155,6 +155,8 @@ describe("an Admin passes the same routes", () => {
 		const takesNoBody =
 			isTick ||
 			route.path === "/api/reconcile/pull" ||
+			// Its body is only an optional cursor: with none it is the first batch (no model is bound in this test: "unavailable").
+			route.path === "/api/aliases/cleanup-proposal" ||
 			(route.method === "DELETE" && route.path === "/api/simplefin");
 		expect(res.status).toBe(route.stub === true ? 501 : route.method === "GET" || takesNoBody ? 200 : 400);
 		if (route.stub === true) {

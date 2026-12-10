@@ -137,7 +137,7 @@ const check =
 		await page.getByLabel("Amount").fill(amount);
 		await page.getByLabel("What is it?").fill(note);
 		if (day) {
-			await page.getByRole("radio", { name: "Pick a day" }).check();
+			await page.getByRole("radio", { name: "Pick a day" }).click();
 			await page.getByLabel("Which day?").fill(day);
 		}
 		if (envelope) await page.getByLabel("Which envelope?").selectOption({ label: envelope });
@@ -808,7 +808,7 @@ interactions.push(
 		name: "account: a picture picked and saved",
 		path: ACCOUNT,
 		run: onAccount(
-			(p) => p.getByRole("radio", { name: "Leaf" }).check(),
+			(p) => p.getByRole("radio", { name: "Leaf" }).click(),
 			press("Save picture"),
 			(p) => p.getByText("Saved. Your picture is now leaf.").waitFor({ timeout: 5_000 }),
 		),
@@ -1024,8 +1024,8 @@ interactions.push(
 		forced: true,
 		run: onAliases(
 			press("Merge aliases"),
-			(p) => p.getByRole("checkbox", { name: /^Pick/ }).nth(2).check(),
-			(p) => p.getByRole("checkbox", { name: /^Pick/ }).nth(3).check(),
+			(p) => p.getByRole("checkbox", { name: /^Pick/ }).nth(2).click(),
+			(p) => p.getByRole("checkbox", { name: /^Pick/ }).nth(3).click(),
 			press(/^Merge 2 aliases$/),
 			(p) => p.getByRole("heading", { name: /^Merge 2 aliases into one$/ }).waitFor({ timeout: 5_000 }),
 		),
@@ -1234,7 +1234,7 @@ const onRecurring =
 	(...steps) =>
 	async (page) => {
 		await page.getByRole("button", { name: "Add an item" }).waitFor({ timeout: 10_000 });
-		await page.getByRole("radio", { name: "All items" }).check();
+		await page.getByRole("radio", { name: "All items" }).click();
 		await page.getByRole("heading", { level: 2, name: "The list" }).waitFor({ timeout: 5_000 });
 		for (const step of steps) await step(page);
 	};
@@ -2306,7 +2306,7 @@ const ledgerEdits = () => [
 			pressEntry("Graveside Grocer", "back"),
 			formTitle("Graveside Grocer"),
 			seeText(/Locked\./),
-			(p) => p.getByRole("checkbox", { name: "Private" }).check(),
+			(p) => p.getByRole("checkbox", { name: "Private" }).click(),
 			(p) => p.getByRole("button", { name: "Save", exact: true }).click(),
 			(p) => p.getByRole("button", { name: /^Undo/ }).waitFor({ timeout: 5_000 }),
 		),
@@ -2439,7 +2439,7 @@ const findDay = (day) => async (page) => {
 	await page.getByRole("heading", { level: 3, name: /lines? found/ }).waitFor({ timeout: 5_000 });
 };
 const findPick = async (page) => {
-	await page.getByRole("checkbox", { name: /^Select all/ }).check();
+	await page.getByRole("checkbox", { name: /^Select all/ }).click();
 	await page.getByText(/^\d+ lines? picked$/).waitFor({ timeout: 5_000 });
 };
 const findChoose = (label) => async (page) => {
@@ -2527,6 +2527,33 @@ interactions.push(
 interactions.push(
 	{ name: "ledger: Add a transaction open", path: LEDGER, forced: true, run: onLedger(openAdd) },
 	{
+		name: "ledger: Add with tags ticked and a tag typed in the note",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			openAdd,
+			(p) => p.getByLabel("What is it?").fill("Corner Grocer #gift"),
+			(p) => p.getByRole("group", { name: "Tags", exact: true }).getByLabel("Bill", { exact: true }).click(),
+			(p) =>
+				p
+					.getByLabel("What is it?")
+					.inputValue()
+					.then((v) =>
+						v === "Corner Grocer #gift #bill" ? undefined : Promise.reject(new Error(`the note says ${v}`)),
+					),
+		),
+	},
+	{
+		name: "ledger: Add, a tag that doesn't fit is refused in words",
+		path: LEDGER,
+		run: onLedger(
+			openAdd,
+			(p) => p.getByLabel("What is it?").fill("x".repeat(97)),
+			(p) => p.getByRole("group", { name: "Tags", exact: true }).getByLabel("Bill", { exact: true }).click(),
+			(p) => p.getByText(/^There isn't room for #bill/).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
 		name: "ledger: Add with mistakes on every field",
 		path: LEDGER,
 		forced: true,
@@ -2542,7 +2569,7 @@ interactions.push(
 		path: LEDGER,
 		run: onLedger(
 			openAdd,
-			(p) => p.getByRole("radio", { name: "Income (money in)" }).check(),
+			(p) => p.getByRole("radio", { name: "Income (money in)" }).click(),
 			(p) => p.getByText(/^Only a fund takes money in\./).waitFor(),
 		),
 	},

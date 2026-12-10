@@ -6,7 +6,7 @@
  * writes an audit line (who did it).
  */
 
-import { TAG_STALE_WORDS, tagArchiveCheck, tagSaveCheck } from "@home-budget/core";
+import { TAG_STALE_WORDS, tagArchiveCheck, tagSaveCheck, takenWordProblem } from "@home-budget/core";
 import {
 	definedTagsListSchema,
 	pickerTagOf,
@@ -22,7 +22,8 @@ import { Hono } from "hono";
 import { requireAdmin } from "../auth.ts";
 import type { AppEnv } from "../env.ts";
 import { emptyQuery, idParam, validate } from "../schemas.ts";
-import { loadTagRows, loadTagsForCheck, loadTagsSnapshot } from "../tags-data.ts";
+import { loadHousehold } from "../load.ts";
+import { loadTagRows, loadTagsForCheck, loadTagsSnapshot, tagWordsOf } from "../tags-data.ts";
 import { persistNewTag, persistTagArchive, persistTagEdit, replayTag, tagIdFor } from "../tag-writes.ts";
 import { smallBody } from "./pages.ts";
 
@@ -34,17 +35,16 @@ const byLabel = (a: { label: string; name: string }, b: { label: string; name: s
 };
 
 export const tagRoutes = new Hono<AppEnv>()
-	// What a picker reads: the tags on the list that aren't archived, without the admin's note. Any signed-in person.
+	// What a picker reads: the tags on the list that aren't archived and whose word still means nothing else, without the admin's note.
+	// A word that an envelope, a fund, a person, `#none` or any private envelope (the viewer's or not) has since taken is left out
+	// without a reason: ticking it would write a word that already moves money (or names someone), so it is simply not offered.
+	// Any signed-in person.
 	.get("/tags", validate("query", emptyQuery), async (c) => {
-		const rows = await loadTagRows(c.get("db"));
-		return c.json(
-			definedTagsListSchema.parse({
-				tags: rows
-					.filter((r) => !r.archived)
-					.sort(byLabel)
-					.map(pickerTagOf),
-			}),
-		);
+		const db = c.get("db");
+		const [rows, household] = await Promise.all([loadTagRows(db), loadHousehold(db)]);
+		const words = tagWordsOf(household, c.get("viewer"), true);
+		const free = rows.filter((r) => !r.archived && takenWordProblem(r.name, words) === undefined);
+		return c.json(definedTagsListSchema.parse({ tags: free.sort(byLabel).map(pickerTagOf) }));
 	})
 
 	// The Tags page's data: every row, the words that already mean something, and the unknown words the notes use.

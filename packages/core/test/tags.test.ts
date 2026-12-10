@@ -6,6 +6,7 @@ import {
 	stripNoteTags,
 	parseTagAliases,
 	readNoteTags,
+	removeNoteTags,
 	tagSpellings,
 	withTagAliases,
 	type TagVocabulary,
@@ -32,6 +33,40 @@ describe("noteTags", () => {
 			{ name: "snacks", part: ":62", text: "#snacks:62" },
 			{ name: "games", part: "", text: "#games" },
 		]);
+	});
+});
+
+describe("removeNoteTags", () => {
+	it("takes out the tags it is told to, each with the space before it", () => {
+		expect(removeNoteTags("Lunch #a #b #c", (n) => n === "b")).toBe("Lunch #a #c");
+		expect(removeNoteTags("Lunch #a #b", (n) => n === "b")).toBe("Lunch #a");
+	});
+
+	it("asks about each word as typed, and takes the split amount with it", () => {
+		const asked: string[] = [];
+		expect(
+			removeNoteTags("x #Eating_Out:12.50 #y", (n) => {
+				asked.push(n);
+				return n === "Eating_Out";
+			}),
+		).toBe("x #y");
+		expect(asked).toEqual(["Eating_Out", "y"]);
+	});
+
+	it("keeps a note with nothing to take out exactly as it was, spaces and all", () => {
+		const note = "  Lunch   #a  ";
+		expect(removeNoteTags(note, () => false)).toBe(note);
+		expect(removeNoteTags("no tags here", () => true)).toBe("no tags here");
+	});
+
+	it("leaves the character before a tag that isn't a space, and drops the space left at the start", () => {
+		expect(removeNoteTags("(#a)", () => true)).toBe("()");
+		expect(removeNoteTags("#a Lunch", () => true)).toBe("Lunch");
+		expect(removeNoteTags("a,#b", (n) => n === "b")).toBe("a,");
+	});
+
+	it("doesn't touch a # inside a word", () => {
+		expect(removeNoteTags("item#4 #a", () => true)).toBe("item#4");
 	});
 });
 

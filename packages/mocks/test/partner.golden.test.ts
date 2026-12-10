@@ -49,6 +49,8 @@ describe("Partner's home", () => {
 	it("shows the next payday, the three weekly cards and the open custom ones", () => {
 		expect(home.today).toBe("2026-12-03");
 		expect(home.paydayLine).toBe("Next payday: Fri, Dec 4 ($3,100.00)");
+		// The same figure as the dashboard's Checking today and the Ledger's header.
+		expect(home.checkingCents).toBe(544_750);
 		expect(home.envelopes.cards.map((c) => [c.name, c.big, c.small])).toEqual([
 			["Groceries", "$127.60 left", "of $245.00"],
 			["Shopping", "$58.00 left", "of $70.00"],

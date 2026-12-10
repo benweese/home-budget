@@ -42,6 +42,19 @@ describe("the Workers AI adapter", () => {
 		);
 	});
 
+	test("a longer reply cap may be asked for (tidying the aliases), and Bob's own stays 1,000 without it", async () => {
+		const ai = replying({ choices: [{ message: { content: "ok" } }] });
+		await workersAiModel(ai, 1_000, 2_000).complete(messages);
+		await modelFrom(bindings({ AI: ai }), 1_000, 1_500)?.complete(messages);
+		await modelFrom(bindings({ AI: ai }))?.complete(messages);
+		expect(ai.calls.map(([, inputs]) => (inputs as { max_tokens: number }).max_tokens)).toEqual([
+			2_000,
+			1_500,
+			BOB_MAX_OUTPUT_TOKENS,
+		]);
+		expect(BOB_MAX_OUTPUT_TOKENS).toBe(1_000);
+	});
+
 	test("a reply with no token count has no usage (the run is then booked at its worst case)", async () => {
 		const reply = await workersAiModel(replying({ choices: [{ message: { content: "Hi" } }] })).complete(
 			messages,

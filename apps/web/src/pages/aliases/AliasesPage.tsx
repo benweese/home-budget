@@ -51,6 +51,7 @@ import {
 	type AliasesList,
 } from "./aliases-list.ts";
 import { ALIASES_WORDS as W, sentence } from "./aliases-words.ts";
+import { TidyWithBob } from "./TidyWithBob.tsx";
 
 /** Everything the page needs besides the list: what is typed, what is on its way, what to say, and what a press does. */
 export interface AliasesUi {
@@ -1175,10 +1176,22 @@ export interface AliasesViewProps {
 	readonly ui: AliasesUi;
 	readonly focus: FocusTarget;
 	readonly onRetry: () => void;
+	/** "Tidy up with Bob" (TidyWithBob.tsx), placed under the list (before "Try a bank line") and left out while the table is empty; left out where the page has no source (the gallery shows it apart). */
+	readonly tidy?: ComponentChildren;
 }
 
 /** The page below its heading, from plain props (so `/gallery` and the tests can show every state). */
-export function AliasesView({ state, message, view, list, layout, ui, focus, onRetry }: AliasesViewProps) {
+export function AliasesView({
+	state,
+	message,
+	view,
+	list,
+	layout,
+	ui,
+	focus,
+	onRetry,
+	tidy,
+}: AliasesViewProps) {
 	const root = useRef<HTMLDivElement>(null);
 	const wideScreen = useWideList();
 	const table = layout === undefined ? wideScreen : layout === "table";
@@ -1244,6 +1257,7 @@ export function AliasesView({ state, message, view, list, layout, ui, focus, onR
 						<ListSplit panel={table ? editorOf({ view, ui, covering: false }) : undefined}>
 							<ListCard view={view} list={list} ui={ui} table={table} />
 						</ListSplit>
+						{list.kind !== "empty" && tidy}
 						<TryCard ui={ui} />
 					</div>
 				</>
@@ -1253,7 +1267,7 @@ export function AliasesView({ state, message, view, list, layout, ui, focus, onR
 }
 
 /** The view wired to the page's controller. */
-export function AliasesBody({ ctrl }: { ctrl: AliasesController }) {
+export function AliasesBody({ ctrl, tidy }: { ctrl: AliasesController; tidy?: ComponentChildren }) {
 	const state = ctrl.load.value;
 	return (
 		<AliasesView
@@ -1262,6 +1276,7 @@ export function AliasesBody({ ctrl }: { ctrl: AliasesController }) {
 			view={ctrl.page()}
 			list={ctrl.list()}
 			focus={ctrl.focusTarget.value}
+			tidy={tidy}
 			ui={{
 				filter: ctrl.filter.value,
 				show: ctrl.show.value,
@@ -1368,7 +1383,17 @@ function AdminAliases({ source }: { source: DataSource }) {
 	return (
 		<div class="ali">
 			<h1 class="page-title">{W.title}</h1>
-			<AliasesBody ctrl={ctrl} />
+			<AliasesBody
+				ctrl={ctrl}
+				tidy={
+					<TidyWithBob
+						source={source}
+						onChanged={() => {
+							void ctrl.refresh();
+						}}
+					/>
+				}
+			/>
 		</div>
 	);
 }

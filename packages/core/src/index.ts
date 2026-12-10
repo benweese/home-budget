@@ -302,6 +302,7 @@ export {
 	noteTags,
 	parseTagAliases,
 	readNoteTags,
+	removeNoteTags,
 	stripNoteTags,
 	tagKey,
 	tagSpellings,
@@ -325,6 +326,8 @@ export {
 	unlistedNoteTags,
 	wordOwnerText,
 	type DefinedTag,
+	type PickerTag,
+	pickerTagOf,
 	type NoteTagKind,
 	type ResolvedNoteTag,
 	type TagUsage,
@@ -333,6 +336,14 @@ export {
 	type TagWord,
 	type UnlistedTag,
 } from "./defined-tags.ts";
+export { pickTag, tagChoices, unpickTag, type TagChoice, type TagPick } from "./tag-picker.ts";
+export {
+	ENTRY_KINDS,
+	entryKindOf,
+	type EntryKind,
+	type EntryKindId,
+	type EntryKindInput,
+} from "./entry-kind.ts";
 export {
 	TAG_FIELD_ORDER,
 	TAG_GONE_WORDS,
@@ -828,6 +839,35 @@ export {
 	type TakenTag,
 	type WeekAction,
 } from "./envelopes-page.ts";
+export {
+	aliasCleanupBankNames,
+	aliasCleanupFacts,
+	aliasCleanupInput,
+	aliasCleanupMessages,
+	aliasCleanupPlan,
+	aliasCleanupSpellings,
+	aliasCleanupTotals,
+	cleanPromptText,
+	CLEANUP_MAX_BANK_NAMES,
+	CLEANUP_MAX_CHARS,
+	CLEANUP_MAX_GROUPS,
+	CLEANUP_MAX_ITEMS,
+	CLEANUP_MAX_REPLY_CHARS,
+	CLEANUP_NAME_MAX,
+	parseAliasProposal,
+	type CleanupApproval,
+	type CleanupFacts,
+	type CleanupField,
+	type CleanupMemberFacts,
+	type TidyGroup,
+	type CleanupInput,
+	type CleanupItem,
+	type CleanupLimits,
+	type CleanupParse,
+	type CleanupPlan,
+	type CleanupSave,
+	type CleanupSavePlan,
+} from "./aliases-cleanup.ts";
 export {
 	ALREADY_CLOSED_FOR_WEEK,
 	CLOSE_WEEK_NOT_FOR_YOU,

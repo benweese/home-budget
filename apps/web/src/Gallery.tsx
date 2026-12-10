@@ -27,6 +27,7 @@ import { MoneyGallery } from "./gallery-money.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { accountStates } from "./gallery-account.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
+import { tidyStates } from "./gallery-tidy.tsx";
 import { findStates } from "./gallery-find.tsx";
 import { searchStates } from "./gallery-search.tsx";
 import { cardsStates } from "./gallery-cards.tsx";
@@ -539,6 +540,13 @@ const LEDGER_ADD_STATES: readonly (readonly [GalleryAdd, string])[] = [
 	["income", "Add a transaction: income (the envelope is off, with its reason)"],
 	["adding", "Add a transaction: adding (the button is busy)"],
 	["added", "Add a transaction: added, with Undo"],
+];
+
+/** The tag picker's states (MR-194), after the other form states so their places stay as they were. */
+const LEDGER_TAG_STATES: readonly (readonly [GalleryAdd, string])[] = [
+	["tags", "Add a transaction: the tag picker under the note, nothing ticked"],
+	["tags-picked", "Add a transaction: tags typed in the note show ticked, a word on no list stays text"],
+	["tags-none", "Add a transaction: no tags on the list, so no picker"],
 ];
 
 const LEDGER_EDIT_STATES: readonly (readonly [GalleryEdit, string])[] = [
@@ -1548,6 +1556,25 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				</section>
 			)}
 
+			{shown("g-tidy") && (
+				<section class="gallery-section" aria-labelledby="g-tidy">
+					<h2 id="g-tidy">Tidy up with Bob states</h2>
+					<p>
+						On the Aliases page: idle (what is sent, and that it only suggests), Bob reading, resting, the
+						model not available, an answer that couldn't be read, the server not reached, nothing to tidy (the
+						last batch, and with more batches left), the suggestions (nothing ticked, some ticked with one
+						that can't be applied, one left, a check that couldn't run), checking, the summary (with a group
+						refused, and with nothing to apply), applying, and done (more waiting, a next batch, and some
+						groups left undone).
+					</p>
+					{tidyStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
 			{shown("g-cards") && (
 				<section class="gallery-section" aria-labelledby="g-cards">
 					<h2 id="g-cards">Cards page states</h2>
@@ -1915,6 +1942,40 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 							</div>
 						</div>
 					</State>
+					{LEDGER_TAG_STATES.map(([which, title]) => {
+						const { view, form, adminName } = galleryLedger("default");
+						return (
+							<State key={which} title={title}>
+								<div class="ledger">
+									<LedgerReady
+										view={view}
+										form={form}
+										adminName={adminName}
+										ui={galleryLedgerUi(galleryAddUi(which))}
+										actions={LEDGER_NO_ACTIONS}
+									/>
+								</div>
+							</State>
+						);
+					})}
+					{(() => {
+						const { view, form, adminName } = galleryLedger("default");
+						const edit = galleryEdit("tags");
+						return (
+							<State title="Edit transaction: the tag picker, with a tag in the note ticked">
+								<div class="ledger">
+									<LedgerReady
+										view={view}
+										form={form}
+										editForm={edit.form}
+										adminName={adminName}
+										ui={galleryLedgerUi(undefined, edit)}
+										actions={LEDGER_NO_ACTIONS}
+									/>
+								</div>
+							</State>
+						);
+					})()}
 					<State title="Loading">
 						<LoadStatus state="loading" title="Couldn't load the page" message="" onRetry={() => {}} />
 					</State>

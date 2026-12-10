@@ -196,7 +196,8 @@ export function aliasMergeDefaults(snapshot: AliasesSnapshot, ids: readonly stri
 // The plan
 // ---------------------------------------------------------------------------------------------------------------
 
-const labelOf = (
+/** The label of a choice in words: `none` for no value, `gone` for one the list doesn't offer. */
+export const labelOf = (
 	choices: readonly AliasChoice[],
 	value: string | undefined,
 	none: string,
