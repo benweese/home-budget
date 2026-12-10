@@ -1,5 +1,5 @@
 /**
- * The one way a plan is written (MR-205): a typed {@link PlanProposal} (what the form, Bob and the Discord buttons all build),
+ * The one way a plan is written (MR-225): a typed {@link PlanProposal} (what the form, Bob and the Discord buttons all build),
  * {@link describeProposal} (the exact words of what would be saved, shown before anyone confirms) and
  * {@link planProposalCheck} (the checks, run on the rows the server holds, that turn a proposal into row writes or a refusal in
  * plain words). The Worker's `applyPlanProposal` persists exactly the writes this returns and the demo's mock applies the same ones,

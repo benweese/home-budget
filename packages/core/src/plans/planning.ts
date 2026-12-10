@@ -1,5 +1,5 @@
 /**
- * What the household can carry (MR-201): the facts every plan check starts from, worked out once by the server from the forecast.
+ * What the household can carry (MR-221): the facts every plan check starts from, worked out once by the server from the forecast.
  */
 
 import { addDays, compareDates, type IsoDate } from "../dates.ts";

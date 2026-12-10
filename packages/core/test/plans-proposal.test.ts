@@ -68,7 +68,7 @@ const mine = plan({ id: "mine", private: true, name: "Gift", ownerId: "morticia"
 const shared = plan({ id: "shared", ownerId: "gomez" });
 const all = [mine, shared];
 
-describe("MR-205: checking a plan's fields", () => {
+describe("MR-225: checking a plan's fields", () => {
 	it("a good plan has no problems", () => {
 		expect(planFieldProblems(fields(), TODAY)).toEqual({});
 	});
@@ -175,7 +175,7 @@ describe("the form", () => {
 	});
 });
 
-describe("MR-205: the one write path", () => {
+describe("MR-225: the one write path", () => {
 	it("creates a plan owned by the person asking, starting today, with an insert and nothing else", () => {
 		const check = planProposalCheck(
 			all,
@@ -554,7 +554,7 @@ describe("describeProposal: the exact words of what would be saved", () => {
 	});
 });
 
-describe("MR-206: the Savings plans page", () => {
+describe("MR-226: the Savings plans page", () => {
 	const planning = {
 		cushionCents: 50_000,
 		paydays: paydaysBetween(

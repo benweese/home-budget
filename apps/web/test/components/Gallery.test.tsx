@@ -138,7 +138,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-aliases")).toBe(57);
 	expect(count("g-cards")).toBe(39);
 	expect(count("g-recurring")).toBe(52);
-	expect(count("g-envelopes-page")).toBe(39);
+	expect(count("g-envelopes-page")).toBe(43);
 	expect(count("g-movements")).toBe(35);
 	expect(count("g-bob")).toBe(15);
 	expect(count("g-plans")).toBe(24);
@@ -415,7 +415,7 @@ test("the Cards states show every answer of the look-up and every End box, each 
 		"A money movement (mortgage payback), so no card rule applies.",
 		"There is no card number on the line",
 		"Pick a real day, or leave the day empty for today.",
-		"Paste a bank line to see whose it is.",
+		"Paste a bank line to see who it belongs to.",
 		"Needs fixing",
 		"No cards yet",
 		"It can't end before it starts (Oct 1, 2026).",
@@ -500,7 +500,7 @@ test("the Settings editor states show the form, every kind of mistake, going liv
 		"Disconnect the bank",
 		"There is a problem",
 		"No setting matches that.",
-		"Showing 1 of 23.",
+		"Showing 1 of 22.",
 		"Go to escrow",
 	]) {
 		expect(text, words).toContain(words);
@@ -685,7 +685,7 @@ test("the gallery draws every state of the envelope charges page, with the money
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-envelope-charges']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
-	expect(states).toHaveLength(12);
+	expect(states).toHaveLength(13);
 	const text = (i: number) => states.at(i)?.textContent.replace(/\s+/g, " ") ?? "";
 	expect(text(0)).toContain("Sample market");
 	expect(text(1)).toContain("Nothing is counted against Groceries in this week.");
@@ -693,10 +693,12 @@ test("the gallery draws every state of the envelope charges page, with the money
 	expect(text(3)).toContain("Not counted");
 	expect(text(4)).toContain("Last week");
 	expect(text(5)).toContain("Private transaction");
-	expect(text(8)).toContain("made this envelope private");
-	expect(text(9)).toContain("That envelope isn't here");
-	expect(states.at(10)?.textContent).toContain("Loading…");
-	expect(states.at(11)?.textContent).toContain("Couldn't load this envelope");
+	expect(text(8)).toContain("Correction: Fix a mis-typed move");
+	expect(text(8)).toContain("Corrected");
+	expect(text(9)).toContain("made this envelope private");
+	expect(text(10)).toContain("That envelope isn't here");
+	expect(states.at(11)?.textContent).toContain("Loading…");
+	expect(states.at(12)?.textContent).toContain("Couldn't load this envelope");
 	// Every amount in the section: money out has the real minus sign and the red class, money in none and the green class.
 	for (const el of section?.querySelectorAll(".envc-money--out") ?? [])
 		expect(el.textContent).toContain("−$");

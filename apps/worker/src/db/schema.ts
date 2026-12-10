@@ -215,7 +215,7 @@ export const envelopes = sqliteTable(
 		createdAt: text("created_at").notNull(),
 		archivedAt: text("archived_at"),
 		/**
-		 * A savings plan's goal (MR-200, ADR 0029). All null = a plain envelope (today's behaviour). A goal sits on a custom envelope:
+		 * A savings plan's goal (MR-220, ADR 0029). All null = a plain envelope (today's behaviour). A goal sits on a custom envelope:
 		 * its target is what the item costs, the opening amount what was already saved, the plan amount what is set aside each
 		 * period. `custom_cents` is then what is set aside so far (the opening amount plus every `plan_deposits` row), kept in step by
 		 * the Worker's one write path; the forecast holds it back like any envelope.
@@ -321,7 +321,41 @@ export const envelopeMoves = sqliteTable(
 );
 
 /**
- * What was set aside for a savings plan, one row per amount (MR-204). The plan's envelope holds the sum (`custom_cents`); a row
+ * Corrections of what a fund has left (MR-138): the admin types what Left should be and the difference is kept as one dated line.
+ * It is not money: nothing in checking or the Ledger moves, and no earlier movement is rewritten. `cents` is signed (taken off what
+ * is left when positive, put back when negative) and never 0. Undo sets `undone_at` and `undone_by` (once); the row stays, and the
+ * audit log has the create and the undo. Nothing is deleted.
+ */
+export const fundCorrections = sqliteTable(
+	"fund_corrections",
+	{
+		id: text("id").primaryKey(),
+		envelopeId: text("envelope_id")
+			.notNull()
+			.references(() => envelopes.id),
+		day: text("day").notNull(),
+		cents: integer("cents").notNull(),
+		note: text("note").notNull(),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		undoneAt: text("undone_at"),
+		undoneBy: text("undone_by").references(() => people.id),
+	},
+	(t) => [
+		check("fund_corrections_cents", sql`${wholeCents(t.cents)} AND ${t.cents} <> 0`),
+		check("fund_corrections_day", isoDate(t.day)),
+		check("fund_corrections_note", sql`length(${t.note}) <= 200`),
+		check("fund_corrections_created_at", isoTimestamp(t.createdAt)),
+		check("fund_corrections_undone_at", isoTimestamp(t.undoneAt)),
+		check("fund_corrections_undone", sql`(${t.undoneAt} IS NULL) = (${t.undoneBy} IS NULL)`),
+		index("fund_corrections_envelope").on(t.envelopeId),
+	],
+);
+
+/**
+ * What was set aside for a savings plan, one row per amount (MR-224). The plan's envelope holds the sum (`custom_cents`); a row
  * taken back is archived, never deleted.
  */
 export const planDeposits = sqliteTable(
@@ -804,6 +838,7 @@ export const TABLES = [
 	envelopes,
 	envelopeWeeklyAmounts,
 	envelopeMoves,
+	fundCorrections,
 	planDeposits,
 	entries,
 	entryParts,

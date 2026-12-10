@@ -123,7 +123,15 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/envelope-editor/:id/reopen", access: "admin", action: "envelopes" },
 	// A fund's money in and its check back (MR-135): a typed entry tagged to the fund.
 	{ method: "POST", path: "/api/envelope-editor/:id/fund-money", access: "admin", action: "envelopes" },
-	// The Savings plans page (MR-200 to MR-206): its data (another person's private plan is only an amount) and its one write
+	// Correct what a fund has left, and undo one correction (MR-138): a dated, audited line; nothing old is rewritten.
+	{ method: "POST", path: "/api/envelope-editor/:id/fund-correction", access: "admin", action: "envelopes" },
+	{
+		method: "POST",
+		path: "/api/envelope-editor/:id/fund-correction/:cid/undo",
+		access: "admin",
+		action: "envelopes",
+	},
+	// The Savings plans page (MR-220 to MR-226): its data (another person's private plan is only an amount) and its one write
 	// (make, change, close, reopen, set money aside). Member and Admin; see routes/plans.ts.
 	{ method: "GET", path: "/api/plans", access: "any" },
 	{ method: "POST", path: "/api/plans", access: "any" },

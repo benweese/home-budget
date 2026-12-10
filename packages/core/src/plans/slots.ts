@@ -1,5 +1,5 @@
 /**
- * When a plan sets money aside, and how much the household can carry (MR-200, MR-201). A set-aside lands on a PAYDAY (a day a
+ * When a plan sets money aside, and how much the household can carry (MR-220, MR-221). A set-aside lands on a PAYDAY (a day a
  * paycheck item falls, after the weekend and holiday shift) or on the first day of an ENVELOPE WEEK (Tuesday to Monday, MR-054).
  * All of it is calendar-date math, so a daylight-saving change can never move a day.
  *

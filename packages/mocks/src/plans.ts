@@ -1,5 +1,5 @@
 /**
- * What the Savings plans page reads for the Addams household (MR-200 to MR-206): a few plans, the facts about what the household
+ * What the Savings plans page reads for the Addams household (MR-220 to MR-226): a few plans, the facts about what the household
  * can carry, and the snapshot each person may see. Morticia keeps one plan private (the Admin sees only the amount set aside),
  * Gomez has one in savings that is behind its plan, and the two of them share the greenhouse. Every name and amount is made up.
  * Each call builds a fresh copy; nothing here is stored.
@@ -122,7 +122,7 @@ export function shiftPlan(plan: Plan, shift: (day: IsoDate) => IsoDate): Plan {
 }
 
 /**
- * What the household can carry on the demo's Thursday (MR-201), from the same forecast Partner's page reads (moved by `days`, the
+ * What the household can carry on the demo's Thursday (MR-221), from the same forecast Partner's page reads (moved by `days`, the
  * public demo's follow-today shift). `lean` keeps the paydays and the cushion but leaves only a little free, so a new plan's
  * options read tight or don't fit.
  */

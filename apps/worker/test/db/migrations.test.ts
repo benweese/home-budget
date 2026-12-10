@@ -120,6 +120,7 @@ describe("the migrations", () => {
 			"recurring",
 			"envelopes",
 			"envelope_moves",
+			"fund_corrections",
 			"plan_deposits",
 			"entries",
 			"aliases",
@@ -140,6 +141,6 @@ describe("the migrations", () => {
 			"envelope_weekly_amounts_weekly_only",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(17);
+		expect(history).toHaveLength(18);
 	});
 });

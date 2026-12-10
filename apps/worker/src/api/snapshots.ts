@@ -14,6 +14,7 @@
 import {
 	avatarOf,
 	cleanDashboardLayout,
+	layoutForRole,
 	cleanDashboardOrder,
 	entriesForSnapshot,
 	HOUSEHOLD,
@@ -128,8 +129,11 @@ const peopleOf = (household: Household): PartnerPerson[] =>
  */
 const masked = (envelope: Envelope, privacy: Privacy): Envelope => {
 	if (!privacy.hides(envelope.id)) return envelope;
+	// A fund's corrections carry notes: they never go with a masked envelope (MR-138).
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- taken out of the copy on purpose
+	const { corrections: _notes, ...rest } = envelope;
 	const hidden = {
-		...envelope,
+		...rest,
 		id: privacy.id(envelope.id),
 		name: hiddenNameOf(envelope),
 		tag: privacy.id(envelope.id),
@@ -185,7 +189,6 @@ export function partnerSnapshotOf(input: SnapshotInput, options: SnapshotOptions
 		ledger: {
 			openingCents: ledger.openingCents,
 			recurring: ledger.recurring,
-			setAside: ledger.setAside,
 			...(ledger.mortgageMonthly === undefined ? {} : { mortgageMonthly: ledger.mortgageMonthly }),
 			// Only the entries the pages can read (`entriesForSnapshot`): a year of history is most of the response.
 			entries: (options.whole === true
@@ -224,7 +227,7 @@ function dashboardLayoutOf(input: SnapshotInput): StoredLayout {
 	const stored = input.household.people.find((p) => p.id === input.viewer.id)?.dashboardLayout;
 	if (stored === undefined || stored === null) return {};
 	try {
-		return cleanDashboardLayout(JSON.parse(stored));
+		return layoutForRole(cleanDashboardLayout(JSON.parse(stored)), input.viewer.role);
 	} catch {
 		return {};
 	}

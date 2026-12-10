@@ -30,7 +30,7 @@ import { privacyFor, type Privacy } from "./privacy.ts";
 export function envelopesPrivacy(household: Household, viewer: Viewer): Privacy {
 	const base = privacyFor(household, viewer);
 	if (viewer.role !== "admin") return base;
-	// A private savings plan is stronger than a private envelope (MR-200): even the Admin sees only its amount, never its name or tag.
+	// A private savings plan is stronger than a private envelope (MR-220): even the Admin sees only its amount, never its name or tag.
 	const plans = new Set(household.everyEnvelope.filter((e) => e.plan === true).map((e) => e.id));
 	const hides = (id: string): boolean => plans.has(id) && base.hides(id);
 	return { ...base, hides, id: (id) => (hides(id) ? base.id(id) : id) };
@@ -79,6 +79,7 @@ export function envelopeFactsOf(
 								spentCents: summary.fund.spent,
 								returnedCents: summary.fund.returned,
 								paidBackCents: summary.fund.paidBack,
+								...(summary.fund.adjusted === undefined ? {} : { adjustedCents: summary.fund.adjusted }),
 							},
 						}),
 				...(e.closedOn === undefined ? {} : { closedOn: e.closedOn }),

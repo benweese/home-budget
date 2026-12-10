@@ -1,5 +1,5 @@
 /**
- * What the Savings plans page reads (MR-200 to MR-206): the plans, as each viewer may see them, and what the household can carry.
+ * What the Savings plans page reads (MR-220 to MR-226): the plans, as each viewer may see them, and what the household can carry.
  *
  * A plan is a goal on an envelope (ADR 0029); this is the ONE place the goal columns are read. Every other reader of envelopes (the
  * ledger, the dashboard, Bob, the Discord brief) goes through `loadHousehold` and `privacyFor` and never sees a goal's target, date,

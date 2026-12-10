@@ -22,8 +22,8 @@ Later work (Bob proposing a plan and writing it, Discord confirm buttons) must w
   Envelopes page, which keeps its own rules.
 - **The arithmetic is one pure module.** `planSavings` and `reviewPlan` (`packages/core/src/plans/`) work in integer cents
   and word their own results: the amount is the cost left divided by the number of set-asides rounded up, the real count is
-  the fewest that cover it, the last one is the remainder (MR-202). The headroom is read from the forecast, not recomputed
-  (MR-201). The page, Bob and Discord say what core says.
+  the fewest that cover it, the last one is the remainder (MR-222). The headroom is read from the forecast, not recomputed
+  (MR-221). The page, Bob and Discord say what core says.
 - **One validated write path.** Every change is a `PlanProposal` (create, edit, close, reopen, deposit, undeposit). Core's
   `planProposalCheck` decides if it may be applied, who may do it and what it writes; `describeProposal` words it. The Worker
   runs it as `applyPlanProposal` (one batch, an idempotency key, an audit line) and the mock runs the same check. The page, and

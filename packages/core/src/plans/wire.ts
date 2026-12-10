@@ -1,5 +1,5 @@
 /**
- * The Savings plans page on the wire (MR-205, MR-206): the snapshot the page reads, the one write (a {@link PlanProposal} and the
+ * The Savings plans page on the wire (MR-225, MR-226): the snapshot the page reads, the one write (a {@link PlanProposal} and the
  * press's id) and what it answers. A refusal carries the same per-field words as `planProposalCheck`, because the Worker runs that
  * check again on its own rows; a refusal and "gone" are answers, not errors. An answer never names a plan the asker may not see.
  */

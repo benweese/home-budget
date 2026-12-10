@@ -1,5 +1,5 @@
 /**
- * Savings plans (MR-200 to MR-206): the shapes. A plan is a GOAL on an envelope (ADR 0029): the envelope holds what is set aside,
+ * Savings plans (MR-220 to MR-226): the shapes. A plan is a GOAL on an envelope (ADR 0029): the envelope holds what is set aside,
  * and the goal says what it is for, how much it takes and how it is being saved. Nothing here reads a database or a clock; a
  * viewer's {@link PlansSnapshot} comes in and words and checks go out.
  */
@@ -68,7 +68,7 @@ export interface PlanningFacts {
 	/** The first day `paydays` covers: the earliest start of an open plan, or today. */
 	readonly from: IsoDate;
 	/**
-	 * The most that can be set aside each period before any plan's planned amounts, with the cushion kept (MR-201). `0` when
+	 * The most that can be set aside each period before any plan's planned amounts, with the cushion kept (MR-221). `0` when
 	 * nothing is free or no paycheck is coming.
 	 */
 	readonly headroom: { readonly paycheckCents: number; readonly weekCents: number };

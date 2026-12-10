@@ -303,9 +303,31 @@ describe("no delete path", () => {
 	});
 
 	test("the seed covers every table that has the guard", () => {
-		// The three working tables, and plan_deposits: the Addams seed holds no savings plan (its guards are tested in plans.test.ts).
-		expect(protectedTables).toHaveLength(t.TABLES.length - 4);
+		// Three working tables carry no guard; fund_corrections and plan_deposits have no seeded row, so each has its own guard test
+		// (fund_corrections below, plan_deposits in plans.test.ts).
+		expect(protectedTables).toHaveLength(t.TABLES.length - 5);
 		expect(t.TABLES.map((x) => getTableName(x))).toEqual(expect.arrayContaining(protectedTables));
+	});
+
+	test("a fund's correction can be undone (marked) but never deleted, replaced or renumbered", async () => {
+		await sqlRun(
+			`INSERT INTO fund_corrections (id, envelope_id, day, cents, note, created_by, created_at)
+			 SELECT 'fcor-guard', id, '2026-12-01', 500, '', 'gomez', '2026-12-01T12:00:00Z' FROM envelopes WHERE kind = 'fund' LIMIT 1`,
+		);
+		expect(await failure(() => sqlRun(`DELETE FROM fund_corrections`))).toMatch(/archived, never deleted/);
+		expect(
+			await failure(() =>
+				sqlRun(
+					`INSERT OR REPLACE INTO fund_corrections (id, envelope_id, day, cents, note, created_by, created_at)
+					 SELECT 'fcor-guard', envelope_id, day, 900, note, created_by, created_at FROM fund_corrections`,
+				),
+			),
+		).toMatch(/constraint|never|replace/i);
+		expect(await failure(() => sqlRun(`UPDATE fund_corrections SET id = 'other'`))).toMatch(
+			/id|never|constraint/i,
+		);
+		await sqlRun(`UPDATE fund_corrections SET undone_at = '2026-12-02T12:00:00Z', undone_by = 'gomez'`);
+		expect(await count("fund_corrections")).toBe(1);
 	});
 
 	test("the audit log and the pull log are append-only", async () => {

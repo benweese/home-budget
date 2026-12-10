@@ -368,6 +368,21 @@ const onDash =
 		await page.getByRole("button", { name: "Add charge" }).waitFor({ timeout: 10_000 });
 		for (const step of steps) await step(page);
 	};
+/** Whether the page shows the wide grid (from 56rem): the edit controls are a toolbar for the picked card there, a bar on each card on a phone. */
+const isWide = (page) => (page.viewportSize()?.width ?? 0) >= 900;
+const editDashboard = async (page) => {
+	await page.getByRole("button", { name: "Edit dashboard" }).click();
+	// The drag editor is loaded the first time; its cards are on the page once it has taken them on.
+	if (isWide(page)) await page.locator(".grid-stack-item").first().waitFor({ timeout: 10_000 });
+};
+/** On the wide grid a card is picked (the button over it) before its toolbar acts on it; on a phone every card has its own bar. */
+const pickCard = (title) => async (page) => {
+	if (isWide(page))
+		await page
+			.getByRole("button", { name: `${title}, `, exact: false })
+			.first()
+			.click();
+};
 /** Phone width only: the envelope cards start collapsed on the dashboard, behind a toggle. From 60rem there is none. */
 const openEnvelopes = async (page) => {
 	const toggle = page.getByRole("button", { name: "Envelopes this week" });
@@ -402,19 +417,19 @@ interactions.push(
 		run: onDash((p) => p.getByText("Show the numbers").click()),
 	},
 	{
-		name: "dashboard: Customize the dashboard, bars, width, Hide and Hidden cards showing",
+		name: "dashboard: Edit dashboard, the edit controls, Move, Width, Hide and Add a widget showing",
 		path: DASH,
 		forced: true,
-		run: onDash(
-			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
-			(p) => p.getByRole("button", { name: "Move up, Balance chart" }).waitFor({ timeout: 5_000 }),
+		run: onDash(editDashboard, pickCard("Balance chart"), (p) =>
+			p.getByRole("button", { name: "Move up, Balance chart" }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
 		name: "dashboard: a card moved with its button, Moved and Back to the usual layout on",
 		path: DASH,
 		run: onDash(
-			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
+			editDashboard,
+			pickCard("Balance chart"),
 			(p) => p.getByRole("button", { name: "Move up, Balance chart" }).click(),
 			(p) =>
 				p
@@ -424,21 +439,25 @@ interactions.push(
 		),
 	},
 	{
-		name: "dashboard: a card hidden, the Hidden cards list with its Add button",
+		name: "dashboard: a card hidden, Undo and the Add a widget list with its Add button",
 		path: DASH,
 		run: onDash(
-			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
+			editDashboard,
+			pickCard("Savings"),
 			(p) => p.getByRole("button", { name: "Hide Savings" }).click(),
 			(p) => p.getByRole("button", { name: "Add Savings" }).waitFor({ timeout: 5_000 }),
+			(p) => p.getByRole("button", { name: "Undo hiding Savings" }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
 		name: "dashboard: At a glance and the chart's settings open",
 		path: DASH,
 		run: onDash(
-			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
-			(p) => p.getByText("Settings, At a glance").click(),
+			editDashboard,
+			pickCard("Balance chart"),
 			(p) => p.getByText("Settings, Balance chart").click(),
+			pickCard("At a glance"),
+			(p) => p.getByText("Settings, At a glance").click(),
 			(p) => p.getByRole("checkbox", { name: "Scariest day" }).click(),
 			(p) => p.getByText("At a glance now shows 3 tiles.").first().waitFor({ timeout: 5_000 }),
 		),
@@ -447,8 +466,14 @@ interactions.push(
 		name: "dashboard: a card moved with Shift and an arrow",
 		path: DASH,
 		run: onDash(
-			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
-			(p) => p.getByRole("button", { name: "Move up, Add a charge" }).focus(),
+			editDashboard,
+			async (p) => {
+				// A phone's bar has Move up; a wide card is the button that picks it.
+				const target = isWide(p)
+					? p.getByRole("button", { name: /^Add a charge, / })
+					: p.getByRole("button", { name: "Move up, Add a charge" });
+				await target.focus();
+			},
 			(p) => p.keyboard.press("Shift+ArrowUp"),
 			(p) =>
 				p
@@ -456,6 +481,44 @@ interactions.push(
 					.first()
 					.waitFor({ timeout: 5_000 }),
 		),
+	},
+	{
+		// The drag editor (Gridstack, loaded on the first press of Edit dashboard): a real mouse drag and a corner drag. The scan that
+		// follows includes the CSP check, so a style the library wrote that the policy blocks fails here. Wide screens only.
+		name: "dashboard: a card dragged and its corner dragged on the wide grid",
+		path: DASH,
+		run: onDash(editDashboard, async (p) => {
+			if (!isWide(p)) return;
+			const card = p.locator('.grid-stack-item[data-dash-id="savings"]');
+			// Centred in the window, clear of the edit bar that sticks to the top.
+			await card.evaluate((el) => {
+				el.scrollIntoView({ block: "center" });
+			});
+			const box = await card.boundingBox();
+			if (box === null) throw new Error("no Savings card");
+			const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+			await p.mouse.move(from.x, from.y);
+			await p.mouse.down();
+			await p.mouse.move(from.x + box.width + 24, from.y, { steps: 12 });
+			await p.mouse.up();
+			await p
+				.getByText(/^Moved Savings\./)
+				.first()
+				.waitFor({ timeout: 5_000 });
+			const corner = await p
+				.locator('.grid-stack-item[data-dash-id="savings"] .ui-resizable-se')
+				.boundingBox();
+			if (corner === null) throw new Error("no resize handle");
+			const at = { x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 };
+			await p.mouse.move(at.x, at.y);
+			await p.mouse.down();
+			await p.mouse.move(at.x, at.y + 96, { steps: 12 });
+			await p.mouse.up();
+			await p
+				.getByText(/^Savings is now \d+ rows tall\./)
+				.first()
+				.waitFor({ timeout: 5_000 });
+		}),
 	},
 	{
 		name: "dashboard: Show the numbers open (below zero)",
@@ -1772,7 +1835,7 @@ interactions.push(
 		path: VALUES,
 		run: onValues(
 			(p) => p.getByRole("textbox", { name: "Find a setting" }).fill("cushion"),
-			(p) => p.getByText("Showing 1 of 23.", { exact: false }).waitFor({ timeout: 5_000 }),
+			(p) => p.getByText("Showing 1 of 22.", { exact: false }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{

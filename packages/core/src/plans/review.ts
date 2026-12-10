@@ -1,5 +1,5 @@
 /**
- * Checking a plan against what was set aside (MR-204): on track, ahead or behind, by how much, and the plan worked out again to
+ * Checking a plan against what was set aside (MR-224): on track, ahead or behind, by how much, and the plan worked out again to
  * finish. A set-aside is DUE on each of its days from the plan's start up to the day before today (today's is not due until
  * tomorrow, so a payday is never "behind" on the morning it lands). What the plan expects by now is what it had at the start plus
  * one planned amount per due set-aside, never more than the cost. A plan is behind when it holds more than half a planned amount
@@ -55,7 +55,7 @@ export function plannedFinishOn(plan: Plan, planning: PlanningFacts): IsoDate | 
 	return slots.at(ceilDiv(need, plan.planCents) - 1) ?? null;
 }
 
-/** Where a plan stands today (MR-204), with the plan worked out again when it is behind or ahead. */
+/** Where a plan stands today (MR-224), with the plan worked out again when it is behind or ahead. */
 export function reviewPlan(
 	plan: Plan,
 	today: IsoDate,

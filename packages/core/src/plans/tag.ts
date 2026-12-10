@@ -1,5 +1,5 @@
 /**
- * The tag a plan's envelope gets (MR-205): the short word typed after # in a note. A shared plan's tag is its name's letters, as
+ * The tag a plan's envelope gets (MR-225): the short word typed after # in a note. A shared plan's tag is its name's letters, as
  * for any envelope; a PRIVATE plan's tag is made of its id alone, so it never says what the plan is. A taken tag gets a letter
  * added until it is free.
  */

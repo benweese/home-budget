@@ -1,5 +1,5 @@
 /**
- * The ONE way a savings plan is written (MR-205, ADR 0029): {@link applyPlanProposal}. The Savings plans page calls it through
+ * The ONE way a savings plan is written (MR-225, ADR 0029): {@link applyPlanProposal}. The Savings plans page calls it through
  * `POST /api/plans`; Bob and the Discord buttons build a core `PlanProposal` and call the same function, so a plan can only be made,
  * changed, closed, reopened or have money recorded in the ways core's `planProposalCheck` allows. Core decides on the rows read here
  * (ALL the plans: who may see a private one is decided by core), this file persists exactly the writes it returns, in one

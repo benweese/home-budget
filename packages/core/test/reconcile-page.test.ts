@@ -43,6 +43,7 @@ const run = (id: string, startedAt: string, over: Partial<RunFacts> = {}): RunFa
 	added: 0,
 	updated: 0,
 	balanceDiffCents: 0,
+	error: null,
 	...over,
 });
 
@@ -170,6 +171,7 @@ describe("the last run", () => {
 			dryRun: false,
 			modeLabel: "Live run",
 			outcomeText: "It worked.",
+			reasonText: null,
 			tone: "good",
 			icon: "check",
 			counts: [
@@ -200,6 +202,26 @@ describe("the last run", () => {
 		const last = reconcilePage({ ...base, runs: [run("r1", at, { outcome: "error" })] }, now).lastRun;
 		expect(last).toMatchObject({ tone: "bad", icon: "alert", outcomeText: FAILED_PULL_WORDS });
 		expect(FAILED_PULL_WORDS).toBe("The latest bank pull failed.");
+	});
+
+	it("a failed run shows the reason it saved, under the fixed words; a run with none shows no reason", () => {
+		const why = "SimpleFIN answered with an error (HTTP 503).";
+		const view = (over: Partial<RunFacts>) =>
+			reconcilePage({ ...base, runs: [run("r1", at, { outcome: "error", ...over })] }, now);
+		expect(view({ error: why }).lastRun).toMatchObject({
+			outcomeText: FAILED_PULL_WORDS,
+			reasonText: `Why: ${why}`,
+		});
+		expect(view({ error: why }).history.rows[0]).toMatchObject({ reasonText: `Why: ${why}` });
+		expect(view({ error: null }).lastRun?.reasonText).toBeNull();
+		expect(view({ error: "  " }).lastRun?.reasonText).toBeNull();
+		expect(view({ error: null }).history.rows[0]?.reasonText).toBeNull();
+		// A needs-relogin run is a failure too, and its saved sentence is shown.
+		expect(view({ outcome: "needs-relogin", error: why }).lastRun?.reasonText).toBe(`Why: ${why}`);
+		// A run that worked never shows a reason, even if a note was saved with it.
+		const worked = reconcilePage({ ...base, runs: [run("r1", at, { error: "The bank reported: x." })] }, now);
+		expect(worked.lastRun?.reasonText).toBeNull();
+		expect(worked.history.rows[0]?.reasonText).toBeNull();
 	});
 
 	it("a failed dry run is still a failure, not just a warning", () => {
@@ -537,6 +559,7 @@ describe("history and pulls", () => {
 			modeLabel: "Live run",
 			failed: false,
 			outcomeText: "Worked.",
+			reasonText: null,
 			summary: "15 matched, 1 amount differs, 3 not in the record, 2 not at the bank, 4 added, 5 changed.",
 			balanceText: "The bank's balance and the record match.",
 		});

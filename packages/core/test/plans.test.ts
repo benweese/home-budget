@@ -61,7 +61,6 @@ const forecastOf = (
 		recurring,
 		envelopes: [],
 		moves: [],
-		setAside: [],
 	};
 	return { input, forecast: buildForecast(input) };
 };
@@ -97,7 +96,7 @@ const plan = (over: Partial<Plan> = {}): Plan => ({
 	...over,
 });
 
-describe("MR-200: set-aside days", () => {
+describe("MR-220: set-aside days", () => {
 	it("paydays follow the schedule and its holiday shift (Jan 1 pays on Thu Dec 31; a Saturday pays Friday)", () => {
 		const days = paydaysBetween([PAY], d("2026-12-10"), d("2027-02-01"));
 		expect(days).toEqual(["2026-12-18", "2026-12-31", "2027-01-15", "2027-01-29"].map(d));
@@ -146,7 +145,7 @@ describe("MR-200: set-aside days", () => {
 	});
 });
 
-describe("MR-201: the headroom from the forecast", () => {
+describe("MR-221: the headroom from the forecast", () => {
 	it("is the most each payday can take with every day staying at or above the cushion (brute-forced both ways)", () => {
 		for (const opening of [0, 100_000, 200_000, 450_000, 900_000, 5_000_000]) {
 			const { forecast } = forecastOf(opening);
@@ -215,7 +214,6 @@ describe("MR-201: the headroom from the forecast", () => {
 				},
 			],
 			moves: [],
-			setAside: [],
 		});
 		const paydays = base.days.filter((x) => x.flags.payday).map((x) => x.date);
 		expect(headroomOver(held, 50_000, paydays)).toBeLessThan(headroomOver(base, 50_000, paydays));
@@ -330,7 +328,7 @@ describe("commitments and what is free", () => {
 	});
 });
 
-describe("MR-202: planSavings goldens", () => {
+describe("MR-222: planSavings goldens", () => {
 	const run = (over: Partial<Parameters<typeof planSavings>[0]> = {}, headroom = 70_000) =>
 		planSavings({
 			today: TODAY,
@@ -566,7 +564,7 @@ describe("MR-202: planSavings goldens", () => {
 	});
 });
 
-describe("MR-204: reviewPlan", () => {
+describe("MR-224: reviewPlan", () => {
 	const facts = planning(70_000);
 	const TODAY2 = d("2027-01-02"); // Dec 4, Dec 18 and Dec 31 are due; the next is Jan 15.
 	const deposit = (cents: number, id = "x1") => ({

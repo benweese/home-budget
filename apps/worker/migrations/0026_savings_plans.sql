@@ -1,4 +1,4 @@
--- Savings plans (MR-200 to MR-206, ADR 0029): a GOAL is an attribute of an envelope, and what is set aside for it is a row per amount.
+-- Savings plans (MR-220 to MR-226, ADR 0029): a GOAL is an attribute of an envelope, and what is set aside for it is a row per amount.
 -- Additive only, and the envelopes table is NOT rebuilt (a rebuild would drop its guard triggers, 0001 and 0002): seven nullable
 -- columns are added in place. All null = a plain envelope, exactly as before, so nothing changes until a plan is made, and the
 -- columns can be left unread without harm. A goal sits on a custom envelope; a private one on a private budget envelope (a fund

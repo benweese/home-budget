@@ -264,7 +264,7 @@ export function envelopesResponse(
 		// back at a day before it was archived is history, so it shows there.
 		if (isArchived(envelope, compareDates(date, today) < 0 ? date : today)) continue;
 		if (!includeClosed && !isOpenOn(envelope, date)) continue;
-		// Another person's closed private plan holds nothing and is nobody else's to know about (MR-205).
+		// Another person's closed private plan holds nothing and is nobody else's to know about (MR-225).
 		if (isHiddenClosedPlan(privacy, envelope)) continue;
 		const summary = envelopeSummary(
 			envelope,

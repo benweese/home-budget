@@ -65,7 +65,6 @@ export function settingRows(scenario: SettingsScenario = "list"): SettingRowReco
 	const rows = [
 		row("cushion", "40000", parseIsoDate("2025-09-01")),
 		...requiredRows(),
-		row("set_aside", String(settings.setAsideCents)),
 		row("add_sanity_cap", "10000000"),
 		row("family_lender_name", settings.familyLenderName),
 		row("admin_phone", settings.adminPhone),

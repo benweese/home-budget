@@ -1,5 +1,5 @@
 /**
- * Working out a savings plan (MR-200 to MR-203): "I want something that costs this much: how long, and what do I set aside?" The app
+ * Working out a savings plan (MR-220 to MR-223): "I want something that costs this much: how long, and what do I set aside?" The app
  * does all the arithmetic, in whole cents; the words come from here so Bob and the page say the same thing.
  *
  * What is left to save is the cost less what is saved. A set-aside lands on each payday (or each envelope week). Every option is a
@@ -233,7 +233,7 @@ function withBothCounts(option: PlanOption, planning: PlanningFacts, today: IsoD
 }
 
 /**
- * The options for one item (MR-202). Up to three: "By your date" (when a date is given), then Faster, Steady and Gentler, in the
+ * The options for one item (MR-222). Up to three: "By your date" (when a date is given), then Faster, Steady and Gentler, in the
  * order they finish. When nothing fits, the one option is the gentlest the next two years allow, with how much more would have to
  * be free each period. Throws on amounts that are not whole cents.
  */

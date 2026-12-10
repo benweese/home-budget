@@ -559,7 +559,7 @@ export function recurringPage(
 			problems: (problems.get(item.id) ?? []).map((p) => p.text),
 			setAsideText:
 				item.setAside === true
-					? "This is the old mortgage set-aside. The app works the mortgage out from the Escrow in Settings now, so this item's amount changes nothing, and the app ends it by itself."
+					? "This is the old mortgage set-aside. The app works the mortgage out from the Escrow in Settings now, and ends this item by itself."
 					: "",
 			entriesText:
 				item.entriesAhead === 0
@@ -823,7 +823,7 @@ export function recurringSaveCheck(
 		}
 		if (current.setAside === true && fields.amountCents !== current.amountCents) {
 			warnings.push(
-				"This is the old mortgage set-aside. The app works the mortgage out from the Escrow in Settings now, so this amount changes nothing.",
+				"This is the old mortgage set-aside. The app works the mortgage out from the Escrow in Settings now, and ends this item by itself, so a new amount here only counts until then.",
 			);
 		}
 		if (

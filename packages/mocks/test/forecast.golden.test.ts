@@ -58,9 +58,7 @@ describe("the Addams forecast", () => {
 		expect(reserve(lines, "groceries")).toBe(-12_760);
 		expect(reserve(lines, "shopping")).toBe(-5_800);
 		expect(reserve(lines, "eatingout")).toBe(-4_850);
-		expect(day("2026-12-04").endingCents).toBe(
-			544_750 + 310_000 - settings.setAsideCents - 12_760 - 5_800 - 4_850,
-		);
+		expect(day("2026-12-04").endingCents).toBe(544_750 + 310_000 - 72_500 - 12_760 - 5_800 - 4_850);
 		expect(day("2026-12-04").endingCents).toBe(758_840);
 		expect(day("2026-12-04").flags).toMatchObject({ payday: true, mortgagePayday: true });
 		expect(day("2026-12-05").endingCents).toBe(758_840 - 3_500);
@@ -77,12 +75,12 @@ describe("the Addams forecast", () => {
 		expect(day("2026-12-08").changeCents).toBe(0);
 	});
 
-	it("shifts the Jan 1 holiday payday to Dec 31, and the new year's set-aside from Jan 15", () => {
+	it("shifts the Jan 1 holiday payday to Dec 31, and the set-aside on Jan 15", () => {
 		expect(day("2027-01-01").flags.holiday).toBe("New Year's Day");
 		expect(day("2026-12-31").flags).toMatchObject({ payday: true, mortgagePayday: true });
 		expect(day("2026-12-31").changeCents).toBe(310_000 - 72_500 - 9_800);
 		// Jan 15 is also a Friday: the week's envelopes (225 + 90 + 75 = 390) are held on it.
-		expect(day("2027-01-15").changeCents).toBe(310_000 + 145_000 - 75_000 - 39_000);
+		expect(day("2027-01-15").changeCents).toBe(310_000 + 145_000 - 72_500 - 39_000);
 		expect(forecast.mortgage.shifts.get(d("2026-12-31"))).toBe("2027-01-01");
 		// Morticia's 15th paycheck, on the holiday Monday Feb 15, lands Fri Feb 12.
 		expect(day("2027-02-12").lines.some((l) => l.kind === "recurring" && l.paycheck === "paycheck")).toBe(
@@ -93,7 +91,7 @@ describe("the Addams forecast", () => {
 
 	it("ends Mar 2 with every Friday's reserve held (the last is Feb 26) and no stored rows", () => {
 		expect(forecast.last).toBe("2027-03-02");
-		expect(day("2027-03-02").endingCents).toBe(2_016_890);
+		expect(day("2027-03-02").endingCents).toBe(2_026_890);
 		// Mar 2 starts a week whose Friday (Mar 5) is past the 90 days: nothing is held for it yet.
 		expect(reserve(day("2027-03-02").lines, "groceries")).toBeUndefined();
 		expect(reserve(day("2027-02-26").lines, "groceries")).toBe(-22_500);

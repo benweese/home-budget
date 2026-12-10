@@ -1,5 +1,5 @@
 /**
- * The Savings plans page's routes (MR-205, MR-206): its snapshot and its one write, for both people. The snapshot is built per
+ * The Savings plans page's routes (MR-225, MR-226): its snapshot and its one write, for both people. The snapshot is built per
  * viewer (`plans-data.ts`): another person's private plan is not in it, only the amount set aside as a bare number. The write is a
  * core `PlanProposal` and goes through `applyPlanProposal` (`plan-writes.ts`), the same function Bob and the Discord buttons call.
  * A check that doesn't pass is 200 data (`refused`, `gone`) and writes nothing.

@@ -1,5 +1,5 @@
 /**
- * The Savings plans page as words (MR-206): the viewer's plans with where each stands, what is free for a new one, and, for the
+ * The Savings plans page as words (MR-226): the viewer's plans with where each stands, what is free for a new one, and, for the
  * other person's private plans, only the amount set aside (a line called "Private plan"). Pure: the snapshot comes in, the page's
  * rows go out; a person's own plans and the shared ones are the only plans a snapshot holds in full.
  */

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { planSavings, plansPage, parseIsoDate } from "@home-budget/core";
 import { demoToday, planFixtures, plansSnapshotOf, shiftPlan, shiftDay } from "../src/index.ts";
 
-describe("Savings plans on the Addams household (MR-200 to MR-206)", () => {
+describe("Savings plans on the Addams household (MR-220 to MR-226)", () => {
 	it("Morticia sees every plan and where each stands", () => {
 		const page = plansPage(plansSnapshotOf("morticia", planFixtures(), demoToday));
 		expect(page.open.map((r) => [r.name, r.statusWords, r.percentText])).toEqual([
@@ -13,7 +13,7 @@ describe("Savings plans on the Addams household (MR-200 to MR-206)", () => {
 		expect(page.closed.map((r) => [r.name, r.statusWords])).toEqual([["Garden gnome", "Closed"]]);
 		expect(page.hidden).toEqual([]);
 		expect(page.setAsideCents).toBe(442_000);
-		expect([page.freePaycheckCents, page.freeWeekCents]).toEqual([122_289, 62_265]);
+		expect([page.freePaycheckCents, page.freeWeekCents]).toEqual([123_539, 62_890]);
 		const greenhouse = page.open.find((r) => r.name === "Greenhouse for the roses");
 		expect(greenhouse?.nextText).toBe("Next set-aside: $700.00 on Fri, Dec 4.");
 		expect(greenhouse?.reviewWords).toBe(
