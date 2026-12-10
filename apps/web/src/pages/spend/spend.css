@@ -240,6 +240,14 @@
 .spend-envelope--dimmed .hb-money--out {
 	color: var(--hb-color-bad);
 }
+/* Closed for the week (MR-184): the padlock and the words "Closed this week" say so; the muted colour (still >= 4.5:1) says it holds nothing. */
+.spend-envelope--closed .spend-envelope-big {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--hb-space-2);
+	color: var(--hb-color-text-muted);
+}
 .spend-more {
 	margin-top: var(--hb-space-3);
 }

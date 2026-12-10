@@ -353,3 +353,56 @@ describe("saving a merge", () => {
 		expect(ctrl.restOffer.value?.request.merchant).toBe("Cobweb Subscription Box");
 	});
 });
+
+describe("rows that share a name (MR-200)", () => {
+	/** The demo table where "Hemlock & Co." also has a second row, as an old table could (nothing stops a table that was saved before the rule). */
+	const withTwin = (source: DataSource): DataSource =>
+		new Proxy(source, {
+			get(target, key, receiver) {
+				if (key === "aliasesSnapshot") {
+					return async () => {
+						const snapshot = await target.aliasesSnapshot();
+						return {
+							...snapshot,
+							aliases: [
+								...snapshot.aliases,
+								{ id: "twin-1", match: "Hemlock Cafe", merchant: "hemlock & co", notes: "" },
+							],
+						};
+					};
+				}
+				return Reflect.get(target, key, receiver) as unknown;
+			},
+		});
+
+	it("marks both rows as needing fixing and says which rows share the name", async () => {
+		const { ctrl } = await ready(withTwin);
+		const rows = ctrl.page()?.rows.filter((r) => r.sameNameIds.length > 0) ?? [];
+		expect(rows.map((r) => r.match).sort()).toEqual(["Hemlock & Co", "Hemlock Cafe"]);
+		for (const row of rows) {
+			expect(row.problems.join(" ")).toContain("is also called");
+			expect([...row.sameNameIds].sort()).toEqual([idOf(ctrl, "Hemlock & Co"), "twin-1"].sort());
+		}
+	});
+
+	it("Merge them picks those rows and opens the panel on them, with the name they share", async () => {
+		const { ctrl } = await ready(withTwin);
+		const ids = ctrl.page()?.rows.find((r) => r.match === "Hemlock Cafe")?.sameNameIds ?? [];
+		ctrl.mergeSameName(ids);
+		expect(ctrl.picking.value).toBe(true);
+		expect([...ctrl.picked.value].sort()).toEqual([...ids].sort());
+		expect(ctrl.merging.value).toMatchObject({ removeCovered: true });
+		expect(ctrl.merging.value?.merchant).toMatch(/hemlock/i);
+	});
+
+	it("does nothing for one row, for rows that are gone, or while a form is open", async () => {
+		const { ctrl } = await ready(withTwin);
+		ctrl.mergeSameName(["twin-1"]);
+		expect(ctrl.picking.value).toBe(false);
+		ctrl.mergeSameName(["twin-1", "nope"]);
+		expect(ctrl.picking.value).toBe(false);
+		ctrl.openAdd();
+		ctrl.mergeSameName(ctrl.page()?.rows.find((r) => r.match === "Hemlock Cafe")?.sameNameIds ?? []);
+		expect(ctrl.picking.value).toBe(false);
+	});
+});

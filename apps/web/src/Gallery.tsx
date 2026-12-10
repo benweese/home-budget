@@ -34,6 +34,7 @@ import { recurringStates } from "./gallery-recurring.tsx";
 import { envelopeChargesStates } from "./gallery-envelope-charges.tsx";
 import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
+import { weeklyAmountStates } from "./gallery-weekly-amount.tsx";
 import { AccountMenu } from "./components/AccountMenu.tsx";
 import { bobStates } from "./gallery-bob.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
@@ -551,6 +552,25 @@ const LEDGER_EDIT_STATES: readonly (readonly [GalleryEdit, string])[] = [
 	],
 ];
 
+/** The "What is it?" type-ahead and the offer after a rename (MR-201, MR-202). */
+const LEDGER_ALIAS_ADD_STATES: readonly (readonly [GalleryAdd, string])[] = [
+	["type-ahead", "Add a transaction: typing a name, with the browser's list of alias names under the field"],
+];
+
+const LEDGER_ALIAS_EDIT_STATES: readonly (readonly [GalleryEdit, string])[] = [
+	[
+		"rename-add",
+		"Edit transaction: the admin renamed a bank line to an alias that exists (offer to add the bank's name to it)",
+	],
+	["rename-add-ticked", "Edit transaction: the same offer, ticked"],
+	["rename-new", "Edit transaction: renamed to a new name (offer to make one alias)"],
+	[
+		"rename-blocked",
+		"Edit transaction: renamed, but the bank's words are another alias's (the offer says why not)",
+	],
+	["rename-member", "Edit transaction: a member typing a name (the list, and no offer)"],
+];
+
 /** The Reorder lines button and bars (made-up data: nothing is saved). */
 const LEDGER_REORDER_STATES: readonly (readonly [GalleryLedger, "off" | "on" | "failed", string])[] = [
 	["default", "off", "Reorder lines: off (one button above the days)"],
@@ -583,6 +603,7 @@ const LEDGER_NO_ACTIONS: LedgerActions = {
 		setEnvelope: () => {},
 		setStatus: () => {},
 		setPrivate: () => {},
+		setRename: () => {},
 		save: () => {},
 		askRemove: () => {},
 		keepIt: () => {},
@@ -625,6 +646,30 @@ const ENVELOPE_STATES: readonly {
 	{ which: "week", title: "From 60rem: no toggle, the cards always shown", narrow: false, startOpen: false },
 	{ which: "over", title: "Phone, collapsed, an envelope over its week", narrow: true, startOpen: false },
 	{ which: "over", title: "Phone, open, an envelope over its week", narrow: true, startOpen: true },
+	{
+		which: "closed",
+		title: "Phone, open, two weekly envelopes closed for the week",
+		narrow: true,
+		startOpen: true,
+	},
+	{
+		which: "closed",
+		title: "Phone, collapsed, two weekly envelopes closed (the Open total leaves them out)",
+		narrow: true,
+		startOpen: false,
+	},
+	{
+		which: "closed",
+		title: "From 60rem: closed for the week, the cards always shown",
+		narrow: false,
+		startOpen: false,
+	},
+	{
+		which: "closed-over",
+		title: "Phone, open, an envelope over its week and closed for it",
+		narrow: true,
+		startOpen: true,
+	},
 	{
 		which: "no-amount",
 		title: "Phone, open, a weekly envelope with no amount",
@@ -1553,6 +1598,24 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				</section>
 			)}
 
+			{shown("g-weekly-amount") && (
+				<section class="gallery-section" aria-labelledby="g-weekly-amount">
+					<h2 id="g-weekly-amount">Weekly amount states</h2>
+					<p>
+						The weekly envelopes with a Change amount button for the admin (a change waiting for a later week
+						named in words), the same as a table, a Member's view with no buttons, the form (nothing typed, a
+						change waiting, the amount wrong, every field wrong, an amount under what is spent, beside the
+						table), a save on its way, after saving, a refusal, an envelope that changed first and a call that
+						failed.
+					</p>
+					{weeklyAmountStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
 			{shown("g-envelope-charges") && (
 				<section class="gallery-section" aria-labelledby="g-envelope-charges">
 					<h2 id="g-envelope-charges">Envelope charges states</h2>
@@ -1750,6 +1813,40 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 												/>
 											))}
 									</div>
+								</div>
+							</State>
+						);
+					})}
+					{LEDGER_ALIAS_ADD_STATES.map(([which, title]) => {
+						const { view, form, adminName } = galleryLedger("default");
+						return (
+							<State key={which} title={title}>
+								<div class="ledger">
+									<LedgerReady
+										view={view}
+										form={form}
+										adminName={adminName}
+										ui={galleryLedgerUi(galleryAddUi(which))}
+										actions={LEDGER_NO_ACTIONS}
+									/>
+								</div>
+							</State>
+						);
+					})}
+					{LEDGER_ALIAS_EDIT_STATES.map(([which, title]) => {
+						const { view, form, adminName } = galleryLedger("default");
+						const edit = galleryEdit(which);
+						return (
+							<State key={which} title={title}>
+								<div class="ledger">
+									<LedgerReady
+										view={view}
+										form={form}
+										editForm={edit.form}
+										adminName={adminName}
+										ui={galleryLedgerUi(undefined, edit)}
+										actions={LEDGER_NO_ACTIONS}
+									/>
 								</div>
 							</State>
 						);

@@ -18,6 +18,7 @@ import "../../src/pages/tags/tags.css";
 import "../../src/pages/recurring/recurring.css";
 import "../../src/pages/settings/values.css";
 import "../../src/pages/envelopes/envelopes.css";
+import "../../src/pages/envelopes/weekly-amount.css";
 import "../../src/pages/envelope-charges/envelope-charges.css";
 import "../../src/pages/money-movements/money-movements.css";
 import "../../src/pages/bob/bob.css";

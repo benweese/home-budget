@@ -9,7 +9,14 @@
  * The page only asks them, with the table as it is and as it would be after a save.
  */
 
-import { matchLine, matchWords, movementFor, wordsMatch, MOVEMENT_KINDS } from "./matching.ts";
+import {
+	aliasSpellingKeys,
+	matchLine,
+	matchWords,
+	movementFor,
+	wordsMatch,
+	MOVEMENT_KINDS,
+} from "./matching.ts";
 import type { AliasRow, BankLineWords, MatchResult, MovementKind, MovementRow } from "./matching.ts";
 import { canonicalKey, nameProblem } from "./merchants.ts";
 import { signedMoney } from "./format.ts";
@@ -158,10 +165,14 @@ function workingRows(snapshot: MovementsSnapshot): MovementRecord[] {
 	return snapshot.movements.filter((_, i) => !problems.has(i));
 }
 
-/** The aliases whose Match is these words, so a line that fits both is a movement and the alias never gets it. */
+/**
+ * The aliases with one spelling that is these words, so a line that fits both is a movement and the alias never gets it. An
+ * alias's Match may hold several spellings split by "|" (MR-200): the words match when they equal one spelling, never when they
+ * equal all of them run together.
+ */
 function sameWordsAliases(snapshot: MovementsSnapshot, match: string): MovementAliasWords[] {
 	const key = matchKey(match);
-	return key === "" ? [] : snapshot.aliases.filter((a) => matchKey(a.match) === key);
+	return key === "" ? [] : snapshot.aliases.filter((a) => aliasSpellingKeys(a.match).includes(key));
 }
 
 /** How many recent lines each row decides (by id): the row `movementFor` picks for the line's direction. */

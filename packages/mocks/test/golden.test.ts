@@ -12,6 +12,9 @@ import {
 	ledgerReorderCheck,
 	envelopeCharges,
 	partnerHome,
+	partnerCheck,
+	weekChangeCheck,
+	envelopeRow,
 	MINUS,
 	planWords,
 	recurringBasis,
@@ -41,9 +44,14 @@ import {
 	reopenableThrough,
 	type EnvelopeEntry,
 	envelopesPage,
+	canChangeWeeklyAmount,
+	weeklyAmountCheck,
+	weeklyAmountSavedWords,
 	reopenCheck,
 	aliasCatches,
 	aliasFormCheck,
+	aliasRenameOffer,
+	aliasSuggestions,
 	aliasesPage,
 	cardFormCheck,
 	cardLookup,
@@ -205,6 +213,8 @@ import {
 	savingsAccountLines,
 	settings,
 	staleSnapshot,
+	closedWeekSnapshot,
+	overSnapshot,
 	tagVocabulary,
 	tightSnapshot,
 	withDashboardFacts,
@@ -1713,6 +1723,106 @@ describe("Merge aliases (MR-175)", () => {
 	);
 });
 
+describe("One alias per place, type-ahead and the rename offer (MR-200 to MR-202)", () => {
+	const form = (match: string, merchant: string) => ({
+		match,
+		merchant,
+		envelopeId: "",
+		owner: "",
+		cardPayment: false,
+		notes: "",
+	});
+
+	rule(
+		"MR-200",
+		"a second alias with a name the table already has is refused; spellings share one alias",
+		() => {
+			const snapshot = aliasesSnapshot();
+			// "Hemlock & Co." exists: the same name in other letters and with "and" for "&" is the same name.
+			const clash = aliasFormCheck(snapshot, form("Hemlock Cafe", "hemlock and co"));
+			expect(clash).toMatchObject({ ok: false, first: "merchant" });
+			expect(!clash.ok && clash.errors.merchant).toBe(
+				'There\'s already an alias called "Hemlock & Co.": use it, or merge them.',
+			);
+			// Several spellings in one Match are one alias, and read a line by any of them.
+			const spellings = aliasFormCheck(snapshot, form("Hemlock Cafe | HMLK CO", "Hemlock Cafe"));
+			expect(spellings).toMatchObject({ ok: true, request: { match: "Hemlock Cafe | HMLK CO" } });
+			// A spelling another alias already has is a repeated Match.
+			const repeated = aliasFormCheck(snapshot, form("Hemlock Cafe | hemlock & co", "Hemlock Cafe"));
+			expect(repeated.ok).toBe(false);
+			// A table made before the rule loads, and each twin says so and lists the rows to merge.
+			const twins = {
+				...snapshot,
+				aliases: [
+					...snapshot.aliases,
+					{ id: "twin-1", match: "Hemlock Cafe", merchant: "hemlock & co", notes: "" },
+				],
+			};
+			const rows = aliasesPage(twins).rows.filter((r) => r.sameNameIds.length > 0);
+			expect(rows.map((r) => r.match)).toEqual(["Hemlock & Co", "Hemlock Cafe"]);
+			expect(rows.every((r) => r.sameNameIds.join() === "alias-3,twin-1")).toBe(true);
+			expect(rows.every((r) => r.problems.some((p) => p.includes("is also called")))).toBe(true);
+		},
+	);
+
+	rule("MR-201", "typing offers alias names in order; never a private, archived or already-typed one", () => {
+		const names = aliasesSnapshot().aliases.map((a) => ({ name: a.merchant, match: a.match }));
+		expect(aliasSuggestions(names, "grave")).toEqual(["Graveside Fuel", "Graveside Grocer"]);
+		// The admin's Match words reach the name; a Member's names carry no Match.
+		expect(aliasSuggestions(names, "ravens")).toEqual(["The Raven's Roost"]);
+		const member = names.map(({ name }) => ({ name }));
+		expect(aliasSuggestions(names, "atm")).toEqual(["Cash"]);
+		expect(aliasSuggestions(member, "atm")).toEqual([]);
+		expect(aliasSuggestions(names, "Graveside Grocer")).toEqual([]);
+		expect(aliasSuggestions(names, "grave #gifts")).toEqual([]);
+		expect(aliasSuggestions(names, "")).toEqual([]);
+		const hidden = [
+			{ name: "Secret Shop", envelopeId: "private-one" },
+			{ name: "Secret Cafe", archived: true },
+		];
+		expect(aliasSuggestions(hidden, "secret", 8, ["private-one"])).toEqual([]);
+		expect(aliasSuggestions(names, "c", 3)).toHaveLength(3);
+	});
+
+	rule(
+		"MR-202",
+		"renaming a bank line offers one alias: another match for the named one, or a new one",
+		() => {
+			const snapshot = aliasesSnapshot();
+			// The bank's words as a note keeps them: no alias reads "RVN RST 12", so a rename can offer to learn them.
+			const toExisting = aliasRenameOffer(snapshot, { from: "RVN RST 12", to: "hemlock & co" });
+			expect(toExisting).toMatchObject({
+				kind: "add-spelling",
+				label: "Also add the bank's name as another match for Hemlock & Co.",
+				request: { id: "alias-3", match: "Hemlock & Co | RVN RST 12", merchant: "Hemlock & Co." },
+			});
+			const toNew = aliasRenameOffer(snapshot, { from: "RVN RST 12", to: "Raven Roost Cafe" });
+			expect(toNew).toMatchObject({
+				kind: "new-alias",
+				label: 'Make "Raven Roost Cafe" an alias',
+				request: { match: "RVN RST 12", merchant: "Raven Roost Cafe", cardPayment: false },
+			});
+			// A note an alias already reads is that alias's own name, not the bank's words: adding it elsewhere would take its lines.
+			expect(aliasRenameOffer(snapshot, { from: "The Raven's Roost", to: "hemlock & co" })).toMatchObject({
+				kind: "blocked",
+			});
+			expect(aliasRenameOffer(snapshot, { from: "The Raven's Roost", to: "Raven Roost Cafe" })).toMatchObject(
+				{
+					kind: "blocked",
+				},
+			);
+			// Nothing when the name didn't change (tags and letters aside), or when the bank's words are no use as a Match.
+			expect(aliasRenameOffer(snapshot, { from: "The Raven's Roost", to: "the ravens roost #fun" })).toEqual({
+				kind: "none",
+			});
+			expect(aliasRenameOffer(snapshot, { from: "Card", to: "Raven Roost Cafe" })).toEqual({ kind: "none" });
+			// Another alias already has the bank's words: blocked, in the Aliases page's own words.
+			const blocked = aliasRenameOffer(snapshot, { from: "Graveside", to: "Raven Roost Cafe" });
+			expect(blocked).toMatchObject({ kind: "blocked" });
+		},
+	);
+});
+
 describe("the Money movements page (MR-122)", () => {
 	rule("MR-122", "the Addams table lists, checks, catches and tries lines as the rule says", () => {
 		const snapshot = movementsSnapshot();
@@ -2989,6 +3099,183 @@ describe("the Envelopes page (MR-130 to MR-133)", () => {
 		);
 		expect(used.open.at(0)?.status).toBe("Used up. It closes by itself.");
 	});
+});
+
+describe("A weekly envelope closed for the week (MR-184, MR-185)", () => {
+	const snapshot = partnerSnapshot("morticia");
+	const closed = closedWeekSnapshot(snapshot);
+	const cardOf = (home: ReturnType<typeof partnerHome>, id: string) =>
+		[...home.envelopes.cards, ...home.envelopes.more].find((c) => c.id === id);
+
+	rule(
+		"MR-184",
+		"closed for the week, Shopping holds nothing back and its card says so; what was spent still shows; next week it is open again",
+		() => {
+			const before = partnerHome(snapshot, demoNow);
+			const after = partnerHome(closed, demoNow);
+			// Thu Dec 3: Shopping holds $70.00 after a $20.00 move and has $58.00 left; $12.00 is spent.
+			expect(cardOf(before, "shopping")).toMatchObject({
+				status: "left",
+				big: "$58.00 left",
+				small: "of $70.00",
+			});
+			expect(cardOf(after, "shopping")).toMatchObject({
+				status: "closed",
+				closed: true,
+				big: "Closed this week",
+				small: "$12.00 spent",
+			});
+			expect(cardOf(after, "shopping")).not.toHaveProperty("leftCents");
+			// The other two cards are as they were, and the Open total drops by the $58.00 no longer held back.
+			expect(cardOf(after, "groceries")).toEqual(cardOf(before, "groceries"));
+			expect([before.envelopes.openText, after.envelopes.openText]).toEqual(["$505.10", "$447.10"]);
+			// The Ledger's cards and Open total read the same envelopes: Shopping's $15.90 there is no longer held back.
+			const ledgerOpen = ledgerSnapshot("gomez");
+			const ledgerClosed = {
+				...ledgerOpen,
+				ledger: { ...ledgerOpen.ledger, envelopes: closedWeekSnapshot(snapshot).ledger.envelopes },
+			};
+			expect(ledgerView(ledgerOpen, demoNow).envelopes.open.text).toBe("Open $582.50");
+			expect(ledgerView(ledgerClosed, demoNow).envelopes.open.text).toBe("Open $566.60");
+			expect(ledgerView(ledgerClosed, demoNow).envelopes.cards.map((c) => c.big)).toEqual([
+				"$137.60 left",
+				"Closed this week",
+				"$29.00 left",
+			]);
+			// The forecast: the week's Friday no longer holds $58.00, so Dec 4 ends $58.00 higher and today is the same.
+			const forecast = (s: typeof snapshot) => buildForecast({ ...s.ledger, today: demoToday });
+			expect(forecast(closed).days.at(0)?.endingCents).toBe(forecast(snapshot).days.at(0)?.endingCents);
+			expect(forecast(closed).days.at(1)?.endingCents).toBe(
+				(forecast(snapshot).days.at(1)?.endingCents ?? 0) + 5_800,
+			);
+			// Money can't be moved into or out of a closed envelope, and the spend check takes its purchase through cash flow.
+			expect(after.moveForm.options.map((o) => o.value)).toEqual(["groceries", "eatingout"]);
+			const answer = partnerCheck(
+				closed,
+				{ amountCents: 2_000, note: "shoes", date: "2026-12-03", envelopeId: "shopping" },
+				demoNow,
+			);
+			expect(answer.ok && answer.envelope).toMatchObject({ status: "closed", when: "this" });
+			expect(answer.ok && answer.reason).toContain(
+				"Shopping is closed this week, so the budget covers all of it.",
+			);
+			// Over stays visible: a closed week that went past its amount still reads over.
+			const over = closedWeekSnapshot(overSnapshot(snapshot), ["groceries"]);
+			expect(cardOf(partnerHome(over, demoNow), "groceries")).toMatchObject({
+				status: "over",
+				closed: true,
+				big: "−$12.40 left",
+				small: "of $225.00, closed this week",
+			});
+			// Next week it is open again: the next week's reserve is the full amount, and nothing is left to undo.
+			const nextWeek = new Date("2026-12-08T15:00:00Z");
+			const later = partnerHome(closed, nextWeek);
+			expect(cardOf(later, "shopping")).toMatchObject({
+				status: "left",
+				big: "$90.00 left",
+				small: "of $90.00",
+			});
+			expect(cardOf(later, "shopping")).not.toHaveProperty("closed");
+		},
+	);
+
+	rule(
+		"MR-185",
+		"the admin closes a weekly envelope for this week and reopens it any day of the week; a member only sees it; nothing else can be closed this way",
+		() => {
+			const page = envelopesPage(envelopesSnapshot("gomez"), "admin");
+			expect(page.weekly.map((r) => [r.title, r.weekAction])).toEqual([
+				["Groceries", "close"],
+				["Shopping", "close"],
+				["Eating out", "close"],
+			]);
+			const record = envelopesSnapshot("gomez").envelopes.find((e) => e.id === "shopping");
+			if (record === undefined) throw new Error("no shopping");
+			const closedRecord = { ...record, closedThisWeek: true as const };
+			const row = envelopeRow(closedRecord, demoToday, "admin");
+			expect(row).toMatchObject({ weekAction: "reopen", chips: ["Weekly", "Closed this week"] });
+			expect(row.status).toBe(
+				"Closed this week. Nothing is held back for it; it opens again on Dec 8, 2026.",
+			);
+			expect(envelopeRow(closedRecord, demoToday, "member")).not.toHaveProperty("weekAction");
+			expect(weekChangeCheck(record, "close", "admin")).toEqual({ ok: true });
+			expect(weekChangeCheck(closedRecord, "reopen", "admin")).toEqual({ ok: true });
+			expect(weekChangeCheck(record, "close", "member")).toMatchObject({ ok: false });
+			expect(weekChangeCheck(closedRecord, "close", "admin")).toMatchObject({ ok: false });
+			expect(weekChangeCheck(record, "reopen", "admin")).toMatchObject({ ok: false });
+			const fund = envelopesSnapshot("gomez").envelopes.find((e) => e.id === "fester");
+			expect(fund === undefined ? undefined : weekChangeCheck(fund, "close", "admin")).toMatchObject({
+				ok: false,
+			});
+		},
+	);
+});
+
+describe("A weekly envelope's amount (MR-183)", () => {
+	rule(
+		"MR-183",
+		"the admin changes Groceries from this week or next; earlier weeks keep their amount; the same amount, or a member, is refused",
+		() => {
+			const snapshot = envelopesSnapshot("gomez");
+			const groceries = snapshot.envelopes.find((e) => e.id === "groceries");
+			if (groceries === undefined) throw new Error("no groceries envelope");
+			// Thu Dec 3: Groceries holds $225.00 a week, $117.40 spent, $127.60 left.
+			expect(groceries).toMatchObject({ amountCents: 22_500, spentCents: 11_740, leftCents: 12_760 });
+			const check = (amountText: string, start: string) =>
+				weeklyAmountCheck({ today: snapshot.today, current: groceries }, { amountText, start });
+			expect(check("250", "this-week")).toEqual({
+				ok: true,
+				request: { cents: 25_000, start: "this-week" },
+				from: "2026-12-01",
+				warnings: [],
+			});
+			expect(check("250", "next-week")).toMatchObject({ ok: true, from: "2026-12-08" });
+			// The amount is the envelope's own row: with the new row in, this week holds $250.00 ($152.60 left) and the week
+			// before still holds $225.00.
+			const base = envelope("groceries");
+			const changed: Envelope = {
+				...base,
+				cadence: {
+					kind: "weekly",
+					amounts: [
+						...(base.cadence.kind === "weekly" ? base.cadence.amounts : []),
+						{ from: d("2026-12-01"), cents: 25_000 },
+					],
+				},
+			};
+			const swapped = envelopes.map((e) => (e.id === "groceries" ? changed : e));
+			const week = (date: string) => envelopeSummary(changed, d(date), demoToday, entries, moves, swapped);
+			const before = envelopeSummary(
+				envelope("groceries"),
+				d("2026-12-03"),
+				demoToday,
+				entries,
+				moves,
+				envelopes,
+			);
+			expect(before).toMatchObject({ budget: 22_500, left: 12_760 });
+			expect(week("2026-12-03")).toMatchObject({ budget: 25_000, left: 15_260 });
+			expect(week("2026-11-26")?.budget).toBe(22_500);
+			// Refused: what the week already holds; and an amount that isn't dollars and cents.
+			expect(check("225", "this-week")).toMatchObject({ ok: false, first: "amount" });
+			expect(check("", "this-week")).toMatchObject({ ok: false, first: "amount" });
+			// $0.00 is good (nothing held back); under what is spent is a heads-up, not a refusal.
+			expect(check("0", "next-week")).toMatchObject({ ok: true, warnings: [] });
+			expect(check("50", "this-week")).toMatchObject({
+				ok: true,
+				warnings: [
+					"$117.40 is already spent this week, which is more than this amount. It will show as over.",
+				],
+			});
+			expect(weeklyAmountSavedWords("Groceries", 25_000, d("2026-12-01"), snapshot.today)).toBe(
+				"Groceries is now $250.00 a week, from Dec 1, 2026.",
+			);
+			// Only the admin: a member's page has no Change amount.
+			const member = envelopesSnapshot("morticia").envelopes.find((e) => e.id === "groceries");
+			expect(member === undefined ? undefined : canChangeWeeklyAmount(member, "member")).toBe(false);
+			expect(canChangeWeeklyAmount(groceries, "admin")).toBe(true);
+		},
+	);
 });
 
 describe("Fund envelopes and archiving (MR-135, MR-136)", () => {

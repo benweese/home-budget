@@ -19,6 +19,7 @@ import {
 	addChargeResultSchema,
 	aliasApplyPreviewResultSchema,
 	aliasMergePreviewResultSchema,
+	aliasNamesSchema,
 	aliasMergeResultSchema,
 	aliasRemoveResultSchema,
 	aliasSaveResultSchema,
@@ -38,6 +39,7 @@ import {
 	fundCorrectionResultSchema,
 	fundCorrectionUndoResultSchema,
 	fundMoneyResultSchema,
+	weeklyAmountResultSchema,
 	dashboardLayoutResultSchema,
 	dashboardSnapshotSchema,
 	movementRemoveResultSchema,
@@ -78,6 +80,7 @@ import type {
 	AccountChangeBody,
 	AccountResult,
 	AliasApplyPreviewBody,
+	AliasNames,
 	AliasApplyPreviewResult,
 	AliasMergeBody,
 	AliasMergePreviewBody,
@@ -94,6 +97,7 @@ import type {
 	CardSaveResult,
 	DefinedTagsList,
 	EnvelopeChangeBody,
+	WeekChangeBody,
 	EnvelopeChangeResult,
 	EnvelopeSaveBody,
 	EnvelopeSaveResult,
@@ -103,6 +107,8 @@ import type {
 	FundCorrectionUndoResult,
 	FundMoneyBody,
 	FundMoneyResult,
+	WeeklyAmountBody,
+	WeeklyAmountResult,
 	MovementRemoveResult,
 	MovementSaveBody,
 	MovementSaveResult,
@@ -746,6 +752,9 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 			),
 
 		// The Aliases routes go through the same request function as the typed client, by path (the id is URL-encoded by hand).
+		aliasNames: (): Promise<AliasNames> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/aliases/names`), aliasNamesSchema)),
+
 		aliasesSnapshot: (): Promise<AliasesSnapshot> =>
 			call(async () => parsed(await sendWithLogin(`${base}/api/aliases/snapshot`), aliasesSnapshotSchema)),
 
@@ -982,6 +991,30 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				),
 			),
 
+		closeEnvelopeWeek: (id: string, body: WeekChangeBody): Promise<EnvelopeChangeResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelopes/${encodeURIComponent(id)}/close-week`, {
+						requestId: body.requestId,
+						version: body.version,
+						weekStart: body.weekStart,
+					}),
+					envelopeChangeResultSchema,
+				),
+			),
+
+		reopenEnvelopeWeek: (id: string, body: WeekChangeBody): Promise<EnvelopeChangeResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelopes/${encodeURIComponent(id)}/reopen-week`, {
+						requestId: body.requestId,
+						version: body.version,
+						weekStart: body.weekStart,
+					}),
+					envelopeChangeResultSchema,
+				),
+			),
+
 		fundMoney: (id: string, body: FundMoneyBody): Promise<FundMoneyResult> =>
 			call(async () =>
 				parsed(
@@ -993,6 +1026,17 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						note: body.note,
 					}),
 					fundMoneyResultSchema,
+				),
+			),
+		saveWeeklyAmount: (id: string, body: WeeklyAmountBody): Promise<WeeklyAmountResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(
+						`${base}/api/envelopes/${encodeURIComponent(id)}/weekly-amounts`,
+						{ requestId: body.requestId, version: body.version, cents: body.cents, start: body.start },
+						"PUT",
+					),
+					weeklyAmountResultSchema,
 				),
 			),
 		fundCorrection: (id: string, body: FundCorrectionBody): Promise<FundCorrectionResult> =>

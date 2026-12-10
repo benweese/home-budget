@@ -198,6 +198,8 @@ export interface EnvelopeView {
 	readonly over: boolean;
 	/** What the forecast holds back for the period, computed. */
 	readonly reserveCents: number;
+	/** Set only when a weekly envelope is closed for the period that holds today (MR-184): `reserveCents` is then 0. */
+	readonly closedThisWeek?: true;
 }
 
 export interface MoveView {
@@ -245,6 +247,9 @@ function envelopeView(
 		leftCents: summary.left ?? null,
 		over: summary.over,
 		reserveCents: envelopeReserve(envelope, summary, today),
+		...(summary.closed === true && summary.period.start <= today && today <= summary.period.end
+			? { closedThisWeek: true as const }
+			: {}),
 	};
 }
 

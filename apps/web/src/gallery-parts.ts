@@ -36,6 +36,7 @@ export const GALLERY_PARTS = {
 	tags: { title: "Tags", sections: ["g-tags"] },
 	recurring: { title: "Recurring items", sections: ["g-recurring"] },
 	envelopes: { title: "Envelopes", sections: ["g-envelopes-page", "g-envelope-charges"] },
+	weekly: { title: "Envelopes: weekly amounts", sections: ["g-weekly-amount"] },
 	movements: { title: "Money movements", sections: ["g-movements"] },
 	bob: { title: "Ask Bob", sections: ["g-bob"] },
 } as const satisfies Record<string, { title: string; sections: readonly string[] }>;

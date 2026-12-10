@@ -9,8 +9,10 @@
  */
 
 import {
+	addDays,
 	dashboardHome,
 	dateInZone,
+	envelopeWeek,
 	ledgerView,
 	partnerCheck,
 	parseIsoDate,
@@ -25,6 +27,7 @@ import {
 	partnerSnapshotSchema,
 	pullNowResultSchema,
 	reconcileSnapshotSchema,
+	WEEK_ROLLED_WORDS,
 } from "@home-budget/core/wire";
 import { describe, expect, it } from "vitest";
 import { DataSourceError, type DataSource, type EditTransactionRequest } from "../../src/data/data-source.ts";
@@ -1103,6 +1106,232 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				expect(made.kind).toBe("saved");
 				const id = made.kind === "saved" ? made.id : "";
 				expect((await admin.envelopesEditorSnapshot()).envelopes.some((e) => e.id === id)).toBe(true);
+			});
+		});
+
+		describe("a weekly envelope closed for the week (MR-184, MR-185)", () => {
+			const FORBIDDEN = "Only an Admin can close a weekly envelope for the week, or reopen it.";
+			const thisWeek = async (source: DataSource) =>
+				envelopeWeek((await source.envelopesEditorSnapshot()).today).start;
+			const weekly = async (source: DataSource) => {
+				const found = (await source.envelopesEditorSnapshot()).envelopes.find((e) => e.id === "eatingout");
+				if (found === undefined) throw new Error("no Eating out envelope");
+				return found;
+			};
+
+			it("a Member can't close or reopen a week: a 403 with the Admin-only words, and nothing changes", async () => {
+				const member = await world.open("morticia");
+				const admin = await world.open("gomez");
+				const before = await admin.envelopesEditorSnapshot();
+				const weekStart = await thisWeek(admin);
+				for (const attempt of [
+					() => member.closeEnvelopeWeek("eatingout", { requestId: requestId(), version: 0, weekStart }),
+					() => member.reopenEnvelopeWeek("eatingout", { requestId: requestId(), version: 0, weekStart }),
+				]) {
+					const error: unknown = await attempt().then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+					expect(error).toBeInstanceOf(DataSourceError);
+					expect(error instanceof DataSourceError && error.status).toBe(403);
+					expect(error instanceof DataSourceError && error.message).toBe(FORBIDDEN);
+				}
+				expect(await admin.envelopesEditorSnapshot()).toEqual(before);
+			});
+
+			it("the Admin closes Eating out for the week, reads it closed, and reopens it", async () => {
+				const admin = await world.open("gomez");
+				const weekStart = await thisWeek(admin);
+				const before = await weekly(admin);
+				expect(before.closedThisWeek).toBeUndefined();
+				expect(
+					await admin.closeEnvelopeWeek("eatingout", {
+						requestId: requestId(),
+						version: before.version,
+						weekStart,
+					}),
+				).toEqual({ kind: "closed" });
+				const closed = await weekly(admin);
+				expect(closed).toMatchObject({ closedThisWeek: true, version: before.version + 1 });
+				// Closing a week that is closed is answered in words, not an error.
+				expect(
+					await admin.closeEnvelopeWeek("eatingout", {
+						requestId: requestId(),
+						version: closed.version,
+						weekStart,
+					}),
+				).toMatchObject({ kind: "blocked", message: expect.stringContaining("already closed") as unknown });
+				expect(
+					await admin.reopenEnvelopeWeek("eatingout", {
+						requestId: requestId(),
+						version: closed.version,
+						weekStart,
+					}),
+				).toEqual({ kind: "reopened" });
+				expect((await weekly(admin)).closedThisWeek).toBeUndefined();
+			});
+
+			it("a repeat of the same press answers the same; a stale page and a custom envelope are told in words", async () => {
+				const admin = await world.open("gomez");
+				const weekStart = await thisWeek(admin);
+				const version = (await weekly(admin)).version;
+				const press = { requestId: requestId(), version, weekStart };
+				expect(await admin.closeEnvelopeWeek("eatingout", press)).toEqual({ kind: "closed" });
+				expect(await admin.closeEnvelopeWeek("eatingout", press)).toEqual({ kind: "closed" });
+				expect(
+					await admin.reopenEnvelopeWeek("eatingout", { requestId: requestId(), version, weekStart }),
+				).toMatchObject({ kind: "stale" });
+				expect(
+					await admin.reopenEnvelopeWeek("eatingout", {
+						requestId: requestId(),
+						version: version + 1,
+						weekStart,
+					}),
+				).toEqual({ kind: "reopened" });
+				expect(
+					await admin.closeEnvelopeWeek("fester", { requestId: requestId(), version: 0, weekStart }),
+				).toMatchObject({ kind: "blocked" });
+			});
+		});
+
+		describe("a week press from a page that is a week old (MR-184)", () => {
+			it("is told the week changed and writes nothing, whichever button it pressed", async () => {
+				const admin = await world.open("gomez");
+				const before = await admin.envelopesEditorSnapshot();
+				const found = before.envelopes.find((e) => e.id === "groceries");
+				if (found === undefined) throw new Error("no Groceries envelope");
+				const old = addDays(envelopeWeek(before.today).start, -7);
+				for (const action of ["closeEnvelopeWeek", "reopenEnvelopeWeek"] as const) {
+					const answer = await admin[action]("groceries", {
+						requestId: requestId(),
+						version: found.version,
+						weekStart: old,
+					});
+					expect(answer).toEqual({ kind: "stale", message: WEEK_ROLLED_WORDS });
+				}
+				expect(await admin.envelopesEditorSnapshot()).toEqual(before);
+			});
+		});
+
+		describe("a weekly envelope's Change amount (MR-183): only the Admin", () => {
+			const FORBIDDEN = "Only an Admin can see or change weekly envelope amounts.";
+			const weekly = async (source: DataSource, id: string) => {
+				const found = (await source.envelopesEditorSnapshot()).envelopes.find((e) => e.id === id);
+				if (found === undefined) throw new Error(`no envelope ${id}`);
+				return found;
+			};
+
+			it("a Member is refused with a 403 and the Admin-only words, and nothing changes", async () => {
+				const member = await world.open("morticia");
+				const admin = await world.open("gomez");
+				const before = await admin.envelopesEditorSnapshot();
+				const error: unknown = await member
+					.saveWeeklyAmount("groceries", {
+						requestId: requestId(),
+						version: 0,
+						cents: 30_000,
+						start: "this-week",
+					})
+					.then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+				expect(error).toBeInstanceOf(DataSourceError);
+				expect(error instanceof DataSourceError && error.status).toBe(403);
+				expect(error instanceof DataSourceError && error.message).toBe(FORBIDDEN);
+				expect(await admin.envelopesEditorSnapshot()).toEqual(before);
+			});
+
+			it("the Admin changes this week's amount: the row follows, the history moves on, and a repeat writes once", async () => {
+				const admin = await world.open("gomez");
+				const before = await weekly(admin, "shopping");
+				const body = {
+					requestId: requestId(),
+					version: before.version,
+					cents: (before.amountCents ?? 0) + 5_000,
+					start: "this-week" as const,
+				};
+				const first = await admin.saveWeeklyAmount("shopping", body);
+				expect(first.kind).toBe("saved");
+				expect(await admin.saveWeeklyAmount("shopping", body)).toEqual(first);
+				const after = await weekly(admin, "shopping");
+				expect(after.amountCents).toBe(body.cents);
+				expect(after.leftCents).toBe((before.leftCents ?? 0) + 5_000);
+				expect(after.version).toBe(before.version + 1);
+				// The same id for another change is a 409.
+				const error: unknown = await admin
+					.saveWeeklyAmount("shopping", { ...body, cents: body.cents + 1 })
+					.then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+				expect(error instanceof DataSourceError && error.status).toBe(409);
+			});
+
+			it("a change for next week waits: the row says so and this week's amount stays", async () => {
+				const admin = await world.open("gomez");
+				const before = await weekly(admin, "eatingout");
+				const result = await admin.saveWeeklyAmount("eatingout", {
+					requestId: requestId(),
+					version: before.version,
+					cents: 1_000,
+					start: "next-week",
+				});
+				expect(result.kind).toBe("saved");
+				const after = await weekly(admin, "eatingout");
+				expect(after.amountCents).toBe(before.amountCents);
+				expect(after.later).toMatchObject({ cents: 1_000 });
+			});
+
+			it("answers refused, stale, gone and blocked as answers, and writes nothing", async () => {
+				const admin = await world.open("gomez");
+				const groceries = await weekly(admin, "groceries");
+				const send = (id: string, over: Partial<{ version: number; cents: number }>) =>
+					admin.saveWeeklyAmount(id, {
+						requestId: requestId(),
+						version: groceries.version,
+						cents: (groceries.amountCents ?? 0) + 100,
+						start: "this-week",
+						...over,
+					});
+				expect(await send("groceries", { cents: groceries.amountCents ?? 0 })).toMatchObject({
+					kind: "refused",
+					first: "amount",
+				});
+				expect(await send("groceries", { version: groceries.version + 5 })).toMatchObject({ kind: "stale" });
+				expect(await send("nothing", {})).toMatchObject({ kind: "gone" });
+				expect(await send("fester", {})).toMatchObject({ kind: "blocked" });
+				expect(await weekly(admin, "groceries")).toEqual(groceries);
+			});
+
+			it("refuses a next-week amount equal to the change already waiting for next week, and writes nothing", async () => {
+				const admin = await world.open("gomez");
+				const before = await weekly(admin, "shopping");
+				const waiting = (before.amountCents ?? 0) + 777;
+				const send = (cents: number, version: number) =>
+					admin.saveWeeklyAmount("shopping", { requestId: requestId(), version, cents, start: "next-week" });
+				expect((await send(waiting, before.version)).kind).toBe("saved");
+				const queued = await weekly(admin, "shopping");
+				expect(queued.later).toMatchObject({ cents: waiting });
+				expect(await send(waiting, queued.version)).toMatchObject({
+					kind: "refused",
+					first: "amount",
+					errors: { amount: "That is already the amount for next week. Enter a different amount." },
+				});
+				expect(await weekly(admin, "shopping")).toEqual(queued);
+			});
+
+			it("blocks a change to an archived envelope (Halloween closed weeks ago) and writes nothing", async () => {
+				const admin = await world.open("gomez");
+				const snapshot = await admin.envelopesEditorSnapshot();
+				const result = await admin.saveWeeklyAmount("halloween", {
+					requestId: requestId(),
+					version: 0,
+					cents: 1_000,
+					start: "this-week",
+				});
+				expect(result.kind).toBe("blocked");
+				expect(await admin.envelopesEditorSnapshot()).toEqual(snapshot);
 			});
 		});
 
