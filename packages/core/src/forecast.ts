@@ -85,7 +85,7 @@ export interface ForecastRecurring {
 export interface DatedAmount {
 	readonly from: IsoDate;
 	readonly cents: number;
-	/** The setting was turned off from this day: nothing is in force (the item keeps its own amount). `cents` is 0 and not read. */
+	/** The setting was turned off from this day: nothing is in force. `cents` is 0 and not read. Only the Worker's optional-setting readers made one; no setting does now. */
 	readonly off?: true;
 }
 

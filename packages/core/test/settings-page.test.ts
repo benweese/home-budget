@@ -147,6 +147,14 @@ describe("the snapshot", () => {
 		expect(snapshot.other).toEqual(["legacy_thing"]);
 		expect(JSON.stringify(snapshot)).not.toContain("simplefin_access");
 		expect(snapshot.settings.find((r) => r.key === "set_aside")).toBeUndefined();
+		// A leftover row of a retired key stays in the table but is not listed as "also in the table".
+		const left = snap([
+			...BASE,
+			raw("set_aside", "2026-01-01", "72500"),
+			raw("mortgage_monthly", "2026-01-01", "1"),
+		]);
+		expect(left.other).toEqual(["legacy_thing"]);
+		expect(left.settings.some((r) => r.key === "set_aside")).toBe(false);
 	});
 
 	it("drops a sealed row even when it is passed in", () => {

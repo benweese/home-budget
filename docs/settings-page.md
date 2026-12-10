@@ -37,7 +37,7 @@ history and is never touched.
    beside it (the first is open, the one open is marked and `aria-current`); there is no Back, and choosing another section closes
    a form open in the first. Nothing is saved between visits: it starts on the list.
 3. **Find a setting.** One labelled field above the list of sections (a phone's section page has none: Back returns to it). It looks
-   at the name, what the setting does, its value now and what the app does while it has none, and says "Showing n of 23". Sections
+   at the name, what the setting does, its value now and what the app does while it has none, and says "Showing n of 22". Sections
    with nothing to show leave the list and a section's sum-up names only what matched. It never hides a required setting with no
    value or the row a form is open on. Nothing matching shows "No setting matches that" with a Clear button (focus goes back to the
    field).

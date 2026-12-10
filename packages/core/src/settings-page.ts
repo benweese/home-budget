@@ -451,6 +451,9 @@ export function settingRecordOf(
 	return { key, version: settingVersion(ordered), rows: ordered };
 }
 
+/** Keys the app no longer reads: their rows stay in the table (history) but are not listed as "also in the table". */
+const RETIRED_SETTING_KEYS: readonly string[] = ["set_aside", "mortgage_monthly"];
+
 /**
  * The page's data from the stored rows. A key in the table that isn't in the catalog is only named (in `other`); a sealed
  * key is dropped without a trace, whatever the caller passed.
@@ -478,7 +481,11 @@ export function settingsSnapshotOf(input: {
 				rows.filter((r) => r.key === s.key),
 			),
 		),
-		other: [...new Set(rows.map((r) => r.key).filter((key) => !known.has(key)))].sort(),
+		other: [
+			...new Set(
+				rows.map((r) => r.key).filter((key) => !known.has(key) && !RETIRED_SETTING_KEYS.includes(key)),
+			),
+		].sort(),
 	};
 }
 
@@ -664,7 +671,7 @@ export interface SettingsPageView {
 	readonly featured: readonly SettingRowView[];
 	/** The other keys, by group (a group with none left is not listed: the featured keys are above, once). */
 	readonly groups: readonly SettingGroupView[];
-	/** "23 settings. 1 is waiting for a day." */
+	/** "22 settings. 1 is waiting for a day." */
 	readonly countText: string;
 	readonly todayText: string;
 	/** Today, and the last day a change may start: the day picker's limits. */

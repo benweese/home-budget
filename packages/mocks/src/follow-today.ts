@@ -8,7 +8,7 @@
  * week, stay where they are, and core works them out for the new day by itself:
  *
  *  - monthly and yearly rules (their day of the month, and the month they count from),
- *  - a setting that takes effect from a day (the set-aside change on 1 January, escrow, what is owed),
+ *  - a setting that takes effect from a day (escrow, what is owed),
  *  - a weekly envelope amount's first day (always in the past, and always a Tuesday).
  *
  * A weekly rule's entry is not just moved: its day is asked from the rule again (`scheduledDates`), so an occurrence

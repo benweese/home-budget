@@ -147,11 +147,18 @@ describe("householdSettings, read from the seeded database", () => {
 		});
 	});
 
-	test("every optional reader reads a blank as none: no cap, no Text link, no problem, no aliases, no set-aside", async () => {
+	test("every optional reader reads a blank as none: no cap, no Text link, no problem, no aliases, and a leftover set_aside row is ignored", async () => {
 		const all = await db.select().from(t.settings);
 		const blank = (key: string): SettingRow => row(key, "2026-12-03", "");
 		const off = householdSettings(
-			[...all, blank("add_sanity_cap"), blank("admin_phone"), blank("tag_aliases"), blank("set_aside")],
+			[
+				...all,
+				blank("add_sanity_cap"),
+				blank("admin_phone"),
+				blank("tag_aliases"),
+				blank("set_aside"),
+				row("set_aside", "2026-01-01", "72500"),
+			],
 			demoToday,
 		);
 		expect(off).not.toHaveProperty("sanityCapCents");
