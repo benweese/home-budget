@@ -297,7 +297,7 @@ developer.apple.com, the Android page from its HTML, MDN through the MDN documen
 - **Words for state**: Ended, Needs fixing, Heads up, Locked, always with an icon; nothing is colour-only.
 - **Two-step Remove with focus on the safe answer**, and Undo for entries (F31).
 - **Disabled-with-reason**: a button that can't act stays focusable and says why beside it.
-- **Wide screens are for the admin**: Reconcile says "desktop only" in words instead of a broken layout.
+- **Reconcile fits a phone** (it said "desktop only" at first; the admin needs it on an iPhone to report a failed pull).
 
 ## What this means for Budget Bob
 

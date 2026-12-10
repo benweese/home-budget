@@ -132,7 +132,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 		root.querySelector(`section[aria-labelledby='${heading}']`)?.querySelectorAll(".gallery-state").length;
 	expect(count("g-recent")).toBe(7);
 	expect(count("g-move")).toBe(8);
-	expect(count("g-reconcile")).toBe(17);
+	expect(count("g-reconcile")).toBe(18);
 	expect(count("g-settings")).toBe(15);
 	expect(count("g-account")).toBe(28);
 	expect(count("g-aliases")).toBe(57);

@@ -1,4 +1,4 @@
-/* The Reconcile page (admin, desktop). One column in reading order; from 64rem the history sits beside the last run and
+/* The Reconcile page (admin; phone, tablet and desktop). One column in reading order; from 64rem the history sits beside the last run and
    the list of what needs the admin, still after them in the reading order. Colours, sizes and spacing come from the tokens. */
 
 .rec {
@@ -40,7 +40,7 @@
 	.rec-body > .load-status {
 		grid-area: status;
 	}
-	.rec-mode {
+	.rec-top {
 		grid-area: mode;
 	}
 	.rec-last,
@@ -58,6 +58,15 @@
 	}
 }
 
+/* The mode line, its Pull now button and the button's answer: one block, so the answer sits under the button. */
+.rec-top {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	min-width: 0;
+}
+.rec-top > * {
+	min-width: 0;
+}
 .rec-mode {
 	display: flex;
 	flex-wrap: wrap;
@@ -68,6 +77,15 @@
 }
 .rec-mode .hb-icon {
 	color: var(--hb-color-good);
+}
+/* On a phone Pull now is a full-width 44px+ target on a line of its own, under the words about the mode. */
+@media (max-width: 39.99rem) {
+	.rec-mode .hb-button-wrap {
+		flex: 1 1 100%;
+	}
+	.rec-mode .hb-button {
+		width: 100%;
+	}
 }
 
 /* Last run. */
@@ -127,14 +145,22 @@
 .rec-status {
 	margin-top: var(--hb-space-2);
 }
-.rec-status:empty {
+.rec-pull-status:not(:empty) {
+	margin-top: var(--hb-space-2);
+}
+.rec-pull-status > * {
+	margin: 0;
+}
+.rec-status:empty,
+.rec-pull-status:empty {
 	display: block;
 	height: 0;
 	overflow: hidden;
 	margin: 0;
 }
 /* Focus lands here after a press, by script: it shows a ring too (:focus, not only :focus-visible), so it is never lost. */
-.rec-status:focus {
+.rec-status:focus,
+.rec-pull-status:focus {
 	outline: var(--hb-focus-width) solid var(--hb-color-focus);
 	outline-offset: 2px;
 }
@@ -344,4 +370,18 @@
 	.rec-confirm {
 		border-top-color: Highlight;
 	}
+}
+
+/* On a phone the history is one closed disclosure: its summary is a 44px target in the link colour, underlined, like the envelope folds. */
+.rec-history--fold > summary {
+	display: flex;
+	align-items: center;
+	min-height: var(--hb-target-min);
+	color: var(--hb-color-brand);
+	font-weight: 700;
+	text-decoration: underline;
+	cursor: pointer;
+}
+.rec-history--fold[open] > summary {
+	margin-bottom: var(--hb-space-2);
 }
