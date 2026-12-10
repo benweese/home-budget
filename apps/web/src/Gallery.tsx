@@ -35,6 +35,7 @@ import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
 import { AccountMenu } from "./components/AccountMenu.tsx";
 import { bobStates } from "./gallery-bob.tsx";
+import { insightsStates } from "./gallery-insights.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
 import { SiteNav } from "./components/SiteNav.tsx";
 import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
@@ -1563,6 +1564,22 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						nothing counted, not found, loading and an error.
 					</p>
 					{envelopeChargesStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-insights") && (
+				<section class="gallery-section" aria-labelledby="g-insights">
+					<h2 id="g-insights">Insights widget states</h2>
+					<p>
+						Each of the five dashboard widgets (Highlights, This month vs last month, Spend by envelope, Top
+						stores, Last few months) with four months of figures, loading, an error with Try again and "not
+						enough history yet"; and the one-month and part-way histories where they change what is said.
+					</p>
+					{insightsStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

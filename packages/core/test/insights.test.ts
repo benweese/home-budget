@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	addMonths,
+	barPercents,
 	buildInsights,
 	changePercentOf,
 	changeText,
@@ -119,6 +120,27 @@ describe("months", () => {
 		expect(monthBefore("2026-11", "2026-12")).toBe(true);
 		expect(monthBefore("2026-12", "2026-12")).toBe(false);
 		expect(monthBefore("2027-01", "2026-12")).toBe(false);
+	});
+});
+
+describe("bars", () => {
+	it("is each figure's whole percent of the biggest, 100 for the biggest and 0 for nothing", () => {
+		expect(barPercents([30_000, 15_000, 0])).toEqual([100, 50, 0]);
+		expect(barPercents([3, 2, 1])).toEqual([100, 67, 33]);
+		expect(barPercents([])).toEqual([]);
+		expect(barPercents([0, 0])).toEqual([0, 0]);
+	});
+
+	it("keeps a small amount visible and a negative one empty", () => {
+		expect(barPercents([1_000_000, 1])).toEqual([100, 1]);
+		expect(barPercents([-5, 10])).toEqual([0, 100]);
+		expect(barPercents([100])).toEqual([100]);
+	});
+
+	it("rounds half up", () => {
+		expect(barPercents([200, 1])).toEqual([100, 1]);
+		expect(barPercents([8, 1])).toEqual([100, 13]);
+		expect(barPercents([200, 3])).toEqual([100, 2]);
 	});
 });
 

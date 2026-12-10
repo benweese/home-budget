@@ -679,6 +679,42 @@ test("a part keeps every landmark name and id unique, as the whole gallery does"
 	}
 });
 
+test("the gallery draws every state of the five Insights widgets (MR-230)", async () => {
+	const root = mount(<Gallery part="insights" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-insights']");
+	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
+	// Five widgets times four states (figures, loading, error, not enough history), and four histories that change what is said.
+	expect(states).toHaveLength(24);
+	const text = (el: Element | undefined) => el?.textContent.replace(/\s+/g, " ") ?? "";
+	for (const title of [
+		"Highlights",
+		"This month vs last month",
+		"Spend by envelope",
+		"Top stores",
+		"Last few months",
+	]) {
+		const own = states.filter((s) => text(s).includes(title));
+		expect(own.length, title).toBeGreaterThanOrEqual(4);
+		expect(
+			own.some((s) => text(s).includes("Loading…")),
+			title,
+		).toBe(true);
+		expect(
+			own.some((s) => s.querySelector("button")?.textContent === "Try again"),
+			title,
+		).toBe(true);
+		expect(
+			own.some((s) => text(s).includes("Not enough history yet")),
+			title,
+		).toBe(true);
+	}
+	// The sample household's figures are written, never a bar alone.
+	for (const bar of section?.querySelectorAll(".dash-bar") ?? []) {
+		expect(bar.querySelector(".dash-bar-amount")?.textContent).toMatch(/\$/);
+	}
+});
+
 test("the gallery draws every state of the envelope charges page, with the money sign and colour rule", async () => {
 	const root = mount(<Gallery part="envelopes" />);
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();

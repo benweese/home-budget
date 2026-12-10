@@ -37,6 +37,7 @@ import {
 	fundMoneyResultSchema,
 	dashboardLayoutResultSchema,
 	dashboardSnapshotSchema,
+	insightsViewSchema,
 	movementRemoveResultSchema,
 	movementSaveResultSchema,
 	movementsSnapshotSchema,
@@ -130,6 +131,7 @@ import type {
 	CardsSnapshot,
 	EnvelopesSnapshot,
 	DashboardSnapshot,
+	InsightsView,
 	IsoDate,
 	RecurringSnapshot,
 	LedgerSnapshot,
@@ -843,6 +845,10 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		// Bob: the suggested questions and one question. The browser only asks the Worker; no model is ever called from here.
 		bobChips: (): Promise<readonly BobSuggestion[]> =>
 			call(async () => parsed(await sendWithLogin(`${base}/api/bob/chips`), bobChipsSchema)),
+
+		// The dashboard's Insights widgets: one read for all of them, already summed and worded by core on the server.
+		getInsights: (): Promise<InsightsView> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/insights`), insightsViewSchema)),
 
 		askBob: (question: string): Promise<BobAnswer> =>
 			call(async () => parsed(await sendJson(`${base}/api/bob`, { question }), bobAnswerSchema)),

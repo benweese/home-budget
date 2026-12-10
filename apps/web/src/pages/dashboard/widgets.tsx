@@ -40,6 +40,7 @@ import { EnvelopeCards } from "../spend/EnvelopeCards.tsx";
 import { AddCharge } from "./AddCharge.tsx";
 import { BalanceChart, ChartNumbers } from "./BalanceChart.tsx";
 import type { DashboardController } from "./dashboard-controller.ts";
+import { InsightsWidget, type InsightsWidgetId } from "./insights-widgets.tsx";
 
 /** What a widget's view is given. `ctrl` is missing where the page is shown without a form (the gallery). */
 export interface WidgetContext {
@@ -255,6 +256,11 @@ function ChartSettings({ id, widget, mode, ctrl }: SettingsContext) {
 	);
 }
 
+/** An Insights card (MR-230): it reads the dashboard controller's one shared read, so with no controller (the gallery's dashboard states) it draws nothing. */
+const insights = (id: InsightsWidgetId): WidgetView => ({
+	render: ({ ctrl }) => (ctrl === undefined ? null : <InsightsWidget id={id} ctrl={ctrl} />),
+});
+
 /** Every widget's view. A new id in the core table is a type error here until it has one. */
 export const WIDGET_VIEWS: Readonly<Record<MovableWidgetId, WidgetView>> = {
 	verdict: { render: ({ home }) => <Verdict home={home} /> },
@@ -270,6 +276,11 @@ export const WIDGET_VIEWS: Readonly<Record<MovableWidgetId, WidgetView>> = {
 	"add-charge": {
 		render: ({ home, ctrl }) => (ctrl === undefined ? null : <AddCharge ctrl={ctrl} form={home.addCharge} />),
 	},
+	"insights-highlights": insights("insights-highlights"),
+	"insights-month": insights("insights-month"),
+	"insights-envelopes": insights("insights-envelopes"),
+	"insights-stores": insights("insights-stores"),
+	"insights-trend": insights("insights-trend"),
 };
 
 /** One widget as the page reads it: the table's facts and the page's view together. */

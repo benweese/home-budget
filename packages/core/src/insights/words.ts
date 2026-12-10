@@ -17,6 +17,15 @@ export function wholePercent(part: number, whole: number): number {
 }
 
 /**
+ * Each figure as a whole percent of the biggest one, for the width of a bar drawn beside its amount: 0 for a figure of 0 or less,
+ * at least 1 for anything above it (so a small amount still shows), 100 for the biggest. Never the only way to read a figure.
+ */
+export function barPercents(values: readonly number[]): number[] {
+	const biggest = Math.max(0, ...values);
+	return values.map((value) => (value <= 0 ? 0 : Math.max(1, wholePercent(value, biggest))));
+}
+
+/**
  * How much `change` is of `base`, in whole percent, rounded half away from zero; null when `base` is 0 (there is nothing to be a
  * percent of).
  */

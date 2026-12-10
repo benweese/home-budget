@@ -1,0 +1,206 @@
+/* The five Insights widgets (MR-230). Each is one outlined `.card` in the dashboard's grid, so its width is the card's: every
+   rule that depends on room is a CONTAINER query on the card (`.dash-w` is a size container; rem there follows the text size, so
+   large text gets the narrow layout). A bar is a picture of an amount that is always written beside it: it is a CSS width (a custom
+   property set through the CSSOM, which the CSP allows), never animated, never a canvas, never the only way to read a figure. */
+
+.dash-insight {
+	display: grid;
+	align-content: start;
+	gap: var(--hb-space-3);
+}
+.dash-insight > * {
+	min-width: 0;
+	margin: 0;
+}
+.dash-insight h3 {
+	margin: 0;
+	font-size: var(--hb-text-md);
+}
+.dash-insight p {
+	overflow-wrap: anywhere;
+}
+/* The status box exists before it has words; with none it takes no room (an empty box adds no gap row). */
+.dash-in-status:empty {
+	display: none;
+}
+.dash-in-sub {
+	color: var(--hb-color-text-muted);
+}
+
+/* Highlights: a plain list of sentences. */
+.dash-sentences {
+	display: grid;
+	gap: var(--hb-space-3);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.dash-sentences > li {
+	padding-inline-start: var(--hb-space-3);
+	border-inline-start: 3px solid var(--hb-color-brand);
+	overflow-wrap: anywhere;
+}
+
+/* A list of bars: name and amount on one line (the name wraps, the amount never breaks), the bar under them, then the notes. */
+.dash-bars {
+	display: grid;
+	gap: var(--hb-space-3);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.dash-bar {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: baseline;
+	column-gap: var(--hb-space-3);
+	row-gap: var(--hb-space-1);
+}
+.dash-bar-name {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.dash-bar-amount {
+	text-align: right;
+	white-space: nowrap;
+	font-weight: 700;
+}
+.dash-bar-track {
+	grid-column: 1 / -1;
+	display: block;
+	height: 0.75rem;
+	border: 1px solid var(--hb-color-border);
+	border-radius: 0.375rem;
+	background: transparent;
+	overflow: hidden;
+}
+.dash-bar-fill {
+	display: block;
+	height: 100%;
+	width: var(--dash-bar, 0%);
+	background: var(--hb-color-brand);
+}
+.dash-bar--dim .dash-bar-fill {
+	background: var(--hb-color-border-strong);
+}
+.dash-bar-note {
+	grid-column: 1 / -1;
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+	overflow-wrap: anywhere;
+}
+.dash-in-change {
+	font-weight: 700;
+}
+.dash-in-whole,
+.dash-in-private,
+.dash-in-gap {
+	color: var(--hb-color-text-muted);
+}
+
+/* Top stores: two lists, side by side when the card has room for both. */
+.dash-in-columns {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-5);
+}
+.dash-in-columns > .dash-in-part {
+	display: grid;
+	align-content: start;
+	gap: var(--hb-space-3);
+}
+.dash-in-columns > .dash-in-part > * {
+	margin: 0;
+}
+
+/* Last few months: the totals, then one block per envelope. */
+.dash-insight--insights-trend > .dash-in-part {
+	display: grid;
+	gap: var(--hb-space-3);
+}
+.dash-trend {
+	display: grid;
+	gap: var(--hb-space-4);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.dash-trend-item {
+	display: grid;
+	gap: var(--hb-space-2);
+	padding-top: var(--hb-space-3);
+	border-top: 1px solid var(--hb-color-divider);
+}
+.dash-trend-head {
+	overflow-wrap: anywhere;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: var(--hb-space-1) var(--hb-space-3);
+	margin: 0;
+	font-weight: 700;
+}
+.dash-in-empty {
+	display: grid;
+	gap: var(--hb-space-2);
+}
+.dash-in-empty > * {
+	margin: 0;
+}
+
+/* Almost no room (a very narrow cell, or the largest text where 18rem is wider than the screen): the name, then its amount under
+   it, left-aligned, and an amount that still doesn't fit breaks rather than push the card sideways. */
+@container (max-width: 18rem) {
+	.dash-bar {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.dash-bar-amount {
+		text-align: left;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+}
+
+/* Room: a card 36rem wide or more puts each bar on the name's line and two store lists side by side. */
+@container (min-width: 36rem) {
+	.dash-in-columns {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.dash-bar {
+		grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr) auto;
+	}
+	.dash-bar-track {
+		grid-column: 2;
+		grid-row: 1;
+	}
+	.dash-bar-name {
+		grid-column: 1;
+		grid-row: 1;
+	}
+	.dash-bar-amount {
+		grid-column: 3;
+		grid-row: 1;
+	}
+	.dash-bar-note {
+		grid-column: 2 / -1;
+	}
+	.dash-trend {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+/* Forced colours: the system palette draws everything. The track keeps its outline and the fill is the text colour, so the
+   length reads without any brand colour. */
+@media (forced-colors: active) {
+	.dash-bar-track {
+		border-color: CanvasText;
+	}
+	.dash-bar-fill,
+	.dash-bar--dim .dash-bar-fill {
+		background: CanvasText;
+		forced-color-adjust: none;
+	}
+	.dash-sentences > li {
+		border-inline-start-color: CanvasText;
+	}
+}

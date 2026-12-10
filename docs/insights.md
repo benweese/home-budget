@@ -1,0 +1,80 @@
+# Insights widgets
+
+"Where is the money going?" on the [dashboard](./dashboard), without opening anything. Insights is not a page: it is five
+widgets, each a card that can be added, hidden, moved and resized like any other (see [Editing the
+dashboard](./dashboard#editing-the-dashboard)). Admin and Member both have them; the Member's are made from what the
+Member is allowed to see.
+
+There is **no AI** in them. Every figure and every sentence is made by plain, tested rules in `packages/core`
+(`insights/`) from the household's own entries. The rules are MR-230 in [Money rules](./money-rules#insights).
+
+## The five widgets
+
+| Widget                       | Id                    | What it shows                                                                               | Starts on for         |
+| ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------- | --------------------- |
+| **Highlights**               | `insights-highlights` | Three to five plain sentences: what changed, what rose most, the biggest store and envelope | The admin             |
+| **This month vs last month** | `insights-month`      | This month's days so far against the same days of last month, and last month's whole figure | Nobody (Add a widget) |
+| **Spend by envelope**        | `insights-envelopes`  | Each envelope's spending this month, its change on last month and its share                 | Nobody                |
+| **Top stores**               | `insights-stores`     | The five biggest stores this month, and over the last three months                          | Nobody                |
+| **Last few months**          | `insights-trend`      | The total of each month, then each envelope month by month                                  | Nobody                |
+
+A Member gets none of them to start with; all five are under **Add a widget**. A page with none of them on never asks for
+them.
+
+## What counts as spending
+
+Money out, on the day it was spent, up to today. Money in, transfers and money movements (the trust, savings, family-loan
+lines, the mortgage set-aside) and money given back by a fund are not spending. A fund's own spending is, and its row says
+"(a fund)". A purchase is counted in the envelopes it was split across; what no envelope takes is the **No envelope** row.
+Months are calendar months in the household's time zone. A store is the name the [Aliases](./aliases-page) table gives the
+bank line ("Graveside Grocer"), so one shop under three bank spellings is one row.
+
+## What each state looks like
+
+Every widget has the same four states, and each is on `/gallery` (part `insights`):
+
+- **Loading:** "Loading…" in a polite status box.
+- **Couldn't load:** what failed in words and a **Try again** button. Pressing it reads again for all the Insights
+  widgets, and focus goes to the status box of the widget whose button it was.
+- **Not enough history yet:** nothing has been spent in the months looked at. It says what to do (check back after the
+  next bank check, or add a charge in the Lynx Ledger). Never a made-up comparison.
+- **Figures.** With only one month on record (or a first month that began part-way through) the widgets say so and show
+  that month alone, instead of comparing it with a month that isn't whole.
+
+## Private envelopes and purchases
+
+The totals are the same for both people; what is **named** is not. Another person's private envelope is a row called
+**Private** with its amount. A purchase in it, or one that someone else ticked Private, is counted but never named:
+"Private purchases" in the store lists, and "Private purchases, names hidden: −$54.00" beside the top-stores lists. What the
+person made private themselves is named to them. The Worker does the hiding before anything is sent, so a Member cannot
+read another person's private name by asking for it.
+
+## How it reads, and how it fits
+
+- **The amount is always written.** A bar is a picture of a number that is written beside it ("−$81.00", money out in red
+  with the minus sign, in the app's `Money` component), never colour alone. The bar is hidden from a screen reader; the
+  list reads name, amount and what changed. The bars are a CSS width, with no animation and no canvas.
+- **It fits.** Each card is a size container: from 36rem wide a bar sits on its name's line and the two store lists sit side
+  by side; narrower, they stack; under 18rem (a very narrow cell, or the largest text) the amount goes under the name and
+  breaks rather than push the card sideways. Checked at 320 and 402 wide and at 300% text without sideways scrolling.
+- **Forced colours and Increase Contrast.** The bar's track keeps an outline and its fill is the text colour in forced
+  colours; under Increase Contrast the borders and muted text use the stronger tokens.
+- **Headings.** The card is one named region with an `h2` (the widget's name); parts inside are `h3` and not landmarks.
+
+## Where it lives
+
+- `packages/core/src/insights/`: `buildInsights(input, { now, months? })` makes the whole view (`InsightsView`: the months,
+  this-month comparison, envelope rows, store rows, top stores, the trend and `highlights`). Each highlight has a stable
+  `kind` and its `facts` (`HIGHLIGHT_KINDS`: `month-vs-last`, `envelope-up`, `envelope-down`, `top-store`, `top-envelope`,
+  `monthly-average`, `quiet-month`, `history-short`, `history-empty`), so another part of the app (Bob, later) can say the
+  same thing in its own words. The golden fixtures are in `packages/core/test/fixtures/insights/`.
+- `apps/worker`: `GET /api/insights` (read-only, both roles, optional `months` 2 to 12). It loads the last months of entries,
+  hides what the viewer may not see, runs core and answers with the view. Nothing is written.
+- `apps/web`: `DataSource.getInsights()` (the mock builds it from the Addams household with core; the API source reads the
+  route), one shared read in the dashboard controller, and the widgets in `pages/dashboard/insights-widgets.tsx`.
+  The mock's history can be changed with `?insights=history|one-month|partial|empty` for trying the states.
+
+## Not yet
+
+- A widget setting for how many months to show (the widgets use six).
+- Money movements, income and savings progress are not part of it: this is spending.

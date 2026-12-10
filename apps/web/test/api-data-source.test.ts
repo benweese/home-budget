@@ -2242,6 +2242,34 @@ describe("the Money movements page", () => {
 	});
 });
 
+describe("Insights", () => {
+	it("reads GET /api/insights, sends nothing with it, and takes the view as core's schema has it", async () => {
+		const view = await createMockDataSource({ as: "member", now: demoNow }).getInsights();
+		const server = fakeServer(() => json(view));
+		const source = await server.open();
+		expect(await source.getInsights()).toEqual(view);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/insights", body: undefined }]);
+	});
+
+	it("never takes an answer that isn't an Insights view (a missing part, a stray field)", async () => {
+		const view = await createMockDataSource({ as: "member", now: demoNow }).getInsights();
+		const without = { ...view, highlights: undefined };
+		for (const body of [without, { ...view, extra: 1 }, { nothing: true }]) {
+			const source = await fakeServer(() => json(body)).open();
+			await expect(source.getInsights()).rejects.toBeInstanceOf(DataSourceError);
+		}
+	});
+
+	it("says in words that it can't reach the server, and gives the server's own words for an error answer", async () => {
+		const down = await fakeServer(() => {
+			throw new TypeError("network down");
+		}).open();
+		await expect(down.getInsights()).rejects.toBeInstanceOf(DataSourceError);
+		const broken = await fakeServer(() => json({ error: "Not today." }, 500)).open();
+		await expect(broken.getInsights()).rejects.toBeInstanceOf(DataSourceError);
+	});
+});
+
 describe("Bob", () => {
 	/** The Worker's own answer for `GET /api/bob/chips`: `{ chips: [{ id, label }] }`, made from core's list as its route does. */
 	const WORKER_CHIPS = {
