@@ -452,7 +452,7 @@ export {
 	type RecurringLine,
 	type RecurringLink,
 	type ReserveLine,
-	type SetAsideAmount,
+	type DatedAmount,
 } from "./forecast.ts";
 export {
 	CHART_PADDING_PERCENT,
@@ -465,7 +465,7 @@ export {
 	JOB_HEALTH_MAX_HOURS,
 	NO_VERDICT,
 	noVerdictReason,
-	SET_ASIDE_MISSING,
+	ESCROW_MISSING,
 	settingsProblems,
 	TIGHT_MAX_DAYS,
 	type AddChargeForm,

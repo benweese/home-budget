@@ -9,8 +9,7 @@
  *   (Planned, Charged or Pending that never rolled) counts today and is marked past due.
  * - **Recurring items** on their schedule (after the weekend / holiday shift), except an occurrence an entry
  *   already stands for (the entry names the item and the scheduled date, so a rolled entry still counts once).
- *   A set-aside item takes its amount from the `set_aside` setting in force on the day it's paid (after the
- *   shift), not from the item and not on its scheduled date.
+ *   While the Escrow split covers a month, an old mortgage set-aside item is left out of it (MR-181).
  * - **Envelope reserves** ({@link envelopeReserve}): a weekly period's reserve lands on the week's first Friday on
  *   or after its first day ({@link reserveHoldDay}), and nothing once that Friday has passed; a custom or fund
  *   envelope's lands on its start day, or today when that has passed. It holds what's left as of today (a Planned
@@ -78,15 +77,15 @@ export interface ForecastRecurring {
 	readonly amountCents: number;
 	readonly schedule: Schedule;
 	readonly paycheck?: PaycheckKind;
-	/** The mortgage set-aside: its amount comes from the set-aside setting in force on the day. */
+	/** The item reads as the old mortgage set-aside: it feeds the pot, and the Escrow split replaces it (MR-181). */
 	readonly setAside?: boolean;
 }
 
-/** The set-aside setting from a day on (inclusive), a positive amount. The setting in force is the latest `from`. */
-export interface SetAsideAmount {
+/** A setting's amount from a day on (inclusive). The one in force is the latest `from`. */
+export interface DatedAmount {
 	readonly from: IsoDate;
 	readonly cents: number;
-	/** The setting was turned off from this day: nothing is in force (the item keeps its own amount). `cents` is 0 and not read. */
+	/** The setting was turned off from this day: nothing is in force. `cents` is 0 and not read. Only the Worker's optional-setting readers made one; no setting does now. */
 	readonly off?: true;
 }
 
@@ -100,12 +99,11 @@ export interface ForecastInput {
 	readonly recurring: readonly ForecastRecurring[];
 	readonly envelopes: readonly Envelope[];
 	readonly moves: readonly EnvelopeMove[];
-	readonly setAside: readonly SetAsideAmount[];
 	/**
-	 * The monthly mortgage amount's history (MR-181). While one is in force, each paycheck of $2,000 or more gets a share
-	 * of it as a "Mortgage to trust" transfer, and the set-aside items are not counted (the split replaces them).
+	 * The monthly mortgage amount's history: the Escrow (MR-181). While one is in force, each paycheck of $2,000 or more
+	 * gets a share of it as a "Mortgage to trust" transfer, and an old set-aside item is not counted (the split replaces it).
 	 */
-	readonly mortgageMonthly?: readonly SetAsideAmount[];
+	readonly mortgageMonthly?: readonly DatedAmount[];
 }
 
 /** An entry that counts on a day. */
@@ -170,7 +168,7 @@ export interface Forecast {
 	readonly days: readonly ForecastDay[];
 	/** Each day's ending balance, as the spend check reads them. */
 	readonly balances: readonly DailyBalance[];
-	/** Pot entries (all dates, plus the forecast's set-asides), shifted paydays and mortgage paydays. */
+	/** Pot entries (all dates, plus the forecast's own trust transfers), shifted paydays and mortgage paydays. */
 	readonly mortgage: MortgageFacts;
 }
 
@@ -182,11 +180,11 @@ const monthStart = (date: IsoDate): IsoDate => parseIsoDate(`${date.slice(0, 8)}
 const monthEnd = (date: IsoDate): IsoDate => addDays(monthStart(addDays(monthStart(date), 31)), -1);
 
 /**
- * The amount of a dated setting in force on `day`: the latest `from` on or before it (the set-aside, the escrow, the
+ * The amount of a dated setting in force on `day`: the latest `from` on or before it (the escrow, the
  * family-loan total: every effective-dated money setting has this shape). None when no amount has started yet.
  */
-export function amountInForce(amounts: readonly SetAsideAmount[], day: IsoDate): number | undefined {
-	let best: SetAsideAmount | undefined;
+export function amountInForce(amounts: readonly DatedAmount[], day: IsoDate): number | undefined {
+	let best: DatedAmount | undefined;
 	for (const amount of amounts) {
 		if (compareDates(amount.from, day) <= 0 && (!best || compareDates(best.from, amount.from) < 0)) {
 			best = amount;
@@ -204,11 +202,6 @@ const occurrenceKey = (itemId: string, scheduled: IsoDate): string => `${itemId}
 export function buildForecast(input: ForecastInput): Forecast {
 	const { today } = input;
 	assertCents(input.openingCents, "openingCents");
-	for (const amount of input.setAside) {
-		if (amount.off === true) continue;
-		assertCents(amount.cents, "set-aside cents");
-		if (amount.cents < 0) throw new RangeError("A set-aside can't be below $0");
-	}
 	const last = addDays(today, FORECAST_DAYS - 1);
 	const lines: ForecastLine[][] = Array.from({ length: FORECAST_DAYS }, () => []);
 	const paydays = new Set<number>();
@@ -295,8 +288,7 @@ export function buildForecast(input: ForecastInput): Forecast {
 			) {
 				continue;
 			}
-			const setting = item.setAside ? amountInForce(input.setAside, actual) : undefined;
-			const amountCents = setting === undefined ? item.amountCents : 0 - setting;
+			const amountCents = item.amountCents;
 			mark(actual, item.paycheck);
 			put(index(actual), {
 				kind: "recurring",

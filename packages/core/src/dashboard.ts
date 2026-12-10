@@ -41,7 +41,7 @@ import {
 	paydayChecks,
 	scariestDay,
 	type Forecast,
-	type SetAsideAmount,
+	type DatedAmount,
 } from "./forecast.ts";
 import { familyLoanOwed, type FamilyLoanMove } from "./family-loan.ts";
 import { formatDay, formatMoney, formatMoment, partsText, signedMoney, type MoneyPart } from "./format.ts";
@@ -54,7 +54,7 @@ import {
 	type UpdatedAt,
 } from "./freshness.ts";
 import { isInLockWindow, mortgagePot } from "./mortgage.ts";
-import { MORTGAGE_SPLIT_MIN_PAYCHECK_CENTS, monthlyMortgageOn } from "./mortgage-split.ts";
+import { monthlyMortgageOn } from "./mortgage-split.ts";
 import { needsNoteRows } from "./payment-notes.ts";
 import {
 	partnerAdd,
@@ -97,11 +97,11 @@ export interface DashboardSnapshot extends PartnerSnapshot {
 	/** The Admin's full facts; a Member's small shape (no mode, errors or last good pull). */
 	readonly freshness: JobHealthFacts | MemberFreshnessFacts;
 	/** The `escrow` setting, effective-dated: the mortgage pot's target. */
-	readonly escrow: readonly SetAsideAmount[];
+	readonly escrow: readonly DatedAmount[];
 	/** The household savings balance; none = not connected yet. */
 	readonly savings?: SavingsFacts;
 	/** The `family_loan_owed` setting (typed by hand), effective-dated. */
-	readonly familyLoanOwed: readonly SetAsideAmount[];
+	readonly familyLoanOwed: readonly DatedAmount[];
 	/** The optional `family_lender_name` setting: who the family loan is owed to. None = "family". Never in the code. */
 	readonly familyLenderName?: string;
 	/** Entries a money movement row reads as family loan in / payback: they add to and take from the amount (MR-137). */
@@ -310,7 +310,7 @@ export interface DashboardNumbers {
 	};
 }
 
-function mortgageFacts(forecast: Forecast, escrow: readonly SetAsideAmount[]): DashboardNumbers["mortgage"] {
+function mortgageFacts(forecast: Forecast, escrow: readonly DatedAmount[]): DashboardNumbers["mortgage"] {
 	const { today, mortgage } = forecast;
 	const locked = isInLockWindow(today, mortgage.paydays);
 	// The lock ends on the next mortgage payday (a payday is the first day it is open again).
@@ -627,24 +627,17 @@ function memberJobHealthOf(
 	};
 }
 
-/** The text of the set-aside warning (the check below and its tests share it). */
-export const SET_ASIDE_MISSING = "The mortgage amount isn't filled in. Add the Escrow in Settings.";
+/** The text of the missing-Escrow warning (the check below and its tests share it). */
+export const ESCROW_MISSING = "The mortgage amount isn't filled in. Add the Escrow in Settings.";
 
 /**
- * Problems with the Settings rows, in plain words, for the Admin's warnings: the mortgage set-aside (or the Escrow, while a paycheck of $2,000 or more carries the split) must be filled in,
- * which is a row in force today holding an amount above zero (cents are whole numbers: the forecast refuses anything else) (the forecast and the mortgage pot both
- * read it), plus whatever the Worker found that core can't see.
+ * Problems with the Settings rows, in plain words, for the Admin's warnings: the Escrow (the monthly mortgage) must be filled in,
+ * which is a row in force today holding an amount above zero (cents are whole numbers: the forecast refuses anything else) (the
+ * Escrow split and the mortgage tile both read it), plus whatever the Worker found that core can't see.
  */
 export function settingsProblems(snapshot: DashboardSnapshot, today: IsoDate): string[] {
-	const setAside = amountInForce(snapshot.ledger.setAside, today);
-	// The Escrow is the other way to fill it in (MR-181): the split works the transfers out from it, but only on a paycheck
-	// of the minimum, so an Escrow with no such paycheck leaves the set-aside as the only way the money is counted.
-	const splits = snapshot.ledger.recurring.some(
-		(item) => item.paycheck !== undefined && item.amountCents >= MORTGAGE_SPLIT_MIN_PAYCHECK_CENTS,
-	);
-	const monthly = splits ? monthlyMortgageOn(snapshot.escrow, today) : undefined;
 	return [
-		...((setAside === undefined || setAside <= 0) && monthly === undefined ? [SET_ASIDE_MISSING] : []),
+		...(monthlyMortgageOn(snapshot.escrow, today) === undefined ? [ESCROW_MISSING] : []),
 		...(snapshot.settingsProblems ?? []),
 	];
 }

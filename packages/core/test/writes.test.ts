@@ -66,7 +66,7 @@ describe("reconcileNote", () => {
 		);
 		expect(note(-500, "COFFIN CASH 0042")).toBe("Coffin Cash");
 		expect(note(10_000, "Online transfer from savings xxxxxx7702")).toBe("Savings in");
-		expect(note(-72_000, "Online transfer to trust xxxxxx9903 Mortgage")).toBe("Mortgage set-aside");
+		expect(note(-72_000, "Online transfer to trust xxxxxx9903 Mortgage")).toBe("Mortgage to trust");
 		expect(note(-500, "Purchase authorized on 12/02 Ravens Roost Gloomsville NJ Card 1313")).toBe(
 			"Ravens Roost Gloomsville",
 		);

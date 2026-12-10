@@ -59,7 +59,7 @@ this order, with an alert icon:
 - No bank pull has worked yet.
 - No bank pull has worked in a number of hours (from 26 hours on).
 - The latest bank pull failed.
-- A Settings problem, such as the mortgage set-aside amount not being filled in.
+- A Settings problem, such as the Escrow (the monthly mortgage) not being filled in.
 
 The **Reconcile** button next to it opens [the Reconcile page](./reconcile-page), which is where you decide what to do
 about entries the bank did not match. The details of why a pull failed stay on the server; the page only says that it did.

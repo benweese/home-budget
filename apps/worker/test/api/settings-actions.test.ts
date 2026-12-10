@@ -187,13 +187,13 @@ describe("turning an optional key off", () => {
 
 	test("the same press twice answers the same and writes once; the same id for another change is a 409", async () => {
 		const id = requestId();
-		const expected = await versionOf("set_aside");
-		const first = await turnOff("set_aside", LATER, { requestId: id, expected });
+		const expected = await versionOf("family_lender_name");
+		const first = await turnOff("family_lender_name", LATER, { requestId: id, expected });
 		expect(first.kind).toBe("saved");
 		const before = await counts();
-		expect(await turnOff("set_aside", LATER, { requestId: id, expected })).toEqual(first);
+		expect(await turnOff("family_lender_name", LATER, { requestId: id, expected })).toEqual(first);
 		expect(await counts()).toEqual(before);
-		const other = await post("gomez", "set_aside/off", {
+		const other = await post("gomez", "family_lender_name/off", {
 			requestId: id,
 			effectiveFrom: "2026-12-21",
 			expected,
@@ -239,8 +239,8 @@ describe("turning an optional key off", () => {
 		expect(JSON.stringify(phone)).not.toContain("0199");
 	});
 
-	test("a turned-off set-aside leaves the dashboard and the forecast working", async () => {
-		expect((await turnOff("set_aside", "2026-12-04")).kind).toBe("saved");
+	test("a turned-off lender name leaves the dashboard and the forecast working", async () => {
+		expect((await turnOff("family_lender_name", "2026-12-04")).kind).toBe("saved");
 		for (const path of ["/api/snapshot/dashboard", "/api/forecast", "/api/snapshot/partner"]) {
 			const res = await call(path, { as: "gomez" });
 			expect(res.status, path).toBe(200);
