@@ -61,11 +61,32 @@ describe("mortgageSetAsideEnds", () => {
 		});
 		expect(mortgageSetAsideEnds(input({ items: [ended, ...input().items.slice(1)] }))).toEqual([]);
 		const lastDay = { ...ended, schedule: { ...friday, end: d("2026-12-10") } };
-		expect(mortgageSetAsideEnds(input({ items: [lastDay, ...input().items.slice(1)] }))).toHaveLength(2);
+		expect(mortgageSetAsideEnds(input({ items: [lastDay, ...input().items.slice(1)] }))).toEqual([]);
 		const notPay = item("pay", "Gomez's dividends", 310_000);
 		expect(mortgageSetAsideEnds(input({ items: [notPay, ...input().items.slice(1)] }))).toEqual([]);
 		const exact = item("pay", "Gomez's dividends", 200_000, { paycheck: "paycheck" });
 		expect(mortgageSetAsideEnds(input({ items: [exact, ...input().items.slice(1)] }))).toHaveLength(2);
+	});
+
+	it("counts on a paycheck only if it falls in the next 62 days and runs at least that long", () => {
+		const items = (over: Partial<RetireItem>) => [{ ...pay, ...over }, ...input().items.slice(1)];
+		// Ends in a few days, or only just past the horizon's start: later months would have neither.
+		expect(
+			mortgageSetAsideEnds(input({ items: items({ schedule: { ...friday, end: d("2026-12-14") } }) })),
+		).toEqual([]);
+		expect(
+			mortgageSetAsideEnds(input({ items: items({ schedule: { ...friday, end: d("2027-02-09") } }) })),
+		).toEqual([]);
+		expect(
+			mortgageSetAsideEnds(input({ items: items({ schedule: { ...friday, end: d("2027-02-10") } }) })),
+		).toHaveLength(2);
+		// Starts months out: nothing falls in the horizon yet.
+		expect(
+			mortgageSetAsideEnds(input({ items: items({ schedule: { ...friday, start: d("2027-06-04") } }) })),
+		).toEqual([]);
+		// One that falls once a year, outside the window.
+		const yearly: Schedule = { unit: "month", every: 12, day: 1, start: d("2020-06-01"), shift: "before" };
+		expect(mortgageSetAsideEnds(input({ items: items({ schedule: yearly }) }))).toEqual([]);
 	});
 
 	it("leaves an item that already ends on or before that day, and shortens one that ends later", () => {

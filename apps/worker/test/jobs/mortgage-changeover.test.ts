@@ -58,13 +58,36 @@ describe("the change-over to the Escrow split", () => {
 	test("an end that went stale (someone changed the item first) writes nothing", async () => {
 		const row = await item("Mortgage set-aside");
 		const id = row?.id ?? "";
-		const clock = { now: NOW, today: parseIsoDate("2026-12-03"), timeZone: "UTC", overridden: true };
+		const clock = {
+			now: new Date(NOW.getTime() + 60_000),
+			today: parseIsoDate("2026-12-03"),
+			timeZone: "UTC",
+			overridden: true,
+		};
 		await sql(`UPDATE recurring SET end_date = '2026-12-01' WHERE id = '${id}'`);
 		const before = (await lines(id)).length;
 		// It was read as having no end, but now has one: the write is refused.
-		expect(await persistAutoEnd(db(), id, clock.today, undefined, clock, "mortgage split")).toBe(false);
+		const read = {
+			name: "Mortgage set-aside",
+			amountCents: -72_500,
+			kind: "fixed" as const,
+			schedule: {
+				unit: "week" as const,
+				every: 2,
+				weekday: 5 as const,
+				start: parseIsoDate("2026-01-02"),
+				shift: "before" as const,
+			},
+		};
+		expect(await persistAutoEnd(db(), id, clock.today, read, clock, "mortgage split")).toBe(false);
 		expect((await lines(id)).length).toBe(before);
 		expect((await item("Mortgage set-aside"))?.end_date).toBe("2026-12-01");
+		// Nor does it write when a person changed the amount (a field other than the end day) since it was read.
+		await sql(`UPDATE recurring SET end_date = NULL, amount_cents = -1 WHERE id = '${id}'`);
+		expect(await persistAutoEnd(db(), id, clock.today, read, clock, "mortgage split")).toBe(false);
+		expect((await lines(id)).length).toBe(before);
+		// Put it back as the first test left it: ended the day before.
+		await sql(`UPDATE recurring SET amount_cents = -72500, end_date = '2026-12-02' WHERE id = '${id}'`);
 	});
 
 	test("keeps the set-asides while the Escrow isn't in force", async () => {

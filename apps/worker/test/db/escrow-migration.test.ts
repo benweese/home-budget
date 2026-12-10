@@ -76,4 +76,28 @@ describe("migration 0020: the Escrow takes what Mortgage per month held", () => 
 		await run();
 		expect(await escrow("2033")).toEqual(once);
 	});
+
+	test("copies only a positive whole number of cents: 0, text and a blank are left behind", async () => {
+		await put("escrow", "2034-01-01", "150000");
+		await put("mortgage_monthly", "2034-02-01", "0");
+		await put("mortgage_monthly", "2034-03-01", "abc");
+		await put("mortgage_monthly", "2034-04-01", "12.5");
+		await put("mortgage_monthly", "2034-05-01", "-100");
+		await put("mortgage_monthly", "2034-06-01", "175000");
+		await run();
+		expect((await escrow("2034")).map((r) => [r.effective_from, r.value])).toEqual([
+			["2034-01-01", "150000"],
+			["2034-06-01", "175000"],
+		]);
+	});
+
+	test("writes its note into a clashing Escrow row once, however often it runs", async () => {
+		await put("escrow", "2035-01-01", "150000");
+		await put("mortgage_monthly", "2035-01-01", "160000");
+		await run();
+		await run();
+		expect((await escrow("2035")).map((r) => r.notes)).toEqual([
+			"Mortgage per month said 160000 cents for this day.",
+		]);
+	});
 });

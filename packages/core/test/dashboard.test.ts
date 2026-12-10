@@ -1050,8 +1050,26 @@ describe("Settings problems on the Admin's job-health line", () => {
 	});
 	it("is quiet without a set-aside while the Escrow is filled in, and warns again when that is too", () => {
 		const withEscrow = (escrow: DashboardSnapshot["escrow"]) =>
-			home({ ...base, escrow, ledger: { ...base.ledger, setAside: [] } }).jobHealth.warnings;
+			home({
+				...base,
+				escrow,
+				ledger: { ...base.ledger, setAside: [], recurring: [{ ...payday, amountCents: 310_000 }] },
+			}).jobHealth.warnings;
 		expect(withEscrow([{ from: d("2026-01-01"), cents: 150_000 }])).toEqual([]);
+		// The Escrow only counts while a paycheck of $2,000 or more carries the split.
+		const noPaycheck = home({
+			...base,
+			escrow: [{ from: d("2026-01-01"), cents: 150_000 }],
+			ledger: {
+				...base.ledger,
+				setAside: [],
+				recurring: base.ledger.recurring.map((r) => ({
+					...r,
+					amountCents: Math.min(r.amountCents, 199_999),
+				})),
+			},
+		}).jobHealth.warnings;
+		expect(noPaycheck).toEqual([MISSING]);
 		expect(withEscrow([{ from: d("2026-01-01"), cents: 0 }])).toEqual([MISSING]);
 		expect(withEscrow([{ from: d("2026-12-04"), cents: 150_000 }])).toEqual([MISSING]);
 		expect(withEscrow([])).toEqual([MISSING]);

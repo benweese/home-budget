@@ -27,7 +27,11 @@ export async function endMortgageSetAsides(db: Db, now: Date): Promise<number> {
 	});
 	let ended = 0;
 	for (const end of ends) {
-		if (await persistAutoEnd(db, end.id, end.endOn, end.was, clock, "mortgage split")) ended++;
+		const item = household.recurring.find((r) => r.id === end.id);
+		if (item === undefined) continue;
+		const before = { ...item };
+		delete before.archivedAt;
+		if (await persistAutoEnd(db, end.id, end.endOn, before, clock, "mortgage split")) ended++;
 	}
 	return ended;
 }

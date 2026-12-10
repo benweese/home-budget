@@ -140,6 +140,8 @@ describe("the Escrow splits across the paychecks", () => {
 			day.lines.flatMap((line) => (line.kind === "recurring" ? [{ date: day.date, ...line }] : [])),
 		);
 		const transfers = lines.filter((line) => line.label === "Mortgage to trust");
+		const february = transfers.filter((l) => l.date.startsWith("2027-02"));
+		expect(february.map((l) => l.amountCents)).toEqual([-75_000, -75_000]);
 		expect(transfers.length).toBeGreaterThan(0);
 		for (const line of transfers) expect(line.amountCents).toBeLessThan(0);
 		expect(lines.some((line) => line.label === "Mortgage set-aside")).toBe(false);
