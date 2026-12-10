@@ -36,6 +36,10 @@ describe("the Tidy up with Bob sheet", () => {
 		expect(css).toMatch(/\.tidy-status:focus[^{]*\{[^}]*outline: var\(--hb-focus-width\)/);
 	});
 
+	it("pads a group's box by the page's gutter (never more than 3% of the width), so words keep their column at 300% text", () => {
+		expect(body(".tidy-card")).toContain("padding: var(--hb-gutter-s, var(--hb-space-3))");
+	});
+
 	it("takes its colours and sizes from the tokens only", () => {
 		expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/);
 	});

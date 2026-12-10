@@ -384,3 +384,30 @@ test("300% text at 402px: the suggestions still fit", async () => {
 		document.documentElement.style.fontSize = "";
 	}
 });
+
+// The same rule and width as scripts/a11y-check.mjs at the largest text size (310% at an iPhone's 390px): a paragraph or label
+// with real words is at least five characters of body text wide. A card's own padding and the caution banner's must leave the
+// words that room, with the page's own gutters around the card.
+test("310% text at 390px: the words in every group card keep a column of five characters or more", async () => {
+	await page.viewport(390, 844);
+	document.documentElement.style.setProperty("font-size", "310%", "important");
+	try {
+		const minimum = parseFloat(getComputedStyle(document.documentElement).fontSize) * 5;
+		let checked = 0;
+		for (const [caption, ui] of tidyStates()) {
+			const root = mount(<main class="layout">{ui}</main>);
+			for (const el of root.querySelectorAll<HTMLElement>(".tidy-card p, .tidy-card label")) {
+				const text = el.textContent.trim();
+				if (text.length < 12 || !el.checkVisibility() || el.closest(".visually-hidden") !== null) continue;
+				checked++;
+				expect(el.getBoundingClientRect().width, `${caption}: ${text.slice(0, 40)}`).toBeGreaterThanOrEqual(
+					minimum,
+				);
+			}
+			unmountAll();
+		}
+		expect(checked).toBeGreaterThan(10);
+	} finally {
+		document.documentElement.style.removeProperty("font-size");
+	}
+});

@@ -68,12 +68,15 @@
 	gap: var(--hb-space-3);
 	width: 100%;
 }
+/* The padding is the page's small gutter (0.75rem, never more than 3% of the width): at 300% text on a phone 0.75rem is
+   an eighth of the screen, and with the page's gutters and the caution banner's own padding the words had under five
+   characters of room (the largest-text check in scripts/a11y-check.mjs). */
 .tidy-card {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-3);
 	justify-items: start;
-	padding: var(--hb-space-3);
+	padding: var(--hb-gutter-s, var(--hb-space-3));
 	border: 2px solid var(--hb-color-border);
 	border-radius: var(--hb-radius-control);
 }
