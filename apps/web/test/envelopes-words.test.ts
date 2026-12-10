@@ -59,7 +59,7 @@ describe("the page's words", () => {
 	it("the weekly note is core's own words and does not promise a way to set the amounts that the app doesn't have", () => {
 		expect(ENVELOPES_WORDS.openWeekly).toBe(WEEKLY_LOCKED);
 		expect(WEEKLY_LOCKED).toBe(
-			"The weekly envelopes can't be renamed or closed for good. Only the admin can close one for the week.",
+			"The weekly envelopes can't be renamed or closed for good. Only the admin can close one for the week or change its amount.",
 		);
 	});
 

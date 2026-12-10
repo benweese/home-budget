@@ -19,6 +19,7 @@ import { fundSettlement } from "./fund.ts";
 import { CLOSED_WEEK_WORDS, isArchived, reopenableThrough } from "./envelopes.ts";
 import { envelopeWeek } from "./weeks.ts";
 import { formatMoney, parseAmountText, partsText, type MoneyPart } from "./format.ts";
+import type { WeeklyLater } from "./weekly-amount.ts";
 
 /** Longest name, tag and total the page takes (the Worker enforces the same). */
 export const ENVELOPE_MAX_NAME = 60;
@@ -68,6 +69,8 @@ export interface EnvelopeFacts {
 	readonly fund?: FundFacts | undefined;
 	/** A weekly envelope closed for the week holding today (MR-184); left out otherwise. */
 	readonly closedThisWeek?: true | undefined;
+	/** A weekly envelope's next change that has not started yet (MR-183); none when nothing is waiting. */
+	readonly later?: WeeklyLater | undefined;
 }
 
 /** What a viewer may know of one envelope. A hidden one (another person's private envelope) has no name, tag, kind or dates. */
@@ -96,6 +99,8 @@ export interface EnvelopeRecord {
 	readonly fund: FundFacts | null;
 	/** A weekly envelope closed for this week (MR-184): it holds nothing back until next week. Left out otherwise. */
 	readonly closedThisWeek?: true;
+	/** A weekly envelope's next change that has not started yet (MR-183); left out when nothing is waiting. */
+	readonly later?: WeeklyLater;
 }
 
 /**
@@ -169,6 +174,7 @@ export function envelopesSnapshotOf(
 		return {
 			...common,
 			fund: f.fund ?? null,
+			...(f.later === undefined ? {} : { later: f.later }),
 			name: f.name,
 			tag: f.tag,
 			kind: f.kind,
@@ -319,7 +325,9 @@ export const weekActionOf = (e: EnvelopeRecord, viewer: EnvelopeViewer): WeekAct
 export const isEnvelopeLocked = (e: EnvelopeRecord): boolean => e.builtIn || e.cadence === "weekly";
 
 export const WEEKLY_LOCKED =
-	"The weekly envelopes can't be renamed or closed for good. Only the admin can close one for the week.";
+	"The weekly envelopes can't be renamed or closed for good. Only the admin can close one for the week or change its amount.";
+/** Why a member has no Change amount button on a weekly row (MR-183). */
+export const WEEKLY_NOT_FOR_YOU = "Only the admin changes a weekly amount.";
 export const NOTHING_LEFT_TO_REOPEN = "It has nothing left. Raise the total first, then reopen it.";
 /** Why a closed envelope can't be reopened once its closing week has passed (MR-136). */
 export const ARCHIVED_WORDS =

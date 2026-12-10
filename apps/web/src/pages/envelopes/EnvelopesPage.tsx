@@ -42,6 +42,15 @@ import {
 } from "./envelopes-controller.ts";
 import { coversList, editedId, editorFocusTarget, editorOpen } from "./envelopes-list.ts";
 import { ENVELOPES_WORDS as W } from "./envelopes-words.ts";
+import type { WeeklyAmountController } from "./weekly-amount-controller.ts";
+import { createWeeklyAmountController } from "./weekly-amount-controller.ts";
+import {
+	ChangeAmountButton,
+	useWeeklyFocus,
+	WeeklyAmountForm,
+	WeeklyStatus,
+	type WeeklyUi,
+} from "./WeeklyAmount.tsx";
 
 /** Everything the page needs besides the list: what is typed, what is on its way, what to say, and what a press does. */
 export interface EnvelopesUi {
@@ -89,6 +98,8 @@ export interface EnvelopesUi {
 	/** Close a weekly envelope for this week, or reopen it (MR-184). */
 	readonly onWeek: (id: string, action: WeekAction) => void;
 	readonly onRefresh: () => void;
+	/** The weekly card's Change amount (MR-183): the admin's, with its own form under the weekly rows; left out where there is none. */
+	readonly weekly?: WeeklyUi;
 }
 
 const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
@@ -146,7 +157,7 @@ function FactFigure({ fact }: { fact: EnvelopeFact }) {
 
 /** A row's name and its Edit button: Edit only where core says the viewer may change it. */
 function EditButton({ row, ui }: { row: EnvelopeRowView; ui: EnvelopesUi }) {
-	if (!row.canEdit) return null;
+	if (!row.canEdit) return <ChangeAmountButton row={row} weekly={ui.weekly} />;
 	return (
 		<span data-env-focus={`edit:${row.id}`}>
 			<Button
@@ -264,19 +275,18 @@ function KeyFigures({ row }: { row: EnvelopeRowView }) {
  */
 function compactRow(row: EnvelopeRowView, ui: EnvelopesUi, level: 3 | 4, reason: boolean) {
 	const chips = chipsOf(row, ui);
+	// A weekly row can have both the admin's Change amount (MR-183) and Close this week (MR-184): the first sits on the title's line,
+	// the second in the row's own actions line under the facts.
+	const edit = row.canEdit || ui.weekly?.canChange(row.id) === true;
+	const week = row.weekAction !== undefined;
 	return (
 		<CompactRow
 			title={row.title}
 			level={level}
 			facts={<KeyFigures row={row} />}
 			{...(chips.length > 0 ? { chips } : {})}
-			trailing={
-				row.canEdit ? (
-					<EditButton row={row} ui={ui} />
-				) : row.weekAction !== undefined ? (
-					<WeekButton row={row} ui={ui} />
-				) : undefined
-			}
+			{...(edit && week ? { actions: <WeekButton row={row} ui={ui} /> } : {})}
+			trailing={edit ? <EditButton row={row} ui={ui} /> : week ? <WeekButton row={row} ui={ui} /> : undefined}
 		>
 			<RowWords row={row} reason={reason} />
 			<div class="env-row-links">
@@ -891,11 +901,14 @@ function ListCard({ view, ui, table }: { view: EnvelopesPageView; ui: EnvelopesU
 function WeeklyCard({ view, ui, table }: { view: EnvelopesPageView; ui: EnvelopesUi; table: boolean }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
+	const root = useRef<HTMLElement>(null);
+	useWeeklyFocus(root, ui.weekly);
 	if (view.weekly.length === 0) return null;
 	return (
-		<section class="card env-weekly-card" aria-labelledby={labelledBy}>
+		<section class="card env-weekly-card" aria-labelledby={labelledBy} ref={root}>
 			<h2 id={titleId}>{W.weeklyHeading}</h2>
 			<p class="env-muted">{W.openWeekly}</p>
+			{ui.weekly !== undefined && <WeeklyStatus weekly={ui.weekly} />}
 			<DataList
 				rows={view.weekly}
 				rowKey={(row) => row.id}
@@ -905,6 +918,7 @@ function WeeklyCard({ view, ui, table }: { view: EnvelopesPageView; ui: Envelope
 				layout={table ? "table" : "list"}
 				dense
 			/>
+			{ui.weekly?.open !== undefined && <WeeklyAmountForm weekly={ui.weekly} />}
 		</section>
 	);
 }
@@ -1001,8 +1015,37 @@ export function EnvelopesView({ state, message, view, layout, ui, focus, onRetry
 	);
 }
 
+/** The weekly card's signals, as the plain props it draws. */
+function weeklyUi(weekly: WeeklyAmountController): WeeklyUi {
+	return {
+		open: weekly.open.value,
+		record: weekly.current(),
+		form: weekly.form.value,
+		errors: weekly.errors.value,
+		warnings: weekly.warnings(),
+		choices: weekly.choices(),
+		saving: weekly.saving.value,
+		notice: weekly.notice.value,
+		focus: weekly.focus.value,
+		canChange: weekly.canChange,
+		onOpen: weekly.openFor,
+		onField: weekly.setField,
+		onSave: () => {
+			void weekly.save();
+		},
+		onCancel: weekly.cancel,
+		onGoToField: weekly.goToField,
+	};
+}
+
 /** The view wired to the page's controller. */
-export function EnvelopesBody({ ctrl }: { ctrl: EnvelopesController }) {
+export function EnvelopesBody({
+	ctrl,
+	weekly,
+}: {
+	ctrl: EnvelopesController;
+	weekly?: WeeklyAmountController;
+}) {
 	const state = ctrl.load.value;
 	return (
 		<EnvelopesView
@@ -1058,6 +1101,7 @@ export function EnvelopesBody({ ctrl }: { ctrl: EnvelopesController }) {
 				onRefresh: () => {
 					void ctrl.refresh();
 				},
+				...(weekly === undefined ? {} : { weekly: weeklyUi(weekly) }),
 			}}
 			onRetry={() => {
 				void ctrl.start();
@@ -1072,13 +1116,19 @@ export function EnvelopesBody({ ctrl }: { ctrl: EnvelopesController }) {
  */
 export function EnvelopesPage({ role, source }: { role: Role; source: DataSource }) {
 	const [ctrl] = useState(() => createEnvelopesController(source, role));
+	const [weekly] = useState(() =>
+		createWeeklyAmountController(source, role, {
+			snapshot: () => (ctrl.load.value.kind === "ready" ? ctrl.load.value.snapshot : undefined),
+			refresh: ctrl.refresh,
+		}),
+	);
 	useEffect(() => {
 		void ctrl.start();
 	}, [ctrl]);
 	return (
 		<div class="env">
 			<h1 class="page-title">{W.title}</h1>
-			<EnvelopesBody ctrl={ctrl} />
+			<EnvelopesBody ctrl={ctrl} weekly={weekly} />
 		</div>
 	);
 }

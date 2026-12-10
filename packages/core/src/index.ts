@@ -712,6 +712,7 @@ export {
 	weekActionOf,
 	weekOpensAgain,
 	WEEKLY_LOCKED,
+	WEEKLY_NOT_FOR_YOU,
 	type EditorKind,
 	type EnvelopeFact,
 	type EnvelopeFacts,
@@ -738,6 +739,25 @@ export {
 	weekChangeCheck,
 	type WeekChangeCheck,
 } from "./close-week.ts";
+export {
+	blankWeeklyAmountForm,
+	canChangeWeeklyAmount,
+	weeklyAmountCheck,
+	weeklyAmountReason,
+	weeklyAmountSavedWords,
+	weeklyLaterWords,
+	weeklyNowWords,
+	weeklyStartChoices,
+	weeklyStartDay,
+	WEEKLY_MAX_CENTS,
+	WEEKLY_STARTS,
+	type WeeklyAmountCheck,
+	type WeeklyAmountField,
+	type WeeklyAmountInput,
+	type WeeklyAmountRequest,
+	type WeeklyLater,
+	type WeeklyStart,
+} from "./weekly-amount.ts";
 export {
 	ALIAS_MAX_MATCH,
 	ALIAS_MAX_MERCHANT,

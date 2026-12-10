@@ -6,12 +6,17 @@
  */
 
 import {
+	compareDates,
 	envelopeSummary,
+	envelopeWeek,
 	envelopesSnapshotOf,
 	normalizeEnvelopeTag,
+	type Envelope,
 	type EnvelopeFacts,
 	type EnvelopesSnapshot,
+	type IsoDate,
 	type TakenTag,
+	type WeeklyLater,
 } from "@home-budget/core";
 import { sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
@@ -42,6 +47,19 @@ export async function loadEnvelopeVersions(db: Db): Promise<Map<string, number>>
 	return new Map(rows.map((r) => [r.id, r.n]));
 }
 
+/** A weekly envelope's next change that has not started yet: the earliest amount that begins after this week's first day (MR-183). */
+function laterAmount(e: Envelope, today: IsoDate): WeeklyLater | undefined {
+	if (e.cadence.kind !== "weekly") return undefined;
+	const thisWeek = envelopeWeek(today).start;
+	let next: WeeklyLater | undefined;
+	for (const a of e.cadence.amounts) {
+		if (compareDates(a.from, thisWeek) > 0 && (next === undefined || compareDates(a.from, next.from) < 0)) {
+			next = { from: a.from, cents: a.cents };
+		}
+	}
+	return next;
+}
+
 /** Every envelope that isn't archived, with its numbers, before any privacy applies. Only the Worker's own checks read this. */
 export function envelopeFactsOf(
 	household: Household,
@@ -53,6 +71,7 @@ export function envelopeFactsOf(
 		const cadence = e.cadence;
 		const at = cadence.kind === "custom" ? cadence.start : clock.today;
 		const summary = envelopeSummary(e, at, clock.today, household.entries, moves, household.envelopes);
+		const later = laterAmount(e, clock.today);
 		return {
 			id: e.id,
 			name: e.name,
@@ -82,6 +101,7 @@ export function envelopeFactsOf(
 			version: versions.get(e.id) ?? 0,
 			// A weekly envelope closed for this week (MR-184): the page says so and offers Reopen.
 			...(summary?.closed === true ? { closedThisWeek: true as const } : {}),
+			...(later === undefined ? {} : { later }),
 		};
 	});
 }

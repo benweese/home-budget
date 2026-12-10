@@ -70,6 +70,8 @@ import type {
 	EnvelopeChangeResult,
 	EnvelopeSaveBody,
 	EnvelopeSaveResult,
+	WeeklyAmountBody,
+	WeeklyAmountResult,
 	FundCorrectionBody,
 	FundCorrectionResult,
 	FundCorrectionUndoBody,
@@ -542,6 +544,13 @@ export interface DataSource {
 	 * in the `requestId` of the press so a retry writes once.
 	 */
 	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
+	/**
+	 * Changes a weekly envelope's amount from this week's or next week's first day (admin only, MR-183: a Member's call rejects
+	 * with {@link DataSourceError} status 403). The server checks the form again on its own rows: a form that isn't good comes back
+	 * as `refused` with core's words per field; an envelope that is gone, changed since (`version`) or not a weekly one comes back as
+	 * `gone`, `stale` or `blocked` (answers, not errors). Hand in the `requestId` of the press so a retry writes once.
+	 */
+	saveWeeklyAmount(id: string, body: WeeklyAmountBody): Promise<WeeklyAmountResult>;
 	/**
 	 * Corrects what a fund has left (admin only, MR-138): the body says what Left should be, the day it counts from and a note.
 	 * The server works out the difference from its own numbers and writes one dated, audited correction: no entry is rewritten or

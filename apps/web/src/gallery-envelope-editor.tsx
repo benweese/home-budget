@@ -187,7 +187,7 @@ const PAST = facts({
 });
 
 /** What `viewer` may read of `list`: Sam (a member) doesn't see Alex's (the admin's) private envelope; the admin sees every one. */
-function snapshotOf(list: readonly EnvelopeFacts[], viewer = "alex"): EnvelopesSnapshot {
+export function snapshotOf(list: readonly EnvelopeFacts[], viewer = "alex"): EnvelopesSnapshot {
 	const hidden = list.filter((f) => f.private && f.createdBy !== viewer).map((f) => f.id);
 	return envelopesSnapshotOf(
 		{
@@ -217,7 +217,7 @@ const WEEK_CLOSED = snapshotOf([...WEEKLY, SHOPPING_CLOSED, REUNION]);
 const WEEK_OPEN = snapshotOf([...WEEKLY, SHOPPING_OPEN, REUNION]);
 const FUNDS = snapshotOf([...WEEKLY, GIFT, POTLUCK, SHORT_FUND]);
 
-const UI: EnvelopesUi = {
+export const UI: EnvelopesUi = {
 	editing: undefined,
 	form: undefined,
 	current: undefined,
@@ -252,13 +252,13 @@ const UI: EnvelopesUi = {
 	onWeek: () => {},
 	onRefresh: () => {},
 };
-const FOCUS = { id: "status", seq: 0 } as const;
+export const FOCUS = { id: "status", seq: 0 } as const;
 
 /**
  * The page in one state: `snapshot` is the list, `ui` what is typed and said, `layout` the compact list (a phone) or the table with
  * the form beside it (from 56rem), `viewer` who looks (the admin changes, a member views).
  */
-function view(
+export function view(
 	snapshot: EnvelopesSnapshot,
 	ui: Partial<EnvelopesUi> = {},
 	layout: "list" | "table" = "list",

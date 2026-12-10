@@ -206,7 +206,7 @@ test("each row's Edit button names the envelope, so a list of buttons can be tol
 	expect(page.getByRole("button", { name: W.addMoney }).elements()).toHaveLength(0);
 });
 
-test("the weekly envelopes are listed with a charges link and one Close this week button each, and the card says once that they are fixed", async () => {
+test("the weekly envelopes are listed with a charges link and, for the admin, a Change amount and a Close this week button each (no Edit), and the card says once what is fixed", async () => {
 	const { root } = await open();
 	await ready();
 	await expect.element(page.getByRole("heading", { level: 2, name: W.weeklyHeading })).toBeVisible();
@@ -214,8 +214,11 @@ test("the weekly envelopes are listed with a charges link and one Close this wee
 	const weekly = root.querySelector<HTMLElement>(".env-weekly-card");
 	expect(weekly?.querySelectorAll(".hb-row")).toHaveLength(3);
 	expect([...(weekly?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
+		"Change amount",
 		W.closeWeek,
+		"Change amount",
 		W.closeWeek,
+		"Change amount",
 		W.closeWeek,
 	]);
 	expect(weekly?.querySelectorAll("a")).toHaveLength(3);
@@ -273,7 +276,7 @@ test("the Member has no week buttons, and the card says in words that only the a
 	await ready();
 	const weekly = root.querySelector<HTMLElement>(".env-weekly-card");
 	expect(weekly?.querySelectorAll("button")).toHaveLength(0);
-	expect(weekly?.textContent).toContain("Only the admin can close one for the week.");
+	expect(weekly?.textContent).toContain("Only the admin can close one for the week or change its amount.");
 });
 
 test("while a week is being closed the button says it is busy, and a second press does nothing", async () => {
@@ -309,7 +312,7 @@ test("a close for the week that hit a lost connection says nothing changed, and 
 	await expect.poll(() => document.activeElement).toBe(weekButton("Close this week", "Shopping").element());
 });
 
-test("wide: the weekly table's last column holds the charges link and the week button; closed rows say Closed this week in the Status column", async () => {
+test("wide: the weekly table's last column holds the charges link, Change amount and the week button; closed rows say Closed this week in the Status column", async () => {
 	const { root } = await wide();
 	await expect.poll(() => root.querySelector("table")).not.toBeNull();
 	const weekly = [...root.querySelectorAll("table")].at(2);
@@ -320,7 +323,11 @@ test("wide: the weekly table's last column holds the charges link and the week b
 	);
 	expect(row?.textContent).toContain("Closed this week");
 	expect(row?.querySelectorAll("a")).toHaveLength(1);
-	expect(row?.querySelectorAll("button")).toHaveLength(1);
+	// Change amount (MR-183) stays beside the week button (MR-184).
+	expect([...(row?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
+		"Change amount",
+		"Reopen",
+	]);
 	expect(weekButton("Reopen", "Shopping").element().getBoundingClientRect().height).toBeGreaterThanOrEqual(
 		44,
 	);
@@ -1089,8 +1096,15 @@ test("a wide screen draws real tables (caption, column headers, the name as the 
 	// Every row keeps Edit and "See the charges", named for the envelope.
 	await expect.element(edit("Family reunion")).toBeVisible();
 	await expect.element(page.getByRole("link", { name: "See the charges for Family reunion" })).toBeVisible();
-	// The weekly table: the charges link and Close this week for each row, and nothing else.
-	expect(tables.at(2)?.querySelectorAll("button")).toHaveLength(3);
+	// The weekly table: the charges link, Change amount and Close this week for each row, and nothing else.
+	expect([...(tables.at(2)?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
+		"Change amount",
+		W.closeWeek,
+		"Change amount",
+		W.closeWeek,
+		"Change amount",
+		W.closeWeek,
+	]);
 	expect(tables.at(2)?.querySelectorAll("a")).toHaveLength(3);
 	// The details have a column, not a fold.
 	expect(root.querySelectorAll("details")).toHaveLength(0);

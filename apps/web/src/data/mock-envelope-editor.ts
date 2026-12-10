@@ -50,6 +50,8 @@ import {
 	type FundCorrectionUndoResult,
 	type FundMoneyBody,
 	type FundMoneyResult,
+	type WeeklyAmountBody,
+	type WeeklyAmountResult,
 } from "@home-budget/core/wire";
 import { WEEKLY_LOCKED } from "@home-budget/core";
 import {
@@ -62,6 +64,7 @@ import {
 	type EnvelopesScenario,
 } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
+import { createMockWeeklyAmount } from "./mock-weekly-amount.ts";
 
 export interface MockEnvelopeEditor {
 	envelopesEditorSnapshot(): Promise<EnvelopesSnapshot>;
@@ -71,6 +74,7 @@ export interface MockEnvelopeEditor {
 	closeEnvelopeWeek(id: string, body: WeekChangeBody): Promise<EnvelopeChangeResult>;
 	reopenEnvelopeWeek(id: string, body: WeekChangeBody): Promise<EnvelopeChangeResult>;
 	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
+	saveWeeklyAmount(id: string, body: WeeklyAmountBody): Promise<WeeklyAmountResult>;
 	fundCorrection(id: string, body: FundCorrectionBody): Promise<FundCorrectionResult>;
 	undoFundCorrection(
 		id: string,
@@ -436,6 +440,15 @@ export function createMockEnvelopeEditor(options: {
 		reopenEnvelope: (id, body) => attempt(() => change("reopen", id, body)),
 		closeEnvelopeWeek: (id, body) => attempt(() => changeWeek("close", id, body)),
 		reopenEnvelopeWeek: (id, body) => attempt(() => changeWeek("reopen", id, body)),
+		saveWeeklyAmount: createMockWeeklyAmount({
+			isAdmin: role === "admin",
+			today,
+			personId,
+			fail,
+			facts: () => facts,
+			replace,
+			audit,
+		}),
 		envelopeAudit: () => audit,
 	};
 
