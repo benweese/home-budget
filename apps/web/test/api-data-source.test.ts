@@ -16,6 +16,7 @@ import { createApiDataSource } from "../src/data/api-data-source.ts";
 import { DataSourceError } from "../src/data/data-source.ts";
 
 const day = parseIsoDate;
+const THIS_WEEK = day("2026-12-01");
 
 // The API source against a fake `fetch`: what it sends, and how it reads what comes back (no Worker, no network).
 
@@ -529,6 +530,83 @@ describe("Find and fix", () => {
 		expect(new URLSearchParams(seen).has("from")).toBe(false);
 	});
 
+	it("a Ledger search sends only what is set, as the query string, and reads the page", async () => {
+		const answer = {
+			count: 1,
+			outCents: 4_218,
+			inCents: 0,
+			days: [
+				{
+					date: "2026-03-04",
+					dayText: "Wed, Mar 4, 2026",
+					lines: [
+						{
+							id: "led-1",
+							date: "2026-03-04",
+							name: "Cake #bfund",
+							withheld: false,
+							amountCents: -4_218,
+							status: "posted",
+							statusWord: "Posted",
+							envelope: "No envelope",
+							owner: { id: "gomez", name: "Gomez", avatar: null },
+							recurring: false,
+						},
+					],
+				},
+			],
+			shown: 1,
+			countParts: [
+				"1 match",
+				", ",
+				{ cents: 4_218, plain: true },
+				" out, ",
+				{ cents: 0, plain: true },
+				" in",
+			],
+			countText: "1 match, $42.18 out, $0.00 in",
+		};
+		let seen = "";
+		const send: typeof fetch = (input) => {
+			const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost");
+			if (url.pathname === "/api/me")
+				return Promise.resolve(json({ person: { id: "gomez", name: "Gomez" }, role: "admin" }));
+			if (url.pathname === "/api/people")
+				return Promise.resolve(json({ people: [{ id: "gomez", name: "Gomez", avatar: null }] }));
+			seen = `${url.pathname}${url.search}`;
+			return Promise.resolve(json(answer));
+		};
+		const api = await createApiDataSource({ base: "http://localhost", fetch: send });
+		const found = await api.findLedgerLines({
+			text: "cake",
+			tag: "",
+			from: day("2026-01-01"),
+			minCents: 500,
+			direction: "out",
+			envelope: "none",
+			owner: "",
+			status: "any",
+			recurring: true,
+			limit: 50,
+			cursor: "2026-03-04|led-2",
+		});
+		expect(found.countText).toBe("1 match, $42.18 out, $0.00 in");
+		expect(found.days.at(0)?.lines.at(0)?.owner).toEqual({ id: "gomez", name: "Gomez", avatar: null });
+		const url = new URL(seen, "http://localhost");
+		expect(url.pathname).toBe("/api/ledger/find");
+		const params = Object.fromEntries(url.searchParams);
+		expect(params).toEqual({
+			q: "cake",
+			from: "2026-01-01",
+			min: "500",
+			direction: "out",
+			envelope: "none",
+			recurring: "1",
+			limit: "50",
+			cursor: "2026-03-04|led-2",
+		});
+	});
+
 	it("Fix them posts the envelope, the lines with their versions and the press's request id", async () => {
 		const server = fakeServer(() => json(done), "admin");
 		const answer = await (
@@ -915,6 +993,22 @@ describe("the Aliases page", () => {
 		const read = await (await server.open()).aliasesSnapshot();
 		expect(read).toEqual(table);
 		expect(server.calls).toEqual([{ method: "GET", path: "/api/aliases/snapshot", body: undefined }]);
+	});
+
+	it("reads GET /api/aliases/names for the type-ahead and sends nothing with it", async () => {
+		const names = { names: [{ name: "Cobweb Subscription Box", match: "Cobweb" }, { name: "Crypt Card" }] };
+		const server = admin(() => json(names));
+		expect(await (await server.open()).aliasNames()).toEqual(names);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/aliases/names", body: undefined }]);
+	});
+
+	it("an answer that isn't a list of names is refused in words, quoting nothing", async () => {
+		for (const odd of [{ names: "none", secret: "do-not-quote" }, [], { names: [{ nope: 1 }] }]) {
+			const source = await admin(() => json(odd)).open();
+			const error: unknown = await source.aliasNames().catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(DataSourceError);
+			expect(String(error)).not.toContain("do-not-quote");
+		}
 	});
 
 	it("an answer that isn't an Aliases snapshot is refused in words, quoting nothing", async () => {
@@ -1775,6 +1869,75 @@ describe("the Envelopes page", () => {
 		);
 	});
 
+	it("close and reopen for the week post to the envelope's own week routes, with the id URL-encoded", async () => {
+		const server = admin(() => json({ kind: "closed" }));
+		const source = await server.open();
+		expect(
+			await source.closeEnvelopeWeek("env/../me", {
+				requestId: "press-env-0020",
+				version: 2,
+				weekStart: THIS_WEEK,
+			}),
+		).toEqual({
+			kind: "closed",
+		});
+		const reopenServer = admin(() => json({ kind: "reopened" }));
+		const reopen = await reopenServer.open();
+		expect(
+			await reopen.reopenEnvelopeWeek("env-1", {
+				requestId: "press-env-0021",
+				version: 5,
+				weekStart: THIS_WEEK,
+			}),
+		).toEqual({
+			kind: "reopened",
+		});
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/envelopes/env%2F..%2Fme/close-week",
+				body: { requestId: "press-env-0020", version: 2, weekStart: THIS_WEEK },
+			},
+		]);
+		expect(reopenServer.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/envelopes/env-1/reopen-week",
+				body: { requestId: "press-env-0021", version: 5, weekStart: THIS_WEEK },
+			},
+		]);
+	});
+
+	it("a week close answers in words (gone, stale, blocked) or is refused when it is not what the page expects", async () => {
+		for (const answer of [
+			{ kind: "gone", message: "That envelope is already gone. The list has been read again." },
+			{ kind: "stale", message: "It changed first. The list has been read again." },
+			{ kind: "blocked", message: "It is already closed for this week. The list has been read again." },
+		]) {
+			const source = await admin(() => json(answer)).open();
+			expect(
+				await source.closeEnvelopeWeek("env-1", {
+					requestId: "press-env-0022",
+					version: 0,
+					weekStart: THIS_WEEK,
+				}),
+			).toEqual(answer);
+		}
+		const odd = await admin(() => json({ kind: "maybe" })).open();
+		await expect(
+			odd.reopenEnvelopeWeek("env-1", { requestId: "press-env-0023", version: 0, weekStart: THIS_WEEK }),
+		).rejects.toThrow("wasn't what this page expects");
+		const forbidden = await admin(() =>
+			json(
+				{ error: { code: "forbidden", message: "Only an Admin can close a weekly envelope for the week." } },
+				403,
+			),
+		).open();
+		await expect(
+			forbidden.closeEnvelopeWeek("env-1", { requestId: "press-env-0024", version: 0, weekStart: THIS_WEEK }),
+		).rejects.toMatchObject({ status: 403 });
+	});
+
 	it("a reused request id (409) reads in its words; no connection is unreachable", async () => {
 		const reused = await admin(() =>
 			json({ error: { code: "conflict", message: "That request id was already used." } }, 409),
@@ -1794,6 +1957,58 @@ describe("the Envelopes page", () => {
 		]) {
 			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
 		}
+	});
+});
+
+describe("a weekly envelope's Change amount", () => {
+	const admin = (answer: Parameters<typeof fakeServer>[0]) => fakeServer(answer, "admin");
+	const body = { requestId: "press-wk-0001", version: 3, cents: 25_000, start: "next-week" } as const;
+
+	it("sends a PUT to the envelope's weekly-amounts route, the id URL-encoded, with only the four fields", async () => {
+		const server = admin(() => json({ kind: "saved", from: "2026-12-08" }));
+		const source = await server.open();
+		expect(await source.saveWeeklyAmount("env/../me", body)).toEqual({ kind: "saved", from: "2026-12-08" });
+		expect(server.calls).toEqual([
+			{ method: "PUT", path: "/api/envelopes/env%2F..%2Fme/weekly-amounts", body },
+		]);
+	});
+
+	it("a refusal, a gone, a stale and a blocked answer are answers with the server's words, not errors", async () => {
+		const answers = [
+			{ kind: "refused", errors: { amount: "Enter an amount." }, first: "amount" },
+			{ kind: "gone", message: "That envelope is already gone. The list has been read again." },
+			{ kind: "stale", message: "It changed first. The list has been read again." },
+			{ kind: "blocked", message: "Only a weekly envelope has a weekly amount." },
+		];
+		for (const answer of answers) {
+			expect(await (await admin(() => json(answer)).open()).saveWeeklyAmount("groceries", body)).toEqual(
+				answer,
+			);
+		}
+	});
+
+	it("an odd answer is refused in words; a 403, a reused request id (409) and no connection are errors", async () => {
+		const odd = await admin(() =>
+			json({ kind: "refused", errors: { colour: "red" }, first: "amount" }),
+		).open();
+		await expect(odd.saveWeeklyAmount("groceries", body)).rejects.toThrow("wasn't what this page expects");
+		const forbidden = await admin(() =>
+			json(
+				{ error: { code: "forbidden", message: "Only an Admin can see or change weekly envelope amounts." } },
+				403,
+			),
+		).open();
+		await expect(forbidden.saveWeeklyAmount("groceries", body)).rejects.toMatchObject({ status: 403 });
+		const reused = await admin(() =>
+			json({ error: { code: "conflict", message: "That request id was already used." } }, 409),
+		).open();
+		await expect(reused.saveWeeklyAmount("groceries", body)).rejects.toMatchObject({ status: 409 });
+		const down = await admin(() => {
+			throw new TypeError("Failed to fetch");
+		}).open();
+		await expect(down.saveWeeklyAmount("groceries", body)).rejects.toMatchObject({
+			message: "Can't reach the server right now.",
+		});
 	});
 });
 

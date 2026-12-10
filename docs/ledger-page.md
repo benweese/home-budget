@@ -58,6 +58,11 @@ and focus goes to Amount.
   reason beside it, when there is none.
 - **Amount, What is it?, Which day?** Each mistake appears on its own field and once in a summary ("Nothing was added.
   Fix the 3 marked fields and try again."); focus goes to the first one. A locked day is refused in words.
+- **Type-ahead (MR-201).** "What is it?" lists the names of the aliases that fit what is typed, in the browser's own list under the field
+  (a native `datalist`, so no script handles focus: the field is a combobox to a screen reader). Both people get it; only the admin's
+  list also reaches a name by the bank's words in its Match. It never offers an archived alias, one on a private envelope the viewer
+  can't see, the name already typed, or anything after a `#tag` begins. Picking one only fills the field: a typed name is just as good.
+  The same list is on the edit form's "What is it?".
 - **Tags** (under the note, when the household has a tag list): one checkbox for each tag on the list (see [Tags](./tags)). Ticking one writes `#name` into the note, unticking takes it out, and a `#tag` you type shows ticked: the note is the one place a tag is kept (MR-194). Optional; a pick that wouldn't fit in the note says so and changes nothing.
 - **Private** hides what it was from the other person. They still see the amount, day and envelope.
 - **Close** puts the form away; while an add is on its way it says "Wait until it is added." and does nothing, so the outcome is always said where you are looking.
@@ -98,6 +103,21 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   Private), but its **Amount and Which day? are read-only** and say why (set the status to Charged first to change them), it can't be
   dragged, and its button says **Unlocked**. **Lock it again** puts the lock back by hand (one press; it drops anything not saved yet).
   Neither leaves an Undo (the other button is the way back); each writes one line to the audit log. A Member sees no button.
+- **Rename a bank line, and make it an alias (admin only, MR-202).** When the admin changes the name of a line **the bank made**, one
+  box appears under the first row of fields, never ticked. If the new name is an alias's name it reads "Also add the bank's name as
+  another match for Hemlock & Co." (the old name becomes another spelling after a `|` in that alias's Match, so there is still one
+  alias per place, MR-200); if no alias has the name it reads "Make "Raven Roost Cafe" an alias" (one new alias: the old name as its
+  Match, no envelope or owner, not applied to earlier entries). A hint under the box says what it will do. **It acts on Save, after the
+  line is saved**, through the Aliases page's own save and check, and the same box says the result ("Made ... an alias." or "The alias
+  was not added. There's already an alias called ...", or "Couldn't reach the server, so the alias may not have been added: check the
+  Aliases page." when the connection drops during the write); the line stays saved either way. Just before it writes, the page reads
+  the Aliases table again and works the offer out afresh, so it never saves an old copy of the alias over a newer one (the route has
+  no stale guard; a change in the instant between that read and the write is still overwritten). When the Aliases changed in a way
+  that makes it a different offer, nothing is written and the notice says so. When the old name is already read by another alias or a
+  money movement (the line's note is then that alias's own name, not the bank's words), the line says why there is no box, in a polite
+  live region (not a second status: the form has one): adding it to another alias would take that alias's lines. A Member never sees it.
+  The old name used is the line's note as reconcile kept it (the shortened merchant, without #tags), never the bank's raw text,
+  which the app does not store.
 - **Someone else's Private transaction** opens as "Private transaction", read-only, and says only they can undo it.
 - **Save changes** writes it. A box under the form says what was done ("Saved. Lurch Hardware, -$35.00, Charged.") with
   **Undo**; focus goes back to the entry's button.
@@ -138,6 +158,48 @@ button uses.
   Save changes, so the server's checks and Undo apply.
 - While an edit form is open nothing is draggable, and the keys say to close the form first.
 - The mover (`apps/web/src/move/drag-move.ts`) knows only ids, so another page can use it.
+
+## Search (everyone, MR-196 to MR-199)
+
+To find a transaction you remember, old ones too. **Search** is a link beside "Add a transaction" (both people see it, and it is not in
+the Menu); it opens its own page, `/ledger/search`; the Menu is the way back (the page has no "Back to ..." link of its own). Nothing is written.
+
+- **One Find box**, labelled "Find in names and notes". Every word has to be there, in any case, and part of a word is enough
+  ("loom" finds "Gloom Coffee"). It also reads the bank's own name for a line.
+- **More filters** is a native fold under it, with labelled fields: **From** and **To** (both days included), **Smallest amount**
+  and **Largest amount** (dollars with a point for the cents, like 12.50, and no minus sign: the hint under each field says so; `12,50` is refused
+  with "Use a point for the cents, like 12.50." instead of being read as $1,250; the size of the amount, whichever way the money goes),
+  **Which way did the money go?** (money in or out, money out, money in), **Envelope** (Any, No envelope, or one of the household's, funds and
+  closed ones too), **Owner** (Anyone, The household, or a person), **Status** (Planned, Charged, Pending or Posted), **Tag** ("A word
+  from a #tag": any case, and `eating-out` finds `#eatingout`; several words, any one matches; only marks such as `#` or a comma is a
+  mistake on the field, not "every line". The spellings added to a tag in Settings (tag aliases) and the household's list of defined tags are **not** applied: type the
+  tag the way the note has it) and **Only recurring items**.
+- **Search** (or Enter in a field) runs it. Searching with nothing typed lists every transaction, newest first. **Clear** appears once
+  something is typed or chosen; it puts the form back and lists everything again.
+- **The answer** is a heading that says how many and what went out and came in ("12 matches, $40.00 out, $3,100.00 in", or "No
+  matches"), then the matches **by day, newest day first**. A line shows its name, its amount (the one money rule: out is red with a
+  minus and says "Money out", in is green and says "Money in"), its status, its envelope and, when it has one, its owner with their
+  avatar. The count and the two totals are of **every** match, not only the ones shown. Focus goes to that heading after a search.
+- **Fifty at a time.** "Showing 50 of 140." and **Show more** read the next page (never more than 200 a page). When the last page is
+  in, focus goes back to the heading, because the button is gone.
+- **No match** says so in words with **Clear the search**; a Ledger with nothing in it says that instead. A search that fails says
+  so with **Try again**, which reads the same search again.
+- **Mistakes** (a day that isn't a day, the last day before the first, an amount that isn't dollars and cents, the largest under the
+  smallest, a tag of only marks) are worded on their own field, and from two mistakes also in a "There is a problem" summary of links. A mistake inside
+  More filters opens it and puts focus on the field.
+- **There is no link from a result to the Ledger's day yet** (the Ledger has no address for a day), so a result is a plain line.
+- **Privacy (MR-197).** Search reads only what you can read. Another person's Private transaction is found as the words "Private
+  transaction", never by its note, its tags or the bank's name for it; its amount, day, status, envelope and owner are what the
+  Ledger already shows everyone, so it is in the count and the totals for both of you. Its maker finds it by its words.
+- **Where it reads.** The Ledger's page carries only the recent days, so the page asks the server (`GET /api/ledger/find`, both roles),
+  which runs core's `searchLedger` over every line the viewer may see; the demo runs the same function over its own ledger. A
+  recurring item's coming days that no transaction stands for yet are forecasts, not lines, and are not searched. There is no
+  migration. A **kind** filter (bill, subscription, income, transfer) and a list of defined tags are not here yet: each is one more
+  field and one more line in core's filter list.
+- **For a screen reader.** The page reads h1, then the form's own h2 ("Find a transaction"; the "There is a problem" summary is an h3 under it),
+  then the results' h2 and an h3 for each day, so no level is skipped. A day is a plain block, not a landmark. A line reads in order, with a
+  pause between its parts: name, amount, status, envelope, owner. "Showing 50 of 140." and "Couldn't load more. Try again." sit in status boxes
+  that are always in the page, so what lands in them is announced.
 
 ## Find and fix (admin only, MR-180)
 

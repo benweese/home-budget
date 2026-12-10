@@ -29,6 +29,7 @@ function uiOf(ctrl: LedgerController): LedgerUi {
 			notice: ctrl.notice.value,
 			noticeSeq: ctrl.noticeSeq.value,
 			undoing: ctrl.undoing.value,
+			suggestions: ctrl.suggestions.value,
 		},
 		edit: {
 			amount: ctrl.eAmount.value,
@@ -50,6 +51,8 @@ function uiOf(ctrl: LedgerController): LedgerUi {
 			notice: ctrl.eNotice.value,
 			noticeSeq: ctrl.eNoticeSeq.value,
 			undoing: ctrl.eUndoing.value,
+			suggestions: ctrl.eSuggestions.value,
+			rename: { offer: ctrl.renameOffer.value, checked: ctrl.renameChecked.value },
 		},
 		moveOff:
 			ctrl.moving.value ||
@@ -127,6 +130,7 @@ const actionsOf = (
 		setEnvelope: ctrl.setEditEnvelope,
 		setStatus: ctrl.setEditStatus,
 		setPrivate: ctrl.setEditPrivate,
+		setRename: ctrl.setRename,
 		save: () => {
 			void ctrl.saveEdit();
 		},

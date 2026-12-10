@@ -95,7 +95,7 @@ import {
 	unlockedSnapshot,
 	withDashboardFacts,
 } from "@home-budget/mocks";
-import type { LedgerSearchQuery } from "@home-budget/core";
+import { searchLedger, type LedgerFindQuery, type LedgerSearchQuery } from "@home-budget/core";
 import {
 	DataSourceError,
 	LEDGER_UNDONE_MESSAGE,
@@ -810,6 +810,8 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			changeLock(request.requestId, request.entryId, "relock"),
 		undoLedgerChange,
 		searchLedger: (query: LedgerSearchQuery) => (broken ? unreachable() : bulk.search(query)),
+		findLedgerLines: (query: LedgerFindQuery) =>
+			broken ? unreachable() : Promise.resolve(searchLedger(readLedger(), query, clock)),
 		bulkFixEnvelopes: (request: BulkFixRequest) => (broken ? unreachable() : bulk.fix(request)),
 		undoBulkFix: (request: BulkUndoRequest) => (broken ? unreachable() : bulk.undo(request)),
 		reorderLedgerDay: (request: ReorderDayRequest): Promise<ReorderDayResult> => {

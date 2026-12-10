@@ -255,6 +255,35 @@ export const envelopeWeeklyAmounts = sqliteTable(
 	],
 );
 
+/**
+ * A weekly envelope closed for one week (MR-184): "we are not shopping this week". One row per envelope and week (the week's first
+ * day, a Tuesday); while `reopened_at` is empty the envelope holds nothing back that week. It opens again by itself the week after, so
+ * nothing ever clears a row: a reopen fills `reopened_at`, and closing the same week again clears it (the audit log keeps each press).
+ * Rows are never deleted or re-keyed.
+ */
+export const envelopeClosures = sqliteTable(
+	"envelope_closures",
+	{
+		envelopeId: text("envelope_id")
+			.notNull()
+			.references(() => envelopes.id),
+		/** The first day of the week it is closed for. */
+		weekStart: text("week_start").notNull(),
+		closedBy: text("closed_by")
+			.notNull()
+			.references(() => people.id),
+		closedAt: text("closed_at").notNull(),
+		/** When the admin took the closure back; none while it stands. */
+		reopenedAt: text("reopened_at"),
+	},
+	(t) => [
+		primaryKey({ columns: [t.envelopeId, t.weekStart] }),
+		check("envelope_closures_week_start", isoDate(t.weekStart)),
+		check("envelope_closures_closed_at", isoTimestamp(t.closedAt)),
+		check("envelope_closures_reopened_at", isoTimestamp(t.reopenedAt)),
+	],
+);
+
 /** Money moved between two envelopes within one period. Archived, never deleted. */
 export const envelopeMoves = sqliteTable(
 	"envelope_moves",
@@ -800,6 +829,7 @@ export const TABLES = [
 	recurring,
 	envelopes,
 	envelopeWeeklyAmounts,
+	envelopeClosures,
 	envelopeMoves,
 	fundCorrections,
 	entries,

@@ -24,6 +24,7 @@ import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
 import { EnvelopeChargesPage } from "./pages/envelope-charges/EnvelopeChargesPage.tsx";
 import { MoneyMovementsPage } from "./pages/money-movements/MoneyMovementsPage.tsx";
 import { LedgerPage } from "./pages/ledger/LedgerPage.tsx";
+import { LedgerSearchRoute } from "./pages/ledger/search/LedgerSearchRoute.tsx";
 import { ReconcilePage } from "./pages/reconcile/ReconcilePage.tsx";
 import { AccountDetails } from "./pages/account/AccountDetails.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
@@ -437,6 +438,12 @@ export const routes: readonly Route[] = [
 		title: "The Lynx Ledger",
 		nav: "The Lynx Ledger",
 		render: () => <LedgerRoute />,
+	},
+	{
+		path: PATHS.ledgerSearch,
+		title: "Search the Ledger",
+		navExcluded: "Reached from the Search link on the Lynx Ledger, never from the Menu",
+		render: () => <LedgerSearchRoute />,
 	},
 	{
 		path: PATHS.envelopes,

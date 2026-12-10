@@ -214,6 +214,7 @@ const ACTIONS: LedgerActions = {
 		setEnvelope: noop,
 		setStatus: noop,
 		setPrivate: noop,
+		setRename: noop,
 		save: noop,
 		askRemove: noop,
 		keepIt: noop,

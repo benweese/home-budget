@@ -5,6 +5,8 @@
  */
 
 import {
+	aliasRenameOffer,
+	aliasSuggestions,
 	ledgerAddCheck,
 	ledgerAddForm,
 	ledgerEditCheck,
@@ -14,6 +16,8 @@ import {
 	ledgerWithPlaces,
 	LEDGER_ORDER_WORDS,
 	parseIsoDate,
+	type AliasName,
+	type AliasesSnapshot,
 	type Envelope,
 	type ForecastEntry,
 	type ForecastRecurring,
@@ -336,7 +340,40 @@ export function galleryLedger(which: GalleryLedger, focus?: IsoDate): GalleryLed
 }
 
 export type GalleryAdd =
-	"empty" | "errors" | "income" | "added" | "locked-day" | "adding" | "tags" | "tags-picked" | "tags-none";
+	| "empty"
+	| "errors"
+	| "income"
+	| "added"
+	| "locked-day"
+	| "adding"
+	| "type-ahead"
+	| "tags"
+	| "tags-picked"
+	| "tags-none";
+
+/** Made-up alias names, as the Aliases page holds them (for the type-ahead and the offer after a rename). */
+const SAMPLE_NAMES: readonly AliasName[] = [
+	{ name: "Sample Grocer", match: "SMPL GROCER" },
+	{ name: "Sample Grill", match: "SMPL GRILL" },
+	{ name: "Sample Hardware" },
+	{ name: "Grove Bakery" },
+];
+
+/** The Aliases table behind the offer: one alias named "Sample Grocer". */
+const SAMPLE_ALIASES: AliasesSnapshot = {
+	aliases: [{ id: "ga-1", match: "SMPL GROCER", merchant: "Sample Grocer", notes: "" }],
+	envelopes: [],
+	people: [],
+	movements: [],
+	words: {
+		virtualCard: { start: "VCX", marker: "VCARDCO" },
+		debitLeads: ["Purchase authorized on"],
+		cardWord: "Card",
+		placeCodes: ["NJ", "NY"],
+		transferWords: ["transfer"],
+	},
+	lines: [],
+};
 
 /** The defined tags the pickers offer in the gallery: made up, none archived. */
 const SAMPLE_TAGS: readonly PickerTag[] = [
@@ -379,6 +416,9 @@ export function galleryAddUi(which: GalleryAdd): AddTransactionUi {
 	switch (which) {
 		case "empty":
 			return base;
+		case "type-ahead":
+			// Typing "sam": the browser's own list under the field offers the alias names that begin with it.
+			return { ...base, note: "sam", suggestions: aliasSuggestions(SAMPLE_NAMES, "sam") };
 		case "errors":
 			return refused({
 				direction: "out",
@@ -454,6 +494,11 @@ export type GalleryEdit =
 	| "unlocked"
 	| "locked-member"
 	| "locked-admin"
+	| "rename-add"
+	| "rename-add-ticked"
+	| "rename-new"
+	| "rename-blocked"
+	| "rename-member"
 	| "tags";
 
 const EDIT_ENTRY: Readonly<Record<GalleryEdit, string>> = {
@@ -476,6 +521,11 @@ const EDIT_ENTRY: Readonly<Record<GalleryEdit, string>> = {
 	unlocked: "gl-08",
 	"locked-member": "gl-03",
 	"locked-admin": "gl-01",
+	"rename-add": "gl-04",
+	"rename-add-ticked": "gl-04",
+	"rename-new": "gl-04",
+	"rename-blocked": "gl-04",
+	"rename-member": "gl-04",
 	tags: "gl-12",
 };
 
@@ -498,7 +548,9 @@ export function galleryEdit(which: GalleryEdit): GalleryEditPage {
 				? UNLOCKED_SET
 				: which === "locked-member" || which === "locked-note" || which === "locked-no-note"
 					? { ...BASE, viewerId: "sample-b" }
-					: BASE;
+					: which === "rename-member"
+						? { ...BASE, viewerId: "sample-b" }
+						: BASE;
 	const form = ledgerEditForm(snapshot, id, GALLERY_NOW);
 	if (form === undefined) throw new Error(`the gallery has no entry ${id}`);
 	const ui: EditTransactionUi = {
@@ -540,7 +592,44 @@ export function galleryEdit(which: GalleryEdit): GalleryEditPage {
 			summary: result.summary,
 		};
 	};
+	// The admin's rename of a line the bank made: what was typed, and the offer core makes for it (never worded here).
+	const renamed = (to: string, ticked: boolean, table = SAMPLE_ALIASES): EditTransactionUi => {
+		const offer = aliasRenameOffer(table, { from: form.renameFrom ?? "", to });
+		return {
+			...ui,
+			note: to,
+			suggestions: aliasSuggestions(SAMPLE_NAMES, to),
+			rename: { offer, checked: ticked },
+		};
+	};
 	switch (which) {
+		case "rename-add":
+			return { form, ui: renamed("sample grocer", false), openId: id };
+		case "rename-add-ticked":
+			return { form, ui: renamed("sample grocer", true), openId: id };
+		case "rename-new":
+			// No alias has the name and none reads these words: one new alias is offered.
+			return { form, ui: renamed("Sample Bistro", false), openId: id };
+		case "rename-blocked":
+			// Another alias ("Corner Diner") already reads the bank's words, so a second one would clash.
+			return {
+				form,
+				ui: renamed("Sample Bistro", false, {
+					...SAMPLE_ALIASES,
+					aliases: [
+						...SAMPLE_ALIASES.aliases,
+						{ id: "ga-2", match: "Sample diner", merchant: "Corner Diner", notes: "" },
+					],
+				}),
+				openId: id,
+			};
+		case "rename-member":
+			// A Member gets the type-ahead and never the offer.
+			return {
+				form,
+				ui: { ...ui, note: "sam", suggestions: aliasSuggestions(SAMPLE_NAMES, "sam") },
+				openId: id,
+			};
 		// A Planned charge whose note carries a tag: its box is ticked, the others are offered.
 		case "tags":
 			return { form, ui: { ...ui, note: `${ui.note} #subscription`, tags: SAMPLE_TAGS }, openId: id };
