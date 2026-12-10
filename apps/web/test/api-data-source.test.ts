@@ -1708,6 +1708,70 @@ describe("the Envelopes page", () => {
 		]);
 	});
 
+	it("a fund's correction posts exactly its four fields to the fund's own route, and its Undo posts the request id to the correction's", async () => {
+		const server = admin(() => json({ kind: "recorded", correctionId: "fcor-press-0001", message: "Done." }));
+		const source = await server.open();
+		const asked = {
+			requestId: "press-0001",
+			leftCents: 65_000,
+			day: day("2026-12-02"),
+			note: "Mis-typed a move",
+		};
+		const withStray = { ...asked, stray: "x" };
+		expect(await source.fundCorrection("fund/../me", withStray)).toEqual({
+			kind: "recorded",
+			correctionId: "fcor-press-0001",
+			message: "Done.",
+		});
+		const undo = admin(() => json({ kind: "undone", message: "Undone." }));
+		const undoSource = await undo.open();
+		expect(
+			await undoSource.undoFundCorrection("fund/../me", "fcor/../1", { requestId: "press-0002" }),
+		).toEqual({ kind: "undone", message: "Undone." });
+		expect(server.calls).toEqual([
+			{ method: "POST", path: "/api/envelope-editor/fund%2F..%2Fme/fund-correction", body: asked },
+		]);
+		expect(undo.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/envelope-editor/fund%2F..%2Fme/fund-correction/fcor%2F..%2F1/undo",
+				body: { requestId: "press-0002" },
+			},
+		]);
+	});
+
+	it("a correction answers refused, gone or blocked in the server's words; anything else is refused in words", async () => {
+		const answers = [
+			{ kind: "refused", errors: { left: "Type what is left." }, first: "left" },
+			{ kind: "gone", message: "That envelope is already gone. The list has been read again." },
+			{ kind: "blocked", message: "Only a fund can be corrected." },
+		];
+		for (const answer of answers) {
+			const source = await admin(() => json(answer)).open();
+			expect(
+				await source.fundCorrection("fester", {
+					requestId: "press-0003",
+					leftCents: 1,
+					day: day("2026-12-02"),
+					note: "",
+				}),
+			).toEqual(answer);
+		}
+		const odd = await admin(() => json({ kind: "refused", errors: { amount: "x" }, first: "amount" })).open();
+		await expect(
+			odd.fundCorrection("fester", {
+				requestId: "press-0004",
+				leftCents: 1,
+				day: day("2026-12-02"),
+				note: "",
+			}),
+		).rejects.toThrow("wasn't what this page expects");
+		const oddUndo = await admin(() => json({ kind: "maybe" })).open();
+		await expect(oddUndo.undoFundCorrection("fester", "fcor-1", { requestId: "press-0005" })).rejects.toThrow(
+			"wasn't what this page expects",
+		);
+	});
+
 	it("a close answers closed, gone, stale or blocked; anything else is refused in words", async () => {
 		const answers = [
 			{ kind: "gone", message: "That envelope is already gone. The list has been read again." },

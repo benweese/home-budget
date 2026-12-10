@@ -8,10 +8,12 @@
 import { batch, signal } from "@preact/signals";
 import {
 	blankEnvelopeForm,
+	blankFundCorrectionForm,
 	blankFundMoneyForm,
 	envelopeFormCheck,
 	envelopesPage,
 	formFromRecord,
+	fundCorrectionCheck,
 	fundMoneyCheck,
 	suggestEnvelopeTag,
 	type EnvelopeFormField,
@@ -39,11 +41,21 @@ export type Editing = { readonly kind: "new" } | { readonly kind: "edit"; readon
 
 export type FormErrors = Readonly<Partial<Record<EnvelopeFormField, string>>>;
 
-/** The "Money back from savings" or "Give money back" form is open on the fund `id`. */
+/**
+ * The "Money back from savings", "Give money back" or "Correct what's left" form is open on the fund `id`. A correction reuses the
+ * form's three fields: `amountText` is what the fund should have LEFT.
+ */
+export type MoneyFormKind = FundMoneyKind | "correct";
 export interface MoneyForm {
 	readonly id: string;
-	readonly kind: FundMoneyKind;
+	readonly kind: MoneyFormKind;
 	readonly input: FundMoneyInput;
+}
+
+/** The correction just made, so the status box can offer its Undo. */
+export interface MadeCorrection {
+	readonly fundId: string;
+	readonly correctionId: string;
 }
 
 export type MoneyErrors = Readonly<Partial<Record<FundMoneyField, string>>>;
@@ -65,6 +77,13 @@ export interface FocusTarget {
 	/** Counts up each time, so the page moves focus again even to the same place. */
 	readonly seq: number;
 }
+
+/** The correction form's field names as the money form's inputs know them: what Left should be sits in the "amount" input. */
+const toMoneyErrors = (errors: Readonly<Partial<Record<"left" | "day" | "note", string>>>): MoneyErrors => ({
+	...(errors.left === undefined ? {} : { amount: errors.left }),
+	...(errors.day === undefined ? {} : { day: errors.day }),
+	...(errors.note === undefined ? {} : { note: errors.note }),
+});
 
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
@@ -88,6 +107,8 @@ export function createEnvelopesController(
 	const moneyForm = signal<MoneyForm | undefined>(undefined);
 	const moneyErrors = signal<MoneyErrors>({});
 	const moneySaving = signal(false);
+	/** The correction the last press made, until something else is done: the status box offers its Undo. */
+	const madeCorrection = signal<MadeCorrection | undefined>(undefined);
 	/** The envelope asking "Close?" before it goes through. */
 	const confirmingClose = signal<string | undefined>(undefined);
 	/** The envelope whose close or reopen is on its way. */
@@ -214,6 +235,7 @@ export function createEnvelopesController(
 			tagTouched.value = false;
 			confirmingClose.value = undefined;
 			moneyForm.value = undefined;
+			madeCorrection.value = undefined;
 		});
 		moveFocus("form");
 	};
@@ -389,7 +411,7 @@ export function createEnvelopesController(
 		return open === undefined ? undefined : snapshotOf()?.envelopes.find((e) => e.id === open.id);
 	};
 
-	const openMoney = (id: string, kind: FundMoneyKind): void => {
+	const openMoney = (id: string, kind: MoneyFormKind): void => {
 		const snapshot = snapshotOf();
 		const row = snapshot?.envelopes.find((e) => e.id === id);
 		if (
@@ -402,8 +424,19 @@ export function createEnvelopesController(
 		)
 			return;
 		batch(() => {
-			moneyForm.value = { id, kind, input: blankFundMoneyForm(snapshot.today) };
+			moneyForm.value = {
+				id,
+				kind,
+				input:
+					kind === "correct"
+						? (() => {
+								const left = blankFundCorrectionForm(snapshot.today, row.leftCents ?? 0);
+								return { amountText: left.leftText, day: left.day, note: left.note };
+							})()
+						: blankFundMoneyForm(snapshot.today),
+			};
 			moneyErrors.value = {};
+			madeCorrection.value = undefined;
 			notice.value = undefined;
 			confirmingClose.value = undefined;
 			editing.value = undefined;
@@ -438,11 +471,127 @@ export function createEnvelopesController(
 		});
 	};
 
+	/** The correction form's Save: core checks it, the source writes it, and the status box says what changed and offers Undo. */
+	const saveCorrection = async (
+		open: MoneyForm,
+		today: EnvelopesSnapshot["today"],
+		row: EnvelopeRecord,
+	): Promise<void> => {
+		const checked = fundCorrectionCheck(
+			{
+				today,
+				start: row.start ?? today,
+				startCents: row.fund?.startCents ?? row.amountCents ?? 0,
+				leftCents: row.leftCents ?? 0,
+			},
+			{ leftText: open.input.amountText, day: open.input.day, note: open.input.note },
+		);
+		if (!checked.ok) {
+			const errors = toMoneyErrors(checked.errors);
+			batch(() => {
+				moneyErrors.value = errors;
+				notice.value = undefined;
+			});
+			focusMistakes(errors, checked.first === "left" ? "amount" : checked.first, "money");
+			return;
+		}
+		const { request } = checked;
+		const key = `correct|${open.id}|${JSON.stringify(request)}`;
+		for (const known of [...requestIds.keys()])
+			if (known.startsWith("correct|") && known !== key) requestIds.delete(known);
+		const requestId = requestIdFor(key);
+		batch(() => {
+			moneyErrors.value = {};
+			moneySaving.value = true;
+			notice.value = { kind: "working", title: W.workingMoney, lines: [] };
+		});
+		try {
+			const result = await source.fundCorrection(open.id, {
+				requestId,
+				leftCents: request.leftCents,
+				day: request.day,
+				note: request.note,
+			});
+			requestIds.delete(key);
+			await refresh();
+			if (result.kind === "recorded") {
+				batch(() => {
+					moneyForm.value = undefined;
+					madeCorrection.value = { fundId: open.id, correctionId: result.correctionId };
+					notice.value = { kind: "saved", title: W.corrected(row.name ?? ""), lines: [result.message] };
+				});
+				moveFocus("status");
+			} else if (result.kind === "refused") {
+				const errors = toMoneyErrors(result.errors);
+				batch(() => {
+					moneyErrors.value = errors;
+					notice.value = { kind: "refused", title: W.refusedTitle, lines: [W.moneyRefusedBody] };
+				});
+				moveFocus(`money:${result.first === "left" ? "amount" : result.first}`);
+			} else {
+				batch(() => {
+					moneyForm.value = undefined;
+					notice.value = {
+						kind: "gone",
+						title: result.kind === "gone" ? W.goneTitle : W.blockedTitle,
+						lines: [result.message],
+					};
+				});
+				moveFocus("status");
+			}
+		} catch (error) {
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
+			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			moveFocus("status");
+		} finally {
+			moneySaving.value = false;
+		}
+	};
+
+	/** The status box's Undo for the correction just made: one press, kept to one request id until it is answered. */
+	const undoCorrection = async (): Promise<void> => {
+		const made = madeCorrection.value;
+		if (!mayChange || made === undefined || inFlight()) return;
+		const key = `undo|${made.correctionId}`;
+		const requestId = requestIdFor(key);
+		batch(() => {
+			moneySaving.value = true;
+			notice.value = { kind: "working", title: W.workingUndo, lines: [] };
+		});
+		try {
+			const result = await source.undoFundCorrection(made.fundId, made.correctionId, { requestId });
+			requestIds.delete(key);
+			await refresh();
+			batch(() => {
+				madeCorrection.value = undefined;
+				notice.value =
+					result.kind === "undone"
+						? { kind: "saved", title: W.undone, lines: [result.message] }
+						: {
+								kind: "gone",
+								title: result.kind === "gone" ? W.goneTitle : W.blockedTitle,
+								lines: [result.message],
+							};
+			});
+			moveFocus("status");
+		} catch (error) {
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
+			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			moveFocus("status");
+		} finally {
+			moneySaving.value = false;
+		}
+	};
+
 	const saveMoney = async (): Promise<void> => {
 		const open = moneyForm.value;
 		const snapshot = snapshotOf();
 		const row = moneyTarget();
 		if (!mayChange || open === undefined || snapshot === undefined || row === undefined || inFlight()) return;
+		if (open.kind === "correct") {
+			await saveCorrection(open, snapshot.today, row);
+			return;
+		}
 		const checked = fundMoneyCheck(
 			open.kind,
 			{ today: snapshot.today, start: row.start ?? snapshot.today, tallyCents: row.leftCents ?? 0 },
@@ -567,6 +716,7 @@ export function createEnvelopesController(
 		moneyForm,
 		moneyErrors,
 		moneySaving,
+		madeCorrection,
 		confirmingClose,
 		changing,
 		notice,
@@ -589,6 +739,7 @@ export function createEnvelopesController(
 		cancelMoney,
 		setMoneyField,
 		saveMoney,
+		undoCorrection,
 		askClose,
 		cancelClose,
 		close: (id: string) => change("close", id),

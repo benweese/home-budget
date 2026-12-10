@@ -138,7 +138,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-aliases")).toBe(62);
 	expect(count("g-cards")).toBe(39);
 	expect(count("g-recurring")).toBe(52);
-	expect(count("g-envelopes-page")).toBe(39);
+	expect(count("g-envelopes-page")).toBe(43);
 	expect(count("g-movements")).toBe(35);
 	expect(count("g-bob")).toBe(15);
 	expect(count("g-values")).toBe(54);
@@ -684,7 +684,7 @@ test("the gallery draws every state of the envelope charges page, with the money
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-envelope-charges']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
-	expect(states).toHaveLength(12);
+	expect(states).toHaveLength(13);
 	const text = (i: number) => states.at(i)?.textContent.replace(/\s+/g, " ") ?? "";
 	expect(text(0)).toContain("Sample market");
 	expect(text(1)).toContain("Nothing is counted against Groceries in this week.");
@@ -692,10 +692,12 @@ test("the gallery draws every state of the envelope charges page, with the money
 	expect(text(3)).toContain("Not counted");
 	expect(text(4)).toContain("Last week");
 	expect(text(5)).toContain("Private transaction");
-	expect(text(8)).toContain("made this envelope private");
-	expect(text(9)).toContain("That envelope isn't here");
-	expect(states.at(10)?.textContent).toContain("Loading…");
-	expect(states.at(11)?.textContent).toContain("Couldn't load this envelope");
+	expect(text(8)).toContain("Correction: Fix a mis-typed move");
+	expect(text(8)).toContain("Corrected");
+	expect(text(9)).toContain("made this envelope private");
+	expect(text(10)).toContain("That envelope isn't here");
+	expect(states.at(11)?.textContent).toContain("Loading…");
+	expect(states.at(12)?.textContent).toContain("Couldn't load this envelope");
 	// Every amount in the section: money out has the real minus sign and the red class, money in none and the green class.
 	for (const el of section?.querySelectorAll(".envc-money--out") ?? [])
 		expect(el.textContent).toContain("−$");

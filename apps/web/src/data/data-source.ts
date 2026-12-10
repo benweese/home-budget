@@ -70,6 +70,10 @@ import type {
 	EnvelopeChangeResult,
 	EnvelopeSaveBody,
 	EnvelopeSaveResult,
+	FundCorrectionBody,
+	FundCorrectionResult,
+	FundCorrectionUndoBody,
+	FundCorrectionUndoResult,
 	FundMoneyBody,
 	FundMoneyResult,
 	MovementRemoveResult,
@@ -535,6 +539,19 @@ export interface DataSource {
 	 * in the `requestId` of the press so a retry writes once.
 	 */
 	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
+	/**
+	 * Corrects what a fund has left (admin only, MR-138): the body says what Left should be, the day it counts from and a note.
+	 * The server works out the difference from its own numbers and writes one dated, audited correction: no entry is rewritten or
+	 * removed, and checking is untouched. A form that isn't good comes back as `refused` with core's words per field; `gone` /
+	 * `blocked` are answers too. Hand in the `requestId` of the press so a retry writes once.
+	 */
+	fundCorrection(id: string, body: FundCorrectionBody): Promise<FundCorrectionResult>;
+	/** Undoes one correction (admin only): it stops counting and stays in the fund's history. A correction already undone is `gone`. */
+	undoFundCorrection(
+		id: string,
+		correctionId: string,
+		body: FundCorrectionUndoBody,
+	): Promise<FundCorrectionUndoResult>;
 	/**
 	 * Everything the Money movements page reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): the
 	 * active rows, everyone an allowance may be for, the aliases (to warn about shared words), the bank's words and some recent
