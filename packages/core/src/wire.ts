@@ -353,7 +353,7 @@ const dashboardFields = {
 
 /**
  * Saving the viewer's layout for one screen (MR-120): the movable cards in order, each with only what differs from the
- * usual (width, hidden, the tiles, the chart's days), or `null` for the app's own layout. A whole replacement of that one
+ * usual (width, height, hidden, the tiles, the chart's days) and, for a wide screen, each card's column and row, or `null` for the app's own layout. A whole replacement of that one
  * screen's layout, so repeating it writes the same thing and the other screen's layout is untouched. Anything but known
  * cards, a width the card can take and a tile or day count it offers is a 400.
  */

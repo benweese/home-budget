@@ -42,11 +42,11 @@ or keyboard alternative on the same screen.
   (custom properties such as `--gs-x`, `--gs-w`, `--gs-cell-height`, and `width` and `height` as `calc()` of them) and adds
   classes and `gs-*` attributes. With its
   `styleInHead` left off it inserts **no `<style>` element**; with the page's own stylesheet it needs none. Checked in Chromium
-  against the production policy: no `securitypolicyviolation` events and zero `<style>` elements in the document after a
+  against the production policy: zero `<style>` elements in the document once the editor is open, and no `securitypolicyviolation` events after a
   drag and a resize (`scripts/app-a11y.mjs`, "a card dragged and its corner dragged on the wide grid").
 - **Bundle:** the library is its own lazy chunk, 97.5 kB raw, **27.6 kB gzip**, loaded only when editing starts on a wide
-  screen. The main bundle grew 16.8 kB raw, 5.7 kB gzip, for the grid model, the registry and the edit controls (main was
-  857.7 kB, 262.2 kB gzip); CSS grew 0.6 kB gzip.
+  screen. The main bundle grew 19.6 kB raw, 6.5 kB gzip, for the grid model, the registry, the edit controls and the
+  gallery states (main was 857.7 kB, 262.2 kB gzip); the CSS grew 5.0 kB raw, 0.8 kB gzip.
 - **Audit:** `npm audit --omit=dev`: 0 vulnerabilities. Licence MIT, no dependencies.
 - **Preact 11:** no flicker, lost focus or stale props in the component and real-Chromium tests (a trusted mouse drag and a
   corner drag, saved layout checked). Focus is set explicitly after a drag (the library cancels the mouse-down that would have

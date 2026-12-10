@@ -615,6 +615,10 @@
 		position: sticky;
 		top: 0;
 		z-index: 20;
+		/* At a larger text size the bar would fill the window: it keeps to two fifths of it and scrolls inside. */
+		max-height: 40vh;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 	:root:has(.dash-editbar) {
 		scroll-padding-top: 12rem;
