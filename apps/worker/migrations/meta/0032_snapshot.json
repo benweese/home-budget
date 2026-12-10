@@ -2,7 +2,7 @@
   "version": "6",
   "dialect": "sqlite",
   "id": "4844746c-5bb7-4b6b-a9bb-88927b9fc98f",
-  "prevId": "ef5fbae3-5084-426e-8de7-36f6e2b0c92f",
+  "prevId": "1b11682e-4f4e-4a4f-bb88-17506bdba5b3",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -981,6 +981,99 @@
         }
       }
     },
+    "envelope_closures": {
+      "name": "envelope_closures",
+      "columns": {
+        "envelope_id": {
+          "name": "envelope_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "week_start": {
+          "name": "week_start",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "closed_by": {
+          "name": "closed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reopened_at": {
+          "name": "reopened_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "envelope_closures_envelope_id_envelopes_id_fk": {
+          "name": "envelope_closures_envelope_id_envelopes_id_fk",
+          "tableFrom": "envelope_closures",
+          "tableTo": "envelopes",
+          "columnsFrom": [
+            "envelope_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "envelope_closures_closed_by_people_id_fk": {
+          "name": "envelope_closures_closed_by_people_id_fk",
+          "tableFrom": "envelope_closures",
+          "tableTo": "people",
+          "columnsFrom": [
+            "closed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "envelope_closures_envelope_id_week_start_pk": {
+          "columns": [
+            "envelope_id",
+            "week_start"
+          ],
+          "name": "envelope_closures_envelope_id_week_start_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "envelope_closures_week_start": {
+          "name": "envelope_closures_week_start",
+          "value": "(\"envelope_closures\".\"week_start\" IS NULL OR (\"envelope_closures\".\"week_start\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"envelope_closures\".\"week_start\") IS \"envelope_closures\".\"week_start\"))"
+        },
+        "envelope_closures_closed_at": {
+          "name": "envelope_closures_closed_at",
+          "value": "(\"envelope_closures\".\"closed_at\" IS NULL OR (substr(\"envelope_closures\".\"closed_at\", 11, 1) = 'T'\n\t\tAND substr(\"envelope_closures\".\"closed_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"envelope_closures\".\"closed_at\", 1, 10)) IS substr(\"envelope_closures\".\"closed_at\", 1, 10)\n\t\tAND substr(\"envelope_closures\".\"closed_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"envelope_closures\".\"closed_at\", 12, 8)) IS substr(\"envelope_closures\".\"closed_at\", 12, 8)\n\t\tAND ((length(\"envelope_closures\".\"closed_at\") = 20 AND substr(\"envelope_closures\".\"closed_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"envelope_closures\".\"closed_at\") BETWEEN 22 AND 30 AND substr(\"envelope_closures\".\"closed_at\", 20, 1) = '.' AND substr(\"envelope_closures\".\"closed_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"envelope_closures\".\"closed_at\", 21, length(\"envelope_closures\".\"closed_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "envelope_closures_reopened_at": {
+          "name": "envelope_closures_reopened_at",
+          "value": "(\"envelope_closures\".\"reopened_at\" IS NULL OR (substr(\"envelope_closures\".\"reopened_at\", 11, 1) = 'T'\n\t\tAND substr(\"envelope_closures\".\"reopened_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"envelope_closures\".\"reopened_at\", 1, 10)) IS substr(\"envelope_closures\".\"reopened_at\", 1, 10)\n\t\tAND substr(\"envelope_closures\".\"reopened_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"envelope_closures\".\"reopened_at\", 12, 8)) IS substr(\"envelope_closures\".\"reopened_at\", 12, 8)\n\t\tAND ((length(\"envelope_closures\".\"reopened_at\") = 20 AND substr(\"envelope_closures\".\"reopened_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"envelope_closures\".\"reopened_at\") BETWEEN 22 AND 30 AND substr(\"envelope_closures\".\"reopened_at\", 20, 1) = '.' AND substr(\"envelope_closures\".\"reopened_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"envelope_closures\".\"reopened_at\", 21, length(\"envelope_closures\".\"reopened_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
     "envelope_moves": {
       "name": "envelope_moves",
       "columns": {
@@ -1347,120 +1440,6 @@
         "envelopes_archived_at": {
           "name": "envelopes_archived_at",
           "value": "(\"envelopes\".\"archived_at\" IS NULL OR (substr(\"envelopes\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"envelopes\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"envelopes\".\"archived_at\", 1, 10)) IS substr(\"envelopes\".\"archived_at\", 1, 10)\n\t\tAND substr(\"envelopes\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"envelopes\".\"archived_at\", 12, 8)) IS substr(\"envelopes\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"envelopes\".\"archived_at\") = 20 AND substr(\"envelopes\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"envelopes\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"envelopes\".\"archived_at\", 20, 1) = '.' AND substr(\"envelopes\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"envelopes\".\"archived_at\", 21, length(\"envelopes\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
-        }
-      }
-    },
-    "flag_dismissals": {
-      "name": "flag_dismissals",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": true
-        },
-        "request_id": {
-          "name": "request_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "flag_id": {
-          "name": "flag_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "snooze_until": {
-          "name": "snooze_until",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "person_id": {
-          "name": "person_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "at": {
-          "name": "at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "flag_dismissals_request_idx": {
-          "name": "flag_dismissals_request_idx",
-          "columns": [
-            "request_id"
-          ],
-          "isUnique": true
-        },
-        "flag_dismissals_flag_idx": {
-          "name": "flag_dismissals_flag_idx",
-          "columns": [
-            "flag_id",
-            "id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "flag_dismissals_person_id_people_id_fk": {
-          "name": "flag_dismissals_person_id_people_id_fk",
-          "tableFrom": "flag_dismissals",
-          "tableTo": "people",
-          "columnsFrom": [
-            "person_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "flag_dismissals_kind": {
-          "name": "flag_dismissals_kind",
-          "value": "\"flag_dismissals\".\"kind\" IN ('dismissed', 'undone')"
-        },
-        "flag_dismissals_at": {
-          "name": "flag_dismissals_at",
-          "value": "(\"flag_dismissals\".\"at\" IS NULL OR (substr(\"flag_dismissals\".\"at\", 11, 1) = 'T'\n\t\tAND substr(\"flag_dismissals\".\"at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"flag_dismissals\".\"at\", 1, 10)) IS substr(\"flag_dismissals\".\"at\", 1, 10)\n\t\tAND substr(\"flag_dismissals\".\"at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"flag_dismissals\".\"at\", 12, 8)) IS substr(\"flag_dismissals\".\"at\", 12, 8)\n\t\tAND ((length(\"flag_dismissals\".\"at\") = 20 AND substr(\"flag_dismissals\".\"at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"flag_dismissals\".\"at\") BETWEEN 22 AND 30 AND substr(\"flag_dismissals\".\"at\", 20, 1) = '.' AND substr(\"flag_dismissals\".\"at\", -1) = 'Z'\n\t\t\t\tAND substr(\"flag_dismissals\".\"at\", 21, length(\"flag_dismissals\".\"at\") - 21) NOT GLOB '*[^0-9]*'))))"
-        },
-        "flag_dismissals_snooze_until": {
-          "name": "flag_dismissals_snooze_until",
-          "value": "(\"flag_dismissals\".\"snooze_until\" IS NULL OR (\"flag_dismissals\".\"snooze_until\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"flag_dismissals\".\"snooze_until\") IS \"flag_dismissals\".\"snooze_until\"))"
-        },
-        "flag_dismissals_snooze_kind": {
-          "name": "flag_dismissals_snooze_kind",
-          "value": "\"flag_dismissals\".\"snooze_until\" IS NULL OR \"flag_dismissals\".\"kind\" = 'dismissed'"
-        },
-        "flag_dismissals_request": {
-          "name": "flag_dismissals_request",
-          "value": "length(\"flag_dismissals\".\"request_id\") BETWEEN 8 AND 58"
-        },
-        "flag_dismissals_flag": {
-          "name": "flag_dismissals_flag",
-          "value": "length(\"flag_dismissals\".\"flag_id\") BETWEEN 10 AND 64"
         }
       }
     },
@@ -2580,6 +2559,202 @@
         "settings_effective_from": {
           "name": "settings_effective_from",
           "value": "(\"settings\".\"effective_from\" IS NULL OR (\"settings\".\"effective_from\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"settings\".\"effective_from\") IS \"settings\".\"effective_from\"))"
+        }
+      }
+    },
+    "tags": {
+      "name": "tags",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "tags_name_unique": {
+          "name": "tags_name_unique",
+          "columns": [
+            "name"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "tags_name": {
+          "name": "tags_name",
+          "value": "length(\"tags\".\"name\") BETWEEN 1 AND 30 AND \"tags\".\"name\" GLOB '[a-z]*' AND \"tags\".\"name\" NOT GLOB '*[^a-z-]*' AND \"tags\".\"name\" NOT GLOB '*--*' AND \"tags\".\"name\" NOT GLOB '*-'"
+        },
+        "tags_label": {
+          "name": "tags_label",
+          "value": "length(trim(\"tags\".\"label\")) BETWEEN 1 AND 40"
+        },
+        "tags_note": {
+          "name": "tags_note",
+          "value": "length(\"tags\".\"note\") <= 200"
+        },
+        "tags_created_at": {
+          "name": "tags_created_at",
+          "value": "(\"tags\".\"created_at\" IS NULL OR (substr(\"tags\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"tags\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"tags\".\"created_at\", 1, 10)) IS substr(\"tags\".\"created_at\", 1, 10)\n\t\tAND substr(\"tags\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"tags\".\"created_at\", 12, 8)) IS substr(\"tags\".\"created_at\", 12, 8)\n\t\tAND ((length(\"tags\".\"created_at\") = 20 AND substr(\"tags\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"tags\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"tags\".\"created_at\", 20, 1) = '.' AND substr(\"tags\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"tags\".\"created_at\", 21, length(\"tags\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "tags_archived_at": {
+          "name": "tags_archived_at",
+          "value": "(\"tags\".\"archived_at\" IS NULL OR (substr(\"tags\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"tags\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"tags\".\"archived_at\", 1, 10)) IS substr(\"tags\".\"archived_at\", 1, 10)\n\t\tAND substr(\"tags\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"tags\".\"archived_at\", 12, 8)) IS substr(\"tags\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"tags\".\"archived_at\") = 20 AND substr(\"tags\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"tags\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"tags\".\"archived_at\", 20, 1) = '.' AND substr(\"tags\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"tags\".\"archived_at\", 21, length(\"tags\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "flag_dismissals": {
+      "name": "flag_dismissals",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "flag_id": {
+          "name": "flag_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "snooze_until": {
+          "name": "snooze_until",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "at": {
+          "name": "at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "flag_dismissals_request_idx": {
+          "name": "flag_dismissals_request_idx",
+          "columns": [
+            "request_id"
+          ],
+          "isUnique": true
+        },
+        "flag_dismissals_flag_idx": {
+          "name": "flag_dismissals_flag_idx",
+          "columns": [
+            "flag_id",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "flag_dismissals_person_id_people_id_fk": {
+          "name": "flag_dismissals_person_id_people_id_fk",
+          "tableFrom": "flag_dismissals",
+          "tableTo": "people",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "flag_dismissals_kind": {
+          "name": "flag_dismissals_kind",
+          "value": "\"flag_dismissals\".\"kind\" IN ('dismissed', 'undone')"
+        },
+        "flag_dismissals_at": {
+          "name": "flag_dismissals_at",
+          "value": "(\"flag_dismissals\".\"at\" IS NULL OR (substr(\"flag_dismissals\".\"at\", 11, 1) = 'T'\n\t\tAND substr(\"flag_dismissals\".\"at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"flag_dismissals\".\"at\", 1, 10)) IS substr(\"flag_dismissals\".\"at\", 1, 10)\n\t\tAND substr(\"flag_dismissals\".\"at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"flag_dismissals\".\"at\", 12, 8)) IS substr(\"flag_dismissals\".\"at\", 12, 8)\n\t\tAND ((length(\"flag_dismissals\".\"at\") = 20 AND substr(\"flag_dismissals\".\"at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"flag_dismissals\".\"at\") BETWEEN 22 AND 30 AND substr(\"flag_dismissals\".\"at\", 20, 1) = '.' AND substr(\"flag_dismissals\".\"at\", -1) = 'Z'\n\t\t\t\tAND substr(\"flag_dismissals\".\"at\", 21, length(\"flag_dismissals\".\"at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "flag_dismissals_snooze_until": {
+          "name": "flag_dismissals_snooze_until",
+          "value": "(\"flag_dismissals\".\"snooze_until\" IS NULL OR (\"flag_dismissals\".\"snooze_until\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"flag_dismissals\".\"snooze_until\") IS \"flag_dismissals\".\"snooze_until\"))"
+        },
+        "flag_dismissals_snooze_kind": {
+          "name": "flag_dismissals_snooze_kind",
+          "value": "\"flag_dismissals\".\"snooze_until\" IS NULL OR \"flag_dismissals\".\"kind\" = 'dismissed'"
+        },
+        "flag_dismissals_request": {
+          "name": "flag_dismissals_request",
+          "value": "length(\"flag_dismissals\".\"request_id\") BETWEEN 8 AND 58"
+        },
+        "flag_dismissals_flag": {
+          "name": "flag_dismissals_flag",
+          "value": "length(\"flag_dismissals\".\"flag_id\") BETWEEN 10 AND 64"
         }
       }
     }

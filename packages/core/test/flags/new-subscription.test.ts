@@ -135,6 +135,7 @@ describe("new-subscription (MR-242)", () => {
 
 	it("leaves a run that has gone quiet: a weekly one last charged 15 days ago, a monthly one 41, a yearly one 381", () => {
 		const weekly = (last: number): FlagEntry[] => [
+			charge(ago(last + 14), 999, "Crypt Streaming"),
 			charge(ago(last + 7), 999, "Crypt Streaming"),
 			charge(ago(last), 999, "Crypt Streaming"),
 		];
@@ -201,20 +202,42 @@ describe("new-subscription (MR-242)", () => {
 		expect(TODAY).toBe(d("2026-12-03"));
 	});
 
+	it("makes its id from the entries, not from the store's name: a name can be looked up from a hash", () => {
+		const entries = (name: string): FlagEntry[] => [
+			anchor(),
+			charge(ago(33), 999, name, { id: "sub-1" }),
+			charge(ago(2), 999, name, { id: "sub-2" }),
+		];
+		const named = run(entries("Crypt Streaming"))[0];
+		const other = run(entries("Gloom Music"))[0];
+		expect(named?.id).toBe(other?.id);
+		expect(named?.id).not.toBe(run(entries("Crypt Streaming").map((e) => ({ ...e, id: `x${e.id}` })))[0]?.id);
+	});
+
+	it("needs three charges to call a weekly habit a subscription: two coffees a week apart are not one", () => {
+		const two = [8, 1].map((a) => charge(ago(a), 450, "Moat Cleaning"));
+		expect(run(two)).toEqual([]);
+		const three = [15, 8, 1].map((a) => charge(ago(a), 450, "Moat Cleaning"));
+		expect(run(three)).toHaveLength(1);
+	});
+
 	it("one flag per store and amount: the id does not change as the run grows", () => {
-		const first = run([charge(ago(28), 999, "Crypt Streaming"), charge(ago(1), 999, "Crypt Streaming")]);
-		resetIds();
+		const first = run([
+			charge(ago(58), 999, "Crypt Streaming", { id: "s1" }),
+			charge(ago(28), 999, "Crypt Streaming", { id: "s2" }),
+		]);
 		const again = newSubscriptionFlags(
 			input({
 				entries: [
 					anchor(),
-					charge(ago(58), 999, "Crypt Streaming"),
-					charge(ago(28), 999, "Crypt Streaming"),
-					charge(ago(1), 999, "Crypt Streaming"),
+					charge(ago(58), 999, "Crypt Streaming", { id: "s1" }),
+					charge(ago(28), 999, "Crypt Streaming", { id: "s2" }),
+					charge(ago(1), 999, "Crypt Streaming", { id: "s3" }),
 				],
 			}),
 			FLAG_LIMITS,
 		);
+		expect(first).toHaveLength(1);
 		expect(again).toHaveLength(1);
 		expect(again[0]?.id).toBe(first[0]?.id);
 	});

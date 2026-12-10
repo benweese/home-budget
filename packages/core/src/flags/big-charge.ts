@@ -2,7 +2,8 @@
  * MR-240, bigger than usual: a charge at a store that is much larger than that store's usual. The usual is the median of the
  * store's EARLIER charges in the last 90 days, and it takes at least three of them: a store the household has hardly used has no
  * usual, so a first or second charge is never this rule. The charge must be {@link FlagLimits.bigCharge} 2.5 times the usual or
- * more AND at least $20.00, and from the last 14 days. A refund, a plan, a transfer and a payment app's own word are never read.
+ * more AND at least $20.00, and from the last 14 days. Earlier charges private to someone the flagged charge is not private to
+ * are left out of the usual, so a flag never tells one person about another's private spending. A refund, a plan, a transfer and a payment app's own word are never read.
  */
 
 import { addDays, compareDates } from "../dates.ts";
@@ -35,9 +36,13 @@ export function bigChargeFlags(input: FlagsInput, limits: FlagLimits): RawFlag[]
 		if (!isRecent(charge.entry.date, input.today, limits)) continue;
 		if (charge.cents < rule.minCents) continue;
 		const since = addDays(charge.entry.date, -rule.lookbackDays);
+		// Only what this charge's own people could see makes its usual: someone else's private charges at the store would tell
+		// a second person who shops where.
 		const prior = (byKey.get(charge.key) ?? []).filter(
 			(other) =>
-				compareDates(other.entry.date, charge.entry.date) < 0 && compareDates(other.entry.date, since) >= 0,
+				compareDates(other.entry.date, charge.entry.date) < 0 &&
+				compareDates(other.entry.date, since) >= 0 &&
+				other.owners.every((owner) => charge.owners.includes(owner)),
 		);
 		if (prior.length < rule.minPrior) continue;
 		const usual = median(prior.map((p) => p.cents));

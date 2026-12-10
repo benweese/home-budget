@@ -6,7 +6,8 @@
  *    Over 25% is high.
  *  - Planned: what is left can't cover the charges already planned (status Planned, after today, in the period) against it.
  * An envelope already over its amount is not flagged (its card says so); neither is one under $20.00, a fund (it is a tally of
- * given money, not a pace), a closed one, a period of under a week, or one with no amount in force.
+ * given money, not a pace), a closed one, a period of under a week, or one with no amount in force. When the entries are only a
+ * window of the record, an envelope that began before it is not judged either (some of its spending is out of sight).
  */
 
 import { daysBetween, compareDates, type IsoDate } from "../dates.ts";
@@ -47,6 +48,8 @@ function flagsForEnvelope(envelope: Envelope, input: FlagsInput, limits: FlagLim
 	if (envelope.kind !== "budget" || !isOpenOn(envelope, input.today)) return [];
 	const period = envelopePeriod(envelope, input.today);
 	if (period === undefined) return [];
+	// The entries are a window: an envelope that began before it has spending nobody can see here, so it is not judged.
+	if (input.entriesFrom !== undefined && compareDates(period.start, input.entriesFrom) < 0) return [];
 	const total = daysBetween(period.start, period.end) + 1;
 	const elapsed = daysBetween(period.start, input.today) + 1;
 	if (total < 7 || elapsed < rule.minElapsedDays || elapsed >= total) return [];

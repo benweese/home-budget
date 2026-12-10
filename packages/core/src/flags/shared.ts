@@ -190,20 +190,28 @@ export interface FlagDraft {
 	readonly reasonFor: (name: string | undefined) => string;
 }
 
+/** The longest name a reason carries: a note can run to a paragraph, and a reason is one sentence. */
+export const MAX_NAME_LENGTH = 80;
+
+/** A name kept to {@link MAX_NAME_LENGTH}, with "…" where it was cut. */
+export const shortName = (name: string): string =>
+	name.length <= MAX_NAME_LENGTH ? name : `${name.slice(0, MAX_NAME_LENGTH - 1).trimEnd()}…`;
+
 /** Puts a flag together from a draft: the full reading and the masked one, from the same numbers. */
 export function rawFlag(draft: FlagDraft): RawFlag {
+	const name = shortName(draft.name);
 	return {
 		id: draft.id,
 		rule: draft.rule,
 		severity: draft.severity,
 		title: RULE_WORDS[draft.rule].title,
 		chip: RULE_WORDS[draft.rule].chip,
-		reason: draft.reasonFor(draft.name),
+		reason: draft.reasonFor(name),
 		amountCents: draft.amountCents,
 		date: draft.date,
 		subject: draft.subject,
 		facts: draft.facts,
-		name: draft.name,
+		name,
 		privateOwners: draft.privateOwners,
 		masked: {
 			reason: draft.reasonFor(undefined),

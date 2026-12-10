@@ -152,6 +152,11 @@ export interface FlagsInput {
 	/** The household's day. */
 	readonly today: IsoDate;
 	readonly entries: readonly FlagEntry[];
+	/**
+	 * The first day `entries` reaches back to, when it is a window and not the whole record. A custom envelope that began before it
+	 * has spending the rules cannot see, so none is judged. Left out = the entries are the whole record.
+	 */
+	readonly entriesFrom?: IsoDate;
 	readonly recurring: readonly FlagRecurring[];
 	readonly envelopes: readonly Envelope[];
 	readonly moves: readonly EnvelopeMove[];

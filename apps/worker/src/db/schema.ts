@@ -825,7 +825,7 @@ export const bobAsks = sqliteTable(
 );
 
 /**
- * Warning flags a person hid or showed again (MR-245, docs/flags.md). Append-only like the other logs (migration 0028's triggers):
+ * Warning flags a person hid or showed again (MR-245, docs/flags.md). Append-only like the other logs (migration 0032's triggers):
  * a dismissal is a `dismissed` row (`snooze_until` empty = for good, else hidden through that day), taking one back is a new
  * `undone` row, and the latest row for a flag id is its state. Household-wide: either person hiding a flag hides it for both.
  * `flag_id` is a flag's stable id (a hash, no text from the household), and is only ever written for a flag the rules raise right

@@ -36,6 +36,7 @@ const ID_CHUNK = 90;
 
 /** The flags' input from a household read with `entriesSince` (or whole: only the window is read). */
 export function flagsInputOf(household: Household, today: IsoDate): FlagsInput {
+	const entriesFrom = addDays(today, -FLAG_HISTORY_DAYS);
 	const settings = householdSettings(household.settingRows, today);
 	const stored = new Map(household.entries.map((entry) => [entry.id, entry]));
 	const entries = forecastEntriesOf(household, settings).map((entry): FlagEntry => {
@@ -55,6 +56,8 @@ export function flagsInputOf(household: Household, today: IsoDate): FlagsInput {
 	return {
 		today,
 		entries,
+		// Only this window of entries is read, so a custom envelope older than it is not judged.
+		entriesFrom,
 		recurring,
 		// Every envelope, archived ones too: archiving a private envelope never un-hides what is private to its owner.
 		envelopes: household.everyEnvelope,

@@ -154,6 +154,30 @@ describe("flagsFor", () => {
 	});
 });
 
+describe("a household's ordinary month", () => {
+	it("raises nothing for bills that post on their schedule, linked or not, and a weekly shop of changing size", () => {
+		const rent = bill("rent", "Crypt rent", 90000, {
+			schedule: { unit: "month", every: 1, day: 1, start: d("2026-01-01"), shift: "none" },
+		});
+		const phone = bill("phone", "Phone company", 6500, {
+			schedule: { unit: "month", every: 1, day: 2, start: d("2026-01-01"), shift: "none" },
+		});
+		const entries: FlagEntry[] = [
+			// Rent posts linked to its item, the first of each month: Oct 1, Nov 1, Dec 1.
+			...["2026-10-01", "2026-11-01", "2026-12-01"].map((day) =>
+				charge(day, 90000, "Crypt rent", { recurring: { itemId: "rent", scheduled: d(day) } }),
+			),
+			// The phone bill was never linked, but carries the item's own name and falls on the 2nd.
+			...["2026-09-02", "2026-10-02", "2026-11-02", "2026-12-02"].map((day) =>
+				charge(day, 6500, "Phone company"),
+			),
+			// Groceries of changing size.
+			...history("Graveside Grocer", [4100, 5200, 3900, 4600, 4800]),
+		];
+		expect(computeFlags(input({ entries, recurring: [rent, phone] }))).toEqual([]);
+	});
+});
+
 describe("the wire", () => {
 	it("parses what flagsFor makes, for every rule, and nothing extra", () => {
 		const view = flagsFor(computeFlags(planted()), options());

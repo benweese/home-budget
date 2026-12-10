@@ -8,6 +8,8 @@ import {
 	computeFlags,
 	type FlagEntry,
 } from "../../src/index.ts";
+import { MAX_NAME_LENGTH, shortName } from "../../src/flags/shared.ts";
+import { flagsViewSchema } from "../../src/flags/wire.ts";
 import { TODAY, ago, charge, d, history, input, resetIds } from "./support.ts";
 
 beforeEach(resetIds);
@@ -253,6 +255,58 @@ describe("big-charge (MR-240)", () => {
 			timeZone: "America/New_York",
 		});
 		expect(owner.flags[0]).toMatchObject({ hidden: false, name: "Gloom Coffee" });
+	});
+
+	it("does not let another person's private charges make the usual: they would say who has been shopping where", () => {
+		// Three small private charges of Morticia's at a store, then one ordinary charge of Gomez's there: nothing to compare it to.
+		const hers = history("Gloom Coffee", [3000, 3000, 3000]).map((e) => ({ ...e, privateBy: "morticia" }));
+		expect(run([...hers, charge(ago(1), 9000, "Gloom Coffee")])).toEqual([]);
+		// Her own big charge is compared with her private ones and with the shared ones alike.
+		const mixed = [
+			...hers.slice(0, 2),
+			...history("Gloom Coffee", [3000], ago(40)),
+			charge(ago(1), 9000, "Gloom Coffee", { privateBy: "morticia" }),
+		];
+		expect(run(mixed)).toHaveLength(1);
+		// A private charge of hers is never counted in a charge of his, and a private envelope's part makes it hers too.
+		const envelopes = [
+			{
+				id: "secret",
+				name: "Secret",
+				tag: "secret",
+				kind: "budget" as const,
+				cadence: { kind: "weekly" as const, amounts: [{ from: d("2026-01-01"), cents: 5000 }] },
+				private: true,
+				createdBy: "morticia",
+				builtIn: false,
+			},
+		];
+		const viaEnvelope = history("Gloom Coffee", [3000, 3000, 3000]).map((e) => ({
+			...e,
+			parts: [{ envelopeId: "secret", cents: -e.amountCents }],
+		}));
+		expect(run([...viaEnvelope, charge(ago(1), 9000, "Gloom Coffee")], { envelopes })).toEqual([]);
+	});
+
+	it("keeps a very long note short in the reason, so the answer always fits its schema", () => {
+		const long = `Gloom Coffee Order ${"with a very long note about it ".repeat(12)}`;
+		const entries = [...history("Gloom Coffee Order", [3000, 3000, 3000]), charge(ago(1), 9000, long)];
+		const raw = computeFlags(input({ entries }));
+		expect(raw[0]?.name?.length).toBeLessThanOrEqual(80);
+		expect(raw[0]?.name?.endsWith("…")).toBe(true);
+		const view = flagsFor(raw, {
+			viewerId: "gomez",
+			dismissed: new Set(),
+			now: new Date("2026-12-03T20:00:00Z"),
+			timeZone: "America/New_York",
+		});
+		expect(() => flagsViewSchema.parse(view)).not.toThrow();
+		expect(view.flags[0]?.reason.length).toBeLessThan(300);
+	});
+
+	it("cuts a name only past 80 characters", () => {
+		expect(shortName("a".repeat(MAX_NAME_LENGTH))).toBe("a".repeat(80));
+		expect(shortName("a".repeat(81))).toBe(`${"a".repeat(79)}…`);
 	});
 
 	it("a stable id: the same charge gets the same id on every run", () => {

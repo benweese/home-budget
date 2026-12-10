@@ -174,6 +174,21 @@ describe("envelope-pace (MR-244)", () => {
 		expect(run([spend("2026-12-01", 1500)], [weekly("groceries", "Groceries", 2000)])).toHaveLength(1);
 	});
 
+	it("does not judge a custom envelope that began before the entries read: its spending so far is not all there", () => {
+		const trip: Envelope = {
+			...groceries,
+			id: "trip",
+			name: "Trip",
+			tag: "trip",
+			cadence: { kind: "custom", start: d("2026-11-29"), end: d("2026-12-12"), cents: 50000 },
+		};
+		const entries = [spend("2026-12-01", 30000, { parts: [{ envelopeId: "trip", cents: 30000 }] })];
+		const at = (entriesFrom: string) =>
+			envelopePaceFlags(input({ entries, envelopes: [trip], entriesFrom: d(entriesFrom) }), FLAG_LIMITS);
+		expect(at("2026-11-29")).toHaveLength(1);
+		expect(at("2026-11-30")).toEqual([]);
+	});
+
 	it("reads a custom envelope over its own dates", () => {
 		const trip: Envelope = {
 			...groceries,

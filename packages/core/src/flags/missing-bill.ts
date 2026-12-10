@@ -2,7 +2,7 @@
  * MR-243, a bill that hasn't shown up: a Recurring item that takes money out, whose most recent time it should have landed was
  * more than five days ago (and not more than 26), with no charge standing for it. A charge stands for it when it names the item and
  * that day, or when a charge that happened (not a plan) since three days before the day is at a store with the item's name, or for an
- * amount within 15% of the item's. Left alone: paychecks, income, transfers, the old mortgage set-aside, an item the household
+ * amount within 15% of the item's (never a transfer, a fund return or a charge that stands for another item). Left alone: paychecks, income, transfers, the old mortgage set-aside, an item the household
  * said varies, an item that has ended or not started (the schedule engine gives it no day), and any day before the last one
  * (one flag per item, for its latest missed day).
  */
@@ -47,6 +47,9 @@ export function billPaid(
 	return entries.some((entry) => {
 		if (entry.status === "planned" || entry.amountCents >= 0) return false;
 		if (entry.recurring?.itemId === item.id && entry.recurring.scheduled === time.scheduled) return true;
+		// Money moved to savings, a fund coming back, or a charge that stands for another bill is not this bill.
+		if (entry.movement === true || entry.fundReturn === true) return false;
+		if (entry.recurring !== undefined && entry.recurring.itemId !== item.id) return false;
 		if (compareDates(entry.date, from) < 0) return false;
 		const key = merchantKeyOf(entry);
 		if (key !== undefined && keysMatch(itemKey, key)) return true;

@@ -42,6 +42,17 @@ describe("missing-bill (MR-243)", () => {
 		expect(missingBillReason(undefined, 7800, d("2026-12-02"), 2)).toContain("A bill (about");
 	});
 
+	it("does not take a transfer, a fund return or another item's payment for the bill", () => {
+		const same = (over: Partial<FlagEntry>): FlagEntry =>
+			charge("2026-11-21", 21350, "Hemlock Savings", over);
+		expect(run([electric], [same({ movement: true })])).toHaveLength(1);
+		expect(run([electric], [same({ fundReturn: true })])).toHaveLength(1);
+		const other = same({ recurring: { itemId: "water", scheduled: d("2026-11-21") } });
+		expect(run([electric], [other])).toHaveLength(1);
+		// A plain charge for about the same money, at any store, still stands for it.
+		expect(run([electric], [same({})])).toEqual([]);
+	});
+
 	it("waits five days: due 5 days ago is not news yet, 6 days ago is", () => {
 		const due = (daysAgo: number): FlagRecurring =>
 			bill("b", "Water", 7800, {
