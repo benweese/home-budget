@@ -176,7 +176,7 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 		).toEqual([]);
 	});
 
-	test("a repeat of the same press answers the same and writes once; the Member's repeat is refused (403)", async () => {
+	test("a repeat of the same press answers the same and writes once; the other person's repeat is a conflict (409)", async () => {
 		const body = { requestId: requestId(), kind: "deposit", cents: 700, day: "2026-12-03", note: "Once" };
 		const first = await (await fundMoney("gomez", "fester", body)).json();
 		const again = await (await fundMoney("gomez", "fester", body)).json();
@@ -184,7 +184,7 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 		expect(await rows(`SELECT COUNT(*) AS n FROM entries WHERE id = 'fund-${body.requestId}'`)).toEqual([
 			{ n: 1 },
 		]);
-		expect((await refused(await fundMoney("morticia", "fester", body))).status).toBe(403);
+		expect((await refused(await fundMoney("morticia", "fester", body))).status).toBe(409);
 	});
 
 	test("only a fund takes money: a budget, a weekly envelope, a missing one and a made-up id say so", async () => {
@@ -224,7 +224,7 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 		await sql(
 			`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) VALUES ('entry-secret-aunts', 0, 'secretfund', 3000)`,
 		);
-		// She can't put more in now: only the Admin changes envelopes.
+		// She is its maker, so she puts more in herself: the entry and its audit line carry her id.
 		const more = await fundMoney("morticia", saved.id, {
 			requestId: requestId(),
 			kind: "deposit",
@@ -232,7 +232,7 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 			day: "2026-12-03",
 			note: "From the aunts",
 		});
-		expect((await refused(more)).status).toBe(403);
+		expect(await more.json()).toMatchObject({ kind: "recorded" });
 		// Gomez changes every envelope, hers too: he reads the fund by name, with its breakdown, and puts money in.
 		const seen = (await snapshot("gomez")).envelopes.find((e) => e.id === saved.id);
 		expect(seen).toMatchObject({ hidden: false, name: "Secret gift fund", kind: "fund", madeBy: "Morticia" });

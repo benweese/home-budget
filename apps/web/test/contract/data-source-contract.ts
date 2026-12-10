@@ -14,6 +14,7 @@ import {
 	ledgerView,
 	partnerCheck,
 	parseIsoDate,
+	weeklyWords,
 	partnerHome,
 	recentlyAdded,
 	type LedgerAddRequest,
@@ -1040,8 +1041,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
-		describe("the Envelopes page: everyone views, only the Admin changes", () => {
-			const FORBIDDEN = "Only an Admin can change the envelopes.";
+		describe("the Envelopes page: both people view and change custom and fund envelopes", () => {
 			const day = (iso: string) => parseIsoDate(iso);
 			const body = () => ({
 				name: "Contract picnic",
@@ -1060,33 +1060,44 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				expect(snapshot.envelopes.some((e) => e.hidden)).toBe(true);
 			});
 
-			it("a Member can't save, close, reopen or put money in: a 403 with the Admin-only words, and nothing changes", async () => {
+			it("a Member makes one, and reads it as hers", async () => {
+				const member = await world.open("morticia");
+				const made = await member.saveEnvelope(body());
+				expect(made.kind).toBe("saved");
+				const id = made.kind === "saved" ? made.id : "";
+				const hers = (await member.envelopesEditorSnapshot()).envelopes.find((e) => e.id === id);
+				expect(hers).toMatchObject({ mine: true, madeBy: "Morticia", hidden: false });
+			});
+
+			it("a Member can't change a weekly envelope or the Admin's private one, and nothing changes", async () => {
 				const member = await world.open("morticia");
 				const admin = await world.open("gomez");
 				const before = await admin.envelopesEditorSnapshot();
-				const calls = [
-					() => member.saveEnvelope(body()),
-					() => member.closeEnvelope("fester", { requestId: requestId(), version: 0 }),
-					() => member.reopenEnvelope("science", { requestId: requestId(), version: 0 }),
-					() =>
-						member.fundMoney("fester", {
-							requestId: requestId(),
-							kind: "deposit",
-							cents: 1_000,
-							day: day("2026-12-03"),
-							note: "",
-						}),
-				];
-				for (const attempt of calls) {
-					const error: unknown = await attempt().then(
-						() => undefined,
-						(e: unknown) => e,
-					);
-					expect(error).toBeInstanceOf(DataSourceError);
-					expect(error instanceof DataSourceError && error.status).toBe(403);
-					expect(error instanceof DataSourceError && error.message).toBe(FORBIDDEN);
-				}
+				const weekly = await member.closeEnvelope("groceries", { requestId: requestId(), version: 0 });
+				expect(weekly.kind).toBe("blocked");
+				expect(weekly.kind === "blocked" && weekly.message).toBe(weeklyWords("member"));
+				const hidden = (await member.envelopesEditorSnapshot()).envelopes.find((e) => e.hidden);
+				expect(hidden).toBeDefined();
+				const private1 = await member.closeEnvelope(hidden?.id ?? "", { requestId: requestId(), version: 0 });
+				expect(private1.kind).toBe("gone");
 				expect(await admin.envelopesEditorSnapshot()).toEqual(before);
+			});
+
+			it("a Member closes and reopens an open, shared envelope, and the list shows each step", async () => {
+				const member = await world.open("morticia");
+				const list = (await member.envelopesEditorSnapshot()).envelopes;
+				const shared = list.find((e) => !e.hidden && !e.builtIn && e.closedOn === null && !e.private);
+				if (shared === undefined) throw new Error("the household should have an open, shared envelope");
+				expect(
+					await member.closeEnvelope(shared.id, { requestId: requestId(), version: shared.version }),
+				).toEqual({ kind: "closed" });
+				const closed = (await member.envelopesEditorSnapshot()).envelopes.find((e) => e.id === shared.id);
+				expect(closed?.closedOn).not.toBeNull();
+				expect(
+					await member.reopenEnvelope(shared.id, { requestId: requestId(), version: shared.version + 1 }),
+				).toEqual({ kind: "reopened" });
+				const open = (await member.envelopesEditorSnapshot()).envelopes.find((e) => e.id === shared.id);
+				expect(open?.closedOn).toBeNull();
 			});
 
 			it("the Admin still makes one, and it is on the list", async () => {

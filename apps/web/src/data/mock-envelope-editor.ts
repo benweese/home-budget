@@ -7,8 +7,9 @@
  * else rejects with a 409. An open custom budget envelope with nothing left closes by itself after each write, as the Worker does
  * (a fund never does). A closed envelope whose closing week has passed is archived: the page doesn't list it and every write
  * for it answers `blocked` in plain words (MR-136). A fund takes money in and a check back (MR-135): the same checks as the Worker.
- * The household starts as `?envelopes=list|empty` says. Both people read the page; only the Admin changes anything: a Member's
- * save, close, reopen or money call rejects 403 with the Worker's own words, before anything else is looked at.
+ * The household starts as `?envelopes=list|empty` says. Both people read the page and both change custom and fund envelopes
+ * (MR-132): the Member's calls go through the same checks, with the one difference the Worker has: another person's private
+ * envelope has an opaque id for her, so it is `gone`, and a weekly envelope's `blocked` words say only the Admin changes its amount.
  */
 
 import {
@@ -16,10 +17,10 @@ import {
 	dateInZone,
 	envelopeFormCheck,
 	fundMoneyCheck,
-	hiddenEnvelopeWords,
 	isArchived,
 	isEnvelopeLocked,
 	reopenCheck,
+	weeklyWords,
 	type EnvelopeFacts,
 	type EnvelopeRecord,
 	type EnvelopesSnapshot,
@@ -37,12 +38,10 @@ import {
 	type FundMoneyBody,
 	type FundMoneyResult,
 } from "@home-budget/core/wire";
-import { WEEKLY_LOCKED } from "@home-budget/core";
 import {
 	envelopeFacts,
 	envelopeReservedWords,
 	envelopesSnapshotFromFacts,
-	people,
 	settings,
 	shiftDay,
 	type EnvelopesScenario,
@@ -68,8 +67,6 @@ const attempt = <T>(run: () => Promise<T>): Promise<T> => {
 	}
 };
 
-/** The Worker's refusal (`requireAdmin("envelopes")`): the words and the status of a Member's write. */
-const NOT_FOR_YOU = "Only an Admin can change the envelopes.";
 const USED = "That request id was already used for something else. Make a new request.";
 
 export function createMockEnvelopeEditor(options: {
@@ -83,9 +80,8 @@ export function createMockEnvelopeEditor(options: {
 	readonly fail: () => Promise<never> | undefined;
 }): MockEnvelopeEditor {
 	const { personId, role, fail } = options;
-	/** A Member's write is refused first (403), like the Worker's guard; otherwise the mock's own failure switch. */
-	const guard = (): Promise<never> | undefined =>
-		role === "admin" ? fail() : Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
+	/** Both roles write; the mock's own failure switch is the only guard. */
+	const guard = (): Promise<never> | undefined => fail();
 	const today = dateInZone(options.clock, settings.timeZone);
 	let facts: readonly EnvelopeFacts[] = envelopeFacts(options.start ?? "list").map((f) => ({
 		...f,
@@ -97,7 +93,6 @@ export function createMockEnvelopeEditor(options: {
 	const seenSaves = new Map<string, { readonly request: string; readonly result: EnvelopeSaveResult }>();
 	const seenChanges = new Map<string, { readonly request: string; readonly result: EnvelopeChangeResult }>();
 	const seenMoney = new Map<string, FundMoneyResult>();
-	const nameOf = (id: string): string => people.find((p) => p.id === id)?.name ?? id;
 
 	const snapshot = (): EnvelopesSnapshot => envelopesSnapshotFromFacts(personId, facts, today);
 	const allTaken = (): TakenTag[] => [
@@ -163,8 +158,6 @@ export function createMockEnvelopeEditor(options: {
 		| { readonly kind: "gone" | "stale" | "blocked"; readonly message: string } => {
 		const raw = facts.find((f) => f.id === id);
 		if (raw === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
-		if (raw.private && raw.createdBy !== personId)
-			return { kind: "blocked", message: hiddenEnvelopeWords(nameOf(raw.createdBy)) };
 		if (
 			isArchived(
 				{ builtIn: raw.builtIn, ...(raw.closedOn === undefined ? {} : { closedOn: raw.closedOn }) },
@@ -174,7 +167,7 @@ export function createMockEnvelopeEditor(options: {
 			return { kind: "blocked", message: ENVELOPE_ARCHIVED_WORDS };
 		const record = snapshot().envelopes.find((e) => e.id === id);
 		if (record === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
-		if (isEnvelopeLocked(record)) return { kind: "blocked", message: WEEKLY_LOCKED };
+		if (isEnvelopeLocked(record)) return { kind: "blocked", message: weeklyWords(role) };
 		if (version !== undefined && raw.version !== version)
 			return { kind: "stale", message: ENVELOPE_STALE_WORDS };
 		return { kind: "ok", record };

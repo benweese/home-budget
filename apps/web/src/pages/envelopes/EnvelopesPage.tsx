@@ -44,6 +44,8 @@ import { ENVELOPES_WORDS as W } from "./envelopes-words.ts";
 
 /** Everything the page needs besides the list: what is typed, what is on its way, what to say, and what a press does. */
 export interface EnvelopesUi {
+	/** Who is looking: the words about Private differ, since the admin reads every private envelope on this page (MR-132). */
+	readonly role: Role;
 	/** The add / edit form is open for this, or none. */
 	readonly editing: Editing | undefined;
 	readonly form: EnvelopeFormInput | undefined;
@@ -698,7 +700,7 @@ function EnvelopeForm({
 					) : (
 						<CheckboxField
 							label={W.privateLabel}
-							hint={W.privateHint}
+							hint={ui.role === "member" ? W.privateHintMember : W.privateHint}
 							checked={form.private}
 							onChange={(checked) => {
 								ui.onField("private", checked);
@@ -767,14 +769,10 @@ function ListCard({ view, ui, table }: { view: EnvelopesPageView; ui: EnvelopesU
 				{W.listHeading}
 			</h2>
 			<ListCounts countText={view.countText} problemText={view.problemText} />
-			{view.canChange ? (
-				!view.empty && (
-					<div class="env-add" data-env-focus="add">
-						<Button onPress={ui.onAdd}>{W.add}</Button>
-					</div>
-				)
-			) : (
-				<p class="env-muted">{W.viewOnlyNote}</p>
+			{!view.empty && (
+				<div class="env-add" data-env-focus="add">
+					<Button onPress={ui.onAdd}>{W.add}</Button>
+				</div>
 			)}
 			{ui.stale && (
 				<Banner tone="caution" title={W.staleTitle}>
@@ -785,11 +783,11 @@ function ListCard({ view, ui, table }: { view: EnvelopesPageView; ui: EnvelopesU
 			{view.empty ? (
 				<EmptyState
 					title={W.emptyTitle}
-					{...(formOpen || !view.canChange
+					{...(formOpen
 						? {}
 						: { add: { label: W.add, onPress: ui.onAdd, attrs: { "data-env-focus": "add" } } })}
 				>
-					{view.canChange ? W.emptyBody : W.emptyBodyMember}
+					{W.emptyBody}
 				</EmptyState>
 			) : (
 				<>
@@ -834,7 +832,7 @@ function WeeklyCard({ view, ui, table }: { view: EnvelopesPageView; ui: Envelope
 	return (
 		<section class="card env-weekly-card" aria-labelledby={labelledBy}>
 			<h2 id={titleId}>{W.weeklyHeading}</h2>
-			<p class="env-muted">{W.openWeekly}</p>
+			<p class="env-muted">{view.weeklyNote}</p>
 			<DataList
 				rows={view.weekly}
 				rowKey={(row) => row.id}
@@ -938,6 +936,7 @@ export function EnvelopesBody({ ctrl }: { ctrl: EnvelopesController }) {
 			view={ctrl.page()}
 			focus={ctrl.focusTarget.value}
 			ui={{
+				role: ctrl.role,
 				editing: ctrl.editing.value,
 				form: ctrl.form.value,
 				current: ctrl.currentOf(),
@@ -987,8 +986,9 @@ export function EnvelopesBody({ ctrl }: { ctrl: EnvelopesController }) {
 }
 
 /**
- * Envelopes: the list of custom and fund envelopes. Everyone reads it and follows "See the charges"; only the admin has the form
- * to make or change one, and Close and Reopen (MR-132). Another person's private envelope shows only its amount, spent and left.
+ * Envelopes: the list of custom and fund envelopes. Everyone reads it and follows "See the charges"; both people have the form to
+ * make or change one, and Close and Reopen (MR-132). The weekly envelopes are locked for both. Another person's private envelope
+ * shows only its amount, spent and left (the admin, who changes every envelope, reads a private one of hers by name here).
  */
 export function EnvelopesPage({ role, source }: { role: Role; source: DataSource }) {
 	const [ctrl] = useState(() => createEnvelopesController(source, role));

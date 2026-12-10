@@ -1256,7 +1256,7 @@ interactions.push(
 	},
 );
 
-// Envelopes: the add form, a blank form saved, a saved envelope, and (each after the row's Edit button, in the form's "More for this envelope") Close asking first then closing, Reopen, a fund's money forms, the Member's view-only page and its charges link, and the menu.
+// Envelopes: the add form, a blank form saved, a saved envelope, and (each after the row's Edit button, in the form's "More for this envelope") Close asking first then closing, Reopen, a fund's money forms, the Member's page (add, change, save) and its charges link, and the menu.
 const ENVELOPES = "envelopes?as=admin";
 const onEnvelopes =
 	(...steps) =>
@@ -1384,16 +1384,59 @@ interactions.push(
 		),
 	},
 	{
-		name: "envelopes: the Member's view-only page (a private envelope hidden, no button)",
+		name: "envelopes: the Member's page (Add and Edit on the custom ones, the Admin's private envelope hidden, the weekly card says who changes their amounts)",
 		path: "envelopes?as=member",
 		forced: true,
 		run: async (page) => {
 			await page.getByText("Gomez made a private envelope").waitFor({ timeout: 10_000 });
-			await page.getByText("Only the admin changes them.").waitFor({ timeout: 5_000 });
-			const buttons = await page
-				.getByRole("button", { name: /^(Add an envelope|Edit|Close|Reopen)/ })
+			await page.getByText("Only the admin changes their amounts, and not here.").waitFor({ timeout: 5_000 });
+			await page.getByRole("button", { name: "Add an envelope" }).waitFor({ timeout: 5_000 });
+			await page
+				.getByRole("button", { name: "Edit Family reunion", exact: true })
+				.waitFor({ timeout: 5_000 });
+			// No button on the weekly envelopes or on the Admin's private one: nothing says Edit for them.
+			const forbidden = await page
+				.getByRole("button", { name: /^(Edit|Close|Reopen) (Groceries|Shopping|Eating out|Gomez)/ })
 				.count();
-			if (buttons !== 0) throw new Error(`a Member sees ${String(buttons)} envelope-changing button(s)`);
+			if (forbidden !== 0)
+				throw new Error(`a Member has ${String(forbidden)} button(s) on a locked envelope`);
+		},
+	},
+	{
+		name: "envelopes: the Member's add form open (the Private box says the admin still sees it here)",
+		path: "envelopes?as=member",
+		forced: true,
+		run: async (page) => {
+			await page.getByRole("button", { name: "Add an envelope" }).waitFor({ timeout: 10_000 });
+			await press("Add an envelope")(page);
+			await page.getByRole("heading", { name: "New envelope" }).waitFor();
+			await page.getByText("The admin still sees it on this page").waitFor({ timeout: 5_000 });
+		},
+	},
+	{
+		name: "envelopes: the Member changes one the Admin made (the Private box is the Admin's)",
+		path: "envelopes?as=member",
+		run: async (page) => {
+			await page
+				.getByRole("button", { name: "Edit Family reunion", exact: true })
+				.waitFor({ timeout: 10_000 });
+			await press("Edit Family reunion")(page);
+			await page
+				.getByText("Only Gomez can change whether this envelope is private.")
+				.waitFor({ timeout: 5_000 });
+		},
+	},
+	{
+		name: "envelopes: the Member saves an envelope",
+		path: "envelopes?as=member",
+		run: async (page) => {
+			await page.getByRole("button", { name: "Add an envelope" }).waitFor({ timeout: 10_000 });
+			await press("Add an envelope")(page);
+			await page.getByLabel("Name", { exact: true }).fill("Spring picnic");
+			await page.getByLabel("Last day", { exact: true }).fill("2027-02-01");
+			await page.getByLabel("Total", { exact: true }).fill("150");
+			await press("Save envelope")(page);
+			await page.getByText("Added Spring picnic.").waitFor({ timeout: 5_000 });
 		},
 	},
 	{

@@ -137,23 +137,25 @@ The app has two roles, set on the person's row in `people`. A person with no rol
 
 ### What each role may do
 
-| Area                                                                           | Admin | Member |
-| ------------------------------------------------------------------------------ | ----- | ------ |
-| Read the entries, envelopes, forecast, mortgage pot, people and a role summary | Yes   | Yes    |
-| Open Partner's page and the dashboard (each is built for the person asking)    | Yes   | Yes    |
-| Add it, Add a charge, Move money                                               | Yes   | Yes    |
-| Save a note on a payment that needs one (the Member's job)                     | No    | Yes    |
-| Undo an entry they added                                                       | Yes   | Yes    |
-| Undo an entry somebody else added                                              | Yes   | No     |
-| Read Settings and the recurring items, aliases, cards, money movements         | Yes   | No     |
-| Read the SimpleFIN status and weekly envelope amounts                          | Yes   | No     |
-| Paste a SimpleFIN setup token, or disconnect SimpleFIN                         | Yes   | No     |
-| Add, change, close or reopen an envelope, or put money into a fund             | Yes   | No     |
-| Save or remove an alias (a removal archives it)                                | Yes   | No     |
-| Add, change, end or remove a recurring item (a removal archives it)            | Yes   | No     |
-| Open the Reconcile page and press its buttons                                  | Yes   | No     |
-| See the trust account's balance                                                | Yes   | No     |
-| See the reconcile mode, last good pull and errors                              | Yes   | No     |
+| Area                                                                             | Admin | Member |
+| -------------------------------------------------------------------------------- | ----- | ------ |
+| Read the entries, envelopes, forecast, mortgage pot, people and a role summary   | Yes   | Yes    |
+| Open Partner's page and the dashboard (each is built for the person asking)      | Yes   | Yes    |
+| Add it, Add a charge, Move money                                                 | Yes   | Yes    |
+| Save a note on a payment that needs one (the Member's job)                       | No    | Yes    |
+| Undo an entry they added                                                         | Yes   | Yes    |
+| Undo an entry somebody else added                                                | Yes   | No     |
+| Read Settings and the recurring items, aliases, cards, money movements           | Yes   | No     |
+| Read the SimpleFIN status and weekly envelope amounts                            | Yes   | No     |
+| Paste a SimpleFIN setup token, or disconnect SimpleFIN                           | Yes   | No     |
+| Add, change, close or reopen a custom or fund envelope, or put money into a fund | Yes   | Yes    |
+| Close, rename or archive a weekly envelope                                       | No    | No     |
+| Change a weekly envelope's amount (the write isn't built yet)                    | Yes   | No     |
+| Save or remove an alias (a removal archives it)                                  | Yes   | No     |
+| Add, change, end or remove a recurring item (a removal archives it)              | Yes   | No     |
+| Open the Reconcile page and press its buttons                                    | Yes   | No     |
+| See the trust account's balance                                                  | Yes   | No     |
+| See the reconcile mode, last good pull and errors                                | Yes   | No     |
 
 A Member is refused with a 403 in plain words ("Only an Admin can ..."), before the request's inputs are even read, so a
 refusal teaches them nothing about the route.
@@ -180,7 +182,7 @@ The Worker removes these before an answer leaves it, so the page never has them 
 
 `apps/worker/src/api/access.ts` lists every route as **public**, **any signed-in person** or **Admin**. A test fails when a
 route is missing from the list, when a listed route doesn't exist, or when a Member can reach an Admin row. Settings,
-recurring items, aliases, cards, money movements, SimpleFIN, unlocking and weekly amounts are Admin only. The writes for
+recurring items, aliases, cards, money movements, SimpleFIN, unlocking and weekly amounts are Admin only. (Changing an envelope is not on that list: both people change custom and fund envelopes, MR-132.) The writes for
 those are stubs for now (except unlocking and locking again one entry (`POST /api/entries/:id/unlock` and `.../relock`), the Reconcile buttons, the SimpleFIN token and disconnect routes, saving or removing an alias, saving a setting and adding, changing, ending or removing a recurring item, which are real): a
 Member gets 403, an Admin gets 501 "not implemented", and nothing is written.
 

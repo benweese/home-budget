@@ -94,7 +94,8 @@ describe("the refusals the plan names, one by one", () => {
 		expect((await member("GET", "/api/reconcile?run=run-001")).status).toBe(403);
 	});
 
-	test("changing an envelope: the page's data is open to a Member, every write is refused", async () => {
+	test("changing an envelope is open to a Member (MR-132), and opens no other envelope route", async () => {
+		// The Envelopes page's data and its four writes are `any`: an empty body is a 400, never a 403.
 		expect((await call("/api/envelope-editor", { as: "morticia" })).status).toBe(200);
 		for (const path of [
 			"/api/envelope-editor",
@@ -102,10 +103,19 @@ describe("the refusals the plan names, one by one", () => {
 			"/api/envelope-editor/fester/reopen",
 			"/api/envelope-editor/fester/fund-money",
 		]) {
-			const answer = await member("POST", path);
-			expect(answer.status, path).toBe(403);
-			expect(answer.message).toBe("Only an Admin can change the envelopes.");
+			const res = await call(path, { as: "morticia", method: "POST", body: {} });
+			expect(res.status, path).toBe(400);
 		}
+		// Everything else about envelopes is still the Admin's: the weekly amounts' read and write.
+		const others = API_ROUTES.filter(
+			(r) => r.path.startsWith("/api/envelope") && !r.path.startsWith("/api/envelope-editor"),
+		);
+		expect(others.map((r) => `${r.method} ${r.path} ${r.access}`).sort()).toEqual([
+			"GET /api/envelopes any",
+			"GET /api/envelopes/:id/weekly-amounts admin",
+			"POST /api/envelope-moves any",
+			"PUT /api/envelopes/:id/weekly-amounts admin",
+		]);
 	});
 
 	test("the recurring, alias, card and money-movement editors", async () => {
@@ -189,6 +199,10 @@ describe("routes any signed-in person may call", () => {
 			"POST /api/bob",
 			"POST /api/entries",
 			"POST /api/entries/:id/undo",
+			"POST /api/envelope-editor",
+			"POST /api/envelope-editor/:id/close",
+			"POST /api/envelope-editor/:id/fund-money",
+			"POST /api/envelope-editor/:id/reopen",
 			"POST /api/envelope-moves",
 			"POST /api/ledger/days/:date/order",
 			"POST /api/ledger/transactions",

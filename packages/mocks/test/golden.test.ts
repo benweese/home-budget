@@ -2845,13 +2845,14 @@ describe("the Envelopes page (MR-130 to MR-133)", () => {
 			"Left: $271.00 left",
 		]);
 		expect(JSON.stringify(envelopesSnapshot("morticia"))).not.toMatch(/train/i);
-		// The member's whole page is view only: no row has a button, and the page says so.
-		expect(morticia.canChange).toBe(false);
-		expect(
-			[...morticia.open, ...morticia.closed, ...morticia.weekly].some(
-				(r) => r.canEdit || r.canClose || r.canReopen || r.canDeposit,
-			),
-		).toBe(false);
+		// The member changes custom envelopes like the admin: Family reunion has Edit and Close, a weekly envelope and the
+		// admin's private one have none, and the weekly card says only the admin changes those amounts.
+		expect(morticia.open.find((r) => r.id === "reunion")).toMatchObject({ canEdit: true, canClose: true });
+		expect(morticia.weekly.some((r) => r.canEdit || r.canClose || r.canReopen)).toBe(false);
+		expect(morticia.open.filter((r) => r.hidden).every((r) => !r.canEdit && !r.canClose)).toBe(true);
+		expect(morticia.weeklyNote).toBe(
+			"The weekly envelopes can't be closed or renamed. Only the admin changes their amounts, and not here.",
+		);
 		// Its maker reads it by name and may change it.
 		const gomez = envelopesPage(envelopesSnapshot("gomez"), "admin").open.find(
 			(r) => r.title === "Gomez's train set",

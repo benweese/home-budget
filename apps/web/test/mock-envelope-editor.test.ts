@@ -1,4 +1,4 @@
-import { NOTHING_LEFT_TO_REOPEN, parseIsoDate } from "@home-budget/core";
+import { NOTHING_LEFT_TO_REOPEN, parseIsoDate, weeklyWords } from "@home-budget/core";
 import { ENVELOPE_GONE_WORDS, ENVELOPE_STALE_WORDS, envelopesSnapshotSchema } from "@home-budget/core/wire";
 import { envelopesSnapshot } from "@home-budget/mocks";
 import { describe, expect, it } from "vitest";
@@ -137,43 +137,116 @@ describe("saving a new envelope", () => {
 	});
 });
 
-describe("a Member views the page and changes nothing", () => {
-	const FORBIDDEN = "Only an Admin can change the envelopes.";
-	const calls = (source: ReturnType<typeof as>) => [
-		() => source.saveEnvelope(NEW),
-		() => source.saveEnvelope({ ...NEW, id: "reunion", version: 0, tag: "reunion" }),
-		() => source.closeEnvelope("reunion", { requestId: "request-0030", version: 0 }),
-		() => source.reopenEnvelope("science", { requestId: "request-0031", version: 0 }),
-		() =>
-			source.fundMoney("fester", {
+describe("a Member changes envelopes like the Admin (MR-132)", () => {
+	it("makes one, and the audit trail names her, never a role", async () => {
+		const source = as("member");
+		expect(await source.saveEnvelope(NEW)).toMatchObject({ kind: "saved" });
+		expect(source.envelopeAudit()).toEqual(["morticia: create env-req-request-0001"]);
+		const made = await idOf(source, "picnic");
+		expect(made).toMatchObject({ mine: true, madeBy: "Morticia" });
+	});
+
+	it("edits, closes and reopens the Admin's shared envelope, and puts money into a fund", async () => {
+		const source = as("member");
+		const reunion = await idOf(source, "reunion");
+		expect(
+			await source.saveEnvelope({
+				...NEW,
+				id: reunion.id,
+				version: reunion.version,
+				tag: "reunion",
+				name: "Reunion, her way",
+				start: day("2026-12-01"),
+				end: day("2027-01-03"),
+			}),
+		).toEqual({ kind: "saved", id: "reunion" });
+		expect(await source.closeEnvelope("reunion", { requestId: "request-0030", version: 1 })).toEqual({
+			kind: "closed",
+		});
+		expect(await source.reopenEnvelope("reunion", { requestId: "request-0031", version: 2 })).toEqual({
+			kind: "reopened",
+		});
+		expect(
+			await source.fundMoney("fester", {
 				requestId: "request-0032",
 				kind: "deposit",
 				cents: 1_000,
 				day: day("2026-12-03"),
 				note: "",
 			}),
-	];
+		).toMatchObject({ kind: "recorded" });
+		expect(source.envelopeAudit()).toEqual([
+			"morticia: update reunion",
+			"morticia: close reunion",
+			"morticia: reopen reunion",
+			"morticia: deposit fester",
+		]);
+	});
 
-	it("rejects every write with a 403 and the Worker's words, and writes nothing", async () => {
+	it("can't turn Private on for an envelope the Admin made, and can't change the tag", async () => {
+		const source = as("member");
+		const reunion = await idOf(source, "reunion");
+		const edit = {
+			...NEW,
+			id: reunion.id,
+			version: reunion.version,
+			start: day("2026-12-01"),
+			end: day("2027-01-03"),
+		} as const;
+		expect(await source.saveEnvelope({ ...edit, tag: "reunion", private: true })).toMatchObject({
+			kind: "refused",
+			errors: { private: "Only Gomez can change whether this envelope is private." },
+		});
+		expect(await source.saveEnvelope({ ...edit, tag: "otherword", requestId: "request-0034" })).toMatchObject(
+			{
+				kind: "refused",
+				first: "tag",
+			},
+		);
+	});
+
+	it("a weekly envelope is blocked in words that say only the Admin changes its amount", async () => {
+		const source = as("member");
+		const weekly = await idOf(source, "groceries");
+		const words = weeklyWords("member");
+		expect(
+			await source.saveEnvelope({ ...NEW, id: weekly.id, version: weekly.version, tag: "groceries" }),
+		).toEqual({ kind: "blocked", message: words });
+		expect(await source.closeEnvelope(weekly.id, { requestId: "request-0035", version: 0 })).toEqual({
+			kind: "blocked",
+			message: words,
+		});
+		expect(source.envelopeAudit()).toEqual([]);
+	});
+
+	it("the Admin's private envelope is gone to her by its opaque id and by its real one, and nothing is written", async () => {
 		const source = as("member");
 		const before = await source.envelopesEditorSnapshot();
-		for (const attempt of calls(source)) {
-			await expect(attempt()).rejects.toMatchObject({
-				name: "DataSourceError",
-				status: 403,
-				message: FORBIDDEN,
+		for (const id of ["private-1", "trains"]) {
+			expect(await source.saveEnvelope({ ...NEW, id, tag: "trains", version: 0 })).toEqual({
+				kind: "gone",
+				message: ENVELOPE_GONE_WORDS,
+			});
+			expect(await source.closeEnvelope(id, { requestId: `request-${id}`, version: 0 })).toEqual({
+				kind: "gone",
+				message: ENVELOPE_GONE_WORDS,
 			});
 		}
 		expect(source.envelopeAudit()).toEqual([]);
 		expect(await source.envelopesEditorSnapshot()).toEqual(before);
 	});
 
-	it("is refused before anything else is looked at: a bad request id or an envelope that isn't there is still a 403", async () => {
-		const source = as("member");
-		await expect(
-			source.closeEnvelope("nothing-here", { requestId: "request-0033", version: 9 }),
-		).rejects.toMatchObject({ status: 403 });
-		await expect(source.saveEnvelope({ ...NEW, name: " " })).rejects.toMatchObject({ status: 403 });
+	it("a tag the Admin's private envelope has is refused without naming it", async () => {
+		const answer = await as("member").saveEnvelope({ ...NEW, tag: "trains" });
+		expect(answer).toMatchObject({ kind: "refused", first: "tag" });
+		expect(JSON.stringify(answer)).not.toMatch(/train|Gomez/i);
+	});
+
+	it("a Member's rejected form (a bad request) says why, as for the Admin", async () => {
+		expect(await as("member").saveEnvelope({ ...NEW, name: " " })).toMatchObject({
+			kind: "refused",
+			first: "name",
+		});
 	});
 
 	it("still reads the list, with the Admin's private envelope as an opaque row", async () => {
@@ -182,9 +255,13 @@ describe("a Member views the page and changes nothing", () => {
 		expect(snapshot.envelopes.some((e) => e.hidden)).toBe(true);
 	});
 
-	it("the Admin's own calls still go through", async () => {
-		const source = as("admin");
-		for (const attempt of calls(source).slice(0, 1)) expect((await attempt()).kind).toBe("saved");
+	it("the Admin changes a private envelope a Member made, as the Worker lets him (the maker keeps the Private box)", async () => {
+		const admin = as("admin");
+		const trains = await idOf(admin, "trains");
+		expect(trains.mine).toBe(true);
+		expect(await admin.closeEnvelope(trains.id, { requestId: "request-0036", version: 0 })).toEqual({
+			kind: "closed",
+		});
 	});
 });
 

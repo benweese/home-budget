@@ -1,6 +1,6 @@
 /**
- * The Envelopes page (MR-130 to MR-133): where the admin creates, edits, closes and reopens custom and fund envelopes, and the member
- * looks at them (view only, MR-132). Pure: a
+ * The Envelopes page (MR-130 to MR-133): where the admin and the member both create, edit, close and reopen custom and fund
+ * envelopes (MR-132); the weekly envelopes are locked for both. Pure: a
  * plain-JSON {@link EnvelopesSnapshot} comes in, the page's words and checks go out, and a good form comes back as the request to
  * send. Nothing here reads or writes a database; the Worker runs the same checks again on its own rows before it writes.
  *
@@ -236,7 +236,7 @@ function owedFact(fund: FundFacts): EnvelopeFact {
 /** What was spent or given back: money out, so the figure wears the minus. */
 const outFact = (term: string, cents: number): EnvelopeFact => factOf(term, [{ cents: -cents }]);
 
-/** Who is looking: only the admin changes envelopes (MR-132); the member views them. */
+/** Who is looking. Both change custom and fund envelopes (MR-132); the viewer decides the words about what stays locked. */
 export type EnvelopeViewer = "admin" | "member";
 
 export interface EnvelopeRowView {
@@ -276,8 +276,8 @@ export interface EnvelopesPage {
 	readonly closed: readonly EnvelopeRowView[];
 	/** The standing weekly envelopes: shown, never changed here. */
 	readonly weekly: readonly EnvelopeRowView[];
-	/** The viewer may add, change, close, reopen and fund envelopes (the admin); false for a member, who only looks. */
-	readonly canChange: boolean;
+	/** The weekly card's one sentence about what is locked, for this viewer (said once above its rows). */
+	readonly weeklyNote: string;
 	/** "2 open, 1 closed." / "No custom or fund envelopes yet." */
 	readonly countText: string;
 	/** "1 needs a look." / "2 need a look." for the open envelopes with an alert; empty when none has. */
@@ -291,6 +291,13 @@ export const isEnvelopeLocked = (e: EnvelopeRecord): boolean => e.builtIn || e.c
 
 export const WEEKLY_LOCKED =
 	"The weekly envelopes can't be closed or renamed. Their amounts aren't changed here.";
+/** The same for a member: nobody changes a weekly amount on this page, and only the admin changes one at all. */
+export const WEEKLY_LOCKED_MEMBER =
+	"The weekly envelopes can't be closed or renamed. Only the admin changes their amounts, and not here.";
+
+/** Why a weekly envelope has no buttons, in the words for this viewer. */
+export const weeklyWords = (viewer: EnvelopeViewer): string =>
+	viewer === "admin" ? WEEKLY_LOCKED : WEEKLY_LOCKED_MEMBER;
 export const NOTHING_LEFT_TO_REOPEN = "It has nothing left. Raise the total first, then reopen it.";
 /** Why a closed envelope can't be reopened once its closing week has passed (MR-136). */
 export const ARCHIVED_WORDS =
@@ -367,7 +374,7 @@ function alertsOf(e: EnvelopeRecord, today: IsoDate): readonly string[] {
 	return [...(isOver(e) ? ["Over its amount"] : []), ...(isPastEnd(e, today) ? ["Past its last day"] : [])];
 }
 
-/** One envelope as a row. A member's row has the same words and numbers and none of the buttons (MR-132). */
+/** One envelope as a row. A member's row has the same words, numbers and buttons as the admin's; only the weekly reason differs (MR-132). */
 export function envelopeRow(e: EnvelopeRecord, today: IsoDate, viewer: EnvelopeViewer): EnvelopeRowView {
 	const chips: string[] = [];
 	if (e.builtIn) chips.push("Weekly");
@@ -407,7 +414,7 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate, viewer: EnvelopeV
 		facts.push({ term: "Made by", text: e.madeBy });
 	}
 	const status = statusOf(e, today);
-	const editable = viewer === "admin" && !e.hidden && !isEnvelopeLocked(e);
+	const editable = !e.hidden && !isEnvelopeLocked(e);
 	const reopen = reopenCheck(e, today);
 	const fund = editable && e.fund !== null;
 	const over = e.end !== null && compareDates(e.end, today) < 0;
@@ -426,8 +433,8 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate, viewer: EnvelopeV
 	const reason = e.hidden
 		? hiddenReason(e.madeBy)
 		: isEnvelopeLocked(e)
-			? WEEKLY_LOCKED
-			: viewer === "admin" && e.closedOn !== null && !reopen.ok
+			? weeklyWords(viewer)
+			: e.closedOn !== null && !reopen.ok
 				? reopen.message
 				: "";
 	return {
@@ -451,7 +458,7 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate, viewer: EnvelopeV
 	};
 }
 
-/** The page's list, from the snapshot, for an admin (who changes envelopes) or a member (who looks). */
+/** The page's list, from the snapshot, for the admin or the member (both change custom and fund envelopes). */
 export function envelopesPage(snapshot: EnvelopesSnapshot, viewer: EnvelopeViewer): EnvelopesPage {
 	const custom = snapshot.envelopes.filter((e) => !e.builtIn);
 	const byDay = (a: EnvelopeRecord, b: EnvelopeRecord): number =>
@@ -473,7 +480,7 @@ export function envelopesPage(snapshot: EnvelopesSnapshot, viewer: EnvelopeViewe
 		open: rows(open),
 		closed: rows(closed),
 		weekly: rows(weekly),
-		canChange: viewer === "admin",
+		weeklyNote: weeklyWords(viewer),
 		countText:
 			custom.length === 0
 				? "No custom or fund envelopes yet."

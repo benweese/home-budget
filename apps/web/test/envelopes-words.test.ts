@@ -1,4 +1,4 @@
-import { WEEKLY_LOCKED } from "@home-budget/core";
+import { WEEKLY_LOCKED, weeklyWords } from "@home-budget/core";
 import { describe, expect, it } from "vitest";
 import { ENVELOPES_WORDS, sentence } from "../src/pages/envelopes/envelopes-words.ts";
 
@@ -56,11 +56,21 @@ describe("the page's words", () => {
 		expect(ENVELOPES_WORDS.giveBackLabel(name).startsWith(ENVELOPES_WORDS.giveBack)).toBe(true);
 	});
 
-	it("the weekly note is core's own words and does not promise a way to set the amounts that the app doesn't have", () => {
-		expect(ENVELOPES_WORDS.openWeekly).toBe(WEEKLY_LOCKED);
+	it("the weekly notes are core's own words and promise no way to set the amounts that the app doesn't have", () => {
+		expect(weeklyWords("admin")).toBe(WEEKLY_LOCKED);
 		expect(WEEKLY_LOCKED).toBe(
 			"The weekly envelopes can't be closed or renamed. Their amounts aren't changed here.",
 		);
+		// A member is told who changes a weekly amount, and that it is not on this page (there is no Settings editor for it).
+		expect(weeklyWords("member")).toBe(
+			"The weekly envelopes can't be closed or renamed. Only the admin changes their amounts, and not here.",
+		);
+		expect(weeklyWords("member")).not.toMatch(/Settings/);
+	});
+
+	it("tells a member the admin still sees her private envelope on this page, and says nothing the page doesn't do", () => {
+		expect(ENVELOPES_WORDS.privateHintMember).toContain("The admin still sees it on this page");
+		expect(ENVELOPES_WORDS.privateHint).not.toContain("admin");
 	});
 
 	it("says plainly that a close sends what is left back to cash flow and can be undone, and never promises a delete", () => {

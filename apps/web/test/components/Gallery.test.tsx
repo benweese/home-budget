@@ -138,7 +138,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-aliases")).toBe(57);
 	expect(count("g-cards")).toBe(39);
 	expect(count("g-recurring")).toBe(52);
-	expect(count("g-envelopes-page")).toBe(39);
+	expect(count("g-envelopes-page")).toBe(47);
 	expect(count("g-movements")).toBe(35);
 	expect(count("g-bob")).toBe(15);
 	expect(count("g-values")).toBe(54);
@@ -440,6 +440,8 @@ test("the Envelopes states show the hidden private row, the form's mistakes and 
 	const text = section?.textContent ?? "";
 	for (const words of [
 		"made a private envelope",
+		"Only the admin changes their amounts, and not here.",
+		"The admin still sees it on this page",
 		"Yes, close it",
 		"No, keep it open",
 		"Nothing was saved",
