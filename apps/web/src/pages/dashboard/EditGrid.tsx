@@ -97,8 +97,7 @@ function EditFrame({
 					ctrl.select(id);
 					ctrl.moveBy(id, dir, "card");
 				}}
-			>
-			</button>
+			></button>
 		</div>
 	);
 }
@@ -148,7 +147,8 @@ function LiveGrid({
 	// The library reads a card's place from its attributes once, when it takes the card on: so each card keeps the place it
 	// had when it first appeared here (and never changes it), and the order the cards are rendered in never changes either.
 	for (const { id, widget } of cards) {
-		if (!first.current.has(id)) first.current.set(id, { id, x: widget.x, y: widget.y, w: widget.span, h: widget.h });
+		if (!first.current.has(id))
+			first.current.set(id, { id, x: widget.x, y: widget.y, w: widget.span, h: widget.h });
 	}
 	for (const id of [...first.current.keys()]) {
 		if (!cards.some((c) => c.id === id)) first.current.delete(id);

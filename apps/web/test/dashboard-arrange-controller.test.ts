@@ -182,7 +182,12 @@ describe("customizing the cards", () => {
 		const { ctrl } = await ready();
 		const before = homeOf(ctrl).layouts.wide;
 		ctrl.gridChange("nope", []);
-		ctrl.gridChange("savings", ["x", null, { id: "nope", x: 1 }, { id: "savings", x: "left", y: Number.NaN, w: 99, h: -4 }]);
+		ctrl.gridChange("savings", [
+			"x",
+			null,
+			{ id: "nope", x: 1 },
+			{ id: "savings", x: "left", y: Number.NaN, w: 99, h: -4 },
+		]);
 		const after = homeOf(ctrl).layouts.wide;
 		const savings = after.find((w) => w.id === "savings");
 		expect(savings?.span).toBeLessThanOrEqual(3);

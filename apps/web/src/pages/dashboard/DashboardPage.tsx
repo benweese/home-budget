@@ -14,7 +14,9 @@ import { titleOf } from "./widgets.tsx";
 import { isMovableWidget } from "@home-budget/core";
 
 /** Where focus goes after an edit, as the controller says (the thing it was on may have moved or gone). */
-function focusTarget(where: NonNullable<DashboardController["arrangeFocus"]["value"]>): HTMLElement | undefined {
+function focusTarget(
+	where: NonNullable<DashboardController["arrangeFocus"]["value"]>,
+): HTMLElement | undefined {
 	const find = (selector: string): HTMLElement | undefined =>
 		document.querySelector<HTMLElement>(selector) ?? undefined;
 	switch (where.where) {

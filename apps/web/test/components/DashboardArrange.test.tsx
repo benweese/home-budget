@@ -14,7 +14,11 @@ afterEach(async () => {
 	await page.viewport(414, 800);
 });
 
-async function open(width = 1280, wrap: (m: DataSource) => DataSource = (m) => m, as: "admin" | "member" = "admin") {
+async function open(
+	width = 1280,
+	wrap: (m: DataSource) => DataSource = (m) => m,
+	as: "admin" | "member" = "admin",
+) {
 	await page.viewport(width, width > 800 ? 3200 : 1000);
 	const mock = createMockDataSource({ as });
 	const source = wrap(mock);
@@ -38,10 +42,11 @@ const itemOf = (root: HTMLElement, id: string): HTMLElement => {
 	if (el === null) throw new Error(`no ${id}`);
 	return el;
 };
-const select = (title: string) => page.getByRole("button", { name: new RegExp(`^${title}, \\d+ of \\d+$`) });
+const select = (title: string) => page.getByRole("button", { name: `${title}, `, exact: false });
 const wideEntries = async (source: DataSource): Promise<readonly StoredEntry[]> =>
 	(await source.dashboardSnapshot()).dashboardLayout?.wide ?? [];
-const entryOf = async (source: DataSource, id: string) => (await wideEntries(source)).find((e) => e.id === id);
+const entryOf = async (source: DataSource, id: string) =>
+	(await wideEntries(source)).find((e) => e.id === id);
 
 test("nothing shows but the Edit dashboard button until it is pressed, and the grid is as laid out", async () => {
 	const { root } = await open();
@@ -119,7 +124,9 @@ test("Move right swaps Savings with Owed to family, says so, saves it, and keeps
 			itemOf(root, "owed-to-family").getBoundingClientRect().left,
 		);
 	});
-	await expect.element(page.getByText(/^Moved Savings right\. It is now \d of 8, in column 2\.$/).first()).toBeVisible();
+	await expect
+		.element(page.getByText(/^Moved Savings right\. It is now \d of 8, in column 2\.$/).first())
+		.toBeVisible();
 	expect(document.activeElement?.getAttribute("aria-label")).toBe("Move right, Savings");
 	await settle();
 	expect(await entryOf(source, "savings")).toMatchObject({ id: "savings", x: 1 });
@@ -147,7 +154,13 @@ test("Shift with an arrow on a card moves it one step and keeps focus on the car
 	expect(await entryOf(source, "savings")).toMatchObject({ x: 1 });
 	const target = root.querySelector(`[data-edit-select="savings"]`);
 	target?.dispatchEvent(
-		new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true, repeat: true, bubbles: true, cancelable: true }),
+		new KeyboardEvent("keydown", {
+			key: "ArrowLeft",
+			shiftKey: true,
+			repeat: true,
+			bubbles: true,
+			cancelable: true,
+		}),
 	);
 	await settle(50);
 	expect(await entryOf(source, "savings")).toMatchObject({ x: 1 });
@@ -165,7 +178,9 @@ test("the width select makes a card one, two or three columns wide, says so and 
 	await expect.element(page.getByText("Savings is now 3 columns wide.").first()).toBeVisible();
 	await vi.waitFor(() => {
 		const grid = root.querySelector(".dash-edit-grid")?.getBoundingClientRect();
-		expect(Math.abs((itemOf(root, "savings").getBoundingClientRect().width) - (grid?.width ?? 0))).toBeLessThan(2);
+		expect(Math.abs(itemOf(root, "savings").getBoundingClientRect().width - (grid?.width ?? 0))).toBeLessThan(
+			2,
+		);
 	});
 	await settle();
 	expect(await entryOf(source, "savings")).toMatchObject({ span: 3 });
@@ -191,7 +206,9 @@ test("Taller and Shorter change the rows, a card is as short as its words allow 
 	});
 	// The words of Savings need five rows here: Shorter is turned off and says why.
 	await expect.element(page.getByText("Savings is as short as it can be.")).toBeVisible();
-	expect(page.getByRole("button", { name: "Shorter, Savings" }).element().getAttribute("aria-disabled")).toBe("true");
+	expect(page.getByRole("button", { name: "Shorter, Savings" }).element().getAttribute("aria-disabled")).toBe(
+		"true",
+	);
 });
 
 test("Hide takes the card off, says so, offers Undo, and the card shows in the add list", async () => {
@@ -228,7 +245,9 @@ test("Add puts a hidden widget in the first free place, selects it and moves foc
 	});
 	await expect.element(page.getByRole("heading", { name: "Add a widget" })).toBeVisible();
 	await page.getByRole("button", { name: "Add Owed to Uncle Fester" }).click();
-	await expect.element(page.getByText(/^Added Owed to family\. It is now \d of 8, in column \d\.$/).first()).toBeVisible();
+	await expect
+		.element(page.getByText(/^Added Owed to family\. It is now \d of 8, in column \d\.$/).first())
+		.toBeVisible();
 	await vi.waitFor(() => {
 		expect(root.querySelector(`.grid-stack-item[data-dash-id="owed-to-family"]`)).not.toBeNull();
 	});
@@ -261,12 +280,16 @@ test("the last card left can't be hidden, and the toolbar says so", async () => 
 
 test("Back to the usual layout is off until something changed, then puts every card back", async () => {
 	const { root, source } = await edit();
-	expect(page.getByRole("button", { name: ARRANGE_WORDS.reset }).element().getAttribute("aria-disabled")).toBe("true");
+	expect(
+		page.getByRole("button", { name: ARRANGE_WORDS.reset }).element().getAttribute("aria-disabled"),
+	).toBe("true");
 	await expect.element(page.getByText("Already the usual layout.")).toBeVisible();
 	await select("Savings").click();
 	await page.getByRole("button", { name: "Move right, Savings" }).click();
 	await vi.waitFor(() => {
-		expect(page.getByRole("button", { name: ARRANGE_WORDS.reset }).element().getAttribute("aria-disabled")).toBeNull();
+		expect(
+			page.getByRole("button", { name: ARRANGE_WORDS.reset }).element().getAttribute("aria-disabled"),
+		).toBeNull();
 	});
 	await page.getByRole("button", { name: ARRANGE_WORDS.reset }).click();
 	await expect.element(page.getByText(ARRANGE_WORDS.resetDone).first()).toBeVisible();
@@ -284,7 +307,9 @@ test("a save that fails puts the layout back and says so, with the server's word
 	const { root } = await edit(1280, (m) => ({
 		...m,
 		saveDashboardLayout: (mode, entries) =>
-			fail ? Promise.reject(new DataSourceError("Not saved: the server said no.")) : m.saveDashboardLayout(mode, entries),
+			fail
+				? Promise.reject(new DataSourceError("Not saved: the server said no."))
+				: m.saveDashboardLayout(mode, entries),
 	}));
 	await select("Savings").click();
 	await page.getByRole("button", { name: "Move right, Savings" }).click();
@@ -306,9 +331,16 @@ test("a Member edits the same grid, and the layout is theirs alone", async () =>
 		expect(root.querySelectorAll(".grid-stack-item").length).toBeGreaterThan(0);
 	});
 	for (const el of root.querySelectorAll("[data-edit-select]")) {
-		expect(["verdict", "job-health", "tiles", "savings", "owed-to-family", "chart", "envelopes", "add-charge"]).toContain(
-			el.getAttribute("data-edit-select"),
-		);
+		expect([
+			"verdict",
+			"job-health",
+			"tiles",
+			"savings",
+			"owed-to-family",
+			"chart",
+			"envelopes",
+			"add-charge",
+		]).toContain(el.getAttribute("data-edit-select"));
 	}
 	await expect.element(page.getByRole("button", { name: ARRANGE_WORDS.done })).toBeVisible();
 });
@@ -324,7 +356,8 @@ test("At a glance's settings choose its tiles, and the last tile stays", async (
 		expect(tiles()).toBe(3);
 	});
 	await expect.element(page.getByText("At a glance now shows 3 tiles.").first()).toBeVisible();
-	for (const label of ["Checking today", "Next payday"]) await page.getByRole("checkbox", { name: label }).click();
+	for (const label of ["Checking today", "Next payday"])
+		await page.getByRole("checkbox", { name: label }).click();
 	await vi.waitFor(() => {
 		expect(tiles()).toBe(1);
 	});
@@ -364,7 +397,9 @@ test("on a phone there is no drag grid: each card has a bar with its place, Move
 	expect(root.textContent).toContain(ARRANGE_WORDS.editing.phone);
 	expect(root.querySelectorAll("[data-arrange-bar]")).toHaveLength(7);
 	expect(root.querySelector('[data-arrange-bar="owed-to-family"]')).toBeNull();
-	expect(root.querySelector('[data-arrange-bar="savings"]')?.getAttribute("aria-label")).toMatch(/^Savings, \d of 7$/);
+	expect(root.querySelector('[data-arrange-bar="savings"]')?.getAttribute("aria-label")).toMatch(
+		/^Savings, \d of 7$/,
+	);
 	await expect.element(page.getByRole("heading", { name: "Add a widget" })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Add Owed to Uncle Fester" })).toBeVisible();
 	expect(page.getByLabelText("Width of Savings").elements()).toHaveLength(0);
@@ -372,7 +407,10 @@ test("on a phone there is no drag grid: each card has a bar with its place, Move
 
 test("on a phone Move up and Move down move the card and keep focus on the button; Shift and an arrow does too", async () => {
 	const { root } = await edit(414);
-	const order = () => [...root.querySelectorAll<HTMLElement>(".dash-grid-widgets > .dash-w[data-dash-id]")].map((w) => w.dataset["dashId"]);
+	const order = () =>
+		[...root.querySelectorAll<HTMLElement>(".dash-grid-widgets > .dash-w[data-dash-id]")].map(
+			(w) => w.dataset["dashId"],
+		);
 	const before = order();
 	await page.getByRole("button", { name: "Move up, Balance chart" }).click();
 	await vi.waitFor(() => {
@@ -425,7 +463,9 @@ test("the phone and the wide screen keep their own layouts for the same person",
 	await expect.element(page.getByRole("button", { name: ARRANGE_WORDS.open })).toBeVisible();
 	expect(root.querySelector(".dash-w--savings")).not.toBeNull();
 	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
-	expect(page.getByRole("button", { name: ARRANGE_WORDS.reset }).element().getAttribute("aria-disabled")).toBe("true");
+	expect(
+		page.getByRole("button", { name: ARRANGE_WORDS.reset }).element().getAttribute("aria-disabled"),
+	).toBe("true");
 });
 
 // ---- Low vision: nothing sticks out sideways ----

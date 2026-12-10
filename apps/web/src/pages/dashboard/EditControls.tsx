@@ -152,7 +152,11 @@ function Settings({
 	);
 }
 
-const MOVES: readonly { readonly dir: Direction; readonly word: string; readonly icon: "left" | "right" | "chevron-up" | "chevron-down" }[] = [
+const MOVES: readonly {
+	readonly dir: Direction;
+	readonly word: string;
+	readonly icon: "left" | "right" | "chevron-up" | "chevron-down";
+}[] = [
 	{ dir: "left", word: "Move left", icon: "left" },
 	{ dir: "right", word: "Move right", icon: "right" },
 	{ dir: "up", word: "Move up", icon: "chevron-up" },
@@ -174,7 +178,8 @@ export function EditToolbar({
 }) {
 	const headingId = useId();
 	const selected = ctrl.selected.value;
-	const widget = selected === undefined ? undefined : layout.find((w) => w.id === selected && w.shown && !w.hidden);
+	const widget =
+		selected === undefined ? undefined : layout.find((w) => w.id === selected && w.shown && !w.hidden);
 	if (selected === undefined || widget === undefined) {
 		return (
 			<section class="card dash-toolbar" aria-labelledby={headingId}>
@@ -297,7 +302,12 @@ export function PhoneBar({
 					if (event.repeat) return;
 					// Focus goes back to the button that had it (the card has moved in the page).
 					const buttons = [...event.currentTarget.querySelectorAll("button")];
-					ctrl.moveCard("phone", id, step, buttons.findIndex((b) => b === document.activeElement) === 1 ? "down" : "up");
+					ctrl.moveCard(
+						"phone",
+						id,
+						step,
+						buttons.findIndex((b) => b === document.activeElement) === 1 ? "down" : "up",
+					);
 				}}
 			>
 				<span class="dash-bar-title">

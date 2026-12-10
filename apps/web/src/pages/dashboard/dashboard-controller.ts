@@ -104,7 +104,12 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 	const gridEpoch = signal(0);
 	/** The last card taken off, with the layouts to go back to: the Undo line under the edit controls. */
 	const undoable = signal<
-		{ readonly mode: DashboardMode; readonly entries: readonly StoredEntry[] | null; readonly title: string } | undefined
+		| {
+				readonly mode: DashboardMode;
+				readonly entries: readonly StoredEntry[] | null;
+				readonly title: string;
+		  }
+		| undefined
 	>(undefined);
 	/** What the server has for each screen: the saved entries, or null for the app's own layout. */
 	let confirmed: Record<DashboardMode, readonly StoredEntry[] | null> = { wide: null, phone: null };
@@ -342,7 +347,11 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 	const moveBy = (id: MovableWidgetId, dir: Direction, focus?: "card"): void => {
 		const layout = layoutOf("wide");
 		if (layout === undefined) return;
-		takeEdit("wide", moveWidgetBy(layout, "wide", id, dir), focus === "card" ? { where: "card", id, seq: 0 } : undefined);
+		takeEdit(
+			"wide",
+			moveWidgetBy(layout, "wide", id, dir),
+			focus === "card" ? { where: "card", id, seq: 0 } : undefined,
+		);
 	};
 
 	/** Gives a card a width (a wide screen). */
@@ -461,7 +470,13 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 	const setNeeded = (next: RowsNeeded): void => {
 		const now = needed.value;
 		const keys = new Set([...Object.keys(now), ...Object.keys(next)]);
-		if ([...keys].every((k) => (now as Record<string, number | undefined>)[k] === (next as Record<string, number | undefined>)[k])) return;
+		if (
+			[...keys].every(
+				(k) =>
+					(now as Record<string, number | undefined>)[k] === (next as Record<string, number | undefined>)[k],
+			)
+		)
+			return;
 		needed.value = next;
 	};
 

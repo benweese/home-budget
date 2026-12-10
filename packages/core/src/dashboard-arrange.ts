@@ -467,7 +467,19 @@ export function moveWidgetStep(
 	return done(next, mode, movedWords(next, mode, id, step < 0 ? "up" : "down"));
 }
 
-const CANT_GO = { left: "further left", right: "further right", up: "higher", down: "lower" } as const;
+/** How a card that can't take a step is told so: "can't go higher". */
+function cantGo(dir: Direction): string {
+	switch (dir) {
+		case "left":
+			return "further left";
+		case "right":
+			return "further right";
+		case "up":
+			return "higher";
+		case "down":
+			return "lower";
+	}
+}
 
 /**
  * Moves a card one step in a direction on a wide screen: it trades places with the nearest card that way, or, with none
@@ -483,7 +495,7 @@ export function moveWidgetBy(
 	if (mode !== "wide" || !items.some((i) => i.id === id)) return { ok: false, kind: "same" };
 	const next = stepItem(items, id, dir);
 	if (next === undefined) {
-		return { ok: false, kind: "end", words: `${widgetTitle(id)} can't go ${CANT_GO[dir]}.` };
+		return { ok: false, kind: "end", words: `${widgetTitle(id)} can't go ${cantGo(dir)}.` };
 	}
 	const moved = withItems(layout, next);
 	return done(moved, mode, movedWords(moved, mode, id, dir));

@@ -211,7 +211,6 @@ function Envelopes({ home }: { home: DashboardHome }) {
 	);
 }
 
-
 const CHART_CHOICES = CHART_DAYS.map((d) => ({ value: String(d), label: `Next ${String(d)} days` }));
 
 /** At a glance: the tiles as checkboxes. */
@@ -262,7 +261,10 @@ export const WIDGET_VIEWS: Readonly<Record<MovableWidgetId, WidgetView>> = {
 	"job-health": { render: ({ home, noteInStatus }) => <StatusCard home={home} withNote={noteInStatus} /> },
 	tiles: { render: ({ home, widget }) => <Tiles home={home} widget={widget} />, settingsView: TileSettings },
 	savings: { render: ({ home }) => <Savings home={home} /> },
-	"owed-to-family": { render: ({ home }) => <Owed home={home} />, titleFor: (home) => home.owedToFamily.title },
+	"owed-to-family": {
+		render: ({ home }) => <Owed home={home} />,
+		titleFor: (home) => home.owedToFamily.title,
+	},
 	chart: { render: ({ home, widget }) => <Chart home={home} widget={widget} />, settingsView: ChartSettings },
 	envelopes: { render: ({ home }) => <Envelopes home={home} /> },
 	"add-charge": {
@@ -295,7 +297,8 @@ export function cardBody(
 	ctrl: DashboardController | undefined,
 ): ComponentChild {
 	if (!widget.shown || widget.hidden) return null;
-	const isShown = (id: DashboardWidget["id"]): boolean => layout.some((w) => w.id === id && w.shown && !w.hidden);
+	const isShown = (id: DashboardWidget["id"]): boolean =>
+		layout.some((w) => w.id === id && w.shown && !w.hidden);
 	if (widget.id === "needs-note") {
 		// Shown inside the bank-status card; only when that card is not shown does it get its own.
 		return isShown("job-health") || home.needsNote.count === 0 ? null : (
@@ -307,4 +310,3 @@ export function cardBody(
 	if (!isMovableWidget(widget.id)) return null;
 	return WIDGET_VIEWS[widget.id].render({ home, widget, ctrl, noteInStatus: isShown("needs-note") });
 }
-

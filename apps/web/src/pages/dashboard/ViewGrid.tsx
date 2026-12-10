@@ -5,7 +5,12 @@
  * No script positions anything here; the grid library is only loaded while editing (`EditGrid`).
  */
 
-import { isMovableWidget, type DashboardHome, type DashboardMode, type DashboardWidget } from "@home-budget/core";
+import {
+	isMovableWidget,
+	type DashboardHome,
+	type DashboardMode,
+	type DashboardWidget,
+} from "@home-budget/core";
 import type { ComponentChild } from "preact";
 import type { DashboardController } from "./dashboard-controller.ts";
 import { cardBody } from "./widgets.tsx";

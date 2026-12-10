@@ -21,7 +21,6 @@ import {
 	readingOrder,
 	removeItem,
 	resizeTo,
-	rowsOf,
 	sameGrid,
 	setWidgetRows,
 	setWidgetSpan,

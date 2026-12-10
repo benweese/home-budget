@@ -18,7 +18,11 @@ async function openEditor() {
 	await vi.waitFor(() => {
 		expect(root.querySelectorAll(".grid-stack-item")).toHaveLength(8);
 		// The library has taken the cards on and placed them.
-		expect(root.querySelector<HTMLElement>('.grid-stack-item[data-dash-id="savings"]')?.style.getPropertyValue("--gs-w")).toBe("1");
+		expect(
+			root
+				.querySelector<HTMLElement>('.grid-stack-item[data-dash-id="savings"]')
+				?.style.getPropertyValue("--gs-w"),
+		).toBe("1");
 	});
 	await new Promise((r) => setTimeout(r, 300));
 	return { root, source };
@@ -56,7 +60,10 @@ async function drag(from: { x: number; y: number }, to: { x: number; y: number }
 	await send("mouseReleased", to);
 }
 
-const savedEntry = async (source: ReturnType<typeof createMockDataSource>, id: string): Promise<StoredEntry | undefined> =>
+const savedEntry = async (
+	source: ReturnType<typeof createMockDataSource>,
+	id: string,
+): Promise<StoredEntry | undefined> =>
 	(await source.dashboardSnapshot()).dashboardLayout?.wide?.find((e) => e.id === id);
 
 test("dragging a card with the mouse moves it, says so, and saves the place core settled on", async () => {
@@ -65,9 +72,13 @@ test("dragging a card with the mouse moves it, says so, and saves the place core
 	const owed = itemOf(root, "owed-to-family").getBoundingClientRect();
 	await drag(middle(savings), { x: middle(owed).x, y: middle(savings).y });
 	await vi.waitFor(() => {
-		expect(root.querySelector<HTMLElement>('.grid-stack-item[data-dash-id="savings"]')?.getAttribute("gs-x")).not.toBeNull();
+		expect(
+			root.querySelector<HTMLElement>('.grid-stack-item[data-dash-id="savings"]')?.getAttribute("gs-x"),
+		).not.toBeNull();
 	});
-	await expect.element(page.getByText(/^Moved Savings\. It is now \d of 8, in column 2\.$/).first()).toBeVisible({ timeout: 5000 });
+	await expect
+		.element(page.getByText(/^Moved Savings\. It is now \d of 8, in column 2\.$/).first(), { timeout: 5000 })
+		.toBeVisible();
 	// It is selected, focus is back on its card, and the toolbar is about it.
 	await expect.element(page.getByRole("heading", { name: "Selected: Savings" })).toBeVisible();
 	await vi.waitFor(() => {
@@ -79,10 +90,13 @@ test("dragging a card with the mouse moves it, says so, and saves the place core
 	});
 	const now = itemOf(root, "savings").getBoundingClientRect();
 	expect(Math.abs(now.left - owed.left)).toBeLessThan(2);
-	const others = [...root.querySelectorAll<HTMLElement>(".grid-stack-item")].filter((el) => el.dataset["dashId"] !== "savings");
+	const others = [...root.querySelectorAll<HTMLElement>(".grid-stack-item")].filter(
+		(el) => el.dataset["dashId"] !== "savings",
+	);
 	for (const el of others) {
 		const r = el.getBoundingClientRect();
-		const overlap = r.left < now.right - 1 && r.right > now.left + 1 && r.top < now.bottom - 1 && r.bottom > now.top + 1;
+		const overlap =
+			r.left < now.right - 1 && r.right > now.left + 1 && r.top < now.bottom - 1 && r.bottom > now.top + 1;
 		expect(overlap).toBe(false);
 	}
 });
@@ -92,13 +106,16 @@ test("dragging a card's corner resizes it: two columns wide is saved as a width 
 	const item = itemOf(root, "savings");
 	const handle = item.querySelector<HTMLElement>(".ui-resizable-se");
 	if (handle === null) throw new Error("no resize handle");
-	const column = itemOf(root, "owed-to-family").getBoundingClientRect().left - item.getBoundingClientRect().left;
+	const column =
+		itemOf(root, "owed-to-family").getBoundingClientRect().left - item.getBoundingClientRect().left;
 	const before = item.getBoundingClientRect();
 	const at = middle(handle.getBoundingClientRect());
 	// The handle is a 44px target.
 	expect(handle.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
 	await drag(at, { x: at.x + column, y: at.y });
-	await expect.element(page.getByText(/^Savings is now 2 columns wide\.$/).first()).toBeVisible({ timeout: 5000 });
+	await expect
+		.element(page.getByText(/^Savings is now 2 columns wide\.$/).first(), { timeout: 5000 })
+		.toBeVisible();
 	await vi.waitFor(async () => {
 		expect(await savedEntry(source, "savings")).toMatchObject({ span: 2 });
 	});
@@ -106,7 +123,9 @@ test("dragging a card's corner resizes it: two columns wide is saved as a width 
 	// Where it grew into, the neighbour was moved out of the way: nothing overlaps.
 	const a = itemOf(root, "savings").getBoundingClientRect();
 	const b = itemOf(root, "owed-to-family").getBoundingClientRect();
-	expect(b.left < a.right - 1 && b.right > a.left + 1 && b.top < a.bottom - 1 && b.bottom > a.top + 1).toBe(false);
+	expect(b.left < a.right - 1 && b.right > a.left + 1 && b.top < a.bottom - 1 && b.bottom > a.top + 1).toBe(
+		false,
+	);
 });
 
 test("dragging a card's corner taller makes it taller, and it can't be dragged shorter than its words", async () => {
@@ -116,12 +135,18 @@ test("dragging a card's corner taller makes it taller, and it can't be dragged s
 	if (handle === null) throw new Error("no resize handle");
 	const at = middle(handle.getBoundingClientRect());
 	await drag(at, { x: at.x, y: at.y + 64 });
-	await expect.element(page.getByText(/^Savings is now \d+ rows tall\.$/).first()).toBeVisible({ timeout: 5000 });
+	await expect
+		.element(page.getByText(/^Savings is now \d+ rows tall\.$/).first(), { timeout: 5000 })
+		.toBeVisible();
 	await vi.waitFor(async () => {
 		expect((await savedEntry(source, "savings"))?.h).toBeGreaterThan(5);
 	});
 	const tall = itemOf(root, "savings").getBoundingClientRect().height;
-	const at2 = middle((itemOf(root, "savings").querySelector<HTMLElement>(".ui-resizable-se") ?? handle).getBoundingClientRect());
+	const at2 = middle(
+		(
+			itemOf(root, "savings").querySelector<HTMLElement>(".ui-resizable-se") ?? handle
+		).getBoundingClientRect(),
+	);
 	await drag(at2, { x: at2.x, y: at2.y - 400 });
 	await new Promise((r) => setTimeout(r, 400));
 	// Never shorter than the five rows its words need (2rem a row), whatever the mouse did.

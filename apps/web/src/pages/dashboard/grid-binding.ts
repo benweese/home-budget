@@ -52,14 +52,20 @@ export interface GridHandle {
 const idOf = (el: HTMLElement): string => el.getAttribute("data-dash-id") ?? "";
 
 /** Reads one card's place off the grid's node. */
-function rawOf(el: GridItemHTMLElement): { id: string; x: number; y: number; w: number; h: number } | undefined {
+function rawOf(
+	el: GridItemHTMLElement,
+): { id: string; x: number; y: number; w: number; h: number } | undefined {
 	const node = el.gridstackNode;
 	if (node === undefined) return undefined;
 	return { id: idOf(el), x: node.x ?? 0, y: node.y ?? 0, w: node.w ?? 1, h: node.h ?? 1 };
 }
 
 /** Starts the grid on a container whose cards (`.grid-stack-item[data-dash-id]`) Preact has rendered. */
-export function startGrid(lib: GridstackModule, container: HTMLElement, events: GridEvents): GridHandle | undefined {
+export function startGrid(
+	lib: GridstackModule,
+	container: HTMLElement,
+	events: GridEvents,
+): GridHandle | undefined {
 	let drawing = false;
 	/** A drag or a resize is going on: the grid owns the cards' places until it ends, so nothing is drawn over it. */
 	let gesture = false;
@@ -129,7 +135,13 @@ export function startGrid(lib: GridstackModule, container: HTMLElement, events: 
 					const node = el.gridstackNode;
 					if (item === undefined || node === undefined) continue;
 					const minH = Math.max(1, minRows[item.id] ?? 1);
-					if (node.x !== item.x || node.y !== item.y || node.w !== item.w || node.h !== item.h || node.minH !== minH) {
+					if (
+						node.x !== item.x ||
+						node.y !== item.y ||
+						node.w !== item.w ||
+						node.h !== item.h ||
+						node.minH !== minH
+					) {
 						grid.update(el, { x: item.x, y: item.y, w: item.w, h: item.h, minH });
 					}
 				}
