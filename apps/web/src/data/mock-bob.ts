@@ -42,11 +42,11 @@ export function createMockBob(parts: MockBobParts): MockBob {
 	const role: Role = parts.asker.role;
 	const offered = (): readonly BobSuggestion[] =>
 		bobChipsFor(role).map((chip) => ({ id: chip.id, text: chip.label }));
-	/** Only what the role's chips read (a Member's chips need Partner's page alone). */
-	const snapshotsFor = async (): Promise<BobSnapshots> =>
-		role === "admin"
-			? { dashboard: parts.dashboard(), recurring: await parts.recurring() }
-			: { partner: parts.partner() };
+	/** Everything a chip reads, built for the signed-in person (both people have every chip: a Member's dashboard is hers). */
+	const snapshotsFor = async (): Promise<BobSnapshots> => ({
+		dashboard: parts.dashboard(),
+		recurring: await parts.recurring(),
+	});
 	return {
 		bobChips: () => parts.fail() ?? Promise.resolve(offered()),
 		askBob: async (question) => {

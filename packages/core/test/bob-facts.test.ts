@@ -137,14 +137,23 @@ describe("bobCleanText and bobName", () => {
 });
 
 describe("the tool catalog", () => {
-	it("has a spec for every tool, member tools are the page's, and every spec has a one-line summary", () => {
+	it("has a spec for every tool, both roles may use each, and every spec has a one-line summary", () => {
 		for (const spec of BOB_TOOLS) {
 			expect(bobToolSpec(spec.name)).toBe(spec);
 			expect(spec.summary).not.toMatch(/\n/);
+			expect(bobRoleMayUse("member", spec.name), spec.name).toBe(true);
+			expect(bobRoleMayUse("admin", spec.name), spec.name).toBe(true);
 		}
-		expect(bobRoleMayUse("member", "explain_low_point")).toBe(false);
-		expect(bobRoleMayUse("member", "can_i_spend")).toBe(true);
-		expect(bobRoleMayUse("admin", "explain_low_point")).toBe(true);
+	});
+
+	it("keeps a tool the catalog marks for the admin from a member", () => {
+		const catalog = BOB_TOOLS.map((s) =>
+			s.name === "explain_low_point" ? { ...s, roles: ["admin" as const] } : s,
+		);
+		expect(bobRoleMayUse("member", "explain_low_point", catalog)).toBe(false);
+		expect(bobRoleMayUse("admin", "explain_low_point", catalog)).toBe(true);
+		expect(bobRoleMayUse("member", "can_i_spend", catalog)).toBe(true);
+		expect(() => bobToolSpec("balances", [])).toThrow(RangeError);
 	});
 
 	it("never lets a verdict be reworded", () => {
@@ -161,8 +170,8 @@ describe("the chips", () => {
 		}
 	});
 
-	it("offer the admin more than the member, and the member only the page's own questions", () => {
-		expect(bobChipsFor("member").map((c) => c.id)).toEqual(["next-payday", "left-this-week"]);
+	it("offer both roles every question, in the same order", () => {
+		expect(bobChipsFor("member").map((c) => c.id)).toEqual(bobChipsFor("admin").map((c) => c.id));
 		expect(bobChipsFor("admin").map((c) => c.id)).toEqual([
 			"checking-today",
 			"tightest-day",
@@ -302,9 +311,19 @@ describe("guessToolCall", () => {
 		expect(g("tell me a joke")).toBeUndefined();
 	});
 
-	it("never guesses a tool the role may not use", () => {
-		expect(g("what is my balance", "member")).toBeUndefined();
-		expect(g("what bills are coming up", "member")).toBeUndefined();
+	it("guesses any tool for a member now that she has every tool", () => {
+		expect(g("what is my balance", "member")).toEqual({ tool: "balances" });
+		expect(g("what bills are coming up", "member")).toEqual({ tool: "upcoming" });
 		expect(g("when is payday", "member")).toEqual({ tool: "next_payday" });
+	});
+
+	it("never guesses a tool the role may not use when the catalog keeps one for the admin", () => {
+		const catalog = BOB_TOOLS.map((s) =>
+			s.name === "balances" || s.name === "upcoming" ? { ...s, roles: ["admin" as const] } : s,
+		);
+		expect(guessToolCall("what is my balance", "member", [], catalog)).toBeUndefined();
+		expect(guessToolCall("what bills are coming up", "member", [], catalog)).toBeUndefined();
+		expect(guessToolCall("what is my balance", "admin", [], catalog)).toEqual({ tool: "balances" });
+		expect(guessToolCall("when is payday", "member", [], catalog)).toEqual({ tool: "next_payday" });
 	});
 });

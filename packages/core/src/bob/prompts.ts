@@ -191,7 +191,11 @@ function spendCall(args: Record<string, unknown>): BobToolCall | undefined {
  * arguments, nothing extra; tolerant only of a code fence, a thinking block and a sentence around the object. A tool the
  * role may not use is "not-allowed" (the model should not know it exists); `{"tool":"none"}` is "none".
  */
-export function parseToolCall(modelText: string, role?: BobRole): BobToolCallResult {
+export function parseToolCall(
+	modelText: string,
+	role?: BobRole,
+	catalog?: readonly BobToolSpec[],
+): BobToolCallResult {
 	const object = objectIn(modelText);
 	if (object === undefined) return { ok: false, reason: "no-json" };
 	if (!hasOnly(object, ["tool", "args"])) return { ok: false, reason: "bad-args" };
@@ -199,7 +203,8 @@ export function parseToolCall(modelText: string, role?: BobRole): BobToolCallRes
 	if (name === "none") return { ok: false, reason: "none" };
 	const tool = BOB_TOOL_NAMES.find((candidate) => candidate === name);
 	if (tool === undefined) return { ok: false, reason: "unknown-tool" };
-	if (role !== undefined && !bobRoleMayUse(role, tool)) return { ok: false, reason: "not-allowed", tool };
+	if (role !== undefined && !bobRoleMayUse(role, tool, catalog))
+		return { ok: false, reason: "not-allowed", tool };
 	const raw = object["args"];
 	if (raw !== undefined && raw !== null && !isRecord(raw)) return { ok: false, reason: "bad-args", tool };
 	const args = raw ?? {};

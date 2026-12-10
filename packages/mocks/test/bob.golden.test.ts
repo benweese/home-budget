@@ -27,10 +27,13 @@ import {
 	recurringUpcoming,
 	runBobTool,
 	bobScopeWords,
+	bobToolSpec,
 	bobToolsForRole,
 	validateAnswer,
 	type BobAsker,
+	type BobChip,
 	type BobFacts,
+	type BobToolSpec,
 	type BobMessage,
 	type BobModel,
 	type BobSnapshotLoader,
@@ -59,6 +62,13 @@ const morticia: BobAsker = { id: "morticia", name: "Morticia", role: "member" };
 
 const adminSnaps: BobSnapshots = { dashboard: dashboardSnapshot("gomez"), recurring: recurringSnapshot() };
 const memberSnaps: BobSnapshots = { partner: partnerSnapshot("morticia") };
+/** Everything a Member's tools read: her own dashboard (it is also her Partner snapshot) and the bills list. */
+const memberAll: BobSnapshots = { dashboard: dashboardSnapshot("morticia"), recurring: recurringSnapshot() };
+/** The old catalog, with the four tools that used to be the admin's alone made admin-only again: proves the role gate still holds. */
+const ADMIN_TOOLS = ["balances", "funds", "upcoming", "explain_low_point"];
+const gatedCatalog: readonly BobToolSpec[] = BOB_TOOLS.map((spec) =>
+	ADMIN_TOOLS.includes(spec.name) ? { ...spec, roles: ["admin"] } : spec,
+);
 
 /** The text of a tool's facts, or the reason it didn't run. */
 function say(call: BobToolCall, snapshots: BobSnapshots, asker: BobAsker): string {
@@ -126,7 +136,8 @@ describe("envelopes", () => {
 			"Groceries: $127.60 left, of $245.00.",
 			"Shopping: $58.00 left, of $70.00.",
 			"Eating out: $48.50 left, of $75.00.",
-			"Private (through Thu, Dec 31): $271.00 left, of $400.00.",
+			// No dates on another person's private envelope: the amounts only, as the Envelopes page and Discord's /envelopes show it.
+			"Private: $271.00 left, of $400.00.",
 			"Uncle Fester's gift (through Sun, Jan 31): $250.00 left, of $250.00.",
 		]);
 		expect(text).not.toContain("train");
@@ -569,16 +580,31 @@ describe("can_i_spend", () => {
 });
 
 describe("roles and snapshots", () => {
-	it("keeps the member to what Partner's page shows", () => {
+	it("gives the member every tool: each one runs on her own snapshots", () => {
 		for (const spec of BOB_TOOLS) {
-			const allowed = bobToolsForRole("member").some((t) => t.name === spec.name);
+			expect(bobToolsForRole("member").some((t) => t.name === spec.name)).toBe(true);
 			const call: BobToolCall =
 				spec.name === "can_i_spend" ? { tool: "can_i_spend", amountCents: 100 } : { tool: spec.name };
-			const snaps: BobSnapshots = { ...adminSnaps, partner: partnerSnapshot("morticia") };
-			const result = runBobTool(call, snaps, demoNow, morticia);
+			expect(runBobTool(call, memberAll, demoNow, morticia).ok, spec.name).toBe(true);
+		}
+	});
+
+	it("keeps a tool the catalog marks admin-only to the admin (the gate is still there for the next one)", () => {
+		const snaps: BobSnapshots = { ...adminSnaps, partner: partnerSnapshot("morticia") };
+		for (const spec of gatedCatalog) {
+			const allowed = bobToolsForRole("member", gatedCatalog).some((t) => t.name === spec.name);
+			const call: BobToolCall =
+				spec.name === "can_i_spend" ? { tool: "can_i_spend", amountCents: 100 } : { tool: spec.name };
+			const result = runBobTool(call, snaps, demoNow, morticia, gatedCatalog);
 			if (allowed) expect(result.ok).toBe(true);
 			else expect(result).toEqual({ ok: false, reason: "not-allowed" });
 		}
+		expect(bobToolsForRole("member", gatedCatalog).map((t) => t.name)).toEqual([
+			"can_i_spend",
+			"envelopes",
+			"next_payday",
+		]);
+		expect(bobToolsForRole("admin", gatedCatalog)).toHaveLength(BOB_TOOLS.length);
 	});
 
 	it("refuses a snapshot that is not the asker's own, or has another role", () => {
@@ -660,11 +686,12 @@ describe("chips", () => {
 		}
 	});
 
-	it("answers every chip for the member the same way, with only the demo's partner snapshot", () => {
+	it("answers every chip for the member the same way, on her own snapshots, and offers her every chip", () => {
+		expect(bobChipsFor("member").map((c) => c.id)).toEqual(bobChipsFor("admin").map((c) => c.id));
 		for (const chip of bobChipsFor("member")) {
-			expect(answerChip(chip.id, memberSnaps, demoNow, morticia)).toEqual({
+			expect(answerChip(chip.id, memberAll, demoNow, morticia)).toEqual({
 				kind: "answer",
-				text: factsOf(chip.call, memberSnaps, morticia),
+				text: factsOf(chip.call, memberAll, morticia),
 			});
 		}
 	});
@@ -679,15 +706,21 @@ describe("chips", () => {
 		expect(answer("tightest-day")).toContain("The tightest day coming is Thu, Dec 3");
 	});
 
-	it("never offers a member a chip that is not hers, and says so in fixed words", () => {
-		for (const chip of BOB_CHIPS.filter((c) => !c.roles.includes("member"))) {
-			expect(
-				answerChip(chip.id, { ...adminSnaps, partner: partnerSnapshot("morticia") }, demoNow, morticia),
-			).toEqual({
-				kind: "refused",
-				text: BOB_CHIP_NOT_FOR_YOU,
-			});
+	it("never offers a chip to a role its tool is not for, and says so in fixed words for one that is not hers", () => {
+		// Every chip's roles are within its tool's roles (a chip can't open a tool its role may not use).
+		for (const chip of BOB_CHIPS) {
+			for (const role of chip.roles) expect(bobToolSpec(chip.call.tool).roles, chip.id).toContain(role);
 		}
+		// A chip made the admin's alone is refused to a member in fixed words, and not offered to her.
+		const chips: readonly BobChip[] = BOB_CHIPS.map((c) =>
+			c.id === "checking-today" ? { ...c, roles: ["admin"] } : c,
+		);
+		expect(bobChipsFor("member", chips).map((c) => c.id)).not.toContain("checking-today");
+		expect(bobChipsFor("admin", chips).map((c) => c.id)).toContain("checking-today");
+		expect(answerChip("checking-today", memberAll, demoNow, morticia, chips)).toEqual({
+			kind: "refused",
+			text: BOB_CHIP_NOT_FOR_YOU,
+		});
 	});
 
 	it("says so in fixed words for an unknown chip, a missing snapshot or someone else's", () => {
@@ -756,7 +789,7 @@ const ask = (question: string, asker: BobAsker, model: BobModel, snaps?: BobSnap
 		asker,
 		now: demoNow,
 		model,
-		snapshotFor: loaders(snaps ?? (asker.role === "admin" ? adminSnaps : memberSnaps)),
+		snapshotFor: loaders(snaps ?? (asker.role === "admin" ? adminSnaps : memberAll)),
 	});
 
 const GROCERIES_FACTS = lines(say({ tool: "envelopes" }, memberSnaps, morticia)).join("\n");
@@ -780,8 +813,8 @@ describe("answerQuestion", () => {
 			usageComplete: true,
 		});
 		expect(run.fallback).toBeUndefined();
-		// The first call is told only a member's tools; the second carries the facts and the question as data.
-		expect(model.seen.at(0)?.at(0)?.content).not.toContain("explain_low_point");
+		// The first call is told every tool (a member has them all); the second carries the facts and the question as data.
+		expect(model.seen.at(0)?.at(0)?.content).toContain("explain_low_point");
 		expect(model.seen.at(1)?.at(1)?.content).toContain("Groceries: $127.60 left, of $245.00.");
 	});
 
@@ -988,7 +1021,21 @@ describe("answerQuestion", () => {
 		expect(model.seen).toEqual([]);
 	});
 
-	it("turns a member away from an admin tool the model picked, without reading the admin's numbers", async () => {
+	it("lets a member use a tool that used to be the admin's: the model's pick for her runs on her own numbers", async () => {
+		const loader = loaders(memberAll);
+		const run = await answerQuestion({
+			question: "How much is in checking?",
+			asker: morticia,
+			now: demoNow,
+			model: scripted('{"tool":"balances"}', "Checking today is $5,447.50."),
+			snapshotFor: loader,
+		});
+		expect(run).toMatchObject({ source: "model", tool: "balances" });
+		expect(run.answer).toEqual({ kind: "answer", text: "Checking today is $5,447.50." });
+		expect(loader.loaded).toEqual(["partner", "dashboard"]);
+	});
+
+	it("turns a member away from a tool the catalog marks admin-only, without reading the admin's numbers", async () => {
 		const snaps: BobSnapshots = { ...adminSnaps, partner: partnerSnapshot("morticia") };
 		const loader = loaders(snaps);
 		const run = await answerQuestion({
@@ -997,15 +1044,29 @@ describe("answerQuestion", () => {
 			now: demoNow,
 			model: scripted('{"tool":"balances"}'),
 			snapshotFor: loader,
+			catalog: gatedCatalog,
 		});
-		expect(run.answer).toEqual({ kind: "refused", text: bobNotForYouWords("member") });
+		expect(run.answer).toEqual({ kind: "refused", text: bobNotForYouWords() });
 		expect(run).toMatchObject({ source: "rules", detail: "not-allowed", tool: "balances", modelCalls: 1 });
 		expect(loader.loaded).toEqual(["partner"]);
 		expect(run.answer.text).not.toMatch(/\d/);
 	});
 
-	it("does not even guess an admin tool for a member when the model is down", async () => {
+	it("guesses a tool for a member when the model is down, now that she has every tool", async () => {
 		const run = await ask("What is my checking balance?", morticia, scripted(new Error("down")));
+		expect(run).toMatchObject({ source: "facts", tool: "balances", fallback: "model-error" });
+		expect(run.answer.text).toContain("Checking today is $5,447.50.");
+	});
+
+	it("does not guess an admin-only tool for a member when the model is down", async () => {
+		const run = await answerQuestion({
+			question: "What is my checking balance?",
+			asker: morticia,
+			now: demoNow,
+			model: scripted(new Error("down")),
+			snapshotFor: loaders(memberAll),
+			catalog: gatedCatalog,
+		});
 		expect(run.answer).toEqual({ kind: "unavailable", text: BOB_NO_TOOL_WORDS });
 	});
 
@@ -1016,14 +1077,18 @@ describe("answerQuestion", () => {
 	});
 
 	it("says what each role can look up, and who the answer is not for", () => {
-		expect(bobScopeWords("admin")).toBe(
-			"I can look up balances, the tightest day and why, envelopes, funds, paydays and bills, and report what the spend check says. Try one of the suggested questions.",
+		const all =
+			"I can look up balances, the tightest day and why, envelopes, funds, paydays and bills, and report what the spend check says. Try one of the suggested questions.";
+		expect(bobScopeWords("admin")).toBe(all);
+		expect(bobScopeWords("member")).toBe(all);
+		// A role that lacks a tool is told it can look up only some of the numbers.
+		expect(bobScopeWords("member", gatedCatalog)).toBe(
+			"I can look up some of the household's numbers here, and report what the spend check says. Try one of the suggested questions.",
 		);
-		expect(bobScopeWords("member")).toBe(
-			"I can look up your envelopes and the next payday, and report what the spend check says. Try one of the suggested questions.",
+		expect(bobScopeWords("admin", gatedCatalog)).toBe(all);
+		expect(bobNotForYouWords()).toBe(
+			"That's not something I can show you here. Try one of the suggested questions.",
 		);
-		expect(bobNotForYouWords("admin")).toBe("I can't look that up.");
-		expect(bobNotForYouWords("member")).toContain("That's not something I can show you here.");
 	});
 
 	it("takes a question of exactly the longest length, and refuses one character more", async () => {

@@ -174,9 +174,10 @@ describe("GET /api/bob/chips", () => {
 			expect(status).toBe(200);
 			expect(body).toEqual({ chips: bobChipsFor(role).map((c) => ({ id: c.id, label: c.label })) });
 		}
+		// Both people are offered every question.
 		const member = await json("/api/bob/chips", { as: "morticia" });
 		const admin = await json("/api/bob/chips", { as: "gomez" });
-		expect(JSON.stringify(admin.body).length).toBeGreaterThan(JSON.stringify(member.body).length);
+		expect(member.body).toEqual(admin.body);
 	});
 
 	test("needs a sign-in, refuses a stray query, and every chip it offers is answered by POST /api/bob with no model", async () => {
