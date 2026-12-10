@@ -16,8 +16,9 @@
 	margin: 0;
 	font-size: var(--hb-text-md);
 }
+/* break-word, not anywhere: a line moves a whole word down first, so the minus of an amount is never left behind its figure. */
 .dash-insight p {
-	overflow-wrap: anywhere;
+	overflow-wrap: break-word;
 }
 /* The status box exists before it has words; with none it takes no room (an empty box adds no gap row). */
 .dash-in-status:empty {
@@ -132,7 +133,7 @@
 	border-top: 1px solid var(--hb-color-divider);
 }
 .dash-trend-head {
-	overflow-wrap: anywhere;
+	overflow-wrap: break-word;
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: space-between;
@@ -148,6 +149,18 @@
 	margin: 0;
 }
 
+/* An amount is one unbreakable word (the line may break before "−$97.00", never inside it between its minus and its figure). */
+.dash-insight .hb-money {
+	white-space: nowrap;
+}
+/* ... unless the card is so narrow, or the text so large, that one amount is wider than the card: then it may break anywhere. */
+@container (max-width: 16rem) {
+	.dash-insight .hb-money {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+}
+
 /* Almost no room (a very narrow cell, or the largest text where 18rem is wider than the screen): the name, then its amount under
    it, left-aligned, and an amount that still doesn't fit breaks rather than push the card sideways. */
 @container (max-width: 18rem) {
@@ -157,7 +170,7 @@
 	.dash-bar-amount {
 		text-align: left;
 		white-space: normal;
-		overflow-wrap: anywhere;
+		overflow-wrap: break-word;
 	}
 }
 

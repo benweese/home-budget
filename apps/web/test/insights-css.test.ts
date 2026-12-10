@@ -45,6 +45,16 @@ describe("the Insights widgets' sheet", () => {
 		expect(body(".dash-bar")).toContain("minmax(0, 1fr) auto");
 	});
 
+	it("moves a whole word down before it breaks one, so an amount's minus is never left at the end of a line", () => {
+		expect(body(".dash-insight p")).toContain("overflow-wrap: break-word");
+		expect(body(".dash-trend-head")).toContain("overflow-wrap: break-word");
+		// An amount is one word (the minus may break from its figure in the Unicode rules), unless the card is narrower than one.
+		expect(body(".dash-insight .hb-money")).toContain("white-space: nowrap");
+		expect(body(".dash-insight .hb-money", block("@container (max-width: 16rem)"))).toContain(
+			"overflow-wrap: anywhere",
+		);
+	});
+
 	it("is one column until the card is wide, by a container query on the card (not the page), so text size narrows it too", () => {
 		expect(css).not.toMatch(/@media\s*\([^)]*(min|max)-width/);
 		const room = block("@container (min-width: 36rem)");

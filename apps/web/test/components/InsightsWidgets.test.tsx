@@ -189,6 +189,22 @@ test("Top stores: two lists, this month and the last three months, named by thei
 	expect(text).not.toContain("Hush Hush");
 });
 
+test("an amount in a line of words is never split from its minus at the end of a line, even on the narrowest card", async () => {
+	const base = await ready("admin");
+	if (base.kind !== "ready") throw new Error("not ready");
+	const state: InsightsState = {
+		kind: "ready",
+		view: { ...base.view, topStores: { ...base.view.topStores, privateThisCents: 9_700 } },
+	};
+	for (const width of [320, 360, 402]) {
+		const { root } = card("insights-stores", state, width);
+		const money = root.querySelector(".dash-in-private .hb-money");
+		// However it is cut into boxes (the minus, the figure), it sits on one line.
+		const tops = new Set([...(money?.getClientRects() ?? [])].map((r) => Math.round(r.top)));
+		expect(tops.size, `${String(width)}px`).toBe(1);
+	}
+});
+
 test("Last few months: the total of each month, then each envelope's months, current month marked so far", async () => {
 	const { root } = card("insights-trend", await ready(), 420);
 	expect(root.textContent).toContain("(so far)");

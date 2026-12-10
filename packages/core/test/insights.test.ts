@@ -337,6 +337,8 @@ describe("what counts as spending (MR-185)", () => {
 	it("gives a note with no words a store called No name", () => {
 		const v = some([spend("2026-12-02", 1_500, "#groceries", "groceries")]);
 		expect(v.byStore.find((s) => s.name === "No name")?.thisCents).toBe(1_500);
+		// Its key is its own, never an empty string (which a store row's key must not be).
+		expect(v.byStore.find((s) => s.name === "No name")?.key).not.toBe("");
 	});
 
 	it("does not change what it was given, and gives the same answer twice", () => {
@@ -736,7 +738,8 @@ describe("private things keep their amount and lose their name (MR-056, MR-113)"
 	});
 
 	it("hides the name of a purchase someone else ticked Private, but not one the viewer ticked", () => {
-		const theirs = spend("2026-12-02", 9_000, "Private transaction", "eatingout");
+		// The note is a real name, so only the fact (ticked Private by morticia) can hide it from gomez.
+		const theirs = spend("2026-12-02", 9_000, "Hush Hush Gifts", "eatingout");
 		const ownNote = spend("2026-12-03", 4_000, "Cinema night", "eatingout");
 		const facts: LedgerEntryFacts[] = [
 			{ entryId: theirs.id, source: "typed", confirmed: false, privateBy: "morticia" },
@@ -747,6 +750,7 @@ describe("private things keep their amount and lose their name (MR-056, MR-113)"
 			["Private purchases", true, 9_000],
 			["Cinema night", false, 4_000],
 		]);
+		expect(JSON.stringify(v)).not.toContain("Hush");
 		// An unflagged note that already reads "Private transaction" (withheld by the server) is hidden too.
 		const bare = view([spend("2026-12-02", 100, "Private transaction", "eatingout")]);
 		expect(bare.byStore.at(0)).toMatchObject({ hidden: true });
@@ -977,6 +981,29 @@ describe("the sentences", () => {
 			facts: { months: 3, averageCents: 6_667 },
 		});
 		expect(average.highlights.find((h) => h.kind === "top-store")?.text).toContain("$1.00 in 1 purchase,");
+		// The average is rounded to the nearest cent (half up), not cut: $100.00 + $100.01 + $100.01 over 3 is $100.0066...
+		const rounded = view(
+			[
+				spend("2026-09-03", 10_000, "Graveside Grocer"),
+				spend("2026-10-03", 10_001, "Graveside Grocer"),
+				spend("2026-11-03", 10_001, "Graveside Grocer"),
+				spend("2026-12-03", 100, "Graveside Grocer"),
+			],
+			"2026-12-10",
+			{ historyStart: d("2026-09-01") },
+		);
+		expect(rounded.highlights.at(-1)?.facts).toEqual({ months: 3, averageCents: 10_001 });
+		// And a half rounds up: two months of $100.00 and $100.01.
+		const half = view(
+			[
+				spend("2026-10-03", 10_000, "Graveside Grocer"),
+				spend("2026-11-03", 10_001, "Graveside Grocer"),
+				spend("2026-12-03", 100, "Graveside Grocer"),
+			],
+			"2026-12-10",
+			{ historyStart: d("2026-10-01") },
+		);
+		expect(half.highlights.at(-1)?.facts).toEqual({ months: 2, averageCents: 10_001 });
 	});
 
 	it("has no average from fewer than two full months, or from a month that began part-way", () => {
