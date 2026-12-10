@@ -310,10 +310,10 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const seenCharges = new Map<string, AddChargeResult>();
 	/** The entry a charge made, by the request id that made it (so Bob can offer its Undo). */
 	const chargeEntryIds = new Map<string, string>();
-	let built: MockDataSource | undefined;
+	const built: { mock?: MockDataSource } = {};
 	const liveMock = (): MockDataSource => {
-		if (built === undefined) throw new Error("the mock data source is not built yet");
-		return built;
+		if (built.mock === undefined) throw new Error("the mock data source is not built yet");
+		return built.mock;
 	};
 	const seenMoves = new Map<string, MoveResult>();
 	const seenUndos = new Map<string, UndoResult>();
@@ -1066,6 +1066,6 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		reconcileWrites: () => reconcileWrites,
 		ledgerAudit: () => audit,
 	};
-	built = mock;
+	built.mock = mock;
 	return mock;
 }

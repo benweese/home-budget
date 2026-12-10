@@ -5,14 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
-	BOB_ACT_AMOUNT_WORDS,
-	BOB_DISCORD_PRIVATE_WORDS,
 	bobAct,
-	bobActFor,
-	bobUndoOf,
-	describeProposal,
-	parseActPick,
-	planProposalCheck,
 	type BobActInput,
 	type BobActOutcome,
 	type BobChannel,
@@ -43,7 +36,6 @@ function input(
 const drafts = (o: BobActOutcome): readonly BobDraft[] => (o.kind === "propose" ? o.drafts : []);
 const said = (o: BobActOutcome): string => (o.kind === "say" ? o.text : "");
 
-
 // Edges the main goldens don't reach, found by breaking the builder one comparison at a time: how a name is matched, the states of
 // the options, the words that name what Bob would do, and the period of an edit.
 
@@ -67,7 +59,9 @@ describe("finding a plan by name", () => {
 
 	it("two plans of the same name are asked about, not guessed", async () => {
 		const plans = named(["Trip", "Trip"]);
-		expect(said(await bobAct(input("close the trip plan", { plans })))).toContain("Which plan? Yours are: Trip, Trip.");
+		expect(said(await bobAct(input("close the trip plan", { plans })))).toContain(
+			"Which plan? Yours are: Trip, Trip.",
+		);
 	});
 
 	it("a part of a name that is in one plan only finds it; in two plans, asks", async () => {
@@ -120,7 +114,10 @@ describe("what Bob says he would do", () => {
 			const p = drafts(o)[0]?.payload;
 			return p?.kind === "plan" && p.proposal.kind === "edit" ? p.proposal.changes : undefined;
 		};
-		expect(await edit("change my greenhouse plan to $350 a week")).toEqual({ planCents: 35_000, period: "week" });
+		expect(await edit("change my greenhouse plan to $350 a week")).toEqual({
+			planCents: 35_000,
+			period: "week",
+		});
 		expect(await edit("change my greenhouse plan to $350")).toEqual({ planCents: 35_000 });
 	});
 });

@@ -25,7 +25,14 @@ const STRANGER = "9".repeat(18);
 let keys: TestKeys;
 beforeAll(async () => {
 	keys = await makeKeys();
-	const make = async (as: Who, id: string, name: string, costCents: number, planCents: number, priv: boolean) => {
+	const make = async (
+		as: Who,
+		id: string,
+		name: string,
+		costCents: number,
+		planCents: number,
+		priv: boolean,
+	) => {
 		const res = await call("/api/plans", {
 			as,
 			method: "POST",
@@ -67,7 +74,11 @@ beforeAll(async () => {
 const bindings = () => ({ ...localBindings(), DISCORD_APP_ID: APP_ID, DISCORD_GUILD_ID: GUILD_ID });
 
 const count = async (query: string, ...values: unknown[]): Promise<number> =>
-	(await env.DB.prepare(query).bind(...values).first<{ n: number }>())?.n ?? -1;
+	(
+		await env.DB.prepare(query)
+			.bind(...values)
+			.first<{ n: number }>()
+	)?.n ?? -1;
 const deposits = (cents: number) =>
 	count("SELECT COUNT(*) AS n FROM plan_deposits WHERE cents = ? AND archived_at IS NULL", cents);
 
@@ -170,7 +181,9 @@ describe("a mapped person asks Bob to write, and presses the buttons", () => {
 		const message = await askAs(GOMEZ, "change my telescope plan to $55");
 		const saved = await press(GOMEZ, confirmOf(message.components));
 		expect(saved.content).toMatch(/^Saved\./);
-		const row = await env.DB.prepare("SELECT goal_plan_cents AS c FROM envelopes WHERE name = 'Telescope for the tower'").first<{
+		const row = await env.DB.prepare(
+			"SELECT goal_plan_cents AS c FROM envelopes WHERE name = 'Telescope for the tower'",
+		).first<{
 			c: number;
 		}>();
 		expect(row?.c).toBe(5_500);
@@ -223,7 +236,13 @@ describe("who may press", () => {
 	test("made-up, malformed and hostile button ids are private lines, never an error", async () => {
 		const gone = await press(MORTICIA, "bobp:ok:bp_aaaaaaaaaaaaaaaaaaaaaa");
 		expect(gone.content).toContain("don't have that suggestion");
-		for (const customId of ["", "bobp:ok:", "bobp:ok:bp_x'; DROP TABLE people;--", "other:thing", "bobp:zz:bp_aaaaaaaaaaaaaaaaaaaaaa"]) {
+		for (const customId of [
+			"",
+			"bobp:ok:",
+			"bobp:ok:bp_x'; DROP TABLE people;--",
+			"other:thing",
+			"bobp:zz:bp_aaaaaaaaaaaaaaaaaaaaaa",
+		]) {
 			const out = await press(MORTICIA, customId);
 			expect(out.type).toBe(4);
 			expect(out.ephemeral).toBe(true);
@@ -296,7 +315,9 @@ describe("through the signed route", () => {
 			data: { custom_id: "bobp:ok:bp_aaaaaaaaaaaaaaaaaaaaaa", component_type: 2 },
 		};
 		const { res } = await send(keys, payload, { bindings: botBindings(keys) });
-		const body = z.object({ type: z.number(), data: z.object({ flags: z.number() }) }).parse(await res.json());
+		const body = z
+			.object({ type: z.number(), data: z.object({ flags: z.number() }) })
+			.parse(await res.json());
 		expect(body.type).toBe(4);
 		expect(body.data.flags).toBe(64);
 	});

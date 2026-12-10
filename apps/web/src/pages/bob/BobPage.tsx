@@ -99,7 +99,12 @@ function TurnItem({ turn, ui }: { turn: Turn; ui: BobUi }) {
 					<ProposalCard
 						turnId={turn.id}
 						answer={answer}
-						state={ui.proposals.get(turn.id) ?? { ...FRESH, picked: answer.choices.length === 1 ? answer.choices[0]?.id : undefined }}
+						state={
+							ui.proposals.get(turn.id) ?? {
+								...FRESH,
+								picked: answer.choices.length === 1 ? answer.choices[0]?.id : undefined,
+							}
+						}
 						focus={ui.focus}
 						handlers={{
 							onPick: (id) => {

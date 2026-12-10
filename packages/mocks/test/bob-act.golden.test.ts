@@ -21,6 +21,7 @@ import {
 } from "@home-budget/core";
 import { dashboardSnapshot, demoNow, demoToday, planFixtures, plansSnapshotOf } from "../src/index.ts";
 
+const anyString: unknown = expect.any(String);
 const TODAY = demoToday;
 
 function input(
@@ -51,7 +52,7 @@ describe("a charge", () => {
 		expect(draft?.text).toBe('Add $12.50 for "Corner Market" on Thu, Dec 3 to Groceries.');
 		expect(draft?.payload).toEqual({
 			kind: "charge",
-			request: { amountCents: 1250, note: "Corner Market", date: TODAY, envelopeId: expect.any(String) },
+			request: { amountCents: 1250, note: "Corner Market", date: TODAY, envelopeId: anyString },
 		});
 	});
 

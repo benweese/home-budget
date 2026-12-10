@@ -756,7 +756,14 @@ describe("the edges", () => {
 				const ok = check_(key, id);
 				expect(ok.ok ? ok.stored : "no").toBe(id.trim());
 			}
-			for (const bad of ["1".repeat(16), "1".repeat(21), "12345678901234567a", "<@123456789012345678>", "gomez", "1 2"]) {
+			for (const bad of [
+				"1".repeat(16),
+				"1".repeat(21),
+				"12345678901234567a",
+				"<@123456789012345678>",
+				"gomez",
+				"1 2",
+			]) {
 				expect(check_(key, bad).ok, bad).toBe(false);
 			}
 		}

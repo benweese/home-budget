@@ -22,7 +22,11 @@ const read = (q: string, today: IsoDate = TODAY): BobAct | string | undefined =>
 };
 const dayOf = (q: string, today: IsoDate = TODAY): IsoDate | string | undefined => {
 	const a = read(q, today);
-	return typeof a === "object" && "day" in a && a.day !== undefined ? a.day : typeof a === "string" ? a : undefined;
+	return typeof a === "object" && "day" in a && a.day !== undefined
+		? a.day
+		: typeof a === "string"
+			? a
+			: undefined;
 };
 
 describe("days, in every shape a person writes them", () => {
@@ -150,7 +154,11 @@ describe("a model's pick, argument by argument", () => {
 	});
 
 	it("a figure written with a minus is never read as a plain amount (the sign can't be lost on the way)", () => {
-		for (const text of ["put -$50 toward the greenhouse plan", "put $-50 toward the greenhouse plan", "put minus 50 toward the greenhouse plan"]) {
+		for (const text of [
+			"put -$50 toward the greenhouse plan",
+			"put $-50 toward the greenhouse plan",
+			"put minus 50 toward the greenhouse plan",
+		]) {
 			expect(deposit({ plan: "greenhouse", amount: "50" }, text), text).toBeUndefined();
 		}
 		// A day with dashes in it is not a minus.
@@ -192,7 +200,9 @@ describe("a model's pick, argument by argument", () => {
 		const text = "change the greenhouse plan to $350";
 		const s = (args: Record<string, unknown>, question = text) =>
 			parseActPick(pick("propose_plan_set", args), question, TODAY);
-		expect(s({ plan: "greenhouse", amount: "350" })).toMatchObject({ set: { field: "amount", cents: 35_000 } });
+		expect(s({ plan: "greenhouse", amount: "350" })).toMatchObject({
+			set: { field: "amount", cents: 35_000 },
+		});
 		expect(s({ amount: "350" })).toBeUndefined();
 		expect(s({ plan: "greenhouse" })).toBeUndefined();
 		expect(s({ plan: "greenhouse", amount: "350", cost: "350" })).toBeUndefined();
@@ -200,7 +210,9 @@ describe("a model's pick, argument by argument", () => {
 		expect(s({ plan: "greenhouse", cost: "999" })).toBeUndefined();
 		expect(s({ plan: "greenhouse", cost: "350" })).toMatchObject({ set: { field: "cost", cents: 35_000 } });
 		expect(s({ plan: "greenhouse", date: "2027-07-04" })).toBeUndefined();
-		expect(s({ plan: "greenhouse", date: "2027-07-04" }, "move the greenhouse plan to 2027-07-04")).toMatchObject({
+		expect(
+			s({ plan: "greenhouse", date: "2027-07-04" }, "move the greenhouse plan to 2027-07-04"),
+		).toMatchObject({
 			set: { field: "date", day: "2027-07-04" },
 		});
 		expect(s({ plan: "the vault", amount: "350" })).toBeUndefined();

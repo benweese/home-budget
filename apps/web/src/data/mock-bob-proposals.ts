@@ -34,7 +34,8 @@ export interface MockBobWrites {
 		request: BobChargeRequest,
 		requestId: string,
 	): Promise<
-		{ readonly ok: true; readonly message: string; readonly entryId: string } | { readonly ok: false; readonly message: string }
+		| { readonly ok: true; readonly message: string; readonly entryId: string }
+		| { readonly ok: false; readonly message: string }
 	>;
 	undoEntry(entryId: string, requestId: string): Promise<UndoResult>;
 }
@@ -52,12 +53,15 @@ interface Held {
 
 export interface MockProposals {
 	/** Keeps drafts as one group of open proposals and returns what the person is shown. */
-	hold(now: Date, drafts: readonly BobDraft[]): { readonly choices: readonly BobProposalChoice[]; readonly expiresAt: string };
+	hold(
+		now: Date,
+		drafts: readonly BobDraft[],
+	): { readonly choices: readonly BobProposalChoice[]; readonly expiresAt: string };
 	confirm(id: string): Promise<BobProposalResult>;
 	cancel(id: string): Promise<BobProposalResult>;
 }
 
-export function createMockProposals(writes: MockBobWrites, viewerId: string, clock: () => Date): MockProposals {
+export function createMockProposals(writes: MockBobWrites, viewerId: string): MockProposals {
 	const held = new Map<string, Held>();
 	let made = 0;
 	const next = (): string => {
@@ -153,7 +157,11 @@ export function createMockProposals(writes: MockBobWrites, viewerId: string, clo
 			if (!done.saved) answer = refuse("refused", done.message);
 			else {
 				const offered = row.undoOf ? undefined : await offerUndo(row, before, done.entryId);
-				answer = { result: "saved", message: done.message, ...(offered?.undo === undefined ? {} : { undo: offered.undo }) };
+				answer = {
+					result: "saved",
+					message: done.message,
+					...(offered?.undo === undefined ? {} : { undo: offered.undo }),
+				};
 			}
 			row.result = answer;
 			return answer;

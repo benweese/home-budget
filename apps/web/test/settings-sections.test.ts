@@ -63,7 +63,12 @@ describe("the sections", () => {
 		]);
 		expect(keysIn("bank")).toEqual(["job_pull_hours"]);
 		expect(keysIn("jobs")).toEqual(["job_health_hour", "backup_hour", "roll_cap_days"]);
-		expect(keysIn("people")).toEqual(["admin_phone", "virtual_card_owner"]);
+		expect(keysIn("people")).toEqual([
+			"admin_phone",
+			"discord_user_admin",
+			"discord_user_member",
+			"virtual_card_owner",
+		]);
 		expect(keysIn("household")).toEqual(["time_zone"]);
 	});
 
@@ -151,9 +156,12 @@ describe("the list of sections", () => {
 		expect(money.flag).toBeUndefined();
 	});
 
-	it("lists every setting when there are no more than two, with no 'and more'", () => {
+	it("sums up the people section as the first two and the rest", () => {
 		const people = sectionEntry({ plan: plan("people"), shown: shownOf("people"), missing: [] });
-		expect(people.summary).toBe("Admin's phone number: Not set, Virtual card owner: Not set");
+		expect(people.summary).toBe("Admin's phone number: Not set, Admin's Discord user id: Not set and 2 more");
+	});
+
+	it("lists every setting when there are no more than two, with no 'and more'", () => {
 		const household = sectionEntry({ plan: plan("household"), shown: shownOf("household"), missing: [] });
 		expect(household.summary).toBe("Household time zone: Not set");
 	});

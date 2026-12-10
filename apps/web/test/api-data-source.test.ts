@@ -2320,7 +2320,11 @@ describe("Bob", () => {
 		const asked = fakeServer(() => json(proposal));
 		expect(await (await asked.open()).askBob("add a charge of $1 at Cafe")).toEqual(proposal);
 
-		const saved = { result: "saved", message: "Added.", undo: { id: "bp_zyxwvutsrqponmlkjihgfe", label: "Undo", text: "Take it back." } };
+		const saved = {
+			result: "saved",
+			message: "Added.",
+			undo: { id: "bp_zyxwvutsrqponmlkjihgfe", label: "Undo", text: "Take it back." },
+		};
 		const server = fakeServer(() => json(saved));
 		const source = await server.open();
 		expect(await source.bobProposalConfirm("bp_abcdefghijklmnopqrstuv")).toEqual(saved);
@@ -2333,7 +2337,12 @@ describe("Bob", () => {
 	});
 
 	it("never takes a press answer that isn't the schema's, and URL-encodes the id", async () => {
-		for (const body of [{ result: "approved", message: "Ok." }, { result: "saved" }, { result: "gone", message: "" }, "x"]) {
+		for (const body of [
+			{ result: "approved", message: "Ok." },
+			{ result: "saved" },
+			{ result: "gone", message: "" },
+			"x",
+		]) {
 			const server = fakeServer(() => json(body));
 			const error: unknown = await (await server.open()).bobProposalConfirm("bp_x").catch((e: unknown) => e);
 			expect(error, JSON.stringify(body)).toBeInstanceOf(DataSourceError);

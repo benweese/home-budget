@@ -858,14 +858,18 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		bobProposalConfirm: (id: string): Promise<BobProposalResult> =>
 			call(async () =>
 				parsed(
-					await sendWithLogin(`${base}/api/bob/proposals/${encodeURIComponent(id)}/confirm`, { method: "POST" }),
+					await sendWithLogin(`${base}/api/bob/proposals/${encodeURIComponent(id)}/confirm`, {
+						method: "POST",
+					}),
 					bobProposalResultSchema,
 				),
 			),
 		bobProposalCancel: (id: string): Promise<BobProposalResult> =>
 			call(async () =>
 				parsed(
-					await sendWithLogin(`${base}/api/bob/proposals/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+					await sendWithLogin(`${base}/api/bob/proposals/${encodeURIComponent(id)}/cancel`, {
+						method: "POST",
+					}),
 					bobProposalResultSchema,
 				),
 			),

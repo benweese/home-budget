@@ -96,7 +96,7 @@ export function ProposalCard({
 					</ul>
 				</fieldset>
 			)}
-			{decided && state.outcome?.result === "saved" && taken !== undefined && (
+			{decided && state.outcome.result === "saved" && taken !== undefined && (
 				<p class="bob-proposal-text">{taken.text}</p>
 			)}
 			{!decided && <p class="bob-proposal-window">{W.proposal.window}</p>}

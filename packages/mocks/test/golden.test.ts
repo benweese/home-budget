@@ -157,6 +157,8 @@ import {
 	availableFor,
 	fitOf,
 	PLAN_GONE_WORDS,
+	parseActPick,
+	parseBobAct,
 	planProposalCheck,
 	planSavings,
 	plansPage,
@@ -2918,7 +2920,7 @@ describe("Envelope charges (MR-150)", () => {
 	});
 });
 
-describe("Savings plans (MR-220 to MR-226)", () => {
+describe("Savings plans (MR-220 to MR-227)", () => {
 	const morticia = plansSnapshotOf("morticia", planFixtures(), demoToday);
 	const gomezSnap = plansSnapshotOf("gomez", planFixtures(), demoToday);
 	const open = planFixtures().filter((p) => p.closedOn === null);
@@ -3009,6 +3011,26 @@ describe("Savings plans (MR-220 to MR-226)", () => {
 				},
 			),
 		).toEqual(check);
+	});
+
+	rule("MR-227", "no model number reaches a write: figures come from the question's own words", () => {
+		const q = "put $50 toward the greenhouse plan";
+		const typed = parseBobAct(q, demoToday);
+		expect(typed?.ok && typed.act).toMatchObject({ kind: "plan-deposit", cents: 5000 });
+		// A model's pick is dropped when its figure is not in the question word for word.
+		const pick = (amount: string): string =>
+			JSON.stringify({ tool: "propose_plan_deposit", args: { plan: "greenhouse", amount } });
+		expect(parseActPick(pick("50"), q, demoToday)).toMatchObject({ cents: 5000 });
+		expect(parseActPick(pick("500"), q, demoToday)).toBeUndefined();
+		// A negative, zero or a number spelled in words is never read as an amount.
+		for (const bad of [
+			"put -$50 toward the greenhouse plan",
+			"put $0 toward the greenhouse plan",
+			"put fifty dollars toward the greenhouse plan",
+		]) {
+			const r = parseBobAct(bad, demoToday);
+			expect(r?.ok, bad).not.toBe(true);
+		}
 	});
 
 	rule("MR-226", "the page lists what needs a look first, then the rest, then the closed ones", () => {

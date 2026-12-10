@@ -67,7 +67,7 @@ export async function proposalsOn(db: Db, askerId: string, day: string): Promise
 	const row = await db.get<{ n: number }>(
 		sql`SELECT count(DISTINCT group_id) AS n FROM bob_proposals WHERE asker_id = ${askerId} AND day = ${day} AND undo_of IS NULL`,
 	);
-	return row?.n ?? 0;
+	return row.n;
 }
 
 export interface HoldInput {

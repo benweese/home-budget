@@ -85,7 +85,14 @@ describe("held proposals on the wire", () => {
 
 	it("an id is 'bp_' and 22 URL-safe characters", () => {
 		expect(bobProposalIdSchema.safeParse(id).success).toBe(true);
-		for (const bad of ["", "bp_", `${id}x`, "bp_abcdefghijklmnopqrstu!", "BP_abcdefghijklmnopqrstuv", "bp_abcdefghijklmnopqrstu "]) {
+		for (const bad of [
+			"",
+			"bp_",
+			`${id}x`,
+			"bp_abcdefghijklmnopqrstu!",
+			"BP_abcdefghijklmnopqrstuv",
+			"bp_abcdefghijklmnopqrstu ",
+		]) {
 			expect(bobProposalIdSchema.safeParse(bad).success, bad).toBe(false);
 		}
 	});
@@ -96,7 +103,9 @@ describe("held proposals on the wire", () => {
 			result: "saved",
 			message: "Done.",
 		});
-		expect(bobProposalResultSchema.parse({ result: "saved", message: "Done.", undo })).toMatchObject({ undo });
+		expect(bobProposalResultSchema.parse({ result: "saved", message: "Done.", undo })).toMatchObject({
+			undo,
+		});
 		for (const result of ["refused", "expired", "cancelled", "not-yours", "gone"]) {
 			expect(bobProposalResultSchema.safeParse({ result, message: "Words." }).success, result).toBe(true);
 			expect(bobProposalResultSchema.safeParse({ result, undo }).success, result).toBe(false);
@@ -107,7 +116,9 @@ describe("held proposals on the wire", () => {
 	it("a stored payload is a plan write, a charge or an undo of a charge, and no model-made key gets through", () => {
 		const charge = { kind: "charge", request: { amountCents: 100, note: "Cafe", date: "2026-12-03" } };
 		expect(bobProposalPayloadSchema.safeParse(charge).success).toBe(true);
-		expect(bobProposalPayloadSchema.safeParse({ kind: "undo-charge", entryId: "entry-bob-x" }).success).toBe(true);
+		expect(bobProposalPayloadSchema.safeParse({ kind: "undo-charge", entryId: "entry-bob-x" }).success).toBe(
+			true,
+		);
 		for (const bad of [
 			{ kind: "charge", request: { amountCents: 1.5, note: "Cafe", date: "2026-12-03" } },
 			{ kind: "charge", request: { amountCents: -1, note: "Cafe", date: "2026-12-03" } },

@@ -243,10 +243,7 @@ export function bobStates(): readonly { readonly title: string; readonly node: C
 		},
 		{
 			title: "Suggestion: one thing to confirm (Confirm and Cancel, exactly what would be saved)",
-			node: view(
-				ready(MEMBER_CHIPS),
-				withState(CHARGE_TURN, { picked: "bp_one" }),
-			),
+			node: view(ready(MEMBER_CHIPS), withState(CHARGE_TURN, { picked: "bp_one" })),
 		},
 		{
 			title: "Suggestion: choices, none picked yet (Confirm says why it waits)",

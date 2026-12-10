@@ -380,7 +380,7 @@ function parseOptions(rest: string, today: IsoDate): BobActParse | undefined {
 	const withoutFlags = rest.replace(PRIVATE_WORD, " ").replace(WEEKLY, " ").replace(PAYCHECK, " ");
 	const date = readDay(withoutFlags, today, "future");
 	if (date.bad) return invalid(BOB_ACT_DATE_WORDS);
-	if (![...date.rest.matchAll(AMOUNT)].some(() => true)) return undefined;
+	if (date.rest.match(AMOUNT) === null) return undefined;
 	const money = readAmount(date.rest, BOB_ACT_MAX_CENTS);
 	if (money.bad || money.cents === undefined) return invalid(BOB_ACT_AMOUNT_WORDS);
 	const item = bobActCleanName(

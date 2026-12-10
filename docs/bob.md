@@ -135,13 +135,13 @@ conversation, kept in memory for this visit and never saved.
 Bob can also be asked to do a small thing, in the app and in Discord: add a charge, start a savings plan, change one, close one or set
 money aside for one. **He only proposes; the app writes.**
 
-| You type | Bob proposes |
-| --- | --- |
-| "add a charge of $12.50 at Corner Market on Groceries" | the charge, in the app's words (`dashboardAddCharge`'s summary) |
-| "I want to buy a laptop for $400 by Jan 15, 2027" | a choice of ways to save for it (core's `planSavings`), one card each |
-| "change my greenhouse plan to $350" / "the greenhouse now costs $5,000" / "move the greenhouse plan to July 4" | an edit (the amount set aside each period, the cost, the date) |
-| "pause the telescope plan" / "close the telescope plan" | closing it (it can be reopened by the Undo, or on the page) |
-| "I put $50 toward the greenhouse" (optionally "on Dec 2") | a set-aside for it |
+| You type                                                                                                       | Bob proposes                                                          |
+| -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| "add a charge of $12.50 at Corner Market on Groceries"                                                         | the charge, in the app's words (`dashboardAddCharge`'s summary)       |
+| "I want to buy a laptop for $400 by Jan 15, 2027"                                                              | a choice of ways to save for it (core's `planSavings`), one card each |
+| "change my greenhouse plan to $350" / "the greenhouse now costs $5,000" / "move the greenhouse plan to July 4" | an edit (the amount set aside each period, the cost, the date)        |
+| "pause the telescope plan" / "close the telescope plan"                                                        | closing it (it can be reopened by the Undo, or on the page)           |
+| "I put $50 toward the greenhouse" (optionally "on Dec 2")                                                      | a set-aside for it                                                    |
 
 - **How a request is read.** `parseBobAct` (core, no model) reads the words by fixed patterns: one dollar figure, an optional day, a
   name. A question that merely mentions these words ("can I put $50 toward…?") is a question, not a request. The plan or envelope is found by name

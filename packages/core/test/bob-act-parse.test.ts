@@ -20,10 +20,34 @@ const act = (q: string): BobAct | string | undefined => {
 describe("a charge", () => {
 	it.each([
 		["add a charge of $12.50 at Corner Market on Groceries", 1250, "Corner Market", "Groceries", undefined],
-		["Add a charge of $12.50 at Corner Market on groceries on Dec 8", 1250, "Corner Market", "groceries", d("2026-12-08")],
-		["please log a purchase of 40 at the Pizza Place to Eating out yesterday", 4000, "Pizza Place", "Eating out", d("2026-12-09")],
-		["Hey Bob, can you add an expense of $1,200.05 at Hardware & Co on the Home envelope", 120_005, "Hardware & Co", "Home", undefined],
-		["record a transaction of $3 at 7-Eleven under Snacks on 12/5", 300, "7-Eleven", "Snacks", d("2026-12-05")],
+		[
+			"Add a charge of $12.50 at Corner Market on groceries on Dec 8",
+			1250,
+			"Corner Market",
+			"groceries",
+			d("2026-12-08"),
+		],
+		[
+			"please log a purchase of 40 at the Pizza Place to Eating out yesterday",
+			4000,
+			"Pizza Place",
+			"Eating out",
+			d("2026-12-09"),
+		],
+		[
+			"Hey Bob, can you add an expense of $1,200.05 at Hardware & Co on the Home envelope",
+			120_005,
+			"Hardware & Co",
+			"Home",
+			undefined,
+		],
+		[
+			"record a transaction of $3 at 7-Eleven under Snacks on 12/5",
+			300,
+			"7-Eleven",
+			"Snacks",
+			d("2026-12-05"),
+		],
 		["add a charge of $9.99 at Bakery on 2026-12-09.", 999, "Bakery", undefined, d("2026-12-09")],
 		["add a charge of $20 at the Pet Shop for Pets", 2000, "Pet Shop", "Pets", undefined],
 	] as const)("reads %s", (q, amountCents, store, envelope, day) => {
@@ -88,7 +112,9 @@ describe("buying or saving for something", () => {
 	});
 
 	it("asks for the cost when there is none", () => {
-		expect(act("I want to buy a laptop")).toBe("How much does it cost? Say it like: I want to buy a laptop for $400.");
+		expect(act("I want to buy a laptop")).toBe(
+			"How much does it cost? Say it like: I want to buy a laptop for $400.",
+		);
 	});
 
 	it.each([
@@ -117,7 +143,11 @@ describe("changing a plan", () => {
 	it.each([
 		["change my trip to $350", { field: "amount", cents: 35_000, period: undefined }, "trip"],
 		["change my trip plan to $350 each week", { field: "amount", cents: 35_000, period: "week" }, "trip"],
-		["lower the Trip plan to $20.50 per paycheck", { field: "amount", cents: 2050, period: "paycheck" }, "Trip"],
+		[
+			"lower the Trip plan to $20.50 per paycheck",
+			{ field: "amount", cents: 2050, period: "paycheck" },
+			"Trip",
+		],
 		["set the cost of the trip to $2,000", { field: "cost", cents: 200_000 }, "trip"],
 		["the trip now costs $2,000", { field: "cost", cents: 200_000 }, "trip"],
 		["move the trip plan to July 4", { field: "date", day: d("2027-07-04") }, "trip"],

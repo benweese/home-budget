@@ -18,7 +18,14 @@ const PLAN = {
 	note: "",
 } as const;
 beforeAll(async () => {
-	const make = async (as: Who, id: string, name: string, costCents: number, planCents: number, priv: boolean) => {
+	const make = async (
+		as: Who,
+		id: string,
+		name: string,
+		costCents: number,
+		planCents: number,
+		priv: boolean,
+	) => {
 		const res = await call("/api/plans", {
 			as,
 			method: "POST",
@@ -39,9 +46,17 @@ type Proposal = Extract<ReturnType<typeof bobAnswerSchema.parse>, { kind: "propo
 const NOW = "2026-12-03T15:00:00Z";
 
 const table = async (query: string, ...values: unknown[]): Promise<Record<string, unknown>[]> =>
-	(await env.DB.prepare(query).bind(...values).all()).results;
+	(
+		await env.DB.prepare(query)
+			.bind(...values)
+			.all()
+	).results;
 const count = async (query: string, ...values: unknown[]): Promise<number> =>
-	(await env.DB.prepare(query).bind(...values).first<{ n: number }>())?.n ?? -1;
+	(
+		await env.DB.prepare(query)
+			.bind(...values)
+			.first<{ n: number }>()
+	)?.n ?? -1;
 
 const ask = async (as: Who, question: string, now = NOW) => {
 	const res = await call("/api/bob", { as, method: "POST", body: { question }, now });
@@ -100,7 +115,10 @@ describe("a typed request becomes a proposal, and nothing is written until it is
 
 	test("the Undo offered after a saved charge takes it back through the existing entry undo", async () => {
 		const before = await entries();
-		const saved = await press("morticia", firstId(await propose("morticia", "add a charge of $3.21 at Kiosk on Groceries")));
+		const saved = await press(
+			"morticia",
+			firstId(await propose("morticia", "add a charge of $3.21 at Kiosk on Groceries")),
+		);
 		if (saved.result !== "saved" || saved.undo === undefined) throw new Error("no undo offered");
 		expect(saved.undo.label).toBe("Undo");
 		expect(await entries()).toBe(before + 1);
@@ -108,7 +126,9 @@ describe("a typed request becomes a proposal, and nothing is written until it is
 		expect(undone.result).toBe("saved");
 		// An undo has no undo of its own.
 		expect(undone.result === "saved" ? undone.undo : "x").toBeUndefined();
-		const kiosk = await count("SELECT COUNT(*) AS n FROM entries WHERE note LIKE 'Kiosk%' AND archived_at IS NULL");
+		const kiosk = await count(
+			"SELECT COUNT(*) AS n FROM entries WHERE note LIKE 'Kiosk%' AND archived_at IS NULL",
+		);
 		expect(kiosk).toBe(0);
 	});
 
@@ -214,7 +234,9 @@ describe("who may press, from where, and for how long", () => {
 		expect(over.kind).toBe("refused");
 		expect(over.kind === "refused" ? over.text : "").toContain("not making more until tomorrow");
 		// Morticia's own count is separate.
-		expect((await propose("morticia", "add a charge of $9.98 at Tray on Groceries", day)).choices).toHaveLength(1);
+		expect(
+			(await propose("morticia", "add a charge of $9.98 at Tray on Groceries", day)).choices,
+		).toHaveLength(1);
 	});
 });
 

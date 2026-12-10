@@ -56,7 +56,7 @@ export function createMockBob(parts: MockBobParts): MockBob {
 		role === "admin"
 			? { dashboard: parts.dashboard(), recurring: await parts.recurring() }
 			: { partner: parts.partner() };
-	const proposals = createMockProposals(parts.writes, parts.asker.id, () => parts.now);
+	const proposals = createMockProposals(parts.writes, parts.asker.id);
 	return {
 		bobProposalConfirm: (id) => parts.fail() ?? proposals.confirm(id),
 		bobProposalCancel: (id) => parts.fail() ?? proposals.cancel(id),

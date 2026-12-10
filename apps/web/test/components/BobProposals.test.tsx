@@ -8,11 +8,7 @@ import { mount } from "./render.tsx";
 
 // What Bob suggests that writes, on the page: a card with core's exact words, native buttons, a result that takes focus.
 
-async function open(
-	as: Role = "member",
-	width = 402,
-	wrap: (source: DataSource) => DataSource = (s) => s,
-) {
+async function open(as: Role = "member", width = 402, wrap: (source: DataSource) => DataSource = (s) => s) {
 	await page.viewport(width, 874);
 	const mock = createMockDataSource({ as });
 	const root = mount(<BobPage source={wrap(mock)} />);
@@ -47,13 +43,15 @@ test("a typed request shows the card: written kind line, core's words, Confirm a
 
 test("Confirm saves once: the result takes focus, the buttons are gone, and Undo takes it back", async () => {
 	const { root, source } = await open();
-	const before = (await source.plansSnapshot()).plans.find((p) => p.name.startsWith("Greenhouse"))?.deposits.length;
+	const before = (await source.plansSnapshot()).plans.find((p) => p.name.startsWith("Greenhouse"))?.deposits
+		.length;
 	await ask("I put $25 toward the greenhouse");
 	await button(W.proposal.confirm).click();
 	await expect.element(page.getByText(W.proposal.saved, { exact: true })).toBeVisible();
 	expect(document.activeElement).toBe(result().element());
 	expect(root.querySelectorAll(".bob-proposal-buttons")).toHaveLength(0);
-	const now = (await source.plansSnapshot()).plans.find((p) => p.name.startsWith("Greenhouse"))?.deposits.length;
+	const now = (await source.plansSnapshot()).plans.find((p) => p.name.startsWith("Greenhouse"))?.deposits
+		.length;
 	expect(now).toBe((before ?? 0) + 1);
 	await expect.element(button(W.proposal.undo)).toBeVisible();
 	expect(button(W.proposal.undo).element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
@@ -61,7 +59,8 @@ test("Confirm saves once: the result takes focus, the buttons are gone, and Undo
 	await expect.element(page.getByText(W.proposal.undone, { exact: true })).toBeVisible();
 	expect(document.activeElement).toBe(result().element());
 	expect(root.querySelectorAll(".bob-proposal-undo")).toHaveLength(0);
-	const after = (await source.plansSnapshot()).plans.find((p) => p.name.startsWith("Greenhouse"))?.deposits.length;
+	const after = (await source.plansSnapshot()).plans.find((p) => p.name.startsWith("Greenhouse"))?.deposits
+		.length;
 	expect(after).toBe(before);
 });
 
