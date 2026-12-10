@@ -19,7 +19,7 @@ const ledgerRecurring = async (as: "gomez" | "morticia") => {
 	return partnerSnapshotSchema.parse(await res.json()).ledger.recurring;
 };
 
-describe("a recurring item's owner in the page snapshots (MR-182)", () => {
+describe("a recurring item's owner in the page snapshots (MR-186)", () => {
 	test("is the usual owner of the alias its name fits, for the Admin and for a Member", async () => {
 		for (const as of ["gomez", "morticia"] as const) {
 			const items = await ledgerRecurring(as);

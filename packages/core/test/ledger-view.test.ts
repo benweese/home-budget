@@ -692,7 +692,7 @@ describe("entries and their marks", () => {
 		expect(both.entries.map((e) => e.virtual)).toEqual([false]);
 	});
 
-	it("shows the owner of a recurring item on its Planned row, and nobody for the household or none (MR-182)", () => {
+	it("shows the owner of a recurring item on its Planned row, and nobody for the household or none (MR-186)", () => {
 		const row = (ownerId?: string) => {
 			const s = ledgerOf({ recurring: [{ ...payday, ...(ownerId === undefined ? {} : { ownerId }) }] });
 			return col(ledgerView(s, now), "2026-12-04").entries.at(0);

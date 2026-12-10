@@ -48,7 +48,7 @@ export interface PullInput {
 	/** The owner of a virtual-card charge (a Setting). */
 	readonly virtualCardOwner: string;
 	/**
-	 * Who each stored entry belongs to and whether a person made it, by entry id (MR-182). Only entries listed here can be given
+	 * Who each stored entry belongs to and whether a person made it, by entry id (MR-186). Only entries listed here can be given
 	 * an owner when the bank pairs them; leave it out and a pairing never touches an owner.
 	 */
 	readonly entryOwners?: ReadonlyMap<string, EntryOwnerFacts>;
@@ -95,7 +95,7 @@ export interface PullUpdate {
 	readonly after: Entry;
 	/**
 	 * The person the entry now belongs to, when the bank line it paired with says so (the alias's usual owner, a virtual-card
-	 * charge, the card's owner on the day) and the entry had no owner of its own (MR-182). Absent = the owner stays.
+	 * charge, the card's owner on the day) and the entry had no owner of its own (MR-186). Absent = the owner stays.
 	 */
 	readonly owner?: string;
 	/** `bank`: matched to a bank line (status, amount, day, confirmation); `vanished`: its Pending bank line is gone. */
@@ -138,13 +138,13 @@ function windowOf(input: PullInput): ReconcileWindow {
 }
 
 /**
- * The owner a bank line gives the entry it pairs with (MR-182), or undefined to leave it. Only an entry with no owner of its
+ * The owner a bank line gives the entry it pairs with (MR-186), or undefined to leave it. Only an entry with no owner of its
  * own: it belongs to the household, nobody typed it and its note carries no `#tag` (a tag is hand-set, MR-040). The owner
  * is then the alias's usual owner, else the card rules, read off the bank line the same way a new line is.
  */
 function pairedOwner(
 	before: ReconcileEntry,
-	after: Entry,
+	day: IsoDate,
 	bank: BankItem,
 	input: PullInput,
 ): string | undefined {
@@ -163,8 +163,8 @@ function pairedOwner(
 				...(read.last4 === undefined ? {} : { last4: read.last4 }),
 			},
 		},
-		// The day the entry sits on once the bank has placed it, as for a line added new.
-		after.date,
+		// The day the entry sits on once the bank has placed it (a roll moves it after the update), as for a line added new.
+		day,
 		input.cards,
 		{ virtualCardOwner: input.virtualCardOwner },
 	);
@@ -242,8 +242,9 @@ export function pullReconcile(input: PullInput): PullResult {
 		};
 	});
 
+	const movedTo = new Map(roll.moves.map((m) => [m.entryId, m.to]));
 	const updates: PullUpdate[] = plan.updates.map((u): PullUpdate => {
-		const owner = pairedOwner(u.before, u.after, u.bank, input);
+		const owner = pairedOwner(u.before, movedTo.get(u.before.id) ?? u.after.date, u.bank, input);
 		return { before: u.before, after: u.after, why: "bank", ...(owner === undefined ? {} : { owner }) };
 	});
 	const skipped: PullSkip[] = plan.skipped.map((s) => ({ entry: s.entry, reason: s.reason }));

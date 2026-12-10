@@ -389,9 +389,9 @@ describe("Owners", () => {
 	});
 });
 
-describe("Who a bank line's entry belongs to (MR-182)", () => {
+describe("Who a bank line's entry belongs to (MR-186)", () => {
 	rule(
-		"MR-182",
+		"MR-186",
 		"a Planned bill nobody owned takes Morticia's card as it posts; a typed charge and an alias's household keep theirs",
 		() => {
 			const planned = (id: string, note: string, more: Partial<ReconcileEntry> = {}): ReconcileEntry => ({

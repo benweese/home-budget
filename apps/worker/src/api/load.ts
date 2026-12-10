@@ -50,7 +50,7 @@ export interface Household {
 	readonly moves: readonly MoveRecord[];
 	readonly entries: readonly StoredEntry[];
 	readonly movementRows: readonly MovementRow[];
-	/** The Aliases table (not archived): a recurring item's usual owner comes from the alias its name fits (MR-182). */
+	/** The Aliases table (not archived): a recurring item's usual owner comes from the alias its name fits (MR-186). */
 	readonly aliases: readonly AliasRow[];
 	readonly accounts: readonly AccountBalances[];
 }

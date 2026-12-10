@@ -275,7 +275,7 @@ describe("debitMonthDay and purchaseDate", () => {
 	});
 });
 
-describe("aliasOwnerOf (MR-182)", () => {
+describe("aliasOwnerOf (MR-186)", () => {
 	const owner = (name: string, rows: readonly AliasRow[] = aliases) =>
 		aliasOwnerOf(name, -1_000, rows, movements, words);
 

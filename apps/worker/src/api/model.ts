@@ -115,7 +115,7 @@ export function forecastInput(
 		};
 	});
 	const recurring = household.recurring.map((item): ForecastRecurring => {
-		// A recurring item has no owner of its own: the alias its name fits gives its usual owner (MR-182).
+		// A recurring item has no owner of its own: the alias its name fits gives its usual owner (MR-186).
 		const ownerId = aliasOwnerOf(
 			item.name,
 			item.amountCents,

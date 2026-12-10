@@ -239,7 +239,7 @@ describe("entries", () => {
 	});
 });
 
-describe("recurring items: whose they are (MR-182)", () => {
+describe("recurring items: whose they are (MR-186)", () => {
 	it("carries the item's owner onto each of its lines, and none when it has none", () => {
 		const owned = {
 			...item("phone", -4_000, { unit: "month", every: 1, day: 20, start: d("2026-01-01"), shift: "none" }),

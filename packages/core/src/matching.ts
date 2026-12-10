@@ -345,7 +345,7 @@ export function matchLine(
 }
 
 /**
- * The usual owner of the merchant a name reads as (MR-182): the owner of the alias the name fits, or undefined when none fits,
+ * The usual owner of the merchant a name reads as (MR-186): the owner of the alias the name fits, or undefined when none fits,
  * the alias has no owner, or two aliases for different merchants tie (nothing is guessed). A money movement's name has none.
  */
 export function aliasOwnerOf(

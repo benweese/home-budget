@@ -166,7 +166,7 @@ describe("pullReconcile: entries the bank matches", () => {
 	});
 });
 
-describe("pullReconcile: the owner of an entry the bank pairs (MR-182)", () => {
+describe("pullReconcile: the owner of an entry the bank pairs (MR-186)", () => {
 	const cards = [
 		{ last4: "1313", owner: "gomez" },
 		{ last4: "1031", owner: "morticia" },
@@ -202,6 +202,28 @@ describe("pullReconcile: the owner of an entry the bank pairs (MR-182)", () => {
 		});
 		expect(r.updates[0]?.after.date).toBe("2026-12-05");
 		expect(r.updates[0]?.owner).toBe("morticia");
+	});
+
+	it("reads the card on the day a rolled entry ends up on (a pending line moves it up), not the day it came from", () => {
+		// The card changed hands on Dec 7. The entry is on Dec 6 and rolls up to Dec 7 behind the bank's posted-through day.
+		const handed = [{ last4: "1031", owner: "morticia", from: d("2026-12-07") }];
+		const r = run(
+			[bank("b0", -100, "Moon Mart", "2026-12-04"), bank("b1", -900, "Cobweb Cafe Card 1031")],
+			[entry("e1", "2026-12-06", -900, "Cobweb Cafe", { status: "planned" })],
+			{ cards: handed, entryOwners: household() },
+		);
+		expect(r.moves).toEqual([{ entryId: "e1", to: "2026-12-07", reason: "pending" }]);
+		expect(r.updates.find((u) => u.before.id === "e1")?.owner).toBe("morticia");
+	});
+
+	it("reads the card on the day it is rolled from when the card changed hands after that day", () => {
+		const handed = [{ last4: "1031", owner: "morticia", from: d("2026-12-08") }];
+		const r = run(
+			[bank("b0", -100, "Moon Mart", "2026-12-04"), bank("b1", -900, "Cobweb Cafe Card 1031")],
+			[entry("e1", "2026-12-06", -900, "Cobweb Cafe", { status: "planned" })],
+			{ cards: handed, entryOwners: household() },
+		);
+		expect(r.updates.find((u) => u.before.id === "e1")?.owner).toBeUndefined();
 	});
 
 	it("gives it a virtual-card charge's owner too", () => {

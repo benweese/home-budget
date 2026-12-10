@@ -38,7 +38,7 @@ at a width measured in text sizes, not pixels, so a person with large text gets 
 Each transaction says its amount by the one money rule (MR-160: out is red with a minus, "−$19.50"; in is green with no sign, "$3,100.00"; a screen reader hears "Money out" or "Money in"),
 its status as a word and a shape (Planned, Charged, Pending, Posted), a lock on a Posted transaction the bank has
 confirmed, a clock on a Pending one, and tags such as its envelope, who it belongs to, "From the bank", "Recurring",
-"Private" and "Needs a note" (a recurring item's Planned row shows its usual owner too, MR-182). Each transaction is a button: pressing it opens it for editing (see Edit, make Private and remove).
+"Private" and "Needs a note" (a recurring item's Planned row shows its usual owner too, MR-186). Each transaction is a button: pressing it opens it for editing (see Edit, make Private and remove).
 
 A **locked day** (every transaction Posted and confirmed by the bank) takes nothing new and has no Add button; it says why.
 

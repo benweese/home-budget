@@ -68,7 +68,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   `db:migrate:local` and `db:seed:local` do the two steps. `wrangler dev` uses the same local state. The seed is a
   script on `--local` only; there is no seed route. The `DB` binding in `wrangler.jsonc` is a placeholder
   (`"local"`): demo and production bind their own in the generated config (above).
-- **A recurring item's owner (MR-182):** there is no column. `loadHousehold` also reads the (not archived) aliases, and `forecastInput` gives each recurring item `ownerId` = core's `aliasOwnerOf` on its name, so the Ledger's Planned row shows it.
+- **A recurring item's owner (MR-186):** there is no column. `loadHousehold` also reads the (not archived) aliases, and `forecastInput` gives each recurring item `ownerId` = core's `aliasOwnerOf` on its name, so the Ledger's Planned row shows it.
 - **Stored but checked in the Worker:** an entry's or alias's `owner` is a person id or `household` (no FK, there is
   no household row); a weekly amount only belongs to a weekly envelope; envelope parts add up (`resolveSplit`).
 - **Mapping conventions:** optional core fields are absent, never `undefined` / `null`; a read re-checks dates
@@ -371,7 +371,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   "Checking" or the last 4 in the name, one candidate only) · `pull/run.ts` (`runPull(db, mode, now, { settingsKey, send? })`) · `pull/persist.ts` (`savePull`, one `db.batch`) ·
   `jobs/bodies.ts` wires it in as the `pull` body (`SETTINGS_KEY` is read there and in `admin.ts` only: `source-rules.test.ts`).
 - **The rules are core's** (`pullReconcile`): names, matching, write plan with placement on the posted day, roll forward. The Worker only loads rows, calls it and saves the answer.
-  Entries it adds get owner from the alias / cards / virtual-card rules; an entry it pairs with that nobody owned gets the same owner on its update (`entryOwners` in: `madeByPerson` is a creator or any person audit line (`loadPersonEditedIds`); `PullUpdate.owner` out, one `owner` column and the audit line's old and new owner, MR-182); the alias's envelope as a part for money out, a `merchant` and a movement kind; `source: bank`, no creator.
+  Entries it adds get owner from the alias / cards / virtual-card rules; an entry it pairs with that nobody owned gets the same owner on its update (`entryOwners` in: `madeByPerson` is a creator or any person audit line (`loadPersonEditedIds`); `PullUpdate.owner` out, one `owner` column and the audit line's old and new owner, MR-186); the alias's envelope as a part for money out, a `merchant` and a movement kind; `source: bank`, no creator.
 - **Live vs dry-run** (`reconcile_mode`, effective-dated rows; the import leaves `dry-run`; going live is a new row, `docs/deploy.md`): dry-run saves the run, the pull log and the job-health row's last good pull only.
   Live also writes entries (one UPDATE per changed entry, guarded on the `updated_at` the pull read, so a person's edit in between wins and that change is skipped), audit lines
   (`system`, with the run id; conditional on the change having landed), roll state, each account's balance (`accounts.balance_cents`, which the forecast and the day lock read) and

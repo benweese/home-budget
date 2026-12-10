@@ -17,8 +17,8 @@ Nothing here moves money or rewrites entries that already exist. **Entries alrea
 says how many an item has before a change or a removal.
 
 A recurring item has no owner field. On the Ledger its Planned row shows the usual owner of the **alias its name fits** (the
-Aliases page's "usual owner"; MR-182), and nobody when no alias fits. A bank line paid on a person's card gives that person to
-the entry it pairs with (MR-182).
+Aliases page's "usual owner"; MR-186), and nobody when no alias fits. A bank line paid on a person's card gives that person to
+the entry it pairs with (MR-186).
 
 ## What is on it
 

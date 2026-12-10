@@ -228,7 +228,7 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 						// status), the unlock is over (MR-140).
 						unlocked: false,
 						postedOn: after.postedOn,
-						// The owner the bank line gave an entry nobody owned (MR-182); otherwise the column is left as it is.
+						// The owner the bank line gave an entry nobody owned (MR-186); otherwise the column is left as it is.
 						...(change.owner === undefined ? {} : { owner: change.owner }),
 						// A line rolled to another day is a new line there: it loses its place among its old day's lines (MR-155).
 						...(after.date === before.date ? {} : { sortOrder: null }),

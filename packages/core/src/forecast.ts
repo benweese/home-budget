@@ -81,7 +81,7 @@ export interface ForecastRecurring {
 	/** The mortgage set-aside: its amount comes from the set-aside setting in force on the day. */
 	readonly setAside?: boolean;
 	/**
-	 * Whose it is, when the item's name fits an alias with a usual owner (MR-182): a person id or `household`. Set by the Worker,
+	 * Whose it is, when the item's name fits an alias with a usual owner (MR-186): a person id or `household`. Set by the Worker,
 	 * which holds the aliases; the forecast only carries it onto the item's lines.
 	 */
 	readonly ownerId?: string;

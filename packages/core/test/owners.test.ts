@@ -61,7 +61,7 @@ describe("resolveOwner: precedence, first match wins", () => {
 		).toEqual({ rule: "recurring", item: "Water bill" });
 	});
 
-	it("3b. a card beats a recurring item: a bill paid on a person's card is theirs (MR-182)", () => {
+	it("3b. a card beats a recurring item: a bill paid on a person's card is theirs (MR-186)", () => {
 		expect(
 			owner({
 				recurringItem: "Water bill",

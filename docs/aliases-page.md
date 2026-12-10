@@ -19,7 +19,7 @@ This page is where the admin keeps that list. Nothing here moves money. An alias
 and owner) are **saved on each entry when it is created or imported**, so a saved alias changes how later bank lines are read.
 It changes earlier entries only when the admin says so: saving asks **"Also apply to N earlier entries?"** (below).
 An alias's usual owner also shows on the Ledger's Planned row of a recurring item whose name the alias fits, and it is the owner
-a bank line gives an entry nobody owned when it pairs with it (MR-182).
+a bank line gives an entry nobody owned when it pairs with it (MR-186).
 
 ## What is on it
 
