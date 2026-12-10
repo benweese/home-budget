@@ -1,6 +1,6 @@
 # 0030. Bob proposes, a person confirms, the app writes: held proposals and deterministic-first reading
 
-- **Status:** Accepted
+- **Status:** Accepted. Amends ADR 0026 (the bot is no longer read-only) and ADR 0027 (Bob is no longer read-only; the numbers rule stands).
 - **Date:** 2026-12-10
 
 ## Context
@@ -21,8 +21,9 @@ a second set of money rules and without a model ever supplying a number that is 
 - **A confirm is one claim, then one write.** `confirmProposal` claims the row with a single conditional `UPDATE ... open -> done`
   (so a double press or a Discord retry claims it once), then calls the app's own validated writer with a request id made from the
   proposal's id: `applyPlanProposal` for plans, the same function behind `POST /api/entries` for a charge, the same one behind an
-  entry's Undo. Those re-check on the Worker's own rows, so a proposal that went stale is refused in words. The audit line names the
-  real person and the way in (`via`), never what was proposed.
+  entry's Undo. Those re-check on the Worker's own rows, so a proposal that went stale is refused in words. A plan's audit line names the
+  real person and the way in (`via`: `bob-app` or `bob-discord`) and never a plan's words; a charge's audit line is the app's own for an added
+  charge, with Bob's request id (`bob-`) as its way in.
 - **Who and where.** Only the person the proposal was made for can confirm it, and only in the channel it was made in (a Discord
   proposal is confirmed in Discord, an app one in the app). Another person's press is "made for someone else"; nothing is leaked.
 - **Reading a request is deterministic first.** Core's `parseBobAct` reads the typed words with fixed patterns (golden-tested,

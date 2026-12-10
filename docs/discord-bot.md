@@ -10,7 +10,8 @@ these commands (see [What you can ask](#what-you-can-ask) for an example of each
 - `/funds` shows what is in each fund and what savings owes checking.
 - `/help` lists what the bot can do (only commands that really exist).
 
-It is **read-only**: nothing you type in Discord can add, move or undo anything. It is **off until you finish the steps
+Typing in Discord never saves anything by itself: the number commands only read, and `/bob` can only _suggest_ a charge or a
+savings plan, which is saved only when the person it was made for presses **Confirm** (see "Bob's suggestions and their buttons"). It is **off until you finish the steps
 below**: with none of the settings in place, the app does nothing for Discord and the address answers "not found".
 
 The decisions behind it are in [ADR 0026](./adr/0026-discord-bot-over-http-interactions). The short alert messages that
@@ -107,7 +108,7 @@ The rules are the app's rules, because the same code does the saving ([ADR 0030]
 
 - **Who is pressing.** Discord has no logins, so the admin sets two Settings: **Admin's Discord user id** and **Member's Discord user id**
   (Settings, People; in Discord turn on Developer Mode, right-click the person, Copy User ID). A button press from a Discord user whose
-  id is one of those is saved as that person, with the usual audit line ("by Bob, in Discord"), and with **Member permissions only**,
+  id is one of those is saved as that person, with the usual audit line (a plan's says `bob-discord`; a charge's carries Bob's `bob-` request id), and with **Member permissions only**,
   even for the admin's own id. Someone nobody mapped gets a private line ("I can't tell who you are in Discord yet") and nothing happens.
   The id is only an address: it can't sign in or read anything.
 - **Only the person it was made for** can press it. Anyone else gets a private line, the message stays as it was, nothing is saved.
@@ -212,7 +213,8 @@ before it does anything:
    an address that doesn't exist.
 2. **Discord's signature.** Every request from Discord is signed with a secret only Discord has; the app checks it with
    your app's public key, and refuses anything older than five minutes (so an old recording is useless; a copy replayed inside those five minutes can only
-   ask Bob the same read-only question again, which counts against Bob's daily limit). A request
+   ask Bob the same question again, which counts against Bob's daily limit, or press the same button again, which answers
+   what the first press did and saves nothing more). A request
    without a good signature gets a bare "not allowed" and nothing is read from it.
 3. **The server.** Even a real Discord request is answered only if it came from your server.
 
@@ -379,7 +381,7 @@ hold it, so nothing else changes.
   find the person with `people.ts`, then `confirmProposal` / `cancelProposal` in `src/bob/proposals.ts`, answer by updating the message),
   `interactions.ts` (message components are type 3, answered type 7). Tests: `test/discord/buttons.test.ts`.
 - To add a command: add it to `definitions.ts` (with its `/help` line) and a handler in `commands.ts` (a test checks they
-  match), then run `discord:register`. Every command is read-only and answers the Member's view.
+  match), then run `discord:register`. Every command answers the Member's view; the number commands are read-only, and `/bob` can only suggest (the buttons in `buttons.ts` are the one way in that writes, and they run the app's own writer).
 - Tests sign requests with a key pair made in the test: no real key, token or id is anywhere in the repository.
 - Discord's own references: <https://discord.com/developers/docs/interactions/overview>,
   `/interactions/receiving-and-responding` and `/interactions/application-commands` under the same address.

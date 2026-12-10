@@ -10,8 +10,8 @@
 import type { IsoDate } from "../dates.ts";
 import { isIsoDate, addDays } from "../dates.ts";
 import { parseAmountText } from "../format.ts";
-import { bobActCleanName, BOB_ACT_MAX_CENTS, type BobAct } from "./act-parse.ts";
-import { bobMentions, bobQuestionAmounts, bobQuestionSaysDay } from "./guess.ts";
+import { bobActCleanName, bobActFigures, BOB_ACT_MAX_CENTS, type BobAct } from "./act-parse.ts";
+import { bobMentions, bobQuestionSaysDay } from "./guess.ts";
 import { bobStripThinking } from "./prompts.ts";
 import type { BobMessage } from "./types.ts";
 
@@ -68,14 +68,17 @@ const only = (r: Record<string, unknown>, keys: readonly string[]): boolean =>
 /** A figure written with a minus ("-$5", "$-5", "minus 5"): a request with one is never a model's to read as a plain amount. */
 const MINUS_FIGURE = /(?<![\p{L}\p{N}])(?:[-−]|minus\s)\s?\$?\s?\d|\$\s?[-−]\s?\d/iu;
 
-/** An amount as the model wrote it, only if the question wrote the same figure (and wrote no minus on any figure). */
-function amountOf(value: unknown, question: string): number | undefined {
+/**
+ * An amount as the model wrote it, only if the question wrote the same figure under the parser's own rules (`bobActFigures`: no
+ * minus on any figure, commas only as thousands, a day's number is not an amount, dollar figures first).
+ */
+function amountOf(value: unknown, question: string, today: IsoDate): number | undefined {
 	if (MINUS_FIGURE.test(question)) return undefined;
 	const text = typeof value === "string" ? value : typeof value === "number" ? String(value) : undefined;
 	if (text === undefined) return undefined;
 	const parsed = parseAmountText(text);
 	if ("problem" in parsed || parsed.cents <= 0 || parsed.cents > BOB_ACT_MAX_CENTS) return undefined;
-	return bobQuestionAmounts(question).includes(parsed.cents) ? parsed.cents : undefined;
+	return bobActFigures(question, today)?.includes(parsed.cents) === true ? parsed.cents : undefined;
 }
 
 /** Words the model quoted, only if the question holds them (whole words, any case), and plain enough to use. */
@@ -107,7 +110,7 @@ export function parseActPick(modelText: string, question: string, today: IsoDate
 	switch (object["tool"]) {
 		case "propose_charge": {
 			if (!only(args, ["amount", "store", "envelope", "date"])) return undefined;
-			const amountCents = amountOf(args["amount"], question);
+			const amountCents = amountOf(args["amount"], question, today);
 			const store = wordsOf(args["store"], question);
 			if (amountCents === undefined || store === undefined) return undefined;
 			const envelope = has("envelope") ? wordsOf(args["envelope"], question) : undefined;
@@ -117,7 +120,7 @@ export function parseActPick(modelText: string, question: string, today: IsoDate
 		}
 		case "propose_plan_options": {
 			if (!only(args, ["amount", "item", "date", "period"])) return undefined;
-			const costCents = amountOf(args["amount"], question);
+			const costCents = amountOf(args["amount"], question, today);
 			const item = wordsOf(args["item"], question);
 			if (costCents === undefined || item === undefined) return undefined;
 			const day = has("date") ? dayOf(args["date"], question, today) : undefined;
@@ -146,13 +149,13 @@ export function parseActPick(modelText: string, question: string, today: IsoDate
 			const named = ["amount", "cost", "date"].filter(has);
 			if (named.length !== 1) return undefined;
 			if (has("amount")) {
-				const cents = amountOf(args["amount"], question);
+				const cents = amountOf(args["amount"], question, today);
 				return cents === undefined
 					? undefined
 					: { kind: "plan-set", plan, planWord, set: { field: "amount", cents, period: undefined } };
 			}
 			if (has("cost")) {
-				const cents = amountOf(args["cost"], question);
+				const cents = amountOf(args["cost"], question, today);
 				return cents === undefined
 					? undefined
 					: { kind: "plan-set", plan, planWord, set: { field: "cost", cents } };
@@ -172,7 +175,7 @@ export function parseActPick(modelText: string, question: string, today: IsoDate
 		case "propose_plan_deposit": {
 			if (!only(args, ["plan", "amount", "date"])) return undefined;
 			const plan = wordsOf(args["plan"], question);
-			const cents = amountOf(args["amount"], question);
+			const cents = amountOf(args["amount"], question, today);
 			if (plan === undefined || cents === undefined) return undefined;
 			const day = has("date") ? dayOf(args["date"], question, today) : undefined;
 			if (has("date") && day === undefined) return undefined;

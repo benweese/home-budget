@@ -329,7 +329,7 @@ export function BobBody({ ctrl }: { ctrl: BobController }) {
 }
 
 /**
- * Ask Bob: a read-only chat. Suggested questions, a field for your own, and this visit's conversation (in memory only, never
+ * Ask Bob: a chat that explains and suggests (it never saves by itself: a suggestion waits for Confirm). Suggested questions, a field for your own, and this visit's conversation (in memory only, never
  * saved). Both the admin and the member use it; what Bob can tell each is decided on the server.
  */
 export function BobPage({ source }: { source: DataSource }) {

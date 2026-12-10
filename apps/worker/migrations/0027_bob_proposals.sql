@@ -42,3 +42,9 @@ CREATE INDEX `bob_proposals_group` ON `bob_proposals` (`group_id`);--> statement
 CREATE TRIGGER `bob_proposals_no_delete` BEFORE DELETE ON `bob_proposals` BEGIN SELECT RAISE(ABORT, 'Rows are archived, never deleted'); END;
 --> statement-breakpoint
 CREATE TRIGGER `bob_proposals_no_replace` BEFORE INSERT ON `bob_proposals` WHEN EXISTS (SELECT 1 FROM `bob_proposals` WHERE id = NEW.id) BEGIN SELECT RAISE(ABORT, 'A row with that key already exists: rows are archived, never replaced'); END;
+--> statement-breakpoint
+CREATE TRIGGER `bob_proposals_id_fixed` BEFORE UPDATE OF `id` ON `bob_proposals` BEGIN SELECT RAISE(ABORT, 'An id never changes'); END;
+--> statement-breakpoint
+CREATE TRIGGER `bob_proposals_payload_fixed` BEFORE UPDATE OF `group_id`, `asker_id`, `channel`, `day`, `kind`, `undo_of`, `payload`, `label`, `text`, `created_at`, `expires_at` ON `bob_proposals` BEGIN SELECT RAISE(ABORT, 'What was proposed, for whom and until when never changes'); END;
+--> statement-breakpoint
+CREATE TRIGGER `bob_proposals_decided_final` BEFORE UPDATE OF `status` ON `bob_proposals` WHEN OLD.`status` <> 'open' BEGIN SELECT RAISE(ABORT, 'A decided suggestion stays decided'); END;

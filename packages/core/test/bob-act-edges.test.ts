@@ -98,6 +98,30 @@ describe("amounts and names at their limits", () => {
 		}
 	});
 
+	it("a figure whose commas are not thousands is refused, never read as a bigger amount (review finding)", () => {
+		// "$5,00" is how some people write five dollars: it must not become $500.00.
+		for (const q of [
+			"add a charge of $5,00 at Cafe",
+			"add a charge of $1,00 at Cafe",
+			"add a charge of $12,5 at Cafe",
+			"add a charge of $1,2,3 at Cafe",
+			"add a charge of $1,0000 at Cafe",
+			"add a charge of $0,500 at Cafe",
+			"add a charge of 5,00 at Cafe",
+			"add a charge of $1_000 at Cafe",
+			"add a charge of 5% at Cafe",
+			"I want to buy a loom for 4,00",
+			"put $5,00 toward the greenhouse plan",
+			"change my greenhouse plan to $3,50 each week",
+		]) {
+			expect(read(q), q).toBe(BOB_ACT_AMOUNT_WORDS);
+		}
+		// Real thousands, a trailing comma and cents still read.
+		expect(read("add a charge of $1,234.56 at Cafe")).toMatchObject({ amountCents: 123_456 });
+		expect(read("add a charge of $12,345 at Cafe")).toMatchObject({ amountCents: 1_234_500 });
+		expect(read("add a charge of $5, at Cafe")).toMatchObject({ amountCents: 500 });
+	});
+
 	it("the biggest amount is $1,000,000.00; a cent more is refused", () => {
 		expect(BOB_ACT_MAX_CENTS).toBe(100_000_000);
 		expect(read("add a charge of $1,000,000.00 at Cafe")).toMatchObject({ amountCents: 100_000_000 });
@@ -163,6 +187,27 @@ describe("a model's pick, argument by argument", () => {
 		}
 		// A day with dashes in it is not a minus.
 		expect(deposit({ plan: "greenhouse", amount: "50" })).toMatchObject({ cents: 5000 });
+	});
+
+	it("a model can't pick a figure the question wrote loosely, a day's number, or a figure when dollar figures are there (review finding)", () => {
+		// "$5,00" in the question: the model's "500" (or "5") is never accepted.
+		for (const amount of ["500", "5", "5.00", "500.00"]) {
+			expect(
+				deposit({ plan: "greenhouse", amount }, "put $5,00 toward the greenhouse plan"),
+				amount,
+			).toBeUndefined();
+		}
+		// The day's own number is not an amount: with no dollar sign, "30" in "June 30" is a day.
+		expect(
+			deposit({ plan: "greenhouse", amount: "30" }, "I put fifty toward the greenhouse plan on June 30"),
+		).toBeUndefined();
+		// With a dollar figure in the question, a plain number beside it is not what the person meant.
+		expect(
+			deposit({ plan: "greenhouse", amount: "3" }, "I put $50 toward the greenhouse plan, 3 times"),
+		).toBeUndefined();
+		expect(
+			deposit({ plan: "greenhouse", amount: "50" }, "I put $50 toward the greenhouse plan, 3 times"),
+		).toMatchObject({ cents: 5000 });
 	});
 
 	it("a charge needs both its amount and its store, and a date or envelope it names must be in the question", () => {

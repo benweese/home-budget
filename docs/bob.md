@@ -1,8 +1,9 @@
 # Bob
 
-Bob is the in-app helper you can ask about the household's numbers, in the app and in Discord. He is **read-only**:
-he looks numbers up and explains them. He never changes anything, never approves spending (for "can I spend $X" he
-reports what the app's own check says) and gives no tax, investing or retirement advice yet.
+Bob is the in-app helper you can ask about the household's numbers, in the app and in Discord. He explains
+numbers and **never saves anything himself**: he looks numbers up, and for a few small requests he only _proposes_ a change that a
+person confirms with a button, and the app's own validated write saves it ([Suggestions that write](#suggestions-that-write-adr-0030-mr-227)).
+He never approves spending (for "can I spend $X" he reports what the app's own check says) and gives no tax, investing or retirement advice yet.
 
 The first half of this page is about the pure part, in `packages/core/src/bob/`. It holds no network call and no clock: the
 Worker injects the model, the snapshots and `now`. [The Worker section](#the-worker-the-model-and-the-neuron-cap) says how that is
@@ -110,7 +111,7 @@ checking today, why the tightest day is low, the funds and the coming bills.
 
 ## The page
 
-Ask Bob is `/bob` in the app (both roles, "Ask Bob" in the Menu); the code is `apps/web/src/pages/bob/`. It is a read-only chat with one
+Ask Bob is `/bob` in the app (both roles, "Ask Bob" in the Menu); the code is `apps/web/src/pages/bob/`. It is a chat (it reads and explains; a request that writes is only a suggestion to confirm) with one
 conversation, kept in memory for this visit and never saved.
 
 - **What it shows:** a heading and the line "Bob explains your numbers. He never approves a purchase.", the suggested questions as buttons

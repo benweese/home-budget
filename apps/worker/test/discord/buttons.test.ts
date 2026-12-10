@@ -233,6 +233,31 @@ describe("who may press", () => {
 		}
 	});
 
+	test("one Discord id set for both people maps to nobody, and a later setting row mends it (review finding)", async () => {
+		const set = (key: string, from: string, value: string) =>
+			env.DB.prepare(
+				"INSERT INTO settings (key, effective_from, value, label, notes) VALUES (?, ?, ?, ?, '')",
+			)
+				.bind(key, from, value, key)
+				.run();
+		const before = await deposits(4_800);
+		const message = await askAs(MORTICIA, "I put $48 toward the greenhouse");
+		const confirm = confirmOf(message.components);
+		// The member's setting now holds the admin's id: the id is two people at once, so it is nobody.
+		await set("discord_user_member", "2026-12-02", GOMEZ);
+		for (const userId of [GOMEZ, MORTICIA]) {
+			const out = await press(userId, confirm);
+			expect(out.ephemeral, userId).toBe(true);
+			expect(out.content, userId).toBe(BOB_DISCORD_NO_PERSON_WORDS);
+		}
+		expect((await askAs(GOMEZ, "I put $47 toward the telescope")).content).toBe(BOB_DISCORD_NO_PERSON_WORDS);
+		expect(await deposits(4_800)).toBe(before);
+		// Mended by a later row: the same press works for her again.
+		await set("discord_user_member", "2026-12-03", MORTICIA);
+		expect((await press(MORTICIA, confirm)).content).toContain("Saved.");
+		expect(await deposits(4_800)).toBe(before + 1);
+	});
+
 	test("made-up, malformed and hostile button ids are private lines, never an error", async () => {
 		const gone = await press(MORTICIA, "bobp:ok:bp_aaaaaaaaaaaaaaaaaaaaaa");
 		expect(gone.content).toContain("don't have that suggestion");

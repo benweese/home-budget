@@ -231,9 +231,11 @@ today and what's still missing. Later work fills in the detail and adds threats 
   signed; then the Ed25519 signature over timestamp and raw body must verify against the app's public key and the timestamp must be
   within five minutes (else a bare 401, nothing parsed); then the interaction must come from the one configured server
   (a direct message or another server gets one line and no data). What the bot can show is the read-only Member's view (private
-  envelopes masked, nothing admin-only, no writes), and every question goes through Bob's shared daily cap. A copy of one real signed
-  request can be replayed inside its five-minute window: the bot is read-only and any extra Bob calls count against that cap, so the
-  cost is some used-up allowance, never a change or new data. The public key can only verify, and no bot token is in the Worker.
+  envelopes masked, nothing admin-only), and every question goes through Bob's shared daily cap. The only write is a button press
+  on something Bob suggested (ADR 0030): it is signed and guild-checked like a command, maps the Discord user to one person through two
+  admin-only Settings (unmapped means no write), acts with Member rights, and runs the app's own validated writer once. A copy of one real
+  signed request can be replayed inside its five-minute window: a replayed question costs some used-up allowance (and at most 20
+  suggestions a day, which write nothing), and a replayed button press gets the first press's answer and writes nothing more. The public key can only verify, and no bot token is in the Worker.
   ADR 0026, [the setup guide](../discord-bot).
 - **Gap:** anyone who gets into the Discord server can ask the bot (the server is private; keeping it that way is part of the
   security), and a leaked or reset Discord app key pair means requests can be forged until the key is changed. The Access Bypass

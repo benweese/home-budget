@@ -146,6 +146,20 @@ describe("a typed request becomes a proposal, and nothing is written until it is
 		expect(await plansNamed("loom")).toBe(1);
 	});
 
+	test("two choices of one suggestion can't both be claimed, even before the first one's siblings are cancelled (review finding)", async () => {
+		const p = await propose("morticia", "I want to buy a spindle for $600 by June 30, 2027");
+		const [first, second] = p.choices;
+		if (first === undefined || second === undefined) throw new Error("need two choices");
+		// The state a second press can see: the other choice is already claimed, its siblings not yet cancelled.
+		await env.DB.prepare("UPDATE bob_proposals SET status = 'done', decided_at = ? WHERE id = ?")
+			.bind("2026-12-03T15:00:01.000Z", second.id)
+			.run();
+		const refused = await press("morticia", first.id);
+		expect(refused.result).toBe("refused");
+		expect(await plansNamed("spindle")).toBe(0);
+		expect((await table("SELECT status FROM bob_proposals WHERE id = ?", first.id))[0]?.status).toBe("open");
+	});
+
 	test("a deposit, then its undo (the deposit comes back off)", async () => {
 		const p = await propose("morticia", "I put $50 toward the greenhouse");
 		const saved = await press("morticia", firstId(p));
@@ -270,6 +284,31 @@ describe("hostile and odd requests", () => {
 });
 
 describe("the bob_proposals table guards itself", () => {
+	test("what was proposed, for whom and until when can't be edited, and a decided row can't be reopened (review finding)", async () => {
+		const p = await propose("morticia", "add a charge of $3.33 at Hut on Groceries");
+		const id = firstId(p);
+		for (const set of [
+			"payload = '{}'",
+			"asker_id = 'gomez'",
+			"channel = 'discord'",
+			"expires_at = '2099-01-01T00:00:00.000Z'",
+			"text = 'something else'",
+			"id = 'bp_bbbbbbbbbbbbbbbbbbbbbb'",
+		]) {
+			await expect(
+				env.DB.prepare(`UPDATE bob_proposals SET ${set} WHERE id = ?`).bind(id).run(),
+				set,
+			).rejects.toThrow();
+		}
+		expect((await press("morticia", id)).result).toBe("saved");
+		await expect(
+			env.DB.prepare("UPDATE bob_proposals SET status = 'open', decided_at = NULL WHERE id = ?")
+				.bind(id)
+				.run(),
+		).rejects.toThrow();
+		expect((await table("SELECT status FROM bob_proposals WHERE id = ?", id))[0]?.status).toBe("done");
+	});
+
 	test("a row can't be deleted or replaced", async () => {
 		const p = await propose("morticia", "add a charge of $2.22 at Barn on Groceries");
 		const id = firstId(p);

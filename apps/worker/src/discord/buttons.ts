@@ -27,7 +27,8 @@ export type ButtonReply =
 	| { readonly kind: "private"; readonly text: string };
 
 export const BUTTON_UNKNOWN_WORDS = "I don't know that button. Ask me again.";
-export const BUTTON_FAILED_WORDS = "That didn't go through, so nothing was saved. Try the button again.";
+export const BUTTON_FAILED_WORDS =
+	"Something went wrong and I can't tell whether it saved. Press the button again: it never saves twice.";
 
 export async function respondToButton(
 	env: Bindings,

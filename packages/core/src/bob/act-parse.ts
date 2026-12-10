@@ -231,7 +231,21 @@ function readDay(text: string, today: IsoDate, mode: "future" | "nearest"): Date
  * Not part of a longer word or number. Groups: 1 a minus before, 2 the dollar sign, 3 a minus after it, 4 the digits.
  */
 const AMOUNT =
-	/(?<![\p{L}\p{N}.,$])(minus\s+|[-−]\s?)?(\$)?\s?([-−]\s?)?(\d[\d,]*(?:\.\d+)?)(?![\p{L}\p{N}]|[.,]\d)/giu;
+	/(?<![\p{L}\p{N}_.,$])(minus\s+|[-−]\s?)?(\$)?\s?([-−]\s?)?(\d[\d,]*(?:\.\d+)?)(?![\p{L}\p{N}_%]|[.,]\d)/giu;
+
+/**
+ * The digits of a figure, once a trailing comma is dropped: plain digits, or thousands in groups of exactly three ("1,234.56").
+ * "5,00" is neither (some people write five dollars that way): it is refused, never read as $500.
+ */
+function digitsOk(text: string): boolean {
+	const parts = text.split(".");
+	const [whole = "", fraction] = parts;
+	if (parts.length > 2 || (fraction !== undefined && !/^\d+$/.test(fraction))) return false;
+	if (!whole.includes(",")) return /^\d+$/.test(whole);
+	const [head = "", ...groups] = whole.split(",");
+	return /^[1-9]\d{0,2}$/.test(head) && groups.every((group) => /^\d{3}$/.test(group));
+}
+const digitsOf = (match: RegExpMatchArray): string => (match[4] ?? "").replace(/,+$/, "");
 
 interface AmountRead {
 	/** The text with the amount taken out. */
@@ -252,7 +266,8 @@ function readAmount(text: string, max: number): AmountRead {
 		.replace(/\s+/g, " ")
 		.trim();
 	if (only[1] !== undefined || only[3] !== undefined) return { rest, cents: undefined, bad: true };
-	const parsed = parseAmountText(only[4] ?? "");
+	if (!digitsOk(digitsOf(only))) return { rest, cents: undefined, bad: true };
+	const parsed = parseAmountText(digitsOf(only));
 	if (!("cents" in parsed) || parsed.cents <= 0 || parsed.cents > max)
 		return { rest, cents: undefined, bad: true };
 	return { rest, cents: parsed.cents, bad: false };
@@ -260,6 +275,25 @@ function readAmount(text: string, max: number): AmountRead {
 
 /** The most an amount in a request may be, in cents (the app's own ceiling for a plan or a deposit). */
 export const BOB_ACT_MAX_CENTS = 100_000_000;
+
+/**
+ * Every amount a question writes, in cents, read by the same rules the parser uses (a day's own words are cut first; with a dollar
+ * sign anywhere only dollar figures count). `undefined` when any counted figure is one the parser would refuse (a minus, commas
+ * that are not thousands): then nothing in the question can be taken as an amount, by a model or anyone else.
+ */
+export function bobActFigures(question: string, today: IsoDate): readonly number[] | undefined {
+	const day = readDay(question, today, "nearest");
+	const text = day.bad ? question : day.rest;
+	const all = [...text.matchAll(AMOUNT)];
+	const signed = all.filter((m) => m[2] !== undefined);
+	const found: number[] = [];
+	for (const m of signed.length > 0 ? signed : all) {
+		if (m[1] !== undefined || m[3] !== undefined || !digitsOk(digitsOf(m))) return undefined;
+		const parsed = parseAmountText(digitsOf(m));
+		if ("cents" in parsed && parsed.cents > 0 && parsed.cents <= BOB_ACT_MAX_CENTS) found.push(parsed.cents);
+	}
+	return found;
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Names

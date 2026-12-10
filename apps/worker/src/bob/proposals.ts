@@ -240,7 +240,9 @@ export async function confirmProposal(
 	const at = clock.now.toISOString();
 	if (row.status === "open") {
 		const claimed = await db.run(
-			sql`UPDATE bob_proposals SET status = 'done', decided_at = ${at} WHERE id = ${id} AND status = 'open' AND expires_at > ${at} AND asker_id = ${who.id}`,
+			// One claim per group: if another choice of this suggestion is already `done`, this press loses, even before that press has
+			// cancelled its siblings (two quick presses on two choices must not start two plans).
+			sql`UPDATE bob_proposals SET status = 'done', decided_at = ${at} WHERE id = ${id} AND status = 'open' AND expires_at > ${at} AND asker_id = ${who.id} AND NOT EXISTS (SELECT 1 FROM bob_proposals other WHERE other.group_id = ${row.groupId} AND other.id <> ${id} AND other.status = 'done')`,
 		);
 		if (claimed.meta.changes === 0) {
 			// Another press got there first (or it ran out of time): say what the row now is.

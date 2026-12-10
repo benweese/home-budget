@@ -759,8 +759,8 @@ describe("the edges", () => {
 			for (const bad of [
 				"1".repeat(16),
 				"1".repeat(21),
-				"12345678901234567a",
-				"<@123456789012345678>",
+				`${"1".repeat(17)}a`,
+				`<@${"1".repeat(18)}>`,
 				"gomez",
 				"1 2",
 			]) {
