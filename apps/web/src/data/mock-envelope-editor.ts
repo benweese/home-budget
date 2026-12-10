@@ -36,6 +36,8 @@ import {
 	type EnvelopeSaveResult,
 	type FundMoneyBody,
 	type FundMoneyResult,
+	type WeeklyAmountBody,
+	type WeeklyAmountResult,
 } from "@home-budget/core/wire";
 import { WEEKLY_LOCKED } from "@home-budget/core";
 import {
@@ -48,6 +50,7 @@ import {
 	type EnvelopesScenario,
 } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
+import { createMockWeeklyAmount } from "./mock-weekly-amount.ts";
 
 export interface MockEnvelopeEditor {
 	envelopesEditorSnapshot(): Promise<EnvelopesSnapshot>;
@@ -55,6 +58,7 @@ export interface MockEnvelopeEditor {
 	closeEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
 	reopenEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
 	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
+	saveWeeklyAmount(id: string, body: WeeklyAmountBody): Promise<WeeklyAmountResult>;
 	/** What the Worker would write in the audit log, in order: who did what to which envelope (never what it held). */
 	envelopeAudit(): readonly string[];
 }
@@ -324,6 +328,15 @@ export function createMockEnvelopeEditor(options: {
 
 		closeEnvelope: (id, body) => attempt(() => change("close", id, body)),
 		reopenEnvelope: (id, body) => attempt(() => change("reopen", id, body)),
+		saveWeeklyAmount: createMockWeeklyAmount({
+			isAdmin: role === "admin",
+			today,
+			personId,
+			fail,
+			facts: () => facts,
+			replace,
+			audit,
+		}),
 		envelopeAudit: () => audit,
 	};
 

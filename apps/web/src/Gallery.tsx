@@ -33,6 +33,7 @@ import { recurringStates } from "./gallery-recurring.tsx";
 import { envelopeChargesStates } from "./gallery-envelope-charges.tsx";
 import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
+import { weeklyAmountStates } from "./gallery-weekly-amount.tsx";
 import { AccountMenu } from "./components/AccountMenu.tsx";
 import { bobStates } from "./gallery-bob.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
@@ -1482,6 +1483,24 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						loading and an error.
 					</p>
 					{envelopeEditorStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-weekly-amount") && (
+				<section class="gallery-section" aria-labelledby="g-weekly-amount">
+					<h2 id="g-weekly-amount">Weekly amount states</h2>
+					<p>
+						The weekly envelopes with a Change amount button for the admin (a change waiting for a later week
+						named in words), the same as a table, a Member's view with no buttons, the form (nothing typed, a
+						change waiting, the amount wrong, every field wrong, an amount under what is spent, beside the
+						table), a save on its way, after saving, a refusal, an envelope that changed first and a call that
+						failed.
+					</p>
+					{weeklyAmountStates().map(([title, node]) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

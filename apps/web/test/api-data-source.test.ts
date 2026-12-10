@@ -1732,6 +1732,58 @@ describe("the Envelopes page", () => {
 	});
 });
 
+describe("a weekly envelope's Change amount", () => {
+	const admin = (answer: Parameters<typeof fakeServer>[0]) => fakeServer(answer, "admin");
+	const body = { requestId: "press-wk-0001", version: 3, cents: 25_000, start: "next-week" } as const;
+
+	it("sends a PUT to the envelope's weekly-amounts route, the id URL-encoded, with only the four fields", async () => {
+		const server = admin(() => json({ kind: "saved", from: "2026-12-08" }));
+		const source = await server.open();
+		expect(await source.saveWeeklyAmount("env/../me", body)).toEqual({ kind: "saved", from: "2026-12-08" });
+		expect(server.calls).toEqual([
+			{ method: "PUT", path: "/api/envelopes/env%2F..%2Fme/weekly-amounts", body },
+		]);
+	});
+
+	it("a refusal, a gone, a stale and a blocked answer are answers with the server's words, not errors", async () => {
+		const answers = [
+			{ kind: "refused", errors: { amount: "Enter an amount." }, first: "amount" },
+			{ kind: "gone", message: "That envelope is already gone. The list has been read again." },
+			{ kind: "stale", message: "It changed first. The list has been read again." },
+			{ kind: "blocked", message: "Only a weekly envelope has a weekly amount." },
+		];
+		for (const answer of answers) {
+			expect(await (await admin(() => json(answer)).open()).saveWeeklyAmount("groceries", body)).toEqual(
+				answer,
+			);
+		}
+	});
+
+	it("an odd answer is refused in words; a 403, a reused request id (409) and no connection are errors", async () => {
+		const odd = await admin(() =>
+			json({ kind: "refused", errors: { colour: "red" }, first: "amount" }),
+		).open();
+		await expect(odd.saveWeeklyAmount("groceries", body)).rejects.toThrow("wasn't what this page expects");
+		const forbidden = await admin(() =>
+			json(
+				{ error: { code: "forbidden", message: "Only an Admin can see or change weekly envelope amounts." } },
+				403,
+			),
+		).open();
+		await expect(forbidden.saveWeeklyAmount("groceries", body)).rejects.toMatchObject({ status: 403 });
+		const reused = await admin(() =>
+			json({ error: { code: "conflict", message: "That request id was already used." } }, 409),
+		).open();
+		await expect(reused.saveWeeklyAmount("groceries", body)).rejects.toMatchObject({ status: 409 });
+		const down = await admin(() => {
+			throw new TypeError("Failed to fetch");
+		}).open();
+		await expect(down.saveWeeklyAmount("groceries", body)).rejects.toMatchObject({
+			message: "Can't reach the server right now.",
+		});
+	});
+});
+
 describe("the Settings editor", () => {
 	const admin = (answer: Parameters<typeof fakeServer>[0]) => fakeServer(answer, "admin");
 	const table = settingsSnapshot("list");

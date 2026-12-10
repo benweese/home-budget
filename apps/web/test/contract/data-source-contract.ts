@@ -1098,6 +1098,98 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("a weekly envelope's Change amount (MR-183): only the Admin", () => {
+			const FORBIDDEN = "Only an Admin can see or change weekly envelope amounts.";
+			const weekly = async (source: DataSource, id: string) => {
+				const found = (await source.envelopesEditorSnapshot()).envelopes.find((e) => e.id === id);
+				if (found === undefined) throw new Error(`no envelope ${id}`);
+				return found;
+			};
+
+			it("a Member is refused with a 403 and the Admin-only words, and nothing changes", async () => {
+				const member = await world.open("morticia");
+				const admin = await world.open("gomez");
+				const before = await admin.envelopesEditorSnapshot();
+				const error: unknown = await member
+					.saveWeeklyAmount("groceries", {
+						requestId: requestId(),
+						version: 0,
+						cents: 30_000,
+						start: "this-week",
+					})
+					.then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+				expect(error).toBeInstanceOf(DataSourceError);
+				expect(error instanceof DataSourceError && error.status).toBe(403);
+				expect(error instanceof DataSourceError && error.message).toBe(FORBIDDEN);
+				expect(await admin.envelopesEditorSnapshot()).toEqual(before);
+			});
+
+			it("the Admin changes this week's amount: the row follows, the history moves on, and a repeat writes once", async () => {
+				const admin = await world.open("gomez");
+				const before = await weekly(admin, "shopping");
+				const body = {
+					requestId: requestId(),
+					version: before.version,
+					cents: (before.amountCents ?? 0) + 5_000,
+					start: "this-week" as const,
+				};
+				const first = await admin.saveWeeklyAmount("shopping", body);
+				expect(first.kind).toBe("saved");
+				expect(await admin.saveWeeklyAmount("shopping", body)).toEqual(first);
+				const after = await weekly(admin, "shopping");
+				expect(after.amountCents).toBe(body.cents);
+				expect(after.leftCents).toBe((before.leftCents ?? 0) + 5_000);
+				expect(after.version).toBe(before.version + 1);
+				// The same id for another change is a 409.
+				const error: unknown = await admin
+					.saveWeeklyAmount("shopping", { ...body, cents: body.cents + 1 })
+					.then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+				expect(error instanceof DataSourceError && error.status).toBe(409);
+			});
+
+			it("a change for next week waits: the row says so and this week's amount stays", async () => {
+				const admin = await world.open("gomez");
+				const before = await weekly(admin, "eatingout");
+				const result = await admin.saveWeeklyAmount("eatingout", {
+					requestId: requestId(),
+					version: before.version,
+					cents: 1_000,
+					start: "next-week",
+				});
+				expect(result.kind).toBe("saved");
+				const after = await weekly(admin, "eatingout");
+				expect(after.amountCents).toBe(before.amountCents);
+				expect(after.later).toMatchObject({ cents: 1_000 });
+			});
+
+			it("answers refused, stale, gone and blocked as answers, and writes nothing", async () => {
+				const admin = await world.open("gomez");
+				const groceries = await weekly(admin, "groceries");
+				const send = (id: string, over: Partial<{ version: number; cents: number }>) =>
+					admin.saveWeeklyAmount(id, {
+						requestId: requestId(),
+						version: groceries.version,
+						cents: (groceries.amountCents ?? 0) + 100,
+						start: "this-week",
+						...over,
+					});
+				expect(await send("groceries", { cents: groceries.amountCents ?? 0 })).toMatchObject({
+					kind: "refused",
+					first: "amount",
+				});
+				expect(await send("groceries", { version: groceries.version + 5 })).toMatchObject({ kind: "stale" });
+				expect(await send("nothing", {})).toMatchObject({ kind: "gone" });
+				expect(await send("fester", {})).toMatchObject({ kind: "blocked" });
+				expect(await weekly(admin, "groceries")).toEqual(groceries);
+			});
+		});
+
 		describe("the Reconcile page", () => {
 			it("the admin reads its data, which fits the wire shape and lists the people", async () => {
 				const snapshot = await (await world.open("gomez")).reconcileSnapshot();

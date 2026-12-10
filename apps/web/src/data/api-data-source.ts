@@ -32,6 +32,7 @@ import {
 	envelopeSaveResultSchema,
 	envelopesSnapshotSchema,
 	fundMoneyResultSchema,
+	weeklyAmountResultSchema,
 	dashboardLayoutResultSchema,
 	dashboardSnapshotSchema,
 	movementRemoveResultSchema,
@@ -92,6 +93,8 @@ import type {
 	EnvelopeSaveResult,
 	FundMoneyBody,
 	FundMoneyResult,
+	WeeklyAmountBody,
+	WeeklyAmountResult,
 	MovementRemoveResult,
 	MovementSaveBody,
 	MovementSaveResult,
@@ -943,6 +946,17 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						note: body.note,
 					}),
 					fundMoneyResultSchema,
+				),
+			),
+		saveWeeklyAmount: (id: string, body: WeeklyAmountBody): Promise<WeeklyAmountResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(
+						`${base}/api/envelopes/${encodeURIComponent(id)}/weekly-amounts`,
+						{ requestId: body.requestId, version: body.version, cents: body.cents, start: body.start },
+						"PUT",
+					),
+					weeklyAmountResultSchema,
 				),
 			),
 		// The Money movements routes, the same way (the id is URL-encoded by hand).

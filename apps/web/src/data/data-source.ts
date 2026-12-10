@@ -69,6 +69,8 @@ import type {
 	EnvelopeChangeResult,
 	EnvelopeSaveBody,
 	EnvelopeSaveResult,
+	WeeklyAmountBody,
+	WeeklyAmountResult,
 	FundMoneyBody,
 	FundMoneyResult,
 	MovementRemoveResult,
@@ -528,6 +530,13 @@ export interface DataSource {
 	 * in the `requestId` of the press so a retry writes once.
 	 */
 	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
+	/**
+	 * Changes a weekly envelope's amount from this week's or next week's first day (admin only, MR-183: a Member's call rejects
+	 * with {@link DataSourceError} status 403). The server checks the form again on its own rows: a form that isn't good comes back
+	 * as `refused` with core's words per field; an envelope that is gone, changed since (`version`) or not a weekly one comes back as
+	 * `gone`, `stale` or `blocked` (answers, not errors). Hand in the `requestId` of the press so a retry writes once.
+	 */
+	saveWeeklyAmount(id: string, body: WeeklyAmountBody): Promise<WeeklyAmountResult>;
 	/**
 	 * Everything the Money movements page reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): the
 	 * active rows, everyone an allowance may be for, the aliases (to warn about shared words), the bank's words and some recent

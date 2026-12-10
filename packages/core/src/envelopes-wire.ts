@@ -17,6 +17,7 @@ import type {
 import { ENVELOPE_MAX_CENTS, ENVELOPE_MAX_NAME, ENVELOPE_MAX_TAG } from "./envelopes-page.ts";
 import { FUND_MAX_CENTS, FUND_MAX_NOTE, type FundMoneyField, type FundMoneyKind } from "./fund.ts";
 import { isIsoDate, type IsoDate } from "./dates.ts";
+import { weeklyLaterSchema } from "./weekly-amount-wire.ts";
 
 // See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
 z.config({ jitless: true });
@@ -53,6 +54,7 @@ const recordSchema: z.ZodType<EnvelopeRecord> = z.object({
 	madeBy: z.string(),
 	version: z.number().int().min(0),
 	fund: nullable(fundFactsSchema),
+	later: opt(weeklyLaterSchema),
 });
 
 const takenSchema: z.ZodType<TakenTag> = z.object({

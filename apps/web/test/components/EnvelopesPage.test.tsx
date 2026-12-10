@@ -205,14 +205,18 @@ test("each row's Edit button names the envelope, so a list of buttons can be tol
 	expect(page.getByRole("button", { name: W.addMoney }).elements()).toHaveLength(0);
 });
 
-test("the weekly envelopes are listed with a charges link and no buttons, and the card says once that they are fixed", async () => {
+test("the weekly envelopes are listed with a charges link and, for the admin, only Change amount buttons (no Edit or Close), and the card says once what is fixed", async () => {
 	const { root } = await open();
 	await ready();
 	await expect.element(page.getByRole("heading", { level: 2, name: W.weeklyHeading })).toBeVisible();
 	await expect.element(page.getByText(W.openWeekly)).toBeVisible();
 	const weekly = root.querySelector<HTMLElement>(".env-weekly-card");
 	expect(weekly?.querySelectorAll(".hb-row")).toHaveLength(3);
-	expect(weekly?.querySelectorAll("button")).toHaveLength(0);
+	expect([...(weekly?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
+		"Change amount",
+		"Change amount",
+		"Change amount",
+	]);
 	expect(weekly?.querySelectorAll("a")).toHaveLength(3);
 	expect(weekly?.textContent).toContain("Groceries");
 	// Said once, above the rows (the text split around it has two parts), not once per row.
@@ -943,7 +947,11 @@ test("a wide screen draws real tables (caption, column headers, the name as the 
 	// Every row keeps Edit and "See the charges", named for the envelope.
 	await expect.element(edit("Family reunion")).toBeVisible();
 	await expect.element(page.getByRole("link", { name: "See the charges for Family reunion" })).toBeVisible();
-	expect(tables.at(2)?.querySelectorAll("button")).toHaveLength(0);
+	expect([...(tables.at(2)?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
+		"Change amount",
+		"Change amount",
+		"Change amount",
+	]);
 	expect(tables.at(2)?.querySelectorAll("a")).toHaveLength(3);
 	// The details have a column, not a fold.
 	expect(root.querySelectorAll("details")).toHaveLength(0);

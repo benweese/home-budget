@@ -2,7 +2,7 @@
 
 Where everyone looks at **custom and fund envelopes**, and only the admin makes, changes, closes and reopens them: an envelope for one purpose, like a trip, a party
 or a gift fund, with a first day, a last day and a total. It is at `/envelopes`, fits a phone, and is in the "Switch page" menu
-for the admin and the member alike on every screen width. The three weekly envelopes are listed but never changed here.
+for the admin and the member alike on every screen width. The three weekly envelopes are listed, never closed or renamed, and the admin changes what each holds a week ([MR-183](./money-rules)).
 The member sees the same list, the same numbers and the same "See the charges" links, with **no buttons** ([MR-132](./money-rules)).
 
 It reads one thing, the Envelopes snapshot (`GET /api/envelope-editor`), and core's view models word it
@@ -60,8 +60,7 @@ says "Move $X from savings to checking." or "Move $X from checking to savings." 
    (never "−$12.50 over"). **Money back from savings** and **Give money back** are in the fund's More section; each opens a small
    form (amount, day, note) in the editor's place, and Cancel returns to the row's Edit. A check back can't be more than the fund
    holds.
-6. **The weekly envelopes.** In their own card, as rows or a table with **See the charges** and no Edit: they are never closed,
-   renamed or archived here, and their amounts aren't changed here (the card says so once, not on every row).
+6. **The weekly envelopes.** In their own card, as rows or a table with **See the charges**: they are never closed, renamed or archived here (the card says so once, not on every row). The admin has **Change amount** on each row (a member has no button, and the card says only the admin changes an amount). It opens a small form under the rows (its heading takes focus): **New weekly amount** (dollars and cents, from $0.00 to $100,000.00; "It holds $225.00 a week now." and any change already waiting are said above it) and **Starts**, a native choice of "This week, from Dec 1, 2026" or "Next week, from Dec 8, 2026". A change starts at a week's first day and never reaches back, so earlier weeks keep their amount ([MR-183](./money-rules)). An amount the week already holds is refused in words; one under what is already spent saves with a "Heads up". Saving says what holds ("Groceries is now $250.00 a week, from Dec 1, 2026." or "...will be... from Dec 8, 2026.") in the weekly card's own status box, which takes focus; Cancel returns focus to the row's button. The amount is the envelope's weekly-amount row itself, the one the forecast, Partner's page, the dashboard and the Ledger read: nothing is copied.
 
 The member sees all of the list (the rows, the numbers, **See the charges**, the Details fold) and has none of the buttons: no Add, no Edit,
 no More section (so no Close, Reopen or money), and a one-line note says only the admin changes envelopes. An empty list says the admin adds
@@ -101,13 +100,14 @@ changed first says so ("It changed first"), and the list is read again.
   everywhere else the page works it out when it reads.
 - **Never deleted.** There is no delete route, and a database rule refuses one.
 
-| Call                                       | What it does                                                                                                                               |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /api/envelope-editor`                 | The page's data (every envelope as this person may see it, the tags already taken, today). Admin and member.                               |
-| `POST /api/envelope-editor`                | Admin only. Save: a new envelope, or the one named by `id` and `version`. Answers `saved`, `refused`, `gone`, `stale` or `blocked`.        |
-| `POST /api/envelope-editor/:id/close`      | Admin only. Close. Answers `closed`, `gone`, `stale` or `blocked`.                                                                         |
-| `POST /api/envelope-editor/:id/reopen`     | Admin only. Reopen. Answers `reopened`, `gone`, `stale` or `blocked`.                                                                      |
-| `POST /api/envelope-editor/:id/fund-money` | Admin only. A fund's deposit or check back (body: request id, kind, cents, day, note). Answers `recorded`, `refused`, `gone` or `blocked`. |
+| Call                                       | What it does                                                                                                                                                                                                                                           |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/envelope-editor`                 | The page's data (every envelope as this person may see it, the tags already taken, today). Admin and member.                                                                                                                                           |
+| `POST /api/envelope-editor`                | Admin only. Save: a new envelope, or the one named by `id` and `version`. Answers `saved`, `refused`, `gone`, `stale` or `blocked`.                                                                                                                    |
+| `POST /api/envelope-editor/:id/close`      | Admin only. Close. Answers `closed`, `gone`, `stale` or `blocked`.                                                                                                                                                                                     |
+| `POST /api/envelope-editor/:id/reopen`     | Admin only. Reopen. Answers `reopened`, `gone`, `stale` or `blocked`.                                                                                                                                                                                  |
+| `PUT /api/envelopes/:id/weekly-amounts`    | Admin only (a Member gets 403 before the body is read). A weekly envelope's amount from this week's or next week's first day (body: request id, version, cents, start). Answers `saved` (with the first day), `refused`, `gone`, `stale` or `blocked`. |
+| `POST /api/envelope-editor/:id/fund-money` | Admin only. A fund's deposit or check back (body: request id, kind, cents, day, note). Answers `recorded`, `refused`, `gone` or `blocked`.                                                                                                             |
 
 ## The charges behind an envelope
 
@@ -132,7 +132,7 @@ Click an envelope (its card on Partner's page, the dashboard or the Lynx Ledger,
   arrives another way (the bank pull, the Ledger's add) shows the envelope as used up on the page straight away, but the closed day
   is saved the next time one of those writes runs.
 - **Two tabs, one envelope.** The version check refuses the second save ("It changed first"); nothing is overwritten.
-- **Weekly amounts** are the admin's to change (the Worker's route for them is admin only), but nothing in the app sets them yet, so they are out of this page's scope.
+- **Weekly amounts** are changed from this week or next (MR-183), one change at a time: the form shows the next change that is waiting, not every one planned further out, and a change for next week replaces the row of that week. A weekly envelope's name, tag and Private setting are never edited, and a built-in envelope can't be closed, archived or deleted.
 - **Charges page: weeks reach back about seven weeks** (the data the page reads carries every entry that far; older posted lines are left out of the snapshot). Fixing an old week needs a longer window.
 - **Charges page: a line does not link to its Ledger day**, because the Ledger has no address for a day yet.
 - **Charges page: a charge can't be edited from it.** Edit it in the Lynx Ledger.

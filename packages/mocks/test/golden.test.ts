@@ -40,6 +40,9 @@ import {
 	reopenableThrough,
 	type EnvelopeEntry,
 	envelopesPage,
+	canChangeWeeklyAmount,
+	weeklyAmountCheck,
+	weeklyAmountSavedWords,
 	reopenCheck,
 	aliasCatches,
 	aliasFormCheck,
@@ -2923,6 +2926,73 @@ describe("the Envelopes page (MR-130 to MR-133)", () => {
 		);
 		expect(used.open.at(0)?.status).toBe("Used up. It closes by itself.");
 	});
+});
+
+describe("A weekly envelope's amount (MR-183)", () => {
+	rule(
+		"MR-183",
+		"the admin changes Groceries from this week or next; earlier weeks keep their amount; the same amount, or a member, is refused",
+		() => {
+			const snapshot = envelopesSnapshot("gomez");
+			const groceries = snapshot.envelopes.find((e) => e.id === "groceries");
+			if (groceries === undefined) throw new Error("no groceries envelope");
+			// Thu Dec 3: Groceries holds $225.00 a week, $117.40 spent, $127.60 left.
+			expect(groceries).toMatchObject({ amountCents: 22_500, spentCents: 11_740, leftCents: 12_760 });
+			const check = (amountText: string, start: string) =>
+				weeklyAmountCheck({ today: snapshot.today, current: groceries }, { amountText, start });
+			expect(check("250", "this-week")).toEqual({
+				ok: true,
+				request: { cents: 25_000, start: "this-week" },
+				from: "2026-12-01",
+				warnings: [],
+			});
+			expect(check("250", "next-week")).toMatchObject({ ok: true, from: "2026-12-08" });
+			// The amount is the envelope's own row: with the new row in, this week holds $250.00 ($152.60 left) and the week
+			// before still holds $225.00.
+			const base = envelope("groceries");
+			const changed: Envelope = {
+				...base,
+				cadence: {
+					kind: "weekly",
+					amounts: [
+						...(base.cadence.kind === "weekly" ? base.cadence.amounts : []),
+						{ from: d("2026-12-01"), cents: 25_000 },
+					],
+				},
+			};
+			const swapped = envelopes.map((e) => (e.id === "groceries" ? changed : e));
+			const week = (date: string) => envelopeSummary(changed, d(date), demoToday, entries, moves, swapped);
+			const before = envelopeSummary(
+				envelope("groceries"),
+				d("2026-12-03"),
+				demoToday,
+				entries,
+				moves,
+				envelopes,
+			);
+			expect(before).toMatchObject({ budget: 22_500, left: 12_760 });
+			expect(week("2026-12-03")).toMatchObject({ budget: 25_000, left: 15_260 });
+			expect(week("2026-11-26")?.budget).toBe(22_500);
+			// Refused: what the week already holds; and an amount that isn't dollars and cents.
+			expect(check("225", "this-week")).toMatchObject({ ok: false, first: "amount" });
+			expect(check("", "this-week")).toMatchObject({ ok: false, first: "amount" });
+			// $0.00 is good (nothing held back); under what is spent is a heads-up, not a refusal.
+			expect(check("0", "next-week")).toMatchObject({ ok: true, warnings: [] });
+			expect(check("50", "this-week")).toMatchObject({
+				ok: true,
+				warnings: [
+					"$117.40 is already spent this week, which is more than this amount. It will show as over.",
+				],
+			});
+			expect(weeklyAmountSavedWords("Groceries", 25_000, d("2026-12-01"), snapshot.today)).toBe(
+				"Groceries is now $250.00 a week, from Dec 1, 2026.",
+			);
+			// Only the admin: a member's page has no Change amount.
+			const member = envelopesSnapshot("morticia").envelopes.find((e) => e.id === "groceries");
+			expect(member === undefined ? undefined : canChangeWeeklyAmount(member, "member")).toBe(false);
+			expect(canChangeWeeklyAmount(groceries, "admin")).toBe(true);
+		},
+	);
 });
 
 describe("Fund envelopes and archiving (MR-135, MR-136)", () => {
