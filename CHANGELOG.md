@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.7.0](https://github.com/benweese/home-budget/compare/v0.6.1...v0.7.0) (2026-12-09)
+
+
+### Features
+
+* **core:** Bob's pure core: tools, chips, answer validator and the question flow ([#215](https://github.com/benweese/home-budget/issues/215)) ([5ce35a4](https://github.com/benweese/home-budget/commit/5ce35a466a3604525d4a8590c26a38333695d83e))
+* **core:** split one monthly mortgage amount across paychecks ([#221](https://github.com/benweese/home-budget/issues/221)) ([1dde414](https://github.com/benweese/home-budget/commit/1dde4142b6e51cbaae14d9de87ecb2f14efe5ecc))
+* **envelopes:** funds sit in savings, tagged spend builds what is owed to checking ([#208](https://github.com/benweese/home-budget/issues/208)) ([c2e7b18](https://github.com/benweese/home-budget/commit/c2e7b189fdcaaad178161de5bcbee953d73e8d22))
+* **web:** add a "Jump to" list to the Help page ([#211](https://github.com/benweese/home-budget/issues/211)) ([5a230c6](https://github.com/benweese/home-budget/commit/5a230c6cb5c9aad47864c79da051e161e4e0cfc8))
+* **web:** arrows under the Ledger's days to go earlier or later ([#209](https://github.com/benweese/home-budget/issues/209)) ([89ef4bd](https://github.com/benweese/home-budget/commit/89ef4bdba1a38a282abe836f0e05c8b399488bc1))
+* **web:** compact rows for Cards, Money movements and Envelopes; only the admin changes envelopes ([#210](https://github.com/benweese/home-budget/issues/210)) ([ea370db](https://github.com/benweese/home-budget/commit/ea370db06ecbe98933786fab02b473bb36310beb))
+* **web:** group Settings into sections that open ([#196](https://github.com/benweese/home-budget/issues/196)) ([39f8093](https://github.com/benweese/home-budget/commit/39f8093b6441a817c2a8a57df8abe4e3232bcbb8))
+* **web:** show aliases as a compact list with an edit panel ([#206](https://github.com/benweese/home-budget/issues/206)) ([967fc8b](https://github.com/benweese/home-budget/commit/967fc8b3e1d15901a5f05b59819d101fce2ee414))
+* **web:** show upcoming recurring items first and keep all items in a compact list ([#198](https://github.com/benweese/home-budget/issues/198)) ([6912cfc](https://github.com/benweese/home-budget/commit/6912cfc584582be22c2dec27bcacdd7e4bce3b96))
+* **web:** the Ask Bob page ([#218](https://github.com/benweese/home-budget/issues/218)) ([2492716](https://github.com/benweese/home-budget/commit/2492716ad8b2e84676cbb11fc28a97fa00ba0250))
+* **worker:** a daily brief posted to the Discord channel ([#219](https://github.com/benweese/home-budget/issues/219)) ([ffca722](https://github.com/benweese/home-budget/commit/ffca722c5ab9e4c8dbf085529e3000686ac9d485))
+* **worker:** a Discord bot endpoint that answers /bob and /help ([#213](https://github.com/benweese/home-budget/issues/213)) ([9d3b2ff](https://github.com/benweese/home-budget/commit/9d3b2ff581f468997dd4eda88a73d197c0863dbc))
+* **worker:** Bob's Worker side: askBob, POST /api/bob and the neuron cap ([#217](https://github.com/benweese/home-budget/issues/217)) ([25fdb25](https://github.com/benweese/home-budget/commit/25fdb2589ac763fd37570aa234fc8f5a656f0618))
+* **worker:** Discord /balance, /spend, /envelopes and /funds ([#216](https://github.com/benweese/home-budget/issues/216)) ([da54bf7](https://github.com/benweese/home-budget/commit/da54bf799e716fe87891273c085cc58f21f6e119))
+
+
+### Bug fixes
+
+* **web:** let the Ledger lowest-day line wrap at 300% text on a small phone ([#212](https://github.com/benweese/home-budget/issues/212)) ([c4fced7](https://github.com/benweese/home-budget/commit/c4fced7327ba3bf86236ff8ede3b3165c2fcd814))
+* **web:** stop the app name and the Ledger Checking today figure breaking mid-word at 300% text ([#214](https://github.com/benweese/home-budget/issues/214)) ([0282ced](https://github.com/benweese/home-budget/commit/0282ced947cd50324449aeb327a91498faa07797))
+* **worker:** show private bills in the Discord brief with the amount and no name ([#220](https://github.com/benweese/home-budget/issues/220)) ([133a1c7](https://github.com/benweese/home-budget/commit/133a1c788b1b4298bc94658c71bee340e70836eb))
+
 ## [0.6.1](https://github.com/benweese/home-budget/compare/v0.6.0...v0.6.1) (2026-12-07)
 
 
