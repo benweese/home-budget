@@ -884,7 +884,7 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						<SiteNav links={MENU_LINKS} label="Switch page, closed example" forceMenu />
 					</State>
 					<State title="Menu, open: the current page marked">
-						<div class="gallery-menu-room">
+						<div class="gallery-menu-room gallery-menu-room--page-list">
 							<SiteNav links={MENU_LINKS} label="Switch page, open example" startOpen forceMenu />
 						</div>
 					</State>

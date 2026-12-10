@@ -177,6 +177,11 @@
 .tg-form .hb-field {
 	width: 100%;
 }
+/* A mistake's words can hold a long word ("Subscription."): at the largest text it breaks inside the word rather than push the page sideways. */
+.tg-form .hb-error-text {
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
 /* Archive and Restore, under the form (they are not part of Save). A rule above, like the question they open. */
 .tg-more {
 	display: grid;

@@ -143,6 +143,6 @@ describe("the migrations", () => {
 			"tags_name_key",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(17);
+		expect(history).toHaveLength(18);
 	});
 });

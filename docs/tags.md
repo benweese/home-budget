@@ -40,8 +40,9 @@ read against it (MR-191), the usage numbers for Insights (MR-192) and the page's
 
 ```ts
 { text: "#gift", name: "gift", kind: "defined", tag: { id, name, label, note, archived } }
-// kind: "owner" | "none" | "envelope" | "fund" | "defined" | "unknown"
 ```
+
+`kind` is one of `owner`, `none`, `envelope`, `fund`, `defined` or `unknown`; `tag` is there only for `defined`.
 
 `words` is the list of words that already mean something (`TagWord`: an envelope's, a fund's, a person's tag, or a `hidden` private
 envelope's). The Worker builds it with `tagWordsOf` in `apps/worker/src/api/tags-data.ts`.
@@ -53,11 +54,14 @@ returns:
 
 ```ts
 {
-  rows: [{ tagId, name, label, archived, count, outCents, inCents }], // defined tags used in the range, most entries first
-  unlisted: [{ name, count, outCents, inCents }],                      // unknown words, the same figures
-  untaggedCount: number,                                               // entries with no defined tag
+  rows: [{ tagId, name, label, archived, count, outCents, inCents }],
+  unlisted: [{ name, count, outCents, inCents }],
+  untaggedCount: number,
 }
 ```
+
+`rows` are the defined tags used in the range, most entries first. `unlisted` are the unknown words, with the same figures.
+`untaggedCount` is the entries with no defined tag.
 
 Both days of the range count. An entry with two tags counts in full under each, so sum one row, never the rows. Money out and in are
 kept apart as positive cents. Nothing is stored; no page shows it yet.
