@@ -143,6 +143,56 @@ describe("searching", () => {
 		expect(ctrl.found.value?.count).toBeGreaterThan(0);
 	});
 
+	it("Try again reads the search that failed, not the one that was showing before it", async () => {
+		const { source } = make();
+		let failing = true;
+		const flaky: DataSource = {
+			...source,
+			findLedgerLines: (query) =>
+				failing && query.text === "gloom"
+					? Promise.reject(new DataSourceError("Not today."))
+					: source.findLedgerLines(query),
+		};
+		const ctrl = createLedgerSearchController(flaky);
+		await ctrl.start();
+		ctrl.setField("text", "lurch");
+		await ctrl.search();
+		expect(ctrl.state.value.kind).toBe("ready");
+		// The form changes to B and B fails: the retry is B's.
+		ctrl.setField("text", "gloom");
+		await ctrl.search();
+		expect(ctrl.state.value).toEqual({ kind: "error", message: "Not today." });
+		expect(ctrl.searched.value?.text).toBe("gloom");
+		// Even when the form is changed again before pressing Try again, it asks what failed.
+		ctrl.setField("text", "zebra");
+		failing = false;
+		await ctrl.retry();
+		expect(ctrl.state.value.kind).toBe("ready");
+		const names = ctrl.days.value.flatMap((d) => d.lines.map((l) => l.name.toLowerCase()));
+		expect(names.length).toBeGreaterThan(0);
+		expect(names.every((name) => name.includes("gloom"))).toBe(true);
+		expect(ctrl.form.value.text).toBe("zebra");
+	});
+
+	it("a first search that fails is the one Try again reads, whatever the form says now", async () => {
+		const { source } = make();
+		let failing = true;
+		const flaky: DataSource = {
+			...source,
+			findLedgerLines: (query) =>
+				failing ? Promise.reject(new DataSourceError("Not today.")) : source.findLedgerLines(query),
+		};
+		const ctrl = createLedgerSearchController(flaky);
+		await ctrl.start();
+		ctrl.setField("text", "lurch");
+		await ctrl.search();
+		ctrl.setField("text", "");
+		failing = false;
+		await ctrl.retry();
+		const names = ctrl.days.value.flatMap((d) => d.lines.map((l) => l.name.toLowerCase()));
+		expect(names.every((name) => name.includes("lurch"))).toBe(true);
+	});
+
 	it("a failure that isn't the app's words reads as the page's own", async () => {
 		const { source } = make();
 		const broken: DataSource = { ...source, findLedgerLines: () => Promise.reject(new Error("boom")) };

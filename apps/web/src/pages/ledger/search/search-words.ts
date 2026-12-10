@@ -8,9 +8,9 @@ export const SEARCH_WORDS = {
 	/** The Ledger's link, and the page's own title. */
 	link: "Search",
 	title: "Search the Ledger",
-	back: "Back to the Lynx Ledger",
 	intro: "Search every transaction, old ones too. Type a word, or open More filters to narrow it down.",
-	form: "Search the Ledger",
+	/** The form's own heading (an h2 under the page title) and the name of its search landmark. */
+	form: "Find a transaction",
 	find: "Find in names and notes",
 	search: "Search",
 	searching: "Searching…",
@@ -26,6 +26,8 @@ export const SEARCH_WORDS = {
 	status: "Status",
 	tag: "Tag",
 	tagHint: "A word from a #tag",
+	/** Under both amount fields: the unit, the point and the missing minus sign. */
+	amountHint: "In dollars, with a point for the cents, like 12.50. No minus sign.",
 	recurring: "Only recurring items",
 	idle: "Nothing searched yet. Press Search to list every transaction, newest first, or narrow it down first.",
 	loadingTitle: "Couldn't open the search",

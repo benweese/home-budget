@@ -612,3 +612,118 @@ describe("an empty form (MR-198)", () => {
 		for (const change of set) expect(findFormIsEmpty({ ...EMPTY_FIND_FORM, ...change })).toBe(false);
 	});
 });
+
+describe("review fixes: hidden envelopes, tags, amounts, speed (MR-196 to MR-199)", () => {
+	const hiddenEnvelope = weekly("private-1", "Surprise", 5_000, { private: true, createdBy: "morticia" });
+	const sealed = entry("2026-12-01", -800, {
+		id: "sealed",
+		note: "Dinner",
+		parts: [{ envelopeId: "private-1", cents: -800 }],
+	});
+	const openLine = entry("2026-12-01", -300, {
+		id: "open",
+		note: "Coffee",
+		parts: [{ envelopeId: "shopping", cents: -300 }],
+	});
+
+	it("an opaque private-N envelope id never groups or totals another person's private envelope", () => {
+		const snapshot = ledgerOf({ entries: [sealed, openLine], envelopes: [shopping, hiddenEnvelope] });
+		const found = searchLedger(snapshot, query({ envelope: "private-1" }), now);
+		expect(found).toMatchObject({ count: 0, outCents: 0, inCents: 0, countText: "No matches" });
+		// It is still one line of the whole ledger, called Private, and the creator's own id still works for the creator.
+		expect(ids(searchLedger(snapshot, query(), now))).toEqual(["sealed", "open"]);
+		expect(searchLedger(snapshot, query(), now).days.at(0)?.lines.at(0)?.envelope).toBe("Private");
+		const hers = ledgerOf({
+			entries: [sealed, openLine],
+			envelopes: [shopping, hiddenEnvelope],
+			viewerId: "morticia",
+		});
+		expect(ids(searchLedger(hers, query({ envelope: "private-1" }), now))).toEqual(["sealed"]);
+	});
+
+	it("a tag made only of marks (# or a comma) is a mistake on the Tag field, not 'matches all'", () => {
+		for (const tag of ["#", ",", " # , ## ", ":"]) {
+			const checked = findFormCheck({ ...EMPTY_FIND_FORM, tag });
+			expect(checked.ok, JSON.stringify(tag)).toBe(false);
+			expect(!checked.ok && checked.problems).toEqual([
+				{ field: "tag", message: "Type a word from a #tag, like bfund." },
+			]);
+		}
+		expect(findFormCheck({ ...EMPTY_FIND_FORM, tag: "#a" }).ok).toBe(true);
+		expect(findFormCheck({ ...EMPTY_FIND_FORM, tag: "" }).ok).toBe(true);
+		// Asked anyway (a request that skipped the form), it finds nothing rather than everything.
+		const { snapshot } = household();
+		expect(searchLedger(snapshot, query({ tag: "#" }), now).count).toBe(0);
+	});
+
+	it("an amount with a comma before exactly two digits at the end is refused, not read as thousands", () => {
+		for (const text of ["12,50", "$12,50", "1,234,56", " 7,05 "]) {
+			for (const field of ["min", "max"] as const) {
+				const checked = findFormCheck({ ...EMPTY_FIND_FORM, [field]: text });
+				expect(!checked.ok && checked.problems, text).toEqual([
+					{ field, message: "Use a point for the cents, like 12.50." },
+				]);
+			}
+		}
+		const thousands = findFormCheck({ ...EMPTY_FIND_FORM, min: "1,250", max: "$2,000.50" });
+		expect(thousands.ok && [thousands.filters.minCents, thousands.filters.maxCents]).toEqual([
+			125_000, 200_050,
+		]);
+		// Exactly two digits is the rule: one digit after a comma is left to the shared reader (12,5 is $125).
+		const one = findFormCheck({ ...EMPTY_FIND_FORM, min: "12,5" });
+		expect(one.ok && one.filters.minCents).toBe(12_500);
+		expect(findFormCheck({ ...EMPTY_FIND_FORM, min: "12.50" }).ok).toBe(true);
+	});
+
+	it("when a line has two sets of facts the first one is the line's, as the scan it replaced read them", () => {
+		const line = entry("2026-12-01", -100, { id: "twice", note: "Twice" });
+		const snapshot = {
+			...ledgerOf({ entries: [line] }),
+			entryFacts: [
+				{ entryId: "twice", source: "typed" as const, confirmed: false, ownerId: "morticia" },
+				{ entryId: "twice", source: "typed" as const, confirmed: false, ownerId: "gomez" },
+			],
+		};
+		expect(ids(searchLedger(snapshot, query({ owner: "morticia" }), now))).toEqual(["twice"]);
+		expect(ids(searchLedger(snapshot, query({ owner: "gomez" }), now))).toEqual([]);
+	});
+
+	it("a cursor whose line id holds a bar still pages: the id is everything after the first bar", () => {
+		const lines = ["x|3", "x|2", "x|1"].map((id) => entry("2026-12-03", -100, { id, note: id }));
+		const snapshot = ledgerOf({ entries: lines });
+		const first = searchLedger(snapshot, query({}, { limit: 1 }), now);
+		expect(ids(first)).toEqual(["x|3"]);
+		expect(first.nextCursor).toBe("2026-12-03|x|3");
+		const second = searchLedger(snapshot, query({}, { limit: 1, cursor: first.nextCursor }), now);
+		expect(ids(second)).toEqual(["x|2"]);
+		const third = searchLedger(snapshot, query({}, { limit: 1, cursor: second.nextCursor }), now);
+		expect(ids(third)).toEqual(["x|1"]);
+		expect(third.nextCursor).toBeUndefined();
+	});
+
+	it("reads each line's facts once: a few thousand lines with facts cost a few reads each, not a scan each", () => {
+		const count = 5_000;
+		const lines = Array.from({ length: count }, (_, i) =>
+			entry("2026-12-01", -100 - i, { id: `bulk-${String(i)}`, note: `Line ${String(i)}` }),
+		);
+		const facts: LedgerEntryFacts[] = lines.map((line) => ({
+			entryId: line.id,
+			source: "bank",
+			confirmed: true,
+			ownerId: "gomez",
+		}));
+		let reads = 0;
+		const counted = new Proxy(facts, {
+			get(target, property, receiver) {
+				if (typeof property === "string" && /^\d+$/.test(property)) reads += 1;
+				return Reflect.get(target, property, receiver) as unknown;
+			},
+		});
+		const snapshot = { ...ledgerOf({ entries: lines }), entryFacts: counted };
+		const started = performance.now();
+		const found = searchLedger(snapshot, query({ text: "4999" }), now);
+		expect(performance.now() - started).toBeLessThan(3_000);
+		expect(found.count).toBe(1);
+		expect(reads).toBeLessThanOrEqual(count * 3);
+	});
+});

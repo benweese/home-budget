@@ -67,10 +67,15 @@
 	gap: var(--hb-space-3);
 	align-items: center;
 }
+/* No grid gap: the two status boxes under the matches are always in the page (so a screen reader announces what lands in them)
+   and are empty most of the time, and an empty box must not add a gap row. Spacing is the top margin of each child that has
+   something in it (the heading, the first child, has none). */
 .ls-results {
 	display: grid;
-	gap: var(--hb-space-3);
 	min-width: 0;
+}
+.ls-results > :not(:empty):not(:first-child) {
+	margin-block-start: var(--hb-space-3);
 }
 .ls-results-title,
 .ls-day-title {

@@ -136,15 +136,18 @@ button uses.
 ## Search (everyone, MR-196 to MR-199)
 
 To find a transaction you remember, old ones too. **Search** is a link beside "Add a transaction" (both people see it, and it is not in
-the Menu); it opens its own page, `/ledger/search`, with a link back to the Ledger. Nothing is written.
+the Menu); it opens its own page, `/ledger/search`; the Menu is the way back (the page has no "Back to ..." link of its own). Nothing is written.
 
 - **One Find box**, labelled "Find in names and notes". Every word has to be there, in any case, and part of a word is enough
   ("loom" finds "Gloom Coffee"). It also reads the bank's own name for a line.
 - **More filters** is a native fold under it, with labelled fields: **From** and **To** (both days included), **Smallest amount**
-  and **Largest amount** (dollars as you type them, like 12.50; the size of the amount, whichever way the money goes),
+  and **Largest amount** (dollars with a point for the cents, like 12.50, and no minus sign: the hint under each field says so; `12,50` is refused
+  with "Use a point for the cents, like 12.50." instead of being read as $1,250; the size of the amount, whichever way the money goes),
   **Which way did the money go?** (money in or out, money out, money in), **Envelope** (Any, No envelope, or one of the household's, funds and
   closed ones too), **Owner** (Anyone, The household, or a person), **Status** (Planned, Charged, Pending or Posted), **Tag** ("A word
-  from a #tag": any case, and `eating-out` finds `#eatingout`; several words, any one matches) and **Only recurring items**.
+  from a #tag": any case, and `eating-out` finds `#eatingout`; several words, any one matches; only marks such as `#` or a comma is a
+  mistake on the field, not "every line". The spellings added to a tag in Settings (tag aliases) and the household's list of defined tags are **not** applied: type the
+  tag the way the note has it) and **Only recurring items**.
 - **Search** (or Enter in a field) runs it. Searching with nothing typed lists every transaction, newest first. **Clear** appears once
   something is typed or chosen; it puts the form back and lists everything again.
 - **The answer** is a heading that says how many and what went out and came in ("12 matches, $40.00 out, $3,100.00 in", or "No
@@ -156,7 +159,7 @@ the Menu); it opens its own page, `/ledger/search`, with a link back to the Ledg
 - **No match** says so in words with **Clear the search**; a Ledger with nothing in it says that instead. A search that fails says
   so with **Try again**, which reads the same search again.
 - **Mistakes** (a day that isn't a day, the last day before the first, an amount that isn't dollars and cents, the largest under the
-  smallest) are worded on their own field, and from two mistakes also in a "There is a problem" summary of links. A mistake inside
+  smallest, a tag of only marks) are worded on their own field, and from two mistakes also in a "There is a problem" summary of links. A mistake inside
   More filters opens it and puts focus on the field.
 - **There is no link from a result to the Ledger's day yet** (the Ledger has no address for a day), so a result is a plain line.
 - **Privacy (MR-197).** Search reads only what you can read. Another person's Private transaction is found as the words "Private
@@ -167,6 +170,10 @@ the Menu); it opens its own page, `/ledger/search`, with a link back to the Ledg
   recurring item's coming days that no transaction stands for yet are forecasts, not lines, and are not searched. There is no
   migration. A **kind** filter (bill, subscription, income, transfer) and a list of defined tags are not here yet: each is one more
   field and one more line in core's filter list.
+- **For a screen reader.** The page reads h1, then the form's own h2 ("Find a transaction"; the "There is a problem" summary is an h3 under it),
+  then the results' h2 and an h3 for each day, so no level is skipped. A day is a plain block, not a landmark. A line reads in order, with a
+  pause between its parts: name, amount, status, envelope, owner. "Showing 50 of 140." and "Couldn't load more. Try again." sit in status boxes
+  that are always in the page, so what lands in them is announced.
 
 ## Find and fix (admin only, MR-180)
 

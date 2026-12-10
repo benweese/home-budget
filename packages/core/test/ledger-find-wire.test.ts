@@ -74,6 +74,28 @@ describe("the search request on the wire (MR-196)", () => {
 		expect(parse({ q: "x".repeat(100) }).success).toBe(true);
 	});
 
+	it("refuses a largest amount under the smallest, in words, and a tag of only marks", () => {
+		const reversed = parse({ min: "2000", max: "1000" });
+		expect(!reversed.success && reversed.error.issues.map((i) => i.message)).toEqual([
+			"The largest amount can't be less than the smallest.",
+		]);
+		expect(parse({ min: "1000", max: "1000" }).success).toBe(true);
+		expect(parse({ min: "1000" }).success).toBe(true);
+		for (const tag of ["#", ",", " # , "]) {
+			const bad = parse({ tag });
+			expect(!bad.success && bad.error.issues.map((i) => i.message), tag).toEqual([
+				"Type a word from a #tag, like bfund.",
+			]);
+		}
+		expect(parse({ tag: "xmas" }).success).toBe(true);
+		expect(parse({ tag: "" }).success).toBe(true);
+	});
+
+	it("a cursor whose line id holds a bar is one we made", () => {
+		const parsed = parse({ cursor: "2026-03-04|a|b" });
+		expect(parsed.success && parsed.data.cursor).toBe("2026-03-04|a|b");
+	});
+
 	it("the query string a query makes reads back as the same query", () => {
 		const queries: LedgerFindQuery[] = [
 			{ ...NO_FILTERS, limit: 50 },

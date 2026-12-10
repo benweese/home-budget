@@ -1,6 +1,4 @@
-import { PATHS } from "../../../paths.ts";
 import { useEffect, useState } from "preact/hooks";
-import { AppLink } from "../../../components/AppLink.tsx";
 import { LoadStatus } from "../../../components/LoadStatus.tsx";
 import type { DataSource } from "../../../data/data-source.ts";
 import { LedgerSearchView, type SearchActions, type SearchUi } from "./LedgerSearchView.tsx";
@@ -58,11 +56,6 @@ export function LedgerSearchPage({ source }: { source: DataSource }) {
 	return (
 		<div class="ledger-search">
 			<h1 class="page-title">{W.title}</h1>
-			<p class="ls-back">
-				<AppLink href={PATHS.ledger} class="hb-footer-link">
-					{W.back}
-				</AppLink>
-			</p>
 			<p class="ls-intro">{W.intro}</p>
 			<LoadStatus
 				state={open.kind === "ready" ? "ready" : open.kind}

@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { render } from "preact";
 import { page, userEvent } from "vitest/browser";
 import { demoNow } from "@home-budget/mocks";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
@@ -25,6 +26,23 @@ afterEach(async () => {
 	await page.viewport(414, 800);
 });
 
+/** The results heading ("12 matches, ..." or "No matches"): the form has an h2 of its own. */
+const resultsHeading = () => page.getByRole("heading", { level: 2, name: /^(\d+ match|No matches)/ });
+
+/** The heading levels in the page, in reading order. */
+const outline = (): number[] =>
+	[...document.querySelectorAll("h1, h2, h3, h4, h5, h6")].map((h) => Number(h.tagName.slice(1)));
+
+/** No heading skips a level going down (h1 then h3), and the first is an h1. */
+const expectNoSkip = (levels: readonly number[]): void => {
+	expect(levels.at(0)).toBe(1);
+	levels.forEach((level, i) => {
+		expect(level, `heading ${String(i)} of ${levels.join(",")}`).toBeLessThanOrEqual(
+			(levels[i - 1] ?? 0) + 1,
+		);
+	});
+};
+
 function show(ui: SearchUi, actions: Partial<SearchActions> = {}): HTMLElement {
 	return mount(<LedgerSearchView ui={ui} actions={{ ...SEARCH_NO_ACTIONS, ...actions }} />);
 }
@@ -38,7 +56,9 @@ test("the Find box is labelled, the filters fold is closed, and nothing is searc
 	await expect.element(page.getByRole("textbox", { name: W.find })).toBeVisible();
 	expect(root.querySelector("details")?.open).toBe(false);
 	await expect.element(page.getByText(W.idle)).toBeVisible();
-	expect(page.getByRole("heading", { level: 2 }).elements().length).toBe(0);
+	expect(resultsHeading().elements().length).toBe(0);
+	// The form has its own heading, so the page reads h1, h2 (this), then the results' h2.
+	await expect.element(page.getByRole("heading", { level: 2, name: W.form })).toBeInTheDocument();
 	// No Clear button while the form is empty.
 	expect(page.getByRole("button", { name: W.clear }).elements().length).toBe(0);
 });
@@ -105,7 +125,7 @@ test("searching: the state says so and the Search button is busy", async () => {
 	await expect
 		.element(page.getByRole("button", { name: W.searching }))
 		.toHaveAttribute("aria-disabled", "true");
-	expect(page.getByRole("heading", { level: 2 }).elements().length).toBe(0);
+	expect(resultsHeading().elements().length).toBe(0);
 });
 
 test("a search that failed says so, with Try again", async () => {
@@ -236,6 +256,110 @@ test("typing, choosing and pressing Search send the fields and the press", async
 	await expect.element(page.getByRole("button", { name: W.clear })).toBeVisible();
 });
 
+test("the amount fields say what to type: dollars with a point, no minus sign", async () => {
+	show({ ...SEARCH_BASE, moreOpen: true });
+	for (const label of [W.min, W.max]) {
+		await expect
+			.element(page.getByLabelText(label, { exact: true }))
+			.toHaveAccessibleDescription(W.amountHint);
+	}
+	expect(W.amountHint).toMatch(/dollars/);
+	expect(W.amountHint).toMatch(/12\.50/);
+	expect(W.amountHint).toMatch(/minus/);
+});
+
+test("the count and the Couldn't load more message live in status boxes that are always in the page", () => {
+	// No more to load: both boxes are there, and empty.
+	const root = show(SEARCH_READY);
+	const empty = [...root.querySelectorAll<HTMLElement>("[role='status']")].filter(
+		(el) => el.classList.contains("ls-showing") || el.classList.contains("ls-more-status"),
+	);
+	expect(empty.map((el) => el.className)).toEqual(["ls-showing", "ls-more-status hb-error"]);
+	expect(empty.map((el) => el.textContent)).toEqual(["", ""]);
+	root.remove();
+	// More to load, one failed: the same two boxes hold the words.
+	const more = show({ ...SEARCH_READY, hasMore: true, moreError: W.moreFailed });
+	const boxes = [...more.querySelectorAll<HTMLElement>(".ls-showing, .ls-more-status")];
+	expect(boxes.map((el) => el.getAttribute("role"))).toEqual(["status", "status"]);
+	expect(boxes.map((el) => el.textContent)).toEqual(["Showing 6 of 6.", W.moreFailed]);
+});
+
+test("the Couldn't load more box is the same element before and after the message, so it is announced", () => {
+	const root = show({ ...SEARCH_READY, hasMore: true });
+	const box = root.querySelector(".ls-more-status");
+	expect(box?.textContent).toBe("");
+	// The page draws again with the failure (the same container, as a signal change does): the box is kept, and now says it.
+	render(
+		<LedgerSearchView
+			ui={{ ...SEARCH_READY, hasMore: true, moreError: W.moreFailed }}
+			actions={SEARCH_NO_ACTIONS}
+		/>,
+		root,
+	);
+	expect(root.querySelector(".ls-more-status")).toBe(box);
+	expect(box?.textContent).toBe(W.moreFailed);
+	expect(box?.getAttribute("role")).toBe("status");
+	// And the count box likewise, when the pages run out and "Showing" goes quiet.
+	const showing = root.querySelector(".ls-showing");
+	render(<LedgerSearchView ui={{ ...SEARCH_READY, hasMore: false }} actions={SEARCH_NO_ACTIONS} />, root);
+	expect(root.querySelector(".ls-showing")).toBe(showing);
+	expect(showing?.textContent).toBe("");
+});
+
+test("headings: the form has an h2 of its own, so the levels run h1, h2, h3 and never skip", async () => {
+	adminPage();
+	await expect.element(page.getByRole("heading", { level: 1, name: W.title })).toBeVisible();
+	await expect.element(page.getByRole("textbox", { name: W.find })).toBeVisible();
+	expectNoSkip(outline());
+	expect(outline()).toEqual([1, 2]);
+	// Two mistakes: the summary is an h3 under the form's h2.
+	await userEvent.click(page.getByText(W.moreFilters));
+	await userEvent.fill(page.getByLabelText(W.from, { exact: true }), "2026-12-01");
+	await userEvent.fill(page.getByLabelText(W.to, { exact: true }), "2026-11-01");
+	await userEvent.fill(page.getByLabelText(W.min, { exact: true }), "x");
+	await userEvent.click(page.getByRole("button", { name: W.search }));
+	await expect.element(page.getByRole("heading", { level: 3, name: "There is a problem" })).toBeVisible();
+	expect(outline()).toEqual([1, 2, 3]);
+	expectNoSkip(outline());
+});
+
+test("headings: the matches add an h2 for the results and an h3 for each day", () => {
+	const root = mount(
+		<div>
+			<h1>{W.title}</h1>
+			<LedgerSearchView ui={SEARCH_READY} actions={SEARCH_NO_ACTIONS} />
+		</div>,
+	);
+	expectNoSkip(outline());
+	expect(outline()).toEqual([1, 2, 2, 3, 3, 3]);
+	root.remove();
+});
+
+test("a day is a plain block with an h3, not a landmark: the results are the only region", () => {
+	const root = show(SEARCH_READY);
+	expect(root.querySelectorAll("section").length).toBe(1);
+	expect(root.querySelectorAll(".ls-day").length).toBe(3);
+	for (const day of root.querySelectorAll(".ls-day")) expect(day.tagName).toBe("DIV");
+	expect(page.getByRole("region").elements().length).toBe(1);
+});
+
+test("a match reads in order, with a pause between the name, amount, status, envelope and owner", () => {
+	const root = show(SEARCH_READY);
+	const cake = root.querySelector<HTMLElement>("[data-entry-id='s-1']");
+	const read = (cake?.textContent ?? "").replace(/\s+/g, " ");
+	expect(read).toMatch(/^Cake for the bake sale #bfund, .*\$42\.18, Charged, Gifts, .*Pugsley$/);
+	// The pauses are for a screen reader only.
+	const pauses = [...(cake?.querySelectorAll(".visually-hidden") ?? [])].filter(
+		(el) => el.textContent === ", ",
+	);
+	expect(pauses.length).toBe(4);
+	// A recurring one keeps its words together, and a household line (no owner) ends after the envelope.
+	const recurring = (root.querySelector("[data-entry-id='s-4']")?.textContent ?? "").replace(/\s+/g, " ");
+	expect(recurring).toMatch(/Pending · Recurring, /);
+	const household = (root.querySelector("[data-entry-id='s-3']")?.textContent ?? "").replace(/\s+/g, " ");
+	expect(household).not.toMatch(/, $/);
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // The whole page, on the mock source
 
@@ -244,7 +368,7 @@ test("the page: type, press Search, read the matches; focus lands on the results
 	await expect.element(page.getByRole("heading", { level: 1, name: W.title })).toBeVisible();
 	await userEvent.fill(page.getByRole("textbox", { name: W.find }), "gloom coffee");
 	await userEvent.click(page.getByRole("button", { name: W.search }));
-	const heading = page.getByRole("heading", { level: 2, name: /^\d+ matches/ });
+	const heading = resultsHeading();
 	await expect.element(heading).toBeVisible();
 	expect(heading.element().textContent).toBe("24 matches, $719.40 out, $0.00 in");
 	expect(document.activeElement).toBe(heading.element());
@@ -260,7 +384,7 @@ test("the page: More filters narrows by owner, money, status and amount, and Cle
 	await userEvent.fill(page.getByLabelText(W.min, { exact: true }), "40");
 	await userEvent.fill(page.getByLabelText(W.max, { exact: true }), "100");
 	await userEvent.click(page.getByRole("button", { name: W.search }));
-	const heading = page.getByRole("heading", { level: 2 });
+	const heading = resultsHeading();
 	await expect.poll(() => heading.element().textContent).toMatch(/^\d+ matches?, \$[\d,.]+ out, \$0\.00 in$/);
 	const lines = [...document.querySelectorAll<HTMLElement>(".ls-line")];
 	expect(lines.length).toBeGreaterThan(0);
@@ -270,9 +394,7 @@ test("the page: More filters narrows by owner, money, status and amount, and Cle
 		expect(line.textContent).toContain("Money out");
 	}
 	await userEvent.click(page.getByRole("button", { name: W.clear }));
-	await expect
-		.poll(() => page.getByRole("heading", { level: 2 }).element().textContent)
-		.toMatch(/^155 matches/);
+	await expect.poll(() => resultsHeading().element().textContent).toMatch(/^155 matches/);
 	expect(document.activeElement).toBe(page.getByRole("textbox", { name: W.find }).element());
 	expect((page.getByLabelText(W.min, { exact: true }).element() as HTMLInputElement).value).toBe("");
 });
@@ -283,9 +405,7 @@ test("the page: no match offers Clear the search, which puts the lines back and 
 	await userEvent.keyboard("{Enter}");
 	await expect.element(page.getByRole("heading", { level: 2, name: "No matches" })).toBeVisible();
 	await userEvent.click(page.getByRole("button", { name: W.clearSearch }));
-	await expect
-		.poll(() => page.getByRole("heading", { level: 2 }).element().textContent)
-		.toMatch(/^155 matches/);
+	await expect.poll(() => resultsHeading().element().textContent).toMatch(/^155 matches/);
 	expect(document.activeElement).toBe(page.getByRole("textbox", { name: W.find }).element());
 });
 
@@ -310,14 +430,14 @@ test("the page: Show more reads the next fifty and the last one sends focus to t
 	await userEvent.click(page.getByRole("button", { name: W.more }));
 	await expect.element(page.getByRole("button", { name: W.more })).not.toBeInTheDocument();
 	expect(document.querySelectorAll(".ls-line").length).toBe(155);
-	expect(document.activeElement).toBe(page.getByRole("heading", { level: 2 }).element());
+	expect(document.activeElement).toBe(resultsHeading().element());
 });
 
 test("the page: a member searches, and never reads the words of another person's Private line", async () => {
 	mount(<LedgerSearchPage source={createMockDataSource({ now: demoNow, as: "member" })} />);
 	await userEvent.fill(page.getByRole("textbox", { name: W.find }), "birthday present");
 	await userEvent.click(page.getByRole("button", { name: W.search }));
-	await expect.poll(() => page.getByRole("heading", { level: 2 }).element().textContent).toMatch(/^1 match,/);
+	await expect.poll(() => resultsHeading().element().textContent).toMatch(/^1 match,/);
 	expect(document.body.textContent).toContain("Birthday present for Gomez");
 	document.body.replaceChildren();
 	adminPage();
@@ -342,6 +462,42 @@ test("the Ledger has a Search link to the page, for both people", async () => {
 		expect(link.element().getAttribute("href")).toMatch(/^\/ledger\/search(\?|$)/);
 		root.remove();
 	}
+});
+
+test("the page has no link to another page: the Menu is the one way, so no Back to the Ledger", async () => {
+	adminPage();
+	await expect.element(page.getByRole("heading", { level: 1, name: W.title })).toBeVisible();
+	expect(page.getByRole("link").elements().length).toBe(0);
+	expect(document.body.textContent).not.toMatch(/Back to/i);
+	await userEvent.click(page.getByRole("button", { name: W.search }));
+	await expect.element(resultsHeading()).toBeVisible();
+	expect(page.getByRole("link").elements().length).toBe(0);
+});
+
+test("the page: 12,50 in an amount is refused in words, not read as $1,250, and 12.50 is fine", async () => {
+	adminPage();
+	await userEvent.click(page.getByText(W.moreFilters));
+	await userEvent.fill(page.getByLabelText(W.min, { exact: true }), "12,50");
+	await userEvent.click(page.getByRole("button", { name: W.search }));
+	const field = page.getByLabelText(W.min, { exact: true });
+	await expect.element(field).toHaveAttribute("aria-invalid", "true");
+	await expect.element(field).toHaveAccessibleDescription(/Use a point for the cents, like 12\.50\./);
+	expect(document.activeElement).toBe(field.element());
+	expect(resultsHeading().elements().length).toBe(0);
+	await userEvent.fill(field, "12.50");
+	await userEvent.click(page.getByRole("button", { name: W.search }));
+	await expect.element(resultsHeading()).toBeVisible();
+});
+
+test("the page: a tag of only marks is a mistake on the Tag field, not every line", async () => {
+	adminPage();
+	await userEvent.click(page.getByText(W.moreFilters));
+	await userEvent.fill(page.getByLabelText(W.tag, { exact: true }), "#");
+	await userEvent.click(page.getByRole("button", { name: W.search }));
+	const field = page.getByLabelText(W.tag, { exact: true });
+	await expect.element(field).toHaveAttribute("aria-invalid", "true");
+	await expect.element(field).toHaveAccessibleDescription(/Type a word from a #tag/);
+	expect(resultsHeading().elements().length).toBe(0);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

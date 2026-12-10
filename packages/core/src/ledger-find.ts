@@ -29,8 +29,19 @@ import { envelopeNameFor } from "./envelopes.ts";
 import type { EntryStatus } from "./entries.ts";
 import { formatDay, parseAmountText, partsText, type MoneyPart } from "./format.ts";
 import { STATUS_WORDS } from "./ledger-columns.ts";
-import { factsOf, isWithheldFrom, PRIVATE_DESCRIPTION, type LedgerSnapshot } from "./ledger.ts";
-import { NO_ENVELOPE_FILTER, searchEnvelopeChoices, type SearchEnvelopeChoice } from "./ledger-search.ts";
+import {
+	defaultFacts,
+	isWithheldFrom,
+	PRIVATE_DESCRIPTION,
+	type LedgerEntryFacts,
+	type LedgerSnapshot,
+} from "./ledger.ts";
+import {
+	hiddenEnvelopes,
+	NO_ENVELOPE_FILTER,
+	searchEnvelopeChoices,
+	type SearchEnvelopeChoice,
+} from "./ledger-search.ts";
 import { HOUSEHOLD } from "./owners.ts";
 import { noteTags } from "./tags.ts";
 
@@ -57,6 +68,9 @@ export const FIND_WORDS = {
 	earlierEnvelope: "An earlier envelope",
 	noName: "(no name)",
 } as const;
+
+/** What a tag typed as only marks ("#", ",") is told. */
+export const FIND_TAG_MARKS = "Type a word from a #tag, like bfund.";
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
 
@@ -147,6 +161,8 @@ interface Prepared {
 	readonly filters: LedgerFilters;
 	readonly words: readonly string[];
 	readonly tags: readonly string[];
+	/** Another person's private envelopes, by the opaque id the snapshot carries them under (`private-1`): never a filter. */
+	readonly hidden: ReadonlySet<string>;
 }
 
 /** A tag as it is compared: lower case, without `_` and `-` (so `#eating-out` = `#eatingout`), like the note reader. */
@@ -192,17 +208,20 @@ const FILTERS: readonly Predicate[] = [
 	// Money out is below zero and money in above it: a line of exactly $0.00 is neither.
 	(l, { filters: f }) =>
 		f.direction === "any" || (f.direction === "out" ? l.amountCents < 0 : l.amountCents > 0),
-	(l, { filters: f }) =>
+	// A hidden envelope's opaque id is not a choice (the form never offers it): asked for anyway, it matches nothing, so no
+	// request can group or total the lines of another person's private envelope.
+	(l, { filters: f, hidden }) =>
 		f.envelope === ""
 			? true
 			: f.envelope === NO_ENVELOPE_FILTER
 				? l.envelopeIds.length === 0
-				: l.envelopeIds.includes(f.envelope),
+				: !hidden.has(f.envelope) && l.envelopeIds.includes(f.envelope),
 	(l, { filters: f }) => f.owner === "" || l.ownerId === f.owner,
 	(l, { filters: f }) => f.status === "any" || l.status === f.status,
 	(l, { filters: f }) => !f.recurring || l.recurring,
 	(l, { words }) => words.every((word) => l.hay.includes(word)),
-	(l, { tags }) => tags.length === 0 || tags.some((tag) => l.tags.includes(tag)),
+	// A tag typed but made only of marks ("#", ",") names nothing: it matches nothing, never everything.
+	(l, { filters: f, tags }) => (f.tag.trim() === "" ? true : tags.some((tag) => l.tags.includes(tag))),
 ];
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -259,9 +278,16 @@ const FORM_ORDER: readonly FindFormField[] = ["text", "from", "to", "min", "max"
 
 const collapse = (text: string): string => text.replace(/\s+/g, " ").trim();
 
-/** An amount typed in dollars: empty is "not set", else whole cents or the words that say what is wrong. */
+/** A comma before the last two digits ("12,50"): the way some write cents, which the shared reader would take as $1,250. */
+const COMMA_CENTS = /,\d{2}$/;
+
+/**
+ * An amount typed in dollars: empty is "not set", else whole cents or the words that say what is wrong. A comma before exactly
+ * two digits at the end is refused here (only here: the shared reader is left as it is) rather than read as thousands.
+ */
 function amountOf(text: string): { readonly cents: number | undefined } | { readonly problem: string } {
 	if (text.trim() === "") return { cents: undefined };
+	if (COMMA_CENTS.test(text.trim())) return { problem: "Use a point for the cents, like 12.50." };
 	const parsed = parseAmountText(text);
 	if ("problem" in parsed) return { problem: parsed.problem };
 	if (parsed.cents > FIND_AMOUNT_MAX_CENTS) return { problem: "That amount is too big." };
@@ -283,6 +309,8 @@ export function findFormCheck(form: FindFormText): FindFormResult {
 	}
 	if (tag.length > FIND_TEXT_MAX) {
 		problems.push({ field: "tag", message: `Keep the tag under ${String(FIND_TEXT_MAX)} characters.` });
+	} else if (tag !== "" && findTagsOf(tag).length === 0) {
+		problems.push({ field: "tag", message: FIND_TAG_MARKS });
 	}
 	const from = form.from === "" ? undefined : isIsoDate(form.from) ? form.from : null;
 	const to = form.to === "" ? undefined : isIsoDate(form.to) ? form.to : null;
@@ -497,12 +525,20 @@ export function searchLedger(
 	const envelopes = new Map(snapshot.ledger.envelopes.map((e) => [e.id, e]));
 	const people = new Map(snapshot.people.map((p) => [p.id, p]));
 	const choices = new Map(searchEnvelopeChoices(snapshot, now).map((c) => [c.value, c.label]));
-	const prepared: Prepared = { filters, words: wordsOf(filters.text), tags: findTagsOf(filters.tag) };
+	const prepared: Prepared = {
+		filters,
+		words: wordsOf(filters.text),
+		tags: findTagsOf(filters.tag),
+		hidden: hiddenEnvelopes(snapshot),
+	};
+	// One pass over the facts: looking each line's up with a scan would cost lines times facts.
+	const factsById = new Map<string, LedgerEntryFacts>();
+	for (const fact of snapshot.entryFacts) if (!factsById.has(fact.entryId)) factsById.set(fact.entryId, fact);
 
 	const lines = new Map<string, FoundLine>();
 	const matched: Candidate[] = [];
 	for (const entry of snapshot.ledger.entries) {
-		const facts = factsOf(snapshot, entry.id);
+		const facts = factsById.get(entry.id) ?? defaultFacts(entry.id);
 		const extraOf = extra.get(entry.id);
 		const withheld = isWithheldFrom(facts, snapshot.viewerId);
 		// What the viewer reads of this line: a withheld one says only that it is private, and the bank's name is theirs to read only

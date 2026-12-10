@@ -2429,7 +2429,10 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to M
 		() => {
 			const first = found(gomez, { limit: 100 });
 			expect(first).toMatchObject({ count: 155, shown: 100, nextCursor: "2026-12-03|led-055" });
-			const second = found(gomez, { limit: 100, cursor: first.nextCursor });
+			const second = found(gomez, {
+				limit: 100,
+				...(first.nextCursor === undefined ? {} : { cursor: first.nextCursor }),
+			});
 			expect(second).toMatchObject({
 				count: 155,
 				shown: 55,

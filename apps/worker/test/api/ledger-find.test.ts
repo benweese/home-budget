@@ -206,4 +206,53 @@ describe("search the Ledger (MR-196 to MR-199)", () => {
 		expect(ids(await found("gomez", { ...JAN, envelope: "her-surprise" }))).toEqual([]);
 		expect(ids(await found("gomez", { ...JAN, q: "surprise dinner" }))).toEqual(["old-f"]);
 	});
+
+	test("another person's private envelope can't be asked for by its opaque id, so it never groups or totals its lines", async () => {
+		// The Ledger names it private-1 to everyone but its maker; asked for, it finds nothing.
+		const gomez = await found("gomez", { ...JAN, envelope: "private-1" });
+		expect(gomez).toMatchObject({ count: 0, outCents: 0, inCents: 0, countText: "No matches" });
+		expect(ids(await found("gomez", { ...JAN, envelope: "private-2" }))).toEqual([]);
+		// Its maker still reads it under its own id.
+		expect(ids(await found("morticia", { ...JAN, envelope: "her-surprise" }))).toEqual(["old-f"]);
+	});
+
+	test("a note that names another person's private envelope's tag reads #private, so a text search never finds the tag", async () => {
+		await insert({ id: "tagged", date: "2026-02-03", cents: -1_100, note: "Secret box #surprise" });
+		const from = { from: "2026-02-01", to: "2026-02-28" };
+		for (const params of [{ q: "surprise" }, { q: "secret surprise" }, { tag: "surprise" }]) {
+			expect(ids(await found("gomez", { ...from, ...params })), JSON.stringify(params)).toEqual([]);
+		}
+		const mine = await found("gomez", { ...from, q: "secret box" });
+		expect(mine.days.flatMap((d) => d.lines.map((l) => l.name))).toEqual(["Secret box #private"]);
+		expect(JSON.stringify(mine)).not.toContain("surprise");
+		// Its maker reads the note as typed.
+		expect(ids(await found("morticia", { ...from, q: "secret surprise" }))).toEqual(["tagged"]);
+	});
+
+	test("words are matched in any case", async () => {
+		expect(ids(await found("gomez", { ...JAN, q: "GiFt ShOp" }))).toEqual(["old-b"]);
+		expect(ids(await found("gomez", { ...JAN, q: "gIfT cArD", tag: "XMAS" }))).toEqual(["old-a"]);
+	});
+
+	test("a largest amount under the smallest and a tag of only marks are refused in words", async () => {
+		const reversed = await find("gomez", { min: "2000", max: "1000" });
+		expect(reversed.status).toBe(400);
+		expect(JSON.stringify(reversed.body)).toContain("The largest amount can't be less than the smallest.");
+		const marks = await find("gomez", { tag: "," });
+		expect(marks.status).toBe(400);
+		expect(JSON.stringify(marks.body)).toContain("Type a word from a #tag");
+		expect((await find("gomez", { min: "1000", max: "1000" })).status).toBe(200);
+	});
+
+	test("a cursor whose line id holds a bar pages on", async () => {
+		await insert({ id: "bar|1", date: "2026-03-04", cents: -100, note: "Bar one" });
+		await insert({ id: "bar|2", date: "2026-03-04", cents: -200, note: "Bar two" });
+		const from = { from: "2026-03-01", to: "2026-03-31" };
+		const first = await found("gomez", { ...from, limit: "1" });
+		expect(ids(first)).toEqual(["bar|2"]);
+		expect(first.nextCursor).toBe("2026-03-04|bar|2");
+		const second = await found("gomez", { ...from, limit: "1", cursor: first.nextCursor ?? "" });
+		expect(ids(second)).toEqual(["bar|1"]);
+		expect(second.nextCursor).toBeUndefined();
+	});
 });

@@ -63,6 +63,10 @@ const directionOf = (value: string): FindDirection =>
 	FIND_DIRECTIONS.find((d) => d.value === value)?.value ?? "any";
 const statusOf = (value: string): FindStatus => FIND_STATUSES.find((s) => s.value === value)?.value ?? "any";
 
+/** A pause for a screen reader between the parts of a line (the eye sees them apart by their places). */
+const Pause = () => <span class="visually-hidden">, </span>;
+
+/** A line reads in one order: name, amount, status, envelope, then the owner when it has one, a pause between each. */
 function Line({ line }: { line: FoundLine }) {
 	return (
 		<li class="ls-line" data-entry-id={line.id}>
@@ -70,37 +74,40 @@ function Line({ line }: { line: FoundLine }) {
 				{line.name}
 				{line.withheld && <span class="visually-hidden">{W.privateNote}</span>}
 			</span>
+			<Pause />
 			<span class="ls-amount">
 				<Money cents={line.amountCents} flow />
 			</span>
+			<Pause />
 			<span class="ls-meta">
 				{line.statusWord}
 				{line.recurring && ` · ${W.recurringTag}`}
 			</span>
+			<Pause />
 			<span class="ls-meta">{line.envelope}</span>
 			{line.owner !== undefined && (
-				<span class="ls-owner">
-					<AvatarName person={line.owner} />
-				</span>
+				<>
+					<Pause />
+					<span class="ls-owner">
+						<AvatarName person={line.owner} />
+					</span>
+				</>
 			)}
 		</li>
 	);
 }
 
+/** One day's lines under an h3: a plain block (not a landmark: a long search would list dozens of regions). */
 function Day({ day }: { day: FoundDay }) {
-	const titleId = useId();
-	const labelledBy = useLabelledBy(titleId);
 	return (
-		<section class="ls-day" aria-labelledby={labelledBy}>
-			<h3 id={titleId} class="ls-day-title">
-				{day.dayText}
-			</h3>
+		<div class="ls-day">
+			<h3 class="ls-day-title">{day.dayText}</h3>
 			<ul class="ls-lines">
 				{day.lines.map((line) => (
 					<Line key={line.id} line={line} />
 				))}
 			</ul>
-		</section>
+		</div>
 	);
 }
 
@@ -152,9 +159,9 @@ export function LedgerSearchView({ ui, actions }: { ui: SearchUi; actions: Searc
 					actions.search();
 				}}
 			>
-				<span id={`${base}-form`} class="visually-hidden">
+				<h2 id={`${base}-form`} class="visually-hidden">
 					{W.form}
-				</span>
+				</h2>
 				<ErrorSummary
 					items={items}
 					level={3}
@@ -209,6 +216,7 @@ export function LedgerSearchView({ ui, actions }: { ui: SearchUi; actions: Searc
 							<TextField
 								id={fieldId("min")}
 								label={W.min}
+								hint={W.amountHint}
 								value={ui.form.min}
 								error={ui.errors.min}
 								inputRef={refs.min}
@@ -220,6 +228,7 @@ export function LedgerSearchView({ ui, actions }: { ui: SearchUi; actions: Searc
 							<TextField
 								id={fieldId("max")}
 								label={W.max}
+								hint={W.amountHint}
 								value={ui.form.max}
 								error={ui.errors.max}
 								inputRef={refs.max}
@@ -316,24 +325,24 @@ export function LedgerSearchView({ ui, actions }: { ui: SearchUi; actions: Searc
 					{ui.days.map((day) => (
 						<Day key={day.date} day={day} />
 					))}
+					<p class="ls-showing" role="status">
+						{ui.hasMore ? showingText(ui.shown, found.count) : undefined}
+					</p>
 					{ui.hasMore && (
 						<div class="ls-more-box">
-							<p class="ls-showing" role="status">
-								{showingText(ui.shown, found.count)}
-							</p>
 							<Button variant="secondary" busy={ui.loadingMore} onPress={actions.more}>
 								{ui.loadingMore ? W.loadingMore : W.more}
 							</Button>
-							{ui.moreError !== undefined && (
-								<p class="hb-error">
-									<span class="hb-error-text">
-										<Icon name="alert" />
-										{ui.moreError}
-									</span>
-								</p>
-							)}
 						</div>
 					)}
+					<p class="ls-more-status hb-error" role="status">
+						{ui.moreError !== undefined && (
+							<span class="hb-error-text">
+								<Icon name="alert" />
+								{ui.moreError}
+							</span>
+						)}
+					</p>
 				</section>
 			)}
 		</div>

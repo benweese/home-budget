@@ -12,7 +12,9 @@ import {
 	FIND_AMOUNT_MAX_CENTS,
 	FIND_PAGE_DEFAULT,
 	FIND_PAGE_MAX,
+	FIND_TAG_MARKS,
 	FIND_TEXT_MAX,
+	findTagsOf,
 	type FindDirection,
 	type FindStatus,
 	type FoundDay,
@@ -52,7 +54,11 @@ const STATUSES = ["any", "planned", "charged", "pending", "posted"] as const sat
 export const ledgerFindQuerySchema: z.ZodType<LedgerFindQuery, Record<string, string | undefined>> = z
 	.object({
 		q: z.string().max(FIND_TEXT_MAX).optional(),
-		tag: z.string().max(FIND_TEXT_MAX).optional(),
+		tag: z
+			.string()
+			.max(FIND_TEXT_MAX)
+			.refine((tag) => tag.trim() === "" || findTagsOf(tag).length > 0, { error: FIND_TAG_MARKS })
+			.optional(),
 		from: z.union([day, z.literal("")]).optional(),
 		to: z.union([day, z.literal("")]).optional(),
 		min: whole(FIND_AMOUNT_MAX_CENTS).optional(),
@@ -68,6 +74,10 @@ export const ledgerFindQuerySchema: z.ZodType<LedgerFindQuery, Record<string, st
 		cursor: cursor.optional(),
 	})
 	.strict()
+	.refine((raw) => raw.min === undefined || raw.max === undefined || raw.min <= raw.max, {
+		error: "The largest amount can't be less than the smallest.",
+		path: ["max"],
+	})
 	.transform((raw): LedgerFindQuery => ({
 		text: (raw.q ?? "").trim(),
 		tag: (raw.tag ?? "").trim(),

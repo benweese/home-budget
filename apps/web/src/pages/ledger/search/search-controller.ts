@@ -64,7 +64,10 @@ export function createLedgerSearchController(source: DataSource) {
 	/** The newest answer: the count and totals are of every match, whatever pages have been read. */
 	const found = signal<LedgerFound | undefined>(undefined);
 	const nextCursor = signal<string | undefined>(undefined);
-	/** What was searched (the form as it was checked): "Show more" and "Try again" ask the same again. */
+	/**
+	 * What was last asked on a first page (the form as it was checked), set BEFORE the call is made: "Show more" and "Try again" ask
+	 * that again. So when the form is changed and the new search fails, Try again reads the one that failed, never the one before it.
+	 */
 	const searched = signal<LedgerFilters | undefined>(undefined);
 	const loadingMore = signal(false);
 	const moreError = signal<string | undefined>(undefined);
@@ -103,7 +106,6 @@ export function createLedgerSearchController(source: DataSource) {
 				days.value = cursor === undefined ? answer.days : mergeFoundDays(days.value, answer.days);
 				found.value = answer;
 				nextCursor.value = answer.nextCursor;
-				searched.value = filters;
 				state.value = { kind: "ready" };
 			});
 			return "ok";
@@ -135,6 +137,7 @@ export function createLedgerSearchController(source: DataSource) {
 		}
 		batch(() => {
 			errors.value = {};
+			searched.value = checked.filters;
 			state.value = { kind: "loading" };
 			moreError.value = undefined;
 		});
@@ -151,7 +154,11 @@ export function createLedgerSearchController(source: DataSource) {
 				return checked.ok ? checked.filters : undefined;
 			})();
 		if (filters === undefined) return;
-		state.value = { kind: "loading" };
+		batch(() => {
+			searched.value = filters;
+			state.value = { kind: "loading" };
+			moreError.value = undefined;
+		});
 		const done = await read(filters, undefined);
 		if (done === "ok") focusOn("results");
 	}
