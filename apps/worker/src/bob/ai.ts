@@ -3,8 +3,9 @@
  * counts out. Everything else about Bob (which tool, what the facts are, whether the words pass) is core's, and everything
  * about cost is `neurons.ts`. No call here logs: a log line could hold a question or an answer.
  *
- * Request and reply shape (Workers AI chat completions, `@cf/qwen/qwen3.8-27b`): `{ messages, max_tokens, reasoning_effort }`
- * in; `{ choices: [{ message: { content } }], usage: { prompt_tokens, completion_tokens } }` out. The model's default reasoning
+ * Request and reply shape (Workers AI chat completions, `@cf/qwen/qwen3.8-27b`; the reply shape confirmed by a live call):
+ * `{ messages, max_tokens, reasoning_effort }` in; `{ choices: [{ message: { content, reasoning } }], usage: { prompt_tokens,
+ * completion_tokens, total_tokens, neurons } }` out. `usage.neurons` is what the call cost: it is the number the cap books. The model's default reasoning
  * effort is `xhigh`, which spends far more output tokens: Bob always asks for `low`.
  */
 
@@ -32,8 +33,8 @@ export interface BobAi {
 	) => Promise<unknown>;
 }
 
-// A reply is read, not trusted, and its shape is NOT yet verified against the live service (see docs/bob.md): only the text
-// and the two token counts are taken, from whichever of the known shapes is there, and anything odd is "no text" or "no usage".
+// A reply is read, not trusted: only the text, the two token counts and the neuron count are taken, from whichever of the known
+// shapes is there, and anything odd is "no text", "no usage" or "no neuron count".
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -66,10 +67,17 @@ function tokenUsage(usage: unknown): { inputTokens: number; outputTokens: number
 	return inputTokens === undefined || outputTokens === undefined ? undefined : { inputTokens, outputTokens };
 }
 
+/** The neurons the service says the call cost (`usage.neurons`): a plain non-negative number, or none. */
+function reportedNeurons(usage: unknown): number | undefined {
+	if (!isRecord(usage)) return undefined;
+	const neurons = usage["neurons"];
+	return typeof neurons === "number" && Number.isFinite(neurons) && neurons >= 0 ? neurons : undefined;
+}
+
 /** What came back, or undefined when there is no usable text (an empty reply, a reply that is all thinking, a shape nobody knows). */
 function readReply(
 	reply: unknown,
-): { text: string; usage?: { inputTokens: number; outputTokens: number } } | undefined {
+): { text: string; usage?: { inputTokens: number; outputTokens: number }; neurons?: number } | undefined {
 	if (!isRecord(reply)) return undefined;
 	const choices: unknown = reply["choices"];
 	const choice: unknown = Array.isArray(choices) ? choices.at(0) : undefined;
@@ -78,7 +86,8 @@ function readReply(
 	const text = answerText(isRecord(message) ? message["content"] : reply["response"]);
 	if (text === undefined) return undefined;
 	const usage = tokenUsage(reply["usage"]);
-	return { text, ...(usage === undefined ? {} : { usage }) };
+	const neurons = reportedNeurons(reply["usage"]);
+	return { text, ...(usage === undefined ? {} : { usage }), ...(neurons === undefined ? {} : { neurons }) };
 }
 
 /** Wraps the binding as core's model. A slow call is aborted after `timeoutMs`; a reply with no text is an error (core falls back). */

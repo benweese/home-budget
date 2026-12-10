@@ -1,5 +1,5 @@
-// One real call to Workers AI, to check the SHAPE of its reply before Bob is turned on (docs/bob.md, "Unverified against the
-// live service"). It posts one tiny made-up question to Cloudflare's REST API with your own account id and API token, and
+// One real call to Workers AI, to check the SHAPE of its reply (docs/bob.md, "The model"; the shape was confirmed by a live run on
+// 2026-12-10, this re-checks it). It posts one tiny made-up question to Cloudflare's REST API with your own account id and API token, and
 // prints key names and types, never the words. It deploys nothing and changes nothing; the call costs a few neurons.
 //   read -rs CLOUDFLARE_API_TOKEN && export CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID=<your account id>
 //   npm run bob:smoke -w @home-budget/worker

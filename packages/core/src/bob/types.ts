@@ -133,5 +133,7 @@ export interface BobModel {
 	readonly complete: (messages: readonly BobMessage[]) => Promise<{
 		readonly text: string;
 		readonly usage?: { readonly inputTokens: number; readonly outputTokens: number };
+		/** The neurons the service says this call cost, when it says. Preferred over pricing the tokens. */
+		readonly neurons?: number;
 	}>;
 }

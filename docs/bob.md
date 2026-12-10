@@ -152,7 +152,7 @@ Import from `@home-budget/core`: `answerQuestion`, `answerChip`, `bobChipsFor`, 
 and the types `BobAsker`, `BobAskInput`, `BobAnswer`, `BobModel`, `BobRun`, `BobSnapshotLoader`. Import the request and answer
 schemas (`bobAskBodySchema`, `bobAnswerSchema`) from `@home-budget/core/wire`. The model is
 `@cf/qwen/qwen3.8-27b`: set `reasoning_effort` to `low` (its default, `xhigh`, spends far more output tokens), and count
-a run's neurons from `modelCalls` and `usage` (a call without usage is unknown: count it at its worst case).
+a run's neurons from `reportedNeurons`, `usage` and `modelCalls` (`neuronsOfRun` in the Worker; a call with no count at all is unknown: count it at its worst case).
 
 ## The Worker: the model, and the neuron cap
 
@@ -199,22 +199,28 @@ without a matching admin row.
 after **20 seconds**. Tests never call it: they pass a scripted model (`askBob`'s optional fourth argument, `{ model, timeoutMs }`,
 used only by tests) or a scripted `AI` binding.
 
-**Unverified against the live service: first real call, check this.** Nothing in this repo has called the live model, so the
-reader is deliberately tolerant and the first real call must be checked by a person:
+**The reply shape is confirmed against the live service** (a `bob:smoke` run on the deployed app, 2026-12-10). The reader is still
+tolerant of the other shapes, so a change on Cloudflare's side shows up as "no text" or "no usage", never as a crash:
 
-- the text is `choices[0].message.content` (a string, or a list of `{ text }` parts; the older `{ response }` shape too), with any
-  `<think>...</think>` block (or an unfinished one) removed. **Only `content` is ever used**: a reasoning field is not an answer;
-- no text left (content null, absent, blank, or all thinking, for example because the reasoning used every token) is a model
-  failure, so core falls back to the tool's own words or says `unavailable`;
-- the token counts are `usage.prompt_tokens` / `completion_tokens` or `usage.input_tokens` / `output_tokens`; anything else (absent,
-  one count only, not whole numbers) means **no usage**, and the question is then booked at its worst case (455 neurons a call).
+- the text is `choices[0].message.content` (a string; a list of `{ text }` parts and the older `{ response }` shape are also read), with
+  any `<think>...</think>` block (or an unfinished one) removed. **Only `content` is ever used**: the real reply carries the model's
+  thinking in a separate `message.reasoning` string, which Bob ignores, and an empty `content` is a failure;
+- **`usage.neurons`** (a number) is what the call cost. When it is there it is booked as it is, rounded up, and the call's tokens are
+  not priced again;
+- otherwise the token counts `usage.prompt_tokens` / `completion_tokens` (or `input_tokens` / `output_tokens`) are priced with the
+  maths below; with neither, the call is booked at its worst case (455 neurons). Core carries this per run as `reportedNeurons`,
+  `reportedCalls`, `usage` (tokens of the calls with no neuron count) and `usageComplete`.
+
+The real reply, key names only: `id`, `object`, `created`, `model`, `choices[0]` (`index`, `message` (`role`, `content`,
+`reasoning`, `refusal` and other empty fields), `finish_reason`), `usage` (`prompt_tokens`, `completion_tokens`, `total_tokens`,
+`prompt_tokens_details`, `neurons`) and some null fields.
 
 To check it, run **`npm run bob:smoke -w @home-budget/worker`** with your own account: it posts ONE tiny made-up question to
 Cloudflare's REST API (`POST /accounts/{id}/ai/run/@cf/qwen/qwen3.8-27b`) using `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`
 from your shell, and prints the reply's **key names and types only** (never the words) plus a plain verdict on each thing Bob reads.
-It deploys nothing and changes nothing and costs a few neurons. Look for: `content` is a string (not null), a `usage` pair Bob can
-read, and whether the model puts its thinking in `content` (Bob strips it) or in a separate field (Bob ignores it, which is why an
-empty `content` is a failure). If the shape differs, fix `ai.ts` and its tests before turning Bob on.
+It deploys nothing and changes nothing and costs a few neurons. Look for: `content` is a string (not null), `usage.neurons` or a
+`usage` token pair Bob can read, and where the thinking goes (a separate `reasoning` field today; Bob ignores it). If the shape
+differs from the list above, fix `ai.ts` and its tests before relying on Bob.
 
 ### The maths
 

@@ -48,18 +48,99 @@ describe("neuronsOfRun", () => {
 	const usage = { inputTokens: 1_000, outputTokens: 100 };
 
 	test("counts the tokens the model reported when every call reported them", () => {
-		expect(neuronsOfRun({ modelCalls: 2, usage, usageComplete: true })).toBe(neuronsForTokens(1_000, 100));
+		expect(
+			neuronsOfRun({ modelCalls: 2, reportedNeurons: 0, reportedCalls: 0, usage, usageComplete: true }),
+		).toBe(neuronsForTokens(1_000, 100));
 	});
 
 	test("books each call at its worst case when a count is missing, unless the tokens already cost more", () => {
-		expect(neuronsOfRun({ modelCalls: 2, usage, usageComplete: false })).toBe(2 * WORST_CASE_CALL_NEURONS);
 		expect(
-			neuronsOfRun({ modelCalls: 1, usage: { inputTokens: 0, outputTokens: 0 }, usageComplete: false }),
+			neuronsOfRun({ modelCalls: 2, reportedNeurons: 0, reportedCalls: 0, usage, usageComplete: false }),
+		).toBe(2 * WORST_CASE_CALL_NEURONS);
+		expect(
+			neuronsOfRun({
+				modelCalls: 1,
+				reportedNeurons: 0,
+				reportedCalls: 0,
+				usage: { inputTokens: 0, outputTokens: 0 },
+				usageComplete: false,
+			}),
 		).toBe(WORST_CASE_CALL_NEURONS);
 		const huge = { inputTokens: 100_000, outputTokens: 50_000 };
-		expect(neuronsOfRun({ modelCalls: 1, usage: huge, usageComplete: false })).toBe(
-			neuronsForTokens(100_000, 50_000),
-		);
+		expect(
+			neuronsOfRun({
+				modelCalls: 1,
+				reportedNeurons: 0,
+				reportedCalls: 0,
+				usage: huge,
+				usageComplete: false,
+			}),
+		).toBe(neuronsForTokens(100_000, 50_000));
+	});
+});
+
+describe("neuronsOfRun with the model's own neuron counts", () => {
+	const none = { inputTokens: 0, outputTokens: 0 };
+
+	test("books exactly what the model reported, rounded up, when every call reported", () => {
+		expect(
+			neuronsOfRun({
+				modelCalls: 2,
+				reportedNeurons: 141.25,
+				reportedCalls: 2,
+				usage: none,
+				usageComplete: true,
+			}),
+		).toBe(142);
+		expect(
+			neuronsOfRun({
+				modelCalls: 2,
+				reportedNeurons: 90,
+				reportedCalls: 2,
+				usage: none,
+				usageComplete: true,
+			}),
+		).toBe(90);
+	});
+
+	test("adds the token estimate for the calls that reported no count", () => {
+		expect(
+			neuronsOfRun({
+				modelCalls: 2,
+				reportedNeurons: 60,
+				reportedCalls: 1,
+				usage: { inputTokens: 1_000, outputTokens: 100 },
+				usageComplete: true,
+			}),
+		).toBe(60 + neuronsForTokens(1_000, 100));
+	});
+
+	test("books a call that reported nothing at its worst case, on top of what the others reported", () => {
+		expect(
+			neuronsOfRun({
+				modelCalls: 2,
+				reportedNeurons: 60,
+				reportedCalls: 1,
+				usage: none,
+				usageComplete: false,
+			}),
+		).toBe(60 + WORST_CASE_CALL_NEURONS);
+		// A failed call is in modelCalls but never in reportedCalls: it is booked at the worst case too.
+		expect(
+			neuronsOfRun({
+				modelCalls: 2,
+				reportedNeurons: 0,
+				reportedCalls: 0,
+				usage: none,
+				usageComplete: false,
+			}),
+		).toBe(2 * WORST_CASE_CALL_NEURONS);
+	});
+
+	test("a reported count can't make a question look free when it reported nothing", () => {
+		expect(
+			neuronsOfRun({ modelCalls: 0, reportedNeurons: 0, reportedCalls: 0, usage: none, usageComplete: true }),
+		).toBe(0);
 	});
 });
 

@@ -64,14 +64,22 @@ export function dailyNeuronCap(value: string | undefined): number {
 	return cap > MAX_DAILY_NEURON_CAP ? DEFAULT_DAILY_NEURON_CAP : cap;
 }
 
-/** What a run of the model cost: its tokens, or its calls at the worst case when a count is missing (the larger wins). */
+/**
+ * What a run of the model cost. The service's own neuron count (`usage.neurons`) is booked as it is, rounded up, for every call
+ * that reported one. Each of the other calls is priced from its tokens when it reported them, and otherwise at the worst case
+ * (the larger of the two when some call is unknown).
+ */
 export function neuronsOfRun(run: {
 	readonly modelCalls: number;
+	readonly reportedNeurons: number;
+	readonly reportedCalls: number;
 	readonly usage: { readonly inputTokens: number; readonly outputTokens: number };
 	readonly usageComplete: boolean;
 }): number {
 	const counted = neuronsForTokens(run.usage.inputTokens, run.usage.outputTokens);
-	return run.usageComplete ? counted : Math.max(counted, run.modelCalls * WORST_CASE_CALL_NEURONS);
+	const unreported = Math.max(0, run.modelCalls - run.reportedCalls);
+	const rest = run.usageComplete ? counted : Math.max(counted, unreported * WORST_CASE_CALL_NEURONS);
+	return Math.ceil(run.reportedNeurons) + rest;
 }
 
 /**
