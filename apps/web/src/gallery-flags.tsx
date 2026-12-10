@@ -1,11 +1,26 @@
 /**
  * The warning flags' states for `/gallery`: the dashboard's Flags card (reading, can't read, nothing raised, a list as Gomez sees it,
  * more than fit, after a Dismiss, a Dismiss that failed) and a Lynx Ledger line's flag (closed, open, after a Dismiss, a failure).
- * The flags are the demo household's (`@home-budget/mocks`, made-up names and amounts), worked out by core as the app does.
+ * The flags are written out here with made-up names and amounts (the gallery is in every build, so it does not import the demo
+ * household), and read through core's `flagsFor` as the app does.
  */
 
-import { computeFlags, flagsFor, type Flag, type FlagsView } from "@home-budget/core";
-import { flagsInput } from "@home-budget/mocks";
+import {
+	RULE_WORDS,
+	bigChargeReason,
+	doubleChargeReason,
+	flagsFor,
+	missingBillReason,
+	newSubscriptionReason,
+	paceReason,
+	parseIsoDate,
+	type Flag,
+	type FlagFacts,
+	type FlagSeverity,
+	type FlagSubject,
+	type FlagsView,
+	type RawFlag,
+} from "@home-budget/core";
 import type { ComponentChildren } from "preact";
 import {
 	FLAG_WORDS,
@@ -20,7 +35,128 @@ import { FlagsCard } from "./pages/flags/FlagsCard.tsx";
 /** Thu Dec 3 2026, 10:00 in New York. */
 const NOW = new Date("2026-12-03T15:00:00Z");
 
-const raised = computeFlags(flagsInput());
+interface Draft {
+	readonly id: string;
+	readonly severity: FlagSeverity;
+	readonly amountCents: number;
+	readonly date: string;
+	readonly subject: FlagSubject;
+	readonly facts: FlagFacts;
+	readonly name: string;
+	readonly reasonFor: (name: string | undefined) => string;
+	readonly privateTo?: string;
+}
+
+function draft(d: Draft): RawFlag {
+	const words = RULE_WORDS[d.facts.rule];
+	return {
+		id: d.id,
+		rule: d.facts.rule,
+		severity: d.severity,
+		title: words.title,
+		chip: words.chip,
+		reason: d.reasonFor(d.name),
+		amountCents: d.amountCents,
+		date: parseIsoDate(d.date),
+		subject: d.subject,
+		facts: d.facts,
+		name: d.name,
+		privateOwners: d.privateTo === undefined ? [] : [d.privateTo],
+		masked: { reason: d.reasonFor(undefined), subject: { entryIds: d.subject.entryIds } },
+	};
+}
+
+const day = parseIsoDate;
+const raised: RawFlag[] = [
+	draft({
+		id: "flag-big-charge-gallery0001",
+		severity: "high",
+		amountCents: -11_200,
+		date: "2026-11-27",
+		subject: { entryIds: ["led-043"] },
+		facts: { rule: "big-charge", chargeCents: 11_200, usualCents: 3_600, timesTenths: 31, priorCount: 4 },
+		name: "Corner grocery",
+		reasonFor: (name) => bigChargeReason(name, 11_200, 3_600, 31),
+	}),
+	draft({
+		id: "flag-envelope-pace-gallery0002",
+		severity: "high",
+		amountCents: -12_500,
+		date: "2026-12-03",
+		subject: { entryIds: [], envelopeId: "groceries" },
+		facts: {
+			rule: "envelope-pace",
+			basis: "pace",
+			spentCents: 15_000,
+			budgetCents: 22_500,
+			leftCents: 7_500,
+			expectedCents: 35_000,
+			elapsedDays: 3,
+			totalDays: 7,
+		},
+		name: "Groceries",
+		reasonFor: (name) => paceReason(name, 15_000, 22_500, 3, 7, 35_000),
+	}),
+	draft({
+		id: "flag-double-charge-gallery0003",
+		severity: "medium",
+		amountCents: -4_250,
+		date: "2026-12-01",
+		subject: { entryIds: ["led-101", "led-102"] },
+		facts: {
+			rule: "double-charge",
+			chargeCents: 4_250,
+			firstDate: day("2026-12-01"),
+			secondDate: day("2026-12-01"),
+		},
+		name: "Raven Eats",
+		reasonFor: (name) => doubleChargeReason(name, 4_250, day("2026-12-01"), day("2026-12-01")),
+	}),
+	draft({
+		id: "flag-missing-bill-gallery0004",
+		severity: "medium",
+		amountCents: -21_350,
+		date: "2026-11-20",
+		subject: { entryIds: [], recurringId: "electric" },
+		facts: {
+			rule: "missing-bill",
+			recurringId: "electric",
+			amountCents: 21_350,
+			dueDate: day("2026-11-20"),
+			daysLate: 13,
+		},
+		name: "Electric",
+		reasonFor: (name) => missingBillReason(name, 21_350, day("2026-11-20"), 13),
+	}),
+	draft({
+		id: "flag-big-charge-gallery0005",
+		severity: "medium",
+		amountCents: -21_000,
+		date: "2026-12-02",
+		subject: { entryIds: ["led-201"] },
+		facts: { rule: "big-charge", chargeCents: 21_000, usualCents: 4_000, timesTenths: 52, priorCount: 3 },
+		name: "Hemlock & Co.",
+		privateTo: "morticia",
+		reasonFor: (name) => bigChargeReason(name, 21_000, 4_000, 52),
+	}),
+	draft({
+		id: "flag-new-subscription-gallery0006",
+		severity: "low",
+		amountCents: -999,
+		date: "2026-12-02",
+		subject: { entryIds: ["led-301", "led-302"] },
+		facts: {
+			rule: "new-subscription",
+			chargeCents: 999,
+			every: "month",
+			times: 2,
+			firstDate: day("2026-11-02"),
+			lastDate: day("2026-12-02"),
+		},
+		name: "Crypt Streaming",
+		reasonFor: (name) => newSubscriptionReason(name, 999, "month", 2, day("2026-11-02")),
+	}),
+];
 const viewFor = (viewerId: string, dismissed: ReadonlySet<string> = new Set()): FlagsView =>
 	flagsFor(raised, { viewerId, dismissed, now: NOW, timeZone: "America/New_York" });
 
@@ -48,7 +184,7 @@ function ledgerLine(ctrl: FlagsController, open = false): ComponentChildren {
 			<ul class="ledger-entries">
 				<li class="ledger-entry ledger-entry--posted">
 					<div class="ledger-entry-body">
-						<span class="ledger-entry-name">Graveside Grocer</span>
+						<span class="ledger-entry-name">Corner grocery</span>
 					</div>
 					<EntryFlag entryId="led-043" open={open} />
 				</li>

@@ -16,7 +16,9 @@ other pages read. The page decides nothing: it only shows the answer, in words a
 3. **The verdict.** One headline with an icon and a sentence of why.
 4. **One status card:** the bank line with the Reconcile button and, under it, a line about payments that need a
    note (only when there are some).
-5. **At a glance:** one outlined card holding the four tiles (below).
+5. **Flags:** the warning flags (below): unusually big charges, likely double charges, new subscriptions, missing bills and
+   envelopes on pace to run out, each with a plain reason and Dismiss. Both roles have it, on by default.
+   **At a glance:** one outlined card holding the four tiles (below).
 6. **Savings** and **Owed to family** (two outlined cards side by side on a wide screen), then **the balance chart** and
    **Envelopes this week**, each its own outlined card.
 7. **Add a charge,** a card that stops at 40rem wide.
@@ -147,7 +149,9 @@ change the other, open the page on that kind of screen. A phone is one column: e
 Each edit is saved for that person only (the Member's page keeps its own layouts). A Member never gets a widget that is for
 the admin only.
 
-**For the next widget** (flags, the inbox, insights): a widget is one row in core's widget table
+**Flags** is a widget (`flags`, both roles): the list, "Nothing looks off." when there is none, and an Undo line under it after a Dismiss. It reads on its own, so the page's numbers never wait for it. Details: [Warning flags](./flags).
+
+**For the next widget** (the inbox, insights): a widget is one row in core's widget table
 (`packages/core/src/dashboard-widgets.ts`: id, title, who may have it, its least, usual and most columns and rows) and one
 view in the web registry (`apps/web/src/pages/dashboard/widgets.tsx`). The grid, the edit bar, saving and the gallery read
 those two, so nothing else changes. Details: [ADR 0028](./adr/0028-gridstack-for-the-dashboard-grid).

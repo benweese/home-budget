@@ -119,6 +119,16 @@ describe("missing-bill (MR-243)", () => {
 		expect(run([electric], [near(21350 + 3203)])).toHaveLength(1);
 	});
 
+	it("counts a charge exactly 15% off as the bill: a $200.00 bill and $230.00 or $170.00", () => {
+		const rent = bill("rent", "Crypt Rent", 20000);
+		const at = (cents: number): FlagEntry => charge("2026-11-21", cents, "Some Landlord Co");
+		expect(run([rent], [at(23000)])).toEqual([]);
+		resetIds();
+		expect(run([rent], [at(17000)])).toEqual([]);
+		resetIds();
+		expect(run([rent], [at(23001)])).toHaveLength(1);
+	});
+
 	it("ignores money in, and an unrelated charge", () => {
 		expect(
 			run(

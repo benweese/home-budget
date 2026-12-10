@@ -159,6 +159,24 @@ describe("double-charge (MR-241)", () => {
 		).toEqual([]);
 	});
 
+	it("reads a charge a day off its schedule as on schedule (a weekend shift), and two days off as not", () => {
+		const first = bill("gym-a", "Gym", 4000, {
+			schedule: { unit: "month", every: 1, day: 26, start: d("2026-01-01"), shift: "none" },
+		});
+		const second = { ...first, id: "gym-b", schedule: { ...first.schedule, day: 28 } };
+		expect(
+			run([charge("2026-11-27", 4000, "Gym"), charge("2026-11-29", 4000, "Gym")], {
+				recurring: [first, second],
+			}),
+		).toEqual([]);
+		resetIds();
+		expect(
+			run([charge("2026-11-29", 4000, "Gym"), charge("2026-12-01", 4000, "Gym")], {
+				recurring: [first],
+			}),
+		).toHaveLength(1);
+	});
+
 	it("a name that only contains the item's name is not the item", () => {
 		const item = bill("gym", "Gym", 4000, {
 			schedule: { unit: "month", every: 1, day: 1, start: d("2026-01-01"), shift: "none" },

@@ -33,6 +33,17 @@ describe("new-subscription (MR-242)", () => {
 		);
 	});
 
+	it("counts at most the last three of a longer weekly run", () => {
+		const entries = [22, 15, 8, 1].map((a) => charge(ago(a), 1250, "Moat Cleaning"));
+		const [flag] = run(entries);
+		expect(flag?.facts).toMatchObject({ every: "week", times: 3 });
+	});
+
+	it("needs the newest pair to be on a cadence: an odd last gap hides an older weekly pair", () => {
+		const entries = [41, 34, 10].map((a) => charge(ago(a), 1250, "Moat Cleaning"));
+		expect(run(entries)).toEqual([]);
+	});
+
 	it("flags a weekly run of three", () => {
 		const entries = [14, 7, 0].map((a) => charge(ago(a + 1), 1250, "Moat Cleaning"));
 		const [flag] = run(entries);

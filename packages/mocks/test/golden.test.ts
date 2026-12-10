@@ -8,6 +8,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	addDays,
+	computeFlags,
+	flagsFor,
+	FLAG_LIMITS,
 	ledgerOrderStep,
 	ledgerReorderCheck,
 	envelopeCharges,
@@ -201,6 +204,7 @@ import {
 	envelopesSnapshotFromFacts,
 	envelopeFacts,
 	reunionFacts,
+	flagsInput,
 } from "../src/index.ts";
 
 /** A made-up terminal number on a bank line, built from parts. */
@@ -2740,12 +2744,12 @@ describe("customizing the dashboard (MR-120)", () => {
 			expect(rough.layouts.wide.find((w) => w.id === "chart")?.span).toBe(3);
 			// A step skips a hidden card, an end says so, and the phone starts without Owed to family.
 			const down = moveWidgetStep(usual.layouts.phone, "phone", "savings", 1);
-			expect(down.ok && down.words).toMatch(/^Moved Savings down\. It is now 5 of 7\.$/);
+			expect(down.ok && down.words).toMatch(/^Moved Savings down\. It is now 6 of 8\.$/);
 			const top = moveWidgetStep(usual.layouts.wide, "wide", "verdict", -1);
 			expect(top).toEqual({ ok: false, kind: "end", words: "Verdict is already first." });
 			expect(drawn(usual.layouts.phone)).not.toContain("owed-to-family");
 			const added = addWidget(usual.layouts.phone, "phone", "owed-to-family");
-			expect(added.ok && added.words).toBe("Added Owed to family. It is now 8 of 8.");
+			expect(added.ok && added.words).toBe("Added Owed to family. It is now 9 of 9.");
 		},
 	);
 });
@@ -2907,6 +2911,134 @@ describe("Envelope charges (MR-150)", () => {
 			}
 		}
 	});
+});
+
+describe("warning flags (MR-240 to MR-245)", () => {
+	const raised = computeFlags(flagsInput());
+	const flagOf = (rule: string, name: string) => raised.find((f) => f.rule === rule && f.name === name);
+
+	rule(
+		"MR-240",
+		"a charge 2.5 times the store's usual (median of 3 or more earlier ones) is bigger than usual",
+		() => {
+			const grocer = flagOf("big-charge", "Graveside Grocer");
+			expect(grocer).toMatchObject({
+				severity: "low",
+				amountCents: -11_240,
+				subject: { entryIds: ["led-043"] },
+			});
+			expect(grocer?.reason).toBe(
+				"This is 3.1x the usual at Graveside Grocer: $112.40, where the usual is $36.67.",
+			);
+			// Five times or more is high; the same store's earlier charges are the usual.
+			const hemlock = flagOf("big-charge", "Hemlock & Co.");
+			expect(hemlock).toMatchObject({ severity: "high", amountCents: -21_000 });
+			expect(hemlock?.facts).toMatchObject({ usualCents: 4_100, priorCount: 4 });
+			expect(FLAG_LIMITS.bigCharge).toMatchObject({
+				minPrior: 3,
+				timesTenths: 25,
+				minCents: 2_000,
+				lookbackDays: 90,
+			});
+		},
+	);
+
+	rule(
+		"MR-241",
+		"the same amount at the same store within 3 days is a possible double charge; a near miss is not",
+		() => {
+			const coffee = flagOf("double-charge", "Crypt Coffee Cart");
+			expect(coffee).toMatchObject({ severity: "medium", amountCents: -2_350 });
+			expect(coffee?.reason).toBe("Crypt Coffee Cart charged $23.50 twice, on Tue, Dec 1 and Wed, Dec 2.");
+			expect(raised.some((f) => f.name === "Moat Cleaners")).toBe(false);
+			expect(FLAG_LIMITS.doubleCharge).toMatchObject({ withinDays: 3, minCents: 1_000, highCents: 10_000 });
+		},
+	);
+
+	rule(
+		"MR-242",
+		"three charges of one amount a month apart at a store that is not Recurring is a new subscription",
+		() => {
+			const sub = flagOf("new-subscription", "Ghoulflix");
+			expect(sub).toMatchObject({ severity: "low", amountCents: -1_299 });
+			expect(sub?.facts).toMatchObject({ every: "month", times: 3, firstDate: "2026-10-05" });
+			expect(sub?.reason).toBe(
+				"Ghoulflix has charged $12.99 3 times, about monthly, since Mon, Oct 5, and it is not on your Recurring list.",
+			);
+			expect(FLAG_LIMITS.newSubscription).toMatchObject({
+				firstSeenDays: 60,
+				knownHistoryDays: 30,
+				minCents: 300,
+			});
+		},
+	);
+
+	rule(
+		"MR-243",
+		"a Recurring bill more than 5 days past its day, with no charge standing for it, has not shown up",
+		() => {
+			const bill = flagOf("missing-bill", "Moat cleaning");
+			expect(bill).toMatchObject({ severity: "medium", amountCents: -15_500, date: "2026-11-24" });
+			expect(bill?.reason).toBe(
+				"Moat cleaning (about $155.00) should have landed Tue, Nov 24 and hasn't shown up: it is 9 days late.",
+			);
+			// An allowance is a transfer, not a bill; the Ledger's other bills each have their charge.
+			expect(raised.filter((f) => f.rule === "missing-bill")).toHaveLength(1);
+			expect(FLAG_LIMITS.missingBill).toMatchObject({ graceDays: 5, amountToleranceTenthsPercent: 150 });
+		},
+	);
+
+	rule(
+		"MR-244",
+		"an envelope whose spending so far, carried on, passes what it holds by more than 10% may run out",
+		() => {
+			const eating = raised.find((f) => f.rule === "envelope-pace" && f.name === "Eating out");
+			expect(eating).toMatchObject({ severity: "high", amountCents: -3_233 });
+			expect(eating?.reason).toBe(
+				"Eating out has used $46.00 of $75.00 in 3 of 7 days. At that pace it ends near $107.33.",
+			);
+			expect(FLAG_LIMITS.envelopePace).toMatchObject({
+				minElapsedDays: 3,
+				marginPercent: 10,
+				highPercent: 25,
+			});
+		},
+	);
+
+	rule(
+		"MR-245",
+		"a dismissal hides a flag for both people; a private flag keeps its amount and loses its name; at most 25",
+		() => {
+			const now = new Date("2026-12-03T15:00:00Z");
+			const options = { now, timeZone: "America/New_York" };
+			const hemlock = flagOf("big-charge", "Hemlock & Co.");
+			if (hemlock === undefined) throw new Error("no private flag");
+			const gomez = flagsFor(raised, { ...options, viewerId: "gomez", dismissed: new Set() });
+			const morticia = flagsFor(raised, { ...options, viewerId: "morticia", dismissed: new Set() });
+			const seenByGomez = gomez.flags.find((f) => f.id === hemlock.id);
+			expect(seenByGomez).toMatchObject({ hidden: true, amountCents: -21_000 });
+			expect(seenByGomez?.name).toBeUndefined();
+			expect(JSON.stringify(gomez)).not.toContain("Hemlock");
+			expect(morticia.flags.find((f) => f.id === hemlock.id)).toMatchObject({
+				hidden: false,
+				name: "Hemlock & Co.",
+			});
+			// Dismissed ones are counted, not shown, for whoever asks; the cap counts what is left.
+			const dismissed = new Set([hemlock.id]);
+			for (const viewerId of ["gomez", "morticia"]) {
+				const view = flagsFor(raised, { ...options, viewerId, dismissed });
+				expect(view.flags.some((f) => f.id === hemlock.id)).toBe(false);
+				expect(view.dismissedCount).toBe(1);
+			}
+			const capped = flagsFor(raised, { ...options, viewerId: "gomez", dismissed: new Set(), maxFlags: 3 });
+			expect(capped.flags).toHaveLength(3);
+			expect(capped.moreCount).toBe(raised.length - 3);
+			expect(gomez.checkedText).toBe("Checked today, 10:00 AM.");
+			expect(FLAG_LIMITS.maxFlags).toBe(25);
+			// The id is the same on every run.
+			expect(computeFlags(flagsInput()).map((f) => f.id)).toEqual(raised.map((f) => f.id));
+		},
+	);
 });
 
 describe("money rules guard", () => {
