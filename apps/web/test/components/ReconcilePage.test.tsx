@@ -24,6 +24,12 @@ const statusBox = (root: HTMLElement): HTMLElement => {
 	if (found === null) throw new Error("no status box");
 	return found;
 };
+/** The box right under Pull now, where that button's answer goes. */
+const pullStatusBox = (root: HTMLElement): HTMLElement => {
+	const found = root.querySelector<HTMLElement>(".rec-pull-status");
+	if (found === null) throw new Error("no pull status box");
+	return found;
+};
 const items = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".rec-item")];
 const labelsOf = (root: HTMLElement): (string | undefined)[] =>
 	items(root).map((li) => li.querySelector(".rec-item-label")?.textContent);
@@ -105,7 +111,7 @@ test("a clean run: it worked, the balance matches, nothing needs you, no buttons
 	await expect.element(page.getByText("Live: each run writes what it finds.")).toBeVisible();
 });
 
-test("a failed latest pull: says only 'The latest bank pull failed.' and marks the pull lines Failed", async () => {
+test("a failed latest pull: says 'The latest bank pull failed.' with the saved reason, and marks the pull lines Failed", async () => {
 	const { root } = await open({ scenario: "failedpull" });
 	await ready();
 	await expect.element(page.getByText(/The latest bank pull failed\./).first()).toBeVisible();
@@ -113,6 +119,11 @@ test("a failed latest pull: says only 'The latest bank pull failed.' and marks t
 	const failedCells = [...root.querySelectorAll("td.rec-run-failed")].map((td) => td.textContent);
 	expect(failedCells).toEqual(["Failed", "Failed", "Failed"]);
 	expect(root.querySelector(".rec-last .rec-outcome--bad")).not.toBeNull();
+	// The reason the run saved is shown under the fixed words, in the last run and in the history.
+	expect(root.querySelector(".rec-last .rec-reason")?.textContent).toBe(
+		"Why: SimpleFIN answered with an error (HTTP 503).",
+	);
+	expect(root.querySelector(".rec-run .rec-run-summary")?.textContent).toContain("Why: SimpleFIN answered");
 });
 
 test("a dry run is a warning and is marked Dry run in words", async () => {
@@ -760,6 +771,37 @@ test("with text at 200% nothing scrolls sideways and the history table scrolls i
 	}
 });
 
+test("on a phone (402px at 200% text, 320px at 300%) a failed pull, the buttons and the opened history stay readable: no sideways scroll, 44px targets", async () => {
+	for (const [width, fontPx] of [
+		[402, 32],
+		[320, 48],
+	] as const) {
+		await page.viewport(width, 874);
+		const source = createMockDataSource({ as: "admin", scenario: "failedpull" });
+		const root = mount(<ReconcilePage role="admin" source={source} />);
+		await ready();
+		document.documentElement.style.setProperty("font-size", `${String(fontPx)}px`, "important");
+		try {
+			await expect
+				.poll(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+				.toBe(true);
+			// The failure is in words in the Last run card and marked with the alert icon in the history.
+			expect(root.querySelector(".rec-last")?.textContent).toContain("The latest bank pull failed.");
+			root.querySelector<HTMLElement>("details.rec-history summary")?.click();
+			await expect.element(page.getByRole("radio", { name: /^Failed runs/ })).toBeVisible();
+			expect(root.querySelector(".rec-run-failed .hb-icon")).not.toBeNull();
+			const small = [...root.querySelectorAll<HTMLElement>("button, input[type='radio'], .hb-choice")]
+				.filter((el) => el.checkVisibility({ checkVisibilityCSS: true }))
+				.filter((el) => el.getBoundingClientRect().height < 44)
+				.map((el) => el.textContent.trim());
+			expect(small).toEqual([]);
+		} finally {
+			document.documentElement.style.removeProperty("font-size");
+			root.remove();
+		}
+	}
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // Pull now
 
@@ -774,8 +816,8 @@ test("Pull now: in live the button says so, a press says it pulled and saved, an
 	await expect.element(page.getByText(/^Pulled and saved\./)).toBeVisible();
 	expect(pull).toHaveBeenCalledTimes(1);
 	expect(reads).toHaveBeenCalledTimes(1);
-	expect(statusBox(root).querySelector(".hb-banner--good")).not.toBeNull();
-	await expect.poll(() => document.activeElement).toBe(statusBox(root));
+	expect(pullStatusBox(root).querySelector(".hb-banner--good")).not.toBeNull();
+	await expect.poll(() => document.activeElement).toBe(pullStatusBox(root));
 });
 
 test("Pull now: in dry-run the button and the answer both say dry run, so it is never mistaken for a live pull", async () => {
@@ -791,7 +833,7 @@ test("Pull now: in dry-run the button and the answer both say dry run, so it is 
 	await ready();
 	await page.getByRole("button", { name: "Pull now (dry run)" }).click();
 	await expect.element(page.getByText(/^Dry run done: nothing was added/)).toBeVisible();
-	expect(statusBox(root).querySelector(".hb-banner--good")).not.toBeNull();
+	expect(pullStatusBox(root).querySelector(".hb-banner--good")).not.toBeNull();
 });
 
 test("Pull now: with pulls off the button says why it can't work, and a press does nothing", async () => {
@@ -806,7 +848,7 @@ test("Pull now: with pulls off the button says why it can't work, and a press do
 	await expect.element(page.getByText("Pulls are off in Settings.")).toBeVisible();
 	await button.click({ force: true });
 	expect(pull).not.toHaveBeenCalled();
-	expect(statusBox(root).textContent).toBe("");
+	expect(pullStatusBox(root).textContent).toBe("");
 });
 
 test("Pull now: in flight the status says Pulling the bank…, the buttons are busy, and a second press is ignored", async () => {
@@ -846,7 +888,7 @@ test("Pull now: a refusal is a caution in words", async () => {
 	await ready();
 	await page.getByRole("button", { name: "Pull now", exact: true }).click();
 	await expect.element(page.getByText(/^A pull started less than a minute ago/)).toBeVisible();
-	expect(statusBox(root).querySelector(".hb-banner--caution")).not.toBeNull();
+	expect(pullStatusBox(root).querySelector(".hb-banner--caution")).not.toBeNull();
 });
 
 test("Pull now: a failed pull says in words that nothing changed, in a red box", async () => {
@@ -858,7 +900,8 @@ test("Pull now: a failed pull says in words that nothing changed, in a red box",
 	await ready();
 	await page.getByRole("button", { name: "Pull now", exact: true }).click();
 	await expect.element(page.getByText("The bank didn't answer, so nothing changed.")).toBeVisible();
-	expect(root.querySelector(".hb-banner--bad")).not.toBeNull();
+	expect(pullStatusBox(root).querySelector(".hb-banner--bad")).not.toBeNull();
+	expect(statusBox(root).textContent).toBe("");
 });
 
 test("Pull now: when the server can't be reached nothing changed, and the button works again", async () => {
@@ -871,6 +914,104 @@ test("Pull now: when the server can't be reached nothing changed, and the button
 	await expect.element(page.getByText("Nothing changed")).toBeVisible();
 	await expect.element(page.getByText("Can't reach the server right now.")).toBeVisible();
 	await expect.element(pullButton()).not.toHaveAttribute("aria-disabled", "true");
+});
+
+test("on a phone the last run and Pull now lead, and the history is one closed disclosure that opens on a press; from 40rem it is a card with a heading", async () => {
+	await page.viewport(402, 874);
+	const source = createMockDataSource({ as: "admin", scenario: "failedpull" });
+	const root = mount(<ReconcilePage role="admin" source={source} />);
+	await ready();
+	const fold = root.querySelector<HTMLDetailsElement>("details.rec-history");
+	if (fold === null) throw new Error("no history disclosure");
+	expect(fold.open).toBe(false);
+	expect(root.querySelector("section.rec-history")).toBeNull();
+	// The last run (with its failure) and Pull now come before the history and are in view without opening it.
+	const order = [".rec-mode", ".rec-last", "details.rec-history"].map(
+		(sel) => root.querySelector(sel)?.getBoundingClientRect().top ?? -1,
+	);
+	expect(order[0]).toBeLessThan(order[1] ?? 0);
+	expect(order[1]).toBeLessThan(order[2] ?? 0);
+	expect(root.querySelector(".rec-last")?.textContent).toContain("The latest bank pull failed.");
+	// The summary is a 44px target and says what is inside.
+	const summary = fold.querySelector("summary");
+	expect(summary?.textContent).toContain("History");
+	expect(summary?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	await page.getByText(/^History: every run/).click();
+	expect(fold.open).toBe(true);
+	await expect.element(page.getByText("The latest bank pull failed.", { exact: true }).last()).toBeVisible();
+	root.remove();
+	await page.viewport(1280, 900);
+	const wide = mount(<ReconcilePage role="admin" source={createMockDataSource({ as: "admin" })} />);
+	await ready();
+	expect(wide.querySelector("details.rec-history")).toBeNull();
+	await expect.element(page.getByRole("heading", { level: 2, name: "History" })).toBeVisible();
+});
+
+test("the history folds below 40rem and is a card from it (639px against 640px)", async () => {
+	for (const [width, folded] of [
+		[639, true],
+		[640, false],
+	] as const) {
+		await page.viewport(width, 900);
+		const root = mount(<ReconcilePage role="admin" source={createMockDataSource({ as: "admin" })} />);
+		await ready();
+		expect(root.querySelector("details.rec-history") !== null).toBe(folded);
+		root.remove();
+	}
+});
+
+test("the folded history says '1 run' for one run and keeps the Bank pulls heading in a group named History", async () => {
+	await page.viewport(402, 874);
+	const root = mount(
+		<ReconcilePage
+			role="admin"
+			source={changed((s) => ({ ...s, runs: s.runs.slice(0, 1) }))(createMockDataSource({ as: "admin" }))}
+		/>,
+	);
+	await ready();
+	expect(root.querySelector("details.rec-history summary")?.textContent).toContain("(1 run)");
+	expect(root.querySelector("details.rec-history [role=group][aria-label=History] h3")?.textContent).toBe(
+		"Bank pulls",
+	);
+});
+
+test("Pull now: the answer sits right under the button on a phone, 402px and 320px, and the page doesn't scroll sideways", async () => {
+	for (const width of [402, 320]) {
+		await page.viewport(width, 874);
+		const source = createMockDataSource({ as: "admin", scenario: "failedpull" });
+		const root = mount(<ReconcilePage role="admin" source={source} />);
+		await ready();
+		const button = root.querySelector<HTMLElement>(".rec-mode .hb-button");
+		if (button === null) throw new Error("no Pull now button");
+		// A full-width target of at least 44px, on a line of its own.
+		const box = button.getBoundingClientRect();
+		expect(box.height).toBeGreaterThanOrEqual(44);
+		expect(box.width).toBeGreaterThan(width * 0.8);
+		await page.getByRole("button", { name: "Pull now", exact: true }).click();
+		await expect.element(page.getByText(/^Pulled and saved\./)).toBeVisible();
+		const answer = pullStatusBox(root).getBoundingClientRect();
+		// Under the button and above the Last run card: not a screen away in Needs you.
+		expect(answer.top).toBeGreaterThanOrEqual(box.bottom);
+		expect(answer.top - box.bottom).toBeLessThan(24);
+		expect(root.querySelector(".rec-last")?.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+			answer.bottom,
+		);
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+		root.remove();
+	}
+});
+
+test("Pull now: pressing an item's button clears the pull answer, and Pull now clears the item's answer", async () => {
+	const { root } = await open();
+	await ready();
+	await page.getByRole("button", { name: "Pull now", exact: true }).click();
+	await expect.element(page.getByText(/^Pulled and saved\./)).toBeVisible();
+	await page.getByRole("button", { name: /^Skip this one: Thing/ }).click();
+	await expect.poll(() => statusBox(root).textContent).not.toBe("");
+	expect(pullStatusBox(root).textContent).toBe("");
+	await page.getByRole("button", { name: "Pull now", exact: true }).click();
+	await expect.element(page.getByText(/^Pulled and saved\./)).toBeVisible();
+	expect(statusBox(root).textContent).toBe("");
 });
 
 test("Pull now: a Member's source refuses with 403, and the Member never sees the button", async () => {

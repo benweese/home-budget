@@ -37,6 +37,8 @@ export interface AddTransactionUi {
 	readonly noticeSeq: number;
 	/** The entry whose Undo is on its way. */
 	readonly undoing?: string | undefined;
+	/** Alias names to type ahead with in "What is it?" (MR-201); none = the field has no list. */
+	readonly suggestions?: readonly string[] | undefined;
 }
 
 export interface AddTransactionActions {
@@ -118,7 +120,7 @@ export function AddTransaction({
 						actions.setDirection(value === "in" ? "in" : "out");
 					}}
 				/>
-				<div class="ledger-add-grid">
+				<div class="ledger-add-grid ledger-add-grid--3">
 					<TextField
 						label="Amount"
 						{...(direction === undefined ? {} : { hint: direction.amountHint })}
@@ -138,6 +140,7 @@ export function AddTransaction({
 						maxLength={form.noteMaxLength}
 						error={ui.errors.note}
 						inputRef={noteBox}
+						suggestions={ui.suggestions}
 					/>
 					<DateField
 						label="Which day?"

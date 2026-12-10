@@ -69,6 +69,15 @@ const useMemberRules = (): void => {
 	});
 };
 const ledgerEditForm = (s: LedgerSnapshot, id: string, at: Date) => rawEditForm(swapRoles(s), id, at);
+/** Runs `check` with Gomez as a member (and Morticia the admin), then puts the roles back. */
+const useMemberRulesOnce = (check: () => void): void => {
+	asMember = true;
+	try {
+		check();
+	} finally {
+		asMember = false;
+	}
+};
 const privateCheck = (s: LedgerSnapshot, request: LedgerPrivateRequest, at: Date): LedgerEditResult =>
 	rawPrivateCheck(swapRoles(s), request, at);
 
@@ -2614,5 +2623,36 @@ describe("money in tagged to a fund (MR-135)", () => {
 			expect(form("gift-tagged", withFund).envelope.editable).toBe(false);
 			expect(refused(fix("gift-tagged", { envelopeId: "" }, withFund))).toBe(ENVELOPE_LOCKED);
 		});
+	});
+});
+
+describe("the name the bank gave, for the rename offer (MR-202)", () => {
+	it("is the admin's on a bank line whose note is open: an open one, and a locked one the admin fixes", () => {
+		expect(form("pending").renameFrom).toBe("Roost");
+		expect(form("labelled", mixed).renameFrom).toBe("Corner Shop");
+		expect(form("locked").renameFrom).toBe("Grocer");
+	});
+
+	it("is the note without its tags", () => {
+		expect(form("labelled", withNote("labelled", "Corner Shop #groceries", mixed)).renameFrom).toBe(
+			"Corner Shop",
+		);
+	});
+
+	it("is not offered on a line the person typed, or one with no name", () => {
+		expect(form("planned").renameFrom).toBeUndefined();
+		expect(form("charged").renameFrom).toBeUndefined();
+		expect(form("labelled", withNote("labelled", "#groceries", mixed)).renameFrom).toBeUndefined();
+	});
+
+	it("is not offered to a Member, who can only fix a note that needed one", () => {
+		useMemberRulesOnce(() => {
+			expect(form("pending").renameFrom).toBeUndefined();
+			expect(form("labelled", mixed).renameFrom).toBeUndefined();
+		});
+	});
+
+	it("is not offered on someone else's Private line, whose name the admin never sees", () => {
+		expect(form("hidden").renameFrom).toBeUndefined();
 	});
 });

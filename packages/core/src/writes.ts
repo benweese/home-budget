@@ -54,7 +54,7 @@ export interface ReconcilePlan<T extends ReconcileEntry> {
 
 /**
  * The note for an entry reconcile adds, written so the next run reads it as the same merchant: a trust or savings
- * transfer's movement ("Savings in"; a mortgage set-aside is "Mortgage set-aside"), else the Money movements row's
+ * transfer's movement ("Savings in"; money into the mortgage trust is "Mortgage to trust"), else the Money movements row's
  * match, else the alias's merchant, else the merchant part of the line.
  */
 export function reconcileNote(bank: BankItem, ctx: MatchContext): string {
@@ -65,7 +65,7 @@ export function reconcileNote(bank: BankItem, ctx: MatchContext): string {
 		ctx.words,
 		ctx.mortgageWords,
 	);
-	if (transfer) return transfer.kind === "set-aside" ? "Mortgage set-aside" : movementName(transfer.movement);
+	if (transfer) return transfer.kind === "set-aside" ? "Mortgage to trust" : movementName(transfer.movement);
 	const read = matchLine(bank.description, bank.amountCents, ctx.aliases, ctx.movements, ctx.words);
 	// A Match that is only tags (`#cousin`) would read back as an empty note, so the kind's own name stands in. A Match with
 	// words as well (`venmo #cousin`) is written as typed: its words keep the note readable and the tag still counts.

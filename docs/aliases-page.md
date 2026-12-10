@@ -18,6 +18,8 @@ nobody has typed in yet.
 This page is where the admin keeps that list. Nothing here moves money. An alias's results (the merchant, the usual envelope
 and owner) are **saved on each entry when it is created or imported**, so a saved alias changes how later bank lines are read.
 It changes earlier entries only when the admin says so: saving asks **"Also apply to N earlier entries?"** (below).
+An alias's usual owner also shows on the Ledger's Planned row of a recurring item whose name the alias fits, and it is the owner
+a bank line gives an entry nobody owned when it pairs with it (MR-186).
 
 ## What is on it
 
@@ -35,7 +37,9 @@ The page is built from the shared **list kit** (the same parts the Money movemen
      nothing** says "No match." (or "Nothing needs fixing.", or "Nothing that matches needs fixing." while a search is on) with a button that brings the rows back
      ("Clear the search", "Show all", "Show all that match"). Each of those buttons and "Show the ones that need fixing" disappears when pressed, so focus goes to the Find field or the checked Show choice.
 2. **Rows that need fixing.** A row has a "Needs fixing" chip and says why, in words, under it: the same words as another row, an envelope that
-   is no longer offered, or a Match that a money movement also uses (the movement wins, so the alias never gets those lines).
+   is no longer offered, or a Match that a money movement also uses (the movement wins, so the alias never gets those lines). **Two rows
+   with one name** (MR-200: one alias per place) both say so ("1 other alias is also called "X": merge them into one") and each has a
+   **Merge them** button that opens the merge panel on exactly those rows. The form refuses a new or renamed alias whose name another one has.
 3. **The form.** **Add an alias** and each row's **Edit** open it: from 56rem in a **panel** (a raised region with a heading, not a
    modal: the list stays, focus goes to the form's heading, and Cancel returns focus to the row's Edit or to Add, or to the Find field when Find or Show has hidden that row meanwhile). The panel sits under the table from 56rem to 70rem (six columns need the width) and beside it from 70rem; below 56rem it **covers the list** (the list and the Try fold are hidden, not removed, so a typed search is kept) with a **Back to the list** button at the top and Cancel at the bottom (Back and Cancel return to the row's Edit). If the width changes while it is open the form moves and keeps what was typed. A change to an
    existing row also shows **Saved now**, a fold with the row's facts as a key and value list. Fields: **Match**, **Canonical merchant**, **Default
@@ -66,6 +70,26 @@ The page is built from the shared **list kit** (the same parts the Money movemen
    most **200 entries** are applied at once, the newest first. When more wait, the answer says so and **Apply the rest (N
    more)** asks again. The result is announced in the status box: "Applied to 12 entries.", or "10 applied, 2 changed meanwhile
    and were skipped." (shown as a caution) when someone changed an entry after the question was asked.
+
+## One alias per place (MR-200)
+
+An alias is a place: its **name** is the one the app uses, and its **Match** holds every way the bank writes it, separated by a `|`
+("Hemlock & Co | HMLK CO 12"). Each spelling is checked like a Match (real words, at most 80 characters; all of them at most 400).
+Two live aliases never share a name (capitals, spaces and punctuation ignored, "&" the same as "and"): the form and the server refuse
+a new or renamed one with "There's already an alias called "X": use it, or merge them." There is no unique index in the database,
+so an older table can already hold twins; they load as before, show **Needs fixing**, and the bulk merge (below) joins them. A row that
+keeps its own name can still be edited. The Ledger reads the names from `GET /api/aliases/names` (both people; the admin's carry the
+Match) for its type-ahead and offers to add a renamed bank line as another match or a new alias (MR-201, MR-202).
+
+- **A spelling is kept once.** Spellings that read the same (capitals, spaces and punctuation ignored) are saved once, so a Match never
+  says "A | B | B".
+- **A money movement and a spelling:** the movement wins a line when its words equal any one spelling of an alias, and the page warns
+  about it; the movement's words equal all the spellings run together ("A B" against "A | B") is not the same words, and no warning.
+- **Alias names are household-visible.** Both people see them in the Ledger's type-ahead (only an alias on an envelope the viewer
+  can't see is left out), so never put anything private in a name. The Match is the admin's alone.
+- **Names are compared by their ASCII letters and digits only** (the same rule a Match uses: "Café" reads as "caf", and a name with
+  no ASCII letters or digits has no words at all and is refused). So two names that differ only by an accented or non-Latin letter can
+  be called the same place (a false "There's already an alias called ..."): give one of them a plain-letter spelling, or merge them.
 
 ## Try a bank line
 
@@ -119,9 +143,9 @@ person's edit after the entry was created, other than an apply, holds the envelo
 One company often has a row for each way the bank spells it. **Merge aliases** (under the toolbar, in the page) gives every row a
 box to pick it, with a count that is read out as it changes and a **Pick the ones shown** shortcut that follows the search. With two or more
 picked, **Merge N aliases** opens a panel (beside the table from 56rem, covering the list on a phone): which picked row keeps its words, the one
-name, envelope and owner (offered from what most of the rows already say), and whether to remove the rows the kept words already catch.
+name, envelope and owner (offered from what most of the rows already say), and whether to remove the other rows once the kept one catches their words (a row whose words the kept Match doesn't hold has them added to it after a `|`, so nothing is lost).
 Under it, one line per picked row says what happens to it, in words and a chip (Kept, Stays, Removed), so the admin reads the result before
-pressing Merge. A row is only removed when that changes nothing about what the table reads (MR-175).
+pressing Merge. A row is only removed when that changes nothing about what the table reads (MR-175), and the name picked must not already belong to an alias outside the merge. The **Merge them** button on a row that shares its name starts all of this with those rows picked.
 
 Then the page asks the MR-123 question for the earlier entries, the same way a save does: Yes merges and applies in one write, No merges
 only, Back returns to the panel. Nothing is deleted: a removed row is archived. The status box says "Merged 3 aliases into Cobweb
@@ -155,12 +179,15 @@ that is already gone says so (`gone`). A removal **archives** the row: it leaves
 database (an alias is never deleted). Each change writes one audit line (who, before, after), and a repeat of the same request id
 gets the first answer and writes nothing more; the same id used for other changes is refused as a conflict.
 
-**Known limit:** the duplicate-words check runs on the rows read a moment before the write, with no database rule behind it. Two
+**Known limit:** the alias save has **no stale-row guard**: it writes every field it is sent over the row (it does not check that the row is
+the one the page read). The Ledger's rename offer therefore reads the Aliases table again just before it writes and sends that row with
+only its Match changed, but a change made between that read and the write is still overwritten. The duplicate-words and one-name checks run on the rows read a moment before the write, with no database rule behind them. Two
 admin tabs saving at the same moment can add the same words twice, or one edit can overwrite the other (the last save wins, and
 both are in the audit lines). The list marks a repeated Match as needing a fix. With one admin this is not worth a rule yet.
 
 | Call                              | What it does                                                                                                                          |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/aliases/names`          | Both roles: the alias names the Ledger's type-ahead offers (the admin's with each Match; none on a private envelope for a Member).    |
 | `GET /api/aliases/snapshot`       | The page's data (the active rows, the envelopes and people an alias may name, the money movements, the bank words, the recent lines). |
 | `POST /api/aliases`               | Save a row: a new one, or the one named by `id`. Answers `saved`, `refused` or `gone`. With `apply` it also applies the alias.        |
 | `POST /api/aliases/apply-preview` | The question before a save: how many earlier entries it would change, a sample in words, what is left alone. Writes nothing.          |

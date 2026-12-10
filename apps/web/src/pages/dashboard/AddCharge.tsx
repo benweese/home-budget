@@ -1,9 +1,10 @@
 import type { DashboardHome } from "@home-budget/core";
-import { useLayoutEffect, useRef } from "preact/hooks";
+import { useId, useLayoutEffect, useRef } from "preact/hooks";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { DateField } from "../../components/DateField.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
+import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { DashboardController } from "./dashboard-controller.ts";
 
@@ -14,6 +15,8 @@ import type { DashboardController } from "./dashboard-controller.ts";
  * since the form is empty again afterwards.
  */
 export function AddCharge({ ctrl, form }: { ctrl: DashboardController; form: DashboardHome["addCharge"] }) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
 	const amountBox = useRef<HTMLInputElement>(null);
 	const dayBox = useRef<HTMLInputElement>(null);
 	const noticeBox = useRef<HTMLDivElement>(null);
@@ -28,8 +31,8 @@ export function AddCharge({ ctrl, form }: { ctrl: DashboardController; form: Das
 	}, [seq]);
 	const notice = ctrl.notice.value;
 	return (
-		<section class="card card--form dash-add" aria-labelledby="dash-add-title">
-			<h2 id="dash-add-title">Add a charge</h2>
+		<section class="card card--form dash-add" aria-labelledby={labelledBy}>
+			<h2 id={titleId}>Add a charge</h2>
 			<form
 				class="dash-add-form"
 				noValidate

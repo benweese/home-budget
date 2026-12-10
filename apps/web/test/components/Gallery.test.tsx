@@ -132,10 +132,10 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 		root.querySelector(`section[aria-labelledby='${heading}']`)?.querySelectorAll(".gallery-state").length;
 	expect(count("g-recent")).toBe(7);
 	expect(count("g-move")).toBe(8);
-	expect(count("g-reconcile")).toBe(17);
+	expect(count("g-reconcile")).toBe(18);
 	expect(count("g-settings")).toBe(15);
 	expect(count("g-account")).toBe(28);
-	expect(count("g-aliases")).toBe(57);
+	expect(count("g-aliases")).toBe(62);
 	expect(count("g-cards")).toBe(39);
 	expect(count("g-recurring")).toBe(52);
 	expect(count("g-envelopes-page")).toBe(51);
@@ -143,7 +143,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-bob")).toBe(15);
 	expect(count("g-values")).toBe(54);
 	expect(count("g-dash")).toBe(17);
-	expect(count("g-ledger")).toBe(39);
+	expect(count("g-ledger")).toBe(45);
 	expect(count("g-find")).toBe(16);
 });
 
@@ -350,10 +350,10 @@ test("the Aliases states show every kind of catch and every answer of Try a bank
 	expect(section?.querySelectorAll(".hb-rows").length).toBeGreaterThanOrEqual(10);
 	// The form beside the table, the question in it, and the merge panel beside it.
 	expect(section?.querySelectorAll(".hb-split--open .hb-panel").length).toBe(5);
-	// On a phone an open form (or panel, or question) is in place of the list: 21 states cover it, each with the editor in it, and
+	// On a phone an open form (or panel, or question) is in place of the list: 24 states cover it, each with the editor in it, and
 	// the list and the Try fold under it are hidden, not drawn.
 	const covers = [...(section?.querySelectorAll(".ali-cover") ?? [])];
-	expect(covers.length).toBe(21);
+	expect(covers.length).toBe(24);
 	for (const cover of covers) {
 		expect(cover.querySelector("form[aria-labelledby], .ali-ask"), cover.textContent).not.toBeNull();
 		expect(cover.nextElementSibling?.classList.contains("ali-main")).toBe(true);
@@ -414,7 +414,7 @@ test("the Cards states show every answer of the look-up and every End box, each 
 		"A money movement (mortgage payback), so no card rule applies.",
 		"There is no card number on the line",
 		"Pick a real day, or leave the day empty for today.",
-		"Paste a bank line to see whose it is.",
+		"Paste a bank line to see who it belongs to.",
 		"Needs fixing",
 		"No cards yet",
 		"It can't end before it starts (Oct 1, 2026).",
@@ -501,7 +501,7 @@ test("the Settings editor states show the form, every kind of mistake, going liv
 		"Disconnect the bank",
 		"There is a problem",
 		"No setting matches that.",
-		"Showing 1 of 23.",
+		"Showing 1 of 22.",
 		"Go to escrow",
 	]) {
 		expect(text, words).toContain(words);

@@ -2,6 +2,7 @@ import { aliasFormCheck, aliasesPage } from "@home-budget/core";
 import {
 	aliasApplyPreviewResultSchema,
 	aliasMergeResultSchema,
+	aliasNamesSchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
 	ALIAS_GONE_WORDS,
@@ -24,6 +25,28 @@ const NEW = {
 	notes: "",
 	requestId: "request-0001",
 } as const;
+
+describe("the names for the type-ahead (MR-201)", () => {
+	it("gives the admin each name with its Match, and a Member the names alone", async () => {
+		const asAdmin = await admin().aliasNames();
+		expect(aliasNamesSchema.safeParse(asAdmin).success).toBe(true);
+		expect(asAdmin.names.length).toBeGreaterThan(0);
+		expect(asAdmin.names.every((n) => n.match !== undefined)).toBe(true);
+		const asMember = await createMockDataSource({ as: "member" }).aliasNames();
+		expect(aliasNamesSchema.safeParse(asMember).success).toBe(true);
+		expect(asMember.names.every((n) => n.match === undefined)).toBe(true);
+		// No alias of the demo household sits on a private envelope, so a Member reads the same names.
+		expect(asMember.names.map((n) => n.name)).toEqual(asAdmin.names.map((n) => n.name));
+	});
+
+	it("a name saved a moment ago is there on the next read, and the error scenario rejects with its words", async () => {
+		const source = admin();
+		await source.saveAlias(NEW);
+		expect((await source.aliasNames()).names.map((n) => n.name)).toContain(NEW.merchant);
+		const down = createMockDataSource({ as: "admin", scenario: "error" });
+		await expect(down.aliasNames()).rejects.toThrow("Can't reach the server right now.");
+	});
+});
 
 describe("reading", () => {
 	it("starts with the usual table, which the wire schema accepts, and a fresh copy each time", async () => {

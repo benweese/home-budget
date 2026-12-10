@@ -5,6 +5,8 @@ import {
 	aliasMergeApplyPlan,
 	aliasMergeCheck,
 	aliasMergeDefaults,
+	aliasesPage,
+	matchLine,
 	parseIsoDate,
 	type AliasApplyEntry,
 	type AliasMergeInput,
@@ -172,7 +174,10 @@ describe("aliasMergeCheck: what is refused", () => {
 
 	it("counts a repeated id once", () => {
 		expect(refusal({ ids: ["f1", "f1"] }).errors.ids).toBe("Pick at least 2 aliases to merge.");
-		expect(planOf({ ids: ["f1", "f1", "f4"], keepId: "f1" }).request.ids).toEqual(["f1", "f4"]);
+		expect(planOf({ ids: ["f1", "f1", "f4"], keepId: "f1", merchant: "Funko Pop" }).request.ids).toEqual([
+			"f1",
+			"f4",
+		]);
 	});
 
 	it("says when one of the aliases is gone", () => {
@@ -214,7 +219,7 @@ describe("aliasMergeCheck: what is refused", () => {
 			{
 				ids: ["f1", "f4"],
 				keepId: "f1",
-				removeCovered: true,
+				removeCovered: false,
 				merchant: "Funko Pop",
 				envelopeId: "",
 				owner: "",
@@ -229,33 +234,58 @@ describe("aliasMergeCheck: what is refused", () => {
 	});
 });
 
+describe("aliasMergeCheck: which removed rows' words moved", () => {
+	it("compares spellings by their words, not by the letters of the text", () => {
+		// Two rows write the same words differently ("FNK*Pop", "fnk pop"): the second's words reach the kept Match through the first,
+		// so it says its words moved; and a row that adds nothing says the kept Match already catches it.
+		const snap = snapshot({
+			aliases: [
+				alias("f1", "Funko", "Funko Pop", { envelopeId: "hobbies", owner: "gomez" }),
+				alias("f4", "FNK*Pop", "Funko Pop"),
+				alias("f6", "fnk pop", "Funko Pop"),
+				alias("f3", "Funko LLC", "Funko Pop"),
+			],
+		});
+		const plan = planOf({ ids: ["f1", "f4", "f6", "f3"], keepId: "f1", merchant: "Funko Pop" }, snap);
+		expect(plan.kept.match).toBe("Funko | FNK*Pop");
+		const textOf = (id: string) => plan.rows.find((r) => r.id === id)?.text;
+		expect(textOf("f4")).toBe('Removed: its words move into the Match of "Funko".');
+		expect(textOf("f6")).toBe('Removed: its words move into the Match of "Funko".');
+		expect(textOf("f3")).toBe('Removed: "Funko" already catches these words.');
+	});
+});
+
 describe("aliasMergeCheck: the plan", () => {
-	it("renames every row, keeps the chosen one and removes the rows the kept words already catch", () => {
+	it("renames every row, keeps the chosen one, removes the rows its words catch and folds the other rows' words into its Match", () => {
 		const plan = planOf();
 		expect(plan.kept).toEqual({
 			id: "f1",
-			match: "Funko",
+			match: "Funko | FNK*Pop",
 			merchant: "Funko",
 			envelopeId: "hobbies",
 			owner: "gomez",
 			notes: "",
 		});
-		expect([...plan.removedIds].sort()).toEqual(["f2", "f3"]);
+		expect([...plan.removedIds].sort()).toEqual(["f2", "f3", "f4"]);
 		expect(plan.survivors.map((r) => [r.id, r.match, r.merchant, r.envelopeId, r.owner])).toEqual([
-			["f1", "Funko", "Funko", "hobbies", "gomez"],
-			["f4", "FNK*Pop", "Funko", "hobbies", "gomez"],
+			["f1", "Funko | FNK*Pop", "Funko", "hobbies", "gomez"],
 		]);
-		expect(plan.table.map((r) => r.id)).toEqual(["f1", "f4", "c1", "f5", "x1", "x2", "g1"]);
-		expect(plan.changed).toBe(2);
-		expect(plan.summary).toBe("4 aliases become Funko: 2 removed, 2 changed.");
+		expect(plan.table.map((r) => r.id)).toEqual(["f1", "c1", "f5", "x1", "x2", "g1"]);
+		expect(plan.changed).toBe(1);
+		expect(plan.summary).toBe("4 aliases become Funko: 3 removed, 1 changed.");
 		expect(plan.rows).toEqual([
 			{
 				id: "f4",
 				match: "FNK*Pop",
-				fate: "stays",
-				text: `Stays: its words don't include "Funko". Name FNK Pop becomes Funko, envelope No envelope becomes Hobbies, owner Not set becomes Gomez.`,
+				fate: "removed",
+				text: `Removed: its words move into the Match of "Funko".`,
 			},
-			{ id: "f1", match: "Funko", fate: "kept", text: "Kept. Name Funko Pop becomes Funko." },
+			{
+				id: "f1",
+				match: "Funko",
+				fate: "kept",
+				text: `Kept. Name Funko Pop becomes Funko, match adds "FNK*Pop".`,
+			},
 			{
 				id: "f3",
 				match: "Funko LLC",
@@ -271,10 +301,97 @@ describe("aliasMergeCheck: the plan", () => {
 		]);
 	});
 
+	it("leaves one alias per place: the kept row catches the folded rows' lines under the one name", () => {
+		const plan = planOf();
+		const read = aliasesPage({ ...snapshot(), aliases: [...plan.table] });
+		expect(read.rows.filter((r) => r.merchant === "Funko")).toHaveLength(1);
+		expect(read.rows.every((r) => r.sameNameIds.length === 0)).toBe(true);
+		const fnk = matchLine("FNK*Pop 7", -100, plan.table, [], words);
+		expect(fnk.kind === "merchant" && fnk.merchant).toBe("Funko");
+	});
+
+	it("folds each row's new spellings once, in the table's order, and never one the kept Match already catches", () => {
+		const snap = snapshot({
+			aliases: [
+				alias("k1", "Crypt Cafe", "Crypt Cafe"),
+				alias("k2", "Cafe Crypt | Crypt Kitchen | CRYPT CAFE", "Crypt Cafe 2"),
+				alias("k3", "Crypt Kitchen", "Crypt Cafe 3"),
+			],
+			lines: [],
+		});
+		const plan = planOf(
+			{ ids: ["k1", "k2", "k3"], keepId: "k1", merchant: "Crypt Cafe", envelopeId: "", owner: "" },
+			snap,
+		);
+		expect(plan.kept.match).toBe("Crypt Cafe | Cafe Crypt | Crypt Kitchen");
+		expect([...plan.removedIds].sort()).toEqual(["k2", "k3"]);
+	});
+
+	it("refuses a merge whose words would not fit in one Match", () => {
+		const spots = Array.from({ length: 45 }, (_, i) => `Spot ${String(i)}`).join(" | ");
+		const snap = snapshot({
+			aliases: [alias("k1", "Crypt", "Crypt Cafe"), alias("k2", spots, "Crypt Cafe 2")],
+			lines: [],
+		});
+		const check = refusal(
+			{ ids: ["k1", "k2"], keepId: "k1", merchant: "Crypt Cafe", envelopeId: "", owner: "" },
+			snap,
+		);
+		expect(check.errors.ids).toContain("400");
+	});
+
+	it("takes a folded Match of exactly 400 characters, and refuses one more", () => {
+		const fold = (last: number) => {
+			const spellings = ["a", "b", "c", "d"].map((c) => c.repeat(80));
+			spellings.push("e".repeat(last));
+			const snap = snapshot({
+				aliases: [alias("k1", "Crypt", "Crypt Cafe"), alias("k2", spellings.join(" | "), "Crypt Cafe 2")],
+				lines: [],
+			});
+			return aliasMergeCheck(snap, {
+				ids: ["k1", "k2"],
+				keepId: "k1",
+				merchant: "Crypt Cafe",
+				envelopeId: "",
+				owner: "",
+				removeCovered: true,
+			});
+		};
+		const fits = fold(60);
+		expect(fits.ok && fits.plan.kept.match.length).toBe(400);
+		expect(fold(61).ok).toBe(false);
+	});
+
+	it("adds the joined rows' spellings in the table's order (by Match), not the order they were saved in", () => {
+		const snap = snapshot({
+			aliases: [
+				alias("k1", "Crypt", "Crypt Cafe"),
+				alias("k3", "Zeta Cafe", "Crypt Cafe 3"),
+				alias("k2", "Alpha Cafe", "Crypt Cafe 2"),
+			],
+			lines: [],
+		});
+		const plan = planOf(
+			{ ids: ["k1", "k2", "k3"], keepId: "k1", merchant: "Crypt Cafe", envelopeId: "", owner: "" },
+			snap,
+		);
+		expect(plan.kept.match).toBe("Crypt | Alpha Cafe | Zeta Cafe");
+	});
+
+	it("refuses a name another alias outside the merge already has", () => {
+		const check = refusal({ ids: ["f1", "f3"], keepId: "f1", merchant: "funko" });
+		expect(check.errors.merchant).toBe(
+			`There's already an alias called "Funko" that isn't in this merge. Pick it too, or choose another name.`,
+		);
+		expect(check.first).toBe("merchant");
+		// The picked rows' own names are fine, and so is a name nobody has.
+		expect(planOf({ ids: ["f1", "f2"], keepId: "f1", merchant: "Funko" }).kept.merchant).toBe("Funko");
+	});
+
 	it("keeps each row's own notes and Card payment flag", () => {
-		const plan = planOf({ ids: ["f4", "f1"], keepId: "f1", removeCovered: false });
+		const plan = planOf({ ids: ["f4", "f1"], keepId: "f1", merchant: "Funko Pop", removeCovered: false });
 		expect(plan.survivors.find((r) => r.id === "f4")?.notes).toBe("How the bank cuts it.");
-		const card = planOf({ ids: ["c1", "f1"], keepId: "c1", removeCovered: false });
+		const card = planOf({ ids: ["c1", "f1"], keepId: "c1", merchant: "Funko Pop", removeCovered: false });
 		expect(card.kept.cardPayment).toBe(true);
 		expect(card.survivors.find((r) => r.id === "f1")?.cardPayment).toBeUndefined();
 	});
@@ -292,10 +409,10 @@ describe("aliasMergeCheck: the plan", () => {
 	});
 
 	it("keeps a row whose Card payment flag differs, and says so", () => {
-		const plan = planOf({ ids: ["f1", "c1"], keepId: "f1" });
+		const plan = planOf({ ids: ["f1", "c1"], keepId: "f1", merchant: "Funko Pop" });
 		expect(plan.removedIds).toEqual([]);
 		expect(plan.rows.find((r) => r.id === "c1")?.text).toBe(
-			"Stays: its Card payment setting is different. Name Funko Card becomes Funko, envelope No envelope becomes Hobbies, owner Not set becomes Gomez.",
+			"Stays: its Card payment setting is different. Name Funko Card becomes Funko Pop, envelope No envelope becomes Hobbies, owner Not set becomes Gomez.",
 		);
 		// The same flag on both: removed.
 		const both = snapshot({
@@ -312,7 +429,7 @@ describe("aliasMergeCheck: the plan", () => {
 
 	it("keeps a row a longer alias of another company would take lines from", () => {
 		// "Pop Fuel" (another company) is longer than "Funko", so without "Funko Pop Fuel" its lines would change hands.
-		const plan = planOf({ ids: ["f1", "f5"], keepId: "f1" });
+		const plan = planOf({ ids: ["f1", "f5"], keepId: "f1", merchant: "Funko Pop" });
 		expect(plan.removedIds).toEqual([]);
 		expect(
 			plan.rows
@@ -335,16 +452,17 @@ describe("aliasMergeCheck: the plan", () => {
 
 	it("checks the rest again once a row has to stay", () => {
 		// f5 stays; f2 is checked against a table that still has f5 (a group row), so it can go if its own lines are fine.
-		const plan = planOf({ ids: ["f1", "f5", "f3"], keepId: "f1" });
+		const plan = planOf({ ids: ["f1", "f5", "f3"], keepId: "f1", merchant: "Funko Pop" });
 		expect(plan.removedIds).toEqual(["f3"]);
 		expect(plan.survivors.map((r) => r.id)).toEqual(["f1", "f5"]);
 	});
 
-	it("never removes the kept row, even when its words are inside another's", () => {
+	it("never removes the kept row; a shorter row's words fold into a longer kept Match", () => {
 		const plan = planOf({ ids: ["f1", "f2"], keepId: "f2", removeCovered: true }, snapshot({ lines: [] }));
-		// Keeping the longer words: "Funko" does not contain "Funko Pop", so the shorter row stays.
-		expect(plan.removedIds).toEqual([]);
+		// Keeping the longer words: "Funko" is not inside "Funko Pop", so its words become a second spelling.
+		expect(plan.removedIds).toEqual(["f1"]);
 		expect(plan.kept.id).toBe("f2");
+		expect(plan.kept.match).toBe("Funko Pop | Funko");
 	});
 
 	it("lets a money movement win a row's own words without keeping the row", () => {
@@ -391,17 +509,18 @@ describe("aliasMergeCheck: the plan", () => {
 		const one = planOf({
 			ids: ["f1", "f3"],
 			keepId: "f1",
-			merchant: "Funko",
+			merchant: "Funko LLC",
 			envelopeId: "hobbies",
 			owner: "gomez",
 		});
-		expect(one.summary).toBe("2 aliases become Funko: 1 removed, 1 changed.");
+		expect(one.summary).toBe("2 aliases become Funko LLC: 1 removed, 1 changed.");
 		const calm = planOf({
 			ids: ["f1", "f4"],
 			keepId: "f1",
 			merchant: "Funko Pop",
 			envelopeId: "hobbies",
 			owner: "gomez",
+			removeCovered: false,
 		});
 		expect(calm.summary).toBe("2 aliases become Funko Pop: 1 changed, 1 already right.");
 	});

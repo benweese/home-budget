@@ -171,6 +171,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/recurring/:id/end", access: "admin", action: "recurring" },
 	{ method: "POST", path: "/api/recurring/:id/remove", access: "admin", action: "recurring" },
 	{ method: "GET", path: "/api/aliases", access: "admin", action: "aliases" },
+	// The names the Ledger's "What is it?" field suggests (MR-201): Member and Admin; a Member never gets a Match. See routes/read.ts.
+	{ method: "GET", path: "/api/aliases/names", access: "any" },
 	// The Aliases page (MR-118): its data, saving a row and removing (archiving) one. Written for real.
 	{ method: "GET", path: "/api/aliases/snapshot", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases", access: "admin", action: "aliases" },

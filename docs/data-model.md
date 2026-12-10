@@ -31,7 +31,7 @@ Seventeen tables, grouped by what they are for.
 | `people`   | Each person: name, **role** (Admin or Member; none for a child, who has no login), the tag typed in notes, a built-in avatar key, the person's own **phone** (optional; see below), the sign-in name, and the order of their dashboard cards (blank = the app's own). |
 | `settings` | Household facts, one row per key per start day. A change is a **new row** that takes over from a later day, never an edit.                                                                                                                                            |
 
-Settings include the time zone, the cushion, the mortgage set-aside, the reconcile mode (`live`, `dry-run` or `off`),
+Settings include the time zone, the cushion, the Escrow (the monthly mortgage), the reconcile mode (`live`, `dry-run` or `off`),
 the optional spending limit for Add it, and the admin's phone number. The phone number is never sent as a field of its own:
 it appears only inside the ready-made text-message link (and, for the Admin, in Settings). The Settings editor ([docs](./settings-page)) changes a setting by **adding a row** from today or a later day (`PUT /api/settings/:key`, Admin only), never by editing an old one; only a change that has not started yet can be edited or taken back (that row is first kept in the activity log, and migration 0009 is why the database allows that one delete), and an optional setting is turned off with a blank row. Its page and answers only ever show the phone number masked.
 

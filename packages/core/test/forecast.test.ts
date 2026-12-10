@@ -38,7 +38,6 @@ const input = (over: Partial<ForecastInput> = {}): ForecastInput => ({
 	recurring: [],
 	envelopes: [],
 	moves: [],
-	setAside: [],
 	...over,
 });
 
@@ -146,12 +145,6 @@ describe("the window", () => {
 				}),
 			),
 		).toThrow(RangeError);
-		expect(() => buildForecast(input({ setAside: [{ from: d("2026-01-01"), cents: 1.5 }] }))).toThrow(
-			RangeError,
-		);
-		expect(() => buildForecast(input({ setAside: [{ from: d("2026-01-01"), cents: -1 }] }))).toThrow(
-			RangeError,
-		);
 	});
 });
 
@@ -236,6 +229,29 @@ describe("entries", () => {
 			}),
 		);
 		expect(day(f, "2026-12-11").lines.map((l) => l.kind)).toEqual(["entry", "recurring", "reserve"]);
+	});
+});
+
+describe("recurring items: whose they are (MR-186)", () => {
+	it("carries the item's owner onto each of its lines, and none when it has none", () => {
+		const owned = {
+			...item("phone", -4_000, { unit: "month", every: 1, day: 20, start: d("2026-01-01"), shift: "none" }),
+			ownerId: "morticia",
+		};
+		const plain = item("rent", -9_000, {
+			unit: "month",
+			every: 1,
+			day: 21,
+			start: d("2026-01-01"),
+			shift: "none",
+		});
+		const lines = buildForecast(input({ recurring: [owned, plain] })).days.flatMap((x) => x.lines);
+		const phone = lines.filter((l) => l.kind === "recurring" && l.itemId === "phone");
+		expect(phone.length).toBeGreaterThan(0);
+		expect(phone.every((l) => l.kind === "recurring" && l.ownerId === "morticia")).toBe(true);
+		const rent = lines.filter((l) => l.kind === "recurring" && l.itemId === "rent");
+		expect(rent.length).toBeGreaterThan(0);
+		expect(rent.every((l) => l.kind === "recurring" && l.ownerId === undefined)).toBe(true);
 	});
 });
 
@@ -535,97 +551,41 @@ describe("paydays and the mortgage lock", () => {
 	});
 });
 
-describe("the set-aside setting", () => {
+describe("an old mortgage set-aside item", () => {
 	const setAside = item("set-aside", -72_500, biweeklyFriday, { setAside: true });
-	const settings = [
-		{ from: d("2026-12-15"), cents: 80_000 },
-		{ from: d("2026-12-01"), cents: 70_000 },
-	];
 
-	it("takes each day's amount from the setting in force, not from the item", () => {
-		const f = buildForecast(input({ recurring: [setAside], setAside: settings }));
-		expect(day(f, "2026-12-04").changeCents).toBe(-70_000);
-		expect(day(f, "2026-12-18").changeCents).toBe(-80_000);
-		expect(day(f, "2026-12-31").changeCents).toBe(-80_000);
+	it("counts at the item's own amount on the day it is paid", () => {
+		const f = buildForecast(input({ recurring: [setAside] }));
+		expect(day(f, "2026-12-04").changeCents).toBe(-72_500);
+		expect(day(f, "2026-12-18").changeCents).toBe(-72_500);
 		const line = day(f, "2026-12-18").lines.at(0);
 		expect(line).toMatchObject({ kind: "recurring", itemId: "set-aside", scheduled: "2026-12-18" });
 	});
 
-	it("reads the setting on the day the set-aside is paid, not its scheduled day", () => {
-		// Due Fri Jan 1 (a holiday), paid Thu Dec 31: the setting that starts Jan 1 doesn't apply yet.
+	it("is paid on the shifted day when its schedule moves it", () => {
+		// Due Fri Jan 1 (a holiday), paid Thu Dec 31.
 		const first = item(
 			"first",
 			-72_500,
 			{ unit: "month", every: 1, day: 1, start: d("2026-01-01"), shift: "before" },
 			{ setAside: true },
 		);
-		const f = buildForecast(
-			input({
-				recurring: [first],
-				setAside: [
-					{ from: d("2026-01-01"), cents: 70_000 },
-					{ from: d("2027-01-01"), cents: 80_000 },
-				],
-			}),
-		);
-		expect(day(f, "2026-12-31").lines.at(0)).toMatchObject({ scheduled: "2027-01-01", amountCents: -70_000 });
-		expect(day(f, "2027-02-01").changeCents).toBe(-80_000);
+		const f = buildForecast(input({ recurring: [first] }));
+		expect(day(f, "2026-12-31").lines.at(0)).toMatchObject({ scheduled: "2027-01-01", amountCents: -72_500 });
 	});
 
-	it("switches on the day the setting starts", () => {
-		const f = buildForecast(
-			input({
-				recurring: [setAside],
-				setAside: [
-					{ from: d("2026-12-01"), cents: 70_000 },
-					{ from: d("2026-12-18"), cents: 80_000 },
-				],
-			}),
-		);
-		expect(day(f, "2026-12-18").changeCents).toBe(-80_000);
-	});
-
-	it("falls back to the item's amount when no setting is in force yet", () => {
-		const none = buildForecast(input({ recurring: [setAside] }));
-		expect(day(none, "2026-12-04").changeCents).toBe(-72_500);
-		const later = buildForecast(
-			input({ recurring: [setAside], setAside: [{ from: d("2026-12-10"), cents: 1 }] }),
-		);
-		expect(day(later, "2026-12-04").changeCents).toBe(-72_500);
-		expect(day(later, "2026-12-18").changeCents).toBe(-1);
-	});
-
-	it("goes back to the item's own amount from the day the setting was turned off, and an off row skips the cents check", () => {
-		const f = buildForecast(
-			input({
-				recurring: [setAside],
-				setAside: [
-					{ from: d("2026-12-01"), cents: 70_000 },
-					{ from: d("2026-12-15"), cents: 0, off: true },
-				],
-			}),
-		);
-		expect(day(f, "2026-12-04").changeCents).toBe(-70_000);
-		expect(day(f, "2026-12-18").changeCents).toBe(-72_500);
-		expect(
-			buildForecast(
-				input({ recurring: [setAside], setAside: [{ from: d("2026-12-01"), cents: -5, off: true }] }),
-			),
-		).toBeDefined();
-	});
-
-	it("allows a set-aside of $0", () => {
-		const f = buildForecast(
-			input({ recurring: [setAside], setAside: [{ from: d("2026-01-01"), cents: 0 }] }),
-		);
+	it("allows an item of $0", () => {
+		const free = item("free", 0, biweeklyFriday, { setAside: true });
+		const f = buildForecast(input({ recurring: [free] }));
 		expect(day(f, "2026-12-04").changeCents).toBe(0);
 		expect(day(f, "2026-12-04").lines.at(0)?.amountCents).toBe(0);
 	});
 
 	it("leaves an ordinary item alone", () => {
 		const plain = item("x", -5, biweeklyFriday);
-		const f = buildForecast(input({ recurring: [plain], setAside: settings }));
+		const f = buildForecast(input({ recurring: [plain] }));
 		expect(day(f, "2026-12-04").changeCents).toBe(-5);
+		expect(f.mortgage.entries).toEqual([]);
 	});
 
 	it("adds its rows to the mortgage pot, with entries already typed", () => {
@@ -637,24 +597,22 @@ describe("the set-aside setting", () => {
 			mortgage: "borrow",
 		});
 		const mortgagePay = item("mpay", 310_000, biweeklyFriday, { paycheck: "mortgage paycheck" });
-		const f = buildForecast(
-			input({ recurring: [setAside, mortgagePay], setAside: settings, entries: [typed] }),
-		);
+		const f = buildForecast(input({ recurring: [setAside, mortgagePay], entries: [typed] }));
 		const pot = (date: string) => mortgagePot(f.mortgage.entries, d(date), f.mortgage.shifts);
 		expect(
 			f.mortgage.entries.filter((e) => e.kind === "set-aside").map((e) => [e.date, e.amountCents]),
 		).toEqual(
 			expect.arrayContaining([
-				[d("2026-12-04"), -70_000],
-				[d("2026-12-18"), -80_000],
+				[d("2026-12-04"), -72_500],
+				[d("2026-12-18"), -72_500],
 			]),
 		);
 		expect(pot("2026-12-03")).toBe(-15_000);
-		expect(pot("2026-12-04")).toBe(55_000);
-		expect(pot("2026-12-18")).toBe(135_000);
+		expect(pot("2026-12-04")).toBe(57_500);
+		expect(pot("2026-12-18")).toBe(130_000);
 		// The payday shifted to Dec 31 counts toward January.
-		expect(pot("2026-12-31")).toBe(135_000);
-		expect(pot("2027-01-01")).toBe(80_000);
+		expect(pot("2026-12-31")).toBe(130_000);
+		expect(pot("2027-01-01")).toBe(72_500);
 	});
 
 	it("doesn't add a row an entry already stands for", () => {
@@ -665,7 +623,7 @@ describe("the set-aside setting", () => {
 			mortgage: "set-aside",
 			recurring: { itemId: "set-aside", scheduled: d("2026-12-04") },
 		});
-		const f = buildForecast(input({ recurring: [setAside], setAside: settings, entries: [standing] }));
+		const f = buildForecast(input({ recurring: [setAside], entries: [standing] }));
 		expect(day(f, "2026-12-04").changeCents).toBe(-72_500);
 		expect(f.mortgage.entries.filter((e) => e.date === "2026-12-04")).toEqual([
 			{ date: "2026-12-04", amountCents: -72_500, kind: "set-aside" },

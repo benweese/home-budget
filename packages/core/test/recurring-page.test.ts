@@ -919,7 +919,7 @@ describe("recurringSaveCheck", () => {
 			}),
 		);
 		expect(check.ok && check.warnings).toContain(
-			"This is the old mortgage set-aside. The app works the mortgage out from the Escrow in Settings now, so this amount changes nothing.",
+			"This is the old mortgage set-aside. The app works the mortgage out from the Escrow in Settings now, and ends this item by itself, so a new amount here only counts until then.",
 		);
 		const rename = recurringSaveCheck(snapshot(), asRequest(setAside, { name: "Mortgage set aside" }));
 		expect(rename.ok && rename.warnings).toEqual([]);

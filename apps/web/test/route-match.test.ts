@@ -61,7 +61,7 @@ describe("navLinks by role", () => {
 	const listed: Route[] = [
 		{ ...page("/dashboard"), nav: "Dashboard" },
 		{ ...page("/spend"), nav: "Can I spend this?" },
-		{ ...page("/reconcile"), nav: "Reconcile", audience: "admin", desktopOnly: true },
+		{ ...page("/reconcile"), nav: "Reconcile", audience: "admin" },
 	];
 	const paths = (role?: "admin" | "member") => navLinks(listed, "/spend", role).map((l) => l.path);
 	it("offers an admin-only page to the admin", () => {
@@ -75,7 +75,11 @@ describe("navLinks by role", () => {
 		expect(paths()).toEqual(["/dashboard", "/spend"]);
 	});
 	it("says which pages need a wide screen", () => {
-		expect(navLinks(listed, "/", "admin").map((l) => l.desktopOnly)).toEqual([false, false, true]);
+		expect(
+			navLinks([...listed, { ...page("/wide"), nav: "Wide", desktopOnly: true }], "/", "admin").map(
+				(l) => l.desktopOnly,
+			),
+		).toEqual([false, false, false, true]);
 	});
 	it("a page with no audience is offered to every role, known or not", () => {
 		for (const role of ["admin", "member", undefined] as const)

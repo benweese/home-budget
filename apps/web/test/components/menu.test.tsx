@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import "../../src/app.css";
 import { App } from "../../src/App.tsx";
 import { DesktopOnly } from "../../src/components/DesktopOnly.tsx";
+import { getDataSource } from "../../src/data/index.ts";
 import { PATHS } from "../../src/paths.ts";
 import { matchRoute } from "../../src/route-match.ts";
 import { navigate } from "../../src/router.ts";
@@ -46,10 +47,15 @@ async function openManage(root: HTMLElement): Promise<void> {
 	await expect.poll(() => root.querySelector(".site-menubar-group")?.hasAttribute("open")).toBe(true);
 	await expect.poll(() => shown(root.querySelector(".site-menubar-group-list a") ?? root)).toBe(true);
 }
-/** The shell's "Switch page" menu once the session has been read (the demo login names the person then). */
+/**
+ * The shell's "Switch page" menu once the shell has read the session: the role decides what the menu lists (an admin's
+ * Manage group is not there before it), and the avatar button is drawn from the same read, so it is the signal. The demo
+ * login's button is NOT: it makes a read of its own, which can answer first, leaving a menu without Manage.
+ */
 async function readyShell(path: string, search: string): Promise<HTMLElement> {
 	const root = await openShell(path, search);
 	await expect.poll(() => root.querySelector(".site-person button") !== null).toBe(true);
+	await expect.poll(() => root.querySelector(".site-account-summary") !== null).toBe(true);
 	return root;
 }
 
@@ -109,7 +115,7 @@ test("Envelopes is in the menu for both roles, on a phone and on a wide screen",
 	expect(envelopes?.desktopOnly).toBeUndefined();
 });
 
-test("only the admin is offered Reconcile, Aliases, Cards, Recurring, Money movements and Settings, and Reconcile is the one page that needs a wide screen", () => {
+test("only the admin is offered Reconcile, Aliases, Cards, Recurring, Money movements and Settings, and every one of them fits a phone", () => {
 	expect(routes.filter((r) => r.audience !== undefined).map((r) => [r.path, r.audience])).toEqual([
 		["/reconcile", "admin"],
 		["/aliases", "admin"],
@@ -118,17 +124,7 @@ test("only the admin is offered Reconcile, Aliases, Cards, Recurring, Money move
 		["/money-movements", "admin"],
 		["/settings", "admin"],
 	]);
-	expect(routes.filter((r) => r.desktopOnly === true).map((r) => r.path)).toEqual(["/reconcile"]);
-});
-
-test("every desktop-only route puts the admin's page inside the desktop-only wrapper", async () => {
-	await page.viewport(390, 844);
-	for (const route of routes.filter((r) => r.desktopOnly === true)) {
-		const root = await openShell(route.path, "?as=admin");
-		await expect.poll(() => root.querySelector(".desktop-only .desktop-only-page")).not.toBeNull();
-		expect(root.querySelector(".desktop-only-card")).not.toBeNull();
-		root.remove();
-	}
+	expect(routes.filter((r) => r.desktopOnly === true).map((r) => r.path)).toEqual([]);
 });
 
 test("every address the app links to is a real route", () => {
@@ -193,6 +189,30 @@ test("desktop, admin: on a page under Manage the Manage button is marked and say
 	await page.getByRole("link", { name: "Dashboard" }).click();
 	await expect.poll(() => location.pathname).toBe("/dashboard");
 	expect(root.querySelector(".site-menubar-group-button")?.getAttribute("data-here")).toBeNull();
+});
+
+test("desktop, admin: the shell is ready only when the menu is complete, even if the app's own session read is the slow one", async () => {
+	await page.viewport(1280, 900);
+	history.replaceState(null, "", "/spend?as=admin");
+	// The app and the demo login each read the session; hold back the app's read (the one that decides the role) so the login's button comes first.
+	const source = await getDataSource();
+	const real = source.session.bind(source);
+	let held = 0;
+	source.session = async () => {
+		if (new Error().stack?.includes("signed-in")) {
+			held += 1;
+			await new Promise((resolve) => setTimeout(resolve, 150));
+		}
+		return real();
+	};
+	try {
+		const root = await readyShell("/spend", "?as=admin");
+		expect(root.querySelector(".site-menubar-group-button"), "Manage is in the menu bar").not.toBeNull();
+		// The test means nothing if the app's read was never the held one (say, signed-in.ts were renamed).
+		expect(held, "the app's own session read was held back").toBeGreaterThan(0);
+	} finally {
+		source.session = real;
+	}
 });
 
 test("desktop, admin: Manage is a disclosure, not a hover menu: it opens on a press, a second press shuts it, Escape and a press elsewhere shut it", async () => {
@@ -284,7 +304,7 @@ test("desktop, member: no Reconcile, no Manage group and none of its pages, no S
 	expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain("Manage");
 });
 
-test("phone, admin: the hamburger leaves out Reconcile (a desktop page) but has Aliases (it fits a phone), and a direct visit still gets the card", async () => {
+test("phone, admin: the hamburger has Reconcile and Aliases, both fit a phone", async () => {
 	await page.viewport(390, 844);
 	const root = await readyShell("/spend", "?as=admin");
 	await page.getByText("Menu", { exact: true }).click();
@@ -294,13 +314,14 @@ test("phone, admin: the hamburger leaves out Reconcile (a desktop page) but has 
 		"The Lynx Ledger",
 		"Envelopes",
 		"Ask Bob",
+		"Reconcile",
 		"Aliases",
 		"Cards",
 		"Recurring",
 		"Money movements",
 	]);
 	// One list: no second row of the same links, and the menu bar is not in the page at all.
-	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(9);
+	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(10);
 	expect(root.querySelector(".site-menubar")).toBeNull();
 	// The editors are a written section of the same list ("Manage" and its own list of four), not a second button.
 	const heading = root.querySelector(".site-nav-heading");
@@ -323,7 +344,7 @@ test("phone, admin: the hamburger leaves out Reconcile (a desktop page) but has 
 	expect(root.querySelector(".site-menubar-group-button")?.textContent).toBe("Manage");
 });
 
-test("a tablet under 56rem is a phone for this: no Reconcile in the Menu, the card on the page", async () => {
+test("a tablet under 56rem gets Reconcile in the Menu and the page itself", async () => {
 	await page.viewport(800, 900);
 	const root = await readyShell("/reconcile", "?as=admin");
 	await page.getByText("Menu", { exact: true }).click();
@@ -333,14 +354,14 @@ test("a tablet under 56rem is a phone for this: no Reconcile in the Menu, the ca
 		"The Lynx Ledger",
 		"Envelopes",
 		"Ask Bob",
+		"Reconcile",
 		"Aliases",
 		"Cards",
 		"Recurring",
 		"Money movements",
 	]);
-	await expect
-		.element(page.getByRole("heading", { level: 2, name: "This screen is desktop only" }))
-		.toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
+	expect(root.textContent).not.toContain("desktop only");
 });
 
 test("menu entries are 44px tall targets with their written names", async () => {
@@ -441,42 +462,23 @@ test("keyboard, avatar menu: Enter on Settings opens it and the menu closes", as
 // ---------------------------------------------------------------------------------------------------------------
 // "This screen is desktop only"
 
-test("phone, admin: Reconcile shows the card in plain words and the page itself is not there to read", async () => {
+test("phone, admin: Reconcile is the page itself, with no desktop-only card", async () => {
 	await page.viewport(390, 844);
 	const root = await readyShell("/reconcile", "?as=admin");
-	await expect
-		.element(page.getByRole("heading", { level: 2, name: "This screen is desktop only" }))
-		.toBeVisible();
-	const h1s = [...root.querySelectorAll("h1")].filter(shown);
-	expect(texts(h1s)).toEqual(["Reconcile"]);
-	expect(root.textContent).toContain(
-		"Reconcile needs a wider screen than this one. Open it on a computer, turn a tablet sideways",
-	);
-	// The page's own content is display: none, so a screen reader never meets it either.
-	const stub = [...root.querySelectorAll(".desktop-only-page *")].filter(shown);
-	expect(stub).toEqual([]);
-	expect(root.textContent).toContain("Use the Menu for pages that fit.");
-	// The card has no links: the page menu is the way to the pages that fit.
-	expect(root.querySelectorAll(".desktop-only-card a")).toHaveLength(0);
-	expect(root.querySelector(".desktop-only-card")?.textContent).not.toContain("You can use these pages");
+	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
+	expect(texts([...root.querySelectorAll("h1")].filter(shown))).toEqual(["Reconcile"]);
+	expect(root.querySelector(".desktop-only")).toBeNull();
+	expect(root.textContent).not.toContain("desktop only");
+	// The status and the Pull now button are on the page at 390px.
+	await expect.element(page.getByRole("button", { name: /^Pull now/ })).toBeVisible();
 });
 
-test("desktop, admin: the page is shown and the card is not", async () => {
+test("desktop, admin: the same page, no card", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/reconcile", "?as=admin");
 	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
-	expect(root.querySelector(".desktop-only-card") !== null).toBe(true);
-	expect(shown(root.querySelector(".desktop-only-card") ?? root)).toBe(false);
+	expect(root.querySelector(".desktop-only")).toBeNull();
 	expect(texts([...root.querySelectorAll("h1")].filter(shown))).toEqual(["Reconcile"]);
-});
-
-test("the switch is at 56rem: just under it the card, from it the page", async () => {
-	await page.viewport(895, 900);
-	const root = await readyShell("/reconcile", "?as=admin");
-	expect(shown(root.querySelector(".desktop-only-card") ?? root)).toBe(true);
-	await page.viewport(900, 900);
-	expect(shown(root.querySelector(".desktop-only-card") ?? root)).toBe(false);
-	expect(shown(root.querySelector(".desktop-only-page") ?? root)).toBe(true);
 });
 
 test("member: Reconcile says 'This page is for the admin' on a phone and on a desktop, with no card and no hint of the page", async () => {
