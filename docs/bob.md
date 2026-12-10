@@ -77,27 +77,42 @@ that isn't in the facts. Four things limit what a name or note can do:
 
 ## The tools
 
-| Tool                | Tells                                                        | Reads            | Who   |
-| ------------------- | ------------------------------------------------------------ | ---------------- | ----- |
-| `can_i_spend`       | What the app's spend check says for an amount (and envelope) | partner snapshot | both  |
-| `envelopes`         | What is left in each envelope this week, and custom ones     | partner snapshot | both  |
-| `next_payday`       | The next payday and what it brings in                        | partner snapshot | both  |
-| `balances`          | Checking today, the bank, the tightest day, payday, verdict  | dashboard        | admin |
-| `funds`             | Each fund's tally and what savings owes checking             | partner snapshot | admin |
-| `upcoming`          | The next ten bills and paydays in 30 days                    | recurring        | admin |
-| `explain_low_point` | The paydays and biggest charges before the tightest day      | dashboard        | admin |
+| Tool                | Tells                                                        | Reads            | Who  |
+| ------------------- | ------------------------------------------------------------ | ---------------- | ---- |
+| `can_i_spend`       | What the app's spend check says for an amount (and envelope) | partner snapshot | both |
+| `envelopes`         | What is left in each envelope this week, and custom ones     | partner snapshot | both |
+| `next_payday`       | The next payday and what it brings in                        | partner snapshot | both |
+| `balances`          | Checking today, the bank, the tightest day, payday, verdict  | dashboard        | both |
+| `funds`             | Each fund's tally and what savings owes checking             | partner snapshot | both |
+| `upcoming`          | The next ten bills and paydays in 30 days                    | recurring        | both |
+| `explain_low_point` | The paydays and biggest charges before the tightest day      | dashboard        | both |
 
-- A **Member** gets only what Partner's page shows. The prompt doesn't even mention the other tools, and `runBobTool` checks
-  the role again.
-- A tool takes the asker's snapshot and refuses one that isn't theirs (its viewer must be the asker, and a person row, when
-  there is one, must give the asker's role). The caller shapes the snapshots for the asker exactly as the pages do, so
-  another person's private envelope stays masked as they would see it.
-- **An asker with no person row** (the Discord bot asks as "the household") is a **Member** with no private envelopes of
-  their own: `bobVerifiedAsker` never trusts a claimed admin role without a matching admin row, so such an asker can't use an
-  admin tool by saying so. Core adds the missing Member row to the snapshot for the page functions, so the Worker needs no
-  workaround.
-- `upcoming` reads the Recurring page's snapshot, which carries no viewer, so nothing in core can check whose it is: it is
-  admin-only, and the caller builds it for the admin as the page does.
+**Both people get every tool and every chip** (the owner's rule: "let her have all the Bob questions"), in the app and in Discord. What
+differs is the asker's _view_, never the tool list:
+
+- **Each tool reads the asker's own snapshot**, built by the Worker exactly as the pages build it (`partnerSnapshotOf`,
+  `dashboardSnapshotOf`, `privacyFor`), so a private thing is masked the way the asker would see it: **its amount shows, its name
+  never does**. Another person's private envelope is "Private" (no name, tag, id or dates: `envelopes` leaves the "through" date off,
+  as the Envelopes page and the Discord `/envelopes` do), the reserve for it in `explain_low_point` is "Envelope reserve for Private",
+  and a ledger line is never named by its note ("A transaction", "A paycheck"), so a Private transaction counts with its amount and no
+  words. A fund can't be private (MR-135), so `funds` has nothing to hide, and the bills list (`upcoming`) holds only each recurring item's name,
+  amount and schedule, which a Member's own snapshot already carries (`ledger.recurring`).
+- **Admin-only facts stay admin-only.** No tool reads them, and a Member's snapshots don't hold them: the bank-pull state (mode, login,
+  last error, last good pull: a Member gets only the small `memberFreshness` shape, so "Numbers may be out of date — ask Gomez." and nothing
+  more), the reconcile lists, the Settings values and problems, the admin's phone number, the aliases and cards editors and the Recurring
+  editor's problems. Bob has no tool for any of them, and a model that picks a made-up tool or extra arguments is turned away
+  (`parseToolCall` accepts exactly a known tool and exactly its arguments). A test (`apps/worker/test/bob/everyone-hostile.test.ts`) seeds
+  such data and a hostile model and proves none of it reaches a Member's answer or the model's prompt.
+- **The role gate is still in the registry.** `roles` on a spec (and on a chip) can say `["admin"]` for a tool that must stay the admin's;
+  `runBobTool` checks it again from the snapshot's person row, and the prompt then leaves that tool out of a Member's list. Tests pass an
+  optional `catalog` to prove it holds. No tool is admin-only today.
+- **An asker with no person row** (the Discord bot asks as "the household") is the one guest: a Member with no private envelopes of their
+  own, whatever role was claimed. `bobVerifiedAsker` never trusts a claimed admin role without a matching admin row, so saying "admin"
+  changes nothing.
+- A tool takes the asker's snapshot and refuses one that isn't theirs (its viewer must be the asker, and a person row, when there is one,
+  must give the asker's role).
+- `upcoming` reads the Recurring page's snapshot, which carries no viewer, so nothing in core can check whose it is; the Worker builds it
+  the same for everyone because nothing in it is private.
 - A tool never sees the question: the same snapshot and call always give the same facts.
 - `can_i_spend` calls `partnerCheck` and says "The check says yes / ask Gomez / no". It echoes the amount, never text the
   asker typed, and says nothing was added or moved.
@@ -105,8 +120,8 @@ that isn't in the facts. Four things limit what a name or note can do:
 ## Chips
 
 `BOB_CHIPS` is a fixed list. `bobChipsFor(role)` is what a role is offered, and `answerChip(chipId, snapshots, now, asker)`
-answers one in `factsAnswer`'s words. Member chips are next payday and what is left in each envelope; the admin also gets
-checking today, why the tightest day is low, the funds and the coming bills.
+answers one in `factsAnswer`'s words. Both roles are offered all six: checking today, why the tightest day is low, the next payday,
+what is left in each envelope, the funds and the coming bills.
 
 ## The page
 
@@ -114,7 +129,7 @@ Ask Bob is `/bob` in the app (both roles, "Ask Bob" in the Menu); the code is `a
 conversation, kept in memory for this visit and never saved.
 
 - **What it shows:** a heading and the line "Bob explains your numbers. He never approves a purchase.", the suggested questions as buttons
-  (a Member is offered fewer), a field labelled "Your question" with a button "Ask Bob", and the conversation (newest on top, so an answer
+  (both people are offered the same), a field labelled "Your question" with a button "Ask Bob", and the conversation (newest on top, so an answer
   appears right under the field). The conversation is a polite `log`, so an answer is announced once, with its question. "Bob is thinking…"
   is a status line, with no spinner. The button stays where it is and says why it can't be pressed (nothing typed, or Bob is still answering).
 - **Where it gets its words:** only from the app's `DataSource`. The API source calls `GET /api/bob/chips` (the Worker answers `{ chips: [{ id, label }] }`; the page reads exactly that and shows each `label` as the chip's words) and
@@ -130,6 +145,28 @@ conversation, kept in memory for this visit and never saved.
 - **A test for the end-to-end side:** home-budget-e2e could open `/bob?as=admin`, press "When is the next payday?" and expect "Next payday is" in the
   conversation, then type a question and expect the demo's "needs the real app" answer.
 
+## The docked box
+
+The Ask Bob box is also at the top of four other pages: Can I spend this?, the Dashboard, the Lynx Ledger and Envelopes. It sits
+right under the page's heading, before its first card, so the question is the first thing you meet. It is not on Ask Bob's own page,
+Help, Emergency, Settings, Account or the editors. The registry decides: a route with `askBobDock: true` in `routes.tsx` gets a
+`DockContext` of true from the shell, and the page draws `<AskBobDock />` under its `h1` (it draws nothing when the flag is off).
+
+- **What it is:** a native form: a visible label "Ask Bob", a text field, an "Ask" button and the hint. The suggested questions are in one
+  native fold ("Suggested questions", shut at every width, so they never crowd the page's own first card or share a name with its buttons).
+  Both people get every question.
+- **The answer is inline**, under the box, in a `role="status"` region that is in the page before it has words: the Ask Bob page's own
+  compact message (the question, then Bob's words, with the same kind lines and "Back at" time). Two ways on: the link "Keep talking in Ask
+  Bob" (opens `/bob`, where the same conversation is already in the list) and a "Close" button.
+- **One conversation:** the box and the Ask Bob page share one in-memory controller per data source (`bob-chat.ts`), so a question asked from
+  a box is in the page's history, and the page keeps the conversation when you leave and come back. It is never saved. The box shows only the
+  answer it last asked, until Close.
+- **Focus:** the box never takes focus when a page loads. After Ask, focus is on the field (the field is cleared for the next question) or
+  stays on the suggested question that was pressed; Ask with nothing typed puts the reason on the field (`aria-invalid`, described by it)
+  and focus in it; Close returns focus to the field; Ask again (after "Couldn't reach Bob") returns it to where the question came from.
+- **Limits are the same:** a box question is an ordinary `POST /api/bob` (or a chip, which uses no model): the neuron cap and the per-asker
+  cap are unchanged. The demo answers the suggested questions from the mocks and says a typed question needs the real app.
+
 ## Add a tool
 
 The registry is data: a tool is its name, one spec and one runner, and nothing else branches on tool names. The compiler
@@ -137,14 +174,17 @@ checks the first and last (a name with no runner, or a runner for no name, doesn
 its runner agree on the snapshot.
 
 1. **Name it:** add it to `BOB_TOOL_NAMES`, and to `BobToolCall` (`types.ts`) with its arguments if it takes any.
-2. **Describe it:** add a `BobToolSpec` to `BOB_TOOLS` (`specs.ts`): summary, arguments, `roles`, `need` (which snapshot it
-   reads) and `explain: false` only if its own words must be the answer.
+2. **Describe it:** add a `BobToolSpec` to `BOB_TOOLS` (`specs.ts`): summary, arguments, `roles` (`BOTH` unless the tool must stay
+   the admin's; the owner's default is both), `need` (which snapshot it reads) and `explain: false` only if its own words must be the
+   answer. A tool a Member may use must read only what the Worker builds for her through the privacy masks (never a Settings,
+   bank-pull or reconcile value), and must never name a private thing: a figure is fine, a name is not.
 3. **Write it:** add one entry to `BOB_TOOL_RUNNERS` (`tools.ts`): the same `need`, and a facts function built from an existing
    view model or rule. Use `bobMoney()` for every figure, `named()` for every household name, put a whole sentence in each
    fact and the figure in `cents` when it has one, and keep the facts short (the answer must fit in one message). A tool that
    takes arguments reads them in `parseToolCall` (`prompts.ts`).
-4. **Test it:** golden tests in `packages/mocks/test/bob.golden.test.ts` (the words on the Addams household, the Member
-   refusal, its facts passing `validateAnswer`), and a chip if there is a fixed question for it.
+4. **Test it:** golden tests in `packages/mocks/test/bob.golden.test.ts` (the words on the Addams household, its facts passing
+   `validateAnswer`), a chip if there is a fixed question for it, and its facts for each role with a private item present in
+   `apps/worker/test/bob/everyone.test.ts` (add its chip to `CHIP_FOR` and its words to `everyone-goldens.ts`).
 
 ## For the Worker
 
@@ -297,6 +337,18 @@ exists in Bob's code (a source test checks).
   too); a body that doesn't fit is 400, a body over 16 KB is 413. The asker is the signed-in person; the body names no one.
 - `GET /api/bob/chips` is `{ chips: [{ id, label }] }` for the asker's role (core's `bobChipsFor`), so the page and the demo offer
   the same list. Asking a chip's `label` through `POST /api/bob` is the chip path above.
+
+### Who sees what, in one table
+
+| Thing                                                                  | Admin (app) | Member (app) | Discord (the guest) |
+| ---------------------------------------------------------------------- | ----------- | ------------ | ------------------- |
+| Every Bob tool and chip (balances, funds, bills, tightest day, ...)    | yes         | yes          | yes                 |
+| Another person's private envelope or Private transaction               | amount only | amount only  | amount only         |
+| Your own private envelope, by name                                     | yes         | yes          | none (no one)       |
+| Bank-pull state, reconcile mode and lists, last error, Settings values | not in Bob  | no           | no                  |
+| Typed questions (a model)                                              | yes         | yes          | yes                 |
+
+"Not in Bob" for the admin means no Bob tool reads it either: the admin's own pages show it, Bob never does.
 
 ### Asking from the Discord side
 

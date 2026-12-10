@@ -31,6 +31,7 @@ import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { Money, MoneyParts } from "../../components/Money.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
+import { AskBobDock } from "../bob/AskBobDock.tsx";
 import type { DataSource } from "../../data/data-source.ts";
 import { handleProps, placeProps, stepOfKey } from "../../move/drag-move.ts";
 import { PATHS } from "../../paths.ts";
@@ -566,6 +567,7 @@ export function DashboardPage({ source }: { source: DataSource }) {
 	return (
 		<div class="dash">
 			<h1 class="page-title">Dashboard</h1>
+			<AskBobDock source={source} />
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"

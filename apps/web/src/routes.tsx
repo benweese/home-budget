@@ -424,24 +424,28 @@ export const routes: readonly Route[] = [
 	{
 		path: PATHS.dashboard,
 		title: "Dashboard",
+		askBobDock: true,
 		nav: "Dashboard",
 		render: () => <DashboardRoute />,
 	},
 	{
 		path: PATHS.spend,
 		title: "Can I spend this?",
+		askBobDock: true,
 		nav: "Can I spend this?",
 		render: () => <SpendRoute />,
 	},
 	{
 		path: PATHS.ledger,
 		title: "The Lynx Ledger",
+		askBobDock: true,
 		nav: "The Lynx Ledger",
 		render: () => <LedgerRoute />,
 	},
 	{
 		path: PATHS.envelopes,
 		title: "Envelopes",
+		askBobDock: true,
 		nav: "Envelopes",
 		render: () => <EnvelopesRoute />,
 	},
