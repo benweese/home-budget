@@ -710,6 +710,8 @@ interactions.push(
 		path: DASH,
 		run: onDash(async (p) => {
 			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
+			// The sidebar gives way to the Menu button once the page has measured the larger text: wait for it.
+			await p.locator(".site-menu-button").waitFor();
 			await openAvatarMenu(p);
 			await accountLink(p, "Account").waitFor();
 			const edge = await p.evaluate(() => {
