@@ -183,6 +183,26 @@ describe("a typed request becomes a proposal, and nothing is written until it is
 	});
 });
 
+describe("the spend check and a request to write never read the same words", () => {
+	const directLines = (person: string) =>
+		count("SELECT COUNT(*) AS n FROM bob_asks WHERE person_id = ?", `direct:${person}`);
+
+	test("a plain spend question goes to the spend check (one counted line, no proposal); a request goes to a proposal (no counted line)", async () => {
+		const lines = await directLines("morticia");
+		const held = await count("SELECT COUNT(*) AS n FROM bob_proposals");
+
+		const spend = await ask("morticia", "Can I buy a telescope for $400?");
+		expect(spend.kind).not.toBe("proposal");
+		expect(await directLines("morticia")).toBe(lines + 1);
+		expect(await count("SELECT COUNT(*) AS n FROM bob_proposals")).toBe(held);
+
+		const request = await propose("morticia", "I want to buy a telescope for $400");
+		expect(request.choices.length).toBeGreaterThan(0);
+		expect(await directLines("morticia")).toBe(lines + 1);
+		expect(await count("SELECT COUNT(*) AS n FROM bob_proposals")).toBeGreaterThan(held);
+	});
+});
+
 describe("who may press, from where, and for how long", () => {
 	test("another person's proposal is refused in words and writes nothing", async () => {
 		const before = await entries();

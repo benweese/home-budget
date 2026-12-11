@@ -15,6 +15,9 @@ done (`apps/worker/src/bob/`, the route, the daily cap). The screen and the Disc
    plain "Can I spend $12.50?" (below).
 2. **A plain "Can I spend $12.50?"** is answered from the app's own spend check, with the household's sales tax (the default place's, or the one the question names), in fixed words: no
    model, no cost ([below](#a-plain-can-i-spend-question-with-no-model)).
+   **A typed request to write** ("I want to buy a laptop for $400", "add a charge of $12.50 at Corner Market") is read next by `parseBobAct`
+   and becomes a proposal to confirm (below). The two readings never share words: a spend question opens with can, is, do and the like, and a
+   request to write never does (`bob-grammar-order.test.ts`), so the order only decides which is tried first: the spend check.
 3. **Free text** goes through `answerQuestion`:
    1. `refusalFor` turns away tax, investing, retirement and anything that tries to change Bob's rules, with fixed words and
       no model call.
@@ -234,6 +237,7 @@ The order, cheapest first:
    `answerChip`: no model, **no cap use and no row**. It works with no `AI` bound and with the cap spent.
    **A plain "Can I spend $12.50?"** is answered the same way from the spend check (`answerSpendQuestion`), with one free
    `direct:` line for the abuse limit ([above](#a-plain-can-i-spend-question-with-no-model)).
+   **A typed request to write** is then read by `parseBobAct` (no model, no neurons, no row) and answered with a held proposal or words about what is missing.
 3. **No model bound** (`env.AI` missing): free text is `unavailable`, in words that point at the suggestions.
 4. **Reserve a place** (below): the cap and the per-asker limit are checked and the question's worst case is booked in ONE
    statement, before the model is called. No place is a `resting` answer, with no model call.
