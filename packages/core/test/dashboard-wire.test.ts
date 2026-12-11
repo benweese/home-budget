@@ -44,7 +44,8 @@ describe("saving a layout", () => {
 	it("refuses an empty list, a repeat, an unknown card or a stray field, and takes hidden only as true", () => {
 		expect(body([])).toBe(false);
 		expect(body([{ id: "savings" }, { id: "savings" }])).toBe(false);
-		expect(body([{ id: "flags" }])).toBe(false);
+		expect(body([{ id: "ask-bob" }])).toBe(false);
+		expect(body([{ id: "flags" }])).toBe(true);
 		expect(body([{ id: "savings", colour: "red" }])).toBe(false);
 		expect(body([{ id: "savings", hidden: true }])).toBe(true);
 		expect(body([{ id: "savings", hidden: false }])).toBe(false);
@@ -79,6 +80,7 @@ describe("the widget table", () => {
 		).toEqual([
 			["verdict", "Verdict", "both", [1, 3, 3], [3, 5, 12], false, null, null],
 			["job-health", "Bank status", "both", [1, 3, 3], [2, 4, 12], false, null, null],
+			["flags", "Flags", "both", [1, 3, 3], [4, 9, 40], false, null, null],
 			["tiles", "At a glance", "both", [1, 3, 3], [4, 6, 20], false, "tiles", null],
 			["savings", "Savings", "both", [1, 1, 3], [3, 5, 12], false, null, null],
 			["owed-to-family", "Owed to family", "both", [1, 1, 3], [3, 5, 12], true, null, null],

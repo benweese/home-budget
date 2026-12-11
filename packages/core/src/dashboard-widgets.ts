@@ -67,6 +67,14 @@ export const MOVABLE_WIDGETS = [
 		phoneHidden: false,
 	},
 	{
+		id: "flags",
+		title: "Flags",
+		audience: "both",
+		cols: { min: 1, def: 3, max: 3 },
+		rows: { min: 4, def: 9, max: 40 },
+		phoneHidden: false,
+	},
+	{
 		id: "tiles",
 		title: "At a glance",
 		audience: "both",

@@ -131,6 +131,7 @@ import { createMockBulkFix } from "./mock-bulk-fix.ts";
 import { createMockCards, type MockCards } from "./mock-cards.ts";
 import { createMockTags, type MockTags } from "./mock-tags.ts";
 import { createMockBob } from "./mock-bob.ts";
+import { createMockFlags } from "./mock-flags.ts";
 import { createMockInsights } from "./mock-insights.ts";
 import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
 import { createMockSettings, type MockSettings } from "./mock-settings.ts";
@@ -1027,6 +1028,12 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		...createMockCards(role, options.cards, () => (broken ? unreachable() : undefined)),
 		...createMockTags(role, options.tags, () => (broken ? unreachable() : undefined)),
 		...recurring,
+		...createMockFlags({
+			personId,
+			now: base,
+			timeZone: reconcileStart.timeZone,
+			fail: () => (broken ? unreachable() : undefined),
+		}),
 		...createMockBob({
 			asker: {
 				id: personId,

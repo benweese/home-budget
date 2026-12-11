@@ -36,6 +36,7 @@ import { Money, MoneyParts } from "../../components/Money.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { PATHS } from "../../paths.ts";
+import { FlagsCard } from "../flags/FlagsCard.tsx";
 import { EnvelopeCards } from "../spend/EnvelopeCards.tsx";
 import { AddCharge } from "./AddCharge.tsx";
 import { BalanceChart, ChartNumbers } from "./BalanceChart.tsx";
@@ -265,6 +266,8 @@ const insights = (id: InsightsWidgetId): WidgetView => ({
 export const WIDGET_VIEWS: Readonly<Record<MovableWidgetId, WidgetView>> = {
 	verdict: { render: ({ home }) => <Verdict home={home} /> },
 	"job-health": { render: ({ home, noteInStatus }) => <StatusCard home={home} withNote={noteInStatus} /> },
+	// The Flags card reads on its own (the dashboard controller's `flags`); without one (the gallery's plain views) it draws nothing.
+	flags: { render: ({ ctrl }) => (ctrl?.flags === undefined ? null : <FlagsCard flags={ctrl.flags} />) },
 	tiles: { render: ({ home, widget }) => <Tiles home={home} widget={widget} />, settingsView: TileSettings },
 	savings: { render: ({ home }) => <Savings home={home} /> },
 	"owed-to-family": {

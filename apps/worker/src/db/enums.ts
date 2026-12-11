@@ -75,3 +75,10 @@ export type RunOutcome = (typeof RUN_OUTCOMES)[number];
 /** Who or what wrote an audit line. */
 export const ACTOR_KINDS = ["person", "reconcile", "system"] as const;
 export type ActorKind = (typeof ACTOR_KINDS)[number];
+
+/**
+ * What a row of `flag_dismissals` says about a warning flag (MR-245): a person hid it (`dismissed`, for good or until a day) or
+ * showed it again (`undone`). The latest row for a flag id is its state; nothing is ever updated or deleted.
+ */
+export const FLAG_DISMISSAL_KINDS = ["dismissed", "undone"] as const;
+export type FlagDismissalKind = (typeof FLAG_DISMISSAL_KINDS)[number];

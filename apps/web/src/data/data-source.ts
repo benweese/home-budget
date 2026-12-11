@@ -9,6 +9,7 @@
 import { LEDGER_UNDONE_MESSAGE } from "@home-budget/core";
 import type {
 	AccountProfile,
+	FlagsView,
 	DashboardMode,
 	StoredEntry,
 	AddChargeResult,
@@ -52,6 +53,7 @@ import type {
 	UndoResult,
 } from "@home-budget/core";
 import type {
+	FlagWriteAnswer,
 	BulkFixAnswer,
 	BulkUndoAnswer,
 	AccountChangeBody,
@@ -658,6 +660,20 @@ export interface DataSource {
 	bobProposalConfirm(id: string): Promise<BobProposalResult>;
 	/** Cancels what Bob proposed (all of its choices): nothing is saved. */
 	bobProposalCancel(id: string): Promise<BobProposalResult>;
+	/**
+	 * The warning flags raised right now for the signed-in person (core's `flagsFor`): not dismissed, highest first, with the name
+	 * of anything private to someone else withheld (the amount shows). Both roles read it. Rejects with {@link DataSourceError}
+	 * when it can't be read.
+	 */
+	flagsSnapshot(): Promise<FlagsView>;
+	/**
+	 * Dismisses a flag for the whole household (either person hides it for both). A flag that isn't raised any more comes back as
+	 * `unknown` and nothing is written. Hand in the `requestId` of the press so a retry writes once. Rejects with
+	 * {@link DataSourceError} when it can't be reached.
+	 */
+	dismissFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
+	/** Shows a dismissed flag again (the Undo line after Dismiss). Same answers and request id as {@link DataSource.dismissFlag}. */
+	undoDismissFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
 	/**
 	 * Everything the Savings plans page reads (both roles): the viewer's own plans and everyone's shared ones in full, the other
 	 * person's private plans as the amount set aside and nothing else, and what the household can carry (core's `PlansSnapshot`).

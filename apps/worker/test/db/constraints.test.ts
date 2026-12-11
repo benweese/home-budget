@@ -12,8 +12,21 @@ beforeAll(async () => {
 	await seedAddams(db);
 	// Bob's usage log is empty in the seed (a fresh household has asked nothing): one line for the guard tests.
 	await db.insert(t.bobAsks).values(ask({ id: "ask-seed" }));
+	// Nobody has dismissed a flag in the seed: one line for the guard tests.
+	await db.insert(t.flagDismissals).values(dismissal({ requestId: "flagreq-seed" }));
 	// Nothing is closed for a week in the seed: one closure for the guard tests.
 	await db.insert(t.envelopeClosures).values(closure({ weekStart: "2026-12-01" }));
+});
+
+const dismissal = (
+	over: Partial<typeof t.flagDismissals.$inferInsert> = {},
+): typeof t.flagDismissals.$inferInsert => ({
+	requestId: `flagreq-${crypto.randomUUID().slice(0, 12)}`,
+	flagId: "flag-big-charge-0123456789a",
+	kind: "dismissed",
+	personId: "gomez",
+	at: TS,
+	...over,
 });
 
 const closure = (
@@ -308,6 +321,7 @@ describe("no delete path", () => {
 		"job_health",
 		"audit_log",
 		"bob_asks",
+		"flag_dismissals",
 	];
 
 	test.each(protectedTables)("%s refuses DELETE", async (table) => {
@@ -349,6 +363,7 @@ describe("no delete path", () => {
 		expect(await failure(() => sqlRun("UPDATE audit_log SET action = 'x'"))).toMatch(/append-only/);
 		expect(await failure(() => sqlRun("UPDATE pull_log SET ok = 0"))).toMatch(/append-only/);
 		expect(await failure(() => sqlRun("UPDATE bob_asks SET neurons = 0"))).toMatch(/append-only/);
+		expect(await failure(() => sqlRun("UPDATE flag_dismissals SET kind = 'undone'"))).toMatch(/append-only/);
 	});
 
 	test("an entry's parts and roll state are working data and can be replaced", async () => {
@@ -803,6 +818,51 @@ describe("bob_asks", () => {
 		expect(
 			await failure(() => sqlRun("INSERT OR REPLACE INTO bob_asks SELECT * FROM bob_asks LIMIT 1")),
 		).toMatch(/already exists|UNIQUE|constraint/i);
+	});
+});
+
+describe("flag_dismissals", () => {
+	test("take a dismissal for good, one until a day, and an undo", async () => {
+		await db.insert(t.flagDismissals).values(dismissal());
+		await db.insert(t.flagDismissals).values(dismissal({ snoozeUntil: "2026-12-20" }));
+		await db.insert(t.flagDismissals).values(dismissal({ kind: "undone" }));
+	});
+
+	test("refuse a bad kind, moment, day, request id, flag id, person, or a day on an undo", async () => {
+		const bad: Partial<typeof t.flagDismissals.$inferInsert>[] = [
+			// @ts-expect-error a kind the types don't allow: the database must refuse it too
+			{ kind: "snoozed" },
+			{ at: "2026-12-04 09:00:00" },
+			{ snoozeUntil: "2026-02-30" },
+			{ snoozeUntil: "soon" },
+			{ kind: "undone", snoozeUntil: "2026-12-20" },
+			{ requestId: "short" },
+			{ requestId: "r".repeat(59) },
+			{ flagId: "x" },
+			{ flagId: "f".repeat(65) },
+			{ personId: "nobody" },
+		];
+		for (const over of bad) {
+			expect(
+				await failure(() => db.insert(t.flagDismissals).values(dismissal(over))),
+				JSON.stringify(over),
+			).toMatch(/CHECK|constraint|FOREIGN/i);
+		}
+	});
+
+	test("one press, one line: the same request id again is refused", async () => {
+		const once = dismissal({ requestId: "flagreq-once-1" });
+		await db.insert(t.flagDismissals).values(once);
+		expect(await failure(() => db.insert(t.flagDismissals).values(once))).toMatch(/UNIQUE|constraint/i);
+	});
+
+	test("never replaced, updated or deleted", async () => {
+		expect(
+			await failure(() =>
+				sqlRun("INSERT OR REPLACE INTO flag_dismissals SELECT * FROM flag_dismissals LIMIT 1"),
+			),
+		).toMatch(/already exists|UNIQUE|constraint/i);
+		expect(await failure(() => sqlRun("DELETE FROM flag_dismissals"))).toMatch(/archived, never deleted/);
 	});
 });
 

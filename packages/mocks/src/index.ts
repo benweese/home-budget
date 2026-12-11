@@ -14,5 +14,6 @@ export * from "./cards.ts";
 export * from "./tags.ts";
 export * from "./recurring.ts";
 export * from "./movements.ts";
+export * from "./flags.ts";
 export * from "./plans.ts";
 export * from "./insights.ts";

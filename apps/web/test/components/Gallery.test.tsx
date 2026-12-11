@@ -144,6 +144,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-weekly-amount")).toBe(14);
 	expect(count("g-movements")).toBe(35);
 	expect(count("g-bob")).toBe(40);
+	expect(count("g-flags")).toBe(12);
 	expect(count("g-plans")).toBe(24);
 	expect(count("g-values")).toBe(56);
 	expect(count("g-dash")).toBe(17);
@@ -616,6 +617,30 @@ test("showing the Money movements states moves no focus into them, though severa
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-movements']");
 	expect(section?.contains(document.activeElement)).toBe(false);
+});
+
+test("the Flags states each have a caption, show the Private charge's amount with no name, and none of them moves focus", async () => {
+	const root = mount(<Gallery part="flags" />);
+	await expect
+		.element(page.getByRole("heading", { level: 1, name: /^Component gallery: Flags/ }))
+		.toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-flags']");
+	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
+	for (const state of states) {
+		expect(state.querySelector(".gallery-state-title")?.textContent ?? "").not.toBe("");
+	}
+	expect(section?.contains(document.activeElement)).toBe(false);
+	// Gomez's list names no one's Private charge; Morticia's own list does.
+	const gomez = states.find((s) => s.textContent.includes("Gomez's list"));
+	expect(gomez?.textContent).not.toContain("Hemlock");
+	expect(gomez?.textContent).toContain("210.00");
+	const morticia = states.find((s) => s.textContent.includes("Morticia's list"));
+	expect(morticia?.textContent).toContain("Hemlock");
+	// The open Ledger line shows its reason and Dismiss; the closed one only its summary.
+	const closed = states.find((s) => s.textContent.includes("a flag, closed"));
+	expect(closed?.querySelector("details")?.hasAttribute("open")).toBe(false);
+	const open = states.find((s) => s.textContent.includes("a flag, open"));
+	expect(open?.querySelector("details")?.hasAttribute("open")).toBe(true);
 });
 
 test("the docked Ask Bob box has a state for each situation, each named for the box, and none of them moves focus", async () => {

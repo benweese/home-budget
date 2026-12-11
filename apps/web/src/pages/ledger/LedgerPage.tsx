@@ -4,6 +4,9 @@ import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { AskBobDock } from "../bob/AskBobDock.tsx";
 import type { DataSource } from "../../data/data-source.ts";
 import { createLedgerController, type LedgerController } from "./ledger-controller.ts";
+import { createFlagsController } from "../flags/flags-controller.ts";
+import { FlagsContext } from "../flags/flags-context.ts";
+import { useFlagFocus } from "../flags/use-flag-focus.ts";
 import { FindFixPanel } from "./find/FindFixPanel.tsx";
 import { LedgerReady, type LedgerActions, type LedgerUi } from "./LedgerView.tsx";
 
@@ -163,36 +166,42 @@ const actionsOf = (
  */
 export function LedgerPage({ source }: { source: DataSource }) {
 	const [ctrl] = useState(() => createLedgerController(source));
+	// The flags on the lines read on their own: the page never waits for them, and a read that fails draws no flags.
+	const [flags] = useState(() => createFlagsController(source));
 	useEffect(() => {
 		void ctrl.start();
-	}, [ctrl]);
+		void flags.start();
+	}, [ctrl, flags]);
+	useFlagFocus(flags);
 	const state = ctrl.load.value;
 	const [findOpen, setFindOpen] = useState(false);
 	const ui = { ...uiOf(ctrl), findOpen };
 	return (
-		<div class="ledger">
-			<h1 class="page-title">The Lynx Ledger</h1>
-			<AskBobDock source={source} />
-			<LoadStatus
-				state={state.kind}
-				title="Couldn't load the page"
-				message={state.kind === "error" ? state.message : ""}
-				onRetry={() => {
-					void ctrl.start();
-				}}
-			/>
-			{state.kind === "ready" && (
-				<LedgerReady
-					view={state.view}
-					form={state.form}
-					editForm={state.edit}
-					adminName={state.snapshot.people.find((p) => p.role === "admin")?.name ?? ADMIN_FALLBACK_NAME}
-					ui={ui}
-					actions={actionsOf(ctrl, source, state.view.today, () => {
-						setFindOpen((open) => !open);
-					})}
+		<FlagsContext.Provider value={flags}>
+			<div class="ledger">
+				<h1 class="page-title">The Lynx Ledger</h1>
+				<AskBobDock source={source} />
+				<LoadStatus
+					state={state.kind}
+					title="Couldn't load the page"
+					message={state.kind === "error" ? state.message : ""}
+					onRetry={() => {
+						void ctrl.start();
+					}}
 				/>
-			)}
-		</div>
+				{state.kind === "ready" && (
+					<LedgerReady
+						view={state.view}
+						form={state.form}
+						editForm={state.edit}
+						adminName={state.snapshot.people.find((p) => p.role === "admin")?.name ?? ADMIN_FALLBACK_NAME}
+						ui={ui}
+						actions={actionsOf(ctrl, source, state.view.today, () => {
+							setFindOpen((open) => !open);
+						})}
+					/>
+				)}
+			</div>
+		</FlagsContext.Provider>
 	);
 }

@@ -1,0 +1,261 @@
+/**
+ * The warning flags' states for `/gallery`: the dashboard's Flags card (reading, can't read, nothing raised, a list as Gomez sees it,
+ * more than fit, after a Dismiss, a Dismiss that failed) and a Lynx Ledger line's flag (closed, open, after a Dismiss, a failure).
+ * The flags are written out here with made-up names and amounts (the gallery is in every build, so it does not import the demo
+ * household), and read through core's `flagsFor` as the app does.
+ */
+
+import {
+	RULE_WORDS,
+	bigChargeReason,
+	doubleChargeReason,
+	flagsFor,
+	missingBillReason,
+	newSubscriptionReason,
+	paceReason,
+	parseIsoDate,
+	type Flag,
+	type FlagFacts,
+	type FlagSeverity,
+	type FlagSubject,
+	type FlagsView,
+	type RawFlag,
+} from "@home-budget/core";
+import type { ComponentChildren } from "preact";
+import {
+	FLAG_WORDS,
+	createFlagsController,
+	type FlagsController,
+	type FlagsLoad,
+} from "./pages/flags/flags-controller.ts";
+import { FlagsContext } from "./pages/flags/flags-context.ts";
+import { EntryFlag } from "./pages/flags/EntryFlag.tsx";
+import { FlagsCard } from "./pages/flags/FlagsCard.tsx";
+
+/** Thu Dec 3 2026, 10:00 in New York. */
+const NOW = new Date("2026-12-03T15:00:00Z");
+
+interface Draft {
+	readonly id: string;
+	readonly severity: FlagSeverity;
+	readonly amountCents: number;
+	readonly date: string;
+	readonly subject: FlagSubject;
+	readonly facts: FlagFacts;
+	readonly name: string;
+	readonly reasonFor: (name: string | undefined) => string;
+	readonly privateTo?: string;
+}
+
+function draft(d: Draft): RawFlag {
+	const words = RULE_WORDS[d.facts.rule];
+	return {
+		id: d.id,
+		rule: d.facts.rule,
+		severity: d.severity,
+		title: words.title,
+		chip: words.chip,
+		reason: d.reasonFor(d.name),
+		amountCents: d.amountCents,
+		date: parseIsoDate(d.date),
+		subject: d.subject,
+		facts: d.facts,
+		name: d.name,
+		privateOwners: d.privateTo === undefined ? [] : [d.privateTo],
+		masked: { reason: d.reasonFor(undefined), subject: { entryIds: d.subject.entryIds } },
+	};
+}
+
+const day = parseIsoDate;
+const raised: RawFlag[] = [
+	draft({
+		id: "flag-big-charge-gallery0001",
+		severity: "high",
+		amountCents: -11_200,
+		date: "2026-11-27",
+		subject: { entryIds: ["led-043"] },
+		facts: { rule: "big-charge", chargeCents: 11_200, usualCents: 3_600, timesTenths: 31, priorCount: 4 },
+		name: "Corner grocery",
+		reasonFor: (name) => bigChargeReason(name, 11_200, 3_600, 31),
+	}),
+	draft({
+		id: "flag-envelope-pace-gallery0002",
+		severity: "high",
+		amountCents: -12_500,
+		date: "2026-12-03",
+		subject: { entryIds: [], envelopeId: "groceries" },
+		facts: {
+			rule: "envelope-pace",
+			basis: "pace",
+			spentCents: 15_000,
+			budgetCents: 22_500,
+			leftCents: 7_500,
+			expectedCents: 35_000,
+			elapsedDays: 3,
+			totalDays: 7,
+		},
+		name: "Groceries",
+		reasonFor: (name) => paceReason(name, 15_000, 22_500, 3, 7, 35_000),
+	}),
+	draft({
+		id: "flag-double-charge-gallery0003",
+		severity: "medium",
+		amountCents: -4_250,
+		date: "2026-12-01",
+		subject: { entryIds: ["led-101", "led-102"] },
+		facts: {
+			rule: "double-charge",
+			chargeCents: 4_250,
+			firstDate: day("2026-12-01"),
+			secondDate: day("2026-12-01"),
+		},
+		name: "Raven Eats",
+		reasonFor: (name) => doubleChargeReason(name, 4_250, day("2026-12-01"), day("2026-12-01")),
+	}),
+	draft({
+		id: "flag-missing-bill-gallery0004",
+		severity: "medium",
+		amountCents: -21_350,
+		date: "2026-11-20",
+		subject: { entryIds: [], recurringId: "electric" },
+		facts: {
+			rule: "missing-bill",
+			recurringId: "electric",
+			amountCents: 21_350,
+			dueDate: day("2026-11-20"),
+			daysLate: 13,
+		},
+		name: "Electric",
+		reasonFor: (name) => missingBillReason(name, 21_350, day("2026-11-20"), 13),
+	}),
+	draft({
+		id: "flag-big-charge-gallery0005",
+		severity: "medium",
+		amountCents: -21_000,
+		date: "2026-12-02",
+		subject: { entryIds: ["led-201"] },
+		facts: { rule: "big-charge", chargeCents: 21_000, usualCents: 4_000, timesTenths: 52, priorCount: 3 },
+		name: "Hemlock & Co.",
+		privateTo: "morticia",
+		reasonFor: (name) => bigChargeReason(name, 21_000, 4_000, 52),
+	}),
+	draft({
+		id: "flag-new-subscription-gallery0006",
+		severity: "low",
+		amountCents: -999,
+		date: "2026-12-02",
+		subject: { entryIds: ["led-301", "led-302"] },
+		facts: {
+			rule: "new-subscription",
+			chargeCents: 999,
+			every: "month",
+			times: 2,
+			firstDate: day("2026-11-02"),
+			lastDate: day("2026-12-02"),
+		},
+		name: "Crypt Streaming",
+		reasonFor: (name) => newSubscriptionReason(name, 999, "month", 2, day("2026-11-02")),
+	}),
+];
+const viewFor = (viewerId: string, dismissed: ReadonlySet<string> = new Set()): FlagsView =>
+	flagsFor(raised, { viewerId, dismissed, now: NOW, timeZone: "America/New_York" });
+
+/** A controller that holds what the gallery says and does nothing when pressed. */
+function still(load: FlagsLoad, extra: (ctrl: FlagsController) => void = () => undefined): FlagsController {
+	const ctrl = createFlagsController({
+		flagsSnapshot: () => new Promise<FlagsView>(() => undefined),
+		dismissFlag: () => new Promise(() => undefined),
+		undoDismissFlag: () => new Promise(() => undefined),
+	});
+	ctrl.load.value = load;
+	extra(ctrl);
+	return ctrl;
+}
+
+const ready = (view: FlagsView): FlagsLoad => ({ kind: "ready", view });
+const card = (ctrl: FlagsController): ComponentChildren => <FlagsCard flags={ctrl} />;
+
+const lineFor = (flag: Flag) => ({ flag, text: FLAG_WORDS.dismissed(flag.title) });
+
+/** A Ledger line carrying a flag (the line itself is only a stand-in: its own states are the Ledger's). */
+function ledgerLine(ctrl: FlagsController, open = false): ComponentChildren {
+	return (
+		<FlagsContext.Provider value={ctrl}>
+			<ul class="ledger-entries">
+				<li class="ledger-entry ledger-entry--posted">
+					<div class="ledger-entry-body">
+						<span class="ledger-entry-name">Corner grocery</span>
+					</div>
+					<EntryFlag entryId="led-043" open={open} />
+				</li>
+			</ul>
+		</FlagsContext.Provider>
+	);
+}
+
+export function flagsStates(): readonly { title: string; node: ComponentChildren }[] {
+	const gomez = viewFor("gomez");
+	const bigLine = gomez.flags.find((f) => f.subject.entryIds.includes("led-043"));
+	if (bigLine === undefined) throw new Error("the demo has no flag on its Ledger line");
+	const first = gomez.flags.at(0);
+	if (first === undefined) throw new Error("the demo has no flags");
+	const dismissedFirst = viewFor("gomez", new Set([first.id]));
+	return [
+		{ title: "Card: checking for flags", node: card(still({ kind: "loading" })) },
+		{
+			title: "Card: couldn't read the flags, with Try again",
+			node: card(still({ kind: "error", message: FLAG_WORDS.unreadable })),
+		},
+		{
+			title: "Card: nothing looks off, with when it was checked",
+			node: card(still(ready({ ...gomez, flags: [], moreCount: 0 }))),
+		},
+		{
+			title: "Card: Gomez's list (Morticia's Private charge shows its amount and no name)",
+			node: card(still(ready(gomez))),
+		},
+		{
+			title: "Card: Morticia's list (she sees the name of her own Private charge)",
+			node: card(still(ready(viewFor("morticia")))),
+		},
+		{
+			title: "Card: more than fit",
+			node: card(still(ready({ ...gomez, flags: gomez.flags.slice(0, 3), moreCount: 4 }))),
+		},
+		{
+			title: "Card: after a Dismiss, with Undo",
+			node: card(
+				still(ready(dismissedFirst), (ctrl) => {
+					ctrl.dismissedLines.value = [lineFor(first)];
+				}),
+			),
+		},
+		{
+			title: "Card: a Dismiss that couldn't be sent",
+			node: card(
+				still(ready(gomez), (ctrl) => {
+					ctrl.failure.value = { flagId: first.id, kind: "dismiss", text: FLAG_WORDS.dismissFailed };
+				}),
+			),
+		},
+		{ title: "Ledger line: a flag, closed", node: ledgerLine(still(ready(gomez))) },
+		{ title: "Ledger line: a flag, open", node: ledgerLine(still(ready(gomez)), true) },
+		{
+			title: "Ledger line: after a Dismiss, with Undo",
+			node: ledgerLine(
+				still(ready({ ...gomez, flags: gomez.flags.filter((f) => f.id !== bigLine.id) }), (ctrl) => {
+					ctrl.dismissedLines.value = [lineFor(bigLine)];
+				}),
+			),
+		},
+		{
+			title: "Ledger line: a Dismiss that couldn't be sent",
+			node: ledgerLine(
+				still(ready(gomez), (ctrl) => {
+					ctrl.failure.value = { flagId: bigLine.id, kind: "dismiss", text: FLAG_WORDS.dismissFailed };
+				}),
+				true,
+			),
+		},
+	];
+}

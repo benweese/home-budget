@@ -1,0 +1,47 @@
+import { describe, expect, test } from "vitest";
+import { computeFlags, flagsFor } from "@home-budget/core";
+import { flagsInput, flagsToday } from "../src/flags.ts";
+
+describe("the demo's flags", () => {
+	const raised = computeFlags(flagsInput());
+	const of = (rule: string) => raised.filter((f) => f.rule === rule);
+
+	test("plant one flag of every kind, and nothing for the near-misses", () => {
+		expect(new Set(raised.map((f) => f.rule))).toEqual(
+			new Set(["big-charge", "double-charge", "new-subscription", "missing-bill", "envelope-pace"]),
+		);
+		expect(of("double-charge").map((f) => f.name)).toEqual(["Crypt Coffee Cart"]);
+		expect(of("new-subscription").map((f) => f.name)).toEqual(["Ghoulflix"]);
+		expect(of("missing-bill").map((f) => f.name)).toEqual(["Moat cleaning"]);
+		// The two Moat Cleaners lines are a day apart for different amounts: neither a double charge nor a big one.
+		expect(raised.some((f) => f.name === "Moat Cleaners")).toBe(false);
+		// Pugsley's allowance is a transfer, not a bill that can go missing.
+		expect(raised.some((f) => f.name === "Pugsley's allowance")).toBe(false);
+	});
+
+	test("one big charge is a Ledger line, one is Morticia's Private one", () => {
+		const big = of("big-charge");
+		expect(big.map((f) => f.privateOwners)).toEqual([["morticia"], []]);
+		expect(big.at(1)?.subject.entryIds).toEqual(["led-043"]);
+	});
+
+	test("the same input gives the same flags, with the same ids", () => {
+		expect(computeFlags(flagsInput()).map((f) => f.id)).toEqual(raised.map((f) => f.id));
+	});
+
+	test("Gomez sees the Private one as an amount with no name; Morticia sees it all", () => {
+		const options = {
+			dismissed: new Set<string>(),
+			now: new Date("2026-12-03T15:00:00Z"),
+			timeZone: "America/New_York",
+		};
+		const gomez = flagsFor(raised, { ...options, viewerId: "gomez" });
+		const morticia = flagsFor(raised, { ...options, viewerId: "morticia" });
+		expect(gomez.today).toBe(flagsToday);
+		const hidden = gomez.flags.find((f) => f.hidden);
+		expect(hidden?.amountCents).toBe(-21_000);
+		expect(hidden?.name).toBeUndefined();
+		expect(JSON.stringify(gomez)).not.toContain("Hemlock");
+		expect(morticia.flags.find((f) => f.amountCents === -21_000)?.name).toBe("Hemlock & Co.");
+	});
+});

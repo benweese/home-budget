@@ -77,9 +77,9 @@ test("Edit dashboard shows the toolbar, the hint, a button on every card and the
 		[...root.querySelectorAll(".dash-hidden-list li > span:first-child")].map((span) => span.textContent),
 	).toEqual(["This month vs last month", "Spend by envelope", "Top stores", "Last few months"]);
 	await vi.waitFor(() => {
-		expect(root.querySelectorAll(".grid-stack-item")).toHaveLength(9);
+		expect(root.querySelectorAll(".grid-stack-item")).toHaveLength(10);
 	});
-	expect(root.querySelectorAll(".dash-edit-select")).toHaveLength(9);
+	expect(root.querySelectorAll(".dash-edit-select")).toHaveLength(10);
 	// The preview of each card is inert: not in the tab order, not read twice.
 	for (const body of root.querySelectorAll(".dash-edit-body")) expect(body.hasAttribute("inert")).toBe(true);
 	await page.getByRole("button", { name: ARRANGE_WORDS.done }).click();
@@ -90,7 +90,7 @@ test("Edit dashboard shows the toolbar, the hint, a button on every card and the
 test("a card's button names it and where it sits, and says which keys move it; the Owed card uses the lender's name", async () => {
 	const { root } = await edit();
 	const button = root.querySelector(`[data-edit-select="savings"]`);
-	expect(button?.getAttribute("aria-label")).toMatch(/^Savings, \d of 9$/);
+	expect(button?.getAttribute("aria-label")).toMatch(/^Savings, \d+ of 10$/);
 	expect(button?.getAttribute("aria-pressed")).toBe("false");
 	expect(button?.getAttribute("aria-keyshortcuts")).toContain("Shift+ArrowLeft");
 	await expect.element(select("Owed to Uncle Fester")).toBeVisible();
@@ -102,7 +102,7 @@ test("pressing a card selects it: the toolbar names it and says where it is, and
 	await expect.element(page.getByRole("heading", { name: "Selected: Savings" })).toBeVisible();
 	expect(root.querySelector(`[data-edit-select="savings"]`)?.getAttribute("aria-pressed")).toBe("true");
 	expect(root.querySelector(".dash-toolbar-place")?.textContent).toMatch(
-		/^\d of 9\. Column 1, 1 column wide, 5 rows tall\.$/,
+		/^\d+ of 10\. Column 1, 1 column wide, 5 rows tall\.$/,
 	);
 	// A click keeps focus on the card.
 	expect(document.activeElement?.getAttribute("data-edit-select")).toBe("savings");
@@ -128,7 +128,7 @@ test("Move right swaps Savings with Owed to family, says so, saves it, and keeps
 		);
 	});
 	await expect
-		.element(page.getByText(/^Moved Savings right\. It is now \d of 9, in column 2\.$/).first())
+		.element(page.getByText(/^Moved Savings right\. It is now \d+ of 10, in column 2\.$/).first())
 		.toBeVisible();
 	expect(document.activeElement?.getAttribute("aria-label")).toBe("Move right, Savings");
 	await settle();
@@ -253,7 +253,7 @@ test("Add puts a hidden widget in the first free place, selects it and moves foc
 	await expect.element(page.getByRole("heading", { name: "Add a widget" })).toBeVisible();
 	await page.getByRole("button", { name: "Add Owed to Uncle Fester" }).click();
 	await expect
-		.element(page.getByText(/^Added Owed to family\. It is now \d of 9, in column \d\.$/).first())
+		.element(page.getByText(/^Added Owed to family\. It is now \d+ of 10, in column \d\.$/).first())
 		.toBeVisible();
 	await vi.waitFor(() => {
 		expect(root.querySelector(`.grid-stack-item[data-dash-id="owed-to-family"]`)).not.toBeNull();
@@ -270,6 +270,7 @@ test("the last card left can't be hidden, and the toolbar says so", async () => 
 	const { root } = await edit();
 	for (const id of [
 		"job-health",
+		"flags",
 		"tiles",
 		"savings",
 		"owed-to-family",
@@ -357,7 +358,7 @@ test("a save that fails puts the layout back and says so, with the server's word
 
 test("a Member edits the same grid, and the layout is theirs alone", async () => {
 	const { root } = await edit(1280, undefined, "member");
-	// Every widget that is for both roles; none that is the admin's alone (the hidden flags are the admin's).
+	// Every widget that is for both roles; none that is the admin's alone.
 	await vi.waitFor(() => {
 		expect(root.querySelectorAll(".grid-stack-item").length).toBeGreaterThan(0);
 	});
@@ -365,6 +366,7 @@ test("a Member edits the same grid, and the layout is theirs alone", async () =>
 		expect([
 			"verdict",
 			"job-health",
+			"flags",
 			"tiles",
 			"savings",
 			"owed-to-family",
@@ -411,7 +413,7 @@ test("the chart's settings choose how many days it covers; a card with nothing t
 test("a card whose words grow is drawn taller than it is stored, and is never clipped", async () => {
 	const { root } = await edit();
 	await vi.waitFor(() => {
-		expect(root.querySelectorAll(".grid-stack-item")).toHaveLength(9);
+		expect(root.querySelectorAll(".grid-stack-item")).toHaveLength(10);
 	});
 	await settle(300);
 	for (const body of root.querySelectorAll<HTMLElement>(".dash-edit-body")) {
@@ -427,10 +429,10 @@ test("on a phone there is no drag grid: each card has a bar with its place, Move
 	expect(root.querySelector(".dash-edit-select")).toBeNull();
 	expect(root.querySelector(".dash-toolbar")).toBeNull();
 	expect(root.textContent).toContain(ARRANGE_WORDS.editing.phone);
-	expect(root.querySelectorAll("[data-arrange-bar]")).toHaveLength(8);
+	expect(root.querySelectorAll("[data-arrange-bar]")).toHaveLength(9);
 	expect(root.querySelector('[data-arrange-bar="owed-to-family"]')).toBeNull();
 	expect(root.querySelector('[data-arrange-bar="savings"]')?.getAttribute("aria-label")).toMatch(
-		/^Savings, \d of 8$/,
+		/^Savings, \d of 9$/,
 	);
 	await expect.element(page.getByRole("heading", { name: "Add a widget" })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Add Owed to Uncle Fester" })).toBeVisible();

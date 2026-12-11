@@ -102,7 +102,7 @@ describe("PUT /api/dashboard/layout: each person's own layouts of the dashboard,
 
 	test("refuses a card that doesn't move, an unknown one, a repeat, a width the card can't take, a bad tile or day count, an empty list, a body with more in it, and what isn't a list", async () => {
 		for (const entries of [
-			[{ id: "flags" }],
+			[{ id: "ask-bob" }],
 			[{ id: "needs-note" }],
 			[{ id: "nope" }],
 			[{ id: "chart" }, { id: "chart" }],
