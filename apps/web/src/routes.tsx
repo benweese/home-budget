@@ -259,8 +259,8 @@ export function RecurringRoute({ load = getDataSource }: { load?: () => Promise<
 }
 
 /**
- * Envelopes: both people read it and only the admin edits, so it takes the role. It fits a phone (stacked cards), so no
- * desktop-only wrapper.
+ * Envelopes: both people read it and both edit custom and fund envelopes (MR-132), so it takes the role only for its words. It
+ * fits a phone (stacked cards), so no desktop-only wrapper.
  */
 export function EnvelopesRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const loadWho = useCallback(

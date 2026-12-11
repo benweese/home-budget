@@ -93,15 +93,20 @@ const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
 /**
- * `role` is who is looking: only the admin changes envelopes (MR-132), so for a member every press that would open a form or
- * send a write does nothing (the Worker refuses it too, with a 403), and core's page has no button to press.
+ * `role` is who is looking. Both people change custom and fund envelopes (MR-132), so every press works for both; the role only
+ * picks core's words (the weekly envelopes' reason names the admin for a member), and a fund's money (back from savings, a check
+ * back, a correction and its Undo: MR-135, MR-138) is the admin's alone: the controller ignores it for a member (core's rows give a member no `canDeposit`, `canReturn` or `canCorrect`). What nobody may change (a weekly or archived
+ * envelope, another person's private one) has no button in core's rows, and the Worker answers a press on it with words.
  */
 export function createEnvelopesController(
 	source: DataSource,
 	role: Role,
 	makeRequestId: () => string = newRequestId,
 ) {
-	const mayChange = role === "admin";
+	/** A fund's money (back from savings, a check back: MR-135; a correction and its Undo: MR-138) is the admin's; every other press works for both people. */
+	const mayMoveMoney = role === "admin";
+	/** Closing a weekly envelope for the week stays the admin's (MR-184). */
+	const mayCloseWeek = role === "admin";
 	const load = signal<LoadState>({ kind: "loading" });
 	const editing = signal<Editing | undefined>(undefined);
 	const form = signal<EnvelopeFormInput | undefined>(undefined);
@@ -230,7 +235,7 @@ export function createEnvelopesController(
 
 	const openAdd = (): void => {
 		const snapshot = snapshotOf();
-		if (!mayChange || snapshot === undefined || inFlight()) return;
+		if (snapshot === undefined || inFlight()) return;
 		batch(() => {
 			editing.value = { kind: "new" };
 			form.value = blankEnvelopeForm(snapshot.today);
@@ -246,7 +251,7 @@ export function createEnvelopesController(
 
 	const openEdit = (id: string): void => {
 		const row = snapshotOf()?.envelopes.find((e) => e.id === id);
-		if (!mayChange || row === undefined || row.hidden || inFlight()) return;
+		if (row === undefined || row.hidden || inFlight()) return;
 		batch(() => {
 			editing.value = { kind: "edit", id };
 			form.value = formFromRecord(row);
@@ -322,8 +327,7 @@ export function createEnvelopesController(
 	const save = async (): Promise<void> => {
 		const mode = editing.value;
 		const checked = check();
-		if (!mayChange || mode === undefined || checked === undefined || saving.value || moneySaving.value)
-			return;
+		if (mode === undefined || checked === undefined || saving.value || moneySaving.value) return;
 		if (!checked.ok) {
 			batch(() => {
 				errors.value = checked.errors;
@@ -395,7 +399,7 @@ export function createEnvelopesController(
 
 	/** The first press asks; "Yes, close it" goes through. */
 	const askClose = (id: string): void => {
-		if (!mayChange || snapshotOf() === undefined || inFlight()) return;
+		if (snapshotOf() === undefined || inFlight()) return;
 		confirmingClose.value = id;
 		moveFocus(`keep:${id}`);
 	};
@@ -418,15 +422,8 @@ export function createEnvelopesController(
 	const openMoney = (id: string, kind: MoneyFormKind): void => {
 		const snapshot = snapshotOf();
 		const row = snapshot?.envelopes.find((e) => e.id === id);
-		if (
-			!mayChange ||
-			snapshot === undefined ||
-			row === undefined ||
-			row.fund === null ||
-			row.hidden ||
-			inFlight()
-		)
-			return;
+		if (snapshot === undefined || row === undefined || row.fund === null || row.hidden || inFlight()) return;
+		if (!mayMoveMoney) return;
 		batch(() => {
 			moneyForm.value = {
 				id,
@@ -555,7 +552,7 @@ export function createEnvelopesController(
 	/** The status box's Undo for the correction just made: one press, kept to one request id until it is answered. */
 	const undoCorrection = async (): Promise<void> => {
 		const made = madeCorrection.value;
-		if (!mayChange || made === undefined || inFlight()) return;
+		if (!mayMoveMoney || made === undefined || inFlight()) return;
 		const key = `undo|${made.correctionId}`;
 		const requestId = requestIdFor(key);
 		batch(() => {
@@ -591,7 +588,7 @@ export function createEnvelopesController(
 		const open = moneyForm.value;
 		const snapshot = snapshotOf();
 		const row = moneyTarget();
-		if (!mayChange || open === undefined || snapshot === undefined || row === undefined || inFlight()) return;
+		if (open === undefined || snapshot === undefined || row === undefined || inFlight()) return;
 		if (open.kind === "correct") {
 			await saveCorrection(open, snapshot.today, row);
 			return;
@@ -663,8 +660,7 @@ export function createEnvelopesController(
 	/** Close or reopen: one press, kept to one request id until it is answered. */
 	const change = async (action: "close" | "reopen", id: string): Promise<void> => {
 		const row = snapshotOf()?.envelopes.find((e) => e.id === id);
-		if (!mayChange || row === undefined || changing.value !== undefined || saving.value || moneySaving.value)
-			return;
+		if (row === undefined || changing.value !== undefined || saving.value || moneySaving.value) return;
 		const name = row.name ?? "";
 		const key = `${action}|${id}|${String(row.version)}`;
 		const requestId = requestIdFor(key);
@@ -726,7 +722,7 @@ export function createEnvelopesController(
 		const snapshot = snapshotOf();
 		const row = snapshot?.envelopes.find((e) => e.id === id);
 		if (
-			!mayChange ||
+			!mayCloseWeek ||
 			snapshot === undefined ||
 			row === undefined ||
 			changing.value !== undefined ||

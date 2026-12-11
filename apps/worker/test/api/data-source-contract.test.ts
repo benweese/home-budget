@@ -1089,7 +1089,7 @@ describe("the API source: the Envelopes page", () => {
 		private: false,
 	} as const;
 
-	it("both people read a snapshot the wire schema accepts; the Member's copy hides the admin's private envelope", async () => {
+	it("both people read a snapshot the wire schema accepts; each copy hides the other person's private envelope", async () => {
 		const admin = await (await open("gomez")).envelopesEditorSnapshot();
 		const member = await (await open("morticia")).envelopesEditorSnapshot();
 		expect(envelopesSnapshotSchema.safeParse(admin).success).toBe(true);

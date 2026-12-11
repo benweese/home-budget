@@ -2,13 +2,16 @@
  * The mock of the Envelopes page's data (dev, the demo and tests only: nothing here is real, and nothing is stored anywhere but
  * memory). It answers what the Worker answers, with the same core checks on its own rows: a save is checked again by
  * `envelopeFormCheck` (a form that isn't good comes back `refused` with core's words), an envelope that isn't there is `gone`,
- * another person's private one or a weekly one is `blocked`, a save made from an older version is `stale`, and a close keeps the row
+ * a weekly one is `blocked`, another person's private one is `gone` (nobody but its maker reads it), a save made from an older version is `stale`, and a close keeps the row
  * (it sets the closed day; nothing is deleted). The same request id answers the same and writes once; the same id for something
  * else rejects with a 409. An open custom budget envelope with nothing left closes by itself after each write, as the Worker does
  * (a fund never does). A closed envelope whose closing week has passed is archived: the page doesn't list it and every write
  * for it answers `blocked` in plain words (MR-136). A fund takes money in and a check back (MR-135): the same checks as the Worker.
- * The household starts as `?envelopes=list|empty` says. Both people read the page; only the Admin changes anything: a Member's
- * save, close, reopen or money call rejects 403 with the Worker's own words, before anything else is looked at.
+ * The household starts as `?envelopes=list|empty` says. Both people read the page and both change custom and fund envelopes
+ * (MR-132): the Member's calls go through the same checks, with the one difference the Worker has: a weekly envelope's `blocked`
+ * words say only the Admin changes its amount. Another person's private envelope has an opaque id for the Admin as for her, so it
+ * is `gone` to both. What stays the Admin's is a fund's money (back from savings, a check back: MR-135; a correction and its
+ * Undo: MR-138): a Member's rejects 403 with the Worker's words.
  */
 
 import {
@@ -20,11 +23,11 @@ import {
 	fundCorrectionDone,
 	fundLeftText,
 	fundMoneyCheck,
-	hiddenEnvelopeWords,
 	isArchived,
 	isEnvelopeLocked,
 	reopenCheck,
 	weekChangeCheck,
+	WEEKLY_LOCKED,
 	type EnvelopeFacts,
 	type EnvelopeRecord,
 	type EnvelopesSnapshot,
@@ -53,12 +56,10 @@ import {
 	type WeeklyAmountBody,
 	type WeeklyAmountResult,
 } from "@home-budget/core/wire";
-import { WEEKLY_LOCKED } from "@home-budget/core";
 import {
 	envelopeFacts,
 	envelopeReservedWords,
 	envelopesSnapshotFromFacts,
-	people,
 	settings,
 	shiftDay,
 	type EnvelopesScenario,
@@ -94,11 +95,12 @@ const attempt = <T>(run: () => Promise<T>): Promise<T> => {
 	}
 };
 
-/** The Worker's refusal (`requireAdmin("envelopes")`): the words and the status of a Member's write. */
-const NOT_FOR_YOU = "Only an Admin can change the envelopes.";
 /** The Worker's refusal for the week buttons (`requireAdmin("closeWeek")`). */
 const NOT_FOR_YOU_WEEK = "Only an Admin can close a weekly envelope for the week, or reopen it.";
 const USED = "That request id was already used for something else. Make a new request.";
+/** The Worker's refusal for a fund's money (`requireAdmin("fundMoney")`): back from savings, a check back, a correction and its Undo. */
+const NOT_FOR_YOU =
+	"Only an Admin can change a fund's money: money back from savings, giving money back, or correcting what it has left.";
 
 export function createMockEnvelopeEditor(options: {
 	readonly personId: string;
@@ -111,8 +113,10 @@ export function createMockEnvelopeEditor(options: {
 	readonly fail: () => Promise<never> | undefined;
 }): MockEnvelopeEditor {
 	const { personId, role, fail } = options;
-	/** A Member's write is refused first (403), like the Worker's guard; otherwise the mock's own failure switch. */
-	const guard = (): Promise<never> | undefined =>
+	/** Both roles write; the mock's own failure switch is the only guard. */
+	const guard = (): Promise<never> | undefined => fail();
+	/** A fund's money and its correction are the Admin's (MR-135, MR-138): a Member is refused first (403), like the Worker's guard. */
+	const adminGuard = (): Promise<never> | undefined =>
 		role === "admin" ? fail() : Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
 	const today = dateInZone(options.clock, settings.timeZone);
 	let facts: readonly EnvelopeFacts[] = envelopeFacts(options.start ?? "list").map((f) => ({
@@ -129,13 +133,12 @@ export function createMockEnvelopeEditor(options: {
 	const seenUndos = new Map<string, FundCorrectionUndoResult>();
 	/** A fund's corrections (MR-138), in the order made: the signed difference each took off Left, and whether Undo has stopped it. */
 	const corrections: { id: string; fundId: string; cents: number; undone: boolean }[] = [];
-	const nameOf = (id: string): string => people.find((p) => p.id === id)?.name ?? id;
 
 	const snapshot = (): EnvelopesSnapshot => envelopesSnapshotFromFacts(personId, facts, today);
 	const allTaken = (): TakenTag[] => [
 		...facts.map((f) => ({
 			tag: f.tag,
-			...(role !== "admin" && f.private && f.createdBy !== personId ? {} : { by: f.name }),
+			...(f.private && f.createdBy !== personId ? {} : { by: f.name }),
 		})),
 		...envelopeReservedWords().filter((w) => !facts.some((f) => f.tag === w.tag)),
 	];
@@ -217,8 +220,6 @@ export function createMockEnvelopeEditor(options: {
 		| { readonly kind: "gone" | "stale" | "blocked"; readonly message: string } => {
 		const raw = facts.find((f) => f.id === id);
 		if (raw === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
-		if (raw.private && raw.createdBy !== personId)
-			return { kind: "blocked", message: hiddenEnvelopeWords(nameOf(raw.createdBy)) };
 		if (
 			isArchived(
 				{ builtIn: raw.builtIn, ...(raw.closedOn === undefined ? {} : { closedOn: raw.closedOn }) },
@@ -333,7 +334,7 @@ export function createMockEnvelopeEditor(options: {
 
 		fundMoney: (id, body) =>
 			attempt(() => {
-				const blocked = guard();
+				const blocked = adminGuard();
 				if (blocked !== undefined) return blocked;
 				const first = seenMoney.get(body.requestId);
 				if (first !== undefined) return Promise.resolve(first);
@@ -378,7 +379,7 @@ export function createMockEnvelopeEditor(options: {
 
 		fundCorrection: (id, body) =>
 			attempt(() => {
-				const blocked = guard();
+				const blocked = adminGuard();
 				if (blocked !== undefined) return blocked;
 				const first = seenCorrections.get(body.requestId);
 				if (first !== undefined) return Promise.resolve(first);
@@ -412,7 +413,7 @@ export function createMockEnvelopeEditor(options: {
 
 		undoFundCorrection: (id, correctionId, body) =>
 			attempt(() => {
-				const blocked = guard();
+				const blocked = adminGuard();
 				if (blocked !== undefined) return blocked;
 				const first = seenUndos.get(body.requestId);
 				if (first !== undefined) return Promise.resolve(first);

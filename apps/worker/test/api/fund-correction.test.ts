@@ -250,7 +250,9 @@ describe("correcting what a fund has left (MR-138)", () => {
 			await post("morticia", "/api/envelope-editor/fester/fund-correction", attempt),
 		);
 		expect(asMember.status).toBe(403);
-		expect(asMember.message).toBe("Only an Admin can change the envelopes.");
+		expect(asMember.message).toBe(
+			"Only an Admin can change a fund's money: money back from savings, giving money back, or correcting what it has left.",
+		);
 		expect(
 			(
 				await refused(
