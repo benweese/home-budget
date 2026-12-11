@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import "../../src/app.css";
-import { SiteHeader } from "../../src/components/SiteHeader.tsx";
+import { SiteChrome } from "../../src/components/SiteChrome.tsx";
 import { App } from "../../src/App.tsx";
 import { navigate } from "../../src/router.ts";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
@@ -9,8 +9,9 @@ import type { DataSource } from "../../src/data/data-source.ts";
 import { Landing, SpendRoute, landingByRole } from "../../src/routes.tsx";
 import { mount } from "./render.tsx";
 
-afterEach(() => {
+afterEach(async () => {
 	history.replaceState(null, "", "/");
+	await page.viewport(414, 800);
 });
 
 test("/ sends a member to Partner's page, replacing the entry and keeping the mock switches", async () => {
@@ -128,18 +129,44 @@ test("the demo header says who is logged in: a button with the written name firs
 	expect(root.querySelector(".site-header")?.textContent).not.toContain("Signed in as");
 });
 
-test("the header's order on a phone: the brand and app name, the page navigation, the avatar menu, then the demo login", async () => {
+test("the header's order on a phone: the Menu button, the brand and app name, then the demo login; the sidebar is not in the page until the Menu is pressed", async () => {
+	await page.viewport(390, 844);
 	history.replaceState(null, "", "/spend?as=member");
 	navigate("/spend", { replace: true });
 	const root = mount(<App />);
-	await expect.poll(() => root.querySelector(".site-header .site-account") !== null).toBe(true);
-	const order = [...root.querySelectorAll(".site-header > *")].map((el) => el.className);
-	expect(order).toEqual(["site-brand", "site-nav", "site-account", "site-person"]);
+	await expect.poll(() => root.querySelector(".site-header .site-person button") !== null).toBe(true);
+	expect([...root.querySelectorAll(".site-header > *")].map((el) => el.className)).toEqual([
+		"site-menu-button",
+		"site-brand",
+		"site-person",
+	]);
+	expect(root.querySelector(".site-sidebar")).toBeNull();
+	expect(root.querySelector("nav[aria-label='Switch page']")).toBeNull();
 });
 
-test("on the real app (no demo) there is no login button: the avatar button draws the avatar and the name, with no 'Signed in as' line", () => {
+test("the header's order on a wide screen: the brand and the login in the sidebar's column, then the sidebar, then the page", async () => {
+	await page.viewport(1280, 900);
+	history.replaceState(null, "", "/spend?as=member");
+	navigate("/spend", { replace: true });
+	const root = mount(<App />);
+	await expect.poll(() => root.querySelector(".site-account") !== null).toBe(true);
+	expect([...root.querySelectorAll(".site-header > *")].map((el) => el.className)).toEqual([
+		"site-brand",
+		"site-person",
+	]);
+	expect([...root.querySelectorAll(".site-chrome > *")].map((el) => el.className)).toEqual([
+		"site-header",
+		"site-sidebar",
+	]);
+	expect(root.querySelector(".site-menu-button")).toBeNull();
+	// The avatar menu is the last thing in the sidebar.
+	expect(root.querySelector(".site-sidebar")?.lastElementChild?.className).toBe("sidebar-foot");
+});
+
+test("on the real app (no demo) there is no login button: the avatar button draws the avatar and the name, with no 'Signed in as' line", async () => {
+	await page.viewport(1280, 900);
 	const root = mount(
-		<SiteHeader
+		<SiteChrome
 			links={[{ path: "/spend", label: "Can I spend this?", current: true, desktopOnly: false }]}
 			accountLinks={[{ path: "/account", label: "Account", current: false, desktopOnly: false }]}
 			known
@@ -151,7 +178,7 @@ test("on the real app (no demo) there is no login button: the avatar button draw
 	);
 	expect(root.querySelector(".site-header")?.textContent).not.toContain("Signed in as");
 	expect(root.querySelector(".site-person")).toBeNull();
-	expect(root.querySelector("nav[aria-label='Switch page'] summary")?.textContent).toBe("Menu");
+	expect(root.querySelector("nav[aria-label='Switch page'] a")?.textContent).toBe("Can I spend this?");
 	// The avatar button: the written name first, then "account menu" (for a screen reader), the avatar is decoration.
 	const button = root.querySelector(".site-account-summary");
 	expect(button?.querySelector(".visually-hidden")?.textContent).toBe("Morticia, account menu");
@@ -162,10 +189,11 @@ test("on the real app (no demo) there is no login button: the avatar button draw
 	expect(button?.querySelector("svg")?.getAttribute("data-avatar")).toBe("badge-2");
 });
 
-test("when the name can't be read the slot says so quietly, in the demo and on the real app; the avatar menu is a plain Account button", () => {
+test("when the name can't be read the slot says so quietly, in the demo and on the real app; the avatar menu is a plain Account button", async () => {
+	await page.viewport(1280, 900);
 	for (const demo of [false, true]) {
 		const root = mount(
-			<SiteHeader links={[]} accountLinks={[]} known={false} person={undefined} failed demo={demo} />,
+			<SiteChrome links={[]} accountLinks={[]} known={false} person={undefined} failed demo={demo} />,
 		);
 		expect(root.querySelector(".site-person-note")?.textContent).toBe(
 			"Couldn't load your name. Some links may be missing.",
@@ -174,18 +202,20 @@ test("when the name can't be read the slot says so quietly, in the demo and on t
 	}
 });
 
-test("while the session is still loading the header has no empty person box and no avatar button (no empty grid row on a phone, nothing that changes under a finger)", () => {
+test("while the session is still loading the header has no empty person box and no avatar button (no empty row on a phone, nothing that changes under a finger)", async () => {
+	await page.viewport(1280, 900);
 	const root = mount(
-		<SiteHeader links={[]} accountLinks={[]} known={false} person={undefined} failed={false} demo={false} />,
+		<SiteChrome links={[]} accountLinks={[]} known={false} person={undefined} failed={false} demo={false} />,
 	);
 	expect(root.querySelector(".site-person")).toBeNull();
 	expect(root.querySelector(".site-account")).toBeNull();
 	expect([...root.querySelectorAll(".site-header > *")].map((el) => el.className)).toEqual(["site-brand"]);
 });
 
-test("a login with no name on file (the session is known, the person is not) still gets the avatar button, as plain Account", () => {
+test("a login with no name on file (the session is known, the person is not) still gets the avatar button, as plain Account", async () => {
+	await page.viewport(1280, 900);
 	const root = mount(
-		<SiteHeader
+		<SiteChrome
 			links={[]}
 			accountLinks={[{ path: "/account", label: "Account", current: false, desktopOnly: false }]}
 			known

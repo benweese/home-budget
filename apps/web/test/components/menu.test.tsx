@@ -5,10 +5,11 @@ import { App } from "../../src/App.tsx";
 import { DesktopOnly } from "../../src/components/DesktopOnly.tsx";
 import { getDataSource } from "../../src/data/index.ts";
 import { PATHS } from "../../src/paths.ts";
-import { matchRoute } from "../../src/route-match.ts";
+import { DEFAULT_NAV_GROUP, matchRoute, NAV_GROUPS } from "../../src/route-match.ts";
 import { navigate } from "../../src/router.ts";
 import { routes } from "../../src/routes.tsx";
 import { mount } from "./render.tsx";
+import { openPanel } from "./sidebar-helpers.ts";
 
 afterEach(async () => {
 	history.replaceState(null, "", "/");
@@ -39,14 +40,6 @@ async function openAccountMenu(root: HTMLElement): Promise<void> {
 	await expect.poll(() => root.querySelector(".site-account-menu")?.hasAttribute("open")).toBe(true);
 	await expect.poll(() => shown(root.querySelector('nav[aria-label="Account menu"] a') ?? root)).toBe(true);
 }
-/** Opens the menu bar's "Manage" group (a native disclosure button) and waits for its pages to show. */
-async function openManage(root: HTMLElement): Promise<void> {
-	const summary = root.querySelector(".site-menubar-group-button");
-	if (!(summary instanceof HTMLElement)) throw new Error("no Manage button");
-	summary.click();
-	await expect.poll(() => root.querySelector(".site-menubar-group")?.hasAttribute("open")).toBe(true);
-	await expect.poll(() => shown(root.querySelector(".site-menubar-group-list a") ?? root)).toBe(true);
-}
 /**
  * The shell's "Switch page" menu once the shell has read the session: the role decides what the menu lists (an admin's
  * Manage group is not there before it), and the avatar button is drawn from the same read, so it is the signal. The demo
@@ -55,7 +48,10 @@ async function openManage(root: HTMLElement): Promise<void> {
 async function readyShell(path: string, search: string): Promise<HTMLElement> {
 	const root = await openShell(path, search);
 	await expect.poll(() => root.querySelector(".site-person button") !== null).toBe(true);
-	await expect.poll(() => root.querySelector(".site-account-summary") !== null).toBe(true);
+	// Where the sidebar is the permanent column its avatar menu is drawn from the same read, so it is the signal; a phone's
+	// panel is not in the page until the Menu is pressed (its list is read from the session when it opens).
+	if (root.querySelector(".site-sidebar") !== null)
+		await expect.poll(() => root.querySelector(".site-account-summary") !== null).toBe(true);
 	return root;
 }
 
@@ -79,14 +75,6 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/account",
 		"/settings",
 	]);
-	// The admin's editors sit under one "Manage" group; everything else is at the top level.
-	expect(listed.filter((r) => r.group !== undefined).map((r) => [r.path, r.group])).toEqual([
-		["/aliases", "Manage"],
-		["/cards", "Manage"],
-		["/tags", "Manage"],
-		["/recurring", "Manage"],
-		["/money-movements", "Manage"],
-	]);
 	// Account and Settings live under the avatar, the rest in the page menu.
 	expect(listed.filter((r) => r.accountMenu === true).map((r) => r.path)).toEqual(["/account", "/settings"]);
 	for (const route of listed) {
@@ -95,6 +83,28 @@ test("every menu entry is a real route, once, with its own words", () => {
 	}
 	expect(new Set(listed.map((r) => r.nav)).size).toBe(listed.length);
 	expect(new Set(routes.map((r) => r.path)).size).toBe(routes.length);
+});
+
+test("every page of the page menu is in one sidebar group: Daily (the default), Manage (the admin's) or Bob", () => {
+	const inMenu = routes.filter((r) => r.nav !== undefined && r.accountMenu !== true);
+	expect(inMenu.map((r) => [r.path, r.group ?? DEFAULT_NAV_GROUP])).toEqual([
+		["/dashboard", "Daily"],
+		["/spend", "Daily"],
+		["/ledger", "Daily"],
+		["/envelopes", "Daily"],
+		["/bob", "Bob"],
+		["/reconcile", "Manage"],
+		["/aliases", "Manage"],
+		["/cards", "Manage"],
+		["/tags", "Manage"],
+		["/recurring", "Manage"],
+		["/money-movements", "Manage"],
+	]);
+	for (const route of inMenu) expect(NAV_GROUPS).toContain(route.group ?? DEFAULT_NAV_GROUP);
+	// Everything in Manage is the admin's; nothing the admin alone may open is in Daily or Bob.
+	for (const route of inMenu) {
+		expect(route.audience === "admin", route.path).toBe((route.group ?? DEFAULT_NAV_GROUP) === "Manage");
+	}
 });
 
 test("every route not in the menu is there on purpose, with the reason written down", () => {
@@ -142,70 +152,53 @@ test("every address the app links to is a real route", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// The menu, per role
+// The sidebar, per role
 
-test("desktop, admin: the menu bar lists Dashboard, Can I spend this?, The Lynx Ledger, Envelopes and Reconcile, then one Manage button; the page you are on is marked", async () => {
+const groupNames = (root: ParentNode) =>
+	[...root.querySelectorAll('nav[aria-label="Switch page"] summary .sidebar-group-name')].map(
+		(el) => el.textContent,
+	);
+
+test("desktop, admin: the sidebar has Daily, Manage and Bob, each with its pages in the registry's order; the page you are on is marked", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=admin");
-	// A menu bar: no Menu button to press, the pages are already there; only the Manage group is a disclosure.
-	expect(root.querySelector('nav[aria-label="Switch page"] > details')).toBeNull();
-	const groups = root.querySelectorAll('nav[aria-label="Switch page"] summary');
-	expect(groups).toHaveLength(1);
-	expect(groups[0]?.textContent).toBe("Manage");
-	// The editors are not at the top level: shut, none of them is showing.
-	const links = visibleNavLinks(root);
-	expect(texts(links)).toEqual([
-		"Dashboard",
-		"Can I spend this?",
-		"The Lynx Ledger",
-		"Envelopes",
-		"Ask Bob",
-		"Reconcile",
+	expect(groupNames(root)).toEqual(["Daily", "Manage", "Bob"]);
+	const groups = [...root.querySelectorAll('nav[aria-label="Switch page"] details')];
+	expect(groups.map((g) => texts([...g.querySelectorAll("a")]))).toEqual([
+		["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes"],
+		["Reconcile", "Aliases", "Cards", "Tags", "Recurring", "Money movements"],
+		["Ask Bob"],
 	]);
-	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([null, "page", null, null, null, null]);
+	const links = visibleNavLinks(root);
+	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([
+		null,
+		"page",
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+	]);
 	expect(links.map((a) => a.getAttribute("href"))).toEqual([
 		"/dashboard?as=admin",
 		"/spend?as=admin",
 		"/ledger?as=admin",
 		"/envelopes?as=admin",
-		"/bob?as=admin",
 		"/reconcile?as=admin",
+		"/aliases?as=admin",
+		"/cards?as=admin",
+		"/tags?as=admin",
+		"/recurring?as=admin",
+		"/money-movements?as=admin",
+		"/bob?as=admin",
 	]);
-	await openManage(root);
-	expect(texts([...root.querySelectorAll(".site-menubar-group-list a")].filter(shown))).toEqual([
-		"Aliases",
-		"Cards",
-		"Tags",
-		"Recurring",
-		"Money movements",
-	]);
-	expect([...root.querySelectorAll(".site-menubar-group-list a")].map((a) => a.getAttribute("href"))).toEqual(
-		[
-			"/aliases?as=admin",
-			"/cards?as=admin",
-			"/tags?as=admin",
-			"/recurring?as=admin",
-			"/money-movements?as=admin",
-		],
-	);
-});
-
-test("desktop, admin: on a page under Manage the Manage button is marked and says so in words", async () => {
-	await page.viewport(1280, 900);
-	const root = await readyShell("/cards", "?as=admin");
-	const button = root.querySelector(".site-menubar-group-button");
-	expect(button?.getAttribute("data-here")).toBe("true");
-	expect(button?.textContent).toBe("Manage, current section");
-	expect(getComputedStyle(button ?? root).fontWeight).toBe("700");
-	expect(getComputedStyle(button ?? root).textDecorationLine).toBe("underline");
-	await openManage(root);
-	expect(
-		[...root.querySelectorAll(".site-menubar-group-list a")].map((a) => a.getAttribute("aria-current")),
-	).toEqual([null, "page", null, null, null]);
-	// Away from Manage the button is plain.
-	await page.getByRole("link", { name: "Dashboard" }).click();
-	await expect.poll(() => location.pathname).toBe("/dashboard");
-	expect(root.querySelector(".site-menubar-group-button")?.getAttribute("data-here")).toBeNull();
+	// No group title is a heading, and no Menu button is on a wide screen.
+	expect(root.querySelector('nav[aria-label="Switch page"] :is(h1, h2, h3, h4, h5, h6)')).toBeNull();
+	expect(root.querySelector(".site-menu-button")).toBeNull();
 });
 
 test("desktop, admin: the shell is ready only when the menu is complete, even if the app's own session read is the slow one", async () => {
@@ -224,7 +217,7 @@ test("desktop, admin: the shell is ready only when the menu is complete, even if
 	};
 	try {
 		const root = await readyShell("/spend", "?as=admin");
-		expect(root.querySelector(".site-menubar-group-button"), "Manage is in the menu bar").not.toBeNull();
+		expect(groupNames(root), "Manage is in the sidebar").toContain("Manage");
 		// The test means nothing if the app's read was never the held one (say, signed-in.ts were renamed).
 		expect(held, "the app's own session read was held back").toBeGreaterThan(0);
 	} finally {
@@ -232,27 +225,20 @@ test("desktop, admin: the shell is ready only when the menu is complete, even if
 	}
 });
 
-test("desktop, admin: Manage is a disclosure, not a hover menu: it opens on a press, a second press shuts it, Escape and a press elsewhere shut it", async () => {
+test("desktop, admin: on a page under Manage the page is marked with aria-current, and the group is plain while it is open", async () => {
 	await page.viewport(1280, 900);
-	const root = await readyShell("/spend", "?as=admin");
-	const group = root.querySelector(".site-menubar-group");
-	const button = root.querySelector(".site-menubar-group-button");
-	if (!(button instanceof HTMLElement)) throw new Error("no Manage button");
-	await openManage(root);
-	button.click();
-	await expect.poll(() => group?.hasAttribute("open")).toBe(false);
-	await openManage(root);
-	button.focus();
-	await userEvent.keyboard("{Escape}");
-	await expect.poll(() => group?.hasAttribute("open")).toBe(false);
-	await openManage(root);
-	await page.getByRole("heading", { level: 1 }).click();
-	await expect.poll(() => group?.hasAttribute("open")).toBe(false);
-	// Picking a page under it opens that page and shuts the group.
-	await openManage(root);
-	await page.getByRole("link", { name: "Cards" }).click();
-	await expect.poll(() => location.pathname).toBe("/cards");
-	await expect.poll(() => root.querySelector(".site-menubar-group")?.hasAttribute("open")).toBe(false);
+	const root = await readyShell("/cards", "?as=admin");
+	const manage = root.querySelector('nav[aria-label="Switch page"] details:nth-of-type(2)');
+	expect(manage?.querySelector("summary")?.textContent).toBe("Manage");
+	expect(manage?.querySelector("summary")?.getAttribute("data-here")).toBeNull();
+	expect([...(manage?.querySelectorAll("a") ?? [])].map((a) => a.getAttribute("aria-current"))).toEqual([
+		null,
+		null,
+		"page",
+		null,
+		null,
+		null,
+	]);
 });
 
 test('desktop, admin: the avatar menu lists Account and Settings (and no Log out on the demo), and no "Signed in as" line', async () => {
@@ -267,34 +253,33 @@ test('desktop, admin: the avatar menu lists Account and Settings (and no Log out
 	expect(links.map((a) => a.getAttribute("href"))).toEqual(["/account?as=admin", "/settings?as=admin"]);
 });
 
-test("the page you are on is bold and underlined, not only a different colour", async () => {
+test("the page you are on has a bar, bold words and aria-current, not only a different colour", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=admin");
 	const [dashboard, spend] = visibleNavLinks(root);
 	const here = getComputedStyle(spend ?? root);
 	const other = getComputedStyle(dashboard ?? root);
-	// Bold and a thick underline say "you are here" without colour; the others are plain weight.
+	// A 4px bar at the left edge and bold words say "you are here" without colour; the others are plain weight with no bar.
 	expect(Number(here.fontWeight)).toBeGreaterThanOrEqual(700);
-	expect(here.textDecorationLine).toContain("underline");
-	expect(here.textDecorationThickness).toBe("2px");
+	expect(here.borderInlineStartWidth).toBe("4px");
+	expect(here.borderInlineStartStyle).toBe("solid");
+	expect(here.borderInlineStartColor).not.toBe("rgba(0, 0, 0, 0)");
 	expect(Number(other.fontWeight)).toBeLessThan(700);
-	expect(other.textDecorationThickness).not.toBe("2px");
+	expect(other.borderInlineStartWidth).toBe("4px");
+	expect(other.borderInlineStartColor).toBe("rgba(0, 0, 0, 0)");
 });
 
 test("on Reconcile the menu marks Reconcile", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/reconcile", "?as=admin");
-	expect(visibleNavLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([
-		null,
-		null,
-		null,
-		null,
-		null,
-		"page",
-	]);
+	expect(
+		visibleNavLinks(root)
+			.filter((a) => a.getAttribute("aria-current") === "page")
+			.map((a) => a.textContent),
+	).toEqual(["Reconcile"]);
 });
 
-test("desktop, member: no Reconcile, no Manage group and none of its pages, no Settings, anywhere in the navigation; the avatar menu has only Account", async () => {
+test("desktop, member: no Manage group, no Reconcile and none of the editors, no Settings, anywhere in the navigation; the avatar menu has only Account", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=member");
 	expect(texts(visibleNavLinks(root))).toEqual([
@@ -304,82 +289,62 @@ test("desktop, member: no Reconcile, no Manage group and none of its pages, no S
 		"Envelopes",
 		"Ask Bob",
 	]);
+	expect(groupNames(root)).toEqual(["Daily", "Bob"]);
 	await openAccountMenu(root);
 	expect(texts([...root.querySelectorAll('nav[aria-label="Account menu"] a')].filter(shown))).toEqual([
 		"Account",
 	]);
-	expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain("Reconcile");
-	expect(root.querySelector('nav a[href^="/reconcile"]')).toBeNull();
-	expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain("Settings");
-	expect(root.querySelector('nav a[href^="/settings"]')).toBeNull();
-	expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain("Aliases");
-	expect(root.querySelector('nav a[href^="/aliases"]')).toBeNull();
-	expect(root.querySelector('nav[aria-label="Switch page"] summary')).toBeNull();
-	for (const path of ["/cards", "/tags", "/recurring", "/money-movements"]) {
+	for (const word of ["Reconcile", "Settings", "Aliases", "Manage"]) {
+		expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain(word);
+	}
+	for (const path of [
+		"/reconcile",
+		"/settings",
+		"/aliases",
+		"/cards",
+		"/tags",
+		"/recurring",
+		"/money-movements",
+	]) {
 		expect(root.querySelector(`nav a[href^="${path}"]`)).toBeNull();
 	}
-	expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain("Manage");
 });
 
-test("phone, admin: the hamburger has Reconcile and Aliases, both fit a phone", async () => {
+test("phone, admin: the Menu panel has the same groups, and Reconcile and Aliases fit a phone", async () => {
 	await page.viewport(390, 844);
 	const root = await readyShell("/spend", "?as=admin");
-	await page.getByText("Menu", { exact: true }).click();
+	// Closed: the navigation is not in the page at all, and the header has the Menu button.
+	expect(root.querySelector('nav[aria-label="Switch page"]')).toBeNull();
+	const panel = await openPanel(root);
+	await expect.poll(() => groupNames(panel)).toEqual(["Daily", "Manage", "Bob"]);
 	expect(texts(visibleNavLinks(root))).toEqual([
 		"Dashboard",
 		"Can I spend this?",
 		"The Lynx Ledger",
 		"Envelopes",
-		"Ask Bob",
 		"Reconcile",
 		"Aliases",
 		"Cards",
 		"Tags",
 		"Recurring",
 		"Money movements",
+		"Ask Bob",
 	]);
-	// One list: no second row of the same links, and the menu bar is not in the page at all.
-	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(11);
-	expect(root.querySelector(".site-menubar")).toBeNull();
-	// The editors are a written section of the same list ("Manage" and its own list of five), not a second button.
-	const heading = root.querySelector(".site-nav-heading");
-	expect(heading?.textContent).toBe("Manage");
-	const section = root.querySelector(".site-nav-section ul[aria-labelledby]");
-	expect(section?.getAttribute("aria-labelledby")).toBe(heading?.id);
-	expect(texts([...(section?.querySelectorAll("a") ?? [])])).toEqual([
-		"Aliases",
-		"Cards",
-		"Tags",
-		"Recurring",
-		"Money movements",
-	]);
-	expect(root.querySelectorAll('nav[aria-label="Switch page"] summary')).toHaveLength(1);
+	// One navigation, not a second copy of it.
+	expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
 	await page.viewport(1280, 900);
-	// Widened, the same navigation becomes the menu bar, with Reconcile.
-	await expect
-		.poll(() => visibleNavLinks(root).map((a) => a.textContent))
-		.toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes", "Ask Bob", "Reconcile"]);
-	expect(root.querySelector('nav[aria-label="Switch page"] > details')).toBeNull();
-	expect(root.querySelector(".site-menubar-group-button")?.textContent).toBe("Manage");
+	// Widened, the panel closes and the same navigation is the sidebar column, with the same pages.
+	await expect.poll(() => root.querySelector("dialog.site-panel")).toBeNull();
+	await expect.poll(() => visibleNavLinks(root).length).toBe(11);
+	expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
+	expect(root.querySelector(".site-menu-button")).toBeNull();
 });
 
-test("a tablet under 56rem gets Reconcile in the Menu and the page itself", async () => {
+test("a tablet under 74rem gets Reconcile in the Menu panel and the page itself", async () => {
 	await page.viewport(800, 900);
 	const root = await readyShell("/reconcile", "?as=admin");
-	await page.getByText("Menu", { exact: true }).click();
-	expect(texts(visibleNavLinks(root))).toEqual([
-		"Dashboard",
-		"Can I spend this?",
-		"The Lynx Ledger",
-		"Envelopes",
-		"Ask Bob",
-		"Reconcile",
-		"Aliases",
-		"Cards",
-		"Tags",
-		"Recurring",
-		"Money movements",
-	]);
+	await openPanel(root);
+	await expect.poll(() => texts(visibleNavLinks(root))).toContain("Reconcile");
 	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
 	expect(root.textContent).not.toContain("desktop only");
 });
@@ -388,6 +353,8 @@ test("menu entries are 44px tall targets with their written names", async () => 
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=admin");
 	for (const a of visibleNavLinks(root)) expect(a.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	for (const summary of root.querySelectorAll('nav[aria-label="Switch page"] summary'))
+		expect(summary.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 	await openAccountMenu(root);
 	for (const a of root.querySelectorAll('nav[aria-label="Account menu"] a'))
 		expect(a.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
@@ -397,50 +364,45 @@ test("menu entries are 44px tall targets with their written names", async () => 
 	await expect.element(page.getByRole("link", { name: "Reconcile" })).toBeVisible();
 });
 
-test("keyboard, desktop: Tab walks the menu bar's links then the Manage button, Enter on Reconcile opens it", async () => {
+test("keyboard, desktop: Tab walks each group's name then its pages, the avatar menu last; Enter on Reconcile opens it", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=admin");
-	const first = root.querySelector('nav[aria-label="Switch page"] a');
-	if (!(first instanceof HTMLElement)) throw new Error("no menu bar");
+	const first = root.querySelector('nav[aria-label="Switch page"] summary');
+	if (!(first instanceof HTMLElement)) throw new Error("no sidebar");
 	first.focus();
 	const walked: (string | null | undefined)[] = [document.activeElement?.textContent];
-	for (let i = 0; i < 6; i++) {
+	for (let i = 0; i < 15; i++) {
 		await userEvent.tab();
 		walked.push(document.activeElement?.textContent);
 	}
 	expect(walked).toEqual([
+		"Daily",
 		"Dashboard",
 		"Can I spend this?",
 		"The Lynx Ledger",
 		"Envelopes",
-		"Ask Bob",
-		"Reconcile",
 		"Manage",
+		"Reconcile",
+		"Aliases",
+		"Cards",
+		"Tags",
+		"Recurring",
+		"Money movements",
+		"Bob",
+		"Ask Bob",
+		// The avatar button: its written name, then the drawn copy hidden from a screen reader.
+		"Gomez, account menuGomez",
+		// Past the sidebar: the first thing in the page.
+		walked.at(-1),
 	]);
-	await userEvent.tab({ shift: true });
-	expect(document.activeElement?.textContent).toBe("Reconcile");
+	const reconcile = [...root.querySelectorAll('nav[aria-label="Switch page"] a')].find(
+		(a) => a.textContent === "Reconcile",
+	);
+	if (!(reconcile instanceof HTMLElement)) throw new Error("no Reconcile");
+	reconcile.focus();
 	await userEvent.keyboard("{Enter}");
 	await expect.poll(() => location.pathname).toBe("/reconcile");
 	expect(document.activeElement?.id).toBe("main");
-});
-
-test("keyboard, desktop: Space opens Manage, Tab walks its five pages, Escape closes it and returns to the button", async () => {
-	await page.viewport(1280, 900);
-	const root = await readyShell("/spend", "?as=admin");
-	const button = root.querySelector(".site-menubar-group-button");
-	if (!(button instanceof HTMLElement)) throw new Error("no Manage button");
-	button.focus();
-	await userEvent.keyboard(" ");
-	await expect.poll(() => root.querySelector(".site-menubar-group")?.hasAttribute("open")).toBe(true);
-	const walked: (string | null | undefined)[] = [];
-	for (let i = 0; i < 5; i++) {
-		await userEvent.tab();
-		walked.push(document.activeElement?.textContent);
-	}
-	expect(walked).toEqual(["Aliases", "Cards", "Tags", "Recurring", "Money movements"]);
-	await userEvent.keyboard("{Escape}");
-	await expect.poll(() => root.querySelector(".site-menubar-group")?.hasAttribute("open")).toBe(false);
-	expect(document.activeElement).toBe(button);
 });
 
 test("keyboard, avatar menu: Space opens it, Tab walks Account and Settings, Escape closes it and returns to the button", async () => {

@@ -1098,7 +1098,7 @@ test("the data is not touched on the mock when the form is only looked at: openi
 
 const wide = async (options: MockOptions = {}) => {
 	const made = await open(options);
-	await page.viewport(1280, 900);
+	await page.viewport(1400, 900);
 	await ready();
 	await expect.poll(() => made.root.querySelector(".hb-table")).not.toBeNull();
 	return made;
@@ -1343,7 +1343,7 @@ test("a phone shows compact rows, one rendering only: no table, rows are level-4
 
 // A table and its panel never scroll the page sideways at the widths where the wide layout starts.
 test("the wide layout needs no sideways scrolling, with the panel open, at the widths it starts", async () => {
-	for (const width of [896, 1000, 1119, 1120, 1280]) {
+	for (const width of [896, 1000, 1119, 1120, 1183, 1184, 1280, 1359, 1360, 1440]) {
 		const { root } = await open({ recurring: "problems" });
 		await page.viewport(width, 900);
 		await ready();

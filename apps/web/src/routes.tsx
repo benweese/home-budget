@@ -459,6 +459,7 @@ export const routes: readonly Route[] = [
 		path: PATHS.bob,
 		title: "Ask Bob",
 		nav: "Ask Bob",
+		group: "Bob",
 		render: () => <BobRoute />,
 	},
 	{
@@ -472,6 +473,7 @@ export const routes: readonly Route[] = [
 		title: "Reconcile",
 		nav: "Reconcile",
 		audience: "admin",
+		group: "Manage",
 		render: () => <ReconcileRoute />,
 	},
 	{

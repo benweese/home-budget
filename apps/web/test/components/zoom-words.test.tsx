@@ -38,9 +38,7 @@ test.each(SIZES)(
 	async (size) => {
 		await page.viewport(320, 800);
 		document.documentElement.style.setProperty("font-size", size, "important");
-		const root = mount(
-			<SiteHeader links={[]} accountLinks={[]} known={false} person={undefined} failed={false} demo />,
-		);
+		const root = mount(<SiteHeader person={undefined} failed={false} demo />);
 		const name = root.querySelector(".app-name");
 		if (name === null) throw new Error("no app name");
 		expect(name.textContent).toBe(APP_NAME);
@@ -63,15 +61,13 @@ test.each([
 	async (width, size) => {
 		await page.viewport(width, 800);
 		document.documentElement.style.setProperty("font-size", size, "important");
-		const root = mount(
-			<SiteHeader links={[]} accountLinks={[]} known={false} person={undefined} failed={false} demo />,
-		);
+		const root = mount(<SiteHeader person={undefined} failed={false} demo />);
 		const mark = root.querySelector(".site-brand-mark")?.getBoundingClientRect();
 		const name = root.querySelector(".app-name")?.getBoundingClientRect();
 		if (mark === undefined || name === undefined) throw new Error("no brand");
 		expect(name.left).toBeGreaterThanOrEqual(mark.right - 0.5);
 		expect(name.top).toBeLessThan(mark.bottom);
-		// From 40rem the brand is a grid track that sizes to its content: the name keeps its one line there.
+		// From 40rem the header has room: the name keeps its one line there.
 		if (width >= 800) expect(name.height).toBeLessThan(40);
 	},
 );

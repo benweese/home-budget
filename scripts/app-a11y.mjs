@@ -155,21 +155,31 @@ const seeHeading = (name) => (page) =>
 /** A page link inside the header's "Switch page" menu (other links on a page can have the same words). */
 const menuLink = (page, name) =>
 	page.getByRole("navigation", { name: "Switch page" }).getByRole("link", { name, exact: true });
-/** Opens the page navigation where it is a hamburger (a phone); on a wide screen it is a menu bar and already open. */
+/** Opens the page navigation where it is the phone's panel (the header's Menu button); on a wide screen the sidebar is already there. */
 const openPageMenu = async (page) => {
-	const hamburger = page.getByRole("navigation", { name: "Switch page" }).locator(".site-nav-summary");
-	if ((await hamburger.count()) > 0) await hamburger.click();
+	const button = page.locator(".site-menu-button");
+	if ((await button.count()) > 0 && (await page.locator("dialog.site-panel[open]").count()) === 0) {
+		await button.click();
+		await page.locator("dialog.site-panel[open]").waitFor();
+	}
 };
-/** The admin's editors (Aliases, Cards, Recurring, Money movements): open the page navigation, and on the menu bar press its Manage button. */
+/** A sidebar group's name (a native summary button). */
+const groupButton = (page, name) =>
+	page.getByRole("navigation", { name: "Switch page" }).locator("summary", { hasText: name });
+/** The admin's editors (Aliases, Cards, Recurring, Money movements): open the page navigation, and open the Manage group if it was closed. */
 const openManage = async (page) => {
 	await openPageMenu(page);
-	const manage = page.locator(".site-menubar-group-button");
-	if ((await manage.count()) > 0) await manage.click();
+	const manage = groupButton(page, "Manage");
+	if (!(await manage.evaluate((summary) => summary.closest("details")?.open === true))) await manage.click();
 };
 /** An entry of the avatar menu (Account, Settings, Log out). */
 const accountLink = (page, name) =>
 	page.getByRole("navigation", { name: "Account menu" }).getByRole("link", { name, exact: true });
-const openAvatarMenu = (page) => page.locator(".site-account-summary").click();
+/** The avatar menu is at the foot of the sidebar: on a phone that is inside the Menu panel, which is opened first. */
+const openAvatarMenu = async (page) => {
+	await openPageMenu(page);
+	await page.locator(".site-account-summary").click();
+};
 const press = (name) => (page) => page.getByRole("button", { name }).click();
 const interactions = [
 	{ name: "spend: Yes", path: SPEND, forced: true, run: onSpend(check("40", "shoes"), seeHeading("Yes")) },
@@ -644,7 +654,7 @@ interactions.push(
 		),
 	},
 	{
-		name: "dashboard: the Menu open (a hamburger on a phone, a menu bar on desktop)",
+		name: "dashboard: the Menu open (the panel on a phone, the sidebar on desktop)",
 		path: DASH,
 		run: onDash(async (p) => {
 			await openPageMenu(p);
@@ -652,12 +662,45 @@ interactions.push(
 		}),
 	},
 	{
-		name: "dashboard: the Menu's Manage group open lists the admin's editors (a labelled section on a phone)",
+		name: "dashboard: the Manage group lists Reconcile and the admin's editors",
 		path: DASH,
 		run: onDash(async (p) => {
 			await openManage(p);
-			for (const name of ["Aliases", "Cards", "Recurring", "Money movements"])
+			for (const name of ["Reconcile", "Aliases", "Cards", "Recurring", "Money movements"])
 				await menuLink(p, name).waitFor();
+		}),
+	},
+	{
+		name: "dashboard: a closed group hides its pages, and stays closed when the page is opened again",
+		path: DASH,
+		run: onDash(async (p) => {
+			await openPageMenu(p);
+			await groupButton(p, "Manage").click();
+			await p.waitForFunction(() => {
+				const links = [...document.querySelectorAll("nav[aria-label='Switch page'] a")];
+				return !links.some((a) => a.textContent === "Aliases" && a.checkVisibility());
+			});
+			await p.reload();
+			await p.getByRole("heading", { level: 1 }).first().waitFor({ timeout: 10_000 });
+			await openPageMenu(p);
+			await groupButton(p, "Manage").waitFor();
+			if (await groupButton(p, "Manage").evaluate((s) => s.closest("details")?.open === true))
+				throw new Error("the closed Manage group opened again after a reload");
+			// Put it back for the checks after this one.
+			await groupButton(p, "Manage").click();
+			await menuLink(p, "Aliases").waitFor();
+		}),
+	},
+	{
+		name: "dashboard: on a phone Escape closes the Menu panel and focus returns to the Menu button",
+		path: DASH,
+		run: onDash(async (p) => {
+			if ((await p.locator(".site-menu-button").count()) === 0) return;
+			await openPageMenu(p);
+			await p.keyboard.press("Escape");
+			await p.locator("dialog.site-panel[open]").waitFor({ state: "detached" });
+			const back = await p.evaluate(() => document.activeElement?.classList.contains("site-menu-button"));
+			if (back !== true) throw new Error("focus did not return to the Menu button");
 		}),
 	},
 	{
@@ -687,6 +730,8 @@ interactions.push(
 		path: DASH,
 		run: onDash(async (p) => {
 			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
+			// The sidebar gives way to the Menu button once the page has measured the larger text: wait for it.
+			await p.locator(".site-menu-button").waitFor();
 			await openAvatarMenu(p);
 			await accountLink(p, "Account").waitFor();
 			const edge = await p.evaluate(() => {
@@ -701,23 +746,31 @@ interactions.push(
 		}),
 	},
 	{
-		// The list's own min width (14rem) is bigger than a phone at the largest size: it must shrink to the screen,
-		// never run off its left edge. The text size is set first so the open list is measured at 310%.
+		// At the largest text even a desktop-wide window gets the panel (a rem is the page's own). The open panel must stay
+		// inside the screen and the page must not scroll sideways.
 		name: "dashboard: the Menu open at the largest text stays on screen",
 		path: DASH,
 		run: onDash(async (p) => {
 			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
+			// The sidebar gives way to the Menu button once the page has measured the larger text: wait for it.
+			await p.locator(".site-menu-button").waitFor();
 			await openPageMenu(p);
 			await menuLink(p, "Can I spend this?").waitFor();
 			const edge = await p.evaluate(() => {
-				// A hamburger's list at the largest text (a menu bar, on a wide screen, wraps and has no list).
-				const list = document.querySelector(".site-nav-list, .site-menubar-list")?.getBoundingClientRect();
-				return list === undefined ? undefined : { left: list.left, right: list.right, width: innerWidth };
+				const panel = document.querySelector("dialog.site-panel, .site-sidebar")?.getBoundingClientRect();
+				return panel === undefined
+					? undefined
+					: {
+							left: panel.left,
+							right: panel.right,
+							width: innerWidth,
+							scroll: document.documentElement.scrollWidth,
+						};
 			});
-			if (edge === undefined) throw new Error("the open Menu has no list");
-			if (edge.left < 0 || edge.right > edge.width + 0.5)
+			if (edge === undefined) throw new Error("the open Menu has no panel");
+			if (edge.left < 0 || edge.right > edge.width + 0.5 || edge.scroll > edge.width + 0.5)
 				throw new Error(
-					`the open Menu list runs off the screen (left ${String(edge.left)}, right ${String(edge.right)}, screen ${String(edge.width)})`,
+					`the open Menu runs off the screen (left ${String(edge.left)}, right ${String(edge.right)}, screen ${String(edge.width)}, page ${String(edge.scroll)})`,
 				);
 		}),
 	},
@@ -806,8 +859,8 @@ interactions.push(
 			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
 			await openPageMenu(p);
 			await menuLink(p, "Reconcile").waitFor();
-			// The open list on a phone would sit over the footer's links, which is its job, not a finding.
-			if ((p.viewportSize()?.width ?? 0) < 900) await p.keyboard.press("Escape");
+			// The open panel on a phone would cover the page, which is its job, not a finding.
+			if ((await p.locator("dialog.site-panel[open]").count()) > 0) await p.keyboard.press("Escape");
 		},
 	},
 	{

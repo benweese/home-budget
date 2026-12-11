@@ -150,7 +150,8 @@
 .hb-split--open > .hb-panel {
 	max-width: 40rem;
 }
-@media (min-width: 70rem) {
+/* 70rem of page: from 85rem where the sidebar takes 15rem of the screen (74rem and up). */
+@media (min-width: 70rem) and (max-width: 73.99rem), (min-width: 85rem) {
 	.hb-split--open {
 		grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
 		align-items: start;

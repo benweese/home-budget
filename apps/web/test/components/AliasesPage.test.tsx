@@ -9,6 +9,7 @@ import { AliasesPage } from "../../src/pages/aliases/AliasesPage.tsx";
 import { ALIASES_WORDS as W } from "../../src/pages/aliases/aliases-words.ts";
 import { TIDY_WORDS } from "../../src/pages/aliases/tidy-words.ts";
 import { mount, spokenText, unmountAll } from "./render.tsx";
+import { besideAt } from "./split-widths.ts";
 
 /** The page as the admin, in a mock state. `wrap` changes what the source does. */
 async function open(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
@@ -1130,7 +1131,7 @@ test("an alias that changes no earlier entry saves at once, and says so", async 
 
 const wide = async (options: MockOptions = {}, wrap?: (source: DataSource) => DataSource) => {
 	const made = await open(options, wrap);
-	await page.viewport(1280, 900);
+	await page.viewport(1400, 900);
 	await ready();
 	await expect.poll(() => made.root.querySelector(".hb-table")).not.toBeNull();
 	return made;
@@ -1519,7 +1520,7 @@ test("a search that hides the open row on a wide screen leaves its Remove and 'S
 
 test("from 56rem to 70rem the form sits under the table, so six columns keep the width; from 70rem it is beside it: no clipped cells and no sideways scroll", async () => {
 	const { root } = await open({ aliases: "problems" });
-	for (const width of [896, 900, 1000, 1119, 1120, 1280]) {
+	for (const width of [896, 900, 1000, 1119, 1120, 1183, 1184, 1280, 1359, 1360, 1440]) {
 		await page.viewport(width, 900);
 		await expect.poll(() => root.querySelector(".hb-table")).not.toBeNull();
 		await page.getByRole("button", { name: "Edit Graveside", exact: true }).click();
@@ -1537,7 +1538,7 @@ test("from 56rem to 70rem the form sits under the table, so six columns keep the
 		);
 		const panel = rect(root.querySelector(".hb-panel"));
 		const list = rect(root.querySelector(".hb-table"));
-		if (width < 1120) {
+		if (!besideAt(width)) {
 			expect(panel.top, `${label}: panel under the table`).toBeGreaterThan(list.bottom - 1);
 			// The table keeps (nearly) the whole card.
 			expect(list.width, label).toBeGreaterThan(width - 160);

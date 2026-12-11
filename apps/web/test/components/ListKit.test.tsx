@@ -459,7 +459,7 @@ test("a chip says its words, with an icon and a visible outline in the caution t
 });
 
 test("the split puts the panel beside the list from 56rem and under it on a phone; with no panel the list has the width", async () => {
-	await page.viewport(1280, 900);
+	await page.viewport(1400, 900);
 	const root = mount(
 		<ListSplit panel={<p>The panel</p>}>
 			<p>The list</p>
@@ -481,7 +481,7 @@ test("the split puts the panel beside the list from 56rem and under it on a phon
 	expect(alone.querySelector(".hb-split--open")).toBeNull();
 });
 
-test("the split keeps the list its width: the panel is under the list from 56rem to 70rem and beside it from 70rem", async () => {
+test("the split keeps the list its width: the panel is under the list from 56rem to 70rem and beside it from 70rem to 74rem and from 85rem (the sidebar's 15rem later)", async () => {
 	await page.viewport(900, 900);
 	const root = mount(
 		<ListSplit panel={<p>The panel</p>}>
@@ -498,6 +498,13 @@ test("the split keeps the list its width: the panel is under the list from 56rem
 	await page.viewport(1100, 900);
 	await expect.poll(() => box("The panel").top).toBeGreaterThan(box("The list").bottom - 1);
 	await page.viewport(1120, 900);
+	await expect.poll(() => box("The panel").left).toBeGreaterThan(box("The list").right);
+	// From 74rem the sidebar takes 15rem of the screen, so the page is under 70rem wide again: under until 85rem.
+	await page.viewport(1184, 900);
+	await expect.poll(() => box("The panel").top).toBeGreaterThan(box("The list").bottom - 1);
+	await page.viewport(1359, 900);
+	await expect.poll(() => box("The panel").top).toBeGreaterThan(box("The list").bottom - 1);
+	await page.viewport(1360, 900);
 	await expect.poll(() => box("The panel").left).toBeGreaterThan(box("The list").right);
 });
 

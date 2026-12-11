@@ -279,57 +279,90 @@ test("the envelope cards have a state for each case: collapsed, open, wide, over
 	expect(section?.querySelectorAll(".spend-envelope--dimmed").length).toBeGreaterThan(0);
 });
 
-test("the header's page menu, avatar menu and demo login have their states", async () => {
+test("the sidebar's states: the groups open and closed, the current page, the badge, the avatar menu, the Menu button, the phone's panel and the demo login", async () => {
 	await page.viewport(1280, 900);
 	const root = mount(<Gallery part="components" />);
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-header']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
-	expect(states.map((s) => s.querySelector(".gallery-state-title")?.textContent)).toEqual([
-		"Menu, closed (the phone's hamburger)",
-		"Menu, open: the current page marked",
-		"Menu bar (from 56rem)",
-		"Menu bar, the Manage group open",
-		"Avatar menu, closed",
-		"Avatar menu, open on the real app: Account, Settings, then Log out last",
-		"Avatar menu, open on the demo, a member: only Account (no Log out, no Settings)",
-		"Avatar menu when the name can't be read: a plain Account button, with Log out",
-		"Demo login as a person with an avatar (press it to flip)",
-		"Demo login with a name too long for one line",
-	]);
-	expect(states.map((s) => s.querySelector("details")?.open)).toEqual([
-		false,
-		true,
-		false,
-		true,
-		false,
-		true,
-		true,
-		true,
-		undefined,
-		undefined,
-	]);
-	expect(states.at(1)?.querySelector("[aria-current='page']")?.textContent).toBe("Dashboard");
-	// The menu bar (wide screens) has the links showing and no Menu button: its one button is the Manage group.
-	expect([...(states.at(2)?.querySelectorAll("summary") ?? [])].map((b) => b.textContent)).toEqual([
-		"Manage",
-	]);
-	expect(states.at(2)?.querySelectorAll("nav > ul > li > a").length).toBeGreaterThan(1);
+	const titles = states.map((s) => s.querySelector(".gallery-state-title")?.textContent);
+	expect(titles).toHaveLength(15);
+	const state = (start: string): Element => {
+		const at = titles.findIndex((t) => t?.startsWith(start) === true);
+		const found = states.at(at);
+		if (at < 0 || found === undefined) throw new Error(`no gallery state "${start}"`);
+		return found;
+	};
+	const open = (el: Element) =>
+		[...el.querySelectorAll("nav[aria-label^='Switch page'] details")].map(
+			(d) => d instanceof HTMLDetailsElement && d.open,
+		);
+	// Groups: every one open, two closed, the current page inside a closed group, inside an open one.
+	expect(open(state("Admin, every group open"))).toEqual([true, true, true]);
+	expect(open(state("Admin, Manage and Bob closed"))).toEqual([true, false, false]);
+	expect(open(state("Admin, the current page is inside a closed group"))).toEqual([true, false, true]);
 	expect(
-		[...(states.at(3)?.querySelectorAll(".site-menubar-group-list a") ?? [])].map((a) => a.textContent),
-	).toEqual(["Aliases", "Cards", "Tags"]);
-	// The extra menus have their own landmark names, so the page's real navigations stay unique.
-	const names = [...root.querySelectorAll("nav[aria-label]")].map((n) => n.getAttribute("aria-label"));
-	expect(new Set(names).size).toBe(names.length);
-	// The real app's avatar menu: Account, Settings, then Log out last, as a plain link.
-	expect([...(states.at(5)?.querySelectorAll("nav a") ?? [])].map((a) => a.textContent)).toEqual([
+		state("Admin, the current page is inside a closed group").querySelector("summary[data-here]")
+			?.textContent,
+	).toBe("Manage, current section");
+	expect(
+		state("Admin, on a page inside an open group").querySelector("[aria-current='page']")?.textContent,
+	).toBe("Cards");
+	expect(state("Admin, every group open").querySelector("[aria-current='page']")?.textContent).toBe(
+		"Dashboard",
+	);
+	// A Member has no Manage.
+	expect(
+		[...state("Member: Daily and Bob only").querySelectorAll("summary")].map((s) => s.textContent),
+	).toEqual(["Daily", "Bob"]);
+	// The badge slot, with made-up counts.
+	expect([...state("The badge slot").querySelectorAll(".sidebar-badge")].map((b) => b.textContent)).toEqual([
+		"3",
+		"99+",
+	]);
+	// The avatar menu at the foot: closed, open (Account, Settings, then Log out last), and a Member's.
+	expect(
+		state("The avatar menu at the foot, closed").querySelector(".site-account-menu")?.hasAttribute("open"),
+	).toBe(false);
+	const real = state("The avatar menu at the foot, open");
+	expect([...real.querySelectorAll("nav[aria-label^='Account menu'] a")].map((a) => a.textContent)).toEqual([
 		"Account",
 		"Settings",
 		"Log out",
 	]);
-	expect(states.at(7)?.querySelector("summary")?.textContent).toBe("Account");
-	expect(states.at(8)?.querySelector("button")?.textContent).toBe("Logged in as Sample 1");
-	expect(states.at(9)?.querySelector("button")?.textContent).toContain("Logged in as Maximilian");
+	expect(
+		[...state("The avatar menu for a Member").querySelectorAll("nav[aria-label^='Account menu'] a")].map(
+			(a) => a.textContent,
+		),
+	).toEqual(["Account"]);
+	// The header's Menu button, closed and expanded.
+	expect(
+		state("A phone's header: the Menu").querySelector(".site-menu-button")?.getAttribute("aria-expanded"),
+	).toBe("false");
+	expect(
+		state("A phone's header while the panel is open")
+			.querySelector(".site-menu-button")
+			?.getAttribute("aria-expanded"),
+	).toBe("true");
+	// The phone's panel, open in the page (not modal here), for the admin and for a Member.
+	const admin = state("The phone's panel, open, for the admin");
+	expect(admin.querySelector("dialog.site-panel")?.hasAttribute("open")).toBe(true);
+	expect(admin.querySelector("dialog.site-panel")?.matches(":modal")).toBe(false);
+	expect(admin.querySelectorAll("summary")).toHaveLength(4);
+	const member = state("The phone's panel, open, for a Member");
+	expect(open(member)).toEqual([false, true]);
+	// The extra navigations have their own landmark names, so the page's real navigations stay unique.
+	const names = [...root.querySelectorAll("nav[aria-label], dialog[aria-label]")].map((n) =>
+		n.getAttribute("aria-label"),
+	);
+	expect(new Set(names).size).toBe(names.length);
+	// The demo login.
+	expect(state("Demo login as a person with an avatar").querySelector("button")?.textContent).toBe(
+		"Logged in as Sample 1",
+	);
+	expect(state("Demo login with a name too long").querySelector("button")?.textContent).toContain(
+		"Logged in as Maximilian",
+	);
 });
 
 test("the Aliases states show every kind of catch and every answer of Try a bank line, each in words", async () => {
