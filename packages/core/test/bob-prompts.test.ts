@@ -8,15 +8,32 @@ import {
 	bobToolsForRole,
 	type BobAsker,
 	type BobFacts,
+	type BobToolSpec,
 } from "../src/index.ts";
+
+/** Four tools kept for the admin, as the catalog once had them: proves the role gate still holds for the next admin-only tool. */
+const gated: readonly BobToolSpec[] = BOB_TOOLS.map((spec) =>
+	["balances", "funds", "upcoming", "explain_low_point"].includes(spec.name)
+		? { ...spec, roles: ["admin"] }
+		: spec,
+);
 
 const admin: BobAsker = { id: "gomez", name: "Gomez", role: "admin" };
 const member: BobAsker = { id: "morticia", name: "Morticia", role: "member" };
 
 describe("bobToolsForRole", () => {
-	it("gives the admin every tool and the member only what Partner's page shows", () => {
+	it("gives both roles every tool", () => {
 		expect(bobToolsForRole("admin").map((t) => t.name)).toEqual(BOB_TOOLS.map((t) => t.name));
-		expect(bobToolsForRole("member").map((t) => t.name)).toEqual(["can_i_spend", "envelopes", "next_payday"]);
+		expect(bobToolsForRole("member").map((t) => t.name)).toEqual(BOB_TOOLS.map((t) => t.name));
+	});
+
+	it("gives a member only the tools whose spec says member when one is kept for the admin", () => {
+		expect(bobToolsForRole("member", gated).map((t) => t.name)).toEqual([
+			"can_i_spend",
+			"envelopes",
+			"next_payday",
+		]);
+		expect(bobToolsForRole("admin", gated)).toHaveLength(BOB_TOOLS.length);
 	});
 });
 
@@ -25,7 +42,7 @@ describe("buildPrompts", () => {
 		const [system, user, ...rest] = buildPrompts(
 			"What is left in Groceries?",
 			member,
-			bobToolsForRole("member"),
+			bobToolsForRole("member", gated),
 		);
 		expect(rest).toEqual([]);
 		expect(system?.role).toBe("system");
@@ -110,11 +127,16 @@ describe("bobStripThinking", () => {
 });
 
 describe("parseToolCall", () => {
-	const ok = (text: string, call: unknown, role?: "admin" | "member"): void => {
-		expect(parseToolCall(text, role)).toEqual({ ok: true, call });
+	const ok = (
+		text: string,
+		call: unknown,
+		role?: "admin" | "member",
+		catalog?: readonly BobToolSpec[],
+	): void => {
+		expect(parseToolCall(text, role, catalog)).toEqual({ ok: true, call });
 	};
-	const no = (text: string, reason: string, role?: "admin" | "member") => {
-		const result = parseToolCall(text, role);
+	const no = (text: string, reason: string, role?: "admin" | "member", catalog?: readonly BobToolSpec[]) => {
+		const result = parseToolCall(text, role, catalog);
 		expect(result.ok).toBe(false);
 		if (!result.ok) expect(result.reason).toBe(reason);
 	};
@@ -139,6 +161,23 @@ describe("parseToolCall", () => {
 			amountCents: 120_000,
 			date: "2026-12-05",
 		});
+	});
+
+	it("reads a tax place by its id, and no other word for one", () => {
+		ok('{"tool":"can_i_spend","args":{"amount":"40","place":"omaha-ne","tax":"none"}}', {
+			tool: "can_i_spend",
+			amountCents: 4_000,
+			tax: "none",
+			place: "omaha-ne",
+		});
+		for (const place of ['"Omaha, NE"', '"atlantis"', '"none"', "7", "null", '""']) {
+			no(`{"tool":"can_i_spend","args":{"amount":"40","place":${place}}}`, "bad-args");
+		}
+	});
+
+	it("tells the model the place ids it may pick", () => {
+		const spec = BOB_TOOLS.find((t) => t.name === "can_i_spend");
+		expect(spec?.args).toContain("lincoln-ne, omaha-ne, sioux-falls-sd, council-bluffs-ia");
 	});
 
 	it("is tolerant of code fences, a thinking block and a sentence around the object", () => {
@@ -170,11 +209,17 @@ describe("parseToolCall", () => {
 		no('{"tool":"none"}', "none");
 	});
 
-	it("keeps a member to the member's tools", () => {
-		no('{"tool":"balances"}', "not-allowed", "member");
-		no('{"tool":"explain_low_point"}', "not-allowed", "member");
-		ok('{"tool":"envelopes"}', { tool: "envelopes" }, "member");
-		ok('{"tool":"balances"}', { tool: "balances" }, "admin");
+	it("lets a member pick any tool", () => {
+		ok('{"tool":"balances"}', { tool: "balances" }, "member");
+		ok('{"tool":"explain_low_point"}', { tool: "explain_low_point" }, "member");
+		ok('{"tool":"upcoming"}', { tool: "upcoming" }, "member");
+	});
+
+	it("keeps a member to the member's tools when the catalog keeps one for the admin", () => {
+		no('{"tool":"balances"}', "not-allowed", "member", gated);
+		no('{"tool":"explain_low_point"}', "not-allowed", "member", gated);
+		ok('{"tool":"envelopes"}', { tool: "envelopes" }, "member", gated);
+		ok('{"tool":"balances"}', { tool: "balances" }, "admin", gated);
 	});
 
 	it("rejects bad arguments", () => {

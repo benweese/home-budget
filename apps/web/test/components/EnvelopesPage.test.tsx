@@ -211,7 +211,7 @@ test("the weekly envelopes are listed with a charges link and, for the admin, a 
 	const { root } = await open();
 	await ready();
 	await expect.element(page.getByRole("heading", { level: 2, name: W.weeklyHeading })).toBeVisible();
-	await expect.element(page.getByText(W.openWeekly)).toBeVisible();
+	await expect.element(page.getByText(WEEKLY_LOCKED)).toBeVisible();
 	const weekly = root.querySelector<HTMLElement>(".env-weekly-card");
 	expect(weekly?.querySelectorAll(".hb-row")).toHaveLength(3);
 	expect([...(weekly?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
@@ -383,15 +383,13 @@ test("the Member sees another person's private envelope with its numbers and no 
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// A Member views the page and changes nothing (MR-132)
+// A Member changes custom and fund envelopes like the Admin (MR-132)
 
-test("a Member sees the whole list and the charges links, says only the admin changes it, and has no button", async () => {
+test("a Member sees the whole list and the charges links, has Add and Edit on the custom envelopes, and none on the weekly ones", async () => {
 	const { root } = await open({}, (s) => s, "member");
 	await ready();
 	await expect.element(page.getByText(W.intro)).toBeVisible();
-	await expect.element(page.getByText(W.viewOnlyNote)).toBeVisible();
-	expect(addButton().elements()).toHaveLength(0);
-	expect(root.querySelectorAll("button")).toHaveLength(0);
+	await expect.element(addButton()).toBeVisible();
 	expect(countLine(root)).toBe("3 open envelopes, 1 closed.");
 	expect(titles(root).slice(0, 4)).toEqual([
 		"Uncle Fester's gift",
@@ -403,21 +401,107 @@ test("a Member sees the whole list and the charges links, says only the admin ch
 	for (const name of ["Uncle Fester's gift", "Family reunion", "Science fair"]) {
 		await expect.element(page.getByRole("link", { name: `See the charges for ${name}` })).toBeVisible();
 	}
-	expect(
-		page.getByRole("button", { name: /^(Edit|Close|Reopen|Money back|Give money)/ }).elements(),
-	).toHaveLength(0);
-	// A row keeps its chips and its Details fold: only the buttons go.
+	// Edit on each custom envelope she may change: the fund, the reunion and the closed one; none on the Admin's private row.
+	expect(page.getByRole("button", { name: /^Edit / }).elements()).toHaveLength(3);
+	await expect.element(edit("Family reunion")).toBeVisible();
+	expect(rowOf(root, "Gomez made a private envelope").querySelectorAll("button")).toHaveLength(0);
+	expect(root.querySelector(".env-weekly-card")?.querySelectorAll("button")).toHaveLength(0);
+	// A row keeps its chips and its Details fold.
 	expect(rowOf(root, "Uncle Fester's gift").querySelector(".hb-row-chips")?.textContent).toContain("Fund");
 	expect(rowOf(root, "Family reunion").querySelector("details.env-fold")).not.toBeNull();
-	// A closed envelope doesn't tell a Member how to reopen it.
-	expect(rowOf(root, "Science fair").querySelector(".env-muted")).toBeNull();
 });
 
-test("the Admin sees no view-only note, only Add", async () => {
+test("the weekly card tells both people, in the same words, that only the admin closes one for the week or changes its amount", async () => {
+	const member = await open({}, (s) => s, "member");
+	await ready();
+	await expect.element(page.getByText(WEEKLY_LOCKED)).toBeVisible();
+	expect(member.root.querySelector(".env-weekly-card .env-muted")?.textContent).toBe(WEEKLY_LOCKED);
+});
+
+test("a Member has the same Add button the Admin has, and no 'only the admin' note; her Private box says what the Admin's says", async () => {
+	await open({}, (s) => s, "member");
+	await ready();
+	expect(page.getByText(/Only the admin changes them/).elements()).toHaveLength(0);
+	await openAdd();
+	await expect.element(page.getByText(W.privateHint)).toBeVisible();
+	expect(page.getByText(/admin still sees/).elements()).toHaveLength(0);
+});
+
+test("the Admin's Private box says the same, and nothing about anyone reading it", async () => {
 	await open();
 	await ready();
-	expect(page.getByText(W.viewOnlyNote).elements()).toHaveLength(0);
-	await expect.element(addButton()).toBeVisible();
+	await openAdd();
+	await expect.element(page.getByText(W.privateHint)).toBeVisible();
+	expect(page.getByText(/admin still sees/).elements()).toHaveLength(0);
+});
+
+test("a Member makes an envelope: the form saves, the status says so and the audit trail names her", async () => {
+	const { root, source } = await open({}, (s) => s, "member");
+	await ready();
+	await openAdd();
+	await fillNew();
+	await page.getByRole("button", { name: W.save }).click();
+	await expect.element(page.getByText(W.added("Spring picnic"))).toBeVisible();
+	expect(titles(root)).toContain("Spring picnic");
+	expect(source.envelopeAudit()).toHaveLength(1);
+	expect(source.envelopeAudit().at(0)).toMatch(/^morticia: create env-req-/);
+});
+
+test("a Member edits, closes and reopens the Admin's shared envelope", async () => {
+	const { root, source } = await open({}, (s) => s, "member");
+	await ready();
+	await edit("Family reunion").click();
+	await expect.element(page.getByRole("heading", { name: W.formEditHeading })).toBeVisible();
+	// The Private box is the Admin's: it is a sentence, not a checkbox.
+	await expect.element(page.getByText(W.privateLockedHint("Gomez"))).toBeVisible();
+	expect(page.getByRole("checkbox", { name: W.privateLabel }).elements()).toHaveLength(0);
+	await field(W.nameLabel).fill("Reunion, her way");
+	await page.getByRole("button", { name: W.save }).click();
+	await expect.element(page.getByText(W.saved("Reunion, her way"))).toBeVisible();
+	await edit("Reunion, her way").click();
+	await page.getByRole("button", { name: W.closeLabel("Reunion, her way") }).click();
+	await page.getByRole("button", { name: W.yesClose }).click();
+	await expect.element(page.getByText(W.closed("Reunion, her way"))).toBeVisible();
+	expect(statusBox(root).textContent).toContain(W.closedBody);
+	await edit("Reunion, her way").click();
+	await page.getByRole("button", { name: W.reopenLabel("Reunion, her way") }).click();
+	await expect.element(page.getByText(W.reopened("Reunion, her way"))).toBeVisible();
+	expect(source.envelopeAudit()).toEqual([
+		"morticia: update reunion",
+		"morticia: close reunion",
+		"morticia: reopen reunion",
+	]);
+});
+
+test("a Member's press the server turns down (a weekly envelope) shows the reason in the status box, and the page stays as it was", async () => {
+	const { root } = await open(
+		{},
+		(source) => ({
+			...source,
+			closeEnvelope: (id, body) => source.closeEnvelope(id === "reunion" ? "groceries" : id, body),
+		}),
+		"member",
+	);
+	await ready();
+	await edit("Family reunion").click();
+	await page.getByRole("button", { name: W.closeLabel("Family reunion") }).click();
+	await page.getByRole("button", { name: W.yesClose }).click();
+	await expect.element(page.getByText(W.blockedTitle)).toBeVisible();
+	expect(statusBox(root).textContent).toContain(WEEKLY_LOCKED);
+	expect(rowOf(root, "Family reunion")).toBeDefined();
+});
+
+test("the Member sees another person's private envelope with its numbers and no name, why it has no Edit, and no way to change it", async () => {
+	const { root } = await open({}, (s) => s, "member");
+	await ready();
+	const hidden = rowOf(root, "Gomez made a private envelope");
+	expect(hidden.textContent).not.toContain("train");
+	expect(hidden.querySelectorAll("button")).toHaveLength(0);
+	expect(hidden.querySelector(".hb-row-facts")?.textContent).toContain("left");
+	expect(hidden.querySelector(".env-muted")?.textContent).toBe("Only Gomez can change a private envelope.");
+	expect(hidden.querySelector("a")).toBeNull();
+	expect(hidden.querySelector("details")).toBeNull();
+	expect(linksOutsideCharges(root)).toHaveLength(0);
 });
 
 test("a Member's page needs no sideways scrolling at 320px", async () => {
@@ -425,19 +509,33 @@ test("a Member's page needs no sideways scrolling at 320px", async () => {
 	await page.viewport(320, 700);
 	await ready();
 	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+	await openAdd();
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
 });
 
-test("a Member with no envelopes yet is told the admin adds them, and has no Add", async () => {
+test("a Member's controls are 44px tall on a phone: Add, each Edit and each charges link", async () => {
+	await open({}, (s) => s, "member");
+	await ready();
+	const heights = [
+		addButton().element(),
+		...page.getByRole("button", { name: /^Edit / }).elements(),
+		...page.getByRole("link", { name: /^See the charges/ }).elements(),
+	].map((el) => el.getBoundingClientRect().height);
+	expect(heights.length).toBeGreaterThan(5);
+	for (const h of heights) expect(h).toBeGreaterThanOrEqual(44);
+});
+
+test("a Member with no envelopes yet has the same empty state and Add the Admin has; the weekly envelopes show", async () => {
 	const { root } = await open({ envelopes: "empty" }, (s) => s, "member");
 	await ready();
 	await expect.element(page.getByRole("heading", { level: 3, name: W.emptyTitle })).toBeVisible();
-	await expect.element(page.getByText(W.emptyBodyMember)).toBeVisible();
-	expect(page.getByText(W.emptyBody).elements()).toHaveLength(0);
-	expect(addButton().elements()).toHaveLength(0);
+	await expect.element(page.getByText(W.emptyBody)).toBeVisible();
+	await expect.element(addButton()).toBeVisible();
 	expect(root.querySelectorAll(".env-weekly-card li")).toHaveLength(3);
+	await openAdd();
 });
 
-test("a Member's own private envelope stays on the list by name, with its numbers, to look at", async () => {
+test("a Member's own private envelope is on the list by name with her Edit, and her form has the Private box, checked", async () => {
 	const { root } = await open(
 		{},
 		(source) => ({
@@ -458,8 +556,17 @@ test("a Member's own private envelope stays on the list by name, with its number
 	const own = rowOf(root, "Family reunion");
 	expect(own.querySelector(".hb-row-chips")?.textContent).toContain("Private");
 	expect(own.querySelector(".hb-row-facts")?.textContent).toContain("left");
-	expect(own.querySelectorAll("button")).toHaveLength(0);
 	await expect.element(page.getByRole("link", { name: "See the charges for Family reunion" })).toBeVisible();
+	await expect.element(edit("Family reunion")).toBeVisible();
+	await edit("Family reunion").click();
+	await expect.element(page.getByRole("checkbox", { name: W.privateLabel })).toBeChecked();
+	await expect.element(page.getByText(W.privateHint)).toBeVisible();
+});
+
+test("an error reading the page is the same for a Member, with Try again", async () => {
+	await open({ scenario: "error" }, (s) => s, "member");
+	await expect.element(page.getByText(W.loadErrorTitle)).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 
 /** Every link on the page except a row's own "See the charges" link (the page's only links). */
@@ -750,7 +857,7 @@ test("a total under what is spent is a heads-up that doesn't block saving", asyn
 	await expect.element(page.getByText("Saved Family reunion.")).toBeVisible();
 });
 
-test("the Admin edits a private envelope a Member made: it is on the list by name with its Edit, and the Private box is hers", async () => {
+test("the Admin sees a private envelope a Member made as an opaque row: her name as its maker, its numbers, no name, no link and no button", async () => {
 	const { root } = await open({}, (source) => ({
 		...source,
 		envelopesEditorSnapshot: async () => {
@@ -758,20 +865,39 @@ test("the Admin edits a private envelope a Member made: it is on the list by nam
 			return {
 				...snapshot,
 				envelopes: snapshot.envelopes.map((e) =>
-					e.id === "reunion" ? { ...e, private: true, mine: false, madeBy: "Morticia" } : e,
+					e.id === "reunion"
+						? {
+								...e,
+								id: "private-2",
+								hidden: true,
+								name: null,
+								tag: null,
+								kind: null,
+								start: null,
+								end: null,
+								fund: null,
+								private: true,
+								mine: false,
+								madeBy: "Morticia",
+							}
+						: e,
 				),
 			};
 		},
 	}));
 	await ready();
-	const row = rowOf(root, "Family reunion");
-	expect(row.querySelector(".hb-row-chips")?.textContent).toContain("Private");
-	expect(row.querySelector(".env-muted")).toBeNull();
-	await edit("Family reunion").click();
-	await expect.element(page.getByRole("textbox", { name: W.nameLabel })).toHaveValue("Family reunion");
-	await expect.element(page.getByText(W.privateLockedHint("Morticia"))).toBeVisible();
-	expect(page.getByRole("checkbox", { name: W.privateLabel }).elements()).toHaveLength(0);
-	await expect.element(more("Close", "Family reunion")).toBeVisible();
+	const hidden = rowOf(root, "Morticia made a private envelope");
+	expect(root.textContent).not.toContain("Family reunion");
+	expect(hidden.querySelectorAll("button")).toHaveLength(0);
+	expect(hidden.querySelector("a")).toBeNull();
+	expect(hidden.querySelector("details")).toBeNull();
+	expect(hidden.querySelector(".hb-row-facts")?.textContent).toContain("left");
+	expect(hidden.querySelector(".env-muted")?.textContent).toBe(
+		"Only Morticia can change a private envelope.",
+	);
+	expect(page.getByRole("button", { name: /Family reunion/ }).elements()).toHaveLength(0);
+	// His own private envelope is still named to him, with its Edit.
+	await expect.element(edit("Gomez's train set")).toBeVisible();
 });
 
 test("only the maker can change Private: an envelope the Member made says who can instead of a checkbox", async () => {
@@ -1017,10 +1143,17 @@ test("Correct what's left: the button is named from its visible words, the form 
 	]);
 });
 
-test("a member sees no Correct what's left, even on a fund", async () => {
+test("a member sees no money buttons on a fund (money back from savings, give money back, Correct what's left), only Edit and Close", async () => {
 	await open({}, (s) => s, "member");
 	await ready();
-	expect(page.getByRole("button", { name: W.correct }).elements()).toHaveLength(0);
+	await edit("Uncle Fester's gift").click();
+	await expect.element(more("Close", "Uncle Fester's gift")).toBeVisible();
+	for (const name of [W.correct, W.addMoney, W.giveBack]) {
+		expect(page.getByRole("button", { name }).elements(), name).toHaveLength(0);
+	}
+	expect(
+		page.getByRole("button", { name: /^(Money back from savings|Give money back)/ }).elements(),
+	).toHaveLength(0);
 });
 
 test("the status box is in the page before it has any words, so what it says is announced", async () => {

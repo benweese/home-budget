@@ -13,9 +13,12 @@ describe("the suggested questions", () => {
 		expect(chips.length).toBe(BOB_CHIPS.length);
 	});
 
-	it("are the shorter list for the member", async () => {
+	it("are the same list for the member: she has every question", async () => {
 		const chips = await createMockDataSource({ as: "member" }).bobChips();
-		expect(chips.map((chip) => chip.id)).toEqual(["next-payday", "left-this-week"]);
+		expect(chips).toEqual(bobChipsFor("member").map((chip) => ({ id: chip.id, text: chip.label })));
+		expect(chips.map((chip) => chip.id)).toEqual(
+			(await createMockDataSource({ as: "admin" }).bobChips()).map((chip) => chip.id),
+		);
 	});
 });
 
@@ -43,9 +46,24 @@ describe("asking a suggested question", () => {
 		expect(await source.askBob("  when IS the   next payday? ")).toEqual(exact);
 	});
 
-	it("does not answer a member an admin-only chip: it's a typed question to the demo", async () => {
-		const answer = await createMockDataSource({ as: "member" }).askBob("How much is in checking today?");
-		expect(answer).toEqual({ kind: "refused", text: DEMO_FREE_TEXT_WORDS });
+	it("answers the member every chip too, from her own snapshots (what the admin used to have alone)", async () => {
+		const source = createMockDataSource({ as: "member" });
+		for (const chip of await source.bobChips()) {
+			const answer = await source.askBob(chip.text);
+			expect(answer.kind, chip.id).toBe("answer");
+		}
+		const checking = await source.askBob("How much is in checking today?");
+		expect(checking.text.split("\n")[0]).toBe("Checking today is $5,447.50.");
+		const bills = await source.askBob("What bills are coming up?");
+		expect(bills.text).toContain("Gomez's dividends, $3,100.00");
+	});
+
+	it("shows the member another person's private envelope as Private, with its amounts", async () => {
+		const text = (await createMockDataSource({ as: "member" }).askBob("What is left in each envelope?")).text;
+		expect(text).not.toMatch(/train/i);
+		expect(text).toMatch(/^Private.*\$/m);
+		const admin = (await createMockDataSource({ as: "admin" }).askBob("What is left in each envelope?")).text;
+		expect(admin).toMatch(/train/i);
 	});
 });
 
@@ -55,6 +73,44 @@ describe("a question typed in your own words", () => {
 		expect(answer).toEqual({ kind: "refused", text: DEMO_FREE_TEXT_WORDS });
 		expect(DEMO_FREE_TEXT_WORDS).toMatch(/real app/);
 		expect(DEMO_FREE_TEXT_WORDS).toMatch(/suggested questions/);
+	});
+});
+
+describe("a plain Can I spend question typed in the demo (no model, with the household's sales tax)", () => {
+	it("is answered from the spend check with the tax added, for either person", async () => {
+		for (const as of ["member", "admin"] as const) {
+			const answer = await createMockDataSource({ as }).askBob("Can I spend $12.50?");
+			expect(answer.kind).toBe("answer");
+			expect(answer.text).toContain("$12.50 purchase plus $0.91 sales tax (7.25%), $13.41 in all");
+		}
+	});
+
+	it("works the tax at the place the question names, and names it when it is not the household's default", async () => {
+		const omaha = await createMockDataSource({ as: "member" }).askBob("Can I spend $12.50 in Omaha?");
+		expect(omaha.text).toContain("$12.50 purchase plus $0.88 sales tax (7%) in Omaha, NE, $13.38 in all");
+		// A household whose default place is Omaha does not need it said.
+		const home = await createMockDataSource({ as: "member", place: "omaha-ne" }).askBob(
+			"Can I spend $12.50 in Omaha?",
+		);
+		expect(home.text).toContain("$12.50 purchase plus $0.88 sales tax (7%), $13.38 in all");
+	});
+
+	it("takes 'no tax' as the person typing it says it, and a household with no tax adds none", async () => {
+		const exempt = await createMockDataSource({ as: "member" }).askBob(
+			"Can I spend $12.50 on groceries, no tax?",
+		);
+		expect(exempt.text).toContain("$12.50 purchase with no sales tax");
+		const none = await createMockDataSource({ as: "member", tax: "off" }).askBob("Can I spend $12.50?");
+		expect(none.text).not.toMatch(/sales tax/);
+		expect(none.text).toContain("$12.50 purchase");
+	});
+
+	it("leaves a question that is not plainly a spend check to the refusal", async () => {
+		const answer = await createMockDataSource({ as: "member" }).askBob(
+			"Can I spend my savings on a vacation?",
+		);
+		expect(answer).toEqual({ kind: "refused", text: DEMO_FREE_TEXT_WORDS });
+		expect(DEMO_FREE_TEXT_WORDS).toMatch(/Can I spend/);
 	});
 });
 

@@ -8,6 +8,11 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	addDays,
+	DEFAULT_TAX_PLACE_ID,
+	partnerAdd,
+	priceWithTax,
+	salesTaxCents,
+	TAX_PLACES,
 	aliasCleanupInput,
 	aliasCleanupMessages,
 	aliasCleanupPlan,
@@ -605,6 +610,50 @@ describe("Spend check", () => {
 				"shopping",
 				"eatingout",
 			]);
+		},
+	);
+
+	rule(
+		"MR-182",
+		"$40.00 at 7.25% is $2.90 tax; half a cent rounds up; the envelope and Add it use the total",
+		() => {
+			expect(settings.salesTaxPlace).toBe(DEFAULT_TAX_PLACE_ID);
+			expect([4_000, 1_250, 1_000, 1, 12_000].map((c) => salesTaxCents(c, 725))).toEqual([
+				290, 91, 73, 0, 870,
+			]);
+			expect(priceWithTax(4_000, 725, false)).toEqual({
+				kind: "taxed",
+				priceCents: 4_000,
+				taxCents: 290,
+				totalCents: 4_290,
+				rateBp: 725,
+			});
+			// The same $40.00 at each place of the tax places table, and where groceries are taxed.
+			expect(TAX_PLACES.map((p) => [p.id, salesTaxCents(4_000, p.rateBp), p.groceriesTaxed])).toEqual([
+				["lincoln-ne", 290, false],
+				["omaha-ne", 280, false],
+				["sioux-falls-sd", 248, true],
+				["council-bluffs-ia", 280, false],
+			]);
+			const morticia = partnerSnapshot("morticia");
+			const request = { amountCents: 12_000, note: "feast", date: "2026-12-03", envelopeId: "groceries" };
+			// $120.00 + $8.70 = $128.70 against $127.60 left: $1.10 over, so a pull of $1.10 is offered.
+			const taxed = partnerCheck(morticia, request, demoNow);
+			if (!taxed.ok) throw new Error(taxed.problems.join(" "));
+			expect(taxed.price).toMatchObject({ taxCents: 870, totalCents: 12_870 });
+			expect(taxed.answer).toBe("pull");
+			expect(taxed.envelope).toMatchObject({ status: "over", shortfallCents: 110 });
+			// No sales tax on this: $120.00, Groceries has $7.60 left after it.
+			const exempt = partnerCheck(morticia, { ...request, noTax: true }, demoNow);
+			if (!exempt.ok) throw new Error(exempt.problems.join(" "));
+			expect(exempt.answer).toBe("yes");
+			expect(exempt.envelope).toMatchObject({ status: "ok", afterCents: 760 });
+			// Add it writes the total, with the note as typed.
+			const added = partnerAdd(morticia, { ...request, envelopeId: "shopping" }, demoNow);
+			if (added.kind !== "write") throw new Error(added.kind);
+			expect(added.plan.entry).toMatchObject({ amountCents: -12_870, note: "feast" });
+			// A rate of 0 adds nothing.
+			expect(priceWithTax(4_000, 0, false)).toMatchObject({ kind: "none", totalCents: 4_000 });
 		},
 	);
 
@@ -3351,19 +3400,21 @@ describe("the Envelopes page (MR-130 to MR-133)", () => {
 			"Left: $271.00 left",
 		]);
 		expect(JSON.stringify(envelopesSnapshot("morticia"))).not.toMatch(/train/i);
-		// The member's whole page is view only: no row has a button, and the page says so.
-		expect(morticia.canChange).toBe(false);
-		expect(
-			[...morticia.open, ...morticia.closed, ...morticia.weekly].some(
-				(r) => r.canEdit || r.canClose || r.canReopen || r.canDeposit,
-			),
-		).toBe(false);
+		// The member changes custom envelopes like the admin: Family reunion has Edit and Close, a weekly envelope and the
+		// admin's private one have none, and the weekly card says only the admin closes one for the week or changes its amount.
+		expect(morticia.open.find((r) => r.id === "reunion")).toMatchObject({ canEdit: true, canClose: true });
+		expect(morticia.weekly.some((r) => r.canEdit || r.canClose || r.canReopen)).toBe(false);
+		expect(morticia.open.filter((r) => r.hidden).every((r) => !r.canEdit && !r.canClose)).toBe(true);
+		expect(morticia.weeklyNote).toBe(
+			"The weekly envelopes can't be renamed or closed for good. Only the admin can close one for the week or change its amount.",
+		);
 		// Its maker reads it by name and may change it.
 		const gomez = envelopesPage(envelopesSnapshot("gomez"), "admin").open.find(
 			(r) => r.title === "Gomez's train set",
 		);
 		expect(gomez).toMatchObject({ canEdit: true, canClose: true, chips: ["Private"] });
-		// The Admin changes every envelope: one Morticia made as private is read in full and has every button.
+		// Nobody but the maker reads a private envelope by name: one Morticia made is an opaque row for the Admin, like the Admin's
+		// is for her, with its numbers and no button.
 		const surprise = {
 			...reunionFacts(),
 			id: "surprise",
@@ -3373,17 +3424,23 @@ describe("the Envelopes page (MR-130 to MR-133)", () => {
 			createdBy: "morticia",
 		};
 		const withHers = [...envelopeFacts("list"), surprise];
-		const adminView = envelopesPage(envelopesSnapshotFromFacts("gomez", withHers, demoToday), "admin");
-		expect(adminView.open.find((r) => r.id === "surprise")).toMatchObject({
-			title: "Fester surprise",
-			hidden: false,
+		const adminSnapshot = envelopesSnapshotFromFacts("gomez", withHers, demoToday);
+		expect(JSON.stringify(adminSnapshot)).not.toMatch(/surprise/i);
+		const adminView = envelopesPage(adminSnapshot, "admin");
+		expect(
+			adminView.open.find((r) => r.hidden && r.title === "Morticia made a private envelope"),
+		).toMatchObject({
 			chips: ["Private"],
-			canEdit: true,
-			canClose: true,
-			reason: "",
+			canEdit: false,
+			canClose: false,
+			canReopen: false,
+			canDeposit: false,
+			canReturn: false,
+			canCorrect: false,
+			reason: "Only Morticia can change a private envelope.",
 		});
-		expect(adminView.open.some((r) => r.hidden)).toBe(false);
-		// Hers stays hers for the others: the Admin's own is hidden from her, and she reads hers by name.
+		expect(adminView.open.some((r) => r.id === "surprise")).toBe(false);
+		// She reads hers by name, and the Admin's own is hidden from her.
 		const herView = envelopesSnapshotFromFacts("morticia", withHers, demoToday);
 		expect(herView.envelopes.find((e) => e.id === "surprise")).toMatchObject({ hidden: false, mine: true });
 		expect(JSON.stringify(herView)).not.toMatch(/train/i);

@@ -84,6 +84,32 @@
 	margin: 0;
 	min-width: 0;
 }
+/* Price, sales tax and total: three short rows, each its name and its figure. A row wraps (name above figure) when the
+   width runs out, as it does at very large text, so nothing is clipped or scrolled sideways. */
+.spend-price {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+	margin: 0;
+}
+.spend-price > div {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0 var(--hb-space-3);
+	min-width: 0;
+}
+.spend-price dt,
+.spend-price dd {
+	margin: 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.spend-price-total {
+	border-top: 1px solid var(--hb-color-border);
+	padding-top: var(--hb-space-1);
+	font-weight: 700;
+}
 .spend-add {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);

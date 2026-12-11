@@ -3,9 +3,11 @@
 Budget Bob can answer in your private Discord server. Type a slash command and Bob answers in the channel. Today there are
 these commands (see [What you can ask](#what-you-can-ask) for an example of each reply):
 
-- `/bob question: …` asks Bob anything about the household budget, in plain words.
+- `/bob question: …` asks Bob anything about the household budget, in plain words. **Bob answers every question the app's Ask Bob page does,
+  for everyone** (balances, funds, the coming bills, why the tightest day is low, envelopes, payday and the spend check), always on
+  the Member's view below.
 - `/balance` says what checking has today, when the bank last updated, and the next payday.
-- `/spend amount: … [envelope: …]` answers "can we spend this?" the way the Can I spend this? page does.
+- `/spend amount: … [envelope: …] [tax: …] [place: …]` answers "can we spend this?" the way the Can I spend this? page does, with the sales tax of the household's default place (or the place you pick) added unless you pick "No sales tax on this".
 - `/envelopes` shows what is left in each open envelope this week.
 - `/funds` shows what is in each fund and what savings owes checking.
 - `/help` lists what the bot can do (only commands that really exist).
@@ -23,6 +25,16 @@ Every number command answers at once (no "thinking…"), in the channel, from th
 **Member** (the partner's view): **a private envelope shows its amounts but never its name** (it is only "Private", the way the
 app shows the other person; the household's final rule, 2026-12-09), and nothing admin-only is shown. Discord has no logins, so the bot treats everyone as nobody in particular: **any
 private envelope can't be picked in Discord (the viewer is nobody)**, not even your own. The examples below are the made-up Addams household on a Thursday morning.
+
+**Who sees what.** Discord and the app say the same numbers: a question asked here is answered from the same Member's snapshots the app gives
+the partner, so the two never disagree (`apps/worker/test/bob/everyone.test.ts` checks `/balance`, `/envelopes` and `/funds` against Bob).
+
+| Thing                                                                                 | In the app (admin) | In the app (Member) | In Discord (`/bob`, `/balance`, `/envelopes`, `/funds`, `/spend`, the morning brief) |
+| ------------------------------------------------------------------------------------- | ------------------ | ------------------- | ------------------------------------------------------------------------------------ |
+| Balances, funds, bills, the tightest day and why, paydays, envelopes                  | yes                | yes                 | yes                                                                                  |
+| Another person's private envelope or Private transaction                              | amount only        | amount only         | amount only (it is "Private", never named, and has no dates)                         |
+| Your own private envelope, by name                                                    | yes                | yes                 | no (the viewer is nobody in particular)                                              |
+| Bank-pull state, reconcile, Settings (but the cushion), aliases, cards, trust account | admin pages only   | no                  | no (never in a reply, a brief or a Bob answer)                                       |
 
 **`/balance`**
 
@@ -52,6 +64,18 @@ Can we spend $5,000.00?
 **No.** Not right now. It would leave the account too low while the mortgage money is locked. Next payday is Fri, Dec 4.
 This only checks. Nothing was added.
 ```
+
+**Sales tax (MR-182).** The sales tax of the household's default place is added to the amount before it is checked, so the reply has a line
+under the question with the three numbers (`$12.50 plus $0.91 sales tax (7.25%) is $13.41.`) and the answer is about the total. The
+optional `tax` choice is **Add sales tax (the usual)** or **No sales tax on this**; left out it is the usual, and the reply then says
+`No sales tax on this, so it stays $12.50.` The optional `place` choice lists the places of core's table (at most 25 choices; there are
+four), so `/spend amount:12.50 place:Omaha, NE` works the tax at that place and says `(7% in Omaha, NE)`; the place is named only when it
+is not the household's default. A household set to "No sales tax added" has no tax line at all. The `tax` and `place` choices are new with
+this change, so **run `npm run discord:register -w @home-budget/worker` again** (step 6 of [Set it up](#6-add-the-commands-to-your-server)) or
+Discord won't offer them; until then `/spend` works as before, with the default place's tax added.
+
+A plain typed question to `/bob` ("can I spend $12.50 on groceries in Omaha, no tax?") is answered the same way, from the app's own spend check
+with no model and no cost (see [bob.md](bob.md#a-plain-can-i-spend-question-with-no-model)).
 
 The answer (Yes, No, Ask Gomez (the admin), Unknown, or Over the envelope) and its reason are the Can I spend this? page's own words
 for today, never worked out again here. The amount is dollars with at most two decimals (`12`, `12.5`, `12.50`, `1,000.50`);

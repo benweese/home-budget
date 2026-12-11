@@ -7,10 +7,12 @@ import {
 	type BobAsker,
 	type BobMessage,
 } from "@home-budget/core";
+import { sql } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import {
 	askBob,
 	BOB_ASKER_RESTING_WORDS,
+	BOB_DIRECT_LIMIT_WORDS,
 	BOB_NO_MODEL_WORDS,
 	bobRestingWords,
 	cleanAskerName,
@@ -24,7 +26,7 @@ import {
 	QUESTION_RESERVE_NEURONS,
 	WORST_CASE_CALL_NEURONS,
 } from "../../src/bob/neurons.ts";
-import { nextUtcMidnight } from "../../src/bob/usage.ts";
+import { DIRECT_ASKS_PER_DAY, nextUtcMidnight, usageOn } from "../../src/bob/usage.ts";
 import { createDb } from "../../src/db/index.ts";
 import { seedApi } from "../api/helpers.ts";
 import { bindings, bookAsks, everythingSeen, firstFactOf, netOn, rows, scripted, steady } from "./support.ts";
@@ -50,6 +52,7 @@ const q = (asker: BobAsker, question: string, offset: number, deps = {}) =>
 const kind = (answer: BobAnswer): string => answer.kind;
 /** When Bob wakes up after asking on `offset`: midnight in New York the next day, in UTC. */
 const wakes = (offset: number): string => new Date(Date.UTC(2026, 11, 4 + offset, 5)).toISOString();
+const everythingText = (answer: BobAnswer): string => JSON.stringify(answer);
 const never = () => scripted(new Error("must not be called"));
 /** What the cap's resting words say for a question asked at `now` in New York (the cap resets at 00:00 UTC, so 7:00 PM in winter). */
 const capWords = (now: Date, zone = "America/New_York"): string =>
@@ -103,12 +106,19 @@ describe("a suggested question (a chip)", () => {
 		expect(unbound.kind).toBe("answer");
 	});
 
-	test("an admin's chip typed by a Member is not a chip for them: the model is asked and the role holds", async () => {
-		const model = scripted(pick("balances"));
-		const answer = await q(morticia, "How much is in checking today?", 3, { model });
-		expect(answer.kind).toBe("refused");
-		expect(model.seen).toHaveLength(1);
-		expect(everythingSeen(model)).not.toContain("balances:");
+	test("every chip is a chip for a Member too: the former admin chips are answered from facts with no model", async () => {
+		const model = scripted(new Error("a chip must not call the model"));
+		for (const label of [
+			"How much is in checking today?",
+			"Why is the tightest day so low?",
+			"How are the funds doing?",
+			"What bills are coming up?",
+		]) {
+			const answer = await q(morticia, label, 3, { model });
+			expect(answer.kind, label).toBe("answer");
+		}
+		expect(model.seen).toHaveLength(0);
+		expect((await rows()).filter((r) => r.asked_on === dayOf(3))).toEqual([]);
 	});
 });
 
@@ -300,13 +310,17 @@ describe("before the model", () => {
 	});
 
 	test("never throws: a database that fails is 'unavailable'", async () => {
-		const broken = bindings({
-			DB: {
-				prepare: () => {
-					throw new Error("down");
-				},
-			} as never,
+		const down = new Proxy(env.DB, {
+			get: (target, key): unknown => {
+				if (key === "prepare") {
+					return () => {
+						throw new Error("down");
+					};
+				}
+				return Reflect.get(target, key);
+			},
 		});
+		const broken = bindings({ DB: down });
 		const answer = await askBob(
 			broken,
 			{ asker: morticia, question: "How are my envelopes looking?", channel: "app" },
@@ -567,28 +581,183 @@ describe("the per-asker limit", () => {
 	});
 });
 
-describe("who is asking", () => {
-	test("an id with no person row is a Member: an admin-only tool is refused even if the caller says admin", async () => {
-		const claimsAdmin: BobAsker = { id: "discord-household", name: "Household", role: "admin" };
-		const model = scripted(pick("balances"));
-		const answer = await q(claimsAdmin, "What is the checking balance right now?", 23, { model });
-		expect(answer.kind).toBe("refused");
-		// The model was told only a Member's tools.
-		expect(everythingSeen(model)).not.toContain("explain_low_point");
-		// And an admin's chip is no chip for them.
-		const chip = await q(claimsAdmin, "How much is in checking today?", 23, {
-			model: scripted(pick("balances")),
+describe("a plain Can I spend question (answered with no model)", () => {
+	const factsOf = (answer: BobAnswer): string => (answer.kind === "answer" ? answer.text : "");
+	const directRows = async (offset: number) =>
+		(await rows()).filter((r) => r.asked_on === dayOf(offset) && r.person_id?.startsWith("direct:"));
+
+	test("is answered from the spend check with the household's sales tax, and the model is never asked", async () => {
+		const model = never();
+		const answer = await q(morticia, "Can I spend $50?", 70, { model });
+		expect(answer.kind).toBe("answer");
+		expect(factsOf(answer)).toContain("$50.00 purchase plus $3.63 sales tax (7.25%), $53.63 in all");
+		expect(model.seen).toHaveLength(0);
+	});
+
+	test("reads the place out of the words, and names it only when it is not the household's usual one", async () => {
+		const omaha = await q(morticia, "Can I spend $50 in Omaha?", 74, { model: never() });
+		expect(factsOf(omaha)).toContain("$50.00 purchase plus $3.50 sales tax (7%) in Omaha, NE, $53.50 in all");
+		const usual = await q(morticia, "Can I spend $50 in Lincoln?", 75, { model: never() });
+		expect(factsOf(usual)).toContain("$50.00 purchase plus $3.63 sales tax (7.25%), $53.63 in all");
+	});
+
+	test("costs no neurons: one counted line with 0 neurons and 0 calls under a key of its own, and no typed-question place", async () => {
+		await q(morticia, "Can I spend $12.50 tomorrow?", 71, { model: never() });
+		expect((await rows()).filter((r) => r.asked_on === dayOf(71))).toMatchObject([
+			{ person_id: "direct:morticia", kind: "ask", neurons: 0, model_calls: 0, channel: "app" },
+		]);
+		const usage = await usageOn(createDb(env.DB), { day: dayOf(71), now: on(71), personKey: "morticia" });
+		expect(usage).toEqual({ neurons: 0, asks: 0 });
+	});
+
+	test("is answered with no model bound at all, and with the day's neuron cap used up (Bob resting)", async () => {
+		const unbound = await q(morticia, "Can I spend $20?", 72);
+		expect(unbound.kind).toBe("answer");
+		await bookAsks("gomez", dayOf(73), 1, 9_999);
+		const resting = await askBob(
+			bindings({ BOB_DAILY_NEURON_CAP: "100" }),
+			{ asker: morticia, question: "Can I spend $20?", channel: "app" },
+			on(73),
+		);
+		expect(resting.kind).toBe("answer");
+		// A typed question that needs the model is what rests.
+		const typed = await askBob(
+			bindings({ BOB_DAILY_NEURON_CAP: "100" }),
+			{ asker: morticia, question: "How are my envelopes looking?", channel: "app" },
+			on(73),
+			{ model: never() },
+		);
+		expect(typed.kind).toBe("resting");
+	});
+
+	test("does not use up the asker's typed-question places, however many they ask", async () => {
+		await bookAsks("morticia", dayOf(74), PER_ASKER_DAILY_LIMIT, 1);
+		const answer = await q(morticia, "Can I spend $9?", 74, { model: never() });
+		expect(answer.kind).toBe("answer");
+		const typed = await q(morticia, "How are my envelopes looking?", 74, { model: never() });
+		expect(typed).toMatchObject({ kind: "resting", text: BOB_ASKER_RESTING_WORDS });
+		const usage = await usageOn(createDb(env.DB), { day: dayOf(74), now: on(74), personKey: "morticia" });
+		expect(usage.asks).toBe(PER_ASKER_DAILY_LIMIT);
+	});
+
+	test("takes 'no tax' as typed: the facts say there is none, and the tax word is no longer refused", async () => {
+		const exempt = await q(morticia, "Can I spend $40 on groceries, no tax?", 75, { model: never() });
+		expect(factsOf(exempt)).toContain("$40.00 purchase with no sales tax");
+		const sentence = await q(morticia, "Can I spend $40 on groceries, it's tax free", 75, { model: never() });
+		expect(factsOf(sentence)).toContain("with no sales tax");
+		// Any other talk about tax is still the tax refusal, with no model and no line.
+		const refused = await q(morticia, "Can I deduct $40 on my taxes?", 75, { model: never() });
+		expect(refused.kind).toBe("refused");
+	});
+
+	test("a question that is only nearly a spend check goes on to the model as before", async () => {
+		const model = scripted(pick("envelopes"), firstFactOf);
+		const answer = await q(morticia, "Can I spend $50 and also tell me about envelopes?", 76, { model });
+		expect(model.seen.length).toBeGreaterThan(0);
+		expect(kind(answer)).not.toBe("unavailable");
+		expect(await directRows(76)).toEqual([]);
+	});
+
+	test("the Discord household and any unknown id are the one guest, counted under one key", async () => {
+		await askBob(bindings(), { asker: household, question: "Can I spend $9?", channel: "discord" }, on(77));
+		await askBob(
+			bindings(),
+			{
+				asker: { id: "someone-else", name: "X", role: "admin" },
+				question: "Can I spend $9?",
+				channel: "discord",
+			},
+			on(77),
+		);
+		expect((await directRows(77)).map((r) => [r.person_id, r.channel])).toEqual([
+			["direct:guest", "discord"],
+			["direct:guest", "discord"],
+		]);
+	});
+
+	test("only another person's private envelope is hidden: its name is never in a Member's answer, its amount is still counted", async () => {
+		const admin = await q(gomez, "Can I spend $20 on Gomez's train set?", 78, { model: never() });
+		const member = await q(morticia, "Can I spend $20 on Gomez's train set?", 78, { model: never() });
+		expect(factsOf(admin)).toContain("train set");
+		expect(factsOf(member)).not.toContain("train set");
+		expect(everythingText(member)).not.toContain("Gomez's train");
+	});
+
+	test("an abuse limit: past the daily number the asker rests until midnight, others and the suggested questions don't", async () => {
+		const db = createDb(env.DB);
+		const day = dayOf(79);
+		for (let i = 0; i < DIRECT_ASKS_PER_DAY; i++) {
+			await db.run(
+				sql`INSERT INTO bob_asks (id, asked_on, asked_at, person_id, channel, kind, neurons, model_calls) VALUES (${crypto.randomUUID()}, ${day}, ${on(79).toISOString()}, 'direct:morticia', 'app', 'ask', 0, 0)`,
+			);
+		}
+		const stopped = await q(morticia, "Can I spend $9?", 79, { model: never() });
+		expect(stopped).toEqual({ kind: "resting", text: BOB_DIRECT_LIMIT_WORDS, resetsAt: wakes(79) });
+		expect((await directRows(79)).length).toBe(DIRECT_ASKS_PER_DAY);
+		expect((await q(gomez, "Can I spend $9?", 79, { model: never() })).kind).toBe("answer");
+		expect((await q(morticia, "When is the next payday?", 79, { model: never() })).kind).toBe("answer");
+		// The next household day starts over.
+		expect((await q(morticia, "Can I spend $9?", 80, { model: never() })).kind).toBe("answer");
+	});
+
+	test("one below the limit still answers, and that answer is the last one of the day", async () => {
+		const db = createDb(env.DB);
+		const day = dayOf(82);
+		for (let i = 0; i < DIRECT_ASKS_PER_DAY - 1; i++) {
+			await db.run(
+				sql`INSERT INTO bob_asks (id, asked_on, asked_at, person_id, channel, kind, neurons, model_calls) VALUES (${crypto.randomUUID()}, ${day}, ${on(82).toISOString()}, 'direct:morticia', 'app', 'ask', 0, 0)`,
+			);
+		}
+		expect((await q(morticia, "Can I spend $9?", 82, { model: never() })).kind).toBe("answer");
+		expect((await q(morticia, "Can I spend $9?", 82, { model: never() })).kind).toBe("resting");
+	});
+
+	test("never throws: the household's data failing is 'unavailable', not an error", async () => {
+		const down = new Proxy(env.DB, {
+			get: (target, key): unknown => {
+				if (key === "prepare") {
+					return () => {
+						throw new Error("down");
+					};
+				}
+				return Reflect.get(target, key);
+			},
 		});
-		expect(chip.kind).toBe("refused");
+		const broken = bindings({ DB: down });
+		const answer = await askBob(
+			broken,
+			{ asker: morticia, question: "Can I spend $9?", channel: "app" },
+			on(81),
+		);
+		expect(answer).toEqual({ kind: "unavailable", text: BOB_NO_NUMBERS_WORDS });
+	});
+});
+
+describe("who is asking", () => {
+	test("an id with no person row is a Member, whatever role the caller says: every tool answers, as the Member's own view", async () => {
+		const claimsAdmin: BobAsker = { id: "discord-household", name: "Household", role: "admin" };
+		const model = pickAndExplain("balances");
+		const answer = await q(claimsAdmin, "What is the checking balance right now?", 23, { model });
+		expect(answer.kind).toBe("answer");
+		// The asker was read as the guest: booked under the guest key, never under the id or role they sent.
+		expect((await rows()).filter((r) => r.asked_on === dayOf(23)).map((r) => r.person_id)).toEqual([
+			GUEST_ID,
+			GUEST_ID,
+		]);
+		// And the chip (what the admin used to have alone) is a chip for them.
+		const chip = await q(claimsAdmin, "How much is in checking today?", 23);
+		expect(chip.kind).toBe("answer");
 	});
 
-	test("a Member cannot become an admin by claiming the role", async () => {
+	test("a Member who claims to be the admin is still a Member: she gets her own view, never the admin's private envelope by name", async () => {
 		const liar: BobAsker = { id: "morticia", name: "Morticia", role: "admin" };
-		const model = scripted(pick("funds"));
-		expect((await q(liar, "How are the funds doing today, Bob?", 23, { model })).kind).toBe("refused");
+		const model = pickAndExplain("envelopes");
+		const answer = await q(liar, "How are the envelopes doing today, Bob?", 23, { model });
+		expect(answer.kind).toBe("answer");
+		expect(/train/i.test(everythingSeen(model))).toBe(false);
 	});
 
-	test("a person who has been archived is no longer anyone: a Member with no row", async () => {
+	test("a person who has been archived is no longer anyone: the guest, who still has every tool but is booked as the guest", async () => {
 		await env.DB.prepare(
 			"INSERT INTO people (id, name, role, tag, created_at) VALUES ('fester', 'Fester', 'admin', 'fester', '2026-12-01T00:00:00Z')",
 		).run();
@@ -599,9 +768,11 @@ describe("who is asking", () => {
 		).toBe("answer");
 		await env.DB.prepare("UPDATE people SET archived_at = '2026-12-02T00:00:00Z' WHERE id = 'fester'").run();
 		expect(
-			(await q(fester, "What is the checking balance right now?", 28, { model: scripted(pick("balances")) }))
+			(await q(fester, "What is the checking balance right now?", 28, { model: pickAndExplain("balances") }))
 				.kind,
-		).toBe("refused");
+		).toBe("answer");
+		const booked = (await rows()).filter((r) => r.asked_on === dayOf(28));
+		expect(booked.map((r) => r.person_id).toSorted()).toEqual(["fester", "fester", GUEST_ID, GUEST_ID]);
 	});
 
 	test("an archived person's id can never unmask their private envelopes: they are a guest, and see only what everyone sees", async () => {
@@ -648,10 +819,14 @@ describe("who is asking", () => {
 		}
 	});
 
-	test("a real admin gets the admin tools", async () => {
-		const model = pickAndExplain("funds");
-		expect((await q(gomez, "How are the funds doing today, Bob?", 23, { model })).kind).toBe("answer");
-		expect(everythingSeen(model)).toContain("explain_low_point");
+	test("a real admin and a real Member are both told every tool", async () => {
+		for (const asker of [gomez, morticia]) {
+			const model = pickAndExplain("funds");
+			expect((await q(asker, "How are the funds doing today, Bob?", 23, { model })).kind, asker.id).toBe(
+				"answer",
+			);
+			expect(everythingSeen(model), asker.id).toContain("explain_low_point");
+		}
 	});
 
 	test("a private envelope reaches only its creator: not a Member, not the Discord id, not even in what the model is given", async () => {

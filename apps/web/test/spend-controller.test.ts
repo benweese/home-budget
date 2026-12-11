@@ -210,6 +210,40 @@ describe("pull offers", () => {
 	});
 });
 
+describe("the place of a purchase (MR-182)", () => {
+	it("starts on the household's default place (empty), and a check for another place is taxed at that place's rate", async () => {
+		const { ctrl } = await ready();
+		expect(ctrl.placeId.value).toBe("");
+		fill(ctrl, "40");
+		ctrl.check();
+		expect(ctrl.checked.value?.answer.price).toMatchObject({ placeId: "lincoln-ne", taxCents: 290 });
+		ctrl.setPlace("sioux-falls-sd");
+		expect(ctrl.checked.value).toBeUndefined();
+		ctrl.check();
+		expect(ctrl.checked.value?.request).toMatchObject({ placeId: "sioux-falls-sd" });
+		expect(ctrl.checked.value?.answer.price).toMatchObject({ placeId: "sioux-falls-sd", taxCents: 248 });
+	});
+
+	it("Add it writes the total at that place, and the next purchase starts on the default place again", async () => {
+		const { ctrl, mock } = await ready();
+		fill(ctrl, "40");
+		ctrl.setPlace("omaha-ne");
+		ctrl.check();
+		await ctrl.add();
+		expect(mock.writes().map((w) => w.plan.entry.amountCents)).toEqual([-4_280]);
+		expect(ctrl.placeId.value).toBe("");
+	});
+
+	it("a household with no sales tax never sends a place, even one left over", async () => {
+		const { ctrl } = await ready({ tax: "off" });
+		fill(ctrl, "40");
+		ctrl.setPlace("omaha-ne");
+		ctrl.check();
+		expect(ctrl.checked.value?.request).not.toHaveProperty("placeId");
+		expect(ctrl.checked.value?.answer.price.kind).toBe("none");
+	});
+});
+
 describe("Add it", () => {
 	it("writes, clears the form and the answer, says so, and the page shows the new entry", async () => {
 		const { ctrl, mock } = await ready();
@@ -218,7 +252,7 @@ describe("Add it", () => {
 		await ctrl.add();
 		expect(ctrl.notice.value).toEqual({
 			kind: "added",
-			text: 'Added $40.00 for "shoes" on Thu, Dec 3.',
+			text: 'Added $42.90 ($40.00 plus $2.90 sales tax) for "shoes" on Thu, Dec 3.',
 			undoEntryId: "new-1",
 		});
 		expect(ctrl.noticeSeq.value).toBe(1);
@@ -530,7 +564,7 @@ describe("after a write or a changed answer", () => {
 		expect(mock.writes()).toHaveLength(1);
 		const notice = ctrl.notice.value;
 		expect(notice?.kind === "added" ? notice.text : "").toBe(
-			'Added $40.00 for "shoes" on Thu, Dec 3. The numbers below may be out of date: reload the page.',
+			'Added $42.90 ($40.00 plus $2.90 sales tax) for "shoes" on Thu, Dec 3. The numbers below may be out of date: reload the page.',
 		);
 	});
 
@@ -656,7 +690,10 @@ describe("Recently added and Undo", () => {
 		fill(ctrl, "15", "socks");
 		ctrl.check();
 		await ctrl.add();
-		expect(ctrl.notice.value).toEqual({ kind: "added", text: 'Added $15.00 for "socks" on Thu, Dec 3.' });
+		expect(ctrl.notice.value).toEqual({
+			kind: "added",
+			text: 'Added $16.09 ($15.00 plus $1.09 sales tax) for "socks" on Thu, Dec 3.',
+		});
 	});
 
 	it("an Undo that can't reach the server says nothing was undone, and the press can be tried again", async () => {

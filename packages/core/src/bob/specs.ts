@@ -3,6 +3,7 @@
  * asker's role may use (`toolsForRole`), and the tools check the role again when they run.
  */
 
+import { TAX_PLACES } from "../sales-tax-places.ts";
 import type { BobNeed, BobRole, BobToolName } from "./types.ts";
 
 export interface BobToolSpec {
@@ -18,15 +19,15 @@ export interface BobToolSpec {
 	readonly explain: boolean;
 }
 
+/** Every tool is for both people today (the owner's rule: "let her have all the Bob questions"); a tool that must stay the admin's says `["admin"]`. */
 const BOTH = ["admin", "member"] as const satisfies readonly BobRole[];
-const ADMIN = ["admin"] as const satisfies readonly BobRole[];
 
 export const BOB_TOOLS: readonly BobToolSpec[] = [
 	{
 		name: "can_i_spend",
 		summary:
 			"Runs the app's own spend check for a purchase and reports what it says (yes, ask, no). Bob never decides.",
-		args: '"amount": the dollars in the question as written, like "12.50" (required); "envelope": an envelope name, only if the question names one; "date": "today", "tomorrow" or YYYY-MM-DD, only if the question says when',
+		args: `"amount": the dollars in the question as written, like "12.50" (required); "envelope": an envelope name, only if the question names one; "date": "today", "tomorrow" or YYYY-MM-DD, only if the question says when; "tax": "none", only if the question says there is no sales tax on it; "place": one of ${TAX_PLACES.map((p) => p.id).join(", ")}, only if the question says where it is bought (in Omaha, at Sioux Falls)`,
 		roles: BOTH,
 		need: "partner",
 		explain: false,
@@ -48,45 +49,51 @@ export const BOB_TOOLS: readonly BobToolSpec[] = [
 	{
 		name: "balances",
 		summary: "Checking today, the tightest day coming, the next payday and the verdict.",
-		roles: ADMIN,
+		roles: BOTH,
 		need: "dashboard",
 		explain: true,
 	},
 	{
 		name: "funds",
 		summary: "Each fund's balance and what savings owes checking for it.",
-		roles: ADMIN,
+		roles: BOTH,
 		need: "partner",
 		explain: true,
 	},
 	{
 		name: "upcoming",
 		summary: "The bills and paydays coming in the next 30 days.",
-		roles: ADMIN,
+		roles: BOTH,
 		need: "recurring",
 		explain: true,
 	},
 	{
 		name: "explain_low_point",
 		summary: "Why the tightest day is as low as it is: the paydays and the biggest charges before it.",
-		roles: ADMIN,
+		roles: BOTH,
 		need: "dashboard",
 		explain: true,
 	},
 ];
 
-/** The tool's spec; every name has one. */
-export function bobToolSpec(name: BobToolName): BobToolSpec {
-	const spec = BOB_TOOLS.find((s) => s.name === name);
+/** The tool's spec; every name has one. `catalog` is only for tests that make a tool the admin's alone. */
+export function bobToolSpec(name: BobToolName, catalog: readonly BobToolSpec[] = BOB_TOOLS): BobToolSpec {
+	const spec = catalog.find((s) => s.name === name);
 	if (spec === undefined) throw new RangeError(`No tool called ${name}`);
 	return spec;
 }
 
-/** The tools a role may use: the admin gets all of them; the member only what Partner's page shows. */
-export function bobToolsForRole(role: BobRole): readonly BobToolSpec[] {
-	return BOB_TOOLS.filter((spec) => spec.roles.includes(role));
+/** The tools a role may use (`catalog` is only for tests). Both people get every tool today. */
+export function bobToolsForRole(
+	role: BobRole,
+	catalog: readonly BobToolSpec[] = BOB_TOOLS,
+): readonly BobToolSpec[] {
+	return catalog.filter((spec) => spec.roles.includes(role));
 }
 
 /** Whether a role may use a tool. */
-export const bobRoleMayUse = (role: BobRole, name: BobToolName): boolean =>
-	bobToolSpec(name).roles.includes(role);
+export const bobRoleMayUse = (
+	role: BobRole,
+	name: BobToolName,
+	catalog: readonly BobToolSpec[] = BOB_TOOLS,
+): boolean => bobToolSpec(name, catalog).roles.includes(role);

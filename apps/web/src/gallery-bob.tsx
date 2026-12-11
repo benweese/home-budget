@@ -85,7 +85,10 @@ export function bobStates(): readonly { readonly title: string; readonly node: C
 				"First visit: the suggested questions, nothing asked yet (the button says why it can't be pressed)",
 			node: view(ready(ADMIN_CHIPS)),
 		},
-		{ title: "Member view: the member's suggested questions", node: view(ready(MEMBER_CHIPS)) },
+		{
+			title: "Member view: the same suggested questions (both people have every question)",
+			node: view(ready(ADMIN_CHIPS)),
+		},
 		{ title: "Suggested questions loading", node: view({ kind: "loading" }) },
 		{ title: "Suggested questions couldn't load (typing still works)", node: view({ kind: "error" }) },
 		{
@@ -152,7 +155,7 @@ export function bobStates(): readonly { readonly title: string; readonly node: C
 						question: "How are we doing this month?",
 						answer: {
 							kind: "refused",
-							text: "Typing your own question needs the real app. This demo only answers the suggested questions, so pick one of those.",
+							text: 'Typing your own question needs the real app. This demo answers the suggested questions and a plain "Can I spend $12.50?", so pick one of those.',
 						},
 					},
 				],

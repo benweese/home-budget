@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 describe("the new commands are in the registry", () => {
-	test("/spend takes a required number of dollars and an optional envelope", () => {
+	test("/spend takes a required number of dollars, an optional envelope, an optional tax choice (apply or none) and an optional place", () => {
 		const definition = COMMAND_DEFINITIONS.find((d) => d.name === "spend");
 		expect(definition?.options?.map((o) => ({ ...o, description: "" }))).toEqual([
 			{
@@ -55,7 +55,32 @@ describe("the new commands are in the registry", () => {
 				min_length: 1,
 				max_length: 60,
 			},
+			{
+				type: 3,
+				name: "tax",
+				description: "",
+				required: false,
+				choices: [
+					{ name: "Add sales tax (the usual)", value: "apply" },
+					{ name: "No sales tax on this", value: "none" },
+				],
+			},
+			{
+				type: 3,
+				name: "place",
+				description: "",
+				required: false,
+				choices: [
+					{ name: "Lincoln, NE", value: "lincoln-ne" },
+					{ name: "Omaha, NE", value: "omaha-ne" },
+					{ name: "Sioux Falls, SD", value: "sioux-falls-sd" },
+					{ name: "Council Bluffs, IA", value: "council-bluffs-ia" },
+				],
+			},
 		]);
+		// Discord takes 25 choices at most for one option.
+		const place = definition?.options?.find((o) => o.name === "place");
+		expect(place?.choices?.length).toBeLessThanOrEqual(25);
 	});
 
 	test("/balance, /envelopes and /funds take nothing", () => {
@@ -348,7 +373,9 @@ describe("the same server check as every command", () => {
 		expect(body.type).toBe(4);
 		expect(body.data.flags).toBeUndefined();
 		// The route reads the real clock, which is far from the seeded day, so the answer here is whatever core says then.
-		expect(body.data.content).toMatch(/^Can we spend \$12\.50\?\n\*\*.+\.\*\*/);
+		expect(body.data.content).toMatch(
+			/^Can we spend \$12\.50\?\n\$12\.50 plus \$0\.91 sales tax \(7\.25%\) is \$13\.41\.\n\*\*.+\.\*\*/,
+		);
 		expect(spy).not.toHaveBeenCalled();
 	});
 });
@@ -374,5 +401,82 @@ describe("when something is wrong with what was typed", () => {
 		const reply = await ask("spend", { amount: 12.5, envelope: "   " });
 		expect(reply.content).toContain("**Yes.**");
 		expect(reply.content.startsWith("Can we spend $12.50?\n")).toBe(true);
+	});
+});
+
+describe("/spend and the household's sales tax (MR-182)", () => {
+	test("adds the tax by default and says the three numbers on a line of their own, right under the question", async () => {
+		const reply = await ask("spend", { amount: 12.5 });
+		const [question, tax, verdict] = reply.content.split("\n");
+		expect(question).toBe("Can we spend $12.50?");
+		expect(tax).toBe("$12.50 plus $0.91 sales tax (7.25%) is $13.41.");
+		expect(verdict).toMatch(/^\*\*(?:Yes|No|Ask|Over the envelope|Unknown)/);
+	});
+
+	test("tax: apply is the same as leaving it out", async () => {
+		expect((await ask("spend", { amount: 12.5, tax: "apply" })).content).toBe(
+			(await ask("spend", { amount: 12.5 })).content,
+		);
+	});
+
+	test("tax: none checks the amount as typed, and says it stays that", async () => {
+		const reply = await ask("spend", { amount: 12.5, tax: "none" });
+		const [, tax] = reply.content.split("\n");
+		expect(tax).toBe("No sales tax on this, so it stays $12.50.");
+		// The verdict is core's, on the amount without tax.
+		const partner = partnerSnapshotSchema.parse(await asMorticia("/api/snapshot/partner"));
+		const expected = partnerCheck(
+			partner,
+			{ amountCents: 1250, note: "", date: partnerHome(partner, NOW).today, noTax: true },
+			NOW,
+		);
+		if (!expected.ok) throw new Error("answerable");
+		expect(reply.content).toContain(`**${expected.headline}.** ${expected.reason}`);
+	});
+
+	test("the verdict is about the total: the same amount, with and without tax, can be a different answer", async () => {
+		const taxed = await ask("spend", { amount: 120, envelope: "Groceries" });
+		const exempt = await ask("spend", { amount: 120, envelope: "Groceries", tax: "none" });
+		// Groceries has $127.60 left: $120.00 fits, but $128.70 with the tax doesn't.
+		expect(exempt.content).toContain("**Yes.**");
+		expect(taxed.content).not.toContain("**Yes.**");
+		expect(taxed.content).toContain("$120.00 plus $8.70 sales tax (7.25%) is $128.70.");
+	});
+
+	test("another person's private envelope still shows its amount and never its name", async () => {
+		const reply = await ask("spend", { amount: 20, envelope: "Gomez's train set" });
+		expect(reply.ephemeral).toBe(true);
+		expect(reply.content).not.toContain("train set,");
+		const plainCheck = await ask("spend", { amount: 20 });
+		expect(plainCheck.content).toContain("$20.00 plus $1.45 sales tax (7.25%) is $21.45.");
+		expect(plainCheck.content).not.toMatch(/train/i);
+	});
+
+	test("place: works the tax at that place and names it, when it is not the household's usual one", async () => {
+		const reply = await ask("spend", { amount: 12.5, place: "omaha-ne" });
+		const [question, tax] = reply.content.split("\n");
+		expect(question).toBe("Can we spend $12.50?");
+		// $12.50 at 7% is $0.875, so $0.88 (a half cent goes up).
+		expect(tax).toBe("$12.50 plus $0.88 sales tax (7% in Omaha, NE) is $13.38.");
+		const sioux = await ask("spend", { amount: 12.5, place: "sioux-falls-sd", tax: "none" });
+		expect(sioux.content.split("\n")[1]).toBe("No sales tax on this in Sioux Falls, SD, so it stays $12.50.");
+	});
+
+	test("place: the household's own place reads as if none were named", async () => {
+		expect((await ask("spend", { amount: 12.5, place: "lincoln-ne" })).content).toBe(
+			(await ask("spend", { amount: 12.5 })).content,
+		);
+	});
+
+	test("place: a place that is not in the table is said in words, and nothing is checked", async () => {
+		const reply = await ask("spend", { amount: 12.5, place: "atlantis" });
+		expect(reply.ephemeral).toBe(true);
+		expect(reply.content).toBe("I don't know that place. Pick one from the list.");
+	});
+
+	test("an unknown tax value is read as the usual (tax is added)", async () => {
+		expect((await ask("spend", { amount: 12.5, tax: "banana" })).content).toBe(
+			(await ask("spend", { amount: 12.5 })).content,
+		);
 	});
 });

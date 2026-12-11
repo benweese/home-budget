@@ -132,6 +132,7 @@ export function partnerSnapshot(viewerId: "morticia" | "gomez" = "morticia"): Pa
 		),
 		timeZone: settings.timeZone,
 		cushionCents: settings.cushionCents,
+		salesTaxPlace: settings.salesTaxPlace,
 		...adminLink,
 		freshness: freshnessFor(viewerId),
 		tagVocabulary,

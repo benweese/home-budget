@@ -1,0 +1,157 @@
+/**
+ * Golden facts for "Bob for everyone": each tool's words for each person, on the seeded Addams household with a Member's private
+ * envelope (and its charge), the seed's private train set and a Private transaction present. Worked once by hand: Gomez sees his
+ * own train set by name; the Member and the Discord guest see the same things as "Private" with their amounts, and never a note.
+ */
+
+export const GOLDEN: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+	gomez: {
+		balances: [
+			"Checking today is $4,200.00.",
+			"The bank's posted balance is $4,821.50.",
+			"The tightest day coming is Thu, Dec 3, when checking ends the day at $4,200.00.",
+			"Next payday is Fri, Dec 4, with $3,100.00 coming in.",
+			"You're okay. Never below zero through Tue, Mar 2.",
+		].join("\n"),
+		explain_low_point: [
+			"The tightest day coming is Thu, Dec 3, when checking ends the day at $4,200.00.",
+			"Checking today is $4,200.00.",
+			"You're okay. Never below zero through Tue, Mar 2.",
+			"Money out on Thu, Dec 3: Envelope reserve for Gomez's train set, −$271.00.",
+			"Money out on Thu, Dec 3: A transaction, −$129.00.",
+			"Money out on Thu, Dec 3: Envelope reserve for Private, −$120.00.",
+			"Money out on Thu, Dec 3: A transaction, −$45.00.",
+			"Money out on Thu, Dec 3: A transaction, −$30.00.",
+			"These are the paydays and the largest charges up to that day, not every line.",
+		].join("\n"),
+		next_payday: ["Next payday is Fri, Dec 4, with $3,100.00 coming in."].join("\n"),
+		envelopes: [
+			"This week runs Tue, Dec 1 to Mon, Dec 7.",
+			"Eating out: $48.50 left, of $75.00.",
+			"Groceries: $127.60 left, of $245.00.",
+			"Shopping: $58.00 left, of $70.00.",
+			"Uncle Fester's gift (through Sun, Jan 31): $250.00 left, of $250.00.",
+			"Private: $120.00 left, of $150.00.",
+			"Gomez's train set (through Thu, Dec 31): $271.00 left, of $400.00.",
+		].join("\n"),
+		funds: [
+			"Uncle Fester's gift: $250.00 to start, $0.00 spent, $0.00 given back: $250.00 left. Nothing owed to checking.",
+		].join("\n"),
+		upcoming: [
+			"15 coming up in the next 30 days.",
+			"Fri, Dec 4 (tomorrow): Gomez's dividends, $3,100.00.",
+			"Fri, Dec 4 (tomorrow): Mortgage set-aside, −$725.00.",
+			"Sat, Dec 5 (in 2 days): Thing's manicure, −$35.00.",
+			"Sun, Dec 6 (in 3 days): Pugsley's allowance, −$10.00.",
+			"Sun, Dec 13 (in 1 week): Pugsley's allowance, −$10.00.",
+			"Tue, Dec 15 (in 1 week): Morticia's gallery, $1,450.00.",
+			"Fri, Dec 18 (in 2 weeks): Gomez's dividends, $3,100.00.",
+			"Fri, Dec 18 (in 2 weeks): Mortgage set-aside, −$725.00.",
+			"Sun, Dec 20 (in 2 weeks): Electric (Fester's light bulbs), −$213.50.",
+			"Sun, Dec 20 (in 2 weeks): Pugsley's allowance, −$10.00.",
+			"Showing the first 10, soonest first.",
+		].join("\n"),
+	},
+	morticia: {
+		balances: [
+			"Checking today is $4,200.00.",
+			"The bank's posted balance is $4,821.50.",
+			"The tightest day coming is Thu, Dec 3, when checking ends the day at $4,200.00.",
+			"Next payday is Fri, Dec 4, with $3,100.00 coming in.",
+			"You're okay. Never below zero through Tue, Mar 2.",
+		].join("\n"),
+		explain_low_point: [
+			"The tightest day coming is Thu, Dec 3, when checking ends the day at $4,200.00.",
+			"Checking today is $4,200.00.",
+			"You're okay. Never below zero through Tue, Mar 2.",
+			"Money out on Thu, Dec 3: Envelope reserve for Private, −$271.00.",
+			"Money out on Thu, Dec 3: A transaction, −$129.00.",
+			"Money out on Thu, Dec 3: Envelope reserve for Fester surprise, −$120.00.",
+			"Money out on Thu, Dec 3: A transaction, −$45.00.",
+			"Money out on Thu, Dec 3: A transaction, −$30.00.",
+			"These are the paydays and the largest charges up to that day, not every line.",
+		].join("\n"),
+		next_payday: ["Next payday is Fri, Dec 4, with $3,100.00 coming in."].join("\n"),
+		envelopes: [
+			"This week runs Tue, Dec 1 to Mon, Dec 7.",
+			"Eating out: $48.50 left, of $75.00.",
+			"Groceries: $127.60 left, of $245.00.",
+			"Shopping: $58.00 left, of $70.00.",
+			"Uncle Fester's gift (through Sun, Jan 31): $250.00 left, of $250.00.",
+			"Fester surprise (through Thu, Dec 31): $120.00 left, of $150.00.",
+			"Private: $271.00 left, of $400.00.",
+		].join("\n"),
+		funds: [
+			"Uncle Fester's gift: $250.00 to start, $0.00 spent, $0.00 given back: $250.00 left. Nothing owed to checking.",
+		].join("\n"),
+		upcoming: [
+			"15 coming up in the next 30 days.",
+			"Fri, Dec 4 (tomorrow): Gomez's dividends, $3,100.00.",
+			"Fri, Dec 4 (tomorrow): Mortgage set-aside, −$725.00.",
+			"Sat, Dec 5 (in 2 days): Thing's manicure, −$35.00.",
+			"Sun, Dec 6 (in 3 days): Pugsley's allowance, −$10.00.",
+			"Sun, Dec 13 (in 1 week): Pugsley's allowance, −$10.00.",
+			"Tue, Dec 15 (in 1 week): Morticia's gallery, $1,450.00.",
+			"Fri, Dec 18 (in 2 weeks): Gomez's dividends, $3,100.00.",
+			"Fri, Dec 18 (in 2 weeks): Mortgage set-aside, −$725.00.",
+			"Sun, Dec 20 (in 2 weeks): Electric (Fester's light bulbs), −$213.50.",
+			"Sun, Dec 20 (in 2 weeks): Pugsley's allowance, −$10.00.",
+			"Showing the first 10, soonest first.",
+		].join("\n"),
+	},
+	"discord-household": {
+		balances: [
+			"Checking today is $4,200.00.",
+			"The bank's posted balance is $4,821.50.",
+			"The tightest day coming is Thu, Dec 3, when checking ends the day at $4,200.00.",
+			"Next payday is Fri, Dec 4, with $3,100.00 coming in.",
+			"You're okay. Never below zero through Tue, Mar 2.",
+		].join("\n"),
+		explain_low_point: [
+			"The tightest day coming is Thu, Dec 3, when checking ends the day at $4,200.00.",
+			"Checking today is $4,200.00.",
+			"You're okay. Never below zero through Tue, Mar 2.",
+			"Money out on Thu, Dec 3: Envelope reserve for Private, −$271.00.",
+			"Money out on Thu, Dec 3: A transaction, −$129.00.",
+			"Money out on Thu, Dec 3: Envelope reserve for Private, −$120.00.",
+			"Money out on Thu, Dec 3: A transaction, −$45.00.",
+			"Money out on Thu, Dec 3: A transaction, −$30.00.",
+			"These are the paydays and the largest charges up to that day, not every line.",
+		].join("\n"),
+		next_payday: ["Next payday is Fri, Dec 4, with $3,100.00 coming in."].join("\n"),
+		envelopes: [
+			"This week runs Tue, Dec 1 to Mon, Dec 7.",
+			"Eating out: $48.50 left, of $75.00.",
+			"Groceries: $127.60 left, of $245.00.",
+			"Shopping: $58.00 left, of $70.00.",
+			"Uncle Fester's gift (through Sun, Jan 31): $250.00 left, of $250.00.",
+			"Private: $120.00 left, of $150.00.",
+			"Private: $271.00 left, of $400.00.",
+		].join("\n"),
+		funds: [
+			"Uncle Fester's gift: $250.00 to start, $0.00 spent, $0.00 given back: $250.00 left. Nothing owed to checking.",
+		].join("\n"),
+		upcoming: [
+			"15 coming up in the next 30 days.",
+			"Fri, Dec 4 (tomorrow): Gomez's dividends, $3,100.00.",
+			"Fri, Dec 4 (tomorrow): Mortgage set-aside, −$725.00.",
+			"Sat, Dec 5 (in 2 days): Thing's manicure, −$35.00.",
+			"Sun, Dec 6 (in 3 days): Pugsley's allowance, −$10.00.",
+			"Sun, Dec 13 (in 1 week): Pugsley's allowance, −$10.00.",
+			"Tue, Dec 15 (in 1 week): Morticia's gallery, $1,450.00.",
+			"Fri, Dec 18 (in 2 weeks): Gomez's dividends, $3,100.00.",
+			"Fri, Dec 18 (in 2 weeks): Mortgage set-aside, −$725.00.",
+			"Sun, Dec 20 (in 2 weeks): Electric (Fester's light bulbs), −$213.50.",
+			"Sun, Dec 20 (in 2 weeks): Pugsley's allowance, −$10.00.",
+			"Showing the first 10, soonest first.",
+		].join("\n"),
+	},
+};
+
+/** The spend check's own words for $50.00 from Groceries: the same for both people (nothing private is in it). */
+export const SPEND_GOLDEN = [
+	"Checking a $50.00 purchase on Thu, Dec 3 from Groceries.",
+	"The check says yes.",
+	"Groceries: $77.60 left after this.",
+	"Bob only looks things up, so nothing was added or moved.",
+].join("\n");

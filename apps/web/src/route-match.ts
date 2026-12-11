@@ -41,6 +41,12 @@ export interface Route {
 	 * `badgeNoun` shows a badge only while it has a count above zero.
 	 */
 	readonly badgeNoun?: string;
+	/**
+	 * True for a page that has the docked Ask Bob box under its heading (the page draws `<AskBobDock />`; the shell turns it
+	 * on from this flag, so the registry decides which pages have it). Leave it off Ask Bob's own page, Help, Emergency,
+	 * Settings and the editors.
+	 */
+	readonly askBobDock?: true;
 	/** The page. `param` is the decoded value of the path's `:name` part, undefined for a route without one. */
 	readonly render: (param: string | undefined) => ComponentChild;
 }

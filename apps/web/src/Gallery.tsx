@@ -37,7 +37,9 @@ import { envelopeChargesStates } from "./gallery-envelope-charges.tsx";
 import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
 import { weeklyAmountStates } from "./gallery-weekly-amount.tsx";
+import { dockStates } from "./gallery-bob-dock.tsx";
 import { bobStates } from "./gallery-bob.tsx";
+import { spendTaxStates } from "./gallery-spend.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
 import { sidebarStates } from "./gallery-sidebar.tsx";
 import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
@@ -1004,6 +1006,22 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				</section>
 			)}
 
+			{shown("g-spend-tax") && (
+				<section class="gallery-section" aria-labelledby="g-spend-tax">
+					<h2 id="g-spend-tax">Can I spend this? with sales tax</h2>
+					<p>
+						The form with its "No sales tax on this" box, then the answer with the price, the sales tax and
+						the total: tax added, the box ticked, a household with no tax, the tax tipping a purchase over its
+						envelope, a No, an amount that can't be read, and a purchase the app can't check.
+					</p>
+					{spendTaxStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
 			{shown("g-move") && (
 				<section class="gallery-section" aria-labelledby="g-move">
 					<h2 id="g-move">Move money states</h2>
@@ -1555,13 +1573,13 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				<section class="gallery-section" aria-labelledby="g-envelopes-page">
 					<h2 id="g-envelopes-page">Envelopes page states</h2>
 					<p>
-						The list (open, closed and the weekly envelopes, every status; a Member's view of it, with no
-						buttons and the Admin's private envelope with only its amount, spent and left), the add and edit
-						form (nothing typed, filled in, a fund, every field wrong, a tag that is taken, a save on its way,
-						a total under what is spent, a closed envelope, a private envelope a Member made), after adding,
-						saving, closing and reopening, a refusal, an envelope that changed first, one already gone, one
-						that can't be changed, Close asking first, a call that failed, a list that may be out of date,
-						loading and an error.
+						The list (open, closed and the weekly envelopes, every status; a Member's view of it, with the
+						Admin's private envelope as a row with only its amount, spent and left, and the Admin's view, with
+						a Member's private envelope the same way), the add and edit form (nothing typed, filled in, a
+						fund, every field wrong, a tag that is taken, a save on its way, a total under what is spent, a
+						closed envelope), after adding, saving, closing and reopening, a refusal, an envelope that changed
+						first, one already gone, one that can't be changed, Close asking first, a call that failed, a list
+						that may be out of date, loading and an error.
 					</p>
 					{envelopeEditorStates().map(([title, node]) => (
 						<State key={title} title={title}>
@@ -1619,6 +1637,19 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						member's answer.
 					</p>
 					{bobStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+					<h3>The docked Ask Bob box at the top of other pages</h3>
+					<p>
+						The box under a page's heading (Can I spend this?, Dashboard, Lynx Ledger, Envelopes): idle with
+						its suggested questions in a shut fold, the fold open, the questions loading or failing, a
+						question typed, Ask pressed with nothing typed, Bob thinking, an answer, a multi-line answer,
+						resting, refused, the demo's answer to a typed question, unavailable and a network error with Ask
+						again. Both people see the same box.
+					</p>
+					{dockStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

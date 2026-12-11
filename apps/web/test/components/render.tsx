@@ -24,6 +24,7 @@ import "../../src/pages/envelopes/weekly-amount.css";
 import "../../src/pages/envelope-charges/envelope-charges.css";
 import "../../src/pages/money-movements/money-movements.css";
 import "../../src/pages/bob/bob.css";
+import "../../src/pages/bob/bob-dock.css";
 import "../../src/pages/account/account.css";
 import "../../src/app.css";
 import { render, type ComponentChild } from "preact";

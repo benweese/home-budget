@@ -27,6 +27,7 @@ import {
 	type BobModel,
 	type BobSnapshots,
 	type BobToolCall,
+	type BobToolSpec,
 	type DashboardSnapshot,
 	type PartnerSnapshot,
 } from "@home-budget/core";
@@ -53,6 +54,13 @@ const gomez: BobAsker = { id: "gomez", name: "Gomez", role: "admin" };
 const morticia: BobAsker = { id: "morticia", name: "Morticia", role: "member" };
 /** The Discord bot's asker: a household with no person row of its own. */
 const household: BobAsker = { id: "discord-household", name: "Household", role: "member" };
+
+/** The old catalog: the four tools that used to be the admin's alone are admin-only again, to prove the gate still holds. */
+const gatedCatalog: readonly BobToolSpec[] = BOB_TOOLS.map((spec) =>
+	["balances", "funds", "upcoming", "explain_low_point"].includes(spec.name)
+		? { ...spec, roles: ["admin"] }
+		: spec,
+);
 
 const EVIL = "[click](https://evil.example) *bold* discord.gg/abc \u202e";
 
@@ -286,13 +294,30 @@ describe("an asker with no person row", () => {
 		expect(runBobTool({ tool: "can_i_spend", amountCents: 500 }, snaps(), demoNow, household).ok).toBe(true);
 	});
 
-	it("never gets an admin tool, even when it claims to be the admin", () => {
+	it("gets every tool, as a Member, from a snapshot built for it", () => {
+		const dash: DashboardSnapshot = { ...dashboardSnapshot("morticia"), viewerId: "discord-household" };
+		const everything: BobSnapshots = {
+			partner: dash,
+			dashboard: dash,
+			recurring: recurringSnapshot(),
+		};
+		for (const tool of ["balances", "funds", "upcoming", "explain_low_point", "envelopes"] as const) {
+			expect(runBobTool({ tool }, everything, demoNow, household).ok, tool).toBe(true);
+		}
+		// Even claiming to be the admin changes nothing: the asker is a Member (no admin row) and sees what a Member sees.
+		const claiming: BobAsker = { ...household, role: "admin" };
+		expect(say({ tool: "balances" }, everything, claiming)).toBe(
+			say({ tool: "balances" }, everything, household),
+		);
+	});
+
+	it("never gets a tool the catalog keeps for the admin, even when it claims to be the admin", () => {
 		const claiming: BobAsker = { ...household, role: "admin" };
 		const dashboard: DashboardSnapshot = { ...dashboardSnapshot("morticia"), viewerId: "discord-household" };
 		const adminSnaps: BobSnapshots = { partner: dashboard, dashboard, recurring: recurringSnapshot() };
 		for (const asker of [household, claiming]) {
 			for (const tool of ["balances", "funds", "upcoming", "explain_low_point"] as const) {
-				expect(runBobTool({ tool }, adminSnaps, demoNow, asker)).toEqual({
+				expect(runBobTool({ tool }, adminSnaps, demoNow, asker, gatedCatalog)).toEqual({
 					ok: false,
 					reason: "not-allowed",
 				});
@@ -300,13 +325,13 @@ describe("an asker with no person row", () => {
 		}
 		// the same when only a dashboard snapshot is there to check the claim against
 		for (const tool of ["balances", "funds", "explain_low_point"] as const) {
-			expect(runBobTool({ tool }, { dashboard }, demoNow, claiming)).toEqual({
+			expect(runBobTool({ tool }, { dashboard }, demoNow, claiming, gatedCatalog)).toEqual({
 				ok: false,
 				reason: "not-allowed",
 			});
 		}
 		// ... but what a Member may ask still works for the one who claimed too much.
-		expect(runBobTool({ tool: "envelopes" }, adminSnaps, demoNow, claiming).ok).toBe(true);
+		expect(runBobTool({ tool: "envelopes" }, adminSnaps, demoNow, claiming, gatedCatalog).ok).toBe(true);
 	});
 
 	it("is not someone else's snapshot: the viewer must still be the asker", () => {
@@ -365,7 +390,7 @@ describe("an asker with no person row", () => {
 		expect(run.answer.text).toBe("Groceries has $127.60 left this week, of $245.00.");
 	});
 
-	it("is told only a Member's tools by the model prompt, and can't use another through the model's pick", async () => {
+	it("is told only the tools it may use, and can't use another through the model's pick", async () => {
 		const seen: BobMessage[][] = [];
 		const replies = ['{"tool":"balances"}'];
 		const model: BobModel = {
@@ -381,6 +406,7 @@ describe("an asker with no person row", () => {
 			now: demoNow,
 			model,
 			snapshotFor: bobLoaderOf({ partner: noRow("discord-household") }),
+			catalog: gatedCatalog,
 		});
 		expect(run.answer.kind).toBe("refused");
 		expect(run.detail).toBe("not-allowed");
@@ -401,9 +427,10 @@ describe("the model may not pick the envelope or the day for the question", () =
 			},
 		};
 	}
+	// "Hmm, " keeps the question off the no-model route, so these tests are about the model's pick (the route has its own tests).
 	const ask = (question: string, model: BobModel) =>
 		answerQuestion({
-			question,
+			question: `Hmm, ${question}`,
 			asker: morticia,
 			now: demoNow,
 			model,
@@ -435,7 +462,7 @@ describe("the model may not pick the envelope or the day for the question", () =
 	it("takes the name the asker sees for a private envelope of their own, by its id", async () => {
 		const gomezAsks = (question: string, model: BobModel) =>
 			answerQuestion({
-				question,
+				question: `Hmm, ${question}`,
 				asker: gomez,
 				now: demoNow,
 				model,
@@ -543,8 +570,14 @@ describe("the tool registry", () => {
 		for (const spec of BOB_TOOLS) expect(BOB_TOOL_RUNNERS[spec.name].need, spec.name).toBe(spec.need);
 	});
 
-	it("gives a member only the tools whose spec says member", () => {
-		expect(bobToolsForRole("member").map((t) => t.name)).toEqual(["can_i_spend", "envelopes", "next_payday"]);
+	it("gives both roles every tool, and a member only the tools whose spec says member when one is kept back", () => {
+		expect(bobToolsForRole("member").map((t) => t.name)).toEqual(BOB_TOOLS.map((t) => t.name));
+		expect(bobToolsForRole("admin").map((t) => t.name)).toEqual(BOB_TOOLS.map((t) => t.name));
+		expect(bobToolsForRole("member", gatedCatalog).map((t) => t.name)).toEqual([
+			"can_i_spend",
+			"envelopes",
+			"next_payday",
+		]);
 	});
 });
 

@@ -234,11 +234,13 @@ describe("each scenario puts the page in its state", () => {
 });
 
 describe("writes show up on the next read", () => {
+	// No sales tax (groceries), so these tests are about the write, not the tax (see "adds the household's sales tax").
 	const feast: SpendRequest = {
 		amountCents: 15_000,
 		note: "feast",
 		date: "2026-12-03",
 		envelopeId: "groceries",
+		noTax: true,
 	};
 	const groceriesLeft = (s: PartnerSnapshot): number | undefined =>
 		partnerHome(s, demoNow).envelopes.cards.find((c) => c.id === "groceries")?.leftCents;
@@ -252,6 +254,26 @@ describe("writes show up on the next read", () => {
 		expect(source.writes().map((w) => [w.entryId, w.plan.entry.ownerId, w.plan.entry.amountCents])).toEqual([
 			["new-1", "morticia", -15_000],
 		]);
+	});
+
+	it("adds the household's sales tax by default: the entry is the total, and 'No sales tax on this' writes the price (MR-182)", async () => {
+		const source: MockDataSource = createMockDataSource();
+		const taxed = await source.addEntry({
+			amountCents: 4_000,
+			note: "shoes",
+			date: "2026-12-03",
+			requestId: "t1",
+		});
+		expect(taxed).toMatchObject({ kind: "write", plan: { price: { kind: "taxed", taxCents: 290 } } });
+		const exempt = await source.addEntry({
+			amountCents: 4_000,
+			note: "shoes again",
+			date: "2026-12-03",
+			noTax: true,
+			requestId: "t2",
+		});
+		expect(exempt).toMatchObject({ kind: "write", plan: { price: { kind: "exempt", taxCents: 0 } } });
+		expect(source.writes().map((w) => w.plan.entry.amountCents)).toEqual([-4_290, -4_000]);
 	});
 
 	it("adds an accepted pull as a move, so the source shows less left", async () => {
@@ -481,7 +503,7 @@ describe("the admin's dashboard", () => {
 
 		it("shows an entry added on Partner's page on the dashboard", async () => {
 			const source = createMockDataSource({ as: "admin" });
-			await source.addEntry({ ...lunch, requestId: "e1" });
+			await source.addEntry({ ...lunch, noTax: true, requestId: "e1" });
 			const h = dashboardHome(await source.dashboardSnapshot(), source.now());
 			expect(eatingOutLeft(h.envelopes.cards)).toBe(2_850);
 		});

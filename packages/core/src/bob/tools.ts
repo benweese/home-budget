@@ -22,11 +22,13 @@ import { envelopeNameFor, envelopeSummary, isArchived, type Envelope } from "../
 import { buildForecast, type ForecastLine } from "../forecast.ts";
 import { fundSentence, fundTally } from "../fund.ts";
 import { formatDay } from "../format.ts";
+import { salesTaxRateText } from "../sales-tax.ts";
+import { taxPlaceWhere } from "../sales-tax-places.ts";
 import { partnerCheck, partnerHome, type PartnerCheckAnswer, type PartnerSnapshot } from "../partner.ts";
 import type { RecurringSnapshot } from "../recurring-page.ts";
 import { recurringUpcoming } from "../recurring-upcoming.ts";
 import { bobMoney, bobName, bobSentence } from "./facts.ts";
-import { bobRoleMayUse } from "./specs.ts";
+import { bobRoleMayUse, type BobToolSpec } from "./specs.ts";
 import type {
 	BobAsker,
 	BobFact,
@@ -150,14 +152,27 @@ function canISpend(
 			note: CHECK_NOTE,
 			date: day,
 			...(envelopeId === undefined ? {} : { envelopeId }),
+			...(call.tax === "none" ? { noTax: true } : {}),
+			...(call.place === undefined ? {} : { placeId: call.place }),
 		},
 		now,
 	);
 	if (!result.ok) return result.problems.map((problem) => fact("Check", `The check can't run: ${problem}`));
+	const { price } = result;
+	const purchase = bobMoney(call.amountCents);
+	// The place is named only when it isn't the household's usual one.
+	const where = taxPlaceWhere(price, snapshot.salesTaxPlace);
+	// The check ran on the total (MR-182): say the price, the tax and the total, or that no sales tax was added.
+	const withTax =
+		price.kind === "taxed"
+			? `a ${purchase} purchase plus ${bobMoney(price.taxCents)} sales tax (${salesTaxRateText(price.rateBp)})${where}, ${bobMoney(price.totalCents)} in all,`
+			: price.kind === "exempt"
+				? `a ${purchase} purchase with no sales tax${where}`
+				: `a ${purchase} purchase`;
 	return [
 		fact(
 			"Purchase",
-			`Checking a ${bobMoney(call.amountCents)} purchase on ${formatDay(day)}${envelopeName === undefined ? "" : ` from ${envelopeName}`}`,
+			`Checking ${withTax} on ${formatDay(day)}${envelopeName === undefined ? "" : ` from ${envelopeName}`}`,
 			call.amountCents,
 		),
 		fact("The check says", verdictWords(result, home.admin.name)),
@@ -190,9 +205,16 @@ function envelopesFacts(snapshot: PartnerSnapshot, now: Date): readonly BobFact[
 			`This week runs ${formatDay(home.moveForm.week.start)} to ${formatDay(home.moveForm.week.end)}`,
 		),
 	];
+	// Another person's private envelope shows its amounts only, as the Envelopes page and the Discord bot show it: no dates.
+	const hidden = new Set(
+		snapshot.ledger.envelopes
+			.filter((e) => envelopeNameFor(e, snapshot.viewerId) === undefined)
+			.map((e) => e.id),
+	);
 	for (const card of [...home.envelopes.cards, ...home.envelopes.more]) {
 		const name = card.name;
-		const through = card.cadence === "custom" ? ` (through ${formatDay(card.periodEnd)})` : "";
+		const through =
+			card.cadence === "custom" && !hidden.has(card.id) ? ` (through ${formatDay(card.periodEnd)})` : "";
 		if (card.status === "not set up") {
 			lines.push(fact(name, `${name}${through} has no amount set. ${card.small}`));
 			continue;
@@ -399,9 +421,10 @@ export function runBobTool(
 	snapshots: BobSnapshots,
 	now: Date,
 	asker: BobAsker,
+	catalog?: readonly BobToolSpec[],
 ): BobToolResult {
 	const role: BobRole = bobVerifiedAsker(asker, snapshots.partner ?? snapshots.dashboard).role;
-	if (!bobRoleMayUse(role, call.tool)) return { ok: false, reason: "not-allowed" };
+	if (!bobRoleMayUse(role, call.tool, catalog)) return { ok: false, reason: "not-allowed" };
 	try {
 		return runAllowed(call, snapshots, now, asker);
 	} catch {
