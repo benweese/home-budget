@@ -58,7 +58,7 @@ const key = (text: string): string =>
 		.toLowerCase()
 		.replace(/[^\p{L}\p{N}]+/gu, " ")
 		.replace(/^(?:the|my|our|a|an)\s+/, "")
-		.replace(/\s+plan$/, "")
+		.replace(/ plan$/, "")
 		.trim();
 
 type Found<T> =

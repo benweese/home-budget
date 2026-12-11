@@ -232,3 +232,23 @@ describe("looks like a request", () => {
 		expect(bobLooksLikeAct("hello there")).toBe(false);
 	});
 });
+
+describe("the trailing words and marks it drops", () => {
+	it("reads the same with or without a polite ending, extra marks and spaces", () => {
+		const plain = act("add a charge of $12.50 at Corner Market on Groceries");
+		expect(plain).toBeDefined();
+		for (const ending of ["", "!", "?!", " .", ", please", " thanks", ",  pls.", " thank you!"]) {
+			expect(act(`add a charge of $12.50 at Corner Market on Groceries${ending}`)).toEqual(plain);
+		}
+	});
+
+	it("answers a very long run of spaces, commas or tabs at once instead of grinding on it", () => {
+		const started = Date.now();
+		for (const filler of [" ", ",", "\t", ", ", ".,"]) {
+			act("add a charge of $12.50 at Corner Market on Groceries" + filler.repeat(50_000) + "x");
+			act("add a charge of $" + "1,".repeat(30_000) + "x at Corner Market on Groceries");
+			bobLooksLikeAct("put $5 into" + filler.repeat(50_000));
+		}
+		expect(Date.now() - started).toBeLessThan(3_000);
+	});
+});

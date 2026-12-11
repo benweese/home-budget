@@ -233,6 +233,29 @@ function readDay(text: string, today: IsoDate, mode: "future" | "nearest"): Date
 const AMOUNT =
 	/(?<![\p{L}\p{N}_.,$])(minus\s+|[-−]\s?)?(\$)?\s?([-−]\s?)?(\d[\d,]*(?:\.\d+)?)(?![\p{L}\p{N}_%]|[.,]\d)/giu;
 
+/** The text without the characters in `chars` (or any white space, with `space`) at its end: one pass, no backtracking. */
+function trimEndChars(text: string, chars: string, space: boolean): string {
+	let end = text.length;
+	while (end > 0) {
+		const ch = text.charAt(end - 1);
+		if (chars.includes(ch) || (space && /\s/.test(ch))) end -= 1;
+		else break;
+	}
+	return text.slice(0, end);
+}
+
+/** `text` without a polite closing word and the commas or spaces before it, or unchanged when it has none. */
+function withoutClosingWord(text: string): string {
+	const lower = text.toLowerCase();
+	for (const word of ["thank you", "thanks", "please", "pls"]) {
+		if (!lower.endsWith(word)) continue;
+		const before = text.slice(0, text.length - word.length);
+		const kept = trimEndChars(before, ",", true);
+		if (kept.length < before.length) return kept;
+	}
+	return text;
+}
+
 /**
  * The digits of a figure, once a trailing comma is dropped: plain digits, or thousands in groups of exactly three ("1,234.56").
  * "5,00" is neither (some people write five dollars that way): it is refused, never read as $500.
@@ -245,7 +268,7 @@ function digitsOk(text: string): boolean {
 	const [head = "", ...groups] = whole.split(",");
 	return /^[1-9]\d{0,2}$/.test(head) && groups.every((group) => /^\d{3}$/.test(group));
 }
-const digitsOf = (match: RegExpMatchArray): string => (match[4] ?? "").replace(/,+$/, "");
+const digitsOf = (match: RegExpMatchArray): string => trimEndChars(match[4] ?? "", ",", false);
 
 interface AmountRead {
 	/** The text with the amount taken out. */
@@ -302,9 +325,7 @@ const NAME_OK = /^[\p{L}\p{N}][\p{L}\p{N} '&.,\-/()]{0,59}$/u;
 
 /** A store, item, plan or envelope name as typed: one line, plain characters only, never a tag or a link. */
 export function bobActCleanName(raw: string): string | undefined {
-	const name = raw
-		.replace(/^(?:the|a|an|my|our)\s+/i, "")
-		.replace(/[\s.,;:!?]+$/g, "")
+	const name = trimEndChars(raw.replace(/^(?:the|a|an|my|our)\s+/i, ""), ".,;:!?", true)
 		.replace(/\s+/g, " ")
 		.trim();
 	if (name === "" || name.length > BOB_ACT_NAME_MAX || !NAME_OK.test(name)) return undefined;
@@ -327,12 +348,8 @@ const PREFIX =
 
 /** The question without its politeness, its trailing punctuation and its extra spaces. */
 function cleaned(question: string): string {
-	return question
-		.replace(/\s+/g, " ")
-		.trim()
-		.replace(PREFIX, "")
-		.replace(/[\s.!?]+$/g, "")
-		.replace(/[,\s]+(?:please|pls|thanks|thank you)$/i, "");
+	const plain = question.replace(/\s+/g, " ").trim().replace(PREFIX, "");
+	return withoutClosingWord(trimEndChars(plain, ".!?", true));
 }
 
 const NOT_A_REQUEST =
