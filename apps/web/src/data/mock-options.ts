@@ -13,6 +13,7 @@ import type {
 	InsightsScenario,
 	RecurringScenario,
 	MovementsScenario,
+	PlansScenario,
 	SettingsScenario,
 } from "@home-budget/mocks";
 import type { Role } from "./data-source.ts";
@@ -67,6 +68,8 @@ export interface MockOptions {
 	readonly settings?: SettingsScenario;
 	/** Which envelopes the Envelopes page starts with (`?envelopes=list|empty`); none = the usual household. */
 	readonly envelopes?: EnvelopesScenario;
+	/** Which plans the Savings plans page starts with (`?plans=list|empty|lean`); none = the usual household. */
+	readonly plans?: PlansScenario;
 	/** `?tax=off`: a household whose sales tax rate is 0, so the checks add no tax and the page has no "No sales tax" box (MR-182). */
 	readonly tax?: "off";
 	/** `?place=omaha-ne`: the household's default tax place (an id from core's table of tax places); none = the app's default. */
@@ -104,6 +107,9 @@ export const MOCK_SETTINGS_STARTS = [
 /** The households the mock Envelopes page can start with (`?envelopes=...`). */
 export const MOCK_ENVELOPES_STARTS = ["list", "empty"] as const satisfies readonly EnvelopesScenario[];
 
+/** The households the mock Savings plans page can start with (`?plans=...`). */
+export const MOCK_PLANS_STARTS = ["list", "empty", "lean"] as const satisfies readonly PlansScenario[];
+
 /** The tables the mock Aliases page can start with (`?aliases=...`). */
 export const MOCK_ALIASES_STARTS = [
 	"list",
@@ -139,6 +145,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const recurring = MOCK_RECURRING_STARTS.find((s) => s === params.get("recurring"));
 	const settings = MOCK_SETTINGS_STARTS.find((s) => s === params.get("settings"));
 	const envelopes = MOCK_ENVELOPES_STARTS.find((s) => s === params.get("envelopes"));
+	const plans = MOCK_PLANS_STARTS.find((s) => s === params.get("plans"));
 	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
 	const insights = MOCK_INSIGHTS_STARTS.find((s) => s === params.get("insights"));
 	const place = TAX_PLACES.find((p) => p.id === params.get("place"))?.id;
@@ -156,6 +163,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(recurring === undefined ? {} : { recurring }),
 		...(settings === undefined ? {} : { settings }),
 		...(envelopes === undefined ? {} : { envelopes }),
+		...(plans === undefined ? {} : { plans }),
 		...(movements === undefined ? {} : { movements }),
 		...(insights === undefined ? {} : { insights }),
 		...(params.get("tax") === "off" ? { tax: "off" as const } : {}),

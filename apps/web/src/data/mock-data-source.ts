@@ -135,6 +135,7 @@ import { createMockInsights } from "./mock-insights.ts";
 import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
 import { createMockSettings, type MockSettings } from "./mock-settings.ts";
 import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelope-editor.ts";
+import { createMockPlans, type MockPlans } from "./mock-plans.ts";
 import { createMockMovements, type MockMovements } from "./mock-movements.ts";
 import { createMockSimplefin } from "./mock-simplefin.ts";
 
@@ -181,6 +182,7 @@ export interface MockDataSource extends DataSource {
 	storedSettings: MockSettings["storedSettings"];
 	/** What the Worker would write in the audit log for each Envelopes change, in order: who, what, and the envelope's id. */
 	envelopeAudit: MockEnvelopeEditor["envelopeAudit"];
+	planAudit: MockPlans["planAudit"];
 	/** The money movements the Money movements page removed (archived, not deleted), oldest first. */
 	archivedMovements: MockMovements["archivedMovements"];
 	/**
@@ -1048,6 +1050,13 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			personId,
 			role,
 			start: options.envelopes,
+			clock,
+			days,
+			fail: () => (broken ? unreachable() : undefined),
+		}),
+		...createMockPlans({
+			personId,
+			start: options.plans,
 			clock,
 			days,
 			fail: () => (broken ? unreachable() : undefined),

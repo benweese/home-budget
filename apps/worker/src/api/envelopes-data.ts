@@ -56,43 +56,46 @@ export function envelopeFactsOf(
 	clock: Clock,
 ): EnvelopeFacts[] {
 	const moves = household.moves.map((m) => m.move);
-	return household.envelopes.map((e): EnvelopeFacts => {
-		const cadence = e.cadence;
-		const at = cadence.kind === "custom" ? cadence.start : clock.today;
-		const summary = envelopeSummary(e, at, clock.today, household.entries, moves, household.envelopes);
-		const later = laterAmount(e, clock.today);
-		return {
-			id: e.id,
-			name: e.name,
-			tag: e.tag,
-			kind: e.kind,
-			cadence: cadence.kind,
-			...(cadence.kind === "custom" ? { start: cadence.start, end: cadence.end } : {}),
-			amountCents: summary?.budget ?? null,
-			spentCents: summary?.spent ?? 0,
-			leftCents: summary?.left ?? null,
-			// A fund's parts: what it started with (the form's Total), what came out of it, what was paid back. Core worked them out.
-			...(summary?.fund === undefined || cadence.kind !== "custom"
-				? {}
-				: {
-						fund: {
-							startCents: summary.fund.start,
-							spentCents: summary.fund.spent,
-							returnedCents: summary.fund.returned,
-							paidBackCents: summary.fund.paidBack,
-							...(summary.fund.adjusted === undefined ? {} : { adjustedCents: summary.fund.adjusted }),
-						},
-					}),
-			...(e.closedOn === undefined ? {} : { closedOn: e.closedOn }),
-			private: e.private,
-			createdBy: e.createdBy,
-			builtIn: e.builtIn,
-			version: versions.get(e.id) ?? 0,
-			// A weekly envelope closed for this week (MR-184): the page says so and offers Reopen.
-			...(summary?.closed === true ? { closedThisWeek: true as const } : {}),
-			...(later === undefined ? {} : { later }),
-		};
-	});
+	// A savings plan's envelope is changed on the Savings plans page, never here (its amount is what is set aside).
+	return household.envelopes
+		.filter((e) => e.plan !== true)
+		.map((e): EnvelopeFacts => {
+			const cadence = e.cadence;
+			const at = cadence.kind === "custom" ? cadence.start : clock.today;
+			const summary = envelopeSummary(e, at, clock.today, household.entries, moves, household.envelopes);
+			const later = laterAmount(e, clock.today);
+			return {
+				id: e.id,
+				name: e.name,
+				tag: e.tag,
+				kind: e.kind,
+				cadence: cadence.kind,
+				...(cadence.kind === "custom" ? { start: cadence.start, end: cadence.end } : {}),
+				amountCents: summary?.budget ?? null,
+				spentCents: summary?.spent ?? 0,
+				leftCents: summary?.left ?? null,
+				// A fund's parts: what it started with (the form's Total), what came out of it, what was paid back. Core worked them out.
+				...(summary?.fund === undefined || cadence.kind !== "custom"
+					? {}
+					: {
+							fund: {
+								startCents: summary.fund.start,
+								spentCents: summary.fund.spent,
+								returnedCents: summary.fund.returned,
+								paidBackCents: summary.fund.paidBack,
+								...(summary.fund.adjusted === undefined ? {} : { adjustedCents: summary.fund.adjusted }),
+							},
+						}),
+				...(e.closedOn === undefined ? {} : { closedOn: e.closedOn }),
+				private: e.private,
+				createdBy: e.createdBy,
+				builtIn: e.builtIn,
+				version: versions.get(e.id) ?? 0,
+				// A weekly envelope closed for this week (MR-184): the page says so and offers Reopen.
+				...(summary?.closed === true ? { closedThisWeek: true as const } : {}),
+				...(later === undefined ? {} : { later }),
+			};
+		});
 }
 
 /**

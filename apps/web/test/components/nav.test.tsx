@@ -66,7 +66,14 @@ test("after a switch the menu follows the new person: Reconcile and the Manage p
 	const account = () =>
 		[...root.querySelectorAll("nav[aria-label='Account menu'] a")].map((a) => a.textContent);
 	await expect.poll(account).toEqual(["Account"]);
-	expect(bar()).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes", "Ask Bob"]);
+	expect(bar()).toEqual([
+		"Dashboard",
+		"Can I spend this?",
+		"The Lynx Ledger",
+		"Envelopes",
+		"Savings plans",
+		"Ask Bob",
+	]);
 	await page.getByRole("button", { name: "Logged in as Morticia" }).click();
 	await expect.element(page.getByRole("button", { name: "Logged in as Gomez" })).toBeVisible();
 	await expect
@@ -76,6 +83,7 @@ test("after a switch the menu follows the new person: Reconcile and the Manage p
 			"Can I spend this?",
 			"The Lynx Ledger",
 			"Envelopes",
+			"Savings plans",
 			"Reconcile",
 			"Aliases",
 			"Cards",
@@ -88,7 +96,7 @@ test("after a switch the menu follows the new person: Reconcile and the Manage p
 	await page.getByRole("button", { name: "Logged in as Gomez" }).click();
 	await expect
 		.poll(bar)
-		.toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes", "Ask Bob"]);
+		.toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes", "Savings plans", "Ask Bob"]);
 	await expect.poll(account).toEqual(["Account"]);
 });
 

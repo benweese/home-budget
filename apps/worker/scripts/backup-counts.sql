@@ -8,6 +8,7 @@ SELECT 'envelope_weekly_amounts' AS table_name, count(*) AS row_count FROM envel
 SELECT 'envelope_closures' AS table_name, count(*) AS row_count FROM envelope_closures;
 SELECT 'envelope_moves' AS table_name, count(*) AS row_count FROM envelope_moves;
 SELECT 'fund_corrections' AS table_name, count(*) AS row_count FROM fund_corrections;
+SELECT 'plan_deposits' AS table_name, count(*) AS row_count FROM plan_deposits;
 SELECT 'entries' AS table_name, count(*) AS row_count FROM entries;
 SELECT 'entry_parts' AS table_name, count(*) AS row_count FROM entry_parts;
 SELECT 'roll_state' AS table_name, count(*) AS row_count FROM roll_state;

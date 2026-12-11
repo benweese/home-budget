@@ -1810,6 +1810,144 @@ interactions.push(
 	},
 );
 
+// Savings plans (/plans): the Member's list, the Admin's (the private plan as an amount only), the form open, every mistake on its field, a Check with its options, a plan saved, nothing fitting, Close asking first and closing, money set aside, and the menu.
+const PLANS = "plans?as=member";
+const onPlans =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Start a plan" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const fillPlan = (name, cost) => async (page) => {
+	await page.getByLabel("What is it?").fill(name);
+	await page.getByLabel("What does it cost?").fill(cost);
+};
+interactions.push(
+	{
+		name: "plans: the Member's list",
+		path: PLANS,
+		forced: true,
+		run: onPlans(),
+	},
+	{
+		name: "plans: the Admin's list, the private plan as an amount only",
+		path: "plans?as=admin",
+		forced: true,
+		run: onPlans((p) => p.getByRole("heading", { name: "Private plan" }).waitFor({ timeout: 5_000 })),
+	},
+	{
+		name: "plans: Start a plan open",
+		path: PLANS,
+		forced: true,
+		run: onPlans(press("Start a plan"), (p) =>
+			p.getByRole("heading", { name: "Start a plan", level: 2 }).waitFor(),
+		),
+	},
+	{
+		name: "plans: a Check with nothing typed (the button says why)",
+		path: PLANS,
+		run: onPlans(press("Start a plan"), (p) =>
+			p.getByText("Fill in what it is and what it costs").first().waitFor(),
+		),
+	},
+	{
+		name: "plans: a mistake on its field",
+		path: PLANS,
+		run: onPlans(press("Start a plan"), fillPlan("Weather vane", "lots"), press("Check"), (p) =>
+			p.getByText("like 12.50").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "plans: a Check shows the options as radio choices",
+		path: PLANS,
+		forced: true,
+		run: onPlans(press("Start a plan"), fillPlan("Weather vane", "600"), press("Check"), (p) =>
+			p.getByRole("group", { name: "Pick how to save" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "plans: a plan saved",
+		path: PLANS,
+		forced: true,
+		run: onPlans(
+			press("Start a plan"),
+			fillPlan("Weather vane", "600"),
+			press("Check"),
+			(p) => p.getByRole("group", { name: "Pick how to save" }).waitFor({ timeout: 5_000 }),
+			press("Save the plan"),
+			(p) => p.getByText("Started the plan").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "plans: a private plan saved",
+		path: PLANS,
+		run: onPlans(
+			press("Start a plan"),
+			fillPlan("Surprise lamp", "300"),
+			(p) => p.getByRole("checkbox", { name: "Keep this plan private" }).check(),
+			press("Check"),
+			(p) => p.getByRole("group", { name: "Pick how to save" }).waitFor({ timeout: 5_000 }),
+			press("Save the plan"),
+			(p) => p.getByRole("heading", { name: "Surprise lamp" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "plans: little free, so the options read tight",
+		path: "plans?as=member&plans=lean",
+		forced: true,
+		run: onPlans(press("Start a plan"), fillPlan("Big boat", "9000"), press("Check"), (p) =>
+			p.getByText("Tight").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "plans: nothing fits",
+		path: "plans?as=member&plans=lean",
+		run: onPlans(press("Start a plan"), fillPlan("Castle", "1000000"), press("Check"), (p) =>
+			p.getByRole("group", { name: "Nothing fits right now" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "plans: no plans yet",
+		path: "plans?as=member&plans=empty",
+		run: onPlans((p) => p.getByRole("heading", { name: "No plans yet" }).waitFor()),
+	},
+	{
+		name: "plans: Change a plan",
+		path: PLANS,
+		run: onPlans(press("Change Greenhouse for the roses"), (p) =>
+			p.getByRole("heading", { name: "Change this plan" }).waitFor(),
+		),
+	},
+	{
+		name: "plans: Close asks first",
+		path: PLANS,
+		forced: true,
+		run: onPlans(press("Close Anniversary surprise"), (p) => p.getByText("Close this plan?").waitFor()),
+	},
+	{
+		name: "plans: Close then Yes, close it",
+		path: PLANS,
+		run: onPlans(press("Close Anniversary surprise"), press("Yes, close it"), (p) =>
+			p.getByRole("heading", { name: "Closed plans" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "plans: money set aside",
+		path: PLANS,
+		run: onPlans(press(/I set this aside: .*Greenhouse for the roses/), (p) =>
+			p.getByText("Set aside").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "plans: the Menu lists Savings plans for both",
+		path: PLANS,
+		run: onPlans(async (p) => {
+			await openPageMenu(p);
+			await p.getByRole("link", { name: "Savings plans" }).first().waitFor();
+		}),
+	},
+);
+
 // The docked Ask Bob box (under the heading of Can I spend this?, the Dashboard, the Ledger and Envelopes): its suggested questions in the
 // fold, an answer in place, a typed question (the demo says it needs the real app), Ask with nothing typed, Close, and the Member's box.
 const dockField = (page) => page.getByRole("textbox", { name: "Ask Bob", exact: true });
@@ -2948,6 +3086,13 @@ const result = await runA11yChecks({
 				"bob?as=admin&mock=loading",
 				"bob?as=admin&mock=error",
 				"bob",
+				"plans?as=member",
+				"plans?as=admin",
+				"plans?as=member&plans=empty",
+				"plans?as=member&plans=lean",
+				"plans?as=member&mock=loading",
+				"plans?as=member&mock=error",
+				"plans",
 				"money-movements?as=admin",
 				"money-movements?as=admin&movements=empty",
 				"money-movements?as=admin&movements=problems",

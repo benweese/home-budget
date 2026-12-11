@@ -66,7 +66,14 @@ test("the real app's avatar menu ends with Log out, a plain link to the address 
 	// A member: Account and Log out (Settings is the admin's). The page menu holds none of them.
 	expect(menuLinks(root).map((l) => l.text)).toEqual(["Account", "Log out"]);
 	const pageMenu = [...root.querySelectorAll('nav[aria-label="Switch page"] a')].map((a) => a.textContent);
-	expect(pageMenu).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes", "Ask Bob"]);
+	expect(pageMenu).toEqual([
+		"Dashboard",
+		"Can I spend this?",
+		"The Lynx Ledger",
+		"Envelopes",
+		"Savings plans",
+		"Ask Bob",
+	]);
 	// The Account page, where the Account entry points, is marked as the current page.
 	expect(root.querySelector('nav a[aria-current="page"]')?.textContent).toBe("Account");
 });

@@ -65,6 +65,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/spend",
 		"/ledger",
 		"/envelopes",
+		"/plans",
 		"/bob",
 		"/reconcile",
 		"/aliases",
@@ -92,6 +93,7 @@ test("every page of the page menu is in one sidebar group: Daily (the default), 
 		["/spend", "Daily"],
 		["/ledger", "Daily"],
 		["/envelopes", "Daily"],
+		["/plans", "Daily"],
 		["/bob", "Bob"],
 		["/reconcile", "Manage"],
 		["/aliases", "Manage"],
@@ -165,7 +167,7 @@ test("desktop, admin: the sidebar has Daily, Manage and Bob, each with its pages
 	expect(groupNames(root)).toEqual(["Daily", "Manage", "Bob"]);
 	const groups = [...root.querySelectorAll('nav[aria-label="Switch page"] details')];
 	expect(groups.map((g) => texts([...g.querySelectorAll("a")]))).toEqual([
-		["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes"],
+		["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes", "Savings plans"],
 		["Reconcile", "Aliases", "Cards", "Tags", "Recurring", "Money movements"],
 		["Ask Bob"],
 	]);
@@ -182,12 +184,14 @@ test("desktop, admin: the sidebar has Daily, Manage and Bob, each with its pages
 		null,
 		null,
 		null,
+		null,
 	]);
 	expect(links.map((a) => a.getAttribute("href"))).toEqual([
 		"/dashboard?as=admin",
 		"/spend?as=admin",
 		"/ledger?as=admin",
 		"/envelopes?as=admin",
+		"/plans?as=admin",
 		"/reconcile?as=admin",
 		"/aliases?as=admin",
 		"/cards?as=admin",
@@ -287,6 +291,7 @@ test("desktop, member: no Manage group, no Reconcile and none of the editors, no
 		"Can I spend this?",
 		"The Lynx Ledger",
 		"Envelopes",
+		"Savings plans",
 		"Ask Bob",
 	]);
 	expect(groupNames(root)).toEqual(["Daily", "Bob"]);
@@ -322,6 +327,7 @@ test("phone, admin: the Menu panel has the same groups, and Reconcile and Aliase
 		"Can I spend this?",
 		"The Lynx Ledger",
 		"Envelopes",
+		"Savings plans",
 		"Reconcile",
 		"Aliases",
 		"Cards",
@@ -335,7 +341,7 @@ test("phone, admin: the Menu panel has the same groups, and Reconcile and Aliase
 	await page.viewport(1280, 900);
 	// Widened, the panel closes and the same navigation is the sidebar column, with the same pages.
 	await expect.poll(() => root.querySelector("dialog.site-panel")).toBeNull();
-	await expect.poll(() => visibleNavLinks(root).length).toBe(11);
+	await expect.poll(() => visibleNavLinks(root).length).toBe(12);
 	expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
 	expect(root.querySelector(".site-menu-button")).toBeNull();
 });
@@ -371,7 +377,7 @@ test("keyboard, desktop: Tab walks each group's name then its pages, the avatar 
 	if (!(first instanceof HTMLElement)) throw new Error("no sidebar");
 	first.focus();
 	const walked: (string | null | undefined)[] = [document.activeElement?.textContent];
-	for (let i = 0; i < 15; i++) {
+	for (let i = 0; i < 16; i++) {
 		await userEvent.tab();
 		walked.push(document.activeElement?.textContent);
 	}
@@ -381,6 +387,7 @@ test("keyboard, desktop: Tab walks each group's name then its pages, the avatar 
 		"Can I spend this?",
 		"The Lynx Ledger",
 		"Envelopes",
+		"Savings plans",
 		"Manage",
 		"Reconcile",
 		"Aliases",

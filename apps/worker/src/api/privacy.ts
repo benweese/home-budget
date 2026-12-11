@@ -19,6 +19,20 @@ import type { Household } from "./load.ts";
 /** What a private envelope's name reads as to everyone but its creator. */
 export const PRIVATE_NAME = "Private";
 
+/** What a private savings plan's envelope reads as to everyone but its maker: the line says what it is, and nothing about it. */
+export const PRIVATE_PLAN_LABEL = "Private plan";
+
+/** The name another person sees for a hidden envelope. */
+export const hiddenNameOf = (envelope: Pick<Envelope, "plan"> | undefined): string =>
+	envelope?.plan === true ? PRIVATE_PLAN_LABEL : PRIVATE_NAME;
+
+/**
+ * Another person's private plan that has been closed: it holds nothing, so it is on no list of envelopes at all, and where it
+ * must stay (the snapshots' envelope list, which the forecast reads) the day it was closed is not told: see `masked` in snapshots.ts.
+ */
+export const isHiddenClosedPlan = (privacy: Pick<Privacy, "hides">, envelope: Envelope): boolean =>
+	envelope.plan === true && envelope.closedOn !== undefined && privacy.hides(envelope.id);
+
 /** What a hidden envelope's tag reads as in a note. */
 export const PRIVATE_TAG = "#private";
 

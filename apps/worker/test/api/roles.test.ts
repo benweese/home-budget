@@ -226,6 +226,7 @@ describe("routes any signed-in person may call", () => {
 			"POST /api/ledger/transactions/:id/remove",
 			"POST /api/ledger/transactions/:id/undo-add",
 			"POST /api/ledger/undo/:id",
+			"POST /api/plans",
 			"PUT /api/account",
 			"PUT /api/dashboard/layout",
 		]);

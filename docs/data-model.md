@@ -73,11 +73,12 @@ page shows only connected or not connected, and a disconnect sets the column bac
 | Table                     | What it holds                                                                                                                                                                                                                                                     |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `recurring`               | Bills, paychecks and transfers with their schedule (weekly, monthly or yearly) and a start and end day.                                                                                                                                                           |
-| `envelopes`               | Budget and fund envelopes: weekly or a custom date range, private or not, closed or open.                                                                                                                                                                         |
+| `envelopes`               | Budget and fund envelopes: weekly or a custom date range, private or not, closed or open. A savings plan is its goal columns (cost, planned amount, target date, notes, private).                                                                                 |
 | `envelope_weekly_amounts` | A weekly envelope's amount from a period's first day. A change is a new row (or, for a week that already has one, a new `cents` on that row; the admin's Change amount, MR-183).                                                                                  |
 | `envelope_closures`       | A weekly envelope closed for one week (MR-184): the envelope, the week's first day, who closed it and when, and when it was reopened. One row per envelope and week; a reopen fills `reopened_at`, closing the same week again clears it. Never deleted.          |
 | `envelope_moves`          | Money moved from one envelope to another inside one period.                                                                                                                                                                                                       |
 | `fund_corrections`        | A fund's dated correction of what it has left (MR-138): the signed difference taken off Left, never an entry. Undo marks the row, nothing is deleted.                                                                                                             |
+| `plan_deposits`           | The money set aside for a savings plan, one row per set-aside (a day and an amount), so a plan's saved total can always be added up again and an undo removes one row.                                                                                            |
 | `entries`                 | One amount on one day: Planned, Charged, Pending or Posted, typed in or from the bank, with a note. It also keeps the day the bank posted it, once it did, who ticked Private, and where the household put it among its day's lines (`sort_order`, display only). |
 | `entry_parts`             | The envelopes an entry is split across (one row for a plain charge, two or three for a split).                                                                                                                                                                    |
 | `roll_state`              | Working data for reconcile: the day an entry started rolling forward, and the day its bank item vanished.                                                                                                                                                         |
@@ -140,25 +141,27 @@ The app has two roles, set on the person's row in `people`. A person with no rol
 
 ### What each role may do
 
-| Area                                                                             | Admin | Member |
-| -------------------------------------------------------------------------------- | ----- | ------ |
-| Read the entries, envelopes, forecast, mortgage pot, people and a role summary   | Yes   | Yes    |
-| Open Partner's page and the dashboard (each is built for the person asking)      | Yes   | Yes    |
-| Add it, Add a charge, Move money                                                 | Yes   | Yes    |
-| Save a note on a payment that needs one (the Member's job)                       | No    | Yes    |
-| Undo an entry they added                                                         | Yes   | Yes    |
-| Undo an entry somebody else added                                                | Yes   | No     |
-| Read Settings and the recurring items, aliases, cards, tags, money movements     | Yes   | No     |
-| Read the tags to pick from (the ones not archived)                               | Yes   | Yes    |
-| Read the SimpleFIN status and weekly envelope amounts                            | Yes   | No     |
-| Paste a SimpleFIN setup token, or disconnect SimpleFIN                           | Yes   | No     |
-| Add, change, close or reopen a custom or fund envelope, or put money into a fund | Yes   | Yes    |
-| Close a weekly envelope for the week, or change its amount                       | Yes   | No     |
-| Save or remove an alias (a removal archives it)                                  | Yes   | No     |
-| Add, change, end or remove a recurring item (a removal archives it)              | Yes   | No     |
-| Open the Reconcile page and press its buttons                                    | Yes   | No     |
-| See the trust account's balance                                                  | Yes   | No     |
-| See the reconcile mode, last good pull and errors                                | Yes   | No     |
+| Area                                                                                                | Admin | Member |
+| --------------------------------------------------------------------------------------------------- | ----- | ------ |
+| Read the entries, envelopes, forecast, mortgage pot, people and a role summary                      | Yes   | Yes    |
+| Open Partner's page and the dashboard (each is built for the person asking)                         | Yes   | Yes    |
+| Add it, Add a charge, Move money                                                                    | Yes   | Yes    |
+| Save a note on a payment that needs one (the Member's job)                                          | No    | Yes    |
+| Undo an entry they added                                                                            | Yes   | Yes    |
+| Undo an entry somebody else added                                                                   | Yes   | No     |
+| Read Settings and the recurring items, aliases, cards, tags, money movements                        | Yes   | No     |
+| Read the tags to pick from (the ones not archived)                                                  | Yes   | Yes    |
+| Read the SimpleFIN status and weekly envelope amounts                                               | Yes   | No     |
+| Paste a SimpleFIN setup token, or disconnect SimpleFIN                                              | Yes   | No     |
+| Add, change, close or reopen a custom or fund envelope, or put money into a fund                    | Yes   | Yes    |
+| Close a weekly envelope for the week, or change its amount                                          | Yes   | No     |
+| Use a shared savings plan (read, add, change, close, set money aside)                               | Yes   | Yes    |
+| Read or change a private plan (its maker only; nobody else, the Admin included, sees even its name) | Own   | Own    |
+| Save or remove an alias (a removal archives it)                                                     | Yes   | No     |
+| Add, change, end or remove a recurring item (a removal archives it)                                 | Yes   | No     |
+| Open the Reconcile page and press its buttons                                                       | Yes   | No     |
+| See the trust account's balance                                                                     | Yes   | No     |
+| See the reconcile mode, last good pull and errors                                                   | Yes   | No     |
 
 A Member is refused with a 403 in plain words ("Only an Admin can ..."), before the request's inputs are even read, so a
 refusal teaches them nothing about the route.
