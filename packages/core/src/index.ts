@@ -1384,3 +1384,24 @@ export {
 } from "./ledger-reorder.ts";
 export * from "./bob/index.ts";
 export * from "./flags/index.ts";
+
+export {
+	VARY_ENTRY_LIMIT,
+	VARY_MIN_SAMPLES,
+	VARY_MONTHS,
+	VARY_SAMPLE,
+	medianCents,
+	monthLabel,
+	usualDifferenceWords,
+	varyWindowStart,
+	varyingSpend,
+	varyingTableView,
+	type VaryAlias,
+	type VaryAmount,
+	type VaryEntry,
+	type VaryMonth,
+	type VaryingAmountRow,
+	type VaryingMonthRow,
+	type VaryingStore,
+	type VaryingTableView,
+} from "./varying-spend.ts";

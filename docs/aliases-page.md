@@ -91,6 +91,34 @@ Match) for its type-ahead and offers to add a renamed bank line as another match
   no ASCII letters or digits has no words at all and is refused). So two names that differ only by an accented or non-Latin letter can
   be called the same place (a false "There's already an alias called ..."): give one of them a plain-letter spelling, or merge them.
 
+## What each store's amounts did
+
+A grocery chain is one store with a new total on every visit, so the app keeps track of what each store's amounts do, for **every store the household has an alias for**. There is nothing to tick and nothing in Reconcile changes: "Amount differs" reads exactly as it always did. The numbers are the household's own record, kept for the dashboard's Insights widgets to draw later ([MR-211](./money-rules)).
+
+**A store is its canonical merchant** (the alias's name and the entry's saved merchant; capital letters, spaces and punctuation ignored), so two alias rows of one name (old twins; MR-200 stops new ones) each show the same numbers.
+
+**On this page.** The open edit form of a saved alias shows, under the form, **Spending at `<store>`** whenever the store has any posted spending in the last 6 calendar months: the usual amount, the lowest and highest, how the latest compares, and two small tables, "The last 8 amounts, newest first" (day, how long ago, spent) and "Money out by month, the last 6 months" (month, number of amounts, spent). Words and figures only: no chart image, and no colour carries anything (money out is "−$84.12" with its words for a screen reader). A store with fewer than 3 amounts says "2 posted amounts so far. It takes 3 to say what is usual." and still lists them. A store with no posted spending in the window shows nothing, and so does the add form. The tables have two columns: the day or month wraps by words, and a figure is never split across lines (the figure column does not wrap); if a table is ever wider than its box it scrolls inside the box, so 320px, 402px and 300% text never scroll the page (checked down to 134px).
+
+### The shape (for the Insights widgets)
+
+`varyingSpend(entries, aliases, now, timeZone?)` in `@home-budget/core` (`varying-spend.ts`) is pure and exported for the widgets (no widget uses it yet). `entries` are `{ id, date, amountCents, status, merchant? }` (money out is negative; only posted money out of a store's canonical merchant, dated up to today and inside the last 6 calendar months, counts); `aliases` are anything with `{ id, merchant }`; `now` is the moment asked and `timeZone` the household's (default UTC) for "today". It returns one `VaryingStore` for each alias whose store has posted money out in the window (an alias with none has no item), in the aliases' order. The newest-first order is made from the dates (then the id), whatever order the entries come in:
+
+| Field                         | Meaning                                                                                                                               |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `aliasId`, `merchant`         | The alias and its canonical name.                                                                                                     |
+| `count`                       | Posted money-out entries in the 6 months.                                                                                             |
+| `recent`                      | The latest 8, newest first: `{ entryId, date, cents (positive), daysAgo }`.                                                           |
+| `typicalCents`                | Median of `recent` (an even count averages the middle two, half a cent rounds up); `null` below 3 amounts.                            |
+| `lowestCents`, `highestCents` | Least and most of `recent`.                                                                                                           |
+| `lastVsTypicalCents`          | Newest amount minus typical (positive = more than usual); `null` without a typical.                                                   |
+| `months`                      | 6 items, oldest first, this month last: `{ month: "2026-12", label: "Dec 2026", totalCents (positive), count }`; an empty month is 0. |
+
+`varyingTableView(store)` words one store for a table (`heading`, `summary` lines, `amounts` and `months` rows with `moneyCents` as money out). A widget calls `varyingSpend` with its own entries; it never needs the Worker's snapshot.
+
+On the wire the Aliases snapshot carries `varying` (an array of `VaryingStore`, `varyingStoreSchema`), only on the page's own read (`GET /api/aliases/snapshot`), never on the saves and questions. The Worker reads no extra rows: `loadHousehold` already has every entry, so `varyingEntries` keeps only the posted money out of stores that have an alias inside the 6 months (sorted newest first by date, then id; at most 300 a store), leaves out another person's Private entries and private envelopes as the "recent lines" do, and hands them to `varyingSpend`. No bound parameter is spent, so D1's 100-parameter limit never comes into it. Only a day, an amount and the saved merchant are used; raw bank text is never read or kept.
+
+**Known limits:** a store is matched by the entry's saved merchant, so an entry that never got the alias's name (typed by hand, or from before the alias existed, until "Also apply to earlier entries" names it) is not counted. The page's read carries one small item for each alias that has spending, so the answer grows with the number of aliases (a few hundred bytes each).
+
 ## Try a bank line
 
 **Try a bank line** is a fold under the list (and last on the page). Its heading "Try a bank line" is outside the fold's summary ("Paste a line from the bank", with the browser's own triangle and a 44px height), so the heading is always a heading. It opens by itself when a line has been typed or an answer is showing. Paste one line from the bank, say if it was money coming in, and press **Try it**. The page says what the aliases make of it, the way reconcile reads it: the alias that wins (with its envelope and owner), the money
@@ -192,7 +220,7 @@ and counted. A card whose name another alias already has says so at once ("Can't
 **Applying.** **Apply the ticked groups** first shows one summary: how many aliases will be archived, how many spellings added, how many
 new aliases made, every alias's change ("Kept. Envelope X becomes Y", the envelope and owner a removed alias had), and which ticked groups can't be applied and why. **Yes, tidy these groups** applies one group at a time through the
 existing routes: the merge (`merge-preview`, then `merge`, MR-175) and then the alias save (`POST /api/aliases`, MR-200) for the bank
-names, on the alias list read fresh for each group. The spellings are added the way the ledger's rename offer adds one: the alias row is written back whole with only its Match (and name) changed (core's `aliasRowWrite`), so every field it has, `varies` included, round-trips. A group of bank names alone makes one new alias (no envelope, no owner). Earlier
+names, on the alias list read fresh for each group. The spellings are added the way the ledger's rename offer adds one: the alias row is written back whole with only its Match (and name) changed (core's `aliasRowWrite`), so every field it has, one added later included, round-trips. A group of bank names alone makes one new alias (no envelope, no owner). Earlier
 entries are never changed. If a group fails, or the merge went through but the spellings were refused, the result lists it in words (for a half-done group, with the bank names that were not added) and
 the others carry on; a half-done group stays on the page as the alias that now holds the place plus those bank names, unticked, so it can be tried again; a lost connection stops the run and names the groups not tried (they stay ticked). **Nothing the model says is
 stored**: close the section, or leave the page, and it is gone.
@@ -231,13 +259,13 @@ only its Match changed, but a change made between that read and the write is sti
 admin tabs saving at the same moment can add the same words twice, or one edit can overwrite the other (the last save wins, and
 both are in the audit lines). The list marks a repeated Match as needing a fix. With one admin this is not worth a rule yet.
 
-| Call                              | What it does                                                                                                                          |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/aliases/names`          | Both roles: the alias names the Ledger's type-ahead offers (the admin's with each Match; none on a private envelope for a Member).    |
-| `GET /api/aliases/snapshot`       | The page's data (the active rows, the envelopes and people an alias may name, the money movements, the bank words, the recent lines). |
-| `POST /api/aliases`               | Save a row: a new one, or the one named by `id`. Answers `saved`, `refused` or `gone`. With `apply` it also applies the alias.        |
-| `POST /api/aliases/apply-preview` | The question before a save: how many earlier entries it would change, a sample in words, what is left alone. Writes nothing.          |
-| `POST /api/aliases/:id/remove`    | Archive a row. Answers `removed` or `gone`.                                                                                           |
+| Call                              | What it does                                                                                                                                                                       |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/aliases/names`          | Both roles: the alias names the Ledger's type-ahead offers (the admin's with each Match; none on a private envelope for a Member).                                                 |
+| `GET /api/aliases/snapshot`       | The page's data (the active rows, the envelopes and people an alias may name, the money movements, the bank words, the recent lines and, for each store with spending, `varying`). |
+| `POST /api/aliases`               | Save a row: a new one, or the one named by `id`. Answers `saved`, `refused` or `gone`. With `apply` it also applies the alias.                                                     |
+| `POST /api/aliases/apply-preview` | The question before a save: how many earlier entries it would change, a sample in words, what is left alone. Writes nothing.                                                       |
+| `POST /api/aliases/:id/remove`    | Archive a row. Answers `removed` or `gone`.                                                                                                                                        |
 
 ## In the demo
 

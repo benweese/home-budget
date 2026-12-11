@@ -422,6 +422,18 @@ describe("the Aliases page on the wire", () => {
 		}
 	});
 
+	it("carries a store's numbers, and refuses numbers that make no sense", () => {
+		const snapshot = aliasesSnapshot();
+		expect(snapshot.varying?.length).toBe(1);
+		const bad = plainObject(overTheWire(snapshot));
+		const parses = (varying: unknown): boolean =>
+			aliasesSnapshotSchema.safeParse({ ...bad, varying }).success;
+		expect(parses(overTheWire(snapshot.varying))).toBe(true);
+		expect(parses([{ ...plainObject(overTheWire(snapshot.varying?.at(0))), count: -1 }])).toBe(false);
+		expect(parses([{ ...plainObject(overTheWire(snapshot.varying?.at(0))), months: "none" }])).toBe(false);
+		expect(parses([{ ...plainObject(overTheWire(snapshot.varying?.at(0))), lowestCents: null }])).toBe(false);
+	});
+
 	it("refuses a snapshot with a money movement kind that doesn't exist", () => {
 		const bad = plainObject(overTheWire(aliasesSnapshot()));
 		expect(

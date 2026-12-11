@@ -172,6 +172,8 @@ import {
 	partsText,
 	pullReconcile,
 	signedMoney,
+	varyingSpend,
+	varyingTableView,
 	resolveNoteTags,
 	entryKindOf,
 	type RecurringItemKind,
@@ -189,6 +191,8 @@ import {
 	unlistedNoteTags,
 } from "@home-budget/core";
 import {
+	ALIAS_VARY_NOW,
+	aliasVaryEntries,
 	accounts,
 	aliases,
 	badSnapshot,
@@ -4158,3 +4162,48 @@ describe("showing money (MR-160)", () => {
 		expect(keys).toContain("family_lender_name");
 	});
 });
+
+describe("What each store's amounts did (MR-211)", () => {
+	const grocer = { id: "alias-1", merchant: "Graveside Grocer" };
+
+	rule(
+		"MR-211",
+		"a store with an alias has its last 8 amounts, typical, lowest, highest, the latest against typical and six months of money out, in integer cents, with nothing to switch on",
+		() => {
+			const [store] = varyingSpend(aliasVaryEntries(), [grocer], ALIAS_VARY_NOW, "America/New_York");
+			expect(store?.count).toBe(10);
+			expect(store?.recent.map((r) => r.cents)).toEqual([
+				8_412, 9_120, 10_860, 8_030, 12_105, 9_975, 11_340, 8_800,
+			]);
+			expect(store?.typicalCents).toBe(9_548);
+			expect(store?.lowestCents).toBe(8_030);
+			expect(store?.highestCents).toBe(12_105);
+			expect(store?.lastVsTypicalCents).toBe(-1_136);
+			expect(store?.months.map((m) => [m.month, m.totalCents, m.count])).toEqual([
+				["2026-07", 9_450, 1],
+				["2026-08", 19_000, 2],
+				["2026-09", 11_340, 1],
+				["2026-10", 22_080, 2],
+				["2026-11", 28_010, 3],
+				["2026-12", 8_412, 1],
+			]);
+			expect(varyingTableView(store ?? fail()).summary).toEqual([
+				"Usual: $95.48, the middle of the last 8 amounts.",
+				"Lowest $80.30, highest $121.05.",
+				"The latest was $11.36 less than usual.",
+			]);
+			// The Aliases page: the corner grocer's row carries its numbers; an alias whose store has no spending carries none.
+			const rows = aliasesPage(aliasesSnapshot()).rows;
+			expect(rows.find((r) => r.merchant === "Graveside Grocer")?.varying?.heading).toBe(
+				"Spending at Graveside Grocer",
+			);
+			expect(rows.filter((r) => r.varying !== undefined).map((r) => r.merchant)).toEqual([
+				"Graveside Grocer",
+			]);
+		},
+	);
+});
+
+function fail(): never {
+	throw new Error("expected a value");
+}
