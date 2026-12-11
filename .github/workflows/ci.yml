@@ -43,7 +43,10 @@ jobs:
       # Component tests run in a real browser (Vitest browser mode).
       - run: npx playwright install --with-deps chromium
       - run: npm run format:check
+      # ESLint's type-aware rules outgrow Node's default heap on bigger pull requests.
       - run: npm run lint
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
       - run: npm run typecheck
       - run: npm run test:coverage
 
