@@ -1,0 +1,209 @@
+{
+	"today": "2026-12-10",
+	"timeZone": "America/New_York",
+	"history": {
+		"state": "ok",
+		"firstDay": "2026-11-01",
+		"monthCount": 2
+	},
+	"months": [
+		{
+			"month": "2026-11",
+			"label": "November 2026",
+			"short": "Nov",
+			"totalCents": 16200,
+			"count": 6,
+			"current": false,
+			"days": 30,
+			"coverage": "full"
+		},
+		{
+			"month": "2026-12",
+			"label": "December 2026",
+			"short": "Dec",
+			"totalCents": 10500,
+			"count": 3,
+			"current": true,
+			"days": 10,
+			"coverage": "full"
+		}
+	],
+	"compare": {
+		"available": true,
+		"thisMonth": "2026-12",
+		"lastMonth": "2026-11",
+		"thisLabel": "December 2026",
+		"lastLabel": "November 2026",
+		"dayCount": 10,
+		"lastDayCount": 10,
+		"thisCents": 10500,
+		"lastLikeForLikeCents": 6500,
+		"lastFullCents": 16200,
+		"changeCents": 4000,
+		"changePercent": 62,
+		"rangeText": "Dec 1 to 10, against Nov 1 to 10"
+	},
+	"byEnvelope": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"hidden": false,
+			"kind": "weekly",
+			"thisCents": 8500,
+			"lastCents": 5000,
+			"lastFullCents": 12000,
+			"changeCents": 3500,
+			"changePercent": 70,
+			"changeText": "Up $35.00 (70%) on last month",
+			"sharePercent": 81
+		},
+		{
+			"id": "no-envelope",
+			"name": "No envelope",
+			"hidden": false,
+			"kind": "none",
+			"thisCents": 2000,
+			"lastCents": 1500,
+			"lastFullCents": 3300,
+			"changeCents": 500,
+			"changePercent": 33,
+			"changeText": "Up $5.00 (33%) on last month",
+			"sharePercent": 19
+		}
+	],
+	"byStore": [
+		{
+			"key": "gravesidegrocer",
+			"name": "Graveside Grocer",
+			"hidden": false,
+			"thisCents": 8500,
+			"lastCents": 5000,
+			"lastFullCents": 12000,
+			"changeCents": 3500,
+			"changePercent": 70,
+			"changeText": "Up $35.00 (70%) on last month",
+			"count": 2,
+			"sharePercent": 81
+		},
+		{
+			"key": "cornerbakery",
+			"name": "Corner Bakery",
+			"hidden": false,
+			"thisCents": 2000,
+			"lastCents": 1500,
+			"lastFullCents": 4200,
+			"changeCents": 500,
+			"changePercent": 33,
+			"changeText": "Up $5.00 (33%) on last month",
+			"count": 1,
+			"sharePercent": 19
+		}
+	],
+	"topStores": {
+		"thisMonth": [
+			{
+				"key": "gravesidegrocer",
+				"name": "Graveside Grocer",
+				"cents": 8500,
+				"count": 2,
+				"sharePercent": 81
+			},
+			{
+				"key": "cornerbakery",
+				"name": "Corner Bakery",
+				"cents": 2000,
+				"count": 1,
+				"sharePercent": 19
+			}
+		],
+		"lastThreeMonths": [
+			{
+				"key": "gravesidegrocer",
+				"name": "Graveside Grocer",
+				"cents": 20500,
+				"count": 5,
+				"sharePercent": 77
+			},
+			{
+				"key": "cornerbakery",
+				"name": "Corner Bakery",
+				"cents": 6200,
+				"count": 4,
+				"sharePercent": 23
+			}
+		],
+		"threeMonthsText": "November and December",
+		"privateThisCents": 0,
+		"privateLastThreeCents": 0
+	},
+	"trend": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"hidden": false,
+			"kind": "weekly",
+			"cents": [12000, 8500],
+			"totalCents": 20500
+		},
+		{
+			"id": "no-envelope",
+			"name": "No envelope",
+			"hidden": false,
+			"kind": "none",
+			"cents": [3300, 2000],
+			"totalCents": 5300
+		},
+		{
+			"id": "eatingout",
+			"name": "Eating out",
+			"hidden": false,
+			"kind": "weekly",
+			"cents": [900, 0],
+			"totalCents": 900
+		}
+	],
+	"highlights": [
+		{
+			"kind": "month-vs-last",
+			"text": "You have spent $105.00 so far this month, 62% more than the same days last month ($65.00).",
+			"facts": {
+				"thisCents": 10500,
+				"lastCents": 6500,
+				"changeCents": 4000,
+				"changePercent": 62,
+				"dayCount": 10
+			}
+		},
+		{
+			"kind": "envelope-up",
+			"text": "Groceries is up $35.00 (70%) on last month, mostly from Graveside Grocer.",
+			"facts": {
+				"envelope": "Groceries",
+				"changeCents": 3500,
+				"changePercent": 70,
+				"thisCents": 8500,
+				"lastCents": 5000,
+				"store": "Graveside Grocer"
+			}
+		},
+		{
+			"kind": "top-store",
+			"text": "Graveside Grocer is where the most went this month: $85.00 in 2 purchases, 81% of everything spent.",
+			"facts": {
+				"store": "Graveside Grocer",
+				"cents": 8500,
+				"sharePercent": 81,
+				"count": 2
+			}
+		},
+		{
+			"kind": "top-envelope",
+			"text": "Groceries took the most this month: $85.00, 81% of everything spent.",
+			"facts": {
+				"envelope": "Groceries",
+				"cents": 8500,
+				"sharePercent": 81
+			}
+		}
+	]
+}

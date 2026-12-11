@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
 	accountLinks,
+	DEFAULT_NAV_GROUP,
+	NAV_GROUPS,
 	matchRoute,
 	navLinks,
 	normalizePath,
@@ -175,5 +177,47 @@ describe("a page's menu group", () => {
 	it("goes with the page's audience: a member, or nobody known yet, is offered none of the group", () => {
 		expect(navLinks(grouped, "/", "member").map((l) => l.path)).toEqual(["/a", "/b"]);
 		expect(navLinks(grouped, "/").map((l) => l.path)).toEqual(["/a", "/b"]);
+	});
+});
+
+describe("a page's badge", () => {
+	const inbox: Route = { ...page("/inbox"), nav: "Inbox", group: "Bob", badgeNoun: "unread" };
+	const plain: Route = { ...page("/bob"), nav: "Ask Bob", group: "Bob" };
+	const listed = [plain, inbox];
+
+	it("has none unless the shell passes a count above zero for that path", () => {
+		expect(navLinks(listed, "/").map((l) => "badge" in l)).toEqual([false, false]);
+		expect(navLinks(listed, "/", undefined, {}).map((l) => "badge" in l)).toEqual([false, false]);
+		expect(navLinks(listed, "/", undefined, { "/inbox": 0 }).map((l) => "badge" in l)).toEqual([
+			false,
+			false,
+		]);
+		expect(navLinks(listed, "/", undefined, { "/inbox": -2 }).map((l) => "badge" in l)).toEqual([
+			false,
+			false,
+		]);
+	});
+
+	it("carries the count and its written words, for the page that has the count only", () => {
+		const links = navLinks(listed, "/", undefined, { "/inbox": 3, "/other": 9 });
+		expect(links.map((l) => l.badge)).toEqual([undefined, { count: 3, words: "3 unread" }]);
+	});
+
+	it("ignores a count that is not a whole number, and words a page with no badgeNoun by the number alone", () => {
+		expect(navLinks(listed, "/", undefined, { "/inbox": 2.5 })[1]?.badge).toBeUndefined();
+		expect(navLinks(listed, "/", undefined, { "/bob": 4 })[0]?.badge).toEqual({ count: 4, words: "4" });
+	});
+
+	it("follows the audience: a count for a page the person is not offered shows nowhere", () => {
+		const admin: Route = { ...inbox, audience: "admin" };
+		expect(navLinks([admin], "/", "member", { "/inbox": 3 })).toEqual([]);
+		expect(navLinks([admin], "/", "admin", { "/inbox": 3 })[0]?.badge?.count).toBe(3);
+	});
+});
+
+describe("the groups", () => {
+	it("are Daily, Manage and Bob, in that order, and a page with no group is filed under Daily", () => {
+		expect(NAV_GROUPS).toEqual(["Daily", "Manage", "Bob"]);
+		expect(DEFAULT_NAV_GROUP).toBe("Daily");
 	});
 });

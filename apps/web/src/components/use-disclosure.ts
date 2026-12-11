@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "preact/hooks";
 
 /**
- * The behaviour both header menus share, for a native `<details>`: Escape closes it and puts focus back on its button
+ * The behaviour the avatar menu's pop-up has, for a native `<details>`: Escape closes it and puts focus back on its button
  * (the `<summary>`); focus leaving it, a press anywhere else, or picking an entry (call `close`) closes it. Spread
  * `props` on the `<details>` and give it `ref`.
  */
@@ -27,6 +27,8 @@ export function useDisclosure() {
 	const props = {
 		onKeyDown: (event: KeyboardEvent): void => {
 			if (event.key !== "Escape" || ref.current?.open !== true) return;
+			// This Escape is spent on closing the menu: inside the phone's panel (a modal dialog) it must not close that too.
+			event.preventDefault();
 			close();
 			ref.current.querySelector("summary")?.focus();
 		},

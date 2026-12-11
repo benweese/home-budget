@@ -7,6 +7,7 @@ import type { MockOptions } from "../../src/data/mock-options.ts";
 import { CardsPage } from "../../src/pages/cards/CardsPage.tsx";
 import { CARDS_WORDS as W } from "../../src/pages/cards/cards-words.ts";
 import { mount, unmountAll } from "./render.tsx";
+import { besideAt } from "./split-widths.ts";
 
 /** The page as the admin, in a mock state. `wrap` changes what the source does. */
 async function open(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
@@ -61,7 +62,7 @@ const editCard = async (card: string): Promise<void> => {
 /** The page at 1280 wide: a table with the form beside it. */
 const wide = async (options: MockOptions = {}, wrap?: (source: DataSource) => DataSource) => {
 	const made = await open(options, wrap);
-	await page.viewport(1280, 900);
+	await page.viewport(1400, 900);
 	await ready();
 	await expect.poll(() => made.root.querySelector(".hb-table")).not.toBeNull();
 	return made;
@@ -1130,7 +1131,7 @@ test("from 56rem Cancel with the row hidden lands on the Find field", async () =
 
 test("from 56rem to 70rem the form sits under the table; from 70rem it is beside it: no clipped cells and no sideways scroll", async () => {
 	const { root } = await open({ cards: "problems" });
-	for (const width of [896, 1000, 1119, 1120, 1280]) {
+	for (const width of [896, 1000, 1119, 1120, 1183, 1184, 1280, 1359, 1360, 1440]) {
 		await page.viewport(width, 900);
 		await expect.poll(() => root.querySelector(".hb-table")).not.toBeNull();
 		await button("Edit", "1031").click();
@@ -1147,7 +1148,8 @@ test("from 56rem to 70rem the form sits under the table; from 70rem it is beside
 			expect(cell.scrollWidth, `${label}: ${cell.textContent}`).toBeLessThanOrEqual(cell.clientWidth + 1);
 		}
 		const panel = rect(root.querySelector(".hb-panel"));
-		if (width < 1120) expect(panel.top, `${label}: panel under the table`).toBeGreaterThan(table.bottom - 1);
+		if (!besideAt(width))
+			expect(panel.top, `${label}: panel under the table`).toBeGreaterThan(table.bottom - 1);
 		else expect(panel.left, `${label}: panel beside the table`).toBeGreaterThan(table.right - 1);
 		await page.getByRole("button", { name: W.cancel, exact: true }).click();
 		await expect.poll(() => root.querySelector(".hb-panel")).toBeNull();

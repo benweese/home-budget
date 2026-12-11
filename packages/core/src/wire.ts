@@ -949,3 +949,4 @@ export * from "./ledger-search-wire.ts";
 export * from "./ledger-find-wire.ts";
 export * from "./bob/wire.ts";
 export * from "./plans/wire.ts";
+export * from "./insights/wire.ts";

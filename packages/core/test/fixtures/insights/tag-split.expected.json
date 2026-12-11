@@ -1,0 +1,195 @@
+{
+	"today": "2026-12-10",
+	"timeZone": "America/New_York",
+	"history": {
+		"state": "ok",
+		"firstDay": "2026-11-01",
+		"monthCount": 2
+	},
+	"months": [
+		{
+			"month": "2026-11",
+			"label": "November 2026",
+			"short": "Nov",
+			"totalCents": 11700,
+			"count": 3,
+			"current": false,
+			"days": 30,
+			"coverage": "full"
+		},
+		{
+			"month": "2026-12",
+			"label": "December 2026",
+			"short": "Dec",
+			"totalCents": 15200,
+			"count": 3,
+			"current": true,
+			"days": 10,
+			"coverage": "full"
+		}
+	],
+	"compare": {
+		"available": true,
+		"thisMonth": "2026-12",
+		"lastMonth": "2026-11",
+		"thisLabel": "December 2026",
+		"lastLabel": "November 2026",
+		"dayCount": 10,
+		"lastDayCount": 10,
+		"thisCents": 15200,
+		"lastLikeForLikeCents": 4200,
+		"lastFullCents": 11700,
+		"changeCents": 11000,
+		"changePercent": 262,
+		"rangeText": "Dec 1 to 10, against Nov 1 to 10"
+	},
+	"byEnvelope": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"hidden": false,
+			"kind": "weekly",
+			"thisCents": 8500,
+			"lastCents": 3000,
+			"lastFullCents": 3000,
+			"changeCents": 5500,
+			"changePercent": 183,
+			"changeText": "Up $55.00 (183%) on last month",
+			"sharePercent": 56
+		},
+		{
+			"id": "shopping",
+			"name": "Shopping",
+			"hidden": false,
+			"kind": "weekly",
+			"thisCents": 5700,
+			"lastCents": 1200,
+			"lastFullCents": 4700,
+			"changeCents": 4500,
+			"changePercent": 375,
+			"changeText": "Up $45.00 (375%) on last month",
+			"sharePercent": 38
+		},
+		{
+			"id": "no-envelope",
+			"name": "No envelope",
+			"hidden": false,
+			"kind": "none",
+			"thisCents": 1000,
+			"lastCents": 0,
+			"lastFullCents": 4000,
+			"changeCents": 1000,
+			"changePercent": null,
+			"changeText": "New this month",
+			"sharePercent": 7
+		}
+	],
+	"byStore": [
+		{
+			"key": "hemlockandco",
+			"name": "Hemlock & Co.",
+			"hidden": false,
+			"thisCents": 15200,
+			"lastCents": 4200,
+			"lastFullCents": 11700,
+			"changeCents": 11000,
+			"changePercent": 262,
+			"changeText": "Up $110.00 (262%) on last month",
+			"count": 3,
+			"sharePercent": 100
+		}
+	],
+	"topStores": {
+		"thisMonth": [
+			{
+				"key": "hemlockandco",
+				"name": "Hemlock & Co.",
+				"cents": 15200,
+				"count": 3,
+				"sharePercent": 100
+			}
+		],
+		"lastThreeMonths": [
+			{
+				"key": "hemlockandco",
+				"name": "Hemlock & Co.",
+				"cents": 26900,
+				"count": 6,
+				"sharePercent": 100
+			}
+		],
+		"threeMonthsText": "November and December",
+		"privateThisCents": 0,
+		"privateLastThreeCents": 0
+	},
+	"trend": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"hidden": false,
+			"kind": "weekly",
+			"cents": [3000, 8500],
+			"totalCents": 11500
+		},
+		{
+			"id": "shopping",
+			"name": "Shopping",
+			"hidden": false,
+			"kind": "weekly",
+			"cents": [4700, 5700],
+			"totalCents": 10400
+		},
+		{
+			"id": "no-envelope",
+			"name": "No envelope",
+			"hidden": false,
+			"kind": "none",
+			"cents": [4000, 1000],
+			"totalCents": 5000
+		}
+	],
+	"highlights": [
+		{
+			"kind": "month-vs-last",
+			"text": "You have spent $152.00 so far this month, 262% more than the same days last month ($42.00).",
+			"facts": {
+				"thisCents": 15200,
+				"lastCents": 4200,
+				"changeCents": 11000,
+				"changePercent": 262,
+				"dayCount": 10
+			}
+		},
+		{
+			"kind": "envelope-up",
+			"text": "Groceries is up $55.00 (183%) on last month, mostly from Hemlock & Co.",
+			"facts": {
+				"envelope": "Groceries",
+				"changeCents": 5500,
+				"changePercent": 183,
+				"thisCents": 8500,
+				"lastCents": 3000,
+				"store": "Hemlock & Co."
+			}
+		},
+		{
+			"kind": "top-store",
+			"text": "Hemlock & Co. is where the most went this month: $152.00 in 3 purchases, 100% of everything spent.",
+			"facts": {
+				"store": "Hemlock & Co.",
+				"cents": 15200,
+				"sharePercent": 100,
+				"count": 3
+			}
+		},
+		{
+			"kind": "top-envelope",
+			"text": "Groceries took the most this month: $85.00, 56% of everything spent.",
+			"facts": {
+				"envelope": "Groceries",
+				"cents": 8500,
+				"sharePercent": 56
+			}
+		}
+	]
+}

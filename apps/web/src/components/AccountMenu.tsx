@@ -6,8 +6,8 @@ import { Icon } from "./Icon.tsx";
 import { useDisclosure } from "./use-disclosure.ts";
 
 /**
- * The avatar menu, at the right edge of the header: your round avatar and your name as one native `<details>` button,
- * and under it the pages that belong to you (Account, and Settings for the admin) and Log out on the real app. Enter / Space open it; Escape closes it and
+ * The avatar menu, at the bottom of the sidebar: your round avatar and your name as one native `<details>` button,
+ * and above it (the panel opens upward, so it stays inside the sidebar) the pages that belong to you (Account, and Settings for the admin) and Log out on the real app. Enter / Space open it; Escape closes it and
  * puts focus back on the button; focus leaving it, a press anywhere else, or picking an entry closes it. The button's
  * name is always written ("<name>, account menu", which holds the drawn name): the avatar is decoration.
  *
@@ -20,6 +20,7 @@ export function AccountMenu({
 	logOutHref,
 	label = "Account menu",
 	startOpen = false,
+	onNavigated,
 }: {
 	person: AvatarPerson | undefined;
 	/** Account, and Settings for the admin (from `accountLinks`). */
@@ -30,8 +31,14 @@ export function AccountMenu({
 	label?: string;
 	/** Only for the gallery: draws the menu open. */
 	startOpen?: boolean;
+	/** Called when an entry was picked (the phone's panel closes itself here, as well as this menu). */
+	onNavigated?: (() => void) | undefined;
 }) {
 	const menu = useDisclosure();
+	const picked = (): void => {
+		menu.close();
+		onNavigated?.();
+	};
 	return (
 		<nav class="site-account" aria-label={label}>
 			<details ref={menu.ref} class="site-account-menu" open={startOpen} {...menu.props}>
@@ -53,26 +60,21 @@ export function AccountMenu({
 						</>
 					)}
 					<span class="site-account-chevron">
-						<Icon name="chevron-down" />
+						<Icon name="chevron-up" />
 					</span>
 				</summary>
 				<div class="site-account-panel">
 					<ul class="site-account-list">
 						{links.map((link) => (
 							<li key={link.path}>
-								<AppLink
-									href={link.path}
-									current={link.current}
-									class="site-nav-link"
-									onNavigated={menu.close}
-								>
-									{link.label}
+								<AppLink href={link.path} current={link.current} class="sidebar-link" onNavigated={picked}>
+									<span class="sidebar-link-label">{link.label}</span>
 								</AppLink>
 							</li>
 						))}
 						{logOutHref !== undefined && (
 							<li>
-								<a class="site-nav-link" href={logOutHref} onClick={menu.close}>
+								<a class="sidebar-link" href={logOutHref} onClick={picked}>
 									Log out
 								</a>
 							</li>

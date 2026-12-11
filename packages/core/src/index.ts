@@ -630,6 +630,7 @@ export {
 	spansOf,
 	spanWords,
 	startsHidden,
+	startsHiddenFor,
 	tilesShown,
 	TILE_CHOICES,
 	usualSpan,
@@ -1412,6 +1413,7 @@ export {
 } from "./ledger-reorder.ts";
 export * from "./bob/index.ts";
 export * from "./plans/index.ts";
+export * from "./insights/index.ts";
 
 export {
 	VARY_ENTRY_LIMIT,

@@ -25,8 +25,8 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0017](./0017-history-import)                             | History import: local one-time tool, replace by archiving                            | Accepted |
 | [0018](./0018-roles-stub-sign-in-and-the-clock)           | Two roles, a route access table, token sign-in with a local stub, gated clock        | Accepted |
 | [0019](./0019-nightly-encrypted-backup)                   | Nightly backup: read through the binding, encrypt in the Worker, keep by count       | Accepted |
-| [0021](./0021-public-demo-is-files-only)                  | Public demo: the built files only, no Worker code, database or login                 | Accepted |
 | [0020](./0020-the-lynx-ledger-page)                       | The Lynx Ledger page: rem breakpoint, folded columns, mock first, own Undo           | Accepted |
+| [0021](./0021-public-demo-is-files-only)                  | Public demo: the built files only, no Worker code, database or login                 | Accepted |
 | [0022](./0022-the-landing-page)                           | The landing page: its own script-free static site, always dark                       | Accepted |
 | [0023](./0023-moving-by-drag-and-key)                     | Moving by drag and by key: a shortcut, never the only way                            | Accepted |
 | [0024](./0024-discord-alerts-by-webhook)                  | Discord alerts: a channel webhook, one message per tick, words never values          | Accepted |
@@ -36,3 +36,4 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0028](./0028-gridstack-for-the-dashboard-grid)           | Gridstack for the dashboard grid: drag to move and resize, loaded only editing       | Accepted |
 | [0029](./0029-savings-plans-on-envelopes)                 | Savings plans: goals on envelopes, one write path, private from the admin too        | Accepted |
 | [0030](./0030-bob-proposes-the-app-writes)                | Bob proposes, a person confirms, the app writes: held proposals, deterministic first | Accepted |
+| [0031](./0031-a-grouped-sidebar-replaces-the-top-menu)    | A grouped, collapsible sidebar replaces the top menu                                 | Accepted |

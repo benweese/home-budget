@@ -1,6 +1,8 @@
 /* App shell layout. Colours, type, focus, targets and reader settings come from @home-budget/ui-tokens. */
 
 body {
+	/* The sidebar's fixed width, in rem so it follows the text size (and 74rem, above, leaves the page 59rem of it). */
+	--hb-sidebar-width: 15rem;
 	--hb-gutter: min(var(--hb-space-4), 4vw);
 	--hb-gutter-s: min(var(--hb-space-3), 3vw);
 	margin: 0;
@@ -32,26 +34,52 @@ body {
 	padding: var(--hb-gutter);
 	padding-inline: max(var(--hb-gutter), env(safe-area-inset-left), env(safe-area-inset-right));
 }
-/* The header. Under 40rem it is a wrapping row: the Menu button and the avatar button share the first row (Menu at the
-   left edge, the avatar at the right), the app mark and name come on the row under them, and the demo's login button
-   is full width on a third. The avatar's box asks only for room for the avatar (the name is a bonus that drops out by
-   a container query), so the two buttons stay on one row as long as the avatar fits beside the Menu; at the very
-   largest text sizes it doesn't, and the avatar button wraps to a row of its own instead of scrolling the page
-   sideways. `order` only draws the picture: the page order (Menu, avatar, login) is the same. From 40rem it is a grid:
-   the name, the Menu button, then the login and the avatar pushed to the right edge. From 56rem the page links are a
-   menu bar (SiteNav) on a row of their own under the name, the login and the avatar (and after them in the page, so
-   Tab goes the way the eye does). Tracks use minmax(0, ...) so nothing overlaps at 320px or at large text; the name
-   wraps before it can push the buttons out. */
+
+/* The shell. Below 74rem it is one column: the header bar, then the page (the sidebar is a panel opened from the header's
+   Menu button, see .site-panel). From 74rem the chrome (the header's brand and login, the sidebar) is a column of a
+   fixed width in rem on the left and the page fills the rest. 74rem is the 15rem sidebar plus the 59rem the page's own
+   wide layouts (56rem and 60rem) are drawn for, so a page never gets less than it was made for; rem, so 200% text is
+   far under it and uses the panel. `SIDEBAR_FROM_REM` in use-match-media.ts is the same number. */
+.shell {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	/* The sidebar's width test is a container query on this box, not a media query: a container query counts a rem as the
+	   page's own root font size, so larger text (200%, Dynamic Type) is a narrower screen and gets the panel. */
+	container: shell / inline-size;
+}
+.shell-body {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.shell-page {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.site-chrome {
+	min-width: 0;
+}
+
+/* The header on a phone: the Menu button, then the brand beside it while there is room (the name wraps under the mark in
+   whole words before it pushes anything out), and the demo's login on a row of its own. Nothing overlaps at 320px or at
+   310% text: the row wraps. */
 .site-header {
-	position: relative;
-	border-bottom: 1px solid var(--hb-color-divider);
+	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--hb-space-2);
+	gap: var(--hb-space-2) var(--hb-space-3);
+	border-bottom: 1px solid var(--hb-color-divider);
 }
 .site-header .site-brand {
 	display: flex;
 	/* At the largest text sizes the name doesn't fit beside the mark: it moves under it, whole words only. */
 	flex-wrap: wrap;
+	flex: 1 1 auto;
 	align-items: center;
 	gap: var(--hb-space-2);
 	min-width: 0;
@@ -72,88 +100,63 @@ body {
 	min-width: min-content;
 	overflow-wrap: break-word;
 }
-@media (max-width: 39.99rem) {
-	.site-header {
-		display: flex;
-		flex-wrap: wrap;
+.site-header .site-person {
+	flex: 0 0 100%;
+}
+/* The phone's Menu button: a bordered 44px button, three lines and the word. */
+.site-menu-button {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: var(--hb-space-2);
+	box-sizing: border-box;
+	min-height: var(--hb-target-min);
+	padding-inline: var(--hb-space-3);
+	border: 2px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	background: transparent;
+	color: var(--hb-color-text);
+	font: inherit;
+	font-weight: 700;
+	cursor: pointer;
+}
+.site-menu-button[aria-expanded="true"] {
+	border-color: var(--hb-color-brand);
+}
+@container shell (min-width: 74rem) {
+	.shell-body {
+		flex-direction: row;
+		align-items: flex-start;
 	}
-	.site-header .site-nav {
-		order: 1;
-		flex: none;
-		/* The hamburger's list is a sheet under the whole header, between its gutters, whatever size the text is and
-		   wherever the Menu button sits (a list right-aligned to a button that is not at the screen's edge would run off
-		   it). */
-		position: static;
-	}
-	.site-header .site-nav-list {
-		left: max(var(--hb-gutter), env(safe-area-inset-left));
-		right: max(var(--hb-gutter), env(safe-area-inset-right));
-		min-width: 0;
-		max-width: none;
-	}
-	/* The avatar's box is the room the Menu button leaves it, so it can ask how much that is: a container (its size is
-	   the flex item's, not its content's, so the button sits at the end of it) whose drawn name drops out when there is
-	   no room for the avatar AND a name (very large text on a narrow screen). Container queries count rem from the
-	   page's own text size, which a media query doesn't. The button's written name never changes. The least it asks for
-	   is the avatar button without its name; if even that doesn't fit beside the Menu it wraps to its own row. */
-	.site-header .site-account {
-		order: 2;
+	.shell-page {
+		align-self: stretch;
 		flex: 1 1 0;
-		min-width: calc(2rem + var(--hb-space-1) + var(--hb-space-2) + 4px);
-		container-type: inline-size;
-		/* Containment makes this a stacking context: give it the panel's own level so the open panel stays above the page. */
-		z-index: 5;
-		text-align: end;
 	}
-	.site-header .site-account-panel {
-		text-align: start;
+	/* The column stays where it is while the page scrolls, and scrolls inside itself when the window is short or the text
+	   large, so the avatar menu at its foot can always be reached. */
+	.site-chrome {
+		position: sticky;
+		top: 0;
+		flex: none;
+		box-sizing: border-box;
+		width: var(--hb-sidebar-width);
+		height: 100dvh;
+		overflow-y: auto;
+		display: flex;
+		flex-direction: column;
+		background: var(--hb-color-surface-raised);
+		border-inline-end: 1px solid var(--hb-color-divider);
 	}
-	/* Snug on the left (a round badge in a 44px box), so the Menu button and this one still share a row at 200% text on
-	   a 320px screen. */
-	.site-header .site-account-summary {
-		padding-inline: var(--hb-space-1) var(--hb-space-2);
+	.site-header {
+		flex-direction: column;
+		align-items: stretch;
+		flex: none;
 	}
 	.site-header .site-brand {
-		order: 3;
-		flex: 0 0 100%;
+		flex: none;
 	}
 	.site-header .site-person {
-		order: 4;
-		flex: 0 0 100%;
-	}
-}
-@media (min-width: 40rem) {
-	.site-header {
-		display: grid;
-		column-gap: var(--hb-space-4);
-		grid-template-columns: auto auto minmax(0, 1fr) auto auto;
-		grid-template-areas: "title menu . person account";
-	}
-	.site-header .site-brand {
-		grid-area: title;
-	}
-	.site-header .site-nav {
-		grid-area: menu;
-		justify-self: start;
-	}
-	.site-header .site-person {
-		grid-area: person;
-		justify-self: end;
-	}
-	.site-header .site-account {
-		grid-area: account;
-		justify-self: end;
-	}
-}
-@media (min-width: 56rem) {
-	.site-header {
-		grid-template-columns: minmax(0, 1fr) auto auto;
-		grid-template-areas:
-			"title person account"
-			"menu menu menu";
-	}
-	.site-header .site-nav {
-		justify-self: stretch;
+		flex: none;
 	}
 }
 /* The demo's login: one button. Full width on a phone's second row; its own width from 40rem. */
@@ -213,7 +216,8 @@ body {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 }
-@media (min-width: 64rem) {
+/* Three columns from 64rem of PAGE (the sidebar's 15rem comes off a screen from 74rem, so there it is 79rem). */
+@media (min-width: 64rem) and (max-width: 73.99rem), (min-width: 79rem) {
 	.layout {
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
@@ -354,188 +358,147 @@ ul.gallery-row {
 	margin: 0;
 }
 
-/* Switch page: one native <details> menu at every width. Its button is a bordered "Menu" (three lines and the word);
-   the list drops under it, right-aligned on a phone (the button is at the right edge) and left-aligned from 40rem. */
-.site-nav {
-	min-width: 0;
-	position: relative;
+/* The sidebar: the grouped page navigation, then the avatar menu at the bottom. The permanent column (from 74rem) and the
+   phone's panel hold the same markup. Every size is a token or rem; every target is 44px; the page you are on has a bar
+   at its left edge AND bold words AND aria-current, so it is never colour alone. */
+.site-sidebar {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	gap: var(--hb-space-4);
+	min-height: 0;
+	padding: var(--hb-gutter-s);
 }
-.site-nav ul {
+.sidebar-nav {
+	display: flex;
+	flex-direction: column;
+	gap: var(--hb-space-2);
+	min-width: 0;
+}
+.sidebar-nav ul {
 	list-style: none;
 	margin: 0;
 	padding: 0;
 }
-.site-nav-menu {
-	display: block;
-}
-.site-nav-summary {
-	display: inline-flex;
+.sidebar-group-summary {
+	display: flex;
 	align-items: center;
+	justify-content: space-between;
 	gap: var(--hb-space-2);
 	box-sizing: border-box;
 	min-height: var(--hb-target-min);
-	padding-inline: var(--hb-space-3);
-	border: 2px solid var(--hb-color-border);
+	padding-inline: var(--hb-gutter-s);
 	border-radius: var(--hb-radius-control);
 	color: var(--hb-color-text);
 	font-weight: 700;
 	cursor: pointer;
 	list-style: none;
 }
-.site-nav-summary::-webkit-details-marker {
+.sidebar-group-summary::-webkit-details-marker {
 	display: none;
 }
-.site-nav-menu[open] > .site-nav-summary {
-	border-color: var(--hb-color-brand);
+.sidebar-group-summary:hover {
+	background: var(--hb-color-surface-inner);
 }
-.site-nav-list {
-	position: absolute;
-	right: 0;
-	top: calc(100% + var(--hb-space-1));
-	z-index: 5;
-	/* min(): a bare 14rem would beat max-width on a 320px screen with large text. */
-	min-width: min(14rem, calc(100vw - 2rem));
-	max-width: calc(100vw - 2rem);
-	padding: var(--hb-space-2);
-	background: var(--hb-color-surface-raised);
-	border: 2px solid var(--hb-color-border);
-	border-radius: var(--hb-radius-control);
-}
-@media (min-width: 40rem) {
-	.site-nav-list {
-		right: auto;
-		left: 0;
-	}
-}
-.site-nav-link {
-	display: flex;
-	align-items: center;
-	min-height: var(--hb-target-min);
-	padding-inline: var(--hb-space-3);
-	color: var(--hb-color-brand);
+.sidebar-group-name {
+	min-width: 0;
 	overflow-wrap: anywhere;
 }
-/* The page you are on: bold and underlined (not colour alone), and aria-current says it too. */
-.site-nav-link[aria-current="page"] {
-	color: var(--hb-color-text);
-	font-weight: 700;
+/* A CLOSED group that holds the page you are on says so: its name is underlined (and ", current section" is in its written
+   name). An open one shows the page itself, marked. */
+.sidebar-group-summary[data-here="true"] .sidebar-group-name {
 	text-decoration: underline;
 	text-underline-offset: 0.25em;
 	text-decoration-thickness: 2px;
 }
-@media (forced-colors: active) {
-	.site-nav-link[aria-current="page"] {
-		color: LinkText;
-	}
+.sidebar-group-chevron {
+	display: inline-flex;
+	flex: none;
 }
-
-/* The menu bar (from 56rem): the pages side by side, always showing. The page you are on is bold and underlined, so it
-   is not colour alone (and aria-current says it too). Rows wrap before a link is cut off. */
-.site-menubar-list {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--hb-space-1) var(--hb-space-2);
-	margin: 0;
-	padding: 0;
-	list-style: none;
+/* Open: pointing down. Closed: pointing right. A turn of the icon, not an animation. */
+.sidebar-group:not([open]) .sidebar-group-chevron {
+	transform: rotate(-90deg);
 }
-.site-menubar-link {
+.sidebar-link {
 	display: flex;
 	align-items: center;
+	justify-content: space-between;
+	gap: var(--hb-space-2);
 	box-sizing: border-box;
 	min-height: var(--hb-target-min);
-	padding-inline: var(--hb-space-3);
+	padding-inline: var(--hb-gutter-s);
+	/* The bar for the current page is this border: transparent on every other row, so nothing moves when the page changes. */
+	border-inline-start: 4px solid transparent;
 	border-radius: var(--hb-radius-control);
 	color: var(--hb-color-brand);
 	text-decoration: none;
+	overflow-wrap: anywhere;
 }
-.site-menubar-link:hover {
-	background: var(--hb-color-surface-raised);
+.sidebar-link-label {
+	min-width: 0;
+}
+.sidebar-link:hover {
+	background: var(--hb-color-surface-inner);
 	text-decoration: underline;
 	text-underline-offset: 0.25em;
 }
-.site-menubar-link[aria-current="page"] {
-	background: var(--hb-color-surface-raised);
+.sidebar-link[aria-current="page"] {
+	background: var(--hb-color-surface-inner);
+	border-inline-start-color: var(--hb-color-brand);
 	color: var(--hb-color-text);
 	font-weight: 700;
-	text-decoration: underline;
-	text-underline-offset: 0.25em;
-	text-decoration-thickness: 2px;
 }
-@media (forced-colors: active) {
-	.site-menubar-link[aria-current="page"] {
-		color: LinkText;
-		outline: 2px solid LinkText;
-		outline-offset: -2px;
-	}
-}
-
-/* The menu bar's group ("Manage"): one native disclosure button that looks like the other bar entries plus a chevron;
-   its pages drop under it in a bordered list. Not a hover menu: it opens with Enter, Space or a press. */
-.site-menubar-list > li {
-	position: relative;
-}
-.site-menubar-group {
-	display: block;
-}
-.site-menubar-group-button {
-	gap: var(--hb-space-1);
-	cursor: pointer;
-	list-style: none;
-}
-.site-menubar-group-button::-webkit-details-marker {
-	display: none;
-}
-.site-menubar-group-chevron {
+/* The badge slot: a count after a page's name. The number is drawn, the words ("3 unread") are for a screen reader. */
+.sidebar-badge {
 	display: inline-flex;
-}
-.site-menubar-group[open] > .site-menubar-group-button {
-	background: var(--hb-color-surface-raised);
-	outline: 2px solid var(--hb-color-brand);
-	outline-offset: -2px;
-}
-.site-menubar-group-button[data-here="true"] {
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	min-width: 1.75rem;
+	padding-inline: var(--hb-space-2);
+	border: 2px solid var(--hb-color-brand);
+	border-radius: var(--hb-radius-pill);
+	background: var(--hb-color-brand);
+	color: var(--hb-color-on-brand);
+	font-size: var(--hb-text-sm);
 	font-weight: 700;
-	text-decoration: underline;
-	text-underline-offset: 0.25em;
-	text-decoration-thickness: 2px;
-}
-.site-nav .site-menubar-group-list {
-	position: absolute;
-	left: 0;
-	top: calc(100% + var(--hb-space-1));
-	z-index: 6;
-	min-width: min(14rem, calc(100vw - 2rem));
-	margin: 0;
-	padding: var(--hb-space-2);
-	list-style: none;
-	background: var(--hb-color-surface-raised);
-	border: 2px solid var(--hb-color-border);
-	border-radius: var(--hb-radius-control);
+	line-height: 1.5;
+	font-variant-numeric: tabular-nums;
 }
 @media (forced-colors: active) {
-	.site-menubar-group-button[data-here="true"] {
+	.sidebar-group-summary,
+	.sidebar-link {
+		forced-color-adjust: auto;
+	}
+	/* A transparent border is drawn in a system colour here: paint the other rows' bar as the page's own background so only the current page's bar shows. */
+	.sidebar-link {
+		border-inline-start-color: Canvas;
+	}
+	.sidebar-link[aria-current="page"] {
+		color: LinkText;
+		border-inline-start-color: LinkText;
 		outline: 2px solid LinkText;
 		outline-offset: -2px;
 	}
+	.sidebar-group-summary[data-here="true"] {
+		outline: 2px solid LinkText;
+		outline-offset: -2px;
+	}
+	.sidebar-badge {
+		border-color: CanvasText;
+		background: Canvas;
+		color: CanvasText;
+	}
 }
 
-/* The phone's group: a written heading over its own list, set apart from the top-level pages by a rule. */
-.site-nav-section {
-	margin-top: var(--hb-space-2);
-	padding-top: var(--hb-space-2);
-	border-top: 2px solid var(--hb-color-border);
+/* The avatar menu, at the foot of the sidebar: your avatar and name as one button the width of the sidebar; its panel
+   opens UPWARD over the navigation, with Account, Settings (admin) and Log out. */
+.sidebar-foot {
+	margin-top: auto;
+	padding-top: var(--hb-space-3);
+	border-top: 1px solid var(--hb-color-divider);
 }
-.site-nav-heading {
-	margin: 0;
-	padding: var(--hb-space-1) var(--hb-space-3);
-	color: var(--hb-color-text-muted, var(--hb-color-text));
-	font-size: var(--hb-text-small, 0.875rem);
-	font-weight: 700;
-}
-
-/* The avatar menu: your avatar and name as one button at the right edge; the panel drops under it, right-aligned,
-   with Account, Settings (admin) and Log out. */
 .site-account {
 	min-width: 0;
 	position: relative;
@@ -544,12 +507,12 @@ ul.gallery-row {
 	display: block;
 }
 .site-account-summary {
-	display: inline-flex;
+	display: flex;
 	align-items: center;
 	gap: var(--hb-space-2);
 	box-sizing: border-box;
+	width: 100%;
 	min-height: var(--hb-target-min);
-	min-width: var(--hb-target-min);
 	padding-inline: var(--hb-space-2);
 	border: 2px solid var(--hb-color-border);
 	border-radius: var(--hb-radius-control);
@@ -564,37 +527,28 @@ ul.gallery-row {
 .site-account-menu[open] > .site-account-summary {
 	border-color: var(--hb-color-brand);
 }
-/* The drawn name is always there (it wraps rather than push the Menu button out); the chevron comes from 40rem. The
-   button's name does not depend on them: it is the screen-reader-only text ("<name>, account menu"). */
+/* The drawn name wraps (never cut). The button's written name does not depend on it: it is the screen-reader-only text
+   ("<name>, account menu"), and this copy is hidden from a screen reader so the name is read once. */
 .site-account-name {
-	display: inline-flex;
+	flex: 1 1 0;
 	min-width: 0;
-	max-width: 12rem;
 	overflow-wrap: anywhere;
 	text-align: start;
 }
 .site-account-chevron {
-	display: none;
-}
-@media (min-width: 40rem) {
-	.site-account-chevron {
-		display: inline-flex;
-	}
-}
-@container (max-width: 8.99rem) {
-	.site-account-name {
-		display: none;
-	}
+	display: inline-flex;
+	flex: none;
+	margin-inline-start: auto;
 }
 .site-account-panel {
 	position: absolute;
+	left: 0;
 	right: 0;
-	top: calc(100% + var(--hb-space-1));
+	bottom: calc(100% + var(--hb-space-1));
 	z-index: 5;
-	min-width: min(14rem, calc(100vw - 2rem));
-	max-width: calc(100vw - 2rem);
+	box-sizing: border-box;
 	padding: var(--hb-space-2);
-	background: var(--hb-color-surface-raised);
+	background: var(--hb-color-surface-inner);
 	border: 2px solid var(--hb-color-border);
 	border-radius: var(--hb-radius-control);
 }
@@ -602,6 +556,71 @@ ul.gallery-row {
 	list-style: none;
 	margin: 0;
 	padding: 0;
+}
+
+/* The phone's panel: a modal <dialog> at the left edge, covering part of the page (a strip of the page stays to press on to
+   close it). It just appears (no animation). The page behind is inert, and a screen reader stays inside it. The dialog's own
+   box has no padding, so a press that lands on the dialog itself is a press on the page behind it. */
+dialog.site-panel {
+	box-sizing: border-box;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: var(--hb-color-surface-raised);
+	color: var(--hb-color-text);
+}
+dialog.site-panel[open] {
+	position: fixed;
+	inset: 0 auto 0 0;
+	/* Up to 20rem (so large text has room to read), but at least 44px of the page always stays at the right to press on (100% of a fixed box is the window without its scrollbar, which `scrollbar-gutter` below keeps). */
+	width: min(20rem, calc(100% - 44px));
+	max-width: none;
+	height: 100dvh;
+	max-height: none;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	border-inline-end: 2px solid var(--hb-color-border);
+	z-index: 20;
+}
+dialog.site-panel::backdrop {
+	background: color-mix(in srgb, var(--hb-color-bg) 80%, transparent);
+}
+/* The page behind a modal panel does not scroll. The scrollbar's room stays (a classic scrollbar leaves the page's width
+   15px narrower, and losing it would make a window just under 74rem look wide enough for the column, which closes the panel). */
+html:has(dialog.site-panel:modal) {
+	overflow: hidden;
+	scrollbar-gutter: stable;
+}
+.site-panel-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--hb-space-3);
+	box-sizing: border-box;
+	min-height: 100%;
+	padding: var(--hb-gutter-s);
+	padding-block-end: max(var(--hb-space-3), env(safe-area-inset-bottom));
+}
+.site-panel-close {
+	display: inline-flex;
+	align-self: flex-end;
+	align-items: center;
+	gap: var(--hb-space-2);
+	box-sizing: border-box;
+	min-height: var(--hb-target-min);
+	padding-inline: var(--hb-gutter-s);
+	border: 2px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	background: transparent;
+	color: var(--hb-color-text);
+	font: inherit;
+	font-weight: 700;
+	cursor: pointer;
+}
+.site-panel-body > .sidebar-nav {
+	flex: 1 0 auto;
+}
+.site-panel-body > .sidebar-foot {
+	margin-top: 0;
 }
 
 /* A page that needs a wide screen. Mobile first: below 56rem (the width the app switches layouts at, in rem so large
@@ -653,6 +672,10 @@ ul.gallery-row {
 }
 /* On paper the page is what is wanted, whatever the width of the screen it was opened on. */
 @media print {
+	.site-chrome > :not(.site-header),
+	.site-menu-button {
+		display: none;
+	}
 	.desktop-only-phone {
 		display: none;
 	}
@@ -680,4 +703,45 @@ ul.gallery-row {
 	margin: 0;
 	min-width: 0;
 	color: var(--hb-color-text-muted);
+}
+
+/* The gallery's sidebar states: the column at its own width, the panel drawn open in the page (not a modal here), a phone's
+   header at a phone's width. */
+.gallery-sidebar {
+	box-sizing: border-box;
+	width: var(--hb-sidebar-width);
+	max-width: 100%;
+	padding: var(--hb-space-3);
+	background: var(--hb-color-surface-raised);
+	border: 1px solid var(--hb-color-divider);
+}
+/* These states are as wide as a rem count (15rem, 24rem, 26rem), so at 310% text on a phone they are wider than the screen:
+   the caption's column takes only the room there is, and the state shrinks to it, never the page scrolling sideways. */
+.gallery-state:has(> .gallery-sidebar, > .gallery-panel, > .gallery-phone-header) {
+	grid-template-columns: minmax(0, 1fr);
+}
+.gallery-sidebar--room > .sidebar-foot,
+.gallery-panel .sidebar-foot {
+	margin-top: 12rem;
+}
+.gallery-phone-header {
+	box-sizing: border-box;
+	max-width: 100%;
+	width: 26rem;
+	border: 1px solid var(--hb-color-divider);
+}
+.gallery-panel {
+	max-width: 100%;
+	width: 24rem;
+	min-height: 40rem;
+	border: 1px solid var(--hb-color-divider);
+	background: var(--hb-color-bg);
+}
+.gallery-panel dialog.site-panel[open] {
+	position: relative;
+	inset: auto;
+	width: min(20rem, 100%);
+	height: auto;
+	min-height: 40rem;
+	z-index: auto;
 }

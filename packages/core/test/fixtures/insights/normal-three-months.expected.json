@@ -1,0 +1,309 @@
+{
+	"today": "2026-12-10",
+	"timeZone": "America/New_York",
+	"history": {
+		"state": "ok",
+		"firstDay": "2026-10-01",
+		"monthCount": 3
+	},
+	"months": [
+		{
+			"month": "2026-10",
+			"label": "October 2026",
+			"short": "Oct",
+			"totalCents": 56500,
+			"count": 8,
+			"current": false,
+			"days": 31,
+			"coverage": "full"
+		},
+		{
+			"month": "2026-11",
+			"label": "November 2026",
+			"short": "Nov",
+			"totalCents": 74400,
+			"count": 10,
+			"current": false,
+			"days": 30,
+			"coverage": "full"
+		},
+		{
+			"month": "2026-12",
+			"label": "December 2026",
+			"short": "Dec",
+			"totalCents": 29690,
+			"count": 6,
+			"current": true,
+			"days": 10,
+			"coverage": "full"
+		}
+	],
+	"compare": {
+		"available": true,
+		"thisMonth": "2026-12",
+		"lastMonth": "2026-11",
+		"thisLabel": "December 2026",
+		"lastLabel": "November 2026",
+		"dayCount": 10,
+		"lastDayCount": 10,
+		"thisCents": 29690,
+		"lastLikeForLikeCents": 20100,
+		"lastFullCents": 74400,
+		"changeCents": 9590,
+		"changePercent": 48,
+		"rangeText": "Dec 1 to 10, against Nov 1 to 10"
+	},
+	"byEnvelope": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"hidden": false,
+			"kind": "weekly",
+			"thisCents": 22040,
+			"lastCents": 17300,
+			"lastFullCents": 44000,
+			"changeCents": 4740,
+			"changePercent": 27,
+			"changeText": "Up $47.40 (27%) on last month",
+			"sharePercent": 74
+		},
+		{
+			"id": "shopping",
+			"name": "Shopping",
+			"hidden": false,
+			"kind": "weekly",
+			"thisCents": 5000,
+			"lastCents": 0,
+			"lastFullCents": 6400,
+			"changeCents": 5000,
+			"changePercent": null,
+			"changeText": "New this month",
+			"sharePercent": 17
+		},
+		{
+			"id": "eatingout",
+			"name": "Eating out",
+			"hidden": false,
+			"kind": "weekly",
+			"thisCents": 2650,
+			"lastCents": 2800,
+			"lastFullCents": 11100,
+			"changeCents": -150,
+			"changePercent": -5,
+			"changeText": "Down $1.50 (5%) on last month",
+			"sharePercent": 9
+		}
+	],
+	"byStore": [
+		{
+			"key": "gravesidegrocer",
+			"name": "Graveside Grocer",
+			"hidden": false,
+			"thisCents": 18140,
+			"lastCents": 17300,
+			"lastFullCents": 44000,
+			"changeCents": 840,
+			"changePercent": 5,
+			"changeText": "Up $8.40 (5%) on last month",
+			"count": 2,
+			"sharePercent": 61
+		},
+		{
+			"key": "hemlockandco",
+			"name": "Hemlock & Co.",
+			"hidden": false,
+			"thisCents": 5000,
+			"lastCents": 0,
+			"lastFullCents": 6400,
+			"changeCents": 5000,
+			"changePercent": null,
+			"changeText": "New this month",
+			"count": 2,
+			"sharePercent": 17
+		},
+		{
+			"key": "cellarmarket",
+			"name": "Cellar Market",
+			"hidden": false,
+			"thisCents": 3900,
+			"lastCents": 0,
+			"lastFullCents": 0,
+			"changeCents": 3900,
+			"changePercent": null,
+			"changeText": "New this month",
+			"count": 1,
+			"sharePercent": 13
+		},
+		{
+			"key": "theravensroost",
+			"name": "The Raven's Roost",
+			"hidden": false,
+			"thisCents": 2650,
+			"lastCents": 2800,
+			"lastFullCents": 11100,
+			"changeCents": -150,
+			"changePercent": -5,
+			"changeText": "Down $1.50 (5%) on last month",
+			"count": 1,
+			"sharePercent": 9
+		}
+	],
+	"topStores": {
+		"thisMonth": [
+			{
+				"key": "gravesidegrocer",
+				"name": "Graveside Grocer",
+				"cents": 18140,
+				"count": 2,
+				"sharePercent": 61
+			},
+			{
+				"key": "hemlockandco",
+				"name": "Hemlock & Co.",
+				"cents": 5000,
+				"count": 2,
+				"sharePercent": 17
+			},
+			{
+				"key": "cellarmarket",
+				"name": "Cellar Market",
+				"cents": 3900,
+				"count": 1,
+				"sharePercent": 13
+			},
+			{
+				"key": "theravensroost",
+				"name": "The Raven's Roost",
+				"cents": 2650,
+				"count": 1,
+				"sharePercent": 9
+			}
+		],
+		"lastThreeMonths": [
+			{
+				"key": "gravesidegrocer",
+				"name": "Graveside Grocer",
+				"cents": 105740,
+				"count": 12,
+				"sharePercent": 66
+			},
+			{
+				"key": "theravensroost",
+				"name": "The Raven's Roost",
+				"cents": 21050,
+				"count": 6,
+				"sharePercent": 13
+			},
+			{
+				"key": "hemlockandco",
+				"name": "Hemlock & Co.",
+				"cents": 17000,
+				"count": 4,
+				"sharePercent": 11
+			},
+			{
+				"key": "modelrailemporium",
+				"name": "Model Rail Emporium",
+				"cents": 12900,
+				"count": 1,
+				"sharePercent": 8
+			},
+			{
+				"key": "cellarmarket",
+				"name": "Cellar Market",
+				"cents": 3900,
+				"count": 1,
+				"sharePercent": 2
+			}
+		],
+		"threeMonthsText": "October, November and December",
+		"privateThisCents": 0,
+		"privateLastThreeCents": 0
+	},
+	"trend": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"hidden": false,
+			"kind": "weekly",
+			"cents": [43600, 44000, 22040],
+			"totalCents": 109640
+		},
+		{
+			"id": "eatingout",
+			"name": "Eating out",
+			"hidden": false,
+			"kind": "weekly",
+			"cents": [7300, 11100, 2650],
+			"totalCents": 21050
+		},
+		{
+			"id": "shopping",
+			"name": "Shopping",
+			"hidden": false,
+			"kind": "weekly",
+			"cents": [5600, 6400, 5000],
+			"totalCents": 17000
+		},
+		{
+			"id": "no-envelope",
+			"name": "No envelope",
+			"hidden": false,
+			"kind": "none",
+			"cents": [0, 12900, 0],
+			"totalCents": 12900
+		}
+	],
+	"highlights": [
+		{
+			"kind": "month-vs-last",
+			"text": "You have spent $296.90 so far this month, 48% more than the same days last month ($201.00).",
+			"facts": {
+				"thisCents": 29690,
+				"lastCents": 20100,
+				"changeCents": 9590,
+				"changePercent": 48,
+				"dayCount": 10
+			}
+		},
+		{
+			"kind": "envelope-up",
+			"text": "Groceries is up $47.40 (27%) on last month, mostly from Cellar Market.",
+			"facts": {
+				"envelope": "Groceries",
+				"changeCents": 4740,
+				"changePercent": 27,
+				"thisCents": 22040,
+				"lastCents": 17300,
+				"store": "Cellar Market"
+			}
+		},
+		{
+			"kind": "top-store",
+			"text": "Graveside Grocer is where the most went this month: $181.40 in 2 purchases, 61% of everything spent.",
+			"facts": {
+				"store": "Graveside Grocer",
+				"cents": 18140,
+				"sharePercent": 61,
+				"count": 2
+			}
+		},
+		{
+			"kind": "top-envelope",
+			"text": "Groceries took the most this month: $220.40, 74% of everything spent.",
+			"facts": {
+				"envelope": "Groceries",
+				"cents": 22040,
+				"sharePercent": 74
+			}
+		},
+		{
+			"kind": "monthly-average",
+			"text": "Over the last 2 full months you spent about $654.50 a month.",
+			"facts": {
+				"months": 2,
+				"averageCents": 65450
+			}
+		}
+	]
+}

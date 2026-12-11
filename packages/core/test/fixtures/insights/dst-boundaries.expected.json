@@ -1,0 +1,171 @@
+{
+	"today": "2026-03-31",
+	"timeZone": "America/New_York",
+	"history": {
+		"state": "ok",
+		"firstDay": "2026-01-01",
+		"monthCount": 3
+	},
+	"months": [
+		{
+			"month": "2026-01",
+			"label": "January 2026",
+			"short": "Jan",
+			"totalCents": 0,
+			"count": 0,
+			"current": false,
+			"days": 31,
+			"coverage": "full"
+		},
+		{
+			"month": "2026-02",
+			"label": "February 2026",
+			"short": "Feb",
+			"totalCents": 3000,
+			"count": 2,
+			"current": false,
+			"days": 28,
+			"coverage": "full"
+		},
+		{
+			"month": "2026-03",
+			"label": "March 2026",
+			"short": "Mar",
+			"totalCents": 28000,
+			"count": 3,
+			"current": true,
+			"days": 31,
+			"coverage": "full"
+		}
+	],
+	"compare": {
+		"available": true,
+		"thisMonth": "2026-03",
+		"lastMonth": "2026-02",
+		"thisLabel": "March 2026",
+		"lastLabel": "February 2026",
+		"dayCount": 31,
+		"lastDayCount": 28,
+		"thisCents": 28000,
+		"lastLikeForLikeCents": 3000,
+		"lastFullCents": 3000,
+		"changeCents": 25000,
+		"changePercent": 833,
+		"rangeText": "Mar 1 to 31, against Feb 1 to 28"
+	},
+	"byEnvelope": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"hidden": false,
+			"kind": "weekly",
+			"thisCents": 28000,
+			"lastCents": 3000,
+			"lastFullCents": 3000,
+			"changeCents": 25000,
+			"changePercent": 833,
+			"changeText": "Up $250.00 (833%) on last month",
+			"sharePercent": 100
+		}
+	],
+	"byStore": [
+		{
+			"key": "gravesidegrocer",
+			"name": "Graveside Grocer",
+			"hidden": false,
+			"thisCents": 28000,
+			"lastCents": 3000,
+			"lastFullCents": 3000,
+			"changeCents": 25000,
+			"changePercent": 833,
+			"changeText": "Up $250.00 (833%) on last month",
+			"count": 3,
+			"sharePercent": 100
+		}
+	],
+	"topStores": {
+		"thisMonth": [
+			{
+				"key": "gravesidegrocer",
+				"name": "Graveside Grocer",
+				"cents": 28000,
+				"count": 3,
+				"sharePercent": 100
+			}
+		],
+		"lastThreeMonths": [
+			{
+				"key": "gravesidegrocer",
+				"name": "Graveside Grocer",
+				"cents": 31000,
+				"count": 5,
+				"sharePercent": 100
+			}
+		],
+		"threeMonthsText": "January, February and March",
+		"privateThisCents": 0,
+		"privateLastThreeCents": 0
+	},
+	"trend": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"hidden": false,
+			"kind": "weekly",
+			"cents": [0, 3000, 28000],
+			"totalCents": 31000
+		}
+	],
+	"highlights": [
+		{
+			"kind": "month-vs-last",
+			"text": "You have spent $280.00 so far this month, 833% more than the same days last month ($30.00).",
+			"facts": {
+				"thisCents": 28000,
+				"lastCents": 3000,
+				"changeCents": 25000,
+				"changePercent": 833,
+				"dayCount": 31
+			}
+		},
+		{
+			"kind": "envelope-up",
+			"text": "Groceries is up $250.00 (833%) on last month, mostly from Graveside Grocer.",
+			"facts": {
+				"envelope": "Groceries",
+				"changeCents": 25000,
+				"changePercent": 833,
+				"thisCents": 28000,
+				"lastCents": 3000,
+				"store": "Graveside Grocer"
+			}
+		},
+		{
+			"kind": "top-store",
+			"text": "Graveside Grocer is where the most went this month: $280.00 in 3 purchases, 100% of everything spent.",
+			"facts": {
+				"store": "Graveside Grocer",
+				"cents": 28000,
+				"sharePercent": 100,
+				"count": 3
+			}
+		},
+		{
+			"kind": "top-envelope",
+			"text": "Groceries took the most this month: $280.00, 100% of everything spent.",
+			"facts": {
+				"envelope": "Groceries",
+				"cents": 28000,
+				"sharePercent": 100
+			}
+		},
+		{
+			"kind": "monthly-average",
+			"text": "Over the last 2 full months you spent about $15.00 a month.",
+			"facts": {
+				"months": 2,
+				"averageCents": 1500
+			}
+		}
+	]
+}

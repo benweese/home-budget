@@ -37,13 +37,13 @@ import { envelopeChargesStates } from "./gallery-envelope-charges.tsx";
 import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
 import { weeklyAmountStates } from "./gallery-weekly-amount.tsx";
-import { AccountMenu } from "./components/AccountMenu.tsx";
 import { dockStates } from "./gallery-bob-dock.tsx";
 import { bobStates } from "./gallery-bob.tsx";
 import { plansStates } from "./gallery-plans.tsx";
+import { insightsStates } from "./gallery-insights.tsx";
 import { spendTaxStates } from "./gallery-spend.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
-import { SiteNav } from "./components/SiteNav.tsx";
+import { sidebarStates } from "./gallery-sidebar.tsx";
 import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
 import { LoadStatus } from "./components/LoadStatus.tsx";
 import { galleryDashboard, type GalleryDashboard } from "./gallery-dashboard.ts";
@@ -423,26 +423,6 @@ const LOGIN_LONG: readonly DemoPerson[] = [
 	{ as: "admin", id: "sample-long", name: LONG_NAME.name, avatar: null },
 	{ as: "member", id: "sample-b", name: "Wednesday", avatar: null },
 ];
-
-/** The header's page menu, with made-up pages (Reconcile is a desktop-only one here, only to show that look: the list leaves it out below 56rem; the last two sit under "Manage"). */
-const MENU_LINKS = [
-	{ path: "/dashboard", label: "Dashboard", current: true, desktopOnly: false },
-	{ path: "/spend", label: "Can I spend this?", current: false, desktopOnly: false },
-	{ path: "/reconcile", label: "Reconcile", current: false, desktopOnly: true },
-	{ path: "/aliases", label: "Aliases", current: false, desktopOnly: false, group: "Manage" },
-	{ path: "/cards", label: "Cards", current: false, desktopOnly: false, group: "Manage" },
-	{ path: "/tags", label: "Tags", current: false, desktopOnly: false, group: "Manage" },
-] as const;
-
-/** Who the avatar menus are shown for: a person with a built-in avatar (the admin) and one with initials (a member). */
-const MENU_PERSON: AvatarPerson = AVATAR_PEOPLE[0] ?? LONG_NAME;
-const MENU_MEMBER: AvatarPerson = INITIALS_PEOPLE[0] ?? LONG_NAME;
-
-/** The avatar menu's pages, made up like the page menu's: Account (the page you are on) and, for the admin, Settings. */
-const ACCOUNT_LINKS = [
-	{ path: "/account", label: "Account", current: true, desktopOnly: false },
-	{ path: "/settings", label: "Settings", current: false, desktopOnly: false },
-] as const;
 
 /** The demo login as the header has it, flipping between the two people like the real one (without a page change). */
 function GalleryLogin({ people }: { people: readonly DemoPerson[] }) {
@@ -954,71 +934,21 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 
 			{shown("g-header") && (
 				<section class="gallery-section" aria-labelledby="g-header">
-					<h2 id="g-header">Header: the page menu, the avatar menu and the demo login</h2>
+					<h2 id="g-header">Sidebar: the grouped page menu, the avatar menu and the demo login</h2>
 					<p>
-						On a phone the page navigation is one native button, "Menu" (three lines and the word), and its
-						list of pages is a navigation, with the page you are on bold and underlined. From 56rem it is a
-						menu bar: the pages side by side. Your avatar and name are a second button at the right edge (on a
-						phone it shares the Menu's row): under it, Account, Settings (admin) and Log out (real app). The
-						demo login is one button, "Logged in as" and the name, with the avatar after the name; pressing it
-						flips to the other person and back.
+						The pages are a sidebar with three groups (Daily, Manage for the admin, Bob). Each group's name is
+						a native button that opens and closes it, and a person's choice is remembered on their device. The
+						page you are on has a bar at its left edge and bold words. A page with a count draws a badge after
+						its name. The avatar menu is at the foot and opens upward. From 74rem the sidebar is a column
+						beside the page; below it the header's "Menu" button opens the same sidebar as a panel over the
+						left of the screen. The demo login is one button, "Logged in as" and the name, with the avatar
+						after the name; pressing it flips to the other person and back.
 					</p>
-					<State title="Menu, closed (the phone's hamburger)">
-						<SiteNav links={MENU_LINKS} label="Switch page, closed example" forceMenu />
-					</State>
-					<State title="Menu, open: the current page marked">
-						<div class="gallery-menu-room gallery-menu-room--page-list">
-							<SiteNav links={MENU_LINKS} label="Switch page, open example" startOpen forceMenu />
-						</div>
-					</State>
-					<State title="Menu bar (from 56rem)">
-						<SiteNav links={MENU_LINKS} label="Switch page, menu bar example" />
-					</State>
-					<State title="Menu bar, the Manage group open">
-						<div class="gallery-menu-room">
-							<SiteNav links={MENU_LINKS} label="Switch page, Manage group example" startGroupOpen />
-						</div>
-					</State>
-					<State title="Avatar menu, closed">
-						<AccountMenu
-							person={MENU_PERSON}
-							links={ACCOUNT_LINKS}
-							logOutHref={EXAMPLE_LOG_OUT}
-							label="Account menu, closed example"
-						/>
-					</State>
-					<State title="Avatar menu, open on the real app: Account, Settings, then Log out last">
-						<div class="gallery-menu-room">
-							<AccountMenu
-								person={MENU_PERSON}
-								links={ACCOUNT_LINKS}
-								logOutHref={EXAMPLE_LOG_OUT}
-								label="Account menu, open example"
-								startOpen
-							/>
-						</div>
-					</State>
-					<State title="Avatar menu, open on the demo, a member: only Account (no Log out, no Settings)">
-						<div class="gallery-menu-room">
-							<AccountMenu
-								person={MENU_MEMBER}
-								links={ACCOUNT_LINKS.slice(0, 1)}
-								label="Account menu, member example"
-								startOpen
-							/>
-						</div>
-					</State>
-					<State title="Avatar menu when the name can't be read: a plain Account button, with Log out">
-						<div class="gallery-menu-room">
-							<AccountMenu
-								person={undefined}
-								links={ACCOUNT_LINKS.slice(0, 1)}
-								logOutHref={EXAMPLE_LOG_OUT}
-								label="Account menu, unnamed example"
-								startOpen
-							/>
-						</div>
-					</State>
+					{sidebarStates().map(([title, view]) => (
+						<State key={title} title={title}>
+							{view}
+						</State>
+					))}
 					<State title="Demo login as a person with an avatar (press it to flip)">
 						<GalleryLogin people={LOGIN_PAIR} />
 					</State>
@@ -1691,6 +1621,22 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						nothing counted, not found, loading and an error.
 					</p>
 					{envelopeChargesStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-insights") && (
+				<section class="gallery-section" aria-labelledby="g-insights">
+					<h2 id="g-insights">Insights widget states</h2>
+					<p>
+						Each of the five dashboard widgets (Highlights, This month vs last month, Spend by envelope, Top
+						stores, Last few months) with four months of figures, loading, an error with Try again and "not
+						enough history yet"; and the one-month and part-way histories where they change what is said.
+					</p>
+					{insightsStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

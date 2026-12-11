@@ -16,6 +16,7 @@ import type {
 	AvatarKey,
 	BobAnswer,
 	CardsSnapshot,
+	InsightsView,
 	TagsSnapshot,
 	IsoDate,
 	RecurringSnapshot,
@@ -670,6 +671,13 @@ export interface DataSource {
 	 * the same words either way), all answers and not errors. Hand in the `requestId` of the press so a retry writes once.
 	 */
 	writePlan(requestId: string, proposal: PlanProposal): Promise<PlanWriteResult>;
+	/**
+	 * What the dashboard's Insights widgets show (MR-230): this month and the few before it, summed by core on the server (or,
+	 * on the demo, from the Addams household), for the signed-in person (another person's private things keep their amount and
+	 * lose their name). One read serves every Insights widget on the page. Rejects with {@link DataSourceError} when it can't
+	 * be read; "not enough history yet" is an answer, not an error.
+	 */
+	getInsights(): Promise<InsightsView>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

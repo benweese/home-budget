@@ -488,7 +488,7 @@ describe("width, hide and add, and what a card shows", () => {
 		ctrl.addCard("wide", "savings");
 		expect(widgetOf(ctrl, "wide", "savings").hidden).toBe(false);
 		// A wide screen puts it in the first free place and selects it; focus goes to its card.
-		expect(ctrl.arrangeSay.value).toBe("Added Savings. It is now 4 of 8, in column 1.");
+		expect(ctrl.arrangeSay.value).toBe("Added Savings. It is now 4 of 9, in column 1.");
 		expect(ctrl.arrangeFocus.value).toMatchObject({ where: "card", id: "savings" });
 		expect(ctrl.selected.value).toBe("savings");
 	});
@@ -574,7 +574,7 @@ describe("width, hide and add, and what a card shows", () => {
 		await settle();
 		ctrl.resetLayout("phone");
 		await settle();
-		expect(sent).toEqual(["wide:8", "phone:8", "phone:usual"]);
+		expect(sent).toEqual(["wide:13", "phone:13", "phone:usual"]);
 	});
 
 	it("does nothing before the page has loaded", () => {

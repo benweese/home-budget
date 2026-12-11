@@ -114,6 +114,7 @@ test("headings go h1, then h2s in the layout's order; no level is skipped (phone
 		"H2 Checking balance, next 90 days",
 		"H2 Envelopes this week",
 		"H2 Add a charge",
+		"H2 Highlights",
 	]);
 	// "At a glance" is the visible heading of its card (it used to be for screen readers only).
 	expect(root.querySelector("h2.visually-hidden")).toBeNull();
@@ -132,7 +133,7 @@ test("one h1 and a labelled region for every card; no empty landmark or heading"
 	for (const h of root.querySelectorAll("h1, h2")) expect(h.textContent.trim()).not.toBe("");
 });
 
-test("only the big cards are named regions (At a glance, chart, envelopes, Add a charge); the small ones are plain sections", async () => {
+test("only the big cards are named regions (At a glance, chart, envelopes, Add a charge, Highlights); the small ones are plain sections", async () => {
 	const { root } = await open();
 	const names = [
 		...root.querySelectorAll("section[aria-labelledby], section[aria-label], [role='region']"),
@@ -142,6 +143,7 @@ test("only the big cards are named regions (At a glance, chart, envelopes, Add a
 		"Checking balance, next 90 days",
 		"Envelopes this week",
 		"Add a charge",
+		"Highlights",
 	]);
 });
 

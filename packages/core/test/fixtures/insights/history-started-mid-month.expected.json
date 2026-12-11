@@ -1,0 +1,186 @@
+{
+	"today": "2026-12-10",
+	"timeZone": "America/New_York",
+	"history": {
+		"state": "ok",
+		"firstDay": "2026-11-18",
+		"monthCount": 2
+	},
+	"months": [
+		{
+			"month": "2026-11",
+			"label": "November 2026",
+			"short": "Nov",
+			"totalCents": 11300,
+			"count": 2,
+			"current": false,
+			"days": 30,
+			"coverage": "from-mid-month"
+		},
+		{
+			"month": "2026-12",
+			"label": "December 2026",
+			"short": "Dec",
+			"totalCents": 11390,
+			"count": 2,
+			"current": true,
+			"days": 10,
+			"coverage": "full"
+		}
+	],
+	"compare": {
+		"available": false,
+		"gap": "last-month-partial",
+		"thisMonth": "2026-12",
+		"lastMonth": "2026-11",
+		"thisLabel": "December 2026",
+		"lastLabel": "November 2026",
+		"dayCount": 10,
+		"lastDayCount": 10,
+		"thisCents": 11390,
+		"lastLikeForLikeCents": 0,
+		"lastFullCents": 0,
+		"changeCents": 0,
+		"changePercent": null,
+		"rangeText": "Dec 1 to 10, against Nov 1 to 10"
+	},
+	"byEnvelope": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"hidden": false,
+			"kind": "weekly",
+			"thisCents": 8740,
+			"lastCents": 0,
+			"lastFullCents": 0,
+			"changeCents": 0,
+			"changePercent": null,
+			"changeText": "",
+			"sharePercent": 77
+		},
+		{
+			"id": "eatingout",
+			"name": "Eating out",
+			"hidden": false,
+			"kind": "weekly",
+			"thisCents": 2650,
+			"lastCents": 0,
+			"lastFullCents": 0,
+			"changeCents": 0,
+			"changePercent": null,
+			"changeText": "",
+			"sharePercent": 23
+		}
+	],
+	"byStore": [
+		{
+			"key": "gravesidegrocer",
+			"name": "Graveside Grocer",
+			"hidden": false,
+			"thisCents": 8740,
+			"lastCents": 0,
+			"lastFullCents": 0,
+			"changeCents": 0,
+			"changePercent": null,
+			"changeText": "",
+			"count": 1,
+			"sharePercent": 77
+		},
+		{
+			"key": "theravensroost",
+			"name": "The Raven's Roost",
+			"hidden": false,
+			"thisCents": 2650,
+			"lastCents": 0,
+			"lastFullCents": 0,
+			"changeCents": 0,
+			"changePercent": null,
+			"changeText": "",
+			"count": 1,
+			"sharePercent": 23
+		}
+	],
+	"topStores": {
+		"thisMonth": [
+			{
+				"key": "gravesidegrocer",
+				"name": "Graveside Grocer",
+				"cents": 8740,
+				"count": 1,
+				"sharePercent": 77
+			},
+			{
+				"key": "theravensroost",
+				"name": "The Raven's Roost",
+				"cents": 2650,
+				"count": 1,
+				"sharePercent": 23
+			}
+		],
+		"lastThreeMonths": [
+			{
+				"key": "gravesidegrocer",
+				"name": "Graveside Grocer",
+				"cents": 16940,
+				"count": 2,
+				"sharePercent": 75
+			},
+			{
+				"key": "theravensroost",
+				"name": "The Raven's Roost",
+				"cents": 5750,
+				"count": 2,
+				"sharePercent": 25
+			}
+		],
+		"threeMonthsText": "November and December",
+		"privateThisCents": 0,
+		"privateLastThreeCents": 0
+	},
+	"trend": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"hidden": false,
+			"kind": "weekly",
+			"cents": [8200, 8740],
+			"totalCents": 16940
+		},
+		{
+			"id": "eatingout",
+			"name": "Eating out",
+			"hidden": false,
+			"kind": "weekly",
+			"cents": [3100, 2650],
+			"totalCents": 5750
+		}
+	],
+	"highlights": [
+		{
+			"kind": "history-short",
+			"text": "Last month's history started part-way through it, so the comparisons wait for one more month. Until then, here is where this month's money went.",
+			"facts": {
+				"monthCount": 2
+			}
+		},
+		{
+			"kind": "top-store",
+			"text": "Graveside Grocer is where the most went this month: $87.40 in 1 purchase, 77% of everything spent.",
+			"facts": {
+				"store": "Graveside Grocer",
+				"cents": 8740,
+				"sharePercent": 77,
+				"count": 1
+			}
+		},
+		{
+			"kind": "top-envelope",
+			"text": "Groceries took the most this month: $87.40, 77% of everything spent.",
+			"facts": {
+				"envelope": "Groceries",
+				"cents": 8740,
+				"sharePercent": 77
+			}
+		}
+	]
+}
