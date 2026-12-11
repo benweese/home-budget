@@ -371,6 +371,7 @@ test("a Member edits the same grid, and the layout is theirs alone", async () =>
 			"chart",
 			"envelopes",
 			"add-charge",
+			"insights-highlights",
 		]).toContain(el.getAttribute("data-edit-select"));
 	}
 	await expect.element(page.getByRole("button", { name: ARRANGE_WORDS.done })).toBeVisible();
