@@ -3355,8 +3355,8 @@ describe("Savings plans (MR-220 to MR-227)", () => {
 		});
 		expect(choices.options.map((o) => [o.key, o.amountCents, o.count, o.lastCents])).toEqual([
 			["faster", 25_000, 4, 25_000],
-			["steady", 16_667, 6, 16_665],
-			["gentler", 10_000, 10, 10_000],
+			["steady", 14_286, 7, 14_284],
+			["gentler", 7_143, 14, 7_141],
 		]);
 		const three = planSavings({
 			today: demoToday,
@@ -3368,10 +3368,10 @@ describe("Savings plans (MR-220 to MR-227)", () => {
 		expect([three?.amountCents, three?.count, three?.lastCents]).toEqual([33_334, 3, 33_332]);
 	});
 
-	rule("MR-223", "60% of what is free is comfortable, all of it is tight, more does not fit", () => {
+	rule("MR-223", "50% of what is free is comfortable, all of it is tight, more does not fit", () => {
 		expect([
-			fitOf(6_000, 10_000),
-			fitOf(6_001, 10_000),
+			fitOf(5_000, 10_000),
+			fitOf(5_001, 10_000),
 			fitOf(10_000, 10_000),
 			fitOf(10_001, 10_000),
 		]).toEqual(["comfortable", "tight", "tight", "none"]);

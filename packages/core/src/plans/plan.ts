@@ -5,9 +5,9 @@
  * What is left to save is the cost less what is saved. A set-aside lands on each payday (or each envelope week). Every option is a
  * count of set-asides n: the amount is the cost left divided by n, ROUNDED UP to the cent, so n of them always cover it; the real
  * count is then the fewest that do, and the last one is what remains (never more than the others). The three standard options use
- * 100%, 60% and 35% of what is free for new plans (the headroom less what the household's other plans already take, rounded down);
+ * 100%, 50% and 25% of what is free for new plans (the headroom less what the household's other plans already take, rounded down);
  * each is pushed to at least one set-aside more than the faster one. A date adds "By your date": the set-asides that fall on or
- * before it. A plan fits comfortably when its amount is at most 60% of what is free, is tight up to all of it, and does not fit
+ * before it. A plan fits comfortably when its amount is at most 50% of what is free, is tight up to all of it, and does not fit
  * beyond it. Nothing here moves money.
  */
 
@@ -17,9 +17,9 @@ import { payGapDays, futureSlots, setAsideDays } from "./slots.ts";
 import { PLAN_MAX_DAYS, savedOf, type Plan, type PlanPeriod, type PlanningFacts } from "./types.ts";
 
 /** An option fits comfortably when it takes at most this share of what is free. */
-export const COMFORT_PERCENT = 60;
+export const COMFORT_PERCENT = 50;
 /** The shares of what is free the standard options aim at: faster, steady, gentler. */
-export const OPTION_PERCENTS = [100, COMFORT_PERCENT, 35] as const;
+export const OPTION_PERCENTS = [100, COMFORT_PERCENT, 25] as const;
 
 export type PlanFit = "comfortable" | "tight" | "none";
 export type PlanOptionKey = "date" | "faster" | "steady" | "gentler" | "gentlest";

@@ -50,7 +50,7 @@ describe("Savings plans on the Addams household (MR-220 to MR-226)", () => {
 		});
 		expect(choices.options.map((o) => [o.key, o.amountCents, o.fit])).toEqual([
 			["faster", 30_000, "tight"],
-			["steady", 18_000, "comfortable"],
+			["steady", 15_000, "comfortable"],
 		]);
 	});
 
