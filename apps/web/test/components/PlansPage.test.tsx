@@ -346,9 +346,7 @@ test("Change opens the form filled in; a note change saves without a Check", asy
 		.getByRole("button", { name: /^Change/ })
 		.click();
 	await expect.element(page.getByRole("heading", { level: 2, name: W.editHeading })).toHaveFocus();
-	expect((page.getByRole("textbox", { name: W.name }).element() as HTMLInputElement).value).toBe(
-		"Greenhouse for the roses",
-	);
+	await expect.element(page.getByRole("textbox", { name: W.name })).toHaveValue("Greenhouse for the roses");
 	await page.getByRole("textbox", { name: W.note }).fill("New roof");
 	await page.getByRole("button", { name: W.saveChanges }).click();
 	await expect
