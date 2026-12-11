@@ -72,8 +72,8 @@ optional `tax` choice is **Add sales tax (the usual)** or **No sales tax on this
 `No sales tax on this, so it stays $12.50.` The optional `place` choice lists the places of core's table (at most 25 choices; there are
 four), so `/spend amount:12.50 place:Omaha, NE` works the tax at that place and says `(7% in Omaha, NE)`; the place is named only when it
 is not the household's default. A household set to "No sales tax added" has no tax line at all. The `tax` and `place` choices are new with
-this change, so **run `npm run discord:register -w @home-budget/worker` again** (step 6 of [Set it up](#6-add-the-commands-to-your-server)) or
-Discord won't offer them; until then `/spend` works as before, with the default place's tax added.
+this change, so **register the commands again** (the next deploy does it; or by hand, step 6 of [Set it up](#6-add-the-commands-to-your-server))
+or Discord won't offer them; until then `/spend` works as before, with the default place's tax added.
 
 A plain typed question to `/bob` ("can I spend $12.50 on groceries in Omaha, no tax?") is answered the same way, from the app's own spend check
 with no model and no cost (see [bob.md](bob.md#a-plain-can-i-spend-question-with-no-model)).
@@ -257,8 +257,9 @@ server's owner (you), a computer, and access to the Cloudflare dashboard.
    - **Application ID** (a long number).
    - **Public Key** (64 letters and digits). It is not secret, but the app needs it.
 4. Click **Bot** in the left menu.
-   - Click **Reset Token**, confirm, and copy the token once (Discord never shows it again). It is used **only** in step 6 to
-     register the commands; the app never has it.
+   - Click **Reset Token**, confirm, and copy the token once (Discord never shows it again). It is used **only** to
+     register the commands (step 6, and the deploy workflow's last step, which needs it as the GitHub environment secret
+     `DISCORD_BOT_TOKEN`: [deploy.md](./deploy.md#register-the-discord-commands-on-every-deploy)); the app never has it.
    - Turn **off** "Public Bot", so nobody else can add your bot to their server.
 5. Click **OAuth2** in the left menu, then **URL Generator**.
    - Under **Scopes** tick `applications.commands` and `bot`. The `bot` scope is needed because the command registration call in
@@ -287,7 +288,8 @@ value (the app trims them, but a stray character in the middle of a value breaks
 
 ### 3. Deploy the version that has the bot
 
-The bot's code has to be live before Discord can check the address. Deploy as usual ([Deploying](./deploy#deploy-from-github)).
+The bot's code has to be live before Discord can check the address. Deploy as usual ([Deploying](./deploy#deploy-from-github)). The deploy workflow stops at its first step unless its three Discord secrets
+exist, so add them first (click by click in [deploy.md](./deploy.md#register-the-discord-commands-on-every-deploy)).
 Already deployed? A secret change takes effect on its own; no redeploy is needed.
 
 ### 4. Let Discord through Cloudflare Access
@@ -335,8 +337,9 @@ npm run discord:register -w @home-budget/worker
 unset DISCORD_BOT_TOKEN
 ```
 
-✅ It prints "Registered 6 commands on the server: /bob, /balance, /spend, /envelopes, /funds, /help." and nothing else (it never prints the token). Run it again
-whenever a command is added or changed. The commands are registered for your one server only, so they show up at once.
+✅ It prints "Registered 6 commands on the server: /bob, /balance, /spend, /envelopes, /funds, /help." and nothing else (it never prints the token). You don't have to
+run it again for a new or changed command: the [deploy workflow](./deploy.md#register-the-discord-commands-on-every-deploy) does it on
+every deploy (it needs the three secrets named there). The commands are registered for your one server only, so they show up at once.
 
 ### 7. Try it
 

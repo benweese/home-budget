@@ -28,6 +28,10 @@
 #   CUSTOM_DOMAIN          optional: the real app's hostname, only if the config should carry it (needs a zone permission)
 #   DEMO_CUSTOM_DOMAIN     optional: the same for the demo
 #   PRODUCTION_URL         optional: https://<the real app's host>, for the smoke check at the end
+#   DISCORD_BOT_TOKEN      the Discord bot's token: used by the last step, to register the slash commands (and the early presence check;
+#                          the Worker never has it)
+#   DISCORD_APP_ID         the Discord Application ID
+#   DISCORD_GUILD_ID       the Discord server's id
 # Docs: https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/
 name: deploy
 
@@ -85,6 +89,24 @@ jobs:
             echo "::error::Deploys run from main only (this run is $REF)."
             exit 1
           fi
+      # The last step registers the Discord slash commands, so its three secrets must exist before anything is released or
+      # changed: a run that would end red for a missing secret stops here instead, with nothing merged. (A dry run never
+      # calls Discord, so it doesn't need them.)
+      - name: Check the Discord secrets are set
+        if: inputs.dry_run != true
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_APP_ID: ${{ secrets.DISCORD_APP_ID }}
+          DISCORD_GUILD_ID: ${{ secrets.DISCORD_GUILD_ID }}
+        run: |
+          missing=0
+          for name in DISCORD_BOT_TOKEN DISCORD_APP_ID DISCORD_GUILD_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The environment secret $name isn't set. Add it under Settings, Environments, production, Environment secrets (docs/deploy.md, \"Register the Discord commands on every deploy\"). Nothing was released or deployed."
+              missing=1
+            fi
+          done
+          exit "$missing"
       # A redeploy names a tag that is already a release: a plain version number, and it must exist.
       - name: Check the tag to redeploy
         if: inputs.redeploy_tag != ''
@@ -235,6 +257,7 @@ jobs:
         # Not interactive here, so Wrangler doesn't ask to confirm; a failed migration is rolled back and fails the run.
         run: npx --no-install wrangler d1 migrations apply DB --remote -c wrangler.prod.generated.jsonc
       - name: Deploy the Worker
+        id: deploy_worker
         working-directory: apps/worker
         env:
           # A dry run gets no credentials at all, so it can't call Cloudflare even by accident.
@@ -284,3 +307,16 @@ jobs:
           else
             npx --no-install wrangler deploy -c wrangler.demo.generated.jsonc
           fi
+
+      # ---- The Discord commands ------------------------------------------------------------------------------
+      # Tells Discord the slash commands of the code that was just deployed (a redeploy registers its tag's commands). The
+      # script sends the whole list in one PUT that replaces the server's list (Discord's bulk overwrite), so it is safe to
+      # run every time. It runs once the Worker is live, even if the smoke check failed, and after the demo, so a Discord
+      # hiccup never keeps the demo's files from going out. The token is in this step (and the early presence check) only and the Worker never has it.
+      - name: Register the Discord commands
+        if: env.DRY_RUN != 'true' && !cancelled() && steps.deploy_worker.outcome == 'success'
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_APP_ID: ${{ secrets.DISCORD_APP_ID }}
+          DISCORD_GUILD_ID: ${{ secrets.DISCORD_GUILD_ID }}
+        run: npm run --if-present discord:register -w @home-budget/worker
