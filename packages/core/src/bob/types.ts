@@ -26,6 +26,11 @@ export interface BobAskInput {
 	readonly asker: BobAsker;
 	readonly question: string;
 	readonly channel: BobChannel;
+	/**
+	 * Discord only: the person the pressing Discord user is (the Worker maps the user id to a person), who would confirm a
+	 * request that writes. Without it nothing can be proposed. In the app the asker is the person.
+	 */
+	readonly proposeAs?: BobAsker;
 }
 
 /** The longest question taken, in characters (the request body is checked against it). */
@@ -83,6 +88,13 @@ export type BobToolCall =
 	| { readonly tool: "explain_low_point" }
 	| { readonly tool: "next_payday" };
 
+/** One thing to confirm: the proposal's id, its button's name and the exact words of what would be saved. */
+export interface BobProposalChoice {
+	readonly id: string;
+	readonly label: string;
+	readonly text: string;
+}
+
 /**
  * What Bob answers. `text` is plain text, safe to post as it is (no markup, no mentions, no links). `resetsAt` is when a
  * resting Bob wakes up: an ISO 8601 instant in UTC. Core only ever makes "answer", "refused" and "unavailable"; "resting"
@@ -90,6 +102,17 @@ export type BobToolCall =
  */
 export type BobAnswer =
 	| { readonly kind: "answer"; readonly text: string }
+	/**
+	 * Something to confirm (ADR 0030): `text` is core's own sentence(s); each choice is a proposal the Worker holds, named by
+	 * `id` (all a button ever sends), with `text` the exact words of what would be saved. One choice is a Confirm / Cancel
+	 * card, several are options to pick from. `expiresAt` is an ISO 8601 instant (UTC).
+	 */
+	| {
+			readonly kind: "proposal";
+			readonly text: string;
+			readonly choices: readonly BobProposalChoice[];
+			readonly expiresAt: string;
+	  }
 	| { readonly kind: "resting"; readonly text: string; readonly resetsAt: string }
 	| { readonly kind: "refused"; readonly text: string }
 	| { readonly kind: "unavailable"; readonly text: string };

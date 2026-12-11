@@ -888,6 +888,59 @@ export const bobAsks = sqliteTable(
 	],
 );
 
+/** The states a held proposal moves through: open, then exactly one of the other three (a pass of time makes `expired`). */
+export const BOB_PROPOSAL_STATUSES = ["open", "done", "cancelled", "expired"] as const;
+export type BobProposalStatus = (typeof BOB_PROPOSAL_STATUSES)[number];
+export const BOB_PROPOSAL_KINDS = ["plan", "charge", "undo-charge"] as const;
+
+/**
+ * What Bob proposed and is waiting for a person to confirm (ADR 0030). Core made the `payload` (never a model); a button only ever
+ * names the row's `id` (random, unguessable). A confirm flips `open` to `done` in one conditional UPDATE (so a double press or a
+ * Discord retry claims it once), then runs the app's own validated write with a request id made from the row's id; the answer is
+ * kept in `result` so a repeat gets it back. Several rows with one `group_id` are choices (confirming one cancels the rest). No
+ * plan or store words are kept after the row is done: `text` is core's description of what was proposed, shown on the card, and
+ * the row belongs to the asker alone (a private plan's name is in the asker's own row only, never in another's).
+ */
+export const bobProposals = sqliteTable(
+	"bob_proposals",
+	{
+		id: text("id").primaryKey(),
+		groupId: text("group_id").notNull(),
+		/** The person who asked, and the only one who can confirm. */
+		askerId: text("asker_id")
+			.notNull()
+			.references(() => people.id),
+		channel: text("channel").$type<BobChannel>().notNull(),
+		/** The household day it was made (the day's proposal limit counts these). */
+		day: text("day").notNull(),
+		kind: text("kind").$type<(typeof BOB_PROPOSAL_KINDS)[number]>().notNull(),
+		/** The proposal this one takes back, when it is an Undo offer (an Undo has no Undo). */
+		undoOf: text("undo_of"),
+		/** Core's `BobProposalPayload` as JSON. */
+		payload: text("payload").notNull(),
+		label: text("label").notNull(),
+		text: text("text").notNull(),
+		createdAt: text("created_at").notNull(),
+		expiresAt: text("expires_at").notNull(),
+		status: text("status").$type<BobProposalStatus>().notNull(),
+		/** The wire answer of the confirm (`BobProposalResult` as JSON), once there is one. */
+		result: text("result"),
+		decidedAt: text("decided_at"),
+	},
+	(t) => [
+		check("bob_proposals_channel", oneOf(t.channel, BOB_CHANNELS)),
+		check("bob_proposals_day", isoDate(t.day)),
+		check("bob_proposals_kind", oneOf(t.kind, BOB_PROPOSAL_KINDS)),
+		check("bob_proposals_status", oneOf(t.status, BOB_PROPOSAL_STATUSES)),
+		check("bob_proposals_created_at", isoTimestamp(t.createdAt)),
+		check("bob_proposals_expires_at", isoTimestamp(t.expiresAt)),
+		check("bob_proposals_decided_at", sql`${t.decidedAt} IS NULL OR substr(${t.decidedAt}, 11, 1) = 'T'`),
+		check("bob_proposals_open_undecided", sql`(${t.status} = 'open') = (${t.decidedAt} IS NULL)`),
+		index("bob_proposals_asker_day").on(t.askerId, t.day),
+		index("bob_proposals_group").on(t.groupId),
+	],
+);
+
 /**
  * Warning flags a person hid or showed again (MR-245, docs/flags.md). Append-only like the other logs (migration 0032's triggers):
  * a dismissal is a `dismissed` row (`snooze_until` empty = for good, else hidden through that day), taking one back is a new
@@ -946,5 +999,6 @@ export const TABLES = [
 	jobHealth,
 	auditLog,
 	bobAsks,
+	bobProposals,
 	flagDismissals,
 ] as const;

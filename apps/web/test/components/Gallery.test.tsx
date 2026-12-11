@@ -143,7 +143,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-envelopes-page")).toBe(58);
 	expect(count("g-weekly-amount")).toBe(14);
 	expect(count("g-movements")).toBe(35);
-	expect(count("g-bob")).toBe(29);
+	expect(count("g-bob")).toBe(40);
 	expect(count("g-flags")).toBe(12);
 	expect(count("g-plans")).toBe(24);
 	expect(count("g-values")).toBe(56);
@@ -559,7 +559,7 @@ test("the Settings editor states show the form, every kind of mistake, going liv
 		"Disconnect the bank",
 		"There is a problem",
 		"No setting matches that.",
-		"Showing 1 of 23.",
+		"Showing 1 of 25.",
 		"Go to escrow",
 	]) {
 		expect(text, words).toContain(words);
@@ -651,7 +651,7 @@ test("the docked Ask Bob box has a state for each situation, each named for the 
 	const states = [...root.querySelectorAll(".gallery-state")].filter((s) =>
 		(s.querySelector(".gallery-state-title")?.textContent ?? "").startsWith("Ask Bob box:"),
 	);
-	expect(states).toHaveLength(14);
+	expect(states).toHaveLength(15);
 	const titles = states.map((s) => s.querySelector(".gallery-state-title")?.textContent ?? "");
 	for (const word of [
 		"idle",
@@ -662,6 +662,7 @@ test("the docked Ask Bob box has a state for each situation, each named for the 
 		"nothing typed",
 		"thinking",
 		"an answer",
+		"suggestion that would write",
 		"multi-line",
 		"resting",
 		"refused",

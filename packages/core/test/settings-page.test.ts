@@ -781,6 +781,26 @@ describe("the edges", () => {
 		expect(MAX_SETTING_AHEAD_DAYS).toBe(366);
 	});
 
+	it("a Discord user id is 17 to 20 digits and nothing else (an id is only an address)", () => {
+		for (const key of ["discord_user_admin", "discord_user_member"]) {
+			expect(spec(key).required).toBe(false);
+			for (const id of ["1".repeat(17), "1".repeat(20), `  ${"7".repeat(18)}  `]) {
+				const ok = check_(key, id);
+				expect(ok.ok ? ok.stored : "no").toBe(id.trim());
+			}
+			for (const bad of [
+				"1".repeat(16),
+				"1".repeat(21),
+				`${"1".repeat(17)}a`,
+				`<@${"1".repeat(18)}>`,
+				"gomez",
+				"1 2",
+			]) {
+				expect(check_(key, bad).ok, bad).toBe(false);
+			}
+		}
+	});
+
 	it("a tag list of exactly the longest length reads; one character more is too long", () => {
 		const at = (n: number): string => `{"a":["${"x".repeat(n - 10)}"]}`;
 		expect(at(MAX_SETTING_JSON)).toHaveLength(MAX_SETTING_JSON);

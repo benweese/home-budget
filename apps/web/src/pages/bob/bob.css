@@ -189,3 +189,121 @@
 .bob-words p {
 	margin: 0;
 }
+
+/* Something Bob suggests that writes: a brand-coloured card inside his message. The words of what would be saved are
+   core's, shown as they came. Buttons are native and 44px; there is no animation. The kind line ("Bob suggests") is written. */
+.bob-msg--bob[data-kind="proposal"] {
+	border: 2px solid var(--hb-color-brand);
+	border-inline-start: 6px solid var(--hb-color-brand);
+}
+.bob-proposal {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	min-width: 0;
+}
+.bob-proposal > * {
+	margin: 0;
+	min-width: 0;
+}
+.bob-proposal-heading {
+	font-size: var(--hb-text-md);
+	font-weight: 700;
+}
+.bob-proposal-heading:focus-visible,
+.bob-proposal-result:focus-visible {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.bob-proposal-text,
+.bob-proposal-choice-text,
+.bob-proposal-undo p,
+.bob-proposal-result p {
+	overflow-wrap: anywhere;
+}
+.bob-proposal-text {
+	padding: var(--hb-space-2);
+	border: 1px solid var(--hb-color-border-strong);
+	border-radius: var(--hb-radius-control);
+}
+.bob-proposal-window {
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+.bob-proposal-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+.bob-proposal-pick {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	min-width: 0;
+}
+.bob-proposal-pick legend {
+	padding: 0;
+	font-weight: 700;
+}
+.bob-proposal-pick ul {
+	list-style: none;
+	margin: var(--hb-space-1) 0 0;
+	padding: 0;
+	display: grid;
+	gap: var(--hb-space-2);
+}
+/* A choice: a native radio with its name and its exact words; the radio itself is a 44px target (the check wants the input, not only its label). */
+.bob-proposal-choice {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	column-gap: var(--hb-space-2);
+	align-items: start;
+	min-height: 2.75rem;
+	padding: var(--hb-space-2);
+	border: 1px solid var(--hb-color-border-strong);
+	border-radius: var(--hb-radius-control);
+	box-sizing: border-box;
+}
+.bob-proposal-choice input {
+	grid-row: 1 / span 2;
+	width: 2.75rem;
+	height: 2.75rem;
+	margin: 0;
+	accent-color: var(--hb-color-brand);
+}
+.bob-proposal-choice:has(input:checked) {
+	border: 2px solid var(--hb-color-brand);
+}
+.bob-proposal-choice:has(input:focus-visible) {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.bob-proposal-choice-name {
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+/* The result box stays in the card while empty so words that arrive in it are announced. */
+.bob-proposal-result:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+.bob-proposal-result {
+	display: grid;
+	gap: var(--hb-space-1);
+	font-weight: 700;
+}
+.bob-proposal-undo {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+@media (forced-colors: active) {
+	.bob-proposal-text,
+	.bob-proposal-choice {
+		border-color: CanvasText;
+	}
+	.bob-proposal-choice:has(input:checked) {
+		border-color: Highlight;
+	}
+}

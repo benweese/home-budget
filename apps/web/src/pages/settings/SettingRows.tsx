@@ -63,7 +63,9 @@ function ValueField({ row, ui, id }: { row: SettingRowView; ui: ValuesUi; id: st
 			}}
 			inputMode={mode}
 			autoComplete="off"
-			verbatim={row.type === "tags" || row.type === "timezone" || row.type === "phone"}
+			verbatim={
+				row.type === "tags" || row.type === "timezone" || row.type === "phone" || row.type === "discord-user"
+			}
 			error={error}
 		/>
 	);

@@ -124,6 +124,7 @@ describe("the migrations", () => {
 			"envelope_moves",
 			"fund_corrections",
 			"plan_deposits",
+			"bob_proposals",
 			"entries",
 			"aliases",
 			"money_movements",
@@ -137,6 +138,8 @@ describe("the migrations", () => {
 			"audit_log_no_update",
 			"pull_log_no_update",
 			"bob_asks_no_update",
+			"bob_proposals_payload_fixed",
+			"bob_proposals_decided_final",
 			"flag_dismissals_no_update",
 			...history.filter((n) => !replaceable.includes(n)).map((n) => `${n}_no_replace`),
 			...idTables.map((n) => `${n}_id_fixed`),
@@ -149,6 +152,6 @@ describe("the migrations", () => {
 			"tags_name_key",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(21);
+		expect(history).toHaveLength(22);
 	});
 });

@@ -6,12 +6,21 @@
  */
 
 import { bobChipsFor } from "@home-budget/core";
-import { bobAnswerSchema, bobAskBodySchema } from "@home-budget/core/wire";
+import {
+	bobAnswerSchema,
+	bobAskBodySchema,
+	bobProposalIdSchema,
+	bobProposalResultSchema,
+} from "@home-budget/core/wire";
 import { Hono } from "hono";
 import { askBob } from "../../bob/ask.ts";
+import { cancelProposal, confirmProposal } from "../../bob/proposals.ts";
+import { z } from "zod";
 import type { AppEnv } from "../env.ts";
 import { emptyQuery, validate } from "../schemas.ts";
 import { smallBody } from "./pages.ts";
+
+const proposalParam = z.object({ id: bobProposalIdSchema });
 
 export const bobRoutes = new Hono<AppEnv>()
 	// The suggested questions for the asker's role, so the page and the demo offer the same list (core's `bobChipsFor`).
@@ -29,4 +38,17 @@ export const bobRoutes = new Hono<AppEnv>()
 		);
 		// Checked on the way out against the schema the page parses with.
 		return c.json(bobAnswerSchema.parse(answer));
+	})
+
+	// Confirm or cancel what Bob proposed (ADR 0030). The body is empty: the id in the path is all a button sends, and the
+	// proposal holds the rest. Only the person it was made for can confirm it, and only from the app. A refusal is a 200 answer.
+	.post("/bob/proposals/:id/confirm", validate("param", proposalParam), async (c) => {
+		const { id } = c.req.valid("param");
+		const answer = await confirmProposal(c.get("db"), c.get("clock"), c.get("viewer"), "app", id);
+		return c.json(bobProposalResultSchema.parse(answer));
+	})
+	.post("/bob/proposals/:id/cancel", validate("param", proposalParam), async (c) => {
+		const { id } = c.req.valid("param");
+		const answer = await cancelProposal(c.get("db"), c.get("clock"), c.get("viewer"), "app", id);
+		return c.json(bobProposalResultSchema.parse(answer));
 	});

@@ -185,6 +185,7 @@ export function AskBobDockView(props: AskBobDockViewProps) {
 						</Message>
 						<Message who="bob" kind={shown.answer.kind}>
 							<Words text={shown.answer.text} />
+							{shown.answer.kind === "proposal" && <p class="bob-back">{D.proposalElsewhere}</p>}
 							{shown.back !== undefined && <p class="bob-back">{shown.back}</p>}
 						</Message>
 					</div>

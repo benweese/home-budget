@@ -3,7 +3,8 @@
  * the question's options and says what to do: answer now (`say`), or answer later (`later`, for anything slow such as
  * asking Bob: Discord wants a first reply within 3 seconds, so the answer is posted into the same message afterward).
  *
- * Everything the bot answers is the Member's view and read-only: no command here changes anything.
+ * Everything the bot answers is the Member's view. No command here changes anything: `/bob` can only suggest, and a Confirm button
+ * (`buttons.ts`) is what saves, through the app's own writer.
  */
 
 import { COMMAND_ENTRIES, MAX_QUESTION_CHARS } from "./definitions.ts";

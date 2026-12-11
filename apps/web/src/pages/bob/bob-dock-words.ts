@@ -18,6 +18,9 @@ export const DOCK_WORDS = {
 	chipsRetry: "Load the questions again",
 	askAgain: "Ask again",
 	keepTalking: "Keep talking in Ask Bob",
+	/** Under a suggestion that would write something: the card with Confirm and Cancel is on the Ask Bob page, never in this box. */
+	proposalElsewhere:
+		"The suggestion, with Confirm and Cancel, is in Ask Bob. Nothing is saved until you confirm it there.",
 	close: "Close",
 	/** The Close button's full name for a screen reader: it starts with the visible word. */
 	closeLabel: "Close Bob's answer",

@@ -4,8 +4,8 @@ A place to plan saving for something: "it costs this much; how long do I have, a
 It is at `/plans`, named **Savings plans** in the "Switch page" menu, and both the admin and the member use it. The app works out
 the amounts; nobody has to do the arithmetic ([MR-220 to MR-226](./money-rules)).
 
-This is part 1: the math, the plans on envelopes and the page. Later parts let Bob propose a plan and write it, and let
-Discord confirm one with a button. They build on the seams named below and add no rules of their own.
+This is part 1: the math, the plans on envelopes and the page. Parts 2 and 3 (Bob proposes and the app writes, in the app and in
+Discord: [ADR 0030](./adr/0030-bob-proposes-the-app-writes), [Bob](./bob)) build on the seams named below and add no rules of their own.
 
 ## In plain words
 

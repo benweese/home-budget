@@ -7,7 +7,7 @@
 
 import type { ComponentChildren } from "preact";
 import type { BobSuggestion } from "./data/data-source.ts";
-import { DEMO_FREE_TEXT_WORDS } from "./data/mock-bob.ts";
+import { DEMO_FREE_TEXT_WORDS } from "./data/mock-bob-words.ts";
 import { AskBobDockView, type AskBobDockViewProps } from "./pages/bob/AskBobDock.tsx";
 import type { ChipsState, Failed, Turn } from "./pages/bob/bob-controller.ts";
 import { backWhen } from "./pages/bob/bob-lines.ts";
@@ -46,6 +46,12 @@ const ENVELOPES = turn(2, "What is left in each envelope?", {
 		"Private: $60.00 left, of $100.00.",
 		"Eating out: $40.00 left, of $70.00.",
 	].join("\n"),
+});
+const SUGGESTION = turn(3, "I put $50 toward the greenhouse", {
+	kind: "proposal",
+	text: "Here is the set-aside I would add. Nothing is saved until you confirm.",
+	choices: [],
+	expiresAt: "2026-12-03T15:15:00.000Z",
 });
 const FAILED: Failed = {
 	question: "When is the next payday?",
@@ -98,6 +104,10 @@ export function dockStates(): readonly { readonly title: string; readonly node: 
 			node: dock({ pending: "When is the next payday?" }),
 		},
 		{ title: "Ask Bob box: an answer", node: dock({ shown: NEXT_PAYDAY }) },
+		{
+			title: "Ask Bob box: a suggestion that would write something (its Confirm is in Ask Bob)",
+			node: dock({ shown: SUGGESTION }),
+		},
 		{
 			title: "Ask Bob box: a multi-line answer (another person's private envelope by its amount alone)",
 			node: dock({ shown: ENVELOPES }),

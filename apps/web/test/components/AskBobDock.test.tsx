@@ -212,6 +212,27 @@ test("thinking: the status says so, the Ask button waits, then the answer lands 
 	await expect.element(page.getByRole("button", { name: D.closeLabel })).toBeVisible();
 });
 
+test("a suggestion that would write something says its Confirm is in Ask Bob, and never has buttons that save in the box", async () => {
+	const { root } = await open(
+		{},
+		answering({
+			kind: "proposal",
+			text: "Here is the charge I would add. Nothing is saved until you confirm.",
+			choices: [{ id: "p1", label: "Add the charge", text: "Add $12.50 at Corner Market on Groceries." }],
+			expiresAt: "2026-12-03T15:15:00.000Z",
+		}),
+	);
+	await ask("add a charge of $12.50 at Corner Market on Groceries");
+	await expect.element(page.getByText(D.proposalElsewhere)).toBeVisible();
+	expect(status(root).textContent).toContain("Here is the charge I would add.");
+	expect(root.querySelector(".bob-kind")?.textContent).toBe(W.kindLine.proposal);
+	// Only Close and the suggested questions are buttons here: no Confirm, no Cancel.
+	const buttons = [...root.querySelectorAll("button")].map((button) => button.textContent);
+	expect(buttons).not.toContain("Confirm");
+	expect(buttons).not.toContain("Cancel");
+	await expect.element(page.getByRole("link", { name: D.keepTalking })).toBeVisible();
+});
+
 test("a suggested question answers from the mock household's facts and focus stays on that question", async () => {
 	const { root } = await open();
 	await openFold();

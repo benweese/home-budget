@@ -1,8 +1,9 @@
 # Bob
 
-Bob is the in-app helper you can ask about the household's numbers, in the app and in Discord. He is **read-only**:
-he looks numbers up and explains them. He never changes anything, never approves spending (for "can I spend $X" he
-reports what the app's own check says) and gives no tax, investing or retirement advice yet.
+Bob is the in-app helper you can ask about the household's numbers, in the app and in Discord. He explains
+numbers and **never saves anything himself**: he looks numbers up, and for a few small requests he only _proposes_ a change that a
+person confirms with a button, and the app's own validated write saves it ([Suggestions that write](#suggestions-that-write-adr-0030-mr-227)).
+He never approves spending (for "can I spend $X" he reports what the app's own check says) and gives no tax, investing or retirement advice yet.
 
 The first half of this page is about the pure part, in `packages/core/src/bob/`. It holds no network call and no clock: the
 Worker injects the model, the snapshots and `now`. [The Worker section](#the-worker-the-model-and-the-neuron-cap) says how that is
@@ -14,6 +15,9 @@ done (`apps/worker/src/bob/`, the route, the daily cap). The screen and the Disc
    plain "Can I spend $12.50?" (below).
 2. **A plain "Can I spend $12.50?"** is answered from the app's own spend check, with the household's sales tax (the default place's, or the one the question names), in fixed words: no
    model, no cost ([below](#a-plain-can-i-spend-question-with-no-model)).
+   **A typed request to write** ("I want to buy a laptop for $400", "add a charge of $12.50 at Corner Market") is read next by `parseBobAct`
+   and becomes a proposal to confirm (below). The two readings never share words: a spend question opens with can, is, do and the like, and a
+   request to write never does (`bob-grammar-order.test.ts`), so the order only decides which is tried first: the spend check.
 3. **Free text** goes through `answerQuestion`:
    1. `refusalFor` turns away tax, investing, retirement and anything that tries to change Bob's rules, with fixed words and
       no model call.
@@ -159,7 +163,7 @@ what is left in each envelope, the funds and the coming bills.
 
 ## The page
 
-Ask Bob is `/bob` in the app (both roles, "Ask Bob" in the Menu); the code is `apps/web/src/pages/bob/`. It is a read-only chat with one
+Ask Bob is `/bob` in the app (both roles, "Ask Bob" in the Menu); the code is `apps/web/src/pages/bob/`. It is a chat (it reads and explains; a request that writes is only a suggestion to confirm) with one
 conversation, kept in memory for this visit and never saved.
 
 - **What it shows:** a heading and the line "Bob explains your numbers. He never approves a purchase.", the suggested questions as buttons
@@ -178,6 +182,36 @@ conversation, kept in memory for this visit and never saved.
   question stays on screen with a "Try again" that sends it again; focus then goes back to where the question came from (the chip, or the field).
 - **A test for the end-to-end side:** home-budget-e2e could open `/bob?as=admin`, press "When is the next payday?" and expect "Next payday is" in the
   conversation, then type a question and expect the demo's "needs the real app" answer.
+
+## Suggestions that write (ADR 0030, MR-227)
+
+Bob can also be asked to do a small thing, in the app and in Discord: add a charge, start a savings plan, change one, close one or set
+money aside for one. **He only proposes; the app writes.**
+
+| You type                                                                                                       | Bob proposes                                                          |
+| -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| "add a charge of $12.50 at Corner Market on Groceries"                                                         | the charge, in the app's words (`dashboardAddCharge`'s summary)       |
+| "I want to buy a laptop for $400 by Jan 15, 2027"                                                              | a choice of ways to save for it (core's `planSavings`), one card each |
+| "change my greenhouse plan to $350" / "the greenhouse now costs $5,000" / "move the greenhouse plan to July 4" | an edit (the amount set aside each period, the cost, the date)        |
+| "pause the telescope plan" / "close the telescope plan"                                                        | closing it (it can be reopened by the Undo, or on the page)           |
+| "I put $50 toward the greenhouse" (optionally "on Dec 2")                                                      | a set-aside for it                                                    |
+
+- **How a request is read.** `parseBobAct` (core, no model) reads the words by fixed patterns: one dollar figure, an optional day, a
+  name. A question that merely mentions these words ("can I put $50 toward…?") is a question, not a request. The plan or envelope is found by name
+  among the ones that person may see; a vague name asks "Which plan?". An amount that isn't whole cents, is zero, negative or more than $1,000,000
+  is refused in words. A request the patterns can't read may go to the model, which can only **pick** one of five tools (a charge, plan options,
+  an edit, a close, a deposit) with arguments that must appear in the question; it never words a card (`parseActPick`).
+- **What is shown.** "Bob suggests", then the exact words of what would be saved (`describeProposal` for a plan, the charge's own summary),
+  then **Confirm** and **Cancel**. With several plan options you pick one first (Confirm says why it waits). Nothing is saved before Confirm,
+  and a suggestion lasts 15 minutes.
+- **What happens on Confirm.** The Worker holds the proposal (`bob_proposals`, `src/bob/proposals.ts`); the page sends only its id
+  (`POST /api/bob/proposals/:id/confirm` or `/cancel`, both roles, your own proposals only). The server claims it once, then calls the app's own
+  validated writer with a request id made from it (a double press writes once), then says "Saved." and, where it can be taken back, offers an **Undo**
+  (itself a held proposal; an Undo has no Undo). Anything the app refuses (a plan that changed, an envelope that can't cover it) is said in words and writes nothing.
+- **Limits.** 20 suggestions per person per household day. A deterministic reading uses no model and no neurons; only a model pick is counted against the cap.
+- **Not here.** Reconcile and every admin editor stay admin-only pages: Bob writes only what a Member may write. A private plan is the owner's:
+  nobody else can name it to Bob, and in Discord nobody can.
+- **The demo** does the same in memory (`apps/web/src/data/mock-bob-proposals.ts`) with the same core checks and no model; a request it can't read says "needs the real app".
 
 ## The docked box
 
@@ -243,6 +277,7 @@ The order, cheapest first:
    `answerChip`: no model, **no cap use and no row**. It works with no `AI` bound and with the cap spent.
    **A plain "Can I spend $12.50?"** is answered the same way from the spend check (`answerSpendQuestion`), with one free
    `direct:` line for the abuse limit ([above](#a-plain-can-i-spend-question-with-no-model)).
+   **A typed request to write** is then read by `parseBobAct` (no model, no neurons, no row) and answered with a held proposal or words about what is missing.
 3. **No model bound** (`env.AI` missing): free text is `unavailable`, in words that point at the suggestions.
 4. **Reserve a place** (below): the cap and the per-asker limit are checked and the question's worst case is booked in ONE
    statement, before the model is called. No place is a `resting` answer, with no model call.

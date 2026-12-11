@@ -215,6 +215,8 @@ describe("routes any signed-in person may call", () => {
 			"POST /api/account/cards",
 			"POST /api/account/cards/remove",
 			"POST /api/bob",
+			"POST /api/bob/proposals/:id/cancel",
+			"POST /api/bob/proposals/:id/confirm",
 			"POST /api/entries",
 			"POST /api/entries/:id/undo",
 			"POST /api/envelope-editor",

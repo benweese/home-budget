@@ -2,15 +2,18 @@
  * Bob on the mock data source (the public demo and every test): the suggested questions and their answers come from core's
  * `bobChipsFor` and `answerChip` on the mock household, so they are the words the real app gives, with no AI at all. So is a
  * plain "Can I spend $12.50?", read by core's own `answerSpendQuestion` (the same no-model route the real app takes first, with the
- * household's sales tax). Any other question typed in your own words gets a plain refusal in Bob's voice: the demo has no model to
- * ask, and says so.
+ * household's sales tax). So is a typed request to write ("I want to buy a laptop for $400"), read by core's `bobAct`: a proposal to
+ * confirm, or words about what is missing. Any other question typed in your own words gets a plain refusal in Bob's voice: the demo
+ * has no model to ask, and says so.
  */
 
 import {
 	answerChip,
 	answerSpendQuestion,
+	bobAct,
 	bobChipsFor,
 	bobLoaderOf,
+	dateInZone,
 	type BobAnswer,
 	type BobAsker,
 	type BobSnapshots,
@@ -18,11 +21,13 @@ import {
 	type PartnerSnapshot,
 	type RecurringSnapshot,
 } from "@home-budget/core";
+import { settings } from "@home-budget/mocks";
+import type { BobProposalResult } from "@home-budget/core/wire";
 import type { BobSuggestion, Role } from "./data-source.ts";
+import { DEMO_FREE_TEXT_WORDS } from "./mock-bob-words.ts";
+import { createMockProposals, type MockBobWrites } from "./mock-bob-proposals.ts";
 
-/** What Bob says to a question typed in the demo, which can only answer the suggested ones. */
-export const DEMO_FREE_TEXT_WORDS =
-	'Typing your own question needs the real app. This demo answers the suggested questions and a plain "Can I spend $12.50?", so pick one of those.';
+export { DEMO_FREE_TEXT_WORDS };
 
 /** Words that differ only in case and spacing are the same question. */
 const sameWords = (text: string): string => text.replace(/\s+/g, " ").trim().toLowerCase();
@@ -35,11 +40,15 @@ export interface MockBobParts {
 	readonly recurring: () => Promise<RecurringSnapshot>;
 	/** The mock's own failure switch (the `error` scenario rejects everything). */
 	readonly fail: () => Promise<never> | undefined;
+	/** The plan and charge writes the demo already has: a confirmed proposal goes through them, after core's own checks. */
+	readonly writes: MockBobWrites;
 }
 
 export interface MockBob {
 	bobChips(): Promise<readonly BobSuggestion[]>;
 	askBob(question: string): Promise<BobAnswer>;
+	bobProposalConfirm(id: string): Promise<BobProposalResult>;
+	bobProposalCancel(id: string): Promise<BobProposalResult>;
 }
 
 export function createMockBob(parts: MockBobParts): MockBob {
@@ -51,7 +60,10 @@ export function createMockBob(parts: MockBobParts): MockBob {
 		dashboard: parts.dashboard(),
 		recurring: await parts.recurring(),
 	});
+	const proposals = createMockProposals(parts.writes, parts.asker.id);
 	return {
+		bobProposalConfirm: (id) => parts.fail() ?? proposals.confirm(id),
+		bobProposalCancel: (id) => parts.fail() ?? proposals.cancel(id),
 		bobChips: () => parts.fail() ?? Promise.resolve(offered()),
 		askBob: async (question) => {
 			const failed = parts.fail();
@@ -65,7 +77,23 @@ export function createMockBob(parts: MockBobParts): MockBob {
 					snapshotFor: bobLoaderOf({ partner: parts.partner() }),
 					now: parts.now,
 				});
-				return direct?.answer ?? { kind: "refused", text: DEMO_FREE_TEXT_WORDS };
+				if (direct !== undefined) return direct.answer;
+				// A typed request to write is read by core, with no model: it is a proposal to confirm, or words about why not.
+				const outcome = await bobAct({
+					question,
+					now: parts.now,
+					today: dateInZone(parts.now, settings.timeZone),
+					viewerId: parts.asker.id,
+					channel: "app",
+					plans: () => parts.writes.plans(),
+					charge: () => Promise.resolve(parts.dashboard()),
+				});
+				if (outcome.kind === "say") return { kind: outcome.tone, text: outcome.text };
+				if (outcome.kind === "propose") {
+					const held = proposals.hold(parts.now, outcome.drafts);
+					return { kind: "proposal", text: outcome.intro, choices: held.choices, expiresAt: held.expiresAt };
+				}
+				return { kind: "refused", text: DEMO_FREE_TEXT_WORDS };
 			}
 			return answerChip(chip.id, await snapshotsFor(), parts.now, parts.asker);
 		},

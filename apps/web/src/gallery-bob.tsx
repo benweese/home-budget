@@ -9,6 +9,7 @@ import type { BobSuggestion } from "./data/data-source.ts";
 import { backWhen, charactersLeft } from "./pages/bob/bob-lines.ts";
 import { BOB_WORDS as W } from "./pages/bob/bob-words.ts";
 import type { ChipsState, Turn } from "./pages/bob/bob-controller.ts";
+import type { ProposalState } from "./pages/bob/bob-proposals.ts";
 import { BobView, type BobUi } from "./pages/bob/BobPage.tsx";
 
 /** Thu Dec 3 2026, 10:00 in New York. */
@@ -51,6 +52,58 @@ const ENVELOPES = turn(
 	].join("\n"),
 );
 
+/** Made-up suggestions (the words are the kind core writes; nothing here is the sample household). */
+const ONE_CHARGE = {
+	id: "bp_one",
+	label: "Add the charge",
+	text: 'Add $12.50 for "Corner Market" on Thu, Dec 3 to Groceries.',
+};
+const PLAN_CHOICES = [
+	{
+		id: "bp_steady",
+		label: "Steady",
+		text: 'Start a plan for "laptop". It costs $400.00 and $0.00 is already saved. Set aside $100.00 each paycheck. The money stays in checking, held back from spending. Shared: the other person sees it too.',
+	},
+	{
+		id: "bp_date",
+		label: "By your date",
+		text: 'Start a plan for "laptop". It costs $400.00 and $0.00 is already saved. Set aside $200.00 each paycheck. You want it by Fri, Jan 15, 2027. The money stays in checking, held back from spending. Shared: the other person sees it too.',
+	},
+] as const;
+const proposalTurn = (
+	id: number,
+	question: string,
+	intro: string,
+	choices: readonly { id: string; label: string; text: string }[],
+): Turn => ({
+	id,
+	question,
+	answer: { kind: "proposal", text: intro, choices, expiresAt: "2026-12-03T15:15:00.000Z" },
+});
+const CHARGE_TURN = proposalTurn(
+	7,
+	"add a charge of $12.50 at Corner Market on Groceries",
+	"Here is the charge I would add. Nothing is saved until you confirm.",
+	[ONE_CHARGE],
+);
+const PLAN_TURN = proposalTurn(
+	8,
+	"I want to buy a laptop for $400",
+	"Here are two ways to save for it. Pick one to start it. Nothing is saved until you confirm.",
+	PLAN_CHOICES,
+);
+const PROPOSAL_FRESH: ProposalState = {
+	picked: undefined,
+	working: undefined,
+	outcome: undefined,
+	undone: undefined,
+	unreachable: false,
+};
+const withState = (turn: Turn, state: Partial<ProposalState>): Partial<BobUi> => ({
+	turns: [turn],
+	proposals: new Map([[turn.id, { ...PROPOSAL_FRESH, ...state }]]),
+});
+
 /** The view with every press doing nothing: a gallery state only shows. */
 function view(chips: ChipsState, ui: Partial<BobUi> = {}): ComponentChildren {
 	const draft = ui.draft ?? "";
@@ -66,6 +119,11 @@ function view(chips: ChipsState, ui: Partial<BobUi> = {}): ComponentChildren {
 		onSubmit: () => undefined,
 		onChip: () => undefined,
 		onRetry: () => undefined,
+		proposals: new Map(),
+		onPick: () => undefined,
+		onConfirm: () => undefined,
+		onCancel: () => undefined,
+		onUndo: () => undefined,
 		...ui,
 	};
 	return (
@@ -185,6 +243,92 @@ export function bobStates(): readonly { readonly title: string; readonly node: C
 					from: { kind: "chip", id: "funds" },
 				},
 			}),
+		},
+		{
+			title: "Suggestion: one thing to confirm (Confirm and Cancel, exactly what would be saved)",
+			node: view(ready(MEMBER_CHIPS), withState(CHARGE_TURN, { picked: "bp_one" })),
+		},
+		{
+			title: "Suggestion: choices, none picked yet (Confirm says why it waits)",
+			node: view(ready(MEMBER_CHIPS), withState(PLAN_TURN, {})),
+		},
+		{
+			title: "Suggestion: choices, one picked",
+			node: view(ready(MEMBER_CHIPS), withState(PLAN_TURN, { picked: "bp_date" })),
+		},
+		{
+			title: "Suggestion: saving (the buttons wait)",
+			node: view(ready(MEMBER_CHIPS), withState(CHARGE_TURN, { picked: "bp_one", working: "confirm" })),
+		},
+		{
+			title: "Suggestion: saved, with Undo",
+			node: view(
+				ready(MEMBER_CHIPS),
+				withState(CHARGE_TURN, {
+					picked: "bp_one",
+					outcome: {
+						result: "saved",
+						message: "Added $12.50 for Corner Market.",
+						undo: {
+							id: "bp_undo",
+							label: "Undo",
+							text: "Take back the charge I just added. It is archived, not deleted.",
+						},
+					},
+				}),
+			),
+		},
+		{
+			title: "Suggestion: saved, then undone",
+			node: view(
+				ready(MEMBER_CHIPS),
+				withState(CHARGE_TURN, {
+					picked: "bp_one",
+					outcome: {
+						result: "saved",
+						message: "Added $12.50 for Corner Market.",
+						undo: { id: "bp_undo", label: "Undo", text: "Take back the charge I just added." },
+					},
+					undone: { result: "saved", message: "Taken back. The charge is archived." },
+				}),
+			),
+		},
+		{
+			title: "Suggestion: cancelled",
+			node: view(
+				ready(MEMBER_CHIPS),
+				withState(CHARGE_TURN, {
+					picked: "bp_one",
+					outcome: { result: "cancelled", message: "That was cancelled, so nothing was saved." },
+				}),
+			),
+		},
+		{
+			title: "Suggestion: ran out of time",
+			node: view(
+				ready(MEMBER_CHIPS),
+				withState(CHARGE_TURN, {
+					picked: "bp_one",
+					outcome: {
+						result: "expired",
+						message: "That suggestion has run out of time (it lasts 15 minutes). Ask me again.",
+					},
+				}),
+			),
+		},
+		{
+			title: "Suggestion: refused when confirmed (the app's own check said no)",
+			node: view(
+				ready(MEMBER_CHIPS),
+				withState(CHARGE_TURN, {
+					picked: "bp_one",
+					outcome: { result: "refused", message: "Groceries has $5.00 left, so $12.50 doesn't fit." },
+				}),
+			),
+		},
+		{
+			title: "Suggestion: couldn't reach the server (nothing changed, the buttons are still here)",
+			node: view(ready(MEMBER_CHIPS), withState(CHARGE_TURN, { picked: "bp_one", unreachable: true })),
 		},
 		{
 			title: "Member view: a member's answer",

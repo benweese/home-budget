@@ -23,4 +23,5 @@ SELECT 'pull_log' AS table_name, count(*) AS row_count FROM pull_log;
 SELECT 'job_health' AS table_name, count(*) AS row_count FROM job_health;
 SELECT 'audit_log' AS table_name, count(*) AS row_count FROM audit_log;
 SELECT 'bob_asks' AS table_name, count(*) AS row_count FROM bob_asks;
+SELECT 'bob_proposals' AS table_name, count(*) AS row_count FROM bob_proposals;
 SELECT 'flag_dismissals' AS table_name, count(*) AS row_count FROM flag_dismissals;

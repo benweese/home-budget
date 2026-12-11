@@ -34,6 +34,8 @@ const SECTION_OF_KEY: Readonly<Record<string, SectionId>> = {
 	backup_hour: "jobs",
 	roll_cap_days: "jobs",
 	admin_phone: "people",
+	discord_user_admin: "people",
+	discord_user_member: "people",
 	virtual_card_owner: "people",
 	mortgage_words: "words",
 	paycheck_words: "words",

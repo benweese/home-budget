@@ -302,7 +302,9 @@ describe("secrets stay secret", () => {
 			command("bob", { question: "hi" }),
 			command("help", undefined, OTHER_GUILD_ID),
 		]) {
-			texts.push(await (await send(keys, payload)).res.text());
+			const sent = await send(keys, payload);
+			texts.push(await sent.res.text());
+			await sent.settle();
 		}
 		const refused = await send(keys, { type: 1 }, { signature: null });
 		texts.push(await refused.res.text());

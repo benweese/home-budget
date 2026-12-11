@@ -9,6 +9,7 @@ import { batch, computed, signal } from "@preact/signals";
 import { BOB_QUESTION_MAX, type BobAnswer } from "@home-budget/core";
 import { DataSourceError, type BobSuggestion, type DataSource } from "../../data/data-source.ts";
 import { backWhen, charactersLeft } from "./bob-lines.ts";
+import { createProposals, type ProposalFocusId } from "./bob-proposals.ts";
 import { BOB_WORDS as W } from "./bob-words.ts";
 
 export type ChipsState =
@@ -43,7 +44,7 @@ export interface Failed {
  * moves focus again to the same place.
  */
 export interface FocusTarget {
-	readonly id: "none" | "field" | `chip:${string}`;
+	readonly id: "none" | "field" | `chip:${string}` | ProposalFocusId;
 	readonly seq: number;
 }
 
@@ -61,6 +62,16 @@ export function createBobController(source: DataSource) {
 	const focusOn = (id: FocusTarget["id"]): void => {
 		focusTarget.value = { id, seq: focusTarget.value.seq + 1 };
 	};
+
+	/** What Bob suggested that writes: one state per turn whose answer is a proposal (see `bob-proposals.ts`). */
+	const proposals = createProposals(
+		source,
+		(turnId) => {
+			const answer = turns.value.find((turn) => turn.id === turnId)?.answer;
+			return answer?.kind === "proposal" ? answer.choices : undefined;
+		},
+		focusOn,
+	);
 
 	/** Why Submit can't be pressed right now, in words; none when it can. */
 	const submitReason = computed((): string | undefined =>
@@ -106,6 +117,7 @@ export function createBobController(source: DataSource) {
 				turns.value = [...turns.value, turn];
 				pending.value = undefined;
 			});
+			if (answer.kind === "proposal") proposals.open(made, answer);
 			return turn;
 		} catch (error) {
 			const why = error instanceof DataSourceError && error.message !== "" ? [error.message] : [];
@@ -135,6 +147,7 @@ export function createBobController(source: DataSource) {
 		pending,
 		failed,
 		focusTarget,
+		proposals,
 		submitReason,
 		left,
 		start,
