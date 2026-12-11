@@ -6,7 +6,7 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
 
 - **Layout:** `src/index.ts` (root app: `secureHeaders`, `/api`, JSON 404 and 500; exports `AppType`) · `src/api/app.ts`
   (the `/api` chain: `no-store`, now override, `/health`, auth, clock, then routes) · `api/routes/read.ts` (everyone
-  signed in) · `api/routes/admin.ts` (Admin-only routes; the writes that aren't built are 501 stubs) ·
+  signed in) · `api/routes/admin.ts` (Admin-only routes; a route marked `stub: true` in `API_ROUTES` answers 501) ·
   `access.ts` (`API_ROUTES`, the table of every route and who may call it) · `auth.ts` · `clock.ts` · `errors.ts` ·
   `schemas.ts` (Zod query/param schemas, `validate`) · `load.ts` (one `db.batch` read of the household; a rolled entry's roll-state origin becomes its `spentOn`, the day an unposted charge counts for its envelope, MR-050) · `model.ts`
   (core inputs from rows) · `views.ts`, `dashboard.ts`, `reconcile-data.ts`, `job-health.ts`, `needs-note.ts`
@@ -40,7 +40,7 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
     injected key source; `auth-verify.test.ts` goes through the app with `fetch` stubbed for the keys. Route tests
     that need a deployed-style login pass `{ AUTH_MODE: undefined, TEAM_DOMAIN, POLICY_AUD }` as bindings. No test
     touches the network.
-- **Admin-only writes:** the routes exist as stubs (except a weekly envelope's amount (`PUT /api/envelopes/:id/weekly-amounts`, below), the Reconcile buttons, the SimpleFIN token / disconnect routes and the Aliases and Cards pages' saves, ends and removals, and the Settings editor's writes and the Recurring items page's save / end / remove, below): Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
+- **Admin-only writes:** only a route marked `stub: true` in `API_ROUTES` (`access.ts`) is a stub: Member 403, Admin 501 `not_implemented`. Today that is `POST /api/simplefin/test` and `POST /api/days/:date/unlock`; every other write is built (the weekly amount, the Reconcile buttons, SimpleFIN, the editors and the rest, below). Settings, Reconcile,
   Recurring, aliases, cards, tags, money movements, SimpleFIN and weekly amounts are Admin-only.
 - **One clock:** `api/clock.ts` is the only file that calls `new Date()`. Every route reads `c.var.clock`
   (`today`, `now`, `timeZone`, from Settings). `X-Now: <ISO instant with zone>` overrides it, but only when
@@ -116,7 +116,7 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
   stored note (core runs a second time on the unmasked rows to build it) and masked in the answer. The PATCH answers from the viewer's own (masked) run, like Add it, so what she types is never checked against rows she
   can't see; the stored note comes from the unmasked run. Both writes are one atomic batch, but core's check and the write are
   two steps (two presses at once can both pass a check, e.g. an envelope's last dollar): a known limit. Nothing is replaced or
-  deleted. Everything else (Settings, unlocking a whole day, recurring...) is still an Admin-only 501 stub.
+  deleted.
 - **Undo and the Reconcile buttons** (`item-writes.ts`; rules in core: `canUndo`, `reconcileLists`, `planReconcileAction`).
   `POST /api/entries/:id/undo` (body `{ requestId }`, Member and Admin): archives the entry (and the move an accepted pull
   made, found from the entry's create audit line) only while it is typed, Planned or Charged, never touched (`updated_at` =
@@ -127,7 +127,7 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
   entry; Ended archives it and sets the recurring item's `end_date` to the day before its occurrence (the entry's `scheduled_date`, else the schedule's occurrence on the day it started rolling; an item that ended on its first occurrence is archived instead). Answers `done` / `refused`
   (200). Both are idempotent on `requestId` (the audit line keeps the id and the answer; a repeat gets the first answer, another
   person reusing the id, the same id for another button, or the Add it's own id is 409 in words), guarded on the entry's `updated_at` (a stale press writes nothing) and write their audit
-  lines in the same batch under the same condition. `GET /api/reconcile`'s `needsAdmin` now has `didntPost` and `notAtBank`
+  lines in the same batch under the same condition. `GET /api/reconcile`'s `needsAdmin` has `didntPost` and `notAtBank`
   beside `amountDiffers` and `dropAsks`; each item is core's item (`id`, `kind`, `actions`, ...) plus `entry` (an `EntryView`,
   masked). The lists read only what the newest LIVE run left (roll state, confirmed entries), so a household that is only on
   dry-run sees none. `EntryView` carries `createdBy` (who added it; null for bank / schedule entries), `createdAt`, `updatedAt`, and `postedOn` (`entries.posted_on`, migration 0005: the day the bank posted the entry, null until then; a date only, so it is sent even for a Private note). Reconcile's write plan sets it and the live pull writes it (`pull/persist.ts`); the Ledger's `entryFacts.postedOn` will read it.
@@ -146,7 +146,7 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
   Known limit: the Admin's "already a tag" warning can reveal that a typed spelling equals someone's private tag (accepted:
   only the Admin edits Settings, and the warning names no envelope). A Member's vocabulary never gets it: the spellings are applied
   before hidden envelopes drop out.
-- **Dashboard layout** (`people.dashboard_layout`, migration 0015, MR-120; `dashboard_order`, migration 0007, is the older single order: still read, it seeds an uncustomized screen, and the PUT sets it to NULL (saving either screen retires it, so Back to the usual layout can clear it)): a person's own layouts of the dashboard, nullable JSON `{ "wide": [...], "phone": [...] }`, each a list of core's `StoredEntry` (card id, width, hidden, tiles, chart days), no CHECK: it is read through core's `cleanDashboardLayout`, so an unknown or odd value reads as the app's own layout. `PUT /api/dashboard/layout` (any signed-in person, body `{ mode, entries | null }`) replaces ONE screen's list for the caller's own row only (the id is the viewer's, never the body's), with SQLite's `json_set` / `json_remove` in one statement so two devices saving the two screens can't overwrite each other; `null` removes the screen's list, and an empty object stores NULL. It leaves no audit line (no money, nobody else's data). `dashboardLayoutOf` in `snapshots.ts` puts only the viewer's layouts in the dashboard snapshot. **Deploy order:** `api/load.ts` reads every `people` column, so apply migration 0013 to a D1 BEFORE the Worker that has this column goes live (old code ignoring the column is safe the other way round).
+- **Dashboard layout** (`people.dashboard_layout`, migration 0015, MR-120; `dashboard_order`, migration 0007, is the older single order: still read, it seeds an uncustomized screen, and the PUT sets it to NULL (saving either screen retires it, so Back to the usual layout can clear it)): a person's own layouts of the dashboard, nullable JSON `{ "wide": [...], "phone": [...] }`, each a list of core's `StoredEntry` (card id, width, hidden, tiles, chart days), no CHECK: it is read through core's `cleanDashboardLayout`, so an unknown or odd value reads as the app's own layout. `PUT /api/dashboard/layout` (any signed-in person, body `{ mode, entries | null }`) replaces ONE screen's list for the caller's own row only (the id is the viewer's, never the body's), with SQLite's `json_set` / `json_remove` in one statement so two devices saving the two screens can't overwrite each other; `null` removes the screen's list, and an empty object stores NULL. It leaves no audit line (no money, nobody else's data). `dashboardLayoutOf` in `snapshots.ts` puts only the viewer's layouts in the dashboard snapshot. **Deploy order:** `api/load.ts` reads every `people` column, so apply migration 0015 to a D1 BEFORE the Worker that has this column goes live (old code ignoring the column is safe the other way round).
 - **Avatars:** `people.avatar` (migration 0003) holds one of core's `AVATAR_KEYS` or nothing; no CHECK, so the list changes
   in code alone. Never an image.
 - **Wire schemas** live in `packages/core/src/wire.ts` (`@home-budget/core/wire`); the Worker validates request bodies with

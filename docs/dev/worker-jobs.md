@@ -7,7 +7,7 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
 - **Routes (Admin only, `access.ts`):** `GET /api/simplefin` → `{ connected, key: ready|missing|invalid, unreadable, lastTestAt, needsRelogin }` (never the value),
   `POST /api/simplefin/token` (body `{ token }`, a setup token) → `{ kind: "connected" }` or `{ kind: "refused", reason, message }` (200: a refusal is an answer;
   the reasons and their plain words are `SIMPLEFIN_REFUSAL_WORDS` in core's `simplefin-wire.ts`, shared with the app's mock), `DELETE /api/simplefin` → `{ kind: "disconnected" }`
-  (wipes the value, works without the key, a repeat is fine). `POST /api/simplefin/test` is still a 501 stub. `GET /api/simplefin`'s `lastTestAt` is the last good pull. Wire schemas: `@home-budget/core/wire`.
+  (wipes the value, works without the key, a repeat is fine). `POST /api/simplefin/test` is a 501 stub (`stub: true` in `API_ROUTES`). `GET /api/simplefin`'s `lastTestAt` is the last good pull. Wire schemas: `@home-budget/core/wire`.
 - **Where it lives:** one column, `settings.sealed_value` (migration 0004), on one row, `simplefin_access` (day `2000-01-01`, empty `value`, made by the migration). No new table.
   Only `simplefin/store.ts` touches the column; every other read of Settings selects `settingColumns` (all but the sealed one) and the Settings list leaves that row out. A test
   (`test/simplefin/source-rules.test.ts`) fails on a bare read, on any other file naming the column, on `.SETTINGS_KEY` outside `admin.ts` and on any `console` in `simplefin/`.
@@ -40,7 +40,7 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
   Setting falls back per key (mode to `off`) with a `config-error@<key>@<date>` line; only a bad time zone throws.
 - `POST /api/dev/run-jobs` (Admin) runs one tick at the `X-Now` moment; 404 first (any role, signed in or not: `devRoutesOff` runs before the login on purpose, so the deployed check can see it; it reveals only that the prefix is special, everything else is still a 401) unless `NOW_OVERRIDE=allowed`;
   400 when the moment is more than 6 hours from the real time.
-- The Cron Trigger (`0 * * * *`) is in the generated config for both modes and not in `wrangler.jsonc` (the drift test
+- The Cron Trigger (`0 * * * *`) is in the generated demo and production configs (`public-demo` writes an empty `crons` list) and not in `wrangler.jsonc` (the drift test
   compares only the fixed parts); `wrangler dev --test-scheduled` fires it by hand.
 - `export default Object.assign(app, { scheduled })`: tests still call `app.request`; keep `AppType` on the plain app.
 - `scheduled` runs `liveBodies(env, db)` (the real backup, pull and health check) and, once the tick is done, throws one error naming any failed jobs
