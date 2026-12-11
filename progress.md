@@ -1,28 +1,35 @@
 # Overnight 5 progress
 
-Two tracks at a time. Writer subagent, then a fresh reviewer-finisher who opens the PR.
+Final table at the end of the run (2026-12-11). Open the handoff page for the full story: `handoff.html`.
 
-| Task | Status | PR | Branch | Next |
-|------|--------|----|--------|------|
-| Ledger sideways scroll 320px (fix) | PR open | https://github.com/benweese/home-budget/pull/227 | claude/ledger-320-bn5 | Ben merges |
-| Flaky menu test (test) | PR open | https://github.com/benweese/home-budget/pull/228 | claude/menu-flake-bn5 | Ben merges |
-| Members edit envelopes (feat) | PR open | https://github.com/benweese/home-budget/pull/233 | claude/member-envelopes-bn5 | Ben answers 3 questions |
-| instantInZone fix (fix) | PR open | https://github.com/benweese/home-budget/pull/235 | claude/instant-zone-bn5 | Ben merges |
-| VS Code extensions + debugging note (docs) | PR open | https://github.com/benweese/home-budget/pull/236 | claude/vscode-debug-bn5 | Ben merges |
-| Can I spend sales tax + 4 places (Lincoln default) + Bob without AI (feat) | PR open | https://github.com/benweese/home-budget/pull/239 | claude/spend-tax-bn5 | Ben re-runs discord:register after merge |
-| Dashboard grid on real gridstack 14.1.1 + widget registry (feat) | PR open | https://github.com/benweese/home-budget/pull/241 | claude/dashboard-grid-bn5 | Ben merges |
-| Savings plans part 1: core planner, goals on envelopes, /plans page, private plans (feat, migration 0026) | PR open | https://github.com/benweese/home-budget/pull/245 | claude/savings-plans-bn5 | Ben answers 4 questions; then Bob proposals (part 2) and Discord (part 3) |
-| Bob for everyone + Ask Bob box on four pages (feat) | branch pushed, PR not open yet | | claude/bob-dock-bn5 | reviewer opens the PR |
-| Halfway handoff page (this branch, never merged, no PR) | built and pushed | | handoff/overnight-5 | rebuilt at the end of the run |
-| Sidebar menu, Ledger drag, flags, inbox, Bob tools, avatar, finishing jobs | queued | | | |
+## Merged by the owner
 
-## Update (second half)
-| Task | Status | PR | Branch |
-|------|--------|----|--------|
-| Savings plans (stack base) | PR open, clean | #245 | claude/savings-plans-bn5 |
-| Bob proposes and writes plans, app + Discord (stacked on #245) | PR open | #252 | claude/bob-plans-bn5 |
-| Insights as five dashboard widgets | PR open | #251 | claude/insights-widgets-bn5 |
-| Bob for everyone + Ask Bob box on four pages | PR open, clean | #248 | claude/bob-dock-bn5 |
-| Sales tax by place + Bob no-AI spend | PR open, waits on e2e #56 | #239 | claude/spend-tax-bn5 |
-| e2e: tax specs (merge before #239) | PR open | home-budget-e2e #56 | claude/tax-e2e-bn5 |
-| Members edit envelopes | PR open, clean | #233 | claude/member-envelopes-bn5 |
+| PR | Type | What |
+|----|------|------|
+| https://github.com/benweese/home-budget/pull/227 | fix | Ledger no longer scrolls sideways at 300% text on a 320px phone |
+| https://github.com/benweese/home-budget/pull/228 | test | Flaky menu test |
+| https://github.com/benweese/home-budget/pull/235 | fix | instantInZone date helper |
+| https://github.com/benweese/home-budget/pull/236 | docs | VS Code extensions and debugging note |
+| https://github.com/benweese/home-budget/pull/241 | feat | Dashboard drag grid and widget registry |
+
+## Open (all drafts), in the recommended merge order
+
+| Order | PR | Type | What | Branch | Notes |
+|-------|----|------|------|--------|-------|
+| 1 | https://github.com/benweese/home-budget-e2e/pull/56 | test | Tax specs (e2e repo) | claude/tax-e2e-bn5 | Merge before #239 |
+| 2 | https://github.com/benweese/home-budget/pull/239 | feat | Sales tax by place + Bob answers plain spend questions with no AI | claude/spend-tax-bn5 | After merge: `npm run discord:register -w @home-budget/worker` |
+| 3 | https://github.com/benweese/home-budget/pull/233 | feat | Members edit custom and fund envelopes | claude/member-envelopes-bn5 | |
+| 4 | https://github.com/benweese/home-budget/pull/248 | feat | Bob for everyone + Ask Bob box on four pages | claude/bob-dock-bn5 | |
+| 5 | https://github.com/benweese/home-budget/pull/251 | feat | Insights as five dashboard widgets | claude/insights-widgets-bn5 | Docs check fails (money-rules.md) |
+| 6 | https://github.com/benweese/home-budget/pull/255 | feat | Warning flags: dashboard card and Ledger line | claude/flags-bn5 | Migration 0032 |
+| 7 | https://github.com/benweese/home-budget/pull/245 | feat | Savings plans, shared and private | claude/savings-plans-bn5 | Migration 0033 |
+| 8 | https://github.com/benweese/home-budget/pull/252 | feat | Bob suggests plans and charges, you confirm (app and Discord) | claude/bob-plans-bn5 | Migration 0034. Stacked on #245 |
+| 9 | https://github.com/benweese/home-budget-e2e/pull/57 | test | Sidebar e2e helpers (e2e repo) | claude/sidebar-menu-e2e-bn5 | Merge before #256 |
+| 10 | https://github.com/benweese/home-budget/pull/256 | feat | Grouped collapsible sidebar replaces the top menu | claude/sidebar-menu-bn5 | |
+
+## Other
+
+| Item | Status |
+|------|--------|
+| Final handoff page (this branch, never merged, no PR) | `handoff.html` with images and 4 silent videos, pushed on handoff/overnight-5 |
+| Skipped | Inbox, Bob tools for insights and flags, Ledger gridstack, avatar, undo reconcile, security docs, permissions, merchant wizard, Ask Bob e2e, flag snooze UI |

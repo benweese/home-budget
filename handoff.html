@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Overnight 5: halfway handoff</title>
+<title>Overnight 5: final handoff</title>
 <style>
 :root{color-scheme:light dark;--bg:#fbfaf7;--fg:#1c1b19;--mut:#55524c;--card:#fff;--bd:#c9c4b8;--ac:#1d4ed8;--ok:#14633a;--warn:#8a4b00;--code:#efece4}
 @media (prefers-color-scheme:dark){:root{--bg:#121316;--fg:#eceae4;--mut:#b4b0a6;--card:#1c1e23;--bd:#464a52;--ac:#8fb4ff;--ok:#6fd09a;--warn:#f0b35c;--code:#262a31}}
@@ -51,220 +51,239 @@ li.q::before{content:counter(q);flex:none;width:2.2rem;height:2.2rem;border-radi
 li.q p{margin:.3rem 0}.ref{color:var(--mut)}
 .note{border-left:5px solid var(--warn);background:var(--card);padding:.6rem .9rem;border-radius:0 8px 8px 0}
 @media (min-width:48rem){h1{font-size:2rem}}
+h4{font-size:1rem;margin:1.1rem 0 .3rem}
+li.pr.done{background:var(--card)}
+li.pr.done .num{background:var(--ok)}
+.prs>li.pr.done{display:block}
+figure.vid{margin:1rem 0}
+figure.vid video{display:block;width:100%;max-width:100%;height:auto;border-radius:6px;background:#000}
+figure.vid video[width="402"]{max-width:402px;margin:0 auto}
+ol.todo li{margin:.5rem 0}
+
+.shots.wd{grid-template-columns:repeat(auto-fill,minmax(min(100%,22rem),1fr))}
+.shots.wd figure.wide{grid-column:auto}
+
 </style>
 </head>
 <body>
 <header>
-<h1>Overnight 5: halfway handoff</h1>
-<p class="lead">Built 2026-12-10. Written for a phone, in plain words. This page is rebuilt at the end of the run.</p>
+<h1>Overnight 5: final handoff</h1>
+<p class="lead">Built 2026-12-11. Written for a phone, in plain words. Everything shown is the made-up Addams household.</p>
 <nav class="jump" aria-label="Jump to a part of this page">
-<a href="#done">What got done</a><a href="#diagrams">Diagrams</a><a href="#shots">Screenshots</a><a href="#try">Try it</a><a href="#questions">Questions</a><a href="#skipped">Not yet</a>
+<a href="#done">What got done</a><a href="#diagrams">Diagrams</a><a href="#shots">Screenshots</a><a href="#videos">Videos</a><a href="#try">Try it</a><a href="#questions">Questions</a><a href="#skipped">Not done</a>
 </nav>
-<p class="note"><b>The short version:</b> 8 draft PRs are open, plus the Bob dock branch (pushed, PR still to open). Four are small. Five are real features (one of them is only a branch so far). Nothing is merged and nothing is deployed. Everything below is the made-up Addams household.</p>
+<p class="note"><b>The short version:</b> 5 PRs are merged. 10 are open, all drafts: 8 in the app repo and 2 in the e2e repo. Nothing is deployed. Merge them in the order in section 1 and tell me after each one. I will bring the rest up to main. There are 19 questions for you (section 6), and 3 things to do after merging.</p>
 </header>
 <main>
-
-<section id="done" aria-labelledby="h-done">
-<h2 id="h-done">1. What got done</h2>
-<h3>Fixes and small things</h3><ul><li>The Ledger no longer scrolls sideways at 300% text on a 320px phone (#227).</li><li>A flaky menu test is fixed (#228).</li><li>A date helper that was an hour early on skip-midnight days is fixed (#235).</li><li>VS Code extensions and a debugging note (#236).</li></ul><h3>The Member can do more</h3><ul><li>Morticia (Member) can make, change, close and reopen custom and fund envelopes (#233).</li><li>The Bob dock makes Bob and every suggested question the same for both people, and puts an Ask Bob box on four pages.</li></ul><h3>Can I spend</h3><ul><li>Sales tax by place: Lincoln, Omaha, Sioux Falls, Council Bluffs (#239).</li><li>Bob answers plain "Can I spend $X?" questions with no AI, so they are free and still work when Bob is resting (#239).</li></ul><h3>Dashboard</h3><ul><li>Edit the dashboard on a real drag grid. Every drag has a button, so nobody is forced to drag (#241).</li><li>A widget registry, so insights, flags and the inbox can drop in later as one row each (#241).</li></ul><h3>Savings plans</h3><ul><li>A new page. Say what you want and by when. Pick Faster, Steady or Gentler (#245).</li><li>The plan lives on an envelope, so the forecast and the other pages already hold the money back (#245).</li><li>Private plans stay private. One new database migration, 0026 (#245).</li></ul>
-
-<h3>Every PR, in the order to merge</h3>
+<section id="done" aria-labelledby="h-done"><h2 id="h-done">1. What got done</h2>
+<h3>The Member can do more</h3><ul><li>Morticia (Member) can make, change, close and reopen custom and fund envelopes (#233).</li><li>Bob is the same for both people, and every page can have a small Ask Bob box (#248).</li></ul>
+<h3>Can I spend</h3><ul><li>Sales tax by place: Lincoln, Omaha, Sioux Falls, Council Bluffs (#239).</li><li>Bob answers plain "Can I spend $X?" questions with no AI. Free, and it still works when Bob is resting (#239).</li></ul>
+<h3>Bob can suggest</h3><ul><li>You type "I want to buy a $400 bike". Bob shows what would be saved. You press Confirm (#252).</li><li>It works in the app and in Discord, with the same checks and the same Undo. Nothing saves until you confirm (#252).</li></ul>
+<h3>Savings plans</h3><ul><li>A new page: say what you want and by when, pick Faster, Steady or Gentler. Shared or private (#245).</li><li>The plan lives on an envelope, so the forecast already holds the money back (#245).</li></ul>
+<h3>Dashboard</h3><ul><li>Insights are five dashboard cards: highlights, this month vs last, spend by envelope, top stores, last few months. No AI (#251).</li><li>Warning flags: bigger than usual, double charge, new subscription, missing bill, envelope may run out. Dismiss and Undo. Also shown on the Ledger line (#255).</li><li>The drag grid (#241, merged) now has more cards to drag.</li></ul>
+<h3>Menu</h3><ul><li>A grouped, collapsible sidebar replaces the top menu. Daily, Manage (admin only), Bob (#256).</li></ul>
+<h3>Already merged</h3><ul><li>The Ledger no longer scrolls sideways at 300% text (#227). A flaky menu test is fixed (#228). A date helper that was an hour early is fixed (#235). VS Code extensions and a debugging note (#236). The dashboard drag grid and widget registry (#241).</li></ul>
+<h3 id="prs">Every PR from this run</h3>
+<h4>Merged already (by you)</h4><ul class="prs"><li class="pr done"><div><a class="big" href="https://github.com/benweese/home-budget/pull/227">https://github.com/benweese/home-budget/pull/227</a><div class="t"><span class="tag fix">fix</span> fix(web): stop Find and fix pushing the Ledger sideways at 300% text on a 320px phone</div><p class="ov">Merged. Release: patch bump.</p></div></li><li class="pr done"><div><a class="big" href="https://github.com/benweese/home-budget/pull/228">https://github.com/benweese/home-budget/pull/228</a><div class="t"><span class="tag test">test</span> test(web): wait for the shell session read before the menu tests use the menu</div><p class="ov">Merged. Release: no release.</p></div></li><li class="pr done"><div><a class="big" href="https://github.com/benweese/home-budget/pull/235">https://github.com/benweese/home-budget/pull/235</a><div class="t"><span class="tag fix">fix</span> fix(core): instantInZone is no longer an hour early where the clocks skip midnight</div><p class="ov">Merged. Release: patch bump.</p></div></li><li class="pr done"><div><a class="big" href="https://github.com/benweese/home-budget/pull/236">https://github.com/benweese/home-budget/pull/236</a><div class="t"><span class="tag docs">docs</span> docs: recommend the Workers and DevTools extensions and add a Debugging note</div><p class="ov">Merged. Release: no release.</p></div></li><li class="pr done"><div><a class="big" href="https://github.com/benweese/home-budget/pull/241">https://github.com/benweese/home-budget/pull/241</a><div class="t"><span class="tag feat">feat</span> feat(web): edit the dashboard on a drag grid, with buttons beside every drag</div><p class="ov">Merged. Release: minor bump.</p></div></li></ul>
+<h4>Open, all drafts, in the order I recommend merging</h4>
 <ul>
-<li>All are drafts, all target <code>main</code>, <b>none are stacked</b>.</li>
-<li>Green group first (small). Then the features. After each feature merges, press <b>Update branch</b> on the next one (or merge main into it) before you merge it.</li>
-<li>Release note: titles that start with <code>feat:</code> are minor bumps (#233, #239, #241, #245, the Bob dock). <code>fix:</code> is a patch (#227, #235). <code>test:</code> and <code>docs:</code> (#228, #236) change nothing.</li>
-<li>Other open PRs belong to other threads and are not listed here.</li>
+<li><b>Release notes:</b> <code>feat:</code> = minor bump, <code>fix:</code> = patch bump, <code>docs:</code> and <code>test:</code> = no release.</li>
+<li>Status below is from GitHub when this page was built (2026-12-11). Check live before merging.</li>
+<li>Squash-only merging means <b>every other open PR goes stale after each merge</b>. Its branch no longer matches main, and GitHub may say it needs updating.</li>
 </ul>
-<ol class="prs" style="list-style:none;padding:0">
-<li class="pr"><span class="num">1</span><div>
-<a class="big" href="https://github.com/benweese/home-budget/pull/228">https://github.com/benweese/home-budget/pull/228</a>
-<div class="t"><span class="tag test">test</span> test(web): wait for the shell session read before the menu tests use the menu</div>
-<p>Fixes a menu test that failed now and then (it clicked before the page knew who was signed in). Tests only. No release.</p><p class="ov"><b>Overlap:</b> Touches one test file that #245 also touches.</p></div></li>
-<li class="pr"><span class="num">2</span><div>
-<a class="big" href="https://github.com/benweese/home-budget/pull/227">https://github.com/benweese/home-budget/pull/227</a>
-<div class="t"><span class="tag fix">fix</span> fix(web): stop Find and fix pushing the Ledger sideways at 300% text on a 320px phone</div>
-<p>At 300% text on a 320px phone the Ledger&#x27;s Find and fix list scrolled sideways. Amounts now wrap instead. Patch release.</p><p class="ov"><b>Overlap:</b> Only a note line in apps/web/CLAUDE.md overlaps with later PRs.</p></div></li>
-<li class="pr"><span class="num">3</span><div>
-<a class="big" href="https://github.com/benweese/home-budget/pull/235">https://github.com/benweese/home-budget/pull/235</a>
-<div class="t"><span class="tag fix">fix</span> fix(core): instantInZone is no longer an hour early where the clocks skip midnight</div>
-<p>A date helper was one hour off on days when the clock skips midnight (daylight saving in some zones). Patch release.</p><p class="ov"><b>Overlap:</b> Shares apps/worker/src/bob/ask.ts and its test with #239 and the Bob dock.</p></div></li>
-<li class="pr"><span class="num">4</span><div>
-<a class="big" href="https://github.com/benweese/home-budget/pull/236">https://github.com/benweese/home-budget/pull/236</a>
-<div class="t"><span class="tag docs">docs</span> docs: recommend the Workers and DevTools extensions and add a Debugging note</div>
-<p>Recommends two VS Code extensions and adds a short debugging note. Docs only. No release. The extension ids could not be checked on the Marketplace from the sandbox, so please glance at them.</p><p class="ov"><b>Overlap:</b> One note line in apps/worker/CLAUDE.md overlaps with #233, #239 and #245.</p></div></li>
-<li class="pr"><span class="num">5</span><div>
-<a class="big" href="https://github.com/benweese/home-budget/pull/233">https://github.com/benweese/home-budget/pull/233</a>
-<div class="t"><span class="tag feat">feat</span> feat(envelopes): let the member make, change, close and reopen custom and fund envelopes</div>
-<p>The Member (Morticia) can now add, change, close and reopen custom and fund envelopes. The weekly ones stay as they are. Has 3 questions below. Minor release.</p><p class="ov"><b>Overlap:</b> Overlaps #239, #241, #245 and the Bob dock (shared files such as core index.ts, Gallery tests, app-a11y.mjs, money-rules.md, CLAUDE.md notes). After it merges, the later ones need &quot;merge main into it&quot;.</p></div></li>
-<li class="pr"><span class="num">6</span><div>
+<ol class="prs" style="list-style:none;padding:0"><li class="pr"><span class="num">1</span><div>
+<a class="big" href="https://github.com/benweese/home-budget-e2e/pull/56">https://github.com/benweese/home-budget-e2e/pull/56</a>
+<div class="t"><span class="tag test">test</span> test: keep the spend specs passing with sales tax, and test the tax itself</div>
+<p>Tests for the sales tax. Lives in the separate e2e repo. #239's e2e check runs this repo's <code>main</code>, so it stays red until this lands.</p>
+<p class="ov"><b>Release:</b> no release. <b>Status when built:</b> Clean. Waits for nobody.</p>
+<p class="ov"><b>Overlap:</b> None with the app repo. Only e2e #57 touches the same repo (config and menu helpers).</p></div></li><li class="pr"><span class="num">2</span><div>
 <a class="big" href="https://github.com/benweese/home-budget/pull/239">https://github.com/benweese/home-budget/pull/239</a>
 <div class="t"><span class="tag feat">feat</span> feat(spend): add sales tax by place to Can I spend, and let Bob answer plain spend questions with no model</div>
-<p>Can I spend adds sales tax for 4 places (Lincoln, Omaha, Sioux Falls, Council Bluffs). Bob answers plain &quot;Can I spend $X?&quot; questions with no AI. After merging, re-run the Discord register command (question 7). Minor release.</p><p class="ov"><b>Overlap:</b> Overlaps #233, #241, #245, the Bob dock (Gallery, wire.ts, snapshots, money-rules.md, Bob files) and #235 (ask.ts). Needs &quot;merge main into it&quot; after any of those.</p></div></li>
-<li class="pr"><span class="num">7</span><div>
-<a class="big" href="https://github.com/benweese/home-budget/pull/241">https://github.com/benweese/home-budget/pull/241</a>
-<div class="t"><span class="tag feat">feat</span> feat(web): edit the dashboard on a drag grid, with buttons beside every drag</div>
-<p>The dashboard editor now runs on the real gridstack library. Drag and resize, with a button for every drag (so people who cannot drag lose nothing). Adds a widget registry so later widgets are one row each. Minor release.</p><p class="ov"><b>Overlap:</b> Overlaps #233, #239, #245 and the Bob dock (Gallery, gallery-parts, snapshots, wire.ts, index.ts, money-rules.md, app-a11y.mjs, DashboardPage). Needs &quot;merge main into it&quot;.</p></div></li>
-<li class="pr"><span class="num">8</span><div>
+<p>Can I spend this? asks where you are buying and adds that place's sales tax. Bob answers plain "Can I spend $X?" questions with no AI. No migration. After it merges, re-run the Discord register command.</p>
+<p class="ov"><b>Release:</b> minor bump. <b>Status when built:</b> Blocked: its e2e check fails until e2e #56 merges (expected). Its CI job also ran out of memory on the runner (a re-run should clear it).</p>
+<p class="ov"><b>Overlap:</b> Shares Bob files with #248 (<code>ask.ts</code>, the demo's Bob, Gallery) and the usual Gallery, data-source and <code>money-rules.md</code> lines with #233, #245, #251, #255.</p></div></li><li class="pr"><span class="num">3</span><div>
+<a class="big" href="https://github.com/benweese/home-budget/pull/233">https://github.com/benweese/home-budget/pull/233</a>
+<div class="t"><span class="tag feat">feat</span> feat(envelopes): let the member make, change, close and reopen custom and fund envelopes</div>
+<p>Morticia (Member) can add, change, close and reopen custom and fund envelopes. The three weekly ones stay fixed. No migration.</p>
+<p class="ov"><b>Release:</b> minor bump. <b>Status when built:</b> Clean (mergeable, checks green).</p>
+<p class="ov"><b>Overlap:</b> Shares the Envelopes page, routes and Gallery lines with #248, #245 and #256; shares <code>access.ts</code> and role tests with #245, #251, #255.</p></div></li><li class="pr"><span class="num">4</span><div>
+<a class="big" href="https://github.com/benweese/home-budget/pull/248">https://github.com/benweese/home-budget/pull/248</a>
+<div class="t"><span class="tag feat">feat</span> feat: give both people every Bob tool and add an Ask Bob box under four pages</div>
+<p>Bob is the same for both people. An Ask Bob box sits under the heading of the dashboard, Can I spend, the Ledger and Envelopes. No migration.</p>
+<p class="ov"><b>Release:</b> minor bump. <b>Status when built:</b> Clean (mergeable, checks green).</p>
+<p class="ov"><b>Overlap:</b> Biggest overlap with #239 (Bob files). Also touches <code>routes.tsx</code>, <code>App.tsx</code> and the dashboard and Ledger pages, so #251, #255, #245 and #256 all meet it.</p></div></li><li class="pr"><span class="num">5</span><div>
+<a class="big" href="https://github.com/benweese/home-budget/pull/251">https://github.com/benweese/home-budget/pull/251</a>
+<div class="t"><span class="tag feat">feat</span> feat: Insights as five dashboard widgets (highlights, this month vs last, envelopes, top stores, trend)</div>
+<p>Insights is not a page. It is five dashboard cards you add, hide, move and resize. No AI: every figure and sentence comes from tested core code. No migration.</p>
+<p class="ov"><b>Release:</b> minor bump. <b>Status when built:</b> Blocked. Its docs check fails (the docs build says <code>money-rules.md</code> has an element with no end tag, likely an unescaped <code>&lt;store&gt;</code> in the new MR-230 text: not confirmed). CI ran out of memory. Needs a small fix on the branch.</p>
+<p class="ov"><b>Overlap:</b> Heavy overlap with #255 (both add dashboard widgets: dashboard controller, data source, Gallery, <code>dashboard.md</code>). Also meets #245, #252.</p></div></li><li class="pr"><span class="num">6</span><div>
+<a class="big" href="https://github.com/benweese/home-budget/pull/255">https://github.com/benweese/home-budget/pull/255</a>
+<div class="t"><span class="tag feat">feat</span> feat(flags): warning flags on the dashboard and the Lynx Ledger</div>
+<p>Plain-rule warnings (bigger than usual, possible double charge, new subscription, bill missing, envelope may run out) with Dismiss and Undo. Migration 0032. No AI.</p>
+<p class="ov"><b>Release:</b> minor bump. <b>Status when built:</b> Blocked: CI ran out of memory on the runner (the log shows a heap error, not a failing test). A re-run should clear it.</p>
+<p class="ov"><b>Overlap:</b> Heavy overlap with #251 (dashboard widgets). Also meets #245 and #252. Migration 0032 is first in the chain.</p></div></li><li class="pr"><span class="num">7</span><div>
 <a class="big" href="https://github.com/benweese/home-budget/pull/245">https://github.com/benweese/home-budget/pull/245</a>
 <div class="t"><span class="tag feat">feat</span> feat(plans): plan savings for something you want to buy, shared or private</div>
-<p>New Savings plans page. Say what you want to buy and by when. The app offers up to three ways to save for it. Plans live on envelopes. Private plans stay private. Adds database migration 0026. Has 4 questions below. Minor release.</p><p class="ov"><b>Overlap:</b> The biggest overlap: shares files with every PR above it (routes, Gallery, data sources, wire.ts, money-rules.md, data-model, app-a11y.mjs). Merge it last of these and merge main into it first.</p></div></li>
-<li class="pr"><span class="num">9</span><div>
-<a class="big" href="https://github.com/benweese/home-budget/tree/claude/bob-dock-bn5">https://github.com/benweese/home-budget/tree/claude/bob-dock-bn5</a>
-<div class="t"><span class="tag feat">feat</span> feat(web): Bob for everyone, and an Ask Bob box at the top of four pages</div>
-<p><b>Status: branch is pushed, but no PR was open when this page was built.</b> Both people get every Bob tool and suggested question, and an Ask Bob box sits at the top of the dashboard, Can I spend, the Ledger and Envelopes. Minor release. It will open as a draft PR; check the open PR list in the morning.</p>
-<p class="ov"><b>Overlap:</b> shares Bob files with #239 and #235, and Gallery / routes / app-a11y.mjs with #233, #241 and #245. Merge it after #239 and merge main into it first.</p></div></li>
-</ol>
+<p>A Savings plans page. Say what you want to buy and by when, then pick Faster, Steady or Gentler. The plan lives on an envelope. Private plans stay private. Migration 0033.</p>
+<p class="ov"><b>Release:</b> minor bump. <b>Status when built:</b> Blocked: CI ran out of memory on the runner (heap error in the log). A re-run should clear it.</p>
+<p class="ov"><b>Overlap:</b> Biggest overlap of all: <code>routes.tsx</code>, data sources, Gallery, <code>money-rules.md</code>, role tests. #252 is stacked on it. If it merges before #255, its migration snapshot needs re-pointing (see below).</p></div></li><li class="pr"><span class="num">8</span><div>
+<a class="big" href="https://github.com/benweese/home-budget/pull/252">https://github.com/benweese/home-budget/pull/252</a>
+<div class="t"><span class="tag feat">feat</span> feat(bob): Bob suggests savings plans and charges, and you confirm them, in the app and in Discord</div>
+<p>You type "I want to buy a loom for $400". Bob shows what would be saved, in plain words, with Confirm and Cancel. Same in Discord with buttons. Nothing saves until you press Confirm. Migration 0034.</p>
+<p class="ov"><b>Release:</b> minor bump. <b>Status when built:</b> Clean, but <b>stacked on #245</b> (its base is #245's branch), so GitHub runs no checks on it until #245 merges and it is retargeted to <code>main</code>.</p>
+<p class="ov"><b>Overlap:</b> Stacked on #245. Also meets #248 (the Bob page and chat code), #239 (33 shared files), #251, #255, #256.</p></div></li><li class="pr"><span class="num">9</span><div>
+<a class="big" href="https://github.com/benweese/home-budget-e2e/pull/57">https://github.com/benweese/home-budget-e2e/pull/57</a>
+<div class="t"><span class="tag test">test</span> test: menu helpers and tests for the grouped sidebar (work with the old menu too)</div>
+<p>Test helpers that work with both the old top menu and the new sidebar. Must merge before #256.</p>
+<p class="ov"><b>Release:</b> no release. <b>Status when built:</b> Clean. Safe to merge any time (it passes against today's menu).</p>
+<p class="ov"><b>Overlap:</b> None with the app repo.</p></div></li><li class="pr"><span class="num">10</span><div>
+<a class="big" href="https://github.com/benweese/home-budget/pull/256">https://github.com/benweese/home-budget/pull/256</a>
+<div class="t"><span class="tag feat">feat</span> feat(web): a grouped, collapsible sidebar replaces the top menu</div>
+<p>Pages sit in three folding groups (Daily, Manage, Bob) in a side panel. Permanent from 74rem wide, a Menu button and panel below that. No data, no migration.</p>
+<p class="ov"><b>Release:</b> minor bump. <b>Status when built:</b> Blocked: its checks were still running when this page was built.</p>
+<p class="ov"><b>Overlap:</b> Touches <code>routes.tsx</code> (every route gets a group) and the menu tests, so it meets #245, #252, #248, #233. Any page added by another PR needs a <code>group</code> line to land in the right place.</p></div></li></ol>
+<h4>Plain rules for merging</h4>
+<ul>
+<li><b>Tell me which one you merged and I will bring the rest up to main.</b> I will refresh the branches on request, so you never have to fix conflicts by hand.</li>
+<li><b>Migration chain:</b> flags 0032, then savings plans 0033, then Bob proposals 0034. Each migration has a snapshot that points at the one before it. If #245 merges before #255, its snapshot has to be re-pointed. A test, <code>apps/worker/scripts/migrations-chain.test.ts</code>, fails and says so. My order (#255 before #245) avoids it.</li>
+<li><b>#252 is stacked on #245.</b> Merge #245 first. GitHub then retargets #252 to main. Then main must be merged into #252's branch and pushed, which starts its checks (a retarget alone does not).</li>
+<li><b>e2e #56 before #239</b> and <b>e2e #57 before #256</b>.</li>
+<li>Migrations run before the Worker deploys (the deploy workflow does that).</li>
+</ul>
 </section>
-
-<section id="diagrams" aria-labelledby="h-diag">
-<h2 id="h-diag">2. Diagrams</h2>
+<section id="diagrams" aria-labelledby="h-diag"><h2 id="h-diag">2. Diagrams</h2>
+<p class="small" id="nodiag" hidden>The pictures could not load (they need the internet). The numbered lists and the source under each say the same thing.</p>
 <h3>How the pieces fit</h3>
 <div class="diagram" id="d1" hidden><pre class="mermaid">flowchart LR
-  subgraph Phone[&quot;Browser&quot;]
-    Web[&quot;Web app (Preact)&lt;br/&gt;pages, buttons, no money maths&quot;]
+  subgraph Browser[&quot;Browser&quot;]
+    Web[&quot;Web app (Preact)&lt;br/&gt;pages, Ask Bob box, sidebar&lt;br/&gt;no money maths&quot;]
     Mock[&quot;Demo data&lt;br/&gt;(Addams household)&quot;]
   end
-  Core[&quot;core&lt;br/&gt;pure money rules&lt;br/&gt;integer cents&quot;]
+  Core[&quot;core: pure money rules&lt;br/&gt;integer cents. Planner, flags,&lt;br/&gt;insights, sales tax&quot;]
   subgraph Edge[&quot;Cloudflare Worker (Hono)&quot;]
     API[&quot;API routes&lt;br/&gt;who may see what&quot;]
-    Bob[&quot;Bob&quot;]
-    Disc[&quot;Discord commands&quot;]
+    Ask[&quot;Bob ask route&quot;]
+    Prop[&quot;Proposals&lt;br/&gt;hold, confirm, cancel, undo&quot;]
+    Disc[&quot;Discord commands&lt;br/&gt;and buttons&quot;]
   end
-  D1[(&quot;D1 database&quot;)]
+  D1[(&quot;D1 database&lt;br/&gt;incl. bob_proposals&quot;)]
   Model[&quot;Bob&#x27;s model&lt;br/&gt;(Workers AI)&quot;]
-  Web -- &quot;DataSource (real app)&quot; --&gt; API
-  Web -- &quot;DataSource (demo)&quot; --&gt; Mock
+  Web -- &quot;real app&quot; --&gt; API
+  Web -- &quot;demo&quot; --&gt; Mock
   Mock --&gt; Core
   Web -. &quot;view models&quot; .-&gt; Core
   API --&gt; Core
   API --&gt; D1
-  Bob --&gt; Core
-  Bob -- &quot;plain question?&lt;br/&gt;yes: fixed answer, no AI&quot; --&gt; Core
-  Bob -- &quot;anything else&quot; --&gt; Model
-  Model -- &quot;asks tools for facts&quot; --&gt; Core
-  Disc --&gt; Bob
-  Disc --&gt; API
-  Web -- &quot;Ask Bob box&quot; --&gt; Bob</pre></div>
-<p class="small" id="nodiag" hidden>The picture could not load (it needs the internet). The words and the source below say the same thing.</p>
-<ol><li>The <b>web app</b> (Preact) draws pages. It never does money maths. It reads and writes through one small DataSource. In the real app that talks to the Worker; in the demo it talks to made-up Addams data.</li><li><b>core</b> holds every money rule as plain, tested code in integer cents. The web app, the Worker and Bob all use it.</li><li>The <b>Worker</b> (Hono, on Cloudflare) has the API routes, which decide who may see what, and keeps data in <b>D1</b>.</li><li><b>Bob</b> first checks if the question is a plain "Can I spend $X?". If so, he answers from a fixed template using core: no AI. Anything else goes to his model, which can only ask tools for facts that come from core.</li><li><b>Discord</b> commands go through the same Worker, the same core and the same Bob.</li></ol>
+  Web -- &quot;Ask Bob box&quot; --&gt; Ask
+  Disc --&gt; Ask
+  Ask -- &quot;plain spend question or typed request:&lt;br/&gt;words only, no AI&quot; --&gt; Core
+  Ask -- &quot;anything else&quot; --&gt; Model
+  Model -- &quot;may only ask tools for facts&quot; --&gt; Core
+  Ask -- &quot;Bob suggests, nothing saved&quot; --&gt; Prop
+  Prop --&gt; D1
+  Web -- &quot;Confirm or Cancel&quot; --&gt; Prop
+  Disc -- &quot;Confirm or Cancel buttons&quot; --&gt; Prop
+  Prop -- &quot;runs the app&#x27;s normal checked write&quot; --&gt; API</pre></div>
+<ol><li>The <b>web app</b> (Preact) draws pages, the Ask Bob box and the new sidebar. It never does money maths. It reads and writes through one small DataSource: the Worker in the real app, made-up Addams data in the demo.</li><li><b>core</b> holds every money rule as plain tested code in integer cents: the savings planner, the warning flags, the insights, the sales tax. The web app, the Worker and Bob all use it.</li><li>The <b>Worker</b> (Hono) has the API routes, which decide who may see what, and keeps data in <b>D1</b>.</li><li><b>Bob, deterministic path:</b> a plain "Can I spend $X?" question, or a typed request like "I want to buy a $400 bike", is read by plain code in core. No AI.</li><li><b>Bob, model path:</b> anything else goes to his model, which can only ask tools for facts that come from core. A model never writes a number into a save.</li><li><b>Proposals:</b> when Bob reads a request to save something, he does not save it. He stores a suggestion in <code>bob_proposals</code> and shows what would be saved, with Confirm and Cancel.</li><li><b>Confirm</b> (in the app or as a Discord button) runs the app's normal checked write, as that person, once. Same checks and the same Undo as the page.</li><li><b>Discord</b> goes through the same Worker, the same core and the same Bob.</li></ol>
 <details class="src"><summary>Diagram source (Mermaid)</summary><pre><code>flowchart LR
-  subgraph Phone[&quot;Browser&quot;]
-    Web[&quot;Web app (Preact)&lt;br/&gt;pages, buttons, no money maths&quot;]
+  subgraph Browser[&quot;Browser&quot;]
+    Web[&quot;Web app (Preact)&lt;br/&gt;pages, Ask Bob box, sidebar&lt;br/&gt;no money maths&quot;]
     Mock[&quot;Demo data&lt;br/&gt;(Addams household)&quot;]
   end
-  Core[&quot;core&lt;br/&gt;pure money rules&lt;br/&gt;integer cents&quot;]
+  Core[&quot;core: pure money rules&lt;br/&gt;integer cents. Planner, flags,&lt;br/&gt;insights, sales tax&quot;]
   subgraph Edge[&quot;Cloudflare Worker (Hono)&quot;]
     API[&quot;API routes&lt;br/&gt;who may see what&quot;]
-    Bob[&quot;Bob&quot;]
-    Disc[&quot;Discord commands&quot;]
+    Ask[&quot;Bob ask route&quot;]
+    Prop[&quot;Proposals&lt;br/&gt;hold, confirm, cancel, undo&quot;]
+    Disc[&quot;Discord commands&lt;br/&gt;and buttons&quot;]
   end
-  D1[(&quot;D1 database&quot;)]
+  D1[(&quot;D1 database&lt;br/&gt;incl. bob_proposals&quot;)]
   Model[&quot;Bob&#x27;s model&lt;br/&gt;(Workers AI)&quot;]
-  Web -- &quot;DataSource (real app)&quot; --&gt; API
-  Web -- &quot;DataSource (demo)&quot; --&gt; Mock
+  Web -- &quot;real app&quot; --&gt; API
+  Web -- &quot;demo&quot; --&gt; Mock
   Mock --&gt; Core
   Web -. &quot;view models&quot; .-&gt; Core
   API --&gt; Core
   API --&gt; D1
-  Bob --&gt; Core
-  Bob -- &quot;plain question?&lt;br/&gt;yes: fixed answer, no AI&quot; --&gt; Core
-  Bob -- &quot;anything else&quot; --&gt; Model
-  Model -- &quot;asks tools for facts&quot; --&gt; Core
-  Disc --&gt; Bob
-  Disc --&gt; API
-  Web -- &quot;Ask Bob box&quot; --&gt; Bob</code></pre></details>
-
-<h3>Merge order and overlaps</h3>
+  Web -- &quot;Ask Bob box&quot; --&gt; Ask
+  Disc --&gt; Ask
+  Ask -- &quot;plain spend question or typed request:&lt;br/&gt;words only, no AI&quot; --&gt; Core
+  Ask -- &quot;anything else&quot; --&gt; Model
+  Model -- &quot;may only ask tools for facts&quot; --&gt; Core
+  Ask -- &quot;Bob suggests, nothing saved&quot; --&gt; Prop
+  Prop --&gt; D1
+  Web -- &quot;Confirm or Cancel&quot; --&gt; Prop
+  Disc -- &quot;Confirm or Cancel buttons&quot; --&gt; Prop
+  Prop -- &quot;runs the app&#x27;s normal checked write&quot; --&gt; API</code></pre></details>
+<h3>Merge order and stacks</h3>
 <div class="diagram" id="d2" hidden><pre class="mermaid">flowchart TD
-  A[&quot;1. #228 menu test&lt;br/&gt;(test)&quot;] --&gt; B[&quot;2. #227 Ledger 320px&lt;br/&gt;(fix)&quot;]
-  B --&gt; C[&quot;3. #235 date helper&lt;br/&gt;(fix)&quot;]
-  C --&gt; D[&quot;4. #236 VS Code note&lt;br/&gt;(docs)&quot;]
-  D --&gt; E[&quot;5. #233 Member envelopes&lt;br/&gt;(feat)&quot;]
-  E --&gt; F[&quot;6. #239 Sales tax + Bob no AI&lt;br/&gt;(feat)&quot;]
-  F --&gt; G[&quot;7. #241 Dashboard grid&lt;br/&gt;(feat)&quot;]
-  G --&gt; H[&quot;8. #245 Savings plans&lt;br/&gt;(feat, migration 0026)&quot;]
-  H --&gt; I[&quot;9. Bob dock&lt;br/&gt;(feat, no PR yet)&quot;]
-  E -. &quot;merge main into it&quot; .-&gt; F
-  F -. &quot;merge main into it&quot; .-&gt; G
-  G -. &quot;merge main into it&quot; .-&gt; H
-  H -. &quot;merge main into it&quot; .-&gt; I
-  C -. &quot;same file: ask.ts&quot; .-&gt; F
-  classDef small fill:#1f6f43,color:#fff,stroke:#1f6f43
-  classDef big fill:#7a4b00,color:#fff,stroke:#7a4b00
-  class A,B,C,D small
-  class E,F,G,H,I big</pre></div>
-<ol><li><b>Small and independent first</b> (green): #228, #227, #235, #236. They can go in any order.</li><li><b>Then the features</b> (brown): #233, #239, #241, #245, then the Bob dock.</li><li>After each feature merges, open the next one and press <b>Update branch</b> (or merge main into it). Most conflicts are two PRs adding a line to the same list.</li><li>No PR is stacked on another. Every one targets main.</li></ol>
+  subgraph Done[&quot;Already merged by you&quot;]
+    M[&quot;#227, #228, #235, #236, #241&quot;]
+  end
+  E56[&quot;1. e2e #56&lt;br/&gt;tax specs (test)&quot;] --&gt; P239[&quot;2. #239&lt;br/&gt;sales tax + Bob no AI (feat)&quot;]
+  P233[&quot;3. #233&lt;br/&gt;Member envelopes (feat)&quot;]
+  P248[&quot;4. #248&lt;br/&gt;Bob for everyone + Ask Bob box (feat)&quot;]
+  P251[&quot;5. #251&lt;br/&gt;Insights widgets (feat)&quot;]
+  P255[&quot;6. #255&lt;br/&gt;Flags (feat, migration 0032)&quot;]
+  P245[&quot;7. #245&lt;br/&gt;Savings plans (feat, migration 0033)&quot;]
+  P252[&quot;8. #252&lt;br/&gt;Bob proposes plans (feat, migration 0034)&lt;br/&gt;STACKED on #245&quot;]
+  E57[&quot;9. e2e #57&lt;br/&gt;sidebar helpers (test)&quot;] --&gt; P256[&quot;10. #256&lt;br/&gt;Sidebar (feat)&quot;]
+  P239 --&gt; P233 --&gt; P248 --&gt; P251 --&gt; P255 --&gt; P245
+  P245 == &quot;stacked: merge #245 first,&lt;br/&gt;then GitHub retargets #252&quot; ==&gt; P252
+  P252 --&gt; E57
+  P255 -. &quot;0032 then 0033 then 0034&quot; .-&gt; P245
+  classDef t fill:#1f6f43,color:#fff,stroke:#1f6f43
+  classDef f fill:#7a4b00,color:#fff,stroke:#7a4b00
+  classDef d fill:#444,color:#fff,stroke:#444
+  class E56,E57 t
+  class P239,P233,P248,P251,P255,P245,P252,P256 f
+  class M d</pre></div>
+<ul><li><b>Already merged:</b> #227, #228, #235, #236, #241.</li><li><b>1. e2e #56</b> first. It must land before #239, or #239's e2e check stays red.</li><li><b>2 to 4.</b> #239, #233, #248: the sales tax, the Member envelopes, Bob for everyone.</li><li><b>5 and 6.</b> #251 (Insights) and #255 (Flags). Both add dashboard cards, so expect a small conflict between them. #255 goes before #245 so the migration numbers stay in order (0032, then 0033).</li><li><b>7 and 8.</b> #245 (Savings plans), then #252 (Bob proposes plans). <b>#252 is stacked on #245</b>: merge #245 first. GitHub then retargets #252 to main. Then merge main into #252's branch and push, which starts its checks.</li><li><b>9 and 10.</b> e2e #57, then #256 (the sidebar). The sidebar goes last because it touches every route and the menu tests.</li><li>No other stack. Never more than two deep.</li></ul>
 <details class="src"><summary>Diagram source (Mermaid)</summary><pre><code>flowchart TD
-  A[&quot;1. #228 menu test&lt;br/&gt;(test)&quot;] --&gt; B[&quot;2. #227 Ledger 320px&lt;br/&gt;(fix)&quot;]
-  B --&gt; C[&quot;3. #235 date helper&lt;br/&gt;(fix)&quot;]
-  C --&gt; D[&quot;4. #236 VS Code note&lt;br/&gt;(docs)&quot;]
-  D --&gt; E[&quot;5. #233 Member envelopes&lt;br/&gt;(feat)&quot;]
-  E --&gt; F[&quot;6. #239 Sales tax + Bob no AI&lt;br/&gt;(feat)&quot;]
-  F --&gt; G[&quot;7. #241 Dashboard grid&lt;br/&gt;(feat)&quot;]
-  G --&gt; H[&quot;8. #245 Savings plans&lt;br/&gt;(feat, migration 0026)&quot;]
-  H --&gt; I[&quot;9. Bob dock&lt;br/&gt;(feat, no PR yet)&quot;]
-  E -. &quot;merge main into it&quot; .-&gt; F
-  F -. &quot;merge main into it&quot; .-&gt; G
-  G -. &quot;merge main into it&quot; .-&gt; H
-  H -. &quot;merge main into it&quot; .-&gt; I
-  C -. &quot;same file: ask.ts&quot; .-&gt; F
-  classDef small fill:#1f6f43,color:#fff,stroke:#1f6f43
-  classDef big fill:#7a4b00,color:#fff,stroke:#7a4b00
-  class A,B,C,D small
-  class E,F,G,H,I big</code></pre></details>
+  subgraph Done[&quot;Already merged by you&quot;]
+    M[&quot;#227, #228, #235, #236, #241&quot;]
+  end
+  E56[&quot;1. e2e #56&lt;br/&gt;tax specs (test)&quot;] --&gt; P239[&quot;2. #239&lt;br/&gt;sales tax + Bob no AI (feat)&quot;]
+  P233[&quot;3. #233&lt;br/&gt;Member envelopes (feat)&quot;]
+  P248[&quot;4. #248&lt;br/&gt;Bob for everyone + Ask Bob box (feat)&quot;]
+  P251[&quot;5. #251&lt;br/&gt;Insights widgets (feat)&quot;]
+  P255[&quot;6. #255&lt;br/&gt;Flags (feat, migration 0032)&quot;]
+  P245[&quot;7. #245&lt;br/&gt;Savings plans (feat, migration 0033)&quot;]
+  P252[&quot;8. #252&lt;br/&gt;Bob proposes plans (feat, migration 0034)&lt;br/&gt;STACKED on #245&quot;]
+  E57[&quot;9. e2e #57&lt;br/&gt;sidebar helpers (test)&quot;] --&gt; P256[&quot;10. #256&lt;br/&gt;Sidebar (feat)&quot;]
+  P239 --&gt; P233 --&gt; P248 --&gt; P251 --&gt; P255 --&gt; P245
+  P245 == &quot;stacked: merge #245 first,&lt;br/&gt;then GitHub retargets #252&quot; ==&gt; P252
+  P252 --&gt; E57
+  P255 -. &quot;0032 then 0033 then 0034&quot; .-&gt; P245
+  classDef t fill:#1f6f43,color:#fff,stroke:#1f6f43
+  classDef f fill:#7a4b00,color:#fff,stroke:#7a4b00
+  classDef d fill:#444,color:#fff,stroke:#444
+  class E56,E57 t
+  class P239,P233,P248,P251,P255,P245,P252,P256 f
+  class M d</code></pre></details>
 </section>
-
-<section id="shots" aria-labelledby="h-shots">
-<h2 id="h-shots">3. Screenshots</h2>
-<h3>Members edit envelopes (#233)</h3>
-<div class="shots">
-<figure class="phone"><a href="handoff-images/member-envelopes--member-list-phone-402.png"><img src="handoff-images/member-envelopes--member-list-phone-402.png" alt="Phone screenshot of the Envelopes page as Morticia, with an Add an envelope button and Edit buttons on custom and fund envelopes." loading="lazy"></a><figcaption>Phone: Morticia (Member) sees Add an envelope and an Edit button on her list.</figcaption></figure>
-<figure class="phone"><a href="handoff-images/member-envelopes--member-add-form-phone-402.png"><img src="handoff-images/member-envelopes--member-add-form-phone-402.png" alt="Phone screenshot of the New envelope form." loading="lazy"></a><figcaption>Phone: Morticia adding a new envelope (name, tag, kind, dates, total, Private box).</figcaption></figure>
-<figure class="phone"><a href="handoff-images/member-envelopes--member-edit-form-phone-402.png"><img src="handoff-images/member-envelopes--member-edit-form-phone-402.png" alt="Phone screenshot of the Change an envelope form for Family reunion." loading="lazy"></a><figcaption>Phone: Morticia changing the Family reunion envelope.</figcaption></figure>
-<figure class="wide"><a href="handoff-images/member-envelopes--member-list-desktop-1280.png"><img src="handoff-images/member-envelopes--member-list-desktop-1280.png" alt="Desktop screenshot of the Envelopes page as Morticia." loading="lazy"></a><figcaption>Desktop: the Member&#x27;s list.</figcaption></figure>
-<figure class="wide"><a href="handoff-images/member-envelopes--member-edit-form-desktop-1280.png"><img src="handoff-images/member-envelopes--member-edit-form-desktop-1280.png" alt="Desktop screenshot with the Change an envelope panel beside the list." loading="lazy"></a><figcaption>Desktop: the change form opens beside the list.</figcaption></figure>
-<figure class="wide"><a href="handoff-images/member-envelopes--admin-list-desktop-1280.png"><img src="handoff-images/member-envelopes--admin-list-desktop-1280.png" alt="Desktop screenshot of the Envelopes page as Gomez, the admin." loading="lazy"></a><figcaption>Desktop: Gomez (admin) sees the same page, same buttons.</figcaption></figure>
-</div><p class="small">Phone pictures show the top part; tap a picture to see the whole page. All data is the made-up Addams household.</p>
-<h3>Can I spend with sales tax (#239)</h3>
-<div class="shots">
-<figure class="phone"><a href="handoff-images/spend-tax--402-form-before-check.png"><img src="handoff-images/spend-tax--402-form-before-check.png" alt="Phone screenshot of Can I spend this with a place list and a No sales tax on this checkbox." loading="lazy"></a><figcaption>Phone: the new Where are you buying this? list and the No sales tax box.</figcaption></figure>
-<figure class="phone"><a href="handoff-images/spend-tax--402-tax-on-yes.png"><img src="handoff-images/spend-tax--402-tax-on-yes.png" alt="Phone screenshot of a Yes answer showing price, sales tax and total." loading="lazy"></a><figcaption>Phone: a Yes answer with Price, Sales tax (Lincoln 7.25%) and Total.</figcaption></figure>
-<figure class="phone"><a href="handoff-images/spend-tax--402-place-sioux-falls-yes.png"><img src="handoff-images/spend-tax--402-place-sioux-falls-yes.png" alt="Phone screenshot of a Yes answer with Sioux Falls tax." loading="lazy"></a><figcaption>Phone: bought in Sioux Falls, so 6.2% tax.</figcaption></figure>
-<figure class="phone"><a href="handoff-images/spend-tax--402-tax-over-envelope.png"><img src="handoff-images/spend-tax--402-tax-over-envelope.png" alt="Phone screenshot of an Over the envelope answer with tax included." loading="lazy"></a><figcaption>Phone: with tax the purchase goes over the envelope, so the answer changes.</figcaption></figure>
-<figure class="wide"><a href="handoff-images/spend-tax--desktop-1280-place-sioux-falls-form-box-hint.png"><img src="handoff-images/spend-tax--desktop-1280-place-sioux-falls-form-box-hint.png" alt="Desktop screenshot of the form with Sioux Falls chosen and the grocery warning under the checkbox." loading="lazy"></a><figcaption>Desktop: Sioux Falls picked. The no-tax box warns that South Dakota taxes groceries.</figcaption></figure>
-<figure class="wide"><a href="handoff-images/spend-tax--desktop-1280-tax-on-yes.png"><img src="handoff-images/spend-tax--desktop-1280-tax-on-yes.png" alt="Desktop screenshot of a Yes answer with tax lines." loading="lazy"></a><figcaption>Desktop: a Yes answer with tax lines.</figcaption></figure>
-</div><p class="small">Phone pictures show the top part; tap a picture to see the whole page. All data is the made-up Addams household.</p>
-<h3>Dashboard on a drag grid (#241)</h3>
-<div class="shots">
-<figure class="phone"><a href="handoff-images/dashboard-grid--phone-402-1-view.png"><img src="handoff-images/dashboard-grid--phone-402-1-view.png" alt="Phone screenshot of the dashboard with an Edit dashboard button." loading="lazy"></a><figcaption>Phone: the dashboard as you normally see it. An Edit dashboard button on top.</figcaption></figure>
-<figure class="phone"><a href="handoff-images/dashboard-grid--phone-402-3-edit-card-picked.png"><img src="handoff-images/dashboard-grid--phone-402-3-edit-card-picked.png" alt="Phone screenshot of the dashboard in edit mode with a card picked and move buttons." loading="lazy"></a><figcaption>Phone: editing. A card is picked and the buttons (Move up, Move down, Hide) are right there. No dragging on phones.</figcaption></figure>
-<figure class="wide"><a href="handoff-images/dashboard-grid--desktop-1280-1-view.png"><img src="handoff-images/dashboard-grid--desktop-1280-1-view.png" alt="Desktop screenshot of the dashboard." loading="lazy"></a><figcaption>Desktop: the normal view.</figcaption></figure>
-<figure class="wide"><a href="handoff-images/dashboard-grid--desktop-1280-3-edit-card-picked.png"><img src="handoff-images/dashboard-grid--desktop-1280-3-edit-card-picked.png" alt="Desktop screenshot of the dashboard in edit mode with the Savings card picked and its buttons shown." loading="lazy"></a><figcaption>Desktop: editing. Savings is picked: Move left/right/up/down, Width, Shorter, Taller, Hide.</figcaption></figure>
-<figure class="wide"><a href="handoff-images/dashboard-grid--desktop-1280-4-hidden-undo-add-widget.png"><img src="handoff-images/dashboard-grid--desktop-1280-4-hidden-undo-add-widget.png" alt="Desktop screenshot after hiding a card, with Undo and an Add a widget section." loading="lazy"></a><figcaption>Desktop: a card was hidden. There is an Undo, and an Add a widget list.</figcaption></figure>
-<figure class="wide"><a href="handoff-images/dashboard-grid--desktop-1280-7-after-drag.png"><img src="handoff-images/dashboard-grid--desktop-1280-7-after-drag.png" alt="Desktop screenshot after a card was dragged to a new spot." loading="lazy"></a><figcaption>Desktop: after dragging a card to a new place.</figcaption></figure>
-</div><p class="small">Phone pictures show the top part; tap a picture to see the whole page. All data is the made-up Addams household.</p>
-<h3>Savings plans (#245)</h3>
-<div class="shots">
-<figure class="phone"><a href="handoff-images/savings-plans--member-list-phone-402.png"><img src="handoff-images/savings-plans--member-list-phone-402.png" alt="Phone screenshot of the Savings plans list with progress bars." loading="lazy"></a><figcaption>Phone: Morticia&#x27;s plans: Telescope (Behind), Anniversary surprise (Ahead, Private), Greenhouse (On track).</figcaption></figure>
-<figure class="phone"><a href="handoff-images/savings-plans--member-options-phone-402.png"><img src="handoff-images/savings-plans--member-options-phone-402.png" alt="Phone screenshot of the three saving options with amounts and finish days." loading="lazy"></a><figcaption>Phone: Start a plan. Three ways to save: Faster, Steady, Gentler.</figcaption></figure>
-<figure class="phone"><a href="handoff-images/savings-plans--member-start-open-phone-402.png"><img src="handoff-images/savings-plans--member-start-open-phone-402.png" alt="Phone screenshot of the empty Start a plan form." loading="lazy"></a><figcaption>Phone: the Start a plan form, empty.</figcaption></figure>
-<figure class="phone"><a href="handoff-images/savings-plans--admin-list-phone-402.png"><img src="handoff-images/savings-plans--admin-list-phone-402.png" alt="Phone screenshot of the plans list as the admin, where one private plan shows only an amount." loading="lazy"></a><figcaption>Phone: Gomez (admin) sees Morticia&#x27;s private plan only as Private plan with the amount set aside. No name, cost, date or note.</figcaption></figure>
-<figure class="wide"><a href="handoff-images/savings-plans--member-list-desktop-1280.png"><img src="handoff-images/savings-plans--member-list-desktop-1280.png" alt="Desktop screenshot of plan cards with progress bars." loading="lazy"></a><figcaption>Desktop: the plan cards.</figcaption></figure>
-<figure class="wide"><a href="handoff-images/savings-plans--member-options-desktop-1280.png"><img src="handoff-images/savings-plans--member-options-desktop-1280.png" alt="Desktop screenshot of the Start a plan form with three options." loading="lazy"></a><figcaption>Desktop: Start a plan with the three options.</figcaption></figure>
-</div><p class="small">Phone pictures show the top part; tap a picture to see the whole page. All data is the made-up Addams household.</p>
-<h3>Ask Bob box (Bob dock)</h3>
-<div class="shots">
-<figure class="phone"><a href="handoff-images/bob-dock--spend-member-402-idle.png"><img src="handoff-images/bob-dock--spend-member-402-idle.png" alt="Phone screenshot with an Ask Bob box under the page heading." loading="lazy"></a><figcaption>Phone: the Ask Bob box at the top of Can I spend this?</figcaption></figure>
-<figure class="phone"><a href="handoff-images/bob-dock--spend-member-402-answer.png"><img src="handoff-images/bob-dock--spend-member-402-answer.png" alt="Phone screenshot of Bob answering When is the next payday inside the box." loading="lazy"></a><figcaption>Phone: pick a suggested question, get Bob&#x27;s answer right there, with Keep talking in Ask Bob and Close.</figcaption></figure>
-<figure class="phone"><a href="handoff-images/bob-dock--spend-member-402-typed-demo-answer.png"><img src="handoff-images/bob-dock--spend-member-402-typed-demo-answer.png" alt="Phone screenshot of the demo&#x27;s reply to a typed question." loading="lazy"></a><figcaption>Phone: in the demo, typing your own question says it needs the real app.</figcaption></figure>
-<figure class="phone"><a href="handoff-images/bob-dock--ledger-admin-402-idle.png"><img src="handoff-images/bob-dock--ledger-admin-402-idle.png" alt="Phone screenshot of the Ledger with the Ask Bob box." loading="lazy"></a><figcaption>Phone: the same box on the Lynx Ledger.</figcaption></figure>
-<figure class="wide"><a href="handoff-images/bob-dock--envelopes-member-1280-answer.png"><img src="handoff-images/bob-dock--envelopes-member-1280-answer.png" alt="Desktop screenshot of the Envelopes page with an answered Ask Bob box." loading="lazy"></a><figcaption>Desktop: on Envelopes, as the Member (Morticia can now ask every question the admin can).</figcaption></figure>
-<figure class="wide"><a href="handoff-images/bob-dock--dashboard-admin-1280-idle.png"><img src="handoff-images/bob-dock--dashboard-admin-1280-idle.png" alt="Desktop screenshot of the dashboard with the Ask Bob box on top." loading="lazy"></a><figcaption>Desktop: on the dashboard.</figcaption></figure>
-</div><p class="small">Phone pictures show the top part; tap a picture to see the whole page. All data is the made-up Addams household.</p>
-</section>
-
-<section id="try" aria-labelledby="h-try">
-<h2 id="h-try">4. Try it yourself</h2>
+<section id="shots" aria-labelledby="h-shots"><h2 id="h-shots">3. Screenshots</h2><p class="small">Phone pictures show the top part of the page; tap a picture for it full size. All data is the made-up Addams household (Gomez is the admin, Morticia the Member).</p>
+<h3>Members edit envelopes (#233)</h3><div class="shots"><figure class="phone"><a href="handoff-images/member-envelopes--member-list-phone-402.png"><img src="handoff-images/member-envelopes--member-list-phone-402.png" alt="Phone screenshot of the Envelopes page as Morticia, with an Add an envelope button and Edit buttons." loading="lazy"></a><figcaption>Phone: Morticia (Member) sees Add an envelope and Edit buttons.</figcaption></figure><figure class="phone"><a href="handoff-images/member-envelopes--member-add-form-phone-402.png"><img src="handoff-images/member-envelopes--member-add-form-phone-402.png" alt="Phone screenshot of the New envelope form with name, tag, kind and dates." loading="lazy"></a><figcaption>Phone: adding a new envelope.</figcaption></figure><figure class="phone"><a href="handoff-images/member-envelopes--member-edit-form-phone-402.png"><img src="handoff-images/member-envelopes--member-edit-form-phone-402.png" alt="Phone screenshot of the Change an envelope form for Family reunion." loading="lazy"></a><figcaption>Phone: changing the Family reunion envelope.</figcaption></figure></div><div class="shots wd"><figure class="wide"><a href="handoff-images/member-envelopes--member-list-desktop-1280.png"><img src="handoff-images/member-envelopes--member-list-desktop-1280.png" alt="Desktop screenshot of the Envelopes page as Morticia." loading="lazy"></a><figcaption>Desktop: the Member&#x27;s list.</figcaption></figure><figure class="wide"><a href="handoff-images/member-envelopes--member-edit-form-desktop-1280.png"><img src="handoff-images/member-envelopes--member-edit-form-desktop-1280.png" alt="Desktop screenshot with the Change an envelope panel beside the list." loading="lazy"></a><figcaption>Desktop: the change form opens beside the list.</figcaption></figure><figure class="wide"><a href="handoff-images/member-envelopes--admin-list-desktop-1280.png"><img src="handoff-images/member-envelopes--admin-list-desktop-1280.png" alt="Desktop screenshot of the Envelopes page as Gomez, the admin." loading="lazy"></a><figcaption>Desktop: Gomez (admin) sees the same page and buttons.</figcaption></figure></div>
+<h3>Can I spend with sales tax (#239)</h3><div class="shots"><figure class="phone"><a href="handoff-images/spend-tax--402-form-before-check.png"><img src="handoff-images/spend-tax--402-form-before-check.png" alt="Phone screenshot of Can I spend this with a place list and a No sales tax checkbox." loading="lazy"></a><figcaption>Phone: the new Where are you buying this? list and the No sales tax box.</figcaption></figure><figure class="phone"><a href="handoff-images/spend-tax--402-tax-on-yes.png"><img src="handoff-images/spend-tax--402-tax-on-yes.png" alt="Phone screenshot of a Yes answer showing price, sales tax and total." loading="lazy"></a><figcaption>Phone: a Yes answer with Price, Sales tax (Lincoln 7.25%) and Total.</figcaption></figure><figure class="phone"><a href="handoff-images/spend-tax--402-place-sioux-falls-yes.png"><img src="handoff-images/spend-tax--402-place-sioux-falls-yes.png" alt="Phone screenshot of a Yes answer with Sioux Falls tax." loading="lazy"></a><figcaption>Phone: bought in Sioux Falls, so 6.2% tax. The box warns that South Dakota taxes groceries.</figcaption></figure><figure class="phone"><a href="handoff-images/spend-tax--402-tax-over-envelope.png"><img src="handoff-images/spend-tax--402-tax-over-envelope.png" alt="Phone screenshot of an Over the envelope answer with tax included." loading="lazy"></a><figcaption>Phone: with tax the purchase goes over the envelope, so the answer changes and offers to move money.</figcaption></figure></div><div class="shots wd"><figure class="wide"><a href="handoff-images/spend-tax--desktop-1280-place-sioux-falls-form-box-hint.png"><img src="handoff-images/spend-tax--desktop-1280-place-sioux-falls-form-box-hint.png" alt="Desktop screenshot of the form with Sioux Falls chosen and the grocery warning." loading="lazy"></a><figcaption>Desktop: Sioux Falls picked, with the grocery warning under the box.</figcaption></figure><figure class="wide"><a href="handoff-images/spend-tax--desktop-1280-tax-on-yes.png"><img src="handoff-images/spend-tax--desktop-1280-tax-on-yes.png" alt="Desktop screenshot of a Yes answer with tax lines and an Add it button." loading="lazy"></a><figcaption>Desktop: a Yes answer with tax lines, then Add it.</figcaption></figure></div>
+<h3>Ask Bob box and Bob for everyone (#248)</h3><div class="shots"><figure class="phone"><a href="handoff-images/bob-dock--spend-member-402-idle.png"><img src="handoff-images/bob-dock--spend-member-402-idle.png" alt="Phone screenshot with an Ask Bob box under the page heading." loading="lazy"></a><figcaption>Phone: the Ask Bob box at the top of Can I spend this?</figcaption></figure><figure class="phone"><a href="handoff-images/bob-dock--spend-member-402-answer.png"><img src="handoff-images/bob-dock--spend-member-402-answer.png" alt="Phone screenshot of Bob answering When is the next payday inside the box." loading="lazy"></a><figcaption>Phone: pick a suggested question and the answer lands right there.</figcaption></figure><figure class="phone"><a href="handoff-images/bob-dock--spend-member-402-typed-demo-answer.png"><img src="handoff-images/bob-dock--spend-member-402-typed-demo-answer.png" alt="Phone screenshot of the demo reply to a typed question." loading="lazy"></a><figcaption>Phone: in the demo, typing your own question says it needs the real app.</figcaption></figure><figure class="phone"><a href="handoff-images/bob-dock--ledger-admin-402-idle.png"><img src="handoff-images/bob-dock--ledger-admin-402-idle.png" alt="Phone screenshot of the Lynx Ledger with the Ask Bob box on top." loading="lazy"></a><figcaption>Phone: the same box on the Lynx Ledger.</figcaption></figure></div><div class="shots wd"><figure class="wide"><a href="handoff-images/bob-dock--envelopes-member-1280-answer.png"><img src="handoff-images/bob-dock--envelopes-member-1280-answer.png" alt="Desktop screenshot of the Envelopes page with an answered Ask Bob box, as the Member." loading="lazy"></a><figcaption>Desktop: on Envelopes as Morticia, who can now ask every question the admin can.</figcaption></figure><figure class="wide"><a href="handoff-images/bob-dock--dashboard-admin-1280-idle.png"><img src="handoff-images/bob-dock--dashboard-admin-1280-idle.png" alt="Desktop screenshot of the dashboard with the Ask Bob box on top." loading="lazy"></a><figcaption>Desktop: on the dashboard.</figcaption></figure></div>
+<h3>Insights as dashboard widgets (#251)</h3><div class="shots"><figure class="phone"><a href="handoff-images/insights-widgets--gallery-phone-402-01-highlights-four-months-of-figures.png"><img src="handoff-images/insights-widgets--gallery-phone-402-01-highlights-four-months-of-figures.png" alt="Phone screenshot of the Highlights card with five plain sentences." loading="lazy"></a><figcaption>Phone: Highlights, 3 to 5 plain sentences. No AI.</figcaption></figure><figure class="phone"><a href="handoff-images/insights-widgets--gallery-phone-402-05-this-month-vs-last-month-four-months-of-figures.png"><img src="handoff-images/insights-widgets--gallery-phone-402-05-this-month-vs-last-month-four-months-of-figures.png" alt="Phone screenshot of the This month vs last month card with two bars." loading="lazy"></a><figcaption>Phone: this month against the same days last month.</figcaption></figure><figure class="phone"><a href="handoff-images/insights-widgets--gallery-phone-402-13-top-stores-four-months-of-figures.png"><img src="handoff-images/insights-widgets--gallery-phone-402-13-top-stores-four-months-of-figures.png" alt="Phone screenshot of the Top stores card with bars and amounts." loading="lazy"></a><figcaption>Phone: top stores. Private purchases show only an amount.</figcaption></figure></div><div class="shots wd"><figure class="wide"><a href="handoff-images/insights-widgets--admin-desktop-1280-3-all-five-viewing.png"><img src="handoff-images/insights-widgets--admin-desktop-1280-3-all-five-viewing.png" alt="Desktop screenshot of the dashboard showing Highlights and Spend by envelope cards." loading="lazy"></a><figcaption>Desktop: Highlights and Spend by envelope on the dashboard (the page continues below).</figcaption></figure><figure class="wide"><a href="handoff-images/insights-widgets--gallery-desktop-1280-17-last-few-months-four-months-of-figures.png"><img src="handoff-images/insights-widgets--gallery-desktop-1280-17-last-few-months-four-months-of-figures.png" alt="Desktop screenshot of the Last few months card with a bar per month and per envelope." loading="lazy"></a><figcaption>Desktop: the last few months, total and per envelope.</figcaption></figure><figure class="wide"><a href="handoff-images/insights-widgets--gallery-desktop-1280-13-top-stores-four-months-of-figures.png"><img src="handoff-images/insights-widgets--gallery-desktop-1280-13-top-stores-four-months-of-figures.png" alt="Desktop screenshot of the Top stores card in two columns." loading="lazy"></a><figcaption>Desktop: top stores, this month and the last three months.</figcaption></figure></div>
+<h3>Warning flags (#255)</h3><div class="shots"><figure class="phone"><a href="handoff-images/flags--dashboard-card-admin-402.png"><img src="handoff-images/flags--dashboard-card-admin-402.png" alt="Phone screenshot of the Flags card with severity words and Dismiss buttons." loading="lazy"></a><figcaption>Phone: the Flags card. Each flag says how much it matters in words and has Dismiss.</figcaption></figure><figure class="phone"><a href="handoff-images/flags--dashboard-card-admin-402-after-dismiss.png"><img src="handoff-images/flags--dashboard-card-admin-402-after-dismiss.png" alt="Phone screenshot of the Flags card after one flag was dismissed, with an Undo." loading="lazy"></a><figcaption>Phone: after Dismiss, the flag turns into Dismissed with an Undo.</figcaption></figure><figure class="phone"><a href="handoff-images/flags--ledger-line-open-admin-402.png"><img src="handoff-images/flags--ledger-line-open-admin-402.png" alt="Phone screenshot of a Ledger line with its Flag: bigger than usual note open." loading="lazy"></a><figcaption>Phone: the same warning sits under the Ledger line it is about.</figcaption></figure></div><div class="shots wd"><figure class="wide"><a href="handoff-images/flags--dashboard-card-admin-1280.png"><img src="handoff-images/flags--dashboard-card-admin-1280.png" alt="Desktop screenshot of the Flags card." loading="lazy"></a><figcaption>Desktop: the Flags card.</figcaption></figure></div>
+<h3>Savings plans (#245)</h3><div class="shots"><figure class="phone"><a href="handoff-images/savings-plans--member-list-phone-402.png"><img src="handoff-images/savings-plans--member-list-phone-402.png" alt="Phone screenshot of the Savings plans list with progress bars." loading="lazy"></a><figcaption>Phone: Morticia&#x27;s plans with progress bars and Behind, Ahead or On track.</figcaption></figure><figure class="phone"><a href="handoff-images/savings-plans--member-options-phone-402.png"><img src="handoff-images/savings-plans--member-options-phone-402.png" alt="Phone screenshot of the Start a plan form with a plan name and cost." loading="lazy"></a><figcaption>Phone: Start a plan. You type what and how much, then Check.</figcaption></figure><figure class="phone"><a href="handoff-images/savings-plans--admin-list-phone-402.png"><img src="handoff-images/savings-plans--admin-list-phone-402.png" alt="Phone screenshot of the plans list as the admin, where a private plan shows only an amount." loading="lazy"></a><figcaption>Phone: Gomez (admin) sees Morticia&#x27;s private plan only as a Private plan and the amount set aside.</figcaption></figure></div><div class="shots wd"><figure class="wide"><a href="handoff-images/savings-plans--member-list-desktop-1280.png"><img src="handoff-images/savings-plans--member-list-desktop-1280.png" alt="Desktop screenshot of plan cards with progress bars." loading="lazy"></a><figcaption>Desktop: the plan cards.</figcaption></figure><figure class="wide"><a href="handoff-images/savings-plans--member-options-desktop-1280.png"><img src="handoff-images/savings-plans--member-options-desktop-1280.png" alt="Desktop screenshot of the Start a plan form beside the summary." loading="lazy"></a><figcaption>Desktop: Start a plan with the options.</figcaption></figure></div>
+<h3>Bob suggests, you confirm (#252, stacked on #245)</h3><div class="shots"><figure class="phone"><a href="handoff-images/bob-plans--member-options-1-options-phone-402.png"><img src="handoff-images/bob-plans--member-options-1-options-phone-402.png" alt="Phone screenshot of Ask Bob answering a savings request with three options." loading="lazy"></a><figcaption>Phone: you type &quot;I want to buy a loom for $400 by June 30&quot;. Bob offers options. Nothing is saved.</figcaption></figure><figure class="phone"><a href="handoff-images/bob-plans--member-options-2-picked-phone-402.png"><img src="handoff-images/bob-plans--member-options-2-picked-phone-402.png" alt="Phone screenshot with one option picked and a Confirm button." loading="lazy"></a><figcaption>Phone: you pick one and Confirm now says what it will save.</figcaption></figure><figure class="phone"><a href="handoff-images/bob-plans--member-options-3-saved-phone-402.png"><img src="handoff-images/bob-plans--member-options-3-saved-phone-402.png" alt="Phone screenshot of the saved result with an Undo button." loading="lazy"></a><figcaption>Phone: saved, with Undo.</figcaption></figure><figure class="phone"><a href="handoff-images/bob-plans--member-charge-1-proposed-phone-402.png"><img src="handoff-images/bob-plans--member-charge-1-proposed-phone-402.png" alt="Phone screenshot of Bob suggesting a charge with Confirm and Cancel." loading="lazy"></a><figcaption>Phone: &quot;add a charge of $12.50 at Corner Market&quot; is only a suggestion until Confirm.</figcaption></figure></div><div class="shots wd"><figure class="wide"><a href="handoff-images/bob-plans--member-options-1-options-desktop-1280.png"><img src="handoff-images/bob-plans--member-options-1-options-desktop-1280.png" alt="Desktop screenshot of the Ask Bob page with the options answer." loading="lazy"></a><figcaption>Desktop: the same on the Ask Bob page.</figcaption></figure><figure class="wide"><a href="handoff-images/bob-plans--discord-message-mock-render.png"><img src="handoff-images/bob-plans--discord-message-mock-render.png" alt="Mock-up of the Discord message with Confirm and Cancel buttons." loading="lazy"></a><figcaption>The Discord message with its buttons. This is a mock render of the message shape, not a real Discord screenshot.</figcaption></figure></div>
+<h3>Grouped sidebar (#256)</h3><div class="shots"><figure class="phone"><a href="handoff-images/sidebar-menu--admin-phone-402-closed.png"><img src="handoff-images/sidebar-menu--admin-phone-402-closed.png" alt="Phone screenshot with a Menu button in the header." loading="lazy"></a><figcaption>Phone: closed. A Menu button in the header.</figcaption></figure><figure class="phone"><a href="handoff-images/sidebar-menu--admin-phone-402-open.png"><img src="handoff-images/sidebar-menu--admin-phone-402-open.png" alt="Phone screenshot of the open menu panel with Daily, Manage and Bob groups." loading="lazy"></a><figcaption>Phone: the panel, with Daily, Manage and Bob groups.</figcaption></figure><figure class="phone"><a href="handoff-images/sidebar-menu--admin-phone-402-open-manage-collapsed.png"><img src="handoff-images/sidebar-menu--admin-phone-402-open-manage-collapsed.png" alt="Phone screenshot of the panel with the Manage group folded shut." loading="lazy"></a><figcaption>Phone: Manage folded shut.</figcaption></figure></div><div class="shots wd"><figure class="wide"><a href="handoff-images/sidebar-menu--admin-desktop-1280.png"><img src="handoff-images/sidebar-menu--admin-desktop-1280.png" alt="Desktop screenshot with the sidebar on the left of the page." loading="lazy"></a><figcaption>Desktop: the sidebar is permanent beside the page.</figcaption></figure><figure class="wide"><a href="handoff-images/sidebar-menu--admin-desktop-1280-manage-collapsed.png"><img src="handoff-images/sidebar-menu--admin-desktop-1280-manage-collapsed.png" alt="Desktop screenshot with the Manage group folded shut." loading="lazy"></a><figcaption>Desktop: Manage folded shut.</figcaption></figure><figure class="wide"><a href="handoff-images/sidebar-menu--member-desktop-1280.png"><img src="handoff-images/sidebar-menu--member-desktop-1280.png" alt="Desktop screenshot of the sidebar as Morticia, with no Manage group." loading="lazy"></a><figcaption>Desktop: Morticia (Member) has no Manage group.</figcaption></figure></div>
+<h3>Dashboard on a drag grid (merged earlier, #241)</h3><div class="shots"><figure class="phone"><a href="handoff-images/dashboard-grid--phone-402-1-view.png"><img src="handoff-images/dashboard-grid--phone-402-1-view.png" alt="Phone screenshot of the dashboard with an Edit dashboard button." loading="lazy"></a><figcaption>Phone: the dashboard as usual.</figcaption></figure><figure class="phone"><a href="handoff-images/dashboard-grid--phone-402-3-edit-card-picked.png"><img src="handoff-images/dashboard-grid--phone-402-3-edit-card-picked.png" alt="Phone screenshot of the dashboard in edit mode with move buttons." loading="lazy"></a><figcaption>Phone: editing. Buttons move cards, there is no dragging.</figcaption></figure></div><div class="shots wd"><figure class="wide"><a href="handoff-images/dashboard-grid--desktop-1280-3-edit-card-picked.png"><img src="handoff-images/dashboard-grid--desktop-1280-3-edit-card-picked.png" alt="Desktop screenshot in edit mode with the Savings card picked and its buttons shown." loading="lazy"></a><figcaption>Desktop: editing. Savings is picked: Move, Width, Shorter, Taller, Hide.</figcaption></figure><figure class="wide"><a href="handoff-images/dashboard-grid--desktop-1280-4-hidden-undo-add-widget.png"><img src="handoff-images/dashboard-grid--desktop-1280-4-hidden-undo-add-widget.png" alt="Desktop screenshot after hiding a card, with Undo and an Add a widget list." loading="lazy"></a><figcaption>Desktop: a card was hidden. There is an Undo and an Add a widget list.</figcaption></figure><figure class="wide"><a href="handoff-images/dashboard-grid--desktop-1280-7-after-drag.png"><img src="handoff-images/dashboard-grid--desktop-1280-7-after-drag.png" alt="Desktop screenshot after a card was dragged to a new spot." loading="lazy"></a><figcaption>Desktop: after dragging a card to a new place.</figcaption></figure></div>
+<p class="note"><b>Not fixed by anything open:</b> the Lynx Ledger at 320px wide and 300% text still scrolls sideways on one line's amount (12px over). It is on <code>main</code> already, found while building flags, and none of these PRs fix it.</p></section>
+<section id="videos" aria-labelledby="h-vid"><h2 id="h-vid">4. Videos</h2><p>Short, silent clips recorded with Playwright against locally built demo apps. Tap play. They load only when you press play, so they do not eat data.</p>
+<figure class="vid"><video controls muted playsinline preload="none" width="1280" height="800" poster="handoff-videos/dashboard-edit-poster.jpg" aria-label="Dashboard in edit mode (merged, #241)"><source src="handoff-videos/dashboard-edit.webm" type="video/webm"><source src="handoff-videos/dashboard-edit.mp4" type="video/mp4"><a href="handoff-videos/dashboard-edit.mp4">Open the video (Dashboard in edit mode (merged, #241))</a></video>
+<figcaption><b>Dashboard in edit mode (merged, #241)</b><br>About 20 s, silent. Gomez presses Edit dashboard, drags the Savings card to a new spot, resizes it by its corner, changes its Width with the Width list, hides it, then adds it back from Add a widget.<br><span class="small">Recorded on today's <code>main</code> (commit 9812011), the demo build, desktop 1280px wide. Files: <a href="handoff-videos/dashboard-edit.webm">webm</a>, <a href="handoff-videos/dashboard-edit.mp4">mp4</a>.</span></figcaption></figure>
+<figure class="vid"><video controls muted playsinline preload="none" width="402" height="860" poster="handoff-videos/bob-bike-plan-poster.jpg" aria-label="Morticia asks Bob to plan a $400 bike (#252)"><source src="handoff-videos/bob-bike-plan.webm" type="video/webm"><source src="handoff-videos/bob-bike-plan.mp4" type="video/mp4"><a href="handoff-videos/bob-bike-plan.mp4">Open the video (Morticia asks Bob to plan a $400 bike (#252))</a></video>
+<figcaption><b>Morticia asks Bob to plan a $400 bike (#252)</b><br>About 20 s, silent. She types &quot;I want to buy a $400 bike&quot; and presses Ask. Bob offers Faster, Steady and Gentler. She picks Steady and presses Confirm. It says Saved and offers Undo.<br><span class="small">Recorded on branch <code>claude/bob-plans-bn5</code>, demo build, phone 402px wide, on the Ask Bob page (<code>/bob?as=member</code>). <b>Not the docked box:</b> the Ask Bob box (#248) and the proposals (#252) are on different branches that have not been built together yet, so the box on top of a page cannot be recorded with plans. After both merge, the same flow works from the box. Files: <a href="handoff-videos/bob-bike-plan.webm">webm</a>, <a href="handoff-videos/bob-bike-plan.mp4">mp4</a>.</span></figcaption></figure>
+<figure class="vid"><video controls muted playsinline preload="none" width="402" height="860" poster="handoff-videos/sidebar-phone-poster.jpg" aria-label="The sidebar on a phone (#256)"><source src="handoff-videos/sidebar-phone.webm" type="video/webm"><source src="handoff-videos/sidebar-phone.mp4" type="video/mp4"><a href="handoff-videos/sidebar-phone.mp4">Open the video (The sidebar on a phone (#256))</a></video>
+<figcaption><b>The sidebar on a phone (#256)</b><br>About 17 s, silent. Gomez presses Menu to open the panel. He folds Manage shut and open again, then Daily shut and open again, picks Envelopes, and the panel closes.<br><span class="small">Recorded on branch <code>claude/sidebar-menu-bn5</code>, demo build, phone 402px wide. Files: <a href="handoff-videos/sidebar-phone.webm">webm</a>, <a href="handoff-videos/sidebar-phone.mp4">mp4</a>.</span></figcaption></figure>
+<figure class="vid"><video controls muted playsinline preload="none" width="1280" height="720" poster="handoff-videos/sidebar-desktop-poster.jpg" aria-label="The sidebar on a wide screen (#256)"><source src="handoff-videos/sidebar-desktop.webm" type="video/webm"><source src="handoff-videos/sidebar-desktop.mp4" type="video/mp4"><a href="handoff-videos/sidebar-desktop.mp4">Open the video (The sidebar on a wide screen (#256))</a></video>
+<figcaption><b>The sidebar on a wide screen (#256)</b><br>About 17 s, silent. The sidebar is always there on a wide screen. Gomez folds Manage and Daily shut and open again, then picks Envelopes.<br><span class="small">Same branch, demo build, 1280px wide. A bonus clip: the brief asked for three flows, and this one is the same flow on desktop. Files: <a href="handoff-videos/sidebar-desktop.webm">webm</a>, <a href="handoff-videos/sidebar-desktop.mp4">mp4</a>.</span></figcaption></figure>
+<p class="note">Not recorded: a flow that shows the docked Ask Bob box together with plans (see the second video note), and any Discord flow (Discord cannot run here, so only the mock render in the screenshots exists).</p></section>
+<section id="try" aria-labelledby="h-try"><h2 id="h-try">5. Try it yourself</h2>
 <p>You need Node 24 (the repo's <code>.nvmrc</code>). Pick a branch, build the demo, open it. The demo saves nothing and never calls a model.</p>
 <pre><code>git clone https://github.com/benweese/home-budget.git
 cd home-budget
@@ -274,46 +293,49 @@ npm ci
 npm run app:build
 npm run dev:worker
 # open http://localhost:8787</code></pre>
-<p>Already have the repo? Skip the clone: <code>git fetch origin &amp;&amp; git checkout &lt;branch&gt;</code>, then <code>npm ci</code> (needed again after switching to a branch with new packages, like #241).</p>
-<p>Changing code? In a second terminal run <code>npm run dev:web</code>; it rebuilds on save. Checks before a PR: <code>npm test</code>, <code>npm run lint</code>, <code>npm run typecheck</code>, <code>npm run format:check</code>. Real local Worker with a fresh local database, never remote: <code>npm run app:build:local &amp;&amp; npm run smoke:local</code>.</p>
-<p class="small">The demo switches are on the address: <code>?as=member</code> (Morticia) or <code>?as=admin</code> (Gomez).</p>
-<details class="card"><summary>Member envelopes (#233)</summary><p>Branch: <code>claude/member-envelopes-bn5</code></p><ol><li>Open <code>/envelopes?as=member</code>.</li><li>Press <b>Add an envelope</b>, type a name, a last day and a total, press <b>Save envelope</b>.</li><li>Press <b>Edit Family reunion</b>, change the total, save. Then close it and reopen it.</li><li>Look at the Private box and the weekly card (the words about who changes amounts).</li><li>Switch to <code>?as=admin</code>: same page, same buttons.</li></ol></details>
-<details class="card"><summary>Sales tax and Bob without AI (#239)</summary><p>Branch: <code>claude/spend-tax-bn5</code></p><ol><li>Open <code>/spend</code>. Pick a place in <b>Where are you buying this?</b>.</li><li>Type 40 and "shoes", press <b>Check</b>: Price, Sales tax, Total.</li><li>Pick Sioux Falls and read the grocery words under the no-tax box. Press <b>Add it</b>.</li><li>Open <code>/spend?tax=off</code> for a household with no tax.</li><li>Open <code>/bob</code> and ask "Can I spend $12.50 in Omaha?" (the demo's Bob answers plain spend questions the same way the real one does).</li></ol></details>
-<details class="card"><summary>Dashboard grid (#241)</summary><p>Branch: <code>claude/dashboard-grid-bn5</code></p><ol><li>Open <code>/dashboard?as=admin</code> on a wide window. Press <b>Edit dashboard</b>.</li><li>Press a card to pick it, use <b>Move</b>, <b>Width</b>, <b>Taller</b>, <b>Hide</b>. Then try dragging it and its corner instead.</li><li>Press <b>Hide</b>, then <b>Undo</b>, then use <b>Add a widget</b>.</li><li>Narrow the window to a phone width: the buttons are the way to move cards there.</li><li>Press <b>Back to the usual layout</b> and <b>Done editing</b>.</li></ol></details>
-<details class="card"><summary>Savings plans (#245)</summary><p>Branch: <code>claude/savings-plans-bn5</code></p><ol><li>Open <code>/plans?as=member</code>.</li><li>Press <b>Start a plan</b>, type Weather vane and 600, press <b>Check</b>, pick <b>Steady</b>, press <b>Save the plan</b>.</li><li>Press <b>I set this aside</b> on Greenhouse for the roses, then Undo it under <b>Money set aside</b>.</li><li>Switch to <code>?as=admin</code>: Anniversary surprise shows only as <b>Private plan</b> with an amount.</li><li>Try <code>/plans?as=member&amp;plans=lean</code> (nothing fits) and <code>&amp;plans=empty</code>.</li></ol></details>
-<details class="card"><summary>Bob for everyone and the Ask Bob box (Bob dock)</summary><p>Branch: <code>claude/bob-dock-bn5</code></p><ol><li>Open <code>/spend?as=member</code>. Use the <b>Ask Bob</b> box under the heading: pick a suggested question.</li><li>Press <b>Keep talking in Ask Bob</b> or <b>Close</b>.</li><li>Do the same on <code>/dashboard</code>, <code>/ledger</code> and <code>/envelopes</code>, as member and as admin.</li><li>Type your own question: in the demo it says it needs the real app.</li></ol></details>
-<details class="card"><summary>The small ones</summary><p>Branch: <code>claude/ledger-320-bn5 and others</code></p><ol><li>#227: open <code>/ledger?as=admin</code> at 320px wide with text zoom 300%, open Find and fix: no sideways scroll.</li><li>#228, #235, #236: tests and docs. Run <code>npm test</code> on the branch and read the diff.</li></ol></details>
-</section>
-
-<section id="questions" aria-labelledby="h-q">
-<h2 id="h-q">5. Questions for you</h2>
-<p>Each one is tied to its PR. Where I have a recommendation, it is in the text. Without an answer, the PR keeps what is built.</p>
-<ol class="qs">
-<li class="q"><div><b>Private envelope and the admin</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/233">#233</a>)</span><p>A Member can now make a private envelope. The admin still sees it by name on the Envelopes page (rule MR-132). Keep that, or show the admin an opaque row? <b>Recommended: keep.</b> The admin has to be able to change every envelope. Every other page still says just "Private". This is here for transparency.</p></div></li>
-<li class="q"><div><b>Fund money</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/233">#233</a>)</span><p>Money back from savings and give money back are now open to the Member too. Keep that, or leave them admin-only? Taking it back is one line each.</p></div></li>
-<li class="q"><div><b>Weekly amounts</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/233">#233</a>)</span><p>Weekly envelope amounts have no editor yet. Should the Member ever be allowed to change them?</p></div></li>
-<li class="q"><div><b>Lincoln in the code</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/239">#239</a>)</span><p>The default tax place is Lincoln because you asked, so the public code names Lincoln. Fine, or should it default to a value in Settings?</p></div></li>
-<li class="q"><div><b>Check the rates</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/239">#239</a>)</span><p>I could not open the official state and city sites from the sandbox. All four places were confirmed only from secondary rate tables that agree with each other. Please check the July 2026 state revenue table once, and the grocery rules. South Dakota taxes groceries, and its state rate is a temporary 4.2% until 2027-06-30.</p></div></li>
-<li class="q"><div><b>Bob&#x27;s daily cap</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/239">#239</a>)</span><p>Bob's no-AI answers are capped at 300 per person per day. Is that sane?</p></div></li>
-<li class="q"><div><b>After you merge</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/239">#239</a>)</span><p>Re-run <code>npm run discord:register -w @home-budget/worker</code> so Discord gets the new tax and place options.</p></div></li>
-<li class="q"><div><b>Admin and private plans</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/245">#245</a>)</span><p>Should the admin ever see a Member's private plan by name? It is built as never.</p></div></li>
-<li class="q"><div><b>Who can edit a shared plan</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/245">#245</a>)</span><p>Both people can edit a shared plan. Should it be owner-only edit, with the other person just depositing?</p></div></li>
-<li class="q"><div><b>Per paycheck</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/245">#245</a>)</span><p>"Per paycheck" means each payday, so two incomes give more paydays. Is that right?</p></div></li>
-<li class="q"><div><b>Comfortable line</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/245">#245</a>)</span><p>Is 60% of free money the right "comfortable" line?</p></div></li>
-<li class="q"><div><b>Hide the box when the page failed</b> <span class="ref">(Bob dock PR)</span><p>Should the Ask Bob box hide itself when the page's own data failed to load?</p></div></li>
-<li class="q"><div><b>Private envelope names in Bob</b> <span class="ref">(Bob dock PR)</span><p>Bob and Discord never name a Member's private envelope, even to its owner, on shared surfaces. Keep that? (Recommended: keep.)</p></div></li>
+<p>Already have the repo? Skip the clone: <code>git fetch origin &amp;&amp; git checkout &lt;branch&gt;</code>, then <code>npm ci</code> again if packages changed.</p>
+<p>Changing code? In a second terminal run <code>npm run dev:web</code>; it rebuilds on save. Checks before a PR: <code>npm test</code>, <code>npm run lint</code>, <code>npm run typecheck</code>, <code>npm run format:check</code>. A real local Worker with a fresh local database, never remote: <code>npm run app:build:local &amp;&amp; npm run smoke:local</code>.</p>
+<p class="small">Demo switches go on the address: <code>?as=member</code> (Morticia) or <code>?as=admin</code> (Gomez).</p>
+<details class="card"><summary>Member envelopes (#233)</summary><p>Branch: <code>claude/member-envelopes-bn5</code></p><ol><li>Open <code>/envelopes?as=member</code>.</li><li>Press <b>Add an envelope</b>, type a name, a last day and a total, press <b>Save envelope</b>.</li><li>Press <b>Edit</b> on Family reunion, change the total, save. Then close it and reopen it.</li><li>Look at the Private box and the weekly card (who changes amounts).</li><li>Switch to <code>?as=admin</code>: same page, same buttons.</li></ol></details>
+<details class="card"><summary>Sales tax and Bob with no AI (#239)</summary><p>Branch: <code>claude/spend-tax-bn5</code></p><ol><li>Open <code>/spend</code>. Pick a place in <b>Where are you buying this?</b>.</li><li>Type 40 and "shoes", press <b>Check</b>: Price, Sales tax, Total. Press <b>Add it</b>.</li><li>Pick Sioux Falls and read the grocery words under the no-tax box.</li><li>Open <code>/spend?tax=off</code> for a household with no tax.</li><li>Open <code>/bob</code> and ask "Can I spend $12.50 in Omaha?".</li></ol></details>
+<details class="card"><summary>Bob for everyone and the Ask Bob box (#248)</summary><p>Branch: <code>claude/bob-dock-bn5</code></p><ol><li>Open <code>/spend?as=member</code>. Use the <b>Ask Bob</b> box under the heading: pick a suggested question.</li><li>Press <b>Keep talking in Ask Bob</b> or <b>Close</b>.</li><li>Do the same on <code>/dashboard</code>, <code>/ledger</code> and <code>/envelopes</code>, as member and as admin.</li><li>Type your own question: in the demo it says it needs the real app.</li></ol></details>
+<details class="card"><summary>Insights widgets (#251)</summary><p>Branch: <code>claude/insights-widgets-bn5</code></p><ol><li>Open <code>/dashboard?as=admin</code>. Highlights is on already.</li><li>Press <b>Edit dashboard</b>, then <b>Add a widget</b>: add This month vs last month, Spend by envelope, Top stores and Last few months.</li><li>Hide one, press Undo. Press <b>Done editing</b>.</li><li>Switch to <code>?as=member</code>: none start on; add them yourself.</li></ol></details>
+<details class="card"><summary>Warning flags (#255)</summary><p>Branch: <code>claude/flags-bn5</code></p><ol><li>Open <code>/dashboard?as=admin</code>. Find the <b>Flags</b> card (seven flags).</li><li>Press <b>Dismiss</b> on one, then <b>Undo</b>.</li><li>Open the Lynx Ledger from the menu (not by typing the address: a reload forgets the demo's dismissals). Open "Flag: bigger than usual" under the Graveside Grocer line.</li><li>Switch to <code>?as=member</code> and compare.</li></ol></details>
+<details class="card"><summary>Savings plans (#245)</summary><p>Branch: <code>claude/savings-plans-bn5</code></p><ol><li>Open <code>/plans?as=member</code>.</li><li>Press <b>Start a plan</b>, type Weather vane and 600, press <b>Check</b>, pick <b>Steady</b>, press <b>Save the plan</b>.</li><li>Press <b>I set this aside</b> on Greenhouse, then Undo it.</li><li>Switch to <code>?as=admin</code>: Anniversary surprise shows only as <b>Private plan</b> with an amount.</li><li>Try <code>&amp;plans=lean</code> (nothing fits) and <code>&amp;plans=empty</code>.</li></ol></details>
+<details class="card"><summary>Bob suggests plans and charges (#252)</summary><p>Branch: <code>claude/bob-plans-bn5</code></p><ol><li>Open <code>/bob?as=member</code>.</li><li>Type <i>I want to buy a $400 bike</i> and press <b>Ask Bob</b>. Pick <b>Steady</b>, press <b>Confirm</b>, then <b>Undo</b>.</li><li>Type <i>add a charge of $12.50 at Corner Market</i>: Confirm saves it, Cancel drops it.</li><li>After saving the bike plan, type <i>close the bike plan</i> to see a close suggestion.</li></ol></details>
+<details class="card"><summary>Grouped sidebar (#256)</summary><p>Branch: <code>claude/sidebar-menu-bn5</code></p><ol><li>Open <code>/dashboard?as=admin</code> on a wide window: the sidebar is there.</li><li>Press <b>Manage</b> to fold it. Reload: the choice stays (kept per person on this device).</li><li>Narrow the window below 74rem (or zoom text to 200%): a <b>Menu</b> button opens the panel. Escape closes it.</li><li>Switch to <code>?as=member</code>: no Manage group.</li></ol></details>
+<details class="card"><summary>Dashboard grid (already merged, #241)</summary><p>Branch: <code>main</code></p><ol><li>Open <code>/dashboard?as=admin</code> wide. Press <b>Edit dashboard</b>.</li><li>Pick a card. Use Move, Width, Taller, Hide, or drag it and its corner.</li><li>Hide, Undo, then <b>Add a widget</b>.</li></ol></details>
+<p>To see this handoff page again: <code>git fetch &amp;&amp; git checkout handoff/overnight-5</code>, then <code>xdg-open handoff.html</code>.</p></section>
+<section id="questions" aria-labelledby="h-q"><h2 id="h-q">6. Questions for you</h2><p>Each is tied to its PR. Where I have a recommendation, it is in the text. With no answer, the PR keeps what is built.</p><ol class="qs">
+<li class="q"><div><b>Private envelope seen by the admin</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/233">#233</a>)</span><p>A Member can now make a private envelope. The admin still reads it by name on the Envelopes page (rule MR-132). Keep that, or show the admin an opaque row with no edit? <b>Recommended: keep.</b> The admin has to be able to change every envelope, and every other page still says just "Private".</p></div></li>
+<li class="q"><div><b>Fund money open to Members</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/233">#233</a>)</span><p>"Money back from savings" and "Give money back" are now open to the Member too (one line each). Keep that, or leave them admin-only?</p></div></li>
+<li class="q"><div><b>Weekly amounts</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/233">#233</a>)</span><p>Weekly envelope amounts have no editor yet. When one is built, should a Member ever change a weekly amount, or only the admin?</p></div></li>
+<li class="q"><div><b>Lincoln named in public code</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/239">#239</a>)</span><p>The default tax place is Lincoln because you asked, so the public code names Lincoln (and Omaha, Sioux Falls, Council Bluffs). Fine, or should the default come only from a Setting?</p></div></li>
+<li class="q"><div><b>Check the tax rates</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/239">#239</a>)</span><p>The official state and city sites could not be opened from the sandbox. All four places were confirmed only from secondary rate tables that agree with each other. Please check the state tables once. South Dakota taxes groceries, and its 4.2% state rate is temporary until 2027-06-30.</p></div></li>
+<li class="q"><div><b>300 free no-AI Bob answers a day</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/239">#239</a>)</span><p>Bob's plain spend answers (no AI) are capped at 300 per person per day. Is that sane?</p></div></li>
+<li class="q"><div><b>Admin and a Member&#x27;s private plan</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/245">#245</a>)</span><p>Should the admin ever see a Member's private plan by name? It is built as never (stronger than the private envelope rule). <b>Recommended: keep never.</b></p></div></li>
+<li class="q"><div><b>Who may edit a shared plan</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/245">#245</a>)</span><p>Today either person can edit a shared plan and the last save wins. Should it be owner-only editing, with the other person just setting money aside?</p></div></li>
+<li class="q"><div><b>&quot;Per paycheck&quot;</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/245">#245</a>)</span><p>"Per paycheck" means each payday, so two incomes give more paydays. Is that what you want?</p></div></li>
+<li class="q"><div><b>The comfortable line</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/245">#245</a>)</span><p>Is 60% of the free money the right "comfortable" line? (Faster 100%, Steady 60%, Gentler 35%.)</p></div></li>
+<li class="q"><div><b>Discord people are mapped by role</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/252">#252</a>)</span><p>Discord users are matched to people through two Settings, <code>discord_user_admin</code> and <code>discord_user_member</code>. Fine for one admin and one Member, or do you want a per-person field? <b>Recommended: keep.</b></p></div></li>
+<li class="q"><div><b>The demo&#x27;s phrasing list</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/252">#252</a>)</span><p>Should the demo list the sentences it understands, instead of "needs the real app" for anything else? <b>Recommended: yes, later, as a Bob suggestion, not in this PR.</b></p></div></li>
+<li class="q"><div><b>Proposals stay out of the nightly upload</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/252">#252</a>)</span><p>The <code>bob_proposals</code> table is left out of the nightly import upload (only the app writes it, and the spreadsheet history has none). OK?</p></div></li>
+<li class="q"><div><b>Hide the Ask Bob box when the page failed</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/248">#248</a>)</span><p>Should the box hide itself when the page's own data failed to load? Today it stays, and its suggestions say they could not load next to the page's own Try again.</p></div></li>
+<li class="q"><div><b>Private envelope names in Bob</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/248">#248</a>)</span><p>Bob names a Member's own private envelope to its owner on the web only. Discord has no person, so it always says "Private". Keep that? <b>Recommended: keep.</b></p></div></li>
+<li class="q"><div><b>A Member can read the insights</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/251">#251</a>)</span><p>Both roles can read <code>/api/insights</code>. Another person's private envelope and purchases are masked to an amount only. Is that OK for a Member? The alternative is admin-only, which would make the five widgets admin-only. Also: Highlights starts on for the admin only. Right call?</p></div></li>
+<li class="q"><div><b>A Member sees missing-bill flags</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/255">#255</a>)</span><p>Warning flags are for both people. A Member sees the names of Recurring bills in a "bill hasn't shown up" flag, though the Recurring page itself is admin-only. Keep, or hide that flag from the Member?</p></div></li>
+<li class="q"><div><b>Sidebar is permanent from 74rem</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/256">#256</a>)</span><p>The sidebar is permanent from 74rem wide, not 56rem, so the wide tables and the Ledger keep their width. Keep 74rem, or change it? It is one constant.</p></div></li>
+<li class="q"><div><b>VS Code extension ids</b> <span class="ref">(<a href="https://github.com/benweese/home-budget/pull/236">#236</a>)</span><p>#236 is merged, but the two extension ids in its note could not be checked on the Marketplace from the sandbox. Please glance at them.</p></div></li>
 </ol>
-<p class="note">Also: the two extension ids in <a href="https://github.com/benweese/home-budget/pull/236">#236</a> could not be checked on the Marketplace from the sandbox. Please glance at them.</p>
+<h3>What you must do after merging</h3><ol class="todo">
+<li>After <b>#239</b> merges, re-run <code>npm run discord:register -w @home-budget/worker</code> so Discord gets the new place and tax options.</li>
+<li>Migrations go on the real database <b>before</b> the Worker deploys: 0032 (flags), 0033 (plans), 0034 (Bob proposals). The deploy workflow does that. A by-hand deploy must do it too, or the new routes answer 500.</li>
+<li>After <b>#252</b>, set the two Settings <code>discord_user_admin</code> and <code>discord_user_member</code> to the two Discord user ids. Until then Discord writes are refused in words.</li>
+</ol>
 </section>
-
-<section id="skipped" aria-labelledby="h-skip">
-<h2 id="h-skip">6. Skipped / not yet</h2>
-<p>These are queued for the second half of the run. This page will be rebuilt at the end.</p>
-<ul><li>Insights as dashboard widgets</li><li>Warning flags</li><li>Alerts and the inbox (the bell, and the Discord mirror)</li><li>Bob tools for insights, flags and the inbox</li><li>Bob proposing and writing plans, in the app and in Discord (savings plans parts 2 and 3)</li><li>The sidebar menu</li><li>Ledger drag with gridstack</li><li>Avatar colour, icon and upload</li><li>Undo last reconcile, plus the audit history</li><li>Security docs, <code>__Host-</code> cookies and a rate limit</li><li>The Permissions page, display preferences and labels</li><li>The merchant cleanup wizard</li><li>The Ask Bob end-to-end test</li></ul>
-</section>
+<section id="skipped" aria-labelledby="h-skip"><h2 id="h-skip">7. Skipped / not done</h2><p>Honest list. None of this was started unless it says so.</p><ul><li>Inbox and the bell, and the Discord alert mirror.</li><li>Bob tools for insights, flags and the inbox, and "explain this flag". Flags and insights exist, but Bob cannot talk about them yet.</li><li>Ledger drag and drop with gridstack. The Ledger keeps its earlier drag. The upgrade is not started.</li><li>Avatar colour, icon and upload.</li><li>Undo last reconcile, and the audit history.</li><li>Security docs, <code>__Host-</code> cookies, a rate limit and SECURITY.md.</li><li>Permissions page, display preferences and labels. You dropped the page toggles.</li><li>Merchant cleanup wizard.</li><li>An end-to-end test for the Ask Bob box.</li><li>Snooze in the app for flags (the API takes a last day, the screen only dismisses for good).</li><li>The yearly-subscription flag needs a longer history than the 120 days it reads.</li></ul><p class="note"><b>Also:</b> the 320px / 300% Ledger line overflow (an amount overflows by 12px) is on <code>main</code> and is not fixed by anything open.</p></section>
 </main>
 <footer><p class="small">Branch <code>handoff/overnight-5</code>. This branch is never merged and has no PR.</p></footer>
-
 <script type="module">
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;
 try {
