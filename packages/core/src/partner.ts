@@ -52,6 +52,8 @@ import {
 	type EnvelopeWhen,
 	type SpendAnswer,
 } from "./spend.ts";
+import { MAX_TAXED_PRICE_CENTS, priceWithTax, salesTaxRateText, type PriceBreakdown } from "./sales-tax.ts";
+import { noTaxHint, noTaxLabel, TAX_PLACES, taxPlaceById, type TaxPlace } from "./sales-tax-places.ts";
 import { readNoteTags, type TagVocabulary } from "./tags.ts";
 
 /** How far back "Pick a day" goes, in days (a past week is logged where it happened). */
@@ -81,6 +83,12 @@ export interface PartnerSnapshot {
 	readonly cushionCents: number;
 	/** A purchase this size or bigger can't be added from the page; none = no limit. */
 	readonly sanityCapCents?: number;
+	/**
+	 * The household's default tax place (MR-182): an id from `TAX_PLACES`, or `none` for a household that adds no sales tax, from
+	 * the `sales_tax_place` Setting. None (a snapshot from before the setting) or an id nobody knows is no tax. The Worker and
+	 * the demo always fill it in.
+	 */
+	readonly salesTaxPlace?: string;
 	/**
 	 * The ready-made start of the text-message link for "Text <admin>": `sms:<number>?&body=`, with the message put on the
 	 * end (`smsHref`). The number is never a field of its own. None = no link (the message can still be copied).
@@ -344,6 +352,16 @@ export interface MoveForm {
 	readonly week: { readonly start: IsoDate; readonly end: IsoDate };
 }
 
+/** One place on the page's "Where are you buying this?" list, with the words of its "No sales tax on this" box. */
+export interface TaxPlaceOption {
+	readonly value: string;
+	/** "Lincoln, NE (7.25%)". */
+	readonly label: string;
+	/** "Sales tax (Lincoln, NE 7.25%)" is drawn from the answer; these two are the box under the list. */
+	readonly noTaxLabel: string;
+	readonly noTaxHint: string;
+}
+
 export interface PartnerHome {
 	readonly today: IsoDate;
 	readonly viewer: { readonly id: string; readonly name: string; readonly isAdmin: boolean };
@@ -391,6 +409,16 @@ export interface PartnerHome {
 	/** "Pick a day" limits. */
 	readonly pickDay: { readonly min: IsoDate; readonly max: IsoDate };
 	readonly noteMaxLength: number;
+	/**
+	 * The household's sales tax: the places the page offers under "Where are you buying this?", the household's default one, and
+	 * whether the "No sales tax on this" box has anything to turn off (the household adds tax). No places and no default when it
+	 * does not.
+	 */
+	readonly salesTax: {
+		readonly canExempt: boolean;
+		readonly defaultPlaceId: string;
+		readonly places: readonly TaxPlaceOption[];
+	};
 	readonly textAdmin?: AdminText;
 }
 
@@ -519,7 +547,28 @@ export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 		needsNote: viewer.id === admin.id ? [] : needsNoteRows(snapshot.ledger.entries, today),
 		pickDay: { min: addDays(today, -PICK_DAY_BACK_DAYS), max: addDays(today, PICK_DAY_AHEAD_DAYS) },
 		noteMaxLength: NOTE_MAX_LENGTH,
+		salesTax: salesTaxOf(snapshot),
 		...withText(adminText(ctx, `Hi ${admin.name}, I have a question about the budget.`)),
+	};
+}
+
+/** The household's default tax place: the snapshot's, or none (no tax) for a snapshot with none or one nobody knows. */
+const householdPlaceOf = (snapshot: PartnerSnapshot): TaxPlace | undefined =>
+	taxPlaceById(snapshot.salesTaxPlace);
+
+/** The page's tax words (see `PartnerHome.salesTax`). */
+function salesTaxOf(snapshot: PartnerSnapshot): PartnerHome["salesTax"] {
+	const home = householdPlaceOf(snapshot);
+	if (home === undefined) return { canExempt: false, defaultPlaceId: "", places: [] };
+	return {
+		canExempt: true,
+		defaultPlaceId: home.id,
+		places: TAX_PLACES.map((place) => ({
+			value: place.id,
+			label: `${place.label} (${salesTaxRateText(place.rateBp)})`,
+			noTaxLabel: noTaxLabel(place),
+			noTaxHint: noTaxHint(place),
+		})),
 	};
 }
 
@@ -539,6 +588,17 @@ export interface SpendRequest {
 	/** `YYYY-MM-DD`; checked here (a real day, within "Pick a day"). */
 	readonly date: string;
 	readonly envelopeId?: string;
+	/**
+	 * "No sales tax on this" (groceries, for example). Left out or false, the household's sales tax is added to the price and the
+	 * check runs on the total (MR-182). Only the spend check and Add it read it; the Ledger's and the dashboard's add forms take
+	 * the amount as typed.
+	 */
+	readonly noTax?: boolean;
+	/**
+	 * Where the purchase is made: a place id from `TAX_PLACES`. Left out, the household's default place. A household that adds no
+	 * tax ignores it; an id nobody knows is a problem.
+	 */
+	readonly placeId?: string;
 }
 
 export type AnswerKind = "yes" | "ask" | "no" | "unknown" | "pull";
@@ -569,6 +629,8 @@ export interface AddPlan {
 	readonly move?: EnvelopeMove;
 	/** In words, for the confirm step: `Add $12.50 for "shoes" on Thu, Dec 3 to Shopping.` */
 	readonly summary: string;
+	/** The price, the sales tax and the total the entry is written at (MR-182): `entry.amountCents` is minus the total. */
+	readonly price: PriceBreakdown;
 }
 
 export interface PullOffer {
@@ -619,6 +681,8 @@ export interface PartnerCheckAnswer {
 	readonly reason: string;
 	/** The answer is Ask because the numbers may be out of date. */
 	readonly stale: boolean;
+	/** What was checked: the price as typed, its sales tax and the total the answer is about (MR-182). */
+	readonly price: PriceBreakdown;
 	/** Offers when the answer is "pull", most left first; Add it waits for a choice. */
 	readonly pulls: readonly PullOffer[];
 	readonly declined?: DeclinedPull;
@@ -637,7 +701,9 @@ export interface PartnerCheckAnswer {
 export type PartnerCheckResult = PartnerCheckProblem | PartnerCheckAnswer;
 
 interface Clean {
+	/** What the check and the write use: the price plus its sales tax (the price itself when none is added). */
 	readonly amountCents: number;
+	readonly price: PriceBreakdown;
 	readonly note: string;
 	readonly date: IsoDate;
 	readonly envelope?: Envelope;
@@ -735,6 +801,7 @@ function clean(ctx: Context, request: AddDraftRequest): Clean | { readonly probl
 	if (problems.length > 0 || date === undefined || amountCents === undefined) return { problems };
 	return {
 		amountCents,
+		price: priceWithTax(amountCents, 0, false),
 		note,
 		date,
 		...(envelope === undefined || summary === undefined ? {} : { envelope, summary }),
@@ -782,6 +849,18 @@ function readTags(ctx: Context, c: Clean, income = false): TagInfo {
 	};
 }
 
+/** What the add sentence says about the tax: nothing when none is in play. */
+function taxWords(price: PriceBreakdown): string {
+	switch (price.kind) {
+		case "taxed":
+			return ` (${formatMoney(price.priceCents)} plus ${formatMoney(price.taxCents)} sales tax)`;
+		case "exempt":
+			return " (no sales tax)";
+		case "none":
+			return "";
+	}
+}
+
 function planOf(
 	ctx: Context,
 	c: Clean,
@@ -803,8 +882,9 @@ function planOf(
 			parts: tags.parts,
 		},
 		...(pull === undefined ? {} : { move: pull.move }),
+		price: c.price,
 		summary:
-			`Add ${formatMoney(c.amountCents)}${income ? " of income" : ""}${c.note === "" ? "" : ` for "${c.note}"`} on ${formatDay(c.date)}` +
+			`Add ${formatMoney(c.amountCents)}${taxWords(c.price)}${income ? " of income" : ""}${c.note === "" ? "" : ` for "${c.note}"`} on ${formatDay(c.date)}` +
 			(envelopeName === undefined ? "" : `${income ? " against" : " to"} ${envelopeName}`) +
 			(pull === undefined || envelopeName === undefined
 				? "."
@@ -834,7 +914,23 @@ function prepare(
 ): { readonly ctx: Context; readonly c: Clean } | PartnerCheckProblem {
 	const ctx = contextOf(snapshot, now);
 	const c = clean(ctx, request);
-	return "problems" in c ? { ok: false, problems: c.problems.map((p) => p.message) } : { ctx, c };
+	if ("problems" in c) return { ok: false, problems: c.problems.map((p) => p.message) };
+	// The check and the write run on the price plus its sales tax (MR-182), worked out once, here.
+	const tooBig: PartnerCheckProblem = {
+		ok: false,
+		problems: [`That is more than the app takes once tax is added. Ask ${ctx.admin.name} to add it.`],
+	};
+	const household = householdPlaceOf(snapshot);
+	const asked = request.placeId === undefined ? undefined : taxPlaceById(request.placeId);
+	if (household !== undefined && request.placeId !== undefined && asked === undefined) {
+		return { ok: false, problems: ["I don't know that place. Pick one from the list."] };
+	}
+	const place = household === undefined ? undefined : (asked ?? household);
+	const rate = place?.rateBp ?? 0;
+	if (rate > 0 && c.amountCents > MAX_TAXED_PRICE_CENTS) return tooBig;
+	const price = priceWithTax(c.amountCents, rate, request.noTax === true, place?.id);
+	if (price.totalCents > MAX_TAXED_PRICE_CENTS) return tooBig;
+	return { ctx, c: { ...c, amountCents: price.totalCents, price } };
 }
 
 /**
@@ -967,6 +1063,7 @@ function answerOf(e: Evaluated): PartnerCheckAnswer {
 	const base: Omit<PartnerCheckAnswer, "answer" | "headline" | "icon" | "reason"> = {
 		ok: true,
 		stale: false,
+		price: c.price,
 		pulls: [],
 		addProblems,
 		warnings: tags.warnings,
@@ -1123,7 +1220,7 @@ function written(ctx: Context, plan: AddPlan): PartnerAddResult {
 		kind: "write",
 		plan,
 		message:
-			`Added ${formatMoney(-entry.amountCents)} for "${entry.note}" on ${formatDay(entry.date)}` +
+			`Added ${formatMoney(-entry.amountCents)}${taxWords(plan.price)} for "${entry.note}" on ${formatDay(entry.date)}` +
 			(envelope === undefined ? "" : ` to ${nameOf(ctx, envelope)}`) +
 			(plan.move === undefined
 				? "."
