@@ -30,7 +30,7 @@ import { householdSettings, type HouseholdSettings } from "../db/settings.ts";
 import type { Clock, Viewer } from "./env.ts";
 import type { Household } from "./load.ts";
 import { checkingOpeningCents, lockedDays, mortgagePaydays, owedToFamilyCents } from "./model.ts";
-import { PRIVATE_NAME, privacyFor, type Privacy } from "./privacy.ts";
+import { hiddenNameOf, isHiddenClosedPlan, privacyFor, type Privacy } from "./privacy.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Entries
@@ -94,7 +94,7 @@ const envelopeIndex = (household: Household): Map<string, Envelope> =>
 	new Map(household.envelopes.map((e) => [e.id, e]));
 
 export function envelopeNameForViewer(envelope: Envelope, viewer: Viewer): string {
-	return envelopeNameFor(envelope, viewer.id) ?? PRIVATE_NAME;
+	return envelopeNameFor(envelope, viewer.id) ?? hiddenNameOf(envelope);
 }
 
 export function entryViews(
@@ -144,7 +144,7 @@ export function entryViews(
 			return {
 				envelopeId: privacy.id(part.envelopeId),
 				envelopeName: privacy.hides(part.envelopeId)
-					? PRIVATE_NAME
+					? hiddenNameOf(envelope)
 					: envelope === undefined
 						? null
 						: envelopeNameForViewer(envelope, viewer),
@@ -269,6 +269,8 @@ export function envelopesResponse(
 		// back at a day before it was archived is history, so it shows there.
 		if (isArchived(envelope, compareDates(date, today) < 0 ? date : today)) continue;
 		if (!includeClosed && !isOpenOn(envelope, date)) continue;
+		// Another person's closed private plan holds nothing and is nobody else's to know about (MR-225).
+		if (isHiddenClosedPlan(privacy, envelope)) continue;
 		const summary = envelopeSummary(
 			envelope,
 			date,
@@ -283,7 +285,7 @@ export function envelopesResponse(
 	const byId = envelopeIndex(household);
 	const nameOf = (id: string): string => {
 		const envelope = byId.get(id);
-		if (privacy.hides(id)) return PRIVATE_NAME;
+		if (privacy.hides(id)) return hiddenNameOf(envelope);
 		return envelope === undefined ? id : envelopeNameForViewer(envelope, viewer);
 	};
 	return {

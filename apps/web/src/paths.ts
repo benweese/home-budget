@@ -11,6 +11,7 @@ export const PATHS = {
 	/** The Ledger's Search page (MR-196): reached by a link on the Ledger, never from the menu. */
 	ledgerSearch: "/ledger/search",
 	envelopes: "/envelopes",
+	plans: "/plans",
 	bob: "/bob",
 	reconcile: "/reconcile",
 	aliases: "/aliases",

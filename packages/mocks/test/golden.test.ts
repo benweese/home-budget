@@ -179,6 +179,13 @@ import {
 	partsText,
 	pullReconcile,
 	signedMoney,
+	availableFor,
+	fitOf,
+	PLAN_GONE_WORDS,
+	planProposalCheck,
+	planSavings,
+	plansPage,
+	weekStartsBetween,
 	varyingSpend,
 	varyingTableView,
 	resolveNoteTags,
@@ -237,6 +244,8 @@ import {
 	recentSnapshot,
 	redLedgerSnapshot,
 	recurring,
+	planFixtures,
+	plansSnapshotOf,
 	emptyLedgerSnapshot,
 	savingsAccountLines,
 	settings,
@@ -3448,6 +3457,111 @@ describe("warning flags (MR-240 to MR-245)", () => {
 			expect(computeFlags(flagsInput()).map((f) => f.id)).toEqual(raised.map((f) => f.id));
 		},
 	);
+});
+
+describe("Savings plans (MR-220 to MR-226)", () => {
+	const morticia = plansSnapshotOf("morticia", planFixtures(), demoToday);
+	const gomezSnap = plansSnapshotOf("gomez", planFixtures(), demoToday);
+	const open = planFixtures().filter((p) => p.closedOn === null);
+
+	rule("MR-220", "paydays and envelope weeks are the set-aside days", () => {
+		const paydays = morticia.planning.paydays.filter(
+			(day) => day >= d("2026-12-01") && day <= d("2026-12-31"),
+		);
+		expect(paydays).toEqual(["2026-12-04", "2026-12-15", "2026-12-18", "2026-12-31"].map(d));
+		expect(weekStartsBetween(d("2026-12-10"), d("2026-12-27"))).toEqual(["2026-12-15", "2026-12-22"].map(d));
+	});
+
+	rule("MR-221", "what is free is the headroom less what other plans take", () => {
+		expect(availableFor(morticia.planning, { paycheckCents: 10_000, weekCents: 0 }, "paycheck")).toBe(
+			morticia.planning.headroom.paycheckCents - 10_000,
+		);
+		const page = plansPage(morticia);
+		expect([page.freePaycheckCents, page.freeWeekCents]).toEqual([123_539, 62_890]);
+	});
+
+	rule("MR-222", "$1,000.00 left with $300.00 free: the rounding and the last set-aside", () => {
+		const planning = {
+			...plansSnapshotOf("morticia", [], demoToday, "list").planning,
+			headroom: { paycheckCents: 30_000, weekCents: 14_000 },
+		};
+		const choices = planSavings({
+			today: demoToday,
+			costCents: 100_000,
+			savedCents: 0,
+			period: "paycheck",
+			planning,
+		});
+		expect(choices.options.map((o) => [o.key, o.amountCents, o.count, o.lastCents])).toEqual([
+			["faster", 25_000, 4, 25_000],
+			["steady", 14_286, 7, 14_284],
+			["gentler", 7_143, 14, 7_141],
+		]);
+		const three = planSavings({
+			today: demoToday,
+			costCents: 100_000,
+			savedCents: 0,
+			period: "paycheck",
+			planning: { ...planning, headroom: { paycheckCents: 33_334, weekCents: 16_000 } },
+		}).options.at(0);
+		expect([three?.amountCents, three?.count, three?.lastCents]).toEqual([33_334, 3, 33_332]);
+	});
+
+	rule("MR-223", "50% of what is free is comfortable, all of it is tight, more does not fit", () => {
+		expect([
+			fitOf(5_000, 10_000),
+			fitOf(5_001, 10_000),
+			fitOf(10_000, 10_000),
+			fitOf(10_001, 10_000),
+		]).toEqual(["comfortable", "tight", "tight", "none"]);
+	});
+
+	rule("MR-224", "the demo's three plans: Behind, Ahead and On track", () => {
+		const page = plansPage(morticia);
+		const row = (name: string) => page.open.find((r) => r.name === name);
+		expect(row("Telescope for the tower")?.statusWords).toBe("Behind");
+		expect(row("Telescope for the tower")?.reviewWords).toContain(
+			"$600.00 behind: $600.00 is set aside and the plan expected $1,200.00 by now.",
+		);
+		expect(row("Telescope for the tower")?.reviewWords).toContain("$242.86 each week");
+		expect(row("Anniversary surprise")?.statusWords).toBe("Ahead");
+		expect(row("Greenhouse for the roses")?.statusWords).toBe("On track");
+		expect(open).toHaveLength(3);
+	});
+
+	rule("MR-225", "the other person sees a private plan as an amount, and asking by id says gone", () => {
+		expect(plansPage(gomezSnap).hidden).toEqual([{ name: "Private plan", savedCents: 112_000 }]);
+		expect(gomezSnap.planning.hiddenCommitted.paycheckCents).toBe(25_000);
+		const check = planProposalCheck(
+			planFixtures(),
+			{ kind: "close", planId: "plan-gift" },
+			{ today: demoToday, viewerId: "gomez", newId: "x", newDepositId: "y" },
+		);
+		expect(check).toEqual({ ok: false, result: "gone", message: PLAN_GONE_WORDS });
+		expect(
+			planProposalCheck(
+				planFixtures(),
+				{ kind: "close", planId: "plan-none" },
+				{
+					today: demoToday,
+					viewerId: "gomez",
+					newId: "x",
+					newDepositId: "y",
+				},
+			),
+		).toEqual(check);
+	});
+
+	rule("MR-226", "the page lists what needs a look first, then the rest, then the closed ones", () => {
+		const page = plansPage(morticia);
+		expect(page.open.map((r) => [r.name, r.percentText])).toEqual([
+			["Telescope for the tower", "15% saved"],
+			["Anniversary surprise", "46% saved"],
+			["Greenhouse for the roses", "56% saved"],
+		]);
+		expect(page.closed.map((r) => r.name)).toEqual(["Garden gnome"]);
+		expect(page.setAsideCents).toBe(442_000);
+	});
 });
 
 describe("money rules guard", () => {

@@ -21,6 +21,7 @@ import { TagsPage } from "./pages/tags/TagsPage.tsx";
 import { RecurringPage } from "./pages/recurring/RecurringPage.tsx";
 import { BobPage } from "./pages/bob/BobPage.tsx";
 import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
+import { PlansPage } from "./pages/plans/PlansPage.tsx";
 import { EnvelopeChargesPage } from "./pages/envelope-charges/EnvelopeChargesPage.tsx";
 import { MoneyMovementsPage } from "./pages/money-movements/MoneyMovementsPage.tsx";
 import { LedgerPage } from "./pages/ledger/LedgerPage.tsx";
@@ -282,6 +283,23 @@ export function EnvelopesRoute({ load = getDataSource }: { load?: () => Promise<
 	);
 }
 
+/** Savings plans: both people read and write it, and the Worker decides who sees which plan, so it needs no role. */
+export function PlansRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <PlansPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Savings plans</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
 /** Ask Bob: both people use it and it reads nothing of its own (Bob answers for whoever is signed in), so it needs no role. */
 export function BobRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const [state, retry] = useLoaded(load);
@@ -456,9 +474,16 @@ export const routes: readonly Route[] = [
 		render: () => <EnvelopesRoute />,
 	},
 	{
+		path: PATHS.plans,
+		title: "Savings plans",
+		nav: "Savings plans",
+		render: () => <PlansRoute />,
+	},
+	{
 		path: PATHS.bob,
 		title: "Ask Bob",
 		nav: "Ask Bob",
+		group: "Bob",
 		render: () => <BobRoute />,
 	},
 	{
@@ -472,6 +497,7 @@ export const routes: readonly Route[] = [
 		title: "Reconcile",
 		nav: "Reconcile",
 		audience: "admin",
+		group: "Manage",
 		render: () => <ReconcileRoute />,
 	},
 	{

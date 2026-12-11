@@ -153,6 +153,10 @@ export const API_ROUTES: readonly RouteAccess[] = [
 		access: "admin",
 		action: "fundMoney",
 	},
+	// The Savings plans page (MR-220 to MR-226): its data (another person's private plan is only an amount) and its one write
+	// (make, change, close, reopen, set money aside). Member and Admin; see routes/plans.ts.
+	{ method: "GET", path: "/api/plans", access: "any" },
+	{ method: "POST", path: "/api/plans", access: "any" },
 	// Unlock one locked line and lock it again (MR-140): the Admin only, written for real; see routes/ledger.ts.
 	{ method: "POST", path: "/api/entries/:id/unlock", access: "admin", action: "unlock" },
 	{ method: "POST", path: "/api/entries/:id/relock", access: "admin", action: "unlock" },

@@ -42,6 +42,8 @@ import type {
 	MovementsSnapshot,
 	PartnerAddRequest,
 	PartnerSnapshot,
+	PlanProposal,
+	PlansSnapshot,
 	ReconcileAction,
 	ReconcileSnapshot,
 	SettingsSnapshot,
@@ -56,6 +58,7 @@ import type {
 	BulkUndoAnswer,
 	AccountChangeBody,
 	AccountResult,
+	PlanWriteResult,
 	AliasApplyPreviewBody,
 	AliasCleanupBody,
 	AliasCleanupResult,
@@ -661,6 +664,19 @@ export interface DataSource {
 	dismissFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
 	/** Shows a dismissed flag again (the Undo line after Dismiss). Same answers and request id as {@link DataSource.dismissFlag}. */
 	undoDismissFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
+	/**
+	 * Everything the Savings plans page reads (both roles): the viewer's own plans and everyone's shared ones in full, the other
+	 * person's private plans as the amount set aside and nothing else, and what the household can carry (core's `PlansSnapshot`).
+	 * Rejects with {@link DataSourceError} when it can't be read. Core's `plansPage`, `planSavings` and `reviewPlan` word it.
+	 */
+	plansSnapshot(): Promise<PlansSnapshot>;
+	/**
+	 * Writes one plan change (both roles): core's `PlanProposal` (create, edit, close, reopen, deposit, undeposit) is the ONE shape
+	 * the form, Bob and the Discord buttons all send. The server checks it again on its own rows: it comes back `saved`, `refused`
+	 * (the same words per field as core's `planFieldProblems`) or `gone` (a plan that isn't there or isn't for this person to see:
+	 * the same words either way), all answers and not errors. Hand in the `requestId` of the press so a retry writes once.
+	 */
+	writePlan(requestId: string, proposal: PlanProposal): Promise<PlanWriteResult>;
 	/**
 	 * What the dashboard's Insights widgets show (MR-230): this month and the few before it, summed by core on the server (or,
 	 * on the demo, from the Addams household), for the signed-in person (another person's private things keep their amount and

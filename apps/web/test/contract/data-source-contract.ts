@@ -18,6 +18,8 @@ import {
 	parseIsoDate,
 	partnerHome,
 	recentlyAdded,
+	PLAN_GONE_WORDS,
+	type PlanFields,
 	NO_FILTERS,
 	type LedgerAddRequest,
 	type LedgerFound,
@@ -75,6 +77,8 @@ export interface ContractWorld {
 	 * server yet" until the Worker has a ledger endpoint). The ledger tests only run when it is.
 	 */
 	readonly ledger?: boolean;
+	/** True when the sources `open` gives for two people read one store (the API does; the mock gives each source a store of its own). */
+	readonly shared?: boolean;
 }
 
 let counter = 0;
@@ -1940,6 +1944,147 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("the Savings plans page: both people read and write, a private plan stays its maker's", () => {
+			const fields = (name: string, over: Partial<PlanFields> = {}): PlanFields => ({
+				name,
+				costCents: 123_400,
+				savedCents: 5_600,
+				targetDate: null,
+				planCents: 20_000,
+				period: "paycheck",
+				holder: "checking",
+				private: false,
+				note: "",
+				...over,
+			});
+			const make = async (who: Person, name: string, over: Partial<PlanFields> = {}): Promise<string> => {
+				const source = await world.open(who);
+				const made = await source.writePlan(requestId(), { kind: "create", plan: fields(name, over) });
+				expect(made.result).toBe("saved");
+				return made.result === "saved" ? made.planId : "";
+			};
+
+			it.runIf(world.shared === true)(
+				"a shared plan is made by one person and read in full by the other",
+				async () => {
+					const name = unique("Contract kiln ");
+					const id = await make("morticia", name);
+					const theirs = (await (await world.open("gomez")).plansSnapshot()).plans.find((p) => p.id === id);
+					expect(theirs).toMatchObject({
+						name,
+						costCents: 123_400,
+						openingCents: 5_600,
+						private: false,
+						ownerId: "morticia",
+					});
+					const mine = (await (await world.open("morticia")).plansSnapshot()).plans.find((p) => p.id === id);
+					expect(mine?.name).toBe(name);
+				},
+			);
+
+			it.runIf(world.shared === true)(
+				"either person can change, close and reopen a shared plan, and set money aside for it",
+				async () => {
+					const id = await make("morticia", unique("Contract loom "));
+					const admin = await world.open("gomez");
+					const edited = await admin.writePlan(requestId(), {
+						kind: "edit",
+						planId: id,
+						changes: { note: "from Gomez" },
+					});
+					expect(edited.result).toBe("saved");
+					const saved = await admin.writePlan(requestId(), {
+						kind: "deposit",
+						planId: id,
+						cents: 7_000,
+						day: parseIsoDate("2026-12-03"),
+						note: "",
+					});
+					expect(saved.result).toBe("saved");
+					const find = async () => (await admin.plansSnapshot()).plans.find((p) => p.id === id);
+					expect(await find()).toMatchObject({
+						note: "from Gomez",
+						deposits: [{ cents: 7_000, by: "gomez" }],
+					});
+					expect((await admin.writePlan(requestId(), { kind: "close", planId: id })).result).toBe("saved");
+					expect((await find())?.closedOn).not.toBeNull();
+					expect((await admin.writePlan(requestId(), { kind: "reopen", planId: id })).result).toBe("saved");
+					expect((await find())?.closedOn).toBeNull();
+				},
+			);
+
+			it.runIf(world.shared === true)(
+				"a private plan is the other person's amount and nothing else, and asking for it by id is the same as a plan that was never there",
+				async () => {
+					const name = unique("Contract secret ");
+					const id = await make("morticia", name, {
+						private: true,
+						note: "hush hush",
+						savedCents: 4_321,
+						costCents: 98_765,
+					});
+					const admin = await world.open("gomez");
+					const snapshot = await admin.plansSnapshot();
+					expect(snapshot.plans.find((p) => p.id === id)).toBeUndefined();
+					expect(snapshot.hidden).toContainEqual({ savedCents: 4_321 });
+					const text = JSON.stringify(snapshot);
+					for (const word of [name, "hush hush", id, "98765"]) expect(text, word).not.toContain(word);
+					const asked = await admin.writePlan(requestId(), {
+						kind: "edit",
+						planId: id,
+						changes: { name: "Mine now" },
+					});
+					const never = await admin.writePlan(requestId(), {
+						kind: "edit",
+						planId: "plan-never-was",
+						changes: { name: "Mine now" },
+					});
+					expect(asked).toEqual({ result: "gone", message: PLAN_GONE_WORDS });
+					expect(never).toEqual(asked);
+					const owner = (await (await world.open("morticia")).plansSnapshot()).plans.find((p) => p.id === id);
+					expect(owner).toMatchObject({ name, note: "hush hush", private: true });
+				},
+			);
+
+			it("a plan kept in savings can't be private, and a bad form is refused with words for its field", async () => {
+				const source = await world.open("morticia");
+				const savings = await source.writePlan(requestId(), {
+					kind: "create",
+					plan: fields("Savings plan", { holder: "savings", private: true }),
+				});
+				expect(savings).toMatchObject({ result: "refused", first: "private" });
+				const blank = await source.writePlan(requestId(), { kind: "create", plan: fields("   ") });
+				expect(blank).toMatchObject({ result: "refused", first: "name" });
+				expect(blank.result === "refused" && blank.errors.name).toBeTruthy();
+			});
+
+			it("the same press twice writes one plan; the same request id for something else is a 409", async () => {
+				const source = await world.open("morticia");
+				const name = unique("Contract twice ");
+				const id = requestId();
+				const first = await source.writePlan(id, { kind: "create", plan: fields(name) });
+				const again = await source.writePlan(id, { kind: "create", plan: fields(name) });
+				expect(again.result).toBe("saved");
+				expect(again.result === "saved" && again.planId).toBe(first.result === "saved" ? first.planId : "x");
+				const listed = (await source.plansSnapshot()).plans.filter((p) => p.name === name);
+				expect(listed).toHaveLength(1);
+				const other = await source.writePlan(id, { kind: "create", plan: fields("Something else") }).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(other).toBeInstanceOf(DataSourceError);
+				expect(other instanceof DataSourceError && other.status).toBe(409);
+			});
+
+			it("what the household can carry comes with the snapshot, in whole cents", async () => {
+				const { planning, today } = await (await world.open("morticia")).plansSnapshot();
+				expect(today).toBe("2026-12-03");
+				expect(Number.isInteger(planning.headroom.paycheckCents)).toBe(true);
+				expect(planning.headroom.paycheckCents).toBeGreaterThanOrEqual(0);
+				expect(planning.paydays.length).toBeGreaterThan(3);
+			});
+		});
+
 		describe("Insights (the dashboard's five widgets share this one read)", () => {
 			it("answers both people with a view the wire schema accepts, for the server's day and this month", async () => {
 				for (const who of ["gomez", "morticia"] as const) {
@@ -1982,6 +2127,8 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					saveAccountProfile: () => source.saveAccountProfile({ field: "avatar", avatar: "initials" }),
 					addAccountCard: () => source.addAccountCard("4321", requestId()),
 					removeAccountCard: () => source.removeAccountCard("card-x"),
+					plansSnapshot: () => source.plansSnapshot(),
+					writePlan: () => source.writePlan(requestId(), { kind: "close", planId: "plan-x" }),
 					ledgerSnapshot: () => source.ledgerSnapshot(),
 					searchLedger: () =>
 						source.searchLedger({ q: "", tag: "", envelope: "", direction: "any", offset: 0, limit: 10 }),

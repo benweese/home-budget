@@ -8,6 +8,7 @@ import { DashboardPage } from "../../src/pages/dashboard/DashboardPage.tsx";
 import { SpendPage } from "../../src/pages/spend/SpendPage.tsx";
 import { navigate } from "../../src/router.ts";
 import { mount } from "./render.tsx";
+import { openPanel } from "./sidebar-helpers.ts";
 
 afterEach(async () => {
 	history.replaceState(null, "", "/");
@@ -73,13 +74,14 @@ test("Help and Emergency stay out of the Switch page menu", async () => {
 	navigate("/help", { replace: true });
 	const root = mount(<App />);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Help" })).toBeVisible();
-	const nav = root.querySelector("nav[aria-label='Switch page']");
-	// One list (the Menu): only the pages that have a nav label (Account and Settings are under the avatar).
+	const nav = (await openPanel(root)).querySelector("nav[aria-label='Switch page']");
+	// One list (the Menu panel's groups): only the pages that have a nav label (Account and Settings are under the avatar).
 	expect([...(nav?.querySelectorAll("a") ?? [])].map((a) => a.textContent)).toEqual([
 		"Dashboard",
 		"Can I spend this?",
 		"The Lynx Ledger",
 		"Envelopes",
+		"Savings plans",
 		"Ask Bob",
 	]);
 });

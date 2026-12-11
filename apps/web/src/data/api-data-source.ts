@@ -41,6 +41,8 @@ import {
 	envelopesSnapshotSchema,
 	fundCorrectionResultSchema,
 	fundCorrectionUndoResultSchema,
+	planWriteResultSchema,
+	plansSnapshotSchema,
 	fundMoneyResultSchema,
 	weeklyAmountResultSchema,
 	dashboardLayoutResultSchema,
@@ -85,6 +87,7 @@ import {
 import type {
 	AccountChangeBody,
 	AccountResult,
+	PlanWriteResult,
 	AliasApplyPreviewBody,
 	AliasCleanupBody,
 	AliasCleanupResult,
@@ -140,6 +143,8 @@ import type {
 } from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
 import type {
+	PlanProposal,
+	PlansSnapshot,
 	BobAnswer,
 	FlagsView,
 	BulkFixAnswer,
@@ -1003,6 +1008,15 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					),
 					settingRemoveResultSchema,
 				),
+			),
+
+		// The Savings plans routes: one read, one write that takes core's proposal as it is.
+		plansSnapshot: (): Promise<PlansSnapshot> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/plans`), plansSnapshotSchema)),
+
+		writePlan: (requestId: string, proposal: PlanProposal): Promise<PlanWriteResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/plans`, { requestId, proposal }), planWriteResultSchema),
 			),
 
 		// The Envelopes routes, the same way (by path, the id URL-encoded by hand).

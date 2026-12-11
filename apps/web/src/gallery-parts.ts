@@ -42,6 +42,7 @@ export const GALLERY_PARTS = {
 	movements: { title: "Money movements", sections: ["g-movements"] },
 	bob: { title: "Ask Bob", sections: ["g-bob"] },
 	flags: { title: "Flags", sections: ["g-flags"] },
+	plans: { title: "Savings plans", sections: ["g-plans"] },
 } as const satisfies Record<string, { title: string; sections: readonly string[] }>;
 
 export type GalleryPartName = keyof typeof GALLERY_PARTS;

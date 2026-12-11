@@ -65,6 +65,8 @@ export interface Envelope {
 	readonly closedWeeks?: readonly IsoDate[];
 	/** A fund's corrections that have not been undone (MR-138). Only a fund reads them; absent when there are none. */
 	readonly corrections?: readonly FundCorrection[];
+	/** Holds a savings plan (MR-220): it starts with nothing set aside, so it never closes by itself for having nothing left. */
+	readonly plan?: true;
 }
 
 /** One run of an envelope's cadence: a week, or the custom date range. Both days inclusive. */
@@ -591,6 +593,7 @@ export function shouldAutoClose(envelope: Envelope, summary: EnvelopeSummary): b
 		envelope.cadence.kind === "custom" &&
 		envelope.kind !== "fund" &&
 		!envelope.builtIn &&
+		envelope.plan !== true &&
 		envelope.closedOn === undefined &&
 		summary.left !== undefined &&
 		summary.left <= 0
