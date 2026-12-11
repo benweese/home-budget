@@ -24,11 +24,10 @@ import {
 import { settings } from "@home-budget/mocks";
 import type { BobProposalResult } from "@home-budget/core/wire";
 import type { BobSuggestion, Role } from "./data-source.ts";
+import { DEMO_FREE_TEXT_WORDS } from "./mock-bob-words.ts";
 import { createMockProposals, type MockBobWrites } from "./mock-bob-proposals.ts";
 
-/** What Bob says to a question typed in the demo, which can only answer the suggested ones. */
-export const DEMO_FREE_TEXT_WORDS =
-	'Typing your own question needs the real app. This demo answers the suggested questions and a plain "Can I spend $12.50?", so pick one of those.';
+export { DEMO_FREE_TEXT_WORDS };
 
 /** Words that differ only in case and spacing are the same question. */
 const sameWords = (text: string): string => text.replace(/\s+/g, " ").trim().toLowerCase();
@@ -56,11 +55,11 @@ export function createMockBob(parts: MockBobParts): MockBob {
 	const role: Role = parts.asker.role;
 	const offered = (): readonly BobSuggestion[] =>
 		bobChipsFor(role).map((chip) => ({ id: chip.id, text: chip.label }));
-	/** Only what the role's chips read (a Member's chips need Partner's page alone). */
-	const snapshotsFor = async (): Promise<BobSnapshots> =>
-		role === "admin"
-			? { dashboard: parts.dashboard(), recurring: await parts.recurring() }
-			: { partner: parts.partner() };
+	/** Everything a chip reads, built for the signed-in person (both people have every chip: a Member's dashboard is hers). */
+	const snapshotsFor = async (): Promise<BobSnapshots> => ({
+		dashboard: parts.dashboard(),
+		recurring: await parts.recurring(),
+	});
 	const proposals = createMockProposals(parts.writes, parts.asker.id);
 	return {
 		bobProposalConfirm: (id) => parts.fail() ?? proposals.confirm(id),

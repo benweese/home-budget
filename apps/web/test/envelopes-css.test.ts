@@ -60,6 +60,10 @@ describe("the Envelopes page sheet", () => {
 		expect(body(".env-body")).toContain("max-width: 80rem");
 	});
 
+	it("keeps a reason in the table's status column readable at the largest text", () => {
+		expect(body(".hb-table td > .env-muted")).toContain("min-width: 8em");
+	});
+
 	it("has no shadow and no animation", () => {
 		expect(css).not.toMatch(/box-shadow|transition|animation/);
 	});

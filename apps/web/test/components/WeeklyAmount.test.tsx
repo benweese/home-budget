@@ -53,7 +53,8 @@ test("the admin has a Change amount button on each of the three weekly rows, nam
 test("a member has no Change amount button and reads who does", async () => {
 	const { root } = await open("member");
 	await expect.element(page.getByRole("heading", { level: 2, name: E.weeklyHeading })).toBeVisible();
-	expect(root.querySelectorAll("button").length).toBe(0);
+	// Her Add and Edit buttons for custom envelopes are on the page (MR-132); the weekly card has no button at all.
+	expect(root.querySelectorAll(".env-weekly-card button").length).toBe(0);
 	expect(root.querySelector(".env-weekly-card")?.textContent).toContain(WEEKLY_LOCKED);
 });
 

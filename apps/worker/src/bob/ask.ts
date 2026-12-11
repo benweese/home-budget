@@ -175,8 +175,9 @@ async function loaderFor(db: Db, clock: Clock, asker: BobAsker): Promise<BobSnap
 	return {
 		partner: () => partnerSnapshotOf(input),
 		dashboard: () => dashboardSnapshotOf(input),
-		// The bills list is for the Admin only (core checks the role too); a Member's loader has none.
-		...(asker.role === "admin" ? { recurring: () => recurringSnapshotOf(household, clock) } : {}),
+		// The bills list is for both people (the owner's rule). It holds only what a Member's own snapshot already carries
+		// (`ledger.recurring`: each item's name, amount and schedule), nothing private, and Bob reads only those three from it.
+		recurring: () => recurringSnapshotOf(household, clock),
 	};
 }
 

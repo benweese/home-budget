@@ -94,20 +94,42 @@ describe("the refusals the plan names, one by one", () => {
 		expect((await member("GET", "/api/reconcile?run=run-001")).status).toBe(403);
 	});
 
-	test("changing an envelope: the page's data is open to a Member, every write is refused", async () => {
+	test("changing an envelope is open to a Member (MR-132), and opens no other envelope route", async () => {
+		// The Envelopes page's data and its three writes are `any`: an empty body is a 400, never a 403.
 		expect((await call("/api/envelope-editor", { as: "morticia" })).status).toBe(200);
 		for (const path of [
 			"/api/envelope-editor",
 			"/api/envelope-editor/fester/close",
 			"/api/envelope-editor/fester/reopen",
+		]) {
+			const res = await call(path, { as: "morticia", method: "POST", body: {} });
+			expect(res.status, path).toBe(400);
+		}
+		// A fund's money (back from savings, a check back, a correction and its Undo) stays the Admin's (MR-135, MR-138): refused
+		// before the body is read.
+		for (const path of [
 			"/api/envelope-editor/fester/fund-money",
 			"/api/envelope-editor/fester/fund-correction",
 			"/api/envelope-editor/fester/fund-correction/fcor-none/undo",
 		]) {
 			const answer = await member("POST", path);
 			expect(answer.status, path).toBe(403);
-			expect(answer.message).toBe("Only an Admin can change the envelopes.");
+			expect(answer.message).toBe(
+				"Only an Admin can change a fund's money: money back from savings, giving money back, or correcting what it has left.",
+			);
 		}
+		// Everything else about envelopes is still the Admin's: the weekly amounts' read and write, and closing a weekly envelope for the week.
+		const others = API_ROUTES.filter(
+			(r) => r.path.startsWith("/api/envelope") && !r.path.startsWith("/api/envelope-editor"),
+		);
+		expect(others.map((r) => `${r.method} ${r.path} ${r.access}`).sort()).toEqual([
+			"GET /api/envelopes any",
+			"GET /api/envelopes/:id/weekly-amounts admin",
+			"POST /api/envelope-moves any",
+			"POST /api/envelopes/:id/close-week admin",
+			"POST /api/envelopes/:id/reopen-week admin",
+			"PUT /api/envelopes/:id/weekly-amounts admin",
+		]);
 	});
 
 	test("the recurring, alias, card and money-movement editors", async () => {
@@ -137,6 +159,8 @@ describe("the refusals the plan names, one by one", () => {
 	test("weekly envelope amounts", async () => {
 		expect((await member("GET", "/api/envelopes/groceries/weekly-amounts")).status).toBe(403);
 		expect((await member("PUT", "/api/envelopes/groceries/weekly-amounts")).status).toBe(403);
+		expect((await member("POST", "/api/envelopes/groceries/close-week")).status).toBe(403);
+		expect((await member("POST", "/api/envelopes/groceries/reopen-week")).status).toBe(403);
 	});
 });
 
@@ -195,6 +219,9 @@ describe("routes any signed-in person may call", () => {
 			"POST /api/bob/proposals/:id/confirm",
 			"POST /api/entries",
 			"POST /api/entries/:id/undo",
+			"POST /api/envelope-editor",
+			"POST /api/envelope-editor/:id/close",
+			"POST /api/envelope-editor/:id/reopen",
 			"POST /api/envelope-moves",
 			"POST /api/ledger/days/:date/order",
 			"POST /api/ledger/transactions",

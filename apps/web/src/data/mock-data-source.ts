@@ -1035,7 +1035,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			now: clock,
 			partner: read,
 			dashboard: readDashboard,
-			recurring: () => recurring.recurringSnapshot(),
+			recurring: () => recurring.billsForBob(),
 			fail: () => (broken ? unreachable() : undefined),
 			writes: {
 				plans: () => liveMock().plansSnapshot(),

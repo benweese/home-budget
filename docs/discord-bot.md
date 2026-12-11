@@ -3,7 +3,9 @@
 Budget Bob can answer in your private Discord server. Type a slash command and Bob answers in the channel. Today there are
 these commands (see [What you can ask](#what-you-can-ask) for an example of each reply):
 
-- `/bob question: …` asks Bob anything about the household budget, in plain words.
+- `/bob question: …` asks Bob anything about the household budget, in plain words. **Bob answers every question the app's Ask Bob page does,
+  for everyone** (balances, funds, the coming bills, why the tightest day is low, envelopes, payday and the spend check), always on
+  the Member's view below.
 - `/balance` says what checking has today, when the bank last updated, and the next payday.
 - `/spend amount: … [envelope: …] [tax: …] [place: …]` answers "can we spend this?" the way the Can I spend this? page does, with the sales tax of the household's default place (or the place you pick) added unless you pick "No sales tax on this".
 - `/envelopes` shows what is left in each open envelope this week.
@@ -24,6 +26,16 @@ Every number command answers at once (no "thinking…"), in the channel, from th
 **Member** (the partner's view): **a private envelope shows its amounts but never its name** (it is only "Private", the way the
 app shows the other person; the household's final rule, 2026-12-09), and nothing admin-only is shown. Discord has no logins, so the bot treats everyone as nobody in particular: **any
 private envelope can't be picked in Discord (the viewer is nobody)**, not even your own. The examples below are the made-up Addams household on a Thursday morning.
+
+**Who sees what.** Discord and the app say the same numbers: a question asked here is answered from the same Member's snapshots the app gives
+the partner, so the two never disagree (`apps/worker/test/bob/everyone.test.ts` checks `/balance`, `/envelopes` and `/funds` against Bob).
+
+| Thing                                                                                 | In the app (admin) | In the app (Member) | In Discord (`/bob`, `/balance`, `/envelopes`, `/funds`, `/spend`, the morning brief) |
+| ------------------------------------------------------------------------------------- | ------------------ | ------------------- | ------------------------------------------------------------------------------------ |
+| Balances, funds, bills, the tightest day and why, paydays, envelopes                  | yes                | yes                 | yes                                                                                  |
+| Another person's private envelope or Private transaction                              | amount only        | amount only         | amount only (it is "Private", never named, and has no dates)                         |
+| Your own private envelope, by name                                                    | yes                | yes                 | no (the viewer is nobody in particular)                                              |
+| Bank-pull state, reconcile, Settings (but the cushion), aliases, cards, trust account | admin pages only   | no                  | no (never in a reply, a brief or a Bob answer)                                       |
 
 **`/balance`**
 

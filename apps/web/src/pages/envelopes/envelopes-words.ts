@@ -4,12 +4,10 @@
  * that takes a name is a function of it.
  */
 
-import { WEEKLY_LOCKED } from "@home-budget/core";
-
 export const ENVELOPES_WORDS = {
 	title: "Envelopes",
 	intro:
-		"Envelopes for one purpose, like a trip or a gift fund. The admin makes, changes and closes them. The three weekly envelopes are fixed.",
+		"Envelopes for one purpose, like a trip or a gift fund. You and the admin can make, change and close them. The three weekly envelopes are fixed.",
 	loadErrorTitle: "Couldn't load the page",
 	unreadable: "Can't load the Envelopes page right now. Check the connection and try again.",
 	unreachable: "Couldn't reach the server, so nothing changed. Try again.",
@@ -19,9 +17,6 @@ export const ENVELOPES_WORDS = {
 	add: "Add an envelope",
 	emptyTitle: "No custom or fund envelopes yet",
 	emptyBody: "Add one for a trip, a party or a gift fund. Charges tagged with its word come out of it.",
-	emptyBodyMember: "The admin adds one for a trip, a party or a gift fund. It will show here.",
-	/** What a member reads where the admin has the Add button (MR-132). */
-	viewOnlyNote: "You can look at every envelope and see its charges. Only the admin changes them.",
 	openHeading: "Open",
 	closedHeading: "Closed",
 	weeklyHeading: "Weekly envelopes",
@@ -171,7 +166,6 @@ export const ENVELOPES_WORDS = {
 	closedBody: "What was left goes back to your cash flow.",
 	reopened: (name: string): string => `Reopened ${name}.`,
 	reopenedBody: "What it has left is held back again.",
-	openWeekly: WEEKLY_LOCKED,
 	forTheMaker: "Another person's private envelope",
 } as const;
 

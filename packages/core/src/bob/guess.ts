@@ -6,7 +6,7 @@
 
 import { parseAmountText } from "../format.ts";
 import { BOB_MAX_SPEND_CENTS } from "./prompts.ts";
-import { bobRoleMayUse } from "./specs.ts";
+import { bobRoleMayUse, type BobToolSpec } from "./specs.ts";
 import type { BobRole, BobToolCall } from "./types.ts";
 
 /** A dollar figure or a plain number in a question: "$12.50", "1,200", "40". */
@@ -113,9 +113,10 @@ export function guessToolCall(
 	question: string,
 	role: BobRole,
 	envelopeNames: readonly string[] = [],
+	catalog?: readonly BobToolSpec[],
 ): BobToolCall | undefined {
 	const call = pick(question, envelopeNames);
-	return call !== undefined && bobRoleMayUse(role, call.tool) ? call : undefined;
+	return call !== undefined && bobRoleMayUse(role, call.tool, catalog) ? call : undefined;
 }
 
 function pick(question: string, envelopeNames: readonly string[]): BobToolCall | undefined {

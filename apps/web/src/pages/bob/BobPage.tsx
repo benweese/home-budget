@@ -8,10 +8,10 @@ import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { BobSuggestion, DataSource } from "../../data/data-source.ts";
 import { answerLines } from "./bob-lines.ts";
+import { bobChatFor } from "./bob-chat.ts";
 import type { ProposalState } from "./bob-proposals.ts";
 import { ProposalCard } from "./ProposalCard.tsx";
 import {
-	createBobController,
 	type BobController,
 	type ChipsState,
 	type Failed,
@@ -57,7 +57,7 @@ const FRESH: ProposalState = {
 };
 
 /** One speaker's words. "You asked" and "Bob" are written, never only a colour or a side. */
-function Message({
+export function Message({
 	who,
 	kind,
 	children,
@@ -76,7 +76,7 @@ function Message({
 }
 
 /** An answer's plain text, a paragraph for each of its lines. Text only: never read as markup. */
-function Words({ text }: { text: string }) {
+export function Words({ text }: { text: string }) {
 	return (
 		<div class="bob-words">
 			{answerLines(text).map((line, index) => (
@@ -333,7 +333,11 @@ export function BobBody({ ctrl }: { ctrl: BobController }) {
  * saved). Both the admin and the member use it; what Bob can tell each is decided on the server.
  */
 export function BobPage({ source }: { source: DataSource }) {
-	const [ctrl] = useState(() => createBobController(source));
+	const [ctrl] = useState(() => {
+		const chat = bobChatFor(source);
+		chat.resetFocus();
+		return chat;
+	});
 	useEffect(() => {
 		void ctrl.start();
 	}, [ctrl]);

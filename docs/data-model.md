@@ -142,26 +142,27 @@ The app has two roles, set on the person's row in `people`. A person with no rol
 
 ### What each role may do
 
-| Area                                                                           | Admin | Member |
-| ------------------------------------------------------------------------------ | ----- | ------ |
-| Read the entries, envelopes, forecast, mortgage pot, people and a role summary | Yes   | Yes    |
-| Open Partner's page and the dashboard (each is built for the person asking)    | Yes   | Yes    |
-| Add it, Add a charge, Move money                                               | Yes   | Yes    |
-| Save a note on a payment that needs one (the Member's job)                     | No    | Yes    |
-| Undo an entry they added                                                       | Yes   | Yes    |
-| Undo an entry somebody else added                                              | Yes   | No     |
-| Read Settings and the recurring items, aliases, cards, tags, money movements   | Yes   | No     |
-| Read the tags to pick from (the ones not archived)                             | Yes   | Yes    |
-| Read the SimpleFIN status and weekly envelope amounts                          | Yes   | No     |
-| Paste a SimpleFIN setup token, or disconnect SimpleFIN                         | Yes   | No     |
-| Add, change, close or reopen an envelope, or put money into a fund             | Yes   | No     |
-| Use a shared savings plan (read, add, change, close, set money aside)          | Yes   | Yes    |
-| Read or change a private plan (its owner only; the other sees the amount)      | Own   | Own    |
-| Save or remove an alias (a removal archives it)                                | Yes   | No     |
-| Add, change, end or remove a recurring item (a removal archives it)            | Yes   | No     |
-| Open the Reconcile page and press its buttons                                  | Yes   | No     |
-| See the trust account's balance                                                | Yes   | No     |
-| See the reconcile mode, last good pull and errors                              | Yes   | No     |
+| Area                                                                                                | Admin | Member |
+| --------------------------------------------------------------------------------------------------- | ----- | ------ |
+| Read the entries, envelopes, forecast, mortgage pot, people and a role summary                      | Yes   | Yes    |
+| Open Partner's page and the dashboard (each is built for the person asking)                         | Yes   | Yes    |
+| Add it, Add a charge, Move money                                                                    | Yes   | Yes    |
+| Save a note on a payment that needs one (the Member's job)                                          | No    | Yes    |
+| Undo an entry they added                                                                            | Yes   | Yes    |
+| Undo an entry somebody else added                                                                   | Yes   | No     |
+| Read Settings and the recurring items, aliases, cards, tags, money movements                        | Yes   | No     |
+| Read the tags to pick from (the ones not archived)                                                  | Yes   | Yes    |
+| Read the SimpleFIN status and weekly envelope amounts                                               | Yes   | No     |
+| Paste a SimpleFIN setup token, or disconnect SimpleFIN                                              | Yes   | No     |
+| Add, change, close or reopen a custom or fund envelope, or put money into a fund                    | Yes   | Yes    |
+| Close a weekly envelope for the week, or change its amount                                          | Yes   | No     |
+| Use a shared savings plan (read, add, change, close, set money aside)                               | Yes   | Yes    |
+| Read or change a private plan (its maker only; nobody else, the Admin included, sees even its name) | Own   | Own    |
+| Save or remove an alias (a removal archives it)                                                     | Yes   | No     |
+| Add, change, end or remove a recurring item (a removal archives it)                                 | Yes   | No     |
+| Open the Reconcile page and press its buttons                                                       | Yes   | No     |
+| See the trust account's balance                                                                     | Yes   | No     |
+| See the reconcile mode, last good pull and errors                                                   | Yes   | No     |
 
 A Member is refused with a 403 in plain words ("Only an Admin can ..."), before the request's inputs are even read, so a
 refusal teaches them nothing about the route.
@@ -176,9 +177,9 @@ The Worker removes these before an answer leaves it, so the page never has them 
 - **Settings warnings.** Problems with a setting (a phone number that isn't one, a clashing tag spelling) go to the Admin only.
 - **Other people's private envelopes.** Only the person who made a private envelope sees its name, tag and id. Everyone
   else sees the name "Private", an opaque id, and `#private` where a note had its tag. The numbers stay,
-  so the totals still add up. Archiving never un-hides one. **One exception: the Envelopes page shows the Admin every
-  envelope in full, a Member's private one included, because the Admin changes every envelope (MR-132);** the Admin's
-  other views of it (its charges, the Ledger, the dashboard, notes) still read "Private".
+  so the totals still add up. Archiving never un-hides one. **There is no exception for the Admin:** the Envelopes page, its
+  charges, the Ledger, the dashboard, notes and Discord all read a Member's private envelope as "Private" to the Admin too (the
+  Envelopes page gives it as an opaque row with no button, and the Worker answers an Admin's write on it with `gone`; MR-132).
 - **How someone else's entry has changed, in Recently added and Undo.** The facts behind those two (edited since it was
   added, confirmed by reconcile) go to the Admin and the person who added it. For anyone else the entry reads as untouched
   and Undo says it isn't theirs. This is only those two. The entries list (`/api/entries`) still returns every entry's
@@ -188,7 +189,7 @@ The Worker removes these before an answer leaves it, so the page never has them 
 
 `apps/worker/src/api/access.ts` lists every route as **public**, **any signed-in person** or **Admin**. A test fails when a
 route is missing from the list, when a listed route doesn't exist, or when a Member can reach an Admin row. Settings,
-recurring items, aliases, cards, the tag list, money movements, SimpleFIN, unlocking and weekly amounts are Admin only. The writes for
+recurring items, aliases, cards, the tag list, money movements, SimpleFIN, unlocking and weekly amounts are Admin only. (Changing an envelope is not on that list: both people change custom and fund envelopes, MR-132.) The writes for
 those are stubs for now (except unlocking and locking again one entry (`POST /api/entries/:id/unlock` and `.../relock`), changing a weekly envelope's amount (`PUT /api/envelopes/:id/weekly-amounts`, MR-183), the Reconcile buttons, the SimpleFIN token and disconnect routes, saving or removing an alias, saving a setting and adding, changing, ending or removing a recurring item, which are real): a
 Member gets 403, an Admin gets 501 "not implemented", and nothing is written.
 

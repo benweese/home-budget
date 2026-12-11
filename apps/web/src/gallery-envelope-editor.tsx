@@ -124,7 +124,7 @@ const SECRET = facts({
 	spentCents: 12_900,
 	leftCents: 27_100,
 });
-/** A private envelope the Member (Sam) made earlier: the Admin sees it in full and changes it; only Sam changes whether it is private. */
+/** A private envelope the Member (Sam) made: the Admin sees it as an opaque row, like Sam sees the Admin's. */
 const HERS = facts({
 	id: "hers",
 	name: "Birthday surprise",
@@ -186,14 +186,13 @@ const PAST = facts({
 	end: d("2026-10-31"),
 });
 
-/** What `viewer` may read of `list`: Sam (a member) doesn't see Alex's (the admin's) private envelope; the admin sees every one. */
+/** What `viewer` may read of `list`: nobody but the maker reads a private envelope by name (Sam doesn't see Alex's, Alex doesn't see Sam's). */
 export function snapshotOf(list: readonly EnvelopeFacts[], viewer = "alex"): EnvelopesSnapshot {
 	const hidden = list.filter((f) => f.private && f.createdBy !== viewer).map((f) => f.id);
 	return envelopesSnapshotOf(
 		{
 			today: TODAY,
 			viewerId: viewer,
-			viewerRole: viewer === "alex" ? "admin" : "member",
 			people: PEOPLE,
 			facts: list,
 			taken: [
@@ -211,7 +210,10 @@ export function snapshotOf(list: readonly EnvelopeFacts[], viewer = "alex"): Env
 const MAIN = snapshotOf([...WEEKLY, REUNION, GIFT, SECRET, OLD]);
 const THEIRS = snapshotOf([...WEEKLY, REUNION, GIFT, SECRET, OLD], "sam");
 const WITH_HERS = snapshotOf([...WEEKLY, REUNION, HERS]);
+/** Sam's own view of the list with her private envelope on it (by name) and the Admin's hidden. */
+const HER_VIEW = snapshotOf([...WEEKLY, REUNION, GIFT, SECRET, HERS], "sam");
 const EMPTY = snapshotOf(WEEKLY);
+const EMPTY_HERS = snapshotOf(WEEKLY, "sam");
 const MIXED = snapshotOf([...WEEKLY, REUNION, OVERSPENT, OVER, LATER, PAST, OLD, SPENT_OLD]);
 const WEEK_CLOSED = snapshotOf([...WEEKLY, SHOPPING_CLOSED, REUNION]);
 const WEEK_OPEN = snapshotOf([...WEEKLY, SHOPPING_OPEN, REUNION]);
@@ -256,7 +258,7 @@ export const FOCUS = { id: "status", seq: 0 } as const;
 
 /**
  * The page in one state: `snapshot` is the list, `ui` what is typed and said, `layout` the compact list (a phone) or the table with
- * the form beside it (from 56rem), `viewer` who looks (the admin changes, a member views).
+ * the form beside it (from 56rem), `viewer` who looks (both change custom and fund envelopes; the words differ a little).
  */
 export function view(
 	snapshot: EnvelopesSnapshot,
@@ -286,15 +288,17 @@ function adding(
 	values: Partial<EnvelopeFormInput>,
 	ui: Partial<EnvelopesUi> = {},
 	layout: "list" | "table" = "list",
+	viewer: EnvelopeViewer = "admin",
 ): ComponentChildren {
 	return view(
-		MAIN,
+		viewer === "admin" ? MAIN : THEIRS,
 		{
 			editing: { kind: "new" },
 			form: { ...blankEnvelopeForm(TODAY), ...values },
 			...ui,
 		},
 		layout,
+		viewer,
 	);
 }
 
@@ -305,6 +309,7 @@ function editing(
 	values: Partial<EnvelopeFormInput> = {},
 	ui: Partial<EnvelopesUi> = {},
 	layout: "list" | "table" = "list",
+	viewer: EnvelopeViewer = "admin",
 ): ComponentChildren {
 	const current = snapshot.envelopes.find((e) => e.id === id);
 	if (current === undefined) throw new RangeError(`no envelope ${id}`);
@@ -320,6 +325,7 @@ function editing(
 			...ui,
 		},
 		layout,
+		viewer,
 	);
 }
 
@@ -359,8 +365,47 @@ const envelopeEditorStatesRaw = (): readonly (readonly [string, ComponentChildre
 	["The list as compact rows", view(MAIN)],
 	["The list as a table (from 56rem)", view(MAIN, {}, "table")],
 	[
-		"The list, a Member's view: no buttons, a private envelope of the Admin's hidden",
+		"The list, a Member's view: Edit and Close on the custom ones, the weekly ones locked with their reason, the Admin's private one hidden",
 		view(THEIRS, {}, "list", "member"),
+	],
+	["The list as a table, a Member's view (from 56rem)", view(THEIRS, {}, "table", "member")],
+	["The list, a Member's view, her own private envelope by name", view(HER_VIEW, {}, "list", "member")],
+	[
+		"No custom or fund envelopes yet, a Member's view (she can add one)",
+		view(EMPTY_HERS, {}, "list", "member"),
+	],
+	["The add form, a Member's", adding(GOOD, {}, "list", "member")],
+	[
+		"The edit form, a Member changing one the Admin made (the Private box is the Admin's)",
+		editing(THEIRS, "reunion", {}, {}, "list", "member"),
+	],
+	[
+		"The edit form, a Member changing her own private envelope",
+		editing(HER_VIEW, "hers", {}, {}, "list", "member"),
+	],
+	[
+		"A Member's press on a weekly envelope, answered in words",
+		view(
+			THEIRS,
+			{ notice: { kind: "gone", title: W.blockedTitle, lines: [WEEKLY_LOCKED] } },
+			"list",
+			"member",
+		),
+	],
+	[
+		"A Member's press on the Admin's private envelope, answered in words",
+		view(
+			THEIRS,
+			{
+				notice: {
+					kind: "gone",
+					title: W.goneTitle,
+					lines: ["That envelope is already gone. The list has been read again."],
+				},
+			},
+			"list",
+			"member",
+		),
 	],
 	["Every kind of status", view(MIXED)],
 	["A weekly envelope: Close this week on each row", view(WEEK_OPEN)],
@@ -432,8 +477,8 @@ const envelopeEditorStatesRaw = (): readonly (readonly [string, ComponentChildre
 	["The edit form, a total under what is spent", editing(MAIN, "reunion", { amountText: "100" })],
 	["The edit form, a closed envelope", editing(MAIN, "old")],
 	[
-		"The edit form, a private envelope a Member made (the Admin changes it; the private box is hers)",
-		editing(WITH_HERS, "hers"),
+		"The list, the Admin's view: a private envelope a Member made is an opaque row, no name and no button",
+		view(WITH_HERS),
 	],
 	["The edit form, a fund", editing(FUNDS, "potluck")],
 	["The edit form beside the table (from 56rem)", editing(MAIN, "reunion", {}, {}, "table")],
