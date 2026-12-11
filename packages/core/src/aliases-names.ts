@@ -13,6 +13,7 @@ import {
 	aliasNameClash,
 	aliasNameKey,
 	aliasRowsInUse,
+	aliasRowWrite,
 	type AliasFormInput,
 	type AliasRecord,
 	type AliasSaveRequest,
@@ -197,9 +198,9 @@ export function aliasRenameOffer(
 			spelling: from,
 			label: `Also add the bank's name as another match for ${target.merchant}`,
 			hint: `Adds "${from}" to its Match. Nothing else about it changes.`,
-			// The row as it is with only its Match changed: every field it has is written back (a copy, not a list of the fields
-			// this code knows), so one added to the table later round-trips instead of being reset by this save.
-			request: { ...target, match: checked.request.match, cardPayment: target.cardPayment === true },
+			// The row as it is with only its Match changed: every field it has is written back, so one added to the table later
+			// round-trips instead of being reset by this save (the tidy-up's spellings write the same way).
+			request: aliasRowWrite(target, { match: checked.request.match }),
 		};
 	}
 

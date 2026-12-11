@@ -334,3 +334,26 @@ exists in Bob's code (a source test checks).
 Call `askBob(env, { asker: { id: "discord-household", name: "Household", role: "member" }, question, channel: "discord" }, new Date())`.
 It has no row in `people`, so it is the guest: a Member with no private envelopes, and everything private is masked. It shares the
 guest's 30 questions a day with every other id that has no person row.
+
+### A second use of the model: tidying aliases
+
+The Aliases page's **Tidy up with Bob** (`docs/aliases-page.md`, MR-212 to MR-214) asks the same model, through the same `ai.ts`, to
+propose which aliases and bank names are one place. It is not a question and Bob's tools are not involved: the model gets a fixed
+prompt and a batch of names (never anything tied to a private envelope, never an amount, person, id or envelope name) and returns
+JSON that core reads strictly. Nothing the model returns is applied without the admin.
+
+- **One cap.** It takes a place from the same `takePlace` as a question, so a batch counts against the **same daily neuron cap** (8,000) and
+  against the admin's 30 model uses a household day. When either is spent the button rests, with the same limits and the same moment
+  Bob is back, in words that fit it (`CLEANUP_RESTING`: "I'm resting for now: the model shares a daily allowance ...", not "typed
+  questions"; `takePlace` takes the words as a parameter, Bob's own stay the default). Nothing but this one button is affected.
+- **Cost.** One call per batch (no second call). The batch holds at most 120 names and 7,000 characters, the reply is limited to 2,000
+  tokens (`CLEANUP_MAX_OUTPUT_TOKENS`, passed to `workersAiModel`), and the call times out after 45 seconds. The worst case reserved
+  before the call is 4,000 tokens in and 2,000 out = **746 neurons** (`CLEANUP_RESERVE_NEURONS`); the real cost (`usage.neurons`, else
+  priced from tokens, else the reserve) is booked as an `adjust` line, exactly as for a question. A failed call books the worst case.
+  A batch with fewer than two items makes no call and costs nothing.
+- **Stored.** The two `bob_asks` lines (channel `app`) and one audit line (`ai-proposal` on `aliases`, counts and neurons only). Never a
+  name, a prompt or an answer.
+- **Route.** `POST /api/aliases/cleanup-proposal` (admin only), `apps/worker/src/bob/cleanup.ts`. A Member gets 403 and the model is not
+  reached. With no `AI` binding it answers `unavailable` at no cost.
+- **Checking it.** `npm run bob:smoke` re-checks the reply shape this relies on. There is no tidy-specific smoke; the first real batch
+  should be run by the admin on a small table.

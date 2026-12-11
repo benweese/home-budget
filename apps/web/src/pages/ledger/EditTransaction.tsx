@@ -1,4 +1,4 @@
-import type { AddField, EntryStatus, LedgerEditForm, RenameOffer } from "@home-budget/core";
+import type { AddField, EntryStatus, LedgerEditForm, PickerTag, RenameOffer } from "@home-budget/core";
 import { useId, useLayoutEffect, useRef } from "preact/hooks";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
@@ -7,6 +7,7 @@ import { DateField } from "../../components/DateField.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
+import { TagPicker } from "../../components/TagPicker.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { EditNotice, FieldErrors } from "./ledger-controller.ts";
 
@@ -18,6 +19,8 @@ export interface EditTransactionUi {
 	readonly envelopeId: string;
 	readonly status: EntryStatus;
 	readonly isPrivate: boolean;
+	/** The defined tags the picker offers (not archived); none (or none given): no picker. */
+	readonly tags?: readonly PickerTag[] | undefined;
 	readonly errors: FieldErrors;
 	/** "Nothing was saved. Fix the 2 marked fields and try again." or "". */
 	readonly summary: string;
@@ -322,6 +325,13 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 						{ui.rename !== undefined && (
 							<RenameLine offer={ui.rename.offer} checked={ui.rename.checked} onChange={actions.setRename} />
 						)}
+						{/* One full-width row under the note: the grid above is the page's own and stays as it is. */}
+						<TagPicker
+							tags={ui.tags ?? []}
+							note={ui.note}
+							maxLength={form.note.maxLength}
+							onNote={actions.setNote}
+						/>
 						<div class="ledger-add-grid">
 							<SelectField
 								label="Which envelope?"
@@ -347,17 +357,25 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 					</>
 				)}
 				{!open && form.note.editable && (
-					<TextField
-						label="What is it?"
-						hint={form.note.hint}
-						value={ui.note}
-						onInput={actions.setNote}
-						autoComplete="off"
-						maxLength={form.note.maxLength}
-						error={ui.errors.note}
-						inputRef={noteBox}
-						suggestions={ui.suggestions}
-					/>
+					<>
+						<TextField
+							label="What is it?"
+							hint={form.note.hint}
+							value={ui.note}
+							onInput={actions.setNote}
+							autoComplete="off"
+							maxLength={form.note.maxLength}
+							error={ui.errors.note}
+							inputRef={noteBox}
+							suggestions={ui.suggestions}
+						/>
+						<TagPicker
+							tags={ui.tags ?? []}
+							note={ui.note}
+							maxLength={form.note.maxLength}
+							onNote={actions.setNote}
+						/>
+					</>
 				)}
 				{!open && form.note.editable && ui.rename !== undefined && (
 					<RenameLine offer={ui.rename.offer} checked={ui.rename.checked} onChange={actions.setRename} />

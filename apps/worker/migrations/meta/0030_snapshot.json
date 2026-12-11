@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0c1ec464-3911-4789-9a1d-5d3e7ec79111",
+  "id": "8598abc9-8b55-4d21-959c-76e22d2dbe90",
   "prevId": "ef5fbae3-5084-426e-8de7-36f6e2b0c92f",
   "tables": {
     "accounts": {
@@ -981,6 +981,99 @@
         }
       }
     },
+    "envelope_closures": {
+      "name": "envelope_closures",
+      "columns": {
+        "envelope_id": {
+          "name": "envelope_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "week_start": {
+          "name": "week_start",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "closed_by": {
+          "name": "closed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reopened_at": {
+          "name": "reopened_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "envelope_closures_envelope_id_envelopes_id_fk": {
+          "name": "envelope_closures_envelope_id_envelopes_id_fk",
+          "tableFrom": "envelope_closures",
+          "tableTo": "envelopes",
+          "columnsFrom": [
+            "envelope_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "envelope_closures_closed_by_people_id_fk": {
+          "name": "envelope_closures_closed_by_people_id_fk",
+          "tableFrom": "envelope_closures",
+          "tableTo": "people",
+          "columnsFrom": [
+            "closed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "envelope_closures_envelope_id_week_start_pk": {
+          "columns": [
+            "envelope_id",
+            "week_start"
+          ],
+          "name": "envelope_closures_envelope_id_week_start_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "envelope_closures_week_start": {
+          "name": "envelope_closures_week_start",
+          "value": "(\"envelope_closures\".\"week_start\" IS NULL OR (\"envelope_closures\".\"week_start\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"envelope_closures\".\"week_start\") IS \"envelope_closures\".\"week_start\"))"
+        },
+        "envelope_closures_closed_at": {
+          "name": "envelope_closures_closed_at",
+          "value": "(\"envelope_closures\".\"closed_at\" IS NULL OR (substr(\"envelope_closures\".\"closed_at\", 11, 1) = 'T'\n\t\tAND substr(\"envelope_closures\".\"closed_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"envelope_closures\".\"closed_at\", 1, 10)) IS substr(\"envelope_closures\".\"closed_at\", 1, 10)\n\t\tAND substr(\"envelope_closures\".\"closed_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"envelope_closures\".\"closed_at\", 12, 8)) IS substr(\"envelope_closures\".\"closed_at\", 12, 8)\n\t\tAND ((length(\"envelope_closures\".\"closed_at\") = 20 AND substr(\"envelope_closures\".\"closed_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"envelope_closures\".\"closed_at\") BETWEEN 22 AND 30 AND substr(\"envelope_closures\".\"closed_at\", 20, 1) = '.' AND substr(\"envelope_closures\".\"closed_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"envelope_closures\".\"closed_at\", 21, length(\"envelope_closures\".\"closed_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "envelope_closures_reopened_at": {
+          "name": "envelope_closures_reopened_at",
+          "value": "(\"envelope_closures\".\"reopened_at\" IS NULL OR (substr(\"envelope_closures\".\"reopened_at\", 11, 1) = 'T'\n\t\tAND substr(\"envelope_closures\".\"reopened_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"envelope_closures\".\"reopened_at\", 1, 10)) IS substr(\"envelope_closures\".\"reopened_at\", 1, 10)\n\t\tAND substr(\"envelope_closures\".\"reopened_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"envelope_closures\".\"reopened_at\", 12, 8)) IS substr(\"envelope_closures\".\"reopened_at\", 12, 8)\n\t\tAND ((length(\"envelope_closures\".\"reopened_at\") = 20 AND substr(\"envelope_closures\".\"reopened_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"envelope_closures\".\"reopened_at\") BETWEEN 22 AND 30 AND substr(\"envelope_closures\".\"reopened_at\", 20, 1) = '.' AND substr(\"envelope_closures\".\"reopened_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"envelope_closures\".\"reopened_at\", 21, length(\"envelope_closures\".\"reopened_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
     "envelope_moves": {
       "name": "envelope_moves",
       "columns": {
@@ -1287,55 +1380,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "goal_target_cents": {
-          "name": "goal_target_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "goal_target_date": {
-          "name": "goal_target_date",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "goal_plan_cents": {
-          "name": "goal_plan_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "goal_period": {
-          "name": "goal_period",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "goal_opening_cents": {
-          "name": "goal_opening_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "goal_note": {
-          "name": "goal_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "goal_private": {
-          "name": "goal_private",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -1368,22 +1412,6 @@
         "envelopes_kind": {
           "name": "envelopes_kind",
           "value": "\"envelopes\".\"kind\" IN ('budget', 'fund')"
-        },
-        "envelopes_goal": {
-          "name": "envelopes_goal",
-          "value": "\"envelopes\".\"goal_target_cents\" IS NULL OR (typeof(\"envelopes\".\"goal_target_cents\") = 'integer' AND \"envelopes\".\"goal_target_cents\" BETWEEN 1 AND 9007199254740991\n\t\t\t\tAND \"envelopes\".\"goal_plan_cents\" IS NOT NULL AND \"envelopes\".\"goal_period\" IS NOT NULL AND \"envelopes\".\"goal_opening_cents\" IS NOT NULL\n\t\t\t\tAND \"envelopes\".\"cadence\" = 'custom' AND \"envelopes\".\"built_in\" = 0 AND \"envelopes\".\"goal_private\" IS NOT NULL)"
-        },
-        "envelopes_goal_parts": {
-          "name": "envelopes_goal_parts",
-          "value": "\"envelopes\".\"goal_target_cents\" IS NOT NULL OR (\"envelopes\".\"goal_target_date\" IS NULL AND \"envelopes\".\"goal_plan_cents\" IS NULL AND \"envelopes\".\"goal_period\" IS NULL\n\t\t\t\tAND \"envelopes\".\"goal_opening_cents\" IS NULL AND \"envelopes\".\"goal_note\" IS NULL AND \"envelopes\".\"goal_private\" IS NULL)"
-        },
-        "envelopes_goal_values": {
-          "name": "envelopes_goal_values",
-          "value": "(\"envelopes\".\"goal_target_date\" IS NULL OR (\"envelopes\".\"goal_target_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"envelopes\".\"goal_target_date\") IS \"envelopes\".\"goal_target_date\")) AND (\"envelopes\".\"goal_plan_cents\" IS NULL OR ((\"envelopes\".\"goal_plan_cents\" IS NULL OR (typeof(\"envelopes\".\"goal_plan_cents\") = 'integer' AND \"envelopes\".\"goal_plan_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"envelopes\".\"goal_plan_cents\" > 0))\n\t\t\t\tAND (\"envelopes\".\"goal_opening_cents\" IS NULL OR ((\"envelopes\".\"goal_opening_cents\" IS NULL OR (typeof(\"envelopes\".\"goal_opening_cents\") = 'integer' AND \"envelopes\".\"goal_opening_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"envelopes\".\"goal_opening_cents\" >= 0))\n\t\t\t\tAND (\"envelopes\".\"goal_period\" IS NULL OR \"envelopes\".\"goal_period\" IN ('paycheck', 'week')) AND (\"envelopes\".\"goal_private\" IS NULL OR \"envelopes\".\"goal_private\" IN (0, 1))"
-        },
-        "envelopes_goal_private": {
-          "name": "envelopes_goal_private",
-          "value": "\"envelopes\".\"goal_private\" IS NULL OR \"envelopes\".\"goal_private\" = 0 OR (\"envelopes\".\"kind\" = 'budget' AND \"envelopes\".\"private\" = 1)"
         },
         "envelopes_cadence": {
           "name": "envelopes_cadence",
@@ -1939,125 +1967,6 @@
         "people_archived_at": {
           "name": "people_archived_at",
           "value": "(\"people\".\"archived_at\" IS NULL OR (substr(\"people\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"people\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"people\".\"archived_at\", 1, 10)) IS substr(\"people\".\"archived_at\", 1, 10)\n\t\tAND substr(\"people\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"people\".\"archived_at\", 12, 8)) IS substr(\"people\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"people\".\"archived_at\") = 20 AND substr(\"people\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"people\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"people\".\"archived_at\", 20, 1) = '.' AND substr(\"people\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"people\".\"archived_at\", 21, length(\"people\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
-        }
-      }
-    },
-    "plan_deposits": {
-      "name": "plan_deposits",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "envelope_id": {
-          "name": "envelope_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "day": {
-          "name": "day",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "cents": {
-          "name": "cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "''"
-        },
-        "by_person_id": {
-          "name": "by_person_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "archived_at": {
-          "name": "archived_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "plan_deposits_envelope": {
-          "name": "plan_deposits_envelope",
-          "columns": [
-            "envelope_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "plan_deposits_envelope_id_envelopes_id_fk": {
-          "name": "plan_deposits_envelope_id_envelopes_id_fk",
-          "tableFrom": "plan_deposits",
-          "tableTo": "envelopes",
-          "columnsFrom": [
-            "envelope_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "plan_deposits_by_person_id_people_id_fk": {
-          "name": "plan_deposits_by_person_id_people_id_fk",
-          "tableFrom": "plan_deposits",
-          "tableTo": "people",
-          "columnsFrom": [
-            "by_person_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "plan_deposits_cents": {
-          "name": "plan_deposits_cents",
-          "value": "(\"plan_deposits\".\"cents\" IS NULL OR (typeof(\"plan_deposits\".\"cents\") = 'integer' AND \"plan_deposits\".\"cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"plan_deposits\".\"cents\" > 0"
-        },
-        "plan_deposits_day": {
-          "name": "plan_deposits_day",
-          "value": "(\"plan_deposits\".\"day\" IS NULL OR (\"plan_deposits\".\"day\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"plan_deposits\".\"day\") IS \"plan_deposits\".\"day\")) AND \"plan_deposits\".\"day\" IS NOT NULL"
-        },
-        "plan_deposits_created_at": {
-          "name": "plan_deposits_created_at",
-          "value": "(\"plan_deposits\".\"created_at\" IS NULL OR (substr(\"plan_deposits\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"plan_deposits\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"plan_deposits\".\"created_at\", 1, 10)) IS substr(\"plan_deposits\".\"created_at\", 1, 10)\n\t\tAND substr(\"plan_deposits\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"plan_deposits\".\"created_at\", 12, 8)) IS substr(\"plan_deposits\".\"created_at\", 12, 8)\n\t\tAND ((length(\"plan_deposits\".\"created_at\") = 20 AND substr(\"plan_deposits\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"plan_deposits\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"plan_deposits\".\"created_at\", 20, 1) = '.' AND substr(\"plan_deposits\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"plan_deposits\".\"created_at\", 21, length(\"plan_deposits\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
-        },
-        "plan_deposits_archived_at": {
-          "name": "plan_deposits_archived_at",
-          "value": "(\"plan_deposits\".\"archived_at\" IS NULL OR (substr(\"plan_deposits\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"plan_deposits\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"plan_deposits\".\"archived_at\", 1, 10)) IS substr(\"plan_deposits\".\"archived_at\", 1, 10)\n\t\tAND substr(\"plan_deposits\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"plan_deposits\".\"archived_at\", 12, 8)) IS substr(\"plan_deposits\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"plan_deposits\".\"archived_at\") = 20 AND substr(\"plan_deposits\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"plan_deposits\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"plan_deposits\".\"archived_at\", 20, 1) = '.' AND substr(\"plan_deposits\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"plan_deposits\".\"archived_at\", 21, length(\"plan_deposits\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
         }
       }
     },

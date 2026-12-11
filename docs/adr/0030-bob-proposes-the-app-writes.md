@@ -14,7 +14,7 @@ a second set of money rules and without a model ever supplying a number that is 
 
 - **Bob only proposes.** A typed request is turned into a proposal: core's own words for exactly what would be saved. Nothing is
   written until the person who asked presses Confirm. Cancel, or doing nothing, saves nothing, and a suggestion lasts 15 minutes.
-- **Proposals are held by the server, in `bob_proposals` (migration 0027).** A row keeps who it is for, the channel, the payload core
+- **Proposals are held by the server, in `bob_proposals` (migration 0034).** A row keeps who it is for, the channel, the payload core
   made, the words shown and a status (`open`, `done`, `cancelled`, `expired`). The id is `bp_` and 128 random bits. A button sends
   only that id, so no number or word can change between "what was shown" and "what is saved". A row is never deleted or
   replaced (the database refuses both); a decided row keeps its result so a repeat press gets the same answer.

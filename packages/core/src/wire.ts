@@ -30,6 +30,7 @@ import type { AddChargeResult } from "./dashboard.ts";
 import type { Envelope, EnvelopeMove, EnvelopePart, FundCorrection } from "./envelopes.ts";
 import type { EntryStatus } from "./entries.ts";
 import type { ForecastEntry, ForecastRecurring, DatedAmount } from "./forecast.ts";
+import { RECURRING_ITEM_KINDS } from "./recurring-page.ts";
 import { AVATAR_KEYS } from "./avatars.ts";
 import type { FreshnessFacts, FreshnessInput, MemberFreshnessFacts } from "./freshness.ts";
 import { MAX_SETTING_TEXT } from "./settings-page.ts";
@@ -153,6 +154,7 @@ const recurring: z.ZodType<ForecastRecurring> = z.object({
 	amountCents: centsSchema,
 	schedule,
 	paycheck: opt(z.enum(["paycheck", "mortgage paycheck"])),
+	kind: opt(z.enum(RECURRING_ITEM_KINDS)),
 	setAside: opt(z.boolean()),
 	ownerId: opt(id),
 });
@@ -186,6 +188,7 @@ const envelope: z.ZodType<Envelope> = z.object({
 	private: z.boolean(),
 	createdBy: id,
 	builtIn: z.boolean(),
+	closedWeeks: opt(z.array(isoDateSchema)),
 	corrections: opt(z.array(fundCorrection)),
 });
 
@@ -526,7 +529,7 @@ const declinedPull: z.ZodType<DeclinedPull> = z.object({
 const envelopeOutcome: z.ZodType<EnvelopeOutcome> = z.object({
 	envelopeId: id,
 	name: text,
-	status: z.enum(["ok", "over", "log", "unset"]),
+	status: z.enum(["ok", "over", "log", "unset", "closed"]),
 	when: z.enum(["past", "this", "future"]),
 	periodStart: isoDateSchema,
 	leftCents: opt(centsSchema),
@@ -907,13 +910,17 @@ export const ledgerReorderAnswerSchema: z.ZodType<LedgerReorderAnswer> = z.union
 
 export * from "./simplefin-wire.ts";
 export * from "./aliases-wire.ts";
+export * from "./aliases-cleanup-wire.ts";
 export * from "./cards-wire.ts";
+export * from "./tags-wire.ts";
 export * from "./recurring-wire.ts";
 export * from "./settings-wire.ts";
 export * from "./envelopes-wire.ts";
+export * from "./weekly-amount-wire.ts";
 export * from "./movements-wire.ts";
 export * from "./pull-now-wire.ts";
 export * from "./account-wire.ts";
 export * from "./ledger-search-wire.ts";
+export * from "./ledger-find-wire.ts";
 export * from "./bob/wire.ts";
 export * from "./plans/wire.ts";

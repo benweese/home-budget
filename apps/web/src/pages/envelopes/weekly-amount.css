@@ -1,0 +1,13 @@
+/* A weekly envelope's Change amount (MR-183): its own small form under the weekly rows, drawn with the envelope form's look
+   (envelopes.css). Colours, sizes and spacing come from the tokens; no animation; no inline styles (the CSP). */
+
+.env-weekly-editor {
+	padding-top: var(--hb-space-3);
+	border-top: 2px solid var(--hb-color-border);
+}
+.env-form > div[data-wk-focus] {
+	width: 100%;
+}
+.env-form > div[data-wk-focus] > .env-muted {
+	margin-top: var(--hb-space-1);
+}

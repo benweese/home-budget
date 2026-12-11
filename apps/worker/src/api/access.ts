@@ -12,10 +12,12 @@ export const ADMIN_ACTIONS = {
 	recurring: "see or change the recurring items",
 	aliases: "see or change the aliases",
 	cards: "see or change the cards",
+	tags: "see or change the defined tag list",
 	movements: "see or change the money movements",
 	simplefin: "see or change the SimpleFIN connection",
 	unlock: "unlock or lock again an entry, or unlock a day",
 	bulkFix: "find lines on the Ledger and fix their envelopes in bulk",
+	closeWeek: "close a weekly envelope for the week, or reopen it",
 	weeklyAmounts: "see or change weekly envelope amounts",
 	envelopes: "change the envelopes",
 } as const;
@@ -41,10 +43,12 @@ export function permissionsFor(role: "admin" | "member"): Record<AdminAction, bo
 		recurring: admin,
 		aliases: admin,
 		cards: admin,
+		tags: admin,
 		movements: admin,
 		simplefin: admin,
 		unlock: admin,
 		bulkFix: admin,
+		closeWeek: admin,
 		weeklyAmounts: admin,
 		envelopes: admin,
 	};
@@ -118,6 +122,9 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/ledger/undo/:id", access: "any" },
 	// Putting a day's lines in order (MR-155): display only, one order for the household. Member and Admin.
 	{ method: "POST", path: "/api/ledger/days/:date/order", access: "any" },
+	// A weekly envelope closed for this week (MR-184, MR-185): the Admin only, written for real; see routes/envelope-week.ts.
+	{ method: "POST", path: "/api/envelopes/:id/close-week", access: "admin", action: "closeWeek" },
+	{ method: "POST", path: "/api/envelopes/:id/reopen-week", access: "admin", action: "closeWeek" },
 	// The Envelopes page (MR-130 to MR-133): everyone reads its data (the Member views and drills into the charges); only the Admin
 	// saves, closes, reopens or funds an envelope. See routes/envelope-editor.ts.
 	{ method: "GET", path: "/api/envelope-editor", access: "any" },
@@ -141,6 +148,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// Unlock one locked line and lock it again (MR-140): the Admin only, written for real; see routes/ledger.ts.
 	{ method: "POST", path: "/api/entries/:id/unlock", access: "admin", action: "unlock" },
 	{ method: "POST", path: "/api/entries/:id/relock", access: "admin", action: "unlock" },
+	// Search the Ledger (MR-196 to MR-199): every line the viewer may read, with filters. Member and Admin; see routes/ledger.ts.
+	{ method: "GET", path: "/api/ledger/find", access: "any" },
 	// Find and fix (MR-180): search every line, put many in one envelope, undo the batch. The Admin only; see routes/ledger.ts.
 	{ method: "GET", path: "/api/ledger/search", access: "admin", action: "bulkFix" },
 	{ method: "POST", path: "/api/ledger/bulk-fix", access: "admin", action: "bulkFix" },
@@ -176,6 +185,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/aliases/snapshot", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/apply-preview", access: "admin", action: "aliases" },
+	{ method: "POST", path: "/api/aliases/cleanup-proposal", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/merge", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/merge-preview", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/:id/remove", access: "admin", action: "aliases" },
@@ -185,6 +195,11 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/cards", access: "admin", action: "cards" },
 	{ method: "POST", path: "/api/cards/:id/end", access: "admin", action: "cards" },
 	{ method: "POST", path: "/api/cards/:id/remove", access: "admin", action: "cards" },
+	// The defined tag list (MR-190 to MR-193): the list the pickers read (everyone), and the Tags page's data and writes (the Admin only). See routes/tags.ts.
+	{ method: "GET", path: "/api/tags", access: "any" },
+	{ method: "GET", path: "/api/tags/snapshot", access: "admin", action: "tags" },
+	{ method: "POST", path: "/api/tags", access: "admin", action: "tags" },
+	{ method: "POST", path: "/api/tags/:id/archive", access: "admin", action: "tags" },
 	{ method: "GET", path: "/api/money-movements", access: "admin", action: "movements" },
 	// The Money movements page (MR-122): its data, saving a row and removing (archiving) one. Written for real.
 	{ method: "GET", path: "/api/money-movements/snapshot", access: "admin", action: "movements" },
@@ -195,16 +210,11 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/simplefin/token", access: "admin", action: "simplefin" },
 	{ method: "DELETE", path: "/api/simplefin", access: "admin", action: "simplefin" },
 	{ method: "GET", path: "/api/envelopes/:id/weekly-amounts", access: "admin", action: "weeklyAmounts" },
+	// Change a weekly envelope's amount from a week's first day (MR-183). Written for real; see routes/weekly-amount.ts.
+	{ method: "PUT", path: "/api/envelopes/:id/weekly-amounts", access: "admin", action: "weeklyAmounts" },
 	// Local only: one hourly tick at the X-Now moment (404 unless NOW_OVERRIDE=allowed); see routes/dev-jobs.ts.
 	{ method: "POST", path: "/api/dev/run-jobs", access: "admin", action: "reconcile" },
 	// Writes that come with later work: the guard is in place and tested; nothing is written.
 	{ method: "POST", path: "/api/simplefin/test", access: "admin", action: "simplefin", stub: true },
 	{ method: "POST", path: "/api/days/:date/unlock", access: "admin", action: "unlock", stub: true },
-	{
-		method: "PUT",
-		path: "/api/envelopes/:id/weekly-amounts",
-		access: "admin",
-		action: "weeklyAmounts",
-		stub: true,
-	},
 ];

@@ -40,18 +40,23 @@ export const UPLOAD_TABLES: readonly UploadTable[] = [
 	{ name: "aliases", activeOnly: true },
 	{ name: "money_movements", activeOnly: true },
 	{ name: "cards", activeOnly: true },
+	// The defined tag list (MR-190): every row goes up, an archived one too (old notes still read it as defined).
+	{ name: "tags" },
 	{ name: "accounts", activeOnly: true },
 ];
 
 /**
  * Tables that never go up, each for a reason: the logs and the job state are this computer's own history (the real app
- * writes its own), and the roll state, Bob's daily question counts and the Ledger's undo and retry notes are working data the app makes (Bob's held proposals, `bob_proposals`, which only the app makes; and a fund's corrections and a savings plan's set-asides, `plan_deposits`, made only in the app: the spreadsheet history has no plans). A test fails when a migration adds a table that is
+ * writes its own), and the roll state, Bob's daily question counts, the Ledger's undo and retry notes, the weeks an envelope was closed
+ * for, Bob's held proposals (`bob_proposals`), a fund's corrections and a savings plan's set-asides (`plan_deposits`) (choices made in the app,
+ * never in the Sheet: the spreadsheet history has no plans) are working data the app makes. A test fails when a migration adds a table that is
  * in neither list, so a new table is always decided on purpose.
  */
 export const NOT_UPLOADED: readonly string[] = [
 	"audit_log",
 	"bob_asks",
 	"bob_proposals",
+	"envelope_closures",
 	"fund_corrections",
 	"job_health",
 	"ledger_work",

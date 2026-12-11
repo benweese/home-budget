@@ -74,18 +74,18 @@ export async function replayEnvelope<S extends z.ZodType>(
 }
 
 /** This request's audit line for the envelope, written at this moment. */
-const lineWritten = (id: string, requestId: string, at: string) =>
+export const lineWritten = (id: string, requestId: string, at: string) =>
 	sql`EXISTS (SELECT 1 FROM audit_log WHERE table_name = 'envelopes' AND record_id = ${id} AND at = ${at} AND json_extract(after, '$.requestId') = ${requestId})`;
 
 /** No line has this request id yet. */
-const requestUnseen = (requestId: string) =>
+export const requestUnseen = (requestId: string) =>
 	sql`NOT EXISTS (SELECT 1 FROM audit_log WHERE table_name = 'envelopes' AND json_extract(after, '$.requestId') = ${requestId})`;
 
-const activeRow = (id: string) =>
+export const activeRow = (id: string) =>
 	sql`EXISTS (SELECT 1 FROM envelopes WHERE id = ${id} AND archived_at IS NULL)`;
 
 /** The envelope's history still holds exactly the lines the person saw. */
-const atVersion = (id: string, version: number) =>
+export const atVersion = (id: string, version: number) =>
 	sql`(SELECT COUNT(*) FROM audit_log WHERE table_name = 'envelopes' AND record_id = ${id}) = ${version}`;
 
 interface Common {

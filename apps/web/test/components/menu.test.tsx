@@ -74,6 +74,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/reconcile",
 		"/aliases",
 		"/cards",
+		"/tags",
 		"/recurring",
 		"/money-movements",
 		"/account",
@@ -83,6 +84,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 	expect(listed.filter((r) => r.group !== undefined).map((r) => [r.path, r.group])).toEqual([
 		["/aliases", "Manage"],
 		["/cards", "Manage"],
+		["/tags", "Manage"],
 		["/recurring", "Manage"],
 		["/money-movements", "Manage"],
 	]);
@@ -98,7 +100,14 @@ test("every menu entry is a real route, once, with its own words", () => {
 
 test("every route not in the menu is there on purpose, with the reason written down", () => {
 	const left = routes.filter((r) => r.nav === undefined);
-	expect(left.map((r) => r.path)).toEqual(["/", "/envelopes/:id", "/help", "/emergency", "/gallery"]);
+	expect(left.map((r) => r.path)).toEqual([
+		"/",
+		"/ledger/search",
+		"/envelopes/:id",
+		"/help",
+		"/emergency",
+		"/gallery",
+	]);
 	for (const route of left) expect(route.navExcluded?.trim().length ?? 0).toBeGreaterThan(10);
 });
 
@@ -116,11 +125,12 @@ test("Envelopes is in the menu for both roles, on a phone and on a wide screen",
 	expect(envelopes?.desktopOnly).toBeUndefined();
 });
 
-test("only the admin is offered Reconcile, Aliases, Cards, Recurring, Money movements and Settings, and every one of them fits a phone", () => {
+test("only the admin is offered Reconcile, Aliases, Cards, Tags, Recurring, Money movements and Settings, and every one of them fits a phone", () => {
 	expect(routes.filter((r) => r.audience !== undefined).map((r) => [r.path, r.audience])).toEqual([
 		["/reconcile", "admin"],
 		["/aliases", "admin"],
 		["/cards", "admin"],
+		["/tags", "admin"],
 		["/recurring", "admin"],
 		["/money-movements", "admin"],
 		["/settings", "admin"],
@@ -176,11 +186,18 @@ test("desktop, admin: the menu bar lists Dashboard, Can I spend this?, The Lynx 
 	expect(texts([...root.querySelectorAll(".site-menubar-group-list a")].filter(shown))).toEqual([
 		"Aliases",
 		"Cards",
+		"Tags",
 		"Recurring",
 		"Money movements",
 	]);
 	expect([...root.querySelectorAll(".site-menubar-group-list a")].map((a) => a.getAttribute("href"))).toEqual(
-		["/aliases?as=admin", "/cards?as=admin", "/recurring?as=admin", "/money-movements?as=admin"],
+		[
+			"/aliases?as=admin",
+			"/cards?as=admin",
+			"/tags?as=admin",
+			"/recurring?as=admin",
+			"/money-movements?as=admin",
+		],
 	);
 });
 
@@ -195,7 +212,7 @@ test("desktop, admin: on a page under Manage the Manage button is marked and say
 	await openManage(root);
 	expect(
 		[...root.querySelectorAll(".site-menubar-group-list a")].map((a) => a.getAttribute("aria-current")),
-	).toEqual([null, "page", null, null]);
+	).toEqual([null, "page", null, null, null]);
 	// Away from Manage the button is plain.
 	await page.getByRole("link", { name: "Dashboard" }).click();
 	await expect.poll(() => location.pathname).toBe("/dashboard");
@@ -311,7 +328,7 @@ test("desktop, member: no Reconcile, no Manage group and none of its pages, no S
 	expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain("Aliases");
 	expect(root.querySelector('nav a[href^="/aliases"]')).toBeNull();
 	expect(root.querySelector('nav[aria-label="Switch page"] summary')).toBeNull();
-	for (const path of ["/cards", "/recurring", "/money-movements"]) {
+	for (const path of ["/cards", "/tags", "/recurring", "/money-movements"]) {
 		expect(root.querySelector(`nav a[href^="${path}"]`)).toBeNull();
 	}
 	expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain("Manage");
@@ -331,13 +348,14 @@ test("phone, admin: the hamburger has Reconcile and Aliases, both fit a phone", 
 		"Reconcile",
 		"Aliases",
 		"Cards",
+		"Tags",
 		"Recurring",
 		"Money movements",
 	]);
 	// One list: no second row of the same links, and the menu bar is not in the page at all.
-	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(11);
+	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(12);
 	expect(root.querySelector(".site-menubar")).toBeNull();
-	// The editors are a written section of the same list ("Manage" and its own list of four), not a second button.
+	// The editors are a written section of the same list ("Manage" and its own list of five), not a second button.
 	const heading = root.querySelector(".site-nav-heading");
 	expect(heading?.textContent).toBe("Manage");
 	const section = root.querySelector(".site-nav-section ul[aria-labelledby]");
@@ -345,6 +363,7 @@ test("phone, admin: the hamburger has Reconcile and Aliases, both fit a phone", 
 	expect(texts([...(section?.querySelectorAll("a") ?? [])])).toEqual([
 		"Aliases",
 		"Cards",
+		"Tags",
 		"Recurring",
 		"Money movements",
 	]);
@@ -380,6 +399,7 @@ test("a tablet under 56rem gets Reconcile in the Menu and the page itself", asyn
 		"Reconcile",
 		"Aliases",
 		"Cards",
+		"Tags",
 		"Recurring",
 		"Money movements",
 	]);
@@ -428,7 +448,7 @@ test("keyboard, desktop: Tab walks the menu bar's links then the Manage button, 
 	expect(document.activeElement?.id).toBe("main");
 });
 
-test("keyboard, desktop: Space opens Manage, Tab walks its four pages, Escape closes it and returns to the button", async () => {
+test("keyboard, desktop: Space opens Manage, Tab walks its five pages, Escape closes it and returns to the button", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=admin");
 	const button = root.querySelector(".site-menubar-group-button");
@@ -437,11 +457,11 @@ test("keyboard, desktop: Space opens Manage, Tab walks its four pages, Escape cl
 	await userEvent.keyboard(" ");
 	await expect.poll(() => root.querySelector(".site-menubar-group")?.hasAttribute("open")).toBe(true);
 	const walked: (string | null | undefined)[] = [];
-	for (let i = 0; i < 4; i++) {
+	for (let i = 0; i < 5; i++) {
 		await userEvent.tab();
 		walked.push(document.activeElement?.textContent);
 	}
-	expect(walked).toEqual(["Aliases", "Cards", "Recurring", "Money movements"]);
+	expect(walked).toEqual(["Aliases", "Cards", "Tags", "Recurring", "Money movements"]);
 	await userEvent.keyboard("{Escape}");
 	await expect.poll(() => root.querySelector(".site-menubar-group")?.hasAttribute("open")).toBe(false);
 	expect(document.activeElement).toBe(button);

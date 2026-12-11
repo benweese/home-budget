@@ -2,6 +2,7 @@ import {
 	INCOME_ENVELOPE_HINT,
 	INCOME_NO_ENVELOPE,
 	type AddField,
+	type PickerTag,
 	type LedgerAddForm,
 	type LedgerDirection,
 } from "@home-budget/core";
@@ -13,6 +14,7 @@ import { ChoiceField } from "../../components/ChoiceField.tsx";
 import { DateField } from "../../components/DateField.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
+import { TagPicker } from "../../components/TagPicker.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { FieldErrors, Notice } from "./ledger-controller.ts";
 
@@ -24,6 +26,8 @@ export interface AddTransactionUi {
 	readonly day: string;
 	readonly envelopeId: string;
 	readonly isPrivate: boolean;
+	/** The defined tags the picker offers (not archived); none (or none given): no picker. */
+	readonly tags?: readonly PickerTag[] | undefined;
 	readonly errors: FieldErrors;
 	/** "Nothing was added. Fix the 2 marked fields and try again." or "". */
 	readonly summary: string;
@@ -152,6 +156,13 @@ export function AddTransaction({
 						inputRef={dayBox}
 					/>
 				</div>
+				{/* One full-width row under the note: the grid above is the page's own and stays as it is. */}
+				<TagPicker
+					tags={ui.tags ?? []}
+					note={ui.note}
+					maxLength={form.noteMaxLength}
+					onNote={actions.setNote}
+				/>
 				<SelectField
 					label="Which envelope?"
 					value={ui.envelopeId}
