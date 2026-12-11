@@ -70,7 +70,11 @@ const adminSnaps: BobSnapshots = { dashboard: dashboardSnapshot("gomez"), recurr
 const untaxed = (snapshot: PartnerSnapshot): PartnerSnapshot => ({ ...snapshot, salesTaxPlace: "none" });
 const memberSnaps: BobSnapshots = { partner: untaxed(partnerSnapshot("morticia")) };
 /** Everything a Member's tools read: her own dashboard (it is also her Partner snapshot) and the bills list. */
-const memberAll: BobSnapshots = { dashboard: dashboardSnapshot("morticia"), recurring: recurringSnapshot() };
+const memberAll: BobSnapshots = {
+	dashboard: dashboardSnapshot("morticia"),
+	recurring: recurringSnapshot(),
+	partner: untaxed(partnerSnapshot("morticia")),
+};
 /** The old catalog, with the four tools that used to be the admin's alone made admin-only again: proves the role gate still holds. */
 const ADMIN_TOOLS = ["balances", "funds", "upcoming", "explain_low_point"];
 const gatedCatalog: readonly BobToolSpec[] = BOB_TOOLS.map((spec) =>
