@@ -3146,11 +3146,13 @@ describe("customizing the dashboard (MR-120)", () => {
 			const top = moveWidgetStep(usual.layouts.wide, "wide", "verdict", -1);
 			expect(top).toEqual({ ok: false, kind: "end", words: "Verdict is already first." });
 			expect(drawn(usual.layouts.phone)).not.toContain("owed-to-family");
-			// Highlights (MR-230) is on for the admin and waits under Add a widget for a Member; the other four Insights cards wait for both.
+			// Highlights (MR-230) is on for both people; the other four Insights cards wait under Add a widget for both.
 			expect(drawn(usual.layouts.wide).filter((id) => id.startsWith("insights-"))).toEqual([
 				"insights-highlights",
 			]);
-			expect(drawn(dashboardHome(morticia, demoNow).layouts.wide)).not.toContain("insights-highlights");
+			expect(
+				drawn(dashboardHome(morticia, demoNow).layouts.wide).filter((id) => id.startsWith("insights-")),
+			).toEqual(["insights-highlights"]);
 			const added = addWidget(usual.layouts.phone, "phone", "owed-to-family");
 			expect(added.ok && added.words).toBe("Added Owed to family. It is now 9 of 9.");
 		},

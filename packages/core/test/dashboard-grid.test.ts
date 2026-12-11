@@ -509,7 +509,7 @@ describe("reading a stored layout (the migration)", () => {
 		expect(env?.y).toBeGreaterThanOrEqual(30);
 	});
 
-	it("gives an admin with a layout saved before Insights Highlights at the first free place, and the other four stay under Add a widget", () => {
+	it("gives a person with a layout saved before Insights Highlights at the first free place, and the other four stay under Add a widget", () => {
 		// The cards and places of the dashboard as it was before the Insights widgets existed (what such a person saved).
 		const before: StoredEntry[] = [
 			{ id: "verdict", x: 0, y: 0 },
@@ -542,9 +542,11 @@ describe("reading a stored layout (the migration)", () => {
 		);
 		expect(place(noChart, "envelopes")).toEqual([0, 33, 3, 10]);
 		expect(place(noChart, "insights-highlights")).toEqual([0, 43, 3, 9]);
-		// A Member's layout never gets it, and the same saved list gives them none of the five.
+		// A Member's layout gets Highlights the same way, and the other four wait under Add a widget for them too.
 		const member = layoutFrom(before, "member");
-		expect(member.filter((w) => w.id.startsWith("insights-") && !w.hidden)).toEqual([]);
+		expect(member.filter((w) => w.id.startsWith("insights-") && !w.hidden).map((w) => w.id)).toEqual([
+			"insights-highlights",
+		]);
 		// Saving what the person sees (no edit) stores nothing new for the cards they have not added: the stored format is unchanged.
 		expect(isUsualLayout("admin", "wide", layoutFrom([]))).toBe(true);
 	});

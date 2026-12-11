@@ -687,21 +687,15 @@ describe("saving an edit and reading it back", () => {
 
 describe("who has a card on from the start", () => {
 	it("is everyone for a card the table doesn't limit, and a phone-only start hides it on a phone for both", () => {
-		for (const role of ["admin", "member"] as const) {
-			expect(startsHiddenFor("savings", "wide", role)).toBe(false);
-			expect(startsHiddenFor("owed-to-family", "wide", role)).toBe(false);
-			expect(startsHiddenFor("owed-to-family", "phone", role)).toBe(true);
-		}
+		expect(startsHiddenFor("savings", "wide")).toBe(false);
+		expect(startsHiddenFor("owed-to-family", "wide")).toBe(false);
+		expect(startsHiddenFor("owed-to-family", "phone")).toBe(true);
 	});
 
-	it("is the admin alone for Highlights, and nobody for the other four Insights cards", () => {
+	it("is everyone for Highlights, and nobody for the other four Insights cards", () => {
 		for (const mode of ["wide", "phone"] as const) {
-			expect(startsHiddenFor("insights-highlights", mode, "admin")).toBe(false);
-			expect(startsHiddenFor("insights-highlights", mode, "member")).toBe(true);
-			for (const id of INSIGHTS.slice(1)) {
-				expect(startsHiddenFor(id, mode, "admin")).toBe(true);
-				expect(startsHiddenFor(id, mode, "member")).toBe(true);
-			}
+			expect(startsHiddenFor("insights-highlights", mode)).toBe(false);
+			for (const id of INSIGHTS.slice(1)) expect(startsHiddenFor(id, mode)).toBe(true);
 		}
 	});
 

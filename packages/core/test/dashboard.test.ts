@@ -1510,9 +1510,9 @@ describe("the Insights widgets in the layout", () => {
 		}
 	});
 
-	it("leaves every Insights widget under Add a widget for a Member, who may still add them", () => {
+	it("starts a Member with Highlights on, and the other four Insights widgets under Add a widget", () => {
 		for (const mode of ["wide", "phone"] as const) {
-			expect(startState("member", mode).map(([, hidden]) => hidden)).toEqual([true, true, true, true, true]);
+			expect(startState("member", mode).map(([, hidden]) => hidden)).toEqual([false, true, true, true, true]);
 		}
 		expect(widgetAllowed("insights-highlights", "member")).toBe(true);
 	});

@@ -12,13 +12,13 @@ There is **no AI** in them. Every figure and every sentence is made by plain, te
 
 | Widget                       | Id                    | What it shows                                                                               | Starts on for         |
 | ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------- | --------------------- |
-| **Highlights**               | `insights-highlights` | Three to five plain sentences: what changed, what rose most, the biggest store and envelope | The admin             |
+| **Highlights**               | `insights-highlights` | Three to five plain sentences: what changed, what rose most, the biggest store and envelope | Both people           |
 | **This month vs last month** | `insights-month`      | This month's days so far against the same days of last month, and last month's whole figure | Nobody (Add a widget) |
 | **Spend by envelope**        | `insights-envelopes`  | Each envelope's spending this month, its change on last month and its share                 | Nobody                |
 | **Top stores**               | `insights-stores`     | The five biggest stores this month, and over the last three months                          | Nobody                |
 | **Last few months**          | `insights-trend`      | The total of each month, then each envelope month by month                                  | Nobody                |
 
-A Member gets none of them to start with; all five are under **Add a widget**. A page with none of them on never asks for
+Both people start with Highlights; the other four are under **Add a widget**. A page with none of them on never asks for
 them.
 
 ## What counts as spending

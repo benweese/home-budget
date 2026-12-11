@@ -85,7 +85,7 @@ describe("the widget table", () => {
 			["chart", "Balance chart", "both", [2, 3, 3], [10, 24, 40], false, "chart", null],
 			["envelopes", "Envelopes this week", "both", [1, 3, 3], [4, 10, 40], false, null, null],
 			["add-charge", "Add a charge", "both", [1, 1, 3], [8, 18, 30], false, null, null],
-			["insights-highlights", "Highlights", "both", [1, 3, 3], [4, 9, 24], false, null, "admin"],
+			["insights-highlights", "Highlights", "both", [1, 3, 3], [4, 9, 24], false, null, null],
 			["insights-month", "This month vs last month", "both", [1, 1, 3], [6, 12, 30], false, null, "nobody"],
 			["insights-envelopes", "Spend by envelope", "both", [1, 2, 3], [6, 16, 40], false, null, "nobody"],
 			["insights-stores", "Top stores", "both", [1, 2, 3], [6, 18, 40], false, null, "nobody"],

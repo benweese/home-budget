@@ -36,10 +36,10 @@ export interface WidgetSpec {
 	/** Starts hidden on a phone (it needs a wider screen; Add brings it). */
 	readonly phoneHidden: boolean;
 	/**
-	 * Who has it on from the start. Left out: everyone who may have it. `admin`: only the admin (a member finds it under
-	 * "Add a widget"). `nobody`: nobody; it waits under "Add a widget" for whoever wants it.
+	 * Who has it on from the start. Left out: everyone who may have it. `nobody`: nobody; it waits under "Add a widget" for
+	 * whoever wants it.
 	 */
-	readonly startsFor?: "admin" | "nobody";
+	readonly startsFor?: "nobody";
 	/** What the card lets a person change about what it shows, if anything. */
 	readonly settings?: WidgetSettingsKind;
 }
@@ -123,7 +123,6 @@ export const MOVABLE_WIDGETS = [
 		cols: { min: 1, def: 3, max: 3 },
 		rows: { min: 4, def: 9, max: 24 },
 		phoneHidden: false,
-		startsFor: "admin",
 	},
 	{
 		id: "insights-month",
@@ -228,17 +227,11 @@ export const startsHidden = (id: MovableWidgetId, mode: "wide" | "phone"): boole
 	mode === "phone" && specOf(id).phoneHidden;
 
 /**
- * Whether a card starts hidden for a role on a screen: for a phone (`startsHidden`), or because the table says it starts for the
- * admin only or for nobody (the Insights widgets: Highlights is on for the admin, the rest wait under "Add a widget").
+ * Whether a card starts hidden on a screen: for a phone (`startsHidden`), or because the table says it starts for nobody (the
+ * Insights widgets: Highlights is on for everyone, the rest wait under "Add a widget"). It is the same for both roles.
  */
-export const startsHiddenFor = (
-	id: MovableWidgetId,
-	mode: "wide" | "phone",
-	role: "admin" | "member",
-): boolean => {
-	const starts = specOf(id).startsFor;
-	return startsHidden(id, mode) || starts === "nobody" || (starts === "admin" && role !== "admin");
-};
+export const startsHiddenFor = (id: MovableWidgetId, mode: "wide" | "phone"): boolean =>
+	startsHidden(id, mode) || specOf(id).startsFor === "nobody";
 
 /** Whether a role may have a card at all: an admin-only widget is never in a member's layout, whatever was saved. */
 export const widgetAllowed = (

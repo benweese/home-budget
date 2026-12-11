@@ -181,7 +181,7 @@ export function dashboardLayout(role: "admin" | "member", mode: DashboardMode): 
 			x: 0,
 			y: 0,
 			h: movable ? usualRows(id) : 1,
-			hidden: movable && startsHiddenFor(id, mode, role),
+			hidden: movable && startsHiddenFor(id, mode),
 			show: USUAL_SHOW,
 		};
 	};

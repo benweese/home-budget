@@ -376,7 +376,7 @@ test("Try again on one widget reads again; focus goes to that widget's status bo
 	expect(asked.count).toBe(2);
 });
 
-test("the dashboard starts an admin with Highlights and nothing else of the five; a Member with none", async () => {
+test("the dashboard starts an admin and a Member with Highlights and nothing else of the five", async () => {
 	const admin = counted("admin");
 	const adminRoot = mount(<DashboardPage source={admin.source} />);
 	await expect.element(page.getByRole("region", { name: "Highlights" })).toBeVisible();
@@ -387,14 +387,17 @@ test("the dashboard starts an admin with Highlights and nothing else of the five
 		expect(page.getByRole("region", { name: title }).elements()).toHaveLength(0);
 	expect(admin.asked.count).toBe(1);
 
+	adminRoot.remove();
 	const member = counted("member");
 	const memberRoot = mount(<DashboardPage source={member.source} />);
+	await expect.element(page.getByRole("region", { name: "Highlights" })).toBeVisible();
 	await vi.waitFor(() => {
-		expect(memberRoot.querySelector("[data-dash-id='savings'], .dash-w--savings")).not.toBeNull();
+		expect(memberRoot.querySelector(".dash-sentences")).not.toBeNull();
 	});
-	expect(memberRoot.querySelector(".dash-insight")).toBeNull();
-	// No card, no request.
-	expect(member.asked.count).toBe(0);
+	for (const title of TITLES.slice(1))
+		expect(page.getByRole("region", { name: title }).elements()).toHaveLength(0);
+	// One card on the page, so one request.
+	expect(member.asked.count).toBe(1);
 });
 
 test("edit mode: the Insights widgets are offered under Add a widget, and Add puts one in the grid with its figures", async () => {

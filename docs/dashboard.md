@@ -20,7 +20,7 @@ other pages read. The page decides nothing: it only shows the answer, in words a
 6. **Savings** and **Owed to family** (two outlined cards side by side on a wide screen), then **the balance chart** and
    **Envelopes this week**, each its own outlined card.
 7. **Add a charge,** a card that stops at 40rem wide.
-8. **Highlights** (the admin's page starts with it): a few plain sentences about where the money went. It is one of five
+8. **Highlights** (both people's pages start with it): a few plain sentences about where the money went. It is one of five
    [Insights widgets](./insights); the other four start off and are added with **Add a widget**.
 9. **Help and Emergency links** at the very end.
 
@@ -150,8 +150,8 @@ Each edit is saved for that person only (the Member's page keeps its own layouts
 the admin only.
 
 **The Insights widgets** (Highlights, This month vs last month, Spend by envelope, Top stores, Last few months) are
-cards like the others: add, hide, move and size them the same way. Highlights is on from the start for the admin; the other
-four, and all five for a Member, are under **Add a widget**. A page with none of them never asks for them. They share one
+cards like the others: add, hide, move and size them the same way. Highlights is on from the start for both people; the other
+four are under **Add a widget**. A page with none of them never asks for them. They share one
 read, so five on the page are one request. See [Insights](./insights).
 
 **For the next widget** (flags, the inbox): a widget is one row in core's widget table

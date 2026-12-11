@@ -515,7 +515,7 @@ interactions.push(
 		),
 	},
 	{
-		// The Insights widgets (MR-230): Highlights is on for the admin; the other four are added from the list and read the one shared answer.
+		// The Insights widgets (MR-230): Highlights is on for both people; the other four are added from the list and read the one shared answer.
 		name: "dashboard: the four other Insights widgets added, each with its figures and bars",
 		path: DASH,
 		run: onDash(
