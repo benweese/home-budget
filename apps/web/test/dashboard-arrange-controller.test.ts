@@ -110,7 +110,7 @@ describe("customizing the cards", () => {
 		const after = orderOf(ctrl);
 		expect(after.indexOf("chart")).toBe(before.indexOf("chart") - 1);
 		expect(homeOf(ctrl).customized.wide).toBe(true);
-		expect(ctrl.arrangeSay.value).toMatch(/^Moved Balance chart up\. It is now \d of \d, in column \d\.$/);
+		expect(ctrl.arrangeSay.value).toMatch(/^Moved Balance chart up\. It is now \d+ of \d+, in column \d\.$/);
 		expect(ctrl.arrangeFocus.value).toMatchObject({ where: "bar", id: "chart", dir: "up", seq: 1 });
 		await settle();
 		// A fresh read (another page load) comes back in the same order.
@@ -488,7 +488,7 @@ describe("width, hide and add, and what a card shows", () => {
 		ctrl.addCard("wide", "savings");
 		expect(widgetOf(ctrl, "wide", "savings").hidden).toBe(false);
 		// A wide screen puts it in the first free place and selects it; focus goes to its card.
-		expect(ctrl.arrangeSay.value).toBe("Added Savings. It is now 5 of 9, in column 1.");
+		expect(ctrl.arrangeSay.value).toBe("Added Savings. It is now 5 of 10, in column 1.");
 		expect(ctrl.arrangeFocus.value).toMatchObject({ where: "card", id: "savings" });
 		expect(ctrl.selected.value).toBe("savings");
 	});
@@ -574,7 +574,7 @@ describe("width, hide and add, and what a card shows", () => {
 		await settle();
 		ctrl.resetLayout("phone");
 		await settle();
-		expect(sent).toEqual(["wide:9", "phone:9", "phone:usual"]);
+		expect(sent).toEqual(["wide:14", "phone:14", "phone:usual"]);
 	});
 
 	it("does nothing before the page has loaded", () => {

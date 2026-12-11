@@ -34,7 +34,7 @@ export const FLAG_HISTORY_DAYS = 120;
 /** Ids per `IN (...)` read: D1 allows 100 bound values in a statement. */
 const ID_CHUNK = 90;
 
-/** The flags' input from a household read with `entriesSince` (or whole: only the window is read). */
+/** The flags' input from a household read with `entriesFrom` (or whole: only the window is read). */
 export function flagsInputOf(household: Household, today: IsoDate): FlagsInput {
 	const entriesFrom = addDays(today, -FLAG_HISTORY_DAYS);
 	const settings = householdSettings(household.settingRows, today);
@@ -67,7 +67,7 @@ export function flagsInputOf(household: Household, today: IsoDate): FlagsInput {
 
 /** Every flag raised right now, before any dismissal (what a dismiss or undo id is checked against). */
 export async function raisedFlags(db: Db, clock: Clock): Promise<RawFlag[]> {
-	const household = await loadHousehold(db, { entriesSince: addDays(clock.today, -FLAG_HISTORY_DAYS) });
+	const household = await loadHousehold(db, { entriesFrom: addDays(clock.today, -FLAG_HISTORY_DAYS) });
 	return computeFlags(flagsInputOf(household, clock.today));
 }
 

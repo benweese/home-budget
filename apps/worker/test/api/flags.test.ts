@@ -151,14 +151,14 @@ describe("what is private to someone else: the amount shows, the name does not",
 });
 
 describe("the read is bounded", () => {
-	test("loadHousehold with entriesSince reads only the window, parts and roll state included", async () => {
+	test("loadHousehold with entriesFrom reads only the window, parts and roll state included", async () => {
 		const db = createDb(env.DB);
 		const old = await charge(ago(FLAG_HISTORY_DAYS + 30), 1_000, "Long ago");
 		await sql(
 			`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) VALUES ('${old}', 0, 'groceries', 1000)`,
 		);
 		const whole = await loadHousehold(db);
-		const windowed = await loadHousehold(db, { entriesSince: addDays(TODAY, -FLAG_HISTORY_DAYS) });
+		const windowed = await loadHousehold(db, { entriesFrom: addDays(TODAY, -FLAG_HISTORY_DAYS) });
 		expect(whole.entries.some((e) => e.id === old)).toBe(true);
 		expect(windowed.entries.some((e) => e.id === old)).toBe(false);
 		expect(windowed.entries.every((e) => e.date >= addDays(TODAY, -FLAG_HISTORY_DAYS))).toBe(true);

@@ -1,0 +1,91 @@
+/**
+ * What the Insights widgets read (MR-230), built from the household's rows. The Worker reads only the last few months of entries
+ * from D1 (plus the day of the very first entry, so "no history yet" is told from "nothing spent"), hides what the viewer may
+ * not see (another person's private envelope: an opaque id and no name; a Private purchase: no description), and hands the
+ * rest to core's `buildInsights`. No money rule lives here, and nothing is written.
+ */
+
+import {
+	addMonths,
+	buildInsights,
+	insightsMonthCount,
+	monthOf,
+	monthStart,
+	parseIsoDate,
+	type Envelope,
+	type InsightsView,
+	type LedgerEntryFacts,
+} from "@home-budget/core";
+import { isNull, min } from "drizzle-orm";
+import type { Db } from "../db/index.ts";
+import * as t from "../db/schema.ts";
+import type { Clock, Viewer } from "./env.ts";
+import { loadHousehold } from "./load.ts";
+import { forecastEntryOf } from "./model.ts";
+import { PRIVATE_NAME, privacyFor, type Privacy } from "./privacy.ts";
+import { settingsOn } from "./views.ts";
+
+/** Another person's private envelope as the viewer may know it: an opaque id and the name `Private`. */
+const masked = (envelope: Envelope, privacy: Privacy): Envelope =>
+	privacy.hides(envelope.id)
+		? { ...envelope, id: privacy.id(envelope.id), name: PRIVATE_NAME, tag: privacy.id(envelope.id) }
+		: envelope;
+
+/** Reads the last `months` calendar months (this one included) and builds the page's view for `viewer`. */
+export async function loadInsights(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	months?: number,
+): Promise<InsightsView> {
+	const asked = insightsMonthCount(months);
+	const from = monthStart(addMonths(monthOf(clock.today), -(asked - 1)));
+	const [household, first] = await Promise.all([
+		loadHousehold(db, { entriesFrom: from }),
+		db
+			.select({ day: min(t.entries.date) })
+			.from(t.entries)
+			.where(isNull(t.entries.archivedAt))
+			.get(),
+	]);
+	const settings = settingsOn(household, clock);
+	const privacy = privacyFor(household, viewer);
+	const entryFacts = household.entries.flatMap((entry): LedgerEntryFacts[] =>
+		entry.movementKind === undefined && entry.privateBy === undefined
+			? []
+			: [
+					{
+						entryId: entry.id,
+						source: entry.source,
+						confirmed: entry.confirmed,
+						...(entry.movementKind === undefined ? {} : { movement: true }),
+						...(entry.privateBy === undefined ? {} : { privateBy: entry.privateBy }),
+					},
+				],
+	);
+	return buildInsights(
+		{
+			viewerId: viewer.id,
+			timeZone: settings.timeZone,
+			// Every envelope, archived ones too: an old purchase keeps its envelope's name.
+			envelopes: household.everyEnvelope.map((e) => masked(e, privacy)),
+			entries: household.entries.map((entry) => {
+				const read = forecastEntryOf(entry, household.movementRows, settings.mortgageWords);
+				return {
+					...read,
+					note: privacy.entryNote(entry.id, read.note),
+					parts: read.parts.map((p) => ({ ...p, envelopeId: privacy.id(p.envelopeId) })),
+				};
+			}),
+			entryFacts,
+			// An alias made for another person's private envelope points at its opaque id, so core keeps its name back.
+			aliases: household.aliases.map((a) =>
+				a.envelopeId === undefined ? a : { ...a, envelopeId: privacy.id(a.envelopeId) },
+			),
+			movements: household.movementRows,
+			words: settings.bankLineWords,
+			...(first?.day == null ? {} : { historyStart: parseIsoDate(first.day) }),
+		},
+		{ now: clock.now, months: asked },
+	);
+}

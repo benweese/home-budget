@@ -17,6 +17,7 @@ import type {
 	AvatarKey,
 	BobAnswer,
 	CardsSnapshot,
+	InsightsView,
 	TagsSnapshot,
 	IsoDate,
 	RecurringSnapshot,
@@ -660,6 +661,13 @@ export interface DataSource {
 	dismissFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
 	/** Shows a dismissed flag again (the Undo line after Dismiss). Same answers and request id as {@link DataSource.dismissFlag}. */
 	undoDismissFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
+	/**
+	 * What the dashboard's Insights widgets show (MR-230): this month and the few before it, summed by core on the server (or,
+	 * on the demo, from the Addams household), for the signed-in person (another person's private things keep their amount and
+	 * lose their name). One read serves every Insights widget on the page. Rejects with {@link DataSourceError} when it can't
+	 * be read; "not enough history yet" is an answer, not an error.
+	 */
+	getInsights(): Promise<InsightsView>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

@@ -424,6 +424,12 @@ describe("reading a stored layout (the migration)", () => {
 			"flags",
 			"add-charge",
 			"envelopes",
+			// The cards that came after this list was saved follow it (Highlights is drawn, the rest wait under Add a widget).
+			"insights-highlights",
+			"insights-month",
+			"insights-envelopes",
+			"insights-stores",
+			"insights-trend",
 		]);
 		expect(layout.find((w) => w.id === "tiles")?.show.tiles).toEqual(["checking", "mortgage"]);
 		expect(layout.find((w) => w.id === "owed-to-family")?.hidden).toBe(true);
@@ -504,6 +510,49 @@ describe("reading a stored layout (the migration)", () => {
 		expect(env?.y).toBeGreaterThanOrEqual(30);
 	});
 
+	it("gives a person with a layout saved before Insights Highlights at the first free place, and the other four stay under Add a widget", () => {
+		// The cards and places of the dashboard as it was before the Insights widgets existed (what such a person saved).
+		const before: StoredEntry[] = [
+			{ id: "verdict", x: 0, y: 0 },
+			{ id: "job-health", x: 0, y: 5 },
+			{ id: "tiles", x: 0, y: 9 },
+			{ id: "savings", x: 0, y: 15 },
+			{ id: "owed-to-family", x: 1, y: 15 },
+			{ id: "add-charge", x: 2, y: 15 },
+			{ id: "chart", x: 0, y: 33 },
+			{ id: "envelopes", x: 0, y: 57 },
+		];
+		const old = layoutFrom(before);
+		// Nothing they had moved; Highlights is drawn under everything, full width.
+		expect(place(old, "verdict")).toEqual([0, 0, 3, 5]);
+		expect(place(old, "chart")).toEqual([0, 33, 3, 24]);
+		expect(place(old, "envelopes")).toEqual([0, 57, 3, 10]);
+		expect(place(old, "flags")).toEqual([0, 67, 3, 9]);
+		expect(place(old, "insights-highlights")).toEqual([0, 76, 3, 9]);
+		expect(old.find((w) => w.id === "insights-highlights")?.hidden).toBe(false);
+		for (const id of ["insights-month", "insights-envelopes", "insights-stores", "insights-trend"] as const) {
+			expect(old.find((w) => w.id === id)?.hidden).toBe(true);
+		}
+		// A gap too small for it (Savings hidden: one column wide) is not used; with the chart hidden everything under it rises
+		// (as it always does) and Highlights is drawn under the last card.
+		const noSavings = layoutFrom(
+			before.map((e) => (e.id === "savings" ? { id: e.id, hidden: true as const } : e)),
+		);
+		expect(place(noSavings, "insights-highlights")).toEqual([0, 76, 3, 9]);
+		const noChart = layoutFrom(
+			before.map((e) => (e.id === "chart" ? { id: e.id, hidden: true as const } : e)),
+		);
+		expect(place(noChart, "envelopes")).toEqual([0, 33, 3, 10]);
+		expect(place(noChart, "insights-highlights")).toEqual([0, 52, 3, 9]);
+		// A Member's layout gets Highlights the same way, and the other four wait under Add a widget for them too.
+		const member = layoutFrom(before, "member");
+		expect(member.filter((w) => w.id.startsWith("insights-") && !w.hidden).map((w) => w.id)).toEqual([
+			"insights-highlights",
+		]);
+		// Saving what the person sees (no edit) stores nothing new for the cards they have not added: the stored format is unchanged.
+		expect(isUsualLayout("admin", "wide", layoutFrom([]))).toBe(true);
+	});
+
 	it("takes an overlapping stored layout and makes it one this model could have made", () => {
 		const back = layoutFrom([
 			{ id: "verdict", x: 0, y: 0 },
@@ -545,9 +594,9 @@ describe("edits on a wide screen, in words", () => {
 
 	it("moves a card one step and says where it went", () => {
 		const edit = ok(moveWidgetBy(usual, "wide", "savings", "right"));
-		expect(edit.words).toBe("Moved Savings right. It is now 6 of 9, in column 2.");
+		expect(edit.words).toBe("Moved Savings right. It is now 6 of 10, in column 2.");
 		const down = ok(moveWidgetBy(usual, "wide", "tiles", "down"));
-		expect(down.words).toMatch(/^Moved At a glance down\. It is now \d of 9, in column 1\.$/);
+		expect(down.words).toMatch(/^Moved At a glance down\. It is now \d of 10, in column 1\.$/);
 	});
 
 	it("says when a card can't go further", () => {
@@ -566,10 +615,10 @@ describe("edits on a wide screen, in words", () => {
 			kind: "end",
 			words: "Add a charge can't go further right.",
 		});
-		expect(moveWidgetBy(usual, "wide", "envelopes", "down")).toEqual({
+		expect(moveWidgetBy(usual, "wide", "insights-highlights", "down")).toEqual({
 			ok: false,
 			kind: "end",
-			words: "Envelopes this week can't go lower.",
+			words: "Highlights can't go lower.",
 		});
 	});
 
@@ -622,7 +671,7 @@ describe("edits on a wide screen, in words", () => {
 		const wide = ok(applyGridChange(usual, "wide", "savings", raw("savings", 0, 24, 2, 5)));
 		expect(wide.words).toBe("Savings is now 2 columns wide.");
 		const moved = ok(applyGridChange(usual, "wide", "savings", raw("savings", 1, 24, 1, 5)));
-		expect(moved.words).toMatch(/^Moved Savings\. It is now \d of 9, in column 2\.$/);
+		expect(moved.words).toMatch(/^Moved Savings\. It is now \d of 10, in column 2\.$/);
 		// A drag that ends where it began, a card that isn't drawn and a phone change nothing.
 		expect(applyGridChange(usual, "wide", "savings", raw("savings", 0, 24, 1, 5))).toEqual({
 			ok: false,
@@ -665,7 +714,7 @@ describe("edits on a wide screen, in words", () => {
 		});
 		const back = ok(addWidget(hidden, "wide", "owed-to-family"));
 		expect(layoutFrom(back.entries).find((w) => w.id === "owed-to-family")).toMatchObject({ x: 1, y: 24 });
-		expect(back.words).toBe("Added Owed to family. It is now 6 of 9, in column 2.");
+		expect(back.words).toBe("Added Owed to family. It is now 6 of 10, in column 2.");
 	});
 
 	it("keeps a hidden card's size for when it comes back", () => {

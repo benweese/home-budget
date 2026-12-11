@@ -22,7 +22,7 @@ import {
 	dashboardLayoutFor,
 	isUsualLayout,
 	placeUsual,
-	startsHidden,
+	startsHiddenFor,
 	usualRows,
 	usualSpan,
 	isMovableWidget,
@@ -141,6 +141,11 @@ export type DashboardWidgetId =
 	| "chart"
 	| "envelopes"
 	| "add-charge"
+	| "insights-highlights"
+	| "insights-month"
+	| "insights-envelopes"
+	| "insights-stores"
+	| "insights-trend"
 	| "ask-bob";
 
 export interface DashboardWidget {
@@ -176,7 +181,7 @@ export function dashboardLayout(role: "admin" | "member", mode: DashboardMode): 
 			x: 0,
 			y: 0,
 			h: movable ? usualRows(id) : 1,
-			hidden: movable && startsHidden(id, mode),
+			hidden: movable && startsHiddenFor(id, mode),
 			show: USUAL_SHOW,
 		};
 	};
@@ -186,11 +191,19 @@ export function dashboardLayout(role: "admin" | "member", mode: DashboardMode): 
 	const only = (...ids: DashboardWidgetId[]): DashboardWidget[] => ids.filter(allowed).map(card);
 	const tail: DashboardWidgetId[] =
 		mode === "wide" ? ["add-charge", "chart", "envelopes"] : ["chart", "envelopes", "add-charge"];
+	// The Insights widgets come last: Highlights is on for the admin, the other four wait under "Add a widget".
+	const insights: DashboardWidgetId[] = [
+		"insights-highlights",
+		"insights-month",
+		"insights-envelopes",
+		"insights-stores",
+		"insights-trend",
+	];
 	return placeUsual(
 		[
 			...only("verdict", "job-health", "flags"),
 			...only("needs-note", "tiles", "savings", "owed-to-family"),
-			...only(...tail),
+			...only(...tail, ...insights),
 			spot("ask-bob"),
 		],
 		mode,

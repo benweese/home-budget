@@ -6,6 +6,7 @@ import "./components/list-kit.css";
 import "./components/section-index.css";
 import "./pages/spend/spend.css";
 import "./pages/dashboard/dashboard.css";
+import "./pages/dashboard/insights.css";
 import "./pages/help/help.css";
 import "./pages/ledger/ledger.css";
 import "./pages/ledger/find/find.css";

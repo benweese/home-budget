@@ -1,0 +1,150 @@
+{
+	"viewerId": "gomez",
+	"timeZone": "America/New_York",
+	"aliases": [
+		{
+			"match": "Graveside",
+			"merchant": "Graveside Grocer",
+			"envelopeId": "groceries"
+		},
+		{
+			"match": "Hemlock & Co",
+			"merchant": "Hemlock & Co.",
+			"envelopeId": "shopping"
+		},
+		{
+			"match": "Ravens Roost",
+			"merchant": "The Raven's Roost",
+			"envelopeId": "eatingout"
+		},
+		{
+			"match": "Model Rail",
+			"merchant": "Model Rail Emporium"
+		},
+		{
+			"match": "Cellar Market",
+			"merchant": "Cellar Market",
+			"envelopeId": "groceries"
+		}
+	],
+	"movements": [
+		{
+			"match": "to trust",
+			"moneyOut": "hobby transfer"
+		},
+		{
+			"match": "Fester loan",
+			"moneyIn": "family loan in",
+			"moneyOut": "family loan payback"
+		}
+	],
+	"now": "2026-12-10T15:00:00Z",
+	"historyStart": "2026-11-01",
+	"envelopes": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"tag": "groceries",
+			"kind": "budget",
+			"private": false,
+			"createdBy": "gomez",
+			"builtIn": true,
+			"weekly": 22500
+		},
+		{
+			"id": "shopping",
+			"name": "Shopping",
+			"tag": "shopping",
+			"kind": "budget",
+			"private": false,
+			"createdBy": "gomez",
+			"builtIn": true,
+			"weekly": 9000
+		},
+		{
+			"id": "eatingout",
+			"name": "Eating out",
+			"tag": "eatingout",
+			"kind": "budget",
+			"private": false,
+			"createdBy": "gomez",
+			"builtIn": true,
+			"weekly": 7500
+		}
+	],
+	"entries": [
+		{
+			"id": "e001",
+			"date": "2026-11-04",
+			"cents": -5000,
+			"status": "posted",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 5000]]
+		},
+		{
+			"id": "e002",
+			"date": "2026-11-11",
+			"cents": -4000,
+			"status": "posted",
+			"note": "GRAVESIDE MKT #12",
+			"parts": [["groceries", 4000]]
+		},
+		{
+			"id": "e003",
+			"date": "2026-11-18",
+			"cents": -3000,
+			"status": "posted",
+			"note": "graveside",
+			"parts": [["groceries", 3000]]
+		},
+		{
+			"id": "e004",
+			"date": "2026-11-06",
+			"cents": -1500,
+			"status": "posted",
+			"note": "Corner Bakery",
+			"parts": []
+		},
+		{
+			"id": "e005",
+			"date": "2026-11-13",
+			"cents": -1800,
+			"status": "posted",
+			"note": "corner bakery.",
+			"parts": []
+		},
+		{
+			"id": "e006",
+			"date": "2026-11-20",
+			"cents": -900,
+			"status": "posted",
+			"note": "Corner  Bakery #eatingout",
+			"parts": [["eatingout", 900]]
+		},
+		{
+			"id": "e007",
+			"date": "2026-12-02",
+			"cents": -6000,
+			"status": "posted",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 6000]]
+		},
+		{
+			"id": "e008",
+			"date": "2026-12-05",
+			"cents": -2500,
+			"status": "posted",
+			"note": "GRAVESIDE MKT #12",
+			"parts": [["groceries", 2500]]
+		},
+		{
+			"id": "e009",
+			"date": "2026-12-03",
+			"cents": -2000,
+			"status": "posted",
+			"note": "Corner Bakery",
+			"parts": []
+		}
+	],
+	"facts": []
+}

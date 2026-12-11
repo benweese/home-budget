@@ -26,6 +26,7 @@ import {
 	type DashboardHome,
 	type DashboardMode,
 	type DashboardSnapshot,
+	type InsightsView,
 	type LayoutEdit,
 	type MovableWidgetId,
 	type ShowChange,
@@ -44,12 +45,23 @@ export type LoadState =
 	| { readonly kind: "error"; readonly message: string }
 	| { readonly kind: "ready"; readonly snapshot: DashboardSnapshot; readonly home: DashboardHome };
 
+/**
+ * What the Insights widgets share (MR-230): one read for all of them. `idle` is before any Insights widget is on the page,
+ * so a dashboard without one never asks.
+ */
+export type InsightsState =
+	| { readonly kind: "idle" }
+	| { readonly kind: "loading" }
+	| { readonly kind: "error"; readonly message: string }
+	| { readonly kind: "ready"; readonly view: InsightsView };
+
 /** What the last press told the person (in words, announced as a status). */
 export type Notice =
 	| { readonly kind: "added"; readonly text: string }
 	| { readonly kind: "problem"; readonly problems: readonly string[] };
 
 const UNREADABLE = "Can't load the numbers right now. Check the connection and try again.";
+const INSIGHTS_UNREADABLE = "Can't load the insights right now. Check the connection and try again.";
 const UNWRITABLE = "Couldn't reach the server, so nothing was added. Try again.";
 const BEHIND = " The numbers on this page may be out of date: reload the page.";
 
@@ -59,7 +71,7 @@ const messageOf = (error: unknown, fallback: string): string =>
 /** The part of the data source the dashboard reads and writes through (the gallery gives it a small in-memory one). */
 export type DashboardSource = Pick<
 	DataSource,
-	"dashboardSnapshot" | "saveDashboardLayout" | "addCharge" | "now"
+	"dashboardSnapshot" | "saveDashboardLayout" | "addCharge" | "now" | "getInsights"
 >;
 
 export function createDashboardController(
@@ -70,6 +82,38 @@ export function createDashboardController(
 ) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const flags = flagsSource === undefined ? undefined : createFlagsController(flagsSource, makeRequestId);
+
+	// The Insights widgets' one shared read. Every widget on the page asks for it when it appears; only the first ask reads.
+	const insights = signal<InsightsState>({ kind: "idle" });
+	let insightsRun = 0;
+	/**
+	 * Reads the insights unless they are already read or being read (`force`: Try again after a failure). A newer ask makes an
+	 * older answer that arrives late be ignored.
+	 */
+	const loadInsights = async (force = false): Promise<void> => {
+		const now = insights.value.kind;
+		if (!force && (now === "loading" || now === "ready")) return;
+		const run = (insightsRun += 1);
+		insights.value = { kind: "loading" };
+		try {
+			const view = await source.getInsights();
+			if (run === insightsRun) insights.value = { kind: "ready", view };
+		} catch (error) {
+			if (run === insightsRun)
+				insights.value = { kind: "error", message: messageOf(error, INSIGHTS_UNREADABLE) };
+		}
+	};
+	/** After a write that changes spending: reads again without hiding what is on screen; a failure keeps what was there. */
+	const refreshInsights = async (): Promise<void> => {
+		if (insights.value.kind !== "ready") return;
+		const run = (insightsRun += 1);
+		try {
+			const view = await source.getInsights();
+			if (run === insightsRun) insights.value = { kind: "ready", view };
+		} catch {
+			// The old figures stay; they were true when read.
+		}
+	};
 
 	// The form.
 	const amount = signal("");
@@ -249,6 +293,7 @@ export function createDashboardController(
 			const result = await source.addCharge(request);
 			if (result.kind === "write") {
 				const fresh = await refresh();
+				void refreshInsights();
 				batch(() => {
 					if (amount.value === sent.amount) amount.value = "";
 					if (note.value === sent.note) note.value = "";
@@ -524,6 +569,8 @@ export function createDashboardController(
 		load,
 		flags,
 		start,
+		insights,
+		loadInsights,
 		arranging,
 		arrangeSay,
 		arrangeFocus,

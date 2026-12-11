@@ -22,6 +22,7 @@ import {
 	spansOf,
 	spanWords,
 	startsHidden,
+	startsHiddenFor,
 	tilesShown,
 	TILE_CHOICES,
 	usualSpan,
@@ -48,6 +49,19 @@ const WIDE_USUAL = [
 	"add-charge",
 	"chart",
 	"envelopes",
+	"insights-highlights",
+	"insights-month",
+	"insights-envelopes",
+	"insights-stores",
+	"insights-trend",
+] as const;
+/** The Insights widgets, in the order the app lays them out (after everything else). */
+const INSIGHTS = [
+	"insights-highlights",
+	"insights-month",
+	"insights-envelopes",
+	"insights-stores",
+	"insights-trend",
 ] as const;
 const PHONE_USUAL = [
 	"verdict",
@@ -59,6 +73,11 @@ const PHONE_USUAL = [
 	"chart",
 	"envelopes",
 	"add-charge",
+	"insights-highlights",
+	"insights-month",
+	"insights-envelopes",
+	"insights-stores",
+	"insights-trend",
 ] as const;
 
 const layoutOf = (mode: DashboardMode, saved?: StoredLayout, role: "admin" | "member" = "admin") =>
@@ -237,6 +256,7 @@ describe("which cards have settings", () => {
 			["chart", "chart"],
 			["envelopes", undefined],
 			["add-charge", undefined],
+			...INSIGHTS.map((id) => [id, undefined]),
 		]);
 	});
 });
@@ -257,6 +277,7 @@ describe("applying a layout", () => {
 		const seeded = [
 			"chart",
 			"envelopes",
+			...INSIGHTS,
 			"verdict",
 			"job-health",
 			"flags",
@@ -270,6 +291,7 @@ describe("applying a layout", () => {
 			"chart",
 			"envelopes",
 			"add-charge",
+			...INSIGHTS,
 			"verdict",
 			"job-health",
 			"flags",
@@ -331,6 +353,7 @@ describe("applying a layout", () => {
 		expect(movableOrder(layoutOf("wide", saved))).toEqual([
 			"chart",
 			"envelopes",
+			...INSIGHTS,
 			"verdict",
 			"job-health",
 			"flags",
@@ -379,12 +402,16 @@ describe("whether a layout is the usual one", () => {
 
 	it("is true when a saved list says the same as the app's own", () => {
 		const own = layoutOf("wide");
-		const explicit: StoredLayout = { wide: movableOrder(own).map((id) => ({ id })) };
+		const explicit: StoredLayout = {
+			wide: own.flatMap((w) =>
+				isMovableWidget(w.id) ? [w.hidden ? { id: w.id, hidden: true as const } : { id: w.id }] : [],
+			),
+		};
 		expect(isUsualLayout("admin", "wide", layoutOf("wide", explicit))).toBe(true);
 		// The phone's own Owed to family is hidden; saying so is the usual layout too.
 		const phone: StoredLayout = {
-			phone: movableOrder(layoutOf("phone")).map((id) =>
-				id === "owed-to-family" ? { id, hidden: true as const } : { id },
+			phone: layoutOf("phone").flatMap((w) =>
+				isMovableWidget(w.id) ? [w.hidden ? { id: w.id, hidden: true as const } : { id: w.id }] : [],
 			),
 		};
 		expect(isUsualLayout("admin", "phone", layoutOf("phone", phone))).toBe(true);
@@ -394,22 +421,28 @@ describe("whether a layout is the usual one", () => {
 describe("where a card sits, what is hidden and what a card shows", () => {
 	it("counts only the cards drawn: a hidden card has no place", () => {
 		const mine = layoutOf("phone");
-		expect(widgetPlace(mine, "verdict")).toEqual({ position: 1, total: 8, words: "1 of 8" });
-		expect(widgetPlace(mine, "add-charge")?.words).toBe("8 of 8");
+		expect(widgetPlace(mine, "verdict")).toEqual({ position: 1, total: 9, words: "1 of 9" });
+		expect(widgetPlace(mine, "add-charge")?.words).toBe("8 of 9");
 		expect(widgetPlace(mine, "owed-to-family")).toBeUndefined();
 		expect(widgetPlace(mine, "ask-bob")).toBeUndefined();
 	});
 
 	it("lists the hidden cards in the order they sit, each by title", () => {
-		expect(hiddenCards(layoutOf("phone"))).toEqual([{ id: "owed-to-family", title: "Owed to family" }]);
-		expect(hiddenCards(layoutOf("wide"))).toEqual([]);
+		expect(hiddenCards(layoutOf("phone")).map((c) => c.id)).toEqual(["owed-to-family", ...INSIGHTS.slice(1)]);
+		expect(hiddenCards(layoutOf("phone")).at(0)).toEqual({ id: "owed-to-family", title: "Owed to family" });
+		expect(hiddenCards(layoutOf("wide")).map((c) => c.id)).toEqual(INSIGHTS.slice(1));
 		const saved: StoredLayout = {
 			wide: [
 				{ id: "chart", hidden: true },
 				{ id: "savings", hidden: true },
 			],
 		};
-		expect(hiddenCards(layoutOf("wide", saved)).map((c) => c.id)).toEqual(
+		const notInsights = (c: { id: string }) => !c.id.startsWith("insights-");
+		expect(
+			hiddenCards(layoutOf("wide", saved))
+				.filter(notInsights)
+				.map((c) => c.id),
+		).toEqual(
 			["savings", "chart"].sort(
 				(a, b) =>
 					movableOrder(layoutOf("wide", saved)).indexOf(a as MovableWidgetId) -
@@ -443,10 +476,11 @@ describe("moving a card", () => {
 			"add-charge",
 			"chart",
 			"envelopes",
+			"insights-highlights",
 		]);
-		expect(down.words).toBe("Moved Savings down. It is now 6 of 9, in column 2.");
+		expect(down.words).toBe("Moved Savings down. It is now 6 of 10, in column 2.");
 		const up = applied("wide", moveWidgetStep(wide, "wide", "savings", -1));
-		expect(up.words).toBe("Moved Savings up. It is now 4 of 9, in column 1.");
+		expect(up.words).toBe("Moved Savings up. It is now 4 of 10, in column 1.");
 		expect(seen(up.layout).slice(0, 5)).toEqual(["verdict", "job-health", "flags", "savings", "tiles"]);
 	});
 
@@ -456,10 +490,10 @@ describe("moving a card", () => {
 			kind: "end",
 			words: "Verdict is already first.",
 		});
-		expect(moveWidgetStep(wide, "wide", "envelopes", 1)).toEqual({
+		expect(moveWidgetStep(wide, "wide", "insights-highlights", 1)).toEqual({
 			ok: false,
 			kind: "end",
-			words: "Envelopes this week is already last.",
+			words: "Highlights is already last.",
 		});
 	});
 
@@ -468,7 +502,7 @@ describe("moving a card", () => {
 		// Owed to family sits between Savings and the chart but is hidden: Savings goes below the chart in one step.
 		const down = applied("phone", moveWidgetStep(phone, "phone", "savings", 1));
 		expect(seen(down.layout).slice(3, 6)).toEqual(["tiles", "chart", "savings"]);
-		expect(down.words).toBe("Moved Savings down. It is now 6 of 8.");
+		expect(down.words).toBe("Moved Savings down. It is now 6 of 9.");
 	});
 
 	it("does nothing for a card that isn't drawn", () => {
@@ -525,8 +559,8 @@ describe("hiding and adding a card", () => {
 		const done = applied("wide", hideWidget(wide, "wide", "savings"));
 		expect(done.words).toBe("Hid Savings. Add puts it back, under Add a widget.");
 		expect(seen(done.layout)).not.toContain("savings");
-		expect(hiddenCards(done.layout).map((c) => c.id)).toEqual(["savings"]);
-		expect(widgetPlace(done.layout, "chart")?.words).toBe("7 of 8");
+		expect(hiddenCards(done.layout).map((c) => c.id)).toEqual(["savings", ...INSIGHTS.slice(1)]);
+		expect(widgetPlace(done.layout, "chart")?.words).toBe("7 of 9");
 	});
 
 	it("keeps the card's width and settings while it is hidden", () => {
@@ -543,15 +577,15 @@ describe("hiding and adding a card", () => {
 		const back = applied("wide", addWidget(hid.layout, "wide", "savings"));
 		// The first free place for its size: the gap its hiding left (nothing else moved).
 		expect(seen(back.layout)).toEqual(seen(wide));
-		expect(back.words).toBe("Added Savings. It is now 5 of 9, in column 1.");
-		expect(hiddenCards(back.layout)).toEqual([]);
+		expect(back.words).toBe("Added Savings. It is now 5 of 10, in column 1.");
+		expect(hiddenCards(back.layout).map((c) => c.id)).toEqual(INSIGHTS.slice(1));
 	});
 
 	it("adds the phone's Owed to family, which the app starts without", () => {
 		const phone = layoutOf("phone");
 		const done = applied("phone", addWidget(phone, "phone", "owed-to-family"));
 		expect(seen(done.layout).at(-1)).toBe("owed-to-family");
-		expect(done.words).toBe("Added Owed to family. It is now 9 of 9.");
+		expect(done.words).toBe("Added Owed to family. It is now 10 of 10.");
 		expect(done.entries.find((e) => e.id === "owed-to-family")).toEqual({ id: "owed-to-family" });
 		expect(isUsualLayout("admin", "phone", done.layout)).toBe(false);
 	});
@@ -660,5 +694,35 @@ describe("saving an edit and reading it back", () => {
 		expect(ARRANGE_WORDS.open).toBe("Edit dashboard");
 		expect(ARRANGE_WORDS.editing.phone).toContain("phone layout");
 		expect(ARRANGE_WORDS.editing.wide).toContain("desktop layout");
+	});
+});
+
+describe("who has a card on from the start", () => {
+	it("is everyone for a card the table doesn't limit, and a phone-only start hides it on a phone for both", () => {
+		expect(startsHiddenFor("savings", "wide")).toBe(false);
+		expect(startsHiddenFor("owed-to-family", "wide")).toBe(false);
+		expect(startsHiddenFor("owed-to-family", "phone")).toBe(true);
+	});
+
+	it("is everyone for Highlights, and nobody for the other four Insights cards", () => {
+		for (const mode of ["wide", "phone"] as const) {
+			expect(startsHiddenFor("insights-highlights", mode)).toBe(false);
+			for (const id of INSIGHTS.slice(1)) expect(startsHiddenFor(id, mode)).toBe(true);
+		}
+	});
+
+	it("leaves the old phone-only test as it was", () => {
+		expect(startsHidden("owed-to-family", "phone")).toBe(true);
+		expect(startsHidden("insights-month", "wide")).toBe(false);
+	});
+
+	it("shows an added Insights card where Add puts it, and a Member can add one", () => {
+		const added = applied(
+			"wide",
+			addWidget(layoutOf("wide", undefined, "member"), "wide", "insights-trend"),
+			"member",
+		);
+		expect(seen(added.layout)).toContain("insights-trend");
+		expect(added.entries.find((e) => e.id === "insights-trend")?.hidden).toBeUndefined();
 	});
 });

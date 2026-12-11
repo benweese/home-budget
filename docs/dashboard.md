@@ -22,7 +22,9 @@ other pages read. The page decides nothing: it only shows the answer, in words a
 6. **Savings** and **Owed to family** (two outlined cards side by side on a wide screen), then **the balance chart** and
    **Envelopes this week**, each its own outlined card.
 7. **Add a charge,** a card that stops at 40rem wide.
-8. **Help and Emergency links** at the very end.
+8. **Highlights** (both people's pages start with it): a few plain sentences about where the money went. It is one of five
+   [Insights widgets](./insights); the other four start off and are added with **Add a widget**.
+9. **Help and Emergency links** at the very end.
 
 On a phone every part is there except **Owed to family**, which needs a wider screen, and everything runs in one column.
 The look is the Lynx Ledger's: dark outlined cards with a one-step lighter tile inside At a glance (two by two on a
@@ -151,7 +153,12 @@ the admin only.
 
 **Flags** is a widget (`flags`, both roles): the list, "Nothing looks off." when there is none, and an Undo line under it after a Dismiss. It reads on its own, so the page's numbers never wait for it. Details: [Warning flags](./flags).
 
-**For the next widget** (the inbox, insights): a widget is one row in core's widget table
+**The Insights widgets** (Highlights, This month vs last month, Spend by envelope, Top stores, Last few months) are
+cards like the others: add, hide, move and size them the same way. Highlights is on from the start for both people; the other
+four are under **Add a widget**. A page with none of them never asks for them. They share one
+read, so five on the page are one request. See [Insights](./insights).
+
+**For the next widget** (the inbox): a widget is one row in core's widget table
 (`packages/core/src/dashboard-widgets.ts`: id, title, who may have it, its least, usual and most columns and rows) and one
 view in the web registry (`apps/web/src/pages/dashboard/widgets.tsx`). The grid, the edit bar, saving and the gallery read
 those two, so nothing else changes. Details: [ADR 0028](./adr/0028-gridstack-for-the-dashboard-grid).

@@ -1,0 +1,146 @@
+{
+	"viewerId": "gomez",
+	"timeZone": "America/New_York",
+	"aliases": [
+		{
+			"match": "Graveside",
+			"merchant": "Graveside Grocer",
+			"envelopeId": "groceries"
+		},
+		{
+			"match": "Hemlock & Co",
+			"merchant": "Hemlock & Co.",
+			"envelopeId": "shopping"
+		},
+		{
+			"match": "Ravens Roost",
+			"merchant": "The Raven's Roost",
+			"envelopeId": "eatingout"
+		},
+		{
+			"match": "Model Rail",
+			"merchant": "Model Rail Emporium"
+		},
+		{
+			"match": "Cellar Market",
+			"merchant": "Cellar Market",
+			"envelopeId": "groceries"
+		}
+	],
+	"movements": [
+		{
+			"match": "to trust",
+			"moneyOut": "hobby transfer"
+		},
+		{
+			"match": "Fester loan",
+			"moneyIn": "family loan in",
+			"moneyOut": "family loan payback"
+		}
+	],
+	"now": "2026-12-10T15:00:00Z",
+	"historyStart": "2026-11-01",
+	"envelopes": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"tag": "groceries",
+			"kind": "budget",
+			"private": false,
+			"createdBy": "gomez",
+			"builtIn": true,
+			"weekly": 22500
+		},
+		{
+			"id": "shopping",
+			"name": "Shopping",
+			"tag": "shopping",
+			"kind": "budget",
+			"private": false,
+			"createdBy": "gomez",
+			"builtIn": true,
+			"weekly": 9000
+		},
+		{
+			"id": "eatingout",
+			"name": "Eating out",
+			"tag": "eatingout",
+			"kind": "budget",
+			"private": false,
+			"createdBy": "gomez",
+			"builtIn": true,
+			"weekly": 7500
+		},
+		{
+			"id": "fester",
+			"name": "Uncle Fester's gift",
+			"tag": "fester",
+			"kind": "fund",
+			"private": false,
+			"createdBy": "morticia",
+			"builtIn": false,
+			"custom": {
+				"start": "2026-10-30",
+				"end": "2027-01-31",
+				"cents": 25000
+			}
+		}
+	],
+	"entries": [
+		{
+			"id": "e001",
+			"date": "2026-11-07",
+			"cents": -8000,
+			"status": "posted",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 8000]]
+		},
+		{
+			"id": "e002",
+			"date": "2026-12-03",
+			"cents": -8800,
+			"status": "posted",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 8800]]
+		},
+		{
+			"id": "e003",
+			"date": "2026-11-22",
+			"cents": -6400,
+			"status": "posted",
+			"note": "Hemlock & Co. gift #fester",
+			"parts": [["fester", 6400]]
+		},
+		{
+			"id": "e004",
+			"date": "2026-12-04",
+			"cents": -2000,
+			"status": "posted",
+			"note": "Check back to Fester #fester",
+			"parts": [["fester", 2000]],
+			"fundReturn": true
+		},
+		{
+			"id": "e005",
+			"date": "2026-12-05",
+			"cents": 6400,
+			"status": "posted",
+			"note": "From savings #fester",
+			"parts": [["fester", 6400]]
+		},
+		{
+			"id": "e006",
+			"date": "2026-12-06",
+			"cents": -3000,
+			"status": "posted",
+			"note": "Hemlock & Co. gift #fester",
+			"parts": [["fester", 3000]]
+		}
+	],
+	"facts": [
+		{
+			"entryId": "e005",
+			"movement": true
+		}
+	]
+}

@@ -19,6 +19,7 @@ import { bobRoutes } from "./routes/bob.ts";
 import { discordRoutes } from "./routes/discord.ts";
 import { envelopeEditorRoutes } from "./routes/envelope-editor.ts";
 import { flagRoutes } from "./routes/flags.ts";
+import { insightsRoutes } from "./routes/insights.ts";
 import { envelopeWeekRoutes } from "./routes/envelope-week.ts";
 import { weeklyAmountRoutes } from "./routes/weekly-amount.ts";
 import { devJobRoutes, devRoutesOff } from "./routes/dev-jobs.ts";
@@ -62,6 +63,7 @@ export const api = new Hono<AppEnv>()
 	.route("/", aliasCleanupRoutes)
 	.route("/", ledgerRoutes)
 	.route("/", envelopeEditorRoutes)
+	.route("/", insightsRoutes)
 	.route("/", envelopeWeekRoutes)
 	.route("/", weeklyAmountRoutes)
 	.route("/", accountRoutes)

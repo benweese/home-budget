@@ -66,14 +66,14 @@ export function groupBy<T>(rows: readonly T[], key: (row: T) => string): Map<str
 export interface LoadOptions {
 	/**
 	 * Read only the entries dated on or after this day (their parts and roll state with them), for a read that needs only a window
-	 * of history (the warning flags). Everything else (the household's settings, recurring items, envelopes, aliases) is read whole.
+	 * of history (the warning flags and Insights read a few months, never the whole history). Everything else (the household's settings, recurring items, envelopes, aliases) is read whole.
 	 * Left out = every entry, as every other read has it.
 	 */
-	readonly entriesSince?: IsoDate;
+	readonly entriesFrom?: IsoDate;
 }
 
 export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<Household> {
-	const since = options.entriesSince;
+	const since = options.entriesFrom;
 	const entryWhere =
 		since === undefined
 			? isNull(t.entries.archivedAt)
