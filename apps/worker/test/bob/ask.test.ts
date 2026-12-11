@@ -303,13 +303,17 @@ describe("before the model", () => {
 	});
 
 	test("never throws: a database that fails is 'unavailable'", async () => {
-		const broken = bindings({
-			DB: {
-				prepare: () => {
-					throw new Error("down");
-				},
-			} as never,
+		const down = new Proxy(env.DB, {
+			get: (target, key): unknown => {
+				if (key === "prepare") {
+					return () => {
+						throw new Error("down");
+					};
+				}
+				return Reflect.get(target, key);
+			},
 		});
+		const broken = bindings({ DB: down });
 		const answer = await askBob(
 			broken,
 			{ asker: morticia, question: "How are my envelopes looking?", channel: "app" },
@@ -702,13 +706,17 @@ describe("a plain Can I spend question (answered with no model)", () => {
 	});
 
 	test("never throws: the household's data failing is 'unavailable', not an error", async () => {
-		const broken = bindings({
-			DB: {
-				prepare: () => {
-					throw new Error("down");
-				},
-			} as never,
+		const down = new Proxy(env.DB, {
+			get: (target, key): unknown => {
+				if (key === "prepare") {
+					return () => {
+						throw new Error("down");
+					};
+				}
+				return Reflect.get(target, key);
+			},
 		});
+		const broken = bindings({ DB: down });
 		const answer = await askBob(
 			broken,
 			{ asker: morticia, question: "Can I spend $9?", channel: "app" },
