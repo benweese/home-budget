@@ -22,6 +22,8 @@ import { envelopeNameFor, envelopeSummary, isArchived, type Envelope } from "../
 import { buildForecast, type ForecastLine } from "../forecast.ts";
 import { fundSentence, fundTally } from "../fund.ts";
 import { formatDay } from "../format.ts";
+import { salesTaxRateText } from "../sales-tax.ts";
+import { taxPlaceWhere } from "../sales-tax-places.ts";
 import { partnerCheck, partnerHome, type PartnerCheckAnswer, type PartnerSnapshot } from "../partner.ts";
 import type { RecurringSnapshot } from "../recurring-page.ts";
 import { recurringUpcoming } from "../recurring-upcoming.ts";
@@ -150,14 +152,27 @@ function canISpend(
 			note: CHECK_NOTE,
 			date: day,
 			...(envelopeId === undefined ? {} : { envelopeId }),
+			...(call.tax === "none" ? { noTax: true } : {}),
+			...(call.place === undefined ? {} : { placeId: call.place }),
 		},
 		now,
 	);
 	if (!result.ok) return result.problems.map((problem) => fact("Check", `The check can't run: ${problem}`));
+	const { price } = result;
+	const purchase = bobMoney(call.amountCents);
+	// The place is named only when it isn't the household's usual one.
+	const where = taxPlaceWhere(price, snapshot.salesTaxPlace);
+	// The check ran on the total (MR-182): say the price, the tax and the total, or that no sales tax was added.
+	const withTax =
+		price.kind === "taxed"
+			? `a ${purchase} purchase plus ${bobMoney(price.taxCents)} sales tax (${salesTaxRateText(price.rateBp)})${where}, ${bobMoney(price.totalCents)} in all,`
+			: price.kind === "exempt"
+				? `a ${purchase} purchase with no sales tax${where}`
+				: `a ${purchase} purchase`;
 	return [
 		fact(
 			"Purchase",
-			`Checking a ${bobMoney(call.amountCents)} purchase on ${formatDay(day)}${envelopeName === undefined ? "" : ` from ${envelopeName}`}`,
+			`Checking ${withTax} on ${formatDay(day)}${envelopeName === undefined ? "" : ` from ${envelopeName}`}`,
 			call.amountCents,
 		),
 		fact("The check says", verdictWords(result, home.admin.name)),

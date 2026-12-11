@@ -40,6 +40,7 @@ import { weeklyAmountStates } from "./gallery-weekly-amount.tsx";
 import { AccountMenu } from "./components/AccountMenu.tsx";
 import { dockStates } from "./gallery-bob-dock.tsx";
 import { bobStates } from "./gallery-bob.tsx";
+import { spendTaxStates } from "./gallery-spend.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
 import { SiteNav } from "./components/SiteNav.tsx";
 import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
@@ -1073,6 +1074,22 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 							notice={{ kind: "undone", text: "Undone. The entry is archived, not deleted." }}
 						/>
 					</State>
+				</section>
+			)}
+
+			{shown("g-spend-tax") && (
+				<section class="gallery-section" aria-labelledby="g-spend-tax">
+					<h2 id="g-spend-tax">Can I spend this? with sales tax</h2>
+					<p>
+						The form with its "No sales tax on this" box, then the answer with the price, the sales tax and
+						the total: tax added, the box ticked, a household with no tax, the tax tipping a purchase over its
+						envelope, a No, an amount that can't be read, and a purchase the app can't check.
+					</p>
+					{spendTaxStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
 				</section>
 			)}
 

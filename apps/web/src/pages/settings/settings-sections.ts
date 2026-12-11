@@ -28,6 +28,7 @@ const SECTION_OF_KEY: Readonly<Record<string, SectionId>> = {
 	family_loan_owed: "money",
 	family_lender_name: "money",
 	add_sanity_cap: "money",
+	sales_tax_place: "money",
 	job_pull_hours: "bank",
 	job_health_hour: "jobs",
 	backup_hour: "jobs",

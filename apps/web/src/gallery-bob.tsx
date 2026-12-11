@@ -155,7 +155,7 @@ export function bobStates(): readonly { readonly title: string; readonly node: C
 						question: "How are we doing this month?",
 						answer: {
 							kind: "refused",
-							text: "Typing your own question needs the real app. This demo only answers the suggested questions, so pick one of those.",
+							text: 'Typing your own question needs the real app. This demo answers the suggested questions and a plain "Can I spend $12.50?", so pick one of those.',
 						},
 					},
 				],

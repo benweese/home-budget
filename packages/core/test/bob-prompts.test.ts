@@ -163,6 +163,23 @@ describe("parseToolCall", () => {
 		});
 	});
 
+	it("reads a tax place by its id, and no other word for one", () => {
+		ok('{"tool":"can_i_spend","args":{"amount":"40","place":"omaha-ne","tax":"none"}}', {
+			tool: "can_i_spend",
+			amountCents: 4_000,
+			tax: "none",
+			place: "omaha-ne",
+		});
+		for (const place of ['"Omaha, NE"', '"atlantis"', '"none"', "7", "null", '""']) {
+			no(`{"tool":"can_i_spend","args":{"amount":"40","place":${place}}}`, "bad-args");
+		}
+	});
+
+	it("tells the model the place ids it may pick", () => {
+		const spec = BOB_TOOLS.find((t) => t.name === "can_i_spend");
+		expect(spec?.args).toContain("lincoln-ne, omaha-ne, sioux-falls-sd, council-bluffs-ia");
+	});
+
 	it("is tolerant of code fences, a thinking block and a sentence around the object", () => {
 		ok('```json\n{"tool":"balances"}\n```', { tool: "balances" });
 		ok('```\n{"tool":"balances"}\n```', { tool: "balances" });
