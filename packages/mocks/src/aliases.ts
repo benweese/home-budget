@@ -6,12 +6,14 @@
 
 import {
 	parseIsoDate,
+	varyingSpend,
 	type AliasApplyEntry,
 	type AliasChoice,
 	type AliasRecord,
 	type AliasesSnapshot,
 	type IsoDate,
 	type SampleLine,
+	type VaryEntry,
 } from "@home-budget/core";
 import { aliases, bankLineWords, envelopes, movementRows, people } from "./addams.ts";
 
@@ -61,8 +63,13 @@ export function aliasSampleLines(): SampleLine[] {
 	];
 }
 
-/** The page's data in a state, as plain JSON. */
+/** The page's data in a state, as plain JSON: the table of the state and what each store's amounts did (MR-211). */
 export function aliasesSnapshot(scenario: AliasesScenario = "list"): AliasesSnapshot {
+	const table = aliasesTable(scenario);
+	return { ...table, varying: aliasVaryingStores(table.aliases) };
+}
+
+function aliasesTable(scenario: AliasesScenario): AliasesSnapshot {
 	const base = {
 		envelopes: aliasEnvelopeChoices(),
 		people: aliasOwnerChoices(),
@@ -101,6 +108,57 @@ export function aliasesSnapshot(scenario: AliasesScenario = "list"): AliasesSnap
 			return { ...base, aliases: aliasRecords() };
 	}
 }
+
+/** The demo's moment for the numbers of a store (the demo's own now, the household's zone). */
+export const ALIAS_VARY_NOW = new Date("2026-12-03T15:00:00Z");
+
+/** The household's zone, as the demo reads it. */
+const DEMO_ZONE = "America/New_York";
+
+/**
+ * Posted money out at the corner grocer over the last months, oldest first, and two at a market. All made up; each id is unique and the dates are
+ * inside the six months before the demo's Dec 3.
+ */
+export function aliasVaryEntries(): VaryEntry[] {
+	const grocer = (id: string, date: string, cents: number): VaryEntry => ({
+		id,
+		date: parseIsoDate(date),
+		amountCents: -cents,
+		status: "posted",
+		merchant: "Graveside Grocer",
+	});
+	return [
+		grocer("vary-g01", "2026-07-14", 9_450),
+		grocer("vary-g02", "2026-08-09", 10_200),
+		grocer("vary-g03", "2026-08-30", 8_800),
+		grocer("vary-g04", "2026-09-20", 11_340),
+		grocer("vary-g05", "2026-10-11", 9_975),
+		grocer("vary-g06", "2026-10-25", 12_105),
+		grocer("vary-g07", "2026-11-08", 8_030),
+		grocer("vary-g08", "2026-11-22", 10_860),
+		grocer("vary-g09", "2026-11-29", 9_120),
+		grocer("vary-g10", "2026-12-01", 8_412),
+		// Two at a market with no alias in the table: it shows up once an alias is made for it.
+		{
+			id: "vary-m01",
+			date: parseIsoDate("2026-11-20"),
+			amountCents: -4_000,
+			status: "posted",
+			merchant: "Moonlit Market",
+		},
+		{
+			id: "vary-m02",
+			date: parseIsoDate("2026-12-02"),
+			amountCents: -5_500,
+			status: "posted",
+			merchant: "Moonlit Market",
+		},
+	];
+}
+
+/** The numbers of every store among `rows` that has posted money out in the demo's entries. */
+export const aliasVaryingStores = (rows: readonly AliasRecord[]) =>
+	varyingSpend(aliasVaryEntries(), rows, ALIAS_VARY_NOW, DEMO_ZONE);
 
 /** The day the demo's Aliases page reads "earlier entries" on (the demo's own today). */
 export const ALIAS_APPLY_TODAY: IsoDate = parseIsoDate("2026-12-03");

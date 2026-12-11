@@ -22,6 +22,7 @@ import {
 } from "./matching.ts";
 import { canonicalKey, nameProblem, type NameProblem } from "./merchants.ts";
 import { signedMoney } from "./format.ts";
+import { varyingTableView, type VaryingStore, type VaryingTableView } from "./varying-spend.ts";
 
 /**
  * Longest spelling in a Match, longest whole Match, canonical merchant and notes the page takes (the Worker enforces the same).
@@ -65,6 +66,8 @@ export interface AliasesSnapshot {
 	readonly movements: readonly MovementRow[];
 	readonly words: BankLineWords;
 	readonly lines: readonly SampleLine[];
+	/** What each store's amounts did over the last months (MR-211), worked out by the server for the stores that have posted spending; none = none sent. */
+	readonly varying?: readonly VaryingStore[];
 }
 
 /** The household as an owner, with the name every screen uses for it. */
@@ -88,6 +91,8 @@ export interface AliasRowView {
 	readonly ownerLabel: string;
 	readonly cardPayment: boolean;
 	readonly notes: string;
+	/** What this store's amounts did over time, in words, when the store has posted spending and the server sent its numbers (MR-211). */
+	readonly varying?: VaryingTableView;
 	/** Plain-words problems with the row (a duplicate Match, an envelope that is gone ...). Empty = fine. */
 	readonly problems: readonly string[];
 	/** How many of the recent lines this row wins, in words ("Wins 3 of 12 recent lines." / "Catches no recent lines."). */
@@ -148,6 +153,12 @@ function winCounts(snapshot: AliasesSnapshot): Map<string, number> {
 		if (id !== undefined) wins.set(id, (wins.get(id) ?? 0) + 1);
 	}
 	return wins;
+}
+
+/** The words for one alias's store, or none (the store has no posted spending, or the server sent none). */
+function varyingOf(snapshot: AliasesSnapshot, alias: AliasRecord): VaryingTableView | undefined {
+	const store = snapshot.varying?.find((v) => v.aliasId === alias.id);
+	return store === undefined ? undefined : varyingTableView(store);
 }
 
 /** The movement words that are also one of an alias's spellings: the movement wins, so the alias never gets those lines. */
@@ -219,6 +230,7 @@ export function aliasesPage(snapshot: AliasesSnapshot, filter = ""): AliasesPage
 			);
 		}
 		const n = wins.get(a.id) ?? 0;
+		const varying = varyingOf(snapshot, a);
 		return {
 			id: a.id,
 			match: a.match,
@@ -236,6 +248,7 @@ export function aliasesPage(snapshot: AliasesSnapshot, filter = ""): AliasesPage
 				"Someone who isn't listed",
 			),
 			cardPayment: a.cardPayment === true,
+			...(varying === undefined ? {} : { varying }),
 			notes: a.notes,
 			problems: own,
 			sameNameIds: sameName,
