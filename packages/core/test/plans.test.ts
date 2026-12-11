@@ -313,9 +313,9 @@ describe("commitments and what is free", () => {
 		expect(availableFor(facts, { paycheckCents: 99_999, weekCents: 99_999 }, "paycheck")).toBe(0);
 	});
 
-	it("fit: comfortable up to 60% of what is free, tight up to all of it, none beyond", () => {
-		expect(fitOf(60, 100)).toBe("comfortable");
-		expect(fitOf(61, 100)).toBe("tight");
+	it("fit: comfortable up to 50% of what is free, tight up to all of it, none beyond", () => {
+		expect(fitOf(50, 100)).toBe("comfortable");
+		expect(fitOf(51, 100)).toBe("tight");
 		expect(fitOf(100, 100)).toBe("tight");
 		expect(fitOf(101, 100)).toBe("none");
 		expect(fitOf(1, 0)).toBe("none");
@@ -349,7 +349,7 @@ describe("MR-222: planSavings goldens", () => {
 		expect(shape(c)).toEqual([
 			["faster", 60_000, 1, d("2026-12-18"), "tight"],
 			["steady", 30_000, 2, d("2026-12-31"), "comfortable"],
-			["gentler", 20_000, 3, d("2027-01-15"), "comfortable"],
+			["gentler", 15_000, 4, d("2027-01-29"), "comfortable"],
 		]);
 		const [faster, steady] = c.options;
 		expect(faster?.words).toBe("Set aside $600.00 once, on Fri, Dec 18, 2026.");
@@ -427,11 +427,11 @@ describe("MR-222: planSavings goldens", () => {
 		);
 	});
 
-	it("a date that fits: 'By your date' joins two of the standard options, in the order they finish", () => {
+	it("a date that fits: 'By your date' is listed once where Gentler is the same plan, in the order they finish", () => {
 		const c = run({ targetDate: d("2027-01-31") });
 		expect(shape(c)).toEqual([
+			["faster", 60_000, 1, d("2026-12-18"), "tight"],
 			["steady", 30_000, 2, d("2026-12-31"), "comfortable"],
-			["gentler", 20_000, 3, d("2027-01-15"), "comfortable"],
 			["date", 15_000, 4, d("2027-01-29"), "comfortable"],
 		]);
 		const date = c.options.find((o) => o.key === "date");
@@ -445,7 +445,7 @@ describe("MR-222: planSavings goldens", () => {
 		expect(shape(c)).toEqual([
 			["faster", 60_000, 1, d("2026-12-18"), "tight"],
 			["date", 30_000, 2, d("2026-12-31"), "comfortable"],
-			["gentler", 20_000, 3, d("2027-01-15"), "comfortable"],
+			["gentler", 15_000, 4, d("2027-01-29"), "comfortable"],
 		]);
 		const date = c.options.find((o) => o.key === "date");
 		expect(date?.meetsDate).toBe(true);
@@ -510,7 +510,7 @@ describe("MR-222: planSavings goldens", () => {
 		expect(shape(c)).toEqual([
 			["faster", 30_000, 2, d("2026-12-31"), "tight"],
 			["steady", 20_000, 3, d("2027-01-15"), "comfortable"],
-			["gentler", 12_000, 5, d("2027-02-12"), "comfortable"],
+			["gentler", 10_000, 6, d("2027-02-26"), "comfortable"],
 		]);
 		// Editing the first plan leaves it out of what is taken.
 		expect(run({ plans: [first], exceptPlanId: "first" }).availableCents).toBe(70_000);
