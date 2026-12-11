@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { render } from "preact";
 import { page, userEvent } from "vitest/browser";
 import "../../src/app.css";
 import { App } from "../../src/App.tsx";
@@ -136,6 +137,17 @@ test("each group is remembered per person: closed groups are kept, in the one ke
 	// Opening a group again is remembered too.
 	summaryOf(first, "Manage").click();
 	await expect.poll(() => storage.data.get(sidebarStorageKey("gomez"))).toBe('{"closed":["Bob"]}');
+});
+
+test("a person who is known a moment after the first drawing still gets their closed groups, not everything open", async () => {
+	await page.viewport(1280, 900);
+	const storage = memory();
+	storage.data.set(sidebarStorageKey("gomez"), '{"closed":["Manage"]}');
+	const root = mount(<SidebarNav links={LINKS} personId={undefined} storage={storage} />);
+	expect(groupOf(root, "Manage").open).toBe(true);
+	render(<SidebarNav links={LINKS} personId="gomez" storage={storage} />, root);
+	await expect.poll(() => groupOf(root, "Manage").open).toBe(false);
+	expect(groupOf(root, "Daily").open).toBe(true);
 });
 
 test("with no person (the session could not be read) a choice lasts the visit and is written nowhere", async () => {

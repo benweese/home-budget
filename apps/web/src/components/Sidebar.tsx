@@ -63,9 +63,23 @@ export function SidebarNav({
 	onNavigated?: () => void;
 }) {
 	const wideScreen = useMatchMedia(WIDE_SCREEN);
-	const [closed, setClosed] = useState<ReadonlySet<string>>(() =>
-		startClosed === undefined ? readClosedGroups(storage, personId) : new Set(startClosed),
-	);
+	// The person may only be known a moment after the first drawing (the page loads who is signed in): the choice is read
+	// again for whoever arrives, so a closed group is not drawn open after a reload.
+	const [kept, setKept] = useState<{
+		readonly for: string | undefined;
+		readonly closed: ReadonlySet<string>;
+	}>(() => ({
+		for: personId,
+		closed: startClosed === undefined ? readClosedGroups(storage, personId) : new Set(startClosed),
+	}));
+	let closed = kept.closed;
+	if (startClosed === undefined && kept.for !== personId) {
+		closed = readClosedGroups(storage, personId);
+		setKept({ for: personId, closed });
+	}
+	const setClosed = (next: ReadonlySet<string>): void => {
+		setKept({ for: personId, closed: next });
+	};
 	const shown = links.filter((link) => wideScreen || !link.desktopOnly);
 	const groups = groupsOf(shown);
 	if (groups.length === 0) return null;
