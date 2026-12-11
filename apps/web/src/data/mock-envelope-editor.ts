@@ -219,9 +219,7 @@ export function createMockEnvelopeEditor(options: {
 		| { readonly kind: "ok"; readonly record: EnvelopeRecord }
 		| { readonly kind: "gone" | "stale" | "blocked"; readonly message: string } => {
 		const raw = facts.find((f) => f.id === id);
-		// Another person's private envelope is `gone` whatever its state: its archived words would say it exists.
-		if (raw === undefined || (raw.private && raw.createdBy !== personId))
-			return { kind: "gone", message: ENVELOPE_GONE_WORDS };
+		if (raw === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
 		if (
 			isArchived(
 				{ builtIn: raw.builtIn, ...(raw.closedOn === undefined ? {} : { closedOn: raw.closedOn }) },
