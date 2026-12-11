@@ -13,15 +13,21 @@
  * which way the answer was made, why a fallback happened).
  */
 
-import { dateInZone } from "../dates.ts";
+import { dateInZone, parseIsoDate } from "../dates.ts";
 import type { PartnerSnapshot } from "../partner.ts";
-import { factsAnswer } from "./facts.ts";
+import { bobName, factsAnswer } from "./facts.ts";
 import { envelopeNameFor } from "../envelopes.ts";
+import { questionNamesPlace } from "../sales-tax-places.ts";
 import { bobMentions, bobQuestionAmounts, bobQuestionSaysDay, guessToolCall } from "./guess.ts";
 import { BOB_NO_NUMBERS_WORDS } from "./chips.ts";
 import { buildPrompts, explainPrompt, parseToolCall, bobStripThinking } from "./prompts.ts";
-import { refusalFor } from "./refuse.ts";
-import { bobToolSpec, bobToolsForRole } from "./specs.ts";
+import {
+	bobQuestionSaysNoTax,
+	bobRefusalFor,
+	isPlainSpendQuestion,
+	parseSpendQuestion,
+} from "./spend-question.ts";
+import { bobRoleMayUse, bobToolSpec, bobToolsForRole } from "./specs.ts";
 import { bobVerifiedAsker, runBobTool } from "./tools.ts";
 import { validateAnswer } from "./validate.ts";
 import {
@@ -176,6 +182,8 @@ function spendProblem(call: BobToolCall, question: string, partner: PartnerSnaps
 		return "envelope-not-in-question";
 	}
 	if (call.date !== undefined && !bobQuestionSaysDay(question, call.date)) return "date-not-in-question";
+	if (call.tax === "none" && !bobQuestionSaysNoTax(question)) return "tax-not-in-question";
+	if (call.place !== undefined && !questionNamesPlace(question, call.place)) return "place-not-in-question";
 	return undefined;
 }
 
@@ -227,6 +235,72 @@ export async function answerQuestion(input: BobQuestionInput): Promise<BobRun> {
 	}
 }
 
+/**
+ * The deterministic route for a plain spend question (MR-182): `parseSpendQuestion` reads it, the spend check runs on the asker's
+ * own snapshot and the answer is the check's own words (`factsAnswer`, with the tax line). No model is called. Nothing when the
+ * question is not a plain spend check, or names a day or an envelope this can't read: the caller goes on as for any question.
+ */
+function spendQuestionRun(
+	question: string,
+	partner: PartnerSnapshot,
+	asker: BobAsker,
+	now: Date,
+	tally: Tally,
+): BobRun | undefined {
+	if (!bobRoleMayUse(asker.role, "can_i_spend")) return undefined;
+	let today: string | undefined;
+	try {
+		today = dateInZone(now, partner.timeZone);
+	} catch {
+		return undefined;
+	}
+	const names = partner.ledger.envelopes.flatMap((e) => {
+		const name = envelopeNameFor(e, partner.viewerId);
+		return name === undefined ? [] : [bobName(name)];
+	});
+	const parsed = parseSpendQuestion(question, { names, today: parseIsoDate(today) });
+	if (parsed === undefined) return undefined;
+	const result = runBobTool(parsed.call, { partner }, now, asker);
+	if (!result.ok) {
+		return run(tally, { kind: "unavailable", text: BOB_NO_NUMBERS_WORDS }, "rules", {
+			tool: "can_i_spend",
+			fallback: "tool-failed",
+			detail: result.reason,
+		});
+	}
+	return run(tally, factsAnswer(result.facts), "facts", { tool: "can_i_spend" });
+}
+
+/**
+ * A plain spend question answered with no model, or nothing when the question is not one (then it goes the usual way). Loads only
+ * Partner's snapshot, and only once the question reads as a spend check. The Worker calls this BEFORE it takes a place in the
+ * model's daily allowance, so these questions cost no neurons and never count against it. Never throws.
+ */
+export async function answerSpendQuestion(
+	input: Omit<BobQuestionInput, "model">,
+): Promise<BobRun | undefined> {
+	const tally: Tally = { calls: 0, input: 0, output: 0, neurons: 0, reported: 0, complete: true };
+	try {
+		const question = input.question.replace(/\s+/g, " ").trim();
+		if (question === "" || question.length > BOB_QUESTION_MAX) return undefined;
+		// The grammar first, with any day: most questions stop here and no data is read.
+		if (bobRefusalFor(question) !== undefined || !isPlainSpendQuestion(question)) return undefined;
+		const partner = await load(input.snapshotFor.partner);
+		if (partner === undefined) {
+			return run(tally, { kind: "unavailable", text: BOB_NO_NUMBERS_WORDS }, "rules", {
+				fallback: "tool-failed",
+				detail: "no-data",
+			});
+		}
+		return spendQuestionRun(question, partner, bobVerifiedAsker(input.asker, partner), input.now, tally);
+	} catch {
+		return run(tally, { kind: "unavailable", text: BOB_NO_NUMBERS_WORDS }, "rules", {
+			fallback: "tool-failed",
+			detail: "error",
+		});
+	}
+}
+
 async function answerWith(input: BobQuestionInput, tally: Tally): Promise<BobRun> {
 	const { snapshotFor, now, model } = input;
 	const question = input.question.replace(/\s+/g, " ").trim();
@@ -234,7 +308,7 @@ async function answerWith(input: BobQuestionInput, tally: Tally): Promise<BobRun
 	if (question.length > BOB_QUESTION_MAX) {
 		return run(tally, { kind: "refused", text: BOB_QUESTION_TOO_LONG_WORDS }, "rules");
 	}
-	const refusal = refusalFor(question);
+	const refusal = bobRefusalFor(question);
 	if (refusal !== undefined) return run(tally, refusal, "rules", { detail: "refused" });
 
 	const partner = await load(snapshotFor.partner);
@@ -246,6 +320,9 @@ async function answerWith(input: BobQuestionInput, tally: Tally): Promise<BobRun
 	}
 	// What the asker may do is what the snapshot's own people say, never just the asker's word.
 	const asker = bobVerifiedAsker(input.asker, partner);
+	// A plain "can I spend $12.50" is the app's own spend check, answered from the facts: no model, no cost.
+	const direct = spendQuestionRun(question, partner, asker, now, tally);
+	if (direct !== undefined) return direct;
 	let today: string | undefined;
 	try {
 		today = dateInZone(now, partner.timeZone);

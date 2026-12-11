@@ -4,6 +4,7 @@
  * caller says mock mode is on, so a production build ignores them.
  */
 
+import { TAX_PLACES } from "@home-budget/core";
 import type {
 	AliasesScenario,
 	CardsScenario,
@@ -66,6 +67,10 @@ export interface MockOptions {
 	readonly settings?: SettingsScenario;
 	/** Which envelopes the Envelopes page starts with (`?envelopes=list|empty`); none = the usual household. */
 	readonly envelopes?: EnvelopesScenario;
+	/** `?tax=off`: a household whose sales tax rate is 0, so the checks add no tax and the page has no "No sales tax" box (MR-182). */
+	readonly tax?: "off";
+	/** `?place=omaha-ne`: the household's default tax place (an id from core's table of tax places); none = the app's default. */
+	readonly place?: string;
 	/** Which table the Money movements page starts with (`?movements=list|empty|problems`); none = the usual list. */
 	readonly movements?: MovementsScenario;
 	/** How much history the Insights widgets have (`?insights=history|one-month|partial|empty`); none = four months. */
@@ -136,6 +141,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const envelopes = MOCK_ENVELOPES_STARTS.find((s) => s === params.get("envelopes"));
 	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
 	const insights = MOCK_INSIGHTS_STARTS.find((s) => s === params.get("insights"));
+	const place = TAX_PLACES.find((p) => p.id === params.get("place"))?.id;
 	const raw = params.get("now");
 	const now = raw === null || raw === "" ? undefined : new Date(raw);
 	return {
@@ -152,5 +158,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(envelopes === undefined ? {} : { envelopes }),
 		...(movements === undefined ? {} : { movements }),
 		...(insights === undefined ? {} : { insights }),
+		...(params.get("tax") === "off" ? { tax: "off" as const } : {}),
+		...(place === undefined ? {} : { place }),
 	};
 }

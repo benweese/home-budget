@@ -257,8 +257,9 @@ describe("the snapshot's added facts", () => {
 		expect(mine).toMatchObject({
 			entryId: id,
 			label: "mine to take back",
-			amountText: "−$15.00",
-			amountCents: -1500,
+			// $15.00 plus the default sales tax ($1.09): Add it writes the total (MR-182).
+			amountText: "−$16.09",
+			amountCents: -1609,
 			envelope: "Shopping",
 			addedBy: { id: "morticia", name: "Morticia", avatar: "badge-2" },
 			canUndo: true,

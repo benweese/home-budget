@@ -25,7 +25,7 @@ export const GALLERY_PARTS = {
 			"g-icons",
 		],
 	},
-	spend: { title: "Partner's page", sections: ["g-recent", "g-move", "g-envelopes"] },
+	spend: { title: "Partner's page", sections: ["g-recent", "g-spend-tax", "g-move", "g-envelopes"] },
 	reconcile: { title: "Reconcile", sections: ["g-reconcile"] },
 	dashboard: { title: "Dashboard", sections: ["g-dash", "g-dash-edit"] },
 	insights: { title: "Insights widgets", sections: ["g-insights"] },

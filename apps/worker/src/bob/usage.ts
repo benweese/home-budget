@@ -76,6 +76,39 @@ export interface AskPlace {
 	readonly limit: number;
 }
 
+/**
+ * A plain "Can I spend $12.50?" is answered from the facts with no model (`answerSpendQuestion` in core), so it costs no neurons and
+ * never takes one of the asker's typed-question places. It still leaves one line, so a loop of them can't run a person's day of
+ * database writes up: the asker's own count of these a household day is capped at this. Generous on purpose: a person asks a few a day.
+ */
+export const DIRECT_ASKS_PER_DAY = 300;
+
+/**
+ * The key a no-model question is booked under: the asker's key with a prefix. No migration is needed for this (the table's `kind`
+ * list is fixed), and the lines can't be mistaken for a typed question: they have another person key, so the typed-question count
+ * and the neuron sums (these lines hold 0) never see them.
+ */
+const DIRECT_PREFIX = "direct:";
+export const directKeyOf = (personKey: string): string => `${DIRECT_PREFIX}${personKey}`.slice(0, 64);
+
+export interface DirectPlace {
+	readonly day: string;
+	readonly at: Date;
+	readonly personKey: string;
+	readonly channel: BobChannel;
+	readonly limit: number;
+}
+
+/** Books one no-model question for the asker if they have made fewer than the limit on the household day. True when it did. One statement, as `reserveAsk`. */
+export async function reserveDirectAsk(db: Db, place: DirectPlace): Promise<boolean> {
+	const key = directKeyOf(place.personKey);
+	const result = await db.run(sql`
+		INSERT INTO bob_asks (id, asked_on, asked_at, person_id, channel, kind, neurons, model_calls)
+		SELECT ${crypto.randomUUID()}, ${place.day}, ${place.at.toISOString()}, ${key}, ${place.channel}, 'ask', 0, 0
+		WHERE (SELECT count(*) FROM bob_asks WHERE asked_on = ${place.day} AND person_id = ${key}) < ${place.limit}`);
+	return result.meta.changes > 0;
+}
+
 /** Takes a place for a question: books its worst case if, and only if, the cap and the asker's limit both have room. True when it did. */
 export async function reserveAsk(db: Db, place: AskPlace): Promise<boolean> {
 	const { start, end } = utcDayBounds(place.at);

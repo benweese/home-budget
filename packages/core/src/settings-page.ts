@@ -25,6 +25,7 @@ import { addDays, daysBetween, isIsoDate, type IsoDate } from "./dates.ts";
 import { formatDay, formatMoney, formatTime, parseAmountText } from "./format.ts";
 import { DEFAULT_JOB_SCHEDULE, jobScheduleProblems, MAX_PULLS_PER_DAY } from "./job-dispatch.ts";
 import { smsLinkFor } from "./partner.ts";
+import { TAX_PLACE_CHOICES } from "./sales-tax-places.ts";
 import { DEFAULT_ROLL_CAP_DAYS } from "./roll.ts";
 import { parseTagAliases } from "./tags.ts";
 
@@ -184,6 +185,18 @@ export const SETTING_SPECS: readonly SettingSpec[] = [
 		fieldLabel: "Limit in dollars",
 		fieldHint: "More than zero. A purchase at or above it is refused.",
 		fallback: "Add it has no spending limit.",
+	}),
+	spec({
+		key: "sales_tax_place",
+		label: "Sales tax place",
+		group: "money",
+		type: "choice",
+		choices: TAX_PLACE_CHOICES,
+		required: false,
+		help: 'The household\'s default place for sales tax. The Can I spend this? check, Bob and the Discord /spend add that place\'s combined sales tax to a price before checking it; the Can I spend page lets the person pick another place for one check. Each check can also say "No sales tax on this". Pick "No sales tax added" for a household that wants no tax in its checks. The rates are in a table in the app, so a rate that changes needs an app update.',
+		fieldLabel: "Default place",
+		fieldHint: "The place the Can I spend page starts on.",
+		fallback: "The checks use the first place on the list.",
 	}),
 	spec({
 		key: "reconcile_mode",

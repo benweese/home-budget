@@ -8,3 +8,4 @@ export * from "./tools.ts";
 export * from "./guess.ts";
 export * from "./chips.ts";
 export * from "./answer.ts";
+export * from "./spend-question.ts";
