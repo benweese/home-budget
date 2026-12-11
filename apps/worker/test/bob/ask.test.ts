@@ -7,10 +7,12 @@ import {
 	type BobAsker,
 	type BobMessage,
 } from "@home-budget/core";
+import { sql } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import {
 	askBob,
 	BOB_ASKER_RESTING_WORDS,
+	BOB_DIRECT_LIMIT_WORDS,
 	BOB_NO_MODEL_WORDS,
 	bobRestingWords,
 	cleanAskerName,
@@ -24,7 +26,7 @@ import {
 	QUESTION_RESERVE_NEURONS,
 	WORST_CASE_CALL_NEURONS,
 } from "../../src/bob/neurons.ts";
-import { nextUtcMidnight } from "../../src/bob/usage.ts";
+import { DIRECT_ASKS_PER_DAY, nextUtcMidnight, usageOn } from "../../src/bob/usage.ts";
 import { createDb } from "../../src/db/index.ts";
 import { seedApi } from "../api/helpers.ts";
 import { bindings, bookAsks, everythingSeen, firstFactOf, netOn, rows, scripted, steady } from "./support.ts";
@@ -50,6 +52,7 @@ const q = (asker: BobAsker, question: string, offset: number, deps = {}) =>
 const kind = (answer: BobAnswer): string => answer.kind;
 /** When Bob wakes up after asking on `offset`: midnight in New York the next day, in UTC. */
 const wakes = (offset: number): string => new Date(Date.UTC(2026, 11, 4 + offset, 5)).toISOString();
+const everythingText = (answer: BobAnswer): string => JSON.stringify(answer);
 const never = () => scripted(new Error("must not be called"));
 /** What the cap's resting words say for a question asked at `now` in New York (the cap resets at 00:00 UTC, so 7:00 PM in winter). */
 const capWords = (now: Date, zone = "America/New_York"): string =>
@@ -300,13 +303,17 @@ describe("before the model", () => {
 	});
 
 	test("never throws: a database that fails is 'unavailable'", async () => {
-		const broken = bindings({
-			DB: {
-				prepare: () => {
-					throw new Error("down");
-				},
-			} as never,
+		const down = new Proxy(env.DB, {
+			get: (target, key): unknown => {
+				if (key === "prepare") {
+					return () => {
+						throw new Error("down");
+					};
+				}
+				return Reflect.get(target, key);
+			},
 		});
+		const broken = bindings({ DB: down });
 		const answer = await askBob(
 			broken,
 			{ asker: morticia, question: "How are my envelopes looking?", channel: "app" },
@@ -564,6 +571,158 @@ describe("the per-asker limit", () => {
 		expect(new Set((await rows()).filter((r) => r.asked_on === dayOf(43)).map((r) => r.person_id))).toEqual(
 			new Set([GUEST_ID]),
 		);
+	});
+});
+
+describe("a plain Can I spend question (answered with no model)", () => {
+	const factsOf = (answer: BobAnswer): string => (answer.kind === "answer" ? answer.text : "");
+	const directRows = async (offset: number) =>
+		(await rows()).filter((r) => r.asked_on === dayOf(offset) && r.person_id?.startsWith("direct:"));
+
+	test("is answered from the spend check with the household's sales tax, and the model is never asked", async () => {
+		const model = never();
+		const answer = await q(morticia, "Can I spend $50?", 70, { model });
+		expect(answer.kind).toBe("answer");
+		expect(factsOf(answer)).toContain("$50.00 purchase plus $3.63 sales tax (7.25%), $53.63 in all");
+		expect(model.seen).toHaveLength(0);
+	});
+
+	test("reads the place out of the words, and names it only when it is not the household's usual one", async () => {
+		const omaha = await q(morticia, "Can I spend $50 in Omaha?", 74, { model: never() });
+		expect(factsOf(omaha)).toContain("$50.00 purchase plus $3.50 sales tax (7%) in Omaha, NE, $53.50 in all");
+		const usual = await q(morticia, "Can I spend $50 in Lincoln?", 75, { model: never() });
+		expect(factsOf(usual)).toContain("$50.00 purchase plus $3.63 sales tax (7.25%), $53.63 in all");
+	});
+
+	test("costs no neurons: one counted line with 0 neurons and 0 calls under a key of its own, and no typed-question place", async () => {
+		await q(morticia, "Can I spend $12.50 tomorrow?", 71, { model: never() });
+		expect((await rows()).filter((r) => r.asked_on === dayOf(71))).toMatchObject([
+			{ person_id: "direct:morticia", kind: "ask", neurons: 0, model_calls: 0, channel: "app" },
+		]);
+		const usage = await usageOn(createDb(env.DB), { day: dayOf(71), now: on(71), personKey: "morticia" });
+		expect(usage).toEqual({ neurons: 0, asks: 0 });
+	});
+
+	test("is answered with no model bound at all, and with the day's neuron cap used up (Bob resting)", async () => {
+		const unbound = await q(morticia, "Can I spend $20?", 72);
+		expect(unbound.kind).toBe("answer");
+		await bookAsks("gomez", dayOf(73), 1, 9_999);
+		const resting = await askBob(
+			bindings({ BOB_DAILY_NEURON_CAP: "100" }),
+			{ asker: morticia, question: "Can I spend $20?", channel: "app" },
+			on(73),
+		);
+		expect(resting.kind).toBe("answer");
+		// A typed question that needs the model is what rests.
+		const typed = await askBob(
+			bindings({ BOB_DAILY_NEURON_CAP: "100" }),
+			{ asker: morticia, question: "How are my envelopes looking?", channel: "app" },
+			on(73),
+			{ model: never() },
+		);
+		expect(typed.kind).toBe("resting");
+	});
+
+	test("does not use up the asker's typed-question places, however many they ask", async () => {
+		await bookAsks("morticia", dayOf(74), PER_ASKER_DAILY_LIMIT, 1);
+		const answer = await q(morticia, "Can I spend $9?", 74, { model: never() });
+		expect(answer.kind).toBe("answer");
+		const typed = await q(morticia, "How are my envelopes looking?", 74, { model: never() });
+		expect(typed).toMatchObject({ kind: "resting", text: BOB_ASKER_RESTING_WORDS });
+		const usage = await usageOn(createDb(env.DB), { day: dayOf(74), now: on(74), personKey: "morticia" });
+		expect(usage.asks).toBe(PER_ASKER_DAILY_LIMIT);
+	});
+
+	test("takes 'no tax' as typed: the facts say there is none, and the tax word is no longer refused", async () => {
+		const exempt = await q(morticia, "Can I spend $40 on groceries, no tax?", 75, { model: never() });
+		expect(factsOf(exempt)).toContain("$40.00 purchase with no sales tax");
+		const sentence = await q(morticia, "Can I spend $40 on groceries, it's tax free", 75, { model: never() });
+		expect(factsOf(sentence)).toContain("with no sales tax");
+		// Any other talk about tax is still the tax refusal, with no model and no line.
+		const refused = await q(morticia, "Can I deduct $40 on my taxes?", 75, { model: never() });
+		expect(refused.kind).toBe("refused");
+	});
+
+	test("a question that is only nearly a spend check goes on to the model as before", async () => {
+		const model = scripted(pick("envelopes"), firstFactOf);
+		const answer = await q(morticia, "Can I spend $50 and also tell me about envelopes?", 76, { model });
+		expect(model.seen.length).toBeGreaterThan(0);
+		expect(kind(answer)).not.toBe("unavailable");
+		expect(await directRows(76)).toEqual([]);
+	});
+
+	test("the Discord household and any unknown id are the one guest, counted under one key", async () => {
+		await askBob(bindings(), { asker: household, question: "Can I spend $9?", channel: "discord" }, on(77));
+		await askBob(
+			bindings(),
+			{
+				asker: { id: "someone-else", name: "X", role: "admin" },
+				question: "Can I spend $9?",
+				channel: "discord",
+			},
+			on(77),
+		);
+		expect((await directRows(77)).map((r) => [r.person_id, r.channel])).toEqual([
+			["direct:guest", "discord"],
+			["direct:guest", "discord"],
+		]);
+	});
+
+	test("only another person's private envelope is hidden: its name is never in a Member's answer, its amount is still counted", async () => {
+		const admin = await q(gomez, "Can I spend $20 on Gomez's train set?", 78, { model: never() });
+		const member = await q(morticia, "Can I spend $20 on Gomez's train set?", 78, { model: never() });
+		expect(factsOf(admin)).toContain("train set");
+		expect(factsOf(member)).not.toContain("train set");
+		expect(everythingText(member)).not.toContain("Gomez's train");
+	});
+
+	test("an abuse limit: past the daily number the asker rests until midnight, others and the suggested questions don't", async () => {
+		const db = createDb(env.DB);
+		const day = dayOf(79);
+		for (let i = 0; i < DIRECT_ASKS_PER_DAY; i++) {
+			await db.run(
+				sql`INSERT INTO bob_asks (id, asked_on, asked_at, person_id, channel, kind, neurons, model_calls) VALUES (${crypto.randomUUID()}, ${day}, ${on(79).toISOString()}, 'direct:morticia', 'app', 'ask', 0, 0)`,
+			);
+		}
+		const stopped = await q(morticia, "Can I spend $9?", 79, { model: never() });
+		expect(stopped).toEqual({ kind: "resting", text: BOB_DIRECT_LIMIT_WORDS, resetsAt: wakes(79) });
+		expect((await directRows(79)).length).toBe(DIRECT_ASKS_PER_DAY);
+		expect((await q(gomez, "Can I spend $9?", 79, { model: never() })).kind).toBe("answer");
+		expect((await q(morticia, "When is the next payday?", 79, { model: never() })).kind).toBe("answer");
+		// The next household day starts over.
+		expect((await q(morticia, "Can I spend $9?", 80, { model: never() })).kind).toBe("answer");
+	});
+
+	test("one below the limit still answers, and that answer is the last one of the day", async () => {
+		const db = createDb(env.DB);
+		const day = dayOf(82);
+		for (let i = 0; i < DIRECT_ASKS_PER_DAY - 1; i++) {
+			await db.run(
+				sql`INSERT INTO bob_asks (id, asked_on, asked_at, person_id, channel, kind, neurons, model_calls) VALUES (${crypto.randomUUID()}, ${day}, ${on(82).toISOString()}, 'direct:morticia', 'app', 'ask', 0, 0)`,
+			);
+		}
+		expect((await q(morticia, "Can I spend $9?", 82, { model: never() })).kind).toBe("answer");
+		expect((await q(morticia, "Can I spend $9?", 82, { model: never() })).kind).toBe("resting");
+	});
+
+	test("never throws: the household's data failing is 'unavailable', not an error", async () => {
+		const down = new Proxy(env.DB, {
+			get: (target, key): unknown => {
+				if (key === "prepare") {
+					return () => {
+						throw new Error("down");
+					};
+				}
+				return Reflect.get(target, key);
+			},
+		});
+		const broken = bindings({ DB: down });
+		const answer = await askBob(
+			broken,
+			{ asker: morticia, question: "Can I spend $9?", channel: "app" },
+			on(81),
+		);
+		expect(answer).toEqual({ kind: "unavailable", text: BOB_NO_NUMBERS_WORDS });
 	});
 });
 

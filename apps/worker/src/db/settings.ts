@@ -5,10 +5,12 @@
  */
 
 import {
+	DEFAULT_TAX_PLACE,
 	MAX_SETTING_TEXT,
 	parseIsoDate,
 	parseTagAliases,
 	smsLinkFor,
+	taxPlaceFrom,
 	type BankLineWords,
 	type IsoDate,
 	type TagAliases,
@@ -115,6 +117,7 @@ export const SETTING_KEYS = {
 	virtualCardOwner: "virtual_card_owner",
 	reconcileMode: "reconcile_mode",
 	sanityCap: "add_sanity_cap",
+	salesTaxPlace: "sales_tax_place",
 	adminPhone: "admin_phone",
 	tagAliases: "tag_aliases",
 	rollCapDays: "roll_cap_days",
@@ -146,6 +149,12 @@ export interface HouseholdSettings {
 	/** The optional spending limit for Add it (it refuses at or above it). Optional: a household without the row has no cap here. */
 	readonly sanityCapCents?: number;
 	/**
+	 * The household's default tax place (MR-182): the optional `sales_tax_place` row (a place id from core's table, or `none`
+	 * for no tax), or the app's default place when there is none, it is turned off, or the value can't be read (the last is
+	 * also in `settingsProblems`).
+	 */
+	readonly salesTaxPlace: string;
+	/**
 	 * The ready-made start of the "Text <admin>" link (`sms:<number>?&body=`) made from the `admin_phone` row; left out
 	 * when there is no row or it isn't a phone number. The bare number never leaves the Settings row.
 	 */
@@ -155,6 +164,14 @@ export interface HouseholdSettings {
 	/** Plain-words problems found while reading the optional rows above (shown to the Admin only). */
 	readonly settingsProblems: readonly string[];
 	readonly bankLineWords: BankLineWords;
+}
+
+/** The default tax place in force on a day (MR-182): the row's value, or the default place; `bad` when the stored value names no place. */
+export function salesTaxPlaceOn(
+	rows: readonly SettingRow[],
+	day: IsoDate,
+): { readonly placeId: string; readonly bad?: true } {
+	return taxPlaceFrom(optionalSettingOn(rows, SETTING_KEYS.salesTaxPlace, day)?.value);
 }
 
 /** Reads every key the Worker needs as of `day`. Throws (naming the key) when one has no value in force. */
@@ -170,6 +187,7 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 	const adminSmsLink = phone === undefined ? undefined : smsLinkFor(phone.value);
 	const aliasRow = optionalSettingOn(rows, SETTING_KEYS.tagAliases, day);
 	const aliases = aliasRow === undefined ? { aliases: {}, problems: [] } : parseTagAliases(aliasRow.value);
+	const taxPlace = salesTaxPlaceOn(rows, day);
 	// The editor stops at MAX_SETTING_TEXT characters and the wire schema (core `wire.ts`) holds the snapshot to the same
 	// cap, so a longer stored value (written by hand) is left out and said so, never allowed to break the dashboard.
 	const typedLender = optionalSettingOn(rows, SETTING_KEYS.familyLenderName, day)?.value.trim();
@@ -189,9 +207,15 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 		...(optionalSettingOn(rows, SETTING_KEYS.sanityCap, day) === undefined
 			? {}
 			: { sanityCapCents: settingCents(rows, SETTING_KEYS.sanityCap, day) }),
+		salesTaxPlace: taxPlace.placeId,
 		...(adminSmsLink === undefined ? {} : { adminSmsLink }),
 		tagAliases: aliases.aliases,
 		settingsProblems: [
+			...(taxPlace.bad === true
+				? [
+						`The sales tax place in Settings isn't one of the places, so the checks use ${DEFAULT_TAX_PLACE.label}.`,
+					]
+				: []),
 			...(phone !== undefined && adminSmsLink === undefined
 				? ["The admin's phone number in Settings isn't a phone number, so there is no Text link."]
 				: []),

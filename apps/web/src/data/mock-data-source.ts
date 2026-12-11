@@ -5,6 +5,7 @@
  */
 
 import {
+	NO_TAX_PLACE_ID,
 	applyLedgerWrite,
 	canUndo,
 	checkUndo,
@@ -136,10 +137,13 @@ import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelo
 import { createMockMovements, type MockMovements } from "./mock-movements.ts";
 import { createMockSimplefin } from "./mock-simplefin.ts";
 
+/** What an add wrote, for the mock: Partner's Add it (with its price and tax) and the Lynx Ledger's add both fit. */
+type WrittenPlan = Pick<AddPlan, "entry" | "move" | "summary">;
+
 /** What a write left in the store, for tests to look at. */
 export interface MockWrite {
 	readonly entryId: string;
-	readonly plan: AddPlan;
+	readonly plan: WrittenPlan;
 }
 
 export interface MockDataSource extends DataSource {
@@ -234,7 +238,7 @@ const MOCK_PULL_LINE = "Checked 14 bank lines: 13 matched, 1 not yet in the reco
 interface WrittenRow {
 	id: string;
 	entry: ForecastEntry;
-	plan: AddPlan;
+	plan: WrittenPlan;
 	fact: AddedFact;
 	/** What the Lynx Ledger knows of it: who it belongs to and made it, and whether it is Private. */
 	facts: LedgerEntryFacts;
@@ -369,6 +373,8 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 											: start;
 		return {
 			...scenic,
+			...(options.place === undefined ? {} : { salesTaxPlace: options.place }),
+			...(options.tax === "off" ? { salesTaxPlace: NO_TAX_PLACE_ID } : {}),
 			added: [...(scenic.added ?? []), ...written.map((w) => w.fact)],
 			ledger: {
 				...scenic.ledger,
@@ -403,7 +409,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	});
 
 	/** Keeps what a write plan says to add, so the next read of either page shows it. */
-	const record = (plan: AddPlan, privateBy?: string): string => {
+	const record = (plan: WrittenPlan, privateBy?: string): string => {
 		const { entry, move } = plan;
 		made += 1;
 		const id = `new-${String(made)}`;

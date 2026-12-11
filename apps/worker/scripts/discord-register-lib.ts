@@ -1,7 +1,7 @@
 // The logic of `npm run discord:register`: checks the three values it needs, builds the one request that tells Discord
 // which slash commands the bot has (for ONE server only, never global), and says in plain words how it went. Nothing
 // here reads the environment or the network by itself (the script passes them in), and nothing ever prints the bot
-// token or an id. Plain Node code: it imports only `definitions.ts`, which has no imports of its own.
+// token or an id. Plain Node code: it imports only `definitions.ts`, which imports nothing but core's plain table of tax places.
 import { SNOWFLAKE, type CommandDefinition } from "../src/discord/definitions.ts";
 
 export interface RegisterEnv {
