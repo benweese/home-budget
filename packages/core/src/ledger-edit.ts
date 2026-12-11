@@ -59,7 +59,7 @@ import {
 	type AddProblem,
 	type EnvelopeOption,
 } from "./partner.ts";
-import { noteTags, readNoteTags } from "./tags.ts";
+import { noteTags, readNoteTags, stripNoteTags } from "./tags.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Words
@@ -247,6 +247,12 @@ export interface LedgerEditForm {
 	readonly private?: { readonly label: string; readonly hint: string };
 	/** The admin's Unlock this line (on a locked line) or Lock it again (on an unlocked one); none for everyone else. */
 	readonly lock?: LedgerLockPanel;
+	/**
+	 * The name a bank line has now (its note without `#tags`), set only for the admin on a line the bank made whose note is open
+	 * and has a name: renaming it may offer to teach the aliases the new name (MR-202, `aliasRenameOffer`). The bank's raw line is
+	 * never stored, so this is the note as reconcile kept it, not the statement text.
+	 */
+	readonly renameFrom?: string;
 	/** The save button's words; none when there is nothing to save (withheld). */
 	readonly saveLabel?: string;
 	readonly closeLabel: string;
@@ -479,6 +485,13 @@ export function ledgerEditForm(
 				: STATUS_HINT + (entry.status === "pending" && bank ? PENDING_BANK_HINT : ""),
 		},
 		...(lock === undefined ? {} : { lock }),
+		...(isAdmin &&
+		bank &&
+		mode !== "withheld" &&
+		(mode === "open" || noteOpen) &&
+		stripNoteTags(entry.note) !== ""
+			? { renameFrom: stripNoteTags(entry.note) }
+			: {}),
 		...(mode === "withheld" ? {} : { private: { label: add.private.label, hint: add.private.hint } }),
 		...(mode === "withheld" ? {} : { saveLabel: mode === "locked" ? EDIT_SAVE_LOCKED : EDIT_SAVE }),
 		closeLabel: EDIT_CLOSE,

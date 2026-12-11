@@ -776,7 +776,7 @@ export const adminRoutes = new Hono<AppEnv>()
 	// The Aliases page's data (MR-118): the active rows, what an alias may point at, the money movements, the bank words and the
 	// recent bank lines. Checked on the way out against the wire schema the page parses.
 	.get("/aliases/snapshot", requireAdmin("aliases"), validate("query", emptyQuery), async (c) => {
-		const snapshot = await loadAliasesSnapshot(c.get("db"), c.get("clock"), c.get("viewer"));
+		const snapshot = await loadAliasesSnapshot(c.get("db"), c.get("clock"), c.get("viewer"), false, true);
 		return c.json(aliasesSnapshotSchema.parse(snapshot));
 	})
 

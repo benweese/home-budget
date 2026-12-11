@@ -329,6 +329,35 @@ test("stale: the amber banner in words, the Updated line, and every card dimmed 
 	expect(root.querySelectorAll(".spend-envelope--dimmed").length).toBe(asOf.length);
 });
 
+test("Next payday also says what checking holds today: the same figure the dashboard and the Ledger show, for the member and the admin", async () => {
+	for (const as of ["member", "admin"] as const) {
+		const { root } = await open({ as });
+		const strip = root.querySelector(".spend-payday");
+		expect(strip?.textContent).toContain("Checking today: $5,447.50");
+		// Money in is green, with no sign; a balance is read without "Money in", and there are no "As of" words while fresh.
+		expect(strip?.querySelector(".spend-checking .hb-money--in")?.textContent).toBe("$5,447.50");
+		expect(strip?.querySelector(".spend-asof")).toBeNull();
+		root.remove();
+	}
+});
+
+test("below zero the balance is red with a minus and a screen reader hears 'minus'", async () => {
+	const { root } = await open({ scenario: "bad" });
+	const money = root.querySelector(".spend-payday .spend-checking .hb-money");
+	expect(money?.className).toContain("hb-money--out");
+	expect(money?.textContent.startsWith("\u2212")).toBe(true);
+	expect(spokenText(money ?? root)).toContain("minus");
+});
+
+test("stale: the balance says As of, like the cards; and with no payday set up it still shows", async () => {
+	const stale = await open({ scenario: "stale" });
+	expect(stale.root.querySelector(".spend-payday .spend-asof")?.textContent).toBe(" (As of Tue, Dec 1)");
+	stale.root.remove();
+	const { root } = await open({ scenario: "empty" });
+	expect(root.querySelector(".spend-payday")?.textContent).toContain("Not set up yet.");
+	expect(root.querySelector(".spend-payday")?.textContent).toContain("Checking today:");
+});
+
 test("empty: no payday set up, nothing needs a note, no more envelopes", async () => {
 	const { root } = await open({ scenario: "empty" });
 	await expect.element(page.getByText("Not set up yet.")).toBeVisible();

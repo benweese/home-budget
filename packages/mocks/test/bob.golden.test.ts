@@ -44,6 +44,7 @@ import {
 } from "@home-budget/core";
 import {
 	badSnapshot,
+	closedWeekSnapshot,
 	dashboardSnapshot,
 	demoNow,
 	ledgerSnapshot,
@@ -148,6 +149,19 @@ describe("envelopes", () => {
 		expect(lines(text).at(1)).toBe("Groceries: −$12.40 left (over its amount), of $225.00.");
 	});
 
+	it("says an envelope closed for the week is closed, not what is left, so it is never reported as spendable (MR-184)", () => {
+		const text = say(
+			{ tool: "envelopes" },
+			{ partner: closedWeekSnapshot(partnerSnapshot("morticia")) },
+			morticia,
+		);
+		expect(lines(text).slice(1, 4)).toEqual([
+			"Groceries: $127.60 left, of $245.00.",
+			"Shopping: Closed this week, $12.00 spent.",
+			"Eating out: $48.50 left, of $75.00.",
+		]);
+	});
+
 	it("passes on the stale warning with Gomez's name for the member", () => {
 		const text = say(
 			{ tool: "envelopes" },
@@ -159,6 +173,18 @@ describe("envelopes", () => {
 });
 
 describe("the figures facts carry", () => {
+	it("carries no figure for an envelope closed for the week, so none can be read as spendable (MR-184)", () => {
+		const cents = (snap: BobSnapshots) => {
+			const result = runBobTool({ tool: "envelopes" }, snap, demoNow, morticia);
+			return result.ok
+				? result.facts.facts.filter((f) => f.label !== "Week").map((f) => [f.label, f.cents])
+				: [];
+		};
+		const closed = cents({ partner: closedWeekSnapshot(partnerSnapshot("morticia")) });
+		expect(closed.find(([label]) => label === "Shopping")).toEqual(["Shopping", undefined]);
+		expect(closed.find(([label]) => label === "Groceries")).toEqual(["Groceries", 12_760]);
+	});
+
 	const centsOf = (call: BobToolCall, snaps: BobSnapshots, asker: BobAsker): (number | undefined)[] => {
 		const result = runBobTool(call, snaps, demoNow, asker);
 		return result.ok ? result.facts.facts.map((f) => f.cents) : [];

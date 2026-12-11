@@ -7,11 +7,15 @@
 import {
 	aliasCatches,
 	aliasMergeCheck,
+	aliasFormCheck,
 	aliasesPage,
+	parseIsoDate,
 	tryLine,
+	varyingSpend,
 	type AliasFormInput,
 	type AliasMergeInput,
 	type AliasesSnapshot,
+	type VaryEntry,
 } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
 import { AliasesView, type AliasesUi } from "./pages/aliases/AliasesPage.tsx";
@@ -81,6 +85,52 @@ const ROWS: AliasesSnapshot["aliases"] = [
 	{ id: "a-7", match: "ATM", merchant: "Cash", notes: "" },
 ];
 const LIST: AliasesSnapshot = { ...BASE, aliases: ROWS };
+
+/** Posted money out at Maple Market, over the months before the gallery's Dec 3 (made up). */
+const MAPLE_AMOUNTS = [
+	["2026-07-18", 9_450],
+	["2026-08-09", 10_200],
+	["2026-09-20", 11_340],
+	["2026-10-11", 9_975],
+	["2026-10-25", 12_105],
+	["2026-11-08", 8_030],
+	["2026-11-22", 10_860],
+	["2026-11-29", 9_120],
+	["2026-12-01", 8_412],
+] as const;
+const varyEntries = (amounts: readonly (readonly [string, number])[], merchant: string): VaryEntry[] =>
+	amounts.map(([day, cents], i) => ({
+		id: `${merchant}-${String(i)}`,
+		date: parseIsoDate(day),
+		amountCents: -cents,
+		status: "posted",
+		merchant,
+	}));
+const GALLERY_NOW = new Date("2026-12-03T15:00:00Z");
+/** The list with one more store (Acorn Bakery) that has no posted spending, and what each store's amounts did, worked out by core. */
+const HISTORY_ROWS: AliasesSnapshot["aliases"] = [
+	...ROWS,
+	{ id: "a-15", match: "Acorn", merchant: "Acorn Bakery", notes: "" },
+];
+const HISTORY: AliasesSnapshot = {
+	...BASE,
+	aliases: HISTORY_ROWS,
+	varying: varyingSpend(
+		[
+			...varyEntries(MAPLE_AMOUNTS, "Maple Market"),
+			...varyEntries(
+				[
+					["2026-11-12", 2_450],
+					["2026-12-02", 3_100],
+				],
+				"Pine & Co.",
+			),
+		],
+		HISTORY_ROWS,
+		GALLERY_NOW,
+		"America/New_York",
+	),
+};
 const EMPTY: AliasesSnapshot = { ...BASE, aliases: [] };
 const PROBLEMS: AliasesSnapshot = {
 	...BASE,
@@ -89,6 +139,20 @@ const PROBLEMS: AliasesSnapshot = {
 		{ id: "a-8", match: "lakeside diner", merchant: "Lakeside Grill", notes: "" },
 		{ id: "a-9", match: "Acorn", merchant: "Acorn Bakery", envelopeId: "gone", notes: "" },
 		{ id: "a-10", match: "to mortgage", merchant: "Mortgage", notes: "" },
+	],
+};
+/** Two aliases with one name (MR-200): the "Needs fixing" rows that offer to merge them. */
+const SAME_NAME: AliasesSnapshot = {
+	...BASE,
+	aliases: [
+		...ROWS,
+		{
+			id: "a-15",
+			match: "Maple Market Online",
+			merchant: "Maple Market",
+			envelopeId: "groceries",
+			notes: "",
+		},
 	],
 };
 /** One market under four spellings: the rows a merge folds into one (made-up names). */
@@ -123,6 +187,13 @@ const TIED: AliasesSnapshot = {
 		{ id: "a-11", match: "Acorn", merchant: "Acorn Cafe", notes: "" },
 		{ id: "a-12", match: "Birch", merchant: "Birch Hub", notes: "" },
 	],
+};
+
+/** A new alias whose name another alias already has, in other letters: what core's own check refuses (MR-200). */
+const TAKEN_NAME: Partial<AliasFormValues> = { match: "Maple Mkt", merchant: "maple market" };
+const refusedBy = (snapshot: AliasesSnapshot, values: Partial<AliasFormValues>): AliasesUi["errors"] => {
+	const checked = aliasFormCheck(snapshot, { ...BLANK_FORM, ...values });
+	return checked.ok ? {} : checked.errors;
 };
 
 const UI: AliasesUi = {
@@ -164,6 +235,7 @@ const UI: AliasesUi = {
 	onPickShown: () => {},
 	onClearPicks: () => {},
 	onOpenMerge: () => {},
+	onMergeSameName: () => {},
 	onCancelMerge: () => {},
 	onMergeField: () => {},
 	onGoToMergeField: () => {},
@@ -395,6 +467,22 @@ const aliasesStatesRaw = (): readonly (readonly [string, ComponentChildren])[] =
 		}),
 	],
 	["The list as a table (from 56rem)", view(LIST, {}, "table")],
+	[
+		"Spending history: the edit form covering the list, a store with its amounts",
+		editor(HISTORY, { ...ROWS[0], envelopeId: "groceries" }, "a-1"),
+	],
+	[
+		"Spending history: the edit form beside the list (from 56rem), a store with its amounts",
+		editor(HISTORY, { ...ROWS[0], envelopeId: "groceries" }, "a-1", {}, "table"),
+	],
+	[
+		"Spending history: a store with too few amounts to say what is usual",
+		editor(HISTORY, { ...ROWS[2], envelopeId: "shopping" }, "a-3"),
+	],
+	[
+		"Spending history: a store with no posted spending shows nothing",
+		editor(HISTORY, { match: "Acorn", merchant: "Acorn Bakery" }, "a-15"),
+	],
 	["No aliases yet", view(EMPTY)],
 	["Rows that need fixing", view(PROBLEMS)],
 	["Rows that need fixing, as a table", view(PROBLEMS, {}, "table")],
@@ -549,6 +637,20 @@ const aliasesStatesRaw = (): readonly (readonly [string, ComponentChildren])[] =
 	["Try a bank line, two aliases tie", view(TIED, tryWith(TIED, "ACORN BIRCH NJ"))],
 	["Try a bank line, no alias fits", view(LIST, tryWith(LIST, "Zzz Unknown Shop"))],
 	["Try a bank line, nothing pasted", view(LIST, tryWith(LIST, ""))],
+	["Rows that share a name: Needs fixing, with Merge them", view(SAME_NAME)],
+	["Rows that share a name, as a table", view(SAME_NAME, {}, "table")],
+	[
+		"Rows that share a name: the merge panel, opened by Merge them",
+		merge(["a-1", "a-15"], {}, {}, "list", SAME_NAME),
+	],
+	[
+		"The edit form: one alias, two spellings of the Match",
+		editor(LIST, { ...(LIST.aliases.at(2) ?? {}), match: "Pine & Co | PINE CO NY" }, "a-3"),
+	],
+	[
+		"The add form: a name that another alias has (one alias per place)",
+		editor(LIST, TAKEN_NAME, undefined, { errors: refusedBy(LIST, TAKEN_NAME) }),
+	],
 	[
 		"Loading",
 		<AliasesView

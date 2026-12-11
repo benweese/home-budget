@@ -8,8 +8,10 @@
  * the day on show changes (the page moves focus to that day's heading) and `announcement` is what the live region says.
  */
 
-import { batch, signal } from "@preact/signals";
+import { batch, computed, signal } from "@preact/signals";
 import {
+	aliasRenameOffer,
+	aliasSuggestions,
 	isIsoDate,
 	ledgerAddCheck,
 	ledgerAddForm,
@@ -29,6 +31,9 @@ import {
 	NOT_THERE,
 	shortDay,
 	type AddField,
+	type AliasName,
+	type AliasesSnapshot,
+	type PickerTag,
 	type EntryStatus,
 	type IsoDate,
 	type LedgerAddForm,
@@ -43,6 +48,7 @@ import {
 	type LedgerEntryView,
 	type LedgerSnapshot,
 	type LedgerView,
+	type RenameOffer,
 } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { createDragState, neighbour } from "../../move/drag-move.ts";
@@ -127,6 +133,8 @@ const withBehind = (text: string): string => `${text}${text.endsWith(".") ? "" :
 
 export function createLedgerController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
+	/** The defined tags the add and edit forms offer (MR-194): read beside the ledger, and left empty when they can't be read (the forms just have no picker). */
+	const pickTags = signal<readonly PickerTag[]>([]);
 	/** The day the person asked to see: none = today's column. Held inside the ledger's days by core. */
 	const focusDate = signal<IsoDate | undefined>(undefined);
 	/** Counts up each time the day on show changes by a press (not on load), so the page can move focus to its heading. */
@@ -199,6 +207,56 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	let editRequestId = makeRequestId();
 	const pendingEditUndos = new Map<string, string>();
 
+	// The type-ahead on "What is it?" (MR-201) and the offer after a rename (MR-202).
+	/** The alias names the type-ahead offers: read once the first time a form opens, and again if that read failed. */
+	const aliasNames = signal<readonly AliasName[]>([]);
+	let namesRead = false;
+	let namesReading = false;
+	/** The Aliases table, for the admin's rename offer: read when a line the bank made is opened; none = not read (or failed). */
+	const aliasTable = signal<AliasesSnapshot | undefined>(undefined);
+	/** The offer the box was ticked on (its key); a different offer is never counted as ticked. */
+	const renameTick = signal<string | undefined>(undefined);
+
+	const loadNames = async (): Promise<void> => {
+		if (namesRead || namesReading) return;
+		namesReading = true;
+		try {
+			const result = await source.aliasNames();
+			aliasNames.value = result.names;
+			namesRead = true;
+		} catch {
+			// No suggestions this time; the next form that opens tries again.
+		} finally {
+			namesReading = false;
+		}
+	};
+	const loadTable = async (): Promise<void> => {
+		try {
+			aliasTable.value = await source.aliasesSnapshot();
+		} catch {
+			aliasTable.value = undefined;
+		}
+	};
+
+	const suggestions = computed(() => aliasSuggestions(aliasNames.value, note.value));
+	const eSuggestions = computed(() => aliasSuggestions(aliasNames.value, eNote.value));
+	const offerOf = (): RenameOffer => {
+		const state = load.value;
+		const table = aliasTable.value;
+		const from = state.kind === "ready" ? state.edit?.renameFrom : undefined;
+		if (table === undefined || from === undefined || editId.value === undefined) return { kind: "none" };
+		return aliasRenameOffer(table, { from, to: eNote.value });
+	};
+	const renameOffer = computed(offerOf);
+	const offerKey = (offer: RenameOffer): string | undefined =>
+		offer.kind === "add-spelling" || offer.kind === "new-alias"
+			? JSON.stringify([offer.kind, offer.label, offer.request])
+			: undefined;
+	const renameChecked = computed(() => {
+		const key = offerKey(renameOffer.value);
+		return key !== undefined && renameTick.value === key;
+	});
+
 	// Reordering the lines of a day (MR-155): a move shows at once and is saved behind it, one write at a time. A save that
 	// fails (or a day that changed meanwhile) puts the screen back to what the server has and says so; the saves queued behind
 	// it are dropped. A read that comes back while a save is out must not put the old order back, so it is laid over with the
@@ -261,9 +319,19 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		return ledgerWithPlaces(ledgerWithPlaces(snapshot, confirmed), pendingSaves.flat());
 	};
 
+	/** Reads the tag list for the pickers. A failure is not the page's: the forms stay as they were, with no picker. */
+	const readTags = async (): Promise<void> => {
+		try {
+			pickTags.value = (await source.definedTags()).tags;
+		} catch {
+			/* no picker */
+		}
+	};
+
 	/** Reads the page's data. On a first load or a retry the page shows "Loading…" until it arrives. */
 	const start = async (): Promise<void> => {
 		load.value = { kind: "loading" };
+		void readTags();
 		try {
 			// A save of a day's order still going lands first, so the read can't bring back the order from before it.
 			if (inFlight > 0) await orderQueue;
@@ -380,6 +448,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			notice.value = undefined;
 			requestId = makeRequestId();
 		});
+		void loadNames();
 	};
 	/** Close does nothing while an add is out: the form's status box is where its outcome (or a lost connection) is said. */
 	const closeAdd = (): void => {
@@ -553,8 +622,11 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			eFocus.value = undefined;
 			eOpenSeq.value += 1;
 			editRequestId = makeRequestId();
+			renameTick.value = undefined;
 			load.value = { ...current, edit: form };
 		});
+		void loadNames();
+		if (form.renameFrom !== undefined) void loadTable();
 	};
 
 	/** Close: the form shuts, nothing is saved, and focus goes back to the transaction's button. */
@@ -613,6 +685,54 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	};
 
 	/**
+	 * The ticked offer, written after the line was saved (one alias, through the same route as the Aliases page): what to say
+	 * about it. The line stays saved whatever happens here; a refusal or a lost connection is said in words.
+	 *
+	 * The Aliases table is read again first and the offer worked out afresh from it: the alias route has no stale guard (it writes
+	 * every field it is sent), so saving the offer made when the form opened could write an old copy of the row over a newer one.
+	 * Only an offer of the same kind on the same alias is written. A change between that read and the write can't be seen.
+	 */
+	const writeRenameOffer = async (
+		offer: RenameOffer,
+		names: { readonly from: string; readonly to: string },
+	): Promise<string> => {
+		if (offer.kind !== "add-spelling" && offer.kind !== "new-alias") return "";
+		let fresh: RenameOffer;
+		try {
+			const table = await source.aliasesSnapshot();
+			aliasTable.value = table;
+			fresh = aliasRenameOffer(table, names);
+		} catch {
+			// Nothing was sent, so nothing was added.
+			return "Couldn't reach the server, so the alias was not added. Check the Aliases page.";
+		}
+		if (fresh.kind === "blocked") return `The alias was not added. ${fresh.message}`;
+		if (
+			(fresh.kind !== "add-spelling" && fresh.kind !== "new-alias") ||
+			fresh.kind !== offer.kind ||
+			(fresh.kind === "add-spelling" && offer.kind === "add-spelling" && fresh.aliasId !== offer.aliasId)
+		) {
+			return "The Aliases changed while this was open, so the alias was not added. Check the Aliases page.";
+		}
+		try {
+			const result = await source.saveAlias({ ...fresh.request, requestId: makeRequestId() });
+			if (result.kind === "saved") {
+				// The table and the names changed: read them again for the next line.
+				void loadTable();
+				namesRead = false;
+				void loadNames();
+				return fresh.kind === "add-spelling"
+					? `Added "${fresh.spelling}" as another match for ${fresh.merchant}.`
+					: `Made "${fresh.merchant}" an alias.`;
+			}
+			const first = result.kind === "refused" ? result.errors[result.first] : result.message;
+			return `The alias was not added. ${first ?? "Check the Aliases page."}`;
+		} catch {
+			return "Couldn't reach the server, so the alias may not have been added: check the Aliases page.";
+		}
+	};
+
+	/**
 	 * Save changes (an open transaction) or Save (a locked one: Private, and the note when it needed one). Core checks the
 	 * form first, each mistake on its own field; then the source writes it.
 	 */
@@ -649,6 +769,9 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			editRefuse(checked);
 			return;
 		}
+		// The offer as it stands now, if the box is ticked: written after the line, never before it.
+		const offer = renameChecked.value ? renameOffer.value : undefined;
+		const offerNames = form.renameFrom === undefined ? undefined : { from: form.renameFrom, to: eNote.value };
 		saving.value = true;
 		batch(() => {
 			eErrors.value = {};
@@ -663,7 +786,15 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 				editRefuse(result);
 				return;
 			}
-			await saved(id, result.plan.confirmation, result.undoId, result.plan.undoName, "saved");
+			const aliasSaid =
+				offer === undefined || offerNames === undefined ? "" : await writeRenameOffer(offer, offerNames);
+			await saved(
+				id,
+				aliasSaid === "" ? result.plan.confirmation : `${result.plan.confirmation} ${aliasSaid}`,
+				result.undoId,
+				result.plan.undoName,
+				"saved",
+			);
 		} catch (error) {
 			await sayStale(error, UNSAVABLE, false);
 		} finally {
@@ -1108,6 +1239,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 
 	return {
 		load,
+		pickTags,
 		start,
 		refresh,
 		reordering,
@@ -1195,6 +1327,14 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		openEntry,
 		closeEdit,
 		dismissNotice,
+		aliasNames,
+		suggestions,
+		eSuggestions,
+		renameOffer,
+		renameChecked,
+		setRename: (on: boolean) => {
+			renameTick.value = on ? offerKey(renameOffer.value) : undefined;
+		},
 		setEditAmount: (value: string) => {
 			clearEditError("amount");
 			eEdit(eAmount, value);

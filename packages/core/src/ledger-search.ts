@@ -364,7 +364,7 @@ export function searchEnvelopeChoices(snapshot: LedgerSnapshot, now: Date): read
 }
 
 /** The ids of the envelopes that are someone else's private ones: masked in the snapshot, but still there. */
-const hiddenEnvelopes = (snapshot: LedgerSnapshot): ReadonlySet<string> =>
+export const hiddenEnvelopes = (snapshot: LedgerSnapshot): ReadonlySet<string> =>
 	new Set(
 		snapshot.ledger.envelopes.filter((e) => e.private && e.createdBy !== snapshot.viewerId).map((e) => e.id),
 	);

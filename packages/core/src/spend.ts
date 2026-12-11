@@ -137,6 +137,8 @@ export type EnvelopeCheck =
 	| { readonly status: "log"; readonly when: "past"; readonly envelopeId: string }
 	/** No amount in force for that period. */
 	| { readonly status: "unset"; readonly when: EnvelopeWhen; readonly envelopeId: string }
+	/** The weekly envelope is closed for that week (MR-184): it holds nothing back, so cash flow takes the whole purchase. */
+	| { readonly status: "closed"; readonly when: EnvelopeWhen; readonly envelopeId: string }
 	| {
 			readonly status: "ok";
 			readonly when: EnvelopeWhen;
@@ -176,6 +178,7 @@ export function checkEnvelope(
 				? "future"
 				: "this";
 	if (when === "past") return { status: "log", when, envelopeId };
+	if (summary.closed === true) return { status: "closed", when, envelopeId };
 	if (summary.left === undefined) return { status: "unset", when, envelopeId };
 	const after = summary.left - amountCents;
 	if (after >= 0) return { status: "ok", when, envelopeId, left: summary.left, after };

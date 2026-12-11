@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 
-/** The width the app switches layouts at: 56rem, the same query the CSS uses (desktop-only pages; the Menu lists a desktop-only page only from here). */
+/** The width the app switches layouts at: 56rem, the same query the CSS uses (the width a desktop-only page would need; the Menu would list one only from here). */
 export const WIDE_SCREEN = "(min-width: 56rem)";
 
 /** The width the header's grid goes from stacked rows to one row (40rem): the demo's login then sits before the avatar. */

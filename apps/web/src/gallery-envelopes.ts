@@ -51,7 +51,18 @@ const spent = (id: string, cents: number, envelopeId: string): ForecastEntry => 
 });
 
 export type GalleryEnvelopes =
-	"week" | "over" | "no-amount" | "private-owner" | "private-other" | "stale" | "empty";
+	| "week"
+	| "over"
+	| "closed"
+	| "closed-over"
+	| "no-amount"
+	| "private-owner"
+	| "private-other"
+	| "stale"
+	| "empty";
+
+/** The first day of the week the sample household's Thursday is in. */
+const THIS_WEEK = d("2026-12-01");
 
 const BASE: PartnerSnapshot = {
 	viewerId: "sample-b",
@@ -88,6 +99,30 @@ export function snapshotFor(which: GalleryEnvelopes): PartnerSnapshot {
 		case "over":
 			// Groceries spent $300.00 of its $245.00: $55.00 over, so it holds back nothing.
 			return { ...BASE, ledger: { ...ledger, entries: [spent("g", 30_000, "groceries")] } };
+		case "closed":
+			// Shopping is closed for the week (MR-184): nothing held back, nothing spent, so "Closed this week, nothing is held back".
+			// Eating out is closed after $26.50 was spent: the card says what was spent.
+			return {
+				...BASE,
+				ledger: {
+					...ledger,
+					envelopes: ledger.envelopes.map((e) =>
+						e.id === "shopping" || e.id === "eating" ? { ...e, closedWeeks: [THIS_WEEK] } : e,
+					),
+				},
+			};
+		case "closed-over":
+			// Groceries went $55.00 past its amount and was then closed for the week: closed, and still over.
+			return {
+				...BASE,
+				ledger: {
+					...ledger,
+					entries: [spent("g", 30_000, "groceries")],
+					envelopes: ledger.envelopes.map((e) =>
+						e.id === "groceries" ? { ...e, closedWeeks: [THIS_WEEK] } : e,
+					),
+				},
+			};
 		case "no-amount":
 			// A weekly envelope whose amount starts next month: "Not set up", and it holds back nothing.
 			return {

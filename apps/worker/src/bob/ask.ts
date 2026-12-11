@@ -35,6 +35,7 @@ import {
 	isPlainSpendQuestion,
 	momentInZone,
 	type BobAnswer,
+	type BobChannel,
 	type BobAsker,
 	type BobAskInput,
 	type BobNeed,
@@ -90,16 +91,34 @@ export const GUEST_ID = "guest";
 /** The longest name taken from a caller with no person row. */
 const GUEST_NAME_MAX = 40;
 
+/** What Bob says when he rests: the words for the shared allowance (given the moment it starts over) and for one person's limit. */
+export interface RestingWords {
+	readonly cap: (startsOver: string) => string;
+	readonly asker: string;
+}
+
+/** Bob's own words, for a typed question. Another use of the model (the tidy-up) brings its own. */
+export const BOB_RESTING: RestingWords = {
+	cap: (startsOver) =>
+		`I'm resting for now: the typed questions share a daily allowance, and today's is used up. It starts over at ${startsOver}. The suggested questions still work.`,
+	asker: BOB_ASKER_RESTING_WORDS,
+};
+
 /**
- * When the typed questions' shared allowance starts over, in the household's own clock ("7:00 PM today"): Cloudflare's free
+ * When the shared allowance starts over, in the household's own clock ("7:00 PM today"): Cloudflare's free
  * allowance resets at 00:00 UTC, which is the evening in the Americas and the morning in Asia, so the words say the local time.
  */
-export function bobRestingWords(resetsAt: Date, timeZone: string, now: Date): string {
+export function bobRestingWords(
+	resetsAt: Date,
+	timeZone: string,
+	now: Date,
+	words: RestingWords = BOB_RESTING,
+): string {
 	const local = momentInZone(resetsAt, timeZone);
 	const hour12 = local.hour % 12 === 0 ? 12 : local.hour % 12;
 	const time = `${String(hour12)}:${String(local.minute).padStart(2, "0")} ${local.hour < 12 ? "AM" : "PM"}`;
 	const when = dateInZone(resetsAt, timeZone) === dateInZone(now, timeZone) ? "today" : "tomorrow";
-	return `I'm resting for now: the typed questions share a daily allowance, and today's is used up. It starts over at ${time} ${when}. The suggested questions still work.`;
+	return words.cap(`${time} ${when}`);
 }
 
 /** A name from a caller with no person row, made safe: control, format and line-break characters become spaces, 40 characters at most. */
@@ -189,6 +208,77 @@ export function nextDayStart(now: Date, timeZone: string): Date {
 	return instantInZone(addDays(dateInZone(now, timeZone), 1), 0, 0, timeZone);
 }
 
+/** What a taker of a place says it is for. */
+export interface PlaceFor {
+	/** Who it is booked and counted under: a person's id, or the one guest key. */
+	readonly personKey: string;
+	readonly channel: BobChannel;
+	/** The worst case, reserved up front. */
+	readonly reserve: number;
+	/** What is said when there is no place (Bob's own words when left out). */
+	readonly words?: RestingWords;
+}
+
+export type TakenPlace =
+	| {
+			readonly kind: "placed";
+			/** Books what it really cost against the reserve (best effort: a failed write leaves the worst case booked). */
+			readonly settle: (actual: number, modelCalls: number) => Promise<void>;
+	  }
+	| { readonly kind: "resting"; readonly text: string; readonly resetsAt: string };
+
+/**
+ * Takes a place in the day's neuron allowance for ONE use of the model, the one way every model use is booked (a typed question
+ * here, "Tidy up with Bob" in `cleanup.ts`): the cap and the person's daily limit are checked and `reserve` is booked in one
+ * statement. No place is "resting", with the words and the moment Bob is back; the limit's own words when only the person's share
+ * is used up. Whoever gets a place must call `settle` once, with 0 calls when the model was never reached.
+ */
+export async function takePlace(
+	env: Bindings,
+	db: Db,
+	clock: Clock,
+	now: Date,
+	use: PlaceFor,
+): Promise<TakenPlace> {
+	const cap = dailyNeuronCap(env.BOB_DAILY_NEURON_CAP);
+	const place: AskPlace = {
+		day: clock.today,
+		at: now,
+		personKey: use.personKey,
+		channel: use.channel,
+		reserve: use.reserve,
+		cap,
+		limit: PER_ASKER_DAILY_LIMIT,
+	};
+	if (!(await reserveAsk(db, place))) {
+		const usage = await usageOn(db, { day: clock.today, now, personKey: use.personKey });
+		// The allowance is Cloudflare's, and it starts over at 00:00 UTC; an asker's limit starts over at the household's midnight.
+		if (askerLimitReached(usage.asks) && !capReached(usage.neurons, cap)) {
+			return {
+				kind: "resting",
+				text: (use.words ?? BOB_RESTING).asker,
+				resetsAt: nextDayStart(now, clock.timeZone).toISOString(),
+			};
+		}
+		const wakes = nextUtcMidnight(now);
+		return {
+			kind: "resting",
+			text: bobRestingWords(wakes, clock.timeZone, now, use.words),
+			resetsAt: wakes.toISOString(),
+		};
+	}
+	return {
+		kind: "placed",
+		settle: async (actual, modelCalls) => {
+			try {
+				await settleAsk(db, { ...place, reserved: place.reserve, actual, modelCalls });
+			} catch {
+				// Nothing to say: the question and the answer must not reach a log.
+			}
+		},
+	};
+}
+
 async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps): Promise<BobAnswer> {
 	const question = squash(input.question);
 	if (question === "") return { kind: "refused", text: BOB_EMPTY_QUESTION_WORDS };
@@ -241,41 +331,13 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 
 	// A place: the day's neurons are under the cap and this asker is under their limit, or Bob is resting. The check and the
 	// booking of the question's worst case are one statement, so questions at the same moment can't all pass one check.
-	const cap = dailyNeuronCap(env.BOB_DAILY_NEURON_CAP);
-	const place: AskPlace = {
-		day: clock.today,
-		at: now,
+	const taken = await takePlace(env, db, clock, now, {
 		personKey: asker.id,
 		channel: input.channel,
 		reserve: QUESTION_RESERVE_NEURONS,
-		cap,
-		limit: PER_ASKER_DAILY_LIMIT,
-	};
-	if (!(await reserveAsk(db, place))) {
-		const usage = await usageOn(db, { day: clock.today, now, personKey: asker.id });
-		// The allowance is Cloudflare's, and it starts over at 00:00 UTC; an asker's limit starts over at the household's midnight.
-		if (askerLimitReached(usage.asks) && !capReached(usage.neurons, cap)) {
-			return {
-				kind: "resting",
-				text: BOB_ASKER_RESTING_WORDS,
-				resetsAt: nextDayStart(now, clock.timeZone).toISOString(),
-			};
-		}
-		const wakes = nextUtcMidnight(now);
-		return {
-			kind: "resting",
-			text: bobRestingWords(wakes, clock.timeZone, now),
-			resetsAt: wakes.toISOString(),
-		};
-	}
-	const settle = async (actual: number, modelCalls: number): Promise<void> => {
-		// Best effort: a failed write must not turn a good answer into an error (the worst case then simply stays booked).
-		try {
-			await settleAsk(db, { ...place, reserved: place.reserve, actual, modelCalls });
-		} catch {
-			// Nothing to say: the question and the answer must not reach a log.
-		}
-	};
+	});
+	if (taken.kind === "resting") return { kind: "resting", text: taken.text, resetsAt: taken.resetsAt };
+	const { settle } = taken;
 
 	let loader: BobSnapshotLoader;
 	try {

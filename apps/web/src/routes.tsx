@@ -5,7 +5,6 @@
 
 import { useCallback, useEffect, useState } from "preact/hooks";
 import { APP_NAME } from "./app-name.ts";
-import { DesktopOnly } from "./components/DesktopOnly.tsx";
 import { LoadStatus } from "./components/LoadStatus.tsx";
 import { getDataSource, MOCK_MODE } from "./data/index.ts";
 import { personOfSession } from "./data/signed-in.ts";
@@ -18,12 +17,14 @@ import { loadHelp, loadRole } from "./pages/help/load.ts";
 import { DashboardPage } from "./pages/dashboard/DashboardPage.tsx";
 import { AliasesPage } from "./pages/aliases/AliasesPage.tsx";
 import { CardsPage } from "./pages/cards/CardsPage.tsx";
+import { TagsPage } from "./pages/tags/TagsPage.tsx";
 import { RecurringPage } from "./pages/recurring/RecurringPage.tsx";
 import { BobPage } from "./pages/bob/BobPage.tsx";
 import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
 import { EnvelopeChargesPage } from "./pages/envelope-charges/EnvelopeChargesPage.tsx";
 import { MoneyMovementsPage } from "./pages/money-movements/MoneyMovementsPage.tsx";
 import { LedgerPage } from "./pages/ledger/LedgerPage.tsx";
+import { LedgerSearchRoute } from "./pages/ledger/search/LedgerSearchRoute.tsx";
 import { ReconcilePage } from "./pages/reconcile/ReconcilePage.tsx";
 import { AccountDetails } from "./pages/account/AccountDetails.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
@@ -114,8 +115,8 @@ export function LedgerRoute({ load = getDataSource }: { load?: () => Promise<Dat
 }
 
 /**
- * Reconcile: needs to know the role first. The admin gets the page, inside the desktop-only wrapper (a phone sees "This
- * screen is desktop only" instead, from the first paint, even while the role is still being read); anyone else gets a plain "This page is for the admin" note on any screen, never the page or its data.
+ * Reconcile: needs to know the role first. The admin gets the page on any screen (a phone included: the admin checks
+ * the bank pull from a phone); anyone else gets a plain "This page is for the admin" note, never the page or its data.
  */
 export function ReconcileRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const loadWho = useCallback(
@@ -123,42 +124,17 @@ export function ReconcileRoute({ load = getDataSource }: { load?: () => Promise<
 		[load],
 	);
 	const [state, retry] = useLoaded(loadWho);
-	if (state.kind === "ready") {
-		const { source, role } = state.value;
-		const page = <ReconcilePage role={role} source={source} />;
-		if (role !== "admin") return page;
-		return <DesktopOnly title="Reconcile">{page}</DesktopOnly>;
-	}
-	// While the role is read (or can't be) the phone already shows the card, not a "Loading…" that the card then
-	// replaces. When the read failed it says so
-	// and has its own Try again, so the phone's half is never left without a way on. A wide screen gets the page's
-	// heading and the same status. (If the role then isn't the admin's, the card gives way to "This page is for the
-	// admin".)
-	const failed = state.kind === "error";
+	if (state.kind === "ready") return <ReconcilePage role={state.value.role} source={state.value.source} />;
 	return (
-		<DesktopOnly
-			title="Reconcile"
-			note={
-				failed ? (
-					<LoadStatus
-						state="error"
-						title="Couldn't load the page"
-						message="Check the connection and try again."
-						onRetry={retry}
-					/>
-				) : null
-			}
-		>
-			<div class="route-note">
-				<h1 class="page-title">Reconcile</h1>
-				<LoadStatus
-					state={state.kind}
-					title="Couldn't load the page"
-					message="Check the connection and try again."
-					onRetry={retry}
-				/>
-			</div>
-		</DesktopOnly>
+		<div class="route-note">
+			<h1 class="page-title">Reconcile</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
 	);
 }
 
@@ -200,6 +176,30 @@ export function AliasesRoute({ load = getDataSource }: { load?: () => Promise<Da
 	return (
 		<div class="route-note">
 			<h1 class="page-title">Aliases</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/**
+ * Tags: needs to know the role first. The admin gets the page; anyone else gets a plain "This page is for the admin" note and the
+ * page's data is never read. It fits a phone (stacked cards), so no desktop-only wrapper.
+ */
+export function TagsRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const loadWho = useCallback(
+		() => load().then(async (source) => ({ source, role: (await source.session()).role })),
+		[load],
+	);
+	const [state, retry] = useLoaded(loadWho);
+	if (state.kind === "ready") return <TagsPage role={state.value.role} source={state.value.source} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Tags</h1>
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"
@@ -440,6 +440,12 @@ export const routes: readonly Route[] = [
 		render: () => <LedgerRoute />,
 	},
 	{
+		path: PATHS.ledgerSearch,
+		title: "Search the Ledger",
+		navExcluded: "Reached from the Search link on the Lynx Ledger, never from the Menu",
+		render: () => <LedgerSearchRoute />,
+	},
+	{
 		path: PATHS.envelopes,
 		title: "Envelopes",
 		nav: "Envelopes",
@@ -462,7 +468,6 @@ export const routes: readonly Route[] = [
 		title: "Reconcile",
 		nav: "Reconcile",
 		audience: "admin",
-		desktopOnly: true,
 		render: () => <ReconcileRoute />,
 	},
 	{
@@ -480,6 +485,14 @@ export const routes: readonly Route[] = [
 		audience: "admin",
 		group: "Manage",
 		render: () => <CardsRoute />,
+	},
+	{
+		path: PATHS.tags,
+		title: "Tags",
+		nav: "Tags",
+		audience: "admin",
+		group: "Manage",
+		render: () => <TagsRoute />,
 	},
 	{
 		path: PATHS.recurring,
