@@ -88,31 +88,40 @@ export function checkingOpeningCents(household: Household, today: IsoDate, timeZ
 	return postedBalanceToday(balance, asOfDay, today, household.entries);
 }
 
+/** One stored entry as the forecast and the Insights page read it: the mortgage pot kind, the spend day and a fund's return included. */
+export function forecastEntryOf(
+	entry: StoredEntry,
+	movementRows: readonly MovementRow[],
+	mortgageWords: readonly string[],
+): ForecastEntry {
+	const mortgage = entryMortgageKind(entry, movementRows, mortgageWords);
+	return {
+		id: entry.id,
+		date: entry.date,
+		amountCents: entry.amountCents,
+		status: entry.status,
+		note: entry.note,
+		parts: entry.parts,
+		...(entry.fundReturn === true ? { fundReturn: true as const } : {}),
+		// An entry that names its recurring item but not the schedule's day stands for its own day.
+		...(entry.recurringId === undefined
+			? {}
+			: { recurring: { itemId: entry.recurringId, scheduled: entry.scheduledDate ?? entry.date } }),
+		...(mortgage === undefined ? {} : { mortgage }),
+		// Where an unposted charge that rolled forward was first spent: it counts in that day's envelope week.
+		...(entry.spentOn === undefined ? {} : { spentOn: entry.spentOn }),
+	};
+}
+
 /** The forecast's input from the stored household, as of `today`. */
 export function forecastInput(
 	household: Household,
 	today: IsoDate,
 	settings: HouseholdSettings = householdSettings(household.settingRows, today),
 ): ForecastInput {
-	const entries = household.entries.map((entry): ForecastEntry => {
-		const mortgage = entryMortgageKind(entry, household.movementRows, settings.mortgageWords);
-		return {
-			id: entry.id,
-			date: entry.date,
-			amountCents: entry.amountCents,
-			status: entry.status,
-			note: entry.note,
-			parts: entry.parts,
-			...(entry.fundReturn === true ? { fundReturn: true as const } : {}),
-			// An entry that names its recurring item but not the schedule's day stands for its own day.
-			...(entry.recurringId === undefined
-				? {}
-				: { recurring: { itemId: entry.recurringId, scheduled: entry.scheduledDate ?? entry.date } }),
-			...(mortgage === undefined ? {} : { mortgage }),
-			// Where an unposted charge that rolled forward was first spent: it counts in that day's envelope week.
-			...(entry.spentOn === undefined ? {} : { spentOn: entry.spentOn }),
-		};
-	});
+	const entries = household.entries.map((entry) =>
+		forecastEntryOf(entry, household.movementRows, settings.mortgageWords),
+	);
 	const recurring = household.recurring.map((item): ForecastRecurring => {
 		// A recurring item has no owner of its own: the alias its name fits gives its usual owner (MR-186).
 		const ownerId = aliasOwnerOf(

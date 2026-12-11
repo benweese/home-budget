@@ -131,6 +131,7 @@ import { createMockBulkFix } from "./mock-bulk-fix.ts";
 import { createMockCards, type MockCards } from "./mock-cards.ts";
 import { createMockTags, type MockTags } from "./mock-tags.ts";
 import { createMockBob } from "./mock-bob.ts";
+import { createMockInsights } from "./mock-insights.ts";
 import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
 import { createMockSettings, type MockSettings } from "./mock-settings.ts";
 import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelope-editor.ts";
@@ -1029,6 +1030,13 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			partner: read,
 			dashboard: readDashboard,
 			recurring: () => recurring.billsForBob(),
+			fail: () => (broken ? unreachable() : undefined),
+		}),
+		...createMockInsights({
+			role,
+			now: clock,
+			timeZone: reconcileStart.timeZone,
+			start: options.insights,
 			fail: () => (broken ? unreachable() : undefined),
 		}),
 		...createMockSettings(

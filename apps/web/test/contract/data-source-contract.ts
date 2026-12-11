@@ -28,6 +28,7 @@ import {
 } from "@home-budget/core";
 import {
 	dashboardSnapshotSchema,
+	insightsViewSchema,
 	ledgerSnapshotSchema,
 	partnerSnapshotSchema,
 	pullNowResultSchema,
@@ -2024,12 +2025,34 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("Insights (the dashboard's five widgets share this one read)", () => {
+			it("answers both people with a view the wire schema accepts, for the server's day and this month", async () => {
+				for (const who of ["gomez", "morticia"] as const) {
+					const source = await world.open(who);
+					const view = insightsViewSchema.parse(await source.getInsights());
+					expect(view.today).toBe(dateInZone(source.now(), view.timeZone));
+					expect(view.months.at(-1)).toMatchObject({ current: true });
+					expect(view.highlights.length).toBeGreaterThan(0);
+				}
+			});
+
+			it("never names another person's private envelope, and writes nothing", async () => {
+				const source = await world.open("morticia");
+				const before = JSON.stringify(await source.dashboardSnapshot());
+				const view = await source.getInsights();
+				// Gomez's train set is private to him: Morticia sees its amount as "Private" and not its name.
+				expect(JSON.stringify(view)).not.toMatch(/train set/i);
+				expect(JSON.stringify(await source.dashboardSnapshot())).toBe(before);
+			});
+		});
+
 		describe("failures", () => {
 			it("every read and write rejects with a DataSourceError that has words", async () => {
 				const source = await world.failing();
 				const attempts: Record<string, () => Promise<unknown>> = {
 					partnerSnapshot: () => source.partnerSnapshot(),
 					dashboardSnapshot: () => source.dashboardSnapshot(),
+					getInsights: () => source.getInsights(),
 					saveDashboardLayout: () => source.saveDashboardLayout("wide", [{ id: "chart" }]),
 					addEntry: () =>
 						source.addEntry({ amountCents: 100, note: "x", date: "2026-12-03", requestId: requestId() }),

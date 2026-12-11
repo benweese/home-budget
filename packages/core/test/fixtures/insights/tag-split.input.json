@@ -1,0 +1,138 @@
+{
+	"viewerId": "gomez",
+	"timeZone": "America/New_York",
+	"aliases": [
+		{
+			"match": "Graveside",
+			"merchant": "Graveside Grocer",
+			"envelopeId": "groceries"
+		},
+		{
+			"match": "Hemlock & Co",
+			"merchant": "Hemlock & Co.",
+			"envelopeId": "shopping"
+		},
+		{
+			"match": "Ravens Roost",
+			"merchant": "The Raven's Roost",
+			"envelopeId": "eatingout"
+		},
+		{
+			"match": "Model Rail",
+			"merchant": "Model Rail Emporium"
+		},
+		{
+			"match": "Cellar Market",
+			"merchant": "Cellar Market",
+			"envelopeId": "groceries"
+		}
+	],
+	"movements": [
+		{
+			"match": "to trust",
+			"moneyOut": "hobby transfer"
+		},
+		{
+			"match": "Fester loan",
+			"moneyIn": "family loan in",
+			"moneyOut": "family loan payback"
+		}
+	],
+	"now": "2026-12-10T15:00:00Z",
+	"historyStart": "2026-11-01",
+	"envelopes": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"tag": "groceries",
+			"kind": "budget",
+			"private": false,
+			"createdBy": "gomez",
+			"builtIn": true,
+			"weekly": 22500
+		},
+		{
+			"id": "shopping",
+			"name": "Shopping",
+			"tag": "shopping",
+			"kind": "budget",
+			"private": false,
+			"createdBy": "gomez",
+			"builtIn": true,
+			"weekly": 9000
+		},
+		{
+			"id": "eatingout",
+			"name": "Eating out",
+			"tag": "eatingout",
+			"kind": "budget",
+			"private": false,
+			"createdBy": "gomez",
+			"builtIn": true,
+			"weekly": 7500
+		}
+	],
+	"entries": [
+		{
+			"id": "e001",
+			"date": "2026-11-05",
+			"cents": -4200,
+			"status": "posted",
+			"note": "Hemlock & Co. #groceries:30 #shopping",
+			"parts": [
+				["groceries", 3000],
+				["shopping", 1200]
+			]
+		},
+		{
+			"id": "e002",
+			"date": "2026-11-12",
+			"cents": -5000,
+			"status": "posted",
+			"note": "Hemlock & Co. gift card #shopping:35 #none",
+			"parts": [["shopping", 3500]]
+		},
+		{
+			"id": "e003",
+			"date": "2026-11-20",
+			"cents": -2500,
+			"status": "posted",
+			"note": "Hemlock & Co. #none",
+			"parts": []
+		},
+		{
+			"id": "e004",
+			"date": "2026-12-02",
+			"cents": -4200,
+			"status": "posted",
+			"note": "Hemlock & Co. #groceries:30 #shopping",
+			"parts": [
+				["groceries", 3000],
+				["shopping", 1200]
+			]
+		},
+		{
+			"id": "e005",
+			"date": "2026-12-08",
+			"cents": -8000,
+			"status": "posted",
+			"note": "Hemlock & Co. #groceries:50 #shopping:20",
+			"parts": [
+				["groceries", 5000],
+				["shopping", 2000]
+			]
+		},
+		{
+			"id": "e006",
+			"date": "2026-12-09",
+			"cents": -3000,
+			"status": "posted",
+			"note": "Hemlock & Co. over-split",
+			"parts": [
+				["shopping", 2500],
+				["groceries", 2500]
+			]
+		}
+	],
+	"facts": []
+}

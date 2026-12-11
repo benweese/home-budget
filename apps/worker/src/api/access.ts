@@ -124,6 +124,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// A weekly envelope closed for this week (MR-184, MR-185): the Admin only, written for real; see routes/envelope-week.ts.
 	{ method: "POST", path: "/api/envelopes/:id/close-week", access: "admin", action: "closeWeek" },
 	{ method: "POST", path: "/api/envelopes/:id/reopen-week", access: "admin", action: "closeWeek" },
+	// The Insights widgets' one read (MR-230): where the money is going, built for whoever asks (private amounts shown, names hidden). Member and Admin; see routes/insights.ts.
+	{ method: "GET", path: "/api/insights", access: "any" },
 	// The Envelopes page (MR-130 to MR-133): Member and Admin both read its data and save, close or reopen a custom or fund
 	// envelope (MR-132); no approval step, the audit line names the signed-in person. What stays locked for both (a weekly envelope,
 	// an archived one) and for both (another person's private envelope) is decided on the Worker's rows in routes/envelope-editor.ts.

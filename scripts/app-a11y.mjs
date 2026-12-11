@@ -515,6 +515,26 @@ interactions.push(
 		),
 	},
 	{
+		// The Insights widgets (MR-230): Highlights is on for both people; the other four are added from the list and read the one shared answer.
+		name: "dashboard: the four other Insights widgets added, each with its figures and bars",
+		path: DASH,
+		run: onDash(
+			editDashboard,
+			async (p) => {
+				for (const title of [
+					"This month vs last month",
+					"Spend by envelope",
+					"Top stores",
+					"Last few months",
+				]) {
+					await p.getByRole("button", { name: `Add ${title}` }).click();
+					await p.getByText(`Added ${title}.`).first().waitFor({ timeout: 5_000 });
+				}
+			},
+			(p) => p.locator(".dash-bar").first().waitFor({ timeout: 10_000 }),
+		),
+	},
+	{
 		name: "dashboard: At a glance and the chart's settings open",
 		path: DASH,
 		run: onDash(
