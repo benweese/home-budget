@@ -243,16 +243,19 @@ them. Then do this on a computer or in a phone browser (the GitHub mobile app ca
      then refused.
 3. **Add the secrets** to that environment (Environment secrets, not Repository secrets):
 
-   | Secret                  | What it is                                                                |
-   | ----------------------- | ------------------------------------------------------------------------- |
-   | `CLOUDFLARE_API_TOKEN`  | the token from step 1                                                     |
-   | `CLOUDFLARE_ACCOUNT_ID` | the account's id (the dashboard shows it next to the account name)        |
-   | `D1_DATABASE_ID`        | the real app's database id (`wrangler d1 list`)                           |
-   | `TEAM_DOMAIN`           | `https://<team>.cloudflareaccess.com`                                     |
-   | `POLICY_AUD`            | the real app's Access audience tag (64 hex digits)                        |
-   | `CUSTOM_DOMAIN`         | optional: the real app's hostname, if you set it by hand                  |
-   | `DEMO_CUSTOM_DOMAIN`    | optional: the same for the demo                                           |
-   | `PRODUCTION_URL`        | optional: `https://<the real app's host>`, for the smoke check at the end |
+   | Secret                  | What it is                                                                                   |
+   | ----------------------- | -------------------------------------------------------------------------------------------- |
+   | `CLOUDFLARE_API_TOKEN`  | the token from step 1                                                                        |
+   | `CLOUDFLARE_ACCOUNT_ID` | the account's id (the dashboard shows it next to the account name)                           |
+   | `D1_DATABASE_ID`        | the real app's database id (`wrangler d1 list`)                                              |
+   | `TEAM_DOMAIN`           | `https://<team>.cloudflareaccess.com`                                                        |
+   | `POLICY_AUD`            | the real app's Access audience tag (64 hex digits)                                           |
+   | `CUSTOM_DOMAIN`         | optional: the real app's hostname, if you set it by hand                                     |
+   | `DEMO_CUSTOM_DOMAIN`    | optional: the same for the demo                                                              |
+   | `PRODUCTION_URL`        | optional: `https://<the real app's host>`, for the smoke check at the end                    |
+   | `DISCORD_BOT_TOKEN`     | the Discord bot's token ([where to find it](#register-the-discord-commands-on-every-deploy)) |
+   | `DISCORD_APP_ID`        | the Discord Application ID                                                                   |
+   | `DISCORD_GUILD_ID`      | the Discord server's id                                                                      |
 
    These are the same values you pass to the by-hand commands above: set `CUSTOM_DOMAIN` and `DEMO_CUSTOM_DOMAIN` exactly as you
    do by hand. If you never set them and added the hostname in the dashboard instead (Domains on the Worker), leave them out, and
@@ -305,10 +308,48 @@ PR, tags the one you merged, and deploys that tag. If a run fails after the rele
 label is already on the PR), and that the ruleset lets the `GITHUB_TOKEN` merge. If the merge is refused for that reason, the
 error in the "Merge the release PR" step says so.
 
+### Register the Discord commands on every deploy
+
+The last step of every real run (`Register the Discord commands`) runs `npm run discord:register -w @home-budget/worker`, so
+Discord's list of slash commands always matches the code that was just deployed. You no longer run it by hand (the by-hand
+steps in [the Discord bot's setup](./discord-bot.md#6-add-the-commands-to-your-server) are for the first time, or a run that
+failed). The script sends the whole list in one request that **replaces** the server's list (Discord's bulk overwrite, a `PUT`),
+so running it again changes nothing that is already right.
+
+- It runs once the Worker is deployed, after the demo's files, so a Discord hiccup can't keep the demo from going out. It still
+  runs if the smoke check failed.
+- A **redeploy** of a tag registers that tag's commands, so a rollback also puts the old command list back (a tag from before
+  the script existed has nothing to register, and the step skips quietly).
+- A **dry run** skips it (no call to Discord).
+- The bot token reaches two steps only: the early check (it only tests that the value isn't empty and never prints it) and this last
+  one. The Worker never has it (a test enforces that).
+- The three secrets are required for every real run, because the bot is now part of the app. They are checked at the very start of the run, before anything is released: if one is missing, the run stops
+  there with an error that names it, and nothing is merged, released or deployed. If Discord itself refuses (a bad token, the bot
+  not in the server), the last step fails and says why in plain words; the Worker is already live, so fix the secret and use
+  **Redeploy an existing release** with the tag that was just made, or run `discord:register` by hand once.
+
+**Add the three secrets (once).** All three go in the `production` environment, not the repository's secrets:
+
+1. On GitHub, open the repository (`home-budget`), then **Settings** (top tab row).
+2. Left sidebar, **Environments**, then click **production**.
+3. Scroll to **Environment secrets** and click **Add environment secret**.
+4. Enter the name and value below, click **Add secret**, and repeat for the other two.
+
+| Secret name         | Value           | Where to find it                                                                                                                                |
+| ------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DISCORD_BOT_TOKEN` | the bot's token | <https://discord.com/developers/applications>, click the app, **Bot** tab (left), **Reset Token**, confirm, copy it now (Discord shows it once) |
+| `DISCORD_APP_ID`    | a long number   | the same app, **General Information** (left), **Application ID**, **Copy**                                                                      |
+| `DISCORD_GUILD_ID`  | a long number   | in Discord, **User Settings** (the cog), **Advanced**, turn on **Developer Mode**; then right-click the server's icon, **Copy Server ID**       |
+
+Resetting the token makes the old one stop working. Nothing else uses it (the Worker has no token), so that is safe; just
+paste the new one into GitHub straight away. The app id and server id are the same values the Worker already has as its own
+secrets `DISCORD_APP_ID` and `DISCORD_GUILD_ID`, but a Worker secret can't be read back, so they are entered here as well.
+Values are never shown again after you save them (to change one, add it again under the same name).
+
 ### Using it
 
 - Run workflow on `main`, leave the boxes as they are, tap Approve when the run waits: it merges the release PR, publishes the
-  release and deploys that version. Untick "Also deploy the demo's files" to skip the demo. To redeploy an old version, fill in
+  release, deploys that version and registers the Discord commands. Untick "Also deploy the demo's files" to skip the demo. To redeploy an old version, fill in
   "Redeploy an existing release" (see above).
 - The demo step is the same as the by-hand [public demo](#public-demo) deploy: it swaps the demo Worker for the files-only build
   (no code, database or cron behind it). Access in front of it is a Cloudflare setting, so it stays. If your demo still runs the

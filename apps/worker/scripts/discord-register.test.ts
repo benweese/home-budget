@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test, vi } from "vitest";
 import { COMMAND_DEFINITIONS } from "../src/discord/definitions.ts";
 type Send = (input: string, init: RequestInit) => Promise<Response>;
@@ -144,5 +145,57 @@ describe("registerCommands", () => {
 		);
 		expect(result.exitCode).toBe(1);
 		expect(result.message).not.toContain(TOKEN);
+	});
+});
+
+describe("the deploy workflow", () => {
+	// The workflow is plain text here: this guards the wiring that keeps Discord's command list in step with a deploy.
+	const workflow = readFileSync(new URL("../../../.github/workflows/deploy.yml", import.meta.url), "utf8");
+	// Each job step, from its "- " line to the next one (comment lines above a step land in the step before it, which is harmless here).
+	const steps = workflow.split(/^(?= {6}- )/m).filter((part) => /^ {6}- /.test(part));
+	const named = (name: string): string => {
+		const step = steps.find((part) => part.startsWith(`      - name: ${name}\n`));
+		if (step === undefined) throw new Error(`deploy.yml has no step "${name}"`);
+		return step;
+	};
+	const indexOfStep = (name: string): number => steps.indexOf(named(name));
+	const secrets = ["DISCORD_BOT_TOKEN", "DISCORD_APP_ID", "DISCORD_GUILD_ID"];
+
+	test("registers the commands last, once the Worker is deployed, for new releases and redeploys alike", () => {
+		const register = named("Register the Discord commands");
+		expect(indexOfStep("Register the Discord commands")).toBe(steps.length - 1);
+		expect(indexOfStep("Register the Discord commands")).toBeGreaterThan(indexOfStep("Deploy the Worker"));
+		expect(indexOfStep("Register the Discord commands")).toBeGreaterThan(indexOfStep("Deploy the demo"));
+		expect(register).toContain("run: npm run --if-present discord:register -w @home-budget/worker");
+		expect(register).toMatch(
+			/^ {8}if: env\.DRY_RUN != 'true' && !cancelled\(\) && steps\.deploy_worker\.outcome == 'success'$/m,
+		);
+		// Nothing about the release or the redeploy tag gates it.
+		expect(register).not.toMatch(/RELEASE|redeploy_tag/);
+		// The id the condition reads belongs to the Worker deploy.
+		expect(named("Deploy the Worker")).toMatch(/^ {8}id: deploy_worker$/m);
+		for (const name of secrets) expect(register).toContain(`${name}: \${{ secrets.${name} }}`);
+	});
+
+	test("checks the three secrets before anything is released", () => {
+		const check = named("Check the Discord secrets are set");
+		expect(indexOfStep("Check the Discord secrets are set")).toBeLessThan(
+			indexOfStep("Merge the release PR"),
+		);
+		expect(check).toMatch(/^ {8}if: inputs\.dry_run != true$/m);
+		for (const name of secrets) expect(check).toContain(`${name}: \${{ secrets.${name} }}`);
+	});
+
+	test("gives the bot token to those two steps only, never the job or the Worker deploys", () => {
+		const holders = steps
+			.filter((part) => part.includes("secrets.DISCORD_BOT_TOKEN"))
+			.map((part) => part.split("\n")[0]);
+		expect(holders).toEqual([
+			"      - name: Check the Discord secrets are set",
+			"      - name: Register the Discord commands",
+		]);
+		// No job-level env or comment line ahead of the steps carries it either.
+		const head = workflow.slice(0, workflow.indexOf("    steps:"));
+		expect(head.replace(/^\s*#.*$/gm, "")).not.toContain("DISCORD_BOT_TOKEN");
 	});
 });
