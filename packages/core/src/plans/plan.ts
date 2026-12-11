@@ -30,12 +30,19 @@ export const ceilDiv = (a: number, b: number): number => Math.floor((a + b - 1) 
 /** "Tue, Dec 15, 2026". */
 export const longDay = (day: IsoDate): string => `${formatDay(day)}, ${day.slice(0, 4)}`;
 
-const LABELS: Readonly<Record<PlanOptionKey, string>> = {
-	date: "By your date",
-	faster: "Faster",
-	steady: "Steady",
-	gentler: "Gentler",
-	gentlest: "Gentlest",
+const labelOf = (key: PlanOptionKey): string => {
+	switch (key) {
+		case "date":
+			return "By your date";
+		case "faster":
+			return "Faster";
+		case "steady":
+			return "Steady";
+		case "gentler":
+			return "Gentler";
+		case "gentlest":
+			return "Gentlest";
+	}
 };
 
 const unitOf = (period: PlanPeriod): string => (period === "week" ? "week" : "paycheck");
@@ -205,7 +212,7 @@ function optionOf(key: PlanOptionKey, wanted: number, shape: Shape): PlanOption 
 			: `Set aside ${formatMoney(amount)} each ${unit} for ${plural(count, unit)}${lastWords}. Paid for by ${longDay(finishOn)}.`;
 	return {
 		key,
-		label: LABELS[key],
+		label: labelOf(key),
 		period,
 		amountCents: amount,
 		perPaycheckCents: perPaycheck,

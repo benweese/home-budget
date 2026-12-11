@@ -173,7 +173,7 @@ const FIELD_ORDER = [
 ] as const satisfies readonly PlanField[];
 
 function firstOf(errors: Errors): PlanField | undefined {
-	return FIELD_ORDER.find((f) => errors[f] !== undefined);
+	return FIELD_ORDER.find((f) => Object.hasOwn(errors, f));
 }
 
 /** The problem with a plan's fields, field by field, on the day `today` (undefined entries are fine). */
@@ -216,7 +216,7 @@ const invalid = (errors: Errors): PlanCheck => {
 	return {
 		ok: false,
 		result: "refused",
-		message: first === undefined ? "Check the plan." : (errors[first] ?? "Check the plan."),
+		message: Object.entries(errors).find(([field]) => field === first)?.[1] ?? "Check the plan.",
 		errors,
 		...(first === undefined ? {} : { first }),
 	};
@@ -447,7 +447,7 @@ export function planFormCheck(input: PlanFormInput, today: IsoDate, needAmount =
 		if (optional && text.trim() === "") return 0;
 		const parsed = parseAmountText(text);
 		if ("problem" in parsed) {
-			errors[field] = parsed.problem;
+			Object.assign(errors, { [field]: parsed.problem });
 			return 0;
 		}
 		return parsed.cents;
@@ -476,7 +476,7 @@ export function planFormCheck(input: PlanFormInput, today: IsoDate, needAmount =
 	if (!needAmount && input.amountText.trim() === "") delete rest.amount;
 	for (const [field, text] of Object.entries(rest)) {
 		const key = FIELD_ORDER.find((f) => f === field);
-		if (key !== undefined && errors[key] === undefined) errors[key] = text;
+		if (key !== undefined && !Object.hasOwn(errors, key)) Object.assign(errors, { [key]: text });
 	}
 	const first = firstOf(errors);
 	return first === undefined ? { ok: true, fields } : { ok: false, errors, first };

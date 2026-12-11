@@ -40,8 +40,8 @@ describe("the route table lists every route, and only real ones", () => {
 				action,
 			).toBe(true);
 		}
-		// The things the plan names that are still stubs, each with a guarded write path too (aliases is built: see aliases.test.ts; so are Cards, Settings and Recurring: see cards.test.ts, settings.test.ts and recurring.test.ts).
-		for (const action of ["simplefin", "unlock", "weeklyAmounts"] as const) {
+		// The things the plan names that are still stubs, each with a guarded write path too (aliases is built: see aliases.test.ts; so is the weekly amount write: see weekly-amount.test.ts; so are Cards, Settings and Recurring: see cards.test.ts, settings.test.ts and recurring.test.ts).
+		for (const action of ["simplefin", "unlock"] as const) {
 			expect(
 				adminRoutes.some((r) => r.action === action && r.stub === true),
 				action,
@@ -155,6 +155,8 @@ describe("an Admin passes the same routes", () => {
 		const takesNoBody =
 			isTick ||
 			route.path === "/api/reconcile/pull" ||
+			// Its body is only an optional cursor: with none it is the first batch (no model is bound in this test: "unavailable").
+			route.path === "/api/aliases/cleanup-proposal" ||
 			(route.method === "DELETE" && route.path === "/api/simplefin");
 		expect(res.status).toBe(route.stub === true ? 501 : route.method === "GET" || takesNoBody ? 200 : 400);
 		if (route.stub === true) {

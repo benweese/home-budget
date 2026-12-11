@@ -45,6 +45,7 @@ import {
 import { scheduledDates, type Occurrence, type Schedule } from "./schedule.ts";
 import { spendHorizon, type DailyBalance, type MortgageFacts } from "./spend.ts";
 import type { EntryStatus } from "./entries.ts";
+import type { RecurringItemKind } from "./recurring-page.ts";
 
 /** How many days the forecast covers, today included. */
 export const FORECAST_DAYS = 90;
@@ -77,6 +78,8 @@ export interface ForecastRecurring {
 	readonly amountCents: number;
 	readonly schedule: Schedule;
 	readonly paycheck?: PaycheckKind;
+	/** What the item is on the Recurring page (Bill, Subscription, Income...): a line made from it shows the same kind (MR-195). */
+	readonly kind?: RecurringItemKind;
 	/** The item reads as the old mortgage set-aside: it feeds the pot, and the Escrow split replaces it (MR-181). */
 	readonly setAside?: boolean;
 	/**

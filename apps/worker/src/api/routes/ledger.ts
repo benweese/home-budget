@@ -12,6 +12,7 @@ import {
 	canUndo,
 	HOUSEHOLD,
 	ledgerSearch,
+	searchLedger,
 	ledgerAddCheck,
 	ledgerEditCheck,
 	ledgerPrivateCheck,
@@ -45,6 +46,8 @@ import {
 	bulkFixBodySchema,
 	bulkUndoAnswerSchema,
 	bulkUndoBodySchema,
+	ledgerFindQuerySchema,
+	ledgerFoundSchema,
 	ledgerSearchAnswerSchema,
 	ledgerSearchQuerySchema,
 	undoBodySchema,
@@ -385,6 +388,22 @@ export const ledgerRoutes = new Hono<AppEnv>()
 			...(hiddenFrom(privacy, e) ? { hidden: true as const } : {}),
 		}));
 		return c.json(ledgerSearchAnswerSchema.parse(ledgerSearch(snapshot, extras, query, c.get("clock").now)));
+	})
+
+	// Search the Ledger (MR-196 to MR-199), Admin and Member. The same core `searchLedger` the demo runs, over every line the viewer may
+	// see (the snapshot's window doesn't apply). The snapshot is already masked for the viewer; a line the viewer may not read is
+	// also marked `hidden`, so the bank's name for it is never matched. Nothing is written.
+	.get("/ledger/find", validate("query", ledgerFindQuerySchema), async (c) => {
+		const query = c.req.valid("query");
+		const input = await readInput(c.get("db"), c.get("clock"), c.get("viewer"));
+		const privacy = privacyFor(input.household, c.get("viewer"));
+		const snapshot = ledgerSnapshotOf(input, { whole: true });
+		const extras = input.household.entries.map((e) => ({
+			id: e.id,
+			merchant: e.merchant,
+			...(hiddenFrom(privacy, e) ? { hidden: true as const } : {}),
+		}));
+		return c.json(ledgerFoundSchema.parse(searchLedger(snapshot, query, c.get("clock").now, extras)));
 	})
 
 	// Put many lines in one envelope with one press: each line goes through the single-line fix (MR-141); a line that changed

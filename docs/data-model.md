@@ -74,7 +74,8 @@ page shows only connected or not connected, and a disconnect sets the column bac
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `recurring`               | Bills, paychecks and transfers with their schedule (weekly, monthly or yearly) and a start and end day.                                                                                                                                                           |
 | `envelopes`               | Budget and fund envelopes: weekly or a custom date range, private or not, closed or open. A savings plan is its goal columns (cost, planned amount, target date, notes, private).                                                                                 |
-| `envelope_weekly_amounts` | A weekly envelope's amount from a period's first day. A change is a new row.                                                                                                                                                                                      |
+| `envelope_weekly_amounts` | A weekly envelope's amount from a period's first day. A change is a new row (or, for a week that already has one, a new `cents` on that row; the admin's Change amount, MR-183).                                                                                  |
+| `envelope_closures`       | A weekly envelope closed for one week (MR-184): the envelope, the week's first day, who closed it and when, and when it was reopened. One row per envelope and week; a reopen fills `reopened_at`, closing the same week again clears it. Never deleted.          |
 | `envelope_moves`          | Money moved from one envelope to another inside one period.                                                                                                                                                                                                       |
 | `fund_corrections`        | A fund's dated correction of what it has left (MR-138): the signed difference taken off Left, never an entry. Undo marks the row, nothing is deleted.                                                                                                             |
 | `plan_deposits`           | The money set aside for a savings plan, one row per set-aside (a day and an amount), so a plan's saved total can always be added up again and an undo removes one row.                                                                                            |
@@ -87,12 +88,13 @@ page shows only connected or not connected, and a disconnect sets the column bac
 
 ### Matching words
 
-| Table             | What it holds                                                                       |
-| ----------------- | ----------------------------------------------------------------------------------- |
-| `aliases`         | Words that pick out a merchant, with its usual envelope and owner.                  |
-| `money_movements` | Words that mean a kind of money movement (the kinds themselves are fixed in code).  |
-| `cards`           | A card's last four digits and whose it is, with dates.                              |
-| `accounts`        | Which bank account is checking, savings or the trust, and the bank's last balances. |
+| Table             | What it holds                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------ |
+| `aliases`         | Words that pick out a merchant, with its usual envelope and owner.                   |
+| `money_movements` | Words that mean a kind of money movement (the kinds themselves are fixed in code).   |
+| `cards`           | A card's last four digits and whose it is, with dates.                               |
+| `tags`            | The defined tag list: a name, a label and a note for each, and when it was archived. |
+| `accounts`        | Which bank account is checking, savings or the trust, and the bank's last balances.  |
 
 ### The bank and what reconcile did
 
@@ -147,7 +149,8 @@ The app has two roles, set on the person's row in `people`. A person with no rol
 | Save a note on a payment that needs one (the Member's job)                     | No    | Yes    |
 | Undo an entry they added                                                       | Yes   | Yes    |
 | Undo an entry somebody else added                                              | Yes   | No     |
-| Read Settings and the recurring items, aliases, cards, money movements         | Yes   | No     |
+| Read Settings and the recurring items, aliases, cards, tags, money movements   | Yes   | No     |
+| Read the tags to pick from (the ones not archived)                             | Yes   | Yes    |
 | Read the SimpleFIN status and weekly envelope amounts                          | Yes   | No     |
 | Paste a SimpleFIN setup token, or disconnect SimpleFIN                         | Yes   | No     |
 | Add, change, close or reopen an envelope, or put money into a fund             | Yes   | No     |
@@ -184,8 +187,8 @@ The Worker removes these before an answer leaves it, so the page never has them 
 
 `apps/worker/src/api/access.ts` lists every route as **public**, **any signed-in person** or **Admin**. A test fails when a
 route is missing from the list, when a listed route doesn't exist, or when a Member can reach an Admin row. Settings,
-recurring items, aliases, cards, money movements, SimpleFIN, unlocking and weekly amounts are Admin only. The writes for
-those are stubs for now (except unlocking and locking again one entry (`POST /api/entries/:id/unlock` and `.../relock`), the Reconcile buttons, the SimpleFIN token and disconnect routes, saving or removing an alias, saving a setting and adding, changing, ending or removing a recurring item, which are real): a
+recurring items, aliases, cards, the tag list, money movements, SimpleFIN, unlocking and weekly amounts are Admin only. The writes for
+those are stubs for now (except unlocking and locking again one entry (`POST /api/entries/:id/unlock` and `.../relock`), changing a weekly envelope's amount (`PUT /api/envelopes/:id/weekly-amounts`, MR-183), the Reconcile buttons, the SimpleFIN token and disconnect routes, saving or removing an alias, saving a setting and adding, changing, ending or removing a recurring item, which are real): a
 Member gets 403, an Admin gets 501 "not implemented", and nothing is written.
 
 ## Sign-in
@@ -263,9 +266,9 @@ Then open `http://localhost:8787/dashboard?login=gomez`, or `/spend?login=mortic
 
 ## Not built yet
 
-- Three Admin-only routes still answer "not implemented" (a 501 after the Admin check): unlocking a day, a weekly
-  envelope's amounts and SimpleFIN's "test the connection". (Unlocking and locking again one entry is built: MR-140.)
-  Everything else the admin pages do (Settings, recurring items, aliases, cards, money movements, SimpleFIN's token and
+- Two Admin-only routes still answer "not implemented" (a 501 after the Admin check): unlocking a day and SimpleFIN's
+  "test the connection". (A weekly envelope's amount is changed with `PUT /api/envelopes/:id/weekly-amounts`: MR-183.) (Unlocking and locking again one entry is built: MR-140.)
+  Everything else the admin pages do (Settings, recurring items, aliases, cards, tags, money movements, SimpleFIN's token and
   disconnect) is a real write. The scheduled bank pull and reconcile are built ([Hourly jobs](./hourly-jobs)) and have only
   talked to a fake bank in tests. Sign-in is real (see the [threat model](./security/threat-model)).
 - The list of tag spellings is edited as a Settings row in the Settings editor, as a list the app can read; it has no editor of its own.

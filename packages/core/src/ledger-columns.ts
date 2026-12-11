@@ -33,6 +33,8 @@ import { formatDay, signedMoney } from "./format.ts";
 import { HOUSEHOLD } from "./owners.ts";
 import { partnerHome, type PartnerHome, type PartnerPerson } from "./partner.ts";
 import { needsPaymentNote } from "./payment-notes.ts";
+import { MORTGAGE_TRANSFER_ID } from "./mortgage-split.ts";
+import { entryKindOf, type EntryKind } from "./entry-kind.ts";
 import { clampToRange, columnDatesOf, columnRules, ledgerRange, type LedgerRange } from "./ledger-days.ts";
 import { orderWithin } from "./ledger-order.ts";
 import {
@@ -133,6 +135,8 @@ export interface LedgerEntryView {
 	readonly unlocked: boolean;
 	readonly fromBank: boolean;
 	readonly recurring: boolean;
+	/** What kind of line it is (Bill, Subscription, Income, Transfer, Other), or none when nothing says (MR-195). */
+	readonly kind?: EntryKind;
 	/** The Private tag (shown to everyone, whoever can read the description). */
 	readonly private: boolean;
 	/** The envelope(s) it draws on; another person's private envelope reads "Private". None = no envelope. */
@@ -213,6 +217,12 @@ export function entryView(
 		facts.createdBy ?? ctx.snapshot.added?.find((a) => a.entryId === entry.id)?.addedBy,
 	);
 	const envelope = envelopeWords(ctx, entry);
+	const kind = entryKindOf({
+		recurringKind:
+			entry.recurring === undefined ? undefined : ctx.recurringById.get(entry.recurring.itemId)?.kind,
+		movement: facts.movement === true,
+		amountCents: entry.amountCents,
+	});
 	return {
 		id: entry.id,
 		virtual: false,
@@ -233,6 +243,8 @@ export function entryView(
 		unlocked,
 		fromBank: facts.source === "bank",
 		recurring: entry.recurring !== undefined,
+		// Another person's Private transaction says nothing about what it is, so no kind either (MR-113).
+		...(kind === undefined || withheld ? {} : { kind }),
 		private: facts.privateBy !== undefined,
 		...(envelope === undefined ? {} : { envelope }),
 		...(owner === undefined ? {} : { owner }),
@@ -264,6 +276,12 @@ function recurringView(
 	key: IsoDate,
 ): LedgerEntryView {
 	const out = line.amountCents < 0;
+	// The kind of the item that makes the line; the mortgage transfers the forecast makes have no item of their own, so they read as a transfer.
+	const kind = entryKindOf({
+		recurringKind: ctx.recurringById.get(line.itemId)?.kind,
+		movement: line.itemId === MORTGAGE_TRANSFER_ID,
+		amountCents: line.amountCents,
+	});
 	const owner = personOf(ctx.snapshot.people, line.ownerId);
 	return {
 		id: `recurring:${line.itemId}:${line.scheduled}`,
@@ -284,6 +302,7 @@ function recurringView(
 		unlocked: false,
 		fromBank: false,
 		recurring: true,
+		...(kind === undefined ? {} : { kind }),
 		private: false,
 		...(owner === undefined ? {} : { owner }),
 		needsNote: false,

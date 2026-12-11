@@ -38,7 +38,7 @@ The page is built from the shared **list kit** (see [The Aliases page](./aliases
      "Allowance for Pugsley"), **Status** (how many recent lines it decides, the chips, why it needs fixing) and one **Edit**
      button. Below 56rem each row is one tidy pair of lines, with a rule between rows: the **Match** (a level-3 heading) with its
      **Edit** button at the right on the same line (under it when the text is large), then "In: Savings in · Out: Savings out"
-     (an allowance: "In: Not used · Out: Allowance for Pugsley"); a row that needs fixing adds its chips (Needs fixing, Editing
+     (an allowance: "In: Not used · Out: Allowance for Pugsley"); a row that needs fixing has its chips (Needs fixing, Editing
      now) and why. Edit is a 44px button named for its row ("Edit to trust"); nothing else is on a row (how many recent lines it
      decides is in the form's **Saved now**). There are no figures on a row: a money movement has no amount.
    - **Nothing there yet** says why, what a money movement is for and has the page's one Add button (the toolbar is not drawn). **A

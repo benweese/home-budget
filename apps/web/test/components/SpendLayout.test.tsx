@@ -59,6 +59,19 @@ describe("the Next payday strip", () => {
 		},
 	);
 
+	test.each([960, 1280, 1440])(
+		"at %ipx: Checking today is on the same line as the payday, after it, and the strip stays one line high",
+		async (width) => {
+			await page.viewport(width, 900);
+			const root = await open();
+			const heading = rect(root, ".spend-payday h2");
+			const day = rect(root, ".spend-payday .hb-amount");
+			const checking = rect(root, ".spend-payday .spend-checking");
+			expect(checking.left).toBeGreaterThan(day.right);
+			expect(Math.abs(middle(checking) - middle(heading))).toBeLessThan(6);
+		},
+	);
+
 	test.each([1280, 1440])(
 		"at %ipx: the strip and the Envelopes card share the page's two edges, and the strip is the shorter",
 		async (width) => {

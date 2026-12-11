@@ -2,7 +2,10 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import {
 	CARD_GONE_WORDS,
+	TAG_GONE_WORDS,
+	TAG_STALE_WORDS,
 	cardBasis,
+	tagBasis,
 	parseIsoDate,
 	recentlyAdded,
 	recurringBasis,
@@ -23,6 +26,7 @@ import {
 	type RecurringSaveBody,
 	movementsSnapshotSchema,
 	settingsSnapshotSchema,
+	tagsSnapshotSchema,
 } from "@home-budget/core/wire";
 import { manicureRecurringId } from "../../src/dev/demo-reconcile.ts";
 import app from "../../src/index.ts";
@@ -813,6 +817,106 @@ describe("the API source: the Cards page", () => {
 		expect(
 			await source.saveCard({ ...NEW, id, basis, requestId: "contract-card-remove-0005" }),
 		).toMatchObject({ kind: "gone" });
+	});
+});
+
+// The Tags page's calls and the pickers' read, through the API source against the real Worker: the cases of the mock's own tests
+// (`apps/web/test/mock-tags.test.ts`), so the two answer alike.
+describe("the API source: the Tags page and the pickers' list", () => {
+	const NEW = { name: "pets", label: "Pets", note: "" } as const;
+	const rowOf = async (source: DataSource, id: string) => {
+		const found = (await source.tagsSnapshot()).tags.find((t) => t.id === id);
+		if (found === undefined) throw new Error(`no row ${id}`);
+		return found;
+	};
+
+	it("reads a snapshot the wire schema accepts; the pickers' list is open to a Member, the page is not", async () => {
+		const source = await open("gomez");
+		const snapshot = await source.tagsSnapshot();
+		expect(tagsSnapshotSchema.safeParse(snapshot).success).toBe(true);
+		expect(snapshot.tags.length).toBeGreaterThan(0);
+		const member = await open("morticia");
+		const list = await member.definedTags();
+		expect(list.tags.length).toBeGreaterThan(0);
+		expect(list.tags.every((t) => !t.archived)).toBe(true);
+		const body = { requestId: "contract-tag-member-0002", basis: "x", archived: true };
+		for (const call of [
+			() => member.tagsSnapshot(),
+			() => member.saveTag({ ...NEW, requestId: "contract-tag-member-0001" }),
+			() => member.archiveTag("tag-1", body),
+		]) {
+			await expect(call()).rejects.toMatchObject({ status: 403 });
+		}
+	});
+
+	it("creates a tag once (the same request id is the same answer), then refuses its twin with words", async () => {
+		const source = await open("gomez");
+		const first = await source.saveTag({ ...NEW, requestId: "contract-tag-new-0001" });
+		expect(first).toMatchObject({ kind: "saved", change: "created" });
+		expect(await source.saveTag({ ...NEW, requestId: "contract-tag-new-0001" })).toEqual(first);
+		const twin = await source.saveTag({ ...NEW, requestId: "contract-tag-new-0002" });
+		expect(twin).toMatchObject({ kind: "refused", first: "name" });
+		const id = first.kind === "saved" ? first.id : "";
+		expect((await source.definedTags()).tags.map((t) => t.name)).toContain("pets");
+		expect((await rowOf(source, id)).label).toBe("Pets");
+	});
+
+	it("edits the label and note but not the name, and a changed row is stale, with the page's words", async () => {
+		const source = await open("gomez");
+		const made = await source.saveTag({
+			...NEW,
+			name: "pets-edit",
+			label: "Pets, to edit",
+			requestId: "contract-tag-edit-0001",
+		});
+		const id = made.kind === "saved" ? made.id : "";
+		const basis = tagBasis(await rowOf(source, id));
+		expect(
+			await source.saveTag({
+				...NEW,
+				name: "pets-edit",
+				label: "Pet costs",
+				id,
+				basis,
+				requestId: "contract-tag-edit-0002",
+			}),
+		).toMatchObject({ kind: "saved", change: "edited" });
+		expect((await rowOf(source, id)).label).toBe("Pet costs");
+		expect(
+			await source.saveTag({ ...NEW, name: "pets-edit", id, basis, requestId: "contract-tag-edit-0003" }),
+		).toEqual({ kind: "stale", message: TAG_STALE_WORDS });
+	});
+
+	it("archives and restores once; a row that is not there is gone", async () => {
+		const source = await open("gomez");
+		const made = await source.saveTag({
+			...NEW,
+			name: "pets-arch",
+			label: "Pets, to archive",
+			requestId: "contract-tag-arch-0001",
+		});
+		const id = made.kind === "saved" ? made.id : "";
+		const basis = tagBasis(await rowOf(source, id));
+		expect(
+			await source.archiveTag(id, { requestId: "contract-tag-arch-0002", basis, archived: true }),
+		).toEqual({
+			kind: "archived",
+			archived: true,
+			same: false,
+		});
+		expect((await source.definedTags()).tags.map((t) => t.id)).not.toContain(id);
+		const after = tagBasis(await rowOf(source, id));
+		expect(
+			await source.archiveTag(id, { requestId: "contract-tag-arch-0003", basis: after, archived: false }),
+		).toEqual({
+			kind: "archived",
+			archived: false,
+			same: false,
+		});
+		expect((await source.definedTags()).tags.map((t) => t.id)).toContain(id);
+		expect(
+			await source.archiveTag("tag-nobody", { requestId: "contract-tag-arch-0004", basis, archived: true }),
+		).toEqual({ kind: "gone", message: TAG_GONE_WORDS });
 	});
 });
 

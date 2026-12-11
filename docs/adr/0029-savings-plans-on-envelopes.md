@@ -17,7 +17,7 @@ Later work (Bob proposing a plan and writing it, Discord confirm buttons) must w
 
 - **A plan is goal columns on an envelope.** The holder is a custom envelope: a budget one ("checking, held back") or a fund
   ("savings"). Its amount is the opening amount plus the sum of its live `plan_deposits` rows, recomputed by SQL in the same
-  batch that writes the deposit, so the envelope, the forecast and every page already agree. Migration 0026 only adds columns
+  batch that writes the deposit, so the envelope, the forecast and every page already agree. Migration 0033 only adds columns
   and one table. A plan holder is skipped by `shouldAutoClose` (a plan is not used up by charges) and is left off the
   Envelopes page, which keeps its own rules.
 - **The arithmetic is one pure module.** `planSavings` and `reviewPlan` (`packages/core/src/plans/`) work in integer cents

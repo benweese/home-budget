@@ -17,6 +17,7 @@ describe("Bob's source", () => {
 			"api/routes/bob.ts",
 			"bob/ai.ts",
 			"bob/ask.ts",
+			"bob/cleanup.ts",
 			"bob/neurons.ts",
 			"bob/usage.ts",
 		]);

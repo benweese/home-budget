@@ -30,7 +30,7 @@ Discord confirm one with a button. They build on the seams named below and add n
   `planFormCheck` / `planFormOf` / `planChangesOf` (the form), and the wire shapes (`@home-budget/core/wire`). Money is whole
   cents throughout; `planSavings` throws on anything else.
 - **A plan is an envelope.** The goal columns sit on the `envelopes` row; the money set aside is `plan_deposits` rows, and the
-  envelope's amount is the opening amount plus their sum, written in the same batch (migration `0026_savings_plans`). The
+  envelope's amount is the opening amount plus their sum, written in the same batch (migration `0033_savings_plans`). The
   forecast already holds that amount back (a checking plan) or leaves it in savings (a fund), so nothing is counted twice
   ([ADR 0029](./adr/0029-savings-plans-on-envelopes)).
 - **Worker:** `GET /api/plans` returns the signed-in person's own snapshot; `POST /api/plans` takes
