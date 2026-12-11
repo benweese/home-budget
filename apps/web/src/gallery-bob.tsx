@@ -85,7 +85,10 @@ export function bobStates(): readonly { readonly title: string; readonly node: C
 				"First visit: the suggested questions, nothing asked yet (the button says why it can't be pressed)",
 			node: view(ready(ADMIN_CHIPS)),
 		},
-		{ title: "Member view: the member's suggested questions", node: view(ready(MEMBER_CHIPS)) },
+		{
+			title: "Member view: the same suggested questions (both people have every question)",
+			node: view(ready(ADMIN_CHIPS)),
+		},
 		{ title: "Suggested questions loading", node: view({ kind: "loading" }) },
 		{ title: "Suggested questions couldn't load (typing still works)", node: view({ kind: "error" }) },
 		{

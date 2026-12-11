@@ -25,6 +25,7 @@ import "./pages/envelopes/weekly-amount.css";
 import "./pages/envelope-charges/envelope-charges.css";
 import "./pages/money-movements/money-movements.css";
 import "./pages/bob/bob.css";
+import "./pages/bob/bob-dock.css";
 import { render } from "preact";
 import { App } from "./App.tsx";
 

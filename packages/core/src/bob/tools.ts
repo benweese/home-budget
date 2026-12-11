@@ -28,7 +28,7 @@ import { partnerCheck, partnerHome, type PartnerCheckAnswer, type PartnerSnapsho
 import type { RecurringSnapshot } from "../recurring-page.ts";
 import { recurringUpcoming } from "../recurring-upcoming.ts";
 import { bobMoney, bobName, bobSentence } from "./facts.ts";
-import { bobRoleMayUse } from "./specs.ts";
+import { bobRoleMayUse, type BobToolSpec } from "./specs.ts";
 import type {
 	BobAsker,
 	BobFact,
@@ -205,9 +205,16 @@ function envelopesFacts(snapshot: PartnerSnapshot, now: Date): readonly BobFact[
 			`This week runs ${formatDay(home.moveForm.week.start)} to ${formatDay(home.moveForm.week.end)}`,
 		),
 	];
+	// Another person's private envelope shows its amounts only, as the Envelopes page and the Discord bot show it: no dates.
+	const hidden = new Set(
+		snapshot.ledger.envelopes
+			.filter((e) => envelopeNameFor(e, snapshot.viewerId) === undefined)
+			.map((e) => e.id),
+	);
 	for (const card of [...home.envelopes.cards, ...home.envelopes.more]) {
 		const name = card.name;
-		const through = card.cadence === "custom" ? ` (through ${formatDay(card.periodEnd)})` : "";
+		const through =
+			card.cadence === "custom" && !hidden.has(card.id) ? ` (through ${formatDay(card.periodEnd)})` : "";
 		if (card.status === "not set up") {
 			lines.push(fact(name, `${name}${through} has no amount set. ${card.small}`));
 			continue;
@@ -414,9 +421,10 @@ export function runBobTool(
 	snapshots: BobSnapshots,
 	now: Date,
 	asker: BobAsker,
+	catalog?: readonly BobToolSpec[],
 ): BobToolResult {
 	const role: BobRole = bobVerifiedAsker(asker, snapshots.partner ?? snapshots.dashboard).role;
-	if (!bobRoleMayUse(role, call.tool)) return { ok: false, reason: "not-allowed" };
+	if (!bobRoleMayUse(role, call.tool, catalog)) return { ok: false, reason: "not-allowed" };
 	try {
 		return runAllowed(call, snapshots, now, asker);
 	} catch {

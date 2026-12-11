@@ -36,6 +36,8 @@ function withEnd(schedule: Schedule, on: IsoDate | null): Schedule {
 
 export interface MockRecurring {
 	recurringSnapshot(): Promise<RecurringSnapshot>;
+	/** The bills list as Bob reads it, for either person (the Recurring page itself stays the admin's). */
+	billsForBob(): Promise<RecurringSnapshot>;
 	saveRecurring(body: RecurringSaveBody): Promise<RecurringSaveResult>;
 	endRecurring(id: string, requestId: string, basis: string, on: IsoDate | null): Promise<RecurringEndResult>;
 	removeRecurring(id: string, requestId: string, basis: string): Promise<RecurringRemoveResult>;
@@ -65,6 +67,7 @@ export function createMockRecurring(
 
 	return {
 		recurringSnapshot: () => guard() ?? Promise.resolve(read()),
+		billsForBob: () => fail() ?? Promise.resolve(read()),
 		saveRecurring: (body) => {
 			const blocked = guard();
 			if (blocked !== undefined) return blocked;

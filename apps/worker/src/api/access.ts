@@ -1,7 +1,8 @@
 /**
  * Who may call what: the table every route is listed in. `ADMIN_ACTIONS` names the things only an Admin may do
  * (Settings, the Reconcile page, the recurring / alias / card / money-movement editors, SimpleFIN, unlocking, weekly
- * envelope amounts, changing envelopes); `API_ROUTES` lists every route with its access. A test fails when a registered route is missing
+ * envelope amounts, a fund's money); `API_ROUTES` lists every route with its access. The Envelopes page's save, close and reopen are `any` (MR-132: both
+ * people make, change, close and reopen custom and fund envelopes); a fund's money is the Admin's. A test fails when a registered route is missing
  * here (or a row here has no route), so a new route has to be classified, and when a Member can reach an Admin row.
  */
 
@@ -19,7 +20,8 @@ export const ADMIN_ACTIONS = {
 	bulkFix: "find lines on the Ledger and fix their envelopes in bulk",
 	closeWeek: "close a weekly envelope for the week, or reopen it",
 	weeklyAmounts: "see or change weekly envelope amounts",
-	envelopes: "change the envelopes",
+	fundMoney:
+		"change a fund's money: money back from savings, giving money back, or correcting what it has left",
 } as const;
 
 export type AdminAction = keyof typeof ADMIN_ACTIONS;
@@ -50,7 +52,7 @@ export function permissionsFor(role: "admin" | "member"): Record<AdminAction, bo
 		bulkFix: admin,
 		closeWeek: admin,
 		weeklyAmounts: admin,
-		envelopes: admin,
+		fundMoney: admin,
 	};
 }
 
@@ -122,23 +124,30 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// A weekly envelope closed for this week (MR-184, MR-185): the Admin only, written for real; see routes/envelope-week.ts.
 	{ method: "POST", path: "/api/envelopes/:id/close-week", access: "admin", action: "closeWeek" },
 	{ method: "POST", path: "/api/envelopes/:id/reopen-week", access: "admin", action: "closeWeek" },
-	// The Envelopes page (MR-130 to MR-133): everyone reads its data (the Member views and drills into the charges); only the Admin
-	// saves, closes, reopens or funds an envelope. See routes/envelope-editor.ts.
 	// The Insights widgets' one read (MR-230): where the money is going, built for whoever asks (private amounts shown, names hidden). Member and Admin; see routes/insights.ts.
 	{ method: "GET", path: "/api/insights", access: "any" },
+	// The Envelopes page (MR-130 to MR-133): Member and Admin both read its data and save, close or reopen a custom or fund
+	// envelope (MR-132); no approval step, the audit line names the signed-in person. What stays locked for both (a weekly envelope,
+	// an archived one) and for both (another person's private envelope) is decided on the Worker's rows in routes/envelope-editor.ts.
 	{ method: "GET", path: "/api/envelope-editor", access: "any" },
-	{ method: "POST", path: "/api/envelope-editor", access: "admin", action: "envelopes" },
-	{ method: "POST", path: "/api/envelope-editor/:id/close", access: "admin", action: "envelopes" },
-	{ method: "POST", path: "/api/envelope-editor/:id/reopen", access: "admin", action: "envelopes" },
-	// A fund's money in and its check back (MR-135): a typed entry tagged to the fund.
-	{ method: "POST", path: "/api/envelope-editor/:id/fund-money", access: "admin", action: "envelopes" },
-	// Correct what a fund has left, and undo one correction (MR-138): a dated, audited line; nothing old is rewritten.
-	{ method: "POST", path: "/api/envelope-editor/:id/fund-correction", access: "admin", action: "envelopes" },
+	{ method: "POST", path: "/api/envelope-editor", access: "any" },
+	{ method: "POST", path: "/api/envelope-editor/:id/close", access: "any" },
+	{ method: "POST", path: "/api/envelope-editor/:id/reopen", access: "any" },
+	// A fund's money back from savings and its check back (MR-135): a typed entry tagged to the fund. The Admin's, with the correction.
+	{ method: "POST", path: "/api/envelope-editor/:id/fund-money", access: "admin", action: "fundMoney" },
+	// Correct what a fund has left, and undo one correction (MR-138): a dated, audited line; nothing old is rewritten. The Admin's:
+	// MR-132 opens only make, change, close and reopen to both people.
+	{
+		method: "POST",
+		path: "/api/envelope-editor/:id/fund-correction",
+		access: "admin",
+		action: "fundMoney",
+	},
 	{
 		method: "POST",
 		path: "/api/envelope-editor/:id/fund-correction/:cid/undo",
 		access: "admin",
-		action: "envelopes",
+		action: "fundMoney",
 	},
 	// Unlock one locked line and lock it again (MR-140): the Admin only, written for real; see routes/ledger.ts.
 	{ method: "POST", path: "/api/entries/:id/unlock", access: "admin", action: "unlock" },

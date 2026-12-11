@@ -1,12 +1,14 @@
 /**
- * The Envelopes page's own routes: its snapshot for anyone signed in (Member and Admin), and its writes (save, close, reopen, a
- * fund's money) for the Admin only (`requireAdmin("envelopes")`, before the body is read; MR-132).
+ * The Envelopes page's own routes: its snapshot for anyone signed in, its save, close and reopen for anyone signed in too, Member
+ * and Admin alike (MR-132), and a fund's money (back from savings, a check back, a correction and its Undo) for the Admin alone
+ * (`requireAdmin("fundMoney")`, before the body is read; MR-135, MR-138). There is no approval step; what is locked is decided on
+ * the Worker's own rows in `target`: a weekly envelope and an archived one for everyone, and another person's private envelope
+ * for everyone (an opaque id is `gone`: nobody but the maker reads or changes a private envelope, the Admin included).
  * Core decides every one (`envelopeFormCheck`, `reopenCheck`) on the Worker's own rows, so the words and the limits are the
  * mock's; `envelope-writes.ts` persists only what passed. A check that doesn't pass is 200 data (`refused`, `blocked`, `stale`,
- * `gone`) and writes nothing. Every write is idempotent on its `requestId`, writes an audit line (who did it) and refuses a save
- * made from an older version of the envelope. The Admin changes every envelope, a Member's private one too (so the Admin reads
- * them all in full, `envelopesPrivacy`); a Member's read still cuts another person's private envelope to an opaque row, and its
- * name, tag and id never leave (`privacy.ts`).
+ * `gone`) and writes nothing. Every write is idempotent on its `requestId`, writes an audit line (who did it: the signed-in person,
+ * never a role) and refuses a save made from an older version of the envelope. Every read cuts another person's private envelope
+ * to an opaque row (`privacyFor`), and its name, tag and id never leave (`privacy.ts`).
  */
 
 import {
@@ -54,15 +56,10 @@ import {
 	type FundMoneyResult,
 } from "@home-budget/core/wire";
 import { Hono } from "hono";
-import { requireAdmin } from "../auth.ts";
 import type { Db } from "../../db/index.ts";
+import { requireAdmin } from "../auth.ts";
 import type { AppEnv, Clock, Viewer } from "../env.ts";
-import {
-	envelopesPrivacy,
-	envelopesSnapshotFrom,
-	loadEnvelopeVersions,
-	takenTags,
-} from "../envelopes-data.ts";
+import { envelopesSnapshotFrom, loadEnvelopeVersions, takenTags } from "../envelopes-data.ts";
 import {
 	closeChange,
 	closeUsedUpEnvelopes,
@@ -85,13 +82,14 @@ import {
 } from "../fund-writes.ts";
 import { loadHousehold, type Household } from "../load.ts";
 import { emptyQuery, fundCorrectionParam, idParam, validate } from "../schemas.ts";
+import { privacyFor } from "../privacy.ts";
 import { replayOf } from "../writes.ts";
 import { smallBody } from "./pages.ts";
 
 /** Everything a write checks against, read fresh. */
 async function readState(db: Db, clock: Clock, viewer: Viewer) {
 	const [household, versions] = await Promise.all([loadHousehold(db), loadEnvelopeVersions(db)]);
-	const privacy = envelopesPrivacy(household, viewer);
+	const privacy = privacyFor(household, viewer);
 	const snapshot = envelopesSnapshotFrom(household, versions, clock, viewer);
 	return { household, versions, privacy, snapshot };
 }
@@ -112,7 +110,8 @@ function target(
 	| { readonly kind: "ok"; readonly record: EnvelopeRecord }
 	| { readonly kind: "gone" | "stale" | "blocked"; readonly message: string } {
 	const raw = state.household.envelopes.find((e) => e.id === id);
-	if (raw === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
+	// Another person's private envelope is `gone` to a Member whatever its state: its archived words would say it exists.
+	if (raw === undefined || state.privacy.hides(id)) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
 	if (isArchived(raw, clock.today)) return { kind: "blocked", message: ENVELOPE_ARCHIVED_WORDS };
 	const record = state.snapshot.envelopes.find((e) => e.id === id);
 	if (record === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
@@ -160,116 +159,109 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 	})
 
 	// Save an envelope (no `id` = a new one). Core checks the form again on the Worker's own rows, with every tag in use.
-	.post(
-		"/envelope-editor",
-		requireAdmin("envelopes"),
-		smallBody,
-		validate("json", envelopeSaveBodySchema),
-		async (c) => {
-			const body = c.req.valid("json");
-			const db = c.get("db");
-			const viewer = c.get("viewer");
-			const clock = c.get("clock");
-			const request = JSON.stringify([
-				body.id ?? null,
-				body.version ?? null,
-				body.name,
-				body.tag,
-				body.kind,
-				body.start,
-				body.end,
-				body.cents,
-				body.private,
-			]);
-			const first = await replayEnvelope(db, body.requestId, viewer, request, envelopeSaveResultSchema);
-			if (first !== undefined) return c.json(first);
+	.post("/envelope-editor", smallBody, validate("json", envelopeSaveBodySchema), async (c) => {
+		const body = c.req.valid("json");
+		const db = c.get("db");
+		const viewer = c.get("viewer");
+		const clock = c.get("clock");
+		const request = JSON.stringify([
+			body.id ?? null,
+			body.version ?? null,
+			body.name,
+			body.tag,
+			body.kind,
+			body.start,
+			body.end,
+			body.cents,
+			body.private,
+		]);
+		const first = await replayEnvelope(db, body.requestId, viewer, request, envelopeSaveResultSchema);
+		if (first !== undefined) return c.json(first);
 
-			const state = await readState(db, clock, viewer);
-			let current: EnvelopeRecord | undefined;
-			if (body.id !== undefined) {
-				const found = target(state, clock, body.id, body.version ?? 0);
-				if (found.kind !== "ok") {
-					const answer: EnvelopeSaveResult = { kind: found.kind, message: found.message };
-					return c.json(answer);
-				}
-				current = found.record;
-			}
-			const checked = envelopeFormCheck(
-				{
-					today: clock.today,
-					taken: takenTags(state.household, state.privacy, false),
-					...(current === undefined ? {} : { current }),
-				},
-				{
-					...(body.id === undefined ? {} : { id: body.id }),
-					name: body.name,
-					tag: body.tag,
-					kind: body.kind,
-					start: body.start,
-					end: body.end,
-					amountText: amountText(body.cents),
-					private: body.private,
-				},
-			);
-			if (!checked.ok) {
-				const refused: EnvelopeSaveResult = { kind: "refused", errors: checked.errors, first: checked.first };
-				return c.json(refused);
-			}
-			const fields = fieldsOfRequest(checked.request);
-			const write = { requestId: body.requestId, request, viewer, clock };
-
-			if (current === undefined) {
-				const id = envelopeIdFor(body.requestId);
-				try {
-					await persistNewEnvelope(db, {
-						...write,
-						fields,
-						tag: checked.request.tag,
-						answer: { kind: "saved", id },
-					});
-				} catch (error) {
-					// Two copies of one press: the second insert is refused, and the first one's answer is the answer.
-					const raced = await replayEnvelope(db, body.requestId, viewer, request, envelopeSaveResultSchema);
-					if (raced === undefined) throw error;
-					return c.json(raced);
-				}
-				const saved: EnvelopeSaveResult = { kind: "saved", id };
-				return c.json(saved);
-			}
-
-			const before = fieldsOfEnvelope(state.household, current.id);
-			if (before === undefined) {
-				const answer: EnvelopeSaveResult = { kind: "blocked", message: WEEKLY_LOCKED };
+		const state = await readState(db, clock, viewer);
+		let current: EnvelopeRecord | undefined;
+		if (body.id !== undefined) {
+			const found = target(state, clock, body.id, body.version ?? 0);
+			if (found.kind !== "ok") {
+				const answer: EnvelopeSaveResult = { kind: found.kind, message: found.message };
 				return c.json(answer);
 			}
-			const saved: EnvelopeSaveResult = { kind: "saved", id: current.id };
-			const changed = await persistEnvelopeChange(db, {
-				...write,
-				id: current.id,
-				version: body.version ?? 0,
-				change: updateChange(before, fields),
-				answer: saved,
-			});
-			if (changed) {
-				await closeUsedUpEnvelopes(db, clock);
-				return c.json(saved);
+			current = found.record;
+		}
+		const checked = envelopeFormCheck(
+			{
+				today: clock.today,
+				taken: takenTags(state.household, state.privacy, false),
+				...(current === undefined ? {} : { current }),
+			},
+			{
+				...(body.id === undefined ? {} : { id: body.id }),
+				name: body.name,
+				tag: body.tag,
+				kind: body.kind,
+				start: body.start,
+				end: body.end,
+				amountText: amountText(body.cents),
+				private: body.private,
+			},
+		);
+		if (!checked.ok) {
+			const refused: EnvelopeSaveResult = { kind: "refused", errors: checked.errors, first: checked.first };
+			return c.json(refused);
+		}
+		const fields = fieldsOfRequest(checked.request);
+		const write = { requestId: body.requestId, request, viewer, clock };
+
+		if (current === undefined) {
+			const id = envelopeIdFor(body.requestId);
+			try {
+				await persistNewEnvelope(db, {
+					...write,
+					fields,
+					tag: checked.request.tag,
+					answer: { kind: "saved", id },
+				});
+			} catch (error) {
+				// Two copies of one press: the second insert is refused, and the first one's answer is the answer.
+				const raced = await replayEnvelope(db, body.requestId, viewer, request, envelopeSaveResultSchema);
+				if (raced === undefined) throw error;
+				return c.json(raced);
 			}
-			const raced = await replayEnvelope(db, body.requestId, viewer, request, envelopeSaveResultSchema);
-			if (raced !== undefined) return c.json(raced);
-			// Not written: it vanished, or changed between the read and the write.
-			const again = target(await readState(db, clock, viewer), clock, current.id, body.version ?? 0);
-			const answer: EnvelopeSaveResult =
-				again.kind === "ok"
-					? { kind: "stale", message: ENVELOPE_STALE_WORDS }
-					: { kind: again.kind, message: again.message };
+			const saved: EnvelopeSaveResult = { kind: "saved", id };
+			return c.json(saved);
+		}
+
+		const before = fieldsOfEnvelope(state.household, current.id);
+		if (before === undefined) {
+			const answer: EnvelopeSaveResult = { kind: "blocked", message: WEEKLY_LOCKED };
 			return c.json(answer);
-		},
-	)
+		}
+		const saved: EnvelopeSaveResult = { kind: "saved", id: current.id };
+		const changed = await persistEnvelopeChange(db, {
+			...write,
+			id: current.id,
+			version: body.version ?? 0,
+			change: updateChange(before, fields),
+			answer: saved,
+		});
+		if (changed) {
+			await closeUsedUpEnvelopes(db, clock);
+			return c.json(saved);
+		}
+		const raced = await replayEnvelope(db, body.requestId, viewer, request, envelopeSaveResultSchema);
+		if (raced !== undefined) return c.json(raced);
+		// Not written: it vanished, or changed between the read and the write.
+		const again = target(await readState(db, clock, viewer), clock, current.id, body.version ?? 0);
+		const answer: EnvelopeSaveResult =
+			again.kind === "ok"
+				? { kind: "stale", message: ENVELOPE_STALE_WORDS }
+				: { kind: again.kind, message: again.message };
+		return c.json(answer);
+	})
 
 	// Close or reopen an envelope: the same request-id and version rules as a save.
 	.post(
 		"/envelope-editor/:id/close",
-		requireAdmin("envelopes"),
 		smallBody,
 		validate("param", idParam),
 		validate("json", envelopeChangeBodySchema),
@@ -283,7 +275,6 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 	)
 	.post(
 		"/envelope-editor/:id/reopen",
-		requireAdmin("envelopes"),
 		smallBody,
 		validate("param", idParam),
 		validate("json", envelopeChangeBodySchema),
@@ -299,7 +290,7 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 	// Put money into a fund, or give some back (a check back): a typed entry tagged to the fund (MR-135).
 	.post(
 		"/envelope-editor/:id/fund-money",
-		requireAdmin("envelopes"),
+		requireAdmin("fundMoney"),
 		smallBody,
 		validate("param", idParam),
 		validate("json", fundMoneyBodySchema),
@@ -312,7 +303,7 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 	// Correct what a fund has left: a dated line of its own, never a rewrite of the old ones (MR-138).
 	.post(
 		"/envelope-editor/:id/fund-correction",
-		requireAdmin("envelopes"),
+		requireAdmin("fundMoney"),
 		smallBody,
 		validate("param", idParam),
 		validate("json", fundCorrectionBodySchema),
@@ -327,7 +318,7 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 	// Undo one correction: it stops counting, and stays in the fund's history (MR-138).
 	.post(
 		"/envelope-editor/:id/fund-correction/:cid/undo",
-		requireAdmin("envelopes"),
+		requireAdmin("fundMoney"),
 		smallBody,
 		validate("param", fundCorrectionParam),
 		validate("json", fundCorrectionUndoBodySchema),

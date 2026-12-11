@@ -238,7 +238,6 @@ describe("the snapshot carries a waiting change", () => {
 				{
 					today: TODAY,
 					viewerId: "gomez",
-					viewerRole: "admin",
 					people: [{ id: "gomez", name: "Gomez" }],
 					facts: [facts(over)],
 					taken: [],

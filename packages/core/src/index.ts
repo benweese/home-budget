@@ -838,7 +838,6 @@ export {
 	envelopesSnapshotOf,
 	formFromRecord,
 	ARCHIVED_WORDS,
-	hiddenReason as hiddenEnvelopeWords,
 	isEnvelopeLocked,
 	isUsedUp,
 	normalizeEnvelopeTag,

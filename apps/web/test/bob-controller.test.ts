@@ -36,7 +36,14 @@ describe("the suggested questions", () => {
 		await ctrl.start();
 		expect(ctrl.chips.value).toMatchObject({ kind: "ready" });
 		const chips = ctrl.chips.value.kind === "ready" ? ctrl.chips.value.chips : [];
-		expect(chips.map((c) => c.id)).toEqual(["next-payday", "left-this-week"]);
+		expect(chips.map((c) => c.id)).toEqual([
+			"checking-today",
+			"tightest-day",
+			"next-payday",
+			"left-this-week",
+			"funds",
+			"bills-coming",
+		]);
 	});
 
 	it("can fail and be tried again, and the field still works meanwhile", async () => {
@@ -255,6 +262,23 @@ describe("when Bob can't be reached", () => {
 		await retried;
 		expect(asked).toEqual(["How are the funds doing?", "How are the funds doing?"]);
 		expect(ctrl.failed.value?.lines).toEqual(["Still down.", W.errorBody]);
+	});
+
+	it("a question that failed in the docked box on another page is retried from this page's field", async () => {
+		const { source, waiting } = held();
+		const ctrl = createBobController(source);
+		const asked = ctrl.askFromDock("When is the next payday?");
+		// The box moves nothing and never touches this page's field.
+		expect(ctrl.focusTarget.value).toEqual({ id: "none", seq: 0 });
+		waiting[0]?.reject(new DataSourceError("Down."));
+		expect(await asked).toBeUndefined();
+		expect(ctrl.failed.value?.from).toEqual({ kind: "dock" });
+		const retried = ctrl.retry();
+		expect(ctrl.focusTarget.value).toEqual({ id: "field", seq: 1 });
+		waiting[1]?.resolve(ANSWER);
+		await retried;
+		expect(ctrl.turns.value.map((turn) => turn.question)).toEqual(["When is the next payday?"]);
+		expect(ctrl.failed.value).toBeUndefined();
 	});
 
 	it("has nothing to retry when nothing failed", async () => {

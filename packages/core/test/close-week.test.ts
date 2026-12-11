@@ -170,7 +170,6 @@ describe("closing and reopening a week from the Envelopes page (MR-184)", () => 
 			{
 				today: TODAY,
 				viewerId: "gomez",
-				viewerRole: "admin",
 				people: [{ id: "gomez", name: "Gomez" }],
 				facts: [facts(over)],
 				taken: [],
@@ -277,7 +276,6 @@ describe("a closed row's figures say closed, not how much is left (MR-184)", () 
 			{
 				today: TODAY,
 				viewerId: "gomez",
-				viewerRole: "admin",
 				people: [{ id: "gomez", name: "Gomez" }],
 				facts: [
 					{
