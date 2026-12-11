@@ -1,0 +1,149 @@
+{
+	"viewerId": "gomez",
+	"timeZone": "America/New_York",
+	"aliases": [
+		{
+			"match": "Graveside",
+			"merchant": "Graveside Grocer",
+			"envelopeId": "groceries"
+		},
+		{
+			"match": "Hemlock & Co",
+			"merchant": "Hemlock & Co.",
+			"envelopeId": "shopping"
+		},
+		{
+			"match": "Ravens Roost",
+			"merchant": "The Raven's Roost",
+			"envelopeId": "eatingout"
+		},
+		{
+			"match": "Model Rail",
+			"merchant": "Model Rail Emporium"
+		},
+		{
+			"match": "Cellar Market",
+			"merchant": "Cellar Market",
+			"envelopeId": "groceries"
+		}
+	],
+	"movements": [
+		{
+			"match": "to trust",
+			"moneyOut": "hobby transfer"
+		},
+		{
+			"match": "Fester loan",
+			"moneyIn": "family loan in",
+			"moneyOut": "family loan payback"
+		}
+	],
+	"now": "2026-12-10T15:00:00Z",
+	"historyStart": "2026-11-01",
+	"envelopes": [
+		{
+			"id": "groceries",
+			"name": "Groceries",
+			"tag": "groceries",
+			"kind": "budget",
+			"private": false,
+			"createdBy": "gomez",
+			"builtIn": true,
+			"weekly": 22500
+		},
+		{
+			"id": "shopping",
+			"name": "Shopping",
+			"tag": "shopping",
+			"kind": "budget",
+			"private": false,
+			"createdBy": "gomez",
+			"builtIn": true,
+			"weekly": 9000
+		},
+		{
+			"id": "eatingout",
+			"name": "Eating out",
+			"tag": "eatingout",
+			"kind": "budget",
+			"private": false,
+			"createdBy": "gomez",
+			"builtIn": true,
+			"weekly": 7500
+		},
+		{
+			"id": "private-1",
+			"name": "Private",
+			"tag": "private-1",
+			"kind": "budget",
+			"private": true,
+			"createdBy": "morticia",
+			"builtIn": false,
+			"custom": {
+				"start": "2026-11-01",
+				"end": "2026-12-31",
+				"cents": 40000
+			}
+		}
+	],
+	"entries": [
+		{
+			"id": "e001",
+			"date": "2026-11-07",
+			"cents": -8000,
+			"status": "posted",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 8000]]
+		},
+		{
+			"id": "e002",
+			"date": "2026-12-03",
+			"cents": -8800,
+			"status": "posted",
+			"note": "Graveside Grocer",
+			"parts": [["groceries", 8800]]
+		},
+		{
+			"id": "e003",
+			"date": "2026-11-10",
+			"cents": -12000,
+			"status": "posted",
+			"note": "Secret Admirer Boutique",
+			"parts": [["private-1", 12000]]
+		},
+		{
+			"id": "e004",
+			"date": "2026-12-04",
+			"cents": -16000,
+			"status": "posted",
+			"note": "Secret Admirer Boutique",
+			"parts": [["private-1", 16000]]
+		},
+		{
+			"id": "e005",
+			"date": "2026-11-15",
+			"cents": -2200,
+			"status": "posted",
+			"note": "Private transaction",
+			"parts": [["eatingout", 2200]]
+		},
+		{
+			"id": "e006",
+			"date": "2026-12-06",
+			"cents": -9000,
+			"status": "posted",
+			"note": "Private transaction",
+			"parts": [["eatingout", 9000]]
+		}
+	],
+	"facts": [
+		{
+			"entryId": "e005",
+			"privateBy": "morticia"
+		},
+		{
+			"entryId": "e006",
+			"privateBy": "morticia"
+		}
+	]
+}

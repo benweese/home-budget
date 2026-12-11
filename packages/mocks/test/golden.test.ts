@@ -156,6 +156,8 @@ import {
 	spendHorizon,
 	unlockEntry,
 	withCanonical,
+	buildInsights,
+	type ForecastEntry,
 	type AliasRow,
 	type CashFlowResult,
 	type BankItem,
@@ -3140,12 +3142,19 @@ describe("customizing the dashboard (MR-120)", () => {
 			expect(rough.layouts.wide.find((w) => w.id === "chart")?.span).toBe(3);
 			// A step skips a hidden card, an end says so, and the phone starts without Owed to family.
 			const down = moveWidgetStep(usual.layouts.phone, "phone", "savings", 1);
-			expect(down.ok && down.words).toMatch(/^Moved Savings down\. It is now 5 of 7\.$/);
+			expect(down.ok && down.words).toMatch(/^Moved Savings down\. It is now 5 of 8\.$/);
 			const top = moveWidgetStep(usual.layouts.wide, "wide", "verdict", -1);
 			expect(top).toEqual({ ok: false, kind: "end", words: "Verdict is already first." });
 			expect(drawn(usual.layouts.phone)).not.toContain("owed-to-family");
+			// Highlights (MR-230) is on for both people; the other four Insights cards wait under Add a widget for both.
+			expect(drawn(usual.layouts.wide).filter((id) => id.startsWith("insights-"))).toEqual([
+				"insights-highlights",
+			]);
+			expect(
+				drawn(dashboardHome(morticia, demoNow).layouts.wide).filter((id) => id.startsWith("insights-")),
+			).toEqual(["insights-highlights"]);
 			const added = addWidget(usual.layouts.phone, "phone", "owed-to-family");
-			expect(added.ok && added.words).toBe("Added Owed to family. It is now 8 of 8.");
+			expect(added.ok && added.words).toBe("Added Owed to family. It is now 9 of 9.");
 		},
 	);
 });
@@ -4086,6 +4095,76 @@ describe("showing money (MR-160)", () => {
 		const keys = page.featured.concat(...page.groups.map((g) => g.rows)).map((r) => r.key);
 		expect(keys).toContain("family_lender_name");
 	});
+});
+
+describe("Insights (MR-230)", () => {
+	const spend = (
+		id: string,
+		date: string,
+		cents: number,
+		note: string,
+		envelopeId?: string,
+	): ForecastEntry => ({
+		id,
+		date: d(date),
+		amountCents: -cents,
+		status: "posted",
+		note,
+		parts: envelopeId === undefined ? [] : [{ envelopeId, cents }],
+	});
+
+	rule(
+		"MR-230",
+		"Groceries is up $47.40 on the same days last month, mostly from the new store; income and transfers are not spending",
+		() => {
+			const entries: ForecastEntry[] = [
+				spend("n1", "2026-11-04", 8_200, "Graveside Grocer", "groceries"),
+				spend("n2", "2026-11-08", 9_100, "Graveside Grocer", "groceries"),
+				spend("n3", "2026-11-06", 2_800, "The Raven's Roost", "eatingout"),
+				spend("n4", "2026-11-28", 55_000, "Graveside Grocer", "groceries"),
+				spend("d1", "2026-12-01", 8_740, "Graveside Grocer", "groceries"),
+				spend("d2", "2026-12-05", 9_400, "Graveside Grocer", "groceries"),
+				spend("d3", "2026-12-07", 3_900, "Cellar Market", "groceries"),
+				{ ...spend("d4", "2026-12-04", 0, "Gomez's dividends"), amountCents: 310_000 },
+				spend("d5", "2026-11-30", 50_000, "Transfer to trust"),
+				{ ...spend("d6", "2026-12-04", 72_500, "Mortgage set-aside"), mortgage: "set-aside" },
+			];
+			const view = buildInsights(
+				{
+					viewerId: "gomez",
+					timeZone: settings.timeZone,
+					envelopes,
+					entries,
+					entryFacts: [],
+					aliases: [
+						...aliases,
+						{ match: "Cellar Market", merchant: "Cellar Market", envelopeId: "groceries" },
+					],
+					movements: movementRows,
+					words: bankLineWords,
+					historyStart: d("2026-11-01"),
+				},
+				{ now: new Date("2026-12-10T15:00:00Z") },
+			);
+			expect(view.compare).toMatchObject({
+				thisCents: 22_040,
+				lastLikeForLikeCents: 20_100,
+				lastFullCents: 20_100 + 55_000,
+				rangeText: "Dec 1 to 10, against Nov 1 to 10",
+			});
+			const groceries = view.byEnvelope.find((row) => row.id === "groceries");
+			expect(groceries).toMatchObject({
+				thisCents: 22_040,
+				lastCents: 17_300,
+				changeText: "Up $47.40 (27%) on last month",
+			});
+			expect(view.highlights.find((h) => h.kind === "envelope-up")?.text).toBe(
+				"Groceries is up $47.40 (27%) on last month, mostly from Cellar Market.",
+			);
+			// Nothing but the groceries is in December's total: the dividend, the trust transfer and the set-aside are not spending.
+			expect(view.months.find((m) => m.current)?.totalCents).toBe(22_040);
+		},
+	);
 });
 
 describe("What each store's amounts did (MR-211)", () => {

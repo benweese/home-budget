@@ -10,6 +10,7 @@ import type {
 	CardsScenario,
 	TagsScenario,
 	EnvelopesScenario,
+	InsightsScenario,
 	RecurringScenario,
 	MovementsScenario,
 	SettingsScenario,
@@ -72,7 +73,17 @@ export interface MockOptions {
 	readonly place?: string;
 	/** Which table the Money movements page starts with (`?movements=list|empty|problems`); none = the usual list. */
 	readonly movements?: MovementsScenario;
+	/** How much history the Insights widgets have (`?insights=history|one-month|partial|empty`); none = four months. */
+	readonly insights?: InsightsScenario;
 }
+
+/** The histories the mock Insights widgets can start with (`?insights=...`). */
+export const MOCK_INSIGHTS_STARTS = [
+	"history",
+	"one-month",
+	"partial",
+	"empty",
+] as const satisfies readonly InsightsScenario[];
 
 /** The tables the mock Recurring items page can start with (`?recurring=...`). */
 export const MOCK_RECURRING_STARTS = [
@@ -129,6 +140,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const settings = MOCK_SETTINGS_STARTS.find((s) => s === params.get("settings"));
 	const envelopes = MOCK_ENVELOPES_STARTS.find((s) => s === params.get("envelopes"));
 	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
+	const insights = MOCK_INSIGHTS_STARTS.find((s) => s === params.get("insights"));
 	const place = TAX_PLACES.find((p) => p.id === params.get("place"))?.id;
 	const raw = params.get("now");
 	const now = raw === null || raw === "" ? undefined : new Date(raw);
@@ -145,6 +157,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(settings === undefined ? {} : { settings }),
 		...(envelopes === undefined ? {} : { envelopes }),
 		...(movements === undefined ? {} : { movements }),
+		...(insights === undefined ? {} : { insights }),
 		...(params.get("tax") === "off" ? { tax: "off" as const } : {}),
 		...(place === undefined ? {} : { place }),
 	};
