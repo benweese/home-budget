@@ -70,7 +70,7 @@ afterEach(() => {
 	navigate("/", { replace: true });
 });
 
-/** Every link of the page navigation (a menu bar at this width) and then of the avatar menu, whatever their order in the page. */
+/** Every link of the page navigation (the sidebar, in its groups' order, at this width) and then of the avatar menu, whatever their order in the page. */
 const linkTexts = (root: HTMLElement, nav: string) =>
 	[...root.querySelectorAll(`nav[aria-label="${nav}"] a`)].map((a) => a.textContent);
 const menuTexts = (root: HTMLElement) => [
@@ -84,13 +84,13 @@ const ADMIN_MENU = [
 	"The Lynx Ledger",
 	"Envelopes",
 	"Savings plans",
-	"Ask Bob",
 	"Reconcile",
 	"Aliases",
 	"Cards",
 	"Tags",
 	"Recurring",
 	"Money movements",
+	"Ask Bob",
 	"Account",
 	"Settings",
 ];
