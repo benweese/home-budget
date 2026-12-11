@@ -1619,14 +1619,14 @@ interactions.push(
 		},
 	},
 	{
-		name: "envelopes: the Member's add form open (the Private box says the admin still sees it here)",
+		name: "envelopes: the Member's add form open (the Private box says only she sees its name)",
 		path: "envelopes?as=member",
 		forced: true,
 		run: async (page) => {
 			await page.getByRole("button", { name: "Add an envelope" }).waitFor({ timeout: 10_000 });
 			await press("Add an envelope")(page);
 			await page.getByRole("heading", { name: "New envelope" }).waitFor();
-			await page.getByText("The admin still sees it on this page").waitFor({ timeout: 5_000 });
+			await page.getByText("Only you see its name and tag.").waitFor({ timeout: 5_000 });
 		},
 	},
 	{

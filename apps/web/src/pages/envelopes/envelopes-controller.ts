@@ -94,8 +94,8 @@ const messageOf = (error: unknown, fallback: string): string =>
 
 /**
  * `role` is who is looking. Both people change custom and fund envelopes (MR-132), so every press works for both; the role only
- * picks core's words (the weekly envelopes' reason names the admin for a member), and a fund's correction (MR-138) and its Undo are
- * the admin's alone: the controller ignores them for a member (core's rows give a member no `canCorrect`). What nobody may change (a weekly or archived
+ * picks core's words (the weekly envelopes' reason names the admin for a member), and a fund's money (back from savings, a check
+ * back, a correction and its Undo: MR-135, MR-138) is the admin's alone: the controller ignores it for a member (core's rows give a member no `canDeposit`, `canReturn` or `canCorrect`). What nobody may change (a weekly or archived
  * envelope, another person's private one) has no button in core's rows, and the Worker answers a press on it with words.
  */
 export function createEnvelopesController(
@@ -103,8 +103,8 @@ export function createEnvelopesController(
 	role: Role,
 	makeRequestId: () => string = newRequestId,
 ) {
-	/** A fund's correction and its Undo stay the admin's (MR-138); every other press works for both people. */
-	const mayCorrect = role === "admin";
+	/** A fund's money (back from savings, a check back: MR-135; a correction and its Undo: MR-138) is the admin's; every other press works for both people. */
+	const mayMoveMoney = role === "admin";
 	/** Closing a weekly envelope for the week stays the admin's (MR-184). */
 	const mayCloseWeek = role === "admin";
 	const load = signal<LoadState>({ kind: "loading" });
@@ -423,7 +423,7 @@ export function createEnvelopesController(
 		const snapshot = snapshotOf();
 		const row = snapshot?.envelopes.find((e) => e.id === id);
 		if (snapshot === undefined || row === undefined || row.fund === null || row.hidden || inFlight()) return;
-		if (kind === "correct" && !mayCorrect) return;
+		if (!mayMoveMoney) return;
 		batch(() => {
 			moneyForm.value = {
 				id,
@@ -552,7 +552,7 @@ export function createEnvelopesController(
 	/** The status box's Undo for the correction just made: one press, kept to one request id until it is answered. */
 	const undoCorrection = async (): Promise<void> => {
 		const made = madeCorrection.value;
-		if (!mayCorrect || made === undefined || inFlight()) return;
+		if (!mayMoveMoney || made === undefined || inFlight()) return;
 		const key = `undo|${made.correctionId}`;
 		const requestId = requestIdFor(key);
 		batch(() => {
@@ -590,7 +590,6 @@ export function createEnvelopesController(
 		const row = moneyTarget();
 		if (open === undefined || snapshot === undefined || row === undefined || inFlight()) return;
 		if (open.kind === "correct") {
-			if (!mayCorrect) return;
 			await saveCorrection(open, snapshot.today, row);
 			return;
 		}
@@ -786,7 +785,6 @@ export function createEnvelopesController(
 	};
 
 	return {
-		role,
 		load,
 		editing,
 		form,

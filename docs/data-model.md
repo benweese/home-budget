@@ -173,9 +173,9 @@ The Worker removes these before an answer leaves it, so the page never has them 
 - **Settings warnings.** Problems with a setting (a phone number that isn't one, a clashing tag spelling) go to the Admin only.
 - **Other people's private envelopes.** Only the person who made a private envelope sees its name, tag and id. Everyone
   else sees the name "Private", an opaque id, and `#private` where a note had its tag. The numbers stay,
-  so the totals still add up. Archiving never un-hides one. **One exception: the Envelopes page shows the Admin every
-  envelope in full, a Member's private one included, because the Admin changes every envelope (MR-132);** the Admin's
-  other views of it (its charges, the Ledger, the dashboard, notes) still read "Private".
+  so the totals still add up. Archiving never un-hides one. **There is no exception for the Admin:** the Envelopes page, its
+  charges, the Ledger, the dashboard, notes and Discord all read a Member's private envelope as "Private" to the Admin too (the
+  Envelopes page gives it as an opaque row with no button, and the Worker answers an Admin's write on it with `gone`; MR-132).
 - **How someone else's entry has changed, in Recently added and Undo.** The facts behind those two (edited since it was
   added, confirmed by reconcile) go to the Admin and the person who added it. For anyone else the entry reads as untouched
   and Undo says it isn't theirs. This is only those two. The entries list (`/api/entries`) still returns every entry's

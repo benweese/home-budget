@@ -1089,11 +1089,27 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				expect(await admin.envelopesEditorSnapshot()).toEqual(before);
 			});
 
-			it("a Member can't correct what a fund has left or undo a correction: 403 with the Worker's words, and nothing changes", async () => {
+			it("a Member can't put money into a fund, give some back, correct what it has left or undo a correction: 403 with the Worker's words, and nothing changes", async () => {
 				const member = await world.open("morticia");
 				const admin = await world.open("gomez");
 				const before = await admin.envelopesEditorSnapshot();
 				const calls = [
+					() =>
+						member.fundMoney("fester", {
+							requestId: requestId(),
+							kind: "deposit",
+							cents: 1_000,
+							day: day("2026-12-03"),
+							note: "",
+						}),
+					() =>
+						member.fundMoney("fester", {
+							requestId: requestId(),
+							kind: "return",
+							cents: 500,
+							day: day("2026-12-03"),
+							note: "",
+						}),
 					() =>
 						member.fundCorrection("fester", {
 							requestId: requestId(),
@@ -1111,7 +1127,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					expect(error).toBeInstanceOf(DataSourceError);
 					expect(error instanceof DataSourceError && error.status).toBe(403);
 					expect(error instanceof DataSourceError && error.message).toBe(
-						"Only an Admin can correct what a fund has left, or undo a correction.",
+						"Only an Admin can change a fund's money: money back from savings, giving money back, or correcting what it has left.",
 					);
 				}
 				expect(await admin.envelopesEditorSnapshot()).toEqual(before);

@@ -54,8 +54,6 @@ import {
 
 /** Everything the page needs besides the list: what is typed, what is on its way, what to say, and what a press does. */
 export interface EnvelopesUi {
-	/** Who is looking: the words about Private differ, since the admin reads every private envelope on this page (MR-132). */
-	readonly role: Role;
 	/** The add / edit form is open for this, or none. */
 	readonly editing: Editing | undefined;
 	readonly form: EnvelopeFormInput | undefined;
@@ -762,7 +760,7 @@ function EnvelopeForm({
 					) : (
 						<CheckboxField
 							label={W.privateLabel}
-							hint={ui.role === "member" ? W.privateHintMember : W.privateHint}
+							hint={W.privateHint}
 							checked={form.private}
 							onChange={(checked) => {
 								ui.onField("private", checked);
@@ -1052,7 +1050,6 @@ export function EnvelopesBody({
 			view={ctrl.page()}
 			focus={ctrl.focusTarget.value}
 			ui={{
-				role: ctrl.role,
 				editing: ctrl.editing.value,
 				form: ctrl.form.value,
 				current: ctrl.currentOf(),
@@ -1112,7 +1109,7 @@ export function EnvelopesBody({
 /**
  * Envelopes: the list of custom and fund envelopes. Everyone reads it and follows "See the charges"; both people have the form to
  * make or change one, and Close and Reopen (MR-132). The weekly envelopes are locked for both. Another person's private envelope
- * shows only its amount, spent and left (the admin, who changes every envelope, reads a private one of hers by name here).
+ * shows only its amount, spent and left, to the admin and the member alike: nobody but the maker reads a private envelope by name.
  */
 export function EnvelopesPage({ role, source }: { role: Role; source: DataSource }) {
 	const [ctrl] = useState(() => createEnvelopesController(source, role));

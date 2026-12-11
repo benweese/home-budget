@@ -162,7 +162,7 @@ describe("a Member changes envelopes like the Admin (MR-132)", () => {
 		expect(made).toMatchObject({ mine: true, madeBy: "Morticia" });
 	});
 
-	it("edits, closes and reopens the Admin's shared envelope, and puts money into a fund", async () => {
+	it("edits, closes and reopens the Admin's shared envelope", async () => {
 		const source = as("member");
 		const reunion = await idOf(source, "reunion");
 		expect(
@@ -182,21 +182,50 @@ describe("a Member changes envelopes like the Admin (MR-132)", () => {
 		expect(await source.reopenEnvelope("reunion", { requestId: "request-0031", version: 2 })).toEqual({
 			kind: "reopened",
 		});
-		expect(
-			await source.fundMoney("fester", {
-				requestId: "request-0032",
-				kind: "deposit",
-				cents: 1_000,
-				day: day("2026-12-03"),
-				note: "",
-			}),
-		).toMatchObject({ kind: "recorded" });
 		expect(source.envelopeAudit()).toEqual([
 			"morticia: update reunion",
 			"morticia: close reunion",
 			"morticia: reopen reunion",
-			"morticia: deposit fester",
 		]);
+	});
+
+	it("can't put money into a fund or give some back: 403 with the Worker's words, and nothing is written (MR-135)", async () => {
+		const source = as("member");
+		const before = await source.envelopesEditorSnapshot();
+		for (const kind of ["deposit", "return"] as const) {
+			await expect(
+				source.fundMoney("fester", {
+					requestId: `request-money-${kind}`,
+					kind,
+					cents: 1_000,
+					day: day("2026-12-03"),
+					note: "",
+				}),
+			).rejects.toMatchObject({
+				name: "DataSourceError",
+				status: 403,
+				message:
+					"Only an Admin can change a fund's money: money back from savings, giving money back, or correcting what it has left.",
+			});
+		}
+		expect(source.envelopeAudit()).toEqual([]);
+		expect(await source.envelopesEditorSnapshot()).toEqual(before);
+	});
+
+	it("the Admin puts money into a fund and gives some back", async () => {
+		const source = as("admin");
+		for (const kind of ["deposit", "return"] as const) {
+			expect(
+				await source.fundMoney("fester", {
+					requestId: `request-money-${kind}`,
+					kind,
+					cents: 1_000,
+					day: day("2026-12-03"),
+					note: "",
+				}),
+			).toMatchObject({ kind: "recorded" });
+		}
+		expect(source.envelopeAudit()).toEqual(["gomez: deposit fester", "gomez: check back fester"]);
 	});
 
 	it("can't correct what a fund has left or undo a correction: 403 with the Worker's words, and nothing is written", async () => {
@@ -216,7 +245,8 @@ describe("a Member changes envelopes like the Admin (MR-132)", () => {
 			await expect(attempt()).rejects.toMatchObject({
 				name: "DataSourceError",
 				status: 403,
-				message: "Only an Admin can correct what a fund has left, or undo a correction.",
+				message:
+					"Only an Admin can change a fund's money: money back from savings, giving money back, or correcting what it has left.",
 			});
 		}
 		expect(source.envelopeAudit()).toEqual([]);
@@ -295,7 +325,7 @@ describe("a Member changes envelopes like the Admin (MR-132)", () => {
 		expect(snapshot.envelopes.some((e) => e.hidden)).toBe(true);
 	});
 
-	it("the Admin changes a private envelope a Member made, as the Worker lets him (the maker keeps the Private box)", async () => {
+	it("the Admin's own private envelope is his to change, and a private one anyone else made is nobody else's", async () => {
 		const admin = as("admin");
 		const trains = await idOf(admin, "trains");
 		expect(trains.mine).toBe(true);

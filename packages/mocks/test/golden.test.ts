@@ -3413,7 +3413,8 @@ describe("the Envelopes page (MR-130 to MR-133)", () => {
 			(r) => r.title === "Gomez's train set",
 		);
 		expect(gomez).toMatchObject({ canEdit: true, canClose: true, chips: ["Private"] });
-		// The Admin changes every envelope: one Morticia made as private is read in full and has every button.
+		// Nobody but the maker reads a private envelope by name: one Morticia made is an opaque row for the Admin, like the Admin's
+		// is for her, with its numbers and no button.
 		const surprise = {
 			...reunionFacts(),
 			id: "surprise",
@@ -3423,17 +3424,23 @@ describe("the Envelopes page (MR-130 to MR-133)", () => {
 			createdBy: "morticia",
 		};
 		const withHers = [...envelopeFacts("list"), surprise];
-		const adminView = envelopesPage(envelopesSnapshotFromFacts("gomez", withHers, demoToday), "admin");
-		expect(adminView.open.find((r) => r.id === "surprise")).toMatchObject({
-			title: "Fester surprise",
-			hidden: false,
+		const adminSnapshot = envelopesSnapshotFromFacts("gomez", withHers, demoToday);
+		expect(JSON.stringify(adminSnapshot)).not.toMatch(/surprise/i);
+		const adminView = envelopesPage(adminSnapshot, "admin");
+		expect(
+			adminView.open.find((r) => r.hidden && r.title === "Morticia made a private envelope"),
+		).toMatchObject({
 			chips: ["Private"],
-			canEdit: true,
-			canClose: true,
-			reason: "",
+			canEdit: false,
+			canClose: false,
+			canReopen: false,
+			canDeposit: false,
+			canReturn: false,
+			canCorrect: false,
+			reason: "Only Morticia can change a private envelope.",
 		});
-		expect(adminView.open.some((r) => r.hidden)).toBe(false);
-		// Hers stays hers for the others: the Admin's own is hidden from her, and she reads hers by name.
+		expect(adminView.open.some((r) => r.id === "surprise")).toBe(false);
+		// She reads hers by name, and the Admin's own is hidden from her.
 		const herView = envelopesSnapshotFromFacts("morticia", withHers, demoToday);
 		expect(herView.envelopes.find((e) => e.id === "surprise")).toMatchObject({ hidden: false, mine: true });
 		expect(JSON.stringify(herView)).not.toMatch(/train/i);

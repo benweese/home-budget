@@ -63,9 +63,12 @@ describe("the page's words", () => {
 		expect(WEEKLY_LOCKED).not.toMatch(/Settings/);
 	});
 
-	it("tells a member the admin still sees her private envelope on this page, and says nothing the page doesn't do", () => {
-		expect(ENVELOPES_WORDS.privateHintMember).toContain("The admin still sees it on this page");
+	it("the Private box says one thing to both people: only the maker sees its name and tag, and nothing about the admin reading it", () => {
+		expect(ENVELOPES_WORDS.privateHint).toBe(
+			"Only you see its name and tag. The other person sees that it exists, with its total, spent and left.",
+		);
 		expect(ENVELOPES_WORDS.privateHint).not.toContain("admin");
+		expect("privateHintMember" in ENVELOPES_WORDS).toBe(false);
 	});
 
 	it("a weekly row's week button says its visible words first, then the envelope (so the name holds the label)", () => {

@@ -124,7 +124,7 @@ const SECRET = facts({
 	spentCents: 12_900,
 	leftCents: 27_100,
 });
-/** A private envelope the Member (Sam) made: the Admin sees it in full and changes it; only Sam changes whether it is private. */
+/** A private envelope the Member (Sam) made: the Admin sees it as an opaque row, like Sam sees the Admin's. */
 const HERS = facts({
 	id: "hers",
 	name: "Birthday surprise",
@@ -186,14 +186,13 @@ const PAST = facts({
 	end: d("2026-10-31"),
 });
 
-/** What `viewer` may read of `list`: Sam (a member) doesn't see Alex's (the admin's) private envelope; the admin sees every one. */
+/** What `viewer` may read of `list`: nobody but the maker reads a private envelope by name (Sam doesn't see Alex's, Alex doesn't see Sam's). */
 export function snapshotOf(list: readonly EnvelopeFacts[], viewer = "alex"): EnvelopesSnapshot {
 	const hidden = list.filter((f) => f.private && f.createdBy !== viewer).map((f) => f.id);
 	return envelopesSnapshotOf(
 		{
 			today: TODAY,
 			viewerId: viewer,
-			viewerRole: viewer === "alex" ? "admin" : "member",
 			people: PEOPLE,
 			facts: list,
 			taken: [
@@ -221,7 +220,6 @@ const WEEK_OPEN = snapshotOf([...WEEKLY, SHOPPING_OPEN, REUNION]);
 const FUNDS = snapshotOf([...WEEKLY, GIFT, POTLUCK, SHORT_FUND]);
 
 export const UI: EnvelopesUi = {
-	role: "admin",
 	editing: undefined,
 	form: undefined,
 	current: undefined,
@@ -278,7 +276,7 @@ export function view(
 			message=""
 			view={words}
 			layout={layout}
-			ui={{ ...UI, role: viewer, ...(editedRow === undefined ? {} : { editedRow }), ...ui }}
+			ui={{ ...UI, ...(editedRow === undefined ? {} : { editedRow }), ...ui }}
 			focus={FOCUS}
 			onRetry={() => {}}
 		/>
@@ -376,10 +374,7 @@ const envelopeEditorStatesRaw = (): readonly (readonly [string, ComponentChildre
 		"No custom or fund envelopes yet, a Member's view (she can add one)",
 		view(EMPTY_HERS, {}, "list", "member"),
 	],
-	[
-		"The add form, a Member's (the Private box says the admin still sees it on this page)",
-		adding(GOOD, {}, "list", "member"),
-	],
+	["The add form, a Member's", adding(GOOD, {}, "list", "member")],
 	[
 		"The edit form, a Member changing one the Admin made (the Private box is the Admin's)",
 		editing(THEIRS, "reunion", {}, {}, "list", "member"),
@@ -482,8 +477,8 @@ const envelopeEditorStatesRaw = (): readonly (readonly [string, ComponentChildre
 	["The edit form, a total under what is spent", editing(MAIN, "reunion", { amountText: "100" })],
 	["The edit form, a closed envelope", editing(MAIN, "old")],
 	[
-		"The edit form, a private envelope a Member made (the Admin changes it; the private box is hers)",
-		editing(WITH_HERS, "hers"),
+		"The list, the Admin's view: a private envelope a Member made is an opaque row, no name and no button",
+		view(WITH_HERS),
 	],
 	["The edit form, a fund", editing(FUNDS, "potluck")],
 	["The edit form beside the table (from 56rem)", editing(MAIN, "reunion", {}, {}, "table")],

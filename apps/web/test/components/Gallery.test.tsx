@@ -456,7 +456,7 @@ test("the Envelopes states show the hidden private row, the form's mistakes and 
 	for (const words of [
 		"made a private envelope",
 		"Only the admin can close one for the week or change its amount.",
-		"The admin still sees it on this page",
+		"Sam made a private envelope",
 		"Yes, close it",
 		"No, keep it open",
 		"Nothing was saved",
@@ -483,6 +483,9 @@ test("the Envelopes states show the hidden private row, the form's mistakes and 
 	// A closed weekly row offers Reopen, named for its envelope (a name, not only the words on the button).
 	expect(section?.querySelector("button[aria-label='Reopen Shopping for this week']")).not.toBeNull();
 	expect(section?.querySelectorAll("[style]")).toHaveLength(0);
+	// Nobody but the maker reads a private envelope by name, and no word promises the admin can: her own view still has it by name.
+	expect(text).not.toContain("The admin still sees it on this page");
+	expect(text).toContain("Birthday surprise");
 });
 
 test("showing the Envelopes states moves no focus into them, though several have a status box", async () => {

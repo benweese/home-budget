@@ -95,25 +95,28 @@ describe("the refusals the plan names, one by one", () => {
 	});
 
 	test("changing an envelope is open to a Member (MR-132), and opens no other envelope route", async () => {
-		// The Envelopes page's data and its four writes are `any`: an empty body is a 400, never a 403.
+		// The Envelopes page's data and its three writes are `any`: an empty body is a 400, never a 403.
 		expect((await call("/api/envelope-editor", { as: "morticia" })).status).toBe(200);
 		for (const path of [
 			"/api/envelope-editor",
 			"/api/envelope-editor/fester/close",
 			"/api/envelope-editor/fester/reopen",
-			"/api/envelope-editor/fester/fund-money",
 		]) {
 			const res = await call(path, { as: "morticia", method: "POST", body: {} });
 			expect(res.status, path).toBe(400);
 		}
-		// A fund's correction and its Undo stay the Admin's (MR-138): refused before the body is read.
+		// A fund's money (back from savings, a check back, a correction and its Undo) stays the Admin's (MR-135, MR-138): refused
+		// before the body is read.
 		for (const path of [
+			"/api/envelope-editor/fester/fund-money",
 			"/api/envelope-editor/fester/fund-correction",
 			"/api/envelope-editor/fester/fund-correction/fcor-none/undo",
 		]) {
 			const answer = await member("POST", path);
 			expect(answer.status, path).toBe(403);
-			expect(answer.message).toBe("Only an Admin can correct what a fund has left, or undo a correction.");
+			expect(answer.message).toBe(
+				"Only an Admin can change a fund's money: money back from savings, giving money back, or correcting what it has left.",
+			);
 		}
 		// Everything else about envelopes is still the Admin's: the weekly amounts' read and write, and closing a weekly envelope for the week.
 		const others = API_ROUTES.filter(
@@ -216,7 +219,6 @@ describe("routes any signed-in person may call", () => {
 			"POST /api/entries/:id/undo",
 			"POST /api/envelope-editor",
 			"POST /api/envelope-editor/:id/close",
-			"POST /api/envelope-editor/:id/fund-money",
 			"POST /api/envelope-editor/:id/reopen",
 			"POST /api/envelope-moves",
 			"POST /api/ledger/days/:date/order",

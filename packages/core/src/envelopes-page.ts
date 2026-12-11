@@ -10,8 +10,8 @@
  *
  * Private (MR-132): the other person's private envelope reaches a member's page as a row with no name, tag, kind or dates, an
  * opaque id, and only its amount, spent and left. {@link envelopesSnapshotOf} makes that cut through a privacy port (the Worker's
- * own `privacyFor`), so no row is built from a name it may not show. The admin changes every envelope, one a member made as
- * private too, so the admin's rows are never cut (an edit form with no name to edit would be no edit at all).
+ * own `privacyFor`), so no row is built from a name it may not show. The cut is the same for the admin and the member: nobody
+ * but the maker reads a private envelope by name, and nobody else has a button on it.
  */
 
 import { addDays, compareDates, isIsoDate, type IsoDate } from "./dates.ts";
@@ -134,8 +134,6 @@ export function envelopesSnapshotOf(
 	input: {
 		readonly today: IsoDate;
 		readonly viewerId: string;
-		/** The admin changes every envelope, so the admin is never shown a masked row; a member gets the privacy port's cut. */
-		readonly viewerRole: EnvelopeViewer;
 		readonly people: readonly { readonly id: string; readonly name: string }[];
 		readonly facts: readonly EnvelopeFacts[];
 		readonly taken: readonly TakenTag[];
@@ -152,9 +150,8 @@ export function envelopesSnapshotOf(
 			),
 	);
 	const envelopes = live.map((f): EnvelopeRecord => {
-		// The admin changes every envelope (MR-132), another person's private one included, and can't without its name, tag, kind and
-		// dates: so the admin's rows are never masked here. Everyone else gets the privacy port's cut.
-		const hidden = input.viewerRole !== "admin" && privacy.hides(f.id);
+		// Nobody but the maker reads a private envelope by name (MR-132): the admin gets the same cut as the member, from the port.
+		const hidden = privacy.hides(f.id);
 		const common = {
 			id: hidden ? privacy.id(f.id) : f.id,
 			hidden,
@@ -506,8 +503,9 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate, viewer: EnvelopeV
 		canEdit: editable,
 		canClose: editable && e.closedOn === null,
 		canReopen: editable && reopen.ok,
-		canDeposit: fund,
-		canReturn: fund && e.leftCents !== null && e.leftCents > 0,
+		// A fund's money (back from savings, a check back, a correction) is the admin's alone (MR-135, MR-138).
+		canDeposit: fund && viewer === "admin",
+		canReturn: fund && viewer === "admin" && e.leftCents !== null && e.leftCents > 0,
 		canCorrect: fund && viewer === "admin",
 		settlement,
 		reason,

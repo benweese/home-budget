@@ -1,14 +1,14 @@
 /**
- * The Envelopes page's own routes: its snapshot and its writes (save, close, reopen, a fund's money) for anyone signed in, Member
- * and Admin alike (MR-132). There is no approval step; what is locked is decided on the Worker's own rows in `target`: a weekly
- * envelope and an archived one for everyone, and another person's private envelope for a Member (an opaque id is `gone`).
+ * The Envelopes page's own routes: its snapshot for anyone signed in, its save, close and reopen for anyone signed in too, Member
+ * and Admin alike (MR-132), and a fund's money (back from savings, a check back, a correction and its Undo) for the Admin alone
+ * (`requireAdmin("fundMoney")`, before the body is read; MR-135, MR-138). There is no approval step; what is locked is decided on
+ * the Worker's own rows in `target`: a weekly envelope and an archived one for everyone, and another person's private envelope
+ * for everyone (an opaque id is `gone`: nobody but the maker reads or changes a private envelope, the Admin included).
  * Core decides every one (`envelopeFormCheck`, `reopenCheck`) on the Worker's own rows, so the words and the limits are the
  * mock's; `envelope-writes.ts` persists only what passed. A check that doesn't pass is 200 data (`refused`, `blocked`, `stale`,
  * `gone`) and writes nothing. Every write is idempotent on its `requestId`, writes an audit line (who did it: the signed-in person,
- * never a role) and refuses a save made from an older version of the envelope. The Admin changes every envelope, a Member's private one too (so the Admin reads
- * them all in full, `envelopesPrivacy`); a Member's read still cuts another person's private envelope to an opaque row, and its
- * name, tag and id never leave (`privacy.ts`). The one exception to "anyone signed in" is a fund's correction and its Undo (MR-138): the
- * Admin's alone (`requireAdmin("fundCorrections")`, before the body is read).
+ * never a role) and refuses a save made from an older version of the envelope. Every read cuts another person's private envelope
+ * to an opaque row (`privacyFor`), and its name, tag and id never leave (`privacy.ts`).
  */
 
 import {
@@ -59,12 +59,7 @@ import { Hono } from "hono";
 import type { Db } from "../../db/index.ts";
 import { requireAdmin } from "../auth.ts";
 import type { AppEnv, Clock, Viewer } from "../env.ts";
-import {
-	envelopesPrivacy,
-	envelopesSnapshotFrom,
-	loadEnvelopeVersions,
-	takenTags,
-} from "../envelopes-data.ts";
+import { envelopesSnapshotFrom, loadEnvelopeVersions, takenTags } from "../envelopes-data.ts";
 import {
 	closeChange,
 	closeUsedUpEnvelopes,
@@ -87,13 +82,14 @@ import {
 } from "../fund-writes.ts";
 import { loadHousehold, type Household } from "../load.ts";
 import { emptyQuery, fundCorrectionParam, idParam, validate } from "../schemas.ts";
+import { privacyFor } from "../privacy.ts";
 import { replayOf } from "../writes.ts";
 import { smallBody } from "./pages.ts";
 
 /** Everything a write checks against, read fresh. */
 async function readState(db: Db, clock: Clock, viewer: Viewer) {
 	const [household, versions] = await Promise.all([loadHousehold(db), loadEnvelopeVersions(db)]);
-	const privacy = envelopesPrivacy(household, viewer);
+	const privacy = privacyFor(household, viewer);
 	const snapshot = envelopesSnapshotFrom(household, versions, clock, viewer);
 	return { household, versions, privacy, snapshot };
 }
@@ -294,6 +290,7 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 	// Put money into a fund, or give some back (a check back): a typed entry tagged to the fund (MR-135).
 	.post(
 		"/envelope-editor/:id/fund-money",
+		requireAdmin("fundMoney"),
 		smallBody,
 		validate("param", idParam),
 		validate("json", fundMoneyBodySchema),
@@ -306,7 +303,7 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 	// Correct what a fund has left: a dated line of its own, never a rewrite of the old ones (MR-138).
 	.post(
 		"/envelope-editor/:id/fund-correction",
-		requireAdmin("fundCorrections"),
+		requireAdmin("fundMoney"),
 		smallBody,
 		validate("param", idParam),
 		validate("json", fundCorrectionBodySchema),
@@ -321,7 +318,7 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 	// Undo one correction: it stops counting, and stays in the fund's history (MR-138).
 	.post(
 		"/envelope-editor/:id/fund-correction/:cid/undo",
-		requireAdmin("fundCorrections"),
+		requireAdmin("fundMoney"),
 		smallBody,
 		validate("param", fundCorrectionParam),
 		validate("json", fundCorrectionUndoBodySchema),

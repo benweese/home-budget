@@ -94,12 +94,6 @@ export const ENVELOPES_WORDS = {
 	privateLabel: "Make this envelope private",
 	privateHint:
 		"Only you see its name and tag. The other person sees that it exists, with its total, spent and left.",
-	/**
-	 * What a member reads: the admin changes every envelope (MR-132), so on this page the admin still reads the name of one she makes
-	 * private, and every other page says Private. The hint says so rather than promise more than the page does.
-	 */
-	privateHintMember:
-		"Only you see its name and tag on the other pages. The admin still sees it on this page, because the admin changes every envelope.",
 	fundSharedNote: "A fund is always shared: everyone sees its name and its money.",
 	privateLockedHint: (name: string): string => `Only ${name} can change whether this envelope is private.`,
 	closedNote: "This envelope is closed. Saving doesn't reopen it.",

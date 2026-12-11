@@ -759,7 +759,7 @@ describe("a Member changes custom and fund envelopes like the Admin (MR-132)", (
 		};
 	};
 
-	it("lists every envelope with the Admin's buttons on the custom ones, and none on the weekly or the Admin's private one", async () => {
+	it("lists every envelope with the Admin's buttons on the custom ones (but not a fund's money), and none on the weekly or the Admin's private one", async () => {
 		const { ctrl } = await ready({}, (s) => s, "member");
 		const page = ctrl.page();
 		const admin = await ready();
@@ -771,7 +771,19 @@ describe("a Member changes custom and fund envelopes like the Admin (MR-132)", (
 		expect(titles(ctrl, "weekly")).toEqual(titles(admin.ctrl, "weekly"));
 		const reunion = page?.open.find((r) => r.id === "reunion");
 		expect(reunion).toMatchObject({ canEdit: true, canClose: true });
-		expect(page?.open.find((r) => r.id === "fester")).toMatchObject({ canDeposit: true });
+		// A fund's money (back from savings, a check back, a correction) is the Admin's: a Member has Edit and Close only.
+		expect(page?.open.find((r) => r.id === "fester")).toMatchObject({
+			canEdit: true,
+			canClose: true,
+			canDeposit: false,
+			canReturn: false,
+			canCorrect: false,
+		});
+		expect(admin.ctrl.page()?.open.find((r) => r.id === "fester")).toMatchObject({
+			canDeposit: true,
+			canReturn: true,
+			canCorrect: true,
+		});
 		expect(page?.closed.find((r) => r.id === "science")).toMatchObject({ canEdit: true, canReopen: true });
 		const locked = [...(page?.weekly ?? []), ...(page?.open ?? []).filter((r) => r.hidden)];
 		expect(locked.length).toBe(4);
@@ -782,7 +794,7 @@ describe("a Member changes custom and fund envelopes like the Admin (MR-132)", (
 		expect(admin.ctrl.page()?.weeklyNote).toBe(WEEKLY_LOCKED);
 	});
 
-	it("makes, edits, closes, reopens and funds, each press reaching the source and the audit trail naming her", async () => {
+	it("makes, edits, closes and reopens, each press reaching the source and the audit trail naming her", async () => {
 		const mock = createMockDataSource({ as: "member" });
 		const { calls, source } = counted(mock);
 		let n = 0;
@@ -804,19 +816,28 @@ describe("a Member changes custom and fund envelopes like the Admin (MR-132)", (
 		expect(ctrl.notice.value).toMatchObject({ kind: "closed", title: W.closed("Spring picnic") });
 		await ctrl.reopen(id);
 		expect(ctrl.notice.value).toMatchObject({ kind: "closed", title: W.reopened("Spring picnic") });
-		const fund = rowOf(ctrl, "fester").id;
-		ctrl.openMoney(fund, "deposit");
-		ctrl.setMoneyField("amountText", "10");
-		await ctrl.saveMoney();
-		expect(ctrl.notice.value).toMatchObject({ kind: "saved", title: W.deposited("Uncle Fester's gift") });
-		expect(calls).toEqual(["save", "save", "close", "reopen", "money"]);
+		expect(calls).toEqual(["save", "save", "close", "reopen"]);
 		expect(mock.envelopeAudit()).toEqual([
 			`morticia: create env-req-request-0001`,
 			`morticia: update env-req-request-0001`,
 			`morticia: close env-req-request-0001`,
 			`morticia: reopen env-req-request-0001`,
-			`morticia: deposit fester`,
 		]);
+	});
+
+	it("opens no money form on a fund for a Member, whatever the kind, and sends nothing", async () => {
+		const mock = createMockDataSource({ as: "member" });
+		const { calls, source } = counted(mock);
+		const ctrl = createEnvelopesController(source, "member", () => "request-0001");
+		await ctrl.start();
+		const fund = rowOf(ctrl, "fester").id;
+		for (const kind of ["deposit", "return", "correct"] as const) {
+			ctrl.openMoney(fund, kind);
+			expect(ctrl.moneyForm.value, kind).toBeUndefined();
+		}
+		await ctrl.saveMoney();
+		expect(calls).toEqual([]);
+		expect(mock.envelopeAudit()).toEqual([]);
 	});
 
 	it("opens no form for another person's private envelope and sends nothing for it", async () => {

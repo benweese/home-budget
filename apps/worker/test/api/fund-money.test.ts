@@ -176,7 +176,7 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 		).toEqual([]);
 	});
 
-	test("a repeat of the same press answers the same and writes once; the other person's repeat is a conflict (409)", async () => {
+	test("a repeat of the same press answers the same and writes once; a Member's repeat is refused (403)", async () => {
 		const body = { requestId: requestId(), kind: "deposit", cents: 700, day: "2026-12-03", note: "Once" };
 		const first = await (await fundMoney("gomez", "fester", body)).json();
 		const again = await (await fundMoney("gomez", "fester", body)).json();
@@ -184,7 +184,25 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 		expect(await rows(`SELECT COUNT(*) AS n FROM entries WHERE id = 'fund-${body.requestId}'`)).toEqual([
 			{ n: 1 },
 		]);
-		expect((await refused(await fundMoney("morticia", "fester", body))).status).toBe(409);
+		expect((await refused(await fundMoney("morticia", "fester", body))).status).toBe(403);
+	});
+
+	test("only the Admin puts money into a fund or gives some back: a Member is refused (403) before the body is read, and nothing is written", async () => {
+		const lines = await rows("SELECT COUNT(*) AS n FROM entries");
+		const audit = await rows("SELECT COUNT(*) AS n FROM audit_log");
+		for (const body of [
+			{ requestId: requestId(), kind: "deposit", cents: 700, day: "2026-12-03", note: "" },
+			{ requestId: requestId(), kind: "return", cents: 100, day: "2026-12-03", note: "" },
+			{},
+		]) {
+			const answer = await refused(await fundMoney("morticia", "fester", body));
+			expect(answer.status, JSON.stringify(body)).toBe(403);
+			expect(answer.message).toBe(
+				"Only an Admin can change a fund's money: money back from savings, giving money back, or correcting what it has left.",
+			);
+		}
+		expect(await rows("SELECT COUNT(*) AS n FROM entries")).toEqual(lines);
+		expect(await rows("SELECT COUNT(*) AS n FROM audit_log")).toEqual(audit);
 	});
 
 	test("only a fund takes money: a budget, a weekly envelope, a missing one and a made-up id say so", async () => {
@@ -209,13 +227,12 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 		expect((await fundMoney("nobody", "fester", {})).status).toBe(401);
 	});
 
-	test("the Admin puts money into a private fund a Member made earlier, and the ledger's notes still never show its name", async () => {
-		// A fund can no longer be made private (MR-132), but one saved earlier still is: the Admin sees it and changes it.
+	test("a private fund a Member made earlier is gone to the Admin: money into it is refused as an opaque row, and the ledger's notes still never show its name", async () => {
+		// A fund can no longer be made private (MR-132), but one saved earlier still is: nobody but its maker reads it by name.
 		await sql(
 			`INSERT INTO envelopes (id, name, tag, kind, cadence, custom_start, custom_end, custom_cents, private, built_in, created_by, created_at)
 			 VALUES ('secretfund', 'Secret gift fund', 'secretgift', 'fund', 'custom', '2026-12-01', '2026-12-31', 10000, 1, 0, 'morticia', '2026-12-01T12:00:00Z')`,
 		);
-		const saved = { id: "secretfund" };
 		// Money she put in while she could: tagged to the fund, so its note is masked in the ledger for everyone else.
 		await sql(
 			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_by, created_at, updated_at)
@@ -224,25 +241,26 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 		await sql(
 			`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) VALUES ('entry-secret-aunts', 0, 'secretfund', 3000)`,
 		);
-		// She is its maker, so she puts more in herself: the entry and its audit line carry her id.
-		const more = await fundMoney("morticia", saved.id, {
-			requestId: requestId(),
-			kind: "deposit",
-			cents: 3_000,
-			day: "2026-12-03",
-			note: "From the aunts",
+		// The Admin reads it as an opaque row (numbers only, no name) and can't put money into it, by its real id or its opaque one.
+		const seen = (await snapshot("gomez")).envelopes.find((e) => e.hidden && e.madeBy === "Morticia");
+		expect(seen).toMatchObject({
+			hidden: true,
+			name: null,
+			tag: null,
+			kind: null,
+			fund: null,
+			amountCents: 10_000,
 		});
-		expect(await more.json()).toMatchObject({ kind: "recorded" });
-		// Gomez changes every envelope, hers too: he reads the fund by name, with its breakdown, and puts money in.
-		const seen = (await snapshot("gomez")).envelopes.find((e) => e.id === saved.id);
-		expect(seen).toMatchObject({ hidden: false, name: "Secret gift fund", kind: "fund", madeBy: "Morticia" });
-		expect((await money("gomez", saved.id, { cents: 3_000 })).kind).toBe("recorded");
+		const lines = await rows("SELECT COUNT(*) AS n FROM entries");
+		expect((await money("gomez", "secretfund", { cents: 3_000 })).kind).toBe("gone");
+		expect((await money("gomez", seen?.id ?? "none", { cents: 3_000 })).kind).toBe("gone");
+		expect(await rows("SELECT COUNT(*) AS n FROM entries")).toEqual(lines);
 		// The ledger's own rule is unchanged: another person's private envelope is never named in an entry's note.
 		const entries = await (await call("/api/entries?from=2026-12-01&to=2026-12-31", { as: "gomez" })).text();
 		expect(entries).not.toMatch(/secretgift|Secret gift/);
 		expect(entries).toContain("From the aunts #private");
-		// An opaque id was never an envelope.
-		expect((await money("gomez", "private-1", {})).kind).toBe("gone");
+		// A made-up opaque id was never an envelope.
+		expect((await money("gomez", "private-9", {})).kind).toBe("gone");
 	});
 });
 
