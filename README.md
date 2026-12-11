@@ -56,8 +56,8 @@ Workspaces: `packages/core` (pure money rules), `packages/mocks` (the fictional 
 Deploying the demo, and the public demo (the built files only, safe to open to anyone): [docs/deploy.md](docs/deploy.md).
 
 Secret scanning on commit: `npm install` / `npm ci` points Git at `.githooks/`, whose pre-commit hook runs gitleaks
-(pinned 8.30.0, the Fedora 44 package: `sudo dnf install gitleaks`) on the staged changes, then the privacy plugin's hook if
-installed. A finding blocks the commit; never use `--no-verify`. gitleaks also runs in CI. CI pins gitleaks 8.30.1 in its own image. `core.hooksPath` applies to every branch: on a branch made before
+(pinned 8.30.1, the same version as CI's image; [releases](https://github.com/gitleaks/gitleaks/releases)) on the staged changes, then the privacy plugin's hook if
+installed. A finding blocks the commit; never use `--no-verify`. gitleaks also runs in CI. `core.hooksPath` applies to every branch: on a branch made before
 `.githooks/` existed, no pre-commit hook runs at all (not even the privacy scan), so rebase or merge main first.
 
 ## Claude Code
