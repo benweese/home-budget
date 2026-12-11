@@ -212,7 +212,7 @@ In the verified mode a token that is unsigned, signed with the wrong key, meant 
 or using a swapped algorithm is the same 401. The Worker needs two settings, `TEAM_DOMAIN` and `POLICY_AUD`, which the
 generated demo and production configs carry; if either is missing or odd, every route except `/api/health` and `POST /api/discord/interactions` is 401 (it fails
 closed), and the unsigned stub tokens are refused. Who may sign in at all (the Access policy and MFA) is set in
-Cloudflare, not in this repo. The exact checks are in `apps/worker/CLAUDE.md`.
+Cloudflare, not in this repo. The exact checks are in the [Worker notes](./dev/worker-api).
 
 `AUTH_MODE=stub` is set only in the local `wrangler.jsonc` and the test setup. The config generator never writes it, and a
 test proves a Worker with only the generated settings has the stub and the `X-Now` override off. The token is never
