@@ -13,8 +13,8 @@
  * - "Checking today" is today's end-of-day balance in the forecast (what the Sheet's cell shows: the bank's posted
  *   balance less what hasn't posted yet and the envelope reserves). The bank's posted balance stays available as
  *   `numbers.inBankCents`.
- * - Layout is data (`dashboardLayout`): ordered widget ids with an on-mobile flag. The reserved spots (hidden flags,
- *   Ask Bob) are in it with `shown: false`; they have no behaviour.
+ * - Layout is data (`dashboardLayout`): ordered widget ids with an on-mobile flag. The reserved spot (Ask Bob)
+ *   is in it with `shown: false`; they have no behaviour.
  */
 
 import {
@@ -168,7 +168,7 @@ export interface DashboardWidget {
  * The dashboard's own layout for a role and screen, top to bottom (the Sheet's page order, with Savings, Owed to family and
  * the envelopes added). A wide screen is a 3-column grid: the verdict, bank status, At a glance, the chart and the envelopes
  * take a full row, and Savings, Owed to family and Add a charge share one. A phone is one column and starts without Owed to
- * family. The hidden flags spot is the admin's; Ask Bob sits at the bottom of both. A person's saved layout is laid over this
+ * family. Flags comes under the bank status for both; Ask Bob's reserved spot sits at the bottom of both. A person's saved layout is laid over this
  * by `dashboardLayoutFor`.
  */
 export function dashboardLayout(role: "admin" | "member", mode: DashboardMode): readonly DashboardWidget[] {
@@ -201,8 +201,7 @@ export function dashboardLayout(role: "admin" | "member", mode: DashboardMode): 
 	];
 	return placeUsual(
 		[
-			...only("verdict", "job-health"),
-			...(role === "admin" ? [spot("flags")] : []),
+			...only("verdict", "job-health", "flags"),
 			...only("needs-note", "tiles", "savings", "owed-to-family"),
 			...only(...tail, ...insights),
 			spot("ask-bob"),

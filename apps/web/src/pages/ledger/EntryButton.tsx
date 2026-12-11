@@ -8,6 +8,7 @@ import {
 import { Button } from "../../components/Button.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Money } from "../../components/Money.tsx";
+import { EntryFlag } from "../flags/EntryFlag.tsx";
 import { handleProps, pointerHandleProps, stepOfKey, type DragState } from "../../move/drag-move.ts";
 
 /** A comma that only a screen reader hears, between the chips of one entry (they are spans inside a button). */
@@ -294,6 +295,7 @@ export function EntryButton({ entry, onOpen, open = false, mover, reorder }: Ent
 				<div class="ledger-entry-body">
 					<EntryContent entry={entry} />
 				</div>
+				<EntryFlag entryId={entry.id} />
 			</li>
 		);
 	}
@@ -339,6 +341,7 @@ export function EntryButton({ entry, onOpen, open = false, mover, reorder }: Ent
 				<span class="visually-hidden">{entry.lock || entry.withheld ? "View " : "Edit "}</span>
 				<EntryContent entry={entry} />
 			</button>
+			<EntryFlag entryId={entry.id} />
 			{reorderHere !== undefined && <ReorderBar entry={entry} reorder={reorderHere} />}
 		</li>
 	);

@@ -10,6 +10,7 @@ import {
 	ENTRY_SOURCES,
 	ENTRY_STATUSES,
 	ENVELOPE_KINDS,
+	FLAG_DISMISSAL_KINDS,
 	MOVEMENT_KINDS,
 	PAYCHECK_FLAGS,
 	RECURRING_KINDS,
@@ -83,6 +84,7 @@ describe("the migrations", () => {
 			["audit_log", "actor_kind", ACTOR_KINDS],
 			["bob_asks", "channel", BOB_CHANNELS],
 			["bob_asks", "kind", BOB_ASK_KINDS],
+			["flag_dismissals", "kind", FLAG_DISMISSAL_KINDS],
 		];
 		for (const [table, column, values] of checks) {
 			const list = values.map((v) => `'${v}'`).join(", ");
@@ -135,6 +137,7 @@ describe("the migrations", () => {
 			"audit_log_no_update",
 			"pull_log_no_update",
 			"bob_asks_no_update",
+			"flag_dismissals_no_update",
 			...history.filter((n) => !replaceable.includes(n)).map((n) => `${n}_no_replace`),
 			...idTables.map((n) => `${n}_id_fixed`),
 			"settings_key_fixed",
@@ -146,6 +149,6 @@ describe("the migrations", () => {
 			"tags_name_key",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(20);
+		expect(history).toHaveLength(21);
 	});
 });

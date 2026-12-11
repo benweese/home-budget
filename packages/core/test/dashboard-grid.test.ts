@@ -410,8 +410,8 @@ describe("reading a stored layout (the migration)", () => {
 			// Savings is 2 wide and Add a charge 1: tiles is 3 wide, so it starts a row of its own.
 			[0, 34, 3, 6],
 			[0, 40, 3, 4],
-			[0, 44, 1, 18],
-			[0, 62, 3, 10],
+			[0, 53, 1, 18],
+			[0, 71, 3, 10],
 		]);
 		// The same cards, the order of the list (reading order), the settings and the hidden flag all kept.
 		expect(layout.filter((w) => w.shown && w.id !== "needs-note").map((w) => w.id)).toEqual([
@@ -421,6 +421,7 @@ describe("reading a stored layout (the migration)", () => {
 			"owed-to-family",
 			"tiles",
 			"job-health",
+			"flags",
 			"add-charge",
 			"envelopes",
 			// The cards that came after this list was saved follow it (Highlights is drawn, the rest wait under Add a widget).
@@ -445,9 +446,9 @@ describe("reading a stored layout (the migration)", () => {
 		expect(
 			["savings", "owed-to-family", "add-charge"].map((id) => place(layout, id as MovableWidgetId)),
 		).toEqual([
-			[0, 15, 1, 5],
-			[1, 15, 1, 5],
-			[2, 15, 1, 18],
+			[0, 24, 1, 5],
+			[1, 24, 1, 5],
+			[2, 24, 1, 18],
 		]);
 	});
 
@@ -457,8 +458,8 @@ describe("reading a stored layout (the migration)", () => {
 		const entries = edit.entries;
 		expect(entries.every((e) => e.hidden === true || (e.x !== undefined && e.y !== undefined))).toBe(true);
 		const back = layoutFrom(entries);
-		expect(place(back, "savings")).toEqual([1, 15, 1, 5]);
-		expect(place(back, "owed-to-family")).toEqual([0, 15, 1, 5]);
+		expect(place(back, "savings")).toEqual([1, 24, 1, 5]);
+		expect(place(back, "owed-to-family")).toEqual([0, 24, 1, 5]);
 		// Saving what was read is the same list.
 		const again = setWidgetSpan(back, "wide", "savings", 1);
 		expect(again).toEqual({ ok: false, kind: "same" });
@@ -503,7 +504,7 @@ describe("reading a stored layout (the migration)", () => {
 		// A saved list that has no entry for the envelopes (a card the list never heard of).
 		const without = moved.entries.filter((e) => e.id !== "envelopes");
 		const back = layoutFrom(without);
-		expect(place(back, "savings")).toEqual([1, 15, 1, 5]);
+		expect(place(back, "savings")).toEqual([1, 24, 1, 5]);
 		const env = back.find((w) => w.id === "envelopes");
 		expect(env?.hidden).toBe(false);
 		expect(env?.y).toBeGreaterThanOrEqual(30);
@@ -526,7 +527,8 @@ describe("reading a stored layout (the migration)", () => {
 		expect(place(old, "verdict")).toEqual([0, 0, 3, 5]);
 		expect(place(old, "chart")).toEqual([0, 33, 3, 24]);
 		expect(place(old, "envelopes")).toEqual([0, 57, 3, 10]);
-		expect(place(old, "insights-highlights")).toEqual([0, 67, 3, 9]);
+		expect(place(old, "flags")).toEqual([0, 67, 3, 9]);
+		expect(place(old, "insights-highlights")).toEqual([0, 76, 3, 9]);
 		expect(old.find((w) => w.id === "insights-highlights")?.hidden).toBe(false);
 		for (const id of ["insights-month", "insights-envelopes", "insights-stores", "insights-trend"] as const) {
 			expect(old.find((w) => w.id === id)?.hidden).toBe(true);
@@ -536,12 +538,12 @@ describe("reading a stored layout (the migration)", () => {
 		const noSavings = layoutFrom(
 			before.map((e) => (e.id === "savings" ? { id: e.id, hidden: true as const } : e)),
 		);
-		expect(place(noSavings, "insights-highlights")).toEqual([0, 67, 3, 9]);
+		expect(place(noSavings, "insights-highlights")).toEqual([0, 76, 3, 9]);
 		const noChart = layoutFrom(
 			before.map((e) => (e.id === "chart" ? { id: e.id, hidden: true as const } : e)),
 		);
 		expect(place(noChart, "envelopes")).toEqual([0, 33, 3, 10]);
-		expect(place(noChart, "insights-highlights")).toEqual([0, 43, 3, 9]);
+		expect(place(noChart, "insights-highlights")).toEqual([0, 52, 3, 9]);
 		// A Member's layout gets Highlights the same way, and the other four wait under Add a widget for them too.
 		const member = layoutFrom(before, "member");
 		expect(member.filter((w) => w.id.startsWith("insights-") && !w.hidden).map((w) => w.id)).toEqual([
@@ -592,9 +594,9 @@ describe("edits on a wide screen, in words", () => {
 
 	it("moves a card one step and says where it went", () => {
 		const edit = ok(moveWidgetBy(usual, "wide", "savings", "right"));
-		expect(edit.words).toBe("Moved Savings right. It is now 5 of 9, in column 2.");
+		expect(edit.words).toBe("Moved Savings right. It is now 6 of 10, in column 2.");
 		const down = ok(moveWidgetBy(usual, "wide", "tiles", "down"));
-		expect(down.words).toMatch(/^Moved At a glance down\. It is now \d of 9, in column 1\.$/);
+		expect(down.words).toMatch(/^Moved At a glance down\. It is now \d of 10, in column 1\.$/);
 	});
 
 	it("says when a card can't go further", () => {
@@ -662,25 +664,25 @@ describe("edits on a wide screen, in words", () => {
 
 	it("says the width and the height together when a drag changed both, and the place when only that changed", () => {
 		const raw = (id: string, x: number, y: number, w: number, h: number) => [{ id, x, y, w, h }];
-		const both = ok(applyGridChange(usual, "wide", "savings", raw("savings", 0, 15, 2, 7)));
+		const both = ok(applyGridChange(usual, "wide", "savings", raw("savings", 0, 24, 2, 7)));
 		expect(both.words).toBe("Savings is now 2 columns wide and 7 rows tall.");
-		const tall = ok(applyGridChange(usual, "wide", "savings", raw("savings", 0, 15, 1, 7)));
+		const tall = ok(applyGridChange(usual, "wide", "savings", raw("savings", 0, 24, 1, 7)));
 		expect(tall.words).toBe("Savings is now 7 rows tall.");
-		const wide = ok(applyGridChange(usual, "wide", "savings", raw("savings", 0, 15, 2, 5)));
+		const wide = ok(applyGridChange(usual, "wide", "savings", raw("savings", 0, 24, 2, 5)));
 		expect(wide.words).toBe("Savings is now 2 columns wide.");
-		const moved = ok(applyGridChange(usual, "wide", "savings", raw("savings", 1, 15, 1, 5)));
-		expect(moved.words).toMatch(/^Moved Savings\. It is now \d of 9, in column 2\.$/);
+		const moved = ok(applyGridChange(usual, "wide", "savings", raw("savings", 1, 24, 1, 5)));
+		expect(moved.words).toMatch(/^Moved Savings\. It is now \d of 10, in column 2\.$/);
 		// A drag that ends where it began, a card that isn't drawn and a phone change nothing.
-		expect(applyGridChange(usual, "wide", "savings", raw("savings", 0, 15, 1, 5))).toEqual({
+		expect(applyGridChange(usual, "wide", "savings", raw("savings", 0, 24, 1, 5))).toEqual({
 			ok: false,
 			kind: "same",
 		});
 		expect(applyGridChange(usual, "wide", "savings", [])).toEqual({ ok: false, kind: "same" });
-		expect(applyGridChange(usual, "phone", "savings", raw("savings", 1, 15, 1, 5))).toEqual({
+		expect(applyGridChange(usual, "phone", "savings", raw("savings", 1, 24, 1, 5))).toEqual({
 			ok: false,
 			kind: "same",
 		});
-		expect(applyGridChange(hideAndRead("savings"), "wide", "savings", raw("savings", 1, 15, 1, 5))).toEqual({
+		expect(applyGridChange(hideAndRead("savings"), "wide", "savings", raw("savings", 1, 24, 1, 5))).toEqual({
 			ok: false,
 			kind: "same",
 		});
@@ -711,8 +713,8 @@ describe("edits on a wide screen, in words", () => {
 			hidden: true,
 		});
 		const back = ok(addWidget(hidden, "wide", "owed-to-family"));
-		expect(layoutFrom(back.entries).find((w) => w.id === "owed-to-family")).toMatchObject({ x: 1, y: 15 });
-		expect(back.words).toBe("Added Owed to family. It is now 5 of 9, in column 2.");
+		expect(layoutFrom(back.entries).find((w) => w.id === "owed-to-family")).toMatchObject({ x: 1, y: 24 });
+		expect(back.words).toBe("Added Owed to family. It is now 6 of 10, in column 2.");
 	});
 
 	it("keeps a hidden card's size for when it comes back", () => {

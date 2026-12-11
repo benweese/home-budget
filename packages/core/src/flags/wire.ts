@@ -1,0 +1,144 @@
+/**
+ * Flags on the wire: what `GET /api/flags` returns and what the dismiss and undo routes take and answer. Import from
+ * `@home-budget/core/wire` (this file is re-exported there). The answer is checked on the way out and parsed again in the app.
+ */
+
+import { z } from "zod";
+import { isIsoDate, type IsoDate } from "../dates.ts";
+import { FLAG_RULES, FLAG_SEVERITIES, type Flag, type FlagFacts, type FlagSubject } from "./types.ts";
+import type { FlagsView } from "./compute.ts";
+
+// See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
+z.config({ jitless: true });
+
+const opt = z.exactOptional;
+
+const day = z.custom<IsoDate>((value) => typeof value === "string" && isIsoDate(value), {
+	error: "Use a real day written YYYY-MM-DD.",
+});
+
+const cents = z.number().int().min(0).max(1_000_000_000);
+const signedCents = z.number().int().min(-1_000_000_000).max(1_000_000_000);
+const days = z.number().int().min(0).max(4_000);
+
+const facts: z.ZodType<FlagFacts> = z.union([
+	z.strictObject({
+		rule: z.literal("big-charge"),
+		chargeCents: cents,
+		usualCents: cents,
+		timesTenths: days,
+		priorCount: days,
+	}),
+	z.strictObject({
+		rule: z.literal("double-charge"),
+		chargeCents: cents,
+		firstDate: day,
+		secondDate: day,
+	}),
+	z.strictObject({
+		rule: z.literal("new-subscription"),
+		chargeCents: cents,
+		every: z.enum(["week", "month", "year"]),
+		times: days,
+		firstDate: day,
+		lastDate: day,
+	}),
+	z.strictObject({
+		rule: z.literal("missing-bill"),
+		recurringId: z.string().min(1).max(64),
+		amountCents: cents,
+		dueDate: day,
+		daysLate: days,
+	}),
+	z.strictObject({
+		rule: z.literal("envelope-pace"),
+		basis: z.enum(["pace", "planned"]),
+		spentCents: cents,
+		budgetCents: cents,
+		leftCents: signedCents,
+		expectedCents: cents,
+		elapsedDays: days,
+		totalDays: days,
+	}),
+]);
+
+const id64 = z.string().min(1).max(64);
+
+/** A flag's id: `flag-<rule>-<11 characters>` (see `flagId`). */
+const flagIdSchema = z.string().regex(/^flag-[a-z-]{3,24}-[0-9a-z]{11}$/);
+
+const subject: z.ZodType<FlagSubject> = z.strictObject({
+	entryIds: z.array(id64).max(10),
+	recurringId: opt(id64),
+	envelopeId: opt(id64),
+});
+
+const text = z.string().min(1).max(600);
+
+export const flagSchema: z.ZodType<Flag> = z.strictObject({
+	id: flagIdSchema,
+	rule: z.enum(FLAG_RULES),
+	severity: z.enum(FLAG_SEVERITIES),
+	title: text,
+	chip: text,
+	reason: text,
+	amountCents: signedCents,
+	date: day,
+	subject,
+	facts,
+	name: opt(z.string().min(1).max(200)),
+	hidden: z.boolean(),
+});
+
+export const flagsViewSchema: z.ZodType<FlagsView> = z.strictObject({
+	today: day,
+	flags: z.array(flagSchema).max(100),
+	moreCount: days,
+	dismissedCount: days,
+	checkedText: text,
+	emptyText: text,
+});
+
+/** The same shape as `requestIdSchema` in wire.ts (not imported: wire.ts re-exports this file, and a cycle would leave it unset). */
+const requestId = z
+	.string()
+	.regex(/^[A-Za-z0-9_-]{8,58}$/, { error: "Use 8 to 58 letters, digits, - or _." });
+
+export interface FlagDismissBody {
+	readonly flagId: string;
+	readonly requestId: string;
+	/** Hide it until this day (the app sends none: a dismissal is for good). */
+	readonly snoozeUntil?: IsoDate;
+}
+
+export const flagDismissBodySchema: z.ZodType<FlagDismissBody> = z.strictObject({
+	flagId: flagIdSchema,
+	requestId,
+	snoozeUntil: opt(day),
+});
+
+export interface FlagUndoBody {
+	readonly flagId: string;
+	readonly requestId: string;
+}
+
+export const flagUndoBodySchema: z.ZodType<FlagUndoBody> = z.strictObject({
+	flagId: flagIdSchema,
+	requestId,
+});
+
+/**
+ * The answer to a dismiss or an undo: `done` (it is hidden / shown again now, `repeat` when the same press was already
+ * answered), or `unknown`: no such flag is raised right now (a stale page, or an id that was never one), and nothing was written.
+ */
+export type FlagWriteAnswer =
+	| { readonly kind: "done"; readonly flagId: string; readonly repeat: boolean }
+	| { readonly kind: "unknown"; readonly message: string };
+
+/** The words for a flag id that nothing raises right now (a stale page, or an id that was never one). */
+export const FLAG_UNKNOWN_WORDS = "That flag isn't raised any more. Nothing was changed.";
+
+export const flagWriteAnswerSchema: z.ZodType<FlagWriteAnswer> = z.union([
+	z.strictObject({ kind: z.literal("done"), flagId: flagIdSchema, repeat: z.boolean() }),
+	z.strictObject({ kind: z.literal("unknown"), message: text }),
+]);

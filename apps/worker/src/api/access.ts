@@ -111,6 +111,10 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// Bob, the in-app helper: a question in, an answer out, and the suggested questions for the asker's role. Member and Admin; see routes/bob.ts.
 	{ method: "POST", path: "/api/bob", access: "any" },
 	{ method: "GET", path: "/api/bob/chips", access: "any" },
+	// Warning flags (MR-240 to MR-245): what is raised, and the household's dismiss and undo of one. Member and Admin; see routes/flags.ts.
+	{ method: "GET", path: "/api/flags", access: "any" },
+	{ method: "POST", path: "/api/flags/dismiss", access: "any" },
+	{ method: "POST", path: "/api/flags/undo", access: "any" },
 	// The Lynx Ledger: its snapshot and its writes (add, edit, Private, remove, Undo). Member and Admin; see routes/ledger.ts.
 	{ method: "GET", path: "/api/snapshot/ledger", access: "any" },
 	{ method: "POST", path: "/api/ledger/transactions", access: "any" },

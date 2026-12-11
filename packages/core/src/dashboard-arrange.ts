@@ -6,7 +6,7 @@
  * stores them on the person; the page only reads and writes them.
  *
  * The fixed layout (`dashboardLayout`) stays the truth about what exists and for whom. A saved layout only decides, for the
- * movable cards, their order, width, whether they are hidden and what they show. The reserved spots (the hidden flags, Ask
+ * movable cards, their order, width, whether they are hidden and what they show. The reserved spot (Ask
  * Bob) and the "needs a note" entry (which draws nothing of its own) keep their own places; an id the app no longer knows
  * is dropped, and a card that isn't in the saved list (a new one) goes after the card it follows in the fixed layout.
  * Before anyone customizes, the old single card order (migration 0007) still seeds the order of both layouts.

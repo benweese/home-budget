@@ -1,0 +1,98 @@
+/**
+ * Warning flags, put together: `computeFlags` runs the five rules over one input and sorts what they raise; `flagsFor` turns that
+ * into what one person is sent (the dismissed ones taken out, the names of what is private to someone else withheld, the
+ * highest ones kept). The Worker and the demo both call these two and nothing else: there is no flag logic outside this folder.
+ */
+
+import { dateInZone, type IsoDate } from "../dates.ts";
+import { formatMoment } from "../format.ts";
+import { updatedAtOf } from "../freshness.ts";
+import { bigChargeFlags } from "./big-charge.ts";
+import { doubleChargeFlags } from "./double-charge.ts";
+import { envelopePaceFlags } from "./envelope-pace.ts";
+import { missingBillFlags } from "./missing-bill.ts";
+import { newSubscriptionFlags } from "./new-subscription.ts";
+import { compareFlags } from "./shared.ts";
+import { FLAG_LIMITS, type Flag, type FlagOptions, type FlagsInput, type RawFlag } from "./types.ts";
+
+/**
+ * Every flag the five rules raise for this input, highest severity first, then newest day, then id. Not capped and not
+ * filtered: a dismissal is the caller's (the Worker keeps them), and `flagsFor` caps what is shown. Pure: the same input gives the
+ * same flags with the same ids, in the same order.
+ */
+export function computeFlags(input: FlagsInput, options: FlagOptions = {}): RawFlag[] {
+	const limits = options.limits ?? FLAG_LIMITS;
+	return [
+		...bigChargeFlags(input, limits),
+		...doubleChargeFlags(input, limits),
+		...newSubscriptionFlags(input, limits),
+		...missingBillFlags(input, limits),
+		...envelopePaceFlags(input, limits),
+	].sort(compareFlags);
+}
+
+/** A flag as one person may see it: the name and the private envelope's id are withheld when it is private to someone else. */
+export function flagForViewer(raw: RawFlag, viewerId: string): Flag {
+	const hidden = raw.privateOwners.some((owner) => owner !== viewerId);
+	const base = {
+		id: raw.id,
+		rule: raw.rule,
+		severity: raw.severity,
+		title: raw.title,
+		chip: raw.chip,
+		amountCents: raw.amountCents,
+		date: raw.date,
+		facts: raw.facts,
+	};
+	if (hidden) return { ...base, reason: raw.masked.reason, subject: raw.masked.subject, hidden: true };
+	return {
+		...base,
+		reason: raw.reason,
+		subject: raw.subject,
+		...(raw.name === undefined ? {} : { name: raw.name }),
+		hidden: false,
+	};
+}
+
+/** What `flagsFor` takes besides the flags. */
+export interface FlagsForOptions {
+	readonly viewerId: string;
+	/** Ids that are dismissed (and not snoozed away or undone): the Worker reads them. */
+	readonly dismissed: ReadonlySet<string>;
+	readonly now: Date;
+	readonly timeZone: string;
+	readonly maxFlags?: number;
+}
+
+/** What the Flags widget, the Ledger and the inbox read. Plain JSON: the API returns exactly this. */
+export interface FlagsView {
+	/** The household's day the flags were worked out for. */
+	readonly today: IsoDate;
+	/** Shown flags: not dismissed, highest first, at most `maxFlags`. */
+	readonly flags: readonly Flag[];
+	/** Raised and not dismissed, but past the cap. */
+	readonly moreCount: number;
+	/** Raised but dismissed. */
+	readonly dismissedCount: number;
+	/** "Checked today, 3:00 PM." */
+	readonly checkedText: string;
+	/** The words for no flags: "Nothing looks off." */
+	readonly emptyText: string;
+}
+
+export const FLAGS_EMPTY_TEXT = "Nothing looks off.";
+
+/** The flags one person is sent. */
+export function flagsFor(raw: readonly RawFlag[], options: FlagsForOptions): FlagsView {
+	const max = options.maxFlags ?? FLAG_LIMITS.maxFlags;
+	const today = dateInZone(options.now, options.timeZone);
+	const open = raw.filter((flag) => !options.dismissed.has(flag.id));
+	return {
+		today,
+		flags: open.slice(0, max).map((flag) => flagForViewer(flag, options.viewerId)),
+		moreCount: Math.max(0, open.length - max),
+		dismissedCount: raw.length - open.length,
+		checkedText: `Checked ${formatMoment(updatedAtOf(options.now.getTime(), today, options.timeZone))}.`,
+		emptyText: FLAGS_EMPTY_TEXT,
+	};
+}

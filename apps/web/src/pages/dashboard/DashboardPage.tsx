@@ -109,7 +109,7 @@ export function DashboardReady({
  * through the `source` it is given.
  */
 export function DashboardPage({ source }: { source: DataSource }) {
-	const [ctrl] = useState(() => createDashboardController(source));
+	const [ctrl] = useState(() => createDashboardController(source, undefined, source));
 	useEffect(() => {
 		void ctrl.start();
 	}, [ctrl]);

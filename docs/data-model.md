@@ -98,13 +98,14 @@ page shows only connected or not connected, and a disconnect sets the column bac
 
 ### The bank and what reconcile did
 
-| Table            | What it holds                                                                                                                                                                   |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `reconcile_runs` | One row per run: when, live or dry run, how it ended, its counts and the balance check.                                                                                         |
-| `pull_log`       | One row per account per bank pull. Never changed after it is written.                                                                                                           |
-| `job_health`     | A single row the "is the bank data fresh?" line reads.                                                                                                                          |
-| `audit_log`      | Who changed what and when, with the row before and after, for every write. Never changed after it is written.                                                                   |
-| `bob_asks`       | What Bob's model spent: two rows per typed question (a reserve, then the real cost: the day, who, channel, neurons, calls), never the words. Never changed after it is written. |
+| Table             | What it holds                                                                                                                                                                                                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reconcile_runs`  | One row per run: when, live or dry run, how it ended, its counts and the balance check.                                                                                                                                                                                             |
+| `pull_log`        | One row per account per bank pull. Never changed after it is written.                                                                                                                                                                                                               |
+| `job_health`      | A single row the "is the bank data fresh?" line reads.                                                                                                                                                                                                                              |
+| `audit_log`       | Who changed what and when, with the row before and after, for every write. Never changed after it is written.                                                                                                                                                                       |
+| `bob_asks`        | What Bob's model spent: two rows per typed question (a reserve, then the real cost: the day, who, channel, neurons, calls), never the words. Never changed after it is written.                                                                                                     |
+| `flag_dismissals` | Which warning flags the household dismissed or took back (MR-245): one row per press (flag id, dismissed or undone, who, when, an optional last day). The newest row for a flag says which; the household's, so either person hides it for both. Never changed after it is written. |
 
 ### What is computed, never stored
 
@@ -120,7 +121,7 @@ page shows only connected or not connected, and a disconnect sets the column bac
 
 Rows are archived (they get an `archived_at` time), never removed.
 
-- Database triggers refuse a `DELETE` on every history table (one exception: the Lynx Ledger's Remove really deletes a Planned or Charged entry the bank has not confirmed), and `audit_log`, `pull_log` and `bob_asks` refuse `UPDATE` too.
+- Database triggers refuse a `DELETE` on every history table (one exception: the Lynx Ledger's Remove really deletes a Planned or Charged entry the bank has not confirmed), and `audit_log`, `pull_log`, `bob_asks` and `flag_dismissals` refuse `UPDATE` too.
 - A second set of triggers refuses an `INSERT` that would replace a row, because SQLite's replace deletes the old row
   without a trace. A row's id (and a setting's key and day) never changes.
 - Only `settings` and `job_health` may be replaced on purpose. `entry_parts`, `roll_state` and `ledger_work` are working data and can
