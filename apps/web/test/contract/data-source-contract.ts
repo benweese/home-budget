@@ -188,8 +188,9 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				const first = await source.addEntry(request);
 				expect(first.kind).toBe("write");
 				if (first.kind !== "write") return;
+				// The household's sales tax is on by default (MR-182): $12.50 plus $0.91 is what is written.
 				expect(first.plan.entry).toMatchObject({
-					amountCents: -1_250,
+					amountCents: -1_341,
 					note,
 					createdBy: "morticia",
 					ownerId: "morticia",

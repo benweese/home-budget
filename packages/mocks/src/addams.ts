@@ -4,6 +4,7 @@
  */
 
 import {
+	DEFAULT_TAX_PLACE_ID,
 	HOUSEHOLD,
 	withTagAliases,
 	type AvatarKey,
@@ -49,6 +50,8 @@ export const settings: {
 	readonly cushionCents: number;
 	readonly escrowCents: number;
 	readonly familyLoanOwedCents: number;
+	/** The household's default tax place (the optional `sales_tax_place` row): the app's own default, so the demo shows tax. */
+	readonly salesTaxPlace: string;
 	/** Who the family loan is owed to: the optional `family_lender_name` Settings row (a made-up relative). */
 	readonly familyLenderName: string;
 	/** Words that make a note or transfer memo mortgage money (typos included). */
@@ -64,6 +67,7 @@ export const settings: {
 	cushionCents: 50_000,
 	escrowCents: 150_000,
 	familyLoanOwedCents: 1_300_000,
+	salesTaxPlace: DEFAULT_TAX_PLACE_ID,
 	familyLenderName: "Uncle Fester",
 	mortgageWords: ["mortgage", "mortage"],
 	paycheckWords: ["payroll", "direct dep", "nightshade holdings"],

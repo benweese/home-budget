@@ -13,3 +13,4 @@ export * from "./act-types.ts";
 export * from "./act.ts";
 export * from "./act-undo.ts";
 export * from "./act-model.ts";
+export * from "./spend-question.ts";

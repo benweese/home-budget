@@ -58,6 +58,44 @@ describe("a question typed in your own words", () => {
 	});
 });
 
+describe("a plain Can I spend question typed in the demo (no model, with the household's sales tax)", () => {
+	it("is answered from the spend check with the tax added, for either person", async () => {
+		for (const as of ["member", "admin"] as const) {
+			const answer = await createMockDataSource({ as }).askBob("Can I spend $12.50?");
+			expect(answer.kind).toBe("answer");
+			expect(answer.text).toContain("$12.50 purchase plus $0.91 sales tax (7.25%), $13.41 in all");
+		}
+	});
+
+	it("works the tax at the place the question names, and names it when it is not the household's default", async () => {
+		const omaha = await createMockDataSource({ as: "member" }).askBob("Can I spend $12.50 in Omaha?");
+		expect(omaha.text).toContain("$12.50 purchase plus $0.88 sales tax (7%) in Omaha, NE, $13.38 in all");
+		// A household whose default place is Omaha does not need it said.
+		const home = await createMockDataSource({ as: "member", place: "omaha-ne" }).askBob(
+			"Can I spend $12.50 in Omaha?",
+		);
+		expect(home.text).toContain("$12.50 purchase plus $0.88 sales tax (7%), $13.38 in all");
+	});
+
+	it("takes 'no tax' as the person typing it says it, and a household with no tax adds none", async () => {
+		const exempt = await createMockDataSource({ as: "member" }).askBob(
+			"Can I spend $12.50 on groceries, no tax?",
+		);
+		expect(exempt.text).toContain("$12.50 purchase with no sales tax");
+		const none = await createMockDataSource({ as: "member", tax: "off" }).askBob("Can I spend $12.50?");
+		expect(none.text).not.toMatch(/sales tax/);
+		expect(none.text).toContain("$12.50 purchase");
+	});
+
+	it("leaves a question that is not plainly a spend check to the refusal", async () => {
+		const answer = await createMockDataSource({ as: "member" }).askBob(
+			"Can I spend my savings on a vacation?",
+		);
+		expect(answer).toEqual({ kind: "refused", text: DEMO_FREE_TEXT_WORDS });
+		expect(DEMO_FREE_TEXT_WORDS).toMatch(/Can I spend/);
+	});
+});
+
 describe("a mock that can't be reached", () => {
 	it("rejects both reads, as every other read of the error scenario does", async () => {
 		const source = createMockDataSource({ as: "admin", scenario: "error" });

@@ -76,6 +76,10 @@ export type BobToolCall =
 			readonly amountCents: number;
 			readonly envelope?: string;
 			readonly date?: string;
+			/** "none": no sales tax on this one (groceries, for example). Left out, the household's sales tax is added (MR-182). */
+			readonly tax?: "none";
+			/** A tax place id (`TAX_PLACES`): the question says where the purchase is made. Left out, the household's default place. */
+			readonly place?: string;
 	  }
 	| { readonly tool: "balances" }
 	| { readonly tool: "envelopes" }

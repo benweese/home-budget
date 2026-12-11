@@ -360,6 +360,67 @@ const interactions = [
 	},
 ];
 
+// The interactions above assert amounts as typed, so they run on a household with no sales tax (?tax=off).
+const untaxed = (path) => `${path}${path.includes("?") ? "&" : "?"}tax=off`;
+for (const interaction of interactions) {
+	if (interaction.name.startsWith("spend: ") && interaction.path.startsWith(SPEND)) {
+		interaction.path = untaxed(interaction.path);
+	}
+}
+/** Ticks the "No sales tax" box before the check. */
+const noSalesTax = (page) => page.getByRole("checkbox", { name: /^No sales tax on this/ }).check();
+interactions.push(
+	{
+		name: "spend tax: Yes, with the price, the sales tax and the total",
+		path: SPEND,
+		forced: true,
+		run: onSpend(check("40", "shoes"), seeHeading("Yes"), (p) =>
+			p.getByText(/^Sales tax \(Lincoln, NE 7\.25%\)/).waitFor(),
+		),
+	},
+	{
+		name: "spend tax: bought in Sioux Falls (the state taxes groceries), place named next to Sales tax",
+		path: SPEND,
+		forced: true,
+		run: onSpend(
+			(p) => p.getByLabel("Where are you buying this?").selectOption("sioux-falls-sd"),
+			(p) => p.getByText(/^South Dakota taxes groceries/).waitFor(),
+			check("40", "shoes"),
+			seeHeading("Yes"),
+			(p) => p.getByText(/^Sales tax \(Sioux Falls, SD 6\.2%\)/).waitFor(),
+		),
+	},
+	{
+		name: "spend tax: Yes, the box ticked (no sales tax)",
+		path: SPEND,
+		forced: true,
+		run: onSpend(noSalesTax, check("40", "groceries"), seeHeading("Yes"), (p) =>
+			p.getByText("None", { exact: true }).waitFor(),
+		),
+	},
+	{
+		name: "spend tax: over the envelope with the tax in",
+		path: `${SPEND}?mock=over`,
+		forced: true,
+		run: onSpend(check("30", "snacks", { envelope: "Groceries" }), seeHeading("Over the envelope")),
+	},
+	{
+		name: "spend tax: entry added with the tax in the total",
+		path: SPEND,
+		forced: true,
+		run: onSpend(check("40", "shoes"), press("Add it"), (p) =>
+			p.getByText("Added $42.90 ($40.00 plus $2.90 sales tax)", { exact: false }).waitFor(),
+		),
+	},
+	{
+		name: "spend tax: entry added with no sales tax",
+		path: SPEND,
+		run: onSpend(noSalesTax, check("40", "groceries"), press("Add it"), (p) =>
+			p.getByText(/^Added \$40\.00/).waitFor(),
+		),
+	},
+);
+
 // The admin's dashboard (/dashboard) in every state it can show, and the pages around it (Switch page, /reconcile).
 const DASH = "dashboard?as=admin";
 const onDash =

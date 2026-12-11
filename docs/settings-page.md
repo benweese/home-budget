@@ -25,7 +25,7 @@ history and is never touched.
 
 1. **Sections that open.** The page is a short **list of sections**, each a native button with its name and a one-line sum-up
    ("Cushion: $500.00, Escrow: $1,500.00 and 4 more"; Bank leads with "Bank connection: Connected"). In this order: **Money**
-   (cushion, escrow, owed to family, the Add it limit), **Bank** (the SimpleFIN connection, a line that points to
+   (cushion, escrow, owed to family, the Add it limit, the sales tax place), **Bank** (the SimpleFIN connection, a line that points to
    the reconcile mode, the bank pull hours), **Jobs** (health-check hour, backup hour, roll cap), **People** (the admin's phone
    number, the admin's and the member's Discord user id, the virtual card owner), **Words the app looks for** (the mortgage, paycheck and tag words, then the bank's own wording
    under a warning that changing it changes how every bank line is read), **Household** (the time zone, and any setting that has no

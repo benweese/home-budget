@@ -11,8 +11,11 @@ done (`apps/worker/src/bob/`, the route, the daily cap). The screen and the Disc
 
 ## How an answer is made
 
-1. **Chips** (suggested questions) are answered from facts alone: no model, no cost. The public demo answers chips only.
-2. **Free text** goes through `answerQuestion`:
+1. **Chips** (suggested questions) are answered from facts alone: no model, no cost. The public demo answers chips only, and a
+   plain "Can I spend $12.50?" (below).
+2. **A plain "Can I spend $12.50?"** is answered from the app's own spend check, with the household's sales tax (the default place's, or the one the question names), in fixed words: no
+   model, no cost ([below](#a-plain-can-i-spend-question-with-no-model)).
+3. **Free text** goes through `answerQuestion`:
    1. `refusalFor` turns away tax, investing, retirement and anything that tries to change Bob's rules, with fixed words and
       no model call.
    2. The model picks **one tool** and replies with one JSON object (`parseToolCall` reads it strictly).
@@ -102,6 +105,37 @@ that isn't in the facts. Four things limit what a name or note can do:
 - A tool never sees the question: the same snapshot and call always give the same facts.
 - `can_i_spend` calls `partnerCheck` and says "The check says yes / ask Gomez / no". It echoes the amount, never text the
   asker typed, and says nothing was added or moved.
+
+## A plain "Can I spend" question, with no model
+
+`parseSpendQuestion` (`packages/core/src/bob/spend-question.ts`) reads the ordinary ways a person asks the spend check ("can I spend
+$12.50", "can we afford 40 at the hardware store tomorrow", "is $25 on groceries ok", "is it ok to buy this for $1,200.50", "can I
+grab it for 12 bucks") and returns the `can_i_spend` call it means. `answerSpendQuestion` then runs that tool on the asker's own
+Partner snapshot, and the answer is `factsAnswer`'s own words (`source: "facts"`, no model call). It is **strict on purpose**: the
+whole question has to fit, with exactly one amount ($, "dollars", "bucks", or one bare number after a spending lead), at most one
+day, at most one envelope named as whole words, and nothing that makes it another question (a condition, a time span, a bill, a
+second thing to look up, "how much can I spend"). Anything else, such as "can I spend 2 hours there", goes on to the model as before.
+
+- **The place**: "in Omaha", "at Sioux Falls", "in council bluffs, iowa" (a place of core's table, said after in, at, near, around, from or within)
+  names where it is bought; left out it is the household's default place, and the answer names the place only when it is not the default.
+  Two places, or a place's name said any other way ("can I spend $40 omaha"), is not read here and goes to the model, which may pick a
+  place only when the question says it (`place-not-in-question`).
+- **The sales tax** comes from the place's rate like the page: the amount is the price and the check is on the total. Saying "no
+  tax", "tax free", "without sales tax" or "tax included" / "out the door" means none is added; "plus tax" is what it already does.
+  "With tax" alone is ambiguous, so it isn't read. A question that talks about tax in any other way is still turned away by
+  `refusalFor`, which now reads a spend question's tax words as part of the check (`bobRefusalFor`).
+- **No cost, works while Bob rests.** It is answered before the model is looked for, so it works with no `AI` bound, with the day's
+  neurons used up, and for a person at their typed-question limit. It books no neurons and takes none of the asker's 30 typed-question
+  places.
+- **An abuse limit, not a cost limit.** Each such question writes one line to `bob_asks` (`ask`, 0 neurons, 0 calls) under the key
+  `direct:<asker>` (the prefix keeps these out of the typed-question count and the neuron sums; no migration), and one asker may make
+  300 a household day (`DIRECT_ASKS_PER_DAY`). Past it Bob says he is resting until midnight; the suggested questions and typed
+  questions still work.
+- **Private envelopes** work as everywhere: the envelope's name is matched only among the names the asker may see, and an answer shows
+  the amount, never another person's private envelope's name.
+- **The demo** answers it with the same core function on the mock household, so it shows the real words.
+- **A chip "Can I spend…?"** is not offered: chips are fixed questions with no blanks, answered the same for everyone, and a chip
+  that needs an amount doesn't fit that. The field's hint shows the example instead.
 
 ## Chips
 
@@ -198,6 +232,8 @@ The order, cheapest first:
    retirement, orders to change Bob's rules). No model, no cost.
 2. **A suggested question** (a chip: the question equals a chip's words, ignoring case and spacing) is answered from facts with
    `answerChip`: no model, **no cap use and no row**. It works with no `AI` bound and with the cap spent.
+   **A plain "Can I spend $12.50?"** is answered the same way from the spend check (`answerSpendQuestion`), with one free
+   `direct:` line for the abuse limit ([above](#a-plain-can-i-spend-question-with-no-model)).
 3. **No model bound** (`env.AI` missing): free text is `unavailable`, in words that point at the suggestions.
 4. **Reserve a place** (below): the cap and the per-asker limit are checked and the question's worst case is booked in ONE
    statement, before the model is called. No place is a `resting` answer, with no model call.
@@ -310,7 +346,8 @@ Cached input is cheaper than the full price; counting it at the full price only 
 person's id or `guest`, at most 64 characters, text with no foreign key), the channel (`app` or `discord`), a `kind`, the neurons and
 the number of model calls. **Never the question and never the answer.** The table is append-only (triggers refuse UPDATE, DELETE and a
 REPLACE over an existing id; nothing in the Worker upserts), and a negative neuron count is allowed only on an `adjust`. Chips,
-refusals, resting answers and no-model answers write nothing. Nothing about a question or an answer is logged: no `console` call
+refusals, resting answers and no-model answers write nothing, except that a plain spend question leaves one `ask` line of 0 neurons
+under `direct:<asker>` for its abuse limit. Nothing about a question or an answer is logged: no `console` call
 exists in Bob's code (a source test checks).
 
 ### Turning Bob off
