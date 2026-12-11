@@ -22,7 +22,16 @@ describe("resultView", () => {
 			kind: "open",
 		});
 		expect(view).toMatchObject({ tone: "good", icon: "check", heading: "Yes", confirmFirst: false });
-		expect(view.plan?.entry.amountCents).toBe(-4_000);
+		// The household's sales tax is on unless the box says otherwise (MR-182): the plan is for the total.
+		expect(view.plan?.entry.amountCents).toBe(-4_290);
+		expect(view.price).toEqual({
+			kind: "taxed",
+			priceCents: 4_000,
+			taxCents: 290,
+			totalCents: 4_290,
+			rateBp: 725,
+			placeId: "lincoln-ne",
+		});
 		expect(view.textAdmin).toBeUndefined();
 	});
 

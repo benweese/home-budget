@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { bankLineWords, demoToday, ownerSettings, settings as mockSettings } from "@home-budget/mocks";
-import { MAX_SETTING_TEXT, parseIsoDate } from "@home-budget/core";
+import { DEFAULT_TAX_PLACE_ID, MAX_SETTING_TEXT, parseIsoDate } from "@home-budget/core";
 import * as t from "../../src/db/schema.ts";
 import { seedAddams } from "../../src/db/seed.ts";
 import {
@@ -140,6 +140,7 @@ describe("householdSettings, read from the seeded database", () => {
 			reconcileMode: "dry-run",
 			rollCapDays: 3,
 			sanityCapCents: 10_000_000,
+			salesTaxPlace: DEFAULT_TAX_PLACE_ID,
 			adminSmsLink: `sms:${mockSettings.adminPhone}?&body=`,
 			tagAliases: mockSettings.tagAliases,
 			settingsProblems: [],
@@ -166,6 +167,36 @@ describe("householdSettings, read from the seeded database", () => {
 		expect(off).not.toHaveProperty("setAsideCents");
 		expect(off.tagAliases).toEqual({});
 		expect(off.settingsProblems).toEqual([]);
+	});
+
+	test("the sales tax place (MR-182): no row, a blank row, a place and an explicit none are different things", async () => {
+		const all = await db.select().from(t.settings);
+		const place = (value: string, on = "2026-12-03") =>
+			householdSettings([...all, row("sales_tax_place", on, value)], demoToday);
+		// No row, or a turned-off (blank) one: the app's default place, and nothing to report.
+		expect(householdSettings(all, demoToday).salesTaxPlace).toBe("lincoln-ne");
+		expect(place("").salesTaxPlace).toBe("lincoln-ne");
+		expect(place("").settingsProblems).toEqual([]);
+		for (const id of ["lincoln-ne", "omaha-ne", "sioux-falls-sd", "council-bluffs-ia"]) {
+			expect(place(id).salesTaxPlace).toBe(id);
+			expect(place(id).settingsProblems).toEqual([]);
+		}
+		expect(place("none").salesTaxPlace).toBe("none");
+		expect(place("none").settingsProblems).toEqual([]);
+		// It is effective-dated like every Setting: a row that starts later changes nothing yet.
+		expect(place("omaha-ne", "2027-01-01").salesTaxPlace).toBe("lincoln-ne");
+	});
+
+	test("a sales tax place that is none of the places uses the default and says so in plain words, never the value", async () => {
+		const all = await db.select().from(t.settings);
+		for (const value of ["seven", "725", "Omaha, NE", "atlantis", "NONE"]) {
+			const read = householdSettings([...all, row("sales_tax_place", "2026-12-03", value)], demoToday);
+			expect(read.salesTaxPlace).toBe("lincoln-ne");
+			expect(read.settingsProblems).toEqual([
+				"The sales tax place in Settings isn't one of the places, so the checks use Lincoln, NE.",
+			]);
+			expect(JSON.stringify(read.settingsProblems)).not.toContain(value);
+		}
 	});
 
 	test("the lender's name is trimmed, and one over the editor's cap is left out and said so (it can't break the snapshot)", async () => {

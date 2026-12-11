@@ -157,9 +157,10 @@ describe("the API source, beyond the contract", () => {
 			requestId: "shared-store-0001",
 		});
 		expect(added.kind).toBe("write");
+		// $43.21 plus the default 7.25% sales tax ($3.13) is what Add it writes (MR-182).
 		const seen = await admin.dashboardSnapshot();
 		const entry = seen.ledger.entries.find((e) => e.note === "shared store check");
-		expect(entry).toMatchObject({ amountCents: -4_321, status: "charged" });
+		expect(entry).toMatchObject({ amountCents: -4_634, status: "charged" });
 		expect(dashboardSnapshotSchema.safeParse(JSON.parse(JSON.stringify(seen))).success).toBe(true);
 	});
 

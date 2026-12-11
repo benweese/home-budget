@@ -75,7 +75,7 @@ test("many, as the admin: sees the private envelope's name, and may undo the Mem
 });
 
 test("one: after Add it the list has the entry with an Undo button of at least 44px", async () => {
-	const { root } = await open();
+	const { root } = await open({ tax: "off" });
 	await addSocks();
 	await expect.element(page.getByText(/^Nothing added lately/)).not.toBeInTheDocument();
 	const items = rows(root);
@@ -164,7 +164,7 @@ test("while an Undo is on its way its button says so and presses do nothing", as
 // The Undo flows
 
 test("Add it offers Undo in its message; pressing it takes the entry back, says so, and focus is in the status box", async () => {
-	const { root } = await open();
+	const { root } = await open({ tax: "off" });
 	await addSocks();
 	await expect.element(page.getByText(/^Added \$15\.00 for "socks"/)).toBeVisible();
 	await page.getByRole("button", { name: "Undo adding socks, $15.00" }).click();
@@ -271,7 +271,7 @@ test("the dot between the day and the envelope is hidden from screen readers", a
 });
 
 test("the Undo in the Added message goes away once the list says the entry can't be undone any more", async () => {
-	const mock = createMockDataSource({ scenario: "recent" });
+	const mock = createMockDataSource({ scenario: "recent", tax: "off" });
 	let changed = false;
 	const source = {
 		...mock,

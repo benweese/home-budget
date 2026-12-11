@@ -6,6 +6,7 @@
 
 import { isIsoDate } from "../dates.ts";
 import { parseAmountText } from "../format.ts";
+import { taxPlaceById } from "../sales-tax-places.ts";
 import { bobRoleMayUse, type BobToolSpec } from "./specs.ts";
 import {
 	BOB_TOOL_NAMES,
@@ -163,7 +164,7 @@ function amountCents(value: unknown): number | undefined {
 }
 
 function spendCall(args: Record<string, unknown>): BobToolCall | undefined {
-	if (!hasOnly(args, ["amount", "envelope", "date"])) return undefined;
+	if (!hasOnly(args, ["amount", "envelope", "date", "tax", "place"])) return undefined;
 	const cents = amountCents(args["amount"]);
 	if (cents === undefined) return undefined;
 	const envelope = args["envelope"];
@@ -178,11 +179,18 @@ function spendCall(args: Record<string, unknown>): BobToolCall | undefined {
 			return undefined;
 		}
 	}
+	const tax = args["tax"];
+	if (tax !== undefined && tax !== "none") return undefined;
+	const place = args["place"];
+	if (place !== undefined && (typeof place !== "string" || taxPlaceById(place) === undefined))
+		return undefined;
 	return {
 		tool: "can_i_spend",
 		amountCents: cents,
 		...(typeof envelope === "string" ? { envelope: envelope.trim() } : {}),
 		...(typeof date === "string" ? { date } : {}),
+		...(tax === "none" ? { tax } : {}),
+		...(typeof place === "string" ? { place } : {}),
 	};
 }
 

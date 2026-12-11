@@ -4,6 +4,7 @@
  * caller says mock mode is on, so a production build ignores them.
  */
 
+import { TAX_PLACES } from "@home-budget/core";
 import type {
 	AliasesScenario,
 	CardsScenario,
@@ -68,6 +69,10 @@ export interface MockOptions {
 	readonly envelopes?: EnvelopesScenario;
 	/** Which plans the Savings plans page starts with (`?plans=list|empty|lean`); none = the usual household. */
 	readonly plans?: PlansScenario;
+	/** `?tax=off`: a household whose sales tax rate is 0, so the checks add no tax and the page has no "No sales tax" box (MR-182). */
+	readonly tax?: "off";
+	/** `?place=omaha-ne`: the household's default tax place (an id from core's table of tax places); none = the app's default. */
+	readonly place?: string;
 	/** Which table the Money movements page starts with (`?movements=list|empty|problems`); none = the usual list. */
 	readonly movements?: MovementsScenario;
 }
@@ -131,6 +136,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const envelopes = MOCK_ENVELOPES_STARTS.find((s) => s === params.get("envelopes"));
 	const plans = MOCK_PLANS_STARTS.find((s) => s === params.get("plans"));
 	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
+	const place = TAX_PLACES.find((p) => p.id === params.get("place"))?.id;
 	const raw = params.get("now");
 	const now = raw === null || raw === "" ? undefined : new Date(raw);
 	return {
@@ -147,5 +153,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(envelopes === undefined ? {} : { envelopes }),
 		...(plans === undefined ? {} : { plans }),
 		...(movements === undefined ? {} : { movements }),
+		...(params.get("tax") === "off" ? { tax: "off" as const } : {}),
+		...(place === undefined ? {} : { place }),
 	};
 }
