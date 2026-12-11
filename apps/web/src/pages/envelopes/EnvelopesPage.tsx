@@ -27,6 +27,7 @@ import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { MoneyParts } from "../../components/Money.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
+import { AskBobDock } from "../bob/AskBobDock.tsx";
 import type { DataSource, Role } from "../../data/data-source.ts";
 import { envelopeChargesPath } from "../../paths.ts";
 import {
@@ -1125,6 +1126,7 @@ export function EnvelopesPage({ role, source }: { role: Role; source: DataSource
 	return (
 		<div class="env">
 			<h1 class="page-title">{W.title}</h1>
+			<AskBobDock source={source} />
 			<EnvelopesBody ctrl={ctrl} weekly={weekly} />
 		</div>
 	);

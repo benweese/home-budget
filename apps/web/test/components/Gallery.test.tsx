@@ -143,7 +143,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-envelopes-page")).toBe(58);
 	expect(count("g-weekly-amount")).toBe(14);
 	expect(count("g-movements")).toBe(35);
-	expect(count("g-bob")).toBe(15);
+	expect(count("g-bob")).toBe(29);
 	expect(count("g-values")).toBe(56);
 	expect(count("g-dash")).toBe(17);
 	expect(count("g-ledger")).toBe(49);
@@ -582,6 +582,50 @@ test("showing the Money movements states moves no focus into them, though severa
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-movements']");
 	expect(section?.contains(document.activeElement)).toBe(false);
+});
+
+test("the docked Ask Bob box has a state for each situation, each named for the box, and none of them moves focus", async () => {
+	const root = mount(<Gallery part="bob" />);
+	await expect
+		.element(page.getByRole("heading", { level: 1, name: /^Component gallery: Ask Bob/ }))
+		.toBeVisible();
+	const states = [...root.querySelectorAll(".gallery-state")].filter((s) =>
+		(s.querySelector(".gallery-state-title")?.textContent ?? "").startsWith("Ask Bob box:"),
+	);
+	expect(states).toHaveLength(14);
+	const titles = states.map((s) => s.querySelector(".gallery-state-title")?.textContent ?? "");
+	for (const word of [
+		"idle",
+		"fold open",
+		"loading",
+		"couldn't load",
+		"typed",
+		"nothing typed",
+		"thinking",
+		"an answer",
+		"multi-line",
+		"resting",
+		"refused",
+		"unavailable",
+		"demo",
+		"network error",
+	]) {
+		expect(
+			titles.some((t) => t.toLowerCase().includes(word)),
+			word,
+		).toBe(true);
+	}
+	const stateOf = (word: string): Element | undefined =>
+		states.find((s) => (s.querySelector(".gallery-state-title")?.textContent ?? "").includes(word));
+	const text = (word: string): string => stateOf(word)?.textContent ?? "";
+	expect(stateOf("fold open")?.querySelector("details")?.open).toBe(true);
+	expect(text("fold open")).toContain("What bills are coming up?");
+	expect(stateOf("idle")?.querySelector("details")?.open).toBe(false);
+	expect(text("resting")).toContain("Bob is resting");
+	expect(text("resting")).toContain("Back at 9:00 AM.");
+	expect(text("network error")).toContain("Ask again");
+	expect(text("multi-line")).toContain("Private: $60.00 left, of $100.00.");
+	for (const state of states) expect(state.contains(document.activeElement)).toBe(false);
 });
 
 test("the Ask Bob states each have a caption and show Bob's words as plain text, and none of them moves focus", async () => {

@@ -106,12 +106,19 @@ describe("a suggested question (a chip)", () => {
 		expect(unbound.kind).toBe("answer");
 	});
 
-	test("an admin's chip typed by a Member is not a chip for them: the model is asked and the role holds", async () => {
-		const model = scripted(pick("balances"));
-		const answer = await q(morticia, "How much is in checking today?", 3, { model });
-		expect(answer.kind).toBe("refused");
-		expect(model.seen).toHaveLength(1);
-		expect(everythingSeen(model)).not.toContain("balances:");
+	test("every chip is a chip for a Member too: the former admin chips are answered from facts with no model", async () => {
+		const model = scripted(new Error("a chip must not call the model"));
+		for (const label of [
+			"How much is in checking today?",
+			"Why is the tightest day so low?",
+			"How are the funds doing?",
+			"What bills are coming up?",
+		]) {
+			const answer = await q(morticia, label, 3, { model });
+			expect(answer.kind, label).toBe("answer");
+		}
+		expect(model.seen).toHaveLength(0);
+		expect((await rows()).filter((r) => r.asked_on === dayOf(3))).toEqual([]);
 	});
 });
 
@@ -727,27 +734,30 @@ describe("a plain Can I spend question (answered with no model)", () => {
 });
 
 describe("who is asking", () => {
-	test("an id with no person row is a Member: an admin-only tool is refused even if the caller says admin", async () => {
+	test("an id with no person row is a Member, whatever role the caller says: every tool answers, as the Member's own view", async () => {
 		const claimsAdmin: BobAsker = { id: "discord-household", name: "Household", role: "admin" };
-		const model = scripted(pick("balances"));
+		const model = pickAndExplain("balances");
 		const answer = await q(claimsAdmin, "What is the checking balance right now?", 23, { model });
-		expect(answer.kind).toBe("refused");
-		// The model was told only a Member's tools.
-		expect(everythingSeen(model)).not.toContain("explain_low_point");
-		// And an admin's chip is no chip for them.
-		const chip = await q(claimsAdmin, "How much is in checking today?", 23, {
-			model: scripted(pick("balances")),
-		});
-		expect(chip.kind).toBe("refused");
+		expect(answer.kind).toBe("answer");
+		// The asker was read as the guest: booked under the guest key, never under the id or role they sent.
+		expect((await rows()).filter((r) => r.asked_on === dayOf(23)).map((r) => r.person_id)).toEqual([
+			GUEST_ID,
+			GUEST_ID,
+		]);
+		// And the chip (what the admin used to have alone) is a chip for them.
+		const chip = await q(claimsAdmin, "How much is in checking today?", 23);
+		expect(chip.kind).toBe("answer");
 	});
 
-	test("a Member cannot become an admin by claiming the role", async () => {
+	test("a Member who claims to be the admin is still a Member: she gets her own view, never the admin's private envelope by name", async () => {
 		const liar: BobAsker = { id: "morticia", name: "Morticia", role: "admin" };
-		const model = scripted(pick("funds"));
-		expect((await q(liar, "How are the funds doing today, Bob?", 23, { model })).kind).toBe("refused");
+		const model = pickAndExplain("envelopes");
+		const answer = await q(liar, "How are the envelopes doing today, Bob?", 23, { model });
+		expect(answer.kind).toBe("answer");
+		expect(/train/i.test(everythingSeen(model))).toBe(false);
 	});
 
-	test("a person who has been archived is no longer anyone: a Member with no row", async () => {
+	test("a person who has been archived is no longer anyone: the guest, who still has every tool but is booked as the guest", async () => {
 		await env.DB.prepare(
 			"INSERT INTO people (id, name, role, tag, created_at) VALUES ('fester', 'Fester', 'admin', 'fester', '2026-12-01T00:00:00Z')",
 		).run();
@@ -758,9 +768,11 @@ describe("who is asking", () => {
 		).toBe("answer");
 		await env.DB.prepare("UPDATE people SET archived_at = '2026-12-02T00:00:00Z' WHERE id = 'fester'").run();
 		expect(
-			(await q(fester, "What is the checking balance right now?", 28, { model: scripted(pick("balances")) }))
+			(await q(fester, "What is the checking balance right now?", 28, { model: pickAndExplain("balances") }))
 				.kind,
-		).toBe("refused");
+		).toBe("answer");
+		const booked = (await rows()).filter((r) => r.asked_on === dayOf(28));
+		expect(booked.map((r) => r.person_id).toSorted()).toEqual(["fester", "fester", GUEST_ID, GUEST_ID]);
 	});
 
 	test("an archived person's id can never unmask their private envelopes: they are a guest, and see only what everyone sees", async () => {
@@ -807,10 +819,14 @@ describe("who is asking", () => {
 		}
 	});
 
-	test("a real admin gets the admin tools", async () => {
-		const model = pickAndExplain("funds");
-		expect((await q(gomez, "How are the funds doing today, Bob?", 23, { model })).kind).toBe("answer");
-		expect(everythingSeen(model)).toContain("explain_low_point");
+	test("a real admin and a real Member are both told every tool", async () => {
+		for (const asker of [gomez, morticia]) {
+			const model = pickAndExplain("funds");
+			expect((await q(asker, "How are the funds doing today, Bob?", 23, { model })).kind, asker.id).toBe(
+				"answer",
+			);
+			expect(everythingSeen(model), asker.id).toContain("explain_low_point");
+		}
 	});
 
 	test("a private envelope reaches only its creator: not a Member, not the Discord id, not even in what the model is given", async () => {

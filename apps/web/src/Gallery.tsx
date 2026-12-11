@@ -38,6 +38,7 @@ import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
 import { weeklyAmountStates } from "./gallery-weekly-amount.tsx";
 import { AccountMenu } from "./components/AccountMenu.tsx";
+import { dockStates } from "./gallery-bob-dock.tsx";
 import { bobStates } from "./gallery-bob.tsx";
 import { spendTaxStates } from "./gallery-spend.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
@@ -1707,6 +1708,19 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						member's answer.
 					</p>
 					{bobStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+					<h3>The docked Ask Bob box at the top of other pages</h3>
+					<p>
+						The box under a page's heading (Can I spend this?, Dashboard, Lynx Ledger, Envelopes): idle with
+						its suggested questions in a shut fold, the fold open, the questions loading or failing, a
+						question typed, Ask pressed with nothing typed, Bob thinking, an answer, a multi-line answer,
+						resting, refused, the demo's answer to a typed question, unavailable and a network error with Ask
+						again. Both people see the same box.
+					</p>
+					{dockStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

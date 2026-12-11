@@ -96,12 +96,16 @@ test("the conversation sits in a polite log that is in the page before anything 
 	expect(root.querySelector("[role=status].bob-status")).not.toBeNull();
 });
 
-test("the member is offered the member's two questions", async () => {
+test("the member is offered every question, the same as the admin", async () => {
 	const { root } = await open({}, (s) => s, "member");
 	await expect.element(page.getByRole("button", { name: "When is the next payday?" })).toBeVisible();
 	expect([...root.querySelectorAll(".bob-chip-list button")].map((b) => b.textContent)).toEqual([
+		"How much is in checking today?",
+		"Why is the tightest day so low?",
 		"When is the next payday?",
 		"What is left in each envelope?",
+		"How are the funds doing?",
+		"What bills are coming up?",
 	]);
 });
 

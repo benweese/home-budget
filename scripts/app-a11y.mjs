@@ -1721,7 +1721,7 @@ interactions.push(
 		),
 	},
 	{
-		name: "bob: the Member's shorter list of questions, answered",
+		name: "bob: the Member is offered every question, answered",
 		path: "bob?as=member",
 		run: onBob(press("What is left in each envelope?"), (p) =>
 			p.getByText(/^Groceries: /).waitFor({ timeout: 5_000 }),
@@ -1734,6 +1734,63 @@ interactions.push(
 			await openPageMenu(p);
 			await p.getByRole("link", { name: "Ask Bob" }).first().waitFor();
 		}),
+	},
+);
+
+// The docked Ask Bob box (under the heading of Can I spend this?, the Dashboard, the Ledger and Envelopes): its suggested questions in the
+// fold, an answer in place, a typed question (the demo says it needs the real app), Ask with nothing typed, Close, and the Member's box.
+const dockField = (page) => page.getByRole("textbox", { name: "Ask Bob", exact: true });
+const openDockFold = (page) => page.getByText("Suggested questions", { exact: true }).click();
+const onDock =
+	(...steps) =>
+	async (page) => {
+		await dockField(page).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+interactions.push(
+	{
+		name: "dock: Can I spend this? with the box idle, the fold open",
+		path: "spend?as=admin",
+		forced: true,
+		run: onDock(openDockFold, (p) =>
+			p.getByRole("button", { name: "What bills are coming up?" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "dock: a suggested question is answered in place (Member)",
+		path: "spend?as=member",
+		forced: true,
+		run: onDock(openDockFold, press("When is the next payday?"), (p) =>
+			p.getByText(/^Next payday is/).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "dock: an answer of several lines on the Dashboard",
+		path: "dashboard?as=admin",
+		run: onDock(openDockFold, press("What is left in each envelope?"), (p) =>
+			p.getByText(/^Groceries: /).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "dock: a typed question gets the demo's plain answer, then Close",
+		path: "ledger?as=admin",
+		forced: true,
+		run: onDock(
+			async (p) => {
+				await dockField(p).fill("Can we afford a trip?");
+				await p.getByRole("button", { name: "Ask", exact: true }).click();
+			},
+			(p) => p.getByText(/^Typing your own question needs the real app/).waitFor({ timeout: 5_000 }),
+			press("Close Bob's answer"),
+		),
+	},
+	{
+		name: "dock: Ask with nothing typed says so on the field",
+		path: "envelopes?as=member",
+		run: onDock(
+			(p) => p.getByRole("button", { name: "Ask", exact: true }).click(),
+			(p) => p.getByText("Type a question first.").waitFor({ timeout: 5_000 }),
+		),
 	},
 );
 
