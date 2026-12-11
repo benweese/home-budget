@@ -1470,7 +1470,7 @@ interactions.push(
 	},
 );
 
-// Envelopes: the add form, a blank form saved, a saved envelope, and (each after the row's Edit button, in the form's "More for this envelope") Close asking first then closing, Reopen, a fund's money forms, the Member's view-only page and its charges link, and the menu.
+// Envelopes: the add form, a blank form saved, a saved envelope, and (each after the row's Edit button, in the form's "More for this envelope") Close asking first then closing, Reopen, a fund's money forms, the Member's page (add, change, save) and its charges link, and the menu.
 const ENVELOPES = "envelopes?as=admin";
 const onEnvelopes =
 	(...steps) =>
@@ -1598,16 +1598,61 @@ interactions.push(
 		),
 	},
 	{
-		name: "envelopes: the Member's view-only page (a private envelope hidden, no button)",
+		name: "envelopes: the Member's page (Add and Edit on the custom ones, the Admin's private envelope hidden, the weekly card says who changes their amounts)",
 		path: "envelopes?as=member",
 		forced: true,
 		run: async (page) => {
 			await page.getByText("Gomez made a private envelope").waitFor({ timeout: 10_000 });
-			await page.getByText("Only the admin changes them.").waitFor({ timeout: 5_000 });
-			const buttons = await page
-				.getByRole("button", { name: /^(Add an envelope|Edit|Close|Reopen)/ })
+			await page
+				.getByText("Only the admin can close one for the week or change its amount.")
+				.waitFor({ timeout: 5_000 });
+			await page.getByRole("button", { name: "Add an envelope" }).waitFor({ timeout: 5_000 });
+			await page
+				.getByRole("button", { name: "Edit Family reunion", exact: true })
+				.waitFor({ timeout: 5_000 });
+			// No button on the weekly envelopes or on the Admin's private one: nothing says Edit for them.
+			const forbidden = await page
+				.getByRole("button", { name: /^(Edit|Close|Reopen) (Groceries|Shopping|Eating out|Gomez)/ })
 				.count();
-			if (buttons !== 0) throw new Error(`a Member sees ${String(buttons)} envelope-changing button(s)`);
+			if (forbidden !== 0)
+				throw new Error(`a Member has ${String(forbidden)} button(s) on a locked envelope`);
+		},
+	},
+	{
+		name: "envelopes: the Member's add form open (the Private box says only she sees its name)",
+		path: "envelopes?as=member",
+		forced: true,
+		run: async (page) => {
+			await page.getByRole("button", { name: "Add an envelope" }).waitFor({ timeout: 10_000 });
+			await press("Add an envelope")(page);
+			await page.getByRole("heading", { name: "New envelope" }).waitFor();
+			await page.getByText("Only you see its name and tag.").waitFor({ timeout: 5_000 });
+		},
+	},
+	{
+		name: "envelopes: the Member changes one the Admin made (the Private box is the Admin's)",
+		path: "envelopes?as=member",
+		run: async (page) => {
+			await page
+				.getByRole("button", { name: "Edit Family reunion", exact: true })
+				.waitFor({ timeout: 10_000 });
+			await press("Edit Family reunion")(page);
+			await page
+				.getByText("Only Gomez can change whether this envelope is private.")
+				.waitFor({ timeout: 5_000 });
+		},
+	},
+	{
+		name: "envelopes: the Member saves an envelope",
+		path: "envelopes?as=member",
+		run: async (page) => {
+			await page.getByRole("button", { name: "Add an envelope" }).waitFor({ timeout: 10_000 });
+			await press("Add an envelope")(page);
+			await page.getByLabel("Name", { exact: true }).fill("Spring picnic");
+			await page.getByLabel("Last day", { exact: true }).fill("2027-02-01");
+			await page.getByLabel("Total", { exact: true }).fill("150");
+			await press("Save envelope")(page);
+			await page.getByText("Added Spring picnic.").waitFor({ timeout: 5_000 });
 		},
 	},
 	{
@@ -1676,7 +1721,7 @@ interactions.push(
 		),
 	},
 	{
-		name: "bob: the Member's shorter list of questions, answered",
+		name: "bob: the Member is offered every question, answered",
 		path: "bob?as=member",
 		run: onBob(press("What is left in each envelope?"), (p) =>
 			p.getByText(/^Groceries: /).waitFor({ timeout: 5_000 }),
@@ -1827,6 +1872,63 @@ interactions.push(
 			await openPageMenu(p);
 			await p.getByRole("link", { name: "Savings plans" }).first().waitFor();
 		}),
+	},
+);
+
+// The docked Ask Bob box (under the heading of Can I spend this?, the Dashboard, the Ledger and Envelopes): its suggested questions in the
+// fold, an answer in place, a typed question (the demo says it needs the real app), Ask with nothing typed, Close, and the Member's box.
+const dockField = (page) => page.getByRole("textbox", { name: "Ask Bob", exact: true });
+const openDockFold = (page) => page.getByText("Suggested questions", { exact: true }).click();
+const onDock =
+	(...steps) =>
+	async (page) => {
+		await dockField(page).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+interactions.push(
+	{
+		name: "dock: Can I spend this? with the box idle, the fold open",
+		path: "spend?as=admin",
+		forced: true,
+		run: onDock(openDockFold, (p) =>
+			p.getByRole("button", { name: "What bills are coming up?" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "dock: a suggested question is answered in place (Member)",
+		path: "spend?as=member",
+		forced: true,
+		run: onDock(openDockFold, press("When is the next payday?"), (p) =>
+			p.getByText(/^Next payday is/).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "dock: an answer of several lines on the Dashboard",
+		path: "dashboard?as=admin",
+		run: onDock(openDockFold, press("What is left in each envelope?"), (p) =>
+			p.getByText(/^Groceries: /).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "dock: a typed question gets the demo's plain answer, then Close",
+		path: "ledger?as=admin",
+		forced: true,
+		run: onDock(
+			async (p) => {
+				await dockField(p).fill("Can we afford a trip?");
+				await p.getByRole("button", { name: "Ask", exact: true }).click();
+			},
+			(p) => p.getByText(/^Typing your own question needs the real app/).waitFor({ timeout: 5_000 }),
+			press("Close Bob's answer"),
+		),
+	},
+	{
+		name: "dock: Ask with nothing typed says so on the field",
+		path: "envelopes?as=member",
+		run: onDock(
+			(p) => p.getByRole("button", { name: "Ask", exact: true }).click(),
+			(p) => p.getByText("Type a question first.").waitFor({ timeout: 5_000 }),
+		),
 	},
 );
 

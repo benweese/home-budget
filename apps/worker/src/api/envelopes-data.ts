@@ -1,7 +1,7 @@
 /**
  * What the Envelopes page reads (MR-130 to MR-133), built from the household's rows: each envelope's numbers from the envelope
- * rules, then cut for the viewer through `privacyFor`, so another person's private envelope reaches a Member as an opaque id with
- * only its amount, spent and left (the Admin, who changes every envelope, reads them all in full). One loader serves the page's read and the write's re-check, so a save is checked against the
+ * rules, then cut for the viewer through `privacyFor`, so another person's private envelope reaches the other person (the Admin
+ * and a Member alike) as an opaque id with only its amount, spent and left. One loader serves the page's read and the write's re-check, so a save is checked against the
  * data the page was shown (plus every tag, which the viewer may not be told about).
  */
 
@@ -25,21 +25,6 @@ import { everyTagAlias } from "../db/settings.ts";
 import type { Clock, Viewer } from "./env.ts";
 import { loadHousehold, type Household } from "./load.ts";
 import { privacyFor, type Privacy } from "./privacy.ts";
-
-/**
- * The privacy the Envelopes page works under. The Admin changes every envelope (MR-132), a Member's private one included, and
- * can't change what has no name: so for the Admin nothing here is hidden (it is the Admin who reads the page and the Admin's
- * writes that are checked against it). Anyone else gets the household's one privacy. Only this page and its writes use it: the
- * ledger, the dashboard and every note keep `privacyFor`, so another person's private envelope is still "Private" there.
- */
-export function envelopesPrivacy(household: Household, viewer: Viewer): Privacy {
-	const base = privacyFor(household, viewer);
-	if (viewer.role !== "admin") return base;
-	// A private savings plan is stronger than a private envelope (MR-220): even the Admin sees only its amount, never its name or tag.
-	const plans = new Set(household.everyEnvelope.filter((e) => e.plan === true).map((e) => e.id));
-	const hides = (id: string): boolean => plans.has(id) && base.hides(id);
-	return { ...base, hides, id: (id) => (hides(id) ? base.id(id) : id) };
-}
 
 /** Each envelope's version: how many lines its history holds. A save made from an older count is stale. */
 export async function loadEnvelopeVersions(db: Db): Promise<Map<string, number>> {
@@ -143,12 +128,11 @@ export function envelopesSnapshotFrom(
 	clock: Clock,
 	viewer: Viewer,
 ): EnvelopesSnapshot {
-	const privacy = envelopesPrivacy(household, viewer);
+	const privacy = privacyFor(household, viewer);
 	return envelopesSnapshotOf(
 		{
 			today: clock.today,
 			viewerId: viewer.id,
-			viewerRole: viewer.role === "admin" ? "admin" : "member",
 			people: household.people.map((p) => ({ id: p.id, name: p.name })),
 			facts: envelopeFactsOf(household, versions, clock),
 			taken: takenTags(household, privacy, true),

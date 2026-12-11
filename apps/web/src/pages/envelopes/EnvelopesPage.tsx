@@ -27,6 +27,7 @@ import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { MoneyParts } from "../../components/Money.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
+import { AskBobDock } from "../bob/AskBobDock.tsx";
 import type { DataSource, Role } from "../../data/data-source.ts";
 import { envelopeChargesPath } from "../../paths.ts";
 import {
@@ -838,14 +839,10 @@ function ListCard({ view, ui, table }: { view: EnvelopesPageView; ui: EnvelopesU
 				{W.listHeading}
 			</h2>
 			<ListCounts countText={view.countText} problemText={view.problemText} />
-			{view.canChange ? (
-				!view.empty && (
-					<div class="env-add" data-env-focus="add">
-						<Button onPress={ui.onAdd}>{W.add}</Button>
-					</div>
-				)
-			) : (
-				<p class="env-muted">{W.viewOnlyNote}</p>
+			{!view.empty && (
+				<div class="env-add" data-env-focus="add">
+					<Button onPress={ui.onAdd}>{W.add}</Button>
+				</div>
 			)}
 			{ui.stale && (
 				<Banner tone="caution" title={W.staleTitle}>
@@ -856,11 +853,11 @@ function ListCard({ view, ui, table }: { view: EnvelopesPageView; ui: EnvelopesU
 			{view.empty ? (
 				<EmptyState
 					title={W.emptyTitle}
-					{...(formOpen || !view.canChange
+					{...(formOpen
 						? {}
 						: { add: { label: W.add, onPress: ui.onAdd, attrs: { "data-env-focus": "add" } } })}
 				>
-					{view.canChange ? W.emptyBody : W.emptyBodyMember}
+					{W.emptyBody}
 				</EmptyState>
 			) : (
 				<>
@@ -907,7 +904,7 @@ function WeeklyCard({ view, ui, table }: { view: EnvelopesPageView; ui: Envelope
 	return (
 		<section class="card env-weekly-card" aria-labelledby={labelledBy} ref={root}>
 			<h2 id={titleId}>{W.weeklyHeading}</h2>
-			<p class="env-muted">{W.openWeekly}</p>
+			<p class="env-muted">{view.weeklyNote}</p>
 			{ui.weekly !== undefined && <WeeklyStatus weekly={ui.weekly} />}
 			<DataList
 				rows={view.weekly}
@@ -1111,8 +1108,9 @@ export function EnvelopesBody({
 }
 
 /**
- * Envelopes: the list of custom and fund envelopes. Everyone reads it and follows "See the charges"; only the admin has the form
- * to make or change one, and Close and Reopen (MR-132). Another person's private envelope shows only its amount, spent and left.
+ * Envelopes: the list of custom and fund envelopes. Everyone reads it and follows "See the charges"; both people have the form to
+ * make or change one, and Close and Reopen (MR-132). The weekly envelopes are locked for both. Another person's private envelope
+ * shows only its amount, spent and left, to the admin and the member alike: nobody but the maker reads a private envelope by name.
  */
 export function EnvelopesPage({ role, source }: { role: Role; source: DataSource }) {
 	const [ctrl] = useState(() => createEnvelopesController(source, role));
@@ -1128,6 +1126,7 @@ export function EnvelopesPage({ role, source }: { role: Role; source: DataSource
 	return (
 		<div class="env">
 			<h1 class="page-title">{W.title}</h1>
+			<AskBobDock source={source} />
 			<EnvelopesBody ctrl={ctrl} weekly={weekly} />
 		</div>
 	);

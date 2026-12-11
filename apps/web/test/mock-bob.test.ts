@@ -13,9 +13,12 @@ describe("the suggested questions", () => {
 		expect(chips.length).toBe(BOB_CHIPS.length);
 	});
 
-	it("are the shorter list for the member", async () => {
+	it("are the same list for the member: she has every question", async () => {
 		const chips = await createMockDataSource({ as: "member" }).bobChips();
-		expect(chips.map((chip) => chip.id)).toEqual(["next-payday", "left-this-week"]);
+		expect(chips).toEqual(bobChipsFor("member").map((chip) => ({ id: chip.id, text: chip.label })));
+		expect(chips.map((chip) => chip.id)).toEqual(
+			(await createMockDataSource({ as: "admin" }).bobChips()).map((chip) => chip.id),
+		);
 	});
 });
 
@@ -43,9 +46,24 @@ describe("asking a suggested question", () => {
 		expect(await source.askBob("  when IS the   next payday? ")).toEqual(exact);
 	});
 
-	it("does not answer a member an admin-only chip: it's a typed question to the demo", async () => {
-		const answer = await createMockDataSource({ as: "member" }).askBob("How much is in checking today?");
-		expect(answer).toEqual({ kind: "refused", text: DEMO_FREE_TEXT_WORDS });
+	it("answers the member every chip too, from her own snapshots (what the admin used to have alone)", async () => {
+		const source = createMockDataSource({ as: "member" });
+		for (const chip of await source.bobChips()) {
+			const answer = await source.askBob(chip.text);
+			expect(answer.kind, chip.id).toBe("answer");
+		}
+		const checking = await source.askBob("How much is in checking today?");
+		expect(checking.text.split("\n")[0]).toBe("Checking today is $5,447.50.");
+		const bills = await source.askBob("What bills are coming up?");
+		expect(bills.text).toContain("Gomez's dividends, $3,100.00");
+	});
+
+	it("shows the member another person's private envelope as Private, with its amounts", async () => {
+		const text = (await createMockDataSource({ as: "member" }).askBob("What is left in each envelope?")).text;
+		expect(text).not.toMatch(/train/i);
+		expect(text).toMatch(/^Private.*\$/m);
+		const admin = (await createMockDataSource({ as: "admin" }).askBob("What is left in each envelope?")).text;
+		expect(admin).toMatch(/train/i);
 	});
 });
 

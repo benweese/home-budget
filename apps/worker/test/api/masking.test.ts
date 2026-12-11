@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { API_ROUTES } from "../../src/api/access.ts";
 import { privacyFor, PRIVATE_NAME } from "../../src/api/privacy.ts";
 import type { Household } from "../../src/api/load.ts";
+import { envelopesSnapshotSchema } from "@home-budget/core/wire";
 import { call, client, ok, seedApi, sql } from "./helpers.ts";
 import { OTHER_KEY, TEST_KEY } from "../simplefin/keys.ts";
 
@@ -24,7 +25,7 @@ const surprise = async () => {
 };
 beforeAll(surprise);
 
-/** The Envelopes page's data: the Admin changes every envelope, so the Admin reads them all there and nowhere else. */
+/** The Envelopes page's data: nobody but the maker reads a private envelope by name there either (MR-132). */
 const ADMIN_READS_ALL = "/api/envelope-editor";
 
 const envelopeList = async (as: "gomez" | "morticia") => {
@@ -74,6 +75,8 @@ describe("a private envelope", () => {
 			"/api/envelopes?date=2026-10-15&includeClosed=true",
 			"/api/envelopes?date=2026-12-15",
 			"/api/envelope-editor",
+			// What the envelope's charges page reads: its card is "Private", totals only, for the Admin as for her.
+			"/api/snapshot/ledger",
 			"/api/forecast",
 			"/api/balances",
 			"/api/mortgage",
@@ -87,8 +90,6 @@ describe("a private envelope", () => {
 			["gomez", /surprise/i],
 		] as const) {
 			for (const path of paths) {
-				// The one exception: the Envelopes page shows the Admin every envelope, since the Admin changes them all (MR-132).
-				if (as === "gomez" && path === ADMIN_READS_ALL) continue;
 				const res = await call(path, { as });
 				expect(res.status, `${as} ${path}`).toBe(200);
 				const body = await res.text();
@@ -97,15 +98,17 @@ describe("a private envelope", () => {
 		}
 	});
 
-	test("the Envelopes page is the one place the Admin reads a Member's private envelope, in full, to change it", async () => {
+	test("the Envelopes page is no exception: the Admin gets a Member's private envelope as an opaque row, numbers only", async () => {
 		const seen = await (await call(ADMIN_READS_ALL, { as: "gomez" })).text();
-		expect(seen).toMatch(/Fester surprise/);
-		expect(seen).not.toMatch(/private-1/);
+		expect(seen).not.toMatch(/surprise/i);
+		const rows = envelopesSnapshotSchema.parse(JSON.parse(seen)).envelopes.filter((e) => e.hidden);
+		expect(rows).toHaveLength(1);
+		expect(rows.at(0)).toMatchObject({ id: "private-1", name: null, tag: null, madeBy: "Morticia" });
 		// Her page of it is unchanged, and the Admin's private envelope is still hidden from her there.
 		const hers = await (await call(ADMIN_READS_ALL, { as: "morticia" })).text();
 		expect(hers).toMatch(/Fester surprise/);
 		expect(hers).not.toMatch(/train/i);
-		// Nothing else changes for the Admin: the envelope's charges and its entries stay masked.
+		// The envelope's charges and its entries stay masked, as everywhere else.
 		const charges = await (await call("/api/envelopes", { as: "gomez" })).text();
 		expect(charges).not.toMatch(/surprise/i);
 		const entries = await (await call("/api/entries?from=2026-12-02&to=2026-12-02", { as: "gomez" })).text();

@@ -1,0 +1,97 @@
+/* The docked Ask Bob box at the top of a page (under its heading): a labelled field with its Ask button on one line (the button
+   wraps under the field when there is no room, so 320px at the largest text never scrolls sideways), the hint, the
+   suggested questions (one native fold, shut) and the answer as a compact card. The card reuses the Ask
+   Bob page's message look (`bob.css`: the bar, the outline and the kind line). Sizes, colours and space come from the tokens;
+   nothing animates; no inline styles (the CSP). */
+
+.bob-dock {
+	grid-column: 1 / -1;
+	/* A block, not a grid: the empty status region must add no gap row, so each part that has something in it sits one gap under the one before. */
+	display: block;
+	justify-self: start;
+	width: 100%;
+	max-width: 48rem;
+	box-sizing: border-box;
+	min-width: 0;
+}
+.bob-dock > * + *:not(:empty) {
+	margin-block-start: var(--hb-space-3);
+}
+.bob-dock > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.bob-dock-form {
+	margin: 0;
+}
+.bob-dock-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+	align-items: flex-start;
+}
+/* The field takes the room that is left (a tenth of a line of text is not a field: it wraps the button first). */
+.bob-dock-row .hb-input {
+	flex: 1 1 10rem;
+	width: auto;
+	min-width: 0;
+}
+.bob-dock-row .hb-button-wrap {
+	flex: 0 0 auto;
+}
+
+/* The suggested questions: one native fold with a 44px summary; inside it the buttons wrap (one per line on a phone). */
+.bob-dock-suggest {
+	margin: 0;
+}
+/* The summary is a 44px target in the link colour, underlined (it reads as something to press), like the Envelopes page's fold. */
+.bob-dock-suggest--fold > summary {
+	display: flex;
+	align-items: center;
+	min-height: var(--hb-target-min);
+	color: var(--hb-color-brand);
+	text-decoration: underline;
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+.bob-dock-suggest--fold > .bob-dock-chips {
+	margin-block-start: var(--hb-space-2);
+}
+.bob-dock-chips-error {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-2);
+}
+.bob-dock-chips-error > p {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}
+
+/* The answer. The status box stays in the page while empty (zero height, not display: none, no spacing) so words that arrive in
+   it are announced; the card inside is the Ask Bob page's own `.bob-turn` and messages. */
+.bob-dock-status:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+.bob-dock-status > * {
+	margin: 0;
+}
+.bob-dock-turn {
+	overflow-wrap: anywhere;
+}
+.bob-dock-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--hb-space-2) var(--hb-space-4);
+}
+.bob-dock-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--hb-target-min);
+	overflow-wrap: anywhere;
+}

@@ -8,8 +8,8 @@
 A person wants to say "I want something that costs this much: how long do I have, and what do I set aside that fits our
 budget?" and keep the answer where she can look at it and change it. The app already holds money back for a purpose in
 envelopes ([ADR 0014](./0014-d1-data-model), MR-054, MR-135), already forecasts every day (MR-100) and already has a Private
-idea (MR-132). A second system for "money set aside" would have to agree with the forecast forever; and a private plan that the
-admin can read by name, as a private envelope can be, would not be private.
+idea (MR-132: nobody but its maker reads a private envelope by name, the admin included). A second system for "money set
+aside" would have to agree with the forecast forever; and a private plan must stay as private as a private envelope.
 
 Later work (Bob proposing a plan and writing it, Discord confirm buttons) must write plans through the same checks as the page.
 

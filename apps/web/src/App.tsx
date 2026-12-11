@@ -13,6 +13,7 @@ import { personOfSession, readSession } from "./data/signed-in.ts";
 import { MOCK_MODE, signOutFallback } from "./data/index.ts";
 import { checkHealth, statusLine, type ApiStatus } from "./health.ts";
 import { accountLinks, matchRoute, navLinks, routeParam } from "./route-match.ts";
+import { DockContext } from "./pages/bob/dock-context.ts";
 import { currentPath } from "./router.ts";
 import { routes } from "./routes.tsx";
 
@@ -142,7 +143,11 @@ export function App() {
 					</div>
 				) : (
 					// The demo's person switch starts the page over (a new household, as a reload would).
-					<Fragment key={epoch}>{route.render(routeParam(route, currentPath.value))}</Fragment>
+					<Fragment key={epoch}>
+						<DockContext.Provider value={route.askBobDock === true}>
+							{route.render(routeParam(route, currentPath.value))}
+						</DockContext.Provider>
+					</Fragment>
 				)}
 			</main>
 			<footer class="site-footer">
