@@ -8,6 +8,11 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	addDays,
+	DEFAULT_TAX_PLACE_ID,
+	partnerAdd,
+	priceWithTax,
+	salesTaxCents,
+	TAX_PLACES,
 	aliasCleanupInput,
 	aliasCleanupMessages,
 	aliasCleanupPlan,
@@ -605,6 +610,50 @@ describe("Spend check", () => {
 				"shopping",
 				"eatingout",
 			]);
+		},
+	);
+
+	rule(
+		"MR-182",
+		"$40.00 at 7.25% is $2.90 tax; half a cent rounds up; the envelope and Add it use the total",
+		() => {
+			expect(settings.salesTaxPlace).toBe(DEFAULT_TAX_PLACE_ID);
+			expect([4_000, 1_250, 1_000, 1, 12_000].map((c) => salesTaxCents(c, 725))).toEqual([
+				290, 91, 73, 0, 870,
+			]);
+			expect(priceWithTax(4_000, 725, false)).toEqual({
+				kind: "taxed",
+				priceCents: 4_000,
+				taxCents: 290,
+				totalCents: 4_290,
+				rateBp: 725,
+			});
+			// The same $40.00 at each place of the tax places table, and where groceries are taxed.
+			expect(TAX_PLACES.map((p) => [p.id, salesTaxCents(4_000, p.rateBp), p.groceriesTaxed])).toEqual([
+				["lincoln-ne", 290, false],
+				["omaha-ne", 280, false],
+				["sioux-falls-sd", 248, true],
+				["council-bluffs-ia", 280, false],
+			]);
+			const morticia = partnerSnapshot("morticia");
+			const request = { amountCents: 12_000, note: "feast", date: "2026-12-03", envelopeId: "groceries" };
+			// $120.00 + $8.70 = $128.70 against $127.60 left: $1.10 over, so a pull of $1.10 is offered.
+			const taxed = partnerCheck(morticia, request, demoNow);
+			if (!taxed.ok) throw new Error(taxed.problems.join(" "));
+			expect(taxed.price).toMatchObject({ taxCents: 870, totalCents: 12_870 });
+			expect(taxed.answer).toBe("pull");
+			expect(taxed.envelope).toMatchObject({ status: "over", shortfallCents: 110 });
+			// No sales tax on this: $120.00, Groceries has $7.60 left after it.
+			const exempt = partnerCheck(morticia, { ...request, noTax: true }, demoNow);
+			if (!exempt.ok) throw new Error(exempt.problems.join(" "));
+			expect(exempt.answer).toBe("yes");
+			expect(exempt.envelope).toMatchObject({ status: "ok", afterCents: 760 });
+			// Add it writes the total, with the note as typed.
+			const added = partnerAdd(morticia, { ...request, envelopeId: "shopping" }, demoNow);
+			if (added.kind !== "write") throw new Error(added.kind);
+			expect(added.plan.entry).toMatchObject({ amountCents: -12_870, note: "feast" });
+			// A rate of 0 adds nothing.
+			expect(priceWithTax(4_000, 0, false)).toMatchObject({ kind: "none", totalCents: 4_000 });
 		},
 	);
 

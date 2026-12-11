@@ -1387,6 +1387,15 @@ describe("Add a charge", () => {
 		expect(member).toMatchObject({ kind: "write", plan: { entry: { ownerId: "morticia" } } });
 	});
 
+	it("takes the amount as typed, with no sales tax added, whatever the household's rate is (MR-182)", () => {
+		const result = dashboardAddCharge({ ...s, salesTaxPlace: "lincoln-ne" }, charge, now);
+		expect(result).toMatchObject({
+			kind: "write",
+			message: 'Added $40.00 for "shoes" on Thu, Dec 3.',
+			plan: { entry: { amountCents: -4_000 }, price: { kind: "none", totalCents: 4_000 } },
+		});
+	});
+
 	it("is Planned for a later day, and takes an envelope", () => {
 		const result = dashboardAddCharge(s, { ...charge, date: "2026-12-08", envelopeId: "shopping" }, now);
 		expect(result).toMatchObject({

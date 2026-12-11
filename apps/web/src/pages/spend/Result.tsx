@@ -3,14 +3,15 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 import { AnswerCard } from "../../components/AnswerCard.tsx";
 import { Button } from "../../components/Button.tsx";
 import { TextAdmin } from "../../components/TextAdmin.tsx";
-import type { Checked, SpendController } from "./spend-controller.ts";
+import { PriceLines } from "./PriceLines.tsx";
+import type { Checked, ResultControls } from "./spend-controller.ts";
 
 /**
  * The answer: a card with the verdict in words and an icon, the reason, pull offers, "Text <admin>", and Add it.
  * Focus moves to the verdict heading when a new answer appears or a pull is chosen, so keyboard and
  * screen-reader users land on it (everything after it, down to Add it, follows in reading order).
  */
-export function Result({ ctrl, checked }: { ctrl: SpendController; checked: Checked }) {
+export function Result({ ctrl, checked }: { ctrl: ResultControls; checked: Checked }) {
 	const { view } = checked;
 	const heading = useRef<HTMLHeadingElement>(null);
 	useLayoutEffect(() => {
@@ -30,6 +31,7 @@ export function Result({ ctrl, checked }: { ctrl: SpendController; checked: Chec
 	return (
 		<div class="spend-result">
 			<AnswerCard tone={view.tone} icon={view.icon} heading={view.heading} headingRef={heading}>
+				<PriceLines price={view.price} />
 				<p>{view.reason}</p>
 				{view.warnings.map((w) => (
 					<p key={w} class="hb-hint">

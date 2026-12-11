@@ -346,7 +346,16 @@ function spendOf(request: {
 	readonly note: string;
 	readonly date: string;
 	readonly envelopeId?: string;
+	readonly noTax?: boolean;
+	readonly placeId?: string;
 }): SpendRequest {
-	const { amountCents, note, date, envelopeId } = request;
-	return { amountCents, note, date, ...(envelopeId === undefined ? {} : { envelopeId }) };
+	const { amountCents, note, date, envelopeId, noTax, placeId } = request;
+	return {
+		amountCents,
+		note,
+		date,
+		...(envelopeId === undefined ? {} : { envelopeId }),
+		...(noTax === true ? { noTax } : {}),
+		...(placeId === undefined ? {} : { placeId }),
+	};
 }
