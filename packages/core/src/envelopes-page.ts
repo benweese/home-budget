@@ -1,6 +1,6 @@
 /**
- * The Envelopes page (MR-130 to MR-133): where the admin creates, edits, closes and reopens custom and fund envelopes, and the member
- * looks at them (view only, MR-132). Pure: a
+ * The Envelopes page (MR-130 to MR-133): where the admin and the member both create, edit, close and reopen custom and fund
+ * envelopes (MR-132); the weekly envelopes are locked for both. Pure: a
  * plain-JSON {@link EnvelopesSnapshot} comes in, the page's words and checks go out, and a good form comes back as the request to
  * send. Nothing here reads or writes a database; the Worker runs the same checks again on its own rows before it writes.
  *
@@ -10,8 +10,8 @@
  *
  * Private (MR-132): the other person's private envelope reaches a member's page as a row with no name, tag, kind or dates, an
  * opaque id, and only its amount, spent and left. {@link envelopesSnapshotOf} makes that cut through a privacy port (the Worker's
- * own `privacyFor`), so no row is built from a name it may not show. The admin changes every envelope, one a member made as
- * private too, so the admin's rows are never cut (an edit form with no name to edit would be no edit at all).
+ * own `privacyFor`), so no row is built from a name it may not show. The cut is the same for the admin and the member: nobody
+ * but the maker reads a private envelope by name, and nobody else has a button on it.
  */
 
 import { addDays, compareDates, isIsoDate, type IsoDate } from "./dates.ts";
@@ -134,8 +134,6 @@ export function envelopesSnapshotOf(
 	input: {
 		readonly today: IsoDate;
 		readonly viewerId: string;
-		/** The admin changes every envelope, so the admin is never shown a masked row; a member gets the privacy port's cut. */
-		readonly viewerRole: EnvelopeViewer;
 		readonly people: readonly { readonly id: string; readonly name: string }[];
 		readonly facts: readonly EnvelopeFacts[];
 		readonly taken: readonly TakenTag[];
@@ -152,9 +150,8 @@ export function envelopesSnapshotOf(
 			),
 	);
 	const envelopes = live.map((f): EnvelopeRecord => {
-		// The admin changes every envelope (MR-132), another person's private one included, and can't without its name, tag, kind and
-		// dates: so the admin's rows are never masked here. Everyone else gets the privacy port's cut.
-		const hidden = input.viewerRole !== "admin" && privacy.hides(f.id);
+		// Nobody but the maker reads a private envelope by name (MR-132): the admin gets the same cut as the member, from the port.
+		const hidden = privacy.hides(f.id);
 		const common = {
 			id: hidden ? privacy.id(f.id) : f.id,
 			hidden,
@@ -250,7 +247,7 @@ function owedFact(fund: FundFacts): EnvelopeFact {
 /** What was spent or given back: money out, so the figure wears the minus. */
 const outFact = (term: string, cents: number): EnvelopeFact => factOf(term, [{ cents: -cents }]);
 
-/** Who is looking: only the admin changes envelopes (MR-132); the member views them. */
+/** Who is looking. Both change custom and fund envelopes (MR-132); the viewer decides the words about what stays locked. */
 export type EnvelopeViewer = "admin" | "member";
 
 export interface EnvelopeRowView {
@@ -294,8 +291,8 @@ export interface EnvelopesPage {
 	readonly closed: readonly EnvelopeRowView[];
 	/** The standing weekly envelopes: shown, never changed here. */
 	readonly weekly: readonly EnvelopeRowView[];
-	/** The viewer may add, change, close, reopen and fund envelopes (the admin); false for a member, who only looks. */
-	readonly canChange: boolean;
+	/** The weekly card's one sentence about what is locked, for this viewer (said once above its rows). */
+	readonly weeklyNote: string;
 	/** "2 open, 1 closed." / "No custom or fund envelopes yet." */
 	readonly countText: string;
 	/** "1 needs a look." / "2 need a look." for the open envelopes with an alert; empty when none has. */
@@ -414,7 +411,7 @@ function alertsOf(e: EnvelopeRecord, today: IsoDate): readonly string[] {
 	return [...(isOver(e) ? ["Over its amount"] : []), ...(isPastEnd(e, today) ? ["Past its last day"] : [])];
 }
 
-/** One envelope as a row. A member's row has the same words and numbers and none of the buttons (MR-132). */
+/** One envelope as a row. A member's row has the same words, numbers and buttons as the admin's; only the weekly reason differs (MR-132). */
 export function envelopeRow(e: EnvelopeRecord, today: IsoDate, viewer: EnvelopeViewer): EnvelopeRowView {
 	const chips: string[] = [];
 	if (e.builtIn) chips.push("Weekly");
@@ -466,7 +463,9 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate, viewer: EnvelopeV
 	}
 	const status = statusOf(e, today);
 	const weekAction = weekActionOf(e, viewer);
-	const editable = viewer === "admin" && !e.hidden && !isEnvelopeLocked(e);
+	// Both people change a custom or fund envelope (MR-132); the weekly (built-in) rows stay locked here, the admin's week button and
+	// Change amount are their own controls (MR-183, MR-184).
+	const editable = !e.hidden && !isEnvelopeLocked(e);
 	const reopen = reopenCheck(e, today);
 	const fund = editable && e.fund !== null;
 	const over = e.end !== null && compareDates(e.end, today) < 0;
@@ -487,7 +486,7 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate, viewer: EnvelopeV
 		? hiddenReason(e.madeBy)
 		: isEnvelopeLocked(e)
 			? WEEKLY_LOCKED
-			: viewer === "admin" && e.closedOn !== null && !reopen.ok
+			: e.closedOn !== null && !reopen.ok
 				? reopen.message
 				: "";
 	return {
@@ -504,16 +503,17 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate, viewer: EnvelopeV
 		canEdit: editable,
 		canClose: editable && e.closedOn === null,
 		canReopen: editable && reopen.ok,
-		canDeposit: fund,
-		canReturn: fund && e.leftCents !== null && e.leftCents > 0,
-		canCorrect: fund,
+		// A fund's money (back from savings, a check back, a correction) is the admin's alone (MR-135, MR-138).
+		canDeposit: fund && viewer === "admin",
+		canReturn: fund && viewer === "admin" && e.leftCents !== null && e.leftCents > 0,
+		canCorrect: fund && viewer === "admin",
 		settlement,
 		reason,
 		...(weekAction === undefined ? {} : { weekAction }),
 	};
 }
 
-/** The page's list, from the snapshot, for an admin (who changes envelopes) or a member (who looks). */
+/** The page's list, from the snapshot, for the admin or the member (both change custom and fund envelopes). */
 export function envelopesPage(snapshot: EnvelopesSnapshot, viewer: EnvelopeViewer): EnvelopesPage {
 	const custom = snapshot.envelopes.filter((e) => !e.builtIn);
 	const byDay = (a: EnvelopeRecord, b: EnvelopeRecord): number =>
@@ -535,7 +535,7 @@ export function envelopesPage(snapshot: EnvelopesSnapshot, viewer: EnvelopeViewe
 		open: rows(open),
 		closed: rows(closed),
 		weekly: rows(weekly),
-		canChange: viewer === "admin",
+		weeklyNote: WEEKLY_LOCKED,
 		countText:
 			custom.length === 0
 				? "No custom or fund envelopes yet."

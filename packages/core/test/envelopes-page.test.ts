@@ -107,7 +107,6 @@ const snapshotFor = (viewer: string): EnvelopesSnapshot =>
 		{
 			today: TODAY,
 			viewerId: viewer,
-			viewerRole: viewer === "gomez" ? "admin" : "member",
 			people,
 			facts: everything,
 			taken: [{ tag: "none", word: true }],
@@ -179,7 +178,6 @@ describe("envelopesSnapshotOf (MR-132)", () => {
 			{
 				today: TODAY,
 				viewerId: "gomez",
-				viewerRole: "admin",
 				people: [],
 				facts: [facts({ id: "a", createdBy: "x" })],
 				taken: [],
@@ -471,7 +469,7 @@ describe("a row's key figures, details, alerts and note (compact rows)", () => {
 	});
 });
 
-describe("a Member views the page and changes nothing (MR-132)", () => {
+describe("a Member changes custom and fund envelopes like the Admin (MR-132)", () => {
 	const fundOf = (over: Partial<EnvelopeRecord> = {}): EnvelopeRecord =>
 		record({
 			kind: "fund",
@@ -488,68 +486,90 @@ describe("a Member views the page and changes nothing (MR-132)", () => {
 		canCorrect: false,
 	} as const;
 
-	it("an open envelope shows its numbers and no button", () => {
+	it("an open custom envelope has the Admin's buttons for a Member", () => {
 		const row = envelopeRow(record(), TODAY, "member");
-		expect(row).toMatchObject(none);
+		expect(row).toMatchObject({ canEdit: true, canClose: true, reason: "" });
 		expect(row.facts.map((f) => f.term)).toEqual(["Dates", "Total", "Spent", "Left", "Tag", "Made by"]);
 		expect(row.status).toBe("Starts on Dec 10, 2026.");
-		// The Admin gets the same row with its buttons, so the Member's lack is the role's doing.
-		expect(envelopeRow(record(), TODAY, "admin")).toMatchObject({ canEdit: true, canClose: true });
+		// The same row, word for word and button for button, whoever looks.
+		expect(row).toEqual(envelopeRow(record(), TODAY, "admin"));
 	});
 
-	it("a fund takes no money in and gives none back", () => {
-		expect(envelopeRow(fundOf(), TODAY, "member")).toMatchObject(none);
-		expect(envelopeRow(fundOf(), TODAY, "admin")).toMatchObject({ canDeposit: true, canReturn: true });
+	it("a fund's money (back from savings, a check back, a correction) is the Admin's alone: a Member's row has none of the three (MR-135, MR-138)", () => {
+		expect(envelopeRow(fundOf(), TODAY, "member")).toMatchObject({
+			canEdit: true,
+			canClose: true,
+			canDeposit: false,
+			canReturn: false,
+			canCorrect: false,
+		});
+		expect(envelopeRow(fundOf(), TODAY, "admin")).toMatchObject({
+			canDeposit: true,
+			canReturn: true,
+			canCorrect: true,
+		});
+		expect({
+			...envelopeRow(fundOf(), TODAY, "member"),
+			canDeposit: true,
+			canReturn: true,
+			canCorrect: true,
+		}).toEqual(envelopeRow(fundOf(), TODAY, "admin"));
 	});
 
-	it("a closed envelope has no Reopen, and no 'raise the total' advice that would be the Admin's to follow", () => {
+	it("a closed envelope can be reopened, and the 'raise the total' advice is hers to follow too", () => {
 		const closed = envelopeRow(record({ closedOn: d("2026-12-01") }), TODAY, "member");
-		expect(closed).toMatchObject({ ...none, reason: "" });
+		expect(closed).toMatchObject({ canEdit: true, canClose: false, canReopen: true, reason: "" });
 		const spent = envelopeRow(record({ closedOn: d("2026-12-01"), leftCents: 0 }), TODAY, "member");
-		expect(spent).toMatchObject({ ...none, reason: "" });
-		expect(envelopeRow(record({ closedOn: d("2026-12-01"), leftCents: 0 }), TODAY, "admin").reason).toBe(
-			NOTHING_LEFT_TO_REOPEN,
-		);
+		expect(spent).toMatchObject({ canEdit: true, canReopen: false, reason: NOTHING_LEFT_TO_REOPEN });
 	});
 
-	it("keeps the words about what can never be changed: a weekly envelope, another person's private one", () => {
-		expect(envelopeRow(record({ builtIn: true, cadence: "weekly" }), TODAY, "member").reason).toBe(
-			WEEKLY_LOCKED,
-		);
+	it("a weekly envelope stays locked for a Member, with the reason in words that name the admin as the one who changes it", () => {
+		const weekly = record({ builtIn: true, cadence: "weekly" });
+		expect(envelopeRow(weekly, TODAY, "member")).toMatchObject({ ...none, reason: WEEKLY_LOCKED });
+		// Both people read the same words (MR-183, MR-184): only the admin closes a weekly envelope for the week or changes its amount.
+		expect(envelopeRow(weekly, TODAY, "admin").reason).toBe(WEEKLY_LOCKED);
+	});
+
+	it("another person's private envelope is a row with no button and the maker's name in the reason", () => {
 		const page = envelopesPage(snapshotFor("morticia"), "member");
-		expect(page.open.find((r) => r.hidden)?.reason).toBe("Only Gomez can change a private envelope.");
+		const hidden = page.open.find((r) => r.hidden);
+		expect(hidden).toMatchObject({ ...none, reason: "Only Gomez can change a private envelope." });
 	});
 
-	it("her own private envelope stays on her list, by name, to look at", () => {
+	it("her own private envelope stays on her list, by name, and she changes it", () => {
 		const mine = envelopeRow(record({ private: true, mine: true, madeBy: "Morticia" }), TODAY, "member");
-		expect(mine).toMatchObject({ ...none, hidden: false, title: "Family reunion", chips: ["Private"] });
+		expect(mine).toMatchObject({
+			canEdit: true,
+			canClose: true,
+			hidden: false,
+			title: "Family reunion",
+			chips: ["Private"],
+		});
 		expect(mine.facts.map((f) => f.term)).toContain("Tag");
 	});
 
-	it("the page says who may change: the Admin yes, the Member no, with the same list either way", () => {
+	it("the page is the same list for both roles; only the weekly card's sentence differs", () => {
 		const admin = envelopesPage(snapshotFor("gomez"), "admin");
 		const member = envelopesPage(snapshotFor("gomez"), "member");
-		expect(admin.canChange).toBe(true);
-		expect(member.canChange).toBe(false);
 		expect(member.open.map((r) => r.id)).toEqual(admin.open.map((r) => r.id));
 		expect(member.closed.map((r) => r.id)).toEqual(admin.closed.map((r) => r.id));
 		expect(member.countText).toBe(admin.countText);
-		for (const row of [...member.open, ...member.closed, ...member.weekly]) {
-			expect(row, row.id).toMatchObject(none);
-		}
-		expect(admin.open.some((r) => r.canEdit)).toBe(true);
+		expect(admin.weeklyNote).toBe(WEEKLY_LOCKED);
+		expect(member.weeklyNote).toBe(WEEKLY_LOCKED);
+		expect(member.open.some((r) => r.canEdit)).toBe(true);
+		for (const row of member.weekly) expect(row, row.id).toMatchObject(none);
 	});
 
-	it("an empty list is still empty for a Member", () => {
+	it("an empty list is empty for a Member, with the Add button's reason to exist", () => {
 		const empty = envelopesSnapshotOf(
-			{ today: TODAY, viewerId: "morticia", viewerRole: "member", people, facts: [], taken: [] },
+			{ today: TODAY, viewerId: "morticia", people, facts: [], taken: [] },
 			privacyFor("morticia"),
 		);
-		expect(envelopesPage(empty, "member")).toMatchObject({ empty: true, canChange: false });
+		expect(envelopesPage(empty, "member")).toMatchObject({ empty: true, weeklyNote: WEEKLY_LOCKED });
 	});
 });
 
-describe("the Admin changes every envelope, a Member's private one too (MR-132)", () => {
+describe("nobody but the maker sees a private envelope by name (MR-132)", () => {
 	const hers = facts({
 		id: "surprise",
 		name: "Fester surprise",
@@ -561,9 +581,9 @@ describe("the Admin changes every envelope, a Member's private one too (MR-132)"
 		leftCents: 26_000,
 	});
 	const list = [...everything, hers];
-	const snapshotOfList = (viewer: string, role: "admin" | "member"): EnvelopesSnapshot =>
+	const snapshotOfList = (viewer: string): EnvelopesSnapshot =>
 		envelopesSnapshotOf(
-			{ today: TODAY, viewerId: viewer, viewerRole: role, people, facts: list, taken: [] },
+			{ today: TODAY, viewerId: viewer, people, facts: list, taken: [] },
 			(() => {
 				const hidden = list.filter((f) => f.private && f.createdBy !== viewer).map((f) => f.id);
 				return {
@@ -573,79 +593,58 @@ describe("the Admin changes every envelope, a Member's private one too (MR-132)"
 			})(),
 		);
 
-	it("gives the Admin the Member's private envelope by name, tag, kind and dates, with its real id", () => {
-		const seen = snapshotOfList("gomez", "admin").envelopes.find((e) => e.id === "surprise");
-		expect(seen).toMatchObject({
-			hidden: false,
-			name: "Fester surprise",
-			tag: "surprise",
-			kind: "budget",
+	it("cuts the Member's private envelope to an opaque row for the Admin: numbers and maker, nothing else", () => {
+		const seen = snapshotOfList("gomez").envelopes.filter((e) => e.hidden);
+		expect(seen).toHaveLength(1);
+		expect(seen.at(0)).toMatchObject({
+			id: "private-1",
+			hidden: true,
+			name: null,
+			tag: null,
+			kind: null,
+			start: null,
+			end: null,
+			fund: null,
 			private: true,
 			mine: false,
 			madeBy: "Morticia",
 			amountCents: 30_000,
+			spentCents: 4_000,
+			leftCents: 26_000,
 		});
-		expect(snapshotOfList("gomez", "admin").envelopes.some((e) => e.hidden)).toBe(false);
+		expect(JSON.stringify(snapshotOfList("gomez"))).not.toMatch(/surprise/i);
 	});
 
-	it("still hides it from every other viewer, and hides the Admin's own from the Member", () => {
-		const member = snapshotOfList("morticia", "member").envelopes;
+	it("shows each person their own by name and hides the other's, and hides both from a third person", () => {
+		const member = snapshotOfList("morticia").envelopes;
 		expect(member.find((e) => e.id === "surprise")).toMatchObject({ hidden: false, mine: true });
 		const hiddenToMember = member.filter((e) => e.hidden);
 		expect(hiddenToMember).toHaveLength(1);
 		expect(hiddenToMember.at(0)).toMatchObject({ name: null, madeBy: "Gomez" });
-		// A Member who is not its maker doesn't get it either, whatever the role is called.
-		const other = snapshotOfList("pugsley", "member").envelopes.filter((e) => e.hidden);
+		const admin = snapshotOfList("gomez").envelopes;
+		expect(admin.find((e) => e.id === "trains")).toMatchObject({ hidden: false, mine: true });
+		const other = snapshotOfList("pugsley").envelopes.filter((e) => e.hidden);
 		expect(other).toHaveLength(2);
 		expect(JSON.stringify(other)).not.toMatch(/surprise|train/i);
 	});
 
-	it("the Admin's rows for it have every button an envelope of theirs has", () => {
-		const row = envelopesPage(snapshotOfList("gomez", "admin"), "admin").open.find(
-			(r) => r.id === "surprise",
-		);
+	it("the Admin's row for it is the opaque one a Member gets for the Admin's: a title in words, no button, its reason", () => {
+		const row = envelopesPage(snapshotOfList("gomez"), "admin").open.find((r) => r.hidden);
 		expect(row).toMatchObject({
-			title: "Fester surprise",
-			hidden: false,
-			chips: ["Private"],
-			canEdit: true,
-			canClose: true,
+			title: "Morticia made a private envelope",
+			hidden: true,
+			canEdit: false,
+			canClose: false,
 			canReopen: false,
 			canDeposit: false,
 			canReturn: false,
 			canCorrect: false,
-			reason: "",
+			reason: "Only Morticia can change a private envelope.",
 		});
+		expect(JSON.stringify(row)).not.toMatch(/surprise/i);
 	});
 
-	it("a masked row (a port that cut it) has no button even for the Admin: there is no name to edit", () => {
-		const masked = envelopeRow(
-			record({ hidden: true, name: null, tag: null, kind: null, private: true, mine: false }),
-			TODAY,
-			"admin",
-		);
-		expect(masked).toMatchObject({ canEdit: false, canClose: false, canReopen: false, canDeposit: false });
-		expect(masked.reason).toBe("Only Gomez can change a private envelope.");
-	});
-
-	it("a closed one of hers can be reopened by the Admin, and a weekly one stays locked", () => {
-		const closed = record({
-			id: "x",
-			private: true,
-			mine: false,
-			madeBy: "Morticia",
-			closedOn: d("2026-12-01"),
-		});
-		expect(envelopeRow(closed, TODAY, "admin")).toMatchObject({
-			canEdit: true,
-			canClose: false,
-			canReopen: true,
-		});
-		const weekly = record({ builtIn: true, cadence: "weekly", private: true, mine: false });
-		expect(envelopeRow(weekly, TODAY, "admin")).toMatchObject({ canEdit: false, reason: WEEKLY_LOCKED });
-	});
-
-	it("keeps the maker's own say over Private: the Admin can't switch it on or off", () => {
+	it("keeps the maker's own say over Private: nobody else can switch it on or off", () => {
 		const current = record({ private: true, mine: false, madeBy: "Morticia" });
 		const form = { ...formFromRecord(current), private: false };
 		expect(envelopeFormCheck({ today: TODAY, taken: [], current }, form)).toMatchObject({
@@ -657,11 +656,26 @@ describe("the Admin changes every envelope, a Member's private one too (MR-132)"
 		});
 	});
 
-	it("a Member never gets a button, not even for the envelope she made", () => {
-		const own = envelopesPage(snapshotOfList("morticia", "member"), "member");
-		for (const row of [...own.open, ...own.closed, ...own.weekly]) {
-			expect(row, row.id).toMatchObject({ canEdit: false, canClose: false, canReopen: false });
+	it("a masked row has no button for anyone: there is no name to edit", () => {
+		const masked = record({ hidden: true, name: null, tag: null, kind: null, private: true, mine: false });
+		for (const viewer of ["admin", "member"] as const) {
+			expect(envelopeRow(masked, TODAY, viewer)).toMatchObject({
+				canEdit: false,
+				canClose: false,
+				canReopen: false,
+				canDeposit: false,
+				canReturn: false,
+				canCorrect: false,
+			});
 		}
+	});
+
+	it("a Member gets a button for the envelope she made, and none for the Admin's private one", () => {
+		const own = envelopesPage(snapshotOfList("morticia"), "member");
+		expect(own.open.find((r) => r.id === "surprise")).toMatchObject({ canEdit: true, canClose: true });
+		const hidden = own.open.filter((r) => r.hidden);
+		expect(hidden).toHaveLength(1);
+		expect(hidden.at(0)).toMatchObject({ canEdit: false, canClose: false, canReopen: false });
 	});
 });
 
@@ -1022,7 +1036,11 @@ describe("a fund on the page (MR-135)", () => {
 	it("the admin may correct a fund's Left (MR-138), also when nothing is left; a member and a budget may not", () => {
 		expect(envelopeRow(fundRecord({ leftCents: 0 }), TODAY, "admin")).toMatchObject({ canCorrect: true });
 		expect(envelopeRow(fundRecord({ leftCents: -1 }), TODAY, "admin")).toMatchObject({ canCorrect: true });
-		expect(envelopeRow(fundRecord({ leftCents: 1 }), TODAY, "member")).toMatchObject({ canCorrect: false });
+		expect(envelopeRow(fundRecord({ leftCents: 1 }), TODAY, "member")).toMatchObject({
+			canDeposit: false,
+			canReturn: false,
+			canCorrect: false,
+		});
 		expect(envelopeRow(record(), TODAY, "admin")).toMatchObject({ canCorrect: false });
 	});
 
@@ -1103,7 +1121,6 @@ describe("a fund on the page (MR-135)", () => {
 			{
 				today: TODAY,
 				viewerId: "morticia",
-				viewerRole: "member",
 				people,
 				facts: [
 					facts({
@@ -1129,7 +1146,6 @@ describe("archived envelopes (MR-136)", () => {
 				{
 					today: d(today),
 					viewerId: "gomez",
-					viewerRole: "admin",
 					people,
 					facts: [facts({ id: "done", closedOn: d(closedOn) }), facts({ id: "open" })],
 					taken: [],
@@ -1145,7 +1161,6 @@ describe("archived envelopes (MR-136)", () => {
 			{
 				today: d("2027-12-01"),
 				viewerId: "gomez",
-				viewerRole: "admin",
 				people,
 				facts: [facts({ id: "groceries", cadence: "weekly", builtIn: true, closedOn: d("2026-01-06") })],
 				taken: [],

@@ -24,8 +24,12 @@ export interface Turn {
 	readonly back?: string;
 }
 
-/** Where a question came from: the field, or a suggested question (by id). */
-export type AskedFrom = { readonly kind: "field" } | { readonly kind: "chip"; readonly id: string };
+/**
+ * Where a question came from: the field, a suggested question (by id), or the docked box at the top of another page (which
+ * keeps its own focus, so the controller never moves focus for it and never touches this page's field).
+ */
+export type AskedFrom =
+	{ readonly kind: "field" } | { readonly kind: "chip"; readonly id: string } | { readonly kind: "dock" };
 
 /** The question that couldn't be asked, why in words, and where it came from (Try again sends the same question). */
 export interface Failed {
@@ -79,34 +83,48 @@ export function createBobController(source: DataSource) {
 		}
 	}
 
-	/** `retrying` is a Try again: focus goes back to where the question came from (a chip, or the field), never to the other. */
-	async function ask(question: string, from: AskedFrom, retrying: boolean): Promise<void> {
+	/**
+	 * `retrying` is a Try again: focus goes back to where the question came from (a chip, or the field), never to the other.
+	 * Resolves to the finished turn (none when nothing was asked, or the question couldn't be asked).
+	 */
+	async function ask(question: string, from: AskedFrom, retrying: boolean): Promise<Turn | undefined> {
 		const asked = question.trim();
-		if (asked === "" || pending.value !== undefined) return;
+		if (asked === "" || pending.value !== undefined) return undefined;
 		batch(() => {
 			pending.value = asked;
 			failed.value = undefined;
 			if (from.kind === "field" && !retrying) draft.value = "";
 		});
 		if (from.kind === "field") focusOn("field");
-		else if (retrying) focusOn(`chip:${from.id}`);
+		else if (retrying && from.kind === "chip") focusOn(`chip:${from.id}`);
 		try {
 			const answer = await source.askBob(asked);
 			const back = answer.kind === "resting" ? await backWords(answer.resetsAt) : undefined;
 			made += 1;
+			const turn: Turn = { id: made, question: asked, answer, ...(back === undefined ? {} : { back }) };
 			batch(() => {
-				turns.value = [
-					...turns.value,
-					{ id: made, question: asked, answer, ...(back === undefined ? {} : { back }) },
-				];
+				turns.value = [...turns.value, turn];
 				pending.value = undefined;
 			});
+			return turn;
 		} catch (error) {
 			const why = error instanceof DataSourceError && error.message !== "" ? [error.message] : [];
 			batch(() => {
 				failed.value = { question: asked, lines: [...why, W.errorBody], from };
 				pending.value = undefined;
 			});
+			return undefined;
+		}
+	}
+
+	let chipsLoad: Promise<void> | undefined;
+	/** Reads the suggested questions. A failure leaves the field working: only the chips are missing. */
+	async function start(): Promise<void> {
+		chips.value = { kind: "loading" };
+		try {
+			chips.value = { kind: "ready", chips: await source.bobChips() };
+		} catch {
+			chips.value = { kind: "error" };
 		}
 	}
 
@@ -119,30 +137,52 @@ export function createBobController(source: DataSource) {
 		focusTarget,
 		submitReason,
 		left,
-		/** Reads the suggested questions. A failure leaves the field working: only the chips are missing. */
-		async start(): Promise<void> {
-			chips.value = { kind: "loading" };
-			try {
-				chips.value = { kind: "ready", chips: await source.bobChips() };
-			} catch {
-				chips.value = { kind: "error" };
-			}
+		start,
+		/** The page was opened again on this same conversation: focus starts nowhere in particular, as on a first visit. */
+		resetFocus(): void {
+			focusTarget.value = { id: "none", seq: 0 };
 		},
 		setDraft(text: string): void {
 			draft.value = text;
 		},
 		/** Asks what is typed (nothing happens while it is empty or Bob is already answering). */
 		submit(): Promise<void> {
-			return ask(draft.value, { kind: "field" }, false);
+			return ask(draft.value, { kind: "field" }, false).then(() => undefined);
 		},
 		/** Asks a suggested question in its own words; what is typed stays. */
 		askChip(chip: BobSuggestion): Promise<void> {
-			return ask(chip.text, { kind: "chip", id: chip.id }, false);
+			return ask(chip.text, { kind: "chip", id: chip.id }, false).then(() => undefined);
 		},
 		/** Sends the question that failed again. */
 		retry(): Promise<void> {
 			const last = failed.value;
-			return last === undefined ? Promise.resolve() : ask(last.question, last.from, true);
+			if (last === undefined) return Promise.resolve();
+			// A question that came from a docked box has no field or suggestion here to return to: this page's field takes it.
+			const from: AskedFrom = last.from.kind === "dock" ? { kind: "field" } : last.from;
+			return ask(last.question, from, true).then(() => undefined);
+		},
+		/**
+		 * The suggested questions, read once: nothing happens when they are already there or on their way (the docked box on
+		 * another page uses this, so a page change doesn't read them again).
+		 */
+		ensureChips(): Promise<void> {
+			if (chips.value.kind === "ready") return Promise.resolve();
+			chipsLoad ??= start().finally(() => {
+				chipsLoad = undefined;
+			});
+			return chipsLoad;
+		},
+		/**
+		 * Asks a question for the docked box: the turn joins this conversation (so the Ask Bob page shows it too) but nothing
+		 * of this page's field is touched and focus is left alone. Resolves to the turn, or none when it couldn't be asked.
+		 */
+		askFromDock(question: string): Promise<Turn | undefined> {
+			return ask(question, { kind: "dock" }, false);
+		},
+		/** Sends the failed question again for the docked box; resolves to its turn. */
+		retryFromDock(): Promise<Turn | undefined> {
+			const last = failed.value;
+			return last === undefined ? Promise.resolve(undefined) : ask(last.question, last.from, true);
 		},
 	};
 }

@@ -1,6 +1,7 @@
 import { ADMIN_FALLBACK_NAME, type IsoDate } from "@home-budget/core";
 import { useEffect, useState } from "preact/hooks";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
+import { AskBobDock } from "../bob/AskBobDock.tsx";
 import type { DataSource } from "../../data/data-source.ts";
 import { createLedgerController, type LedgerController } from "./ledger-controller.ts";
 import { createFlagsController } from "../flags/flags-controller.ts";
@@ -179,6 +180,7 @@ export function LedgerPage({ source }: { source: DataSource }) {
 		<FlagsContext.Provider value={flags}>
 			<div class="ledger">
 				<h1 class="page-title">The Lynx Ledger</h1>
+				<AskBobDock source={source} />
 				<LoadStatus
 					state={state.kind}
 					title="Couldn't load the page"

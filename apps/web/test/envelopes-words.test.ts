@@ -56,11 +56,19 @@ describe("the page's words", () => {
 		expect(ENVELOPES_WORDS.giveBackLabel(name).startsWith(ENVELOPES_WORDS.giveBack)).toBe(true);
 	});
 
-	it("the weekly note is core's own words and does not promise a way to set the amounts that the app doesn't have", () => {
-		expect(ENVELOPES_WORDS.openWeekly).toBe(WEEKLY_LOCKED);
+	it("the weekly note is core's own words, the same for both people, and names the admin as the one who changes a weekly envelope", () => {
 		expect(WEEKLY_LOCKED).toBe(
 			"The weekly envelopes can't be renamed or closed for good. Only the admin can close one for the week or change its amount.",
 		);
+		expect(WEEKLY_LOCKED).not.toMatch(/Settings/);
+	});
+
+	it("the Private box says one thing to both people: only the maker sees its name and tag, and nothing about the admin reading it", () => {
+		expect(ENVELOPES_WORDS.privateHint).toBe(
+			"Only you see its name and tag. The other person sees that it exists, with its total, spent and left.",
+		);
+		expect(ENVELOPES_WORDS.privateHint).not.toContain("admin");
+		expect("privateHintMember" in ENVELOPES_WORDS).toBe(false);
 	});
 
 	it("a weekly row's week button says its visible words first, then the envelope (so the name holds the label)", () => {

@@ -259,8 +259,8 @@ export function RecurringRoute({ load = getDataSource }: { load?: () => Promise<
 }
 
 /**
- * Envelopes: both people read it and only the admin edits, so it takes the role. It fits a phone (stacked cards), so no
- * desktop-only wrapper.
+ * Envelopes: both people read it and both edit custom and fund envelopes (MR-132), so it takes the role only for its words. It
+ * fits a phone (stacked cards), so no desktop-only wrapper.
  */
 export function EnvelopesRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const loadWho = useCallback(
@@ -424,18 +424,21 @@ export const routes: readonly Route[] = [
 	{
 		path: PATHS.dashboard,
 		title: "Dashboard",
+		askBobDock: true,
 		nav: "Dashboard",
 		render: () => <DashboardRoute />,
 	},
 	{
 		path: PATHS.spend,
 		title: "Can I spend this?",
+		askBobDock: true,
 		nav: "Can I spend this?",
 		render: () => <SpendRoute />,
 	},
 	{
 		path: PATHS.ledger,
 		title: "The Lynx Ledger",
+		askBobDock: true,
 		nav: "The Lynx Ledger",
 		render: () => <LedgerRoute />,
 	},
@@ -448,6 +451,7 @@ export const routes: readonly Route[] = [
 	{
 		path: PATHS.envelopes,
 		title: "Envelopes",
+		askBobDock: true,
 		nav: "Envelopes",
 		render: () => <EnvelopesRoute />,
 	},
