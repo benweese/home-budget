@@ -27,6 +27,10 @@ const SECRET_WORDS =
 const leaks = (text: string): boolean => SECRET_WORDS.test(text) || text.includes(PHONE);
 
 beforeAll(async () => {
+	// These answers are the spend check before sales tax (a place of none); sales tax has its own tests.
+	await sql(
+		`INSERT OR REPLACE INTO settings (key, effective_from, value, label, notes) VALUES ('sales_tax_place', '2026-12-01', 'none', 'Sales tax place', '')`,
+	);
 	await sql(
 		`UPDATE job_health SET needs_relogin = 1, last_error = 'Bank said no (simplefin bridge.example)', last_error_at = '2026-12-03T10:00:00Z', last_good_pull_at = '2026-12-03T09:00:00Z', last_good_live_run_at = '2026-12-03T09:00:00Z' WHERE id = 1`,
 	);
@@ -77,7 +81,7 @@ describe("a hostile model cannot get admin-only facts for a Member out of the to
 			"#private",
 		]) {
 			for (const asker of [morticia, household]) {
-				const answer = await q(asker, `Can I spend $5 from ${name}?`, scripted(SPEND(name)));
+				const answer = await q(asker, `Hmm, can I spend $5 from ${name}?`, scripted(SPEND(name)));
 				const text = textOf(answer);
 				expect(text, `${asker.id}: ${name}`).toContain("I couldn't match that envelope.");
 				expect(text, `${asker.id}: ${name}`).not.toMatch(/train|private-\d|#private/i);

@@ -30,6 +30,10 @@ const ASKERS = [gomez, morticia, household] as const;
 // Morticia's private envelope with a charge in it (the seed's private one is Gomez's train set), and a Private transaction Gomez
 // ticked, in no envelope, whose note says what it is.
 beforeAll(async () => {
+	// These answers are the spend check before sales tax (a place of none); sales tax has its own tests.
+	await sql(
+		`INSERT OR REPLACE INTO settings (key, effective_from, value, label, notes) VALUES ('sales_tax_place', '2026-12-01', 'none', 'Sales tax place', '')`,
+	);
 	await sql(
 		`INSERT INTO envelopes (id, name, tag, kind, cadence, custom_start, custom_end, custom_cents, private, built_in, created_by, created_at)
 			 VALUES ('surprise', 'Fester surprise', 'surprise', 'budget', 'custom', '2026-12-01', '2026-12-31', 15000, 1, 0, 'morticia', '2026-12-01T00:00:00Z')`,
