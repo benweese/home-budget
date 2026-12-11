@@ -46,7 +46,7 @@ jobs:
       # ESLint's type-aware rules outgrow Node's default heap on bigger pull requests.
       - run: npm run lint
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=8192
       - run: npm run typecheck
       - run: npm run test:coverage
 
