@@ -77,7 +77,9 @@ test("dragging a card with the mouse moves it, says so, and saves the place core
 		).not.toBeNull();
 	});
 	await expect
-		.element(page.getByText(/^Moved Savings\. It is now \d+ of 10, in column 2\.$/).first(), { timeout: 5000 })
+		.element(page.getByText(/^Moved Savings\. It is now \d+ of 10, in column 2\.$/).first(), {
+			timeout: 5000,
+		})
 		.toBeVisible();
 	// It is selected, focus is back on its card, and the toolbar is about it.
 	await expect.element(page.getByRole("heading", { name: "Selected: Savings" })).toBeVisible();
