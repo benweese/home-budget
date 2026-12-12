@@ -125,8 +125,9 @@ function Ready({
 			<div class="spend-top">
 				<Payday home={home} />
 				<section class="card spend-envelopes-card" aria-labelledby="spend-envelopes-title">
-					{/* Partner's page starts the cards open on a phone: they are its main answer. */}
-					<EnvelopeCards home={home} titleId="spend-envelopes-title" startOpen />
+					{/* The cards load folded on a phone (the toggle opens them, per visit): the answer and the numbers that decide it
+					    (Result: the envelope's "left after this") stay on screen, and the Open line says what is held back. */}
+					<EnvelopeCards home={home} titleId="spend-envelopes-title" />
 				</section>
 			</div>
 			<div class="spend-main">
