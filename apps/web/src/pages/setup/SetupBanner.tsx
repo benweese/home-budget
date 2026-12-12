@@ -5,7 +5,12 @@ import { Button } from "../../components/Button.tsx";
 import { LinkButton } from "../../components/LinkButton.tsx";
 import type { DataSource } from "../../data/data-source.ts";
 import { PATHS } from "../../paths.ts";
-import { bannerDismissed, dismissBanner, tabDismissStore, type DismissStore } from "./setup-banner-dismiss.ts";
+import {
+	bannerDismissed,
+	dismissBanner,
+	tabDismissStore,
+	type DismissStore,
+} from "./setup-banner-dismiss.ts";
 import { SETUP_WORDS as W } from "./setup-words.ts";
 
 /** What the banner says: the title and the line of what is still to do. */

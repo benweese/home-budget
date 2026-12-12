@@ -435,7 +435,10 @@ describe("the Finish setting up notice", () => {
 		],
 	};
 	const blank = envelopes([weekly("groceries", "Groceries", null), weekly("shopping", "Shopping", null)]);
-	const amounts = envelopes([weekly("groceries", "Groceries", 22_500), weekly("shopping", "Shopping", 9_000)]);
+	const amounts = envelopes([
+		weekly("groceries", "Groceries", 22_500),
+		weekly("shopping", "Shopping", 9_000),
+	]);
 
 	it("names what the spend check needs and is missing", () => {
 		expect(setupBannerWords({ recurring: noPay, envelopes: blank })).toEqual({
@@ -456,7 +459,10 @@ describe("the Finish setting up notice", () => {
 	});
 
 	it("does not nag a household that leaves one weekly envelope blank on purpose", () => {
-		const oneBlank = envelopes([weekly("groceries", "Groceries", 22_500), weekly("shopping", "Shopping", null)]);
+		const oneBlank = envelopes([
+			weekly("groceries", "Groceries", 22_500),
+			weekly("shopping", "Shopping", null),
+		]);
 		expect(setupBannerWords({ recurring: withPay, envelopes: oneBlank })).toBeUndefined();
 	});
 

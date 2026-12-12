@@ -338,6 +338,57 @@ describe("a save that stops part-way", () => {
 		expect(ctrl.focus.value.id).toBe("status");
 	});
 
+	it("settings: a lost connection stops the rest, and the retry sends the key that failed again", async () => {
+		let calls = 0;
+		const { ctrl } = await ready(EMPTY, (s) => ({
+			...s,
+			saveSetting: (key, body) => {
+				calls += 1;
+				return calls === 2 ? Promise.reject(new Error("offline")) : s.saveSetting(key, body);
+			},
+		}));
+		ctrl.go("settings");
+		ctrl.setSetting("time_zone", "America/Chicago");
+		ctrl.setSetting("cushion", "500");
+		ctrl.setSetting("escrow", "1500");
+		expect(await ctrl.saveSettings()).toBe(false);
+		// The first was sent, the second failed, the third was not tried.
+		expect(calls).toBe(2);
+		expect(await ctrl.saveSettings()).toBe(true);
+		expect(calls).toBe(4);
+		expect(ctrl.facts()?.settingsSet).toEqual(expect.arrayContaining(["time_zone", "cushion", "escrow"]));
+	});
+
+	it("settings: an answer the page can't use says some were saved after an earlier save, and nothing was saved before one", async () => {
+		const answer = { kind: "unknown", message: "Not a setting this page changes." } as const;
+		let calls = 0;
+		const later = await ready(EMPTY, (s) => ({
+			...s,
+			saveSetting: (key, body) => {
+				calls += 1;
+				return calls === 2 ? Promise.resolve(answer) : s.saveSetting(key, body);
+			},
+		}));
+		later.ctrl.go("settings");
+		later.ctrl.setSetting("time_zone", "America/Chicago");
+		later.ctrl.setSetting("cushion", "500");
+		expect(await later.ctrl.saveSettings()).toBe(false);
+		expect(later.ctrl.notice.value).toMatchObject({ title: W.partialTitle, lines: [answer.message] });
+		const first = await ready(EMPTY, (s) => ({ ...s, saveSetting: () => Promise.resolve(answer) }));
+		first.ctrl.go("settings");
+		first.ctrl.setSetting("cushion", "500");
+		expect(await first.ctrl.saveSettings()).toBe(false);
+		expect(first.ctrl.notice.value).toMatchObject({ title: W.problemTitle, lines: [answer.message] });
+		const confirm = await ready(EMPTY, (s) => ({
+			...s,
+			saveSetting: () => Promise.resolve({ kind: "confirm", confirm: { title: "Sure?", lines: [] } }),
+		}));
+		confirm.ctrl.go("settings");
+		confirm.ctrl.setSetting("cushion", "500");
+		expect(await confirm.ctrl.saveSettings()).toBe(false);
+		expect(confirm.ctrl.notice.value).toMatchObject({ title: W.problemTitle, lines: [W.problemTitle] });
+	});
+
 	it("settings: a key that was not saved with nothing saved before it still says nothing was saved", async () => {
 		const { ctrl } = await ready(EMPTY, (s) => ({
 			...s,
@@ -346,7 +397,11 @@ describe("a save that stops part-way", () => {
 		ctrl.go("settings");
 		ctrl.setSetting("time_zone", "America/Chicago");
 		expect(await ctrl.saveSettings()).toBe(false);
-		expect(ctrl.notice.value).toMatchObject({ kind: "problem", title: W.problemTitle, lines: [W.unreachable] });
+		expect(ctrl.notice.value).toMatchObject({
+			kind: "problem",
+			title: W.problemTitle,
+			lines: [W.unreachable],
+		});
 	});
 
 	it("settings: a stale answer after an earlier save says some were saved, and carries on to the rest", async () => {
@@ -389,8 +444,7 @@ describe("a save that stops part-way", () => {
 	it("settings: a refusal with nothing saved before it keeps the plain title", async () => {
 		const { ctrl } = await ready(EMPTY, (s) => ({
 			...s,
-			saveSetting: () =>
-				Promise.resolve({ kind: "refused", errors: { value: "Too big." }, first: "value" }),
+			saveSetting: () => Promise.resolve({ kind: "refused", errors: { value: "Too big." }, first: "value" }),
 		}));
 		ctrl.go("settings");
 		ctrl.setSetting("cushion", "500");

@@ -353,7 +353,10 @@ export const setupStates = (): readonly (readonly [string, ComponentChildren])[]
 	["Step 5, everything set", view(model("settings", DONE))],
 	["Step 6, still to do", view(model("done"))],
 	["Step 6, complete", view(model("done", DONE))],
-	["Step 6, all five steps done but other settings still need a value", view(model("done", { ...DONE, others: false }))],
+	[
+		"Step 6, all five steps done but other settings still need a value",
+		view(model("done", { ...DONE, others: false })),
+	],
 	[
 		"Saving",
 		view(model("settings", {}, { saving: true, notice: { kind: "working", title: "Saving…", lines: [] } })),

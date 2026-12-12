@@ -304,11 +304,7 @@ export function createSetupController(source: DataSource, makeRequestId: () => s
 				} else {
 					stopped = true;
 					problem(
-						result.kind === "stale"
-							? W.staleTitle
-							: summaries.length > 0
-								? W.partialTitle
-								: W.problemTitle,
+						result.kind === "stale" ? W.staleTitle : summaries.length > 0 ? W.partialTitle : W.problemTitle,
 						[result.kind === "confirm" ? W.problemTitle : result.message],
 					);
 				}
@@ -323,7 +319,10 @@ export function createSetupController(source: DataSource, makeRequestId: () => s
 		}
 		errors.value = found;
 		if (Object.keys(found).length > 0) {
-			problem(summaries.length > 0 ? W.partialTitle : W.problemTitle, summaries.length > 0 ? [W.someSaved] : []);
+			problem(
+				summaries.length > 0 ? W.partialTitle : W.problemTitle,
+				summaries.length > 0 ? [W.someSaved] : [],
+			);
 			focusMistakes(Object.keys(found).length, `set-${Object.keys(found).at(0) ?? ""}`);
 			return false;
 		}
