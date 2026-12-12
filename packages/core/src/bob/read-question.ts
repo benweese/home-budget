@@ -80,7 +80,7 @@ const pad = (n: string): string => n.padStart(2, "0");
 function monthDay(month: string, day: string): string | undefined {
 	const number = MONTH_NUMBERS.indexOf(month.slice(0, 3)) + 1;
 	const text = `${pad(String(number))}-${pad(day)}`;
-	return isIsoDate(`2024-${text}`) ? text : undefined;
+	return number > 0 && isIsoDate(`2024-${text}`) ? text : undefined;
 }
 
 const DAY_PATTERNS: readonly RegExp[] = [
@@ -227,12 +227,13 @@ export function parseReadQuestion(question: string): BobToolCall | undefined {
 
 /** The flag kinds a question names, for checking a model's pick (it may not make up a kind or a day the question never gave). */
 export function questionNamesFlagRule(question: string, rule: FlagRule): boolean {
-	return FLAG_RULES.includes(rule) && partsOf(plain(question)).rule !== rule;
+	return FLAG_RULES.includes(rule) && partsOf(plain(question)).rule === rule;
 }
 
 /** Whether the question says the day a flag call carries ("MM-DD" matches the same month and day in any year). */
 export function questionNamesFlagDay(question: string, date: string): boolean {
 	const said = partsOf(plain(question)).day;
+	if (said === undefined || said === null) return false;
 	return said === date || (/^\d{4}-/.test(date) && said === date.slice(5));
 }
 
@@ -272,6 +273,7 @@ const NO_USAGE = { inputTokens: 0, outputTokens: 0 } as const;
  */
 export async function answerReadQuestion(input: ReadQuestionInput): Promise<BobRun | undefined> {
 	const question = input.question.replace(/\s+/g, " ").trim();
+	if (question === "" || question.length > BOB_QUESTION_MAX) return undefined;
 	const call = parseReadQuestion(question);
 	if (call === undefined || bobRefusalFor(question) !== undefined) return undefined;
 	const stop = (detail: string): BobRun => ({
