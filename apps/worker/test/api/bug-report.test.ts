@@ -313,12 +313,13 @@ describe("next to the general write limit (rate-limit.ts)", () => {
 
 	test("a report's two audit lines are one moment, so the person's five reports an hour are five write requests, not ten", async () => {
 		network();
+		const linesBefore = (await auditLines()).filter((l) => l.actor_id === "gomez").length;
 		for (let i = 0; i < 5; i += 1) {
 			expect((await report("gomez", `Report ${String(i)}`, {}, ago(50_000 - i * 1000))).status).toBe(200);
 		}
 		const { writeWait } = await import("../../src/api/rate-limit.ts");
-		const lines = (await auditLines()).filter((l) => l.actor_id === "gomez").length;
-		expect(lines).toBe(10);
+		const linesAfter = (await auditLines()).filter((l) => l.actor_id === "gomez").length;
+		expect(linesAfter - linesBefore).toBe(10);
 		// 114 more distinct moments make 119 in the minute only if the reports counted once each (5 + 114); one more reaches 120.
 		await seedWrites("gomez", 114);
 		expect(await writeWait(createDb(env.DB), "gomez", new Date(at))).toBeUndefined();
@@ -329,12 +330,13 @@ describe("next to the general write limit (rate-limit.ts)", () => {
 	test("over the general write limit it is a 429 too_many_requests (not report_limit), nothing is sent to GitHub and no place is used", async () => {
 		const spy = network();
 		await seedWrites("morticia", 120);
+		const linesBefore = (await auditLines()).filter((l) => l.actor_id === "morticia").length;
 		const res = await report("morticia", "Too fast", {}, at);
 		const body = await refused(res);
 		expect(body).toMatchObject({ status: 429, code: "too_many_requests" });
 		expect(res.headers.get("Retry-After")).toMatch(/^\d+$/);
 		expect(githubCalls(spy)).toHaveLength(0);
-		expect((await auditLines()).filter((l) => l.actor_id === "morticia")).toHaveLength(0);
+		expect((await auditLines()).filter((l) => l.actor_id === "morticia")).toHaveLength(linesBefore);
 	});
 
 	test("the status read is not a write: it still answers over the write limit", async () => {
