@@ -51,11 +51,11 @@ export function DashboardReady({
 }: {
 	ctrl?: DashboardController | undefined;
 	home: DashboardHome;
-	/** The component gallery pins the screen it draws (a phone's layout, or the wide one on five columns) whatever its window is. */
-	pin?: { readonly mode: DashboardMode; readonly columns: GridColumns } | undefined;
+	/** The component gallery pins what it draws: a phone's layout whatever its window is, and/or five columns once the window is wide. */
+	pin?: { readonly mode?: DashboardMode; readonly columns: GridColumns } | undefined;
 }) {
 	const isWide = useMatchMedia(WIDE_SCREEN);
-	const wide = pin === undefined ? isWide : pin.mode === "wide";
+	const wide = pin?.mode === undefined ? isWide : pin.mode === "wide";
 	const mode: DashboardMode = wide ? "wide" : "phone";
 	// The grid draws three columns, or five from 90rem of page; the controller keeps the layout on the number the window has.
 	const isFive = useRemWide(DASHBOARD_FIVE_FROM_REM);

@@ -12,7 +12,7 @@ import { WIDE_SCREEN, useMatchMedia } from "./use-match-media.ts";
 
 export type EditStep = "edit" | "pick-savings" | "hide-savings" | "move-chart";
 
-/** Which screen a state draws: the window's own (the default), a phone's layout, or the wide one on five columns. */
+/** Which screen a state draws: the window's own (the default), a phone's layout, or five columns (when the window is wide enough for a grid at all). */
 export type EditScreen = "window" | "phone" | "five";
 
 export function GalleryDashboardEdit({
@@ -33,8 +33,7 @@ export function GalleryDashboardEdit({
 		),
 	);
 	const wide = useMatchMedia(WIDE_SCREEN);
-	const mode: DashboardMode =
-		screen === "window" ? (wide ? "wide" : "phone") : screen === "five" ? "wide" : "phone";
+	const mode: DashboardMode = screen !== "phone" && wide ? "wide" : "phone";
 	const state = ctrl.load.value;
 	const [done, setDone] = useState(false);
 	useEffect(() => {
@@ -55,6 +54,6 @@ export function GalleryDashboardEdit({
 	}, [state.kind, done, steps, ctrl, mode]);
 	if (state.kind !== "ready") return <p>Loading.</p>;
 	const columns: GridColumns = screen === "five" ? 5 : 3;
-	const pin = screen === "window" ? undefined : { mode, columns };
+	const pin = screen === "window" ? undefined : screen === "phone" ? { mode, columns } : { columns };
 	return <DashboardReady ctrl={ctrl} home={state.home} pin={pin} />;
 }
