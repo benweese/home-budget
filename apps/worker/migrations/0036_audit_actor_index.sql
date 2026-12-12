@@ -1,0 +1,2 @@
+-- One person's audit lines in a time window, for the write rate limit (api/rate-limit.ts, docs/security/hardening.md). Additive: one index, no data touched.
+CREATE INDEX `audit_log_actor_at_idx` ON `audit_log` (`actor_id`,`at`);

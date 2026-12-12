@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
-import { BOB_ASK_WINDOW, WRITE_WINDOWS, rateLimitWords } from "../../src/api/rate-limit.ts";
-import { call, refused, seedApi, type Who } from "./helpers.ts";
+import { BOB_ASK_WINDOW, WRITE_WINDOWS, rateLimitWords, waitWords } from "../../src/api/rate-limit.ts";
+import { call, NOW, refused, seedApi, type Who } from "./helpers.ts";
 
 seedApi();
 
@@ -50,6 +50,30 @@ const newEntry = (id: string) => ({
 });
 const write = (as: Who, now: string, id: string) =>
 	call("/api/entries", { as, method: "POST", now, body: newEntry(id) });
+
+describe("the words", () => {
+	test.each([
+		[1, "1 second"],
+		[13, "13 seconds"],
+		[90, "90 seconds"],
+		[91, "2 minutes"],
+		[120, "2 minutes"],
+		[121, "3 minutes"],
+		[602, "11 minutes"],
+		[3_600, "60 minutes"],
+	])("a wait of %i seconds is said as %s", (seconds, said) => {
+		expect(waitWords(seconds)).toBe(said);
+		expect(rateLimitWords("write", seconds)).toBe(
+			`That's a lot of changes in a short time. Nothing was lost. Wait about ${said} and try again.`,
+		);
+	});
+
+	test("a question's wait is worded for questions", () => {
+		expect(rateLimitWords("ask", 46)).toBe(
+			"That's a lot of questions in a short time. Nothing was lost. Wait about 46 seconds and try again.",
+		);
+	});
+});
 
 describe("the numbers", () => {
 	test("are the ones the docs give", () => {
@@ -113,7 +137,7 @@ describe("a person writing faster than a household ever does", () => {
 		const refusal = await refused(res);
 		expect(refusal).toMatchObject({
 			status: 429,
-			code: "rate_limited",
+			code: "too_many_requests",
 			message: rateLimitWords("write", 13),
 		});
 		expect(refusal.message).toBe(
@@ -128,6 +152,7 @@ describe("a person writing faster than a household ever does", () => {
 			["PUT", "/api/dashboard/layout"],
 			["PATCH", "/api/entries/anything/note"],
 			["POST", "/api/bob/proposals/anything/cancel"],
+			["DELETE", "/api/simplefin"],
 		] as const) {
 			const res = await call(path, { as: "morticia", method, now, body: { nonsense: true } });
 			expect(res.status, `${method} ${path}`).toBe(429);
@@ -164,7 +189,7 @@ describe("a person writing faster than a household ever does", () => {
 		const res = await write("gomez", hour, "rl-hour-0001");
 		expect(res.status).toBe(429);
 		expect(res.headers.get("retry-after")).toBe("602");
-		expect((await refused(res)).message).toContain("Wait about 602 seconds");
+		expect((await refused(res)).message).toContain("Wait about 11 minutes and");
 	});
 });
 
@@ -254,7 +279,7 @@ describe("Bob's questions", () => {
 		expect(res.headers.get("retry-after")).toBe("46");
 		expect(await refused(res)).toMatchObject({
 			status: 429,
-			code: "rate_limited",
+			code: "too_many_requests",
 			message:
 				"That's a lot of questions in a short time. Nothing was lost. Wait about 46 seconds and try again.",
 		});
@@ -286,5 +311,141 @@ describe("Bob's questions", () => {
 	test("a minute later there is room again", async () => {
 		const after = new Date(Date.parse(now) + 47_000).toISOString();
 		expect((await ask("gomez", after)).status).toBe(200);
+	});
+});
+
+/** The distinct moments `who` wrote at within the second that starts at `at` (the other tests in this file seeded lines of their own, later and earlier). */
+const momentsOf = async (who: Who, at: string): Promise<string[]> =>
+	(
+		await all(
+			`SELECT DISTINCT at FROM audit_log WHERE actor_id = '${who}' AND at >= '${at}' AND at < '${new Date(Date.parse(at) + 1_000).toISOString()}' ORDER BY at`,
+		)
+	).map((row) => String(row["at"]));
+
+describe("the real write routes feed the limit", () => {
+	// The limit counts the person's audit lines by distinct moment, and the docs rest on a write leaving them at the request's own
+	// clock. One representative per write module, each with a valid body at a moment of its own: a route that stamped the real
+	// time, left no line, or wrote under another person would fail here (and so would the limit it is meant to count toward).
+	// Minutes after the seed's own "now" (the bodies below name today, and a move needs the numbers to be fresh), clear of the
+	// minute any other test in this file seeded lines in.
+	const at = (n: number): string => new Date(Date.parse(NOW) + 5 * 60_000 + n * 1_000).toISOString();
+	const WRITES: readonly {
+		readonly name: string;
+		readonly as: Who;
+		readonly method: string;
+		readonly path: string;
+		readonly body: (id: string) => unknown;
+	}[] = [
+		{ name: "a quick entry", as: "morticia", method: "POST", path: "/api/entries", body: newEntry },
+		{
+			name: "a Ledger transaction",
+			as: "morticia",
+			method: "POST",
+			path: "/api/ledger/transactions",
+			body: (id) => ({
+				direction: "out",
+				amountText: "5.00",
+				note: "socks",
+				date: "2026-12-03",
+				envelopeId: "shopping",
+				private: false,
+				requestId: id,
+			}),
+		},
+		{
+			name: "a move between envelopes",
+			as: "morticia",
+			method: "POST",
+			path: "/api/envelope-moves",
+			body: (id) => ({ fromEnvelopeId: "groceries", toEnvelopeId: "shopping", cents: 100, requestId: id }),
+		},
+		{
+			name: "an alias",
+			as: "gomez",
+			method: "POST",
+			path: "/api/aliases",
+			body: (id) => ({
+				match: `Rate ${id}`.replaceAll(/[0-9-]/g, "x"),
+				merchant: "Cobweb Subscription Box",
+				cardPayment: false,
+				notes: "",
+				requestId: id,
+			}),
+		},
+		{
+			name: "a tag",
+			as: "gomez",
+			method: "POST",
+			path: "/api/tags",
+			body: (id) => ({
+				requestId: id,
+				name: `rate-${id}`.replaceAll(/[0-9]/g, "x"),
+				label: "Rate",
+				note: "",
+			}),
+		},
+		{
+			name: "an account change",
+			as: "morticia",
+			method: "PUT",
+			path: "/api/account",
+			body: () => ({ field: "name", name: "Morticia Addams" }),
+		},
+	];
+
+	test.each(WRITES.map((w, i) => [w.name, w, i] as const))(
+		"%s leaves one audit moment, at the request's clock, under the person who wrote",
+		async (_name, w, i) => {
+			const now = at(i);
+			const res = await call(w.path, {
+				as: w.as,
+				method: w.method,
+				now,
+				body: w.body(`rl-real-${String(i).padStart(4, "0")}`),
+			});
+			expect(res.status).toBe(200);
+			const answer = JSON.stringify(await res.json());
+			expect(answer, answer).not.toContain('"problem"');
+			expect(await momentsOf(w.as, now)).toEqual([now]);
+		},
+	);
+
+	test("the dashboard layout is the one write that leaves no audit line, so it is not counted (and never limited)", async () => {
+		const now = at(30);
+		const res = await call("/api/dashboard/layout", {
+			as: "gomez",
+			method: "PUT",
+			now,
+			body: { mode: "wide", entries: [{ id: "verdict" }] },
+		});
+		expect(res.status).toBe(200);
+		expect(await momentsOf("gomez", now)).toEqual([]);
+	});
+
+	test("120 real writes in a minute are accepted and the 121st is told to wait", async () => {
+		const start = Date.parse(NOW) + 10 * 60_000;
+		const stamp = (i: number): string => new Date(start + i * 100).toISOString();
+		for (let i = 0; i < 120; i += 1) {
+			const res = await write("morticia", stamp(i), `rl-loop-${String(i).padStart(4, "0")}`);
+			expect(res.status, `write ${String(i + 1)}`).toBe(200);
+		}
+		const refusedWrite = await write("morticia", stamp(120), "rl-loop-0120");
+		expect(refusedWrite.status).toBe(429);
+		// The oldest of the 120 is at +0 ms, the 121st asks at +12,000 ms: it leaves the minute 48 s on.
+		expect(refusedWrite.headers.get("retry-after")).toBe("48");
+		expect(await all("SELECT id FROM entries WHERE id = 'entry-rl-loop-0120'")).toEqual([]);
+		// Once that moment has left the minute, there is room again.
+		expect(
+			(await write("morticia", new Date(start + 60_000 + 100).toISOString(), "rl-loop-0121")).status,
+		).toBe(200);
+	});
+});
+
+describe("the index the limit reads through", () => {
+	test("the write count reads one person's lines by (actor_id, at), not every line in the window", async () => {
+		const plan = await all(
+			`EXPLAIN QUERY PLAN SELECT DISTINCT at FROM audit_log WHERE actor_id = 'gomez' AND at > '2027-01-01T00:00:00.000Z' AND at <= '2027-01-01T01:00:00.000Z' ORDER BY at DESC LIMIT 1 OFFSET 119`,
+		);
+		expect(JSON.stringify(plan)).toContain("audit_log_actor_at_idx");
 	});
 });

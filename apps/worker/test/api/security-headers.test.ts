@@ -22,6 +22,14 @@ function expectHardened(res: Response, label: string): void {
 	expect(h("x-content-type-options"), `${label}: nosniff`).toBe("nosniff");
 	expect(h("referrer-policy"), `${label}: referrer`).toBe("no-referrer");
 	expect(h("permissions-policy"), `${label}: permissions`).toBe("camera=(), microphone=(), geolocation=()");
+	expect(h("cross-origin-opener-policy"), `${label}: COOP`).toBe("same-origin");
+	// These come from Hono's `secureHeaders` defaults; asserted so a Hono upgrade that changes one is seen here.
+	expect(h("cross-origin-resource-policy"), `${label}: CORP`).toBe("same-origin");
+	expect(h("origin-agent-cluster"), `${label}: origin-agent-cluster`).toBe("?1");
+	expect(h("x-dns-prefetch-control"), `${label}: dns prefetch`).toBe("off");
+	expect(h("x-download-options"), `${label}: download options`).toBe("noopen");
+	expect(h("x-permitted-cross-domain-policies"), `${label}: cross-domain policies`).toBe("none");
+	expect(h("x-xss-protection"), `${label}: xss protection`).toBe("0");
 	expect(h("access-control-allow-origin"), `${label}: no CORS`).toBeNull();
 }
 

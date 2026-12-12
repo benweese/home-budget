@@ -43,11 +43,21 @@ repo. Those lines say so, and "unconfirmed" means nobody has looked at it on the
   `cross-site` or `same-site` is a 403 before anything else runs. A browser sends that header on every request and a page
   can't change it, so another site can't make the browser write with Access's cookie. A request with no such header (a
   script, `curl`, the tests, a browser older than Safari 16.4) passes: it is not a browser carrying someone else's
-  cookie, and it still needs the Access header. `src/api/cross-site.ts`, `test/api/cross-site.test.ts`.
+  cookie, and it still needs the Access header. `src/api/cross-site.ts`, `test/api/cross-site.test.ts`. Browser facts this
+  rests on, from MDN: [`Sec-Fetch-Site`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site)
+  is sent from Safari 16.4 (iOS too), Chrome 76 and Firefox 90, and a page can't set it because
+  [`Sec-` headers are forbidden request headers](https://developer.mozilla.org/en-US/docs/Glossary/Forbidden_request_header).
 - **A write body must be JSON.** Another site can't send `application/json` without a CORS preflight, and the Worker never
-  answers one (no CORS header is set). A body sent as `text/plain`, a form or multipart is a 400, not a write
-  (`cross-site.test.ts`). The three write routes that read no body (Bob's confirm and cancel, the Reconcile pull and
-  removing the SimpleFIN connection) rely on the first check and on Access.
+  answers one (no CORS header is set). A write (`POST`, `PUT`, `PATCH`, `DELETE`) that carries a body (a `Content-Length` above
+  0, a streamed body, or none of that said but a body present) whose `Content-Type` is not `application/json` (parameters and
+  case aside) is a 415 `unsupported_media_type` before the login is looked at, the body is read or any route runs. It is its
+  own check (`requireJsonBody` in `src/api/cross-site.ts`) because Hono's `json` validator reads a body that isn't declared as
+  JSON as `{}`, and a route whose body is all optional (`POST /api/aliases/cleanup-proposal` was the one) would accept
+  that and act on it. Tested on that route with `text/plain`, a form, multipart and no type, and on a route with required
+  fields (`cross-site.test.ts`). Not behind it: Discord's route (mounted before it; its signature is checked over the raw
+  body before the body is parsed) and writes with no body. The four routes that read no body (Bob's confirm and cancel,
+  `POST /api/reconcile/pull` and `DELETE /api/simplefin`; `POST /api/dev/run-jobs` is local only) rely on the cross-site
+  check and on Access, and `cross-site.test.ts` checks the guard lets them through.
 
 ### Headers
 
@@ -57,11 +67,12 @@ Checked in `test/api/security-headers.test.ts` (every answer, errors and 404s in
 - `/api/*` answers carry `Cache-Control: no-store`, `Strict-Transport-Security: max-age=63072000; includeSubDomains`,
   `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `X-Frame-Options: DENY`,
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` with camera, microphone and
-  geolocation closed, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, and Hono's
-  defaults (`Origin-Agent-Cluster`, `X-DNS-Prefetch-Control: off`, `X-Download-Options: noopen`,
-  `X-Permitted-Cross-Domain-Policies: none`, `X-XSS-Protection: 0`). No CORS header is ever sent.
+  geolocation closed, `Cross-Origin-Opener-Policy: same-origin` (set in `src/index.ts`), and Hono's `secureHeaders` defaults,
+  which `expectHardened` also asserts so a Hono upgrade that changes one fails the test: `Cross-Origin-Resource-Policy:
+same-origin`, `Origin-Agent-Cluster: ?1`, `X-DNS-Prefetch-Control: off`, `X-Download-Options: noopen`,
+  `X-Permitted-Cross-Domain-Policies: none` and `X-XSS-Protection: 0`. No CORS header is ever sent.
 - The app's static files (`apps/web/public/_headers`): HSTS with `includeSubDomains`, `X-Frame-Options: DENY`, a CSP that allows
-  only this origin (no inline script or style, no frames, no plugins, `base-uri 'none'`, `form-action 'self'`), `nosniff`,
+  only this origin, plus `data:` for images (`img-src 'self' data:`), (no inline script or style, no frames, no plugins, `base-uri 'none'`, `form-action 'self'`), `nosniff`,
   `Referrer-Policy: no-referrer`, the same closed `Permissions-Policy` and `Cross-Origin-Opener-Policy: same-origin`. The
   CSP is also evaluated in `apps/web/test/csp-eval.test.ts` and the a11y and CSP scripts under `scripts/`.
 - The landing page (`apps/landing/public/_headers`) has the same set with a CSP that allows no script at all. Its HSTS has
@@ -70,18 +81,29 @@ Checked in `test/api/security-headers.test.ts` (every answer, errors and 404s in
 ### Rate limits
 
 New in this change (`src/api/rate-limit.ts`, `test/api/rate-limit.test.ts`). Per signed-in person, counted from what the app
-already stores (no new table, no binding):
+already stores (no new table, no binding; one new index, `audit_log(actor_id, at)`, migration 0036, so the count reads only
+that person's lines; `rate-limit.test.ts` checks with `EXPLAIN QUERY PLAN` that the query uses it):
 
-| What                                              | Limit                                    | Counted from                                                                                      | Over the limit                                                       |
-| ------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Write requests (`POST`, `PUT`, `PATCH`, `DELETE`) | 120 in any minute, and 1,500 in any hour | the person's audit lines, one per distinct moment: a request that changes 300 entries counts once | `429`, `Retry-After`, the error shape `rate_limited` and plain words |
-| Bob questions                                     | 15 in any minute                         | the person's `ask` lines in `bob_asks` (with and without the model)                               | the same `429`; nothing is booked and the model is not called        |
+| What                                              | Limit                                    | Counted from                                                                                      | Over the limit                                                           |
+| ------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Write requests (`POST`, `PUT`, `PATCH`, `DELETE`) | 120 in any minute, and 1,500 in any hour | the person's audit lines, one per distinct moment: a request that changes 300 entries counts once | `429`, `Retry-After`, the error code `too_many_requests` and plain words |
+| Bob questions                                     | 15 in any minute                         | the person's `ask` lines in `bob_asks` (with and without the model)                               | the same `429`; nothing is booked and the model is not called            |
 
 - The numbers are generous on purpose: 120 a minute is two a second for a full minute, and 1,500 an hour is 25 a minute
   for an hour; a household's busy evening is a few dozen writes. The normal-use tests in `rate-limit.test.ts` write 100 in
   a minute, 1,200 in an hour and one request with 500 audit lines and are never limited.
 - A write refused before it landed (a bad body, a stale page) leaves no audit line and is not counted. Reads are not
   limited. The other person's limit is separate.
+- **A write that leaves no audit line is not counted, and so is never limited.** The one today is `PUT /api/dashboard/layout`
+  (a person's own card layout, one row of their own, at most 16 KB); `rate-limit.test.ts` checks it leaves none. Every other
+  write route the tests exercise (a quick entry, a Ledger transaction, an envelope move, an alias, a tag, an account change)
+  leaves its lines at the request's own clock under the person who wrote, which the limit counts; the same test file
+  writes 120 real requests in a minute and checks the 121st is refused. A new write route must do the same (stamp
+  `clock.now`, write an audit line) or say here that it is not counted.
+- `POST /api/aliases/cleanup-proposal` leaves a `bob_asks` line of kind `ask`, so it counts toward the 15 questions a minute
+  without being stopped by that limit: it can take a person to the limit, and their next typed question then waits.
+- A wait over 90 seconds is worded in minutes (rounded up) in the message; `Retry-After` always carries whole seconds. A person at
+  the hourly limit can wait up to about an hour for one place.
 - Bob's own caps are unchanged and sit behind this one: the daily neuron cap, the per-person daily limit of typed questions
   and 300 plain "Can I spend" questions a day (`src/bob/usage.ts`).
 - The page shows the server's words as they are (they say nothing was lost and how long to wait); with no body at all,
@@ -110,7 +132,9 @@ feature that adds a secret adds it to `Bindings` with the same comment and to th
 
 ### Audit logging
 
-- Every write leaves an audit line (`audit_log`, who, what, when, the row before and after) in the same batch as the change.
+- Every write that changes household data leaves an audit line (`audit_log`, who, what, when, the row before and after) in
+  the same batch as the change. The exception is `PUT /api/dashboard/layout`: a person's own card layout leaves none (see the
+  comment in `src/api/routes/pages.ts`), which also means the write limit does not count it.
   Triggers make the table append-only (`migrations/0001_guards.sql`). Lines for sensitive writes are content-free: fixed words,
   ids and counts, never a key, phone number or bank line.
 - The only `console` calls in the Worker write an error's kind and two fixed job sentences; a test fails if another appears.
@@ -128,7 +152,7 @@ feature that adds a secret adds it to `Bindings` with the same comment and to th
 ## Not done, and why
 
 - **Per-address limits on the routes with no login.** There are two: `GET /api/health` (touches nothing) and Discord's
-  interactions route (signature-checked before the body is read, and every question goes through Bob's shared daily cap).
+  interactions route (its signature is checked over the raw body before it is parsed, and every question goes through Bob's shared daily cap).
   Anyone else is stopped by Access before reaching the Worker. A per-address count would need a database write for every
   stranger's request, which turns a flood into a database flood. If the demo is ever opened without Access, put a
   Cloudflare rate limiting rule in front (`docs/deploy.md`, Public demo) instead of code here.

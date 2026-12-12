@@ -783,11 +783,11 @@ describe("the Reconcile page", () => {
 		const words =
 			"That's a lot of changes in a short time. Nothing was lost. Wait about 13 seconds and try again.";
 		const limited = await fakeServer(() =>
-			json({ error: { code: "rate_limited", message: words } }, 429),
+			json({ error: { code: "too_many_requests", message: words } }, 429),
 		).open();
 		await expect(limited.reconcileSnapshot()).rejects.toMatchObject({
 			status: 429,
-			code: "rate_limited",
+			code: "too_many_requests",
 			message: words,
 		});
 		const bare = await fakeServer(() => new Response("", { status: 429 })).open();

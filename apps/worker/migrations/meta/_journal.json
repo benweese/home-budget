@@ -162,6 +162,13 @@
       "when": 1796954265836,
       "tag": "0034_bob_proposals",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1797077200014,
+      "tag": "0036_audit_actor_index",
+      "breakpoints": true
     }
   ]
 }

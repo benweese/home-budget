@@ -2,7 +2,8 @@
  * How fast one signed-in person may write, and how fast they may ask Bob. A runaway script or a stolen login token can't
  * flood the database with writes or run Bob's model hot, and a household that uses the app normally never sees the limit.
  *
- * Nothing new is stored. The limit counts what the app already keeps (the pattern Bob's daily cap uses):
+ * No new table is stored. The limit counts what the app already keeps (the pattern Bob's daily cap uses), and reads the audit
+ * log through `audit_log_actor_at_idx` (migration 0036), so a count is a range scan of one person's lines:
  *
  *  - **Writes:** the person's audit lines (`audit_log`, `actor_id`). Every write the person makes lands one batch of audit
  *    lines at the request's moment, so the number of DISTINCT moments is the number of write requests that landed (one alias
@@ -28,7 +29,7 @@ import type { AppEnv } from "./env.ts";
 import { errorBody } from "./errors.ts";
 
 /** One limit: no more than `limit` in any `windowSeconds`. */
-export interface Window {
+export interface RateWindow {
 	readonly limit: number;
 	readonly windowSeconds: number;
 }
@@ -37,17 +38,26 @@ export interface Window {
  * Write requests one person may land: 120 a minute (two a second, for a minute straight: a person dragging and editing) and
  * 1,500 an hour (25 a minute for an hour). A busy evening of cleaning up merchants is a few dozen requests a minute at most.
  */
-export const WRITE_WINDOWS: readonly Window[] = [
+export const WRITE_WINDOWS: readonly RateWindow[] = [
 	{ limit: 120, windowSeconds: 60 },
 	{ limit: 1_500, windowSeconds: 3_600 },
 ];
 
 /** Questions one person may ask Bob in a minute: 15. Typing and sending one takes longer than four seconds. */
-export const BOB_ASK_WINDOW: Window = { limit: 15, windowSeconds: 60 };
+export const BOB_ASK_WINDOW: RateWindow = { limit: 15, windowSeconds: 60 };
 
-/** A fixed, plain answer for the person; the number of seconds is the only thing that changes. */
+/** Past this many seconds the wait is said in minutes: "about 3,598 seconds" means nothing to a person, "about 60 minutes" does. */
+const SAY_MINUTES_ABOVE = 90;
+
+/** How long to wait, in the words a person would use: seconds up to 90, then whole minutes (rounded up, so it is never too short). */
+export const waitWords = (seconds: number): string => {
+	if (seconds <= SAY_MINUTES_ABOVE) return `${String(seconds)} ${seconds === 1 ? "second" : "seconds"}`;
+	return `${String(Math.ceil(seconds / 60))} minutes`;
+};
+
+/** A fixed, plain answer for the person; the wait is the only thing that changes. (`Retry-After` always carries whole seconds.) */
 export const rateLimitWords = (what: "write" | "ask", seconds: number): string =>
-	`${what === "ask" ? "That's a lot of questions" : "That's a lot of changes"} in a short time. Nothing was lost. Wait about ${String(seconds)} ${seconds === 1 ? "second" : "seconds"} and try again.`;
+	`${what === "ask" ? "That's a lot of questions" : "That's a lot of changes"} in a short time. Nothing was lost. Wait about ${waitWords(seconds)} and try again.`;
 
 /**
  * The whole seconds until `oldest`, the moment of the `limit`-th newest request, leaves the window. It is inside the window, so
@@ -91,7 +101,9 @@ export async function askWait(db: Db, personId: string, now: Date): Promise<numb
 
 /** The 429: the one error shape, `Retry-After`, and words that say nothing about anyone's data. */
 export const tooFast = (c: Context<AppEnv>, what: "write" | "ask", seconds: number): Response =>
-	c.json(errorBody("rate_limited", rateLimitWords(what, seconds)), 429, { "Retry-After": String(seconds) });
+	c.json(errorBody("too_many_requests", rateLimitWords(what, seconds)), 429, {
+		"Retry-After": String(seconds),
+	});
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
