@@ -28,17 +28,24 @@ fifth group for it (split `src` and `test`) in `scripts/lint.mjs`.
 ## Using it
 
 - `npm run lint` is the whole check. `npm run lint -- <paths>` lints only those paths, in one process.
-- The script gives each process a 4 GB heap unless `NODE_OPTIONS` is already set. CI sets 8 GB, which also works, so the
-  workflow's setting can stay or go.
+- Flags alone (`npm run lint -- --fix`, `--quiet`, `--max-warnings 0`) still run all four processes, the flags on each. As soon
+  as one argument is a path, it is one process on those paths, as `npx eslint <paths>` would be. A flag that takes a value
+  (`--max-warnings 0`) is recognised from a short list in the script; an unknown one followed by a value reads as a path.
+- Each process gets a 4 GB heap unless `NODE_OPTIONS` already has a `--max-old-space-size`; any other `NODE_OPTIONS` you set
+  are kept and the 4 GB default is added. CI sets 8 GB, which also works, so the workflow's setting can stay or go.
 
 ## The security rules
 
-`eslint-plugin-security` runs on all code and every warning counts: a warning is a failure to fix, not noise.
+`eslint-plugin-security` runs on all code. Its rules are warnings, and nothing fails the run on a warning (no
+`--max-warnings 0` here or in CI), so the rule of this repo is a convention: a warning is a finding to fix before a PR, not
+noise. Add `--max-warnings 0` to a run (`npm run lint -- --max-warnings 0`) to make it a failure.
 
 - `detect-object-injection`: read a record through a `Map` (or name the keys), never `obj[key]` with a key that came from outside.
-- `detect-non-literal-regexp`: a regular expression is a literal. The one `new RegExp` in `packages/core/src/bob/act-parse.ts`
-  puts constant pieces together and is marked with the reason.
+- `detect-non-literal-regexp`: a regular expression is a literal. In Bob's request parser the one `new RegExp` in
+  `packages/core/src/bob/act-parse.ts` puts constant pieces together and is marked with the reason. (`guess.ts`, `validate.ts`
+  and `spend-question.ts` build a few too, each with its own marker.)
 - `detect-unsafe-regex`: counts quantifiers and optional groups, so a long phrase pattern trips it without being a nested loop.
-  The Bob request patterns in `act-parse.ts` are marked with the reason, and `bob-act-redos.test.ts` times worst-case
+  The Bob request patterns in `act-parse.ts` are marked with the reason (one block marker over the
+  patterns and `cleaned()`, so a regex added inside that block is covered too: give it its own check), and `bob-act-redos.test.ts` times worst-case
   500-character questions against all of them (a few milliseconds measured; the test allows 250). A new long pattern needs the
   same: a marked reason and a timing case.

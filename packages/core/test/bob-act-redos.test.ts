@@ -45,6 +45,14 @@ const PUMPS = [
 	"-",
 	"1,1,",
 	"of 1 ",
+	"plan ",
+	"amount ",
+	"costs ",
+	"envelope ",
+	"using ",
+	"from ",
+	"of jan ",
+	"of december ",
 ];
 const TAILS = ["", "!", " $", " to", " at", "#"];
 
