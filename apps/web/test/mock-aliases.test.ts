@@ -6,6 +6,7 @@ import {
 	aliasNamesSchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
+	cleanupWizardSnapshotSchema,
 	ALIAS_GONE_WORDS,
 } from "@home-budget/core/wire";
 import { aliasesSnapshot } from "@home-budget/mocks";
@@ -523,5 +524,71 @@ describe("Tidy up with Bob (canned)", () => {
 		const input = aliasCleanupInput([], ["Hemlock Cafe 12"], {});
 		const reply: unknown = JSON.parse(cannedReply(input));
 		expect(reply).toEqual({ groups: [] });
+	});
+});
+
+describe("the merchant cleanup wizard's read (MR-228)", () => {
+	const wizard = (cleanup?: "list" | "one" | "empty" | "elsewhere") =>
+		createMockDataSource({ as: "admin", ...(cleanup === undefined ? {} : { cleanup }) });
+
+	it("starts with several names, which the wire schema accepts, and never the private ones", async () => {
+		const snap = await wizard().cleanupWizard();
+		expect(cleanupWizardSnapshotSchema.safeParse(snap).success).toBe(true);
+		expect(snap.groups.map((g) => g.match)).toEqual([
+			"MOONLIT MARKET",
+			"COBWEB SUBSCRIPTION BOX",
+			"WITCH HAZEL APOTHECARY",
+			"CAULDRON & CO",
+		]);
+		expect(JSON.stringify(snap)).not.toMatch(/SECRET|BAKERY/);
+	});
+
+	it("hides only another person's private envelope, as the API does: the admin's own is on the list (S4)", async () => {
+		// The demo admin made the "trains" envelope (private), so the place tied to it is theirs to see.
+		const snap = await wizard().cleanupWizard();
+		expect(snap.merchants.map((m) => m.name)).toContain("Model Rail Emporium");
+	});
+
+	it("says where the read starts and that nothing was cut", async () => {
+		expect(await wizard().cleanupWizard()).toMatchObject({ since: "2025-12-03", truncated: false });
+	});
+
+	it("each start is one switch away: one name, none, only names it can't fix", async () => {
+		expect((await wizard("one").cleanupWizard()).groups.map((g) => g.match)).toEqual([
+			"COBWEB SUBSCRIPTION BOX",
+		]);
+		expect(await wizard("empty").cleanupWizard()).toMatchObject({ groups: [], elsewhere: [] });
+		const rest = await wizard("elsewhere").cleanupWizard();
+		expect(rest.groups).toEqual([]);
+		expect(rest.elsewhere.map((e) => e.name)).toEqual(["Card", "&"]);
+		expect(mockOptionsFromSearch("?cleanup=one", true).cleanup).toBe("one");
+		expect(mockOptionsFromSearch("?cleanup=nope", true).cleanup).toBeUndefined();
+		expect(mockOptionsFromSearch("?cleanup=one", false)).toEqual({});
+	});
+
+	it("a saved alias takes its name off the list, and a place that exists takes the words as a spelling", async () => {
+		const source = wizard();
+		const [first, , , last] = (await source.cleanupWizard()).groups;
+		const saved = await source.saveAlias({
+			match: first?.match ?? "",
+			merchant: "Moonlit Market",
+			cardPayment: false,
+			notes: "",
+			requestId: "wizard-0001",
+		});
+		expect(saved.kind).toBe("saved");
+		const after = await source.cleanupWizard();
+		expect(after.groups.map((g) => g.match)).not.toContain("MOONLIT MARKET");
+		expect(after.merchants.map((m) => m.name)).toContain("Moonlit Market");
+		expect(last?.match).toBe("CAULDRON & CO");
+	});
+
+	it("a Member's read rejects 403 and the error scenario rejects with its words", async () => {
+		await expect(createMockDataSource({ as: "member" }).cleanupWizard()).rejects.toMatchObject({
+			status: 403,
+		});
+		await expect(createMockDataSource({ as: "admin", scenario: "error" }).cleanupWizard()).rejects.toThrow(
+			"Can't reach the server right now.",
+		);
 	});
 });

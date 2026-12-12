@@ -217,7 +217,7 @@ test("pressing the foot opens the Account page, and there the link is the curren
 });
 
 test("on Settings or a Manage page the foot has the current-section marks, but no aria-current", async () => {
-	for (const path of ["/settings", "/aliases", "/money-movements"]) {
+	for (const path of ["/settings", "/aliases", "/cleanup", "/money-movements"]) {
 		const root = await shell("admin", 1280, path);
 		const foot = root.querySelector(".sidebar-foot-link");
 		expect(foot?.getAttribute("aria-current"), path).toBeNull();

@@ -60,6 +60,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/bob",
 		"/reconcile",
 		"/aliases",
+		"/cleanup",
 		"/cards",
 		"/tags",
 		"/recurring",
@@ -72,6 +73,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 	expect(listed.filter((r) => r.home === "account").map((r) => r.path)).toEqual([
 		"/reconcile",
 		"/aliases",
+		"/cleanup",
 		"/cards",
 		"/tags",
 		"/recurring",
@@ -112,6 +114,7 @@ test("every row on the Account page is the admin's, has a name and one plain lin
 	expect(accountLinks(routes, "admin").map((l) => [l.path, l.section])).toEqual([
 		["/reconcile", "Manage"],
 		["/aliases", "Manage"],
+		["/cleanup", "Manage"],
 		["/cards", "Manage"],
 		["/tags", "Manage"],
 		["/recurring", "Manage"],
@@ -174,6 +177,7 @@ test("only the admin is offered Reconcile, Aliases, Cards, Tags, Recurring, Mone
 	expect(routes.filter((r) => r.audience !== undefined).map((r) => [r.path, r.audience])).toEqual([
 		["/reconcile", "admin"],
 		["/aliases", "admin"],
+		["/cleanup", "admin"],
 		["/cards", "admin"],
 		["/tags", "admin"],
 		["/recurring", "admin"],
@@ -312,6 +316,7 @@ test("desktop, member: the same six pages, no Reconcile, editors, Settings or Ma
 		"/reconcile",
 		"/settings",
 		"/aliases",
+		"/cleanup",
 		"/cards",
 		"/tags",
 		"/recurring",

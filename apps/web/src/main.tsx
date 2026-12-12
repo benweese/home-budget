@@ -16,6 +16,7 @@ import "./pages/settings/settings.css";
 import "./pages/account/account.css";
 import "./pages/aliases/aliases.css";
 import "./pages/aliases/tidy.css";
+import "./pages/cleanup/cleanup.css";
 import "./pages/cards/cards.css";
 import "./pages/tags/tags.css";
 import "./pages/recurring/recurring.css";

@@ -1024,7 +1024,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		storedPhone: account.storedPhone,
 		accountAudit: account.accountAudit,
 		accountCards: account.accountCards,
-		...createMockAliases(role, options.aliases, () => (broken ? unreachable() : undefined)),
+		...createMockAliases(role, options.aliases, () => (broken ? unreachable() : undefined), options.cleanup),
 		...createMockCards(role, options.cards, () => (broken ? unreachable() : undefined)),
 		...createMockTags(role, options.tags, () => (broken ? unreachable() : undefined)),
 		...recurring,

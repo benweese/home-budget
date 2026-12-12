@@ -19,6 +19,7 @@ these pages record the rules and why the app is built the way it is.
 - [The Lynx Ledger](./ledger-page): the day-by-day view, the Danger zone, moving between days and Add a transaction.
 - [The Reconcile page](./reconcile-page): what each button does, what needs a decision, the last run and the run history.
 - [The Aliases page](./aliases-page): the admin's list of bank words that name a merchant, what a new Match would catch, and Try a bank line.
+- [The Merchant cleanup page](./cleanup-page): the admin's step-by-step screen for bank names no alias catches: name each place once, skip, or go back; one alias per step.
 - [The Cards page](./cards-page): the admin's list of cards (last four digits, whose, from which day to which day), End and Remove, and a look-up of whose a pasted bank line is.
 - [The Tags page](./tags): the household's short list of tags on purpose (Bill, Subscription, Gift), how a note's `#word` is read against it, and the usage numbers for Insights.
 - [The Recurring items page](./recurring-page): the admin's list of bills, paychecks and transfers that repeat, with add, change, End and Remove, and when each rule falls.

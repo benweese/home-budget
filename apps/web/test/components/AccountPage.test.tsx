@@ -160,6 +160,7 @@ test("the route says it couldn't load, with Try again, when the session can't be
 const ADMIN_ROWS = [
 	["Reconcile", "Check the bank's latest lines against what was entered."],
 	["Aliases", "Bank words that name a merchant, and the envelope they usually go to."],
+	["Merchant cleanup", "Walk the merchants the bank names, one at a time, and give each a clean name."],
 	["Cards", "Which card ends in which four digits, and who it belongs to."],
 	["Tags", "The tags the household chose on purpose, like bill or subscription."],
 	["Recurring", "Bills and paychecks that come back every week or month."],
@@ -171,7 +172,7 @@ const rowsOf = (list: Element | null | undefined) =>
 		row.querySelector(".acct-link-about")?.textContent,
 	]);
 
-test("the admin's page lists Manage (the six editors) then Settings and help (Settings, Help and emergency), each row a name and one plain line", async () => {
+test("the admin's page lists Manage (the seven editors) then Settings and help (Settings, Help and emergency), each row a name and one plain line", async () => {
 	const root = mount(<AccountPage facts={real} links={accountLinks(routes, "admin")} />);
 	const sections = [...root.querySelectorAll(".acct-links")];
 	expect(sections.map((s) => s.querySelector("h2")?.textContent)).toEqual(["Manage", "Settings and help"]);

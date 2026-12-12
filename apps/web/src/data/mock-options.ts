@@ -7,6 +7,7 @@
 import { TAX_PLACES } from "@home-budget/core";
 import type {
 	AliasesScenario,
+	CleanupScenario,
 	CardsScenario,
 	TagsScenario,
 	EnvelopesScenario,
@@ -58,6 +59,8 @@ export interface MockOptions {
 	readonly simplefin?: MockSimplefinStart;
 	/** Which table the Aliases page starts with (`?aliases=list|empty|problems`); none = the usual list. */
 	readonly aliases?: AliasesScenario;
+	/** Which names the Merchant cleanup wizard starts with (`?cleanup=list|one|empty|elsewhere`); none = several. */
+	readonly cleanup?: CleanupScenario;
 	/** Which table the Cards page starts with (`?cards=list|empty|problems`); none = the usual list. */
 	readonly cards?: CardsScenario;
 	/** Which list the Tags page starts with (`?tags=list|empty|problems`); none = the usual list. */
@@ -117,6 +120,14 @@ export const MOCK_ALIASES_STARTS = [
 	"problems",
 ] as const satisfies readonly AliasesScenario[];
 
+/** The names the mock Merchant cleanup wizard can start with (`?cleanup=...`). */
+export const MOCK_CLEANUP_STARTS = [
+	"list",
+	"one",
+	"empty",
+	"elsewhere",
+] as const satisfies readonly CleanupScenario[];
+
 /** The tables the mock Cards page can start with (`?cards=...`). */
 export const MOCK_CARDS_STARTS = ["list", "empty", "problems"] as const satisfies readonly CardsScenario[];
 /** The lists the mock Tags page can start with (`?tags=...`). */
@@ -140,6 +151,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const as = (["member", "admin"] as const).find((r) => r === params.get("as"));
 	const simplefin = MOCK_SIMPLEFIN_STARTS.find((s) => s === params.get("simplefin"));
 	const aliases = MOCK_ALIASES_STARTS.find((s) => s === params.get("aliases"));
+	const cleanup = MOCK_CLEANUP_STARTS.find((s) => s === params.get("cleanup"));
 	const cards = MOCK_CARDS_STARTS.find((s) => s === params.get("cards"));
 	const tags = MOCK_TAGS_STARTS.find((s) => s === params.get("tags"));
 	const recurring = MOCK_RECURRING_STARTS.find((s) => s === params.get("recurring"));
@@ -158,6 +170,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(params.get("avatars") === "none" ? { noAvatars: true } : {}),
 		...(simplefin === undefined ? {} : { simplefin }),
 		...(aliases === undefined ? {} : { aliases }),
+		...(cleanup === undefined ? {} : { cleanup }),
 		...(cards === undefined ? {} : { cards }),
 		...(tags === undefined ? {} : { tags }),
 		...(recurring === undefined ? {} : { recurring }),

@@ -205,6 +205,12 @@ import {
 	tagBlankForm,
 	tagSaveCheck,
 	unlistedNoteTags,
+	cleanupWizardPlan,
+	cleanupWizardSnapshot,
+	cleanupWizardView,
+	wizardWindow,
+	WIZARD_LINE_LIMIT,
+	WIZARD_START,
 } from "@home-budget/core";
 import {
 	ALIAS_VARY_NOW,
@@ -262,6 +268,10 @@ import {
 	envelopeFacts,
 	reunionFacts,
 	flagsInput,
+	cleanupWizardAccounts,
+	cleanupWizardLines,
+	cleanupWizardRead,
+	cleanupMortgageWords,
 } from "../src/index.ts";
 
 /** A made-up terminal number on a bank line, built from parts. */
@@ -3621,6 +3631,114 @@ describe("Savings plans (MR-220 to MR-227)", () => {
 		expect(page.closed.map((r) => r.name)).toEqual(["Garden gnome"]);
 		expect(page.setAsideCents).toBe(442_000);
 	});
+});
+
+describe("The merchant cleanup wizard (MR-228)", () => {
+	const must = <T>(value: T | undefined): T => {
+		if (value === undefined) throw new Error("missing");
+		return value;
+	};
+	const table = aliasesSnapshot("list");
+	const read = (scenario: Parameters<typeof cleanupWizardLines>[0]) =>
+		cleanupWizardSnapshot({
+			read: cleanupWizardRead,
+			snapshot: table,
+			lines: cleanupWizardLines(scenario),
+			accounts: cleanupWizardAccounts(),
+			mortgageWords: cleanupMortgageWords(),
+		});
+
+	rule(
+		"MR-228",
+		"the wizard steps through the names no alias catches, most lines first, one alias write each",
+		() => {
+			const snap = read("list");
+			expect(snap.groups.map((g) => [g.name, g.match, g.count])).toEqual([
+				["MOONLIT MARKET #4412", "MOONLIT MARKET", 4],
+				["COBWEB SUBSCRIPTION BOX #1021", "COBWEB SUBSCRIPTION BOX", 3],
+				["WITCH HAZEL APOTHECARY", "WITCH HAZEL APOTHECARY", 2],
+				["CAULDRON & CO", "CAULDRON & CO", 1],
+			]);
+			// Another person's private envelope: no step, no count, no name anywhere in the answer.
+			expect(JSON.stringify(snap)).not.toMatch(/SECRET|BAKERY|4_800|4800/);
+			expect(snap.looked).toBe(14);
+			expect(snap.elsewhere.map((e) => [e.name, e.count])).toEqual([
+				["Card", 1],
+				["&", 1],
+			]);
+			const first = snap.groups.at(0);
+			expect(first?.examples.map((e) => [e.date, e.amountCents])).toEqual([
+				["2026-12-02", -4_000],
+				["2026-11-26", -5_500],
+				["2026-11-19", -3_120],
+			]);
+			expect(first?.more).toBe(1);
+			// Saving a step is ONE write: a new alias for a new name, another spelling for a place that exists.
+			const fresh = cleanupWizardPlan(table, must(first), { kind: "new", name: "Moonlit Market" });
+			expect(fresh).toMatchObject({
+				ok: true,
+				created: true,
+				request: { match: "MOONLIT MARKET", merchant: "Moonlit Market" },
+			});
+			const existing = cleanupWizardPlan(table, must(snap.groups.at(3)), {
+				kind: "existing",
+				aliasId: "alias-3",
+			});
+			expect(existing).toMatchObject({
+				ok: true,
+				created: false,
+				request: { id: "alias-3", match: "Hemlock & Co | CAULDRON & CO", envelopeId: "shopping" },
+			});
+			// Once the alias is in the table the name is no longer on the list.
+			if (!fresh.ok) throw new Error("no plan");
+			const after = cleanupWizardSnapshot({
+				read: cleanupWizardRead,
+				snapshot: { ...table, aliases: [...table.aliases, { ...fresh.request, id: "alias-new" }] },
+				lines: cleanupWizardLines("list"),
+				accounts: cleanupWizardAccounts(),
+				mortgageWords: cleanupMortgageWords(),
+			});
+			expect(after.groups.map((g) => g.match)).not.toContain("MOONLIT MARKET");
+			expect(read("empty").groups).toEqual([]);
+			expect(cleanupWizardView(read("empty"), WIZARD_START).emptyTitle).toBe("Nothing to clean up");
+			expect(cleanupWizardView(snap, WIZARD_START).progress).toBe("1 of 4");
+			// The words catch every line of the name, even when the lines are as long as each other.
+			const spring = cleanupWizardSnapshot({
+				read: cleanupWizardRead,
+				snapshot: table,
+				lines: [
+					{
+						id: "s1",
+						date: parseIsoDate("2026-12-02"),
+						text: "SPRING VALLEY COFFEE ROASTERS 1",
+						amountCents: -500,
+						hidden: false,
+					},
+					{
+						id: "s2",
+						date: parseIsoDate("2026-12-01"),
+						text: "SPRING VALLEY COFFEE CART 2",
+						amountCents: -400,
+						hidden: false,
+					},
+				],
+			});
+			expect(spring.groups.map((g) => [g.match, g.count])).toEqual([["SPRING VALLEY COFFEE", 2]]);
+			// How far back it read: the demo's year, and the page says so; a cut read says the newest 3,000 were read.
+			expect(cleanupWizardView(snap, WIZARD_START).readNote).toBe(
+				"Read the lines back to Wed, Dec 3, 2025. Older lines are not checked.",
+			);
+			const window = wizardWindow(
+				Array.from({ length: WIZARD_LINE_LIMIT + 1 }, (_, i) => ({
+					id: `w${String(i)}`,
+					date: parseIsoDate(i === 0 ? "2026-01-10" : "2026-11-02"),
+				})),
+				parseIsoDate("2026-12-03"),
+			);
+			expect(window).toMatchObject({ truncated: true, since: "2026-11-02" });
+			expect(window.lines).toHaveLength(WIZARD_LINE_LIMIT);
+		},
+	);
 });
 
 describe("money rules guard", () => {

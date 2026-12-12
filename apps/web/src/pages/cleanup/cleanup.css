@@ -1,0 +1,175 @@
+/* The Merchant cleanup page (admin): one name at a time in a card, then the names an alias can't fix. One column in reading order at
+   every width, so 320px and 300% text never scroll sideways; the card stops at 40rem so a field is never wider than a line is
+   comfortable to scan. Colours, sizes and spacing come from the tokens; no animation; no inline styles (the CSP). */
+
+.cw {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.cw > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.cw-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	width: 100%;
+	max-width: 40rem;
+}
+.cw-body > *,
+.cw-card > *,
+.cw-form > *,
+.cw-examples > *,
+.cw-elsewhere > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.cw-intro,
+.cw-muted {
+	color: var(--hb-color-text-muted);
+}
+.cw-muted {
+	margin: 0;
+}
+
+/* The status box stays in the page while empty (zero height), so words that arrive in it are announced; focus lands here by script. */
+.cw-notice-box:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+.cw-notice-box:focus,
+.cw-heading:focus,
+.cw-bob:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+
+.cw-card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+	justify-items: start;
+}
+.cw-card .hb-field,
+.cw-card .hb-choice-group {
+	width: 100%;
+}
+.cw-heading,
+.cw-subheading {
+	margin: 0;
+}
+.cw-name {
+	font-size: 1.25rem;
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+.cw-status-line {
+	font-weight: 700;
+}
+
+/* The lines: a stacked card each, day and words first, the amount under them, so a phone never needs a table. */
+.cw-examples {
+	display: grid;
+	gap: var(--hb-space-2);
+	width: 100%;
+}
+.cw-lines {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: var(--hb-space-2);
+}
+.cw-line {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+	padding-block: var(--hb-space-2);
+	border-top: 1px solid var(--hb-color-divider);
+}
+.cw-line-day {
+	color: var(--hb-color-text-muted);
+}
+.cw-line-text {
+	overflow-wrap: anywhere;
+}
+
+.cw-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	width: 100%;
+}
+.cw-actions,
+.cw-chip-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+	align-items: center;
+}
+.cw-bob {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+.cw-bob-status:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+.cw-bob-status > p {
+	margin: 0;
+}
+
+/* "Also apply to N earlier entries?": one column, lines wrap anywhere, so a long bank name never pushes the page wider. */
+.cw-ask {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	width: 100%;
+	max-width: 100%;
+}
+.cw-ask > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.cw-ask:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.cw-ask-list {
+	margin: 0;
+	padding-inline-start: var(--hb-space-4);
+	display: grid;
+	gap: var(--hb-space-2);
+	overflow-wrap: anywhere;
+}
+
+/* A long name from Bob, or a long bank name, wraps instead of widening the chip, the button or the card. */
+.cw-chip-row > *,
+.cw-chip-row .hb-button-wrap,
+.cw-actions .hb-button-wrap {
+	min-width: 0;
+	max-width: 100%;
+}
+.cw-chip-row .hb-chip,
+.cw-chip-row .hb-button {
+	max-width: 100%;
+	overflow-wrap: anywhere;
+	white-space: normal;
+	text-align: start;
+}
+.cw-read-note {
+	overflow-wrap: anywhere;
+}

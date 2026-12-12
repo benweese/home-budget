@@ -14,6 +14,7 @@ import type {
 	StoredEntry,
 	AddChargeResult,
 	AliasesSnapshot,
+	CleanupWizardSnapshot,
 	AvatarKey,
 	BobAnswer,
 	CardsSnapshot,
@@ -442,6 +443,12 @@ export interface DataSource {
 	 * core's `aliasesPage`, `aliasCatches` and `tryLine` word it.
 	 */
 	aliasesSnapshot(): Promise<AliasesSnapshot>;
+	/**
+	 * The merchant cleanup wizard's steps (admin only: a Member's read rejects with {@link DataSourceError} status 403): the bank
+	 * names no alias catches, a few lines each, the names an alias can't fix, and the places to pick from. Another person's private
+	 * lines are left out whole. Saving a step is {@link saveAlias} (with {@link previewAliasApply} for "also apply to earlier entries").
+	 */
+	cleanupWizard(): Promise<CleanupWizardSnapshot>;
 	/**
 	 * Saves one alias (admin only): a new row, or the row named by `id`. The server checks the fields again on its own rows:
 	 * a form that isn't good comes back as `refused` with the same per-field words as core's `aliasFormCheck`, and a row that

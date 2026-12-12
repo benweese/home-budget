@@ -28,6 +28,7 @@ import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { accountStates } from "./gallery-account.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
 import { tidyStates } from "./gallery-tidy.tsx";
+import { cleanupStates } from "./gallery-cleanup.tsx";
 import { findStates } from "./gallery-find.tsx";
 import { searchStates } from "./gallery-search.tsx";
 import { cardsStates } from "./gallery-cards.tsx";
@@ -1489,6 +1490,24 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						groups left undone).
 					</p>
 					{tidyStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-cleanup") && (
+				<section class="gallery-section" aria-labelledby="g-cleanup">
+					<h2 id="g-cleanup">Merchant cleanup states</h2>
+					<p>
+						The wizard on the Merchant cleanup page: loading and couldn't load, a step (nothing typed, a name
+						and words typed with "also apply" ticked, a place that exists picked, the fields refused, no place
+						picked), Bob's name idea (a chip, reading, resting, no idea), saving, saved with the next step, a
+						save that failed, a skipped and a saved step seen again, the last step, a single name, the end,
+						nothing to clean up and only names an alias can't fix.
+					</p>
+					{cleanupStates().map(([title, node]) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

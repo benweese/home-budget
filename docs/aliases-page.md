@@ -71,6 +71,8 @@ The page is built from the shared **list kit** (the same parts the Money movemen
    more)** asks again. The result is announced in the status box: "Applied to 12 entries.", or "10 applied, 2 changed meanwhile
    and were skipped." (shown as a caution) when someone changed an entry after the question was asked.
 
+The [Merchant cleanup page](./cleanup-page) is the guided way to name the bank names no alias catches yet: one step per name, each saved through the routes below.
+
 ## One alias per place (MR-200)
 
 An alias is a place: its **name** is the one the app uses, and its **Match** holds every way the bank writes it, separated by a `|`
