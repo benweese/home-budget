@@ -30,6 +30,7 @@ import {
 	type ReconcileCounts,
 	type ReconcileWindow,
 } from "./reconcile.ts";
+import { leaveSkippedLines } from "./reconcile-undo.ts";
 import { rollPlan, type RollState } from "./roll.ts";
 import { reconcilePlan, type ReconcileEntry } from "./writes.ts";
 
@@ -52,6 +53,11 @@ export interface PullInput {
 	 * an owner when the bank pairs them; leave it out and a pairing never touches an owner.
 	 */
 	readonly entryOwners?: ReadonlyMap<string, EntryOwnerFacts>;
+	/**
+	 * Bank lines to leave out of this pull: the ones whose added entry the admin took back with "Undo the last reconcile" (MR-251),
+	 * by the bank's own id. They are not matched, added, counted or rolled for, as if the bank never listed them.
+	 */
+	readonly skippedBankLines?: ReadonlySet<string>;
 	readonly today: IsoDate;
 	/** The first day the run reports on. */
 	readonly windowFrom: IsoDate;
@@ -171,7 +177,11 @@ function pairedOwner(
 	return owner === HOUSEHOLD ? undefined : owner;
 }
 
-export function pullReconcile(input: PullInput): PullResult {
+export function pullReconcile(whole: PullInput): PullResult {
+	const input: PullInput = {
+		...whole,
+		bankItems: leaveSkippedLines(whole.bankItems, whole.skippedBankLines),
+	};
 	const window = windowOf(input);
 	const ctx: MatchContext = {
 		aliases: input.aliases,

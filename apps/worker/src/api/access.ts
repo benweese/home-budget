@@ -187,6 +187,9 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/reconcile/actions", access: "admin", action: "reconcile" },
 	// "Pull now": runs the bank pull and reconcile on demand, in the mode Settings say. Admin only, written for real.
 	{ method: "POST", path: "/api/reconcile/pull", access: "admin", action: "reconcile" },
+	// "Undo the last reconcile" (MR-250) and the change history (MR-251): Admin only. The undo is written for real, once per run.
+	{ method: "POST", path: "/api/reconcile/undo", access: "admin", action: "reconcile" },
+	{ method: "GET", path: "/api/reconcile/history", access: "admin", action: "reconcile" },
 	{ method: "GET", path: "/api/recurring", access: "admin", action: "recurring" },
 	// The Recurring items page (MR-124): its data, saving an item (new, changed or a new rule), ending one and removing (archiving) one.
 	{ method: "GET", path: "/api/recurring/snapshot", access: "admin", action: "recurring" },

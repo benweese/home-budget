@@ -8,6 +8,13 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	addDays,
+	auditHistoryView,
+	classifyAuditLine,
+	leaveSkippedLines,
+	planUndo,
+	skippedBankLines,
+	undoDoneWords,
+	type UndoInput,
 	computeFlags,
 	flagsFor,
 	FLAG_LIMITS,
@@ -3483,6 +3490,130 @@ describe("warning flags (MR-240 to MR-246)", () => {
 			expect(flags[1]?.facts).toEqual({ rule: "canary-hit", count: 1, prefixes: ["zzz"] });
 			// With no catches there is no flag, and the demo's own flags are the same as before.
 			expect(raised.some((f) => f.rule === "canary-hit")).toBe(false);
+		},
+	);
+});
+
+describe("undoing a reconcile and its history (MR-250, MR-251)", () => {
+	const RUN_AT = "2026-12-04T08:00:00.000Z";
+	const input = (more: Partial<UndoInput> = {}): UndoInput => ({
+		runs: [
+			{
+				id: "run-3",
+				startedAt: "2026-12-04T09:00:00.000Z",
+				mode: "live",
+				outcome: "ok",
+				added: 0,
+				updated: 0,
+			},
+			{ id: "run-2", startedAt: RUN_AT, mode: "live", outcome: "ok", added: 1, updated: 1 },
+			{
+				id: "run-1",
+				startedAt: "2026-12-03T08:00:00.000Z",
+				mode: "live",
+				outcome: "ok",
+				added: 2,
+				updated: 0,
+			},
+		],
+		recorded: new Set(["run-1", "run-2"]),
+		undone: new Map(),
+		changes: [
+			{ runId: "run-2", entryId: "coffee", kind: "added", undone: null },
+			{ runId: "run-2", entryId: "roost", kind: "changed", undone: null },
+			{ runId: "run-1", entryId: "older", kind: "added", undone: null },
+		],
+		entries: new Map([
+			["coffee", { archived: false, updatedAt: RUN_AT }],
+			["roost", { archived: false, updatedAt: "2026-12-04T09:30:00.000Z" }],
+			["older", { archived: false, updatedAt: "2026-12-03T08:00:00.000Z" }],
+		]),
+		...more,
+	});
+
+	rule(
+		"MR-250",
+		"only the newest run that wrote something is undone, once; a line edited since is left alone; a locked added line is taken back",
+		() => {
+			const plan = planUndo(input());
+			// The quiet 9:00 run is skipped over; the older run is never offered.
+			expect(plan.runId).toBe("run-2");
+			expect(plan.revert).toEqual([{ entryId: "coffee", kind: "added" }]);
+			expect(plan.leave).toEqual([{ entryId: "roost", kind: "changed", why: "edited" }]);
+			expect(plan.offer).toMatchObject({
+				kind: "ready",
+				revertAdded: 1,
+				revertChanged: 0,
+				leftEdited: 1,
+				leftGone: 0,
+			});
+			// Removed since: counted as gone, not as edited.
+			const gone = planUndo(input({ entries: new Map([["roost", { archived: true, updatedAt: RUN_AT }]]) }));
+			expect(gone.leave.map((l) => [l.entryId, l.why])).toEqual([
+				["coffee", "gone"],
+				["roost", "gone"],
+			]);
+			expect(gone.offer).toMatchObject({ kind: "none", reason: "nothing-left" });
+			// Once: after an undo the same run answers "undone" and plans nothing, and no older run is offered.
+			const again = planUndo(
+				input({
+					undone: new Map([["run-2", { at: "2026-12-04T10:00:00.000Z", reverted: 1, leftAlone: 1 }]]),
+				}),
+			);
+			expect(again.offer).toMatchObject({ kind: "undone", reverted: 1, leftAlone: 1 });
+			expect([again.revert, again.leave]).toEqual([[], []]);
+			expect(undoDoneWords(1, 1, 0)).toContain("1 line was edited since");
+			// A run from before change rows existed can't be taken back.
+			expect(planUndo(input({ recorded: new Set(["run-1"]) })).offer).toMatchObject({
+				kind: "none",
+				reason: "not-recorded",
+			});
+		},
+	);
+
+	rule(
+		"MR-251",
+		"a bank line whose added entry was taken back is left out of later pulls; the history says who, what and when and holds no amount or name",
+		() => {
+			const bank = (id: string, amountCents: number): BankItem => ({
+				id,
+				amountCents,
+				description: "CRYPT COFFEE CART",
+				pending: false,
+			});
+			const lines = [bank("bank-coffee", -450), bank("bank-coffee-2", -475)];
+			const skipped = skippedBankLines([
+				{ kind: "added", undone: "reverted", bankLineId: "bank-coffee" },
+				{ kind: "added", undone: "edited", bankLineId: "bank-other" },
+				{ kind: "changed", undone: "reverted", bankLineId: null },
+				{ kind: "added", undone: null, bankLineId: "bank-later" },
+			]);
+			expect([...skipped]).toEqual(["bank-coffee"]);
+			expect(leaveSkippedLines(lines, skipped).map((l) => l.id)).toEqual(["bank-coffee-2"]);
+			expect(classifyAuditLine("scheduled_job", "create")).toBeUndefined();
+			const view = auditHistoryView(
+				{
+					lines: [
+						{
+							id: "audit-1",
+							at: "2026-12-04T08:00:00Z",
+							actor: null,
+							area: "reconcile",
+							verb: "ran",
+							noun: "reconcile-run",
+							counts: [1, 1],
+						},
+					],
+					total: 1,
+					hasMore: false,
+				},
+				"all",
+				new Date("2026-12-04T15:00:00Z"),
+				"America/New_York",
+			);
+			expect(view.rows.map((r) => r.what)).toEqual(["ran and added 1 line and changed 1 line."]);
+			expect(view.statusText).toBe("Showing 1 of 1 change.");
+			expect(JSON.stringify(view)).not.toMatch(/\$|[0-9]{3,}/);
 		},
 	);
 });

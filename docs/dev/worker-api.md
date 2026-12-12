@@ -122,6 +122,13 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
   made, found from the entry's create audit line) only while it is typed, Planned or Charged, never touched (`updated_at` =
   `created_at`, no later audit line) and not locked, and only for the person in `created_by` or the Admin (anyone else just reads "not yours", whatever the entry). A refusal is 200
   `{ kind: "refused", reason, message }` in plain words and writes nothing; success is `{ kind: "undone", entryId, movedBack, message }`.
+  **Undo the last reconcile** (`api/reconcile-undo.ts`, MR-250; Admin only, 403 before the body is read): `POST /api/reconcile/undo` (body `{ requestId }`; answers
+  `{ kind: "done", reverted, leftEdited, leftGone, message }` or `{ kind: "refused", reason: "nothing" | "already" | "stale", message }`, both 200) works on the newest live ok run that wrote anything. One
+  guarded `db.batch`, set-based: archive the lines the run added whose `updated_at` is still the run's, restore the changed columns from `before_json` (and `roll_state`), mark each row
+  `reverted` / `edited` / `gone`, insert the `reconcile_undos` row, and write audit lines (one `undo` on `reconcile_runs`, content-free, and one `reconcile-undo` per entry). The guard is "no undo row for this run
+  and no newer live run that wrote", so a race or a double press writes once; a repeat of the same `requestId` gets the first answer (another person's is 409). `GET /api/reconcile` carries
+  `undo` (core's `UndoOffer`) and each run's `undoneAt`. **The change history** (`api/audit-history-data.ts`, MR-251; Admin only): `GET /api/reconcile/history?area=&skip=` reads `audit_log` (and the runs, for their counts)
+  newest first, 25 a time, by area; it leaves out `scheduled_job`, `ledger_work`, system lines on `entries` and the per-entry undo lines, and sends only who, area, verb, noun, when and counts: never `before_json` / `after_json`.
   `POST /api/reconcile/actions` (body `{ itemId, action, requestId }`, Admin only, 403 before the body is read): `itemId` is
   `<kind>:<entry id>`. Still coming restarts the roll cap (`roll_state.origin` = today); Skip this one / Drop this? archive the
   entry; Ended archives it and sets the recurring item's `end_date` to the day before its occurrence (the entry's `scheduled_date`, else the schedule's occurrence on the day it started rolling; an item that ended on its first occurrence is archived instead). Answers `done` / `refused`

@@ -832,6 +832,48 @@ interactions.push(
 		),
 	},
 	{
+		name: "reconcile: Undo the last reconcile asks first",
+		path: RECON,
+		forced: true,
+		run: onReconcile(press("Undo the last reconcile"), (p) =>
+			p.getByRole("button", { name: /^Yes, undo it/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: Undo the last reconcile, then Yes, undo it",
+		path: RECON,
+		run: onReconcile(press("Undo the last reconcile"), press(/^Yes, undo it/), (p) =>
+			p
+				.getByText(/^Undone\. /)
+				.first()
+				.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: the last run was already undone",
+		path: `${RECON}&mock=undone`,
+		run: onReconcile((p) =>
+			p
+				.getByText(/^Undone /)
+				.first()
+				.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: the Activity list opened (a phone's folded disclosure, Show more and a filter)",
+		path: RECON,
+		run: onReconcile(
+			async (p) => {
+				const fold = p.locator("details.rec-activity-fold");
+				if ((await fold.count()) > 0 && (await fold.getAttribute("open")) === null)
+					await fold.locator("summary").click();
+			},
+			(p) => p.getByText(/^Showing 25 of 32 changes\./).waitFor({ timeout: 5_000 }),
+			(p) => p.getByRole("radio", { name: "Reconcile", exact: true }).check(),
+			(p) => p.getByText(/^Showing \d+ of \d+ changes\./).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
 		name: "reconcile: the history opened (a phone's folded disclosure, the pulls table and Show more)",
 		path: RECON,
 		run: onReconcile(openHistory, (p) =>
@@ -3051,6 +3093,7 @@ const result = await runA11yChecks({
 				"reconcile?as=admin&mock=noruns",
 				"reconcile?as=admin&mock=cleanrun",
 				"reconcile?as=admin&mock=failedpull",
+				"reconcile?as=admin&mock=undone",
 				"reconcile?as=admin&mock=loading",
 				"reconcile?as=admin&mock=error",
 				"reconcile",

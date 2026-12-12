@@ -13,6 +13,7 @@ import {
 	type NotAtBankItem,
 	type ReconcileLists,
 	type RollState,
+	type UndoOffer,
 } from "@home-budget/core";
 import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
@@ -44,6 +45,8 @@ export interface RunView {
 	/** Bank − record at the posted-through day; null when the check couldn't run. */
 	readonly balanceDiffCents: number | null;
 	readonly error: string | null;
+	/** The moment the admin took this run back (MR-250); left out when never. */
+	readonly undoneAt?: string;
 }
 
 export interface PullView {
@@ -58,7 +61,7 @@ export interface PullView {
 	readonly bankUpdatedOn: IsoDate | null;
 }
 
-export function runView(row: typeof t.reconcileRuns.$inferSelect): RunView {
+export function runView(row: typeof t.reconcileRuns.$inferSelect, undoneAt?: string): RunView {
 	return {
 		id: row.id,
 		startedAt: row.startedAt,
@@ -78,6 +81,7 @@ export function runView(row: typeof t.reconcileRuns.$inferSelect): RunView {
 		updated: row.updated,
 		balanceDiffCents: row.balanceDiffCents,
 		error: row.error,
+		...(undoneAt === undefined ? {} : { undoneAt }),
 	};
 }
 
@@ -170,6 +174,8 @@ export function jobHealthView(
 }
 
 export interface ReconcileResponse {
+	/** What "Undo the last reconcile" can do right now (MR-250). */
+	readonly undo: UndoOffer;
 	readonly mode: ReconcileMode;
 	/** The household's time zone: the page shows run times on its clock. */
 	readonly timeZone: string;

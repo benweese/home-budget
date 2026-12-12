@@ -152,6 +152,7 @@ describe("each scenario puts the page in its state", () => {
 		noruns: "yes",
 		cleanrun: "yes",
 		failedpull: "yes",
+		undone: "yes",
 		// The Lynx Ledger's states: Partner's page is the ordinary Thursday.
 		red: "yes",
 		clear: "yes",

@@ -33,6 +33,7 @@ import {
 	type ReconcileItemKind,
 } from "./reconcile-items.ts";
 import { DROP_ASK_DAYS } from "./roll.ts";
+import { undoView, type UndoOffer, type UndoView } from "./reconcile-undo.ts";
 import { stripNoteTags } from "./tags.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -64,6 +65,8 @@ export interface RunFacts {
 	 * gave one), never bank text. None for a run that worked or a failure saved without one.
 	 */
 	readonly error: string | null;
+	/** ISO moment the admin took this run back (MR-250); none if never. */
+	readonly undoneAt?: string;
 }
 
 /** One line of the pull log: one account in one pull. */
@@ -111,6 +114,8 @@ export interface ReconcileSnapshot {
 	/** One line per account per pull. */
 	readonly pulls: readonly PullFacts[];
 	readonly people: readonly ReconcilePerson[];
+	/** What "Undo the last reconcile" can do right now (MR-250). Absent = nothing is known, read as nothing to undo. */
+	readonly undo?: UndoOffer;
 	readonly needsAdmin: {
 		readonly amountDiffers: readonly ReconcilePageEntry[];
 		readonly dropAsks: readonly (DropAskItem & { readonly entry: ReconcilePageEntry })[];
@@ -323,6 +328,8 @@ export interface RunRow {
 	/** "12 matched, 1 amount differs, ...". */
 	readonly summary: string;
 	readonly balanceText: string;
+	/** "Undone today, 3:10 AM." for a run the admin took back (MR-250); none otherwise. */
+	readonly undoneText: string | null;
 }
 
 export interface PullRow {
@@ -338,6 +345,8 @@ export interface PullRow {
 }
 
 export interface ReconcilePageView {
+	/** The "Undo the last reconcile" card: nothing to undo, ready (with its confirm step), or done (MR-250). */
+	readonly undo: UndoView;
 	readonly mode: ReconcileMode;
 	readonly modeText: string;
 	/** Dry run and off are warnings: the lists below are from the last live run. */
@@ -594,6 +603,7 @@ export function reconcilePage(
 	const pulls = snapshot.pulls.filter((p) => shownIds.has(p.runId)).sort(accountOrder);
 
 	return {
+		undo: undoView(snapshot.undo, timeZone, today),
 		mode,
 		modeText: modeWords(mode),
 		modeWarning: mode !== "live",
@@ -624,6 +634,10 @@ export function reconcilePage(
 				reasonText: reasonOf(run),
 				summary: summaryOf(run),
 				balanceText: balanceWords(run.balanceDiffCents),
+				undoneText:
+					run.undoneAt === undefined
+						? null
+						: `Undone ${formatMoment(updatedAtOf(Date.parse(run.undoneAt), today, timeZone))}.`,
 			})),
 			total: matching.length,
 			shown: shown.length,

@@ -1,7 +1,10 @@
 import {
 	AVATAR_KEYS,
+	auditHistoryView,
 	parseIsoDate,
 	reconcilePage,
+	type AuditFilter,
+	type AuditLineFacts,
 	type PartnerHelp,
 	type RecentRow,
 	type ReconcileSnapshot,
@@ -68,6 +71,7 @@ import { galleryEnvelopes, type GalleryEnvelopes } from "./gallery-envelopes.ts"
 import { EnvelopeCardsView } from "./pages/spend/EnvelopeCards.tsx";
 import { MoveMoneyView, type MoveMoneyViewProps } from "./pages/spend/MoveMoney.tsx";
 import { ReconcileView, type ReconcileUi } from "./pages/reconcile/ReconcilePage.tsx";
+import type { ActivityState } from "./pages/reconcile/reconcile-controller.ts";
 import { SettingsView, type SettingsUi } from "./pages/settings/SettingsPage.tsx";
 import { SIMPLEFIN_REFUSAL_WORDS, type SimplefinStatus } from "@home-budget/core/wire";
 import { RecentList, type RecentListProps } from "./pages/spend/RecentlyAdded.tsx";
@@ -316,6 +320,101 @@ const RECON_MANY: ReconcileSnapshot = {
 	),
 	pulls: [],
 };
+// "Undo the last reconcile" (MR-250): the offers the card shows, built on the same run as the history above.
+const RECON_UNDO_RUN = {
+	runId: "g1",
+	startedAt: "2026-12-03T08:00:00Z",
+	added: 3,
+	changed: 2,
+};
+const RECON_UNDO_READY: ReconcileSnapshot = {
+	...RECON_BASE,
+	undo: { kind: "ready", run: RECON_UNDO_RUN, revertAdded: 3, revertChanged: 2, leftEdited: 0, leftGone: 0 },
+};
+const RECON_UNDO_PARTLY: ReconcileSnapshot = {
+	...RECON_BASE,
+	undo: { kind: "ready", run: RECON_UNDO_RUN, revertAdded: 2, revertChanged: 1, leftEdited: 2, leftGone: 1 },
+};
+const RECON_UNDO_DONE: ReconcileSnapshot = {
+	...RECON_BASE,
+	runs: RECON_RUNS.map((r) => (r.id === "g1" ? { ...r, undoneAt: "2026-12-03T09:30:00Z" } : r)),
+	undo: { kind: "undone", run: RECON_UNDO_RUN, at: "2026-12-03T09:30:00Z", reverted: 3, leftAlone: 2 },
+};
+const RECON_UNDO_NOTHING: ReconcileSnapshot = {
+	...RECON_BASE,
+	undo: { kind: "none", reason: "nothing-left", run: RECON_UNDO_RUN },
+};
+const RECON_UNDO_OLD: ReconcileSnapshot = { ...RECON_BASE, undo: { kind: "none", reason: "not-recorded" } };
+const RECON_UNDO_NEVER: ReconcileSnapshot = { ...RECON_NONE, undo: { kind: "none", reason: "never" } };
+
+// The change history (MR-251): lines are who, what kind of thing and when. No amounts, notes or names.
+const reconLine = (
+	n: number,
+	at: string,
+	actor: string | null,
+	area: AuditLineFacts["area"],
+	verb: AuditLineFacts["verb"],
+	noun: AuditLineFacts["noun"],
+	counts?: readonly [number, number],
+): AuditLineFacts => ({
+	id: `a${String(n)}`,
+	at,
+	actor,
+	area,
+	verb,
+	noun,
+	...(counts === undefined ? {} : { counts }),
+});
+const RECON_LINES: AuditLineFacts[] = [
+	reconLine(1, "2026-12-03T09:30:00Z", "sample-1", "reconcile", "undid", "reconcile-run", [3, 2]),
+	reconLine(2, "2026-12-03T08:00:00Z", null, "reconcile", "ran", "reconcile-run", [3, 2]),
+	reconLine(3, "2026-12-02T22:30:00Z", "sample-2", "lines", "changed", "line"),
+	reconLine(4, "2026-12-02T20:00:00Z", null, "reconcile", "failed", "reconcile-run"),
+	reconLine(5, "2026-12-02T18:10:00Z", "sample-1", "rules", "added", "alias"),
+	reconLine(6, "2026-12-02T16:00:00Z", "sample-1", "settings", "changed", "setting"),
+	reconLine(7, "2026-12-02T15:00:00Z", "sample-2", "envelopes", "added", "envelope-move"),
+];
+const RECON_LINES_MANY: AuditLineFacts[] = Array.from({ length: 40 }, (_, i) =>
+	reconLine(
+		100 + i,
+		new Date(Date.UTC(2026, 11, 3, 8, 0) - i * 3_600_000).toISOString(),
+		i % 3 === 0 ? null : "sample-1",
+		i % 3 === 0 ? "reconcile" : "lines",
+		i % 3 === 0 ? "ran" : "added",
+		i % 3 === 0 ? "reconcile-run" : "line",
+		i % 3 === 0 ? [1, 0] : undefined,
+	),
+);
+const reconActivity = (
+	state: ActivityState,
+	over: Partial<ReconcileUi["activity"]> = {},
+	filter: AuditFilter = "all",
+): ReconcileUi["activity"] => ({
+	state,
+	view:
+		state.kind === "ready"
+			? auditHistoryView(
+					{ lines: state.lines, total: state.total, hasMore: state.hasMore },
+					filter,
+					RECON_NOW,
+					"America/New_York",
+				)
+			: undefined,
+	people: RECON_PEOPLE,
+	onOpen: () => {},
+	onFilter: () => {},
+	onMore: () => {},
+	onRetry: () => {},
+	...over,
+});
+const RECON_ACTIVITY_READY = reconActivity({
+	kind: "ready",
+	lines: RECON_LINES,
+	total: RECON_LINES.length,
+	hasMore: false,
+	loadingMore: false,
+});
+
 const RECON_UI: ReconcileUi = {
 	pressed: undefined,
 	confirming: undefined,
@@ -329,6 +428,8 @@ const RECON_UI: ReconcileUi = {
 	onFilter: () => {},
 	onShowMore: () => {},
 	onRefresh: () => {},
+	undo: { step: "idle", notice: undefined, onAsk: () => {}, onConfirm: () => {}, onCancel: () => {} },
+	activity: reconActivity({ kind: "closed" }),
 };
 // Made-up SimpleFIN settings for the gallery: the status and what the page says after each kind of press.
 const SET_STATUS: SimplefinStatus = {
@@ -1097,7 +1198,10 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						Items waiting (every kind), only entries to read, bank pulls off in Settings, a long history with
 						Show more (and with every run shown), a clean run, no runs yet, a failed latest pull, a dry-run
 						setting with a filtered history, Drop this? asking first, the words after a press (done, refused,
-						a problem), a button on its way, a list that may be out of date, loading and an error.
+						a problem), a button on its way, a list that may be out of date, Undo the last reconcile (ready,
+						asking first, on its way, done, partly skipped, refused, a problem and every reason for nothing to
+						undo), the change history (a short list, Show more, an empty area, loading, an error), loading and
+						an error.
 					</p>
 					<State title="Items waiting, every kind">
 						<ReconcileView
@@ -1283,6 +1387,247 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 							message=""
 							view={reconView(RECON_BASE)}
 							ui={{ ...RECON_UI, stale: true }}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo the last reconcile: ready">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_READY)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo: asking first">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_READY)}
+							ui={{ ...RECON_UI, undo: { ...RECON_UI.undo, step: "confirming", notice: undefined } }}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo: asking first, some lines will be left alone">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_PARTLY)}
+							ui={{ ...RECON_UI, undo: { ...RECON_UI.undo, step: "confirming", notice: undefined } }}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo: on its way">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_READY)}
+							ui={{
+								...RECON_UI,
+								undo: { ...RECON_UI.undo, step: "working", notice: { kind: "working", text: "Undoing…" } },
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo: done, some lines left alone">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_DONE)}
+							ui={{
+								...RECON_UI,
+								undo: {
+									...RECON_UI.undo,
+									step: "idle",
+									notice: {
+										kind: "done",
+										text: "Undone. 3 lines taken back. 2 lines were edited since, so they were left alone.",
+									},
+								},
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo: refused, already undone">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_DONE)}
+							ui={{
+								...RECON_UI,
+								undo: {
+									...RECON_UI.undo,
+									step: "idle",
+									notice: { kind: "refused", text: "That run was already undone." },
+								},
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo: couldn't reach the server">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_READY)}
+							ui={{
+								...RECON_UI,
+								undo: {
+									...RECON_UI.undo,
+									step: "confirming",
+									notice: {
+										kind: "problem",
+										text: "Couldn't reach the server, so nothing changed. Try again.",
+									},
+								},
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo: nothing left to take back">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_NOTHING)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo: the last run is from before Undo existed">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_OLD)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo: nothing has been written yet">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_NEVER)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Activity: who changed what">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_CLEAN)}
+							ui={{ ...RECON_UI, activity: RECON_ACTIVITY_READY }}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Activity: a long list with Show more">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_CLEAN)}
+							ui={{
+								...RECON_UI,
+								activity: reconActivity({
+									kind: "ready",
+									lines: RECON_LINES_MANY.slice(0, 25),
+									total: 40,
+									hasMore: true,
+									loadingMore: false,
+								}),
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Activity: every change shown">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_CLEAN)}
+							ui={{
+								...RECON_UI,
+								activity: reconActivity({
+									kind: "ready",
+									lines: RECON_LINES_MANY.slice(0, 7),
+									total: 7,
+									hasMore: false,
+									loadingMore: false,
+								}),
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Activity: nothing in this area">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_CLEAN)}
+							ui={{
+								...RECON_UI,
+								activity: reconActivity(
+									{ kind: "ready", lines: [], total: 0, hasMore: false, loadingMore: false },
+									{},
+									"rules",
+								),
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Activity: loading">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_CLEAN)}
+							ui={{ ...RECON_UI, activity: reconActivity({ kind: "loading" }) }}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Activity: couldn't load">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_CLEAN)}
+							ui={{
+								...RECON_UI,
+								activity: reconActivity({
+									kind: "error",
+									message: "Can't load the change history right now. Check the connection and try again.",
+								}),
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Activity: the next page couldn't be read">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_CLEAN)}
+							ui={{
+								...RECON_UI,
+								activity: reconActivity({
+									kind: "ready",
+									lines: RECON_LINES,
+									total: 40,
+									hasMore: true,
+									loadingMore: false,
+									problem: "Can't load the change history right now. Check the connection and try again.",
+								}),
+							}}
 							focus={RECON_FOCUS}
 							onRetry={() => {}}
 						/>

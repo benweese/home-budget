@@ -65,6 +65,11 @@ import {
 	reconcileActionBodySchema,
 	reconcileActionResultSchema,
 	reconcileSnapshotSchema,
+	reconcileUndoBodySchema,
+	reconcileUndoResultSchema,
+	auditHistoryPageSchema,
+	auditHistoryQuerySchema,
+	undoOfferSchema,
 	saveNoteRequestSchema,
 	saveNoteResultSchema,
 	settingEditBodySchema,
@@ -85,6 +90,7 @@ import {
 	recurringSnapshot,
 	envelopesSnapshot,
 	movementsSnapshot,
+	auditHistoryLines,
 	dashboardSnapshot,
 	demoAdminPhone,
 	demoNow,
@@ -397,6 +403,46 @@ describe("the undo and Reconcile button wire shapes", () => {
 			reconcileSnapshotSchema.safeParse({ ...withExtras, note: "the server may say more" }).success,
 		).toBe(true);
 		expect(reconcileSnapshotSchema.safeParse({ ...withExtras, mode: "paused" }).success).toBe(false);
+	});
+
+	it("the Reconcile page's undo offer survives JSON in every state, and a run's undone date comes with it", () => {
+		for (const scenario of ["items", "clean", "none", "failed", "undone"] as const) {
+			const snapshot = reconcileSnapshot(scenario);
+			expect(snapshot.undo).toBeDefined();
+			expect(undoOfferSchema.parse(overTheWire(snapshot.undo))).toEqual(snapshot.undo);
+			expect(reconcileSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		}
+		expect(reconcileSnapshot("undone").runs.some((r) => r.undoneAt !== undefined)).toBe(true);
+	});
+
+	it("Undo (MR-250): a strict body with a request id; answers round-trip; a refusal names one of three reasons", () => {
+		const body = { requestId: "request-0001" };
+		expect(reconcileUndoBodySchema.safeParse(body).success).toBe(true);
+		expect(reconcileUndoBodySchema.safeParse({ ...body, runId: "run-1" }).success).toBe(false);
+		expect(reconcileUndoBodySchema.safeParse({}).success).toBe(false);
+		const done = { kind: "done", reverted: 2, leftEdited: 1, leftGone: 0, message: "Done." } as const;
+		expect(reconcileUndoResultSchema.parse(overTheWire(done))).toEqual(done);
+		for (const reason of ["nothing", "already", "stale"] as const) {
+			const refused = { kind: "refused", reason, message: "No." } as const;
+			expect(reconcileUndoResultSchema.parse(overTheWire(refused))).toEqual(refused);
+		}
+		expect(
+			reconcileUndoResultSchema.safeParse({ kind: "refused", reason: "other", message: "No." }).success,
+		).toBe(false);
+	});
+
+	it("the change history (MR-251): the query has defaults and limits; the page round-trips and carries nothing but facts", () => {
+		expect(auditHistoryQuerySchema.parse({})).toEqual({ area: "all", skip: 0 });
+		expect(auditHistoryQuerySchema.parse({ area: "rules", skip: "25" })).toEqual({ area: "rules", skip: 25 });
+		expect(auditHistoryQuerySchema.safeParse({ area: "money" }).success).toBe(false);
+		expect(auditHistoryQuerySchema.safeParse({ skip: "-1" }).success).toBe(false);
+		const lines = auditHistoryLines();
+		const page = { lines: lines.slice(0, 25), total: lines.length, hasMore: true };
+		expect(auditHistoryPageSchema.parse(overTheWire(page))).toEqual(page);
+		const first = page.lines.at(0);
+		if (first === undefined) throw new Error("no lines");
+		const sneaky = { ...page, lines: [{ ...first, note: "a memo" }] };
+		expect(JSON.stringify(auditHistoryPageSchema.parse(overTheWire(sneaky)))).not.toContain("memo");
 	});
 
 	it("the Reconcile page's data is refused when a moment isn't a moment or the zone isn't a zone", () => {

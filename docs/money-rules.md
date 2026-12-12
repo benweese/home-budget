@@ -437,6 +437,41 @@ payment app's own word ("Venmo", "Zelle") and a plan are never read as spending.
   - Example: two calls stopped on Thu, Dec 3, both tokens starting "fak": "Bob stopped 2 model calls because they held a canary token
     (they start "fak") on Thu, Dec 3. Nothing was sent to the model."
 
+## Undoing a reconcile
+
+An admin can take back what the last reconcile wrote. The pure parts are in `packages/core/src/reconcile-undo.ts` (`undoTarget`,
+`planUndo`, `skippedBankLines`, `leaveSkippedLines`) and `audit-history.ts`; the Worker's are `apps/worker/src/api/reconcile-undo.ts` and
+`audit-history-data.ts`. Nothing about an amount or a name is kept for it: the change rows hold ids and, for a changed line, the
+columns it had before. ([Reconcile page](./reconcile-page#undo-the-last-reconcile))
+
+- **MR-250: Undo the last reconcile.** Only **the newest live run that worked and wrote something** (added or changed at least one line) can
+  be undone, and **once**. Quiet hourly runs, dry runs and failed runs wrote nothing and are skipped over; after an undo the page says
+  "Undone <when>." and offers nothing older. A line is taken back **only if nothing has touched it since the run**: it is not archived and
+  its `updated_at` is still the run's own moment (a person's edit, an unlock, a later run and an earlier undo all move it, so one
+  comparison covers them). A line that was edited since is **left alone and counted** ("1 line was edited since, left alone"); one that
+  was removed since is counted as gone. A **lock** alone is not a reason to leave a line: the run locks every line it adds, and undoing
+  the run is the one thing that takes them back. Taking back means: a line the run **added** is **archived** (never deleted); a line the run
+  **changed** gets back the columns it had before (and its roll-forward state); bank balances are facts from the bank and are not
+  changed. Everything is written in **one guarded batch** that only takes effect if no newer live run wrote since and no undo of this
+  run exists, so a double press or a race writes once; the same request id answers the same words. Only an admin can see or press it
+  (a Member gets a 403 and no mention of it).
+  - Example: Dec 4's run added the Crypt Coffee Cart line and changed the Raven's Roost line; after it, Morticia edited the Roost line.
+    Undo archives the coffee line, leaves the Roost line alone and says "Undone. 1 line taken back. 1 line was edited since, so it was
+    left alone." A second press is refused as already undone.
+
+- **MR-251: The change history, and bank lines an undo took back are not added again.** The history is a read-only list of audit
+  lines, newest first, **25 at a time**, filtered by area (Reconcile, Ledger lines, Names and rules, Envelopes and plans, Settings and bank,
+  Accounts and people, Other). Each line is **who, what kind of change, what kind of thing and when**, in plain words, with at most two counts
+  for a reconcile run (added and changed): **never an amount, a note, a merchant or an envelope's name, and never the before-and-after
+  text** the audit also keeps. Work the app does for itself (queued jobs, ledger bookkeeping) and the per-line lines an undo writes are not
+  listed. Only an admin can read it. **Never added again:** when an undo takes back a line a run **added**, the bank line it came from
+  (its opaque id) is remembered, and later pulls **leave that bank line out** before matching, so the next hourly pull does not put it
+  straight back. A line the run only **changed** is not remembered: if the bank still shows it the same way, the next pull applies the change
+  again as a new run (which can be undone in turn). Nobody can un-skip a bank line from the app; the admin adds the line by hand in the Ledger.
+  - Example: the run that added the Crypt Coffee Cart line is undone; the 9:00 pull sees the same bank line and adds nothing for it, while
+    a new bank line for a different amount at the same store is added as usual. The history shows "Reconcile: ran and added 1 line and changed
+    1 line", then the undo with the time and who pressed it, and no amount.
+
 ## Savings plans
 
 A savings plan answers "I want something that costs this much: how long do I have, and what do I set aside?" In `packages/core/src/plans/`: `slots.ts` (the set-aside days and the headroom), `plan.ts` (`planSavings`), `review.ts` (`reviewPlan`), `proposal.ts` (the one write path's checks) and `page.ts` (the page's view model). The app does all of the arithmetic in whole cents; Bob and the page only word what these functions return. Nothing here moves money: a plan is a note on an envelope and the saved money it has set aside.

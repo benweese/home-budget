@@ -20,7 +20,7 @@ import { people, settings } from "./addams.ts";
 const d = parseIsoDate;
 
 /** The states the page shows: items waiting, a clean run, no runs yet, and a failed latest pull. */
-export type ReconcileScenario = "items" | "clean" | "none" | "failed";
+export type ReconcileScenario = "items" | "clean" | "none" | "failed" | "undone";
 
 const run = (id: string, startedAt: string, over: Partial<RunFacts> = {}): RunFacts => ({
 	id,
@@ -163,6 +163,17 @@ export const reconcileRecurring: ReadonlyMap<string, RecurringFacts> = new Map([
 	],
 ]);
 
+/**
+ * What "Undo the last reconcile" offers in each state (MR-250). The ordinary state is ready with one line left alone (edited
+ * since); a clean run is ready with nothing to leave; no runs and a failed latest pull have nothing to take back.
+ */
+const undoRun = (runRecord: RunFacts) => ({
+	runId: runRecord.id,
+	startedAt: runRecord.startedAt,
+	added: runRecord.added,
+	changed: runRecord.updated,
+});
+
 /** The page's data in a state, as plain JSON. Each call builds a fresh copy. */
 export function reconcileSnapshot(scenario: ReconcileScenario = "items"): ReconcileSnapshot {
 	const base = {
@@ -172,13 +183,38 @@ export function reconcileSnapshot(scenario: ReconcileScenario = "items"): Reconc
 	const none = { amountDiffers: [], dropAsks: [], didntPost: [], notAtBank: [] };
 	switch (scenario) {
 		case "none":
-			return { ...base, mode: "live", runs: [], pulls: [], needsAdmin: none };
+			return {
+				...base,
+				mode: "live",
+				runs: [],
+				pulls: [],
+				undo: { kind: "none", reason: "never" },
+				needsAdmin: none,
+			};
 		case "clean": {
 			const runs = [
 				run("run-005", "2026-12-03T08:00:00Z", { added: 1 }),
 				run("run-004", "2026-12-02T08:00:00Z"),
 			];
-			return { ...base, mode: "live", runs, pulls: runs.flatMap((r) => pullsOf(r)), needsAdmin: none };
+			const [newest] = runs;
+			return {
+				...base,
+				mode: "live",
+				runs,
+				pulls: runs.flatMap((r) => pullsOf(r)),
+				undo:
+					newest === undefined
+						? { kind: "none", reason: "never" }
+						: {
+								kind: "ready",
+								run: undoRun(newest),
+								revertAdded: 1,
+								revertChanged: 0,
+								leftEdited: 0,
+								leftGone: 0,
+							},
+				needsAdmin: none,
+			};
 		}
 		case "failed": {
 			const failed = run("run-005", "2026-12-03T08:00:00Z", {
@@ -197,6 +233,8 @@ export function reconcileSnapshot(scenario: ReconcileScenario = "items"): Reconc
 					...pullsOf(failed, { ok: false, itemCount: 0, pendingCount: 0, bankUpdatedOn: null }),
 					...pullsOf(earlier),
 				],
+				// Nothing was written by the last run, and the one before it wrote nothing either.
+				undo: { kind: "none", reason: "never" },
 				needsAdmin: none,
 			};
 		}
@@ -213,7 +251,28 @@ export function reconcileSnapshot(scenario: ReconcileScenario = "items"): Reconc
 					...pullsOf(offBalance),
 					...pullsOf(dryFirst),
 				],
+				// The run wrote one line and changed one; the admin edited one of them since, so an undo would leave it alone.
+				undo: {
+					kind: "ready",
+					run: undoRun(liveToday),
+					revertAdded: 1,
+					revertChanged: 0,
+					leftEdited: 1,
+					leftGone: 0,
+				},
 				needsAdmin: { amountDiffers: [electric], dropAsks, didntPost, notAtBank },
+			};
+		}
+		case "undone": {
+			const undoneAt = "2026-12-03T09:30:00Z";
+			const runs = [{ ...liveToday, undoneAt }, dryYesterday, failedYesterday, offBalance, dryFirst];
+			return {
+				...base,
+				mode: "live",
+				runs,
+				pulls: runs.flatMap((r) => pullsOf(r)),
+				undo: { kind: "undone", run: undoRun(liveToday), at: undoneAt, reverted: 1, leftAlone: 1 },
+				needsAdmin: none,
 			};
 		}
 	}

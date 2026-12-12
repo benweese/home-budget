@@ -57,13 +57,20 @@ import {
 	type SaveNoteRequest,
 	type SaveNoteResult,
 	type SpendRequest,
+	type UndoOffer,
 	type UndoResult,
+	type AuditHistoryPage,
+	type AuditLineFacts,
+	pageAuditLines,
+	undoDoneWords,
+	UNDO_NONE_WORDS,
 } from "@home-budget/core";
 import {
 	pullNowDoneWords,
 	pullNowRefusal,
 	type PullNowResult,
 	type ReconcileActionResult,
+	type ReconcileUndoResult,
 } from "@home-budget/core/wire";
 import {
 	badSnapshot,
@@ -86,6 +93,7 @@ import {
 	shiftDashboardFacts,
 	shiftDay,
 	shiftEpoch,
+	auditHistoryLines,
 	shiftPartnerSnapshot,
 	shiftReconcileRecurring,
 	shiftReconcileSnapshot,
@@ -119,7 +127,9 @@ import {
 	type RemoveTransactionResult,
 	type SetPrivateRequest,
 	type MoveEnvelopesRequest,
+	type AuditHistoryQuery,
 	type ReconcileActionRequest,
+	type ReconcileUndoRequest,
 	type Session,
 	type Snapshot,
 } from "./data-source.ts";
@@ -203,6 +213,7 @@ export interface MockReconcileWrite {
 const SHOES: SpendRequest = { amountCents: 4_000, note: "shoes", date: "2026-12-03" };
 
 const SUGGESTED: Readonly<Record<MockScenario, SpendRequest>> = {
+	undone: SHOES,
 	stale: SHOES,
 	empty: SHOES,
 	error: SHOES,
@@ -227,6 +238,7 @@ const RECONCILE_SCENARIO: Partial<Record<MockScenario, ReconcileScenario>> = {
 	noruns: "none",
 	cleanrun: "clean",
 	failedpull: "failed",
+	undone: "undone",
 };
 
 const NOT_FOR_YOU = "Only the admin can use the Reconcile page.";
@@ -346,13 +358,56 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 
 	/** Pull now is being answered (a second press meanwhile is refused as busy, like the Worker's two-minute claim). */
 	let pullingNow = false;
+	/** The moment "Undo the last reconcile" worked (the "undone" scenario starts with it done): an undo is once only. */
+	let undoneAt: string | undefined =
+		reconcileStart.undo?.kind === "undone" ? reconcileStart.undo.at : undefined;
+	/** The answer each undo press got, by request id (a retry gets the first answer). */
+	const seenUndoPresses = new Map<string, ReconcileUndoResult>();
+	/** The change history (newest first): an undo adds its own line at the top. */
+	const historyLines = (): AuditLineFacts[] => {
+		const start = auditHistoryLines().map((l) => ({
+			...l,
+			at: new Date(shiftEpoch(Date.parse(l.at), days)).toISOString(),
+		}));
+		const offer = reconcileRead().undo;
+		return undoneAt !== undefined && offer?.kind === "undone" && reconcileStart.undo?.kind !== "undone"
+			? [
+					{
+						id: "audit-undo",
+						at: undoneAt,
+						actor: personId,
+						area: "reconcile" as const,
+						verb: "undid" as const,
+						noun: "reconcile-run" as const,
+						counts: [offer.reverted, offer.leftAlone] as const,
+					},
+					...start,
+				]
+			: start;
+	};
 
 	const reconcileRead = (): ReconcileSnapshot => {
 		const { needsAdmin } = reconcileStart;
 		const waiting = <T extends { readonly entryId: string }>(items: readonly T[]): T[] =>
 			items.filter((i) => !reconcileArchived.has(i.entryId) && !reconcileRestarted.has(i.entryId));
+		const offer = reconcileStart.undo;
+		const undo: UndoOffer | undefined =
+			undoneAt !== undefined && offer?.kind === "ready"
+				? {
+						kind: "undone",
+						run: offer.run,
+						at: undoneAt,
+						reverted: offer.revertAdded + offer.revertChanged,
+						leftAlone: offer.leftEdited + offer.leftGone,
+					}
+				: offer;
+		const undoneRun = undo?.kind === "undone" ? undo.run.runId : undefined;
 		return {
 			...reconcileStart,
+			...(undo === undefined ? {} : { undo }),
+			runs: reconcileStart.runs.map((r) =>
+				r.id === undoneRun && undoneAt !== undefined ? { ...r, undoneAt } : r,
+			),
 			needsAdmin: {
 				amountDiffers: needsAdmin.amountDiffers.filter((e) => !reconcileArchived.has(e.id)),
 				dropAsks: waiting(needsAdmin.dropAsks),
@@ -957,6 +1012,37 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 				pullingNow = false;
 			}
 			return { kind: "done", mode, message: pullNowDoneWords(mode, MOCK_PULL_LINE) };
+		},
+		reconcileUndo: (request: ReconcileUndoRequest): Promise<ReconcileUndoResult> => {
+			if (broken) return unreachable();
+			if (role !== "admin") return Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
+			const first = seenUndoPresses.get(request.requestId);
+			if (first !== undefined) return Promise.resolve(first);
+			const offer = reconcileRead().undo;
+			let result: ReconcileUndoResult;
+			if (offer === undefined || offer.kind === "none") {
+				const reason = offer?.reason ?? "never";
+				result = { kind: "refused", reason: "nothing", message: UNDO_NONE_WORDS[reason] };
+			} else if (offer.kind === "undone") {
+				result = { kind: "refused", reason: "already", message: "That run was already undone." };
+			} else {
+				undoneAt = clock.toISOString();
+				const reverted = offer.revertAdded + offer.revertChanged;
+				result = {
+					kind: "done",
+					reverted,
+					leftEdited: offer.leftEdited,
+					leftGone: offer.leftGone,
+					message: undoDoneWords(reverted, offer.leftEdited, offer.leftGone),
+				};
+			}
+			seenUndoPresses.set(request.requestId, result);
+			return Promise.resolve(result);
+		},
+		auditHistory: (query: AuditHistoryQuery): Promise<AuditHistoryPage> => {
+			if (broken) return unreachable();
+			if (role !== "admin") return Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
+			return Promise.resolve(pageAuditLines(historyLines(), query.area, query.skip));
 		},
 		reconcileAction: (request: ReconcileActionRequest): Promise<ReconcileActionResult> => {
 			if (broken) return unreachable();

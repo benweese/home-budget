@@ -34,6 +34,7 @@ export const MOCK_SCENARIOS = [
 	"noruns",
 	"cleanrun",
 	"failedpull",
+	"undone",
 	"red",
 	"clear",
 ] as const;

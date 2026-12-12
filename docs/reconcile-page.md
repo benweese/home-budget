@@ -13,8 +13,8 @@ written down. Most of it matches by itself. (The scheduled pull that makes those
 [Hourly jobs](./hourly-jobs).) This page is for the few things that don't, and it is the only place the admin has to decide anything.
 
 The **Reconcile** button on the [dashboard](./dashboard) opens it. Nothing here moves money at the bank, and nothing here
-deletes anything. **Skip this one**, **Ended** and **Drop this?** archive the entry (it stays in the record, hidden from
-the lists), and **Still coming** keeps it waiting.
+deletes anything. **Skip this one**, **Ended**, **Drop this?** and **Undo the last reconcile** archive entries (they stay in
+the record, hidden from the lists), and **Still coming** keeps it waiting.
 
 ### Which button, and when
 
@@ -76,6 +76,41 @@ pull says "The latest bank pull failed." (or "The bank connection needs a new lo
 
 The Worker sends every run and pull; nothing is cut off on the server. The page words only the runs it shows, so a history of
 thousands of runs stays quick (core's view model sorts and counts them, and words 25).
+
+5. **Undo the last reconcile** (under Last run). See [below](#undo-the-last-reconcile).
+6. **Activity.** A read-only list of recent changes, in words (who, what, when). See [below](#activity-who-changed-what).
+
+## Undo the last reconcile
+
+Reconcile writes on its own every hour: it adds the bank's new lines and fixes the amounts and days of the ones you typed in.
+If a run got something wrong, **Undo the last reconcile** takes back what that run wrote (MR-250).
+
+- **Which run.** The newest live run that added or changed at least one line. Quiet runs, dry runs and failed runs wrote nothing, so
+  they are skipped over. It is **once**: after an undo the card says "Undone <when>: ..." and the run in History says "Undone <when>.".
+  There is no undo of an undo, and an older run is never offered.
+- **Never a bare click.** The button asks first ("Undo the last reconcile?") and lists, in words, what it will do and what it will leave
+  alone; "Yes, undo it" is a separate button from "No, keep it". The card's own status box says "Undoing…" and then the answer.
+- **Only what nobody touched.** A line is taken back only if nothing has changed it since the run. A line you edited, unlocked, or that a
+  later run changed is **left alone and counted** ("1 line was edited since, so it was left alone"); one that was removed since is
+  counted as already removed. A day being locked is not a reason to leave a line by itself: reconcile locks the lines it adds.
+- **What taking back means.** A line the run **added** is archived (it stays in the record, hidden from your lists). A line it **changed**
+  goes back the way it was. Bank balances are facts from the bank and don't change, so a day can show a gap until the lines are put back.
+- **Not added again.** The bank lines of the lines an undo archived are remembered and left out of later pulls, so the next hourly pull
+  doesn't add them straight back. If you want one back, add it by hand in the Ledger. **A line the run only changed is not held back:** if
+  the bank still shows it the same way, the next pull changes it again, as a new run you can undo in turn. The question says both.
+- **States.** Nothing to undo (never, a run that left no record, or every line edited since), ready, asking, working, done, partly
+  skipped, refused ("That run was already undone." or the page was out of date, with the page reloading) and "Nothing changed" when the
+  server couldn't be reached (a retry reuses the press's request id and writes once).
+- **Who.** Admin only; a Member's request gets a 403 before anything is read.
+
+## Activity: who changed what
+
+A read-only list below History (folded behind "Activity: who changed what" on a phone, read when opened): the recent audit lines in
+plain words, newest first, 25 at a time with **Show more**, and a filter (native radio buttons) by area: Everything, Reconcile, Ledger
+lines, Names and rules, Envelopes and plans, Settings and bank, Accounts and people, Other (MR-251). A line says who (a person, or
+"Reconcile" or "The app"), what ("changed an alias", "ran and added 1 line and changed 1 line") and when. It holds **no amounts, notes,
+or names of merchants or envelopes**, and never the before-and-after text the audit keeps; queued jobs and bookkeeping aren't listed.
+Reconcile runs and undos appear in it, and so do changes to aliases and settings.
 
 ## What a press says
 

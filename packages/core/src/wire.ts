@@ -55,6 +55,15 @@ import { SMS_LINK_START } from "./partner.ts";
 import { MAX_SALES_TAX_BP, type PriceBreakdown } from "./sales-tax.ts";
 import { RECONCILE_ACTIONS, RECONCILE_ITEM_KINDS, type ReconcileAction } from "./reconcile-items.ts";
 import type { ReconcilePageEntry, ReconcileSnapshot } from "./reconcile-page.ts";
+import {
+	AUDIT_AREAS,
+	AUDIT_FILTERS,
+	AUDIT_NOUNS,
+	AUDIT_VERBS,
+	type AuditFilter,
+	type AuditHistoryPage,
+} from "./audit-history.ts";
+import type { UndoOffer } from "./reconcile-undo.ts";
 import type { LedgerEntryFacts, LedgerSnapshot } from "./ledger.ts";
 import { LEDGER_ORDER_MAX_LINES } from "./ledger-order.ts";
 import type { LedgerAddPlan, LedgerAddResult, LedgerNewEntry } from "./ledger-add.ts";
@@ -663,6 +672,81 @@ export const reconcileActionResultSchema: z.ZodType<ReconcileActionResult> = z.u
 ]);
 
 // ---------------------------------------------------------------------------------------------------------------
+// Undo the last reconcile (MR-250) and the change history (MR-251). Both admin only.
+
+/** `POST /api/reconcile/undo`: one press, with its request id. */
+export const reconcileUndoBodySchema = z.object({ requestId: requestIdSchema }).strict();
+
+/** Why an undo wasn't done. `stale`: the run isn't the newest that wrote anything any more, or its lines changed under the press. */
+export const RECONCILE_UNDO_REFUSALS = ["nothing", "already", "stale"] as const;
+export type ReconcileUndoRefusal = (typeof RECONCILE_UNDO_REFUSALS)[number];
+
+export type ReconcileUndoResult =
+	| {
+			readonly kind: "done";
+			readonly reverted: number;
+			readonly leftEdited: number;
+			readonly leftGone: number;
+			readonly message: string;
+	  }
+	| { readonly kind: "refused"; readonly reason: ReconcileUndoRefusal; readonly message: string };
+
+export const reconcileUndoResultSchema: z.ZodType<ReconcileUndoResult> = z.union([
+	z.object({
+		kind: z.literal("done"),
+		reverted: z.number().int().nonnegative(),
+		leftEdited: z.number().int().nonnegative(),
+		leftGone: z.number().int().nonnegative(),
+		message: text,
+	}),
+	z.object({ kind: z.literal("refused"), reason: z.enum(RECONCILE_UNDO_REFUSALS), message: text }),
+]);
+
+const count = z.number().int().nonnegative().max(1_000_000);
+const undoRun = z.object({ runId: id, startedAt: momentSchema, added: count, changed: count });
+
+export const undoOfferSchema: z.ZodType<UndoOffer> = z.union([
+	z.object({
+		kind: z.literal("none"),
+		reason: z.enum(["never", "not-recorded", "nothing-left"]),
+		run: opt(undoRun),
+	}),
+	z.object({
+		kind: z.literal("ready"),
+		run: undoRun,
+		revertAdded: count,
+		revertChanged: count,
+		leftEdited: count,
+		leftGone: count,
+	}),
+	z.object({ kind: z.literal("undone"), run: undoRun, at: momentSchema, reverted: count, leftAlone: count }),
+]);
+
+/** `GET /api/reconcile/history?area=&skip=`: which area, and how many lines to skip (the page is fixed). */
+export const auditHistoryQuerySchema = z.object({
+	area: z.enum(AUDIT_FILTERS).default("all"),
+	skip: z.coerce.number().int().min(0).max(5000).default(0),
+});
+
+export const auditHistoryPageSchema: z.ZodType<AuditHistoryPage> = z.object({
+	lines: z.array(
+		z.object({
+			id: z.string().min(1).max(80),
+			at: momentSchema,
+			actor: id.nullable(),
+			area: z.enum(AUDIT_AREAS),
+			verb: z.enum(AUDIT_VERBS),
+			noun: z.enum(AUDIT_NOUNS),
+			counts: opt(z.tuple([count, count])),
+		}),
+	),
+	total: count,
+	hasMore: z.boolean(),
+});
+
+export type { AuditFilter };
+
+// ---------------------------------------------------------------------------------------------------------------
 // What the Reconcile page reads (admin only)
 
 const reconcileEntry: z.ZodType<ReconcilePageEntry> = z.object({
@@ -710,6 +794,7 @@ const runFacts = z.object({
 	updated: z.number().int().nonnegative(),
 	balanceDiffCents: centsSchema.nullable(),
 	error: z.string().max(500).nullable(),
+	undoneAt: opt(momentSchema),
 });
 
 /**
@@ -733,6 +818,7 @@ export const reconcileSnapshotSchema: z.ZodType<ReconcileSnapshot> = z.object({
 		}),
 	),
 	people: z.array(z.object({ id, name: z.string().max(100), avatar: z.enum(AVATAR_KEYS).nullable() })),
+	undo: opt(undoOfferSchema),
 	needsAdmin: z.object({
 		amountDiffers: z.array(reconcileEntry),
 		dropAsks: z.array(

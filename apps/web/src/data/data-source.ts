@@ -8,6 +8,8 @@
 
 import { LEDGER_UNDONE_MESSAGE } from "@home-budget/core";
 import type {
+	AuditFilter,
+	AuditHistoryPage,
 	AccountProfile,
 	FlagsView,
 	DashboardMode,
@@ -105,6 +107,7 @@ import type {
 	RecurringSaveBody,
 	RecurringSaveResult,
 	PullNowResult,
+	ReconcileUndoResult,
 	ReconcileActionResult,
 	SettingEditBody,
 	SettingEditResult,
@@ -165,6 +168,17 @@ export interface MoveEnvelopesRequest extends MoveRequest {
 }
 
 /** One Reconcile button on one item (`itemId` is core's `reconcileItemId`), with the id of the press so a retry writes once. */
+/** One press of "Undo the last reconcile". */
+export interface ReconcileUndoRequest {
+	readonly requestId: string;
+}
+
+/** Which area of the change history, and how many lines to skip (the page size is fixed). */
+export interface AuditHistoryQuery {
+	readonly area: AuditFilter;
+	readonly skip: number;
+}
+
 export interface ReconcileActionRequest {
 	readonly itemId: string;
 	readonly action: ReconcileAction;
@@ -397,6 +411,17 @@ export interface DataSource {
 	 * a moment ago, no connection) or failed (it ran and didn't work; the run is saved).
 	 */
 	pullNow(): Promise<PullNowResult>;
+	/**
+	 * Undo the last reconcile (admin only; MR-250): takes back what the newest live run that wrote anything added and changed, for
+	 * the lines nothing has touched since, once. A refusal (nothing to undo, already undone, the page was out of date) is an
+	 * answer with words, not an error. Hand in the press's `requestId` so a retry of it writes once.
+	 */
+	reconcileUndo(request: ReconcileUndoRequest): Promise<ReconcileUndoResult>;
+	/**
+	 * The change history (admin only; MR-251): who did what and when, in words, one filter and one page at a time (newest first).
+	 * Read only; no amounts, notes or names of merchants or envelopes.
+	 */
+	auditHistory(query: AuditHistoryQuery): Promise<AuditHistoryPage>;
 	/**
 	 * Settings: is a SimpleFIN connection stored and readable, and is the encryption key in place (admin only: a Member's call
 	 * rejects 403). Never the connection itself: there is no field for it.

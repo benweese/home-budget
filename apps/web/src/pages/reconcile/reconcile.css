@@ -28,14 +28,16 @@
 	.rec-body {
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 		/* The last row takes the spare height, so the history can be taller than the two cards beside it without gaps. */
-		grid-template-rows: auto auto auto auto auto 1fr;
+		grid-template-rows: auto auto auto auto auto auto 1fr auto;
 		grid-template-areas:
 			"status status"
 			"mode mode"
 			"last history"
+			"undo history"
 			"needs history"
 			"info history"
-			"spare history";
+			"spare history"
+			"activity activity";
 		align-items: start;
 	}
 	.rec-body > .load-status {
@@ -56,6 +58,13 @@
 	}
 	.rec-history {
 		grid-area: history;
+	}
+	.rec-undo {
+		grid-area: undo;
+	}
+	.rec-activity-card,
+	.rec-activity-fold {
+		grid-area: activity;
 	}
 }
 
@@ -147,16 +156,19 @@
 	color: var(--hb-color-text-muted);
 }
 /* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
-.rec-status {
+.rec-status,
+.rec-undo-status {
 	margin-top: var(--hb-space-2);
 }
 .rec-pull-status:not(:empty) {
 	margin-top: var(--hb-space-2);
 }
-.rec-pull-status > * {
+.rec-pull-status > *,
+.rec-undo-status > * {
 	margin: 0;
 }
 .rec-status:empty,
+.rec-undo-status:empty,
 .rec-pull-status:empty {
 	display: block;
 	height: 0;
@@ -165,6 +177,7 @@
 }
 /* Focus lands here after a press, by script: it shows a ring too (:focus, not only :focus-visible), so it is never lost. */
 .rec-status:focus,
+.rec-undo-status:focus,
 .rec-pull-status:focus {
 	outline: var(--hb-focus-width) solid var(--hb-color-focus);
 	outline-offset: 2px;
@@ -264,8 +277,48 @@
 	display: inline-flex;
 }
 
+/* Undo the last reconcile: the summary, the question with what it does in plain words, and the status box. */
+.rec-undo-summary {
+	margin: 0 0 var(--hb-space-2);
+}
+.rec-undo-ask {
+	display: inline-flex;
+}
+.rec-undo-question {
+	font-weight: 700;
+}
+.rec-undo-details {
+	margin: 0;
+	padding-left: var(--hb-space-4);
+	display: grid;
+	gap: var(--hb-space-1);
+	overflow-wrap: anywhere;
+}
+
+/* The change history: one row per change, who and what first, then when and where. */
+.rec-activity {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: var(--hb-space-3);
+}
+.rec-activity-row {
+	border-bottom: 1px solid var(--hb-color-divider);
+	padding-bottom: var(--hb-space-3);
+	overflow-wrap: anywhere;
+}
+.rec-activity-row > * {
+	margin: 0;
+}
+.rec-activity-meta {
+	color: var(--hb-color-text-muted);
+}
+
 /* History and pulls. */
-.rec-history .hb-choice-group {
+.rec-history .hb-choice-group,
+.rec-activity-card .hb-choice-group,
+.rec-activity-fold .hb-choice-group {
 	margin-top: var(--hb-space-3);
 }
 .rec .rec-filter-status {

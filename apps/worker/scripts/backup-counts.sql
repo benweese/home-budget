@@ -20,6 +20,8 @@ SELECT 'tags' AS table_name, count(*) AS row_count FROM tags;
 SELECT 'accounts' AS table_name, count(*) AS row_count FROM accounts;
 SELECT 'reconcile_runs' AS table_name, count(*) AS row_count FROM reconcile_runs;
 SELECT 'pull_log' AS table_name, count(*) AS row_count FROM pull_log;
+SELECT 'reconcile_changes' AS table_name, count(*) AS row_count FROM reconcile_changes;
+SELECT 'reconcile_undos' AS table_name, count(*) AS row_count FROM reconcile_undos;
 SELECT 'job_health' AS table_name, count(*) AS row_count FROM job_health;
 SELECT 'audit_log' AS table_name, count(*) AS row_count FROM audit_log;
 SELECT 'bob_asks' AS table_name, count(*) AS row_count FROM bob_asks;

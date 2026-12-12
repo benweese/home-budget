@@ -32,8 +32,10 @@ import {
 	insightsViewSchema,
 	ledgerSnapshotSchema,
 	partnerSnapshotSchema,
+	auditHistoryPageSchema,
 	pullNowResultSchema,
 	reconcileSnapshotSchema,
+	reconcileUndoResultSchema,
 	WEEK_ROLLED_WORDS,
 } from "@home-budget/core/wire";
 import { describe, expect, it } from "vitest";
@@ -1543,6 +1545,60 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					);
 				expect(other).toBeInstanceOf(DataSourceError);
 				if (other instanceof DataSourceError) expect(other.status).toBe(409);
+			});
+
+			it("Undo the last reconcile and the change history: a Member is refused both with a 403", async () => {
+				const source = await world.open("morticia");
+				const undo: unknown = await source.reconcileUndo({ requestId: requestId() }).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(undo).toBeInstanceOf(DataSourceError);
+				if (undo instanceof DataSourceError) expect(undo.status).toBe(403);
+				const history: unknown = await source.auditHistory({ area: "all", skip: 0 }).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(history).toBeInstanceOf(DataSourceError);
+				if (history instanceof DataSourceError) expect(history.status).toBe(403);
+			});
+
+			it("the admin's page says whether there is something to undo, in a shape that fits the wire", async () => {
+				const snapshot = await (await world.open("gomez")).reconcileSnapshot();
+				expect(snapshot.undo).toBeDefined();
+				expect(["none", "ready", "undone"]).toContain(snapshot.undo?.kind);
+			});
+
+			it("Undo answers in words that fit the wire shape, and the same press answered again gives the same answer (MR-250)", async () => {
+				const source = await world.open("gomez");
+				const id = requestId();
+				const first = await source.reconcileUndo({ requestId: id });
+				expect(reconcileUndoResultSchema.safeParse(first).success).toBe(true);
+				expect(first.message).not.toBe("");
+				expect(await source.reconcileUndo({ requestId: id })).toEqual(first);
+			});
+
+			it("the change history is newest first, content-free, pages, and filters by area (MR-251)", async () => {
+				const source = await world.open("gomez");
+				const all = await source.auditHistory({ area: "all", skip: 0 });
+				expect(auditHistoryPageSchema.safeParse(all).success).toBe(true);
+				expect(all.lines.length).toBeLessThanOrEqual(25);
+				const times = all.lines.map((l) => l.at);
+				expect([...times].sort().reverse()).toEqual(times);
+				const rest = await source.auditHistory({ area: "all", skip: all.lines.length });
+				expect(rest.total).toBe(all.total);
+				expect(rest.lines.map((l) => l.id)).not.toEqual(expect.arrayContaining(all.lines.map((l) => l.id)));
+				const reconcile = await source.auditHistory({ area: "reconcile", skip: 0 });
+				expect(reconcile.lines.every((l) => l.area === "reconcile")).toBe(true);
+				expect(reconcile.total).toBeLessThanOrEqual(all.total);
+				// Nothing the audit doesn't hold: no field beyond who, what, when and counts.
+				for (const l of all.lines) {
+					expect(
+						Object.keys(l).filter(
+							(k) => !["id", "at", "actor", "area", "verb", "noun", "counts"].includes(k),
+						),
+					).toEqual([]);
+				}
 			});
 
 			it("a button that doesn't belong to the item's kind is refused", async () => {

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { API_ROUTES } from "../../src/api/access.ts";
 import { privacyFor, PRIVATE_NAME } from "../../src/api/privacy.ts";
 import type { Household } from "../../src/api/load.ts";
-import { envelopesSnapshotSchema } from "@home-budget/core/wire";
+import { auditHistoryPageSchema, envelopesSnapshotSchema } from "@home-budget/core/wire";
 import { call, client, ok, seedApi, sql } from "./helpers.ts";
 import { OTHER_KEY, TEST_KEY } from "../simplefin/keys.ts";
 
@@ -452,5 +452,43 @@ describe("a stored SimpleFIN connection never appears in any answer", () => {
 		}
 		const gone = await call("/api/simplefin", { as: "gomez", method: "DELETE", bindings: withKey });
 		expect(leak(await gone.text())).toBeUndefined();
+	});
+});
+
+describe("the change history and the undo offer (MR-250, MR-251)", () => {
+	test("hold nothing of a private envelope or its charge, for the Admin either", async () => {
+		// Morticia's audit lines for the private charge hold its words, as the page editors' lines do.
+		await sql(
+			`INSERT INTO audit_log (at, actor_kind, actor_id, action, table_name, record_id, before, after)
+			 VALUES ('2026-12-02T12:00:00.000Z', 'person', 'morticia', 'create', 'entries', 'entry-950', NULL,
+			 '{"note":"Wrapping paper #surprise:30","envelope":"Fester surprise","amountCents":-3000}')`,
+		);
+		await sql(
+			`INSERT INTO audit_log (at, actor_kind, actor_id, action, table_name, record_id, before, after)
+			 VALUES ('2026-12-02T12:01:00.000Z', 'person', 'morticia', 'update', 'envelopes', 'surprise',
+			 '{"name":"Fester surprise"}', '{"name":"Fester surprise two"}')`,
+		);
+		for (const path of [
+			"/api/reconcile/history",
+			"/api/reconcile/history?area=lines",
+			"/api/reconcile/history?area=envelopes",
+		]) {
+			const res = await call(path, { as: "gomez" });
+			expect(res.status, path).toBe(200);
+			const text = await res.text();
+			expect(text, path).not.toMatch(/Fester|Wrapping|surprise|entry-950|3000|30\.00/);
+		}
+		// The undo offer is counts and a run's id only.
+		const offer: unknown = JSON.parse(await (await call("/api/reconcile", { as: "gomez" })).text());
+		expect(
+			JSON.stringify(typeof offer === "object" && offer !== null && "undo" in offer ? offer.undo : offer),
+		).not.toMatch(/Fester|Wrapping|surprise|entry-/);
+		// It does list that something changed, by whom, and nothing more.
+		const raw: unknown = JSON.parse(
+			await (await call("/api/reconcile/history?area=envelopes", { as: "gomez" })).text(),
+		);
+		const first = auditHistoryPageSchema.parse(raw).lines.at(0);
+		expect(first).toMatchObject({ actor: "morticia", verb: "changed", noun: "envelope" });
+		expect(Object.keys(first ?? {}).sort()).toEqual(["actor", "area", "at", "id", "noun", "verb"]);
 	});
 });
