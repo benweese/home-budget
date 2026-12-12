@@ -65,6 +65,10 @@ const facts: z.ZodType<FlagFacts> = z.union([
 		count: days,
 		prefixes: z.array(z.string().min(1).max(3)).max(100),
 	}),
+	z.strictObject({
+		rule: z.literal("look-later"),
+		markedOn: day,
+	}),
 ]);
 
 const id64 = z.string().min(1).max(64);
@@ -100,6 +104,7 @@ export const flagsViewSchema: z.ZodType<FlagsView> = z.strictObject({
 	flags: z.array(flagSchema).max(100),
 	moreCount: days,
 	dismissedCount: days,
+	markedEntryIds: z.array(id64).max(100),
 	checkedText: text,
 	emptyText: text,
 });
@@ -148,5 +153,35 @@ export const FLAG_UNKNOWN_WORDS = "That flag isn't raised any more. Nothing was 
 
 export const flagWriteAnswerSchema: z.ZodType<FlagWriteAnswer> = z.union([
 	z.strictObject({ kind: z.literal("done"), flagId: flagIdSchema, repeat: z.boolean() }),
+	z.strictObject({ kind: z.literal("unknown"), message: text }),
+]);
+
+/** What `POST /api/flags/marks` takes: put a "look at this later" mark on a Ledger line, or take it off (MR-248). */
+export interface FlagMarkBody {
+	readonly entryId: string;
+	/** True = mark it, false = take the mark off. */
+	readonly marked: boolean;
+	readonly requestId: string;
+}
+
+export const flagMarkBodySchema: z.ZodType<FlagMarkBody> = z.strictObject({
+	entryId: id64,
+	marked: z.boolean(),
+	requestId,
+});
+
+/**
+ * The answer to a mark press: `done` (the line is marked / not marked now; `repeat` when the same press was already written, or
+ * the line already was that way, so nothing new was written), or `unknown`: no such line (removed, or never there), nothing written.
+ */
+export type FlagMarkAnswer =
+	| { readonly kind: "done"; readonly entryId: string; readonly marked: boolean; readonly repeat: boolean }
+	| { readonly kind: "unknown"; readonly message: string };
+
+/** The words for a line that is not on the Ledger. */
+export const MARK_UNKNOWN_WORDS = "That transaction isn't on the Ledger any more. Nothing was changed.";
+
+export const flagMarkAnswerSchema: z.ZodType<FlagMarkAnswer> = z.union([
+	z.strictObject({ kind: z.literal("done"), entryId: id64, marked: z.boolean(), repeat: z.boolean() }),
 	z.strictObject({ kind: z.literal("unknown"), message: text }),
 ]);

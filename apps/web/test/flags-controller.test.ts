@@ -189,12 +189,12 @@ describe("a Ledger line's flag", () => {
 		const { ctrl } = await ready();
 		const flag = viewOf(ctrl).flags.find((f) => f.subject.entryIds.includes("led-043"));
 		expect(flag?.rule).toBe("big-charge");
-		expect(ctrl.forEntry("led-043")?.id).toBe(flag?.id);
-		expect(ctrl.forEntry("led-001")).toBeUndefined();
+		expect(ctrl.forEntry("led-043").map((f) => f.id)).toEqual([flag?.id]);
+		expect(ctrl.forEntry("led-001")).toEqual([]);
 		if (flag === undefined) throw new Error("no flag");
 		await ctrl.dismiss(flag);
-		expect(ctrl.forEntry("led-043")).toBeUndefined();
-		expect(ctrl.dismissedForEntry("led-043")?.flag.id).toBe(flag.id);
+		expect(ctrl.forEntry("led-043")).toEqual([]);
+		expect(ctrl.dismissedForEntry("led-043").map((l) => l.flag.id)).toEqual([flag.id]);
 	});
 });
 
@@ -549,5 +549,187 @@ describe("the sidebar's count of open flags", () => {
 		expect(dash()).toBeGreaterThan(0);
 		clearOpenFlags();
 		expect(dash()).toBeUndefined();
+	});
+});
+
+describe("look at this later (MR-248 to MR-250)", () => {
+	const DEMO_MARKED = "led-053";
+
+	const marksOf = (ctrl: ReturnType<typeof createFlagsController>) => viewOf(ctrl).markedEntryIds;
+
+	it("knows a line is marked from the flags read, and says nothing while the flags are not read", async () => {
+		const ctrl = createFlagsController(createMockDataSource({ as: "admin" }), ids(), () => undefined);
+		expect(ctrl.isMarked(DEMO_MARKED)).toBeUndefined();
+		await ctrl.start();
+		expect(ctrl.isMarked(DEMO_MARKED)).toBe(true);
+		expect(ctrl.isMarked("led-055")).toBe(false);
+	});
+
+	it("marks a line: the flag is read back for both the card and the line, and the status says so", async () => {
+		const { ctrl } = await ready();
+		const before = viewOf(ctrl).flags.length;
+		await ctrl.setMark("led-055", true);
+		expect(ctrl.isMarked("led-055")).toBe(true);
+		expect(ctrl.markStatus.value).toEqual({ entryId: "led-055", text: FLAG_WORDS.markedOn, failed: false });
+		expect(viewOf(ctrl).flags.length).toBe(before + 1);
+		const flags = ctrl.forEntry("led-055");
+		expect(flags.map((f) => f.rule)).toEqual(["look-later"]);
+		expect(flags[0]?.reason).toBe("Gomez marked Lurch Hardware to look at later.");
+		expect(ctrl.markBusy.value.size).toBe(0);
+	});
+
+	it("takes the mark off: the flag goes, the status says so, and another press marks again as a NEW flag", async () => {
+		const { ctrl } = await ready();
+		const first = ctrl.forEntry(DEMO_MARKED).at(0);
+		await ctrl.setMark(DEMO_MARKED, false);
+		expect(ctrl.isMarked(DEMO_MARKED)).toBe(false);
+		expect(ctrl.forEntry(DEMO_MARKED)).toEqual([]);
+		expect(ctrl.markStatus.value?.text).toBe(FLAG_WORDS.markedOff);
+		await ctrl.setMark(DEMO_MARKED, true);
+		const second = ctrl.forEntry(DEMO_MARKED).at(0);
+		expect(second).toBeDefined();
+		expect(second?.id).not.toBe(first?.id);
+	});
+
+	it("an answer (It's fine) hides the flag but not the mark", async () => {
+		const { ctrl } = await ready();
+		const flag = ctrl.forEntry(DEMO_MARKED).at(0);
+		if (flag === undefined) throw new Error("no flag");
+		await ctrl.dismiss(flag);
+		expect(ctrl.forEntry(DEMO_MARKED)).toEqual([]);
+		expect(ctrl.isMarked(DEMO_MARKED)).toBe(true);
+		expect(marksOf(ctrl)).toContain(DEMO_MARKED);
+	});
+
+	it("a press that fails says why, changes nothing, and pressing again sends the same request id", async () => {
+		const good = createMockDataSource({ as: "admin" });
+		const sent: string[] = [];
+		let fail = true;
+		const source: DataSource = {
+			...good,
+			markEntryForLater: (entryId, marked, requestId) => {
+				sent.push(requestId);
+				if (fail) {
+					fail = false;
+					return Promise.reject(new DataSourceError("Can't reach the server right now."));
+				}
+				return good.markEntryForLater(entryId, marked, requestId);
+			},
+		};
+		const { ctrl } = await ready(source);
+		await ctrl.setMark("led-055", true);
+		expect(ctrl.markStatus.value).toEqual({
+			entryId: "led-055",
+			text: "Can't reach the server right now.",
+			failed: true,
+		});
+		expect(ctrl.isMarked("led-055")).toBe(false);
+		await ctrl.setMark("led-055", true);
+		expect(ctrl.isMarked("led-055")).toBe(true);
+		expect(sent).toHaveLength(2);
+		expect(sent[1]).toBe(sent[0]);
+		// A later, different press is a new one.
+		await ctrl.setMark("led-055", false);
+		expect(sent[2]).not.toBe(sent[0]);
+	});
+
+	it("marking, taking it off and marking again each send a request id of their own (an old one is not reused)", async () => {
+		const good = createMockDataSource({ as: "admin" });
+		const sent: string[] = [];
+		const source: DataSource = {
+			...good,
+			markEntryForLater: (entryId, marked, requestId) => {
+				sent.push(requestId);
+				return good.markEntryForLater(entryId, marked, requestId);
+			},
+		};
+		const { ctrl } = await ready(source);
+		await ctrl.setMark("led-055", true);
+		await ctrl.setMark("led-055", false);
+		await ctrl.setMark("led-055", true);
+		expect(new Set(sent).size).toBe(3);
+		expect(ctrl.isMarked("led-055")).toBe(true);
+	});
+
+	it("a press that failed leaves its request id for that same press only: the opposite press has its own", async () => {
+		const good = createMockDataSource({ as: "admin" });
+		const sent: string[] = [];
+		let fail = true;
+		const source: DataSource = {
+			...good,
+			markEntryForLater: (entryId, marked, requestId) => {
+				sent.push(requestId);
+				if (fail) {
+					fail = false;
+					return Promise.reject(new DataSourceError("Can't reach the server right now."));
+				}
+				return good.markEntryForLater(entryId, marked, requestId);
+			},
+		};
+		const { ctrl } = await ready(source);
+		await ctrl.setMark(DEMO_MARKED, false);
+		await ctrl.setMark(DEMO_MARKED, true);
+		expect(sent[1]).not.toBe(sent[0]);
+	});
+
+	it("a failure with no words of its own falls back to ours", async () => {
+		const good = createMockDataSource({ as: "admin" });
+		const { ctrl } = await ready({ ...good, markEntryForLater: () => Promise.reject(new Error("boom")) });
+		await ctrl.setMark("led-055", true);
+		expect(ctrl.markStatus.value?.text).toBe(FLAG_WORDS.markFailed);
+	});
+
+	it("an unknown line is said in the server's words and the flags are read again", async () => {
+		const { ctrl } = await ready();
+		await ctrl.setMark("no-such-line", true);
+		expect(ctrl.markStatus.value).toEqual({
+			entryId: "no-such-line",
+			text: "That transaction isn't on the Ledger any more. Nothing was changed.",
+			failed: true,
+		});
+		expect(ctrl.isMarked("no-such-line")).toBe(false);
+	});
+
+	it("waits while a press is on its way: a second press for the same line does nothing, another line may go", async () => {
+		const good = createMockDataSource({ as: "admin" });
+		let release: () => void = () => undefined;
+		let calls = 0;
+		const source: DataSource = {
+			...good,
+			markEntryForLater: async (entryId, marked, requestId) => {
+				calls += 1;
+				await new Promise<void>((resolve) => {
+					release = resolve;
+				});
+				return good.markEntryForLater(entryId, marked, requestId);
+			},
+		};
+		const { ctrl } = await ready(source);
+		const pending = ctrl.setMark("led-055", true);
+		expect(ctrl.markBusy.value.has("led-055")).toBe(true);
+		await ctrl.setMark("led-055", true);
+		expect(calls).toBe(1);
+		release();
+		await pending;
+		expect(ctrl.markBusy.value.size).toBe(0);
+	});
+
+	it("does nothing before the flags are read", async () => {
+		const ctrl = createFlagsController(createMockDataSource({ as: "admin" }), ids(), () => undefined);
+		await ctrl.setMark("led-055", true);
+		expect(ctrl.markStatus.value).toBeUndefined();
+	});
+
+	it("moves the sidebar's count with the flags read after a press", async () => {
+		const heard: number[] = [];
+		const ctrl = createFlagsController(createMockDataSource({ as: "admin" }), ids(), (view) => {
+			heard.push(view.flags.length);
+		});
+		await ctrl.start();
+		const start = heard.at(-1) ?? 0;
+		await ctrl.setMark("led-055", true);
+		expect(heard.at(-1)).toBe(start + 1);
+		await ctrl.setMark("led-055", false);
+		expect(heard.at(-1)).toBe(start);
 	});
 });

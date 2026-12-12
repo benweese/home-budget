@@ -20,6 +20,7 @@ export {
 } from "./missing-bill.ts";
 export { envelopePaceFlags, paceReason, paceSeverity, plannedReason } from "./envelope-pace.ts";
 export { canaryHitFlags, canaryHitReason } from "./canary-hit.ts";
+export { lookLaterFlags, lookLaterReason } from "./look-later.ts";
 export {
 	REMIND_DAYS,
 	MAX_SNOOZE_DAYS,

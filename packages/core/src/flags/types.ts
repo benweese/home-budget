@@ -1,5 +1,5 @@
 /**
- * Warning flags (MR-240 to MR-247): the types. A flag is a plain-words heads-up the app works out by fixed rules from the
+ * Warning flags (MR-240 to MR-250): the types. A flag is a plain-words heads-up the app works out by fixed rules from the
  * household's own entries, recurring items and envelopes. No model, no guessing: every flag carries the numbers that raised it,
  * and its reason is a sentence built from them. Nothing here writes or notifies; a caller shows flags and a dismissal (kept by
  * the Worker) hides one.
@@ -12,7 +12,7 @@ import type { IsoDate } from "../dates.ts";
 import type { Envelope, EnvelopeMove } from "../envelopes.ts";
 import type { ForecastEntry, ForecastRecurring } from "../forecast.ts";
 
-/** The six rules, each its own pure function in this folder. */
+/** The seven rules, each its own pure function in this folder (the seventh is a person's own mark, not a comparison). */
 export const FLAG_RULES = [
 	"big-charge",
 	"double-charge",
@@ -20,6 +20,7 @@ export const FLAG_RULES = [
 	"missing-bill",
 	"envelope-pace",
 	"canary-hit",
+	"look-later",
 ] as const;
 export type FlagRule = (typeof FLAG_RULES)[number];
 
@@ -92,6 +93,11 @@ export type FlagFacts =
 			readonly count: number;
 			/** The first 3 characters of each different token caught, never more. */
 			readonly prefixes: readonly string[];
+	  }
+	| {
+			readonly rule: "look-later";
+			/** The household's day the mark was made. No name and no id: who marked it is in the reason, and ids never hold names. */
+			readonly markedOn: IsoDate;
 	  };
 
 /** What a flag is about, so a page can find it: the entries on the Ledger, the recurring item, the envelope. */
@@ -165,6 +171,22 @@ export interface FlagCanaryHit {
 	readonly prefix: string;
 }
 
+/**
+ * A "look at this later" mark that is ON (MR-248): a person pressed "Mark to look at later" on a Ledger line and nobody has taken
+ * it off since. The Worker keeps marks as an append-only log and hands in the newest row of each entry when it says marked.
+ */
+export interface FlagMark {
+	/** The mark's own id (the log row that turned it on). A new mark after one was taken off has a new id, so it is a new flag. */
+	readonly id: string;
+	readonly entryId: string;
+	/** The person who marked it (an id, never shown). */
+	readonly markedBy: string;
+	/** That person's name as the app shows it (the people table's): it goes in the reason, never in an id. */
+	readonly markedByName: string;
+	/** The household's day it was marked. */
+	readonly markedOn: IsoDate;
+}
+
 /** What the rules read. `entries` need only reach back 120 days (and any planned ahead); older ones change nothing. */
 export interface FlagsInput {
 	/** The household's day. */
@@ -180,6 +202,13 @@ export interface FlagsInput {
 	readonly moves: readonly EnvelopeMove[];
 	/** Canary tokens caught lately (MR-246). Left out = none. */
 	readonly canaryHits?: readonly FlagCanaryHit[];
+	/** The "look at this later" marks that are on (MR-248 to MR-250). Left out = none. */
+	readonly marks?: readonly FlagMark[];
+	/**
+	 * The marked entries that are older than the window `entries` covers, so a mark on an old line still shows. Only the mark rule
+	 * reads these: no other rule sees an entry outside its window.
+	 */
+	readonly markedEntries?: readonly FlagEntry[];
 }
 
 /** Every number a rule judges by, in one place. Tests and the docs read this table. */

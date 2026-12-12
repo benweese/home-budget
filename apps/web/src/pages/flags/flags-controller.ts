@@ -12,7 +12,10 @@ import { newRequestId } from "../spend/spend-controller.ts";
 import { flagsGeneration, readFlagsShared, reportOpenFlags } from "./flags-count.ts";
 
 /** What the controller reads and writes through. */
-export type FlagsSource = Pick<DataSource, "flagsSnapshot" | "dismissFlag" | "undoDismissFlag">;
+export type FlagsSource = Pick<
+	DataSource,
+	"flagsSnapshot" | "dismissFlag" | "undoDismissFlag" | "markEntryForLater"
+>;
 
 export type FlagsLoad =
 	| { readonly kind: "loading" }
@@ -32,7 +35,19 @@ export const FLAG_WORDS = {
 	reminded: (title: string, comesBackOn: IsoDate): string =>
 		`Reminded in a week: ${title}. It comes back on ${formatDay(comesBackOn)}.`,
 	restored: (title: string): string => `Brought back: ${title}.`,
+	/** The Edit form's "Look at this later" line after a mark is put on, and after it is taken off. */
+	markedOn: "Marked to look at later. It shows in the Flags card and under the line.",
+	markedOff: "The mark is off. Nothing about the transaction changed.",
+	markFailed: "Couldn't save the mark, so nothing changed. Try again.",
 } as const;
+
+/** What the Edit form's "Look at this later" line says about the last press for one Ledger line. */
+export interface MarkStatus {
+	readonly entryId: string;
+	readonly text: string;
+	/** The press didn't go through: the words say so (and an icon repeats it). */
+	readonly failed: boolean;
+}
 
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
@@ -76,6 +91,9 @@ export function createFlagsController(
 	const focus = signal<
 		{ readonly where: "undo" | "item"; readonly flagId: string; readonly seq: number } | undefined
 	>(undefined);
+	/** Ledger lines with a mark press in flight (their button waits), and what the last press for a line said. */
+	const markBusy = signal<ReadonlySet<string>>(new Set());
+	const markStatus = signal<MarkStatus | undefined>(undefined);
 	let focusSeq = 0;
 	const focusOn = (where: "undo" | "item", flagId: string): void => {
 		focusSeq += 1;
@@ -222,17 +240,52 @@ export function createFlagsController(
 		}
 	};
 
-	/** The shown flag that points at this Ledger line (the first one), if any. */
-	const forEntry = (entryId: string): Flag | undefined => {
+	/** The shown flags that point at this Ledger line, highest first (a marked line can carry its mark and a flag the rules raised). */
+	const forEntry = (entryId: string): readonly Flag[] => {
 		const current = load.value;
 		return current.kind === "ready"
-			? current.view.flags.find((f) => f.subject.entryIds.includes(entryId))
-			: undefined;
+			? current.view.flags.filter((f) => f.subject.entryIds.includes(entryId))
+			: [];
 	};
 
-	/** The dismissed line for this Ledger line's flag, so the Ledger can offer Undo where the chip was. */
-	const dismissedForEntry = (entryId: string): DismissedLine | undefined =>
-		dismissedLines.value.find((l) => l.flag.subject.entryIds.includes(entryId));
+	/** The answered flags of this Ledger line, so the Ledger can offer Undo where the chip was. */
+	const dismissedForEntry = (entryId: string): readonly DismissedLine[] =>
+		dismissedLines.value.filter((l) => l.flag.subject.entryIds.includes(entryId));
+
+	/**
+	 * Whether the flags read says this Ledger line carries a "look at this later" mark: true, false, or none while the flags are not
+	 * read (the Edit form then draws no button: the state is not known, and a button that says the wrong thing is worse than none).
+	 */
+	const isMarked = (entryId: string): boolean | undefined => {
+		const current = load.value;
+		return current.kind === "ready" ? current.view.markedEntryIds.includes(entryId) : undefined;
+	};
+
+	/**
+	 * Puts the mark on a Ledger line or takes it off (MR-248), for both people. It never changes the line. Then the flags are read
+	 * again, so the card, the line's chip and the sidebar's count say what the server has. A press that fails keeps its request id, so
+	 * pressing again writes once. Focus stays where it is: the button is the same button with other words.
+	 */
+	const setMark = async (entryId: string, marked: boolean): Promise<void> => {
+		if (markBusy.value.has(entryId) || load.value.kind !== "ready") return;
+		markBusy.value = new Set(markBusy.value).add(entryId);
+		const kind = marked ? "mark" : "unmark";
+		try {
+			const answer = await source.markEntryForLater(entryId, marked, idFor(kind, entryId));
+			pendingIds.delete(`${kind}:${entryId}`);
+			markStatus.value =
+				answer.kind === "done"
+					? { entryId, text: marked ? FLAG_WORDS.markedOn : FLAG_WORDS.markedOff, failed: false }
+					: { entryId, text: answer.message, failed: true };
+			await refresh();
+		} catch (error) {
+			markStatus.value = { entryId, text: messageOf(error, FLAG_WORDS.markFailed), failed: true };
+		} finally {
+			const next = new Set(markBusy.value);
+			next.delete(entryId);
+			markBusy.value = next;
+		}
+	};
 
 	return {
 		load,
@@ -248,6 +301,10 @@ export function createFlagsController(
 		focus,
 		forEntry,
 		dismissedForEntry,
+		isMarked,
+		setMark,
+		markBusy,
+		markStatus,
 		/** The shown flags (empty until loaded). */
 		shown: computed(() => (load.value.kind === "ready" ? load.value.view.flags : [])),
 	};

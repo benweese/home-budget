@@ -974,6 +974,35 @@ export const flagDismissals = sqliteTable(
 	],
 );
 
+/**
+ * "Look at this later" marks on Lynx Ledger lines (MR-248 to MR-250, docs/flags.md). Append-only like the other logs (migration 0035's
+ * triggers): putting a mark on is a row with `marked` = 1, taking it off a new row with `marked` = 0, and the newest row for an entry
+ * says which. Household-wide: either person marks or clears a line for both. A mark's own row id is what its flag's id is made from,
+ * so a new mark after one was taken off is a new flag. `entry_id` is deliberately not a foreign key: a Ledger Remove really deletes a
+ * Planned or Charged line, and a log is never deleted (the mark simply raises no flag while its line is gone). It never changes the entry.
+ */
+export const entryFlagMarks = sqliteTable(
+	"entry_flag_marks",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		requestId: text("request_id").notNull(),
+		entryId: text("entry_id").notNull(),
+		marked: bool("marked").notNull(),
+		markedBy: text("marked_by")
+			.notNull()
+			.references(() => people.id),
+		requestedAt: text("requested_at").notNull(),
+	},
+	(t) => [
+		check("entry_flag_marks_marked", isFlag(t.marked)),
+		check("entry_flag_marks_requested_at", isoTimestamp(t.requestedAt)),
+		check("entry_flag_marks_request", sql`length(${t.requestId}) BETWEEN 8 AND 58`),
+		check("entry_flag_marks_entry", sql`length(${t.entryId}) BETWEEN 1 AND 64`),
+		uniqueIndex("entry_flag_marks_request_idx").on(t.requestId),
+		index("entry_flag_marks_entry_idx").on(t.entryId, t.id),
+	],
+);
+
 /** Every table, in an order where each table comes after the tables it points at (insert order for a seed). */
 export const TABLES = [
 	people,
@@ -1001,4 +1030,5 @@ export const TABLES = [
 	bobAsks,
 	bobProposals,
 	flagDismissals,
+	entryFlagMarks,
 ] as const;

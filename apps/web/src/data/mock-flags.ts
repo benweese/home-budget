@@ -6,6 +6,11 @@
  * A dismissal may carry a last day (a reminder): it hides through that day, is raised again the day after, and a day that is not
  * after today or is more than a year out is refused as the Worker refuses it. The newest answer for a flag decides.
  * The flags are worked out for the demo's Thursday and do not follow today's date (the household's lines are fixed days).
+ *
+ * "Look at this later" marks (MR-248 to MR-250) are kept in memory the way the Worker keeps its log: the newest press for a line
+ * says marked or not, a press that changes nothing writes nothing, a new mark after one was taken off has a new id (so it is a
+ * new flag, and an answer to the old one doesn't hide it), and a line the Ledger no longer has answers `unknown`. The demo starts
+ * with one mark (Morticia's, `demoMarks`). A line added in this visit can be marked too (`lineOf` gives its entry).
  */
 
 import {
@@ -15,11 +20,18 @@ import {
 	flagsFor,
 	hidesOn,
 	snoozeAllowed,
+	type FlagEntry,
+	type FlagMark,
 	type FlagsView,
 	type IsoDate,
 } from "@home-budget/core";
-import { FLAG_UNKNOWN_WORDS, type FlagWriteAnswer } from "@home-budget/core/wire";
-import { flagsInput } from "@home-budget/mocks";
+import {
+	FLAG_UNKNOWN_WORDS,
+	MARK_UNKNOWN_WORDS,
+	type FlagMarkAnswer,
+	type FlagWriteAnswer,
+} from "@home-budget/core/wire";
+import { demoMarks, flagsInput, people } from "@home-budget/mocks";
 import { DataSourceError } from "./data-source.ts";
 
 export interface MockFlagsParts {
@@ -30,18 +42,44 @@ export interface MockFlagsParts {
 	readonly timeZone: string;
 	/** The mock's own failure switch (the `error` scenario rejects everything). */
 	readonly fail: () => Promise<never> | undefined;
+	/**
+	 * A Ledger line as it is now (a line written in this visit, or one that was edited), or none when the Ledger doesn't have it (it
+	 * was removed, or never existed). A mark can only be put on a line this knows.
+	 */
+	readonly lineOf?: (entryId: string) => FlagEntry | undefined;
 }
 
 export interface MockFlags {
 	flagsSnapshot(): Promise<FlagsView>;
 	dismissFlag(flagId: string, requestId: string, snoozeUntil?: IsoDate): Promise<FlagWriteAnswer>;
 	undoDismissFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
+	markEntryForLater(entryId: string, marked: boolean, requestId: string): Promise<FlagMarkAnswer>;
 }
 
 const USED = "That request id was already used. Make a new request.";
 
 export function createMockFlags(parts: MockFlagsParts): MockFlags {
-	const raised = computeFlags(flagsInput());
+	const base = flagsInput();
+	const baseLines = new Set(base.entries.map((entry) => entry.id));
+	/** The marks that are on, one per line (the newest press says which), and what each request id did. */
+	const marksOn = new Map<string, FlagMark>(demoMarks.map((mark) => [mark.entryId, mark]));
+	const markPresses = new Map<string, { readonly entryId: string; readonly marked: boolean }>();
+	let markCount = demoMarks.length;
+	/** Whether the Ledger has the line now (the demo's own, edited, or written in this visit); it doesn't once it is removed. */
+	const known = (entryId: string): boolean =>
+		parts.lineOf === undefined ? baseLines.has(entryId) : parts.lineOf(entryId) !== undefined;
+	const raisedNow = () => {
+		const marks = [...marksOn.values()].filter((mark) => known(mark.entryId));
+		return computeFlags({
+			...base,
+			marks,
+			// The line as it is now, so an edit shows in the flag.
+			markedEntries: marks.flatMap((mark) => {
+				const line = parts.lineOf?.(mark.entryId);
+				return line === undefined ? [] : [line];
+			}),
+		});
+	};
 	/** The newest answer for each flag (a reminder's last day, or none for good); an Undo is the newest answer `undone`. */
 	const newest = new Map<
 		string,
@@ -70,18 +108,48 @@ export function createMockFlags(parts: MockFlagsParts): MockFlags {
 				new DataSourceError(SNOOZE_REFUSED_WORDS, { status: 400, code: "invalid_request" }),
 			);
 		}
-		if (!raised.some((flag) => flag.id === flagId)) {
+		if (!raisedNow().some((flag) => flag.id === flagId)) {
 			return Promise.resolve({ kind: "unknown", message: FLAG_UNKNOWN_WORDS });
 		}
 		seen.set(requestId, { kind, flagId });
 		newest.set(flagId, { kind, snoozeUntil: snoozeUntil ?? null });
 		return Promise.resolve({ kind: "done", flagId, repeat: false });
 	};
+	const mark = (entryId: string, marked: boolean, requestId: string): Promise<FlagMarkAnswer> => {
+		const failed = parts.fail();
+		if (failed !== undefined) return failed;
+		const before = markPresses.get(requestId);
+		if (before !== undefined) {
+			if (before.entryId !== entryId || before.marked !== marked) {
+				return Promise.reject(new DataSourceError(USED, { status: 409, code: "conflict" }));
+			}
+			return Promise.resolve({ kind: "done", entryId, marked, repeat: true });
+		}
+		if (!known(entryId)) return Promise.resolve({ kind: "unknown", message: MARK_UNKNOWN_WORDS });
+		// A line already that way writes nothing: a second mark would be a second flag and lose the first one's answer.
+		if (marksOn.has(entryId) === marked)
+			return Promise.resolve({ kind: "done", entryId, marked, repeat: true });
+		markPresses.set(requestId, { entryId, marked });
+		if (marked) {
+			markCount += 1;
+			marksOn.set(entryId, {
+				id: `mock-mark-${String(markCount)}`,
+				entryId,
+				markedBy: parts.personId,
+				markedByName: people.find((person) => person.id === parts.personId)?.name ?? "Someone",
+				markedOn: today(),
+			});
+		} else {
+			marksOn.delete(entryId);
+		}
+		return Promise.resolve({ kind: "done", entryId, marked, repeat: false });
+	};
 	return {
+		markEntryForLater: mark,
 		flagsSnapshot: () =>
 			parts.fail() ??
 			Promise.resolve(
-				flagsFor(raised, {
+				flagsFor(raisedNow(), {
 					viewerId: parts.personId,
 					dismissed: new Set(
 						[...newest].filter(([, row]) => hidesOn(row, today())).map(([flagId]) => flagId),

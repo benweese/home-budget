@@ -145,6 +145,41 @@
 	font-weight: 700;
 }
 
+/* The Edit form's "Look at this later" group: one button, the state in words and a status line of its own. */
+.look-later {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	min-width: 0;
+}
+.look-later > p {
+	margin: 0;
+}
+.look-later-state {
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+.look-later-actions {
+	display: flex;
+	flex-wrap: wrap;
+	min-width: 0;
+}
+.look-later-actions .hb-button-wrap {
+	max-width: 100%;
+	min-width: 0;
+}
+.look-later-status {
+	display: flex;
+	align-items: baseline;
+	gap: var(--hb-space-2);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.look-later-status--failed {
+	color: var(--hb-color-bad);
+	font-weight: 700;
+}
+
 @media (forced-colors: active) {
 	.flag-item,
 	.flag-item--high,
@@ -155,7 +190,8 @@
 	.flag-item--high {
 		border-width: 3px;
 	}
-	.flag-failure {
+	.flag-failure,
+	.look-later-status--failed {
 		color: CanvasText;
 	}
 }

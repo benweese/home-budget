@@ -15,6 +15,7 @@ import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { AddTransaction, type AddTransactionActions, type AddTransactionUi } from "./AddTransaction.tsx";
 import { DayColumn } from "./DayColumn.tsx";
+import { LookLaterFor } from "../flags/LookLater.tsx";
 import { EditTransaction, type EditTransactionActions, type EditTransactionUi } from "./EditTransaction.tsx";
 import { LedgerNav, LedgerNavBottom } from "./LedgerNav.tsx";
 import type { EditFocus } from "./ledger-controller.ts";
@@ -200,7 +201,20 @@ export function LedgerReady({ view, form, editForm, adminName, ui, actions }: Le
 				/>
 			)}
 			{((editForm !== undefined && !ui.addOpen) || ui.edit.notice !== undefined) && (
-				<EditTransaction form={editForm} ui={ui.edit} actions={actions.edit} titleId={editTitleId} />
+				<EditTransaction
+					form={editForm}
+					ui={ui.edit}
+					actions={actions.edit}
+					titleId={editTitleId}
+					lookLater={
+						editForm === undefined ? undefined : (
+							<LookLaterFor
+								entryId={editForm.entryId}
+								lineName={editForm.title.replace(/^Edit transaction: /, "")}
+							/>
+						)
+					}
+				/>
 			)}
 			<LedgerNav
 				view={view}

@@ -39,7 +39,8 @@ import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
 import { weeklyAmountStates } from "./gallery-weekly-amount.tsx";
 import { dockStates } from "./gallery-bob-dock.tsx";
 import { bobStates } from "./gallery-bob.tsx";
-import { flagsStates } from "./gallery-flags.tsx";
+import { flagsStates, lookLaterStates } from "./gallery-flags.tsx";
+import { FlagsContext } from "./pages/flags/flags-context.ts";
 import { plansStates } from "./gallery-plans.tsx";
 import { insightsStates } from "./gallery-insights.tsx";
 import { spendTaxStates } from "./gallery-spend.tsx";
@@ -1684,7 +1685,7 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						Private charge that shows its amount and no name, Morticia's list, more than fit, after &quot;It's
 						fine&quot; and after &quot;Remind me in a week&quot; with Undo, an answer that couldn't be sent)
 						and the flag under a Lynx Ledger line (closed, open with both answers, after each answer with
-						Undo, an answer that couldn't be sent).
+						Undo, an answer that couldn't be sent, and a line marked to look at later, closed and open).
 					</p>
 					{flagsStates().map(({ title, node }) => (
 						<State key={title} title={title}>
@@ -1779,8 +1780,10 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						The ledger read from made-up facts through core's view model: the Danger zone button as yellow,
 						red and all clear, a locked day, numbers that may be out of date, an empty calendar and the other
 						person's view. Then the "Add a transaction" form in each state, entries that open for editing, and
-						the page loading and failed, and the "Reorder lines" button off and on (a day in its own order, a
-						move that couldn't be saved). The page shows one day on a phone and five on a wide screen.
+						the page loading and failed, the "Reorder lines" button off and on (a day in its own order, a move
+						that couldn't be saved), and the Edit form's "Look at this later" group (not marked, marked, a
+						press on its way, just marked, the mark just taken off, a press that couldn't be saved). The page
+						shows one day on a phone and five on a wide screen.
 					</p>
 					{LEDGER_STATES.map(([which, title]) => {
 						const { view, form, adminName } = galleryLedger(which);
@@ -1956,6 +1959,26 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 								</div>
 							</State>
 						);
+					})()}
+					{(() => {
+						const { view, form, adminName } = galleryLedger("default");
+						const edit = galleryEdit("planned");
+						return lookLaterStates(edit.form?.entryId ?? "").map(({ title, ctrl }) => (
+							<State key={title} title={title}>
+								<FlagsContext.Provider value={ctrl}>
+									<div class="ledger">
+										<LedgerReady
+											view={view}
+											form={form}
+											editForm={edit.form}
+											adminName={adminName}
+											ui={galleryLedgerUi(undefined, edit)}
+											actions={LEDGER_NO_ACTIONS}
+										/>
+									</div>
+								</FlagsContext.Provider>
+							</State>
+						));
 					})()}
 					<State title="Loading">
 						<LoadStatus state="loading" title="Couldn't load the page" message="" onRetry={() => {}} />

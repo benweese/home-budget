@@ -22,6 +22,7 @@ import {
 	aliasCleanupResultSchema,
 	aliasNamesSchema,
 	flagsViewSchema,
+	flagMarkAnswerSchema,
 	flagWriteAnswerSchema,
 	aliasMergeResultSchema,
 	aliasRemoveResultSchema,
@@ -118,6 +119,7 @@ import type {
 	FundCorrectionUndoBody,
 	FundCorrectionUndoResult,
 	FundMoneyBody,
+	FlagMarkAnswer,
 	FlagWriteAnswer,
 	FundMoneyResult,
 	WeeklyAmountBody,
@@ -944,6 +946,15 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		undoDismissFlag: (flagId: string, requestId: string): Promise<FlagWriteAnswer> =>
 			call(async () =>
 				parsed(await sendJson(`${base}/api/flags/undo`, { flagId, requestId }), flagWriteAnswerSchema),
+			),
+
+		// A "look at this later" mark on a Ledger line, or taking it off (MR-248): the answer is checked by core's wire schema.
+		markEntryForLater: (entryId: string, marked: boolean, requestId: string): Promise<FlagMarkAnswer> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/flags/marks`, { entryId, marked, requestId }),
+					flagMarkAnswerSchema,
+				),
 			),
 
 		// Bob: the suggested questions and one question. The browser only asks the Worker; no model is ever called from here.

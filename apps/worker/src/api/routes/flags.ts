@@ -9,6 +9,8 @@
 import { SNOOZE_REFUSED_WORDS, snoozeAllowed } from "@home-budget/core";
 import {
 	flagDismissBodySchema,
+	flagMarkAnswerSchema,
+	flagMarkBodySchema,
 	flagUndoBodySchema,
 	flagWriteAnswerSchema,
 	flagsViewSchema,
@@ -16,7 +18,7 @@ import {
 import { Hono } from "hono";
 import type { AppEnv } from "../env.ts";
 import { ApiError } from "../errors.ts";
-import { flagsViewFor, writeFlagRow, type FlagWrite } from "../flags-data.ts";
+import { flagsViewFor, writeFlagRow, writeMark, type FlagWrite, type MarkWrite } from "../flags-data.ts";
 import { emptyQuery, validate } from "../schemas.ts";
 import { smallBody } from "./pages.ts";
 
@@ -25,6 +27,11 @@ const USED = new ApiError(409, "conflict", "That request id was already used. Ma
 const answerOf = (written: FlagWrite) => {
 	if (written.kind === "conflict") throw USED;
 	return flagWriteAnswerSchema.parse(written.answer);
+};
+
+const markAnswerOf = (written: MarkWrite) => {
+	if (written.kind === "conflict") throw USED;
+	return flagMarkAnswerSchema.parse(written.answer);
 };
 
 export const flagRoutes = new Hono<AppEnv>()
@@ -57,4 +64,15 @@ export const flagRoutes = new Hono<AppEnv>()
 			requestId,
 		});
 		return c.json(answerOf(written));
+	})
+
+	// A "look at this later" mark on a Ledger line, or taking it off (MR-248): either role, household-wide, never touches the entry.
+	.post("/flags/marks", smallBody, validate("json", flagMarkBodySchema), async (c) => {
+		const { entryId, marked, requestId } = c.req.valid("json");
+		const written = await writeMark(c.get("db"), c.get("clock"), c.get("viewer"), {
+			entryId,
+			marked,
+			requestId,
+		});
+		return c.json(markAnswerOf(written));
 	});
