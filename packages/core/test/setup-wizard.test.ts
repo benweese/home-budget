@@ -660,6 +660,7 @@ describe("a custom envelope", () => {
 			"Car repairs",
 			"Birthday party",
 		]);
+		expect(STARTER_ENVELOPES.map((s) => s.days)).toEqual([365, 365, 365, 90]);
 	});
 });
 
@@ -764,6 +765,14 @@ describe("settings", () => {
 			ok: false,
 			errors: { cushion: expect.stringContaining("already has a value that starts on that day") },
 		});
+	});
+
+	it("passes over a field left empty or blank, however many keys are asked for", () => {
+		expect(settingsStepCheck(bare, ["time_zone", "cushion"], { time_zone: "", cushion: "   " })).toEqual({
+			ok: true,
+			saves: [],
+		});
+		expect(settingsStepCheck(bare, ["time_zone", "cushion"], {})).toEqual({ ok: true, saves: [] });
 	});
 
 	it("passes over a key it doesn't know", () => {
