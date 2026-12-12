@@ -57,6 +57,7 @@ describe("the phone's tab bar", () => {
 	it("makes every tab a target at least 56px tall, the full width of its column (a fifth of 320px is 64px)", () => {
 		const tab = bodies(css, ".tab-bar-tab");
 		expect(tab).toContain("min-height: 56px");
+		expect(tab).toContain("height: 100%");
 		expect(tab).toContain("width: 100%");
 		expect(tab).toContain("min-width: 0");
 	});
