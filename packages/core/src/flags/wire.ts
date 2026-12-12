@@ -112,7 +112,10 @@ const requestId = z
 export interface FlagDismissBody {
 	readonly flagId: string;
 	readonly requestId: string;
-	/** Hide it until this day (the app sends none: a dismissal is for good). */
+	/**
+	 * The last day it stays hidden; it is raised again the day after (the app sends none for "It's fine", which is for good, and a
+	 * week out for "Remind me in a week"). After today and within a year.
+	 */
 	readonly snoozeUntil?: IsoDate;
 }
 
@@ -133,7 +136,7 @@ export const flagUndoBodySchema: z.ZodType<FlagUndoBody> = z.strictObject({
 });
 
 /**
- * The answer to a dismiss or an undo: `done` (it is hidden / shown again now, `repeat` when the same press was already
+ * The answer to answering a flag ("It's fine" or a reminder: the `dismiss` route) or to an undo: `done` (it is hidden / shown again now, `repeat` when the same press was already
  * answered), or `unknown`: no such flag is raised right now (a stale page, or an id that was never one), and nothing was written.
  */
 export type FlagWriteAnswer =

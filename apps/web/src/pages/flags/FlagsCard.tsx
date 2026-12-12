@@ -8,15 +8,71 @@ import { useLabelledBy } from "../../components/StateScope.tsx";
 import type { FlagsController, FlagsLoad } from "./flags-controller.ts";
 import { useFlagFocus } from "./use-flag-focus.ts";
 
-/** The name a Dismiss button gives a screen reader: it starts with the visible word and tells two flags of one kind apart. */
-export const dismissLabel = (flag: Flag): string =>
+/** What a flag's answer buttons say, in full: the visible words, then which flag (two of one kind differ by amount and day). */
+const answerLabel = (words: string, flag: Flag): string =>
 	flag.amountCents === 0
-		? `Dismiss: ${flag.title}, ${formatDay(flag.date)}`
-		: `Dismiss: ${flag.title}, ${formatMoney(Math.abs(flag.amountCents))}, ${formatDay(flag.date)}`;
+		? `${words}: ${flag.title}, ${formatDay(flag.date)}`
+		: `${words}: ${flag.title}, ${formatMoney(Math.abs(flag.amountCents))}, ${formatDay(flag.date)}`;
 
-/** One flag: how much it matters in words, what it is, why, the amount, and Dismiss. */
-function FlagItem({ flag, flags }: { flag: Flag; flags: FlagsController }) {
+/** The visible words of the two answers. */
+export const FINE_WORDS = "It's fine";
+export const REMIND_WORDS = "Remind me in a week";
+
+/** The name of a flag's "It's fine" button for a screen reader: it starts with the visible words and tells two flags of one kind apart. */
+export const fineLabel = (flag: Flag): string => answerLabel(FINE_WORDS, flag);
+/** The name of a flag's "Remind me in a week" button, made the same way. */
+export const remindLabel = (flag: Flag): string => answerLabel(REMIND_WORDS, flag);
+
+/**
+ * The two answers to a flag, side by side where they fit and stacked where they don't (they wrap, so the largest text and a 320px
+ * screen never push the page sideways). "It's fine" carries `data-flag-item` when `itemRef` is set, so after an Undo focus comes back
+ * to the flag's own control.
+ */
+export function FlagAnswers({
+	flag,
+	flags,
+	itemRef = false,
+}: {
+	flag: Flag;
+	flags: FlagsController;
+	itemRef?: boolean;
+}) {
 	const busy = flags.busy.value.has(flag.id);
+	return (
+		<div class="flag-actions">
+			<Button
+				variant="secondary"
+				label={fineLabel(flag)}
+				busy={busy}
+				{...(itemRef
+					? {
+							buttonRef: (element: HTMLButtonElement | null) => {
+								element?.setAttribute("data-flag-item", flag.id);
+							},
+						}
+					: {})}
+				onPress={() => {
+					void flags.dismiss(flag);
+				}}
+			>
+				{FINE_WORDS}
+			</Button>
+			<Button
+				variant="secondary"
+				label={remindLabel(flag)}
+				busy={busy}
+				onPress={() => {
+					void flags.remind(flag);
+				}}
+			>
+				{REMIND_WORDS}
+			</Button>
+		</div>
+	);
+}
+
+/** One flag: how much it matters in words, what it is, why, the amount, and its two answers. */
+function FlagItem({ flag, flags }: { flag: Flag; flags: FlagsController }) {
 	return (
 		<li class={`flag-item flag-item--${flag.severity}`}>
 			<p class="flag-top">
@@ -35,26 +91,12 @@ function FlagItem({ flag, flags }: { flag: Flag; flags: FlagsController }) {
 			</p>
 			<h3 class="flag-title">{flag.title}</h3>
 			<p class="flag-reason">{flag.reason}</p>
-			<p class="flag-actions">
-				<Button
-					variant="secondary"
-					label={dismissLabel(flag)}
-					busy={busy}
-					buttonRef={(element) => {
-						element?.setAttribute("data-flag-item", flag.id);
-					}}
-					onPress={() => {
-						void flags.dismiss(flag);
-					}}
-				>
-					Dismiss
-				</Button>
-			</p>
+			<FlagAnswers flag={flag} flags={flags} itemRef />
 		</li>
 	);
 }
 
-/** A dismissed flag, with the way back. */
+/** An answered flag (It's fine or Remind me), with the way back. */
 export function UndoLine({ flags, id, text }: { flags: FlagsController; id: string; text: string }) {
 	const busy = flags.busy.value.has(id);
 	return (
@@ -129,13 +171,13 @@ function FlagsReady({ view, flags }: { view: FlagsView; flags: FlagsController }
 						))}
 					</ul>
 					{view.moreCount > 0 && (
-						<p class="flag-more">{`And ${String(view.moreCount)} more. Dismiss one to see the next.`}</p>
+						<p class="flag-more">{`And ${String(view.moreCount)} more. Answer one to see the next.`}</p>
 					)}
 					<p class="dash-widget-sub">{view.checkedText}</p>
 				</>
 			)}
 			{lines.length > 0 && (
-				<ul class="flag-undo-list" aria-label="Dismissed just now">
+				<ul class="flag-undo-list" aria-label="Answered just now">
 					{lines.map((line) => (
 						<UndoLine key={line.flag.id} flags={flags} id={line.flag.id} text={line.text} />
 					))}

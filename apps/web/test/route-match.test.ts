@@ -208,6 +208,26 @@ describe("a page's badge", () => {
 		expect(navLinks(listed, "/", undefined, { "/bob": 4 })[0]?.badge).toEqual({ count: 4, words: "4" });
 	});
 
+	it("words a count of exactly one with the singular noun when the route has one (', 1 flag' / ', 3 flags')", () => {
+		const flags: Route = {
+			...page("/dashboard"),
+			nav: "Dashboard",
+			badgeNoun: "flags",
+			badgeNounOne: "flag",
+		};
+		expect(navLinks([flags], "/", undefined, { "/dashboard": 1 })[0]?.badge).toEqual({
+			count: 1,
+			words: "1 flag",
+		});
+		expect(navLinks([flags], "/", undefined, { "/dashboard": 3 })[0]?.badge).toEqual({
+			count: 3,
+			words: "3 flags",
+		});
+		expect(navLinks([flags], "/", undefined, { "/dashboard": 0 })[0]?.badge).toBeUndefined();
+		// With no singular given, one reads like the rest.
+		expect(navLinks(listed, "/", undefined, { "/inbox": 1 })[1]?.badge?.words).toBe("1 unread");
+	});
+
 	it("follows the audience: a count for a page the person is not offered shows nowhere", () => {
 		const admin: Route = { ...inbox, audience: "admin" };
 		expect(navLinks([admin], "/", "member", { "/inbox": 3 })).toEqual([]);

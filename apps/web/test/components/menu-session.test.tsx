@@ -72,7 +72,10 @@ afterEach(() => {
 
 /** Every link of the page navigation (the sidebar, in its groups' order, at this width) and then of the avatar menu, whatever their order in the page. */
 const linkTexts = (root: HTMLElement, nav: string) =>
-	[...root.querySelectorAll(`nav[aria-label="${nav}"] a`)].map((a) => a.textContent);
+	[...root.querySelectorAll(`nav[aria-label="${nav}"] a`)].map((a) =>
+		// The Dashboard link may carry the count of open flags (", 7 flags" for a screen reader, then the digits).
+		a.textContent.replace(/, \d+ flags?\d+$/, ""),
+	);
 const menuTexts = (root: HTMLElement) => [
 	...linkTexts(root, "Switch page"),
 	...linkTexts(root, "Account menu"),
@@ -148,13 +151,14 @@ test("it asks again when the person goes to another page, without waiting", asyn
 test("once it works the session is not read again on every page change", async () => {
 	control.failing = false;
 	const root = await openShell("/spend");
-	// The shell knows its role. Reads so far: the shell's and the page's, both made when they mounted.
+	// The shell knows its role. Reads so far: the shell's and the page's, both made when they mounted, and the shell's one read of
+	// the open flags (for the Dashboard link's count) once it knew the person.
 	await expect.poll(() => menuTexts(root)).toEqual(ADMIN_MENU);
-	expect(control.calls).toBe(2);
+	await expect.poll(() => control.calls).toBe(3);
 	const before = control.calls;
 	navigate("/dashboard");
 	await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();
-	// Only the dashboard's own read, not another session read from the shell.
+	// Only the dashboard's own read, not another session read or another flags read from the shell.
 	expect(control.calls - before).toBe(1);
 });
 

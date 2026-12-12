@@ -155,6 +155,9 @@ const seeHeading = (name) => (page) =>
 /** A page link inside the header's "Switch page" menu (other links on a page can have the same words). */
 const menuLink = (page, name) =>
 	page.getByRole("navigation", { name: "Switch page" }).getByRole("link", { name, exact: true });
+/** The Dashboard link: its name carries the count of open flags once there is one ("Dashboard, 7 flags"), so it can't be matched exactly. */
+const dashboardMenuLink = (page) =>
+	page.getByRole("navigation", { name: "Switch page" }).getByRole("link", { name: "Dashboard" });
 /** Opens the page navigation where it is the phone's panel (the header's Menu button); on a wide screen the sidebar is already there. */
 const openPageMenu = async (page) => {
 	const button = page.locator(".site-menu-button");
@@ -909,7 +912,7 @@ interactions.push(
 				throw new Error("Partner's page still has an Open the dashboard link");
 			}
 			await openPageMenu(p);
-			await menuLink(p, "Dashboard").waitFor();
+			await dashboardMenuLink(p).waitFor();
 		}),
 	},
 	{

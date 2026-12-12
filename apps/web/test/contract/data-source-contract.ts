@@ -10,6 +10,7 @@
 
 import {
 	addDays,
+	remindInAWeek,
 	dashboardHome,
 	dateInZone,
 	envelopeWeek,
@@ -1914,6 +1915,42 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				const back = await source.undoDismissFlag(first.id, requestId());
 				expect(back).toEqual({ kind: "done", flagId: first.id, repeat: false });
 				expect((await source.flagsSnapshot()).flags.some((flag) => flag.id === first.id)).toBe(true);
+			});
+
+			it("Remind me in a week hides the flag with a last day, and Undo brings it back (the newest answer wins)", async () => {
+				const source = await world.open("gomez");
+				const view = await source.flagsSnapshot();
+				const first = view.flags.at(0);
+				if (first === undefined) throw new Error("no flag to remind");
+				const { hiddenThrough } = remindInAWeek(view.today);
+				const done = await source.dismissFlag(first.id, requestId(), hiddenThrough);
+				expect(done).toEqual({ kind: "done", flagId: first.id, repeat: false });
+				expect((await source.flagsSnapshot()).flags.some((flag) => flag.id === first.id)).toBe(false);
+				// An Undo shows it again, and a plain dismissal after that hides it for good once more.
+				await source.undoDismissFlag(first.id, requestId());
+				expect((await source.flagsSnapshot()).flags.some((flag) => flag.id === first.id)).toBe(true);
+				await source.dismissFlag(first.id, requestId());
+				expect((await source.flagsSnapshot()).flags.some((flag) => flag.id === first.id)).toBe(false);
+				await source.undoDismissFlag(first.id, requestId());
+			});
+
+			it("a last day that is not after today, or is more than a year out, is refused with words and writes nothing", async () => {
+				const source = await world.open("gomez");
+				const view = await source.flagsSnapshot();
+				const first = view.flags.at(0);
+				if (first === undefined) throw new Error("no flag");
+				for (const bad of [addDays(view.today, 0), addDays(view.today, -1), addDays(view.today, 366)]) {
+					const error: unknown = await source.dismissFlag(first.id, requestId(), bad).then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+					expect(error, bad).toBeInstanceOf(DataSourceError);
+				}
+				expect((await source.flagsSnapshot()).flags.some((flag) => flag.id === first.id)).toBe(true);
+				// A year out exactly is allowed.
+				const edge = await source.dismissFlag(first.id, requestId(), addDays(view.today, 365));
+				expect(edge.kind).toBe("done");
+				await source.undoDismissFlag(first.id, requestId());
 			});
 
 			it("an id nothing raises is an answer, not an error, and writes nothing", async () => {

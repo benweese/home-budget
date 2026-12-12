@@ -21,7 +21,9 @@ const shown = (el: Element): boolean =>
 	el.checkVisibility({ checkVisibilityCSS: true, contentVisibilityAuto: true });
 const visibleNavLinks = (root: HTMLElement) =>
 	[...root.querySelectorAll('nav[aria-label="Switch page"] a')].filter(shown);
-const texts = (els: readonly Element[]) => els.map((el) => el.textContent);
+/** A page's name without the count of open flags the Dashboard link may carry (", 7 flags" for a screen reader, then the digits). */
+const pageName = (text: string | null | undefined) => text?.replace(/, \d+ flags?\d+$/, "");
+const texts = (els: readonly Element[]) => els.map((el) => pageName(el.textContent));
 
 /** Opens the shell at a path on the mock (the query carries the role and any scenario). */
 async function openShell(path: string, search: string): Promise<HTMLElement> {
@@ -376,10 +378,10 @@ test("keyboard, desktop: Tab walks each group's name then its pages, the avatar 
 	const first = root.querySelector('nav[aria-label="Switch page"] summary');
 	if (!(first instanceof HTMLElement)) throw new Error("no sidebar");
 	first.focus();
-	const walked: (string | null | undefined)[] = [document.activeElement?.textContent];
+	const walked: (string | null | undefined)[] = [pageName(document.activeElement?.textContent)];
 	for (let i = 0; i < 16; i++) {
 		await userEvent.tab();
-		walked.push(document.activeElement?.textContent);
+		walked.push(pageName(document.activeElement?.textContent));
 	}
 	expect(walked).toEqual([
 		"Daily",

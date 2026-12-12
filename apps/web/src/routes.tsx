@@ -444,6 +444,9 @@ export const routes: readonly Route[] = [
 		title: "Dashboard",
 		askBobDock: true,
 		nav: "Dashboard",
+		// The count of open warning flags (`flags-count.ts`): "3" drawn, ", 3 flags" in words, ", 1 flag" for one.
+		badgeNoun: "flags",
+		badgeNounOne: "flag",
 		render: () => <DashboardRoute />,
 	},
 	{

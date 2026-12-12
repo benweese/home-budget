@@ -41,6 +41,8 @@ export interface Route {
 	 * `badgeNoun` shows a badge only while it has a count above zero.
 	 */
 	readonly badgeNoun?: string;
+	/** The same words for a count of exactly one ("flag" where `badgeNoun` is "flags"). Without it, one reads like the rest. */
+	readonly badgeNounOne?: string;
 	/**
 	 * True for a page that has the docked Ask Bob box under its heading (the page draws `<AskBobDock />`; the shell turns it
 	 * on from this flag, so the registry decides which pages have it). Leave it off Ask Bob's own page, Help, Emergency,
@@ -139,7 +141,10 @@ function badgeOf(route: Route, counts: NavCounts | undefined): NavBadge | undefi
 	if (count === undefined || !Number.isInteger(count) || count <= 0) return undefined;
 	return {
 		count,
-		words: route.badgeNoun === undefined ? String(count) : `${String(count)} ${route.badgeNoun}`,
+		words:
+			route.badgeNoun === undefined
+				? String(count)
+				: `${String(count)} ${count === 1 ? (route.badgeNounOne ?? route.badgeNoun) : route.badgeNoun}`,
 	};
 }
 

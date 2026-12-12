@@ -62,7 +62,11 @@ test("the demo login in the shell flips to the other person without a reload, an
 
 test("after a switch the menu follows the new person: Reconcile and the Manage pages appear for the admin, and go for the member; so does Settings under the avatar", async () => {
 	const root = await shell("member", 1280, 900);
-	const bar = () => [...root.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) => a.textContent);
+	const bar = () =>
+		[...root.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) =>
+			// The Dashboard link may carry the count of open flags (", 7 flags" for a screen reader, then the digits).
+			a.textContent.replace(/, \d+ flags?\d+$/, ""),
+		);
 	const account = () =>
 		[...root.querySelectorAll("nav[aria-label='Account menu'] a")].map((a) => a.textContent);
 	await expect.poll(account).toEqual(["Account"]);
