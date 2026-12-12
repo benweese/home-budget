@@ -123,6 +123,32 @@ export interface SetupFacts {
 	readonly otherMissing: readonly string[];
 }
 
+/** Paychecks that are running or still to start. */
+const paychecksOf = (recurring: RecurringSnapshot): readonly SetupPaycheck[] =>
+	recurring.items
+		.filter(
+			(i) =>
+				i.paycheck !== undefined &&
+				(i.schedule.end === undefined || compareDates(i.schedule.end, recurring.today) >= 0),
+		)
+		.map((i) => ({
+			id: i.id,
+			name: i.name,
+			amountCents: i.amountCents,
+			words: scheduleWords(i.schedule),
+		}));
+
+/** The standing weekly envelopes in the open, and the amount each holds this week. */
+const weeklyOf = (envelopes: EnvelopesSnapshot): SetupFacts["weekly"] =>
+	envelopes.envelopes
+		.filter((e) => e.builtIn && e.cadence === "weekly" && !e.hidden)
+		.map((e) => ({ id: e.id, name: e.name ?? "", cents: e.amountCents }));
+
+/** Open custom and fund envelopes the viewer can see. */
+const customCountOf = (envelopes: EnvelopesSnapshot): number =>
+	envelopes.envelopes.filter((e) => !e.builtIn && !e.hidden && e.closedOn === null && e.cadence === "custom")
+		.length;
+
 /** The facts from the four snapshots the pages already read. */
 export function setupFactsOf(input: {
 	readonly settings: SettingsSnapshot;
@@ -142,24 +168,9 @@ export function setupFactsOf(input: {
 		today,
 		people: settings.people,
 		bank: { connected: bank.connected, problem: bank.unreadable || bank.key !== "ready" },
-		paychecks: recurring.items
-			.filter(
-				(i) =>
-					i.paycheck !== undefined &&
-					(i.schedule.end === undefined || compareDates(i.schedule.end, recurring.today) >= 0),
-			)
-			.map((i) => ({
-				id: i.id,
-				name: i.name,
-				amountCents: i.amountCents,
-				words: scheduleWords(i.schedule),
-			})),
-		weekly: envelopes.envelopes
-			.filter((e) => e.builtIn && e.cadence === "weekly" && !e.hidden)
-			.map((e) => ({ id: e.id, name: e.name ?? "", cents: e.amountCents })),
-		customEnvelopes: envelopes.envelopes.filter(
-			(e) => !e.builtIn && !e.hidden && e.closedOn === null && e.cadence === "custom",
-		).length,
+		paychecks: paychecksOf(recurring),
+		weekly: weeklyOf(envelopes),
+		customEnvelopes: customCountOf(envelopes),
 		settingsSet: wanted.filter(has),
 		otherMissing: SETTING_SPECS.filter((s) => s.required && !wanted.includes(s.key) && !has(s.key)).map(
 			(s) => s.label,
@@ -190,7 +201,11 @@ export interface SetupProgress {
 	/** How many of the five tasks are done (the summary step is not counted). */
 	readonly doneCount: number;
 	readonly total: number;
-	/** Every task is done. */
+	/** All five tasks are done (the app can still be missing other required settings: see `otherMissing`). */
+	readonly tasksDone: boolean;
+	/** How many required settings outside the wizard's own list still have no value. */
+	readonly otherMissing: number;
+	/** Every task is done and no required setting is missing: the only state that says "Everything is set up". */
 	readonly complete: boolean;
 	/** The first task that is not done, for "Continue where you left off". */
 	readonly next: SetupStepId | undefined;
@@ -277,19 +292,28 @@ export function setupProgress(facts: SetupFacts): SetupProgress {
 		};
 	});
 	const doneCount = taskViews.filter((s) => s.state === "done").length;
-	const complete = doneCount === taskViews.length;
+	const tasksDone = doneCount === taskViews.length;
+	const otherMissing = facts.otherMissing.length;
+	const complete = tasksDone && otherMissing === 0;
+	const lastSummary = complete
+		? "Everything is set up."
+		: tasksDone
+			? `The steps are done, but ${plural(otherMissing, "setting still needs", "settings still need")} a value.`
+			: "Some steps are still to do. You can come back any time.";
 	const last: SetupStepView = {
 		id: "done",
 		number: SETUP_STEP_IDS.length,
 		title: TITLES.done,
 		state: complete ? "done" : "todo",
 		stateWords: STATE_WORDS[complete ? "done" : "todo"],
-		summary: complete ? "Everything is set up." : "Some steps are still to do. You can come back any time.",
+		summary: lastSummary,
 	};
 	return {
 		steps: [...taskViews, last],
 		doneCount,
 		total: taskViews.length,
+		tasksDone,
+		otherMissing,
 		complete,
 		next: taskViews.find((s) => s.state !== "done")?.id,
 		words: `${String(doneCount)} of ${String(taskViews.length)} steps are done.`,
@@ -298,19 +322,28 @@ export function setupProgress(facts: SetupFacts): SetupProgress {
 
 /**
  * The "Finish setting up" notice on Can I spend this? and the dashboard, for the admin only: shown while the two things the spend
- * check needs (a payday and the weekly amounts) are missing. The bank is left out on purpose: it is optional, and its own status
- * already says when it is old. Returns the words, or undefined when nothing needs saying.
+ * check needs (a payday and a weekly amount) are missing. It reads only the Recurring and Envelopes snapshots, each of which may be
+ * undefined (that read failed): a part that could not be read is never called missing, so one bad read cannot hide the other. The
+ * bank and the settings are left out on purpose (the bank is optional and its own status says when it is old). A household that
+ * leaves one weekly envelope blank on purpose is not nagged: one amount is enough here (the wizard's own step still wants every one).
+ * Returns the words, or undefined when nothing needs saying.
  */
-export function setupBannerWords(
-	progress: SetupProgress,
-): { readonly title: string; readonly body: string } | undefined {
-	const todo = progress.steps.filter(
-		(s) => (s.id === "paydays" || s.id === "envelopes") && s.state !== "done",
-	);
+export function setupBannerWords(input: {
+	readonly recurring: RecurringSnapshot | undefined;
+	readonly envelopes: EnvelopesSnapshot | undefined;
+}): { readonly title: string; readonly body: string } | undefined {
+	const { recurring, envelopes } = input;
+	const todo: string[] = [];
+	if (recurring !== undefined && paychecksOf(recurring).length === 0) todo.push("paydays");
+	if (envelopes !== undefined) {
+		const weekly = weeklyOf(envelopes);
+		const done = weekly.length > 0 ? weekly.some((e) => e.cents !== null) : customCountOf(envelopes) > 0;
+		if (!done) todo.push("envelopes");
+	}
 	if (todo.length === 0) return undefined;
 	return {
 		title: "Finish setting up",
-		body: `Still to do: ${listOf(todo.map((s) => s.title.toLowerCase()))}. The spend check is only as good as these.`,
+		body: `Still to do: ${listOf(todo)}. The spend check is only as good as these.`,
 	};
 }
 
@@ -642,7 +675,7 @@ export function envelopeStepCheck(snapshot: EnvelopesSnapshot, input: EnvelopeSt
 
 /**
  * A refusal from the Envelopes page's own check (or from the Worker, which runs the same one) as the step's three fields. A tag that
- * can't be made (the name has no letters) says so on the name.
+ * can't be made (the name has no letters) or is already used says so on the name, in words about the name.
  */
 export function envelopeStepErrorsOf(
 	errors: Readonly<Partial<Record<EnvelopeFormField, string>>>,
@@ -651,11 +684,17 @@ export function envelopeStepErrorsOf(
 	const out: Partial<Record<EnvelopeStepField, string>> = {};
 	for (const [field, text] of Object.entries(errors)) {
 		const wizardField = envelopeStepFieldOf(isEnvelopeFormField(field) ? field : "name");
-		const noLetters = field === "tag" && suggestEnvelopeTag(name) === "";
+		// The wizard never shows a tag: a tag problem is said as a problem with the name, without naming the other envelope.
+		const said =
+			field !== "tag"
+				? text
+				: suggestEnvelopeTag(name) === ""
+					? "Use some letters in the name: the envelope's tag is made from them."
+					: text.startsWith("A note already gives")
+						? "That name is too close to a word the app already uses. Pick another name."
+						: "Another envelope already has a name like this. Pick another name.";
 		// eslint-disable-next-line security/detect-object-injection -- the field is one of the wizard's own fields
-		out[wizardField] ??= noLetters
-			? "Use some letters in the name: the envelope's tag is made from them."
-			: text;
+		out[wizardField] ??= said;
 	}
 	return out;
 }

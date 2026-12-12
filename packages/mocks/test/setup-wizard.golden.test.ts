@@ -25,14 +25,16 @@ const BANK_OFF: SimplefinStatus = {
 const BANK_ON: SimplefinStatus = { ...BANK_OFF, connected: true };
 
 function houseHold(kind: "empty" | "partial" | "done") {
+	const recurring = recurringSnapshot(kind === "empty" ? "empty" : "list");
+	const envelopes = envelopesSnapshotFromFacts(
+		"gomez",
+		envelopeFacts(kind === "done" ? "list" : "unset"),
+		demoToday,
+	);
 	const facts = setupFactsOf({
-		settings: settingsSnapshot(kind === "done" ? "list" : "unset"),
-		recurring: recurringSnapshot(kind === "empty" ? "empty" : "list"),
-		envelopes: envelopesSnapshotFromFacts(
-			"gomez",
-			envelopeFacts(kind === "done" ? "list" : "unset"),
-			demoToday,
-		),
+		settings: settingsSnapshot(kind === "done" ? "list" : kind === "empty" ? "fresh" : "unset"),
+		recurring,
+		envelopes,
 		bank: kind === "empty" ? BANK_OFF : BANK_ON,
 	});
 	const progress = setupProgress(facts);
@@ -40,8 +42,9 @@ function houseHold(kind: "empty" | "partial" | "done") {
 		steps: progress.steps.map((s) => `${s.id}: ${s.state}: ${s.summary}`),
 		words: progress.words,
 		complete: progress.complete,
+		otherMissing: progress.otherMissing,
 		next: progress.next,
-		banner: setupBannerWords(progress),
+		banner: setupBannerWords({ recurring, envelopes }),
 	};
 }
 
@@ -55,6 +58,7 @@ describe("the setup wizard on the Addams household", () => {
 			  },
 			  "complete": false,
 			  "next": "bank",
+			  "otherMissing": 0,
 			  "steps": [
 			    "welcome: done: 2 people can sign in: Gomez and Morticia.",
 			    "bank: todo: The bank is not connected.",
@@ -76,6 +80,7 @@ describe("the setup wizard on the Addams household", () => {
 			  },
 			  "complete": false,
 			  "next": "envelopes",
+			  "otherMissing": 0,
 			  "steps": [
 			    "welcome: done: 2 people can sign in: Gomez and Morticia.",
 			    "bank: done: The bank is connected.",
@@ -94,6 +99,7 @@ describe("the setup wizard on the Addams household", () => {
 			  "banner": undefined,
 			  "complete": true,
 			  "next": undefined,
+			  "otherMissing": 0,
 			  "steps": [
 			    "welcome: done: 2 people can sign in: Gomez and Morticia.",
 			    "bank: done: The bank is connected.",

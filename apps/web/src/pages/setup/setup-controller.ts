@@ -42,7 +42,7 @@ import {
 	type SetupProgress,
 	type SetupStepId,
 } from "@home-budget/core";
-import type { SimplefinStatus } from "@home-budget/core/wire";
+import type { SettingSaveResult, SimplefinStatus, WeeklyAmountResult } from "@home-budget/core/wire";
 import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { createSettingsController } from "../settings/settings-controller.ts";
@@ -279,34 +279,51 @@ export function createSetupController(source: DataSource, makeRequestId: () => s
 		const summaries: string[] = [];
 		const found: Record<string, string> = {};
 		let stopped = false;
-		for (const save of checked.saves) {
-			const { key, value, effectiveFrom, expected } = save.request;
-			const id = `set|${key}|${value}|${expected}`;
-			const result = await source.saveSetting(key, {
-				requestId: idFor(id),
-				value,
-				effectiveFrom,
-				expected,
-			});
-			requestIds.delete(id);
-			if (result.kind === "saved") summaries.push(save.summary);
-			else if (result.kind === "refused") {
-				found[key] = result.errors.value ?? result.errors.effectiveFrom ?? W.problemTitle;
-			} else {
-				stopped = true;
-				problem(result.kind === "stale" ? W.staleTitle : W.problemTitle, [
-					result.kind === "confirm" ? W.problemTitle : result.message,
-				]);
+		try {
+			for (const save of checked.saves) {
+				const { key, value, effectiveFrom, expected } = save.request;
+				const id = `set|${key}|${value}|${expected}`;
+				let result: SettingSaveResult;
+				try {
+					result = await source.saveSetting(key, {
+						requestId: idFor(id),
+						value,
+						effectiveFrom,
+						expected,
+					});
+				} catch (error) {
+					// The request id stays: a retry of this very key reuses it. Later keys are not tried on a lost connection.
+					stopped = true;
+					problem(summaries.length > 0 ? W.partialTitle : W.problemTitle, [messageOf(error, W.unreachable)]);
+					break;
+				}
+				requestIds.delete(id);
+				if (result.kind === "saved") summaries.push(save.summary);
+				else if (result.kind === "refused") {
+					found[key] = result.errors.value ?? result.errors.effectiveFrom ?? W.problemTitle;
+				} else {
+					stopped = true;
+					problem(
+						result.kind === "stale"
+							? W.staleTitle
+							: summaries.length > 0
+								? W.partialTitle
+								: W.problemTitle,
+						[result.kind === "confirm" ? W.problemTitle : result.message],
+					);
+				}
 			}
+		} finally {
+			// Whatever happened, what was saved shows as saved.
+			await refresh();
 		}
-		await refresh();
 		if (stopped) {
 			moveFocus("status");
 			return false;
 		}
 		errors.value = found;
 		if (Object.keys(found).length > 0) {
-			problem(W.problemTitle, summaries.length > 0 ? [W.someSaved] : []);
+			problem(summaries.length > 0 ? W.partialTitle : W.problemTitle, summaries.length > 0 ? [W.someSaved] : []);
 			focusMistakes(Object.keys(found).length, `set-${Object.keys(found).at(0) ?? ""}`);
 			return false;
 		}
@@ -412,8 +429,6 @@ export function createSetupController(source: DataSource, makeRequestId: () => s
 
 	// ---- envelopes ----
 
-	const nameOf = (id: string): string => weeklyRows().find((r) => r.id === id)?.name ?? "";
-
 	const saveWeekly = async (): Promise<boolean> => {
 		const current = data();
 		if (current === undefined) return false;
@@ -434,42 +449,57 @@ export function createSetupController(source: DataSource, makeRequestId: () => s
 		}
 		let ok = false;
 		await guarded(async () => {
-			const saved: string[] = [];
+			// Saved by id: two envelopes may share a name.
+			const saved: { readonly id: string; readonly name: string }[] = [];
 			const found: Record<string, string> = {};
 			const lines: string[] = [];
-			for (const save of checked.saves) {
-				const sent = { cents: save.request.cents, start: save.request.start, version: save.version };
-				const id = `weekly|${save.id}|${JSON.stringify(sent)}`;
-				const result = await source.saveWeeklyAmount(save.id, { ...sent, requestId: idFor(id) });
-				requestIds.delete(id);
-				if (result.kind === "saved") {
-					saved.push(save.name);
-					lines.push(...save.warnings);
-				} else if (result.kind === "refused")
-					found[save.id] = result.errors.amount ?? result.errors.start ?? W.problemTitle;
-				else found[save.id] = result.message;
-			}
-			await refresh();
-			// What was saved reads as the household holds it now ("225" becomes "225.00").
-			const reread = data();
-			if (reread !== undefined) {
-				const now = weeklyStart(reread.envelopes);
-				weekly.value = Object.fromEntries(
-					Object.entries(weekly.value).map(([id, text]) => [
-						id,
-						saved.includes(nameOf(id)) ? (now[id] ?? text) : text,
-					]),
-				);
+			try {
+				for (const save of checked.saves) {
+					const sent = { cents: save.request.cents, start: save.request.start, version: save.version };
+					const id = `weekly|${save.id}|${JSON.stringify(sent)}`;
+					let result: WeeklyAmountResult;
+					try {
+						result = await source.saveWeeklyAmount(save.id, { ...sent, requestId: idFor(id) });
+					} catch (error) {
+						// The request id stays: a retry of this very amount reuses it. The rest are not tried on a lost connection.
+						found[save.id] = messageOf(error, W.unreachable);
+						break;
+					}
+					requestIds.delete(id);
+					if (result.kind === "saved") {
+						saved.push({ id: save.id, name: save.name });
+						lines.push(...save.warnings);
+					} else if (result.kind === "refused")
+						found[save.id] = result.errors.amount ?? result.errors.start ?? W.problemTitle;
+					else found[save.id] = result.message;
+				}
+			} finally {
+				// Whatever happened, what was saved shows as saved, and reads as the household holds it now ("225" becomes "225.00").
+				await refresh();
+				const reread = data();
+				if (reread !== undefined) {
+					const now = weeklyStart(reread.envelopes);
+					weekly.value = Object.fromEntries(
+						Object.entries(weekly.value).map(([id, text]) => [
+							id,
+							saved.some((s) => s.id === id) ? (now[id] ?? text) : text,
+						]),
+					);
+				}
 			}
 			weeklyErrors.value = found;
 			const failed = Object.keys(found);
+			const names = saved.map((s) => s.name);
 			if (failed.length > 0) {
-				problem(W.problemTitle, saved.length > 0 ? [W.weeklySaved(saved), W.someSaved] : []);
+				problem(
+					saved.length > 0 ? W.partialTitle : W.problemTitle,
+					saved.length > 0 ? [W.weeklySaved(names), W.someSaved] : [],
+				);
 				focusMistakes(failed.length, `weekly-${failed.at(0) ?? ""}`);
 				return;
 			}
 			ok = true;
-			notice.value = { kind: "saved", title: W.weeklySavedTitle, lines: [W.weeklySaved(saved), ...lines] };
+			notice.value = { kind: "saved", title: W.weeklySavedTitle, lines: [W.weeklySaved(names), ...lines] };
 			moveFocus("status");
 		});
 		return ok;

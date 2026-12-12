@@ -7,7 +7,6 @@ import {
 	type SetupStepId,
 	type SetupStepView,
 } from "@home-budget/core";
-import { AppLink } from "../../components/AppLink.tsx";
 import { AvatarName } from "../../components/Avatar.tsx";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
@@ -21,7 +20,6 @@ import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { DataSource, Role } from "../../data/data-source.ts";
-import { PATHS } from "../../paths.ts";
 import { ConnectionPanel, uiOf as bankUiOf } from "../settings/SettingsPage.tsx";
 import { createSetupController, type SetupFocus } from "./setup-controller.ts";
 import { modelOf, uiOf, type SetupFieldView, type SetupModel, type SetupUi } from "./setup-model.ts";
@@ -544,26 +542,12 @@ function SettingsStep({ model, ui, base }: { model: SetupModel; ui: SetupUi; bas
 }
 
 function DoneStep({ model, ui }: { model: SetupModel; ui: SetupUi }) {
+	const { progress } = model;
 	return (
 		<>
-			<p>{model.progress.complete ? W.doneComplete : W.doneIncomplete}</p>
+			<p>{progress.complete ? W.doneComplete : progress.tasksDone ? W.doneStepsDone : W.doneIncomplete}</p>
 			{model.otherMissing.length > 0 && <p>{W.doneOtherSettings(model.otherMissing)}</p>}
 			<Checklist model={model} ui={ui} current="done" />
-			<section class="setup-block">
-				<h3>{W.linksHeading}</h3>
-				<ul class="setup-links">
-					<li>
-						<AppLink href={PATHS.spend} class="hb-button hb-button--primary hb-link-button">
-							{W.linkSpend}
-						</AppLink>
-					</li>
-					<li>
-						<AppLink href={PATHS.ledger} class="hb-button hb-button--secondary hb-link-button">
-							{W.linkLedger}
-						</AppLink>
-					</li>
-				</ul>
-			</section>
 			<div class="setup-nav">
 				<Button variant="secondary" onPress={ui.onBack}>
 					{W.back}
@@ -586,6 +570,7 @@ export interface SetupViewProps {
 export function SetupView({ state, message, model, ui, focus, onRetry }: SetupViewProps) {
 	const base = useId();
 	const titleId = useId();
+	const whereId = useId();
 	const root = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
 		if (focus.seq === 0 || root.current === null) return;
@@ -610,8 +595,9 @@ export function SetupView({ state, message, model, ui, focus, onRetry }: SetupVi
 			)}
 			{model !== undefined && step !== undefined && (
 				<div class="card setup-card">
-					<p class="setup-where">{`${setupStepWords(step)}. ${model.progress.words}`}</p>
-					<h2 tabIndex={-1} data-setup-focus="heading" class="setup-heading">
+					<p id={whereId} class="setup-where">{`${setupStepWords(step)}. ${model.progress.words}`}</p>
+					{/* Focus lands on this heading after every step change: the description is read with it, so "Step 3 of 6" is heard. */}
+					<h2 tabIndex={-1} aria-describedby={whereId} data-setup-focus="heading" class="setup-heading">
 						{setupStepTitle(step)}
 					</h2>
 					<Status model={model} />

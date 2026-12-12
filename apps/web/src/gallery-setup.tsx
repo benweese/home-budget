@@ -142,12 +142,19 @@ interface Household {
 	readonly recurring?: RecurringSnapshot;
 	readonly weeklyAmounts?: readonly (number | null)[];
 	readonly set?: boolean;
+	/** False: the other required settings (outside the wizard's three) have no value either, as on a new database. */
+	readonly others?: boolean;
 	readonly custom?: number;
 }
 
+const rowsOf = (house: Household) => [
+	...(house.set === true ? SET_ROWS : []),
+	...(house.others === false ? [] : OTHER_ROWS),
+];
+
 /** A model for a household in some state at one step, with anything else set by hand. */
 function model(step: SetupStepId, house: Household = {}, over: Partial<SetupModel> = {}): SetupModel {
-	const settings = settingsOf(house.set === true ? [...SET_ROWS, ...OTHER_ROWS] : OTHER_ROWS);
+	const settings = settingsOf(rowsOf(house));
 	const recurring = house.recurring ?? NO_PAYCHECK;
 	const envelopes = envelopesOf(house.weeklyAmounts ?? [null, null, null]);
 	const bank = house.bank ?? BANK_OFF;
@@ -346,6 +353,7 @@ export const setupStates = (): readonly (readonly [string, ComponentChildren])[]
 	["Step 5, everything set", view(model("settings", DONE))],
 	["Step 6, still to do", view(model("done"))],
 	["Step 6, complete", view(model("done", DONE))],
+	["Step 6, all five steps done but other settings still need a value", view(model("done", { ...DONE, others: false }))],
 	[
 		"Saving",
 		view(model("settings", {}, { saving: true, notice: { kind: "working", title: "Saving…", lines: [] } })),
@@ -375,27 +383,22 @@ export const setupStates = (): readonly (readonly [string, ComponentChildren])[]
 
 /** The Finish setting up notice, and the page a Member is shown. */
 export const setupBannerStates = (): readonly (readonly [string, ComponentChildren])[] => {
-	const words = (house: Household) => {
-		const settings = settingsOf(house.set === true ? [...SET_ROWS, ...OTHER_ROWS] : OTHER_ROWS);
-		return setupBannerWords(
-			setupProgress(
-				setupFactsOf({
-					settings,
-					recurring: house.recurring ?? NO_PAYCHECK,
-					envelopes: envelopesOf(house.weeklyAmounts ?? [null, null, null]),
-					bank: house.bank ?? BANK_OFF,
-				}),
-			),
-		);
-	};
+	const words = (house: Household) =>
+		setupBannerWords({
+			recurring: house.recurring ?? NO_PAYCHECK,
+			envelopes: envelopesOf(house.weeklyAmounts ?? [null, null, null]),
+		});
 	const both = words({});
 	const payday = words({ weeklyAmounts: [1, 1, 1] });
 	return [
 		[
 			"Finish setting up: no payday and no weekly amounts",
-			both === undefined ? null : <SetupBannerView {...both} />,
+			both === undefined ? null : <SetupBannerView {...both} onDismiss={() => {}} />,
 		],
-		["Finish setting up: no payday", payday === undefined ? null : <SetupBannerView {...payday} />],
+		[
+			"Finish setting up: no payday",
+			payday === undefined ? null : <SetupBannerView {...payday} onDismiss={() => {}} />,
+		],
 		["A Member opens the page: for the admin", <NotForYou />],
 	];
 };

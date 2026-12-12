@@ -126,16 +126,16 @@ export const SETUP_WORDS = {
 
 	// Step 6
 	doneHeading: "All set",
-	doneComplete: "Everything is set up. Here is where to go next.",
+	doneComplete: "Everything is set up. Use the menu to open Can I spend this? or the Lynx Ledger.",
+	doneStepsDone:
+		"All five steps are done, but the app is not fully set up yet: some settings still need a value.",
 	doneIncomplete: "Some steps are still to do. Open one from the list to finish it, or come back any time.",
 	doneOtherSettings: (names: readonly string[]): string =>
-		`${String(names.length)} other ${names.length === 1 ? "setting still needs" : "settings still need"} a value: ${names.join(", ")}. Set them on the Settings page.`,
-	linkSpend: "Can I spend this?",
-	linkLedger: "The Lynx Ledger",
-	linksHeading: "Go to",
+		`${String(names.length)} other ${names.length === 1 ? "setting still needs" : "settings still need"} a value: ${names.join(", ")}. Set ${names.length === 1 ? "it" : "them"} on the Settings page.`,
 
 	// Notices
 	problemTitle: "Nothing was saved",
+	partialTitle: "Some changes were not saved",
 	staleTitle: "Someone changed this",
 	problemSummary: "There is a problem",
 	someSaved: "Some changes were saved and some were not. Fix the fields marked below, then save again.",
@@ -143,4 +143,5 @@ export const SETUP_WORDS = {
 
 	// Banner
 	bannerLink: "Open the setup steps",
+	bannerDismiss: "Not now",
 } as const;

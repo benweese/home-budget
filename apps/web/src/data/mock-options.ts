@@ -64,7 +64,7 @@ export interface MockOptions {
 	readonly tags?: TagsScenario;
 	/** Which table the Recurring items page starts with (`?recurring=list|empty|problems|history`); none = the usual list. */
 	readonly recurring?: RecurringScenario;
-	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off|unset`); none = the usual rows. */
+	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off|unset|fresh`); none = the usual rows. */
 	readonly settings?: SettingsScenario;
 	/** Which envelopes the Envelopes page starts with (`?envelopes=list|empty|unset`); none = the usual household. */
 	readonly envelopes?: EnvelopesScenario;
@@ -103,6 +103,7 @@ export const MOCK_SETTINGS_STARTS = [
 	"scheduled",
 	"off",
 	"unset",
+	"fresh",
 ] as const satisfies readonly SettingsScenario[];
 
 /** The households the mock Envelopes page can start with (`?envelopes=...`). */
@@ -139,8 +140,8 @@ export type MockSimplefinStart = (typeof MOCK_SIMPLEFIN_STARTS)[number];
 
 /**
  * The household the first-run setup wizard starts from (`?setup=empty|partial|done`). It only fills in the switches that were not
- * given, so a page switch on the same address still wins: `empty` is a new household (no bank, no paycheck, no weekly amount, no
- * time zone, cushion or escrow), `partial` has the bank and the paychecks but nothing else, `done` has everything.
+ * given, so a page switch on the same address still wins: `empty` is a new household (no bank, no paycheck, no weekly amount, and no
+ * setting has a value, as on a new database), `partial` has the bank and the paychecks but nothing else, `done` has everything.
  */
 export const MOCK_SETUP_STARTS = ["empty", "partial", "done"] as const;
 export type MockSetupStart = (typeof MOCK_SETUP_STARTS)[number];
@@ -148,7 +149,7 @@ export type MockSetupStart = (typeof MOCK_SETUP_STARTS)[number];
 const SETUP_DEFAULTS: Readonly<
 	Record<MockSetupStart, Pick<MockOptions, "simplefin" | "recurring" | "envelopes" | "settings">>
 > = {
-	empty: { recurring: "empty", envelopes: "unset", settings: "unset" },
+	empty: { recurring: "empty", envelopes: "unset", settings: "fresh" },
 	partial: { simplefin: "connected", envelopes: "unset", settings: "unset" },
 	done: { simplefin: "connected" },
 };

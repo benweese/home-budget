@@ -65,8 +65,7 @@
 .setup-steps,
 .setup-people,
 .setup-paychecks,
-.setup-starters,
-.setup-links {
+.setup-starters {
 	list-style: none;
 	margin: 0;
 	padding: 0;
@@ -104,10 +103,6 @@
 	display: flex;
 	flex-wrap: wrap;
 }
-.setup-links {
-	display: flex;
-	flex-wrap: wrap;
-}
 .setup-now {
 	display: grid;
 	gap: var(--hb-space-1);
@@ -115,6 +110,9 @@
 /* The banner on Can I spend this? and the dashboard. */
 .setup-banner-link {
 	margin-top: var(--hb-space-2);
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
 }
 /* A mistake's words can hold a long name ("America/New_York"): at the largest text it breaks inside the word rather than push the page sideways. */
 .setup-form .hb-error-text {

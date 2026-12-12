@@ -4,8 +4,20 @@ import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import { mockOptionsFromSearch, type MockOptions } from "../../src/data/mock-options.ts";
 import { NotForYou, SetupPage } from "../../src/pages/setup/SetupPage.tsx";
 import { SetupBanner } from "../../src/pages/setup/SetupBanner.tsx";
+import type { DismissStore } from "../../src/pages/setup/setup-banner-dismiss.ts";
 import { SETUP_WORDS as W } from "../../src/pages/setup/setup-words.ts";
 import { mount } from "./render.tsx";
+
+/** A tab's storage that lives in memory. */
+const fakeStore = (): DismissStore => {
+	let held: string | null = null;
+	return {
+		read: () => held,
+		write: (value) => {
+			held = value;
+		},
+	};
+};
 
 const EMPTY = mockOptionsFromSearch("?setup=empty&as=admin", true);
 
@@ -68,10 +80,14 @@ test("a new household walks through every step to done, saving through the pages
 	await field("Escrow in dollars").fill("1500");
 	await button(W.saveNext).click();
 	await expect.element(page.getByRole("heading", { level: 2, name: "All set" })).toBeVisible();
-	await expect.element(page.getByText(W.doneComplete)).toBeVisible();
+	// A new database has other required settings the wizard never asks for: it does not say everything is set up.
+	await expect.element(page.getByText(W.doneStepsDone)).toBeVisible();
+	expect(root.textContent).not.toContain(W.doneComplete);
+	expect(root.textContent).toContain("5 of 5 steps are done.");
+	expect(root.textContent).toContain("other settings still need a value");
 	expect(root.textContent).toContain("Settings saved");
-	await expect.element(page.getByRole("link", { name: W.linkSpend })).toBeVisible();
-	await expect.element(page.getByRole("link", { name: W.linkLedger })).toBeVisible();
+	// No link to another page here: the sidebar already reaches both (apps/web/CLAUDE.md, Navigation).
+	expect(root.querySelector("a")).toBeNull();
 	const settings = await source.settingsSnapshot();
 	expect(settings.settings.find((s) => s.key === "cushion")?.rows.at(-1)?.value).toBe("50000");
 });
@@ -146,6 +162,23 @@ test("a household that is already set up shows every step done", async () => {
 		.catch(() => undefined);
 });
 
+test("only a household with nothing missing is told everything is set up", async () => {
+	const { root } = await open(mockOptionsFromSearch("?setup=done&as=admin", true));
+	// A done step offers Next where an open one offers Skip for now.
+	for (let i = 0; i < 5; i += 1) await button(/^(Skip for now|Next)$/).click();
+	await expect.element(page.getByText(W.doneComplete)).toBeVisible();
+	expect(root.textContent).not.toContain("still need a value");
+});
+
+test("a step's heading carries the step and the count as its description, so a screen reader hears them with it", async () => {
+	const { root } = await open();
+	const heading = root.querySelector("h2");
+	const where = root.querySelector(".setup-where");
+	expect(where?.textContent).toMatch(/^Step 1 of 6\. /);
+	expect(heading?.getAttribute("aria-describedby")).toBe(where?.id);
+	expect(where?.id).not.toBe("");
+});
+
 test("a Member is told the page is for the admin, with nothing of the household", async () => {
 	await page.viewport(402, 844);
 	const root = mount(<NotForYou />);
@@ -163,13 +196,62 @@ test("a failed read says so with Try again", async () => {
 
 test("the banner shows to the admin of a new household and not to a member or a set-up one", async () => {
 	await page.viewport(402, 844);
-	const admin = mount(<SetupBanner source={createMockDataSource({ as: "admin", ...EMPTY })} />);
+	const admin = mount(
+		<SetupBanner source={createMockDataSource({ as: "admin", ...EMPTY })} store={fakeStore()} />,
+	);
 	await expect.element(page.getByText("Finish setting up")).toBeVisible();
 	expect(admin.textContent).toContain("paydays and envelopes");
 	await expect.element(page.getByRole("link", { name: W.bannerLink })).toBeVisible();
-	const done = mount(<SetupBanner source={createMockDataSource({ as: "admin" })} />);
-	const member = mount(<SetupBanner source={createMockDataSource({ ...EMPTY, as: "member" })} />);
+	const done = mount(<SetupBanner source={createMockDataSource({ as: "admin" })} store={fakeStore()} />);
+	const member = mount(
+		<SetupBanner source={createMockDataSource({ ...EMPTY, as: "member" })} store={fakeStore()} />,
+	);
 	await new Promise((r) => setTimeout(r, 200));
 	expect(done.textContent).toBe("");
 	expect(member.textContent).toBe("");
+});
+
+test("the banner never reads the bank or the settings, and one failed read does not hide it", async () => {
+	await page.viewport(402, 844);
+	const mock = createMockDataSource({ as: "admin", ...EMPTY });
+	const asked: string[] = [];
+	const source = {
+		...mock,
+		settingsSnapshot: () => {
+			asked.push("settings");
+			return mock.settingsSnapshot();
+		},
+		simplefinStatus: () => {
+			asked.push("bank");
+			return Promise.reject(new Error("no key on this deployment"));
+		},
+		recurringSnapshot: () => Promise.reject(new Error("down")),
+	};
+	const root = mount(<SetupBanner source={source} store={fakeStore()} />);
+	await expect.element(page.getByText("Finish setting up")).toBeVisible();
+	// The paychecks could not be read, so only the envelopes are called missing.
+	expect(root.textContent).toContain("Still to do: envelopes.");
+	expect(asked).toEqual([]);
+});
+
+test("Not now puts the notice away for the tab, hands focus to the page, and it is back in a new tab", async () => {
+	await page.viewport(402, 844);
+	const store = fakeStore();
+	const main = document.createElement("main");
+	main.id = "main";
+	main.tabIndex = -1;
+	document.body.append(main);
+	const root = mount(<SetupBanner source={createMockDataSource({ as: "admin", ...EMPTY })} store={store} />);
+	await expect.element(page.getByText("Finish setting up")).toBeVisible();
+	await page.getByRole("button", { name: W.bannerDismiss }).click();
+	expect(root.textContent).toBe("");
+	expect(document.activeElement).toBe(main);
+	expect(store.read()).toBe("1");
+	// The same tab, another page: still away. A new tab (a new store): back.
+	const again = mount(<SetupBanner source={createMockDataSource({ as: "admin", ...EMPTY })} store={store} />);
+	await new Promise((r) => setTimeout(r, 200));
+	expect(again.textContent).toBe("");
+	mount(<SetupBanner source={createMockDataSource({ as: "admin", ...EMPTY })} store={fakeStore()} />);
+	await expect.element(page.getByText("Finish setting up")).toBeVisible();
+	main.remove();
 });

@@ -151,7 +151,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-ledger")).toBe(49);
 	expect(count("g-find")).toBe(16);
 	expect(count("g-search")).toBe(12);
-	expect(count("g-setup")).toBe(28);
+	expect(count("g-setup")).toBe(29);
 });
 
 test("each state of the Lynx Ledger has a caption, and the Danger zone says its colour in words", async () => {

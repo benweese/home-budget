@@ -290,6 +290,45 @@ describe("progress", () => {
 		expect(p.steps.map((s) => s.number)).toEqual([1, 2, 3, 4, 5, 6]);
 	});
 
+	it("is not complete while another required setting has no value, even when all five steps are done", () => {
+		const p = setupProgress(facts({ settings: settings(SET_ALL.filter((r) => r.key !== "roll_cap_days")) }));
+		expect(p.doneCount).toBe(5);
+		expect(p.words).toBe("5 of 5 steps are done.");
+		expect(p.tasksDone).toBe(true);
+		expect(p.otherMissing).toBe(1);
+		expect(p.complete).toBe(false);
+		expect(p.next).toBeUndefined();
+		expect(p.steps.at(-1)).toMatchObject({
+			id: "done",
+			state: "todo",
+			stateWords: "To do",
+			summary: "The steps are done, but 1 setting still needs a value.",
+		});
+		const many = setupProgress(
+			facts({
+				settings: settings(SET_ALL.filter((r) => !["roll_cap_days", "reconcile_mode"].includes(r.key))),
+			}),
+		);
+		expect(many.otherMissing).toBe(2);
+		expect(many.steps.at(-1)?.summary).toBe("The steps are done, but 2 settings still need a value.");
+	});
+
+	it("says a step is still to do before it says a setting is, and complete only with both clear", () => {
+		const p = setupProgress(
+			facts({
+				recurring: RECURRING_EMPTY,
+				settings: settings(SET_ALL.filter((r) => r.key !== "roll_cap_days")),
+			}),
+		);
+		expect(p.tasksDone).toBe(false);
+		expect(p.complete).toBe(false);
+		expect(p.steps.at(-1)?.summary).toBe("Some steps are still to do. You can come back any time.");
+		const clear = setupProgress(facts());
+		expect(clear.tasksDone).toBe(true);
+		expect(clear.otherMissing).toBe(0);
+		expect(clear.complete).toBe(true);
+	});
+
 	it("is empty for a brand new household, and points at the first thing to do", () => {
 		const p = setupProgress(
 			facts({
@@ -380,33 +419,78 @@ describe("progress", () => {
 });
 
 describe("the Finish setting up notice", () => {
-	const empty = (): SetupFacts =>
-		facts({
-			recurring: RECURRING_EMPTY,
-			envelopes: envelopes([weekly("groceries", "Groceries", null)]),
-			bank: BANK_OFF,
-		});
+	const noPay = RECURRING_EMPTY;
+	const withPay: RecurringSnapshot = {
+		today: TODAY,
+		items: [
+			{
+				id: "r1",
+				name: "Gomez paycheck",
+				amountCents: 210_000,
+				kind: "income",
+				paycheck: "paycheck",
+				schedule: { unit: "week", every: 2, weekday: 5, start: d("2026-01-02"), shift: "before" },
+				entriesAhead: 2,
+			},
+		],
+	};
+	const blank = envelopes([weekly("groceries", "Groceries", null), weekly("shopping", "Shopping", null)]);
+	const amounts = envelopes([weekly("groceries", "Groceries", 22_500), weekly("shopping", "Shopping", 9_000)]);
 
 	it("names what the spend check needs and is missing", () => {
-		expect(setupBannerWords(setupProgress(empty()))).toEqual({
+		expect(setupBannerWords({ recurring: noPay, envelopes: blank })).toEqual({
 			title: "Finish setting up",
 			body: "Still to do: paydays and envelopes. The spend check is only as good as these.",
 		});
-		expect(setupBannerWords(setupProgress(facts({ recurring: RECURRING_EMPTY })))).toEqual({
+		expect(setupBannerWords({ recurring: noPay, envelopes: amounts })).toEqual({
 			title: "Finish setting up",
 			body: "Still to do: paydays. The spend check is only as good as these.",
 		});
-		expect(
-			setupBannerWords(
-				setupProgress(facts({ envelopes: envelopes([weekly("groceries", "Groceries", null)]) })),
-			)?.body,
-		).toBe("Still to do: envelopes. The spend check is only as good as these.");
+		expect(setupBannerWords({ recurring: withPay, envelopes: blank })?.body).toBe(
+			"Still to do: envelopes. The spend check is only as good as these.",
+		);
 	});
 
-	it("says nothing when a payday and the weekly amounts are there, even with no bank or settings", () => {
-		expect(setupBannerWords(setupProgress(facts()))).toBeUndefined();
-		expect(setupBannerWords(setupProgress(facts({ bank: BANK_OFF })))).toBeUndefined();
-		expect(setupBannerWords(setupProgress(facts({ settings: settings([]) })))).toBeUndefined();
+	it("says nothing when a payday and a weekly amount are there", () => {
+		expect(setupBannerWords({ recurring: withPay, envelopes: amounts })).toBeUndefined();
+	});
+
+	it("does not nag a household that leaves one weekly envelope blank on purpose", () => {
+		const oneBlank = envelopes([weekly("groceries", "Groceries", 22_500), weekly("shopping", "Shopping", null)]);
+		expect(setupBannerWords({ recurring: withPay, envelopes: oneBlank })).toBeUndefined();
+	});
+
+	it("counts an open custom envelope when there are no weekly ones, and not otherwise", () => {
+		expect(setupBannerWords({ recurring: withPay, envelopes: envelopes([custom()]) })).toBeUndefined();
+		expect(setupBannerWords({ recurring: withPay, envelopes: envelopes([]) })?.body).toBe(
+			"Still to do: envelopes. The spend check is only as good as these.",
+		);
+		const closed = envelopes([custom({ closedOn: d("2026-11-01") })]);
+		expect(setupBannerWords({ recurring: withPay, envelopes: closed })?.body).toBe(
+			"Still to do: envelopes. The spend check is only as good as these.",
+		);
+	});
+
+	it("ignores a paycheck that has ended, like the wizard does", () => {
+		const ended: RecurringSnapshot = {
+			today: TODAY,
+			items: withPay.items.map((i) => ({ ...i, schedule: { ...i.schedule, end: d("2026-12-02") } })),
+		};
+		expect(setupBannerWords({ recurring: ended, envelopes: amounts })?.body).toBe(
+			"Still to do: paydays. The spend check is only as good as these.",
+		);
+	});
+
+	it("says only what it can read: a part that could not be read is not called missing", () => {
+		expect(setupBannerWords({ recurring: undefined, envelopes: blank })?.body).toBe(
+			"Still to do: envelopes. The spend check is only as good as these.",
+		);
+		expect(setupBannerWords({ recurring: noPay, envelopes: undefined })?.body).toBe(
+			"Still to do: paydays. The spend check is only as good as these.",
+		);
+		expect(setupBannerWords({ recurring: undefined, envelopes: amounts })).toBeUndefined();
+		expect(setupBannerWords({ recurring: withPay, envelopes: undefined })).toBeUndefined();
+		expect(setupBannerWords({ recurring: undefined, envelopes: undefined })).toBeUndefined();
 	});
 });
 
@@ -631,8 +715,21 @@ describe("a custom envelope", () => {
 		const taken: EnvelopesSnapshot = { ...snap, taken: [{ tag: "summertrip", by: "Gomez's trip" }] };
 		expect(envelopeStepCheck(taken, good)).toMatchObject({
 			ok: false,
-			errors: { name: '"Gomez\'s trip" already uses that tag. Pick another.' },
+			errors: { name: "Another envelope already has a name like this. Pick another name." },
 		});
+	});
+
+	it("words a tag clash as a name clash, whatever the tag's owner is, and never names the other envelope", () => {
+		const car = (taken: EnvelopesSnapshot["taken"]) =>
+			envelopeStepCheck({ ...snap, taken }, { ...good, name: "Car repairs" });
+		const clash = "Another envelope already has a name like this. Pick another name.";
+		// "Carrepairs" is the same tag as "Car repairs": the person never sees a tag.
+		expect(car([{ tag: "carrepairs", by: "Private fund" }])).toMatchObject({ errors: { name: clash } });
+		expect(car([{ tag: "carrepairs" }])).toMatchObject({ errors: { name: clash } });
+		expect(car([{ tag: "carrepairs", word: true }])).toMatchObject({
+			errors: { name: "That name is too close to a word the app already uses. Pick another name." },
+		});
+		expect(JSON.stringify(car([{ tag: "carrepairs", by: "Private fund" }]))).not.toContain("Private fund");
 	});
 
 	it("makes a blank form and a starter form from the day", () => {
@@ -824,7 +921,7 @@ describe("a refusal from the server, on the wizard's fields", () => {
 				"Trip",
 			),
 		).toEqual({
-			name: "That tag is already taken. Pick another.",
+			name: "Another envelope already has a name like this. Pick another name.",
 			last: "Pick the first day.",
 			total: "Enter a total more than $0.",
 		});

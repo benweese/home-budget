@@ -29,7 +29,7 @@ describe("the switches", () => {
 		expect(mockOptionsFromSearch("?setup=empty", true)).toMatchObject({
 			recurring: "empty",
 			envelopes: "unset",
-			settings: "unset",
+			settings: "fresh",
 		});
 		expect(mockOptionsFromSearch("?setup=empty&recurring=list", true)).toMatchObject({ recurring: "list" });
 		expect(mockOptionsFromSearch("?setup=partial", true)).toMatchObject({
@@ -312,6 +312,185 @@ describe("settings", () => {
 		expect(ctrl.phoneErrors.value["admin_phone"]).toBeDefined();
 		ctrl.setPhone("1234567");
 		expect(ctrl.phoneErrors.value).toEqual({});
+	});
+});
+
+describe("a save that stops part-way", () => {
+	it("settings: a lost connection after one key saved reads the household again and says some were saved", async () => {
+		let calls = 0;
+		const { ctrl } = await ready(EMPTY, (s) => ({
+			...s,
+			saveSetting: (key, body) => {
+				calls += 1;
+				return calls === 2 ? Promise.reject(new Error("offline")) : s.saveSetting(key, body);
+			},
+		}));
+		ctrl.go("settings");
+		ctrl.setSetting("time_zone", "America/Chicago");
+		ctrl.setSetting("cushion", "500");
+		expect(await ctrl.saveSettings()).toBe(false);
+		// The first key is on the page as saved, not as it was before the press.
+		expect(ctrl.facts()?.settingsSet).toContain("time_zone");
+		expect(ctrl.facts()?.settingsSet).not.toContain("cushion");
+		expect(ctrl.notice.value).toMatchObject({ kind: "problem", title: W.partialTitle });
+		expect(ctrl.notice.value?.lines).toEqual([W.unreachable]);
+		expect(ctrl.saving.value).toBe(false);
+		expect(ctrl.focus.value.id).toBe("status");
+	});
+
+	it("settings: a key that was not saved with nothing saved before it still says nothing was saved", async () => {
+		const { ctrl } = await ready(EMPTY, (s) => ({
+			...s,
+			saveSetting: () => Promise.reject(new Error("offline")),
+		}));
+		ctrl.go("settings");
+		ctrl.setSetting("time_zone", "America/Chicago");
+		expect(await ctrl.saveSettings()).toBe(false);
+		expect(ctrl.notice.value).toMatchObject({ kind: "problem", title: W.problemTitle, lines: [W.unreachable] });
+	});
+
+	it("settings: a stale answer after an earlier save says some were saved, and carries on to the rest", async () => {
+		let calls = 0;
+		const { ctrl } = await ready(EMPTY, (s) => ({
+			...s,
+			saveSetting: (key, body) => {
+				calls += 1;
+				return calls === 2
+					? Promise.resolve({ kind: "stale", message: "Someone changed that setting." })
+					: s.saveSetting(key, body);
+			},
+		}));
+		ctrl.go("settings");
+		ctrl.setSetting("time_zone", "America/Chicago");
+		ctrl.setSetting("cushion", "500");
+		ctrl.setSetting("escrow", "1500");
+		expect(await ctrl.saveSettings()).toBe(false);
+		expect(calls).toBe(3);
+		expect(ctrl.notice.value).toMatchObject({ kind: "problem", title: W.staleTitle });
+		expect(ctrl.facts()?.settingsSet).toEqual(expect.arrayContaining(["time_zone", "escrow"]));
+	});
+
+	it("settings: a refused key after an earlier save says some changes were saved", async () => {
+		const { ctrl } = await ready(EMPTY, (s) => ({
+			...s,
+			saveSetting: (key, body) =>
+				key === "cushion"
+					? Promise.resolve({ kind: "refused", errors: { value: "Too big." }, first: "value" })
+					: s.saveSetting(key, body),
+		}));
+		ctrl.go("settings");
+		ctrl.setSetting("time_zone", "America/Chicago");
+		ctrl.setSetting("cushion", "500");
+		expect(await ctrl.saveSettings()).toBe(false);
+		expect(ctrl.settingsErrors.value).toEqual({ cushion: "Too big." });
+		expect(ctrl.notice.value).toMatchObject({ kind: "problem", title: W.partialTitle, lines: [W.someSaved] });
+	});
+
+	it("settings: a refusal with nothing saved before it keeps the plain title", async () => {
+		const { ctrl } = await ready(EMPTY, (s) => ({
+			...s,
+			saveSetting: () =>
+				Promise.resolve({ kind: "refused", errors: { value: "Too big." }, first: "value" }),
+		}));
+		ctrl.go("settings");
+		ctrl.setSetting("cushion", "500");
+		expect(await ctrl.saveSettings()).toBe(false);
+		expect(ctrl.notice.value).toMatchObject({ kind: "problem", title: W.problemTitle, lines: [] });
+	});
+
+	it("weekly: a lost connection after one amount saved shows it as saved, keeps the other typed, and says some were saved", async () => {
+		let calls = 0;
+		const { ctrl } = await ready(EMPTY, (s) => ({
+			...s,
+			saveWeeklyAmount: (id, body) => {
+				calls += 1;
+				return calls === 2 ? Promise.reject(new Error("offline")) : s.saveWeeklyAmount(id, body);
+			},
+		}));
+		ctrl.go("envelopes");
+		ctrl.setWeekly("groceries", "225");
+		ctrl.setWeekly("shopping", "90");
+		expect(await ctrl.saveWeekly()).toBe(false);
+		expect(ctrl.weeklyRows().map((r) => r.cents)).toEqual([22_500, null, null]);
+		// The saved one reads as the household holds it, the unsaved one stays as typed.
+		expect(ctrl.weekly.value["groceries"]).toBe("225.00");
+		expect(ctrl.weekly.value["shopping"]).toBe("90");
+		expect(ctrl.weeklyErrors.value).toEqual({ shopping: W.unreachable });
+		expect(ctrl.notice.value).toMatchObject({
+			kind: "problem",
+			title: W.partialTitle,
+			lines: [W.weeklySaved(["Groceries"]), W.someSaved],
+		});
+		expect(ctrl.focus.value.id).toBe("field:weekly-shopping");
+		// A retry sends only what is not saved yet.
+		calls = 5;
+		expect(await ctrl.saveWeekly()).toBe(true);
+		expect(ctrl.weeklyRows().map((r) => r.cents)).toEqual([22_500, 9_000, null]);
+	});
+
+	it("weekly: a lost connection on the first amount still says nothing was saved", async () => {
+		const { ctrl } = await ready(EMPTY, (s) => ({
+			...s,
+			saveWeeklyAmount: () => Promise.reject(new Error("offline")),
+		}));
+		ctrl.go("envelopes");
+		ctrl.setWeekly("groceries", "225");
+		expect(await ctrl.saveWeekly()).toBe(false);
+		expect(ctrl.notice.value).toMatchObject({ kind: "problem", title: W.problemTitle, lines: [] });
+		expect(ctrl.weeklyErrors.value).toEqual({ groceries: W.unreachable });
+	});
+
+	it("weekly: the saved ones are matched by id, so two envelopes with one name are not mixed up", async () => {
+		const { ctrl } = await ready(EMPTY, (s) => ({
+			...s,
+			envelopesEditorSnapshot: async () => {
+				const snapshot = await s.envelopesEditorSnapshot();
+				return {
+					...snapshot,
+					envelopes: snapshot.envelopes.map((e) => (e.id === "shopping" ? { ...e, name: "Groceries" } : e)),
+				};
+			},
+			saveWeeklyAmount: (id, body) =>
+				id === "shopping"
+					? Promise.resolve({ kind: "refused", errors: { amount: "Not that much." }, first: "amount" })
+					: s.saveWeeklyAmount(id, body),
+		}));
+		ctrl.go("envelopes");
+		ctrl.setWeekly("groceries", "225");
+		ctrl.setWeekly("shopping", "90");
+		expect(await ctrl.saveWeekly()).toBe(false);
+		expect(ctrl.weekly.value["groceries"]).toBe("225.00");
+		// What was refused stays as typed: it was not saved, whatever its name.
+		expect(ctrl.weekly.value["shopping"]).toBe("90");
+		expect(ctrl.weeklyErrors.value).toEqual({ shopping: "Not that much." });
+	});
+});
+
+describe("when the wizard is done", () => {
+	it("a new database finishes the five steps but is not set up while other required settings have no value", async () => {
+		const { ctrl } = await ready();
+		ctrl.go("paydays");
+		ctrl.setPayday("next", "2026-12-11");
+		ctrl.setPayday("amount", "2100");
+		await ctrl.addPayday();
+		ctrl.go("envelopes");
+		ctrl.setWeekly("groceries", "225");
+		ctrl.setWeekly("shopping", "90");
+		ctrl.setWeekly("eatingout", "75");
+		await ctrl.saveWeekly();
+		ctrl.go("settings");
+		ctrl.setSetting("time_zone", "America/Chicago");
+		ctrl.setSetting("cushion", "500");
+		ctrl.setSetting("escrow", "1500");
+		await ctrl.saveSettings();
+		ctrl.bank.setToken("aGVsbG8gd29ybGQgdG9rZW4gaGVyZQ");
+		await ctrl.bank.connect();
+		const progress = ctrl.progress();
+		expect(progress?.words).toBe("5 of 5 steps are done.");
+		expect(progress?.tasksDone).toBe(true);
+		expect(progress?.otherMissing).toBeGreaterThan(0);
+		expect(progress?.complete).toBe(false);
+		expect(progress?.steps.at(-1)?.state).toBe("todo");
 	});
 });
 
