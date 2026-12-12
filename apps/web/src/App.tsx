@@ -10,11 +10,12 @@ import { sessionStamp } from "./session-refresh.ts";
 import type { AvatarPerson } from "./avatar-model.ts";
 import type { Role } from "./data/data-source.ts";
 import { personOfSession, readSession } from "./data/signed-in.ts";
-import { MOCK_MODE, signOutFallback } from "./data/index.ts";
+import { MOCK_MODE, getDataSource, signOutFallback } from "./data/index.ts";
 import { checkHealth, statusLine, type ApiStatus } from "./health.ts";
 import { accountLinks, matchRoute, navLinks, routeParam } from "./route-match.ts";
 import { navCounts } from "./nav-counts.ts";
 import { DockContext } from "./pages/bob/dock-context.ts";
+import { clearOpenFlags, readOpenFlags } from "./pages/flags/flags-count.ts";
 import { currentPath } from "./router.ts";
 import { routes } from "./routes.tsx";
 
@@ -111,6 +112,17 @@ export function App() {
 	useEffect(() => {
 		void checkHealth().then((s) => (apiStatus.value = s));
 	}, []);
+
+	// The count of open flags on the Dashboard link: one read once the person is known (a page that reads the flags first has already
+	// said it), never again on a page change; the flags' own pages and their presses keep it right. Another person starts over.
+	const signedIn = role !== undefined;
+	useEffect(() => {
+		if (!signedIn) {
+			clearOpenFlags();
+			return;
+		}
+		void readOpenFlags(getDataSource);
+	}, [signedIn, epoch]);
 
 	useEffect(() => {
 		// The gallery sets its own title (and noindex); every other page is "<page> – <app>".

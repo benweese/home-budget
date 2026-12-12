@@ -440,7 +440,7 @@ turns up in what Bob is about to send to the model, something is leaking.
   (`action = canary_block`: the time, the channel, the token's **first 3 characters**). Once a question has tripped it, the rest of that
   question's calls are stopped without a second line.
 - **The flag.** The Flags card shows a **high** flag ("A canary token was caught", MR-246) for 30 days, one per household day. It is
-  household-wide like every flag, so Dismiss hides it for both people.
+  household-wide like every flag, so "It's fine" hides it for both people.
 - **Off by default.** With no secret, an empty one, or only short entries, the guard does nothing and the model is called as always.
 - **What is never written.** The token itself, in a log, the audit line, a flag, an error or an answer. The tests use obviously fake
   tokens.

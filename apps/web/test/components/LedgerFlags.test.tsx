@@ -43,24 +43,27 @@ describe("a flagged line", () => {
 		expect(root.querySelectorAll(".ledger-flag")).toHaveLength(1);
 	});
 
-	test("opening it gives the plain reason, how much it matters in words and Dismiss", async () => {
+	test("opening it gives the plain reason, how much it matters in words and both answers", async () => {
 		const root = await open(createMockDataSource({ as: "admin" }));
 		await showFlaggedDay(root);
 		await summary().click();
 		await expect.element(page.getByText(/3\.1x the usual at Graveside Grocer/)).toBeVisible();
 		await expect.element(page.getByText("Just so you know")).toBeVisible();
-		await expect.element(page.getByRole("button", { name: /^Dismiss: Bigger than usual/ })).toBeVisible();
+		await expect.element(page.getByRole("button", { name: /^It's fine: Bigger than usual/ })).toBeVisible();
+		await expect
+			.element(page.getByRole("button", { name: /^Remind me in a week: Bigger than usual/ }))
+			.toBeVisible();
 	});
 
-	test("Dismiss says so where the flag was, with Undo; focus lands on Undo, and then back on the flag", async () => {
+	test("It's fine says so where the flag was, with Undo; focus lands on Undo, and then back on the flag", async () => {
 		const root = await open(createMockDataSource({ as: "admin" }));
 		await showFlaggedDay(root);
 		await summary().click();
-		await page.getByRole("button", { name: /^Dismiss: Bigger than usual/ }).click();
+		await page.getByRole("button", { name: /^It's fine: Bigger than usual/ }).click();
 		await vi.waitFor(() => {
 			expect(root.querySelector(".ledger-flag-summary")).toBeNull();
 		});
-		await expect.element(page.getByText("Dismissed: Bigger than usual.").first()).toBeVisible();
+		await expect.element(page.getByText("It's fine: Bigger than usual.").first()).toBeVisible();
 		await vi.waitFor(() => {
 			expect(document.activeElement?.textContent).toBe("Undo");
 		});
@@ -68,6 +71,27 @@ describe("a flagged line", () => {
 		await vi.waitFor(() => {
 			expect(root.querySelector(".ledger-flag-summary")).not.toBeNull();
 		});
+		await vi.waitFor(() => {
+			expect(document.activeElement?.className).toContain("ledger-flag-summary");
+		});
+		expect(root.querySelector(".flag-undo")).toBeNull();
+	});
+
+	test("Remind me in a week says the day it comes back, with Undo; Undo brings the flag back and focus follows", async () => {
+		const root = await open(createMockDataSource({ as: "admin" }));
+		await showFlaggedDay(root);
+		await summary().click();
+		await page.getByRole("button", { name: /^Remind me in a week: Bigger than usual/ }).click();
+		await vi.waitFor(() => {
+			expect(root.querySelector(".ledger-flag-summary")).toBeNull();
+		});
+		await expect
+			.element(page.getByText("Reminded in a week: Bigger than usual. It comes back on Thu, Dec 10.").first())
+			.toBeVisible();
+		await vi.waitFor(() => {
+			expect(document.activeElement?.textContent).toBe("Undo");
+		});
+		await page.getByRole("button", { name: /^Undo/ }).click();
 		await vi.waitFor(() => {
 			expect(document.activeElement?.className).toContain("ledger-flag-summary");
 		});

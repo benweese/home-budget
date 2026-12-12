@@ -112,7 +112,10 @@ const requestId = z
 export interface FlagDismissBody {
 	readonly flagId: string;
 	readonly requestId: string;
-	/** Hide it until this day (the app sends none: a dismissal is for good). */
+	/**
+	 * The last day it stays hidden; it is raised again the day after (the app sends none for "It's fine", which is for good, and a
+	 * week out for "Remind me in a week"). After today and within a year.
+	 */
 	readonly snoozeUntil?: IsoDate;
 }
 

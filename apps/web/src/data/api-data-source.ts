@@ -929,9 +929,16 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		flagsSnapshot: (): Promise<FlagsView> =>
 			call(async () => parsed(await sendWithLogin(`${base}/api/flags`), flagsViewSchema)),
 
-		dismissFlag: (flagId: string, requestId: string): Promise<FlagWriteAnswer> =>
+		dismissFlag: (flagId: string, requestId: string, snoozeUntil?: IsoDate): Promise<FlagWriteAnswer> =>
 			call(async () =>
-				parsed(await sendJson(`${base}/api/flags/dismiss`, { flagId, requestId }), flagWriteAnswerSchema),
+				parsed(
+					await sendJson(`${base}/api/flags/dismiss`, {
+						flagId,
+						requestId,
+						...(snoozeUntil === undefined ? {} : { snoozeUntil }),
+					}),
+					flagWriteAnswerSchema,
+				),
 			),
 
 		undoDismissFlag: (flagId: string, requestId: string): Promise<FlagWriteAnswer> =>

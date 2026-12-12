@@ -27,7 +27,7 @@ sections, the avatar menu at its foot and, on a phone, the same sidebar as a pan
   `{"closed":["Bob"]}` (a missing group is open, so a first visit has every group open). With no person (the session not yet
   read) nothing is read or written; a storage that throws is ignored. The key holds no name and no money, only group names.
 - **A count slot on a link** (`badge: { count, words }`): a drawn pill hidden from a screen reader (99+ over 99) and the same
-  number in words inside the link's name. `nav-counts.ts` is the one signal a later feature (the inbox) feeds; nothing sets it today.
+  number in words inside the link's name. `nav-counts.ts` is the one signal a feature feeds: today the Dashboard link's count of open warning flags (`pages/flags/flags-count.ts`), later the inbox.
 - **Wide: permanent, 15rem, from 74rem. Narrow: a panel.** Below the threshold the header's "Menu" button (three lines and the
   word, 44px) opens the same sidebar in a modal `<dialog>` at the left edge (no animation): focus moves in, Escape or Close or a press
   on the page behind closes it, focus returns to the Menu button (or goes to the page after a page is picked), the page behind is inert and

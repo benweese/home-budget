@@ -1681,9 +1681,10 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 					<h2 id="g-flags">Warning flags states</h2>
 					<p>
 						The dashboard's Flags card (checking, couldn't read, nothing looks off, Gomez's list with a
-						Private charge that shows its amount and no name, Morticia's list, more than fit, after a Dismiss
-						with Undo, a Dismiss that couldn't be sent) and the flag under a Lynx Ledger line (closed, open,
-						after a Dismiss with Undo, a Dismiss that couldn't be sent).
+						Private charge that shows its amount and no name, Morticia's list, more than fit, after &quot;It's
+						fine&quot; and after &quot;Remind me in a week&quot; with Undo, an answer that couldn't be sent)
+						and the flag under a Lynx Ledger line (closed, open with both answers, after each answer with
+						Undo, an answer that couldn't be sent).
 					</p>
 					{flagsStates().map(({ title, node }) => (
 						<State key={title} title={title}>

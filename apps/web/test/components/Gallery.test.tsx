@@ -144,7 +144,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-weekly-amount")).toBe(14);
 	expect(count("g-movements")).toBe(35);
 	expect(count("g-bob")).toBe(40);
-	expect(count("g-flags")).toBe(12);
+	expect(count("g-flags")).toBe(15);
 	expect(count("g-plans")).toBe(24);
 	expect(count("g-values")).toBe(56);
 	expect(count("g-dash")).toBe(17);
@@ -636,11 +636,18 @@ test("the Flags states each have a caption, show the Private charge's amount wit
 	expect(gomez?.textContent).toContain("210.00");
 	const morticia = states.find((s) => s.textContent.includes("Morticia's list"));
 	expect(morticia?.textContent).toContain("Hemlock");
-	// The open Ledger line shows its reason and Dismiss; the closed one only its summary.
+	// The open Ledger line shows its reason and both answers; the closed one only its summary.
 	const closed = states.find((s) => s.textContent.includes("a flag, closed"));
 	expect(closed?.querySelector("details")?.hasAttribute("open")).toBe(false);
 	const open = states.find((s) => s.textContent.includes("a flag, open"));
 	expect(open?.querySelector("details")?.hasAttribute("open")).toBe(true);
+	expect(open?.textContent).toContain("It's fine");
+	expect(open?.textContent).toContain("Remind me in a week");
+	// Each answer has its own Undo line, saying which it was and the day a reminder comes back.
+	expect(section?.textContent).toContain("It's fine: Bigger than usual.");
+	expect(section?.textContent).toContain(
+		"Reminded in a week: Bigger than usual. It comes back on Thu, Dec 10.",
+	);
 });
 
 test("the docked Ask Bob box has a state for each situation, each named for the box, and none of them moves focus", async () => {

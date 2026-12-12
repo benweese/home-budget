@@ -13,6 +13,7 @@ import {
 	dateInZone,
 	daysBetween,
 	flagsFor,
+	hidesOn,
 	isIsoDate,
 	type FlagCanaryHit,
 	type FlagEntry,
@@ -153,9 +154,7 @@ export async function dismissedAmong(
 	const latest = await latestRows(db, flagIds);
 	const hidden = new Set<string>();
 	for (const [flagId, row] of latest) {
-		if (row.kind === "dismissed" && (row.snoozeUntil === null || row.snoozeUntil >= today)) {
-			hidden.add(flagId);
-		}
+		if (hidesOn(row, today)) hidden.add(flagId);
 	}
 	return hidden;
 }
