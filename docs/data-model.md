@@ -131,6 +131,12 @@ Rows are archived (they get an `archived_at` time), never removed.
 
 Undo, Skip this one, Ended and Drop this? all work by archiving. See [the Reconcile page](./reconcile-page).
 
+## Rule tables are written by people only
+
+`aliases`, `recurring`, `cards` and `tags` hold the household's rules. Only a person, through the Worker's API (`apps/worker/src/api/`), writes them.
+Anything automatic (the hourly jobs, the bank pull, Bob, the Discord bot) may only propose a change. A test (`apps/worker/test/db/rule-table-writes.test.ts`)
+fails when other code writes one of these tables, or writes an audit line for one with `actor_kind` `system`; a writer that is allowed on purpose is named there with its reason (today: the hourly Escrow change-over and the one-time import).
+
 ## Roles
 
 The app has two roles, set on the person's row in `people`. A person with no role has no login.
