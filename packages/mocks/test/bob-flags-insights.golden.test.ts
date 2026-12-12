@@ -289,6 +289,23 @@ describe("the model's pick of the three tools", () => {
 		expect(kind).toMatchObject({ fallback: "bad-tool-call", detail: "rule-not-in-question" });
 	});
 
+	it("lists the flags, not the top one, when the model is down and the question names a day or a kind", async () => {
+		for (const question of [
+			"Why is the Dec 2 flag so odd?",
+			"Why is there a flag on 12/2?",
+			"Why is there a flag today?",
+			"Why is the double charge flag there?",
+			"Why is there a flag on Dec 2 or Dec 3?",
+		]) {
+			const run = await ask(question, gomez, scripted());
+			expect(run, question).toMatchObject({ source: "facts", tool: "flags" });
+			expect(run.answer.text, question).not.toContain("from money rule");
+		}
+		// With neither, the guess is still the top flag explained.
+		const top = await ask("Why is there a flag so odd?", gomez, scripted());
+		expect(top).toMatchObject({ source: "facts", tool: "explain_flag" });
+	});
+
 	it("turns away extra arguments and a made-up flag id", async () => {
 		for (const reply of [
 			'{"tool":"explain_flag","args":{"flagId":"flag-big-charge-abcd"}}',

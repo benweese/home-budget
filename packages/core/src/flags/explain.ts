@@ -144,7 +144,7 @@ function newSubscription(
 		compared: [
 			`${store} has charged ${money(facts.chargeCents)} ${facts.times === 2 ? "twice" : `${String(facts.times)} times`}, about ${everyWord[facts.every]}, from ${formatDay(facts.firstDate)} to ${formatDay(facts.lastDate)}.`,
 			`For a ${everyWord[facts.every]} run the rule wants ${String(needed)} charges of the same amount, ${gapWords} days apart.`,
-			`It calls a run new when its first charge is from the last ${String(rule.firstSeenDays)} days, the record reaches back ${String(rule.knownHistoryDays)} days before it and the store is not on the Recurring list. Charges under ${money(rule.minCents)} are left out.`,
+			`It calls a run new when the store's first charge is from the last ${String(rule.firstSeenDays)} days, the record reaches back ${String(rule.knownHistoryDays)} days before it and the store is not on the Recurring list. Charges under ${money(rule.minCents)} are left out.`,
 		],
 		rated: rated(
 			flag,
@@ -152,7 +152,7 @@ function newSubscription(
 		),
 		clears: [
 			`Putting ${name || "the store"} on the Recurring list clears it.`,
-			`It stops being raised after ${formatDay(addDays(facts.lastDate, QUIET_AFTER[facts.every]))} if no new charge comes (a ${everyWord[facts.every]} run goes quiet after ${String(QUIET_AFTER[facts.every])} days), and after ${formatDay(addDays(facts.firstDate, rule.firstSeenDays))}, when the first charge is more than ${String(rule.firstSeenDays)} days old.`,
+			`It stops being raised after ${formatDay(addDays(facts.lastDate, QUIET_AFTER[facts.every]))} if no new charge comes (a ${everyWord[facts.every]} run goes quiet after ${String(QUIET_AFTER[facts.every])} days), and once the store's first charge is more than ${String(rule.firstSeenDays)} days old.`,
 		],
 	};
 }

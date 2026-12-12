@@ -7,7 +7,7 @@
  */
 
 import { changeText } from "../insights/words.ts";
-import { INSIGHTS_TOP_STORES, type InsightsView } from "../insights/types.ts";
+import { INSIGHTS_TOP_STORES, type Highlight, type InsightsView } from "../insights/types.ts";
 import { bobMoney, bobName, bobSentence } from "./facts.ts";
 import type { BobFact } from "./types.ts";
 
@@ -25,9 +25,22 @@ const named = (name: string): string => bobName(name) || "Unnamed";
 /** Spending is a size in the view; Bob writes it as money out, with the minus, as the widgets do. */
 const out = (cents: number): string => bobMoney(-cents);
 
+/**
+ * A highlight's sentence with the store and envelope names it was built from cleaned (`bobName`), as every other line names them:
+ * the names are in the highlight's `facts`, so the clean one goes where each stood. A private name is already left out of both.
+ */
+function highlightWords(highlight: Highlight): string {
+	let words = highlight.text;
+	for (const key of ["store", "envelope"]) {
+		const name = highlight.facts[key];
+		if (typeof name === "string" && name !== "") words = words.split(name).join(named(name));
+	}
+	return words;
+}
+
 /** The facts for the Insights view of one person. */
 export function insightsFacts(view: InsightsView): readonly BobFact[] {
-	const lines: BobFact[] = view.highlights.map((h) => fact("Highlight", h.text));
+	const lines: BobFact[] = view.highlights.map((h) => fact("Highlight", highlightWords(h)));
 	if (view.history.state === "empty") return lines;
 
 	const { compare } = view;

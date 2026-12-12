@@ -163,9 +163,12 @@ second thing to look up, "how much can I spend"). Anything else, such as "can I 
 `parseReadQuestion` (`packages/core/src/bob/read-question.ts`) reads the plain ways of asking for the Insights page or the Flags card
 ("what are my insights?", "any flags?", "show me the open flags", "why is there a flag on Dec 3?", "explain this flag", "explain the
 double charge flag") and returns the tool call it means (`insights`, `flags`, or `explain_flag` with a `date` or a `rule`).
-`answerReadQuestion` loads only the one view that call needs, runs the tool as the asker and answers in `factsAnswer`'s words
-(`source: "facts"`, no model call). It is **strict on purpose**, like the spend question: an order such as "flag this charge" is not a
-read and goes on as before. The Worker tries it right after the spend check (`apps/worker/src/bob/ask.ts`), the demo does the same in
+`answerReadQuestion` loads only the one view that call needs (the Worker's loader also reads the household once, which is why these
+leave a counted line, below), runs the tool as the asker and answers in `factsAnswer`'s words
+(`source: "facts"`, no model call). It is **strict on purpose**, like the spend question: an order is not a read and goes on as
+before. "Flag this charge", "flag the big charge", "please flag the envelope" and "now flag the missing bill" are orders (the word
+"flag" as a verb, at the start or with an object right after it), however much they sound like a kind of flag; Bob cannot flag
+anything, and a question that is not read here is not answered as if he had understood. "The bill flag" means the missing-bill flag. The Worker tries it right after the spend check (`apps/worker/src/bob/ask.ts`), the demo does the same in
 `mock-bob.ts`, and Discord's `/bob` gets it for free because it asks the same function.
 
 - **The numbers are the pages' own.** `insights` words the `InsightsView` (`buildInsights`, `docs/insights.md`) and `flags` the
@@ -176,13 +179,16 @@ read and goes on as before. The Worker tries it right after the spend check (`ap
   how it was rated, and what would clear it ("it clears if the envelope held at least $X", "it stops being raised after Dec 16").
   With no day or kind in the question it explains the highest open flag; a day ("on Dec 3", "yesterday") or a kind ("the double
   charge flag") picks the ones that match, as many as fit in one message, and names the others. No match says so and lists what is open.
-- **No model, no cost.** All three are answered before the model is looked for, so they work with no `AI` bound, with the day's neurons
-  used up and for a person at their typed-question limit. They take no neurons, none of the 30 typed-question places and write no
-  `bob_asks` line (reading is not a thing to cap). The canary guard, the daily cap and `reserveAsk` are untouched: they sit on the model
+- **No model, no cost, an abuse limit.** All three are answered before the model is looked for, so they work with no `AI` bound, with
+  the day's neurons used up and for a person at their typed-question limit. They take no neurons and none of the 30 typed-question
+  places. Like the plain spend check each one books a `direct:<asker>` line of 0 neurons (`reserveDirectAsk`, the same
+  `DIRECT_ASKS_PER_DAY` of 300 a household day, then Bob rests until midnight), because every one of them loads the household and a
+  view, in the app and in Discord, so a loop of them must not run up the database. The canary guard, the daily cap and `reserveAsk` are untouched: they sit on the model
   path, which these questions never reach.
 - **The tools are `explain: false`.** A store's name comes from the household's bank lines and notes, which must never reach the
   model, so the model is never shown these facts; if a free-text question reaches the model path it can only pick one of these tools
-  (`guess.ts` picks the same ones when the model is down), and the facts are the answer. A pick is checked against the question: an
+  (`guess.ts` picks the same ones when the model is down; a guess can't carry a day or a kind, so for a question that names one the
+  list of flags is answered, never the top flag explained as if it were the one asked about), and the facts are the answer. A pick is checked against the question: an
   `explain_flag` call may carry a `date` or a `rule` only when the question names it (`explainFlagProblem`).
 - **A name is cleaned** like every other (`@everyone`, links and digits in a bank line's name never reach the answer), and a canary
   flag is worded without the first characters of the token.
@@ -442,8 +448,8 @@ Cached input is cheaper than the full price; counting it at the full price only 
 person's id or `guest`, at most 64 characters, text with no foreign key), the channel (`app` or `discord`), a `kind`, the neurons and
 the number of model calls. **Never the question and never the answer.** The table is append-only (triggers refuse UPDATE, DELETE and a
 REPLACE over an existing id; nothing in the Worker upserts), and a negative neuron count is allowed only on an `adjust`. Chips,
-refusals, resting answers and no-model answers write nothing, except that a plain spend question leaves one `ask` line of 0 neurons
-under `direct:<asker>` for its abuse limit. Nothing about a question or an answer is logged: no `console` call
+refusals, resting answers and no-model answers write nothing, except that a plain spend question and a plain insights or flags question
+leave one `ask` line of 0 neurons under `direct:<asker>` for their abuse limit. Nothing about a question or an answer is logged: no `console` call
 exists in Bob's code (a source test checks).
 
 ### Turning Bob off

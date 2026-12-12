@@ -190,6 +190,32 @@ async function loaderFor(db: Db, clock: Clock, asker: BobAsker): Promise<BobSnap
 	};
 }
 
+/**
+ * The asker's place for one no-model question (a plain spend check, an insights or flags question): one counted line of 0 neurons.
+ * Nothing when it was booked, or the resting answer when they have used up the day's number (`DIRECT_ASKS_PER_DAY`).
+ */
+async function takeDirectPlace(
+	db: Db,
+	clock: Clock,
+	now: Date,
+	asker: BobAsker,
+	channel: BobChannel,
+): Promise<BobAnswer | undefined> {
+	const placed = await reserveDirectAsk(db, {
+		day: clock.today,
+		at: now,
+		personKey: asker.id,
+		channel,
+		limit: DIRECT_ASKS_PER_DAY,
+	});
+	if (placed) return undefined;
+	return {
+		kind: "resting",
+		text: BOB_DIRECT_LIMIT_WORDS,
+		resetsAt: nextDayStart(now, clock.timeZone).toISOString(),
+	};
+}
+
 /** The snapshots a chip's tool reads, built for the asker. Empty when they can't be built (the chip then says it can't read the numbers). */
 async function chipSnapshots(loader: BobSnapshotLoader, need: BobNeed): Promise<BobSnapshots> {
 	try {
@@ -349,20 +375,8 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 	// neurons, and not one of the asker's typed-question places, so it works while Bob is resting or no model is bound. It does
 	// leave one counted line, so a loop of them can't run up the database (`reserveDirectAsk`).
 	if (isPlainSpendQuestion(question)) {
-		const placed = await reserveDirectAsk(db, {
-			day: clock.today,
-			at: now,
-			personKey: asker.id,
-			channel: input.channel,
-			limit: DIRECT_ASKS_PER_DAY,
-		});
-		if (!placed) {
-			return {
-				kind: "resting",
-				text: BOB_DIRECT_LIMIT_WORDS,
-				resetsAt: nextDayStart(now, clock.timeZone).toISOString(),
-			};
-		}
+		const stopped = await takeDirectPlace(db, clock, now, asker, input.channel);
+		if (stopped !== undefined) return stopped;
 		const direct = await answerSpendQuestion({
 			question,
 			asker,
@@ -373,9 +387,12 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 	}
 
 	// "What are my insights?", "any flags?", "why is there a flag on Dec 3?": read by core's own patterns and answered from the
-	// Insights and Flags views, worded from facts. No model, no neurons and no place in the allowance (it only reads), so it works
-	// while Bob rests or no model is bound. Nothing is written.
+	// Insights and Flags views, worded from facts. No model, no neurons and no place in the asker's typed-question allowance, so it
+	// works while Bob rests or no model is bound. Nothing is written. Like the spend check it leaves one counted line, so a loop of
+	// these can't run up the database: each one loads the household and then the view.
 	if (parseReadQuestion(question) !== undefined) {
+		const stopped = await takeDirectPlace(db, clock, now, asker, input.channel);
+		if (stopped !== undefined) return stopped;
 		const read = await answerReadQuestion({
 			question,
 			asker,

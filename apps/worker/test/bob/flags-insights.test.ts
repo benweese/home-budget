@@ -1,11 +1,18 @@
 import { env } from "cloudflare:workers";
-import { CANARY_RAISED_DAYS, addDays, parseIsoDate, type BobAnswer, type BobAsker } from "@home-budget/core";
+import {
+	CANARY_RAISED_DAYS,
+	addDays,
+	parseIsoDate,
+	type BobAnswer,
+	type BobAsker,
+} from "@home-budget/core";
 import { beforeAll, describe, expect, test } from "vitest";
 import { CANARY_FLAG_DAYS } from "../../src/api/flags-data.ts";
-import { askBob } from "../../src/bob/ask.ts";
+import { askBob, BOB_DIRECT_LIMIT_WORDS } from "../../src/bob/ask.ts";
+import { DIRECT_ASKS_PER_DAY } from "../../src/bob/usage.ts";
 import { askBobForDiscord } from "../../src/discord/ask-bob.ts";
 import { call, seedApi, sql } from "../api/helpers.ts";
-import { bindings, everythingSeen, NOW, rows, scripted } from "./support.ts";
+import { bindings, bookAsks, everythingSeen, NEXT_DAY_START, NOW, rows, scripted, TODAY } from "./support.ts";
 
 seedApi();
 
@@ -54,8 +61,9 @@ describe("Bob reads the flags and the insights with no model", () => {
 		expect(model.seen).toHaveLength(0);
 	});
 
-	test("works with no AI bound, and costs nothing: no neurons, no bob_asks line", async () => {
-		const before = (await rows()).length;
+	test("works with no AI bound, and costs nothing: no neurons, no model call, one counted direct line each", async () => {
+		const before = new Set((await rows()).map((r) => r.id));
+		let asked = 0;
 		for (const question of [
 			"Any flags?",
 			"What are my insights?",
@@ -65,9 +73,17 @@ describe("Bob reads the flags and the insights with no model", () => {
 			for (const asker of [gomez, morticia, household]) {
 				const answer = await asks(asker, question);
 				expect(answer.kind, `${asker.id}: ${question}`).toBe("answer");
+				asked += 1;
 			}
 		}
-		expect((await rows()).length).toBe(before);
+		// One line per question, under the asker's direct key, so a loop of them is capped (as the spend check is) and none of
+		// them is one of the asker's typed-question places or a neuron.
+		const added = (await rows()).filter((r) => !before.has(r.id));
+		expect(added).toHaveLength(asked);
+		for (const line of added) {
+			expect(line).toMatchObject({ kind: "ask", neurons: 0, model_calls: 0 });
+			expect(line.person_id).toMatch(/^direct:/);
+		}
 	});
 
 	test("still answers while Bob is resting (the daily cap is zero)", async () => {
@@ -115,16 +131,19 @@ describe("explain this flag", () => {
 		expect(text(answer)).not.toMatch(/MR-24\d/);
 	});
 
-	test("nothing is written: no audit line, no entry, no usage line", async () => {
+	test("nothing is written: no audit line, no entry, and only the counted direct line", async () => {
 		const count = async (table: string): Promise<number> => {
 			const { results } = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).all();
 			return Number(results.at(0)?.n);
 		};
-		const before = [await count("audit_log"), await count("entries"), await count("bob_asks")];
+		const before = [await count("audit_log"), await count("entries")];
+		const lines = await count("bob_asks");
 		for (const question of ["Any flags?", "Explain this flag", "What are my insights?"]) {
 			await asks(gomez, question);
 		}
-		expect([await count("audit_log"), await count("entries"), await count("bob_asks")]).toEqual(before);
+		expect([await count("audit_log"), await count("entries")]).toEqual(before);
+		// The only thing a question leaves is its counted line.
+		expect(await count("bob_asks")).toBe(lines + 3);
 	});
 });
 
@@ -222,5 +241,24 @@ describe("the HTTP route", () => {
 		expect(body).toContain("answer");
 		expect(body).not.toContain("Taxidermy");
 		expect(env.DB).toBeDefined();
+	});
+});
+
+describe("an abuse limit on reading, as on the spend check", () => {
+	test("past the daily number the asker rests until midnight, with no model; others and the next day are not stopped", async () => {
+		await bookAsks("direct:morticia", TODAY, DIRECT_ASKS_PER_DAY, 0);
+		for (const question of ["Any flags?", "What are my insights?", "Explain this flag"]) {
+			const stopped = await asks(morticia, question, { model: noModel() });
+			expect(stopped, question).toEqual({
+				kind: "resting",
+				text: BOB_DIRECT_LIMIT_WORDS,
+				resetsAt: NEXT_DAY_START,
+			});
+		}
+		expect((await asks(gomez, "Any flags?")).kind).toBe("answer");
+		// The next household day starts over.
+		const tomorrow = new Date(NOW.getTime() + 24 * 3600 * 1000);
+		const next = await askBob(bindings(), { asker: morticia, question: "Any flags?", channel: "app" }, tomorrow);
+		expect(next.kind).toBe("answer");
 	});
 });

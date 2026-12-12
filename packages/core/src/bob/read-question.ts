@@ -117,7 +117,7 @@ const RULE_WORDS: readonly (readonly [FlagRule, RegExp])[] = [
 	["big-charge", /\b(?:bigger than (?:usual|normal)|big charge|large charge|unusually (?:big|large))\b/g],
 	["double-charge", /\b(?:possible )?(?:double charge|doubled charge|duplicate charge|charged twice)\b/g],
 	["new-subscription", /\b(?:new )?subscription\b/g],
-	["missing-bill", /\b(?:missing bill|late bill|bill hasnt shown up|bill has not shown up)\b/g],
+	["missing-bill", /\b(?:missing bill|late bill|bill hasnt shown up|bill has not shown up|bills?)\b/g],
 	["envelope-pace", /\b(?:envelope may run out|running out|run out|envelope pace|envelope)\b/g],
 	["canary-hit", /\bcanary(?: token)?\b/g],
 ];
@@ -163,7 +163,7 @@ const FILLER = new Set(
 	(
 		"the a an this that these those my our on for from of about is are was were there did do does i we me get got have has had " +
 		"any all open current active right now here raised show list give tell what which whats how many and or it its please " +
-		"see check look at up with as in charge purchase transaction bill item one thing warning warnings alert alerts " +
+		"see check look at up with as in charge purchase transaction item one thing warning warnings alert alerts " +
 		"say tell month spending money"
 	).split(" "),
 );
@@ -176,6 +176,13 @@ const LIST_WORD =
 /** A bare noun phrase: "my flags", "open warning flags". */
 const NOUN_ONLY = new Set("the my our open current active all warning warnings".split(" "));
 const FLAG_WORD = /\b(?:flags?|flagged)\b/;
+/**
+ * "flag" as a verb: an order ("flag the big charge", "please flag the envelope"), not a question about a flag. The verb opens the
+ * sentence (after "now", "also" ...) or has an object right after it ("... flag the ...", "flag any ..."). The noun comes last or
+ * before "on", "there", "from" ("the big charge flag", "a flag on Dec 3"), and the plural "flags" is always the noun.
+ */
+const FLAG_VERB =
+	/^(?:(?:now|also|then|just|and|so) )*flag\b|\bflag (?:the|this|that|these|those|my|our|a|an|it|any|all|every|each|one)\b/;
 const INSIGHT_WORD = /\binsights?\b/;
 
 /** Fixed ways to ask where the money is going, with no key word. */
@@ -200,6 +207,7 @@ export function parseReadQuestion(question: string): BobToolCall | undefined {
 
 	if (SPENDING_QUESTIONS.some((pattern) => pattern.test(text))) return { tool: "insights" };
 
+	if (FLAG_VERB.test(text)) return undefined;
 	const asksFlags = FLAG_WORD.test(text);
 	const asksInsights = INSIGHT_WORD.test(text);
 	if (asksFlags === asksInsights) return undefined;
@@ -234,6 +242,15 @@ export function questionNamesFlagRule(question: string, rule: FlagRule): boolean
 export function questionNamesFlagDay(question: string, date: string): boolean {
 	const said = partsOf(plain(question)).day;
 	return said === date || (/^\d{4}-/.test(date) && said === date.slice(5));
+}
+
+/**
+ * Whether a question about a flag says which one: a day (even one that can't be read, or a second one) or a kind of flag. The
+ * keyword guess can't carry either, so it must not explain the top flag for such a question.
+ */
+export function questionNarrowsFlags(question: string): boolean {
+	const { day, rule } = partsOf(plain(question));
+	return day !== undefined || rule !== undefined;
 }
 
 /** Why a model's `explain_flag` pick isn't about what the question says, or nothing when it is (or the pick is another tool). */

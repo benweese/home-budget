@@ -101,12 +101,31 @@ describe("explainFlag (MR-261)", () => {
 		expect(explained.compared).toEqual([
 			"Ghoulflix has charged $12.99 3 times, about monthly, from Mon, Oct 5 to Thu, Dec 3.",
 			"For a monthly run the rule wants 2 charges of the same amount, 26 to 35 days apart.",
-			"It calls a run new when its first charge is from the last 60 days, the record reaches back 30 days before it and the store is not on the Recurring list. Charges under $3.00 are left out.",
+			"It calls a run new when the store's first charge is from the last 60 days, the record reaches back 30 days before it and the store is not on the Recurring list. Charges under $3.00 are left out.",
 		]);
 		expect(explained.clears).toEqual([
 			"Putting Ghoulflix on the Recurring list clears it.",
-			"It stops being raised after Tue, Jan 12 if no new charge comes (a monthly run goes quiet after 40 days), and after Fri, Dec 4, when the first charge is more than 60 days old.",
+			"It stops being raised after Tue, Jan 12 if no new charge comes (a monthly run goes quiet after 40 days), and once the store's first charge is more than 60 days old.",
 		]);
+	});
+
+	it("gives no day for the first-charge limit, which counts from the store's first charge of any amount", () => {
+		// A price rise: $4.00 first, then $9.99 twice. The rule counts 60 days from the $4.00 charge (Dec 13), not from the first $9.99 one.
+		const entries = [
+			charge("2026-09-01", 900, "Some other store"),
+			charge("2026-10-14", 400, "Ghoulflix"),
+			charge("2026-11-03", 999, "Ghoulflix"),
+			charge("2026-12-03", 999, "Ghoulflix"),
+		];
+		const flag = sent(newSubscriptionFlags(input({ entries }), FLAG_LIMITS).at(0));
+		const [, limit] = explainFlag(flag).clears;
+		expect(limit).toBe(
+			"It stops being raised after Tue, Jan 12 if no new charge comes (a monthly run goes quiet after 40 days), and once the store's first charge is more than 60 days old.",
+		);
+		expect(limit).not.toContain("Jan 2");
+		// The flag really does go once the first charge (Oct 14) is more than 60 days old: Dec 14, though the run began Nov 3.
+		expect(newSubscriptionFlags(input({ entries, today: d("2026-12-13") }), FLAG_LIMITS)).toHaveLength(1);
+		expect(newSubscriptionFlags(input({ entries, today: d("2026-12-14") }), FLAG_LIMITS)).toHaveLength(0);
 	});
 
 	it("explains a bill that hasn't shown up", () => {

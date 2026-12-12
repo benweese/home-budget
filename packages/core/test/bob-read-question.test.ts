@@ -80,6 +80,14 @@ describe("parseReadQuestion: flags and why (MR-260, MR-261)", () => {
 		["Why is there a missing bill flag", { tool: "explain_flag", rule: "missing-bill" }],
 		["Why is there a canary flag", { tool: "explain_flag", rule: "canary-hit" }],
 		["Explain the flag on Feb 29", { tool: "explain_flag", date: "02-29" }],
+		["Explain the bill flag", { tool: "explain_flag", rule: "missing-bill" }],
+		["Any flags on my bills?", { tool: "explain_flag", rule: "missing-bill" }],
+		["Why is there a bill flag on Dec 3?", { tool: "explain_flag", date: "12-03", rule: "missing-bill" }],
+		// "flag" as a noun next to the same words is still a question.
+		["Why is the big charge flag there?", { tool: "explain_flag", rule: "big-charge" }],
+		["Is there a flag on the double charge?", { tool: "explain_flag", rule: "double-charge" }],
+		["Any subscription flag on Dec 3?", { tool: "explain_flag", date: "12-03", rule: "new-subscription" }],
+		["Explain the envelope flag", { tool: "explain_flag", rule: "envelope-pace" }],
 	] as const)("reads %j", (question, call) => {
 		expect(parseReadQuestion(question)).toEqual(call);
 	});
@@ -89,6 +97,18 @@ describe("parseReadQuestion: flags and why (MR-260, MR-261)", () => {
 		"Flag this charge",
 		"Please flag the Graveside Grocer charge",
 		"Can you flag this for me",
+		"flag the big charge",
+		"flag the double charge",
+		"flag the subscription",
+		"please flag the envelope",
+		"Bob, flag the big charge on Dec 3",
+		"now flag the missing bill",
+		"flag big charge",
+		"flag any double charge",
+		"Please flag all the subscriptions",
+		"flag my envelope",
+		"Explain the bill flag and the double charge flag",
+		"flag it",
 		"Dismiss the flag on Dec 3",
 		"Why is there a flag on Dec 3 and Dec 4?",
 		"Explain the flag on Dec 32",

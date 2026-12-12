@@ -7,6 +7,45 @@ import { insightsView } from "./bob-views.ts";
 const gomez = (): InsightsView => insightsView("gomez");
 const text = (view: InsightsView): string[] => insightsFacts(view).map((f) => f.text);
 
+describe("insightsFacts: a highlight names a store and an envelope as the other lines do", () => {
+	it("cleans the names in a highlight's sentence", () => {
+		const view = gomez();
+		const highlights = [
+			{
+				kind: "top-store",
+				text: "$5.00 free @everyone is where the most went this month: $12.00 in 2 purchases, 40% of everything spent.",
+				facts: { store: "$5.00 free @everyone", cents: 1200, sharePercent: 40, count: 2 },
+			},
+			{
+				kind: "envelope-up",
+				text: "Groceries $$ is up $3.00 (10%) on last month.",
+				facts: { envelope: "Groceries $$", changeCents: 300, changePercent: 10 },
+			},
+		] as const;
+		const [store, envelope] = insightsFacts({ ...view, highlights }).map((f) => f.text);
+		expect(store).toBe(
+			"5.00 free everyone is where the most went this month: $12.00 in 2 purchases, 40% of everything spent.",
+		);
+		expect(envelope).toBe("Groceries is up $3.00 (10%) on last month.");
+	});
+
+	it("leaves a sentence alone when a fact is no name (a number, nothing or an empty name)", () => {
+		const view = gomez();
+		const highlights = [
+			{ kind: "quiet-month", text: "Nothing has been spent yet this month.", facts: { thisCents: 0 } },
+			{ kind: "top-store", text: "Is where it went.", facts: { store: "", envelope: null } },
+		] as const;
+		expect(
+			insightsFacts({ ...view, highlights })
+				.map((f) => f.text)
+				.slice(0, 2),
+		).toEqual([
+			"Nothing has been spent yet this month.",
+			"Is where it went.",
+		]);
+	});
+});
+
 describe("insightsFacts: the lines and their labels", () => {
 	it("labels the lines of a full month", () => {
 		const labels = insightsFacts(gomez()).map((f) => f.label);

@@ -20,7 +20,7 @@ import { envelopeNameFor } from "../envelopes.ts";
 import { questionNamesPlace } from "../sales-tax-places.ts";
 import { bobMentions, bobQuestionAmounts, bobQuestionSaysDay, guessToolCall } from "./guess.ts";
 import { BOB_NO_NUMBERS_WORDS } from "./chips.ts";
-import { explainFlagProblem } from "./read-question.ts";
+import { explainFlagProblem, questionNarrowsFlags } from "./read-question.ts";
 import { buildPrompts, explainPrompt, parseToolCall, bobStripThinking } from "./prompts.ts";
 import {
 	bobQuestionSaysNoTax,
@@ -384,6 +384,8 @@ async function answerWith(input: BobQuestionInput, tally: Tally): Promise<BobRun
 	if (call === undefined) {
 		const names = partner.ledger.envelopes.flatMap((e) => (e.private ? [] : [e.name]));
 		call = guessToolCall(question, asker.role, names, input.catalog);
+		// The guess can't carry a day or a kind, so for a question that names one the list is safer than the wrong flag explained.
+		if (call?.tool === "explain_flag" && questionNarrowsFlags(question)) call = { tool: "flags" };
 		if (call === undefined) {
 			return run(tally, { kind: "unavailable", text: BOB_NO_TOOL_WORDS }, "rules", {
 				fallback: fallback ?? "no-tool",
