@@ -31,7 +31,7 @@ Requires Node 24 (see `.nvmrc`).
 npm install
 npm test               # Vitest: Worker code runs in workerd, build-time packages in Node
 npm run test:coverage  # Istanbul coverage (text + lcov)
-npm run lint           # ESLint with typescript-eslint's type-checked rules
+npm run lint           # ESLint with typescript-eslint's type-checked rules, in four processes (docs/dev/lint.md)
 npm run typecheck      # tsc --noEmit in every workspace
 npm run format:check   # Prettier
 ```
