@@ -25,7 +25,6 @@ export const HISTORY_PHRASES = [
 	"anymore",
 	"previously",
 	"formerly",
-	"used to",
 	"originally",
 	"recently",
 	"for now",
@@ -50,14 +49,11 @@ export function historyWords(file: TextFile): Finding[] {
 	for (const [i, line] of file.text.split("\n").entries()) {
 		if (line.trimStart().startsWith("```")) fenced = !fenced;
 		if (fenced) continue;
-		const lower = line.toLowerCase();
 		for (const phrase of HISTORY_PHRASES) {
-			const at = lower.indexOf(phrase);
-			if (at < 0) continue;
-			const before = lower.charAt(at - 1);
-			const after = lower.charAt(at + phrase.length);
-			if (/[a-z]/.test(before) || /[a-z]/.test(after)) continue;
-			found.push({ path: file.path, line: i + 1, what: phrase });
+			// eslint-disable-next-line security/detect-non-literal-regexp -- the phrases are fixed words and spaces
+			if (new RegExp(`(?<![a-z])${phrase}(?![a-z])`, "i").test(line)) {
+				found.push({ path: file.path, line: i + 1, what: phrase });
+			}
 		}
 	}
 	return found;

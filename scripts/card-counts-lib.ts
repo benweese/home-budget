@@ -6,6 +6,9 @@
  *
  * This is a ratchet: the tests that already do it are listed in the test with how many literals each holds. A new
  * literal fails; so does a fixed one that is still listed (lower the list). A count of 0 is "none", not a card count.
+ *
+ * It is a line scan, so it is leaky on purpose: a call Prettier wrapped over several lines, `[...querySelectorAll()]`,
+ * and a count read into a variable first are not seen. It catches the usual form, which is how the 7 below were typed.
  */
 
 export interface Literal {

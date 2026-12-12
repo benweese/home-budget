@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -48,7 +48,7 @@ const testFiles = execFileSync(
 	},
 )
 	.split("\n")
-	.filter((file) => /\.test\.tsx?$/.test(file));
+	.filter((file) => /\.test\.tsx?$/.test(file) && existsSync(join(root, file)));
 
 describe("the tests in this repo", () => {
 	test("type no new dashboard card counts, and the list of old ones is as short as it can be", () => {

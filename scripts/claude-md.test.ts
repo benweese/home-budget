@@ -29,8 +29,16 @@ describe("historyWords", () => {
 			{ path: "dir/CLAUDE.md", line: 4, what: "for now" },
 		]);
 	});
+	test("a phrase inside a longer word does not hide a later real one on the same line", () => {
+		expect(historyWords(file("Previouslyx and then previously."))).toEqual([
+			{ path: "dir/CLAUDE.md", line: 1, what: "previously" },
+		]);
+	});
+	test("everyday present-tense wording is not history", () => {
+		expect(historyWords(file("This helper is used to compute the day."))).toEqual([]);
+	});
 	test("needs the whole phrase as words, and skips code fences", () => {
-		expect(historyWords(file("It is unused to nothing. Reused tokens. Previouslyx."))).toEqual([]);
+		expect(historyWords(file("Reused tokens. Previouslyx. Unpreviously. Xno longer."))).toEqual([]);
 		expect(historyWords(file("```\nno longer\n```\nplain"))).toEqual([]);
 	});
 });
@@ -94,9 +102,16 @@ const listed = (...patterns: string[]): string[] =>
 const files = listed("CLAUDE.md", "**/CLAUDE.md").map((path) =>
 	file(readFileSync(join(root, path), "utf8"), path),
 );
+/** The names under "scripts" in a package.json's text. */
+function scriptNames(json: string): string[] {
+	const parsed: unknown = JSON.parse(json);
+	if (typeof parsed !== "object" || parsed === null || !("scripts" in parsed)) return [];
+	const { scripts: found } = parsed;
+	return typeof found === "object" && found !== null ? Object.keys(found) : [];
+}
 const scripts = new Set(
 	listed("package.json", "**/package.json").flatMap((path) =>
-		Object.keys((JSON.parse(readFileSync(join(root, path), "utf8")) as { scripts?: object }).scripts ?? {}),
+		scriptNames(readFileSync(join(root, path), "utf8")),
 	),
 );
 const everything = listed();
