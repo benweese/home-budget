@@ -149,7 +149,7 @@ test("the header's order on a wide screen: the brand and the login in the sideba
 	history.replaceState(null, "", "/spend?as=member");
 	navigate("/spend", { replace: true });
 	const root = mount(<App />);
-	await expect.poll(() => root.querySelector(".site-account") !== null).toBe(true);
+	await expect.poll(() => root.querySelector(".sidebar-foot-link") !== null).toBe(true);
 	expect([...root.querySelectorAll(".site-header > *")].map((el) => el.className)).toEqual([
 		"site-brand",
 		"site-person",
@@ -159,72 +159,57 @@ test("the header's order on a wide screen: the brand and the login in the sideba
 		"site-sidebar",
 	]);
 	expect(root.querySelector(".site-menu-button")).toBeNull();
-	// The avatar menu is the last thing in the sidebar.
+	// The Account link is the last thing in the sidebar.
 	expect(root.querySelector(".site-sidebar")?.lastElementChild?.className).toBe("sidebar-foot");
 });
 
-test("on the real app (no demo) there is no login button: the avatar button draws the avatar and the name, with no 'Signed in as' line", async () => {
+test("on the real app (no demo) there is no login button: the foot link draws the avatar and the name, with no 'Signed in as' line", async () => {
 	await page.viewport(1280, 900);
 	const root = mount(
 		<SiteChrome
 			links={[{ path: "/spend", label: "Can I spend this?", current: true, desktopOnly: false }]}
-			accountLinks={[{ path: "/account", label: "Account", current: false, desktopOnly: false }]}
 			known
 			person={{ id: "morticia", name: "Morticia", avatar: "badge-2" }}
 			failed={false}
 			demo={false}
-			logOutHref="/example/log-out"
 		/>,
 	);
 	expect(root.querySelector(".site-header")?.textContent).not.toContain("Signed in as");
 	expect(root.querySelector(".site-person")).toBeNull();
 	expect(root.querySelector("nav[aria-label='Switch page'] a")?.textContent).toBe("Can I spend this?");
-	// The avatar button: the written name first, then "account menu" (for a screen reader), the avatar is decoration.
-	const button = root.querySelector(".site-account-summary");
-	expect(button?.querySelector(".visually-hidden")?.textContent).toBe("Morticia, account menu");
-	// The same name is drawn beside the avatar (on a phone too), hidden from a screen reader so it is not read twice.
-	expect(button?.querySelector(".site-account-name")?.textContent).toBe("Morticia");
-	expect(button?.querySelector(".site-account-name")?.getAttribute("aria-hidden")).toBe("true");
-	expect(button?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-	expect(button?.querySelector("svg")?.getAttribute("data-avatar")).toBe("badge-2");
+	// The foot link: the avatar (decoration), the name, a hidden comma and the second line, in one link to the Account page.
+	const link = root.querySelector(".sidebar-foot-link");
+	expect(link?.tagName).toBe("A");
+	expect(link?.getAttribute("href")).toMatch(/^\/account/);
+	expect(link?.textContent).toBe("Morticia Account and settings");
+	expect(link?.querySelector(".sidebar-foot-name")?.textContent).toBe("Morticia");
+	expect(link?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+	expect(link?.querySelector("svg")?.getAttribute("data-avatar")).toBe("badge-2");
 });
 
-test("when the name can't be read the slot says so quietly, in the demo and on the real app; the avatar menu is a plain Account button", async () => {
+test("when the name can't be read the slot says so quietly, in the demo and on the real app; the foot is a plain Account link", async () => {
 	await page.viewport(1280, 900);
 	for (const demo of [false, true]) {
-		const root = mount(
-			<SiteChrome links={[]} accountLinks={[]} known={false} person={undefined} failed demo={demo} />,
-		);
+		const root = mount(<SiteChrome links={[]} known={false} person={undefined} failed demo={demo} />);
 		expect(root.querySelector(".site-person-note")?.textContent).toBe(
 			"Couldn't load your name. Some links may be missing.",
 		);
-		expect(root.querySelector(".site-account-summary")?.textContent).toBe("Account");
+		expect(root.querySelector(".sidebar-foot-link")?.textContent).toBe("Account");
+		expect(root.querySelector(".sidebar-foot-link")?.tagName).toBe("A");
 	}
 });
 
-test("while the session is still loading the header has no empty person box and no avatar button (no empty row on a phone, nothing that changes under a finger)", async () => {
+test("while the session is still loading the header has no empty person box and the foot has no link (no empty row on a phone, nothing that changes under a finger)", async () => {
 	await page.viewport(1280, 900);
-	const root = mount(
-		<SiteChrome links={[]} accountLinks={[]} known={false} person={undefined} failed={false} demo={false} />,
-	);
+	const root = mount(<SiteChrome links={[]} known={false} person={undefined} failed={false} demo={false} />);
 	expect(root.querySelector(".site-person")).toBeNull();
-	expect(root.querySelector(".site-account")).toBeNull();
+	expect(root.querySelector(".sidebar-foot")).toBeNull();
 	expect([...root.querySelectorAll(".site-header > *")].map((el) => el.className)).toEqual(["site-brand"]);
 });
 
-test("a login with no name on file (the session is known, the person is not) still gets the avatar button, as plain Account", async () => {
+test("a login with no name on file (the session is known, the person is not) still gets the foot link, as plain Account", async () => {
 	await page.viewport(1280, 900);
-	const root = mount(
-		<SiteChrome
-			links={[]}
-			accountLinks={[{ path: "/account", label: "Account", current: false, desktopOnly: false }]}
-			known
-			person={undefined}
-			failed={false}
-			demo={false}
-			logOutHref="/example/log-out"
-		/>,
-	);
-	expect(root.querySelector(".site-account-summary")?.textContent).toBe("Account");
+	const root = mount(<SiteChrome links={[]} known person={undefined} failed={false} demo={false} />);
+	expect(root.querySelector(".sidebar-foot-link")?.textContent).toBe("Account");
 	expect(root.querySelector(".site-person")).toBeNull();
 });

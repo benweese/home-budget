@@ -2,7 +2,7 @@
  * "Report a problem", for anyone signed in (Member and Admin): `GET /api/bug-report` says whether it is set up (the page shows
  * a resting state when it isn't) and `POST /api/bug-report` files one GitHub issue (`bug-report/file.ts`, shared with Discord's
  * `/bug`). The reporter is ALWAYS the session's person: the body names no one and no role. Not set up is a 503 `not_set_up`, over
- * the hourly limit a 429 `rate_limited`, GitHub not taking it a 502 `upstream_failed`; none of them says why in detail. The
+ * the hourly limit a 429 `report_limit`, GitHub not taking it a 502 `upstream_failed`; none of them says why in detail. The
  * words of a report are never logged or stored here (the audit lines are fixed words and the issue number).
  */
 
@@ -47,7 +47,7 @@ export const bugReportRoutes = new Hono<AppEnv>()
 					{ path: "text", message: BUG_REPORT_PROBLEM_WORDS[result.problem] },
 				]);
 			case "limit":
-				throw new ApiError(429, "rate_limited", BUG_REPORT_OUTCOME_WORDS.limit);
+				throw new ApiError(429, "report_limit", BUG_REPORT_OUTCOME_WORDS.limit);
 			case "failed":
 				throw new ApiError(502, "upstream_failed", BUG_REPORT_OUTCOME_WORDS.failed);
 		}

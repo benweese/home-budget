@@ -27,7 +27,7 @@ export type ErrorCode =
 	| "not_implemented"
 	| "misconfigured"
 	| "not_set_up"
-	| "rate_limited"
+	| "report_limit"
 	| "upstream_failed"
 	| "internal";
 

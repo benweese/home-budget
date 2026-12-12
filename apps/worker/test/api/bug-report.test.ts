@@ -271,7 +271,7 @@ describe("the per-person limit", () => {
 			expect((await report("morticia", `Problem number ${String(i)}`, {}, hour(i))).status).toBe(200);
 		}
 		const over = await report("morticia", "One too many", {}, hour(10));
-		expect(await refused(over)).toMatchObject({ status: 429, code: "rate_limited" });
+		expect(await refused(over)).toMatchObject({ status: 429, code: "report_limit" });
 		expect(githubCalls(spy)).toHaveLength(5);
 		// The other person has their own five.
 		expect((await report("gomez", "Mine is separate", {}, hour(11))).status).toBe(200);

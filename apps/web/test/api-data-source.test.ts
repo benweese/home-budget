@@ -2780,7 +2780,7 @@ describe("Report a problem", () => {
 
 	it.each([
 		["not set up (503)", error("not_set_up", 503), { kind: "off" }],
-		["over the hour (429)", error("rate_limited", 429), { kind: "limit" }],
+		["over the hour (429)", error("report_limit", 429), { kind: "limit" }],
 		["GitHub refusing (502)", error("upstream_failed", 502), { kind: "failed" }],
 		["refused words (400)", error("invalid_request", 400), { kind: "refused", message: "Plain words." }],
 	])("%s is an answer, not an error", async (_name, response, expected) => {
@@ -2792,6 +2792,8 @@ describe("Report a problem", () => {
 		for (const response of [
 			error("internal", 500),
 			error("unauthorized", 401),
+			// A general write limit (a 429 of any other code) is not this route's hourly limit: it is an error, never "limit".
+			error("rate_limited", 429),
 			json({ number: "twelve" }),
 			json({ number: 0 }),
 		]) {

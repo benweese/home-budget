@@ -1,8 +1,8 @@
 # The Money movements page
 
 The admin's list of **money movements**: words that mean money moving between the household's own pots and people, such as a
-transfer to savings or an allowance. It is **admin only** (`/money-movements`) and fits a phone. It is in the admin's "Switch
-page" menu on every screen width. Anyone else who opens it sees "This page is for the admin" and none of the data.
+transfer to savings or an allowance. It is **admin only** (`/money-movements`) and fits a phone. It is a row on the
+Account page (the Manage list), on every screen width. Anyone else who opens it sees "This page is for the admin" and none of the data.
 
 It reads one thing, the Money movements snapshot (`GET /api/money-movements/snapshot`), and core's view models word it
 ([MR-122](./money-rules)). The page decides nothing: the words, the checks and what a Match catches all come from core.

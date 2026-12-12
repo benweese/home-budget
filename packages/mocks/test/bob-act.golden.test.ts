@@ -271,9 +271,15 @@ describe("the model's part", () => {
 		["a day it did not write", { plan: "Greenhouse", amount: "50", date: "2026-12-01" }],
 		["an extra key", { plan: "Greenhouse", amount: "50", private: true }],
 		["a negative amount", { plan: "Greenhouse", amount: "-50" }],
-		["a number for an amount in words", { plan: "Greenhouse", amount: "fifty" }],
+		["an amount in words that is not the question's figure", { plan: "Greenhouse", amount: "sixty" }],
 	])("drops a pick with %s", (_why, args) => {
 		expect(parseActPick(pick(args), q, TODAY)).toBeUndefined();
+	});
+
+	it("takes the question's own figure when the model writes it in words", () => {
+		expect(parseActPick(pick({ plan: "Greenhouse", amount: "fifty" }), q, TODAY)).toMatchObject({
+			cents: 5000,
+		});
 	});
 
 	it("drops an unknown tool, a second tool, prose, and an admin-only thing asked for by name", () => {

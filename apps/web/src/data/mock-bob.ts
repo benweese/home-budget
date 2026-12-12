@@ -11,6 +11,7 @@ import {
 	answerChip,
 	answerSpendQuestion,
 	bobAct,
+	bobChipFor,
 	bobChipsFor,
 	bobLoaderOf,
 	dateInZone,
@@ -28,9 +29,6 @@ import { DEMO_FREE_TEXT_WORDS } from "./mock-bob-words.ts";
 import { createMockProposals, type MockBobWrites } from "./mock-bob-proposals.ts";
 
 export { DEMO_FREE_TEXT_WORDS };
-
-/** Words that differ only in case and spacing are the same question. */
-const sameWords = (text: string): string => text.replace(/\s+/g, " ").trim().toLowerCase();
 
 export interface MockBobParts {
 	readonly asker: BobAsker;
@@ -68,7 +66,8 @@ export function createMockBob(parts: MockBobParts): MockBob {
 		askBob: async (question) => {
 			const failed = parts.fail();
 			if (failed !== undefined) return failed;
-			const chip = offered().find((candidate) => sameWords(candidate.text) === sameWords(question));
+			// A suggested question, or one of its other wordings (core's `bobChipFor`): the same answer, no model.
+			const chip = bobChipFor(question, role);
 			if (chip === undefined) {
 				// A plain "Can I spend $12.50?" is the app's own spend check, with no model (the real app answers it the same way).
 				const direct = await answerSpendQuestion({

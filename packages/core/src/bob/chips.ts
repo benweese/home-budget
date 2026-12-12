@@ -1,40 +1,253 @@
 /**
- * Chips: Bob's suggested questions. Each one is a fixed question mapped straight to a tool call, so answering a chip never
- * calls a model (zero neurons) and gives the same words every time. The public demo answers chips only.
+ * Chips: Bob's suggested questions. Each one is a fixed question mapped straight to a tool call, or to fixed words (the savings
+ * chip: a plan needs a price the chip can't hold), so answering a chip never calls a model (zero neurons) and gives the same words
+ * every time. A typed question that is one of a chip's own wordings (`also`, matched by `bobChipFor`) gets the same answer, so a
+ * person who never looks at the chips still reaches it without the model. The public demo answers chips only.
  */
 
 import { factsAnswer } from "./facts.ts";
 import { runBobTool } from "./tools.ts";
-import type { BobAnswer, BobAsker, BobRole, BobSnapshots, BobToolCall } from "./types.ts";
+import type { BobAnswer, BobAsker, BobRole, BobSnapshots, BobToolCall, BobToolName } from "./types.ts";
 
-export interface BobChip {
+/** What a chip does: read one tool's facts (`call`), or say fixed words (`say`; no household name or figure, only an example). */
+export type BobChipAction = { readonly call: BobToolCall } | { readonly say: string };
+
+export type BobChip = {
 	readonly id: string;
 	/** The question as the chip shows it. */
 	readonly label: string;
+	/** Other ways to ask the same thing, no digits (`bobChipFor` reads them as it reads the label: case, marks and politeness don't count). */
+	readonly also: readonly string[];
 	readonly roles: readonly BobRole[];
-	readonly call: BobToolCall;
-}
+} & BobChipAction;
+
+/** The tool a chip reads, or none for a chip that only says its words (it needs no snapshot). */
+export const bobChipTool = (chip: BobChip): BobToolName | undefined =>
+	"call" in chip ? chip.call.tool : undefined;
+
+/**
+ * The savings chip's words. It can't take a price, so it says how to ask: a typed request like the example is read by core's own
+ * patterns (`parseBobAct`, no model) into a few ways to save, which wait for Confirm. A test reads the example.
+ */
+export const BOB_SAVINGS_EXAMPLE = "I want to buy a laptop for $400 by June 30";
+export const BOB_SAVINGS_WORDS = [
+	"Tell me what you want to save for, what it costs and, if you have one, the day you want it by.",
+	`For example: ${BOB_SAVINGS_EXAMPLE}.`,
+	"I'll show a few ways to save for it, worked out from your paychecks and what's already set aside. Nothing is saved until you confirm.",
+	"Add the word private if only you should see the plan.",
+].join("\n");
 
 /** Every chip is for both people today; a chip for a tool that is the admin's alone would say `["admin"]`. */
 const BOTH = ["admin", "member"] as const satisfies readonly BobRole[];
 
 export const BOB_CHIPS: readonly BobChip[] = [
-	{ id: "checking-today", label: "How much is in checking today?", roles: BOTH, call: { tool: "balances" } },
+	{
+		id: "checking-today",
+		label: "How much is in checking today?",
+		also: [
+			"How much is in checking?",
+			"How much is in checking right now?",
+			"How much is in the checking account?",
+			"How much is in the checking account today?",
+			"How much is in our checking account?",
+			"How much money is in checking?",
+			"How much money do we have today?",
+			"How much money do we have right now?",
+			"How much do we have in checking?",
+			"How much do we have in checking today?",
+			"How much is in the bank?",
+			"How much is in the bank today?",
+			"What is in checking?",
+			"What is the checking balance?",
+			"What is my checking balance?",
+			"What is our checking balance?",
+			"What is the checking balance today?",
+			"What is the balance today?",
+			"Checking balance",
+			"Checking balance today",
+		],
+		roles: BOTH,
+		call: { tool: "balances" },
+	},
 	{
 		id: "tightest-day",
 		label: "Why is the tightest day so low?",
+		also: [
+			"Why is the lowest day so low?",
+			"Why is the low point so low?",
+			"Why is the tightest day coming so low?",
+			"Why is our tightest day so low?",
+			"What is the tightest day?",
+			"What is the low point?",
+			"What is the lowest point coming up?",
+			"When is the tightest day?",
+			"When is our tightest day?",
+			"When is the tightest day coming?",
+			"When is the lowest point?",
+			"When is the low point?",
+			"When are we tightest?",
+			"When is money tightest?",
+			"Explain the tightest day",
+			"Explain the low point",
+		],
 		roles: BOTH,
 		call: { tool: "explain_low_point" },
 	},
-	{ id: "next-payday", label: "When is the next payday?", roles: BOTH, call: { tool: "next_payday" } },
-	{ id: "left-this-week", label: "What is left in each envelope?", roles: BOTH, call: { tool: "envelopes" } },
-	{ id: "funds", label: "How are the funds doing?", roles: BOTH, call: { tool: "funds" } },
-	{ id: "bills-coming", label: "What bills are coming up?", roles: BOTH, call: { tool: "upcoming" } },
+	{
+		id: "next-payday",
+		label: "When is the next payday?",
+		also: [
+			"When is payday?",
+			"When is next payday?",
+			"When is the next pay day?",
+			"When is the next paycheck?",
+			"When is my next paycheck?",
+			"When is our next paycheck?",
+			"When does the next paycheck come?",
+			"When does the next paycheck come in?",
+			"When do we get paid?",
+			"When do we get paid next?",
+			"When do we next get paid?",
+			"How long until payday?",
+			"Next payday",
+			"Next paycheck",
+		],
+		roles: BOTH,
+		call: { tool: "next_payday" },
+	},
+	{
+		id: "left-this-week",
+		label: "What is left in each envelope?",
+		also: [
+			"What is left in the envelopes?",
+			"What is left in my envelopes?",
+			"What is left in our envelopes?",
+			"What is left in each envelope this week?",
+			"What is left in the envelopes this week?",
+			"What is left this week?",
+			"How much is left in each envelope?",
+			"How much is left in the envelopes?",
+			"How much is left in my envelopes?",
+			"How much is left in the envelopes this week?",
+			"How much is left this week?",
+			"How much do we have left in each envelope?",
+			"How are the envelopes?",
+			"How are the envelopes doing?",
+			"Envelope balances",
+			"The envelopes",
+		],
+		roles: BOTH,
+		call: { tool: "envelopes" },
+	},
+	{
+		id: "funds",
+		label: "How are the funds doing?",
+		also: [
+			"How are the funds?",
+			"How are my funds?",
+			"How are our funds?",
+			"How are our funds doing?",
+			"How much is in the funds?",
+			"How much is in our funds?",
+			"How much is in each fund?",
+			"What is in the funds?",
+			"What is in each fund?",
+			"What are the funds?",
+			"Fund balances",
+			"The funds",
+		],
+		roles: BOTH,
+		call: { tool: "funds" },
+	},
+	{
+		id: "bills-coming",
+		label: "What bills are coming up?",
+		also: [
+			"What bills are coming?",
+			"What bills are due?",
+			"What bills are due soon?",
+			"What bills are next?",
+			"What bills do we have coming up?",
+			"What bills do we have coming?",
+			"Which bills are coming up?",
+			"Which bills are due?",
+			"Any bills coming up?",
+			"Any bills due?",
+			"What is due soon?",
+			"What is due next?",
+			"What are the upcoming bills?",
+			"Upcoming bills",
+		],
+		roles: BOTH,
+		call: { tool: "upcoming" },
+	},
+	{
+		id: "plan-savings",
+		label: "Can you plan savings for something?",
+		also: [
+			"Plan savings for something",
+			"Help me plan savings",
+			"Help me plan my savings",
+			"Help me plan a purchase",
+			"Help me save for something",
+			"Help me make a savings plan",
+			"Make a savings plan",
+			"Start a savings plan",
+			"I want to save for something",
+			"I want to save up for something",
+			"I want to buy something",
+			"I want to start saving",
+			"I want to start a savings plan",
+			"How do I save for something?",
+			"How can I save for something?",
+			"Can I save for something?",
+			"Can we save for something?",
+			"Savings planner",
+		],
+		roles: BOTH,
+		say: BOB_SAVINGS_WORDS,
+	},
 ];
 
 /** The chips a role is offered, in order (`chips` is only for tests that make a chip the admin's alone). */
 export const bobChipsFor = (role: BobRole, chips: readonly BobChip[] = BOB_CHIPS): readonly BobChip[] =>
 	chips.filter((chip) => chip.roles.includes(role));
+
+/** Politeness and address a question may start with, and what it may end with: neither changes what is asked. */
+const CHIP_LEAD =
+	/^(?:(?:hey|hi|hello|ok|okay|so|bob|budget bob|please|pls|quick question|can you|could you|would you|will you|tell me|show me|i want to know|i would like to know|i need to know|do you know)\b\s*)+/;
+const CHIP_TAIL = /(?:\s+(?:please|pls|thanks|thank you|for me))+$/;
+
+/**
+ * A question as a chip reads it: case, marks, spacing, a leading "hey Bob, can you tell me" and a trailing "please" don't count,
+ * and "what's" is "what is". The same cleaning is applied to a chip's own words, so each wording matches itself.
+ */
+export function bobChipKey(text: string): string {
+	const plain = text
+		.toLowerCase()
+		.replace(/[\u2018\u2019]/g, "'")
+		.replace(/\b(what|how|when|where|who|that)'?s\b/g, "$1 is")
+		.replace(/[^a-z0-9 ]+/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+	return plain.replace(CHIP_LEAD, "").replace(CHIP_TAIL, "").trim();
+}
+
+/**
+ * The chip a typed question is, by its label or one of its other wordings (never a guess: the whole question has to be one of
+ * them), among those the role is offered. A question that is empty after cleaning is no chip.
+ */
+export function bobChipFor(
+	question: string,
+	role: BobRole,
+	chips: readonly BobChip[] = BOB_CHIPS,
+): BobChip | undefined {
+	const key = bobChipKey(question);
+	if (key === "") return undefined;
+	return bobChipsFor(role, chips).find(
+		(chip) => bobChipKey(chip.label) === key || chip.also.some((other) => bobChipKey(other) === key),
+	);
+}
 
 export const BOB_NO_SUCH_CHIP = "I don't know that suggestion. Pick one from the list.";
 export const BOB_CHIP_NOT_FOR_YOU = "That suggestion isn't available to you.";
@@ -56,6 +269,7 @@ export function answerChip(
 	if (!chip.roles.includes(asker.role)) {
 		return { kind: "refused", text: BOB_CHIP_NOT_FOR_YOU };
 	}
+	if ("say" in chip) return { kind: "answer", text: chip.say };
 	const result = runBobTool(chip.call, snapshots, now, asker);
 	return result.ok ? factsAnswer(result.facts) : { kind: "unavailable", text: BOB_NO_NUMBERS_WORDS };
 }

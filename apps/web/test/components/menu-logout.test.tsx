@@ -44,70 +44,60 @@ afterEach(() => {
 	navigate("/", { replace: true });
 });
 
-const menuLinks = (root: HTMLElement) =>
-	[...root.querySelectorAll('nav[aria-label="Account menu"] a')].map((a) => ({
-		text: a.textContent,
-		href: a.getAttribute("href"),
-	}));
-/** The avatar button, once the shell has drawn it. */
-const openAvatarMenu = async (root: HTMLElement): Promise<void> => {
-	await expect.poll(() => root.querySelector(".site-account-summary") !== null).toBe(true);
-	const summary = root.querySelector(".site-account-summary");
-	if (!(summary instanceof HTMLElement)) throw new Error("no avatar button");
-	summary.click();
-};
+/** The links of the Account page's own Log out area, once the page has drawn its heading. */
+const logOut = (root: HTMLElement) =>
+	root.querySelector<HTMLAnchorElement>('.acct a[href="/example/log-out"]');
 
-test("the real app's avatar menu ends with Log out, a plain link to the address the session carries", async () => {
+test("the real app's Account page ends with Log out, a plain link to the address the session carries, and the sidebar has none", async () => {
 	control.signOutUrl = "/example/log-out";
 	const root = mount(<App />);
-	await openAvatarMenu(root);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Your account" })).toBeVisible();
+	await expect.poll(() => logOut(root) !== null).toBe(true);
 	expect(root.querySelector(".site-header")?.textContent).not.toContain("Signed in as");
-	await expect.poll(() => menuLinks(root).at(-1)).toEqual({ text: "Log out", href: "/example/log-out" });
-	// A member: Account and Log out (Settings is the admin's). The page menu holds none of them.
-	expect(menuLinks(root).map((l) => l.text)).toEqual(["Account", "Report a problem", "Log out"]);
+	// A real link that leaves the app, the last link of the page.
+	const links = [...root.querySelectorAll(".acct a")];
+	expect(links.at(-1)).toBe(logOut(root));
+	expect(logOut(root)?.textContent).toBe("Log out");
+	// The sidebar holds the six pages and the foot's Account link: no Log out anywhere in it, and no Account menu.
+	expect(root.querySelector(".site-sidebar")?.textContent).not.toContain("Log out");
+	expect(root.querySelector('nav[aria-label="Account menu"]')).toBeNull();
 	const pageMenu = [...root.querySelectorAll('nav[aria-label="Switch page"] a')].map((a) => a.textContent);
 	expect(pageMenu).toEqual([
-		"Dashboard",
 		"Can I spend this?",
+		"Dashboard",
 		"The Lynx Ledger",
 		"Envelopes",
 		"Savings plans",
 		"Ask Bob",
 	]);
-	// The Account page, where the Account entry points, is marked as the current page.
-	expect(root.querySelector('nav a[aria-current="page"]')?.textContent).toBe("Account");
+	// A member: no Manage list. The foot's link to this page is the current page.
+	expect(root.querySelector(".acct-links h2")?.textContent).toBe("Settings and help");
+	expect(root.querySelector(".sidebar-foot-link")?.getAttribute("aria-current")).toBe("page");
 });
 
-test("no sign-out address (a local setup): no Log out in the avatar menu, and the page says it isn't available", async () => {
+test("no sign-out address (a local setup): no Log out on the Account page, and the page says it isn't available", async () => {
 	control.signOutUrl = undefined;
 	const root = mount(<App />);
-	await openAvatarMenu(root);
-	expect(root.querySelector(".site-header")?.textContent).not.toContain("Signed in as");
-	await expect.poll(() => menuLinks(root).length).toBe(2);
-	expect(menuLinks(root).map((l) => l.text)).not.toContain("Log out");
 	await expect.element(page.getByText("Logging out isn't available in this setup.")).toBeVisible();
+	expect(root.textContent).not.toContain("Log out");
 });
 
-test("the session can't be read (a login with no person here): the avatar menu still has Log out, from the fallback address", async () => {
+test("the session can't be read (a login with no person here): the Account page still offers Log out, from the fallback address", async () => {
 	control.failing = true;
 	control.fallback = "/example/fallback-log-out";
-	history.replaceState(null, "", "/spend");
-	navigate("/spend", { replace: true });
 	const root = mount(<App />);
-	await expect.element(page.getByText("Couldn't load your name. Some links may be missing.")).toBeVisible();
-	await expect.poll(() => root.querySelector(".site-account-summary")?.textContent).toBe("Account");
-	await page.getByText("Account", { exact: true }).first().click();
+	await expect.element(page.getByText("Couldn't load your account")).toBeVisible();
 	await expect
-		.poll(() => menuLinks(root).at(-1))
-		.toEqual({ text: "Log out", href: "/example/fallback-log-out" });
+		.poll(() => root.querySelector('.route-note a[href="/example/fallback-log-out"]')?.textContent)
+		.toBe("Log out");
+	// The foot is a plain Account link meanwhile.
+	await expect.poll(() => root.querySelector(".sidebar-foot-link")?.textContent).toBe("Account");
 });
 
 test("the session can't be read and there is no fallback (the demo, a local setup): no Log out", async () => {
 	control.failing = true;
-	history.replaceState(null, "", "/spend");
-	navigate("/spend", { replace: true });
 	const root = mount(<App />);
-	await expect.element(page.getByText("Couldn't load your name. Some links may be missing.")).toBeVisible();
-	await expect.poll(() => root.querySelector(".site-account-summary") !== null).toBe(true);
-	expect(menuLinks(root).map((l) => l.text)).not.toContain("Log out");
+	await expect.element(page.getByText("Couldn't load your account")).toBeVisible();
+	await expect.poll(() => root.querySelector(".sidebar-foot-link") !== null).toBe(true);
+	expect(root.textContent).not.toContain("Log out");
 });

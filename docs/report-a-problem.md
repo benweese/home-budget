@@ -1,6 +1,6 @@
 # Report a problem
 
-Anyone signed in (both roles) can report a problem from **Report a problem** in the avatar menu, and anyone in the Discord server can
+Anyone signed in (both roles) can report a problem from **Report a problem** on the Account page (the sidebar foot's link, then the row under "Settings and help"), and anyone in the Discord server can
 type `/bug`. A report becomes one issue in a private GitHub repository, with the words cleaned first. Nobody is notified straight
 away: the channel gets one line ("Problem report #12 logged (from the app).") and the issue waits to be read.
 
@@ -9,7 +9,7 @@ yet", has no form, and `/bug` says the same.
 
 ## What a person sees
 
-- **The page** (`/report`, in the avatar menu under Account): a heading, one sentence on what it is for, the note **"Don't type
+- **The page** (`/report`, a row on the Account page under "Settings and help", on a phone and a desktop alike): a heading, one sentence on what it is for, the note **"Don't type
   account numbers or amounts."**, a labelled box "What went wrong?" (it says how many characters are left, at most 1,000, and a screen reader is told
   again only at 100 and 20 left and at the limit), an optional "What page were you on?" filled in from the page you came from (only a
   page of the app is kept: anything else becomes `unknown`), and a **Send report** button.
@@ -105,7 +105,7 @@ if they aren't there), and the Worker already deployed. All of this is done once
 
    ✅ It prints "Registered 7 commands on the server: /bob, /balance, /spend, /envelopes, /funds, /bug, /help." (The deploy workflow does this on every deploy too.)
 
-5. **Try it.** Open the app, avatar menu, **Report a problem**, type "Testing the reporter" and press **Send report**.
+5. **Try it.** Open the app, the **Account** link at the foot of the sidebar (on a phone, Menu first), then **Report a problem**, type "Testing the reporter" and press **Send report**.
    ✅ It says "Thanks. It is logged as #1." (or the next number), the issue is in the repository with the labels `bug` and
    `from-app`, and the Discord channel (if the alerts webhook is set) gets "Problem report #1 logged (from the app)."
    Then try `/bug text: Testing the reporter` in Discord.

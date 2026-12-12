@@ -961,7 +961,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				switch (failure.code) {
 					case "not_set_up":
 						return { kind: "off" as const };
-					case "rate_limited":
+					case "report_limit":
 						return { kind: "limit" as const };
 					case "upstream_failed":
 						return { kind: "failed" as const };

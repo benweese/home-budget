@@ -158,8 +158,17 @@ second thing to look up, "how much can I spend"). Anything else, such as "can I 
 ## Chips
 
 `BOB_CHIPS` is a fixed list. `bobChipsFor(role)` is what a role is offered, and `answerChip(chipId, snapshots, now, asker)`
-answers one in `factsAnswer`'s words. Both roles are offered all six: checking today, why the tightest day is low, the next payday,
-what is left in each envelope, the funds and the coming bills.
+answers one in `factsAnswer`'s words. Both roles are offered all seven: checking today, why the tightest day is low, the next payday,
+what is left in each envelope, the funds, the coming bills and **"Can you plan savings for something?"**.
+
+- **Other wordings.** Each chip has `also`: other ways to ask it ("when do we get paid?", "what's in checking?", "any bills due?"). A typed
+  question that is one of them is answered as the chip, with no model, no cap use and no row (`bobChipFor`, used by the Worker and the demo).
+  `bobChipKey` ignores case, marks, spacing, "hey Bob, can you tell me" and a trailing "please"; the WHOLE question must be one wording, so
+  "how much is in savings" or "when is payday and what is in checking" is no chip (it goes on to the model). A wording has no digits, belongs to
+  one chip, and is never read as a spend check or a request to write (a test checks all three). To widen a chip, add a wording and a test.
+- **The savings chip** reads no tool: it says fixed words (`BOB_SAVINGS_WORDS`): what to say (what, the cost, an optional day) with an example,
+  that Bob then shows a few ways to save and nothing is saved until Confirm, and that the word "private" keeps the plan to the person. The
+  example is read by the request patterns (a test). A chip is `{ call }` or `{ say }` (`BobChip`, `bobChipTool`).
 
 ## The page
 
@@ -197,10 +206,18 @@ money aside for one. **He only proposes; the app writes.**
 | "I put $50 toward the greenhouse" (optionally "on Dec 2")                                                      | a set-aside for it                                                    |
 
 - **How a request is read.** `parseBobAct` (core, no model) reads the words by fixed patterns: one dollar figure, an optional day, a
-  name. A question that merely mentions these words ("can I put $50 toward…?") is a question, not a request. The plan or envelope is found by name
+  name. A question that merely mentions these words ("can I put $50 toward…?") is a question, not a request, except a question about saving for
+  something with a cost, which is the same request ("can I save for a laptop, $400?", "how long to save $400 for a laptop?", "how much should I
+  save each paycheck for a laptop, $400?"; "put away" is kept to statements, because "can I put…" is a spend question). Also read: "I want to put
+  away / set aside / save up $400 for…", "I'm trying to…", "we're hoping to…" (contractions are expanded first). **Amounts and days in words** are read by core
+  itself (`act-spoken.ts`): "four hundred dollars", "twelve hundred", "a grand", "twenty bucks" (a number word needs a scale word or "dollars"/"bucks" after it;
+  "two laptops" and "Five Guys" are left alone) and "end of June", "the end of the month", "end of next month", "end of the year" (a month's last day). An
+  amount in words beside another amount is two amounts and is refused. The plan or envelope is found by name
   among the ones that person may see; a vague name asks "Which plan?". An amount that isn't whole cents, is zero, negative or more than $1,000,000
   is refused in words. A request the patterns can't read may go to the model, which can only **pick** one of five tools (a charge, plan options,
-  an edit, a close, a deposit) with arguments that must appear in the question; it never words a card (`parseActPick`).
+  an edit, a close, a deposit); it never words a card (`parseActPick`). Every amount and day it names must be one core reads out of the question
+  itself (digits, number words, "end of June"), every name must be the question's own words (a plan's item may be a shorter name made only of words
+  the question holds), and a pick the question doesn't support is dropped whole, never repaired. What was read is shown back and waits for Confirm.
 - **What is shown.** "Bob suggests", then the exact words of what would be saved (`describeProposal` for a plan, the charge's own summary),
   then **Confirm** and **Cancel**. With several plan options you pick one first (Confirm says why it waits). Nothing is saved before Confirm,
   and a suggestion lasts 15 minutes.
