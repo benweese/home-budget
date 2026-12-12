@@ -60,6 +60,11 @@ const facts: z.ZodType<FlagFacts> = z.union([
 		elapsedDays: days,
 		totalDays: days,
 	}),
+	z.strictObject({
+		rule: z.literal("canary-hit"),
+		count: days,
+		prefixes: z.array(z.string().min(1).max(3)).max(100),
+	}),
 ]);
 
 const id64 = z.string().min(1).max(64);

@@ -34,6 +34,7 @@ these pages record the rules and why the app is built the way it is.
 - [Deploying](./deploy): the commands that put the demo on Cloudflare, and the generated config they use.
 - [Operations runbook](./ops-runbook): the nightly encrypted backup, the restore drill, key custody, the monthly off-site copy and the alerts.
 - [The Discord bot](./discord-bot): the `/bob` and `/help` slash commands in your private server, how to set the bot up click by click, and why its one address is public.
+- Developer notes, moved out of the folders' `CLAUDE.md` files: the Worker ([config and database](./dev/worker-setup), [the API](./dev/worker-api), [page by page](./dev/worker-pages), [bank, jobs and backup](./dev/worker-jobs), [Discord and Bob](./dev/worker-bots)), the web app ([shell and data source](./dev/web-shell), [page by page](./dev/web-pages)) and [core, module by module](./dev/core-modules).
 - [Threat model](./security/threat-model): the risks, what controls them today and what's still missing.
 - [Decisions](./adr/): architecture decision records (ADRs), one per decision, with the reasons.
 

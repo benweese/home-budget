@@ -1,5 +1,5 @@
 /**
- * Warning flags, put together: `computeFlags` runs the five rules over one input and sorts what they raise; `flagsFor` turns that
+ * Warning flags, put together: `computeFlags` runs the six rules over one input and sorts what they raise; `flagsFor` turns that
  * into what one person is sent (the dismissed ones taken out, the names of what is private to someone else withheld, the
  * highest ones kept). The Worker and the demo both call these two and nothing else: there is no flag logic outside this folder.
  */
@@ -8,6 +8,7 @@ import { dateInZone, type IsoDate } from "../dates.ts";
 import { formatMoment } from "../format.ts";
 import { updatedAtOf } from "../freshness.ts";
 import { bigChargeFlags } from "./big-charge.ts";
+import { canaryHitFlags } from "./canary-hit.ts";
 import { doubleChargeFlags } from "./double-charge.ts";
 import { envelopePaceFlags } from "./envelope-pace.ts";
 import { missingBillFlags } from "./missing-bill.ts";
@@ -16,7 +17,7 @@ import { compareFlags } from "./shared.ts";
 import { FLAG_LIMITS, type Flag, type FlagOptions, type FlagsInput, type RawFlag } from "./types.ts";
 
 /**
- * Every flag the five rules raise for this input, highest severity first, then newest day, then id. Not capped and not
+ * Every flag the six rules raise for this input, highest severity first, then newest day, then id. Not capped and not
  * filtered: a dismissal is the caller's (the Worker keeps them), and `flagsFor` caps what is shown. Pure: the same input gives the
  * same flags with the same ids, in the same order.
  */
@@ -28,6 +29,7 @@ export function computeFlags(input: FlagsInput, options: FlagOptions = {}): RawF
 		...newSubscriptionFlags(input, limits),
 		...missingBillFlags(input, limits),
 		...envelopePaceFlags(input, limits),
+		...canaryHitFlags(input),
 	].sort(compareFlags);
 }
 

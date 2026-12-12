@@ -56,6 +56,7 @@ import * as t from "../db/schema.ts";
 import { SETTING_KEYS } from "../db/settings.ts";
 import { actContext, pickAct, proposeFromPatterns, worthPicking, type ActContext } from "./act.ts";
 import { modelFrom } from "./ai.ts";
+import { canaryGuardFor } from "./canary.ts";
 import {
 	askerLimitReached,
 	capReached,
@@ -356,8 +357,11 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 	const proposed = await proposeFromPatterns(acting, question, now);
 	if (proposed !== undefined) return proposed;
 
-	const model = deps.model ?? modelFrom(env, deps.timeoutMs);
-	if (model === undefined) return { kind: "unavailable", text: BOB_NO_MODEL_WORDS };
+	const bound = deps.model ?? modelFrom(env, deps.timeoutMs);
+	if (bound === undefined) return { kind: "unavailable", text: BOB_NO_MODEL_WORDS };
+	// Every use of the model goes through the canary guard: a token in what would be sent stops the call (`canary.ts`).
+	const guard = canaryGuardFor(env, db, bound, now, input.channel);
+	const model = guard.model;
 
 	// A place: the day's neurons are under the cap and this asker is under their limit, or Bob is resting. The check and the
 	// booking of the question's worst case are one statement, so questions at the same moment can't all pass one check.
@@ -381,17 +385,26 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 	let pick: Awaited<ReturnType<typeof pickAct>> | undefined;
 	if (worthPicking(acting, question)) {
 		pick = await pickAct(acting, model, question, now);
+		// A canary token stopped the call: nothing reached the model, so nothing was spent. Give the place back.
+		if (guard.tripped()) {
+			await settle(0, 0);
+			return unavailable();
+		}
 		if (pick.answer !== undefined) {
 			await settle(neuronsOfPick(pick), pick.calls);
 			return pick.answer;
 		}
 	}
 	const run = await answerQuestion({ question, asker, snapshotFor: loader, now, model });
+	// A token can also turn up in what the model is asked last (the facts, which hold names from the household). The call it stopped
+	// was never made; the ones before it were, and are booked as usual. If the very first call was stopped, only the pick costs.
+	const stopped = guard.tripped();
+	const neverReached = stopped && run.modelCalls <= 1;
 	await settle(
-		neuronsOfRun(run) + (pick === undefined ? 0 : neuronsOfPick(pick)),
-		run.modelCalls + (pick?.calls ?? 0),
+		(neverReached ? 0 : neuronsOfRun(run)) + (pick === undefined ? 0 : neuronsOfPick(pick)),
+		(neverReached ? 0 : run.modelCalls) + (pick?.calls ?? 0),
 	);
-	return run.answer;
+	return stopped ? unavailable() : run.answer;
 }
 
 /**

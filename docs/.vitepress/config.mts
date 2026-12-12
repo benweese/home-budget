@@ -67,6 +67,19 @@ export default defineConfig({
 				],
 			},
 			{
+				text: "For developers",
+				items: [
+					{ text: "Worker: config and database", link: "/dev/worker-setup" },
+					{ text: "Worker: the API", link: "/dev/worker-api" },
+					{ text: "Worker: page by page", link: "/dev/worker-pages" },
+					{ text: "Worker: bank, jobs and backup", link: "/dev/worker-jobs" },
+					{ text: "Worker: Discord and Bob", link: "/dev/worker-bots" },
+					{ text: "Web: shell and data source", link: "/dev/web-shell" },
+					{ text: "Web: page by page", link: "/dev/web-pages" },
+					{ text: "Core: module by module", link: "/dev/core-modules" },
+				],
+			},
+			{
 				text: "Security",
 				items: [{ text: "Threat model", link: "/security/threat-model" }],
 			},

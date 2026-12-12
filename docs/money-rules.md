@@ -402,7 +402,7 @@ In `packages/core`: `defined-tags.ts` (`resolveNoteTags`, `unlistedNoteTags`, `t
 ## Warning flags
 
 In `packages/core/src/flags/`: one pure function per rule (`bigChargeFlags`, `doubleChargeFlags`, `newSubscriptionFlags`,
-`missingBillFlags`, `envelopePaceFlags`), `computeFlags` (all five, sorted) and `flagsFor` (what one person is sent). No AI and no
+`missingBillFlags`, `envelopePaceFlags`, `canaryHitFlags`), `computeFlags` (all six, sorted) and `flagsFor` (what one person is sent). No AI and no
 guessing: each flag is a plain comparison against the household's own history, and says why in one sentence. The limits are
 constants (`FLAG_LIMITS`, listed in [Warning flags](./flags)), not Settings. A line is read for its store the way reconcile names it
 (the canonical merchant, else the first words of the note without #tags and numbers); a transfer, a savings or trust move, a
@@ -425,6 +425,17 @@ payment app's own word ("Venmo", "Zelle") and a plan are never read as spending.
   - Example: Eating out, $75.00 for the week, with $46.00 spent on the third day, ends near $107.33: 43% over, high. At $35.00 spent it would end near $81.67, 9% over: not flagged.
 - **MR-245: Dismiss, Undo and who sees a name.** **A dismissal is the household's:** either person hides a flag for both, and it is written once as an appended row (nothing is updated or deleted); **Undo** is a new row that shows it again, and the newest row for a flag says which. The app dismisses for good; the route also takes a last day (after today, within a year) for a snooze. A flag is named by a **stable id** (the rule plus what it is about, such as the two entries of a double charge or an envelope and its week), so the same flag keeps its dismissal and a changed one (a different charge) is a new flag. The Worker checks a dismiss or undo id against the flags raised **right now**: an id nothing raises, or a made-up one, answers "That flag isn't raised any more" and writes nothing. Every write also leaves one audit line saying who and when, never what the flag was. **Private:** when any charge or the envelope a flag is about is private to someone else, that person gets its **amount and its words with no name** ("This charge is bigger than usual…"), never the store, the envelope or its id. The flags shown are the highest first, at most **25** (the rest are counted: "And 4 more."), and dismissed ones don't use a place. The pure functions are `computeFlags`, `flagForViewer` and `flagsFor`.
   - Example: Morticia's private $210.00 charge at Hemlock & Co. is a high flag. Gomez sees it with "$210.00" and no store; Morticia sees the store. Either dismisses it and it is gone for both until someone presses Undo.
+
+- **MR-246: A canary token was caught.** A sixth flag, and the only one that is not about money. The Worker holds a secret list of made-up
+  tripwire strings (`CANARY_TOKENS`, comma-separated, **8 characters or more** each; shorter ones are ignored). If any of them is in the
+  messages Bob is about to send to the model (case ignored), the model is **not called**, the question is answered "unavailable", no neurons
+  are spent, and one audit line is written with the time, the channel and **the token's first 3 characters** (never the token). Missing or
+  empty secret: nothing happens. The flag is **always high** ("Check soon"), has **no amount**, and there is **one per household day**
+  however many calls were stopped that day (it says how many and each different start); a Dismiss hides what was caught so far, and another catch that day is a new flag. It stays raised for **30 days** unless dismissed
+  (MR-245 applies). Both people see it, and it holds nothing private. The pure parts are `parseCanaries`, `findCanary`, `canaryPrefix`
+  and `canaryHitFlags`; the Worker's are in `apps/worker/src/bob/canary.ts` ([Bob](./bob#the-canary-guard)).
+  - Example: two calls stopped on Thu, Dec 3, both tokens starting "fak": "Bob stopped 2 model calls because they held a canary token
+    (they start "fak") on Thu, Dec 3. Nothing was sent to the model."
 
 ## Savings plans
 
