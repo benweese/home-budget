@@ -18,7 +18,7 @@ import {
 // Bob, the Discord bot, a cron tick) only proposes. This test fails when code outside `src/api/`
 //   (a) writes `aliases`, `recurring`, `cards` or `tags` (a Drizzle write, SQL text, a helper called with the table's
 //       name, or an import of an API module that does the writing), or
-//   (b) writes an `audit_log` row with actor_kind "system" for one of them.
+//   (b) writes an `audit_log` row with actor_kind "system" or "reconcile" for one of them.
 // The scanner is `rule-table-scan.ts`; its own cases are the first block below, on made-up files.
 
 // What the scan reads: the Worker's source, the Worker's own scripts and the repo's scripts (the history import). Tests
@@ -66,7 +66,7 @@ const ALLOWED: readonly Allowed[] = [
 		path: "apps/worker/src/jobs/mortgage-changeover.ts",
 		table: "recurring",
 		reason:
-			"The hourly tick ends the old mortgage set-aside items by calling persistAutoEnd, which writes one system audit line (auto: true). Not a proposal: an open question for the owner.",
+			"The hourly tick ends the old mortgage set-aside items by calling persistAutoEnd, which writes one system audit line (auto: true). Allowed on purpose (the owner's decision): ending a set-aside is not a new rule, so this stays automatic.",
 	},
 	...(["aliases", "recurring", "cards", "tags"] as const).map((table): Allowed => ({
 		path: "apps/worker/src/index.ts",
@@ -79,7 +79,7 @@ const ALLOWED: readonly Allowed[] = [
 		path: "scripts/import/src/db.ts",
 		table,
 		reason:
-			"The one-time history import (docs/import.md): a person runs it by hand on their own computer against a local database; it writes the rows the import makes, with system audit lines. Never part of the Worker.",
+			"The one-time history import (docs/import.md): a person runs it by hand on their own computer against a local database; it writes the rows the import makes, with system audit lines. Allowed on purpose (the owner's decision); never part of the Worker.",
 	})),
 ];
 
@@ -220,12 +220,36 @@ describe("the rule-table scanner", () => {
 		expect(tablesOf([job("p", person)])).toEqual([]);
 	});
 
+	test("sees an audit_log row with actor_kind reconcile that names a rule table: a literal, a const and SQL VALUES", () => {
+		for (const table of RULE_TABLES) {
+			const literal = `db.insert(t.auditLog).values({ actorKind: "reconcile", tableName: "${table}", recordId: "x" });`;
+			expect(tablesOf([job("l", literal)]), literal).toEqual([table]);
+			const viaConst = `const who = 'reconcile';\ndb.insert(t.auditLog).values({ actorKind: who, tableName: "${table}" });`;
+			expect(tablesOf([job("c", viaConst)]), viaConst).toEqual([table]);
+			const values = `sql\`INSERT INTO audit_log (actor_kind, table_name) VALUES ('reconcile', '${table}')\``;
+			expect(tablesOf([job("v", values)]), values).toEqual([table]);
+			const select = `sql\`INSERT INTO audit_log SELECT NULL, \${at}, 'reconcile', NULL, 'update', '${table}', \${id}\``;
+			expect(tablesOf([job("s", select)]), select).toEqual([table]);
+		}
+	});
+
+	test("the message names which automatic actor wrote the audit row", () => {
+		const text = (actor: string): string =>
+			`db.insert(t.auditLog).values({ actorKind: "${actor}", tableName: "tags", recordId: "x" });`;
+		const how = (actor: string): string => findRuleTableWrites([job("m", text(actor))]).at(0)?.how ?? "";
+		expect(how("system")).toContain('actor_kind "system"');
+		expect(how("reconcile")).toContain('actor_kind "reconcile"');
+	});
+
 	test("an audit row from a person, or one for another table, is fine", () => {
 		expect(
 			tablesOf([job("a", `db.insert(t.auditLog).values({ actorKind: "person", tableName: "aliases" });`)]),
 		).toEqual([]);
 		expect(
 			tablesOf([job("b", `db.insert(t.auditLog).values({ actorKind: "system", tableName: "entries" });`)]),
+		).toEqual([]);
+		expect(
+			tablesOf([job("d", `db.insert(t.auditLog).values({ actorKind: "reconcile", tableName: "entries" });`)]),
 		).toEqual([]);
 		// Naming a rule table with a system actor but writing no audit_log row is not a write.
 		expect(tablesOf([job("c", `const who = { actorKind: "system", table: "tags" };`)])).toEqual([]);
@@ -412,7 +436,7 @@ describe("the Worker's source", () => {
 		expect(paths.some((p) => p.endsWith(".test.ts"))).toBe(false);
 	});
 
-	test("only people, through the API, write aliases, recurring, cards or tags (nothing automatic writes them, nothing writes them as 'system')", () => {
+	test("only people, through the API, write aliases, recurring, cards or tags (nothing automatic writes them, nothing writes them as 'system' or 'reconcile')", () => {
 		const { violations } = judge(findRuleTableWrites(realSources), ALLOWED);
 		expect(
 			violations.map(describeFinding),

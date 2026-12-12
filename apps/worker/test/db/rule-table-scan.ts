@@ -18,8 +18,8 @@
 export const RULE_TABLES = ["aliases", "recurring", "cards", "tags"] as const;
 export type RuleTable = (typeof RULE_TABLES)[number];
 
-/** The `audit_log.actor_kind` values that mean "no person did this on purpose". `reconcile` is a question for the owner. */
-export const AUTOMATIC_ACTORS = ["system"] as const;
+/** The `audit_log.actor_kind` values that mean "no person did this on purpose": the schema's other value is `person`. */
+export const AUTOMATIC_ACTORS = ["system", "reconcile"] as const;
 
 /** Repo-relative folder of the one place allowed to write a rule table. */
 export const API_DIR = "apps/worker/src/api/";
@@ -305,13 +305,13 @@ function automaticAuditActor(clean: string): { index: number; actor: string } | 
 	if (!/\bauditLog\b|\baudit_log\b/.test(clean)) return undefined;
 	for (const actor of AUTOMATIC_ACTORS) {
 		const q = `["'\`]${actor}["'\`]`;
-		// A constant that holds the actor: const who = "system"; … actorKind: who
+		// A constant that holds the actor: const who = "system" or "reconcile"; … actorKind: who
 		const holders = [
 			...clean.matchAll(rx(`\\b(?:const|let|var)\\s+([\\w$]+)\\s*(?::[^=;]+)?=\\s*${q}`, "g")),
 		].map((m) => escapeName(first(m, 1)));
 		const viaVariable =
 			holders.length === 0 ? "" : `|\\bactor_?[kK]ind\\s*:\\s*(?:${holders.join("|")})(?![\\w$])`;
-		// actorKind: "system" · actor_kind: 'system' · SELECT NULL, ${at}, 'system', NULL, … · VALUES ('system', …)
+		// actorKind: "system" · actor_kind: 'system' · SELECT NULL, ${at}, 'system', NULL, … · VALUES ('system', …) (and the same with reconcile)
 		const m = rx(`\\bactor_?[kK]ind\\s*:\\s*${q}|[,(]\\s*'${actor}'\\s*[,)]${viaVariable}`, "").exec(clean);
 		if (m !== null) return { index: m.index, actor };
 	}
