@@ -115,7 +115,7 @@ from 56rem; below that the Menu leaves it out. Everything else in the Decision s
 
 ## Addendum: the menu bar and the avatar menu
 
-Superseded by [ADR 0031](./0031-a-grouped-sidebar-replaces-the-top-menu): the menu bar and hamburger are now a sidebar, the avatar menu sits at its foot.
+Superseded by [ADR 0031](./0031-a-grouped-sidebar-replaces-the-top-menu) and [ADR 0032](./0032-flat-sidebar-and-account-page): the menu bar and hamburger are now a sidebar, and its foot is one link to the Account page (no avatar menu).
 
 Updated: from 56rem the Switch page navigation is a menu bar (the pages side by side, always showing, plain links);
 below 56rem it is the hamburger `<details>` described above. Account, Settings and Log out moved out of the page list
@@ -124,6 +124,8 @@ into an avatar menu at the right edge of the header (a route says so with `accou
 shows nothing until the session is read. The registry is still the one source and the links are still real `<a href>`s.
 
 ## Addendum: the Manage group
+
+Superseded by [ADR 0032](./0032-flat-sidebar-and-account-page): the editors are no longer a sidebar group; they are rows on the Account page (`home: "account"`, `accountSection: "Manage"`).
 
 The page list had grown to ten admin-visible entries, so the admin's editors (Aliases, Cards, Recurring, Money movements)
 are grouped. A route says so with `group: "Manage"` (the group's pages keep their `audience`, so a member is never

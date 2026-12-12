@@ -16,6 +16,7 @@
 import { addDays, compareDates, daysBetween, isIsoDate, type IsoDate } from "../dates.ts";
 import { parseAmountText } from "../format.ts";
 import type { PlanPeriod } from "../plans/types.ts";
+import { bobActEndOfDay, END_OF_PATTERN, withSpokenAmounts } from "./act-spoken.ts";
 
 /** A request to write, read from the words. */
 export type BobAct =
@@ -97,6 +98,7 @@ interface DateMatch {
 	readonly read:
 		| { readonly kind: "word"; readonly word: "today" | "tomorrow" | "yesterday" }
 		| { readonly kind: "iso"; readonly day: string }
+		| { readonly kind: "end"; readonly groups: Readonly<Record<string, string | undefined>> }
 		| {
 				readonly kind: "md";
 				readonly month: number;
@@ -105,6 +107,13 @@ interface DateMatch {
 		  };
 }
 
+/**
+ * A pattern put together from this file's own constant pieces ({@link LEAD}, `MONTH_WORD`). It is the one place a `RegExp` is built
+ * from a string, and the string never holds a word from a question, so there is nothing to inject.
+ */
+// eslint-disable-next-line security/detect-non-literal-regexp -- the pieces are constants in this file, never a question's words.
+const fromParts = (source: string, flags: string): RegExp => new RegExp(source, flags);
+
 // A leading "on", "by", "before", "until", "for", "due" or "dated" goes with the date.
 const LEAD = String.raw`(?:\b(?:on|by|before|until|for|due|dated|the)\s+)?`;
 const DATE_PATTERNS: readonly {
@@ -112,11 +121,11 @@ const DATE_PATTERNS: readonly {
 	readonly to: (m: RegExpExecArray) => DateMatch["read"];
 }[] = [
 	{
-		re: new RegExp(String.raw`${LEAD}(?<![\d-])(\d{4}-\d{2}-\d{2})(?![\d-])`, "gi"),
+		re: fromParts(String.raw`${LEAD}(?<![\d-])(\d{4}-\d{2}-\d{2})(?![\d-])`, "gi"),
 		to: (m) => ({ kind: "iso", day: m[1] ?? "" }),
 	},
 	{
-		re: new RegExp(
+		re: fromParts(
 			String.raw`${LEAD}\b(${MONTH_WORD})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?\b(?!:)`,
 			"gi",
 		),
@@ -128,7 +137,7 @@ const DATE_PATTERNS: readonly {
 		}),
 	},
 	{
-		re: new RegExp(
+		re: fromParts(
 			String.raw`${LEAD}\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(${MONTH_WORD})\b(?:,?\s+(\d{4}))?`,
 			"gi",
 		),
@@ -140,7 +149,7 @@ const DATE_PATTERNS: readonly {
 		}),
 	},
 	{
-		re: new RegExp(String.raw`${LEAD}(?<![\d/$.,])(\d{1,2})/(\d{1,2})(?:/(\d{4}))?(?![\d/])`, "gi"),
+		re: fromParts(String.raw`${LEAD}(?<![\d/$.,])(\d{1,2})/(\d{1,2})(?:/(\d{4}))?(?![\d/])`, "gi"),
 		to: (m) => ({
 			kind: "md",
 			month: Number(m[1]),
@@ -149,7 +158,12 @@ const DATE_PATTERNS: readonly {
 		}),
 	},
 	{
-		re: new RegExp(String.raw`${LEAD}\b(today|tomorrow|yesterday)\b`, "gi"),
+		// "end of June", "by the end of the month": a month's last day.
+		re: fromParts(END_OF_PATTERN.source, "gi"),
+		to: (m) => ({ kind: "end", groups: { ...m.groups } }),
+	},
+	{
+		re: fromParts(String.raw`${LEAD}\b(today|tomorrow|yesterday)\b`, "gi"),
 		to: (m) => {
 			const word = (m[1] ?? "").toLowerCase();
 			return {
@@ -159,6 +173,9 @@ const DATE_PATTERNS: readonly {
 		},
 	},
 ];
+
+/** Amounts said in words read as dollar figures ("four hundred dollars" -> "$400"). */
+export const bobActSpoken = withSpokenAmounts;
 
 function dateMatches(text: string): DateMatch[] {
 	const found: DateMatch[] = [];
@@ -203,6 +220,16 @@ interface DateRead {
 	readonly bad: boolean;
 }
 
+/** The one day a question's own words name, read exactly as a request is (`undefined` for none, or for words that are not one real day). */
+export function bobActDayIn(
+	question: string,
+	today: IsoDate,
+	mode: "future" | "nearest",
+): IsoDate | undefined {
+	const read = readDay(bobActSpoken(question), today, mode);
+	return read.bad ? undefined : read.day;
+}
+
 function readDay(text: string, today: IsoDate, mode: "future" | "nearest"): DateRead {
 	const found = dateMatches(text);
 	const first = found.at(0);
@@ -217,6 +244,8 @@ function readDay(text: string, today: IsoDate, mode: "future" | "nearest"): Date
 		day = addDays(today, read.word === "tomorrow" ? 1 : read.word === "yesterday" ? -1 : 0);
 	} else if (read.kind === "iso") {
 		day = isIsoDate(read.day) ? read.day : undefined;
+	} else if (read.kind === "end") {
+		day = bobActEndOfDay(read.groups, today);
 	} else {
 		day = resolveMonthDay(read.month, read.day, read.year, today, mode);
 	}
@@ -231,6 +260,7 @@ function readDay(text: string, today: IsoDate, mode: "future" | "nearest"): Date
  * Not part of a longer word or number. Groups: 1 a minus before, 2 the dollar sign, 3 a minus after it, 4 the digits.
  */
 const AMOUNT =
+	// eslint-disable-next-line security/detect-unsafe-regex -- many quantifiers and optional groups, no (a+)+ loop; questions are 500 characters at most and timed worst-case in bob-act-redos.test.ts.
 	/(?<![\p{L}\p{N}_.,$])(minus\s+|[-−]\s?)?(\$)?\s?([-−]\s?)?(\d[\d,]*(?:\.\d+)?)(?![\p{L}\p{N}_%]|[.,]\d)/giu;
 
 /** The text without the characters in `chars` (or any white space, with `space`) at its end: one pass, no backtracking. */
@@ -305,8 +335,9 @@ export const BOB_ACT_MAX_CENTS = 100_000_000;
  * that are not thousands): then nothing in the question can be taken as an amount, by a model or anyone else.
  */
 export function bobActFigures(question: string, today: IsoDate): readonly number[] | undefined {
-	const day = readDay(question, today, "nearest");
-	const text = day.bad ? question : day.rest;
+	const spoken = bobActSpoken(question);
+	const day = readDay(spoken, today, "nearest");
+	const text = day.bad ? spoken : day.rest;
 	const all = [...text.matchAll(AMOUNT)];
 	const signed = all.filter((m) => m[2] !== undefined);
 	const found: number[] = [];
@@ -343,13 +374,22 @@ const planWords = (raw: string): string =>
 // ---------------------------------------------------------------------------------------------------------------
 // The phrases
 
+/* eslint-disable security/detect-unsafe-regex -- many quantifiers and optional groups, no (a+)+ loop; questions are 500 characters at most and timed worst-case in bob-act-redos.test.ts. */
 const PREFIX =
 	/^(?:(?:hey\s+)?bob[,:]?\s+)?(?:(?:please|pls)[,]?\s+)?(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?)?/i;
 
+/** "I'm" and "we'd like" are read as "I am" and "we would like", so each phrase below is written once. */
+const withoutContractions = (text: string): string =>
+	text
+		.replace(/[\u2018\u2019]/g, "'")
+		.replace(/\b(i|we)'m\b/gi, "$1 am")
+		.replace(/\b(i|we)'re\b/gi, "$1 are")
+		.replace(/\b(i|we)'d\b/gi, "$1 would");
+
 /** The question without its politeness, its trailing punctuation and its extra spaces. */
 function cleaned(question: string): string {
-	const plain = question.replace(/\s+/g, " ").trim().replace(PREFIX, "");
-	return withoutClosingWord(trimEndChars(plain, ".!?", true));
+	const plain = withoutContractions(question.replace(/\s+/g, " ").trim()).replace(PREFIX, "");
+	return bobActSpoken(withoutClosingWord(trimEndChars(plain, ".!?", true)));
 }
 
 const NOT_A_REQUEST =
@@ -360,12 +400,37 @@ const PAYCHECK = /\b(?:each|every|per|a)\s+(?:paycheck|payday|pay\s?check)\b/i;
 
 const CHARGE =
 	/^(?:add|log|record|enter|put|make)\s+(?:in\s+)?(?:a|an|the)?\s*(?:new\s+)?(?:charge|purchase|expense|transaction|spend)\b(?<rest>.*)$/i;
-const BUY =
-	/^(?:i|we)(?:\s+(?:really|just))?\s+(?:want|need|would\s+like|wanna|plan|am\s+planning|are\s+planning|am\s+looking|are\s+looking)(?:\s+to)?\s+(?:buy|get|purchase|save\s+(?:up\s+)?for)\s+(?<rest>.+)$/i;
+/** How a person says they want something: "I want to", "we need to", "I would like to", "I am trying to", "we are hoping to". */
+const WISH = String.raw`(?:i|we)(?:\s+(?:really|just))?\s+(?:want|need|would\s+like|would\s+love|wanna|plan|hope|am\s+planning|are\s+planning|am\s+looking|are\s+looking|am\s+trying|are\s+trying|am\s+hoping|are\s+hoping)(?:\s+to)?`;
+const BUY = fromParts(String.raw`^${WISH}\s+(?:buy|get|purchase|save\s+(?:up\s+)?for)\s+(?<rest>.+)$`, "i");
 const SAVE_FOR =
 	/^(?:help\s+me\s+|let'?s\s+|i\s+want\s+to\s+|we\s+want\s+to\s+)?(?:save|saving)(?:\s+up)?\s+for\s+(?<rest>.+)$/i;
 const MAKE_PLAN =
 	/^(?:help\s+me\s+)?(?:make|build|start|create|set\s+up|plan)\s+(?:me\s+|us\s+)?(?:a|an|the)?\s*(?:new\s+)?(?:savings?\s+)?plan\s+(?:for|to\s+(?:buy|get|save\s+for))\s+(?<rest>.+)$/i;
+/**
+ * "I want to put away $400 for a laptop", "help me set aside money for a trip, $900", "we are trying to save $400 for a washer": it
+ * needs the wish (or "help me", "let's") in front, because "set aside $50 for the trip" alone is money going toward a plan.
+ */
+const SAVE_AWAY = fromParts(
+	String.raw`^(?:help\s+me\s+|let's\s+|${WISH}\s+)(?:start\s+|begin\s+)?(?:(?:save|saving)(?:\s+up)?|put\s+(?:away|aside)|set\s+aside|stash|sock\s+away|squirrel\s+away)(?:\s+(?:money|cash))?\s+(?:for\s+)?(?<rest>.+)$`,
+	"i",
+);
+/**
+ * The same asked as a question: "Can I save for a laptop, $400?", "How can we save $900 for a trip by June 30?", "How long to save
+ * $400 for a laptop?", "How much should I save each paycheck for a laptop, $400?". "put away" is left out on purpose (a spend question
+ * opens "can I put ..."). A question with no amount is not a request (it goes on as any other question); the statements above ask for one.
+ */
+const SAVE_QUESTION_VERB = String.raw`(?:(?:start\s+)?(?:save|saving)(?:\s+up)?|set\s+aside)(?:\s+(?:money|cash))?\s+(?:for\s+)?`;
+const SAVE_QUESTIONS: readonly RegExp[] = [
+	fromParts(
+		String.raw`^(?:(?:can|could|should|may|would)\s+(?:i|we)|how\s+(?:can|could|should|would|do)\s+(?:i|we)(?:\s+go\s+about)?|how\s+much\s+(?:should|do|can|would)\s+(?:i|we)(?:\s+(?:need|have)\s+to)?)\s+${SAVE_QUESTION_VERB}(?<rest>.+)$`,
+		"i",
+	),
+	fromParts(
+		String.raw`^how\s+(?:long|soon|many\s+(?:paychecks|paydays|weeks|months))\s+(?:(?:would|will|does|should|might)\s+it\s+take(?:\s+(?:me|us))?\s+)?to\s+${SAVE_QUESTION_VERB}(?<rest>.+)$`,
+		"i",
+	),
+];
 const CLOSE = /^(?:pause|close|stop|end|cancel|archive)\s+(?<rest>.+)$/i;
 const DEPOSIT =
 	/^(?:i|we)?\s*(?:just\s+)?(?:put|moved|move|set\s+aside|saved|added|add|transferred|sent|deposited|set)\s+(?<rest>.+?)\s+(?:toward|towards|to|into|for|on)\s+(?<plan>.+)$/i;
@@ -379,6 +444,8 @@ const NO_DATE =
 	/^(?:take|remove|clear|drop)\s+(?:off\s+)?the\s+(?:date|deadline)\s+(?:from|of|on|for)\s+(?<plan>.+)$/i;
 const SET_AMOUNT =
 	/^(?:change|set|update|make|raise|lower|increase|decrease|reduce)\s+(?<plan>.+?)\s+(?:plan\s+)?(?:amount\s+)?(?:to|at)\s+(?<rest>.+)$/i;
+
+/* eslint-enable security/detect-unsafe-regex */
 
 const invalid = (words: string): BobActParse => ({ ok: false, words });
 const good = (act: BobAct): BobActParse => ({ ok: true, act });
@@ -410,6 +477,7 @@ function parseCharge(rest: string, today: IsoDate): BobActParse {
 	}
 	const after = atMatch === null ? left : left.replace(atMatch[0], " ");
 	const envMatch =
+		// eslint-disable-next-line security/detect-unsafe-regex -- many quantifiers and optional groups, no (a+)+ loop; questions are 500 characters at most and timed worst-case in bob-act-redos.test.ts.
 		/(?:^|\s)(?:on|to|in|under|against|from|for)\s+(?:the\s+)?(?<env>.+?)(?:\s+envelope)?\s*$/i.exec(after);
 	let envelope: string | undefined;
 	if (envMatch?.groups?.["env"] !== undefined) {
@@ -425,6 +493,13 @@ function periodOf(text: string): PlanPeriod | undefined {
 	return undefined;
 }
 
+/**
+ * A "save" request is for a THING: "for a laptop". Without a "for" it is something else ("save $400 a month", "save 10 percent",
+ * "put away $50 toward the trip", "save $20 on groceries"), and a request that names a plan is money toward it, never a new plan.
+ */
+const savesForSomething = (text: string, rest: string): boolean =>
+	/\bfor\s+\S/i.test(text) && !PLAN_WORD.test(rest);
+
 /** A buy-or-save request: the item, the one cost, the day it is wanted by. */
 function parseOptions(rest: string, today: IsoDate): BobActParse | undefined {
 	const priv = PRIVATE_WORD.test(rest);
@@ -437,9 +512,14 @@ function parseOptions(rest: string, today: IsoDate): BobActParse | undefined {
 	const item = bobActCleanName(
 		money.rest
 			.replace(/\b(?:that|which|it)\s+costs?\b/gi, " ")
-			.replace(/\b(?:costing|priced at|for|at|about|around|of|is|totaling|totalling)\b/gi, " ")
+			.replace(
+				/\b(?:costing|priced at|for|at|about|around|of|is|totaling|totalling|dollars?|bucks?)\b/gi,
+				" ",
+			)
 			.replace(/\s+/g, " ")
-			.trim(),
+			.trim()
+			// What is left of a day cut out of "a laptop by June 30": the word that led it.
+			.replace(/\s+(?:by|before|until|due|on)$/i, ""),
 	);
 	if (item === undefined) return undefined;
 	return good({
@@ -471,14 +551,24 @@ function readSet(rest: string): {
  */
 export function parseBobAct(question: string, today: IsoDate): BobActParse | undefined {
 	const text = cleaned(question);
-	if (text === "" || NOT_A_REQUEST.test(text)) return undefined;
+	if (text === "") return undefined;
+	if (NOT_A_REQUEST.test(text)) {
+		for (const re of SAVE_QUESTIONS) {
+			const rest = re.exec(text)?.groups?.["rest"];
+			if (rest !== undefined) return savesForSomething(text, rest) ? parseOptions(rest, today) : undefined;
+		}
+		return undefined;
+	}
 	const planWord = PLAN_WORD.test(text);
 
 	const charge = CHARGE.exec(text);
 	if (charge?.groups?.["rest"] !== undefined) return parseCharge(charge.groups["rest"].trim(), today);
 
-	for (const re of [BUY, SAVE_FOR, MAKE_PLAN]) {
+	for (const re of [BUY, SAVE_FOR, MAKE_PLAN, SAVE_AWAY]) {
 		const m = re.exec(text);
+		// "I want to set aside $50 for the trip plan" names a plan that may exist: that is money toward it, not a new plan.
+		if (re === SAVE_AWAY && m?.groups?.["rest"] !== undefined && !savesForSomething(text, m.groups["rest"]))
+			continue;
 		if (m?.groups?.["rest"] !== undefined) {
 			const read = parseOptions(m.groups["rest"], today);
 			if (read !== undefined) return read;

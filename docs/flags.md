@@ -103,7 +103,7 @@ this").
   answered.
 - **Private.** If the line is private to someone else, they see the amount and the day, the marker's name, and "marked this to look at
   later" with no store name. The person it is private to sees it all. A flag's id never holds a name.
-- **How it is kept.** Marks are an append-only log (`entry_flag_marks`, migration 0035: no update, delete or replace); the newest row
+- **How it is kept.** Marks are an append-only log (`entry_flag_marks`, migration 0037: no update, delete or replace); the newest row
   for a line says marked or not. A press on a line already that way writes nothing. Each press that writes leaves one audit line (who
   and when, never what the line was). A line that is removed carries no flag while it is gone, and a line older than the 120 days the other
   rules read is still found by its id (only this rule reads it). A mark on a line that is removed doesn't count toward the limit below.

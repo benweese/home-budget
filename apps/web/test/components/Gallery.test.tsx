@@ -281,7 +281,7 @@ test("the envelope cards have a state for each case: collapsed, open, wide, over
 	expect(section?.querySelectorAll(".spend-envelope--dimmed").length).toBeGreaterThan(0);
 });
 
-test("the sidebar's states: the groups open and closed, the current page, the badge, the avatar menu, the Menu button, the phone's panel and the demo login", async () => {
+test("the sidebar's states: the flat list, the badge, the foot's Account link in each state, the Menu button, the phone's panel and the demo login", async () => {
 	await page.viewport(1280, 900);
 	const root = mount(<Gallery part="components" />);
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
@@ -295,48 +295,36 @@ test("the sidebar's states: the groups open and closed, the current page, the ba
 		if (at < 0 || found === undefined) throw new Error(`no gallery state "${start}"`);
 		return found;
 	};
-	const open = (el: Element) =>
-		[...el.querySelectorAll("nav[aria-label^='Switch page'] details")].map(
-			(d) => d instanceof HTMLDetailsElement && d.open,
-		);
-	// Groups: every one open, two closed, the current page inside a closed group, inside an open one.
-	expect(open(state("Admin, every group open"))).toEqual([true, true, true]);
-	expect(open(state("Admin, Manage and Bob closed"))).toEqual([true, false, false]);
-	expect(open(state("Admin, the current page is inside a closed group"))).toEqual([true, false, true]);
-	expect(
-		state("Admin, the current page is inside a closed group").querySelector("summary[data-here]")
-			?.textContent,
-	).toBe("Manage, current section");
-	expect(
-		state("Admin, on a page inside an open group").querySelector("[aria-current='page']")?.textContent,
-	).toBe("Cards");
-	expect(state("Admin, every group open").querySelector("[aria-current='page']")?.textContent).toBe(
-		"Dashboard",
-	);
-	// A Member has no Manage.
-	expect(
-		[...state("Member: Daily and Bob only").querySelectorAll("summary")].map((s) => s.textContent),
-	).toEqual(["Daily", "Bob"]);
+	const pages = (el: Element) =>
+		[...el.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) => a.textContent);
+	const SIX = ["Can I spend this?", "Dashboard", "The Lynx Ledger", "Envelopes", "Savings plans", "Ask Bob"];
+	// The flat list: no group, summary or heading in it, the same six pages for both people, the current page marked.
+	const admin = state("Flat list for the admin");
+	expect(pages(admin)).toEqual(SIX);
+	expect(admin.querySelector("details, summary, nav h2, nav h3")).toBeNull();
+	expect(admin.querySelector("[aria-current='page']")?.textContent).toBe("Can I spend this?");
+	expect(pages(state("Flat list for a Member"))).toEqual(SIX);
 	// The badge slot, with made-up counts.
 	expect([...state("The badge slot").querySelectorAll(".sidebar-badge")].map((b) => b.textContent)).toEqual([
 		"3",
 		"99+",
 	]);
-	// The avatar menu at the foot: closed, open (Account, Settings, then Log out last), and a Member's.
+	// The foot: one plain link in every state, and no pop-up anywhere.
+	const foot = (start: string) => state(start).querySelector(".sidebar-foot-link");
+	expect(foot("The foot: one plain Account link")?.textContent).toBe("Sample 1 Account and settings");
+	expect(foot("The foot, a Member")?.querySelector(".sidebar-foot-text")?.textContent).toBe(
+		"Wednesday Account and settings",
+	);
+	expect(foot("The foot when no person is known")?.textContent).toBe("Account");
+	const onAccount = foot("The foot on the Account page itself");
+	expect(onAccount?.getAttribute("aria-current")).toBe("page");
+	const inSection = foot("The foot on a page the Account page leads to");
+	expect(inSection?.getAttribute("aria-current")).toBeNull();
+	expect(inSection?.textContent).toBe("Sample 1 Account and settings, current section");
+	expect(foot("The foot with a very long name")?.textContent).toContain("Maximilian");
 	expect(
-		state("The avatar menu at the foot, closed").querySelector(".site-account-menu")?.hasAttribute("open"),
-	).toBe(false);
-	const real = state("The avatar menu at the foot, open");
-	expect([...real.querySelectorAll("nav[aria-label^='Account menu'] a")].map((a) => a.textContent)).toEqual([
-		"Account",
-		"Settings",
-		"Log out",
-	]);
-	expect(
-		[...state("The avatar menu for a Member").querySelectorAll("nav[aria-label^='Account menu'] a")].map(
-			(a) => a.textContent,
-		),
-	).toEqual(["Account"]);
+		section?.querySelector(".sidebar-foot details, .sidebar-foot summary, .sidebar-foot button"),
+	).toBeNull();
 	// The header's Menu button, closed and expanded.
 	expect(
 		state("A phone's header: the Menu").querySelector(".site-menu-button")?.getAttribute("aria-expanded"),
@@ -347,12 +335,13 @@ test("the sidebar's states: the groups open and closed, the current page, the ba
 			?.getAttribute("aria-expanded"),
 	).toBe("true");
 	// The phone's panel, open in the page (not modal here), for the admin and for a Member.
-	const admin = state("The phone's panel, open, for the admin");
-	expect(admin.querySelector("dialog.site-panel")?.hasAttribute("open")).toBe(true);
-	expect(admin.querySelector("dialog.site-panel")?.matches(":modal")).toBe(false);
-	expect(admin.querySelectorAll("summary")).toHaveLength(4);
+	const panel = state("The phone's panel, open, for the admin");
+	expect(panel.querySelector("dialog.site-panel")?.hasAttribute("open")).toBe(true);
+	expect(panel.querySelector("dialog.site-panel")?.matches(":modal")).toBe(false);
+	expect(pages(panel)).toEqual(SIX);
+	expect(panel.querySelector(".sidebar-foot-link")).not.toBeNull();
 	const member = state("The phone's panel, open, for a Member");
-	expect(open(member)).toEqual([false, true]);
+	expect(member.querySelector(".sidebar-foot-link--section")).not.toBeNull();
 	// The extra navigations have their own landmark names, so the page's real navigations stay unique.
 	const names = [...root.querySelectorAll("nav[aria-label], dialog[aria-label]")].map((n) =>
 		n.getAttribute("aria-label"),

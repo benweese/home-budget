@@ -843,6 +843,8 @@ export const auditLog = sqliteTable(
 		),
 		index("audit_log_record_idx").on(t.tableName, t.recordId),
 		index("audit_log_at_idx").on(t.at),
+		// One person's write requests in a window (`api/rate-limit.ts`): a range scan of their own lines, not of everyone's.
+		index("audit_log_actor_at_idx").on(t.actorId, t.at),
 	],
 );
 
@@ -975,7 +977,7 @@ export const flagDismissals = sqliteTable(
 );
 
 /**
- * "Look at this later" marks on Lynx Ledger lines (MR-248 to MR-250, docs/flags.md). Append-only like the other logs (migration 0035's
+ * "Look at this later" marks on Lynx Ledger lines (MR-248 to MR-250, docs/flags.md). Append-only like the other logs (migration 0037's
  * triggers): putting a mark on is a row with `marked` = 1, taking it off a new row with `marked` = 0, and the newest row for an entry
  * says which. Household-wide: either person marks or clears a line for both. A mark's own row id is what its flag's id is made from,
  * so a new mark after one was taken off is a new flag. `entry_id` is deliberately not a foreign key: a Ledger Remove really deletes a
