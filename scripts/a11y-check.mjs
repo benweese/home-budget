@@ -281,7 +281,15 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 	 */
 	async function reach(out, where, shared, make, i) {
 		const context = i.alone ? await make() : shared;
-		const { page, csp } = await open(context, i.path);
+		let opened;
+		try {
+			opened = await open(context, i.path);
+		} catch (error) {
+			if (i.alone) await context.close();
+			throw error;
+		}
+		const { page, csp } = opened;
+		// Every caller closes the page it gets back (in a `finally`), which is what closes this context too.
 		if (i.alone) page.once("close", () => void context.close());
 		try {
 			await i.run(page);
