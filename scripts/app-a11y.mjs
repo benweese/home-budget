@@ -1813,9 +1813,15 @@ interactions.push(
 		},
 	},
 	{
-		name: "envelopes: the Menu lists Envelopes for both",
+		name: "envelopes: the Menu lists Envelopes for both (on a phone it is not a tab: Savings plans is)",
 		path: ENVELOPES,
 		run: onEnvelopes(async (p) => {
+			if ((await p.locator("#tab-bar-menu").count()) > 0) {
+				const bar = p.getByRole("navigation", { name: "Pages", exact: true });
+				await bar.getByRole("link", { name: "Savings plans", exact: true }).waitFor();
+				if ((await bar.getByRole("link", { name: "Envelopes", exact: true }).count()) > 0)
+					throw new Error("Envelopes is still a tab in the bottom bar");
+			}
 			await openPageMenu(p);
 			await p.getByRole("link", { name: "Envelopes" }).first().waitFor();
 		}),
