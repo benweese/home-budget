@@ -116,3 +116,8 @@
 .setup-banner-link {
 	margin-top: var(--hb-space-2);
 }
+/* A mistake's words can hold a long name ("America/New_York"): at the largest text it breaks inside the word rather than push the page sideways. */
+.setup-form .hb-error-text {
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}

@@ -92,6 +92,17 @@ const UNKNOWN_BANK: SimplefinStatus = {
 	needsRelogin: false,
 };
 
+/** A copy of a record of mistakes without one field's (typing in a field clears its own mistake). */
+const without = (
+	record: Readonly<Record<string, string | undefined>>,
+	field: string,
+): Record<string, string> =>
+	Object.fromEntries(
+		Object.entries(record).flatMap(([key, text]) =>
+			key === field || text === undefined ? [] : [[key, text]],
+		),
+	);
+
 export function createSetupController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	/** The bank step is the Settings page's own connection controller: the same token field, the same words, the same write. */
 	const bank = createSettingsController(source);
@@ -534,17 +545,13 @@ export function createSetupController(source: DataSource, makeRequestId: () => s
 	const setPayday = <K extends keyof PaydayInput>(field: K, value: PaydayInput[K]): void => {
 		batch(() => {
 			payday.value = { ...payday.value, [field]: value };
-			const { [field as string]: _gone, ...rest } = paydayErrors.value as Record<string, string>;
-			void _gone;
-			paydayErrors.value = rest;
+			paydayErrors.value = without(paydayErrors.value, field);
 		});
 	};
 	const setWeekly = (id: string, value: string): void => {
 		batch(() => {
 			weekly.value = { ...weekly.value, [id]: value };
-			const { [id]: _gone, ...rest } = weeklyErrors.value;
-			void _gone;
-			weeklyErrors.value = rest;
+			weeklyErrors.value = without(weeklyErrors.value, id);
 		});
 	};
 	const setEnvelope = <K extends keyof EnvelopeStepInput>(field: K, value: EnvelopeStepInput[K]): void => {
@@ -552,17 +559,13 @@ export function createSetupController(source: DataSource, makeRequestId: () => s
 		if (form === undefined) return;
 		batch(() => {
 			envelope.value = { ...form, [field]: value };
-			const { [field as string]: _gone, ...rest } = envelopeErrors.value as Record<string, string>;
-			void _gone;
-			envelopeErrors.value = rest;
+			envelopeErrors.value = without(envelopeErrors.value, field);
 		});
 	};
 	const setSetting = (key: string, value: string): void => {
 		batch(() => {
 			settingsText.value = { ...settingsText.value, [key]: value };
-			const { [key]: _gone, ...rest } = settingsErrors.value;
-			void _gone;
-			settingsErrors.value = rest;
+			settingsErrors.value = without(settingsErrors.value, key);
 		});
 	};
 

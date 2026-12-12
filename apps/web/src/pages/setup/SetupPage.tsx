@@ -205,7 +205,7 @@ function WelcomeStep({ model, ui, base }: { model: SetupModel; ui: SetupUi; base
 					autoComplete="off"
 				/>
 				<div class="setup-nav">
-					<Button submit busy={model.saving} label={W.saveNext}>
+					<Button submit busy={model.saving}>
 						{model.saving ? W.saving : W.saveNext}
 					</Button>
 					<Button variant="secondary" onPress={ui.onNext}>
@@ -272,7 +272,9 @@ function PaydaysStep({ model, ui, base }: { model: SetupModel; ui: SetupUi; base
 				<ErrorSummary
 					items={items}
 					level={4}
-					onPick={(key) => ui.onPick(`field:payday-${key}`)}
+					onPick={(key) => {
+						ui.onPick(`field:payday-${key}`);
+					}}
 					focusAttrs={{ "data-setup-focus": "summary" }}
 				/>
 				<SelectField
@@ -329,7 +331,7 @@ function PaydaysStep({ model, ui, base }: { model: SetupModel; ui: SetupUi; base
 					}}
 				/>
 				<div class="setup-nav">
-					<Button submit busy={model.saving} label={W.paydayAdd}>
+					<Button submit busy={model.saving}>
 						{model.saving ? W.saving : W.paydayAdd}
 					</Button>
 				</div>
@@ -366,7 +368,9 @@ function EnvelopesStep({ model, ui, base }: { model: SetupModel; ui: SetupUi; ba
 						<ErrorSummary
 							items={weeklyItems}
 							level={4}
-							onPick={(key) => ui.onPick(`field:weekly-${key}`)}
+							onPick={(key) => {
+								ui.onPick(`field:weekly-${key}`);
+							}}
 							focusAttrs={{ "data-setup-focus": "summary" }}
 						/>
 						{model.weekly.map((row) => (
@@ -392,7 +396,7 @@ function EnvelopesStep({ model, ui, base }: { model: SetupModel; ui: SetupUi; ba
 							))}
 						</p>
 						<div class="setup-nav">
-							<Button submit busy={model.saving} label={W.weeklySave}>
+							<Button submit busy={model.saving}>
 								{model.saving ? W.saving : W.weeklySave}
 							</Button>
 						</div>
@@ -429,7 +433,9 @@ function EnvelopesStep({ model, ui, base }: { model: SetupModel; ui: SetupUi; ba
 				<ErrorSummary
 					items={customItems}
 					level={4}
-					onPick={(key) => ui.onPick(`field:env-${key}`)}
+					onPick={(key) => {
+						ui.onPick(`field:env-${key}`);
+					}}
 					focusAttrs={{ "data-setup-focus": "summary" }}
 				/>
 				<TextField
@@ -472,7 +478,7 @@ function EnvelopesStep({ model, ui, base }: { model: SetupModel; ui: SetupUi; ba
 					}}
 				/>
 				<div class="setup-nav">
-					<Button submit busy={model.saving} label={W.customAdd}>
+					<Button submit busy={model.saving}>
 						{model.saving ? W.saving : W.customAdd}
 					</Button>
 				</div>
@@ -501,8 +507,10 @@ function SettingsStep({ model, ui, base }: { model: SetupModel; ui: SetupUi; bas
 			>
 				<ErrorSummary
 					items={items}
-					level={4}
-					onPick={(key) => ui.onPick(`field:set-${key}`)}
+					level={3}
+					onPick={(key) => {
+						ui.onPick(`field:set-${key}`);
+					}}
 					focusAttrs={{ "data-setup-focus": "summary" }}
 				/>
 				<h3>{W.settingsRequiredHeading}</h3>
@@ -523,7 +531,7 @@ function SettingsStep({ model, ui, base }: { model: SetupModel; ui: SetupUi; bas
 					<Button variant="secondary" onPress={ui.onBack}>
 						{W.back}
 					</Button>
-					<Button submit busy={model.saving} label={W.saveNext}>
+					<Button submit busy={model.saving}>
 						{model.saving ? W.saving : W.saveNext}
 					</Button>
 					<Button variant="secondary" onPress={ui.onNext}>

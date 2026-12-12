@@ -69,6 +69,7 @@ const TITLES: Readonly<Record<SetupStepId, string>> = {
 export const setupStepWords = (id: SetupStepId): string =>
 	`Step ${String(SETUP_STEP_IDS.indexOf(id) + 1)} of ${String(SETUP_STEP_IDS.length)}`;
 
+// eslint-disable-next-line security/detect-object-injection -- the id is one of SETUP_STEP_IDS
 export const setupStepTitle = (id: SetupStepId): string => TITLES[id];
 
 /** The step before and after one (none at the ends), so Back and Next never run off the list. */
@@ -263,10 +264,12 @@ export function setupProgress(facts: SetupFacts): SetupProgress {
 	};
 	const tasks = SETUP_STEP_IDS.filter((id): id is Exclude<SetupStepId, "done"> => id !== "done");
 	const taskViews: SetupStepView[] = tasks.map((id) => {
+		// eslint-disable-next-line security/detect-object-injection -- the id is one of SETUP_STEP_IDS
 		const found = states[id];
 		return {
 			id,
 			number: SETUP_STEP_IDS.indexOf(id) + 1,
+			// eslint-disable-next-line security/detect-object-injection -- the id is one of SETUP_STEP_IDS
 			title: TITLES[id],
 			state: found.state,
 			stateWords: STATE_WORDS[found.state],
@@ -471,6 +474,7 @@ export function paydayErrorsOf(errors: RecurringErrors): PaydayErrors {
 }
 
 function failure(errors: Partial<Record<PaydayField, string>>): PaydayCheck {
+	// eslint-disable-next-line security/detect-object-injection -- the field is one of PAYDAY_ORDER
 	const first = PAYDAY_ORDER.find((f) => errors[f] !== undefined);
 	if (first === undefined) throw new RangeError("a failed payday check named no field");
 	return { ok: false, errors, first };
@@ -631,6 +635,7 @@ export function envelopeStepCheck(snapshot: EnvelopesSnapshot, input: EnvelopeSt
 	);
 	if (checked.ok) return { ok: true, request: checked.request, warnings: checked.warnings };
 	const errors = envelopeStepErrorsOf(checked.errors, input.name);
+	// eslint-disable-next-line security/detect-object-injection -- the field is one of ENVELOPE_STEP_ORDER
 	const first = ENVELOPE_STEP_ORDER.find((f) => errors[f] !== undefined) ?? "name";
 	return { ok: false, errors, first };
 }
@@ -647,6 +652,7 @@ export function envelopeStepErrorsOf(
 	for (const [field, text] of Object.entries(errors)) {
 		const wizardField = envelopeStepFieldOf(isEnvelopeFormField(field) ? field : "name");
 		const noLetters = field === "tag" && suggestEnvelopeTag(name) === "";
+		// eslint-disable-next-line security/detect-object-injection -- the field is one of the wizard's own fields
 		out[wizardField] ??= noLetters
 			? "Use some letters in the name: the envelope's tag is made from them."
 			: text;
@@ -745,6 +751,7 @@ export function settingsStepCheck(
 	const errors: Record<string, string> = {};
 	const saves: SettingSaveStep[] = [];
 	for (const key of keys) {
+		// eslint-disable-next-line security/detect-object-injection -- the key is one the wizard asked for
 		const text = (typed[key] ?? "").trim();
 		const start = settingFormStart(snapshot, key);
 		const spec = settingSpec(key);
@@ -759,11 +766,14 @@ export function settingsStepCheck(
 		if (checked.ok) {
 			saves.push({ key, label: checked.label, request: checked.request, summary: checked.summary });
 		} else if (checked.kind === "refused") {
+			// eslint-disable-next-line security/detect-object-injection -- the key is one the wizard asked for
 			errors[key] = checked.errors.value ?? checked.errors.effectiveFrom ?? "That value can't be used.";
 		} else {
+			// eslint-disable-next-line security/detect-object-injection -- the key is one the wizard asked for
 			errors[key] = checked.message;
 		}
 	}
+	// eslint-disable-next-line security/detect-object-injection -- the key is one the wizard asked for
 	const first = keys.find((k) => errors[k] !== undefined);
 	return first === undefined ? { ok: true, saves } : { ok: false, errors, first };
 }

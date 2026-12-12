@@ -147,7 +147,7 @@ describe("paydays", () => {
 		ctrl.setPayday("who", "gomez");
 		ctrl.setPayday("next", "2026-12-11");
 		expect(await ctrl.addPayday()).toBe(false);
-		expect(ctrl.paydayErrors.value).toEqual({ amount: expect.any(String) });
+		expect(Object.keys(ctrl.paydayErrors.value)).toEqual(["amount"]);
 		expect(ctrl.focus.value.id).toBe("field:payday-amount");
 		// Typing in a field clears its own mistake.
 		ctrl.setPayday("amount", "1");
@@ -239,7 +239,7 @@ describe("envelopes", () => {
 		expect(ctrl.envelope.value).toMatchObject({ name: "Summer trip", total: "", last: "2027-12-03" });
 		expect(ctrl.focus.value.id).toBe("field:env-total");
 		expect(await ctrl.addEnvelope()).toBe(false);
-		expect(ctrl.envelopeErrors.value).toEqual({ total: expect.any(String) });
+		expect(Object.keys(ctrl.envelopeErrors.value)).toEqual(["total"]);
 		ctrl.setEnvelope("total", "500");
 		ctrl.setEnvelope("private", true);
 		expect(await ctrl.addEnvelope()).toBe(true);

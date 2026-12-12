@@ -483,23 +483,19 @@ describe("a payday", () => {
 			errors: { amount: "Enter an amount in dollars and cents, like 12.50." },
 			first: "amount",
 		});
-		expect(check({ amount: "0" })).toMatchObject({
-			ok: false,
-			errors: { amount: expect.stringContaining("$0.00") },
-		});
+		const zero = check({ amount: "0" });
+		expect(zero.ok).toBe(false);
+		expect(zero.ok ? "" : zero.errors.amount).toContain("$0.00");
 		expect(check({ amount: "2000000" })).toMatchObject({ ok: false, first: "amount" });
 	});
 
 	it("reports the amount mistake beside a bad day or person", () => {
-		expect(check({ who: "", amount: "x" })).toMatchObject({
-			ok: false,
-			errors: { who: expect.any(String), amount: expect.any(String) },
-			first: "who",
-		});
-		expect(check({ next: "", amount: "x" })).toMatchObject({
-			ok: false,
-			errors: { next: expect.any(String), amount: expect.any(String) },
-		});
+		const noWho = check({ who: "", amount: "x" });
+		expect(noWho).toMatchObject({ ok: false, first: "who" });
+		expect(noWho.ok ? [] : Object.keys(noWho.errors)).toEqual(["who", "amount"]);
+		const noDay = check({ next: "", amount: "x" });
+		expect(noDay.ok).toBe(false);
+		expect(noDay.ok ? [] : Object.keys(noDay.errors)).toEqual(["next", "amount"]);
 	});
 
 	it("refuses a second paycheck with the same name on the same days", () => {
@@ -761,10 +757,9 @@ describe("settings", () => {
 
 	it("says a key that already changed today has to wait for another day", () => {
 		const set = settings([...SET_ALL, row("cushion", "70000", "2026-12-03")]);
-		expect(settingsStepCheck(set, ["cushion"], { cushion: "800" })).toMatchObject({
-			ok: false,
-			errors: { cushion: expect.stringContaining("already has a value that starts on that day") },
-		});
+		const waits = settingsStepCheck(set, ["cushion"], { cushion: "800" });
+		expect(waits.ok).toBe(false);
+		expect(waits.ok ? "" : waits.errors["cushion"]).toContain("already has a value that starts on that day");
 	});
 
 	it("passes over a field left empty or blank, however many keys are asked for", () => {
