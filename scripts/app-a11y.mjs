@@ -817,6 +817,13 @@ interactions.push(
 		run: onDash(async (p) => {
 			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
 			await p.locator("#tab-bar-menu").waitFor();
+			// The bar publishes its height (`--hb-tabbar-h`, the page's bottom padding) from a ResizeObserver, a moment after the
+			// text grew: scroll to the end only once the padding matches the bar, or a slow runner scrolls before it does.
+			await p.waitForFunction(() => {
+				const published = parseFloat(document.documentElement.style.getPropertyValue("--hb-tabbar-h"));
+				const height = document.querySelector("nav.tab-bar")?.getBoundingClientRect().height ?? Number.NaN;
+				return Math.abs(published - height) < 0.5;
+			});
 			await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
 			const bar = await p.evaluate(() => {
 				const nav = document.querySelector("nav.tab-bar");
