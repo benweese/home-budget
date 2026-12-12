@@ -39,6 +39,7 @@ import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
 import { weeklyAmountStates } from "./gallery-weekly-amount.tsx";
 import { dockStates } from "./gallery-bob-dock.tsx";
 import { bobStates } from "./gallery-bob.tsx";
+import { reportStates } from "./gallery-report.tsx";
 import { flagsStates } from "./gallery-flags.tsx";
 import { plansStates } from "./gallery-plans.tsx";
 import { insightsStates } from "./gallery-insights.tsx";
@@ -1644,6 +1645,23 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						enough history yet"; and the one-month and part-way histories where they change what is said.
 					</p>
 					{insightsStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-report") && (
+				<section class="gallery-section" aria-labelledby="g-report">
+					<h2 id="g-report">Report a problem page states</h2>
+					<p>
+						A first visit with the page filled in, none to fill in, words typed, near and at the limit, Send
+						pressed with nothing typed, sending, sent with the number it was logged under, too many reports
+						this hour, GitHub not taking it, no connection, not set up (found on load and when sending) and
+						the demo.
+					</p>
+					{reportStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

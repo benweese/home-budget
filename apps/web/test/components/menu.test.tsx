@@ -66,8 +66,9 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/money-movements",
 		"/account",
 		"/settings",
+		"/report",
 	]);
-	// The Account page is the foot's link, the admin's editors and Settings are rows on the Account page, the rest the sidebar's list.
+	// The Account page is the foot's link, the admin's editors, Settings and Report a problem are rows on the Account page, the rest the sidebar's list.
 	expect(listed.filter((r) => r.home === "foot").map((r) => r.path)).toEqual(["/account"]);
 	expect(listed.filter((r) => r.home === "account").map((r) => r.path)).toEqual([
 		"/reconcile",
@@ -77,6 +78,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/recurring",
 		"/money-movements",
 		"/settings",
+		"/report",
 	]);
 	for (const route of listed) {
 		expect(matchRoute(routes, route.path)).toBe(route);
@@ -100,10 +102,10 @@ test("the sidebar's list is the six everyday pages, in the order the owner chose
 	expect(routes.some((r) => r.nav === "Manage")).toBe(false);
 });
 
-test("every row on the Account page is the admin's, has a name and one plain line, and the editors are listed under Manage", () => {
+test("every row on the Account page has a name and one plain line, the editors and Settings are the admin's, Report a problem is everyone's, and the editors are listed under Manage", () => {
 	const rows = routes.filter((r) => r.home === "account");
 	for (const route of rows) {
-		expect(route.audience, route.path).toBe("admin");
+		expect(route.audience, route.path).toBe(route.path === "/report" ? undefined : "admin");
 		expect(route.nav?.trim().length ?? 0, route.path).toBeGreaterThan(2);
 		expect(route.about?.trim().length ?? 0, route.path).toBeGreaterThan(10);
 		// One plain line: a sentence, not a paragraph.
@@ -117,9 +119,14 @@ test("every row on the Account page is the admin's, has a name and one plain lin
 		["/recurring", "Manage"],
 		["/money-movements", "Manage"],
 		["/settings", "Settings and help"],
+		["/report", "Settings and help"],
 	]);
-	expect(accountLinks(routes, "member")).toEqual([]);
-	expect(accountLinks(routes)).toEqual([]);
+	// A Member is offered Report a problem and nothing of the admin's.
+	expect(accountLinks(routes, "member").map((l) => [l.path, l.section])).toEqual([
+		["/report", "Settings and help"],
+	]);
+	// While the role is not known: the same, so the page is always reachable.
+	expect(accountLinks(routes).map((l) => l.path)).toEqual(["/report"]);
 });
 
 // The guard against an orphaned page: nothing in the routes table may be left without a way in.

@@ -1851,6 +1851,72 @@ interactions.push(
 	},
 );
 
+// Report a problem (/report): the form with the page prefilled, a blank Send (the error on its field), words typed, sent (the logged number), the limit, a failed send, and the resting page when reporting isn't set up.
+const REPORT = "report?as=member";
+const onReport =
+	(...steps) =>
+	async (page) => {
+		await page
+			.getByLabel("What went wrong?")
+			.or(page.getByText("Reporting isn't set up yet"))
+			.first()
+			.waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const typeReport = (page) => page.getByLabel("What went wrong?").fill("The Save button does nothing.");
+interactions.push(
+	{
+		name: "report: the form",
+		path: REPORT,
+		forced: true,
+		run: onReport(),
+	},
+	{
+		name: "report: a blank Send says what is missing",
+		path: REPORT,
+		forced: true,
+		run: onReport(press("Send report"), (p) => p.getByText("Say what went wrong first.").first().waitFor()),
+	},
+	{
+		name: "report: words typed (the counter)",
+		path: REPORT,
+		run: onReport(typeReport, (p) =>
+			p
+				.getByText(/characters left/u)
+				.first()
+				.waitFor(),
+		),
+	},
+	{
+		name: "report: sent, with the logged number",
+		path: "report?as=admin",
+		forced: true,
+		run: onReport(typeReport, press("Send report"), (p) => p.getByText("Report sent").first().waitFor()),
+	},
+	{
+		name: "report: the limit",
+		path: "report?as=member&bugreport=limit",
+		forced: true,
+		run: onReport(typeReport, press("Send report"), (p) =>
+			p.getByText("That's enough reports for now").first().waitFor(),
+		),
+	},
+	{
+		name: "report: a failed send keeps the words",
+		path: "report?as=member&bugreport=fail",
+		forced: true,
+		run: onReport(typeReport, press("Send report"), (p) =>
+			p.getByText("The report wasn't sent").first().waitFor(),
+		),
+	},
+	{
+		name: "report: not set up",
+		path: "report?as=member&bugreport=off",
+		forced: true,
+		run: onReport(),
+	},
+);
+
 // Savings plans (/plans): the Member's list, the Admin's (the private plan as an amount only), the form open, every mistake on its field, a Check with its options, a plan saved, nothing fitting, Close asking first and closing, money set aside, and the menu.
 const PLANS = "plans?as=member";
 const onPlans =
@@ -3139,12 +3205,18 @@ const result = await runA11yChecks({
 				"bob?as=admin&mock=error",
 				"bob",
 				"plans?as=member",
+				"report?as=member",
 				"plans?as=admin",
 				"plans?as=member&plans=empty",
 				"plans?as=member&plans=lean",
 				"plans?as=member&mock=loading",
 				"plans?as=member&mock=error",
 				"plans",
+				"report?as=member",
+				"report?as=admin",
+				"report?as=member&bugreport=off",
+				"report?as=member&mock=loading",
+				"report?as=member&mock=error",
 				"money-movements?as=admin",
 				"money-movements?as=admin&movements=empty",
 				"money-movements?as=admin&movements=problems",

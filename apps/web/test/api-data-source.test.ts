@@ -2757,3 +2757,50 @@ describe("the Tags page and the pickers' list", () => {
 		}
 	});
 });
+
+describe("Report a problem", () => {
+	const error = (code: string, status: number) => json({ error: { code, message: "Plain words." } }, status);
+
+	it("reads whether it is set up from GET /api/bug-report", async () => {
+		const server = fakeServer(() => json({ on: true }));
+		expect(await (await server.open()).bugReportStatus()).toEqual({ on: true });
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/bug-report", body: undefined }]);
+		const odd = fakeServer(() => json({ on: "yes" }));
+		await expect((await odd.open()).bugReportStatus()).rejects.toBeInstanceOf(DataSourceError);
+	});
+
+	it("sends exactly the words and the page, and answers the number it was logged under", async () => {
+		const server = fakeServer(() => json({ number: 12 }));
+		const result = await (await server.open()).sendBugReport({ text: "It broke", page: "/ledger" });
+		expect(result).toEqual({ kind: "logged", number: 12 });
+		expect(server.calls).toEqual([
+			{ method: "POST", path: "/api/bug-report", body: { text: "It broke", page: "/ledger" } },
+		]);
+	});
+
+	it.each([
+		["not set up (503)", error("not_set_up", 503), { kind: "off" }],
+		["over the hour (429)", error("report_limit", 429), { kind: "limit" }],
+		["GitHub refusing (502)", error("upstream_failed", 502), { kind: "failed" }],
+		["refused words (400)", error("invalid_request", 400), { kind: "refused", message: "Plain words." }],
+	])("%s is an answer, not an error", async (_name, response, expected) => {
+		const server = fakeServer(() => response);
+		expect(await (await server.open()).sendBugReport({ text: "It broke" })).toEqual(expected);
+	});
+
+	it("any other failure, an odd answer or no connection is a DataSourceError", async () => {
+		for (const response of [
+			error("internal", 500),
+			error("unauthorized", 401),
+			// A general write limit (a 429 of any other code) is not this route's hourly limit: it is an error, never "limit".
+			error("rate_limited", 429),
+			json({ number: "twelve" }),
+			json({ number: 0 }),
+		]) {
+			const server = fakeServer(() => response);
+			await expect((await server.open()).sendBugReport({ text: "It broke" })).rejects.toBeInstanceOf(
+				DataSourceError,
+			);
+		}
+	});
+});

@@ -114,6 +114,9 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// Confirm or cancel a held Bob suggestion: only the person it was made for, in the channel it was made in (ADR 0030); see routes/bob.ts.
 	{ method: "POST", path: "/api/bob/proposals/:id/confirm", access: "any" },
 	{ method: "POST", path: "/api/bob/proposals/:id/cancel", access: "any" },
+	// Report a problem: whether it is set up, and one report (files one GitHub issue; see routes/bug-report.ts). Member and Admin.
+	{ method: "GET", path: "/api/bug-report", access: "any" },
+	{ method: "POST", path: "/api/bug-report", access: "any" },
 	// Warning flags (MR-240 to MR-245): what is raised, and the household's dismiss and undo of one. Member and Admin; see routes/flags.ts.
 	{ method: "GET", path: "/api/flags", access: "any" },
 	{ method: "POST", path: "/api/flags/dismiss", access: "any" },

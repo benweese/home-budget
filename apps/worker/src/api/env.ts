@@ -68,6 +68,17 @@ export interface Bindings {
 	 * answer. Missing or not an id → the bot answers nobody.
 	 */
 	readonly DISCORD_GUILD_ID?: string | undefined;
+	/**
+	 * A Worker secret (`wrangler secret put BUG_REPORT_TOKEN`): a fine-grained GitHub token with Issues: Read and write on ONE repository,
+	 * which files the issue for "Report a problem" and Discord's `/bug` (`bug-report/file.ts`, the only reader). Never a var, never in a
+	 * config file, a log or an answer. Missing or not a token → reporting is off (the page says so; nothing is sent).
+	 */
+	readonly BUG_REPORT_TOKEN?: string | undefined;
+	/**
+	 * A Worker secret (`wrangler secret put BUG_REPORT_REPO`): `<owner>/<repo>`, the repository the issues go to. A secret and not a
+	 * var because it names a private repository and no file here may. Missing or malformed → reporting is off.
+	 */
+	readonly BUG_REPORT_REPO?: string | undefined;
 }
 
 /** The signed-in person. */

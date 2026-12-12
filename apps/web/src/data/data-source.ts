@@ -58,6 +58,8 @@ import type {
 	BulkUndoAnswer,
 	AccountChangeBody,
 	AccountResult,
+	BugReportBody,
+	BugReportStatus,
 	PlanWriteResult,
 	AliasApplyPreviewBody,
 	AliasCleanupBody,
@@ -661,6 +663,17 @@ export interface DataSource {
 	/** Cancels what Bob proposed (all of its choices): nothing is saved. */
 	bobProposalCancel(id: string): Promise<BobProposalResult>;
 	/**
+	 * Whether "Report a problem" is set up (the Worker has what it needs to file a GitHub issue). Both roles read it; the page shows a
+	 * resting state when it is not. Rejects with {@link DataSourceError} when it can't be read.
+	 */
+	bugReportStatus(): Promise<BugReportStatus>;
+	/**
+	 * Sends one problem report (both roles). The server cleans the words (core's `scrubReportText`) and files one issue; every way it can
+	 * fail (not set up, over the hourly limit, GitHub refusing, blank words) is an answer, not an error. The words are never read back.
+	 * Rejects with {@link DataSourceError} only when the server can't be reached.
+	 */
+	sendBugReport(body: BugReportBody): Promise<BugReportResult>;
+	/**
 	 * The warning flags raised right now for the signed-in person (core's `flagsFor`): not dismissed, highest first, with the name
 	 * of anything private to someone else withheld (the amount shows). Both roles read it. Rejects with {@link DataSourceError}
 	 * when it can't be read.
@@ -703,6 +716,18 @@ export interface BobSuggestion {
 	readonly id: string;
 	readonly text: string;
 }
+
+/** What sending a problem report came to: logged under a number, or one of the ways it can't be (none carries the report back). */
+export type BugReportResult =
+	| { readonly kind: "logged"; readonly number: number }
+	/** The Worker has no GitHub token or repository: reporting is not set up. */
+	| { readonly kind: "off" }
+	/** This person has sent their reports for the hour. */
+	| { readonly kind: "limit" }
+	/** GitHub didn't take it (or couldn't be reached from the Worker): nothing was saved. */
+	| { readonly kind: "failed" }
+	/** The words themselves were refused (blank, or nothing left once numbers and amounts were taken out): a sentence to show on the field. */
+	| { readonly kind: "refused"; readonly message: string };
 
 /** What a failed API call knew: the HTTP status and the API's error code (the mock has neither). */
 export interface DataSourceErrorDetails {
