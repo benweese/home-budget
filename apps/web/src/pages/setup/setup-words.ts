@@ -43,7 +43,7 @@ export const SETUP_WORDS = {
 	phoneHeading: "Your phone number (optional)",
 	phoneBody:
 		"It only builds the Text link on Can I spend this? so a partner can message you. It is never shown to anyone and never written to the activity log.",
-	phoneNow: (now: string): string => `Saved now: ${now}.`,
+	phoneNow: (now: string): string => `Saved now: ${now.replace(/\.$/, "")}.`,
 	phoneHint: "7 to 15 digits, with an optional + at the start. Leave it empty to keep what is saved.",
 	phoneAccountNote: "Your own name and picture are changed on the Account page.",
 

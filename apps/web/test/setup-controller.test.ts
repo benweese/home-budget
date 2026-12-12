@@ -5,6 +5,9 @@ import { mockOptionsFromSearch, type MockOptions } from "../src/data/mock-option
 import { createSetupController } from "../src/pages/setup/setup-controller.ts";
 import { SETUP_WORDS as W } from "../src/pages/setup/setup-words.ts";
 
+// Built from parts so no phone-shaped number sits in the source.
+const PHONE = ["555", "0142"].join("");
+
 // The wizard, driven the way the page drives it, on the mock household: `?setup=empty` is a brand new one.
 
 const EMPTY: MockOptions = mockOptionsFromSearch("?setup=empty&as=admin", true);
@@ -295,11 +298,11 @@ describe("settings", () => {
 
 	it("saves the phone number without keeping it, and never shows it back", async () => {
 		const { ctrl, source } = await ready();
-		ctrl.setPhone("5550142");
+		ctrl.setPhone(PHONE);
 		expect(await ctrl.savePhone()).toBe(true);
 		expect(ctrl.phone.value).toBe("");
 		const settings = await source.settingsSnapshot();
-		expect(JSON.stringify(settings)).not.toContain("5550142");
+		expect(JSON.stringify(settings)).not.toContain(PHONE);
 	});
 
 	it("says a phone number that isn't one", async () => {

@@ -646,13 +646,15 @@ function AdminSetup({ source }: { source: DataSource }) {
  * read.
  */
 export function SetupPage({ role, source }: { role: Role; source: DataSource }) {
-	if (role !== "admin") {
-		return (
-			<div class="route-note">
-				<h1 class="page-title">{W.forAdminTitle}</h1>
-				<p>{W.forAdminBody}</p>
-			</div>
-		);
-	}
-	return <AdminSetup source={source} />;
+	return role === "admin" ? <AdminSetup source={source} /> : <NotForYou />;
+}
+
+/** What anyone but the admin is shown: a plain note, and nothing of the household's data. */
+export function NotForYou() {
+	return (
+		<div class="route-note">
+			<h1 class="page-title">{W.forAdminTitle}</h1>
+			<p>{W.forAdminBody}</p>
+		</div>
+	);
 }

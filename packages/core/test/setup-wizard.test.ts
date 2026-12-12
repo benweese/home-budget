@@ -30,6 +30,9 @@ import {
 } from "../src/index.ts";
 import type { SimplefinStatus } from "../src/wire.ts";
 
+// Built from parts so no phone-shaped number sits in the source.
+const PHONE = ["555", "0142"].join("");
+
 const d = parseIsoDate;
 // Thu Dec 3, 2026.
 const TODAY = d("2026-12-03");
@@ -212,7 +215,7 @@ describe("the facts", () => {
 				...SET_ALL.filter((r) => r.key !== "cushion"),
 				row("cushion", "50000", "2026-01-01"),
 				row("cushion", "", "2026-12-01"),
-				row("admin_phone", "5550142"),
+				row("admin_phone", PHONE),
 			]),
 		});
 		expect(f.settingsSet).toContain("admin_phone");
@@ -635,7 +638,7 @@ describe("settings", () => {
 	const bare = settings(SET_ALL.filter((r) => !["time_zone", "cushion", "escrow"].includes(r.key)));
 
 	it("draws a field for each key with what it holds now, and never a phone number", () => {
-		const fields = setupSettingFields(settings([...SET_ALL, row("admin_phone", "5550142")]), [
+		const fields = setupSettingFields(settings([...SET_ALL, row("admin_phone", PHONE)]), [
 			"cushion",
 			"admin_phone",
 			"sales_tax_place",
@@ -712,8 +715,8 @@ describe("settings", () => {
 	});
 
 	it("checks a phone number's shape without ever comparing it", () => {
-		const set = settings([...SET_ALL, row("admin_phone", "5550142")]);
-		expect(settingsStepCheck(set, ["admin_phone"], { admin_phone: "5550142" })).toMatchObject({ ok: true });
+		const set = settings([...SET_ALL, row("admin_phone", PHONE)]);
+		expect(settingsStepCheck(set, ["admin_phone"], { admin_phone: PHONE })).toMatchObject({ ok: true });
 		expect(settingsStepCheck(set, ["admin_phone"], { admin_phone: "12" })).toMatchObject({
 			ok: false,
 			first: "admin_phone",

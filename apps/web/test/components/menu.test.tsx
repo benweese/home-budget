@@ -63,6 +63,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/cards",
 		"/tags",
 		"/recurring",
+		"/setup",
 		"/money-movements",
 		"/account",
 		"/settings",
@@ -75,6 +76,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/cards",
 		"/tags",
 		"/recurring",
+		"/setup",
 		"/money-movements",
 		"/settings",
 	]);
@@ -115,6 +117,7 @@ test("every row on the Account page is the admin's, has a name and one plain lin
 		["/cards", "Manage"],
 		["/tags", "Manage"],
 		["/recurring", "Manage"],
+		["/setup", "Manage"],
 		["/money-movements", "Manage"],
 		["/settings", "Settings and help"],
 	]);
@@ -170,13 +173,14 @@ test("Envelopes is in the menu for both roles, on a phone and on a wide screen",
 	expect(envelopes?.desktopOnly).toBeUndefined();
 });
 
-test("only the admin is offered Reconcile, Aliases, Cards, Tags, Recurring, Money movements and Settings, and every one of them fits a phone", () => {
+test("only the admin is offered Reconcile, Aliases, Cards, Tags, Recurring, Household setup, Money movements and Settings, and every one of them fits a phone", () => {
 	expect(routes.filter((r) => r.audience !== undefined).map((r) => [r.path, r.audience])).toEqual([
 		["/reconcile", "admin"],
 		["/aliases", "admin"],
 		["/cards", "admin"],
 		["/tags", "admin"],
 		["/recurring", "admin"],
+		["/setup", "admin"],
 		["/money-movements", "admin"],
 		["/settings", "admin"],
 	]);
@@ -315,6 +319,7 @@ test("desktop, member: the same six pages, no Reconcile, editors, Settings or Ma
 		"/cards",
 		"/tags",
 		"/recurring",
+		"/setup",
 		"/money-movements",
 	]) {
 		expect(root.querySelector(`nav a[href^="${path}"]`)).toBeNull();
