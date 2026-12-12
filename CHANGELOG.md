@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.1.0](https://github.com/benweese/home-budget/compare/v1.0.0...v1.1.0) (2026-12-12)
+
+
+### Features
+
+* **bob:** stop model calls that hold a canary token and raise a high flag ([#263](https://github.com/benweese/home-budget/issues/263)) ([a77a029](https://github.com/benweese/home-budget/commit/a77a02924ce0066dca0b6fb9912f41ffa40efa9e))
+
+
+### Documentation
+
+* add the rule-table rule and branch naming to CLAUDE.md ([#268](https://github.com/benweese/home-budget/issues/268)) ([83c4eb3](https://github.com/benweese/home-budget/commit/83c4eb3641f529e4e1aaf6ad93caa7f7f2a24e4a))
+* slim package CLAUDE.md files ([#261](https://github.com/benweese/home-budget/issues/261)) ([55b46ca](https://github.com/benweese/home-budget/commit/55b46ca40ccae9c894304b10c8bd68abf8d2cdb4))
+* track how often features get reverted or fixed, and log tasks agents couldn't land ([#265](https://github.com/benweese/home-budget/issues/265)) ([dd0094f](https://github.com/benweese/home-budget/commit/dd0094fd4041fa1bbc6cd1f8a9484f745e9c2231))
+
 ## [1.0.0](https://github.com/benweese/home-budget/compare/v0.7.0...v1.0.0) (2026-12-12)
 
 
