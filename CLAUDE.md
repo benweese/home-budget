@@ -11,7 +11,7 @@ cash-flow app on Cloudflare Workers + D1 (TypeScript monorepo). Read README.md f
 - **No real names, ever.** The app's name "Budget Bob" (`apps/web/src/app-name.ts`) and its mascot Bob the
   bobcat are the brand, not a person's name: fine in the UI, tests and docs.
 - **No references to private trackers** in commits, PRs or code (no issue numbers from elsewhere).
-  Branches use this repo's own issue numbers.
+  Branches: `<type>/<short-slug>`. Issues are off here; plan issues live in the private tracker, never referenced here.
 - Money is stored and computed as **integer cents**, never floats.
 - TypeScript strict (+ `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`). If a library's types fight
   `exactOptionalPropertyTypes`, relax it with an ADR note, never with casts.
