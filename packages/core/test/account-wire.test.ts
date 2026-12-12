@@ -6,11 +6,19 @@ import {
 	accountRemoveBodySchema,
 	accountResultSchema,
 } from "../src/account-wire.ts";
+import { dataUrl, png } from "./support/pictures.ts";
 
 // Digit runs are built from parts: nothing here is a real phone or card number.
 const WHOLE_PHONE = ["555", "010", "4567"].join("");
 
-const profile = { name: "Morticia", avatar: null, phoneEnd: "4567", cards: [{ id: "c1", last4: "1031" }] };
+const profile = {
+	name: "Morticia",
+	avatar: null,
+	colour: null,
+	picture: null,
+	phoneEnd: "4567",
+	cards: [{ id: "c1", last4: "1031" }],
+};
 
 describe("accountProfileSchema", () => {
 	it("takes a profile with the last four digits of a phone, or none", () => {
@@ -28,6 +36,45 @@ describe("accountProfileSchema", () => {
 		expect(accountProfileSchema.safeParse({ ...profile, avatar: "https://example.test/a.png" }).success).toBe(
 			false,
 		);
+	});
+});
+
+describe("the avatar on the wire", () => {
+	const picture = dataUrl("png", png(96, 96));
+	it("a profile carries a palette colour and a picture's data address, or none", () => {
+		expect(accountProfileSchema.safeParse({ ...profile, colour: "teal", picture }).success).toBe(true);
+		expect(accountProfileSchema.safeParse({ ...profile, colour: "red" }).success).toBe(false);
+		expect(
+			accountProfileSchema.safeParse({ ...profile, picture: "https://example.test/a.png" }).success,
+		).toBe(false);
+		expect(
+			accountProfileSchema.safeParse({ ...profile, picture: `data:image/png;base64,${"A".repeat(20000)}` })
+				.success,
+		).toBe(false);
+		const { colour: _c, ...noColour } = profile;
+		expect(accountProfileSchema.safeParse(noColour).success).toBe(false);
+	});
+	it("an avatar change is the icon, with the colour and the picture only when set, and nothing else", () => {
+		expect(accountChangeBodySchema.safeParse({ field: "avatar", avatar: "owl" }).success).toBe(true);
+		expect(
+			accountChangeBodySchema.safeParse({ field: "avatar", avatar: "owl", colour: "teal", picture }).success,
+		).toBe(true);
+		expect(accountChangeBodySchema.safeParse({ field: "avatar", avatar: "owl", picture: null }).success).toBe(
+			true,
+		);
+		expect(accountChangeBodySchema.safeParse({ field: "avatar", avatar: "owl", picture: 1 }).success).toBe(
+			false,
+		);
+		expect(
+			accountChangeBodySchema.safeParse({ field: "avatar", avatar: "owl", person: "gomez" }).success,
+		).toBe(false);
+		expect(
+			accountChangeBodySchema.safeParse({
+				field: "avatar",
+				avatar: "owl",
+				picture: `data:image/png;base64,${"A".repeat(20000)}`,
+			}).success,
+		).toBe(false);
 	});
 });
 

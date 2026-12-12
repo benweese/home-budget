@@ -2,17 +2,23 @@ import { describe, expect, it } from "vitest";
 import {
 	ACCOUNT_CARDS_MAX,
 	ACCOUNT_NAME_MAX,
+	AVATAR_COLOURS,
 	AVATAR_KEYS,
 	AVATAR_NAMES,
+	PICTURE_WORDS,
 	accountAvatarCheck,
 	accountCardCheck,
+	accountAvatarChangeCheck,
+	accountColourCheck,
 	accountDraft,
 	accountNameCheck,
 	accountPhoneCheck,
 	avatarChoices,
+	avatarColourChoices,
 	phoneEndOf,
 	type AccountProfile,
 } from "../src/index.ts";
+import { dataUrl, png } from "./support/pictures.ts";
 
 // Digit runs are built from parts: nothing here is a real phone or card number.
 const PHONE = ["555", "010", "4567"].join("");
@@ -21,6 +27,8 @@ const CARD = ["12", "34"].join("");
 const profile: AccountProfile = {
 	name: "Morticia",
 	avatar: "badge-2",
+	colour: null,
+	picture: null,
 	phoneEnd: "4567",
 	cards: [{ id: "card-a", last4: CARD }],
 };
@@ -203,27 +211,14 @@ describe("accountCardCheck", () => {
 
 describe("avatars: written names and the choice", () => {
 	it("gives every key a written name", () => {
-		expect(AVATAR_NAMES).toEqual({
-			"badge-1": "Diamond",
-			"badge-2": "Crescent moon",
-			"badge-3": "Leaf",
-			"badge-4": "Waves",
-			"badge-5": "Sparkle",
-			"badge-6": "Hills",
-		});
+		expect(AVATAR_NAMES["badge-1"]).toBe("Diamond");
+		expect(AVATAR_NAMES.bobcat).toBe("Bobcat");
+		expect(Object.keys(AVATAR_NAMES)).toEqual([...AVATAR_KEYS]);
 	});
 	it("lists every key, then Initials", () => {
 		const choices = avatarChoices();
 		expect(choices.map((c) => c.value)).toEqual([...AVATAR_KEYS, "initials"]);
-		expect(choices.map((c) => c.label)).toEqual([
-			"Diamond",
-			"Crescent moon",
-			"Leaf",
-			"Waves",
-			"Sparkle",
-			"Hills",
-			"Initials",
-		]);
+		expect(choices.map((c) => c.label)).toEqual([...AVATAR_KEYS.map((key) => AVATAR_NAMES[key]), "Initials"]);
 		expect(choices.at(0)?.key).toBe("badge-1");
 		expect(choices.at(-1)?.key).toBeNull();
 	});
@@ -231,14 +226,79 @@ describe("avatars: written names and the choice", () => {
 		expect(accountAvatarCheck("badge-3")).toEqual({ ok: true, value: "badge-3" });
 		expect(accountAvatarCheck("initials")).toEqual({ ok: true, value: null });
 		for (const bad of ["badge-7", "Badge-3", "", " initials", "https://example.com/a.png"]) {
-			expect(accountAvatarCheck(bad)).toEqual({ ok: false, error: "Pick one of the pictures, or Initials." });
+			expect(accountAvatarCheck(bad)).toEqual({ ok: false, error: "Pick one of the icons, or Initials." });
 		}
 	});
 });
 
 describe("accountDraft", () => {
 	it("starts the form from what is saved: the name, and the avatar as a choice", () => {
-		expect(accountDraft(profile)).toEqual({ name: "Morticia", avatar: "badge-2" });
-		expect(accountDraft({ ...profile, avatar: null })).toEqual({ name: "Morticia", avatar: "initials" });
+		expect(accountDraft(profile, "morticia")).toEqual({
+			name: "Morticia",
+			avatar: "badge-2",
+			colour: "teal",
+		});
+		expect(accountDraft({ ...profile, avatar: null }, "a")).toEqual({
+			name: "Morticia",
+			avatar: "initials",
+			colour: "teal",
+		});
+		expect(accountDraft({ ...profile, avatar: null, colour: "green" }, "a").colour).toBe("green");
+	});
+});
+
+describe("colours: the choices and the check", () => {
+	it("lists every colour of the palette by its written name", () => {
+		expect(avatarColourChoices().map((c) => c.value)).toEqual([...AVATAR_COLOURS]);
+		expect(avatarColourChoices().map((c) => c.label)).toEqual([
+			"Violet",
+			"Teal",
+			"Pink",
+			"Blue",
+			"Sand",
+			"Orange",
+			"Green",
+			"Silver",
+		]);
+	});
+	it("checks a colour: a palette key; anything else is refused", () => {
+		expect(accountColourCheck("teal")).toEqual({ ok: true, value: "teal" });
+		for (const bad of ["Teal", "", "#5cc4c4", "red"]) {
+			expect(accountColourCheck(bad)).toEqual({ ok: false, error: "Pick one of the colours." });
+		}
+	});
+});
+
+describe("accountAvatarChangeCheck: the whole avatar form", () => {
+	const picture = dataUrl("png", png(96, 96));
+	it("takes an icon alone, and leaves out the parts that were not sent", () => {
+		expect(accountAvatarChangeCheck({ avatar: "bobcat" })).toEqual({ ok: true, value: { avatar: "bobcat" } });
+		expect(accountAvatarChangeCheck({ avatar: "initials" })).toEqual({ ok: true, value: { avatar: null } });
+	});
+	it("takes a colour and a picture too, and null as 'remove the picture'", () => {
+		expect(accountAvatarChangeCheck({ avatar: "owl", colour: "pink", picture })).toEqual({
+			ok: true,
+			value: { avatar: "owl", colour: "pink", picture },
+		});
+		expect(accountAvatarChangeCheck({ avatar: "owl", picture: null })).toEqual({
+			ok: true,
+			value: { avatar: "owl", picture: null },
+		});
+	});
+	it("refuses a bad icon first, then a bad colour, then a bad picture, saying why and writing nothing", () => {
+		expect(accountAvatarChangeCheck({ avatar: "nope", colour: "nope", picture: "x" })).toEqual({
+			ok: false,
+			error: "Pick one of the icons, or Initials.",
+		});
+		expect(accountAvatarChangeCheck({ avatar: "owl", colour: "nope", picture: "x" })).toEqual({
+			ok: false,
+			error: "Pick one of the colours.",
+		});
+		const answer = accountAvatarChangeCheck({
+			avatar: "owl",
+			colour: "teal",
+			picture: "https://example.com/a.png",
+		});
+		expect(answer).toEqual({ ok: false, error: PICTURE_WORDS.notPicture });
 	});
 });
