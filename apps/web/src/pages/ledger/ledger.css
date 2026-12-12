@@ -697,7 +697,8 @@
 	display: grid;
 	gap: var(--hb-space-2);
 	margin: 0 0 var(--hb-space-2);
-	padding: var(--hb-space-1);
+	/* Pixels, not rem: at 300% text a rem of padding takes the text column below five characters wide. */
+	padding: 4px;
 	border: 2px solid var(--hb-color-brand);
 	border-radius: var(--hb-radius-control);
 	background: var(--hb-color-surface-inner);
