@@ -25,6 +25,7 @@ const ADMIN_CHIPS: readonly BobSuggestion[] = [
 	...MEMBER_CHIPS,
 	{ id: "funds", text: "How are the funds doing?" },
 	{ id: "bills-coming", text: "What bills are coming up?" },
+	{ id: "plan-savings", text: "Can you plan savings for something?" },
 ];
 
 const ready = (chips: readonly BobSuggestion[]): ChipsState => ({ kind: "ready", chips });

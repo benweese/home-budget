@@ -550,9 +550,10 @@ describe("the per-asker limit", () => {
 		await bookAsks(GUEST_ID, dayOf(22), PER_ASKER_DAILY_LIMIT, 1);
 		for (const id of ["discord-household", "stranger-1", "stranger-2", "x".repeat(300)]) {
 			const unknown: BobAsker = { id, name: "Somebody", role: "member" };
-			expect((await q(unknown, "How are the envelopes doing?", 22, { model: never() })).kind, id).toBe(
-				"resting",
-			);
+			expect(
+				(await q(unknown, "How are the envelopes holding up, Bob?", 22, { model: never() })).kind,
+				id,
+			).toBe("resting");
 		}
 		expect(
 			(await q(morticia, "How are my envelopes looking?", 22, { model: pickAndExplain("envelopes") })).kind,
