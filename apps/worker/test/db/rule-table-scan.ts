@@ -216,7 +216,7 @@ const first = (m: RegExpMatchArray | RegExpExecArray, i: number): string => m.at
 
 const isRuleTable = (name: string): name is RuleTable => (RULE_TABLES as readonly string[]).includes(name);
 
-const escapeName = (name: string): string => name.replace(/\$/g, "\\$");
+const escapeName = (name: string): string => name.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
 
 /** `import { aliases as a } from "…/schema.ts"` is a rename of a table; so is a name imported from any other module not. */
 const SCHEMA_SPECIFIER = /(?:^|\/)schema(?:\.[cm]?[jt]s)?$/;
