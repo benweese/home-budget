@@ -389,6 +389,28 @@ describe("formatBugIssue: references in the title", () => {
 	it("takes out a reference stuck to a word", () => {
 		expect(formatBugIssue({ ...base, text: "dup#12" }).title).toBe("Problem reported: dup[ref]");
 	});
+	it("takes out the longest owner (39) and repository (100) names GitHub allows, whole", () => {
+		const owner = "o".repeat(39);
+		const repo = "r".repeat(100);
+		expect(formatBugIssue({ ...base, text: `See ${owner}/${repo}#9 now` }).title).toBe(
+			"Problem reported: See [ref] now",
+		);
+	});
+	it("leaves what is past the limits as plain words, and a long run of dashes is not slow or lost", () => {
+		// A 41-character owner: the part GitHub could not have named stays, the rest is the reference.
+		expect(formatBugIssue({ ...base, text: `${"o".repeat(41)}/x#9` }).title).toBe(
+			`Problem reported: ${"o".repeat(2)}[ref]`,
+		);
+		// A 101-character repository is longer than GitHub allows: the owner and slash stay, only the number is a reference.
+		expect(formatBugIssue({ ...base, text: `a/${"r".repeat(101)}#9` }).title).toMatch(
+			/^Problem reported: a\/r+/u,
+		);
+		const dashes = "-".repeat(3900);
+		const started = Date.now();
+		const title = formatBugIssue({ ...base, text: dashes }).title;
+		expect(title.startsWith("Problem reported: ---")).toBe(true);
+		expect(Date.now() - started).toBeLessThan(1000);
+	});
 });
 
 describe("scrubReportText: links", () => {

@@ -225,9 +225,10 @@ export interface BugIssue {
 	readonly labels: readonly string[];
 }
 
-// An issue or pull request reference: `#12` or `owner/repo#5`.
-// eslint-disable-next-line security/detect-unsafe-regex -- one optional group, bounded input (one line of at most 4000 characters)
-const ISSUE_REF = /(?:[\p{L}\p{Nd}_.-]+\/[\p{L}\p{Nd}_.-]+)?#\p{Nd}+/gu;
+// An issue or pull request reference: `#12` or `owner/repo#5`. An owner is at most 39 characters and a repository at most 100 on
+// GitHub, so both parts are bounded: a long run of `-` or `.` can't make the search slow (no part repeats without a limit).
+// eslint-disable-next-line security/detect-unsafe-regex -- one optional group of two bounded parts, bounded input
+const ISSUE_REF = /(?:[\p{L}\p{Nd}_.-]{1,39}\/[\p{L}\p{Nd}_.-]{1,100})?#\p{Nd}+/gu;
 
 // eslint-disable-next-line security/detect-unsafe-regex -- short anchored version string
 const VERSION = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]{1,20})?$/u;
