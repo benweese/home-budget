@@ -45,6 +45,7 @@ import { insightsStates } from "./gallery-insights.tsx";
 import { spendTaxStates } from "./gallery-spend.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
 import { sidebarStates } from "./gallery-sidebar.tsx";
+import { tabBarStates } from "./gallery-tab-bar.tsx";
 import { accountLinks } from "./route-match.ts";
 import { routes } from "./routes.tsx";
 import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
@@ -948,6 +949,11 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						after the name; pressing it flips to the other person and back.
 					</p>
 					{sidebarStates().map(([title, view]) => (
+						<State key={title} title={title}>
+							{view}
+						</State>
+					))}
+					{tabBarStates().map(([title, view]) => (
 						<State key={title} title={title}>
 							{view}
 						</State>

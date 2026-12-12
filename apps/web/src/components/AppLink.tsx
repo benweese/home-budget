@@ -8,6 +8,8 @@ export interface AppLinkProps {
 	class?: string;
 	/** Marks the link that points at the page being shown. */
 	current?: boolean;
+	/** Marks a link to the section the page being shown is in (`aria-current="true"`; the page's own link uses `current`). */
+	currentSection?: boolean;
 	/** Called after the page changed (a menu closes itself here). */
 	onNavigated?: () => void;
 	/** The id of text that describes the page (a link's one-line "what it is for"); read after the name. */
@@ -25,6 +27,7 @@ export function AppLink({
 	children,
 	class: className,
 	current = false,
+	currentSection = false,
 	onNavigated,
 	describedBy,
 }: AppLinkProps) {
@@ -32,7 +35,7 @@ export function AppLink({
 		<a
 			class={className}
 			href={`${href}${location.search}`}
-			aria-current={current ? "page" : undefined}
+			aria-current={current ? "page" : currentSection ? "true" : undefined}
 			aria-describedby={describedBy}
 			onClick={(event) => {
 				if (event.defaultPrevented || event.button !== 0) return;

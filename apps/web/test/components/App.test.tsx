@@ -129,17 +129,18 @@ test("the demo header says who is logged in: a button with the written name firs
 	expect(root.querySelector(".site-header")?.textContent).not.toContain("Signed in as");
 });
 
-test("the header's order on a phone: the Menu button, the brand and app name, then the demo login; the sidebar is not in the page until the Menu is pressed", async () => {
+test("the header's order on a phone: the brand and app name, then the demo login (no Menu button: it is a tab in the bottom bar); the sidebar is not in the page until the Menu is pressed", async () => {
 	await page.viewport(390, 844);
 	history.replaceState(null, "", "/spend?as=member");
 	navigate("/spend", { replace: true });
 	const root = mount(<App />);
 	await expect.poll(() => root.querySelector(".site-header .site-person button") !== null).toBe(true);
 	expect([...root.querySelectorAll(".site-header > *")].map((el) => el.className)).toEqual([
-		"site-menu-button",
 		"site-brand",
 		"site-person",
 	]);
+	expect(root.querySelector("#tab-bar-menu")).not.toBeNull();
+	expect(root.querySelector(".site-header button.tab-bar-tab, .site-header [aria-haspopup]")).toBeNull();
 	expect(root.querySelector(".site-sidebar")).toBeNull();
 	expect(root.querySelector("nav[aria-label='Switch page']")).toBeNull();
 });
@@ -158,7 +159,7 @@ test("the header's order on a wide screen: the brand and the login in the sideba
 		"site-header",
 		"site-sidebar",
 	]);
-	expect(root.querySelector(".site-menu-button")).toBeNull();
+	expect(root.querySelector(".tab-bar")).toBeNull();
 	// The Account link is the last thing in the sidebar.
 	expect(root.querySelector(".site-sidebar")?.lastElementChild?.className).toBe("sidebar-foot");
 });

@@ -1,4 +1,3 @@
-import { useId } from "preact/hooks";
 import type { AvatarPerson } from "../avatar-model.ts";
 import type { NavLink } from "../route-match.ts";
 import { useMatchMedia, WIDE_SCREEN } from "../use-match-media.ts";
@@ -115,9 +114,4 @@ export function SidebarBody({
 			)}
 		</>
 	);
-}
-
-/** An id for a part of a sidebar view (the panel's name and the Menu button's pointer to it). */
-export function useSidebarId(): string {
-	return `sidebar-${useId()}`;
 }

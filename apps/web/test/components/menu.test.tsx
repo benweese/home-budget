@@ -214,7 +214,7 @@ test("desktop, admin: the sidebar is one flat list of the six everyday pages in 
 	]);
 	// No title is a heading, and no Menu button is on a wide screen.
 	expect(root.querySelector('nav[aria-label="Switch page"] :is(h1, h2, h3, h4, h5, h6)')).toBeNull();
-	expect(root.querySelector(".site-menu-button")).toBeNull();
+	expect(root.querySelector(".tab-bar")).toBeNull();
 });
 
 test("desktop, admin: the shell is ready only when the Account page's lists are complete, even if the app's own session read is the slow one", async () => {
@@ -324,7 +324,7 @@ test("desktop, member: the same six pages, no Reconcile, editors, Settings or Ma
 test("phone, admin: the Menu panel has the same six pages and the Account link under them", async () => {
 	await page.viewport(390, 844);
 	const root = await readyShell("/spend", "?as=admin");
-	// Closed: the navigation is not in the page at all, and the header has the Menu button.
+	// Closed: the navigation is not in the page at all, and the bottom bar has the Menu tab.
 	expect(root.querySelector('nav[aria-label="Switch page"]')).toBeNull();
 	const panel = await openPanel(root);
 	expect(texts(visibleNavLinks(root))).toEqual([
@@ -345,7 +345,7 @@ test("phone, admin: the Menu panel has the same six pages and the Account link u
 	await expect.poll(() => root.querySelector("dialog.site-panel")).toBeNull();
 	await expect.poll(() => visibleNavLinks(root).length).toBe(6);
 	expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
-	expect(root.querySelector(".site-menu-button")).toBeNull();
+	expect(root.querySelector(".tab-bar")).toBeNull();
 });
 
 test("a tablet under 74rem gets the Reconcile page itself, and the Menu panel does not list it", async () => {

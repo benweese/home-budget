@@ -1,4 +1,3 @@
-import type { ComponentChildren } from "preact";
 import type { AvatarPerson } from "../avatar-model.ts";
 import { APP_NAME } from "../app-name.ts";
 import { DemoLoginBar } from "./DemoLogin.tsx";
@@ -7,20 +6,18 @@ import { DemoLoginBar } from "./DemoLogin.tsx";
 const BRAND_MARK = "/icons/budget-bob-icon-192.png";
 
 /**
- * The page's banner: the Menu button when the sidebar is a panel (a phone, a tablet), the brand mark and the app name, and
- * in the demo the login button. It is the top of the sidebar's column on a wide screen and a bar across a phone. The
- * pages are not here: they are in the sidebar (`SiteChrome`). A phone's order is Menu, name, then the login on a row of its own;
+ * The page's banner: the brand mark and the app name, and in the demo the login button. It is the top of the sidebar's column
+ * on a wide screen and a bar across a phone. The pages are not here: they are in the sidebar (`SiteChrome`) and, on a phone, in
+ * the bottom tab bar and the panel its Menu tab opens (ADR 0033), so the header has no Menu button. A phone's order is the
+ * brand, then the login on a row of its own;
  * in the demo (the mock build) the login is "Logged in as <name>" and flips the person; on the real app Access signs
  * people in, so there is nothing to press, and a session that can't be read leaves a quiet line there.
  */
 export function SiteHeader({
-	menu,
 	person,
 	failed,
 	demo,
 }: {
-	/** The phone's Menu button (none where the sidebar is always showing). */
-	menu?: ComponentChildren;
 	person: AvatarPerson | undefined;
 	/** The last read of the session failed. */
 	failed: boolean;
@@ -45,7 +42,6 @@ export function SiteHeader({
 		) : null;
 	return (
 		<header class="site-header">
-			{menu}
 			<div class="site-brand">
 				{/* Decoration: the written name beside it says it all, so no alt text and hidden from a screen reader. */}
 				<img class="site-brand-mark" src={BRAND_MARK} alt="" aria-hidden="true" width="40" height="40" />

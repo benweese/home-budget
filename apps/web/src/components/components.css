@@ -11,6 +11,12 @@
 	margin-block-end: -0.2em;
 }
 
+/* The heavier drawing of an icon (the current tab): a soft fill of its own colour, so it differs in weight and area, not
+   only in colour. Forced colours keep it (the mix is of the system text colour). */
+.hb-icon--bold {
+	fill: color-mix(in srgb, currentColor 30%, transparent);
+}
+
 /* Buttons */
 .hb-button-wrap {
 	display: inline-flex;

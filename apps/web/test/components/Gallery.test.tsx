@@ -281,14 +281,15 @@ test("the envelope cards have a state for each case: collapsed, open, wide, over
 	expect(section?.querySelectorAll(".spend-envelope--dimmed").length).toBeGreaterThan(0);
 });
 
-test("the sidebar's states: the flat list, the badge, the foot's Account link in each state, the Menu button, the phone's panel and the demo login", async () => {
+test("the sidebar's states: the flat list, the badge, the foot's Account link in each state, the phone's header and panel, the bottom tab bar and the demo login", async () => {
 	await page.viewport(1280, 900);
 	const root = mount(<Gallery part="components" />);
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-header']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
 	const titles = states.map((s) => s.querySelector(".gallery-state-title")?.textContent);
-	expect(titles).toHaveLength(15);
+	// The sidebar's states, the tab bar's 12 and the demo login's two.
+	expect(titles).toHaveLength(26);
 	const state = (start: string): Element => {
 		const at = titles.findIndex((t) => t?.startsWith(start) === true);
 		const found = states.at(at);
@@ -325,15 +326,8 @@ test("the sidebar's states: the flat list, the badge, the foot's Account link in
 	expect(
 		section?.querySelector(".sidebar-foot details, .sidebar-foot summary, .sidebar-foot button"),
 	).toBeNull();
-	// The header's Menu button, closed and expanded.
-	expect(
-		state("A phone's header: the Menu").querySelector(".site-menu-button")?.getAttribute("aria-expanded"),
-	).toBe("false");
-	expect(
-		state("A phone's header while the panel is open")
-			.querySelector(".site-menu-button")
-			?.getAttribute("aria-expanded"),
-	).toBe("true");
+	// The phone's header is the brand only: the Menu is a tab in the bottom bar.
+	expect(state("A phone's header").querySelector(".site-menu-button, [aria-haspopup]")).toBeNull();
 	// The phone's panel, open in the page (not modal here), for the admin and for a Member.
 	const panel = state("The phone's panel, open, for the admin");
 	expect(panel.querySelector("dialog.site-panel")?.hasAttribute("open")).toBe(true);
@@ -342,6 +336,32 @@ test("the sidebar's states: the flat list, the badge, the foot's Account link in
 	expect(panel.querySelector(".sidebar-foot-link")).not.toBeNull();
 	const member = state("The phone's panel, open, for a Member");
 	expect(member.querySelector(".sidebar-foot-link--section")).not.toBeNull();
+	// The bottom tab bar's states (ADR 0033): five tabs each, the current one marked, the words only where they are on.
+	const bar = (start: string): Element => state(`Tab bar${start}`);
+	const tabNames = (el: Element) =>
+		[...el.querySelectorAll(".tab-bar-tab")].map((t) => t.querySelector(".visually-hidden")?.textContent);
+	const FIVE = ["Can I spend this?", "The Lynx Ledger", "Envelopes", "Ask Bob", "Menu"];
+	expect(tabNames(bar(", admin, on Can I spend this?"))).toEqual(FIVE);
+	expect(tabNames(bar(", a Member, on Ask Bob"))).toEqual(FIVE);
+	expect(bar(", admin, on Can I spend this?").querySelector("[aria-current='page']")?.textContent).toBe(
+		"Can I spend this?",
+	);
+	expect(bar(" on the Lynx Ledger and on Envelopes").querySelectorAll("[aria-current='page']")).toHaveLength(
+		2,
+	);
+	expect(bar(" on the Ledger's Search page").querySelector("[aria-current='true']")?.textContent).toBe(
+		"The Lynx Ledger",
+	);
+	expect(bar(" on the Ledger's Search page").querySelector("[aria-current='page']")).toBeNull();
+	for (const where of [" on the Dashboard", " on the Account page"]) {
+		const menu = bar(where).querySelector("button.tab-bar-tab");
+		expect(menu?.getAttribute("aria-current"), where).toBe("true");
+		expect(bar(where).querySelector("a[aria-current]"), where).toBeNull();
+	}
+	expect(bar(" while the panel is open").querySelector("button")?.getAttribute("aria-expanded")).toBe("true");
+	expect(bar(" at 320px").querySelector(".gallery-tabbar")?.getBoundingClientRect().width).toBe(320);
+	expect(bar(" with the words switched on").querySelectorAll(".tab-bar-word")).toHaveLength(5);
+	expect(bar(" at 320px").querySelector(".tab-bar-word")).toBeNull();
 	// The extra navigations have their own landmark names, so the page's real navigations stay unique.
 	const names = [...root.querySelectorAll("nav[aria-label], dialog[aria-label]")].map((n) =>
 		n.getAttribute("aria-label"),

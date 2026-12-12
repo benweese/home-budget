@@ -1,10 +1,11 @@
-import type { ComponentChildren, Ref } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 import type { AvatarPerson } from "../avatar-model.ts";
+import { MENU_PANEL_ID, MENU_TAB_ID, menuOpen } from "../menu-panel.ts";
 import type { NavLink } from "../route-match.ts";
 import { SIDEBAR_FROM_REM, useRemWide } from "../use-match-media.ts";
 import { Icon } from "./Icon.tsx";
-import { SidebarBody, useSidebarId } from "./Sidebar.tsx";
+import { SidebarBody } from "./Sidebar.tsx";
 import type { FootState } from "./SidebarFoot.tsx";
 import { SiteHeader } from "./SiteHeader.tsx";
 
@@ -22,94 +23,62 @@ export interface SidebarProps {
 }
 
 /**
- * The app's chrome: the banner (brand, Menu button, the demo's login) and the sidebar (the flat page list, then the foot's one
- * link to the Account page). From 74rem (`SIDEBAR_FROM_REM`, in the page's own rem so large text counts as a narrower screen) the sidebar is a
- * permanent column of a fixed width beside the page and there is no Menu button. Below it the sidebar is a panel: the
- * header's Menu button opens a modal `<dialog>` at the left edge (no animation, it just appears), focus goes into it, Escape,
- * the Close button, a press on the page behind it or picking a page closes it, and focus goes back to the Menu button (to the
- * page's `main` after a page was picked). A modal dialog makes the page behind it inert and keeps a screen reader inside the
- * panel, with no script of our own to trap focus. Only one of the two is ever in the page (`useRemWide`), so a screen
- * reader never meets two copies of the navigation, and a closed panel has no navigation at all.
+ * The app's chrome: the banner (brand and the demo's login) and the sidebar (the flat page list, then the foot's one link to
+ * the Account page). From 74rem (`SIDEBAR_FROM_REM`, in the page's own rem so large text counts as a narrower screen) the sidebar
+ * is a permanent column of a fixed width beside the page. Below it the sidebar is a panel: the bottom tab bar's Menu tab
+ * (`TabBar`, ADR 0033; the header no longer has a Menu button) opens a modal `<dialog>` at the left edge (no animation, it just
+ * appears), focus goes into it, Escape, the Close button, a press on the page behind it or picking a page closes it, and focus
+ * goes back to the Menu tab (to the page's `main` after a page was picked). A modal dialog makes the page behind it inert and
+ * keeps a screen reader inside the panel, with no script of our own to trap focus. Only one of the two is ever in the page
+ * (`useRemWide`), so a screen reader never meets two copies of the navigation, and a closed panel has no navigation at all.
+ * Whether the panel is open is `menuOpen` (shared with the tab bar, which is elsewhere in the document).
  */
 export function SiteChrome({ demo, ...sidebar }: SidebarProps & { demo: boolean }) {
 	const wide = useRemWide(SIDEBAR_FROM_REM);
-	const [open, setOpen] = useState(false);
-	const panelId = useSidebarId();
-	const menuButton = useRef<HTMLButtonElement>(null);
-	// True after a page was picked: focus then goes to the page, not back to the Menu button.
+	const open = menuOpen.value;
+	// True after a page was picked: focus then goes to the page, not back to the Menu tab.
 	const picked = useRef(false);
 	useEffect(() => {
-		if (wide) setOpen(false);
+		if (wide) menuOpen.value = false;
 	}, [wide]);
-	const menu = wide ? undefined : (
-		<MenuButton
-			buttonRef={menuButton}
-			open={open}
-			panelId={panelId}
-			onPress={() => {
-				setOpen(true);
-			}}
-		/>
+	// Leaving the page (a test, a hot reload) never leaves the panel marked open for the next one.
+	useEffect(
+		() => () => {
+			menuOpen.value = false;
+		},
+		[],
 	);
 	return (
 		<div class="site-chrome">
-			<SiteHeader menu={menu} person={sidebar.person} failed={sidebar.failed} demo={demo} />
+			<SiteHeader person={sidebar.person} failed={sidebar.failed} demo={demo} />
 			{wide ? (
 				<div class="site-sidebar">
 					<SidebarBody {...sidebar} />
 				</div>
 			) : (
 				<MenuPanel
-					id={panelId}
+					id={MENU_PANEL_ID}
 					open={open}
 					onClosed={() => {
-						setOpen(false);
+						menuOpen.value = false;
 						if (picked.current) document.getElementById("main")?.focus();
-						else menuButton.current?.focus();
+						else document.getElementById(MENU_TAB_ID)?.focus();
 						picked.current = false;
 					}}
 					onDismiss={() => {
-						setOpen(false);
+						menuOpen.value = false;
 					}}
 				>
 					<SidebarBody
 						{...sidebar}
 						onNavigated={() => {
 							picked.current = true;
-							setOpen(false);
+							menuOpen.value = false;
 						}}
 					/>
 				</MenuPanel>
 			)}
 		</div>
-	);
-}
-
-/** The header's Menu button: a bordered 44px button, three lines and the word, that opens the panel. */
-export function MenuButton({
-	buttonRef,
-	open,
-	panelId,
-	onPress,
-}: {
-	buttonRef?: Ref<HTMLButtonElement>;
-	open: boolean;
-	panelId?: string;
-	onPress?: () => void;
-}) {
-	return (
-		<button
-			{...(buttonRef === undefined ? {} : { ref: buttonRef })}
-			type="button"
-			class="site-menu-button"
-			aria-haspopup="dialog"
-			aria-expanded={open}
-			aria-controls={panelId}
-			onClick={onPress}
-		>
-			<Icon name="menu" />
-			<span>Menu</span>
-		</button>
 	);
 }
 
