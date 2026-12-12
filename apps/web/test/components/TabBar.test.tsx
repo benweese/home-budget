@@ -35,6 +35,11 @@ const barOf = (root: ParentNode): HTMLElement => {
 	if (!(bar instanceof HTMLElement)) throw new Error("no tab bar");
 	return bar;
 };
+const pageOf = (root: ParentNode): HTMLElement => {
+	const el = root.querySelector(".shell-page");
+	if (!(el instanceof HTMLElement)) throw new Error("no page");
+	return el;
+};
 const tabsOf = (root: ParentNode): HTMLElement[] => [
 	...barOf(root).querySelectorAll<HTMLElement>(".tab-bar-tab"),
 ];
@@ -46,11 +51,11 @@ const fits = (): void => {
 // The five tabs
 
 for (const who of ["admin", "member"] as const) {
-	test(`${who}: five icon-only tabs in a nav named Main, in the owner's order: four links, then the Menu button`, async () => {
+	test(`${who}: five icon-only tabs in a nav named Pages, in the owner's order: four links, then the Menu button`, async () => {
 		const root = await shell(who, 402);
 		const bar = barOf(root);
-		expect(bar.getAttribute("aria-label")).toBe("Main");
-		expect(root.querySelectorAll('nav[aria-label="Main"]')).toHaveLength(1);
+		expect(bar.getAttribute("aria-label")).toBe("Pages");
+		expect(root.querySelectorAll('nav[aria-label="Pages"]')).toHaveLength(1);
 		const tabs = tabsOf(root);
 		expect(tabs.map((t) => t.tagName)).toEqual(["A", "A", "A", "A", "BUTTON"]);
 		// Each name is exactly the page's name in the sidebar (hidden text), the fifth is exactly "Menu".
@@ -67,7 +72,9 @@ for (const who of ["admin", "member"] as const) {
 			expect(tab.querySelector(".tab-bar-word"), tab.textContent).toBeNull();
 			expect(tab.querySelector(".visually-hidden")?.textContent, tab.textContent).toBe(tab.textContent);
 		}
-		await expect.element(page.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveLength(4);
+		await expect
+			.element(page.getByRole("navigation", { name: "Pages", exact: true }).getByRole("link"))
+			.toHaveLength(4);
 		await expect.element(page.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
 		expect(tabs.map((t) => t.getAttribute("href"))).toEqual([
 			`/spend?as=${who}`,
@@ -106,7 +113,11 @@ test("the current page's tab has aria-current=page, a bar on top, a heavier fill
 	expect(here.borderTopColor).not.toBe("rgba(0, 0, 0, 0)");
 	expect(here.fontWeight).toBe("700");
 	// A heavier line and a fill, where the others are thin and empty.
-	const icon = (el: HTMLElement) => el.querySelector("svg") as SVGSVGElement;
+	const icon = (el: HTMLElement): SVGSVGElement => {
+		const svg = el.querySelector<SVGSVGElement>("svg");
+		if (svg === null) throw new Error("no icon");
+		return svg;
+	};
 	expect(icon(ledger).getAttribute("stroke-width")).toBe("3.5");
 	expect(icon(spend).getAttribute("stroke-width")).toBe("2.5");
 	expect(getComputedStyle(icon(ledger)).fill).not.toBe("none");
@@ -135,7 +146,8 @@ for (const [path, who] of [
 		expect(menu?.getAttribute("aria-current")).toBe("true");
 		expect(menu?.textContent).toBe("Menu");
 		expect(menu?.querySelector("svg")?.getAttribute("stroke-width")).toBe("3.5");
-		expect(getComputedStyle(menu as Element).borderTopColor).not.toBe("rgba(0, 0, 0, 0)");
+		if (menu === null) throw new Error("no Menu tab");
+		expect(getComputedStyle(menu).borderTopColor).not.toBe("rgba(0, 0, 0, 0)");
 		expect(root.querySelectorAll(".tab-bar a[aria-current]")).toHaveLength(0);
 		await expect.element(page.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
 	});
@@ -184,7 +196,10 @@ test("the Menu tab opens the modal panel with the whole list (Dashboard, Savings
 test("a tab link goes to its page with no reload, the bar follows the page and focus lands on the page", async () => {
 	const root = await shell("admin", 402);
 	const [, ledger] = tabsOf(root);
-	await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "The Lynx Ledger" }).click();
+	await page
+		.getByRole("navigation", { name: "Pages", exact: true })
+		.getByRole("link", { name: "The Lynx Ledger" })
+		.click();
 	await expect.poll(() => location.pathname).toBe("/ledger");
 	await expect.poll(() => ledger?.getAttribute("aria-current")).toBe("page");
 	expect(tabsOf(root)[0]?.hasAttribute("aria-current")).toBe(false);
@@ -203,7 +218,7 @@ for (const [name, width, size] of [
 		expect(root.querySelector(".tab-bar")).toBeNull();
 		expect(root.querySelector(".site-sidebar")).not.toBeNull();
 		expect(document.documentElement.style.getPropertyValue("--hb-tabbar-h")).toBe("");
-		expect(getComputedStyle(root.querySelector(".shell-page") as Element).paddingBottom).toBe("0px");
+		expect(getComputedStyle(pageOf(root)).paddingBottom).toBe("0px");
 	});
 }
 
@@ -276,9 +291,7 @@ for (const [width, size] of [
 		// The page's own bottom padding is the bar's height, published as it is measured.
 		const published = Number.parseFloat(document.documentElement.style.getPropertyValue("--hb-tabbar-h"));
 		expect(published).toBeCloseTo(height, 0);
-		expect(
-			Number.parseFloat(getComputedStyle(root.querySelector(".shell-page") as Element).paddingBottom),
-		).toBeCloseTo(height, 0);
+		expect(Number.parseFloat(getComputedStyle(pageOf(root)).paddingBottom)).toBeCloseTo(height, 0);
 		expect(Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom)).toBeCloseTo(
 			height,
 			0,
@@ -341,8 +354,8 @@ test("TAB_BAR_SHOWS_WORDS is off (icons only), and the app draws no word", async
 test("flipping the constant is all it takes: with the words on every tab draws its short word under the icon, aria-hidden, and the name stays the full name", async () => {
 	await page.viewport(402, 800);
 	const model = tabBar(routes, "/spend", "admin");
-	const off = mount(<TabBar model={model} words={false} label="Main, icons" />);
-	const on = mount(<TabBar model={model} words label="Main, words" />);
+	const off = mount(<TabBar model={model} words={false} label="Pages, icons" />);
+	const on = mount(<TabBar model={model} words label="Pages, words" />);
 	expect(off.querySelectorAll(".tab-bar-word")).toHaveLength(0);
 	expect([...on.querySelectorAll(".tab-bar-word")].map((w) => w.textContent)).toEqual([
 		"Spend",

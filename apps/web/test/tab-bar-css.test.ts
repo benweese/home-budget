@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 const srcDir = new URL("../src/", import.meta.url).pathname;
 const strip = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, "");
 const css = strip(readFileSync(new URL("../src/app.css", import.meta.url), "utf8"));
+const components = strip(readFileSync(new URL("../src/components/components.css", import.meta.url), "utf8"));
 
 /** Every rule whose selector list has exactly `selector`, joined. */
 function bodies(source: string, selector: string): string {
@@ -94,16 +95,24 @@ describe("the phone's tab bar", () => {
 		expect(word).toContain("overflow-wrap: anywhere");
 	});
 
-	it("steps out of the way of a text field on a touch screen (the on-screen keyboard), keeping its room, and only there", () => {
-		const touch = block(css, "@media (hover: none) and (pointer: coarse)");
-		expect(touch).toContain("textarea:focus");
-		expect(touch).toContain("input:focus:not(");
-		expect(touch).toContain(".tab-bar");
-		expect(touch).toContain("visibility: hidden");
-		// Hidden, not removed: the page's bottom padding must not jump while a field has focus.
-		expect(touch).not.toContain("display: none");
-		// A checkbox, radio or button never raises the keyboard.
-		for (const type of ["checkbox", "radio", "button", "submit"]) expect(touch).toContain(`[type="${type}"]`);
+	it("paints the hover tint only where a pointer can really hover (iOS leaves :hover stuck after a press)", () => {
+		// Outside the media block no rule may style :hover, so a tab never looks current just because it was pressed.
+		const outside = css.replace(block(css, "@media (hover: hover)"), "");
+		expect(outside).not.toContain(".tab-bar-tab:hover");
+		expect(bodies(block(css, "@media (hover: hover)"), ".tab-bar-tab:hover")).toContain(
+			"background: var(--hb-color-surface-inner)",
+		);
+	});
+
+	it("never hides the bar while a field has focus (a hardware keyboard, VoiceOver or Switch Control still need it)", () => {
+		expect(css).not.toMatch(/:focus[^{]*\.tab-bar|\.tab-bar[^{]*:focus\b(?!-visible)/);
+		expect(bodies(css, ".tab-bar")).not.toContain("visibility");
+		expect(css).not.toContain("pointer: coarse");
+	});
+
+	it("drops the bold icon's soft fill in forced colours, where it would be a solid block (stroke and outline still mark the tab)", () => {
+		const forced = block(components, "@media (forced-colors: active) {\n\t.hb-icon--bold");
+		expect(bodies(forced, ".hb-icon--bold")).toContain("fill: none");
 	});
 
 	it("is left off paper", () => {

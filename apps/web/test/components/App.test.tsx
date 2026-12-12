@@ -1,8 +1,9 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import "../../src/app.css";
 import { SiteChrome } from "../../src/components/SiteChrome.tsx";
 import { App } from "../../src/App.tsx";
+import { MENU_TAB_ID, menuOpen } from "../../src/menu-panel.ts";
 import { navigate } from "../../src/router.ts";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { DataSource } from "../../src/data/data-source.ts";
@@ -213,4 +214,30 @@ test("a login with no name on file (the session is known, the person is not) sti
 	const root = mount(<SiteChrome links={[]} known person={undefined} failed={false} demo={false} />);
 	expect(root.querySelector(".sidebar-foot-link")?.textContent).toBe("Account");
 	expect(root.querySelector(".site-person")).toBeNull();
+});
+
+test("a panel that closes with no Menu tab in the page (the bar left when the page went wide) puts focus on the page's main, never on the body", async () => {
+	await page.viewport(414, 800);
+	await expect.poll(() => document.documentElement.clientWidth).toBeLessThan(500);
+	const root = mount(
+		<>
+			<SiteChrome links={[]} known person={undefined} failed={false} demo={false} />
+			<main id="main" tabIndex={-1}>
+				The page
+			</main>
+		</>,
+	);
+	expect(document.getElementById(MENU_TAB_ID)).toBeNull();
+	// The phone layout has been measured (the panel, not the sidebar, is in the page) before the panel is opened.
+	await expect.poll(() => root.querySelector("dialog.site-panel") !== null).toBe(true);
+	// Pressed until it takes: a screen still settling to the phone's width can close the panel once (the page "went wide").
+	await expect
+		.poll(() => {
+			menuOpen.value = true;
+			return root.querySelector("dialog.site-panel")?.hasAttribute("open");
+		})
+		.toBe(true);
+	await userEvent.keyboard("{Escape}");
+	await expect.poll(() => root.querySelector("dialog.site-panel")?.hasAttribute("open")).toBe(false);
+	await expect.poll(() => document.activeElement?.id).toBe("main");
 });

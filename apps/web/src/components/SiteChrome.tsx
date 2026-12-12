@@ -28,7 +28,7 @@ export interface SidebarProps {
  * is a permanent column of a fixed width beside the page. Below it the sidebar is a panel: the bottom tab bar's Menu tab
  * (`TabBar`, ADR 0033; the header no longer has a Menu button) opens a modal `<dialog>` at the left edge (no animation, it just
  * appears), focus goes into it, Escape, the Close button, a press on the page behind it or picking a page closes it, and focus
- * goes back to the Menu tab (to the page's `main` after a page was picked). A modal dialog makes the page behind it inert and
+ * goes back to the Menu tab (to the page's `main` after a page was picked, or when the bar is gone because the page went wide). A modal dialog makes the page behind it inert and
  * keeps a screen reader inside the panel, with no script of our own to trap focus. Only one of the two is ever in the page
  * (`useRemWide`), so a screen reader never meets two copies of the navigation, and a closed panel has no navigation at all.
  * Whether the panel is open is `menuOpen` (shared with the tab bar, which is elsewhere in the document).
@@ -61,8 +61,10 @@ export function SiteChrome({ demo, ...sidebar }: SidebarProps & { demo: boolean 
 					open={open}
 					onClosed={() => {
 						menuOpen.value = false;
-						if (picked.current) document.getElementById("main")?.focus();
-						else document.getElementById(MENU_TAB_ID)?.focus();
+						// Back to the Menu tab, or to the page after a page was picked. No Menu tab (the panel closed because the page
+						// went wide and the bar left) means the page's `main`, so focus is never dropped on the body.
+						const menuTab = picked.current ? null : document.getElementById(MENU_TAB_ID);
+						(menuTab ?? document.getElementById("main"))?.focus();
 						picked.current = false;
 					}}
 					onDismiss={() => {

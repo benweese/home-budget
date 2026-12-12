@@ -546,8 +546,12 @@ ul.gallery-row {
 .tab-bar-tab:focus-visible {
 	outline-offset: -4px;
 }
-.tab-bar-tab:hover {
-	background: var(--hb-color-surface-inner);
+/* Only where a pointer can really hover: on a touch screen (iOS especially) a press leaves :hover stuck on the tab, and a tab that
+   looks current when it is not is a wrong signal. */
+@media (hover: hover) {
+	.tab-bar-tab:hover {
+		background: var(--hb-color-surface-inner);
+	}
 }
 .tab-bar-tab .hb-icon {
 	width: min(1.75em, 10cqw);
@@ -568,30 +572,6 @@ ul.gallery-row {
 	line-height: 1.25;
 	overflow-wrap: anywhere;
 	text-align: center;
-}
-/* On a touch screen the on-screen keyboard rises while a text field has focus, and a fixed bar can end up floating over the field
-   (or over the keys' edge). So while a field that takes typing has focus the bar is hidden, still taking its room (visibility, not
-   display, so the page does not jump), and it is back as soon as focus leaves the field. Not for a mouse and keyboard, where
-   there is no on-screen keyboard to cover the bar. */
-@media (hover: none) and (pointer: coarse) {
-	body:has(
-			textarea:focus,
-			input:focus:not(
-					[type="checkbox"],
-					[type="radio"],
-					[type="button"],
-					[type="submit"],
-					[type="reset"],
-					[type="range"],
-					[type="file"],
-					[type="color"],
-					[type="image"],
-					[type="hidden"]
-				)
-		)
-		.tab-bar {
-		visibility: hidden;
-	}
 }
 @media (forced-colors: active) {
 	.tab-bar {

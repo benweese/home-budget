@@ -2,7 +2,7 @@
  * The phone's bottom tab bar's states for `/gallery` (ADR 0033): the admin and a Member, the current page on a tab, a page
  * inside a tab's section, the Menu as the current section, the panel open, 320px, large text (a frame that scales its text, as the
  * bar's sizes are in em), and the words under the icons (`TAB_BAR_SHOWS_WORDS` on). Made-up pages only. Each bar is drawn in
- * a frame, not fixed to the screen here, and each landmark is named by its caption (`Main, ...`), so the page's own bar stays
+ * a frame, not fixed to the screen here, and each landmark is named by its caption (`Pages, ...`), so the page's own bar stays
  * unique. Kept out of `Gallery.tsx` so that file stays a list; each caption is wrapped in `State` by the caller.
  */
 
@@ -51,7 +51,7 @@ function Frame({
 }): ComponentChildren {
 	return (
 		<div class={`gallery-tabbar ${size}`.trim()}>
-			<TabBar model={tabBar(ROUTES, path, role)} label={`Main, ${tag}`} words={words} menuOpen={menuOpen} />
+			<TabBar model={tabBar(ROUTES, path, role)} label={`Pages, ${tag}`} words={words} menuOpen={menuOpen} />
 		</div>
 	);
 }

@@ -21,7 +21,7 @@ icons carry it, done safely.
   `useRemWide(SIDEBAR_FROM_REM)` and container-query machinery, so 200% text on a desktop gets the bar too. From 74rem there is
   no bar and nothing changes.
 - **Five tabs, icons only, in this order:** Can I spend this?, The Lynx Ledger, Envelopes, Ask Bob, Menu. The first four are
-  real links (`<a>`, through `AppLink`) in one `<nav aria-label="Main">`; the fifth is a native `<button>` named exactly
+  real links (`<a>`, through `AppLink`) in one `<nav aria-label="Pages">`; the fifth is a native `<button>` named exactly
   "Menu" that opens the existing modal panel (the flat list with Dashboard and Savings plans, and the Account link). The header
   keeps the brand and the demo login and loses its Menu button. Panel behaviour is unchanged; focus returns to the Menu tab.
 - **Icons never stand alone.** Every tab has its full name (exactly the page's label in the routes table) as visually hidden
@@ -49,18 +49,25 @@ icons carry it, done safely.
   `.shell-page` gets that as bottom padding and `html` as `scroll-padding-block-end`, so the last thing on a page scrolls clear
   of the bar and a focused control is never hidden behind it (WCAG 2.4.11). No page has its own fixed or sticky bottom box (a test
   keeps it so); the Ledger's day bar, Ask Bob's dock, status lines and the forms' buttons are in the page's flow and ride above it.
-- **The on-screen keyboard.** On a touch screen the bar is hidden (kept in layout, so the page does not jump) while a text field
-  has focus, so it never floats over a field the keyboard has pushed into view; it is back when focus leaves.
+- **The on-screen keyboard.** The bar is never hidden while a field has focus: hiding it would take it away from a hardware
+  keyboard, VoiceOver and Switch Control users on a touch device, and on iOS the keyboard lifts the visual viewport, not the fixed
+  bar, so the premise is weak. An on-screen keyboard may cover the bar while you type (a known limit); the page's scroll padding
+  keeps a focused field clear of the bar itself.
+- **Hover.** The tab's hover tint is only painted where a pointer can hover (`@media (hover: hover)`), so iOS's sticky `:hover`
+  after a press never makes a tab (the Menu especially) look current.
 - No animation, Increase Contrast through the tokens, hidden on paper.
 
 ## Consequences
 
 - The four daily pages are one press away, at the thumb, on every phone-sized screen and at large text.
-- The bar costs about 56px of screen height at every text size (a little more with the words on), about 6% of an 874px screen, and the
-  page's bottom padding grows by the same; on a landscape phone (402px tall) it is 14%.
+- The bar costs about 56px of tab plus its 1px border plus the home indicator's safe area (`env(safe-area-inset-bottom)`), so
+  roughly 91-95px on a phone with a home indicator (a 34px inset or a little more): about 10-11% of an 874px screen (about 57px, 6.5%, where there is no inset), and
+  the same at every text size (a little more with the words on). The page's bottom padding follows the measured height, and the
+  height changes when Safari's toolbar collapses, so the padding does too. On a landscape phone (402px tall) the bar is about 14%
+  (the side insets apply, the bottom one does not).
 - A phone has two links to the same page (the bar's, and the panel's list). The panel is only in the page while open and the
   page behind it is inert, so a screen reader meets one at a time; tests that look for a link by name on a phone scope it to
-  `Main` or `Switch page`. The end-to-end `menuButton` helper finds the Menu in the header or the bar.
+  `Pages` or `Switch page`. The end-to-end `menuButton` helper finds the Menu in the header or the bar.
 - Dashboard and Savings plans stay one press deeper (Menu, then the page). The four tabs are `TAB_ORDER` and `TAB_LOOKS` in
   `tab-bar.ts`; changing which pages get a tab is those two lines (a bar of more than five tabs would not fit at 320px).
 - Alternatives left out: labelled tabs (kept as `TAB_BAR_SHOWS_WORDS`: five words break mid-word at 200% text); the avatar in

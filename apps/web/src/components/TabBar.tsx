@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import type { Role } from "../data/data-source.ts";
 import { MENU_PANEL_ID, MENU_TAB_ID, menuOpen } from "../menu-panel.ts";
 import type { Route } from "../route-match.ts";
@@ -11,7 +11,7 @@ import { Icon } from "./Icon.tsx";
 export const TAB_BAR_HEIGHT_PROPERTY = "--hb-tabbar-h";
 
 /**
- * The phone's bottom tab bar (ADR 0033): one `<nav aria-label="Main">` of five equal columns, icons only (`TAB_BAR_SHOWS_WORDS`
+ * The phone's bottom tab bar (ADR 0033): one `<nav aria-label="Pages">` of five equal columns, icons only (`TAB_BAR_SHOWS_WORDS`
  * flips on the words). Four are real links, the fifth is a button named "Menu" that opens the panel (the full list, and the
  * Account link). Every tab has its full name as hidden text, so the icons are never the only name; the current tab has a bar on
  * top, a heavier filled icon AND `aria-current` ("page" for the page itself, "true" for the section a page is in, such as the
@@ -24,7 +24,7 @@ export function TabBar({
 	menuOpen: open = false,
 	panelId,
 	menuId,
-	label = "Main",
+	label = "Pages",
 	words = TAB_BAR_SHOWS_WORDS,
 	barRef,
 	onMenu,
@@ -37,7 +37,7 @@ export function TabBar({
 	panelId?: string;
 	/** The Menu tab's id, the place focus returns to; one on the page only, so the gallery's copies leave it out. */
 	menuId?: string;
-	/** The landmark's name: "Main" in the app. The gallery shows more than one and names the extras. */
+	/** The landmark's name: "Pages" in the app (never "Main", which would be confused with the main landmark). The gallery shows more than one and names the extras. */
 	label?: string;
 	/** Draw each tab's short word under its icon. The app passes nothing and gets `TAB_BAR_SHOWS_WORDS`. */
 	words?: boolean;
@@ -150,7 +150,8 @@ export function PhoneTabBar({
 }) {
 	const wide = useRemWide(SIDEBAR_FROM_REM);
 	const bar = useRef<HTMLElement | null>(null);
-	useEffect(() => {
+	// A layout effect, so the first paint already has the page's bottom padding (no frame with the end of the page under the bar).
+	useLayoutEffect(() => {
 		const el = bar.current;
 		if (wide || el === null) return undefined;
 		const root = document.documentElement;
