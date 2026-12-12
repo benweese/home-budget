@@ -20,6 +20,14 @@ async function open(options: MockOptions = {}) {
 	return openTaxed({ tax: "off", ...options });
 }
 
+/** The envelopes load folded on a phone: press the toggle (the page's own button) and wait until the cards are shown. */
+async function expandEnvelopes() {
+	const toggle = page.getByRole("button", { name: "Envelopes this week" });
+	await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+	await toggle.click();
+	await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+}
+
 async function openTaxed(options: MockOptions = {}) {
 	const source = createMockDataSource(options);
 	const root = mount(<SpendPage source={source} />);
@@ -72,20 +80,59 @@ test("home: the title, the Updated line, the form, the envelopes, the next payda
 	await expect.element(page.getByRole("radio", { name: "Today" })).toBeChecked();
 	await expect.element(page.getByLabelText("Which envelope?")).toBeVisible();
 	await expect.element(page.getByText(/^Fri, Dec 4, \$3,100\.00$/)).toBeVisible();
+	await expect.element(heading("Needs a note")).toBeVisible();
+	// The envelopes are folded on a phone: the cards show after the toggle is pressed.
+	await expandEnvelopes();
 	await expect.element(page.getByText("$127.60 left")).toBeVisible();
 	await expect.element(page.getByText("of $245.00")).toBeVisible();
 	await expect.element(page.getByText("More envelopes (2)")).toBeVisible();
-	await expect.element(heading("Needs a note")).toBeVisible();
 });
 
-test("on a phone Partner's envelopes start open (they are her main answer), and the toggle can close them", async () => {
+test("on a phone the envelopes load folded: the toggle says so, the Open line is shown, the cards are hidden, and the toggle opens and closes them", async () => {
 	const { root } = await open();
 	const toggle = page.getByRole("button", { name: "Envelopes this week" });
-	await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+	await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+	await expect.element(toggle).toHaveAttribute("aria-controls");
+	await expect.element(page.getByText(/^Open \$505\.10 held back/)).toBeVisible();
+	await expect.element(page.getByText("$127.60 left")).not.toBeVisible();
+	// The answer's form and numbers stay on screen above the fold.
+	await expect.element(page.getByLabelText("Amount")).toBeVisible();
+	await expect.element(page.getByText(/^Fri, Dec 4, \$3,100\.00$/)).toBeVisible();
+	// A 44px target.
+	expect(root.querySelector(".spend-env-toggle")?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	await toggle.click();
+	await expect.element(page.getByText("$127.60 left")).toBeVisible();
 	expect(root.querySelector(".spend-env-open")).toBeNull();
 	await toggle.click();
 	await expect.element(page.getByText("$127.60 left")).not.toBeVisible();
 	await expect.element(page.getByText(/^Open \$505\.10 held back/)).toBeVisible();
+});
+
+test("a fresh visit is folded again: the choice is not saved", async () => {
+	const first = await open();
+	await expandEnvelopes();
+	first.root.remove();
+	await open();
+	await expect
+		.element(page.getByRole("button", { name: "Envelopes this week" }))
+		.toHaveAttribute("aria-expanded", "false");
+	expect(localStorage.length + sessionStorage.length).toBe(0);
+});
+
+test("the answer stays above the fold: the envelope it is about is named in the answer, with the envelopes folded", async () => {
+	await open();
+	await check("30", "shoes", { envelope: "Groceries" });
+	await expect
+		.element(page.getByRole("button", { name: "Envelopes this week" }))
+		.toHaveAttribute("aria-expanded", "false");
+	await expect.element(page.getByText(/^Groceries: \$[\d,.]+ left after this\.$/)).toBeVisible();
+});
+
+test("the member's page folds the envelopes too", async () => {
+	await open({ as: "member" });
+	await expect
+		.element(page.getByRole("button", { name: "Envelopes this week" }))
+		.toHaveAttribute("aria-expanded", "false");
 });
 
 test("on a wide screen Partner's envelopes have no toggle at all", async () => {
@@ -143,6 +190,7 @@ test("on a phone width the open envelopes stack, one full-width card per row (no
 	// The cards get the width they really get on a 390px phone: the screen less the shell's side gutters and the
 	// section card's padding (4vw, 15.6px, four times).
 	const root = await openAtPhoneWidth();
+	await expandEnvelopes();
 	const list = root.querySelector(".spend-envelopes-card > div > .spend-envelopes");
 	const cards = [...(list?.querySelectorAll(":scope > .spend-envelope") ?? [])];
 	expect(cards).toHaveLength(3);
@@ -363,6 +411,7 @@ test("empty: no payday set up, nothing needs a note, no more envelopes", async (
 	await expect.element(page.getByText("Not set up yet.")).toBeVisible();
 	expect(root.textContent).not.toContain("Needs a note");
 	expect(root.textContent).not.toContain("More envelopes");
+	await expandEnvelopes();
 	await expect.element(page.getByText("$127.60 left")).toBeVisible();
 });
 
@@ -387,6 +436,7 @@ test("the expand control lists the open custom envelopes", async () => {
 	const { root } = await open();
 	const details = root.querySelector("details");
 	expect(details?.open).toBe(false);
+	await expandEnvelopes();
 	await page.getByText("More envelopes (2)").click();
 	expect(details?.open).toBe(true);
 	expect(details?.querySelectorAll("li").length).toBe(2);
@@ -483,6 +533,7 @@ test("accepting a pull says what moves; Add it writes the entry and the move", a
 	await expect.element(page.getByText(/and moved \$42.40 from Shopping/)).toBeVisible();
 	expect(source.writes()).toHaveLength(1);
 	expect(source.moves()).toHaveLength(1);
+	await expandEnvelopes();
 	await expect.element(page.getByText("$35.60 left")).toBeVisible();
 });
 
