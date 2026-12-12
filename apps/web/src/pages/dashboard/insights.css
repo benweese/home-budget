@@ -217,3 +217,9 @@
 		border-inline-start-color: CanvasText;
 	}
 }
+
+/* Last few months: what the card is showing, in words ("Showing the last 3 months."), and a short history said plainly. */
+.dash-in-showing {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}

@@ -22,12 +22,12 @@ export interface MockInsightsParts {
 }
 
 export interface MockInsights {
-	getInsights(): Promise<InsightsView>;
+	getInsights(months?: number): Promise<InsightsView>;
 }
 
 export function createMockInsights(parts: MockInsightsParts): MockInsights {
 	return {
-		getInsights: () => {
+		getInsights: (months?: number) => {
 			const failed = parts.fail();
 			if (failed !== undefined) return failed;
 			const today = dateInZone(parts.now, parts.timeZone);
@@ -36,7 +36,7 @@ export function createMockInsights(parts: MockInsightsParts): MockInsights {
 				parts.start ?? "history",
 				parts.role === "admin" ? "gomez" : "morticia",
 			);
-			return Promise.resolve(buildInsights(input, { now: parts.now }));
+			return Promise.resolve(buildInsights(input, { now: parts.now, ...(months === undefined ? {} : { months }) }));
 		},
 	};
 }

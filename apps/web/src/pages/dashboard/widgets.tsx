@@ -14,6 +14,7 @@ import {
 	CHART_DAYS,
 	MOVABLE_WIDGETS,
 	TILE_CHOICES,
+	TREND_MONTHS,
 	isMovableWidget,
 	formatMoment,
 	tilesShown,
@@ -23,6 +24,7 @@ import {
 	type DashboardMode,
 	type DashboardWidget,
 	type MovableWidgetId,
+	type TrendMonths,
 	type WidgetSpec,
 } from "@home-budget/core";
 import type { ComponentChild } from "preact";
@@ -257,9 +259,30 @@ function ChartSettings({ id, widget, mode, ctrl }: SettingsContext) {
 	);
 }
 
+const MONTH_CHOICES = TREND_MONTHS.map((m) => ({ value: String(m), label: `Last ${String(m)} months` }));
+
+/** Last few months: how many months it shows (saved per person and per screen, like the chart's days). */
+function MonthsSettings({ id, widget, mode, ctrl }: SettingsContext) {
+	return (
+		<div class="dash-settings-body">
+			<SelectField
+				label="Months Last few months shows"
+				value={String(widget.show.months)}
+				options={MONTH_CHOICES}
+				onChange={(value) => {
+					const months = TREND_MONTHS.find((m) => String(m) === value);
+					if (months !== undefined) ctrl.setShow(mode, id, { months: months satisfies TrendMonths });
+				}}
+			/>
+		</div>
+	);
+}
+
 /** An Insights card (MR-230): it reads the dashboard controller's one shared read, so with no controller (the gallery's dashboard states) it draws nothing. */
-const insights = (id: InsightsWidgetId): WidgetView => ({
-	render: ({ ctrl }) => (ctrl === undefined ? null : <InsightsWidget id={id} ctrl={ctrl} />),
+const insights = (id: InsightsWidgetId, settingsView?: WidgetView["settingsView"]): WidgetView => ({
+	render: ({ ctrl, widget }) =>
+		ctrl === undefined ? null : <InsightsWidget id={id} ctrl={ctrl} months={widget.show.months} />,
+	...(settingsView === undefined ? {} : { settingsView }),
 });
 
 /** Every widget's view. A new id in the core table is a type error here until it has one. */
@@ -283,7 +306,7 @@ export const WIDGET_VIEWS: Readonly<Record<MovableWidgetId, WidgetView>> = {
 	"insights-month": insights("insights-month"),
 	"insights-envelopes": insights("insights-envelopes"),
 	"insights-stores": insights("insights-stores"),
-	"insights-trend": insights("insights-trend"),
+	"insights-trend": insights("insights-trend", MonthsSettings),
 };
 
 /** One widget as the page reads it: the table's facts and the page's view together. */

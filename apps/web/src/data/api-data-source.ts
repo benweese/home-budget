@@ -944,8 +944,13 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 			call(async () => parsed(await sendWithLogin(`${base}/api/bob/chips`), bobChipsSchema)),
 
 		// The dashboard's Insights widgets: one read for all of them, already summed and worded by core on the server.
-		getInsights: (): Promise<InsightsView> =>
-			call(async () => parsed(await sendWithLogin(`${base}/api/insights`), insightsViewSchema)),
+		getInsights: (months?: number): Promise<InsightsView> =>
+			call(async () =>
+				parsed(
+					await sendWithLogin(`${base}/api/insights${months === undefined ? "" : `?months=${String(months)}`}`),
+					insightsViewSchema,
+				),
+			),
 
 		askBob: (question: string): Promise<BobAnswer> =>
 			call(async () => parsed(await sendJson(`${base}/api/bob`, { question }), bobAnswerSchema)),

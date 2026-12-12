@@ -1,15 +1,15 @@
-import { type DashboardHome, type DashboardMode } from "@home-budget/core";
+import { type DashboardHome, type DashboardMode, type GridColumns } from "@home-budget/core";
 import { useEffect, useState } from "preact/hooks";
 import { Banner } from "../../components/Banner.tsx";
 import { HelpLinks } from "../../components/HelpLinks.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { AskBobDock } from "../bob/AskBobDock.tsx";
 import type { DataSource } from "../../data/data-source.ts";
-import { WIDE_SCREEN, useMatchMedia } from "../../use-match-media.ts";
+import { DASHBOARD_FIVE_FROM_REM, WIDE_SCREEN, useMatchMedia, useRemWide } from "../../use-match-media.ts";
 import { updatedLine } from "../spend/words.ts";
 import { createDashboardController, type DashboardController } from "./dashboard-controller.ts";
 import { EditGrid } from "./EditGrid.tsx";
-import { ArrangeBar, EditToolbar, HiddenCards, PhoneBar } from "./EditControls.tsx";
+import { ArrangeBar, EditToolbar, HiddenCards, PhoneBar, UndoNotice } from "./EditControls.tsx";
 import { ViewGrid } from "./ViewGrid.tsx";
 import { titleOf } from "./widgets.tsx";
 import { isMovableWidget } from "@home-budget/core";
@@ -31,13 +31,16 @@ function focusTarget(
 			return find(`[data-edit-select="${where.id}"]`);
 		case "toolbar":
 			return find("[data-edit-toolbar-heading]");
+		case "undo":
+			return find(".dash-undo-note button") ?? find(".dash-arrange-line button");
 		case "edit":
 			return find(".dash-arrange-buttons button");
 	}
 }
 
 /**
- * The page once it has loaded: the widgets of the layout for this screen (a 3-column grid from 56rem, one column below).
+ * The page once it has loaded: the widgets of the layout for this screen (a grid of three columns from 56rem, five from 90rem
+ * of page, one column below).
  * Without a controller (the gallery shows the states of the numbers, not the form) "Add a charge" is left out and there
  * is no Edit dashboard button.
  */
@@ -50,6 +53,12 @@ export function DashboardReady({
 }) {
 	const wide = useMatchMedia(WIDE_SCREEN);
 	const mode: DashboardMode = wide ? "wide" : "phone";
+	// The grid draws three columns, or five from 90rem of page; the controller keeps the layout on the number the window has.
+	const five = useRemWide(DASHBOARD_FIVE_FROM_REM);
+	const wanted: GridColumns = five ? 5 : 3;
+	useEffect(() => {
+		ctrl?.setColumns(wanted);
+	}, [ctrl, wanted]);
 	const layout = home.layouts[mode];
 	const arranging = ctrl?.arranging.value === true;
 	// After an edit that moves a control, focus goes to where it went (the card has moved or gone from the page).
@@ -73,7 +82,7 @@ export function DashboardReady({
 			)}
 			{ctrl !== undefined && arranging && <HiddenCards layout={layout} home={home} mode={mode} ctrl={ctrl} />}
 			{ctrl !== undefined && arranging && wide ? (
-				<EditGrid layout={layout} home={home} ctrl={ctrl} />
+				<EditGrid key={home.columns} layout={layout} home={home} ctrl={ctrl} />
 			) : (
 				<ViewGrid
 					layout={layout}
@@ -83,6 +92,10 @@ export function DashboardReady({
 					dress={
 						ctrl !== undefined && arranging
 							? {
+									hiddenSlot: (widget) =>
+										ctrl.undoable.value?.mode === "phone" && ctrl.undoable.value.id === widget.id ? (
+											<UndoNotice title={ctrl.undoable.value.title} ctrl={ctrl} />
+										) : null,
 									above: (widget) =>
 										isMovableWidget(widget.id) ? (
 											<PhoneBar
@@ -109,7 +122,8 @@ export function DashboardReady({
  * through the `source` it is given.
  */
 export function DashboardPage({ source }: { source: DataSource }) {
-	const [ctrl] = useState(() => createDashboardController(source, undefined, source));
+	const five = useRemWide(DASHBOARD_FIVE_FROM_REM);
+	const [ctrl] = useState(() => createDashboardController(source, undefined, source, five ? 5 : 3));
 	useEffect(() => {
 		void ctrl.start();
 	}, [ctrl]);

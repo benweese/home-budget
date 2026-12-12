@@ -847,6 +847,10 @@ export const tilesShown = <T extends { readonly id: TileId }>(
 	show: WidgetShow,
 ): readonly T[] => tiles.filter((t) => show.tiles.includes(t.id));
 
+/** Which layout is being edited, in words: the desktop's on three or five columns, or the phone's. */
+export const editingWords = (mode: DashboardMode, columns: GridColumns): string =>
+	mode === "phone" ? ARRANGE_WORDS.editing.phone : columns === 5 ? ARRANGE_WORDS.editing.wide5 : ARRANGE_WORDS.editing.wide;
+
 /** What the customize controls say, in the words the page uses. */
 export const ARRANGE_WORDS = {
 	open: "Edit dashboard",
@@ -858,9 +862,9 @@ export const ARRANGE_WORDS = {
 	reset: "Back to the usual layout",
 	resetDone: "Back in the usual layout.",
 	hint: {
-		wide: "Press a card to select it, then drag it to move it or drag its corner to resize it. The buttons do the same without dragging: Move, Width, Height and Hide. Add puts a hidden widget back. Changes are saved for you only.",
+		wide: "Press a card to select it, then drag it to move it or drag its corner to resize it. The buttons do the same without dragging: Move, Width, Height and Hide. Every card also has its own Hide button. Hidden cards are listed under Hidden cards, where Add puts one back. Changes are saved for you only.",
 		phone:
-			"Use each card's Move up, Move down and Hide buttons. Add puts a hidden widget back. Changes are saved for you only.",
+			"Use each card's Move up, Move down and Hide buttons. Hidden cards are listed under Hidden cards, where Add puts one back. Changes are saved for you only.",
 	},
 	saveFailed: "Couldn't reach the server, so that wasn't saved. Try again.",
 	tryAgain: "Try again",
@@ -868,7 +872,9 @@ export const ARRANGE_WORDS = {
 	undo: "Undo",
 	undone: "is back where it was.",
 	editing: {
-		wide: "You are editing the desktop layout, three columns wide. Your phone has its own layout: open this page on your phone to change it.",
+		wide: "You are editing the desktop layout, three columns wide. A window 90rem wide or more draws five columns, and what you change here is saved as you see it. Your phone has its own layout: open this page on your phone to change it.",
+		wide5:
+			"You are editing the desktop layout, five columns wide. A narrower window draws three columns from the same layout. Your phone has its own layout: open this page on your phone to change it.",
 		phone:
 			"You are editing the phone layout, one column. Your desktop has its own layout: open this page on a wide screen to change it.",
 	},

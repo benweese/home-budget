@@ -604,6 +604,7 @@ export {
 	cleanDashboardOrder,
 	dashboardLayoutFor,
 	DASHBOARD_MODES,
+	editingWords,
 	GRID_COLUMN_CHOICES,
 	GRID_COLUMNS,
 	hiddenCards,

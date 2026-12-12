@@ -44,6 +44,8 @@ describe("the window of the Last few months card", () => {
 		const w = trendWindow(VIEW, 3);
 		expect(w.months.map((m) => m.month)).toEqual(["2026-06", "2026-07", "2026-08"]);
 		expect(w.asked).toBe(3);
+		expect(w.showing).toBe("Showing the last 3 months.");
+		expect(trendWindow(VIEW, 1).showing).toBe("Showing the last 1 month.");
 		expect(w.short).toBe(false);
 		expect(w.note).toBeUndefined();
 	});

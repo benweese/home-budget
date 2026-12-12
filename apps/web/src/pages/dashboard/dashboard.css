@@ -59,6 +59,11 @@
 		margin: calc(-1 * var(--dash-gap));
 		align-items: stretch;
 	}
+	/* Five columns from 90rem of page: the page decides (`useRemWide`, in the page's own rem, so larger text counts as a narrower
+	   window) and says so in `data-columns`, so the picture and the layout never disagree. */
+	.dash-grid-widgets[data-columns="5"] {
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+	}
 	.dash-grid-widgets > .dash-w[data-dash-id] {
 		grid-column: var(--dash-col) / span var(--dash-span);
 		grid-row: var(--dash-row) / span var(--dash-rows);
@@ -835,6 +840,33 @@
 	background: var(--hb-color-brand);
 	color: var(--hb-color-on-brand, var(--hb-color-bg));
 }
+/* Hide, on the card itself while editing: a native 44px button on the card's top right, above the button that picks the card (so it
+   is pressed, not dragged). A visible word and an eye with a slash, never colour alone. */
+.dash-edit-hide {
+	position: absolute;
+	z-index: 3;
+	top: var(--hb-space-1);
+	right: var(--hb-space-1);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--hb-space-1);
+	box-sizing: border-box;
+	min-width: var(--hb-target-min);
+	min-height: var(--hb-target-min);
+	padding: 0 var(--hb-space-2);
+	border: 2px solid var(--hb-color-border-strong);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-surface-inner);
+	color: var(--hb-color-text);
+	font: inherit;
+	font-size: var(--hb-text-sm);
+	font-weight: 700;
+	cursor: pointer;
+}
+.dash-edit-hide:hover {
+	border-color: var(--hb-color-brand);
+}
 .dash-edit-select {
 	position: absolute;
 	inset: 0;
@@ -929,5 +961,31 @@
 	}
 	.dash-edit-grid > .grid-stack-item > .ui-resizable-se::after {
 		border-color: CanvasText;
+	}
+}
+
+/* The line that takes a hidden card's place on a phone: what happened and Undo, a button 44px high next to the words. */
+.dash-undo-note {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-2) var(--hb-space-3);
+	padding: var(--hb-space-2) var(--hb-space-3);
+	border: 2px dashed var(--hb-color-border-strong);
+	border-radius: var(--hb-radius-card);
+}
+.dash-undo-note > p {
+	margin: 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+@media (forced-colors: active) {
+	.dash-edit-hide {
+		border-color: ButtonText;
+		background: ButtonFace;
+		color: ButtonText;
+	}
+	.dash-edit-hide:hover {
+		border-color: Highlight;
 	}
 }

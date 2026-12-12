@@ -7,6 +7,7 @@
 
 import {
 	ARRANGE_WORDS,
+	editingWords,
 	hiddenCards,
 	maxSpanOf,
 	minSpanOf,
@@ -74,7 +75,7 @@ export function ArrangeBar({
 						{ARRANGE_WORDS.tryAgain}
 					</Button>
 				)}
-				{arranging && undo !== undefined && undo.mode === mode && (
+				{arranging && mode === "wide" && undo !== undefined && undo.mode === mode && (
 					<Button
 						variant="secondary"
 						label={`${ARRANGE_WORDS.undo} hiding ${undo.title}`}
@@ -87,7 +88,7 @@ export function ArrangeBar({
 			{arranging && (
 				<details class="dash-arrange-help">
 					<summary>How editing works</summary>
-					<p class="dash-arrange-hint">{ARRANGE_WORDS.editing[mode]}</p>
+					<p class="dash-arrange-hint">{editingWords(mode, home.columns)}</p>
 					<p class="dash-arrange-hint">{ARRANGE_WORDS.hint[mode]}</p>
 				</details>
 			)}
@@ -95,7 +96,22 @@ export function ArrangeBar({
 	);
 }
 
-/** The widgets the person hid, each with an Add button that puts it back (the first free place on a wide screen, the end of a phone's list). */
+/**
+ * The line that takes a hidden card's place on a phone: what happened and Undo, right where the card was, so nothing is a scroll
+ * away. Focus lands on Undo after a Hide (the card, and the Hide button that had focus, are gone). It goes with the next edit.
+ */
+export function UndoNotice({ title, ctrl }: { title: string; ctrl: DashboardController }) {
+	return (
+		<div class="dash-undo-note">
+			<p>{`${title} is hidden.`}</p>
+			<Button variant="secondary" label={`${ARRANGE_WORDS.undo} hiding ${title}`} onPress={ctrl.undoHide}>
+				{ARRANGE_WORDS.undo}
+			</Button>
+		</div>
+	);
+}
+
+/** The cards the person hid, each with an Add button that puts it back (the first free place on a wide screen, the end of a phone's list). */
 export function HiddenCards({
 	layout,
 	home,
@@ -112,9 +128,9 @@ export function HiddenCards({
 	const hidden = hiddenCards(layout);
 	return (
 		<section class="card dash-hidden" aria-labelledby={labelledBy}>
-			<h2 id={titleId}>Add a widget</h2>
+			<h2 id={titleId}>Hidden cards</h2>
 			{hidden.length === 0 ? (
-				<p>Every widget is on the dashboard.</p>
+				<p>No cards are hidden. Every card has its own Hide button.</p>
 			) : (
 				<ul class="dash-hidden-list">
 					{hidden.map((card) => {
@@ -206,7 +222,7 @@ export function EditToolbar({
 	const title = titleOf(selected, home);
 	const place = widgetPlace(layout, selected);
 	const rows = ctrl.rowsDrawn(selected) ?? widget.h;
-	const spans = spansOf(selected);
+	const spans = spansOf(selected, home.columns);
 	const [minRows, maxRows] = [rowsOf(selected).min, rowsOf(selected).max];
 	const least = Math.max(minRows, ctrl.needed.value[selected] ?? 0);
 	return (
@@ -240,7 +256,10 @@ export function EditToolbar({
 						label={`Width of ${title}`}
 						value={String(widget.span)}
 						options={spans
-							.filter((span) => span >= minSpanOf(selected) && span <= maxSpanOf(selected))
+							.filter(
+								(span) =>
+									span >= minSpanOf(selected, home.columns) && span <= maxSpanOf(selected, home.columns),
+							)
 							.map((span) => ({ value: String(span), label: spanWords(span) }))}
 						onChange={(value) => {
 							const span = spans.find((s) => String(s) === value);

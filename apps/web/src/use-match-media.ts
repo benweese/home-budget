@@ -13,6 +13,14 @@ export const WIDE_SCREEN = "(min-width: 56rem)";
  */
 export const SIDEBAR_FROM_REM = 74;
 
+/**
+ * The width the dashboard's grid goes from three columns to five: 90rem of page, in the page's own rem (`useRemWide`). The
+ * sidebar takes 15rem of it, so five columns get 75rem: at least 14rem each. Below it (and from 56rem) the grid is three
+ * columns; a phone is one. The CSS follows the grid's `data-columns`, so the two can't disagree. At 200% or 300% browser zoom the
+ * window is 45rem or 30rem wide: the phone's layout, never five cramped columns.
+ */
+export const DASHBOARD_FIVE_FROM_REM = 90;
+
 /** The width the header's grid goes from stacked rows to one row (40rem): the demo's login then sits before the avatar. */
 export const HEADER_ONE_ROW = "(min-width: 40rem)";
 

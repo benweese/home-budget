@@ -15,6 +15,8 @@ import {
 	changeText,
 	COMPARE_GAP_WORDS,
 	EMPTY_WORDS,
+	trendWindow,
+	usualMonths,
 	widgetTitle,
 	type InsightsView,
 	type MovableWidgetId,
@@ -214,18 +216,24 @@ function StoresBody({ view }: { view: InsightsView }) {
 	);
 }
 
-function TrendBody({ view }: { view: InsightsView }) {
+function TrendBody({ view, months = usualMonths("wide") }: { view: InsightsView; months?: number }) {
 	const first = useId();
 	const second = useId();
+	// Only the months the card is set to: core cuts the view (and each envelope's row) to the same last few.
+	const window = trendWindow(view, months);
 	const monthName = (m: InsightsView["months"][number]): string =>
 		`${m.short}${m.current ? " (so far)" : ""}${m.coverage === "from-mid-month" ? " (history began part-way)" : ""}`;
-	const totals = barPercents(view.months.map((m) => m.totalCents));
+	const totals = barPercents(window.months.map((m) => m.totalCents));
 	return (
 		<>
+			<p class="dash-in-showing">
+				{window.showing}
+				{window.note === undefined ? "" : ` ${window.note}`}
+			</p>
 			<div class="dash-in-part">
 				<h3 id={first}>All spending</h3>
 				<Bars labelledBy={first}>
-					{view.months.map((m, i) => (
+					{window.months.map((m, i) => (
 						<BarRow
 							key={m.month}
 							name={monthName(m)}
@@ -238,11 +246,11 @@ function TrendBody({ view }: { view: InsightsView }) {
 			</div>
 			<div class="dash-in-part">
 				<h3 id={second}>By envelope</h3>
-				{view.trend.length === 0 ? (
+				{window.rows.length === 0 ? (
 					<p>No envelope has had spending yet.</p>
 				) : (
 					<ul class="dash-trend" role="list">
-						{view.trend.map((row) => {
+						{window.rows.map((row) => {
 							const scale = barPercents(row.cents);
 							return (
 								<li key={row.id} class="dash-trend-item">
@@ -255,7 +263,7 @@ function TrendBody({ view }: { view: InsightsView }) {
 										</span>
 									</p>
 									<Bars>
-										{view.months.map((m, i) => (
+										{window.months.map((m, i) => (
 											<BarRow
 												key={m.month}
 												name={monthName(m)}
@@ -275,12 +283,12 @@ function TrendBody({ view }: { view: InsightsView }) {
 	);
 }
 
-const BODIES: Readonly<Record<InsightsWidgetId, (view: InsightsView) => ComponentChild>> = {
+const BODIES: Readonly<Record<InsightsWidgetId, (view: InsightsView, months: number) => ComponentChild>> = {
 	"insights-highlights": (view) => <HighlightsBody view={view} />,
 	"insights-month": (view) => <MonthBody view={view} />,
 	"insights-envelopes": (view) => <EnvelopesBody view={view} />,
 	"insights-stores": (view) => <StoresBody view={view} />,
-	"insights-trend": (view) => <TrendBody view={view} />,
+	"insights-trend": (view, months) => <TrendBody view={view} months={months} />,
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -351,10 +359,13 @@ export function InsightsWidgetView({
 	id,
 	state,
 	onRetry,
+	months = usualMonths("wide"),
 }: {
 	readonly id: InsightsWidgetId;
 	readonly state: InsightsState;
 	readonly onRetry: () => void;
+	/** How many months Last few months shows (the card's own setting; the other four ignore it). */
+	readonly months?: number;
 }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
@@ -362,7 +373,7 @@ export function InsightsWidgetView({
 		<section class={`card dash-insight dash-insight--${id}`} aria-labelledby={labelledBy}>
 			<h2 id={titleId}>{widgetTitle(id)}</h2>
 			<Status state={state} onRetry={onRetry}>
-				{BODIES[id]}
+				{(view) => BODIES[id](view, months)}
 			</Status>
 		</section>
 	);
@@ -375,19 +386,25 @@ export function InsightsWidgetView({
 export function InsightsWidget({
 	id,
 	ctrl,
+	months = usualMonths("wide"),
 }: {
 	readonly id: InsightsWidgetId;
 	readonly ctrl: DashboardController;
+	/** How many months Last few months shows: the read covers at least that many (twelve is a wider read than the usual six). */
+	readonly months?: number;
 }) {
+	// Only Last few months asks for more than the usual read; the others take whatever is read.
+	const needs = id === "insights-trend" ? months : 0;
 	useLayoutEffect(() => {
-		void ctrl.loadInsights();
-	}, [ctrl]);
+		void ctrl.loadInsights(false, needs);
+	}, [ctrl, needs]);
 	return (
 		<InsightsWidgetView
 			id={id}
 			state={ctrl.insights.value}
+			months={months}
 			onRetry={() => {
-				void ctrl.loadInsights(true);
+				void ctrl.loadInsights(true, needs);
 			}}
 		/>
 	);

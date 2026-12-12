@@ -837,6 +837,8 @@ export interface DashboardHome {
 	readonly today: IsoDate;
 	readonly viewer: { readonly id: string; readonly name: string; readonly isAdmin: boolean };
 	readonly admin: { readonly id: string; readonly name: string };
+	/** How many columns `layouts.wide` is drawn on: three, or five from 90rem of page. */
+	readonly columns: GridColumns;
 	/** The viewer's layout for each screen: ordered widgets with their width, whether hidden and what they show. */
 	readonly layouts: Readonly<Record<DashboardMode, readonly DashboardWidget[]>>;
 	/** A layout is not the app's own: the viewer changed it (so "Back to the usual layout" has something to do). */
@@ -930,6 +932,7 @@ export function dashboardHome(
 		today,
 		viewer,
 		admin,
+		columns,
 		layouts,
 		customized: {
 			wide: !isUsualLayout(role, "wide", layouts.wide, columns),

@@ -15,6 +15,8 @@ export interface TrendWindow {
 	readonly rows: readonly TrendRow[];
 	/** The number of months the person chose. */
 	readonly asked: number;
+	/** What the card is showing, in words: "Showing the last 3 months." */
+	readonly showing: string;
 	/** Fewer months than asked for: the history is shorter than the choice. */
 	readonly short: boolean;
 	/** The words for a short history ("Only 2 months of history so far."), or none. */
@@ -42,6 +44,7 @@ export function trendWindow(view: Pick<InsightsView, "months" | "trend">, asked:
 		months,
 		rows,
 		asked: count,
+		showing: `Showing the last ${String(count)} ${count === 1 ? "month" : "months"}.`,
 		short,
 		...(short ? { note: trendShortNote(months.length) } : {}),
 	};

@@ -691,9 +691,11 @@ export interface DataSource {
 	 * What the dashboard's Insights widgets show (MR-230): this month and the few before it, summed by core on the server (or,
 	 * on the demo, from the Addams household), for the signed-in person (another person's private things keep their amount and
 	 * lose their name). One read serves every Insights widget on the page. Rejects with {@link DataSourceError} when it can't
-	 * be read; "not enough history yet" is an answer, not an error.
+	 * be read; "not enough history yet" is an answer, not an error. `months` is how many calendar months to read, this one
+	 * included (2 to 12; left out, the usual six): a card that shows twelve asks for twelve, and the sentences and the other
+	 * cards read the same whatever it is.
 	 */
-	getInsights(): Promise<InsightsView>;
+	getInsights(months?: number): Promise<InsightsView>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }
