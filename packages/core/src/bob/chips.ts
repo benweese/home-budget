@@ -215,7 +215,9 @@ export const bobChipsFor = (role: BobRole, chips: readonly BobChip[] = BOB_CHIPS
 
 /** Politeness and address a question may start with, and what it may end with: neither changes what is asked. */
 const CHIP_LEAD =
+	// eslint-disable-next-line security/detect-unsafe-regex -- one alternation of whole words under one `+`, anchored at the start; questions are 500 characters at most and timed worst-case in bob-act-redos.test.ts.
 	/^(?:(?:hey|hi|hello|ok|okay|so|bob|budget bob|please|pls|quick question|can you|could you|would you|will you|tell me|show me|i want to know|i would like to know|i need to know|do you know)\b\s*)+/;
+// eslint-disable-next-line security/detect-unsafe-regex -- one alternation of whole words under one `+`; questions are 500 characters at most and timed worst-case in bob-act-redos.test.ts.
 const CHIP_TAIL = /(?:\s+(?:please|pls|thanks|thank you|for me))+$/;
 
 /**

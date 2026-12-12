@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bobLooksLikeAct, parseBobAct, parseIsoDate } from "../src/index.ts";
+import { bobChipFor, bobLooksLikeAct, parseBobAct, parseIsoDate } from "../src/index.ts";
 
 /**
  * The request patterns in `act-parse.ts` are long, so the ESLint security rule that counts quantifiers flags them. This is the
@@ -28,6 +28,11 @@ const HEADS = [
 	"move the date to ",
 	"take off the date from ",
 	"change x to ",
+	"put the date at ",
+	"make it due ",
+	"we want to save for a trip, ",
+	"how can we save ",
+	"i would like to put away ",
 ];
 const PUMPS = [
 	"a ",
@@ -53,6 +58,17 @@ const PUMPS = [
 	"from ",
 	"of jan ",
 	"of december ",
+	"end of ",
+	"by the end of ",
+	"end of next ",
+	"the end of this ",
+	"four hundred and ",
+	"one hundred ",
+	"and a ",
+	"we are trying to ",
+	"help me ",
+	"put away ",
+	"set aside money ",
 ];
 const TAILS = ["", "!", " $", " to", " at", "#"];
 
@@ -68,6 +84,20 @@ describe("worst-case questions", () => {
 					bobLooksLikeAct(question);
 					worst = Math.max(worst, performance.now() - started);
 				}
+			}
+		}
+		expect(worst).toBeLessThan(WORST_MS);
+	});
+
+	it("a chip is looked up in well under a second however much politeness is piled on", () => {
+		const unit = ["please ", "thanks ", "for me ", "hey ", "bob ", "can you ", "tell me ", "so ", "a ", "1 "];
+		let worst = 0;
+		for (const pump of unit) {
+			for (const tail of ["", "!", " x", " please", " thank you"]) {
+				const question = fill(pump).slice(0, MAX_QUESTION - tail.length) + tail;
+				const started = performance.now();
+				bobChipFor(question, "admin");
+				worst = Math.max(worst, performance.now() - started);
 			}
 		}
 		expect(worst).toBeLessThan(WORST_MS);

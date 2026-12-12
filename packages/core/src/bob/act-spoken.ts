@@ -158,12 +158,12 @@ export function withSpokenAmounts(text: string): string {
 	let out = "";
 	let copied = 0;
 	for (let i = 0; i < tokens.length; i += 1) {
-		const first = tokens[i];
+		const first = tokens.at(i);
 		if (first === undefined || !["unit", "tens", "a"].includes(first.kind)) continue;
 		// The longest run of number words that follows, with "and" only between two of them.
 		let stop = i;
 		for (let j = i + 1; j < tokens.length; j += 1) {
-			const token = tokens[j];
+			const token = tokens.at(j);
 			const before = tokens[j - 1];
 			if (token === undefined || before === undefined || !joined(before, token)) break;
 			if (!["unit", "tens", "hundred", "thousand", "and"].includes(token.kind)) break;
@@ -244,6 +244,7 @@ function lastDayOf(year: number, month: number): IsoDate | undefined {
 
 /** "end of June", "the end of the month", "end of next month", "end of the year": the words that name a month's last day. */
 export const END_OF_PATTERN =
+	// eslint-disable-next-line security/detect-unsafe-regex -- many optional groups, no (a+)+ loop; questions are 500 characters at most and timed worst-case in bob-act-redos.test.ts.
 	/(?:\b(?:by|before|until|on|for|due|the)\s+)?\bend\s+of\s+(?:(?<month>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)|(?:(?:the|this)\s+)?(?<which>month|year)|(?<next>next)\s+month)\b/gi;
 
 /** The day an "end of ..." phrase means, given what it captured: the next such last day on or after `today`. */
