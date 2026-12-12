@@ -1,7 +1,9 @@
 /**
  * The `/api` routes, in one chain so Hono RPC can type them (`AppType`): `hc<AppType>(origin)` gives apps/web a
  * typed client. The security headers and `no-store` are set by the root app around everything here (`src/index.ts`).
- * Order matters: `/api/health` and Discord's `POST /api/discord/interactions` answer without a login or a clock, then the clock-header check, and everything after
+ * Order matters: `/api/health` and Discord's `POST /api/discord/interactions` answer without a login or a clock. Then, for
+ * everyone, the write guards of `cross-site.ts` (a write another site started is a 403; a write body that isn't JSON is a 415)
+ * and the clock-header check. Then `authenticate`, the clock and the write limit of `rate-limit.ts`; everything after
  * `authenticate` needs a signed-in person.
  */
 
@@ -10,7 +12,9 @@ import { createDb } from "../db/index.ts";
 import { checkPullOverdue } from "../jobs/overdue.ts";
 import { authenticate } from "./auth.ts";
 import { readClock, readNowHeader, realNow } from "./clock.ts";
+import { refuseCrossSiteWrites, requireJsonBody } from "./cross-site.ts";
 import { ApiError } from "./errors.ts";
+import { limitWrites } from "./rate-limit.ts";
 import type { AppEnv } from "./env.ts";
 import { accountRoutes } from "./routes/account.ts";
 import { adminRoutes } from "./routes/admin.ts";
@@ -51,12 +55,17 @@ export const api = new Hono<AppEnv>()
 	// Discord's bot endpoint: no Access login (Discord can't carry one) and no clock header. Its own guards are the signature
 	// and the server check, in routes/discord.ts.
 	.route("/", discordRoutes)
+	// A write that another site started is refused before anything else looks at it (cross-site.ts).
+	.use("*", refuseCrossSiteWrites)
+	// A write body that isn't declared as JSON is refused too, so a body-less schema never reads it as `{}` (cross-site.ts).
+	.use("*", requireJsonBody)
 	.use("*", readNowHeader)
 	// Before the login, on purpose: where the dev routes are off they are a 404 for everyone, so a deployment check can
 	// see it without a login. That reveals only that the prefix is special, never data; every other path still fails
 	// closed with a 401.
 	.use("/dev/*", devRoutesOff)
-	.use("*", authenticate, readClock)
+	// Behind the login and the clock: a person writing faster than a household ever does is told to wait (rate-limit.ts).
+	.use("*", authenticate, readClock, limitWrites)
 	.route("/", readRoutes)
 	.route("/", pageRoutes)
 	.route("/", bobRoutes)
