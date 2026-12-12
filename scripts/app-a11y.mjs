@@ -160,6 +160,12 @@ const onSpend =
 		await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 10_000 });
 		for (const step of steps) await step(page);
 	};
+/** Phone width only: the envelope cards start collapsed on the dashboard and Partner's page, behind a toggle. From 60rem there is none. */
+const openEnvelopes = async (page) => {
+	const toggle = page.getByRole("button", { name: "Envelopes this week" });
+	if ((await toggle.count()) > 0 && (await toggle.getAttribute("aria-expanded")) === "false")
+		await toggle.click();
+};
 const seeHeading = (name) => (page) =>
 	page.getByRole("heading", { level: 2, name, exact: true }).waitFor({ timeout: 5_000 });
 /** A page link inside the header's "Switch page" menu (other links on a page can have the same words). */
@@ -453,12 +459,6 @@ const pickCard = (title) => async (page) => {
 			.getByRole("button", { name: `${title}, `, exact: false })
 			.first()
 			.click();
-};
-/** Phone width only: the envelope cards start collapsed on the dashboard, behind a toggle. From 60rem there is none. */
-const openEnvelopes = async (page) => {
-	const toggle = page.getByRole("button", { name: "Envelopes this week" });
-	if ((await toggle.count()) > 0 && (await toggle.getAttribute("aria-expanded")) === "false")
-		await toggle.click();
 };
 const addCharge =
 	(amount, note, { day } = {}) =>
