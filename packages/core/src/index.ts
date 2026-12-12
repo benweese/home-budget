@@ -49,6 +49,7 @@ export {
 	AVATAR_SOURCE_MAX_BYTES,
 	PICTURE_WORDS,
 	checkAvatarPicture,
+	avatarPictureOf,
 	checkAvatarSource,
 	squareCrop,
 	type AvatarPicture,

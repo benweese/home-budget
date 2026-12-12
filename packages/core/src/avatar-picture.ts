@@ -198,3 +198,9 @@ export function checkAvatarSource(file: {
 	if (file.size > AVATAR_SOURCE_MAX_BYTES) return { ok: false, error: PICTURE_WORDS.tooBigFile };
 	return { ok: true };
 }
+
+/** A stored value as page data: the picture's data address when it is still a good picture, else null (a row edited by hand shows no picture). */
+export function avatarPictureOf(stored: unknown): string | null {
+	const checked = checkAvatarPicture(stored);
+	return checked.ok ? checked.value.dataUrl : null;
+}

@@ -72,10 +72,23 @@ export const people = sqliteTable(
 		/** What the login service calls this person (Access identity). Set by the owner; never in git. */
 		accessSubject: text("access_subject").unique(),
 		/**
-		 * One of the app's built-in avatar keys (`AVATAR_KEYS` in core), never an image. Empty = show initials. Not
-		 * CHECKed on purpose: a key the app doesn't know is read as empty (`avatarOf`), so the list can change in code alone.
+		 * One of the app's built-in icon keys (`AVATAR_KEYS` in core). Empty = show initials. Not CHECKed on purpose: a key
+		 * the app doesn't know is read as empty (`avatarOf`), so the list can change in code alone.
 		 */
 		avatar: text("avatar"),
+		/**
+		 * The colour this person picked for their avatar (`AVATAR_COLOURS` in core). Empty = the automatic colour. Not CHECKed on
+		 * purpose, like `avatar`: a colour the app doesn't know is read as empty (`avatarColourOf`).
+		 */
+		avatarColour: text("avatar_colour"),
+		/**
+		 * The picture this person uploaded: a `data:image/jpeg|png|webp;base64,...` address of at most 10 KB decoded, written
+		 * only by the Account page after core's `checkAvatarPicture`. Empty = no picture (the colour and icon show). It is
+		 * read with the rest of the row on every request, so the cap is small; it is never put in a snapshot, never logged.
+		 * Not CHECKed on purpose: it is read back through `checkAvatarPicture` too (`pictureOf`), so a row that was edited by
+		 * hand and is no longer a good picture is shown as no picture.
+		 */
+		avatarPicture: text("avatar_picture"),
 		/**
 		 * This person's own order of the dashboard's cards (MR-120): a JSON list of card ids. Empty = the app's own order.
 		 * Not CHECKed on purpose: it is read through `cleanDashboardOrder`, so an id the app no longer knows is left out

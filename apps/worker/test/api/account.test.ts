@@ -16,6 +16,7 @@ import { cardFromRow } from "../../src/db/map.ts";
 import { persistNewCard } from "../../src/api/account-writes.ts";
 import { createDb } from "../../src/db/index.ts";
 import * as t from "../../src/db/schema.ts";
+import { PICTURE_JPEG, PICTURE_PNG, PICTURE_WEBP } from "@home-budget/mocks";
 import { NOW, call, refused, seedApi, type Who } from "./helpers.ts";
 
 seedApi();
@@ -33,7 +34,11 @@ const removeCard = (as: Who, id: string) =>
 	call("/api/account/cards/remove", { as, method: "POST", body: { id } });
 const result = async (res: Response) => accountResultSchema.parse(await res.json());
 const row = async (id: string) =>
-	await env.DB.prepare("SELECT name, tag, avatar, phone FROM people WHERE id = ?").bind(id).first();
+	await env.DB.prepare(
+		"SELECT name, tag, avatar, avatar_colour, avatar_picture, phone FROM people WHERE id = ?",
+	)
+		.bind(id)
+		.first();
 /** The parsed `after` of an audit line, as plain keys. */
 const afterOf = (line: Record<string, unknown>): Record<string, unknown> => {
 	const parsed: unknown = JSON.parse(String(line["after"]));
@@ -54,6 +59,8 @@ describe("GET /api/account: the signed-in person's own details", () => {
 		expect(gomez).toEqual({
 			name: "Gomez",
 			avatar: "badge-1",
+			colour: null,
+			picture: null,
 			phoneEnd: null,
 			cards: [{ id: "card-001", last4: TAKEN_CARD }],
 		});
@@ -167,7 +174,7 @@ describe("PUT /api/account: the name", () => {
 });
 
 describe("PUT /api/account: the avatar", () => {
-	test("picks a built-in picture, then Initials (stored as none)", async () => {
+	test("picks a built-in icon, then Initials (stored as none)", async () => {
 		expect(await result(await put("morticia", { field: "avatar", avatar: "badge-5" }))).toMatchObject({
 			kind: "saved",
 			profile: { avatar: "badge-5" },
@@ -186,10 +193,192 @@ describe("PUT /api/account: the avatar", () => {
 			expect(await result(await put("morticia", { field: "avatar", avatar }))).toEqual({
 				kind: "refused",
 				field: "avatar",
-				error: "Pick one of the pictures, or Initials.",
+				error: "Pick one of the icons, or Initials.",
 			});
 		}
 		expect((await row("morticia"))?.["avatar"]).toBe("badge-2");
+	});
+});
+
+describe("PUT /api/account: colour and picture", () => {
+	const mine = async (as: Who) => (await get(as)) as ReturnType<typeof accountProfileSchema.parse>;
+	const reset = async () => {
+		await env.DB.prepare(
+			"UPDATE people SET avatar_colour = NULL, avatar_picture = NULL, avatar = 'badge-2' WHERE id = 'morticia'",
+		).run();
+	};
+
+	test("saves the colour with the icon, answers with both, and the next read agrees", async () => {
+		const res = await put("morticia", { field: "avatar", avatar: "bobcat", colour: "green" });
+		expect(await result(res)).toMatchObject({
+			kind: "saved",
+			profile: { avatar: "bobcat", colour: "green", picture: null },
+		});
+		expect(await row("morticia")).toMatchObject({
+			avatar: "bobcat",
+			avatar_colour: "green",
+			avatar_picture: null,
+		});
+		expect(await mine("morticia")).toMatchObject({ avatar: "bobcat", colour: "green" });
+		await reset();
+	});
+
+	test("an icon sent alone leaves the colour and the picture as they are", async () => {
+		await put("morticia", { field: "avatar", avatar: "owl", colour: "pink", picture: PICTURE_PNG });
+		await put("morticia", { field: "avatar", avatar: "fish" });
+		expect(await mine("morticia")).toMatchObject({ avatar: "fish", colour: "pink", picture: PICTURE_PNG });
+		await reset();
+	});
+
+	test("stores a good picture as sent, hands it back, and Remove clears only the picture", async () => {
+		for (const picture of [PICTURE_PNG, PICTURE_JPEG, PICTURE_WEBP]) {
+			const answer = await result(
+				await put("morticia", { field: "avatar", avatar: "bobcat", colour: "teal", picture }),
+			);
+			expect(answer).toMatchObject({ kind: "saved", profile: { picture } });
+			expect((await row("morticia"))?.["avatar_picture"]).toBe(picture);
+		}
+		const removed = await result(
+			await put("morticia", { field: "avatar", avatar: "bobcat", colour: "teal", picture: null }),
+		);
+		expect(removed).toMatchObject({
+			kind: "saved",
+			profile: { avatar: "bobcat", colour: "teal", picture: null },
+		});
+		expect(await row("morticia")).toMatchObject({
+			avatar: "bobcat",
+			avatar_colour: "teal",
+			avatar_picture: null,
+		});
+		await reset();
+	});
+
+	test("refuses a colour that isn't in the palette, and writes nothing", async () => {
+		for (const colour of ["red", "#5cc4c4", "Teal", ""]) {
+			expect(await result(await put("morticia", { field: "avatar", avatar: "owl", colour }))).toEqual({
+				kind: "refused",
+				field: "avatar",
+				error: "Pick one of the colours.",
+			});
+		}
+		expect((await row("morticia"))?.["avatar"]).toBe("badge-2");
+	});
+
+	test("refuses anything that isn't a plain JPEG, PNG or WebP of the right size, and never repeats it", async () => {
+		const png = PICTURE_PNG.slice("data:image/png;base64,".length);
+		const bad = [
+			`data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString("base64")}`,
+			`data:image/gif;base64,${png}`,
+			"https://example.com/me.png",
+			"/api/people/gomez/avatar",
+			`data:image/jpeg;base64,${png}`,
+			`data:image/png;base64,${png}!`,
+			`data:image/png;base64,${"A".repeat(14_500)}`,
+			"data:text/html;base64,PHNjcmlwdD4=",
+			"",
+		];
+		for (const picture of bad) {
+			const res = await put("morticia", { field: "avatar", avatar: "owl", picture });
+			// Too long for the schema is a 400; the rest are a 200 refusal with the picture's own words.
+			if (res.status === 400) continue;
+			const text = await res.text();
+			expect(JSON.parse(text)).toMatchObject({ kind: "refused", field: "avatar" });
+			expect(text).not.toContain(picture === "" ? "\u0000" : picture);
+		}
+		expect((await row("morticia"))?.["avatar_picture"]).toBeNull();
+		expect((await row("morticia"))?.["avatar"]).toBe("badge-2");
+	});
+
+	test("a picture past the schema's size is a 400, one past the body limit a 413, and unknown keys are a 400", async () => {
+		const big = `data:image/png;base64,${"A".repeat(14_500)}`;
+		const huge = `data:image/png;base64,${"A".repeat(20_000)}`;
+		expect(
+			(
+				await call("/api/account", {
+					as: "morticia",
+					method: "PUT",
+					body: { field: "avatar", avatar: "owl", picture: huge },
+				})
+			).status,
+		).toBe(413);
+		expect(
+			(await refused(await put("morticia", { field: "avatar", avatar: "owl", picture: big }))).status,
+		).toBe(400);
+		expect(
+			(await refused(await put("morticia", { field: "avatar", avatar: "owl", person: "gomez" }))).status,
+		).toBe(400);
+		expect(
+			(await refused(await put("morticia", { field: "avatar", avatar: "owl", picture: 5 }))).status,
+		).toBe(400);
+	});
+
+	test("only your own: the admin saving changes the admin's row, a member's changes the member's, and nobody else's", async () => {
+		await put("gomez", { field: "avatar", avatar: "star", colour: "blue", picture: PICTURE_JPEG });
+		expect(await row("gomez")).toMatchObject({
+			avatar: "star",
+			avatar_colour: "blue",
+			avatar_picture: PICTURE_JPEG,
+		});
+		expect(await row("morticia")).toMatchObject({
+			avatar: "badge-2",
+			avatar_colour: null,
+			avatar_picture: null,
+		});
+		await put("morticia", { field: "avatar", avatar: "heart", colour: "sand" });
+		expect(await row("gomez")).toMatchObject({ avatar: "star", avatar_colour: "blue" });
+		expect(await row("wednesday")).toMatchObject({ avatar: null, avatar_colour: null, avatar_picture: null });
+		await env.DB.prepare(
+			"UPDATE people SET avatar = 'badge-1', avatar_colour = NULL, avatar_picture = NULL WHERE id = 'gomez'",
+		).run();
+		await reset();
+	});
+
+	test("the avatar is not private: everyone sees everyone's colour and picture in the people list, and in no snapshot", async () => {
+		await put("morticia", { field: "avatar", avatar: "owl", colour: "orange", picture: PICTURE_PNG });
+		for (const as of ["gomez", "morticia"] as const) {
+			const list = (await (await call("/api/people", { as })).json()) as {
+				people: { id: string; colour: unknown; picture: unknown }[];
+			};
+			expect(list.people.find((p) => p.id === "morticia")).toMatchObject({
+				colour: "orange",
+				picture: PICTURE_PNG,
+			});
+			for (const path of ["/api/snapshot/partner", "/api/snapshot/ledger", "/api/snapshot/dashboard"]) {
+				expect(await (await call(path, { as })).text()).not.toContain("data:image");
+			}
+		}
+		await reset();
+	});
+
+	test("a stored value that is no longer a good picture, or colour, reads as none", async () => {
+		await env.DB.prepare(
+			"UPDATE people SET avatar_colour = 'red', avatar_picture = 'data:image/svg+xml;base64,AAAA' WHERE id = 'morticia'",
+		).run();
+		expect(await mine("morticia")).toMatchObject({ colour: null, picture: null });
+		const list = (await (await call("/api/people", { as: "gomez" })).json()) as {
+			people: { id: string; colour: unknown; picture: unknown }[];
+		};
+		expect(list.people.find((p) => p.id === "morticia")).toMatchObject({ colour: null, picture: null });
+		await reset();
+	});
+
+	test("setting what is already saved writes nothing: no audit line", async () => {
+		await put("morticia", { field: "avatar", avatar: "owl", colour: "pink", picture: PICTURE_PNG });
+		const before = (await auditLines("people", "morticia")).length;
+		await put("morticia", { field: "avatar", avatar: "owl", colour: "pink", picture: PICTURE_PNG });
+		await put("morticia", { field: "avatar", avatar: "owl" });
+		expect((await auditLines("people", "morticia")).length).toBe(before);
+		await reset();
+	});
+
+	test("one audit line, fixed words, with no picture, colour or icon in it", async () => {
+		const before = (await auditLines("people", "morticia")).length;
+		await put("morticia", { field: "avatar", avatar: "bird", colour: "violet", picture: PICTURE_WEBP });
+		const lines = (await auditLines("people", "morticia")).slice(before);
+		expect(lines).toHaveLength(1);
+		expect(afterOf(lines[0] ?? {})).toEqual({ what: "changed avatar" });
+		expect(JSON.stringify(lines)).not.toMatch(/bird|violet|data:image|UklGR/);
+		await reset();
 	});
 });
 

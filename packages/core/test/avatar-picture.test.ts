@@ -5,6 +5,7 @@ import {
 	AVATAR_PICTURE_MAX_SIDE,
 	AVATAR_SOURCE_MAX_BYTES,
 	PICTURE_WORDS,
+	avatarPictureOf,
 	checkAvatarPicture,
 	checkAvatarSource,
 	squareCrop,
@@ -244,6 +245,18 @@ describe("checkAvatarPicture: what is refused", () => {
 		const answer = checkAvatarPicture(sent);
 		expect(answer.ok).toBe(false);
 		expect(JSON.stringify(answer)).not.toContain("script");
+	});
+});
+
+describe("avatarPictureOf", () => {
+	it("gives back a good stored picture and null for anything else", () => {
+		const good = dataUrl("png", png(8, 8));
+		expect(avatarPictureOf(good)).toBe(good);
+		expect(avatarPictureOf(null)).toBeNull();
+		expect(avatarPictureOf(undefined)).toBeNull();
+		expect(avatarPictureOf("")).toBeNull();
+		expect(avatarPictureOf("https://example.com/a.png")).toBeNull();
+		expect(avatarPictureOf(dataUrl("png", jpeg(8, 8)))).toBeNull();
 	});
 });
 
