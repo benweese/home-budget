@@ -17,6 +17,7 @@ import { askBob } from "../../bob/ask.ts";
 import { cancelProposal, confirmProposal } from "../../bob/proposals.ts";
 import { z } from "zod";
 import type { AppEnv } from "../env.ts";
+import { askWait, tooFast } from "../rate-limit.ts";
 import { emptyQuery, validate } from "../schemas.ts";
 import { smallBody } from "./pages.ts";
 
@@ -31,6 +32,9 @@ export const bobRoutes = new Hono<AppEnv>()
 	// A question (a body over 16 KB is a 413 before it is read; a question is at most 500 characters).
 	.post("/bob", smallBody, validate("json", bobAskBodySchema), async (c) => {
 		const { question } = c.req.valid("json");
+		// A burst of questions is told to wait before any place is booked or the model is called (rate-limit.ts).
+		const wait = await askWait(c.get("db"), c.get("viewer").id, c.get("clock").now);
+		if (wait !== undefined) return tooFast(c, "ask", wait);
 		const answer = await askBob(
 			c.env,
 			{ asker: c.get("viewer"), question, channel: "app" },

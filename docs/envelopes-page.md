@@ -2,7 +2,7 @@
 
 Where everyone looks at **custom and fund envelopes**, and both the admin and the member make, change, close and reopen them: an envelope for one purpose, like a trip, a party
 or a gift fund, with a first day, a last day and a total. It is at `/envelopes`, fits a phone, and is in the "Switch page" menu
-for the admin and the member alike on every screen width. The three weekly envelopes are listed, never closed for good or renamed; the admin changes what each holds a week ([MR-183](./money-rules)) and can close one for the week ([MR-184](./money-rules)).
+for the admin and the member alike on every screen width (on a phone that menu is the panel the bottom bar's Menu tab opens; Envelopes has no tab of its own there). The three weekly envelopes are listed, never closed for good or renamed; the admin changes what each holds a week ([MR-183](./money-rules)) and can close one for the week ([MR-184](./money-rules)).
 The member sees the same list, the same numbers, the same "See the charges" links and the same Add, Edit, Close and Reopen buttons for custom and fund envelopes ([MR-132](./money-rules)), and none of a fund's money buttons or the weekly rows' buttons (Change amount, Close this week): those stay the admin's.
 
 It reads one thing, the Envelopes snapshot (`GET /api/envelope-editor`), and core's view models word it

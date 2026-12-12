@@ -60,14 +60,21 @@ body {
 	display: flex;
 	flex-direction: column;
 	min-width: 0;
+	/* Room under the footer for the phone's fixed tab bar (its measured height, published by the bar while it is in the page; none
+	   on a wide screen), so the last thing on a page can be scrolled clear of it. */
+	padding-block-end: var(--hb-tabbar-h, 0px);
+}
+/* A focused control that the browser scrolls into view stops short of the fixed bar too (WCAG 2.4.11 Focus Not Obscured). */
+html {
+	scroll-padding-block-end: var(--hb-tabbar-h, 0px);
 }
 .site-chrome {
 	min-width: 0;
 }
 
-/* The header on a phone: the Menu button, then the brand beside it while there is room (the name wraps under the mark in
-   whole words before it pushes anything out), and the demo's login on a row of its own. Nothing overlaps at 320px or at
-   310% text: the row wraps. */
+/* The header on a phone: the brand (the name wraps under the mark in whole words before it pushes anything out), and the demo's
+   login on a row of its own. The Menu is a tab in the bottom bar (.tab-bar), not here. Nothing overlaps at 320px or at 310%
+   text: the row wraps. */
 .site-header {
 	display: flex;
 	flex-wrap: wrap;
@@ -102,26 +109,6 @@ body {
 }
 .site-header .site-person {
 	flex: 0 0 100%;
-}
-/* The phone's Menu button: a bordered 44px button, three lines and the word. */
-.site-menu-button {
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	gap: var(--hb-space-2);
-	box-sizing: border-box;
-	min-height: var(--hb-target-min);
-	padding-inline: var(--hb-space-3);
-	border: 2px solid var(--hb-color-border);
-	border-radius: var(--hb-radius-control);
-	background: transparent;
-	color: var(--hb-color-text);
-	font: inherit;
-	font-weight: 700;
-	cursor: pointer;
-}
-.site-menu-button[aria-expanded="true"] {
-	border-color: var(--hb-color-brand);
 }
 @container shell (min-width: 74rem) {
 	.shell-body {
@@ -497,6 +484,119 @@ ul.gallery-row {
 	}
 }
 
+/* The phone's bottom tab bar (ADR 0033): one nav of five equal columns fixed to the bottom of the screen, below 74rem of the
+   page's own text size (the bar is only in the page then). Icons only; each tab's name is hidden text. The current tab has a bar
+   on top, a heavier filled icon, a lighter fill AND aria-current, so it is never colour alone. Targets are 56px or more tall
+   and a fifth of the width (64px at 320px). Sizes are in em (the bar inherits the page's own text size, so they are rem here, and a
+   gallery frame can scale them): the icon is 1.75em (it grows with the text) but never more than half a column (10cqw).
+   The bar's own height is measured and published as --hb-tabbar-h (see TabBar.tsx). No animation. It is drawn after the page,
+   at the end of the document, as it is at the bottom of the screen. */
+.tab-bar {
+	position: fixed;
+	inset-inline: 0;
+	inset-block-end: 0;
+	z-index: 10;
+	box-sizing: border-box;
+	/* The bar's own width is what its sizes are measured against (cqw), so a frame in the gallery behaves like the screen. */
+	container-type: inline-size;
+	background: var(--hb-color-surface-raised);
+	border-block-start: 1px solid var(--hb-color-border);
+	padding-block-end: env(safe-area-inset-bottom);
+	padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+.tab-bar-list {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.tab-bar-item {
+	min-width: 0;
+}
+.tab-bar-item + .tab-bar-item {
+	border-inline-start: 1px solid var(--hb-color-divider);
+}
+.tab-bar-tab {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.25em;
+	box-sizing: border-box;
+	width: 100%;
+	/* The tallest tab sets the row's height (the words wrap); the others fill it, so the current tab's background is a whole column. */
+	height: 100%;
+	min-width: 0;
+	min-height: 56px;
+	padding: min(0.5em, 2cqw) 0.25em;
+	/* The bar for the current tab is this border: transparent on every other tab, so nothing moves when the page changes. */
+	border: 0;
+	border-block-start: 4px solid transparent;
+	border-radius: 0;
+	background: transparent;
+	color: var(--hb-color-brand);
+	font: inherit;
+	text-decoration: none;
+	cursor: pointer;
+}
+/* The focus ring sits inside the tab: outside it, the bar's edge and the screen's would cut it off. */
+.tab-bar-tab:focus-visible {
+	outline-offset: -4px;
+}
+/* Only where a pointer can really hover: on a touch screen (iOS especially) a press leaves :hover stuck on the tab, and a tab that
+   looks current when it is not is a wrong signal. */
+@media (hover: hover) {
+	.tab-bar-tab:hover {
+		background: var(--hb-color-surface-inner);
+	}
+}
+.tab-bar-tab .hb-icon {
+	width: min(1.75em, 10cqw);
+	height: min(1.75em, 10cqw);
+	margin: 0;
+}
+/* Where you are (the page, or the section a page is in, or the Menu while you are on a page its panel holds). */
+.tab-bar-tab[aria-current] {
+	background: var(--hb-color-surface-inner);
+	border-block-start-color: var(--hb-color-brand);
+	color: var(--hb-color-text);
+	font-weight: 700;
+}
+/* Words on: the short word under the icon (TAB_BAR_SHOWS_WORDS). It wraps inside the column, whole words first, and the bar grows. */
+.tab-bar-word {
+	max-width: 100%;
+	font-size: 0.875em;
+	line-height: 1.25;
+	overflow-wrap: anywhere;
+	text-align: center;
+}
+@media (forced-colors: active) {
+	.tab-bar {
+		border-block-start-color: CanvasText;
+	}
+	/* A transparent border is drawn in a system colour here: paint the other tabs' bar as the page's own background. */
+	.tab-bar-tab {
+		forced-color-adjust: auto;
+		border-block-start-color: Canvas;
+		color: LinkText;
+	}
+	.tab-bar-item + .tab-bar-item {
+		border-inline-start-color: CanvasText;
+	}
+	.tab-bar-tab[aria-current] {
+		color: LinkText;
+		border-block-start-color: LinkText;
+		outline: 2px solid LinkText;
+		outline-offset: -2px;
+	}
+	.tab-bar-tab:focus-visible {
+		outline-color: Highlight;
+	}
+}
+
 /* The phone's panel: a modal <dialog> at the left edge, covering part of the page (a strip of the page stays to press on to
    close it). It just appears (no animation). The page behind is inert, and a screen reader stays inside it. The dialog's own
    box has no padding, so a press that lands on the dialog itself is a press on the page behind it. */
@@ -612,7 +712,7 @@ html:has(dialog.site-panel:modal) {
 /* On paper the page is what is wanted, whatever the width of the screen it was opened on. */
 @media print {
 	.site-chrome > :not(.site-header),
-	.site-menu-button {
+	.tab-bar {
 		display: none;
 	}
 	.desktop-only-phone {
@@ -656,7 +756,7 @@ html:has(dialog.site-panel:modal) {
 }
 /* These states are as wide as a rem count (15rem, 24rem, 26rem), so at 310% text on a phone they are wider than the screen:
    the caption's column takes only the room there is, and the state shrinks to it, never the page scrolling sideways. */
-.gallery-state:has(> .gallery-sidebar, > .gallery-panel, > .gallery-phone-header) {
+.gallery-state:has(> .gallery-sidebar, > .gallery-panel, > .gallery-phone-header, > .gallery-tabbar) {
 	grid-template-columns: minmax(0, 1fr);
 }
 /* The gallery's panel is not the full-height dialog, so its foot would sit right under the links: this gap stands in for
@@ -684,4 +784,25 @@ html:has(dialog.site-panel:modal) {
 	height: auto;
 	min-height: 40rem;
 	z-index: auto;
+}
+
+/* The gallery's tab bars: each in a phone-sized frame, in the page's flow (the real bar is fixed to the screen). A frame can be
+   320px wide and can scale its text (the bar's sizes are em), to show the bar at 200% and 300% text. */
+.gallery-tabbar {
+	box-sizing: border-box;
+	width: 402px;
+	max-width: 100%;
+	border: 1px solid var(--hb-color-divider);
+}
+.gallery-tabbar .tab-bar {
+	position: static;
+}
+.gallery-tabbar--narrow {
+	width: 320px;
+}
+.gallery-tabbar--large {
+	font-size: 200%;
+}
+.gallery-tabbar--larger {
+	font-size: 300%;
 }

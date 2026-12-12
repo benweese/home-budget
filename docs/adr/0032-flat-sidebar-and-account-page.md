@@ -1,6 +1,6 @@
 # 0032. A flat sidebar, and the Account page as the hub for the rest
 
-- **Status:** Accepted
+- **Status:** Accepted (the Menu button in the header on a phone is superseded by [ADR 0033](./0033-phone-bottom-tab-bar))
 - **Date:** 2026-12-12
 - **Supersedes:** the parts of [ADR 0031](./0031-a-grouped-sidebar-replaces-the-top-menu) about the three groups (Daily,
   Manage, Bob), the open-or-closed memory in `localStorage`, and the avatar menu at the sidebar's foot. What still stands
@@ -47,4 +47,4 @@ the options in the nav research, the flat list ("A2") and the foot as a link to 
   both versions of the app).
 - Alternatives left out: keeping a pop-up at the foot with Settings, Help and Log out in it (a control to open, close and lose
   focus from); the avatar in the header (the header grows to three rows at 200% text); a bottom tab bar on a phone (a separate
-  decision and PR: five tabs break mid-word at 200% text and take 17% of the screen).
+  decision, taken in [ADR 0033](./0033-phone-bottom-tab-bar) as icons without words: five labelled tabs break mid-word at 200% text and take 17% of the screen).
