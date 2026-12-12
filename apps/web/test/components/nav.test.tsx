@@ -86,6 +86,7 @@ test("after a switch the menu follows the new person: Reconcile and the Manage p
 			"Savings plans",
 			"Reconcile",
 			"Aliases",
+			"Merchant cleanup",
 			"Cards",
 			"Tags",
 			"Recurring",

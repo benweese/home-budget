@@ -86,6 +86,7 @@ const ADMIN_MENU = [
 	"Savings plans",
 	"Reconcile",
 	"Aliases",
+	"Merchant cleanup",
 	"Cards",
 	"Tags",
 	"Recurring",

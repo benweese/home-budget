@@ -69,6 +69,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/bob",
 		"/reconcile",
 		"/aliases",
+		"/cleanup",
 		"/cards",
 		"/tags",
 		"/recurring",
@@ -97,6 +98,7 @@ test("every page of the page menu is in one sidebar group: Daily (the default), 
 		["/bob", "Bob"],
 		["/reconcile", "Manage"],
 		["/aliases", "Manage"],
+		["/cleanup", "Manage"],
 		["/cards", "Manage"],
 		["/tags", "Manage"],
 		["/recurring", "Manage"],
@@ -140,6 +142,7 @@ test("only the admin is offered Reconcile, Aliases, Cards, Tags, Recurring, Mone
 	expect(routes.filter((r) => r.audience !== undefined).map((r) => [r.path, r.audience])).toEqual([
 		["/reconcile", "admin"],
 		["/aliases", "admin"],
+		["/cleanup", "admin"],
 		["/cards", "admin"],
 		["/tags", "admin"],
 		["/recurring", "admin"],
@@ -168,13 +171,14 @@ test("desktop, admin: the sidebar has Daily, Manage and Bob, each with its pages
 	const groups = [...root.querySelectorAll('nav[aria-label="Switch page"] details')];
 	expect(groups.map((g) => texts([...g.querySelectorAll("a")]))).toEqual([
 		["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes", "Savings plans"],
-		["Reconcile", "Aliases", "Cards", "Tags", "Recurring", "Money movements"],
+		["Reconcile", "Aliases", "Merchant cleanup", "Cards", "Tags", "Recurring", "Money movements"],
 		["Ask Bob"],
 	]);
 	const links = visibleNavLinks(root);
 	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([
 		null,
 		"page",
+		null,
 		null,
 		null,
 		null,
@@ -194,6 +198,7 @@ test("desktop, admin: the sidebar has Daily, Manage and Bob, each with its pages
 		"/plans?as=admin",
 		"/reconcile?as=admin",
 		"/aliases?as=admin",
+		"/cleanup?as=admin",
 		"/cards?as=admin",
 		"/tags?as=admin",
 		"/recurring?as=admin",
@@ -236,6 +241,7 @@ test("desktop, admin: on a page under Manage the page is marked with aria-curren
 	expect(manage?.querySelector("summary")?.textContent).toBe("Manage");
 	expect(manage?.querySelector("summary")?.getAttribute("data-here")).toBeNull();
 	expect([...(manage?.querySelectorAll("a") ?? [])].map((a) => a.getAttribute("aria-current"))).toEqual([
+		null,
 		null,
 		null,
 		"page",
@@ -306,6 +312,7 @@ test("desktop, member: no Manage group, no Reconcile and none of the editors, no
 		"/reconcile",
 		"/settings",
 		"/aliases",
+		"/cleanup",
 		"/cards",
 		"/tags",
 		"/recurring",
@@ -330,6 +337,7 @@ test("phone, admin: the Menu panel has the same groups, and Reconcile and Aliase
 		"Savings plans",
 		"Reconcile",
 		"Aliases",
+		"Merchant cleanup",
 		"Cards",
 		"Tags",
 		"Recurring",
@@ -341,7 +349,7 @@ test("phone, admin: the Menu panel has the same groups, and Reconcile and Aliase
 	await page.viewport(1280, 900);
 	// Widened, the panel closes and the same navigation is the sidebar column, with the same pages.
 	await expect.poll(() => root.querySelector("dialog.site-panel")).toBeNull();
-	await expect.poll(() => visibleNavLinks(root).length).toBe(12);
+	await expect.poll(() => visibleNavLinks(root).length).toBe(13);
 	expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
 	expect(root.querySelector(".site-menu-button")).toBeNull();
 });
@@ -377,7 +385,7 @@ test("keyboard, desktop: Tab walks each group's name then its pages, the avatar 
 	if (!(first instanceof HTMLElement)) throw new Error("no sidebar");
 	first.focus();
 	const walked: (string | null | undefined)[] = [document.activeElement?.textContent];
-	for (let i = 0; i < 16; i++) {
+	for (let i = 0; i < 17; i++) {
 		await userEvent.tab();
 		walked.push(document.activeElement?.textContent);
 	}
@@ -391,6 +399,7 @@ test("keyboard, desktop: Tab walks each group's name then its pages, the avatar 
 		"Manage",
 		"Reconcile",
 		"Aliases",
+		"Merchant cleanup",
 		"Cards",
 		"Tags",
 		"Recurring",

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { RECONCILE_ACTIONS, bobChipsFor, parseIsoDate } from "@home-budget/core";
+import { RECONCILE_ACTIONS, bobChipsFor, cleanupWizardSnapshot, parseIsoDate } from "@home-budget/core";
 import type { RecurringSaveBody } from "@home-budget/core/wire";
 import {
 	aliasesSnapshot,
+	cleanupWizardLines,
 	cardsSnapshot,
 	demoNow,
 	envelopesSnapshot,
@@ -995,6 +996,17 @@ describe("the Aliases page", () => {
 		expect(server.calls).toEqual([{ method: "GET", path: "/api/aliases/snapshot", body: undefined }]);
 	});
 
+	it("reads GET /api/aliases/cleanup-wizard for the cleanup wizard and sends nothing with it", async () => {
+		const wizard = cleanupWizardSnapshot({ snapshot: table, lines: cleanupWizardLines("list") });
+		const server = admin(() => json(wizard));
+		expect(await (await server.open()).cleanupWizard()).toEqual(wizard);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/aliases/cleanup-wizard", body: undefined }]);
+		const odd = await admin(() => json({ groups: "none", secret: "do-not-quote" })).open();
+		const error: unknown = await odd.cleanupWizard().catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(DataSourceError);
+		expect(String(error)).not.toContain("do-not-quote");
+	});
+
 	it("reads GET /api/aliases/names for the type-ahead and sends nothing with it", async () => {
 		const names = { names: [{ name: "Cobweb Subscription Box", match: "Cobweb" }, { name: "Crypt Card" }] };
 		const server = admin(() => json(names));
@@ -1303,6 +1315,7 @@ describe("the Aliases page", () => {
 		const source = await fakeServer(forbidden).open();
 		for (const call of [
 			() => source.aliasesSnapshot(),
+			() => source.cleanupWizard(),
 			() => source.saveAlias(body),
 			() => source.removeAlias("alias-1", "press-alias-0004"),
 		]) {
@@ -1329,6 +1342,7 @@ describe("the Aliases page", () => {
 		}).open();
 		for (const call of [
 			() => down.aliasesSnapshot(),
+			() => down.cleanupWizard(),
 			() => down.saveAlias(body),
 			() => down.removeAlias("alias-1", "press-alias-0005"),
 		]) {

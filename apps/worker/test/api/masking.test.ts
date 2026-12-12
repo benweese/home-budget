@@ -159,6 +159,31 @@ describe("a private envelope", () => {
 		expect(ids).not.toContain("private-2");
 	});
 
+	test("the cleanup wizard (admin only) leaves a Member's private lines out whole: no step, no count, no example", async () => {
+		// Three bank lines in her private envelope, one of them also tagged in its note, and one ticked Private.
+		for (const [id, note, envelope, privateBy] of [
+			["entry-960", "WRAPPING PAPER BAZAAR", "surprise", undefined],
+			["entry-961", "WRAPPING PAPER BAZAAR", "surprise", undefined],
+			["entry-962", "WRAPPING PAPER BAZAAR #surprise", undefined, undefined],
+			["entry-963", "WRAPPING PAPER BAZAAR", undefined, "morticia"],
+		] as const) {
+			await sql(
+				`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, private_by, created_at, updated_at)
+				 VALUES ('${id}', '2026-12-02', -1800, 'posted', 'bank', 0, '${note}', 'morticia', ${privateBy === undefined ? "NULL" : `'${privateBy}'`}, '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z')`,
+			);
+			if (envelope !== undefined) {
+				await sql(
+					`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) VALUES ('${id}', 0, '${envelope}', 1800)`,
+				);
+			}
+		}
+		const res = await call("/api/aliases/cleanup-wizard", { as: "gomez" });
+		expect(res.status).toBe(200);
+		const body = await res.text();
+		expect(body).not.toMatch(/WRAPPING|BAZAAR|surprise|1800/i);
+		expect((await call("/api/aliases/cleanup-wizard", { as: "morticia" })).status).toBe(403);
+	});
+
 	test("the weekly amounts of an envelope carry no name to leak", async () => {
 		const res = await client("gomez").api.envelopes[":id"]["weekly-amounts"].$get({
 			param: { id: "groceries" },

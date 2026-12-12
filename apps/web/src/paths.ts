@@ -15,6 +15,7 @@ export const PATHS = {
 	bob: "/bob",
 	reconcile: "/reconcile",
 	aliases: "/aliases",
+	cleanup: "/cleanup",
 	cards: "/cards",
 	tags: "/tags",
 	recurring: "/recurring",

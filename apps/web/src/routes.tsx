@@ -16,6 +16,7 @@ import { HelpPage } from "./pages/help/HelpPage.tsx";
 import { loadHelp, loadRole } from "./pages/help/load.ts";
 import { DashboardPage } from "./pages/dashboard/DashboardPage.tsx";
 import { AliasesPage } from "./pages/aliases/AliasesPage.tsx";
+import { CleanupPage } from "./pages/cleanup/CleanupPage.tsx";
 import { CardsPage } from "./pages/cards/CardsPage.tsx";
 import { TagsPage } from "./pages/tags/TagsPage.tsx";
 import { RecurringPage } from "./pages/recurring/RecurringPage.tsx";
@@ -177,6 +178,30 @@ export function AliasesRoute({ load = getDataSource }: { load?: () => Promise<Da
 	return (
 		<div class="route-note">
 			<h1 class="page-title">Aliases</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/**
+ * Merchant cleanup: needs to know the role first. The admin gets the wizard; anyone else gets a plain "This page is for the admin" note and
+ * the page's data is never read. It fits a phone (one card at a time), so no desktop-only wrapper.
+ */
+export function CleanupRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const loadWho = useCallback(
+		() => load().then(async (source) => ({ source, role: (await source.session()).role })),
+		[load],
+	);
+	const [state, retry] = useLoaded(loadWho);
+	if (state.kind === "ready") return <CleanupPage role={state.value.role} source={state.value.source} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Merchant cleanup</h1>
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"
@@ -507,6 +532,14 @@ export const routes: readonly Route[] = [
 		audience: "admin",
 		group: "Manage",
 		render: () => <AliasesRoute />,
+	},
+	{
+		path: PATHS.cleanup,
+		title: "Merchant cleanup",
+		nav: "Merchant cleanup",
+		audience: "admin",
+		group: "Manage",
+		render: () => <CleanupRoute />,
 	},
 	{
 		path: PATHS.cards,

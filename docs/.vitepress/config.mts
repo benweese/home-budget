@@ -53,6 +53,7 @@ export default defineConfig({
 					{ text: "The Lynx Ledger", link: "/ledger-page" },
 					{ text: "The Reconcile page", link: "/reconcile-page" },
 					{ text: "The Aliases page", link: "/aliases-page" },
+					{ text: "The Merchant cleanup page", link: "/cleanup-page" },
 					{ text: "The Cards page", link: "/cards-page" },
 					{ text: "The Tags page", link: "/tags" },
 					{ text: "The Recurring items page", link: "/recurring-page" },

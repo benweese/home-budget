@@ -205,6 +205,10 @@ import {
 	tagBlankForm,
 	tagSaveCheck,
 	unlistedNoteTags,
+	cleanupWizardPlan,
+	cleanupWizardSnapshot,
+	cleanupWizardView,
+	WIZARD_START,
 } from "@home-budget/core";
 import {
 	ALIAS_VARY_NOW,
@@ -262,6 +266,9 @@ import {
 	envelopeFacts,
 	reunionFacts,
 	flagsInput,
+	cleanupWizardAccounts,
+	cleanupWizardLines,
+	cleanupMortgageWords,
 } from "../src/index.ts";
 
 /** A made-up terminal number on a bank line, built from parts. */
@@ -3610,6 +3617,77 @@ describe("Savings plans (MR-220 to MR-227)", () => {
 		expect(page.closed.map((r) => r.name)).toEqual(["Garden gnome"]);
 		expect(page.setAsideCents).toBe(442_000);
 	});
+});
+
+describe("The merchant cleanup wizard (MR-228)", () => {
+	const must = <T>(value: T | undefined): T => {
+		if (value === undefined) throw new Error("missing");
+		return value;
+	};
+	const table = aliasesSnapshot("list");
+	const read = (scenario: Parameters<typeof cleanupWizardLines>[0]) =>
+		cleanupWizardSnapshot({
+			snapshot: table,
+			lines: cleanupWizardLines(scenario),
+			accounts: cleanupWizardAccounts(),
+			mortgageWords: cleanupMortgageWords(),
+		});
+
+	rule(
+		"MR-228",
+		"the wizard steps through the names no alias catches, most lines first, one alias write each",
+		() => {
+			const snap = read("list");
+			expect(snap.groups.map((g) => [g.name, g.match, g.count])).toEqual([
+				["MOONLIT MARKET #4412", "MOONLIT MARKET", 4],
+				["COBWEB SUBSCRIPTION BOX #1021", "COBWEB SUBSCRIPTION BOX", 3],
+				["WITCH HAZEL APOTHECARY", "WITCH HAZEL APOTHECARY", 2],
+				["CAULDRON & CO", "CAULDRON & CO", 1],
+			]);
+			// Another person's private envelope: no step, no count, no name anywhere in the answer.
+			expect(JSON.stringify(snap)).not.toMatch(/SECRET|BAKERY|4_800|4800/);
+			expect(snap.looked).toBe(14);
+			expect(snap.elsewhere.map((e) => [e.name, e.count])).toEqual([
+				["Card", 1],
+				["&", 1],
+			]);
+			const first = snap.groups.at(0);
+			expect(first?.examples.map((e) => [e.date, e.amountCents])).toEqual([
+				["2026-12-02", -4_000],
+				["2026-11-26", -5_500],
+				["2026-11-19", -3_120],
+			]);
+			expect(first?.more).toBe(1);
+			// Saving a step is ONE write: a new alias for a new name, another spelling for a place that exists.
+			const fresh = cleanupWizardPlan(table, must(first), { kind: "new", name: "Moonlit Market" });
+			expect(fresh).toMatchObject({
+				ok: true,
+				created: true,
+				request: { match: "MOONLIT MARKET", merchant: "Moonlit Market" },
+			});
+			const existing = cleanupWizardPlan(table, must(snap.groups.at(3)), {
+				kind: "existing",
+				aliasId: "alias-3",
+			});
+			expect(existing).toMatchObject({
+				ok: true,
+				created: false,
+				request: { id: "alias-3", match: "Hemlock & Co | CAULDRON & CO", envelopeId: "shopping" },
+			});
+			// Once the alias is in the table the name is no longer on the list.
+			if (!fresh.ok) throw new Error("no plan");
+			const after = cleanupWizardSnapshot({
+				snapshot: { ...table, aliases: [...table.aliases, { ...fresh.request, id: "alias-new" }] },
+				lines: cleanupWizardLines("list"),
+				accounts: cleanupWizardAccounts(),
+				mortgageWords: cleanupMortgageWords(),
+			});
+			expect(after.groups.map((g) => g.match)).not.toContain("MOONLIT MARKET");
+			expect(read("empty").groups).toEqual([]);
+			expect(cleanupWizardView(read("empty"), WIZARD_START).emptyTitle).toBe("Nothing to clean up");
+			expect(cleanupWizardView(snap, WIZARD_START).progress).toBe("1 of 4");
+		},
+	);
 });
 
 describe("money rules guard", () => {

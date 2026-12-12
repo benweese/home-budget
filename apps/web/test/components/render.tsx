@@ -16,6 +16,7 @@ import "../../src/pages/reconcile/reconcile.css";
 import "../../src/pages/settings/settings.css";
 import "../../src/pages/aliases/aliases.css";
 import "../../src/pages/aliases/tidy.css";
+import "../../src/pages/cleanup/cleanup.css";
 import "../../src/pages/cards/cards.css";
 import "../../src/pages/tags/tags.css";
 import "../../src/pages/recurring/recurring.css";
