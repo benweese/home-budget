@@ -785,9 +785,13 @@ test("the edit dashboard states include five columns and a phone with a card hid
 	expect(five, "a five-column state").toBeDefined();
 	expect(phone, "a phone state with a card hidden").toBeDefined();
 	// Wait for the lazy editor (a wide card's own Hide button) or the phone's bars to be drawn.
-	await expect.poll(() => five?.querySelectorAll("button[aria-label^='Hide ']").length ?? 0).toBeGreaterThan(5);
+	await expect
+		.poll(() => five?.querySelectorAll("button[aria-label^='Hide ']").length ?? 0)
+		.toBeGreaterThan(5);
 	expect(five?.querySelector(".dash-grid-widgets")?.getAttribute("data-columns")).toBe("5");
-	await expect.poll(() => phone?.querySelector(".dash-undo-note")?.textContent ?? "").toContain("Savings is hidden.");
+	await expect
+		.poll(() => phone?.querySelector(".dash-undo-note")?.textContent ?? "")
+		.toContain("Savings is hidden.");
 	expect(phone?.querySelector(".dash-undo-note button")?.textContent).toBe("Undo");
 	// The other cards still have their own Hide in their bar.
 	expect(phone?.querySelector("button[aria-label^='Hide ']")).not.toBeNull();

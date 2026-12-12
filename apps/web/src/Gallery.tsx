@@ -1784,9 +1784,9 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 					<h2 id="g-dash-edit">Edit dashboard states</h2>
 					<p>
 						The dashboard with its Edit dashboard button, from a made-up household kept in memory: nothing is
-						saved. On a wide screen the cards are a three-column grid (five on a big window) with a name tab, a corner to drag and
-						one edit bar (Move, Width, Height, Hide) that acts on the picked card; on a phone each card has
-						its own bar. The drag editor loads when editing starts.
+						saved. On a wide screen the cards are a three-column grid (five on a big window) with a name tab,
+						a corner to drag and one edit bar (Move, Width, Height, Hide) that acts on the picked card; on a
+						phone each card has its own bar. The drag editor loads when editing starts.
 					</p>
 					{DASH_EDIT_STATES.map((state) => (
 						<State key={state.title} title={state.title}>

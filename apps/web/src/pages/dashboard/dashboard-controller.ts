@@ -97,13 +97,19 @@ export function createDashboardController(
 	let insightsRun = 0;
 	/** How many months the read that is on screen (or on its way) covers: a card that shows more months than it asks for a wider one. */
 	let insightsMonths = 0;
-	/** The asks made in this turn of the page, which become one read (for the most months any of them wants). */
-	let gathering: { wanted: number; done: Promise<void> } | undefined;
-	const readInsights = async (wanted: number): Promise<void> => {
+	/**
+	 * Reads the insights unless they are already read or being read (`force`: Try again after a failure). A newer ask makes an
+	 * older answer that arrives late be ignored. `months` is how many the asking card shows: the read covers at least the usual
+	 * six, and more when a card needs them (twelve), so it reads again only when a card asks for more than it has. A wider read
+	 * keeps the view that is on screen (every Insights card stays as it was) until the new one lands, and a failure keeps it too:
+	 * only a first read shows "Loading".
+	 */
+	const loadInsights = async (force = false, months = INSIGHTS_DEFAULT_MONTHS): Promise<void> => {
+		const now = insights.value.kind;
+		const wanted = Math.max(INSIGHTS_DEFAULT_MONTHS, months);
+		if (!force && (now === "loading" || now === "ready") && insightsMonths >= wanted) return;
 		const run = (insightsRun += 1);
-		// A wider read keeps the view that is on screen (every Insights card stays as it was) until the new one lands; a
-		// failure keeps it too. Only a first read shows "Loading".
-		const keep = insights.value.kind === "ready";
+		const keep = now === "ready";
 		const before = insightsMonths;
 		insightsMonths = wanted;
 		if (!keep) insights.value = { kind: "loading" };
@@ -115,31 +121,10 @@ export function createDashboardController(
 			}
 		} catch (error) {
 			if (run !== insightsRun) return;
+			// The six months that were on screen stay, and the next ask for twelve tries again.
 			if (keep) insightsMonths = before;
 			else insights.value = { kind: "error", message: messageOf(error, INSIGHTS_UNREADABLE) };
 		}
-	};
-	/**
-	 * Reads the insights unless they are already read or being read (`force`: Try again after a failure). A newer ask makes an
-	 * older answer that arrives late be ignored. `months` is how many the asking card shows: the read covers at least the usual
-	 * six, and more when a card needs them (twelve), so it reads again only when a card asks for more than it has. Cards that
-	 * ask in the same turn of the page (they all do when it draws) share one read, for the most months any of them wants.
-	 */
-	const loadInsights = (force = false, months = INSIGHTS_DEFAULT_MONTHS): Promise<void> => {
-		const wanted = Math.max(INSIGHTS_DEFAULT_MONTHS, months);
-		if (gathering !== undefined) {
-			gathering.wanted = Math.max(gathering.wanted, wanted);
-			return gathering.done;
-		}
-		const now = insights.value.kind;
-		if (!force && (now === "loading" || now === "ready") && insightsMonths >= wanted) return Promise.resolve();
-		const batch = { wanted, done: Promise.resolve() };
-		batch.done = Promise.resolve().then(() => {
-			gathering = undefined;
-			return readInsights(batch.wanted);
-		});
-		gathering = batch;
-		return batch.done;
 	};
 	/** After a write that changes spending: reads again without hiding what is on screen; a failure keeps what was there. */
 	const refreshInsights = async (): Promise<void> => {

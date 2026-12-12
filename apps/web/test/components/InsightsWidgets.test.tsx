@@ -396,6 +396,62 @@ test("Last few months set to 12 keeps the six months on screen, and no 'only so 
 	expect(root.querySelector(".dash-sentences")).not.toBeNull();
 });
 
+test("Highlights and a Last few months card set to 12 are one request, for twelve months", async () => {
+	await page.viewport(1280, 3200);
+	const mock = createMockDataSource({ as: "admin", now: demoNow });
+	const asked: (number | undefined)[] = [];
+	const source: DataSource = {
+		...mock,
+		getInsights: (months) => {
+			asked.push(months);
+			return mock.getInsights(months);
+		},
+	};
+	// Set up: the card is added to the wide layout and set to twelve months (saved), then the page opens on it.
+	const setup = createDashboardController(source);
+	await setup.start();
+	setup.addCard("wide", "insights-trend");
+	setup.setShow("wide", "insights-trend", { months: 12 });
+	await vi.waitFor(async () => {
+		const wide = (await source.dashboardSnapshot()).dashboardLayout?.wide ?? [];
+		expect(wide.find((e) => e.id === "insights-trend")?.months).toBe(12);
+	});
+	const root = mount(<DashboardPage source={source} />);
+	await expect.element(page.getByRole("region", { name: "Last few months" })).toBeVisible();
+	await vi.waitFor(() => {
+		expect(root.querySelector(".dash-in-showing")?.textContent).toMatch(/^Showing the last 12 months\./);
+	});
+	expect(asked).toEqual([12]);
+});
+
+test("a hidden Last few months card set to 12 does not widen the read", async () => {
+	await page.viewport(1280, 3200);
+	const mock = createMockDataSource({ as: "admin", now: demoNow });
+	const asked: (number | undefined)[] = [];
+	const source: DataSource = {
+		...mock,
+		getInsights: (months) => {
+			asked.push(months);
+			return mock.getInsights(months);
+		},
+	};
+	const setup = createDashboardController(source);
+	await setup.start();
+	setup.addCard("wide", "insights-trend");
+	setup.setShow("wide", "insights-trend", { months: 12 });
+	setup.hideCard("wide", "insights-trend");
+	await vi.waitFor(async () => {
+		const wide = (await source.dashboardSnapshot()).dashboardLayout?.wide ?? [];
+		expect(wide.find((e) => e.id === "insights-trend")?.hidden).toBe(true);
+	});
+	const root = mount(<DashboardPage source={source} />);
+	await expect.element(page.getByRole("region", { name: "Highlights" })).toBeVisible();
+	await vi.waitFor(() => {
+		expect(root.querySelector(".dash-sentences")).not.toBeNull();
+	});
+	expect(asked).toEqual([6]);
+});
+
 test("Try again on one widget reads again; focus goes to that widget's status box and the other widgets follow the new answer", async () => {
 	const { source, asked } = counted("admin", true);
 	const ctrl = createDashboardController(source);

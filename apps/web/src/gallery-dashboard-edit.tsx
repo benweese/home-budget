@@ -33,7 +33,8 @@ export function GalleryDashboardEdit({
 		),
 	);
 	const wide = useMatchMedia(WIDE_SCREEN);
-	const mode: DashboardMode = screen === "window" ? (wide ? "wide" : "phone") : screen === "five" ? "wide" : "phone";
+	const mode: DashboardMode =
+		screen === "window" ? (wide ? "wide" : "phone") : screen === "five" ? "wide" : "phone";
 	const state = ctrl.load.value;
 	const [done, setDone] = useState(false);
 	useEffect(() => {

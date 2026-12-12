@@ -1,4 +1,10 @@
-import { isMovableWidget, movableOrder, type DashboardMode, type GridColumns, type StoredEntry } from "@home-budget/core";
+import {
+	isMovableWidget,
+	movableOrder,
+	type DashboardMode,
+	type GridColumns,
+	type StoredEntry,
+} from "@home-budget/core";
 import { describe, expect, it } from "vitest";
 import type { DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
@@ -212,22 +218,6 @@ describe("the months Last few months shows", () => {
 		// After a charge the same twelve are read again.
 		await ctrl.loadInsights(true, 12);
 		expect(asked).toEqual([6, 12, 12]);
-	});
-
-	it("makes one read, for the most months any card on the page asks for", async () => {
-		const asked: (number | undefined)[] = [];
-		const { ctrl } = await ready(3, { as: "admin" }, (m) => ({
-			...m,
-			getInsights: (months) => {
-				asked.push(months);
-				return m.getInsights(months);
-			},
-		}));
-		// Highlights asks for the usual six, then Last few months for twelve, in the same turn of the page.
-		await Promise.all([ctrl.loadInsights(false, 0), ctrl.loadInsights(false, 12), ctrl.loadInsights(false, 3)]);
-		expect(asked).toEqual([12]);
-		expect(ctrl.insights.value.kind).toBe("ready");
-		expect(ctrl.insightsRead.value).toBe(12);
 	});
 
 	/** A source whose twelve-month read waits for the test (and may fail), the rest are answered at once. */

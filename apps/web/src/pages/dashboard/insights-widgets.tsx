@@ -409,14 +409,17 @@ export function InsightsWidget({
 	id,
 	ctrl,
 	months = usualMonths("wide"),
+	pageMonths = 0,
 }: {
 	readonly id: InsightsWidgetId;
 	readonly ctrl: DashboardController;
 	/** How many months Last few months shows: the read covers at least that many (twelve is a wider read than the usual six). */
 	readonly months?: number;
+	/** The most months any Last few months card on the page shows: every card asks for that, so the page makes one read. */
+	readonly pageMonths?: number;
 }) {
-	// Only Last few months asks for more than the usual read; the others take whatever is read.
-	const needs = id === "insights-trend" ? months : 0;
+	// Only Last few months needs more than the usual read for itself; the others ask for what the page's widest card needs.
+	const needs = Math.max(pageMonths, id === "insights-trend" ? months : 0);
 	useLayoutEffect(() => {
 		void ctrl.loadInsights(false, needs);
 	}, [ctrl, needs]);
@@ -427,7 +430,7 @@ export function InsightsWidget({
 		<InsightsWidgetView
 			id={id}
 			state={ctrl.insights.value}
-			months={read > 0 ? Math.min(months, read) : months}
+			months={Math.min(months, read)}
 			onRetry={() => {
 				void ctrl.loadInsights(true, needs);
 			}}

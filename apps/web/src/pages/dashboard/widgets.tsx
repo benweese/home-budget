@@ -50,6 +50,8 @@ export interface WidgetContext {
 	readonly home: DashboardHome;
 	readonly widget: DashboardWidget;
 	readonly ctrl: DashboardController | undefined;
+	/** The most months any Last few months card on this screen is set to (0 when there is none): the Insights read covers them all at once. */
+	readonly insightsMonths: number;
 }
 
 /** What a widget settings control is given: the context, the layout it edits and the controller that saves. */
@@ -280,8 +282,10 @@ function MonthsSettings({ id, widget, mode, ctrl }: SettingsContext) {
 
 /** An Insights card (MR-230): it reads the dashboard controller's one shared read, so with no controller (the gallery's dashboard states) it draws nothing. */
 const insights = (id: InsightsWidgetId, settingsView?: WidgetView["settingsView"]): WidgetView => ({
-	render: ({ ctrl, widget }) =>
-		ctrl === undefined ? null : <InsightsWidget id={id} ctrl={ctrl} months={widget.show.months} />,
+	render: ({ ctrl, widget, insightsMonths }) =>
+		ctrl === undefined ? null : (
+			<InsightsWidget id={id} ctrl={ctrl} months={widget.show.months} pageMonths={insightsMonths} />
+		),
 	...(settingsView === undefined ? {} : { settingsView }),
 });
 
@@ -345,5 +349,17 @@ export function cardBody(
 		);
 	}
 	if (!isMovableWidget(widget.id)) return null;
-	return WIDGET_VIEWS[widget.id].render({ home, widget, ctrl, noteInStatus: isShown("needs-note") });
+	// Every Insights card asks for the same read, wide enough for the widest Last few months card on this screen, so a page with
+	// Highlights and a twelve-month card makes one request (six, then twelve, would be two).
+	const insightsMonths = layout.reduce(
+		(most, w) => (w.id === "insights-trend" && w.shown && !w.hidden ? Math.max(most, w.show.months) : most),
+		0,
+	);
+	return WIDGET_VIEWS[widget.id].render({
+		home,
+		widget,
+		ctrl,
+		insightsMonths,
+		noteInStatus: isShown("needs-note"),
+	});
 }

@@ -83,7 +83,9 @@ wide screen. It is saved for you and for the screen you set it on, the same way 
 phone's choice is not your desktop's, and Morticia has her own. The card says what it shows ("Showing the last 3 months.") and,
 when the household has less history than you asked for, says so plainly ("Only 4 months of history so far.") and shows what
 there is. The other four widgets, and the sentences in Highlights, always look at the usual six months, so choosing twelve for
-this card changes nothing else on the page; the page reads twelve months only when a card asks for them.
+this card changes nothing else on the page; the page reads twelve months only when a card asks for them, in one read for the most months any card on it wants.
+While a wider read is on its way (you just chose 12), every Insights card keeps the figures it had, and Last few months says what
+those cover; if the wider read fails the old figures stay and the next ask tries again. Only the first read shows "Loading".
 
 To keep the card short, By envelope lists the three envelopes that spent the most in those months, each month on a plain line; the
 rest wait under **Other envelopes (N)**, a native fold (not the same words as the Envelopes card's **More envelopes**, so the two are never mixed up on one page).
