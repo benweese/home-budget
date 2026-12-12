@@ -26,6 +26,7 @@ import {
 	recurringBlankForm,
 	recurringFormCheck,
 	scheduleWords,
+	type RecurringErrors,
 	type RecurringFormField,
 	type RecurringSaveRequest,
 	type RecurringSnapshot,
@@ -157,9 +158,9 @@ export function setupFactsOf(input: {
 			(e) => !e.builtIn && !e.hidden && e.closedOn === null && e.cadence === "custom",
 		).length,
 		settingsSet: wanted.filter(has),
-		otherMissing: SETTING_SPECS.filter(
-			(s) => s.required && !wanted.includes(s.key) && !has(s.key),
-		).map((s) => s.label),
+		otherMissing: SETTING_SPECS.filter((s) => s.required && !wanted.includes(s.key) && !has(s.key)).map(
+			(s) => s.label,
+		),
 	};
 }
 
@@ -216,8 +217,7 @@ export function missingRequiredSettings(facts: SetupFacts): readonly string[] {
 export function setupProgress(facts: SetupFacts): SetupProgress {
 	const missing = missingRequiredSettings(facts);
 	const unset = facts.weekly.filter((e) => e.cents === null);
-	const envelopesDone =
-		facts.weekly.length > 0 ? unset.length === 0 : facts.customEnvelopes > 0;
+	const envelopesDone = facts.weekly.length > 0 ? unset.length === 0 : facts.customEnvelopes > 0;
 	const bankState: SetupState = facts.bank.connected ? "done" : facts.bank.problem ? "attention" : "todo";
 	const states: Readonly<Record<Exclude<SetupStepId, "done">, { state: SetupState; summary: string }>> = {
 		welcome: {
@@ -430,13 +430,7 @@ export function paydayCheck(
 		shift: "before",
 		start: next,
 	});
-	if (!checked.ok) {
-		for (const [field, text] of Object.entries(checked.errors)) {
-			const wizardField = paydayFieldOf(isRecurringField(field) ? field : "name");
-			errors[wizardField] ??= text;
-		}
-		return failure(errors);
-	}
+	if (!checked.ok) return failure({ ...errors, ...paydayErrorsOf(checked.errors) });
 	return {
 		ok: true,
 		request: checked.request,
@@ -461,6 +455,18 @@ const RECURRING_FIELDS: readonly RecurringFormField[] = [
 ];
 const isRecurringField = (value: string): value is RecurringFormField =>
 	RECURRING_FIELDS.some((f) => f === value);
+
+/**
+ * A refusal from the Recurring page's own check (or from the Worker, which runs the same one), as the wizard's four fields: the
+ * first mistake on a field wins, and a mistake on a field the wizard has no box for is shown on the person.
+ */
+export function paydayErrorsOf(errors: RecurringErrors): PaydayErrors {
+	const out: Partial<Record<PaydayField, string>> = {};
+	for (const [field, text] of Object.entries(errors)) {
+		out[paydayFieldOf(isRecurringField(field) ? field : "name")] ??= text;
+	}
+	return out;
+}
 
 function failure(errors: Partial<Record<PaydayField, string>>): PaydayCheck {
 	const first = PAYDAY_ORDER.find((f) => errors[f] !== undefined);
@@ -570,7 +576,12 @@ export const blankEnvelopeStepInput = (today: IsoDate): EnvelopeStepInput => ({
 export const starterEnvelopeInput = (
 	today: IsoDate,
 	starter: { readonly name: string; readonly days: number },
-): EnvelopeStepInput => ({ name: starter.name, total: "", last: addDays(today, starter.days), private: false });
+): EnvelopeStepInput => ({
+	name: starter.name,
+	total: "",
+	last: addDays(today, starter.days),
+	private: false,
+});
 
 export type EnvelopeStepCheck =
 	| { readonly ok: true; readonly request: EnvelopeSaveRequest; readonly warnings: readonly string[] }
@@ -616,14 +627,28 @@ export function envelopeStepCheck(snapshot: EnvelopesSnapshot, input: EnvelopeSt
 		},
 	);
 	if (checked.ok) return { ok: true, request: checked.request, warnings: checked.warnings };
-	const errors: Partial<Record<EnvelopeStepField, string>> = {};
-	for (const [field, text] of Object.entries(checked.errors)) {
-		const wizardField = envelopeStepFieldOf(isEnvelopeFormField(field) ? field : "name");
-		const noLetters = field === "tag" && suggestEnvelopeTag(input.name) === "";
-		errors[wizardField] ??= noLetters ? "Use some letters in the name: the envelope's tag is made from them." : text;
-	}
+	const errors = envelopeStepErrorsOf(checked.errors, input.name);
 	const first = ENVELOPE_STEP_ORDER.find((f) => errors[f] !== undefined) ?? "name";
 	return { ok: false, errors, first };
+}
+
+/**
+ * A refusal from the Envelopes page's own check (or from the Worker, which runs the same one) as the step's three fields. A tag that
+ * can't be made (the name has no letters) says so on the name.
+ */
+export function envelopeStepErrorsOf(
+	errors: Readonly<Partial<Record<EnvelopeFormField, string>>>,
+	name: string,
+): Readonly<Partial<Record<EnvelopeStepField, string>>> {
+	const out: Partial<Record<EnvelopeStepField, string>> = {};
+	for (const [field, text] of Object.entries(errors)) {
+		const wizardField = envelopeStepFieldOf(isEnvelopeFormField(field) ? field : "name");
+		const noLetters = field === "tag" && suggestEnvelopeTag(name) === "";
+		out[wizardField] ??= noLetters
+			? "Use some letters in the name: the envelope's tag is made from them."
+			: text;
+	}
+	return out;
 }
 
 const ENVELOPE_FORM_FIELDS: readonly EnvelopeFormField[] = [

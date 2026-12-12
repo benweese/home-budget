@@ -18,8 +18,11 @@ import {
 } from "@home-budget/core";
 import { demoToday, entries, envelopes, moves, people, settings } from "./addams.ts";
 
-/** The states the page shows: the usual household, and one with no custom or fund envelope yet. */
-export type EnvelopesScenario = "list" | "empty";
+/**
+ * The states the page shows: the usual household, one with no custom or fund envelope yet, and a brand new one (`unset`: no custom
+ * envelope, and the weekly ones hold no amount yet: the household the setup wizard starts from).
+ */
+export type EnvelopesScenario = "list" | "empty" | "unset";
 
 /** "Family reunion": a shared budget envelope, open now, with some spent. */
 export const reunionFacts = (): EnvelopeFacts => ({
@@ -42,7 +45,7 @@ export const reunionFacts = (): EnvelopeFacts => ({
 /** The household's envelopes as facts, numbers from the envelope rules on the demo's entries and moves. */
 export function envelopeFacts(scenario: EnvelopesScenario = "list"): EnvelopeFacts[] {
 	const facts = envelopes.flatMap((envelope): EnvelopeFacts[] => {
-		if (scenario === "empty" && !envelope.builtIn) return [];
+		if (scenario !== "list" && !envelope.builtIn) return [];
 		const at: IsoDate = envelope.cadence.kind === "custom" ? envelope.cadence.start : demoToday;
 		const summary = envelopeSummary(envelope, at, demoToday, entries, moves, envelopes);
 		if (summary === undefined) throw new RangeError(`No period for ${envelope.id}`);
@@ -55,9 +58,9 @@ export function envelopeFacts(scenario: EnvelopesScenario = "list"): EnvelopeFac
 				kind: envelope.kind,
 				cadence: cadence.kind,
 				...(cadence.kind === "custom" ? { start: cadence.start, end: cadence.end } : {}),
-				amountCents: summary.budget ?? null,
-				spentCents: summary.spent,
-				leftCents: summary.left ?? null,
+				amountCents: scenario === "unset" ? null : (summary.budget ?? null),
+				spentCents: scenario === "unset" ? 0 : summary.spent,
+				leftCents: scenario === "unset" ? null : (summary.left ?? null),
 				...(envelope.closedOn === undefined ? {} : { closedOn: envelope.closedOn }),
 				private: envelope.private,
 				createdBy: envelope.createdBy,
@@ -78,7 +81,7 @@ export function envelopeFacts(scenario: EnvelopesScenario = "list"): EnvelopeFac
 			},
 		];
 	});
-	return scenario === "empty" ? facts : [...facts, reunionFacts()];
+	return scenario === "list" ? [...facts, reunionFacts()] : facts;
 }
 
 /** Words a note already gives a meaning: `none`, `private`, each person's own tag and the household's, and the tags' other spellings. */
