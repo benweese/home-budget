@@ -20,7 +20,7 @@ async function openShell(path: string, search: string): Promise<HTMLElement> {
 	navigate(path, { replace: true });
 	const root = mount(<App />);
 	await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
-	await expect.poll(() => root.querySelector(".site-account-summary") !== null).toBe(true);
+	await expect.poll(() => root.querySelector(".sidebar-foot-link") !== null).toBe(true);
 	return root;
 }
 

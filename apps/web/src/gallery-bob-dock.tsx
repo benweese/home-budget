@@ -24,6 +24,7 @@ const CHIPS: readonly BobSuggestion[] = [
 	{ id: "left-this-week", text: "What is left in each envelope?" },
 	{ id: "funds", text: "How are the funds doing?" },
 	{ id: "bills-coming", text: "What bills are coming up?" },
+	{ id: "plan-savings", text: "Can you plan savings for something?" },
 ];
 const ready: ChipsState = { kind: "ready", chips: CHIPS };
 

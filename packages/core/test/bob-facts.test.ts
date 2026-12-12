@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
 	BOB_CHIPS,
+	type BobChip,
+	BOB_SAVINGS_EXAMPLE,
+	BOB_SAVINGS_WORDS,
+	bobChipFor,
+	bobChipKey,
+	isPlainSpendQuestion,
+	parseBobAct,
+	parseIsoDate,
+	bobChipTool,
 	BOB_TEXT_MAX,
 	BOB_TOOLS,
 	bobQuestionAmounts,
@@ -166,7 +175,9 @@ describe("the chips", () => {
 		expect(new Set(BOB_CHIPS.map((c) => c.id)).size).toBe(BOB_CHIPS.length);
 		for (const chip of BOB_CHIPS) {
 			expect(chip.label).not.toMatch(/\d/);
-			for (const role of chip.roles) expect(bobRoleMayUse(role, chip.call.tool)).toBe(true);
+			for (const other of chip.also) expect(other, chip.id).not.toMatch(/\d/);
+			const tool = bobChipTool(chip);
+			if (tool !== undefined) for (const role of chip.roles) expect(bobRoleMayUse(role, tool)).toBe(true);
 		}
 	});
 
@@ -179,7 +190,90 @@ describe("the chips", () => {
 			"left-this-week",
 			"funds",
 			"bills-coming",
+			"plan-savings",
 		]);
+	});
+});
+
+describe("a chip's other wordings", () => {
+	it("are each read as their own chip, for both roles, and none is another chip's", () => {
+		const seen = new Map<string, string>();
+		for (const chip of BOB_CHIPS) {
+			for (const words of [chip.label, ...chip.also]) {
+				const key = bobChipKey(words);
+				expect(seen.get(key) ?? chip.id, `${words} is also another chip's`).toBe(chip.id);
+				seen.set(key, chip.id);
+				for (const role of ["admin", "member"] as const)
+					expect(bobChipFor(words, role)?.id, words).toBe(chip.id);
+			}
+		}
+	});
+
+	it.each([
+		["how much is in checking", "checking-today"],
+		["HOW MUCH IS IN CHECKING?!", "checking-today"],
+		["  what's my   checking balance  ", "checking-today"],
+		["Hey Bob, can you tell me how much money do we have right now, please?", "checking-today"],
+		["whats the checking balance", "checking-today"],
+		["When's payday?", "next-payday"],
+		["could you tell me when do we get paid", "next-payday"],
+		["what's left in the envelopes", "left-this-week"],
+		["Bob, how are our funds doing?", "funds"],
+		["What bills are due soon, thanks", "bills-coming"],
+		["Why is the lowest day so low", "tightest-day"],
+		["Can you plan savings for something?", "plan-savings"],
+		["help me save for something", "plan-savings"],
+	])("%s", (question, id) => {
+		expect(bobChipFor(question, "member")?.id).toBe(id);
+	});
+
+	it.each([
+		"",
+		"?",
+		"please",
+		"how much is in savings",
+		"how much is in checking tomorrow",
+		"when is payday and what is in checking",
+		"what is the balance on the mortgage",
+		"how much do I owe",
+		"Can I spend $12.50?",
+		"how much is in checking, and should I move money to a fund",
+		"I want to buy a laptop for $400",
+	])("is not a chip: %s", (question) => {
+		expect(bobChipFor(question, "admin")).toBeUndefined();
+	});
+
+	it("reads nothing as a chip once the politeness is cleaned away", () => {
+		const odd: readonly BobChip[] = [{ id: "odd", label: "?", also: [], roles: ["admin"], say: "hi" }];
+		expect(bobChipFor("please", "admin", odd)).toBeUndefined();
+		expect(bobChipFor("?", "admin", odd)).toBeUndefined();
+	});
+
+	it("is not offered a role the chip is not for", () => {
+		const chips = BOB_CHIPS.map((c) => (c.id === "funds" ? { ...c, roles: ["admin" as const] } : c));
+		expect(bobChipFor("how are the funds", "member", chips)).toBeUndefined();
+		expect(bobChipFor("how are the funds", "admin", chips)?.id).toBe("funds");
+	});
+
+	it("never reads a spend check or a request to write as a chip", () => {
+		// The savings chip's own wishes ("help me save for something") are the chip's: it answers first, and says what is missing.
+		for (const chip of BOB_CHIPS.filter((c) => "call" in c)) {
+			for (const words of [chip.label, ...chip.also]) {
+				expect(isPlainSpendQuestion(words), words).toBe(false);
+				expect(parseBobAct(words, parseIsoDate("2026-12-10")), words).toBeUndefined();
+			}
+		}
+		for (const words of BOB_CHIPS.flatMap((c) => (!("call" in c) ? [c.label, ...c.also] : []))) {
+			expect(isPlainSpendQuestion(words), words).toBe(false);
+		}
+	});
+});
+
+describe("the savings chip", () => {
+	it("says how to ask, and its example is read as a request with no model", () => {
+		expect(BOB_SAVINGS_WORDS).toContain(BOB_SAVINGS_EXAMPLE);
+		const read = parseBobAct(BOB_SAVINGS_EXAMPLE, parseIsoDate("2026-12-10"));
+		expect(read?.ok && read.act.kind === "plan-options" ? read.act.costCents : undefined).toBe(40_000);
 	});
 });
 

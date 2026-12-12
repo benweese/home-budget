@@ -112,6 +112,7 @@ test("both people are offered every suggested question in the fold", async () =>
 			"What is left in each envelope?",
 			"How are the funds doing?",
 			"What bills are coming up?",
+			"Can you plan savings for something?",
 		]);
 		for (const chip of chips) expect(chip.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 		mountedCleanup();
@@ -306,7 +307,7 @@ test("an empty Ask puts the reason on the field and focus in it; typing clears i
 
 test("pressing Enter in the field asks", async () => {
 	await open();
-	await field().fill("When is payday?");
+	await field().fill("How is the weather in the tower?");
 	await field().click();
 	await userEvent.keyboard("{Enter}");
 	await expect.element(page.getByText(DEMO_FREE_TEXT_WORDS)).toBeVisible();
