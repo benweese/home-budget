@@ -680,7 +680,7 @@ interactions.push(
 				"Savings plans",
 				"Ask Bob",
 			])
-				await menuLink(p, name).waitFor();
+				await (name === "Dashboard" ? dashboardMenuLink(p) : menuLink(p, name)).waitFor();
 			const extra = await p
 				.getByRole("navigation", { name: "Switch page" })
 				.locator("summary, details")
