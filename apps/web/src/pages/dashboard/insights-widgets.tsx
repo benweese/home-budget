@@ -216,13 +216,54 @@ function StoresBody({ view }: { view: InsightsView }) {
 	);
 }
 
+const monthName = (m: InsightsView["months"][number]): string =>
+	`${m.short}${m.current ? " (so far)" : ""}${m.coverage === "from-mid-month" ? " (history began part-way)" : ""}`;
+
+/** How many envelopes Last few months lists before the rest wait under "Other envelopes" (a phone's card stays short). */
+const TREND_ENVELOPES_SHOWN = 3;
+
+function TrendList({
+	rows,
+	months,
+}: {
+	readonly rows: ReturnType<typeof trendWindow>["rows"];
+	readonly months: ReturnType<typeof trendWindow>["months"];
+}) {
+	return (
+		<ul class="dash-trend" role="list">
+			{rows.map((row) => {
+				const scale = barPercents(row.cents);
+				return (
+					<li key={row.id} class="dash-trend-item">
+						<p class="dash-trend-head">
+							<span class="dash-bar-name">{row.kind === "fund" ? `${row.name} (a fund)` : row.name}</span>
+							<span>
+								In all: <Money cents={-row.totalCents} />
+							</span>
+						</p>
+						<Bars>
+							{months.map((m, i) => (
+								<BarRow
+									key={m.month}
+									name={monthName(m)}
+									cents={row.cents.at(i) ?? 0}
+									percent={scale.at(i) ?? 0}
+									dim={!m.current}
+								/>
+							))}
+						</Bars>
+					</li>
+				);
+			})}
+		</ul>
+	);
+}
+
 function TrendBody({ view, months = usualMonths("wide") }: { view: InsightsView; months?: number }) {
 	const first = useId();
 	const second = useId();
 	// Only the months the card is set to: core cuts the view (and each envelope's row) to the same last few.
 	const window = trendWindow(view, months);
-	const monthName = (m: InsightsView["months"][number]): string =>
-		`${m.short}${m.current ? " (so far)" : ""}${m.coverage === "from-mid-month" ? " (history began part-way)" : ""}`;
 	const totals = barPercents(window.months.map((m) => m.totalCents));
 	return (
 		<>
@@ -249,34 +290,15 @@ function TrendBody({ view, months = usualMonths("wide") }: { view: InsightsView;
 				{window.rows.length === 0 ? (
 					<p>No envelope has had spending yet.</p>
 				) : (
-					<ul class="dash-trend" role="list">
-						{window.rows.map((row) => {
-							const scale = barPercents(row.cents);
-							return (
-								<li key={row.id} class="dash-trend-item">
-									<p class="dash-trend-head">
-										<span class="dash-bar-name">
-											{row.kind === "fund" ? `${row.name} (a fund)` : row.name}
-										</span>
-										<span>
-											In all: <Money cents={-row.totalCents} />
-										</span>
-									</p>
-									<Bars>
-										{window.months.map((m, i) => (
-											<BarRow
-												key={m.month}
-												name={monthName(m)}
-												cents={row.cents.at(i) ?? 0}
-												percent={scale.at(i) ?? 0}
-												dim={!m.current}
-											/>
-										))}
-									</Bars>
-								</li>
-							);
-						})}
-					</ul>
+					<>
+						<TrendList rows={window.rows.slice(0, TREND_ENVELOPES_SHOWN)} months={window.months} />
+						{window.rows.length > TREND_ENVELOPES_SHOWN && (
+							<details class="dash-trend-more">
+								<summary>{`Other envelopes (${String(window.rows.length - TREND_ENVELOPES_SHOWN)})`}</summary>
+								<TrendList rows={window.rows.slice(TREND_ENVELOPES_SHOWN)} months={window.months} />
+							</details>
+						)}
+					</>
 				)}
 			</div>
 		</>

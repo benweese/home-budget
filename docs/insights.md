@@ -78,12 +78,15 @@ read another person's private name by asking for it.
 ## How many months Last few months shows
 
 Its card has a setting, **Months Last few months shows**: **Last 3 months**, **Last 6 months** or **Last 12 months**. It starts at
-three on a phone, where the card is one bar per month and, under By envelope, one per month for every envelope, and at six on a
+three on a phone, where the card is one bar per month and, under By envelope, one per month for each envelope, and at six on a
 wide screen. It is saved for you and for the screen you set it on, the same way the balance chart's 30, 60 or 90 days is: your
 phone's choice is not your desktop's, and Morticia has her own. The card says what it shows ("Showing the last 3 months.") and,
 when the household has less history than you asked for, says so plainly ("Only 4 months of history so far.") and shows what
 there is. The other four widgets, and the sentences in Highlights, always look at the usual six months, so choosing twelve for
 this card changes nothing else on the page; the page reads twelve months only when a card asks for them.
+
+To keep the card short, By envelope lists the three envelopes that spent the most in those months, each month on a plain line; the
+rest wait under **Other envelopes (N)**, a native fold (not the same words as the Envelopes card's **More envelopes**, so the two are never mixed up on one page).
 
 ## Not yet
 

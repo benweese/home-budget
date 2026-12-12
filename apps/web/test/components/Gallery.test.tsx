@@ -802,8 +802,9 @@ test("the gallery draws every state of the five Insights widgets (MR-230)", asyn
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-insights']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
-	// Five widgets times four states (figures, loading, error, not enough history), and four histories that change what is said.
-	expect(states).toHaveLength(24);
+	// Five widgets times four states (figures, loading, error, not enough history), four histories that change what is said,
+	// and Last few months set to 3 months, to 12 months (more than the history) and to 3 with one month of history.
+	expect(states).toHaveLength(27);
 	const text = (el: Element | undefined) => el?.textContent.replace(/\s+/g, " ") ?? "";
 	for (const title of [
 		"Highlights",
@@ -827,6 +828,13 @@ test("the gallery draws every state of the five Insights widgets (MR-230)", asyn
 			title,
 		).toBe(true);
 	}
+	// The months setting: three months, twelve months (says only four are on record), and three with one month of history.
+	const trend = states.filter((s) => text(s).includes("Last few months: set to"));
+	expect(trend.map((s) => s.querySelector(".dash-in-showing")?.textContent)).toEqual([
+		"Showing the last 3 months.",
+		"Showing the last 12 months. Only 4 months of history so far.",
+		"Showing the last 3 months. Only this month so far.",
+	]);
 	// The sample household's figures are written, never a bar alone.
 	for (const bar of section?.querySelectorAll(".dash-bar") ?? []) {
 		expect(bar.querySelector(".dash-bar-amount")?.textContent).toMatch(/\$/);

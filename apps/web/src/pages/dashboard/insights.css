@@ -141,6 +141,28 @@
 	margin: 0;
 	font-weight: 700;
 }
+/* One envelope's months are plain lines (the boxed look is for the totals above them), so a short card stays short. */
+.dash-trend-item .dash-bar {
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	row-gap: var(--hb-space-1);
+}
+.dash-trend-item .dash-bars {
+	gap: var(--hb-space-2);
+}
+.dash-trend-more > summary {
+	display: flex;
+	align-items: center;
+	min-height: var(--hb-target-min);
+	color: var(--hb-color-brand);
+	cursor: pointer;
+	font-weight: 700;
+}
+.dash-trend-more[open] > .dash-trend {
+	margin-top: var(--hb-space-2);
+}
 .dash-in-empty {
 	display: grid;
 	gap: var(--hb-space-2);
