@@ -22,7 +22,8 @@ import {
 	answerChip,
 	answerQuestion,
 	answerSpendQuestion,
-	bobChipsFor,
+	bobChipFor,
+	bobChipTool,
 	bobRefusalFor,
 	BOB_EMPTY_QUESTION_WORDS,
 	BOB_NO_NUMBERS_WORDS,
@@ -136,7 +137,6 @@ export function cleanAskerName(name: string): string {
 }
 
 const squash = (text: string): string => text.replace(/\s+/g, " ").trim();
-const sameQuestion = (a: string, b: string): boolean => squash(a).toLowerCase() === squash(b).toLowerCase();
 
 const unavailable = (): BobAnswer => ({ kind: "unavailable", text: BOB_NO_NUMBERS_WORDS });
 
@@ -315,10 +315,15 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 	const asker = await resolveAsker(db, input.asker);
 
 	// A suggested question: the app's own words from facts, no model, no cap, no row.
-	const chip = bobChipsFor(asker.role).find((candidate) => sameQuestion(candidate.label, question));
+	// A question that is one of a chip's own wordings ("when do we get paid?") is the chip: same answer, still no model.
+	const chip = bobChipFor(question, asker.role);
 	if (chip !== undefined) {
-		const loader = await loaderFor(db, clock, asker);
-		const snapshots = await chipSnapshots(loader, bobToolSpec(chip.call.tool).need);
+		const tool = bobChipTool(chip);
+		// A chip that only says its words reads nothing.
+		const snapshots =
+			tool === undefined
+				? {}
+				: await chipSnapshots(await loaderFor(db, clock, asker), bobToolSpec(tool).need);
 		return answerChip(chip.id, snapshots, now, asker);
 	}
 

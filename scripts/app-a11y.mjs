@@ -1,7 +1,7 @@
 // Accessibility and security checks for the app shell, served the way it really runs: starts `wrangler dev`
 // for apps/worker (Workers Static Assets serves apps/web/dist with its _headers, the Worker answers /api/*),
 // waits for /api/health, runs the shared checks (scripts/a11y-check.mjs) including the CSP header, then
-// stops wrangler. Run after `npm run app:build`.
+// stops wrangler. Run after `npm run app:build` (it refuses a build older than the code: stale-build-lib.ts).
 //
 // Fast by design (it was one 15-minute sequential run): the gallery is checked as its parts (`/gallery?part=<name>`,
 // apps/web/src/gallery-parts.ts), page states are checked APP_A11Y_CONCURRENCY at a time (default 3), and CI splits the
@@ -13,11 +13,21 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { finish, runA11yChecks } from "./a11y-check.mjs";
 import { GALLERY_PARTS } from "../apps/web/src/gallery-parts.ts";
+import { buildTime, newestSource, staleReason } from "./stale-build-lib.ts";
 
 const fullGallery = process.argv.includes("--gallery");
 const concurrency = Number(process.env.APP_A11Y_CONCURRENCY ?? 3);
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+// The run checks apps/web/dist, so a build older than the code (an edit since `npm run app:build`) would check the old
+// page. Refuse it; APP_A11Y_ALLOW_STALE=1 skips this on purpose.
+const stale =
+	process.env.APP_A11Y_ALLOW_STALE === "1" ? undefined : staleReason(buildTime(root), newestSource(root));
+if (stale !== undefined) {
+	console.log(`✗ the app build is stale: ${stale} (APP_A11Y_ALLOW_STALE=1 skips this check)`);
+	process.exit(1);
+}
+
 // APP_A11Y_PORT lets a second run sit beside something else that already holds the default port.
 const PORT = Number(process.env.APP_A11Y_PORT ?? 8799);
 const origin = `http://127.0.0.1:${PORT}`;
