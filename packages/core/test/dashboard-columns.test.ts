@@ -11,11 +11,13 @@ import {
 	isUsualLayout,
 	limitsAt,
 	mapColumns,
+	MAX_ROW,
 	mapSpan,
 	maxSpanOf,
 	minSpanOf,
 	moveWidgetBy,
 	overlaps,
+	rowsOf,
 	setWidgetRows,
 	setWidgetShow,
 	setWidgetSpan,
@@ -419,5 +421,107 @@ describe("the months the Last few months card shows", () => {
 			id: "insights-trend",
 			months: 6,
 		});
+	});
+});
+
+describe("the edges of what a stored layout may hold", () => {
+	const only = (entry: Record<string, unknown>) => cleanDashboardLayout({ wide: [entry] }).wide?.[0];
+
+	it("keeps a height at exactly the least a card needs, and one row under it falls back to the usual", () => {
+		const least = rowsOf("savings").min;
+		expect(only({ id: "savings", h: least })).toMatchObject({ h: least });
+		expect(only({ id: "savings", h: least - 1 })?.h).toBeUndefined();
+	});
+
+	it("keeps a place that ends exactly at the right edge, on three columns and on five, and drops one a column past it", () => {
+		expect(only({ id: "savings", span: 1, x: 2, y: 0 })).toMatchObject({ x: 2, y: 0 });
+		expect(only({ id: "savings", span: 1, x: 3, y: 0 })?.x).toBeUndefined();
+		expect(only({ id: "savings", cols: 5, span: 1, x: 4, y: 0 })).toMatchObject({ x: 4, y: 0, cols: 5 });
+		expect(only({ id: "savings", cols: 5, span: 1, x: 5, y: 0 })?.x).toBeUndefined();
+	});
+
+	it("keeps the lowest row a place may name and drops the one below it", () => {
+		expect(only({ id: "savings", span: 1, x: 0, y: MAX_ROW })).toMatchObject({ y: MAX_ROW });
+		expect(only({ id: "savings", span: 1, x: 0, y: MAX_ROW + 1 })?.y).toBeUndefined();
+	});
+
+	it("keeps a place only where the card was made on the columns the list counts in", () => {
+		// A card saved on five columns inside a list that counts in three has no usable width or place.
+		const list = cleanDashboardLayout({
+			wide: [
+				{ id: "verdict", x: 0, y: 0 },
+				{ id: "savings", cols: 5, span: 1, x: 4, y: 0 },
+			],
+		}).wide;
+		expect(list?.find((e) => e.id === "savings")).toEqual({ id: "savings" });
+	});
+
+	it("gives a hidden card no place, only the fact that it is hidden", () => {
+		expect(only({ id: "savings", hidden: true, span: 1, x: 0, y: 0 })).toEqual({
+			id: "savings",
+			span: 1,
+			hidden: true,
+		});
+		expect(only({ id: "savings", hidden: false, span: 1, x: 0, y: 0 })).toEqual({
+			id: "savings",
+			span: 1,
+			x: 0,
+			y: 0,
+		});
+	});
+});
+
+describe("when a saved list is laid out by its places", () => {
+	it("flows a phone's list in one column even when its entries carry places", () => {
+		const saved = {
+			phone: [
+				{ id: "verdict", x: 0, y: 0 },
+				{ id: "savings", x: 2, y: 9 },
+				{ id: "add-charge", x: 1, y: 3 },
+			],
+		};
+		const layout = dashboardLayoutFor("admin", "phone", saved);
+		expect(layout.filter((w) => w.shown && !w.hidden).every((w) => w.x === 0)).toBe(true);
+	});
+
+	it("flows a wide list when one of the cards it knows has no place", () => {
+		const withOnePlace = dashboardLayoutFor("admin", "wide", {
+			wide: [
+				{ id: "savings", span: 1, x: 2, y: 0 },
+				{ id: "add-charge", span: 1 },
+			],
+		});
+		const withNone = dashboardLayoutFor("admin", "wide", {
+			wide: [
+				{ id: "savings", span: 1 },
+				{ id: "add-charge", span: 1 },
+			],
+		});
+		expect(rects(withOnePlace)).toEqual(rects(withNone));
+	});
+
+	it("lays a wide list out by its places even when only one card is known", () => {
+		const layout = dashboardLayoutFor("admin", "wide", { wide: [{ id: "savings", span: 1, x: 2, y: 0 }] });
+		expect(place(layout, "savings")).toMatchObject({ x: 2 });
+		// And a list that knows no card at all is flowed as it always was.
+		const flowedOnly = dashboardLayoutFor("admin", "wide", { wide: [{ id: "no-such-card", x: 2, y: 0 }] });
+		expect(rects(flowedOnly)).toEqual(rects(dashboardLayoutFor("admin", "wide", undefined)));
+	});
+});
+
+describe("showing a card that has to be wider than its share, at the edge of the row", () => {
+	it("keeps a card at its least width on the narrow grid, and moves it left so it still fits", () => {
+		const wide = (id: MovableWidgetId) => ({ ...limitsAt(3)(id), minW: 3 });
+		const mapped = mapColumns([g("savings", 2, 0, 2, 5)], 5, 3, wide);
+		expect(mapped).toEqual([g("savings", 0, 0, 3, 5)]);
+	});
+
+	it("does not let a card grow past the most it may be on the narrow grid", () => {
+		const narrow = (id: MovableWidgetId) => ({ ...limitsAt(3)(id), minW: 1, maxW: 2 });
+		expect(mapColumns([g("savings", 0, 0, 5, 5)], 5, 3, narrow)).toEqual([g("savings", 0, 0, 2, 5)]);
+	});
+
+	it("does not widen a card that is a column wide when it maps to fewer columns", () => {
+		expect(mapColumns([g("savings", 0, 0, 1, 5)], 5, 3)).toEqual([g("savings", 0, 0, 1, 5)]);
 	});
 });

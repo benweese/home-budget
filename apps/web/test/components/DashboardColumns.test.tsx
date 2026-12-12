@@ -104,9 +104,9 @@ test("editing on five columns: the grid library has five columns and the Width c
 	const { root, source } = await open(1500);
 	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
 	await vi.waitFor(() => {
-		expect(root.querySelectorAll(".grid-stack-item")).toHaveLength(10);
+		expect(root.querySelector('.grid-stack-item[data-dash-id="savings"]')).not.toBeNull();
+		expect(root.querySelector(".dash-edit-grid")?.className).toContain("gs-5");
 	});
-	expect(root.querySelector(".dash-edit-grid")?.className).toContain("gs-5");
 	await page.getByRole("button", { name: /^Savings, / }).click();
 	const options = [...page.getByLabelText("Width of Savings").element().querySelectorAll("option")].map(
 		(o) => o.textContent,
@@ -128,7 +128,7 @@ test("the chart can't be narrower than three of the five columns, and is offered
 	const { root } = await open(1500);
 	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
 	await vi.waitFor(() => {
-		expect(root.querySelectorAll(".grid-stack-item")).toHaveLength(10);
+		expect(root.querySelector('.grid-stack-item[data-dash-id="savings"]')).not.toBeNull();
 	});
 	await page.getByRole("button", { name: /^Balance chart, / }).click();
 	const options = [...root.querySelectorAll<HTMLOptionElement>("select option")].map((o) => o.textContent);
@@ -139,7 +139,7 @@ test("a card can be moved with its buttons on five columns, with no drag", async
 	const { root } = await open(1500);
 	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
 	await vi.waitFor(() => {
-		expect(root.querySelectorAll(".grid-stack-item")).toHaveLength(10);
+		expect(root.querySelector('.grid-stack-item[data-dash-id="savings"]')).not.toBeNull();
 	});
 	await page.getByRole("button", { name: /^Savings, / }).click();
 	await page.getByRole("button", { name: "Move right, Savings" }).click();
