@@ -41,6 +41,7 @@ export default defineConfig({
 					{ text: "Importing the history", link: "/import" },
 					{ text: "Hourly jobs", link: "/hourly-jobs" },
 					{ text: "Tasks agents could not land", link: "/IMPOSSIBLE" },
+					{ text: "Zones: what an agent may do where", link: "/ZONES" },
 				],
 			},
 			{

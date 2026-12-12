@@ -33,6 +33,8 @@ cash-flow app on Cloudflare Workers + D1 (TypeScript monorepo). Read README.md f
 - Claude plugins (benweese marketplace): docs, workflow, accessibility, privacy, guardrails — see README.
   `.claude/board.json` is local only (gitignored); never commit it.
 - A privacy or secret block on commit is a real finding: fix the line, never bypass it.
+- Zones: `docs/ZONES.md` says what an agent may do where (green loops, yellow tests first, red draft + question for the owner);
+  CI labels each PR `zone:<colour>`. Find yours with `node scripts/zone.mjs`.
 
 ## Layout
 

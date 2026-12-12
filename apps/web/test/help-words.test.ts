@@ -350,7 +350,7 @@ describe("the Help and Emergency words", () => {
 		expect(admin.join(" ")).toContain("dashboard");
 	});
 
-	it("has no back link: the page menu is the way between pages", () => {
+	it("has no back link: the sidebar is the way between pages", () => {
 		expect(Object.keys(linkWords()).sort()).toEqual(["emergency", "footerLabel", "help", "moreLabel"]);
 	});
 

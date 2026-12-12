@@ -111,6 +111,17 @@ describe("buying or saving for something", () => {
 		});
 	});
 
+	it("reads a question about saving for a thing with a cost as the same request", () => {
+		expect(act("should I save for a $400 laptop?")).toMatchObject({
+			kind: "plan-options",
+			costCents: 40_000,
+		});
+		expect(act("how much do I need to save for a $400 laptop")).toMatchObject({
+			kind: "plan-options",
+			costCents: 40_000,
+		});
+	});
+
 	it("asks for the cost when there is none", () => {
 		expect(act("I want to buy a laptop")).toBe(
 			"How much does it cost? Say it like: I want to buy a laptop for $400.",
@@ -122,8 +133,8 @@ describe("buying or saving for something", () => {
 		["save time"],
 		["can I spend $400 on a laptop?"],
 		["can we buy a laptop for $400"],
-		["should I save for a $400 laptop?"],
-		["how much do I need to save for a $400 laptop"],
+		["should I save for a laptop?"],
+		["how much do I need to save for a laptop"],
 		["what is left in each envelope?"],
 		["I saved time on the $400 laptop"],
 		[""],

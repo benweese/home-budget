@@ -25,3 +25,7 @@ Shared checks that run against a served site (not part of the unit tests). Read 
   main in the last 30 and 90 days that a revert or a `fix` on the same files followed within 14 days. Needs git history
   (it says so on a shallow clone; the `ci` job checks out the full history and prints the table in the job summary,
   reporting only). Tasks agents could not land are logged in `docs/IMPOSSIBLE.md`.
+- Repo checks that run in `npm test`: `claude-md.test.ts` (every CLAUDE.md: ≤50 lines, no history words, no repeated
+  lines, named files and `npm run` scripts exist), `card-counts.test.ts` (no new typed dashboard card counts: a ratchet),
+  `tracked-files.test.ts` (no committed node_modules, dist or symlink), `stale-build-lib.ts` (`app-a11y.mjs` refuses a
+  build older than the code; `APP_A11Y_ALLOW_STALE=1` skips it).
