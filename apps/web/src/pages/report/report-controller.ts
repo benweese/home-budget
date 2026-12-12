@@ -9,7 +9,7 @@
 
 import { batch, signal } from "@preact/signals";
 import { BUG_REPORT_LIMITS, BUG_REPORT_PROBLEM_WORDS } from "@home-budget/core";
-import type { DataSource } from "../../data/data-source.ts";
+import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 
 export type Phase =
 	| { readonly kind: "idle" }
@@ -17,6 +17,8 @@ export type Phase =
 	| { readonly kind: "sent"; readonly number: number }
 	| { readonly kind: "off" }
 	| { readonly kind: "limit" }
+	/** The Worker's general write limit (`too_many_requests`), not this page's hourly one: its own calm words, with the wait. */
+	| { readonly kind: "busy"; readonly message: string }
 	| { readonly kind: "failed" }
 	| { readonly kind: "unreachable" };
 
@@ -88,8 +90,11 @@ export function createReportController(source: DataSource, options: { readonly i
 					default:
 						phase.value = { kind: result.kind };
 				}
-			} catch {
-				phase.value = { kind: "unreachable" };
+			} catch (failure) {
+				phase.value =
+					failure instanceof DataSourceError && failure.code === "too_many_requests"
+						? { kind: "busy", message: failure.message }
+						: { kind: "unreachable" };
 			}
 			focusOn("status");
 		},

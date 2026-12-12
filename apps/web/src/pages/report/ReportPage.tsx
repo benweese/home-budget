@@ -45,6 +45,12 @@ function StatusBox({ phase }: { phase: Phase }) {
 					<p>{W.limitBody}</p>
 				</Banner>
 			)}
+			{phase.kind === "busy" && (
+				<Banner tone="caution" title={W.busyTitle}>
+					<p>{phase.message}</p>
+					<p>{W.keptWords}</p>
+				</Banner>
+			)}
 			{phase.kind === "failed" && (
 				<Banner tone="bad" title={W.failedTitle}>
 					<p>{W.failedBody}</p>

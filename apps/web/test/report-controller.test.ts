@@ -88,6 +88,20 @@ describe("Send", () => {
 		expect(ctrl.text.value).toBe("It broke");
 	});
 
+	it("the general write limit (429 too_many_requests) is its own calm state with the server's words, never the hourly report limit or no connection", async () => {
+		const words =
+			"That's a lot of changes in a short time. Nothing was lost. Wait about 13 seconds and try again.";
+		const { source } = answering(() =>
+			Promise.reject(new DataSourceError(words, { status: 429, code: "too_many_requests" })),
+		);
+		const ctrl = createReportController(source, { initialPage: "" });
+		ctrl.setText("It broke");
+		await ctrl.send();
+		expect(ctrl.phase.value).toEqual({ kind: "busy", message: words });
+		expect(ctrl.text.value).toBe("It broke");
+		expect(ctrl.focusTarget.value.id).toBe("status");
+	});
+
 	it("is sending while it waits, and a second press is ignored", async () => {
 		let resolve: (result: BugReportResult) => void = () => {};
 		const { source, sent } = answering(

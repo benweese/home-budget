@@ -54,6 +54,17 @@ export const reportStates = (): readonly { readonly title: string; readonly node
 		node: view(true, { text: TYPED, phase: { kind: "limit" } }),
 	},
 	{
+		title: "Report a problem: too many changes at once",
+		node: view(true, {
+			text: TYPED,
+			phase: {
+				kind: "busy",
+				message:
+					"That's a lot of changes in a short time. Nothing was lost. Wait about 13 seconds and try again.",
+			},
+		}),
+	},
+	{
 		title: "Report a problem: GitHub didn't take it",
 		node: view(true, { text: TYPED, phase: { kind: "failed" } }),
 	},

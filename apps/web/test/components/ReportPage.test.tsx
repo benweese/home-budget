@@ -1,7 +1,7 @@
 import { BUG_REPORT_LIMITS, BUG_REPORT_PROBLEM_WORDS } from "@home-budget/core";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
-import type { DataSource, Role } from "../../src/data/data-source.ts";
+import { DataSourceError, type DataSource, type Role } from "../../src/data/data-source.ts";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
 import { ReportPage } from "../../src/pages/report/ReportPage.tsx";
@@ -185,6 +185,28 @@ test("too many reports this hour: said in words, the words stay in the box", asy
 	await send().click();
 	await expect.element(page.getByText(W.limitTitle)).toBeVisible();
 	expect(status(root).textContent).toContain(W.limitBody);
+	await expect.element(words()).toHaveValue("It broke");
+});
+
+test("the general write limit says its own calm words, not the hourly report limit, and the words stay", async () => {
+	const calm =
+		"That's a lot of changes in a short time. Nothing was lost. Wait about 13 seconds and try again.";
+	const { root } = await open(
+		{},
+		{
+			wrap: (source) => ({
+				...source,
+				sendBugReport: () =>
+					Promise.reject(new DataSourceError(calm, { status: 429, code: "too_many_requests" })),
+			}),
+		},
+	);
+	await words().fill("It broke");
+	await send().click();
+	await expect.element(page.getByText(W.busyTitle)).toBeVisible();
+	expect(status(root).textContent).toContain(calm);
+	expect(status(root).textContent).not.toContain(W.limitBody);
+	expect(status(root).textContent).not.toContain(W.unreachableTitle);
 	await expect.element(words()).toHaveValue("It broke");
 });
 

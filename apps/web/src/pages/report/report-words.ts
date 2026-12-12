@@ -53,6 +53,8 @@ export const REPORT_WORDS = {
 	offBody: "Nothing can be sent from here until it is set up. Tell whoever looks after the app.",
 	limitTitle: "That's enough reports for now",
 	limitBody: BUG_REPORT_OUTCOME_WORDS.limit,
+	/** The Worker's general write limit: not "enough reports", just too fast. The Worker's own words follow the title. */
+	busyTitle: "Too much at once",
 	failedTitle: "The report wasn't sent",
 	failedBody: BUG_REPORT_OUTCOME_WORDS.failed,
 	keptWords: "What you typed is still in the box.",

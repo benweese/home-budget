@@ -88,9 +88,10 @@ that person's lines; `rate-limit.test.ts` checks with `EXPLAIN QUERY PLAN` that 
 | ------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | Write requests (`POST`, `PUT`, `PATCH`, `DELETE`) | 120 in any minute, and 1,500 in any hour | the person's audit lines, one per distinct moment: a request that changes 300 entries counts once | `429`, `Retry-After`, the error code `too_many_requests` and plain words |
 | Bob questions                                     | 15 in any minute                         | the person's `ask` lines in `bob_asks` (with and without the model)                               | the same `429`; nothing is booked and the model is not called            |
+| Problem reports (`POST /api/bug-report`)          | 5 in any 60 minutes                      | the person's `reserve` lines in `audit_log` (a place is taken before GitHub is called)            | `429`, the error code `report_limit` and the page's own words            |
 
 - The numbers are generous on purpose: 120 a minute is two a second for a full minute, and 1,500 an hour is 25 a minute
-  for an hour; a household's busy evening is a few dozen writes. The normal-use tests in `rate-limit.test.ts` write 100 in
+  for an hour; a household's busy evening is a few dozen writes. A problem report is one write request too: its two audit lines (`reserve`, `logged`) share the request's moment, so it counts once, and a report over the general limit is a `too_many_requests` 429 before anything is sent to GitHub (`bug-report.test.ts`). The normal-use tests in `rate-limit.test.ts` write 100 in
   a minute, 1,200 in an hour and one request with 500 audit lines and are never limited.
 - A write refused before it landed (a bad body, a stale page) leaves no audit line and is not counted. Reads are not
   limited. The other person's limit is separate.
@@ -117,7 +118,7 @@ None is a plain variable, in a config file, in a log, in an answer or in the rep
 per-binding notes in `src/api/env.ts`, a generated-config test, gitleaks and push protection). Worker secrets:
 `SETTINGS_KEY` (encrypts the SimpleFIN access URL), `BACKUP_KEY` (encrypts the nightly backup), `DISCORD_PUBLIC_KEY` (verifies
 the Discord signature; it can't sign), `DISCORD_APP_ID`, `DISCORD_GUILD_ID`, `DISCORD_WEBHOOK_URL` (job notices; whoever has
-it can post to that channel) and `CANARY_TOKENS` (tripwire strings Bob refuses to send to the model). The non-secret
+it can post to that channel) and `CANARY_TOKENS` (tripwire strings Bob refuses to send to the model), `BUG_REPORT_TOKEN` (a GitHub token with Issues: Read and write on one repository; whoever has it can file issues there) and `BUG_REPORT_REPO` (`<owner>/<repo>`, where reports go; checked against a strict pattern before use). The non-secret
 variables are `TEAM_DOMAIN`, `POLICY_AUD`, `BOB_DAILY_NEURON_CAP` and, locally only, `AUTH_MODE` and `NOW_OVERRIDE`. A
 feature that adds a secret adds it to `Bindings` with the same comment and to this list.
 

@@ -297,6 +297,53 @@ describe("the per-person limit", () => {
 	});
 });
 
+describe("next to the general write limit (rate-limit.ts)", () => {
+	const at = "2026-12-13T09:00:00.000Z";
+	const ago = (ms: number) => new Date(Date.parse(at) - ms).toISOString();
+	const seedWrites = async (who: string, count: number, offsetMs = 0) => {
+		const rows = Array.from(
+			{ length: count },
+			(_, i) =>
+				`('${ago(offsetMs + i * 400)}', 'person', '${who}', 'update', 'entries', 'seed-${String(i)}')`,
+		);
+		await env.DB.exec(
+			`INSERT INTO audit_log (at, actor_kind, actor_id, action, table_name, record_id) VALUES ${rows.join(", ")}`,
+		);
+	};
+
+	test("a report's two audit lines are one moment, so the person's five reports an hour are five write requests, not ten", async () => {
+		network();
+		for (let i = 0; i < 5; i += 1) {
+			expect((await report("gomez", `Report ${String(i)}`, {}, ago(50_000 - i * 1000))).status).toBe(200);
+		}
+		const { writeWait } = await import("../../src/api/rate-limit.ts");
+		const lines = (await auditLines()).filter((l) => l.actor_id === "gomez").length;
+		expect(lines).toBe(10);
+		// 114 more distinct moments make 119 in the minute only if the reports counted once each (5 + 114); one more reaches 120.
+		await seedWrites("gomez", 114);
+		expect(await writeWait(createDb(env.DB), "gomez", new Date(at))).toBeUndefined();
+		await seedWrites("gomez", 1, 47_500);
+		expect(await writeWait(createDb(env.DB), "gomez", new Date(at))).toBeGreaterThan(0);
+	});
+
+	test("over the general write limit it is a 429 too_many_requests (not report_limit), nothing is sent to GitHub and no place is used", async () => {
+		const spy = network();
+		await seedWrites("morticia", 120);
+		const res = await report("morticia", "Too fast", {}, at);
+		const body = await refused(res);
+		expect(body).toMatchObject({ status: 429, code: "too_many_requests" });
+		expect(res.headers.get("Retry-After")).toMatch(/^\d+$/);
+		expect(githubCalls(spy)).toHaveLength(0);
+		expect((await auditLines()).filter((l) => l.actor_id === "morticia")).toHaveLength(0);
+	});
+
+	test("the status read is not a write: it still answers over the write limit", async () => {
+		await seedWrites("morticia", 120);
+		const res = await call("/api/bug-report", { as: "morticia", now: at, bindings: on });
+		expect(res.status).toBe(200);
+	});
+});
+
 describe("the database is only ever read through the Worker", () => {
 	test("the roles list marks both routes as any", async () => {
 		const { API_ROUTES } = await import("../../src/api/access.ts");
