@@ -37,3 +37,4 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0029](./0029-savings-plans-on-envelopes)                 | Savings plans: goals on envelopes, one write path, private from the admin too        | Accepted |
 | [0030](./0030-bob-proposes-the-app-writes)                | Bob proposes, a person confirms, the app writes: held proposals, deterministic first | Accepted |
 | [0031](./0031-a-grouped-sidebar-replaces-the-top-menu)    | A grouped, collapsible sidebar replaces the top menu                                 | Accepted |
+| [0032](./0032-ledger-drag-to-a-day-and-a-place)           | Ledger: drag a line to a day and a place, with Move to a day; no second drag library | Accepted |

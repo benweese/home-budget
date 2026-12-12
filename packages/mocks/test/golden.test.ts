@@ -21,6 +21,9 @@ import {
 	aliasCleanupPlan,
 	parseAliasProposal,
 	ledgerOrderStep,
+	ledgerOrderTo,
+	ledgerPlaceCheck,
+	ledgerPlaceForm,
 	ledgerReorderCheck,
 	envelopeCharges,
 	partnerHome,
@@ -3244,6 +3247,63 @@ describe("reordering a day's lines (MR-155)", () => {
 			expect(step.ok && step.words).toMatch(/^Moved .+ down\. It is now \d+ of \d+\.$/);
 		},
 	);
+});
+
+describe("putting a line on a day and a place in it (MR-155, MR-121)", () => {
+	const gomez = ledgerSnapshot("gomez");
+	const columns = ledgerView(gomez, demoNow).columns;
+	const column = (key: string) => {
+		const found = columns.find((c) => c.key === key);
+		if (found === undefined) throw new Error(`no column ${key}`);
+		return found;
+	};
+
+	// A second example of MR-155 (the rule's one fixture is above; this one is its "place on another day" paragraph).
+	it("MR-155 (a place on another day): the day move is the edit's, the place is the reorder's, and the words say where it really is", () => {
+		// Gloom Coffee (Thu Dec 3) to the second place of Sat Dec 5: the edit's own move, then a place there.
+		const request = { entryId: "led-056", toDay: "2026-12-05", position: 2 };
+		const checked = ledgerPlaceCheck(gomez, request, demoNow);
+		if (!checked.ok || checked.kind !== "move") throw new Error(JSON.stringify(checked));
+		expect(checked.move.request).toMatchObject({ entryId: "led-056", date: "2026-12-05" });
+		expect(checked.move.plan.confirmation).toBe("Moved Gloom Coffee to Sat Dec 5.");
+		// Once it has landed (the usual order puts it before Saturday's other line) the place is the reorder's.
+		const landed = ledgerView(
+			{
+				...gomez,
+				ledger: {
+					...gomez.ledger,
+					entries: gomez.ledger.entries.map((e) =>
+						e.id === "led-056" ? { ...e, date: checked.move.plan.write.date } : e,
+					),
+				},
+			},
+			demoNow,
+		).columns.find((c) => c.key === "2026-12-05");
+		if (landed === undefined) throw new Error("no Saturday");
+		const placed = ledgerOrderTo(landed, "led-056", 2);
+		if (!placed.ok) throw new Error(JSON.stringify(placed));
+		expect(placed.order).toEqual(["led-058", "led-056"]);
+		expect(placed.words).toBe("Moved Gloom Coffee to Sat Dec 5, position 2 of 3.");
+		// A day that is posted and locked, and a line the bank confirmed, take nothing.
+		expect(ledgerPlaceCheck(gomez, { ...request, toDay: "2026-12-01" }, demoNow)).toMatchObject({
+			ok: false,
+			kind: "refused",
+		});
+		expect(
+			ledgerPlaceCheck(gomez, { entryId: "led-053", toDay: "2026-12-03", position: 1 }, demoNow),
+		).toMatchObject({
+			ok: false,
+			kind: "refused",
+		});
+		// Inside its own day it is a reorder, and the place Gomez can't move (a Private line of Morticia's) stays.
+		const friday = column("2026-12-04");
+		const own = ledgerPlaceCheck(gomez, { entryId: "led-057", toDay: "2026-12-04", position: 3 }, demoNow);
+		expect(own).toMatchObject({ ok: true, kind: "order" });
+		const form = ledgerPlaceForm(columns, "led-056");
+		expect(form?.days.map((d) => d.key)).toEqual(columns.map((c) => c.key));
+		expect(form?.unlisted).toBe("Not listed: Tue Dec 1 (posted and locked).");
+		expect(friday.order.movable).not.toContain("led-147");
+	});
 });
 
 describe("Reconcile reads the Money movements table", () => {

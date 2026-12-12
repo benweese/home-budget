@@ -37,7 +37,7 @@ export const LEDGER_ORDER_WORDS = {
 	done: "Done reordering",
 	/** Under the button while it is on. */
 	on: "Each line now has a handle and Move up and Move down buttons.",
-	hint: "Drag a line by its handle to another place in the day, or use its Move up and Move down buttons (Shift with the up or down arrow on a line does the same). The order is the same for everyone and changes no balance.",
+	hint: "Drag a line by its handle to another place in the day or, on a wide screen, to another day. Or use its Move up and Move down buttons (Shift with the up or down arrow does the same), or Move to a day, which picks a day and a place. The order is the same for everyone and changes no balance.",
 	reset: "Back to the usual order",
 	resetDone: "Back in the usual order.",
 	saveFailed: "Couldn't reach the server, so the order wasn't saved. Try again.",
@@ -69,6 +69,15 @@ export type LedgerOrderMove =
 
 const nameOf = (day: LedgerDay, id: string): string =>
 	day.entries.find((e) => e.id === id)?.name ?? "That line";
+
+/**
+ * The lines of a day in the order a reorder counts places in: the lines that have a row, in the day's order, then the planned
+ * occurrences with no row (they have nowhere to keep a place, so they trail once a day is put in order).
+ */
+export function ledgerDrawn(day: LedgerDay): readonly LedgerEntryView[] {
+	const byId = new Map(day.entries.map((e) => [e.id, e]));
+	return [...day.order.ids.flatMap((id) => byId.get(id) ?? []), ...day.entries.filter((e) => e.virtual)];
+}
 
 /** "Where the line is drawn": the real lines in `order`, then the lines with no row in the usual order. */
 function placeAfter(
@@ -136,6 +145,41 @@ export function ledgerOrderOnto(day: LedgerDay, id: string, onto: string): Ledge
 	return movedWords(day, order, id, from > to ? "up" : "down");
 }
 
+/**
+ * What the live region says when a line lands on a place in a day (by a drop or by "Move to a day"): the day and the place
+ * it really holds, which can differ from the one asked for when a line the viewer can't move holds that place.
+ */
+export const ledgerPlacedWords = (name: string, day: IsoDate, position: number, total: number): string =>
+	`Moved ${name} to ${shortDay(day)}, position ${String(position)} of ${String(total)}.`;
+
+/**
+ * Puts a line of this day at a place in it (1 is the top; past the end is the end). The place counts every line the day draws,
+ * like "2 of 5" does. A line the viewer can't move keeps the place it holds, so the line can land one place off the one asked
+ * for; the words say where it really is. Nothing changes when it is already there.
+ */
+export function ledgerOrderTo(day: LedgerDay, id: string, position: number): LedgerOrderMove {
+	const movable = day.order.movable;
+	if (!movable.includes(id)) return { ok: false, kind: "same" };
+	const held = new Set(movable);
+	const others = ledgerDrawn(day)
+		.map((e) => e.id)
+		.filter((other) => other !== id);
+	const at = Math.min(Math.max(Math.trunc(position) - 1, 0), others.length);
+	// Where it goes among the lines that can move: how many of them are drawn before that place.
+	const among = others.slice(0, at).filter((other) => held.has(other)).length;
+	const sequence = movable.filter((m) => m !== id);
+	sequence.splice(among, 0, id);
+	const order = fillPlaces(day.order.ids, held, sequence);
+	if (order.every((o, i) => o === day.order.ids.at(i))) return { ok: false, kind: "same" };
+	const place = placeAfter(day, order, id);
+	return {
+		ok: true,
+		order,
+		place,
+		words: ledgerPlacedWords(nameOf(day, id), day.key, place.position, place.total),
+	};
+}
+
 /** Where a line sits in the day, for its buttons' names and the live region: "2 of 5". None for a line that isn't in the day. */
 export function ledgerLinePlace(day: LedgerDay, id: string): string | undefined {
 	const at = day.entries.findIndex((e) => e.id === id);
@@ -184,7 +228,7 @@ const refused = (message: string): LedgerReorderResult => ({
 });
 
 /** Whether `key` is the key of one of the ledger's columns. */
-function isColumnKey(ctx: LedgerContext, key: string): key is IsoDate {
+export function isLedgerColumnKey(ctx: LedgerContext, key: string): key is IsoDate {
 	if (!isIsoDate(key)) return false;
 	const { range } = ctx;
 	return (
@@ -207,7 +251,7 @@ export function ledgerReorderCheck(
 	now: Date,
 ): LedgerReorderResult {
 	const ctx = ledgerContext(snapshot, now);
-	if (!isColumnKey(ctx, request.day)) return refused("That day isn't on the ledger.");
+	if (!isLedgerColumnKey(ctx, request.day)) return refused("That day isn't on the ledger.");
 	const key = request.day;
 	const day = ledgerColumn(ctx, key);
 	const { ids, movable, custom } = day.order;

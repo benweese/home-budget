@@ -2655,6 +2655,65 @@ const ledgerEdits = () => [
 		),
 	},
 	{
+		// The button way to a day and a place (no drag): the form is on screen when the scan runs, so axe checks its two selects.
+		name: "ledger: Move to a day opens a form (Day, Place in the day, Move, Cancel)",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			showDay("2026-12-03"),
+			press("Reorder lines"),
+			press(/^Move to a day, Gloom Coffee, 2 of 2/),
+			(p) => p.getByRole("group", { name: "Move Gloom Coffee" }).waitFor({ timeout: 5_000 }),
+			(p) => p.getByLabel("Place in the day").waitFor({ timeout: 5_000 }),
+			seeText(/^Not listed: Tue Dec 1 \(posted and locked\)\./),
+		),
+	},
+	{
+		name: "ledger: Move to a day puts a line on another day at a place, said with Undo",
+		path: LEDGER,
+		run: onLedger(
+			showDay("2026-12-03"),
+			press("Reorder lines"),
+			press(/^Move to a day, Gloom Coffee, 2 of 2/),
+			(p) => p.getByLabel("Day", { exact: true }).selectOption("2026-12-05"),
+			(p) => p.getByLabel("Place in the day").selectOption("2"),
+			press("Move Gloom Coffee"),
+			seeText(/^Moved Gloom Coffee to Sat Dec 5, position 2 of \d+\./),
+			(p) => p.getByRole("button", { name: "Undo moving Gloom Coffee" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		// A real mouse drag of the handle onto a line of another day (wide screens only: a phone shows one day).
+		name: "ledger: a line dragged by its handle onto a line of another day (wide screens)",
+		path: LEDGER,
+		run: onLedger(showDay("2026-12-03"), press("Reorder lines"), async (p) => {
+			if (!isWide(p)) return;
+			// Both the handle and the line to drop on must be on screen: a real mouse can't reach past the window.
+			const gripAt = p.locator('[data-reorder-bar="led-056"] .ledger-grip');
+			await gripAt.scrollIntoViewIfNeeded();
+			const first = await gripAt.boundingBox();
+			const second = await p.locator('[data-reorder-id="led-058"]').boundingBox();
+			if (first === null || second === null) throw new Error("no handle or no line to drop on");
+			// Scroll so the middle between the two is on screen.
+			const viewHeight = p.viewportSize()?.height ?? 800;
+			await p.evaluate(
+				(by) => window.scrollBy(0, by),
+				(first.y + first.height / 2 + second.y + second.height / 2) / 2 - viewHeight / 2,
+			);
+			const grip = await gripAt.boundingBox();
+			const target = await p.locator('[data-reorder-id="led-058"]').boundingBox();
+			if (grip === null || target === null) throw new Error("no handle or no line to drop on");
+			await p.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+			await p.mouse.down();
+			await p.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 12 });
+			await p.mouse.up();
+			await p
+				.getByText(/^Moved Gloom Coffee to Sat Dec 5, position \d+ of \d+\./)
+				.first()
+				.waitFor({ timeout: 5_000 });
+		}),
+	},
+	{
 		name: "ledger: a move onto a locked day is refused in words",
 		path: LEDGER,
 		run: onLedger(

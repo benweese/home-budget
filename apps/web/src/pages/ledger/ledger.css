@@ -688,6 +688,56 @@
 	outline: 3px solid var(--hb-color-brand);
 	outline-offset: 2px;
 }
+/* The "Move to a day" form under a line (the button way to move a line to a day and a place in it): two native selects, Move and
+   Cancel, all 44px. The fields sit side by side from 34rem of the form's own width (rem, so large text stacks them), one under
+   the other below it; nothing scrolls sideways at 320px or 300%. */
+.ledger-place {
+	box-sizing: border-box;
+	container-type: inline-size;
+	display: grid;
+	gap: var(--hb-space-2);
+	margin: 0 0 var(--hb-space-2);
+	padding: var(--hb-space-1);
+	border: 2px solid var(--hb-color-brand);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-surface-inner);
+}
+.ledger-place-title {
+	margin: 0;
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+.ledger-place-fields {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1) var(--hb-space-2);
+}
+@container (min-width: 34rem) {
+	.ledger-place-fields {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+.ledger-place-error {
+	margin: 0;
+	display: flex;
+	gap: var(--hb-space-1);
+	align-items: baseline;
+	color: var(--hb-color-bad);
+	font-weight: 700;
+}
+.ledger-place-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+.ledger-place-hint {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+.ledger-place-open {
+	display: inline-flex;
+}
 .ledger-entry[draggable="true"] {
 	cursor: grab;
 }
@@ -825,6 +875,9 @@
 	.ledger-grip {
 		border-color: CanvasText;
 		color: CanvasText;
+	}
+	.ledger-place {
+		border-color: Highlight;
 	}
 	.ledger-tag,
 	.ledger-chip {

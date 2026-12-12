@@ -6,6 +6,7 @@ import {
 	type LedgerAddForm,
 	type LedgerEditForm,
 	type LedgerEntryView,
+	type LedgerPlaceForm,
 	type LedgerView as View,
 } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
@@ -44,6 +45,13 @@ export interface LedgerUi {
 	/** After a move by button or key: where focus goes back to (a new `seq` each time, so it moves again). */
 	readonly reorderFocus?:
 		{ readonly entryId: string; readonly target: "up" | "down" | "entry"; readonly seq: number } | undefined;
+	/** The "Move to a day" form: the line it is open on, core's form for it, and why the last Move was refused. */
+	readonly place?:
+		| { readonly entryId: string; readonly form: LedgerPlaceForm | undefined; readonly error: string }
+		| undefined;
+	/** Where focus goes for that form: its first field when it opens, its button when it closes (a new `seq` each time). */
+	readonly placeFocus?:
+		{ readonly entryId: string; readonly target: "day" | "open"; readonly seq: number } | undefined;
 }
 
 export interface LedgerActions extends Omit<AddTransactionActions, "close"> {
@@ -81,7 +89,17 @@ export interface LedgerReorderActions {
 	readonly toggle: () => void;
 	readonly step: (entryId: string, step: -1 | 1, target: "up" | "down" | "entry") => void;
 	readonly onto: (entryId: string, ontoId: string) => void;
+	/** Dropped on another day, away from its lines: the end of that day. */
+	readonly onDay: (entryId: string, dayKey: string) => void;
 	readonly reset: (dayKey: IsoDate) => void;
+	/** The "Move to a day" button and form. */
+	readonly place: {
+		readonly open: (entryId: string) => void;
+		readonly day: (value: string) => void;
+		readonly position: (value: string) => void;
+		readonly move: () => void;
+		readonly cancel: () => void;
+	};
 }
 
 export interface LedgerMoveActions {
@@ -151,6 +169,17 @@ export function LedgerReady({ view, form, editForm, adminName, ui, actions }: Le
 					);
 		target?.focus();
 	}, [reorderFocus]);
+	// The "Move to a day" form takes focus when it opens (its Day field) and gives it back to its button when it closes.
+	const placeFocus = ui.placeFocus;
+	useLayoutEffect(() => {
+		if (placeFocus === undefined) return;
+		const id = CSS.escape(placeFocus.entryId);
+		const target =
+			placeFocus.target === "day"
+				? root.current?.querySelector<HTMLElement>(`[data-place-form="${id}"] select`)
+				: root.current?.querySelector<HTMLElement>(`[data-place-button="${id}"] button`);
+		target?.focus();
+	}, [placeFocus]);
 	return (
 		<div ref={root} class="ledger-ready">
 			{view.banner !== undefined && (
@@ -243,7 +272,18 @@ export function LedgerReady({ view, form, editForm, adminName, ui, actions }: Le
 										drag: actions.reorder.drag,
 										onStep: actions.reorder.step,
 										onOnto: actions.reorder.onto,
+										onDay: actions.reorder.onDay,
 										onReset: actions.reorder.reset,
+										place: {
+											onOpen: actions.reorder.place.open,
+											onDay: actions.reorder.place.day,
+											onPosition: actions.reorder.place.position,
+											onMove: actions.reorder.place.move,
+											onCancel: actions.reorder.place.cancel,
+											openId: ui.place?.entryId,
+											form: ui.place?.form,
+											error: ui.place?.error ?? "",
+										},
 									}
 						}
 					/>

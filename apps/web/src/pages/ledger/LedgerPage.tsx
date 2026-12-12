@@ -1,4 +1,4 @@
-import { ADMIN_FALLBACK_NAME, type IsoDate } from "@home-budget/core";
+import { ADMIN_FALLBACK_NAME, isIsoDate, type IsoDate } from "@home-budget/core";
 import { useEffect, useState } from "preact/hooks";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { AskBobDock } from "../bob/AskBobDock.tsx";
@@ -68,6 +68,11 @@ function uiOf(ctrl: LedgerController): LedgerUi {
 			ctrl.eUndoing.value !== undefined,
 		reordering: ctrl.reordering.value,
 		reorderFocus: ctrl.reorderFocus.value,
+		place:
+			ctrl.placing.value === undefined
+				? undefined
+				: { entryId: ctrl.placing.value.entryId, form: ctrl.placeForm.value, error: ctrl.placeError.value },
+		placeFocus: ctrl.placeFocus.value,
 		editOpenId: ctrl.editId.value,
 		editFocus: ctrl.eFocus.value,
 	};
@@ -125,7 +130,19 @@ const actionsOf = (
 		toggle: ctrl.toggleReordering,
 		step: ctrl.reorderStep,
 		onto: ctrl.reorderOnto,
+		onDay: (entryId, dayKey) => {
+			if (isIsoDate(dayKey)) ctrl.placeOnDay(entryId, dayKey);
+		},
 		reset: ctrl.resetOrder,
+		place: {
+			open: ctrl.openPlace,
+			day: ctrl.pickPlaceDay,
+			position: ctrl.pickPlacePosition,
+			move: () => {
+				void ctrl.submitPlace();
+			},
+			cancel: ctrl.closePlace,
+		},
 	},
 	edit: {
 		setAmount: ctrl.setEditAmount,

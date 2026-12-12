@@ -11,7 +11,7 @@ import { Icon } from "../../components/Icon.tsx";
 import { Money } from "../../components/Money.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { placeProps } from "../../move/drag-move.ts";
-import { EntryButton, type EntryMover, type EntryReorder } from "./EntryButton.tsx";
+import { dayTarget, EntryButton, type EntryMover, type EntryReorder } from "./EntryButton.tsx";
 
 export interface DayColumnProps {
 	day: LedgerDay;
@@ -27,7 +27,12 @@ export interface DayColumnProps {
 	mover?: (EntryMover & { readonly onDrop: (entryId: string, dayKey: IsoDate) => void }) | undefined;
 	/** Set while the lines are being put in order: each line gets its bar, and the day its "Back to the usual order". */
 	reorder?:
-		(Omit<EntryReorder, "dayKey" | "place"> & { readonly onReset: (dayKey: IsoDate) => void }) | undefined;
+		| (Omit<EntryReorder, "dayKey" | "where" | "canStep" | "place"> & {
+				readonly onReset: (dayKey: IsoDate) => void;
+				/** The "Move to a day" form: open on one line at a time. */
+				readonly place: EntryReorder["place"] & { readonly openId: string | undefined };
+		  })
+		| undefined;
 }
 
 /** One day: its date, tags, end-of-day balance with words, In and Out, the entries and its own Add button. */
@@ -47,15 +52,21 @@ export function DayColumn({ day, focused, onAdd, onOpenEntry, openEntryId, mover
 						mover.onDrop(held, day.key);
 					},
 				);
-	// A day with fewer than two lines to move has nothing to put in order.
-	const ordering = reorder !== undefined && day.order.movable.length >= 2;
-	const dropping = mover !== undefined && mover.drag.over.value === day.key;
+	// Every line that can be picked up gets its bar; a day with fewer than two lines to move has nothing to step through, so its
+	// bars have no Move up or Move down, and no "Back to the usual order".
+	const ordering = reorder !== undefined;
+	const canStep = day.order.movable.length >= 2;
+	const dropping =
+		(mover !== undefined && mover.drag.over.value === day.key) ||
+		(reorder !== undefined && reorder.drag.over.value === dayTarget(day.key));
 	return (
 		<section
 			{...place}
 			class={`ledger-day ledger-day--bar-${day.bar}${day.isToday ? " ledger-day--today" : ""}${focused ? " ledger-day--focus" : ""}${dropping ? " ledger-day--drop" : ""}`}
 			aria-labelledby={labelledBy}
 			aria-current={day.isToday ? "date" : undefined}
+			data-ledger-day={day.key}
+			data-ledger-open={day.add.available ? "true" : "false"}
 		>
 			<div class="ledger-day-top">
 				<h2 id={headingId} tabIndex={-1} data-ledger-focus={focused ? "" : undefined}>
@@ -118,8 +129,19 @@ export function DayColumn({ day, focused, onAdd, onOpenEntry, openEntryId, mover
 										drag: reorder.drag,
 										onStep: reorder.onStep,
 										onOnto: reorder.onOnto,
+										onDay: reorder.onDay,
 										dayKey: day.key,
-										place: ledgerLinePlace(day, entry.id) ?? "",
+										where: ledgerLinePlace(day, entry.id) ?? "",
+										canStep,
+										place: {
+											onOpen: reorder.place.onOpen,
+											onDay: reorder.place.onDay,
+											onPosition: reorder.place.onPosition,
+											onMove: reorder.place.onMove,
+											onCancel: reorder.place.onCancel,
+											error: reorder.place.error,
+											form: reorder.place.openId === entry.id ? reorder.place.form : undefined,
+										},
 									}
 								: undefined
 						}
@@ -128,7 +150,7 @@ export function DayColumn({ day, focused, onAdd, onOpenEntry, openEntryId, mover
 			</ul>
 			{day.emptyText !== "" && <p class="ledger-empty">{day.emptyText}</p>}
 			<div class="ledger-day-foot">
-				{ordering && (
+				{ordering && canStep && (
 					<Button
 						variant="secondary"
 						label={`${LEDGER_ORDER_WORDS.reset}, ${day.weekdayText} ${day.dateText}`}

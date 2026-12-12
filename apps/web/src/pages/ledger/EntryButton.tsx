@@ -2,14 +2,17 @@ import {
 	ledgerCanMove,
 	ledgerCanReorder,
 	LEDGER_MOVE_SHORTCUTS,
+	LEDGER_PLACE_WORDS,
 	LEDGER_REORDER_SHORTCUTS,
 	type LedgerEntryView,
+	type LedgerPlaceForm,
 } from "@home-budget/core";
 import { Button } from "../../components/Button.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Money } from "../../components/Money.tsx";
 import { EntryFlag } from "../flags/EntryFlag.tsx";
 import { handleProps, pointerHandleProps, stepOfKey, type DragState } from "../../move/drag-move.ts";
+import { PlaceFormView, type PlaceActions } from "./PlaceForm.tsx";
 
 /** A comma that only a screen reader hears, between the chips of one entry (they are spans inside a button). */
 const Gap = () => <span class="visually-hidden">, </span>;
@@ -185,18 +188,47 @@ export interface EntryReorder {
 	/** The day's key: a drop only counts on a line of the same day. */
 	readonly dayKey: string;
 	/** Where the line sits in its day: "2 of 5". */
-	readonly place: string;
+	readonly where: string;
 	/** Move up (-1) or down (1). `target` is what gets focus afterwards: the button pressed, or the line (a key). */
 	readonly onStep: (entryId: string, step: -1 | 1, target: "up" | "down" | "entry") => void;
-	/** The line was dropped on another line's place. */
+	/** The line was dropped on another line's place (a line of its own day, or of another: then it lands there). */
 	readonly onOnto: (entryId: string, ontoId: string) => void;
+	/** The line was dropped on another day, away from its lines: it goes to the end of that day. */
+	readonly onDay: (entryId: string, dayKey: string) => void;
+	/** The day has two or more lines to move: Move up and Move down mean something. */
+	readonly canStep: boolean;
+	/** The "Move to a day" button and its form (the way that needs no drag). */
+	readonly place: EntryPlace;
 }
 
-/** The id of the line under a point that belongs to `dayKey` (the pointer handle's hit test), or none. */
-export function reorderLineAt(dayKey: string, x: number, y: number): string | undefined {
+/** The "Move to a day" button on a line's bar and, while it is open for this line, its form. */
+export interface EntryPlace extends PlaceActions {
+	readonly onOpen: (entryId: string) => void;
+	/** Core's form when it is open on THIS line; none otherwise. */
+	readonly form: LedgerPlaceForm | undefined;
+	readonly error: string;
+}
+
+/** What a drop on a day (rather than on one of its lines) is called while dragging: `drag.over` holds it. */
+export const dayTarget = (dayKey: string): string => `day:${dayKey}`;
+
+/**
+ * Where a held line would land if it were let go at this point: the id of a line of its own day (it takes that place), the id of
+ * a line of another day that takes it (an open day; the line lands there in that line's place), or `day:<key>` for the empty part of
+ * another open day (the end of it). `crossDay` is false for a line that can't leave its day. Anything else is nowhere. Reads the page
+ * (`data-reorder-*`, `data-ledger-day`, `data-ledger-open`), so a hidden day, which a phone has, is never hit.
+ */
+export function dropTargetAt(ownDay: string, crossDay: boolean, x: number, y: number): string | undefined {
 	for (const element of document.elementsFromPoint(x, y)) {
-		if (element instanceof HTMLElement && element.dataset.reorderDay === dayKey) {
-			return element.dataset.reorderId;
+		if (!(element instanceof HTMLElement)) continue;
+		const { reorderId, reorderDay, ledgerDay, ledgerOpen } = element.dataset;
+		if (reorderId !== undefined && reorderDay !== undefined) {
+			if (reorderDay === ownDay) return reorderId;
+			const section = element.closest<HTMLElement>("[data-ledger-day]");
+			return crossDay && section?.dataset.ledgerOpen === "true" ? reorderId : undefined;
+		}
+		if (ledgerDay !== undefined) {
+			return crossDay && ledgerDay !== ownDay && ledgerOpen === "true" ? dayTarget(ledgerDay) : undefined;
 		}
 	}
 	return undefined;
@@ -209,57 +241,86 @@ export function reorderLineAt(dayKey: string, x: number, y: number): string | un
  * starts with the visible words (SC 2.5.3).
  */
 function ReorderBar({ entry, reorder }: { entry: LedgerEntryView; reorder: EntryReorder }) {
+	const crossDay = ledgerCanMove(entry);
 	const grip = pointerHandleProps(
 		reorder.drag,
 		entry.id,
 		true,
-		(x, y) => reorderLineAt(reorder.dayKey, x, y),
+		(x, y) => dropTargetAt(reorder.dayKey, crossDay, x, y),
 		(held, place) => held !== place,
-		reorder.onOnto,
+		(held, place) => {
+			if (place.startsWith("day:")) reorder.onDay(held, place.slice("day:".length));
+			else reorder.onOnto(held, place);
+		},
 	);
 	return (
-		<div
-			class="ledger-reorder-bar"
-			role="group"
-			aria-label={`${entry.name}, ${reorder.place}`}
-			data-reorder-bar={entry.id}
-			onKeyDown={(event) => {
-				const step = stepOfKey(event, "vertical");
-				if (step === undefined) return;
-				event.preventDefault();
-				// Holding the keys down is one move, not a run to the end of the day.
-				if (event.repeat) return;
-				const buttons = [...event.currentTarget.querySelectorAll("button")];
-				reorder.onStep(
-					entry.id,
-					step,
-					buttons.findIndex((b) => b === document.activeElement) === 1 ? "down" : "up",
-				);
-			}}
-		>
-			<span class="ledger-grip" aria-hidden="true" {...grip}>
-				<Icon name="grip" />
-			</span>
-			<span class="ledger-reorder-place">{reorder.place}</span>
-			<Button
-				variant="secondary"
-				label={`Move up, ${entry.name}, ${reorder.place}`}
-				onPress={() => {
-					reorder.onStep(entry.id, -1, "up");
+		<>
+			<div
+				class="ledger-reorder-bar"
+				role="group"
+				aria-label={`${entry.name}, ${reorder.where}`}
+				data-reorder-bar={entry.id}
+				onKeyDown={(event) => {
+					const step = stepOfKey(event, "vertical");
+					if (step === undefined) return;
+					event.preventDefault();
+					// Holding the keys down is one move, not a run to the end of the day.
+					if (event.repeat) return;
+					const buttons = [...event.currentTarget.querySelectorAll("button")];
+					reorder.onStep(
+						entry.id,
+						step,
+						buttons.findIndex((b) => b === document.activeElement) === 1 ? "down" : "up",
+					);
 				}}
 			>
-				Move up
-			</Button>
-			<Button
-				variant="secondary"
-				label={`Move down, ${entry.name}, ${reorder.place}`}
-				onPress={() => {
-					reorder.onStep(entry.id, 1, "down");
-				}}
-			>
-				Move down
-			</Button>
-		</div>
+				<span class="ledger-grip" aria-hidden="true" {...grip}>
+					<Icon name="grip" />
+				</span>
+				<span class="ledger-reorder-place">{reorder.where}</span>
+				{reorder.canStep && (
+					<>
+						<Button
+							variant="secondary"
+							label={`Move up, ${entry.name}, ${reorder.where}`}
+							onPress={() => {
+								reorder.onStep(entry.id, -1, "up");
+							}}
+						>
+							Move up
+						</Button>
+						<Button
+							variant="secondary"
+							label={`Move down, ${entry.name}, ${reorder.where}`}
+							onPress={() => {
+								reorder.onStep(entry.id, 1, "down");
+							}}
+						>
+							Move down
+						</Button>
+					</>
+				)}
+				<span class="ledger-place-open" data-place-button={entry.id}>
+					<Button
+						variant="secondary"
+						label={`${LEDGER_PLACE_WORDS.open}, ${entry.name}, ${reorder.where}`}
+						onPress={() => {
+							reorder.place.onOpen(entry.id);
+						}}
+					>
+						{LEDGER_PLACE_WORDS.open}
+					</Button>
+				</span>
+			</div>
+			{reorder.place.form !== undefined && (
+				<PlaceFormView
+					form={reorder.place.form}
+					error={reorder.place.error}
+					actions={reorder.place}
+					name={entry.name}
+				/>
+			)}
+		</>
 	);
 }
 

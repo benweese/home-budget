@@ -1,5 +1,6 @@
 import {
 	AVATAR_KEYS,
+	ledgerPlaceForm,
 	parseIsoDate,
 	reconcilePage,
 	type PartnerHelp,
@@ -74,6 +75,7 @@ import { RecentList, type RecentListProps } from "./pages/spend/RecentlyAdded.ts
 import { SelectField } from "./components/SelectField.tsx";
 import { TextField } from "./components/TextField.tsx";
 import { createDragState } from "./move/drag-move.ts";
+import { dayTarget } from "./pages/ledger/EntryButton.tsx";
 
 const ICONS: readonly (readonly [IconName, string])[] = [
 	["check", "Okay"],
@@ -618,9 +620,28 @@ const LEDGER_REORDER_ACTIONS: LedgerActions = {
 		toggle: () => {},
 		step: () => {},
 		onto: () => {},
+		onDay: () => {},
 		reset: () => {},
+		place: { open: () => {}, day: () => {}, position: () => {}, move: () => {}, cancel: () => {} },
 	},
 };
+
+/** The Move to a day button and form, and a drag in progress (made-up data: nothing is saved). */
+const LEDGER_PLACE_STATES: readonly (readonly [
+	"open" | "other-day" | "refused" | "same-place" | "locked-line" | "dragging" | "dragging-over-day",
+	string,
+])[] = [
+	["open", "Move to a day: open on a line (Day, Place in the day, Move and Cancel)"],
+	["other-day", "Move to a day: another day picked (the end of it is the place)"],
+	["same-place", "Move to a day: the pick is where the line already is (Move says why it can't)"],
+	["refused", "Move to a day: refused (the reason is in the form)"],
+	["locked-line", "Move to a day: a bank-confirmed line stays on its day (the other days are not listed)"],
+	["dragging", "Dragging a line: held (dashed outline), over a line of another day (brand outline)"],
+	[
+		"dragging-over-day",
+		"Dragging a line: over the empty part of another day (that day has the brand outline)",
+	],
+];
 
 /** Each state of the shared envelope widget: made-up facts, a phone or a wide screen (whatever the real one is), open or not. */
 const ENVELOPE_STATES: readonly {
@@ -715,6 +736,81 @@ function EnvelopeState({ which, narrow, startOpen }: Omit<(typeof ENVELOPE_STATE
  * One state of a view that the gallery shows several times: a visible caption, which also names the view's landmarks
  * (see StateScope), so a screen reader can tell the copies apart.
  */
+/** One state of the Move to a day form or of a drag in progress, on two days of the made-up ledger. */
+function GalleryPlaceState({
+	mode,
+	title,
+}: {
+	mode: (typeof LEDGER_PLACE_STATES)[number][0];
+	title: string;
+}) {
+	const { view } = galleryLedger("default");
+	const days = view.columns.filter((day) => day.order.movable.length >= 1).slice(0, 2);
+	const first = days.at(0);
+	const second = days.at(1);
+	const locked = view.columns.flatMap((day) => day.entries).find((e) => e.lock);
+	const held =
+		mode === "locked-line" ? locked : first?.entries.find((e) => first.order.movable.includes(e.id));
+	const drag = createDragState();
+	if (held !== undefined && mode.startsWith("dragging")) drag.dragging.value = held.id;
+	if (mode === "dragging") drag.over.value = second?.entries.at(0)?.id;
+	if (mode === "dragging-over-day" && second !== undefined) drag.over.value = dayTarget(second.key);
+	const own = held === undefined ? undefined : ledgerPlaceForm(view.columns, held.id);
+	const pick =
+		mode === "open"
+			? { position: own?.position === 1 ? 2 : 1 }
+			: mode === "other-day" || mode === "refused"
+				? { dayKey: second?.key }
+				: {};
+	const open = mode.startsWith("dragging") || mode === "same-place" ? undefined : held;
+	const form =
+		held === undefined || open === undefined
+			? undefined
+			: ledgerPlaceForm(view.columns, held.id, mode === "locked-line" ? {} : pick);
+	const withPlace = () => {
+		const reorder = LEDGER_REORDER_ACTIONS.reorder;
+		if (reorder === undefined) return undefined;
+		return {
+			drag,
+			onStep: reorder.step,
+			onOnto: reorder.onto,
+			onDay: reorder.onDay,
+			onReset: reorder.reset,
+			place: {
+				onOpen: reorder.place.open,
+				onDay: reorder.place.day,
+				onPosition: reorder.place.position,
+				onMove: reorder.place.move,
+				onCancel: reorder.place.cancel,
+				openId: held?.id,
+				form: mode === "same-place" ? own : form,
+				error:
+					mode === "refused"
+						? `Not moved. ${second?.weekdayText ?? ""} ${second?.dateText ?? ""} is posted and locked, so nothing can be moved onto it. Pick another day.`
+						: "",
+			},
+		};
+	};
+	return (
+		<State title={title}>
+			<div class="ledger">
+				<div class="ledger-days">
+					{days.map((day) => (
+						<DayColumn
+							key={day.key}
+							day={day}
+							focused
+							onAdd={() => {}}
+							onOpenEntry={() => {}}
+							reorder={withPlace()}
+						/>
+					))}
+				</div>
+			</div>
+		</State>
+	);
+}
+
 function State({ title, children }: { title: string; children: ComponentChildren }) {
 	const id = useId();
 	return (
@@ -1866,7 +1962,18 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 																	drag: reorder.drag,
 																	onStep: reorder.step,
 																	onOnto: reorder.onto,
+																	onDay: reorder.onDay,
 																	onReset: reorder.reset,
+																	place: {
+																		onOpen: reorder.place.open,
+																		onDay: reorder.place.day,
+																		onPosition: reorder.place.position,
+																		onMove: reorder.place.move,
+																		onCancel: reorder.place.cancel,
+																		openId: undefined,
+																		form: undefined,
+																		error: "",
+																	},
 																}
 													}
 												/>
@@ -1876,6 +1983,9 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 							</State>
 						);
 					})}
+					{LEDGER_PLACE_STATES.map(([mode, title]) => (
+						<GalleryPlaceState key={title} mode={mode} title={title} />
+					))}
 					{LEDGER_ALIAS_ADD_STATES.map(([which, title]) => {
 						const { view, form, adminName } = galleryLedger("default");
 						return (

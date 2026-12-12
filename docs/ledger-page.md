@@ -238,12 +238,13 @@ Member never sees it); it opens a panel above the envelopes, and **Close** puts 
 
 ## Put a day's lines in order
 
-**Reorder lines** (above the days) turns on a bar under each line of a day that has two or more lines you can move. The order
+**Reorder lines** (above the days) turns on a bar under each line you can pick up. Move up and Move down show on a day that
+has two or more lines to move; a day with one has the handle and **Move to a day** only. The order
 is the household's: it is saved on the server, the same for everyone, and shows after a reload. It is **display only**
 ([MR-155](./money-rules#the-lynx-ledger)): no balance, total, lock or envelope changes, and a day ends with the same
 balance whatever order its lines are in.
 
-- **Three ways, all the same move.** Drag a line by its handle (44px; a mouse, a finger or a pen); press **Move up** or
+- **Four ways to move.** Drag a line by its handle (44px; a mouse, a finger or a pen); press **Move up** or
   **Move down** (named for the line and its place, so two lines with one name differ: "Move up, Gloom Coffee, 2 of 5"); or press **Shift with the up or down arrow** on the line or
   on either button. The line's place is on its bar ("2 of 5").
 - **What is said.** "Moved Gloom Coffee up. It is now 2 of 5." in the page's live region. At the top or bottom: "Gloom Coffee
@@ -252,14 +253,43 @@ balance whatever order its lines are in.
   as stored. It is unavailable, with its reason, when the day is already in the usual order.
 - **Which lines move.** Any line with a row whose description you can read, including a Posted and locked one (only where it
   is drawn changes). Someone else's Private line and a planned recurring occurrence stay where they are; a day in its own
-  order draws planned occurrences after the placed lines. A day with fewer than two lines to move has no bars.
-- **A new line**, or a line moved to another day, starts at the end of its day.
+  order draws planned occurrences after the placed lines.
+- **A new line**, or a line moved to another day by the edit form or a key, starts at the end of its day. Dropped at a place
+  or moved with **Move to a day**, it takes that place on the new day (below).
 - **If it can't be saved** (no connection, or the day changed meanwhile) the day goes back to what the server has and the
   status line says why.
-- While reordering is on, a whole line is not dragged to another day; **Shift with the left or right arrow** and the edit
-  form's day field still move it, and the line under the days' buttons says so ("While you are reordering, a transaction
-  isn't dragged to another day. ..."). **Done reordering** takes the bars away and brings the usual line back.
+- While reordering is on, a whole line is not picked up (its handle is); **Move to a day**, **Shift with the left or right
+  arrow** and the edit form's day field move it to another day, and the line under the days' buttons says so. **Done
+  reordering** takes the bars away and brings the usual line back.
 - The server's audit log says only "Reordered a day on the Lynx Ledger.", never which lines.
+
+### Drag a line to another day and a place (a wide screen), or use Move to a day
+
+With reordering on, the handle works across days, like the cards on the dashboard's grid:
+
+- **Drop on a line of another day** and the line lands in that line's place (the lines below shift down). **Drop on the empty
+  part of another day** (its heading, its totals, its blank space) and it goes to the end of that day. The line it would
+  take the place of, or the day, gets a brand outline while the handle is held; the line you hold has a dashed outline.
+  Nothing animates. A day that is posted and locked, a line that can't leave its day (bank-confirmed, unlocked by the admin,
+  or someone else's Private one) and anything else that takes nothing show no outline and drop nothing; a cancelled drag
+  drops nothing. On a phone, or whenever one day is shown (a screen narrower than 60rem of the person's own text size,
+  which includes 200% to 300% zoom), only that day is on screen, so the handle reorders inside it, as before.
+- **Move to a day** (a button on every bar, named for the line and its place: "Move to a day, Gloom Coffee, 2 of 5") is the
+  way that needs no drag, on every screen. It opens a small form under the line: **Day** (the days that take the line; the
+  ones that don't are named under it with the reason, "Not listed: Tue Dec 1 (posted and locked)"), **Place in the day**
+  ("3 of 5, after Gloom Coffee"), **Move** and **Cancel**. Focus goes to Day. **Move** is unavailable, with its reason, when
+  the pick is where the line already is. Escape and Cancel close it and give focus back to the button. A refusal stays in
+  the form, in words. Only one form is open at a time, and turning reordering off closes it.
+- **What is said**, in the page's live region and on the status line: "Moved Gloom Coffee to Sat Dec 5, position 2 of 3."
+  (the place the line really holds: a Private line of someone else keeps its place, so the line can land one place off the
+  one asked for). A move to another day has the edit's **Undo** ("Undo moving Gloom Coffee"), which puts the line back on its
+  old day; the place on the new day isn't a separate step.
+- **Two writes, the Ledger's own.** A line going to another day is saved by the same write as the edit form's day (day lock,
+  the envelope check, the stale-page refusal, a request id so a retry writes once), then the place on the new day by the
+  day's reorder (display only, MR-155). If the second can't be saved the line stays on its new day at the end, and the
+  status line says the order wasn't saved.
+- The pure parts are core's `ledgerPlaceForm`, `ledgerPlaceCheck`, `ledgerOrderTo` and their words (`ledger-place.ts`,
+  `ledger-reorder.ts`); the page does no ordering of its own.
 
 ## What the server keeps
 
