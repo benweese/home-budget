@@ -12,8 +12,8 @@
  * - "The same files": the fix's or revert's changed paths share at least one path with the feat's. A revert whose body
  *   names the feat's own sha counts even without a shared path.
  * - "Followed within 14 days": a later commit in history whose commit time is at most 14 days (inclusive) after the
- *   feat's commit time. The feat itself decides the window: it is in "the last 30 days" when its commit time is no more
- *   than 30 days before `now`.
+ *   feat's commit time, and not before it (a commit with a skewed clock that sorts earlier does not count). The feat
+ *   itself decides the window: it is in "the last 30 days" when its commit time is no more than 30 days before `now`.
  */
 import { execFileSync } from "node:child_process";
 
@@ -89,7 +89,9 @@ function followsUp(feat: Commit, later: Commit): boolean {
 /** Is `feat`, at `index`, followed later in history and within the limit by a revert or a fix on its files? */
 function isFollowedUp(commits: readonly Commit[], feat: Commit, index: number): boolean {
 	const deadline = feat.time + FOLLOW_UP_DAYS * DAY_SECONDS;
-	return commits.slice(index + 1).some((later) => later.time <= deadline && followsUp(feat, later));
+	return commits
+		.slice(index + 1)
+		.some((later) => later.time >= feat.time && later.time <= deadline && followsUp(feat, later));
 }
 
 /**
@@ -141,6 +143,7 @@ export function readCommits(cwd: string, sinceSeconds: number): { commits: Commi
 	const shallow = git(["rev-parse", "--is-shallow-repository"]).trim() === "true";
 	const out = git([
 		"log",
+		// `--since` can stop early where commit dates are not monotonic along the history: fine for a squash-only repo.
 		"--first-parent",
 		"--no-renames",
 		`--since=${new Date(sinceSeconds * 1000).toISOString()}`,

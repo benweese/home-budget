@@ -141,6 +141,16 @@ describe("revertRates", () => {
 		expect(rateOf([feat, after], 30).followed).toBe(1);
 	});
 
+	test("a later commit whose clock is skewed to before the feat's own time does not count", () => {
+		const skewed = commit({
+			sha: "1".repeat(40),
+			time: feat.time - DAY,
+			subject: "fix: clock ran behind",
+			files: ["a.ts"],
+		});
+		expect(rateOf([feat, skewed], 30).followed).toBe(0);
+	});
+
 	test("a revert that touches the feat's files counts, whatever its subject", () => {
 		const revert = commit({
 			sha: "1".repeat(40),

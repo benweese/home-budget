@@ -3,8 +3,8 @@
 // revert-rate-lib.ts (definitions in its header comment).
 //   npm run revert-rate                       (or: node scripts/revert-rate.mjs [--now <ISO date>])
 // Reads the git history of the current folder (first parent only); no network, writes nothing. When $GITHUB_STEP_SUMMARY
-// is set, the same table is appended to the CI job summary. Needs history: a shallow clone is reported, and the numbers
-// then cover only what was fetched (CI checks out the full history for this step). Node 24 runs the TypeScript directly.
+// is set, the same table is appended to the CI job summary. Needs history: a shallow clone is reported, and its numbers
+// are unreliable (CI checks out the full history for this step). Node 24 runs the TypeScript directly.
 import { appendFileSync } from "node:fs";
 import { FOLLOW_UP_DAYS, WINDOW_DAYS, formatTable, readCommits, revertRates } from "./revert-rate-lib.ts";
 
@@ -29,7 +29,7 @@ const notes = [
 ];
 if (shallow) {
 	notes.push(
-		"This clone is shallow: the history is cut short, so the numbers above are too low. Fetch the full history.",
+		"This clone is shallow: the history is cut short, so the numbers above are unreliable (the oldest commit fetched lists the whole tree as its changed files). Fetch the full history.",
 	);
 }
 const text = `${formatTable(revertRates(commits, nowSeconds), now)}\n\n${notes.map((note) => `_${note}_`).join("\n\n")}\n`;
