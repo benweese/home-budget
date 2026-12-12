@@ -82,7 +82,10 @@ export default defineConfig({
 			},
 			{
 				text: "Security",
-				items: [{ text: "Threat model", link: "/security/threat-model" }],
+				items: [
+					{ text: "Threat model", link: "/security/threat-model" },
+					{ text: "Hardening status", link: "/security/hardening" },
+				],
 			},
 			{
 				text: "Decisions (ADRs)",

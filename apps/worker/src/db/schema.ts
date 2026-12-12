@@ -843,6 +843,8 @@ export const auditLog = sqliteTable(
 		),
 		index("audit_log_record_idx").on(t.tableName, t.recordId),
 		index("audit_log_at_idx").on(t.at),
+		// One person's write requests in a window (`api/rate-limit.ts`): a range scan of their own lines, not of everyone's.
+		index("audit_log_actor_at_idx").on(t.actorId, t.at),
 	],
 );
 

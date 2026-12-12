@@ -36,6 +36,7 @@ these pages record the rules and why the app is built the way it is.
 - [The Discord bot](./discord-bot): the `/bob` and `/help` slash commands in your private server, how to set the bot up click by click, and why its one address is public.
 - Developer notes, moved out of the folders' `CLAUDE.md` files: the Worker ([config and database](./dev/worker-setup), [the API](./dev/worker-api), [page by page](./dev/worker-pages), [bank, jobs and backup](./dev/worker-jobs), [Discord and Bob](./dev/worker-bots)), the web app ([shell and data source](./dev/web-shell), [page by page](./dev/web-pages)) and [core, module by module](./dev/core-modules).
 - [Threat model](./security/threat-model): the risks, what controls them today and what's still missing.
+- [Hardening status](./security/hardening): what is built (cookies, headers, rate limits, secrets, input, audit log), what is not and why, and where each is proved.
 - [Decisions](./adr/): architecture decision records (ADRs), one per decision, with the reasons.
 
 ## The code

@@ -27,7 +27,7 @@ The Cloudflare Worker: a Hono app for `/api/*` over D1 (Drizzle). Each rule says
 - **Audit lines** never hold a key, a phone number or a bank line. The Ledger, account, Bob, flags and plans write content-free ones (fixed words, ids, counts); the page editors keep only the fields they changed.
 - **A new view that carries an envelope id, name, tag or note** goes through `privacyFor(household, viewer)` (built from every envelope row, archived too, so archiving never un-hides one), and a note through `privacy.entryNote`. No exception for the Admin: another person's private envelope is an opaque `private-N` for everyone. Give the new view a case in `test/api/masking.test.ts`.
 - **Rule tables (aliases, recurring, cards, tags) are written by people only,** through `src/api`; anything automatic proposes. A job that rewrites a rule silently changes how every later bank line is read. `test/db/rule-table-writes.test.ts` enforces it; its allowlist names the known exceptions.
-- **Admin-only routes** call `requireAdmin` first, so a Member gets 403 before the body is read.
+- **Admin-only routes** call `requireAdmin` first, so a Member gets 403 before the body is read. Writes are rate-limited per person from `audit_log` (`api/rate-limit.ts`): put the request's `clock.now` in every audit line. The app sets no cookie (a new one must be `__Host-`; `no-cookies.test.ts`).
 - **Time** comes from `c.var.clock` only (`api/clock.ts` is the one file that calls `new Date()`), so `X-Now` can pin it in tests.
 - **Admin-only facts** (bank trust, job-health detail) never go into a Member's snapshot: a Member gets the small freshness shape. Nobody gets the admin's bare phone number, only `adminSmsLink`.
 
