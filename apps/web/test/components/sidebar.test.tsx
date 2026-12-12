@@ -247,11 +247,11 @@ test("on an everyday page the foot has no current marks and the page link does",
 // ---------------------------------------------------------------------------------------------------------------
 // The phone's panel
 
-test("below 74rem the pages are behind the header's Menu button: closed there is no navigation in the page", async () => {
+test("below 74rem the pages are behind the bottom bar's Menu tab: closed there is no navigation in the page", async () => {
 	const root = await shell("admin", 390);
 	const button = page.getByRole("button", { name: "Menu" });
 	await expect.element(button).toBeVisible();
-	const menu = root.querySelector(".site-menu-button");
+	const menu = root.querySelector("#tab-bar-menu");
 	expect(menu?.textContent).toBe("Menu");
 	expect(menu?.querySelector("svg path")?.getAttribute("d")).toBe("M4 7h16M4 12h16M4 17h16");
 	expect(menu?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
@@ -263,7 +263,7 @@ test("below 74rem the pages are behind the header's Menu button: closed there is
 
 test("pressing Menu opens a modal panel at the left edge: focus goes into it, the page behind is inert, the page does not scroll", async () => {
 	const root = await shell("admin", 390);
-	const menu = root.querySelector(".site-menu-button");
+	const menu = root.querySelector("#tab-bar-menu");
 	const dialog = await openPanel(root);
 	expect(dialog.matches(":modal")).toBe(true);
 	expect(menu?.getAttribute("aria-expanded")).toBe("true");
@@ -298,32 +298,32 @@ test("the panel has no animation: it is drawn at once, and its styles carry no t
 	expect(style.animationName).toBe("none");
 });
 
-test("Escape closes the panel and puts focus back on the Menu button", async () => {
+test("Escape closes the panel and puts focus back on the Menu tab", async () => {
 	const root = await shell("admin", 390);
 	const dialog = await openPanel(root);
 	await userEvent.keyboard("{Escape}");
 	await expect.poll(() => dialog.open).toBe(false);
 	await expect.poll(() => root.querySelector("nav[aria-label='Switch page']")).toBeNull();
-	expect(document.activeElement).toBe(root.querySelector(".site-menu-button"));
-	expect(root.querySelector(".site-menu-button")?.getAttribute("aria-expanded")).toBe("false");
+	expect(document.activeElement).toBe(root.querySelector("#tab-bar-menu"));
+	expect(root.querySelector("#tab-bar-menu")?.getAttribute("aria-expanded")).toBe("false");
 	expect(getComputedStyle(document.documentElement).overflow).not.toBe("hidden");
 });
 
-test("the Close button closes the panel and focus goes back to the Menu button", async () => {
+test("the Close button closes the panel and focus goes back to the Menu tab", async () => {
 	const root = await shell("admin", 390);
 	const dialog = await openPanel(root);
 	await page.getByRole("button", { name: "Close menu" }).click();
 	await expect.poll(() => dialog.open).toBe(false);
-	expect(document.activeElement).toBe(root.querySelector(".site-menu-button"));
+	expect(document.activeElement).toBe(root.querySelector("#tab-bar-menu"));
 });
 
-test("a press on the page behind the panel (the dim strip at its right) closes it, and focus goes back to the Menu button", async () => {
+test("a press on the page behind the panel (the dim strip at its right) closes it, and focus goes back to the Menu tab", async () => {
 	const root = await shell("admin", 402);
 	const dialog = await openPanel(root);
 	const box = dialog.getBoundingClientRect();
 	await page.getByRole("dialog", { name: "Menu" }).click({ position: { x: box.width + 20, y: 400 } });
 	await expect.poll(() => dialog.open).toBe(false);
-	expect(document.activeElement).toBe(root.querySelector(".site-menu-button"));
+	expect(document.activeElement).toBe(root.querySelector("#tab-bar-menu"));
 	// A press inside the panel does not close it.
 	await openPanel(root);
 	const body = root.querySelector(".site-panel-body");
@@ -349,10 +349,10 @@ test("a press that starts inside the panel and ends on the page behind it (a tex
 	await expect.poll(() => dialog.open).toBe(false);
 });
 
-test("picking a page closes the panel and goes there; focus lands on the page, not on the Menu button", async () => {
+test("picking a page closes the panel and goes there; focus lands on the page, not on the Menu tab", async () => {
 	const root = await shell("admin", 390);
 	const dialog = await openPanel(root);
-	await page.getByRole("link", { name: "Envelopes" }).click();
+	await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Envelopes" }).click();
 	await expect.poll(() => location.pathname).toBe("/envelopes");
 	await expect.poll(() => dialog.open).toBe(false);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Envelopes" })).toBeVisible();
@@ -406,10 +406,10 @@ for (const [name, width, wide] of [
 	["a laptop", 1280, true],
 	["a large screen", 1920, true],
 ] as const) {
-	test(`${name} (${String(width)}px): ${wide ? "the sidebar is a column beside the page" : "the Menu button opens a panel"}, and only one navigation is ever in the page`, async () => {
+	test(`${name} (${String(width)}px): ${wide ? "the sidebar is a column beside the page" : "the Menu tab opens a panel"}, and only one navigation is ever in the page`, async () => {
 		const root = await shell("admin", width);
 		expect(root.querySelector(".site-sidebar") !== null).toBe(wide);
-		expect(root.querySelector(".site-menu-button") !== null).toBe(!wide);
+		expect(root.querySelector("#tab-bar-menu") !== null).toBe(!wide);
 		if (!wide) await openPanel(root);
 		expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
 		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
@@ -430,7 +430,7 @@ for (const size of ["150%", "200%", "300%"]) {
 		document.documentElement.style.setProperty("font-size", size, "important");
 		const root = await shell("admin", 1280);
 		expect(root.querySelector(".site-sidebar")).toBeNull();
-		expect(root.querySelector(".site-menu-button")).not.toBeNull();
+		expect(root.querySelector("#tab-bar-menu")).not.toBeNull();
 		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
 		await openPanel(root);
 		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
@@ -466,7 +466,7 @@ for (const [width, size] of [
 			expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
 		};
 		fits();
-		if (root.querySelector(".site-menu-button") === null) return;
+		if (root.querySelector("#tab-bar-menu") === null) return;
 		const dialog = await openPanel(root);
 		fits();
 		for (const a of dialog.querySelectorAll("a, button")) {
