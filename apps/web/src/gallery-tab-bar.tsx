@@ -67,10 +67,10 @@ export const tabBarStates = (): readonly (readonly [string, ComponentChildren])[
 		<Frame tag="member bob" path={PATHS.bob} role="member" />,
 	],
 	[
-		"Tab bar on the Lynx Ledger and on Envelopes: the current page is the tab, nothing else is marked",
+		"Tab bar on the Lynx Ledger and on Savings plans: the current page is the tab, nothing else is marked",
 		<>
 			<Frame tag="ledger" path={PATHS.ledger} />
-			<Frame tag="envelopes" path={PATHS.envelopes} />
+			<Frame tag="savings plans" path={PATHS.plans} />
 		</>,
 	],
 	[
@@ -78,8 +78,11 @@ export const tabBarStates = (): readonly (readonly [string, ComponentChildren])[
 		<Frame tag="ledger search" path={PATHS.ledgerSearch} />,
 	],
 	[
-		"Tab bar on the Dashboard, a page the panel holds: the Menu tab is marked as the current section",
-		<Frame tag="dashboard" path={PATHS.dashboard} />,
+		"Tab bar on the Dashboard and on Envelopes, pages the panel holds (no tab of their own on a phone): the Menu tab is marked as the current section",
+		<>
+			<Frame tag="dashboard" path={PATHS.dashboard} />
+			<Frame tag="envelopes" path={PATHS.envelopes} />
+		</>,
 	],
 	[
 		"Tab bar on the Account page: the Menu tab is marked as the current section",
@@ -89,7 +92,7 @@ export const tabBarStates = (): readonly (readonly [string, ComponentChildren])[
 		"Tab bar while the panel is open: the Menu tab says it is expanded",
 		<Frame tag="panel open" path={PATHS.spend} menuOpen />,
 	],
-	["Tab bar at 320px", <Frame tag="320px" path={PATHS.envelopes} size="gallery-tabbar--narrow" />],
+	["Tab bar at 320px", <Frame tag="320px" path={PATHS.plans} size="gallery-tabbar--narrow" />],
 	[
 		"Tab bar at 200% text, 402px: the icons grow, the bar stays one row",
 		<Frame tag="200% text" path={PATHS.spend} size="gallery-tabbar--large" />,

@@ -43,7 +43,7 @@ const quiet = (current: string) => ({
 	tabs: [
 		["/spend", current === "/spend" ? "page" : undefined],
 		["/ledger", current === "/ledger" ? "page" : undefined],
-		["/envelopes", current === "/envelopes" ? "page" : undefined],
+		["/plans", current === "/plans" ? "page" : undefined],
 		["/bob", current === "/bob" ? "page" : undefined],
 	],
 	menu: undefined,
@@ -56,11 +56,11 @@ describe("the tab bar's model", () => {
 
 	it("has the four pages in the owner's order, named exactly as the sidebar names them, then the Menu", () => {
 		const model = tabBar(routes, "/spend", "admin");
-		expect(TAB_ORDER).toEqual([PATHS.spend, PATHS.ledger, PATHS.envelopes, PATHS.bob]);
+		expect(TAB_ORDER).toEqual([PATHS.spend, PATHS.ledger, PATHS.plans, PATHS.bob]);
 		expect(model.tabs.map((t) => [t.path, t.label])).toEqual([
 			["/spend", "Can I spend this?"],
 			["/ledger", "The Lynx Ledger"],
-			["/envelopes", "Envelopes"],
+			["/plans", "Savings plans"],
 			["/bob", "Ask Bob"],
 		]);
 		expect(model.menu.label).toBe("Menu");
@@ -75,13 +75,13 @@ describe("the tab bar's model", () => {
 		const model = tabBar(routes, "/spend", "member");
 		const all = [...model.tabs, model.menu];
 		expect(new Set(all.map((t) => t.icon)).size).toBe(5);
-		expect(all.map((t) => t.icon)).toEqual(["spend", "ledger", "envelopes", "bob", "menu"]);
-		expect(model.tabs.map((t) => t.word)).toEqual(["Spend", "Ledger", "Envelopes", "Ask Bob"]);
+		expect(all.map((t) => t.icon)).toEqual(["spend", "ledger", "savings", "bob", "menu"]);
+		expect(model.tabs.map((t) => t.word)).toEqual(["Spend", "Ledger", "Savings", "Ask Bob"]);
 		// WCAG 2.5.3: the word drawn under an icon is in the name a voice user hears.
 		for (const tab of all) expect(tab.label.toLowerCase(), tab.word).toContain(tab.word.toLowerCase());
 	});
 
-	for (const path of ["/spend", "/ledger", "/envelopes", "/bob"]) {
+	for (const path of ["/spend", "/ledger", "/plans", "/bob"]) {
 		it(`marks only ${path} as the current page when you are on it`, () => {
 			expect(states(path, "admin")).toEqual(quiet(path));
 			expect(states(path, "member")).toEqual(quiet(path));
@@ -92,26 +92,30 @@ describe("the tab bar's model", () => {
 		expect(states("/ledger/", "admin")).toEqual(quiet("/ledger"));
 	});
 
-	it("marks the Ledger as the current SECTION on its Search page, and Envelopes on one envelope's charges", () => {
+	it("marks the Ledger as the current SECTION on its Search page, and no tab on one envelope's charges (Envelopes is in the panel)", () => {
 		expect(states(PATHS.ledgerSearch, "admin").tabs).toEqual([
 			["/spend", undefined],
 			["/ledger", "section"],
-			["/envelopes", undefined],
-			["/bob", undefined],
-		]);
-		expect(states(envelopeChargesPath("groceries"), "member").tabs).toEqual([
-			["/spend", undefined],
-			["/ledger", undefined],
-			["/envelopes", "section"],
+			["/plans", undefined],
 			["/bob", undefined],
 		]);
 		expect(states(PATHS.ledgerSearch, "admin").menu).toBeUndefined();
-		expect(states(envelopeChargesPath("groceries"), "admin").menu).toBeUndefined();
+		for (const role of ["admin", "member"] as const) {
+			expect(states(envelopeChargesPath("groceries"), role)).toEqual({ ...quiet(""), menu: "section" });
+		}
+	});
+
+	it("marks the Menu (and no tab) on Envelopes, Envelopes' charges and the Dashboard; Savings plans is its own tab, not the Menu", () => {
+		for (const path of [PATHS.envelopes, envelopeChargesPath("groceries"), PATHS.dashboard]) {
+			expect(states(path, "member"), path).toEqual({ ...quiet(""), menu: "section" });
+		}
+		expect(states(PATHS.plans, "member")).toEqual(quiet("/plans"));
 	});
 
 	for (const path of [
 		PATHS.dashboard,
-		PATHS.plans,
+		PATHS.envelopes,
+		ENVELOPE_CHARGES_ROUTE,
 		PATHS.account,
 		PATHS.settings,
 		PATHS.reconcile,
@@ -135,7 +139,8 @@ describe("the tab bar's model", () => {
 			const inPanel =
 				route.nav !== undefined ||
 				ACCOUNT_EXTRA_LINKS.some((l) => l.path === route.path) ||
-				route.path === PATHS.emergency;
+				route.path === PATHS.emergency ||
+				route.path === ENVELOPE_CHARGES_ROUTE;
 			const isTab = TAB_ORDER.includes(route.path);
 			const model = tabBar(routes, route.path, "admin");
 			expect(model.menu.state === "section", route.path).toBe(inPanel && !isTab);
@@ -158,20 +163,12 @@ describe("the tab bar's model", () => {
 		const closed: Route[] = routes.map((r) =>
 			r.path === "/ledger" ? { ...r, audience: "admin" as const } : r,
 		);
-		expect(tabBar(closed, "/spend", "member").tabs.map((t) => t.path)).toEqual([
-			"/spend",
-			"/envelopes",
-			"/bob",
-		]);
-		expect(tabBar(closed, "/spend", undefined).tabs.map((t) => t.path)).toEqual([
-			"/spend",
-			"/envelopes",
-			"/bob",
-		]);
+		expect(tabBar(closed, "/spend", "member").tabs.map((t) => t.path)).toEqual(["/spend", "/plans", "/bob"]);
+		expect(tabBar(closed, "/spend", undefined).tabs.map((t) => t.path)).toEqual(["/spend", "/plans", "/bob"]);
 		expect(tabBar(closed, "/spend", "admin").tabs.map((t) => t.path)).toEqual([
 			"/spend",
 			"/ledger",
-			"/envelopes",
+			"/plans",
 			"/bob",
 		]);
 	});
@@ -185,10 +182,6 @@ describe("the tab bar's model", () => {
 
 	it("a tab for a page the table has no `nav` words for is left out rather than drawn without a name", () => {
 		const bare: Route[] = routes.map((r) => (r.path === "/bob" ? entry("/bob", undefined) : r));
-		expect(tabBar(bare, "/spend", "admin").tabs.map((t) => t.path)).toEqual([
-			"/spend",
-			"/ledger",
-			"/envelopes",
-		]);
+		expect(tabBar(bare, "/spend", "admin").tabs.map((t) => t.path)).toEqual(["/spend", "/ledger", "/plans"]);
 	});
 });

@@ -18,24 +18,30 @@ import type { Role } from "./data/data-source.ts";
 export const TAB_BAR_SHOWS_WORDS = false;
 
 /** The four pages that get a tab, in the bar's order (the fifth tab is the Menu). */
-export const TAB_ORDER: readonly string[] = [PATHS.spend, PATHS.ledger, PATHS.envelopes, PATHS.bob];
+export const TAB_ORDER: readonly string[] = [PATHS.spend, PATHS.ledger, PATHS.plans, PATHS.bob];
 
 /** Each tab's icon and short word (the word is only drawn when `TAB_BAR_SHOWS_WORDS` is on). */
 const TAB_LOOKS: Readonly<Record<string, { icon: IconName; word: string }>> = {
 	[PATHS.spend]: { icon: "spend", word: "Spend" },
 	[PATHS.ledger]: { icon: "ledger", word: "Ledger" },
-	[PATHS.envelopes]: { icon: "envelopes", word: "Envelopes" },
+	[PATHS.plans]: { icon: "savings", word: "Savings" },
 	[PATHS.bob]: { icon: "bob", word: "Ask Bob" },
 };
 
 /** The pages that belong to a tab's section without being in the navigation: the tab marks them as its current section. */
 const SECTION_OF: Readonly<Record<string, string>> = {
 	[PATHS.ledgerSearch]: PATHS.ledger,
-	[ENVELOPE_CHARGES_ROUTE]: PATHS.envelopes,
 };
 
-/** Pages the Menu's panel leads to (through the Account page) that no route entry of the navigation lists. */
-const PANEL_EXTRA_PATHS: readonly string[] = [...ACCOUNT_EXTRA_LINKS.map((l) => l.path), PATHS.emergency];
+/**
+ * Pages the Menu's panel leads to that no route entry of the navigation lists: the Account page's rows, the emergency page, and
+ * one envelope's charges (reached from an envelope, and Envelopes lives in the panel on a phone, so the Menu is its section).
+ */
+const PANEL_EXTRA_PATHS: readonly string[] = [
+	...ACCOUNT_EXTRA_LINKS.map((l) => l.path),
+	PATHS.emergency,
+	ENVELOPE_CHARGES_ROUTE,
+];
 
 /** "page": the page you are on (`aria-current="page"`); "section": a page inside it (`aria-current="true"`); none. */
 export type TabState = "page" | "section" | undefined;
@@ -65,9 +71,9 @@ export interface TabBarModel {
 
 /**
  * The tab bar for a path and a role: the four page tabs this person is offered (a page that is not theirs, or has no words in
- * the table, is left out), then the Menu. The current page's tab is "page"; a page inside a tab's section (the Ledger's Search,
- * one envelope's charges) marks that tab "section". The Menu is "section" when the page lives in its panel: the rest of the
- * sidebar's list (Dashboard, Savings plans), the Account page and the pages it leads to (the admin's editors, Settings, Help
+ * the table, is left out), then the Menu. The current page's tab is "page"; a page inside a tab's section (the Ledger's Search)
+ * marks that tab "section". The Menu is "section" when the page lives in its panel: the rest of the sidebar's list (Dashboard,
+ * Envelopes and one envelope's charges), the Account page and the pages it leads to (the admin's editors, Settings, Help
  * and emergency). The landing redirect, the gallery and a page that isn't there mark nothing.
  */
 export function tabBar(routes: readonly Route[], path: string, role: Role | undefined): TabBarModel {

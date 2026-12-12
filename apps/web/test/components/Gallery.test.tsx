@@ -340,22 +340,23 @@ test("the sidebar's states: the flat list, the badge, the foot's Account link in
 	const bar = (start: string): Element => state(`Tab bar${start}`);
 	const tabNames = (el: Element) =>
 		[...el.querySelectorAll(".tab-bar-tab")].map((t) => t.querySelector(".visually-hidden")?.textContent);
-	const FIVE = ["Can I spend this?", "The Lynx Ledger", "Envelopes", "Ask Bob", "Menu"];
+	const FIVE = ["Can I spend this?", "The Lynx Ledger", "Savings plans", "Ask Bob", "Menu"];
 	expect(tabNames(bar(", admin, on Can I spend this?"))).toEqual(FIVE);
 	expect(tabNames(bar(", a Member, on Ask Bob"))).toEqual(FIVE);
 	expect(bar(", admin, on Can I spend this?").querySelector("[aria-current='page']")?.textContent).toBe(
 		"Can I spend this?",
 	);
-	expect(bar(" on the Lynx Ledger and on Envelopes").querySelectorAll("[aria-current='page']")).toHaveLength(
-		2,
-	);
+	expect(
+		bar(" on the Lynx Ledger and on Savings plans").querySelectorAll("[aria-current='page']"),
+	).toHaveLength(2);
 	expect(bar(" on the Ledger's Search page").querySelector("[aria-current='true']")?.textContent).toBe(
 		"The Lynx Ledger",
 	);
 	expect(bar(" on the Ledger's Search page").querySelector("[aria-current='page']")).toBeNull();
-	for (const where of [" on the Dashboard", " on the Account page"]) {
-		const menu = bar(where).querySelector("button.tab-bar-tab");
-		expect(menu?.getAttribute("aria-current"), where).toBe("true");
+	for (const where of [" on the Dashboard and on Envelopes", " on the Account page"]) {
+		const menus = [...bar(where).querySelectorAll("button.tab-bar-tab")];
+		expect(menus.length, where).toBeGreaterThan(0);
+		for (const menu of menus) expect(menu.getAttribute("aria-current"), where).toBe("true");
 		expect(bar(where).querySelector("a[aria-current]"), where).toBeNull();
 	}
 	expect(bar(" while the panel is open").querySelector("button")?.getAttribute("aria-expanded")).toBe("true");

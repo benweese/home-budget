@@ -62,7 +62,7 @@ for (const who of ["admin", "member"] as const) {
 		expect(tabs.map((t) => t.textContent)).toEqual([
 			"Can I spend this?",
 			"The Lynx Ledger",
-			"Envelopes",
+			"Savings plans",
 			"Ask Bob",
 			"Menu",
 		]);
@@ -79,7 +79,7 @@ for (const who of ["admin", "member"] as const) {
 		expect(tabs.map((t) => t.getAttribute("href"))).toEqual([
 			`/spend?as=${who}`,
 			`/ledger?as=${who}`,
-			`/envelopes?as=${who}`,
+			`/plans?as=${who}`,
 			`/bob?as=${who}`,
 			null,
 		]);
@@ -133,9 +133,24 @@ test("on a page inside a section the tab says so with aria-current=true (the Led
 	expect(root.querySelector("button.tab-bar-tab")?.hasAttribute("aria-current")).toBe(false);
 });
 
+test("on Savings plans its own tab is the current page (aria-current=page) and the Menu stays unmarked; Envelopes is in the panel, not the bar", async () => {
+	const root = await shell("member", 402, "/plans");
+	const tabs = tabsOf(root);
+	expect(tabs.at(2)?.textContent).toBe("Savings plans");
+	expect(tabs.at(2)?.getAttribute("aria-current")).toBe("page");
+	expect(root.querySelectorAll(".tab-bar [aria-current]")).toHaveLength(1);
+	expect(root.querySelector("button.tab-bar-tab")?.hasAttribute("aria-current")).toBe(false);
+	expect(tabs.map((t) => t.textContent)).not.toContain("Envelopes");
+	const dialog = await openPanel(root);
+	expect([...dialog.querySelectorAll("nav[aria-label='Switch page'] a")].map((a) => a.textContent)).toContain(
+		"Envelopes",
+	);
+});
+
 for (const [path, who] of [
 	["/dashboard", "admin"],
-	["/plans", "member"],
+	["/envelopes", "member"],
+	["/envelopes/groceries", "admin"],
 	["/account", "member"],
 	["/settings", "admin"],
 	["/aliases", "admin"],
@@ -158,10 +173,12 @@ test("the real routes table: both roles get the four pages and the Menu; the Men
 		expect(tabBar(routes, "/spend", role).tabs.map((t) => t.label)).toEqual([
 			"Can I spend this?",
 			"The Lynx Ledger",
-			"Envelopes",
+			"Savings plans",
 			"Ask Bob",
 		]);
 		expect(tabBar(routes, "/dashboard", role).menu.state).toBe("section");
+		expect(tabBar(routes, "/envelopes", role).menu.state).toBe("section");
+		expect(tabBar(routes, "/plans", role).menu.state).toBeUndefined();
 		expect(tabBar(routes, "/bob", role).menu.state).toBeUndefined();
 	}
 });
@@ -169,7 +186,7 @@ test("the real routes table: both roles get the four pages and the Menu; the Men
 // ---------------------------------------------------------------------------------------------------------------
 // The Menu tab opens the existing panel
 
-test("the Menu tab opens the modal panel with the whole list (Dashboard, Savings plans) and the Account link; Escape returns focus to the tab", async () => {
+test("the Menu tab opens the modal panel with the whole list (Dashboard, Envelopes) and the Account link; Escape returns focus to the tab", async () => {
 	const root = await shell("admin", 402);
 	const dialog = await openPanel(root);
 	const menu = root.querySelector<HTMLElement>("#tab-bar-menu");
@@ -360,7 +377,7 @@ test("flipping the constant is all it takes: with the words on every tab draws i
 	expect([...on.querySelectorAll(".tab-bar-word")].map((w) => w.textContent)).toEqual([
 		"Spend",
 		"Ledger",
-		"Envelopes",
+		"Savings",
 		"Ask Bob",
 		"Menu",
 	]);
