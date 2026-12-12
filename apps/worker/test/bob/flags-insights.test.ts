@@ -100,8 +100,11 @@ describe("explain this flag", () => {
 		for (const asker of [morticia, household]) {
 			const answer = await asks(asker, "Why is there a flag on Dec 2?");
 			const said = text(answer);
-			expect(said).not.toContain("Taxidermy");
-			expect(said).not.toContain("Taxidermy");
+			expect(said, asker.id).not.toContain("Taxidermy");
+			expect(said, asker.id).not.toContain("Raven");
+			// The amount and the rule's numbers stay: the same charge, $300.00 against a usual $59.00.
+			expect(said, asker.id).toContain("$300.00");
+			expect(said, asker.id).toContain("money rule MR-240");
 		}
 	});
 

@@ -128,6 +128,11 @@ describe("a model's pick has to be what the question says", () => {
 		expect(questionNamesFlagDay("why is there a flag on Dec 3", "12-03")).toBe(true);
 		expect(questionNamesFlagDay("why is there a flag on Dec 3", "2026-12-03")).toBe(true);
 		expect(questionNamesFlagDay("why is there a flag on Dec 3", "12-04")).toBe(false);
+		// A full date is the same day in the same month and day only: another day is not named, in this year or any.
+		expect(questionNamesFlagDay("why is there a flag on Dec 3", "2026-12-04")).toBe(false);
+		expect(questionNamesFlagDay("why is there a flag on Dec 4", "2026-12-03")).toBe(false);
+		expect(questionNamesFlagDay("why is there a flag on Dec 3", "2025-12-03")).toBe(true);
+		expect(questionNamesFlagDay("any flags?", "2026-12-03")).toBe(false);
 		expect(questionNamesFlagDay("why is there a flag today", "today")).toBe(true);
 		expect(questionNamesFlagDay("why is there a flag today", "yesterday")).toBe(false);
 		expect(questionNamesFlagDay("why is there a flag", "12-03")).toBe(false);

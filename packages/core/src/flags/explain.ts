@@ -82,7 +82,7 @@ function bigCharge(
 	limits: FlagLimits,
 ): Pieces {
 	const rule = limits.bigCharge;
-	const store = name ?? "this store";
+	const store = name || "this store";
 	return {
 		compared: [
 			`The charge is ${money(facts.chargeCents)} on ${formatDay(flag.date)}.`,
@@ -106,7 +106,7 @@ function doubleCharge(
 	limits: FlagLimits,
 ): Pieces {
 	const rule = limits.doubleCharge;
-	const store = name ?? "this store";
+	const store = name || "this store";
 	const gap = daysBetween(facts.firstDate, facts.secondDate);
 	const within = rule.withinDays === 0 ? "on the same day" : `within ${plural(rule.withinDays, "day")}`;
 	return {
@@ -134,9 +134,9 @@ function newSubscription(
 	limits: FlagLimits,
 ): Pieces {
 	const rule = limits.newSubscription;
-	const store = name ?? "This store";
-	const gaps = CADENCE_GAPS.find(([every]) => every === facts.every);
-	const [, low, high] = gaps ?? [facts.every, 0, 0];
+	const store = name || "This store";
+	// Every cadence has a row in `CADENCE_GAPS`; the zeros only satisfy the types.
+	const [[, low = 0, high = 0] = []] = CADENCE_GAPS.filter(([every]) => every === facts.every);
 	const needed = facts.every === "week" ? WEEKLY_MIN_TIMES : 2;
 	return {
 		compared: [
@@ -149,7 +149,7 @@ function newSubscription(
 			`A charge of ${money(rule.mediumCents)} or more is "${FLAG_SEVERITY_WORDS.medium}", and anything under that is "${FLAG_SEVERITY_WORDS.low}".`,
 		),
 		clears: [
-			`Putting ${name ?? "the store"} on the Recurring list clears it.`,
+			`Putting ${name || "the store"} on the Recurring list clears it.`,
 			`It stops being raised after ${formatDay(addDays(facts.lastDate, QUIET_AFTER[facts.every]))} if no new charge comes (a ${everyWord[facts.every]} run goes quiet after ${String(QUIET_AFTER[facts.every])} days), and after ${formatDay(addDays(facts.firstDate, rule.firstSeenDays))}, when the first charge is more than ${String(rule.firstSeenDays)} days old.`,
 		],
 	};
@@ -161,7 +161,7 @@ function missingBill(
 	limits: FlagLimits,
 ): Pieces {
 	const rule = limits.missingBill;
-	const bill = name ?? "A bill";
+	const bill = name || "A bill";
 	const tolerance = `${String(rule.amountToleranceTenthsPercent / 10)}%`;
 	return {
 		compared: [
@@ -186,7 +186,7 @@ function envelopePace(
 	limits: FlagLimits,
 ): Pieces {
 	const rule = limits.envelopePace;
-	const envelope = name ?? "This envelope";
+	const envelope = name || "This envelope";
 	const over = money(-flag.amountCents);
 	if (facts.basis === "planned") {
 		return {

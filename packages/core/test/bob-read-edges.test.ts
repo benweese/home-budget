@@ -195,6 +195,24 @@ describe("explainFlag's words, each rule and each way a name or a number can fal
 		expect(planned.rated).toBe('It is rated "Worth a look". A flag of this kind is always "Worth a look".');
 	});
 
+	it("an empty name is a name that was never given: the same words as no name, for every kind a name can be in", () => {
+		const named = [
+			flag(
+				{ rule: "big-charge", chargeCents: 12000, usualCents: 3350, timesTenths: 36, priorCount: 1 },
+				{ hidden: true },
+			),
+			double(2000, { hidden: true }),
+			bill(FLAG_LIMITS.missingBill.highCents, { hidden: true }),
+			sub("week", 3, { hidden: true }),
+			pace("pace", { hidden: true }),
+			pace("planned", { hidden: true }),
+		];
+		for (const one of named) {
+			expect(explainFlag(one, ""), one.rule).toEqual(explainFlag(one, undefined));
+		}
+		expect(explainFlag(named[1] ?? double(1), "").compared[0]).toMatch(/^this store charged /);
+	});
+
 	it("a canary flag says one call 'held' and several 'held' too, plainly, and what a canary is", () => {
 		const one = explainFlag(canary(1));
 		expect(one.compared[0]).toContain("1 model call on Wed, Dec 2 because it held a canary token.");
@@ -291,6 +309,21 @@ describe("explainFlagFacts: how many it explains and how it names the others (MR
 		expect(all).toMatch(/^One more flag fits: .*\. Ask about one by its day or kind to hear why\.$/m);
 		expect(all.length).toBeLessThanOrEqual(BOB_TEXT_MAX);
 		expect(BOB_TEXT_MAX).toBe(1900);
+	});
+
+	it("a second block is explained when the first two and the 'also' room come to the limit to the character, and not one more", () => {
+		const call = { tool: "explain_flag", rule: "double-charge" } as const;
+		const size = (flags: readonly Flag[]): number =>
+			explainFlagFacts(view(flags), call).reduce((sum, f) => sum + f.text.length + 1, 0);
+		const room = BOB_TEXT_MAX - 300;
+		const title = Array.from({ length: 12 }, (_, i) => i + 1).find(
+			(t) => size([long(0)]) + size([long(1, t)]) === room,
+		);
+		expect(title).toBeDefined();
+		const at = [long(0), long(1, title ?? 1), long(2)];
+		expect(explained(text(at))).toBe(2);
+		const over = [long(0), long(1, (title ?? 1) + 1), long(2)];
+		expect(explained(text(over))).toBe(1);
 	});
 
 	it("a second block one character too long is named instead of explained", () => {

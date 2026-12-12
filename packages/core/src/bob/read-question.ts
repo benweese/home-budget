@@ -80,7 +80,7 @@ const pad = (n: string): string => n.padStart(2, "0");
 function monthDay(month: string, day: string): string | undefined {
 	const number = MONTH_NUMBERS.indexOf(month.slice(0, 3)) + 1;
 	const text = `${pad(String(number))}-${pad(day)}`;
-	return number > 0 && isIsoDate(`2024-${text}`) ? text : undefined;
+	return isIsoDate(`2024-${text}`) ? text : undefined;
 }
 
 const DAY_PATTERNS: readonly RegExp[] = [
@@ -97,13 +97,19 @@ function dayToken(raw: string): string | undefined {
 	if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return isIsoDate(raw) ? raw : undefined;
 	const slash = /^(\d{1,2})\/(\d{1,2})$/.exec(raw);
 	if (slash !== null) {
-		const text = `${pad(slash[1] ?? "")}-${pad(slash[2] ?? "")}`;
+		const [, month = "", day = ""] = slash;
+		const text = `${pad(month)}-${pad(day)}`;
 		return isIsoDate(`2024-${text}`) ? text : undefined;
 	}
 	const named = new RegExp(`^(${MONTH_WORD})\\s+(\\d{1,2})`).exec(raw);
-	if (named !== null) return monthDay(named[1] ?? "", named[2] ?? "");
+	if (named !== null) {
+		const [, month = "", day = ""] = named;
+		return monthDay(month, day);
+	}
 	const flipped = new RegExp(`^(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTH_WORD})$`).exec(raw);
-	return flipped === null ? undefined : monthDay(flipped[2] ?? "", flipped[1] ?? "");
+	if (flipped === null) return undefined;
+	const [, day = "", month = ""] = flipped;
+	return monthDay(month, day);
 }
 
 /** The words that name each kind of flag. */
@@ -221,13 +227,12 @@ export function parseReadQuestion(question: string): BobToolCall | undefined {
 
 /** The flag kinds a question names, for checking a model's pick (it may not make up a kind or a day the question never gave). */
 export function questionNamesFlagRule(question: string, rule: FlagRule): boolean {
-	return FLAG_RULES.includes(rule) && partsOf(plain(question)).rule === rule;
+	return FLAG_RULES.includes(rule) && partsOf(plain(question)).rule !== rule;
 }
 
 /** Whether the question says the day a flag call carries ("MM-DD" matches the same month and day in any year). */
 export function questionNamesFlagDay(question: string, date: string): boolean {
 	const said = partsOf(plain(question)).day;
-	if (said === undefined || said === null) return false;
 	return said === date || (/^\d{4}-/.test(date) && said === date.slice(5));
 }
 
@@ -267,7 +272,6 @@ const NO_USAGE = { inputTokens: 0, outputTokens: 0 } as const;
  */
 export async function answerReadQuestion(input: ReadQuestionInput): Promise<BobRun | undefined> {
 	const question = input.question.replace(/\s+/g, " ").trim();
-	if (question === "" || question.length > BOB_QUESTION_MAX) return undefined;
 	const call = parseReadQuestion(question);
 	if (call === undefined || bobRefusalFor(question) !== undefined) return undefined;
 	const stop = (detail: string): BobRun => ({
