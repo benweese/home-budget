@@ -3019,11 +3019,21 @@ interactions.push(
 	...ledgerSearches(),
 );
 
-// An open Menu is a dropdown laid over the page, so it partly covers whatever sits under it, and axe's target-size
-// rule reads that as "partially obscured" for a button the Menu happens to cross (it moves with every link added).
-// The Menu's own links keep the 44px check below, which does not depend on what is behind them.
-for (const i of interactions)
-	if (/the Menu|the foot|foot link|sidebar is one flat list/.test(i.name)) i.skipRules = ["target-size"];
+// An open Menu panel is laid over the page, so it partly covers whatever sits under it, and axe's target-size rule reads that
+// as "partially obscured" for a button the panel happens to cross (it moves with every link added). Only the interactions
+// that open the panel are skipped (their names are listed here); the panel's own links keep the 44px check below, which does
+// not depend on what is behind them. Every other interaction, the Account page's rows included, keeps the rule.
+const PANEL_OPENING = [
+	/the Menu\b/,
+	/the sidebar is one flat list/,
+	/the foot is one plain Account link/,
+	/the foot link at the largest text/,
+	/^dashboard: the Account page lists Manage/,
+	/^account: a Manage page is the foot link's current section/,
+	/^reconcile: the Account page lists Reconcile and the foot link/,
+	/^spend: the Account page has no Reconcile for a member/,
+];
+for (const i of interactions) if (PANEL_OPENING.some((re) => re.test(i.name))) i.skipRules = ["target-size"];
 
 const shell = await shellChecks();
 

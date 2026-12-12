@@ -1998,7 +1998,7 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 					<h2 id="g-desktop">Desktop-only card</h2>
 					<p>
 						The card a phone shows in place of a page that needs a wide screen (here shown at every width). It
-						has no links: the page menu is the way to the pages that fit.
+						has no links: the sidebar is the way to the pages that fit.
 					</p>
 					<DesktopOnly title="Sample page" showCard>
 						<p>The page itself.</p>

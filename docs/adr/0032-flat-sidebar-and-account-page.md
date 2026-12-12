@@ -40,6 +40,9 @@ the options in the nav research, the flat list ("A2") and the foot as a link to 
 - The admin's editors are one tap deeper (foot, then the row), and Log out is one tap deeper than before.
 - Settings and the editors are no longer in the sidebar, so the page you are on is not marked there; the foot link carries
   "current section" instead.
+- The old per-person `hb-sidebar-groups:<personId>` entries in `localStorage` are removed once, when the app loads
+  (`legacy-storage.ts`; a refusing or missing storage is ignored), so no one keeps dead keys on a shared device.
+- Log out is the last card on the Account page, one scroll below the lists at large text; moving it higher is left open.
 - The end-to-end helpers that opened the Manage group or the avatar menu follow the new path (tag-gated, so they pass against
   both versions of the app).
 - Alternatives left out: keeping a pop-up at the foot with Settings, Help and Log out in it (a control to open, close and lose

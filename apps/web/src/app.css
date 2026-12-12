@@ -279,13 +279,6 @@ body {
 .gallery-section > h2 {
 	overflow-wrap: anywhere;
 }
-/* An open menu's list is drawn over what follows it: leave it room in the gallery (a page's link list with a Manage group is taller). */
-.gallery-menu-room {
-	min-height: 14rem;
-}
-.gallery-menu-room--page-list {
-	min-height: 24rem;
-}
 .gallery-row {
 	display: flex;
 	flex-wrap: wrap;
@@ -666,6 +659,8 @@ html:has(dialog.site-panel:modal) {
 .gallery-state:has(> .gallery-sidebar, > .gallery-panel, > .gallery-phone-header) {
 	grid-template-columns: minmax(0, 1fr);
 }
+/* The gallery's panel is not the full-height dialog, so its foot would sit right under the links: this gap stands in for
+   the empty stretch a real panel has between the links and its foot. */
 .gallery-panel .sidebar-foot {
 	margin-top: 12rem;
 }

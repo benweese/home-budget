@@ -1,7 +1,7 @@
 # The Tags page
 
-The household's short list of **tags on purpose**: Bill, Subscription, Gift and the like. It is **admin only** (`/tags`, under
-Manage) and fits a phone. Anyone signed in reads the tags that aren't archived, to pick from.
+The household's short list of **tags on purpose**: Bill, Subscription, Gift and the like. It is **admin only** (`/tags`, a row
+in the Manage list on the Account page) and fits a phone. Anyone signed in reads the tags that aren't archived, to pick from.
 
 ## In plain words
 
