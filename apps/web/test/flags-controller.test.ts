@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { FlagsView } from "@home-budget/core";
+import { parseIsoDate, type FlagsView } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createFlagsController, FLAG_WORDS } from "../src/pages/flags/flags-controller.ts";
@@ -302,9 +302,72 @@ describe("Remind me in a week", () => {
 		if (flag === undefined) throw new Error("no flag");
 		await ctrl.remind(flag);
 		expect(ctrl.say.value).toBe(FLAG_WORDS.remindStale);
-		expect(reads).toBe(2);
+		// The first read, today again before the press, and the read after the refusal.
+		expect(reads).toBe(3);
 		expect(viewOf(ctrl).flags.some((f) => f.id === flag.id)).toBe(true);
 		expect(ctrl.dismissedLines.value).toEqual([]);
+	});
+
+	/** A source whose flags read says it is `later` once the page has loaded (the page was left open: its loaded view is old). */
+	function overnight(later: string, secondRead: "ok" | "fails" = "ok") {
+		const good = createMockDataSource({ as: "admin" });
+		const sent: (string | undefined)[] = [];
+		let reads = 0;
+		const source: DataSource = {
+			...good,
+			flagsSnapshot: async () => {
+				reads += 1;
+				const view = await good.flagsSnapshot();
+				if (reads === 1) return view;
+				if (secondRead === "fails") throw new Error("offline");
+				return { ...view, today: parseIsoDate(later) };
+			},
+			dismissFlag: (flagId, requestId, snoozeUntil) => {
+				sent.push(snoozeUntil);
+				return good.dismissFlag(flagId, requestId, snoozeUntil);
+			},
+		};
+		return { source, sent, reads: () => reads };
+	}
+
+	it("counts the week from today as the server says it now, not from the day the page loaded", async () => {
+		const { source, sent } = overnight("2026-12-10");
+		const { ctrl } = await ready(source);
+		expect(viewOf(ctrl).today).toBe("2026-12-03");
+		const flag = viewOf(ctrl).flags.at(0);
+		if (flag === undefined) throw new Error("no flag");
+		await ctrl.remind(flag);
+		expect(sent).toEqual(["2026-12-16"]);
+		expect(ctrl.dismissedLines.value[0]?.text).toBe(
+			`Reminded in a week: ${flag.title}. It comes back on Thu, Dec 17.`,
+		);
+		expect(ctrl.focus.value).toMatchObject({ where: "undo", flagId: flag.id });
+		expect(ctrl.busy.value.has(flag.id)).toBe(false);
+	});
+
+	it("falls back to the loaded day when today can't be read again, and still answers", async () => {
+		const { source, sent } = overnight("2026-12-10", "fails");
+		const { ctrl } = await ready(source);
+		const flag = viewOf(ctrl).flags.at(0);
+		if (flag === undefined) throw new Error("no flag");
+		await ctrl.remind(flag);
+		expect(sent).toEqual(["2026-12-09"]);
+		expect(ctrl.dismissedLines.value[0]).toMatchObject({ answer: "week" });
+		expect(ctrl.failure.value).toBeUndefined();
+	});
+
+	it("It's fine does not read again, and a second press while today is being read does nothing", async () => {
+		const { source, sent, reads } = overnight("2026-12-10");
+		const { ctrl } = await ready(source);
+		const [first, second] = viewOf(ctrl).flags;
+		if (first === undefined || second === undefined) throw new Error("need two flags");
+		await ctrl.dismiss(first);
+		expect(reads()).toBe(1);
+		const pending = ctrl.remind(second);
+		expect(ctrl.busy.value.has(second.id)).toBe(true);
+		await ctrl.dismiss(second);
+		await pending;
+		expect(sent).toEqual([undefined, "2026-12-16"]);
 	});
 
 	it("while one answer is out, the other button does nothing", async () => {
@@ -451,6 +514,32 @@ describe("the sidebar's count of open flags", () => {
 		release();
 		await pending;
 		expect(dash()).toBe(now);
+		reset();
+	});
+
+	it("an answer that comes back after another person signed in does not write the first person's number", async () => {
+		reset();
+		const good = createMockDataSource({ as: "admin" });
+		let release: () => void = () => undefined;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const slow: DataSource = {
+			...good,
+			dismissFlag: async (flagId, requestId, snoozeUntil) => {
+				await gate;
+				return good.dismissFlag(flagId, requestId, snoozeUntil);
+			},
+		};
+		const old = createFlagsController(slow, ids());
+		await old.start();
+		const flag = viewOf(old).flags.at(0);
+		if (flag === undefined) throw new Error("no flag");
+		const pending = old.dismiss(flag);
+		clearOpenFlags();
+		release();
+		await pending;
+		expect(dash()).toBeUndefined();
 		reset();
 	});
 

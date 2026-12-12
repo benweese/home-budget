@@ -2,8 +2,8 @@ import { useLayoutEffect } from "preact/hooks";
 import type { FlagsController } from "./flags-controller.ts";
 
 /**
- * Moves focus after a Dismiss or an Undo, to the control named by `data-flag-undo="<id>"` (the Undo of a dismissed flag) or
- * `data-flag-item="<id>"` (the flag's own control, once it is back). A press that took its own button away would otherwise drop focus
+ * Moves focus after an answer ("It's fine" or "Remind me in a week") or an Undo, to the control named by
+ * `data-flag-undo="<id>"` (the Undo of an answered flag) or `data-flag-item="<id>"` (the flag's own control, once it is back). A press that took its own button away would otherwise drop focus
  * to the page. Call it once per page that draws flags.
  */
 export function useFlagFocus(flags: FlagsController | undefined): void {

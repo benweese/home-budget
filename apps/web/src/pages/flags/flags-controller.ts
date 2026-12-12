@@ -9,7 +9,7 @@ import { batch, computed, signal } from "@preact/signals";
 import { formatDay, remindInAWeek, type Flag, type FlagsView, type IsoDate } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
-import { readFlagsShared, reportOpenFlags } from "./flags-count.ts";
+import { flagsGeneration, readFlagsShared, reportOpenFlags } from "./flags-count.ts";
 
 /** What the controller reads and writes through. */
 export type FlagsSource = Pick<DataSource, "flagsSnapshot" | "dismissFlag" | "undoDismissFlag">;
@@ -56,10 +56,10 @@ export interface DismissedLine {
 export function createFlagsController(
 	source: FlagsSource,
 	makeRequestId: () => string = newRequestId,
-	onView: (view: FlagsView) => void = reportOpenFlags,
+	onView: (view: FlagsView, since?: number) => void = reportOpenFlags,
 ) {
 	const load = signal<FlagsLoad>({ kind: "loading" });
-	/** Flags dismissed in this visit, newest first, each with an Undo. */
+	/** Flags answered in this visit, newest first, each with an Undo. */
 	const dismissedLines = signal<readonly DismissedLine[]>([]);
 	/** Ids of flags with a press in flight (the buttons wait). */
 	const busy = signal<ReadonlySet<string>>(new Set());
@@ -70,7 +70,7 @@ export function createFlagsController(
 		{ readonly flagId: string; readonly kind: "dismiss" | "undo"; readonly text: string } | undefined
 	>(undefined);
 	/**
-	 * Where focus goes after a press (a new `seq` each time, so it moves again): a Dismiss takes its button away, so focus goes to
+	 * Where focus goes after a press (a new `seq` each time, so it moves again): an answer takes its button away, so focus goes to
 	 * that flag's Undo; an Undo brings the flag back, so focus goes to the flag's own control.
 	 */
 	const focus = signal<
@@ -99,16 +99,18 @@ export function createFlagsController(
 		busy.value = next;
 	};
 
-	const setReady = (view: FlagsView): void => {
+	/** `since` is {@link flagsGeneration} from before the read or press: if the person has changed meanwhile, the count isn't written. */
+	const setReady = (view: FlagsView, since: number): void => {
 		load.value = { kind: "ready", view };
-		onView(view);
+		onView(view, since);
 	};
 
 	/** Reads the flags. On a first load or a retry the card says "Checking…" until they arrive. */
 	const start = async (): Promise<void> => {
 		load.value = { kind: "loading" };
+		const since = flagsGeneration();
 		try {
-			setReady(await readFlagsShared(source));
+			setReady(await readFlagsShared(source), since);
 		} catch (error) {
 			load.value = { kind: "error", message: messageOf(error, FLAG_WORDS.unreadable) };
 		}
@@ -116,33 +118,49 @@ export function createFlagsController(
 
 	/** Reads again without hiding the card. A failure keeps what is on screen. */
 	const refresh = async (): Promise<void> => {
+		const since = flagsGeneration();
 		try {
-			setReady(await source.flagsSnapshot());
+			setReady(await source.flagsSnapshot(), since);
 		} catch {
 			// What is on screen stays: it was right a moment ago.
 		}
 	};
 
-	/** Hides a flag for both people: for good ("fine") or through the 6 days after the view's day ("week"), then raised again. */
+	/** The household's day right now, from a fresh read of the flags; `loaded` (the view on screen) when that read fails. */
+	const todayFor = async (loaded: IsoDate): Promise<IsoDate> => {
+		try {
+			return (await source.flagsSnapshot()).today;
+		} catch {
+			return loaded;
+		}
+	};
+
+	/** Hides a flag for both people: for good ("fine") or through the 6 days after today ("week"; today is read again first), then raised again. */
 	const answer = async (flag: Flag, kind: FlagAnswerKind): Promise<void> => {
 		if (busy.value.has(flag.id)) return;
 		const current = load.value;
 		if (current.kind !== "ready") return;
-		const reminder = kind === "week" ? remindInAWeek(current.view.today) : undefined;
+		const since = flagsGeneration();
 		setBusy(flag.id, true);
 		failure.value = undefined;
 		try {
+			// A page left open overnight has an old `today`, so a week would be a day short: ask for today again before counting
+			// (one more read). If that read fails, the loaded day is the best there is and the press still goes through.
+			const reminder = kind === "week" ? remindInAWeek(await todayFor(current.view.today)) : undefined;
 			const idKind = kind === "week" ? "remind" : "dismiss";
 			const written = await source.dismissFlag(flag.id, idFor(idKind, flag.id), reminder?.hiddenThrough);
 			pendingIds.delete(`${idKind}:${flag.id}`);
 			const now = load.value;
 			batch(() => {
 				if (now.kind === "ready") {
-					setReady({
-						...now.view,
-						flags: now.view.flags.filter((f) => f.id !== flag.id),
-						dismissedCount: now.view.dismissedCount + (written.kind === "done" ? 1 : 0),
-					});
+					setReady(
+						{
+							...now.view,
+							flags: now.view.flags.filter((f) => f.id !== flag.id),
+							dismissedCount: now.view.dismissedCount + (written.kind === "done" ? 1 : 0),
+						},
+						since,
+					);
 				}
 				if (written.kind === "done") {
 					const text =

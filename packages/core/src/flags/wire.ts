@@ -136,7 +136,7 @@ export const flagUndoBodySchema: z.ZodType<FlagUndoBody> = z.strictObject({
 });
 
 /**
- * The answer to a dismiss or an undo: `done` (it is hidden / shown again now, `repeat` when the same press was already
+ * The answer to answering a flag ("It's fine" or a reminder: the `dismiss` route) or to an undo: `done` (it is hidden / shown again now, `repeat` when the same press was already
  * answered), or `unknown`: no such flag is raised right now (a stale page, or an id that was never one), and nothing was written.
  */
 export type FlagWriteAnswer =

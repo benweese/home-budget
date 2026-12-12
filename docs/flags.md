@@ -42,7 +42,7 @@ list is MR-240 to MR-247 ([Money rules](./money-rules#warning-flags)).
 | **Envelope may run out** (MR-244)          | A budget envelope heading past its amount                                               | After 3 days of the period, spending carried on in a straight line ends more than 10% over what it holds, or the planned charges are more than what is left                                                              | An envelope already over (its card says so), under $20.00, a fund, a closed one, a period under a week                        |
 
 A **sixth** flag is not about money: **A canary token was caught** (MR-246). It is always high, has no amount and is raised by Bob's canary
-guard ([Bob](./bob#the-canary-guard)), not by the household's entries: one flag per day on which a model call was stopped, kept for 30 days. A Dismiss hides what was caught so far: another catch that day is a new flag.
+guard ([Bob](./bob#the-canary-guard)), not by the household's entries: one flag per day on which a model call was stopped, kept for 30 days. An answer ("It's fine" or a reminder) hides what was caught so far: another catch that day is a new flag.
 It says how many calls were stopped and the first 3 characters of each different token, never more.
 
 ### Severity
@@ -83,7 +83,7 @@ on the Settings editor. Changing a number is a code change with its tests. Flags
   `snoozeUntil`) and the flag is raised again the day after (today plus 7), with nothing written on that day. It is the same flag
   with the same id, so if it is still true it shows again, and if the charge was fixed meanwhile it doesn't. The route takes a
   last day only after today and within a year; the app only ever sends a week. A page left open for days that sends a day the
-  server refuses says so, reads the flags again and asks for another try.
+  server refuses says so, reads the flags again and asks for another try. (A press of "Remind me in a week" also reads today again first, so a page left open overnight still counts the week from today.)
 - **A flag keeps its dismissal while it is the same flag.** Its id is made from the rule and what it is about (the charge, the two
   charges of a double charge, an envelope and its week, a bill and its day, a subscription's first charge and its amount), so a new
   unusual charge is a new flag even at the same store. Two things follow: a dismissed flag stays dismissed if its charge is edited
