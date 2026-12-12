@@ -38,3 +38,4 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0030](./0030-bob-proposes-the-app-writes)                | Bob proposes, a person confirms, the app writes: held proposals, deterministic first | Accepted |
 | [0031](./0031-a-grouped-sidebar-replaces-the-top-menu)    | A grouped, collapsible sidebar replaces the top menu                                 | Accepted |
 | [0032](./0032-flat-sidebar-and-account-page)              | A flat sidebar, and the Account page as the hub for the rest                         | Accepted |
+| [0033](./0033-phone-bottom-tab-bar)                       | A bottom tab bar of five icons on a phone, with the Menu as the fifth                | Accepted |

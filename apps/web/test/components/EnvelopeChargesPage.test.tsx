@@ -376,7 +376,7 @@ test("/envelopes/<id> is the page, titled as one, and is not in the menu", async
 	await expect.element(heading("Groceries")).toBeVisible();
 	await expect.poll(() => document.title).toBe("Envelope charges – Budget Bob");
 	await expect.poll(() => root.querySelector(".site-person button") !== null).toBe(true);
-	await page.getByText("Menu", { exact: true }).click();
+	await page.getByRole("button", { name: "Menu", exact: true }).click();
 	const links = [...root.querySelectorAll("nav[aria-label='Switch page'] a")].map((a) => a.textContent);
 	expect(links).not.toContain("Envelope charges");
 	expect(links).toContain("Envelopes");
