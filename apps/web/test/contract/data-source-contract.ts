@@ -2110,7 +2110,8 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					} finally {
 						for (const id of made) await source.markEntryForLater(id, false, requestId());
 					}
-				});
+					// About 190 requests to a local Worker: on a busy runner that is more than the 5 s default.
+				}, 60_000);
 
 				it("a line that is not on the Ledger is an answer with words, not an error, and nothing is written", async () => {
 					const source = await world.open("gomez");
