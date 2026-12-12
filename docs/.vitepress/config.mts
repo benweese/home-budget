@@ -40,6 +40,7 @@ export default defineConfig({
 					{ text: "Help and Emergency", link: "/help-and-emergency" },
 					{ text: "Importing the history", link: "/import" },
 					{ text: "Hourly jobs", link: "/hourly-jobs" },
+					{ text: "Tasks agents could not land", link: "/IMPOSSIBLE" },
 				],
 			},
 			{
