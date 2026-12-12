@@ -395,8 +395,17 @@ test("the Envelopes page itself is still its own page", async () => {
 	await expect.element(page.getByRole("heading", { level: 1, name: "Envelopes" })).toBeVisible();
 });
 
+/** The envelopes load folded on a phone: press the toggle on Partner's page (if it is there) so the cards can be reached. */
+async function openEnvelopeCards() {
+	const toggle = page.getByRole("button", { name: "Envelopes this week" });
+	await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+	await toggle.click();
+	await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+}
+
 test("an envelope card on Partner's page is a link to it: click, and Enter from the keyboard", async () => {
 	shell("/spend");
+	await openEnvelopeCards();
 	const link = page.getByRole("link", { name: /^Groceries.*see the charges$/ });
 	await expect.element(link).toBeVisible();
 	expect(link.element().getAttribute("href")).toBe("/envelopes/groceries?as=admin");
@@ -408,6 +417,7 @@ test("an envelope card on Partner's page is a link to it: click, and Enter from 
 
 test("keyboard: Tab onto the card's link and Enter opens it, focus lands on the page's main", async () => {
 	shell("/spend");
+	await openEnvelopeCards();
 	const link = page.getByRole("link", { name: /^Groceries.*see the charges$/ });
 	await expect.element(link).toBeVisible();
 	link.element().focus();

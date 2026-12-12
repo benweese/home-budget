@@ -356,15 +356,12 @@ const interactions = [
 	{
 		name: "spend: more envelopes open",
 		path: SPEND,
-		run: onSpend((p) => p.getByText(/^More envelopes/).click()),
+		run: onSpend(openEnvelopes, (p) => p.getByText(/^More envelopes/).click()),
 	},
 	{
-		name: "spend: envelopes closed (the phone's toggle; wide screens have none)",
+		name: "spend: envelopes open (the phone's toggle; wide screens have none)",
 		path: SPEND,
-		run: onSpend(async (p) => {
-			const toggle = p.getByRole("button", { name: "Envelopes this week" });
-			if ((await toggle.count()) > 0) await toggle.click();
-		}),
+		run: onSpend(openEnvelopes),
 	},
 	{
 		name: "spend: error, Try again",
@@ -2077,6 +2074,7 @@ interactions.push(
 		path: "spend?as=admin",
 		run: async (page) => {
 			await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 10_000 });
+			await openEnvelopes(page);
 			await page.getByRole("link", { name: /^Groceries.*see the charges$/ }).click();
 			await page
 				.getByRole("heading", { level: 1, name: "Groceries", exact: true })
@@ -2088,6 +2086,7 @@ interactions.push(
 		path: "spend?as=admin",
 		run: async (page) => {
 			await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 10_000 });
+			await openEnvelopes(page);
 			await page.getByRole("link", { name: /^Groceries.*see the charges$/ }).focus();
 			await page.keyboard.press("Enter");
 			await page
