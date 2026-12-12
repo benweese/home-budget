@@ -468,13 +468,16 @@ const DASH_EDIT_STATES: readonly {
 	readonly failSaves?: boolean;
 }[] = [
 	{ title: "Edit dashboard: off (the button above the cards)", steps: [] },
-	{ title: "Edit dashboard: on, no card picked (the edit bar and Add a widget)", steps: ["edit"] },
 	{
-		title: "Edit dashboard: on, Savings picked (Move, Width, Height and Hide for it)",
+		title: "Edit dashboard: on, no card picked (the edit bar, Hide on every card and the Hidden cards list)",
+		steps: ["edit"],
+	},
+	{
+		title: "Edit dashboard: on, Savings picked (Move, Width and Height for it, and its Hide)",
 		steps: ["edit", "pick-savings"],
 	},
 	{
-		title: "Edit dashboard: Savings hidden (Undo, and Add under Add a widget)",
+		title: "Edit dashboard: Savings hidden (Undo, and Add under Hidden cards)",
 		steps: ["edit", "hide-savings"],
 	},
 	{
@@ -1641,7 +1644,8 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 					<p>
 						Each of the five dashboard widgets (Highlights, This month vs last month, Spend by envelope, Top
 						stores, Last few months) with four months of figures, loading, an error with Try again and "not
-						enough history yet"; and the one-month and part-way histories where they change what is said.
+						enough history yet"; and the one-month and part-way histories where they change what is said; and
+						Last few months set to 3 and to 12 months.
 					</p>
 					{insightsStates().map(({ title, node }) => (
 						<State key={title} title={title}>

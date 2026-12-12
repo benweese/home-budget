@@ -400,7 +400,7 @@ test("the dashboard starts an admin and a Member with Highlights and nothing els
 	expect(member.asked.count).toBe(1);
 });
 
-test("edit mode: the Insights widgets are offered under Add a widget, and Add puts one in the grid with its figures", async () => {
+test("edit mode: the Insights widgets are offered under Hidden cards, and Add puts one in the grid with its figures", async () => {
 	await page.viewport(1280, 3200);
 	const { source, asked } = counted("admin");
 	const root = mount(<DashboardPage source={source} />);

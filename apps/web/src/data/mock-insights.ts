@@ -36,7 +36,9 @@ export function createMockInsights(parts: MockInsightsParts): MockInsights {
 				parts.start ?? "history",
 				parts.role === "admin" ? "gomez" : "morticia",
 			);
-			return Promise.resolve(buildInsights(input, { now: parts.now, ...(months === undefined ? {} : { months }) }));
+			return Promise.resolve(
+				buildInsights(input, { now: parts.now, ...(months === undefined ? {} : { months }) }),
+			);
 		},
 	};
 }

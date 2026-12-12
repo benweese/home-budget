@@ -52,7 +52,7 @@ export interface WidgetSpec {
 	/** Starts hidden on a phone (it needs a wider screen; Add brings it). */
 	readonly phoneHidden: boolean;
 	/**
-	 * Who has it on from the start. Left out: everyone who may have it. `nobody`: nobody; it waits under "Add a widget" for
+	 * Who has it on from the start. Left out: everyone who may have it. `nobody`: nobody; it waits under "Hidden cards" for
 	 * whoever wants it.
 	 */
 	readonly startsFor?: "nobody";
@@ -242,7 +242,10 @@ export interface WidgetShow {
 export const USUAL_SHOW: WidgetShow = { tiles: TILE_CHOICES.map((t) => t.id), chartDays: 90, months: 6 };
 
 /** What a card shows when nobody changed it, on this screen. */
-export const usualShow = (mode: "wide" | "phone"): WidgetShow => ({ ...USUAL_SHOW, months: usualMonths(mode) });
+export const usualShow = (mode: "wide" | "phone"): WidgetShow => ({
+	...USUAL_SHOW,
+	months: usualMonths(mode),
+});
 
 const specOf = (id: MovableWidgetId, specs: readonly WidgetSpec[] = MOVABLE_WIDGETS): WidgetSpec =>
 	specs.find((w) => w.id === id) ?? MOVABLE_WIDGETS[0];
@@ -293,7 +296,7 @@ export const startsHidden = (id: MovableWidgetId, mode: "wide" | "phone"): boole
 
 /**
  * Whether a card starts hidden on a screen: for a phone (`startsHidden`), or because the table says it starts for nobody (the
- * Insights widgets: Highlights is on for everyone, the rest wait under "Add a widget"). It is the same for both roles.
+ * Insights widgets: Highlights is on for everyone, the rest wait under "Hidden cards"). It is the same for both roles.
  */
 export const startsHiddenFor = (id: MovableWidgetId, mode: "wide" | "phone"): boolean =>
 	startsHidden(id, mode) || specOf(id).startsFor === "nobody";

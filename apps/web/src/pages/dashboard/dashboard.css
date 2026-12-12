@@ -1,6 +1,6 @@
 /* The admin's dashboard, in the Lynx Ledger prototype's look. Mobile first: one column in reading order; from 56rem a
-   three-column grid whose order is still the reading order (cards flow left to right, then down, so Tab goes as drawn).
-   Each card takes 1, 2 or 3 columns (`dash-span-N`, set by the person's layout; the usual one gives the verdict, status
+   three-column grid (five from 90rem of page, said by `data-columns`) whose order is still the reading order (cards flow left to right, then down, so Tab goes as drawn).
+   Each card takes 1 to 5 columns (`dash-span-N`, set by the person's layout; the usual one gives the verdict, status
    card, At a glance, chart and envelopes a full row, and Savings, Owed to family and Add a charge a third each). Every box
    is the shared outlined `.card` (app.css), except the verdict, which keeps its coloured left bar. Colours, sizes and
    spacing come from the tokens. */

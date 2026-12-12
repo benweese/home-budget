@@ -216,7 +216,9 @@ export function EditToolbar({
 				<h2 id={headingId} tabIndex={-1} data-edit-toolbar-heading>
 					Edit a card
 				</h2>
-				<p class="dash-toolbar-empty">Select a card to move or resize it. Every card has its own Hide button.</p>
+				<p class="dash-toolbar-empty">
+					Select a card to move or resize it. Every card has its own Hide button.
+				</p>
 			</section>
 		);
 	}

@@ -159,7 +159,11 @@ function cleanEntry(raw: unknown, mode: DashboardMode, columns: GridColumns): St
 	const tileList: readonly unknown[] = Array.isArray(tiles) ? tiles : [];
 	const goodTiles = TILE_CHOICES.map((t) => t.id).filter((t) => tileList.includes(t));
 	const goodSpan =
-		sameGrid && isSpan(span) && span >= minSpanOf(id, columns) && span <= maxSpanOf(id, columns) && span <= columns
+		sameGrid &&
+		isSpan(span) &&
+		span >= minSpanOf(id, columns) &&
+		span <= maxSpanOf(id, columns) &&
+		span <= columns
 			? span
 			: undefined;
 	const rows = rowsOf(id);
@@ -382,7 +386,11 @@ export function dashboardLayoutFor(
 	const entries = mode === "wide" ? cleaned.wide : cleaned.phone;
 	if (entries === undefined) {
 		const base = dashboardLayout(role, mode, columns);
-		return flowed(withOrder(base, arrangedIds(movableOrder(base), cleanDashboardOrder(legacyOrder))), mode, columns);
+		return flowed(
+			withOrder(base, arrangedIds(movableOrder(base), cleanDashboardOrder(legacyOrder))),
+			mode,
+			columns,
+		);
 	}
 	const at = mode === "wide" ? storedColumns(entries) : LEGACY_COLUMNS;
 	const laid = layoutOnColumns(role, mode, entries, at);
@@ -496,7 +504,7 @@ export const sameOrder = (a: readonly string[], b: readonly string[]): boolean =
 const seenCards = (layout: readonly DashboardWidget[]): MovableWidgetId[] =>
 	layout.flatMap((w) => (isSeen(w) && isMovableWidget(w.id) ? [w.id] : []));
 
-/** The cards the person hid, in the order they sit: what the "Add a widget" list offers. */
+/** The cards the person hid, in the order they sit: what the "Hidden cards" list offers. */
 export const hiddenCards = (
 	layout: readonly DashboardWidget[],
 ): readonly { readonly id: MovableWidgetId; readonly title: string }[] =>
@@ -827,10 +835,13 @@ export function setWidgetShow(
 		if (settingsKindOf(id) !== "months" || current.show.months === change.months) {
 			return { ok: false, kind: "same" };
 		}
-		const next = layout.map((w) =>
-			w.id === id ? { ...w, show: { ...w.show, months: change.months } } : w,
+		const next = layout.map((w) => (w.id === id ? { ...w, show: { ...w.show, months: change.months } } : w));
+		return done(
+			next,
+			mode,
+			`${widgetTitle(id)} now shows the last ${String(change.months)} months.`,
+			columns,
 		);
-		return done(next, mode, `${widgetTitle(id)} now shows the last ${String(change.months)} months.`, columns);
 	}
 	if (settingsKindOf(id) !== "chart" || current.show.chartDays === change.chartDays) {
 		return { ok: false, kind: "same" };
@@ -849,7 +860,11 @@ export const tilesShown = <T extends { readonly id: TileId }>(
 
 /** Which layout is being edited, in words: the desktop's on three or five columns, or the phone's. */
 export const editingWords = (mode: DashboardMode, columns: GridColumns): string =>
-	mode === "phone" ? ARRANGE_WORDS.editing.phone : columns === 5 ? ARRANGE_WORDS.editing.wide5 : ARRANGE_WORDS.editing.wide;
+	mode === "phone"
+		? ARRANGE_WORDS.editing.phone
+		: columns === 5
+			? ARRANGE_WORDS.editing.wide5
+			: ARRANGE_WORDS.editing.wide;
 
 /** What the customize controls say, in the words the page uses. */
 export const ARRANGE_WORDS = {

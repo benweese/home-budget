@@ -107,7 +107,9 @@ describe("five columns", () => {
 		const before = widgetOf(ctrl, "wide", "owed-to-family").x;
 		ctrl.moveBy("savings", "right");
 		expect(widgetOf(ctrl, "wide", "owed-to-family").x).not.toBe(before);
-		expect(widgetOf(ctrl, "wide", "savings").x + widgetOf(ctrl, "wide", "savings").span).toBeLessThanOrEqual(5);
+		expect(widgetOf(ctrl, "wide", "savings").x + widgetOf(ctrl, "wide", "savings").span).toBeLessThanOrEqual(
+			5,
+		);
 	});
 });
 

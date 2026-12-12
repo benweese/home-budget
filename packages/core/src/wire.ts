@@ -337,13 +337,15 @@ const layoutEntries = z
 		error: "Every card of a list counts in the same columns.",
 	})
 	.refine(
-		(entries) => entries.every((e) => e.span === undefined || e.span >= minSpanOf(e.id, e.cols ?? LEGACY_COLUMNS)),
+		(entries) =>
+			entries.every((e) => e.span === undefined || e.span >= minSpanOf(e.id, e.cols ?? LEGACY_COLUMNS)),
 		{
 			error: "A card is too narrow.",
 		},
 	)
 	.refine(
-		(entries) => entries.every((e) => e.span === undefined || e.span <= maxSpanOf(e.id, e.cols ?? LEGACY_COLUMNS)),
+		(entries) =>
+			entries.every((e) => e.span === undefined || e.span <= maxSpanOf(e.id, e.cols ?? LEGACY_COLUMNS)),
 		{
 			error: "A card is too wide.",
 		},

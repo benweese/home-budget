@@ -507,7 +507,8 @@ export function createDashboardController(
 		const taken = takeEdit(mode, hideWidget(layout, mode, id, columns.value), focus);
 		if (!taken) return;
 		batch(() => {
-			if (selected.value === id) selected.value = next !== undefined && isMovableWidget(next) ? next : undefined;
+			if (selected.value === id)
+				selected.value = next !== undefined && isMovableWidget(next) ? next : undefined;
 			undoable.value = { mode, entries: before, id, title: widgetTitle(id) };
 		});
 	};

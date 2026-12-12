@@ -947,7 +947,9 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		getInsights: (months?: number): Promise<InsightsView> =>
 			call(async () =>
 				parsed(
-					await sendWithLogin(`${base}/api/insights${months === undefined ? "" : `?months=${String(months)}`}`),
+					await sendWithLogin(
+						`${base}/api/insights${months === undefined ? "" : `?months=${String(months)}`}`,
+					),
 					insightsViewSchema,
 				),
 			),

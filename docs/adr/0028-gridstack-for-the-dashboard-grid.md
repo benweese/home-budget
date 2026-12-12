@@ -20,7 +20,7 @@ or keyboard alternative on the same screen.
   saved. The layout model is pure and tested in `packages/core` (`dashboard-grid.ts`, `dashboard-widgets.ts`); the buttons,
   Shift with an arrow, Add, Hide and Undo are the same functions, so the picture and the model cannot drift.
 - **Buttons next to the drag (SC 2.5.7, no exemption).** In edit mode on a wide screen the toolbar for the picked card has
-  Move left, right, up and down, a Width select, Shorter and Taller, and Hide; "Add a widget" lists what is hidden. Shift with
+  Move left, right, up and down, a Width select, Shorter and Taller, and Hide; "Hidden cards" (first called "Add a widget") lists what is hidden. Shift with
   an arrow on a card moves it too. Each says what it did in a `role="status"` line.
 - **Static outside edit mode.** The page draws a CSS grid from the stored places (`--dash-col`, `--dash-row`, `--dash-span`,
   `--dash-rows`) with no script positioning anything. The library is a dynamic import (`import("gridstack")`, its own chunk)

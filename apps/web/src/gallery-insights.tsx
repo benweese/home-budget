@@ -145,10 +145,15 @@ const NAMES: Readonly<Record<InsightsWidgetId, string>> = {
 };
 
 /** A card in a box that is a size container, like a dashboard cell. */
-function card(id: InsightsWidgetId, state: InsightsState): ComponentChildren {
+function card(id: InsightsWidgetId, state: InsightsState, months?: number): ComponentChildren {
 	return (
 		<div class="dash-w">
-			<InsightsWidgetView id={id} state={state} onRetry={() => undefined} />
+			<InsightsWidgetView
+				id={id}
+				state={state}
+				onRetry={() => undefined}
+				{...(months === undefined ? {} : { months })}
+			/>
 		</div>
 	);
 }
@@ -168,5 +173,12 @@ export function insightsStates(): readonly { readonly title: string; readonly no
 	add("insights-month", "only this month on record", ready(ONE_MONTH));
 	add("insights-month", "last month's history began part-way", ready(PARTIAL));
 	add("insights-trend", "only this month on record", ready(ONE_MONTH));
+	// The months setting (3 is a phone's usual, 12 asks for more than the four months on record).
+	const trend = (what: string, state: InsightsState, months: number): void => {
+		out.push({ title: `${NAMES["insights-trend"]}: ${what}`, node: card("insights-trend", state, months) });
+	};
+	trend("set to 3 months", ready(GALLERY_INSIGHTS), 3);
+	trend("set to 12 months, only four on record (says so)", ready(GALLERY_INSIGHTS), 12);
+	trend("set to 3 months, only this month on record", ready(ONE_MONTH), 3);
 	return out;
 }

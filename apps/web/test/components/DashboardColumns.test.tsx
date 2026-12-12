@@ -108,7 +108,7 @@ test("editing on five columns: the grid library has five columns and the Width c
 	});
 	expect(root.querySelector(".dash-edit-grid")?.className).toContain("gs-5");
 	await page.getByRole("button", { name: /^Savings, / }).click();
-	const options = [...root.querySelectorAll<HTMLOptionElement>("details.dash-settings select option")].map(
+	const options = [...page.getByLabelText("Width of Savings").element().querySelectorAll("option")].map(
 		(o) => o.textContent,
 	);
 	expect(options.slice(0, 5)).toEqual(["1 column", "2 columns", "3 columns", "4 columns", "5 columns"]);
@@ -257,7 +257,7 @@ test("its setting offers 3, 6 and 12, is saved for the person and the screen, an
 	const { root } = await withTrend(414, source);
 	await page.getByText("Settings, Last few months").click();
 	const select = page.getByLabelText("Months Last few months shows");
-	const options = [...root.querySelectorAll<HTMLOptionElement>("select option")].map((o) => o.textContent);
+	const options = [...select.element().querySelectorAll("option")].map((o) => o.textContent);
 	expect(options).toEqual(["Last 3 months", "Last 6 months", "Last 12 months"]);
 	await select.selectOptions("12");
 	await expect.element(page.getByText("Last few months now shows the last 12 months.").first()).toBeVisible();

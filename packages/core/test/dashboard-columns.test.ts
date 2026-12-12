@@ -144,7 +144,14 @@ describe("showing a layout on another number of columns", () => {
 			seed = (seed * 1_664_525 + 1_013_904_223) % 2 ** 32;
 			return seed / 2 ** 32;
 		};
-		const ids: readonly MovableWidgetId[] = ["verdict", "savings", "owed-to-family", "chart", "envelopes", "add-charge"];
+		const ids: readonly MovableWidgetId[] = [
+			"verdict",
+			"savings",
+			"owed-to-family",
+			"chart",
+			"envelopes",
+			"add-charge",
+		];
 		for (let round = 0; round < 200; round += 1) {
 			const from = round % 2 === 0 ? 3 : 5;
 			const to = from === 3 ? 5 : 3;
@@ -173,6 +180,17 @@ describe("showing a layout on another number of columns", () => {
 		expect(mapSpan("chart", 3, 5, 3)).toBe(2);
 		expect(mapSpan("verdict", 3, 3, 5)).toBe(5);
 		expect(mapSpan("verdict", 9, 3, 5)).toBe(5);
+	});
+
+	it("never goes outside the new grid, even for limits written for a wider one", () => {
+		const wide = () => ({ minW: 1, maxW: 9, minH: 1, maxH: 9 });
+		expect(mapSpan("savings", 9, 3, 5, wide)).toBe(5);
+		const tooWide = () => ({ minW: 9, maxW: 9, minH: 1, maxH: 9 });
+		expect(mapSpan("savings", 1, 3, 5, tooWide)).toBe(5);
+		const placed = mapColumns([g("savings", 0, 0, 2, 5)], 3, 5, tooWide);
+		expect(placed.map((i) => [i.x, i.w])).toEqual([[0, 5]]);
+		const stretched = mapColumns([g("savings", 0, 0, 3, 5)], 3, 5, wide);
+		expect(stretched.map((i) => [i.x, i.w])).toEqual([[0, 5]]);
 	});
 });
 
@@ -234,7 +252,13 @@ describe("a saved layout and the number of columns", () => {
 		const edit = must(moveWidgetBy(home, "wide", "savings", "right", 3));
 		expect(edit.entries.every((e) => e.cols === undefined)).toBe(true);
 		const edit5 = must(
-			moveWidgetBy(dashboardLayoutFor("admin", "wide", { wide: three }, undefined, 5), "wide", "savings", "right", 5),
+			moveWidgetBy(
+				dashboardLayoutFor("admin", "wide", { wide: three }, undefined, 5),
+				"wide",
+				"savings",
+				"right",
+				5,
+			),
 		);
 		expect(edit5.entries.every((e) => e.cols === 5)).toBe(true);
 	});
@@ -287,7 +311,15 @@ describe("a saved layout and the number of columns", () => {
 		expect(isUsualLayout("admin", "wide", usual5, 5)).toBe(true);
 		// A saved layout that is the usual three-column one reads as the usual one on five too.
 		const saved3 = must(setWidgetSpan(usual3, "wide", "savings", 2, 3));
-		const back = must(setWidgetSpan(dashboardLayoutFor("admin", "wide", { wide: saved3.entries }, undefined, 3), "wide", "savings", 1, 3));
+		const back = must(
+			setWidgetSpan(
+				dashboardLayoutFor("admin", "wide", { wide: saved3.entries }, undefined, 3),
+				"wide",
+				"savings",
+				1,
+				3,
+			),
+		);
 		const onFive = dashboardLayoutFor("admin", "wide", { wide: back.entries }, undefined, 5);
 		expect(isUsualLayout("admin", "wide", onFive, 5)).toBe(true);
 	});
@@ -304,7 +336,14 @@ describe("a saved layout and the number of columns", () => {
 		expect(wider.words).toBe("Savings is now 4 columns wide.");
 		const hidden = must(hideWidget(home, "wide", "owed-to-family", 5));
 		expect(hidden.words).toBe("Owed to family hidden. Add it back from Hidden cards.");
-		const shown = must(addWidget(dashboardLayoutFor("admin", "wide", { wide: hidden.entries }, undefined, 5), "wide", "owed-to-family", 5));
+		const shown = must(
+			addWidget(
+				dashboardLayoutFor("admin", "wide", { wide: hidden.entries }, undefined, 5),
+				"wide",
+				"owed-to-family",
+				5,
+			),
+		);
 		expect(shown.entries.find((e) => e.id === "owed-to-family")?.hidden).toBeUndefined();
 		const tall = must(setWidgetRows(home, "wide", "savings", 8, 5));
 		expect(tall.entries.find((e) => e.id === "savings")?.h).toBe(8);
@@ -314,7 +353,9 @@ describe("a saved layout and the number of columns", () => {
 		const home = dashboardLayoutFor("admin", "wide", undefined, undefined, 5);
 		const raw = [{ id: "savings", x: 4, y: 40, w: 3, h: 5 }];
 		const edit = must(applyGridChange(home, "wide", "savings", raw, {}, 5));
-		const savings = dashboardLayoutFor("admin", "wide", { wide: edit.entries }, undefined, 5).find((w) => w.id === "savings");
+		const savings = dashboardLayoutFor("admin", "wide", { wide: edit.entries }, undefined, 5).find(
+			(w) => w.id === "savings",
+		);
 		// Three wide can't start at column 4 on five columns: it is held inside the grid.
 		expect(savings === undefined ? 99 : savings.x + savings.span).toBeLessThanOrEqual(5);
 	});
@@ -345,7 +386,11 @@ describe("the months the Last few months card shows", () => {
 	});
 
 	it("keeps each screen's choice to itself", () => {
-		const phone = must(setWidgetShow(dashboardLayoutFor("admin", "phone", undefined), "phone", "insights-trend", { months: 12 }));
+		const phone = must(
+			setWidgetShow(dashboardLayoutFor("admin", "phone", undefined), "phone", "insights-trend", {
+				months: 12,
+			}),
+		);
 		const saved = { phone: phone.entries };
 		expect(place(dashboardLayoutFor("admin", "phone", saved), "insights-trend").show.months).toBe(12);
 		expect(place(dashboardLayoutFor("admin", "wide", saved), "insights-trend").show.months).toBe(6);
@@ -353,13 +398,19 @@ describe("the months the Last few months card shows", () => {
 
 	it("says nothing changed for the months it already has, or on a card that has none", () => {
 		const home = dashboardLayoutFor("admin", "phone", undefined);
-		expect(setWidgetShow(home, "phone", "insights-trend", { months: 3 })).toEqual({ ok: false, kind: "same" });
+		expect(setWidgetShow(home, "phone", "insights-trend", { months: 3 })).toEqual({
+			ok: false,
+			kind: "same",
+		});
 		expect(setWidgetShow(home, "phone", "savings", { months: 12 })).toEqual({ ok: false, kind: "same" });
 	});
 
 	it("drops a month count a card doesn't offer, and the usual one", () => {
 		const cleaned = cleanDashboardLayout({
-			phone: [{ id: "insights-trend", months: 4 }, { id: "savings", months: 12 }],
+			phone: [
+				{ id: "insights-trend", months: 4 },
+				{ id: "savings", months: 12 },
+			],
 			wide: [{ id: "insights-trend", months: 6 }],
 		});
 		expect(cleaned.phone?.at(0)).toEqual({ id: "insights-trend" });

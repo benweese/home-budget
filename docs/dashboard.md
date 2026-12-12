@@ -23,7 +23,7 @@ other pages read. The page decides nothing: it only shows the answer, in words a
    **Envelopes this week**, each its own outlined card.
 7. **Add a charge,** a card that stops at 40rem wide.
 8. **Highlights** (both people's pages start with it): a few plain sentences about where the money went. It is one of five
-   [Insights widgets](./insights); the other four start off and are added with **Add a widget**.
+   [Insights widgets](./insights); the other four start off and are added from **Hidden cards**.
 9. **Help and Emergency links** at the very end.
 
 On a phone every part is there except **Owed to family**, which needs a wider screen, and everything runs in one column.
@@ -166,7 +166,7 @@ the admin only.
 
 **The Insights widgets** (Highlights, This month vs last month, Spend by envelope, Top stores, Last few months) are
 cards like the others: add, hide, move and size them the same way. Highlights is on from the start for both people; the other
-four are under **Add a widget**. A page with none of them never asks for them. They share one
+four are under **Hidden cards**. A page with none of them never asks for them. They share one
 read, so five on the page are one request. See [Insights](./insights).
 
 **For the next widget** (the inbox): a widget is one row in core's widget table

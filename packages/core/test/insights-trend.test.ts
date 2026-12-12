@@ -56,6 +56,13 @@ describe("the window of the Last few months card", () => {
 		expect(groceries?.totalCents).toBe(210);
 	});
 
+	it("keeps an envelope whose months cancel out (a refund) as long as something happened", () => {
+		const view = { months: MONTHS, trend: [row("refunded", "Refunded", [0, 0, 0, 0, 0, 0, 300, -300])] };
+		const w = trendWindow(view, 3);
+		expect(w.rows.map((r) => r.id)).toEqual(["refunded"]);
+		expect(w.rows.at(0)?.totalCents).toBe(0);
+	});
+
 	it("leaves out an envelope that only spent before the window", () => {
 		expect(trendWindow(VIEW, 3).rows.map((r) => r.id)).not.toContain("early");
 		expect(trendWindow(VIEW, 8).rows.map((r) => r.id)).toContain("early");
@@ -70,7 +77,9 @@ describe("the window of the Last few months card", () => {
 		expect(w.months).toHaveLength(8);
 		expect(w.short).toBe(true);
 		expect(w.note).toBe("Only 8 months of history so far.");
-		expect(trendWindow({ months: [MONTHS[0] ?? month("x", 0)], trend: [] }, 3).note).toBe("Only this month so far.");
+		expect(trendWindow({ months: [MONTHS[0] ?? month("x", 0)], trend: [] }, 3).note).toBe(
+			"Only this month so far.",
+		);
 	});
 
 	it("is not short at exactly the number asked for", () => {

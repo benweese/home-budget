@@ -424,7 +424,7 @@ describe("reading a stored layout (the migration)", () => {
 			"flags",
 			"add-charge",
 			"envelopes",
-			// The cards that came after this list was saved follow it (Highlights is drawn, the rest wait under Add a widget).
+			// The cards that came after this list was saved follow it (Highlights is drawn, the rest wait under Hidden cards).
 			"insights-highlights",
 			"insights-month",
 			"insights-envelopes",
@@ -510,7 +510,7 @@ describe("reading a stored layout (the migration)", () => {
 		expect(env?.y).toBeGreaterThanOrEqual(30);
 	});
 
-	it("gives a person with a layout saved before Insights Highlights at the first free place, and the other four stay under Add a widget", () => {
+	it("gives a person with a layout saved before Insights Highlights at the first free place, and the other four stay under Hidden cards", () => {
 		// The cards and places of the dashboard as it was before the Insights widgets existed (what such a person saved).
 		const before: StoredEntry[] = [
 			{ id: "verdict", x: 0, y: 0 },
@@ -544,7 +544,7 @@ describe("reading a stored layout (the migration)", () => {
 		);
 		expect(place(noChart, "envelopes")).toEqual([0, 33, 3, 10]);
 		expect(place(noChart, "insights-highlights")).toEqual([0, 52, 3, 9]);
-		// A Member's layout gets Highlights the same way, and the other four wait under Add a widget for them too.
+		// A Member's layout gets Highlights the same way, and the other four wait under Hidden cards for them too.
 		const member = layoutFrom(before, "member");
 		expect(member.filter((w) => w.id.startsWith("insights-") && !w.hidden).map((w) => w.id)).toEqual([
 			"insights-highlights",

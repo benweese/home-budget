@@ -89,10 +89,40 @@ describe("the widget table", () => {
 			["envelopes", "Envelopes this week", "both", [1, 3, 3], [1, 5, 5], [4, 10, 40], false, null, null],
 			["add-charge", "Add a charge", "both", [1, 1, 3], [1, 2, 5], [8, 18, 30], false, null, null],
 			["insights-highlights", "Highlights", "both", [1, 3, 3], [1, 5, 5], [4, 9, 24], false, null, null],
-			["insights-month", "This month vs last month", "both", [1, 1, 3], [1, 2, 5], [6, 12, 30], false, null, "nobody"],
-			["insights-envelopes", "Spend by envelope", "both", [1, 2, 3], [1, 3, 5], [6, 16, 40], false, null, "nobody"],
+			[
+				"insights-month",
+				"This month vs last month",
+				"both",
+				[1, 1, 3],
+				[1, 2, 5],
+				[6, 12, 30],
+				false,
+				null,
+				"nobody",
+			],
+			[
+				"insights-envelopes",
+				"Spend by envelope",
+				"both",
+				[1, 2, 3],
+				[1, 3, 5],
+				[6, 16, 40],
+				false,
+				null,
+				"nobody",
+			],
 			["insights-stores", "Top stores", "both", [1, 2, 3], [1, 3, 5], [6, 18, 40], false, null, "nobody"],
-			["insights-trend", "Last few months", "both", [1, 3, 3], [1, 5, 5], [6, 16, 40], false, "months", "nobody"],
+			[
+				"insights-trend",
+				"Last few months",
+				"both",
+				[1, 3, 3],
+				[1, 5, 5],
+				[6, 16, 40],
+				false,
+				"months",
+				"nobody",
+			],
 		]);
 	});
 
@@ -132,13 +162,19 @@ describe("saving a layout made on five columns", () => {
 	it("needs every card of a list to count in the same columns", () => {
 		expect(body([{ id: "savings", cols: 5 }, { id: "verdict" }])).toBe(false);
 		expect(body([{ id: "savings" }, { id: "verdict", cols: 5 }])).toBe(false);
-		expect(body([{ id: "savings", cols: 5 }, { id: "verdict", cols: 5 }])).toBe(true);
+		expect(
+			body([
+				{ id: "savings", cols: 5 },
+				{ id: "verdict", cols: 5 },
+			]),
+		).toBe(true);
 	});
 });
 
 describe("saving how many months a card shows", () => {
 	it("takes 3, 6 and 12", () => {
 		for (const months of [3, 6, 12]) expect(body([{ id: "insights-trend", months }])).toBe(true);
-		for (const months of [1, 2, 4, 9, 13, 0, 6.5]) expect(body([{ id: "insights-trend", months }])).toBe(false);
+		for (const months of [1, 2, 4, 9, 13, 0, 6.5])
+			expect(body([{ id: "insights-trend", months }])).toBe(false);
 	});
 });

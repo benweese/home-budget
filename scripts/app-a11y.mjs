@@ -449,7 +449,7 @@ const editDashboard = async (page) => {
 	// The drag editor is loaded the first time; its cards are on the page once it has taken them on.
 	if (isWide(page)) await page.locator(".grid-stack-item").first().waitFor({ timeout: 10_000 });
 };
-/** On the wide grid a card is picked (the button over it) before its toolbar acts on it; on a phone every card has its own bar. */
+/** On the wide grid a card is picked (the button over it) before its Move, Width and Height toolbar acts on it; on a phone every card has its own bar. Hide needs no pick: every card has its own. */
 const pickCard = (title) => async (page) => {
 	if (isWide(page))
 		await page
@@ -495,7 +495,7 @@ interactions.push(
 		run: onDash((p) => p.getByText("Show the numbers").click()),
 	},
 	{
-		name: "dashboard: Edit dashboard, the edit controls, Move, Width, Hide and Add a widget showing",
+		name: "dashboard: Edit dashboard, the edit controls, Move, Width, Hide on each card and the Hidden cards list showing",
 		path: DASH,
 		forced: true,
 		run: onDash(editDashboard, pickCard("Balance chart"), (p) =>
@@ -517,11 +517,10 @@ interactions.push(
 		),
 	},
 	{
-		name: "dashboard: a card hidden, Undo and the Add a widget list with its Add button",
+		name: "dashboard: a card hidden with its own Hide, Undo and the Hidden cards list with its Add button",
 		path: DASH,
 		run: onDash(
 			editDashboard,
-			pickCard("Savings"),
 			(p) => p.getByRole("button", { name: "Hide Savings" }).click(),
 			(p) => p.getByRole("button", { name: "Add Savings" }).waitFor({ timeout: 5_000 }),
 			(p) => p.getByRole("button", { name: "Undo hiding Savings" }).waitFor({ timeout: 5_000 }),

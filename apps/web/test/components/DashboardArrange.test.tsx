@@ -71,7 +71,9 @@ test("Edit dashboard shows the toolbar, the hint, a button on every card and the
 		ARRANGE_WORDS.editing.wide,
 		ARRANGE_WORDS.hint.wide,
 	]);
-	await expect.element(page.getByText("Select a card to move or resize it. Every card has its own Hide button.")).toBeVisible();
+	await expect
+		.element(page.getByText("Select a card to move or resize it. Every card has its own Hide button."))
+		.toBeVisible();
 	// The four Insights widgets that start off are what the add list offers (Highlights is already on).
 	expect(
 		[...root.querySelectorAll(".dash-hidden-list li > span:first-child")].map((span) => span.textContent),
@@ -228,14 +230,18 @@ test("Hide, on the card itself with no card picked first, takes it off, says so,
 	await vi.waitFor(() => {
 		expect(root.querySelector(`.grid-stack-item[data-dash-id="savings"]`)).toBeNull();
 	});
-	await expect.element(page.getByText("Savings hidden. Add it back from Hidden cards.").first()).toBeVisible();
+	await expect
+		.element(page.getByText("Savings hidden. Add it back from Hidden cards.").first())
+		.toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Undo hiding Savings" })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Add Savings" })).toBeVisible();
 	// Focus went to the card after it, so a keyboard user carries on down the page; nothing was picked, so the toolbar is as it was.
 	await vi.waitFor(() => {
 		expect(document.activeElement?.getAttribute("data-edit-select")).toBe("owed-to-family");
 	});
-	await expect.element(page.getByText("Select a card to move or resize it. Every card has its own Hide button.")).toBeVisible();
+	await expect
+		.element(page.getByText("Select a card to move or resize it. Every card has its own Hide button."))
+		.toBeVisible();
 	await settle();
 	expect(await entryOf(source, "savings")).toMatchObject({ hidden: true });
 	// Undo puts it back where it was and saves that.
@@ -479,7 +485,11 @@ test("on a phone Hide puts an Undo where the card was, with focus on it; Add put
 	await expect.element(page.getByText("Savings is hidden.")).toBeVisible();
 	// One Undo only: the one in the page where the card was (the edit bar's own is for the wide grid).
 	expect(page.getByRole("button", { name: "Undo hiding Savings" }).elements()).toHaveLength(1);
-	expect(root.querySelector(".dash-undo-note")?.contains(page.getByRole("button", { name: "Undo hiding Savings" }).element())).toBe(true);
+	expect(
+		root
+			.querySelector(".dash-undo-note")
+			?.contains(page.getByRole("button", { name: "Undo hiding Savings" }).element()),
+	).toBe(true);
 	await vi.waitFor(() => {
 		expect(document.activeElement?.getAttribute("aria-label")).toBe("Undo hiding Savings");
 	});

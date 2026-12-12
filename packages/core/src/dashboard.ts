@@ -160,7 +160,7 @@ export interface DashboardWidget {
 	readonly x: number;
 	readonly y: number;
 	readonly h: number;
-	/** The person hid it: it isn't drawn, and is offered under "Add a widget". */
+	/** The person hid it: it isn't drawn, and is offered under "Hidden cards". */
 	readonly hidden: boolean;
 	/** What it shows (the tiles drawn, the days the chart covers); only At a glance and the chart read it. */
 	readonly show: WidgetShow;
@@ -197,7 +197,7 @@ export function dashboardLayout(
 	const only = (...ids: DashboardWidgetId[]): DashboardWidget[] => ids.filter(allowed).map(card);
 	const tail: DashboardWidgetId[] =
 		mode === "wide" ? ["add-charge", "chart", "envelopes"] : ["chart", "envelopes", "add-charge"];
-	// The Insights widgets come last: Highlights is on for the admin, the other four wait under "Add a widget".
+	// The Insights widgets come last: Highlights is on for the admin, the other four wait under "Hidden cards".
 	const insights: DashboardWidgetId[] = [
 		"insights-highlights",
 		"insights-month",
