@@ -21,7 +21,7 @@ const row = (id: string, name: string, cents: readonly number[]): TrendRow => ({
 	id,
 	name,
 	hidden: false,
-	kind: "budget",
+	kind: "custom",
 	cents,
 	totalCents: cents.reduce((a, b) => a + b, 0),
 });
