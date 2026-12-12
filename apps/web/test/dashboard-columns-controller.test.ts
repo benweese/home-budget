@@ -1,4 +1,4 @@
-import { movableOrder, type DashboardMode, type GridColumns, type StoredEntry } from "@home-budget/core";
+import { isMovableWidget, movableOrder, type DashboardMode, type GridColumns, type StoredEntry } from "@home-budget/core";
 import { describe, expect, it } from "vitest";
 import type { DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
@@ -119,7 +119,7 @@ describe("hiding straight from a card", () => {
 		expect(ctrl.selected.value).toBeUndefined();
 		ctrl.hideCard("wide", "savings");
 		expect(widgetOf(ctrl, "wide", "savings").hidden).toBe(true);
-		expect(ctrl.arrangeSay.value).toBe("Savings hidden. Add it back from Hidden cards.");
+		expect(ctrl.arrangeSay.value).toBe("Savings hidden. Add it back from Hidden cards or press Undo.");
 		expect(ctrl.undoable.value).toMatchObject({ id: "savings", title: "Savings", mode: "wide" });
 	});
 
@@ -132,9 +132,9 @@ describe("hiding straight from a card", () => {
 			.map((w) => w.id);
 		const last = drawn.at(-1);
 		const before = drawn.at(-2);
-		if (last === undefined || before === undefined) throw new Error("no cards");
+		if (last === undefined || before === undefined || !isMovableWidget(last)) throw new Error("no cards");
 		// Whichever card is last in the layout, hiding it hands focus back to the one before it.
-		ctrl.hideCard("wide", last as Parameters<typeof ctrl.hideCard>[1]);
+		ctrl.hideCard("wide", last);
 		expect(ctrl.arrangeFocus.value).toMatchObject({ where: "card", id: before });
 	});
 
@@ -212,5 +212,91 @@ describe("the months Last few months shows", () => {
 		// After a charge the same twelve are read again.
 		await ctrl.loadInsights(true, 12);
 		expect(asked).toEqual([6, 12, 12]);
+	});
+
+	it("makes one read, for the most months any card on the page asks for", async () => {
+		const asked: (number | undefined)[] = [];
+		const { ctrl } = await ready(3, { as: "admin" }, (m) => ({
+			...m,
+			getInsights: (months) => {
+				asked.push(months);
+				return m.getInsights(months);
+			},
+		}));
+		// Highlights asks for the usual six, then Last few months for twelve, in the same turn of the page.
+		await Promise.all([ctrl.loadInsights(false, 0), ctrl.loadInsights(false, 12), ctrl.loadInsights(false, 3)]);
+		expect(asked).toEqual([12]);
+		expect(ctrl.insights.value.kind).toBe("ready");
+		expect(ctrl.insightsRead.value).toBe(12);
+	});
+
+	/** A source whose twelve-month read waits for the test (and may fail), the rest are answered at once. */
+	const slowTwelve = async () => {
+		let release: (() => void) | undefined;
+		let fail = false;
+		const { ctrl } = await ready(3, { as: "admin" }, (m) => ({
+			...m,
+			getInsights: async (months) => {
+				if (months === 12) {
+					await new Promise<void>((resolve) => {
+						release = resolve;
+					});
+					if (fail) throw new Error("The read failed.");
+				}
+				return m.getInsights(months);
+			},
+		}));
+		return {
+			ctrl,
+			finish: (failing: boolean) => {
+				fail = failing;
+				release?.();
+			},
+		};
+	};
+
+	it("keeps the six months on screen while twelve are being read, then swaps them", async () => {
+		const { ctrl, finish } = await slowTwelve();
+		await ctrl.loadInsights(false, 6);
+		const six = ctrl.insights.value;
+		expect(six.kind).toBe("ready");
+		const wider = ctrl.loadInsights(false, 12);
+		await settle();
+		expect(ctrl.insights.value).toBe(six);
+		expect(ctrl.insightsRead.value).toBe(6);
+		finish(false);
+		await wider;
+		expect(ctrl.insights.value.kind).toBe("ready");
+		expect(ctrl.insights.value).not.toBe(six);
+		expect(ctrl.insightsRead.value).toBe(12);
+	});
+
+	it("keeps the six months when the twelve can't be read, and reads again on the next ask", async () => {
+		const { ctrl, finish } = await slowTwelve();
+		await ctrl.loadInsights(false, 6);
+		const six = ctrl.insights.value;
+		const wider = ctrl.loadInsights(false, 12);
+		await settle();
+		finish(true);
+		await wider;
+		expect(ctrl.insights.value).toBe(six);
+		expect(ctrl.insightsRead.value).toBe(6);
+		// Nothing is marked as read for twelve, so the next card to ask tries again.
+		const again = ctrl.loadInsights(false, 12);
+		await settle();
+		finish(false);
+		await again;
+		expect(ctrl.insightsRead.value).toBe(12);
+	});
+
+	it("still shows loading, and then an error with Try again, when nothing was on screen yet", async () => {
+		const { ctrl, finish } = await slowTwelve();
+		const first = ctrl.loadInsights(false, 12);
+		await settle();
+		expect(ctrl.insights.value.kind).toBe("loading");
+		finish(true);
+		await first;
+		expect(ctrl.insights.value).toMatchObject({ kind: "error" });
+		expect(ctrl.insightsRead.value).toBe(0);
 	});
 });

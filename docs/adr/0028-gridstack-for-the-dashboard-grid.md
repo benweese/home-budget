@@ -51,8 +51,9 @@ or keyboard alternative on the same screen.
 - **Preact 11:** no flicker, lost focus or stale props in the component and real-Chromium tests (a trusted mouse drag and a
   corner drag, saved layout checked). Focus is set explicitly after a drag (the library cancels the mouse-down that would have
   focused the card's button).
-- **Zoom and 320px:** the grid is wide screens only (from 56rem), so 200% to 300% zoom and 320px are the phone layout, which
-  has no library and no sideways scroll.
+- **Zoom and 320px:** the grid is wide screens only (from 56rem), so a window made narrow by zoom (200% halves its CSS width,
+  300% takes a third) and 320px are the phone layout when under 56rem, which has no library and no sideways scroll. Zoom never
+  makes five cramped columns: five need 90rem of page, and zoom only shrinks the rem count.
 
 ## Consequences
 
@@ -66,8 +67,8 @@ or keyboard alternative on the same screen.
 
 - **Columns:** the grid is three columns from 56rem and five from 90rem of page (the page's own rem, so larger text counts as a
   narrower window). The page says which in `data-columns`, the CSS follows it, and the library is started with `column` set to it
-  (`EditGrid` is keyed by the number, so crossing 90rem while editing starts it again). A phone, and a desktop at 200% or 300% zoom,
-  stay one column with the phone's own layout.
+  (`EditGrid` is keyed by the number, so crossing 90rem while editing starts it again). A phone, and a window zoom has made narrower
+  than 56rem, stay one column with the phone's own layout; zoom never makes five cramped columns.
 - **Stored format, still additive, still no migration:** a wide entry gains an optional `cols` (5; none means 3, which is what every
   layout saved before is). All the cards of a list agree. A layout is drawn as saved on the columns it was made on and on the other
   number by core's `mapColumns` (each card keeps its share of the row, rounded; rows and heights are kept; a collision is pushed

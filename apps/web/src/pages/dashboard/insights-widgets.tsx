@@ -263,18 +263,18 @@ function TrendBody({ view, months = usualMonths("wide") }: { view: InsightsView;
 	const first = useId();
 	const second = useId();
 	// Only the months the card is set to: core cuts the view (and each envelope's row) to the same last few.
-	const window = trendWindow(view, months);
-	const totals = barPercents(window.months.map((m) => m.totalCents));
+	const shown = trendWindow(view, months);
+	const totals = barPercents(shown.months.map((m) => m.totalCents));
 	return (
 		<>
 			<p class="dash-in-showing">
-				{window.showing}
-				{window.note === undefined ? "" : ` ${window.note}`}
+				{shown.showing}
+				{shown.note === undefined ? "" : ` ${shown.note}`}
 			</p>
 			<div class="dash-in-part">
 				<h3 id={first}>All spending</h3>
 				<Bars labelledBy={first}>
-					{window.months.map((m, i) => (
+					{shown.months.map((m, i) => (
 						<BarRow
 							key={m.month}
 							name={monthName(m)}
@@ -287,15 +287,15 @@ function TrendBody({ view, months = usualMonths("wide") }: { view: InsightsView;
 			</div>
 			<div class="dash-in-part">
 				<h3 id={second}>By envelope</h3>
-				{window.rows.length === 0 ? (
+				{shown.rows.length === 0 ? (
 					<p>No envelope has had spending yet.</p>
 				) : (
 					<>
-						<TrendList rows={window.rows.slice(0, TREND_ENVELOPES_SHOWN)} months={window.months} />
-						{window.rows.length > TREND_ENVELOPES_SHOWN && (
+						<TrendList rows={shown.rows.slice(0, TREND_ENVELOPES_SHOWN)} months={shown.months} />
+						{shown.rows.length > TREND_ENVELOPES_SHOWN && (
 							<details class="dash-trend-more">
-								<summary>{`Other envelopes (${String(window.rows.length - TREND_ENVELOPES_SHOWN)})`}</summary>
-								<TrendList rows={window.rows.slice(TREND_ENVELOPES_SHOWN)} months={window.months} />
+								<summary>{`Other envelopes (${String(shown.rows.length - TREND_ENVELOPES_SHOWN)})`}</summary>
+								<TrendList rows={shown.rows.slice(TREND_ENVELOPES_SHOWN)} months={shown.months} />
 							</details>
 						)}
 					</>
@@ -420,11 +420,14 @@ export function InsightsWidget({
 	useLayoutEffect(() => {
 		void ctrl.loadInsights(false, needs);
 	}, [ctrl, needs]);
+	// While a wider read is on its way the old view stays, so the card shows what that view covers (and does not say "only 6
+	// months so far" about a read that is still going); once the wider one lands it shows what it was set to.
+	const read = ctrl.insightsRead.value;
 	return (
 		<InsightsWidgetView
 			id={id}
 			state={ctrl.insights.value}
-			months={months}
+			months={read > 0 ? Math.min(months, read) : months}
 			onRetry={() => {
 				void ctrl.loadInsights(true, needs);
 			}}

@@ -62,7 +62,7 @@ import {
 	type GalleryLedger,
 } from "./gallery-ledger.ts";
 import { DashboardReady } from "./pages/dashboard/DashboardPage.tsx";
-import { GalleryDashboardEdit, type EditStep } from "./gallery-dashboard-edit.tsx";
+import { GalleryDashboardEdit, type EditScreen, type EditStep } from "./gallery-dashboard-edit.tsx";
 import { BreaksCard } from "./pages/help/BreaksCard.tsx";
 import { DayColumn } from "./pages/ledger/DayColumn.tsx";
 import { LedgerReady, ReorderSwitch, type LedgerActions } from "./pages/ledger/LedgerView.tsx";
@@ -467,6 +467,7 @@ const DASH_EDIT_STATES: readonly {
 	readonly title: string;
 	readonly steps: readonly EditStep[];
 	readonly failSaves?: boolean;
+	readonly screen?: EditScreen;
 }[] = [
 	{ title: "Edit dashboard: off (the button above the cards)", steps: [] },
 	{
@@ -480,6 +481,16 @@ const DASH_EDIT_STATES: readonly {
 	{
 		title: "Edit dashboard: Savings hidden (Undo, and Add under Hidden cards)",
 		steps: ["edit", "hide-savings"],
+	},
+	{
+		title: "Edit dashboard on five columns (a wide window): Hide on every card, one fifth of the row wide",
+		steps: ["edit"],
+		screen: "five",
+	},
+	{
+		title: "Phone: Savings hidden (its note and Undo where the card was, Hide in every other card's bar)",
+		steps: ["edit", "hide-savings"],
+		screen: "phone",
 	},
 	{
 		title: "Edit dashboard: a move that couldn't be saved (the layout goes back, the status line says so)",
@@ -1773,14 +1784,18 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 					<h2 id="g-dash-edit">Edit dashboard states</h2>
 					<p>
 						The dashboard with its Edit dashboard button, from a made-up household kept in memory: nothing is
-						saved. On a wide screen the cards are a three-column grid with a name tab, a corner to drag and
+						saved. On a wide screen the cards are a three-column grid (five on a big window) with a name tab, a corner to drag and
 						one edit bar (Move, Width, Height, Hide) that acts on the picked card; on a phone each card has
 						its own bar. The drag editor loads when editing starts.
 					</p>
 					{DASH_EDIT_STATES.map((state) => (
 						<State key={state.title} title={state.title}>
 							<div class="dash">
-								<GalleryDashboardEdit steps={state.steps} failSaves={state.failSaves === true} />
+								<GalleryDashboardEdit
+									steps={state.steps}
+									failSaves={state.failSaves === true}
+									screen={state.screen ?? "window"}
+								/>
 							</div>
 						</State>
 					))}

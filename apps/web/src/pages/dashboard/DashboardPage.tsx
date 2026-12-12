@@ -47,15 +47,19 @@ function focusTarget(
 export function DashboardReady({
 	ctrl,
 	home,
+	pin,
 }: {
 	ctrl?: DashboardController | undefined;
 	home: DashboardHome;
+	/** The component gallery pins the screen it draws (a phone's layout, or the wide one on five columns) whatever its window is. */
+	pin?: { readonly mode: DashboardMode; readonly columns: GridColumns } | undefined;
 }) {
-	const wide = useMatchMedia(WIDE_SCREEN);
+	const isWide = useMatchMedia(WIDE_SCREEN);
+	const wide = pin === undefined ? isWide : pin.mode === "wide";
 	const mode: DashboardMode = wide ? "wide" : "phone";
 	// The grid draws three columns, or five from 90rem of page; the controller keeps the layout on the number the window has.
-	const five = useRemWide(DASHBOARD_FIVE_FROM_REM);
-	const wanted: GridColumns = five ? 5 : 3;
+	const isFive = useRemWide(DASHBOARD_FIVE_FROM_REM);
+	const wanted: GridColumns = pin === undefined ? (isFive ? 5 : 3) : pin.columns;
 	useEffect(() => {
 		ctrl?.setColumns(wanted);
 	}, [ctrl, wanted]);

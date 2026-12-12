@@ -761,7 +761,7 @@ export function hideWidget(
 	}
 	const hidden = layout.map((w) => (w.id === id ? { ...w, hidden: true } : w));
 	const next = mode === "wide" ? withItems(hidden, removeItem(itemsOf(layout), id)) : hidden;
-	return done(next, mode, `${widgetTitle(id)} hidden. Add it back from Hidden cards.`, columns);
+	return done(next, mode, `${widgetTitle(id)} hidden. Add it back from Hidden cards or press Undo.`, columns);
 }
 
 /** Puts a hidden card back: on a wide screen in the first free place for its size, on a phone at the end. */

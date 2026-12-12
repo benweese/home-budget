@@ -360,6 +360,42 @@ test("five widgets on one controller are one request, and all five show the same
 	expect(asked.count).toBe(1);
 });
 
+test("Last few months set to 12 keeps the six months on screen, and no 'only so far' note, until the twelve are read", async () => {
+	const mock = createMockDataSource({ as: "admin", now: demoNow });
+	let release: (() => void) | undefined;
+	const source: DataSource = {
+		...mock,
+		getInsights: async (months) => {
+			if (months === 12)
+				await new Promise<void>((resolve) => {
+					release = resolve;
+				});
+			return mock.getInsights(months);
+		},
+	};
+	const ctrl = createDashboardController(source);
+	await ctrl.loadInsights(false, 6);
+	const root = mount(
+		<>
+			<InsightsWidget id="insights-highlights" ctrl={ctrl} />
+			<InsightsWidget id="insights-trend" ctrl={ctrl} months={12} />
+		</>,
+	);
+	const showing = () => root.querySelector(".dash-in-showing")?.textContent ?? "";
+	await vi.waitFor(() => {
+		expect(release).toBeDefined();
+	});
+	// The twelve are on their way: every card still has its figures, and the card says what it shows now, not what it will.
+	expect(root.querySelector(".dash-sentences")).not.toBeNull();
+	expect(showing()).toMatch(/^Showing the last 6 months\./);
+	expect(showing()).not.toContain("12");
+	release?.();
+	await vi.waitFor(() => {
+		expect(showing()).toMatch(/^Showing the last 12 months\./);
+	});
+	expect(root.querySelector(".dash-sentences")).not.toBeNull();
+});
+
 test("Try again on one widget reads again; focus goes to that widget's status box and the other widgets follow the new answer", async () => {
 	const { source, asked } = counted("admin", true);
 	const ctrl = createDashboardController(source);

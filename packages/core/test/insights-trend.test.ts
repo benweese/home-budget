@@ -3,6 +3,8 @@ import {
 	INSIGHTS_DEFAULT_MONTHS,
 	trendShortNote,
 	trendWindow,
+	usualMonths,
+	USUAL_SHOW,
 	type InsightsMonth,
 	type TrendRow,
 } from "../src/index.ts";
@@ -98,5 +100,13 @@ describe("the window of the Last few months card", () => {
 		expect(trendShortNote(1)).toBe("Only this month so far.");
 		expect(trendShortNote(2)).toBe("Only 2 months of history so far.");
 		expect(INSIGHTS_DEFAULT_MONTHS).toBe(6);
+	});
+});
+
+describe("the usual six months", () => {
+	it("is one number for the dashboard card's wide default and the insights read", () => {
+		// Two constants that must stay equal: a wide Last few months card is set to the months the usual read covers.
+		expect(USUAL_SHOW.months).toBe(INSIGHTS_DEFAULT_MONTHS);
+		expect(usualMonths("wide")).toBe(INSIGHTS_DEFAULT_MONTHS);
 	});
 });

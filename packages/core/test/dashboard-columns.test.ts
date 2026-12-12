@@ -337,7 +337,7 @@ describe("a saved layout and the number of columns", () => {
 		const wider = must(setWidgetSpan(home, "wide", "savings", 4, 5));
 		expect(wider.words).toBe("Savings is now 4 columns wide.");
 		const hidden = must(hideWidget(home, "wide", "owed-to-family", 5));
-		expect(hidden.words).toBe("Owed to family hidden. Add it back from Hidden cards.");
+		expect(hidden.words).toBe("Owed to family hidden. Add it back from Hidden cards or press Undo.");
 		const shown = must(
 			addWidget(
 				dashboardLayoutFor("admin", "wide", { wide: hidden.entries }, undefined, 5),

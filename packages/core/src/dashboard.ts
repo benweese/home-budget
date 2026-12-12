@@ -156,7 +156,7 @@ export interface DashboardWidget {
 	readonly shown: boolean;
 	/** How many of the grid's columns (three, or five from 90rem of page) it takes on a wide screen (always 1 on a phone). */
 	readonly span: WidgetSpan;
-	/** Its column (0 to 2) and row on a wide screen's grid, and how many rows tall it is there (a phone's card is as tall as its words). */
+	/** Its column (0 to 2 on three columns, 0 to 4 on five) and row on a wide screen's grid, and how many rows tall it is there (a phone's card is as tall as its words). */
 	readonly x: number;
 	readonly y: number;
 	readonly h: number;

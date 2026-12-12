@@ -135,7 +135,7 @@ nothing can be dragged by accident. What you can do:
   2 of 3 columns wide (3 of 5). A larger text size makes a widget taller by itself instead of cutting its words off.
 - **Hide, right on the card.** While you are editing, every widget has its own **Hide** button (on its top right corner on a
   wide screen, in its bar on a phone): no need to pick the widget first. It says "Savings hidden. Add it back from Hidden
-  cards." and offers **Undo** (in the edit bar on a wide screen; on a phone, right where the widget was). Focus moves on to the
+  cards or press Undo." and offers **Undo** (in the edit bar on a wide screen; on a phone, right where the widget was). Focus moves on to the
   next widget, so a keyboard can go on down the page. The last widget left can't be hidden.
 - **Hidden cards.** The list above the grid shows what you hid; **Add** puts one in the first free place for its size.
 - **Settings** (At a glance, the balance chart and Last few months): which of the four tiles show (at least one), whether the
@@ -152,8 +152,8 @@ device), and the page shows the one that fits the screen. "Edit dashboard" edits
 ("You are editing the desktop layout"); to change the other, open the page on that kind of screen.
 
 **Three or five columns.** A wide screen is three columns from 56rem and five columns from 90rem (a full-size desktop; the
-sidebar takes 15rem of it, so each column is at least 14rem). Larger text counts as a narrower window, and a browser zoom of 200% or
-300% turns a desktop window into the phone's one column, never five cramped ones. The layout you save remembers how many columns
+sidebar takes 15rem of it, so each column is at least 14rem). Larger text counts as a narrower window, and browser zoom shrinks the window in CSS pixels, so
+it never makes five cramped columns (a narrow enough window is the phone's one column). The layout you save remembers how many columns
 you made it on. Seen on the other number of columns it is drawn by a fixed rule (every card keeps its share of the row, its
 row and its height) and **nothing is saved by looking**: your three-column layout from before is still there, and shows
 on five columns with the same cards in the same order. Only an edit saves, and it saves what you were looking at. A phone is one column: each widget has its own bar with **Move up**,

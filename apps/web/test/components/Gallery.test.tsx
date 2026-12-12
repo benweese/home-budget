@@ -773,6 +773,26 @@ test("the dashboard states name the lender from Settings, or say family when the
 	expect(paidOff && visibleText(paidOff)).toBe("$0.00");
 });
 
+test("the edit dashboard states include five columns and a phone with a card hidden (its note and Undo)", async () => {
+	await page.viewport(1500, 3200);
+	const root = mount(<Gallery part="dashboard" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-dash-edit']");
+	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
+	const named = (words: string) => states.find((s) => s.textContent.includes(words));
+	const five = named("five columns");
+	const phone = named("Phone: Savings hidden");
+	expect(five, "a five-column state").toBeDefined();
+	expect(phone, "a phone state with a card hidden").toBeDefined();
+	// Wait for the lazy editor (a wide card's own Hide button) or the phone's bars to be drawn.
+	await expect.poll(() => five?.querySelectorAll("button[aria-label^='Hide ']").length ?? 0).toBeGreaterThan(5);
+	expect(five?.querySelector(".dash-grid-widgets")?.getAttribute("data-columns")).toBe("5");
+	await expect.poll(() => phone?.querySelector(".dash-undo-note")?.textContent ?? "").toContain("Savings is hidden.");
+	expect(phone?.querySelector(".dash-undo-note button")?.textContent).toBe("Undo");
+	// The other cards still have their own Hide in their bar.
+	expect(phone?.querySelector("button[aria-label^='Hide ']")).not.toBeNull();
+});
+
 /** The section ids drawn on a gallery (full, or one part). */
 const sectionIds = (root: HTMLElement) =>
 	[...root.querySelectorAll("main section.gallery-section, section.gallery-section")].map((el) =>

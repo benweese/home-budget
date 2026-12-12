@@ -1,6 +1,6 @@
 /**
- * The dashboard's grid model (MR-120), pure. A wide layout is a list of `{ id, x, y, w, h }`: a column (0 to 2), a row, a
- * width in columns and a height in rows, on a grid of three columns. Every way a card can change goes through here (a
+ * The dashboard's grid model (MR-120), pure. A wide layout is a list of `{ id, x, y, w, h }`: a column (0 to 2 on three columns, 0 to 4 on five), a row, a
+ * width in columns and a height in rows, on a grid of three or five columns. Every way a card can change goes through here (a
  * button, a drag, a resize, an add, a hide) and every answer is the same kind of thing: clamped to the card's least and
  * most, with no two cards on the same cell and every card as high up as it can go ("gravity", like Gridstack with
  * `float: false`). What Gridstack computes while a card is dragged is untrusted input: `adoptGrid` reads it, clamps it,

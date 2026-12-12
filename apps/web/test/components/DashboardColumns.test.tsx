@@ -6,8 +6,8 @@ import type { DataSource } from "../../src/data/data-source.ts";
 import { DashboardPage } from "../../src/pages/dashboard/DashboardPage.tsx";
 import { mount } from "./render.tsx";
 
-// The dashboard grid is three columns from 56rem of window and five from 90rem of page, one below 56rem (a phone, and a desktop at
-// 200% or 300% zoom, whose CSS width is a half or a third). The layout is the person's, saved once; the columns only decide how
+// The dashboard grid is three columns from 56rem of window and five from 90rem of page, one below 56rem (a phone, and a window zoom has made that narrow:
+// zoom only shrinks the CSS width, so it never makes five cramped columns). The layout is the person's, saved once; the columns only decide how
 // it is drawn. Plus Hide on each card, and the months Last few months shows.
 
 afterEach(async () => {
@@ -43,7 +43,7 @@ test.each([
 	[1280, "3"],
 	[1024, "3"],
 	[900, "3"],
-	// A desktop at 200% and 300% zoom is a window half and a third as wide in CSS pixels: the phone's one column.
+	// Zoom makes the window narrower in CSS pixels (200% halves it, 300% takes a third): a window this narrow is the phone's one column.
 	[720, "1"],
 	[480, "1"],
 	[414, "1"],
@@ -182,8 +182,12 @@ test("each card has a Hide button while editing, none when not editing; it is in
 	expect(root.querySelector("[data-edit-hide]")).toBeNull();
 	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
 	await vi.waitFor(() => {
-		expect(root.querySelectorAll("[data-edit-hide]")).toHaveLength(10);
+		expect(root.querySelectorAll("[data-edit-select]").length).toBeGreaterThan(0);
 	});
+	// One Hide for each card the editor draws (a card is picked by its own select button): no number typed here.
+	expect(root.querySelectorAll("[data-edit-hide]")).toHaveLength(
+		root.querySelectorAll("[data-edit-select]").length,
+	);
 	for (const hide of root.querySelectorAll<HTMLElement>("[data-edit-hide]")) {
 		const rect = hide.getBoundingClientRect();
 		expect(rect.height).toBeGreaterThanOrEqual(44);
@@ -203,8 +207,12 @@ test("Hide on a small card still fits its name and the button, with nothing cut 
 	const { root } = await open(1500);
 	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
 	await vi.waitFor(() => {
-		expect(root.querySelectorAll("[data-edit-hide]")).toHaveLength(10);
+		expect(root.querySelectorAll("[data-edit-select]").length).toBeGreaterThan(0);
 	});
+	// One Hide for each card the editor draws (a card is picked by its own select button): no number typed here.
+	expect(root.querySelectorAll("[data-edit-hide]")).toHaveLength(
+		root.querySelectorAll("[data-edit-select]").length,
+	);
 	const hide = root.querySelector<HTMLElement>('[data-edit-hide="owed-to-family"]')?.getBoundingClientRect();
 	const frame = root
 		.querySelector('.grid-stack-item[data-dash-id="owed-to-family"] .dash-edit-frame')

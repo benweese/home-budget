@@ -479,7 +479,7 @@ describe("width, hide and add, and what a card shows", () => {
 		const { ctrl, mock } = await ready();
 		ctrl.hideCard("wide", "savings");
 		expect(widgetOf(ctrl, "wide", "savings").hidden).toBe(true);
-		expect(ctrl.arrangeSay.value).toBe("Savings hidden. Add it back from Hidden cards.");
+		expect(ctrl.arrangeSay.value).toBe("Savings hidden. Add it back from Hidden cards or press Undo.");
 		expect(ctrl.arrangeFocus.value).toMatchObject({ where: "card", id: "owed-to-family" });
 		await settle();
 		const again = createDashboardController(mock, () => "req");

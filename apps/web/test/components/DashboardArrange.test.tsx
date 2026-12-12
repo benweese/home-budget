@@ -224,14 +224,17 @@ test("Hide, on the card itself with no card picked first, takes it off, says so,
 	expect(hide?.textContent).toContain("Hide");
 	expect(hide?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 	expect(hide?.previousElementSibling?.getAttribute("data-edit-select")).toBe("savings");
-	expect(root.querySelectorAll("[data-edit-hide]")).toHaveLength(10);
+	expect(root.querySelectorAll("[data-edit-select]").length).toBeGreaterThan(0);
+	expect(root.querySelectorAll("[data-edit-hide]")).toHaveLength(
+		root.querySelectorAll("[data-edit-select]").length,
+	);
 	expect(root.querySelector(".dash-toolbar h2")?.textContent).toBe("Edit a card");
 	await page.getByRole("button", { name: "Hide Savings" }).click();
 	await vi.waitFor(() => {
 		expect(root.querySelector(`.grid-stack-item[data-dash-id="savings"]`)).toBeNull();
 	});
 	await expect
-		.element(page.getByText("Savings hidden. Add it back from Hidden cards.").first())
+		.element(page.getByText("Savings hidden. Add it back from Hidden cards or press Undo.").first())
 		.toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Undo hiding Savings" })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Add Savings" })).toBeVisible();
