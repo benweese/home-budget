@@ -86,7 +86,7 @@ Reconcile writes on its own every hour: it adds the bank's new lines and fixes t
 If a run got something wrong, **Undo the last reconcile** takes back what that run wrote (MR-250).
 
 - **Which run.** The newest live run that added or changed at least one line. Quiet runs, dry runs and failed runs wrote nothing, so
-  they are skipped over. It is **once**: after an undo the card says "Undone <when>: ..." and the run in History says "Undone <when>.".
+  they are skipped over. It is **once**: after an undo the card says `Undone <when>: ...` and the run in History says `Undone <when>.`.
   There is no undo of an undo, and an older run is never offered.
 - **Never a bare click.** The button asks first ("Undo the last reconcile?") and lists, in words, what it will do and what it will leave
   alone; "Yes, undo it" is a separate button from "No, keep it". The card's own status box says "Undoing…" and then the answer.

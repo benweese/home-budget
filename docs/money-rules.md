@@ -446,7 +446,7 @@ columns it had before. ([Reconcile page](./reconcile-page#undo-the-last-reconcil
 
 - **MR-250: Undo the last reconcile.** Only **the newest live run that worked and wrote something** (added or changed at least one line) can
   be undone, and **once**. Quiet hourly runs, dry runs and failed runs wrote nothing and are skipped over; after an undo the page says
-  "Undone <when>." and offers nothing older. A line is taken back **only if nothing has touched it since the run**: it is not archived and
+  `Undone <when>.` and offers nothing older. A line is taken back **only if nothing has touched it since the run**: it is not archived and
   its `updated_at` is still the run's own moment (a person's edit, an unlock, a later run and an earlier undo all move it, so one
   comparison covers them). A line that was edited since is **left alone and counted** ("1 line was edited since, left alone"); one that
   was removed since is counted as gone. A **lock** alone is not a reason to leave a line: the run locks every line it adds, and undoing
