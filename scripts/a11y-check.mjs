@@ -279,8 +279,8 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 	 * browser context, so they share what a page remembers (local storage); an interaction that is `alone` gets a context
 	 * of its own, made like the shared one and closed with its page.
 	 */
-	async function reach(out, where, kind, i) {
-		const context = i.alone ? await makeContext[kind]() : contexts[kind];
+	async function reach(out, where, shared, make, i) {
+		const context = i.alone ? await make() : shared;
 		const { page, csp } = await open(context, i.path);
 		if (i.alone) page.once("close", () => void context.close());
 		try {
@@ -317,7 +317,13 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 		for (const i of interactions)
 			task("interactions", `[${vp.name}] ${i.name}`, async (out) => {
 				const where = `[${vp.name}] ${i.name}`;
-				const reached = await reach(out, where, vp.name, i);
+				const reached = await reach(
+					out,
+					where,
+					contexts[vp.name],
+					vp.name === "desktop" ? makeContext.desktop : makeContext.iphone,
+					i,
+				);
 				if (!reached) return;
 				try {
 					await report(out, where, reached.page, i.skipRules ?? []);
@@ -367,7 +373,7 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 	for (const i of interactions)
 		task("largest text", `[largest text] ${i.name}`, async (out) => {
 			const where = `[largest text] ${i.name}`;
-			const reached = await reach(out, where, "largest", i);
+			const reached = await reach(out, where, contexts.largest, makeContext.largest, i);
 			if (!reached) return;
 			try {
 				extra(out, where, await largestProblems(reached.page));
@@ -392,7 +398,7 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 	for (const i of interactions.filter((i) => i.forced))
 		task("forced colours", `[forced colours] ${i.name}`, async (out) => {
 			const where = `[forced colours] ${i.name}`;
-			const reached = await reach(out, where, "forced", i);
+			const reached = await reach(out, where, contexts.forced, makeContext.forced, i);
 			if (!reached) return;
 			try {
 				await report(out, where, reached.page, ["color-contrast"]);
