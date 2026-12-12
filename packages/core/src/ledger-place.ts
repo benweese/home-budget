@@ -105,16 +105,14 @@ export function ledgerPlaceForm(
 	pick: LedgerPlacePick = {},
 ): LedgerPlaceForm | undefined {
 	const from = columns.find((c) => c.entries.some((e) => e.id === entryId));
-	const entry = from?.entries.find((e) => e.id === entryId);
-	if (from === undefined || entry === undefined || !ledgerCanPlace(entry)) return undefined;
+	if (from === undefined) return undefined;
+	const entry = from.entries.find((e) => e.id === entryId);
+	if (entry === undefined || !ledgerCanPlace(entry)) return undefined;
 	const leaves = ledgerCanMove(entry);
 	const days: LedgerPlaceDayChoice[] = columns.map((c) => {
 		const label = dayLabel(c);
-		if (c.key === from.key) {
-			return ledgerCanReorder(entry)
-				? { key: c.key, label, available: true }
-				: { key: c.key, label, available: false, reason: LEDGER_PLACE_WORDS.cantLeave };
-		}
+		// Whatever can be moved can be reordered, so a line that has any move at all can take a place in its own day.
+		if (c.key === from.key) return { key: c.key, label, available: true };
 		if (!leaves) return { key: c.key, label, available: false, reason: LEDGER_PLACE_WORDS.cantLeave };
 		if (!c.add.available) return { key: c.key, label, available: false, reason: LEDGER_PLACE_WORDS.locked };
 		return { key: c.key, label, available: true };
@@ -129,7 +127,7 @@ export function ledgerPlaceForm(
 		picked?.key ??
 		(days.find((d) => d.key === from.key && d.available) ?? days.find((d) => d.available))?.key;
 	const target = columns.find((c) => c.key === dayKey);
-	if (dayKey === undefined || target === undefined) return undefined;
+	if (target === undefined) return undefined;
 	const same = target.key === from.key;
 	const others = ledgerDrawn(target).filter((e) => e.id !== entryId);
 	const total = others.length + 1;
@@ -140,14 +138,16 @@ export function ledgerPlaceForm(
 	});
 	const current = same ? ledgerDrawn(target).findIndex((e) => e.id === entryId) + 1 : total;
 	const wanted =
-		pick.position !== undefined && (pick.dayKey ?? from.key) === dayKey ? Math.trunc(pick.position) : current;
+		pick.position !== undefined && (pick.dayKey ?? from.key) === target.key
+			? Math.trunc(pick.position)
+			: current;
 	const position = Math.min(Math.max(wanted, 1), total);
 	return {
 		entryId,
 		name: entry.name,
 		days,
 		unlisted,
-		dayKey,
+		dayKey: target.key,
 		positions,
 		position,
 		unchanged: same && position === current,
@@ -201,10 +201,10 @@ export function ledgerPlaceCheck(
 	if (!isLedgerColumnKey(ctx, request.toDay)) return refused("That day isn't on the ledger.");
 	const target = request.toDay;
 	const row = snapshot.ledger.entries.find((e) => e.id === request.entryId);
-	const entryDay = row === undefined ? undefined : ledgerColumn(ctx, columnKeyOf(row.date, ctx.range.rules));
-	const entry = entryDay?.entries.find((e) => e.id === request.entryId);
-	if (entryDay === undefined || entry === undefined)
-		return refused("That line isn't on the ledger any more.");
+	if (row === undefined) return refused("That line isn't on the ledger any more.");
+	const entryDay = ledgerColumn(ctx, columnKeyOf(row.date, ctx.range.rules));
+	const entry = entryDay.entries.find((e) => e.id === request.entryId);
+	if (entry === undefined) return refused("That line isn't on the ledger any more.");
 	if (!Number.isInteger(request.position) || request.position < 1)
 		return refused("That place isn't in the day.");
 	if (entryDay.key === target) {
