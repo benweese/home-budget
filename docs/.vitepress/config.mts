@@ -78,6 +78,7 @@ export default defineConfig({
 					{ text: "Web: shell and data source", link: "/dev/web-shell" },
 					{ text: "Web: page by page", link: "/dev/web-pages" },
 					{ text: "Core: module by module", link: "/dev/core-modules" },
+					{ text: "Lint: how it is split", link: "/dev/lint" },
 				],
 			},
 			{
