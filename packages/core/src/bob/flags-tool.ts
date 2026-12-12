@@ -145,17 +145,13 @@ export function explainFlagFacts(view: FlagsView, call: ExplainCall): readonly B
 		return [fact("Flag", "No open flag matches that"), fact("Open flags", `The open flags are: ${days}`)];
 	}
 	const most = call.date === undefined && call.rule === undefined ? 1 : BOB_FLAGS_EXPLAINED;
-	const blockOf = (flag: Flag): readonly BobFact[] => explanationFacts(flag, explainFlag(flag, nameOf(flag)));
+	const blocks = asked.slice(0, most).map((flag) => explanationFacts(flag, explainFlag(flag, nameOf(flag))));
 	// The first flag is always explained; each next one only while the whole answer still fits in one message.
-	const [first, ...next] = asked.slice(0, most);
-	const facts: BobFact[] = first === undefined ? [] : [...blockOf(first)];
-	let explained = facts.length === 0 ? 0 : 1;
-	for (const flag of next) {
-		const block = blockOf(flag);
-		if (lengthOf(facts) + lengthOf(block) + ALSO_ROOM > BOB_TEXT_MAX) break;
-		facts.push(...block);
-		explained += 1;
-	}
+	const fitting = blocks.filter(
+		(_, i) => lengthOf(blocks.slice(0, i + 1).flat()) + ALSO_ROOM <= BOB_TEXT_MAX,
+	).length;
+	const explained = Math.max(1, fitting);
+	const facts: BobFact[] = blocks.slice(0, explained).flat();
 	const others = asked.slice(explained);
 	if (others.length > 0) {
 		const named = others.slice(0, BOB_FLAGS_ALSO).map(labelled).join("; ");
