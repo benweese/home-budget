@@ -481,6 +481,13 @@ function periodOf(text: string): PlanPeriod | undefined {
 	return undefined;
 }
 
+/**
+ * A "save" request is for a THING: "for a laptop". Without a "for" it is something else ("save $400 a month", "save 10 percent",
+ * "put away $50 toward the trip", "save $20 on groceries"), and a request that names a plan is money toward it, never a new plan.
+ */
+const savesForSomething = (text: string, rest: string): boolean =>
+	/\bfor\s+\S/i.test(text) && !PLAN_WORD.test(rest);
+
 /** A buy-or-save request: the item, the one cost, the day it is wanted by. */
 function parseOptions(rest: string, today: IsoDate): BobActParse | undefined {
 	const priv = PRIVATE_WORD.test(rest);
@@ -493,9 +500,14 @@ function parseOptions(rest: string, today: IsoDate): BobActParse | undefined {
 	const item = bobActCleanName(
 		money.rest
 			.replace(/\b(?:that|which|it)\s+costs?\b/gi, " ")
-			.replace(/\b(?:costing|priced at|for|at|about|around|of|is|totaling|totalling)\b/gi, " ")
+			.replace(
+				/\b(?:costing|priced at|for|at|about|around|of|is|totaling|totalling|dollars?|bucks?)\b/gi,
+				" ",
+			)
 			.replace(/\s+/g, " ")
-			.trim(),
+			.trim()
+			// What is left of a day cut out of "a laptop by June 30": the word that led it.
+			.replace(/\s+(?:by|before|until|due|on)$/i, ""),
 	);
 	if (item === undefined) return undefined;
 	return good({
@@ -531,7 +543,7 @@ export function parseBobAct(question: string, today: IsoDate): BobActParse | und
 	if (NOT_A_REQUEST.test(text)) {
 		for (const re of SAVE_QUESTIONS) {
 			const rest = re.exec(text)?.groups?.["rest"];
-			if (rest !== undefined) return parseOptions(rest, today);
+			if (rest !== undefined) return savesForSomething(text, rest) ? parseOptions(rest, today) : undefined;
 		}
 		return undefined;
 	}
@@ -543,7 +555,8 @@ export function parseBobAct(question: string, today: IsoDate): BobActParse | und
 	for (const re of [BUY, SAVE_FOR, MAKE_PLAN, SAVE_AWAY]) {
 		const m = re.exec(text);
 		// "I want to set aside $50 for the trip plan" names a plan that may exist: that is money toward it, not a new plan.
-		if (re === SAVE_AWAY && m?.groups?.["rest"] !== undefined && PLAN_WORD.test(m.groups["rest"])) continue;
+		if (re === SAVE_AWAY && m?.groups?.["rest"] !== undefined && !savesForSomething(text, m.groups["rest"]))
+			continue;
 		if (m?.groups?.["rest"] !== undefined) {
 			const read = parseOptions(m.groups["rest"], today);
 			if (read !== undefined) return read;

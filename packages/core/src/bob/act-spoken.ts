@@ -105,6 +105,49 @@ function valueOf(run: readonly Token[]): number | undefined {
 	return total + current;
 }
 
+/** Whether the text says a number in words anywhere ("laptop four hundred"): such words are never a name. */
+export const hasNumberWord = (text: string): boolean =>
+	[...text.matchAll(/[a-z]+/gi)].some(
+		(m) => !["other", "money", "a", "and"].includes(kindOf(m[0].toLowerCase())),
+	);
+
+/** Words that may follow "a grand" or "two thousand" in a sentence about money, as opposed to a name ("grand piano"). */
+const AFTER_AMOUNT = new Set([
+	"for",
+	"by",
+	"at",
+	"on",
+	"to",
+	"in",
+	"of",
+	"toward",
+	"towards",
+	"each",
+	"per",
+	"a",
+	"an",
+	"the",
+	"or",
+	"and",
+	"if",
+	"so",
+	"but",
+	"it",
+	"is",
+	"that",
+	"total",
+	"max",
+	"tops",
+	"please",
+	"thanks",
+	"maybe",
+	"give",
+	"plus",
+	"before",
+	"until",
+	"due",
+]);
+
 /** The text with each amount said in words written as a dollar figure ("four hundred dollars" -> "$400"). */
 export function withSpokenAmounts(text: string): string {
 	const tokens: Token[] = [...text.matchAll(/[a-z]+/gi)].map((m) => {
@@ -140,6 +183,32 @@ export function withSpokenAmounts(text: string): string {
 			continue;
 		}
 		if (end === undefined || (!scaled && !moneyFollows)) continue;
+		// "twelve dollars fifty", "four hundred dollars and fifty cents": the cents are not read, so the amount is not either.
+		const after = tokens.at(moneyFollows ? stop + 2 : stop + 1);
+		const afterMoney = moneyFollows ? money : end;
+		const centsFollow =
+			moneyFollows &&
+			after !== undefined &&
+			joined(afterMoney, after) &&
+			(["unit", "tens", "hundred", "thousand"].includes(after.kind) ||
+				/^cents?$/.test(after.word) ||
+				after.kind === "and");
+		if (centsFollow) {
+			i = stop + 1;
+			continue;
+		}
+		// A name that starts with a number word ("Ten Thousand Villages", "a grand piano") is a name, not an amount.
+		const next = tokens.at(stop + 1);
+		if (
+			!moneyFollows &&
+			next !== undefined &&
+			joined(end, next) &&
+			(/^[A-Z]/.test(text.charAt(next.at)) ||
+				(run.some((t) => t.word === "grand") && !AFTER_AMOUNT.has(next.word)))
+		) {
+			i = stop;
+			continue;
+		}
 		const to = moneyFollows ? money.end : end.end;
 		out += `${text.slice(copied, first.at)}$${String(value)}`;
 		copied = to;
@@ -175,7 +244,7 @@ function lastDayOf(year: number, month: number): IsoDate | undefined {
 
 /** "end of June", "the end of the month", "end of next month", "end of the year": the words that name a month's last day. */
 export const END_OF_PATTERN =
-	/(?:\b(?:by|before|until|on|for|due|the)\s+)?\bend\s+of\s+(?:(?<month>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)|the\s+(?<which>month|year)|(?<next>next)\s+month)\b/gi;
+	/(?:\b(?:by|before|until|on|for|due|the)\s+)?\bend\s+of\s+(?:(?<month>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)|(?:(?:the|this)\s+)?(?<which>month|year)|(?<next>next)\s+month)\b/gi;
 
 /** The day an "end of ..." phrase means, given what it captured: the next such last day on or after `today`. */
 export function bobActEndOfDay(

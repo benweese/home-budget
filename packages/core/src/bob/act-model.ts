@@ -18,6 +18,7 @@ import {
 	BOB_ACT_MAX_CENTS,
 	type BobAct,
 } from "./act-parse.ts";
+import { hasNumberWord } from "./act-spoken.ts";
 import { bobMentions, bobQuestionSaysDay } from "./guess.ts";
 import { bobStripThinking } from "./prompts.ts";
 import type { BobMessage } from "./types.ts";
@@ -106,10 +107,24 @@ function itemOf(value: unknown, question: string): string | undefined {
 	const whole = wordsOf(value, question);
 	if (whole !== undefined || typeof value !== "string") return whole;
 	const name = bobActCleanName(value);
-	if (name === undefined) return undefined;
-	const words = name.split(" ").filter((w) => !/^(?:a|an|the|my|our|for|to|of|and)$/i.test(w));
-	return words.length > 0 && words.every((w) => bobMentions(question, w)) ? name : undefined;
+	// A figure or a number said in words is never part of a name (it would show a second amount in the card's title).
+	if (name === undefined || /\d/.test(name) || hasNumberWord(name)) return undefined;
+	const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
+	const mine = words(name);
+	if (!mine.some((w) => !SMALL_WORDS.has(w))) return undefined;
+	// Every word, small ones too, in the order the question has them.
+	const theirs = words(question);
+	let at = 0;
+	for (const word of mine) {
+		const found = theirs.indexOf(word, at);
+		if (found < 0) return undefined;
+		at = found + 1;
+	}
+	return name;
 }
+
+/** Small words that don't make a name by themselves. */
+const SMALL_WORDS: ReadonlySet<string> = new Set(["a", "an", "the", "my", "our", "for", "to", "of", "and"]);
 
 /** A day the model named, only if the question said it. */
 function dayOf(value: unknown, question: string, today: IsoDate): IsoDate | undefined {

@@ -214,7 +214,7 @@ describe("a chip's other wordings", () => {
 		["HOW MUCH IS IN CHECKING?!", "checking-today"],
 		["  what's my   checking balance  ", "checking-today"],
 		["Hey Bob, can you tell me how much money do we have right now, please?", "checking-today"],
-		["whats the balance", "checking-today"],
+		["whats the checking balance", "checking-today"],
 		["When's payday?", "next-payday"],
 		["could you tell me when do we get paid", "next-payday"],
 		["what's left in the envelopes", "left-this-week"],

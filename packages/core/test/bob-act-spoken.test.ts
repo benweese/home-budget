@@ -189,10 +189,24 @@ describe("the model's pick, checked against the question's own words", () => {
 		expect(pick({ amount: "four thousand", item: "laptop" }, q)).toBeUndefined();
 	});
 
-	it("drops an amount when the question holds two", () => {
+	it("takes any one of the figures the question holds (the card shows it back before Confirm)", () => {
 		const q = "i want a laptop, four hundred dollars, maybe five hundred";
 		expect(pick({ amount: "400", item: "laptop" }, q)).toMatchObject({ costCents: 40_000 });
 		expect(pick({ amount: "600", item: "laptop" }, q)).toBeUndefined();
+	});
+
+	it("never puts a figure, a number word or out-of-order words in an item name", () => {
+		const q = "a laptop for $250, or maybe 400, it is for school";
+		expect(pick({ amount: "250", item: "laptop for 250" }, q)).toBeUndefined();
+		expect(pick({ amount: "250", item: "laptop 400" }, q)).toBeUndefined();
+		expect(
+			pick({ amount: "250", item: "laptop four hundred" }, "a laptop, four hundred or $250"),
+		).toBeUndefined();
+		expect(pick({ amount: "250", item: "laptop for for to" }, q)).toBeUndefined();
+		expect(pick({ amount: "250", item: "school laptop" }, q)).toBeUndefined();
+		expect(pick({ amount: "250", item: "laptop for school" }, q)).toMatchObject({
+			item: "laptop for school",
+		});
 	});
 
 	it("takes an item name made only of the question's words", () => {
@@ -204,5 +218,73 @@ describe("the model's pick, checked against the question's own words", () => {
 		expect(pick({ amount: "400", item: "school" }, q)).toMatchObject({ item: "school" });
 		// Only small words is no name.
 		expect(pick({ amount: "400", item: "for a" }, q)).toBeUndefined();
+	});
+});
+
+describe("near misses and hostile words", () => {
+	it.each([
+		"I want to save $400 a month",
+		"I want to save 10 percent",
+		"I want to save $20 on groceries",
+		"I want to put away $50 toward the trip",
+		"Can we save $50 for the trip plan?",
+		"How much should I save each paycheck to reach $400?",
+		"Should I save $400 or invest it?",
+		"I want to set aside $50 for the trip plan",
+		"How can I save $400?",
+	])("does not start a new plan from %s", (question) => {
+		expect(options(question), question).toBeUndefined();
+	});
+
+	it.each([
+		[
+			"I want to buy a laptop for four hundred ninety nine dollars and ninety nine cents",
+			"four hundred ninety nine dollars and ninety nine cents",
+		],
+		["Add a charge of twelve dollars fifty at the Pizza Place", "twelve dollars fifty"],
+		["Add a charge of five hundred at Ten Thousand Villages", "Ten Thousand Villages"],
+		["I want to buy a grand piano for $4000", "grand piano"],
+		["Add a charge of $5 at Five Guys", "Five Guys"],
+	])("leaves the cents and the names in %s alone", (question) => {
+		const text = bobActSpoken(question);
+		expect(text.includes("$12") && text.includes("fifty"), text).toBe(false);
+		expect(text).not.toMatch(/\$10000|\$1000 piano|\$499 and/);
+	});
+
+	it("reads the same sentence once the cents are in digits", () => {
+		expect(options("I want to buy a laptop for $499.99")).toMatchObject({
+			costCents: 49_999,
+			item: "laptop",
+		});
+	});
+
+	it("takes a grand or a thousand when a money word or a small word follows", () => {
+		expect(bobActSpoken("a grand for a laptop")).toBe("$1000 for a laptop");
+		expect(bobActSpoken("two thousand dollars Toward")).toBe("$2000 Toward");
+	});
+
+	it("reads end of the month, this month and the year, and cuts them from the item", () => {
+		expect(options("I want to buy a laptop for $400 by end of the year")).toMatchObject({
+			day: "2026-12-31",
+			item: "laptop",
+		});
+		expect(options("I want to buy a laptop for $400 by the end of this month")).toMatchObject({
+			day: "2026-12-31",
+			item: "laptop",
+		});
+		expect(options("I want to buy a laptop for 400 dollars by the end of the month")).toMatchObject({
+			day: "2026-12-31",
+			item: "laptop",
+		});
+	});
+
+	it("reads a very long run of number words quickly and never throws", () => {
+		const long = `${"four hundred ".repeat(20_000)}dollars`;
+		const started = Date.now();
+		expect(typeof bobActSpoken(long)).toBe("string");
+		expect(typeof bobActSpoken("and ".repeat(50_000))).toBe("string");
+		expect(typeof bobActSpoken(`${"a ".repeat(50_000)}hundred`)).toBe("string");
+		expect(Date.now() - started).toBeLessThan(3_000);
+		expect(act(`I want to buy ${"x".repeat(5_000)} for four hundred dollars`)).toBeDefined();
 	});
 });
