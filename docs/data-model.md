@@ -135,7 +135,9 @@ Undo, Skip this one, Ended and Drop this? all work by archiving. See [the Reconc
 
 `aliases`, `recurring`, `cards` and `tags` hold the household's rules. Only a person, through the Worker's API (`apps/worker/src/api/`), writes them.
 Anything automatic (the hourly jobs, the bank pull, Bob, the Discord bot) may only propose a change. A test (`apps/worker/test/db/rule-table-writes.test.ts`)
-fails when other code writes one of these tables, or writes an audit line for one with `actor_kind` `system`; a writer that is allowed on purpose is named there with its reason (today: the hourly Escrow change-over and the one-time import).
+fails when other code writes one of these tables, reaches an API function that does, or writes an audit line for one with `actor_kind` `system`; a writer that is allowed on purpose is named there with its reason (today: the hourly mortgage set-aside change-over and the one-time import).
+
+The test reads source text, so it is a guard rail and not a proof. It scans the Worker's source, the Worker's scripts and the repo's `scripts/`. It does not scan `packages/core` (pure rules, no database), `apps/web` (the browser, which reaches data only through the API) or `apps/worker/migrations` (the schema history, applied by a person and reviewed as a diff of its own). Its blind spots (a table reached through a variable, SQL built from pieces, a variable named `tags` or `cards` that looks like a table) are listed at the bottom of `rule-table-scan.ts`.
 
 ## Roles
 

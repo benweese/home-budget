@@ -6,6 +6,7 @@ import {
 	RULE_TABLES,
 	describe as describeFinding,
 	findRuleTableWrites,
+	isLexClean,
 	judge,
 	stripComments,
 	type Allowed,
@@ -67,6 +68,13 @@ const ALLOWED: readonly Allowed[] = [
 		reason:
 			"The hourly tick ends the old mortgage set-aside items by calling persistAutoEnd, which writes one system audit line (auto: true). Not a proposal: an open question for the owner.",
 	},
+	...(["aliases", "recurring", "cards", "tags"] as const).map((table): Allowed => ({
+		path: "apps/worker/src/index.ts",
+		table,
+		via: "api from api/app.ts",
+		reason:
+			"The Worker's entry point mounts the API router (`api`). The writers it reaches run only inside the API's routes, behind its sign-in; the entry point itself writes nothing.",
+	})),
 	...IMPORT_TABLES.map((table): Allowed => ({
 		path: "scripts/import/src/db.ts",
 		table,
@@ -127,6 +135,73 @@ describe("the rule-table scanner", () => {
 		}
 	});
 
+	test.each(RULE_TABLES)(
+		"sees SQL that names %s through a Drizzle table interpolation or a schema",
+		(table) => {
+			const statements = [
+				`INSERT INTO \${t.${table}} (id) VALUES ('x')`,
+				`INSERT OR REPLACE INTO \${ schema.t.${table} } (id) VALUES ('x')`,
+				`UPDATE \${t.${table}} SET archived_at = '2026-01-01'`,
+				`DELETE FROM \${t.${table}} WHERE id = 'x'`,
+				`INSERT INTO main.${table} (id) VALUES ('x')`,
+				`UPDATE "main"."${table}" SET x = 1`,
+				`INSERT\n\tINTO\n\t${table} (id) VALUES ('x')`,
+			];
+			for (const sql of statements) {
+				expect(tablesOf([job("x", `await db.run(sql\`${sql}\`);`)]), sql).toEqual([table]);
+			}
+		},
+	);
+
+	test("sees a table that has been renamed on import or assigned to a name", () => {
+		const schema = `import { aliases as a, type Alias, cards as c } from "../db/schema.ts";\n`;
+		const cases: [string, string][] = [
+			[`${schema}await db.insert(a).values({});`, "aliases"],
+			[`${schema}await db.update(c).set({});`, "cards"],
+			[`${schema}await db.run(sql\`DELETE FROM \${a}\`);`, "aliases"],
+			[`import * as t from "../db/schema.ts";\nconst x = t.recurring;\nawait db.delete(x);`, "recurring"],
+			[`const { tags: tg } = t;\nawait db.insert(tg).values({});`, "tags"],
+			[`const { tags } = t;\nawait db.insert(tags).values({});`, "tags"],
+		];
+		for (const [text, table] of cases) expect(tablesOf([job("x", text)]), text).toEqual([table]);
+		// A name from another module is not the schema's table.
+		expect(tablesOf([job("y", `import { aliases as a } from "./other.ts";\ndb.insert(a);`)])).toEqual([]);
+	});
+
+	test.each(RULE_TABLES)("sees a Drizzle write of %s split over lines", (table) => {
+		expect(tablesOf([job("x", `await db\n\t.insert(\n\t\tt\n\t\t.${table},\n\t)\n\t.values({});`)])).toEqual([
+			table,
+		]);
+		expect(tablesOf([job("y", `await db.delete( schema . t . ${table} );`)])).toEqual([table]);
+	});
+
+	test("a string that holds // or /* does not hide the code after it", () => {
+		const hidden = [
+			"const u = 'a // b'; db.insert(t.cards).values({});",
+			'const u = "http://example.com"; db.insert(t.cards).values({});',
+			"const u = `a // ${b}`; db.insert(t.cards).values({});",
+			"const g = '**/*.ts'; db.insert(t.cards).values({});",
+			"const g = ['src/**/*.ts', 'x']; db.insert(t.cards).values({});",
+			"const re = /a\\/\\/b/; db.insert(t.cards).values({});",
+			"const re = /[/*]/g; db.insert(t.cards).values({});",
+			"const s = `x ${'/*'} y`; db.insert(t.cards).values({});",
+			"const s = `x ${`/*`} y`; db.insert(t.cards).values({});",
+			"const half = a / b; /* c */ db.insert(t.cards).values({});",
+		];
+		for (const text of hidden) expect(tablesOf([job("x", text)]), text).toEqual(["cards"]);
+		// ...and real comments next to such strings are still comments.
+		const quiet = "const g = '**/*.ts'; // db.insert(t.cards).values({})\n/* db.insert(t.tags) */";
+		expect(tablesOf([job("y", quiet)])).toEqual([]);
+		expect(stripComments("const u = 'a // b'; x // c")).toBe("const u = 'a // b'; x     ");
+		expect(stripComments("a /* b ${ */ c")).toBe(`a${" ".repeat(12)}c`);
+	});
+
+	test("the comment lexer can tell when it lost its place", () => {
+		expect(isLexClean("const a = `x ${ y + `z` }`; // ok\n/* ok */")).toBe(true);
+		expect(isLexClean("const a = `unterminated")).toBe(false);
+		expect(isLexClean("/* never closed")).toBe(false);
+	});
+
 	test("tells where: file, line and table, in the message", () => {
 		const text = "const a = 1;\n\nawait db.insert(t.aliases).values({});\n";
 		const [only, ...rest] = findRuleTableWrites([job("late", text)]);
@@ -134,6 +209,15 @@ describe("the rule-table scanner", () => {
 		expect(only === undefined ? "" : describeFinding(only)).toBe(
 			"apps/worker/src/jobs/late.ts:3 writes the aliases table (Drizzle .insert(aliases)) [table: aliases]",
 		);
+	});
+
+	test("sees an audit_log row whose actor comes from a variable or is written in SQL values", () => {
+		const viaVariable = `const actor = "system";\ndb.insert(t.auditLog).values({ actorKind: actor, tableName: "tags", recordId: "x" });`;
+		expect(tablesOf([job("v", viaVariable)])).toEqual(["tags"]);
+		const sqlValues = `sql\`INSERT INTO audit_log (actor_kind, table_name) VALUES ('system', 'aliases')\``;
+		expect(tablesOf([job("s", sqlValues)])).toEqual(["aliases"]);
+		const person = `const actor = "person";\ndb.insert(t.auditLog).values({ actorKind: actor, tableName: "tags" });`;
+		expect(tablesOf([job("p", person)])).toEqual([]);
 	});
 
 	test("an audit row from a person, or one for another table, is fine", () => {
@@ -168,6 +252,97 @@ describe("the rule-table scanner", () => {
 		]);
 	});
 
+	test("sees a job that reaches a writer through other API modules, by the name it imports", () => {
+		const writer = file(
+			`${API_DIR}card-writes.ts`,
+			"export async function persistCard(db: Db) { await db.insert(t.cards).values({}); }\nexport const label = 'cards';",
+		);
+		const middle = file(
+			`${API_DIR}middle.ts`,
+			[
+				'import { persistCard as save } from "./card-writes.ts";',
+				"export const pure = (a: number): number => a + 1;",
+				"export async function addIt(db: Db) {",
+				"\tawait save(db);",
+				"}",
+				"export const viaConst = async (db: Db) => addIt(db);",
+			].join("\n"),
+		);
+		const barrel = file(
+			`${API_DIR}barrel.ts`,
+			'export { addIt as add, pure } from "./middle.ts";\nexport * from "./card-writes.ts";',
+		);
+		const pure = job("pure", 'import { pure } from "../api/middle.ts";\nexport const x = pure(1);');
+		const reaches = job(
+			"reaches",
+			'import { viaConst } from "../api/middle.ts";\nexport const x = viaConst;',
+		);
+		const aliased = job("aliased", 'import { addIt as go } from "../api/middle.ts";\nexport const x = go;');
+		const viaBarrel = job("barrel", 'import { add } from "../api/barrel.ts";\nexport const x = add;');
+		const barrelPure = job("barrelpure", 'import { pure } from "../api/barrel";\nexport const x = pure;');
+		const namespace = job("ns", 'import * as m from "../api/middle.ts";\nexport const x = m.addIt;');
+		const namespacePure = job(
+			"nspure",
+			'import * as m from "../api/middle.ts";\nexport const x = m.pure(1);',
+		);
+		const bareNamespace = job("bare", 'import * as w from "../api/barrel.ts";\nexport const x = [w];');
+		const defaultImport = job("dflt", 'import w from "../api/barrel.ts";\nexport const x = w;');
+		const typesOnly = job("types", 'import type { addIt } from "../api/middle.ts";');
+		const found = findRuleTableWrites([
+			writer,
+			middle,
+			barrel,
+			pure,
+			reaches,
+			aliased,
+			viaBarrel,
+			barrelPure,
+			namespace,
+			namespacePure,
+			bareNamespace,
+			defaultImport,
+			typesOnly,
+		]);
+		expect(found.map((f) => `${f.path.replace("apps/worker/src/jobs/", "")}:${f.table}`)).toEqual([
+			"aliased.ts:cards",
+			"bare.ts:cards",
+			"barrel.ts:cards",
+			"dflt.ts:cards",
+			"ns.ts:cards",
+			"reaches.ts:cards",
+		]);
+		const how = found.find((f) => f.path.endsWith("/reaches.ts"))?.how ?? "";
+		expect(how).toContain("viaConst");
+		expect(how).toContain("addIt");
+		expect(how).toContain("persistCard");
+	});
+
+	test("a name the scan can't place counts as everything the module exports; a type has no code to reach", () => {
+		const writer = file(
+			`${API_DIR}x.ts`,
+			[
+				"export function make(db: Db) { return db.insert(t.tags).values({}); }",
+				"export const { run } = make(db);",
+				"export interface Shape { go: typeof make }",
+				"export type Maker = typeof make;",
+			].join("\n"),
+		);
+		const unplaced = job("unplaced", 'import { run } from "../api/x.ts";\nexport const x = run;');
+		const typeNames = job("typenames", 'import { Shape, Maker } from "../api/x.ts";\nexport const x = 1;');
+		expect(findRuleTableWrites([writer, unplaced, typeNames]).map((f) => f.path)).toEqual([
+			"apps/worker/src/jobs/unplaced.ts",
+		]);
+	});
+
+	test("a name that is only a property (`x.insert`) is not a call to the function of that name", () => {
+		const writer = file(
+			`${API_DIR}w.ts`,
+			"export async function insert(db: Db) { await db.insert(t.tags).values({}); }\nexport function read(db: Db) { return db.select().from(t.tags).where(x.insert); }",
+		);
+		const reader = job("r", 'import { read } from "../api/w.ts";\nexport const x = read;');
+		expect(findRuleTableWrites([writer, reader])).toEqual([]);
+	});
+
 	test("the API's own files are never findings", () => {
 		const api = file(`${API_DIR}tag-writes.ts`, "await db.insert(t.tags).values({}); // actorKind: 'system'");
 		expect(findRuleTableWrites([api])).toEqual([]);
@@ -186,6 +361,29 @@ describe("the rule-table scanner", () => {
 				job("r", "const rows = await db.select().from(t.aliases).where(isNull(t.aliases.archivedAt));"),
 			]),
 		).toEqual([]);
+	});
+
+	test("an allowlist entry with `via` covers only that import", () => {
+		const api = [
+			file(`${API_DIR}w.ts`, "export const write = (db: Db) => db.insert(t.tags).values({});"),
+			file(
+				`${API_DIR}app.ts`,
+				'import { write } from "./w.ts";\nexport const api = () => write;\nexport const other = () => write;',
+			),
+		];
+		const entry: Allowed = {
+			path: "apps/worker/src/index.ts",
+			table: "tags",
+			reason: "test",
+			via: "api from api/app.ts",
+		};
+		const index = file(
+			"apps/worker/src/index.ts",
+			'import { api } from "./api/app.ts";\nimport { other } from "./api/app.ts";',
+		);
+		const verdict = judge(findRuleTableWrites([...api, index]), [entry]);
+		expect(verdict.violations.map((f) => f.via)).toEqual(["other from api/app.ts"]);
+		expect(verdict.stale).toEqual([]);
 	});
 
 	test("the allowlist covers one exact file and one table, and an unused entry is stale", () => {
@@ -221,6 +419,10 @@ describe("the Worker's source", () => {
 			"A rule table is written outside apps/worker/src/api. Rule tables are written by people only; a job, the pull, Bob or the Discord bot should propose, and a person confirms through the API. " +
 				"Do not add the file to ALLOWED to make this pass: that is the owner's decision.",
 		).toEqual([]);
+	});
+
+	test("the comment lexer reads every scanned file to its end (a file it loses its place in could hide a write)", () => {
+		expect(realSources.filter((s) => !isLexClean(s.text)).map((s) => s.path)).toEqual([]);
 	});
 
 	test("every allowlist entry still covers a real writer (delete the entry when the writer goes)", () => {
