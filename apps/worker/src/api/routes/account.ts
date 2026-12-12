@@ -8,6 +8,7 @@
 
 import {
 	accountAvatarChangeCheck,
+	applyAvatarSet,
 	accountCardCheck,
 	accountNameCheck,
 	accountPhoneCheck,
@@ -75,23 +76,19 @@ export const accountRoutes = new Hono<AppEnv>()
 			// The words never repeat what was sent (a picture least of all).
 			if (!checked.ok)
 				return c.json({ kind: "refused" as const, field: "avatar" as const, error: checked.error });
-			const next: AccountProfile = {
-				...state.profile,
-				avatar: checked.value.avatar,
-				...(checked.value.colour === undefined ? {} : { colour: checked.value.colour }),
-				...(checked.value.picture === undefined ? {} : { picture: checked.value.picture }),
-			};
-			const same =
+			const next = applyAvatarSet(state.profile, checked.value);
+			if (
 				next.avatar === state.profile.avatar &&
 				next.colour === state.profile.colour &&
-				next.picture === state.profile.picture;
-			if (same) return c.json(saved(state.profile));
+				next.picture === state.profile.picture
+			)
+				return c.json(saved(state.profile));
 			await persistPersonChange(db, viewer, clock, {
-				avatar: checked.value.avatar,
-				...(checked.value.colour === undefined ? {} : { avatarColour: checked.value.colour }),
-				...(checked.value.picture === undefined ? {} : { avatarPicture: checked.value.picture }),
+				avatar: next.avatar,
+				avatarColour: next.colour,
+				avatarPicture: next.picture,
 			});
-			return c.json(saved(next));
+			return c.json(saved({ ...state.profile, ...next }));
 		}
 		if (body.phone === null) {
 			if (state.storedPhone === null) return c.json(saved(state.profile));

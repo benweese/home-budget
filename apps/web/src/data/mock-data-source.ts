@@ -684,6 +684,9 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 				personId,
 				displayNames: Object.fromEntries(account.accountPeople().map((p) => [p.id, p.name])),
 				avatars: Object.fromEntries(account.accountPeople().map((p) => [p.id, p.avatar])),
+				looks: Object.fromEntries(
+					account.accountPeople().map((p) => [p.id, { colour: p.colour, picture: p.picture }]),
+				),
 			}),
 		partnerSnapshot: () => (broken ? unreachable() : Promise.resolve(read())),
 		dashboardSnapshot: () => (broken ? unreachable() : Promise.resolve(readDashboard())),

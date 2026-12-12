@@ -145,6 +145,7 @@ export {
 	PHONE_DIGITS_MIN,
 	PHONE_WORDS,
 	accountAvatarChangeCheck,
+	applyAvatarSet,
 	accountAvatarCheck,
 	accountCardCheck,
 	accountColourCheck,
@@ -160,6 +161,7 @@ export {
 	type AccountProfile,
 	type AvatarChange,
 	type AvatarChoice,
+	type AvatarLookNow,
 	type AvatarColourChoice,
 	type AvatarSet,
 } from "./account-form.ts";

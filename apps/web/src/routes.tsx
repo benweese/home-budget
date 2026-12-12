@@ -399,7 +399,13 @@ export function AccountRoute({ load = getDataSource }: { load?: () => Promise<Da
 					source={source}
 					person={person}
 					onChanged={(profile) => {
-						setSaved({ ...facts.person, name: profile.name, avatar: profile.avatar });
+						setSaved({
+							...facts.person,
+							name: profile.name,
+							avatar: profile.avatar,
+							colour: profile.colour,
+							picture: profile.picture,
+						});
 						sessionChanged();
 					}}
 				/>

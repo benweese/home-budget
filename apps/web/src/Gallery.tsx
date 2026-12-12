@@ -1,5 +1,8 @@
 import {
+	AVATAR_COLOUR_NAMES,
+	AVATAR_COLOURS,
 	AVATAR_KEYS,
+	AVATAR_NAMES,
 	parseIsoDate,
 	reconcilePage,
 	type PartnerHelp,
@@ -12,6 +15,7 @@ import { useEffect, useId, useState } from "preact/hooks";
 import type { AvatarPerson } from "./avatar-model.ts";
 import { AnswerCard } from "./components/AnswerCard.tsx";
 import { AvatarName } from "./components/Avatar.tsx";
+import { GALLERY_PICTURE } from "./gallery-picture.ts";
 import { Banner } from "./components/Banner.tsx";
 import { Button } from "./components/Button.tsx";
 import { ChoiceField } from "./components/ChoiceField.tsx";
@@ -110,6 +114,27 @@ const INITIALS_PEOPLE: readonly AvatarPerson[] = [
 	{ id: "sample-c", name: "Cam", avatar: null },
 	{ id: "sample-d", name: "Dee Ellis", avatar: null },
 ];
+/** Every palette colour, with the person's initials on it: the colour is never the only sign (the letters are always there). */
+const COLOUR_PEOPLE: readonly AvatarPerson[] = AVATAR_COLOURS.map((colour, i) => ({
+	id: `sample-colour-${String(i + 1)}`,
+	name: `${AVATAR_COLOUR_NAMES[colour]} Sample`,
+	avatar: null,
+	colour,
+}));
+/** Every new icon on a picked colour, and an uploaded picture. */
+const NEW_ICON_PEOPLE: readonly AvatarPerson[] = AVATAR_KEYS.slice(6).map((key, i) => ({
+	id: `sample-icon-${String(i + 1)}`,
+	name: `${AVATAR_NAMES[key]} on ${AVATAR_COLOUR_NAMES[AVATAR_COLOURS.at(i + 1) ?? "teal"]}`,
+	avatar: key,
+	colour: AVATAR_COLOURS.at(i + 1) ?? "teal",
+}));
+const PICTURE_PERSON: AvatarPerson = {
+	id: "sample-picture",
+	name: "Picture Sample",
+	avatar: "bobcat",
+	colour: "teal",
+	picture: GALLERY_PICTURE,
+};
 const LONG_NAME: AvatarPerson = {
 	id: "sample-long",
 	name: "Maximilian Alexander Bartholomew Montgomery-Featherstonehaugh",
@@ -923,6 +948,28 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 							</li>
 						))}
 					</ul>
+					<p>
+						The palette: each colour carries the person's initials, so no one is told apart by colour alone.
+					</p>
+					<ul class="gallery-row">
+						{COLOUR_PEOPLE.map((p) => (
+							<li key={p.id}>
+								<AvatarName person={p} />
+							</li>
+						))}
+					</ul>
+					<p>The animals and shapes added with the colour picker, each on a picked colour.</p>
+					<ul class="gallery-row">
+						{NEW_ICON_PEOPLE.map((p) => (
+							<li key={p.id}>
+								<AvatarName person={p} />
+							</li>
+						))}
+					</ul>
+					<p>An uploaded picture instead of a colour and an icon: round, with the same ring.</p>
+					<p>
+						<AvatarName person={PICTURE_PERSON} />
+					</p>
 					<p>
 						<AvatarName person={LONG_NAME} />
 					</p>

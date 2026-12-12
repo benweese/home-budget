@@ -8,6 +8,7 @@ import { SiteChrome } from "./components/SiteChrome.tsx";
 import { PhoneTabBar } from "./components/TabBar.tsx";
 import { demoEpoch } from "./demo-switch.ts";
 import { sessionStamp } from "./session-refresh.ts";
+import { AvatarLooksContext, type AvatarLooks } from "./avatar-looks.ts";
 import type { AvatarPerson } from "./avatar-model.ts";
 import type { Role } from "./data/data-source.ts";
 import { personOfSession, readSession } from "./data/signed-in.ts";
@@ -20,6 +21,9 @@ import { currentPath } from "./router.ts";
 import { routes } from "./routes.tsx";
 
 const apiStatus = signal<ApiStatus>("checking");
+
+/** Until the session is read nobody has a colour or a picture to draw (and the same object each time, so nothing re-renders for it). */
+const NO_LOOKS: AvatarLooks = {};
 
 /** How long to wait before asking again after the session couldn't be read. */
 const SESSION_RETRY_MS = 2000;
@@ -40,10 +44,11 @@ function useSession(
 ): {
 	person: AvatarPerson | undefined;
 	role: Role | undefined;
+	looks: AvatarLooks;
 	failed: boolean;
 } {
 	const [session, setSession] = useState<
-		{ epoch: number; person: AvatarPerson | undefined; role: Role } | undefined
+		{ epoch: number; person: AvatarPerson | undefined; role: Role; looks: AvatarLooks } | undefined
 	>(undefined);
 	const [failedAt, setFailedAt] = useState<number | undefined>(undefined);
 	const [retried, setRetried] = useState<number | undefined>(undefined);
@@ -65,7 +70,7 @@ function useSession(
 				return;
 			}
 			setFailedAt(undefined);
-			setSession({ epoch, person: personOfSession(read), role: read.role });
+			setSession({ epoch, person: personOfSession(read), role: read.role, looks: read.looks });
 		});
 		return () => {
 			live = false;
@@ -77,7 +82,7 @@ function useSession(
 		let live = true;
 		void readSession().then((read) => {
 			if (!live || read === undefined) return;
-			setSession({ epoch, person: personOfSession(read), role: read.role });
+			setSession({ epoch, person: personOfSession(read), role: read.role, looks: read.looks });
 		});
 		return () => {
 			live = false;
@@ -86,6 +91,7 @@ function useSession(
 	return {
 		person: current?.person,
 		role: current?.role,
+		looks: current?.looks ?? NO_LOOKS,
 		failed: failedAt === epoch,
 	};
 }
@@ -96,7 +102,7 @@ export function App() {
 	const title = route === undefined ? "Page not found" : route.title;
 
 	const epoch = demoEpoch.value;
-	const { person, role, failed } = useSession(currentPath.value, epoch, sessionStamp.value);
+	const { person, role, looks, failed } = useSession(currentPath.value, epoch, sessionStamp.value);
 
 	useEffect(() => {
 		void checkHealth().then((s) => (apiStatus.value = s));
@@ -112,46 +118,48 @@ export function App() {
 			<a class="skip-link" href="#main">
 				Skip to main content
 			</a>
-			<div class="shell">
-				<div class="shell-body">
-					<SiteChrome
-						links={navLinks(routes, currentPath.value, role, navCounts.value)}
-						known={role !== undefined}
-						person={person}
-						failed={failed}
-						demo={MOCK_MODE}
-						foot={accountFoot(routes, currentPath.value)}
-					/>
-					<div class="shell-page">
-						<main id="main" tabIndex={-1} class="layout">
-							{route === undefined ? (
-								<div class="route-note">
-									<h1 class="page-title">Page not found</h1>
-									<Banner tone="info" title="There's nothing at this address.">
-										<p>Check the link, or start again from the home page.</p>
-									</Banner>
-									<AppLink href="/" class="hb-footer-link">
-										Go to the home page
-									</AppLink>
-								</div>
-							) : (
-								// The demo's person switch starts the page over (a new household, as a reload would).
-								<Fragment key={epoch}>
-									<DockContext.Provider value={route.askBobDock === true}>
-										{route.render(routeParam(route, currentPath.value))}
-									</DockContext.Provider>
-								</Fragment>
-							)}
-						</main>
-						<footer class="site-footer">
-							<p>
-								<a href="https://github.com/benweese/home-budget">Source code</a>
-							</p>
-							<p data-api-status={apiStatus.value}>{statusLine(apiStatus.value, MOCK_MODE)}</p>
-						</footer>
+			<AvatarLooksContext.Provider value={looks}>
+				<div class="shell">
+					<div class="shell-body">
+						<SiteChrome
+							links={navLinks(routes, currentPath.value, role, navCounts.value)}
+							known={role !== undefined}
+							person={person}
+							failed={failed}
+							demo={MOCK_MODE}
+							foot={accountFoot(routes, currentPath.value)}
+						/>
+						<div class="shell-page">
+							<main id="main" tabIndex={-1} class="layout">
+								{route === undefined ? (
+									<div class="route-note">
+										<h1 class="page-title">Page not found</h1>
+										<Banner tone="info" title="There's nothing at this address.">
+											<p>Check the link, or start again from the home page.</p>
+										</Banner>
+										<AppLink href="/" class="hb-footer-link">
+											Go to the home page
+										</AppLink>
+									</div>
+								) : (
+									// The demo's person switch starts the page over (a new household, as a reload would).
+									<Fragment key={epoch}>
+										<DockContext.Provider value={route.askBobDock === true}>
+											{route.render(routeParam(route, currentPath.value))}
+										</DockContext.Provider>
+									</Fragment>
+								)}
+							</main>
+							<footer class="site-footer">
+								<p>
+									<a href="https://github.com/benweese/home-budget">Source code</a>
+								</p>
+								<p data-api-status={apiStatus.value}>{statusLine(apiStatus.value, MOCK_MODE)}</p>
+							</footer>
+						</div>
 					</div>
 				</div>
-			</div>
+			</AvatarLooksContext.Provider>
 			{/* Last in the page, as it is drawn at the bottom of the screen: the focus order is the DOM order. Outside `.shell`,
 			    whose container query contains layout, which would make a fixed box fixed to the shell and not the screen. */}
 			<PhoneTabBar routes={routes} path={currentPath.value} role={role} />

@@ -9,6 +9,7 @@ import {
 	accountAvatarCheck,
 	accountCardCheck,
 	accountAvatarChangeCheck,
+	applyAvatarSet,
 	accountColourCheck,
 	accountDraft,
 	accountNameCheck,
@@ -266,6 +267,37 @@ describe("colours: the choices and the check", () => {
 		for (const bad of ["Teal", "", "#5cc4c4", "red"]) {
 			expect(accountColourCheck(bad)).toEqual({ ok: false, error: "Pick one of the colours." });
 		}
+	});
+});
+
+describe("applyAvatarSet", () => {
+	const now = { avatar: "owl", colour: "pink", picture: "data:image/png;base64,AAAA" } as const;
+	it("replaces what was sent and keeps what was left out", () => {
+		expect(applyAvatarSet(now, { avatar: "fish" })).toEqual({
+			avatar: "fish",
+			colour: "pink",
+			picture: now.picture,
+		});
+		expect(applyAvatarSet(now, { avatar: null, colour: "teal" })).toEqual({
+			avatar: null,
+			colour: "teal",
+			picture: now.picture,
+		});
+		expect(applyAvatarSet(now, { avatar: "owl", picture: null })).toEqual({
+			avatar: "owl",
+			colour: "pink",
+			picture: null,
+		});
+		expect(
+			applyAvatarSet(
+				{ avatar: null, colour: null, picture: null },
+				{ avatar: "star", colour: "sand", picture: "x" },
+			),
+		).toEqual({
+			avatar: "star",
+			colour: "sand",
+			picture: "x",
+		});
 	});
 });
 

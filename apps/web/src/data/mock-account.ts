@@ -10,12 +10,14 @@
 
 import {
 	ACCOUNT_AUDIT_NOTES,
-	accountAvatarCheck,
+	accountAvatarChangeCheck,
 	accountCardCheck,
 	accountNameCheck,
 	accountPhoneCheck,
+	applyAvatarSet,
 	phoneEndOf,
 	type AccountProfile,
+	type AvatarColour,
 	type AvatarKey,
 	type IsoDate,
 } from "@home-budget/core";
@@ -28,6 +30,8 @@ export interface MockAccountPerson {
 	readonly id: string;
 	readonly name: string;
 	readonly avatar: AvatarKey | null;
+	readonly colour: AvatarColour | null;
+	readonly picture: string | null;
 }
 
 /** A card row as stored (a removed one keeps its row and says when). */
@@ -66,6 +70,8 @@ export function createMockAccount(
 		id: p.id,
 		name: p.name,
 		avatar: noAvatars ? null : (p.avatar ?? null),
+		colour: null,
+		picture: null,
 	}));
 	let phone: string | null = null;
 	let cards: readonly MockCardRow[] = addamsCards.map((c, i) => ({
@@ -81,12 +87,20 @@ export function createMockAccount(
 	let counter = 0;
 
 	const me = (): MockAccountPerson =>
-		people.find((p) => p.id === personId) ?? { id: personId, name: "", avatar: null };
+		people.find((p) => p.id === personId) ?? {
+			id: personId,
+			name: "",
+			avatar: null,
+			colour: null,
+			picture: null,
+		};
 	const mine = (): readonly MockCardRow[] =>
 		cards.filter((c) => c.owner === personId && !c.archived && (c.to === undefined || c.to >= today()));
 	const profile = (): AccountProfile => ({
 		name: me().name,
 		avatar: me().avatar,
+		colour: me().colour,
+		picture: me().picture,
 		phoneEnd: phoneEndOf(phone),
 		cards: mine().map((c) => ({ id: c.id, last4: c.last4 })),
 	});
@@ -116,10 +130,15 @@ export function createMockAccount(
 				return saved();
 			}
 			if (change.field === "avatar") {
-				const checked = accountAvatarCheck(change.avatar);
+				const checked = accountAvatarChangeCheck({
+					avatar: change.avatar,
+					...(change.colour === undefined ? {} : { colour: change.colour }),
+					...(change.picture === undefined ? {} : { picture: change.picture }),
+				});
 				if (!checked.ok) return refused("avatar", checked.error);
-				if (checked.value !== me().avatar) {
-					setMe({ avatar: checked.value });
+				const next = applyAvatarSet(me(), checked.value);
+				if (next.avatar !== me().avatar || next.colour !== me().colour || next.picture !== me().picture) {
+					setMe(next);
 					audit.push(ACCOUNT_AUDIT_NOTES.avatar);
 				}
 				return saved();

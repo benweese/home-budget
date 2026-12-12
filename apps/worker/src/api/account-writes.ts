@@ -30,11 +30,11 @@ const line = (at: string, viewer: Viewer, action: string, table: string, recordI
 	after: JSON.stringify({ what }),
 });
 
-/** The columns of the avatar that change together: the icon, and the colour and picture when they are being set (`null` clears the picture). */
+/** The columns of the avatar, written together: the icon, the colour and the picture (each null when there is none). */
 export interface AvatarColumns {
 	readonly avatar: AvatarKey | null;
-	readonly avatarColour?: AvatarColour;
-	readonly avatarPicture?: string | null;
+	readonly avatarColour: AvatarColour | null;
+	readonly avatarPicture: string | null;
 }
 
 type PersonChange = { readonly name: string } | AvatarColumns | { readonly phone: string | null };

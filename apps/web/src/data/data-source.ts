@@ -119,17 +119,21 @@ import type {
 	BobProposalResult,
 } from "@home-budget/core/wire";
 
+import type { AvatarLooks } from "../avatar-looks.ts";
+
 export type Role = "admin" | "member";
 
 /**
  * Who is using the app. `displayNames` maps every person id to the name shown (never hard-coded in a page);
- * `avatars` maps every person id to their built-in avatar key, or null for "show initials".
+ * `avatars` maps every person id to their built-in icon key, or null for "show initials"; `looks` adds each one's colour and picture.
  */
 export interface Session {
 	readonly role: Role;
 	readonly personId: string;
 	readonly displayNames: Readonly<Record<string, string>>;
 	readonly avatars: Readonly<Record<string, AvatarKey | null>>;
+	/** Every person id's picked colour and uploaded picture (not private: everyone sees everyone's avatar). */
+	readonly looks: AvatarLooks;
 	/**
 	 * Where Log out goes. Only the real app has one (Cloudflare Access ends the login there); the demo and the local
 	 * test setup have no login, so it is left out and the app shows no Log out.

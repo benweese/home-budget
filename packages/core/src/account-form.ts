@@ -224,6 +224,22 @@ export function accountAvatarChangeCheck(change: AvatarChange): AccountCheck<Ava
 	});
 }
 
+/** The three things that make up a person's avatar as saved. */
+export interface AvatarLookNow {
+	readonly avatar: AvatarKey | null;
+	readonly colour: AvatarColour | null;
+	readonly picture: string | null;
+}
+
+/** What the avatar is after a good change: each part that was sent replaces the saved one, each part left out stays. */
+export function applyAvatarSet(current: AvatarLookNow, set: AvatarSet): AvatarLookNow {
+	return {
+		avatar: set.avatar,
+		colour: set.colour === undefined ? current.colour : set.colour,
+		picture: set.picture === undefined ? current.picture : set.picture,
+	};
+}
+
 /**
  * What the form starts with: what is saved. A person with no colour picked starts on their automatic one, so the picker always
  * shows a colour chosen and saving never changes the colour by accident when only the icon was changed.
