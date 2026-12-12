@@ -152,6 +152,8 @@ describe("the steps", () => {
 		expect(neighbourStep("settings", "next")).toBe("done");
 		expect(neighbourStep("done", "next")).toBeUndefined();
 		expect(neighbourStep("done", "back")).toBe("settings");
+		expect(neighbourStep("bank", "back")).toBe("welcome");
+		expect(neighbourStep("paydays", "back")).toBe("bank");
 	});
 
 	it("reads a step id from text only when it is one", () => {
@@ -209,6 +211,18 @@ describe("the facts", () => {
 		expect(f.weekly).toEqual([{ id: "groceries", name: "Groceries", cents: 22_500 }]);
 	});
 
+	it("lists only the built-in weekly envelopes in the open: not a built-in of another kind, a hidden one or a custom one", () => {
+		const f = facts({
+			envelopes: envelopes([
+				weekly("groceries", "Groceries", 22_500),
+				{ ...weekly("other", "Other", 1_000), cadence: "custom" },
+				{ ...weekly("secret", "Secret", 1_000), hidden: true },
+				{ ...weekly("mine", "Mine", 1_000), builtIn: false },
+			]),
+		});
+		expect(f.weekly.map((w) => w.id)).toEqual(["groceries"]);
+	});
+
 	it("treats a blank row (turned off) as no value, and a phone as set without showing it", () => {
 		const f = facts({
 			settings: settings([
@@ -243,6 +257,21 @@ describe("the facts", () => {
 });
 
 describe("progress", () => {
+	it("counts one person and one weekly envelope with an amount as done", () => {
+		const p = setupProgress(
+			facts({
+				settings: settings(SET_ALL),
+				envelopes: envelopes([weekly("groceries", "Groceries", 22_500)]),
+			}),
+		);
+		expect(p.steps.find((s) => s.id === "envelopes")?.state).toBe("done");
+		const one = setupProgress({ ...facts(), people: [{ value: "gomez", label: "Gomez" }] });
+		expect(one.steps.find((s) => s.id === "welcome")).toMatchObject({
+			state: "done",
+			summary: "1 person can sign in: Gomez.",
+		});
+	});
+
 	it("is complete when everything is set up", () => {
 		const p = setupProgress(facts());
 		expect(p.complete).toBe(true);
@@ -656,6 +685,12 @@ describe("settings", () => {
 		expect(fields.at(2)?.choices.length).toBeGreaterThan(1);
 	});
 
+	it("leaves out a key the snapshot holds no record of", () => {
+		const snap = settings(SET_ALL);
+		const without = { ...snap, settings: snap.settings.filter((r) => r.key !== "cushion") };
+		expect(setupSettingFields(without, ["cushion", "escrow"]).map((f) => f.key)).toEqual(["escrow"]);
+	});
+
 	it("says a key with no value is not set yet", () => {
 		expect(setupSettingFields(bare, ["cushion"]).at(0)).toMatchObject({ value: "", now: "Not set yet." });
 	});
@@ -764,6 +799,10 @@ describe("a refusal from the server, on the wizard's fields", () => {
 			next: "Choose the day of the week.",
 		});
 		expect(paydayErrorsOf({})).toEqual({});
+		// A mistake on a field the wizard has no box for is shown on the person.
+		expect(paydayErrorsOf(Object.fromEntries([["colour", "Pick a colour."]]))).toEqual({
+			who: "Pick a colour.",
+		});
 	});
 
 	it("maps an Envelopes refusal to the name, the total and the last day", () => {
@@ -784,6 +823,9 @@ describe("a refusal from the server, on the wizard's fields", () => {
 			name: "That tag is already taken. Pick another.",
 			last: "Pick the first day.",
 			total: "Enter a total more than $0.",
+		});
+		expect(envelopeStepErrorsOf(Object.fromEntries([["colour", "Pick a colour."]]), "Trip")).toEqual({
+			name: "Pick a colour.",
 		});
 		expect(envelopeStepErrorsOf({ tag: "Enter a tag" }, "123")).toEqual({
 			name: "Use some letters in the name: the envelope's tag is made from them.",

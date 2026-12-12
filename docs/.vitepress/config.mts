@@ -60,6 +60,7 @@ export default defineConfig({
 					{ text: "The Settings editor", link: "/settings-page" },
 					{ text: "The Envelopes page", link: "/envelopes-page" },
 					{ text: "The Money movements page", link: "/money-movements-page" },
+					{ text: "The Household setup wizard", link: "/setup-wizard" },
 					{ text: "Savings plans", link: "/savings-plans" },
 					{ text: "Bob", link: "/bob" },
 					{ text: "Deploying", link: "/deploy" },

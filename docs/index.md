@@ -25,6 +25,7 @@ these pages record the rules and why the app is built the way it is.
 - [The Settings editor](./settings-page): the admin's form for the household settings: effective-dated changes, going live asking first, and the admin's phone number kept masked.
 - [The Envelopes page](./envelopes-page): making, changing, closing and reopening custom and fund envelopes, private ones, and what the server checks.
 - [The Money movements page](./money-movements-page): the admin's list of words that mean a transfer, a loan or an allowance, what a new Match would catch, and Try a bank line.
+- [The Household setup wizard](./setup-wizard): the admin's first run, step by step: people, bank, paydays, envelopes and settings, saved through the pages' own routes, and the note that asks to finish.
 - [Savings plans](./savings-plans): the planner: how long to save for something and what to set aside, goals on envelopes, private plans, and the one way a plan is written.
 - [Bob](./bob): the helper that explains the numbers and proposes small changes for you to confirm: how an answer is made, the tools, the chips, the validator that keeps every number from the facts, and how to add a tool.
 - [Money rules](./money-rules): the rules the money math follows, each with a worked example, and what is and isn't built.
