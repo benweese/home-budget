@@ -1,5 +1,5 @@
 /**
- * Warning flags (MR-240 to MR-250): the types. A flag is a plain-words heads-up the app works out by fixed rules from the
+ * Warning flags (MR-240 to MR-253): the types. A flag is a plain-words heads-up the app works out by fixed rules from the
  * household's own entries, recurring items and envelopes. No model, no guessing: every flag carries the numbers that raised it,
  * and its reason is a sentence built from them. Nothing here writes or notifies; a caller shows flags and a dismissal (kept by
  * the Worker) hides one.
@@ -12,11 +12,12 @@ import type { IsoDate } from "../dates.ts";
 import type { Envelope, EnvelopeMove } from "../envelopes.ts";
 import type { ForecastEntry, ForecastRecurring } from "../forecast.ts";
 
-/** The seven rules, each its own pure function in this folder (the seventh is a person's own mark, not a comparison). */
+/** The eight rules, each its own pure function in this folder (the last is a person's own mark, not a comparison). */
 export const FLAG_RULES = [
 	"big-charge",
 	"double-charge",
 	"new-subscription",
+	"price-up",
 	"missing-bill",
 	"envelope-pace",
 	"canary-hit",
@@ -66,6 +67,22 @@ export type FlagFacts =
 			readonly times: number;
 			readonly firstDate: IsoDate;
 			readonly lastDate: IsoDate;
+	  }
+	| {
+			readonly rule: "price-up";
+			/** The new charge, which is the flag's amount. */
+			readonly chargeCents: number;
+			/** What the store charged before, every time in the run. */
+			readonly oldCents: number;
+			/** The new charge less the old, in cents (positive). */
+			readonly riseCents: number;
+			/** The rise as a share of the old amount, in whole percent, rounded down (30 = 30%). */
+			readonly risePercent: number;
+			readonly every: FlagCadence;
+			/** How many charges at the old price the cadence was read from (2 or more, 3 or more for a week). */
+			readonly oldTimes: number;
+			/** The last charge at the old price. */
+			readonly lastOldDate: IsoDate;
 	  }
 	| {
 			readonly rule: "missing-bill";
@@ -242,6 +259,18 @@ export interface FlagLimits {
 		readonly minCents: number;
 		readonly mediumCents: number;
 	};
+	readonly priceUp: {
+		/** At least this many earlier charges at the old amount, on one cadence (the old price must have been steady). */
+		readonly minOldCharges: number;
+		/** A weekly cadence needs more: two visits a week apart are an ordinary habit. */
+		readonly minOldChargesWeekly: number;
+		/** The rise must be at least this much AND at least `minRisePercent` of the old amount. */
+		readonly minRiseCents: number;
+		readonly minRisePercent: number;
+		/** A rise of this much, or of this many percent (or more), is medium; below both it is low. Never high. */
+		readonly mediumRiseCents: number;
+		readonly mediumRisePercent: number;
+	};
 	readonly missingBill: {
 		/** Days after the day it should have landed before it is news (the bank may be slow). */
 		readonly graceDays: number;
@@ -265,7 +294,7 @@ export interface FlagLimits {
 	readonly maxFlags: number;
 }
 
-/** The numbers the rules use (MR-240 to MR-244). */
+/** The numbers the rules use (MR-240 to MR-244 and MR-252). */
 export const FLAG_LIMITS: FlagLimits = {
 	recentDays: 14,
 	bigCharge: {
@@ -278,6 +307,14 @@ export const FLAG_LIMITS: FlagLimits = {
 	},
 	doubleCharge: { withinDays: 3, minCents: 1_000, highCents: 10_000 },
 	newSubscription: { firstSeenDays: 60, knownHistoryDays: 30, minCents: 300, mediumCents: 5_000 },
+	priceUp: {
+		minOldCharges: 2,
+		minOldChargesWeekly: 3,
+		minRiseCents: 100,
+		minRisePercent: 5,
+		mediumRiseCents: 500,
+		mediumRisePercent: 20,
+	},
 	missingBill: { graceDays: 5, lookbackDays: 21, amountToleranceTenthsPercent: 150, highCents: 30_000 },
 	envelopePace: { minElapsedDays: 3, minBudgetCents: 2_000, marginPercent: 10, highPercent: 25 },
 	maxFlags: 25,

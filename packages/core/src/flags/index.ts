@@ -11,6 +11,7 @@ export {
 	cadenceOfGap,
 	isKnownRecurring,
 } from "./new-subscription.ts";
+export { priceUpFlags, priceUpReason, priceUpSeverity, risePercentOf } from "./price-up.ts";
 export {
 	missingBillFlags,
 	missingBillReason,

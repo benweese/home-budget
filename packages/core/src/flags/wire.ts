@@ -47,6 +47,16 @@ const facts: z.ZodType<FlagFacts> = z.union([
 		lastDate: day,
 	}),
 	z.strictObject({
+		rule: z.literal("price-up"),
+		chargeCents: cents,
+		oldCents: cents,
+		riseCents: cents,
+		risePercent: z.number().int().min(0).max(1_000_000_000),
+		every: z.enum(["week", "month", "year"]),
+		oldTimes: days,
+		lastOldDate: day,
+	}),
+	z.strictObject({
 		rule: z.literal("missing-bill"),
 		recurringId: z.string().min(1).max(64),
 		amountCents: cents,

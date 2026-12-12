@@ -9,6 +9,7 @@
  * - a big charge that is Private: Morticia's gift at Hemlock & Co., which Gomez sees as an amount with no name;
  * - a double charge: two Crypt Coffee Cart lines for the same amount a day apart;
  * - a new subscription: Ghoulflix, the same $12.99 every month since October, not on the Recurring list;
+ * - a price that went up: Graveside Streaming, $9.99 on Oct 2 and Nov 2, then $12.99 on Dec 2 (MR-252);
  * - a missing bill: Moat cleaning, a Recurring item whose November day passed with no charge;
  * - an envelope on pace to run out: Groceries and Gomez's train set (which only Gomez sees by name);
  * - a "look at this later" mark: Morticia's, on the Nevermore Pharmacy line of Dec 2 (MR-248 to MR-250).
@@ -82,6 +83,10 @@ function extraEntries(): FlagEntry[] {
 		planted("2026-10-16", 4_300, "Hemlock & Co.", { privateBy: "morticia" }),
 		planted("2026-11-10", 3_900, "Hemlock & Co.", { privateBy: "morticia" }),
 		planted("2026-12-02", 21_000, "Hemlock & Co.", { privateBy: "morticia" }),
+		// A price that went up: $9.99 twice a month apart, then the first charge at $12.99.
+		planted("2026-10-02", 999, "Graveside Streaming"),
+		planted("2026-11-02", 999, "Graveside Streaming"),
+		planted("2026-12-02", 1_299, "Graveside Streaming"),
 	];
 }
 

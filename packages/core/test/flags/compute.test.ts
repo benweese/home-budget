@@ -32,6 +32,9 @@ function planted(): ReturnType<typeof input> {
 		charge(ago(2), 4250, "Raven Eats"),
 		charge(ago(28), 999, "Crypt Streaming"),
 		charge(ago(1), 999, "Crypt Streaming"),
+		charge(ago(61), 4500, "Moat Fitness"),
+		charge(ago(31), 4500, "Moat Fitness"),
+		charge(ago(1), 4900, "Moat Fitness"),
 		charge("2026-12-01", 20000, "Graveside Grocer", { parts: [{ envelopeId: "groceries", cents: 20000 }] }),
 	];
 	return input({

@@ -144,7 +144,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-weekly-amount")).toBe(14);
 	expect(count("g-movements")).toBe(35);
 	expect(count("g-bob")).toBe(40);
-	expect(count("g-flags")).toBe(17);
+	expect(count("g-flags")).toBe(19);
 	expect(count("g-plans")).toBe(24);
 	expect(count("g-values")).toBe(56);
 	expect(count("g-dash")).toBe(17);
@@ -643,6 +643,12 @@ test("the Flags states each have a caption, show the Private charge's amount wit
 	expect(open?.querySelector("details")?.hasAttribute("open")).toBe(true);
 	expect(open?.textContent).toContain("It's fine");
 	expect(open?.textContent).toContain("Remind me in a week");
+	// A price that went up sits under its line like the other charge flags, with its reason and both answers.
+	const rise = states.find((s) => s.textContent.includes("a price that went up, open"));
+	expect(rise?.querySelector("details")?.hasAttribute("open")).toBe(true);
+	expect(rise?.textContent).toContain("Flag: price went up");
+	expect(rise?.textContent).toContain("Moat Fitness went from $45.00 to $49.00 (up $4.00, 8%).");
+	expect(rise?.textContent).toContain("Remind me in a week");
 	// Each answer has its own Undo line, saying which it was and the day a reminder comes back.
 	expect(section?.textContent).toContain("It's fine: Bigger than usual.");
 	expect(section?.textContent).toContain(

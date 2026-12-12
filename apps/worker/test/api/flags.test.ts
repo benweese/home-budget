@@ -113,6 +113,20 @@ describe("GET /api/flags", () => {
 		expect(flag?.facts).toMatchObject({ rule: "new-subscription", chargeCents: 1_299, every: "month" });
 	});
 
+	test("the first charge at a higher price after a steady month is flagged as a price that went up, for its new charge alone", async () => {
+		await charge(ago(62), 999, "Graveside Streaming");
+		await charge(ago(31), 999, "Graveside Streaming");
+		const raised = await charge(ago(1), 1_299, "Graveside Streaming");
+		const flag = await flagFor("gomez", "price-up", "Graveside Streaming");
+		expect(flag).toMatchObject({
+			severity: "medium",
+			amountCents: -1_299,
+			reason: "Graveside Streaming went from $9.99 to $12.99 (up $3.00, 30%).",
+			subject: { entryIds: [raised] },
+			facts: { rule: "price-up", oldCents: 999, chargeCents: 1_299, risePercent: 30, every: "month" },
+		});
+	});
+
 	test("the missing bill's plain reason names how late it is", async () => {
 		const flag = (await read("gomez")).flags.find((f) => f.rule === "missing-bill");
 		expect(flag?.reason).toMatch(/days late/);

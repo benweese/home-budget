@@ -1,7 +1,7 @@
 /**
  * The warning flags' states for `/gallery`: the dashboard's Flags card (reading, can't read, nothing raised, a list as Gomez sees it with
  * both answers on each flag, more than fit, after "It's fine", after "Remind me in a week", an answer that failed) and a Lynx Ledger
- * line's flag (closed, open with both answers, after each answer, a failure), a line someone marked "to look at later" (closed, open),
+ * line's flag (closed, open with both answers, after each answer, a failure; a price that went up, closed and open), a line someone marked "to look at later" (closed, open),
  * and the Edit form's "Look at this later" group (not marked, marked, a press on its way, just marked, just taken off, a failure).
  * The flags are written out here with made-up names and amounts (the gallery is in every build, so it does not import the demo
  * household), and read through core's `flagsFor` as the app does.
@@ -17,6 +17,7 @@ import {
 	newSubscriptionReason,
 	paceReason,
 	parseIsoDate,
+	priceUpReason,
 	remindInAWeek,
 	type Flag,
 	type FlagFacts,
@@ -171,6 +172,25 @@ const raised: RawFlag[] = [
 		name: "Nevermore Pharmacy",
 		reasonFor: (name) => lookLaterReason("Morticia", name),
 	}),
+	draft({
+		id: "flag-price-up-gallery0008",
+		severity: "low",
+		amountCents: -4_900,
+		date: "2026-12-01",
+		subject: { entryIds: ["led-401"] },
+		facts: {
+			rule: "price-up",
+			chargeCents: 4_900,
+			oldCents: 4_500,
+			riseCents: 400,
+			risePercent: 8,
+			every: "month",
+			oldTimes: 2,
+			lastOldDate: day("2026-11-01"),
+		},
+		name: "Moat Fitness",
+		reasonFor: (name) => priceUpReason(name, 4_500, 4_900, 400, 8),
+	}),
 ];
 const viewFor = (viewerId: string, dismissed: ReadonlySet<string> = new Set()): FlagsView =>
 	flagsFor(raised, { viewerId, dismissed, now: NOW, timeZone: "America/New_York" });
@@ -296,6 +316,14 @@ export function flagsStates(): readonly { title: string; node: ComponentChildren
 		{
 			title: "Ledger line: marked to look at later, open, with both answers",
 			node: ledgerLine(still(ready(gomez)), true, "led-053", "Nevermore Pharmacy"),
+		},
+		{
+			title: "Ledger line: a price that went up, closed",
+			node: ledgerLine(still(ready(gomez)), false, "led-401", "Moat Fitness"),
+		},
+		{
+			title: "Ledger line: a price that went up, open, with both answers",
+			node: ledgerLine(still(ready(gomez)), true, "led-401", "Moat Fitness"),
 		},
 		{ title: "Ledger line: a flag, closed", node: ledgerLine(still(ready(gomez))) },
 		{ title: "Ledger line: a flag, open, with both answers", node: ledgerLine(still(ready(gomez)), true) },
