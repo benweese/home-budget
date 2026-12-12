@@ -428,6 +428,36 @@ Call `askBob(env, { asker: { id: "discord-household", name: "Household", role: "
 It has no row in `people`, so it is the guest: a Member with no private envelopes, and everything private is masked. It shares the
 guest's 30 questions a day with every other id that has no person row.
 
+### The canary guard
+
+A tripwire for leaks. `CANARY_TOKENS` is a Worker **secret**: a comma-separated list of made-up strings, **8 characters or more** each
+(shorter ones are ignored, because a short one would match ordinary words). Plant them where nothing should ever read them from; if one
+turns up in what Bob is about to send to the model, something is leaking.
+
+- **What it does.** Every use of the model goes through the guard (`apps/worker/src/bob/canary.ts`): a typed question, a request the model
+  picks, and Tidy up with Bob. If any message holds a token (case ignored), the model is **not called**, `askBob` answers the usual
+  "unavailable" words, the place in the day's allowance is given back (no neurons, no model calls), and **one audit line** is written
+  (`action = canary_block`: the time, the channel, the token's **first 3 characters**). Once a question has tripped it, the rest of that
+  question's calls are stopped without a second line.
+- **The flag.** The Flags card shows a **high** flag ("A canary token was caught", MR-246) for 30 days, one per household day. It is
+  household-wide like every flag, so Dismiss hides it for both people.
+- **Off by default.** With no secret, an empty one, or only short entries, the guard does nothing and the model is called as always.
+- **What is never written.** The token itself, in a log, the audit line, a flag, an error or an answer. The tests use obviously fake
+  tokens.
+- **What it can't catch.** A catch that could not be written down (the database failed at that moment) still stops the call but raises no flag, because nothing may be logged instead. A token a person splits, spells out or changes other than by letter case; and anything that never goes to
+  the model (a chip, a plain "Can I spend" question and a pattern-read request are answered from facts and use no model).
+- **Setting it** (you do this; nothing here sets it). From `apps/worker`, against the real app's config (`wrangler.prod.generated.jsonc`;
+  `wrangler.generated.jsonc` is the demo's: don't use that one). It asks you to paste the value and shows nothing as you do; paste the tokens
+  separated by commas, with no other text:
+
+  ```sh
+  npx wrangler secret put CANARY_TOKENS -c wrangler.prod.generated.jsonc
+  ```
+
+  Check with `npx wrangler secret list -c wrangler.prod.generated.jsonc`: it names `CANARY_TOKENS`. It is a secret, so it is not in
+  `wrangler.jsonc`, and `worker-configuration.d.ts` (generated from that file) does not list it; the typed place is `Bindings` in
+  `apps/worker/src/api/env.ts`. To change the list, run the command again; to turn the guard off, `npx wrangler secret delete CANARY_TOKENS -c wrangler.prod.generated.jsonc`.
+
 ### A second use of the model: tidying aliases
 
 The Aliases page's **Tidy up with Bob** (`docs/aliases-page.md`, MR-212 to MR-214) asks the same model, through the same `ai.ts`, to

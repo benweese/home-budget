@@ -3333,7 +3333,7 @@ describe("Envelope charges (MR-150)", () => {
 	});
 });
 
-describe("warning flags (MR-240 to MR-245)", () => {
+describe("warning flags (MR-240 to MR-246)", () => {
 	const raised = computeFlags(flagsInput());
 	const flagOf = (rule: string, name: string) => raised.find((f) => f.rule === rule && f.name === name);
 
@@ -3457,6 +3457,32 @@ describe("warning flags (MR-240 to MR-245)", () => {
 			expect(FLAG_LIMITS.maxFlags).toBe(25);
 			// The id is the same on every run.
 			expect(computeFlags(flagsInput()).map((f) => f.id)).toEqual(raised.map((f) => f.id));
+		},
+	);
+
+	rule(
+		"MR-246",
+		"a canary token caught on its way to the model is one high flag a day with no amount, naming only the token's first 3 characters",
+		() => {
+			const demoDay = parseIsoDate("2026-12-03");
+			const flags = computeFlags({
+				...flagsInput(),
+				canaryHits: [
+					{ id: "1", date: demoDay, prefix: "fak" },
+					{ id: "2", date: demoDay, prefix: "fak" },
+					{ id: "3", date: parseIsoDate("2026-12-02"), prefix: "zzz" },
+				],
+			}).filter((f) => f.rule === "canary-hit");
+			expect(flags.map((f) => [f.date, f.severity, f.amountCents])).toEqual([
+				["2026-12-03", "high", 0],
+				["2026-12-02", "high", 0],
+			]);
+			expect(flags[0]?.reason).toBe(
+				'Bob stopped 2 model calls because they held a canary token (they start "fak") on Thu, Dec 3. Nothing was sent to the model.',
+			);
+			expect(flags[1]?.facts).toEqual({ rule: "canary-hit", count: 1, prefixes: ["zzz"] });
+			// With no catches there is no flag, and the demo's own flags are the same as before.
+			expect(raised.some((f) => f.rule === "canary-hit")).toBe(false);
 		},
 	);
 });

@@ -19,3 +19,4 @@ export {
 	isWatchedBill,
 } from "./missing-bill.ts";
 export { envelopePaceFlags, paceReason, paceSeverity, plannedReason } from "./envelope-pace.ts";
+export { canaryHitFlags, canaryHitReason } from "./canary-hit.ts";

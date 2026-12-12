@@ -1,5 +1,52 @@
 # Changelog
 
+## [1.0.0](https://github.com/benweese/home-budget/compare/v0.7.0...v1.0.0) (2026-12-12)
+
+
+### Features
+
+* **bob:** Bob suggests savings plans and charges, and you confirm them, in the app and in Discord ([#252](https://github.com/benweese/home-budget/issues/252)) ([5eab738](https://github.com/benweese/home-budget/commit/5eab7387161305ea67c585b02961e689a52c68e5))
+* **core:** close an envelope for this week only ([#238](https://github.com/benweese/home-budget/issues/238)) ([0c89be4](https://github.com/benweese/home-budget/commit/0c89be4d8f0348ec54686da3d2f5ff22a9b8e0f8))
+* **core:** drop the mortgage set-aside setting, the Escrow is the mortgage ([#231](https://github.com/benweese/home-budget/issues/231)) ([3b432a0](https://github.com/benweese/home-budget/commit/3b432a004cd983d5677a43c717d987428dd91b15))
+* **core:** let the admin correct what a fund has left ([#232](https://github.com/benweese/home-budget/issues/232)) ([baf598c](https://github.com/benweese/home-budget/commit/baf598c3085f77e672e3cf297860736a83c5d8eb))
+* **core:** let the admin edit the built-in Groceries, Shopping and Eating out envelopes ([#234](https://github.com/benweese/home-budget/issues/234)) ([8feab1e](https://github.com/benweese/home-budget/commit/8feab1ea0e6230fc8b7af2cf56f78292a3bd7fa6))
+* **core:** one alias per place, with type-ahead ([#244](https://github.com/benweese/home-budget/issues/244)) ([912f793](https://github.com/benweese/home-budget/commit/912f793c0bc40ce82d7b816deedbcf592a2cf4ba))
+* **core:** search the Ledger with filters ([#242](https://github.com/benweese/home-budget/issues/242)) ([744ca3c](https://github.com/benweese/home-budget/commit/744ca3c609bb9230c48b59cc7529df05ca055c70))
+* **core:** split one charge across envelopes by the tags in its note ([#225](https://github.com/benweese/home-budget/issues/225)) ([b4a10ac](https://github.com/benweese/home-budget/commit/b4a10ac2371ff33dee2afa85e9300d345744871a))
+* **core:** split the Escrow across paychecks and end the old set-aside items ([#226](https://github.com/benweese/home-budget/issues/226)) ([3c510ec](https://github.com/benweese/home-budget/commit/3c510ecee52236ec898fa0dee5a49188237debc7))
+* **envelopes:** let the member make, change, close and reopen custom and fund envelopes ([#233](https://github.com/benweese/home-budget/issues/233)) ([5499d9b](https://github.com/benweese/home-budget/commit/5499d9b784e611a15b16da90510488383930d856))
+* **flags:** warning flags on the dashboard and the Lynx Ledger ([#255](https://github.com/benweese/home-budget/issues/255)) ([11edc47](https://github.com/benweese/home-budget/commit/11edc4717d11b0346a8ddddde7649ee56c6a624a))
+* give both people every Bob tool and add an Ask Bob box under four pages ([#248](https://github.com/benweese/home-budget/issues/248)) ([bc2fc27](https://github.com/benweese/home-budget/commit/bc2fc27af982814c165c19f0bda33cd659cb69ff))
+* Insights as five dashboard widgets (highlights, this month vs last, envelopes, top stores, trend) ([#251](https://github.com/benweese/home-budget/issues/251)) ([ed3bb12](https://github.com/benweese/home-budget/commit/ed3bb125d09fac38422e8d0f60b4b0fa0a3031cf))
+* **ledger:** pick tags from the list and show each line's kind ([#240](https://github.com/benweese/home-budget/issues/240)) ([8de1732](https://github.com/benweese/home-budget/commit/8de173225081e3ca248a599651c635ff0ca8ad28))
+* **plans:** plan savings for something you want to buy, shared or private ([#245](https://github.com/benweese/home-budget/issues/245)) ([816631a](https://github.com/benweese/home-budget/commit/816631a65a30e369fbf2767043d565d8884891b7))
+* **spend:** add sales tax by place to Can I spend, and let Bob answer plain spend questions with no model ([#239](https://github.com/benweese/home-budget/issues/239)) ([420d150](https://github.com/benweese/home-budget/commit/420d1505277d428677f38397b7cc73f3eeb6efa2))
+* **tags:** a defined tag list and an admin Tags page ([#237](https://github.com/benweese/home-budget/issues/237)) ([262b49f](https://github.com/benweese/home-budget/commit/262b49f11d4f0273b9aed97b5b44b918a1195189))
+* track what each store's amounts do (history on Aliases, for later Insights) ([#243](https://github.com/benweese/home-budget/issues/243)) ([9812011](https://github.com/benweese/home-budget/commit/981201176acbd3699e20a7da78c057c75da1fd47))
+* **web:** a grouped, collapsible sidebar replaces the top menu ([#256](https://github.com/benweese/home-budget/issues/256)) ([0f50352](https://github.com/benweese/home-budget/commit/0f503523d7e095cb7b82942733962271bf13ea55))
+* **web:** edit the dashboard on a drag grid, with buttons beside every drag ([#241](https://github.com/benweese/home-budget/issues/241)) ([cccc87f](https://github.com/benweese/home-budget/commit/cccc87f349291225c43043270686b20970d83b47))
+* **web:** open Reconcile on a phone, with Pull now and its answer up top ([#249](https://github.com/benweese/home-budget/issues/249)) ([8da449e](https://github.com/benweese/home-budget/commit/8da449e327f8c94814b1168f25b5cd70493086b5))
+* **web:** show today's balance in Can I spend's Next payday block ([#253](https://github.com/benweese/home-budget/issues/253)) ([283fe70](https://github.com/benweese/home-budget/commit/283fe70bf10340705fb7b5bfb74e73f30fa0615f))
+* **worker:** book the real neuron count Bob's model reports ([#222](https://github.com/benweese/home-budget/issues/222)) ([2df25fe](https://github.com/benweese/home-budget/commit/2df25fea0eebb14643852f2f03f3984cae497fa7))
+* **worker:** let Bob's model propose one alias per place; the admin confirms ([#246](https://github.com/benweese/home-budget/issues/246)) ([79672e8](https://github.com/benweese/home-budget/commit/79672e89c5c5d9aa5d18a35dbd2d6dc8b337409f))
+
+
+### Bug fixes
+
+* **a11y:** wait for the sidebar to remember a closed group before reloading ([#262](https://github.com/benweese/home-budget/issues/262)) ([972d367](https://github.com/benweese/home-budget/commit/972d36774f1285c53fabc8b8e3742ad71e9d85e2))
+* **core:** give entries the owner their card or alias says, and show a recurring item's owner ([#230](https://github.com/benweese/home-budget/issues/230)) ([6a64d81](https://github.com/benweese/home-budget/commit/6a64d815ef469dbcff0a0b7f34bed892634b732f))
+* **core:** instantInZone is no longer an hour early where the clocks skip midnight ([#235](https://github.com/benweese/home-budget/issues/235)) ([751d969](https://github.com/benweese/home-budget/commit/751d969021f3dc7d6a40d24fab31f1c82edf78a4))
+* stop the double health alert for one missed pull, and show why a pull failed on Reconcile ([#247](https://github.com/benweese/home-budget/issues/247)) ([03bc525](https://github.com/benweese/home-budget/commit/03bc52560b7d52ca117b61e81bff530afeee2c97))
+* **web:** keep one status region in the Ledger edit form ([#254](https://github.com/benweese/home-budget/issues/254)) ([b9b0c08](https://github.com/benweese/home-budget/commit/b9b0c0885e990a69d61bed3a21be971de99ad2e6))
+* **web:** make the Ledger edit-transaction form a clean aligned grid ([#229](https://github.com/benweese/home-budget/issues/229)) ([4a7d4f8](https://github.com/benweese/home-budget/commit/4a7d4f8199c13bfaa02775d9bc63fa0bfc745532))
+* **web:** stop Find and fix pushing the Ledger sideways at 300% text on a 320px phone ([#227](https://github.com/benweese/home-budget/issues/227)) ([96807d0](https://github.com/benweese/home-budget/commit/96807d0cf8dfe06b45539eb5f35d9f11309d88a4))
+* **worker:** say that Bob's neuron counts are rounded up once, on the sum ([#224](https://github.com/benweese/home-budget/issues/224)) ([7106b6b](https://github.com/benweese/home-budget/commit/7106b6b990e07af2558addcd8ba705af38f0d28d))
+
+
+### Documentation
+
+* recommend the Workers and DevTools extensions and add a Debugging note ([#236](https://github.com/benweese/home-budget/issues/236)) ([94b74fc](https://github.com/benweese/home-budget/commit/94b74fcf7402fbbb1fd42b3957f634977bbcf8c1))
+
 ## [0.7.0](https://github.com/benweese/home-budget/compare/v0.6.1...v0.7.0) (2026-12-09)
 
 

@@ -172,6 +172,7 @@ export const RULE_WORDS: Readonly<Record<FlagRule, { readonly title: string; rea
 	"new-subscription": { title: "Looks like a new subscription", chip: "Flag: new subscription?" },
 	"missing-bill": { title: "A bill hasn't shown up", chip: "Flag: bill hasn't shown up" },
 	"envelope-pace": { title: "Envelope may run out", chip: "Flag: envelope may run out" },
+	"canary-hit": { title: "A canary token was caught", chip: "Flag: canary token caught" },
 };
 
 /** What a rule hands {@link rawFlag}: the facts, the name, the subject, and the sentence for a name or for none. */

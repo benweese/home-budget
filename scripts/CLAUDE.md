@@ -18,6 +18,6 @@ Shared checks that run against a served site (not part of the unit tests). Read 
   to main runs it); `app shard n/3` run the shards (the first also checks the landing page) only then, and `app` is the
   aggregate that passes when every shard passed or all were skipped. `app` is the required check: keep its name. The
   nightly `app a11y, nightly full run` (`app-a11y-nightly.yml`) runs everything unsharded plus the whole gallery page on main.
-- A new page or state: add it to `pages`/`interactions` in `app-a11y.mjs` as before; the split follows.
+- A new page or state: add it to `pages`/`interactions` in `app-a11y.mjs`; the split follows.
 - `security-check*`, `public-demo-check*`: the deployed-site checks (unit tests beside them); `smoke-local.mjs`: the
   local-API smoke run; `import/`: the one-time history import (`docs/import.md`).

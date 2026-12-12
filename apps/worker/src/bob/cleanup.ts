@@ -31,6 +31,7 @@ import { loadHousehold } from "../api/load.ts";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import { modelFrom } from "./ai.ts";
+import { canaryGuardFor } from "./canary.ts";
 import { takePlace, type RestingWords } from "./ask.ts";
 import { CLEANUP_MAX_OUTPUT_TOKENS, CLEANUP_RESERVE_NEURONS, neuronsOfRun } from "./neurons.ts";
 
@@ -115,8 +116,11 @@ export async function proposeAliasCleanup(
 	deps: CleanupDeps = {},
 ): Promise<AliasCleanupResult> {
 	const { db, clock, viewer } = who;
-	const model = deps.model ?? modelFrom(env, deps.timeoutMs ?? CLEANUP_TIMEOUT_MS, CLEANUP_MAX_OUTPUT_TOKENS);
-	if (model === undefined) return { kind: "unavailable", text: CLEANUP_UNAVAILABLE_WORDS };
+	const bound = deps.model ?? modelFrom(env, deps.timeoutMs ?? CLEANUP_TIMEOUT_MS, CLEANUP_MAX_OUTPUT_TOKENS);
+	if (bound === undefined) return { kind: "unavailable", text: CLEANUP_UNAVAILABLE_WORDS };
+	// A canary token in what would be sent stops the call (`canary.ts`).
+	const guard = canaryGuardFor(env, db, bound, clock.now, "app");
+	const model = guard.model;
 
 	const input = await cleanupInputFor(db, clock, body);
 	// Nothing to compare: no model call, no cost.
@@ -135,14 +139,17 @@ export async function proposeAliasCleanup(
 	try {
 		reply = await model.complete(aliasCleanupMessages(input));
 	} catch (error) {
-		// A call that failed may still have been billed: its worst case stays booked (the reserve, unchanged).
-		await taken.settle(CLEANUP_RESERVE_NEURONS, 1);
+		// A call that failed may still have been billed: its worst case stays booked (the reserve, unchanged). One a canary token
+		// stopped was never made: its place is given back.
+		const blocked = guard.tripped();
+		const booked = blocked ? 0 : CLEANUP_RESERVE_NEURONS;
+		await taken.settle(booked, blocked ? 0 : 1);
 		const empty = error instanceof Error && error.message === "no text";
 		await audit(db, clock, viewer, {
 			outcome: empty ? "junk" : "unavailable",
 			looked: input.items.length,
 			groups: 0,
-			neurons: CLEANUP_RESERVE_NEURONS,
+			neurons: booked,
 		});
 		return empty
 			? { kind: "junk", text: CLEANUP_JUNK_WORDS }

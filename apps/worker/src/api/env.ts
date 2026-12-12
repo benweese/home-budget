@@ -45,6 +45,12 @@ export interface Bindings {
 	/** Optional: Bob's daily neuron cap as a plain whole number. Missing or odd → the default (`src/bob/neurons.ts`). */
 	readonly BOB_DAILY_NEURON_CAP?: string | undefined;
 	/**
+	 * A Worker secret (`wrangler secret put CANARY_TOKENS`): made-up tripwire strings, comma-separated, 8 characters or more each. If one is
+	 * in what Bob is about to send to the model, the call is not made and a high flag is raised (`bob/canary.ts`, MR-246). Never a var,
+	 * never in a config file, a log, a test or an answer. Missing or empty → the guard does nothing.
+	 */
+	readonly CANARY_TOKENS?: string | undefined;
+	/**
 	 * A Worker secret (`wrangler secret put DISCORD_PUBLIC_KEY`): the Discord app's public key (64 hex characters, from its General
 	 * Information page). It checks the signature on every request to `POST /api/discord/interactions` (`discord/verify.ts`); it
 	 * can't sign anything. Never a var, never in a config file, a log or an answer. Missing → that route is a plain 404 (the bot is off).
