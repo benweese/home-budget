@@ -243,9 +243,11 @@ const statusWords = (status: number): string =>
 		? "You aren't signed in."
 		: status === 403
 			? "This login can't do that."
-			: status >= 500
-				? "Something went wrong on the server. Try again in a moment."
-				: "The server refused that request.";
+			: status === 429
+				? "That's a lot in a short time. Nothing was lost. Wait a moment and try again."
+				: status >= 500
+					? "Something went wrong on the server. Try again in a moment."
+					: "The server refused that request.";
 
 /** A fresh id for a write that has none of its own (a move): one per press, never reused. */
 const newRequestId = (): string =>

@@ -779,6 +779,24 @@ describe("the Reconcile page", () => {
 		});
 	});
 
+	it("a 429 is the server's own calm words with its status and code; with no body it gets calm words of its own", async () => {
+		const words =
+			"That's a lot of changes in a short time. Nothing was lost. Wait about 13 seconds and try again.";
+		const limited = await fakeServer(() =>
+			json({ error: { code: "rate_limited", message: words } }, 429),
+		).open();
+		await expect(limited.reconcileSnapshot()).rejects.toMatchObject({
+			status: 429,
+			code: "rate_limited",
+			message: words,
+		});
+		const bare = await fakeServer(() => new Response("", { status: 429 })).open();
+		await expect(bare.reconcileSnapshot()).rejects.toMatchObject({
+			status: 429,
+			message: "That's a lot in a short time. Nothing was lost. Wait a moment and try again.",
+		});
+	});
+
 	it("an answer that isn't a Reconcile snapshot is refused in words, quoting nothing", async () => {
 		const source = await admin(() =>
 			json({ ...fromServer, mode: "sometimes", secret: "do not quote" }),

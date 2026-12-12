@@ -40,6 +40,14 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
     injected key source; `auth-verify.test.ts` goes through the app with `fetch` stubbed for the keys. Route tests
     that need a deployed-style login pass `{ AUTH_MODE: undefined, TEAM_DOMAIN, POLICY_AUD }` as bindings. No test
     touches the network.
+- **Rate limits and cross-site writes** (`api/rate-limit.ts`, `api/cross-site.ts`; numbers in `docs/security/hardening.md`): `limitWrites`
+  runs after the login and the clock and answers a write (`POST`, `PUT`, `PATCH`, `DELETE`) over its person's limit with a 429
+  (`rate_limited`, `Retry-After`, plain words) before the body is read. It counts DISTINCT `audit_log.at` moments for the
+  person, so a write's audit lines must carry the request's `clock.now` (one request, one moment, however many lines), and
+  a write that leaves no audit line is not counted. Bob's `POST /api/bob` checks its own per-minute count of `bob_asks` before
+  `reserveAsk`. `refuseCrossSiteWrites` runs first: a write with `Sec-Fetch-Site` of `cross-site` or `same-site` is a 403. A new
+  write route needs nothing extra for either. Tests: `rate-limit.test.ts` (seed audit lines at chosen moments with `X-Now`),
+  `cross-site.test.ts`, `no-cookies.test.ts` (no route sets or reads a cookie; keep it that way or use `__Host-`).
 - **Admin-only writes:** only a route marked `stub: true` in `API_ROUTES` (`access.ts`) is a stub: Member 403, Admin 501 `not_implemented`. Today that is `POST /api/simplefin/test` and `POST /api/days/:date/unlock`; every other write is built (the weekly amount, the Reconcile buttons, SimpleFIN, the editors and the rest, below). Settings, Reconcile,
   Recurring, aliases, cards, tags, money movements, SimpleFIN and weekly amounts are Admin-only.
 - **One clock:** `api/clock.ts` is the only file that calls `new Date()`. Every route reads `c.var.clock`

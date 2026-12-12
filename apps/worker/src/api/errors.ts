@@ -23,6 +23,7 @@ export type ErrorCode =
 	| "method_not_allowed"
 	| "conflict"
 	| "payload_too_large"
+	| "rate_limited"
 	| "balance_unknown"
 	| "not_implemented"
 	| "misconfigured"
