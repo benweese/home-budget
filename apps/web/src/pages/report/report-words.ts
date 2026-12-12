@@ -11,6 +11,9 @@ import {
 	bugLoggedLine,
 } from "@home-budget/core";
 
+/** How many characters are left when the box starts to say so aloud: the first and the second warning. */
+const COUNTER_NEAR = [100, 20] as const;
+
 export const REPORT_WORDS = {
 	title: "Report a problem",
 	intro: "Something broken, confusing or missing? Say what went wrong and it is sent to be fixed.",
@@ -24,6 +27,17 @@ export const REPORT_WORDS = {
 		return left === 0
 			? `You've reached the limit of ${String(BUG_REPORT_LIMITS.maxChars)} characters.`
 			: `${String(left)} ${left === 1 ? "character" : "characters"} left.`;
+	},
+	/**
+	 * What a screen reader is told as the limit gets close, in a polite live region: nothing until 100 characters are left, then one
+	 * line at 100, at 20 and at the limit (the text only changes there, so it is never read out on each key).
+	 */
+	counterAnnounce: (used: number): string => {
+		const left = BUG_REPORT_LIMITS.maxChars - used;
+		if (left <= 0) return `You've reached the limit of ${String(BUG_REPORT_LIMITS.maxChars)} characters.`;
+		if (left <= COUNTER_NEAR[1]) return `${String(COUNTER_NEAR[1])} characters or fewer left.`;
+		if (left <= COUNTER_NEAR[0]) return `${String(COUNTER_NEAR[0])} characters or fewer left.`;
+		return "";
 	},
 	pageLabel: "What page were you on? (optional)",
 	pageHint: "Filled in from the page you came from. Change it if it's wrong.",

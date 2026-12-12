@@ -10,8 +10,9 @@ yet", has no form, and `/bug` says the same.
 ## What a person sees
 
 - **The page** (`/report`, in the avatar menu under Account): a heading, one sentence on what it is for, the note **"Don't type
-  account numbers or amounts."**, a labelled box "What went wrong?" (it says how many characters are left, at most 1,000), an optional
-  "What page were you on?" filled in from the page you came from, and a **Send report** button.
+  account numbers or amounts."**, a labelled box "What went wrong?" (it says how many characters are left, at most 1,000, and a screen reader is told
+  again only at 100 and 20 left and at the limit), an optional "What page were you on?" filled in from the page you came from (only a
+  page of the app is kept: anything else becomes `unknown`), and a **Send report** button.
 - **What happens after a press** is said in one status box that is in the page before it has words (so a screen reader announces it)
   and takes focus: _Sending…_, _Report sent_ ("Thanks. It is logged as #12…"), _That's enough reports for now_ (five an hour),
   _The report wasn't sent_ (GitHub didn't take it; what you typed stays in the box), _Can't reach the server_ (same). Words that are
@@ -19,30 +20,38 @@ yet", has no form, and `/bug` says the same.
 - **A sent report is never shown back**, and the box starts empty for "Report another problem".
 - **The demo** says nothing is sent anywhere, and logs the report under a made-up number for the length of the visit.
 - **`/bug text: …`** in Discord does the same through the same code. The reply says the number it was logged under, never the
-  words.
+  words. **Discord shows what you typed to everyone who can see the channel, before anything is cleaned**, and the reply is
+  public too (only the number). Use it only in a private channel, and don't type household details there: the cleaning happens
+  after Discord has already shown the line.
 
 ## What is sent, and what never is
 
-The issue holds: the cleaned words, the page (only its first part, such as `/ledger`), the app version, the **role** (`admin`,
-`member` or `discord`, never a name), where it came from (the page or Discord) and when. It carries the labels `bug` and `from-app`.
-Nothing else: no name, no household data, no id of a person, no amount.
+The issue holds: the cleaned words, the page (only a page of the app, such as `/ledger`, otherwise `unknown`), the app version,
+the **role** (`admin`, `member` or `discord`, never a name), where it came from (the page or Discord) and when. It carries the
+labels `bug` and `from-app`. Nothing else: no name, no household data, no id of a person, no amount.
 
-The server cleans the words again whatever the page did (`scrubReportText` in core), in this order:
+The server cleans the words again whatever the page did (`scrubReportText` in core). The text is first folded to its plain form
+(full-width digits and symbols such as `＄１２` become `$12`) and digits in any script count as digits. Then, in this order:
 
-| Cleaned out                                                                                                         | Becomes    |
-| ------------------------------------------------------------------------------------------------------------------- | ---------- |
-| Links (`https://…`, `www.…`)                                                                                        | `[link]`   |
-| `token: …`, `password …`, keys such as `ghp_…`, any 24+ character run                                               | `[secret]` |
-| Email addresses                                                                                                     | `[email]`  |
-| Amounts: `$12`, `€9.99`, `12 dollars`, `1,250`, `12.50`                                                             | `[amount]` |
-| Any run of six or more digits (spaces, dots, dashes or slashes between digits are allowed: a phone, a card, a date) | `[number]` |
+| Cleaned out                                                                                                                        | Becomes    |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| Links (`https://…`, `www.…`)                                                                                                       | `[link]`   |
+| A label and the word after it: `token: …`, `password is …`, `Authorization: Bearer …`; keys such as `ghp_…`; any 24+ character run | `[secret]` |
+| Email addresses                                                                                                                    | `[email]`  |
+| Bare addresses with no `https://`: `bank.example.com/login`, `example.com`, `192.168.1.10`                                         | `[link]`   |
+| Amounts: `$12`, `12$`, `12 €`, `€9.99`, `12 dollars`, `1,250`, `12.50`                                                             | `[amount]` |
+| Any run of six or more digits (spaces, dots, dashes or slashes between digits are allowed: a phone, a card, a date)                | `[number]` |
+| Four or more digits right after a card or account word: `card ending 4321`, `last 4 digits: 4321`, `account 98765`                 | `[number]` |
 
 Invisible and control characters are dropped, a backtick becomes an apostrophe, and the words are cut to 1,000 characters. Words left
 with nothing but those marks are refused. The words go into the issue **fenced as code**, so nothing in them can mention a person on
-GitHub, link another issue or draw markup. The title is the first line, with any `@` taken out.
+GitHub, link another issue or draw markup. The title is the first line, with any `@` taken out and any `#12` or `owner/repo#5`
+turned to `[ref]` (a title can't be fenced, and GitHub links those).
 
-It is a safety net, not a promise: it can't know a name, or an amount written out in words. That is why the page asks people not to
-type them and why the issue goes to a **private** repository.
+It is a safety net, not a promise. It can't know a name, an amount written out in words, or a short number with no symbol or card
+word near it (`45`, or `2500` with nothing around it). A label also takes the word after it whatever that word is, so "my password is
+wrong" loses "wrong". That is why the page asks people not to type household details and why the issue goes to a **private**
+repository.
 
 ## Limits
 
@@ -94,7 +103,7 @@ if they aren't there), and the Worker already deployed. All of this is done once
    unset DISCORD_BOT_TOKEN
    ```
 
-   ✅ It prints "Registered 7 commands on the server: …/bug…". (The deploy workflow does this on every deploy too.)
+   ✅ It prints "Registered 7 commands on the server: /bob, /balance, /spend, /envelopes, /funds, /bug, /help." (The deploy workflow does this on every deploy too.)
 
 5. **Try it.** Open the app, avatar menu, **Report a problem**, type "Testing the reporter" and press **Send report**.
    ✅ It says "Thanks. It is logged as #1." (or the next number), the issue is in the repository with the labels `bug` and

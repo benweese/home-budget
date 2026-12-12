@@ -60,12 +60,17 @@ function StatusBox({ phase }: { phase: Phase }) {
 	);
 }
 
-/** Reporting is not set up: said in words with nothing to press. */
+/**
+ * Reporting is not set up: said in words with nothing to press. It is the same focusable status box as after a press, so when a
+ * send finds reporting off while the form is open, focus lands on these words instead of being lost.
+ */
 function Resting() {
 	return (
-		<Banner tone="info" title={W.offTitle}>
-			<p>{W.offBody}</p>
-		</Banner>
+		<div tabIndex={-1} role="status" class="report-status" data-report-focus="status">
+			<Banner tone="info" title={W.offTitle}>
+				<p>{W.offBody}</p>
+			</Banner>
+		</div>
 	);
 }
 
@@ -75,6 +80,7 @@ function Resting() {
  */
 export function ReportView({ on, demo, ui }: { on: boolean; demo: boolean; ui: ReportUi }) {
 	const titleId = useId();
+	const noteId = useId();
 	const labelled = useLabelledBy(titleId);
 	const textRef = useRef<HTMLTextAreaElement>(null);
 	const root = useRef<HTMLElement>(null);
@@ -94,7 +100,7 @@ export function ReportView({ on, demo, ui }: { on: boolean; demo: boolean; ui: R
 				{W.title}
 			</h2>
 			<p class="report-note">{W.intro}</p>
-			<p class="report-privacy">
+			<p id={noteId} class="report-privacy">
 				<strong>{W.privacy}</strong> {W.privacyMore}
 			</p>
 			{demo && <Banner tone="info" title={W.demoNote} />}
@@ -120,7 +126,9 @@ export function ReportView({ on, demo, ui }: { on: boolean; demo: boolean; ui: R
 								label={W.textLabel}
 								value={ui.text}
 								onInput={ui.onText}
-								hint={`${W.privacy} ${W.counter(ui.text.length)}`}
+								hint={W.counter(ui.text.length)}
+								describedBy={noteId}
+								announce={W.counterAnnounce(ui.text.length)}
 								error={ui.error}
 								maxLength={BUG_REPORT_LIMITS.maxChars}
 								textareaRef={textRef}

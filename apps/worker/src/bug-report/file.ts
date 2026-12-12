@@ -37,9 +37,9 @@ export const REPORT_TABLE = "bug_report";
 /** How long GitHub may take before the report is given up as failed. */
 export const GITHUB_TIMEOUT_MS = 8000;
 
-/** `<owner>/<repo>`: GitHub's own limits on the two names, and nothing else (no slash, query or path). */
+/** `<owner>/<repo>`: GitHub's own limits on the two names, and nothing else (no slash, query or path; the repo is never `.` or `..`). */
 // eslint-disable-next-line security/detect-unsafe-regex -- anchored and bounded; runs on one short secret
-const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/;
+const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
 
 /** A fine-grained token or a classic one: letters, digits, `_` and `-`, a sensible length, no spaces. */
 const TOKEN = /^[A-Za-z0-9_-]{20,255}$/;

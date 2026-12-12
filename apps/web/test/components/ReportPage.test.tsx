@@ -58,6 +58,11 @@ test("first visit: one heading, the plain note, a labelled field, the page fille
 		.join(" ");
 	expect(hint).toContain("Don't type account numbers or amounts.");
 	expect(hint).toContain(`${String(BUG_REPORT_LIMITS.maxChars)} characters left.`);
+	// The privacy sentence is read once: it is the paragraph above the field (which the field points at), not repeated in its hint.
+	expect(root.textContent.split("Don't type account numbers or amounts.")).toHaveLength(2);
+	expect(root.querySelector(".hb-hint")?.textContent).toBe(
+		`${String(BUG_REPORT_LIMITS.maxChars)} characters left.`,
+	);
 	// The status box is in the page before it has words.
 	expect(status(root).textContent).toBe("");
 });
@@ -76,6 +81,30 @@ test("the counter counts what is typed, and the field stops at the limit", async
 		`You've reached the limit of ${String(BUG_REPORT_LIMITS.maxChars)} characters.`,
 	);
 	expect(words().element().getAttribute("maxlength")).toBe(String(BUG_REPORT_LIMITS.maxChars));
+});
+
+test("the counter is spoken only as the limit gets close, and never on each key", async () => {
+	const { root } = await open();
+	const live = (): string =>
+		root.querySelector<HTMLElement>("p.visually-hidden[aria-live=polite]")?.textContent ?? "?";
+	// The live region is in the page before it has words, and is not a status box (those are for what a press said).
+	expect(live()).toBe("");
+	expect(root.querySelector("p.visually-hidden[aria-live=polite]")?.getAttribute("role")).toBeNull();
+	const max = BUG_REPORT_LIMITS.maxChars;
+	const at = async (left: number): Promise<string> => {
+		await words().fill("x".repeat(max - left));
+		return live();
+	};
+	expect(await at(500)).toBe("");
+	expect(await at(101)).toBe("");
+	expect(await at(100)).toBe("100 characters or fewer left.");
+	expect(await at(99)).toBe("100 characters or fewer left.");
+	expect(await at(21)).toBe("100 characters or fewer left.");
+	expect(await at(20)).toBe("20 characters or fewer left.");
+	expect(await at(1)).toBe("20 characters or fewer left.");
+	expect(await at(0)).toBe(`You've reached the limit of ${String(max)} characters.`);
+	// Back below the first warning, it says nothing again.
+	expect(await at(300)).toBe("");
 });
 
 test("Send with nothing typed says so on the field, sends nothing and keeps focus there", async () => {
@@ -199,16 +228,20 @@ test("not set up: a resting note, no form, nothing to press", async () => {
 	expect(root.querySelector("form")).toBeNull();
 	expect(root.querySelector("textarea")).toBeNull();
 	expect(visibleText(root)).toContain("Don't type account numbers or amounts.");
+	// The resting note is in the focusable status box too.
+	expect(status(root).textContent).toContain(W.offTitle);
+	expect(status(root).tabIndex).toBe(-1);
 });
 
-test("found not to be set up when sending: the form gives way to the resting note", async () => {
-	await open(
+test("found not to be set up when sending: the form gives way to the resting note, and focus goes to it", async () => {
+	const { root } = await open(
 		{},
 		{ wrap: (source) => ({ ...source, sendBugReport: () => Promise.resolve({ kind: "off" }) }) },
 	);
 	await words().fill("It broke");
 	await send().click();
 	await expect.element(page.getByText(W.offTitle)).toBeVisible();
+	expect(root.ownerDocument.activeElement).toBe(status(root));
 });
 
 test("the demo says nothing is sent anywhere", async () => {

@@ -15,6 +15,13 @@ export interface TextAreaFieldProps {
 	maxLength?: number;
 	/** How many lines tall it starts (it grows by the person's own text size, never fixed in pixels). */
 	rows?: number;
+	/** The ids of other elements on the page that are read with the field (a note above it, say), after its hint. */
+	describedBy?: string | undefined;
+	/**
+	 * A line a screen reader is told when it changes, in a polite live region that is always on the page (so a change is
+	 * announced). Leave it empty when there is nothing to say; change it only when it matters, never on each key.
+	 */
+	announce?: string | undefined;
 	/** Lets the page move focus to the field. */
 	textareaRef?: Ref<HTMLTextAreaElement> | undefined;
 }
@@ -32,13 +39,16 @@ export function TextAreaField({
 	error,
 	maxLength,
 	rows = 6,
+	describedBy: alsoDescribedBy,
+	announce,
 	textareaRef,
 }: TextAreaFieldProps) {
 	const made = useId();
 	const id = idProp ?? made;
 	const hintId = `${id}-hint`;
 	const errorId = `${id}-error`;
-	const describedBy = [hint ? hintId : "", error ? errorId : ""].filter(Boolean).join(" ") || undefined;
+	const describedBy =
+		[hint ? hintId : "", alsoDescribedBy ?? "", error ? errorId : ""].filter(Boolean).join(" ") || undefined;
 	return (
 		<div class="hb-field">
 			<label class="hb-label" for={id}>
@@ -60,6 +70,11 @@ export function TextAreaField({
 			{hint && (
 				<p id={hintId} class="hb-hint">
 					{hint}
+				</p>
+			)}
+			{announce !== undefined && (
+				<p class="visually-hidden" aria-live="polite">
+					{announce}
 				</p>
 			)}
 			<p class="hb-error" aria-live="polite">

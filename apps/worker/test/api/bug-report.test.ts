@@ -76,6 +76,17 @@ describe("GET /api/bug-report says whether it is set up", () => {
 		["neither", {}, false],
 		["a blank token", { BUG_REPORT_TOKEN: "  ", BUG_REPORT_REPO: REPO }, false],
 		["a repository that is not owner/name", { BUG_REPORT_TOKEN: TOKEN, BUG_REPORT_REPO: "a/b/c" }, false],
+		[
+			"a repository that is .. (it would climb out of the path)",
+			{ BUG_REPORT_TOKEN: TOKEN, BUG_REPORT_REPO: "owner/.." },
+			false,
+		],
+		["a repository that is .", { BUG_REPORT_TOKEN: TOKEN, BUG_REPORT_REPO: "owner/." }, false],
+		[
+			"a repository that starts with a dot",
+			{ BUG_REPORT_TOKEN: TOKEN, BUG_REPORT_REPO: "owner/.github" },
+			true,
+		],
 		["a token with a space", { BUG_REPORT_TOKEN: `${TOKEN} more`, BUG_REPORT_REPO: REPO }, false],
 	])("%s", async (_name, bindings, expected) => {
 		for (const as of ["gomez", "morticia"] as const) {
