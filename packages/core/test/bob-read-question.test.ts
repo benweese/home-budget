@@ -107,6 +107,8 @@ describe("parseReadQuestion: flags and why (MR-260, MR-261)", () => {
 		"flag any double charge",
 		"Please flag all the subscriptions",
 		"flag my envelope",
+		"I flag any double charge",
+		"do I flag any new subscription",
 		"Explain the bill flag and the double charge flag",
 		"flag it",
 		"Dismiss the flag on Dec 3",

@@ -175,14 +175,14 @@ const LIST_WORD =
 	/\b(?:what|which|whats|any|are there|is there|do i have|do we have|show|list|give|how many|see)\b/;
 /** A bare noun phrase: "my flags", "open warning flags". */
 const NOUN_ONLY = new Set("the my our open current active all warning warnings".split(" "));
-const FLAG_WORD = /\b(?:flags?|flagged)\b/;
 /**
  * "flag" as a verb: an order ("flag the big charge", "please flag the envelope"), not a question about a flag. The verb opens the
- * sentence (after "now", "also" ...) or has an object right after it ("... flag the ...", "flag any ..."). The noun comes last or
- * before "on", "there", "from" ("the big charge flag", "a flag on Dec 3"), and the plural "flags" is always the noun.
+ * sentence (after "now", "also" ...), or has "any" right after it ("do I flag any double charge"; "any" would otherwise make it
+ * look like a list question). The noun comes last or before "on", "there", "from" ("the big charge flag", "a flag on Dec 3"),
+ * and the plural "flags" is always the noun.
  */
-const FLAG_VERB =
-	/^(?:(?:now|also|then|just|and|so) )*flag\b|\bflag (?:the|this|that|these|those|my|our|a|an|it|any|all|every|each|one)\b/;
+const FLAG_VERB = /^(?:(?:now|also|then|just|and|so) )*flag\b|\bflag any\b/;
+const FLAG_WORD = /\b(?:flags?|flagged)\b/;
 const INSIGHT_WORD = /\binsights?\b/;
 
 /** Fixed ways to ask where the money is going, with no key word. */

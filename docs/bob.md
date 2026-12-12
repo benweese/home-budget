@@ -167,7 +167,7 @@ double charge flag") and returns the tool call it means (`insights`, `flags`, or
 leave a counted line, below), runs the tool as the asker and answers in `factsAnswer`'s words
 (`source: "facts"`, no model call). It is **strict on purpose**, like the spend question: an order is not a read and goes on as
 before. "Flag this charge", "flag the big charge", "please flag the envelope" and "now flag the missing bill" are orders (the word
-"flag" as a verb, at the start or with an object right after it), however much they sound like a kind of flag; Bob cannot flag
+"flag" as a verb: at the start, or right before "any"), however much they sound like a kind of flag; Bob cannot flag
 anything, and a question that is not read here is not answered as if he had understood. "The bill flag" means the missing-bill flag. The Worker tries it right after the spend check (`apps/worker/src/bob/ask.ts`), the demo does the same in
 `mock-bob.ts`, and Discord's `/bob` gets it for free because it asks the same function.
 

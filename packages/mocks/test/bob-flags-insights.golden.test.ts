@@ -301,6 +301,9 @@ describe("the model's pick of the three tools", () => {
 			expect(run, question).toMatchObject({ source: "facts", tool: "flags" });
 			expect(run.answer.text, question).not.toContain("from money rule");
 		}
+		// Another tool's guess is left alone, whatever day the question says.
+		const low = await ask("Why is the tightest day on Dec 2 so low?", gomez, scripted());
+		expect(low.tool).toBe("explain_low_point");
 		// With neither, the guess is still the top flag explained.
 		const top = await ask("Why is there a flag so odd?", gomez, scripted());
 		expect(top).toMatchObject({ source: "facts", tool: "explain_flag" });
