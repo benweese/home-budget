@@ -12,6 +12,7 @@ import { HelpLinks } from "../../components/HelpLinks.tsx";
 import { Money } from "../../components/Money.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { AskBobDock } from "../bob/AskBobDock.tsx";
+import { SetupBanner } from "../setup/SetupBanner.tsx";
 import type { DataSource } from "../../data/data-source.ts";
 import { CheckForm } from "./CheckForm.tsx";
 import { EnvelopeCards } from "./EnvelopeCards.tsx";
@@ -162,6 +163,7 @@ export function SpendPage({ source }: { source: DataSource }) {
 		<div class="spend">
 			<h1 class="page-title">Can I spend this?</h1>
 			<AskBobDock source={source} />
+			<SetupBanner source={source} />
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"

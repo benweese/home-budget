@@ -4,6 +4,7 @@ import { Banner } from "../../components/Banner.tsx";
 import { HelpLinks } from "../../components/HelpLinks.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { AskBobDock } from "../bob/AskBobDock.tsx";
+import { SetupBanner } from "../setup/SetupBanner.tsx";
 import type { DataSource } from "../../data/data-source.ts";
 import { WIDE_SCREEN, useMatchMedia } from "../../use-match-media.ts";
 import { updatedLine } from "../spend/words.ts";
@@ -118,6 +119,7 @@ export function DashboardPage({ source }: { source: DataSource }) {
 		<div class="dash">
 			<h1 class="page-title">Dashboard</h1>
 			<AskBobDock source={source} />
+			<SetupBanner source={source} />
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"

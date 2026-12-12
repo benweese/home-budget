@@ -106,7 +106,11 @@ export const MOCK_SETTINGS_STARTS = [
 ] as const satisfies readonly SettingsScenario[];
 
 /** The households the mock Envelopes page can start with (`?envelopes=...`). */
-export const MOCK_ENVELOPES_STARTS = ["list", "empty", "unset"] as const satisfies readonly EnvelopesScenario[];
+export const MOCK_ENVELOPES_STARTS = [
+	"list",
+	"empty",
+	"unset",
+] as const satisfies readonly EnvelopesScenario[];
 
 /** The households the mock Savings plans page can start with (`?plans=...`). */
 export const MOCK_PLANS_STARTS = ["list", "empty", "lean"] as const satisfies readonly PlansScenario[];
@@ -175,13 +179,29 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(as === undefined ? {} : { as }),
 		...(now === undefined || Number.isNaN(now.getTime()) ? {} : { now }),
 		...(params.get("avatars") === "none" ? { noAvatars: true } : {}),
-		...(simplefin === undefined ? (fromSetup.simplefin === undefined ? {} : { simplefin: fromSetup.simplefin }) : { simplefin }),
+		...(simplefin === undefined
+			? fromSetup.simplefin === undefined
+				? {}
+				: { simplefin: fromSetup.simplefin }
+			: { simplefin }),
 		...(aliases === undefined ? {} : { aliases }),
 		...(cards === undefined ? {} : { cards }),
 		...(tags === undefined ? {} : { tags }),
-		...(recurring === undefined ? (fromSetup.recurring === undefined ? {} : { recurring: fromSetup.recurring }) : { recurring }),
-		...(settings === undefined ? (fromSetup.settings === undefined ? {} : { settings: fromSetup.settings }) : { settings }),
-		...(envelopes === undefined ? (fromSetup.envelopes === undefined ? {} : { envelopes: fromSetup.envelopes }) : { envelopes }),
+		...(recurring === undefined
+			? fromSetup.recurring === undefined
+				? {}
+				: { recurring: fromSetup.recurring }
+			: { recurring }),
+		...(settings === undefined
+			? fromSetup.settings === undefined
+				? {}
+				: { settings: fromSetup.settings }
+			: { settings }),
+		...(envelopes === undefined
+			? fromSetup.envelopes === undefined
+				? {}
+				: { envelopes: fromSetup.envelopes }
+			: { envelopes }),
 		...(plans === undefined ? {} : { plans }),
 		...(movements === undefined ? {} : { movements }),
 		...(insights === undefined ? {} : { insights }),

@@ -20,6 +20,7 @@ export const PATHS = {
 	recurring: "/recurring",
 	moneyMovements: "/money-movements",
 	settings: "/settings",
+	setup: "/setup",
 	account: "/account",
 	help: "/help",
 	emergency: "/emergency",

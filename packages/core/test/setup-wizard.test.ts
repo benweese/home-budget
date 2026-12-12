@@ -189,7 +189,7 @@ describe("the facts", () => {
 
 	it("words each paycheck with its schedule and amount", () => {
 		expect(facts().paychecks).toEqual([
-			{ id: "r1", name: "Gomez paycheck", amountCents: 210_000, words: "Every 2 weeks on Friday, $2,100.00" },
+			{ id: "r1", name: "Gomez paycheck", amountCents: 210_000, words: "Every 2 weeks on Friday" },
 		]);
 	});
 

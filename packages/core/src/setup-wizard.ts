@@ -98,6 +98,7 @@ export interface SetupPaycheck {
 	readonly id: string;
 	readonly name: string;
 	readonly amountCents: number;
+	/** When it comes, in words ("Every 2 weeks on Friday"): the amount is drawn by the page, as money. */
 	readonly words: string;
 }
 
@@ -149,7 +150,7 @@ export function setupFactsOf(input: {
 				id: i.id,
 				name: i.name,
 				amountCents: i.amountCents,
-				words: `${scheduleWords(i.schedule)}, ${formatMoney(i.amountCents)}`,
+				words: scheduleWords(i.schedule),
 			})),
 		weekly: envelopes.envelopes
 			.filter((e) => e.builtIn && e.cadence === "weekly" && !e.hidden)
