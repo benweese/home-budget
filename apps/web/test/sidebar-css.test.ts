@@ -99,14 +99,8 @@ describe("the phone's panel", () => {
 });
 
 describe("the sidebar's rows", () => {
-	it("are 44px targets: group names, links, the Menu and Close buttons and the avatar button", () => {
-		for (const selector of [
-			".sidebar-group-summary",
-			".sidebar-link",
-			".site-menu-button",
-			".site-panel-close",
-			".site-account-summary",
-		])
+	it("are 44px targets: links, the Menu and Close buttons and the foot's Account link", () => {
+		for (const selector of [".sidebar-link", ".site-menu-button", ".site-panel-close", ".sidebar-foot-link"])
 			expect(bodies(css, selector), selector).toContain("min-height: var(--hb-target-min)");
 	});
 
@@ -119,7 +113,7 @@ describe("the sidebar's rows", () => {
 	});
 
 	it("keep the bar, bold words and an outline in forced colours, with system colours", () => {
-		const forced = block(css, "@media (forced-colors: active) {\n\t.sidebar-group-summary");
+		const forced = block(css, "@media (forced-colors: active) {\n\t.sidebar-link {");
 		expect(bodies(forced, '.sidebar-link[aria-current="page"]')).toContain(
 			"border-inline-start-color: LinkText",
 		);
@@ -137,8 +131,9 @@ describe("the sidebar's rows", () => {
 		expect(rule?.[1]).toContain("grid-template-columns: minmax(0, 1fr)");
 	});
 
-	it("turn a closed group's chevron to point right (a turn, not an animation)", () => {
-		expect(bodies(css, ".sidebar-group:not([open]) .sidebar-group-chevron")).toContain("rotate(-90deg)");
+	it("have no groups: no summary rows or chevrons are styled any more", () => {
+		expect(css).not.toContain("sidebar-group");
+		expect(css).not.toContain("site-account");
 	});
 
 	it("draw the badge as a bordered pill with a written number, in tokens", () => {
@@ -150,24 +145,32 @@ describe("the sidebar's rows", () => {
 	});
 
 	it("use the sidebar's padding that never takes more than 3% of the width, so large text on a 320px phone keeps its room", () => {
-		for (const selector of [".sidebar-group-summary", ".sidebar-link", ".site-panel-body"])
+		for (const selector of [".sidebar-link", ".site-panel-body"])
 			expect(bodies(css, selector), selector).toContain("var(--hb-gutter-s)");
 	});
 });
 
-describe("the avatar menu at the foot", () => {
-	it("is pinned to the bottom of the column and opens upward, inside the sidebar's width", () => {
+describe("the foot's Account link", () => {
+	it("is pinned to the bottom of the column, inside the sidebar's width, with no pop-up panel", () => {
 		expect(bodies(css, ".sidebar-foot")).toContain("margin-top: auto");
-		const panel = bodies(css, ".site-account-panel");
-		expect(panel).toContain("bottom: calc(100% + var(--hb-space-1))");
-		expect(panel).toContain("left: 0");
-		expect(panel).toContain("right: 0");
-		expect(panel).not.toMatch(/\btop:/);
+		expect(css).not.toContain("bottom: calc(100% + var(--hb-space-1))");
 	});
 
-	it("is the width of the sidebar, a 44px button whose drawn name wraps", () => {
-		expect(bodies(css, ".site-account-summary")).toContain("width: 100%");
-		expect(bodies(css, ".site-account-name")).toContain("overflow-wrap: anywhere");
+	it("is the width of the sidebar, a 44px link whose name and second line wrap", () => {
+		const link = bodies(css, ".sidebar-foot-link");
+		expect(link).toContain("width: 100%");
+		expect(link).toContain("min-height: var(--hb-target-min)");
+		expect(bodies(css, ".sidebar-foot-text")).toContain("overflow-wrap: anywhere");
+	});
+
+	it("marks the Account page and the pages it leads to with a bar and bold words, never colour alone", () => {
+		const here = bodies(css, ".sidebar-foot-link--section");
+		expect(here).toContain("border-inline-start-color: var(--hb-color-brand)");
+		expect(here).toContain("background: var(--hb-color-surface-inner)");
+		expect(bodies(css, ".sidebar-foot-link--section .sidebar-foot-name")).toContain("font-weight: 700");
+		expect(bodies(css, '.sidebar-foot-link[aria-current="page"] .sidebar-foot-name')).toContain(
+			"font-weight: 700",
+		);
 	});
 });
 

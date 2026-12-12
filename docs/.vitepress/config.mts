@@ -41,6 +41,7 @@ export default defineConfig({
 					{ text: "Importing the history", link: "/import" },
 					{ text: "Hourly jobs", link: "/hourly-jobs" },
 					{ text: "Tasks agents could not land", link: "/IMPOSSIBLE" },
+					{ text: "Zones: what an agent may do where", link: "/ZONES" },
 				],
 			},
 			{
@@ -77,11 +78,15 @@ export default defineConfig({
 					{ text: "Web: shell and data source", link: "/dev/web-shell" },
 					{ text: "Web: page by page", link: "/dev/web-pages" },
 					{ text: "Core: module by module", link: "/dev/core-modules" },
+					{ text: "Lint: how it is split", link: "/dev/lint" },
 				],
 			},
 			{
 				text: "Security",
-				items: [{ text: "Threat model", link: "/security/threat-model" }],
+				items: [
+					{ text: "Threat model", link: "/security/threat-model" },
+					{ text: "Hardening status", link: "/security/hardening" },
+				],
 			},
 			{
 				text: "Decisions (ADRs)",

@@ -10,6 +10,8 @@ export interface AppLinkProps {
 	current?: boolean;
 	/** Called after the page changed (a menu closes itself here). */
 	onNavigated?: () => void;
+	/** The id of text that describes the page (a link's one-line "what it is for"); read after the name. */
+	describedBy?: string;
 }
 
 /**
@@ -18,12 +20,20 @@ export interface AppLinkProps {
  * with the keyboard's "open in new tab", or without scripts. Focus moves to the page's `main`, so the keyboard and a
  * screen reader start at the top of the new page, not on a link that is gone.
  */
-export function AppLink({ href, children, class: className, current = false, onNavigated }: AppLinkProps) {
+export function AppLink({
+	href,
+	children,
+	class: className,
+	current = false,
+	onNavigated,
+	describedBy,
+}: AppLinkProps) {
 	return (
 		<a
 			class={className}
 			href={`${href}${location.search}`}
 			aria-current={current ? "page" : undefined}
+			aria-describedby={describedBy}
 			onClick={(event) => {
 				if (event.defaultPrevented || event.button !== 0) return;
 				if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

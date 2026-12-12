@@ -1,7 +1,7 @@
 # The Aliases page
 
 The admin's list of **aliases**: bank words that name a merchant, and the envelope and owner it usually goes to. It is **admin
-only** (`/aliases`) and fits a phone. It is in the admin's "Switch page" menu on every screen width. Anyone else who opens it
+only** (`/aliases`) and fits a phone. It is a row on the Account page (the Manage list), reached from the foot link of the sidebar, on every screen width. Anyone else who opens it
 sees "This page is for the admin" and none of the data.
 
 It reads one thing, the Aliases snapshot (`GET /api/aliases/snapshot`), and core's view models word it

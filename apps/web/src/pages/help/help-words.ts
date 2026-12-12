@@ -355,7 +355,7 @@ export function breaksWords(f: Facts) {
 
 /**
  * Links between the two help pages and the footer links on Partner's page and the dashboard. There is no "Back" link: the
- * page menu is the one way between pages.
+ * sidebar is the one way between pages.
  */
 export function linkWords() {
 	return {

@@ -10,9 +10,9 @@ import { sessionStamp } from "./session-refresh.ts";
 import type { AvatarPerson } from "./avatar-model.ts";
 import type { Role } from "./data/data-source.ts";
 import { personOfSession, readSession } from "./data/signed-in.ts";
-import { MOCK_MODE, getDataSource, signOutFallback } from "./data/index.ts";
+import { MOCK_MODE, getDataSource } from "./data/index.ts";
 import { checkHealth, statusLine, type ApiStatus } from "./health.ts";
-import { accountLinks, matchRoute, navLinks, routeParam } from "./route-match.ts";
+import { accountFoot, matchRoute, navLinks, routeParam } from "./route-match.ts";
 import { navCounts } from "./nav-counts.ts";
 import { DockContext } from "./pages/bob/dock-context.ts";
 import { clearOpenFlags, readOpenFlags } from "./pages/flags/flags-count.ts";
@@ -40,17 +40,13 @@ function useSession(
 ): {
 	person: AvatarPerson | undefined;
 	role: Role | undefined;
-	signOutUrl: string | undefined;
 	failed: boolean;
 } {
 	const [session, setSession] = useState<
-		| { epoch: number; person: AvatarPerson | undefined; role: Role; signOutUrl: string | undefined }
-		| undefined
+		{ epoch: number; person: AvatarPerson | undefined; role: Role } | undefined
 	>(undefined);
 	const [failedAt, setFailedAt] = useState<number | undefined>(undefined);
 	const [retried, setRetried] = useState<number | undefined>(undefined);
-	// Log out must work even when the session can't be read (a login with no person here is exactly when it is needed).
-	const [fallbackOut, setFallbackOut] = useState<string | undefined>(undefined);
 	const current = session?.epoch === epoch ? session : undefined;
 	const known = current !== undefined;
 	const retriedNow = retried === epoch;
@@ -62,12 +58,6 @@ function useSession(
 			if (!live) return;
 			if (read === undefined) {
 				setFailedAt(epoch);
-				void signOutFallback().then(
-					(url) => {
-						if (live) setFallbackOut(url);
-					},
-					() => undefined,
-				);
 				if (!retriedNow)
 					timer = setTimeout(() => {
 						setRetried(epoch);
@@ -75,7 +65,7 @@ function useSession(
 				return;
 			}
 			setFailedAt(undefined);
-			setSession({ epoch, person: personOfSession(read), role: read.role, signOutUrl: read.signOutUrl });
+			setSession({ epoch, person: personOfSession(read), role: read.role });
 		});
 		return () => {
 			live = false;
@@ -87,7 +77,7 @@ function useSession(
 		let live = true;
 		void readSession().then((read) => {
 			if (!live || read === undefined) return;
-			setSession({ epoch, person: personOfSession(read), role: read.role, signOutUrl: read.signOutUrl });
+			setSession({ epoch, person: personOfSession(read), role: read.role });
 		});
 		return () => {
 			live = false;
@@ -96,7 +86,6 @@ function useSession(
 	return {
 		person: current?.person,
 		role: current?.role,
-		signOutUrl: current?.signOutUrl ?? fallbackOut,
 		failed: failedAt === epoch,
 	};
 }
@@ -107,7 +96,7 @@ export function App() {
 	const title = route === undefined ? "Page not found" : route.title;
 
 	const epoch = demoEpoch.value;
-	const { person, role, signOutUrl, failed } = useSession(currentPath.value, epoch, sessionStamp.value);
+	const { person, role, failed } = useSession(currentPath.value, epoch, sessionStamp.value);
 
 	useEffect(() => {
 		void checkHealth().then((s) => (apiStatus.value = s));
@@ -138,12 +127,11 @@ export function App() {
 				<div class="shell-body">
 					<SiteChrome
 						links={navLinks(routes, currentPath.value, role, navCounts.value)}
-						accountLinks={accountLinks(routes, currentPath.value, role)}
 						known={role !== undefined}
 						person={person}
 						failed={failed}
 						demo={MOCK_MODE}
-						logOutHref={signOutUrl}
+						foot={accountFoot(routes, currentPath.value)}
 					/>
 					<div class="shell-page">
 						<main id="main" tabIndex={-1} class="layout">
