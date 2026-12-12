@@ -172,9 +172,11 @@ export function createFlagsController(
 			// A page left open overnight has an old `today`, so a week would be a day short: ask for today again before counting
 			// (one more read). If that read fails, the loaded day is the best there is and the press still goes through.
 			const reminder = kind === "week" ? remindInAWeek(await todayFor(current.view.today)) : undefined;
-			const idKind = kind === "week" ? "remind" : "dismiss";
-			const written = await source.dismissFlag(flag.id, idFor(idKind, flag.id), reminder?.hiddenThrough);
-			pendingIds.delete(`${idKind}:${flag.id}`);
+			// A reminder's id is kept for a retry only for the same last day: a retry on a later day is a new press, because the
+			// server replays the first answer under an id and would keep the old day.
+			const idKey = reminder === undefined ? "dismiss" : `remind@${reminder.hiddenThrough}`;
+			const written = await source.dismissFlag(flag.id, idFor(idKey, flag.id), reminder?.hiddenThrough);
+			pendingIds.delete(`${idKey}:${flag.id}`);
 			const now = load.value;
 			batch(() => {
 				if (now.kind === "ready") {

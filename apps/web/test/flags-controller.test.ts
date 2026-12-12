@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseIsoDate, type FlagsView } from "@home-budget/core";
+import { addDays, parseIsoDate, type FlagsView } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createFlagsController, FLAG_WORDS } from "../src/pages/flags/flags-controller.ts";
@@ -278,6 +278,34 @@ describe("Remind me in a week", () => {
 		expect(sent).toHaveLength(2);
 		expect(sent[1]).toBe(sent[0]);
 		expect(ctrl.failure.value).toBeUndefined();
+	});
+
+	it("a reminder retried on a later day is a new press: the server keeps the first day under an id, so the id changes with the day", async () => {
+		const good = createMockDataSource({ as: "admin" });
+		const first = await good.flagsSnapshot();
+		const sent: { id: string; until: string | undefined }[] = [];
+		let day = first.today;
+		let down = true;
+		const source: DataSource = {
+			...good,
+			flagsSnapshot: async () => ({ ...(await good.flagsSnapshot()), today: day }),
+			dismissFlag: (flagId, requestId, snoozeUntil) => {
+				sent.push({ id: requestId, until: snoozeUntil });
+				return down
+					? Promise.reject(new DataSourceError("Can't reach the server right now."))
+					: good.dismissFlag(flagId, requestId, snoozeUntil);
+			},
+		};
+		const { ctrl } = await ready(source);
+		const flag = viewOf(ctrl).flags.at(0);
+		if (flag === undefined) throw new Error("no flag");
+		await ctrl.remind(flag);
+		down = false;
+		day = addDays(first.today, 1);
+		await ctrl.remind(flag);
+		expect(sent).toHaveLength(2);
+		expect(sent[1]?.until).not.toBe(sent[0]?.until);
+		expect(sent[1]?.id).not.toBe(sent[0]?.id);
 	});
 
 	it("a day the server refuses (a page left open for days) says so, reads the flags again and keeps the flag", async () => {
