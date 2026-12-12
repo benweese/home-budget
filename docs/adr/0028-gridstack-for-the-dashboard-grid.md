@@ -61,3 +61,19 @@ or keyboard alternative on the same screen.
 - Gridstack has no keyboard story of its own; ours (buttons, Shift and arrows) is the only one, by design.
 - Unverified: WebKit (CI runs Chromium only); a touch drag on iPad is not designed for, and the buttons are the way there.
 - A later widget (flags, inbox, insights) is one row in core's widget table and one view in the web registry.
+
+## Update: five columns on a wide desktop
+
+- **Columns:** the grid is three columns from 56rem and five from 90rem of page (the page's own rem, so larger text counts as a
+  narrower window). The page says which in `data-columns`, the CSS follows it, and the library is started with `column` set to it
+  (`EditGrid` is keyed by the number, so crossing 90rem while editing starts it again). A phone, and a desktop at 200% or 300% zoom,
+  stay one column with the phone's own layout.
+- **Stored format, still additive, still no migration:** a wide entry gains an optional `cols` (5; none means 3, which is what every
+  layout saved before is). All the cards of a list agree. A layout is drawn as saved on the columns it was made on and on the other
+  number by core's `mapColumns` (each card keeps its share of the row, rounded; rows and heights are kept; a collision is pushed
+  down and settled), so looking never writes and nothing already saved changes meaning. Only an edit saves, and it saves what the
+  person was looking at. The card widths (`cols5` beside `cols` in the widget table) are chosen so the three-column usual row
+  (1, 1, 1) and the five-column one (2, 1, 2) are each other's mapping.
+- **Not chosen:** a separate stored layout per column count (react-grid-layout's breakpoints): two more things to keep in step for
+  every person, for a screen size most people cross rarely; and a 60-column fine grid, which would have turned every stored width
+  into a different number.

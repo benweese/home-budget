@@ -193,7 +193,8 @@ const MOVES: readonly {
 
 /**
  * The buttons that do what dragging does, on the card that is selected: move a step in any direction, set its width and
- * its height, hide it. They are the same edits as the drag (core's `moveWidgetBy`, `setWidgetSpan`, `setWidgetRows`).
+ * its height. They are the same edits as the drag (core's `moveWidgetBy`, `setWidgetSpan`, `setWidgetRows`). Hide is not here:
+ * every card has its own Hide button on the card itself (`EditFrame`), so nothing needs picking first.
  */
 export function EditToolbar({
 	layout,
@@ -215,7 +216,7 @@ export function EditToolbar({
 				<h2 id={headingId} tabIndex={-1} data-edit-toolbar-heading>
 					Edit a card
 				</h2>
-				<p class="dash-toolbar-empty">Select a card to move, resize or hide it.</p>
+				<p class="dash-toolbar-empty">Select a card to move or resize it. Every card has its own Hide button.</p>
 			</section>
 		);
 	}
@@ -285,17 +286,6 @@ export function EditToolbar({
 						{...(rows >= maxRows ? { unavailableReason: `${title} is as tall as it can be.` } : {})}
 					>
 						Taller
-					</Button>
-				</div>
-				<div class="dash-toolbar-row">
-					<Button
-						variant="secondary"
-						label={`Hide ${title}`}
-						onPress={() => {
-							ctrl.hideCard("wide", selected);
-						}}
-					>
-						Hide
 					</Button>
 				</div>
 			</div>
