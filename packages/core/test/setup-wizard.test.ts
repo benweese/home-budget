@@ -1,0 +1,673 @@
+import { describe, expect, it } from "vitest";
+import {
+	blankEnvelopeStepInput,
+	blankPaydayInput,
+	envelopeStepCheck,
+	isSetupStepId,
+	missingRequiredSettings,
+	neighbourStep,
+	parseIsoDate,
+	paydayCheck,
+	settingsSnapshotOf,
+	settingsStepCheck,
+	setupBannerWords,
+	setupFactsOf,
+	setupProgress,
+	setupSettingFields,
+	setupStepTitle,
+	setupStepWords,
+	starterEnvelopeInput,
+	weeklyStart,
+	weeklyStepCheck,
+	STARTER_ENVELOPES,
+	type EnvelopeRecord,
+	type EnvelopesSnapshot,
+	type RecurringSnapshot,
+	type SetupFacts,
+	type SettingsSnapshot,
+	type SimplefinStatus,
+} from "../src/index.ts";
+
+const d = parseIsoDate;
+// Thu Dec 3, 2026.
+const TODAY = d("2026-12-03");
+const PEOPLE = [
+	{ value: "gomez", label: "Gomez" },
+	{ value: "morticia", label: "Morticia" },
+];
+
+const row = (key: string, value: string, from = "2026-01-01") => ({
+	key,
+	effectiveFrom: d(from),
+	value,
+	label: key,
+});
+
+const settings = (rows: ReturnType<typeof row>[]): SettingsSnapshot =>
+	settingsSnapshotOf({ today: TODAY, timeZone: "America/New_York", people: PEOPLE, rows });
+
+const SET_ALL = [
+	row("time_zone", "America/New_York"),
+	row("cushion", "50000"),
+	row("escrow", "150000"),
+	row("family_loan_owed", "0"),
+	row("mortgage_words", '["mortgage"]'),
+	row("paycheck_words", '["payroll"]'),
+	row("virtual_card_owner", "gomez"),
+	row("reconcile_mode", "dry-run"),
+	row("roll_cap_days", "3"),
+	row("bank_virtual_card_start", "x"),
+	row("bank_virtual_card_marker", "y"),
+	row("bank_debit_leads", '["a"]'),
+	row("bank_card_word", "Card"),
+	row("bank_place_codes", '["NY"]'),
+	row("bank_transfer_words", '["transfer"]'),
+];
+
+const weekly = (id: string, name: string, cents: number | null): EnvelopeRecord => ({
+	id,
+	hidden: false,
+	name,
+	tag: id,
+	kind: "budget",
+	builtIn: true,
+	cadence: "weekly",
+	start: null,
+	end: null,
+	amountCents: cents,
+	spentCents: 0,
+	leftCents: cents,
+	closedOn: null,
+	private: false,
+	mine: true,
+	madeBy: "Gomez",
+	version: 0,
+	fund: null,
+});
+
+const custom = (over: Partial<EnvelopeRecord> = {}): EnvelopeRecord => ({
+	...weekly("trip", "Summer trip", 50_000),
+	builtIn: false,
+	cadence: "custom",
+	start: d("2026-12-01"),
+	end: d("2027-06-01"),
+	...over,
+});
+
+const envelopes = (list: EnvelopeRecord[]): EnvelopesSnapshot => ({ today: TODAY, envelopes: list, taken: [] });
+
+const RECURRING_EMPTY: RecurringSnapshot = { today: TODAY, items: [] };
+
+const BANK_OFF: SimplefinStatus = {
+	connected: false,
+	key: "ready",
+	unreadable: false,
+	lastTestAt: null,
+	needsRelogin: false,
+};
+const BANK_ON: SimplefinStatus = { ...BANK_OFF, connected: true };
+
+const facts = (over: Partial<Parameters<typeof setupFactsOf>[0]> = {}): SetupFacts =>
+	setupFactsOf({
+		settings: settings(SET_ALL),
+		recurring: {
+			today: TODAY,
+			items: [
+				{
+					id: "r1",
+					name: "Gomez paycheck",
+					amountCents: 210_000,
+					kind: "income",
+					paycheck: "paycheck",
+					schedule: { unit: "week", every: 2, weekday: 5, start: d("2026-01-02"), shift: "before" },
+					entriesAhead: 2,
+				},
+			],
+		},
+		envelopes: envelopes([
+			weekly("groceries", "Groceries", 22_500),
+			weekly("shopping", "Shopping", 9_000),
+		]),
+		bank: BANK_ON,
+		...over,
+	});
+
+describe("the steps", () => {
+	it("says which step of six", () => {
+		expect(setupStepWords("welcome")).toBe("Step 1 of 6");
+		expect(setupStepWords("bank")).toBe("Step 2 of 6");
+		expect(setupStepWords("done")).toBe("Step 6 of 6");
+		expect(setupStepTitle("paydays")).toBe("Paydays");
+	});
+
+	it("walks back and next, and stops at each end", () => {
+		expect(neighbourStep("welcome", "back")).toBeUndefined();
+		expect(neighbourStep("welcome", "next")).toBe("bank");
+		expect(neighbourStep("settings", "next")).toBe("done");
+		expect(neighbourStep("done", "next")).toBeUndefined();
+		expect(neighbourStep("done", "back")).toBe("settings");
+	});
+
+	it("reads a step id from text only when it is one", () => {
+		expect(isSetupStepId("paydays")).toBe(true);
+		expect(isSetupStepId("Paydays")).toBe(false);
+		expect(isSetupStepId("")).toBe(false);
+	});
+});
+
+describe("the facts", () => {
+	it("keeps only paychecks that are running or still to come", () => {
+		const ended = {
+			id: "old",
+			name: "Old paycheck",
+			amountCents: 1000,
+			kind: "income" as const,
+			paycheck: "paycheck" as const,
+			schedule: { unit: "month" as const, every: 1, day: 1, start: d("2026-01-01"), end: d("2026-12-02"), shift: "before" as const },
+			entriesAhead: 0,
+		};
+		const endsToday = { ...ended, id: "today", name: "Ends today", schedule: { ...ended.schedule, end: TODAY } };
+		const plain = { ...ended, id: "bill", name: "Bill", kind: "fixed" as const, paycheck: undefined, schedule: { ...ended.schedule, end: undefined } };
+		const { paycheck: _unused, ...billFields } = plain;
+		void _unused;
+		const f = facts({ recurring: { today: TODAY, items: [ended, endsToday, billFields] } });
+		expect(f.paychecks.map((p) => p.id)).toEqual(["today"]);
+	});
+
+	it("words each paycheck with its schedule and amount", () => {
+		expect(facts().paychecks).toEqual([
+			{ id: "r1", name: "Gomez paycheck", amountCents: 210_000, words: "Every 2 weeks on Friday, $2,100.00" },
+		]);
+	});
+
+	it("counts open custom envelopes the viewer can see, not closed or hidden ones", () => {
+		const f = facts({
+			envelopes: envelopes([
+				weekly("groceries", "Groceries", 22_500),
+				custom(),
+				custom({ id: "old", closedOn: d("2026-11-01") }),
+				custom({ id: "hidden", hidden: true, name: null }),
+			]),
+		});
+		expect(f.customEnvelopes).toBe(1);
+		expect(f.weekly).toEqual([{ id: "groceries", name: "Groceries", cents: 22_500 }]);
+	});
+
+	it("treats a blank row (turned off) as no value, and a phone as set without showing it", () => {
+		const f = facts({
+			settings: settings([
+				...SET_ALL.filter((r) => r.key !== "cushion"),
+				row("cushion", "50000", "2026-01-01"),
+				row("cushion", "", "2026-12-01"),
+				row("admin_phone", "5550142"),
+			]),
+		});
+		expect(f.settingsSet).toContain("admin_phone");
+		expect(f.settingsSet).not.toContain("cushion");
+	});
+
+	it("flags a bank key or a saved connection that is no use", () => {
+		expect(facts({ bank: { ...BANK_OFF, key: "missing" } }).bank).toEqual({ connected: false, problem: true });
+		expect(facts({ bank: { ...BANK_OFF, unreadable: true } }).bank).toEqual({ connected: false, problem: true });
+		expect(facts({ bank: BANK_OFF }).bank).toEqual({ connected: false, problem: false });
+		expect(facts({ bank: BANK_ON }).bank).toEqual({ connected: true, problem: false });
+	});
+
+	it("names required settings outside the wizard that have no value", () => {
+		const f = facts({ settings: settings(SET_ALL.filter((r) => r.key !== "roll_cap_days")) });
+		expect(f.otherMissing).toEqual(["Roll cap"]);
+		expect(facts().otherMissing).toEqual([]);
+	});
+});
+
+describe("progress", () => {
+	it("is complete when everything is set up", () => {
+		const p = setupProgress(facts());
+		expect(p.complete).toBe(true);
+		expect(p.doneCount).toBe(5);
+		expect(p.total).toBe(5);
+		expect(p.next).toBeUndefined();
+		expect(p.words).toBe("5 of 5 steps are done.");
+		expect(p.steps.map((s) => [s.id, s.state, s.stateWords])).toEqual([
+			["welcome", "done", "Done"],
+			["bank", "done", "Done"],
+			["paydays", "done", "Done"],
+			["envelopes", "done", "Done"],
+			["settings", "done", "Done"],
+			["done", "done", "Done"],
+		]);
+		expect(p.steps.map((s) => s.number)).toEqual([1, 2, 3, 4, 5, 6]);
+	});
+
+	it("is empty for a brand new household, and points at the first thing to do", () => {
+		const p = setupProgress(
+			facts({
+				settings: settings(SET_ALL.filter((r) => !["time_zone", "cushion", "escrow"].includes(r.key))),
+				recurring: RECURRING_EMPTY,
+				envelopes: envelopes([weekly("groceries", "Groceries", null), weekly("shopping", "Shopping", null)]),
+				bank: BANK_OFF,
+			}),
+		);
+		expect(p.complete).toBe(false);
+		expect(p.doneCount).toBe(1);
+		expect(p.next).toBe("bank");
+		expect(p.steps.map((s) => s.state)).toEqual(["done", "todo", "todo", "todo", "todo", "todo"]);
+		expect(p.steps.map((s) => s.summary)).toEqual([
+			"2 people can sign in: Gomez and Morticia.",
+			"The bank is not connected.",
+			"No paycheck is set up.",
+			"0 of 2 weekly envelopes have an amount.",
+			"Still to set: Household time zone, Cushion and Escrow.",
+			"Some steps are still to do. You can come back any time.",
+		]);
+	});
+
+	it("says a saved but unusable bank connection needs a look", () => {
+		const p = setupProgress(facts({ bank: { ...BANK_OFF, unreadable: true } }));
+		const bank = p.steps.find((s) => s.id === "bank");
+		expect(bank).toMatchObject({
+			state: "attention",
+			stateWords: "Needs a look",
+			summary: "The bank connection is saved but can't be used right now.",
+		});
+		expect(p.next).toBe("bank");
+		expect(p.doneCount).toBe(4);
+	});
+
+	it("counts partly set weekly envelopes, and singular words", () => {
+		const p = setupProgress(
+			facts({ envelopes: envelopes([weekly("groceries", "Groceries", 22_500), weekly("shopping", "Shopping", null)]) }),
+		);
+		expect(p.steps.find((s) => s.id === "envelopes")).toMatchObject({
+			state: "todo",
+			summary: "1 of 2 weekly envelopes have an amount.",
+		});
+		const one = setupProgress(facts({ settings: { ...settings(SET_ALL), people: [{ value: "gomez", label: "Gomez" }] } }));
+		expect(one.steps.at(0)?.summary).toBe("1 person can sign in: Gomez.");
+		expect(setupProgress(facts({ settings: { ...settings(SET_ALL), people: [] } })).steps.at(0)).toMatchObject({
+			state: "todo",
+			summary: "Nobody can sign in yet.",
+		});
+	});
+
+	it("falls back on custom envelopes when there are no weekly ones", () => {
+		const none = setupProgress(facts({ envelopes: envelopes([]) }));
+		expect(none.steps.find((s) => s.id === "envelopes")).toMatchObject({
+			state: "todo",
+			summary: "0 custom envelopes.",
+		});
+		const some = setupProgress(facts({ envelopes: envelopes([custom()]) }));
+		expect(some.steps.find((s) => s.id === "envelopes")).toMatchObject({
+			state: "done",
+			summary: "1 custom envelope.",
+		});
+	});
+
+	it("words paychecks and lists them by name", () => {
+		const p = setupProgress(facts());
+		expect(p.steps.find((s) => s.id === "paydays")?.summary).toBe("1 paycheck: Gomez paycheck.");
+		expect(p.steps.find((s) => s.id === "settings")?.summary).toBe("Time zone, cushion and escrow are set.");
+	});
+
+	it("lists the settings still to set in the order the step asks", () => {
+		expect(missingRequiredSettings(facts({ settings: settings([]) }))).toEqual(["time_zone", "cushion", "escrow"]);
+		expect(missingRequiredSettings(facts())).toEqual([]);
+	});
+});
+
+describe("the Finish setting up notice", () => {
+	const empty = (): SetupFacts =>
+		facts({
+			recurring: RECURRING_EMPTY,
+			envelopes: envelopes([weekly("groceries", "Groceries", null)]),
+			bank: BANK_OFF,
+		});
+
+	it("names what the spend check needs and is missing", () => {
+		expect(setupBannerWords(setupProgress(empty()))).toEqual({
+			title: "Finish setting up",
+			body: "Still to do: paydays and envelopes. The spend check is only as good as these.",
+		});
+		expect(
+			setupBannerWords(setupProgress(facts({ recurring: RECURRING_EMPTY }))),
+		).toEqual({
+			title: "Finish setting up",
+			body: "Still to do: paydays. The spend check is only as good as these.",
+		});
+		expect(
+			setupBannerWords(
+				setupProgress(facts({ envelopes: envelopes([weekly("groceries", "Groceries", null)]) })),
+			)?.body,
+		).toBe("Still to do: envelopes. The spend check is only as good as these.");
+	});
+
+	it("says nothing when a payday and the weekly amounts are there, even with no bank or settings", () => {
+		expect(setupBannerWords(setupProgress(facts()))).toBeUndefined();
+		expect(setupBannerWords(setupProgress(facts({ bank: BANK_OFF })))).toBeUndefined();
+		expect(
+			setupBannerWords(setupProgress(facts({ settings: settings([]) }))),
+		).toBeUndefined();
+	});
+});
+
+describe("a payday", () => {
+	const good = { ...blankPaydayInput("gomez"), next: "2026-12-11", amount: "2,100" };
+	const check = (over: Partial<typeof good> = {}, recurring = RECURRING_EMPTY) =>
+		paydayCheck(recurring, PEOPLE, { ...good, ...over });
+
+	it("builds the Recurring page's own request for a paycheck every 2 weeks", () => {
+		expect(check()).toEqual({
+			ok: true,
+			request: {
+				name: "Gomez paycheck",
+				amountCents: 210_000,
+				kind: "income",
+				paycheck: "paycheck",
+				schedule: { unit: "week", every: 2, weekday: 5, start: "2026-12-11", shift: "before" },
+			},
+			words: "Gomez paycheck: Every 2 weeks on Friday, $2,100.00.",
+			warnings: [],
+		});
+	});
+
+	it("builds a weekly one on the day of the week of the next payday", () => {
+		expect(check({ repeat: "weekly", next: "2026-12-07" })).toMatchObject({
+			ok: true,
+			request: { schedule: { unit: "week", every: 1, weekday: 1, start: "2026-12-07" } },
+			words: "Gomez paycheck: Every Monday, $2,100.00.",
+		});
+	});
+
+	it("builds a monthly one on the day of the month, and a mortgage paycheck when asked", () => {
+		const monthly = check({ repeat: "monthly", next: "2026-12-15", who: "morticia", mortgage: true });
+		expect(monthly).toMatchObject({
+			ok: true,
+			request: {
+				name: "Morticia paycheck",
+				paycheck: "mortgage paycheck",
+				schedule: { unit: "month", every: 1, day: 15, start: "2026-12-15", shift: "before" },
+			},
+			words: "Morticia paycheck: On the 15th of every month, $2,100.00.",
+		});
+	});
+
+	it("takes today as the next payday and refuses a day that has gone by", () => {
+		expect(check({ next: "2026-12-03" }).ok).toBe(true);
+		expect(check({ next: "2026-12-02" })).toEqual({
+			ok: false,
+			errors: { next: "Pick today or a later day: the next payday is the first one to come." },
+			first: "next",
+		});
+	});
+
+	it("says every mistake at once, in the order the form shows them", () => {
+		expect(paydayCheck(RECURRING_EMPTY, PEOPLE, { who: "", repeat: "", next: "", amount: "" })).toEqual({
+			ok: false,
+			errors: {
+				who: "Pick who gets this paycheck.",
+				repeat: "Pick how often it comes.",
+				next: "Pick the next payday.",
+				amount: "Enter an amount in dollars and cents, like 12.50.",
+			},
+			first: "who",
+		});
+		expect(check({ who: "nobody" })).toMatchObject({ ok: false, first: "who" });
+		expect(check({ repeat: "daily" })).toMatchObject({ ok: false, first: "repeat" });
+	});
+
+	it("passes on the Recurring page's words for an amount", () => {
+		expect(check({ amount: "abc" })).toEqual({
+			ok: false,
+			errors: { amount: "Enter an amount in dollars and cents, like 12.50." },
+			first: "amount",
+		});
+		expect(check({ amount: "0" })).toMatchObject({ ok: false, errors: { amount: expect.stringContaining("$0.00") } });
+		expect(check({ amount: "2000000" })).toMatchObject({ ok: false, first: "amount" });
+	});
+
+	it("reports the amount mistake beside a bad day or person", () => {
+		expect(check({ who: "", amount: "x" })).toMatchObject({
+			ok: false,
+			errors: { who: expect.any(String), amount: expect.any(String) },
+			first: "who",
+		});
+		expect(check({ next: "", amount: "x" })).toMatchObject({
+			ok: false,
+			errors: { next: expect.any(String), amount: expect.any(String) },
+		});
+	});
+
+	it("refuses a second paycheck with the same name on the same days", () => {
+		const first = check();
+		if (!first.ok) throw new Error("setup");
+		const running: RecurringSnapshot = {
+			today: TODAY,
+			items: [{ ...first.request, id: "r1", entriesAhead: 0 }],
+		};
+		expect(check({}, running)).toMatchObject({ ok: false, first: "who" });
+		// Someone else's paycheck has another name, so it is fine.
+		expect(check({ who: "morticia" }, running).ok).toBe(true);
+	});
+
+	it("takes a mortgage paycheck that comes at least monthly", () => {
+		expect(check({ mortgage: true })).toMatchObject({ ok: true, request: { paycheck: "mortgage paycheck" } });
+	});
+});
+
+describe("weekly amounts", () => {
+	const snap = envelopes([weekly("groceries", "Groceries", null), weekly("shopping", "Shopping", 9_000), custom()]);
+
+	it("starts each weekly field on what the envelope holds, and leaves custom ones out", () => {
+		expect(weeklyStart(snap)).toEqual({ groceries: "", shopping: "90.00" });
+	});
+
+	it("sends only what changed, starting this week", () => {
+		expect(weeklyStepCheck(snap, { groceries: "225", shopping: "90.00" })).toEqual({
+			ok: true,
+			saves: [
+				{
+					id: "groceries",
+					name: "Groceries",
+					version: 0,
+					request: { cents: 22_500, start: "this-week" },
+					warnings: [],
+				},
+			],
+		});
+	});
+
+	it("skips blank fields", () => {
+		expect(weeklyStepCheck(snap, { groceries: "  ", shopping: "" })).toEqual({ ok: true, saves: [] });
+		expect(weeklyStepCheck(snap, {})).toEqual({ ok: true, saves: [] });
+	});
+
+	it("puts each mistake on its own envelope and names the first", () => {
+		expect(weeklyStepCheck(snap, { groceries: "abc", shopping: "-5" })).toEqual({
+			ok: false,
+			errors: {
+				groceries: "Enter an amount in dollars and cents, like 12.50.",
+				shopping: "Enter an amount in dollars and cents, like 12.50.",
+			},
+			first: "groceries",
+		});
+		expect(weeklyStepCheck(snap, { groceries: "10", shopping: "x" })).toMatchObject({ ok: false, first: "shopping" });
+	});
+
+	it("carries the heads-up that the check gives", () => {
+		const spent = envelopes([{ ...weekly("groceries", "Groceries", 22_500), spentCents: 10_000 }]);
+		const result = weeklyStepCheck(spent, { groceries: "50" });
+		expect(result.ok && result.saves.at(0)?.warnings.length).toBe(1);
+	});
+
+	it("a hidden or custom envelope is never asked for", () => {
+		const hidden = envelopes([{ ...weekly("private-1", "x", 100), hidden: true }, custom()]);
+		expect(weeklyStepCheck(hidden, { "private-1": "5", trip: "5" })).toEqual({ ok: true, saves: [] });
+	});
+});
+
+describe("a custom envelope", () => {
+	const snap = envelopes([weekly("groceries", "Groceries", 22_500)]);
+	const good = { name: "Summer trip", total: "500", last: "2027-06-01", private: false };
+
+	it("starts today and makes its tag from its name", () => {
+		expect(envelopeStepCheck(snap, good)).toEqual({
+			ok: true,
+			request: {
+				name: "Summer trip",
+				tag: "summertrip",
+				kind: "budget",
+				start: "2026-12-03",
+				end: "2027-06-01",
+				cents: 50_000,
+				private: true === false,
+			},
+			warnings: [],
+		});
+	});
+
+	it("carries Private", () => {
+		expect(envelopeStepCheck(snap, { ...good, private: true })).toMatchObject({
+			ok: true,
+			request: { private: true },
+		});
+	});
+
+	it("puts each mistake on the field the person sees", () => {
+		expect(envelopeStepCheck(snap, { name: "", total: "", last: "", private: false })).toEqual({
+			ok: false,
+			errors: {
+				name: "Enter a name.",
+				total: "Enter an amount in dollars and cents, like 12.50.",
+				last: "Pick the last day.",
+			},
+			first: "name",
+		});
+		expect(envelopeStepCheck(snap, { ...good, last: "2026-11-01" })).toEqual({
+			ok: false,
+			errors: { last: "The last day can't be before the first day." },
+			first: "last",
+		});
+		expect(envelopeStepCheck(snap, { ...good, total: "0" })).toMatchObject({ ok: false, first: "total" });
+	});
+
+	it("says so when a name can't make a tag", () => {
+		const result = envelopeStepCheck(snap, { ...good, name: "2026" });
+		expect(result).toMatchObject({
+			ok: false,
+			first: "name",
+			errors: { name: "Use some letters in the name: the envelope's tag is made from them." },
+		});
+	});
+
+	it("refuses a tag that is already taken, by name", () => {
+		const taken: EnvelopesSnapshot = { ...snap, taken: [{ tag: "summertrip", by: "Gomez's trip" }] };
+		expect(envelopeStepCheck(taken, good)).toMatchObject({
+			ok: false,
+			errors: { name: '"Gomez\'s trip" already uses that tag. Pick another.' },
+		});
+	});
+
+	it("makes a blank form and a starter form from the day", () => {
+		expect(blankEnvelopeStepInput(TODAY)).toEqual({ name: "", total: "", last: "2027-12-03", private: false });
+		const birthday = STARTER_ENVELOPES.find((s) => s.name === "Birthday party");
+		if (birthday === undefined) throw new Error("starter");
+		expect(starterEnvelopeInput(TODAY, birthday)).toEqual({
+			name: "Birthday party",
+			total: "",
+			last: "2027-03-03",
+			private: false,
+		});
+		expect(STARTER_ENVELOPES.map((s) => s.name)).toEqual(["Holiday gifts", "Summer trip", "Car repairs", "Birthday party"]);
+	});
+});
+
+describe("settings", () => {
+	const bare = settings(SET_ALL.filter((r) => !["time_zone", "cushion", "escrow"].includes(r.key)));
+
+	it("draws a field for each key with what it holds now, and never a phone number", () => {
+		const fields = setupSettingFields(
+			settings([...SET_ALL, row("admin_phone", "5550142")]),
+			["cushion", "admin_phone", "sales_tax_place", "nope"],
+		);
+		expect(fields.map((f) => f.key)).toEqual(["cushion", "admin_phone", "sales_tax_place"]);
+		expect(fields.at(0)).toMatchObject({ label: "Cushion in dollars", value: "500.00", now: "$500.00", required: true });
+		expect(fields.at(1)).toMatchObject({ value: "", now: "A number ending in 42", required: false });
+		expect(fields.at(2)).toMatchObject({ value: "", now: "Not set yet.", required: false });
+		expect(fields.at(2)?.choices.length).toBeGreaterThan(1);
+	});
+
+	it("says a key with no value is not set yet", () => {
+		expect(setupSettingFields(bare, ["cushion"]).at(0)).toMatchObject({ value: "", now: "Not set yet." });
+	});
+
+	it("sends only what changed, from today", () => {
+		const result = settingsStepCheck(bare, ["time_zone", "cushion", "escrow"], {
+			time_zone: "America/Chicago",
+			cushion: "$500",
+			escrow: "",
+		});
+		expect(result).toEqual({
+			ok: true,
+			saves: [
+				{
+					key: "time_zone",
+					label: "Household time zone",
+					request: {
+						key: "time_zone",
+						value: "America/Chicago",
+						effectiveFrom: "2026-12-03",
+						expected: "0@none",
+					},
+					summary: "Household time zone is now America/Chicago.",
+				},
+				{
+					key: "cushion",
+					label: "Cushion",
+					request: { key: "cushion", value: "$500", effectiveFrom: "2026-12-03", expected: "0@none" },
+					summary: "Cushion is now $500.00.",
+				},
+			],
+		});
+	});
+
+	it("leaves a value that is already in force alone", () => {
+		const set = settings(SET_ALL);
+		expect(settingsStepCheck(set, ["cushion"], { cushion: "500.00" })).toEqual({ ok: true, saves: [] });
+		expect(settingsStepCheck(set, ["cushion"], { cushion: "600" })).toMatchObject({ ok: true });
+	});
+
+	it("puts the Settings page's words on each mistake", () => {
+		expect(settingsStepCheck(bare, ["time_zone", "cushion"], { time_zone: "Mars/Base", cushion: "lots" })).toEqual({
+			ok: false,
+			errors: {
+				time_zone: "That isn't a time zone the app knows. Use a name like America/New_York.",
+				cushion: "Enter an amount in dollars and cents, like 12.50.",
+			},
+			first: "time_zone",
+		});
+	});
+
+	it("checks a phone number's shape without ever comparing it", () => {
+		const set = settings([...SET_ALL, row("admin_phone", "5550142")]);
+		expect(settingsStepCheck(set, ["admin_phone"], { admin_phone: "5550142" })).toMatchObject({ ok: true });
+		expect(settingsStepCheck(set, ["admin_phone"], { admin_phone: "12" })).toMatchObject({
+			ok: false,
+			first: "admin_phone",
+		});
+	});
+
+	it("says a key that already changed today has to wait for another day", () => {
+		const set = settings([...SET_ALL, row("cushion", "70000", "2026-12-03")]);
+		expect(settingsStepCheck(set, ["cushion"], { cushion: "800" })).toMatchObject({
+			ok: false,
+			errors: { cushion: expect.stringContaining("already has a value that starts on that day") },
+		});
+	});
+
+	it("passes over a key it doesn't know", () => {
+		expect(settingsStepCheck(bare, ["nope", "simplefin_access"], { nope: "x", simplefin_access: "y" })).toEqual({
+			ok: true,
+			saves: [],
+		});
+	});
+});
