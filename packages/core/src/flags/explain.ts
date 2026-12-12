@@ -63,8 +63,8 @@ export interface FlagExplanation {
 export const paceClearsAtBudget = (expectedCents: number, limits: FlagLimits = FLAG_LIMITS): number =>
 	Math.ceil((expectedCents * 100) / (100 + limits.envelopePace.marginPercent));
 
-const rated = (severity: FlagSeverity, ladder: string): string =>
-	`It is rated "${FLAG_SEVERITY_WORDS[severity]}". ${ladder}`;
+const rated = (flag: Pick<Flag, "severity">, ladder: string): string =>
+	`It is rated "${FLAG_SEVERITY_WORDS[flag.severity]}". ${ladder}`;
 
 const everyWord: Readonly<Record<FlagCadence, string>> = { week: "weekly", month: "monthly", year: "yearly" };
 
@@ -90,7 +90,7 @@ function bigCharge(
 			`That makes this one ${timesText(facts.timesTenths)} the usual. The rule flags a charge that is ${timesText(rule.timesTenths)} the usual or more, and at least ${money(rule.minCents)}, from the last ${String(limits.recentDays)} days.`,
 		],
 		rated: rated(
-			flag.severity,
+			flag,
 			`${timesText(rule.highTenths)} the usual or more is "${FLAG_SEVERITY_WORDS.high}", ${timesText(rule.mediumTenths)} or more is "${FLAG_SEVERITY_WORDS.medium}", and anything under that is "${FLAG_SEVERITY_WORDS.low}".`,
 		),
 		clears: [
@@ -117,7 +117,7 @@ function doubleCharge(
 			`The rule flags the same amount at the same store ${within}, on charges of ${money(rule.minCents)} or more, when the second one is from the last ${String(limits.recentDays)} days. It leaves out a purchase split across envelopes and a bill posting on its own schedule.`,
 		],
 		rated: rated(
-			facts.chargeCents >= rule.highCents ? "high" : "medium",
+			{ severity: facts.chargeCents >= rule.highCents ? "high" : "medium" },
 			`A charge of ${money(rule.highCents)} or more is "${FLAG_SEVERITY_WORDS.high}", and anything under that is "${FLAG_SEVERITY_WORDS.medium}".`,
 		),
 		clears: [
@@ -145,7 +145,7 @@ function newSubscription(
 			`It calls a run new when its first charge is from the last ${String(rule.firstSeenDays)} days, the record reaches back ${String(rule.knownHistoryDays)} days before it and the store is not on the Recurring list. Charges under ${money(rule.minCents)} are left out.`,
 		],
 		rated: rated(
-			flag.severity,
+			flag,
 			`A charge of ${money(rule.mediumCents)} or more is "${FLAG_SEVERITY_WORDS.medium}", and anything under that is "${FLAG_SEVERITY_WORDS.low}".`,
 		),
 		clears: [
@@ -169,7 +169,7 @@ function missingBill(
 			`The rule waits ${plural(rule.graceDays, "day")} for the bank. Then it looks for a charge since ${plural(BILL_EARLY_DAYS, "day")} before the due day that names the bill, is at a store with its name, or is within ${tolerance} of ${money(facts.amountCents)}. It found none.`,
 		],
 		rated: rated(
-			facts.amountCents >= rule.highCents ? "high" : "medium",
+			{ severity: facts.amountCents >= rule.highCents ? "high" : "medium" },
 			`A bill of ${money(rule.highCents)} or more is "${FLAG_SEVERITY_WORDS.high}", and anything under that is "${FLAG_SEVERITY_WORDS.medium}".`,
 		),
 		clears: [
@@ -195,7 +195,7 @@ function envelopePace(
 				`The planned charges are more than what is left, by ${over}.`,
 				`The rule flags an envelope when the charges already planned against it are more than what is left, on an envelope of at least ${money(rule.minBudgetCents)}.`,
 			],
-			rated: rated(flag.severity, `A flag of this kind is always "${FLAG_SEVERITY_WORDS.medium}".`),
+			rated: rated(flag, `A flag of this kind is always "${FLAG_SEVERITY_WORDS.medium}".`),
 			clears: [
 				`It clears if ${over} more is moved into the envelope, or if planned charges are moved, changed or removed so that they fit in what is left.`,
 			],
@@ -208,7 +208,7 @@ function envelopePace(
 			`The rule flags a pace more than ${String(rule.marginPercent)}% over, after at least ${plural(rule.minElapsedDays, "day")} of the period, on an envelope of at least ${money(rule.minBudgetCents)}.`,
 		],
 		rated: rated(
-			flag.severity,
+			flag,
 			`A pace ${String(rule.highPercent)}% or more over is "${FLAG_SEVERITY_WORDS.high}", and one more than ${String(rule.marginPercent)}% over is "${FLAG_SEVERITY_WORDS.medium}".`,
 		),
 		clears: [
@@ -224,7 +224,7 @@ function canaryHit(facts: Extract<FlagFacts, { rule: "canary-hit" }>, flag: Flag
 			`Bob stopped ${plural(facts.count, "model call")} on ${formatDay(flag.date)} because ${facts.count === 1 ? "it held" : "they held"} a canary token. Nothing was sent to the model.`,
 			"A canary token is a made-up string planted where nothing should ever read it, so finding one on its way to the model means something leaked.",
 		],
-		rated: rated(flag.severity, `This kind of flag is always "${FLAG_SEVERITY_WORDS.high}".`),
+		rated: rated(flag, `This kind of flag is always "${FLAG_SEVERITY_WORDS.high}".`),
 		clears: [
 			`It stays raised for ${String(CANARY_RAISED_DAYS)} days, until ${formatDay(addDays(flag.date, CANARY_RAISED_DAYS))}, unless someone answers it. Another catch on the same day is a new flag.`,
 		],

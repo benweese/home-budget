@@ -9,7 +9,7 @@
  */
 
 import { addDays, isIsoDate, type IsoDate } from "../dates.ts";
-import { explainFlag, FLAG_RULE_IDS, type FlagExplanation } from "../flags/explain.ts";
+import { explainFlag, type FlagExplanation } from "../flags/explain.ts";
 import type { FlagsView } from "../flags/compute.ts";
 import { FLAG_RULES, FLAG_SEVERITY_WORDS, type Flag } from "../flags/types.ts";
 import { formatDay } from "../format.ts";

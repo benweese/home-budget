@@ -57,11 +57,21 @@ function plain(question: string): string {
 }
 
 /** Politeness at the start that doesn't change what is asked. "can you" counts only before a word that asks to be told. */
-const LEAD = /^(?:(?:hey|hi|hello|ok|okay|so|bob|budget bob|please|pls)\b\s*)+/;
+const LEAD = /^(?:hey|hi|hello|ok|okay|so|bob|budget bob|please|pls)\b\s*/;
 const ASK_LEAD = /^(?:can|could|would|will) you (?=(?:please )?(?:show|tell|list|explain|give)\b)/;
 
+/** Takes the polite words off the front one at a time (one repeated group would be a pattern that can backtrack for long). */
+function withoutPoliteWords(text: string): string {
+	let rest = text;
+	for (let before = ""; before !== rest;) {
+		before = rest;
+		rest = rest.replace(LEAD, "");
+	}
+	return rest;
+}
+
 function withoutLead(text: string): string {
-	return text.replace(LEAD, "").replace(ASK_LEAD, "").replace(LEAD, "").trim();
+	return withoutPoliteWords(withoutPoliteWords(text).replace(ASK_LEAD, "")).trim();
 }
 
 const pad = (n: string): string => n.padStart(2, "0");
