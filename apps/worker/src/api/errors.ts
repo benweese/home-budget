@@ -23,6 +23,8 @@ export type ErrorCode =
 	| "method_not_allowed"
 	| "conflict"
 	| "payload_too_large"
+	| "unsupported_media_type"
+	| "too_many_requests"
 	| "balance_unknown"
 	| "not_implemented"
 	| "misconfigured"
