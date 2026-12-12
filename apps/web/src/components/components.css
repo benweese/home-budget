@@ -11,6 +11,19 @@
 	margin-block-end: -0.2em;
 }
 
+/* The heavier drawing of an icon (the current tab): a soft fill of its own colour, so it differs in weight and area, not
+   only in colour. */
+.hb-icon--bold {
+	fill: color-mix(in srgb, currentColor 30%, transparent);
+}
+/* Forced colours would turn that soft tint into a solid block: leave the fill off. The heavier stroke (and the tab bar's bar and
+   outline) still mark the current icon. */
+@media (forced-colors: active) {
+	.hb-icon--bold {
+		fill: none;
+	}
+}
+
 /* Buttons */
 .hb-button-wrap {
 	display: inline-flex;

@@ -1,13 +1,13 @@
 /**
  * The sidebar's states for `/gallery`: the flat page list for the admin and for a Member, the badge slot (with a made-up count: no
  * page has a count yet), the foot's one Account link (person known, not known, on the Account page, on a page it leads to, a long
- * name), the Menu button and the phone's panel drawn open in the page (not modal here: a modal panel would cover the gallery).
+ * name), the phone's header and the phone's panel drawn open in the page (not modal here: a modal panel would cover the gallery).
  * Made-up pages and people only. Kept out of `Gallery.tsx` so that file stays a list; each caption is wrapped in `State` by the caller.
  */
 
 import type { ComponentChildren } from "preact";
 import type { AvatarPerson } from "./avatar-model.ts";
-import { MenuButton, MenuPanel } from "./components/SiteChrome.tsx";
+import { MenuPanel } from "./components/SiteChrome.tsx";
 import { SidebarBody } from "./components/Sidebar.tsx";
 import type { FootState } from "./components/SidebarFoot.tsx";
 import { SiteHeader } from "./components/SiteHeader.tsx";
@@ -123,15 +123,9 @@ export const sidebarStates = (): readonly (readonly [string, ComponentChildren])
 		<Column>{body("foot long name", "/spend", { person: LONG })}</Column>,
 	],
 	[
-		"A phone's header: the Menu button, then the brand",
+		"A phone's header: the brand only (the Menu is a tab in the bottom bar, see below)",
 		<div class="gallery-phone-header">
-			<SiteHeader menu={<MenuButton open={false} />} person={undefined} failed={false} demo={false} />
-		</div>,
-	],
-	[
-		"A phone's header while the panel is open: the Menu button says it is expanded",
-		<div class="gallery-phone-header">
-			<SiteHeader menu={<MenuButton open />} person={undefined} failed={false} demo={false} />
+			<SiteHeader person={undefined} failed={false} demo={false} />
 		</div>,
 	],
 	[

@@ -22,7 +22,11 @@ export type IconName =
 	| "plus"
 	| "calendar"
 	| "recurring"
-	| "grip";
+	| "grip"
+	| "spend"
+	| "ledger"
+	| "envelopes"
+	| "bob";
 
 const paths: Record<IconName, string> = {
 	check: "M5 12.5l4.5 4.5L19 7.5",
@@ -53,6 +57,13 @@ const paths: Record<IconName, string> = {
 	menu: "M4 7h16M4 12h16M4 17h16",
 	// A head and shoulders: the account button when there is no avatar to show (the word "Account" is beside it).
 	user: "M12 4.5a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zM4.5 20c.6-3.7 3.7-5.6 7.5-5.6s6.9 1.9 7.5 5.6",
+	// The phone's bottom tabs (ADR 0033), four shapes that differ without colour: a wallet with its clasp (Can I spend this?), an
+	// open ledger book (The Lynx Ledger), an envelope (Envelopes) and a bobcat's face with pointed ears (Ask Bob). The Menu tab
+	// uses `menu` above.
+	spend: "M4 8h15a1 1 0 0 1 1 1v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8zM4 8V6.5A1.5 1.5 0 0 1 5.5 5H17M16 14h.01",
+	ledger: "M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2V4zM5 18a2 2 0 0 1 2-2h12M9 8.5h6M9 12h4",
+	envelopes: "M3.5 6h17v12h-17zM3.5 7l8.5 6.5L20.5 7",
+	bob: "M5 4l3.5 3.5h7L19 4v9a7 7 0 0 1-14 0V4zM9.5 12h.01M14.5 12h.01M10.5 16h3",
 	// Two columns of three dots: a bar to drag a card by (its words say "Move").
 	grip: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",
 	// The disclosure arrows: down = closed, up = open (the words beside them say which).
@@ -66,10 +77,14 @@ const paths: Record<IconName, string> = {
 /** The one icon drawn with a dashed line: Planned (a dashed ring), where the dashes are the shape. */
 const DASHED: ReadonlySet<IconName> = new Set<IconName>(["planned"]);
 
-export function Icon({ name }: { name: IconName }) {
+/**
+ * `bold` is the "this is where you are" drawing (the current tab): a heavier line and a soft fill of the icon's own colour
+ * (`.hb-icon--bold` in components.css), so the current icon differs in weight and area, not only in colour.
+ */
+export function Icon({ name, bold = false }: { name: IconName; bold?: boolean }) {
 	return (
 		<svg
-			class="hb-icon"
+			class={bold ? "hb-icon hb-icon--bold" : "hb-icon"}
 			viewBox="0 0 24 24"
 			width="1em"
 			height="1em"
@@ -77,7 +92,7 @@ export function Icon({ name }: { name: IconName }) {
 			focusable="false"
 			fill="none"
 			stroke="currentColor"
-			stroke-width="2.5"
+			stroke-width={bold ? "3.5" : "2.5"}
 			stroke-linecap="round"
 			stroke-linejoin="round"
 			stroke-dasharray={DASHED.has(name) ? "3.2 3.2" : undefined}

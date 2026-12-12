@@ -99,8 +99,8 @@ describe("the phone's panel", () => {
 });
 
 describe("the sidebar's rows", () => {
-	it("are 44px targets: links, the Menu and Close buttons and the foot's Account link", () => {
-		for (const selector of [".sidebar-link", ".site-menu-button", ".site-panel-close", ".sidebar-foot-link"])
+	it("are 44px targets: links, the Close button and the foot's Account link", () => {
+		for (const selector of [".sidebar-link", ".site-panel-close", ".sidebar-foot-link"])
 			expect(bodies(css, selector), selector).toContain("min-height: var(--hb-target-min)");
 	});
 
@@ -125,7 +125,7 @@ describe("the sidebar's rows", () => {
 
 	it("let the gallery's rem-wide sidebar states shrink to a small screen at large text (a minmax(0, 1fr) column), never the page scrolling", () => {
 		const rule =
-			/\.gallery-state:has\(> \.gallery-sidebar, > \.gallery-panel, > \.gallery-phone-header\) \{([^}]*)\}/.exec(
+			/\.gallery-state:has\(> \.gallery-sidebar, > \.gallery-panel, > \.gallery-phone-header, > \.gallery-tabbar\) \{([^}]*)\}/.exec(
 				css,
 			);
 		expect(rule?.[1]).toContain("grid-template-columns: minmax(0, 1fr)");
@@ -175,7 +175,7 @@ describe("the foot's Account link", () => {
 });
 
 describe("the header", () => {
-	it("is a wrapping row (Menu, brand, then the login on a row of its own), so nothing overlaps at 320px or 310% text", () => {
+	it("is a wrapping row (the brand, then the login on a row of its own), so nothing overlaps at 320px or 310% text", () => {
 		const header = bodies(css, ".site-header");
 		expect(header).toContain("display: flex");
 		expect(header).toContain("flex-wrap: wrap");
@@ -192,7 +192,7 @@ describe("the header", () => {
 });
 
 describe("print", () => {
-	it("leaves out the sidebar, the panel and the Menu button", () => {
+	it("leaves out the sidebar, the panel and the bottom tab bar", () => {
 		expect(block(css, "@media print {\n\t.site-chrome")).toContain("display: none");
 	});
 });

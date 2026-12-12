@@ -165,9 +165,9 @@ const seeHeading = (name) => (page) =>
 /** A page link inside the header's "Switch page" menu (other links on a page can have the same words). */
 const menuLink = (page, name) =>
 	page.getByRole("navigation", { name: "Switch page" }).getByRole("link", { name, exact: true });
-/** Opens the page navigation where it is the phone's panel (the header's Menu button); on a wide screen the sidebar is already there. */
+/** Opens the page navigation where it is the phone's panel (the bottom tab bar's Menu tab, ADR 0033); on a wide screen the sidebar is already there. */
 const openPageMenu = async (page) => {
-	const button = page.locator(".site-menu-button");
+	const button = page.locator("#tab-bar-menu");
 	if ((await button.count()) > 0 && (await page.locator("dialog.site-panel[open]").count()) === 0) {
 		await button.click();
 		await page.locator("dialog.site-panel[open]").waitFor();
@@ -722,15 +722,15 @@ interactions.push(
 		},
 	},
 	{
-		name: "dashboard: on a phone Escape closes the Menu panel and focus returns to the Menu button",
+		name: "dashboard: on a phone Escape closes the Menu panel and focus returns to the Menu tab",
 		path: DASH,
 		run: onDash(async (p) => {
-			if ((await p.locator(".site-menu-button").count()) === 0) return;
+			if ((await p.locator("#tab-bar-menu").count()) === 0) return;
 			await openPageMenu(p);
 			await p.keyboard.press("Escape");
 			await p.locator("dialog.site-panel[open]").waitFor({ state: "detached" });
-			const back = await p.evaluate(() => document.activeElement?.classList.contains("site-menu-button"));
-			if (back !== true) throw new Error("focus did not return to the Menu button");
+			const back = await p.evaluate(() => document.activeElement?.id === "tab-bar-menu");
+			if (back !== true) throw new Error("focus did not return to the Menu tab");
 		}),
 	},
 	{
@@ -766,8 +766,8 @@ interactions.push(
 		path: DASH,
 		run: onDash(async (p) => {
 			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
-			// The sidebar gives way to the Menu button once the page has measured the larger text: wait for it.
-			await p.locator(".site-menu-button").waitFor();
+			// The sidebar gives way to the bottom bar's Menu tab once the page has measured the larger text: wait for it.
+			await p.locator("#tab-bar-menu").waitFor();
 			await openPageMenu(p);
 			await footLink(p).waitFor();
 			const edge = await footLink(p).evaluate((el) => {
@@ -787,8 +787,8 @@ interactions.push(
 		path: DASH,
 		run: onDash(async (p) => {
 			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
-			// The sidebar gives way to the Menu button once the page has measured the larger text: wait for it.
-			await p.locator(".site-menu-button").waitFor();
+			// The sidebar gives way to the bottom bar's Menu tab once the page has measured the larger text: wait for it.
+			await p.locator("#tab-bar-menu").waitFor();
 			await openPageMenu(p);
 			await menuLink(p, "Can I spend this?").waitFor();
 			const edge = await p.evaluate(() => {
@@ -807,6 +807,40 @@ interactions.push(
 				throw new Error(
 					`the open Menu runs off the screen (left ${String(edge.left)}, right ${String(edge.right)}, screen ${String(edge.width)}, page ${String(edge.scroll)})`,
 				);
+		}),
+	},
+	{
+		// The bottom tab bar (ADR 0033) at the largest text: still one row, never taking over the screen, nothing sideways, and the end
+		// of the page scrolls clear of it. At this text size even a desktop-wide window gets the bar.
+		name: "dashboard: the tab bar at the largest text is one row and the end of the page clears it",
+		path: DASH,
+		run: onDash(async (p) => {
+			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
+			await p.locator("#tab-bar-menu").waitFor();
+			await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+			const bar = await p.evaluate(() => {
+				const nav = document.querySelector("nav.tab-bar");
+				const tabs = [...(nav?.querySelectorAll(".tab-bar-tab") ?? [])].map((t) => t.getBoundingClientRect());
+				const box = nav?.getBoundingClientRect();
+				const footer = document.querySelector(".site-footer")?.getBoundingClientRect();
+				return {
+					tabs: tabs.length,
+					rows: new Set(tabs.map((t) => Math.round(t.top))).size,
+					barTop: box?.top,
+					barHeight: box?.height,
+					footerBottom: footer?.bottom,
+					height: innerHeight,
+					sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+				};
+			});
+			if (bar.tabs !== 5 || bar.rows !== 1)
+				throw new Error(`the tab bar is not one row of five (${JSON.stringify(bar)})`);
+			if ((bar.barHeight ?? 999) > bar.height * 0.25)
+				throw new Error(`the tab bar takes too much of the screen (${JSON.stringify(bar)})`);
+			if ((bar.footerBottom ?? 9999) > (bar.barTop ?? 0) + 0.5)
+				throw new Error(`the page's end is under the tab bar (${JSON.stringify(bar)})`);
+			if (bar.sideways > 0)
+				throw new Error(`the page scrolls sideways with the tab bar (${String(bar.sideways)}px)`);
 		}),
 	},
 	{
