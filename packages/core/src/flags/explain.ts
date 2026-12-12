@@ -135,15 +135,15 @@ function newSubscription(
 ): Pieces {
 	const rule = limits.newSubscription;
 	const store = name || "This store";
-	// Every cadence has a row in `CADENCE_GAPS`; the zeros only satisfy the types.
-	const gaps = CADENCE_GAPS.find(([every]) => every === facts.every);
-	const low = gaps?.[1] ?? 0;
-	const high = gaps?.[2] ?? 0;
+	// Every cadence has one row in `CADENCE_GAPS`: how far apart its charges may be, in days.
+	const gapWords = CADENCE_GAPS.filter(([every]) => every === facts.every)
+		.map(([, low, high]) => `${String(low)} to ${String(high)}`)
+		.join("");
 	const needed = facts.every === "week" ? WEEKLY_MIN_TIMES : 2;
 	return {
 		compared: [
 			`${store} has charged ${money(facts.chargeCents)} ${facts.times === 2 ? "twice" : `${String(facts.times)} times`}, about ${everyWord[facts.every]}, from ${formatDay(facts.firstDate)} to ${formatDay(facts.lastDate)}.`,
-			`For a ${everyWord[facts.every]} run the rule wants ${String(needed)} charges of the same amount, ${String(low)} to ${String(high)} days apart.`,
+			`For a ${everyWord[facts.every]} run the rule wants ${String(needed)} charges of the same amount, ${gapWords} days apart.`,
 			`It calls a run new when its first charge is from the last ${String(rule.firstSeenDays)} days, the record reaches back ${String(rule.knownHistoryDays)} days before it and the store is not on the Recurring list. Charges under ${money(rule.minCents)} are left out.`,
 		],
 		rated: rated(
