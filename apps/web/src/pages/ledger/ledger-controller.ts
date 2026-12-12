@@ -1004,12 +1004,8 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	// Moving a transaction to another day, by drag or by key: an edit that changes only the day (core's `ledgerMoveCheck`),
 	// saved through the same `editTransaction` write, with the same Undo and the same line saying what happened.
 
-	/** The words of the last refused move, so a form that asked for it can show exactly those (and not an older problem's). */
-	let lastRefusal: string | undefined;
-
 	/** A refused move: written on the status line and said by the live region, with focus left where it was (on the entry). */
 	const refusedMove = (text: string): void => {
-		lastRefusal = text;
 		batch(() => {
 			eSay({ kind: "problem", text, quiet: true });
 			// The same refusal twice in a row is still said (a trailing no-break space changes the text).
@@ -1210,14 +1206,14 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	const submitPlace = async (): Promise<void> => {
 		const form = placeForm.value;
 		if (form === undefined || form.unchanged) return;
-		lastRefusal = undefined;
+		const before = eNoticeSeq.value;
 		const done = await placeEntry(form.entryId, form.dayKey, form.position);
 		if (done) {
 			placing.value = undefined;
 			placeError.value = "";
 		} else {
-			// The words of THIS attempt: every refusal on the way says its reason, and a move that didn't happen is never silent.
-			placeError.value = lastRefusal ?? NOT_MOVED;
+			// The words of THIS attempt (a notice written since the press, never an older one): every refusal on the way says its reason.
+			placeError.value = (eNoticeSeq.value === before ? undefined : eNotice.value?.text) ?? NOT_MOVED;
 		}
 	};
 
