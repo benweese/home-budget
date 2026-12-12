@@ -31,7 +31,7 @@ export const CLEANUP_WORDS = {
 	matchHint: "Later bank lines with these words get the name. Change them if they are too long or too short.",
 	applyLabel: "Also apply to earlier entries",
 	applyHint:
-		"Renames the lines already in your Ledger that these words catch. Locked entries and ones you changed by hand are left alone.",
+		"Asks first, and shows what would change. It can change the name, the envelope and the owner of any earlier entry these words catch, not only the last year. Locked entries and ones you changed by hand are left alone.",
 	back: "Back",
 	skip: "Skip",
 	next: "Next",
@@ -46,6 +46,17 @@ export const CLEANUP_WORDS = {
 	bobDone: "Bob has read the names. Where he has an idea, it shows on the step.",
 	bobChip: (name: string): string => `Bob suggests: ${name}`,
 	bobUse: (name: string): string => `Use ${name}`,
+
+	// "Also apply to N earlier entries?" (MR-123): asked before anything is written
+	askIntroNew:
+		"Nothing is written until you press Yes. A new place has no envelope and no owner, so an entry it catches loses the envelope it has now. Locked, split, tagged and hand-changed entries are left alone.",
+	askIntroExisting: (name: string): string =>
+		`Nothing is written until you press Yes. An entry these words catch takes the name of ${name} and, where that place has them, its envelope and owner.`,
+	askSaving: (name: string, words: string): string => `Saving ${name} for the bank words ${words}.`,
+	askSampleLabel: "Some of the changes",
+	askYes: (count: number): string => `Yes, apply to ${String(count)}`,
+	askNo: "No, save only the place",
+	askBack: "Back to the form",
 
 	// What a press says
 	working: "Saving…",

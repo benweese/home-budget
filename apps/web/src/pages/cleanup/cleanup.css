@@ -122,23 +122,54 @@
 	gap: var(--hb-space-2);
 	justify-items: start;
 }
+.cw-bob-status:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+.cw-bob-status > p {
+	margin: 0;
+}
 
-.cw-elsewhere {
+/* "Also apply to N earlier entries?": one column, lines wrap anywhere, so a long bank name never pushes the page wider. */
+.cw-ask {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	width: 100%;
+	max-width: 100%;
+}
+.cw-ask > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.cw-ask:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.cw-ask-list {
+	margin: 0;
+	padding-inline-start: var(--hb-space-4);
 	display: grid;
 	gap: var(--hb-space-2);
-}
-.cw-else-list {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: grid;
-	gap: var(--hb-space-3);
-}
-.cw-else {
-	border-inline-start: 4px solid var(--hb-color-tight);
-	padding-inline-start: var(--hb-space-2);
 	overflow-wrap: anywhere;
 }
-.cw-else p {
-	margin: var(--hb-space-1) 0 0;
+
+/* A long name from Bob, or a long bank name, wraps instead of widening the chip, the button or the card. */
+.cw-chip-row > *,
+.cw-chip-row .hb-button-wrap,
+.cw-actions .hb-button-wrap {
+	min-width: 0;
+	max-width: 100%;
+}
+.cw-chip-row .hb-chip,
+.cw-chip-row .hb-button {
+	max-width: 100%;
+	overflow-wrap: anywhere;
+	white-space: normal;
+	text-align: start;
+}
+.cw-read-note {
+	overflow-wrap: anywhere;
 }

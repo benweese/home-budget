@@ -17,7 +17,7 @@ import {
 } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
 import { CleanupView, type CleanupUi } from "./pages/cleanup/CleanupPage.tsx";
-import type { StepForm } from "./pages/cleanup/cleanup-controller.ts";
+import type { Ask, StepForm } from "./pages/cleanup/cleanup-controller.ts";
 
 const noop = (): void => undefined;
 
@@ -83,7 +83,38 @@ function linesFor(scenario: Scenario): WizardLine[] {
 }
 
 const read = (scenario: Scenario): CleanupWizardSnapshot =>
-	cleanupWizardSnapshot({ snapshot: TABLE, lines: linesFor(scenario) });
+	cleanupWizardSnapshot({
+		snapshot: TABLE,
+		lines: linesFor(scenario),
+		read: { since: parseIsoDate("2025-12-03"), truncated: false },
+	});
+
+/** The question before an apply: four earlier entries, one of them losing the envelope it has now. */
+const ASKED = (created: boolean): Ask => ({
+	preview: {
+		kind: "preview",
+		asOf: "2026-12-03T15:00:00.000Z",
+		count: 4,
+		total: 5,
+		rest: 1,
+		question: "Also apply to 4 earlier entries?",
+		sample: [
+			"Thu, Dec 3: MOONLIT MARKET #4412, −$40.00. Merchant becomes Moonlit Market. Envelope becomes none (was Shopping).",
+			"Thu, Nov 26: MOONLIT MARKET #4398, −$55.00. Merchant becomes Moonlit Market.",
+			"Thu, Nov 19: MOONLIT MARKET #4377, −$31.20. Merchant becomes Moonlit Market.",
+		],
+		sampleMore: "And 1 more.",
+		heldWords: ["1 locked entry keeps what the bank confirmed."],
+		capWords: 'Only the newest 4 are applied now. 1 more waits for "Apply the rest".',
+	},
+	merchant: "Moonlit Market",
+	created,
+	match: "MOONLIT MARKET",
+	request: { match: "MOONLIT MARKET", merchant: "Moonlit Market", cardPayment: false, notes: "" },
+	note: undefined,
+	placeId: undefined,
+	formKey: "",
+});
 
 const BLANK: StepForm = { kind: "new", name: "", existingId: "", match: "MOONLIT MARKET", apply: false };
 
@@ -92,6 +123,7 @@ function ui(snapshot: CleanupWizardSnapshot, over: Partial<CleanupUi> = {}): Cle
 		form: BLANK,
 		errors: {},
 		saving: false,
+		ask: undefined,
 		notice: undefined,
 		bob: { kind: "idle" },
 		bobName: undefined,
@@ -102,6 +134,9 @@ function ui(snapshot: CleanupWizardSnapshot, over: Partial<CleanupUi> = {}): Cle
 		onMatch: noop,
 		onApply: noop,
 		onSave: noop,
+		onYes: noop,
+		onNo: noop,
+		onCancelAsk: noop,
 		onSkip: noop,
 		onBack: noop,
 		onNext: noop,
@@ -172,6 +207,39 @@ export function cleanupStates(): [string, ComponentChildren][] {
 		[
 			"Cleanup: a name and words typed, also apply ticked",
 			view(several, WIZARD_START, { form: { ...BLANK, name: "Moonlit Market", apply: true } }),
+		],
+		[
+			"Cleanup: also apply to earlier entries? (a new place: the envelope goes)",
+			view(several, WIZARD_START, {
+				ask: ASKED(true),
+				form: { ...BLANK, name: "Moonlit Market", apply: true },
+			}),
+		],
+		[
+			"Cleanup: also apply to earlier entries? (a place that exists)",
+			view(several, WIZARD_START, {
+				ask: { ...ASKED(false), merchant: "Pine & Co.", placeId: "alias-3" },
+				form: { ...BLANK, kind: "existing", existingId: "alias-3", apply: true },
+			}),
+		],
+		[
+			"Cleanup: a long name from Bob",
+			view(several, WIZARD_START, {
+				bob: { kind: "ready", proposals: [] },
+				bobName: "The Extraordinarily Long Moonlit Market And Apothecary Of Greater Maple Hollow",
+			}),
+		],
+		[
+			"Cleanup: the read was cut at 3,000 lines",
+			view(
+				cleanupWizardSnapshot({
+					snapshot: TABLE,
+					lines: linesFor("one"),
+					read: { since: parseIsoDate("2026-02-01"), truncated: true },
+				}),
+				WIZARD_START,
+				{ form: { ...BLANK, match: "COBWEB SUBSCRIPTION BOX" } },
+			),
 		],
 		[
 			"Cleanup: a place that exists picked",
@@ -254,6 +322,16 @@ export function cleanupStates(): [string, ComponentChildren][] {
 		],
 		["Cleanup: the end, with names skipped", view(several, allDone)],
 		["Cleanup: nothing to clean up", view(read("empty"))],
+		[
+			"Cleanup: nothing to clean up in what was read (cut at 3,000 lines)",
+			view(
+				cleanupWizardSnapshot({
+					snapshot: TABLE,
+					lines: linesFor("empty"),
+					read: { since: parseIsoDate("2026-02-01"), truncated: true },
+				}),
+			),
+		],
 		["Cleanup: only names an alias can't fix", view(read("elsewhere"))],
 	];
 }

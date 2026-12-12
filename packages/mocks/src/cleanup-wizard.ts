@@ -4,8 +4,9 @@
  * is flagged `hidden`, so the wizard leaves it out whole). Every name and amount is made up; each call builds a fresh copy.
  */
 
-import { parseIsoDate, type AccountRow, type WizardLine } from "@home-budget/core";
+import { addDays, parseIsoDate, type AccountRow, type WizardLine } from "@home-budget/core";
 import { accounts, settings } from "./addams.ts";
+import { ALIAS_APPLY_TODAY } from "./aliases.ts";
 
 /** The states the page shows: several names, one name, none, and only names an alias can't fix. */
 export type CleanupScenario = "list" | "one" | "empty" | "elsewhere";
@@ -66,3 +67,6 @@ export const cleanupWizardAccounts = (): AccountRow[] => accounts.map((a) => ({ 
 
 /** Words for a mortgage set-aside note, as the demo's settings have them. */
 export const cleanupMortgageWords = (): string[] => [...settings.mortgageWords];
+
+/** Where the demo's read starts (a year before the demo's today) and that nothing was cut: what the Worker would say of these lines. */
+export const cleanupWizardRead = { since: addDays(ALIAS_APPLY_TODAY, -365), truncated: false } as const;

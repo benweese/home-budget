@@ -117,7 +117,7 @@ describe("save", () => {
 		expect(ctrl.view()?.progress).toBe("1 of 4");
 	});
 
-	it("also apply: asks the question first and sends the apply it answered; with nothing to change it saves alone", async () => {
+	it("also apply with nothing to change saves at once and says so", async () => {
 		const bodies: unknown[] = [];
 		const previews = vi.fn();
 		const { ctrl } = await open((s) => ({
@@ -131,20 +131,284 @@ describe("save", () => {
 				return s.saveAlias(body);
 			},
 		}));
-		// The first step ("Moonlit Market") changes no earlier entry on the demo's table: saved alone, no apply sent.
+		// The first step ("Moonlit Market") changes no earlier entry on the demo's table: no question, saved at once.
 		ctrl.setName("Moonlit Market");
 		ctrl.setApply(true);
 		await ctrl.save();
 		expect(previews).toHaveBeenCalledTimes(1);
+		expect(ctrl.ask.value).toBeUndefined();
+		expect(bodies).toHaveLength(1);
 		expect(bodies.at(0)).not.toHaveProperty("apply");
 		expect(ctrl.notice.value?.lines).toContain(W.nothingEarlier);
 		// "also apply" stays as the admin left it for the next step.
 		expect(ctrl.form.value.apply).toBe(true);
-		// Cobweb has earlier entries: the question's moment and count go with the save.
+	});
+
+	it("also apply with entries to change asks first (M1): the count, the lines, nothing written until Yes", async () => {
+		const bodies: unknown[] = [];
+		const { ctrl } = await open((s) => ({
+			...s,
+			saveAlias: (body) => {
+				bodies.push(body);
+				return s.saveAlias(body);
+			},
+		}));
+		ctrl.skip();
 		ctrl.setName("Cobweb Subscription Box");
+		ctrl.setApply(true);
 		await ctrl.save();
-		expect(bodies.at(1)).toMatchObject({ apply: { count: 3 } });
+		const asked = ctrl.ask.value;
+		expect(asked).toMatchObject({
+			merchant: "Cobweb Subscription Box",
+			created: true,
+			match: "COBWEB SUBSCRIPTION BOX",
+		});
+		expect(asked?.preview).toMatchObject({ count: 3, question: "Also apply to 3 earlier entries?" });
+		expect(asked?.preview.sample.length).toBeGreaterThan(0);
+		expect(asked?.preview.sample.length).toBeLessThanOrEqual(5);
+		expect(bodies).toHaveLength(0);
+		expect(ctrl.view()?.progress).toBe("2 of 4");
+		expect(ctrl.focusTarget.value.id).toBe("ask");
+		// Yes writes the alias with the apply the question named, and goes on.
+		await ctrl.confirmApply();
+		expect(bodies).toHaveLength(1);
+		expect(bodies.at(0)).toMatchObject({ apply: { count: 3 } });
+		expect(ctrl.ask.value).toBeUndefined();
+		expect(ctrl.view()?.progress).toBe("3 of 4");
 		expect(ctrl.notice.value?.lines.join(" ")).toContain("Applied to 3 entries.");
+	});
+
+	it("No saves only the place; Back to the form writes nothing and keeps what was typed", async () => {
+		const bodies: unknown[] = [];
+		const { ctrl } = await open((s) => ({
+			...s,
+			saveAlias: (body) => {
+				bodies.push(body);
+				return s.saveAlias(body);
+			},
+		}));
+		ctrl.skip();
+		ctrl.setName("Cobweb Subscription Box");
+		ctrl.setApply(true);
+		await ctrl.save();
+		ctrl.cancelAsk();
+		expect(ctrl.ask.value).toBeUndefined();
+		expect(bodies).toHaveLength(0);
+		expect(ctrl.form.value).toMatchObject({ name: "Cobweb Subscription Box", apply: true });
+		expect(ctrl.focusTarget.value.id).toBe("save");
+		await ctrl.save();
+		await ctrl.saveAlone();
+		expect(bodies).toHaveLength(1);
+		expect(bodies.at(0)).not.toHaveProperty("apply");
+		expect(ctrl.notice.value?.lines).toContain(W.savedAlone);
+		expect(ctrl.view()?.progress).toBe("3 of 4");
+	});
+
+	it("moving to another step, or pressing while the answer is on its way, does not send a second write", async () => {
+		const bodies: unknown[] = [];
+		const { ctrl } = await open((s) => ({
+			...s,
+			saveAlias: (body) => {
+				bodies.push(body);
+				return s.saveAlias(body);
+			},
+		}));
+		ctrl.skip();
+		ctrl.setName("Cobweb Subscription Box");
+		ctrl.setApply(true);
+		await ctrl.save();
+		await Promise.all([ctrl.confirmApply(), ctrl.confirmApply(), ctrl.saveAlone()]);
+		expect(bodies).toHaveLength(1);
+		// A question that is up closes when the step changes.
+		const again = await open();
+		again.ctrl.skip();
+		again.ctrl.setName("Cobweb Subscription Box");
+		again.ctrl.setApply(true);
+		await again.ctrl.save();
+		again.ctrl.back();
+		expect(again.ctrl.ask.value).toBeUndefined();
+	});
+
+	it("a lost answer to Yes: pressing Yes again sends the same request id and writes once", async () => {
+		const sent: string[] = [];
+		let lose = true;
+		const { ctrl, mock } = await open((s) => ({
+			...s,
+			saveAlias: async (body) => {
+				sent.push(body.requestId);
+				const result = await s.saveAlias(body);
+				if (lose) {
+					lose = false;
+					throw new DataSourceError("Can't reach the server right now.");
+				}
+				return result;
+			},
+		}));
+		ctrl.skip();
+		ctrl.setName("Cobweb Subscription Box");
+		ctrl.setApply(true);
+		await ctrl.save();
+		await ctrl.confirmApply();
+		expect(ctrl.notice.value).toMatchObject({ kind: "problem" });
+		expect(ctrl.ask.value).toBeDefined();
+		await ctrl.confirmApply();
+		expect(sent).toHaveLength(2);
+		expect(sent[1]).toBe(sent[0]);
+		expect(ctrl.view()?.progress).toBe("3 of 4");
+		expect(ctrl.notice.value).toMatchObject({ kind: "saved" });
+		const rows = (await mock.aliasesSnapshot()).aliases;
+		expect(rows.filter((a) => a.merchant === "Cobweb Subscription Box")).toHaveLength(1);
+	});
+
+	it("a lost answer, then Save again from the form: the write that landed is not planned a second time (S2)", async () => {
+		const sent: string[] = [];
+		let lose = true;
+		const { ctrl } = await open((s) => ({
+			...s,
+			saveAlias: async (body) => {
+				sent.push(body.requestId);
+				const result = await s.saveAlias(body);
+				if (lose) {
+					lose = false;
+					throw new DataSourceError("Can't reach the server right now.");
+				}
+				return result;
+			},
+		}));
+		ctrl.setName("Moonlit Market");
+		await ctrl.save();
+		expect(ctrl.notice.value).toMatchObject({ kind: "problem" });
+		// The first write landed: planning again would say "already catches those words". The retry replays instead.
+		await ctrl.save();
+		expect(ctrl.errors.value).toEqual({});
+		expect(sent).toHaveLength(2);
+		expect(sent[1]).toBe(sent[0]);
+		expect(ctrl.notice.value).toMatchObject({ kind: "saved", title: W.saved("Moonlit Market") });
+		expect(ctrl.view()?.progress).toBe("2 of 4");
+	});
+
+	it("a lost answer, then Save with the box ticked, replays the confirmed write without asking again", async () => {
+		const sent: string[] = [];
+		let lose = true;
+		const { ctrl } = await open((s) => ({
+			...s,
+			saveAlias: async (body) => {
+				sent.push(body.requestId);
+				const result = await s.saveAlias(body);
+				if (lose) {
+					lose = false;
+					throw new DataSourceError("Can't reach the server right now.");
+				}
+				return result;
+			},
+		}));
+		ctrl.skip();
+		ctrl.setName("Cobweb Subscription Box");
+		ctrl.setApply(true);
+		await ctrl.save();
+		await ctrl.confirmApply();
+		ctrl.cancelAsk();
+		await ctrl.save();
+		expect(ctrl.ask.value).toBeUndefined();
+		expect(sent).toHaveLength(2);
+		expect(sent[1]).toBe(sent[0]);
+		expect(ctrl.view()?.progress).toBe("3 of 4");
+	});
+
+	it("an answer from the server ends the press: the next one is new", async () => {
+		const sent: string[] = [];
+		const { ctrl } = await open((s) => ({
+			...s,
+			saveAlias: (body) => {
+				sent.push(body.requestId);
+				return Promise.reject(new DataSourceError("Nope.", { status: 500 }));
+			},
+		}));
+		ctrl.setName("Moonlit Market");
+		await ctrl.save();
+		await ctrl.save();
+		expect(new Set(sent).size).toBe(2);
+	});
+
+	it("Back onto a step already saved, then Save, writes nothing; Next goes on past it", async () => {
+		const bodies: unknown[] = [];
+		const { ctrl } = await open((s) => ({
+			...s,
+			saveAlias: (body) => {
+				bodies.push(body);
+				return s.saveAlias(body);
+			},
+		}));
+		ctrl.setName("Moonlit Market");
+		await ctrl.save();
+		ctrl.back();
+		expect(ctrl.view()).toMatchObject({ progress: "1 of 4", status: "saved", savedAs: "Moonlit Market" });
+		await ctrl.save();
+		expect(bodies).toHaveLength(1);
+		expect(ctrl.errors.value).toEqual({});
+		ctrl.next();
+		expect(ctrl.view()?.progress).toBe("2 of 4");
+	});
+
+	it("the places follow a save without reading the page again; a gone place leaves the list", async () => {
+		const reads = vi.fn();
+		const tables = vi.fn();
+		const { ctrl } = await open((s) => ({
+			...s,
+			cleanupWizard: () => {
+				reads();
+				return s.cleanupWizard();
+			},
+			aliasesSnapshot: () => {
+				tables();
+				return s.aliasesSnapshot();
+			},
+		}));
+		expect(ctrl.places().map((p) => p.label)).not.toContain("Moonlit Market");
+		ctrl.setName("Moonlit Market");
+		await ctrl.save();
+		expect(ctrl.places().map((p) => p.label)).toContain("Moonlit Market");
+		expect(reads).toHaveBeenCalledTimes(1);
+		expect(tables).toHaveBeenCalledTimes(1);
+		// Saving to a place that exists leaves the list as it is.
+		const before = ctrl.places();
+		ctrl.setKind("existing");
+		ctrl.setExisting("alias-2");
+		await ctrl.save();
+		expect(ctrl.places()).toEqual(before);
+	});
+
+	it("a place gone since the page opened is said in words and leaves the list", async () => {
+		const { ctrl } = await open((s) => ({
+			...s,
+			saveAlias: () => Promise.resolve({ kind: "gone", message: "That alias is gone." }),
+		}));
+		const first = ctrl.places().at(0);
+		ctrl.setKind("existing");
+		ctrl.setExisting(first?.value ?? "");
+		await ctrl.save();
+		expect(ctrl.notice.value).toMatchObject({ kind: "gone", lines: ["That alias is gone."] });
+		expect(ctrl.places().map((p) => p.value)).not.toContain(first?.value);
+	});
+
+	it("typing in a field takes its mistake off, and typing in another leaves it", async () => {
+		const { ctrl } = await open();
+		await ctrl.save();
+		expect(ctrl.errors.value).toEqual({ name: "Type a name for this place." });
+		ctrl.setMatch("MOONLIT");
+		expect(ctrl.errors.value).toEqual({ name: "Type a name for this place." });
+		ctrl.setName("M");
+		expect(ctrl.errors.value).toEqual({});
+		ctrl.setMatch("  ");
+		await ctrl.save();
+		expect(ctrl.errors.value).toEqual({ match: "Type the bank words to look for." });
+		ctrl.setMatch("MOONLIT");
+		expect(ctrl.errors.value).toEqual({});
+		ctrl.setKind("existing");
+		await ctrl.save();
+		expect(ctrl.errors.value).toEqual({ choice: "Pick a place from the list." });
+		ctrl.setExisting("alias-1");
+		expect(ctrl.errors.value).toEqual({});
 	});
 
 	it("without the box ticked nothing is asked and no entry changes", async () => {

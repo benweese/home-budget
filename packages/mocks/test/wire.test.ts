@@ -97,6 +97,7 @@ import {
 	reconcileSnapshot,
 	settingsSnapshot,
 	cleanupWizardLines,
+	cleanupWizardRead,
 } from "../src/index.ts";
 
 /** What travels: JSON text out and back, the way the Worker answers and the app reads. */
@@ -1140,6 +1141,7 @@ describe("Tidy up with Bob on the wire (MR-212 to MR-214)", () => {
 
 describe("The merchant cleanup wizard on the wire (MR-228)", () => {
 	const snapshot = cleanupWizardSnapshot({
+		read: cleanupWizardRead,
 		snapshot: aliasesSnapshot("list"),
 		lines: cleanupWizardLines("list"),
 	});
@@ -1147,6 +1149,7 @@ describe("The merchant cleanup wizard on the wire (MR-228)", () => {
 	it("the Worker's answer round-trips, and every state reads", () => {
 		for (const scenario of ["list", "one", "empty", "elsewhere"] as const) {
 			const answer = cleanupWizardSnapshot({
+				read: cleanupWizardRead,
 				snapshot: aliasesSnapshot("list"),
 				lines: cleanupWizardLines(scenario),
 			});

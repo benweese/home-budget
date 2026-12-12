@@ -208,6 +208,8 @@ import {
 	cleanupWizardPlan,
 	cleanupWizardSnapshot,
 	cleanupWizardView,
+	wizardWindow,
+	WIZARD_LINE_LIMIT,
 	WIZARD_START,
 } from "@home-budget/core";
 import {
@@ -268,6 +270,7 @@ import {
 	flagsInput,
 	cleanupWizardAccounts,
 	cleanupWizardLines,
+	cleanupWizardRead,
 	cleanupMortgageWords,
 } from "../src/index.ts";
 
@@ -3627,6 +3630,7 @@ describe("The merchant cleanup wizard (MR-228)", () => {
 	const table = aliasesSnapshot("list");
 	const read = (scenario: Parameters<typeof cleanupWizardLines>[0]) =>
 		cleanupWizardSnapshot({
+			read: cleanupWizardRead,
 			snapshot: table,
 			lines: cleanupWizardLines(scenario),
 			accounts: cleanupWizardAccounts(),
@@ -3677,6 +3681,7 @@ describe("The merchant cleanup wizard (MR-228)", () => {
 			// Once the alias is in the table the name is no longer on the list.
 			if (!fresh.ok) throw new Error("no plan");
 			const after = cleanupWizardSnapshot({
+				read: cleanupWizardRead,
 				snapshot: { ...table, aliases: [...table.aliases, { ...fresh.request, id: "alias-new" }] },
 				lines: cleanupWizardLines("list"),
 				accounts: cleanupWizardAccounts(),
@@ -3686,6 +3691,41 @@ describe("The merchant cleanup wizard (MR-228)", () => {
 			expect(read("empty").groups).toEqual([]);
 			expect(cleanupWizardView(read("empty"), WIZARD_START).emptyTitle).toBe("Nothing to clean up");
 			expect(cleanupWizardView(snap, WIZARD_START).progress).toBe("1 of 4");
+			// The words catch every line of the name, even when the lines are as long as each other.
+			const spring = cleanupWizardSnapshot({
+				read: cleanupWizardRead,
+				snapshot: table,
+				lines: [
+					{
+						id: "s1",
+						date: parseIsoDate("2026-12-02"),
+						text: "SPRING VALLEY COFFEE ROASTERS 1",
+						amountCents: -500,
+						hidden: false,
+					},
+					{
+						id: "s2",
+						date: parseIsoDate("2026-12-01"),
+						text: "SPRING VALLEY COFFEE CART 2",
+						amountCents: -400,
+						hidden: false,
+					},
+				],
+			});
+			expect(spring.groups.map((g) => [g.match, g.count])).toEqual([["SPRING VALLEY COFFEE", 2]]);
+			// How far back it read: the demo's year, and the page says so; a cut read says the newest 3,000 were read.
+			expect(cleanupWizardView(snap, WIZARD_START).readNote).toBe(
+				"Read the lines back to Wed, Dec 3, 2025. Older lines are not checked.",
+			);
+			const window = wizardWindow(
+				Array.from({ length: WIZARD_LINE_LIMIT + 1 }, (_, i) => ({
+					id: `w${String(i)}`,
+					date: parseIsoDate(i === 0 ? "2026-01-10" : "2026-11-02"),
+				})),
+				parseIsoDate("2026-12-03"),
+			);
+			expect(window).toMatchObject({ truncated: true, since: "2026-11-02" });
+			expect(window.lines).toHaveLength(WIZARD_LINE_LIMIT);
 		},
 	);
 });

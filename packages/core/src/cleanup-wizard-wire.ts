@@ -4,7 +4,14 @@
  */
 
 import { z } from "zod";
-import type { CleanupWizardSnapshot } from "./cleanup-wizard.ts";
+import {
+	WIZARD_ID_MAX,
+	WIZARD_PLACE_MAX,
+	WIZARD_TEXT_MAX,
+	WIZARD_WHY_MAX,
+	type CleanupWizardSnapshot,
+} from "./cleanup-wizard.ts";
+import { ALIAS_MAX_MATCH } from "./aliases-page.ts";
 import { isIsoDate, type IsoDate } from "./dates.ts";
 
 // See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
@@ -15,15 +22,15 @@ const isoDateSchema: z.ZodType<IsoDate> = z.string().refine(isIsoDate, { error: 
 export const cleanupWizardSnapshotSchema: z.ZodType<CleanupWizardSnapshot> = z.object({
 	groups: z.array(
 		z.object({
-			id: z.string().min(1).max(200),
-			name: z.string().max(400),
-			match: z.string().max(80),
+			id: z.string().min(1).max(WIZARD_ID_MAX),
+			name: z.string().max(WIZARD_TEXT_MAX),
+			match: z.string().max(ALIAS_MAX_MATCH),
 			count: z.number().int().min(1),
 			examples: z
 				.array(
 					z.object({
 						date: isoDateSchema,
-						text: z.string().max(400),
+						text: z.string().max(WIZARD_TEXT_MAX),
 						amountCents: z.number().int(),
 					}),
 				)
@@ -33,12 +40,16 @@ export const cleanupWizardSnapshotSchema: z.ZodType<CleanupWizardSnapshot> = z.o
 	),
 	elsewhere: z.array(
 		z.object({
-			id: z.string().min(1).max(200),
-			name: z.string().max(400),
+			id: z.string().min(1).max(WIZARD_ID_MAX),
+			name: z.string().max(WIZARD_TEXT_MAX),
 			count: z.number().int().min(1),
-			why: z.string().max(1000),
+			why: z.string().max(WIZARD_WHY_MAX),
 		}),
 	),
-	merchants: z.array(z.object({ aliasId: z.string().min(1).max(100), name: z.string().max(200) })),
+	merchants: z.array(
+		z.object({ aliasId: z.string().min(1).max(100), name: z.string().max(WIZARD_PLACE_MAX) }),
+	),
 	looked: z.number().int().min(0),
+	since: isoDateSchema,
+	truncated: z.boolean(),
 });

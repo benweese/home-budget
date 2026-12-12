@@ -4,6 +4,7 @@ import type { RecurringSaveBody } from "@home-budget/core/wire";
 import {
 	aliasesSnapshot,
 	cleanupWizardLines,
+	cleanupWizardRead,
 	cardsSnapshot,
 	demoNow,
 	envelopesSnapshot,
@@ -997,7 +998,11 @@ describe("the Aliases page", () => {
 	});
 
 	it("reads GET /api/aliases/cleanup-wizard for the cleanup wizard and sends nothing with it", async () => {
-		const wizard = cleanupWizardSnapshot({ snapshot: table, lines: cleanupWizardLines("list") });
+		const wizard = cleanupWizardSnapshot({
+			read: cleanupWizardRead,
+			snapshot: table,
+			lines: cleanupWizardLines("list"),
+		});
 		const server = admin(() => json(wizard));
 		expect(await (await server.open()).cleanupWizard()).toEqual(wizard);
 		expect(server.calls).toEqual([{ method: "GET", path: "/api/aliases/cleanup-wizard", body: undefined }]);

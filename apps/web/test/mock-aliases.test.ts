@@ -543,6 +543,16 @@ describe("the merchant cleanup wizard's read (MR-228)", () => {
 		expect(JSON.stringify(snap)).not.toMatch(/SECRET|BAKERY/);
 	});
 
+	it("hides only another person's private envelope, as the API does: the admin's own is on the list (S4)", async () => {
+		// The demo admin made the "trains" envelope (private), so the place tied to it is theirs to see.
+		const snap = await wizard().cleanupWizard();
+		expect(snap.merchants.map((m) => m.name)).toContain("Model Rail Emporium");
+	});
+
+	it("says where the read starts and that nothing was cut", async () => {
+		expect(await wizard().cleanupWizard()).toMatchObject({ since: "2025-12-03", truncated: false });
+	});
+
 	it("each start is one switch away: one name, none, only names it can't fix", async () => {
 		expect((await wizard("one").cleanupWizard()).groups.map((g) => g.match)).toEqual([
 			"COBWEB SUBSCRIPTION BOX",

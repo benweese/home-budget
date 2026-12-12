@@ -17,6 +17,7 @@ import { TextField } from "../../components/TextField.tsx";
 import type { DataSource, Role } from "../../data/data-source.ts";
 import {
 	createCleanupController,
+	type Ask,
 	type BobState,
 	type ChoiceKind,
 	type CleanupController,
@@ -32,6 +33,8 @@ export interface CleanupUi {
 	readonly form: StepForm;
 	readonly errors: FormErrors;
 	readonly saving: boolean;
+	/** "Also apply to N earlier entries?", while it is being asked. */
+	readonly ask: Ask | undefined;
 	readonly notice: Notice | undefined;
 	readonly bob: BobState;
 	/** Bob's name for the step being shown, when he has one. */
@@ -44,6 +47,9 @@ export interface CleanupUi {
 	readonly onMatch: (value: string) => void;
 	readonly onApply: (value: boolean) => void;
 	readonly onSave: () => void;
+	readonly onYes: () => void;
+	readonly onNo: () => void;
+	readonly onCancelAsk: () => void;
 	readonly onSkip: () => void;
 	readonly onBack: () => void;
 	readonly onNext: () => void;
@@ -110,9 +116,57 @@ function BobIdeas({ ui }: { ui: CleanupUi }) {
 					<p class="cw-muted">{W.bobHint}</p>
 				</>
 			)}
-			{bob.kind === "running" && <p class="cw-working">{W.bobRunning}</p>}
-			{bob.kind === "ready" && <p class="cw-muted">{bob.proposals.length === 0 ? W.bobNone : W.bobDone}</p>}
-			{bob.kind === "problem" && <p class="cw-muted">{bob.text}</p>}
+			{/* The status box exists before its words, so "Asking Bob…" and the answer are announced. */}
+			<div role="status" class="cw-bob-status">
+				{bob.kind === "running" && <p class="cw-working">{W.bobRunning}</p>}
+				{bob.kind === "ready" && <p class="cw-muted">{bob.proposals.length === 0 ? W.bobNone : W.bobDone}</p>}
+				{bob.kind === "problem" && <p class="cw-muted">{bob.text}</p>}
+			</div>
+		</div>
+	);
+}
+
+/**
+ * "Also apply to N earlier entries?" (MR-123): the count, a few of the changes in words, what is left alone and what a new place
+ * does to an envelope, then Yes or No. Nothing is written before an answer. Focus lands on it when it appears.
+ */
+function AskPanel({ ask, ui }: { ask: Ask; ui: CleanupUi }) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
+	const { preview } = ask;
+	return (
+		<div class="cw-ask" role="group" aria-labelledby={labelledBy} tabIndex={-1} data-cw-focus="ask">
+			<h3 id={titleId} class="cw-subheading">
+				{preview.question}
+			</h3>
+			<p class="cw-muted">{W.askSaving(ask.merchant, ask.match)}</p>
+			<p>{ask.created ? W.askIntroNew : W.askIntroExisting(ask.merchant)}</p>
+			<h4 class="cw-subheading">{W.askSampleLabel}</h4>
+			<ul class="cw-ask-list">
+				{preview.sample.map((line, index) => (
+					<li key={`${String(index)}:${line}`}>{line}</li>
+				))}
+			</ul>
+			{preview.sampleMore !== "" && <p class="cw-muted">{preview.sampleMore}</p>}
+			{preview.heldWords.length > 0 && (
+				<ul class="cw-ask-list">
+					{preview.heldWords.map((line) => (
+						<li key={line}>{line}</li>
+					))}
+				</ul>
+			)}
+			{preview.capWords !== "" && <p>{preview.capWords}</p>}
+			<div class="cw-actions">
+				<Button onPress={ui.onYes} busy={ui.saving}>
+					{W.askYes(preview.count)}
+				</Button>
+				<Button onPress={ui.onNo} variant="secondary" busy={ui.saving}>
+					{W.askNo}
+				</Button>
+				<Button onPress={ui.onCancelAsk} variant="secondary" busy={ui.saving}>
+					{W.askBack}
+				</Button>
+			</div>
 		</div>
 	);
 }
@@ -124,7 +178,7 @@ function StepCard({ wizard, ui }: { wizard: WizardView; ui: CleanupUi }) {
 	const base = useId();
 	const { group } = wizard;
 	if (group === undefined || wizard.progress === undefined) return null;
-	const { form, errors } = ui;
+	const { form, errors, ask } = ui;
 	const saved = wizard.status === "saved";
 	const places = ui.places;
 	return (
@@ -148,7 +202,8 @@ function StepCard({ wizard, ui }: { wizard: WizardView; ui: CleanupUi }) {
 					</div>
 				</>
 			)}
-			{!saved && (
+			{!saved && ask !== undefined && <AskPanel ask={ask} ui={ui} />}
+			{!saved && ask === undefined && (
 				<form
 					class="cw-form"
 					noValidate
@@ -230,9 +285,11 @@ function StepCard({ wizard, ui }: { wizard: WizardView; ui: CleanupUi }) {
 						<Button onPress={ui.onSkip} variant="secondary" busy={ui.saving}>
 							{W.skip}
 						</Button>
-						<Button submit busy={ui.saving} label={ui.saving ? W.saving : wizard.saveLabel}>
-							{ui.saving ? W.saving : wizard.saveLabel}
-						</Button>
+						<span data-cw-focus="save">
+							<Button submit busy={ui.saving} label={ui.saving ? W.saving : wizard.saveLabel}>
+								{ui.saving ? W.saving : wizard.saveLabel}
+							</Button>
+						</span>
 					</div>
 				</form>
 			)}
@@ -327,7 +384,7 @@ export function CleanupView({ state, message, snapshot, wizard, ui, focus, onRet
 			(el) => el.dataset["cwFocus"] === focus.id,
 		);
 		if (target === undefined) return;
-		const own = ["heading", "empty", "status", "bob"].includes(focus.id);
+		const own = ["heading", "empty", "status", "bob", "ask"].includes(focus.id);
 		(own ? target : (target.querySelector<HTMLElement>("input, select, button") ?? target)).focus();
 	}, [focus.id, focus.seq]);
 	return (
@@ -339,6 +396,7 @@ export function CleanupView({ state, message, snapshot, wizard, ui, focus, onRet
 						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
 					</div>
 					<p class="cw-intro">{W.intro}</p>
+					<p class="cw-muted cw-read-note">{wizard.readNote}</p>
 					{wizard.kind !== "empty" && <BobIdeas ui={ui} />}
 					{wizard.kind === "step" && <StepCard wizard={wizard} ui={ui} />}
 					{wizard.kind === "done" && <DoneCard wizard={wizard} ui={ui} />}
@@ -364,6 +422,7 @@ export function CleanupBody({ ctrl }: { ctrl: CleanupController }) {
 				form: ctrl.form.value,
 				errors: ctrl.errors.value,
 				saving: ctrl.saving.value,
+				ask: ctrl.ask.value,
 				notice: ctrl.notice.value,
 				bob: ctrl.bob.value,
 				bobName: ctrl.bobName(),
@@ -376,6 +435,13 @@ export function CleanupBody({ ctrl }: { ctrl: CleanupController }) {
 				onSave: () => {
 					void ctrl.save();
 				},
+				onYes: () => {
+					void ctrl.confirmApply();
+				},
+				onNo: () => {
+					void ctrl.saveAlone();
+				},
+				onCancelAsk: ctrl.cancelAsk,
 				onSkip: ctrl.skip,
 				onBack: ctrl.back,
 				onNext: ctrl.next,

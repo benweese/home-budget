@@ -12,6 +12,8 @@ import {
 	aliasApplyPlan,
 	aliasApplyResultWords,
 	cleanupWizardSnapshot,
+	envelopeNameFor,
+	wizardWindow,
 	aliasFormCheck,
 	aliasMergeApplyPlan,
 	aliasMergeCheck,
@@ -77,6 +79,9 @@ export interface MockAliases {
 
 /** The moment the demo's question is asked at (the demo's own now). */
 const DEMO_ASKED_AT = "2026-12-03T15:00:00.000Z";
+
+/** Who the demo's admin is: the one person whose private envelopes the admin may see. */
+const VIEWER_ID = "gomez";
 
 const NOT_FOR_YOU = "Only the admin can use the Aliases page.";
 
@@ -185,17 +190,24 @@ export function createMockAliases(
 			);
 		},
 		aliasesSnapshot: () => guard() ?? Promise.resolve(read()),
-		cleanupWizard: () =>
-			guard() ??
-			Promise.resolve(
+		cleanupWizard: () => {
+			const blocked = guard();
+			if (blocked !== undefined) return blocked;
+			const window = wizardWindow(cleanupWizardLines(cleanup ?? "list"), ALIAS_APPLY_TODAY);
+			return Promise.resolve(
 				cleanupWizardSnapshot({
 					snapshot: read(),
-					lines: cleanupWizardLines(cleanup ?? "list"),
+					lines: window.lines,
+					read: { since: window.since, truncated: window.truncated },
 					accounts: cleanupWizardAccounts(),
 					mortgageWords: cleanupMortgageWords(),
-					hiddenEnvelopeIds: new Set(envelopes.filter((e) => e.private).map((e) => e.id)),
+					// Only another person's private envelope is hidden, as in the API: the admin's own is theirs to see.
+					hiddenEnvelopeIds: new Set(
+						envelopes.filter((e) => envelopeNameFor(e, VIEWER_ID) === undefined).map((e) => e.id),
+					),
 				}),
-			),
+			);
+		},
 		saveAlias: (body) => {
 			const blocked = guard();
 			if (blocked !== undefined) return blocked;

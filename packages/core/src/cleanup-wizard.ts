@@ -18,7 +18,8 @@ import {
 } from "./aliases-page.ts";
 import { aliasCleanupSpellings, type TidyGroup } from "./aliases-cleanup.ts";
 import type { AccountRow } from "./accounts.ts";
-import type { IsoDate } from "./dates.ts";
+import { addDays, type IsoDate } from "./dates.ts";
+import { formatDay } from "./format.ts";
 import { matchWords, wordsMatch } from "./matching.ts";
 import {
 	canonicalizeAll,
@@ -31,6 +32,15 @@ import { stripNoteTags } from "./tags.ts";
 
 /** Example lines shown under a name. */
 export const WIZARD_EXAMPLES = 3;
+/** How far back the wizard reads, in days before today. */
+export const WIZARD_DAYS = 365;
+/** Most lines it reads (the newest; hidden ones use up their share too). */
+export const WIZARD_LINE_LIMIT = 3_000;
+/** The wire's limits for the words a step carries (`cleanup-wizard-wire.ts` uses the same numbers). */
+export const WIZARD_ID_MAX = 200;
+export const WIZARD_TEXT_MAX = 400;
+export const WIZARD_WHY_MAX = 1_000;
+export const WIZARD_PLACE_MAX = 200;
 /** Most words the suggested bank words keep: enough to name a place, short enough to catch every spelling of it. */
 const MATCH_WORDS_MAX = 4;
 
@@ -87,6 +97,10 @@ export interface CleanupWizardSnapshot {
 	readonly merchants: readonly WizardMerchant[];
 	/** Lines read (hidden ones are not counted). */
 	readonly looked: number;
+	/** The first day the read covers: a year back, or the oldest line kept when there were more than {@link WIZARD_LINE_LIMIT}. */
+	readonly since: IsoDate;
+	/** More lines than the limit fell in the year: the oldest were not read. */
+	readonly truncated: boolean;
 }
 
 const PROBLEM_WORDS: Readonly<Record<NameProblem, string>> = {
@@ -96,6 +110,18 @@ const PROBLEM_WORDS: Readonly<Record<NameProblem, string>> = {
 	"boilerplate only": "only the bank's own words",
 	"one letter": "one letter",
 };
+
+/**
+ * `text` cut to at most `max` characters at a word boundary (a single word longer than `max` is cut mid-word, since there is no
+ * boundary to use). Never longer than `max`, never ends on a space.
+ */
+export function clipWords(text: string, max: number): string {
+	if (text.length <= max) return text;
+	const cut = text.slice(0, max);
+	if (text.charAt(max) === " ") return cut.trimEnd();
+	const space = cut.lastIndexOf(" ");
+	return (space > 0 ? cut.slice(0, space) : cut).trimEnd();
+}
 
 /** A line's leading words: up to the first word that holds a digit, at most four. */
 function leadingRun(text: string): string {
@@ -116,21 +142,74 @@ function leadingRun(text: string): string {
  */
 export function cleanupMatchText(name: string): string {
 	const run = leadingRun(name);
-	return (run === "" ? name.trim() : run).slice(0, ALIAS_MAX_MATCH);
+	return clipWords(run === "" ? name.trim() : run, ALIAS_MAX_MATCH);
 }
 
-const whyElsewhere = (g: CleanupGroup): string => {
+/**
+ * The bank words that catch every line of a name: the leading run of each line (see {@link leadingRun}), cut back to the words they
+ * all start with, compared without case or punctuation, and spelled as the first (newest) line spells them. A shorter run is a
+ * prefix of the longer ones only when they share their words, so this, not "the shortest run", is what catches them all. Never
+ * longer than an alias Match; undefined when the lines have no words in common to lead with.
+ */
+export function cleanupCommonMatch(texts: readonly string[]): string | undefined {
+	const runs = texts.map((t) =>
+		leadingRun(t)
+			.split(" ")
+			.filter((w) => w !== ""),
+	);
+	const first = runs.at(0);
+	if (first === undefined) return undefined;
+	const same = (a: string, b: string): boolean => matchWords(a).join(" ") === matchWords(b).join(" ");
+	// The first word where any line's run differs or ends (a missing word is "" and matches no word).
+	const miss = first.findIndex((word, k) => runs.some((run) => !same(word, run.at(k) ?? "")));
+	return clipWords((miss < 0 ? first : first.slice(0, miss)).join(" "), ALIAS_MAX_MATCH) || undefined;
+}
+
+/** What an alias reads as when its place is tied to an envelope the viewer may not see: never its name. */
+const HIDDEN_ALIAS = "an alias (name hidden)";
+
+/**
+ * Why a name is not a step, in words. `hidden` says whether a place name (an alias's merchant) belongs to an alias tied to an
+ * envelope the viewer may not see: that name is never printed, since it might say what the envelope is for.
+ */
+const whyElsewhere = (g: CleanupGroup, hidden: (place: string) => boolean): string => {
 	if (g.reason === "ambiguous-alias") {
-		return `These words fit aliases for different places (${(g.candidates ?? []).join(", ")}), so nothing is guessed. Merge those aliases on the Aliases page.`;
+		return `These words fit aliases for different places (${(g.candidates ?? []).map((c) => (hidden(c) ? HIDDEN_ALIAS : c)).join(", ")}), so nothing is guessed. Merge those aliases on the Aliases page.`;
 	}
 	const problem = g.problem === undefined ? "suspect" : PROBLEM_WORDS[g.problem];
 	if (g.resolvedTo !== undefined) {
-		return `An alias names this "${g.resolvedTo}", which can't name a place (${problem}). Fix that alias on the Aliases page.`;
+		return hidden(g.resolvedTo)
+			? `An alias (name hidden) names this with words that can't name a place (${problem}). Fix that alias on the Aliases page.`
+			: `An alias names this "${g.resolvedTo}", which can't name a place (${problem}). Fix that alias on the Aliases page.`;
 	}
 	return `"${g.name}" is ${problem}. Give those entries a real name in the Ledger.`;
 };
 
-const idOf = (reason: CleanupReason, key: string): string => `${reason}|${key}`;
+/** A group's id: its reason and key, held to the wire's limit; two that clip to the same text are told apart by a number. */
+function idOf(reason: CleanupReason, key: string, taken: ReadonlySet<string>): string {
+	let id = clipWords(`${reason}|${key}`, WIZARD_ID_MAX);
+	for (let n = 2; taken.has(id); n++) {
+		const tail = `~${String(n)}`;
+		id = `${clipWords(`${reason}|${key}`, WIZARD_ID_MAX - tail.length)}${tail}`;
+	}
+	return id;
+}
+
+/**
+ * What the wizard reads of a household's lines: the newest {@link WIZARD_LINE_LIMIT} of those in the last {@link WIZARD_DAYS} days
+ * (the day exactly that far back is in, the day before it is out; nothing after today), and where the read starts. When the year
+ * held more lines than the limit, `since` is the oldest line kept and `truncated` says the older ones were not read.
+ */
+export function wizardWindow<L extends Pick<WizardLine, "id" | "date">>(
+	lines: readonly L[],
+	today: IsoDate,
+): { readonly lines: L[]; readonly since: IsoDate; readonly truncated: boolean } {
+	const from = addDays(today, -WIZARD_DAYS);
+	const inside = lines.filter((line) => line.date >= from && line.date <= today).sort(byNewest);
+	if (inside.length <= WIZARD_LINE_LIMIT) return { lines: inside, since: from, truncated: false };
+	const kept = inside.slice(0, WIZARD_LINE_LIMIT);
+	return { lines: kept, since: kept.at(-1)?.date ?? from, truncated: true };
+}
 
 /** The input: the table, the lines, and which envelopes' places are not offered. */
 export interface CleanupWizardInput {
@@ -141,10 +220,13 @@ export interface CleanupWizardInput {
 	readonly hiddenEnvelopeIds?: ReadonlySet<string>;
 	readonly accounts?: readonly AccountRow[];
 	readonly mortgageWords?: readonly string[];
+	/** Where the read starts and whether the limit cut it short: what {@link wizardWindow} said of `lines`. */
+	readonly read: { readonly since: IsoDate; readonly truncated: boolean };
 }
 
-const byNewest = (a: WizardLine, b: WizardLine): number =>
-	a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+function byNewest(a: Pick<WizardLine, "id" | "date">, b: Pick<WizardLine, "id" | "date">): number {
+	return a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
 
 /**
  * The wizard's steps from the household's lines: every visible line is resolved the way reconcile reads it (MR-098), the names that
@@ -171,47 +253,79 @@ export function cleanupWizardSnapshot(input: CleanupWizardInput): CleanupWizardS
 		},
 	);
 
+	const hiddenIds = input.hiddenEnvelopeIds ?? new Set<string>();
+	// A place name that belongs to an alias tied to an envelope the viewer may not see is never printed.
+	const hiddenPlaces = new Set(
+		snapshot.aliases
+			.filter((a) => a.envelopeId !== undefined && hiddenIds.has(a.envelopeId))
+			.map((a) => canonicalKey(a.merchant)),
+	);
+	const isHiddenPlace = (name: string): boolean => hiddenPlaces.has(canonicalKey(name));
+
 	const groups: WizardGroup[] = [];
 	const elsewhere: WizardElsewhere[] = [];
+	const taken = new Set<string>();
 	for (const g of canon.cleanupList) {
 		const own = g.bankLineIds.flatMap((id) => byId.get(id) ?? []);
-		const id = idOf(g.reason, g.key);
+		const id = idOf(g.reason, g.key, taken);
+		taken.add(id);
 		if (g.reason !== "no-match") {
-			elsewhere.push({ id, name: g.name, count: g.count, why: whyElsewhere(g) });
+			elsewhere.push({
+				id,
+				name: clipWords(g.name, WIZARD_TEXT_MAX),
+				count: g.count,
+				why: clipWords(whyElsewhere(g, isHiddenPlace), WIZARD_WHY_MAX),
+			});
 			continue;
 		}
-		// The shortest leading run: it is a prefix of every line of the name, so it catches them all.
-		const runs = own.map((l) => leadingRun(l.text)).filter((run) => run !== "");
-		const shortest = runs.reduce<string | undefined>(
-			(best, run) => (best === undefined || run.split(" ").length < best.split(" ").length ? run : best),
-			undefined,
-		);
 		groups.push({
 			id,
-			name: g.name,
-			match: shortest ?? cleanupMatchText(g.name),
+			name: clipWords(g.name, WIZARD_TEXT_MAX),
+			match: cleanupCommonMatch(own.map((l) => l.text)) ?? cleanupMatchText(g.name),
 			count: g.count,
-			examples: own
-				.slice(0, WIZARD_EXAMPLES)
-				.map((l) => ({ date: l.date, text: l.text, amountCents: l.amountCents })),
+			examples: own.slice(0, WIZARD_EXAMPLES).map((l) => ({
+				date: l.date,
+				text: clipWords(l.text, WIZARD_TEXT_MAX),
+				amountCents: l.amountCents,
+			})),
 			more: Math.max(0, own.length - WIZARD_EXAMPLES),
 		});
 	}
 
-	const hidden = input.hiddenEnvelopeIds ?? new Set<string>();
 	const seen = new Set<string>();
 	const merchants: WizardMerchant[] = [];
 	for (const alias of snapshot.aliases) {
-		if (alias.envelopeId !== undefined && hidden.has(alias.envelopeId)) continue;
+		if (alias.envelopeId !== undefined && hiddenIds.has(alias.envelopeId)) continue;
 		const key = canonicalKey(alias.merchant);
 		if (key === "" || seen.has(key)) continue;
 		seen.add(key);
-		merchants.push({ aliasId: alias.id, name: alias.merchant });
+		merchants.push({ aliasId: alias.id, name: clipWords(alias.merchant, WIZARD_PLACE_MAX) });
 	}
-	merchants.sort(
-		(a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || (a.name < b.name ? -1 : 1),
-	);
-	return { groups, elsewhere, merchants, looked: visible.length };
+	merchants.sort(byPlace);
+	return {
+		groups,
+		elsewhere,
+		merchants,
+		looked: visible.length,
+		since: input.read.since,
+		truncated: input.read.truncated,
+	};
+}
+
+const byPlace = (a: WizardMerchant, b: WizardMerchant): number =>
+	a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || (a.name < b.name ? -1 : 1);
+
+/** The same list with one place added (a new alias the admin just saved) or taken away (one that is gone); once per name, in order. */
+export function wizardMerchantsAfter(
+	merchants: readonly WizardMerchant[],
+	change: { readonly add?: WizardMerchant; readonly remove?: string },
+): WizardMerchant[] {
+	const kept = merchants.filter((m) => m.aliasId !== change.remove);
+	const add = change.add;
+	if (add !== undefined && !kept.some((m) => canonicalKey(m.name) === canonicalKey(add.name))) {
+		kept.push({ aliasId: add.aliasId, name: clipWords(add.name, WIZARD_PLACE_MAX) });
+	}
+	return kept.sort(byPlace);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -297,6 +411,8 @@ export interface WizardView {
 	readonly summary: string;
 	readonly emptyTitle: string;
 	readonly emptyText: string;
+	/** How far back the read went, in one sentence (shown on every state, the empty one too). */
+	readonly readNote: string;
 	readonly elsewhere: readonly WizardElsewhere[];
 	/** "2 names this wizard can't fix", or "" when there are none. */
 	readonly elsewhereTitle: string;
@@ -310,6 +426,16 @@ function summaryOf(saved: number, skipped: number): string {
 	if (saved > 0) return `You named ${plural(saved, "place", "places")}.`;
 	if (skipped > 0) return `You skipped ${String(skipped)}.`;
 	return "Nothing was changed.";
+}
+
+/** "Tue, Dec 15, 2025": the day with its year, since a read reaches back a year. */
+const withYear = (day: IsoDate): string => `${formatDay(day)}, ${day.slice(0, 4)}`;
+
+/** One sentence on how far back the read went, so "nothing to clean up" is never taken to cover more than it read. */
+export function wizardReadNote(snapshot: Pick<CleanupWizardSnapshot, "since" | "truncated">): string {
+	return snapshot.truncated
+		? `Read the newest ${String(WIZARD_LINE_LIMIT)} lines, back to ${withYear(snapshot.since)}. Older lines are not checked.`
+		: `Read the lines back to ${withYear(snapshot.since)}. Older lines are not checked.`;
 }
 
 /** What the screen shows for a state: the step, its progress and buttons, or the end, or the empty page. */
@@ -326,6 +452,7 @@ export function cleanupWizardView(snapshot: CleanupWizardSnapshot, state: Wizard
 		skippedCount,
 		canReview: skippedCount > 0,
 		summary: summaryOf(savedCount, skippedCount),
+		readNote: wizardReadNote(snapshot),
 		elsewhere,
 		elsewhereTitle:
 			elsewhere.length === 0 ? "" : `${plural(elsewhere.length, "name", "names")} this wizard can't fix`,
@@ -339,7 +466,9 @@ export function cleanupWizardView(snapshot: CleanupWizardSnapshot, state: Wizard
 			saveLabel: "Save and next",
 			emptyTitle: none ? "Nothing to clean up" : "Nothing to name here",
 			emptyText: none
-				? "Every bank name in your recent entries already reads as a place. New names can show up after the next bank pull."
+				? snapshot.truncated
+					? "Every bank name in the lines it read already reads as a place. Older lines were not read."
+					: "Every bank name in your recent entries already reads as a place. New names can show up after the next bank pull."
 				: "No name here can be fixed with an alias. The ones below need a different fix.",
 		};
 	}

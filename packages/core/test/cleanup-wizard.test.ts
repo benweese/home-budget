@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+	WIZARD_DAYS,
 	WIZARD_EXAMPLES,
+	WIZARD_ID_MAX,
+	WIZARD_LINE_LIMIT,
+	WIZARD_PLACE_MAX,
+	WIZARD_TEXT_MAX,
+	WIZARD_WHY_MAX,
+	addDays,
+	clipWords,
+	cleanupCommonMatch,
+	wizardMerchantsAfter,
+	wizardReadNote,
+	wizardWindow,
 	bobNameFor,
 	cleanupMatchText,
 	cleanupWizardPlan,
@@ -16,6 +28,7 @@ import {
 	type TidyGroup,
 	type WizardLine,
 } from "../src/index.ts";
+import { cleanupWizardSnapshotSchema } from "../src/cleanup-wizard-wire.ts";
 
 const d = parseIsoDate;
 const words: BankLineWords = {
@@ -64,8 +77,9 @@ const lines: WizardLine[] = [
 	line("MOONLIT CRYPT SECRETS", "2026-11-30", -9_900, true),
 	line("LONE TAGGED SHOP #weekend", "2026-12-04"),
 ];
+const READ = { since: d("2025-12-04"), truncated: false };
 const make = (over: Partial<Parameters<typeof cleanupWizardSnapshot>[0]> = {}): CleanupWizardSnapshot =>
-	cleanupWizardSnapshot({ snapshot: base, lines, ...over });
+	cleanupWizardSnapshot({ read: READ, snapshot: base, lines, ...over });
 
 describe("cleanupMatchText", () => {
 	it("keeps the leading words up to the first one with a digit", () => {
@@ -153,6 +167,7 @@ describe("cleanupWizardSnapshot", () => {
 
 	it("is empty when every line reads as a place", () => {
 		const none = cleanupWizardSnapshot({
+			read: READ,
 			snapshot: base,
 			lines: [line("GRAVESIDE GROCER #1", "2026-12-01")],
 		});
@@ -161,7 +176,7 @@ describe("cleanupWizardSnapshot", () => {
 	});
 
 	it("is the same whatever order the lines come in", () => {
-		const shuffled = cleanupWizardSnapshot({ snapshot: base, lines: [...lines].reverse() });
+		const shuffled = cleanupWizardSnapshot({ read: READ, snapshot: base, lines: [...lines].reverse() });
 		expect(shuffled).toEqual(snap);
 	});
 
@@ -205,7 +220,7 @@ describe("the wizard's steps", () => {
 		const one = { ...line("AAA SHOP #1", "2026-12-01"), id: "a-1" };
 		const two = { ...line("AAA SHOP #2", "2026-12-01"), id: "a-2" };
 		const read = (order: WizardLine[]) =>
-			cleanupWizardSnapshot({ snapshot: base, lines: order })
+			cleanupWizardSnapshot({ read: READ, snapshot: base, lines: order })
 				.groups.at(0)
 				?.examples.map((e) => e.text);
 		expect(read([two, one])).toEqual(["AAA SHOP #1", "AAA SHOP #2"]);
@@ -264,12 +279,16 @@ describe("the wizard's steps", () => {
 	});
 
 	it("is empty with nothing to fix, in plain words", () => {
-		const none = cleanupWizardSnapshot({ snapshot: base, lines: [] });
+		const none = cleanupWizardSnapshot({ read: READ, snapshot: base, lines: [] });
 		expect(cleanupWizardView(none, WIZARD_START)).toMatchObject({
 			kind: "empty",
 			emptyTitle: "Nothing to clean up",
 		});
-		const onlyElsewhere = cleanupWizardSnapshot({ snapshot: base, lines: [line("Card", "2026-12-01")] });
+		const onlyElsewhere = cleanupWizardSnapshot({
+			read: READ,
+			snapshot: base,
+			lines: [line("Card", "2026-12-01")],
+		});
 		expect(cleanupWizardView(onlyElsewhere, WIZARD_START)).toMatchObject({
 			kind: "empty",
 			emptyTitle: "Nothing to name here",
@@ -282,7 +301,8 @@ describe("the wizard's steps", () => {
 			cleanupWizardView(make({ lines: lines.filter((l) => l.text !== "Card") }), WIZARD_START).elsewhereTitle,
 		).toBe("1 name this wizard can't fix");
 		expect(
-			cleanupWizardView(cleanupWizardSnapshot({ snapshot: base, lines: [] }), WIZARD_START).elsewhereTitle,
+			cleanupWizardView(cleanupWizardSnapshot({ read: READ, snapshot: base, lines: [] }), WIZARD_START)
+				.elsewhereTitle,
 		).toBe("");
 	});
 });
@@ -417,5 +437,329 @@ describe("bobNameFor", () => {
 				proposal("Two", ["COBWEB SUBSCRIPTION BOX"]),
 			]),
 		).toBe("One");
+	});
+});
+
+describe("the bank words (S1): the longest words every line starts with", () => {
+	const words = (...texts: string[]): string | undefined =>
+		cleanupWizardSnapshot({
+			read: READ,
+			snapshot: base,
+			lines: texts.map((t, i) => line(t, `2026-12-0${String(i + 1)}`)),
+		}).groups.at(0)?.match;
+
+	it("two lines whose runs are as long as each other still share one set of words", () => {
+		expect(words("SPRING VALLEY COFFEE ROASTERS 1", "SPRING VALLEY COFFEE CART 2")).toBe(
+			"SPRING VALLEY COFFEE",
+		);
+	});
+	it("every line of the name is caught by the words", () => {
+		const texts = [
+			"SPRING VALLEY COFFEE ROASTERS 1",
+			"SPRING VALLEY COFFEE CART 2",
+			"SPRING VALLEY COFFEE 3",
+		];
+		const match = words(...texts) ?? "";
+		for (const text of texts) expect(text.toUpperCase().startsWith(match)).toBe(true);
+	});
+	it("reads case and punctuation as the same word, and spells it as the newest line does", () => {
+		expect(words("Spring Valley Coffee Roasters 1", "SPRING, VALLEY COFFEE Cart 2")).toBe(
+			"SPRING, VALLEY COFFEE",
+		);
+		expect(words("Spring Valley Coffee Roasters 1", "SPRING VALLEY COFFEE Cart 2")).toBe(
+			"SPRING VALLEY COFFEE",
+		);
+	});
+	it("keeps four words when the lines agree on four", () => {
+		expect(words("ONE TWO THREE FOUR FIVE 1", "ONE TWO THREE FOUR SIX 2")).toBe("ONE TWO THREE FOUR");
+	});
+	it("a name that starts with a number falls back to the whole name", () => {
+		expect(words("7 ELEVEN 12", "7 ELEVEN 13")).toBe("7 ELEVEN 13");
+	});
+});
+
+describe("cleanupCommonMatch", () => {
+	it("is the words every line starts with, spelled as the first line spells them", () => {
+		expect(cleanupCommonMatch(["Ravens Roost 1", "RAVENS ROOST 2"])).toBe("Ravens Roost");
+		expect(cleanupCommonMatch(["Ravens Roost Cafe 1", "Ravens Roost 2", "Ravens Roost Gift 3"])).toBe(
+			"Ravens Roost",
+		);
+	});
+	it("is nothing when the lines share no first word, or one has no words to lead with", () => {
+		expect(cleanupCommonMatch(["MOONLIT-MARKET 1", "MOONLIT MARKET 2"])).toBeUndefined();
+		expect(cleanupCommonMatch(["Ravens Roost 1", "7 Ravens"])).toBeUndefined();
+		expect(cleanupCommonMatch(["12 Ravens", "Ravens 2"])).toBeUndefined();
+		expect(cleanupCommonMatch([])).toBeUndefined();
+	});
+	it("is one line's own words when there is one line", () => {
+		expect(cleanupCommonMatch(["Ravens Roost 1"])).toBe("Ravens Roost");
+	});
+});
+
+describe("one odd line can't break the page (M2)", () => {
+	const long = (c: string) => c.repeat(30);
+	const odd = `${long("A")} ${long("B")} ${long("C")} ${long("D")} #1`;
+	const huge = `${"Z".repeat(600)} #1`;
+	const big = make({
+		lines: [
+			line(odd, "2026-12-01"),
+			line(odd, "2026-11-01"),
+			line(huge, "2026-12-02"),
+			line(huge, "2026-11-02"),
+		],
+	});
+
+	it("cuts the bank words at a word boundary, never over an alias Match", () => {
+		const match = big.groups.find((g) => g.name.startsWith("AAAA"))?.match;
+		expect(match).toBe(`${long("A")} ${long("B")}`);
+		expect(match?.length).toBeLessThanOrEqual(80);
+	});
+	it("cuts a single word longer than the limit mid-word", () => {
+		expect(big.groups.find((g) => g.name.startsWith("ZZZZ"))?.match).toBe("Z".repeat(80));
+	});
+	it("holds a name, a line, an id and a reason to the wire's limits", () => {
+		for (const g of big.groups) {
+			expect(g.name.length).toBeLessThanOrEqual(WIZARD_TEXT_MAX);
+			expect(g.id.length).toBeLessThanOrEqual(WIZARD_ID_MAX);
+			for (const e of g.examples) expect(e.text.length).toBeLessThanOrEqual(WIZARD_TEXT_MAX);
+		}
+		expect(big.groups.some((g) => g.name.length === WIZARD_TEXT_MAX)).toBe(true);
+	});
+	it("so the answer always fits its own schema", () => {
+		expect(cleanupWizardSnapshotSchema.safeParse(big).success).toBe(true);
+	});
+	it("a name and a reason that run long are held too, and the ids stay apart", () => {
+		const longName = "X".repeat(500);
+		const tied: AliasRecord[] = [
+			{ id: "t1", match: "Hemlock", merchant: longName, notes: "" },
+			{ id: "t2", match: "Company", merchant: `${longName}Y`, notes: "" },
+			{ id: "t3", match: "Mystery", merchant: "and", notes: "" },
+		];
+		const snap = cleanupWizardSnapshot({
+			read: READ,
+			snapshot: { ...base, aliases: tied },
+			lines: [
+				line(`HEMLOCK COMPANY ${"W".repeat(500)}`, "2026-12-01"),
+				line(`MYSTERY ${"V".repeat(500)} 2`, "2026-12-02"),
+			],
+		});
+		expect(snap.elsewhere.length).toBeGreaterThan(0);
+		for (const e of snap.elsewhere) {
+			expect(e.why.length).toBeLessThanOrEqual(WIZARD_WHY_MAX);
+			expect(e.name.length).toBeLessThanOrEqual(WIZARD_TEXT_MAX);
+		}
+		expect(cleanupWizardSnapshotSchema.safeParse(snap).success).toBe(true);
+		const ids = [...snap.groups, ...snap.elsewhere].map((g) => g.id);
+		expect(new Set(ids).size).toBe(ids.length);
+	});
+	it("two groups whose ids clip to the same text still get different ids", () => {
+		const a = `${"Q".repeat(250)} ONE`;
+		const b = `${"Q".repeat(250)} TWO`;
+		const snap = make({
+			lines: [line(a, "2026-12-01"), line(b, "2026-12-02")],
+		});
+		const ids = snap.groups.map((g) => g.id);
+		expect(ids).toHaveLength(2);
+		expect(new Set(ids).size).toBe(2);
+		for (const id of ids) expect(id.length).toBeLessThanOrEqual(WIZARD_ID_MAX);
+	});
+	it("three ids that clip alike are told apart too", () => {
+		const names = ["ONE", "TWO", "THREE"].map((w) => `${"Q".repeat(250)} ${w}`);
+		const snap = make({ lines: names.map((t, i) => line(t, `2026-12-0${String(i + 1)}`)) });
+		const ids = snap.groups.map((g) => g.id);
+		expect(new Set(ids).size).toBe(3);
+		expect(ids.filter((id) => id.endsWith("~3"))).toHaveLength(1);
+	});
+	it("a place name past the limit is cut", () => {
+		const snap = make({
+			snapshot: { ...base, aliases: [{ id: "p1", match: "Plaza", merchant: "P".repeat(300), notes: "" }] },
+			lines: [],
+		});
+		expect(snap.merchants.at(0)?.name.length).toBe(WIZARD_PLACE_MAX);
+	});
+});
+
+describe("the wire's limits", () => {
+	it("are the numbers the schema and the page rely on", () => {
+		expect([WIZARD_ID_MAX, WIZARD_TEXT_MAX, WIZARD_WHY_MAX, WIZARD_PLACE_MAX]).toEqual([
+			200, 400, 1_000, 200,
+		]);
+		expect([WIZARD_DAYS, WIZARD_LINE_LIMIT]).toEqual([365, 3_000]);
+	});
+});
+
+describe("clipWords", () => {
+	it("leaves a short text alone and cuts at the last word that fits", () => {
+		expect(clipWords("one two", 10)).toBe("one two");
+		expect(clipWords("one two three", 9)).toBe("one two");
+		expect(clipWords("one two three", 7)).toBe("one two");
+		expect(clipWords("one two three", 8)).toBe("one two");
+	});
+	it("keeps a word that ends exactly at the limit", () => {
+		expect(clipWords("one two three", 3)).toBe("one");
+		expect(clipWords("abcd efgh", 4)).toBe("abcd");
+	});
+	it("cuts a single long word where it stands", () => {
+		expect(clipWords("abcdefgh", 4)).toBe("abcd");
+		expect(clipWords(" abcdefgh", 4)).toBe(" abc");
+	});
+	it("keeps a text exactly as long as the limit, spaces and all", () => {
+		expect(clipWords("one two", 7)).toBe("one two");
+	});
+	it("never ends on a space, even after a double space", () => {
+		expect(clipWords("one two  three", 8)).toBe("one two");
+		expect(clipWords("one  twothree", 6)).toBe("one");
+	});
+});
+
+describe("a private alias's name never leaks through the reasons (M3)", () => {
+	const phantom: AliasRecord[] = [
+		...aliases,
+		{ id: "h1", match: "Phantom", merchant: "Card", envelopeId: "secret", notes: "" },
+		{ id: "h2", match: "Crow", merchant: "Secret Crow Cafe", envelopeId: "secret", notes: "" },
+		{ id: "h3", match: "Cafe", merchant: "Corner Cafe", notes: "" },
+	];
+	const input = {
+		snapshot: {
+			...base,
+			aliases: phantom,
+			envelopes: [...base.envelopes, { value: "secret", label: "Secret" }],
+		},
+		lines: [line("PHANTOM SHOP", "2026-12-01"), line("CROW CAFE", "2026-12-02")],
+	};
+
+	it("says plainly that a hidden alias gave the suspect name, without the name", () => {
+		const snap = make({ ...input, hiddenEnvelopeIds: new Set(["secret"]) });
+		const why = snap.elsewhere.find((e) => e.name.startsWith("PHANTOM"))?.why ?? "";
+		expect(why).toContain("An alias (name hidden)");
+		expect(why).not.toContain('"Card"');
+	});
+	it("hides a tied alias's name but still names the visible one", () => {
+		const snap = make({ ...input, hiddenEnvelopeIds: new Set(["secret"]) });
+		const why = snap.elsewhere.find((e) => e.name.startsWith("CROW"))?.why ?? "";
+		expect(why).toContain("an alias (name hidden)");
+		expect(why).toContain("Corner Cafe");
+		expect(JSON.stringify(snap)).not.toContain("Secret Crow");
+	});
+	it("shows the names when the viewer may see the envelope", () => {
+		const snap = make(input);
+		expect(JSON.stringify(snap)).toContain("Secret Crow Cafe");
+		expect(JSON.stringify(snap)).toContain('\\"Card\\"');
+	});
+});
+
+describe("how far back the read went (M4)", () => {
+	const today = d("2026-12-03");
+	const at = (day: string, n: number): WizardLine => ({
+		id: `w${String(n).padStart(5, "0")}`,
+		date: d(day),
+		text: "SOME SHOP",
+		amountCents: -100,
+		hidden: false,
+	});
+
+	it("reads exactly 365 days back and not the day before", () => {
+		expect(WIZARD_DAYS).toBe(365);
+		const from = addDays(today, -365);
+		const win = wizardWindow(
+			[at(from, 1), at(addDays(today, -366), 2), at("2026-12-03", 3), at("2026-12-04", 4)],
+			today,
+		);
+		expect(win.lines.map((l) => l.id)).toEqual(["w00003", "w00001"]);
+		expect(win).toMatchObject({ since: from, truncated: false });
+	});
+	it("keeps all 3000 lines and does not call that cut", () => {
+		const many = Array.from({ length: WIZARD_LINE_LIMIT }, (_, i) => at("2026-11-01", i));
+		expect(wizardWindow(many, today)).toMatchObject({ truncated: false, since: addDays(today, -365) });
+		expect(wizardWindow(many, today).lines).toHaveLength(WIZARD_LINE_LIMIT);
+	});
+	it("with 3001 lines keeps the newest 3000, starts at the oldest kept day and says it was cut", () => {
+		const many = [
+			at("2026-01-15", 0),
+			...Array.from({ length: WIZARD_LINE_LIMIT }, (_, i) =>
+				at(i < 1_500 ? "2026-11-05" : "2026-11-01", i + 1),
+			),
+		];
+		const win = wizardWindow(many, today);
+		expect(win.lines).toHaveLength(WIZARD_LINE_LIMIT);
+		expect(win.lines.some((l) => l.id === "w00000")).toBe(false);
+		expect(win).toMatchObject({ truncated: true, since: "2026-11-01" });
+	});
+	it("is the same whatever order the lines come in", () => {
+		const a = [at("2026-11-02", 1), at("2026-11-03", 2), at("2026-11-04", 3)];
+		expect(wizardWindow([...a].reverse(), today)).toEqual(wizardWindow(a, today));
+	});
+	it("an empty read still says where it started", () => {
+		expect(wizardWindow([], today)).toEqual({ lines: [], since: addDays(today, -365), truncated: false });
+	});
+
+	it("says it in one sentence, with the year, and says so when the limit cut it", () => {
+		expect(wizardReadNote({ since: d("2025-12-03"), truncated: false })).toBe(
+			"Read the lines back to Wed, Dec 3, 2025. Older lines are not checked.",
+		);
+		expect(wizardReadNote({ since: d("2026-02-01"), truncated: true })).toBe(
+			"Read the newest 3000 lines, back to Sun, Feb 1, 2026. Older lines are not checked.",
+		);
+	});
+	it("the view carries it on every state, and an empty page that was cut does not claim it read everything", () => {
+		const note = (snap: CleanupWizardSnapshot) => cleanupWizardView(snap, WIZARD_START).readNote;
+		expect(note(make())).toBe(wizardReadNote(READ));
+		const cut = cleanupWizardSnapshot({
+			read: { since: d("2026-02-01"), truncated: true },
+			snapshot: base,
+			lines: [],
+		});
+		const view = cleanupWizardView(cut, WIZARD_START);
+		expect(view).toMatchObject({ kind: "empty", emptyTitle: "Nothing to clean up" });
+		expect(view.emptyText).toBe(
+			"Every bank name in the lines it read already reads as a place. Older lines were not read.",
+		);
+		expect(view.readNote).toContain("newest 3000 lines");
+		const whole = cleanupWizardView(
+			cleanupWizardSnapshot({ read: READ, snapshot: base, lines: [] }),
+			WIZARD_START,
+		);
+		expect(whole.emptyText).toContain("in your recent entries");
+	});
+	it("the snapshot carries the read's start and cut", () => {
+		const snap = cleanupWizardSnapshot({
+			read: { since: d("2026-02-01"), truncated: true },
+			snapshot: base,
+			lines,
+		});
+		expect(snap).toMatchObject({ since: "2026-02-01", truncated: true });
+		expect(cleanupWizardSnapshotSchema.safeParse(snap).success).toBe(true);
+	});
+});
+
+describe("wizardMerchantsAfter", () => {
+	const list = [
+		{ aliasId: "a", name: "Alpha" },
+		{ aliasId: "c", name: "Charlie" },
+	];
+	it("adds a place in order, once per name", () => {
+		expect(wizardMerchantsAfter(list, { add: { aliasId: "b", name: "Bravo" } }).map((m) => m.name)).toEqual([
+			"Alpha",
+			"Bravo",
+			"Charlie",
+		]);
+		expect(wizardMerchantsAfter(list, { add: { aliasId: "x", name: "alpha" } })).toEqual(list);
+	});
+	it("cuts a long name it adds, and orders names that differ only by an accent the same way either time", () => {
+		const long = wizardMerchantsAfter([], { add: { aliasId: "z", name: "Z".repeat(300) } });
+		expect(long.at(0)?.name).toHaveLength(WIZARD_PLACE_MAX);
+		const forward = wizardMerchantsAfter([{ aliasId: "b", name: "Café Noir" }], {
+			add: { aliasId: "a", name: "Cafe Noir" },
+		});
+		const backward = wizardMerchantsAfter([{ aliasId: "a", name: "Cafe Noir" }], {
+			add: { aliasId: "b", name: "Café Noir" },
+		});
+		expect(forward.map((m) => m.name)).toEqual(["Cafe Noir", "Café Noir"]);
+		expect(backward).toEqual(forward);
+	});
+	it("takes a place away by its alias id, and leaves the list as it was otherwise", () => {
+		expect(wizardMerchantsAfter(list, { remove: "a" })).toEqual([{ aliasId: "c", name: "Charlie" }]);
+		expect(wizardMerchantsAfter(list, {})).toEqual(list);
+		expect(list).toHaveLength(2);
 	});
 });

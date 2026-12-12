@@ -184,6 +184,22 @@ describe("a private envelope", () => {
 		expect((await call("/api/aliases/cleanup-wizard", { as: "morticia" })).status).toBe(403);
 	});
 
+	test("the cleanup wizard never prints the name of an alias tied to another person's private envelope", async () => {
+		// An alias for her private envelope and a line its words fit: whatever the wizard says about that line, the alias's name
+		// is not in it (core's own test covers the wording).
+		await sql(
+			`INSERT INTO aliases (id, match, merchant, envelope_id, created_at)
+			 VALUES ('alias-960', 'MOTH BALL EMPORIUM', 'Hidden Moth Gift', 'surprise', '2026-12-01T12:00:00Z')`,
+		);
+		await sql(
+			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_at, updated_at)
+			 VALUES ('entry-964', '2026-12-02', -1800, 'posted', 'bank', 0, 'MOTH BALL EMPORIUM', 'household', '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z')`,
+		);
+		const res = await call("/api/aliases/cleanup-wizard", { as: "gomez" });
+		expect(res.status).toBe(200);
+		expect(await res.text()).not.toMatch(/Hidden Moth/i);
+	});
+
 	test("the weekly amounts of an envelope carry no name to leak", async () => {
 		const res = await client("gomez").api.envelopes[":id"]["weekly-amounts"].$get({
 			param: { id: "groceries" },

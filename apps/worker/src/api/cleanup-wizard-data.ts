@@ -1,5 +1,5 @@
 /**
- * What the merchant cleanup wizard reads (MR-228): the household's bank-sourced entries of the last {@link WIZARD_DAYS} days as
+ * What the merchant cleanup wizard reads (MR-228): the household's bank-sourced entries of the last year as
  * lines, handed to core's `cleanupWizardSnapshot`. The Worker never stores the bank's raw text, so a line is the entry's note
  * (tags stripped), like the Aliases page's recent lines. Which line may be seen is decided HERE, as for every other view: a line that
  * touches another person's private envelope (by part or by a note's tag), or a charge another person ticked Private, is marked
@@ -8,9 +8,9 @@
  */
 
 import {
-	addDays,
 	cleanupWizardSnapshot,
 	stripNoteTags,
+	wizardWindow,
 	type CleanupWizardSnapshot,
 	type WizardLine,
 } from "@home-budget/core";
@@ -23,21 +23,18 @@ import { loadHousehold, type Household } from "./load.ts";
 import { privacyFor, type Privacy } from "./privacy.ts";
 import { settingsOn } from "./views.ts";
 
-/** How far back the wizard reads, in days before today. */
-export const WIZARD_DAYS = 365;
-/** Most lines it reads (the newest). */
-export const WIZARD_LINE_LIMIT = 3_000;
-
-/** The household's lines as the viewer may read them: hidden ones are kept only so core can drop them, never shown. */
+/**
+ * The household's lines as the viewer may read them: hidden ones are kept only so core can drop them, never shown. How far back
+ * and how many is core's `wizardWindow` (a year, the newest 3,000), which also says where the read starts and whether it was cut.
+ */
 export function wizardLines(
 	household: Household,
 	privacy: Privacy,
 	today: Clock["today"],
 	edited: ReadonlySet<string>,
-): WizardLine[] {
-	const from = addDays(today, -WIZARD_DAYS);
+): ReturnType<typeof wizardWindow<WizardLine>> {
 	const lines = household.entries.flatMap((entry): WizardLine[] => {
-		if (entry.source !== "bank" || entry.date < from || entry.date > today || edited.has(entry.id)) return [];
+		if (entry.source !== "bank" || entry.date > today || edited.has(entry.id)) return [];
 		const text = stripNoteTags(entry.note);
 		if (text === "") return [];
 		const hidden =
@@ -55,7 +52,7 @@ export function wizardLines(
 			},
 		];
 	});
-	return lines.slice(-WIZARD_LINE_LIMIT);
+	return wizardWindow(lines, today);
 }
 
 /** Reads the wizard's steps, fresh. */
@@ -73,9 +70,11 @@ export async function loadCleanupWizard(
 	const privacy = privacyFor(household, viewer);
 	// The aliases table; the wizard reads its own lines, not the page's sample ones.
 	const table = aliasesSnapshotOf(household, aliases, clock, viewer);
+	const read = wizardLines(household, privacy, clock.today, edited);
 	return cleanupWizardSnapshot({
 		snapshot: table,
-		lines: wizardLines(household, privacy, clock.today, edited),
+		lines: read.lines,
+		read: { since: read.since, truncated: read.truncated },
 		hiddenEnvelopeIds: new Set(household.everyEnvelope.filter((e) => privacy.hides(e.id)).map((e) => e.id)),
 		accounts: accountRows.map(accountFromRow),
 		mortgageWords: settingsOn(household, clock).mortgageWords,

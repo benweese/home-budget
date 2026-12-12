@@ -37,6 +37,9 @@ beforeAll(async () => {
 	await entry("cw-typed", "BIRTHDAY GIFT SHOP", { source: "typed" });
 	await entry("cw-gone", "ARCHIVED ABBEY", { archived: true });
 	await entry("cw-old", "ANCIENT ARMOURY", { date: "2025-11-01" });
+	// The day exactly 365 days back is read, the day before it is not (today is 2026-12-03).
+	await entry("cw-edge", "EDGE EMPORIUM", { date: "2025-12-03" });
+	await entry("cw-over", "OVER EMPORIUM", { date: "2025-12-02" });
 	await entry("cw-edited", "RENAMED BY HAND");
 	await sql(
 		`INSERT INTO audit_log (at, actor_kind, actor_id, action, table_name, record_id, before, after) VALUES ('2026-12-02T12:00:00.000Z', 'person', 'gomez', 'update', 'entries', 'cw-edited', NULL, '{"what":"Edited on the Lynx Ledger."}')`,
@@ -75,6 +78,13 @@ describe("GET /api/aliases/cleanup-wizard", () => {
 		]);
 		expect(snap.groups.at(0)?.id).toBe(witch?.id);
 		expect(snap.groups.some((g) => g.match === "CAULDRON AND CO")).toBe(true);
+	});
+
+	test("it says where the read starts: 365 days back, the edge day in and the day before it out", async () => {
+		const snap = await read();
+		expect(snap).toMatchObject({ since: "2025-12-03", truncated: false });
+		expect(snap.groups.some((g) => g.match === "EDGE EMPORIUM")).toBe(true);
+		expect(JSON.stringify(snap)).not.toContain("OVER EMPORIUM");
 	});
 
 	test("typed, archived, old and hand-changed entries are not read", async () => {

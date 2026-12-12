@@ -92,18 +92,98 @@ test("Skip moves on and marks the step; Back returns to it, still open to be nam
 	expect(root.textContent).toContain(W.skippedStatus);
 });
 
-test("also apply to earlier entries: the same save carries the apply and says how many entries changed", async () => {
-	const { root } = await open("one");
+test("also apply to earlier entries asks first: the count, the changes and the envelope warning, then Yes writes", async () => {
+	const { root, source } = await open("one");
 	await expect.element(heading(W.stepHeading("1 of 1"))).toBeVisible();
 	await nameField().fill("Cobweb Subscription Box");
 	await page.getByRole("checkbox", { name: W.applyLabel }).click();
 	await save("Save and finish").click();
+	// The question is up and nothing is written yet.
+	const question = page.getByRole("group", { name: "Also apply to 3 earlier entries?" });
+	await expect.element(question).toBeVisible();
+	expect(document.activeElement).toBe(question.element());
+	expect(root.textContent).toContain(W.askIntroNew);
+	expect(root.textContent).toContain(W.askSampleLabel);
+	expect(root.querySelectorAll(".cw-ask-list li").length).toBeGreaterThan(0);
+	expect(root.querySelectorAll(".cw-ask-list li").length).toBeLessThanOrEqual(5);
+	expect(root.textContent).toContain("Merchant becomes Cobweb Subscription Box.");
+	expect((await source.aliasesSnapshot()).aliases.some((a) => a.merchant === "Cobweb Subscription Box")).toBe(
+		false,
+	);
+	// The form is out of the way while the question is up.
+	expect(nameField().elements()).toHaveLength(0);
+	await page.getByRole("button", { name: W.askYes(3), exact: true }).click();
 	await expect.element(heading(W.doneHeading)).toBeVisible();
 	expect(document.activeElement).toBe(heading(W.doneHeading).element());
 	expect(root.textContent).toContain("You named 1 place.");
 	expect(root.querySelector("[role=status]:not(.load-status)")?.textContent).toContain(
 		"Saved Cobweb Subscription Box.",
 	);
+	expect(root.querySelector("[role=status]:not(.load-status)")?.textContent).toContain(
+		"Applied to 3 entries.",
+	);
+});
+
+test("Back to the form from the question writes nothing and keeps what was typed; No saves only the place", async () => {
+	const { root, source } = await open("one");
+	await nameField().fill("Cobweb Subscription Box");
+	await page.getByRole("checkbox", { name: W.applyLabel }).click();
+	await save("Save and finish").click();
+	await page.getByRole("button", { name: W.askBack, exact: true }).click();
+	await expect.element(nameField()).toHaveValue("Cobweb Subscription Box");
+	expect((await source.aliasesSnapshot()).aliases.some((a) => a.merchant === "Cobweb Subscription Box")).toBe(
+		false,
+	);
+	await save("Save and finish").click();
+	await page.getByRole("button", { name: W.askNo, exact: true }).click();
+	await expect.element(heading(W.doneHeading)).toBeVisible();
+	expect(root.querySelector("[role=status]:not(.load-status)")?.textContent).toContain(W.savedAlone);
+	expect((await source.aliasesSnapshot()).aliases.some((a) => a.merchant === "Cobweb Subscription Box")).toBe(
+		true,
+	);
+});
+
+test("the question for a place that exists says what it takes from that place", async () => {
+	const { root } = await open("one");
+	await page.getByRole("radio", { name: W.choiceExisting }).click();
+	await page.getByRole("combobox", { name: W.existingLabel }).selectOptions("Hemlock & Co.");
+	await page.getByRole("checkbox", { name: W.applyLabel }).click();
+	await save("Save and finish").click();
+	await expect.element(page.getByRole("group", { name: /^Also apply to \d+ earlier entr/ })).toBeVisible();
+	expect(root.textContent).toContain(W.askIntroExisting("Hemlock & Co."));
+	expect(root.textContent).not.toContain(W.askIntroNew);
+});
+
+test("the page says how far back it read, on a step and on the empty page", async () => {
+	const { root } = await open();
+	expect(root.querySelector(".cw-read-note")?.textContent).toBe(
+		"Read the lines back to Wed, Dec 3, 2025. Older lines are not checked.",
+	);
+	root.remove();
+	const empty = await open("empty");
+	expect(empty.root.querySelector(".cw-read-note")?.textContent).toContain("Read the lines back to");
+	expect(empty.root.querySelector(".cw-read-note")?.textContent).toContain("Older lines are not checked.");
+});
+
+test("a field's mistake goes when the admin types in it", async () => {
+	const { root } = await open();
+	await save().click();
+	await flush();
+	expect(nameField().element().getAttribute("aria-invalid")).toBe("true");
+	await nameField().fill("M");
+	await flush();
+	expect(nameField().element().getAttribute("aria-invalid")).not.toBe("true");
+	expect(root.textContent).not.toContain("Type a name for this place.");
+});
+
+test("Bob's block has a status region before he is asked, so his words are announced", async () => {
+	const { root } = await open();
+	const status = root.querySelector(".cw-bob [role=status]");
+	expect(status).not.toBeNull();
+	expect(status?.textContent).toBe("");
+	await page.getByRole("button", { name: W.bobAsk, exact: true }).click();
+	await flush();
+	expect(root.querySelector(".cw-bob [role=status]")?.textContent).not.toBe("");
 });
 
 test("the end names what was done, and the skipped ones can be gone over", async () => {
