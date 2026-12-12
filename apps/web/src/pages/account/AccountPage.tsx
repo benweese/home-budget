@@ -6,6 +6,8 @@ import { useLabelledBy } from "../../components/StateScope.tsx";
 import { LinkButton } from "../../components/LinkButton.tsx";
 import type { AvatarPerson } from "../../avatar-model.ts";
 import type { Role } from "../../data/data-source.ts";
+import type { AccountLink } from "../../route-match.ts";
+import { AccountLists } from "./AccountLists.tsx";
 
 /** Everything the account page shows, as facts: who, in what role, where Log out goes (none on the demo), and whether this is the demo. */
 export interface AccountPageFacts {
@@ -16,15 +18,19 @@ export interface AccountPageFacts {
 }
 
 /**
- * The account page: your name and role, what the role can open, your own details (the `children`) and Log out. The words come from core's
- * `accountPage`; this only lays them out. Log out is a real link (it leaves the app for Access's logout address), not a
+ * The account page (ADR 0032), top to bottom: your name and role, the lists of pages it leads to (the admin's "Manage" editors,
+ * "Settings and help"), your own details (the `children`), and last of all Switch person with Log out. The words come from
+ * core's `accountPage`; this only lays them out. Log out is a real link (it leaves the app for Access's logout address), not a
  * button that scripts a move. The pure view, so `/gallery` and the tests show every state.
  */
 export function AccountPage({
 	facts,
+	links = [],
 	children,
 }: {
 	facts: AccountPageFacts;
+	/** The pages this person's Account page lists (`accountLinks`): the admin's editors and Settings. Help is added by the list. */
+	links?: readonly AccountLink[];
 	/** The person's own details (name, picture, phone, cards), shown between who is signed in and Switch person. */
 	children?: ComponentChildren;
 }) {
@@ -56,6 +62,7 @@ export function AccountPage({
 				</dl>
 				<p class="acct-note">{view.roleNote}</p>
 			</section>
+			<AccountLists links={links} />
 			{children}
 			<section class="card acct-card" aria-labelledby={outLabelled}>
 				<h2 id={outId}>Switch person</h2>
