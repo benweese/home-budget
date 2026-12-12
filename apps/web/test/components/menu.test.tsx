@@ -73,6 +73,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 	expect(listed.filter((r) => r.home === "account").map((r) => r.path)).toEqual([
 		"/reconcile",
 		"/aliases",
+		"/cleanup",
 		"/cards",
 		"/tags",
 		"/recurring",
