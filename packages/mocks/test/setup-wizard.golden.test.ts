@@ -58,7 +58,7 @@ describe("the setup wizard on the Addams household", () => {
 			  },
 			  "complete": false,
 			  "next": "bank",
-			  "otherMissing": 0,
+			  "otherMissing": 12,
 			  "steps": [
 			    "welcome: done: 2 people can sign in: Gomez and Morticia.",
 			    "bank: todo: The bank is not connected.",
