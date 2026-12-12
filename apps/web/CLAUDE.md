@@ -10,7 +10,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
 - **Sentences** come from core's view models or the page's `*-words.ts`, never inline in a component. Help and Emergency never name a password vault, an address or any credential.
 - **A person is named on screen only with `AvatarName`**, so the name never shows without the avatar and never gets cut.
 - **A drag is only a shortcut** (ADR 0023): every move also works by key and by a button or form field (WCAG 2.5.7), on desktop too.
-- **Navigation:** the sidebar is the one way between pages: no "Back to ..." and no new in-page link to another page. The only links that exist are the Ledger's Search button, envelope cards to their charges and the Help footer; don't add more.
+- **Navigation:** the sidebar is the one way between the everyday pages, and the Account page (`/account`) is the one hub for the rest (the admin's editors, Settings, Help, Log out): no "Back to ..." and no other new in-page link to another page. The only other links are the Ledger's Search button, envelope cards to their charges and the Help footer; don't add more. A new page is one entry in `routes.tsx`: a `nav` label puts it in the sidebar, `home: "account"` (with `about`) a row on the Account page, and a test fails for a page that is reachable from neither.
 - **Mock switches** (`?mock=`, `?as=`) are dev and test only and inert in an API build; the stub login code exists only in the `localdev` build. Don't read a switch from the address anywhere else.
 
 ## Look and accessibility
