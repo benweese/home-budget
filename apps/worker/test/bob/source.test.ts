@@ -18,6 +18,7 @@ describe("Bob's source", () => {
 			"bob/act.ts",
 			"bob/ai.ts",
 			"bob/ask.ts",
+			"bob/canary.ts",
 			"bob/cleanup.ts",
 			"bob/neurons.ts",
 			"bob/proposals.ts",

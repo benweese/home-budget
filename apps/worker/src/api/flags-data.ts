@@ -10,7 +10,11 @@
 import {
 	addDays,
 	computeFlags,
+	dateInZone,
+	daysBetween,
 	flagsFor,
+	isIsoDate,
+	type FlagCanaryHit,
 	type FlagEntry,
 	type FlagRecurring,
 	type FlagsInput,
@@ -19,7 +23,8 @@ import {
 	type RawFlag,
 } from "@home-budget/core";
 import { FLAG_UNKNOWN_WORDS, type FlagWriteAnswer } from "@home-budget/core/wire";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import { CANARY_ACTION, CANARY_RECORD, CANARY_TABLE } from "../bob/canary.ts";
 import type { Db } from "../db/index.ts";
 import type { FlagDismissalKind } from "../db/enums.ts";
 import * as t from "../db/schema.ts";
@@ -31,11 +36,20 @@ import { forecastEntriesOf, forecastRecurringOf } from "./model.ts";
 /** How many days of entries the flags read: the longest look-back any rule has (90 days) and a margin. */
 export const FLAG_HISTORY_DAYS = 120;
 
+/** How long a caught canary token stays raised (MR-246): a month, unless someone dismisses it first. */
+export const CANARY_FLAG_DAYS = 30;
+/** The most catches read: a flood of them can't make the flags slow, and the flag only says how many days had one. */
+const CANARY_READ_ROWS = 500;
+
 /** Ids per `IN (...)` read: D1 allows 100 bound values in a statement. */
 const ID_CHUNK = 90;
 
 /** The flags' input from a household read with `entriesFrom` (or whole: only the window is read). */
-export function flagsInputOf(household: Household, today: IsoDate): FlagsInput {
+export function flagsInputOf(
+	household: Household,
+	today: IsoDate,
+	canaryHits: readonly FlagCanaryHit[] = [],
+): FlagsInput {
 	const entriesFrom = addDays(today, -FLAG_HISTORY_DAYS);
 	const settings = householdSettings(household.settingRows, today);
 	const stored = new Map(household.entries.map((entry) => [entry.id, entry]));
@@ -62,13 +76,52 @@ export function flagsInputOf(household: Household, today: IsoDate): FlagsInput {
 		// Every envelope, archived ones too: archiving a private envelope never un-hides what is private to its owner.
 		envelopes: household.everyEnvelope,
 		moves: household.moves.map((m) => m.move),
+		canaryHits,
 	};
+}
+
+/** The prefix an audit line holds: 3 characters at most, or none when the line is not what it should be. */
+function prefixOf(after: string | null): string | undefined {
+	if (after === null) return undefined;
+	try {
+		const parsed: unknown = JSON.parse(after);
+		if (typeof parsed !== "object" || parsed === null || !("prefix" in parsed)) return undefined;
+		const { prefix } = parsed;
+		return typeof prefix === "string" && prefix !== "" ? prefix.slice(0, 3) : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** The canary tokens caught in the last {@link CANARY_FLAG_DAYS} days, newest first, from the audit lines `bob/canary.ts` writes. */
+export async function canaryHitsOf(db: Db, clock: Clock): Promise<FlagCanaryHit[]> {
+	const lines = await db
+		.select({ id: t.auditLog.id, at: t.auditLog.at, after: t.auditLog.after })
+		.from(t.auditLog)
+		.where(
+			and(
+				eq(t.auditLog.action, CANARY_ACTION),
+				eq(t.auditLog.tableName, CANARY_TABLE),
+				eq(t.auditLog.recordId, CANARY_RECORD),
+				// A day of slack for the time zone; the exact cut is made on the household's day below.
+				gte(t.auditLog.at, addDays(clock.today, -(CANARY_FLAG_DAYS + 1))),
+			),
+		)
+		.orderBy(desc(t.auditLog.id))
+		.limit(CANARY_READ_ROWS);
+	return lines.flatMap((line): FlagCanaryHit[] => {
+		const prefix = prefixOf(line.after);
+		const date = dateInZone(new Date(line.at), clock.timeZone);
+		if (prefix === undefined || !isIsoDate(date)) return [];
+		if (daysBetween(date, clock.today) > CANARY_FLAG_DAYS) return [];
+		return [{ id: String(line.id), date, prefix }];
+	});
 }
 
 /** Every flag raised right now, before any dismissal (what a dismiss or undo id is checked against). */
 export async function raisedFlags(db: Db, clock: Clock): Promise<RawFlag[]> {
 	const household = await loadHousehold(db, { entriesFrom: addDays(clock.today, -FLAG_HISTORY_DAYS) });
-	return computeFlags(flagsInputOf(household, clock.today));
+	return computeFlags(flagsInputOf(household, clock.today, await canaryHitsOf(db, clock)));
 }
 
 /** The newest row of each given flag id. */

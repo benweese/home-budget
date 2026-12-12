@@ -12,13 +12,14 @@ import type { IsoDate } from "../dates.ts";
 import type { Envelope, EnvelopeMove } from "../envelopes.ts";
 import type { ForecastEntry, ForecastRecurring } from "../forecast.ts";
 
-/** The five rules, each its own pure function in this folder. */
+/** The six rules, each its own pure function in this folder. */
 export const FLAG_RULES = [
 	"big-charge",
 	"double-charge",
 	"new-subscription",
 	"missing-bill",
 	"envelope-pace",
+	"canary-hit",
 ] as const;
 export type FlagRule = (typeof FLAG_RULES)[number];
 
@@ -84,6 +85,13 @@ export type FlagFacts =
 			readonly expectedCents: number;
 			readonly elapsedDays: number;
 			readonly totalDays: number;
+	  }
+	| {
+			readonly rule: "canary-hit";
+			/** How many model calls were stopped that day. */
+			readonly count: number;
+			/** The first 3 characters of each different token caught, never more. */
+			readonly prefixes: readonly string[];
 	  };
 
 /** What a flag is about, so a page can find it: the entries on the Ledger, the recurring item, the envelope. */
@@ -147,6 +155,16 @@ export interface FlagRecurring extends ForecastRecurring {
 	readonly varies?: true;
 }
 
+/** One canary token caught on its way to the model (MR-246): what the Worker's audit line says, and nothing of the token but its start. */
+export interface FlagCanaryHit {
+	/** The audit line's id: only to tell two catches apart. */
+	readonly id: string;
+	/** The household's day it happened. */
+	readonly date: IsoDate;
+	/** The token's first characters (3 at most are used). */
+	readonly prefix: string;
+}
+
 /** What the rules read. `entries` need only reach back 120 days (and any planned ahead); older ones change nothing. */
 export interface FlagsInput {
 	/** The household's day. */
@@ -160,6 +178,8 @@ export interface FlagsInput {
 	readonly recurring: readonly FlagRecurring[];
 	readonly envelopes: readonly Envelope[];
 	readonly moves: readonly EnvelopeMove[];
+	/** Canary tokens caught lately (MR-246). Left out = none. */
+	readonly canaryHits?: readonly FlagCanaryHit[];
 }
 
 /** Every number a rule judges by, in one place. Tests and the docs read this table. */

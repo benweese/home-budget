@@ -38,6 +38,7 @@ function planted(): ReturnType<typeof input> {
 		entries,
 		recurring: [bill("electric", "Electric", 51350)],
 		envelopes: [weekly("groceries", "Groceries", 22500)],
+		canaryHits: [{ id: "1", date: ago(0), prefix: "fak" }],
 	});
 }
 
