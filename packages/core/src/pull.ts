@@ -30,6 +30,7 @@ import {
 	type ReconcileCounts,
 	type ReconcileWindow,
 } from "./reconcile.ts";
+import { withoutSkippedAdds } from "./reconcile-undo.ts";
 import { rollPlan, type RollState } from "./roll.ts";
 import { reconcilePlan, type ReconcileEntry } from "./writes.ts";
 
@@ -52,6 +53,12 @@ export interface PullInput {
 	 * an owner when the bank pairs them; leave it out and a pairing never touches an owner.
 	 */
 	readonly entryOwners?: ReadonlyMap<string, EntryOwnerFacts>;
+	/**
+	 * Bank lines this pull may not add again: the ones whose added entry the admin took back with "Undo the last reconcile" (MR-251),
+	 * by the bank's own id. They are still read and matched (a planned entry can still confirm against one); only the new entry for
+	 * one is left out, and it is not counted as missing.
+	 */
+	readonly skippedBankLines?: ReadonlySet<string>;
 	readonly today: IsoDate;
 	/** The first day the run reports on. */
 	readonly windowFrom: IsoDate;
@@ -199,7 +206,8 @@ export function pullReconcile(input: PullInput): PullResult {
 		paycheckWords: input.paycheckWords,
 	});
 
-	const adds = plan.adds.map((add): PullAdd => {
+	const kept = withoutSkippedAdds(plan.adds, input.skippedBankLines);
+	const adds = kept.map((add): PullAdd => {
 		const cents = add.entry.amountCents;
 		const resolution = resolveMerchant(add.note, input.aliases, input.movements, {
 			amountCents: cents,
@@ -260,9 +268,16 @@ export function pullReconcile(input: PullInput): PullResult {
 	}
 
 	const through = postedThrough(items);
+	// A skipped line that found no entry was never going to be added, so it is not one "to add" (nor a pending one) in the counts.
+	const counted = reconcileCounts(match);
+	const left = plan.adds.filter((a) => !kept.includes(a));
 	return {
 		window,
-		counts: reconcileCounts(match),
+		counts: {
+			...counted,
+			missing: counted.missing - left.length,
+			pending: counted.pending - left.filter((a) => a.bank.pending).length,
+		},
 		...(through === undefined ? {} : { postedThrough: through }),
 		adds,
 		updates,

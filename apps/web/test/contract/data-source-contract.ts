@@ -32,8 +32,10 @@ import {
 	insightsViewSchema,
 	ledgerSnapshotSchema,
 	partnerSnapshotSchema,
+	auditHistoryPageSchema,
 	pullNowResultSchema,
 	reconcileSnapshotSchema,
+	reconcileUndoResultSchema,
 	WEEK_ROLLED_WORDS,
 } from "@home-budget/core/wire";
 import { describe, expect, it } from "vitest";
@@ -1543,6 +1545,72 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					);
 				expect(other).toBeInstanceOf(DataSourceError);
 				if (other instanceof DataSourceError) expect(other.status).toBe(409);
+			});
+
+			it("Undo the last reconcile and the change history: a Member is refused both with a 403", async () => {
+				const source = await world.open("morticia");
+				const undo: unknown = await source.reconcileUndo({ requestId: requestId(), runId: "run-1" }).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(undo).toBeInstanceOf(DataSourceError);
+				if (undo instanceof DataSourceError) expect(undo.status).toBe(403);
+				const history: unknown = await source.auditHistory({ area: "all", skip: 0 }).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(history).toBeInstanceOf(DataSourceError);
+				if (history instanceof DataSourceError) expect(history.status).toBe(403);
+			});
+
+			it("the admin's page says whether there is something to undo, in a shape that fits the wire", async () => {
+				const snapshot = await (await world.open("gomez")).reconcileSnapshot();
+				expect(snapshot.undo).toBeDefined();
+				expect(["none", "ready", "undone"]).toContain(snapshot.undo?.kind);
+			});
+
+			it("Undo answers in words that fit the wire shape, and the same press answered again gives the same answer (MR-250)", async () => {
+				const source = await world.open("gomez");
+				const id = requestId();
+				const offered = (await source.reconcileSnapshot()).undo;
+				const runId = offered?.kind === "ready" ? offered.run.runId : "run-1";
+				const first = await source.reconcileUndo({ requestId: id, runId });
+				expect(reconcileUndoResultSchema.safeParse(first).success).toBe(true);
+				expect(first.message).not.toBe("");
+				expect(await source.reconcileUndo({ requestId: id, runId })).toEqual(first);
+			});
+
+			it("an Undo press that names another run than the newest is refused as stale and writes nothing", async () => {
+				const source = await world.open("gomez");
+				const before = (await source.reconcileSnapshot()).undo;
+				const answer = await source.reconcileUndo({ requestId: requestId(), runId: "run-not-the-newest" });
+				expect(reconcileUndoResultSchema.safeParse(answer).success).toBe(true);
+				// A page with nothing to undo says that first; otherwise the run is the one that is wrong.
+				if (before?.kind === "ready") expect(answer).toMatchObject({ kind: "refused", reason: "stale" });
+				expect((await source.reconcileSnapshot()).undo).toEqual(before);
+			});
+
+			it("the change history is newest first, content-free, pages, and filters by area (MR-251)", async () => {
+				const source = await world.open("gomez");
+				const all = await source.auditHistory({ area: "all", skip: 0 });
+				expect(auditHistoryPageSchema.safeParse(all).success).toBe(true);
+				expect(all.lines.length).toBeLessThanOrEqual(25);
+				const times = all.lines.map((l) => l.at);
+				expect([...times].sort().reverse()).toEqual(times);
+				const rest = await source.auditHistory({ area: "all", skip: all.lines.length });
+				expect(rest.total).toBe(all.total);
+				expect(rest.lines.map((l) => l.id)).not.toEqual(expect.arrayContaining(all.lines.map((l) => l.id)));
+				const reconcile = await source.auditHistory({ area: "reconcile", skip: 0 });
+				expect(reconcile.lines.every((l) => l.area === "reconcile")).toBe(true);
+				expect(reconcile.total).toBeLessThanOrEqual(all.total);
+				// Nothing the audit doesn't hold: no field beyond who, what, when and counts.
+				for (const l of all.lines) {
+					expect(
+						Object.keys(l).filter(
+							(k) => !["id", "at", "actor", "area", "verb", "noun", "counts"].includes(k),
+						),
+					).toEqual([]);
+				}
 			});
 
 			it("a button that doesn't belong to the item's kind is refused", async () => {

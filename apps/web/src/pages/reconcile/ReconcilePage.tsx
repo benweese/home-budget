@@ -1,6 +1,11 @@
 import {
+	AUDIT_AREA_LABELS,
+	AUDIT_FILTERS,
 	DROP_CONFIRM,
 	HISTORY_PAGE,
+	type AuditHistoryView,
+	type ReconcilePerson,
+	type UndoView,
 	type ItemGroup,
 	type ItemView,
 	type LastRunView,
@@ -23,9 +28,11 @@ import type { DataSource, Role } from "../../data/data-source.ts";
 import { HEADER_ONE_ROW, useMatchMedia } from "../../use-match-media.ts";
 import {
 	createReconcileController,
+	type ActivityState,
 	type FocusTarget,
 	type Notice,
 	type ReconcileController,
+	type UndoStep,
 } from "./reconcile-controller.ts";
 
 /** Everything the page's pieces need besides the view: what is on its way, what to say, and what a press does. */
@@ -47,6 +54,24 @@ export interface ReconcileUi {
 	readonly onFilter: (value: string) => void;
 	readonly onShowMore: () => void;
 	readonly onRefresh: () => void;
+	/** "Undo the last reconcile": where the press is, what it said, and its three buttons. */
+	readonly undo: {
+		readonly step: UndoStep;
+		readonly notice: Notice | undefined;
+		readonly onAsk: () => void;
+		readonly onConfirm: () => void;
+		readonly onCancel: () => void;
+	};
+	/** The change history: closed, loading, failed or read, with its filter and buttons. */
+	readonly activity: {
+		readonly state: ActivityState;
+		readonly view: AuditHistoryView | undefined;
+		readonly people: readonly ReconcilePerson[];
+		readonly onOpen: () => void;
+		readonly onFilter: (value: string) => void;
+		readonly onMore: () => void;
+		readonly onRetry: () => void;
+	};
 }
 
 /** What the Reconcile status box says about the last press. It exists before its words, so they are announced. */
@@ -258,6 +283,7 @@ function RunItem({ row }: { row: RunRow }) {
 			{row.reasonText !== null && <p class="rec-run-summary">{row.reasonText}</p>}
 			<p class="rec-run-summary">{row.summary}</p>
 			<p class="rec-run-summary">{row.balanceText}</p>
+			{row.undoneText !== null && <p class="rec-run-summary rec-run-undone">{row.undoneText}</p>}
 		</li>
 	);
 }
@@ -373,6 +399,179 @@ function History({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 	);
 }
 
+/**
+ * "Undo the last reconcile" (MR-250). Only an admin is ever shown this page. Nothing here is a bare destructive press: the button
+ * asks first, in plain words, what will be taken back and what will be left alone, with "No, keep it" as the place focus lands.
+ * The status box exists before its words, so the answer is announced.
+ */
+function UndoCard({ undo, ui }: { undo: UndoView; ui: ReconcileUi }) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
+	const questionId = useId();
+	const { step } = ui.undo;
+	const busy = step === "working" || ui.pulling || ui.pressed !== undefined;
+	return (
+		<section class="card rec-undo" aria-labelledby={labelledBy}>
+			<h2 id={titleId}>{undo.heading}</h2>
+			<p class="rec-undo-summary">{undo.summary}</p>
+			{undo.confirm !== undefined && step === "idle" && (
+				<span data-rec-focus="undo-ask" class="rec-undo-ask">
+					<Button variant="secondary" busy={busy} onPress={ui.undo.onAsk}>
+						{undo.buttonLabel ?? undo.confirm.question}
+					</Button>
+				</span>
+			)}
+			{undo.confirm !== undefined && step !== "idle" && (
+				<div class="rec-confirm" role="group" aria-labelledby={questionId}>
+					<p id={questionId} class="rec-undo-question">
+						{undo.confirm.question}
+					</p>
+					<ul class="rec-undo-details">
+						{undo.confirm.details.map((line) => (
+							<li key={line}>{line}</li>
+						))}
+					</ul>
+					<div class="rec-actions">
+						<Button
+							label={`${undo.confirm.yes}: the last reconcile`}
+							busy={step === "working"}
+							onPress={ui.undo.onConfirm}
+						>
+							{undo.confirm.yes}
+						</Button>
+						<span data-rec-focus="undo-no" class="rec-no">
+							<Button variant="secondary" busy={step === "working"} onPress={ui.undo.onCancel}>
+								{undo.confirm.no}
+							</Button>
+						</span>
+					</div>
+				</div>
+			)}
+			<div tabIndex={-1} role="status" class="rec-undo-status" data-rec-focus="undo-status">
+				{ui.undo.notice !== undefined && <NoticeBanner notice={ui.undo.notice} />}
+			</div>
+		</section>
+	);
+}
+
+function ActivityRow({
+	row,
+	people,
+}: {
+	row: AuditHistoryView["rows"][number];
+	people: readonly ReconcilePerson[];
+}) {
+	const person = row.actor === null ? undefined : people.find((p) => p.id === row.actor);
+	return (
+		<li class="rec-activity-row">
+			<p class="rec-activity-main">
+				{person === undefined ? (
+					<strong>{row.actorLabel}</strong>
+				) : (
+					<strong>
+						<AvatarName person={person} />
+					</strong>
+				)}{" "}
+				<span>{row.what}</span>
+			</p>
+			<p class="rec-activity-meta">
+				{row.whenText}
+				<span aria-hidden="true"> · </span>
+				{row.areaLabel}
+			</p>
+		</li>
+	);
+}
+
+/**
+ * The change history (MR-251): who did what and when, by area, a page at a time. Read only, and it holds no amounts, notes or
+ * names of anything: each line says that something of a kind changed. It is read the first time it is opened. From 40rem it is a
+ * card with a heading; on a phone it is folded behind a native disclosure, like the run history.
+ */
+function Activity({ ui }: { ui: ReconcileUi }) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
+	const phone = !useMatchMedia(HEADER_ONE_ROW);
+	const { state, view, people } = ui.activity;
+	// On a wide screen the section is always open, so it reads at once; on a phone it reads when the fold is opened.
+	useEffect(() => {
+		if (!phone) ui.activity.onOpen();
+	}, [phone]);
+	const body = (
+		<>
+			<p class="rec-intro">
+				Who changed what, and when, newest first. It says that something changed, never what it was changed
+				to.
+			</p>
+			<ChoiceField
+				legend="Show changes in"
+				value={view?.filter ?? "all"}
+				options={AUDIT_FILTERS.map((value) => ({
+					value,
+					label: AUDIT_AREA_LABELS[value],
+				}))}
+				onChange={ui.activity.onFilter}
+			/>
+			<div role="status" class="rec-filter-status">
+				{state.kind === "loading" && "Loading…"}
+				{view !== undefined && view.statusText}
+			</div>
+			{state.kind === "error" && (
+				<Banner tone="bad" title="Couldn't load the change history">
+					<p>{state.message}</p>
+					<Button onPress={ui.activity.onRetry}>Try again</Button>
+				</Banner>
+			)}
+			{view !== undefined &&
+				(view.rows.length === 0 ? (
+					<p>{view.emptyText}</p>
+				) : (
+					<ol class="rec-activity">
+						{view.rows.map((row) => (
+							<ActivityRow key={row.id} row={row} people={people} />
+						))}
+					</ol>
+				))}
+			{state.kind === "ready" && state.problem !== undefined && (
+				<Banner tone="bad" title="Couldn't read more">
+					<p>{state.problem}</p>
+				</Banner>
+			)}
+			{view !== undefined && view.rows.length > 0 && (
+				<div class="rec-more">
+					<Button
+						variant="secondary"
+						busy={state.kind === "ready" && state.loadingMore}
+						onPress={ui.activity.onMore}
+						{...(view.hasMore ? {} : { unavailableReason: "All changes are shown." })}
+					>
+						Show more
+					</Button>
+				</div>
+			)}
+		</>
+	);
+	if (phone) {
+		return (
+			<details
+				class="card rec-history--fold rec-activity-fold"
+				onToggle={(event) => {
+					if (event.currentTarget.open) ui.activity.onOpen();
+				}}
+			>
+				<summary>Activity: who changed what</summary>
+				<div class="rec-activity-body">{body}</div>
+			</details>
+		);
+	}
+	return (
+		<section class="card rec-activity-card" aria-labelledby={labelledBy}>
+			<h2 id={titleId}>Activity</h2>
+			{body}
+		</section>
+	);
+}
+
 function Ready({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 	const noneId = useId();
 	const noneLabelledBy = useLabelledBy(noneId);
@@ -404,9 +603,11 @@ function Ready({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 			) : (
 				<LastRun last={view.lastRun} />
 			)}
+			<UndoCard undo={view.undo} ui={ui} />
 			<Needs view={view} ui={ui} />
 			{view.info.count > 0 && <Info view={view} ui={ui} />}
 			<History view={view} ui={ui} />
+			<Activity ui={ui} />
 		</>
 	);
 }
@@ -436,7 +637,7 @@ export function ReconcileView({ state, message, view, ui, focus, onRetry }: Reco
 		);
 		if (target === undefined) return;
 		// A status box takes focus itself (its Try again button, if any, is not where the words are).
-		(focus.id === "status" || focus.id === "pull-status"
+		(focus.id === "status" || focus.id === "pull-status" || focus.id === "undo-status"
 			? target
 			: (target.querySelector<HTMLElement>("button") ?? target)
 		).focus();
@@ -452,6 +653,7 @@ export function ReconcileView({ state, message, view, ui, focus, onRetry }: Reco
 /** The view wired to the page's controller. */
 export function ReconcileBody({ ctrl }: { ctrl: ReconcileController }) {
 	const state = ctrl.load.value;
+	const timeZone = state.kind === "ready" ? state.snapshot.timeZone : "UTC";
 	return (
 		<ReconcileView
 			state={state.kind}
@@ -476,6 +678,24 @@ export function ReconcileBody({ ctrl }: { ctrl: ReconcileController }) {
 				onShowMore: ctrl.showMore,
 				onRefresh: () => {
 					void ctrl.refresh();
+				},
+				undo: {
+					step: ctrl.undoStep.value,
+					notice: ctrl.undoNotice.value,
+					onAsk: ctrl.askUndo,
+					onConfirm: () => {
+						void ctrl.confirmUndo();
+					},
+					onCancel: ctrl.cancelUndo,
+				},
+				activity: {
+					state: ctrl.activity.value,
+					view: ctrl.activityView(timeZone),
+					people: state.kind === "ready" ? state.snapshot.people : [],
+					onOpen: ctrl.openActivity,
+					onFilter: ctrl.setActivityFilter,
+					onMore: ctrl.moreActivity,
+					onRetry: ctrl.retryActivity,
 				},
 			}}
 			onRetry={() => {

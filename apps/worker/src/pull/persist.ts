@@ -110,6 +110,47 @@ const auditAfterUpdate = (
 			WHERE EXISTS (SELECT 1 FROM entries WHERE id = ${entryId} AND updated_at = ${at})`,
 	);
 
+/**
+ * What an undo needs to put a changed entry back (MR-250): the columns a pull writes, as they were, and the entry's roll state.
+ * Held as JSON in `reconcile_changes.before_json`; `undo.ts` reads it with {@link parseBefore} (kept next to it).
+ */
+export const beforeJson = (
+	before: StoredEntry,
+	roll: RollState | undefined,
+	rollAfter: RollState | undefined,
+): string =>
+	JSON.stringify({
+		date: before.date,
+		amountCents: before.amountCents,
+		previousAmountCents: before.previousAmountCents ?? null,
+		status: before.status,
+		confirmed: before.confirmed,
+		unlocked: before.unlocked === true,
+		postedOn: before.postedOn ?? null,
+		owner: before.owner,
+		sortOrder: before.sortOrder ?? null,
+		expectedFinalCents: before.expectedFinalCents ?? null,
+		roll: roll === undefined ? null : { origin: roll.origin ?? null, vanishedOn: roll.vanishedOn ?? null },
+		// What the run left as the roll state (null: none). An undo puts `roll` back only where the roll state is still this.
+		rollAfter:
+			rollAfter === undefined
+				? null
+				: { origin: rollAfter.origin ?? null, vanishedOn: rollAfter.vanishedOn ?? null },
+	});
+
+/** A row kept for the undo, written only while the entry carries this pull's stamp: a change that lost a race leaves none. */
+const changeRowAfterUpdate = (
+	db: Db,
+	run: string,
+	entryId: string,
+	at: string,
+	before: string,
+): BatchItem<"sqlite"> =>
+	db.insert(t.reconcileChanges).select(
+		sql`SELECT NULL, ${run}, ${entryId}, 'changed', NULL, ${before}, NULL
+			WHERE EXISTS (SELECT 1 FROM entries WHERE id = ${entryId} AND updated_at = ${at})`,
+	);
+
 const facts = (e: {
 	date: IsoDate;
 	amountCents: number;
@@ -188,6 +229,15 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 			statements.push(
 				auditCreate(db, at, "entries", id, { ...facts(add.entry), source: "bank", pull: run.id }, run.id),
 			);
+			// What the undo needs: this entry is the run's, and the bank's own id for its line (never the line's text).
+			statements.push(
+				db.insert(t.reconcileChanges).values({
+					runId: run.id,
+					entryId: id,
+					kind: "added",
+					bankLineId: add.bank.id,
+				}),
+			);
 			added++;
 		});
 
@@ -259,6 +309,28 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 					},
 					run.id,
 				),
+			);
+			// What the undo needs to put it back, only if this change landed.
+			statements.push(
+				changeRowAfterUpdate(
+					db,
+					run.id,
+					entryId,
+					at,
+					beforeJson(before, live.oldRollState.get(entryId), live.nextRollState.get(entryId)),
+				),
+			);
+		}
+		// The run's own count of changes is the ones that landed, so a run whose changes all lost a race to a person's edit
+		// counts as having written nothing (and is never the run an undo offers).
+		if (changes.size > 0) {
+			statements.push(
+				db
+					.update(t.reconcileRuns)
+					.set({
+						updated: sql`(SELECT count(*) FROM reconcile_changes WHERE run_id = ${run.id} AND kind = 'changed')`,
+					})
+					.where(eq(t.reconcileRuns.id, run.id)),
 			);
 		}
 

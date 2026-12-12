@@ -60,6 +60,9 @@ import {
 	movementsSnapshotSchema,
 	reconcileActionBodySchema,
 	reconcileActionResultSchema,
+	reconcileUndoBodySchema,
+	auditHistoryPageSchema,
+	auditHistoryQuerySchema,
 	recurringEndBodySchema,
 	recurringEndResultSchema,
 	recurringRemoveBodySchema,
@@ -168,6 +171,8 @@ import {
 } from "../schemas.ts";
 import { entryViews, settingsOn } from "../views.ts";
 import { pullNow } from "../../pull/now.ts";
+import { loadAuditHistory } from "../audit-history-data.ts";
+import { loadUndo, undoLastReconcile } from "../reconcile-undo.ts";
 import { claimSetupToken } from "../../simplefin/claim.ts";
 import { loadSettingsKey, openText, sealText } from "../../simplefin/sealed.ts";
 import { loadSealed, saveSealed, SIMPLEFIN_KEY, wipeSealed } from "../../simplefin/store.ts";
@@ -395,7 +400,10 @@ export const adminRoutes = new Hono<AppEnv>()
 		}
 		const settings = settingsOn(household, clock);
 		const lists = await loadReconcileLists(db, household, clock, settings);
-		const chosenRuns = runs.filter((r) => run === undefined || r.id === run).map(runView);
+		const { plan: undoPlan, undoneAt } = await loadUndo(db, runs);
+		const chosenRuns = runs
+			.filter((r) => run === undefined || r.id === run)
+			.map((r) => runView(r, undoneAt.get(r.id)));
 		const pullViews: PullView[] = pulls
 			.filter(({ pull }) => run === undefined || pull.runId === run)
 			.map(({ pull, role }) => ({
@@ -422,10 +430,11 @@ export const adminRoutes = new Hono<AppEnv>()
 		};
 		const newest = runs.at(0);
 		const body: ReconcileResponse = {
+			undo: undoPlan.offer,
 			mode: settings.reconcileMode,
 			timeZone: settings.timeZone,
 			health: jobHealthView(record, settings.reconcileMode, clock, viewer),
-			lastRun: newest === undefined ? null : runView(newest),
+			lastRun: newest === undefined ? null : runView(newest, undoneAt.get(newest.id)),
 			runs: chosenRuns,
 			pulls: pullViews,
 			needsAdmin: {
@@ -1482,6 +1491,30 @@ export const adminRoutes = new Hono<AppEnv>()
 		});
 		return c.json(answer);
 	})
+
+	// "Undo the last reconcile" (MR-250): admin only, once per run, idempotent on its request id. Every answer is a 200 in words,
+	// except another person's repeat of a request id (409).
+	.post(
+		"/reconcile/undo",
+		requireAdmin("reconcile"),
+		smallBody,
+		validate("json", reconcileUndoBodySchema),
+		async (c) => {
+			const { requestId, runId } = c.req.valid("json");
+			return c.json(await undoLastReconcile(c.get("db"), c.get("viewer"), c.get("clock"), requestId, runId));
+		},
+	)
+
+	// The change history (MR-251): who did what and when, in words, by area and a page at a time. No amounts, notes or names.
+	.get(
+		"/reconcile/history",
+		requireAdmin("reconcile"),
+		validate("query", auditHistoryQuerySchema),
+		async (c) => {
+			const { area, skip } = c.req.valid("query");
+			return c.json(auditHistoryPageSchema.parse(await loadAuditHistory(c.get("db"), area, skip)));
+		},
+	)
 
 	// SimpleFIN: whether a connection is stored and the encryption key is usable. Never the access URL (nor the sealed
 	// text): the status is yes / no and the key's state. "Connected" means stored AND readable with the current key.

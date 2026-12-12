@@ -332,9 +332,10 @@ describe("no delete path", () => {
 	});
 
 	test("the seed covers every table that has the guard", () => {
-		// Three working tables carry no guard; fund_corrections, plan_deposits and bob_proposals have no seeded row, so each has its own
-		// guard test (fund_corrections below, plan_deposits in plans.test.ts, bob_proposals in bob/proposals.test.ts).
-		expect(protectedTables).toHaveLength(t.TABLES.length - 6);
+		// Three working tables carry no guard; fund_corrections, plan_deposits, bob_proposals, reconcile_changes and reconcile_undos have no
+		// seeded row, so each has its own guard test (fund_corrections below, plan_deposits in plans.test.ts, bob_proposals in
+		// bob/proposals.test.ts, reconcile_changes and reconcile_undos in pull/undo.test.ts).
+		expect(protectedTables).toHaveLength(t.TABLES.length - 8);
 		expect(t.TABLES.map((x) => getTableName(x))).toEqual(expect.arrayContaining(protectedTables));
 	});
 

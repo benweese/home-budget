@@ -288,9 +288,11 @@ test("the page's structure: one h1, h2 sections, h3 groups, a status box that ex
 	expect([...root.querySelectorAll("h1")].map((h) => h.textContent)).toEqual(["Reconcile"]);
 	expect([...root.querySelectorAll("h2")].map((h) => h.textContent)).toEqual([
 		"Last run",
+		"Undo the last reconcile",
 		"Needs you",
 		"For your information",
 		"History",
+		"Activity",
 	]);
 	const box = statusBox(root);
 	expect(box.getAttribute("role")).toBe("status");
@@ -400,7 +402,8 @@ test("a long history shows the newest 25 runs, and Show more adds 25 more with f
 	expect(root.querySelectorAll(".rec-run")).toHaveLength(25);
 	expect(root.querySelectorAll("tbody tr")).toHaveLength(25);
 	await expect.element(page.getByText("Showing 25 of 60 runs.")).toBeVisible();
-	const more = page.getByRole("button", { name: "Show more" });
+	// The Activity list below the history has a Show more of its own; the history's comes first.
+	const more = page.getByRole("button", { name: "Show more" }).first();
 	await more.click();
 	await expect.element(page.getByText("Showing 50 of 60 runs.")).toBeVisible();
 	expect(root.querySelectorAll(".rec-run")).toHaveLength(50);
@@ -410,7 +413,7 @@ test("a long history shows the newest 25 runs, and Show more adds 25 more with f
 	expect(root.querySelectorAll(".rec-run")).toHaveLength(60);
 	// Nothing is left to show: the button stays (so focus isn't lost), says why, and does nothing.
 	expect(document.activeElement?.textContent).toBe("Show more");
-	const last = root.querySelector<HTMLElement>(".rec-more button");
+	const last = root.querySelector<HTMLElement>(".rec-history .rec-more button");
 	expect(last?.getAttribute("aria-disabled")).toBe("true");
 	await expect.element(page.getByText("All runs are shown.")).toBeVisible();
 	await more.click({ force: true });
@@ -420,7 +423,7 @@ test("a long history shows the newest 25 runs, and Show more adds 25 more with f
 test("changing the filter starts the history over at one page, and a short history has no Show more", async () => {
 	const { root } = await open({}, withRuns(60));
 	await ready();
-	await page.getByRole("button", { name: "Show more" }).click();
+	await page.getByRole("button", { name: "Show more" }).first().click();
 	await expect.element(page.getByText("Showing 50 of 60 runs.")).toBeVisible();
 	await page.getByRole("radio", { name: /^Live runs/ }).click();
 	await expect.element(page.getByText("Showing 25 of 60 runs.")).toBeVisible();
@@ -431,7 +434,7 @@ test("a short history has no Show more", async () => {
 	const { root } = await open();
 	await ready();
 	await expect.element(page.getByText("Showing 5 of 5 runs.")).toBeVisible();
-	expect(root.querySelector(".rec-more")).toBeNull();
+	expect(root.querySelector(".rec-history .rec-more")).toBeNull();
 });
 
 test("a filter with nothing in it says so, and the pulls say so too", async () => {

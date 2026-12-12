@@ -74,6 +74,8 @@ import {
 	partnerSnapshotSchema,
 	pullNowResultSchema,
 	reconcileActionResultSchema,
+	reconcileUndoResultSchema,
+	auditHistoryPageSchema,
 	reconcileSnapshotSchema,
 	saveNoteResultSchema,
 	simplefinConnectResultSchema,
@@ -126,6 +128,7 @@ import type {
 	MovementSaveBody,
 	MovementSaveResult,
 	ReconcileActionResult,
+	ReconcileUndoResult,
 	RecurringEndResult,
 	RecurringRemoveResult,
 	RecurringSaveBody,
@@ -145,6 +148,7 @@ import type {
 } from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
 import type {
+	AuditHistoryPage,
 	PlanProposal,
 	PlansSnapshot,
 	BobAnswer,
@@ -200,7 +204,9 @@ import {
 	type ReorderDayResult,
 	type SetPrivateRequest,
 	type MoveEnvelopesRequest,
+	type AuditHistoryQuery,
 	type ReconcileActionRequest,
+	type ReconcileUndoRequest,
 	type DataSource,
 	type Session,
 	type Snapshot,
@@ -764,6 +770,26 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 
 		pullNow: () =>
 			call(async () => parsed(await client.api.reconcile.pull.$post({ query: {} }), pullNowResultSchema)),
+
+		reconcileUndo: (request: ReconcileUndoRequest): Promise<ReconcileUndoResult> =>
+			call(async () =>
+				parsed(
+					await client.api.reconcile.undo.$post({
+						json: { requestId: request.requestId, runId: request.runId },
+					}),
+					reconcileUndoResultSchema,
+				),
+			),
+
+		auditHistory: (query: AuditHistoryQuery): Promise<AuditHistoryPage> =>
+			call(async () =>
+				parsed(
+					await client.api.reconcile.history.$get({
+						query: { area: query.area, skip: String(query.skip) },
+					}),
+					auditHistoryPageSchema,
+				),
+			),
 
 		simplefinStatus: () =>
 			call(async () => parsed(await client.api.simplefin.$get({ query: {} }), simplefinStatusSchema)),

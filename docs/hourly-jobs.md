@@ -31,7 +31,8 @@ The defaults put the backup after the first pull (so it holds the newest data) a
    pending lines included (`GET <access url>/accounts`, protocol v2, 60-day windows). The window starts at the last good
    live run's day, or 14 days back, whichever is earlier, so a missed day or an outage is backfilled.
 2. Find each Accounts row's bank account (by its bank id, else the name "Checking" or the last 4 in the name).
-3. Run the household's reconcile on the checking lines: names through the aliases, four matching passes, placement on the
+3. Leave out the bank lines an undo took back (the admin pressed "Undo the last reconcile" on the run that added them), so they are not
+   added again. Then run the household's reconcile on the checking lines: names through the aliases, four matching passes, placement on the
    bank's **posted** day (the bank's "transacted" date is ignored), then the roll forward (an unposted entry moves on behind the
    bank to the next business day up to the roll cap; a Pending entry whose line vanished goes back to Charged and later asks
    "Drop this?").

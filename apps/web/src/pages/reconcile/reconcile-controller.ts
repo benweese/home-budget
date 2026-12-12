@@ -7,11 +7,16 @@
 
 import { batch, signal } from "@preact/signals";
 import {
+	auditFilterOf,
+	auditHistoryView,
 	dateInZone,
 	HISTORY_PAGE,
 	needsItemIds,
 	reconcilePage,
 	runFilterOf,
+	type AuditFilter,
+	type AuditHistoryView,
+	type AuditLineFacts,
 	type ReconcileAction,
 	type ReconcilePageView,
 	type ReconcileSnapshot,
@@ -40,9 +45,41 @@ export interface FocusTarget {
 	readonly seq: number;
 }
 
+/** The change history under the page: closed until the admin opens it, then what has been read so far. */
+export type ActivityState =
+	| { readonly kind: "closed" }
+	| { readonly kind: "loading" }
+	| { readonly kind: "error"; readonly message: string }
+	| {
+			readonly kind: "ready";
+			readonly lines: readonly AuditLineFacts[];
+			readonly total: number;
+			readonly hasMore: boolean;
+			/** The next page is on its way. */
+			readonly loadingMore: boolean;
+			/** The next page couldn't be read; what is shown is still right. */
+			readonly problem?: string;
+	  };
+
+/** Where "Undo the last reconcile" is: not asked, asking "are you sure?", or its answer is on its way. */
+export type UndoStep = "idle" | "confirming" | "working";
+
 const UNREADABLE = "Can't load the Reconcile page right now. Check the connection and try again.";
+const ACTIVITY_UNREADABLE = "Can't load the change history right now. Check the connection and try again.";
 const UNREACHABLE = "Couldn't reach the server, so nothing changed. Try again.";
 const BEHIND = " The list below may be out of date: use Try again to read it again.";
+
+/** What the Undo question says, as one key: the run and what it would take back. A read that changes it closes the question. */
+const offerKey = (snapshot: ReconcileSnapshot): string | undefined => {
+	const offer = snapshot.undo;
+	if (offer?.kind !== "ready") return undefined;
+	return [offer.run.runId, offer.revertAdded, offer.revertChanged, offer.leftEdited, offer.leftGone].join(
+		"|",
+	);
+};
+
+const UNDO_CLOSED =
+	"Reconcile changed while you were looking, so the question was closed. Read the card and ask again.";
 
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
@@ -65,6 +102,18 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 	/** "Pull now" has been pressed and its answer is on its way (it can take a while: the bank is asked). */
 	const pulling = signal(false);
 	const focusTarget = signal<FocusTarget>({ id: "status", seq: 0 });
+	/** "Undo the last reconcile": where the press is, and what the last one said (in the card's own status box). */
+	const undoStep = signal<UndoStep>("idle");
+	const undoNotice = signal<Notice | undefined>(undefined);
+	/** The change history, its filter, and the read that is current (an older answer that arrives late is dropped). */
+	const activity = signal<ActivityState>({ kind: "closed" });
+	const activityFilter = signal<AuditFilter>("all");
+	let activityRead = 0;
+	/** The request id of an undo press that hasn't been answered yet: a retry reuses it, so it writes once. */
+	let undoRequestId: string | undefined;
+	/** The offer the open question was asked about (see `offerKey`), and the run it names. */
+	let askedKey: string | undefined;
+	let askedRun: string | undefined;
 	/** After a press whose list couldn't be read again: the rows shown may be out of date. */
 	const staleList = signal(false);
 	/** The request id of each item + button press that hasn't been answered yet: a retry of it reuses it, so it writes once. */
@@ -102,6 +151,20 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 		focusTarget.value = { id, seq: focusTarget.value.seq + 1 };
 	};
 
+	/**
+	 * A read that changed what "Undo the last reconcile" would do closes its open question (the Yes button would otherwise answer
+	 * words the admin never read). Focus goes to the card's status box: the button that had it is gone.
+	 */
+	const settleUndo = (snapshot: ReconcileSnapshot): void => {
+		if (undoStep.value !== "confirming" || offerKey(snapshot) === askedKey) return;
+		undoRequestId = undefined;
+		askedKey = undefined;
+		askedRun = undefined;
+		undoStep.value = "idle";
+		undoNotice.value = { kind: "refused", text: UNDO_CLOSED };
+		moveFocus("undo-status");
+	};
+
 	/** Reads the page's data. On a first load or a retry the page shows "Loading…" until it arrives. */
 	const start = async (): Promise<void> => {
 		load.value = { kind: "loading" };
@@ -110,6 +173,7 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 			batch(() => {
 				load.value = { kind: "ready", snapshot };
 				staleList.value = false;
+				settleUndo(snapshot);
 			});
 		} catch (error) {
 			load.value = { kind: "error", message: messageOf(error, UNREADABLE) };
@@ -123,6 +187,7 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 			batch(() => {
 				load.value = { kind: "ready", snapshot };
 				staleList.value = false;
+				settleUndo(snapshot);
 			});
 			return snapshot;
 		} catch {
@@ -152,7 +217,13 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 	/** A button press. Drop this? asks first: the first press shows "Yes, drop it" / "No, keep it", the second goes through. */
 	const press = async (itemId: string, action: ReconcileAction, confirmed = false): Promise<void> => {
 		const current = load.value;
-		if (current.kind !== "ready" || pressed.value !== undefined || pulling.value) return;
+		if (
+			current.kind !== "ready" ||
+			pressed.value !== undefined ||
+			pulling.value ||
+			undoStep.value === "working"
+		)
+			return;
 		if (action === "drop" && !confirmed) {
 			confirming.value = itemId;
 			// "No, keep it" is the safe place to land.
@@ -235,7 +306,148 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 		}
 	};
 
+	/** Reads a page of the change history: the first page again (a new filter, or after an undo) or the next one. */
+	const readActivity = async (more: boolean): Promise<void> => {
+		const current = activity.value;
+		if (more && current.kind !== "ready") return;
+		const read = ++activityRead;
+		const have = more && current.kind === "ready" ? current.lines : [];
+		batch(() => {
+			if (current.kind === "ready" && more) {
+				activity.value = { ...current, loadingMore: true };
+			} else {
+				activity.value = { kind: "loading" };
+			}
+		});
+		try {
+			const page = await source.auditHistory({ area: activityFilter.value, skip: have.length });
+			if (read !== activityRead) return;
+			activity.value = {
+				kind: "ready",
+				lines: [...have, ...page.lines],
+				total: page.total,
+				hasMore: page.hasMore,
+				loadingMore: false,
+			};
+		} catch (error) {
+			if (read !== activityRead) return;
+			const message = messageOf(error, ACTIVITY_UNREADABLE);
+			activity.value =
+				more && current.kind === "ready"
+					? { ...current, loadingMore: false, problem: message }
+					: { kind: "error", message };
+		}
+	};
+
+	/** The history is read the first time it is opened (a closed fold costs nothing). */
+	const openActivity = (): void => {
+		if (activity.value.kind === "closed") void readActivity(false);
+	};
+
+	const setActivityFilter = (value: string): void => {
+		activityFilter.value = auditFilterOf(value);
+		void readActivity(false);
+	};
+
+	const moreActivity = (): void => {
+		void readActivity(true);
+	};
+
+	const retryActivity = (): void => {
+		void readActivity(false);
+	};
+
+	/** The history in words, on the household's clock. Always built from what has been read so far. */
+	const activityView = (timeZone: string): AuditHistoryView | undefined => {
+		const state = activity.value;
+		if (state.kind !== "ready") return undefined;
+		return auditHistoryView(
+			{ lines: state.lines, total: state.total, hasMore: state.hasMore },
+			activityFilter.value,
+			source.now(),
+			timeZone,
+		);
+	};
+
+	/** The first press of "Undo the last reconcile" only asks. Focus goes to the safe answer. */
+	const askUndo = (): void => {
+		if (
+			load.value.kind !== "ready" ||
+			undoStep.value !== "idle" ||
+			pressed.value !== undefined ||
+			pulling.value
+		) {
+			return;
+		}
+		const snapshot = load.value.snapshot;
+		const offered = snapshot.undo;
+		// Only a ready offer has a question to ask.
+		if (offered?.kind !== "ready") return;
+		askedKey = offerKey(snapshot);
+		askedRun = offered.run.runId;
+		batch(() => {
+			undoNotice.value = undefined;
+			undoStep.value = "confirming";
+			moveFocus("undo-no");
+		});
+	};
+
+	const cancelUndo = (): void => {
+		batch(() => {
+			undoStep.value = "idle";
+			moveFocus("undo-ask");
+		});
+	};
+
+	/** "Yes, undo it": one press, one request id until the server answers. The page is read again either way. */
+	const confirmUndo = async (): Promise<void> => {
+		if (load.value.kind !== "ready" || undoStep.value !== "confirming" || askedRun === undefined) return;
+		const runId = askedRun;
+		const requestId = undoRequestId ?? makeRequestId();
+		undoRequestId = requestId;
+		batch(() => {
+			undoStep.value = "working";
+			undoNotice.value = { kind: "working", text: "Undoing…" };
+		});
+		try {
+			const result = await source.reconcileUndo({ requestId, runId });
+			// Answered (done or refused): the next press is a new one.
+			undoRequestId = undefined;
+			const fresh = await refresh();
+			const words = result.message;
+			batch(() => {
+				undoNotice.value =
+					result.kind === "done"
+						? { kind: "done", text: fresh === undefined ? `${words}${BEHIND}` : words }
+						: { kind: "refused", text: words };
+				undoStep.value = "idle";
+				moveFocus("undo-status");
+			});
+			// The new line (the undo itself) belongs at the top of the history, if it is open.
+			if (activity.value.kind !== "closed") void readActivity(false);
+		} catch (error) {
+			batch(() => {
+				undoNotice.value = { kind: "problem", text: messageOf(error, UNREACHABLE) };
+				// Nothing changed: back to the question, so the same press can be tried again with its own id.
+				undoStep.value = "confirming";
+				moveFocus("undo-status");
+			});
+		}
+	};
+
 	return {
+		undoStep,
+		undoNotice,
+		askUndo,
+		cancelUndo,
+		confirmUndo,
+		activity,
+		activityFilter,
+		activityView,
+		openActivity,
+		setActivityFilter,
+		moreActivity,
+		retryActivity,
 		pulling,
 		pullNow,
 		load,

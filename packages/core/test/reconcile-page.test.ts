@@ -562,6 +562,7 @@ describe("history and pulls", () => {
 			reasonText: null,
 			summary: "15 matched, 1 amount differs, 3 not in the record, 2 not at the bank, 4 added, 5 changed.",
 			balanceText: "The bank's balance and the record match.",
+			undoneText: null,
 		});
 		expect(rows[1]).toMatchObject({
 			dryRun: true,

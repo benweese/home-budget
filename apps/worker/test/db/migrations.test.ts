@@ -141,6 +141,9 @@ describe("the migrations", () => {
 			"bob_proposals_payload_fixed",
 			"bob_proposals_decided_final",
 			"flag_dismissals_no_update",
+			"reconcile_undos_no_update",
+			"reconcile_changes_fixed",
+			"reconcile_changes_undone_once",
 			...history.filter((n) => !replaceable.includes(n)).map((n) => `${n}_no_replace`),
 			...idTables.map((n) => `${n}_id_fixed`),
 			"settings_key_fixed",
@@ -152,6 +155,6 @@ describe("the migrations", () => {
 			"tags_name_key",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(22);
+		expect(history).toHaveLength(24);
 	});
 });

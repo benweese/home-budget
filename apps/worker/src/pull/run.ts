@@ -14,11 +14,12 @@ import {
 	dateInZone,
 	pullReconcile,
 	reconcileWindowStart,
+	skippedBankLines,
 	type BankItem,
 	type IsoDate,
 	type ReconcileEntry,
 } from "@home-budget/core";
-import { asc, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { clockAt } from "../api/clock.ts";
 import { loadHousehold } from "../api/load.ts";
 import type { Db } from "../db/index.ts";
@@ -80,12 +81,21 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 	const household = await loadHousehold(db);
 	const { today, timeZone } = clockAt(now, false, household.settingRows);
 	const settings = householdSettings(household.settingRows, today);
-	const [aliasRows, cardRows, accountRows, rollRows, healthRows] = await db.batch([
+	const [aliasRows, cardRows, accountRows, rollRows, healthRows, undoneAdds] = await db.batch([
 		db.select().from(t.aliases).where(isNull(t.aliases.archivedAt)).orderBy(asc(t.aliases.id)),
 		db.select().from(t.cards).where(isNull(t.cards.archivedAt)).orderBy(asc(t.cards.id)),
 		db.select().from(t.accounts).where(isNull(t.accounts.archivedAt)).orderBy(asc(t.accounts.id)),
 		db.select().from(t.rollState).orderBy(asc(t.rollState.entryId)),
 		db.select().from(t.jobHealth),
+		// The bank lines whose added entry an undo took back: this pull leaves them out (MR-251).
+		db
+			.select({
+				kind: t.reconcileChanges.kind,
+				undone: t.reconcileChanges.undone,
+				bankLineId: t.reconcileChanges.bankLineId,
+			})
+			.from(t.reconcileChanges)
+			.where(and(eq(t.reconcileChanges.kind, "added"), eq(t.reconcileChanges.undone, "reverted"))),
 	]);
 	const lastGoodLive = dayOf(healthRows.at(0)?.lastGoodLiveRunAt, timeZone);
 	const from = reconcileWindowStart(today, lastGoodLive);
@@ -184,6 +194,7 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 		const oldRoll = new Map(rollRows.map((r) => [r.entryId, rollStateFromRow(r)]));
 		const result = pullReconcile({
 			bankItems: lines(checking.bank),
+			skippedBankLines: skippedBankLines(undoneAdds),
 			entries,
 			aliases: aliasRows.map(aliasFromRow),
 			movements: household.movementRows,
