@@ -1,5 +1,5 @@
 /**
- * What the five flag rules share: the stable id, the name a charge goes by, the charges the rules read, and the one place a
+ * What the flag rules share: the stable id, the name a charge goes by, the charges the rules read, and the one place a
  * {@link RawFlag} is put together (so the masked copy can never keep a name the full one has).
  */
 
@@ -170,6 +170,7 @@ export const RULE_WORDS: Readonly<Record<FlagRule, { readonly title: string; rea
 	"big-charge": { title: "Bigger than usual", chip: "Flag: bigger than usual" },
 	"double-charge": { title: "Possible double charge", chip: "Flag: possible double charge" },
 	"new-subscription": { title: "Looks like a new subscription", chip: "Flag: new subscription?" },
+	"price-up": { title: "A subscription's price went up", chip: "Flag: price went up" },
 	"missing-bill": { title: "A bill hasn't shown up", chip: "Flag: bill hasn't shown up" },
 	"envelope-pace": { title: "Envelope may run out", chip: "Flag: envelope may run out" },
 	"canary-hit": { title: "A canary token was caught", chip: "Flag: canary token caught" },

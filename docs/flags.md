@@ -10,7 +10,7 @@ the same Flags card and the same line disclosure, with the same two answers.
 
 **There is no AI in this.** Every flag is a plain comparison against the household's own history, the same on every run: the same
 numbers give the same flags with the same ids. The rules are in `packages/core/src/flags/`, one file each, and the money rules
-list is MR-240 to MR-250 ([Money rules](./money-rules#warning-flags)).
+list is MR-240 to MR-253 ([Money rules](./money-rules#warning-flags)).
 
 ## Where they show
 
@@ -18,7 +18,7 @@ list is MR-240 to MR-250 ([Money rules](./money-rules#warning-flags)).
   flags highest first: "Check soon", "Worth a look" or "Just so you know" in words (an icon repeats it, colour never carries it
   alone), the title, the reason, the amount and the two answers. With nothing raised it says "Nothing looks off." and when it was checked.
   More than 25 raised shows the highest 25 and "And N more."
-- **A Lynx Ledger line.** A flag that is about one charge (bigger than usual, a double charge, a new subscription) also sits
+- **A Lynx Ledger line.** A flag that is about one charge (bigger than usual, a double charge, a new subscription, a price that went up) also sits
   under that line as "Flag: bigger than usual" (and so on). It is a native disclosure: open it for the reason and the two answers. The
   flags about a bill that is missing or an envelope are on the card only, because no single line is theirs. A line can carry more than one
   (a charge the rules flagged that someone also marked): each has its own disclosure under the line.
@@ -37,31 +37,33 @@ list is MR-240 to MR-250 ([Money rules](./money-rules#warning-flags)).
 
 ## The rules
 
-| Rule                                       | What it looks for                                                                       | Raised when                                                                                                                                                                                                              | Left alone                                                                                                                    |
-| ------------------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| **Bigger than usual** (MR-240)             | A charge much larger than that store's usual                                            | 2.5 times the usual (median of the store's earlier charges in the last 90 days, at least 3 of them) or more, and at least $20.00, and from the last 14 days                                                              | A store with fewer than 3 earlier charges; refunds, plans, transfers; payment apps' own words                                 |
-| **Possible double charge** (MR-241)        | The same amount at the same store twice                                                 | Same amount, same store, 0 to 3 days apart, both money out, a charge from the last 14 days                                                                                                                               | A charge under $10.00; a split across envelopes; a recurring item posting on its schedule                                     |
-| **Looks like a new subscription** (MR-242) | A store charging the same amount every week, month or year that is not a Recurring item | Last 2 or more charges (3 for a weekly one) the same amount a week (6 to 8 days), month (26 to 35) or year (360 to 370) apart; first charge in the record within 60 days; the record reaches back 30 days before it      | Under $3.00; a store that is a Recurring item; a run that went quiet; a record too short to call it new                       |
-| **A bill hasn't shown up** (MR-243)        | A Recurring bill with no charge for its latest day                                      | The day was more than 5 days ago (and not more than 26) and no charge stands for it: none that names it, none at a store with its name, none within 15% of its amount (a transfer or another item's charge never counts) | Paychecks, income, transfers, the old mortgage set-aside, an item the household said varies, an ended or not-yet-started item |
-| **Envelope may run out** (MR-244)          | A budget envelope heading past its amount                                               | After 3 days of the period, spending carried on in a straight line ends more than 10% over what it holds, or the planned charges are more than what is left                                                              | An envelope already over (its card says so), under $20.00, a fund, a closed one, a period under a week                        |
+| Rule                                        | What it looks for                                                                       | Raised when                                                                                                                                                                                                                                                                                                 | Left alone                                                                                                                                                                                                                                               |
+| ------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Bigger than usual** (MR-240)              | A charge much larger than that store's usual                                            | 2.5 times the usual (median of the store's earlier charges in the last 90 days, at least 3 of them) or more, and at least $20.00, and from the last 14 days                                                                                                                                                 | A store with fewer than 3 earlier charges; refunds, plans, transfers; payment apps' own words                                                                                                                                                            |
+| **Possible double charge** (MR-241)         | The same amount at the same store twice                                                 | Same amount, same store, 0 to 3 days apart, both money out, a charge from the last 14 days                                                                                                                                                                                                                  | A charge under $10.00; a split across envelopes; a recurring item posting on its schedule                                                                                                                                                                |
+| **Looks like a new subscription** (MR-242)  | A store charging the same amount every week, month or year that is not a Recurring item | Last 2 or more charges (3 for a weekly one) the same amount a week (6 to 8 days), month (26 to 35) or year (360 to 370) apart; first charge in the record within 60 days; the record reaches back 30 days before it                                                                                         | Under $3.00; a store that is a Recurring item; a run that went quiet; a record too short to call it new                                                                                                                                                  |
+| **A subscription's price went up** (MR-252) | A store that charged one amount on a steady cadence, then charges more                  | The first charge at a higher price, from the last 14 days: at least 2 earlier charges at the one old amount (3 for a weekly one) a week (6 to 8 days), month (26 to 35) or year (360 to 370) apart, the new one a gap of the same cadence after, and up by at least $1.00 and at least 5% of the old amount | A price that went down or stayed; the second charge at the new price; a charge a few days after the old one; a day with two charges at the store; a charge Bigger than usual already raised (MR-253); refunds, plans, transfers; payment apps' own words |
+| **A bill hasn't shown up** (MR-243)         | A Recurring bill with no charge for its latest day                                      | The day was more than 5 days ago (and not more than 26) and no charge stands for it: none that names it, none at a store with its name, none within 15% of its amount (a transfer or another item's charge never counts)                                                                                    | Paychecks, income, transfers, the old mortgage set-aside, an item the household said varies, an ended or not-yet-started item                                                                                                                            |
+| **Envelope may run out** (MR-244)           | A budget envelope heading past its amount                                               | After 3 days of the period, spending carried on in a straight line ends more than 10% over what it holds, or the planned charges are more than what is left                                                                                                                                                 | An envelope already over (its card says so), under $20.00, a fund, a closed one, a period under a week                                                                                                                                                   |
 
-A **sixth** flag is not about money: **A canary token was caught** (MR-246). It is always high, has no amount and is raised by Bob's canary
+A **seventh** flag is not about money: **A canary token was caught** (MR-246). It is always high, has no amount and is raised by Bob's canary
 guard ([Bob](./bob#the-canary-guard)), not by the household's entries: one flag per day on which a model call was stopped, kept for 30 days. An answer ("It's fine" or a reminder) hides what was caught so far: another catch that day is a new flag.
 It says how many calls were stopped and the first 3 characters of each different token, never more.
 
-A **seventh** flag is not worked out either: **Marked to look at later** (MR-248 to MR-250), set by a person (see [Look at this later](#look-at-this-later)).
+An **eighth** flag is not worked out either: **Marked to look at later** (MR-248 to MR-250), set by a person (see [Look at this later](#look-at-this-later)).
 
 ### Severity
 
-| Rule                    | High ("Check soon") | Medium ("Worth a look") | Low ("Just so you know") |
-| ----------------------- | ------------------- | ----------------------- | ------------------------ |
-| Bigger than usual       | 5 times or more     | 3.5 times or more       | below that               |
-| Possible double charge  | $100.00 or more     | below that              | none                     |
-| New subscription        | none                | $50.00 or more          | below that               |
-| Missing bill            | $300.00 or more     | below that              | none                     |
-| Envelope may run out    | more than 25% over  | more than 10% over      | none                     |
-| Canary token caught     | always              | none                    | none                     |
-| Marked to look at later | none                | always                  | none                     |
+| Rule                    | High ("Check soon") | Medium ("Worth a look")          | Low ("Just so you know") |
+| ----------------------- | ------------------- | -------------------------------- | ------------------------ |
+| Bigger than usual       | 5 times or more     | 3.5 times or more                | below that               |
+| Possible double charge  | $100.00 or more     | below that                       | none                     |
+| New subscription        | none                | $50.00 or more                   | below that               |
+| Price went up           | none                | up $5.00 or more, or 20% or more | below both               |
+| Missing bill            | $300.00 or more     | below that                       | none                     |
+| Envelope may run out    | more than 25% over  | more than 10% over               | none                     |
+| Canary token caught     | always              | none                             | none                     |
+| Marked to look at later | none                | always                           | none                     |
 
 ### The limits
 
@@ -69,15 +71,16 @@ They are constants in core (`FLAG_LIMITS`, `packages/core/src/flags/types.ts`), 
 on the Settings editor. Changing a number is a code change with its tests. Flags are looked for in the **last 120 days** of entries
 (the longest look-back any rule has is 90 days), and "recent" means the last 14 days.
 
-| Limit                                                                                    | Value                       |
-| ---------------------------------------------------------------------------------------- | --------------------------- |
-| A charge counts as recent                                                                | 14 days                     |
-| Bigger than usual: earlier charges needed / look-back / times the usual / minimum charge | 3 / 90 days / 2.5 / $20.00  |
-| Double charge: days apart / minimum charge                                               | 3 / $10.00                  |
-| New subscription: first charge no older than / record must reach back / minimum charge   | 60 days / 30 days / $3.00   |
-| Missing bill: grace / look-back / amount tolerance                                       | 5 days / 21 days more / 15% |
-| Envelope pace: days into the period / smallest envelope / margin                         | 3 / $20.00 / 10%            |
-| Flags shown at once                                                                      | 25                          |
+| Limit                                                                                                  | Value                            |
+| ------------------------------------------------------------------------------------------------------ | -------------------------------- |
+| A charge counts as recent                                                                              | 14 days                          |
+| Bigger than usual: earlier charges needed / look-back / times the usual / minimum charge               | 3 / 90 days / 2.5 / $20.00       |
+| Double charge: days apart / minimum charge                                                             | 3 / $10.00                       |
+| New subscription: first charge no older than / record must reach back / minimum charge                 | 60 days / 30 days / $3.00        |
+| Price went up: old charges needed (weekly) / smallest rise / and at least / medium from a rise of / or | 2 (3) / $1.00 / 5% / $5.00 / 20% |
+| Missing bill: grace / look-back / amount tolerance                                                     | 5 days / 21 days more / 15%      |
+| Envelope pace: days into the period / smallest envelope / margin                                       | 3 / $20.00 / 10%                 |
+| Flags shown at once                                                                                    | 25                               |
 
 ## Look at this later
 
@@ -142,8 +145,9 @@ this").
 - **Bob, Discord and the morning brief don't read flags** (only the canary guard writes the audit line a flag is made from), so none of them mentions a mark; they compile and behave as before.
 
 - **A reminder is always a week.** The route takes any last day within a year, but the app offers one length. There is no "pick a day".
-- A **yearly** subscription can't be seen: the look-back is 120 days, shorter than a year. The rule is written for it and is tested
-  with a wider window.
+- A **yearly** subscription can't be seen: the look-back is 120 days, shorter than a year. The rules are written for it and are tested
+  with a wider window (a yearly price rise is seen only by a build that reads a longer look-back).
+- A **price rise** needs the old price to have been steady and the store's charges to follow one another: a different charge at the store between two old ones breaks the run, and a second rise right after the first isn't flagged until the new price has been charged twice. It is read for a store on the Recurring list too (its listed amount is the one gone stale).
 - A flag **doesn't refresh itself** while a page is open; it reads when the page opens, after Undo, and on a reload. Editing a flagged
   Ledger line does not re-read the flags until the next visit.
 - A **custom envelope** that began more than 120 days ago is not judged (the spending before the look-back is not read).

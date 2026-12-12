@@ -1,5 +1,5 @@
 /**
- * Warning flags, put together: `computeFlags` runs the seven rules over one input and sorts what they raise; `flagsFor` turns that
+ * Warning flags, put together: `computeFlags` runs the eight rules over one input and sorts what they raise; `flagsFor` turns that
  * into what one person is sent (the dismissed ones taken out, the names of what is private to someone else withheld, the
  * highest ones kept). The Worker and the demo both call these two and nothing else: there is no flag logic outside this folder.
  */
@@ -14,11 +14,12 @@ import { lookLaterFlags } from "./look-later.ts";
 import { envelopePaceFlags } from "./envelope-pace.ts";
 import { missingBillFlags } from "./missing-bill.ts";
 import { newSubscriptionFlags } from "./new-subscription.ts";
+import { priceUpFlags } from "./price-up.ts";
 import { compareFlags } from "./shared.ts";
 import { FLAG_LIMITS, type Flag, type FlagOptions, type FlagsInput, type RawFlag } from "./types.ts";
 
 /**
- * Every flag the seven rules raise for this input, highest severity first, then newest day, then id. Not capped and not
+ * Every flag the eight rules raise for this input, highest severity first, then newest day, then id. Not capped and not
  * filtered: a dismissal is the caller's (the Worker keeps them), and `flagsFor` caps what is shown. Pure: the same input gives the
  * same flags with the same ids, in the same order.
  */
@@ -28,6 +29,7 @@ export function computeFlags(input: FlagsInput, options: FlagOptions = {}): RawF
 		...bigChargeFlags(input, limits),
 		...doubleChargeFlags(input, limits),
 		...newSubscriptionFlags(input, limits),
+		...priceUpFlags(input, limits),
 		...missingBillFlags(input, limits),
 		...envelopePaceFlags(input, limits),
 		...canaryHitFlags(input),

@@ -12,6 +12,7 @@ describe("the demo's flags", () => {
 				"big-charge",
 				"double-charge",
 				"new-subscription",
+				"price-up",
 				"missing-bill",
 				"envelope-pace",
 				"look-later",
@@ -19,6 +20,7 @@ describe("the demo's flags", () => {
 		);
 		expect(of("double-charge").map((f) => f.name)).toEqual(["Crypt Coffee Cart"]);
 		expect(of("new-subscription").map((f) => f.name)).toEqual(["Ghoulflix"]);
+		expect(of("price-up").map((f) => f.name)).toEqual(["Graveside Streaming"]);
 		expect(of("missing-bill").map((f) => f.name)).toEqual(["Moat cleaning"]);
 		// The two Moat Cleaners lines are a day apart for different amounts: neither a double charge nor a big one.
 		expect(raised.some((f) => f.name === "Moat Cleaners")).toBe(false);

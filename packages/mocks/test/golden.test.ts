@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	addDays,
+	type FlagEntry,
 	computeFlags,
 	formatDay,
 	hidesOn,
@@ -266,6 +267,7 @@ import {
 	envelopeFacts,
 	reunionFacts,
 	flagsInput,
+	flagsToday,
 	demoMarks,
 } from "../src/index.ts";
 
@@ -3338,7 +3340,7 @@ describe("Envelope charges (MR-150)", () => {
 	});
 });
 
-describe("warning flags (MR-240 to MR-250)", () => {
+describe("warning flags (MR-240 to MR-253)", () => {
 	const raised = computeFlags(flagsInput());
 	const flagOf = (rule: string, name: string) => raised.find((f) => f.rule === rule && f.name === name);
 
@@ -3633,6 +3635,85 @@ describe("warning flags (MR-240 to MR-250)", () => {
 				dismissed: new Set(),
 			});
 			expect(none.markedEntryIds).toEqual([]);
+		},
+	);
+
+	rule(
+		"MR-252",
+		"the first charge at a higher price, after two or more at one amount a month apart, is a price that went up: $1.00 and 5% at least",
+		() => {
+			const rise = flagOf("price-up", "Graveside Streaming");
+			expect(rise).toMatchObject({
+				severity: "medium",
+				amountCents: -1_299,
+				date: "2026-12-02",
+				subject: { entryIds: ["flag-demo-018"] },
+				facts: {
+					chargeCents: 1_299,
+					oldCents: 999,
+					riseCents: 300,
+					risePercent: 30,
+					every: "month",
+					oldTimes: 2,
+					lastOldDate: "2026-11-02",
+				},
+			});
+			expect(rise?.reason).toBe("Graveside Streaming went from $9.99 to $12.99 (up $3.00, 30%).");
+			// One flag; Ghoulflix (the same price every time) and Gloom Coffee (no one amount) are not price rises.
+			expect(raised.filter((f) => f.rule === "price-up")).toHaveLength(1);
+			// Once the new price repeats a month on it is the new normal: no flag for the second charge at it.
+			const input = flagsInput();
+			const newPrice = input.entries.find((e) => e.id === "flag-demo-018");
+			if (newPrice === undefined) throw new Error("no new-price line");
+			const repeated = computeFlags({
+				...input,
+				today: d("2026-12-31"),
+				entries: [...input.entries, { ...newPrice, id: "flag-demo-099", date: d("2026-12-30") }],
+			});
+			expect(repeated.filter((f) => f.rule === "price-up")).toEqual([]);
+			expect(FLAG_LIMITS.priceUp).toEqual({
+				minOldCharges: 2,
+				minOldChargesWeekly: 3,
+				minRiseCents: 100,
+				minRisePercent: 5,
+				mediumRiseCents: 500,
+				mediumRisePercent: 20,
+			});
+		},
+	);
+
+	rule(
+		"MR-253",
+		"a charge that is bigger than usual is that rule's alone; a rise is never beside a new subscription; a rise is medium at $5.00 or 20%",
+		() => {
+			const store = (cents: readonly number[], name: string, gaps = [85, 57, 29, 1]): FlagEntry[] =>
+				cents.map((c, i) => ({
+					id: `p-${name}-${String(i)}`,
+					date: addDays(flagsToday, -(gaps.at(i) ?? 0)),
+					amountCents: -c,
+					status: "posted" as const,
+					note: name,
+					parts: [],
+				}));
+			const rules = (entries: readonly FlagEntry[]) =>
+				computeFlags({ ...flagsInput(), entries: [...flagsInput().entries, ...entries] })
+					.filter((f) => f.name === "Gloom Cable")
+					.map((f) => f.rule);
+			// Three $9.99 charges and a $30.00 one: 3x the usual, and over $20.00. Bigger than usual only.
+			expect(rules(store([999, 999, 999, 3_000], "Gloom Cable"))).toEqual(["big-charge"]);
+			// The same jump with only two earlier charges, or under $20.00: Bigger than usual can't speak, so the rise does.
+			expect(rules(store([999, 999, 3_000], "Gloom Cable", [57, 29, 1]))).toEqual(["price-up"]);
+			expect(rules(store([500, 500, 500, 1_500], "Gloom Cable"))).toEqual(["price-up"]);
+			// Medium at $5.00 or 20%, otherwise low.
+			const severity = (old: number, now: number) =>
+				computeFlags({
+					...flagsInput(),
+					entries: [...flagsInput().entries, ...store([old, old, now], "Gloom Cable", [57, 29, 1])],
+				}).find((f) => f.name === "Gloom Cable")?.severity;
+			expect(severity(2_000, 2_100)).toBe("low");
+			expect(severity(2_000, 2_400)).toBe("medium");
+			expect(severity(9_000, 9_500)).toBe("medium");
+			expect(severity(9_000, 9_499)).toBe("low");
 		},
 	);
 });
