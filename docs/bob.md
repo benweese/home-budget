@@ -444,7 +444,7 @@ turns up in what Bob is about to send to the model, something is leaking.
 - **Off by default.** With no secret, an empty one, or only short entries, the guard does nothing and the model is called as always.
 - **What is never written.** The token itself, in a log, the audit line, a flag, an error or an answer. The tests use obviously fake
   tokens.
-- **What it can't catch.** A token a person splits, spells out or changes other than by letter case; and anything that never goes to
+- **What it can't catch.** A catch that could not be written down (the database failed at that moment) still stops the call but raises no flag, because nothing may be logged instead. A token a person splits, spells out or changes other than by letter case; and anything that never goes to
   the model (a chip, a plain "Can I spend" question and a pattern-read request are answered from facts and use no model).
 - **Setting it** (you do this; nothing here sets it). From `apps/worker`, against the real app's config (`wrangler.prod.generated.jsonc`;
   `wrangler.generated.jsonc` is the demo's: don't use that one). It asks you to paste the value and shows nothing as you do; paste the tokens

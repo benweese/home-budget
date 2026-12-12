@@ -17,6 +17,7 @@ import { auditLog } from "../db/schema.ts";
 /** The audit line's action and table name for a catch; the flags read them back by these. */
 export const CANARY_ACTION = "canary_block";
 export const CANARY_TABLE = "bob";
+export const CANARY_RECORD = "canary";
 
 /** A model call that was stopped because the messages held a canary token. The text says nothing of them. */
 export class CanaryBlocked extends Error {
@@ -42,7 +43,7 @@ export async function recordCanaryHit(db: Db, at: Date, channel: BobChannel, tok
 		actorKind: "system",
 		action: CANARY_ACTION,
 		tableName: CANARY_TABLE,
-		recordId: "canary",
+		recordId: CANARY_RECORD,
 		before: null,
 		after: JSON.stringify({ prefix: canaryPrefix(token), channel }),
 	});

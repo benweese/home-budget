@@ -23,8 +23,8 @@ import {
 	type RawFlag,
 } from "@home-budget/core";
 import { FLAG_UNKNOWN_WORDS, type FlagWriteAnswer } from "@home-budget/core/wire";
-import { and, desc, eq, inArray } from "drizzle-orm";
-import { CANARY_ACTION, CANARY_TABLE } from "../bob/canary.ts";
+import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import { CANARY_ACTION, CANARY_RECORD, CANARY_TABLE } from "../bob/canary.ts";
 import type { Db } from "../db/index.ts";
 import type { FlagDismissalKind } from "../db/enums.ts";
 import * as t from "../db/schema.ts";
@@ -98,7 +98,15 @@ export async function canaryHitsOf(db: Db, clock: Clock): Promise<FlagCanaryHit[
 	const lines = await db
 		.select({ id: t.auditLog.id, at: t.auditLog.at, after: t.auditLog.after })
 		.from(t.auditLog)
-		.where(and(eq(t.auditLog.action, CANARY_ACTION), eq(t.auditLog.tableName, CANARY_TABLE)))
+		.where(
+			and(
+				eq(t.auditLog.action, CANARY_ACTION),
+				eq(t.auditLog.tableName, CANARY_TABLE),
+				eq(t.auditLog.recordId, CANARY_RECORD),
+				// A day of slack for the time zone; the exact cut is made on the household's day below.
+				gte(t.auditLog.at, addDays(clock.today, -(CANARY_FLAG_DAYS + 1))),
+			),
+		)
 		.orderBy(desc(t.auditLog.id))
 		.limit(CANARY_READ_ROWS);
 	return lines.flatMap((line): FlagCanaryHit[] => {

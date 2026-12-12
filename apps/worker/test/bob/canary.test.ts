@@ -292,6 +292,26 @@ describe("from Discord", () => {
 	});
 });
 
+describe("an audit line that is not what the guard wrote", () => {
+	test("is ignored: no flag, no error", async () => {
+		for (const [at, after] of [
+			["2026-12-24T15:00:00.000Z", '"just a string"'],
+			["2026-12-24T15:00:00.000Z", '{"prefix":7}'],
+			["2026-12-24T15:00:00.000Z", null],
+		] as const) {
+			await env.DB.prepare(
+				"INSERT INTO audit_log (at, actor_kind, action, table_name, record_id, after) VALUES (?, 'system', ?, 'bob', 'canary', ?)",
+			)
+				.bind(at, CANARY_ACTION, after)
+				.run();
+		}
+		const res = await call("/api/flags", { as: "gomez", now: "2026-12-24T16:00:00Z" });
+		expect(res.status).toBe(200);
+		const view = flagsViewSchema.parse(await res.json());
+		expect(view.flags.some((f) => f.rule === "canary-hit" && f.date === "2026-12-24")).toBe(false);
+	});
+});
+
 describe("recordCanaryHit", () => {
 	test("keeps 3 characters at most, even when handed a whole token", async () => {
 		const before = (await audit()).length;

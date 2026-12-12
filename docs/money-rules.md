@@ -431,7 +431,7 @@ payment app's own word ("Venmo", "Zelle") and a plan are never read as spending.
   messages Bob is about to send to the model (case ignored), the model is **not called**, the question is answered "unavailable", no neurons
   are spent, and one audit line is written with the time, the channel and **the token's first 3 characters** (never the token). Missing or
   empty secret: nothing happens. The flag is **always high** ("Check soon"), has **no amount**, and there is **one per household day**
-  however many calls were stopped that day (it says how many and each different start). It stays raised for **30 days** unless dismissed
+  however many calls were stopped that day (it says how many and each different start); a Dismiss hides what was caught so far, and another catch that day is a new flag. It stays raised for **30 days** unless dismissed
   (MR-245 applies). Both people see it, and it holds nothing private. The pure parts are `parseCanaries`, `findCanary`, `canaryPrefix`
   and `canaryHitFlags`; the Worker's are in `apps/worker/src/bob/canary.ts` ([Bob](./bob#the-canary-guard)).
   - Example: two calls stopped on Thu, Dec 3, both tokens starting "fak": "Bob stopped 2 model calls because they held a canary token

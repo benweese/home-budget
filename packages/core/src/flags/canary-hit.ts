@@ -1,7 +1,7 @@
 /**
  * MR-246, a canary token was caught: Bob was about to send the model something that held one of the household's canary tokens,
  * and didn't. The Worker keeps one audit line per catch (when, which channel, the token's first 3 characters, never the token) and
- * hands them in as `canaryHits`. One flag per household day, however many catches that day, so a loop of them can't fill the card.
+ * hands them in as `canaryHits`. One flag per household day, however many catches that day, so a loop of them can't fill the card. The id holds the day's count, so a Dismiss hides what was caught so far and a LATER catch the same day is a new flag.
  * Always high: a token only turns up where something leaked. It is about no charge and carries no amount.
  */
 
@@ -32,7 +32,7 @@ export function canaryHitFlags(input: FlagsInput): RawFlag[] {
 			rawFlag({
 				rule: "canary-hit",
 				severity: "high",
-				id: flagId("canary-hit", date),
+				id: flagId("canary-hit", date, String(hits.length)),
 				date,
 				amountCents: 0,
 				subject: { entryIds: [] },

@@ -32,7 +32,7 @@ list is MR-240 to MR-245 ([Money rules](./money-rules#warning-flags)).
 | **Envelope may run out** (MR-244)          | A budget envelope heading past its amount                                               | After 3 days of the period, spending carried on in a straight line ends more than 10% over what it holds, or the planned charges are more than what is left                                                              | An envelope already over (its card says so), under $20.00, a fund, a closed one, a period under a week                        |
 
 A **sixth** flag is not about money: **A canary token was caught** (MR-246). It is always high, has no amount and is raised by Bob's canary
-guard ([Bob](./bob#the-canary-guard)), not by the household's entries: one flag per day on which a model call was stopped, kept for 30 days.
+guard ([Bob](./bob#the-canary-guard)), not by the household's entries: one flag per day on which a model call was stopped, kept for 30 days. A Dismiss hides what was caught so far: another catch that day is a new flag.
 It says how many calls were stopped and the first 3 characters of each different token, never more.
 
 ### Severity
@@ -44,6 +44,7 @@ It says how many calls were stopped and the first 3 characters of each different
 | New subscription       | none                | $50.00 or more          | below that               |
 | Missing bill           | $300.00 or more     | below that              | none                     |
 | Envelope may run out   | more than 25% over  | more than 10% over      | none                     |
+| Canary token caught    | always              | none                    | none                     |
 
 ### The limits
 

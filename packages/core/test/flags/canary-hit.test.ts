@@ -46,8 +46,9 @@ describe("canary-hit (MR-246)", () => {
 		expect(first).toHaveLength(2);
 		expect(new Set(first.map((f) => f.id)).size).toBe(2);
 		expect(first.map((f) => f.id)).toEqual(run([hit("2", 1), hit("1", 0)]).map((f) => f.id));
-		// The same day, more catches: still the same flag, so a dismissal of it holds.
-		expect(run([hit("1", 0), hit("9", 0)])[0]?.id).toBe(run([hit("1", 0)])[0]?.id);
+		// The same catches again: the same id, so a dismissal holds. Another catch that day: a new id, so it is not hidden by the old dismissal.
+		expect(run([hit("1", 0)])[0]?.id).toBe(run([hit("1", 0)])[0]?.id);
+		expect(run([hit("1", 0), hit("9", 0)])[0]?.id).not.toBe(run([hit("1", 0)])[0]?.id);
 	});
 
 	it("sorts above lower flags in computeFlags and survives flagsFor with no name hidden", () => {
