@@ -680,12 +680,32 @@ interactions.push(
 				const links = [...document.querySelectorAll("nav[aria-label='Switch page'] a")];
 				return !links.some((a) => a.textContent === "Aliases" && a.checkVisibility());
 			});
+			// The page remembers a closed group a moment after it closes (the browser reports the change as its own event):
+			// reload only once it has, and say what it holds when it hasn't.
+			const kept = () =>
+				p.evaluate(() =>
+					JSON.stringify(
+						Object.entries(localStorage).filter(([key]) => key.startsWith("hb-sidebar-groups:")),
+					),
+				);
+			await p
+				.waitForFunction(
+					() =>
+						Object.entries(localStorage).some(
+							([key, value]) => key.startsWith("hb-sidebar-groups:") && value.includes("Manage"),
+						),
+					undefined,
+					{ timeout: 5_000 },
+				)
+				.catch(async () => {
+					throw new Error(`the closed Manage group was not remembered (kept: ${await kept()})`);
+				});
 			await p.reload();
 			await p.getByRole("heading", { level: 1 }).first().waitFor({ timeout: 10_000 });
 			await openPageMenu(p);
 			await groupButton(p, "Manage").waitFor();
 			if (await groupButton(p, "Manage").evaluate((s) => s.closest("details")?.open === true))
-				throw new Error("the closed Manage group opened again after a reload");
+				throw new Error(`the closed Manage group opened again after a reload (kept: ${await kept()})`);
 			// Put it back for the checks after this one.
 			await groupButton(p, "Manage").click();
 			await menuLink(p, "Aliases").waitFor();
