@@ -1,8 +1,8 @@
 # Help and Emergency
 
 Two plain-language pages for the people who use the app, linked from the end of Partner's page and from the admin's
-dashboard. They are not in the Menu: they are footer links, so they stay out of the way until someone needs
-them.
+dashboard, and from the Account page ("Help and emergency", for everyone). They are not in the sidebar: they are footer
+links, so they stay out of the way until someone needs them.
 
 ## In plain words
 

@@ -1,7 +1,7 @@
 # The Cards page
 
 The admin's list of **cards**: the last four digits of a card, who it belongs to, and from which day to which day. It is **admin only**
-(`/cards`) and fits a phone. It is in the admin's "Switch page" menu on every screen width. Anyone else who opens it sees "This
+(`/cards`) and fits a phone. It is a row on the Account page (the Manage list), reached from the foot link of the sidebar, on every screen width. Anyone else who opens it sees "This
 page is for the admin" and none of the data.
 
 It reads one thing, the Cards snapshot (`GET /api/cards/snapshot`), and core's view models word it ([MR-126](./money-rules)). The

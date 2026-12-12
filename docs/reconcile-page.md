@@ -1,7 +1,7 @@
 # The Reconcile page
 
 The admin's page for what the bank pulls and reconcile found. It is **admin only** and fits **every screen** (`/reconcile`):
-it is in the admin's Menu on a phone and on a computer, so the admin can check a failed bank pull and press **Pull now** from an iPhone (checked at 402px and 320px, at 200% to 300% text and in high contrast). Anyone else who opens it sees "This page is for the admin" and none of the data. While the app finds out who is using it the page says "Loading…"; if the role can't be read it says so and has its own "Try again" button. On a phone it is one column; from 64rem the history sits beside the last run. **Pull now** is a full-width button on a phone, and its answer (pulled and saved, a dry run, refused, or failed) shows right under it, not further down the page.
+it is a row on the Account page (the Manage list) on a phone and on a computer, so the admin can check a failed bank pull and press **Pull now** from an iPhone (checked at 402px and 320px, at 200% to 300% text and in high contrast). Anyone else who opens it sees "This page is for the admin" and none of the data. While the app finds out who is using it the page says "Loading…"; if the role can't be read it says so and has its own "Try again" button. On a phone it is one column; from 64rem the history sits beside the last run. **Pull now** is a full-width button on a phone, and its answer (pulled and saved, a dry run, refused, or failed) shows right under it, not further down the page.
 
 It reads one thing, the Reconcile snapshot (`GET /api/reconcile`), and core's `reconcilePage` turns it into words
 ([MR-106](./money-rules)). The page decides nothing.
