@@ -39,10 +39,7 @@ describe("insightsFacts: a highlight names a store and an envelope as the other 
 			insightsFacts({ ...view, highlights })
 				.map((f) => f.text)
 				.slice(0, 2),
-		).toEqual([
-			"Nothing has been spent yet this month.",
-			"Is where it went.",
-		]);
+		).toEqual(["Nothing has been spent yet this month.", "Is where it went."]);
 	});
 });
 

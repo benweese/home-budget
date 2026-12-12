@@ -31,8 +31,8 @@ const out = (cents: number): string => bobMoney(-cents);
  */
 function highlightWords(highlight: Highlight): string {
 	let words = highlight.text;
-	for (const key of ["store", "envelope"]) {
-		const name = highlight.facts[key];
+	const { store, envelope } = highlight.facts;
+	for (const name of [store, envelope]) {
 		if (typeof name === "string" && name !== "") words = words.split(name).join(named(name));
 	}
 	return words;

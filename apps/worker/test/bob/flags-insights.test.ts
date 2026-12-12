@@ -1,18 +1,21 @@
 import { env } from "cloudflare:workers";
-import {
-	CANARY_RAISED_DAYS,
-	addDays,
-	parseIsoDate,
-	type BobAnswer,
-	type BobAsker,
-} from "@home-budget/core";
+import { CANARY_RAISED_DAYS, addDays, parseIsoDate, type BobAnswer, type BobAsker } from "@home-budget/core";
 import { beforeAll, describe, expect, test } from "vitest";
 import { CANARY_FLAG_DAYS } from "../../src/api/flags-data.ts";
 import { askBob, BOB_DIRECT_LIMIT_WORDS } from "../../src/bob/ask.ts";
 import { DIRECT_ASKS_PER_DAY } from "../../src/bob/usage.ts";
 import { askBobForDiscord } from "../../src/discord/ask-bob.ts";
 import { call, seedApi, sql } from "../api/helpers.ts";
-import { bindings, bookAsks, everythingSeen, NEXT_DAY_START, NOW, rows, scripted, TODAY } from "./support.ts";
+import {
+	bindings,
+	bookAsks,
+	everythingSeen,
+	NEXT_DAY_START,
+	NOW,
+	rows,
+	scripted,
+	TODAY as HOUSEHOLD_DAY,
+} from "./support.ts";
 
 seedApi();
 
@@ -246,7 +249,7 @@ describe("the HTTP route", () => {
 
 describe("an abuse limit on reading, as on the spend check", () => {
 	test("past the daily number the asker rests until midnight, with no model; others and the next day are not stopped", async () => {
-		await bookAsks("direct:morticia", TODAY, DIRECT_ASKS_PER_DAY, 0);
+		await bookAsks("direct:morticia", HOUSEHOLD_DAY, DIRECT_ASKS_PER_DAY, 0);
 		for (const question of ["Any flags?", "What are my insights?", "Explain this flag"]) {
 			const stopped = await asks(morticia, question, { model: noModel() });
 			expect(stopped, question).toEqual({
@@ -258,7 +261,11 @@ describe("an abuse limit on reading, as on the spend check", () => {
 		expect((await asks(gomez, "Any flags?")).kind).toBe("answer");
 		// The next household day starts over.
 		const tomorrow = new Date(NOW.getTime() + 24 * 3600 * 1000);
-		const next = await askBob(bindings(), { asker: morticia, question: "Any flags?", channel: "app" }, tomorrow);
+		const next = await askBob(
+			bindings(),
+			{ asker: morticia, question: "Any flags?", channel: "app" },
+			tomorrow,
+		);
 		expect(next.kind).toBe("answer");
 	});
 });
