@@ -1,7 +1,8 @@
 # Which zone is this pull request in? Reads the map in docs/ZONES.md (scripts/zone.mjs), writes the highest zone and
 # the files per zone into the job summary, and puts one label on the pull request: zone:green, zone:yellow or zone:red
-# (replacing the old one when a push changes it). Informational: it never fails a pull request, and it is not a
-# required check. A pull request from a fork has a read-only token, so there the label is skipped and the summary stays.
+# (replacing the old one when a push changes it). Informational: its steps may fail without failing the pull request,
+# and it is not a required check. A pull request from a fork or from Dependabot has a read-only token, so there the
+# label is skipped and the summary stays.
 name: zone
 
 on:
@@ -31,11 +32,12 @@ jobs:
         with:
           node-version-file: .nvmrc
       - id: zone
+        continue-on-error: true
         env:
           ZONE_BASE: origin/${{ github.base_ref }}
         run: node scripts/zone.mjs
       - name: Label the pull request
-        if: github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && steps.zone.outputs.zone != ''
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}

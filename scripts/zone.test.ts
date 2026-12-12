@@ -42,6 +42,12 @@ describe("globToRegExp", () => {
 	});
 });
 
+describe("a pattern with a { and no }", () => {
+	test("is refused with a message naming the pattern", () => {
+		expect(() => globToRegExp("src/{a,b.ts")).toThrow('"src/{a,b.ts" has a { without its }');
+	});
+});
+
 describe("zoneOf and summarize", () => {
 	test("the highest matching row wins, whatever the order", () => {
 		expect(zoneOf("src/a.ts", map).zone).toBe("red");
@@ -142,6 +148,22 @@ describe("docs/ZONES.md", () => {
 		expect(zoneOf("apps/worker/src/jobs/brief.ts", real).zone).toBe("yellow");
 	});
 
+	test("every row decides at least one tracked file: a row another row always outranks is dead weight or a wrong claim", () => {
+		const shadowed = real.filter((row) =>
+			tracked
+				.filter((file) => globToRegExp(row.pattern).test(file))
+				.every((file) => zoneOf(file, real).zone !== row.zone),
+		);
+		expect(shadowed.map((row) => `${row.zone} ${row.pattern}`)).toEqual([]);
+	});
+
+	test("deploy config and security headers are red in every app", () => {
+		expect(zoneOf("apps/landing/wrangler.jsonc", real).zone).toBe("red");
+		expect(zoneOf("apps/landing/public/_headers", real).zone).toBe("red");
+		expect(zoneOf("apps/worker/src/api/app.ts", real).zone).toBe("red");
+		expect(zoneOf("docs/package.json", real).zone).toBe("yellow");
+	});
+
 	test("no tracked file falls off the map", () => {
 		const unmapped = tracked.filter((file) => !zoneOf(file, real).mapped);
 		// Lockfiles, dotfiles and generated folders may sit off the map (yellow by default); this keeps the list visible.
@@ -174,5 +196,12 @@ describe("changedFiles", () => {
 		git("mv", "db/a.sql", "a.sql");
 		git("commit", "-qam", "move");
 		expect(changedFiles(dir, "main").toSorted()).toEqual(["a.sql", "db/a.sql"]);
+	});
+
+	test("keeps a name with non-ASCII characters whole", () => {
+		writeFileSync(join(dir, "café.md"), "x");
+		git("add", ".");
+		git("commit", "-qm", "accent");
+		expect(changedFiles(dir, "main")).toContain("café.md");
 	});
 });

@@ -65,6 +65,7 @@ export function globToRegExp(pattern: string): RegExp {
 			source += char.replace(/[.+?^$()|[\]\\]/g, "\\$&");
 		}
 	}
+	if (depth !== 0) throw new Error(`zone pattern "${pattern}" has a { without its }`);
 	// eslint-disable-next-line security/detect-non-literal-regexp -- every special character in the pattern is escaped above
 	return new RegExp(`^${source}$`);
 }
@@ -140,11 +141,11 @@ export function formatSummary(summary: ZoneSummary): string {
 	return lines.join("\n");
 }
 
-/** The paths a branch changes against `base`, renames as two paths (so moving a file out of a red folder still counts). */
+/** The paths a branch changes against `base` (NUL-separated, so a name with odd characters stays whole), renames as two paths (so moving a file out of a red folder still counts). */
 export function changedFiles(cwd: string, base: string): string[] {
-	const out = execFileSync("git", ["diff", "--name-only", "--no-renames", `${base}...HEAD`], {
+	const out = execFileSync("git", ["diff", "--name-only", "-z", "--no-renames", `${base}...HEAD`], {
 		cwd,
 		encoding: "utf8",
 	});
-	return out.split("\n").filter((line) => line !== "");
+	return out.split("\0").filter((line) => line !== "");
 }

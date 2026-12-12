@@ -48,19 +48,20 @@ Patterns: `*` is any characters inside one folder, `**` crosses folders. Paths a
 | red  | `apps/worker/src/db/settings.ts`                         | Settings are effective-dated rules that every reader depends on              |
 | red  | `apps/worker/src/api/access*.ts`                         | Cloudflare Access: who gets in                                               |
 | red  | `apps/worker/src/api/auth.ts`                            | Who the caller is, and whether admin                                         |
+| red  | `apps/worker/src/api/{app,env}.ts`                       | The middleware chain (auth, Access) and the bindings the Worker reads        |
 | red  | `apps/worker/src/api/privacy.ts`                         | What each person may see (private envelopes and plans)                       |
 | red  | `apps/worker/src/discord/verify.ts`                      | Discord signature check: the only door into the bot                          |
 | red  | `apps/worker/src/pull/**`                                | The bank pull: writes to real entries from outside                           |
 | red  | `apps/worker/src/simplefin/**`                           | Bank access, tokens and sealed secrets                                       |
 | red  | `apps/worker/src/backup/**`                              | Backups and their encryption                                                 |
-| red  | `apps/worker/wrangler*.jsonc`                            | Worker config: bindings, routes, crons                                       |
+| red  | `apps/*/wrangler*.jsonc`                                 | Worker config: bindings, routes, crons                                       |
 | red  | `apps/worker/scripts/generate-config*`                   | Builds the production and demo config                                        |
 | red  | `apps/worker/test/db/rule-table-*`                       | Guard: only people write the rule tables                                     |
 | red  | `apps/worker/scripts/migrations-chain.test.ts`           | Guard: the migration chain                                                   |
 | red  | `.github/workflows/{deploy,release-please,pages}.yml`    | Deploy and release workflows                                                 |
 | red  | `release-please-config.json`                             | Decides the next version                                                     |
 | red  | `apps/worker/scripts/{backup-*,public-demo-config*}`     | Backup decryption and the public demo's config                               |
-| red  | `apps/web/public/_headers`                               | The CSP and security headers every page is served with                       |
+| red  | `apps/*/public/_headers`                                 | The CSP and security headers every page is served with                       |
 | red  | `.claude/*.json`                                         | The guardrail, privacy and accessibility hook settings                       |
 | red  | `.release-please-manifest.json`                          | The current version                                                          |
 | red  | `.githooks/**`                                           | The commit-time secret scan                                                  |
@@ -85,9 +86,9 @@ Patterns: `*` is any characters inside one folder, `**` crosses folders. Paths a
 | yellow | `.*`                          | Root dotfiles: Node version, Prettier, editorconfig       |
 | yellow | `.github/{scripts,docker}/**` | Helper scripts and the images CI runs                     |
 | yellow | `.github/dependabot.yml`      | What gets updated automatically                           |
-| yellow | `.claude/**`                  | Agent settings                                            |
 | yellow | `**/CLAUDE.md`                | What agents are told: a wrong line steers every later run |
 | yellow | `package.json`                | Dependencies and scripts                                  |
+| yellow | `docs/*.json`                 | The docs site's dependencies and config                   |
 | yellow | `package-lock.json`           | Dependencies                                              |
 | yellow | `apps/*/package.json`         | Dependencies and scripts                                  |
 | yellow | `packages/*/package.json`     | Dependencies and scripts                                  |
@@ -98,7 +99,6 @@ Patterns: `*` is any characters inside one folder, `**` crosses folders. Paths a
 | ----- | ---------------------------- | -------------------------------------------------------------- |
 | green | `apps/web/src/pages/**`      | Pages read through the data source; the tests cover each state |
 | green | `apps/web/src/components/**` | Components, each with a component test                         |
-| green | `apps/web/src/gallery*`      | The gallery the accessibility run scans                        |
 | green | `apps/web/test/**`           | Web tests                                                      |
 | green | `apps/landing/**`            | The script-free landing page                                   |
 | green | `packages/ui-tokens/**`      | Tokens and base styles; the accessibility run covers them      |
