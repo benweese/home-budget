@@ -40,6 +40,7 @@
 		"security:check": "node scripts/security-check.mjs",
 		"security:check:public": "node scripts/public-demo-check.mjs",
 		"smoke:local": "node scripts/smoke-local.mjs",
+		"revert-rate": "node scripts/revert-rate.mjs",
 		"dev:web": "npm run dev -w @home-budget/web",
 		"dev:worker": "npm run dev -w @home-budget/worker",
 		"dev:token": "npm run dev:token -w @home-budget/worker --",
