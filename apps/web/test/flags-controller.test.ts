@@ -672,6 +672,43 @@ describe("look at this later (MR-248 to MR-250)", () => {
 		expect(sent[1]).not.toBe(sent[0]);
 	});
 
+	it("if the read after a good press fails, the state line follows the answer, not the old read; the next good read decides", async () => {
+		const good = createMockDataSource({ as: "admin" });
+		let reads = false;
+		const source: DataSource = {
+			...good,
+			flagsSnapshot: () =>
+				reads
+					? Promise.reject(new DataSourceError("Can't reach the server right now."))
+					: good.flagsSnapshot(),
+		};
+		const { ctrl } = await ready(source);
+		reads = true;
+		await ctrl.setMark("led-055", true);
+		expect(ctrl.markStatus.value).toEqual({ entryId: "led-055", text: FLAG_WORDS.markedOn, failed: false });
+		expect(ctrl.isMarked("led-055")).toBe(true);
+		await ctrl.setMark("led-055", false);
+		expect(ctrl.markStatus.value?.text).toBe(FLAG_WORDS.markedOff);
+		expect(ctrl.isMarked("led-055")).toBe(false);
+		// The server's own word wins as soon as the flags are read again (here: someone else marked it meanwhile).
+		await good.markEntryForLater("led-055", true, "other-person-0001");
+		reads = false;
+		await ctrl.refresh();
+		expect(ctrl.isMarked("led-055")).toBe(true);
+	});
+
+	it("a new mark refused for the most at once is said in the server's words, and the line stays unmarked", async () => {
+		const good = createMockDataSource({ as: "admin" });
+		const words = "That's the most marks at once (90). Take one off first.";
+		const { ctrl } = await ready({
+			...good,
+			markEntryForLater: () => Promise.resolve({ kind: "unknown", message: words }),
+		});
+		await ctrl.setMark("led-055", true);
+		expect(ctrl.markStatus.value).toEqual({ entryId: "led-055", text: words, failed: true });
+		expect(ctrl.isMarked("led-055")).toBe(false);
+	});
+
 	it("a failure with no words of its own falls back to ours", async () => {
 		const good = createMockDataSource({ as: "admin" });
 		const { ctrl } = await ready({ ...good, markEntryForLater: () => Promise.reject(new Error("boom")) });

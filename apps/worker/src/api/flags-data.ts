@@ -12,6 +12,7 @@
  */
 
 import {
+	MARK_LIMIT,
 	addDays,
 	computeFlags,
 	dateInZone,
@@ -30,12 +31,13 @@ import {
 } from "@home-budget/core";
 import {
 	FLAG_UNKNOWN_WORDS,
+	MARK_LIMIT_WORDS,
 	MARK_UNKNOWN_WORDS,
 	type FlagMarkAnswer,
 	type FlagWriteAnswer,
 } from "@home-budget/core/wire";
-import { and, desc, eq, gt, gte, inArray, isNull, notExists, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
+import { and, desc, eq, gte, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { CANARY_ACTION, CANARY_RECORD, CANARY_TABLE } from "../bob/canary.ts";
 import type { Db } from "../db/index.ts";
 import type { FlagDismissalKind } from "../db/enums.ts";
@@ -56,8 +58,20 @@ const CANARY_READ_ROWS = 500;
 /** Ids per `IN (...)` read: D1 allows 100 bound values in a statement. */
 const ID_CHUNK = 90;
 
-/** The most marked lines read at once (the newest marks first): D1 allows 100 bound values in a statement, and the household's own read adds one. */
-export const MARK_READ_ROWS = 90;
+/**
+ * The most marked lines read at once (the newest marks first): D1 allows 100 bound values in a statement, and the household's own
+ * read adds one. A new mark is refused at this many, so a mark that is accepted is always one that shows (MR-250).
+ */
+export const MARK_READ_ROWS = MARK_LIMIT;
+
+/**
+ * Which rows of `entry_flag_marks` are a mark that is ON (it needs the table under its own name): the newest row of a line says
+ * marked, and the line is still on the Ledger. A mark on a removed line raises nothing, so it neither takes a place in the read nor
+ * counts toward {@link MARK_LIMIT}; both use this one test, so what is counted is what is read.
+ */
+const MARK_IS_ON: SQL = sql`entry_flag_marks.marked = 1
+	AND NOT EXISTS (SELECT 1 FROM entry_flag_marks AS later WHERE later.entry_id = entry_flag_marks.entry_id AND later.id > entry_flag_marks.id)
+	AND EXISTS (SELECT 1 FROM entries WHERE entries.id = entry_flag_marks.entry_id AND entries.archived_at IS NULL)`;
 
 /** The flags' input from a household read with `entriesFrom` (or whole: only the window is read). */
 export function flagsInputOf(
@@ -102,25 +116,13 @@ export function flagsInputOf(
 }
 
 /**
- * The "look at this later" marks that are ON, newest first, at most {@link MARK_READ_ROWS}: the newest row of a line, when it says
- * marked. The person's name comes from the people table (a person who no longer exists reads "Someone").
+ * The "look at this later" marks that are ON ({@link MARK_IS_ON}), newest first, at most {@link MARK_READ_ROWS}. The person's name comes from the people table (a person who no longer exists reads "Someone").
  */
 export async function marksOn(db: Db, clock: Clock): Promise<FlagMark[]> {
-	const later = alias(t.entryFlagMarks, "later");
 	const rows = await db
 		.select()
 		.from(t.entryFlagMarks)
-		.where(
-			and(
-				eq(t.entryFlagMarks.marked, true),
-				notExists(
-					db
-						.select({ one: sql`1` })
-						.from(later)
-						.where(and(eq(later.entryId, t.entryFlagMarks.entryId), gt(later.id, t.entryFlagMarks.id))),
-				),
-			),
-		)
+		.where(MARK_IS_ON)
 		.orderBy(desc(t.entryFlagMarks.id))
 		.limit(MARK_READ_ROWS);
 	if (rows.length === 0) return [];
@@ -354,12 +356,55 @@ function replayMark(
 		: { kind: "conflict" };
 }
 
+/** What the answer to a press that changed nothing is: it is a repeat when the line already was that way, or a refusal when the most marks are on. */
+async function unwritten(db: Db, entryId: string, marked: boolean): Promise<FlagMarkAnswer> {
+	const [newest] = await db
+		.select({ marked: t.entryFlagMarks.marked })
+		.from(t.entryFlagMarks)
+		.where(eq(t.entryFlagMarks.entryId, entryId))
+		.orderBy(desc(t.entryFlagMarks.id))
+		.limit(1);
+	return (newest?.marked ?? false) === marked
+		? { kind: "done", entryId, marked, repeat: true }
+		: { kind: "unknown", message: MARK_LIMIT_WORDS };
+}
+
+/**
+ * The two statements of a mark press, in one `db.batch`: the row and its audit line. The row is written only if the newest row for
+ * the line still differs from the wanted state (and, for a new mark, fewer than {@link MARK_LIMIT} are on), judged in the statement
+ * itself, so two people pressing at once on one line can't both put a mark on (a second mark would be a second flag, and lose the
+ * answer to the first). The audit line is written only if the row was (`changes()` is the row statement's count).
+ */
+function markStatements(
+	db: Db,
+	args: { entryId: string; marked: boolean; requestId: string; viewer: Viewer; at: string },
+): [BatchItem<"sqlite">, BatchItem<"sqlite">] {
+	const { entryId, marked, requestId, viewer, at } = args;
+	const wanted = marked ? 1 : 0;
+	const room = marked
+		? sql`AND (SELECT COUNT(*) FROM entry_flag_marks WHERE ${MARK_IS_ON}) < ${MARK_LIMIT}`
+		: sql``;
+	return [
+		db.insert(t.entryFlagMarks).select(
+			sql`SELECT NULL, ${requestId}, ${entryId}, ${wanted}, ${viewer.id}, ${at}
+				WHERE COALESCE((SELECT marked FROM entry_flag_marks WHERE entry_id = ${entryId} ORDER BY id DESC LIMIT 1), 0) != ${wanted}
+				${room}`,
+		),
+		// Who did it and when; never what the line was (no name, amount or note reaches the log).
+		db.insert(t.auditLog).select(
+			sql`SELECT NULL, ${at}, 'person', ${viewer.id}, ${marked ? "mark" : "unmark"}, 'entry_flag_marks', ${entryId}, NULL,
+				${JSON.stringify({ marked })}, NULL WHERE changes() = 1`,
+		),
+	];
+}
+
 /**
  * Puts a "look at this later" mark on a Ledger line, or takes it off: one row on the log (and its audit line, atomically). Either
  * person may, on any line that is on the Ledger (not removed); a line that isn't answers `unknown` and writes nothing. A line already
  * that way (marked and told to mark, or not marked and told to clear) writes nothing and answers as a repeat, so a stale page can't
- * start a second mark and lose the first one's answer. The same request id again is a repeat; one used for something else is a
- * conflict. Never touches the entry.
+ * start a second mark and lose the first one's answer; the write itself checks that again, so two presses at once can't either. A new
+ * mark is refused (`unknown`, with words, nothing written) when {@link MARK_LIMIT} are already on, since a 91st would be accepted and
+ * never read (the same statement checks it, so two new marks at 89 can't both land). The same request id again is a repeat; one used for something else is a conflict. Never touches the entry.
  */
 export async function writeMark(
 	db: Db,
@@ -389,27 +434,17 @@ export async function writeMark(
 	}
 	const at = clock.now.toISOString();
 	try {
-		await db.batch([
-			db
-				.insert(t.entryFlagMarks)
-				.values({ requestId, entryId, marked, markedBy: viewer.id, requestedAt: at }),
-			// Who did it and when; never what the line was (no name, amount or note reaches the log).
-			db.insert(t.auditLog).values({
-				at,
-				actorKind: "person",
-				actorId: viewer.id,
-				action: marked ? "mark" : "unmark",
-				tableName: "entry_flag_marks",
-				recordId: entryId,
-				before: null,
-				after: JSON.stringify({ marked }),
-			}),
-		]);
+		await db.batch(markStatements(db, { entryId, marked, requestId, viewer, at }));
 	} catch (error) {
 		// The same request id landing between the read and the write: answer as a repeat would.
 		const raced = await earlierMark(db, requestId);
 		if (raced === undefined) throw error;
 		return replayMark(raced, options, viewer);
+	}
+	// The row is there if this press wrote it; if not, someone else's press landed first (the line is already that way), or the
+	// last place was taken: say which, and nothing was written.
+	if ((await earlierMark(db, requestId)) === undefined) {
+		return { kind: "answer", answer: await unwritten(db, entryId, marked) };
 	}
 	return { kind: "answer", answer: { kind: "done", entryId, marked, repeat: false } };
 }

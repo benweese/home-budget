@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
 import { addDays, parseIsoDate } from "@home-budget/core";
-import { flagMarkAnswerSchema, flagsViewSchema } from "@home-budget/core/wire";
+import { MARK_LIMIT_WORDS, flagMarkAnswerSchema, flagsViewSchema } from "@home-budget/core/wire";
 import { FLAG_HISTORY_DAYS } from "../../src/api/flags-data.ts";
 import { call, refused, seedApi, sql, type Who } from "./helpers.ts";
 
@@ -303,6 +303,117 @@ describe("a line private to someone else: the amount shows, the name does not", 
 		const his = await markFlag("gomez", secret);
 		expect(his).toMatchObject({ hidden: true, reason: "Morticia marked this to look at later." });
 		expect(JSON.stringify(await (await call("/api/flags", { as: "gomez" })).json())).not.toContain("Florist");
+	});
+});
+
+describe("two people press at once", () => {
+	test("both mark one line: one mark is written (one row, one audit line, one flag) and the other press is a repeat", async () => {
+		const id = await line("Lurch Lawn Care");
+		const rows = await count("entry_flag_marks");
+		const audits = await count("audit_log", "table_name = 'entry_flag_marks'");
+		const answers = await Promise.all([press("gomez", id, true), press("morticia", id, true)]);
+		expect(answers.map((a) => (a.kind === "done" ? a.repeat : "refused")).sort()).toEqual([false, true]);
+		expect(await count("entry_flag_marks", `entry_id = '${id}' AND marked = 1`)).toBe(1);
+		expect(await count("entry_flag_marks")).toBe(rows + 1);
+		expect(await count("audit_log", "table_name = 'entry_flag_marks'")).toBe(audits + 1);
+		const flags = (await read("gomez")).flags.filter(
+			(f) => f.rule === "look-later" && f.subject.entryIds.includes(id),
+		);
+		expect(flags).toHaveLength(1);
+	});
+
+	test("a mark and the same line's It's fine answer are never lost to a second mark: marking twice at once leaves the first flag's id", async () => {
+		const id = await line("Pugsley Pogo Sticks");
+		await press("gomez", id, true);
+		const flag = await markFlag("gomez", id);
+		await Promise.all([press("morticia", id, true), press("gomez", id, true)]);
+		expect((await markFlag("gomez", id))?.id).toBe(flag?.id);
+		expect(await count("entry_flag_marks", `entry_id = '${id}'`)).toBe(1);
+	});
+
+	test("both take one mark off: one row is written and the other press is a repeat", async () => {
+		const id = await line("Wednesday Wardrobe");
+		await press("gomez", id, true);
+		const answers = await Promise.all([press("gomez", id, false), press("morticia", id, false)]);
+		expect(answers.map((a) => (a.kind === "done" ? a.repeat : "refused")).sort()).toEqual([false, true]);
+		expect(await count("entry_flag_marks", `entry_id = '${id}'`)).toBe(2);
+		expect(
+			await count(
+				"audit_log",
+				`table_name = 'entry_flag_marks' AND record_id = '${id}' AND action = 'unmark'`,
+			),
+		).toBe(1);
+	});
+});
+
+describe("the most marks at once (MR-250)", () => {
+	/** Puts marks on fresh lines, straight onto the log, until this many are on. */
+	async function fillTo(total: number): Promise<string[]> {
+		// Marks left over from the tests above are taken off (straight onto the log) until no more than `total` are on.
+		const on = (await read("gomez")).markedEntryIds;
+		for (const id of on.slice(total)) {
+			await sql(
+				`INSERT INTO entry_flag_marks (request_id, entry_id, marked, marked_by, requested_at) VALUES ('cap-off-${id}-${String(on.length)}', '${id}', 0, 'gomez', '2026-12-03T14:30:00.000Z')`,
+			);
+		}
+		const have = Math.min(on.length, total);
+		const ids: string[] = [];
+		for (let i = have; i < total; i++) {
+			const id = await line(`Cap line ${String(i)}`, { cents: 1_000 + i });
+			await sql(
+				`INSERT INTO entry_flag_marks (request_id, entry_id, marked, marked_by, requested_at) VALUES ('cap-fill-${id}', '${id}', 1, 'gomez', '2026-12-03T14:00:00.000Z')`,
+			);
+			ids.push(id);
+		}
+		return ids;
+	}
+
+	test("a new mark is refused with words when 90 are on, writes nothing, and taking one off makes room", async () => {
+		const filled = await fillTo(90);
+		expect((await read("gomez")).markedEntryIds).toHaveLength(90);
+		const extra = await line("One too many");
+		const rows = await count("entry_flag_marks");
+		const audits = await count("audit_log");
+		const refusedAnswer = await press("morticia", extra, true);
+		expect(refusedAnswer).toEqual({
+			kind: "unknown",
+			message: "That's the most marks at once (90). Take one off first.",
+		});
+		expect(MARK_LIMIT_WORDS).toBe(refusedAnswer.kind === "unknown" ? refusedAnswer.message : "");
+		expect(await count("entry_flag_marks")).toBe(rows);
+		expect(await count("audit_log")).toBe(audits);
+		expect((await read("gomez")).markedEntryIds).not.toContain(extra);
+		// A line that is already marked is still a repeat, and taking a mark off is never refused.
+		const first = filled.at(0);
+		if (first === undefined) throw new Error("no line");
+		expect(await press("gomez", first, true)).toMatchObject({ kind: "done", marked: true, repeat: true });
+		expect(await press("gomez", first, false)).toMatchObject({ kind: "done", marked: false, repeat: false });
+		expect(await press("morticia", extra, true)).toMatchObject({ kind: "done", marked: true, repeat: false });
+		expect((await read("gomez")).markedEntryIds).toContain(extra);
+		// 90 are on again: the next new mark is refused again.
+		expect((await press("gomez", first, true)).kind).toBe("unknown");
+	});
+
+	test("a mark on a line that was removed does not count toward the 90", async () => {
+		await fillTo(90);
+		const removed = (await read("gomez")).markedEntryIds.at(0);
+		if (removed === undefined) throw new Error("no marked line");
+		await sql(`UPDATE entries SET archived_at = '2026-12-03T12:00:00Z' WHERE id = '${removed}'`);
+		expect((await read("gomez")).markedEntryIds).toHaveLength(89);
+		const next = await line("Room after a removal");
+		expect(await press("gomez", next, true)).toMatchObject({ kind: "done", repeat: false });
+		expect((await read("gomez")).markedEntryIds).toContain(next);
+	});
+
+	test("two new marks at 89 pressed at once: one is written, the other is refused", async () => {
+		await fillTo(89);
+		const a = await line("Race for the last place A");
+		const b = await line("Race for the last place B");
+		const answers = await Promise.all([press("gomez", a, true), press("morticia", b, true)]);
+		expect(answers.filter((x) => x.kind === "done")).toHaveLength(1);
+		expect(answers.filter((x) => x.kind === "unknown")).toHaveLength(1);
+		expect((await read("gomez")).markedEntryIds).toHaveLength(90);
+		expect(await count("entry_flag_marks", `entry_id IN ('${a}', '${b}') AND marked = 1`)).toBe(1);
 	});
 });
 

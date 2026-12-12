@@ -13,6 +13,15 @@
 import { nameOf, privateOwnersOf, flagId, rawFlag, shortName } from "./shared.ts";
 import type { FlagEntry, FlagMark, FlagsInput, RawFlag } from "./types.ts";
 
+/**
+ * The most marks that can be ON at once (MR-250). The flags read at most this many marked lines, because D1 allows 100 bound values in
+ * a statement; so a 91st mark would be accepted and never show. The write refuses it instead, with {@link MARK_LIMIT_WORDS}.
+ */
+export const MARK_LIMIT = 90;
+
+/** The words for a new mark refused because {@link MARK_LIMIT} are already on (taking one off makes room). */
+export const MARK_LIMIT_WORDS = `That's the most marks at once (${String(MARK_LIMIT)}). Take one off first.`;
+
 /** "Morticia marked Graveside Grocer to look at later." With the line's name withheld (private to someone else): "... marked this to look at later." */
 export const lookLaterReason = (markedBy: string, name: string | undefined): string =>
 	`${markedBy} marked ${name ?? "this"} to look at later.`;

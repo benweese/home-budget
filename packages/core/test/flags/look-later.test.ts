@@ -5,6 +5,8 @@ import {
 	flagsFor,
 	lookLaterFlags,
 	lookLaterReason,
+	MARK_LIMIT,
+	MARK_LIMIT_WORDS,
 	type FlagMark,
 } from "../../src/index.ts";
 import { flagsViewSchema } from "../../src/wire.ts";
@@ -199,5 +201,10 @@ describe("look-later (MR-248 to MR-250)", () => {
 		const before = JSON.stringify(entry);
 		computeFlags(input({ entries: [entry], marks: [mark(entry.id)] }));
 		expect(JSON.stringify(entry)).toBe(before);
+	});
+
+	it("the most marks at once is 90, and the words for refusing a 91st say so", () => {
+		expect(MARK_LIMIT).toBe(90);
+		expect(MARK_LIMIT_WORDS).toBe("That's the most marks at once (90). Take one off first.");
 	});
 });

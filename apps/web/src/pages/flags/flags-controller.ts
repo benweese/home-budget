@@ -94,6 +94,11 @@ export function createFlagsController(
 	/** Ledger lines with a mark press in flight (their button waits), and what the last press for a line said. */
 	const markBusy = signal<ReadonlySet<string>>(new Set());
 	const markStatus = signal<MarkStatus | undefined>(undefined);
+	/**
+	 * What the server last answered for a line's mark, until the flags are read again (every good read replaces it): the answer says
+	 * the new state, so the state line agrees with the status line even when the read after the press fails.
+	 */
+	const markSaid = signal<ReadonlyMap<string, boolean>>(new Map());
 	let focusSeq = 0;
 	const focusOn = (where: "undo" | "item", flagId: string): void => {
 		focusSeq += 1;
@@ -129,6 +134,7 @@ export function createFlagsController(
 		const since = flagsGeneration();
 		try {
 			setReady(await readFlagsShared(source), since);
+			markSaid.value = new Map();
 		} catch (error) {
 			load.value = { kind: "error", message: messageOf(error, FLAG_WORDS.unreadable) };
 		}
@@ -139,6 +145,7 @@ export function createFlagsController(
 		const since = flagsGeneration();
 		try {
 			setReady(await source.flagsSnapshot(), since);
+			markSaid.value = new Map();
 		} catch {
 			// What is on screen stays: it was right a moment ago.
 		}
@@ -258,13 +265,15 @@ export function createFlagsController(
 	 */
 	const isMarked = (entryId: string): boolean | undefined => {
 		const current = load.value;
-		return current.kind === "ready" ? current.view.markedEntryIds.includes(entryId) : undefined;
+		if (current.kind !== "ready") return undefined;
+		return markSaid.value.get(entryId) ?? current.view.markedEntryIds.includes(entryId);
 	};
 
 	/**
 	 * Puts the mark on a Ledger line or takes it off (MR-248), for both people. It never changes the line. Then the flags are read
 	 * again, so the card, the line's chip and the sidebar's count say what the server has. A press that fails keeps its request id, so
-	 * pressing again writes once. Focus stays where it is: the button is the same button with other words.
+	 * pressing again writes once. Focus stays where it is: the button is the same button with other words. The status and the state
+	 * line both come from the answer, so if the read after the press fails they still agree (the next read sets the state right).
 	 */
 	const setMark = async (entryId: string, marked: boolean): Promise<void> => {
 		if (markBusy.value.has(entryId) || load.value.kind !== "ready") return;
@@ -273,10 +282,13 @@ export function createFlagsController(
 		try {
 			const answer = await source.markEntryForLater(entryId, marked, idFor(kind, entryId));
 			pendingIds.delete(`${kind}:${entryId}`);
-			markStatus.value =
-				answer.kind === "done"
-					? { entryId, text: marked ? FLAG_WORDS.markedOn : FLAG_WORDS.markedOff, failed: false }
-					: { entryId, text: answer.message, failed: true };
+			batch(() => {
+				markStatus.value =
+					answer.kind === "done"
+						? { entryId, text: answer.marked ? FLAG_WORDS.markedOn : FLAG_WORDS.markedOff, failed: false }
+						: { entryId, text: answer.message, failed: true };
+				if (answer.kind === "done") markSaid.value = new Map(markSaid.value).set(entryId, answer.marked);
+			});
 			await refresh();
 		} catch (error) {
 			markStatus.value = { entryId, text: messageOf(error, FLAG_WORDS.markFailed), failed: true };

@@ -7,6 +7,9 @@ import { z } from "zod";
 import { isIsoDate, type IsoDate } from "../dates.ts";
 import { FLAG_RULES, FLAG_SEVERITIES, type Flag, type FlagFacts, type FlagSubject } from "./types.ts";
 import type { FlagsView } from "./compute.ts";
+import { MARK_LIMIT_WORDS } from "./look-later.ts";
+
+export { MARK_LIMIT_WORDS };
 
 // See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
 z.config({ jitless: true });
@@ -172,7 +175,8 @@ export const flagMarkBodySchema: z.ZodType<FlagMarkBody> = z.strictObject({
 
 /**
  * The answer to a mark press: `done` (the line is marked / not marked now; `repeat` when the same press was already written, or
- * the line already was that way, so nothing new was written), or `unknown`: no such line (removed, or never there), nothing written.
+ * the line already was that way, so nothing new was written), or `unknown`: nothing was written and the message says why (no such
+ * line, removed or never there: {@link MARK_UNKNOWN_WORDS}; or a new mark refused because the most at once are on: {@link MARK_LIMIT_WORDS}).
  */
 export type FlagMarkAnswer =
 	| { readonly kind: "done"; readonly entryId: string; readonly marked: boolean; readonly repeat: boolean }

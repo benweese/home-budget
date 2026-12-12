@@ -103,7 +103,12 @@ this").
 - **How it is kept.** Marks are an append-only log (`entry_flag_marks`, migration 0035: no update, delete or replace); the newest row
   for a line says marked or not. A press on a line already that way writes nothing. Each press that writes leaves one audit line (who
   and when, never what the line was). A line that is removed carries no flag while it is gone, and a line older than the 120 days the other
-  rules read is still found by its id (only this rule reads it).
+  rules read is still found by its id (only this rule reads it). A mark on a line that is removed doesn't count toward the limit below.
+- **The most marks at once: 90.** The flags read at most 90 marked lines (D1 allows 100 values in a statement), so a new mark is refused
+  when 90 are on: "That's the most marks at once (90). Take one off first." Nothing is written, the line stays as it was, and the
+  status line says so. Taking a mark off is never refused, and a line that is already marked is not a new mark. Two people pressing
+  at once on one line write one mark (the second is a repeat), and two new marks at 89 write one (the other is refused): the Worker
+  checks both in the write itself.
 
 ## The two answers, Undo and privacy
 
@@ -131,8 +136,8 @@ this").
 
 ## What it can't do yet
 
-- A **mark** is only for Ledger lines (not an envelope, a bill or a flag the rules raised), has no note of its own, and is read for at most
-  the 90 newest marked lines at a time. The Edit form has to have the flags read to say which state a line is in; editing a line
+- A **mark** is only for Ledger lines (not an envelope, a bill or a flag the rules raised), has no note of its own, and can't be
+  put on past 90 at once (the flags read at most 90). The Edit form has to have the flags read to say which state a line is in; editing a line
   doesn't re-read them until the next visit.
 - **Bob, Discord and the morning brief don't read flags** (only the canary guard writes the audit line a flag is made from), so none of them mentions a mark; they compile and behave as before.
 

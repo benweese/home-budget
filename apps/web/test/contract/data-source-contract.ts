@@ -2083,6 +2083,35 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					await source.markEntryForLater(entryId, false, requestId());
 				});
 
+				it("a new mark is refused with words once the most at once (90) are on, and taking one off makes room again", async () => {
+					const source = await world.open("gomez");
+					const made: string[] = [];
+					try {
+						let refused: string | undefined;
+						// Marks left by other tests count too, so mark until the answer is a refusal (never more than 91 new lines are needed).
+						for (let i = 0; i < 95 && refused === undefined; i += 1) {
+							const entryId = await newLine(source, "capped");
+							made.push(entryId);
+							const answer = await source.markEntryForLater(entryId, true, requestId());
+							if (answer.kind === "unknown") refused = answer.message;
+						}
+						expect(refused).toBe("That's the most marks at once (90). Take one off first.");
+						const last = made.at(-1) ?? "";
+						expect((await source.flagsSnapshot()).markedEntryIds).not.toContain(last);
+						const first = made.at(0) ?? "";
+						expect(await source.markEntryForLater(first, false, requestId())).toMatchObject({
+							kind: "done",
+							repeat: false,
+						});
+						expect(await source.markEntryForLater(last, true, requestId())).toMatchObject({
+							kind: "done",
+							repeat: false,
+						});
+					} finally {
+						for (const id of made) await source.markEntryForLater(id, false, requestId());
+					}
+				});
+
 				it("a line that is not on the Ledger is an answer with words, not an error, and nothing is written", async () => {
 					const source = await world.open("gomez");
 					const before = await source.flagsSnapshot();

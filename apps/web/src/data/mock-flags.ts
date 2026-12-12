@@ -10,10 +10,11 @@
  * "Look at this later" marks (MR-248 to MR-250) are kept in memory the way the Worker keeps its log: the newest press for a line
  * says marked or not, a press that changes nothing writes nothing, a new mark after one was taken off has a new id (so it is a
  * new flag, and an answer to the old one doesn't hide it), and a line the Ledger no longer has answers `unknown`. The demo starts
- * with one mark (Morticia's, `demoMarks`). A line added in this visit can be marked too (`lineOf` gives its entry).
+ * with one mark (Morticia's, `demoMarks`); a new mark when {@link MARK_LIMIT} are on is refused with words, as the Worker refuses it. A line added in this visit can be marked too (`lineOf` gives its entry).
  */
 
 import {
+	MARK_LIMIT,
 	SNOOZE_REFUSED_WORDS,
 	computeFlags,
 	dateInZone,
@@ -27,6 +28,7 @@ import {
 } from "@home-budget/core";
 import {
 	FLAG_UNKNOWN_WORDS,
+	MARK_LIMIT_WORDS,
 	MARK_UNKNOWN_WORDS,
 	type FlagMarkAnswer,
 	type FlagWriteAnswer,
@@ -129,6 +131,10 @@ export function createMockFlags(parts: MockFlagsParts): MockFlags {
 		// A line already that way writes nothing: a second mark would be a second flag and lose the first one's answer.
 		if (marksOn.has(entryId) === marked)
 			return Promise.resolve({ kind: "done", entryId, marked, repeat: true });
+		// A new mark past the most at once is refused with words and writes nothing (the Worker does the same: it would never be read).
+		if (marked && [...marksOn.keys()].filter(known).length >= MARK_LIMIT) {
+			return Promise.resolve({ kind: "unknown", message: MARK_LIMIT_WORDS });
+		}
 		markPresses.set(requestId, { entryId, marked });
 		if (marked) {
 			markCount += 1;

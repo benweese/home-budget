@@ -104,6 +104,55 @@ describe("the mock's marks", () => {
 		expect(flag?.reason).toBe("Gomez marked Crypt Coffee Cart to look at later.");
 	});
 
+	it("refuses a new mark when 90 are on, with words and nothing written; taking one off makes room (MR-250)", async () => {
+		const source = createMockDataSource({ as: "admin" });
+		const lines: string[] = [];
+		for (let i = 0; i < 91; i += 1) {
+			const added = await source.addTransaction({
+				direction: "out",
+				amountText: "1.00",
+				note: `Cap line ${String(i)}`,
+				date: "2026-12-02",
+				private: false,
+				requestId: `press-add-cap-${String(i).padStart(3, "0")}`,
+			});
+			if (!added.ok) throw new Error("not added");
+			lines.push(added.entryId);
+		}
+		// The demo's own mark is on, so 89 more fill it.
+		for (const [i, id] of lines.slice(0, 89).entries()) {
+			expect(
+				await source.markEntryForLater(id, true, `press-cap-${String(i).padStart(3, "0")}`),
+			).toMatchObject({
+				kind: "done",
+				repeat: false,
+			});
+		}
+		expect((await source.flagsSnapshot()).markedEntryIds).toHaveLength(90);
+		const extra = lines.at(89) ?? "";
+		const refused = await source.markEntryForLater(extra, true, "press-cap-extra-1");
+		expect(refused).toEqual({
+			kind: "unknown",
+			message: "That's the most marks at once (90). Take one off first.",
+		});
+		expect((await source.flagsSnapshot()).markedEntryIds).not.toContain(extra);
+		// Already marked is still a repeat, and taking a mark off is never refused.
+		expect(await source.markEntryForLater(lines.at(0) ?? "", true, "press-cap-again")).toMatchObject({
+			repeat: true,
+		});
+		expect(await source.markEntryForLater(lines.at(0) ?? "", false, "press-cap-off")).toMatchObject({
+			kind: "done",
+			repeat: false,
+		});
+		expect(await source.markEntryForLater(extra, true, "press-cap-extra-2")).toMatchObject({
+			kind: "done",
+			repeat: false,
+		});
+		expect((await source.markEntryForLater(lines.at(90) ?? "", true, "press-cap-extra-3")).kind).toBe(
+			"unknown",
+		);
+	});
+
 	it("rejects when the mock is told the server can't be reached", async () => {
 		const source = createMockDataSource({ scenario: "error" });
 		const error: unknown = await source.markEntryForLater("led-055", true, "press-err-0001").then(
