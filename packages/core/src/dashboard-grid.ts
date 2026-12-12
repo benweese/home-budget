@@ -8,12 +8,13 @@
  */
 
 import {
-	GRID_COLUMNS,
+	LEGACY_COLUMNS,
 	maxSpanOf,
 	minSpanOf,
 	rowsOf,
 	usualRows,
 	usualSpan,
+	type GridColumns,
 	type MovableWidgetId,
 	isMovableWidget,
 } from "./dashboard-widgets.ts";
@@ -43,10 +44,17 @@ export interface GridLimits {
 /** What a card may be, from the widget table (a test may pass its own). */
 export type LimitsOf = (id: MovableWidgetId) => GridLimits;
 
-export const widgetLimits: LimitsOf = (id) => {
-	const rows = rowsOf(id);
-	return { minW: minSpanOf(id), maxW: maxSpanOf(id), minH: rows.min, maxH: rows.max };
-};
+/** What a card may be on a grid of this many columns (a number of columns the table doesn't know reads as three). */
+export const limitsAt =
+	(columns: number): LimitsOf =>
+	(id) => {
+		const grid: GridColumns = columns === 5 ? 5 : LEGACY_COLUMNS;
+		const rows = rowsOf(id);
+		return { minW: minSpanOf(id, grid), maxW: maxSpanOf(id, grid), minH: rows.min, maxH: rows.max };
+	};
+
+/** What a card may be on the three-column grid (the one every layout saved before the five-column grid was made on). */
+export const widgetLimits: LimitsOf = limitsAt(LEGACY_COLUMNS);
 
 const whole = (n: number, fallback: number): number => (Number.isFinite(n) ? Math.round(n) : fallback);
 const between = (n: number, low: number, high: number): number => Math.min(high, Math.max(low, n));
@@ -54,8 +62,8 @@ const between = (n: number, low: number, high: number): number => Math.min(high,
 /** A rectangle clamped to the grid and to what the card may be. A number that isn't one falls back to `like`'s. */
 export function clampItem(
 	item: GridItem,
-	columns: number = GRID_COLUMNS,
-	limits: LimitsOf = widgetLimits,
+	columns: number = LEGACY_COLUMNS,
+	limits: LimitsOf = limitsAt(columns),
 	like: GridRect = item,
 ): GridItem {
 	const lim = limits(item.id);
@@ -125,8 +133,8 @@ export const settle = (items: readonly GridItem[], pinned: readonly MovableWidge
 /** The cards with each one's place and size clamped, a repeat or an unknown card left out (the first of an id wins). */
 export function cleanItems(
 	items: readonly GridItem[],
-	columns: number = GRID_COLUMNS,
-	limits: LimitsOf = widgetLimits,
+	columns: number = LEGACY_COLUMNS,
+	limits: LimitsOf = limitsAt(columns),
 ): GridItem[] {
 	const seen = new Set<string>();
 	return items.flatMap((i) => {
@@ -134,6 +142,48 @@ export function cleanItems(
 		seen.add(i.id);
 		return [clampItem(i, columns, limits)];
 	});
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Between column counts
+
+/**
+ * A card's width in a grid of `to` columns, from its width in one of `from`: the same share of the row, rounded, and never
+ * outside what the card may be there.
+ */
+export function mapSpan(
+	id: MovableWidgetId,
+	span: number,
+	from: number,
+	to: number,
+	limits: LimitsOf = limitsAt(to),
+): number {
+	const lim = limits(id);
+	return between(Math.round((span * to) / from), Math.min(lim.minW, to), Math.min(lim.maxW, to));
+}
+
+/**
+ * A layout drawn on a grid of `from` columns, drawn on one of `to` columns: every card keeps its share of the row (its left and
+ * right edges are scaled and rounded, so neighbours stay neighbours and a row that filled the width still does), its row and
+ * height are kept, and anything that now collides (a card held to its least width) is pushed down and settled. Pure and
+ * deterministic: the same layout always gives the same answer, so a saved layout can be shown on any screen without the saved
+ * copy changing, and the same width on the same column count is returned as it is.
+ */
+export function mapColumns(
+	items: readonly GridItem[],
+	from: number,
+	to: number,
+	limits: LimitsOf = limitsAt(to),
+): GridItem[] {
+	if (from === to) return [...items];
+	const scaled = items.map((item) => {
+		const lim = limits(item.id);
+		const left = Math.round((item.x * to) / from);
+		const right = Math.round(((item.x + item.w) * to) / from);
+		const w = between(right - left, Math.min(lim.minW, to), Math.min(lim.maxW, to));
+		return { ...item, x: between(left, 0, to - w), w };
+	});
+	return settle(scaled);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -146,7 +196,7 @@ export function cleanItems(
  */
 export function flowItems(
 	cards: readonly { readonly id: MovableWidgetId; readonly w: number; readonly h: number }[],
-	columns: number = GRID_COLUMNS,
+	columns: number = LEGACY_COLUMNS,
 ): GridItem[] {
 	let x = 0;
 	let y = 0;
@@ -169,7 +219,7 @@ export function flowItems(
 export function firstFree(
 	items: readonly GridItem[],
 	size: { readonly w: number; readonly h: number },
-	columns: number = GRID_COLUMNS,
+	columns: number = LEGACY_COLUMNS,
 ): { readonly x: number; readonly y: number } {
 	const w = Math.min(size.w, columns);
 	for (let y = 0; y <= MAX_ROW; y += 1) {
@@ -197,8 +247,8 @@ export function moveTo(
 	id: MovableWidgetId,
 	x: number,
 	y: number,
-	columns: number = GRID_COLUMNS,
-	limits: LimitsOf = widgetLimits,
+	columns: number = LEGACY_COLUMNS,
+	limits: LimitsOf = limitsAt(columns),
 ): GridItem[] {
 	const item = find(items, id);
 	if (item === undefined) return [...items];
@@ -210,8 +260,8 @@ export function resizeTo(
 	items: readonly GridItem[],
 	id: MovableWidgetId,
 	size: { readonly w?: number; readonly h?: number },
-	columns: number = GRID_COLUMNS,
-	limits: LimitsOf = widgetLimits,
+	columns: number = LEGACY_COLUMNS,
+	limits: LimitsOf = limitsAt(columns),
 ): GridItem[] {
 	const item = find(items, id);
 	if (item === undefined) return [...items];
@@ -266,8 +316,8 @@ export function stepItem(
 	items: readonly GridItem[],
 	id: MovableWidgetId,
 	dir: Direction,
-	columns: number = GRID_COLUMNS,
-	limits: LimitsOf = widgetLimits,
+	columns: number = LEGACY_COLUMNS,
+	limits: LimitsOf = limitsAt(columns),
 ): GridItem[] | undefined {
 	const item = find(items, id);
 	if (item === undefined) return undefined;
@@ -321,8 +371,8 @@ export function addItem(
 	items: readonly GridItem[],
 	id: MovableWidgetId,
 	size: { readonly w: number; readonly h: number } = { w: usualSpan(id, "wide"), h: usualRows(id) },
-	columns: number = GRID_COLUMNS,
-	limits: LimitsOf = widgetLimits,
+	columns: number = LEGACY_COLUMNS,
+	limits: LimitsOf = limitsAt(columns),
 ): GridItem[] {
 	if (find(items, id) !== undefined) return [...items];
 	const sized = clampItem({ id, x: 0, y: 0, ...size }, columns, limits);
@@ -372,8 +422,8 @@ export const drawnItems = (items: readonly GridItem[], needed: RowsNeeded = {}):
 export function adoptGrid(
 	prev: readonly GridItem[],
 	raw: readonly unknown[],
-	columns: number = GRID_COLUMNS,
-	limits: LimitsOf = widgetLimits,
+	columns: number = LEGACY_COLUMNS,
+	limits: LimitsOf = limitsAt(columns),
 	needed: RowsNeeded = {},
 ): GridItem[] {
 	const given = new Map<MovableWidgetId, RawGridItem>();

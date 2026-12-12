@@ -6,7 +6,7 @@
  */
 
 import { UNNAMED_STORE_KEY } from "./lines.ts";
-import type { Highlight, InsightsView } from "./types.ts";
+import { INSIGHTS_DEFAULT_MONTHS, type Highlight, type InsightsView } from "./types.ts";
 import {
 	compareText,
 	envelopeMove,
@@ -39,7 +39,10 @@ export function highlightsOf(input: {
 	readonly storeShifts: StoreShifts;
 }): readonly Highlight[] {
 	const { view, asked, storeShifts } = input;
-	if (view.history.state === "empty") return [historyEmpty(asked)];
+	// The sentences always look at the usual number of months, however many the caller read (a card that shows twelve months
+	// asks for them, and the Highlights card must not change because another card did).
+	const looked = Math.min(asked, INSIGHTS_DEFAULT_MONTHS);
+	if (view.history.state === "empty") return [historyEmpty(looked)];
 	const out: Highlight[] = [];
 	const { compare } = view;
 	const spentThisMonth = compare.thisCents;
@@ -129,7 +132,7 @@ export function highlightsOf(input: {
 	}
 
 	// The average of the full months before this one (a month that started part-way is not whole).
-	const whole = view.months.filter((m) => !m.current && m.coverage === "full");
+	const whole = view.months.slice(-looked).filter((m) => !m.current && m.coverage === "full");
 	if (whole.length >= 2) {
 		const total = whole.reduce((sum, m) => sum + m.totalCents, 0);
 		const count = whole.length;

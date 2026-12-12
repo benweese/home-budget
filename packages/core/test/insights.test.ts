@@ -477,6 +477,36 @@ describe("this month against last month, like for like", () => {
 	});
 });
 
+describe("a wider read for the card that shows twelve months", () => {
+	// A year of ordinary spending in two envelopes, a store each month.
+	const year = Array.from({ length: 12 }, (_, i) => {
+		const month = String(((i + 0) % 12) + 1).padStart(2, "0");
+		return [
+			spend(`2026-${month}-03`, 10_000 + i * 700, "Graveside Grocer"),
+			spend(`2026-${month}-05`, 4_000 + i * 150, "Corner Cafe", "eatingout"),
+		];
+	}).flat();
+
+	it("changes only the months and the trend: every other figure and the sentences are the six-month read's", () => {
+		const six = view(year, "2026-12-10", {}, 6);
+		const twelve = view(year, "2026-12-10", {}, 12);
+		expect(twelve.months).toHaveLength(12);
+		expect(six.months).toHaveLength(6);
+		expect(twelve.highlights).toEqual(six.highlights);
+		expect(twelve.compare).toEqual(six.compare);
+		expect(twelve.byEnvelope).toEqual(six.byEnvelope);
+		expect(twelve.byStore).toEqual(six.byStore);
+		expect(twelve.topStores).toEqual(six.topStores);
+		expect(twelve.history.state).toBe(six.history.state);
+	});
+
+	it("says the same about an empty history whatever the read", () => {
+		const six = view([], "2026-12-10", {}, 6);
+		const twelve = view([], "2026-12-10", {}, 12);
+		expect(twelve.highlights).toEqual(six.highlights);
+	});
+});
+
 describe("the months", () => {
 	it("lists only months with history, oldest first, this one flagged and counted so far", () => {
 		const v = view(
