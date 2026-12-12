@@ -105,6 +105,13 @@ interface DateMatch {
 		  };
 }
 
+/**
+ * A pattern put together from this file's own constant pieces ({@link LEAD}, `MONTH_WORD`). It is the one place a `RegExp` is built
+ * from a string, and the string never holds a word from a question, so there is nothing to inject.
+ */
+// eslint-disable-next-line security/detect-non-literal-regexp -- the pieces are constants in this file, never a question's words.
+const fromParts = (source: string, flags: string): RegExp => new RegExp(source, flags);
+
 // A leading "on", "by", "before", "until", "for", "due" or "dated" goes with the date.
 const LEAD = String.raw`(?:\b(?:on|by|before|until|for|due|dated|the)\s+)?`;
 const DATE_PATTERNS: readonly {
@@ -112,11 +119,11 @@ const DATE_PATTERNS: readonly {
 	readonly to: (m: RegExpExecArray) => DateMatch["read"];
 }[] = [
 	{
-		re: new RegExp(String.raw`${LEAD}(?<![\d-])(\d{4}-\d{2}-\d{2})(?![\d-])`, "gi"),
+		re: fromParts(String.raw`${LEAD}(?<![\d-])(\d{4}-\d{2}-\d{2})(?![\d-])`, "gi"),
 		to: (m) => ({ kind: "iso", day: m[1] ?? "" }),
 	},
 	{
-		re: new RegExp(
+		re: fromParts(
 			String.raw`${LEAD}\b(${MONTH_WORD})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?\b(?!:)`,
 			"gi",
 		),
@@ -128,7 +135,7 @@ const DATE_PATTERNS: readonly {
 		}),
 	},
 	{
-		re: new RegExp(
+		re: fromParts(
 			String.raw`${LEAD}\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(${MONTH_WORD})\b(?:,?\s+(\d{4}))?`,
 			"gi",
 		),
@@ -140,7 +147,7 @@ const DATE_PATTERNS: readonly {
 		}),
 	},
 	{
-		re: new RegExp(String.raw`${LEAD}(?<![\d/$.,])(\d{1,2})/(\d{1,2})(?:/(\d{4}))?(?![\d/])`, "gi"),
+		re: fromParts(String.raw`${LEAD}(?<![\d/$.,])(\d{1,2})/(\d{1,2})(?:/(\d{4}))?(?![\d/])`, "gi"),
 		to: (m) => ({
 			kind: "md",
 			month: Number(m[1]),
@@ -149,7 +156,7 @@ const DATE_PATTERNS: readonly {
 		}),
 	},
 	{
-		re: new RegExp(String.raw`${LEAD}\b(today|tomorrow|yesterday)\b`, "gi"),
+		re: fromParts(String.raw`${LEAD}\b(today|tomorrow|yesterday)\b`, "gi"),
 		to: (m) => {
 			const word = (m[1] ?? "").toLowerCase();
 			return {
@@ -231,6 +238,7 @@ function readDay(text: string, today: IsoDate, mode: "future" | "nearest"): Date
  * Not part of a longer word or number. Groups: 1 a minus before, 2 the dollar sign, 3 a minus after it, 4 the digits.
  */
 const AMOUNT =
+	// eslint-disable-next-line security/detect-unsafe-regex -- many quantifiers and optional groups, no (a+)+ loop; questions are 500 characters at most and timed worst-case in bob-act-redos.test.ts.
 	/(?<![\p{L}\p{N}_.,$])(minus\s+|[-−]\s?)?(\$)?\s?([-−]\s?)?(\d[\d,]*(?:\.\d+)?)(?![\p{L}\p{N}_%]|[.,]\d)/giu;
 
 /** The text without the characters in `chars` (or any white space, with `space`) at its end: one pass, no backtracking. */
@@ -343,6 +351,7 @@ const planWords = (raw: string): string =>
 // ---------------------------------------------------------------------------------------------------------------
 // The phrases
 
+/* eslint-disable security/detect-unsafe-regex -- many quantifiers and optional groups, no (a+)+ loop; questions are 500 characters at most and timed worst-case in bob-act-redos.test.ts. */
 const PREFIX =
 	/^(?:(?:hey\s+)?bob[,:]?\s+)?(?:(?:please|pls)[,]?\s+)?(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?)?/i;
 
@@ -380,6 +389,8 @@ const NO_DATE =
 const SET_AMOUNT =
 	/^(?:change|set|update|make|raise|lower|increase|decrease|reduce)\s+(?<plan>.+?)\s+(?:plan\s+)?(?:amount\s+)?(?:to|at)\s+(?<rest>.+)$/i;
 
+/* eslint-enable security/detect-unsafe-regex */
+
 const invalid = (words: string): BobActParse => ({ ok: false, words });
 const good = (act: BobAct): BobActParse => ({ ok: true, act });
 const PLAN_WORD = /\bplan\b/i;
@@ -410,6 +421,7 @@ function parseCharge(rest: string, today: IsoDate): BobActParse {
 	}
 	const after = atMatch === null ? left : left.replace(atMatch[0], " ");
 	const envMatch =
+		// eslint-disable-next-line security/detect-unsafe-regex -- many quantifiers and optional groups, no (a+)+ loop; questions are 500 characters at most and timed worst-case in bob-act-redos.test.ts.
 		/(?:^|\s)(?:on|to|in|under|against|from|for)\s+(?:the\s+)?(?<env>.+?)(?:\s+envelope)?\s*$/i.exec(after);
 	let envelope: string | undefined;
 	if (envMatch?.groups?.["env"] !== undefined) {

@@ -106,7 +106,9 @@ export function parseActPick(modelText: string, question: string, today: IsoDate
 	if (object === undefined || !only(object, ["tool", "args"])) return undefined;
 	const args = object["args"] ?? {};
 	if (!isRecord(args)) return undefined;
-	const has = (k: string): boolean => args[k] !== undefined;
+	// A Map, so a key the model made up is looked up by value, never as a property name.
+	const given = new Map(Object.entries(args));
+	const has = (k: string): boolean => given.get(k) !== undefined;
 	switch (object["tool"]) {
 		case "propose_charge": {
 			if (!only(args, ["amount", "store", "envelope", "date"])) return undefined;
@@ -129,12 +131,7 @@ export function parseActPick(modelText: string, question: string, today: IsoDate
 			if (has("period")) {
 				const said = args["period"];
 				if (said !== "paycheck" && said !== "week") return undefined;
-				if (
-					!new RegExp(
-						String.raw`\b${said === "week" ? "week(?:ly)?" : "pay\\s?(?:check|day)s?"}\b`,
-						"i",
-					).test(question)
-				) {
+				if (!(said === "week" ? /\bweek(?:ly)?\b/i : /\bpay\s?(?:check|day)s?\b/i).test(question)) {
 					return undefined;
 				}
 				period = said;
