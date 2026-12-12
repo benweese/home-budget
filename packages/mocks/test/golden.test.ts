@@ -3599,15 +3599,26 @@ describe("Savings plans (MR-220 to MR-227)", () => {
 			JSON.stringify({ tool: "propose_plan_deposit", args: { plan: "greenhouse", amount } });
 		expect(parseActPick(pick("50"), q, demoToday)).toMatchObject({ cents: 5000 });
 		expect(parseActPick(pick("500"), q, demoToday)).toBeUndefined();
-		// A negative, zero or a number spelled in words is never read as an amount.
+		// A negative or zero is never read as an amount, and neither are two amounts, in digits or in words.
 		for (const bad of [
 			"put -$50 toward the greenhouse plan",
 			"put $0 toward the greenhouse plan",
-			"put fifty dollars toward the greenhouse plan",
+			"put fifty dollars or $60 toward the greenhouse plan",
 		]) {
 			const r = parseBobAct(bad, demoToday);
 			expect(r?.ok, bad).not.toBe(true);
 		}
+		// A figure said in words is read by core's own number words (never by a model): the same cents as digits would give.
+		const spoken = parseBobAct("put fifty dollars toward the greenhouse plan", demoToday);
+		expect(spoken?.ok && spoken.act).toMatchObject({ kind: "plan-deposit", cents: 5000 });
+		expect(
+			parseActPick(pick("fifty"), "put fifty dollars toward the greenhouse plan", demoToday),
+		).toMatchObject({
+			cents: 5000,
+		});
+		expect(
+			parseActPick(pick("500"), "put fifty dollars toward the greenhouse plan", demoToday),
+		).toBeUndefined();
 	});
 
 	rule("MR-226", "the page lists what needs a look first, then the rest, then the closed ones", () => {

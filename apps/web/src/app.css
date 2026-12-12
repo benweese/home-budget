@@ -133,7 +133,7 @@ body {
 		flex: 1 1 0;
 	}
 	/* The column stays where it is while the page scrolls, and scrolls inside itself when the window is short or the text
-	   large, so the avatar menu at its foot can always be reached. */
+	   large, so the Account link at its foot can always be reached. */
 	.site-chrome {
 		position: sticky;
 		top: 0;
@@ -279,13 +279,6 @@ body {
 .gallery-section > h2 {
 	overflow-wrap: anywhere;
 }
-/* An open menu's list is drawn over what follows it: leave it room in the gallery (a page's link list with a Manage group is taller). */
-.gallery-menu-room {
-	min-height: 14rem;
-}
-.gallery-menu-room--page-list {
-	min-height: 24rem;
-}
 .gallery-row {
 	display: flex;
 	flex-wrap: wrap;
@@ -358,7 +351,7 @@ ul.gallery-row {
 	margin: 0;
 }
 
-/* The sidebar: the grouped page navigation, then the avatar menu at the bottom. The permanent column (from 74rem) and the
+/* The sidebar: one flat list of pages, then the foot's one link to the Account page. The permanent column (from 74rem) and the
    phone's panel hold the same markup. Every size is a token or rem; every target is 44px; the page you are on has a bar
    at its left edge AND bold words AND aria-current, so it is never colour alone. */
 .site-sidebar {
@@ -370,54 +363,15 @@ ul.gallery-row {
 	padding: var(--hb-gutter-s);
 }
 .sidebar-nav {
-	display: flex;
-	flex-direction: column;
-	gap: var(--hb-space-2);
 	min-width: 0;
 }
 .sidebar-nav ul {
 	list-style: none;
 	margin: 0;
 	padding: 0;
-}
-.sidebar-group-summary {
 	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--hb-space-2);
-	box-sizing: border-box;
-	min-height: var(--hb-target-min);
-	padding-inline: var(--hb-gutter-s);
-	border-radius: var(--hb-radius-control);
-	color: var(--hb-color-text);
-	font-weight: 700;
-	cursor: pointer;
-	list-style: none;
-}
-.sidebar-group-summary::-webkit-details-marker {
-	display: none;
-}
-.sidebar-group-summary:hover {
-	background: var(--hb-color-surface-inner);
-}
-.sidebar-group-name {
-	min-width: 0;
-	overflow-wrap: anywhere;
-}
-/* A CLOSED group that holds the page you are on says so: its name is underlined (and ", current section" is in its written
-   name). An open one shows the page itself, marked. */
-.sidebar-group-summary[data-here="true"] .sidebar-group-name {
-	text-decoration: underline;
-	text-underline-offset: 0.25em;
-	text-decoration-thickness: 2px;
-}
-.sidebar-group-chevron {
-	display: inline-flex;
-	flex: none;
-}
-/* Open: pointing down. Closed: pointing right. A turn of the icon, not an animation. */
-.sidebar-group:not([open]) .sidebar-group-chevron {
-	transform: rotate(-90deg);
+	flex-direction: column;
+	gap: var(--hb-space-1);
 }
 .sidebar-link {
 	display: flex;
@@ -466,8 +420,57 @@ ul.gallery-row {
 	line-height: 1.5;
 	font-variant-numeric: tabular-nums;
 }
+
+/* The foot: ONE plain link to the Account page, the width of the sidebar: your avatar, your name and a second line. It has the
+   same bar-and-bold marking as a page link, on the Account page (aria-current) and on Settings or an editor it leads to
+   (--section, ", current section" in its written name). The 2px outline keeps it a visible control, like the old button. */
+.sidebar-foot {
+	margin-top: auto;
+	padding-top: var(--hb-space-3);
+	border-top: 1px solid var(--hb-color-divider);
+}
+.sidebar-foot-link {
+	display: flex;
+	align-items: center;
+	gap: var(--hb-space-2);
+	box-sizing: border-box;
+	width: 100%;
+	min-height: var(--hb-target-min);
+	padding: var(--hb-space-2);
+	border: 2px solid var(--hb-color-border);
+	border-inline-start-width: 4px;
+	border-radius: var(--hb-radius-control);
+	color: var(--hb-color-text);
+	text-decoration: none;
+}
+.sidebar-foot-link:hover {
+	background: var(--hb-color-surface-inner);
+}
+.sidebar-foot-link[aria-current="page"],
+.sidebar-foot-link--section {
+	background: var(--hb-color-surface-inner);
+	border-color: var(--hb-color-border);
+	border-inline-start-color: var(--hb-color-brand);
+}
+/* Bold on the current page and its section, so the marking is a bar, a background and weight, never colour alone. */
+.sidebar-foot-link[aria-current="page"] .sidebar-foot-name,
+.sidebar-foot-link--section .sidebar-foot-name {
+	font-weight: 700;
+}
+/* The name and its second line stack; both wrap (never cut). The avatar beside them does not shrink. */
+.sidebar-foot-text {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+	text-align: start;
+}
+.sidebar-foot-note {
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
 @media (forced-colors: active) {
-	.sidebar-group-summary,
 	.sidebar-link {
 		forced-color-adjust: auto;
 	}
@@ -481,7 +484,9 @@ ul.gallery-row {
 		outline: 2px solid LinkText;
 		outline-offset: -2px;
 	}
-	.sidebar-group-summary[data-here="true"] {
+	.sidebar-foot-link[aria-current="page"],
+	.sidebar-foot-link--section {
+		border-inline-start-color: LinkText;
 		outline: 2px solid LinkText;
 		outline-offset: -2px;
 	}
@@ -490,72 +495,6 @@ ul.gallery-row {
 		background: Canvas;
 		color: CanvasText;
 	}
-}
-
-/* The avatar menu, at the foot of the sidebar: your avatar and name as one button the width of the sidebar; its panel
-   opens UPWARD over the navigation, with Account, Settings (admin) and Log out. */
-.sidebar-foot {
-	margin-top: auto;
-	padding-top: var(--hb-space-3);
-	border-top: 1px solid var(--hb-color-divider);
-}
-.site-account {
-	min-width: 0;
-	position: relative;
-}
-.site-account-menu {
-	display: block;
-}
-.site-account-summary {
-	display: flex;
-	align-items: center;
-	gap: var(--hb-space-2);
-	box-sizing: border-box;
-	width: 100%;
-	min-height: var(--hb-target-min);
-	padding-inline: var(--hb-space-2);
-	border: 2px solid var(--hb-color-border);
-	border-radius: var(--hb-radius-control);
-	color: var(--hb-color-text);
-	font-weight: 700;
-	cursor: pointer;
-	list-style: none;
-}
-.site-account-summary::-webkit-details-marker {
-	display: none;
-}
-.site-account-menu[open] > .site-account-summary {
-	border-color: var(--hb-color-brand);
-}
-/* The drawn name wraps (never cut). The button's written name does not depend on it: it is the screen-reader-only text
-   ("<name>, account menu"), and this copy is hidden from a screen reader so the name is read once. */
-.site-account-name {
-	flex: 1 1 0;
-	min-width: 0;
-	overflow-wrap: anywhere;
-	text-align: start;
-}
-.site-account-chevron {
-	display: inline-flex;
-	flex: none;
-	margin-inline-start: auto;
-}
-.site-account-panel {
-	position: absolute;
-	left: 0;
-	right: 0;
-	bottom: calc(100% + var(--hb-space-1));
-	z-index: 5;
-	box-sizing: border-box;
-	padding: var(--hb-space-2);
-	background: var(--hb-color-surface-inner);
-	border: 2px solid var(--hb-color-border);
-	border-radius: var(--hb-radius-control);
-}
-.site-account-list {
-	list-style: none;
-	margin: 0;
-	padding: 0;
 }
 
 /* The phone's panel: a modal <dialog> at the left edge, covering part of the page (a strip of the page stays to press on to
@@ -720,7 +659,8 @@ html:has(dialog.site-panel:modal) {
 .gallery-state:has(> .gallery-sidebar, > .gallery-panel, > .gallery-phone-header) {
 	grid-template-columns: minmax(0, 1fr);
 }
-.gallery-sidebar--room > .sidebar-foot,
+/* The gallery's panel is not the full-height dialog, so its foot would sit right under the links: this gap stands in for
+   the empty stretch a real panel has between the links and its foot. */
 .gallery-panel .sidebar-foot {
 	margin-top: 12rem;
 }

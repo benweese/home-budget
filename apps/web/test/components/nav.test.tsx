@@ -60,45 +60,25 @@ test("the demo login in the shell flips to the other person without a reload, an
 	window.removeEventListener("beforeunload", marker);
 });
 
-test("after a switch the menu follows the new person: Reconcile and the Manage pages appear for the admin, and go for the member; so does Settings under the avatar", async () => {
+test("after a switch the foot follows the new person, and the Account page's Manage list appears for the admin and goes for the member", async () => {
 	const root = await shell("member", 1280, 900);
 	const bar = () => [...root.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) => a.textContent);
-	const account = () =>
-		[...root.querySelectorAll("nav[aria-label='Account menu'] a")].map((a) => a.textContent);
-	await expect.poll(account).toEqual(["Account"]);
-	expect(bar()).toEqual([
-		"Dashboard",
-		"Can I spend this?",
-		"The Lynx Ledger",
-		"Envelopes",
-		"Savings plans",
-		"Ask Bob",
-	]);
+	const foot = () => root.querySelector(".sidebar-foot-link")?.textContent;
+	const SIX = ["Can I spend this?", "Dashboard", "The Lynx Ledger", "Envelopes", "Savings plans", "Ask Bob"];
+	await expect.poll(foot).toBe("Morticia Account and settings");
+	expect(bar()).toEqual(SIX);
 	await page.getByRole("button", { name: "Logged in as Morticia" }).click();
 	await expect.element(page.getByRole("button", { name: "Logged in as Gomez" })).toBeVisible();
-	await expect
-		.poll(bar)
-		.toEqual([
-			"Dashboard",
-			"Can I spend this?",
-			"The Lynx Ledger",
-			"Envelopes",
-			"Savings plans",
-			"Reconcile",
-			"Aliases",
-			"Merchant cleanup",
-			"Cards",
-			"Tags",
-			"Recurring",
-			"Money movements",
-			"Ask Bob",
-		]);
-	await expect.poll(account).toEqual(["Account", "Settings"]);
+	await expect.poll(foot).toBe("Gomez Account and settings");
+	// The sidebar's list is the same for both people: the admin's pages are on the Account page.
+	expect(bar()).toEqual(SIX);
+	await page.getByRole("link", { name: "Gomez Account and settings" }).click();
+	await expect.element(page.getByRole("heading", { level: 2, name: "Manage" })).toBeVisible();
 	await page.getByRole("button", { name: "Logged in as Gomez" }).click();
-	await expect
-		.poll(bar)
-		.toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes", "Savings plans", "Ask Bob"]);
-	await expect.poll(account).toEqual(["Account"]);
+	await expect.element(page.getByRole("button", { name: "Logged in as Morticia" })).toBeVisible();
+	await expect.poll(foot).toBe("Morticia Account and settings");
+	expect(root.querySelector(".acct-links h2")?.textContent).toBe("Settings and help");
+	expect(root.querySelector('.acct-links a[href^="/reconcile"]')).toBeNull();
 });
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	BOB_CHIPS,
+	bobChipTool,
 	BOB_TOOLS,
 	BOB_CHIP_NOT_FOR_YOU,
 	bobNotForYouWords,
@@ -721,7 +722,7 @@ describe("chips", () => {
 		for (const chip of bobChipsFor("admin")) {
 			expect(answerChip(chip.id, adminSnaps, demoNow, gomez)).toEqual({
 				kind: "answer",
-				text: factsOf(chip.call, adminSnaps, gomez),
+				text: "call" in chip ? factsOf(chip.call, adminSnaps, gomez) : chip.say,
 			});
 		}
 	});
@@ -731,7 +732,7 @@ describe("chips", () => {
 		for (const chip of bobChipsFor("member")) {
 			expect(answerChip(chip.id, memberAll, demoNow, morticia)).toEqual({
 				kind: "answer",
-				text: factsOf(chip.call, memberAll, morticia),
+				text: "call" in chip ? factsOf(chip.call, memberAll, morticia) : chip.say,
 			});
 		}
 	});
@@ -749,7 +750,9 @@ describe("chips", () => {
 	it("never offers a chip to a role its tool is not for, and says so in fixed words for one that is not hers", () => {
 		// Every chip's roles are within its tool's roles (a chip can't open a tool its role may not use).
 		for (const chip of BOB_CHIPS) {
-			for (const role of chip.roles) expect(bobToolSpec(chip.call.tool).roles, chip.id).toContain(role);
+			const tool = bobChipTool(chip);
+			if (tool === undefined) continue;
+			for (const role of chip.roles) expect(bobToolSpec(tool).roles, chip.id).toContain(role);
 		}
 		// A chip made the admin's alone is refused to a member in fixed words, and not offered to her.
 		const chips: readonly BobChip[] = BOB_CHIPS.map((c) =>

@@ -1,7 +1,7 @@
 # The Merchant cleanup page
 
-The admin's step-by-step screen for **bank names no alias catches yet**. It is **admin only** (`/cleanup`, under Manage in the
-menu) and fits a phone. Anyone else who opens it sees "This page is for the admin" and none of the data. It is the screen that the
+The admin's step-by-step screen for **bank names no alias catches yet**. It is **admin only** (`/cleanup`, a row in the Manage
+list on the Account page, which the sidebar's foot link opens) and fits a phone. Anyone else who opens it sees "This page is for the admin" and none of the data. It is the screen that the
 canonical-merchant cleanup list ([MR-098](./money-rules)) was waiting for; the rules are [MR-228](./money-rules).
 
 ## In plain words

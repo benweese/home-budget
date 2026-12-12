@@ -31,6 +31,8 @@ import "./pages/plans/plans.css";
 import "./pages/bob/bob-dock.css";
 import { render } from "preact";
 import { App } from "./App.tsx";
+import { removeLegacySidebarMemory } from "./legacy-storage.ts";
 
+removeLegacySidebarMemory();
 const root = document.getElementById("app");
 if (root) render(<App />, root);
