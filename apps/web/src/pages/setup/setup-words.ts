@@ -20,7 +20,9 @@ export const SETUP_WORDS = {
 	checklistHeading: "Where things stand",
 	checklistIntro:
 		"Each step is saved when you press its Save button, so you can stop at any time. Steps you already did show as done.",
-	goToStep: (number: number, title: string): string => `Go to step ${String(number)}: ${title}`,
+	// The visible word ("Open" or "Review") starts the name, so the name holds what the button says.
+	goToStep: (verb: string, number: number, title: string): string =>
+		`${verb} step ${String(number)}: ${title}`,
 	continueWhere: (title: string): string => `Continue with ${title.toLowerCase()}`,
 
 	back: "Back",

@@ -75,7 +75,7 @@ function Checklist({ model, ui, current }: { model: SetupModel; ui: SetupUi; cur
 						{s.id !== current && (
 							<Button
 								variant="secondary"
-								label={W.goToStep(s.number, s.title)}
+								label={W.goToStep(s.state === "done" ? "Review" : "Open", s.number, s.title)}
 								onPress={() => {
 									ui.onGo(s.id);
 								}}

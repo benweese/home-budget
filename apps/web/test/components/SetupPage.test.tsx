@@ -92,7 +92,7 @@ test("a step can be skipped and entered again, and back returns to the step befo
 	await button(W.skip).click();
 	await expect.element(page.getByRole("heading", { level: 2, name: "All set" })).toBeVisible();
 	await expect.element(page.getByText(W.doneIncomplete)).toBeVisible();
-	await page.getByRole("button", { name: W.goToStep(3, "Paydays") }).click();
+	await page.getByRole("button", { name: W.goToStep("Open", 3, "Paydays") }).click();
 	await expect.element(page.getByRole("heading", { level: 2, name: "Paydays" })).toBeVisible();
 	await expect.poll(() => document.activeElement).toBe(root.querySelector("h2"));
 });
