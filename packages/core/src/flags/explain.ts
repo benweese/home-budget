@@ -136,7 +136,9 @@ function newSubscription(
 	const rule = limits.newSubscription;
 	const store = name || "This store";
 	// Every cadence has a row in `CADENCE_GAPS`; the zeros only satisfy the types.
-	const [[, low = 0, high = 0] = []] = CADENCE_GAPS.filter(([every]) => every === facts.every);
+	const gaps = CADENCE_GAPS.find(([every]) => every === facts.every);
+	const low = gaps?.[1] ?? 0;
+	const high = gaps?.[2] ?? 0;
 	const needed = facts.every === "week" ? WEEKLY_MIN_TIMES : 2;
 	return {
 		compared: [
