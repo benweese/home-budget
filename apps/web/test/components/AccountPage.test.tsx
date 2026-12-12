@@ -163,7 +163,10 @@ const ADMIN_ROWS = [
 	["Cards", "Which card ends in which four digits, and who it belongs to."],
 	["Tags", "The tags the household chose on purpose, like bill or subscription."],
 	["Recurring", "Bills and paychecks that come back every week or month."],
-	["Household setup", "Step by step: the bank, paydays, envelopes and the few numbers a new household needs."],
+	[
+		"Household setup",
+		"Step by step: the bank, paydays, envelopes and the few numbers a new household needs.",
+	],
 	["Money movements", "Words that mean money moving between the household's own pots."],
 ];
 const rowsOf = (list: Element | null | undefined) =>
