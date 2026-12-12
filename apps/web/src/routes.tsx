@@ -29,13 +29,14 @@ import { LedgerSearchRoute } from "./pages/ledger/search/LedgerSearchRoute.tsx";
 import { ReconcilePage } from "./pages/reconcile/ReconcilePage.tsx";
 import { AccountDetails } from "./pages/account/AccountDetails.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
+import { LogOutFallback } from "./pages/account/LogOutFallback.tsx";
 import type { AvatarPerson } from "./avatar-model.ts";
 import { sessionChanged } from "./session-refresh.ts";
 import { SettingsPage } from "./pages/settings/SettingsPage.tsx";
 import { SpendPage } from "./pages/spend/SpendPage.tsx";
 import { ENVELOPE_CHARGES_ROUTE, PATHS } from "./paths.ts";
 import { navigate } from "./router.ts";
-import type { Route } from "./route-match.ts";
+import { accountLinks, type Route } from "./route-match.ts";
 import { useLoaded } from "./use-loaded.ts";
 
 /** Where `/` sends each role: both to Partner's page; the admin reaches the dashboard from the Menu. */
@@ -393,7 +394,7 @@ export function AccountRoute({ load = getDataSource }: { load?: () => Promise<Da
 		const { source, facts } = state.value;
 		const person = saved ?? facts.person;
 		return (
-			<AccountPage facts={{ ...facts, person }}>
+			<AccountPage facts={{ ...facts, person }} links={accountLinks(routes, facts.role)}>
 				<AccountDetails
 					source={source}
 					person={person}
@@ -414,6 +415,7 @@ export function AccountRoute({ load = getDataSource }: { load?: () => Promise<Da
 				message="Check the connection and try again."
 				onRetry={retry}
 			/>
+			{state.kind === "error" && <LogOutFallback />}
 		</div>
 	);
 }
@@ -440,18 +442,18 @@ export const routes: readonly Route[] = [
 		render: () => <Landing />,
 	},
 	{
-		path: PATHS.dashboard,
-		title: "Dashboard",
-		askBobDock: true,
-		nav: "Dashboard",
-		render: () => <DashboardRoute />,
-	},
-	{
 		path: PATHS.spend,
 		title: "Can I spend this?",
 		askBobDock: true,
 		nav: "Can I spend this?",
 		render: () => <SpendRoute />,
+	},
+	{
+		path: PATHS.dashboard,
+		title: "Dashboard",
+		askBobDock: true,
+		nav: "Dashboard",
+		render: () => <DashboardRoute />,
 	},
 	{
 		path: PATHS.ledger,
@@ -483,7 +485,6 @@ export const routes: readonly Route[] = [
 		path: PATHS.bob,
 		title: "Ask Bob",
 		nav: "Ask Bob",
-		group: "Bob",
 		render: () => <BobRoute />,
 	},
 	{
@@ -497,7 +498,9 @@ export const routes: readonly Route[] = [
 		title: "Reconcile",
 		nav: "Reconcile",
 		audience: "admin",
-		group: "Manage",
+		home: "account",
+		accountSection: "Manage",
+		about: "Check the bank's latest lines against what was entered.",
 		render: () => <ReconcileRoute />,
 	},
 	{
@@ -505,7 +508,9 @@ export const routes: readonly Route[] = [
 		title: "Aliases",
 		nav: "Aliases",
 		audience: "admin",
-		group: "Manage",
+		home: "account",
+		accountSection: "Manage",
+		about: "Bank words that name a merchant, and the envelope they usually go to.",
 		render: () => <AliasesRoute />,
 	},
 	{
@@ -513,7 +518,9 @@ export const routes: readonly Route[] = [
 		title: "Cards",
 		nav: "Cards",
 		audience: "admin",
-		group: "Manage",
+		home: "account",
+		accountSection: "Manage",
+		about: "Which card ends in which four digits, and who it belongs to.",
 		render: () => <CardsRoute />,
 	},
 	{
@@ -521,7 +528,9 @@ export const routes: readonly Route[] = [
 		title: "Tags",
 		nav: "Tags",
 		audience: "admin",
-		group: "Manage",
+		home: "account",
+		accountSection: "Manage",
+		about: "The tags the household chose on purpose, like bill or subscription.",
 		render: () => <TagsRoute />,
 	},
 	{
@@ -529,7 +538,9 @@ export const routes: readonly Route[] = [
 		title: "Recurring items",
 		nav: "Recurring",
 		audience: "admin",
-		group: "Manage",
+		home: "account",
+		accountSection: "Manage",
+		about: "Bills and paychecks that come back every week or month.",
 		render: () => <RecurringRoute />,
 	},
 	{
@@ -537,14 +548,16 @@ export const routes: readonly Route[] = [
 		title: "Money movements",
 		nav: "Money movements",
 		audience: "admin",
-		group: "Manage",
+		home: "account",
+		accountSection: "Manage",
+		about: "Words that mean money moving between the household's own pots.",
 		render: () => <MoneyMovementsRoute />,
 	},
 	{
 		path: PATHS.account,
 		title: "Your account",
 		nav: "Account",
-		accountMenu: true,
+		home: "foot",
 		render: () => <AccountRoute />,
 	},
 	{
@@ -552,7 +565,8 @@ export const routes: readonly Route[] = [
 		title: "Settings",
 		nav: "Settings",
 		audience: "admin",
-		accountMenu: true,
+		home: "account",
+		about: "The bank connection, and the household's numbers and rules.",
 		render: () => <SettingsRoute />,
 	},
 	{

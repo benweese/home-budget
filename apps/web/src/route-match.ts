@@ -3,11 +3,17 @@
 import type { ComponentChild } from "preact";
 import type { Role } from "./data/data-source.ts";
 
-/** The sidebar's groups, in the order they are drawn. A route's `group` is one of these; with none it is in "Daily". */
-export const NAV_GROUPS = ["Daily", "Manage", "Bob"] as const;
-export type NavGroup = (typeof NAV_GROUPS)[number];
-/** The group a route with no `group` is filed under, so a new page appears in the menu without the registry saying where. */
-export const DEFAULT_NAV_GROUP: NavGroup = "Daily";
+/**
+ * Where a page that is not in the sidebar's list is reached from: "account" (a row on the Account page: the admin's
+ * editors and Settings) or "foot" (the Account page itself, the sidebar foot's one link).
+ */
+export type RouteHome = "account" | "foot";
+
+/** The Account page's lists: the admin's editors under "Manage", then everything else under "Settings and help". */
+export const ACCOUNT_SECTIONS = ["Manage", "Settings and help"] as const;
+export type AccountSection = (typeof ACCOUNT_SECTIONS)[number];
+/** The section a route with `home: "account"` and no `accountSection` is listed under. */
+export const DEFAULT_ACCOUNT_SECTION: AccountSection = "Settings and help";
 
 export interface Route {
 	/**
@@ -17,7 +23,10 @@ export interface Route {
 	readonly path: string;
 	/** The page title (the tab and the screen-reader page name), before the app name. */
 	readonly title: string;
-	/** The words for this page in the "Switch page" navigation. A page without them says why in `navExcluded`. */
+	/**
+	 * The words for this page where it is listed: in the "Switch page" navigation, or (with `home`) on the Account page.
+	 * A page without them says why in `navExcluded`.
+	 */
 	readonly nav?: string;
 	/** Why this page is deliberately not in the navigation (a footer link, a redirect, a developer page). */
 	readonly navExcluded?: string;
@@ -26,15 +35,16 @@ export interface Route {
 	/** True for a page that needs a wide screen: a phone shows "This screen is desktop only" instead. */
 	readonly desktopOnly?: true;
 	/**
-	 * True for a page that lives under the avatar (Account, Settings) instead of in the page menu. It still needs a
-	 * `nav` label (the words in the avatar menu) and still follows `audience`.
+	 * Where this page is reached from when it is NOT in the sidebar's list. "account": a row on the Account page (it needs
+	 * `nav` for the row's name, `about` for its one plain line, and follows `audience`). "foot": the Account page itself, the
+	 * sidebar foot's one link. A page with a `nav` label and no `home` is in the sidebar list. A test holds every page to
+	 * being reachable from one of the two, so none is left without a way in.
 	 */
-	readonly accountMenu?: true;
-	/**
-	 * The sidebar group this page sits under: "Daily" (the pages used every day; the default when a route says nothing),
-	 * "Manage" (the admin's editors) or "Bob". A group with no page offered to this person is not drawn. Group pages keep `audience`.
-	 */
-	readonly group?: NavGroup;
+	readonly home?: RouteHome;
+	/** For `home: "account"`: the Account page list the row is in ("Manage" for an editor); default "Settings and help". */
+	readonly accountSection?: AccountSection;
+	/** For `home: "account"`: the one plain line under the row's name saying what the page is for. */
+	readonly about?: string;
 	/**
 	 * What a count on this page's menu entry is counting ("unread"): the badge's written words are "<count> <badgeNoun>".
 	 * The counts themselves are not in the registry: the shell passes them to `navLinks` (keyed by path), so a page with a
@@ -109,8 +119,6 @@ export interface NavLink {
 	readonly current: boolean;
 	/** True for a page that needs a wide screen: the Menu leaves it out below 56rem. */
 	readonly desktopOnly: boolean;
-	/** The group the page sits under in the menu (from the route's `group`); the menu files a page with none under "Daily". */
-	readonly group?: NavGroup;
 	/** A count to draw beside the page's name (never zero: a page with nothing to count has no badge). */
 	readonly badge?: NavBadge;
 }
@@ -143,16 +151,15 @@ function badgeOf(route: Route, counts: NavCounts | undefined): NavBadge | undefi
 	};
 }
 
-function linksOf(
-	routes: readonly Route[],
-	path: string,
-	role: Role | undefined,
-	account: boolean,
-	counts?: NavCounts,
-): NavLink[] {
+/**
+ * The pages of the sidebar's list: those with a `nav` label and no `home` that are offered to this role, in the registry's
+ * order, marking the one at `path`. A role that isn't known yet (still loading, or unreadable) gets what everyone gets:
+ * nothing admin-only.
+ */
+export function navLinks(routes: readonly Route[], path: string, role?: Role, counts?: NavCounts): NavLink[] {
 	const here = normalizePath(path);
 	return routes.flatMap((r) =>
-		r.nav === undefined || !offeredTo(r, role) || (r.accountMenu === true) !== account
+		r.nav === undefined || r.home !== undefined || !offeredTo(r, role)
 			? []
 			: [
 					{
@@ -160,23 +167,45 @@ function linksOf(
 						label: r.nav,
 						current: r.path === here,
 						desktopOnly: r.desktopOnly === true,
-						...(r.group === undefined ? {} : { group: r.group }),
 						...badgeFields(badgeOf(r, counts)),
 					},
 				],
 	);
 }
 
-/**
- * The pages of the page menu: those with a `nav` label that are offered to this role and don't live under the avatar,
- * in the registry's order, marking the one at `path`. A role that isn't known yet (still loading, or unreadable) gets
- * what everyone gets: nothing admin-only.
- */
-export function navLinks(routes: readonly Route[], path: string, role?: Role, counts?: NavCounts): NavLink[] {
-	return linksOf(routes, path, role, false, counts);
+/** One row of the Account page's lists: the page, its name, and the one plain line saying what it is for. */
+export interface AccountLink {
+	readonly path: string;
+	readonly label: string;
+	readonly about: string;
+	readonly section: AccountSection;
 }
 
-/** The pages under the avatar (Account, Settings for the admin), same rules as {@link navLinks}. */
-export function accountLinks(routes: readonly Route[], path: string, role?: Role): NavLink[] {
-	return linksOf(routes, path, role, true);
+/**
+ * The rows of the Account page's lists (`home: "account"`): the admin's editors and Settings, in the registry's order, only
+ * the ones offered to this role (an unknown role gets nothing admin-only). The page groups them by `section`.
+ */
+export function accountLinks(routes: readonly Route[], role?: Role): AccountLink[] {
+	return routes.flatMap((r) =>
+		r.home !== "account" || r.nav === undefined || r.about === undefined || !offeredTo(r, role)
+			? []
+			: [
+					{
+						path: r.path,
+						label: r.nav,
+						about: r.about,
+						section: r.accountSection ?? DEFAULT_ACCOUNT_SECTION,
+					},
+				],
+	);
+}
+
+/**
+ * What the sidebar foot's Account link says about where you are: "page" on the Account page itself (`aria-current`), "section"
+ * on a page the Account page leads to (Settings, an editor: a bar and bold words and ", current section" in its name), else none.
+ */
+export function accountFoot(routes: readonly Route[], path: string): "page" | "section" | undefined {
+	const route = matchRoute(routes, path);
+	if (route?.home === "foot") return "page";
+	return route?.home === "account" ? "section" : undefined;
 }

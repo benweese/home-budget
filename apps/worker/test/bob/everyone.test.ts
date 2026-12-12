@@ -6,6 +6,7 @@
 
 import {
 	bobChipsFor,
+	bobChipTool,
 	BOB_CHIPS,
 	BOB_TOOL_NAMES,
 	type BobAnswer,
@@ -89,7 +90,7 @@ describe("every tool answers for every role, with a private item present", () =>
 		for (const role of ["admin", "member"] as const) {
 			expect(
 				bobChipsFor(role)
-					.map((c) => c.call.tool)
+					.flatMap((c) => bobChipTool(c) ?? [])
 					.toSorted(),
 			).toEqual(BOB_TOOL_NAMES.filter((n) => !NO_CHIP.some((no) => no === n)).toSorted());
 		}

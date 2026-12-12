@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+	ACCOUNT_SECTIONS,
+	accountFoot,
 	accountLinks,
-	DEFAULT_NAV_GROUP,
-	NAV_GROUPS,
+	DEFAULT_ACCOUNT_SECTION,
 	matchRoute,
 	navLinks,
 	normalizePath,
@@ -136,53 +137,68 @@ describe("a route with a :name part", () => {
 	});
 });
 
-describe("the avatar menu's links", () => {
+describe("the Account page's links", () => {
 	const listed: Route[] = [
 		{ ...page("/dashboard"), nav: "Dashboard" },
-		{ ...page("/account"), nav: "Account", accountMenu: true },
-		{ ...page("/settings"), nav: "Settings", audience: "admin", accountMenu: true },
+		{ ...page("/account"), nav: "Account", home: "foot" },
+		{
+			...page("/aliases"),
+			nav: "Aliases",
+			audience: "admin",
+			home: "account",
+			accountSection: "Manage",
+			about: "A line.",
+		},
+		{ ...page("/settings"), nav: "Settings", audience: "admin", home: "account", about: "Another line." },
 		page("/gallery"),
 	];
-	it("keeps the pages under the avatar out of the page menu, and the page menu's out of the avatar's", () => {
+	it("keeps the pages reached from Account out of the sidebar's list, and the list's out of the Account page's", () => {
 		expect(navLinks(listed, "/", "admin").map((l) => l.path)).toEqual(["/dashboard"]);
-		expect(accountLinks(listed, "/", "admin").map((l) => l.path)).toEqual(["/account", "/settings"]);
+		expect(accountLinks(listed, "admin").map((l) => l.path)).toEqual(["/aliases", "/settings"]);
 	});
-	it("follows the role: a member and an unknown role get Account only", () => {
-		expect(accountLinks(listed, "/", "member").map((l) => l.path)).toEqual(["/account"]);
-		expect(accountLinks(listed, "/").map((l) => l.path)).toEqual(["/account"]);
+	it("carries each row's name, its one plain line and its section (Settings and help unless the route says Manage)", () => {
+		expect(accountLinks(listed, "admin")).toEqual([
+			{ path: "/aliases", label: "Aliases", about: "A line.", section: "Manage" },
+			{ path: "/settings", label: "Settings", about: "Another line.", section: DEFAULT_ACCOUNT_SECTION },
+		]);
 	});
-	it("marks the page you are on", () => {
-		expect(accountLinks(listed, "/settings/", "admin").map((l) => l.current)).toEqual([false, true]);
+	it("follows the audience: a member, and a role that isn't known, get none of the admin's rows", () => {
+		expect(accountLinks(listed, "member")).toEqual([]);
+		expect(accountLinks(listed)).toEqual([]);
+	});
+	it("leaves out a row with no name or no plain line, so a half-written route never draws a blank row", () => {
+		const half: Route[] = [
+			{ ...page("/a"), nav: "A", home: "account" },
+			{ ...page("/b"), home: "account", about: "Line." },
+		];
+		expect(accountLinks(half, "admin")).toEqual([]);
+	});
+	it("has two sections, Manage first", () => {
+		expect(ACCOUNT_SECTIONS).toEqual(["Manage", "Settings and help"]);
+		expect(DEFAULT_ACCOUNT_SECTION).toBe("Settings and help");
 	});
 });
 
-describe("a page's menu group", () => {
-	const grouped: readonly Route[] = [
-		{ path: "/a", title: "A", nav: "A", render: () => null },
-		{ path: "/e1", title: "E1", nav: "E1", audience: "admin", group: "Manage", render: () => null },
-		{ path: "/b", title: "B", nav: "B", render: () => null },
-		{ path: "/e2", title: "E2", nav: "E2", audience: "admin", group: "Manage", render: () => null },
+describe("the foot's Account link state", () => {
+	const listed: Route[] = [
+		{ ...page("/spend"), nav: "Can I spend this?" },
+		{ ...page("/account"), nav: "Account", home: "foot" },
+		{ ...page("/aliases"), nav: "Aliases", audience: "admin", home: "account", about: "A line." },
+		page("/help"),
 	];
-
-	it("is carried on the link, and a page without one has none", () => {
-		expect(navLinks(grouped, "/", "admin").map((l) => [l.path, l.group])).toEqual([
-			["/a", undefined],
-			["/e1", "Manage"],
-			["/b", undefined],
-			["/e2", "Manage"],
-		]);
-		expect("group" in (navLinks(grouped, "/", "admin")[0] ?? {})).toBe(false);
-	});
-
-	it("goes with the page's audience: a member, or nobody known yet, is offered none of the group", () => {
-		expect(navLinks(grouped, "/", "member").map((l) => l.path)).toEqual(["/a", "/b"]);
-		expect(navLinks(grouped, "/").map((l) => l.path)).toEqual(["/a", "/b"]);
+	it("is the page on Account, the section on a page Account leads to, and nothing elsewhere", () => {
+		expect(accountFoot(listed, "/account")).toBe("page");
+		expect(accountFoot(listed, "/account/")).toBe("page");
+		expect(accountFoot(listed, "/aliases")).toBe("section");
+		expect(accountFoot(listed, "/spend")).toBeUndefined();
+		expect(accountFoot(listed, "/help")).toBeUndefined();
+		expect(accountFoot(listed, "/nowhere")).toBeUndefined();
 	});
 });
 
 describe("a page's badge", () => {
-	const inbox: Route = { ...page("/inbox"), nav: "Inbox", group: "Bob", badgeNoun: "unread" };
-	const plain: Route = { ...page("/bob"), nav: "Ask Bob", group: "Bob" };
+	const inbox: Route = { ...page("/inbox"), nav: "Inbox", badgeNoun: "unread" };
+	const plain: Route = { ...page("/bob"), nav: "Ask Bob" };
 	const listed = [plain, inbox];
 
 	it("has none unless the shell passes a count above zero for that path", () => {
@@ -212,12 +228,5 @@ describe("a page's badge", () => {
 		const admin: Route = { ...inbox, audience: "admin" };
 		expect(navLinks([admin], "/", "member", { "/inbox": 3 })).toEqual([]);
 		expect(navLinks([admin], "/", "admin", { "/inbox": 3 })[0]?.badge?.count).toBe(3);
-	});
-});
-
-describe("the groups", () => {
-	it("are Daily, Manage and Bob, in that order, and a page with no group is filed under Daily", () => {
-		expect(NAV_GROUPS).toEqual(["Daily", "Manage", "Bob"]);
-		expect(DEFAULT_NAV_GROUP).toBe("Daily");
 	});
 });

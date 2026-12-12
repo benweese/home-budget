@@ -70,30 +70,15 @@ afterEach(() => {
 	navigate("/", { replace: true });
 });
 
-/** Every link of the page navigation (the sidebar, in its groups' order, at this width) and then of the avatar menu, whatever their order in the page. */
-const linkTexts = (root: HTMLElement, nav: string) =>
-	[...root.querySelectorAll(`nav[aria-label="${nav}"] a`)].map((a) => a.textContent);
-const menuTexts = (root: HTMLElement) => [
-	...linkTexts(root, "Switch page"),
-	...linkTexts(root, "Account menu"),
-];
+/** Every link of the sidebar: the flat page list, then the foot's one Account link. */
+const menuTexts = (root: HTMLElement) =>
+	[...root.querySelectorAll('nav[aria-label="Switch page"] a, .sidebar-foot a')].map((a) => a.textContent);
 
-const ADMIN_MENU = [
-	"Dashboard",
-	"Can I spend this?",
-	"The Lynx Ledger",
-	"Envelopes",
-	"Savings plans",
-	"Reconcile",
-	"Aliases",
-	"Cards",
-	"Tags",
-	"Recurring",
-	"Money movements",
-	"Ask Bob",
-	"Account",
-	"Settings",
-];
+const PAGES = ["Can I spend this?", "Dashboard", "The Lynx Ledger", "Envelopes", "Savings plans", "Ask Bob"];
+/** What the sidebar says once the session is read: the pages, and the foot naming the person (the role changes the Account page's lists, not the sidebar). */
+const ADMIN_MENU = [...PAGES, "Gomez Account and settings"];
+/** While it can't be read: the same pages and a plain Account link. */
+const UNKNOWN_MENU = [...PAGES, "Account"];
 
 async function openShell(path: string): Promise<HTMLElement> {
 	history.replaceState(null, "", path);
@@ -103,26 +88,18 @@ async function openShell(path: string): Promise<HTMLElement> {
 	return root;
 }
 
-test("the session can't be read: the page opens, the menu has no Reconcile, a quiet line says why, nothing is thrown", async () => {
+test("the session can't be read: the page opens, the foot is a plain Account link, a quiet line says why, nothing is thrown", async () => {
 	const root = await openShell("/spend");
 	await expect.element(page.getByText("Couldn't load your name. Some links may be missing.")).toBeVisible();
 	await expect.poll(() => menuTexts(root).length).toBe(7);
-	expect(menuTexts(root)).toEqual([
-		"Dashboard",
-		"Can I spend this?",
-		"The Lynx Ledger",
-		"Envelopes",
-		"Savings plans",
-		"Ask Bob",
-		"Account",
-	]);
+	expect(menuTexts(root)).toEqual(UNKNOWN_MENU);
 	expect(root.querySelector(".site-person button")).toBeNull();
 	// A rejection nobody caught is reported at the end of the task that made it: one more turn of the event loop is enough.
 	await new Promise((resolve) => setTimeout(resolve, 0));
 	expect(rejections).toEqual([]);
 });
 
-test("it asks again after a couple of seconds, and then the name, the role and Reconcile arrive", async () => {
+test("it asks again after a couple of seconds, and then the name arrives in the foot", async () => {
 	const root = await openShell("/spend");
 	await expect.element(page.getByText(/^Couldn't load your name/)).toBeVisible();
 	control.failing = false;
@@ -162,19 +139,11 @@ test("after the demo's person switch the old role is not used while the new read
 	control.failing = false;
 	const root = await openShell("/spend");
 	await expect.poll(() => menuTexts(root)).toEqual(ADMIN_MENU);
-	// A switch whose re-read fails: the old admin must not keep the admin's menu.
+	// A switch whose re-read fails: the old admin's name must not stay in the foot.
 	control.failing = true;
 	demoEpoch.value += 1;
 	await expect.element(page.getByText(/^Couldn't load your name/)).toBeVisible();
-	expect(menuTexts(root)).toEqual([
-		"Dashboard",
-		"Can I spend this?",
-		"The Lynx Ledger",
-		"Envelopes",
-		"Savings plans",
-		"Ask Bob",
-		"Account",
-	]);
+	expect(menuTexts(root)).toEqual(UNKNOWN_MENU);
 	// The retry belongs to the new epoch: it asks again and the role arrives.
 	control.failing = false;
 	await expect.poll(() => menuTexts(root), { timeout: 6000 }).toEqual(ADMIN_MENU);

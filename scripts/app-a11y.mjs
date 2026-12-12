@@ -1,7 +1,7 @@
 // Accessibility and security checks for the app shell, served the way it really runs: starts `wrangler dev`
 // for apps/worker (Workers Static Assets serves apps/web/dist with its _headers, the Worker answers /api/*),
 // waits for /api/health, runs the shared checks (scripts/a11y-check.mjs) including the CSP header, then
-// stops wrangler. Run after `npm run app:build`.
+// stops wrangler. Run after `npm run app:build` (it refuses a build older than the code: stale-build-lib.ts).
 //
 // Fast by design (it was one 15-minute sequential run): the gallery is checked as its parts (`/gallery?part=<name>`,
 // apps/web/src/gallery-parts.ts), page states are checked APP_A11Y_CONCURRENCY at a time (default 3), and CI splits the
@@ -13,11 +13,21 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { finish, runA11yChecks } from "./a11y-check.mjs";
 import { GALLERY_PARTS } from "../apps/web/src/gallery-parts.ts";
+import { buildTime, newestSource, staleReason } from "./stale-build-lib.ts";
 
 const fullGallery = process.argv.includes("--gallery");
 const concurrency = Number(process.env.APP_A11Y_CONCURRENCY ?? 3);
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+// The run checks apps/web/dist, so a build older than the code (an edit since `npm run app:build`) would check the old
+// page. Refuse it; APP_A11Y_ALLOW_STALE=1 skips this on purpose.
+const stale =
+	process.env.APP_A11Y_ALLOW_STALE === "1" ? undefined : staleReason(buildTime(root), newestSource(root));
+if (stale !== undefined) {
+	console.log(`✗ the app build is stale: ${stale} (APP_A11Y_ALLOW_STALE=1 skips this check)`);
+	process.exit(1);
+}
+
 // APP_A11Y_PORT lets a second run sit beside something else that already holds the default port.
 const PORT = Number(process.env.APP_A11Y_PORT ?? 8799);
 const origin = `http://127.0.0.1:${PORT}`;
@@ -163,23 +173,16 @@ const openPageMenu = async (page) => {
 		await page.locator("dialog.site-panel[open]").waitFor();
 	}
 };
-/** A sidebar group's name (a native summary button). */
-const groupButton = (page, name) =>
-	page.getByRole("navigation", { name: "Switch page" }).locator("summary", { hasText: name });
-/** The admin's editors (Aliases, Cards, Recurring, Money movements): open the page navigation, and open the Manage group if it was closed. */
-const openManage = async (page) => {
+/** The sidebar foot's one link to the Account page (ADR 0032): on a phone it is inside the Menu panel, which is opened first. */
+const footLink = (page) => page.locator(".sidebar-foot-link");
+/** Opens the Account page through the foot link (the admin's editors, Settings and Help are listed there). */
+const openAccountPage = async (page) => {
 	await openPageMenu(page);
-	const manage = groupButton(page, "Manage");
-	if (!(await manage.evaluate((summary) => summary.closest("details")?.open === true))) await manage.click();
+	await footLink(page).click();
+	await page.getByRole("heading", { level: 1, name: "Your account" }).waitFor({ timeout: 10_000 });
 };
-/** An entry of the avatar menu (Account, Settings, Log out). */
-const accountLink = (page, name) =>
-	page.getByRole("navigation", { name: "Account menu" }).getByRole("link", { name, exact: true });
-/** The avatar menu is at the foot of the sidebar: on a phone that is inside the Menu panel, which is opened first. */
-const openAvatarMenu = async (page) => {
-	await openPageMenu(page);
-	await page.locator(".site-account-summary").click();
-};
+/** A row of the Account page's lists (the admin's editors, Settings, Help and emergency). */
+const accountRow = (page, name) => page.locator(".acct-links").getByRole("link", { name, exact: true });
 const press = (name) => (page) => page.getByRole("button", { name }).click();
 const interactions = [
 	{ name: "spend: Yes", path: SPEND, forced: true, run: onSpend(check("40", "shoes"), seeHeading("Yes")) },
@@ -662,54 +665,61 @@ interactions.push(
 		}),
 	},
 	{
-		name: "dashboard: the Manage group lists Reconcile and the admin's editors",
+		name: "dashboard: the sidebar is one flat list of the six everyday pages, with no group and no Manage link",
 		path: DASH,
 		run: onDash(async (p) => {
-			await openManage(p);
-			for (const name of ["Reconcile", "Aliases", "Cards", "Recurring", "Money movements"])
+			await openPageMenu(p);
+			for (const name of [
+				"Can I spend this?",
+				"Dashboard",
+				"The Lynx Ledger",
+				"Envelopes",
+				"Savings plans",
+				"Ask Bob",
+			])
 				await menuLink(p, name).waitFor();
+			const extra = await p
+				.getByRole("navigation", { name: "Switch page" })
+				.locator("summary, details")
+				.count();
+			if (extra > 0) throw new Error("the sidebar still has groups");
+			if ((await menuLink(p, "Manage").count()) > 0) throw new Error("the sidebar has a Manage link");
 		}),
 	},
 	{
-		name: "dashboard: a closed group hides its pages, and stays closed when the page is opened again",
+		name: "dashboard: the Account page lists Manage (the editors) and Settings for the admin",
 		path: DASH,
 		run: onDash(async (p) => {
+			await openAccountPage(p);
+			for (const name of ["Reconcile", "Aliases", "Cards", "Tags", "Recurring", "Money movements"])
+				await accountRow(p, name).waitFor();
+			await accountRow(p, "Settings").waitFor();
+			await accountRow(p, "Help and emergency").waitFor();
+			// On Account the foot link is the current page (on a phone it is inside the panel: open it to look).
 			await openPageMenu(p);
-			await groupButton(p, "Manage").click();
-			await p.waitForFunction(() => {
-				const links = [...document.querySelectorAll("nav[aria-label='Switch page'] a")];
-				return !links.some((a) => a.textContent === "Aliases" && a.checkVisibility());
-			});
-			// The page remembers a closed group a moment after it closes (the browser reports the change as its own event):
-			// reload only once it has, and say what it holds when it hasn't.
-			const kept = () =>
-				p.evaluate(() =>
-					JSON.stringify(
-						Object.entries(localStorage).filter(([key]) => key.startsWith("hb-sidebar-groups:")),
-					),
-				);
-			await p
-				.waitForFunction(
-					() =>
-						Object.entries(localStorage).some(
-							([key, value]) => key.startsWith("hb-sidebar-groups:") && value.includes("Manage"),
-						),
-					undefined,
-					{ timeout: 5_000 },
-				)
-				.catch(async () => {
-					throw new Error(`the closed Manage group was not remembered (kept: ${await kept()})`);
-				});
-			await p.reload();
-			await p.getByRole("heading", { level: 1 }).first().waitFor({ timeout: 10_000 });
-			await openPageMenu(p);
-			await groupButton(p, "Manage").waitFor();
-			if (await groupButton(p, "Manage").evaluate((s) => s.closest("details")?.open === true))
-				throw new Error(`the closed Manage group opened again after a reload (kept: ${await kept()})`);
-			// Put it back for the checks after this one.
-			await groupButton(p, "Manage").click();
-			await menuLink(p, "Aliases").waitFor();
+			const current = await footLink(p).getAttribute("aria-current");
+			if (current !== "page") throw new Error("the foot link is not the current page on Account");
+			if ((await p.locator("dialog.site-panel[open]").count()) > 0) await p.keyboard.press("Escape");
 		}),
+	},
+	{
+		name: "account: a Manage page is the foot link's current section (no aria-current), and a row opens it",
+		path: "account?as=admin",
+		run: async (p) => {
+			await p.getByRole("heading", { level: 1, name: "Your account" }).waitFor({ timeout: 10_000 });
+			await accountRow(p, "Aliases").waitFor({ timeout: 10_000 });
+			await accountRow(p, "Aliases").click();
+			await p.getByRole("heading", { level: 1, name: "Aliases" }).waitFor({ timeout: 10_000 });
+			await openPageMenu(p);
+			const state = await footLink(p).evaluate((el) => ({
+				current: el.getAttribute("aria-current"),
+				section: el.classList.contains("sidebar-foot-link--section"),
+				text: el.textContent,
+			}));
+			if (state.current !== null || !state.section || !/current section$/.test(state.text ?? ""))
+				throw new Error(`the foot link does not mark a Manage page (${JSON.stringify(state)})`);
+			if ((await p.locator("dialog.site-panel[open]").count()) > 0) await p.keyboard.press("Escape");
+		},
 	},
 	{
 		name: "dashboard: on a phone Escape closes the Menu panel and focus returns to the Menu button",
@@ -724,44 +734,49 @@ interactions.push(
 		}),
 	},
 	{
-		name: "dashboard: the avatar menu open lists Account and Settings for the admin",
+		name: "dashboard: the foot is one plain Account link (the person's name, no pop-up)",
 		path: DASH,
 		run: onDash(async (p) => {
-			await openAvatarMenu(p);
-			await accountLink(p, "Account").waitFor();
-			await accountLink(p, "Settings").waitFor();
-			await p
-				.locator(".site-account-summary")
-				.getByText(/, account menu$/)
-				.waitFor({ state: "attached" });
+			await openPageMenu(p);
+			await footLink(p).waitFor();
+			const info = await footLink(p).evaluate((el) => ({
+				tag: el.tagName,
+				href: el.getAttribute("href"),
+				text: el.textContent,
+				pop: el.closest(".sidebar-foot")?.querySelector("details, summary, button") !== null,
+			}));
+			if (info.tag !== "A" || !/^\/account/.test(info.href ?? "") || info.pop)
+				throw new Error(`the foot is not one plain link (${JSON.stringify(info)})`);
+			if (!/^Gomez\s?Account and settings$/.test(info.text ?? ""))
+				throw new Error(`the foot link says "${info.text}"`);
 		}),
 	},
 	{
-		name: "spend: the avatar menu has Account and no Settings for a member",
+		name: "spend: a member's Account page has no Manage list and no Settings",
 		path: "spend",
 		run: onSpend(async (p) => {
-			await openAvatarMenu(p);
-			await accountLink(p, "Account").waitFor();
-			if ((await accountLink(p, "Settings").count()) > 0) throw new Error("a member sees Settings");
+			await openAccountPage(p);
+			await accountRow(p, "Help and emergency").waitFor();
+			for (const name of ["Settings", "Reconcile", "Aliases"])
+				if ((await accountRow(p, name).count()) > 0) throw new Error(`a member sees ${name}`);
 		}),
 	},
 	{
-		name: "dashboard: the avatar menu open at the largest text stays on screen",
+		name: "dashboard: the foot link at the largest text stays on screen",
 		path: DASH,
 		run: onDash(async (p) => {
 			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
 			// The sidebar gives way to the Menu button once the page has measured the larger text: wait for it.
 			await p.locator(".site-menu-button").waitFor();
-			await openAvatarMenu(p);
-			await accountLink(p, "Account").waitFor();
-			const edge = await p.evaluate(() => {
-				const panel = document.querySelector(".site-account-panel")?.getBoundingClientRect();
-				return panel === undefined ? undefined : { left: panel.left, right: panel.right, width: innerWidth };
+			await openPageMenu(p);
+			await footLink(p).waitFor();
+			const edge = await footLink(p).evaluate((el) => {
+				const box = el.getBoundingClientRect();
+				return { left: box.left, right: box.right, width: innerWidth };
 			});
-			if (edge === undefined) throw new Error("the open avatar menu has no panel");
 			if (edge.left < 0 || edge.right > edge.width + 0.5)
 				throw new Error(
-					`the open avatar menu runs off the screen (left ${String(edge.left)}, right ${String(edge.right)}, screen ${String(edge.width)})`,
+					`the foot link runs off the screen (left ${String(edge.left)}, right ${String(edge.right)}, screen ${String(edge.width)})`,
 				);
 		}),
 	},
@@ -873,23 +888,29 @@ interactions.push(
 		},
 	},
 	{
-		name: "reconcile: the Menu lists Reconcile and marks it (admin), on a phone too",
+		name: "reconcile: the Account page lists Reconcile and the foot link is the current section (admin), on a phone too",
 		path: "reconcile?as=admin",
 		run: async (p) => {
 			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
 			await openPageMenu(p);
-			await menuLink(p, "Reconcile").waitFor();
+			await footLink(p).waitFor();
+			if (!(await footLink(p).evaluate((el) => el.classList.contains("sidebar-foot-link--section"))))
+				throw new Error("the foot link does not mark Reconcile's section");
 			// The open panel on a phone would cover the page, which is its job, not a finding.
 			if ((await p.locator("dialog.site-panel[open]").count()) > 0) await p.keyboard.press("Escape");
 		},
 	},
 	{
-		name: "spend: the Menu has no Reconcile for a member",
+		name: "spend: the Account page has no Reconcile for a member",
 		path: "spend",
 		run: onSpend(async (p) => {
 			await openPageMenu(p);
 			await menuLink(p, "Can I spend this?").waitFor();
-			if ((await menuLink(p, "Reconcile").count()) > 0) throw new Error("a member sees Reconcile");
+			if ((await menuLink(p, "Reconcile").count()) > 0)
+				throw new Error("a member sees Reconcile in the sidebar");
+			if ((await p.locator("dialog.site-panel[open]").count()) > 0) await p.keyboard.press("Escape");
+			await openAccountPage(p);
+			if ((await accountRow(p, "Reconcile").count()) > 0) throw new Error("a member sees Reconcile");
 		}),
 	},
 	{
@@ -1185,11 +1206,11 @@ interactions.push(
 		),
 	},
 	{
-		name: "aliases: the Menu lists Aliases for the admin",
+		name: "aliases: the Account page lists Aliases for the admin",
 		path: ALIASES,
 		run: onAliases(async (p) => {
-			await openManage(p);
-			await p.getByRole("link", { name: "Aliases" }).first().waitFor();
+			await openAccountPage(p);
+			await accountRow(p, "Aliases").waitFor();
 		}),
 	},
 );
@@ -1297,11 +1318,11 @@ interactions.push(
 		),
 	},
 	{
-		name: "cards: the Menu lists Cards for the admin",
+		name: "cards: the Account page lists Cards for the admin",
 		path: CARDS,
 		run: onCards(async (p) => {
-			await openManage(p);
-			await p.getByRole("link", { name: "Cards" }).first().waitFor();
+			await openAccountPage(p);
+			await accountRow(p, "Cards").waitFor();
 		}),
 	},
 );
@@ -1372,11 +1393,11 @@ interactions.push(
 		),
 	},
 	{
-		name: "tags: the Menu lists Tags for the admin",
+		name: "tags: the Account page lists Tags for the admin",
 		path: TAGS,
 		run: onTags(async (p) => {
-			await openManage(p);
-			await p.getByRole("link", { name: "Tags" }).first().waitFor();
+			await openAccountPage(p);
+			await accountRow(p, "Tags").waitFor();
 		}),
 	},
 );
@@ -1554,11 +1575,11 @@ interactions.push(
 		),
 	},
 	{
-		name: "recurring: the Menu lists Recurring for the admin",
+		name: "recurring: the Account page lists Recurring for the admin",
 		path: RECURRING,
 		run: onRecurring(async (p) => {
-			await openManage(p);
-			await p.getByRole("link", { name: "Recurring" }).first().waitFor();
+			await openAccountPage(p);
+			await accountRow(p, "Recurring").waitFor();
 		}),
 	},
 );
@@ -2362,11 +2383,11 @@ interactions.push(
 		),
 	},
 	{
-		name: "money movements: the Menu lists Money movements for the admin",
+		name: "money movements: the Account page lists Money movements for the admin",
 		path: MOVEMENTS,
 		run: onMovements(async (p) => {
-			await openManage(p);
-			await p.getByRole("link", { name: "Money movements" }).first().waitFor();
+			await openAccountPage(p);
+			await accountRow(p, "Money movements").waitFor();
 		}),
 	},
 );
@@ -3008,10 +3029,21 @@ interactions.push(
 	...ledgerSearches(),
 );
 
-// An open Menu is a dropdown laid over the page, so it partly covers whatever sits under it, and axe's target-size
-// rule reads that as "partially obscured" for a button the Menu happens to cross (it moves with every link added).
-// The Menu's own links keep the 44px check below, which does not depend on what is behind them.
-for (const i of interactions) if (i.name.includes("the Menu")) i.skipRules = ["target-size"];
+// An open Menu panel is laid over the page, so it partly covers whatever sits under it, and axe's target-size rule reads that
+// as "partially obscured" for a button the panel happens to cross (it moves with every link added). Only the interactions
+// that open the panel are skipped (their names are listed here); the panel's own links keep the 44px check below, which does
+// not depend on what is behind them. Every other interaction, the Account page's rows included, keeps the rule.
+const PANEL_OPENING = [
+	/the Menu\b/,
+	/the sidebar is one flat list/,
+	/the foot is one plain Account link/,
+	/the foot link at the largest text/,
+	/^dashboard: the Account page lists Manage/,
+	/^account: a Manage page is the foot link's current section/,
+	/^reconcile: the Account page lists Reconcile and the foot link/,
+	/^spend: the Account page has no Reconcile for a member/,
+];
+for (const i of interactions) if (PANEL_OPENING.some((re) => re.test(i.name))) i.skipRules = ["target-size"];
 
 const shell = await shellChecks();
 
