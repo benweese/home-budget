@@ -160,6 +160,12 @@ const onSpend =
 		await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 10_000 });
 		for (const step of steps) await step(page);
 	};
+/** Phone width only: the envelope cards start collapsed on the dashboard and Partner's page, behind a toggle. From 60rem there is none. */
+const openEnvelopes = async (page) => {
+	const toggle = page.getByRole("button", { name: "Envelopes this week" });
+	if ((await toggle.count()) > 0 && (await toggle.getAttribute("aria-expanded")) === "false")
+		await toggle.click();
+};
 const seeHeading = (name) => (page) =>
 	page.getByRole("heading", { level: 2, name, exact: true }).waitFor({ timeout: 5_000 });
 /** A page link inside the header's "Switch page" menu (other links on a page can have the same words). */
@@ -356,15 +362,12 @@ const interactions = [
 	{
 		name: "spend: more envelopes open",
 		path: SPEND,
-		run: onSpend((p) => p.getByText(/^More envelopes/).click()),
+		run: onSpend(openEnvelopes, (p) => p.getByText(/^More envelopes/).click()),
 	},
 	{
-		name: "spend: envelopes closed (the phone's toggle; wide screens have none)",
+		name: "spend: envelopes open (the phone's toggle; wide screens have none)",
 		path: SPEND,
-		run: onSpend(async (p) => {
-			const toggle = p.getByRole("button", { name: "Envelopes this week" });
-			if ((await toggle.count()) > 0) await toggle.click();
-		}),
+		run: onSpend(openEnvelopes),
 	},
 	{
 		name: "spend: error, Try again",
@@ -456,12 +459,6 @@ const pickCard = (title) => async (page) => {
 			.getByRole("button", { name: `${title}, `, exact: false })
 			.first()
 			.click();
-};
-/** Phone width only: the envelope cards start collapsed on the dashboard, behind a toggle. From 60rem there is none. */
-const openEnvelopes = async (page) => {
-	const toggle = page.getByRole("button", { name: "Envelopes this week" });
-	if ((await toggle.count()) > 0 && (await toggle.getAttribute("aria-expanded")) === "false")
-		await toggle.click();
 };
 const addCharge =
 	(amount, note, { day } = {}) =>
@@ -2124,6 +2121,7 @@ interactions.push(
 		path: "spend?as=admin",
 		run: async (page) => {
 			await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 10_000 });
+			await openEnvelopes(page);
 			await page.getByRole("link", { name: /^Groceries.*see the charges$/ }).click();
 			await page
 				.getByRole("heading", { level: 1, name: "Groceries", exact: true })
@@ -2135,6 +2133,7 @@ interactions.push(
 		path: "spend?as=admin",
 		run: async (page) => {
 			await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 10_000 });
+			await openEnvelopes(page);
 			await page.getByRole("link", { name: /^Groceries.*see the charges$/ }).focus();
 			await page.keyboard.press("Enter");
 			await page

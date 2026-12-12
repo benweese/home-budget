@@ -211,6 +211,10 @@ test("typing in a field clears its error", async () => {
 
 test("works: the status box exists before its words, then says what moved and takes focus; the cards change", async () => {
 	const { root, source } = await open();
+	// The envelope cards load folded on a phone: open them (the page's own toggle) so their numbers can be read.
+	const toggle = page.getByRole("button", { name: "Envelopes this week" });
+	await toggle.click();
+	await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
 	const box = status(root);
 	expect(box.textContent).toBe("");
 	await fillMove("shopping", "eatingout", "10");
