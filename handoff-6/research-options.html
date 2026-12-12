@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Budget Bob: sidebar and profile menu options</title>
+<style>
+  :root {
+    --bg: #0e1014; --card: #171a21; --card2: #1f232c; --line: #4a5163;
+    --text: #eef0f5; --muted: #b4bac8; --accent: #f2a93b; --accent-ink: #1a1203;
+    --good: #7ddc9a; --bad: #ff9a8a; --focus: #8ab4ff;
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: dark; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.6rem; margin: 8px 0; }
+  h2 { font-size: 1.3rem; margin: 40px 0 8px; border-bottom: 2px solid var(--line); padding-bottom: 6px; }
+  h3 { font-size: 1.1rem; margin: 0 0 4px; }
+  p, li { max-width: 70ch; }
+  .lead { color: var(--muted); }
+  .opt { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px; margin: 20px 0; }
+  .tag { display: inline-block; background: var(--accent); color: var(--accent-ink);
+    font-weight: 700; border-radius: 6px; padding: 0 8px; margin-right: 6px; }
+  .rec { border-color: var(--accent); border-width: 2px; }
+  .recbadge { display: inline-block; border: 1px solid var(--accent); color: var(--accent);
+    border-radius: 6px; padding: 0 6px; font-size: .85rem; margin-left: 6px; }
+  .shots { display: flex; flex-wrap: wrap; gap: 16px; margin: 12px 0; align-items: flex-start; }
+  .cap { font-size: .85rem; color: var(--muted); margin: 4px 0 0; }
+  .pc { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  @media (min-width: 720px) { .pc { grid-template-columns: 1fr 1fr; } }
+  .pros h4, .cons h4 { margin: 0 0 4px; font-size: 1rem; }
+  .pros h4 { color: var(--good); } .cons h4 { color: var(--bad); }
+  ul { margin: 4px 0 8px; padding-left: 20px; }
+  details { background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+  summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+  summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .reco { border-left: 4px solid var(--accent); background: var(--card2); padding: 10px 14px; border-radius: 0 8px 8px 0; }
+
+  /* ---- mockup kit (static, decorative) ---- */
+  .phone { width: 280px; height: 420px; border: 3px solid #5b6378; border-radius: 26px;
+    background: #0b0d11; overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .desk { width: 100%; max-width: 520px; height: 300px; border: 2px solid #5b6378; border-radius: 10px;
+    background: #0b0d11; overflow: hidden; position: relative; display: flex; }
+  .hdr { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #14171e;
+    border-bottom: 1px solid var(--line); font-size: 13px; }
+  .hdr b { flex: 1; }
+  .burger { width: 30px; height: 30px; border: 1.5px solid var(--muted); border-radius: 6px;
+    display: grid; place-items: center; }
+  .burger i { display: block; width: 14px; height: 2px; background: var(--text); box-shadow: 0 -5px var(--text), 0 5px var(--text); }
+  .av { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--accent-ink);
+    font-weight: 700; font-size: 12px; display: grid; place-items: center; flex: none; }
+  .body { flex: 1; padding: 10px; font-size: 12px; color: var(--muted); position: relative; overflow: hidden; }
+  .day { background: var(--card2); border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; color: var(--text); }
+  .day small { color: var(--muted); display: block; }
+  .side { width: 150px; background: #12151b; border-right: 1px solid var(--line); padding: 8px 6px; font-size: 12px; flex: none; }
+  .side .grp { color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-size: 10px; margin: 8px 6px 2px; }
+  .nv { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 3px 8px; border-radius: 6px;
+    color: var(--text); border-left: 4px solid transparent; }
+  .nv.on { background: #272c38; border-left-color: var(--accent); font-weight: 700; }
+  .ic { width: 14px; height: 14px; border: 1.5px solid var(--muted); border-radius: 4px; flex: none; }
+  .on .ic { border-color: var(--accent); background: var(--accent); }
+  .main { flex: 1; padding: 10px; font-size: 12px; color: var(--muted); overflow: hidden; }
+  .panel { position: absolute; inset: 0 60px 0 0; background: #12151b; border-right: 1px solid var(--line); padding: 8px 6px; z-index: 2; font-size: 13px; }
+  .scrim { position: absolute; inset: 0; background: rgba(0,0,0,.6); z-index: 1; }
+  .tabbar { display: flex; border-top: 1px solid var(--line); background: #14171e; }
+  .tab { flex: 1; text-align: center; padding: 6px 2px; font-size: 11px; min-height: 48px; color: var(--text);
+    border-top: 3px solid transparent; }
+  .tab .ic { margin: 0 auto 3px; display: block; }
+  .tab.on { border-top-color: var(--accent); font-weight: 700; }
+  .rail { width: 76px; background: #12151b; border-right: 1px solid var(--line); padding: 8px 4px; flex: none; text-align: center; font-size: 11px; }
+  .rail .nv { flex-direction: column; gap: 3px; padding: 6px 2px; border-left: 0; border-bottom: 3px solid transparent; }
+  .rail .nv.on { border-bottom-color: var(--accent); }
+  .tabs { display: flex; gap: 4px; align-items: center; }
+  .tabs .nv { border-left: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 4px 6px; }
+  .tabs .nv.on { border-bottom-color: var(--accent); background: transparent; }
+  .search { flex: 1; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; color: var(--muted); font-size: 11px; }
+  .pop { position: absolute; right: 8px; top: 44px; width: 190px; background: #1d212b; border: 1px solid #6b7389;
+    border-radius: 8px; padding: 6px; z-index: 3; font-size: 12px; box-shadow: 0 6px 18px rgba(0,0,0,.6); }
+  .pop .nv { border-left: 0; min-height: 30px; }
+  .pop hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+  .pop .who { padding: 4px 8px; color: var(--muted); font-size: 11px; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #1d212b; border-top: 2px solid #6b7389;
+    border-radius: 16px 16px 0 0; padding: 8px 10px 12px; z-index: 3; font-size: 14px; }
+  .sheet .nv { min-height: 40px; border-left: 0; border-bottom: 1px solid var(--line); border-radius: 0; font-size: 13px; }
+  .grip { width: 40px; height: 4px; background: var(--muted); border-radius: 2px; margin: 0 auto 8px; }
+  .foot { margin-top: auto; border-top: 1px solid var(--line); padding-top: 6px; }
+  .btn { display: inline-block; border: 1.5px solid var(--muted); border-radius: 8px; padding: 6px 10px; margin-top: 8px; color: var(--text); }
+
+  @media (forced-colors: active) {
+    .nv.on, .tab.on { border-color: Highlight; forced-color-adjust: none; }
+    .nv.on { border-left-color: Highlight; background: Canvas; }
+  }
+  @media (max-width: 420px) {
+    .phone { width: 100%; max-width: 280px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Budget Bob: sidebar and profile menu options</h1>
+  <p class="lead">Static sketches with made-up items. The mockups are pictures, not working controls. Notes come from
+    the W3C patterns and WCAG 2.2 (see research.md for links and for what I could not verify). Phone frames are about
+    the width of an iPhone 16 Pro at 402px, scaled down.</p>
+
+  <p class="reco"><strong>Short version:</strong> sidebar option A (keep and polish), profile option B (popover on
+    desktop, bottom sheet on phone). Bottom tab bar (sidebar B) is a later phone-only experiment.</p>
+
+  <!-- ========================= SIDEBAR ========================= -->
+  <h2 id="sidebar">Sidebar options</h2>
+
+  <!-- A -->
+  <section class="opt rec" aria-labelledby="sa">
+    <h3 id="sa"><span class="tag">A</span>Grouped sidebar, polished <span class="recbadge">Recommended</span></h3>
+    <p>Permanent from 74rem; hamburger panel on phones. Same as today, plus a clear current-page marker, 44px rows,
+       remembered group folding, and a real modal panel.</p>
+    <div class="shots">
+      <div>
+        <div class="desk" role="img" aria-label="Desktop mockup: left sidebar with Daily group (Today, Ledger selected, Can I spend), Manage group (Envelopes, Funds, Insights) and Bob group, next to a ledger of day cards.">
+          <div class="side" aria-hidden="true">
+            <div class="grp">Daily</div>
+            <div class="nv"><span class="ic"></span>Today</div>
+            <div class="nv on"><span class="ic"></span>Ledger</div>
+            <div class="nv"><span class="ic"></span>Can I spend</div>
+            <div class="grp">Manage</div>
+            <div class="nv"><span class="ic"></span>Envelopes</div>
+            <div class="nv"><span class="ic"></span>Funds</div>
+            <div class="nv"><span class="ic"></span>Insights</div>
+            <div class="grp">Bob</div>
+            <div class="nv"><span class="ic"></span>Ask Bob</div>
+          </div>
+          <div class="main" aria-hidden="true">
+            <div class="day">Mon<small>Power bill, Groceries</small></div>
+            <div class="day">Tue<small>Rent</small></div>
+            <div class="day">Wed<small>Nothing planned</small></div>
+          </div>
+        </div>
+        <p class="cap">Desktop (wide)</p>
+      </div>
+      <div>
+        <div class="phone" role="img" aria-label="Phone mockup: hamburger panel open over a dimmed ledger, listing the same groups with Ledger marked as current.">
+          <div class="hdr" aria-hidden="true"><span class="burger"><i></i></span><b>Ledger</b><span class="av">G</span></div>
+          <div class="body" aria-hidden="true">
+            <div class="scrim"></div>
+            <div class="panel">
+              <div class="grp" style="color:#b4bac8;font-size:10px;margin:4px 6px">DAILY</div>
+              <div class="nv" style="min-height:40px"><span class="ic"></span>Today</div>
+              <div class="nv on" style="min-height:40px"><span class="ic"></span>Ledger</div>
+              <div class="nv" style="min-height:40px"><span class="ic"></span>Can I spend</div>
+              <div class="grp" style="color:#b4bac8;font-size:10px;margin:8px 6px 4px">MANAGE</div>
+              <div class="nv" style="min-height:40px"><span class="ic"></span>Envelopes</div>
+              <div class="nv" style="min-height:40px"><span class="ic"></span>Funds</div>
+              <div class="nv" style="min-height:40px"><span class="ic"></span>Insights</div>
+            </div>
+            <div class="day">Mon<small>Power bill</small></div>
+          </div>
+        </div>
+        <p class="cap">Phone (panel open)</p>
+      </div>
+    </div>
+    <div class="pc">
+      <div class="pros"><h4>Pros</h4><ul>
+        <li>Already built; labels always visible.</li>
+        <li>Scales when you add more pages.</li>
+        <li>At high zoom it collapses to the hamburger, so no sideways scrolling.</li>
+      </ul></div>
+      <div class="cons"><h4>Cons</h4><ul>
+        <li>Phone: every page is two taps away.</li>
+        <li>Hamburger hides the "you are here" cue until opened.</li>
+      </ul></div>
+    </div>
+    <details><summary>Accessibility and low-vision notes</summary>
+      <ul>
+        <li><strong>Markup:</strong> a labelled <code>nav</code> with lists of links; <code>aria-current="page"</code> on the active link. No <code>role="menu"</code>.</li>
+        <li><strong>Current page:</strong> bar plus bold plus filled icon, not tint alone, so Increase Contrast and forced colours still show it.</li>
+        <li><strong>Targets:</strong> 44px rows (WCAG minimum is 24px; 44px is the comfortable goal).</li>
+        <li><strong>Phone panel:</strong> a modal dialog with the page behind it made inert, Escape closes, focus returns to the hamburger.</li>
+        <li><strong>Focus order:</strong> skip link, header, then nav, then content; the open panel takes focus first.</li>
+        <li><strong>Zoom:</strong> text may grow to 200% inside rows; rows grow in height, labels wrap, nothing truncates.</li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- B -->
+  <section class="opt" aria-labelledby="sb">
+    <h3 id="sb"><span class="tag">B</span>Bottom tab bar on phone (4 tabs and More)</h3>
+    <p>Phone gets Today, Ledger, Spend, Bob and a More sheet; desktop keeps option A's sidebar. Chase, Monzo and
+       Revolut all lean on bottom tabs.</p>
+    <div class="shots">
+      <div>
+        <div class="phone" role="img" aria-label="Phone mockup: ledger screen with a bottom tab bar labelled Today, Ledger (selected), Spend, Bob, More.">
+          <div class="hdr" aria-hidden="true"><b>Ledger</b><span class="av">G</span></div>
+          <div class="body" aria-hidden="true">
+            <div class="day">Mon<small>Power bill, Groceries</small></div>
+            <div class="day">Tue<small>Rent</small></div>
+            <div class="day">Wed<small>Nothing planned</small></div>
+          </div>
+          <div class="tabbar" aria-hidden="true">
+            <div class="tab"><span class="ic"></span>Today</div>
+            <div class="tab on"><span class="ic" style="background:#f2a93b;border-color:#f2a93b"></span>Ledger</div>
+            <div class="tab"><span class="ic"></span>Spend</div>
+            <div class="tab"><span class="ic"></span>Bob</div>
+            <div class="tab"><span class="ic"></span>More</div>
+          </div>
+        </div>
+        <p class="cap">Phone</p>
+      </div>
+    </div>
+    <div class="pc">
+      <div class="pros"><h4>Pros</h4><ul>
+        <li>One tap to the three daily screens; thumb reach.</li>
+        <li>Current location always visible.</li>
+      </ul></div>
+      <div class="cons"><h4>Cons</h4><ul>
+        <li>Takes vertical space at zoom and next to Safari's own bottom bar.</li>
+        <li>"More" hides Envelopes, Funds, Insights (Apple warns about overflow tabs).</li>
+        <li>Two nav systems to build and test.</li>
+      </ul></div>
+    </div>
+    <details><summary>Accessibility and low-vision notes</summary>
+      <ul>
+        <li>Visible text under every icon; never icons alone.</li>
+        <li>A fixed bar can cover the focused item (WCAG 2.4.11): add bottom scroll padding, and make it non-sticky when text is enlarged.</li>
+        <li>More opens a sheet (dialog) with the same inert and focus rules as option A's panel.</li>
+        <li>Active tab needs a border or bar, not only colour; in forced colours use a real border.</li>
+        <li>Keep each tab at least 48px tall.</li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- C -->
+  <section class="opt" aria-labelledby="sc">
+    <h3 id="sc"><span class="tag">C</span>Labelled icon rail (tablet and desktop)</h3>
+    <p>A 76px rail with icon and label stacked, with a toggle to expand to the full sidebar. Gives the Ledger more
+       width. Phone would use A or B.</p>
+    <div class="shots">
+      <div>
+        <div class="desk" role="img" aria-label="Desktop mockup: narrow rail with icons and small labels Today, Ledger (selected), Spend, Envelopes, Funds, Insights, Bob, next to wide ledger day cards.">
+          <div class="rail" aria-hidden="true">
+            <div class="nv"><span class="ic"></span>Today</div>
+            <div class="nv on"><span class="ic"></span>Ledger</div>
+            <div class="nv"><span class="ic"></span>Spend</div>
+            <div class="nv"><span class="ic"></span>Envelopes</div>
+            <div class="nv"><span class="ic"></span>Funds</div>
+            <div class="nv"><span class="ic"></span>Insights</div>
+            <div class="nv"><span class="ic"></span>Bob</div>
+          </div>
+          <div class="main" aria-hidden="true">
+            <div style="display:flex;gap:6px">
+              <div class="day" style="flex:1">Mon<small>Power bill</small></div>
+              <div class="day" style="flex:1">Tue<small>Rent</small></div>
+              <div class="day" style="flex:1">Wed<small>Nothing</small></div>
+              <div class="day" style="flex:1">Thu<small>Groceries</small></div>
+            </div>
+          </div>
+        </div>
+        <p class="cap">Desktop (rail)</p>
+      </div>
+    </div>
+    <div class="pc">
+      <div class="pros"><h4>Pros</h4><ul>
+        <li>More room for the day columns.</li>
+        <li>Familiar from Android and tablets.</li>
+      </ul></div>
+      <div class="cons"><h4>Cons</h4><ul>
+        <li>Small stacked labels are a problem for low vision.</li>
+        <li>Long labels ("Can I spend") do not fit; abbreviations lose meaning.</li>
+        <li>Three layouts to test: rail, full, phone.</li>
+      </ul></div>
+    </div>
+    <details><summary>Accessibility and low-vision notes</summary>
+      <ul>
+        <li>Labels must stay visible at 14px or larger; a tooltip is not a substitute.</li>
+        <li>The expand/collapse toggle is a button with <code>aria-expanded</code> and a text name.</li>
+        <li>Default to expanded for this household; remember the choice.</li>
+        <li>At zoom the rail should switch to the phone pattern, not scroll sideways.</li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- D -->
+  <section class="opt" aria-labelledby="sd">
+    <h3 id="sd"><span class="tag">D</span>Top tabs plus a "Jump to" search</h3>
+    <p>No sidebar. Three daily tabs, a Manage dropdown and a search box that jumps anywhere (Monarch and Revolut both
+       have a search up top).</p>
+    <div class="shots">
+      <div>
+        <div class="desk" style="flex-direction:column" role="img" aria-label="Desktop mockup: top bar with tabs Today, Ledger (selected), Can I spend, Manage, a Jump to search box and avatar G, over a wide ledger.">
+          <div class="hdr tabs" aria-hidden="true">
+            <div class="nv"><span class="ic"></span>Today</div>
+            <div class="nv on">Ledger</div>
+            <div class="nv">Can I spend</div>
+            <div class="nv">Manage &#9662;</div>
+            <div class="search">Jump to&hellip;</div>
+            <span class="av">G</span>
+          </div>
+          <div class="main" aria-hidden="true">
+            <div style="display:flex;gap:6px">
+              <div class="day" style="flex:1">Mon<small>Power bill</small></div>
+              <div class="day" style="flex:1">Tue<small>Rent</small></div>
+              <div class="day" style="flex:1">Wed<small>Nothing</small></div>
+              <div class="day" style="flex:1">Thu<small>Groceries</small></div>
+            </div>
+          </div>
+        </div>
+        <p class="cap">Desktop</p>
+      </div>
+    </div>
+    <div class="pc">
+      <div class="pros"><h4>Pros</h4><ul>
+        <li>Most width for the Ledger.</li>
+        <li>Search scales as pages grow.</li>
+      </ul></div>
+      <div class="cons"><h4>Cons</h4><ul>
+        <li>Tabs wrap or overflow at zoom (WCAG reflow risk).</li>
+        <li>Search is new to build and new to learn.</li>
+        <li>Manage dropdown hides three pages.</li>
+      </ul></div>
+    </div>
+    <details><summary>Accessibility and low-vision notes</summary>
+      <ul>
+        <li>Manage is a disclosure button (<code>aria-expanded</code>) with a list of links, not a menubar.</li>
+        <li>At narrow widths or zoom the tabs fold into the hamburger; test at 320 CSS px.</li>
+        <li>Search needs a visible label, not placeholder text only.</li>
+        <li>Tab order: tabs, search, avatar; all reachable without a mouse.</li>
+      </ul>
+    </details>
+  </section>
+
+  <p class="reco"><strong>Sidebar recommendation:</strong> A now. Revisit B as a flagged phone experiment if the same
+    three screens get all the taps. Skip C and D for now.</p>
+
+  <!-- ========================= PROFILE ========================= -->
+  <h2 id="profile">Profile dropdown options</h2>
+  <p class="lead">Avatar "Gomez". Items: Account, Settings, Report a problem, Log out.</p>
+
+  <!-- A -->
+  <section class="opt" aria-labelledby="pa">
+    <h3 id="pa"><span class="tag">A</span>Popover from the header avatar</h3>
+    <p>The common web pattern: a button that opens a small panel of links.</p>
+    <div class="shots">
+      <div>
+        <div class="desk" role="img" aria-label="Desktop mockup: avatar button in the header opened to a small panel reading Signed in as Gomez, then Account, Settings, Report a problem, a divider, and Log out.">
+          <div style="flex:1;display:flex;flex-direction:column" aria-hidden="true">
+            <div class="hdr"><b>Ledger</b><span class="av">G</span></div>
+            <div class="main"><div class="day">Mon<small>Power bill</small></div></div>
+          </div>
+          <div class="pop" aria-hidden="true">
+            <div class="who">Signed in as Gomez</div>
+            <div class="nv">Account</div>
+            <div class="nv">Settings</div>
+            <div class="nv">Report a problem</div>
+            <hr>
+            <div class="nv">Log out</div>
+          </div>
+        </div>
+        <p class="cap">Desktop</p>
+      </div>
+    </div>
+    <div class="pc">
+      <div class="pros"><h4>Pros</h4><ul><li>Familiar.</li><li>Smallest build.</li></ul></div>
+      <div class="cons"><h4>Cons</h4><ul>
+        <li>Small panel on a 402px phone; can clip at high zoom.</li>
+        <li>Log out sits close to Settings.</li>
+      </ul></div>
+    </div>
+    <details><summary>Accessibility and low-vision notes</summary>
+      <ul>
+        <li>Button named "Gomez, account menu" with <code>aria-expanded</code>; panel is a list of links (disclosure), not <code>role="menu"</code>.</li>
+        <li>Escape closes and returns focus to the avatar; clicking outside closes.</li>
+        <li>Rows 44px; Log out last, separated by a divider.</li>
+        <li>Panel needs a visible border (forced colours remove shadows).</li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- B -->
+  <section class="opt rec" aria-labelledby="pb">
+    <h3 id="pb"><span class="tag">B</span>Popover on desktop, bottom sheet on phone <span class="recbadge">Recommended</span></h3>
+    <p>Same button and same items. On narrow screens the list becomes a full-width sheet with big rows.</p>
+    <div class="shots">
+      <div>
+        <div class="phone" role="img" aria-label="Phone mockup: bottom sheet slides up over a dimmed ledger with a close handle, Signed in as Gomez, and four large rows: Account, Settings, Report a problem, Log out.">
+          <div class="hdr" aria-hidden="true"><span class="burger"><i></i></span><b>Ledger</b><span class="av">G</span></div>
+          <div class="body" aria-hidden="true">
+            <div class="day">Mon<small>Power bill</small></div>
+            <div class="scrim"></div>
+            <div class="sheet">
+              <div class="grip"></div>
+              <div class="who" style="color:#b4bac8;font-size:12px;padding:0 8px 4px">Signed in as Gomez</div>
+              <div class="nv"><span class="ic"></span>Account</div>
+              <div class="nv"><span class="ic"></span>Settings</div>
+              <div class="nv"><span class="ic"></span>Report a problem</div>
+              <div class="nv" style="border-bottom:0"><span class="ic"></span>Log out</div>
+            </div>
+          </div>
+        </div>
+        <p class="cap">Phone (sheet)</p>
+      </div>
+    </div>
+    <div class="pc">
+      <div class="pros"><h4>Pros</h4><ul>
+        <li>Big targets, thumb reach, no clipping.</li>
+        <li>Room for a future "Text size and contrast" row.</li>
+        <li>Desktop stays simple.</li>
+      </ul></div>
+      <div class="cons"><h4>Cons</h4><ul>
+        <li>Two presentations of one component.</li>
+        <li>The sheet is a modal: needs focus and inert handling.</li>
+      </ul></div>
+    </div>
+    <details><summary>Accessibility and low-vision notes</summary>
+      <ul>
+        <li>Native <code>dialog</code> with a labelled heading and a visible Close button; Escape also closes.</li>
+        <li>Focus goes in on open and back to the avatar on close; page behind is inert.</li>
+        <li>Content scrolls inside the sheet at 200 to 400% zoom; nothing is cut off.</li>
+        <li>Real borders and text labels, so it holds up in forced colours.</li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- C -->
+  <section class="opt" aria-labelledby="pc">
+    <h3 id="pc"><span class="tag">C</span>Profile block at the foot of the sidebar</h3>
+    <p>Avatar and household name pinned at the bottom of the sidebar. Opens upward. The header avatar goes away.</p>
+    <div class="shots">
+      <div>
+        <div class="desk" role="img" aria-label="Desktop mockup: sidebar with nav items and, pinned at the bottom, a block showing avatar G and Gomez with a small up arrow, with a panel open above it listing Account, Settings, Report a problem, Log out.">
+          <div class="side" style="display:flex;flex-direction:column;position:relative" aria-hidden="true">
+            <div class="grp">Daily</div>
+            <div class="nv"><span class="ic"></span>Today</div>
+            <div class="nv on"><span class="ic"></span>Ledger</div>
+            <div class="nv"><span class="ic"></span>Can I spend</div>
+            <div class="foot">
+              <div class="nv"><span class="av" style="width:22px;height:22px;font-size:10px">G</span>Gomez &#9652;</div>
+            </div>
+          </div>
+          <div class="pop" style="left:8px;right:auto;top:auto;bottom:44px" aria-hidden="true">
+            <div class="nv">Account</div>
+            <div class="nv">Settings</div>
+            <div class="nv">Report a problem</div>
+            <hr>
+            <div class="nv">Log out</div>
+          </div>
+          <div class="main" style="margin-left:0" aria-hidden="true"><div class="day">Mon<small>Power bill</small></div></div>
+        </div>
+        <p class="cap">Desktop</p>
+      </div>
+    </div>
+    <div class="pc">
+      <div class="pros"><h4>Pros</h4><ul>
+        <li>One less header control.</li>
+        <li>Natural home for the household name.</li>
+      </ul></div>
+      <div class="cons"><h4>Cons</h4><ul>
+        <li>On phones it hides inside the hamburger panel, so "Report a problem" is two taps away.</li>
+        <li>Opening upward can run off-screen on short or zoomed viewports.</li>
+      </ul></div>
+    </div>
+    <details><summary>Accessibility and low-vision notes</summary>
+      <ul>
+        <li>It is last in tab order after the nav, which reads logically.</li>
+        <li>If the sidebar is shorter than the panel at zoom, the panel must scroll, not clip.</li>
+        <li>Same disclosure markup as option A.</li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- D -->
+  <section class="opt" aria-labelledby="pd">
+    <h3 id="pd"><span class="tag">D</span>No dropdown: a "You" page</h3>
+    <p>Avatar is a plain link to a page of big rows: Account, Settings, Report a problem, Log out.</p>
+    <div class="shots">
+      <div>
+        <div class="phone" role="img" aria-label="Phone mockup: a full page titled You with Signed in as Gomez and four wide rows: Account, Settings, Report a problem, Log out.">
+          <div class="hdr" aria-hidden="true"><span class="burger"><i></i></span><b>You</b><span class="av">G</span></div>
+          <div class="body" aria-hidden="true">
+            <div class="day" style="font-size:14px">Gomez<small>Signed in</small></div>
+            <div class="nv" style="min-height:48px;border-bottom:1px solid var(--line);border-radius:0;font-size:14px">Account</div>
+            <div class="nv" style="min-height:48px;border-bottom:1px solid var(--line);border-radius:0;font-size:14px">Settings</div>
+            <div class="nv" style="min-height:48px;border-bottom:1px solid var(--line);border-radius:0;font-size:14px">Report a problem</div>
+            <div class="btn" style="font-size:14px">Log out</div>
+          </div>
+        </div>
+        <p class="cap">Phone</p>
+      </div>
+    </div>
+    <div class="pc">
+      <div class="pros"><h4>Pros</h4><ul>
+        <li>No popover bugs; perfect at zoom and in forced colours.</li>
+        <li>Cheapest to test.</li>
+      </ul></div>
+      <div class="cons"><h4>Cons</h4><ul>
+        <li>One extra navigation step.</li>
+        <li>Log out feels buried; less app-like.</li>
+      </ul></div>
+    </div>
+    <details><summary>Accessibility and low-vision notes</summary>
+      <ul>
+        <li>The page has one heading and a list of links; screen readers handle it with no special code.</li>
+        <li>Log out is a button (an action), the rest are links.</li>
+        <li>Good fallback if the sheet in option B takes too long.</li>
+      </ul>
+    </details>
+  </section>
+
+  <p class="reco"><strong>Profile recommendation:</strong> B. If the sheet becomes a time sink, ship D on phones and
+    keep the popover on desktop.</p>
+</main>
+</body>
+</html>

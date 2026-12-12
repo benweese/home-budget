@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Overnight 6 handoff: what got built, what to merge, what to answer</title>
+<style>
+:root{color-scheme:light dark;--bg:#ffffff;--fg:#111111;--muted:#3d3d3d;--link:#0a4fb3;--card:#f3f4f6;--line:#6b7280;--code:#eceef2;--accent:#0b5f2b}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--fg:#f4f4f5;--muted:#d0d2d6;--link:#9cc0ff;--card:#1b1f27;--line:#8b93a1;--code:#1d222b;--accent:#7be0a0}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:1.0625rem/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main,header,footer,nav.toc{max-width:46rem;margin:0 auto;padding:0 1rem}
+header{padding-top:1.25rem}
+h1{font-size:1.75rem;line-height:1.2;margin:.2rem 0 .5rem}
+h2{font-size:1.4rem;line-height:1.25;margin:2.5rem 0 .75rem;padding-top:1rem;border-top:3px solid var(--line)}
+h3{font-size:1.15rem;margin:1.75rem 0 .4rem}
+a{color:var(--link);text-underline-offset:.15em}
+a:focus-visible,summary:focus-visible,video:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+p,li{overflow-wrap:anywhere}
+ul,ol{padding-left:1.3rem}
+li{margin:.35rem 0}
+ul.plain{list-style:none;padding-left:0}
+code{background:var(--code);padding:.1em .3em;border-radius:3px;font:.92em ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+pre.cmd,pre.mermaid-src{background:var(--code);padding:.75rem;border-radius:6px;overflow-x:auto;font-size:.9rem;line-height:1.4;border:1px solid var(--line)}
+pre.cmd code{background:none;padding:0;overflow-wrap:normal}
+.lead{color:var(--muted);margin:.25rem 0}
+.note{background:var(--card);border-left:4px solid var(--line);padding:.5rem .75rem;margin:.5rem 0}
+nav.toc ul{columns:1;list-style:none;padding:0}
+nav.toc{margin-top:1rem}
+ol.prs{padding-left:0;list-style:none}
+ol.prs>li{border:1px solid var(--line);border-radius:8px;padding:.6rem .8rem;margin:.9rem 0;background:var(--card)}
+ol.prs p{margin:.25rem 0}
+.url{font-size:.95rem}
+.status{font-size:.95rem;color:var(--muted)}
+.label{font-weight:700}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 .55rem;margin:.1rem .15rem .1rem 0;font-size:.85rem}
+figure{margin:1.1rem 0;padding:0}
+figure img,figure video{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:#000}
+figcaption{font-size:.95rem;color:var(--muted);margin-top:.35rem}
+.diagram{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.5rem;margin:.75rem 0}
+.diagram pre.mermaid{margin:0;text-align:center;font-size:.8rem;white-space:pre}
+.diagram svg{min-width:36rem;height:auto}
+details{margin:.5rem 0}
+summary{cursor:pointer;font-weight:600;padding:.25rem 0}
+ul.q>li{margin:.7rem 0}
+footer{padding:2rem 1rem 3rem;color:var(--muted);font-size:.95rem}
+@media (min-width:700px){nav.toc ul{columns:2}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js" defer></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  if (!window.mermaid) return;
+  var dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "default", securityLevel: "strict" });
+});
+</script>
+</head>
+<body>
+<header>
+<h1>Overnight 6 handoff</h1>
+<p class="lead">Budget Bob (home-budget). Seven pieces of work, 9 open pull requests in this pile and 7 paired end-to-end ones. Everything here is the demo household (the Addams family): fictional data only. Status read 2026-12-12 23:42 UTC.</p>
+<p class="lead">This page is a branch-only file. The branch <code>handoff/overnight-6</code> is never merged and has no pull request.</p>
+</header>
+<nav class="toc" aria-label="Sections"><ul>
+<li><a href="#done">1. What got done tonight</a></li>
+<li><a href="#prs">2. Every PR, in merge order</a></li>
+<li><a href="#diagrams">3. Two diagrams</a></li>
+<li><a href="#shots">4. Screenshots</a></li>
+<li><a href="#videos">5. Short recordings</a></li>
+<li><a href="#try">6. Try it yourself</a></li>
+<li><a href="#questions">7. Questions for the owner</a></li>
+<li><a href="#skipped">8. Skipped or not built</a></li>
+</ul></nav>
+<main>
+
+<h2 id="done">1. What got done tonight</h2>
+<h3>Bug reporter (<a href="https://github.com/benweese/home-budget/pull/275">#275</a>)</h3><p>Anyone signed in can press &quot;Report a problem&quot; on the Account page, and anyone in Discord can type /bug. Either one files a single GitHub issue in a private repository after the words are cleaned (links, emails, secrets, amounts and long numbers are taken out). Five reports an hour each. It stays off, with a resting page, until the two secrets are set.</p>
+<h3>Merchant cleanup wizard (<a href="https://github.com/benweese/home-budget/pull/271">#271</a>)</h3><p>The admin walks the bank names that no rule catches yet, worst first, one per step, and gives each a clean name. &quot;Also apply to earlier entries&quot; asks first and shows exactly what would change; it is unticked by default. Members get &quot;This page is for the admin&quot;.</p>
+<h3>Undo the last reconcile and Activity (<a href="https://github.com/benweese/home-budget/pull/280">#280</a>)</h3><p>A bad rule can make a reconcile run add wrong lines. The admin now gets one plain question and an Undo that takes back only the newest run that wrote anything. Lines edited since are left alone and counted. A read-only Activity list shows who changed what and when, never the amounts.</p>
+<h3>Household setup wizard (<a href="https://github.com/benweese/home-budget/pull/286">#286</a>)</h3><p>A first-run wizard for the admin: people, bank, paydays, envelopes, a few settings, then a summary. Every step can be skipped and revisited; nothing is saved by opening, skipping or pressing Not now. A &quot;Finish setting up&quot; note shows on Can I spend this? and the Dashboard until paydays and weekly amounts exist.</p>
+<h3>Dashboard: Hide, five columns, months (<a href="https://github.com/benweese/home-budget/pull/287">#287</a>)</h3><p>On a wide desktop the Dashboard has five columns. Every card has its own Hide button with Undo, and hidden cards live in a Hidden cards list. &quot;Last few months&quot; gets a months setting (3, 6 or 12); it starts at 3 on a phone, so the card stops being two screens tall.</p>
+<h3>Ledger: drag and Move to a day (<a href="https://github.com/benweese/home-budget/pull/288">#288</a>)</h3><p>With Reorder lines on, a line&#x27;s handle can be dragged to another day and a place in it (wide screens). A &quot;Move to a day&quot; form does the same with no drag on every screen, which is what keeps WCAG 2.5.7 met. It uses the existing edit and reorder writes; nothing new on the server.</p>
+<h3>Bob reads Insights and flags (<a href="https://github.com/benweese/home-budget/pull/285">#285</a>)</h3><p>Ask Bob can answer &quot;What are my insights?&quot;, &quot;Any flags?&quot;, &quot;Explain this flag&quot; and &quot;Why is there a flag on Dec 2?&quot; from the same numbers the pages show. It works with no AI and in Discord. The words come from the app, a model never rewords them. No screenshots: the answers are text in the Ask Bob dock.</p>
+<h3>Also in the pile</h3>
+<ul>
+<li><strong>Flags: It's fine / Remind me in a week</strong> (<a href="https://github.com/benweese/home-budget/pull/279">#279</a>) and <strong>mark a Ledger line to look at later</strong> (<a href="https://github.com/benweese/home-budget/pull/281">#281</a>) came from another thread, not this run. They sit in the merge order because they change the same files and numbers.</li>
+<li><strong>Avatar colour, icon and picture:</strong> started, not finished. The branch has the colour palette and a checked upload in core and the Worker route (migration 0038). The page for it is not built and there is no PR yet.</li>
+</ul>
+
+<h2 id="prs">2. Every PR, in merge order</h2>
+<p>Read it top to bottom. "e2e" is the end-to-end test repository <code>home-budget-e2e</code>. Each PR's CI runs the <em>other</em> repository's <code>main</code>, which is why the order matters. Statuses are what the GitHub API said at the time shown above; <code>mergeable_state: unstable</code> means a check is failing or still running, <code>blocked</code> means a required review or check is missing, <code>clean</code> means ready.</p>
+<p>Most of the home-budget PRs here are drafts. Money rule numbers and migrations are the two things most likely to clash.</p>
+<ol class="prs">
+<li><p class="prhead"><strong>1. home-budget #275</strong> <span class="tag">paired e2e already merged</span><span class="tag">off until two secrets are set</span></p>
+<p class="url"><a href="https://github.com/benweese/home-budget/pull/275">https://github.com/benweese/home-budget/pull/275</a></p>
+<p>Bug reporter. Report a problem page and Discord /bug make one cleaned GitHub issue.</p>
+<p class="status"><span class="label">Status read 2026-12-12 23:42 UTC:</span> open · not a draft · mergeable_state: clean · base: main</p><p class="note">Its paired end-to-end PR (e2e #63) is already merged, so this can go first. Nothing turns on until you set the two secrets (section 7).</p></li>
+<li><p class="prhead"><strong>2. home-budget #279</strong> <span class="tag">paired e2e already merged</span><span class="tag">not a draft</span></p>
+<p class="url"><a href="https://github.com/benweese/home-budget/pull/279">https://github.com/benweese/home-budget/pull/279</a></p>
+<p>Flags: &quot;It&#x27;s fine&quot; or &quot;Remind me in a week&quot;, and an open-flag count on the Dashboard link.</p>
+<p class="status"><span class="label">Status read 2026-12-12 23:42 UTC:</span> open · not a draft · mergeable_state: unstable · base: main</p><p class="note">Its end-to-end PR (e2e #65) is already merged. #281 is stacked on this one.</p></li>
+<li><p class="prhead"><strong>3. home-budget #280</strong> <span class="tag">migration 0035</span><span class="tag">money rules MR-250 and MR-251</span></p>
+<p class="url"><a href="https://github.com/benweese/home-budget/pull/280">https://github.com/benweese/home-budget/pull/280</a></p>
+<p>Undo the last reconcile, plus a read-only Activity list. Adds migration 0035.</p>
+<p class="status"><span class="label">Status read 2026-12-12 23:42 UTC:</span> open · draft · mergeable_state: unstable · base: main</p><p class="note">Merge before #281: it keeps the migrations in number order and takes MR-250/251 first (see questions).</p></li>
+<li><p class="prhead"><strong>4. home-budget-e2e #66</strong> <span class="tag">after #280</span></p>
+<p class="url"><a href="https://github.com/benweese/home-budget-e2e/pull/66">https://github.com/benweese/home-budget-e2e/pull/66</a></p>
+<p>Specs for Undo and Activity.</p>
+<p class="status"><span class="label">Status read 2026-12-12 23:42 UTC:</span> open · draft · mergeable_state: blocked · base: main</p><p class="note">Merge after the home-budget PR above: the specs need the new card.</p></li>
+<li><p class="prhead"><strong>5. home-budget-e2e #70</strong> <span class="tag">merge BEFORE #286</span></p>
+<p class="url"><a href="https://github.com/benweese/home-budget-e2e/pull/70">https://github.com/benweese/home-budget-e2e/pull/70</a></p>
+<p>Specs for the Household setup wizard; also makes the Account page spec ignore the new row.</p>
+<p class="status"><span class="label">Status read 2026-12-12 23:42 UTC:</span> open · draft · mergeable_state: blocked · base: main</p><p class="note">Home-budget&#x27;s e2e check runs this repo&#x27;s main and fails on the Account page row list until this is in.</p></li>
+<li><p class="prhead"><strong>6. home-budget #286</strong> <span class="tag">stack: none</span><span class="tag">needs e2e #70 first</span></p>
+<p class="url"><a href="https://github.com/benweese/home-budget/pull/286">https://github.com/benweese/home-budget/pull/286</a></p>
+<p>Household setup wizard for the admin, plus a &quot;Finish setting up&quot; note.</p>
+<p class="status"><span class="label">Status read 2026-12-12 23:42 UTC:</span> open · draft · mergeable_state: unstable · base: main</p><p class="note">Its own e2e check fails on the Account page spec until e2e #70 is merged; that is expected.</p></li>
+<li><p class="prhead"><strong>7. home-budget #285</strong> <span class="tag">money rules MR-260, MR-261</span></p>
+<p class="url"><a href="https://github.com/benweese/home-budget/pull/285">https://github.com/benweese/home-budget/pull/285</a></p>
+<p>Ask Bob reads Insights and flags and explains why a flag was raised. Adds money rules MR-260 and MR-261.</p>
+<p class="status"><span class="label">Status read 2026-12-12 23:42 UTC:</span> open · draft · mergeable_state: unstable · base: main</p><p class="note">If #281 is not in yet, #281 must add a look-later case to the flag explanations when it lands (see questions).</p></li>
+<li><p class="prhead"><strong>8. home-budget-e2e #72</strong> <span class="tag">after #285</span></p>
+<p class="url"><a href="https://github.com/benweese/home-budget-e2e/pull/72">https://github.com/benweese/home-budget-e2e/pull/72</a></p>
+<p>Specs for Ask Bob insights, flags and why-a-flag.</p>
+<p class="status"><span class="label">Status read 2026-12-12 23:42 UTC:</span> open · draft · mergeable_state: blocked · base: main</p><p class="note">Merge after #285.</p></li>
+<li><p class="prhead"><strong>9. home-budget-e2e #67</strong> <span class="tag">merge BEFORE #281</span></p>
+<p class="url"><a href="https://github.com/benweese/home-budget-e2e/pull/67">https://github.com/benweese/home-budget-e2e/pull/67</a></p>
+<p>Specs for the hand-set &quot;look later&quot; mark. Stacked on e2e #65 (merged).</p>
+<p class="status"><span class="label">Status read 2026-12-12 23:42 UTC:</span> open · draft · mergeable_state: dirty · base: main</p><p class="note">Left out by tag against an app without the mark, so safe either way round.</p></li>
+<li><p class="prhead"><strong>10. home-budget #281</strong> <span class="tag">STACKED on #279</span><span class="tag">migration 0037</span><span class="tag">money rules clash with #280</span></p>
+<p class="url"><a href="https://github.com/benweese/home-budget/pull/281">https://github.com/benweese/home-budget/pull/281</a></p>
+<p>Mark a Ledger line to look at later. Adds migration 0037 and MR-248 to MR-250.</p>
+<p class="status"><span class="label">Status read 2026-12-12 23:42 UTC:</span> open · draft · mergeable_state: unstable · base: claude/project-thread-3v77ec-flags-actions</p><p class="note">Its base is the #279 branch. Merge #279 first; GitHub then retargets it to main. Needs its MR-250 renumbered if #280 went first.</p></li>
+<li><p class="prhead"><strong>11. home-budget #271</strong> <span class="tag">circular with e2e #62</span></p>
+<p class="url"><a href="https://github.com/benweese/home-budget/pull/271">https://github.com/benweese/home-budget/pull/271</a></p>
+<p>Merchant cleanup wizard: name the bank&#x27;s odd merchant names one at a time.</p>
+<p class="status"><span class="label">Status read 2026-12-12 23:42 UTC:</span> open · draft · mergeable_state: unstable · base: main</p><p class="note">Its end-to-end partner is a chicken-and-egg pair, see the questions. Recommendation: merge #271 first and accept two red Account-page checks, or tag-gate the cleanup specs.</p></li>
+<li><p class="prhead"><strong>12. home-budget-e2e #62</strong> <span class="tag">pair of #271</span></p>
+<p class="url"><a href="https://github.com/benweese/home-budget-e2e/pull/62">https://github.com/benweese/home-budget-e2e/pull/62</a></p>
+<p>Specs and accessibility checks for the cleanup wizard.</p>
+<p class="status"><span class="label">Status read 2026-12-12 23:42 UTC:</span> open · draft · mergeable_state: blocked · base: main</p><p class="note">Its own check fails until #271 is on main.</p></li>
+<li><p class="prhead"><strong>13. home-budget-e2e #73</strong> <span class="tag">merge BEFORE #287</span><span class="tag">tag-gated</span></p>
+<p class="url"><a href="https://github.com/benweese/home-budget-e2e/pull/73">https://github.com/benweese/home-budget-e2e/pull/73</a></p>
+<p>Specs for the dashboard: Hide on every card, five columns, months setting.</p>
+<p class="status"><span class="label">Status read 2026-12-12 23:42 UTC:</span> open · draft · mergeable_state: clean · base: main</p><p class="note">Left out until the app has the change (config looks for the five-column rule), so it can merge first without breaking anything.</p></li>
+<li><p class="prhead"><strong>14. home-budget #287</strong> <span class="tag">needs e2e #73 first (optional)</span><span class="tag">edits MR-120 and MR-230 wording</span></p>
+<p class="url"><a href="https://github.com/benweese/home-budget/pull/287">https://github.com/benweese/home-budget/pull/287</a></p>
+<p>Dashboard: five columns on a wide desktop, Hide on every card, months setting for Last few months.</p>
+<p class="status"><span class="label">Status read 2026-12-12 23:42 UTC:</span> open · draft · mergeable_state: clean · base: main</p><p class="note">No migration. Money rules wording only.</p></li>
+<li><p class="prhead"><strong>15. home-budget #288</strong> <span class="tag">conflicts likely with #281</span></p>
+<p class="url"><a href="https://github.com/benweese/home-budget/pull/288">https://github.com/benweese/home-budget/pull/288</a></p>
+<p>Ledger: drag a line to a day and a place, and a &quot;Move to a day&quot; form with no drag.</p>
+<p class="status"><span class="label">Status read 2026-12-12 23:42 UTC:</span> open · draft · mergeable_state: clean · base: main</p><p class="note">Merge after #281 (both touch the Ledger line and day column files); the second one merges main in first.</p></li>
+<li><p class="prhead"><strong>16. home-budget-e2e #71</strong> <span class="tag">after #288</span></p>
+<p class="url"><a href="https://github.com/benweese/home-budget-e2e/pull/71">https://github.com/benweese/home-budget-e2e/pull/71</a></p>
+<p>Specs for the Move to a day form and the handle drag.</p>
+<p class="status"><span class="label">Status read 2026-12-12 23:42 UTC:</span> open · draft · mergeable_state: blocked · base: main</p><p class="note">After #288, then delete the tag switch the PR describes.</p></li>
+</ol>
+<h3>Merged already</h3>
+<ul class="plain">
+<li>home-budget <a href="https://github.com/benweese/home-budget/pull/276">#276</a> merged: fix the Bob request lint warnings, split lint into four processes.</li>
+<li>home-budget <a href="https://github.com/benweese/home-budget/pull/277">#277</a> merged: rate-limit writes and Bob questions, refuse cross-site writes, document hardening.</li>
+<li>home-budget <a href="https://github.com/benweese/home-budget/pull/284">#284</a> merged: Can I spend this? loads with the envelopes folded on a phone.</li>
+<li>e2e <a href="https://github.com/benweese/home-budget-e2e/pull/63">#63</a> merged (report-problem specs), <a href="https://github.com/benweese/home-budget-e2e/pull/65">#65</a> merged (flag specs), <a href="https://github.com/benweese/home-budget-e2e/pull/69">#69</a> merged (spend envelopes folded), <a href="https://github.com/benweese/home-budget-e2e/pull/74">#74</a> merged (tab-bar specs find the Dashboard link with a flag count).</li>
+<li>Also merged by the other thread, for context: <a href="https://github.com/benweese/home-budget/pull/278">#278</a> (flat sidebar and Account page) and <a href="https://github.com/benweese/home-budget/pull/282">#282</a> (bottom tab bar on phones).</li>
+<li>Not part of this run: <a href="https://github.com/benweese/home-budget/pull/283">#283</a>, the automatic release PR (1.2.0). Merge it after the rest, when you want a release.</li>
+</ul>
+<p class="note">Release PR #283 status: open · not a draft · mergeable_state: unstable · base: main.</p>
+<h3>Not a PR yet</h3>
+<ul>
+<li><code>feat/avatar-colour-icon-upload</code>: branch pushed with two commits (palette and checked upload in core, Worker route with migration 0038). No PR yet.</li>
+<li><code>fix/phone-overflow-ask-bob-e2e</code>: no commits and no PR yet.</li>
+</ul>
+
+<h2 id="diagrams">3. Two diagrams</h2>
+<h3>How the pieces fit</h3>
+<p>Thick outlines are new tonight.</p>
+<div class="diagram" role="img" aria-label="Diagram of how the web app, Worker, core, D1, Discord, GitHub issues and Ask Bob fit together. The same facts are in the list below."><pre class="mermaid">
+flowchart TD
+  Browser["Browser on phone or desktop"]
+  Web["web app: Preact pages"]
+  Core["core: money rules, pure code"]
+  Worker["Worker: API and bots"]
+  D1[("D1 database")]
+  Bank["Bank via SimpleFIN"]
+  Discord["Discord: /bob and /bug"]
+  GH["GitHub issues, private repo"]
+  AI["AI model, optional"]
+  Bob["Ask Bob: tools in core, glue in Worker"]
+  Browser --> Web
+  Web -->|"API calls"| Worker
+  Web -.->|"same rules, demo mock"| Core
+  Worker --> Core
+  Worker --> D1
+  Bank -->|"hourly pull"| Worker
+  Discord <-->|"commands and replies"| Worker
+  Worker -->|"cleaned report, one issue"| GH
+  Worker --> Bob
+  Bob -.->|"only picks a tool"| AI
+  Bob --> Core
+  classDef new stroke-width:4px,stroke-dasharray:6 3
+  class GH,Bob new
+
+</pre></div>
+<ul>
+<li>You use the <strong>web app</strong> in a browser. It talks to the <strong>Worker</strong>; in the demo it uses made-up data instead.</li>
+<li>The Worker keeps everything in the <strong>D1 database</strong> and gets bank lines from <strong>SimpleFIN</strong> once an hour.</li>
+<li>All money rules live in <strong>core</strong>, which both the web app and the Worker use.</li>
+<li><strong>Discord</strong> sends /bob and /bug to the Worker and gets replies back.</li>
+<li>New tonight: the Worker files cleaned problem reports as one <strong>GitHub issue</strong> in a private repository; and <strong>Ask Bob</strong> can read Insights and flags (an optional AI model only picks the tool, it never words the answer).</li>
+</ul>
+<h3>PR merge order and dependencies</h3>
+<div class="diagram" role="img" aria-label="Diagram of the pull request merge order and dependencies. The same order is in the numbered list in section 2."><pre class="mermaid">
+flowchart TD
+  subgraph done["Already merged"]
+    m63["e2e #63"]
+    m65["e2e #65"]
+    m6["hb #276 #277 #284"]
+  end
+  hb275["Step 1<br/>hb #275<br/>bug reporter"]
+  hb279["Step 2<br/>hb #279<br/>flag answers"]
+  hb280["Step 3<br/>hb #280<br/>undo reconcile"]
+  e2e66["Step 4<br/>e2e #66<br/>undo specs"]
+  e2e70["Step 5<br/>e2e #70<br/>setup specs"]
+  hb286["Step 6<br/>hb #286<br/>setup wizard"]
+  hb285["Step 7<br/>hb #285<br/>Bob tools"]
+  e2e72["Step 8<br/>e2e #72<br/>Bob specs"]
+  e2e67["Step 9<br/>e2e #67<br/>look-later specs"]
+  hb281["Step 10<br/>hb #281<br/>look later"]
+  hb271["Step 11<br/>hb #271<br/>cleanup wizard"]
+  e2e62["Step 12<br/>e2e #62<br/>cleanup specs"]
+  e2e73["Step 13<br/>e2e #73<br/>dashboard specs"]
+  hb287["Step 14<br/>hb #287<br/>dashboard grid"]
+  hb288["Step 15<br/>hb #288<br/>Ledger drag"]
+  e2e71["Step 16<br/>e2e #71<br/>drag specs"]
+  m63 --> hb275
+  m65 --> hb279
+  hb279 --> hb280
+  hb280 --> e2e66
+  e2e70 --> hb286
+  hb285 --> e2e72
+  e2e67 --> hb281
+  hb279 ==>|stacked| hb281
+  hb280 -.->|MR-250 and migration order| hb281
+  hb285 -.->|look-later case| hb281
+  hb271 <-->|each fails until the other lands| e2e62
+  e2e73 --> hb287
+  hb281 -.->|Ledger files conflict| hb288
+  hb288 --> e2e71
+
+</pre></div>
+<p>Arrows mean "merges before". Dashed arrows mean "recommended, not required". The thick arrow means stacked. The two-way arrow is the chicken-and-egg pair. The numbered list in section 2 is the same order in words.</p>
+<p class="lead">The diagrams are drawn by a script from jsDelivr. If it is blocked, you see the diagram text instead; the lists around them say the same thing.</p>
+
+<h2 id="shots">4. Screenshots</h2>
+<p>All from the demo (made-up Addams household). Phone shots are 402px wide unless a caption says 320px. Some pages are cut to their top part. The bug reporter and cleanup first-set shots were taken before the flat sidebar merge; the pages themselves did not change. Total size of this folder is under 10 MB.</p>
+<h3>Bug reporter (<a href="https://github.com/benweese/home-budget/pull/275">#275</a>)</h3>
+<figure><img src="img/bug-phone-first-visit.png" width="402" height="1090" loading="lazy" alt="Report a problem page on a 402 pixel phone: a short note, a demo notice, an empty What went wrong box and a Send report button."><figcaption>Phone (402px): the page, first visit. The demo says nothing is sent anywhere.</figcaption></figure>
+<figure><img src="img/bug-phone-typed.png" width="402" height="1090" loading="lazy" alt="The same page with a typed report and a count of characters left."><figcaption>Phone: a typed report, with the characters left counted.</figcaption></figure>
+<figure><img src="img/bug-phone-sent.png" width="402" height="874" loading="lazy" alt="Report sent status box on a phone, naming the number it was logged under."><figcaption>Phone: sent. The status box takes focus and says the number it was logged under.</figcaption></figure>
+<figure><img src="img/bug-phone-limit.png" width="402" height="1194" loading="lazy" alt="The limit message on a phone: five reports an hour is enough for now."><figcaption>Phone: five reports an hour each. The sixth gets calm words, not an error.</figcaption></figure>
+<figure><img src="img/bug-phone-not-set-up.png" width="402" height="874" loading="lazy" alt="Resting page on a phone saying reporting is not set up yet, with no form."><figcaption>Phone: until the two secrets are set, the page rests and says so. This is how it ships.</figcaption></figure>
+<figure><img src="img/bug-phone320-failed.png" width="320" height="1231" loading="lazy" alt="The failed state on a 320 pixel phone: the report was not sent and what was typed is kept."><figcaption>320px phone: GitHub refused it. The words stay in the box.</figcaption></figure>
+<figure><img src="img/bug-desktop-first-visit.png" width="900" height="598" loading="lazy" alt="Report a problem page on a desktop with the sidebar."><figcaption>Desktop: the same page. (Shot before the flat sidebar merge; the page itself is unchanged.)</figcaption></figure>
+<figure><img src="img/bug-desktop-blank-error.png" width="900" height="619" loading="lazy" alt="Desktop page with the error Say what went wrong first on the empty field."><figcaption>Desktop: Send with nothing typed. The error is on the field and focus goes to it.</figcaption></figure>
+<h3>Merchant cleanup wizard (<a href="https://github.com/benweese/home-budget/pull/271">#271</a>)</h3>
+<figure><img src="img/cleanup-phone-step.png" width="560" height="1393" loading="lazy" alt="First step of the Merchant cleanup wizard on a phone: a bank name, the lines it appears on and a field for a clean name."><figcaption>Phone: one bank name per step, worst first. Top of the page.</figcaption></figure>
+<figure><img src="img/cleanup-phone-question.png" width="560" height="1393" loading="lazy" alt="The question before applying a new name to earlier entries, listing the changes, on a phone."><figcaption>Phone: the question before anything is applied to earlier entries.</figcaption></figure>
+<figure><img src="img/cleanup-phone-error.png" width="560" height="2801" loading="lazy" alt="Merchant cleanup step with the error Type a name for this place on the empty field."><figcaption>Phone: Save with no name. The error is on the field.</figcaption></figure>
+<figure><img src="img/cleanup-phone-filled.png" width="560" height="2801" loading="lazy" alt="A step with a name typed and the Also apply to earlier entries box ticked."><figcaption>Phone: a name typed, the apply box ticked (it starts unticked).</figcaption></figure>
+<figure><img src="img/cleanup-desktop-step.png" width="900" height="1224" loading="lazy" alt="Merchant cleanup on a desktop with the sidebar, one step shown."><figcaption>Desktop: a step.</figcaption></figure>
+<figure><img src="img/cleanup-desktop-question.png" width="900" height="996" loading="lazy" alt="Desktop view of the apply question: Also apply to 3 earlier entries."><figcaption>Desktop: the apply question. Nothing is saved until Yes.</figcaption></figure>
+<figure><img src="img/cleanup-phone320-step.png" width="480" height="1500" loading="lazy" alt="The step on a 320 pixel phone."><figcaption>320px phone: top of a step.</figcaption></figure>
+<figure><img src="img/cleanup-zoom300-filled.png" width="134" height="3557" loading="lazy" alt="The step at 300 percent zoom, a narrow single column, with the apply box ticked."><figcaption>300% zoom: still one readable column.</figcaption></figure>
+<figure><img src="img/cleanup-member.png" width="700" height="492" loading="lazy" alt="A Member opening the cleanup page sees This page is for the admin."><figcaption>Member: This page is for the admin. No data is read.</figcaption></figure>
+<h3>Undo the last reconcile and Activity (<a href="https://github.com/benweese/home-budget/pull/280">#280</a>)</h3>
+<figure><img src="img/undo-phone-ready-card.png" width="560" height="245" loading="lazy" alt="The Undo the last reconcile card on a phone, saying what the run added and changed."><figcaption>Phone: the card. It names what the newest run did.</figcaption></figure>
+<figure><img src="img/undo-phone-confirming.png" width="560" height="760" loading="lazy" alt="The confirm question in plain words, with Yes undo it and No keep it."><figcaption>Phone: the question in words, once. Focus is on No, keep it.</figcaption></figure>
+<figure><img src="img/undo-phone-done.png" width="560" height="342" loading="lazy" alt="Done: 1 line taken back, 1 line was edited since so it was left alone."><figcaption>Phone: done. A line edited since is left alone and counted.</figcaption></figure>
+<figure><img src="img/undo-desktop-confirming.png" width="496" height="430" loading="lazy" alt="Desktop close-up of the confirm question card."><figcaption>Desktop: the confirm card.</figcaption></figure>
+<figure><img src="img/undo-desktop-page.png" width="900" height="1055" loading="lazy" alt="The Reconcile page on a desktop with the Undo card near the top."><figcaption>Desktop: the Reconcile page (top part), with the card in place.</figcaption></figure>
+<figure><img src="img/undo-desktop-activity.png" width="800" height="1111" loading="lazy" alt="The Activity list: who changed what and when, with filters, and no amounts."><figcaption>Desktop: Activity. Who, what, when; never what it was changed to.</figcaption></figure>
+<figure><img src="img/undo-desktop-activity-reconcile.png" width="800" height="633" loading="lazy" alt="Activity filtered to Reconcile only."><figcaption>Desktop: the Reconcile filter.</figcaption></figure>
+<figure><img src="img/undo-phone-member.png" width="420" height="913" loading="lazy" alt="A Member sees This page is for the admin on the Reconcile page."><figcaption>Member: nothing to undo and no Activity.</figcaption></figure>
+<h3>Household setup wizard (<a href="https://github.com/benweese/home-budget/pull/286">#286</a>)</h3>
+<figure><img src="img/setup-desktop-people.png" width="900" height="984" loading="lazy" alt="Household setup, step 1: who is in the household, with the list of five steps and ticks."><figcaption>Desktop: step 1 and the progress list. Nothing is saved by opening the page.</figcaption></figure>
+<figure><img src="img/setup-desktop-paydays-error.png" width="900" height="1045" loading="lazy" alt="Paydays step showing There is a problem with two errors."><figcaption>Desktop: Paydays, pressed too early. The errors are listed and on the fields.</figcaption></figure>
+<figure><img src="img/setup-desktop-paydays-added.png" width="900" height="953" loading="lazy" alt="Paycheck added: Gomez paycheck every 2 weeks."><figcaption>Desktop: a paycheck added and listed.</figcaption></figure>
+<figure><img src="img/setup-desktop-unfinished.png" width="900" height="1143" loading="lazy" alt="Done step saying some steps are still to do."><figcaption>Desktop: the ending when something is still missing. It never says everything is set up too early.</figcaption></figure>
+<figure><img src="img/setup-phone-people.png" width="560" height="1393" loading="lazy" alt="Step 1 on a 402 pixel phone."><figcaption>Phone: step 1, top.</figcaption></figure>
+<figure><img src="img/setup-phone-paydays-error.png" width="560" height="1393" loading="lazy" alt="Paydays errors on a phone."><figcaption>Phone: Paydays errors.</figcaption></figure>
+<figure><img src="img/setup-phone-banner.png" width="560" height="1254" loading="lazy" alt="The Finish setting up note with Open the setup steps and Not now, on Can I spend this."><figcaption>Phone: the Finish setting up note (it has Not now).</figcaption></figure>
+<figure><img src="img/setup-zoom300-paydays.png" width="420" height="1433" loading="lazy" alt="Paydays at 300 percent zoom."><figcaption>300% zoom: Paydays.</figcaption></figure>
+<h3>Dashboard: Hide, five columns, months (<a href="https://github.com/benweese/home-budget/pull/287">#287</a>)</h3>
+<figure><img src="img/dash-desktop-1440-five.png" width="1000" height="1250" loading="lazy" alt="The Dashboard at 1440 pixels wide, laid out in five columns."><figcaption>Desktop 1440: five columns (from 90rem of page).</figcaption></figure>
+<figure><img src="img/dash-desktop-1280-three.png" width="900" height="1266" loading="lazy" alt="The Dashboard at 1280 pixels wide in three columns."><figcaption>Desktop 1280: three columns.</figcaption></figure>
+<figure><img src="img/dash-edit-hide-each.png" width="1000" height="1250" loading="lazy" alt="Edit mode with a Hide button on every card."><figcaption>Edit mode: every card has its own Hide button.</figcaption></figure>
+<figure><img src="img/dash-edit-after-hide.png" width="1000" height="1250" loading="lazy" alt="After hiding a card: status words with Undo and the Hidden cards list."><figcaption>After Hide: status words with Undo, and the Hidden cards list.</figcaption></figure>
+<figure><img src="img/dash-months-six.png" width="800" height="708" loading="lazy" alt="Last few months card showing six months."><figcaption>Last few months, six months (desktop default).</figcaption></figure>
+<figure><img src="img/dash-months-three.png" width="800" height="524" loading="lazy" alt="Last few months card set to three months, shorter."><figcaption>Set to 3 months: shorter.</figcaption></figure>
+<figure><img src="img/dash-phone-months-six.png" width="560" height="3184" loading="lazy" alt="Last few months on a phone with six months, a very tall card."><figcaption>Phone with six months: 2104px tall before.</figcaption></figure>
+<figure><img src="img/dash-phone-months-three.png" width="560" height="1710" loading="lazy" alt="Last few months on a phone with three months, much shorter."><figcaption>Phone with three months: 1130px.</figcaption></figure>
+<figure><img src="img/dash-phone-402.png" width="560" height="1393" loading="lazy" alt="The Dashboard on a 402 pixel phone in one column."><figcaption>Phone 402: one column (top of the page).</figcaption></figure>
+<figure><img src="img/dash-zoom-300.png" width="560" height="933" loading="lazy" alt="The Dashboard at 300 percent zoom: one column, no sideways scroll."><figcaption>300% zoom: counts as a narrow window, so one column.</figcaption></figure>
+<h3>Ledger: drag and Move to a day (<a href="https://github.com/benweese/home-budget/pull/288">#288</a>)</h3>
+<figure><img src="img/ledger-desktop-reorder-on.png" width="900" height="633" loading="lazy" alt="The Lynx Ledger with Reorder lines on: each line has a handle, its place and a Move to a day button."><figcaption>Desktop 1280: Reorder lines on.</figcaption></figure>
+<figure><img src="img/ledger-desktop-form-picked.png" width="900" height="633" loading="lazy" alt="The Move to a day form with a day and a place picked."><figcaption>Desktop: the Move to a day form (Day, Place in the day, Move, Cancel).</figcaption></figure>
+<figure><img src="img/ledger-desktop-moved.png" width="900" height="633" loading="lazy" alt="After a move, with the live notice and Undo."><figcaption>Desktop: moved. Undo puts it back.</figcaption></figure>
+<figure><img src="img/ledger-desktop-drag-over-line.png" width="900" height="633" loading="lazy" alt="Dragging a line over a line of another day; the target gets an outline."><figcaption>Desktop: dragging over a line of another day (brand outline on the target).</figcaption></figure>
+<figure><img src="img/ledger-desktop-drag-locked.png" width="900" height="633" loading="lazy" alt="Dragging over a locked day: no outline and no drop."><figcaption>Desktop: a locked day takes no drop.</figcaption></figure>
+<figure><img src="img/ledger-phone-form-open.png" width="560" height="1218" loading="lazy" alt="The Move to a day form on a 402 pixel phone."><figcaption>Phone 402: the form (no drag here, only buttons).</figcaption></figure>
+<figure><img src="img/ledger-phone320-form-open.png" width="480" height="1050" loading="lazy" alt="The Move to a day form at 320 pixels."><figcaption>320px: nothing scrolls sideways.</figcaption></figure>
+<figure><img src="img/ledger-zoom300-form-open.png" width="520" height="731" loading="lazy" alt="The form at 300 percent zoom, one day shown."><figcaption>300% zoom: one day, the form still works.</figcaption></figure>
+<h3>Avatar colour, icon and picture</h3><p>No screenshots: the page is not built yet (see section 8).</p>
+<h3>Ask Bob insights and flags (#285)</h3><p>No screenshots: the answers are text in the Ask Bob dock (steps in section 6).</p>
+
+<h2 id="videos">5. Short recordings</h2>
+<p>Silent, recorded against the built demo with Playwright. Controls are there; nothing autoplays.</p>
+<figure class="vid"><video controls muted playsinline preload="metadata" width="960" height="600" src="video/dashboard-hide-undo-5-columns.webm">Your browser cannot play this video. <a href="video/dashboard-hide-undo-5-columns.webm">Open the file</a> (683 KB, WebM).</video>
+<figcaption><strong>Dashboard: five columns, Hide, Undo.</strong> Desktop 1500px wide, about 23 seconds, no sound. The Dashboard in five columns, then Edit dashboard, Hide on Savings, Undo, Hide on Savings and Highlights again, then Done editing. <a href="video/dashboard-hide-undo-5-columns.webm">File (683 KB)</a>.</figcaption></figure>
+<figure class="vid"><video controls muted playsinline preload="metadata" width="960" height="600" src="video/household-setup-first-steps.webm">Your browser cannot play this video. <a href="video/household-setup-first-steps.webm">Open the file</a> (137 KB, WebM).</video>
+<figcaption><strong>Household setup wizard: first steps.</strong> Desktop 1280px, about 14 seconds, no sound. Step 1 Save and next, skip the bank, press Add this paycheck empty (errors), fill the paycheck, Paycheck added. <a href="video/household-setup-first-steps.webm">File (137 KB)</a>.</figcaption></figure>
+<figure class="vid"><video controls muted playsinline preload="metadata" width="960" height="600" src="video/ledger-move-by-button.webm">Your browser cannot play this video. <a href="video/ledger-move-by-button.webm">Open the file</a> (294 KB, WebM).</video>
+<figcaption><strong>Ledger: Move to a day by button.</strong> Desktop 1280px, about 20 seconds, no sound. Reorder lines, Move to a day on Gloom Coffee, pick Thu Dec 3 place 1, Move; then Move to a day again to Sat Dec 5. The end-of-day totals follow. <a href="video/ledger-move-by-button.webm">File (294 KB)</a>.</figcaption></figure>
+
+<p>Not recorded: the undo reconcile flow and the bug reporter (screenshots cover them). The Ledger recording shows the form move, not the pointer drag, and not Undo.</p>
+
+<h2 id="try">6. Try it yourself</h2>
+<p>You need Node 24 or newer. For each PR, check out its branch, install and run the app in two terminals. The demo uses made-up data; the switches after <code>?</code> only work in the demo build, never against a real database. Each PR below gives the path to open after <code>http://localhost:8787</code>. Add <code>?as=admin</code> (Gomez) or <code>?as=member</code> (Morticia) to any page.</p>
+<pre class="cmd"><code>cd home-budget
+git fetch &amp;&amp; git checkout &lt;branch&gt;
+npm ci
+npm run dev:web      # terminal 1: rebuilds the front end on save
+npm run dev:worker   # terminal 2: serves it at http://localhost:8787</code></pre>
+<p>Stop both with Ctrl-C when done. Re-run <code>npm ci</code> after each checkout.</p>
+<h3>Bug reporter (<a href="https://github.com/benweese/home-budget/pull/275">#275</a>)</h3>
+<p>Branch: <code>feat/bug-reporter</code></p>
+<pre class="cmd"><code>git fetch &amp;&amp; git checkout feat/bug-reporter
+npm ci
+npm run dev:web      # terminal 1
+npm run dev:worker   # terminal 2, then open http://localhost:8787</code></pre>
+<p>Open: As a member: <code>/ledger?as=member</code>. On a phone press Menu, then Account at the foot, then <em>Report a problem</em>. Or go straight to <code>/report?as=member</code>.</p>
+<ol><li>Press <em>Send report</em> empty: "Say what went wrong first." on the field.</li><li>Type "The Save button does nothing." and send: "Report sent", logged under a made-up number from 101, box emptied.</li><li>Try the other states: <code>/report?as=member&amp;bugreport=limit</code>, <code>&amp;bugreport=fail</code>, <code>&amp;bugreport=off</code>.</li></ol>
+<h3>Merchant cleanup (<a href="https://github.com/benweese/home-budget/pull/271">#271</a>)</h3>
+<p>Branch: <code>feat/merchant-cleanup-wizard</code></p>
+<pre class="cmd"><code>git fetch &amp;&amp; git checkout feat/merchant-cleanup-wizard
+npm ci
+npm run dev:web      # terminal 1
+npm run dev:worker   # terminal 2, then open http://localhost:8787</code></pre>
+<p>Open: <code>/account?as=admin</code>, then <em>Merchant cleanup</em> under Manage. Or <code>/cleanup?as=admin</code>.</p>
+<ol><li>Press <em>Save and next</em> with the name empty: "Type a name for this place."</li><li>Use <code>?cleanup=one</code>, type a name, tick <em>Also apply to earlier entries</em>, press <em>Save and finish</em>: a question lists the changes; nothing saved until Yes.</li><li>Other starts: <code>?cleanup=list</code> (several names), <code>?cleanup=empty</code>, <code>?cleanup=elsewhere</code> (names a rule cannot fix).</li><li><code>/cleanup?as=member</code> says "This page is for the admin".</li></ol>
+<h3>Undo reconcile and Activity (<a href="https://github.com/benweese/home-budget/pull/280">#280</a>)</h3>
+<p>Branch: <code>feat/undo-reconcile</code></p>
+<pre class="cmd"><code>git fetch &amp;&amp; git checkout feat/undo-reconcile
+npm ci
+npm run dev:web      # terminal 1
+npm run dev:worker   # terminal 2, then open http://localhost:8787</code></pre>
+<p>Open: <code>/reconcile?as=admin</code></p>
+<ol><li>Press <em>Undo the last reconcile</em>, read the question, press <em>No, keep it</em> (nothing changes).</li><li>Press Undo again, then <em>Yes, undo it</em>: "Undone. 1 line taken back. 1 line was edited since, so it was left alone."</li><li>Open <em>Activity</em> (on a phone: "Activity: who changed what"); try the Reconcile filter. Other states: <code>?mock=undone</code>, <code>?mock=noruns</code>, <code>?mock=cleanrun</code>, <code>?mock=failedpull</code>.</li><li><code>?as=member</code>: "This page is for the admin".</li></ol>
+<h3>Ask Bob: Insights and flags (<a href="https://github.com/benweese/home-budget/pull/285">#285</a>)</h3>
+<p>Branch: <code>feat/bob-insight-flag-tools</code></p>
+<pre class="cmd"><code>git fetch &amp;&amp; git checkout feat/bob-insight-flag-tools
+npm ci
+npm run dev:web      # terminal 1
+npm run dev:worker   # terminal 2, then open http://localhost:8787</code></pre>
+<p>Open: <code>/dashboard?as=admin</code>, open Ask Bob.</p>
+<ol><li>Ask "What are my insights?", then "Any flags?", then "Explain this flag".</li><li>Ask "Why is there a flag on Dec 2?" (finds the charge flag) and "Why is there a flag on Dec 28?" ("No open flag matches that.").</li><li>Switch to <code>?as=member</code> and ask about insights: a private envelope shows as "A private envelope".</li></ol>
+<h3>Household setup wizard (<a href="https://github.com/benweese/home-budget/pull/286">#286</a>)</h3>
+<p>Branch: <code>feat/household-setup-wizard</code></p>
+<pre class="cmd"><code>git fetch &amp;&amp; git checkout feat/household-setup-wizard
+npm ci
+npm run dev:web      # terminal 1
+npm run dev:worker   # terminal 2, then open http://localhost:8787</code></pre>
+<p>Open: <code>/setup?setup=empty&amp;as=admin</code></p>
+<ol><li>Press <em>Skip for now</em> on every step: nothing saves, nothing ticks.</li><li>On Paydays pick a person, a next payday and an amount, press <em>Add this paycheck</em>. Then fill the weekly envelope amounts and the settings.</li><li>Other starts: <code>?setup=partial</code>, <code>?setup=done</code>. <code>/spend?setup=empty&amp;as=admin</code> shows the "Finish setting up" note; <em>Not now</em> hides it for the tab.</li><li><code>?as=member</code>: "This page is for the admin".</li></ol>
+<h3>Dashboard grid (<a href="https://github.com/benweese/home-budget/pull/287">#287</a>)</h3>
+<p>Branch: <code>feat/dashboard-hide-5col-months</code></p>
+<pre class="cmd"><code>git fetch &amp;&amp; git checkout feat/dashboard-hide-5col-months
+npm ci
+npm run dev:web      # terminal 1
+npm run dev:worker   # terminal 2, then open http://localhost:8787</code></pre>
+<p>Open: <code>/dashboard?as=admin</code> in a browser window about 1500px wide (five columns from 90rem).</p>
+<ol><li>Press <em>Edit dashboard</em>: every card has its own <em>Hide</em> button. Press Hide on Savings: status words and <em>Undo</em>; <em>Hidden cards</em> lists it.</li><li>Narrow the window to 1280, 960, 720: three columns, then one; nothing scrolls sideways.</li><li>Add <em>Last few months</em> from Hidden cards, open its settings, pick 3, 6 or 12 months.</li></ol>
+<h3>Ledger drag and Move to a day (<a href="https://github.com/benweese/home-budget/pull/288">#288</a>)</h3>
+<p>Branch: <code>feat/ledger-drag-grid</code></p>
+<pre class="cmd"><code>git fetch &amp;&amp; git checkout feat/ledger-drag-grid
+npm ci
+npm run dev:web      # terminal 1
+npm run dev:worker   # terminal 2, then open http://localhost:8787</code></pre>
+<p>Open: <code>/ledger?as=admin</code> at about 1280px wide.</p>
+<ol><li>Press <em>Reorder lines</em>, then <em>Move to a day</em> on a line. Pick a day and a place, press <em>Move</em>: it is read out, and the day totals follow.</li><li>Hold a line's handle and drag it onto a line of another day (outline on the target). A locked day takes no drop.</li><li>On a phone or at 300% zoom only the form is there (one day on screen).</li></ol>
+<h3>Flags: It&#x27;s fine / Remind me in a week (<a href="https://github.com/benweese/home-budget/pull/279">#279</a>)</h3>
+<p>Branch: <code>claude/project-thread-3v77ec-flags-actions</code></p>
+<pre class="cmd"><code>git fetch &amp;&amp; git checkout claude/project-thread-3v77ec-flags-actions
+npm ci
+npm run dev:web      # terminal 1
+npm run dev:worker   # terminal 2, then open http://localhost:8787</code></pre>
+<p>Open: <code>/dashboard?as=admin</code></p>
+<ol><li>Press <em>It's fine</em> on the first flag: it leaves the list, Undo appears, focus is on Undo, the sidebar count goes down by one.</li><li>Press <em>Remind me in a week</em> on the next one: the notice says the day it comes back.</li></ol>
+<h3>Look at this later (stacked) (<a href="https://github.com/benweese/home-budget/pull/281">#281</a>)</h3>
+<p>Branch: <code>claude/project-thread-3v77ec-manual-flag</code></p>
+<pre class="cmd"><code>git fetch &amp;&amp; git checkout claude/project-thread-3v77ec-manual-flag
+npm ci
+npm run dev:web      # terminal 1
+npm run dev:worker   # terminal 2, then open http://localhost:8787</code></pre>
+<p>Open: <code>/ledger?as=admin</code>, open a line's Edit form.</p>
+<ol><li>In the form press the button that marks the line to look at later (it then offers "Take the mark off"). A words-only flag shows for both people on the Dashboard, and the line itself does not change.</li></ol>
+
+
+<h2 id="questions">7. Questions for the owner</h2>
+<ul class="q"><li><strong>Migration order.</strong> Main is at 0036 (audit index). #280 adds 0035, #281 adds 0037, and the avatar branch adds 0038. Is the order #280, then #281, then avatar fine? A migration that lands after a higher number needs the journal checked, so recommendation: merge #280 before #281, and give avatar its own turn after both.</li><li><strong>Money rule clash MR-250 / MR-251.</strong> #280 writes MR-250 (what taking back means) and MR-251 (history and bank lines that are not added again). #281 writes MR-248 to MR-250. Whoever merges second renumbers. Recommendation: #280 first; #281 renumbers its last rule to the next free number. Also check MR-260 and MR-261 (#285) against whatever lands first.</li><li><strong>Bug reporter secrets.</strong> Please set two Worker secrets, BUG_REPORT_TOKEN and BUG_REPORT_REPO, before relying on the reporter. Until then the page says &quot;Reporting isn&#x27;t set up yet&quot;. The click-by-click is below this list.</li><li><strong>End-to-end merge order.</strong> Merge first: e2e #70 (before #286), e2e #67 (before #281), e2e #73 (before #287). Merge after: e2e #66 (after #280), #72 (after #285), #71 (after #288). Already merged: #63, #65, #69, #74. See the numbered list in section 2.</li><li><strong>Chicken-and-egg pair: #271 and e2e #62.</strong> The cleanup specs fail against an app without the page, and the Account page spec fails against an app with the new row until e2e #62 is in. Options: (a) merge #271 first and accept its e2e check red for the two Account page tests, (b) merge e2e #62 first and accept its new specs red until #271, (c) tag-gate the cleanup specs the way the household setup ones are, so e2e #62 merges first safely. Recommendation: (c).</li><li><strong>Cleanup wizard: should &quot;apply to earlier entries&quot; be rename-only?</strong> Today the apply can change an entry&#x27;s name, envelope and owner (the same as the Aliases page&#x27;s apply). It asks first and lists every change, and it starts unticked. Recommendation: keep it, for one behaviour in both places; switch to name-only if the preview surprises you.</li><li><strong>Undo reconcile: a pause, not a cure, for changed lines.</strong> Lines the run changed (as opposed to added) come back on the next pull if the bank still shows them that way. The question says so. OK as is?</li><li><strong>Ask Bob and flags.</strong> No &quot;Ask Bob why&quot; link on a flag and no new suggestion chips yet, because #279 and #281 still change the Flags card. Add the link after they merge? Whoever merges second of #281 and #285 must add the look-later case to the flag explanations.</li><li><strong>Household setup wizard.</strong> The &quot;Open the setup steps&quot; button on the note is an exception to the navigation rule (otherwise an admin who does not know the Account page has no way in). OK? &quot;Not now&quot; lasts for the browser tab only.</li><li><strong>Dashboard grid.</strong> The brief said 4/3/2/1 columns stepping down; I kept two layouts (3 and 5) because a saved layout belongs to the columns it was made on. Is that enough? Please also read the new wording in MR-120 and MR-230 (no money rule changed).</li><li><strong>Ledger drag.</strong> May MR-155 carry the clause &quot;a place on another day&quot; (wording only)? The gridstack library was not used (ADR 0034: a day is an ordered list, not a 2D grid). OK?</li><li><strong>Preferences and labels epic.</strong> Not built: it is a large design and needs your answers first (what is a preference versus a setting, who sees labels, how they relate to tags and flags).</li><li><strong>Research: which next?</strong> Short version of the research: the sidebar and profile menu options were answered by the flat sidebar, Account page and tab bar that already shipped. For tags and flags it recommends severity on every flag, grouping and de-duplicating, then snooze (now done in #279), then a review queue, then a severity-gated Discord digest. Which of those should be next? Also: it could not tell which &quot;Fina&quot; app was meant; which one was it?</li></ul>
+<h3>Bug reporter: setting up the two secrets, click by click</h3>
+<p>From <code>docs/report-a-problem.md</code> on the bug reporter branch. Do this once, on your computer, after the Worker is deployed.</p>
+<ol>
+<li><strong>Make the token.</strong> Open <a href="https://github.com/settings/personal-access-tokens/new">github.com/settings/personal-access-tokens/new</a> (Settings, Developer settings, Personal access tokens, Fine-grained tokens, Generate new token). Name it <code>budget-bob-bug-reports</code>. Pick the longest expiry you are comfortable with. Resource owner: you. Repository access: <em>Only select repositories</em>, and choose only the one private repository the issues go to. Under Repository permissions set <em>Issues</em> to <em>Read and write</em>; leave the rest on No access. Press Generate token and copy it (GitHub shows it once). That repository needs the labels <code>bug</code> and <code>from-app</code> (Issues, Labels).</li>
+<li><strong>Give it to the Worker.</strong> From the repository root:<pre class="cmd"><code>cd apps/worker &amp;&amp; npx wrangler secret put BUG_REPORT_TOKEN -c wrangler.prod.generated.jsonc</code></pre>Paste the token when asked.</li>
+<li><strong>Tell the Worker which repository.</strong> Type it as <code>&lt;owner&gt;/&lt;repo&gt;</code> when asked:<pre class="cmd"><code>npx wrangler secret put BUG_REPORT_REPO -c wrangler.prod.generated.jsonc</code></pre></li>
+<li><strong>Add /bug to Discord</strong> (skip if you do not use the bot): set <code>DISCORD_BOT_TOKEN</code> (typed with <code>read -rs</code>), <code>DISCORD_APP_ID</code> and <code>DISCORD_GUILD_ID</code>, then <code>npm run discord:register -w @home-budget/worker</code>. Expect "Registered 7 commands on the server: /bob, /balance, /spend, /envelopes, /funds, /bug, /help." The deploy workflow does this on every deploy too.</li>
+<li><strong>Try it.</strong> In the app press Account (Menu first on a phone), then <em>Report a problem</em>, type "Testing the reporter", press <em>Send report</em>. Expect "Thanks. It is logged as #1." (or the next number), the issue in the repository with the labels, and a line in the Discord alerts channel. Then try <code>/bug text: Testing the reporter</code> in Discord.</li>
+</ol>
+<p>If it says "Reporting isn't set up yet", one secret is missing or malformed. If "The report wasn't sent", GitHub refused: the token expired, lacks Issues read and write, or does not include that repository. To turn it off: <code>npx wrangler secret delete BUG_REPORT_TOKEN -c wrangler.prod.generated.jsonc</code>. Note that Discord shows what is typed after /bug to everyone in the channel before it is cleaned: use a private channel.</p>
+<h3>Research</h3>
+<p>The research pass compared how other budget apps handle the sidebar, the profile menu, tags and flags (YNAB, Monarch, Copilot, Simplifi, Actual, Firefly III, Lunch Money, Goodbudget, PocketGuard and others). Sources are web only and some help pages could not be read, so details from those are marked as reported, not verified. The full write-up is <code>research.md</code> in the project files; the options page is here: <a href="research-options.html">research-options.html</a> (sidebar and profile menu options).</p>
+
+<h2 id="skipped">8. Skipped or not built, and why</h2>
+<ul>
+<li><strong>Preferences and labels (epic):</strong> not started. A large design that needs the owner's answers first (question in section 7).</li>
+<li><strong>Flag snooze UI:</strong> not built here. Done by another thread: "Remind me in a week" is <a href="https://github.com/benweese/home-budget/pull/279">#279</a>.</li>
+<li><strong>Avatar colour, icon and picture:</strong> half done. Branch <code>feat/avatar-colour-icon-upload</code> has the palette, the checked upload and the Worker route (migration 0038). The web page and a PR are not done.</li>
+<li><strong>Phone overflow fix and Ask Bob end-to-end (branch <code>fix/phone-overflow-ask-bob-e2e</code>):</strong> no commits yet, no PR. The 320px Ledger overflow and an Ask Bob end-to-end spec are still to do.</li>
+<li><strong>Four, three, two, one dashboard columns:</strong> kept two layouts (3 and 5) on purpose; see the question.</li>
+<li><strong>Escape to cancel a drag and auto-scroll while dragging (Ledger):</strong> skipped; the Move to a day form covers anything off screen.</li>
+<li><strong>Ask Bob "why" link on a flag:</strong> waits for #279 and #281 to land.</li>
+<li><strong>Undo for the reconcile admin to un-skip a bank line:</strong> not built; a skipped bank line is added by hand in the Ledger.</li>
+<li><strong>Screenshots of Ask Bob answers and of the avatar work:</strong> none (answers are text; avatar page not built).</li>
+<li><strong>Screen recording of the bug reporter and of undo reconcile:</strong> not made; screenshots cover them.</li>
+</ul>
+
+</main>
+<footer>
+<p>Built from the pull requests' own descriptions and the review notes. Screenshots and recordings are of the demo only. No real data is on this page.</p>
+</footer>
+</body>
+</html>
