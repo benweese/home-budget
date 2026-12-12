@@ -161,9 +161,7 @@ async function options(
 	};
 	const problems = planFieldProblems(fields, input.today);
 	delete problems.amount;
-	const first = (["name", "cost", "date", "private"] as const)
-		.map((f) => problems[f])
-		.find((m) => m !== undefined);
+	const first = [problems.name, problems.cost, problems.date, problems.private].find((m) => m !== undefined);
 	if (first !== undefined) return say(first);
 	const choices = planSavings({
 		today: input.today,

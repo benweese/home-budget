@@ -107,6 +107,13 @@ interface DateMatch {
 		  };
 }
 
+/**
+ * A pattern put together from this file's own constant pieces ({@link LEAD}, `MONTH_WORD`). It is the one place a `RegExp` is built
+ * from a string, and the string never holds a word from a question, so there is nothing to inject.
+ */
+// eslint-disable-next-line security/detect-non-literal-regexp -- the pieces are constants in this file, never a question's words.
+const fromParts = (source: string, flags: string): RegExp => new RegExp(source, flags);
+
 // A leading "on", "by", "before", "until", "for", "due" or "dated" goes with the date.
 const LEAD = String.raw`(?:\b(?:on|by|before|until|for|due|dated|the)\s+)?`;
 const DATE_PATTERNS: readonly {
@@ -114,11 +121,11 @@ const DATE_PATTERNS: readonly {
 	readonly to: (m: RegExpExecArray) => DateMatch["read"];
 }[] = [
 	{
-		re: new RegExp(String.raw`${LEAD}(?<![\d-])(\d{4}-\d{2}-\d{2})(?![\d-])`, "gi"),
+		re: fromParts(String.raw`${LEAD}(?<![\d-])(\d{4}-\d{2}-\d{2})(?![\d-])`, "gi"),
 		to: (m) => ({ kind: "iso", day: m[1] ?? "" }),
 	},
 	{
-		re: new RegExp(
+		re: fromParts(
 			String.raw`${LEAD}\b(${MONTH_WORD})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?\b(?!:)`,
 			"gi",
 		),
@@ -130,7 +137,7 @@ const DATE_PATTERNS: readonly {
 		}),
 	},
 	{
-		re: new RegExp(
+		re: fromParts(
 			String.raw`${LEAD}\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(${MONTH_WORD})\b(?:,?\s+(\d{4}))?`,
 			"gi",
 		),
@@ -142,7 +149,7 @@ const DATE_PATTERNS: readonly {
 		}),
 	},
 	{
-		re: new RegExp(String.raw`${LEAD}(?<![\d/$.,])(\d{1,2})/(\d{1,2})(?:/(\d{4}))?(?![\d/])`, "gi"),
+		re: fromParts(String.raw`${LEAD}(?<![\d/$.,])(\d{1,2})/(\d{1,2})(?:/(\d{4}))?(?![\d/])`, "gi"),
 		to: (m) => ({
 			kind: "md",
 			month: Number(m[1]),
@@ -152,11 +159,11 @@ const DATE_PATTERNS: readonly {
 	},
 	{
 		// "end of June", "by the end of the month": a month's last day.
-		re: new RegExp(END_OF_PATTERN.source, "gi"),
+		re: fromParts(END_OF_PATTERN.source, "gi"),
 		to: (m) => ({ kind: "end", groups: { ...m.groups } }),
 	},
 	{
-		re: new RegExp(String.raw`${LEAD}\b(today|tomorrow|yesterday)\b`, "gi"),
+		re: fromParts(String.raw`${LEAD}\b(today|tomorrow|yesterday)\b`, "gi"),
 		to: (m) => {
 			const word = (m[1] ?? "").toLowerCase();
 			return {
@@ -253,6 +260,7 @@ function readDay(text: string, today: IsoDate, mode: "future" | "nearest"): Date
  * Not part of a longer word or number. Groups: 1 a minus before, 2 the dollar sign, 3 a minus after it, 4 the digits.
  */
 const AMOUNT =
+	// eslint-disable-next-line security/detect-unsafe-regex -- many quantifiers and optional groups, no (a+)+ loop; questions are 500 characters at most and timed worst-case in bob-act-redos.test.ts.
 	/(?<![\p{L}\p{N}_.,$])(minus\s+|[-−]\s?)?(\$)?\s?([-−]\s?)?(\d[\d,]*(?:\.\d+)?)(?![\p{L}\p{N}_%]|[.,]\d)/giu;
 
 /** The text without the characters in `chars` (or any white space, with `space`) at its end: one pass, no backtracking. */
@@ -366,6 +374,7 @@ const planWords = (raw: string): string =>
 // ---------------------------------------------------------------------------------------------------------------
 // The phrases
 
+/* eslint-disable security/detect-unsafe-regex -- many quantifiers and optional groups, no (a+)+ loop; questions are 500 characters at most and timed worst-case in bob-act-redos.test.ts. */
 const PREFIX =
 	/^(?:(?:hey\s+)?bob[,:]?\s+)?(?:(?:please|pls)[,]?\s+)?(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?)?/i;
 
@@ -393,7 +402,7 @@ const CHARGE =
 	/^(?:add|log|record|enter|put|make)\s+(?:in\s+)?(?:a|an|the)?\s*(?:new\s+)?(?:charge|purchase|expense|transaction|spend)\b(?<rest>.*)$/i;
 /** How a person says they want something: "I want to", "we need to", "I would like to", "I am trying to", "we are hoping to". */
 const WISH = String.raw`(?:i|we)(?:\s+(?:really|just))?\s+(?:want|need|would\s+like|would\s+love|wanna|plan|hope|am\s+planning|are\s+planning|am\s+looking|are\s+looking|am\s+trying|are\s+trying|am\s+hoping|are\s+hoping)(?:\s+to)?`;
-const BUY = new RegExp(String.raw`^${WISH}\s+(?:buy|get|purchase|save\s+(?:up\s+)?for)\s+(?<rest>.+)$`, "i");
+const BUY = fromParts(String.raw`^${WISH}\s+(?:buy|get|purchase|save\s+(?:up\s+)?for)\s+(?<rest>.+)$`, "i");
 const SAVE_FOR =
 	/^(?:help\s+me\s+|let'?s\s+|i\s+want\s+to\s+|we\s+want\s+to\s+)?(?:save|saving)(?:\s+up)?\s+for\s+(?<rest>.+)$/i;
 const MAKE_PLAN =
@@ -402,7 +411,7 @@ const MAKE_PLAN =
  * "I want to put away $400 for a laptop", "help me set aside money for a trip, $900", "we are trying to save $400 for a washer": it
  * needs the wish (or "help me", "let's") in front, because "set aside $50 for the trip" alone is money going toward a plan.
  */
-const SAVE_AWAY = new RegExp(
+const SAVE_AWAY = fromParts(
 	String.raw`^(?:help\s+me\s+|let's\s+|${WISH}\s+)(?:start\s+|begin\s+)?(?:(?:save|saving)(?:\s+up)?|put\s+(?:away|aside)|set\s+aside|stash|sock\s+away|squirrel\s+away)(?:\s+(?:money|cash))?\s+(?:for\s+)?(?<rest>.+)$`,
 	"i",
 );
@@ -413,11 +422,11 @@ const SAVE_AWAY = new RegExp(
  */
 const SAVE_QUESTION_VERB = String.raw`(?:(?:start\s+)?(?:save|saving)(?:\s+up)?|set\s+aside)(?:\s+(?:money|cash))?\s+(?:for\s+)?`;
 const SAVE_QUESTIONS: readonly RegExp[] = [
-	new RegExp(
+	fromParts(
 		String.raw`^(?:(?:can|could|should|may|would)\s+(?:i|we)|how\s+(?:can|could|should|would|do)\s+(?:i|we)(?:\s+go\s+about)?|how\s+much\s+(?:should|do|can|would)\s+(?:i|we)(?:\s+(?:need|have)\s+to)?)\s+${SAVE_QUESTION_VERB}(?<rest>.+)$`,
 		"i",
 	),
-	new RegExp(
+	fromParts(
 		String.raw`^how\s+(?:long|soon|many\s+(?:paychecks|paydays|weeks|months))\s+(?:(?:would|will|does|should|might)\s+it\s+take(?:\s+(?:me|us))?\s+)?to\s+${SAVE_QUESTION_VERB}(?<rest>.+)$`,
 		"i",
 	),
@@ -435,6 +444,8 @@ const NO_DATE =
 	/^(?:take|remove|clear|drop)\s+(?:off\s+)?the\s+(?:date|deadline)\s+(?:from|of|on|for)\s+(?<plan>.+)$/i;
 const SET_AMOUNT =
 	/^(?:change|set|update|make|raise|lower|increase|decrease|reduce)\s+(?<plan>.+?)\s+(?:plan\s+)?(?:amount\s+)?(?:to|at)\s+(?<rest>.+)$/i;
+
+/* eslint-enable security/detect-unsafe-regex */
 
 const invalid = (words: string): BobActParse => ({ ok: false, words });
 const good = (act: BobAct): BobActParse => ({ ok: true, act });
@@ -466,6 +477,7 @@ function parseCharge(rest: string, today: IsoDate): BobActParse {
 	}
 	const after = atMatch === null ? left : left.replace(atMatch[0], " ");
 	const envMatch =
+		// eslint-disable-next-line security/detect-unsafe-regex -- many quantifiers and optional groups, no (a+)+ loop; questions are 500 characters at most and timed worst-case in bob-act-redos.test.ts.
 		/(?:^|\s)(?:on|to|in|under|against|from|for)\s+(?:the\s+)?(?<env>.+?)(?:\s+envelope)?\s*$/i.exec(after);
 	let envelope: string | undefined;
 	if (envMatch?.groups?.["env"] !== undefined) {

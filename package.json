@@ -16,7 +16,7 @@
 	"scripts": {
 		"test": "vitest run",
 		"test:coverage": "vitest run --coverage",
-		"lint": "eslint .",
+		"lint": "node scripts/lint.mjs",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"typecheck": "npm run typecheck --workspaces --if-present && tsc --noEmit -p scripts",
