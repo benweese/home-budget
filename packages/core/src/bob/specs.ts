@@ -3,6 +3,7 @@
  * asker's role may use (`toolsForRole`), and the tools check the role again when they run.
  */
 
+import { FLAG_RULES } from "../flags/types.ts";
 import { TAX_PLACES } from "../sales-tax-places.ts";
 import type { BobNeed, BobRole, BobToolName } from "./types.ts";
 
@@ -73,6 +74,31 @@ export const BOB_TOOLS: readonly BobToolSpec[] = [
 		roles: BOTH,
 		need: "dashboard",
 		explain: true,
+	},
+	{
+		name: "insights",
+		summary:
+			"Where the money is going: this month against last month, the envelopes and stores that took the most, and the months in a row (the dashboard's Insights).",
+		roles: BOTH,
+		need: "insights",
+		// Store names come from the household's own bank lines, so these words are the answer and no model reads them.
+		explain: false,
+	},
+	{
+		name: "flags",
+		summary: "The warning flags that are open now, highest first, each with its day and why.",
+		roles: BOTH,
+		need: "flags",
+		explain: false,
+	},
+	{
+		name: "explain_flag",
+		summary:
+			"Why a warning flag is raised: which rule fired, the numbers it compared, and what would clear it. Says the highest flag unless a day or a kind is named.",
+		args: `"date": "today", "yesterday", YYYY-MM-DD or MM-DD, only if the question names a day; "rule": one of ${FLAG_RULES.join(", ")}, only if the question says which kind of flag`,
+		roles: BOTH,
+		need: "flags",
+		explain: false,
 	},
 ];
 

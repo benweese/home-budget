@@ -1044,6 +1044,8 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			partner: read,
 			dashboard: readDashboard,
 			recurring: () => recurring.billsForBob(),
+			insights: () => liveMock().getInsights(),
+			flags: () => liveMock().flagsSnapshot(),
 			fail: () => (broken ? unreachable() : undefined),
 			writes: {
 				plans: () => liveMock().plansSnapshot(),

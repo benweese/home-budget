@@ -15,3 +15,6 @@ export * from "./act-undo.ts";
 export * from "./act-model.ts";
 export * from "./spend-question.ts";
 export * from "./canary.ts";
+export * from "./insights-tool.ts";
+export * from "./flags-tool.ts";
+export * from "./read-question.ts";

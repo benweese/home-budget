@@ -13,17 +13,17 @@ import { chargesOf, flagId, keysMatch, money, rawFlag, type Charge } from "./sha
 import type { FlagCadence, FlagLimits, FlagRecurring, FlagSeverity, FlagsInput, RawFlag } from "./types.ts";
 
 /** The gaps in days that count as one cadence (a month's day moves with its length and a closed bank day). */
-const CADENCE_GAPS: readonly (readonly [FlagCadence, number, number])[] = [
+export const CADENCE_GAPS: readonly (readonly [FlagCadence, number, number])[] = [
 	["week", 6, 8],
 	["month", 26, 35],
 	["year", 360, 370],
 ];
 
 /** A weekly run is only a subscription from this many charges (a month or a year apart, two are enough). */
-const WEEKLY_MIN_TIMES = 3;
+export const WEEKLY_MIN_TIMES = 3;
 
 /** How long after the last charge the run still counts as going. */
-const QUIET_AFTER: Readonly<Record<FlagCadence, number>> = { week: 14, month: 40, year: 380 };
+export const QUIET_AFTER: Readonly<Record<FlagCadence, number>> = { week: 14, month: 40, year: 380 };
 
 /** The cadence a gap in days belongs to, or undefined. */
 export const cadenceOfGap = (gap: number): FlagCadence | undefined =>

@@ -66,13 +66,20 @@ read another person's private name by asking for it.
 - `packages/core/src/insights/`: `buildInsights(input, { now, months? })` makes the whole view (`InsightsView`: the months,
   this-month comparison, envelope rows, store rows, top stores, the trend and `highlights`). Each highlight has a stable
   `kind` and its `facts` (`HIGHLIGHT_KINDS`: `month-vs-last`, `envelope-up`, `envelope-down`, `top-store`, `top-envelope`,
-  `monthly-average`, `quiet-month`, `history-short`, `history-empty`), so another part of the app (Bob, later) can say the
+  `monthly-average`, `quiet-month`, `history-short`, `history-empty`), so another part of the app (Bob) can say the
   same thing in its own words. The golden fixtures are in `packages/core/test/fixtures/insights/`.
 - `apps/worker`: `GET /api/insights` (read-only, both roles, optional `months` 2 to 12). It loads the last months of entries,
   hides what the viewer may not see, runs core and answers with the view. Nothing is written.
 - `apps/web`: `DataSource.getInsights()` (the mock builds it from the Addams household with core; the API source reads the
   route), one shared read in the dashboard controller, and the widgets in `pages/dashboard/insights-widgets.tsx`.
   The mock's history can be changed with `?insights=history|one-month|partial|empty` for trying the states.
+
+## Ask Bob
+
+Type "what are my insights?" into the Ask Bob box, or ask it on Discord, and [Bob](./bob#insights-flags-and-explain-this-flag-with-no-model)
+words this view from its own facts with no model: the highlights, this month against last, the three envelopes that took the most,
+the top three stores, "Private purchases, names hidden" and the month by month line (`insightsFacts`,
+`packages/core/src/bob/insights-tool.ts`, MR-261). It shows the same numbers and the same masking as the widgets.
 
 ## Not yet
 

@@ -6,6 +6,8 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { answerReadQuestion, bobLoaderOf, explainFlag, paceClearsAtBudget } from "@home-budget/core";
+import { flagsView, insightsView } from "./bob-views.ts";
 import {
 	addDays,
 	computeFlags,
@@ -279,7 +281,7 @@ const NOT_COVERED: Readonly<Record<string, string>> = {
 
 const covered = new Set<string>();
 /** A fixture for one rule: registers its id for the guard. */
-const rule = (id: string, title: string, fn: () => void): void => {
+const rule = (id: string, title: string, fn: () => void | Promise<void>): void => {
 	if (covered.has(id)) throw new Error(`two fixtures for ${id}`);
 	covered.add(id);
 	it(`${id}: ${title}`, fn);
@@ -4498,6 +4500,72 @@ describe("What each store's amounts did (MR-211)", () => {
 			expect(rows.filter((r) => r.varying !== undefined).map((r) => r.merchant)).toEqual([
 				"Graveside Grocer",
 			]);
+		},
+	);
+});
+
+describe("Bob reads Insights, the flags and why (MR-260, MR-261)", () => {
+	const readAs = async (who: "gomez" | "morticia", question: string): Promise<string[]> => {
+		const run = await answerReadQuestion({
+			question,
+			asker: { id: who, name: who, role: who === "gomez" ? "admin" : "member" },
+			snapshotFor: {
+				...bobLoaderOf({}),
+				insights: () => ({ viewerId: who, view: insightsView(who) }),
+				flags: () => ({ viewerId: who, view: flagsView(who) }),
+			},
+			now: new Date("2026-12-03T15:00:00Z"),
+		});
+		return (run?.answer.text ?? "").split("\n");
+	};
+
+	rule(
+		"MR-260",
+		"Bob words the Insights view and the open flags from the views' own fields, with another person's private things as an amount and no name, and no model",
+		async () => {
+			const gomez = await readAs("gomez", "What are my insights?");
+			expect(gomez).toContain(
+				"Dec 1 to 3, against Nov 1 to 3: \u2212$113.00 this month against \u2212$188.00 last month. Down $75.00 (40%) on last month. All of November 2026 came to \u2212$1,506.00.",
+			);
+			expect(gomez).toContain("Gomez's train set is down $129.00 (100%) on last month.");
+			const morticia = await readAs("morticia", "What are my insights?");
+			expect(morticia).toContain("A private envelope is down $129.00 (100%) on last month.");
+			expect(morticia.join("\n")).not.toMatch(/train set/i);
+			const hers = await readAs("morticia", "Any flags?");
+			expect(hers[0]).toBe("7 flags are open. Checked today, 10:00 AM.");
+			expect(hers).toContain(
+				"Check soon: Bigger than usual on Wed, Dec 2. This is 5.1x the usual at Hemlock & Co.: $210.00, where the usual is $41.00.",
+			);
+			const his = await readAs("gomez", "Any flags?");
+			expect(his).toContain(
+				"Check soon: Bigger than usual on Wed, Dec 2. This is 5.1x the usual at this store: $210.00, where the usual is $41.00.",
+			);
+			expect(his.join("\n")).not.toContain("Hemlock");
+		},
+	);
+
+	rule(
+		"MR-261",
+		"a flag is explained from its rule's own numbers: which rule, what it compared, why it is rated so and the day it stops or the budget that clears it",
+		async () => {
+			const text = await readAs("gomez", "Why is there a flag on Dec 3?");
+			expect(text.slice(0, 2)).toEqual([
+				"Check soon: Envelope may run out on Thu, Dec 3, from money rule MR-244.",
+				"Eating out holds $75.00 for this period and has used $46.00 in 3 of 7 days.",
+			]);
+			expect(text).toContain(
+				"It clears if the envelope held at least $97.58 for this period (it holds $75.00), for example when money is moved in.",
+			);
+			// One cent under still flags (the rule's own test: projected spending past 110% of what it holds), the amount itself does not.
+			expect(paceClearsAtBudget(10_733)).toBe(9_758);
+			expect(10_733 * 100 > 9_757 * 110).toBe(true);
+			expect(10_733 * 100 > 9_758 * 110).toBe(false);
+			const double = flagsView("gomez").flags.find((f) => f.rule === "double-charge");
+			if (double === undefined) throw new Error("no double charge flag");
+			expect(explainFlag(double).clears[0]).toBe(
+				"The second charge is only checked for 14 days, so this flag stops being raised after Wed, Dec 16.",
+			);
+			expect(explainFlag(double).ruleId).toBe("MR-241");
 		},
 	);
 });

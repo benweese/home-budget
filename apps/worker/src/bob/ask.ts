@@ -21,6 +21,7 @@
 import {
 	answerChip,
 	answerQuestion,
+	answerReadQuestion,
 	answerSpendQuestion,
 	bobChipsFor,
 	bobRefusalFor,
@@ -34,6 +35,7 @@ import {
 	instantInZone,
 	isPlainSpendQuestion,
 	momentInZone,
+	parseReadQuestion,
 	type BobAnswer,
 	type BobChannel,
 	type BobAsker,
@@ -46,6 +48,8 @@ import {
 import { and, eq, isNull } from "drizzle-orm";
 import { clockAt } from "../api/clock.ts";
 import type { Bindings, Clock, Viewer } from "../api/env.ts";
+import { flagsViewFor } from "../api/flags-data.ts";
+import { loadInsights } from "../api/insights-data.ts";
 import { loadHousehold } from "../api/load.ts";
 import { loadJobHealth } from "../api/reconcile-data.ts";
 import { recurringSnapshotOf } from "../api/recurring-data.ts";
@@ -179,6 +183,10 @@ async function loaderFor(db: Db, clock: Clock, asker: BobAsker): Promise<BobSnap
 		// The bills list is for both people (the owner's rule). It holds only what a Member's own snapshot already carries
 		// (`ledger.recurring`: each item's name, amount and schedule), nothing private, and Bob reads only those three from it.
 		recurring: () => recurringSnapshotOf(household, clock),
+		// Insights and the flags are read for the asker as their pages read them (private things masked), each with the id it was
+		// built for, so a tool can check it is the asker's. Only read when a question needs them.
+		insights: async () => ({ viewerId: viewer.id, view: await loadInsights(db, clock, viewer) }),
+		flags: async () => ({ viewerId: viewer.id, view: await flagsViewFor(db, clock, viewer) }),
 	};
 }
 
@@ -197,6 +205,14 @@ async function chipSnapshots(loader: BobSnapshotLoader, need: BobNeed): Promise<
 			case "recurring": {
 				const recurring = await loader.recurring?.();
 				return recurring === undefined ? {} : { recurring };
+			}
+			case "insights": {
+				const insights = await loader.insights?.();
+				return insights === undefined ? {} : { insights };
+			}
+			case "flags": {
+				const flags = await loader.flags?.();
+				return flags === undefined ? {} : { flags };
 			}
 		}
 	} catch {
@@ -349,6 +365,19 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 			now,
 		});
 		if (direct !== undefined) return direct.answer;
+	}
+
+	// "What are my insights?", "any flags?", "why is there a flag on Dec 3?": read by core's own patterns and answered from the
+	// Insights and Flags views, worded from facts. No model, no neurons and no place in the allowance (it only reads), so it works
+	// while Bob rests or no model is bound. Nothing is written.
+	if (parseReadQuestion(question) !== undefined) {
+		const read = await answerReadQuestion({
+			question,
+			asker,
+			snapshotFor: await loaderFor(db, clock, asker),
+			now,
+		});
+		if (read !== undefined) return read.answer;
 	}
 
 	// A request that writes ("add a charge of ...", "I want to buy ..."): read by patterns, no model, no neurons. The answer is a

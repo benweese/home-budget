@@ -80,6 +80,15 @@ on the Settings editor. Changing a number is a code change with its tests. Flags
   by core before anything leaves the server, and a Worker test searches the Member's answer for the names.
 - The app only dismisses **for good**. The route also accepts a last day (after today, within a year), which is there for later.
 
+## Ask Bob about a flag
+
+Type "any flags?" or "why is there a flag on Dec 3?" (or "explain this flag") into the Ask Bob box, or ask the same on Discord, and
+[Bob](./bob#insights-flags-and-explain-this-flag-with-no-model) answers from this card's own flags with no model: the open ones,
+highest first, or why one was raised. **Why** is built from the flag's own numbers and the limits in the table above (`explainFlag`,
+MR-260): the money rule, what was compared, how it was rated and what would clear it. A private charge or envelope is explained with
+its amount and no name, exactly as the card shows it. The card itself has no Ask Bob button; it would edit the same files as the
+dismiss buttons.
+
 ## What it can't do yet
 
 - **Nothing can be snoozed in the app.** The route takes a last day, but the app only offers Dismiss for good.

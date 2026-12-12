@@ -60,6 +60,7 @@ import {
 	tightSnapshot,
 	withDashboardFacts,
 } from "../src/index.ts";
+import { flagsOf, insightsOf } from "./bob-views.ts";
 
 const d = parseIsoDate;
 const gomez: BobAsker = { id: "gomez", name: "Gomez", role: "admin" };
@@ -74,9 +75,19 @@ const memberAll: BobSnapshots = {
 	dashboard: dashboardSnapshot("morticia"),
 	recurring: recurringSnapshot(),
 	partner: untaxed(partnerSnapshot("morticia")),
+	insights: insightsOf("morticia"),
+	flags: flagsOf("morticia"),
 };
 /** The old catalog, with the four tools that used to be the admin's alone made admin-only again: proves the role gate still holds. */
-const ADMIN_TOOLS = ["balances", "funds", "upcoming", "explain_low_point"];
+const ADMIN_TOOLS = [
+	"balances",
+	"funds",
+	"upcoming",
+	"explain_low_point",
+	"insights",
+	"flags",
+	"explain_flag",
+];
 const gatedCatalog: readonly BobToolSpec[] = BOB_TOOLS.map((spec) =>
 	ADMIN_TOOLS.includes(spec.name) ? { ...spec, roles: ["admin"] } : spec,
 );
@@ -1118,7 +1129,7 @@ describe("answerQuestion", () => {
 
 	it("says what each role can look up, and who the answer is not for", () => {
 		const all =
-			"I can look up balances, the tightest day and why, envelopes, funds, paydays and bills, and report what the spend check says. Try one of the suggested questions.";
+			"I can look up balances, the tightest day and why, envelopes, funds, paydays, bills, spending insights and warning flags (and why one was raised), and report what the spend check says. Try one of the suggested questions.";
 		expect(bobScopeWords("admin")).toBe(all);
 		expect(bobScopeWords("member")).toBe(all);
 		// A role that lacks a tool is told it can look up only some of the numbers.

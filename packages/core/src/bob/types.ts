@@ -4,6 +4,9 @@
  */
 
 import type { DashboardSnapshot } from "../dashboard.ts";
+import type { FlagRule } from "../flags/types.ts";
+import type { FlagsView } from "../flags/compute.ts";
+import type { InsightsView } from "../insights/types.ts";
 import type { PartnerSnapshot } from "../partner.ts";
 import type { RecurringSnapshot } from "../recurring-page.ts";
 
@@ -63,6 +66,9 @@ export const BOB_TOOL_NAMES = [
 	"upcoming",
 	"explain_low_point",
 	"next_payday",
+	"insights",
+	"flags",
+	"explain_flag",
 ] as const;
 export type BobToolName = (typeof BOB_TOOL_NAMES)[number];
 
@@ -86,7 +92,16 @@ export type BobToolCall =
 	| { readonly tool: "funds" }
 	| { readonly tool: "upcoming" }
 	| { readonly tool: "explain_low_point" }
-	| { readonly tool: "next_payday" };
+	| { readonly tool: "next_payday" }
+	| { readonly tool: "insights" }
+	| { readonly tool: "flags" }
+	| {
+			readonly tool: "explain_flag";
+			/** Only the flags on this day: `YYYY-MM-DD`, `MM-DD` (any year), "today" or "yesterday". Left out, the highest flags. */
+			readonly date?: string;
+			/** Only the flags of this kind. */
+			readonly rule?: FlagRule;
+	  };
 
 /** One thing to confirm: the proposal's id, its button's name and the exact words of what would be saved. */
 export interface BobProposalChoice {
@@ -118,7 +133,16 @@ export type BobAnswer =
 	| { readonly kind: "unavailable"; readonly text: string };
 
 /** Which snapshot a tool reads. The smallest that serves it. */
-export type BobNeed = "partner" | "dashboard" | "recurring";
+export type BobNeed = "partner" | "dashboard" | "recurring" | "insights" | "flags";
+
+/**
+ * A view the Worker built for one person, with that person's id beside it: an Insights or Flags view carries no viewer of its own,
+ * so the tool checks the id against the asker (as it does for a Partner snapshot) before it says a word.
+ */
+export interface BobViewed<T> {
+	readonly viewerId: string;
+	readonly view: T;
+}
 
 /**
  * The snapshots a tool may read, all of them already shaped for the asker (the Worker builds them as it does for the pages,
@@ -129,6 +153,8 @@ export interface BobSnapshots {
 	readonly partner?: PartnerSnapshot;
 	readonly dashboard?: DashboardSnapshot;
 	readonly recurring?: RecurringSnapshot;
+	readonly insights?: BobViewed<InsightsView>;
+	readonly flags?: BobViewed<FlagsView>;
 }
 
 type MaybePromise<T> = T | Promise<T>;
@@ -138,6 +164,8 @@ export interface BobSnapshotLoader {
 	readonly partner: () => MaybePromise<PartnerSnapshot | undefined>;
 	readonly dashboard?: () => MaybePromise<DashboardSnapshot | undefined>;
 	readonly recurring?: () => MaybePromise<RecurringSnapshot | undefined>;
+	readonly insights?: () => MaybePromise<BobViewed<InsightsView> | undefined>;
+	readonly flags?: () => MaybePromise<BobViewed<FlagsView> | undefined>;
 }
 
 /** The loader for snapshots already in hand. */
@@ -146,6 +174,8 @@ export function bobLoaderOf(snapshots: BobSnapshots): BobSnapshotLoader {
 		partner: () => snapshots.partner ?? snapshots.dashboard,
 		dashboard: () => snapshots.dashboard,
 		recurring: () => snapshots.recurring,
+		insights: () => snapshots.insights,
+		flags: () => snapshots.flags,
 	};
 }
 

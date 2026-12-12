@@ -20,6 +20,7 @@ import { envelopeNameFor } from "../envelopes.ts";
 import { questionNamesPlace } from "../sales-tax-places.ts";
 import { bobMentions, bobQuestionAmounts, bobQuestionSaysDay, guessToolCall } from "./guess.ts";
 import { BOB_NO_NUMBERS_WORDS } from "./chips.ts";
+import { explainFlagProblem } from "./read-question.ts";
 import { buildPrompts, explainPrompt, parseToolCall, bobStripThinking } from "./prompts.ts";
 import {
 	bobQuestionSaysNoTax,
@@ -98,7 +99,7 @@ export const BOB_NO_TOOL_WORDS =
 
 /** What Bob can look at, for a question he can't map to a tool. */
 const ALL_SCOPE =
-	"I can look up balances, the tightest day and why, envelopes, funds, paydays and bills, and report what the spend check says.";
+	"I can look up balances, the tightest day and why, envelopes, funds, paydays, bills, spending insights and warning flags (and why one was raised), and report what the spend check says.";
 /** Said to a role that may not use every tool (no tool is the admin's alone today, so nobody hears it yet). */
 const SOME_SCOPE =
 	"I can look up some of the household's numbers here, and report what the spend check says.";
@@ -215,6 +216,14 @@ async function snapshotsFor(
 		case "recurring": {
 			const recurring = await load(loader.recurring);
 			return recurring === undefined ? {} : { recurring };
+		}
+		case "insights": {
+			const insights = await load(loader.insights);
+			return insights === undefined ? {} : { insights };
+		}
+		case "flags": {
+			const flags = await load(loader.flags);
+			return flags === undefined ? {} : { flags };
 		}
 	}
 }
@@ -349,7 +358,8 @@ async function answerWith(input: BobQuestionInput, tally: Tally): Promise<BobRun
 		if (parsed.ok) {
 			// The model may not make up what a spend check is about: it takes the amount, the envelope and the day only
 			// when the question itself gave them.
-			const problem = spendProblem(parsed.call, question, partner);
+			const problem =
+				spendProblem(parsed.call, question, partner) ?? explainFlagProblem(parsed.call, question);
 			if (problem === undefined) call = parsed.call;
 			else {
 				fallback = "bad-tool-call";

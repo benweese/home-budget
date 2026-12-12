@@ -93,6 +93,9 @@ that isn't in the facts. Four things limit what a name or note can do:
 | `funds`             | Each fund's tally and what savings owes checking             | partner snapshot | both |
 | `upcoming`          | The next ten bills and paydays in 30 days                    | recurring        | both |
 | `explain_low_point` | The paydays and biggest charges before the tightest day      | dashboard        | both |
+| `insights`          | The Insights page's numbers: this month, envelopes, stores   | insights         | both |
+| `flags`             | The open warning flags, highest first, in their own words    | flags            | both |
+| `explain_flag`      | Why a flag was raised: the rule, the numbers, what clears it | flags            | both |
 
 **Both people get every tool and every chip** (the owner's rule: "let her have all the Bob questions"), in the app and in Discord. What
 differs is the asker's _view_, never the tool list:
@@ -154,6 +157,38 @@ second thing to look up, "how much can I spend"). Anything else, such as "can I 
 - **The demo** answers it with the same core function on the mock household, so it shows the real words.
 - **A chip "Can I spend…?"** is not offered: chips are fixed questions with no blanks, answered the same for everyone, and a chip
   that needs an amount doesn't fit that. The field's hint shows the example instead.
+
+## Insights, flags and "explain this flag", with no model
+
+`parseReadQuestion` (`packages/core/src/bob/read-question.ts`) reads the plain ways of asking for the Insights page or the Flags card
+("what are my insights?", "any flags?", "show me the open flags", "why is there a flag on Dec 3?", "explain this flag", "explain the
+double charge flag") and returns the tool call it means (`insights`, `flags`, or `explain_flag` with a `date` or a `rule`).
+`answerReadQuestion` loads only the one view that call needs, runs the tool as the asker and answers in `factsAnswer`'s words
+(`source: "facts"`, no model call). It is **strict on purpose**, like the spend question: an order such as "flag this charge" is not a
+read and goes on as before. The Worker tries it right after the spend check (`apps/worker/src/bob/ask.ts`), the demo does the same in
+`mock-bob.ts`, and Discord's `/bob` gets it for free because it asks the same function.
+
+- **The numbers are the pages' own.** `insights` words the `InsightsView` (`buildInsights`, `docs/insights.md`) and `flags` the
+  `FlagsView` (`flagsFor`, `docs/flags.md`); neither re-derives anything. Both go through the page's masking, so another person's
+  private envelope reads "Private" (amount, never name) and a private purchase is a hidden flag with an amount and no store.
+- **"Explain this flag" is deterministic** (`explainFlag`, `packages/core/src/flags/explain.ts`, MR-260). It is built from the flag's
+  own facts and the same limits the rule used (`FLAG_LIMITS`): which money rule raised it (MR-240 to MR-246), the numbers compared,
+  how it was rated, and what would clear it ("it clears if the envelope held at least $X", "it stops being raised after Dec 16").
+  With no day or kind in the question it explains the highest open flag; a day ("on Dec 3", "yesterday") or a kind ("the double
+  charge flag") picks the ones that match, as many as fit in one message, and names the others. No match says so and lists what is open.
+- **No model, no cost.** All three are answered before the model is looked for, so they work with no `AI` bound, with the day's neurons
+  used up and for a person at their typed-question limit. They take no neurons, none of the 30 typed-question places and write no
+  `bob_asks` line (reading is not a thing to cap). The canary guard, the daily cap and `reserveAsk` are untouched: they sit on the model
+  path, which these questions never reach.
+- **The tools are `explain: false`.** A store's name comes from the household's bank lines and notes, which must never reach the
+  model, so the model is never shown these facts; if a free-text question reaches the model path it can only pick one of these tools
+  (`guess.ts` picks the same ones when the model is down), and the facts are the answer. A pick is checked against the question: an
+  `explain_flag` call may carry a `date` or a `rule` only when the question names it (`explainFlagProblem`).
+- **A name is cleaned** like every other (`@everyone`, links and digits in a bank line's name never reach the answer), and a canary
+  flag is worded without the first characters of the token.
+- **Not here:** a suggested question (chips take no blanks and would clash with other edits to `chips.ts`), a button on the Flags
+  card, and the reason for a flag's dismissed or snoozed state (the Flags view gives only a count of answered ones).
+  The Flags page does not link to Bob; ask in the Ask Bob box or on Discord.
 
 ## Chips
 
@@ -244,7 +279,7 @@ its runner agree on the snapshot.
 1. **Name it:** add it to `BOB_TOOL_NAMES`, and to `BobToolCall` (`types.ts`) with its arguments if it takes any.
 2. **Describe it:** add a `BobToolSpec` to `BOB_TOOLS` (`specs.ts`): summary, arguments, `roles` (`BOTH` unless the tool must stay
    the admin's; the owner's default is both), `need` (which snapshot it reads) and `explain: false` only if its own words must be the
-   answer. A tool a Member may use must read only what the Worker builds for her through the privacy masks (never a Settings,
+   answer (also when its facts hold a store or note name, as `insights` and `flags` do: the model must never see one). A tool a Member may use must read only what the Worker builds for her through the privacy masks (never a Settings,
    bank-pull or reconcile value), and must never name a private thing: a figure is fine, a name is not.
 3. **Write it:** add one entry to `BOB_TOOL_RUNNERS` (`tools.ts`): the same `need`, and a facts function built from an existing
    view model or rule. Use `bobMoney()` for every figure, `named()` for every household name, put a whole sentence in each
@@ -419,6 +454,7 @@ exists in Bob's code (a source test checks).
 | Your own private envelope, by name                                                       | yes         | yes          | none (no one)       |
 | Bank-pull state, reconcile mode and lists, last error, Settings values (but the cushion) | not in Bob  | no           | no                  |
 | Typed questions (a model)                                                                | yes         | yes          | yes                 |
+| Insights, flags and "explain this flag" (no model): store names                          | own private | own private  | none private        |
 
 "Not in Bob" for the admin means no Bob tool reads it either: the admin's own pages show it, Bob never does.
 

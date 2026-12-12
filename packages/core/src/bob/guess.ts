@@ -34,6 +34,8 @@ const PAYDAY =
 	/\b(?:payday|paycheck|paychecks|get paid|gets paid|paid next|when(?: are| do) we (?:get )?paid)\b/i;
 const UPCOMING = /\b(?:bills?|upcoming|coming up|due|recurring|what(?:'s| is) next)\b/i;
 const FUNDS = /\bfunds?\b/i;
+const INSIGHTS = /\b(?:insights?|where (?:is|does) (?:the|our|my) money (?:going|go))\b/i;
+const FLAGS = /\b(?:flags?|flagged)\b/i;
 const ENVELOPES = /\b(?:envelopes?|left|remaining|budget|groceries|shopping|eating out)\b/i;
 
 const isWordChar = (char: string | undefined): boolean => char !== undefined && /[\p{L}\p{N}]/u.test(char);
@@ -132,6 +134,8 @@ function pick(question: string, envelopeNames: readonly string[]): BobToolCall |
 		};
 	}
 	if (amounts.length > 1 && SPEND.test(question)) return undefined;
+	if (FLAGS.test(question)) return WHY.test(question) ? { tool: "explain_flag" } : { tool: "flags" };
+	if (INSIGHTS.test(question)) return { tool: "insights" };
 	if (WHY.test(question) && LOW.test(question)) return { tool: "explain_low_point" };
 	if (PAYDAY.test(question)) return { tool: "next_payday" };
 	if (BALANCE.test(question) || LOW.test(question)) return { tool: "balances" };
