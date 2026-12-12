@@ -1,4 +1,4 @@
-# 0033. Ledger: drag a line to a day and a place, with Move to a day
+# 0034. Ledger: drag a line to a day and a place, with Move to a day
 
 - **Status:** Accepted
 - **Date:** 2026-12-12
@@ -17,7 +17,7 @@ exemption.
 - **Gridstack-style, not the `gridstack` library.** The library places rectangles on a 2D grid with sizes, gravity and
   collisions. A Ledger day is an ordered list inside a column, a line has no size, and what a drop means (a day move, then a
   place) is decided by core and written through the Ledger's own saves. The library would only add a second hit-testing layer
-  and ~28 kB for what the existing pointer handle (`pointerHandleProps`, capture and a hit test on each move) already does.
+  to do what the existing pointer handle (`pointerHandleProps`, capture and a hit test on each move) already does.
   The feel comes from the same ingredients: a handle, a held outline, an outline on the line it will take the place of, drop
   on a day for its end, nothing animated.
 - **One module, extended.** The reorder handle drags across days when more than one day is on screen (a wide screen at
