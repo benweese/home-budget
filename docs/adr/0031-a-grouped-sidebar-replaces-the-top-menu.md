@@ -1,6 +1,6 @@
 # 0031. A grouped, collapsible sidebar replaces the top menu
 
-- **Status:** Accepted (the groups, their remembered state and the foot pop-up are superseded by [ADR 0032](./0032-flat-sidebar-and-account-page); the column, the panel and the count slot stand)
+- **Status:** Accepted (the groups, their remembered state and the foot pop-up are superseded by [ADR 0032](./0032-flat-sidebar-and-account-page); the Menu button in the header on a phone is superseded by [ADR 0033](./0033-phone-bottom-tab-bar); the column, the panel and the count slot stand)
 - **Date:** 2026-12-10
 - **Supersedes:** the two addenda to [ADR 0015](./0015-pages-routing-and-data-source) called "the page menu" (one hamburger at
   every width) and "the menu bar and the avatar menu" (a menu bar from 56rem, the hamburger below it), and the "Manage group"

@@ -162,7 +162,7 @@ button uses.
 ## Search (everyone, MR-196 to MR-199)
 
 To find a transaction you remember, old ones too. **Search** is a link beside "Add a transaction" (both people see it, and it is not in
-the Menu); it opens its own page, `/ledger/search`; the Menu is the way back (the page has no "Back to ..." link of its own). Nothing is written.
+the Menu); it opens its own page, `/ledger/search`; the Menu, or on a phone the Ledger tab in the bottom bar, is the way back (the page has no "Back to ..." link of its own). Nothing is written.
 
 - **One Find box**, labelled "Find in names and notes". Every word has to be there, in any case, and part of a word is enough
   ("loom" finds "Gloom Coffee"). It also reads the bank's own name for a line.
