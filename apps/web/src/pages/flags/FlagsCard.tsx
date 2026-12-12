@@ -10,7 +10,9 @@ import { useFlagFocus } from "./use-flag-focus.ts";
 
 /** The name a Dismiss button gives a screen reader: it starts with the visible word and tells two flags of one kind apart. */
 export const dismissLabel = (flag: Flag): string =>
-	`Dismiss: ${flag.title}, ${formatMoney(Math.abs(flag.amountCents))}, ${formatDay(flag.date)}`;
+	flag.amountCents === 0
+		? `Dismiss: ${flag.title}, ${formatDay(flag.date)}`
+		: `Dismiss: ${flag.title}, ${formatMoney(Math.abs(flag.amountCents))}, ${formatDay(flag.date)}`;
 
 /** One flag: how much it matters in words, what it is, why, the amount, and Dismiss. */
 function FlagItem({ flag, flags }: { flag: Flag; flags: FlagsController }) {
@@ -24,9 +26,12 @@ function FlagItem({ flag, flags }: { flag: Flag; flags: FlagsController }) {
 				>
 					{FLAG_SEVERITY_WORDS[flag.severity]}
 				</Chip>
-				<span class="flag-amount">
-					<Money cents={flag.amountCents} flow />
-				</span>
+				{/* A flag about no money (a canary token was caught) has no amount to show. */}
+				{flag.amountCents !== 0 && (
+					<span class="flag-amount">
+						<Money cents={flag.amountCents} flow />
+					</span>
+				)}
 			</p>
 			<h3 class="flag-title">{flag.title}</h3>
 			<p class="flag-reason">{flag.reason}</p>

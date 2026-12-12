@@ -1,4 +1,4 @@
-import { FLAG_SEVERITY_WORDS, type FlagsView } from "@home-budget/core";
+import { FLAG_SEVERITY_WORDS, parseIsoDate, type FlagsView } from "@home-budget/core";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { DataSourceError, type DataSource } from "../../src/data/data-source.ts";
@@ -35,6 +35,39 @@ const viewOf = (flags: FlagsController): FlagsView => {
 const emptied = (source: DataSource): DataSource => ({
 	...source,
 	flagsSnapshot: async () => ({ ...(await source.flagsSnapshot()), flags: [], moreCount: 0 }),
+});
+
+describe("a flag about no money", () => {
+	test("a canary flag shows no $0.00 and its Dismiss name carries none either", async () => {
+		const source = admin();
+		const canary: FlagsView["flags"][number] = {
+			id: "flag-canary-hit-0a1b2c3d4e5",
+			rule: "canary-hit",
+			severity: "high",
+			title: "A canary token was caught",
+			chip: "Flag: canary token caught",
+			reason:
+				'Bob stopped 1 model call because it held a canary token (it starts "fak") on Thu, Dec 3. Nothing was sent to the model.',
+			amountCents: 0,
+			date: parseIsoDate("2026-12-03"),
+			subject: { entryIds: [] },
+			facts: { rule: "canary-hit", count: 1, prefixes: ["fak"] },
+			name: "Canary token",
+			hidden: false,
+		};
+		const only: DataSource = {
+			...source,
+			flagsSnapshot: async () => ({ ...(await source.flagsSnapshot()), flags: [canary], moreCount: 0 }),
+		};
+		const { root } = await open(only);
+		await waitForList(root);
+		expect(root.textContent).toContain("Check soon");
+		expect(root.textContent).not.toContain("$0.00");
+		expect(root.querySelector(".flag-amount")).toBeNull();
+		await expect
+			.element(page.getByRole("button", { name: "Dismiss: A canary token was caught, Thu, Dec 3" }))
+			.toBeVisible();
+	});
 });
 
 describe("each state", () => {

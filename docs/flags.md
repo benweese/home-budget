@@ -21,7 +21,7 @@ list is MR-240 to MR-245 ([Money rules](./money-rules#warning-flags)).
 - **After a Dismiss** the card (or the line) says "Dismissed: Bigger than usual." with an **Undo** button right there; focus moves
   to Undo, and after an Undo back to the flag.
 
-## The five rules
+## The rules
 
 | Rule                                       | What it looks for                                                                       | Raised when                                                                                                                                                                                                              | Left alone                                                                                                                    |
 | ------------------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -30,6 +30,10 @@ list is MR-240 to MR-245 ([Money rules](./money-rules#warning-flags)).
 | **Looks like a new subscription** (MR-242) | A store charging the same amount every week, month or year that is not a Recurring item | Last 2 or more charges (3 for a weekly one) the same amount a week (6 to 8 days), month (26 to 35) or year (360 to 370) apart; first charge in the record within 60 days; the record reaches back 30 days before it      | Under $3.00; a store that is a Recurring item; a run that went quiet; a record too short to call it new                       |
 | **A bill hasn't shown up** (MR-243)        | A Recurring bill with no charge for its latest day                                      | The day was more than 5 days ago (and not more than 26) and no charge stands for it: none that names it, none at a store with its name, none within 15% of its amount (a transfer or another item's charge never counts) | Paychecks, income, transfers, the old mortgage set-aside, an item the household said varies, an ended or not-yet-started item |
 | **Envelope may run out** (MR-244)          | A budget envelope heading past its amount                                               | After 3 days of the period, spending carried on in a straight line ends more than 10% over what it holds, or the planned charges are more than what is left                                                              | An envelope already over (its card says so), under $20.00, a fund, a closed one, a period under a week                        |
+
+A **sixth** flag is not about money: **A canary token was caught** (MR-246). It is always high, has no amount and is raised by Bob's canary
+guard ([Bob](./bob#the-canary-guard)), not by the household's entries: one flag per day on which a model call was stopped, kept for 30 days.
+It says how many calls were stopped and the first 3 characters of each different token, never more.
 
 ### Severity
 
