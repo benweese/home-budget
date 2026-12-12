@@ -13,8 +13,11 @@ today and what's still missing. Later work fills in the detail and adds threats 
   [The Discord endpoint is abused](#the-discord-endpoint-is-abused)), the role is
   read from the database on every request (never from the token), and the Worker verifies the Access token (next
   section). Nothing is deployed yet, so there is no runtime sign-in yet.
-- **Gap:** sign-in through Cloudflare Access with MFA (set up in Cloudflare, not in this repo), rate limits on sign-in
-  and money endpoints, recovery codes for each user.
+- **Current control, rate limits:** a person's write requests are limited to 120 a minute and 1,500 an hour and their Bob
+  questions to 15 a minute (a 429 with `Retry-After`; numbers and proof in [Hardening status](./hardening)). A write that
+  another site started is a 403 (`Sec-Fetch-Site`), and a write body must be JSON.
+- **Gap:** sign-in through Cloudflare Access with MFA (set up in Cloudflare, not in this repo), a limit on sign-in attempts
+  (Access's, not ours), recovery codes for each user, a limit on reads.
 
 ## Forged or unsigned login token
 
@@ -201,7 +204,7 @@ today and what's still missing. Later work fills in the detail and adds threats 
   only its last four digits, the audit line says only "changed phone", and a card is shown only as "Card ending" plus
   its last four. The phone is in the encrypted backup with the rest of `people`.
 - **Gap:** a stolen valid token can still read everything its person may read until it expires, and nothing limits how
-  fast it reads (no rate limits yet). A database export (`wrangler d1 export`) or a Cloudflare dashboard download is
+  fast it reads (writes and Bob questions are limited, reads are not: [Hardening status](./hardening)). A database export (`wrangler d1 export`) or a Cloudflare dashboard download is
   made by someone with the Cloudflare account, and the repo can't see where that file goes: keep one only on the
   owner's computer, never in a chat, ticket, pull request or shared drive, and delete it when done. The nightly
   backup is encrypted and kept in its own bucket (see "Lost or damaged data"); a restored or downloaded copy is as
@@ -221,7 +224,7 @@ today and what's still missing. Later work fills in the detail and adds threats 
 - **Gap (accepted):** both the yes or no answer and the pre-claim are accepted for a household of a few trusted people: a
   last four is only four digits of a card number, with no way to spend anything. Whoever holds a card they shouldn't is
   freed by the admin, directly in the database for now (the admin's Cards page is not built yet); the person then adds
-  their own. A rate limit on these writes would narrow the guessing and is not built (see the other rate-limit gaps).
+  their own. The write rate limit (120 a minute) does not narrow the guessing much; a stricter one on this route is not built.
 
 ## The Discord endpoint is abused
 
@@ -245,9 +248,11 @@ today and what's still missing. Later work fills in the detail and adds threats 
 ## Parent-domain cookie tossing
 
 - **Risk:** a compromised parent domain sets cookies for the app's subdomain and fixes or hijacks a session.
-- **Current control:** none yet (no deployed app).
-- **Gap:** the app on its own domain, not under a shared parent domain; `__Host-` cookies only, and the app
-  ignores every other cookie.
+- **Current control:** the app sets no cookie and reads none: sign-in is the header Access adds, a login sent in a cookie is a
+  401, and tests check every route and the Worker's source (`no-cookies.test.ts`, [Hardening status](./hardening)). Nothing
+  of this app's can be tossed or fixed from a parent domain.
+- **Gap:** the app on its own domain, not under a shared parent domain (Access's own `CF_Authorization` cookie is
+  Cloudflare's: its `SameSite` setting is **unconfirmed**); if a cookie is ever added it must be `__Host-`.
 
 ## Demo account abuse
 
@@ -259,7 +264,7 @@ today and what's still missing. Later work fills in the detail and adds threats 
   that an unauthenticated visitor gets no data from the demo, and no dev routes or clock override. Nothing is deployed
   yet, so none of this has been run against a real demo: **unconfirmed** until someone runs the check on one.
 - **Gap:** the demo on a separate Cloudflare account with its own deploy token and no production bindings or secrets
-  (a convention in the deploy guide, not something the repo enforces), rate limits on its API (none: Access is the
-  only gate, and its own limits are Cloudflare's), a nightly reset, a quota alert. If the demo is ever opened to
+  (a convention in the deploy guide, not something the repo enforces), rate limits on reads and on anyone without a login (none: Access is the
+  only gate, and its own limits are Cloudflare's; a signed-in person's writes are limited, see [Hardening status](./hardening)), a nightly reset, a quota alert. If the demo is ever opened to
   the public without Access, every one of these becomes a requirement, and the check's "never data without a login"
   rule has to be replaced with a rule for what a public visitor may see.
