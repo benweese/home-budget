@@ -48,6 +48,8 @@ import { insightsStates } from "./gallery-insights.tsx";
 import { spendTaxStates } from "./gallery-spend.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
 import { sidebarStates } from "./gallery-sidebar.tsx";
+import { accountLinks } from "./route-match.ts";
+import { routes } from "./routes.tsx";
 import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
 import { LoadStatus } from "./components/LoadStatus.tsx";
 import { galleryDashboard, type GalleryDashboard } from "./gallery-dashboard.ts";
@@ -1036,14 +1038,14 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 
 			{shown("g-header") && (
 				<section class="gallery-section" aria-labelledby="g-header">
-					<h2 id="g-header">Sidebar: the grouped page menu, the avatar menu and the demo login</h2>
+					<h2 id="g-header">Sidebar: the flat page list, the Account link and the demo login</h2>
 					<p>
-						The pages are a sidebar with three groups (Daily, Manage for the admin, Bob). Each group's name is
-						a native button that opens and closes it, and a person's choice is remembered on their device. The
-						page you are on has a bar at its left edge and bold words. A page with a count draws a badge after
-						its name. The avatar menu is at the foot and opens upward. From 74rem the sidebar is a column
-						beside the page; below it the header's "Menu" button opens the same sidebar as a panel over the
-						left of the screen. The demo login is one button, "Logged in as" and the name, with the avatar
+						The pages are one flat list in a sidebar: no groups, nothing to open or close. The page you are on
+						has a bar at its left edge and bold words. A page with a count draws a badge after its name. At
+						the foot is one plain link to the Account page (the avatar, the name and a second line); the
+						Account page lists the admin's editors, Settings, Help and Log out. From 74rem the sidebar is a
+						column beside the page; below it the header's "Menu" button opens the same sidebar as a panel over
+						the left of the screen. The demo login is one button, "Logged in as" and the name, with the avatar
 						after the name; pressing it flips to the other person and back.
 					</p>
 					{sidebarStates().map(([title, view]) => (
@@ -1738,15 +1740,19 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				<section class="gallery-section" aria-labelledby="g-account">
 					<h2 id="g-account">Account page states</h2>
 					<p>
-						Who is signed in and their role, with Log out and how to switch person on the real app (as the
-						admin and as a Member), the demo (no login, no Log out) and a setup with no login at all. Then the
+						Who is signed in and their role, the lists of pages it leads to (the admin's Manage list and
+						Settings; Help for everyone), then Log out and how to switch person on the real app (as the admin
+						and as a Member), the demo (no login, no Log out) and a setup with no login at all. Then the
 						person's own details: name, picture, phone and cards, with every mistake, question and answer.
 					</p>
 					<State title="The real app, the admin">
-						<AccountPage facts={{ ...ACCOUNT_REAL, role: "admin" }} />
+						<AccountPage facts={{ ...ACCOUNT_REAL, role: "admin" }} links={accountLinks(routes, "admin")} />
 					</State>
 					<State title="The real app, a Member">
-						<AccountPage facts={{ ...ACCOUNT_REAL, person: ACCOUNT_MEMBER, role: "member" }} />
+						<AccountPage
+							facts={{ ...ACCOUNT_REAL, person: ACCOUNT_MEMBER, role: "member" }}
+							links={accountLinks(routes, "member")}
+						/>
 					</State>
 					<State title="The demo: no Log out, the demo's own switch explained">
 						<AccountPage facts={{ ...ACCOUNT_REAL, signOutUrl: undefined, demo: true }} />
@@ -2337,7 +2343,7 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 					<h2 id="g-desktop">Desktop-only card</h2>
 					<p>
 						The card a phone shows in place of a page that needs a wide screen (here shown at every width). It
-						has no links: the page menu is the way to the pages that fit.
+						has no links: the sidebar is the way to the pages that fit.
 					</p>
 					<DesktopOnly title="Sample page" showCard>
 						<p>The page itself.</p>

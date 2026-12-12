@@ -2,32 +2,28 @@ import type { ComponentChildren, Ref } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { AvatarPerson } from "../avatar-model.ts";
 import type { NavLink } from "../route-match.ts";
-import type { GroupStorage } from "../sidebar-state.ts";
 import { SIDEBAR_FROM_REM, useRemWide } from "../use-match-media.ts";
 import { Icon } from "./Icon.tsx";
 import { SidebarBody, useSidebarId } from "./Sidebar.tsx";
+import type { FootState } from "./SidebarFoot.tsx";
 import { SiteHeader } from "./SiteHeader.tsx";
 
 /** What the sidebar draws: the same whether it is the permanent column or the phone's panel. */
 export interface SidebarProps {
 	/** The pages of the page navigation, offered to this person, in the registry's order. */
 	links: readonly NavLink[];
-	/** The pages under the avatar: Account, and Settings for the admin. */
-	accountLinks: readonly NavLink[];
-	/** The session was read (so the avatar menu knows who you are and what you may open). */
+	/** The session was read (so the foot link knows who you are). */
 	known: boolean;
 	person: AvatarPerson | undefined;
 	/** The last read of the session failed. */
 	failed: boolean;
-	/** The real app's Log out address (the last entry of the avatar menu); none on the demo or while the session is unread. */
-	logOutHref?: string | undefined;
-	/** Where the open and closed groups are remembered (the browser's storage unless a test hands one in). */
-	storage?: GroupStorage | undefined;
+	/** Where the foot's Account link says you are: "page" on Account, "section" on Settings or an editor it leads to. */
+	foot?: FootState | undefined;
 }
 
 /**
- * The app's chrome: the banner (brand, Menu button, the demo's login) and the sidebar (the grouped page navigation, then the
- * avatar menu at the bottom). From 74rem (`SIDEBAR_FROM_REM`, in the page's own rem so large text counts as a narrower screen) the sidebar is a
+ * The app's chrome: the banner (brand, Menu button, the demo's login) and the sidebar (the flat page list, then the foot's one
+ * link to the Account page). From 74rem (`SIDEBAR_FROM_REM`, in the page's own rem so large text counts as a narrower screen) the sidebar is a
  * permanent column of a fixed width beside the page and there is no Menu button. Below it the sidebar is a panel: the
  * header's Menu button opens a modal `<dialog>` at the left edge (no animation, it just appears), focus goes into it, Escape,
  * the Close button, a press on the page behind it or picking a page closes it, and focus goes back to the Menu button (to the

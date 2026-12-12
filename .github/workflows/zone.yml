@@ -1,0 +1,58 @@
+# Which zone is this pull request in? Reads the map in docs/ZONES.md (scripts/zone.mjs), writes the highest zone and
+# the files per zone into the job summary, and puts one label on the pull request: zone:green, zone:yellow or zone:red
+# (replacing the old one when a push changes it). Informational: its steps may fail without failing the pull request,
+# and it is not a required check. A pull request from a fork or from Dependabot has a read-only token, so there the
+# label is skipped and the summary stays.
+name: zone
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: zone-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  zone:
+    name: zone
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - id: zone
+        continue-on-error: true
+        env:
+          ZONE_BASE: origin/${{ github.base_ref }}
+        run: node scripts/zone.mjs
+      - name: Label the pull request
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && steps.zone.outputs.zone != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          ZONE: ${{ steps.zone.outputs.zone }}
+        run: |
+          color_of() {
+            case "$1" in green) echo 2da44e ;; yellow) echo d4a72c ;; *) echo cf222e ;; esac
+          }
+          for z in green yellow red; do
+            # Creating a label that exists answers 422, and removing one the pull request lacks answers 404: both fine.
+            gh api -X POST "repos/$REPO/labels" -f name="zone:$z" -f color="$(color_of "$z")" \
+              -f description="Highest zone this change touches (docs/ZONES.md)" >/dev/null 2>&1 || true
+            [ "$z" = "$ZONE" ] || gh api -X DELETE "repos/$REPO/issues/$NUMBER/labels/zone:$z" >/dev/null 2>&1 || true
+          done
+          gh api -X POST "repos/$REPO/issues/$NUMBER/labels" -f "labels[]=zone:$ZONE" >/dev/null
+          echo "Labelled zone:$ZONE"

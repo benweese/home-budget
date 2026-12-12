@@ -1,44 +1,39 @@
 /**
- * The sidebar's states for `/gallery`: the grouped navigation open and closed, the current page in a closed group, a Member's
- * shorter list, the badge slot (with a made-up count: no page has a count yet), the avatar menu at the foot, the Menu button
- * and the phone's panel drawn open in the page (not modal here: a modal panel would cover the gallery). Made-up pages and
- * people only. Kept out of `Gallery.tsx` so that file stays a list; each caption is wrapped in `State` by the caller.
+ * The sidebar's states for `/gallery`: the flat page list for the admin and for a Member, the badge slot (with a made-up count: no
+ * page has a count yet), the foot's one Account link (person known, not known, on the Account page, on a page it leads to, a long
+ * name), the Menu button and the phone's panel drawn open in the page (not modal here: a modal panel would cover the gallery).
+ * Made-up pages and people only. Kept out of `Gallery.tsx` so that file stays a list; each caption is wrapped in `State` by the caller.
  */
 
 import type { ComponentChildren } from "preact";
 import type { AvatarPerson } from "./avatar-model.ts";
 import { MenuButton, MenuPanel } from "./components/SiteChrome.tsx";
 import { SidebarBody } from "./components/Sidebar.tsx";
+import type { FootState } from "./components/SidebarFoot.tsx";
 import { SiteHeader } from "./components/SiteHeader.tsx";
 import type { NavLink } from "./route-match.ts";
 
-const DAILY: readonly NavLink[] = [
-	{ path: "/dashboard", label: "Dashboard", current: false, desktopOnly: false },
+/** The everyday pages, in the order the sidebar lists them. Both people have all of them (the pages check the role themselves). */
+const PAGES: readonly NavLink[] = [
 	{ path: "/spend", label: "Can I spend this?", current: false, desktopOnly: false },
+	{ path: "/dashboard", label: "Dashboard", current: false, desktopOnly: false },
 	{ path: "/ledger", label: "The Lynx Ledger", current: false, desktopOnly: false },
 	{ path: "/envelopes", label: "Envelopes", current: false, desktopOnly: false },
+	{ path: "/plans", label: "Savings plans", current: false, desktopOnly: false },
+	{ path: "/bob", label: "Ask Bob", current: false, desktopOnly: false },
 ];
-const MANAGE: readonly NavLink[] = [
-	{ path: "/reconcile", label: "Reconcile", current: false, desktopOnly: false, group: "Manage" },
-	{ path: "/aliases", label: "Aliases", current: false, desktopOnly: false, group: "Manage" },
-	{ path: "/cards", label: "Cards", current: false, desktopOnly: false, group: "Manage" },
-	{ path: "/recurring", label: "Recurring", current: false, desktopOnly: false, group: "Manage" },
-	{ path: "/money-movements", label: "Money movements", current: false, desktopOnly: false, group: "Manage" },
-];
-const BOB: NavLink = { path: "/bob", label: "Ask Bob", current: false, desktopOnly: false, group: "Bob" };
-/** A page that doesn't exist yet, only here to show the badge slot (the Inbox will be the first to use it). */
-const INBOX: NavLink = {
-	path: "/inbox",
-	label: "Inbox",
+/** The Dashboard with a made-up count, only here to show the badge slot (a later change feeds it the flag count). */
+const DASHBOARD_BADGE: NavLink = {
+	path: "/dashboard",
+	label: "Dashboard",
 	current: false,
 	desktopOnly: false,
-	group: "Bob",
-	badge: { count: 3, words: "3 unread" },
+	badge: { count: 3, words: "3 flags" },
 };
 
 /** The pages one person is offered, with `here` (a path) marked as the page being shown. */
-function links(admin: boolean, here: string, extra: readonly NavLink[] = []): NavLink[] {
-	return [...DAILY, ...(admin ? MANAGE : []), BOB, ...extra].map((link) => ({
+function links(here: string, swap: readonly NavLink[] = []): NavLink[] {
+	return PAGES.map((link) => swap.find((s) => s.path === link.path) ?? link).map((link) => ({
 		...link,
 		current: link.path === here,
 	}));
@@ -46,43 +41,38 @@ function links(admin: boolean, here: string, extra: readonly NavLink[] = []): Na
 
 const GOMEZ: AvatarPerson = { id: "sample-1", name: "Sample 1", avatar: "badge-1" };
 const MEMBER: AvatarPerson = { id: "sample-b", name: "Wednesday", avatar: null };
-const ACCOUNT: readonly NavLink[] = [
-	{ path: "/account", label: "Account", current: false, desktopOnly: false },
-	{ path: "/settings", label: "Settings", current: false, desktopOnly: false },
-];
+const LONG: AvatarPerson = {
+	id: "sample-long",
+	name: "Maximilian Alexander Bartholomew Montgomery-Featherstonehaugh",
+	avatar: "badge-3",
+};
 
 /** The sidebar's own look, at its own width, so a state reads as the column it is. */
-function Column({ children, room = false }: { children: ComponentChildren; room?: boolean }) {
-	return <div class={room ? "gallery-sidebar gallery-sidebar--room" : "gallery-sidebar"}>{children}</div>;
+function Column({ children }: { children: ComponentChildren }) {
+	return <div class="gallery-sidebar">{children}</div>;
 }
 
-/** One state's sidebar body: the navigation (and the avatar menu when `person` is given), each landmark named by `tag`. */
+/** One state's sidebar body: the list (and the foot link when `person` is given or `foot` says so), each landmark named by `tag`. */
 function body(
 	tag: string,
-	admin: boolean,
 	here: string,
 	options: {
-		closed?: readonly string[];
-		extra?: readonly NavLink[];
-		person?: AvatarPerson;
-		accountOpen?: boolean;
-		logOut?: boolean;
+		swap?: readonly NavLink[];
+		person?: AvatarPerson | undefined;
+		foot?: FootState;
+		withFoot?: boolean;
 	} = {},
 ): ComponentChildren {
 	return (
 		<SidebarBody
-			links={links(admin, here, options.extra)}
-			accountLinks={admin ? ACCOUNT : ACCOUNT.slice(0, 1)}
+			links={links(here, options.swap)}
 			known
 			person={options.person}
 			failed={false}
-			account={options.person !== undefined}
+			account={options.withFoot === true || options.person !== undefined}
 			label={`Switch page, ${tag}`}
-			accountLabel={`Account menu, ${tag}`}
-			startClosed={options.closed ?? []}
-			startAccountOpen={options.accountOpen ?? false}
-			logOutHref={options.logOut === true ? "/gallery#example-log-out" : undefined}
-			storage={undefined}
+			accountLabel={`Account, ${tag}`}
+			foot={options.foot}
 		/>
 	);
 }
@@ -90,51 +80,47 @@ function body(
 /** Every state, in the order the gallery shows them: a caption and what is drawn. */
 export const sidebarStates = (): readonly (readonly [string, ComponentChildren])[] => [
 	[
-		"Admin, every group open, Dashboard is the current page",
-		<Column>{body("admin open", true, "/dashboard")}</Column>,
+		"Flat list for the admin: no groups, nothing to open (Can I spend this? is the current page)",
+		<Column>{body("admin", "/spend")}</Column>,
 	],
 	[
-		"Admin, Manage and Bob closed (what a person who closed them finds next time)",
-		<Column>{body("admin closed", true, "/dashboard", { closed: ["Manage", "Bob"] })}</Column>,
+		"Flat list for a Member: the same six pages (the admin's editors are on the Account page, not here)",
+		<Column>{body("member", "/bob")}</Column>,
 	],
 	[
-		'Admin, the current page is inside a closed group (its name is underlined and says "current section")',
-		<Column>{body("current inside closed", true, "/aliases", { closed: ["Manage"] })}</Column>,
-	],
-	[
-		"Admin, on a page inside an open group (a bar, bold words and aria-current)",
-		<Column>{body("current inside open", true, "/cards")}</Column>,
-	],
-	["Member: Daily and Bob only, no Manage", <Column>{body("member", false, "/spend")}</Column>],
-	[
-		"The badge slot: made-up Inbox entry with 3 unread, and a count over 99",
+		"The badge slot: made-up count of 3 on the Dashboard, and a count over 99",
 		<Column>
-			{body("badge", false, "/bob", {
-				extra: [
-					INBOX,
-					{
-						...INBOX,
-						path: "/inbox-big",
-						label: "Inbox, big count",
-						badge: { count: 120, words: "120 unread" },
-					},
+			{body("badge", "/spend", {
+				swap: [
+					DASHBOARD_BADGE,
+					{ ...DASHBOARD_BADGE, path: "/bob", label: "Ask Bob", badge: { count: 120, words: "120 new" } },
 				],
 			})}
 		</Column>,
 	],
 	[
-		"The avatar menu at the foot, closed (admin on the real app)",
-		<Column>{body("avatar closed", true, "/dashboard", { person: GOMEZ, logOut: true })}</Column>,
+		"The foot: one plain Account link, the person known (avatar, name, second line)",
+		<Column>{body("foot known", "/spend", { person: GOMEZ })}</Column>,
 	],
 	[
-		"The avatar menu at the foot, open (opens upward): Account, Settings, Log out",
-		<Column room>
-			{body("avatar open", true, "/dashboard", { person: GOMEZ, accountOpen: true, logOut: true })}
-		</Column>,
+		"The foot, a Member with no picture (initials) on the demo",
+		<Column>{body("foot member", "/spend", { person: MEMBER })}</Column>,
 	],
 	[
-		"The avatar menu for a Member on the demo: only Account",
-		<Column room>{body("avatar member", false, "/spend", { person: MEMBER, accountOpen: true })}</Column>,
+		"The foot when no person is known (the session could not be read): a plain Account link",
+		<Column>{body("foot unknown", "/spend", { withFoot: true })}</Column>,
+	],
+	[
+		"The foot on the Account page itself: aria-current, a bar and bold words",
+		<Column>{body("foot account", "/account", { person: GOMEZ, foot: "page" })}</Column>,
+	],
+	[
+		'The foot on a page the Account page leads to (a Manage page, Settings): a bar and bold words and ", current section" in its name, but no aria-current',
+		<Column>{body("foot section", "/aliases", { person: GOMEZ, foot: "section" })}</Column>,
+	],
+	[
+		"The foot with a very long name: it wraps inside the column",
+		<Column>{body("foot long name", "/spend", { person: LONG })}</Column>,
 	],
 	[
 		"A phone's header: the Menu button, then the brand",
@@ -152,15 +138,15 @@ export const sidebarStates = (): readonly (readonly [string, ComponentChildren])
 		"The phone's panel, open, for the admin (drawn in the page here; on a phone it covers the left of the screen)",
 		<div class="gallery-panel">
 			<MenuPanel label="Menu, admin example" open modal={false}>
-				{body("panel admin", true, "/spend", { person: GOMEZ, logOut: true })}
+				{body("panel admin", "/spend", { person: GOMEZ })}
 			</MenuPanel>
 		</div>,
 	],
 	[
-		"The phone's panel, open, for a Member with a closed group",
+		"The phone's panel, open, for a Member, on a page the Account page leads to",
 		<div class="gallery-panel">
 			<MenuPanel label="Menu, member example" open modal={false}>
-				{body("panel member", false, "/bob", { person: MEMBER, closed: ["Daily"] })}
+				{body("panel member", "/bob", { person: MEMBER, foot: "section" })}
 			</MenuPanel>
 		</div>,
 	],

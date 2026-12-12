@@ -1,7 +1,7 @@
 # The Recurring items page
 
 The admin's list of **recurring items**: the bills, paychecks and transfers that repeat, and the schedule each one follows. It
-is **admin only** (`/recurring`) and fits a phone. It is in the admin's "Switch page" menu on every screen width. Anyone else who
+is **admin only** (`/recurring`) and fits a phone. It is a row on the Account page (the Manage list), reached from the foot link of the sidebar, on every screen width. Anyone else who
 opens it sees "This page is for the admin" and none of the data.
 
 It reads one thing, the Recurring snapshot (`GET /api/recurring/snapshot`), and core's view models word it
