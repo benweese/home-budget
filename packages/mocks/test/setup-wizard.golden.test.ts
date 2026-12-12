@@ -5,7 +5,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { setupBannerWords, setupFactsOf, setupProgress, type SimplefinStatus } from "@home-budget/core";
+import { setupBannerWords, setupFactsOf, setupProgress } from "@home-budget/core";
+import type { SimplefinStatus } from "@home-budget/core/wire";
 import {
 	demoToday,
 	envelopeFacts,
