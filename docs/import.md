@@ -449,7 +449,7 @@ bookmark, on a database nobody has used yet. If the real app has been used, ask 
   without one. The local stub login knows two subjects, `dev-gomez` (an Admin) and `dev-morticia` (a Member), so to
   look at imported data locally, give an Admin and a Member of the household those subjects from `apps/worker`:
   `npx wrangler d1 execute DB --local --command "UPDATE people SET access_subject = 'dev-gomez' WHERE id = '<admin id>'"`
-  (and `dev-morticia` for the Member), then follow the local steps in `apps/worker/CLAUDE.md`. Local only; never in
+  (and `dev-morticia` for the Member), then follow the local steps in the [Worker notes](./dev/worker-api) ("Running it with the app"). Local only; never in
   production, where real subjects are set.
 - Only xlsx files that Excel and the spreadsheet's download produce are supported: no encrypted files, no macros, no zip64,
   and the reader refuses a file that unpacks past 100 MB, a tab with a cell past row 50,000 or column 1,000, and an XML
