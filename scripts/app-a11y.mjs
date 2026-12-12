@@ -673,39 +673,21 @@ interactions.push(
 	{
 		name: "dashboard: a closed group hides its pages, and stays closed when the page is opened again",
 		path: DASH,
+		// It reads back what the page remembers: another check opening the Manage group meanwhile would undo it.
+		alone: true,
 		run: onDash(async (p) => {
-			const closedNow = async (page) => {
-				await openPageMenu(page);
-				await groupButton(page, "Manage").click();
-				await page.waitForFunction(() => {
-					const links = [...document.querySelectorAll("nav[aria-label='Switch page'] a")];
-					return !links.some((a) => a.textContent === "Aliases" && a.checkVisibility());
-				});
-			};
-			// The page being checked shows the closed group.
-			await closedNow(p);
-			// What is remembered is checked in a context of its own. The checks of a width share one browser context, so
-			// they share what the page remembers: another page that opens the Manage group while this one is reloading
-			// would put it back open under this one, and the check would fail for a reason that is not the page's.
-			const alone = await p
-				.context()
-				.browser()
-				?.newContext({ colorScheme: "dark", viewport: p.viewportSize() });
-			if (alone === undefined) throw new Error("no browser to open a context of its own in");
-			try {
-				const q = await alone.newPage();
-				await q.goto(p.url());
-				await q.getByRole("button", { name: "Add charge" }).waitFor({ timeout: 10_000 });
-				await closedNow(q);
-				await q.reload();
-				await q.getByRole("heading", { level: 1 }).first().waitFor({ timeout: 10_000 });
-				await openPageMenu(q);
-				await groupButton(q, "Manage").waitFor();
-				if (await groupButton(q, "Manage").evaluate((s) => s.closest("details")?.open === true))
-					throw new Error("the closed Manage group opened again after a reload");
-			} finally {
-				await alone.close();
-			}
+			await openPageMenu(p);
+			await groupButton(p, "Manage").click();
+			await p.waitForFunction(() => {
+				const links = [...document.querySelectorAll("nav[aria-label='Switch page'] a")];
+				return !links.some((a) => a.textContent === "Aliases" && a.checkVisibility());
+			});
+			await p.reload();
+			await p.getByRole("heading", { level: 1 }).first().waitFor({ timeout: 10_000 });
+			await openPageMenu(p);
+			await groupButton(p, "Manage").waitFor();
+			if (await groupButton(p, "Manage").evaluate((s) => s.closest("details")?.open === true))
+				throw new Error("the closed Manage group opened again after a reload");
 			// Put it back for the checks after this one.
 			await groupButton(p, "Manage").click();
 			await menuLink(p, "Aliases").waitFor();
