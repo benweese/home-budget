@@ -1,4 +1,5 @@
 import type { AddField, EntryStatus, LedgerEditForm, PickerTag, RenameOffer } from "@home-budget/core";
+import type { ComponentChildren } from "preact";
 import { useId, useLayoutEffect, useRef } from "preact/hooks";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
@@ -80,6 +81,8 @@ export interface EditTransactionProps {
 	actions: EditTransactionActions;
 	/** The title's id, so the section is named by it. */
 	titleId: string;
+	/** The "Look at this later" group (MR-248): the page's, or a gallery state's. Left out = the form has none. */
+	lookLater?: ComponentChildren;
 }
 
 /** The section's heading once the form has shut and only the line about the change is left. */
@@ -141,8 +144,8 @@ function RenameLine({
 	checked: boolean;
 	onChange: (on: boolean) => void;
 }) {
-	// The reason sits in a polite live region (aria-live, not role="status": the form has one status box and the page's
-	// tests count on it) that is on the page before it has words, so a screen reader says it when it appears (the offer
+	// The reason sits in a polite live region (aria-live, not role="status": the form has two status boxes, the edit's own
+	// (`data-edit-status`) and, when the page has flags, the "Look at this later" group's, and the page's tests count on those) that is on the page before it has words, so a screen reader says it when it appears (the offer
 	// comes and goes as the name is typed) without cutting in on what is being typed.
 	return (
 		<>
@@ -168,7 +171,7 @@ function RenameLine({
  * that is on the page before it has words, with Undo for the change just made. "Remove this transaction" asks first, in a
  * confirm box (Planned and Charged only; the other states say why there is no button).
  */
-export function EditTransaction({ form, ui, actions, titleId }: EditTransactionProps) {
+export function EditTransaction({ form, ui, actions, titleId, lookLater }: EditTransactionProps) {
 	const amountBox = useRef<HTMLInputElement>(null);
 	const noteBox = useRef<HTMLInputElement>(null);
 	const dayBox = useRef<HTMLInputElement>(null);
@@ -399,6 +402,7 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 						onChange={actions.setPrivate}
 					/>
 				)}
+				{lookLater}
 				{confirming && (
 					<div
 						ref={confirmBox}

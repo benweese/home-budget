@@ -5,7 +5,7 @@
  */
 
 import type { AccountRole, AliasRow, EnvelopeMove, IsoDate, MovementRow } from "@home-budget/core";
-import { and, asc, gte, inArray, isNull } from "drizzle-orm";
+import { and, asc, gte, inArray, isNull, or } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import {
@@ -70,14 +70,24 @@ export interface LoadOptions {
 	 * Left out = every entry, as every other read has it.
 	 */
 	readonly entriesFrom?: IsoDate;
+	/**
+	 * With `entriesFrom`: also read these entries (by id, at most 90: D1 allows 100 bound values in a statement) when they are older
+	 * than the window, so the flags can still find a line a person marked long ago.
+	 */
+	readonly alsoEntryIds?: readonly string[];
 }
 
 export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<Household> {
 	const since = options.entriesFrom;
+	const also = options.alsoEntryIds ?? [];
+	const inWindow = since === undefined ? undefined : gte(t.entries.date, since);
 	const entryWhere =
-		since === undefined
+		inWindow === undefined
 			? isNull(t.entries.archivedAt)
-			: and(isNull(t.entries.archivedAt), gte(t.entries.date, since));
+			: and(
+					isNull(t.entries.archivedAt),
+					also.length === 0 ? inWindow : or(inWindow, inArray(t.entries.id, also.slice(0, 90))),
+				);
 	// The entries a bounded read keeps: parts and roll state are read for those alone.
 	const keptEntryIds = db.select({ id: t.entries.id }).from(t.entries).where(entryWhere);
 	const [

@@ -18,6 +18,8 @@ are easy to tell apart.
 A tag's **name never changes** once saved, because notes already write it. Change its label or note, or archive it and add a new
 one. **Archive** takes it out of the pickers only: notes that say it still read it, and Restore puts it back. Nothing is deleted.
 
+A **mark** ("Look at this later" in a transaction's Edit form) is not a tag: a tag files money under what it was for and is written in the note; a mark is a separate note-to-self kept apart from the note, and it only raises a flag ([Warning flags](./flags#look-at-this-later)).
+
 ## Rules
 
 [MR-190 to MR-193](./money-rules#tags) have the rules and worked examples: the list and what a name can be (MR-190), how a note is

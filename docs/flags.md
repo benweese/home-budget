@@ -5,9 +5,12 @@ charge that looks doubled, a subscription that started on its own, a bill that h
 to run out. Each one is a **flag** with a one-sentence reason ("This is 3.1x the usual at Graveside Grocer: $112.40, where the
 usual is $36.67."), how much it matters in words, and **two answers**: **It's fine** and **Remind me in a week**.
 
+One more kind is not worked out at all: a **mark** a person sets by hand on a Lynx Ledger line, "look at this later" (below). It sits in
+the same Flags card and the same line disclosure, with the same two answers.
+
 **There is no AI in this.** Every flag is a plain comparison against the household's own history, the same on every run: the same
 numbers give the same flags with the same ids. The rules are in `packages/core/src/flags/`, one file each, and the money rules
-list is MR-240 to MR-247 ([Money rules](./money-rules#warning-flags)).
+list is MR-240 to MR-250 ([Money rules](./money-rules#warning-flags)).
 
 ## Where they show
 
@@ -17,7 +20,8 @@ list is MR-240 to MR-247 ([Money rules](./money-rules#warning-flags)).
   More than 25 raised shows the highest 25 and "And N more."
 - **A Lynx Ledger line.** A flag that is about one charge (bigger than usual, a double charge, a new subscription) also sits
   under that line as "Flag: bigger than usual" (and so on). It is a native disclosure: open it for the reason and the two answers. The
-  flags about a bill that is missing or an envelope are on the card only, because no single line is theirs.
+  flags about a bill that is missing or an envelope are on the card only, because no single line is theirs. A line can carry more than one
+  (a charge the rules flagged that someone also marked): each has its own disclosure under the line.
 - **The Dashboard link in the sidebar** carries a count of the open flags, on every page: "3" drawn, ", 3 flags" ("1 flag") in
   words for a screen reader, nothing at 0, "99+" over 99. It counts what is raised and not answered (the card's flags and the
   "And N more."). The app reads it once after sign-in (a page that reads the flags itself, the dashboard or the Ledger, gives it the
@@ -45,16 +49,19 @@ A **sixth** flag is not about money: **A canary token was caught** (MR-246). It 
 guard ([Bob](./bob#the-canary-guard)), not by the household's entries: one flag per day on which a model call was stopped, kept for 30 days. An answer ("It's fine" or a reminder) hides what was caught so far: another catch that day is a new flag.
 It says how many calls were stopped and the first 3 characters of each different token, never more.
 
+A **seventh** flag is not worked out either: **Marked to look at later** (MR-248 to MR-250), set by a person (see [Look at this later](#look-at-this-later)).
+
 ### Severity
 
-| Rule                   | High ("Check soon") | Medium ("Worth a look") | Low ("Just so you know") |
-| ---------------------- | ------------------- | ----------------------- | ------------------------ |
-| Bigger than usual      | 5 times or more     | 3.5 times or more       | below that               |
-| Possible double charge | $100.00 or more     | below that              | none                     |
-| New subscription       | none                | $50.00 or more          | below that               |
-| Missing bill           | $300.00 or more     | below that              | none                     |
-| Envelope may run out   | more than 25% over  | more than 10% over      | none                     |
-| Canary token caught    | always              | none                    | none                     |
+| Rule                    | High ("Check soon") | Medium ("Worth a look") | Low ("Just so you know") |
+| ----------------------- | ------------------- | ----------------------- | ------------------------ |
+| Bigger than usual       | 5 times or more     | 3.5 times or more       | below that               |
+| Possible double charge  | $100.00 or more     | below that              | none                     |
+| New subscription        | none                | $50.00 or more          | below that               |
+| Missing bill            | $300.00 or more     | below that              | none                     |
+| Envelope may run out    | more than 25% over  | more than 10% over      | none                     |
+| Canary token caught     | always              | none                    | none                     |
+| Marked to look at later | none                | always                  | none                     |
 
 ### The limits
 
@@ -71,6 +78,37 @@ on the Settings editor. Changing a number is a code change with its tests. Flags
 | Missing bill: grace / look-back / amount tolerance                                       | 5 days / 21 days more / 15% |
 | Envelope pace: days into the period / smallest envelope / margin                         | 3 / $20.00 / 10%            |
 | Flags shown at once                                                                      | 25                          |
+
+## Look at this later
+
+Monarch has a separate "needs review" status; this is the same idea as **one flag in words**, not coloured labels like a budgeting
+app's flag colours, and **not a tag** (a [tag](./tags) files money by what it was for; a mark files nothing: it only says "come back to
+this").
+
+- **Who and what.** Either person can mark any Ledger line they can see (a plan, a charge, a refund, money in; another person's Private
+  line too, which they see as an amount) and take the mark off again. It never changes the line's amount, day, status, envelope, tags,
+  Private box or lock, nor any envelope, balance or answer. It is the household's: a mark by one person shows for both.
+- **Where you press it.** In the **Edit transaction** form (press the line, as for any edit), under the Private box, a group named
+  **Look at this later** holds ONE button: **Mark to look at later**, or **Take the mark off** once it is on. The state is also said
+  in words ("Now: marked to look at later." / "Now: not marked."), the button's name adds the line ("Mark to look at later: Graveside
+  Grocer"), it has a status line of its own (what happened, or why it didn't), it waits while a press is on its way, and focus stays on it.
+  There is no button on the Ledger's list (that would be a tab stop on every line). If the flags can't be read, the group isn't drawn.
+- **What it raises.** One flag, always "Worth a look", titled "Marked to look at later", with the chip "Flag: look at this later" under
+  the line and the reason "Morticia marked Graveside Grocer to look at later." in the Flags card, with the line's amount and day, and
+  the same answers: **It's fine**, **Remind me in a week** and **Undo**. Answering the flag hides the flag, never the mark: the form
+  still says "Take the mark off". Taking the mark off removes the flag; marking again is a **new flag**, shown even if the old one was
+  answered.
+- **Private.** If the line is private to someone else, they see the amount and the day, the marker's name, and "marked this to look at
+  later" with no store name. The person it is private to sees it all. A flag's id never holds a name.
+- **How it is kept.** Marks are an append-only log (`entry_flag_marks`, migration 0035: no update, delete or replace); the newest row
+  for a line says marked or not. A press on a line already that way writes nothing. Each press that writes leaves one audit line (who
+  and when, never what the line was). A line that is removed carries no flag while it is gone, and a line older than the 120 days the other
+  rules read is still found by its id (only this rule reads it). A mark on a line that is removed doesn't count toward the limit below.
+- **The most marks at once: 90.** The flags read at most 90 marked lines (D1 allows 100 values in a statement), so a new mark is refused
+  when 90 are on: "That's the most marks at once (90). Take one off first." Nothing is written, the line stays as it was, and the
+  status line says so. Taking a mark off is never refused, and a line that is already marked is not a new mark. Two people pressing
+  at once on one line write one mark (the second is a repeat), and two new marks at 89 write one (the other is refused): the Worker
+  checks both in the write itself.
 
 ## The two answers, Undo and privacy
 
@@ -97,6 +135,11 @@ on the Settings editor. Changing a number is a code change with its tests. Flags
   by core before anything leaves the server, and a Worker test searches the Member's answer for the names.
 
 ## What it can't do yet
+
+- A **mark** is only for Ledger lines (not an envelope, a bill or a flag the rules raised), has no note of its own, and can't be
+  put on past 90 at once (the flags read at most 90). The Edit form has to have the flags read to say which state a line is in; editing a line
+  doesn't re-read them until the next visit.
+- **Bob, Discord and the morning brief don't read flags** (only the canary guard writes the audit line a flag is made from), so none of them mentions a mark; they compile and behave as before.
 
 - **A reminder is always a week.** The route takes any last day within a year, but the app offers one length. There is no "pick a day".
 - A **yearly** subscription can't be seen: the look-back is 120 days, shorter than a year. The rule is written for it and is tested

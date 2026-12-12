@@ -10,7 +10,8 @@
  * - a double charge: two Crypt Coffee Cart lines for the same amount a day apart;
  * - a new subscription: Ghoulflix, the same $12.99 every month since October, not on the Recurring list;
  * - a missing bill: Moat cleaning, a Recurring item whose November day passed with no charge;
- * - an envelope on pace to run out: Groceries and Gomez's train set (which only Gomez sees by name).
+ * - an envelope on pace to run out: Groceries and Gomez's train set (which only Gomez sees by name);
+ * - a "look at this later" mark: Morticia's, on the Nevermore Pharmacy line of Dec 2 (MR-248 to MR-250).
  * Near-misses: a second Moat Cleaners line a day later for another amount, and a monthly Gloom Coffee that is not for one amount.
  */
 
@@ -18,6 +19,7 @@ import {
 	addDays,
 	parseIsoDate,
 	type FlagEntry,
+	type FlagMark,
 	type FlagRecurring,
 	type FlagsInput,
 	type IsoDate,
@@ -44,6 +46,17 @@ const planted = (date: string, cents: number, note: string, over: Partial<FlagEn
 		...over,
 	};
 };
+
+/** The one "look at this later" mark the demo starts with: Morticia's, on a Ledger line (its id is the mark's own, as the Worker's is a log row's). */
+export const demoMarks: readonly FlagMark[] = [
+	{
+		id: "demo-mark-1",
+		entryId: "led-053",
+		markedBy: "morticia",
+		markedByName: "Morticia",
+		markedOn: d("2026-12-02"),
+	},
+];
 
 /** The rows added to the Ledger's history. Built fresh each call so the ids are the same every time. */
 function extraEntries(): FlagEntry[] {
@@ -113,6 +126,7 @@ export function flagsInput(): FlagsInput {
 		recurring: flagRecurring(),
 		envelopes,
 		moves: snapshot.ledger.moves,
+		marks: demoMarks,
 	};
 }
 
