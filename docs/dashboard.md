@@ -17,7 +17,7 @@ other pages read. The page decides nothing: it only shows the answer, in words a
 4. **One status card:** the bank line with the Reconcile button and, under it, a line about payments that need a
    note (only when there are some).
 5. **Flags:** the warning flags (below): unusually big charges, likely double charges, new subscriptions, missing bills and
-   envelopes on pace to run out, each with a plain reason and Dismiss. Both roles have it, on by default.
+   envelopes on pace to run out, each with a plain reason and two answers (It's fine, Remind me in a week). Both roles have it, on by default.
    **At a glance:** one outlined card holding the four tiles (below).
 6. **Savings** and **Owed to family** (two outlined cards side by side on a wide screen), then **the balance chart** and
    **Envelopes this week**, each its own outlined card.
@@ -151,7 +151,7 @@ change the other, open the page on that kind of screen. A phone is one column: e
 Each edit is saved for that person only (the Member's page keeps its own layouts). A Member never gets a widget that is for
 the admin only.
 
-**Flags** is a widget (`flags`, both roles): the list, "Nothing looks off." when there is none, and an Undo line under it after a Dismiss. It reads on its own, so the page's numbers never wait for it. Details: [Warning flags](./flags).
+**Flags** is a widget (`flags`, both roles): the list, "Nothing looks off." when there is none, and an Undo line under it after an answer. The Dashboard link in the sidebar shows how many flags are open. It reads on its own, so the page's numbers never wait for it. Details: [Warning flags](./flags).
 
 **The Insights widgets** (Highlights, This month vs last month, Spend by envelope, Top stores, Last few months) are
 cards like the others: add, hide, move and size them the same way. Highlights is on from the start for both people; the other

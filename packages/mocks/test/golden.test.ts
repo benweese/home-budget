@@ -9,6 +9,10 @@ import { describe, expect, it } from "vitest";
 import {
 	addDays,
 	computeFlags,
+	formatDay,
+	hidesOn,
+	remindInAWeek,
+	snoozeAllowed,
 	flagsFor,
 	FLAG_LIMITS,
 	DEFAULT_TAX_PLACE_ID,
@@ -3333,7 +3337,7 @@ describe("Envelope charges (MR-150)", () => {
 	});
 });
 
-describe("warning flags (MR-240 to MR-246)", () => {
+describe("warning flags (MR-240 to MR-247)", () => {
 	const raised = computeFlags(flagsInput());
 	const flagOf = (rule: string, name: string) => raised.find((f) => f.rule === rule && f.name === name);
 
@@ -3483,6 +3487,40 @@ describe("warning flags (MR-240 to MR-246)", () => {
 			expect(flags[1]?.facts).toEqual({ rule: "canary-hit", count: 1, prefixes: ["zzz"] });
 			// With no catches there is no flag, and the demo's own flags are the same as before.
 			expect(raised.some((f) => f.rule === "canary-hit")).toBe(false);
+		},
+	);
+
+	rule(
+		"MR-247",
+		"Remind me in a week hides a flag through the 6 days after today and raises it again on the 7th; the newest row decides",
+		() => {
+			const today = parseIsoDate("2026-12-12");
+			const reminder = remindInAWeek(today);
+			expect(reminder).toEqual({ hiddenThrough: "2026-12-18", comesBackOn: "2026-12-19" });
+			expect(formatDay(reminder.comesBackOn)).toBe("Sat, Dec 19");
+			// The route takes a last day after today and within a year, no other.
+			expect(snoozeAllowed(today, reminder.hiddenThrough)).toBe(true);
+			expect(snoozeAllowed(today, today)).toBe(false);
+			expect(snoozeAllowed(today, parseIsoDate("2027-12-12"))).toBe(true);
+			expect(snoozeAllowed(today, parseIsoDate("2027-12-13"))).toBe(false);
+			// Hidden through its last day, raised again the next day with nothing written.
+			const reminded = { kind: "dismissed", snoozeUntil: reminder.hiddenThrough } as const;
+			expect(hidesOn(reminded, parseIsoDate("2026-12-18"))).toBe(true);
+			expect(hidesOn(reminded, reminder.comesBackOn)).toBe(false);
+			// "It's fine" has no last day and hides for good; an Undo (the newest row) shows the flag again.
+			expect(hidesOn({ kind: "dismissed", snoozeUntil: null }, parseIsoDate("2030-06-01"))).toBe(true);
+			expect(hidesOn({ kind: "undone", snoozeUntil: null }, today)).toBe(false);
+			// A reminded flag is hidden for the household: the flags view drops it for both people, and counts it.
+			const hemlock = flagOf("big-charge", "Hemlock & Co.");
+			if (hemlock === undefined) throw new Error("no flag");
+			const now = new Date("2026-12-03T15:00:00Z");
+			const shownTo = (viewerId: string, dismissed: ReadonlySet<string>) =>
+				flagsFor(raised, { now, timeZone: "America/New_York", viewerId, dismissed });
+			expect(shownTo("morticia", new Set([hemlock.id])).flags.some((f) => f.id === hemlock.id)).toBe(false);
+			expect(shownTo("morticia", new Set()).flags.some((f) => f.id === hemlock.id)).toBe(true);
+			// The view carries the household's own day, which is what the app counts the week from.
+			expect(shownTo("gomez", new Set()).today).toBe("2026-12-03");
+			expect(remindInAWeek(shownTo("gomez", new Set()).today).comesBackOn).toBe("2026-12-10");
 		},
 	);
 });

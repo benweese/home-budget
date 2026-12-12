@@ -2,13 +2,13 @@ import { FLAG_SEVERITY_WORDS } from "@home-budget/core";
 import { useContext } from "preact/hooks";
 import { Button } from "../../components/Button.tsx";
 import { Icon } from "../../components/Icon.tsx";
-import { dismissLabel } from "./FlagsCard.tsx";
+import { FlagAnswers } from "./FlagsCard.tsx";
 import { FlagsContext } from "./flags-context.ts";
 
 /**
  * A Ledger line's flag, under the line's own button (a flag can't sit inside it: a button holds no other control). A native
- * disclosure: the summary says what the flag is ("Flag: bigger than usual"), opening it gives the plain reason and Dismiss. After a
- * Dismiss the line says so, with Undo, where the flag was. Draws nothing when the line has no flag. `open` is for the gallery: it
+ * disclosure: the summary says what the flag is ("Flag: bigger than usual"), opening it gives the plain reason and the two answers. After
+ * an answer the line says so, with Undo, where the flag was. Draws nothing when the line has no flag. `open` is for the gallery: it
  * draws the disclosure already opened.
  */
 export function EntryFlag({ entryId, open = false }: { entryId: string; open?: boolean }) {
@@ -33,16 +33,7 @@ export function EntryFlag({ entryId, open = false }: { entryId: string; open?: b
 					<div class="ledger-flag-body">
 						<p class="flag-severity">{FLAG_SEVERITY_WORDS[flag.severity]}</p>
 						<p class="flag-reason">{flag.reason}</p>
-						<Button
-							variant="secondary"
-							label={dismissLabel(flag)}
-							busy={flags.busy.value.has(flag.id)}
-							onPress={() => {
-								void flags.dismiss(flag);
-							}}
-						>
-							Dismiss
-						</Button>
+						<FlagAnswers flag={flag} flags={flags} />
 					</div>
 				</details>
 			)}

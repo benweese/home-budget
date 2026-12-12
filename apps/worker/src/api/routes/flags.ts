@@ -6,7 +6,7 @@
  * `unknown` that writes nothing, so a guessed or stale id leaves no trace. Every write is idempotent on its `requestId`.
  */
 
-import { addDays } from "@home-budget/core";
+import { SNOOZE_REFUSED_WORDS, snoozeAllowed } from "@home-budget/core";
 import {
 	flagDismissBodySchema,
 	flagUndoBodySchema,
@@ -19,9 +19,6 @@ import { ApiError } from "../errors.ts";
 import { flagsViewFor, writeFlagRow, type FlagWrite } from "../flags-data.ts";
 import { emptyQuery, validate } from "../schemas.ts";
 import { smallBody } from "./pages.ts";
-
-/** The furthest day a dismissal may be hidden until: a year out (the app sends none, which is for good). */
-export const MAX_SNOOZE_DAYS = 365;
 
 const USED = new ApiError(409, "conflict", "That request id was already used. Make a new request.");
 
@@ -39,15 +36,9 @@ export const flagRoutes = new Hono<AppEnv>()
 	.post("/flags/dismiss", smallBody, validate("json", flagDismissBodySchema), async (c) => {
 		const { flagId, requestId, snoozeUntil } = c.req.valid("json");
 		const clock = c.get("clock");
-		if (
-			snoozeUntil !== undefined &&
-			(snoozeUntil <= clock.today || snoozeUntil > addDays(clock.today, MAX_SNOOZE_DAYS))
-		) {
-			throw new ApiError(
-				400,
-				"invalid_request",
-				"Pick a day after today and within a year, or leave it out.",
-			);
+		// A last day must be after today and within a year (core's rule, MR-247); none is for good.
+		if (snoozeUntil !== undefined && !snoozeAllowed(clock.today, snoozeUntil)) {
+			throw new ApiError(400, "invalid_request", SNOOZE_REFUSED_WORDS);
 		}
 		const written = await writeFlagRow(c.get("db"), clock, c.get("viewer"), {
 			kind: "dismissed",

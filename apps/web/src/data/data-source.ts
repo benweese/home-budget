@@ -667,12 +667,14 @@ export interface DataSource {
 	 */
 	flagsSnapshot(): Promise<FlagsView>;
 	/**
-	 * Dismisses a flag for the whole household (either person hides it for both). A flag that isn't raised any more comes back as
-	 * `unknown` and nothing is written. Hand in the `requestId` of the press so a retry writes once. Rejects with
-	 * {@link DataSourceError} when it can't be reached.
+	 * Answers a flag for the whole household (either person hides it for both). With no `snoozeUntil` it is hidden for good ("It's
+	 * fine"); with one it is hidden through that day and raised again the day after ("Remind me in a week", core's `remindInAWeek`),
+	 * and the day must be after today and within a year or it rejects. A flag that isn't raised any more comes back as `unknown`
+	 * and nothing is written. Hand in the `requestId` of the press so a retry writes once. Rejects with {@link DataSourceError}
+	 * when it can't be reached.
 	 */
-	dismissFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
-	/** Shows a dismissed flag again (the Undo line after Dismiss). Same answers and request id as {@link DataSource.dismissFlag}. */
+	dismissFlag(flagId: string, requestId: string, snoozeUntil?: IsoDate): Promise<FlagWriteAnswer>;
+	/** Shows a dismissed (or reminded) flag again (the Undo line). Same answers and request id as {@link DataSource.dismissFlag}. */
 	undoDismissFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
 	/**
 	 * Everything the Savings plans page reads (both roles): the viewer's own plans and everyone's shared ones in full, the other

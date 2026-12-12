@@ -1,5 +1,5 @@
 /**
- * Warning flags (MR-240 to MR-245): the types. A flag is a plain-words heads-up the app works out by fixed rules from the
+ * Warning flags (MR-240 to MR-247): the types. A flag is a plain-words heads-up the app works out by fixed rules from the
  * household's own entries, recurring items and envelopes. No model, no guessing: every flag carries the numbers that raised it,
  * and its reason is a sentence built from them. Nothing here writes or notifies; a caller shows flags and a dismissal (kept by
  * the Worker) hides one.

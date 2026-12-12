@@ -47,8 +47,19 @@
 	margin: 0;
 	overflow-wrap: anywhere;
 }
+/* The two answers (It's fine, Remind me in a week): side by side where they fit, one under the other where they don't; a
+   button's words wrap inside it, so 320px and the largest text never push the page sideways. */
 .flag-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--hb-space-2) var(--hb-space-3);
+	min-width: 0;
 	margin: var(--hb-space-2) 0 0;
+}
+.flag-actions .hb-button-wrap {
+	max-width: 100%;
+	min-width: 0;
 }
 .flag-more {
 	margin: var(--hb-space-3) 0 0;
