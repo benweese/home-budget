@@ -1,7 +1,7 @@
 # Savings plans
 
 A place to plan saving for something: "it costs this much; how long do I have, and what do I set aside that fits our budget?"
-It is at `/plans`, named **Savings plans** in the "Switch page" menu, and both the admin and the member use it. The app works out
+It is at `/plans`, named **Savings plans** in the "Switch page" menu (on a phone it is also the third tab of the bottom bar), and both the admin and the member use it. The app works out
 the amounts; nobody has to do the arithmetic ([MR-220 to MR-226](./money-rules)).
 
 This is part 1: the math, the plans on envelopes and the page. Parts 2 and 3 (Bob proposes and the app writes, in the app and in

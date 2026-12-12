@@ -160,6 +160,12 @@ const onSpend =
 		await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 10_000 });
 		for (const step of steps) await step(page);
 	};
+/** Phone width only: the envelope cards start collapsed on the dashboard and Partner's page, behind a toggle. From 60rem there is none. */
+const openEnvelopes = async (page) => {
+	const toggle = page.getByRole("button", { name: "Envelopes this week" });
+	if ((await toggle.count()) > 0 && (await toggle.getAttribute("aria-expanded")) === "false")
+		await toggle.click();
+};
 const seeHeading = (name) => (page) =>
 	page.getByRole("heading", { level: 2, name, exact: true }).waitFor({ timeout: 5_000 });
 /** A page link inside the header's "Switch page" menu (other links on a page can have the same words). */
@@ -168,9 +174,9 @@ const menuLink = (page, name) =>
 /** The Dashboard link: its name carries the count of open flags once there is one ("Dashboard, 7 flags"), so it can't be matched exactly. */
 const dashboardMenuLink = (page) =>
 	page.getByRole("navigation", { name: "Switch page" }).getByRole("link", { name: "Dashboard" });
-/** Opens the page navigation where it is the phone's panel (the header's Menu button); on a wide screen the sidebar is already there. */
+/** Opens the page navigation where it is the phone's panel (the bottom tab bar's Menu tab, ADR 0033); on a wide screen the sidebar is already there. */
 const openPageMenu = async (page) => {
-	const button = page.locator(".site-menu-button");
+	const button = page.locator("#tab-bar-menu");
 	if ((await button.count()) > 0 && (await page.locator("dialog.site-panel[open]").count()) === 0) {
 		await button.click();
 		await page.locator("dialog.site-panel[open]").waitFor();
@@ -359,15 +365,12 @@ const interactions = [
 	{
 		name: "spend: more envelopes open",
 		path: SPEND,
-		run: onSpend((p) => p.getByText(/^More envelopes/).click()),
+		run: onSpend(openEnvelopes, (p) => p.getByText(/^More envelopes/).click()),
 	},
 	{
-		name: "spend: envelopes closed (the phone's toggle; wide screens have none)",
+		name: "spend: envelopes open (the phone's toggle; wide screens have none)",
 		path: SPEND,
-		run: onSpend(async (p) => {
-			const toggle = p.getByRole("button", { name: "Envelopes this week" });
-			if ((await toggle.count()) > 0) await toggle.click();
-		}),
+		run: onSpend(openEnvelopes),
 	},
 	{
 		name: "spend: error, Try again",
@@ -459,12 +462,6 @@ const pickCard = (title) => async (page) => {
 			.getByRole("button", { name: `${title}, `, exact: false })
 			.first()
 			.click();
-};
-/** Phone width only: the envelope cards start collapsed on the dashboard, behind a toggle. From 60rem there is none. */
-const openEnvelopes = async (page) => {
-	const toggle = page.getByRole("button", { name: "Envelopes this week" });
-	if ((await toggle.count()) > 0 && (await toggle.getAttribute("aria-expanded")) === "false")
-		await toggle.click();
 };
 const addCharge =
 	(amount, note, { day } = {}) =>
@@ -725,15 +722,15 @@ interactions.push(
 		},
 	},
 	{
-		name: "dashboard: on a phone Escape closes the Menu panel and focus returns to the Menu button",
+		name: "dashboard: on a phone Escape closes the Menu panel and focus returns to the Menu tab",
 		path: DASH,
 		run: onDash(async (p) => {
-			if ((await p.locator(".site-menu-button").count()) === 0) return;
+			if ((await p.locator("#tab-bar-menu").count()) === 0) return;
 			await openPageMenu(p);
 			await p.keyboard.press("Escape");
 			await p.locator("dialog.site-panel[open]").waitFor({ state: "detached" });
-			const back = await p.evaluate(() => document.activeElement?.classList.contains("site-menu-button"));
-			if (back !== true) throw new Error("focus did not return to the Menu button");
+			const back = await p.evaluate(() => document.activeElement?.id === "tab-bar-menu");
+			if (back !== true) throw new Error("focus did not return to the Menu tab");
 		}),
 	},
 	{
@@ -769,8 +766,8 @@ interactions.push(
 		path: DASH,
 		run: onDash(async (p) => {
 			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
-			// The sidebar gives way to the Menu button once the page has measured the larger text: wait for it.
-			await p.locator(".site-menu-button").waitFor();
+			// The sidebar gives way to the bottom bar's Menu tab once the page has measured the larger text: wait for it.
+			await p.locator("#tab-bar-menu").waitFor();
 			await openPageMenu(p);
 			await footLink(p).waitFor();
 			const edge = await footLink(p).evaluate((el) => {
@@ -790,8 +787,8 @@ interactions.push(
 		path: DASH,
 		run: onDash(async (p) => {
 			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
-			// The sidebar gives way to the Menu button once the page has measured the larger text: wait for it.
-			await p.locator(".site-menu-button").waitFor();
+			// The sidebar gives way to the bottom bar's Menu tab once the page has measured the larger text: wait for it.
+			await p.locator("#tab-bar-menu").waitFor();
 			await openPageMenu(p);
 			await menuLink(p, "Can I spend this?").waitFor();
 			const edge = await p.evaluate(() => {
@@ -810,6 +807,47 @@ interactions.push(
 				throw new Error(
 					`the open Menu runs off the screen (left ${String(edge.left)}, right ${String(edge.right)}, screen ${String(edge.width)}, page ${String(edge.scroll)})`,
 				);
+		}),
+	},
+	{
+		// The bottom tab bar (ADR 0033) at the largest text: still one row, never taking over the screen, nothing sideways, and the end
+		// of the page scrolls clear of it. At this text size even a desktop-wide window gets the bar.
+		name: "dashboard: the tab bar at the largest text is one row and the end of the page clears it",
+		path: DASH,
+		run: onDash(async (p) => {
+			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
+			await p.locator("#tab-bar-menu").waitFor();
+			// The bar publishes its height (`--hb-tabbar-h`, the page's bottom padding) from a ResizeObserver, a moment after the
+			// text grew: scroll to the end only once the padding matches the bar, or a slow runner scrolls before it does.
+			await p.waitForFunction(() => {
+				const published = parseFloat(document.documentElement.style.getPropertyValue("--hb-tabbar-h"));
+				const height = document.querySelector("nav.tab-bar")?.getBoundingClientRect().height ?? Number.NaN;
+				return Math.abs(published - height) < 0.5;
+			});
+			await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+			const bar = await p.evaluate(() => {
+				const nav = document.querySelector("nav.tab-bar");
+				const tabs = [...(nav?.querySelectorAll(".tab-bar-tab") ?? [])].map((t) => t.getBoundingClientRect());
+				const box = nav?.getBoundingClientRect();
+				const footer = document.querySelector(".site-footer")?.getBoundingClientRect();
+				return {
+					tabs: tabs.length,
+					rows: new Set(tabs.map((t) => Math.round(t.top))).size,
+					barTop: box?.top,
+					barHeight: box?.height,
+					footerBottom: footer?.bottom,
+					height: innerHeight,
+					sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+				};
+			});
+			if (bar.tabs !== 5 || bar.rows !== 1)
+				throw new Error(`the tab bar is not one row of five (${JSON.stringify(bar)})`);
+			if ((bar.barHeight ?? 999) > bar.height * 0.25)
+				throw new Error(`the tab bar takes too much of the screen (${JSON.stringify(bar)})`);
+			if ((bar.footerBottom ?? 9999) > (bar.barTop ?? 0) + 0.5)
+				throw new Error(`the page's end is under the tab bar (${JSON.stringify(bar)})`);
+			if (bar.sideways > 0)
+				throw new Error(`the page scrolls sideways with the tab bar (${String(bar.sideways)}px)`);
 		}),
 	},
 	{
@@ -1782,9 +1820,15 @@ interactions.push(
 		},
 	},
 	{
-		name: "envelopes: the Menu lists Envelopes for both",
+		name: "envelopes: the Menu lists Envelopes for both (on a phone it is not a tab: Savings plans is)",
 		path: ENVELOPES,
 		run: onEnvelopes(async (p) => {
+			if ((await p.locator("#tab-bar-menu").count()) > 0) {
+				const bar = p.getByRole("navigation", { name: "Pages", exact: true });
+				await bar.getByRole("link", { name: "Savings plans", exact: true }).waitFor();
+				if ((await bar.getByRole("link", { name: "Envelopes", exact: true }).count()) > 0)
+					throw new Error("Envelopes is still a tab in the bottom bar");
+			}
 			await openPageMenu(p);
 			await p.getByRole("link", { name: "Envelopes" }).first().waitFor();
 		}),
@@ -2080,6 +2124,7 @@ interactions.push(
 		path: "spend?as=admin",
 		run: async (page) => {
 			await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 10_000 });
+			await openEnvelopes(page);
 			await page.getByRole("link", { name: /^Groceries.*see the charges$/ }).click();
 			await page
 				.getByRole("heading", { level: 1, name: "Groceries", exact: true })
@@ -2091,6 +2136,7 @@ interactions.push(
 		path: "spend?as=admin",
 		run: async (page) => {
 			await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 10_000 });
+			await openEnvelopes(page);
 			await page.getByRole("link", { name: /^Groceries.*see the charges$/ }).focus();
 			await page.keyboard.press("Enter");
 			await page
