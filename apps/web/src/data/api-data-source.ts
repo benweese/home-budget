@@ -240,8 +240,9 @@ const peopleSchema = z.object({
 			id: z.string(),
 			name: z.string(),
 			avatar: z.enum(AVATAR_KEYS).nullable(),
-			colour: z.enum(AVATAR_COLOURS).nullable(),
-			picture: pictureSchema,
+			// A server that doesn't send them yet (the web app can be a deploy ahead or behind) means nobody has picked: none.
+			colour: z.enum(AVATAR_COLOURS).nullable().catch(null),
+			picture: pictureSchema.catch(null),
 		}),
 	),
 });
