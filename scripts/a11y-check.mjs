@@ -46,7 +46,6 @@ const VIEWPORTS = [
  * @property {string} path the page to open, under base (may carry a query)
  * @property {(page: import("playwright").Page) => Promise<void>} run gets the page to the state (type, press, wait)
  * @property {boolean} [forced] also check it in forced colours
- * @property {boolean} [alone] run it in a browser context of its own (it reads back what the page remembers, which the other checks of that width would change under it)
  * @property {string[]} [skipRules] axe rules to leave out of this state (say why where it is set)
  */
 
@@ -253,19 +252,13 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 			isMobile: vp.isMobile ?? false,
 			hasTouch: vp.hasTouch ?? false,
 		});
-	const makeContext = {
-		desktop: () => contextFor(VIEWPORTS[0]),
-		iphone: () => contextFor(VIEWPORTS[1]),
-		// Largest text: root font at 310% (about iOS's biggest Accessibility size) at iPhone width.
-		largest: () => contextFor({ ...VIEWPORTS[1] }),
-		// Forced colours (Windows High Contrast and similar).
-		forced: () => browser.newContext({ forcedColors: "active", viewport: { width: 1280, height: 900 } }),
-	};
 	const contexts = {
-		desktop: await makeContext.desktop(),
-		iphone: await makeContext.iphone(),
-		largest: await makeContext.largest(),
-		forced: await makeContext.forced(),
+		desktop: await contextFor(VIEWPORTS[0]),
+		iphone: await contextFor(VIEWPORTS[1]),
+		// Largest text: root font at 310% (about iOS's biggest Accessibility size) at iPhone width.
+		largest: await contextFor({ ...VIEWPORTS[1] }),
+		// Forced colours (Windows High Contrast and similar).
+		forced: await browser.newContext({ forcedColors: "active", viewport: { width: 1280, height: 900 } }),
 	};
 
 	/** The work, in the order its lines are printed: a task fills `out` and may close its own page. */
@@ -274,23 +267,9 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 	const task = (kind, label, run) => tasks.push({ kind, label, run, out: undefined });
 	const { interactions = [], pages, forcedPages } = site;
 
-	/**
-	 * Opens an interaction's page and gets it to its state; says why when it can't. The checks of one kind share its
-	 * browser context, so they share what a page remembers (local storage); an interaction that is `alone` gets a context
-	 * of its own, made like the shared one and closed with its page.
-	 */
-	async function reach(out, where, shared, make, i) {
-		const context = i.alone ? await make() : shared;
-		let opened;
-		try {
-			opened = await open(context, i.path);
-		} catch (error) {
-			if (i.alone) await context.close();
-			throw error;
-		}
-		const { page, csp } = opened;
-		// Every caller closes the page it gets back (in a `finally`), which is what closes this context too.
-		if (i.alone) page.once("close", () => void context.close());
+	/** Opens an interaction's page and gets it to its state; says why when it can't. */
+	async function reach(out, where, context, i) {
+		const { page, csp } = await open(context, i.path);
 		try {
 			await i.run(page);
 		} catch (error) {
@@ -325,13 +304,7 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 		for (const i of interactions)
 			task("interactions", `[${vp.name}] ${i.name}`, async (out) => {
 				const where = `[${vp.name}] ${i.name}`;
-				const reached = await reach(
-					out,
-					where,
-					contexts[vp.name],
-					vp.name === "desktop" ? makeContext.desktop : makeContext.iphone,
-					i,
-				);
+				const reached = await reach(out, where, contexts[vp.name], i);
 				if (!reached) return;
 				try {
 					await report(out, where, reached.page, i.skipRules ?? []);
@@ -381,7 +354,7 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 	for (const i of interactions)
 		task("largest text", `[largest text] ${i.name}`, async (out) => {
 			const where = `[largest text] ${i.name}`;
-			const reached = await reach(out, where, contexts.largest, makeContext.largest, i);
+			const reached = await reach(out, where, contexts.largest, i);
 			if (!reached) return;
 			try {
 				extra(out, where, await largestProblems(reached.page));
@@ -406,7 +379,7 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 	for (const i of interactions.filter((i) => i.forced))
 		task("forced colours", `[forced colours] ${i.name}`, async (out) => {
 			const where = `[forced colours] ${i.name}`;
-			const reached = await reach(out, where, contexts.forced, makeContext.forced, i);
+			const reached = await reach(out, where, contexts.forced, i);
 			if (!reached) return;
 			try {
 				await report(out, where, reached.page, ["color-contrast"]);
