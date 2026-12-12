@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.2.0](https://github.com/benweese/home-budget/compare/v1.1.0...v1.2.0) (2026-12-12)
+
+
+### Features
+
+* a flat sidebar and an Account page that holds Manage, Settings, Help and Log out ([#278](https://github.com/benweese/home-budget/issues/278)) ([4c811d8](https://github.com/benweese/home-budget/commit/4c811d8e77a2916a06877f08b3ec63ad26b27dd0))
+* **bob:** savings chip and everyday wordings for Ask Bob ([#269](https://github.com/benweese/home-budget/issues/269)) ([5ad8fe8](https://github.com/benweese/home-budget/commit/5ad8fe816cbeb478d674b67c3394e7f7ce2f1e3a))
+
+
+### Bug fixes
+
+* remove the committed node_modules symlink and ignore it ([#270](https://github.com/benweese/home-budget/issues/270)) ([2f13358](https://github.com/benweese/home-budget/commit/2f133584287ddfaa720b36c3bf5ca9a18beff286))
+
+
+### Documentation
+
+* add a PR body template that leads with intent, zone, invariants and rollback ([#273](https://github.com/benweese/home-budget/issues/273)) ([236fbec](https://github.com/benweese/home-budget/commit/236fbec84a0828c476dfae1b09c77ca5563e1cfc))
+* add the zone map and label each PR with its highest zone ([#274](https://github.com/benweese/home-budget/issues/274)) ([0a95bb4](https://github.com/benweese/home-budget/commit/0a95bb446fc1bb876606a92254fd975f48b3d583))
+
 ## [1.1.0](https://github.com/benweese/home-budget/compare/v1.0.0...v1.1.0) (2026-12-12)
 
 
