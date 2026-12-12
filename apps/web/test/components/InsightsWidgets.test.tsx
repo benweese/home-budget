@@ -209,8 +209,11 @@ test("Last few months: the total of each month, then each envelope's months, cur
 	const { root } = card("insights-trend", await ready(), 420);
 	expect(root.textContent).toContain("(so far)");
 	expect(root.querySelectorAll(".dash-trend-item").length).toBeGreaterThan(1);
-	// The Private envelope of someone else is a row named Private, with its amounts.
-	expect(root.querySelector(".dash-trend")?.textContent).toContain("Private");
+	// Three envelopes show; the rest wait under a native fold, where the Private envelope of someone else is a row named Private.
+	expect(root.querySelector("ul.dash-trend")?.querySelectorAll(":scope > .dash-trend-item")).toHaveLength(3);
+	const fold = root.querySelector("details.dash-trend-more");
+	expect(fold?.querySelector("summary")?.textContent).toMatch(/^Other envelopes \(\d+\)$/);
+	expect(fold?.textContent).toContain("Private");
 	expect(root.textContent).not.toContain("Surprise gifts");
 });
 
