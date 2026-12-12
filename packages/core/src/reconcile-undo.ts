@@ -110,8 +110,9 @@ export interface UndoPlan {
 	readonly leave: readonly UndoLeftPlan[];
 }
 
+/** Newest start first; the same moment (run ids are unique) puts the smaller id first. */
 const newestFirst = (a: UndoRunFacts, b: UndoRunFacts): number =>
-	Date.parse(b.startedAt) - Date.parse(a.startedAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+	Date.parse(b.startedAt) - Date.parse(a.startedAt) || (a.id < b.id ? -1 : 1);
 
 /** The run an undo would take back: the newest live run that worked and wrote something. */
 export function undoTarget(runs: readonly UndoRunFacts[]): UndoRunFacts | undefined {
