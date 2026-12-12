@@ -92,6 +92,7 @@ const ADMIN_MENU = [
 	"Money movements",
 	"Ask Bob",
 	"Account",
+	"Report a problem",
 	"Settings",
 ];
 
@@ -106,7 +107,7 @@ async function openShell(path: string): Promise<HTMLElement> {
 test("the session can't be read: the page opens, the menu has no Reconcile, a quiet line says why, nothing is thrown", async () => {
 	const root = await openShell("/spend");
 	await expect.element(page.getByText("Couldn't load your name. Some links may be missing.")).toBeVisible();
-	await expect.poll(() => menuTexts(root).length).toBe(7);
+	await expect.poll(() => menuTexts(root).length).toBe(8);
 	expect(menuTexts(root)).toEqual([
 		"Dashboard",
 		"Can I spend this?",
@@ -115,6 +116,7 @@ test("the session can't be read: the page opens, the menu has no Reconcile, a qu
 		"Savings plans",
 		"Ask Bob",
 		"Account",
+		"Report a problem",
 	]);
 	expect(root.querySelector(".site-person button")).toBeNull();
 	// A rejection nobody caught is reported at the end of the task that made it: one more turn of the event loop is enough.
@@ -174,6 +176,7 @@ test("after the demo's person switch the old role is not used while the new read
 		"Savings plans",
 		"Ask Bob",
 		"Account",
+		"Report a problem",
 	]);
 	// The retry belongs to the new epoch: it asks again and the role arrives.
 	control.failing = false;

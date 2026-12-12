@@ -43,13 +43,18 @@ describe("where the Discord bot's secrets are touched", () => {
 		expect(codeFilesWith(/(?:Object\.(?:keys|values|entries)|\.\.\.)\s*\(?\s*(?:c\.)?env\b/)).toEqual([]);
 	});
 
-	test("the webhook secret stays with the two files that read it; the brief is handed the address and only it posts, through sendText", () => {
+	test("the webhook secret stays with the three files that read it; the brief is handed the address and only it posts, through sendText", () => {
 		expect(codeFilesWith(/DISCORD_WEBHOOK_URL/)).toEqual([
 			"api/env.ts",
 			"api/errors.ts",
+			"bug-report/file.ts",
 			"jobs/scheduled.ts",
 		]);
-		expect(codeFilesWith(/\.DISCORD_WEBHOOK_URL\b/)).toEqual(["api/errors.ts", "jobs/scheduled.ts"]);
+		expect(codeFilesWith(/\.DISCORD_WEBHOOK_URL\b/)).toEqual([
+			"api/errors.ts",
+			"bug-report/file.ts",
+			"jobs/scheduled.ts",
+		]);
 		// The brief is built in discord/brief.ts (no network at all) and sent from jobs/brief.ts (the one caller of sendText).
 		expect(codeFilesWith(/\bsendText\(/)).toEqual(["jobs/brief.ts", "notify/discord.ts"]);
 		expect(
@@ -89,5 +94,27 @@ describe("where the Discord bot's secrets are touched", () => {
 		const route = files.find(([file]) => file === "api/routes/discord.ts")?.[1] ?? "";
 		expect(route.indexOf("verifyDiscordSignature(")).toBeGreaterThan(-1);
 		expect(route.indexOf("verifyDiscordSignature(")).toBeLessThan(route.indexOf("JSON.parse"));
+	});
+});
+
+describe("where the problem-report secrets are touched", () => {
+	test("BUG_REPORT_TOKEN and BUG_REPORT_REPO are read by bug-report/file.ts alone, never a literal, never in a config", () => {
+		expect(codeFilesWith(/\.BUG_REPORT_TOKEN\b/)).toEqual(["bug-report/file.ts"]);
+		expect(codeFilesWith(/\.BUG_REPORT_REPO\b/)).toEqual(["bug-report/file.ts"]);
+		expect(codeFilesWith(/["'`]BUG_REPORT_/)).toEqual([]);
+		// The code that files a report never logs, and only it talks to GitHub.
+		for (const [file, text] of files.filter(([file]) => file.startsWith("bug-report/"))) {
+			expect(text, file).not.toMatch(/\bconsole\s*\./);
+		}
+		expect(codeFilesWith(/api\.github\.com/)).toEqual(["bug-report/file.ts"]);
+	});
+
+	test("the report's words reach the audit log nowhere: file.ts never puts the text or the page into an insert", () => {
+		const file = files.find(([name]) => name === "bug-report/file.ts")?.[1] ?? "";
+		const insertText =
+			withoutComments(file)
+				.match(/sql`[\s\S]*?`/g)
+				?.join("\n") ?? "";
+		expect(insertText).not.toMatch(/checked\.text|input\.text|checked\.page|issue\.body/);
 	});
 });

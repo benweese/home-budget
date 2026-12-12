@@ -21,6 +21,7 @@ import { TagsPage } from "./pages/tags/TagsPage.tsx";
 import { RecurringPage } from "./pages/recurring/RecurringPage.tsx";
 import { BobPage } from "./pages/bob/BobPage.tsx";
 import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
+import { ReportPage } from "./pages/report/ReportPage.tsx";
 import { PlansPage } from "./pages/plans/PlansPage.tsx";
 import { EnvelopeChargesPage } from "./pages/envelope-charges/EnvelopeChargesPage.tsx";
 import { MoneyMovementsPage } from "./pages/money-movements/MoneyMovementsPage.tsx";
@@ -34,7 +35,7 @@ import { sessionChanged } from "./session-refresh.ts";
 import { SettingsPage } from "./pages/settings/SettingsPage.tsx";
 import { SpendPage } from "./pages/spend/SpendPage.tsx";
 import { ENVELOPE_CHARGES_ROUTE, PATHS } from "./paths.ts";
-import { navigate } from "./router.ts";
+import { cameFrom, navigate } from "./router.ts";
 import type { Route } from "./route-match.ts";
 import { useLoaded } from "./use-loaded.ts";
 
@@ -300,6 +301,25 @@ export function PlansRoute({ load = getDataSource }: { load?: () => Promise<Data
 	);
 }
 
+/** Report a problem: both people use it; it needs no role. It reads the page the person came from, to prefill which page it was about. */
+export function ReportRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") {
+		return <ReportPage source={state.value} cameFrom={cameFrom.value} demo={MOCK_MODE} />;
+	}
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Report a problem</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
 /** Ask Bob: both people use it and it reads nothing of its own (Bob answers for whoever is signed in), so it needs no role. */
 export function BobRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const [state, retry] = useLoaded(load);
@@ -546,6 +566,13 @@ export const routes: readonly Route[] = [
 		nav: "Account",
 		accountMenu: true,
 		render: () => <AccountRoute />,
+	},
+	{
+		path: PATHS.report,
+		title: "Report a problem",
+		nav: "Report a problem",
+		accountMenu: true,
+		render: () => <ReportRoute />,
 	},
 	{
 		path: PATHS.settings,

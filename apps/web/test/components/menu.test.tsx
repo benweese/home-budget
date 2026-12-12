@@ -74,10 +74,15 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/recurring",
 		"/money-movements",
 		"/account",
+		"/report",
 		"/settings",
 	]);
-	// Account and Settings live under the avatar, the rest in the page menu.
-	expect(listed.filter((r) => r.accountMenu === true).map((r) => r.path)).toEqual(["/account", "/settings"]);
+	// Account, Report a problem and Settings live under the avatar, the rest in the page menu.
+	expect(listed.filter((r) => r.accountMenu === true).map((r) => r.path)).toEqual([
+		"/account",
+		"/report",
+		"/settings",
+	]);
 	for (const route of listed) {
 		expect(matchRoute(routes, route.path)).toBe(route);
 		expect(route.navExcluded).toBeUndefined();
@@ -253,8 +258,12 @@ test('desktop, admin: the avatar menu lists Account and Settings (and no Log out
 	expect(panel?.textContent).not.toContain("Signed in as");
 	expect(root.querySelector(".site-header")?.textContent).not.toContain("Signed in as");
 	const links = [...root.querySelectorAll('nav[aria-label="Account menu"] a')].filter(shown);
-	expect(texts(links)).toEqual(["Account", "Settings"]);
-	expect(links.map((a) => a.getAttribute("href"))).toEqual(["/account?as=admin", "/settings?as=admin"]);
+	expect(texts(links)).toEqual(["Account", "Report a problem", "Settings"]);
+	expect(links.map((a) => a.getAttribute("href"))).toEqual([
+		"/account?as=admin",
+		"/report?as=admin",
+		"/settings?as=admin",
+	]);
 });
 
 test("the page you are on has a bar, bold words and aria-current, not only a different colour", async () => {
@@ -298,6 +307,7 @@ test("desktop, member: no Manage group, no Reconcile and none of the editors, no
 	await openAccountMenu(root);
 	expect(texts([...root.querySelectorAll('nav[aria-label="Account menu"] a')].filter(shown))).toEqual([
 		"Account",
+		"Report a problem",
 	]);
 	for (const word of ["Reconcile", "Settings", "Aliases", "Manage"]) {
 		expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain(word);
@@ -412,7 +422,7 @@ test("keyboard, desktop: Tab walks each group's name then its pages, the avatar 
 	expect(document.activeElement?.id).toBe("main");
 });
 
-test("keyboard, avatar menu: Space opens it, Tab walks Account and Settings, Escape closes it and returns to the button", async () => {
+test("keyboard, avatar menu: Space opens it, Tab walks Account, Report a problem and Settings, Escape closes it and returns to the button", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=admin");
 	const summary = root.querySelector(".site-account-summary");
@@ -423,11 +433,11 @@ test("keyboard, avatar menu: Space opens it, Tab walks Account and Settings, Esc
 	await userEvent.keyboard(" ");
 	expect(details.open).toBe(true);
 	const walked: (string | null | undefined)[] = [];
-	for (let i = 0; i < 2; i++) {
+	for (let i = 0; i < 3; i++) {
 		await userEvent.tab();
 		walked.push(document.activeElement?.textContent);
 	}
-	expect(walked).toEqual(["Account", "Settings"]);
+	expect(walked).toEqual(["Account", "Report a problem", "Settings"]);
 	await userEvent.keyboard("{Escape}");
 	expect(details.open).toBe(false);
 	expect(document.activeElement).toBe(summary);
@@ -440,7 +450,7 @@ test("keyboard, avatar menu: Enter on Settings opens it and the menu closes", as
 	if (!(summary instanceof HTMLElement)) throw new Error("no avatar menu");
 	summary.focus();
 	await userEvent.keyboard("{Enter}");
-	for (let i = 0; i < 2; i++) await userEvent.tab();
+	for (let i = 0; i < 3; i++) await userEvent.tab();
 	expect(document.activeElement?.textContent).toBe("Settings");
 	await userEvent.keyboard("{Enter}");
 	await expect.poll(() => location.pathname).toBe("/settings");

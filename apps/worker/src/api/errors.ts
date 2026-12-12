@@ -26,6 +26,9 @@ export type ErrorCode =
 	| "balance_unknown"
 	| "not_implemented"
 	| "misconfigured"
+	| "not_set_up"
+	| "rate_limited"
+	| "upstream_failed"
 	| "internal";
 
 /** One thing wrong with one field of a request. */

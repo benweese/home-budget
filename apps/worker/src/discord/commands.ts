@@ -7,6 +7,7 @@
  * (`buttons.ts`) is what saves, through the app's own writer.
  */
 
+import { BUG_REPORT_LIMITS, BUG_REPORT_PRIVACY_NOTE } from "@home-budget/core";
 import { COMMAND_ENTRIES, MAX_QUESTION_CHARS } from "./definitions.ts";
 import { balance, envelopes, funds, spend } from "./read-commands.ts";
 import { say, type CommandInput, type CommandReply, type Handler } from "./reply.ts";
@@ -35,9 +36,21 @@ const bob: Handler = ({ ask, options }) => {
 	return { kind: "later", work: () => ask(question) };
 };
 
+export const EMPTY_REPORT = `What went wrong? Try /bug and type it. ${BUG_REPORT_PRIVACY_NOTE}`;
+export const LONG_REPORT = `That report is a bit long. Keep it under ${String(BUG_REPORT_LIMITS.maxChars)} characters.`;
+
+const bug: Handler = ({ report, options }) => {
+	const raw = options.get("text");
+	const text = typeof raw === "string" ? raw.trim() : "";
+	if (text === "") return say(EMPTY_REPORT, true);
+	if (text.length > BUG_REPORT_LIMITS.maxChars) return say(LONG_REPORT, true);
+	return { kind: "later", work: () => report(text) };
+};
+
 const HANDLERS: ReadonlyMap<string, Handler> = new Map([
 	["balance", balance],
 	["bob", bob],
+	["bug", bug],
 	["envelopes", envelopes],
 	["funds", funds],
 	["help", help],

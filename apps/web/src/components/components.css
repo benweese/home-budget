@@ -89,6 +89,12 @@
 	min-width: 0;
 	box-sizing: border-box;
 }
+/* A multi-line field is the same box; it only grows taller (the person's own text size sets the lines) and may be resized down. */
+.hb-textarea {
+	display: block;
+	resize: vertical;
+	line-height: 1.4;
+}
 /* Read-only: dashed, so it doesn't depend on colour alone. */
 .hb-input[readonly] {
 	border-style: dashed;

@@ -65,7 +65,7 @@ test("after a switch the menu follows the new person: Reconcile and the Manage p
 	const bar = () => [...root.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) => a.textContent);
 	const account = () =>
 		[...root.querySelectorAll("nav[aria-label='Account menu'] a")].map((a) => a.textContent);
-	await expect.poll(account).toEqual(["Account"]);
+	await expect.poll(account).toEqual(["Account", "Report a problem"]);
 	expect(bar()).toEqual([
 		"Dashboard",
 		"Can I spend this?",
@@ -92,12 +92,12 @@ test("after a switch the menu follows the new person: Reconcile and the Manage p
 			"Money movements",
 			"Ask Bob",
 		]);
-	await expect.poll(account).toEqual(["Account", "Settings"]);
+	await expect.poll(account).toEqual(["Account", "Report a problem", "Settings"]);
 	await page.getByRole("button", { name: "Logged in as Gomez" }).click();
 	await expect
 		.poll(bar)
 		.toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes", "Savings plans", "Ask Bob"]);
-	await expect.poll(account).toEqual(["Account"]);
+	await expect.poll(account).toEqual(["Account", "Report a problem"]);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

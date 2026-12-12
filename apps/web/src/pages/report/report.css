@@ -1,0 +1,46 @@
+/* Report a problem: one column in reading order, one card of at most 40rem. Colours, sizes and spacing come from the tokens; no animation. */
+
+.report {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.report > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.report-card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+	width: 100%;
+	max-width: 40rem;
+}
+.report-card > * {
+	margin: 0;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.report-note {
+	color: var(--hb-color-text-muted);
+}
+.report-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+}
+.report-status:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.report-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-3);
+}

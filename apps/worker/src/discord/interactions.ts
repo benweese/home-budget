@@ -19,6 +19,7 @@ import { FAILED_TEXT, askBobForDiscordMessage, fitToDiscord } from "./ask-bob.ts
 import { respondToButton } from "./buttons.ts";
 import type { DiscordMessage } from "./message.ts";
 import { isSnowflake, postFollowUp } from "./follow-up.ts";
+import { reportFromDiscord } from "./bug.ts";
 
 const optionValue = z.union([z.string(), z.number(), z.boolean()]);
 
@@ -113,6 +114,12 @@ export async function respondToInteraction(
 		now: Date,
 		userId: string | undefined,
 	) => Promise<string | DiscordMessage> = askBobForDiscordMessage,
+	report: (
+		env: Bindings,
+		text: string,
+		now: Date,
+		userId: string | undefined,
+	) => Promise<string> = reportFromDiscord,
 ): Promise<InteractionResponse> {
 	if (interaction.type === PING) return { type: PONG };
 	if (interaction.type !== APPLICATION_COMMAND && interaction.type !== MESSAGE_COMPONENT) {
@@ -142,7 +149,13 @@ export async function respondToInteraction(
 			option.value === undefined ? [] : [[option.name, option.value] as const],
 		),
 	);
-	const reply = await handler({ env, now, options, ask: (question) => ask(env, question, now, userId) });
+	const reply = await handler({
+		env,
+		now,
+		options,
+		ask: (question) => ask(env, question, now, userId),
+		report: (text) => report(env, text, now, userId),
+	});
 	if (reply.kind === "say") return message(reply.text, reply.ephemeral);
 
 	// A slow answer needs the app id and the interaction's token to be posted afterward; without them, say so now.

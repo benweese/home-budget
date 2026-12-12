@@ -64,7 +64,7 @@ test("the real app's avatar menu ends with Log out, a plain link to the address 
 	expect(root.querySelector(".site-header")?.textContent).not.toContain("Signed in as");
 	await expect.poll(() => menuLinks(root).at(-1)).toEqual({ text: "Log out", href: "/example/log-out" });
 	// A member: Account and Log out (Settings is the admin's). The page menu holds none of them.
-	expect(menuLinks(root).map((l) => l.text)).toEqual(["Account", "Log out"]);
+	expect(menuLinks(root).map((l) => l.text)).toEqual(["Account", "Report a problem", "Log out"]);
 	const pageMenu = [...root.querySelectorAll('nav[aria-label="Switch page"] a')].map((a) => a.textContent);
 	expect(pageMenu).toEqual([
 		"Dashboard",
@@ -83,7 +83,7 @@ test("no sign-out address (a local setup): no Log out in the avatar menu, and th
 	const root = mount(<App />);
 	await openAvatarMenu(root);
 	expect(root.querySelector(".site-header")?.textContent).not.toContain("Signed in as");
-	await expect.poll(() => menuLinks(root).length).toBe(1);
+	await expect.poll(() => menuLinks(root).length).toBe(2);
 	expect(menuLinks(root).map((l) => l.text)).not.toContain("Log out");
 	await expect.element(page.getByText("Logging out isn't available in this setup.")).toBeVisible();
 });

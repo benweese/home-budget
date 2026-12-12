@@ -131,6 +131,7 @@ import { createMockBulkFix } from "./mock-bulk-fix.ts";
 import { createMockCards, type MockCards } from "./mock-cards.ts";
 import { createMockTags, type MockTags } from "./mock-tags.ts";
 import { createMockBob } from "./mock-bob.ts";
+import { createMockBugReports, type MockBugReports } from "./mock-bug-report.ts";
 import { createMockFlags } from "./mock-flags.ts";
 import { createMockInsights } from "./mock-insights.ts";
 import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
@@ -168,6 +169,8 @@ export interface MockDataSource extends DataSource {
 	storedPhone: MockAccount["storedPhone"];
 	/** What the Worker would write in the audit log for each change on the Account page, in order: fixed words, never the value. */
 	accountAudit: MockAccount["accountAudit"];
+	/** What the demo "logged" as problem reports (cleaned words and page), for tests. */
+	bugReportsLogged: MockBugReports["bugReportsLogged"];
 	/** Every card row, a removed one too (archived, never deleted). */
 	accountCards: MockAccount["accountCards"];
 	/** The card rows the Cards page removed (archived, not deleted), oldest first. */
@@ -1034,6 +1037,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			timeZone: reconcileStart.timeZone,
 			fail: () => (broken ? unreachable() : undefined),
 		}),
+		...createMockBugReports(options.bugReport, () => (broken ? unreachable() : undefined)),
 		...createMockBob({
 			asker: {
 				id: personId,

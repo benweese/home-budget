@@ -16,6 +16,8 @@
 import {
 	accountProfileSchema,
 	accountResultSchema,
+	bugReportLoggedSchema,
+	bugReportStatusSchema,
 	addChargeResultSchema,
 	aliasApplyPreviewResultSchema,
 	aliasMergePreviewResultSchema,
@@ -88,6 +90,8 @@ import {
 import type {
 	AccountChangeBody,
 	AccountResult,
+	BugReportBody,
+	BugReportStatus,
 	PlanWriteResult,
 	AliasApplyPreviewBody,
 	AliasCleanupBody,
@@ -187,6 +191,7 @@ import {
 	type AddTransactionRequest,
 	type AddTransactionResult,
 	type BobSuggestion,
+	type BugReportResult,
 	type BulkFixRequest,
 	type BulkUndoRequest,
 	type EditTransactionRequest,
@@ -942,6 +947,29 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		// Bob: the suggested questions and one question. The browser only asks the Worker; no model is ever called from here.
 		bobChips: (): Promise<readonly BobSuggestion[]> =>
 			call(async () => parsed(await sendWithLogin(`${base}/api/bob/chips`), bobChipsSchema)),
+
+		// Report a problem: whether it is set up, and one report. The Worker's refusals (503 not set up, 429 over the hour, 502 GitHub
+		// said no, 400 for words that were refused) are answers here, not errors; only a server that can't be reached is.
+		bugReportStatus: (): Promise<BugReportStatus> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/bug-report`), bugReportStatusSchema)),
+
+		sendBugReport: (body: BugReportBody): Promise<BugReportResult> =>
+			call(async () => {
+				const answer = await sendJson(`${base}/api/bug-report`, body);
+				if (answer.ok) return { kind: "logged" as const, ...(await parsed(answer, bugReportLoggedSchema)) };
+				const failure = errorFrom(answer.status, await bodyOf(answer));
+				switch (failure.code) {
+					case "not_set_up":
+						return { kind: "off" as const };
+					case "rate_limited":
+						return { kind: "limit" as const };
+					case "upstream_failed":
+						return { kind: "failed" as const };
+					case "invalid_request":
+						if (answer.status === 400) return { kind: "refused" as const, message: failure.message };
+				}
+				throw failure;
+			}),
 
 		// The dashboard's Insights widgets: one read for all of them, already summed and worded by core on the server.
 		getInsights: (): Promise<InsightsView> =>

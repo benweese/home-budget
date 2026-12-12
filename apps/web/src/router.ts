@@ -10,6 +10,17 @@ import { normalizePath } from "./route-match.ts";
 export const currentPath = signal(normalizePath(location.pathname));
 
 /**
+ * The page shown before this one in this visit (undefined at the first page). "Report a problem" reads it to say which page the
+ * person was on; it is never stored and never sent anywhere but into that one field.
+ */
+export const cameFrom = signal<string | undefined>(undefined);
+
+const showPath = (next: string): void => {
+	if (next !== currentPath.value) cameFrom.value = currentPath.value;
+	currentPath.value = next;
+};
+
+/**
  * Goes to a path. The query string stays (it carries the mock switches), so a link inside the app keeps its
  * `?mock=…`. `replace` swaps the history entry (a redirect), otherwise Back returns here.
  */
@@ -18,9 +29,9 @@ export function navigate(path: string, options: { replace?: boolean } = {}): voi
 	const url = `${next}${location.search}`;
 	if (options.replace) history.replaceState(null, "", url);
 	else history.pushState(null, "", url);
-	currentPath.value = next;
+	showPath(next);
 }
 
 window.addEventListener("popstate", () => {
-	currentPath.value = normalizePath(location.pathname);
+	showPath(normalizePath(location.pathname));
 });
