@@ -1,8 +1,8 @@
 import {
 	AUDIT_AREA_LABELS,
+	AUDIT_FILTERS,
 	DROP_CONFIRM,
 	HISTORY_PAGE,
-	type AuditFilter,
 	type AuditHistoryView,
 	type ReconcilePerson,
 	type UndoView,
@@ -506,7 +506,7 @@ function Activity({ ui }: { ui: ReconcileUi }) {
 			<ChoiceField
 				legend="Show changes in"
 				value={view?.filter ?? "all"}
-				options={(Object.keys(AUDIT_AREA_LABELS) as AuditFilter[]).map((value) => ({
+				options={AUDIT_FILTERS.map((value) => ({
 					value,
 					label: AUDIT_AREA_LABELS[value],
 				}))}
@@ -560,9 +560,7 @@ function Activity({ ui }: { ui: ReconcileUi }) {
 				}}
 			>
 				<summary>Activity: who changed what</summary>
-				<div role="group" aria-label="Activity">
-					{body}
-				</div>
+				<div class="rec-activity-body">{body}</div>
 			</details>
 		);
 	}

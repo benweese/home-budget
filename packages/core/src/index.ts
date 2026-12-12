@@ -501,7 +501,7 @@ export {
 	type EntryOwnerFacts,
 } from "./pull.ts";
 export {
-	leaveSkippedLines,
+	withoutSkippedAdds,
 	planUndo,
 	skippedBankLines,
 	undoDoneWords,
@@ -511,6 +511,7 @@ export {
 	UNDO_BUTTON,
 	UNDO_HEADING,
 	UNDO_NONE_WORDS,
+	UNDO_STALE_WORDS,
 	UNDO_NO,
 	UNDO_QUESTION,
 	UNDO_YES,

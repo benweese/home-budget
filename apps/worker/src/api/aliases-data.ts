@@ -37,6 +37,7 @@ import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
 import { loadHousehold, type Household } from "./load.ts";
 import { privacyFor, type Privacy } from "./privacy.ts";
+import { UNDO_ENTRY_ACTION } from "./reconcile-undo.ts";
 import { settingsOn } from "./views.ts";
 
 /** How far back the recent lines reach, in days before today. */
@@ -202,7 +203,7 @@ export async function loadAliasesSnapshot(
 	return aliasesSnapshotOf(household, aliases, clock, viewer, withNotes, new Set(), withVarying);
 }
 
-/** The ids of the entries a person has changed since they were added: any audit line by a person that isn't an alias apply. */
+/** The ids of the entries a person has changed since they were added: any audit line by a person that isn't a create, an alias apply or an undo's line. */
 export async function loadPersonEditedIds(db: Db): Promise<Set<string>> {
 	const rows = await db
 		.selectDistinct({ id: t.auditLog.recordId })
@@ -212,6 +213,8 @@ export async function loadPersonEditedIds(db: Db): Promise<Set<string>> {
 				eq(t.auditLog.tableName, "entries"),
 				eq(t.auditLog.actorKind, "person"),
 				ne(t.auditLog.action, "create"),
+				// An undo's own line on each line it took back is the admin's undo, not an edit of the entry.
+				ne(t.auditLog.action, UNDO_ENTRY_ACTION),
 				sql`(${t.auditLog.after} IS NULL OR json_extract(${t.auditLog.after}, '$.viaAlias') IS NULL)`,
 			),
 		);

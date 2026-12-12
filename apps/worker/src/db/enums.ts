@@ -88,5 +88,5 @@ export const RECONCILE_CHANGE_KINDS = ["added", "changed"] as const;
 export type ReconcileChangeKind = (typeof RECONCILE_CHANGE_KINDS)[number];
 
 /** What an undo did with one of those rows. */
-export const RECONCILE_UNDO_RESULTS = ["reverted", "edited", "gone"] as const;
-export type ReconcileUndoResult = (typeof RECONCILE_UNDO_RESULTS)[number];
+export const RECONCILE_UNDO_ROW_RESULTS = ["reverted", "edited", "gone"] as const;
+export type ReconcileUndoRowResult = (typeof RECONCILE_UNDO_ROW_RESULTS)[number];

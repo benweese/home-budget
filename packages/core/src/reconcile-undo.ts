@@ -10,14 +10,14 @@
  *   that was edited since is left alone ("edited"); one that is archived or missing is already gone ("gone").
  * - **Locked lines.** The lines a run adds are Posted and confirmed, so they are locked the moment they exist. The run made them, and
  *   undoing the run is the one thing that takes them back, so a lock alone is not a reason to leave one.
- * - **Never added again.** The bank lines of the entries an undo hid are remembered (`skippedBankLines`), and the next pull leaves them
- *   out (`leaveSkippedLines`) so the hourly pull does not put them straight back.
+ * - **Never added again.** The bank lines of the entries an undo hid are remembered (`skippedBankLines`). The next pull still reads
+ *   and matches them like any other line (an alias fix may let one confirm a planned entry), but never creates a new entry for one
+ *   (`withoutSkippedAdds`), so the hourly pull does not put them straight back.
  */
 
 import type { IsoDate } from "./dates.ts";
 import { formatMoment } from "./format.ts";
 import { updatedAtOf } from "./freshness.ts";
-import type { BankItem } from "./reconcile.ts";
 
 /** What the Worker keeps for each entry a live run wrote. */
 export type UndoChangeKind = "added" | "changed";
@@ -193,17 +193,29 @@ export function skippedBankLines(
 ): ReadonlySet<string> {
 	const ids = new Set<string>();
 	for (const c of changes) {
-		if (c.kind === "added" && c.undone === "reverted" && c.bankLineId !== null) ids.add(c.bankLineId);
+		// A blank id names no line in particular: remembering it would hide every later line the bank sends without one.
+		if (
+			c.kind === "added" &&
+			c.undone === "reverted" &&
+			c.bankLineId !== null &&
+			c.bankLineId.trim() !== ""
+		) {
+			ids.add(c.bankLineId);
+		}
 	}
 	return ids;
 }
 
-/** The bank's lines without the ones an undo took back. Everything else is read as usual. */
-export function leaveSkippedLines(
-	items: readonly BankItem[],
+/**
+ * The adds a pull may make, without the ones for a bank line an undo took back. Only the add is suppressed: the line was still read
+ * and matched, so it can confirm a planned entry (the usual reason to undo is a wrong alias) but is never created again.
+ */
+export function withoutSkippedAdds<T extends { readonly bank: { readonly id: string } }>(
+	adds: readonly T[],
 	skipped: ReadonlySet<string> | undefined,
-): readonly BankItem[] {
-	return skipped === undefined || skipped.size === 0 ? items : items.filter((i) => !skipped.has(i.id));
+): readonly T[] {
+	if (skipped === undefined || skipped.size === 0) return adds;
+	return adds.filter((a) => !skipped.has(a.bank.id));
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -226,6 +238,16 @@ export const UNDO_NONE_WORDS: Readonly<Record<UndoNoneReason, string>> = {
 	"nothing-left":
 		"Every line the last run wrote has been edited or removed since, so nothing can be taken back.",
 };
+
+/** Said before the press when the run added lines: they are not created again, but a planned line can still match them. */
+const UNDO_ADDED_NOTE =
+	"The bank lines it added will not be added again as new lines, but they can still match a planned line.";
+/** Said before the press when the run changed lines: for those, Undo is a pause until the bank stops showing them that way. */
+const UNDO_CHANGED_NOTE =
+	"A line it changed goes back, but the next pull can change it again while the bank still shows it the same way, so for those lines Undo is a pause.";
+/** What a press for a run that is no longer the newest says (nothing is written). */
+export const UNDO_STALE_WORDS =
+	"Reconcile ran again, or a line changed while you were pressing. Nothing was undone. Read the page again and try once more.";
 
 export const UNDO_HEADING = "Undo the last reconcile";
 export const UNDO_BUTTON = "Undo the last reconcile";
@@ -297,12 +319,10 @@ export function undoView(offer: UndoOffer | undefined, timeZone: string, today: 
 		);
 	}
 	if (offer.revertAdded > 0) {
-		details.push("The bank lines it added will not be added again by the next pull.");
+		details.push(UNDO_ADDED_NOTE);
 	}
 	if (offer.revertChanged > 0) {
-		details.push(
-			"A line it changed may be changed again by the next pull if the bank still shows it the same way.",
-		);
+		details.push(UNDO_CHANGED_NOTE);
 	}
 	details.push("You can undo a run once, and an undo can't be undone.");
 	return {

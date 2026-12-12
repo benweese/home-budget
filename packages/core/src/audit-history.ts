@@ -284,7 +284,6 @@ export function auditHistoryView(
 ): AuditHistoryView {
 	const today: IsoDate = dateInZone(now, timeZone);
 	const list = page?.lines ?? [];
-	const total = page?.total ?? 0;
 	return {
 		filter,
 		/* eslint-disable security/detect-object-injection -- AUDIT_AREA_LABELS has one entry for every filter and area */
@@ -299,9 +298,9 @@ export function auditHistoryView(
 		})),
 		/* eslint-enable security/detect-object-injection */
 		statusText:
-			list.length === 0
+			page === undefined || list.length === 0
 				? ""
-				: `Showing ${String(list.length)} of ${String(total)} ${total === 1 ? "change" : "changes"}.`,
+				: `Showing ${String(list.length)} of ${String(page.total)} ${page.total === 1 ? "change" : "changes"}.`,
 		hasMore: page?.hasMore ?? false,
 		emptyText: filter === "all" ? AUDIT_EMPTY_WORDS : AUDIT_EMPTY_FILTERED_WORDS,
 	};

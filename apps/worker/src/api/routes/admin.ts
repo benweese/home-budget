@@ -1500,8 +1500,8 @@ export const adminRoutes = new Hono<AppEnv>()
 		smallBody,
 		validate("json", reconcileUndoBodySchema),
 		async (c) => {
-			const { requestId } = c.req.valid("json");
-			return c.json(await undoLastReconcile(c.get("db"), c.get("viewer"), c.get("clock"), requestId));
+			const { requestId, runId } = c.req.valid("json");
+			return c.json(await undoLastReconcile(c.get("db"), c.get("viewer"), c.get("clock"), requestId, runId));
 		},
 	)
 

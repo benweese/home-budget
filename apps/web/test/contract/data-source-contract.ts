@@ -1549,7 +1549,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 
 			it("Undo the last reconcile and the change history: a Member is refused both with a 403", async () => {
 				const source = await world.open("morticia");
-				const undo: unknown = await source.reconcileUndo({ requestId: requestId() }).then(
+				const undo: unknown = await source.reconcileUndo({ requestId: requestId(), runId: "run-1" }).then(
 					() => undefined,
 					(e: unknown) => e,
 				);
@@ -1572,10 +1572,22 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			it("Undo answers in words that fit the wire shape, and the same press answered again gives the same answer (MR-250)", async () => {
 				const source = await world.open("gomez");
 				const id = requestId();
-				const first = await source.reconcileUndo({ requestId: id });
+				const offered = (await source.reconcileSnapshot()).undo;
+				const runId = offered?.kind === "ready" ? offered.run.runId : "run-1";
+				const first = await source.reconcileUndo({ requestId: id, runId });
 				expect(reconcileUndoResultSchema.safeParse(first).success).toBe(true);
 				expect(first.message).not.toBe("");
-				expect(await source.reconcileUndo({ requestId: id })).toEqual(first);
+				expect(await source.reconcileUndo({ requestId: id, runId })).toEqual(first);
+			});
+
+			it("an Undo press that names another run than the newest is refused as stale and writes nothing", async () => {
+				const source = await world.open("gomez");
+				const before = (await source.reconcileSnapshot()).undo;
+				const answer = await source.reconcileUndo({ requestId: requestId(), runId: "run-not-the-newest" });
+				expect(reconcileUndoResultSchema.safeParse(answer).success).toBe(true);
+				// A page with nothing to undo says that first; otherwise the run is the one that is wrong.
+				if (before?.kind === "ready") expect(answer).toMatchObject({ kind: "refused", reason: "stale" });
+				expect((await source.reconcileSnapshot()).undo).toEqual(before);
 			});
 
 			it("the change history is newest first, content-free, pages, and filters by area (MR-251)", async () => {

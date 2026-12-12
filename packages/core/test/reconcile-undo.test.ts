@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-	leaveSkippedLines,
 	parseIsoDate,
 	planUndo,
 	pullReconcile,
@@ -8,9 +7,12 @@ import {
 	undoDoneWords,
 	undoTarget,
 	undoView,
+	withoutSkippedAdds,
 	wroteWords,
+	type AliasRow,
 	type BankItem,
 	type PullInput,
+	type ReconcileEntry,
 	type UndoEntryNow,
 	type UndoInput,
 	type UndoRunFacts,
@@ -177,6 +179,13 @@ describe("planUndo: what is taken back and what is left alone", () => {
 		expect(plan.leave).toEqual([]);
 	});
 
+	it("breaks a tie on the same start by the smaller id, whatever order the runs come in", () => {
+		const a = run("run-a", RUN_AT);
+		const b = run("run-b", RUN_AT);
+		expect(undoTarget([a, b])?.id).toBe("run-a");
+		expect(undoTarget([b, a])?.id).toBe("run-a");
+	});
+
 	it("does not fall back to an older run once the newest has been undone", () => {
 		const input = base({
 			runs: [run("run-0", "2026-12-03T08:00:00.000Z"), run("run-1", RUN_AT)],
@@ -197,6 +206,9 @@ describe("bank lines an undo took back are never added again (MR-251)", () => {
 			{ kind: "added", undone: null, bankLineId: "b-4" },
 			{ kind: "changed", undone: "reverted", bankLineId: null },
 			{ kind: "changed", undone: "reverted", bankLineId: "b-5" },
+			// A blank id would name every line the bank sends without one.
+			{ kind: "added", undone: "reverted", bankLineId: "" },
+			{ kind: "added", undone: "reverted", bankLineId: "  " },
 		]);
 		expect([...ids]).toEqual(["b-1"]);
 	});
@@ -206,39 +218,91 @@ describe("bank lines an undo took back are never added again (MR-251)", () => {
 		{ id: "b-2", amountCents: -2_000, description: "B", pending: false, posted: d("2026-12-04") },
 	];
 
-	it("leaves the listed ids out and keeps the rest in order", () => {
-		expect(leaveSkippedLines(items, new Set(["b-1"])).map((i) => i.id)).toEqual(["b-2"]);
-		expect(leaveSkippedLines(items, new Set()).map((i) => i.id)).toEqual(["b-1", "b-2"]);
-		expect(leaveSkippedLines(items, undefined)).toBe(items);
+	it("drops the adds of the listed bank lines and keeps the rest in order", () => {
+		const adds = items.map((bank) => ({ bank }));
+		expect(withoutSkippedAdds(adds, new Set(["b-1"])).map((a) => a.bank.id)).toEqual(["b-2"]);
+		expect(withoutSkippedAdds(adds, new Set()).map((a) => a.bank.id)).toEqual(["b-1", "b-2"]);
+		expect(withoutSkippedAdds(adds, undefined)).toBe(adds);
 	});
 
-	it("keeps a pull from adding the line again, and from counting it", () => {
-		const input: PullInput = {
-			bankItems: items,
-			entries: [],
-			aliases: [],
-			movements: [],
-			words: {
-				virtualCard: { start: "VCX", marker: "VCARDCO" },
-				debitLeads: [],
-				cardWord: "Card",
-				placeCodes: [],
-				transferWords: [],
-			},
-			accounts: [],
-			cards: [],
-			mortgageWords: [],
-			paycheckWords: [],
-			virtualCardOwner: "gomez",
-			today: d("2026-12-08"),
-			windowFrom: d("2026-11-25"),
-			rollState: new Map(),
-			rollCapDays: 3,
-		};
-		expect(pullReconcile(input).adds.map((a) => a.bank.id)).toEqual(["b-1", "b-2"]);
-		const skipping = pullReconcile({ ...input, skippedBankLines: new Set(["b-1"]) });
+	const baseInput: PullInput = {
+		bankItems: items,
+		entries: [],
+		aliases: [],
+		movements: [],
+		words: {
+			virtualCard: { start: "VCX", marker: "VCARDCO" },
+			debitLeads: [],
+			cardWord: "Card",
+			placeCodes: [],
+			transferWords: [],
+		},
+		accounts: [],
+		cards: [],
+		mortgageWords: [],
+		paycheckWords: [],
+		virtualCardOwner: "gomez",
+		today: d("2026-12-08"),
+		windowFrom: d("2026-11-25"),
+		rollState: new Map(),
+		rollCapDays: 3,
+	};
+
+	it("keeps a pull from adding the line again, and from counting it as one to add", () => {
+		expect(pullReconcile(baseInput).adds.map((a) => a.bank.id)).toEqual(["b-1", "b-2"]);
+		const skipping = pullReconcile({ ...baseInput, skippedBankLines: new Set(["b-1"]) });
 		expect(skipping.adds.map((a) => a.bank.id)).toEqual(["b-2"]);
 		expect(skipping.counts.missing).toBe(1);
+	});
+
+	it("takes a skipped pending line out of the pending count too, and nothing else", () => {
+		const pending: BankItem = { id: "b-3", amountCents: -500, description: "C", pending: true };
+		const input = { ...baseInput, bankItems: [...items, pending] };
+		const whole = pullReconcile(input);
+		expect(whole.counts).toMatchObject({ missing: 3, pending: 1, matched: 0 });
+		const skipping = pullReconcile({ ...input, skippedBankLines: new Set(["b-3", "b-1"]) });
+		expect(skipping.counts).toMatchObject({ missing: 1, pending: 0, matched: 0, extra: 0 });
+		expect(skipping.adds.map((a) => a.bank.id)).toEqual(["b-2"]);
+	});
+
+	it("still lets a skipped line match a planned entry once an alias fix makes them agree, and never re-creates it", () => {
+		const planned: ReconcileEntry = {
+			id: "e-planned",
+			date: d("2026-12-04"),
+			amountCents: -1_000,
+			note: "Cobweb Cafe",
+			status: "planned",
+			source: "typed",
+			confirmed: false,
+		};
+		// The bank's amount is a little different (a tip), so only the merchant can pair them.
+		const bankLine: BankItem = {
+			id: "b-1",
+			amountCents: -1_250,
+			description: "CBWB CAFE 0042",
+			pending: false,
+			posted: d("2026-12-04"),
+		};
+		const skipped = new Set(["b-1"]);
+		const input: PullInput = {
+			...baseInput,
+			bankItems: [bankLine],
+			entries: [planned],
+			skippedBankLines: skipped,
+		};
+		// Before the alias fix the line does not read as the same merchant: it is not added, and the entry is not touched.
+		const before = pullReconcile(input);
+		expect(before.adds).toEqual([]);
+		expect(before.updates).toEqual([]);
+		expect(before.counts).toMatchObject({ matched: 0, missing: 0 });
+		// After it (the point of undoing a wrong add) the same skipped line confirms the planned entry.
+		const alias: AliasRow = { match: "cbwb cafe", merchant: "Cobweb Cafe" };
+		const after = pullReconcile({ ...input, aliases: [alias] });
+		expect(after.adds).toEqual([]);
+		expect(after.counts).toMatchObject({ amountDiffers: 1, missing: 0 });
+		expect(
+			after.updates.map((u) => [u.before.id, u.after.status, u.after.confirmed, u.after.amountCents]),
+		).toEqual([["e-planned", "posted", false, -1_250]]);
 	});
 });
 
@@ -272,22 +336,34 @@ describe("the words", () => {
 			"The last run that wrote anything was yesterday, 3:00 AM: it added 2 lines and changed 1 line.",
 		);
 		expect(ready.confirm?.details).toContain(
-			"The bank lines it added will not be added again by the next pull.",
+			"The bank lines it added will not be added again as new lines, but they can still match a planned line.",
 		);
 		expect(ready.confirm?.details).toContain(
-			"A line it changed may be changed again by the next pull if the bank still shows it the same way.",
+			"A line it changed goes back, but the next pull can change it again while the bank still shows it the same way, so for those lines Undo is a pause.",
 		);
 		// Nothing was edited or removed, so it says nothing about either.
 		expect(ready.confirm?.details.join(" ")).not.toMatch(/edited since|already removed/);
+	});
+
+	it("promises about added lines when only one can be taken back, and about changed ones likewise", () => {
+		const one = base({
+			changes: [
+				{ runId: "run-1", entryId: "e-add-1", kind: "added", undone: null },
+				{ runId: "run-1", entryId: "e-chg-1", kind: "changed", undone: null },
+			],
+		});
+		const view = undoView(planUndo(one).offer, "America/New_York", d("2026-12-05"));
+		expect(view.confirm?.details.join(" ")).toContain("added again as new lines");
+		expect(view.confirm?.details.join(" ")).toContain("can change it again");
 	});
 
 	it("makes no promise about changed lines when none of them can be taken back", () => {
 		const entries = new Map(base().entries);
 		entries.set("e-chg-1", { archived: false, updatedAt: OTHER_AT });
 		const view = undoView(planUndo(base({ entries })).offer, "America/New_York", today);
-		expect(view.confirm?.details.join(" ")).not.toContain("may be changed again");
+		expect(view.confirm?.details.join(" ")).not.toContain("can change it again");
 		expect(view.confirm?.details).toContain(
-			"The bank lines it added will not be added again by the next pull.",
+			"The bank lines it added will not be added again as new lines, but they can still match a planned line.",
 		);
 	});
 
@@ -299,7 +375,7 @@ describe("the words", () => {
 		expect(view.confirm?.details).toContain("1 line was edited since, so it will be left alone.");
 		expect(view.confirm?.details).toContain("1 line is already removed, so there is nothing to take back.");
 		// Nothing added is taken back here, so it makes no promise about added lines.
-		expect(view.confirm?.details.join(" ")).not.toContain("will not be added again");
+		expect(view.confirm?.details.join(" ")).not.toContain("added again as new lines");
 	});
 
 	it("says when it was undone, and what it left alone", () => {

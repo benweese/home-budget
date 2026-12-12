@@ -114,7 +114,11 @@ const auditAfterUpdate = (
  * What an undo needs to put a changed entry back (MR-250): the columns a pull writes, as they were, and the entry's roll state.
  * Held as JSON in `reconcile_changes.before_json`; `undo.ts` reads it with {@link parseBefore} (kept next to it).
  */
-export const beforeJson = (before: StoredEntry, roll: RollState | undefined): string =>
+export const beforeJson = (
+	before: StoredEntry,
+	roll: RollState | undefined,
+	rollAfter: RollState | undefined,
+): string =>
 	JSON.stringify({
 		date: before.date,
 		amountCents: before.amountCents,
@@ -127,6 +131,11 @@ export const beforeJson = (before: StoredEntry, roll: RollState | undefined): st
 		sortOrder: before.sortOrder ?? null,
 		expectedFinalCents: before.expectedFinalCents ?? null,
 		roll: roll === undefined ? null : { origin: roll.origin ?? null, vanishedOn: roll.vanishedOn ?? null },
+		// What the run left as the roll state (null: none). An undo puts `roll` back only where the roll state is still this.
+		rollAfter:
+			rollAfter === undefined
+				? null
+				: { origin: rollAfter.origin ?? null, vanishedOn: rollAfter.vanishedOn ?? null },
 	});
 
 /** A row kept for the undo, written only while the entry carries this pull's stamp: a change that lost a race leaves none. */
@@ -303,7 +312,25 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 			);
 			// What the undo needs to put it back, only if this change landed.
 			statements.push(
-				changeRowAfterUpdate(db, run.id, entryId, at, beforeJson(before, live.oldRollState.get(entryId))),
+				changeRowAfterUpdate(
+					db,
+					run.id,
+					entryId,
+					at,
+					beforeJson(before, live.oldRollState.get(entryId), live.nextRollState.get(entryId)),
+				),
+			);
+		}
+		// The run's own count of changes is the ones that landed, so a run whose changes all lost a race to a person's edit
+		// counts as having written nothing (and is never the run an undo offers).
+		if (changes.size > 0) {
+			statements.push(
+				db
+					.update(t.reconcileRuns)
+					.set({
+						updated: sql`(SELECT count(*) FROM reconcile_changes WHERE run_id = ${run.id} AND kind = 'changed')`,
+					})
+					.where(eq(t.reconcileRuns.id, run.id)),
 			);
 		}
 

@@ -44,7 +44,7 @@ import type {
 	MovementKind,
 	PaycheckFlag,
 	ReconcileChangeKind,
-	ReconcileUndoResult,
+	ReconcileUndoRowResult,
 	RecurringKind,
 	RecurringSubkind,
 	Role,
@@ -992,14 +992,13 @@ export const reconcileChanges = sqliteTable(
 		runId: text("run_id")
 			.notNull()
 			.references(() => reconcileRuns.id),
-		entryId: text("entry_id")
-			.notNull()
-			.references(() => entries.id),
+		// No foreign key: a Ledger Remove deletes a Planned line for real, and this log must never stop that. A missing entry is "gone".
+		entryId: text("entry_id").notNull(),
 		kind: text("kind").$type<ReconcileChangeKind>().notNull(),
 		bankLineId: text("bank_line_id"),
 		/** JSON of the entry columns a pull changes, and its roll state, as they were; only for a `changed` row. */
 		beforeJson: text("before_json"),
-		undone: text("undone").$type<ReconcileUndoResult>(),
+		undone: text("undone").$type<ReconcileUndoRowResult>(),
 	},
 	(t) => [
 		check("reconcile_changes_kind", oneOf(t.kind, RECONCILE_CHANGE_KINDS)),
@@ -1009,7 +1008,7 @@ export const reconcileChanges = sqliteTable(
 		),
 		check(
 			"reconcile_changes_shape",
-			sql`(${t.kind} = 'added' AND ${t.beforeJson} IS NULL AND ${t.bankLineId} IS NOT NULL AND length(${t.bankLineId}) BETWEEN 1 AND 200) OR (${t.kind} = 'changed' AND ${t.beforeJson} IS NOT NULL AND json_valid(${t.beforeJson}) AND ${t.bankLineId} IS NULL)`,
+			sql`(${t.kind} = 'added' AND ${t.beforeJson} IS NULL AND ${t.bankLineId} IS NOT NULL) OR (${t.kind} = 'changed' AND ${t.beforeJson} IS NOT NULL AND json_valid(${t.beforeJson}) AND ${t.bankLineId} IS NULL)`,
 		),
 		uniqueIndex("reconcile_changes_run_entry_idx").on(t.runId, t.entryId),
 		index("reconcile_changes_entry_idx").on(t.entryId),

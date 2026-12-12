@@ -64,6 +64,7 @@ import {
 	pageAuditLines,
 	undoDoneWords,
 	UNDO_NONE_WORDS,
+	UNDO_STALE_WORDS,
 } from "@home-budget/core";
 import {
 	pullNowDoneWords,
@@ -1025,6 +1026,9 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 				result = { kind: "refused", reason: "nothing", message: UNDO_NONE_WORDS[reason] };
 			} else if (offer.kind === "undone") {
 				result = { kind: "refused", reason: "already", message: "That run was already undone." };
+			} else if (offer.run.runId !== request.runId) {
+				// The newest run isn't the one the question named: nothing is written.
+				result = { kind: "refused", reason: "stale", message: UNDO_STALE_WORDS };
 			} else {
 				undoneAt = clock.toISOString();
 				const reverted = offer.revertAdded + offer.revertChanged;

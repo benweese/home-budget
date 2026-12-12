@@ -166,6 +166,11 @@ describe("auditHistoryView", () => {
 		expect(auditFilterOf("rules")).toBe("rules");
 		expect(auditFilterOf("nope")).toBe("all");
 		expect(auditHistoryView(undefined, "all", now, "America/New_York").rows).toEqual([]);
+		// Nothing read yet: nothing to show more of, and no status.
+		expect(auditHistoryView(undefined, "all", now, "America/New_York")).toMatchObject({
+			hasMore: false,
+			statusText: "",
+		});
 	});
 });
 

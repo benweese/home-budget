@@ -774,7 +774,9 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		reconcileUndo: (request: ReconcileUndoRequest): Promise<ReconcileUndoResult> =>
 			call(async () =>
 				parsed(
-					await client.api.reconcile.undo.$post({ json: { requestId: request.requestId } }),
+					await client.api.reconcile.undo.$post({
+						json: { requestId: request.requestId, runId: request.runId },
+					}),
 					reconcileUndoResultSchema,
 				),
 			),

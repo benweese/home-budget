@@ -415,10 +415,13 @@ describe("the undo and Reconcile button wire shapes", () => {
 		expect(reconcileSnapshot("undone").runs.some((r) => r.undoneAt !== undefined)).toBe(true);
 	});
 
-	it("Undo (MR-250): a strict body with a request id; answers round-trip; a refusal names one of three reasons", () => {
-		const body = { requestId: "request-0001" };
+	it("Undo (MR-250): a strict body with a request id and the run the question named; answers round-trip; a refusal names one of three reasons", () => {
+		const body = { requestId: "request-0001", runId: "run-1" };
 		expect(reconcileUndoBodySchema.safeParse(body).success).toBe(true);
-		expect(reconcileUndoBodySchema.safeParse({ ...body, runId: "run-1" }).success).toBe(false);
+		expect(reconcileUndoBodySchema.safeParse({ ...body, extra: 1 }).success).toBe(false);
+		// Both are required: a press that names no run can't be checked against the newest one.
+		expect(reconcileUndoBodySchema.safeParse({ requestId: "request-0001" }).success).toBe(false);
+		expect(reconcileUndoBodySchema.safeParse({ runId: "run-1" }).success).toBe(false);
 		expect(reconcileUndoBodySchema.safeParse({}).success).toBe(false);
 		const done = { kind: "done", reverted: 2, leftEdited: 1, leftGone: 0, message: "Done." } as const;
 		expect(reconcileUndoResultSchema.parse(overTheWire(done))).toEqual(done);

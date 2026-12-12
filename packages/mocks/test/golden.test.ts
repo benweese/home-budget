@@ -10,7 +10,7 @@ import {
 	addDays,
 	auditHistoryView,
 	classifyAuditLine,
-	leaveSkippedLines,
+	withoutSkippedAdds,
 	planUndo,
 	skippedBankLines,
 	undoDoneWords,
@@ -3573,7 +3573,7 @@ describe("undoing a reconcile and its history (MR-250, MR-251)", () => {
 
 	rule(
 		"MR-251",
-		"a bank line whose added entry was taken back is left out of later pulls; the history says who, what and when and holds no amount or name",
+		"a bank line whose added entry was taken back is never added again by a later pull, but still matches; the history says who, what and when and holds no amount or name",
 		() => {
 			const bank = (id: string, amountCents: number): BankItem => ({
 				id,
@@ -3589,7 +3589,13 @@ describe("undoing a reconcile and its history (MR-250, MR-251)", () => {
 				{ kind: "added", undone: null, bankLineId: "bank-later" },
 			]);
 			expect([...skipped]).toEqual(["bank-coffee"]);
-			expect(leaveSkippedLines(lines, skipped).map((l) => l.id)).toEqual(["bank-coffee-2"]);
+			// Only the add is left out: the line is still read, so it can match a planned entry.
+			expect(
+				withoutSkippedAdds(
+					lines.map((bank) => ({ bank })),
+					skipped,
+				).map((a) => a.bank.id),
+			).toEqual(["bank-coffee-2"]);
 			expect(classifyAuditLine("scheduled_job", "create")).toBeUndefined();
 			const view = auditHistoryView(
 				{

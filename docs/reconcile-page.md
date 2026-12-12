@@ -94,10 +94,16 @@ If a run got something wrong, **Undo the last reconcile** takes back what that r
   later run changed is **left alone and counted** ("1 line was edited since, so it was left alone"); one that was removed since is
   counted as already removed. A day being locked is not a reason to leave a line by itself: reconcile locks the lines it adds.
 - **What taking back means.** A line the run **added** is archived (it stays in the record, hidden from your lists). A line it **changed**
-  goes back the way it was. Bank balances are facts from the bank and don't change, so a day can show a gap until the lines are put back.
-- **Not added again.** The bank lines of the lines an undo archived are remembered and left out of later pulls, so the next hourly pull
-  doesn't add them straight back. If you want one back, add it by hand in the Ledger. **A line the run only changed is not held back:** if
-  the bank still shows it the same way, the next pull changes it again, as a new run you can undo in turn. The question says both.
+  goes back the way it was (its roll-forward state too, unless a later run has rewritten it). A run that only moved a line's roll-forward
+  state is not recorded and is not undone. Bank balances are facts from the bank and don't change, so a day can show a gap until the lines are put back.
+- **Not added again.** The bank lines of the lines an undo archived are remembered, and later pulls never create a new entry for them,
+  so the next hourly pull doesn't add them straight back. They are still matched, so fixing an alias (the usual reason to undo) lets
+  such a line confirm its planned entry. If you want one back, add it by hand in the Ledger. **A line the run only changed is not held
+  back:** if the bank still shows it the same way, the next pull changes it again, as a new run you can undo in turn, so for changed
+  lines Undo is a pause. The question says both.
+- **The question is about one run.** The press carries that run's id. If a pull wrote something after the page was read, the press is
+  refused as out of date and nothing is undone; and if a read changes what the question would do while it is open, the question closes
+  (with a note, and focus on the card's status) so "Yes" never answers words you didn't read.
 - **States.** Nothing to undo (never, a run that left no record, or every line edited since), ready, asking, working, done, partly
   skipped, refused ("That run was already undone." or the page was out of date, with the page reloading) and "Nothing changed" when the
   server couldn't be reached (a retry reuses the press's request id and writes once).

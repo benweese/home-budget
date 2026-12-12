@@ -69,6 +69,18 @@ const ACTIVITY_UNREADABLE = "Can't load the change history right now. Check the 
 const UNREACHABLE = "Couldn't reach the server, so nothing changed. Try again.";
 const BEHIND = " The list below may be out of date: use Try again to read it again.";
 
+/** What the Undo question says, as one key: the run and what it would take back. A read that changes it closes the question. */
+const offerKey = (snapshot: ReconcileSnapshot): string | undefined => {
+	const offer = snapshot.undo;
+	if (offer?.kind !== "ready") return undefined;
+	return [offer.run.runId, offer.revertAdded, offer.revertChanged, offer.leftEdited, offer.leftGone].join(
+		"|",
+	);
+};
+
+const UNDO_CLOSED =
+	"Reconcile changed while you were looking, so the question was closed. Read the card and ask again.";
+
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
@@ -99,6 +111,9 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 	let activityRead = 0;
 	/** The request id of an undo press that hasn't been answered yet: a retry reuses it, so it writes once. */
 	let undoRequestId: string | undefined;
+	/** The offer the open question was asked about (see `offerKey`), and the run it names. */
+	let askedKey: string | undefined;
+	let askedRun: string | undefined;
 	/** After a press whose list couldn't be read again: the rows shown may be out of date. */
 	const staleList = signal(false);
 	/** The request id of each item + button press that hasn't been answered yet: a retry of it reuses it, so it writes once. */
@@ -136,6 +151,20 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 		focusTarget.value = { id, seq: focusTarget.value.seq + 1 };
 	};
 
+	/**
+	 * A read that changed what "Undo the last reconcile" would do closes its open question (the Yes button would otherwise answer
+	 * words the admin never read). Focus goes to the card's status box: the button that had it is gone.
+	 */
+	const settleUndo = (snapshot: ReconcileSnapshot): void => {
+		if (undoStep.value !== "confirming" || offerKey(snapshot) === askedKey) return;
+		undoRequestId = undefined;
+		askedKey = undefined;
+		askedRun = undefined;
+		undoStep.value = "idle";
+		undoNotice.value = { kind: "refused", text: UNDO_CLOSED };
+		moveFocus("undo-status");
+	};
+
 	/** Reads the page's data. On a first load or a retry the page shows "Loading…" until it arrives. */
 	const start = async (): Promise<void> => {
 		load.value = { kind: "loading" };
@@ -144,6 +173,7 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 			batch(() => {
 				load.value = { kind: "ready", snapshot };
 				staleList.value = false;
+				settleUndo(snapshot);
 			});
 		} catch (error) {
 			load.value = { kind: "error", message: messageOf(error, UNREADABLE) };
@@ -157,6 +187,7 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 			batch(() => {
 				load.value = { kind: "ready", snapshot };
 				staleList.value = false;
+				settleUndo(snapshot);
 			});
 			return snapshot;
 		} catch {
@@ -348,6 +379,12 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 		) {
 			return;
 		}
+		const snapshot = load.value.snapshot;
+		const offered = snapshot.undo;
+		// Only a ready offer has a question to ask.
+		if (offered?.kind !== "ready") return;
+		askedKey = offerKey(snapshot);
+		askedRun = offered.run.runId;
 		batch(() => {
 			undoNotice.value = undefined;
 			undoStep.value = "confirming";
@@ -364,7 +401,8 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 
 	/** "Yes, undo it": one press, one request id until the server answers. The page is read again either way. */
 	const confirmUndo = async (): Promise<void> => {
-		if (load.value.kind !== "ready" || undoStep.value !== "confirming") return;
+		if (load.value.kind !== "ready" || undoStep.value !== "confirming" || askedRun === undefined) return;
+		const runId = askedRun;
 		const requestId = undoRequestId ?? makeRequestId();
 		undoRequestId = requestId;
 		batch(() => {
@@ -372,7 +410,7 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 			undoNotice.value = { kind: "working", text: "Undoing…" };
 		});
 		try {
-			const result = await source.reconcileUndo({ requestId });
+			const result = await source.reconcileUndo({ requestId, runId });
 			// Answered (done or refused): the next press is a new one.
 			undoRequestId = undefined;
 			const fresh = await refresh();

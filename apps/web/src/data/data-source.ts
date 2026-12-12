@@ -168,9 +168,10 @@ export interface MoveEnvelopesRequest extends MoveRequest {
 }
 
 /** One Reconcile button on one item (`itemId` is core's `reconcileItemId`), with the id of the press so a retry writes once. */
-/** One press of "Undo the last reconcile". */
+/** One press of "Undo the last reconcile": the run the question named, and the id of the press (a retry reuses it). */
 export interface ReconcileUndoRequest {
 	readonly requestId: string;
+	readonly runId: string;
 }
 
 /** Which area of the change history, and how many lines to skip (the page size is fixed). */

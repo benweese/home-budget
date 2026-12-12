@@ -440,7 +440,7 @@ payment app's own word ("Venmo", "Zelle") and a plan are never read as spending.
 ## Undoing a reconcile
 
 An admin can take back what the last reconcile wrote. The pure parts are in `packages/core/src/reconcile-undo.ts` (`undoTarget`,
-`planUndo`, `skippedBankLines`, `leaveSkippedLines`) and `audit-history.ts`; the Worker's are `apps/worker/src/api/reconcile-undo.ts` and
+`planUndo`, `skippedBankLines`, `withoutSkippedAdds`) and `audit-history.ts`; the Worker's are `apps/worker/src/api/reconcile-undo.ts` and
 `audit-history-data.ts`. Nothing about an amount or a name is kept for it: the change rows hold ids and, for a changed line, the
 columns it had before. ([Reconcile page](./reconcile-page#undo-the-last-reconcile))
 
@@ -451,9 +451,15 @@ columns it had before. ([Reconcile page](./reconcile-page#undo-the-last-reconcil
   comparison covers them). A line that was edited since is **left alone and counted** ("1 line was edited since, left alone"); one that
   was removed since is counted as gone. A **lock** alone is not a reason to leave a line: the run locks every line it adds, and undoing
   the run is the one thing that takes them back. Taking back means: a line the run **added** is **archived** (never deleted); a line the run
-  **changed** gets back the columns it had before (and its roll-forward state); bank balances are facts from the bank and are not
-  changed. Everything is written in **one guarded batch** that only takes effect if no newer live run wrote since and no undo of this
-  run exists, so a double press or a race writes once; the same request id answers the same words. Only an admin can see or press it
+  **changed** gets back the columns it had before (and its roll-forward state, but only where that state is still what the run left: a later
+  quiet run may have rewritten it); bank balances are facts from the bank and are not changed. A run that only moved a roll-forward state
+  (no change to the entry itself) is **neither recorded nor undone**. A run's "changed" count is the changes that **landed**: a run whose
+  changes all lost a race to a person's edit wrote nothing, and is never the run offered. **The press names the run:** the confirm question
+  is about one run, and the press carries its id; if a pull has written since the page was read, the newest run is another one and the
+  press is refused as out of date, writing nothing. Everything is written in **one guarded batch** that only takes effect if no newer
+  live run wrote since and no undo of this run exists, so a double press or a race writes once (audit lines included); the same request
+  id answers the same words. The change rows keep a small `before_json` (about 300 to 400 bytes) for every rolled or changed line and are
+  never purged (about 1 MB a year at household scale). Only an admin can see or press it
   (a Member gets a 403 and no mention of it).
   - Example: Dec 4's run added the Crypt Coffee Cart line and changed the Raven's Roost line; after it, Morticia edited the Roost line.
     Undo archives the coffee line, leaves the Roost line alone and says "Undone. 1 line taken back. 1 line was edited since, so it was
@@ -465,8 +471,9 @@ columns it had before. ([Reconcile page](./reconcile-page#undo-the-last-reconcil
   for a reconcile run (added and changed): **never an amount, a note, a merchant or an envelope's name, and never the before-and-after
   text** the audit also keeps. Work the app does for itself (queued jobs, ledger bookkeeping) and the per-line lines an undo writes are not
   listed. Only an admin can read it. **Never added again:** when an undo takes back a line a run **added**, the bank line it came from
-  (its opaque id) is remembered, and later pulls **leave that bank line out** before matching, so the next hourly pull does not put it
-  straight back. A line the run only **changed** is not remembered: if the bank still shows it the same way, the next pull applies the change
+  (its opaque id) is remembered, and later pulls **never create a new entry for it**. The line is still read and matched like any other,
+  so after an alias fix it can confirm the planned entry it belongs to (the usual reason to undo); it is just not counted as one to add.
+  A blank bank id names no line in particular and is not remembered. A line the run only **changed** is not remembered: if the bank still shows it the same way, the next pull applies the change
   again as a new run (which can be undone in turn). Nobody can un-skip a bank line from the app; the admin adds the line by hand in the Ledger.
   - Example: the run that added the Crypt Coffee Cart line is undone; the 9:00 pull sees the same bank line and adds nothing for it, while
     a new bank line for a different amount at the same store is added as usual. The history shows "Reconcile: ran and added 1 line and changed

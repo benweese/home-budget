@@ -1,6 +1,8 @@
 -- Undo the last reconcile run (docs/reconcile-page.md, MR-250 and MR-251). Additive: two new tables, no change to an existing one.
 -- `reconcile_changes`: one row per entry a live run added or changed, with the entry's old values for a change. Written in the pull's
 -- own batch. Only `undone` ever changes, once. `reconcile_undos`: one row per run the admin took back. Neither is ever deleted.
+-- `entry_id` has no foreign key on purpose: a Ledger Remove really deletes a Planned line, and this log must never stop that (nor the
+-- pull that writes it): a missing entry reads as "gone". `bank_line_id` is only NOT NULL: whatever id the bank sends (empty, long) is kept.
 CREATE TABLE `reconcile_changes` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`run_id` text NOT NULL,
@@ -10,10 +12,9 @@ CREATE TABLE `reconcile_changes` (
 	`before_json` text,
 	`undone` text,
 	FOREIGN KEY (`run_id`) REFERENCES `reconcile_runs`(`id`) ON UPDATE no action ON DELETE no action,
-	FOREIGN KEY (`entry_id`) REFERENCES `entries`(`id`) ON UPDATE no action ON DELETE no action,
 	CONSTRAINT "reconcile_changes_kind" CHECK("reconcile_changes"."kind" IN ('added', 'changed')),
 	CONSTRAINT "reconcile_changes_undone" CHECK("reconcile_changes"."undone" IS NULL OR "reconcile_changes"."undone" IN ('reverted', 'edited', 'gone')),
-	CONSTRAINT "reconcile_changes_shape" CHECK(("reconcile_changes"."kind" = 'added' AND "reconcile_changes"."before_json" IS NULL AND "reconcile_changes"."bank_line_id" IS NOT NULL AND length("reconcile_changes"."bank_line_id") BETWEEN 1 AND 200) OR ("reconcile_changes"."kind" = 'changed' AND "reconcile_changes"."before_json" IS NOT NULL AND json_valid("reconcile_changes"."before_json") AND "reconcile_changes"."bank_line_id" IS NULL))
+	CONSTRAINT "reconcile_changes_shape" CHECK(("reconcile_changes"."kind" = 'added' AND "reconcile_changes"."before_json" IS NULL AND "reconcile_changes"."bank_line_id" IS NOT NULL) OR ("reconcile_changes"."kind" = 'changed' AND "reconcile_changes"."before_json" IS NOT NULL AND json_valid("reconcile_changes"."before_json") AND "reconcile_changes"."bank_line_id" IS NULL))
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `reconcile_changes_run_entry_idx` ON `reconcile_changes` (`run_id`,`entry_id`);--> statement-breakpoint

@@ -7,19 +7,25 @@
  * on each line still carrying the run's own `updated_at`. What the batch did is then read back, never assumed.
  *
  * - **Adds** are archived (`archived_at`), never deleted, so the record keeps them. **Changes** get the columns a pull writes back as
- *   they were (`reconcile_changes.before_json`), and the roll state too. A line's display position is put back only if it has none now.
+ *   they were (`reconcile_changes.before_json`), and the roll state too, but only where it is still what the run left (`rollAfter`: a
+ *   later quiet run may have rewritten it). A line's display position is put back only if it has none now. A write that only touched
+ *   a roll state (no change to the entry) is neither recorded nor undone.
  * - **Every row is settled:** `reverted`, or `edited` (touched since) or `gone` (already removed). A row marked `reverted` for an added
  *   line is what keeps the bank line from being added again by the next pull (`skippedBankLines`).
  * - **Audit:** one line for the undo (`reconcile_runs`, `undo`, who and when, the counts), and one `reconcile-undo` line per entry
  *   (the run id only: no amount, note or bank text).
+ * - **The run is named by the press** (`runId`, the one the admin was asked about). Any other newest run is a `stale` refusal that
+ *   writes nothing, so a pull that wrote after the page was read is never undone unseen.
  * - **Idempotent on `requestId`:** the undo row is keyed by the run and by the request id; a repeat by the same person gets the first
- *   answer, another person's repeat is a 409.
+ *   answer, another person's repeat is a 409. A repeat that is already past the first check writes no second audit line.
  */
 
 import {
 	planUndo,
 	undoDoneWords,
+	undoTarget,
 	UNDO_NONE_WORDS,
+	UNDO_STALE_WORDS,
 	type UndoChangeFacts,
 	type UndoEntryNow,
 	type UndoPlan,
@@ -55,32 +61,25 @@ const factsOf = (r: RunRow): UndoRunFacts => ({
 	updated: r.updated,
 });
 
-/** What an undo would do right now, from the database. `runs` are every run (the Reconcile read has them already). */
+/**
+ * What an undo would do right now, from the database. `runs` are every run (the Reconcile read has them already). Only the target
+ * run's rows are read (its id comes from the same core function the plan uses), and `planUndo` runs once.
+ */
 export async function loadUndo(db: Db, runs: readonly RunRow[]): Promise<LoadedUndo> {
-	const [recorded, undos] = await db.batch([
-		db.selectDistinct({ runId: t.reconcileChanges.runId }).from(t.reconcileChanges),
+	const facts = runs.map(factsOf);
+	const target = undoTarget(facts);
+	const [undos, rows] = await db.batch([
 		db.select().from(t.reconcileUndos),
+		db
+			.select()
+			.from(t.reconcileChanges)
+			// No target: no run id matches, so nothing is read.
+			.where(eq(t.reconcileChanges.runId, target?.id ?? "")),
 	]);
 	const undone = new Map(
 		undos.map((u) => [u.runId, { at: u.at, reverted: u.reverted, leftAlone: u.leftAlone }]),
 	);
 	const undoneAt = new Map(undos.map((u) => [u.runId, u.at]));
-	const facts = runs.map(factsOf);
-	// Only the target's rows are read: its id comes from the same core function the plan uses.
-	const targetId = planUndo({
-		runs: facts,
-		recorded: new Set(recorded.map((r) => r.runId)),
-		undone,
-		changes: [],
-		entries: new Map(),
-	}).runId;
-	if (targetId === undefined) {
-		return {
-			plan: planUndo({ runs: facts, recorded: new Set(), undone, changes: [], entries: new Map() }),
-			undoneAt,
-		};
-	}
-	const rows = await db.select().from(t.reconcileChanges).where(eq(t.reconcileChanges.runId, targetId));
 	const changes: (UndoChangeFacts & { runId: string })[] = rows.map((r) => ({
 		runId: r.runId,
 		entryId: r.entryId,
@@ -96,21 +95,12 @@ export async function loadUndo(db: Db, runs: readonly RunRow[]): Promise<LoadedU
 			.where(inArray(t.entries.id, ids.slice(at, at + ID_CHUNK)));
 		for (const e of found) entries.set(e.id, { archived: e.archivedAt !== null, updatedAt: e.updatedAt });
 	}
-	return {
-		plan: planUndo({
-			runs: facts,
-			recorded: new Set(recorded.map((r) => r.runId)),
-			undone,
-			changes,
-			entries,
-		}),
-		undoneAt,
-	};
+	// Only the target's rows were read, so a run with rows is a run that was recorded.
+	const recorded = new Set(rows.map((r) => r.runId));
+	return { plan: planUndo({ runs: facts, recorded, undone, changes, entries }), undoneAt };
 }
 
 const REFUSED_ALREADY = "That run was already undone.";
-const REFUSED_STALE =
-	"Reconcile ran again, or a line changed while you were pressing. Nothing was undone. Read the page again and try once more.";
 
 /** What the answer says for a run that has an undo row: the counts come from what the rows say happened. */
 async function answerFor(db: Db, runId: string, reverted: number): Promise<ReconcileUndoResult> {
@@ -148,7 +138,7 @@ export function undoStatements(
 	const untouched = sql`${t.entries.archivedAt} IS NULL AND ${t.entries.updatedAt} = ${stamp}`;
 	const landed = (kind: "added" | "changed") =>
 		kind === "added"
-			? sql`EXISTS (SELECT 1 FROM entries e WHERE e.id = reconcile_changes.entry_id AND e.archived_at = ${at} AND e.updated_at = ${at})`
+			? sql`EXISTS (SELECT 1 FROM entries e WHERE e.id = reconcile_changes.entry_id AND e.archived_at = ${at})`
 			: sql`EXISTS (SELECT 1 FROM entries e WHERE e.id = reconcile_changes.entry_id AND e.archived_at IS NULL AND e.updated_at = ${at})`;
 	const mark = (result: "reverted" | "gone" | "edited", also: ReturnType<typeof sql>) =>
 		db
@@ -190,7 +180,17 @@ export function undoStatements(
 				origin: sql`(SELECT json_extract(c.before_json, '$.roll.origin') FROM reconcile_changes c WHERE c.run_id = ${runId} AND c.entry_id = ${t.rollState.entryId})`,
 				vanishedOn: sql`(SELECT json_extract(c.before_json, '$.roll.vanishedOn') FROM reconcile_changes c WHERE c.run_id = ${runId} AND c.entry_id = ${t.rollState.entryId})`,
 			})
-			.where(and(sql`${t.rollState.entryId} IN (${revertedChanged})`, guard)),
+			.where(
+				and(
+					sql`${t.rollState.entryId} IN (${revertedChanged})`,
+					// Only where the roll state is still what the run left: a later quiet run may have rewritten it.
+					sql`EXISTS (SELECT 1 FROM reconcile_changes c WHERE c.run_id = ${runId} AND c.entry_id = ${t.rollState.entryId}
+						AND json_extract(c.before_json, '$.rollAfter') IS NOT NULL
+						AND json_extract(c.before_json, '$.rollAfter.origin') IS ${t.rollState.origin}
+						AND json_extract(c.before_json, '$.rollAfter.vanishedOn') IS ${t.rollState.vanishedOn})`,
+					guard,
+				),
+			),
 		db.insert(t.rollState).select(
 			sql`SELECT c.entry_id, json_extract(c.before_json, '$.roll.origin'), json_extract(c.before_json, '$.roll.vanishedOn')
 				FROM reconcile_changes c
@@ -214,23 +214,30 @@ export function undoStatements(
 		db.insert(t.auditLog).select(
 			sql`SELECT NULL, u.at, 'person', u.person_id, 'undo', 'reconcile_runs', u.run_id, NULL,
 					json_object('requestId', u.request_id, 'reverted', u.reverted, 'leftAlone', u.left_alone), NULL
-				FROM reconcile_undos u WHERE u.run_id = ${runId} AND u.request_id = ${requestId}`,
+				FROM reconcile_undos u WHERE u.run_id = ${runId}
+					AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.action = 'undo' AND a.table_name = 'reconcile_runs' AND a.record_id = u.run_id)`,
 		),
 		db.insert(t.auditLog).select(
 			sql`SELECT NULL, u.at, 'person', u.person_id, ${UNDO_ENTRY_ACTION}, 'entries', c.entry_id, NULL,
 					json_object('undoOf', c.run_id), NULL
 				FROM reconcile_changes c JOIN reconcile_undos u ON u.run_id = c.run_id
-				WHERE c.run_id = ${runId} AND c.undone = 'reverted' AND u.request_id = ${requestId}`,
+				WHERE c.run_id = ${runId} AND c.undone = 'reverted'
+					AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.action = ${UNDO_ENTRY_ACTION} AND a.table_name = 'entries'
+						AND a.record_id = c.entry_id AND json_extract(a.after, '$.undoOf') = c.run_id)`,
 		),
 	];
 }
 
-/** One press of "Undo the last reconcile" by `viewer` (an Admin: the route checks). */
+/**
+ * One press of "Undo the last reconcile" by `viewer` (an Admin: the route checks), for the run the admin was asked about (`runId`).
+ * `runId` is not part of the idempotency key: a repeat of the press is answered from its first undo whatever it names.
+ */
 export async function undoLastReconcile(
 	db: Db,
 	viewer: Viewer,
 	clock: Clock,
 	requestId: string,
+	runId: string,
 ): Promise<ReconcileUndoResult> {
 	// A repeat of this very press: the answer it got, by the same person only.
 	const first = await db
@@ -247,6 +254,10 @@ export async function undoLastReconcile(
 	const runs = await db.select().from(t.reconcileRuns);
 	const { plan } = await loadUndo(db, runs);
 	const { offer } = plan;
+	// The press is for the run the question named. Another one is the newest now (a pull wrote since the page was read).
+	if (plan.runId !== undefined && plan.runId !== runId) {
+		return { kind: "refused", reason: "stale", message: UNDO_STALE_WORDS };
+	}
 	if (offer.kind === "undone") return { kind: "refused", reason: "already", message: REFUSED_ALREADY };
 	if (offer.kind === "none")
 		return { kind: "refused", reason: "nothing", message: UNDO_NONE_WORDS[offer.reason] };
@@ -264,7 +275,7 @@ export async function undoLastReconcile(
 	);
 	const done = await db.select().from(t.reconcileUndos).where(eq(t.reconcileUndos.runId, plan.runId)).get();
 	// Nothing was written when a newer run or a second press got there first.
-	if (done === undefined) return { kind: "refused", reason: "stale", message: REFUSED_STALE };
+	if (done === undefined) return { kind: "refused", reason: "stale", message: UNDO_STALE_WORDS };
 	if (done.requestId !== requestId) return { kind: "refused", reason: "already", message: REFUSED_ALREADY };
 	return answerFor(db, plan.runId, done.reverted);
 }

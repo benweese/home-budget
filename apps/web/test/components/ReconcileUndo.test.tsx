@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { DataSourceError, type DataSource } from "../../src/data/data-source.ts";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
+import type { ReconcileSnapshot, UndoOffer } from "@home-budget/core";
 import { ReconcilePage } from "../../src/pages/reconcile/ReconcilePage.tsx";
 import { mount } from "./render.tsx";
 
@@ -55,7 +56,7 @@ test("pressing it only asks: the question says what will be taken back and left 
 	await expect.element(group).toBeVisible();
 	const text = card(root).textContent;
 	expect(text).toContain("1 line was edited since, so it will be left alone.");
-	expect(text).toContain("The bank lines it added will not be added again by the next pull.");
+	expect(text).toContain("The bank lines it added will not be added again as new lines");
 	expect(text).toContain("You can undo a run once");
 	await expect.element(page.getByRole("button", { name: "No, keep it" })).toHaveFocus();
 	for (const name of ["Yes, undo it: the last reconcile", "No, keep it"]) {
@@ -84,6 +85,8 @@ test("Yes writes once with a request id, says what happened in the status box, a
 		.toBeVisible();
 	expect(write).toHaveBeenCalledTimes(1);
 	expect(write.mock.calls.at(0)?.[0].requestId.length).toBeGreaterThanOrEqual(8);
+	// It names the run the question was about, so a newer run is never undone unseen.
+	expect(write.mock.calls.at(0)?.[0].runId).toMatch(/^run-/);
 	expect(document.activeElement).toBe(undoStatus(root));
 	// The offer is gone (once only) and the card says when it was undone.
 	expect(card(root).querySelector("button")).toBeNull();
@@ -136,6 +139,70 @@ test("a refusal says why in words and is not an error", async () => {
 	expect(undoStatus(root).textContent).not.toContain("Nothing changed");
 });
 
+/** The mock's page, with what Undo would do swapped once `swap.on` is set (as when a pull wrote after the page was read). */
+const swappable = (change: (offer: ReconcileSnapshot["undo"]) => UndoOffer) => {
+	const swap = { on: false };
+	const wrap = (source: DataSource): DataSource => ({
+		...source,
+		reconcileSnapshot: async () => {
+			const snapshot = await source.reconcileSnapshot();
+			if (!swap.on) return snapshot;
+			return { ...snapshot, undo: change(snapshot.undo) };
+		},
+	});
+	return { swap, wrap };
+};
+
+test("a read that changes which run is offered closes the question: Yes can't answer words the admin never read", async () => {
+	const { swap, wrap } = swappable((offer) =>
+		offer?.kind === "ready"
+			? { ...offer, run: { ...offer.run, runId: "run-newer", added: 4 } }
+			: { kind: "none", reason: "never" },
+	);
+	const { root, source } = await open({}, wrap);
+	const write = vi.spyOn(source, "reconcileUndo");
+	await page.getByRole("button", { name: "Undo the last reconcile" }).click();
+	await expect.element(page.getByRole("group", { name: "Undo the last reconcile?" })).toBeVisible();
+	swap.on = true;
+	await page.getByRole("button", { name: "Pull now" }).click();
+	await expect.element(page.getByText(/the question was closed/)).toBeVisible();
+	expect(card(root).querySelector(".rec-confirm")).toBeNull();
+	// The press that read the page (Pull now) answers in its own box, where focus goes; the card's status says the question closed.
+	expect(document.activeElement?.getAttribute("data-rec-focus")).toBe("pull-status");
+	expect(undoStatus(root).textContent).toContain("the question was closed");
+	// The new offer needs a new question, which names the new run.
+	await page.getByRole("button", { name: "Undo the last reconcile" }).click();
+	await page.getByRole("button", { name: "Yes, undo it: the last reconcile" }).click();
+	expect(write).toHaveBeenCalledTimes(1);
+	expect(write.mock.calls.at(0)?.[0].runId).toBe("run-newer");
+});
+
+test("a read that leaves nothing to undo while the question is open closes it, and focus is not lost", async () => {
+	const { swap, wrap } = swappable(() => ({ kind: "none", reason: "nothing-left" }));
+	const { root, source } = await open({}, wrap);
+	const write = vi.spyOn(source, "reconcileUndo");
+	await page.getByRole("button", { name: "Undo the last reconcile" }).click();
+	await expect.element(page.getByRole("button", { name: "No, keep it" })).toHaveFocus();
+	swap.on = true;
+	await page.getByRole("button", { name: "Pull now" }).click();
+	await expect.element(page.getByText(/the question was closed/)).toBeVisible();
+	expect(card(root).querySelector("button")).toBeNull();
+	// "No, keep it" (which had focus) is gone: focus is on a real box, never lost to the page.
+	expect(document.activeElement).not.toBe(document.body);
+	expect(document.activeElement?.getAttribute("data-rec-focus")).toBe("pull-status");
+	expect(undoStatus(root).textContent).toContain("the question was closed");
+	expect(write).not.toHaveBeenCalled();
+});
+
+test("the unchanged page keeps the question open across a read", async () => {
+	const { root } = await open();
+	await page.getByRole("button", { name: "Undo the last reconcile" }).click();
+	await page.getByRole("button", { name: "Pull now" }).click();
+	await expect.element(page.getByText(/^Pulled and saved/)).toBeVisible();
+	expect(card(root).querySelector(".rec-confirm")).not.toBeNull();
+	expect(undoStatus(root).textContent).toBe("");
+});
+
 test("nothing to undo: no run yet says so with no button", async () => {
 	const { root } = await open({ scenario: "noruns" });
 	expect(card(root).textContent).toContain("Reconcile hasn't added or changed anything yet");
@@ -161,7 +228,9 @@ test("the status box is on the page before it has any words, so the answer is an
 test("a Member is refused by the source and the page never offers it", async () => {
 	await page.viewport(1280, 900);
 	const member = createMockDataSource();
-	await expect(member.reconcileUndo({ requestId: "request-0001" })).rejects.toMatchObject({ status: 403 });
+	await expect(member.reconcileUndo({ requestId: "request-0001", runId: "run-1" })).rejects.toMatchObject({
+		status: 403,
+	});
 	await expect(member.auditHistory({ area: "all", skip: 0 })).rejects.toMatchObject({ status: 403 });
 	const root = mount(<ReconcilePage role="member" source={member} />);
 	await expect
@@ -260,6 +329,8 @@ test("on a phone the history is one closed fold that reads only when it is opene
 	await userEvent.click(page.getByText("Activity: who changed what"));
 	await expect.element(page.getByText("Showing 25 of 32 changes.")).toBeVisible();
 	expect(read).toHaveBeenCalledTimes(1);
+	// The fold's summary names it: its content is not a second group that says the same words again.
+	expect(fold.querySelector('[role="group"][aria-label="Activity"]')).toBeNull();
 	// Nothing scrolls sideways at 402px.
 	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
 });

@@ -63,8 +63,13 @@ const lines = [roost, coffee, train];
 const entryByNote = async (note: string) =>
 	(await db().select().from(t.entries).where(eq(t.entries.note, note))).at(0);
 const changes = () => db().select().from(t.reconcileChanges);
-const undoAs = (as: "gomez" | "morticia", requestId: string, now = "2026-12-03T16:00:00Z") =>
-	call("/api/reconcile/undo", { as, method: "POST", now, body: { requestId } });
+const FIRST_RUN = "run-20261203T150000000Z";
+const undoAs = (
+	as: "gomez" | "morticia",
+	requestId: string,
+	now = "2026-12-03T16:00:00Z",
+	runId = FIRST_RUN,
+) => call("/api/reconcile/undo", { as, method: "POST", now, body: { requestId, runId } });
 const snapshot = async (now = "2026-12-03T16:00:00Z") => {
 	const res = await call("/api/reconcile", { as: "gomez", now });
 	expect(res.status).toBe(200);
@@ -235,6 +240,7 @@ describe("undoing the run", () => {
 				{ id: "morticia", name: "Morticia", role: "admin" },
 				clock,
 				"undo-request-0001",
+				FIRST_RUN,
 			),
 		).rejects.toMatchObject({ status: 409 });
 	});
@@ -352,7 +358,9 @@ describe("what is offered after that", () => {
 
 	test("it can be undone once too, and then the page says so", async () => {
 		const res = reconcileUndoResultSchema.parse(
-			await (await undoAs("gomez", "undo-request-0003", "2026-12-03T22:10:00Z")).json(),
+			await (
+				await undoAs("gomez", "undo-request-0003", "2026-12-03T22:10:00Z", "run-20261203T210000000Z")
+			).json(),
 		);
 		expect(res).toMatchObject({ kind: "done", reverted: 1, leftEdited: 0, leftGone: 0 });
 		expect((await snapshot("2026-12-03T22:20:00Z")).undo).toMatchObject({

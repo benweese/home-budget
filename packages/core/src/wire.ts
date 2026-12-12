@@ -674,8 +674,11 @@ export const reconcileActionResultSchema: z.ZodType<ReconcileActionResult> = z.u
 // ---------------------------------------------------------------------------------------------------------------
 // Undo the last reconcile (MR-250) and the change history (MR-251). Both admin only.
 
-/** `POST /api/reconcile/undo`: one press, with its request id. */
-export const reconcileUndoBodySchema = z.object({ requestId: requestIdSchema }).strict();
+/**
+ * `POST /api/reconcile/undo`: one press, with its request id and the run the question named (`runId`, from the offer the admin read).
+ * A press for any other run than the newest that wrote something is refused as `stale`.
+ */
+export const reconcileUndoBodySchema = z.object({ requestId: requestIdSchema, runId: id }).strict();
 
 /** Why an undo wasn't done. `stale`: the run isn't the newest that wrote anything any more, or its lines changed under the press. */
 export const RECONCILE_UNDO_REFUSALS = ["nothing", "already", "stale"] as const;
