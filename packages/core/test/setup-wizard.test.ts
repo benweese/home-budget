@@ -499,7 +499,7 @@ describe("weekly amounts", () => {
 	});
 
 	it("sends only what changed, starting this week", () => {
-		expect(weeklyStepCheck(snap, { groceries: "225", shopping: "90.00" })).toEqual({
+		expect(weeklyStepCheck(snap, { groceries: "225", shopping: "90" })).toEqual({
 			ok: true,
 			saves: [
 				{
@@ -690,6 +690,11 @@ describe("settings", () => {
 	it("leaves a value that is already in force alone", () => {
 		const set = settings(SET_ALL);
 		expect(settingsStepCheck(set, ["cushion"], { cushion: "500.00" })).toEqual({ ok: true, saves: [] });
+		expect(settingsStepCheck(set, ["cushion"], { cushion: "$500" })).toEqual({ ok: true, saves: [] });
+		expect(settingsStepCheck(set, ["time_zone"], { time_zone: "America/New_York" })).toEqual({
+			ok: true,
+			saves: [],
+		});
 		expect(settingsStepCheck(set, ["cushion"], { cushion: "600" })).toMatchObject({ ok: true });
 	});
 

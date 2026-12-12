@@ -21,7 +21,7 @@ import {
 	type EnvelopeSaveRequest,
 	type EnvelopesSnapshot,
 } from "./envelopes-page.ts";
-import { formatMoney } from "./format.ts";
+import { formatMoney, parseAmountText } from "./format.ts";
 import {
 	recurringBlankForm,
 	recurringFormCheck,
@@ -37,6 +37,7 @@ import {
 	settingFormStart,
 	settingInputText,
 	settingSpec,
+	settingValueCheck,
 	settingValueText,
 	valueInForce,
 	type SettingChoice,
@@ -527,7 +528,8 @@ export function weeklyStepCheck(
 	for (const record of records) {
 		const text = (typed[record.id] ?? "").trim();
 		if (text === "") continue;
-		if (record.amountCents !== null && text === weeklyText(record.amountCents)) continue;
+		const typedAmount = parseAmountText(text);
+		if ("cents" in typedAmount && typedAmount.cents === record.amountCents) continue;
 		const checked = weeklyAmountCheck(
 			{ today: snapshot.today, current: record },
 			{ amountText: text, start: "this-week" },
@@ -747,7 +749,12 @@ export function settingsStepCheck(
 		const start = settingFormStart(snapshot, key);
 		const spec = settingSpec(key);
 		if (text === "" || start === undefined || spec === undefined) continue;
-		if (!spec.sensitive && text === start.value) continue;
+		if (!spec.sensitive) {
+			// The same value as the one in force, however it is typed ("500" for "500.00"), is not a change.
+			const value = settingValueCheck(spec, text, snapshot.people);
+			const now = valueInForce(snapshot.settings.find((r) => r.key === key)?.rows ?? [], snapshot.today);
+			if (value.ok && now !== undefined && value.stored === now.value) continue;
+		}
 		const checked = settingFormCheck(snapshot, { ...start, value: text });
 		if (checked.ok) {
 			saves.push({ key, label: checked.label, request: checked.request, summary: checked.summary });

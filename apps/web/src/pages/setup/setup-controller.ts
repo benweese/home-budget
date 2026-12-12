@@ -339,6 +339,14 @@ export function createSetupController(source: DataSource, makeRequestId: () => s
 		};
 		await guarded(async () => {
 			ok = await writeSettings(SETTINGS_STEP_KEYS, settingsText.value, holder, W.settingsSavedTitle);
+			const reread = data();
+			if (ok && reread !== undefined) {
+				// What was saved reads as the household holds it now ("500" becomes "500.00").
+				const now = Object.fromEntries(
+					setupSettingFields(reread.settings, SETTINGS_STEP_KEYS).map((f) => [f.key, f.value]),
+				);
+				settingsText.value = { ...settingsText.value, ...now };
+			}
 		});
 		return ok;
 	};
@@ -393,6 +401,8 @@ export function createSetupController(source: DataSource, makeRequestId: () => s
 
 	// ---- envelopes ----
 
+	const nameOf = (id: string): string => weeklyRows().find((r) => r.id === id)?.name ?? "";
+
 	const saveWeekly = async (): Promise<boolean> => {
 		const current = data();
 		if (current === undefined) return false;
@@ -429,6 +439,17 @@ export function createSetupController(source: DataSource, makeRequestId: () => s
 				else found[save.id] = result.message;
 			}
 			await refresh();
+			// What was saved reads as the household holds it now ("225" becomes "225.00").
+			const reread = data();
+			if (reread !== undefined) {
+				const now = weeklyStart(reread.envelopes);
+				weekly.value = Object.fromEntries(
+					Object.entries(weekly.value).map(([id, text]) => [
+						id,
+						saved.includes(nameOf(id)) ? (now[id] ?? text) : text,
+					]),
+				);
+			}
 			weeklyErrors.value = found;
 			const failed = Object.keys(found);
 			if (failed.length > 0) {
