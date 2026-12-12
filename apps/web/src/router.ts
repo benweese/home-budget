@@ -4,19 +4,21 @@
  */
 
 import { signal } from "@preact/signals";
+import { PATHS } from "./paths.ts";
 import { normalizePath } from "./route-match.ts";
 
 /** The path being shown. Set from the address bar at start-up and by `navigate`. */
 export const currentPath = signal(normalizePath(location.pathname));
 
 /**
- * The page shown before this one in this visit (undefined at the first page). "Report a problem" reads it to say which page the
- * person was on; it is never stored and never sent anywhere but into that one field.
+ * The page shown before this one in this visit (undefined at the first page), not counting the Account page: "Report a problem"
+ * is a row on it, so the page a person was on is the one before the Account page. "Report a problem" reads it to say which page
+ * the person was on; it is never stored and never sent anywhere but into that one field.
  */
 export const cameFrom = signal<string | undefined>(undefined);
 
 const showPath = (next: string): void => {
-	if (next !== currentPath.value) cameFrom.value = currentPath.value;
+	if (next !== currentPath.value && currentPath.value !== PATHS.account) cameFrom.value = currentPath.value;
 	currentPath.value = next;
 };
 
