@@ -23,9 +23,9 @@ import {
 	ledgerOrderOnto,
 	ledgerOrderStep,
 	ledgerOrderTo,
+	LEDGER_PLACE_WORDS,
 	ledgerPlaceCheck,
 	ledgerPlaceForm,
-	ledgerPlaceLandedOnly,
 	ledgerPlacedWords,
 	ledgerPrivateCheck,
 	ledgerRelockCheck,
@@ -121,6 +121,11 @@ export interface EditFocus {
 
 /** The field with a mistake on it, in the form's words; each `field` is one of core's. */
 export type FieldErrors = Readonly<Partial<Record<AddField, string>>>;
+
+/** A place asked for while a save is still going. */
+export const PLACE_BUSY = `${NOT_MOVED} Another change is still saving. Try again in a moment.`;
+/** Added to a move's words when the line landed on its day but the place could not be saved (the day is too long to put in order). */
+export const PLACE_NOT_TAKEN = "It could not be put in that place.";
 
 export const UNREADABLE = "Can't load the ledger right now. Check the connection and try again.";
 export const UNSAVABLE = "Couldn't reach the server, so nothing was saved. Try again.";
@@ -999,11 +1004,16 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	// Moving a transaction to another day, by drag or by key: an edit that changes only the day (core's `ledgerMoveCheck`),
 	// saved through the same `editTransaction` write, with the same Undo and the same line saying what happened.
 
+	/** The words of the last refused move, so a form that asked for it can show exactly those (and not an older problem's). */
+	let lastRefusal: string | undefined;
+
 	/** A refused move: written on the status line and said by the live region, with focus left where it was (on the entry). */
 	const refusedMove = (text: string): void => {
+		lastRefusal = text;
 		batch(() => {
 			eSay({ kind: "problem", text, quiet: true });
-			announcement.value = text;
+			// The same refusal twice in a row is still said (a trailing no-break space changes the text).
+			announcement.value = announcement.value === text ? `${text}\u00a0` : text;
 		});
 	};
 
@@ -1108,9 +1118,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		if (current === undefined || day === undefined) return plain;
 		const move = ledgerOrderTo(day, entryId, position);
 		if (move.ok) {
-			return commitOrder(current, day, move.order, move.words)
-				? move.words
-				: ledgerPlaceLandedOnly(nameIn(day, entryId), dayKey);
+			return commitOrder(current, day, move.order, move.words) ? move.words : `${plain} ${PLACE_NOT_TAKEN}`;
 		}
 		// Already where it was asked to go (the usual order put it there): nothing to save, the place is still said.
 		const drawn = ledgerDrawn(day);
@@ -1122,22 +1130,24 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 
 	/**
 	 * Puts a line on a day at a place: on its own day that is a reorder, on another day the move and then the place. Says why not
-	 * when core refuses. True when it was done or there was nothing to do; false when it was refused, so a form can stay open.
+	 * when core refuses, or when the line already is there. True when it was done; false when it was not, so a form can stay open.
 	 */
 	const placeEntry = async (entryId: string, toKey: string, position: number): Promise<boolean> => {
 		const current = readyData();
-		if (current === undefined || moving.value || adding.value || editWriteOut()) return false;
+		if (current === undefined) return false;
+		if (moving.value || adding.value || editWriteOut()) {
+			refusedMove(PLACE_BUSY);
+			return false;
+		}
 		if (editId.value !== undefined) {
 			refusedMove(MOVE_FORM_OPEN);
 			return false;
 		}
 		const checked = ledgerPlaceCheck(current.snapshot, { entryId, toDay: toKey, position }, source.now());
 		if (!checked.ok) {
-			if (checked.kind === "refused") {
-				refusedMove(checked.message);
-				return false;
-			}
-			return true;
+			// Refused, or the line already is where this puts it: either way the words are said, and a form stays open on them.
+			refusedMove(checked.kind === "same" ? `${NOT_MOVED} ${LEDGER_PLACE_WORDS.stays}` : checked.message);
+			return false;
 		}
 		if (checked.kind === "order") {
 			const day = current.view.columns.find((c) => c.key === checked.day);
@@ -1200,12 +1210,14 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	const submitPlace = async (): Promise<void> => {
 		const form = placeForm.value;
 		if (form === undefined || form.unchanged) return;
+		lastRefusal = undefined;
 		const done = await placeEntry(form.entryId, form.dayKey, form.position);
 		if (done) {
 			placing.value = undefined;
 			placeError.value = "";
-		} else if (eNotice.value?.kind === "problem") {
-			placeError.value = eNotice.value.text;
+		} else {
+			// The words of THIS attempt: every refusal on the way says its reason, and a move that didn't happen is never silent.
+			placeError.value = lastRefusal ?? NOT_MOVED;
 		}
 	};
 

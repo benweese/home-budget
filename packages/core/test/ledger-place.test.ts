@@ -249,11 +249,12 @@ describe("ledgerPlaceCheck", () => {
 		}
 	});
 
-	it("says nothing when the line is already at that place", () => {
+	it("says nothing to write when the line is already at that place, and has the words for it", () => {
 		expect(ledgerPlaceCheck(snap(), { entryId: "a", toDay: DAY, position: 2 }, now)).toEqual({
 			ok: false,
 			kind: "same",
 		});
+		expect(LEDGER_PLACE_WORDS.stays).toBe("It stays where it is.");
 	});
 
 	it("plans another day as the day move plus the place to take there", () => {

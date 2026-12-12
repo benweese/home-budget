@@ -1419,7 +1419,6 @@ export {
 	ledgerCanPlace,
 	ledgerPlaceCheck,
 	ledgerPlaceForm,
-	ledgerPlaceLandedOnly,
 	LEDGER_PLACE_WORDS,
 	type LedgerPlaceChoice,
 	type LedgerPlaceDayChoice,

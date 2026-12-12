@@ -11,6 +11,7 @@ import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import {
 	createLedgerController,
 	MOVE_FORM_OPEN,
+	PLACE_BUSY,
 	type LedgerController,
 } from "../src/pages/ledger/ledger-controller.ts";
 
@@ -22,6 +23,7 @@ const ids = (): (() => string) => {
 	return () => `req-${String((n += 1))}`;
 };
 
+const LANDED_ONLY = "Moved Gloom Coffee to Sat Dec 5. It could not be put in that place.";
 const GLOOM = "led-056"; // Gloom Coffee, Charged, Thu Dec 3 (with Lurch Hardware, led-055)
 const LURCH = "led-055";
 // Fri Dec 4: Graveside Grocer (led-057), Pugsley's school trip (led-146), a Private line (led-147), two planned occurrences with no row
@@ -95,14 +97,6 @@ describe("a place in the line's own day", () => {
 		expect(edits).toHaveLength(0);
 		expect(reorders).toHaveLength(1);
 		expect(reorders[0]).toMatchObject({ day: THU, order: [GLOOM, LURCH] });
-	});
-
-	it("does nothing, and says nothing, when the line is already there", async () => {
-		const { ctrl, reorders } = await ready();
-		await expect(ctrl.placeEntry(GLOOM, THU, 2)).resolves.toBe(true);
-		await settle();
-		expect(reorders).toHaveLength(0);
-		expect(ctrl.announcement.value).not.toContain("Moved");
 	});
 });
 
@@ -196,6 +190,19 @@ describe("a place on another day", () => {
 		expect(ctrl.announcement.value).toBe("Not moved. That day changed.");
 		expect(reorders).toHaveLength(0);
 		expect(dayOfEntry(ctrl, GLOOM)).toBe(THU);
+	});
+
+	it("says it stays where it is when the place asked for is the one it holds", async () => {
+		const { ctrl, edits, reorders } = await ready();
+		await expect(ctrl.placeEntry(GLOOM, THU, 2)).resolves.toBe(false);
+		expect(ctrl.announcement.value).toBe("Not moved. It stays where it is.");
+		expect(ctrl.eNotice.value).toMatchObject({
+			kind: "problem",
+			text: "Not moved. It stays where it is.",
+			quiet: true,
+		});
+		expect(edits).toHaveLength(0);
+		expect(reorders).toHaveLength(0);
 	});
 
 	it("is refused while an edit form is open", async () => {
@@ -309,6 +316,88 @@ describe("the Move to a day form", () => {
 		expect(ctrl.placeError.value).toBe("Not moved. That day changed.");
 		ctrl.pickPlacePosition("1");
 		expect(ctrl.placeError.value).toBe("");
+	});
+
+	it("says so, and stays open, when a save is still going (not in silence, and not an older problem's words)", async () => {
+		let release: () => void = () => undefined;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const mock = createMockDataSource({ now: demoNow, as: "admin" });
+		const source: DataSource = {
+			...mock,
+			editTransaction: async (request) => {
+				await gate;
+				return mock.editTransaction(request);
+			},
+		};
+		const ctrl = createLedgerController(source, ids());
+		await ctrl.start();
+		// An older, unrelated problem is still on the status line.
+		await ctrl.placeEntry(LOCKED, THU, 1);
+		expect(ctrl.eNotice.value).toMatchObject({ kind: "problem" });
+		ctrl.openPlace(LURCH);
+		ctrl.pickPlaceDay(FRI);
+		const first = ctrl.placeEntry(GLOOM, SAT, 1);
+		await ctrl.submitPlace();
+		expect(ctrl.placing.value).toMatchObject({ entryId: LURCH });
+		expect(ctrl.placeError.value).toBe(PLACE_BUSY);
+		expect(ctrl.announcement.value).toBe(PLACE_BUSY);
+		release();
+		await first;
+		await ctrl.submitPlace();
+		expect(ctrl.placing.value).toBeUndefined();
+		expect(ctrl.placeError.value).toBe("");
+	});
+
+	it("a refusal that is the same twice is said twice", async () => {
+		const { ctrl, fate } = await ready();
+		fate.refuseEdit = "That day changed.";
+		ctrl.openPlace(GLOOM);
+		ctrl.pickPlaceDay(FRI);
+		await ctrl.submitPlace();
+		const first = ctrl.announcement.value;
+		await ctrl.submitPlace();
+		expect(ctrl.announcement.value).not.toBe(first);
+		expect(ctrl.announcement.value.trim()).toBe(first);
+		expect(ctrl.placeError.value).toBe(first);
+	});
+
+	it("says it stays where it is, and stays open, when held lines make another place the same order", async () => {
+		const { ctrl, edits, reorders } = await ready();
+		// Friday's Private line holds the last place of the lines with a row, so place 3 gives Pugsley's trip the order it has.
+		ctrl.openPlace(TRIP);
+		ctrl.pickPlacePosition("3");
+		expect(ctrl.placeForm.value).toMatchObject({ position: 3, unchanged: false });
+		await ctrl.submitPlace();
+		expect(ctrl.placing.value).toMatchObject({ entryId: TRIP });
+		expect(ctrl.placeError.value).toBe("Not moved. It stays where it is.");
+		expect(edits).toHaveLength(0);
+		expect(reorders).toHaveLength(0);
+	});
+
+	it("keeps the move and says the place was not taken when the day is too long to put in order", async () => {
+		const mock = createMockDataSource({ now: demoNow, as: "admin" });
+		const source: DataSource = {
+			...mock,
+			ledgerSnapshot: async () => {
+				const snapshot = await mock.ledgerSnapshot();
+				const model = snapshot.ledger.entries.find((e) => e.id === SAT_COFFEE);
+				if (model === undefined) throw new Error("no model line");
+				const crowd = Array.from({ length: 201 }, (_, i) => ({ ...model, id: `crowd-${String(i)}` }));
+				return {
+					...snapshot,
+					ledger: { ...snapshot.ledger, entries: [...snapshot.ledger.entries, ...crowd] },
+				};
+			},
+		};
+		const ctrl = createLedgerController(source, ids());
+		await ctrl.start();
+		await ctrl.placeEntry(GLOOM, SAT, 5);
+		await settle();
+		expect(dayOfEntry(ctrl, GLOOM)).toBe(SAT);
+		expect(ctrl.eNotice.value).toMatchObject({ kind: "saved", text: LANDED_ONLY });
+		expect(ctrl.announcement.value).toBe(LANDED_ONLY);
 	});
 
 	it("Cancel closes it and sends focus back to the button that opened it", async () => {

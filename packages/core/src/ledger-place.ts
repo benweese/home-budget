@@ -9,13 +9,7 @@
  */
 
 import type { IsoDate } from "./dates.ts";
-import {
-	ledgerColumn,
-	ledgerContext,
-	shortDay,
-	type LedgerDay,
-	type LedgerEntryView,
-} from "./ledger-columns.ts";
+import { ledgerColumn, ledgerContext, type LedgerDay, type LedgerEntryView } from "./ledger-columns.ts";
 import { columnKeyOf } from "./ledger-days.ts";
 import {
 	ledgerCanMove,
@@ -48,6 +42,8 @@ export const LEDGER_PLACE_WORDS = {
 	/** A day's name in the list when it takes nothing. */
 	locked: "posted and locked",
 	cantLeave: "this line can't leave its day",
+	/** Said (after "Not moved.") when the place asked for gives the line the place it already has. */
+	stays: "It stays where it is.",
 } as const;
 
 /** Whether a line has any move at all: to another day, or inside its own. */
@@ -178,6 +174,7 @@ export type LedgerPlaceResult =
 			readonly position: number;
 			readonly move: LedgerMoveResult & { readonly ok: true };
 	  }
+	/** The line is already where the pick puts it (held lines can make another place give the same order): nothing to write. */
 	| { readonly ok: false; readonly kind: "same" }
 	| { readonly ok: false; readonly kind: "refused"; readonly message: string };
 
@@ -221,7 +218,3 @@ export function ledgerPlaceCheck(
 	if (!move.ok) return move;
 	return { ok: true, kind: "move", day: target, position: request.position, move };
 }
-
-/** The words for a line that landed on a day but not at the place asked for (the place couldn't be saved). */
-export const ledgerPlaceLandedOnly = (name: string, day: IsoDate): string =>
-	`Moved ${name} to ${shortDay(day)}. It is at the end of the day.`;

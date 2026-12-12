@@ -279,15 +279,18 @@ With reordering on, the handle works across days, like the cards on the dashboar
   ones that don't are named under it with the reason, "Not listed: Tue Dec 1 (posted and locked)"), **Place in the day**
   ("3 of 5, after Gloom Coffee"), **Move** and **Cancel**. Focus goes to Day. **Move** is unavailable, with its reason, when
   the pick is where the line already is. Escape and Cancel close it and give focus back to the button. A refusal stays in
-  the form, in words. Only one form is open at a time, and turning reordering off closes it.
+  the form, in words (drawn there and said once by the page's live region, not a second alert): a place the line already
+  holds, which other people's Private lines can make of a different pick, says "Not moved. It stays where it is."; a save
+  still going says "Another change is still saving. Try again in a moment." Only one form is open at a time, and turning reordering off closes it.
 - **What is said**, in the page's live region and on the status line: "Moved Gloom Coffee to Sat Dec 5, position 2 of 3."
   (the place the line really holds: a Private line of someone else keeps its place, so the line can land one place off the
   one asked for). A move to another day has the edit's **Undo** ("Undo moving Gloom Coffee"), which puts the line back on its
   old day; the place on the new day isn't a separate step.
 - **Two writes, the Ledger's own.** A line going to another day is saved by the same write as the edit form's day (day lock,
   the envelope check, the stale-page refusal, a request id so a retry writes once), then the place on the new day by the
-  day's reorder (display only, MR-155). If the second can't be saved the line stays on its new day at the end, and the
-  status line says the order wasn't saved.
+  day's reorder (display only, MR-155). If the second can't be saved the line stays on its new day where the usual order
+  puts it, and the status line says the order wasn't saved. A day too long to put in order (more than 200 lines) keeps the
+  move and adds "It could not be put in that place."
 - The pure parts are core's `ledgerPlaceForm`, `ledgerPlaceCheck`, `ledgerOrderTo` and their words (`ledger-place.ts`,
   `ledger-reorder.ts`); the page does no ordering of its own.
 

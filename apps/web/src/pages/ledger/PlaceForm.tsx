@@ -14,7 +14,7 @@ export interface PlaceActions {
 
 export interface PlaceFormProps {
 	form: LedgerPlaceForm;
-	/** Why the last Move was refused, in words. */
+	/** Why the last Move was refused, in words. Drawn, not announced: the page's live region says it (once). */
 	error: string;
 	actions: PlaceActions;
 	/** The line's name, for the group's label and the button names. */
@@ -28,7 +28,6 @@ export interface PlaceFormProps {
  */
 export function PlaceFormView({ form, error, actions, name }: PlaceFormProps) {
 	const titleId = useId();
-	const errorId = useId();
 	return (
 		<div
 			class="ledger-place"
@@ -61,7 +60,8 @@ export function PlaceFormView({ form, error, actions, name }: PlaceFormProps) {
 				/>
 			</div>
 			{error !== "" && (
-				<p id={errorId} class="ledger-place-error" role="alert">
+				// Not role="alert": a refused move is already said once by the page's polite live region (`refusedMove`).
+				<p class="ledger-place-error">
 					<Icon name="alert" />
 					{error}
 				</p>

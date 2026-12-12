@@ -276,7 +276,15 @@ describe("the Move to a day form", () => {
 		await page.getByRole("button", { name: "Move to a day, Gloom Coffee, 2 of 2" }).click();
 		await page.getByLabelText(LEDGER_PLACE_WORDS.day).selectOptions("2026-12-05");
 		await page.getByRole("button", { name: "Move Gloom Coffee" }).click();
-		await expect.element(page.getByRole("alert")).toHaveTextContent("Not moved. That day changed.");
+		// Said once: the form draws the reason, the page's live region speaks it, and nothing in the form is a second alert.
+		await expect
+			.element(page.getByText("Not moved. That day changed.", { exact: true }).first())
+			.toBeVisible();
+		expect(root.querySelector("[data-place-form] .ledger-place-error")?.textContent).toContain(
+			"Not moved. That day changed.",
+		);
+		expect(root.querySelector("[data-place-form] [role=alert]")).toBeNull();
+		expect(root.querySelector(".ledger-live")?.textContent).toBe("Not moved. That day changed.");
 		expect(root.querySelector("[data-place-form]")).not.toBeNull();
 		expect(namesIn(dayOf(root, THU))).toEqual(["Lurch Hardware", "Gloom Coffee"]);
 	});
