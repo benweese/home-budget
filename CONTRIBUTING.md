@@ -22,3 +22,10 @@ type(optional-scope)!: short summary in the imperative
 - Scope is optional, lowercase, with dashes: `feat(worker): …`, `fix(ui-tokens): …`, `chore(deps): …`.
 - `!` after the type or scope marks a breaking change: `feat(api)!: …`. Before 1.0.0 it bumps the minor version.
 - Commit messages inside a branch don't matter; only the PR title reaches `main`.
+
+## Pull request body
+
+`.github/pull_request_template.md` is the layout: **Intent**, **Zone**, **Invariants**, **Evidence**, **Rollback**, **Merge
+danger**, then assumptions and the diff last. It reads top to bottom in about 30 seconds, and a reviewer decides how
+closely to read the diff from the zone ([`docs/ZONES.md`](docs/ZONES.md)) and the invariants before seeing a line of it.
+Issues are off in this repo, so there is no `Closes #n` line.

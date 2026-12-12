@@ -284,9 +284,13 @@ describe("hostile and odd requests", () => {
 		expect(await auditLines()).toBe(before);
 	});
 
-	test("an amount made of words is never turned into a number by Bob", async () => {
+	test("an amount said in words is read by core's own number words, and shown back before anything is saved", async () => {
 		const a = await ask("morticia", "add a charge of five hundred dollars at Cafe on Groceries");
-		expect(a.kind).not.toBe("proposal");
+		expect(a.kind).toBe("proposal");
+		expect(a.kind === "proposal" && a.choices.map((c) => c.text).join(" ")).toContain("$500.00");
+		// Two amounts, one in words, is nothing to read.
+		const b = await ask("morticia", "add a charge of five hundred dollars or $60 at Cafe on Groceries");
+		expect(b.kind).not.toBe("proposal");
 	});
 
 	test("the stored payload can't be changed by a button: the route takes only the id", async () => {

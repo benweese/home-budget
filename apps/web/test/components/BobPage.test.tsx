@@ -67,6 +67,7 @@ test("first visit: a heading, what Bob does, the suggested questions as buttons,
 		"What is left in each envelope?",
 		"How are the funds doing?",
 		"What bills are coming up?",
+		"Can you plan savings for something?",
 	]);
 	// Native buttons that are 44px targets, in a real list.
 	for (const chip of chips) expect(chip.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
@@ -106,6 +107,7 @@ test("the member is offered every question, the same as the admin", async () => 
 		"What is left in each envelope?",
 		"How are the funds doing?",
 		"What bills are coming up?",
+		"Can you plan savings for something?",
 	]);
 });
 
@@ -455,7 +457,7 @@ test("Tab goes through the suggested questions, then the field, then the button,
 	const first = root.querySelector<HTMLElement>(".bob-chip-list button");
 	first?.focus();
 	const walked: (string | null | undefined)[] = [document.activeElement?.textContent];
-	for (let i = 0; i < 7; i++) {
+	for (let i = 0; i < 8; i++) {
 		await userEvent.tab();
 		walked.push(
 			document.activeElement instanceof HTMLInputElement
@@ -463,15 +465,16 @@ test("Tab goes through the suggested questions, then the field, then the button,
 				: document.activeElement?.textContent,
 		);
 	}
-	expect(walked.slice(0, 6)).toEqual([
+	expect(walked.slice(0, 7)).toEqual([
 		"How much is in checking today?",
 		"Why is the tightest day so low?",
 		"When is the next payday?",
 		"What is left in each envelope?",
 		"How are the funds doing?",
 		"What bills are coming up?",
+		"Can you plan savings for something?",
 	]);
-	expect(walked.slice(6)).toEqual([`[${W.formLabel}]`, W.submit]);
+	expect(walked.slice(7)).toEqual([`[${W.formLabel}]`, W.submit]);
 });
 
 test("a chip is pressed with the keyboard: Enter and Space both ask", async () => {
