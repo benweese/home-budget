@@ -17,6 +17,7 @@ import {
 	runBobTool,
 	type BobAsker,
 	type BobSnapshotLoader,
+	type BobToolCall,
 	type Flag,
 	type FlagFacts,
 	type FlagSeverity,
@@ -118,7 +119,7 @@ describe("explainFlag's words, each rule and each way a name or a number can fal
 		const text = explainFlag(
 			flag(
 				{ rule: "big-charge", chargeCents: 12000, usualCents: 3350, timesTenths: 36, priorCount: 1 },
-				{ name: undefined, hidden: true },
+				{ hidden: true },
 			),
 		).compared;
 		expect(text[1]).toBe(
@@ -277,7 +278,7 @@ describe("explainFlagFacts: how many it explains and how it names the others (MR
 		double(2000, { name: String.fromCharCode(65 + i).repeat(60), title: "T".repeat(title) });
 	const text = (
 		flags: readonly Flag[],
-		call = { tool: "explain_flag" as const, rule: "double-charge" as const },
+		call: Extract<BobToolCall, { tool: "explain_flag" }> = { tool: "explain_flag", rule: "double-charge" },
 	): string =>
 		explainFlagFacts(view(flags), call)
 			.map((f) => f.text)
