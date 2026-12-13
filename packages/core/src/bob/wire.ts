@@ -35,14 +35,22 @@ const bobChoiceSchema = z.strictObject({
 	text: z.string().min(1).max(BOB_TEXT_MAX),
 });
 
-/** A link starts at the What if page and has no whitespace, so it can only be a path inside the app. */
+const QUERY_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-.,=&%";
+
+/** `/what-if`, then nothing or `?` and query characters only (the shape of `^/what-if(\?[A-Za-z0-9_\-.,=&%]*)?$`, checked in one pass). */
+export function isWhatIfLinkPath(path: string): boolean {
+	if (!path.startsWith("/what-if")) return false;
+	const rest = path.slice("/what-if".length);
+	if (rest === "") return true;
+	if (!rest.startsWith("?")) return false;
+	for (let i = 1; i < rest.length; i++) if (!QUERY_CHARS.includes(rest.charAt(i))) return false;
+	return true;
+}
+
+/** A link is the What if page, alone or with a query of plain characters (no whitespace, no `#`, no `..`): only a path inside the app. */
 const bobLinkSchema: z.ZodType<BobLink> = z.strictObject({
 	label: z.string().min(1).max(60),
-	path: z
-		.string()
-		.min(1)
-		.max(2_100)
-		.refine((path) => path.startsWith("/what-if") && !/\s/.test(path), { error: "Not a What if path." }),
+	path: z.string().min(1).max(2_100).refine(isWhatIfLinkPath, { error: "Not a What if path." }),
 });
 
 export const bobAnswerSchema: z.ZodType<BobAnswer> = z.union([

@@ -9,6 +9,7 @@ import {
 	WHAT_IF_QUERY_MAX,
 	isQueryId,
 	type WhatIfScenario,
+	withoutScenarioPairs,
 } from "../src/index.ts";
 
 const d = parseIsoDate;
@@ -252,5 +253,19 @@ describe("ids", () => {
 		for (const no of ["", "a".repeat(65), "a b", "a,b", "a=b", "a&b", "é", "a.b", "a/b", "a%20b"]) {
 			expect(isQueryId(no)).toBe(false);
 		}
+	});
+});
+
+describe("withoutScenarioPairs", () => {
+	it("takes the scenario pairs out and keeps the others as written", () => {
+		expect(
+			withoutScenarioPairs(
+				"?as=admin&raise=5&cut-env=a&loss=x&mock=empty&stop&skip=a&move=a,b&cut=c&raise-cents=1",
+			),
+		).toBe("?as=admin&mock=empty");
+		expect(withoutScenarioPairs("raise=5&x=a%20b")).toBe("?x=a%20b");
+		expect(withoutScenarioPairs("?raise=5")).toBe("");
+		expect(withoutScenarioPairs("")).toBe("");
+		expect(withoutScenarioPairs("?%72aise=5&as=x&%E0%A4")).toBe("?as=x&%E0%A4");
 	});
 });

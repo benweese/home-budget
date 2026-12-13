@@ -164,7 +164,9 @@ the same strict way (the whole question has to fit; a day, a second change, or a
 sentences (`what-if-answer.ts`), `source: "facts"`, no model call, nothing saved. The answer can carry a `link` (`BobLink`: a label and
 a `/what-if` path with the changes in a strict query, MR-255); the app draws it as a native link, "Open in What if", and Discord adds it
 as a last line. It is tried right after the spend check, before the model's place is taken, so it works while Bob rests, and it shares
-the spend check's 300-a-day direct-question count (its own resting words, `BOB_WHAT_IF_LIMIT_WORDS`). "I" is the asker when they are
+the spend check's 300-a-day direct-question count (its own resting words, `BOB_WHAT_IF_LIMIT_WORDS`). The slot is taken when the question
+fits the grammar, not when the answer works out: a cuts question naming someone or something the household doesn't have uses a slot and
+then goes on to the model. The link's path is checked on the wire: `/what-if`, or `/what-if?` and plain query characters only. "I" is the asker when they are
 one of the household's people; in Discord (one shared viewer) a name works and "I" goes on. The demo answers the same way. See
 [What if](./what-if).
 

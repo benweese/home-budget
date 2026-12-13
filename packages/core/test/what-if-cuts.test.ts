@@ -141,15 +141,23 @@ describe("what can be cut, and what never can", () => {
 			"Savings plan",
 			"Set-aside",
 			"Set aside for taxes",
+			"MortgageEscrow",
+			"RentPayment",
+			"LoanPayment",
+			"mortgage2",
+			"Mortg\u00e1ge",
+			"Mortga\u0301ge",
+			"mortgages",
+			"rental",
+			"funding",
+			"Student debt",
+			"Car lease",
+			"Loan payoff",
+			"Card pay off",
+			"Roth investing",
 		];
 		for (const name of names) expect(isProtectedName(name)).toBe(true);
-		for (const name of [
-			"Parent teacher",
-			"Current events",
-			"Trustworthy news",
-			"Fundamentals",
-			"Streaming",
-		]) {
+		for (const name of ["Parent teacher", "Current events", "Streaming", "Apparent hat", "Different socks"]) {
 			expect(isProtectedName(name)).toBe(false);
 		}
 		const view = whatIfCuts(
@@ -168,6 +176,19 @@ describe("what can be cut, and what never can", () => {
 		const name = `${"-".repeat(50_000)}Loan${" ".repeat(50_000)}`;
 		expect(isProtectedName(name)).toBe(true);
 		expect(isProtectedName("é".repeat(10_000))).toBe(false);
+	});
+
+	it("the set search looks at every candidate, not only the twelve shown", () => {
+		const subs = Array.from({ length: 15 }, (_, i) =>
+			item(`s${String(i)}`, `Club ${String(i)}`, -(1_000 + i * 100), monthly(5), { kind: "subscription" }),
+		);
+		const r = whatIfCuts(input({ openingCents: 0, recurring: subs }), []);
+		expect(r.state).toBe("closed");
+		expect(r.chosen).toHaveLength(15);
+		expect(r.cuts).toHaveLength(15);
+		for (const c of r.chosen) expect(r.cuts.map((x) => x.id)).toContain(c.id);
+		const quiet = whatIfCuts(input({ openingCents: 1_000_000, recurring: subs }), []);
+		expect(quiet.cuts).toHaveLength(WHAT_IF_CUTS_MAX);
 	});
 
 	it("envelopes: weekly budgets only, never private, closed, a plan, a fund or a dated one", () => {

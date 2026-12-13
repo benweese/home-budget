@@ -70,14 +70,17 @@ export function inWords(resetsAt: string, now: Date): string | undefined {
 type Answer = Awaited<ReturnType<typeof askBob>>;
 
 /**
- * The link line under an answer that has a link: `Open in What if: /what-if?raise=5`. The app has no setting for its public address
+ * The link line under an answer that has a link: `Open in What if: \`/what-if?raise=5\``. The app has no setting for its public address
  * (and none is written here), so it is the path inside the app, not a full address: Discord shows it as plain text. The text is cut
  * to leave room for the line, so the link is never the part that is cut off.
  */
 export function withLink(text: string, answer: Answer): string {
 	if (answer.kind !== "answer" || answer.link === undefined) return fitToDiscord(text);
-	const tail = `\n${answer.link.label}: ${answer.link.path}`;
-	return `${fitToDiscord(text, MAX_REPLY_CHARS - tail.length)}${tail}`;
+	// In backticks, so the underscores in a path (`raise_cents`) are not read as italics.
+	const tail = `\n${answer.link.label}: \`${answer.link.path}\``;
+	// A link line that alone fills the message is dropped: the answer's text matters more than a path that long.
+	if (tail.length >= MAX_REPLY_CHARS) return fitToDiscord(text);
+	return `${fitToDiscord(text, Math.max(1, MAX_REPLY_CHARS - tail.length))}${tail}`;
 }
 
 function textFor(answer: Exclude<Answer, { kind: "proposal" }>, now: Date): string {

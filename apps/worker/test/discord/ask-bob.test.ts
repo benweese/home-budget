@@ -64,16 +64,30 @@ describe("an answer with a link", () => {
 
 	test("the plain text ends with the link line: the path inside the app, no made-up address", async () => {
 		const text = await askBobForDiscord(env, "q", NOW, answering({ kind: "answer", text: "Words.", link }));
-		expect(text).toBe("Words.\nOpen in What if: /what-if?raise=5");
+		expect(text).toBe("Words.\nOpen in What if: `/what-if?raise=5`");
 		expect(text).not.toContain("http");
 	});
 
 	test("a long answer is cut to leave room for the link, which is never the part that is cut", () => {
 		const long = "x".repeat(MAX_REPLY_CHARS + 500);
 		const out = withLink(long, { kind: "answer", text: long, link });
-		expect(out.length).toBeLessThanOrEqual(MAX_REPLY_CHARS);
-		expect(out.endsWith("\nOpen in What if: /what-if?raise=5")).toBe(true);
+		expect(out.endsWith("\nOpen in What if: `/what-if?raise=5`")).toBe(true);
+		expect(out.endsWith("`")).toBe(true);
 		expect(out).toContain("…\nOpen");
+	});
+
+	test("the path is in backticks so underscores are not italics, and a link as long as the message is dropped", () => {
+		const under = { label: "Open", path: "/what-if?raise_cents=5&cut_env=a_b" };
+		expect(withLink("W", { kind: "answer", text: "W", link: under })).toBe(
+			"W\nOpen: `/what-if?raise_cents=5&cut_env=a_b`",
+		);
+		const huge = { label: "Open", path: `/what-if?x=${"1".repeat(2_050)}` };
+		const out = withLink("Words", { kind: "answer", text: "Words", link: huge });
+		expect(out).toBe("Words");
+		const near = { label: "Open", path: `/what-if?x=${"1".repeat(1_975)}` };
+		const nearOut = withLink("Words ".repeat(50), { kind: "answer", text: "Words ".repeat(50), link: near });
+		expect(nearOut.length).toBeLessThanOrEqual(MAX_REPLY_CHARS);
+		expect(nearOut.endsWith(`\`${near.path}\``)).toBe(true);
 	});
 
 	test("an answer without a link, and any other kind, is only the text cut to fit", () => {
@@ -83,7 +97,7 @@ describe("an answer with a link", () => {
 	});
 
 	test("the text exactly filling what is left is not cut", () => {
-		const tail = `\n${link.label}: ${link.path}`;
+		const tail = `\n${link.label}: \`${link.path}\``;
 		const exact = "z".repeat(MAX_REPLY_CHARS - tail.length);
 		const out = withLink(exact, { kind: "answer", text: exact, link });
 		expect(out).toBe(`${exact}${tail}`);

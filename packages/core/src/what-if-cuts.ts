@@ -10,14 +10,17 @@
  *   the ask);
  * - a **weekly budget envelope** that is not private: a quarter of what it holds back.
  * What can NEVER be cut: a paycheck, a transfer, the mortgage and its Escrow or set-aside, a loan (the family loan included), rent,
- * savings and fund money (a fund, a savings plan, or any item whose name says mortgage, escrow, trust, loan, rent, fund, savings or
- * set aside), and an item with no kind. A custom (dated) envelope is a purchase already planned, so it is not offered either.
+ * savings and fund money, debt and its payoff, a lease, investing and retirement (a fund, a savings plan, or any item whose name has a
+ * word starting or containing mortgage, escrow, trust, loan, rent, fund, saving, aside, lease, invest, retire, debt or payoff / pay off;
+ * accents and camelCase are read, and a few harmless items are missed on purpose), and an item with no kind. A custom (dated) envelope is a purchase already planned, so it is not offered either.
  *
  * The gap is the scenario's lowest balance when it is below zero; with none, nothing has to be cut ("no shortfall"). Each candidate is
  * tried alone on the active scenario for its **savings** (over the 90 days, and about a month's worth) and the **runway** with it.
  * The chosen set is greedy: candidates are taken largest savings first (ties by name), a candidate is kept only when it raises the
  * lowest balance, and the walk stops once the lowest balance is zero or more; then any kept cut the rest would manage without is put
- * back (smallest first). So the set is small and every cut in it is needed, though greedy is not a proof that no smaller set exists.
+ * back (smallest first). The search looks at the {@link WHAT_IF_CUTS_CANDIDATES_MAX} candidates that save the most, over the whole of
+ * them (not only the {@link WHAT_IF_CUTS_MAX} shown; a chosen cut outside those is shown too), and goes round again while a pass still
+ * adds a cut. So the set is small and every cut in it is needed, though greedy is not a proof that no smaller set exists.
  * When even every helpful cut leaves the balance below zero, it says so plainly and by how much.
  */
 
@@ -37,45 +40,74 @@ import { formatDay, partsText, type MoneyPart } from "./format.ts";
 export const CUT_TRIM_BASIS_POINTS = 2_500;
 /** A fixed bill is a "big recurring item" at $100.00 or more each time. */
 export const BIG_BILL_CENTS = 10_000;
-/** How many cuts are ranked and shown. */
+/** How many cuts are ranked and shown (a chosen cut outside them is shown too). */
 export const WHAT_IF_CUTS_MAX = 12;
+/** How many candidates the set search looks at: the ones that save the most. */
+export const WHAT_IF_CUTS_CANDIDATES_MAX = 40;
 /** A month, in days, for "about a month's worth". */
 const MONTH_DAYS = 30;
 
-/** Words that make an item untouchable. Whole words, lower case. */
-const PROTECTED_WORDS: readonly string[] = [
-	"mortgage",
-	"mortage",
+/** Stems that make an item untouchable when a word of its name starts with one (short stems, so "parent" and "current" are not hit). */
+const PROTECTED_PREFIXES: readonly string[] = ["rent", "fund", "lease"];
+/** Stems that make an item untouchable when a word of its name contains one. */
+const PROTECTED_STEMS: readonly string[] = [
+	"mortg",
+	"mortag",
 	"escrow",
 	"trust",
 	"loan",
-	"loans",
-	"rent",
-	"fund",
-	"funds",
-	"savings",
+	"saving",
 	"aside",
+	"invest",
+	"retire",
+	"debt",
+	"payoff",
 ];
 
-/** The whole lower-case words of a name: a linear scan, so no regex backtracking on long runs. */
+/**
+ * The lower-case words of a name: accents stripped (NFKD), a new word at a capital after a lower-case letter ("MortgageEscrow"), and at
+ * anything that is not a letter ("mortgage2"). A linear scan, so no regex backtracking on long runs.
+ */
 function wordsOf(name: string): string[] {
 	const words: string[] = [];
 	let current = "";
-	for (const ch of name.toLowerCase()) {
-		if (ch >= "a" && ch <= "z") {
-			current += ch;
-		} else if (current !== "") {
+	let prevLower = false;
+	for (const ch of name.normalize("NFKD")) {
+		const code = ch.codePointAt(0) ?? 0;
+		if (code >= 0x300 && code <= 0x36f) continue;
+		const upper = ch >= "A" && ch <= "Z";
+		const lower = ch >= "a" && ch <= "z";
+		if (!upper && !lower) {
+			if (current !== "") words.push(current);
+			current = "";
+			prevLower = false;
+			continue;
+		}
+		if (upper && prevLower && current !== "") {
 			words.push(current);
 			current = "";
 		}
+		current += ch.toLowerCase();
+		prevLower = lower;
 	}
 	if (current !== "") words.push(current);
 	return words;
 }
 
-/** Whether a name says the money is the mortgage, the Escrow, a loan, rent, savings or a fund. */
+/**
+ * Whether a name says the money is the mortgage, the Escrow, a loan, a debt or its payoff, rent, a lease, savings, an investment,
+ * retirement or a fund. Matched by stem, so a few harmless items are left out too: better a missed cut than offering the mortgage.
+ */
 export function isProtectedName(name: string): boolean {
-	return wordsOf(name).some((word) => PROTECTED_WORDS.includes(word));
+	const words = wordsOf(name);
+	if (
+		words.some(
+			(w) => PROTECTED_PREFIXES.some((p) => w.startsWith(p)) || PROTECTED_STEMS.some((s) => w.includes(s)),
+		)
+	) {
+		return true;
+	}
+	return words.some((w, i) => w === "pay" && words[i + 1] === "off");
 }
 
 export type CutGroup = "subscription" | "variable bill" | "flex spending" | "big bill" | "envelope";
@@ -115,7 +147,7 @@ export interface WhatIfCuts {
 	readonly base: WhatIfView;
 	/** How far below zero the active scenario's lowest balance is: 0 with no shortfall. */
 	readonly shortfallCents: number;
-	/** Every candidate that saves something, biggest first, at most {@link WHAT_IF_CUTS_MAX}. */
+	/** The candidates that save something, biggest first: the top {@link WHAT_IF_CUTS_MAX}, and any chosen cut outside them. */
 	readonly cuts: readonly WhatIfCut[];
 	/** The smallest set found, in the order they were taken. Empty with no shortfall or nothing to cut. */
 	readonly chosen: readonly WhatIfCut[];
@@ -315,7 +347,7 @@ function wordsFor(result: Omit<WhatIfCuts, "lines" | "summary" | "ranked">): {
  */
 export function whatIfCuts(input: WhatIfInput, scenarios: readonly WhatIfScenario[]): WhatIfCuts {
 	const active = scenarios.slice(0, WHAT_IF_MAX_SCENARIOS);
-	const limit = WHAT_IF_MAX_SCENARIOS + WHAT_IF_CUTS_MAX;
+	const limit = WHAT_IF_MAX_SCENARIOS + WHAT_IF_CUTS_CANDIDATES_MAX;
 	const base = whatIf(input, active);
 	const days = base.points.length;
 	const found: WhatIfCut[] = [];
@@ -340,26 +372,34 @@ export function whatIfCuts(input: WhatIfInput, scenarios: readonly WhatIfScenari
 		(a, b) =>
 			b.savingsCents - a.savingsCents || (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1),
 	);
-	const cuts = found.slice(0, WHAT_IF_CUTS_MAX);
+	const pool = found.slice(0, WHAT_IF_CUTS_CANDIDATES_MAX);
 	const shortfallCents = base.scenario.lowest.cents < 0 ? -base.scenario.lowest.cents : 0;
 	const withCuts = (set: readonly WhatIfCut[]): WhatIfView =>
 		whatIf(input, [...active, ...set.map((cut) => cut.scenario)], limit);
 
 	let chosen: WhatIfCut[] = [];
 	let after: WhatIfView | undefined;
-	if (cuts.length > 0 && shortfallCents > 0) {
+	if (pool.length > 0 && shortfallCents > 0) {
 		let lowest = base.scenario.lowest.cents;
-		for (const cut of cuts) {
-			const trial = withCuts([...chosen, cut]);
-			if (trial.scenario.lowest.cents <= lowest) continue;
-			chosen = [...chosen, cut];
-			after = trial;
-			lowest = trial.scenario.lowest.cents;
-			if (lowest >= 0) break;
+		// Largest saving first; a cut skipped now is tried again while any pass still adds one (it may help once another moves the lowest day).
+		let changed = true;
+		while (changed && lowest < 0) {
+			changed = false;
+			for (const cut of pool) {
+				if (chosen.includes(cut)) continue;
+				const trial = withCuts([...chosen, cut]);
+				if (trial.scenario.lowest.cents <= lowest) continue;
+				chosen = [...chosen, cut];
+				after = trial;
+				lowest = trial.scenario.lowest.cents;
+				changed = true;
+				if (lowest >= 0) break;
+			}
 		}
 		if (lowest >= 0) {
 			// Put back any cut the others manage without, the smallest saving first.
-			for (const cut of [...chosen].reverse()) {
+			const smallestFirst = [...chosen].sort((a, b) => a.savingsCents - b.savingsCents);
+			for (const cut of smallestFirst) {
 				const rest = chosen.filter((c) => c.id !== cut.id);
 				const trial = withCuts(rest);
 				if (trial.scenario.lowest.cents >= 0) {
@@ -369,8 +409,10 @@ export function whatIfCuts(input: WhatIfInput, scenarios: readonly WhatIfScenari
 			}
 		}
 	}
+	const chosenIds = new Set(chosen.map((c) => c.id));
+	const cuts = pool.filter((c, i) => i < WHAT_IF_CUTS_MAX || chosenIds.has(c.id));
 	const state: WhatIfCutsState =
-		cuts.length === 0
+		pool.length === 0
 			? "nothing"
 			: shortfallCents === 0
 				? "no-shortfall"

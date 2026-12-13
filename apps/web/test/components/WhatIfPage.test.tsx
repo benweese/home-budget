@@ -427,3 +427,24 @@ test("every state in the gallery draws the cuts section", () => {
 		unmountAll();
 	}
 });
+
+test("a link's changes are read once: removing one, leaving the page and coming back does not bring it back", async () => {
+	history.replaceState(null, "", "/what-if?raise=5&loss=morticia&as=member&mock=full");
+	try {
+		const root = await open();
+		await expect.poll(() => status(root).textContent).toContain(W.loadedFromLink(2));
+		// The page has read the link: the address keeps the switches and loses the changes.
+		expect(location.pathname).toBe("/what-if");
+		expect(location.search).toBe("?as=member&mock=full");
+		const remove = page.getByRole("button", { name: /^Remove / }).first();
+		await remove.click();
+		await expect.poll(() => status(root).textContent).toContain("Removed:");
+		unmountAll();
+		// Away and back: a new page reads the address, which has no changes in it.
+		const back = await open();
+		expect(visibleText(back)).toContain(W.noChanges);
+		expect(location.search).toBe("?as=member&mock=full");
+	} finally {
+		history.replaceState(null, "", "/");
+	}
+});

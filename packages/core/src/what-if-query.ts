@@ -139,6 +139,35 @@ function scenarioOf(key: string, value: string, id: string, today: IsoDate): Wha
 	}
 }
 
+/** The keys a link's scenarios use. */
+export const WHAT_IF_QUERY_KEYS: readonly string[] = [
+	"raise",
+	"raise-cents",
+	"loss",
+	"stop",
+	"skip",
+	"move",
+	"cut",
+	"cut-env",
+];
+
+/**
+ * A query (`?a=1&raise=5`, or without the `?`) with the scenario pairs taken out: `?a=1`, or "" when nothing is left. The other pairs
+ * (the mock's `as` and `mock`) are kept as they were written. One pass, no regex.
+ */
+export function withoutScenarioPairs(query: string): string {
+	const text = query.startsWith("?") ? query.slice(1) : query;
+	const kept: string[] = [];
+	for (const pair of text.split("&")) {
+		if (pair === "") continue;
+		const at = pair.indexOf("=");
+		const key = decoded(at < 0 ? pair : pair.slice(0, at));
+		if (key !== undefined && WHAT_IF_QUERY_KEYS.includes(key)) continue;
+		kept.push(pair);
+	}
+	return kept.length === 0 ? "" : `?${kept.join("&")}`;
+}
+
 /** A pair's text decoded, or nothing when it is not valid encoding. */
 function decoded(text: string): string | undefined {
 	try {

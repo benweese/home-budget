@@ -35,10 +35,13 @@ pure functions other pages can reuse.
 
 Below the changes the page lists **Ways to cut**: what core finds among your subscriptions, variable bills, flex spending, big fixed
 bills (a hundred dollars or more each time) and weekly envelopes, for the changes on the list, biggest saving first (MR-253). Never
-the mortgage, Escrow, loans, rent, savings or funds, a paycheck or a transfer. Each says what it saves over the 90 days, about a month
+the mortgage, Escrow, loans, debt and payoffs, rent or a lease, savings, investing, retirement or funds, a paycheck or a transfer
+(an item is left alone when a word of its name starts with or contains one of those stems, with accents and camelCase read, so a few
+harmless items are missed on purpose: better a missed cut than offering the mortgage). Each says what it saves over the 90 days, about a month
 and what the runway would be; **Add to what if** puts it on the list as a change you can remove. When the changes send the balance
 below zero it also names the smallest set that gets it back to zero or more and offers one button for the set; when even every cut
-that helps leaves a gap it says so plainly and by how much (MR-254). With no shortfall it says nothing has to be cut, and with
+that helps leaves a gap it says so plainly and by how much (MR-254). The search runs over the 40 candidates that save the most, not
+only the 12 shown (a chosen cut outside the 12 is listed too), and goes round again while a pass still adds a cut. With no shortfall it says nothing has to be cut, and with
 nothing to cut it says why. Nothing is saved, and nothing is worded by a model.
 
 ## Ask Bob, with no model
@@ -54,15 +57,17 @@ Bob answers these kinds of question from the same numbers, in the app and in Dis
   the question, is the scenario the cuts are worked out on; with none it is the next 90 days as they are)
 
 The question has to fit whole: a day, a second change or a raise with no size goes on the usual way. In Discord "I" isn't read
-(the server is one shared viewer), but a name is. Like the spend check, these count toward the 300 direct questions a day.
+(the server is one shared viewer), but a name is. Like the spend check, a question that fits the grammar takes one of the 300 direct questions a day, whether or not the answer can then be
+worked out: a cuts question that names someone or something the household doesn't have takes its place, then goes on to the model.
 Bob doesn't remember the last question, so a cuts question names its own change.
 
 **A link to the page.** A what-if answer carries a link, "Open in What if" (a native link, a 44 pixel target), to `/what-if` with the
 changes in its address (`/what-if?raise=5`, `/what-if?loss=morticia&cut=lair`); a cuts answer carries the suggested cuts too, so the
-page opens with them loaded. The page reads the address once, when it opens, with the same checks as its own form: unknown parts are
+page opens with them loaded. The page reads the address once, when it opens, then takes the changes out of the address bar (it keeps
+`as` and `mock`), and links inside the app never carry them, so a change you remove stays removed when you leave the page and come back; with the same checks as its own form: unknown parts are
 ignored, no more than 12 changes, and the changes are on the list like any other and can be removed. The address holds only ids,
 days and numbers, never a name or something you typed (MR-255). In Discord the reply ends with the same link as a path inside the app
-(`Open in What if: /what-if?raise=5`).
+(``Open in What if: `/what-if?raise=5` ``, the path in backticks so underscores are not read as italics).
 
 ## How it is built
 

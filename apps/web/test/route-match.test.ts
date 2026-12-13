@@ -284,6 +284,21 @@ describe("addressFor", () => {
 		});
 	});
 
+	it("the What if pairs are never carried over to another link: only the switches and other pairs are", () => {
+		expect(addressFor("/dashboard", "?as=admin&raise=5&cut-env=a&loss=x&mock=empty")).toEqual({
+			path: "/dashboard",
+			search: "?as=admin&mock=empty",
+		});
+		expect(addressFor("/what-if", "?raise=5&raise-cents=1&stop&skip=a&move=a,2027-01-01&cut=b")).toEqual({
+			path: "/what-if",
+			search: "",
+		});
+		expect(addressFor("/what-if?raise=7", "?as=member&raise=5&loss=x")).toEqual({
+			path: "/what-if",
+			search: "?raise=7&as=member",
+		});
+	});
+
 	it("an empty query after the question mark is no query", () => {
 		expect(addressFor("/what-if?", "")).toEqual({ path: "/what-if", search: "" });
 		expect(addressFor("/what-if?", "?as=admin")).toEqual({ path: "/what-if", search: "?as=admin" });

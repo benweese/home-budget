@@ -3,6 +3,7 @@
  * adding one entry to `routes.tsx`; matching is in `route-match.ts`.
  */
 
+import { withoutScenarioPairs } from "@home-budget/core";
 import { signal } from "@preact/signals";
 import { PATHS } from "./paths.ts";
 import { addressFor, normalizePath } from "./route-match.ts";
@@ -38,3 +39,13 @@ export function navigate(path: string, options: { replace?: boolean } = {}): voi
 window.addEventListener("popstate", () => {
 	showPath(normalizePath(location.pathname));
 });
+
+/**
+ * Takes the What if pairs out of the address bar (the page has read them): the address is the same page without them, so leaving the
+ * page and coming back does not bring back a change that was removed, and a reload starts empty. The history entry is replaced, not added.
+ */
+export function forgetScenarioPairs(): void {
+	const search = withoutScenarioPairs(location.search);
+	if (search !== location.search)
+		history.replaceState(null, "", `${location.pathname}${search}${location.hash}`);
+}

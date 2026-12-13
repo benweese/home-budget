@@ -1,6 +1,7 @@
 /** Pure path matching for the router (no browser needed, so it has plain Node tests). */
 
 import type { ComponentChild } from "preact";
+import { withoutScenarioPairs } from "@home-budget/core";
 import type { Role } from "./data/data-source.ts";
 
 /**
@@ -218,7 +219,9 @@ export function accountFoot(routes: readonly Route[], path: string): "page" | "s
 /**
  * The address of an app link: the link's path and its own query (`/what-if?raise=5`), then the query the page has now (the mock's
  * `?as=` and `?mock=` switches), with the link's own pairs winning when both have one. A link with no query of its own is the path
- * and the current query, as it always was. `current` is `location.search` (with its `?`, or empty).
+ * and the current query, as it always was. `current` is `location.search` (with its `?`, or empty). The page's own What if pairs
+ * (`raise`, `loss`, `cut`…) are never carried: they were read once when the page opened, and carrying them would put a change a
+ * person removed back when they come back to the page.
  */
 export function addressFor(
 	href: string,
@@ -226,9 +229,10 @@ export function addressFor(
 ): { readonly path: string; readonly search: string } {
 	const at = href.indexOf("?");
 	const path = at < 0 ? href : href.slice(0, at);
-	if (at < 0) return { path, search: current };
+	const carried = withoutScenarioPairs(current);
+	if (at < 0) return { path, search: carried };
 	const own = new URLSearchParams(href.slice(at + 1));
-	const merged = new URLSearchParams(current);
+	const merged = new URLSearchParams(carried);
 	for (const key of new Set(own.keys())) merged.delete(key);
 	const text = [own.toString(), merged.toString()].filter((part) => part !== "").join("&");
 	return { path, search: text === "" ? "" : `?${text}` };

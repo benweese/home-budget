@@ -29,8 +29,10 @@ import {
 	type CutsState,
 	type FormKind,
 	type Ready,
+	type WhatIfController,
 } from "./what-if-controller.ts";
 import { chartDays, WhatIfChart } from "./WhatIfChart.tsx";
+import { forgetScenarioPairs } from "../../router.ts";
 import { WHAT_IF_WORDS as W } from "./what-if-words.ts";
 
 /** Everything the page shows besides the data, and what a press does. */
@@ -555,6 +557,12 @@ export function WhatIfView({
 	);
 }
 
+/** Opens the page from the address, and once it has read the link takes the link's changes out of the address (see `forgetScenarioPairs`). */
+async function openFromAddress(ctrl: WhatIfController): Promise<void> {
+	await ctrl.open(location.search);
+	if (ctrl.load.value.kind === "ready") forgetScenarioPairs();
+}
+
 /**
  * What if: both people use it. It reads Partner's snapshot (the same forecast "Can I spend this?" reads), lets a person try changes
  * to it and shows the balance line move. Nothing is written anywhere, and the changes are gone when the page is.
@@ -562,7 +570,7 @@ export function WhatIfView({
 export function WhatIfPage({ source }: { source: DataSource }) {
 	const [ctrl] = useState(() => createWhatIfController(source));
 	useEffect(() => {
-		void ctrl.open(location.search);
+		void openFromAddress(ctrl);
 	}, [ctrl]);
 	const state = ctrl.load.value;
 	const view = ctrl.view.value;
@@ -608,7 +616,7 @@ export function WhatIfPage({ source }: { source: DataSource }) {
 					title={W.loadError}
 					message={W.loadErrorBody}
 					onRetry={() => {
-						void ctrl.open(location.search);
+						void openFromAddress(ctrl);
 					}}
 				/>
 			)}
