@@ -1,5 +1,5 @@
 /**
- * The three sections of the review that are totals (MR-281 to MR-283): spending by envelope, the top stores, and what the funds
+ * The three sections of the review that are totals (MR-292 to MR-294): spending by envelope, the top stores, and what the funds
  * saved. All read the same spending lines as Insights (`spendLines`, MR-230), so what counts as spending is decided in one place.
  */
 

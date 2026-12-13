@@ -5,7 +5,7 @@ spent most at, what the funds saved, and seven short insights. This page is the 
 `year-review/`): the numbers and the sentences. The screen that draws them comes in a later change.
 
 There is **no AI** in it. Every figure and every sentence is made by plain, tested rules from the household's own entries.
-The rules are MR-280 to MR-289 in [Money rules](./money-rules#year-in-review).
+The rules are MR-291 to MR-300 in [Money rules](./money-rules#year-in-review).
 
 ## What it covers
 

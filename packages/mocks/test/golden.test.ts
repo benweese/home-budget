@@ -4668,7 +4668,7 @@ describe("What each store's amounts did (MR-211)", () => {
 	);
 });
 
-describe("the year in review (MR-280 to MR-289)", () => {
+describe("the year in review (MR-291 to MR-300)", () => {
 	let n = 0;
 	const out = (
 		day: string,
@@ -4739,7 +4739,7 @@ describe("the year in review (MR-280 to MR-289)", () => {
 	};
 
 	rule(
-		"MR-280",
+		"MR-291",
 		"the review is the year so far, or a past year; a history that began on Mar 14 says since Mar 14, and nothing says a whole year",
 		() => {
 			const entries = [
@@ -4779,7 +4779,7 @@ describe("the year in review (MR-280 to MR-289)", () => {
 	);
 
 	rule(
-		"MR-281",
+		"MR-292",
 		"spending by envelope and the top stores count money out only, name stores by alias, and count what Morticia ticked Private without naming it",
 		() => {
 			const hush = out("2026-12-04", 6_100, "Private transaction", "shopping");
@@ -4816,7 +4816,7 @@ describe("the year in review (MR-280 to MR-289)", () => {
 	);
 
 	rule(
-		"MR-282",
+		"MR-293",
 		"what a fund saved is its starting amount put in, less what was spent and given back; money in against it only pays checking back",
 		() => {
 			const entries = [
@@ -4844,7 +4844,7 @@ describe("the year in review (MR-280 to MR-289)", () => {
 	);
 
 	rule(
-		"MR-283",
+		"MR-294",
 		"the true hourly cost turns spending into hours of work at the take-home pay of the days covered; it needs the household's hours a week",
 		() => {
 			const entries = [
@@ -4875,7 +4875,7 @@ describe("the year in review (MR-280 to MR-289)", () => {
 	);
 
 	rule(
-		"MR-284",
+		"MR-295",
 		"the leak finder adds up purchases under $15.00 at stores with four or more, and shows a year at this pace from 28 days",
 		() => {
 			const roost = (day: string, cents: number) => out(day, cents, "Ravens Roost 12", "eatingout");
@@ -4908,7 +4908,7 @@ describe("the year in review (MR-280 to MR-289)", () => {
 	);
 
 	rule(
-		"MR-285",
+		"MR-296",
 		"a subscription costs its schedule over a year (weekly 52, every 2 weeks 26, monthly 12, yearly once), biggest first, and nothing is said about use",
 		() => {
 			const sub = (
@@ -4964,7 +4964,7 @@ describe("the year in review (MR-280 to MR-289)", () => {
 	);
 
 	rule(
-		"MR-286",
+		"MR-297",
 		"the runway is the spendable money (checking less what is held back, never under 0) over the average week of the last 13 weeks, in tenths of a week, rounded down",
 		() => {
 			const days = ["04", "05", "06", "07", "08", "09", "10"].map((dd) =>
@@ -4990,7 +4990,7 @@ describe("the year in review (MR-280 to MR-289)", () => {
 	);
 
 	rule(
-		"MR-287",
+		"MR-298",
 		"paycheck drift reads a raise of 3% or more between the first and last whole months, and says how much of it went to savings and to spending",
 		() => {
 			const months = ["01", "02", "03", "04", "05", "06", "07", "08"];
@@ -5020,7 +5020,7 @@ describe("the year in review (MR-280 to MR-289)", () => {
 	);
 
 	rule(
-		"MR-288",
+		"MR-299",
 		"an envelope that ran over its weekly amounts in 3 or more whole months and 60% of them reads as a budget that is too small, with a typical month as the suggestion",
 		() => {
 			const weeks = (first: string, count: number, cents: number): ForecastEntry[] =>
@@ -5067,7 +5067,7 @@ describe("the year in review (MR-280 to MR-289)", () => {
 	);
 
 	rule(
-		"MR-289",
+		"MR-300",
 		"the three cheapest and costliest envelope weeks are set side by side: what they averaged, how many purchases and small ones, and the envelope that differed most",
 		() => {
 			const week = (day: string, groceriesCents: number, smalls: number): ForecastEntry[] => [
