@@ -58,40 +58,28 @@ jobs:
             echo "install=chromium" >> "$GITHUB_OUTPUT"
           fi
           echo "WebKit tests: $webkit"
-      # A pull request here and one in home-budget-e2e that share a branch name are a pair: the pair's tests run
-      # together. With no same-named branch, the tests are home-budget-e2e's main.
-      - name: Pick the tests' branch
-        id: e2e-ref
-        if: github.event_name == 'pull_request'
-        env:
-          HEAD_REF: ${{ github.head_ref }}
-        run: |
-          ref=main
-          if [ -n "$HEAD_REF" ] && [ "$HEAD_REF" != "main" ]; then
-            if git ls-remote --exit-code --heads "https://github.com/benweese/home-budget-e2e.git" "refs/heads/$HEAD_REF" >/dev/null 2>&1; then
-              ref="$HEAD_REF"
-            fi
-          fi
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          echo "Tests from home-budget-e2e: $ref"
-      # Pushes and manual runs (which may save the browser cache) only ever take main: no branch name reaches them.
-      - name: Check out the tests (main)
-        if: github.event_name != 'pull_request'
+      - name: Check out the tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: benweese/home-budget-e2e
           ref: main
           path: e2e
           persist-credentials: false
-      # A pull request never saves the cache (see the save step), so its pair's code can't poison it.
-      - name: Check out the tests (this pull request's pair, else main)
+      # A pull request here and one in home-budget-e2e that share a branch name are a pair: the pair's tests run
+      # together. With no same-named branch the tests stay on home-budget-e2e's main. Pull requests only: a push or
+      # a manual run (which may save the browser cache) never leaves main. A pull request never saves the cache.
+      - name: Switch to this pull request's paired tests, if there are any
         if: github.event_name == 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: benweese/home-budget-e2e
-          ref: ${{ steps.e2e-ref.outputs.ref }}
-          path: e2e
-          persist-credentials: false
+        working-directory: e2e
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [ -n "$HEAD_REF" ] && [ "$HEAD_REF" != "main" ] && git fetch --quiet --depth=1 origin "refs/heads/$HEAD_REF"; then
+            git checkout --quiet FETCH_HEAD
+            echo "Tests from home-budget-e2e: $HEAD_REF"
+          else
+            echo "Tests from home-budget-e2e: main"
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
