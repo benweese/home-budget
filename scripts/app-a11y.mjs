@@ -1176,7 +1176,7 @@ interactions.push(
 			typeAlias("Cobweb", "Cobweb Subscription Box"),
 			press("Save alias"),
 			press("Yes, apply to 3"),
-			(p) => p.getByText("Saved Cobweb Subscription Box.").waitFor({ timeout: 5_000 }),
+			(p) => p.getByText("Saved Cobweb Subscription Box.").first().waitFor({ timeout: 5_000 }),
 			(p) => p.getByText("Applied to 3 entries.").waitFor({ timeout: 5_000 }),
 		),
 	},
@@ -1287,7 +1287,7 @@ interactions.push(
 		path: CARDS,
 		forced: true,
 		run: onCards(press("Add a card"), typeCard("2468", "Gomez"), press("Save card"), (p) =>
-			p.getByText("Saved Card ending 2468.").waitFor({ timeout: 5_000 }),
+			p.getByText("Saved Card ending 2468.").first().waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -1399,7 +1399,7 @@ interactions.push(
 		path: TAGS,
 		forced: true,
 		run: onTags(press("Add a tag"), typeTag("pets", "Pets"), press("Save tag"), (p) =>
-			p.getByText("Saved #pets.").waitFor({ timeout: 5_000 }),
+			p.getByText("Saved #pets.").first().waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -1505,7 +1505,7 @@ interactions.push(
 		path: RECURRING,
 		forced: true,
 		run: onRecurring(press("Add an item"), typeItem("Cobweb dusting", "45.00"), press("Save item"), (p) =>
-			p.getByText("Saved Cobweb dusting.").waitFor({ timeout: 5_000 }),
+			p.getByText("Saved Cobweb dusting.").first().waitFor({ timeout: 5_000 }),
 		),
 	},
 	{

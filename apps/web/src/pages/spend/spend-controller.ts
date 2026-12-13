@@ -8,6 +8,7 @@
 import { batch, signal } from "@preact/signals";
 import {
 	dayFromText,
+	formatMoney,
 	moveFormCheck,
 	parseAmountText,
 	partnerCheck,
@@ -21,10 +22,12 @@ import {
 	type RecentlyAdded,
 	type SpendRequest,
 } from "@home-budget/core";
+import { announceChange } from "../../toast/toasts.ts";
 import {
 	DataSourceError,
 	type AddEntryRequest,
 	type DataSource,
+	type MoveEnvelopesRequest,
 	type Snapshot,
 } from "../../data/data-source.ts";
 import { resultView, type PullChoice, type ResultView } from "./result-view.ts";
@@ -82,6 +85,9 @@ const UNDO_UNWRITABLE = "Couldn't reach the server, so nothing was undone. Try a
 const RECENT_UNREADABLE = "Couldn't reload the list. Check the connection and try again.";
 const MOVE_UNWRITABLE = "Couldn't reach the server, so nothing was moved. Try again.";
 const NOTE_UNWRITABLE = "Couldn't reach the server, so the note wasn't saved. Try again.";
+/** The change notice's own words after a move or a note. */
+const MOVED_BACK = "The money is back where it was.";
+const CANT_UNDO_NOTE = "Change the note on the entry to go back.";
 
 /** A fresh id for one Add it (a retry reuses it). */
 export function newRequestId(): string {
@@ -456,6 +462,19 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 					moveAmount.value === form.amountText;
 				if (unchanged) resetMoveForm();
 				tellMove({ kind: "moved", text: fresh ? result.message : withBehind(result.message) });
+				// Undo is the move the other way, by the same rules (the source must still have that much left).
+				const back: MoveEnvelopesRequest = {
+					fromEnvelopeId: early.request.toEnvelopeId,
+					toEnvelopeId: early.request.fromEnvelopeId,
+					cents: early.request.cents,
+				};
+				announceChange("saved", `the move of ${formatMoney(early.request.cents)}`, async () => {
+					const undone = await source.moveBetweenEnvelopes({ ...back, requestId: makeRequestId() });
+					await refresh();
+					return undone.kind === "write"
+						? { kind: "undone", message: MOVED_BACK }
+						: { kind: "refused", message: undone.problems.join(" ") };
+				});
 			} else {
 				// The numbers moved under the form: read them again, so the next press starts from fresh ones.
 				await refresh();
@@ -485,6 +504,7 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 					noteNotice.value = fresh ? result.message : withBehind(result.message);
 					noteNoticeSeq.value += 1;
 				});
+				announceChange("saved", "the note", { cant: CANT_UNDO_NOTE });
 			} else {
 				noteErrors.value = { ...noteErrors.value, [row.entryId]: result.problems.join(" ") };
 			}

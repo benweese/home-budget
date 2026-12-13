@@ -15,6 +15,7 @@ import {
 	type CleanupPlan,
 } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
+import { announceChange } from "../../toast/toasts.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { approvalOf, cardViews, type CardView, type TidyCard } from "./tidy-cards.ts";
 import { reasonSentence, TIDY_WORDS as W } from "./tidy-words.ts";
@@ -365,7 +366,11 @@ export function createTidyController(
 			phase.value = { kind: "applied", outcomes };
 		});
 		moveFocus("heading");
-		if (wrote) await onChanged();
+		if (wrote) {
+			// Merges archive rows and may rewrite earlier entries: there is no way back from the page, so the notice says so.
+			announceChange("saved", W.toastSubject, { cant: W.cantUndo });
+			await onChanged();
+		}
 	};
 
 	/** After the summary: back to what is still waiting, or the next batch, or the start. */

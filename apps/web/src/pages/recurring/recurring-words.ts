@@ -164,6 +164,13 @@ export const RECURRING_WORDS = {
 		`Remove "${name}"? It leaves the list and the forecast. The row is kept in the history, not deleted.`,
 	removeGroup: (name: string): string => `Remove ${name}?`,
 	saved: (name: string): string => `Saved ${name}.`,
+	// Undo after a change (the change notice's own words)
+	undoneSave: (name: string): string => `${name} is back as it was.`,
+	undoneCreate: (name: string): string => `${name} is removed again.`,
+	undoneEnd: (name: string): string => `${name} has its old last day back.`,
+	cantUndoChanged: "A new rule was started from a date and the old one ended; change it again to go back.",
+	cantUndoRemove:
+		"Its entries stay where they are, and nothing is kept to bring it back. Add it again by hand.",
 	removed: (name: string): string => `Removed ${name}.`,
 	ended: (name: string, day: string): string => `${name} now ends ${day}.`,
 	endedSame: (name: string, day: string): string => `${name} already ends ${day}. Nothing changed.`,

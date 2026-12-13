@@ -28,8 +28,12 @@ import {
 	type FundMoneyField,
 	type FundMoneyInput,
 	type FundMoneyKind,
+	type IsoDate,
+	type UndoOutcome,
 	type WeekAction,
 } from "@home-budget/core";
+import type { EnvelopeChangeResult, EnvelopeSaveBody, EnvelopeSaveResult } from "@home-budget/core/wire";
+import { announceChange, outcomeOfResult } from "../../toast/toasts.ts";
 import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { DataSourceError, type DataSource, type Role } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
@@ -324,6 +328,93 @@ export function createEnvelopesController(
 		return made;
 	};
 
+	// -----------------------------------------------------------------------------------------------------------------
+	// The way back after a write (the change notice's Undo)
+
+	/** The reversing write's answer as the notice's outcome; the list is read again either way. */
+	const outcomeOf = async (
+		run: () => Promise<EnvelopeSaveResult | EnvelopeChangeResult>,
+		done: string,
+	): Promise<UndoOutcome> => {
+		const result = await run();
+		await refresh();
+		return outcomeOfResult(result, done, ["saved", "closed", "reopened"]);
+	};
+
+	const recordOf = (id: string): EnvelopeRecord | undefined =>
+		snapshotOf()?.envelopes.find((e) => e.id === id);
+
+	/** A saved envelope as the form's write puts it there, or nothing for one whose fields this person can't see. */
+	const requestOf = (row: EnvelopeRecord): Omit<EnvelopeSaveBody, "requestId" | "version"> | undefined =>
+		row.name === null ||
+		row.tag === null ||
+		row.kind === null ||
+		row.start === null ||
+		row.end === null ||
+		row.amountCents === null
+			? undefined
+			: {
+					id: row.id,
+					name: row.name,
+					tag: row.tag,
+					kind: row.kind,
+					start: row.start,
+					end: row.end,
+					cents: row.amountCents,
+					private: row.private,
+				};
+
+	/** After a change to an envelope: Undo saves what it was, against the version the save left (a later change stops it). */
+	const offerUndoSave = (id: string, before: EnvelopeRecord): void => {
+		const after = recordOf(id);
+		const old = requestOf(before);
+		// A save that changed nothing the form holds has nothing to undo.
+		if (after === undefined || old === undefined || JSON.stringify(old) === JSON.stringify(requestOf(after)))
+			return;
+		const version = after.version;
+		const name = before.name ?? "";
+		announceChange("saved", name, () =>
+			outcomeOf(
+				() => source.saveEnvelope({ ...old, version, requestId: makeRequestId() }),
+				W.undoneSave(name),
+			),
+		);
+	};
+
+	/** After Close or Reopen: Undo does the other one, against the version it left. */
+	const offerUndoChange = (id: string, name: string, action: "close" | "reopen"): void => {
+		const after = recordOf(id);
+		if (after === undefined) return;
+		const version = after.version;
+		announceChange("saved", name, () =>
+			outcomeOf(
+				() => {
+					const body = { requestId: makeRequestId(), version };
+					return action === "close" ? source.reopenEnvelope(id, body) : source.closeEnvelope(id, body);
+				},
+				action === "close" ? W.undoneClose(name) : W.undoneReopen(name),
+			),
+		);
+	};
+
+	/** After Close this week or Reopen: Undo does the other one for the same week, against the version it left. */
+	const offerUndoWeek = (id: string, name: string, action: WeekAction, weekStart: IsoDate): void => {
+		const after = recordOf(id);
+		if (after === undefined) return;
+		const version = after.version;
+		announceChange("saved", name, () =>
+			outcomeOf(
+				() => {
+					const body = { requestId: makeRequestId(), version, weekStart };
+					return action === "close"
+						? source.reopenEnvelopeWeek(id, body)
+						: source.closeEnvelopeWeek(id, body);
+				},
+				action === "close" ? W.undoneWeekClose(name) : W.undoneWeekReopen(name),
+			),
+		);
+	};
+
 	const save = async (): Promise<void> => {
 		const mode = editing.value;
 		const checked = check();
@@ -338,6 +429,7 @@ export function createEnvelopesController(
 		}
 		const current = currentOf();
 		const request = checked.request;
+		const beforeRow = current;
 		const sent = { ...request, ...(current === undefined ? {} : { version: current.version }) };
 		const key = `save|${JSON.stringify(sent)}`;
 		// Only the press being retried keeps its id: a changed form is a new press, so older ids for other contents go.
@@ -364,6 +456,8 @@ export function createEnvelopesController(
 					};
 				});
 				moveFocus("status");
+				if (mode.kind === "new") announceChange("saved", request.name, { cant: W.cantUndoAdded });
+				else if (beforeRow !== undefined) offerUndoSave(result.id, beforeRow);
 			} else if (result.kind === "refused") {
 				batch(() => {
 					errors.value = result.errors;
@@ -631,6 +725,7 @@ export function createEnvelopesController(
 					};
 				});
 				moveFocus("status");
+				announceChange("saved", name, { cant: W.cantUndoMoney });
 			} else if (result.kind === "refused") {
 				batch(() => {
 					moneyErrors.value = result.errors;
@@ -681,8 +776,10 @@ export function createEnvelopesController(
 				if (moneyForm.value?.id === id) moneyForm.value = undefined;
 				if (result.kind === "closed") {
 					notice.value = { kind: "closed", title: W.closed(name), lines: [W.closedBody] };
+					offerUndoChange(id, name, "close");
 				} else if (result.kind === "reopened") {
 					notice.value = { kind: "closed", title: W.reopened(name), lines: [W.reopenedBody] };
+					offerUndoChange(id, name, "reopen");
 				} else {
 					notice.value = {
 						kind: "gone",
@@ -758,8 +855,10 @@ export function createEnvelopesController(
 						title: W.weekClosed(name),
 						lines: [W.weekClosedBody(weekReopensOn())],
 					};
+					offerUndoWeek(id, name, "close", weekStart);
 				} else if (result.kind === "reopened") {
 					notice.value = { kind: "closed", title: W.weekReopened(name), lines: [W.weekReopenedBody] };
+					offerUndoWeek(id, name, "reopen", weekStart);
 				} else {
 					notice.value = {
 						kind: "gone",

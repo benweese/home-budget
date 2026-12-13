@@ -74,6 +74,10 @@ export const VALUES_WORDS = {
 	// What a press says
 	workingSave: "Saving…",
 	savedTitle: (name: string): string => `${name} saved`,
+	/** The change notice's own words: why a change to a setting has no Undo, and the way back. */
+	cantUndoSave:
+		"Every change is kept in the history. To go back, save the old value again, or remove a change that is still waiting for its day.",
+	cantUndoRemove: "To bring it back, make the same change again.",
 	turnedOffTitle: (name: string): string => `${name} turned off`,
 	editedTitle: (name: string): string => `${name} change edited`,
 	refusedTitle: "Nothing was saved",

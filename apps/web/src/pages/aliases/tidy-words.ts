@@ -9,6 +9,10 @@ const listOf = (words: readonly string[]): string =>
 	words.length <= 2 ? words.join(" and ") : `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
 
 export const TIDY_WORDS = {
+	/** The change notice after a tidy (what it was about, and why it has no Undo). */
+	toastSubject: "the tidy-up",
+	cantUndo:
+		"Merged rows are archived and the bank names it added stay; change them on the list if you need to.",
 	heading: "Tidy up with Bob",
 	intro:
 		"Bob can read your alias names, and bank names no alias catches yet. He suggests which are the same place, so each place has one alias.",

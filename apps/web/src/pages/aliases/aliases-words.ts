@@ -178,6 +178,13 @@ export const ALIASES_WORDS = {
 		`Remove "${match}"? It stops matching bank lines. The row is kept in the history, not deleted.`,
 	removeGroup: (match: string): string => `Remove ${match}?`,
 	saved: (merchant: string): string => `Saved ${merchant}.`,
+	// Undo after a change (the change notice's own words)
+	undoneSave: (merchant: string): string => `${merchant} is back as it was.`,
+	undoneCreate: (merchant: string): string => `${merchant} is removed again.`,
+	undoneRemove: (match: string): string =>
+		`${match} is back on the list, as a new row with the same details.`,
+	cantUndoApplied: "It also changed earlier entries, and those stay as they are.",
+	cantUndoMerge: "The rows it merged were archived and the earlier entries it changed stay as they are.",
 	removed: (match: string): string => `Removed ${match}.`,
 	catchesToday: (today: string): string => `Today it reads as: ${today}.`,
 	catchesMore: (shown: number, caught: number): string =>

@@ -3,6 +3,7 @@ import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import type { MockOptions } from "../src/data/mock-options.ts";
 import { createEnvelopesController } from "../src/pages/envelopes/envelopes-controller.ts";
+import { changeToasts, clearToasts } from "../src/toast/toasts.ts";
 import { createWeeklyAmountController } from "../src/pages/envelopes/weekly-amount-controller.ts";
 import { WEEKLY_AMOUNT_WORDS as W } from "../src/pages/envelopes/weekly-amount-words.ts";
 
@@ -314,5 +315,17 @@ describe("saving", () => {
 		weekly.setField("amountText", "5");
 		expect(weekly.form.value.amountText).toBe("");
 		expect(mock.envelopeAudit()).toEqual([]);
+	});
+});
+
+describe("the change notice after a save", () => {
+	it("says the new amount can't be undone, and how to go back", async () => {
+		clearToasts();
+		const { weekly } = await ready();
+		weekly.openFor("groceries");
+		weekly.setField("amountText", "230");
+		await weekly.save();
+		expect(changeToasts.value.toasts.at(-1)?.phase).toBe("final");
+		expect(changeToasts.value.toasts.at(-1)?.text).toContain(W.cantUndo);
 	});
 });

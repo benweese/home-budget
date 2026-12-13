@@ -28,9 +28,12 @@ import {
 	type CardRowView,
 	type CardsPage,
 	type CardsSnapshot,
+	type UndoOutcome,
 } from "@home-budget/core";
+import type { CardEndResult, CardRemoveResult, CardSaveBody, CardSaveResult } from "@home-budget/core/wire";
 import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
+import { announceChange, outcomeOfResult } from "../../toast/toasts.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { cardsList, type CardsList } from "./cards-list.ts";
 import { CARDS_WORDS as W } from "./cards-words.ts";
@@ -380,6 +383,7 @@ export function createCardsController(source: DataSource, makeRequestId: () => s
 			focusMistakes(check.errors, check.first);
 			return;
 		}
+		const before = mode.kind === "edit" ? rowOf(mode.id) : undefined;
 		const key = `save|${JSON.stringify(check.request)}`;
 		forgetOthers("save", key);
 		const requestId = requestIdFor(key);
@@ -405,6 +409,8 @@ export function createCardsController(source: DataSource, makeRequestId: () => s
 					};
 				});
 				moveFocus("status");
+				if (result.change === "edited" && before !== undefined) offerUndoSave(result.id, before);
+				if (result.change === "created") offerUndoCreate(result.id, `Card ending ${check.request.last4}`);
 			} else if (result.kind === "refused") {
 				batch(() => {
 					errors.value = result.errors;
@@ -431,6 +437,74 @@ export function createCardsController(source: DataSource, makeRequestId: () => s
 		} finally {
 			saving.value = false;
 		}
+	};
+
+	// ----- The way back after a write (the change notice's Undo) -----
+
+	/** The reversing write's answer as the notice's outcome; the list is read again either way. */
+	const outcomeOf = async (
+		run: () => Promise<CardSaveResult | CardEndResult | CardRemoveResult>,
+		done: string,
+	): Promise<UndoOutcome> => {
+		const result = await run();
+		await refresh();
+		return outcomeOfResult(result, done, ["saved", "ended", "removed"]);
+	};
+
+	/** A saved row as the write that puts it there (an open day is left out). */
+	const requestOf = (row: CardRecord): Omit<CardSaveBody, "requestId"> => ({
+		last4: row.last4,
+		owner: row.owner,
+		...(row.from === undefined ? {} : { from: row.from }),
+		...(row.to === undefined ? {} : { to: row.to }),
+		notes: row.notes,
+	});
+
+	/** After a change to a saved card: Undo saves what it was, against the row as the save left it (a later change stops it). */
+	const offerUndoSave = (id: string, before: CardRecord): void => {
+		const after = rowOf(id);
+		if (after === undefined) return;
+		const basis = cardBasis(after);
+		const card = titleOf(before);
+		announceChange("saved", card, () =>
+			outcomeOf(
+				() => source.saveCard({ ...requestOf(before), id, basis, requestId: makeRequestId() }),
+				W.undoneSave(card),
+			),
+		);
+	};
+
+	/** After a new card: Undo removes it (archives it), against the row as the save left it. */
+	const offerUndoCreate = (id: string, card: string): void => {
+		const after = rowOf(id);
+		if (after === undefined) return;
+		const basis = cardBasis(after);
+		announceChange("saved", card, () =>
+			outcomeOf(() => source.removeCard(id, { requestId: makeRequestId(), basis }), W.undoneCreate(card)),
+		);
+	};
+
+	/** After an End: Undo puts the old last day (or none) back. */
+	const offerUndoEnd = (id: string, before: CardRecord): void => {
+		const after = rowOf(id);
+		if (after === undefined) return;
+		const basis = cardBasis(after);
+		const card = titleOf(before);
+		const on = before.to ?? null;
+		announceChange("saved", card, () =>
+			outcomeOf(() => source.endCard(id, { requestId: makeRequestId(), basis, on }), W.undoneEnd(card)),
+		);
+	};
+
+	/** After a Remove (the row is archived): Undo adds the same details again as a new row; the archived one stays archived. */
+	const offerUndoRemove = (before: CardRecord): void => {
+		const card = titleOf(before);
+		announceChange("deleted", card, () =>
+			outcomeOf(
+				() => source.saveCard({ ...requestOf(before), requestId: makeRequestId() }),
+				W.undoneRemove(card),
+			),
+		);
 	};
 
 	// ----- Ending a card -----
@@ -508,6 +582,7 @@ export function createCardsController(source: DataSource, makeRequestId: () => s
 					};
 				});
 				moveFocus("status");
+				if (!result.same && row !== undefined) offerUndoEnd(open.id, row);
 			} else if (result.kind === "refused") {
 				// The box stays open on what was typed, with the server's words on the day.
 				endError.value = result.message;
@@ -602,6 +677,7 @@ export function createCardsController(source: DataSource, makeRequestId: () => s
 							};
 			});
 			moveFocus("status");
+			if (result.kind === "removed") offerUndoRemove(row);
 		} catch (error) {
 			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
 			batch(() => {

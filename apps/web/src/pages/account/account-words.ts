@@ -18,6 +18,12 @@ export const ACCOUNT_WORDS = {
 	nameSave: "Save name",
 	nameSaving: "Saving…",
 	nameSaved: (name: string): string => `Saved. You are now ${name}.`,
+	// Undo after a change (the change notice's own words)
+	undoneName: (name: string): string => `You are ${name} again.`,
+	undonePicture: "Your picture is back as it was.",
+	undoneCardAdd: (last4: string): string => `The card ending ${last4} is removed again.`,
+	undoneCardRemove: (last4: string): string => `The card ending ${last4} is back.`,
+	cantUndoPhone: "Your old number isn't kept. Type it again to go back.",
 
 	// Your picture
 	pictureHeading: "Your picture",

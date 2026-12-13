@@ -39,3 +39,4 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0031](./0031-a-grouped-sidebar-replaces-the-top-menu)    | A grouped, collapsible sidebar replaces the top menu                                 | Accepted |
 | [0032](./0032-flat-sidebar-and-account-page)              | A flat sidebar, and the Account page as the hub for the rest                         | Accepted |
 | [0033](./0033-phone-bottom-tab-bar)                       | A bottom tab bar of five icons on a phone, with the Menu as the fifth                | Accepted |
+| [0034](./0034-undo-notice-after-every-change)             | An Undo notice after every edit and delete                                           | Accepted |

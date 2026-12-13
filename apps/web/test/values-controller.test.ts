@@ -6,6 +6,7 @@ import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import type { MockOptions } from "../src/data/mock-options.ts";
 import { createValuesController } from "../src/pages/settings/values-controller.ts";
 import { VALUES_WORDS as W } from "../src/pages/settings/values-words.ts";
+import { changeToasts, clearToasts } from "../src/toast/toasts.ts";
 
 // A made-up number, built from parts so no number-shaped run sits in the source.
 const PHONE_TYPED = ["(555)", " 010-", "0188"].join("");
@@ -914,5 +915,37 @@ describe("Find a setting and the error summary", () => {
 		ctrl.setField("value", "600");
 		await ctrl.save();
 		expect(ctrl.focusTarget.value.id).toBe("summary");
+	});
+});
+
+describe("the change notice after a change to a setting", () => {
+	it("a save says it can't be undone, and how to go back", async () => {
+		clearToasts();
+		const { ctrl } = await ready();
+		ctrl.openChange("cushion");
+		ctrl.setField("value", "$600");
+		await ctrl.save();
+		expect(changeToasts.value.toasts.at(-1)).toMatchObject({
+			kind: "saved",
+			phase: "final",
+			text: `Saved Cushion. It can't be undone. ${W.cantUndoSave}`,
+		});
+	});
+
+	it("taking back a waiting change says so too", async () => {
+		clearToasts();
+		const { ctrl } = await ready({ settings: "scheduled" });
+		ctrl.openRemove("cushion", "2026-12-20");
+		await ctrl.removeYes();
+		expect(changeToasts.value.toasts.at(-1)).toMatchObject({ kind: "deleted", phase: "final" });
+	});
+
+	it("a refused or stale save says nothing", async () => {
+		clearToasts();
+		const { ctrl } = await ready();
+		ctrl.openChange("cushion");
+		ctrl.setField("value", "");
+		await ctrl.save();
+		expect(changeToasts.value.toasts).toEqual([]);
 	});
 });

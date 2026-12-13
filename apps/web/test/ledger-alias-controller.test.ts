@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { parseIsoDate } from "@home-budget/core";
 import { demoNow } from "@home-budget/mocks";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
+import { changeToasts, clearToasts, pressUndo } from "../src/toast/toasts.ts";
 import { createLedgerController, type LedgerController } from "../src/pages/ledger/ledger-controller.ts";
 
 // The Ledger's "What is it?" type-ahead (MR-201) and the offer after a rename (MR-202), on the controller.
@@ -460,5 +461,65 @@ describe("the offer after a rename (admin, a line the bank made)", () => {
 		expect(ctrl.renameOffer.value).toEqual({ kind: "none" });
 		await ctrl.saveEdit();
 		expect(ctrl.eNotice.value).toMatchObject({ kind: "saved" });
+	});
+});
+
+describe("the change notice after the Ledger taught the aliases a name", () => {
+	beforeEach(clearToasts);
+	const last = () => changeToasts.value.toasts.at(-1);
+
+	it("a new alias: Undo removes it again", async () => {
+		const { ctrl, mock } = await readyWithFreeRaven();
+		await openRaven(ctrl);
+		ctrl.setEditNote("Raven Roost Cafe");
+		ctrl.setRename(true);
+		await ctrl.saveEdit();
+		await settle();
+		expect(last()).toMatchObject({ phase: "offered", text: "Saved Raven Roost Cafe." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe("Undone. Raven Roost Cafe is back as it was.");
+		expect((await mock.aliasesSnapshot()).aliases.some((a) => a.merchant === "Raven Roost Cafe")).toBe(false);
+	});
+
+	it("an added spelling: Undo takes the bank's name off the Match again", async () => {
+		const { ctrl, mock } = await readyWithFreeRaven();
+		await openRaven(ctrl);
+		ctrl.setEditNote("hemlock & co");
+		ctrl.setRename(true);
+		await ctrl.saveEdit();
+		await settle();
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.phase).toBe("undone");
+		const row = (await mock.aliasesSnapshot()).aliases.find((a) => a.merchant === "Hemlock & Co.");
+		expect(row?.match).toBe("Hemlock & Co");
+	});
+
+	it("Undo after the alias was changed since writes nothing and says so", async () => {
+		const { ctrl, mock } = await readyWithFreeRaven();
+		await openRaven(ctrl);
+		ctrl.setEditNote("Raven Roost Cafe");
+		ctrl.setRename(true);
+		await ctrl.saveEdit();
+		await settle();
+		const made = (await mock.aliasesSnapshot()).aliases.find((a) => a.merchant === "Raven Roost Cafe");
+		await mock.saveAlias({
+			requestId: "other-0001",
+			id: made?.id ?? "",
+			match: "Something else",
+			merchant: "Raven Roost Cafe",
+			cardPayment: false,
+			notes: "",
+		});
+		await pressUndo(last()?.id ?? 0);
+		expect(last()).toMatchObject({ phase: "failed", canRetry: false });
+	});
+
+	it("a rename that wasn't ticked offers nothing", async () => {
+		const { ctrl } = await readyWithFreeRaven();
+		await openRaven(ctrl);
+		ctrl.setEditNote("Raven Roost Cafe");
+		await ctrl.saveEdit();
+		await settle();
+		expect(changeToasts.value.toasts).toEqual([]);
 	});
 });

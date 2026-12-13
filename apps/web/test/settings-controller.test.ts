@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { mockOptionsFromSearch, type MockOptions } from "../src/data/mock-options.ts";
+import { changeToasts, clearToasts } from "../src/toast/toasts.ts";
 import {
 	createSettingsController,
 	EMPTY_TOKEN,
@@ -291,5 +292,21 @@ describe("disconnecting", () => {
 		expect(send).toHaveBeenCalledTimes(1);
 		release();
 		await first;
+	});
+});
+
+describe("the change notice after connecting or disconnecting", () => {
+	it("says neither can be undone from here, and why", async () => {
+		clearToasts();
+		const mock = createMockDataSource({ as: "admin" });
+		const ctrl = createSettingsController(mock);
+		await ctrl.start();
+		ctrl.setToken(GOOD_TOKEN);
+		await ctrl.connect();
+		expect(changeToasts.value.toasts.at(-1)).toMatchObject({ kind: "saved", phase: "final" });
+		ctrl.askDisconnect();
+		await ctrl.disconnect();
+		expect(changeToasts.value.toasts.at(-1)).toMatchObject({ kind: "deleted", phase: "final" });
+		expect(changeToasts.value.toasts.at(-1)?.text).toContain("It can't be undone.");
 	});
 });

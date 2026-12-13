@@ -19,8 +19,14 @@ import {
 	type MovementRowView,
 	type MovementTryResult,
 	type MovementsPage,
+	type MovementRecord,
+	type MovementSaveRequest,
 	type MovementsSnapshot,
+	type UndoOutcome,
 } from "@home-budget/core";
+import type { MovementRemoveResult, MovementSaveResult } from "@home-budget/core/wire";
+import { TOAST_WORDS } from "../../toast/toast-words.ts";
+import { announceChange, outcomeOfResult } from "../../toast/toasts.ts";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
@@ -81,6 +87,18 @@ const messageOf = (error: unknown, fallback: string): string =>
 /** The form's field a value belongs to (the person's field is called `person` in core's errors). */
 const errorKeyOf = (field: keyof MovementFormValues): MovementFormField =>
 	field === "personId" ? "person" : field;
+
+/** What a row says, whole: two rows that read the same have the same key (a row that someone changed since reads differently). */
+const movementKey = (row: MovementRecord): string =>
+	JSON.stringify([row.match, row.moneyIn ?? null, row.moneyOut ?? null, row.personId ?? null]);
+
+/** A saved row as the write that puts it there (nothing for "none"); no id, so a write of it makes a new row. */
+const requestOf = (row: MovementRecord): MovementSaveRequest => ({
+	match: row.match,
+	...(row.moneyIn === undefined ? {} : { moneyIn: row.moneyIn }),
+	...(row.moneyOut === undefined ? {} : { moneyOut: row.moneyOut }),
+	...(row.personId === undefined ? {} : { personId: row.personId }),
+});
 
 export function createMovementsController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
@@ -346,6 +364,62 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 		return made;
 	};
 
+	// ----- The way back after a write (the change notice's Undo) -----
+
+	/** The reversing write's answer as the notice's outcome; the list is read again either way. */
+	const outcomeOf = async (
+		run: () => Promise<MovementSaveResult | MovementRemoveResult>,
+		done: string,
+	): Promise<UndoOutcome> => {
+		const result = await run();
+		await refresh();
+		return outcomeOfResult(result, done, ["saved", "removed"]);
+	};
+
+	/** Reads the row as it is on the server now, so an Undo never writes over a change made since (the table has no version). */
+	const currentRow = async (id: string): Promise<MovementRecord | undefined> =>
+		(await source.movementsSnapshot()).movements.find((m) => m.id === id);
+
+	/** After a change to a saved row: Undo saves what it was, while the row still reads as the save left it. */
+	const offerUndoSave = (id: string, before: MovementRecord): void => {
+		const after = snapshotOf()?.movements.find((m) => m.id === id);
+		// A save that changed nothing has nothing to undo.
+		if (after === undefined || movementKey(after) === movementKey(before)) return;
+		const left = movementKey(after);
+		announceChange("saved", before.match, async () => {
+			const now = await currentRow(id);
+			if (now === undefined) return { kind: "refused", message: TOAST_WORDS.gone };
+			if (movementKey(now) !== left) return { kind: "refused", message: TOAST_WORDS.changedSince };
+			return outcomeOf(
+				() => source.saveMovement({ ...requestOf(before), id, requestId: makeRequestId() }),
+				W.undoneSave(before.match),
+			);
+		});
+	};
+
+	/** After a new row: Undo removes it (archives it), while it still reads as the save left it. */
+	const offerUndoCreate = (id: string): void => {
+		const after = snapshotOf()?.movements.find((m) => m.id === id);
+		if (after === undefined) return;
+		const left = movementKey(after);
+		announceChange("saved", after.match, async () => {
+			const now = await currentRow(id);
+			if (now === undefined) return { kind: "refused", message: TOAST_WORDS.gone };
+			if (movementKey(now) !== left) return { kind: "refused", message: TOAST_WORDS.changedSince };
+			return outcomeOf(() => source.removeMovement(id, makeRequestId()), W.undoneCreate(after.match));
+		});
+	};
+
+	/** After a Remove (the row is archived): Undo adds the same details again as a new row; the archived one stays archived. */
+	const offerUndoRemove = (before: MovementRecord): void => {
+		announceChange("deleted", before.match, () =>
+			outcomeOf(
+				() => source.saveMovement({ ...requestOf(before), requestId: makeRequestId() }),
+				W.undoneRemove(before.match),
+			),
+		);
+	};
+
 	const save = async (): Promise<void> => {
 		const snapshot = snapshotOf();
 		const mode = editing.value;
@@ -364,6 +438,7 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 		for (const known of [...requestIds.keys()])
 			if (known.startsWith("save|") && known !== key) requestIds.delete(known);
 		const requestId = requestIdFor(key);
+		const before = mode.kind === "edit" ? snapshot.movements.find((m) => m.id === mode.id) : undefined;
 		batch(() => {
 			errors.value = {};
 			saving.value = true;
@@ -380,6 +455,8 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 					notice.value = { kind: "saved", title: W.saved(check.request.match), lines: check.warnings };
 				});
 				moveFocus("status");
+				if (mode.kind === "new") offerUndoCreate(result.id);
+				else if (before !== undefined) offerUndoSave(result.id, before);
 			} else if (result.kind === "refused") {
 				batch(() => {
 					errors.value = result.errors;
@@ -420,7 +497,8 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 	const remove = async (id: string): Promise<void> => {
 		const snapshot = snapshotOf();
 		if (snapshot === undefined || inFlight()) return;
-		const match = snapshot.movements.find((m) => m.id === id)?.match ?? "";
+		const removedRow = snapshot.movements.find((m) => m.id === id);
+		const match = removedRow?.match ?? "";
 		const key = `remove|${id}`;
 		const requestId = requestIdFor(key);
 		batch(() => {
@@ -441,6 +519,7 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 						: { kind: "gone", title: W.goneTitle, lines: [result.message] };
 			});
 			moveFocus("status");
+			if (result.kind === "removed" && removedRow !== undefined) offerUndoRemove(removedRow);
 		} catch (error) {
 			// A lost connection keeps the request id (a retry writes once); an answer from the server ends the press, so the next one is new.
 			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);

@@ -20,9 +20,12 @@ import {
 	avatarChoices,
 	type AccountField,
 	type AccountProfile,
+	type UndoOutcome,
 } from "@home-budget/core";
 import type { AccountResult } from "@home-budget/core/wire";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
+import { TOAST_WORDS } from "../../toast/toast-words.ts";
+import { announceChange } from "../../toast/toasts.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { ACCOUNT_WORDS as W } from "./account-words.ts";
 
@@ -176,6 +179,47 @@ export function createAccountController(
 		moveFocus(`status:${section}`);
 	};
 
+	// ----- The way back after a write (the change notice's Undo) -----
+
+	/** The reversing write's answer as the notice's outcome; the profile shown is the one the server says. */
+	const outcomeOf = async (
+		run: () => Promise<AccountResult>,
+		done: string,
+		reset: readonly ("name" | "avatar")[] = [],
+	): Promise<UndoOutcome> => {
+		const result = await run();
+		if (result.kind === "saved") {
+			adopt(result.profile, reset);
+			return { kind: "undone", message: done };
+		}
+		if (result.kind === "refused") return { kind: "refused", message: result.error };
+		adopt(result.profile, []);
+		return { kind: "refused", message: TOAST_WORDS.gone };
+	};
+
+	/** Undo of a name or a picture: puts the old one back, but only while the profile still says what the save left. */
+	const offerUndoOwn = (
+		field: "name" | "avatar",
+		subject: string,
+		old: string,
+		left: string,
+		done: string,
+	): void => {
+		announceChange("saved", subject, async () => {
+			const now = await source.accountProfile();
+			if ((field === "name" ? now.name : (now.avatar ?? "initials")) !== left)
+				return { kind: "refused", message: TOAST_WORDS.changedSince };
+			return outcomeOf(
+				() =>
+					source.saveAccountProfile(
+						field === "name" ? { field: "name", name: old } : { field: "avatar", avatar: old },
+					),
+				done,
+				[field],
+			);
+		});
+	};
+
 	const saveName = async (): Promise<void> => {
 		if (profileOf() === undefined || inFlight()) return;
 		// The Worker knows the other people's names; here only the shape is checked.
@@ -189,6 +233,7 @@ export function createAccountController(
 			return;
 		}
 		const sentRaw = form.value.name;
+		const oldName = profileOf()?.name ?? "";
 		batch(() => {
 			clearError("name");
 			busy.value = "name";
@@ -197,6 +242,8 @@ export function createAccountController(
 		try {
 			const result = await source.saveAccountProfile({ field: "name", name: check.value });
 			settle("name", result, (p) => W.nameSaved(p.name), form.value.name === sentRaw ? ["name"] : []);
+			if (result.kind === "saved" && result.profile.name !== oldName)
+				offerUndoOwn("name", "your name", oldName, result.profile.name, W.undoneName(oldName));
 		} catch (error) {
 			problem("name", error);
 		} finally {
@@ -216,6 +263,7 @@ export function createAccountController(
 			return;
 		}
 		const sentChoice = form.value.avatar;
+		const oldChoice = profileOf()?.avatar ?? "initials";
 		batch(() => {
 			clearError("avatar");
 			busy.value = "avatar";
@@ -230,6 +278,14 @@ export function createAccountController(
 				() => W.pictureSaved(label),
 				form.value.avatar === sentChoice ? ["avatar"] : [],
 			);
+			if (result.kind === "saved" && (result.profile.avatar ?? "initials") !== oldChoice)
+				offerUndoOwn(
+					"avatar",
+					"your picture",
+					oldChoice,
+					result.profile.avatar ?? "initials",
+					W.undonePicture,
+				);
 		} catch (error) {
 			problem("avatar", error);
 		} finally {
@@ -262,6 +318,7 @@ export function createAccountController(
 			if (result.kind === "saved" && form.value.phone === sentPhone)
 				form.value = { ...form.value, phone: "" };
 			settle("phone", result, (p) => W.phoneSaved(p.phoneEnd ?? ""));
+			if (result.kind === "saved") announceChange("saved", "your phone number", { cant: W.cantUndoPhone });
 		} catch (error) {
 			// The typed number stays, so the person can press again.
 			problem("phone", error);
@@ -293,6 +350,7 @@ export function createAccountController(
 		try {
 			const result = await source.saveAccountProfile({ field: "phone", phone: null });
 			settle("phone", result, () => W.phoneRemoved);
+			if (result.kind === "saved") announceChange("deleted", "your phone number", { cant: W.cantUndoPhone });
 		} catch (error) {
 			batch(() => {
 				say("phone", { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] });
@@ -337,6 +395,16 @@ export function createAccountController(
 			requestIds.delete(key);
 			if (result.kind === "saved" && form.value.card === sentCard) form.value = { ...form.value, card: "" };
 			settle("card", result, () => W.cardAdded(check.value));
+			const made =
+				result.kind === "saved"
+					? result.profile.cards.find((c) => !profile.cards.some((old) => old.id === c.id))
+					: undefined;
+			if (made !== undefined) {
+				const madeId = made.id;
+				announceChange("saved", `the card ending ${check.value}`, () =>
+					outcomeOf(() => source.removeAccountCard(madeId), W.undoneCardAdd(check.value)),
+				);
+			}
 		} catch (error) {
 			// A lost connection keeps the request id, so a retry of the same press writes once; an answer from the server ends it.
 			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
@@ -369,6 +437,10 @@ export function createAccountController(
 		try {
 			const result = await source.removeAccountCard(id);
 			settle("card", result, () => W.cardRemoved(last4));
+			if (result.kind === "saved")
+				announceChange("deleted", `the card ending ${last4}`, () =>
+					outcomeOf(() => source.addAccountCard(last4, makeRequestId()), W.undoneCardRemove(last4)),
+				);
 		} catch (error) {
 			say("card", { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] });
 			// Nothing changed and the card is still listed; the question's buttons are gone, so go back to Remove.

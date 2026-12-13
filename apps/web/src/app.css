@@ -62,11 +62,11 @@ body {
 	min-width: 0;
 	/* Room under the footer for the phone's fixed tab bar (its measured height, published by the bar while it is in the page; none
 	   on a wide screen), so the last thing on a page can be scrolled clear of it. */
-	padding-block-end: var(--hb-tabbar-h, 0px);
+	padding-block-end: calc(var(--hb-tabbar-h, 0px) + var(--hb-toast-h, 0px));
 }
 /* A focused control that the browser scrolls into view stops short of the fixed bar too (WCAG 2.4.11 Focus Not Obscured). */
 html {
-	scroll-padding-block-end: var(--hb-tabbar-h, 0px);
+	scroll-padding-block-end: calc(var(--hb-tabbar-h, 0px) + var(--hb-toast-h, 0px));
 }
 .site-chrome {
 	min-width: 0;

@@ -162,6 +162,14 @@ export const ENVELOPES_WORDS = {
 
 	added: (name: string): string => `Added ${name}.`,
 	saved: (name: string): string => `Saved ${name}.`,
+	// Undo after a change (the change notice's own words)
+	undoneSave: (name: string): string => `${name} is back as it was.`,
+	undoneClose: (name: string): string => `${name} is open again.`,
+	undoneReopen: (name: string): string => `${name} is closed again.`,
+	undoneWeekClose: (name: string): string => `${name} is open for this week again.`,
+	undoneWeekReopen: (name: string): string => `${name} is closed for this week again.`,
+	cantUndoAdded: "To stop using it, close it.",
+	cantUndoMoney: "The other money button on the fund puts it back.",
 	closed: (name: string): string => `Closed ${name}.`,
 	closedBody: "What was left goes back to your cash flow.",
 	reopened: (name: string): string => `Reopened ${name}.`,

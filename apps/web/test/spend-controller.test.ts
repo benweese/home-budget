@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { partnerCheck } from "@home-budget/core";
 import { demoNow, partnerSnapshot } from "@home-budget/mocks";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource, type MockDataSource } from "../src/data/mock-data-source.ts";
 import type { MockOptions } from "../src/data/mock-options.ts";
 import { createSpendController } from "../src/pages/spend/spend-controller.ts";
+import { changeToasts, clearToasts, pressUndo } from "../src/toast/toasts.ts";
 
 const ids = (): (() => string) => {
 	let n = 0;
@@ -1108,5 +1109,67 @@ describe("Move money", () => {
 		await ctrl.move();
 		expect(ctrl.moveNotice.value).toBeUndefined();
 		expect(ctrl.moveErrors.value).toEqual({});
+	});
+});
+
+describe("the change notice after a move or a note", () => {
+	beforeEach(clearToasts);
+	const last = () => changeToasts.value.toasts.at(-1);
+	const amounts = (ctrl: Awaited<ReturnType<typeof ready>>["ctrl"]): Record<string, number | undefined> => {
+		const state = ctrl.load.value;
+		if (state.kind !== "ready") throw new Error("not ready");
+		return Object.fromEntries(state.home.envelopes.cards.map((c) => [c.id, c.leftCents]));
+	};
+
+	it("a move says Saved with Undo, and Undo moves the money back", async () => {
+		const { ctrl, mock } = await ready();
+		const before = amounts(ctrl);
+		ctrl.setMoveFrom("shopping");
+		ctrl.setMoveTo("eatingout");
+		ctrl.setMoveAmount("10");
+		await ctrl.move();
+		expect(last()).toMatchObject({ phase: "offered", text: "Saved the move of $10.00." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe("Undone. The money is back where it was.");
+		expect(amounts(ctrl)).toEqual(before);
+		expect(mock.moves().map((m) => [m.from, m.to, m.cents])).toEqual([
+			["shopping", "eatingout", 1_000],
+			["eatingout", "shopping", 1_000],
+		]);
+	});
+
+	it("Undo says why when the money has been spent since", async () => {
+		const { ctrl } = await ready();
+		const cardsNow = amounts(ctrl);
+		ctrl.setMoveFrom("shopping");
+		ctrl.setMoveTo("eatingout");
+		ctrl.setMoveAmount("10");
+		await ctrl.move();
+		// More than the destination now holds is asked to go back.
+		ctrl.setMoveFrom("eatingout");
+		ctrl.setMoveTo("groceries");
+		ctrl.setMoveAmount(String(((cardsNow["eatingout"] ?? 0) + 1_000) / 100));
+		await ctrl.move();
+		await pressUndo(changeToasts.value.toasts.at(0)?.id ?? 0);
+		expect(changeToasts.value.toasts.at(0)).toMatchObject({ phase: "failed", canRetry: false });
+		expect(changeToasts.value.toasts.at(0)?.text).toMatch(/^Couldn't undo\. /);
+	});
+
+	it("a refused move offers nothing", async () => {
+		const { ctrl } = await ready();
+		await ctrl.move();
+		expect(changeToasts.value.toasts).toEqual([]);
+	});
+
+	it("a note says Saved, and that it can't be undone from here", async () => {
+		const { ctrl } = await ready();
+		const state = ctrl.load.value;
+		if (state.kind !== "ready") throw new Error("not ready");
+		const row = state.home.needsNote.at(0);
+		if (row === undefined) throw new Error("no row");
+		ctrl.setNoteDraft(row.entryId, "swim lessons");
+		await ctrl.saveNote(row);
+		expect(last()?.phase).toBe("final");
+		expect(last()?.text).toContain("Saved the note.");
 	});
 });

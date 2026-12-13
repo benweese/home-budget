@@ -1,11 +1,12 @@
 import { envelopeWeek, fundLeftText, parseIsoDate, WEEKLY_LOCKED } from "@home-budget/core";
 import { WEEK_ROLLED_WORDS, type EnvelopeSaveBody } from "@home-budget/core/wire";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import type { MockOptions } from "../src/data/mock-options.ts";
 import { createEnvelopesController } from "../src/pages/envelopes/envelopes-controller.ts";
 import { ENVELOPES_WORDS as W } from "../src/pages/envelopes/envelopes-words.ts";
+import { changeToasts, clearToasts, pressUndo } from "../src/toast/toasts.ts";
 
 const day = parseIsoDate;
 
@@ -1064,5 +1065,97 @@ describe("correcting what a fund has left (MR-138)", () => {
 		await ctrl.saveMoney();
 		expect(ids[0]).toBe(ids[1]);
 		expect(ctrl.notice.value).toMatchObject({ kind: "saved" });
+	});
+});
+
+describe("Undo after a change (the change notice)", () => {
+	beforeEach(clearToasts);
+	const last = () => changeToasts.value.toasts.at(-1);
+
+	it("a changed envelope: Saved with Undo, and Undo puts the old details back", async () => {
+		const { ctrl, source } = await ready();
+		const reunion = rowOf(ctrl, "reunion");
+		ctrl.openEdit(reunion.id);
+		ctrl.setField("name", "Family reunion 2");
+		await ctrl.save();
+		expect(last()).toMatchObject({ phase: "offered", text: "Saved Family reunion." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneSave("Family reunion")}`);
+		const back = (await source.envelopesEditorSnapshot()).envelopes.find((e) => e.id === reunion.id);
+		expect(back?.name).toBe("Family reunion");
+	});
+
+	it("a save that changed nothing offers no Undo", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEdit(rowOf(ctrl, "reunion").id);
+		await ctrl.save();
+		expect(changeToasts.value.toasts).toEqual([]);
+	});
+
+	it("Undo after the envelope was changed since writes nothing and says so", async () => {
+		const { ctrl, source } = await ready();
+		const reunion = rowOf(ctrl, "reunion");
+		ctrl.openEdit(reunion.id);
+		ctrl.setField("name", "Family reunion 2");
+		await ctrl.save();
+		const id = last()?.id ?? 0;
+		await source.closeEnvelope(reunion.id, {
+			requestId: "other-0001",
+			version: rowOf(ctrl, "reunion").version,
+		});
+		await pressUndo(id);
+		expect(last()).toMatchObject({ phase: "failed", canRetry: false });
+		expect(last()?.text).toContain("changed again");
+	});
+
+	it("a new envelope can't be undone from here, and says what to do instead", async () => {
+		const { ctrl } = await ready();
+		fillNew(ctrl);
+		await ctrl.save();
+		expect(last()).toMatchObject({
+			phase: "final",
+			text: `Saved Spring picnic. It can't be undone. ${W.cantUndoAdded}`,
+		});
+	});
+
+	it("Close and Reopen: Undo does the other one", async () => {
+		const { ctrl, source } = await ready();
+		const reunion = rowOf(ctrl, "reunion");
+		await ctrl.close(reunion.id);
+		expect(last()).toMatchObject({ phase: "offered", text: "Saved Family reunion." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneClose("Family reunion")}`);
+		const open = (await source.envelopesEditorSnapshot()).envelopes.find((e) => e.id === reunion.id);
+		expect(open?.closedOn).toBeNull();
+		await ctrl.close(reunion.id);
+		await ctrl.reopen(reunion.id);
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneReopen("Family reunion")}`);
+	});
+
+	it("Close this week and Reopen: Undo does the other one for the same week", async () => {
+		const { ctrl, source } = await ready();
+		const weekly = rowOf(ctrl, "groceries");
+		await ctrl.closeWeek(weekly.id);
+		expect(last()).toMatchObject({ phase: "offered" });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneWeekClose("Groceries")}`);
+		expect(
+			(await source.envelopesEditorSnapshot()).envelopes.find((e) => e.id === weekly.id)?.closedThisWeek,
+		).toBeUndefined();
+		await ctrl.closeWeek(weekly.id);
+		await ctrl.reopenWeek(weekly.id);
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneWeekReopen("Groceries")}`);
+	});
+
+	it("money into a fund can't be undone from here, and says what to do instead", async () => {
+		const { ctrl } = await ready();
+		const fester = rowOf(ctrl, "fester");
+		ctrl.openMoney(fester.id, "deposit");
+		ctrl.setMoneyField("amountText", "10");
+		await ctrl.saveMoney();
+		expect(last()?.phase).toBe("final");
+		expect(last()?.text).toContain(W.cantUndoMoney);
 	});
 });

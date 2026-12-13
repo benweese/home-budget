@@ -120,8 +120,12 @@ describe("the phone's tab bar", () => {
 	});
 
 	it("gives the page room for the bar: bottom padding and scroll padding of the bar's measured height, none where there is no bar", () => {
-		expect(bodies(css, ".shell-page")).toContain("padding-block-end: var(--hb-tabbar-h, 0px)");
-		expect(bodies(css, "html")).toContain("scroll-padding-block-end: var(--hb-tabbar-h, 0px)");
+		expect(bodies(css, ".shell-page")).toContain(
+			"padding-block-end: calc(var(--hb-tabbar-h, 0px) + var(--hb-toast-h, 0px))",
+		);
+		expect(bodies(css, "html")).toContain(
+			"scroll-padding-block-end: calc(var(--hb-tabbar-h, 0px) + var(--hb-toast-h, 0px))",
+		);
 	});
 
 	it("has no animation or transition and no colour literal", () => {
@@ -134,7 +138,7 @@ describe("the phone's tab bar", () => {
 
 describe("anything else fixed to the screen", () => {
 	// The tab bar covers the bottom of the screen on a phone. A second fixed or sticky box at the bottom would sit under it, so the
-	// only fixed boxes are the bar and the modal panel (top layer), and the dashboard's edit bar is sticky at the TOP. A new one
+	// only fixed boxes are the bar, the change notices' host (which sits above the bar by the bar's height) and the modal panel (top layer), and the dashboard's edit bar is sticky at the TOP. A new one
 	// at the bottom must sit above the bar by `var(--hb-tabbar-h, 0px)`, and be named here.
 	it("is only the tab bar and the panel; no other rule pins a box to the bottom edge", () => {
 		const offenders: string[] = [];
@@ -149,7 +153,10 @@ describe("anything else fixed to the screen", () => {
 				if (!/position:\s*(fixed|sticky)/.test(body)) continue;
 				const label = `${path.basename(file)}: ${selector}`;
 				const pinsBottom = /(inset-block-end|bottom)\s*:/.test(body) || /inset:\s*0\s+0\s+0/.test(body);
-				if (pinsBottom && !/\.tab-bar$|dialog\.site-panel\[open\]/.test(selector)) offenders.push(label);
+				if (pinsBottom && !/\.tab-bar$|dialog\.site-panel\[open\]/.test(selector)) {
+					const aboveBar = /\.toast-host$/.test(selector) && body.includes("var(--hb-tabbar-h, 0px)");
+					if (!aboveBar) offenders.push(label);
+				}
 			}
 		}
 		expect(offenders).toEqual([]);

@@ -1,6 +1,6 @@
 import { movementFormCheck } from "@home-budget/core";
 import type { MovementSaveBody, MovementSaveResult } from "@home-budget/core/wire";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import type { MockOptions } from "../src/data/mock-options.ts";
@@ -9,6 +9,7 @@ import {
 	createMovementsController,
 } from "../src/pages/money-movements/money-movements-controller.ts";
 import { MOVEMENTS_WORDS as W } from "../src/pages/money-movements/money-movements-words.ts";
+import { changeToasts, clearToasts, pressUndo } from "../src/toast/toasts.ts";
 
 const ids = (): (() => string) => {
 	let n = 0;
@@ -799,5 +800,77 @@ describe("Try a bank line", () => {
 			kind: "empty",
 			text: "Paste a bank line to see what the money movements make of it.",
 		});
+	});
+});
+
+describe("Undo after a change (the change notice)", () => {
+	beforeEach(clearToasts);
+	const last = () => changeToasts.value.toasts.at(-1);
+	const rowOf = async (source: DataSource, id: string) =>
+		(await source.movementsSnapshot()).movements.find((m) => m.id === id);
+
+	it("a changed row: Saved with Undo, and Undo puts the old details back", async () => {
+		const { ctrl, source } = await ready();
+		const before = await rowOf(source, "movement-5");
+		ctrl.openEdit("movement-5");
+		ctrl.setField("moneyOut", "hobby transfer");
+		await ctrl.save();
+		expect(last()).toMatchObject({ phase: "offered", text: "Saved overdraft protection." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneSave("overdraft protection")}`);
+		expect(await rowOf(source, "movement-5")).toEqual(before);
+	});
+
+	it("a save that changed nothing offers no Undo", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEdit("movement-5");
+		await ctrl.save();
+		expect(changeToasts.value.toasts).toEqual([]);
+	});
+
+	it("a new row: Undo removes it again", async () => {
+		const { ctrl, source } = await ready();
+		ctrl.openAdd();
+		fill(ctrl, "Cousin Itt");
+		await ctrl.save();
+		expect(last()).toMatchObject({ phase: "offered", text: "Saved Cousin Itt." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneCreate("Cousin Itt")}`);
+		expect((await source.movementsSnapshot()).movements.some((m) => m.match === "Cousin Itt")).toBe(false);
+	});
+
+	it("Remove says Deleted, and Undo adds the same details again as a new row", async () => {
+		const { ctrl, source } = await ready();
+		const before = await rowOf(source, "movement-5");
+		await ctrl.remove("movement-5");
+		expect(last()).toMatchObject({
+			kind: "deleted",
+			phase: "offered",
+			text: "Deleted overdraft protection.",
+		});
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneRemove("overdraft protection")}`);
+		const back = (await source.movementsSnapshot()).movements.filter(
+			(m) => m.match === "overdraft protection",
+		);
+		expect(back).toHaveLength(1);
+		expect(back.at(0)?.moneyOut).toBe(before?.moneyOut);
+	});
+
+	it("Undo after the row was changed since writes nothing and says so", async () => {
+		const { ctrl, source } = await ready();
+		ctrl.openEdit("movement-5");
+		ctrl.setField("moneyOut", "hobby transfer");
+		await ctrl.save();
+		const id = last()?.id ?? 0;
+		await source.saveMovement({
+			requestId: "other-0001",
+			id: "movement-5",
+			match: "overdraft protection",
+			moneyOut: "savings out",
+		});
+		await pressUndo(id);
+		expect(last()).toMatchObject({ phase: "failed", canRetry: false });
+		expect(last()?.text).toContain("changed again");
 	});
 });

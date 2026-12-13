@@ -1,6 +1,11 @@
 /** Every fixed word of the Savings plans page. The sentences about a plan (what to set aside, where it stands) are core's; these are the page's own. */
 export const PLANS_WORDS = {
 	title: "Savings plans",
+	// The change notice's own words
+	undoneEdit: (name: string): string => `${name} is back as it was.`,
+	undoneClose: (name: string): string => `${name} is open again.`,
+	undoneReopen: (name: string): string => `${name} is closed again.`,
+	cantUndoCreate: "To stop it, close the plan.",
 	loadErrorTitle: "Couldn't load your savings plans",
 	unreadable: "Check the connection and try again.",
 	glance: "At a glance",

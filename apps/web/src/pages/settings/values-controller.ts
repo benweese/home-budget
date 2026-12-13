@@ -24,6 +24,7 @@ import {
 import type { SettingEditResult } from "@home-budget/core/wire";
 import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
+import { announceChange } from "../../toast/toasts.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { VALUES_WORDS as W } from "./values-words.ts";
 
@@ -433,6 +434,7 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 					};
 				});
 				moveFocus("status");
+				announceChange("saved", check.label, { cant: W.cantUndoSave });
 			} else if (result.kind === "refused") {
 				batch(() => {
 					errors.value = result.errors;
@@ -480,6 +482,7 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 					notice.value = { kind: "saved", title: W.removedTitle(ask.label), lines: [W.removedLine] };
 				});
 				moveFocus("status");
+				announceChange("deleted", ask.label, { cant: W.cantUndoRemove });
 			} else {
 				await closeWith(result.kind, titleFor(result.kind), result.message);
 			}

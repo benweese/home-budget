@@ -20,6 +20,7 @@ import {
 } from "@home-budget/core";
 import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { DataSourceError, type DataSource, type Role } from "../../data/data-source.ts";
+import { announceChange } from "../../toast/toasts.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { WEEKLY_AMOUNT_WORDS as W } from "./weekly-amount-words.ts";
 
@@ -201,6 +202,7 @@ export function createWeeklyAmountController(
 					};
 				});
 				moveFocus("status");
+				announceChange("saved", record.name ?? "", { cant: W.cantUndo });
 			} else if (result.kind === "refused") {
 				batch(() => {
 					errors.value = result.errors;

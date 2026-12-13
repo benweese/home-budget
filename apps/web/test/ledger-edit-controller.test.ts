@@ -5,6 +5,7 @@ import { demoNow } from "@home-budget/mocks";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource, type MockDataSource } from "../src/data/mock-data-source.ts";
 import { createLedgerController, type LedgerController } from "../src/pages/ledger/ledger-controller.ts";
+import { changeToasts, clearToasts, pressUndo } from "../src/toast/toasts.ts";
 
 // Editing one transaction on the controller: the order of what the page says, and what is ignored while a write is out.
 
@@ -455,6 +456,26 @@ describe("unlock and lock again (MR-140)", () => {
 		expect(mock.ledgerAudit()).toEqual(["Unlocked on the Lynx Ledger."]);
 		expect(entryOf(ctrl, ...GROCER).unlocked).toBe(true);
 		expect(entryOf(ctrl, ...GROCER).lock).toBe(false);
+	});
+
+	it("an unlock says Saved with Undo in the change notice, and Undo locks the line again; locking offers the unlock back", async () => {
+		clearToasts();
+		const { ctrl } = await ready();
+		ctrl.openEntry(entryOf(ctrl, ...GROCER));
+		ctrl.askUnlock();
+		await ctrl.unlockIt();
+		const first = changeToasts.value.toasts.at(-1);
+		expect(first).toMatchObject({ phase: "offered", text: "Saved the unlock." });
+		await pressUndo(first?.id ?? 0);
+		expect(changeToasts.value.toasts.at(-1)?.phase).toBe("undone");
+		expect(entryOf(ctrl, ...GROCER).lock).toBe(true);
+		ctrl.askUnlock();
+		await ctrl.unlockIt();
+		await ctrl.relockIt();
+		const second = changeToasts.value.toasts.at(-1);
+		expect(second).toMatchObject({ phase: "offered", text: "Saved the lock." });
+		await pressUndo(second?.id ?? 0);
+		expect(entryOf(ctrl, ...GROCER).unlocked).toBe(true);
 	});
 
 	it("Lock it again puts the lock back, after the unlocked line's own edit", async () => {

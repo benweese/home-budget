@@ -35,9 +35,17 @@ import {
 	type RecurringSnapshot,
 	type RecurringSummary,
 	type RecurringUpcoming,
+	type UndoOutcome,
 } from "@home-budget/core";
+import type {
+	RecurringEndResult,
+	RecurringRemoveResult,
+	RecurringSaveBody,
+	RecurringSaveResult,
+} from "@home-budget/core/wire";
 import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
+import { announceChange, outcomeOfResult } from "../../toast/toasts.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { recurringList, type RecurringList } from "./recurring-list.ts";
 import { RECURRING_WORDS as W } from "./recurring-words.ts";
@@ -525,6 +533,63 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 			if (known.startsWith(prefix) && known !== keep) requestIds.delete(known);
 	};
 
+	// ----- The way back after a write (the change notice's Undo) -----
+
+	/** The reversing write's answer as the notice's outcome; the list is read again either way. */
+	const outcomeOf = async (
+		run: () => Promise<RecurringSaveResult | RecurringEndResult | RecurringRemoveResult>,
+		done: string,
+	): Promise<UndoOutcome> => {
+		const result = await run();
+		await refresh();
+		return outcomeOfResult(result, done, ["saved", "ended", "removed"]);
+	};
+
+	/** A saved item as the write that puts it there. */
+	const requestOf = (item: RecurringRecord): Omit<RecurringSaveBody, "requestId"> => ({
+		name: item.name,
+		amountCents: item.amountCents,
+		kind: item.kind,
+		...(item.paycheck === undefined ? {} : { paycheck: item.paycheck }),
+		schedule: item.schedule,
+	});
+
+	const itemOf = (id: string): RecurringRecord | undefined => snapshotOf()?.items.find((i) => i.id === id);
+
+	/** After a change in place (a name, a kind, a last day): Undo saves what it was, against the item as the save left it. */
+	const offerUndoSave = (id: string, before: RecurringRecord): void => {
+		const after = itemOf(id);
+		if (after === undefined) return;
+		const basis = recurringBasis(after);
+		announceChange("saved", before.name, () =>
+			outcomeOf(
+				() => source.saveRecurring({ ...requestOf(before), id, basis, requestId: makeRequestId() }),
+				W.undoneSave(before.name),
+			),
+		);
+	};
+
+	/** After a new item: Undo removes it (archives it), against the item as the save left it. */
+	const offerUndoCreate = (id: string, name: string): void => {
+		const after = itemOf(id);
+		if (after === undefined) return;
+		const basis = recurringBasis(after);
+		announceChange("saved", name, () =>
+			outcomeOf(() => source.removeRecurring(id, makeRequestId(), basis), W.undoneCreate(name)),
+		);
+	};
+
+	/** After an End: Undo puts the old last day (or none) back. */
+	const offerUndoEnd = (id: string, before: RecurringRecord): void => {
+		const after = itemOf(id);
+		if (after === undefined) return;
+		const basis = recurringBasis(after);
+		const on = before.schedule.end ?? null;
+		announceChange("saved", before.name, () =>
+			outcomeOf(() => source.endRecurring(id, makeRequestId(), basis, on), W.undoneEnd(before.name)),
+		);
+	};
+
 	const save = async (): Promise<void> => {
 		const snapshot = snapshotOf();
 		const mode = editing.value;
@@ -538,6 +603,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 			focusMistakes(checked.errors);
 			return;
 		}
+		const before = mode.kind === "edit" ? snapshot.items.find((i) => i.id === mode.id) : undefined;
 		const key = `save|${JSON.stringify(checked.request)}`;
 		forgetOthers("save|", key);
 		const requestId = requestIdFor(key);
@@ -571,6 +637,10 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 					};
 				});
 				moveFocus("status");
+				if (result.change === "created") offerUndoCreate(result.id, checked.request.name);
+				else if (result.change === "edited" && before !== undefined) offerUndoSave(result.id, before);
+				else if (result.change === "changed")
+					announceChange("saved", checked.request.name, { cant: W.cantUndoChanged });
 			} else if (result.kind === "refused") {
 				batch(() => {
 					errors.value = result.errors;
@@ -676,6 +746,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 									: W.ended(item.name, said),
 						lines: checked.ok ? checked.warnings : [],
 					};
+					if (!result.same) offerUndoEnd(box.id, item);
 				} else if (result.kind === "stale") {
 					notice.value = { kind: "stale", title: W.staleNoticeTitle, lines: [result.message] };
 				} else if (result.kind === "gone") {
@@ -749,6 +820,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 							: { kind: "gone", title: W.goneTitle, lines: [result.message] };
 			});
 			moveFocus("status");
+			if (result.kind === "removed") announceChange("deleted", item.name, { cant: W.cantUndoRemove });
 		} catch (error) {
 			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
 			batch(() => {

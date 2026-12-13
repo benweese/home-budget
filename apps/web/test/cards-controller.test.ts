@@ -1,11 +1,12 @@
-import { cardFormCheck } from "@home-budget/core";
+import { cardBasis, cardFormCheck, parseIsoDate } from "@home-budget/core";
 import type { CardEndBody, CardRemoveBody, CardSaveBody, CardSaveResult } from "@home-budget/core/wire";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import type { MockOptions } from "../src/data/mock-options.ts";
 import { BLANK_FORM, createCardsController } from "../src/pages/cards/cards-controller.ts";
 import { CARDS_WORDS as W } from "../src/pages/cards/cards-words.ts";
+import { changeToasts, clearToasts, pressUndo } from "../src/toast/toasts.ts";
 
 const counter = () => {
 	let n = 0;
@@ -881,3 +882,86 @@ describe("looking up a bank line", () => {
 		expect(ctrl.focusTarget.value.id).toBe("look");
 	});
 });
+
+describe("Undo after a change (the change notice)", () => {
+	beforeEach(clearToasts);
+	const last = () => changeToasts.value.toasts.at(-1);
+	const cardOf = async (mock: Awaited<ReturnType<typeof ready>>["mock"], id: string) =>
+		(await mock.cardsSnapshot()).cards.find((c) => c.id === id);
+
+	it("a changed card: Saved with Undo, and Undo puts the old details back", async () => {
+		const { ctrl, mock } = await ready();
+		const before = await cardOf(mock, "card-1");
+		ctrl.openEdit("card-1");
+		ctrl.setField("notes", "A new note");
+		await ctrl.save();
+		expect(last()).toMatchObject({ phase: "offered", text: "Saved Card ending 1313." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneSave("Card ending 1313")}`);
+		expect(await cardOf(mock, "card-1")).toEqual(before);
+	});
+
+	it("a save that changed nothing offers no Undo", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEdit("card-1");
+		await ctrl.save();
+		expect(changeToasts.value.toasts).toEqual([]);
+	});
+
+	it("a new card: Undo removes it again", async () => {
+		const { ctrl, mock } = await ready();
+		ctrl.openAdd();
+		fill(ctrl, "7777", "gomez");
+		await ctrl.save();
+		expect(last()).toMatchObject({ phase: "offered", text: "Saved Card ending 7777." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneCreate("Card ending 7777")}`);
+		expect((await mock.cardsSnapshot()).cards.some((c) => c.last4 === "7777")).toBe(false);
+	});
+
+	it("Remove says Deleted, and Undo adds the same details again as a new row", async () => {
+		const { ctrl, mock } = await ready();
+		const before = await cardOf(mock, "card-3");
+		await ctrl.remove("card-3");
+		expect(last()).toMatchObject({ kind: "deleted", phase: "offered", text: "Deleted Card ending 1031." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneRemove("Card ending 1031")}`);
+		const back = (await mock.cardsSnapshot()).cards.filter((c) => c.last4 === before?.last4);
+		expect(back).toHaveLength(1);
+		expect(back.at(0)).toMatchObject({ owner: before?.owner, notes: before?.notes });
+		expect(back.at(0)?.id).not.toBe("card-3");
+	});
+
+	it("End says Saved, and Undo puts the old last day back", async () => {
+		const { ctrl, mock } = await ready();
+		const before = await cardOf(mock, "card-1");
+		ctrl.openEnd("card-1");
+		await ctrl.confirmEnd();
+		expect(last()).toMatchObject({ phase: "offered", text: "Saved Card ending 1313." });
+		expect((await cardOf(mock, "card-1"))?.to).toBeDefined();
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneEnd("Card ending 1313")}`);
+		expect((await cardOf(mock, "card-1"))?.to).toEqual(before?.to);
+	});
+
+	it("Undo after someone else changed the row writes nothing and says so", async () => {
+		const { ctrl, mock } = await ready();
+		ctrl.openEdit("card-1");
+		ctrl.setField("notes", "Mine");
+		await ctrl.save();
+		const id = last()?.id ?? 0;
+		const now = await cardOf(mock, "card-1");
+		await mock.endCard("card-1", {
+			requestId: "other-0001",
+			basis: cardBasis(now ?? never()),
+			on: parseIsoDate("2026-12-01"),
+		});
+		await pressUndo(id);
+		expect(last()).toMatchObject({ phase: "failed", canRetry: false });
+		expect(last()?.text).toContain("changed again");
+	});
+});
+
+function never(): never {
+	throw new Error("no such card");
+}

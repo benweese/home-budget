@@ -8,6 +8,7 @@
 import { batch, signal } from "@preact/signals";
 import type { SimplefinRefusalReason, SimplefinStatus } from "@home-budget/core/wire";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
+import { announceChange } from "../../toast/toasts.ts";
 
 export type LoadState =
 	| { readonly kind: "loading" }
@@ -111,6 +112,7 @@ export function createSettingsController(source: DataSource) {
 					load.value = { kind: "ready", status };
 					notice.value = { kind: "connected" };
 				});
+				announceChange("saved", "the bank connection", { cant: "Disconnect to remove it." });
 			} else {
 				batch(() => {
 					if (SPENT.includes(result.reason)) token.value = "";
@@ -154,6 +156,9 @@ export function createSettingsController(source: DataSource) {
 				notice.value = { kind: "disconnected" };
 			});
 			moveFocus("status");
+			announceChange("deleted", "the bank connection", {
+				cant: "The setup token was used up. Get a new one to connect again.",
+			});
 		} catch (error) {
 			batch(() => {
 				notice.value = { kind: "problem", text: messageOf(error, UNREACHABLE) };

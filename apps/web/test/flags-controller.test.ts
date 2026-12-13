@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { addDays, parseIsoDate, type FlagsView } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createFlagsController, FLAG_WORDS } from "../src/pages/flags/flags-controller.ts";
 import { navCounts } from "../src/nav-counts.ts";
+import { changeToasts, clearToasts, pressUndo } from "../src/toast/toasts.ts";
 import { PATHS } from "../src/paths.ts";
 import { clearOpenFlags, openFlagsOf, readOpenFlags } from "../src/pages/flags/flags-count.ts";
 
@@ -796,5 +797,38 @@ describe("look at this later (MR-248 to MR-250)", () => {
 		expect(heard.at(-1)).toBe(start + 1);
 		await ctrl.setMark("led-055", false);
 		expect(heard.at(-1)).toBe(start);
+	});
+});
+
+describe("the change notice after a mark", () => {
+	const DEMO_MARKED = "led-053";
+	beforeEach(clearToasts);
+	const last = () => changeToasts.value.toasts.at(-1);
+
+	it("marking says Saved with Undo, and Undo takes the mark off again", async () => {
+		const { ctrl } = await ready();
+		await ctrl.setMark("led-055", true);
+		expect(last()).toMatchObject({ phase: "offered", text: "Saved the mark to look later." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${FLAG_WORDS.markedOff}`);
+		expect(ctrl.isMarked("led-055")).toBe(false);
+		expect(ctrl.forEntry("led-055")).toEqual([]);
+		// The Undo is not itself a change that offers another.
+		expect(changeToasts.value.toasts).toHaveLength(1);
+	});
+
+	it("taking the mark off says so, and Undo puts it back", async () => {
+		const { ctrl } = await ready();
+		await ctrl.setMark(DEMO_MARKED, false);
+		expect(last()).toMatchObject({ phase: "offered", text: "Saved taking off the mark." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${FLAG_WORDS.markedOn}`);
+		expect(ctrl.isMarked(DEMO_MARKED)).toBe(true);
+	});
+
+	it("a press that changed nothing, or was refused, offers no Undo", async () => {
+		const { ctrl } = await ready();
+		await ctrl.setMark("led-055", false);
+		expect(changeToasts.value.toasts).toEqual([]);
 	});
 });

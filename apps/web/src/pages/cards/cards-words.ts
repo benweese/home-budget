@@ -130,6 +130,11 @@ export const CARDS_WORDS = {
 	removeGroup: (card: string): string => `Remove ${card}?`,
 	endGroup: (card: string): string => `End ${card}`,
 	saved: (card: string): string => `Saved ${card}.`,
+	// Undo after a change (the change notice's own words)
+	undoneSave: (card: string): string => `${card} is back as it was.`,
+	undoneCreate: (card: string): string => `${card} is removed again.`,
+	undoneEnd: (card: string): string => `${card} has its old last day back.`,
+	undoneRemove: (card: string): string => `${card} is back on the list, as a new row with the same details.`,
 	ended: (card: string, days: string): string => `Ended ${card}. It now covers: ${days}.`,
 	endedSame: (card: string): string => `${card} already ended on that day. Nothing changed.`,
 	cleared: (card: string): string => `${card} has no last day now.`,

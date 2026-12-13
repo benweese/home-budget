@@ -1437,3 +1437,19 @@ export {
 	type VaryingStore,
 	type VaryingTableView,
 } from "./varying-spend.ts";
+
+export {
+	CANT_UNDO_WORDS,
+	MAX_CHANGE_TOASTS,
+	changeToastReduce,
+	changeToastText,
+	emptyChangeToasts,
+	focusAfterDismiss,
+	type ChangeKind,
+	type ChangeOffer,
+	type ChangeToast,
+	type ChangeToastAction,
+	type ChangeToastPhase,
+	type ChangeToasts,
+	type UndoOutcome,
+} from "./change-toast.ts";

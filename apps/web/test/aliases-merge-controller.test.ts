@@ -3,6 +3,7 @@ import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createAliasesController } from "../src/pages/aliases/aliases-controller.ts";
 import { ALIASES_WORDS as W } from "../src/pages/aliases/aliases-words.ts";
+import { changeToasts, clearToasts } from "../src/toast/toasts.ts";
 
 /** The demo table plus three spellings of one company (the Cobweb box), then a controller that has read it. */
 async function ready(wrap: (source: DataSource) => DataSource = (s) => s) {
@@ -404,5 +405,21 @@ describe("rows that share a name (MR-200)", () => {
 		ctrl.openAdd();
 		ctrl.mergeSameName(ctrl.page()?.rows.find((r) => r.match === "Hemlock Cafe")?.sameNameIds ?? []);
 		expect(ctrl.picking.value).toBe(false);
+	});
+});
+
+describe("the change notice after a merge", () => {
+	it("says it can't be undone, and why", async () => {
+		clearToasts();
+		const { ctrl } = await ready();
+		pickCobwebs(ctrl);
+		ctrl.openMerge();
+		ctrl.setMergeField("merchant", "Cobweb Subscription Box");
+		await ctrl.saveMerge();
+		await ctrl.answerNo();
+		expect(changeToasts.value.toasts.at(-1)).toMatchObject({
+			phase: "final",
+			text: `Saved Cobweb Subscription Box. It can't be undone. ${W.cantUndoMerge}`,
+		});
 	});
 });

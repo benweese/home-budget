@@ -4,6 +4,8 @@
  */
 
 export const WEEKLY_AMOUNT_WORDS = {
+	/** The change notice's own words: why a new weekly amount has no Undo. */
+	cantUndo: "The old amount stays in the history. Set it again from the same day to go back.",
 	/** The row's button: the visible words, and the whole name for a screen reader (the visible words come first). */
 	change: "Change amount",
 	changeLabel: (name: string): string => `Change amount for ${name}`,

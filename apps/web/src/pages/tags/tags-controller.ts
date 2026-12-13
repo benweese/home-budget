@@ -20,9 +20,12 @@ import {
 	type TagsPage,
 	type TagsShow,
 	type TagsSnapshot,
+	type UndoOutcome,
 } from "@home-budget/core";
 import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
+import type { TagArchiveResult, TagSaveResult } from "@home-budget/core/wire";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
+import { announceChange, outcomeOfResult } from "../../toast/toasts.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { TAGS_WORDS as W } from "./tags-words.ts";
 
@@ -321,6 +324,7 @@ export function createTagsController(source: DataSource, makeRequestId: () => st
 			focusMistakes(check.errors, check.first);
 			return;
 		}
+		const before = mode.kind === "edit" ? rowOf(mode.id) : undefined;
 		const key = `save|${JSON.stringify(check.request)}`;
 		forgetOthers("save", key);
 		const requestId = requestIdFor(key);
@@ -342,6 +346,8 @@ export function createTagsController(source: DataSource, makeRequestId: () => st
 					notice.value = { kind: "saved", title: W.saved(`#${check.request.name}`), lines: [] };
 				});
 				moveFocus("status");
+				if (result.change === "edited" && before !== undefined) offerUndoSave(result.id, before);
+				if (result.change === "created") offerUndoCreate(result.id, `#${check.request.name}`);
 			} else if (result.kind === "refused") {
 				batch(() => {
 					errors.value = result.errors;
@@ -368,6 +374,58 @@ export function createTagsController(source: DataSource, makeRequestId: () => st
 		} finally {
 			saving.value = false;
 		}
+	};
+
+	// ----- The way back after a write (the change notice's Undo) -----
+
+	/** The reversing write's answer as the notice's outcome; the list is read again either way. */
+	const outcomeOf = async (
+		run: () => Promise<TagSaveResult | TagArchiveResult>,
+		done: string,
+	): Promise<UndoOutcome> => {
+		const result = await run();
+		await refresh();
+		return outcomeOfResult(result, done, ["saved", "archived"]);
+	};
+
+	/** After a change to a saved tag: Undo saves what it was, against the row as the save left it (a later change by anyone stops it). */
+	const offerUndoSave = (id: string, before: DefinedTag): void => {
+		const after = rowOf(id);
+		if (after === undefined) return;
+		const basis = tagBasis(after);
+		const name = `#${before.name}`;
+		announceChange("saved", name, () =>
+			outcomeOf(
+				() => source.saveTag({ ...tagFormFor(before), id, basis, requestId: makeRequestId() }),
+				W.undoneSave(name),
+			),
+		);
+	};
+
+	/** After a new tag: Undo archives it (a tag is never deleted), against the row as the save left it. */
+	const offerUndoCreate = (id: string, name: string): void => {
+		const after = rowOf(id);
+		if (after === undefined) return;
+		const basis = tagBasis(after);
+		announceChange("saved", name, () =>
+			outcomeOf(
+				() => source.archiveTag(id, { requestId: makeRequestId(), basis, archived: true }),
+				W.undoneCreate(name),
+			),
+		);
+	};
+
+	/** After an archive or a restore: Undo does the other one, against the row as it was left. */
+	const offerUndoArchive = (id: string, name: string, archived: boolean): void => {
+		const after = rowOf(id);
+		if (after === undefined) return;
+		const basis = tagBasis(after);
+		announceChange(archived ? "deleted" : "saved", name, () =>
+			outcomeOf(
+				() => source.archiveTag(id, { requestId: makeRequestId(), basis, archived: !archived }),
+				archived ? W.undoneArchive(name) : W.undoneRestore(name),
+			),
+		);
 	};
 
 	// ----- Archive and restore -----
@@ -426,6 +484,7 @@ export function createTagsController(source: DataSource, makeRequestId: () => st
 				}
 			});
 			moveFocus("status");
+			if (result.kind === "archived" && !result.same) offerUndoArchive(id, name, result.archived);
 		} catch (error) {
 			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
 			batch(() => {

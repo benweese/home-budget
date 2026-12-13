@@ -1,11 +1,12 @@
 import { aliasFormCheck } from "@home-budget/core";
 import type { AliasSaveBody, AliasSaveResult } from "@home-budget/core/wire";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import type { MockOptions } from "../src/data/mock-options.ts";
 import { BLANK_FORM, createAliasesController } from "../src/pages/aliases/aliases-controller.ts";
 import { ALIASES_WORDS as W } from "../src/pages/aliases/aliases-words.ts";
+import { changeToasts, clearToasts, pressUndo } from "../src/toast/toasts.ts";
 
 async function ready(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
 	const source = wrap(createMockDataSource({ as: "admin", ...options }));
@@ -1292,5 +1293,93 @@ describe("Remove in the form of the row, and the row the form is open on (F62, R
 		expect(ctrl.confirmingRemove.value).toBeUndefined();
 		expect(ctrl.notice.value?.kind).toBe("removed");
 		expect(ctrl.focusTarget.value.id).toBe("status");
+	});
+});
+
+describe("Undo after a change (the change notice)", () => {
+	beforeEach(clearToasts);
+	const last = () => changeToasts.value.toasts.at(-1);
+	const rowOf = async (source: DataSource, id: string) =>
+		(await source.aliasesSnapshot()).aliases.find((a) => a.id === id);
+
+	it("a changed alias: Saved with Undo, and Undo puts the old details back", async () => {
+		const { ctrl, source } = await ready();
+		const before = await rowOf(source, "alias-2");
+		ctrl.openEdit("alias-2");
+		ctrl.setField("notes", "Something new");
+		await ctrl.save();
+		expect(last()).toMatchObject({ phase: "offered", text: "Saved Graveside Fuel." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneSave("Graveside Fuel")}`);
+		expect(await rowOf(source, "alias-2")).toMatchObject({
+			match: before?.match,
+			merchant: before?.merchant,
+			notes: before?.notes,
+		});
+	});
+
+	it("a save that changed nothing offers no Undo", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEdit("alias-2");
+		await ctrl.save();
+		expect(changeToasts.value.toasts).toEqual([]);
+	});
+
+	it("a new alias: Undo removes it again", async () => {
+		const { ctrl, source } = await ready();
+		ctrl.openAdd();
+		fill(ctrl, "Hearse Wash", "Hearse Wash");
+		await ctrl.save();
+		await ctrl.answerNo();
+		expect(last()).toMatchObject({ phase: "offered", text: "Saved Hearse Wash." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneCreate("Hearse Wash")}`);
+		expect((await source.aliasesSnapshot()).aliases.some((a) => a.match === "Hearse Wash")).toBe(false);
+	});
+
+	it("a save that also changed earlier entries can't be undone, and says why", async () => {
+		const { ctrl } = await ready();
+		ctrl.openAdd();
+		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		await ctrl.save();
+		await ctrl.answerYes();
+		expect(last()).toMatchObject({
+			phase: "final",
+			text: `Saved Cobweb Subscription Box. It can't be undone. ${W.cantUndoApplied}`,
+		});
+	});
+
+	it("Remove says Deleted, and Undo adds the same details again as a new row", async () => {
+		const { ctrl, source } = await ready();
+		const before = await rowOf(source, "alias-2");
+		await ctrl.remove("alias-2");
+		expect(last()).toMatchObject({ kind: "deleted", phase: "offered", text: "Deleted Graveside Fuel." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneRemove(before?.match ?? "")}`);
+		const back = (await source.aliasesSnapshot()).aliases.filter((a) => a.match === before?.match);
+		expect(back).toHaveLength(1);
+		expect(back.at(0)?.merchant).toBe(before?.merchant);
+		expect(back.at(0)?.envelopeId).toBe(before?.envelopeId);
+	});
+
+	it("Undo after the alias was changed since writes nothing and says so", async () => {
+		const { ctrl, source } = await ready();
+		ctrl.openEdit("alias-2");
+		ctrl.setField("notes", "Mine");
+		await ctrl.save();
+		const id = last()?.id ?? 0;
+		const now = await rowOf(source, "alias-2");
+		await source.saveAlias({
+			requestId: "other-0001",
+			id: "alias-2",
+			match: now?.match ?? "",
+			merchant: now?.merchant ?? "",
+			cardPayment: false,
+			notes: "Theirs",
+		});
+		await pressUndo(id);
+		expect(last()).toMatchObject({ phase: "failed", canRetry: false });
+		expect(last()?.text).toContain("changed again");
+		expect((await rowOf(source, "alias-2"))?.notes).toBe("Theirs");
 	});
 });

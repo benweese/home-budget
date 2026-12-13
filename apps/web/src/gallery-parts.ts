@@ -23,6 +23,7 @@ export const GALLERY_PARTS = {
 			"g-desktop",
 			"g-help",
 			"g-icons",
+			"g-toasts",
 		],
 	},
 	spend: { title: "Partner's page", sections: ["g-recent", "g-spend-tax", "g-move", "g-envelopes"] },

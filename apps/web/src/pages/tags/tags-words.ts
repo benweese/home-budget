@@ -14,6 +14,12 @@ export const TAGS_WORDS = {
 	unreadable: "Can't load the Tags page right now. Check the connection and try again.",
 	unreachable: "Couldn't reach the server, so nothing changed. Try again.",
 
+	// Undo after a save or an archive (the change notice's own words)
+	undoneSave: (name: string) => `${name} is back as it was.`,
+	undoneCreate: (name: string) => `${name} is archived. Its name stays on the list, under Archived.`,
+	undoneArchive: (name: string) => `${name} is back on the list.`,
+	undoneRestore: (name: string) => `${name} is archived again.`,
+
 	// The list
 	listHeading: "The list",
 	filterLabel: "Find a tag (name, label or note)",

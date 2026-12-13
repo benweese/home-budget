@@ -5,6 +5,7 @@ import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createTidyController } from "../src/pages/aliases/tidy-controller.ts";
 import { TIDY_WORDS as W } from "../src/pages/aliases/tidy-words.ts";
+import { changeToasts } from "../src/toast/toasts.ts";
 
 // "Tidy up with Bob": ask, hold, tick, check, apply. The canned mock batch has three groups (one alias plus bank names, the same, and
 // bank names only); the merge tests seed three spellings of one company and wrap the source to propose them.
@@ -411,6 +412,11 @@ describe("applying", () => {
 		expect(ctrl.cards.value).toEqual([]);
 		expect(changed).toHaveBeenCalledTimes(1);
 		expect(ctrl.focusTarget.value.id).toBe("heading");
+		// The change notice says there is no way back, and why.
+		expect(changeToasts.value.toasts.at(-1)).toMatchObject({
+			phase: "final",
+			text: `Saved ${W.toastSubject}. It can't be undone. ${W.cantUndo}`,
+		});
 	});
 
 	it("only the ticked groups are applied; the others stay for later", async () => {

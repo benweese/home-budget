@@ -1,0 +1,67 @@
+/* The change notices ("Saved Graveside." with Undo). One fixed box for the whole app: above the phone's tab bar (--hb-tabbar-h, published
+   by the bar) or at the bottom of a wide screen. Its own height is published as --hb-toast-h and the page keeps that much room (and
+   scroll padding) clear, so it never covers a control. Empty, it has no box at all. No animation, no timer: it stays until dismissed. */
+.toast-host {
+	position: fixed;
+	inset-inline: 0;
+	inset-block-end: var(--hb-tabbar-h, 0px);
+	z-index: 9;
+	box-sizing: border-box;
+	padding-inline: max(var(--hb-space-2), env(safe-area-inset-left))
+		max(var(--hb-space-2), env(safe-area-inset-right));
+	pointer-events: none;
+}
+/* Too tall to sit on the screen (the largest text): the host joins the page's end, above the room the tab bar needs. */
+.toast-host--inline {
+	position: static;
+	padding-block-end: var(--hb-tabbar-h, 0px);
+}
+.toast-list {
+	list-style: none;
+	margin: 0 auto;
+	padding: 0;
+	max-width: 40rem;
+	display: flex;
+	flex-direction: column;
+	gap: var(--hb-space-2);
+	padding-block: var(--hb-space-2);
+}
+.toast {
+	pointer-events: auto;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--hb-space-2) var(--hb-space-3);
+	min-width: 0;
+	padding: var(--hb-space-2) var(--hb-space-3);
+	background: var(--hb-color-surface-raised);
+	color: var(--hb-color-text);
+	border: 2px solid var(--hb-color-border-strong);
+	border-radius: var(--hb-radius-card);
+}
+.toast--failed {
+	border-color: var(--hb-color-bad);
+}
+.toast-text {
+	display: flex;
+	gap: var(--hb-space-2);
+	align-items: baseline;
+	flex: 1 1 12rem;
+	min-width: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.toast-text .hb-icon {
+	flex: none;
+}
+.toast-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+@media (forced-colors: active) {
+	.toast {
+		border-color: CanvasText;
+	}
+}

@@ -33,6 +33,7 @@ import {
 	type AddField,
 	type AliasName,
 	type AliasesSnapshot,
+	type AliasRecord,
 	type PickerTag,
 	type EntryStatus,
 	type IsoDate,
@@ -52,6 +53,8 @@ import {
 } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { createDragState, neighbour } from "../../move/drag-move.ts";
+import { TOAST_WORDS } from "../../toast/toast-words.ts";
+import { announceChange } from "../../toast/toasts.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 
 export type LoadState =
@@ -685,6 +688,42 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	};
 
 	/**
+	 * After the Ledger taught the aliases a name: Undo takes it back (a new alias is removed; a spelling is taken off the Match), but
+	 * only while the alias still reads as this save left it (the alias route has no version, so the row is read first).
+	 */
+	const offerUndoAlias = (
+		merchant: string,
+		match: string,
+		id: string,
+		before: AliasRecord | undefined,
+	): void => {
+		announceChange("saved", merchant, async () => {
+			const now = (await source.aliasesSnapshot()).aliases.find((a) => a.id === id);
+			if (now === undefined) return { kind: "refused", message: TOAST_WORDS.gone };
+			if (now.match !== match) return { kind: "refused", message: TOAST_WORDS.changedSince };
+			const result =
+				before === undefined
+					? await source.removeAlias(id, makeRequestId())
+					: await source.saveAlias({
+							id,
+							match: before.match,
+							merchant: before.merchant,
+							...(before.envelopeId === undefined ? {} : { envelopeId: before.envelopeId }),
+							...(before.owner === undefined ? {} : { owner: before.owner }),
+							cardPayment: before.cardPayment === true,
+							notes: before.notes,
+							requestId: makeRequestId(),
+						});
+			void loadTable();
+			namesRead = false;
+			void loadNames();
+			return result.kind === "saved" || result.kind === "removed"
+				? { kind: "undone", message: `${merchant} is back as it was.` }
+				: { kind: "refused", message: TOAST_WORDS.refused };
+		});
+	};
+
+	/**
 	 * The ticked offer, written after the line was saved (one alias, through the same route as the Aliases page): what to say
 	 * about it. The line stays saved whatever happens here; a refusal or a lost connection is said in words.
 	 *
@@ -715,8 +754,13 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			return "The Aliases changed while this was open, so the alias was not added. Check the Aliases page.";
 		}
 		try {
+			const before =
+				fresh.kind === "add-spelling"
+					? aliasTable.value.aliases.find((a) => a.id === fresh.aliasId)
+					: undefined;
 			const result = await source.saveAlias({ ...fresh.request, requestId: makeRequestId() });
 			if (result.kind === "saved") {
+				offerUndoAlias(fresh.merchant, fresh.request.match, result.id, before);
 				// The table and the names changed: read them again for the next line.
 				void loadTable();
 				namesRead = false;
@@ -954,6 +998,18 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 				return;
 			}
 			await showLockChange(id, result.plan.confirmation);
+			// Undo is the other button's write (never through here, so it leaves no notice of its own).
+			announceChange("saved", kind === "unlock" ? "the unlock" : "the lock", async () => {
+				const request = { entryId: id, requestId: makeRequestId() };
+				const back =
+					kind === "unlock"
+						? await source.relockTransaction(request)
+						: await source.unlockTransaction(request);
+				await refresh(true);
+				return back.ok
+					? { kind: "undone", message: back.plan.confirmation }
+					: { kind: "refused", message: back.message };
+			});
 		} catch (error) {
 			await sayStale(error, UNLOCKABLE, true);
 		} finally {

@@ -1,5 +1,6 @@
 import {
 	AVATAR_KEYS,
+	type ChangeToast,
 	parseIsoDate,
 	reconcilePage,
 	type PartnerHelp,
@@ -78,6 +79,7 @@ import { SIMPLEFIN_REFUSAL_WORDS, type SimplefinStatus } from "@home-budget/core
 import { RecentList, type RecentListProps } from "./pages/spend/RecentlyAdded.tsx";
 import { SelectField } from "./components/SelectField.tsx";
 import { TextField } from "./components/TextField.tsx";
+import { ToastView } from "./toast/ToastHost.tsx";
 import { createDragState } from "./move/drag-move.ts";
 
 const ICONS: readonly (readonly [IconName, string])[] = [
@@ -715,6 +717,39 @@ function EnvelopeState({ which, narrow, startOpen }: Omit<(typeof ENVELOPE_STATE
 		</section>
 	);
 }
+
+const toastOf = (
+	id: number,
+	kind: ChangeToast["kind"],
+	phase: ChangeToast["phase"],
+	text: string,
+	canRetry: boolean,
+): ChangeToast => ({ id, kind, subject: "Groceries", phase, text, canRetry });
+
+const TOAST_STATES: readonly { readonly title: string; readonly toast: ChangeToast }[] = [
+	{ title: "Saved", toast: toastOf(1, "saved", "offered", "Saved Groceries.", false) },
+	{ title: "Deleted", toast: toastOf(2, "deleted", "offered", "Deleted.", false) },
+	{
+		title: "Can't be undone",
+		toast: toastOf(3, "saved", "final", "Saved the weekly amount. It can't be undone.", false),
+	},
+	{ title: "Undoing", toast: toastOf(4, "saved", "undoing", "Undoing\u2026", false) },
+	{ title: "Undone", toast: toastOf(5, "saved", "undone", "Undone. Groceries is back as it was.", false) },
+	{
+		title: "Refused",
+		toast: toastOf(
+			6,
+			"saved",
+			"failed",
+			"Couldn't undo. It was changed again since, so nothing was put back.",
+			false,
+		),
+	},
+	{
+		title: "Failed, can try again",
+		toast: toastOf(7, "deleted", "failed", "Couldn't undo. No connection. Try again.", true),
+	},
+];
 
 /**
  * One state of a view that the gallery shows several times: a visible caption, which also names the view's landmarks
@@ -2036,6 +2071,24 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 					{ENVELOPE_STATES.map(({ title, ...state }) => (
 						<State key={title} title={title}>
 							<EnvelopeState {...state} />
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-toasts") && (
+				<section class="gallery-section" aria-labelledby="g-toasts">
+					<h2 id="g-toasts">Change notices states</h2>
+					<p>
+						The notice after an edit or a delete, each state drawn on its own (the real one sits above the tab
+						bar and stays until it is dismissed): saved, deleted, one that can't be undone, working, undone,
+						refused, and a failed Undo that can be tried again.
+					</p>
+					{TOAST_STATES.map(({ title, toast }) => (
+						<State key={title} title={title}>
+							<ul class="toast-list gallery-toasts">
+								<ToastView toast={toast} onUndo={() => {}} onDismiss={() => {}} />
+							</ul>
 						</State>
 					))}
 				</section>

@@ -8,6 +8,7 @@
 import { batch, computed, signal } from "@preact/signals";
 import { formatDay, remindInAWeek, type Flag, type FlagsView, type IsoDate } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
+import { announceChange } from "../../toast/toasts.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { flagsGeneration, readFlagsShared, reportOpenFlags } from "./flags-count.ts";
 
@@ -292,6 +293,20 @@ export function createFlagsController(
 				if (answer.kind === "done") markSaid.value = new Map(markSaid.value).set(entryId, answer.marked);
 			});
 			await refresh();
+			// Undo is the other press, written straight to the source (never through here, so it leaves no notice of its own).
+			if (answer.kind === "done" && !answer.repeat) {
+				announceChange(
+					"saved",
+					answer.marked ? "the mark to look later" : "taking off the mark",
+					async () => {
+						const back = await source.markEntryForLater(entryId, !answer.marked, makeRequestId());
+						if (back.kind === "unknown") return { kind: "refused", message: back.message };
+						markSaid.value = new Map(markSaid.value).set(entryId, back.marked);
+						await refresh();
+						return { kind: "undone", message: back.marked ? FLAG_WORDS.markedOn : FLAG_WORDS.markedOff };
+					},
+				);
+			}
 		} catch (error) {
 			markStatus.value = { entryId, text: messageOf(error, FLAG_WORDS.markFailed), failed: true };
 		} finally {

@@ -1,10 +1,13 @@
 import type { TagSaveBody, TagSaveResult } from "@home-budget/core/wire";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import type { MockOptions } from "../src/data/mock-options.ts";
+import { tagBasis, tagFormFor } from "@home-budget/core";
+import { TOAST_WORDS } from "../src/toast/toast-words.ts";
 import { BLANK_FORM, createTagsController } from "../src/pages/tags/tags-controller.ts";
 import { TAGS_WORDS as W } from "../src/pages/tags/tags-words.ts";
+import { clearToasts, changeToasts, pressUndo } from "../src/toast/toasts.ts";
 
 const counter = () => {
 	let n = 0;
@@ -425,3 +428,107 @@ describe("archive and restore", () => {
 		expect(send).not.toHaveBeenCalled();
 	});
 });
+
+describe("Undo after a change (the change notice)", () => {
+	beforeEach(clearToasts);
+	const last = () => changeToasts.value.toasts.at(-1);
+
+	it("a changed label: says Saved with Undo, and Undo puts the old words back", async () => {
+		const { ctrl, mock } = await ready();
+		ctrl.openEdit("tag-1");
+		const before = mock.allTags().find((t) => t.id === "tag-1");
+		ctrl.setField("label", "Something else entirely");
+		await ctrl.save();
+		expect(last()).toMatchObject({ phase: "offered", text: `Saved #${before?.name ?? ""}.` });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()).toMatchObject({
+			phase: "undone",
+			text: `Undone. #${before?.name ?? ""} is back as it was.`,
+		});
+		expect(mock.allTags().find((t) => t.id === "tag-1")).toEqual(before);
+		expect(names(ctrl)).toContain(before?.name);
+	});
+
+	it("a save that changed nothing offers no Undo", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEdit("tag-1");
+		await ctrl.save();
+		expect(changeToasts.value.toasts).toEqual([]);
+	});
+
+	it("a new tag: Undo archives it, since a tag is never deleted", async () => {
+		const { ctrl, mock } = await ready();
+		ctrl.openAdd();
+		fill(ctrl, "pets", "Pets");
+		await ctrl.save();
+		expect(last()).toMatchObject({ phase: "offered", text: "Saved #pets." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneCreate("#pets")}`);
+		expect(mock.allTags().find((t) => t.name === "pets")?.archived).toBe(true);
+	});
+
+	it("archive says Deleted and Undo brings the tag back; restore says Saved and Undo archives it again", async () => {
+		const { ctrl, mock } = await ready();
+		await ctrl.archive("tag-3");
+		expect(last()).toMatchObject({ kind: "deleted", phase: "offered", text: "Deleted #gift." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneArchive("#gift")}`);
+		expect(mock.allTags().find((t) => t.id === "tag-3")?.archived).toBe(false);
+		await ctrl.restore("tag-4");
+		expect(last()).toMatchObject({ kind: "saved", text: "Saved #old-crypt-fees." });
+		await pressUndo(last()?.id ?? 0);
+		expect(mock.allTags().find((t) => t.id === "tag-4")?.archived).toBe(true);
+	});
+
+	it("an archive that was already so offers no Undo", async () => {
+		const { ctrl } = await ready();
+		await ctrl.archive("tag-4");
+		expect(changeToasts.value.toasts).toEqual([]);
+	});
+
+	it("Undo after someone else changed the row writes nothing and says so", async () => {
+		const { ctrl, mock } = await ready();
+		ctrl.openEdit("tag-1");
+		ctrl.setField("label", "Mine");
+		await ctrl.save();
+		const id = last()?.id ?? 0;
+		// Someone else changes it afterwards.
+		await mock.saveTag({
+			...tagFormFor(mock.allTags().find((t) => t.id === "tag-1") ?? never()),
+			id: "tag-1",
+			basis: tagBasis(mock.allTags().find((t) => t.id === "tag-1") ?? never()),
+			label: "Theirs",
+			requestId: "other-0001",
+		});
+		await pressUndo(id);
+		expect(last()).toMatchObject({
+			phase: "failed",
+			canRetry: false,
+			text: `Couldn't undo. ${TOAST_WORDS.changedSince}`,
+		});
+		expect(mock.allTags().find((t) => t.id === "tag-1")?.label).toBe("Theirs");
+	});
+
+	it("Undo when the connection is down can be tried again", async () => {
+		let down = false;
+		const { ctrl, mock } = await ready({}, (s) => ({
+			...s,
+			saveTag: (body) => (down ? Promise.reject(new DataSourceError("offline")) : s.saveTag(body)),
+		}));
+		ctrl.openEdit("tag-1");
+		ctrl.setField("label", "Mine");
+		await ctrl.save();
+		const id = last()?.id ?? 0;
+		down = true;
+		await pressUndo(id);
+		expect(last()).toMatchObject({ phase: "failed", canRetry: true, text: "Couldn't undo. offline" });
+		down = false;
+		await pressUndo(id);
+		expect(last()?.phase).toBe("undone");
+		expect(mock.allTags().find((t) => t.id === "tag-1")?.label).not.toBe("Mine");
+	});
+});
+
+function never(): never {
+	throw new Error("no such tag");
+}

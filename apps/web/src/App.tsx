@@ -6,6 +6,7 @@ import { Banner } from "./components/Banner.tsx";
 import { AppLink } from "./components/AppLink.tsx";
 import { SiteChrome } from "./components/SiteChrome.tsx";
 import { PhoneTabBar } from "./components/TabBar.tsx";
+import { ToastHost } from "./toast/ToastHost.tsx";
 import { demoEpoch } from "./demo-switch.ts";
 import { sessionStamp } from "./session-refresh.ts";
 import type { AvatarPerson } from "./avatar-model.ts";
@@ -166,6 +167,8 @@ export function App() {
 			</div>
 			{/* Last in the page, as it is drawn at the bottom of the screen: the focus order is the DOM order. Outside `.shell`,
 			    whose container query contains layout, which would make a fixed box fixed to the shell and not the screen. */}
+			{/* Before the tab bar in the page, as it sits just above it on the screen. */}
+			<ToastHost />
 			<PhoneTabBar routes={routes} path={currentPath.value} role={role} />
 		</>
 	);

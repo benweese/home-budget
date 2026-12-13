@@ -16,6 +16,7 @@ import {
 	planSavings,
 	plansPage,
 	type Plan,
+	type PlanChanges,
 	type PlanChoices,
 	type PlanField,
 	type PlanFormInput,
@@ -25,8 +26,11 @@ import {
 	type PlanRowView,
 	type PlansPage,
 	type PlansSnapshot,
+	type UndoOutcome,
 } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
+import { TOAST_WORDS } from "../../toast/toast-words.ts";
+import { announceChange } from "../../toast/toasts.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { PLANS_WORDS as W } from "./plans-words.ts";
 
@@ -302,6 +306,72 @@ export function createPlansController(source: DataSource, makeRequestId: () => s
 		lines: [],
 	});
 
+	// -----------------------------------------------------------------------------------------------------------------
+	// The way back after a write (the change notice's Undo)
+
+	const PLAN_CHANGE_KEYS: readonly (keyof PlanChanges)[] = [
+		"name",
+		"costCents",
+		"savedCents",
+		"targetDate",
+		"planCents",
+		"period",
+		"private",
+		"note",
+	];
+
+	/** What a plan reads for each field a change touches, to put back and to compare with. */
+	const valuesOf = (plan: Plan, keys: readonly (keyof PlanChanges)[]): PlanChanges => {
+		const all: Required<PlanChanges> = {
+			name: plan.name,
+			costCents: plan.costCents,
+			savedCents: plan.openingCents,
+			targetDate: plan.targetDate,
+			planCents: plan.planCents,
+			period: plan.period,
+			private: plan.private,
+			note: plan.note,
+		};
+		return Object.fromEntries(keys.map((key) => [key, all[key]]));
+	};
+
+	/** The reversing write's answer as the notice's outcome; the list is read again either way. */
+	const writeBack = async (proposal: PlanProposal, done: string): Promise<UndoOutcome> => {
+		const result = await source.writePlan(makeRequestId(), proposal);
+		await refresh();
+		if (result.result === "saved") return { kind: "undone", message: done };
+		return { kind: "refused", message: result.result === "gone" ? TOAST_WORDS.gone : result.message };
+	};
+
+	/** After a change to a plan: Undo puts back what it was, but only while those fields still read as the save left them. */
+	const offerUndoEdit = (before: Plan, changes: PlanChanges): void => {
+		const keys = PLAN_CHANGE_KEYS.filter((key) => changes[key] !== undefined);
+		const left = JSON.stringify(valuesOf({ ...before, ...afterOf(before, changes) }, keys));
+		announceChange("saved", before.name, async () => {
+			const now = (await source.plansSnapshot()).plans.find((p) => p.id === before.id);
+			if (now === undefined) return { kind: "refused", message: TOAST_WORDS.gone };
+			if (JSON.stringify(valuesOf(now, keys)) !== left)
+				return { kind: "refused", message: TOAST_WORDS.changedSince };
+			return writeBack(
+				{ kind: "edit", planId: before.id, changes: valuesOf(before, keys) },
+				W.undoneEdit(before.name),
+			);
+		});
+	};
+
+	/** A plan with a change applied, as the fields read (`savedCents` is the plan's `openingCents`). */
+	const afterOf = (plan: Plan, changes: PlanChanges): Partial<Plan> => ({
+		...plan,
+		...(changes.name === undefined ? {} : { name: changes.name }),
+		...(changes.costCents === undefined ? {} : { costCents: changes.costCents }),
+		...(changes.savedCents === undefined ? {} : { openingCents: changes.savedCents }),
+		...(changes.targetDate === undefined ? {} : { targetDate: changes.targetDate }),
+		...(changes.planCents === undefined ? {} : { planCents: changes.planCents }),
+		...(changes.period === undefined ? {} : { period: changes.period }),
+		...(changes.private === undefined ? {} : { private: changes.private }),
+		...(changes.note === undefined ? {} : { note: changes.note }),
+	});
+
 	const send = async (id: string, proposal: PlanProposal) => {
 		return source.writePlan(id, proposal);
 	};
@@ -356,6 +426,8 @@ export function createPlansController(source: DataSource, makeRequestId: () => s
 				});
 				await refresh();
 				moveFocus("status");
+				if (proposal.kind === "edit" && existing !== undefined) offerUndoEdit(existing, proposal.changes);
+				else if (proposal.kind === "create") announceChange("saved", fields.name, { cant: W.cantUndoCreate });
 			} else if (result.result === "refused") {
 				formRequest = undefined;
 				// A refusal on a field the form has is written on it; one on a field it doesn't (the amount each time, set from the
@@ -389,6 +461,7 @@ export function createPlansController(source: DataSource, makeRequestId: () => s
 	/** One write on a plan from the list (close, reopen, set money aside, undo it, change the amount). */
 	const act = async (id: string, proposal: PlanProposal, focusAfter: string): Promise<void> => {
 		if (changing.value !== undefined) return;
+		const before = planOf(id);
 		changing.value = id;
 		notice.value = { kind: "working", title: W.working, lines: [] };
 		try {
@@ -402,6 +475,18 @@ export function createPlansController(source: DataSource, makeRequestId: () => s
 			});
 			await refresh();
 			moveFocus(result.result === "saved" ? focusAfter : "status");
+			if (result.result === "saved" && before !== undefined) {
+				// A close, a reopen and a new amount have a way back; setting money aside has its own Undo on the plan.
+				if (proposal.kind === "close")
+					announceChange("saved", before.name, () =>
+						writeBack({ kind: "reopen", planId: id }, W.undoneClose(before.name)),
+					);
+				else if (proposal.kind === "reopen")
+					announceChange("saved", before.name, () =>
+						writeBack({ kind: "close", planId: id }, W.undoneReopen(before.name)),
+					);
+				else if (proposal.kind === "edit") offerUndoEdit(before, proposal.changes);
+			}
 		} catch (error) {
 			notice.value = { kind: "problem", title: messageOf(error, "Couldn't save that."), lines: [] };
 			moveFocus("status");

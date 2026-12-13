@@ -1,10 +1,11 @@
 import { CARD_WORDS, NAME_WORDS, PHONE_WORDS, type AccountProfile } from "@home-budget/core";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource, type MockDataSource } from "../src/data/mock-data-source.ts";
 import type { MockOptions } from "../src/data/mock-options.ts";
 import { createAccountController } from "../src/pages/account/account-controller.ts";
 import { ACCOUNT_WORDS as W } from "../src/pages/account/account-words.ts";
+import { changeToasts, clearToasts, pressUndo } from "../src/toast/toasts.ts";
 
 // Digit runs are built from parts: nothing here is a real phone or card number.
 const PHONE = ["555", "010", "4567"].join("");
@@ -422,5 +423,85 @@ describe("the cards", () => {
 		expect(ctrl.focusTarget.value.id).toBe(`remove:card:${id}`);
 		expect(ctrl.removingCard.value).toBeUndefined();
 		expect(profileOf(ctrl).cards).toHaveLength(1);
+	});
+});
+
+describe("Undo after a change (the change notice)", () => {
+	beforeEach(clearToasts);
+	const last = () => changeToasts.value.toasts.at(-1);
+
+	it("a new name: Saved with Undo, and Undo puts the old one back and tells the shell", async () => {
+		const changed = vi.fn();
+		const { ctrl } = await ready({}, (s) => s, changed);
+		const old = profileOf(ctrl).name;
+		ctrl.setField("name", "Morticia Addams");
+		await ctrl.saveName();
+		expect(last()).toMatchObject({ phase: "offered", text: "Saved your name." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneName(old)}`);
+		expect(profileOf(ctrl).name).toBe(old);
+		expect(ctrl.form.value.name).toBe(old);
+		expect(changed).toHaveBeenCalledTimes(2);
+	});
+
+	it("Undo of a name that was changed again since writes nothing and says so", async () => {
+		const { ctrl, mock } = await ready();
+		ctrl.setField("name", "Morticia Addams");
+		await ctrl.saveName();
+		await mock.saveAccountProfile({ field: "name", name: "Somebody Else" });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()).toMatchObject({ phase: "failed", canRetry: false });
+		expect(last()?.text).toContain("changed again");
+		expect((await mock.accountProfile()).name).toBe("Somebody Else");
+	});
+
+	it("a name saved as it was offers no Undo", async () => {
+		const { ctrl } = await ready();
+		await ctrl.saveName();
+		expect(changeToasts.value.toasts).toEqual([]);
+	});
+
+	it("a picture: Undo puts the old one back, Initials included", async () => {
+		const { ctrl, mock } = await ready();
+		const old = profileOf(ctrl).avatar;
+		ctrl.setField("avatar", "badge-5");
+		await ctrl.saveAvatar();
+		expect(last()).toMatchObject({ phase: "offered", text: "Saved your picture." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undonePicture}`);
+		expect(profileOf(ctrl).avatar).toBe(old);
+		expect((await mock.session()).avatars["morticia"]).toBe(old);
+		// Back to Initials, then Undo: the old picture, not Initials.
+		ctrl.setField("avatar", "initials");
+		await ctrl.saveAvatar();
+		await pressUndo(last()?.id ?? 0);
+		expect(profileOf(ctrl).avatar).toBe(old);
+	});
+
+	it("a phone number can't be undone, since the old one isn't kept; removing it says the same", async () => {
+		const { ctrl } = await ready();
+		ctrl.setField("phone", PHONE);
+		await ctrl.savePhone();
+		expect(last()?.phase).toBe("final");
+		expect(last()?.text).toContain(W.cantUndoPhone);
+		await ctrl.removePhone();
+		expect(last()).toMatchObject({ kind: "deleted", phase: "final" });
+	});
+
+	it("a card added: Undo removes it; a card removed: Undo adds it again", async () => {
+		const { ctrl, mock } = await ready();
+		ctrl.setField("card", CARD);
+		await ctrl.addCard();
+		expect(last()).toMatchObject({ phase: "offered", text: `Saved the card ending ${CARD}.` });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneCardAdd(CARD)}`);
+		expect((await mock.accountProfile()).cards.some((c) => c.last4 === CARD)).toBe(false);
+		const existing = profileOf(ctrl).cards.at(0);
+		if (existing === undefined) throw new Error("no card to remove");
+		await ctrl.removeCard(existing.id);
+		expect(last()).toMatchObject({ kind: "deleted", phase: "offered" });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneCardRemove(existing.last4)}`);
+		expect((await mock.accountProfile()).cards.some((c) => c.last4 === existing.last4)).toBe(true);
 	});
 });

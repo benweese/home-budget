@@ -23,12 +23,21 @@ import {
 	type AliasSaveRequest,
 	type AliasesPage,
 	type AliasesSnapshot,
+	type AliasRecord,
 	type CatchReport,
 	type TryLineResult,
+	type UndoOutcome,
 } from "@home-budget/core";
-import type { AliasApplied, AliasApplyPreview } from "@home-budget/core/wire";
+import type {
+	AliasApplied,
+	AliasApplyPreview,
+	AliasRemoveResult,
+	AliasSaveResult,
+} from "@home-budget/core/wire";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
+import { announceChange, outcomeOfResult } from "../../toast/toasts.ts";
+import { TOAST_WORDS } from "../../toast/toast-words.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { aliasesList, type AliasesList } from "./aliases-list.ts";
 import { ALIASES_WORDS as W } from "./aliases-words.ts";
@@ -126,6 +135,27 @@ export const BLANK_FORM: AliasFormValues = {
 	cardPayment: false,
 	notes: "",
 };
+
+/** What a row says, whole: two rows that read the same have the same key (a row that someone changed since reads differently). */
+const aliasKey = (row: AliasRecord): string =>
+	JSON.stringify([
+		row.match,
+		row.merchant,
+		row.envelopeId ?? null,
+		row.owner ?? null,
+		row.cardPayment === true,
+		row.notes,
+	]);
+
+/** A saved row as the write that puts it there (nothing for "none" / "not set"); no id, so a write of it makes a new row. */
+const requestOf = (row: AliasRecord): AliasSaveRequest => ({
+	match: row.match,
+	merchant: row.merchant,
+	...(row.envelopeId === undefined ? {} : { envelopeId: row.envelopeId }),
+	...(row.owner === undefined ? {} : { owner: row.owner }),
+	cardPayment: row.cardPayment === true,
+	notes: row.notes,
+});
 
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
@@ -437,6 +467,73 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 		return made;
 	};
 
+	// ----- The way back after a write (the change notice's Undo) -----
+
+	/** The reversing write's answer as the notice's outcome; the list is read again either way. */
+	const outcomeOf = async (
+		run: () => Promise<AliasSaveResult | AliasRemoveResult>,
+		done: string,
+	): Promise<UndoOutcome> => {
+		const result = await run();
+		await refresh();
+		return outcomeOfResult(result, done, ["saved", "removed"]);
+	};
+
+	/** Reads the row as it is on the server now, so an Undo never writes over a change made since. */
+	const currentRow = async (id: string): Promise<AliasRecord | undefined> =>
+		(await source.aliasesSnapshot()).aliases.find((a) => a.id === id);
+
+	/**
+	 * After a change to a saved alias: Undo saves what it was, but only while the row still reads as the save left it (the
+	 * table has no version to compare, so this reads it first). A save that also changed earlier entries has no way back.
+	 */
+	const offerUndoSave = (id: string, before: AliasRecord, applied: AliasApplied | undefined): void => {
+		const after = snapshotOf()?.aliases.find((a) => a.id === id);
+		// A save that changed nothing has nothing to undo.
+		if (after === undefined || aliasKey(after) === aliasKey(before)) return;
+		if ((applied?.applied ?? 0) > 0) {
+			announceChange("saved", before.merchant, { cant: W.cantUndoApplied });
+			return;
+		}
+		const left = aliasKey(after);
+		announceChange("saved", before.merchant, async () => {
+			const now = await currentRow(id);
+			if (now === undefined) return { kind: "refused", message: TOAST_WORDS.gone };
+			if (aliasKey(now) !== left) return { kind: "refused", message: TOAST_WORDS.changedSince };
+			return outcomeOf(
+				() => source.saveAlias({ ...requestOf(before), id, requestId: makeRequestId() }),
+				W.undoneSave(before.merchant),
+			);
+		});
+	};
+
+	/** After a new alias: Undo removes it (archives it), while the row still reads as the save left it. */
+	const offerUndoCreate = (id: string, merchant: string, applied: AliasApplied | undefined): void => {
+		const after = snapshotOf()?.aliases.find((a) => a.id === id);
+		if (after === undefined) return;
+		if ((applied?.applied ?? 0) > 0) {
+			announceChange("saved", merchant, { cant: W.cantUndoApplied });
+			return;
+		}
+		const left = aliasKey(after);
+		announceChange("saved", merchant, async () => {
+			const now = await currentRow(id);
+			if (now === undefined) return { kind: "refused", message: TOAST_WORDS.gone };
+			if (aliasKey(now) !== left) return { kind: "refused", message: TOAST_WORDS.changedSince };
+			return outcomeOf(() => source.removeAlias(id, makeRequestId()), W.undoneCreate(merchant));
+		});
+	};
+
+	/** After a Remove (the row is archived): Undo adds the same details again as a new row; the archived one stays archived. */
+	const offerUndoRemove = (before: AliasRecord): void => {
+		announceChange("deleted", before.match, () =>
+			outcomeOf(
+				() => source.saveAlias({ ...requestOf(before), requestId: makeRequestId() }),
+				W.undoneRemove(before.match),
+			),
+		);
+	};
+
 	/** What the status box says once an alias is saved, with or without an apply. */
 	const savedNotice = (
 		merchant: string,
@@ -465,6 +562,8 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 		for (const known of [...requestIds.keys()])
 			if (known.startsWith("save|") && known !== key) requestIds.delete(known);
 		const requestId = requestIdFor(key);
+		const before =
+			request.id === undefined ? undefined : snapshotOf()?.aliases.find((a) => a.id === request.id);
 		batch(() => {
 			errors.value = {};
 			applying.value = true;
@@ -492,6 +591,8 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 					restOffer.value = left > 0 ? { request: { ...request, id: result.id }, count: left } : undefined;
 				});
 				moveFocus("status");
+				if (request.id === undefined) offerUndoCreate(result.id, request.merchant, result.applied);
+				else if (before !== undefined) offerUndoSave(result.id, before, result.applied);
 			} else if (result.kind === "refused") {
 				batch(() => {
 					ask.value = undefined;
@@ -681,7 +782,8 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 	const remove = async (id: string): Promise<void> => {
 		const snapshot = snapshotOf();
 		if (snapshot === undefined || removing.value !== undefined) return;
-		const match = snapshot.aliases.find((a) => a.id === id)?.match ?? "";
+		const removedRow = snapshot.aliases.find((a) => a.id === id);
+		const match = removedRow?.match ?? "";
 		const key = `remove|${id}`;
 		const requestId = requestIdFor(key);
 		batch(() => {
@@ -702,6 +804,7 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 						: { kind: "gone", title: W.goneTitle, lines: [result.message] };
 			});
 			moveFocus("status");
+			if (result.kind === "removed" && removedRow !== undefined) offerUndoRemove(removedRow);
 		} catch (error) {
 			batch(() => {
 				notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
@@ -965,6 +1068,7 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 						result.applied,
 						extra,
 					);
+					announceChange("saved", request.merchant, { cant: W.cantUndoMerge });
 					restOffer.value =
 						left > 0 && kept !== undefined
 							? {

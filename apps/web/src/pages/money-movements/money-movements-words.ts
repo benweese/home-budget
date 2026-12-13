@@ -97,6 +97,11 @@ export const MOVEMENTS_WORDS = {
 		`Remove "${match}"? It stops matching lines. The row is kept in the history, not deleted.`,
 	removeGroup: (match: string): string => `Remove ${match}?`,
 	saved: (match: string): string => `Saved ${match}.`,
+	// Undo after a change (the change notice's own words)
+	undoneSave: (match: string): string => `${match} is back as it was.`,
+	undoneCreate: (match: string): string => `${match} is removed again.`,
+	undoneRemove: (match: string): string =>
+		`${match} is back on the list, as a new row with the same details.`,
 	removed: (match: string): string => `Removed ${match}.`,
 	catchesToday: (today: string): string => `Today it reads as: ${today}.`,
 	catchesMore: (shown: number, caught: number): string =>

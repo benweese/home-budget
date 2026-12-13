@@ -29,6 +29,7 @@ import "./pages/bob/bob.css";
 import "./pages/flags/flags.css";
 import "./pages/plans/plans.css";
 import "./pages/bob/bob-dock.css";
+import "./toast/toast.css";
 import { render } from "preact";
 import { App } from "./App.tsx";
 import { removeLegacySidebarMemory } from "./legacy-storage.ts";

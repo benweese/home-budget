@@ -1,5 +1,5 @@
 import { parseIsoDate, type RecurringFormField } from "@home-budget/core";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import type { MockOptions } from "../src/data/mock-options.ts";
@@ -9,6 +9,7 @@ import {
 	type FormErrors,
 } from "../src/pages/recurring/recurring-controller.ts";
 import { RECURRING_WORDS as W } from "../src/pages/recurring/recurring-words.ts";
+import { changeToasts, clearToasts, pressUndo } from "../src/toast/toasts.ts";
 
 async function ready(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
 	const mock = createMockDataSource({ as: "admin", ...options });
@@ -1170,5 +1171,74 @@ describe("the two views (Upcoming and All items)", () => {
 		ctrl.cancel();
 		ctrl.openAdd();
 		expect(ctrl.editedRow()).toBeUndefined();
+	});
+});
+
+describe("Undo after a change (the change notice)", () => {
+	beforeEach(clearToasts);
+	const last = () => changeToasts.value.toasts.at(-1);
+	const itemOf = async (source: DataSource, id: string) =>
+		(await source.recurringSnapshot()).items.find((i) => i.id === id);
+
+	it("a change in place: Saved with Undo, and Undo puts the old name back", async () => {
+		const { ctrl, source } = await ready();
+		const before = await itemOf(source, "recurring-005");
+		ctrl.openEdit("recurring-005");
+		ctrl.setField("name", "Crypt cover");
+		await ctrl.save();
+		expect(last()).toMatchObject({ phase: "offered" });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toContain("Undone.");
+		expect((await itemOf(source, "recurring-005"))?.name).toBe(before?.name);
+	});
+
+	it("a new item: Undo removes it again", async () => {
+		const { ctrl, source } = await ready();
+		ctrl.openAdd();
+		ctrl.setField("name", "Cobweb dusting");
+		ctrl.setField("amount", "45.00");
+		ctrl.setField("day", "12");
+		await ctrl.save();
+		expect(last()).toMatchObject({ phase: "offered", text: "Saved Cobweb dusting." });
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneCreate("Cobweb dusting")}`);
+		expect((await source.recurringSnapshot()).items.some((i) => i.name === "Cobweb dusting")).toBe(false);
+	});
+
+	it("a new amount on a running item starts a new rule: it can't be undone, and says why", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEdit("recurring-004");
+		ctrl.setField("amount", "250.00");
+		ctrl.setField("effective", "2026-12-10");
+		await ctrl.save();
+		expect(last()?.phase).toBe("final");
+		expect(last()?.text).toContain(W.cantUndoChanged);
+	});
+
+	it("a save that changed nothing offers no Undo", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEdit("recurring-005");
+		await ctrl.save();
+		expect(changeToasts.value.toasts).toEqual([]);
+	});
+
+	it("End says Saved, and Undo puts the old last day back", async () => {
+		const { ctrl, source } = await ready({ recurring: "history" });
+		const before = await itemOf(source, "recurring-005");
+		ctrl.openEnd("recurring-005");
+		ctrl.setEndDay("2026-12-31");
+		await ctrl.confirmEnd();
+		expect(last()).toMatchObject({ phase: "offered" });
+		expect((await itemOf(source, "recurring-005"))?.schedule.end).toBe("2026-12-31");
+		await pressUndo(last()?.id ?? 0);
+		expect(last()?.text).toBe(`Undone. ${W.undoneEnd(before?.name ?? "")}`);
+		expect((await itemOf(source, "recurring-005"))?.schedule.end).toBe(before?.schedule.end);
+	});
+
+	it("Remove says Deleted and that it can't be undone, with the reason", async () => {
+		const { ctrl } = await ready();
+		await ctrl.remove("recurring-006");
+		expect(last()).toMatchObject({ kind: "deleted", phase: "final" });
+		expect(last()?.text).toContain(W.cantUndoRemove);
 	});
 });
