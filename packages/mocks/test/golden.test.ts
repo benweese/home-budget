@@ -3781,7 +3781,7 @@ describe("Savings plans (MR-220 to MR-227)", () => {
 describe("planned dates of a recurring item (MR-251 to MR-253)", () => {
 	const gomez = ledgerSnapshot("gomez");
 	const today = dateInZone(demoNow, gomez.timeZone);
-	const ref = { itemId: "hearse-payment", scheduled: "2026-12-10" as const };
+	const ref = { itemId: "hearse-payment", scheduled: d("2026-12-10") };
 	const withOverrides = (overrides: NonNullable<typeof gomez.ledger.overrides>) => ({
 		...gomez,
 		ledger: { ...gomez.ledger, overrides },
@@ -3805,7 +3805,7 @@ describe("planned dates of a recurring item (MR-251 to MR-253)", () => {
 			["2027-02-10", -61_200],
 		]);
 		const changed = withOverrides([
-			{ ...ref, action: "override", amountCents: -64_000, day: "2026-12-12" as const },
+			{ ...ref, action: "override", amountCents: -64_000, day: d("2026-12-12") },
 		]);
 		expect(linesOf(changed)).toEqual([
 			["2026-12-12", -64_000],
@@ -3847,7 +3847,7 @@ describe("planned dates of a recurring item (MR-251 to MR-253)", () => {
 			ok: true,
 			plan: { confirmation: "Hearse payment is back on Thu Dec 10, as the schedule says." },
 		});
-		expect(occurrenceSkipCheck(gomez, { ...ref, scheduled: "2026-12-11" as const }, demoNow)).toMatchObject({
+		expect(occurrenceSkipCheck(gomez, { ...ref, scheduled: d("2026-12-11") }, demoNow)).toMatchObject({
 			ok: false,
 			kind: "gone",
 		});
