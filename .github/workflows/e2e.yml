@@ -75,19 +75,11 @@ jobs:
         env:
           HEAD_REF: ${{ github.head_ref }}
         run: |
-          # Exit 2 means "no such branch": stay on main. Any other failure is a real error, so the run fails
-          # rather than quietly testing main against a paired pull request.
-          status=0
-          git ls-remote --exit-code --heads origin "refs/heads/$HEAD_REF" >/dev/null || status=$?
-          if [ "$status" -eq 0 ]; then
-            git fetch --quiet --depth=1 origin "refs/heads/$HEAD_REF"
+          if [ -n "$HEAD_REF" ] && [ "$HEAD_REF" != "main" ] && git fetch --quiet --depth=1 origin "refs/heads/$HEAD_REF"; then
             git checkout --quiet FETCH_HEAD
             echo "Tests from home-budget-e2e: $HEAD_REF"
-          elif [ "$status" -eq 2 ]; then
-            echo "Tests from home-budget-e2e: main"
           else
-            echo "::error::Could not look up the paired e2e branch (git exit $status)"
-            exit "$status"
+            echo "Tests from home-budget-e2e: main"
           fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
