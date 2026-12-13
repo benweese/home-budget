@@ -46,6 +46,7 @@ initials), **phone** and **cards**. The person always comes from the session, ne
 - Their cards are their own `cards` rows. A new card has no from or to dates; Remove archives it (`archived_at`), never deletes.
   The Worker refuses a last four that is on any non-archived card of anyone, so two rows can never claim one bank line.
   The refusal says only "That card is already on an account".
+- A problem report writes two audit lines under the table name `bug_report` (`reserve`, then `logged` with the issue number): fixed words, the role and the source, never the report. The per-person hourly limit counts the `reserve` lines.
 - The audit line for each change is fixed words (`changed name`, `added a card` and so on): it never holds the name, number or card.
 - A name is trimmed, with any run of spaces inside it made one space, 1 to 40 characters, plain text only (no control,
   invisible or direction-changing characters, no line or paragraph separators), and not another active person's name.

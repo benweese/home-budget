@@ -29,6 +29,7 @@ import "../../src/pages/flags/flags.css";
 import "../../src/pages/plans/plans.css";
 import "../../src/pages/bob/bob-dock.css";
 import "../../src/pages/account/account.css";
+import "../../src/pages/report/report.css";
 import "../../src/app.css";
 import { render, type ComponentChild } from "preact";
 import { afterEach } from "vitest";

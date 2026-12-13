@@ -10,6 +10,7 @@ these commands (see [What you can ask](#what-you-can-ask) for an example of each
 - `/spend amount: … [envelope: …] [tax: …] [place: …]` answers "can we spend this?" the way the Can I spend this? page does, with the sales tax of the household's default place (or the place you pick) added unless you pick "No sales tax on this".
 - `/envelopes` shows what is left in each open envelope this week.
 - `/funds` shows what is in each fund and what savings owes checking.
+- `/bug text: …` reports a problem with the app: it is logged as a GitHub issue and the reply says its number (see [Report a problem](./report-a-problem.md); it does nothing until the bug reporter is set up, and says so).
 - `/help` lists what the bot can do (only commands that really exist).
 
 Typing in Discord never saves anything by itself: the number commands only read, and `/bob` can only _suggest_ a charge or a
@@ -337,7 +338,7 @@ npm run discord:register -w @home-budget/worker
 unset DISCORD_BOT_TOKEN
 ```
 
-✅ It prints "Registered 6 commands on the server: /bob, /balance, /spend, /envelopes, /funds, /help." and nothing else (it never prints the token). You don't have to
+✅ It prints "Registered 7 commands on the server: /bob, /balance, /spend, /envelopes, /funds, /bug, /help." and nothing else (it never prints the token). You don't have to
 run it again for a new or changed command: the [deploy workflow](./deploy.md#register-the-discord-commands-on-every-deploy) does it on
 every deploy (it needs the three secrets named there). The commands are registered for your one server only, so they show up at once.
 

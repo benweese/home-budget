@@ -11,6 +11,8 @@ export interface CommandInput {
 	readonly options: ReadonlyMap<string, string | number | boolean>;
 	/** Asks Bob (as the household, in the Member's view; a request that writes is proposed for the person the Discord user maps to) and returns the message to post, with its buttons when Bob proposed something. Never throws. */
 	readonly ask: (question: string) => Promise<string | DiscordMessage>;
+	/** Files a problem report (`/bug`) as the Discord user who typed it and returns the line to post. Never throws. */
+	readonly report: (text: string) => Promise<string>;
 }
 
 export type CommandReply =

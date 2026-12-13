@@ -21,6 +21,8 @@ export const PATHS = {
 	moneyMovements: "/money-movements",
 	settings: "/settings",
 	account: "/account",
+	/** Report a problem: under the avatar menu, for both roles. */
+	report: "/report",
 	help: "/help",
 	emergency: "/emergency",
 	/** A developer page: in the routes table, but never linked to from the app. */

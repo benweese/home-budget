@@ -4,10 +4,23 @@
  */
 
 import { signal } from "@preact/signals";
+import { PATHS } from "./paths.ts";
 import { normalizePath } from "./route-match.ts";
 
 /** The path being shown. Set from the address bar at start-up and by `navigate`. */
 export const currentPath = signal(normalizePath(location.pathname));
+
+/**
+ * The page shown before this one in this visit (undefined at the first page), not counting the Account page: "Report a problem"
+ * is a row on it, so the page a person was on is the one before the Account page. "Report a problem" reads it to say which page
+ * the person was on; it is never stored and never sent anywhere but into that one field.
+ */
+export const cameFrom = signal<string | undefined>(undefined);
+
+const showPath = (next: string): void => {
+	if (next !== currentPath.value && currentPath.value !== PATHS.account) cameFrom.value = currentPath.value;
+	currentPath.value = next;
+};
 
 /**
  * Goes to a path. The query string stays (it carries the mock switches), so a link inside the app keeps its
@@ -18,9 +31,9 @@ export function navigate(path: string, options: { replace?: boolean } = {}): voi
 	const url = `${next}${location.search}`;
 	if (options.replace) history.replaceState(null, "", url);
 	else history.pushState(null, "", url);
-	currentPath.value = next;
+	showPath(next);
 }
 
 window.addEventListener("popstate", () => {
-	currentPath.value = normalizePath(location.pathname);
+	showPath(normalizePath(location.pathname));
 });

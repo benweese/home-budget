@@ -7,7 +7,7 @@
  * letters, digits, `-` or `_`; a description is 1 to 100 characters.
  */
 
-import { TAX_PLACES } from "@home-budget/core";
+import { BUG_REPORT_LIMITS, TAX_PLACES } from "@home-budget/core";
 
 /** Discord's number for "slash command" and for a text option. */
 export const CHAT_INPUT = 1;
@@ -148,6 +148,24 @@ export const COMMAND_ENTRIES: readonly CommandEntry[] = [
 	{
 		definition: { name: "funds", type: CHAT_INPUT, description: "What is in each fund, and what is owed" },
 		help: "/funds: what is in each fund and what savings owes checking.",
+	},
+	{
+		definition: {
+			name: "bug",
+			type: CHAT_INPUT,
+			description: "Report a problem with the app",
+			options: [
+				{
+					type: STRING_OPTION,
+					name: "text",
+					description: "What went wrong? Don't type account numbers or amounts",
+					required: true,
+					min_length: 1,
+					max_length: BUG_REPORT_LIMITS.maxChars,
+				},
+			],
+		},
+		help: "/bug text: report a problem with the app. It is logged so it can be fixed. Don't type account numbers or amounts.",
 	},
 	{
 		definition: { name: "help", type: CHAT_INPUT, description: "See what Budget Bob can do here" },
