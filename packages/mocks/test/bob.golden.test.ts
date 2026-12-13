@@ -94,7 +94,7 @@ const lines = (text: string): string[] => text.split("\n");
 
 describe("subscriptions (both people)", () => {
 	const subsSnaps: BobSnapshots = { recurring: recurringSnapshot("subscriptions") };
-	// Worked by hand (MR-251): a year each is Ghoulflix $191.88, Spider times $99.00, Cobweb TV $96.00 and Raven feed $78.00.
+	// Worked by hand (MR-294): a year each is Ghoulflix $191.88, Spider times $99.00, Cobweb TV $96.00 and Raven feed $78.00.
 	const EXPECTED = [
 		"4 subscriptions cost about $38.74 a month ($464.88 a year).",
 		"Ghoulflix: −$15.99 each month, about −$15.99 a month.",

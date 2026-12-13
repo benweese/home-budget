@@ -35,7 +35,7 @@ the entry it pairs with (MR-186).
    Above the list one toolbar: **Find an item (by name)** and **Show** (All, Needs fixing, and Ended when something has ended); under it **Show only** narrows to one kind (Fixed bill, Variable bill, Flex spending, Subscription,
    Transfer, Income or Other). When some subscriptions are running one line says what they cost ("2 subscriptions cost about
    $24.24 a month ($290.88 a year)."), and under it "Subscriptions that went up" says which of them rose in the last 12 months, with the old and new
-   amount, the rise and its percent and the day it began ([MR-251](./money-rules#subscriptions); read-only, so a price change is still made with Edit); it always covers the whole table. **Show ended items** only appears when there are some; an ended item with a problem is always shown.
+   amount, the rise and its percent and the day it began ([MR-294](./money-rules#subscriptions); read-only, so a price change is still made with Edit); it always covers the whole table. **Show ended items** only appears when there are some; an ended item with a problem is always shown.
    The items are **grouped by type** ([MR-171](./money-rules)): **Money out**, **Money in**, **Transfers** and, apart, **Ended**.
    Each group has a heading, how many items it holds and what they come to in a month ("About $1,290.00 a month out."; a weekly
    item counts 52 weeks over 12 months, every 2 weeks 26, a monthly one 12; an item that starts later is named and not counted, and an item with no more times to come counts 0; a transfers group that goes both ways says what goes out and what comes in, each its own way).

@@ -347,6 +347,76 @@ describe("subscriptionAudit: what went up", () => {
 		expect(rise(partly)).toMatchObject([{ oldCents: 1_000, newCents: 1_200, since: d("2026-03-01") }]);
 	});
 
+	it("decrease then increase compares with the amount a year ago: 15 to 10 to 12 is not a rise, 10 to 15 to 12 is", () => {
+		const down = [
+			sub("a", "Dip", -1_500, monthly("2025-01-01", "2026-02-28")),
+			sub("b", "Dip", -1_000, monthly("2026-03-01", "2026-08-31")),
+			sub("c", "Dip", -1_200, monthly("2026-09-01")),
+		];
+		// Now $12.00 is still under the $15.00 in force a year ago, so the bounce back up is not listed.
+		expect(rise(down)).toEqual([]);
+		// The cut is not a baseline: a year ago it was $10.00, so $12.00 is up, dated by the latest step up.
+		const up = [
+			sub("a", "Bump", -1_000, monthly("2025-01-01", "2026-02-28")),
+			sub("b", "Bump", -1_500, monthly("2026-03-01", "2026-08-31")),
+			sub("c", "Bump", -1_200, monthly("2026-09-01")),
+		];
+		expect(rise(up)).toMatchObject([{ oldCents: 1_000, newCents: 1_200, since: d("2026-03-01") }]);
+		// A cut that began a year ago is the amount in force a year ago, so what it rose to since is up.
+		const cutThenUp = [
+			sub("a", "Late", -1_500, monthly("2025-01-01", "2025-12-02")),
+			sub("b", "Late", -1_000, monthly("2025-12-03", "2026-08-31")),
+			sub("c", "Late", -1_200, monthly("2026-09-01")),
+		];
+		expect(rise(cutThenUp)).toMatchObject([{ oldCents: 1_000, newCents: 1_200, since: d("2026-09-01") }]);
+	});
+
+	it("treats a rename as a new subscription: two chains, no rise, the old one counted as ended", () => {
+		const items = [
+			sub("a", "Ghoulflix", -1_000, monthly("2025-01-01", "2026-05-31")),
+			sub("b", "Ghoulflix Plus", -1_500, monthly("2026-06-01")),
+		];
+		const audit = subscriptionAudit(snap(items));
+		expect(audit.rises).toEqual([]);
+		expect(audit.count).toBe(1);
+		expect(audit.endedCount).toBe(1);
+		expect(audit.lines.map((l) => l.name)).toEqual(["Ghoulflix Plus"]);
+	});
+
+	it("keeps two chains of different names apart, each with its own history", () => {
+		const items = [
+			sub("a1", "Alpha", -1_000, monthly("2025-01-01", "2026-05-31")),
+			sub("a2", "Alpha", -1_100, monthly("2026-06-01")),
+			sub("b1", "Beta", -2_000, monthly("2025-01-01", "2026-05-31")),
+			sub("b2", "Beta", -2_000, monthly("2026-06-01")),
+		];
+		expect(rise(items).map((r) => [r.id, r.oldCents, r.newCents])).toEqual([["a2", 1_000, 1_100]]);
+	});
+
+	it("reads weekly and yearly rows in a chain the same way", () => {
+		const items = [
+			sub("w1", "Raven feed", -100, weekly("2025-01-06", 1, "2026-06-30")),
+			sub("w2", "Raven feed", -125, weekly("2026-07-01")),
+			sub("y1", "Spider times", -2_000, yearly("2025-03-01", "2026-02-28")),
+			sub("y2", "Spider times", -2_400, yearly("2026-03-01")),
+		];
+		expect(rise(items)).toMatchObject([
+			{ id: "w2", oldCents: 100, newCents: 125, percent: 25, since: d("2026-07-01") },
+			{ id: "y2", oldCents: 2_000, newCents: 2_400, percent: 20, since: d("2026-03-01") },
+		]);
+	});
+
+	it("does not join same-name rows that overlap: each is its own running subscription", () => {
+		const items = [
+			sub("a", "Twin", -1_000, monthly("2025-01-01")),
+			sub("b", "Twin", -1_500, monthly("2026-06-01")),
+		];
+		const audit = subscriptionAudit(snap(items));
+		expect(audit.count).toBe(2);
+		expect(audit.rises).toEqual([]);
+		expect(audit.yearlyCents).toBe(12_000 + 18_000);
+	});
+
 	it("compares a subscription that began this year with its first amount", () => {
 		const items = [
 			sub("a", "Fresh", -1_000, monthly("2026-05-01", "2026-08-31")),
