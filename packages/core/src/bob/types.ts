@@ -70,7 +70,7 @@ export type BobToolName = (typeof BOB_TOOL_NAMES)[number];
 
 /**
  * What a year in review call is about: the year in a few lines ("overview"), what the funds saved, or one of the seven insights
- * (MR-290). Every topic is answered with a sentence core already made.
+ * (MR-301). Every topic is answered with a sentence core already made.
  */
 export const BOB_YEAR_TOPICS = ["overview", "funds", ...YEAR_INSIGHT_IDS] as const;
 export type BobYearTopic = (typeof BOB_YEAR_TOPICS)[number];

@@ -57,7 +57,7 @@ export type InsightsState =
 	| { readonly kind: "ready"; readonly view: InsightsView };
 
 /**
- * What the Year in review card reads (MR-290): the same view the page reads, asked for only once the card is on the dashboard. `idle`
+ * What the Year in review card reads (MR-301): the same view the page reads, asked for only once the card is on the dashboard. `idle`
  * is before the card is on the page, so a dashboard without it never asks.
  */
 export type YearReviewState =

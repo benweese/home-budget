@@ -1,5 +1,5 @@
 /**
- * Bob's `year_review` tool (MR-290): the Year in review's own sentences, said as Bob's facts. It reads the `YearReviewView` the Worker
+ * Bob's `year_review` tool (MR-301): the Year in review's own sentences, said as Bob's facts. It reads the `YearReviewView` the Worker
  * built for the asker (`buildYearReview`, the same function the page and the dashboard card read) and only words what is already in
  * it: an insight's own sentence, the funds' sentence, or the card's headlines. No sum is made here and no sentence is rebuilt.
  * Another person's private envelope is "Private" in the view and a purchase the asker may not read is never named, so nothing here

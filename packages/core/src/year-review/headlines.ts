@@ -1,5 +1,5 @@
 /**
- * The year in review in a few lines (MR-290): the Year in review dashboard card and Bob's no-model answers read the same headlines,
+ * The year in review in a few lines (MR-301): the Year in review dashboard card and Bob's no-model answers read the same headlines,
  * so the two never say different things. Every line is an existing sentence of the view (an insight's own `sentence`, never
  * rebuilt) or the one line about the year's total, and nothing is added up here beyond writing the total as money.
  */

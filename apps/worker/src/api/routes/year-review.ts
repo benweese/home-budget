@@ -1,5 +1,5 @@
 /**
- * The Year in review's read (MR-280 to MR-289), Admin and Member: where the year's money went, as core's `YearReviewView`.
+ * The Year in review's read (MR-291 to MR-300), Admin and Member: where the year's money went, as core's `YearReviewView`.
  * Read-only: it writes nothing. Everything is built for the person asking: another person's private envelope and a purchase
  * they marked Private keep their amount and lose their name (the same masking as Insights and the Ledger). The Worker reads the
  * year's entries and core does every sum and every sentence, so the browser never downloads the history.

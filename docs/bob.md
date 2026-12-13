@@ -125,7 +125,7 @@ differs is the asker's _view_, never the tool list:
 - `can_i_spend` calls `partnerCheck` and says "The check says yes / ask Gomez / no". It echoes the amount, never text the
   asker typed, and says nothing was added or moved.
 
-## Year in review questions, with no model (MR-290)
+## Year in review questions, with no model (MR-301)
 
 `parseYearReviewQuestion` (`packages/core/src/bob/year-review-question.ts`) reads the ordinary ways of asking about the year and returns
 the `year_review` call they mean, so Bob answers from the [Year in review](./year-review)'s own sentences: no model, no neurons, and it

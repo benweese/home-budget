@@ -1,5 +1,5 @@
 /**
- * Bob's year in review answers on the Addams household (Gomez is the admin, Morticia the member, Thu Dec 3), with no model (MR-290).
+ * Bob's year in review answers on the Addams household (Gomez is the admin, Morticia the member, Thu Dec 3), with no model (MR-301).
  * Each insight's answer is the insight's own sentence from core's `buildYearReview`, so a figure that moves there moves here; the
  * tests read it from the view and also write the Addams words out, so a reworded sentence is seen.
  */
@@ -76,7 +76,7 @@ const leaky = viewOf("full", "gomez", (input) => ({
 	recurring: [...input.recurring, subscription],
 }));
 
-describe("the year in review, in Bob's words (MR-290)", () => {
+describe("the year in review, in Bob's words (MR-301)", () => {
 	it("says the year in a few lines: the total, the hours it cost, the runway and where the rest is", () => {
 		expect(lines(say(full, gomez))).toEqual([
 			"You spent $14,974.00 so far in 2026, in 248 purchases.",

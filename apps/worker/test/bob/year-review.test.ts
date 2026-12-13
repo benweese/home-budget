@@ -1,5 +1,5 @@
 /**
- * The Year in review in Bob (MR-290): a typed question or a suggested one about the year is answered from the review's own
+ * The Year in review in Bob (MR-301): a typed question or a suggested one about the year is answered from the review's own
  * sentences, on the asker's own view, with no model (none is bound here), in the app and in Discord. A private envelope that is not
  * the asker's reads as a private envelope with its hours, never by name.
  */

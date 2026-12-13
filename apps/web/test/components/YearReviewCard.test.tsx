@@ -14,7 +14,7 @@ import { YearReviewCardView, YearReviewWidget } from "../../src/pages/dashboard/
 import { YEAR_CARD_WORDS } from "../../src/pages/year-review/year-review-words.ts";
 import { mount } from "./render.tsx";
 
-// The Year in review dashboard card (MR-290): one state at a time on the pure view, then on the dashboard (off by default, read only
+// The Year in review dashboard card (MR-301): one state at a time on the pure view, then on the dashboard (off by default, read only
 // once it is added, one request, no link to the page).
 
 afterEach(async () => {

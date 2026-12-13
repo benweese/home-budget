@@ -1,5 +1,5 @@
 /**
- * How long money lasts at a given pace (MR-286). Small and pure so another view (a what-if runway) can use the same rule.
+ * How long money lasts at a given pace (MR-297). Small and pure so another view (a what-if runway) can use the same rule.
  */
 
 /**
