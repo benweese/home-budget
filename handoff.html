@@ -1,0 +1,28 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Run handoff 2026-12-13</title>
+<style>:root{color-scheme:light dark;font-family:system-ui;line-height:1.5}body{max-width:46rem;margin:auto;padding:1rem}li{margin:.4rem 0}code{background:#8883;padding:0 .25em}</style>
+<h1>Run handoff: borrowing, one-date edits, changing bills</h1>
+<h2>What got done</h2><ul>
+<li>CI: an app PR now tests against the e2e branch with the same name, else e2e main.</li>
+<li>One planned recurring line can be edited or skipped for just that date; the rule is untouched. "Put it back" undoes it.</li>
+<li>Changing bills: planned amount follows the last posted charge; set this month's amount on the Ledger or with Discord <code>/bill name amount</code>. No "varies" switch.</li>
+<li>After a new amount: "Update the recurring amount from now on?" (admin).</li>
+<li>Plan a borrow: preview refill per paycheck, lock window and Can I spend before saving. Bob and Discord answer "can I borrow 150" (read only).</li>
+<li>Also built: notes on every transaction, tag chips + totals card, price-went-up flag.</li></ul>
+<h2>PRs in merge order (home-budget unless noted)</h2><ol>
+<li><a href="https://github.com/benweese/home-budget/pull/292">#292</a> e2e CI picks the paired branch. Merge first.</li>
+<li><a href="https://github.com/benweese/home-budget/pull/293">#293</a> one-date edits, migration 0038. e2e <a href="https://github.com/benweese/home-budget-e2e/pull/77">#77</a>.</li>
+<li><a href="https://github.com/benweese/home-budget/pull/295">#295</a> bill prompt + /bill (stacked on #293). e2e <a href="https://github.com/benweese/home-budget-e2e/pull/79">#79</a>. After deploy: <code>npm run discord:register</code>.</li>
+<li><a href="https://github.com/benweese/home-budget/pull/294">#294</a> transaction notes, also migration 0038: renumber one of them. e2e <a href="https://github.com/benweese/home-budget-e2e/pull/78">#78</a>.</li>
+<li><a href="https://github.com/benweese/home-budget/pull/297">#297</a> tag chips + totals. e2e <a href="https://github.com/benweese/home-budget-e2e/pull/81">#81</a>.</li>
+<li><a href="https://github.com/benweese/home-budget/pull/301">#301</a> price went up. e2e <a href="https://github.com/benweese/home-budget-e2e/pull/83">#83</a>. Overlaps #295's "bill came in higher" flag.</li>
+<li><a href="https://github.com/benweese/home-budget/pull/302">#302</a> plan a borrow. e2e <a href="https://github.com/benweese/home-budget-e2e/pull/84">#84</a>.</li>
+<li>Earlier drafts, untouched: #271 #280 #285 #287 #288 #290 #291.</li></ol>
+<h2>Questions for Ben</h2><ul>
+<li>Once a real bank charge stands for a date, we ignore that date's one-time change (alternative: carry it onto the charge). OK?</li>
+<li>Should a Member's "bill came in higher" flag be able to ask the admin?</li>
+<li>#295's flag and #301's price flag overlap: keep #301's and drop #295's?</li></ul>
+<h2>Skipped / limits</h2><ul>
+<li>No screenshots or videos: nothing was clicked in a live browser here (no matching Chromium); component, Worker and Discord tests cover each state. Try it yourself: check out a branch, <code>npm run dev:web</code>.</li>
+<li>e2e PRs were linted and typechecked, not run, except #84 (passed).</li>
+<li>Known gap: demo's Recurring ids differ from Ledger ids, so "Yes" in the demo says item not found.</li>
+<li>Email-forward parsing is a later idea.</li></ul>
