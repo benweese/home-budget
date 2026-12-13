@@ -67,6 +67,7 @@ test("first visit: a heading, what Bob does, the suggested questions as buttons,
 		"What is left in each envelope?",
 		"How are the funds doing?",
 		"What bills are coming up?",
+		"What's coming up this week?",
 		"Can you plan savings for something?",
 	]);
 	// Native buttons that are 44px targets, in a real list.
@@ -107,6 +108,7 @@ test("the member is offered every question, the same as the admin", async () => 
 		"What is left in each envelope?",
 		"How are the funds doing?",
 		"What bills are coming up?",
+		"What's coming up this week?",
 		"Can you plan savings for something?",
 	]);
 });
@@ -171,6 +173,30 @@ test("a chip on the demo answers from the mock household's facts, with core's wo
 	expect(lines[0]).toBe("Checking today is $5,447.50.");
 	for (const p of root.querySelectorAll(".bob-words p")) expect(p.children).toHaveLength(0);
 });
+
+for (const as of ["admin", "member"] as const) {
+	test(`the week ahead chip answers the ${as} on the demo: the bills of the week, their days and the lowest balance, one line each`, async () => {
+		const { root } = await open({}, (s) => s, as);
+		await chipsReady();
+		await page.getByRole("button", { name: "What's coming up this week?" }).click();
+		await expect.element(page.getByText(/^3 bills due this week, \$770\.00 in all/)).toBeVisible();
+		const lines = [...root.querySelectorAll(".bob-words p")].map((p) => p.textContent);
+		expect(lines).toEqual([
+			"3 bills due this week, $770.00 in all; lowest balance is $5,447.50 on Thu, Dec 3, above the $500.00 cushion.",
+			"Fri, Dec 4: A planned bill, \u2212$725.00.",
+			"Sat, Dec 5: A planned bill, \u2212$35.00.",
+			"Sun, Dec 6: Pugsley's allowance, \u2212$10.00.",
+		]);
+	});
+
+	test(`typing "any bills this week?" gets the ${as} the same answer, with no model`, async () => {
+		const { root } = await open({}, (s) => s, as);
+		await chipsReady();
+		await ask("any bills this week?");
+		await expect.element(page.getByText(/^3 bills due this week, \$770\.00 in all/)).toBeVisible();
+		expect(root.querySelectorAll(".bob-words p")).toHaveLength(4);
+	});
+}
 
 test("typing a question and pressing Enter asks it, clears the field and keeps focus in it", async () => {
 	const { root } = await open();
@@ -457,7 +483,7 @@ test("Tab goes through the suggested questions, then the field, then the button,
 	const first = root.querySelector<HTMLElement>(".bob-chip-list button");
 	first?.focus();
 	const walked: (string | null | undefined)[] = [document.activeElement?.textContent];
-	for (let i = 0; i < 8; i++) {
+	for (let i = 0; i < 9; i++) {
 		await userEvent.tab();
 		walked.push(
 			document.activeElement instanceof HTMLInputElement
@@ -465,16 +491,17 @@ test("Tab goes through the suggested questions, then the field, then the button,
 				: document.activeElement?.textContent,
 		);
 	}
-	expect(walked.slice(0, 7)).toEqual([
+	expect(walked.slice(0, 8)).toEqual([
 		"How much is in checking today?",
 		"Why is the tightest day so low?",
 		"When is the next payday?",
 		"What is left in each envelope?",
 		"How are the funds doing?",
 		"What bills are coming up?",
+		"What's coming up this week?",
 		"Can you plan savings for something?",
 	]);
-	expect(walked.slice(7)).toEqual([`[${W.formLabel}]`, W.submit]);
+	expect(walked.slice(8)).toEqual([`[${W.formLabel}]`, W.submit]);
 });
 
 test("a chip is pressed with the keyboard: Enter and Space both ask", async () => {

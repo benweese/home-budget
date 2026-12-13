@@ -5,6 +5,7 @@ import {
 	parseIsoDate,
 	type DashboardSnapshot,
 	type ForecastEntry,
+	weekAhead,
 } from "@home-budget/core";
 import { beforeAll, describe, expect, test } from "vitest";
 import {
@@ -42,6 +43,7 @@ const planned = (
 const SEEDED = [
 	"Good morning. Today is Thu, Dec 3.",
 	"Checking today: $4,395.00. Updated today, 9:00 AM.",
+	"Week ahead: 3 bills due this week, $770.00 in all; lowest balance is $4,395.00 on Thu, Dec 3, above the $500.00 cushion.",
 	"Coming up (and overdue) through Sun, Dec 6:",
 	"• Fri, Dec 4: Gomez's dividends $3,100.00 (paycheck)",
 	"• Fri, Dec 4: Mortgage set-aside −$725.00",
@@ -186,6 +188,79 @@ describe("the brief's words", () => {
 		const lines = briefText(quiet, undefined, NOW).split("\n");
 		expect(lines).toHaveLength(2);
 		expect(lines.at(1)).toMatch(/^Checking today: \$[\d,.]+\. Updated today, 9:00 AM\.$/);
+	});
+});
+
+describe("the week ahead line", () => {
+	const weekLine = (text: string): string | undefined =>
+		text.split("\n").find((l) => l.startsWith("Week ahead:"));
+	const withEntries = async (entries: ForecastEntry[]): Promise<DashboardSnapshot> => {
+		const snap = await snapshot();
+		return { ...snap, ledger: { ...snap.ledger, entries: [...snap.ledger.entries, ...entries] } };
+	};
+
+	test("is core's own sentence, one line after the balance and before the due list", async () => {
+		const snap = await snapshot();
+		const lines = briefText(snap, undefined, NOW).split("\n");
+		const at = lines.findIndex((l) => l.startsWith("Week ahead:"));
+		expect(at).toBe(2);
+		expect(lines.at(at + 1)).toMatch(/^Coming up/);
+		expect(lines.at(at)).toBe(`Week ahead: ${weekAhead(snap, NOW).sentence}`);
+	});
+
+	test("reaches a full week, past the due list's four days: a bill on the 9th counts, one on the 10th does not", async () => {
+		const text = briefText(
+			await withEntries([
+				planned("w1", "2026-12-09", "Last day job", -10_000),
+				planned("w2", "2026-12-10", "Day eight job", -20_000),
+			]),
+			undefined,
+			NOW,
+		);
+		expect(weekLine(text)).toContain("4 bills due this week, $870.00 in all");
+		// The due list stops at the sixth, so neither bill is named there.
+		expect(text).not.toContain("Last day job");
+	});
+
+	test("says when the week dips under the cushion, with the day", async () => {
+		const text = briefText(
+			await withEntries([planned("big", "2026-12-05", "Big bill", -640_000)]),
+			undefined,
+			NOW,
+		);
+		expect(weekLine(text)).toContain("under the $500.00 cushion");
+	});
+
+	test("never names a private bill: its amount counts, its name is nowhere in the line", async () => {
+		const text = briefText(
+			await withEntries([planned("hid", "2026-12-05", "Private transaction", -12_300)]),
+			undefined,
+			NOW,
+		);
+		expect(weekLine(text)).toContain("4 bills due this week, $893.00 in all");
+		expect(weekLine(text)).not.toMatch(/private/i);
+	});
+
+	test("is left out when no bill is due in the week", async () => {
+		const snap = await snapshot();
+		const quiet = {
+			...snap,
+			ledger: {
+				...snap.ledger,
+				recurring: [],
+				entries: snap.ledger.entries.filter((e) => e.status === "posted"),
+			},
+		};
+		expect(weekLine(briefText(quiet, undefined, NOW))).toBeUndefined();
+	});
+
+	test("stays in one message with a hundred bills: the head, line included, is never trimmed", async () => {
+		const entries = Array.from({ length: 100 }, (_, i) =>
+			planned(`wk-${String(i)}`, "2026-12-05", `Sub ${String(i)}`, -(i + 1)),
+		);
+		const text = briefText(await withEntries(entries), undefined, NOW);
+		expect(text.length).toBeLessThanOrEqual(BRIEF_MAX_CHARS);
+		expect(weekLine(text)).toContain("103 bills due this week");
 	});
 });
 

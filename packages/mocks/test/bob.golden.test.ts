@@ -23,6 +23,7 @@ import {
 	bobRefusalFor,
 	parseSpendQuestion,
 	bobChipsFor,
+	bobChipFor,
 	dashboardHome,
 	factsAnswer,
 	bobLoaderOf,
@@ -77,7 +78,7 @@ const memberAll: BobSnapshots = {
 	partner: untaxed(partnerSnapshot("morticia")),
 };
 /** The old catalog, with the four tools that used to be the admin's alone made admin-only again: proves the role gate still holds. */
-const ADMIN_TOOLS = ["balances", "funds", "upcoming", "explain_low_point"];
+const ADMIN_TOOLS = ["balances", "funds", "upcoming", "week_ahead", "explain_low_point"];
 const gatedCatalog: readonly BobToolSpec[] = BOB_TOOLS.map((spec) =>
 	ADMIN_TOOLS.includes(spec.name) ? { ...spec, roles: ["admin"] } : spec,
 );
@@ -380,6 +381,93 @@ describe("upcoming (admin)", () => {
 	it("says when nothing is due", () => {
 		const none = { recurring: { today: d("2026-12-03"), items: [] } };
 		expect(say({ tool: "upcoming" }, none, gomez)).toBe("Nothing is due in the next 30 days.");
+	});
+});
+
+describe("week_ahead", () => {
+	const week = (snaps: BobSnapshots, asker: BobAsker): string[] =>
+		lines(say({ tool: "week_ahead" }, snaps, asker));
+
+	it("words the seeded week for the admin and the member alike, with no model", () => {
+		const expected = [
+			"3 bills due this week, $770.00 in all; lowest balance is $5,447.50 on Thu, Dec 3, above the $500.00 cushion.",
+			"Fri, Dec 4: A planned bill, \u2212$725.00.",
+			"Sat, Dec 5: A planned bill, \u2212$35.00.",
+			"Sun, Dec 6: Pugsley's allowance, \u2212$10.00.",
+		];
+		expect(week({ partner: partnerSnapshot("gomez") }, gomez)).toEqual(expected);
+		expect(week(memberAll, morticia)).toEqual(expected);
+		expect(answerChip("week-ahead", memberAll, demoNow, morticia).text).toBe(expected.join("\n"));
+	});
+
+	it("carries the week's total and each bill as cents, so the validator can check every figure", () => {
+		const result = runBobTool({ tool: "week_ahead" }, memberAll, demoNow, morticia);
+		if (!result.ok) throw new Error(result.reason);
+		expect(result.facts.facts.map((f) => f.cents)).toEqual([-77_000, -72_500, -3_500, -1_000]);
+		const text = factsAnswer(result.facts).text.replaceAll("\n", " ");
+		expect(validateAnswer(text, result.facts)).toEqual({ ok: true });
+	});
+
+	it("never names an entry by its note, and keeps a private bill's amount and day but not its name", () => {
+		const base = partnerSnapshot("morticia");
+		const entry = (id: string, date: string, cents: number, note: string, envelopeId?: string) => ({
+			id,
+			date: d(date),
+			amountCents: cents,
+			status: "planned" as const,
+			note,
+			parts: envelopeId === undefined ? [] : [{ envelopeId, cents }],
+		});
+		const snapshot: PartnerSnapshot = {
+			...base,
+			ledger: {
+				...base.ledger,
+				recurring: [],
+				entries: [
+					entry("a", "2026-12-04", -4_200, "Dentist for Wednesday", "private-1"),
+					entry("b", "2026-12-05", -1_100, "Cat food"),
+				],
+				envelopes: [
+					...base.ledger.envelopes,
+					{
+						id: "private-1",
+						name: "Private",
+						tag: "private-1",
+						kind: "budget" as const,
+						cadence: { kind: "weekly" as const, amounts: [{ from: d("2026-11-24"), cents: 1_000 }] },
+						private: true,
+						createdBy: "gomez",
+						builtIn: false,
+					},
+				],
+			},
+		};
+		const text = week({ partner: snapshot }, morticia).join("\n");
+		expect(text).toContain("Fri, Dec 4: A private bill, \u2212$42.00.");
+		expect(text).toContain("Sat, Dec 5: A planned bill, \u2212$11.00.");
+		expect(text).not.toMatch(/dentist|wednesday|cat food/i);
+	});
+
+	it("says when the week dips under the cushion", () => {
+		const base = partnerSnapshot("morticia");
+		const snapshot: PartnerSnapshot = {
+			...base,
+			ledger: { ...base.ledger, openingCents: 50_000 },
+		};
+		expect(week({ partner: snapshot }, morticia).at(0)).toContain("under the $500.00 cushion");
+	});
+
+	it("has the same words typed as a chip's other wordings", () => {
+		for (const question of [
+			"What's coming up this week?",
+			"any bills this week?",
+			"what's due this week",
+			"Hey Bob, what bills are due this week please",
+			"The week ahead",
+		]) {
+			expect(bobChipFor(question, "member")?.id, question).toBe("week-ahead");
+			expect(bobChipFor(question, "admin")?.id, question).toBe("week-ahead");
+		}
 	});
 });
 
@@ -1323,6 +1411,7 @@ describe("facts and the validator agree", () => {
 			[{ tool: "envelopes" }, adminSnaps, gomez],
 			[{ tool: "funds" }, adminSnaps, gomez],
 			[{ tool: "upcoming" }, adminSnaps, gomez],
+			[{ tool: "week_ahead" }, memberAll, morticia],
 			[{ tool: "explain_low_point" }, { dashboard: ledgerSnapshot("gomez") }, gomez],
 			[{ tool: "explain_low_point" }, { dashboard: redLedgerSnapshot(ledgerSnapshot("gomez")) }, gomez],
 			[{ tool: "next_payday" }, memberSnaps, morticia],

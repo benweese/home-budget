@@ -112,6 +112,7 @@ test("both people are offered every suggested question in the fold", async () =>
 			"What is left in each envelope?",
 			"How are the funds doing?",
 			"What bills are coming up?",
+			"What's coming up this week?",
 			"Can you plan savings for something?",
 		]);
 		for (const chip of chips) expect(chip.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);

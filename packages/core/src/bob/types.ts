@@ -63,6 +63,7 @@ export const BOB_TOOL_NAMES = [
 	"upcoming",
 	"explain_low_point",
 	"next_payday",
+	"week_ahead",
 ] as const;
 export type BobToolName = (typeof BOB_TOOL_NAMES)[number];
 
@@ -86,7 +87,8 @@ export type BobToolCall =
 	| { readonly tool: "funds" }
 	| { readonly tool: "upcoming" }
 	| { readonly tool: "explain_low_point" }
-	| { readonly tool: "next_payday" };
+	| { readonly tool: "next_payday" }
+	| { readonly tool: "week_ahead" };
 
 /** One thing to confirm: the proposal's id, its button's name and the exact words of what would be saved. */
 export interface BobProposalChoice {

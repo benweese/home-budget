@@ -190,6 +190,7 @@ describe("the chips", () => {
 			"left-this-week",
 			"funds",
 			"bills-coming",
+			"week-ahead",
 			"plan-savings",
 		]);
 	});

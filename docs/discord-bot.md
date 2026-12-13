@@ -162,6 +162,9 @@ for it and the server is private.
 - The checking balance today and when the bank last updated.
 - The app's own stale line, when the dashboard would show it to a Member: "Numbers may be out of date — ask" followed by the admin's name.
 - "Heads up", when the forecast dips under the cushion: the app's own sentence, and the lowest day.
+- "Week ahead", when a bill is due in the next 7 days (today and six more): one line from the app's own week-ahead reading: how many bills,
+  what they come to, and where the balance is lowest that week (and whether it dips under the cushion or below zero). It names no
+  bill, so a private one can't leak; with no bill due that week the line is left out.
 - The bills, paychecks and set-asides due **today and in the next three days**, with their names and amounts (a recurring item, or an
   entry still marked Planned; a charge that already happened isn't "due"). A planned item whose day has already passed is not
   passed off as today's: it reads `overdue: NAME (was due DATE)`, with its own date, at the top of the list.
@@ -178,6 +181,7 @@ Example (illustrative: the made-up Addams household, put together to show every 
 Good morning. Today is Thu, Dec 3.
 Checking today: $4,395.00. Updated today, 9:00 AM.
 Heads up: Never below zero through Tue, Mar 2. It dips under the $500.00 cushion on 2 days. Lowest is $483.38 on Mon, Dec 7.
+Week ahead: 5 bills due this week, $820.00 in all; balance dips to $483.38 on Mon, Dec 7, under the $500.00 cushion.
 Coming up (and overdue) through Sun, Dec 6:
 • overdue: Water bill −$50.00 (was due Tue, Dec 1)
 • Fri, Dec 4: Gomez's dividends $3,100.00 (paycheck)
