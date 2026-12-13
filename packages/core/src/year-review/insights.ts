@@ -10,7 +10,7 @@ import { formatMoney } from "../format.ts";
 import { entryMovement } from "../matching.ts";
 import { UNNAMED_STORE_KEY } from "../insights/lines.ts";
 import { addMonths, monthOf, monthStart, type MonthKey } from "../insights/months.ts";
-import { NO_ENVELOPE_ROW_ID } from "../insights/types.ts";
+import { NO_ENVELOPE_ROW_ID, PRIVATE_ENVELOPE_NAME } from "../insights/types.ts";
 import { compareText } from "../insights/words.ts";
 import { scheduleProblems } from "../schedule.ts";
 import { yearlyCentsOf } from "../recurring-summary.ts";
@@ -295,7 +295,10 @@ export function runway(ctx: YearContext): RunwayInsight {
 		return {
 			id,
 			state: "not-enough-history",
-			sentence: `Nothing was spent in the last ${plural(days, "day", "days")}, so there is no weekly pace to run at.`,
+			sentence:
+				spent <= 0
+					? `Nothing was spent in the last ${plural(days, "day", "days")}, so there is no weekly pace to run at.`
+					: `Almost nothing was spent in the last ${plural(days, "day", "days")}, too little to work out a weekly pace.`,
 		};
 	}
 	const coverage =
@@ -489,7 +492,7 @@ function honestyRow(
 	if (over < HONESTY_MIN_MONTHS || over * 100 < HONESTY_MIN_PERCENT * tallies.length) return undefined;
 	const label = ctx.all.envelopes.get(envelope.id);
 	const hidden = label?.hidden ?? false;
-	const name = label?.name ?? envelope.name;
+	const name = label?.name ?? PRIVATE_ENVELOPE_NAME;
 	const typical = medianCents(tallies.map((t) => t.spent));
 	const budget = Math.floor(tallies.reduce((t, x) => t + x.budget, 0) / tallies.length);
 	return {

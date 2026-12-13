@@ -773,6 +773,12 @@ describe("runway", () => {
 		);
 		expect(idle.state).toBe("not-enough-history");
 		expect(idle.sentence).toContain("Nothing was spent in the last 91 days");
+		const tiny = insight(
+			view([spend("2026-12-01", 5, "x")], "2026-12-10", { balances, historyStart: d("2026-01-01") }),
+			"runway",
+		);
+		expect(tiny.state).toBe("not-enough-history");
+		expect(tiny.sentence).toContain("Almost nothing was spent");
 		const unknown = insight(
 			view(spendDays("2026-09-11", 91, 1_000), "2026-12-10", { historyStart: d("2026-01-01") }),
 			"runway",
