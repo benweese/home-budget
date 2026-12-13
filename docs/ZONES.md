@@ -68,30 +68,31 @@ Patterns: `*` is any characters inside one folder, `**` crosses folders. Paths a
 
 ### Yellow
 
-| Zone   | Pattern                       | Why                                                       |
-| ------ | ----------------------------- | --------------------------------------------------------- |
-| yellow | `packages/core/**`            | Pure and well tested, but every money rule sits in it     |
-| yellow | `packages/mocks/**`           | The fixtures the tests and the demo stand on              |
-| yellow | `apps/worker/src/**`          | The API, the jobs, Bob and the Discord bot                |
-| yellow | `apps/worker/test/**`         | Tests that pin the Worker                                 |
-| yellow | `apps/web/src/data/**`        | The data source every page reads through                  |
-| yellow | `apps/web/src/*.ts`           | The shell: router, session, paths                         |
-| yellow | `scripts/**`                  | Checks and the history import                             |
-| yellow | `.github/workflows/**`        | The CI that judges every other change                     |
-| yellow | `apps/*/*.{ts,json,html}`     | Each app's build and test config                          |
-| yellow | `apps/web/src/*.{tsx,css}`    | The shell: routes, the app frame, global styles           |
-| yellow | `apps/web/src/move/**`        | Drag and move logic                                       |
-| yellow | `apps/worker/scripts/**`      | Worker scripts and their tests (the red ones are above)   |
-| yellow | `*.{json,mjs,ts}`             | Root config: ESLint, TypeScript, Vitest                   |
-| yellow | `.*`                          | Root dotfiles: Node version, Prettier, editorconfig       |
-| yellow | `.github/{scripts,docker}/**` | Helper scripts and the images CI runs                     |
-| yellow | `.github/dependabot.yml`      | What gets updated automatically                           |
-| yellow | `**/CLAUDE.md`                | What agents are told: a wrong line steers every later run |
-| yellow | `package.json`                | Dependencies and scripts                                  |
-| yellow | `docs/*.json`                 | The docs site's dependencies and config                   |
-| yellow | `package-lock.json`           | Dependencies                                              |
-| yellow | `apps/*/package.json`         | Dependencies and scripts                                  |
-| yellow | `packages/*/package.json`     | Dependencies and scripts                                  |
+| Zone   | Pattern                       | Why                                                          |
+| ------ | ----------------------------- | ------------------------------------------------------------ |
+| yellow | `packages/core/**`            | Pure and well tested, but every money rule sits in it        |
+| yellow | `packages/mocks/**`           | The fixtures the tests and the demo stand on                 |
+| yellow | `apps/worker/src/**`          | The API, the jobs, Bob and the Discord bot                   |
+| yellow | `apps/worker/test/**`         | Tests that pin the Worker                                    |
+| yellow | `apps/web/src/data/**`        | The data source every page reads through                     |
+| yellow | `apps/web/src/*.ts`           | The shell: router, session, paths                            |
+| yellow | `scripts/**`                  | Checks and the history import                                |
+| yellow | `.github/workflows/**`        | The CI that judges every other change                        |
+| yellow | `apps/*/*.{ts,json,html}`     | Each app's build and test config                             |
+| yellow | `apps/web/src/*.{tsx,css}`    | The shell: routes, the app frame, global styles              |
+| yellow | `apps/web/src/move/**`        | Drag and move logic                                          |
+| yellow | `apps/web/src/toast/**`       | The change notice and its Undo: wraps write-path controllers |
+| yellow | `apps/worker/scripts/**`      | Worker scripts and their tests (the red ones are above)      |
+| yellow | `*.{json,mjs,ts}`             | Root config: ESLint, TypeScript, Vitest                      |
+| yellow | `.*`                          | Root dotfiles: Node version, Prettier, editorconfig          |
+| yellow | `.github/{scripts,docker}/**` | Helper scripts and the images CI runs                        |
+| yellow | `.github/dependabot.yml`      | What gets updated automatically                              |
+| yellow | `**/CLAUDE.md`                | What agents are told: a wrong line steers every later run    |
+| yellow | `package.json`                | Dependencies and scripts                                     |
+| yellow | `docs/*.json`                 | The docs site's dependencies and config                      |
+| yellow | `package-lock.json`           | Dependencies                                                 |
+| yellow | `apps/*/package.json`         | Dependencies and scripts                                     |
+| yellow | `packages/*/package.json`     | Dependencies and scripts                                     |
 
 ### Green
 
