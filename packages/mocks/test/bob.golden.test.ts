@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+	buildYearReview,
 	BOB_CHIPS,
 	bobChipTool,
 	BOB_TOOLS,
@@ -56,6 +57,7 @@ import {
 	overSnapshot,
 	partnerSnapshot,
 	recurringSnapshot,
+	yearReviewInput,
 	redLedgerSnapshot,
 	staleSnapshot,
 	tightSnapshot,
@@ -66,7 +68,16 @@ const d = parseIsoDate;
 const gomez: BobAsker = { id: "gomez", name: "Gomez", role: "admin" };
 const morticia: BobAsker = { id: "morticia", name: "Morticia", role: "member" };
 
-const adminSnaps: BobSnapshots = { dashboard: dashboardSnapshot("gomez"), recurring: recurringSnapshot() };
+/** The year in review, built for the asker as the Worker builds it (the Addams history, fifteen months, the hours a week set). */
+const yearReviewFor = (viewer: "gomez" | "morticia"): NonNullable<BobSnapshots["yearReview"]> => ({
+	viewerId: viewer,
+	view: buildYearReview(yearReviewInput(parseIsoDate("2026-12-03"), "full", viewer), { now: demoNow }),
+});
+const adminSnaps: BobSnapshots = {
+	dashboard: dashboardSnapshot("gomez"),
+	recurring: recurringSnapshot(),
+	yearReview: yearReviewFor("gomez"),
+};
 /** The worked examples below are the spend check before sales tax (a rate of 0); sales tax has its own examples (MR-182). */
 const untaxed = (snapshot: PartnerSnapshot): PartnerSnapshot => ({ ...snapshot, salesTaxPlace: "none" });
 const memberSnaps: BobSnapshots = { partner: untaxed(partnerSnapshot("morticia")) };
@@ -75,9 +86,10 @@ const memberAll: BobSnapshots = {
 	dashboard: dashboardSnapshot("morticia"),
 	recurring: recurringSnapshot(),
 	partner: untaxed(partnerSnapshot("morticia")),
+	yearReview: yearReviewFor("morticia"),
 };
 /** The old catalog, with the four tools that used to be the admin's alone made admin-only again: proves the role gate still holds. */
-const ADMIN_TOOLS = ["balances", "funds", "upcoming", "explain_low_point"];
+const ADMIN_TOOLS = ["balances", "funds", "upcoming", "explain_low_point", "year_review"];
 const gatedCatalog: readonly BobToolSpec[] = BOB_TOOLS.map((spec) =>
 	ADMIN_TOOLS.includes(spec.name) ? { ...spec, roles: ["admin"] } : spec,
 );
@@ -1121,7 +1133,7 @@ describe("answerQuestion", () => {
 
 	it("says what each role can look up, and who the answer is not for", () => {
 		const all =
-			"I can look up balances, the tightest day and why, envelopes, funds, paydays and bills, and report what the spend check says. Try one of the suggested questions.";
+			"I can look up balances, the tightest day and why, envelopes, funds, paydays, bills and your year in review, and report what the spend check says. Try one of the suggested questions.";
 		expect(bobScopeWords("admin")).toBe(all);
 		expect(bobScopeWords("member")).toBe(all);
 		// A role that lacks a tool is told it can look up only some of the numbers.

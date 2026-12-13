@@ -140,6 +140,7 @@ describe("the layout", () => {
 			["insights-envelopes", 2, true, true],
 			["insights-stores", 2, true, true],
 			["insights-trend", 3, true, true],
+			["year-review", 2, true, true],
 			["ask-bob", 3, false, false],
 		]);
 	});
@@ -161,6 +162,7 @@ describe("the layout", () => {
 			["insights-envelopes", 1, true, true],
 			["insights-stores", 1, true, true],
 			["insights-trend", 1, true, true],
+			["year-review", 1, true, true],
 			["ask-bob", 1, false, false],
 		]);
 	});
@@ -182,6 +184,7 @@ describe("the layout", () => {
 			"insights-envelopes",
 			"insights-stores",
 			"insights-trend",
+			"year-review",
 			"ask-bob",
 		]);
 		expect(
@@ -1521,7 +1524,7 @@ describe("the Insights widgets in the layout", () => {
 	it("keeps the cards that existed as they were: only Owed to family starts hidden, on a phone", () => {
 		const hidden = (role: "admin" | "member", mode: "wide" | "phone") =>
 			dashboardLayout(role, mode)
-				.filter((w) => w.hidden && !w.id.startsWith("insights-"))
+				.filter((w) => w.hidden && !w.id.startsWith("insights-") && w.id !== "year-review")
 				.map((w) => w.id);
 		expect(hidden("admin", "wide")).toEqual([]);
 		expect(hidden("admin", "phone")).toEqual(["owed-to-family"]);

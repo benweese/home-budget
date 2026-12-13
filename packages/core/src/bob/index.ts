@@ -15,3 +15,5 @@ export * from "./act-undo.ts";
 export * from "./act-model.ts";
 export * from "./spend-question.ts";
 export * from "./canary.ts";
+export * from "./year-review-tool.ts";
+export * from "./year-review-question.ts";

@@ -10,6 +10,7 @@
 import {
 	answerChip,
 	answerSpendQuestion,
+	answerYearReviewQuestion,
 	bobAct,
 	bobChipFor,
 	bobChipsFor,
@@ -21,6 +22,7 @@ import {
 	type DashboardSnapshot,
 	type PartnerSnapshot,
 	type RecurringSnapshot,
+	type YearReviewView,
 } from "@home-budget/core";
 import { settings } from "@home-budget/mocks";
 import type { BobProposalResult } from "@home-budget/core/wire";
@@ -36,6 +38,8 @@ export interface MockBobParts {
 	readonly partner: () => PartnerSnapshot;
 	readonly dashboard: () => DashboardSnapshot;
 	readonly recurring: () => Promise<RecurringSnapshot>;
+	/** The year in review for the signed-in person. */
+	readonly yearReview: () => Promise<YearReviewView>;
 	/** The mock's own failure switch (the `error` scenario rejects everything). */
 	readonly fail: () => Promise<never> | undefined;
 	/** The plan and charge writes the demo already has: a confirmed proposal goes through them, after core's own checks. */
@@ -57,6 +61,7 @@ export function createMockBob(parts: MockBobParts): MockBob {
 	const snapshotsFor = async (): Promise<BobSnapshots> => ({
 		dashboard: parts.dashboard(),
 		recurring: await parts.recurring(),
+		yearReview: { viewerId: parts.asker.id, view: await parts.yearReview() },
 	});
 	const proposals = createMockProposals(parts.writes, parts.asker.id);
 	return {
@@ -77,6 +82,18 @@ export function createMockBob(parts: MockBobParts): MockBob {
 					now: parts.now,
 				});
 				if (direct !== undefined) return direct.answer;
+				// A plain question about the year ("what are my small leaks?") is read by core's patterns and answered with the review's
+				// own sentences, with no model (the real app answers it the same way).
+				const year = await answerYearReviewQuestion({
+					question,
+					asker: parts.asker,
+					snapshotFor: bobLoaderOf({
+						partner: parts.partner(),
+						yearReview: { viewerId: parts.asker.id, view: await parts.yearReview() },
+					}),
+					now: parts.now,
+				});
+				if (year !== undefined) return year.answer;
 				// A typed request to write is read by core, with no model: it is a proposal to confirm, or words about why not.
 				const outcome = await bobAct({
 					question,

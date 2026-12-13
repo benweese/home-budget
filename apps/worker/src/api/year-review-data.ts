@@ -48,7 +48,18 @@ async function balancesOf(
 			settings: settingsOn(household, clock),
 			jobHealth,
 		});
-		const home = partnerHome(snapshot, clock.now);
+		// Discord's shared guest is a viewer with no person row (a Member with no private envelopes): the page's own functions read
+		// the viewer from the people, so the snapshot gets that Member's row, as Bob's tools give one.
+		const known = snapshot.people.some((p) => p.id === viewer.id);
+		const home = partnerHome(
+			known
+				? snapshot
+				: {
+						...snapshot,
+						people: [...snapshot.people, { id: viewer.id, name: viewer.name, role: "member", avatar: null }],
+					},
+			clock.now,
+		);
 		return { checkingCents: home.checkingCents, heldBackCents: home.envelopes.openCents };
 	} catch (error) {
 		if (error instanceof ApiError && error.code === "balance_unknown") return undefined;

@@ -5,7 +5,7 @@ spent most at, what the funds saved, and seven short insights. The numbers and t
 (`year-review/`); the page that draws them is **Year in review** in the app.
 
 There is **no AI** in it. Every figure and every sentence is made by plain, tested rules from the household's own entries.
-The rules are MR-280 to MR-289 in [Money rules](./money-rules#year-in-review).
+The rules are MR-280 to MR-290 in [Money rules](./money-rules#year-in-review).
 
 ## Where it lives
 
@@ -25,6 +25,18 @@ The rules are MR-280 to MR-289 in [Money rules](./money-rules#year-in-review).
   the way Insights does, and starts the runway from the **same two figures Can I spend this? starts from**: today's checking
   balance in the forecast, and what the open envelopes hold back (MR-054). While the bank has not reported checking, the runway
   says the balances are not known.
+
+## On the dashboard and in Bob
+
+- **The dashboard card** is **Year in review**, one of the cards under **Add a widget** (nobody has it to start with). Three lines, from core's
+  `yearReviewCard`: the year's total ("You spent ... so far in 2026, in N purchases."), the leak finder when a store leaks (else what spending
+  cost in hours of work, else what subscriptions cost a year, else no line) and the runway. Nothing on record says so in one sentence. It
+  loads the review only when it is on the page, shows loading and an error with Try again, and has no link: the Account page is the one
+  way to the page. See [The dashboard](./dashboard).
+- **Bob answers without a model.** Each insight, the funds and the year in a few lines are one question or one tap (a chip) in Ask Bob and in
+  Discord: "what are my small leaks?", "did my raise go to savings?", "how many hours did eating out cost?". The answer is the insight's own
+  sentence, the same words as here. See [Bob](./bob#year-in-review-questions-with-no-model-mr-290) and MR-290 in
+  [Money rules](./money-rules#year-in-review).
 
 ## The hours a week setting
 

@@ -67,6 +67,14 @@ test("first visit: a heading, what Bob does, the suggested questions as buttons,
 		"What is left in each envelope?",
 		"How are the funds doing?",
 		"What bills are coming up?",
+		"Show my year in review",
+		"How many hours did my spending cost?",
+		"What are my small leaks?",
+		"What do my subscriptions cost a year?",
+		"How long would my money last if income stopped?",
+		"Did my raise go to savings?",
+		"Which envelopes do I keep going over?",
+		"What were my best and worst weeks?",
 		"Can you plan savings for something?",
 	]);
 	// Native buttons that are 44px targets, in a real list.
@@ -107,6 +115,14 @@ test("the member is offered every question, the same as the admin", async () => 
 		"What is left in each envelope?",
 		"How are the funds doing?",
 		"What bills are coming up?",
+		"Show my year in review",
+		"How many hours did my spending cost?",
+		"What are my small leaks?",
+		"What do my subscriptions cost a year?",
+		"How long would my money last if income stopped?",
+		"Did my raise go to savings?",
+		"Which envelopes do I keep going over?",
+		"What were my best and worst weeks?",
 		"Can you plan savings for something?",
 	]);
 });
@@ -457,7 +473,7 @@ test("Tab goes through the suggested questions, then the field, then the button,
 	const first = root.querySelector<HTMLElement>(".bob-chip-list button");
 	first?.focus();
 	const walked: (string | null | undefined)[] = [document.activeElement?.textContent];
-	for (let i = 0; i < 8; i++) {
+	for (let i = 0; i < 16; i++) {
 		await userEvent.tab();
 		walked.push(
 			document.activeElement instanceof HTMLInputElement
@@ -465,16 +481,24 @@ test("Tab goes through the suggested questions, then the field, then the button,
 				: document.activeElement?.textContent,
 		);
 	}
-	expect(walked.slice(0, 7)).toEqual([
+	expect(walked.slice(0, 15)).toEqual([
 		"How much is in checking today?",
 		"Why is the tightest day so low?",
 		"When is the next payday?",
 		"What is left in each envelope?",
 		"How are the funds doing?",
 		"What bills are coming up?",
+		"Show my year in review",
+		"How many hours did my spending cost?",
+		"What are my small leaks?",
+		"What do my subscriptions cost a year?",
+		"How long would my money last if income stopped?",
+		"Did my raise go to savings?",
+		"Which envelopes do I keep going over?",
+		"What were my best and worst weeks?",
 		"Can you plan savings for something?",
 	]);
-	expect(walked.slice(7)).toEqual([`[${W.formLabel}]`, W.submit]);
+	expect(walked.slice(15)).toEqual([`[${W.formLabel}]`, W.submit]);
 });
 
 test("a chip is pressed with the keyboard: Enter and Space both ask", async () => {

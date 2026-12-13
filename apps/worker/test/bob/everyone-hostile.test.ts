@@ -49,7 +49,8 @@ describe("no suggested question gives a Member anything admin-only", () => {
 			for (const chip of BOB_CHIPS) {
 				const answer = await q(asker, chip.label);
 				expect(answer.kind, chip.id).toBe("answer");
-				expect(textOf(answer), `${asker.id}/${chip.id}`).not.toSatisfy(leaks);
+				// Where to set the hours a week ("in Settings") is the year in review's own sentence, not a setting's value.
+				expect(textOf(answer).replace("in Settings", ""), `${asker.id}/${chip.id}`).not.toSatisfy(leaks);
 			}
 		});
 	}
