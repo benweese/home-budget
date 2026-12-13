@@ -393,6 +393,17 @@ describe("subscriptionAudit: what went up", () => {
 		expect(rise(items).map((r) => [r.id, r.oldCents, r.newCents])).toEqual([["a2", 1_000, 1_100]]);
 	});
 
+	it("hides the name of a chain when any of its rows is marked, even if only an older row is", () => {
+		const items = [
+			sub("o", "Secret club", -1_000, monthly("2025-01-01", "2026-05-31")),
+			sub("n", "Secret club", -1_500, monthly("2026-06-01")),
+		];
+		const audit = subscriptionAudit(snap(items), { hiddenIds: new Set(["o"]) });
+		expect(audit.lines.map((l) => [l.name, l.private])).toEqual([["A private subscription", true]]);
+		expect(audit.rises.map((r) => [r.name, r.private])).toEqual([["A private subscription", true]]);
+		expect(JSON.stringify(audit)).not.toContain("Secret");
+	});
+
 	it("reads weekly and yearly rows in a chain the same way", () => {
 		const items = [
 			sub("w1", "Raven feed", -100, weekly("2025-01-06", 1, "2026-06-30")),

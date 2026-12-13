@@ -216,7 +216,8 @@ export function subscriptionAudit(
 			else if (last !== undefined) endedCount += 1;
 			continue;
 		}
-		const hidden = hiddenIds.has(current.id);
+		// One row marked hides the whole subscription: a price change makes a new row, which must not undo the mark.
+		const hidden = chain.some((row) => hiddenIds.has(row.id));
 		const name = hidden ? PRIVATE_SUBSCRIPTION_NAME : current.name;
 		const yearlyCents = yearlyOf(current);
 		lines.push({
