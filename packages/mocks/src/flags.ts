@@ -27,9 +27,13 @@ import {
 	type LedgerSnapshot,
 } from "@home-budget/core";
 import { envelopes } from "./addams.ts";
+import { recurringRecords } from "./recurring.ts";
 import { ledgerRecurring, ledgerSnapshot, ledgerToday } from "./ledger.ts";
 
 const d = parseIsoDate;
+
+/** The Gargoyle Gazette's id on the Recurring page, so the price flag is linked to the item "Yes, update the recurring amount" changes. */
+const gazetteId = recurringRecords().find((item) => item.name === "Gargoyle Gazette")?.id ?? "recurring-008";
 
 /** The day the flags are worked out for: the demo's Thursday. */
 export const flagsToday: IsoDate = ledgerToday;
@@ -85,31 +89,25 @@ function extraEntries(): FlagEntry[] {
 		planted("2026-12-02", 21_000, "Hemlock & Co.", { privateBy: "morticia" }),
 		// A price that went up: a Recurring subscription's two posted charges at $9.99, then the first at $12.99.
 		planted("2026-10-02", 999, "Gargoyle Gazette", {
-			recurring: { itemId: "gazette", scheduled: d("2026-10-02") },
+			recurring: { itemId: gazetteId, scheduled: d("2026-10-02") },
 		}),
 		planted("2026-11-02", 999, "Gargoyle Gazette", {
-			recurring: { itemId: "gazette", scheduled: d("2026-11-02") },
+			recurring: { itemId: gazetteId, scheduled: d("2026-11-02") },
 		}),
 		planted("2026-12-02", 1_299, "Gargoyle Gazette", {
-			recurring: { itemId: "gazette", scheduled: d("2026-12-02") },
+			recurring: { itemId: gazetteId, scheduled: d("2026-12-02") },
 		}),
 	];
 }
 
-/** The Recurring items the flags read: the Ledger's own, plus one bill that has not shown up. */
+/** The Recurring items the flags read: the Ledger's own (the Gargoyle Gazette is a subscription), plus one bill that has not shown up. */
 const flagRecurring = (): FlagRecurring[] => [
 	// An allowance is money moved to a child, not a bill that can go missing.
-	...ledgerRecurring.map((item): FlagRecurring => ({
-		...item,
-		kind: /allowance/i.test(item.name) ? "transfer" : "fixed",
-	})),
-	{
-		id: "gazette",
-		name: "Gargoyle Gazette",
-		amountCents: -999,
-		schedule: { unit: "month", every: 1, day: 2, start: d("2026-01-01"), shift: "none" },
-		kind: "subscription",
-	},
+	...ledgerRecurring.map((item): FlagRecurring => {
+		// The Gazette goes by its Recurring page id here, so the flag points at the item "Yes, update the recurring amount" changes.
+		if (item.name === "Gargoyle Gazette") return { ...item, id: gazetteId, kind: "subscription" };
+		return { ...item, kind: /allowance/i.test(item.name) ? "transfer" : "fixed" };
+	}),
 	{
 		id: "moat-cleaning",
 		name: "Moat cleaning",

@@ -1124,6 +1124,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		...recurring,
 		...createMockFlags({
 			personId,
+			isAdmin: role === "admin",
 			now: base,
 			timeZone: reconcileStart.timeZone,
 			fail: () => (broken ? unreachable() : undefined),

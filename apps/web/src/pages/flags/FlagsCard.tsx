@@ -21,6 +21,9 @@ export const REMIND_WORDS = "Remind me in a week";
 export const UPDATE_RULE_WORDS = "Yes, update the recurring amount";
 /** The visible words of the two answers that leave the recurring amount alone: "It's fine" is "No, just this time". */
 export const NO_JUST_THIS_WORDS = "No, just this time";
+/** A Member's way to ask the admin for that update (MR-282): one press, the flag then says who asked. */
+export const ASK_ADMIN_WORDS = "Ask the admin to update it";
+export const askAdminLabel = (flag: Flag): string => answerLabel(ASK_ADMIN_WORDS, flag);
 export const updateRuleLabel = (flag: Flag): string => answerLabel(UPDATE_RULE_WORDS, flag);
 
 /** The name of a flag's "It's fine" button for a screen reader: it starts with the visible words and tells two flags of one kind apart. */
@@ -44,48 +47,76 @@ export function FlagAnswers({
 }) {
 	const busy = flags.busy.value.has(flag.id);
 	const updatable = flag.facts.rule === "price-up" && flags.canChangeRule.value;
+	const askable = flag.facts.rule === "price-up" && flag.asked === undefined && flags.canAsk.value;
+	const askedText = flag.facts.rule === "price-up" ? flags.askedText(flag) : undefined;
 	return (
-		<div class="flag-actions">
-			{updatable && (
-				<Button
-					variant="secondary"
-					label={updateRuleLabel(flag)}
-					busy={busy}
-					onPress={() => {
-						void flags.updateRule(flag);
+		<>
+			{askedText !== undefined && (
+				<p
+					class="flag-asked"
+					tabIndex={-1}
+					ref={(element) => {
+						element?.setAttribute("data-flag-ask", flag.id);
 					}}
 				>
-					{UPDATE_RULE_WORDS}
-				</Button>
+					<Icon name="info" />
+					<span>{askedText}</span>
+				</p>
 			)}
-			<Button
-				variant="secondary"
-				label={updatable ? answerLabel(NO_JUST_THIS_WORDS, flag) : fineLabel(flag)}
-				busy={busy}
-				{...(itemRef
-					? {
-							buttonRef: (element: HTMLButtonElement | null) => {
-								element?.setAttribute("data-flag-item", flag.id);
-							},
-						}
-					: {})}
-				onPress={() => {
-					void flags.dismiss(flag);
-				}}
-			>
-				{updatable ? NO_JUST_THIS_WORDS : FINE_WORDS}
-			</Button>
-			<Button
-				variant="secondary"
-				label={remindLabel(flag)}
-				busy={busy}
-				onPress={() => {
-					void flags.remind(flag);
-				}}
-			>
-				{REMIND_WORDS}
-			</Button>
-		</div>
+			<div class="flag-actions">
+				{askable && (
+					<Button
+						variant="secondary"
+						label={askAdminLabel(flag)}
+						busy={busy}
+						onPress={() => {
+							void flags.askAdmin(flag);
+						}}
+					>
+						{ASK_ADMIN_WORDS}
+					</Button>
+				)}
+				{updatable && (
+					<Button
+						variant="secondary"
+						label={updateRuleLabel(flag)}
+						busy={busy}
+						onPress={() => {
+							void flags.updateRule(flag);
+						}}
+					>
+						{UPDATE_RULE_WORDS}
+					</Button>
+				)}
+				<Button
+					variant="secondary"
+					label={updatable ? answerLabel(NO_JUST_THIS_WORDS, flag) : fineLabel(flag)}
+					busy={busy}
+					{...(itemRef
+						? {
+								buttonRef: (element: HTMLButtonElement | null) => {
+									element?.setAttribute("data-flag-item", flag.id);
+								},
+							}
+						: {})}
+					onPress={() => {
+						void flags.dismiss(flag);
+					}}
+				>
+					{updatable ? NO_JUST_THIS_WORDS : FINE_WORDS}
+				</Button>
+				<Button
+					variant="secondary"
+					label={remindLabel(flag)}
+					busy={busy}
+					onPress={() => {
+						void flags.remind(flag);
+					}}
+				>
+					{REMIND_WORDS}
+				</Button>
+			</div>
+		</>
 	);
 }
 

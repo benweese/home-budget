@@ -979,6 +979,32 @@ export const flagDismissals = sqliteTable(
 );
 
 /**
+ * A Member's request that the admin update the recurring amount behind a price that went up (MR-282, docs/flags.md). Append-only like
+ * the other logs (migration 0039's triggers) and never changes the Recurring page: the admin still presses Yes or No. One row per flag
+ * id at most (a unique index), so a second press, by anyone, asks nothing new. `flag_id` is a flag's stable id (a hash, no text from the
+ * household) and is only written for a price-up flag the rules raise right then. `request_id` makes a press idempotent.
+ */
+export const flagAsks = sqliteTable(
+	"flag_asks",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		requestId: text("request_id").notNull(),
+		flagId: text("flag_id").notNull(),
+		askedBy: text("asked_by")
+			.notNull()
+			.references(() => people.id),
+		at: text("at").notNull(),
+	},
+	(t) => [
+		check("flag_asks_at", isoTimestamp(t.at)),
+		check("flag_asks_request", sql`length(${t.requestId}) BETWEEN 8 AND 58`),
+		check("flag_asks_flag", sql`length(${t.flagId}) BETWEEN 10 AND 64`),
+		uniqueIndex("flag_asks_request_idx").on(t.requestId),
+		uniqueIndex("flag_asks_flag_idx").on(t.flagId),
+	],
+);
+
+/**
  * "Look at this later" marks on Lynx Ledger lines (MR-248 to MR-250, docs/flags.md). Append-only like the other logs (migration 0037's
  * triggers): putting a mark on is a row with `marked` = 1, taking it off a new row with `marked` = 0, and the newest row for an entry
  * says which. Household-wide: either person marks or clears a line for both. A mark's own row id is what its flag's id is made from,
@@ -1081,6 +1107,7 @@ export const TABLES = [
 	bobAsks,
 	bobProposals,
 	flagDismissals,
+	flagAsks,
 	entryFlagMarks,
 	occurrenceChanges,
 ] as const;

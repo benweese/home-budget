@@ -224,6 +224,7 @@ describe("routes any signed-in person may call", () => {
 			"POST /api/envelope-editor/:id/close",
 			"POST /api/envelope-editor/:id/reopen",
 			"POST /api/envelope-moves",
+			"POST /api/flags/ask",
 			"POST /api/flags/dismiss",
 			"POST /api/flags/marks",
 			"POST /api/flags/undo",

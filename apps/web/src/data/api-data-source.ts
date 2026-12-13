@@ -974,6 +974,12 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(await sendJson(`${base}/api/flags/undo`, { flagId, requestId }), flagWriteAnswerSchema),
 			),
 
+		// A Member asks the admin to update the recurring amount behind a price that went up (MR-282).
+		askAdminToUpdateFlag: (flagId: string, requestId: string): Promise<FlagWriteAnswer> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/flags/ask`, { flagId, requestId }), flagWriteAnswerSchema),
+			),
+
 		// A "look at this later" mark on a Ledger line, or taking it off (MR-248): the answer is checked by core's wire schema.
 		markEntryForLater: (entryId: string, marked: boolean, requestId: string): Promise<FlagMarkAnswer> =>
 			call(async () =>

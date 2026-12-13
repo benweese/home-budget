@@ -76,7 +76,7 @@ describe("loading", () => {
 describe("the list, the filter and ended items", () => {
 	it("words the list through core, and the filter narrows it without touching the counts of problems", async () => {
 		const { ctrl } = await ready({ recurring: "problems" });
-		expect(names(ctrl)).toHaveLength(10);
+		expect(names(ctrl)).toHaveLength(11);
 		const problems = ctrl.page()?.problemText;
 		ctrl.setFilter("cobweb");
 		expect(names(ctrl)).toEqual(["Cobweb refund"]);
@@ -88,15 +88,15 @@ describe("the list, the filter and ended items", () => {
 	it("narrows to one kind, together with the words, and builds the words again when the kind changes", async () => {
 		const { ctrl } = await ready({ recurring: "kinds" });
 		const all = ctrl.page();
-		expect(names(ctrl)).toHaveLength(12);
+		expect(names(ctrl)).toHaveLength(13);
 		ctrl.setKindFilter("subscription");
 		expect(ctrl.page()).not.toBe(all);
-		expect(names(ctrl).sort()).toEqual(["Cobweb TV", "Spider times"]);
+		expect(names(ctrl).sort()).toEqual(["Cobweb TV", "Gargoyle Gazette", "Spider times"]);
 		ctrl.setFilter("spider");
 		expect(names(ctrl)).toEqual(["Spider times"]);
 		ctrl.setKindFilter("");
 		ctrl.setFilter("");
-		expect(names(ctrl)).toHaveLength(12);
+		expect(names(ctrl)).toHaveLength(13);
 	});
 
 	it("an ended item is hidden until Show ended items is ticked", async () => {
@@ -836,28 +836,28 @@ describe("Show, the groups and the buttons that vanish", () => {
 	it("Show starts at All; Needs fixing narrows the rows and never the whole-table counts", async () => {
 		const { ctrl } = await ready({ recurring: "problems" });
 		expect(ctrl.show.value).toBe("all");
-		expect(ctrl.list()?.rowCount).toBe(10);
+		expect(ctrl.list()?.rowCount).toBe(11);
 		ctrl.setShow("fixing");
 		expect(ctrl.list()?.rowCount).toBe(3);
-		// Against the open items, the base of "9 items.": the ended Old gym is drawn (it has a problem) but isn't counted.
-		expect(ctrl.list()?.countText).toBe("Showing 2 of 9.");
+		// Against the open items, the base of "10 items.": the ended Old gym is drawn (it has a problem) but isn't counted.
+		expect(ctrl.list()?.countText).toBe("Showing 2 of 10.");
 		expect(ctrl.page()?.problemText).toBe("3 need fixing.");
 	});
 
 	it("Ended turns Show ended items on, and unticking that box puts Show back to All", async () => {
 		const { ctrl } = await ready({ recurring: "history" });
-		expect(ctrl.list()?.rowCount).toBe(7);
+		expect(ctrl.list()?.rowCount).toBe(8);
 		ctrl.setShow("ended");
 		expect(ctrl.showEnded.value).toBe(true);
 		expect(ctrl.list()?.groups.map((g) => g.group.id)).toEqual(["ended"]);
 		expect(ctrl.list()?.rowCount).toBe(1);
 		ctrl.setShowEnded(false);
 		expect(ctrl.show.value).toBe("all");
-		expect(ctrl.list()?.rowCount).toBe(7);
+		expect(ctrl.list()?.rowCount).toBe(8);
 		// Ticking the box alone leaves Show alone.
 		ctrl.setShowEnded(true);
 		expect(ctrl.show.value).toBe("all");
-		expect(ctrl.list()?.rowCount).toBe(8);
+		expect(ctrl.list()?.rowCount).toBe(9);
 	});
 
 	it("keeps the groups, the summary and the list in step with the table, and none before it has loaded", async () => {

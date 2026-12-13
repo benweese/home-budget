@@ -10,7 +10,7 @@ the same Flags card and the same line disclosure, with the same two answers.
 
 **There is no AI in this.** Every flag is a plain comparison against the household's own history, the same on every run: the same
 numbers give the same flags with the same ids. The rules are in `packages/core/src/flags/`, one file each, and the money rules
-list is MR-240 to MR-250, MR-280 and MR-281 ([Money rules](./money-rules#warning-flags)).
+list is MR-240 to MR-250 and MR-280 to MR-282 ([Money rules](./money-rules#warning-flags)).
 
 ## Where they show
 
@@ -54,7 +54,7 @@ A **seventh** flag is not worked out either: **Marked to look at later** (MR-248
 
 An **eighth** rule, **The price went up** (MR-280), is a comparison like the first five but reads the Recurring list: for each subscription or fixed bill it compares the newest posted charge standing for the item (linked to it, or at its store and linked to none: `chargeStandsForItem`) with the one before it.
 
-On **The price went up**, the admin is also asked **Update the recurring amount from now on?** (MR-256), on the Flags card and under the Ledger line. **Yes, update the recurring amount** is the Recurring page's own save at the new charge's size from that charge's day, with its audit line and history; the flag is then answered. **No, just this time** is the usual "It's fine". A Member has the usual two answers.
+On **The price went up**, the admin is also asked **Update the recurring amount from now on?** (MR-256), on the Flags card and under the Ledger line. **Yes, update the recurring amount** is the Recurring page's own save at the new charge's size from that charge's day, with its audit line and history; the flag is then answered. **No, just this time** is the usual "It's fine". A Member has the usual two answers and one more, **Ask the admin to update it** (MR-282): one press, kept once per flag (a table of its own, `flag_asks`), with an audit line. It changes nothing on the Recurring page and does not answer the flag. The flag then reads "You asked the admin to update the recurring amount." to that Member, "Morticia asked you to update the recurring amount." to the admin (above Yes and No, just this time) and "Morticia asked the admin to update the recurring amount." to another Member; the button is gone once asked, and a second press by anyone writes nothing. Focus moves to that line after the press. The admin has no ask button.
 
 ### Severity
 
