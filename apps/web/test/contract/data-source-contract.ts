@@ -10,6 +10,7 @@
 
 import {
 	addDays,
+	remindInAWeek,
 	dashboardHome,
 	dateInZone,
 	envelopeWeek,
@@ -28,6 +29,7 @@ import {
 } from "@home-budget/core";
 import {
 	dashboardSnapshotSchema,
+	flagMarkAnswerSchema,
 	flagsViewSchema,
 	insightsViewSchema,
 	ledgerSnapshotSchema,
@@ -1916,6 +1918,42 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				expect((await source.flagsSnapshot()).flags.some((flag) => flag.id === first.id)).toBe(true);
 			});
 
+			it("Remind me in a week hides the flag with a last day, and Undo brings it back (the newest answer wins)", async () => {
+				const source = await world.open("gomez");
+				const view = await source.flagsSnapshot();
+				const first = view.flags.at(0);
+				if (first === undefined) throw new Error("no flag to remind");
+				const { hiddenThrough } = remindInAWeek(view.today);
+				const done = await source.dismissFlag(first.id, requestId(), hiddenThrough);
+				expect(done).toEqual({ kind: "done", flagId: first.id, repeat: false });
+				expect((await source.flagsSnapshot()).flags.some((flag) => flag.id === first.id)).toBe(false);
+				// An Undo shows it again, and a plain dismissal after that hides it for good once more.
+				await source.undoDismissFlag(first.id, requestId());
+				expect((await source.flagsSnapshot()).flags.some((flag) => flag.id === first.id)).toBe(true);
+				await source.dismissFlag(first.id, requestId());
+				expect((await source.flagsSnapshot()).flags.some((flag) => flag.id === first.id)).toBe(false);
+				await source.undoDismissFlag(first.id, requestId());
+			});
+
+			it("a last day that is not after today, or is more than a year out, is refused with words and writes nothing", async () => {
+				const source = await world.open("gomez");
+				const view = await source.flagsSnapshot();
+				const first = view.flags.at(0);
+				if (first === undefined) throw new Error("no flag");
+				for (const bad of [addDays(view.today, 0), addDays(view.today, -1), addDays(view.today, 366)]) {
+					const error: unknown = await source.dismissFlag(first.id, requestId(), bad).then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+					expect(error, bad).toBeInstanceOf(DataSourceError);
+				}
+				expect((await source.flagsSnapshot()).flags.some((flag) => flag.id === first.id)).toBe(true);
+				// A year out exactly is allowed.
+				const edge = await source.dismissFlag(first.id, requestId(), addDays(view.today, 365));
+				expect(edge.kind).toBe("done");
+				await source.undoDismissFlag(first.id, requestId());
+			});
+
 			it("an id nothing raises is an answer, not an error, and writes nothing", async () => {
 				const source = await world.open("morticia");
 				const before = await source.flagsSnapshot();
@@ -1943,6 +1981,150 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				await source.undoDismissFlag(first.id, requestId());
 			});
 		});
+
+		describe.runIf(world.ledger === true)(
+			"Look at this later: a mark on a Ledger line (MR-248 to MR-250)",
+			() => {
+				/** A fresh line to mark, written by the signed-in person (so the test needs no id that only one source has). */
+				async function newLine(source: DataSource, name: string): Promise<string> {
+					const note = unique(`${name} `);
+					const request: LedgerAddRequest = {
+						direction: "out",
+						amountText: "6.40",
+						note,
+						date: "2026-12-02",
+						private: false,
+					};
+					const added = await source.addTransaction({ ...request, requestId: requestId() });
+					if (!added.ok) throw new Error("the line was not added");
+					return added.entryId;
+				}
+
+				it("either person marks a line: the flag shows for both, the view lists the line, and taking the mark off removes both", async () => {
+					const gomez = await world.open("gomez");
+					const entryId = await newLine(gomez, "marked");
+					const done = await gomez.markEntryForLater(entryId, true, requestId());
+					expect(flagMarkAnswerSchema.parse(JSON.parse(JSON.stringify(done)))).toEqual({
+						kind: "done",
+						entryId,
+						marked: true,
+						repeat: false,
+					});
+					// Where both people read one store the other person sees it too (a mock source has a store of its own).
+					for (const who of world.shared === true ? (["gomez", "morticia"] as const) : (["gomez"] as const)) {
+						const view = await (who === "gomez" ? gomez : await world.open(who)).flagsSnapshot();
+						expect(flagsViewSchema.parse(JSON.parse(JSON.stringify(view)))).toEqual(view);
+						expect(view.markedEntryIds).toContain(entryId);
+						const flag = view.flags.find((f) => f.subject.entryIds.includes(entryId));
+						expect(flag).toMatchObject({
+							rule: "look-later",
+							severity: "medium",
+							title: "Marked to look at later",
+							chip: "Flag: look at this later",
+						});
+						expect(flag?.reason).toMatch(/^Gomez marked .+ to look at later\.$/);
+					}
+					const offBy = world.shared === true ? await world.open("morticia") : gomez;
+					const off = await offBy.markEntryForLater(entryId, false, requestId());
+					expect(off).toEqual({ kind: "done", entryId, marked: false, repeat: false });
+					const after = await gomez.flagsSnapshot();
+					expect(after.markedEntryIds).not.toContain(entryId);
+					expect(after.flags.some((f) => f.subject.entryIds.includes(entryId))).toBe(false);
+				});
+
+				it("the line itself is not changed by a mark or by taking it off", async () => {
+					const source = await world.open("gomez");
+					const entryId = await newLine(source, "unchanged");
+					const find = async () =>
+						(await source.ledgerSnapshot()).ledger.entries.find((entry) => entry.id === entryId);
+					const before = await find();
+					expect(before).toBeDefined();
+					await source.markEntryForLater(entryId, true, requestId());
+					await source.markEntryForLater(entryId, false, requestId());
+					expect(await find()).toEqual(before);
+				});
+
+				it("the same press again is a repeat, a line already that way writes nothing, and a used request id for another press is refused", async () => {
+					const source = await world.open("gomez");
+					const entryId = await newLine(source, "repeat");
+					const press = requestId();
+					await source.markEntryForLater(entryId, true, press);
+					expect(await source.markEntryForLater(entryId, true, press)).toEqual({
+						kind: "done",
+						entryId,
+						marked: true,
+						repeat: true,
+					});
+					// Already marked: another press to mark it is a repeat too, and the flag keeps its id (so an answer to it holds).
+					const flag = (await source.flagsSnapshot()).flags.find((f) => f.subject.entryIds.includes(entryId));
+					expect(await source.markEntryForLater(entryId, true, requestId())).toMatchObject({ repeat: true });
+					const same = (await source.flagsSnapshot()).flags.find((f) => f.subject.entryIds.includes(entryId));
+					expect(same?.id).toBe(flag?.id);
+					const error: unknown = await source.markEntryForLater(entryId, false, press).then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+					expect(error).toBeInstanceOf(DataSourceError);
+					await source.markEntryForLater(entryId, false, requestId());
+				});
+
+				it("a mark's flag can be answered It's fine (the mark stays) and brought back with Undo", async () => {
+					const source = await world.open("morticia");
+					const entryId = await newLine(source, "answered");
+					await source.markEntryForLater(entryId, true, requestId());
+					const flag = (await source.flagsSnapshot()).flags.find((f) => f.subject.entryIds.includes(entryId));
+					if (flag === undefined) throw new Error("no flag");
+					expect(await source.dismissFlag(flag.id, requestId())).toMatchObject({ kind: "done" });
+					const hidden = await source.flagsSnapshot();
+					expect(hidden.flags.some((f) => f.id === flag.id)).toBe(false);
+					expect(hidden.markedEntryIds).toContain(entryId);
+					await source.undoDismissFlag(flag.id, requestId());
+					expect((await source.flagsSnapshot()).flags.some((f) => f.id === flag.id)).toBe(true);
+					await source.markEntryForLater(entryId, false, requestId());
+				});
+
+				it("a new mark is refused with words once the most at once (90) are on, and taking one off makes room again", async () => {
+					const source = await world.open("gomez");
+					const made: string[] = [];
+					try {
+						let refused: string | undefined;
+						// Marks left by other tests count too, so mark until the answer is a refusal (never more than 91 new lines are needed).
+						for (let i = 0; i < 95 && refused === undefined; i += 1) {
+							const entryId = await newLine(source, "capped");
+							made.push(entryId);
+							const answer = await source.markEntryForLater(entryId, true, requestId());
+							if (answer.kind === "unknown") refused = answer.message;
+						}
+						expect(refused).toBe("That's the most marks at once (90). Take one off first.");
+						const last = made.at(-1) ?? "";
+						expect((await source.flagsSnapshot()).markedEntryIds).not.toContain(last);
+						const first = made.at(0) ?? "";
+						expect(await source.markEntryForLater(first, false, requestId())).toMatchObject({
+							kind: "done",
+							repeat: false,
+						});
+						expect(await source.markEntryForLater(last, true, requestId())).toMatchObject({
+							kind: "done",
+							repeat: false,
+						});
+					} finally {
+						for (const id of made) await source.markEntryForLater(id, false, requestId());
+					}
+					// About 190 requests to a local Worker: on a busy runner that is more than the 5 s default.
+				}, 60_000);
+
+				it("a line that is not on the Ledger is an answer with words, not an error, and nothing is written", async () => {
+					const source = await world.open("gomez");
+					const before = await source.flagsSnapshot();
+					const answer = await source.markEntryForLater("no-such-line-anywhere", true, requestId());
+					expect(answer.kind).toBe("unknown");
+					if (answer.kind === "unknown") expect(answer.message.length).toBeGreaterThan(10);
+					const after = await source.flagsSnapshot();
+					expect(after.markedEntryIds).toEqual(before.markedEntryIds);
+					expect(after.flags).toEqual(before.flags);
+				});
+			},
+		);
 
 		describe("the Savings plans page: both people read and write, a private plan stays its maker's", () => {
 			const fields = (name: string, over: Partial<PlanFields> = {}): PlanFields => ({

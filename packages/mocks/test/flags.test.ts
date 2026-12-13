@@ -8,7 +8,14 @@ describe("the demo's flags", () => {
 
 	test("plant one flag of every kind, and nothing for the near-misses", () => {
 		expect(new Set(raised.map((f) => f.rule))).toEqual(
-			new Set(["big-charge", "double-charge", "new-subscription", "missing-bill", "envelope-pace"]),
+			new Set([
+				"big-charge",
+				"double-charge",
+				"new-subscription",
+				"missing-bill",
+				"envelope-pace",
+				"look-later",
+			]),
 		);
 		expect(of("double-charge").map((f) => f.name)).toEqual(["Crypt Coffee Cart"]);
 		expect(of("new-subscription").map((f) => f.name)).toEqual(["Ghoulflix"]);

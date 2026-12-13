@@ -21,7 +21,8 @@ async function open(source: DataSource, width = 414) {
 	return { root, flags };
 }
 const admin = () => createMockDataSource({ as: "admin" });
-const dismissButtons = () => page.getByRole("button", { name: /^Dismiss: / });
+const fineButtons = () => page.getByRole("button", { name: /^It's fine: / });
+const remindButtons = () => page.getByRole("button", { name: /^Remind me in a week: / });
 const waitForList = async (root: HTMLElement) => {
 	await vi.waitFor(() => {
 		expect(root.querySelectorAll(".flag-item").length).toBeGreaterThan(0);
@@ -38,7 +39,7 @@ const emptied = (source: DataSource): DataSource => ({
 });
 
 describe("a flag about no money", () => {
-	test("a canary flag shows no $0.00 and its Dismiss name carries none either", async () => {
+	test("a canary flag shows no $0.00 and its answer names carry none either", async () => {
 		const source = admin();
 		const canary: FlagsView["flags"][number] = {
 			id: "flag-canary-hit-0a1b2c3d4e5",
@@ -65,7 +66,12 @@ describe("a flag about no money", () => {
 		expect(root.textContent).not.toContain("$0.00");
 		expect(root.querySelector(".flag-amount")).toBeNull();
 		await expect
-			.element(page.getByRole("button", { name: "Dismiss: A canary token was caught, Thu, Dec 3" }))
+			.element(page.getByRole("button", { name: "It's fine: A canary token was caught, Thu, Dec 3" }))
+			.toBeVisible();
+		await expect
+			.element(
+				page.getByRole("button", { name: "Remind me in a week: A canary token was caught, Thu, Dec 3" }),
+			)
 			.toBeVisible();
 	});
 });
@@ -105,10 +111,10 @@ describe("each state", () => {
 		await open(emptied(admin()));
 		await expect.element(page.getByText("Nothing looks off.")).toBeVisible();
 		await expect.element(page.getByText("Checked today, 10:00 AM.")).toBeVisible();
-		expect(dismissButtons().elements()).toHaveLength(0);
+		expect(fineButtons().elements()).toHaveLength(0);
 	});
 
-	test("a list: each flag says how much it matters in words, what it is, why, how much, and has its own Dismiss", async () => {
+	test("a list: each flag says how much it matters in words, what it is, why, how much, and has its own two answers", async () => {
 		const { root, flags } = await open(admin());
 		await waitForList(root);
 		const items = [...root.querySelectorAll(".flag-item")];
@@ -122,36 +128,85 @@ describe("each state", () => {
 			expect(item?.querySelector(".hb-money")).not.toBeNull();
 			expect(item?.querySelector(".flag-title")?.tagName).toBe("H3");
 		}
-		expect(dismissButtons().elements()).toHaveLength(items.length);
+		expect(fineButtons().elements()).toHaveLength(items.length);
+		expect(remindButtons().elements()).toHaveLength(items.length);
 	});
 });
 
-describe("Dismiss and Undo", () => {
-	test("Dismiss takes the flag off, says so in a status, and focus lands on that flag's Undo", async () => {
+describe("It's fine, Remind me in a week and Undo", () => {
+	test("It's fine takes the flag off, says so in a status, and focus lands on that flag's Undo", async () => {
 		const { root, flags } = await open(admin());
 		await waitForList(root);
 		const first = viewOf(flags).flags.at(0);
 		if (first === undefined) throw new Error("no flag");
 		const before = root.querySelectorAll(".flag-item").length;
-		await dismissButtons().first().click();
+		await fineButtons().first().click();
 		await vi.waitFor(() => {
 			expect(root.querySelectorAll(".flag-item")).toHaveLength(before - 1);
 		});
-		await expect.element(page.getByText(`Dismissed: ${first.title}.`).first()).toBeVisible();
-		expect(root.querySelector("[role='status']:not(:empty)")?.textContent).toContain("Dismissed");
+		await expect.element(page.getByText(`It's fine: ${first.title}.`).first()).toBeVisible();
+		expect(root.querySelector("[role='status']:not(:empty)")?.textContent).toContain("It's fine");
 		await vi.waitFor(() => {
 			expect(document.activeElement?.getAttribute("data-flag-undo")).toBe(first.id);
 		});
 		expect(document.activeElement?.textContent).toBe("Undo");
 	});
 
-	test("Undo brings it back in its place and focus returns to its Dismiss", async () => {
+	test("Remind me in a week takes the flag off, says the day it comes back, and focus lands on that flag's Undo", async () => {
 		const { root, flags } = await open(admin());
 		await waitForList(root);
 		const first = viewOf(flags).flags.at(0);
 		if (first === undefined) throw new Error("no flag");
 		const before = root.querySelectorAll(".flag-item").length;
-		await dismissButtons().first().click();
+		await remindButtons().first().click();
+		await vi.waitFor(() => {
+			expect(root.querySelectorAll(".flag-item")).toHaveLength(before - 1);
+		});
+		// The demo's Thursday is Dec 3: it comes back a week on.
+		const words = `Reminded in a week: ${first.title}. It comes back on Thu, Dec 10.`;
+		await expect.element(page.getByText(words).first()).toBeVisible();
+		expect(root.querySelector("[role='status']:not(:empty)")?.textContent).toBe(words);
+		await vi.waitFor(() => {
+			expect(document.activeElement?.getAttribute("data-flag-undo")).toBe(first.id);
+		});
+		// Undo works for a reminded flag too, and focus goes back to the flag.
+		await page.getByRole("button", { name: /^Undo/ }).click();
+		await vi.waitFor(() => {
+			expect(root.querySelectorAll(".flag-item")).toHaveLength(before);
+		});
+		await vi.waitFor(() => {
+			expect(document.activeElement?.getAttribute("data-flag-item")).toBe(first.id);
+		});
+		expect(root.querySelector(".flag-undo")).toBeNull();
+	});
+
+	test("an answer gives its own words, so two Undo lines say which was which", async () => {
+		const { root, flags } = await open(admin());
+		await waitForList(root);
+		const [first, second] = viewOf(flags).flags;
+		if (first === undefined || second === undefined) throw new Error("too few flags");
+		await fineButtons().first().click();
+		await vi.waitFor(() => {
+			expect(root.querySelectorAll(".flag-undo")).toHaveLength(1);
+		});
+		await remindButtons().first().click();
+		await vi.waitFor(() => {
+			expect(root.querySelectorAll(".flag-undo")).toHaveLength(2);
+		});
+		const lines = [...root.querySelectorAll(".flag-undo > span:first-child")].map((s) => s.textContent);
+		expect(lines).toEqual([
+			`Reminded in a week: ${second.title}. It comes back on Thu, Dec 10.`,
+			`It's fine: ${first.title}.`,
+		]);
+	});
+
+	test("Undo brings it back in its place and focus returns to its It's fine button", async () => {
+		const { root, flags } = await open(admin());
+		await waitForList(root);
+		const first = viewOf(flags).flags.at(0);
+		if (first === undefined) throw new Error("no flag");
+		const before = root.querySelectorAll(".flag-item").length;
+		await fineButtons().first().click();
 		await page.getByRole("button", { name: /^Undo/ }).click();
 		await vi.waitFor(() => {
 			expect(root.querySelectorAll(".flag-item")).toHaveLength(before);
@@ -168,7 +223,7 @@ describe("Dismiss and Undo", () => {
 		await waitForList(root);
 		let guard = 0;
 		while (root.querySelector(".flag-item") !== null && guard++ < 20) {
-			await dismissButtons().first().click();
+			await (guard % 2 === 0 ? fineButtons() : remindButtons()).first().click();
 			await vi.waitFor(() => {
 				expect(document.activeElement?.getAttribute("data-flag-undo")).not.toBeNull();
 			});
@@ -177,7 +232,7 @@ describe("Dismiss and Undo", () => {
 		expect(root.querySelectorAll(".flag-undo").length).toBeGreaterThan(3);
 	});
 
-	test("a Dismiss that can't reach the server leaves the flag and says so", async () => {
+	test("an answer that can't reach the server leaves the flag and says so", async () => {
 		const good = admin();
 		const source: DataSource = {
 			...good,
@@ -186,7 +241,7 @@ describe("Dismiss and Undo", () => {
 		const { root } = await open(source);
 		await waitForList(root);
 		const before = root.querySelectorAll(".flag-item").length;
-		await dismissButtons().first().click();
+		await remindButtons().first().click();
 		await expect.element(page.getByRole("alert")).toHaveTextContent("Can't reach the server right now.");
 		expect(root.querySelectorAll(".flag-item")).toHaveLength(before);
 	});
@@ -207,10 +262,10 @@ describe("what is private to someone else", () => {
 });
 
 describe("looks and reach", () => {
-	test("every Dismiss and Undo is at least 44px by 44px", async () => {
+	test("every answer button and Undo is at least 44px by 44px", async () => {
 		const { root } = await open(admin());
 		await waitForList(root);
-		await dismissButtons().first().click();
+		await fineButtons().first().click();
 		await vi.waitFor(() => {
 			expect(root.querySelector(".flag-undo")).not.toBeNull();
 		});
@@ -221,15 +276,37 @@ describe("looks and reach", () => {
 		}
 	});
 
-	test("each Dismiss starts its name with the visible word and tells flags of one kind apart", async () => {
+	test("each answer starts its name with its visible words and tells flags of one kind apart", async () => {
 		const { root, flags } = await open(admin());
 		await waitForList(root);
-		const names = [...root.querySelectorAll(".flag-actions button")].map(
-			(b) => b.getAttribute("aria-label") ?? "",
-		);
-		expect(names).toHaveLength(viewOf(flags).flags.length);
-		for (const name of names) expect(name.startsWith("Dismiss")).toBe(true);
+		const buttons = [...root.querySelectorAll(".flag-actions button")];
+		expect(buttons).toHaveLength(viewOf(flags).flags.length * 2);
+		for (const button of buttons) {
+			const label = button.getAttribute("aria-label") ?? "";
+			expect(label.startsWith(button.textContent)).toBe(true);
+			expect(["It's fine", "Remind me in a week"]).toContain(button.textContent);
+		}
+		const names = buttons.map((b) => b.getAttribute("aria-label"));
 		expect(new Set(names).size).toBe(names.length);
+	});
+
+	test("the two buttons wrap on a narrow screen and at 300% text and stay at least 44px tall", async () => {
+		for (const [width, size] of [
+			[320, "100%"],
+			[320, "300%"],
+			[402, "200%"],
+		] as const) {
+			document.documentElement.style.setProperty("font-size", size, "important");
+			const { root } = await open(admin(), width);
+			await waitForList(root);
+			const edge = document.documentElement.clientWidth;
+			for (const button of root.querySelectorAll(".flag-actions button")) {
+				const box = button.getBoundingClientRect();
+				expect(box.right, `${String(width)}px ${size}`).toBeLessThanOrEqual(edge);
+				expect(box.height).toBeGreaterThanOrEqual(44);
+			}
+			root.remove();
+		}
 	});
 
 	test.each([320, 402] as const)(

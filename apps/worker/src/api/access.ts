@@ -117,10 +117,12 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// Report a problem: whether it is set up, and one report (files one GitHub issue; see routes/bug-report.ts). Member and Admin.
 	{ method: "GET", path: "/api/bug-report", access: "any" },
 	{ method: "POST", path: "/api/bug-report", access: "any" },
-	// Warning flags (MR-240 to MR-245): what is raised, and the household's dismiss and undo of one. Member and Admin; see routes/flags.ts.
+	// Warning flags (MR-240 to MR-250): what is raised, and the household's dismiss and undo of one. Member and Admin; see routes/flags.ts.
 	{ method: "GET", path: "/api/flags", access: "any" },
 	{ method: "POST", path: "/api/flags/dismiss", access: "any" },
 	{ method: "POST", path: "/api/flags/undo", access: "any" },
+	// A "look at this later" mark on a Ledger line, or taking it off (MR-248 to MR-250): either person, household-wide.
+	{ method: "POST", path: "/api/flags/marks", access: "any" },
 	// The Lynx Ledger: its snapshot and its writes (add, edit, Private, remove, Undo). Member and Admin; see routes/ledger.ts.
 	{ method: "GET", path: "/api/snapshot/ledger", access: "any" },
 	{ method: "POST", path: "/api/ledger/transactions", access: "any" },

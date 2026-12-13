@@ -61,7 +61,10 @@ test("the real app's Account page ends with Log out, a plain link to the address
 	// The sidebar holds the six pages and the foot's Account link: no Log out anywhere in it, and no Account menu.
 	expect(root.querySelector(".site-sidebar")?.textContent).not.toContain("Log out");
 	expect(root.querySelector('nav[aria-label="Account menu"]')).toBeNull();
-	const pageMenu = [...root.querySelectorAll('nav[aria-label="Switch page"] a')].map((a) => a.textContent);
+	// The Dashboard link may carry the count of open flags (", 7 flags" for a screen reader, then the digits).
+	const pageMenu = [...root.querySelectorAll('nav[aria-label="Switch page"] a')].map((a) =>
+		a.textContent.replace(/, \d+ flags?\d+$/, ""),
+	);
 	expect(pageMenu).toEqual([
 		"Can I spend this?",
 		"Dashboard",

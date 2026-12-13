@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
-import { addDays, parseIsoDate } from "@home-budget/core";
+import { addDays, parseIsoDate, remindInAWeek } from "@home-budget/core";
 import { flagsViewSchema, flagWriteAnswerSchema } from "@home-budget/core/wire";
 import { FLAG_HISTORY_DAYS } from "../../src/api/flags-data.ts";
 import { loadHousehold } from "../../src/api/load.ts";
@@ -259,6 +259,66 @@ describe("dismiss and undo", () => {
 		const later = await call("/api/flags", { as: "gomez", now: "2026-12-06T15:00:00Z" });
 		const view = flagsViewSchema.parse(await later.json());
 		expect(view.flags.some((f) => f.id === flag.id)).toBe(true);
+	});
+
+	test("Remind me in a week (MR-247): hidden through the 6 days after today, back on the 7th, and the newest row decides", async () => {
+		const first = await read("gomez");
+		const flag = first.flags.find((f) => f.rule === "missing-bill");
+		if (flag === undefined) throw new Error("seed flag missing");
+		const { hiddenThrough, comesBackOn } = remindInAWeek(first.today);
+		expect([hiddenThrough, comesBackOn]).toEqual(["2026-12-09", "2026-12-10"]);
+		const sent = await post("/api/flags/dismiss", "morticia", {
+			flagId: flag.id,
+			requestId: requestId(),
+			snoozeUntil: hiddenThrough,
+		});
+		expect(flagWriteAnswerSchema.parse(await sent.json())).toMatchObject({ kind: "done", repeat: false });
+		const on = async (day: string, as: Who = "gomez") =>
+			flagsViewSchema.parse(await (await call("/api/flags", { as, now: `${day}T15:00:00Z` })).json());
+		// Hidden for both people through its last day (and counted as answered), then raised again by itself.
+		for (const as of ["gomez", "morticia"] as const) {
+			expect((await on("2026-12-03", as)).flags.some((f) => f.id === flag.id)).toBe(false);
+			expect((await on("2026-12-09", as)).flags.some((f) => f.id === flag.id)).toBe(false);
+			expect((await on("2026-12-10", as)).flags.some((f) => f.id === flag.id)).toBe(true);
+		}
+		// The row says who and when, and its last day, never what the flag was.
+		const audit = await env.DB.prepare(
+			"SELECT after FROM audit_log WHERE table_name = 'flag_dismissals' AND record_id = ? ORDER BY id DESC LIMIT 1",
+		)
+			.bind(flag.id)
+			.first<{ after: string }>();
+		expect(JSON.parse(audit?.after ?? "{}")).toEqual({ kind: "dismissed", snoozeUntil: hiddenThrough });
+		// An Undo (a new row with no last day) shows it again at once; a later It's fine hides it for good.
+		const undone = await post("/api/flags/undo", "gomez", { flagId: flag.id, requestId: requestId() });
+		expect(flagWriteAnswerSchema.parse(await undone.json()).kind).toBe("done");
+		expect((await read("gomez")).flags.some((f) => f.id === flag.id)).toBe(true);
+		await post("/api/flags/dismiss", "gomez", { flagId: flag.id, requestId: requestId() });
+		expect((await on("2026-12-03")).flags.some((f) => f.id === flag.id)).toBe(false);
+		expect((await on("2026-12-10")).flags.some((f) => f.id === flag.id)).toBe(false);
+		await post("/api/flags/undo", "gomez", { flagId: flag.id, requestId: requestId() });
+	});
+
+	test("a last day of today, or more than a year out, is a 400 with words and writes nothing; a year out exactly is fine", async () => {
+		const flag = (await read("gomez")).flags.at(0);
+		if (flag === undefined) throw new Error("seed flag missing");
+		const rows = await count("flag_dismissals");
+		for (const bad of ["2026-12-03", "2027-12-04"]) {
+			const res = await post("/api/flags/dismiss", "gomez", {
+				flagId: flag.id,
+				requestId: requestId(),
+				snoozeUntil: bad,
+			});
+			expect(res.status, bad).toBe(400);
+			expect(JSON.stringify(await res.json())).toContain("Pick a day after today and within a year");
+		}
+		expect(await count("flag_dismissals")).toBe(rows);
+		const edge = await post("/api/flags/dismiss", "gomez", {
+			flagId: flag.id,
+			requestId: requestId(),
+			snoozeUntil: "2027-12-03",
+		});
+		expect(edge.status).toBe(200);
+		await post("/api/flags/undo", "gomez", { flagId: flag.id, requestId: requestId() });
 	});
 
 	test("a guessed id, a stale id and a hostile id write nothing", async () => {

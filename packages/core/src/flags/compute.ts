@@ -1,5 +1,5 @@
 /**
- * Warning flags, put together: `computeFlags` runs the six rules over one input and sorts what they raise; `flagsFor` turns that
+ * Warning flags, put together: `computeFlags` runs the seven rules over one input and sorts what they raise; `flagsFor` turns that
  * into what one person is sent (the dismissed ones taken out, the names of what is private to someone else withheld, the
  * highest ones kept). The Worker and the demo both call these two and nothing else: there is no flag logic outside this folder.
  */
@@ -10,6 +10,7 @@ import { updatedAtOf } from "../freshness.ts";
 import { bigChargeFlags } from "./big-charge.ts";
 import { canaryHitFlags } from "./canary-hit.ts";
 import { doubleChargeFlags } from "./double-charge.ts";
+import { lookLaterFlags } from "./look-later.ts";
 import { envelopePaceFlags } from "./envelope-pace.ts";
 import { missingBillFlags } from "./missing-bill.ts";
 import { newSubscriptionFlags } from "./new-subscription.ts";
@@ -17,7 +18,7 @@ import { compareFlags } from "./shared.ts";
 import { FLAG_LIMITS, type Flag, type FlagOptions, type FlagsInput, type RawFlag } from "./types.ts";
 
 /**
- * Every flag the six rules raise for this input, highest severity first, then newest day, then id. Not capped and not
+ * Every flag the seven rules raise for this input, highest severity first, then newest day, then id. Not capped and not
  * filtered: a dismissal is the caller's (the Worker keeps them), and `flagsFor` caps what is shown. Pure: the same input gives the
  * same flags with the same ids, in the same order.
  */
@@ -30,6 +31,7 @@ export function computeFlags(input: FlagsInput, options: FlagOptions = {}): RawF
 		...missingBillFlags(input, limits),
 		...envelopePaceFlags(input, limits),
 		...canaryHitFlags(input),
+		...lookLaterFlags(input),
 	].sort(compareFlags);
 }
 
@@ -76,6 +78,11 @@ export interface FlagsView {
 	readonly moreCount: number;
 	/** Raised but dismissed. */
 	readonly dismissedCount: number;
+	/**
+	 * The Ledger lines that carry a "look at this later" mark right now, answered or not and past the cap or not: what the Edit form's
+	 * button needs to say "Take the mark off". An answer ("It's fine") hides the flag, never the mark. Ids only, no names.
+	 */
+	readonly markedEntryIds: readonly string[];
 	/** "Checked today, 3:00 PM." */
 	readonly checkedText: string;
 	/** The words for no flags: "Nothing looks off." */
@@ -94,6 +101,7 @@ export function flagsFor(raw: readonly RawFlag[], options: FlagsForOptions): Fla
 		flags: open.slice(0, max).map((flag) => flagForViewer(flag, options.viewerId)),
 		moreCount: Math.max(0, open.length - max),
 		dismissedCount: raw.length - open.length,
+		markedEntryIds: raw.filter((flag) => flag.rule === "look-later").flatMap((flag) => flag.subject.entryIds),
 		checkedText: `Checked ${formatMoment(updatedAtOf(options.now.getTime(), today, options.timeZone))}.`,
 		emptyText: FLAGS_EMPTY_TEXT,
 	};

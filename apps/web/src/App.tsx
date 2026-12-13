@@ -5,16 +5,18 @@ import { APP_NAME } from "./app-name.ts";
 import { Banner } from "./components/Banner.tsx";
 import { AppLink } from "./components/AppLink.tsx";
 import { SiteChrome } from "./components/SiteChrome.tsx";
+import { PhoneTabBar } from "./components/TabBar.tsx";
 import { demoEpoch } from "./demo-switch.ts";
 import { sessionStamp } from "./session-refresh.ts";
 import type { AvatarPerson } from "./avatar-model.ts";
 import type { Role } from "./data/data-source.ts";
 import { personOfSession, readSession } from "./data/signed-in.ts";
-import { MOCK_MODE } from "./data/index.ts";
+import { MOCK_MODE, getDataSource } from "./data/index.ts";
 import { checkHealth, statusLine, type ApiStatus } from "./health.ts";
 import { accountFoot, matchRoute, navLinks, routeParam } from "./route-match.ts";
 import { navCounts } from "./nav-counts.ts";
 import { DockContext } from "./pages/bob/dock-context.ts";
+import { clearOpenFlags, readOpenFlags } from "./pages/flags/flags-count.ts";
 import { currentPath } from "./router.ts";
 import { routes } from "./routes.tsx";
 
@@ -101,6 +103,17 @@ export function App() {
 		void checkHealth().then((s) => (apiStatus.value = s));
 	}, []);
 
+	// The count of open flags on the Dashboard link: one read once the person is known (a page that reads the flags first has already
+	// said it), never again on a page change; the flags' own pages and their presses keep it right. Another person starts over.
+	const signedIn = role !== undefined;
+	useEffect(() => {
+		if (!signedIn) {
+			clearOpenFlags();
+			return;
+		}
+		void readOpenFlags(getDataSource);
+	}, [signedIn, epoch]);
+
 	useEffect(() => {
 		// The gallery sets its own title (and noindex); every other page is "<page> – <app>".
 		if (route?.path !== "/gallery") document.title = title === APP_NAME ? APP_NAME : `${title} – ${APP_NAME}`;
@@ -151,6 +164,9 @@ export function App() {
 					</div>
 				</div>
 			</div>
+			{/* Last in the page, as it is drawn at the bottom of the screen: the focus order is the DOM order. Outside `.shell`,
+			    whose container query contains layout, which would make a fixed box fixed to the shell and not the screen. */}
+			<PhoneTabBar routes={routes} path={currentPath.value} role={role} />
 		</>
 	);
 }

@@ -1036,6 +1036,12 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			now: base,
 			timeZone: reconcileStart.timeZone,
 			fail: () => (broken ? unreachable() : undefined),
+			lineOf: (entryId) => {
+				const state = rawState(entryId);
+				if (state === undefined) return undefined;
+				const by = state.facts.privateBy;
+				return by === undefined ? state.entry : { ...state.entry, privateBy: by };
+			},
 		}),
 		...createMockBugReports(options.bugReport, () => (broken ? unreachable() : undefined)),
 		...createMockBob({

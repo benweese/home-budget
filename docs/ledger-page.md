@@ -119,6 +119,12 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   The old name used is the line's note as reconcile kept it (the shortened merchant, without #tags), never the bank's raw text,
   which the app does not store.
 - **Someone else's Private transaction** opens as "Private transaction", read-only, and says only they can undo it.
+- **Look at this later (MR-248 to MR-250).** Under the Private box (and on a locked or someone else's Private line too: it changes
+  nothing about the line) a group named **Look at this later** holds ONE button, **Mark to look at later** or **Take the mark off**, with
+  the state in words and a status line of its own. It writes its own row, never the line (**Save changes** is not needed and does not
+  carry it), and focus stays on the button. A marked line shows **"Flag: look at this later"** under it, an ordinary flag disclosure with
+  the reason and It's fine / Remind me in a week (see [Warning flags](./flags#look-at-this-later)). There is no such button in the list of
+  days. A mark is not a tag.
 - **Save changes** writes it. A box under the form says what was done ("Saved. Lurch Hardware, -$35.00, Charged.") with
   **Undo**; focus goes back to the entry's button.
 - **Remove this transaction** (Planned and Charged only; Pending and Posted say why there is no button) asks first:
@@ -127,7 +133,7 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
 - **Undo** sits in the box after a save or a remove and puts back exactly what was there. It works only until that entry is
   written to again, and says so in words if it can't ("Not undone"). The ledger says "deleted for good"; Partner's Recently
   added and Help keep their own word, "archived".
-- **Close** puts the form away and saves nothing.
+- **Close** puts the form away and saves nothing (a mark already made stays: it was written when pressed).
 
 **The bank's posted day.** Reconcile places a bank entry on the bank's posted day (a weekend folds into the next bank
 day). It can still sit on a different day than the bank posted it (older data, a line moved by hand, imported history).
@@ -162,7 +168,7 @@ button uses.
 ## Search (everyone, MR-196 to MR-199)
 
 To find a transaction you remember, old ones too. **Search** is a link beside "Add a transaction" (both people see it, and it is not in
-the Menu); it opens its own page, `/ledger/search`; the Menu is the way back (the page has no "Back to ..." link of its own). Nothing is written.
+the Menu); it opens its own page, `/ledger/search`; the Menu, or on a phone the Ledger tab in the bottom bar, is the way back (the page has no "Back to ..." link of its own). Nothing is written.
 
 - **One Find box**, labelled "Find in names and notes". Every word has to be there, in any case, and part of a word is enough
   ("loom" finds "Gloom Coffee"). It also reads the bank's own name for a line.

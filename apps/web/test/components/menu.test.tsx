@@ -22,7 +22,9 @@ const shown = (el: Element): boolean =>
 	el.checkVisibility({ checkVisibilityCSS: true, contentVisibilityAuto: true });
 const visibleNavLinks = (root: HTMLElement) =>
 	[...root.querySelectorAll('nav[aria-label="Switch page"] a')].filter(shown);
-const texts = (els: readonly Element[]) => els.map((el) => el.textContent);
+/** A page's name without the count of open flags the Dashboard link may carry (", 7 flags" for a screen reader, then the digits). */
+const pageName = (text: string | null | undefined) => text?.replace(/, \d+ flags?\d+$/, "");
+const texts = (els: readonly Element[]) => els.map((el) => pageName(el.textContent));
 
 /** Opens the shell at a path on the mock (the query carries the role and any scenario). */
 async function openShell(path: string, search: string): Promise<HTMLElement> {
@@ -221,7 +223,7 @@ test("desktop, admin: the sidebar is one flat list of the six everyday pages in 
 	]);
 	// No title is a heading, and no Menu button is on a wide screen.
 	expect(root.querySelector('nav[aria-label="Switch page"] :is(h1, h2, h3, h4, h5, h6)')).toBeNull();
-	expect(root.querySelector(".site-menu-button")).toBeNull();
+	expect(root.querySelector(".tab-bar")).toBeNull();
 });
 
 test("desktop, admin: the shell is ready only when the Account page's lists are complete, even if the app's own session read is the slow one", async () => {
@@ -331,7 +333,7 @@ test("desktop, member: the same six pages, no Reconcile, editors, Settings or Ma
 test("phone, admin: the Menu panel has the same six pages and the Account link under them", async () => {
 	await page.viewport(390, 844);
 	const root = await readyShell("/spend", "?as=admin");
-	// Closed: the navigation is not in the page at all, and the header has the Menu button.
+	// Closed: the navigation is not in the page at all, and the bottom bar has the Menu tab.
 	expect(root.querySelector('nav[aria-label="Switch page"]')).toBeNull();
 	const panel = await openPanel(root);
 	expect(texts(visibleNavLinks(root))).toEqual([
@@ -352,7 +354,7 @@ test("phone, admin: the Menu panel has the same six pages and the Account link u
 	await expect.poll(() => root.querySelector("dialog.site-panel")).toBeNull();
 	await expect.poll(() => visibleNavLinks(root).length).toBe(6);
 	expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
-	expect(root.querySelector(".site-menu-button")).toBeNull();
+	expect(root.querySelector(".tab-bar")).toBeNull();
 });
 
 test("a tablet under 74rem gets the Reconcile page itself, and the Menu panel does not list it", async () => {
@@ -370,7 +372,7 @@ test("menu entries and the foot link are 44px tall targets with their written na
 	const root = await readyShell("/spend", "?as=admin");
 	for (const a of visibleNavLinks(root)) expect(a.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 	expect(root.querySelector(".sidebar-foot-link")?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-	await expect.element(page.getByRole("link", { name: "Dashboard" })).toBeVisible();
+	await expect.element(page.getByRole("link", { name: /^Dashboard/ })).toBeVisible();
 });
 
 test("keyboard, desktop: Tab walks the six pages in order, then the Account link; Enter on the Account link opens it", async () => {
@@ -379,10 +381,10 @@ test("keyboard, desktop: Tab walks the six pages in order, then the Account link
 	const first = root.querySelector('nav[aria-label="Switch page"] a');
 	if (!(first instanceof HTMLElement)) throw new Error("no sidebar");
 	first.focus();
-	const walked: (string | null | undefined)[] = [document.activeElement?.textContent];
+	const walked: (string | null | undefined)[] = [pageName(document.activeElement?.textContent)];
 	for (let i = 0; i < 6; i++) {
 		await userEvent.tab();
-		walked.push(document.activeElement?.textContent);
+		walked.push(pageName(document.activeElement?.textContent));
 	}
 	expect(walked).toEqual([
 		"Can I spend this?",

@@ -14,6 +14,8 @@ beforeAll(async () => {
 	await db.insert(t.bobAsks).values(ask({ id: "ask-seed" }));
 	// Nobody has dismissed a flag in the seed: one line for the guard tests.
 	await db.insert(t.flagDismissals).values(dismissal({ requestId: "flagreq-seed" }));
+	// Nobody has marked a line to look at later in the seed: one mark for the guard tests.
+	await db.insert(t.entryFlagMarks).values(mark({ requestId: "markreq-seed" }));
 	// Nothing is closed for a week in the seed: one closure for the guard tests.
 	await db.insert(t.envelopeClosures).values(closure({ weekStart: "2026-12-01" }));
 });
@@ -26,6 +28,17 @@ const dismissal = (
 	kind: "dismissed",
 	personId: "gomez",
 	at: TS,
+	...over,
+});
+
+const mark = (
+	over: Partial<typeof t.entryFlagMarks.$inferInsert> = {},
+): typeof t.entryFlagMarks.$inferInsert => ({
+	requestId: `markreq-${crypto.randomUUID().slice(0, 12)}`,
+	entryId: "entry-002",
+	marked: true,
+	markedBy: "gomez",
+	requestedAt: TS,
 	...over,
 });
 
@@ -322,6 +335,7 @@ describe("no delete path", () => {
 		"audit_log",
 		"bob_asks",
 		"flag_dismissals",
+		"entry_flag_marks",
 	];
 
 	test.each(protectedTables)("%s refuses DELETE", async (table) => {
@@ -364,6 +378,7 @@ describe("no delete path", () => {
 		expect(await failure(() => sqlRun("UPDATE pull_log SET ok = 0"))).toMatch(/append-only/);
 		expect(await failure(() => sqlRun("UPDATE bob_asks SET neurons = 0"))).toMatch(/append-only/);
 		expect(await failure(() => sqlRun("UPDATE flag_dismissals SET kind = 'undone'"))).toMatch(/append-only/);
+		expect(await failure(() => sqlRun("UPDATE entry_flag_marks SET marked = 0"))).toMatch(/append-only/);
 	});
 
 	test("an entry's parts and roll state are working data and can be replaced", async () => {
@@ -863,6 +878,54 @@ describe("flag_dismissals", () => {
 			),
 		).toMatch(/already exists|UNIQUE|constraint/i);
 		expect(await failure(() => sqlRun("DELETE FROM flag_dismissals"))).toMatch(/archived, never deleted/);
+	});
+});
+
+describe("entry_flag_marks", () => {
+	test("take a mark on and a mark off, for any line id (a removed line is not a foreign key)", async () => {
+		await db.insert(t.entryFlagMarks).values(mark());
+		await db.insert(t.entryFlagMarks).values(mark({ marked: false }));
+		await db.insert(t.entryFlagMarks).values(mark({ entryId: "a-line-that-was-removed" }));
+	});
+
+	test("refuse a bad flag, moment, request id, entry id or person", async () => {
+		const bad: Partial<typeof t.entryFlagMarks.$inferInsert>[] = [
+			{ requestedAt: "2026-12-04 09:00:00" },
+			{ requestId: "short" },
+			{ requestId: "r".repeat(59) },
+			{ entryId: "" },
+			{ entryId: "e".repeat(65) },
+			{ markedBy: "nobody" },
+		];
+		for (const over of bad) {
+			expect(
+				await failure(() => db.insert(t.entryFlagMarks).values(mark(over))),
+				JSON.stringify(over),
+			).toMatch(/CHECK|constraint|FOREIGN/i);
+		}
+		expect(
+			await failure(() =>
+				sqlRun(
+					`INSERT INTO entry_flag_marks (request_id, entry_id, marked, marked_by, requested_at)
+					 VALUES ('markreq-twos-1', 'entry-002', 2, 'gomez', '${TS}')`,
+				),
+			),
+		).toMatch(/CHECK|constraint/i);
+	});
+
+	test("one press, one row: the same request id again is refused", async () => {
+		const once = mark({ requestId: "markreq-once-1" });
+		await db.insert(t.entryFlagMarks).values(once);
+		expect(await failure(() => db.insert(t.entryFlagMarks).values(once))).toMatch(/UNIQUE|constraint/i);
+	});
+
+	test("never replaced, updated or deleted", async () => {
+		expect(
+			await failure(() =>
+				sqlRun("INSERT OR REPLACE INTO entry_flag_marks SELECT * FROM entry_flag_marks LIMIT 1"),
+			),
+		).toMatch(/already exists|UNIQUE|constraint/i);
+		expect(await failure(() => sqlRun("DELETE FROM entry_flag_marks"))).toMatch(/archived, never deleted/);
 	});
 });
 

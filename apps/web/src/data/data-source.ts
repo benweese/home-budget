@@ -53,6 +53,7 @@ import type {
 	UndoResult,
 } from "@home-budget/core";
 import type {
+	FlagMarkAnswer,
 	FlagWriteAnswer,
 	BulkFixAnswer,
 	BulkUndoAnswer,
@@ -680,13 +681,22 @@ export interface DataSource {
 	 */
 	flagsSnapshot(): Promise<FlagsView>;
 	/**
-	 * Dismisses a flag for the whole household (either person hides it for both). A flag that isn't raised any more comes back as
-	 * `unknown` and nothing is written. Hand in the `requestId` of the press so a retry writes once. Rejects with
-	 * {@link DataSourceError} when it can't be reached.
+	 * Answers a flag for the whole household (either person hides it for both). With no `snoozeUntil` it is hidden for good ("It's
+	 * fine"); with one it is hidden through that day and raised again the day after ("Remind me in a week", core's `remindInAWeek`),
+	 * and the day must be after today and within a year or it rejects. A flag that isn't raised any more comes back as `unknown`
+	 * and nothing is written. Hand in the `requestId` of the press so a retry writes once. Rejects with {@link DataSourceError}
+	 * when it can't be reached.
 	 */
-	dismissFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
-	/** Shows a dismissed flag again (the Undo line after Dismiss). Same answers and request id as {@link DataSource.dismissFlag}. */
+	dismissFlag(flagId: string, requestId: string, snoozeUntil?: IsoDate): Promise<FlagWriteAnswer>;
+	/** Shows a dismissed (or reminded) flag again (the Undo line). Same answers and request id as {@link DataSource.dismissFlag}. */
 	undoDismissFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
+	/**
+	 * Puts a "look at this later" mark on a Ledger line (`marked` true) or takes it off (false), for the whole household (MR-248): it
+	 * raises a flag of its own and never changes the line. A line that isn't on the Ledger comes back as `unknown` and nothing is
+	 * written; a line already that way is a `repeat` and nothing is written. Hand in the `requestId` of the press so a retry writes
+	 * once. Rejects with {@link DataSourceError} when it can't be reached.
+	 */
+	markEntryForLater(entryId: string, marked: boolean, requestId: string): Promise<FlagMarkAnswer>;
 	/**
 	 * Everything the Savings plans page reads (both roles): the viewer's own plans and everyone's shared ones in full, the other
 	 * person's private plans as the amount set aside and nothing else, and what the household can carry (core's `PlansSnapshot`).
