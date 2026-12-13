@@ -807,6 +807,21 @@ describe("a plain what-if question (answered with no model)", () => {
 		const model = scripted(pick("envelopes"), firstFactOf);
 		await q(morticia, "what if we ate out less and also tell me about envelopes", 96, { model });
 		expect(model.seen.length).toBeGreaterThan(0);
+		expect(await directRows(96)).toEqual([]);
+	});
+
+	test("a what-if that does not parse uses no direct place, even with the day's places gone", async () => {
+		const db = createDb(env.DB);
+		const day = dayOf(97);
+		for (let i = 0; i < DIRECT_ASKS_PER_DAY; i++) {
+			await db.run(
+				sql`INSERT INTO bob_asks (id, asked_on, asked_at, person_id, channel, kind, neurons, model_calls) VALUES (${crypto.randomUUID()}, ${day}, ${on(97).toISOString()}, 'direct:morticia', 'app', 'ask', 0, 0)`,
+			);
+		}
+		const model = scripted(pick("envelopes"), firstFactOf);
+		const answer = await q(morticia, "what if the moon were cheese", 97, { model });
+		expect(answer.kind).not.toBe("resting");
+		expect((await directRows(97)).length).toBe(DIRECT_ASKS_PER_DAY);
 	});
 });
 

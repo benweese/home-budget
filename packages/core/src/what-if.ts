@@ -356,8 +356,15 @@ function tryScenarios(
 			};
 		}),
 	);
-	const add = (day: number, amountCents: number): void => {
-		work.at(day)?.push({ amountCents, live: true, day, paycheck: false, sits: addDays(today, day) });
+	const add = (day: number, amountCents: number, itemId?: string): void => {
+		work.at(day)?.push({
+			amountCents,
+			live: true,
+			day,
+			paycheck: false,
+			sits: addDays(today, day),
+			...(itemId === undefined ? {} : { itemId }),
+		});
 	};
 	const liveLines = (): Work[] => work.flat().filter((w) => w.live);
 	const bill = (itemId: string): ForecastRecurring | undefined => {
@@ -429,7 +436,7 @@ function tryScenarios(
 				first.live = false;
 				const target = daysBetween(today, scenario.to);
 				const inside = target < base.days.length;
-				if (inside) add(target, first.amountCents);
+				if (inside) add(target, first.amountCents, first.itemId);
 				const named = `${label} (${formatDay(first.sits)}) to ${formatDay(scenario.to)}`;
 				if (inside) {
 					done(named, "", true, "Same money over the 90 days, a different day.");

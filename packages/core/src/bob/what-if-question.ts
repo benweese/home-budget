@@ -134,10 +134,29 @@ function plain(question: string): string {
 		.replace(PREFIX, "");
 }
 
-/** Whether the question opens the way a what-if does (no data needed): the cheap look before a snapshot is read. */
+/**
+ * The grammar of a what-if with nobody: one sentence, a subject (we, I, or one or two names, any names) and then a job loss or a raise
+ * with a size that reads. Anything else is not a what-if Bob can answer, so no data is read and no daily place is used for it. A name
+ * that isn't one of the people is only found out once the household is read.
+ */
+function fitsWhatIfGrammar(text: string): boolean {
+	if (/[?!;]|\.(?=\s|$)/.test(text)) return false;
+	const lead = WHAT_IF.exec(text);
+	if (lead === null) return false;
+	const after = text.slice(lead[0].length);
+	const match = /^(?:we both |both of us |we |i |[^\s]+(?: and [^\s]+)? )(.+)$/.exec(after);
+	const rest = match?.[1];
+	if (rest === undefined) return false;
+	if (LOSS.some((pattern) => pattern.test(rest))) return true;
+	const raise = RAISE.exec(rest);
+	const size = raise?.[1];
+	return size !== undefined && (percentOf(size) !== undefined || dollarsOf(size) !== undefined);
+}
+
+/** Whether the question reads as a what-if or a runway question (no data needed): the cheap look before a snapshot is read. */
 export function mayBeWhatIfQuestion(question: string): boolean {
 	const text = plain(question);
-	return WHAT_IF.test(text) || RUNWAY.some((pattern) => pattern.test(text));
+	return fitsWhatIfGrammar(text) || RUNWAY.some((pattern) => pattern.test(text));
 }
 
 /** What a what-if question means, or nothing when it isn't one of the plain ones (see the file's header). */

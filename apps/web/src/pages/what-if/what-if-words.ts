@@ -1,7 +1,5 @@
 /** The What if page's words. The sentences about the numbers come from core's `whatIf`; these are the page's own. */
 
-import type { WhatIfTone } from "@home-budget/core";
-
 export const WHAT_IF_WORDS = {
 	title: "What if",
 	intro:
@@ -70,12 +68,6 @@ export const WHAT_IF_WORDS = {
 	removedAll: "Every change is removed.",
 
 	resultTitle: "What changes",
-	toneTitle: {
-		same: "No change",
-		better: "Better off",
-		worse: "Worse off",
-		mixed: "Mixed",
-	} satisfies Record<WhatIfTone, string>,
 	factsCaption: "Now and with your changes",
 	factsFact: "What",
 	factsNow: "Now",

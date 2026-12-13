@@ -238,6 +238,15 @@ describe("edges", () => {
 		expect(mayBeWhatIfQuestion("what if we get a 5% raise")).toBe(true);
 		expect(mayBeWhatIfQuestion("what is the weather")).toBe(false);
 	});
+
+	it("a what-if that cannot parse does not pass the cheap look", () => {
+		expect(mayBeWhatIfQuestion("what if the moon were cheese")).toBe(false);
+		expect(mayBeWhatIfQuestion("what if we buy a boat")).toBe(false);
+		expect(mayBeWhatIfQuestion("what if we get a raise")).toBe(false);
+		expect(mayBeWhatIfQuestion("what if we get a 5% raise and then lose our jobs")).toBe(false);
+		expect(mayBeWhatIfQuestion("what if we lose our jobs")).toBe(true);
+		expect(mayBeWhatIfQuestion("what if Gomez gets a $200 raise")).toBe(true);
+	});
 });
 
 describe("the words of an answer", () => {

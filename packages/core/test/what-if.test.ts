@@ -332,6 +332,19 @@ describe("move a bill", () => {
 		expect(view.baseline.endCents).toBe(view.scenario.endCents);
 	});
 
+	it("a later skip of the same bill takes the moved one too", () => {
+		const view = whatIf(input(), [
+			{ id: "a", kind: "move-bill", itemId: "electric", to: d("2026-12-28") },
+			{ id: "b", kind: "skip-bill", itemId: "electric", which: "all" },
+		]);
+		// Dec 20 (moved to Dec 28), Jan 20 and Feb 20: all three are skipped.
+		expect(view.items.at(1)?.label).toBe("Skip Electric every time (3 in the next 90 days)");
+		expect(view.points.at(-1)?.scenarioCents).toBe((view.points.at(-1)?.baselineCents ?? 0) + 3 * 21_350);
+		expect(at("2026-12-28", view.points).scenarioCents - at("2026-12-28", view.points).baselineCents).toBe(
+			21_350,
+		);
+	});
+
 	it("moved to today it is counted today", () => {
 		const view = whatIf(input(), [{ id: "a", kind: "move-bill", itemId: "electric", to: today }]);
 		expect(at("2026-12-03", view.points).scenarioCents - at("2026-12-03", view.points).baselineCents).toBe(
