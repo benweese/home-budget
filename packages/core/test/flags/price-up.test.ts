@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
 	FLAG_LIMITS,
+	chargeStandsForItem,
 	computeFlags,
 	flagForViewer,
 	isPriceWatched,
@@ -11,6 +12,7 @@ import {
 	type FlagEntry,
 	type FlagRecurring,
 } from "../../src/index.ts";
+import { chargesOf } from "../../src/flags/shared.ts";
 import { TODAY, ago, bill, charge, d, input, resetIds, weekly } from "./support.ts";
 
 beforeEach(resetIds);
@@ -126,6 +128,18 @@ describe("price-up (MR-280)", () => {
 				paid(2, 1299),
 			];
 			expect(run(entries)[0]?.facts).toMatchObject({ oldCents: 999, previousDate: ago(70) });
+		});
+
+		it("counts a bank line at the item's store that is linked to no item, and never one linked to another", () => {
+			const unlinked = (days: number, cents: number) => charge(ago(days), cents, "Gargoyle Gazette");
+			const [flag] = run([paid(33, 999), unlinked(2, 1299)]);
+			expect(flag?.facts).toMatchObject({ recurringId: ITEM, chargeCents: 1299, oldCents: 999 });
+			expect(run([unlinked(33, 999), unlinked(2, 1299)])).toHaveLength(1);
+			const other = charge(ago(2), 1299, "Gargoyle Gazette", {
+				recurring: { itemId: "other", scheduled: ago(2) },
+			});
+			expect(run([paid(33, 999), other])).toEqual([]);
+			expect(run([paid(33, 999), charge(ago(2), 1299, "Elsewhere")])).toEqual([]);
 		});
 
 		it("reads a planned or pending new charge as no charge yet", () => {
@@ -246,5 +260,29 @@ describe("price-up (MR-280)", () => {
 
 	it("TODAY is the household's Thursday", () => {
 		expect(TODAY).toBe("2026-12-03");
+	});
+});
+
+describe("chargeStandsForItem (MR-280)", () => {
+	const item = { id: ITEM, name: "Gargoyle Gazette" };
+	const one = (entry: FlagEntry) => {
+		const [c] = chargesOf([entry], [], TODAY);
+		if (c === undefined) throw new Error("no charge");
+		return c;
+	};
+
+	it("takes a charge linked to the item, whatever store it names", () => {
+		expect(chargeStandsForItem(item, one(paid(3, 999, { merchant: "Some other words" })))).toBe(true);
+	});
+
+	it("takes a charge linked to no item when its store has the item's name", () => {
+		expect(chargeStandsForItem(item, one(charge(ago(3), 999, "Gargoyle Gazette")))).toBe(true);
+		expect(chargeStandsForItem(item, one(charge(ago(3), 999, "Gargoyle Gazette Inc")))).toBe(true);
+	});
+
+	it("never takes a charge linked to another item, or one at another store", () => {
+		const other = charge(ago(3), 999, "Gargoyle Gazette", { recurring: { itemId: "x", scheduled: ago(3) } });
+		expect(chargeStandsForItem(item, one(other))).toBe(false);
+		expect(chargeStandsForItem(item, one(charge(ago(3), 999, "Hearse payment")))).toBe(false);
 	});
 });

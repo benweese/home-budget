@@ -17,8 +17,8 @@
 import { compareDates, type IsoDate } from "../dates.ts";
 import { formatDay, formatMoney } from "../format.ts";
 import { bigChargeFlags } from "./big-charge.ts";
-import { flagId, isRecent, privateOwnersOf, rawFlag } from "./shared.ts";
-import type { FlagEntry, FlagLimits, FlagRecurring, FlagSeverity, FlagsInput, RawFlag } from "./types.ts";
+import { chargeStandsForItem, chargesOf, flagId, isRecent, rawFlag } from "./shared.ts";
+import type { FlagLimits, FlagRecurring, FlagSeverity, FlagsInput, RawFlag } from "./types.ts";
 
 /** The Recurring kinds this rule reads: the household's own list says these are fixed amounts. */
 const KINDS: ReadonlySet<string | undefined> = new Set(["subscription", "fixed"]);
@@ -52,35 +52,27 @@ export const priceUpReason = (
 export const isPriceWatched = (item: FlagRecurring): boolean =>
 	item.amountCents < 0 && KINDS.has(item.kind) && item.varies !== true;
 
-/** A posted charge for an item: money out that really posted, not a movement, a mortgage entry or a fund's money back. */
-const isPostedCharge = (entry: FlagEntry): boolean =>
-	entry.amountCents < 0 &&
-	entry.status === "posted" &&
-	entry.movement !== true &&
-	entry.mortgage === undefined &&
-	entry.fundReturn !== true;
-
-const byDate = (a: FlagEntry, b: FlagEntry): number =>
-	compareDates(a.date, b.date) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-
 export function priceUpFlags(input: FlagsInput, limits: FlagLimits): RawFlag[] {
 	const rule = limits.priceUp;
 	// A charge Bigger than usual (MR-240) already raised is that rule's alone (MR-281).
 	const bigger = new Set(bigChargeFlags(input, limits).flatMap((flag) => flag.subject.entryIds));
 	const out: RawFlag[] = [];
+	// Posted money out, not a movement, a mortgage entry or a fund's money back, oldest first (as `chargesOf` hands them).
+	const posted = chargesOf(input.entries, input.envelopes, input.today).filter(
+		(c) => c.entry.status === "posted",
+	);
 	for (const item of input.recurring.filter(isPriceWatched)) {
-		const posted = input.entries
-			.filter((e) => e.recurring?.itemId === item.id && isPostedCharge(e))
-			.toSorted(byDate);
-		for (const [i, entry] of posted.entries()) {
+		// A bank line counts when it is linked to the item, or linked to none and at the item's store (MR-280).
+		const own = posted.filter((c) => chargeStandsForItem(item, c));
+		for (const [i, { entry, owners: entryOwners }] of own.entries()) {
 			if (!isRecent(entry.date, input.today, limits) || bigger.has(entry.id)) continue;
 			// Two charges for one item on one day are one purchase twice (a double charge's business), not a price.
-			if (posted.some((o) => o.id !== entry.id && compareDates(o.date, entry.date) === 0)) continue;
-			const owners = privateOwnersOf(entry, input.envelopes);
-			const previous = posted
+			if (own.some((o) => o.entry.id !== entry.id && compareDates(o.entry.date, entry.date) === 0)) continue;
+			const owners = entryOwners;
+			const previous = own
 				.slice(0, i)
-				.filter((o) => privateOwnersOf(o, input.envelopes).every((owner) => owners.includes(owner)))
-				.at(-1);
+				.filter((o) => o.owners.every((owner) => owners.includes(owner)))
+				.at(-1)?.entry;
 			if (previous === undefined) continue;
 			const oldCents = -previous.amountCents;
 			const newCents = -entry.amountCents;

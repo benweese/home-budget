@@ -52,7 +52,7 @@ It says how many calls were stopped and the first 3 characters of each different
 
 A **seventh** flag is not worked out either: **Marked to look at later** (MR-248 to MR-250), set by a person (see [Look at this later](#look-at-this-later)).
 
-An **eighth** rule, **The price went up** (MR-280), is a comparison like the first five but reads the Recurring list: for each subscription or fixed bill it compares the newest posted charge standing for the item with the one before it.
+An **eighth** rule, **The price went up** (MR-280), is a comparison like the first five but reads the Recurring list: for each subscription or fixed bill it compares the newest posted charge standing for the item (linked to it, or at its store and linked to none: `chargeStandsForItem`) with the one before it.
 
 ### Severity
 

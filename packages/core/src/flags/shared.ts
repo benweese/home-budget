@@ -13,6 +13,7 @@ import type {
 	FlagEntry,
 	FlagFacts,
 	FlagLimits,
+	FlagRecurring,
 	FlagRule,
 	FlagSeverity,
 	FlagSubject,
@@ -90,6 +91,16 @@ export interface Charge {
 	readonly name: string;
 	readonly cents: number;
 	readonly owners: readonly string[];
+}
+
+/**
+ * Whether a charge stands for a Recurring item: it is linked to the item (the entry's `recurring` link), or it is linked to no
+ * item and is at a store with the item's name. A charge linked to another item never stands for this one.
+ */
+export function chargeStandsForItem(item: Pick<FlagRecurring, "id" | "name">, charge: Charge): boolean {
+	const link = charge.entry.recurring;
+	if (link !== undefined) return link.itemId === item.id;
+	return keysMatch(canonicalKey(item.name), charge.key);
 }
 
 /** The people a private part of an entry belongs to: whoever ticked it Private, and the maker of any private envelope it draws on. */

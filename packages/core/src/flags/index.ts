@@ -1,7 +1,7 @@
 export * from "./types.ts";
 export { computeFlags, flagsFor, flagForViewer, FLAGS_EMPTY_TEXT } from "./compute.ts";
 export type { FlagsForOptions, FlagsView } from "./compute.ts";
-export { flagId, stableHash, merchantKeyOf, RULE_WORDS } from "./shared.ts";
+export { flagId, stableHash, merchantKeyOf, chargeStandsForItem, RULE_WORDS } from "./shared.ts";
 export { bigChargeFlags, bigChargeReason, bigChargeSeverity } from "./big-charge.ts";
 export { doubleChargeFlags, doubleChargeReason, doubleChargeSeverity } from "./double-charge.ts";
 export {
