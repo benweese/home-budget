@@ -12,7 +12,13 @@
  *   owner (or the household as owner) the person whose name stands in the item's name as a whole word owns it.
  * - The Escrow split's "Mortgage to trust" transfers are left as the forecast made them, even when a job loss removes the paycheck
  *   they were taken from, so a job loss errs on the careful side.
- * - Runway ({@link runwayWeeks}) is how long the bank balance lasts if no income came in at all.
+ * - "All income stops" is one more scenario: every paycheck (and every other income line a recurring item makes) from a day on, for
+ *   everyone, whether or not the paycheck has an owner.
+ * - Runway ({@link runwayWeeks}) follows the scenario that is tried: how long the bank balance lasts at the average weekly net burn
+ *   (what goes out minus the income that still arrives over the 90 days). Income that still arrives counts, so one person's job loss
+ *   keeps the other's paychecks; "all income stops" is how to ask what happens with none.
+ * - A cut ("cut an item by a share, or entirely") takes money out of what goes out: a bill's lines or an envelope's reserve, by a
+ *   share in hundredths of a percent. {@link whatIfCuts} (`what-if-cuts.ts`) ranks the cuts worth trying.
  */
 
 import { addDays, compareDates, daysBetween, weekday, type IsoDate } from "./dates.ts";
@@ -58,6 +64,20 @@ export type WhatIfScenario =
 	| { readonly id: string; readonly kind: "job-loss"; readonly personId: string; readonly from: IsoDate }
 	| {
 			readonly id: string;
+			/** Every paycheck and every other income a recurring item makes stops, for everyone, from a day. */
+			readonly kind: "income-stops";
+			readonly from: IsoDate;
+	  }
+	| {
+			readonly id: string;
+			readonly kind: "cut";
+			/** A bill (a recurring item) or an envelope. */
+			readonly target: { readonly kind: "item" | "envelope"; readonly id: string };
+			/** The share cut, in hundredths of a percent: 2,500 is a quarter, 10,000 is all of it. */
+			readonly basisPoints: number;
+	  }
+	| {
+			readonly id: string;
 			readonly kind: "new-recurring";
 			readonly label: string;
 			/** Signed: negative is a new expense. */
@@ -89,7 +109,7 @@ export interface WhatIfInput {
 // ---------------------------------------------------------------------------------------------------------------
 // Runway
 
-/** How long the money lasts with no income: whole weeks, or no end when nothing goes out. */
+/** How long the money lasts: whole weeks, or no end when the income that still arrives covers what goes out. */
 export type Runway = { readonly kind: "weeks"; readonly weeks: number } | { readonly kind: "no-end" };
 
 export interface RunwayInput {
@@ -99,26 +119,38 @@ export interface RunwayInput {
 	readonly outflowCents: number;
 	/** How many days `outflowCents` covers: 1 or more. */
 	readonly days: number;
+	/**
+	 * Everything that still comes in over the same `days`, as a positive number of cents. Left out (0) it is the old question: how long
+	 * the balance lasts if no income came in at all, so a caller written before income counted keeps its answer.
+	 */
+	readonly incomeCents?: number;
 }
 
 /**
- * Runway (MR-252): the whole weeks the balance would last if income stopped today. The money going out is averaged over the days it
- * was counted in: a week's outflow is `outflowCents * 7 / days`, and the runway is the balance divided by that, rounded down.
+ * Runway (MR-252): the whole weeks the balance lasts at the average weekly net burn. The net burn is what goes out minus what still
+ * comes in, both over the days they were counted in: a week's net burn is `(outflowCents - incomeCents) * 7 / days`, and the runway is
+ * the balance divided by that, rounded down.
  * - A balance of zero or below is 0 weeks, whatever goes out.
- * - A balance above zero with nothing going out has no end.
- * Throws on a number that isn't whole cents, an outflow below zero or a day count that isn't a whole number of 1 or more.
+ * - A balance above zero with a net burn of zero or less (nothing goes out, or the income covers it) has no end.
+ * With no `incomeCents` it is how long the balance lasts if income stopped.
+ * Throws on a number that isn't whole cents, an outflow or income below zero or a day count that isn't a whole number of 1 or more.
  */
 export function runwayWeeks(input: RunwayInput): Runway {
 	const { balanceCents, outflowCents, days } = input;
+	const incomeCents = input.incomeCents ?? 0;
 	if (!Number.isSafeInteger(balanceCents)) throw new RangeError("balanceCents must be whole cents");
 	if (!Number.isSafeInteger(outflowCents) || outflowCents < 0) {
 		throw new RangeError("outflowCents must be whole cents, zero or more");
 	}
+	if (!Number.isSafeInteger(incomeCents) || incomeCents < 0) {
+		throw new RangeError("incomeCents must be whole cents, zero or more");
+	}
 	if (!Number.isInteger(days) || days < 1) throw new RangeError("days must be a whole number of 1 or more");
 	if (balanceCents <= 0) return { kind: "weeks", weeks: 0 };
-	if (outflowCents === 0) return { kind: "no-end" };
+	const burn = outflowCents - incomeCents;
+	if (burn <= 0) return { kind: "no-end" };
 	const top = balanceCents * days;
-	const bottom = outflowCents * 7;
+	const bottom = burn * 7;
 	if (!Number.isSafeInteger(top) || !Number.isSafeInteger(bottom))
 		throw new RangeError("Those numbers are too big");
 	return { kind: "weeks", weeks: Math.floor(top / bottom) };
@@ -126,23 +158,27 @@ export function runwayWeeks(input: RunwayInput): Runway {
 
 const outflowOf = (amounts: readonly number[]): number =>
 	amounts.reduce((sum, a) => (a < 0 ? sum - a : sum), 0);
+const incomeOf = (amounts: readonly number[]): number =>
+	amounts.reduce((sum, a) => (a > 0 ? sum + a : sum), 0);
 
 /**
  * The runway of a forecast: the bank balance it starts from against every line that takes money out over its days (bills,
- * unposted entries, the Escrow transfers and the envelope reserves). Money in is left out, since the question is what if it stopped.
+ * unposted entries, the Escrow transfers and the envelope reserves) and every line that brings money in. Pass `countIncome: false` for
+ * the old question, how long the balance lasts if no income came in at all.
  */
-export function forecastRunway(forecast: Forecast): Runway {
+export function forecastRunway(forecast: Forecast, options: { readonly countIncome?: boolean } = {}): Runway {
 	const amounts = forecast.days.flatMap((day) => day.lines.map((line) => line.amountCents));
 	return runwayWeeks({
 		balanceCents: forecast.openingCents,
 		outflowCents: outflowOf(amounts),
+		incomeCents: options.countIncome === false ? 0 : incomeOf(amounts),
 		days: forecast.days.length,
 	});
 }
 
-/** The runway in words: "About 12 weeks.", "Less than 1 week.", "There is no end: nothing is going out." */
+/** The runway in words: "About 12 weeks.", "Less than 1 week.", "No end: what comes in covers what goes out." */
 export function runwayWords(runway: Runway): string {
-	if (runway.kind === "no-end") return "There is no end: nothing is going out.";
+	if (runway.kind === "no-end") return "No end: what comes in covers what goes out.";
 	if (runway.weeks === 0) return "Less than 1 week.";
 	return `About ${weeksText(runway.weeks)}.`;
 }
@@ -157,7 +193,16 @@ function fieldProblem(scenario: WhatIfScenario): string | undefined {
 	switch (scenario.kind) {
 		case "skip-bill":
 		case "job-loss":
+		case "income-stops":
 		case "move-bill":
+			return undefined;
+		case "cut":
+			if (
+				!Number.isInteger(scenario.basisPoints) ||
+				scenario.basisPoints < 1 ||
+				scenario.basisPoints > 10_000
+			)
+				return "A cut is from 0.01% to 100% of it.";
 			return undefined;
 		case "raise": {
 			const { change } = scenario;
@@ -260,6 +305,8 @@ interface Work {
 	/** Which day of the window (0 = today). */
 	day: number;
 	readonly itemId?: string;
+	/** The envelope a reserve line holds money for. */
+	readonly envelopeId?: string;
 	readonly ownerId?: string;
 	readonly paycheck: boolean;
 	/** The day the line really sits on: only a past-due entry differs from its window day. */
@@ -286,7 +333,7 @@ const nothing = (why: string): string => `Nothing to change: ${why}`;
 const lowerFirst = (text: string): string => text.slice(0, 1).toLowerCase() + text.slice(1);
 
 /** 500 → "5", 250 → "2.5", 5 → "0.05". */
-function percentText(basisPoints: number): string {
+export function percentText(basisPoints: number): string {
 	const whole = Math.floor(basisPoints / 100);
 	const fraction = String(basisPoints % 100)
 		.padStart(2, "0")
@@ -322,6 +369,14 @@ function scheduleOf(every: "week" | "2 weeks" | "month", first: IsoDate): Schedu
 	};
 }
 
+/** Takes a share (hundredths of a percent, a half cent rounding up) off each money-out line; all of it takes the line away. */
+function cutLines(lines: readonly Work[], basisPoints: number): void {
+	for (const w of lines) {
+		if (basisPoints >= 10_000) w.live = false;
+		else w.amountCents += percentOf(-w.amountCents, basisPoints);
+	}
+}
+
 /** The scenarios tried on a copy of the forecast's lines. */
 function tryScenarios(
 	input: WhatIfInput,
@@ -345,6 +400,7 @@ function tryScenarios(
 			const item = itemId === undefined ? undefined : items.get(itemId);
 			const paycheck = line.kind !== "reserve" && line.paycheck !== undefined && line.amountCents > 0;
 			const ownerId = personOf(item, people);
+			const envelopeId = line.kind === "reserve" ? line.envelopeId : undefined;
 			return {
 				amountCents: line.amountCents,
 				live: true,
@@ -352,6 +408,7 @@ function tryScenarios(
 				paycheck,
 				sits: day.date,
 				...(itemId === undefined ? {} : { itemId }),
+				...(envelopeId === undefined ? {} : { envelopeId }),
 				...(ownerId === undefined ? {} : { ownerId }),
 			};
 		}),
@@ -387,7 +444,13 @@ function tryScenarios(
 		const wrong = fieldProblem(scenario);
 		if (wrong !== undefined) {
 			const label =
-				scenario.kind === "skip-bill" ? "Skip a bill" : scenario.kind === "raise" ? "A raise" : "A change";
+				scenario.kind === "skip-bill"
+					? "Skip a bill"
+					: scenario.kind === "raise"
+						? "A raise"
+						: scenario.kind === "cut"
+							? "A cut"
+							: "A change";
 			skipped(label, lowerFirst(wrong));
 			continue;
 		}
@@ -499,6 +562,57 @@ function tryScenarios(
 				done(label, "", true);
 				break;
 			}
+			case "income-stops": {
+				const day = formatDay(scenario.from);
+				const label = `All income stops on ${day}`;
+				const hit = liveLines().filter(
+					(w) =>
+						w.amountCents > 0 &&
+						(w.paycheck || w.itemId !== undefined) &&
+						compareDates(w.sits, scenario.from) >= 0,
+				);
+				if (hit.length === 0) {
+					skipped(label, `no income falls on or after ${day}.`);
+					break;
+				}
+				for (const w of hit) w.live = false;
+				done(label, "", true);
+				break;
+			}
+			case "cut": {
+				const { target, basisPoints } = scenario;
+				const share = basisPoints >= 10_000 ? "all of" : `${percentText(basisPoints)}% of`;
+				if (target.kind === "item") {
+					const item = bill(target.id);
+					if (item === undefined) {
+						skipped("A cut", "that bill isn't on the list.");
+						break;
+					}
+					const label = `Cut ${share} ${item.name}`;
+					const hit = dueOf(target.id);
+					if (hit.length === 0) {
+						skipped(label, `${item.name} isn't due in the next 90 days.`);
+						break;
+					}
+					cutLines(hit, basisPoints);
+					done(label, "", true);
+					break;
+				}
+				const envelope = forecast.envelopes.find((e) => e.id === target.id);
+				if (envelope === undefined || envelope.private) {
+					skipped("A cut", "that envelope isn't on the list.");
+					break;
+				}
+				const label = `Cut ${share} the ${envelope.name} envelope`;
+				const hit = liveLines().filter((w) => w.envelopeId === target.id && w.amountCents < 0);
+				if (hit.length === 0) {
+					skipped(label, `the ${envelope.name} envelope holds nothing back in the next 90 days.`);
+					break;
+				}
+				cutLines(hit, basisPoints);
+				done(label, "", true);
+				break;
+			}
 			case "new-recurring": {
 				const kind = scenario.amountCents < 0 ? "expense" : "income";
 				const label = `A new ${formatMoney(Math.abs(scenario.amountCents))} ${kind} every ${scenario.every}, starting ${formatDay(scenario.first)}: ${scenario.label.trim()}`;
@@ -566,24 +680,26 @@ const magnitude = (cents: number): MoneyPart => ({ cents: Math.abs(cents), plain
 
 function runwayLine(open: number, baseline: Runway, scenario: Runway): WhatIfLine {
 	if (open <= 0) {
-		return line("The account is at or below zero today, so if income stopped you would last 0 weeks.");
+		return line("The account is at or below zero today, so the money would last 0 weeks.");
 	}
 	const say = (r: Runway): string =>
 		r.kind === "no-end"
-			? "there would be no end: nothing is going out"
+			? "the money would not run out: what comes in covers what goes out"
 			: r.weeks === 0
-				? "you would last less than 1 week"
-				: `you would last about ${weeksText(r.weeks)}`;
+				? "the money would last less than 1 week"
+				: `the money would last about ${weeksText(r.weeks)}`;
 	const now = (r: Runway): string =>
 		r.kind === "no-end"
-			? "there would be no end now"
+			? "no end now"
 			: r.weeks === 0
 				? "less than 1 week now"
 				: `about ${weeksText(r.weeks)} now`;
 	const same =
 		baseline.kind === scenario.kind &&
 		(baseline.kind === "no-end" || (scenario.kind === "weeks" && baseline.weeks === scenario.weeks));
-	return line(`If income stopped today ${say(scenario)}${same ? "" : ` (${now(baseline)})`}.`);
+	return line(
+		`Counting the income that still arrives, ${say(scenario)}${same ? "" : ` (${now(baseline)})`}.`,
+	);
 }
 
 /** The difference between the baseline and the scenario, in sentences (see the file's header). */
@@ -659,11 +775,16 @@ const HEADLINES: Readonly<Record<WhatIfTone, string>> = {
 
 /**
  * The what-if view: the baseline forecast, the same forecast with the scenarios tried in order, and the difference in words
- * (see the file's header). Nothing in `input` is changed. At most {@link WHAT_IF_MAX_SCENARIOS} scenarios are tried.
+ * (see the file's header). Nothing in `input` is changed. At most {@link WHAT_IF_MAX_SCENARIOS} scenarios are tried; `limit` is for
+ * the cuts search (`what-if-cuts.ts`), which tries a list and then some cuts on top of it.
  */
-export function whatIf(input: WhatIfInput, scenarios: readonly WhatIfScenario[]): WhatIfView {
+export function whatIf(
+	input: WhatIfInput,
+	scenarios: readonly WhatIfScenario[],
+	limit: number = WHAT_IF_MAX_SCENARIOS,
+): WhatIfView {
 	const base = buildForecast(input.forecast);
-	const tried = scenarios.slice(0, WHAT_IF_MAX_SCENARIOS);
+	const tried = scenarios.slice(0, limit);
 	const { work, applied } = tryScenarios(input, base, tried);
 	const dates = base.days.map((day) => day.date);
 	const baselineBalances = base.days.map((day) => day.endingCents);
@@ -673,9 +794,11 @@ export function whatIf(input: WhatIfInput, scenarios: readonly WhatIfScenario[])
 		return running;
 	});
 	const baselineRunway = forecastRunway(base);
+	const scenarioAmounts = work.flat().flatMap((w) => (w.live ? [w.amountCents] : []));
 	const scenarioRunway = runwayWeeks({
 		balanceCents: base.openingCents,
-		outflowCents: outflowOf(work.flat().flatMap((w) => (w.live ? [w.amountCents] : []))),
+		outflowCents: outflowOf(scenarioAmounts),
+		incomeCents: incomeOf(scenarioAmounts),
 		days: base.days.length,
 	});
 	const baseline = sideOf(dates, baselineBalances, baselineRunway);
@@ -711,10 +834,7 @@ export function whatIf(input: WhatIfInput, scenarios: readonly WhatIfScenario[])
 			effect: applied.at(i)?.effect ?? "",
 			applied: applied.at(i)?.applied ?? false,
 		})),
-		notes:
-			scenarios.length > WHAT_IF_MAX_SCENARIOS
-				? [`Only the first ${String(WHAT_IF_MAX_SCENARIOS)} changes are tried at once.`]
-				: [],
+		notes: scenarios.length > limit ? [`Only the first ${String(limit)} changes are tried at once.`] : [],
 	};
 }
 

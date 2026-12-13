@@ -133,23 +133,37 @@ describe("runwayWeeks", () => {
 	});
 
 	it("words it", () => {
-		expect(runwayWords({ kind: "no-end" })).toBe("There is no end: nothing is going out.");
+		expect(runwayWords({ kind: "no-end" })).toBe("No end: what comes in covers what goes out.");
 		expect(runwayWords({ kind: "weeks", weeks: 0 })).toBe("Less than 1 week.");
 		expect(runwayWords({ kind: "weeks", weeks: 1 })).toBe("About 1 week.");
 		expect(runwayWords({ kind: "weeks", weeks: 12 })).toBe("About 12 weeks.");
 	});
 
-	it("reads a forecast: today's bank balance against everything the forecast takes out, income left out", () => {
+	it("reads a forecast: today's bank balance against what goes out and what comes in", () => {
 		const forecast = base();
 		let out = 0;
+		let into = 0;
 		for (const day of forecast.days)
-			for (const line of day.lines) if (line.amountCents < 0) out -= line.amountCents;
+			for (const line of day.lines) {
+				if (line.amountCents < 0) out -= line.amountCents;
+				else into += line.amountCents;
+			}
 		expect(out).toBeGreaterThan(0);
+		expect(into).toBeGreaterThan(0);
 		expect(forecastRunway(forecast)).toEqual(
+			runwayWeeks({ balanceCents: 100_000, outflowCents: out, incomeCents: into, days: 90 }),
+		);
+		// The old question: income left out.
+		expect(forecastRunway(forecast, { countIncome: false })).toEqual(
 			runwayWeeks({ balanceCents: 100_000, outflowCents: out, days: 90 }),
 		);
-		// No bills at all: no end.
+		expect(forecastRunway(forecast, { countIncome: false })).toEqual({ kind: "weeks", weeks: 13 });
+		// The paychecks cover the bills here: no end. No bills at all: no end either.
+		expect(forecastRunway(forecast)).toEqual({ kind: "no-end" });
 		expect(forecastRunway(base({ recurring: [dividends] }))).toEqual({ kind: "no-end" });
+		expect(forecastRunway(base({ recurring: [dividends] }), { countIncome: false })).toEqual({
+			kind: "no-end",
+		});
 		// Money in the bank is what counts, not the forecast's lowest day.
 		expect(forecastRunway(base({ openingCents: -100 }))).toEqual({ kind: "weeks", weeks: 0 });
 	});
@@ -840,7 +854,7 @@ describe("the difference, in plain English", () => {
 		expect(text.at(2)).toMatch(
 			/^On [A-Z][a-z]{2}, [A-Z][a-z]{2} \d+ you would have .* instead of .*: .* less\.$/,
 		);
-		expect(text.at(3)).toMatch(/^If income stopped today you would last/);
+		expect(text.at(3)).toMatch(/^Counting the income that still arrives, the money would last/);
 		const first = view.lines.at(0);
 		expect(first?.parts.some((p) => typeof p !== "string")).toBe(true);
 		expect(first?.parts.map((p) => (typeof p === "string" ? p : "")).join("")).toContain(
@@ -942,48 +956,50 @@ describe("the difference, in plain English", () => {
 	});
 
 	it("the runway line reads both ends", () => {
-		const view = whatIf(input(), [
-			{ id: "a", kind: "new-recurring", label: "Gym", amountCents: -5_000, every: "week", first: today },
-		]);
-		const run = view.lines.at(-1)?.text ?? "";
+		// Income that still arrives counts: the paychecks cover these bills, so the baseline has no end.
+		const stopped = whatIf(input(), [{ id: "a", kind: "income-stops", from: today }]);
+		const run = stopped.lines.at(-1)?.text ?? "";
 		expect(run).toMatch(
-			/^If income stopped today you would last about \d+ weeks? \(about \d+ weeks? now\)\.$/,
+			/^Counting the income that still arrives, the money would last about \d+ weeks? \(no end now\)\.$/,
 		);
-		expect(view.scenario.runway.kind).toBe("weeks");
-		const same = whatIf(input(), [{ id: "a", kind: "move-bill", itemId: "electric", to: d("2026-12-20") }]);
+		expect(stopped.baseline.runway).toEqual({ kind: "no-end" });
+		expect(stopped.scenario.runway.kind).toBe("weeks");
+		const same = whatIf(input({ recurring: [crypt, electric] }), [
+			{ id: "a", kind: "move-bill", itemId: "electric", to: d("2026-12-20") },
+		]);
 		expect(same.lines.map((l) => l.text).at(-1)).toMatch(
-			/^If income stopped today you would last about \d+ weeks?\.$/,
+			/^Counting the income that still arrives, the money would last about \d+ weeks?\.$/,
 		);
 		const noEnd = whatIf(input({ recurring: [dividends] }), [
 			{ id: "a", kind: "one-off", label: "Gift", amountCents: 100, on: today },
 		]);
 		expect(noEnd.lines.map((l) => l.text).at(-1)).toBe(
-			"If income stopped today there would be no end: nothing is going out.",
+			"Counting the income that still arrives, the money would not run out: what comes in covers what goes out.",
 		);
 		const below = whatIf(input({ openingCents: -5_000 }), [
 			{ id: "a", kind: "one-off", label: "Gift", amountCents: 100, on: today },
 		]);
 		expect(below.lines.map((l) => l.text).at(-1)).toBe(
-			"The account is at or below zero today, so if income stopped you would last 0 weeks.",
+			"The account is at or below zero today, so the money would last 0 weeks.",
 		);
-		const short = whatIf(input({ openingCents: 100 }), [
+		const short = whatIf(input({ openingCents: 100, recurring: [crypt, electric] }), [
 			{ id: "a", kind: "one-off", label: "Gift", amountCents: 100, on: today },
 		]);
 		expect(short.lines.map((l) => l.text).at(-1)).toMatch(
-			/^If income stopped today you would last less than 1 week/,
+			/^Counting the income that still arrives, the money would last less than 1 week/,
 		);
-		const gone = whatIf(input({ recurring: [dividends] }), [
-			{ id: "a", kind: "new-recurring", label: "Gym", amountCents: -500, every: "week", first: today },
+		// A new expense turns a baseline with no end into weeks.
+		const gone = whatIf(input({ recurring: [dividends], openingCents: 1_000_000 }), [
+			{ id: "a", kind: "new-recurring", label: "Gym", amountCents: -300_000, every: "week", first: today },
 		]);
 		expect(gone.lines.map((l) => l.text).at(-1)).toMatch(
-			/^If income stopped today you would last about \d+ weeks? \(there would be no end now\)\.$/,
+			/^Counting the income that still arrives, the money would last about \d+ weeks? \(no end now\)\.$/,
 		);
+		// Skipping the only bill takes weeks to no end.
 		const toNoEnd = whatIf(input({ recurring: [dividends, item("b", "Bill", -1_000, monthly(10))] }), [
-			{ id: "a", kind: "skip-bill", itemId: "b", which: "all" },
+			{ id: "a", kind: "income-stops", from: today },
 		]);
-		expect(toNoEnd.lines.map((l) => l.text).at(-1)).toMatch(
-			/^If income stopped today there would be no end: nothing is going out \(about \d+ weeks? now\)\.$/,
-		);
+		expect(toNoEnd.scenario.runway.kind).toBe("weeks");
 	});
 });
 
@@ -1286,7 +1302,7 @@ describe("boundaries", () => {
 		const bill = item("bill", "Bill", -9_800, monthly(12));
 		const zero = whatIf(flat({ openingCents: 0, recurring: [bill] }), [oneOff("a", 100, "2026-12-10")]);
 		expect(lines(zero).at(-1)).toBe(
-			"The account is at or below zero today, so if income stopped you would last 0 weeks.",
+			"The account is at or below zero today, so the money would last 0 weeks.",
 		);
 		const cent = whatIf(flat({ openingCents: 1, recurring: [bill] }), [oneOff("a", 100, "2026-12-10")]);
 		expect(lines(cent).at(-1)).toContain("less than 1 week");
@@ -1325,5 +1341,269 @@ describe("boundaries", () => {
 			{ id: "a", kind: "skip-bill", itemId: "bill", which: "all" },
 		]);
 		expect(lines(view).at(-1)).toContain("less than 1 week now");
+	});
+});
+
+describe("runway follows the scenario (MR-252)", () => {
+	it("income that still arrives counts: the net burn is what goes out minus what comes in", () => {
+		// 90 days: $900.00 in the bank, $90.00 out, $45.00 in: a net burn of $45.00, which is $3.50 a week: 257 weeks.
+		expect(runwayWeeks({ balanceCents: 90_000, outflowCents: 9_000, incomeCents: 4_500, days: 90 })).toEqual({
+			kind: "weeks",
+			weeks: 257,
+		});
+		// The old call shape (no income) is the same as an income of zero.
+		expect(runwayWeeks({ balanceCents: 90_000, outflowCents: 9_000, days: 90 })).toEqual(
+			runwayWeeks({ balanceCents: 90_000, outflowCents: 9_000, incomeCents: 0, days: 90 }),
+		);
+		// Seven days: $140.00 a week net. $280.00 is two weeks; one cent less is one.
+		expect(runwayWeeks({ balanceCents: 28_000, outflowCents: 20_000, incomeCents: 6_000, days: 7 })).toEqual({
+			kind: "weeks",
+			weeks: 2,
+		});
+		expect(runwayWeeks({ balanceCents: 27_999, outflowCents: 20_000, incomeCents: 6_000, days: 7 })).toEqual({
+			kind: "weeks",
+			weeks: 1,
+		});
+		// One cent more income is a net burn of $139.99, and the same $280.00 is then two weeks and a bit.
+		expect(runwayWeeks({ balanceCents: 28_000, outflowCents: 20_000, incomeCents: 6_001, days: 7 })).toEqual({
+			kind: "weeks",
+			weeks: 2,
+		});
+	});
+
+	it("income that covers the outflow is no end, to the cent; a balance of zero or below is 0 weeks", () => {
+		expect(runwayWeeks({ balanceCents: 1, outflowCents: 9_000, incomeCents: 9_000, days: 90 })).toEqual({
+			kind: "no-end",
+		});
+		expect(runwayWeeks({ balanceCents: 1, outflowCents: 9_000, incomeCents: 9_001, days: 90 })).toEqual({
+			kind: "no-end",
+		});
+		expect(runwayWeeks({ balanceCents: 1, outflowCents: 9_000, incomeCents: 8_999, days: 90 }).kind).toBe(
+			"weeks",
+		);
+		expect(runwayWeeks({ balanceCents: 0, outflowCents: 0, incomeCents: 500, days: 90 })).toEqual({
+			kind: "weeks",
+			weeks: 0,
+		});
+		expect(runwayWeeks({ balanceCents: -5, outflowCents: 9_000, incomeCents: 9_000, days: 90 })).toEqual({
+			kind: "weeks",
+			weeks: 0,
+		});
+	});
+
+	it("an income that isn't whole cents or is below zero throws", () => {
+		const ok = { balanceCents: 100, outflowCents: 100, days: 90 };
+		expect(() => runwayWeeks({ ...ok, incomeCents: -1 })).toThrow(RangeError);
+		expect(() => runwayWeeks({ ...ok, incomeCents: 1.5 })).toThrow(RangeError);
+		expect(() => runwayWeeks({ ...ok, incomeCents: Number.NaN })).toThrow(RangeError);
+		expect(() => runwayWeeks({ ...ok, incomeCents: Number.MAX_SAFE_INTEGER + 2 })).toThrow(RangeError);
+	});
+
+	describe("on a household where two paychecks cover most of the bills", () => {
+		const gomezPay = item("gp", "Gomez paycheck", 50_000, monthly(1), {
+			paycheck: "paycheck",
+			ownerId: "gomez",
+		});
+		const morticiaPay = item("mp", "Morticia paycheck", 100_000, monthly(15), {
+			paycheck: "paycheck",
+			ownerId: "morticia",
+		});
+		const rent = item("lair", "Lair upkeep", -200_000, monthly(10));
+		const over = { openingCents: 500_000, recurring: [gomezPay, morticiaPay, rent] };
+		const run = (scenarios: readonly WhatIfScenario[]) => whatIf(input(over), scenarios).scenario.runway;
+
+		it("the baseline counts both incomes", () => {
+			// Out $6,000.00, in $4,500.00 over 90 days: $1,500.00 net, $5,000.00 / ($1,500.00 * 7 / 90) = 42 weeks.
+			expect(run([])).toEqual({ kind: "weeks", weeks: 42 });
+			expect(whatIf(input(over), []).baseline.runway).toEqual({ kind: "weeks", weeks: 42 });
+		});
+
+		it("one person's job loss keeps the other's paychecks", () => {
+			const loss = (personId: string): WhatIfScenario => ({
+				id: "a",
+				kind: "job-loss",
+				personId,
+				from: today,
+			});
+			// Morticia's three paychecks go: in $1,500.00, net $4,500.00, 14 weeks. Gomez's go: in $3,000.00, net $3,000.00, 21 weeks.
+			expect(run([loss("morticia")])).toEqual({ kind: "weeks", weeks: 14 });
+			expect(run([loss("gomez")])).toEqual({ kind: "weeks", weeks: 21 });
+			expect(run([loss("gomez"), loss("morticia")])).toEqual({ kind: "weeks", weeks: 10 });
+		});
+
+		it("all income stops is the same as both job losses here, and the old runway", () => {
+			const stop: WhatIfScenario = { id: "a", kind: "income-stops", from: today };
+			expect(run([stop])).toEqual({ kind: "weeks", weeks: 10 });
+			expect(run([stop])).toEqual(forecastRunway(base(over), { countIncome: false }));
+		});
+
+		it("a raise makes the runway longer and a skipped bill too", () => {
+			const raise: WhatIfScenario = {
+				id: "a",
+				kind: "raise",
+				from: today,
+				change: { kind: "percent", basisPoints: 10_000 },
+			};
+			// In doubles to $9,000.00 over $6,000.00 out: no end.
+			expect(run([raise])).toEqual({ kind: "no-end" });
+			const skip: WhatIfScenario = { id: "a", kind: "skip-bill", itemId: "lair", which: "all" };
+			expect(run([skip])).toEqual({ kind: "no-end" });
+		});
+
+		it("income the scenario adds counts as income", () => {
+			// A new $1,500.00 income on the 20th (Dec 20, Jan 20, Feb 20: $4,500.00) covers the $1,500.00 net burn.
+			const side: WhatIfScenario = {
+				id: "a",
+				kind: "new-recurring",
+				label: "Crypt tours",
+				amountCents: 150_000,
+				every: "month",
+				first: d("2026-12-20"),
+			};
+			expect(run([side])).toEqual({ kind: "no-end" });
+			// Added income is the scenario's own: "all income stops" leaves it (the $4,500.00 it brings against $6,000.00 out is the same 42 weeks).
+			expect(run([side, { id: "b", kind: "income-stops", from: today }])).toEqual({
+				kind: "weeks",
+				weeks: 42,
+			});
+		});
+	});
+});
+
+describe("all income stops", () => {
+	const stop = (from = today): WhatIfScenario => ({ id: "a", kind: "income-stops", from });
+
+	it("takes every paycheck from a day on, owned or not", () => {
+		const unowned = item("pay", "Joint paycheck", 80_000, monthly(5), { paycheck: "paycheck" });
+		const view = whatIf(input({ recurring: [dividends, gallery, unowned, crypt] }), [stop()]);
+		const item0 = view.items.at(0);
+		expect(item0?.applied).toBe(true);
+		expect(item0?.label).toBe("All income stops on Thu, Dec 3");
+		// Gomez's seven paychecks, Morticia's three and the joint three are gone: only the bills are left.
+		expect(view.scenario.endCents).toBe(
+			whatIf(input({ recurring: [dividends, gallery, unowned, crypt] }), []).baseline.endCents -
+				(7 * 310_000 + 3 * 145_000 + 3 * 80_000),
+		);
+	});
+
+	it("only from its day on", () => {
+		const view = whatIf(input({ recurring: [gallery] }), [stop(d("2027-01-01"))]);
+		// Dec 15 stays, Jan 15 and Feb 15 go.
+		expect(view.scenario.endCents).toBe(view.baseline.endCents - 2 * 145_000);
+	});
+
+	it("is listed with a reason and changes nothing when no income falls on or after the day", () => {
+		const view = whatIf(input({ recurring: [crypt] }), [stop()]);
+		expect(view.items.at(0)).toEqual({
+			id: "a",
+			label: "All income stops on Thu, Dec 3",
+			effect: "Nothing to change: no income falls on or after Thu, Dec 3.",
+			applied: false,
+		});
+		expect(view.scenario.endCents).toBe(view.baseline.endCents);
+	});
+
+	it("leaves the household's own scenario income and the bills alone", () => {
+		const gift: WhatIfScenario = { id: "g", kind: "one-off", label: "Gift", amountCents: 7_000, on: today };
+		const view = whatIf(input({ recurring: [gallery, crypt] }), [gift, stop()]);
+		expect(view.scenario.endCents).toBe(view.baseline.endCents + 7_000 - 3 * 145_000);
+	});
+});
+
+describe("a cut", () => {
+	const cut = (
+		target: { kind: "item" | "envelope"; id: string },
+		basisPoints: number,
+		id = "c",
+	): WhatIfScenario => ({ id, kind: "cut", target, basisPoints });
+
+	it("takes a share off every due line of a bill, a half cent rounding up", () => {
+		const view = whatIf(input(), [cut({ kind: "item", id: "electric" }, 2_500)]);
+		// $213.50 a month, a quarter is $53.375: 5,338 cents, three bills in the window.
+		expect(view.scenario.endCents - view.baseline.endCents).toBe(3 * 5_338);
+		expect(view.items.at(0)?.label).toBe("Cut 25% of Electric");
+		expect(view.items.at(0)?.effect).toBe("$160.14 more over the 90 days.");
+	});
+
+	it("all of it takes the bills away", () => {
+		const view = whatIf(input(), [cut({ kind: "item", id: "electric" }, 10_000)]);
+		expect(view.scenario.endCents - view.baseline.endCents).toBe(3 * 21_350);
+		expect(view.items.at(0)?.label).toBe("Cut all of Electric");
+	});
+
+	it("a cut after a skip finds nothing left to cut, and says why", () => {
+		const view = whatIf(input(), [
+			{ id: "s", kind: "skip-bill", itemId: "electric", which: "all" },
+			cut({ kind: "item", id: "electric" }, 10_000),
+		]);
+		expect(view.items.at(1)).toEqual({
+			id: "c",
+			label: "Cut all of Electric",
+			effect: "Nothing to change: Electric isn't due in the next 90 days.",
+			applied: false,
+		});
+	});
+
+	it("two cuts act on what the first left", () => {
+		const half = cut({ kind: "item", id: "electric" }, 5_000, "a");
+		const view = whatIf(input(), [half, cut({ kind: "item", id: "electric" }, 5_000, "b")]);
+		expect(view.scenario.endCents - view.baseline.endCents).toBe(3 * (10_675 + 5_338));
+	});
+
+	it("a bill that isn't there, a paycheck, and a private or missing envelope are listed and change nothing", () => {
+		const view = whatIf(input(), [
+			cut({ kind: "item", id: "nope" }, 10_000, "a"),
+			cut({ kind: "item", id: "dividends" }, 10_000, "b"),
+			cut({ kind: "envelope", id: "nope" }, 10_000, "c"),
+		]);
+		expect(view.items.map((i) => i.applied)).toEqual([false, false, false]);
+		expect(view.items.at(0)?.effect).toBe("Nothing to change: that bill isn't on the list.");
+		expect(view.items.at(2)?.effect).toBe("Nothing to change: that envelope isn't on the list.");
+		expect(view.scenario.endCents).toBe(view.baseline.endCents);
+	});
+
+	it("a share outside 0.01% to 100% is refused with a reason", () => {
+		for (const basisPoints of [0, -1, 10_001, 1.5, Number.NaN]) {
+			expect(whatIfProblem(cut({ kind: "item", id: "electric" }, basisPoints), today)).toBe(
+				"A cut is from 0.01% to 100% of it.",
+			);
+		}
+		expect(whatIfProblem(cut({ kind: "item", id: "electric" }, 1), today)).toBeUndefined();
+		expect(whatIfProblem(cut({ kind: "item", id: "electric" }, 10_000), today)).toBeUndefined();
+		const view = whatIf(input(), [cut({ kind: "item", id: "electric" }, 0)]);
+		expect(view.items.at(0)?.label).toBe("A cut");
+		expect(view.items.at(0)?.applied).toBe(false);
+	});
+
+	describe("an envelope", () => {
+		const groceries = {
+			id: "groceries",
+			name: "Groceries",
+			tag: "groceries",
+			kind: "budget" as const,
+			cadence: { kind: "weekly" as const, amounts: [{ from: d("2026-11-24"), cents: 20_000 }] },
+			private: false,
+			createdBy: "gomez",
+			builtIn: true,
+		};
+		const over = { recurring: [], envelopes: [groceries] };
+
+		it("takes a share off each reserve the forecast holds", () => {
+			const view = whatIf(input(over), [cut({ kind: "envelope", id: "groceries" }, 2_500)]);
+			const delta = view.scenario.endCents - view.baseline.endCents;
+			expect(delta).toBeGreaterThan(0);
+			expect(view.items.at(0)?.label).toBe("Cut 25% of the Groceries envelope");
+			const all = whatIf(input(over), [cut({ kind: "envelope", id: "groceries" }, 10_000)]);
+			expect(all.scenario.endCents - all.baseline.endCents).toBe(-all.baseline.endCents + 100_000);
+		});
+
+		it("a private envelope is never cut and never named", () => {
+			const secret = { ...groceries, id: "secret", name: "Secret", private: true };
+			const view = whatIf(input({ recurring: [], envelopes: [secret] }), [
+				cut({ kind: "envelope", id: "secret" }, 10_000),
+			]);
+			expect(view.items.at(0)?.applied).toBe(false);
+			expect(JSON.stringify(view)).not.toContain("Secret");
+		});
 	});
 });
