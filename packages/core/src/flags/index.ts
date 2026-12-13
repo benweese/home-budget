@@ -19,6 +19,7 @@ export {
 	isWatchedBill,
 } from "./missing-bill.ts";
 export { envelopePaceFlags, paceReason, paceSeverity, plannedReason } from "./envelope-pace.ts";
+export { priceUpFlags, priceUpReason, priceUpSeverity, risePercentOf, isPriceWatched } from "./price-up.ts";
 export { canaryHitFlags, canaryHitReason } from "./canary-hit.ts";
 export { lookLaterFlags, lookLaterReason, MARK_LIMIT, MARK_LIMIT_WORDS } from "./look-later.ts";
 export {

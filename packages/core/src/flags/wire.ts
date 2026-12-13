@@ -72,6 +72,15 @@ const facts: z.ZodType<FlagFacts> = z.union([
 		rule: z.literal("look-later"),
 		markedOn: day,
 	}),
+	z.strictObject({
+		rule: z.literal("price-up"),
+		recurringId: z.string().min(1).max(64),
+		chargeCents: cents,
+		oldCents: cents,
+		riseCents: cents,
+		risePercent: days,
+		previousDate: day,
+	}),
 ]);
 
 const id64 = z.string().min(1).max(64);
