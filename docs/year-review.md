@@ -35,7 +35,7 @@ The rules are MR-291 to MR-301 in [Money rules](./money-rules#year-in-review).
   way to the page. See [The dashboard](./dashboard).
 - **Bob answers without a model.** Each insight, the funds and the year in a few lines are one question or one tap (a chip) in Ask Bob and in
   Discord: "what are my small leaks?", "did my raise go to savings?", "how many hours did eating out cost?". The answer is the insight's own
-  sentence, the same words as here. See [Bob](./bob#year-in-review-questions-with-no-model-mr-290) and MR-301 in
+  sentence, the same words as here. See [Bob](./bob#year-in-review-questions-with-no-model-mr-301) and MR-301 in
   [Money rules](./money-rules#year-in-review).
 
 ## The hours a week setting
