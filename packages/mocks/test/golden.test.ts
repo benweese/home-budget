@@ -4812,6 +4812,13 @@ describe("the year in review (MR-280 to MR-289)", () => {
 			]);
 			expect(view.merchants).toMatchObject({ privateCents: 6_100, privateCount: 1 });
 			expect(JSON.stringify(view)).not.toContain("Private transaction");
+			// Ten days covered is too few for a pace; 31 days (Nov 10 to Dec 10) at $276.00 is $270.81 an average month.
+			expect(view).not.toHaveProperty("perMonthCents");
+			const longer = review(entries, "2026-12-10", {
+				historyStart: d("2026-11-10"),
+				entryFacts: [{ entryId: hush.id, source: "typed", confirmed: false, privateBy: "morticia" }],
+			});
+			expect(longer.perMonthCents).toBe(27_081);
 		},
 	);
 

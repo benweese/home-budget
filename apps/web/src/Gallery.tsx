@@ -44,6 +44,7 @@ import { flagsStates, lookLaterStates } from "./gallery-flags.tsx";
 import { FlagsContext } from "./pages/flags/flags-context.ts";
 import { plansStates } from "./gallery-plans.tsx";
 import { insightsStates } from "./gallery-insights.tsx";
+import { yearReviewStates } from "./gallery-year-review.tsx";
 import { spendTaxStates } from "./gallery-spend.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
 import { sidebarStates } from "./gallery-sidebar.tsx";
@@ -1652,6 +1653,23 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						enough history yet"; and the one-month and part-way histories where they change what is said.
 					</p>
 					{insightsStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-year-review") && (
+				<section class="gallery-section" aria-labelledby="g-year-review">
+					<h2 id="g-year-review">Year in review page states</h2>
+					<p>
+						The page for a full year (the numbers, the seven insights each with its sentence first and its
+						figures under it, spending by envelope, top stores and what the funds saved), a history that began
+						part-way, the hours a week not set, one month on record, no history yet, a past year, loading, an
+						error with Try again, and the year picker while another year loads.
+					</p>
+					{yearReviewStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

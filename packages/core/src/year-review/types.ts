@@ -329,6 +329,11 @@ export interface YearReviewView {
 	/** What was spent in the period, in total, and in how many purchases. */
 	readonly totalCents: number;
 	readonly count: number;
+	/**
+	 * What an average month cost at this pace (MR-281): `totalCents * 365 / (12 * daysCovered)`, rounded half up. Left out under
+	 * {@link LEAK_PACE_MIN_DAYS} days covered, where a pace says nothing.
+	 */
+	readonly perMonthCents?: number;
 	/** Biggest first; the "No envelope" row last among equals. */
 	readonly byEnvelope: readonly YearEnvelopeRow[];
 	readonly merchants: YearMerchants;

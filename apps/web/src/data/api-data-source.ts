@@ -52,6 +52,7 @@ import {
 	dashboardLayoutResultSchema,
 	dashboardSnapshotSchema,
 	insightsViewSchema,
+	yearReviewViewSchema,
 	movementRemoveResultSchema,
 	movementSaveResultSchema,
 	movementsSnapshotSchema,
@@ -170,6 +171,7 @@ import type {
 	EnvelopesSnapshot,
 	DashboardSnapshot,
 	InsightsView,
+	YearReviewView,
 	IsoDate,
 	RecurringSnapshot,
 	LedgerSnapshot,
@@ -994,6 +996,17 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		// The dashboard's Insights widgets: one read for all of them, already summed and worded by core on the server.
 		getInsights: (): Promise<InsightsView> =>
 			call(async () => parsed(await sendWithLogin(`${base}/api/insights`), insightsViewSchema)),
+
+		// The Year in review page: one read, summed and worded by core on the server. A year is a number the page offered.
+		getYearReview: (year?: number): Promise<YearReviewView> =>
+			call(async () =>
+				parsed(
+					await sendWithLogin(
+						`${base}/api/year-review${year === undefined ? "" : `?year=${encodeURIComponent(String(year))}`}`,
+					),
+					yearReviewViewSchema,
+				),
+			),
 
 		askBob: (question: string): Promise<BobAnswer> =>
 			call(async () => parsed(await sendJson(`${base}/api/bob`, { question }), bobAnswerSchema)),

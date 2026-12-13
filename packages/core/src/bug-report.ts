@@ -146,6 +146,7 @@ export const REPORT_PAGES = [
 	"ledger",
 	"envelopes",
 	"plans",
+	"year-review",
 	"bob",
 	"reconcile",
 	"aliases",

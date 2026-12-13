@@ -146,9 +146,11 @@ export function insightsInput(
 	today: IsoDate,
 	scenario: InsightsScenario = "history",
 	viewerId: "gomez" | "morticia" = "gomez",
+	/** The first day of the history, for a caller that needs longer than the usual four months (the year in review). */
+	firstDay?: IsoDate,
 ): InsightsInput {
 	const thisMonth = monthOf(today);
-	const first = monthStart(addMonths(thisMonth, -INSIGHTS_HISTORY_MONTHS_BACK));
+	const first = firstDay ?? monthStart(addMonths(thisMonth, -INSIGHTS_HISTORY_MONTHS_BACK));
 	const built = history(today, first);
 	const from: IsoDate =
 		scenario === "one-month"

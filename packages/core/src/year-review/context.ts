@@ -59,3 +59,7 @@ export function yearContext(input: YearReviewInput, options: YearReviewOptions):
 export const sumCents = (lines: readonly SpendLine[]): number => lines.reduce((t, l) => t + l.cents, 0);
 export const distinctEntries = (lines: readonly SpendLine[]): number =>
 	new Set(lines.map((l) => l.entryId)).size;
+
+/** Whole cents `numerator / denominator`, rounded half up, for positive integers. */
+export const roundDiv = (numerator: number, denominator: number): number =>
+	Math.floor((2 * numerator + denominator) / (2 * denominator));

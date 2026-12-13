@@ -206,6 +206,7 @@ export const yearReviewViewSchema: z.ZodType<YearReviewView> = z.strictObject({
 	}),
 	totalCents: cents,
 	count,
+	perMonthCents: opt(cents),
 	byEnvelope: z.array(envelopeRow),
 	merchants: z.strictObject({
 		rows: z.array(merchantRow),

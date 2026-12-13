@@ -32,6 +32,7 @@ import {
 	flagMarkAnswerSchema,
 	flagsViewSchema,
 	insightsViewSchema,
+	yearReviewViewSchema,
 	ledgerSnapshotSchema,
 	partnerSnapshotSchema,
 	pullNowResultSchema,
@@ -2288,6 +2289,59 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("Year in review", () => {
+			it("answers both people with a view the wire schema accepts, for this year up to the server's day", async () => {
+				for (const who of ["gomez", "morticia"] as const) {
+					const source = await world.open(who);
+					const view = yearReviewViewSchema.parse(await source.getYearReview());
+					expect(view.today).toBe(dateInZone(source.now(), view.timeZone));
+					expect(view.period).toMatchObject({ toDate: true, end: view.today });
+					expect(view.period.year).toBe(Number(view.today.slice(0, 4)));
+					expect(view.insights.map((i) => i.id)).toEqual([
+						"true-hourly-cost",
+						"leak-finder",
+						"annualized-subscriptions",
+						"runway",
+						"paycheck-drift",
+						"envelope-honesty",
+						"best-and-worst-weeks",
+					]);
+				}
+			});
+
+			it("answers a past year as a whole year, and the same year the same way twice", async () => {
+				const source = await world.open("gomez");
+				const thisYear = Number((await source.getYearReview()).today.slice(0, 4));
+				const past = yearReviewViewSchema.parse(await source.getYearReview(thisYear - 1));
+				expect(past.period).toMatchObject({ year: thisYear - 1, toDate: false });
+				expect(past.period.end).toBe(`${String(thisYear - 1)}-12-31`);
+				expect(await source.getYearReview(thisYear)).toEqual(await source.getYearReview());
+			});
+
+			it("refuses a year before 2000 or one that has not started", async () => {
+				const source = await world.open("morticia");
+				const thisYear = Number((await source.getYearReview()).today.slice(0, 4));
+				for (const year of [1999, thisYear + 1]) {
+					const refusal = await source.getYearReview(year).then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+					expect(refusal).toBeInstanceOf(DataSourceError);
+					expect(refusal instanceof DataSourceError && refusal.status).toBe(400);
+					expect(refusal instanceof DataSourceError && refusal.message.length > 0).toBe(true);
+				}
+			});
+
+			it("never names another person's private envelope, and writes nothing", async () => {
+				const source = await world.open("morticia");
+				const before = JSON.stringify(await source.dashboardSnapshot());
+				const view = await source.getYearReview();
+				// Gomez's train set is private to him: Morticia sees its amount as "Private" and not its name.
+				expect(JSON.stringify(view)).not.toMatch(/train set/i);
+				expect(JSON.stringify(await source.dashboardSnapshot())).toBe(before);
+			});
+		});
+
 		describe("failures", () => {
 			it("every read and write rejects with a DataSourceError that has words", async () => {
 				const source = await world.failing();
@@ -2295,6 +2349,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					partnerSnapshot: () => source.partnerSnapshot(),
 					dashboardSnapshot: () => source.dashboardSnapshot(),
 					getInsights: () => source.getInsights(),
+					getYearReview: () => source.getYearReview(),
 					saveDashboardLayout: () => source.saveDashboardLayout("wide", [{ id: "chart" }]),
 					addEntry: () =>
 						source.addEntry({ amountCents: 100, note: "x", date: "2026-12-03", requestId: requestId() }),
