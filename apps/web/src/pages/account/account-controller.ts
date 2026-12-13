@@ -17,7 +17,6 @@ import {
 	accountDraft,
 	accountNameCheck,
 	accountPhoneCheck,
-	checkAvatarPicture,
 	checkAvatarSource,
 	type AccountField,
 	type AccountProfile,

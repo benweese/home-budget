@@ -100,10 +100,10 @@ const isFrameMarker = (marker: number): boolean =>
 
 /** A JPEG: starts FF D8 FF, ends FF D9, and a frame header (read by walking the segments) says how big it is. */
 function jpegSize(bytes: Uint8Array): Size | undefined {
-	if (bytes.length < 10 || !startsWith(bytes, 0, [0xff, 0xd8, 0xff])) return undefined;
+	if (!startsWith(bytes, 0, [0xff, 0xd8, 0xff])) return undefined;
 	if (!startsWith(bytes, bytes.length - 2, [0xff, 0xd9])) return undefined;
 	let at = 2;
-	while (at + 4 <= bytes.length) {
+	while (at < bytes.length) {
 		if (byteAt(bytes, at) !== 0xff) return undefined;
 		const marker = byteAt(bytes, at + 1);
 		if (marker === 0xff) {
@@ -126,7 +126,8 @@ function webpSize(bytes: Uint8Array): Size | undefined {
 	if (bytes.length < 30 || !startsWith(bytes, 0, ascii("RIFF")) || !startsWith(bytes, 8, ascii("WEBP"))) {
 		return undefined;
 	}
-	if (u16le(bytes, 4) + byteAt(bytes, 6) * 65536 + byteAt(bytes, 7) * 16777216 !== bytes.length - 8)
+	// A stored picture is under 64 KB, so the size field's top two bytes are zero.
+	if (byteAt(bytes, 6) !== 0 || byteAt(bytes, 7) !== 0 || u16le(bytes, 4) !== bytes.length - 8)
 		return undefined;
 	if (startsWith(bytes, 12, ascii("VP8 "))) {
 		if (!startsWith(bytes, 23, [0x9d, 0x01, 0x2a])) return undefined;
@@ -135,7 +136,7 @@ function webpSize(bytes: Uint8Array): Size | undefined {
 	if (startsWith(bytes, 12, ascii("VP8L"))) {
 		if (byteAt(bytes, 20) !== 0x2f) return undefined;
 		const bits = u16le(bytes, 21) + u16le(bytes, 23) * 65536;
-		return { width: (bits % 16384) + 1, height: (Math.floor(bits / 16384) % 16384) + 1 };
+		return { width: (bits % 16384) + 1, height: Math.floor(bits / 16384) + 1 };
 	}
 	if (startsWith(bytes, 12, ascii("VP8X")))
 		return { width: u24le(bytes, 24) + 1, height: u24le(bytes, 27) + 1 };
@@ -161,11 +162,12 @@ export function checkAvatarPicture(sent: unknown): PictureCheck {
 	const prefix = PREFIX.exec(sent);
 	if (prefix === null) return bad(PICTURE_WORDS.notPicture);
 	const data = sent.slice(prefix[0].length);
-	if (data.length === 0 || data.length % 4 !== 0 || !BASE64.test(data)) return bad(PICTURE_WORDS.notPicture);
+	if (data.length % 4 !== 0 || !BASE64.test(data)) return bad(PICTURE_WORDS.notPicture);
 	const bytes = decode(data);
 	if (bytes.length > AVATAR_PICTURE_MAX_BYTES) return bad(PICTURE_WORDS.tooBig);
 	const type = AVATAR_PICTURE_TYPES.find((kind) => kind === prefix[1]);
 	if (type === undefined) return bad(PICTURE_WORDS.notPicture);
+	// eslint-disable-next-line security/detect-object-injection -- `type` is one of AVATAR_PICTURE_TYPES
 	const size = SIZE_OF[type](bytes);
 	if (size === undefined) return bad(PICTURE_WORDS.unreadable);
 	const { width, height } = size;

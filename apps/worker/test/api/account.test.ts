@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
+import { z } from "zod";
 import {
 	ACCOUNT_AUDIT_NOTES,
 	ACCOUNT_CARDS_MAX,
@@ -201,7 +202,13 @@ describe("PUT /api/account: the avatar", () => {
 });
 
 describe("PUT /api/account: colour and picture", () => {
-	const mine = async (as: Who) => (await get(as)) as ReturnType<typeof accountProfileSchema.parse>;
+	const mine = (as: Who) => get(as);
+	const peopleList = async (as: Who) => {
+		const body: unknown = await (await call("/api/people", { as })).json();
+		return z
+			.object({ people: z.array(z.object({ id: z.string(), colour: z.unknown(), picture: z.unknown() })) })
+			.parse(body).people;
+	};
 	const reset = async () => {
 		await env.DB.prepare(
 			"UPDATE people SET avatar_colour = NULL, avatar_picture = NULL, avatar = 'badge-2' WHERE id = 'morticia'",
@@ -336,9 +343,7 @@ describe("PUT /api/account: colour and picture", () => {
 	test("the avatar is not private: everyone sees everyone's colour and picture in the people list, and in no snapshot", async () => {
 		await put("morticia", { field: "avatar", avatar: "owl", colour: "orange", picture: PICTURE_PNG });
 		for (const as of ["gomez", "morticia"] as const) {
-			const list = (await (await call("/api/people", { as })).json()) as {
-				people: { id: string; colour: unknown; picture: unknown }[];
-			};
+			const list = { people: await peopleList(as) };
 			expect(list.people.find((p) => p.id === "morticia")).toMatchObject({
 				colour: "orange",
 				picture: PICTURE_PNG,
@@ -355,9 +360,7 @@ describe("PUT /api/account: colour and picture", () => {
 			"UPDATE people SET avatar_colour = 'red', avatar_picture = 'data:image/svg+xml;base64,AAAA' WHERE id = 'morticia'",
 		).run();
 		expect(await mine("morticia")).toMatchObject({ colour: null, picture: null });
-		const list = (await (await call("/api/people", { as: "gomez" })).json()) as {
-			people: { id: string; colour: unknown; picture: unknown }[];
-		};
+		const list = { people: await peopleList("gomez") };
 		expect(list.people.find((p) => p.id === "morticia")).toMatchObject({ colour: null, picture: null });
 		await reset();
 	});

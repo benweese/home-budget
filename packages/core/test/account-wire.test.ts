@@ -51,8 +51,7 @@ describe("the avatar on the wire", () => {
 			accountProfileSchema.safeParse({ ...profile, picture: `data:image/png;base64,${"A".repeat(20000)}` })
 				.success,
 		).toBe(false);
-		const { colour: _c, ...noColour } = profile;
-		expect(accountProfileSchema.safeParse(noColour).success).toBe(false);
+		expect(accountProfileSchema.safeParse({ ...profile, colour: undefined }).success).toBe(false);
 	});
 	it("an avatar change is the icon, with the colour and the picture only when set, and nothing else", () => {
 		expect(accountChangeBodySchema.safeParse({ field: "avatar", avatar: "owl" }).success).toBe(true);

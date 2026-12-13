@@ -248,6 +248,65 @@ describe("checkAvatarPicture: what is refused", () => {
 	});
 });
 
+describe("checkAvatarPicture: the edges of each format", () => {
+	it("reads width and height the right way round in all three formats", () => {
+		expect(checkAvatarPicture(dataUrl("png", png(100, 50)))).toMatchObject({
+			ok: true,
+			value: { width: 100, height: 50 },
+		});
+		expect(checkAvatarPicture(dataUrl("png", png(50, 100)))).toMatchObject({
+			ok: true,
+			value: { width: 50, height: 100 },
+		});
+		expect(checkAvatarPicture(dataUrl("jpeg", jpeg(100, 50)))).toMatchObject({
+			ok: true,
+			value: { width: 100, height: 50 },
+		});
+		expect(checkAvatarPicture(dataUrl("webp", webpLossy(100, 50)))).toMatchObject({
+			ok: true,
+			value: { width: 100, height: 50 },
+		});
+		expect(checkAvatarPicture(dataUrl("webp", webpLossless(100, 50)))).toMatchObject({
+			ok: true,
+			value: { width: 100, height: 50 },
+		});
+		expect(checkAvatarPicture(dataUrl("webp", webpExtended(100, 50)))).toMatchObject({
+			ok: true,
+			value: { width: 100, height: 50 },
+		});
+	});
+	it("walks past an empty segment (length 2), refuses one whose length is under 2, and reads a frame header of exactly 8", () => {
+		const frame = [0xff, 0xc0, 0, 8, 8, 0, 50, 0, 100];
+		const empty = [0xff, 0xd8, 0xff, 0xe0, 0, 2, ...frame, 0xff, 0xd9];
+		expect(checkAvatarPicture(dataUrl("jpeg", empty))).toMatchObject({
+			ok: true,
+			value: { width: 100, height: 50 },
+		});
+		for (const length of [0, 1]) {
+			const broken = [0xff, 0xd8, 0xff, 0xe0, 0, length, ...frame, 0xff, 0xd9];
+			expect(checkAvatarPicture(dataUrl("jpeg", broken))).toEqual(refused(PICTURE_WORDS.unreadable));
+		}
+		// A frame header that says it is 7 long can't hold a size.
+		const shortFrame = [0xff, 0xd8, 0xff, 0xc0, 0, 7, 8, 0, 50, 0, 100, 0xff, 0xd9];
+		expect(checkAvatarPicture(dataUrl("jpeg", shortFrame))).toEqual(refused(PICTURE_WORDS.unreadable));
+	});
+	it("takes the smallest extended WebP (its header and nothing more), 30 bytes", () => {
+		const chunk = [0, 0, 0, 0, 7, 0, 0, 7, 0, 0];
+		const body = [...Buffer.from("WEBPVP8X"), 10, 0, 0, 0, ...chunk];
+		const file = [...Buffer.from("RIFF"), body.length, 0, 0, 0, ...body];
+		expect(file).toHaveLength(30);
+		expect(checkAvatarPicture(dataUrl("webp", file))).toMatchObject({
+			ok: true,
+			value: { width: 8, height: 8 },
+		});
+	});
+	it("holds the limits to the numbers written in the docs", () => {
+		expect(AVATAR_PICTURE_MAX_BYTES).toBe(10_240);
+		expect(AVATAR_PICTURE_MAX_SIDE).toBe(256);
+		expect(AVATAR_SOURCE_MAX_BYTES).toBe(10_485_760);
+	});
+});
+
 describe("avatarPictureOf", () => {
 	it("gives back a good stored picture and null for anything else", () => {
 		const good = dataUrl("png", png(8, 8));
