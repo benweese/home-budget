@@ -283,6 +283,8 @@ const NOT_COVERED: Readonly<Record<string, string>> = {
 	"MR-042":
 		"creator-owns is set by the app when an entry is made; core only sees the hand-set owner (MR-040)",
 	"MR-061": "its example uses illustrative balances; cash flow is unit-tested in core",
+	"MR-254":
+		"one forecast serves every reader; the Worker tests (occurrence-changes) check the partner and ledger snapshots carry the overrides",
 };
 
 const covered = new Set<string>();

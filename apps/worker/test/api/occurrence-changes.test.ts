@@ -273,7 +273,7 @@ describe("changing one planned date of a recurring item", () => {
 		expect(await second.json()).toEqual(await first.json());
 		expect(await all(`SELECT id FROM occurrence_changes WHERE request_id = '${rid}'`)).toHaveLength(1);
 		const other = await act("skip", "morticia", body, rid);
-		expect(await other.clone().json()).toMatchObject({ error: expect.anything() });
+		expect(await other.clone().json()).toHaveProperty("error");
 		expect(other.status).toBe(409);
 		const wrongKind = await act("restore", "gomez", body, rid);
 		expect(wrongKind.status).toBe(409);
