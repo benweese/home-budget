@@ -418,13 +418,15 @@ test("an entry is plain text when nothing opens it, and one native button (Edit 
 	expect(onOpen).toHaveBeenCalledWith(entry);
 });
 
-test("a locked entry says View, not Edit, and a recurring one no row stands for is never a button", () => {
+test("a locked entry says Edit (its note is open), only someone else's Private one says View, and a recurring one no row stands for is never a button", () => {
 	const { view } = galleryLedger("default");
 	const locked = view.columns.find((c) => c.key === "2026-12-01")?.entries.at(0);
 	const virtual = view.columns.flatMap((c) => c.entries).find((e) => e.virtual);
 	if (locked === undefined || virtual === undefined) throw new Error("fixture changed");
 	const a = mount(<EntryButton entry={locked} onOpen={() => {}} />);
-	expect(a.querySelector("button")?.textContent.startsWith("View ")).toBe(true);
+	expect(a.querySelector("button")?.textContent.startsWith("Edit ")).toBe(true);
+	const hidden = mount(<EntryButton entry={{ ...locked, withheld: true }} onOpen={() => {}} />);
+	expect(hidden.querySelector("button")?.textContent.startsWith("View ")).toBe(true);
 	const b = mount(<EntryButton entry={virtual} onOpen={() => {}} />);
 	expect(b.querySelector("button")).toBeNull();
 });

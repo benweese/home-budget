@@ -9,8 +9,8 @@
  *   status (any of the four, by hand) and Private. A bank-sourced entry's amount is the bank's: read-only. Income has no
  *   envelope. Which way the money goes (out or in) is not changed by editing. A recurring item's entry changes that one entry
  *   only. An entry split across envelopes keeps its split: its amount and envelope are read-only.
- * - **Locked** (Posted and confirmed by the bank): read-only, except Private, the note when the entry needed one or has no
- *   name (it stays open after it is filled in, in case it was filled in wrong), and the envelope of a money-out line with none.
+ * - **Locked** (Posted and confirmed by the bank): read-only, except Private, the note (open to everyone on every locked line,
+ *   MR-290; a member keeps its #tags as they are, and one that needed a note keeps its hint) and the envelope of a money-out line with none.
  *   The admin can unlock it (MR-140): see {@link ledgerUnlockCheck}.
  * - **Unlocked** (an admin unlocked a locked line, MR-140): open like the others, except that it stays the bank's line: its
  *   amount and day are kept (to change them, set the status to Charged first), so the next bank check that still sees it finds it and
@@ -115,6 +115,10 @@ export const SPLIT_HINT = "This one is split across envelopes, which isn't chang
 export const RECURRING_NOTE_HINT = "Changes this one entry only, not the recurring item.";
 export const NEEDS_NOTE_HINT = 'Add a few words about what it was, like "Venmo - dinner".';
 export const FIX_NOTE_HINT = "You can still fix the note if you got it wrong.";
+/** Added to a locked line's note hint for anyone but the admin: the words are theirs to change, the #tags are not (MR-290). */
+export const LOCKED_NOTE_TAGS_HINT = " Its #tags stay as they are.";
+/** What the lock banner says about a locked line's note when it didn't need one: anyone can still add to it or fix it (MR-290). */
+const NOTE_OPEN_WORDS = "The note stays open, so anyone can add to it or fix it.";
 export const NOT_THERE = "That transaction isn't there any more. Reload the page.";
 export const STILL_NEEDS_NOTE =
 	'That still doesn\'t say what it was. Add a few words, like "Venmo - dinner".';
@@ -131,6 +135,7 @@ export const LEDGER_AUDIT_NOTES = {
 	unlock: "Unlocked on the Lynx Ledger.",
 	relock: "Locked again on the Lynx Ledger.",
 	fix: "Envelope or note fixed on a locked line on the Lynx Ledger.",
+	lockedNote: "Note changed on a locked line on the Lynx Ledger.",
 	bulkFix: "Envelope fixed on a locked line with Find and fix on the Lynx Ledger.",
 } as const;
 
@@ -323,8 +328,9 @@ export function ledgerEditForm(
 	const isAdmin = viewerIsAdmin(snapshot);
 	// The admin fixes a locked line's envelope and note directly (MR-141); everyone else only where MR-116 opens them.
 	const adminFix = mode === "locked" && isAdmin;
-	const noteOpen =
-		mode === "locked" && (adminFix || view.needsNote || facts.neededNote === true || isNameless(entry.note));
+	// Every locked line's note is open to anyone who can open it (MR-290); the tags in it stay as they are for a member.
+	const noteOpen = mode === "locked";
+	const noteNeeded = view.needsNote || facts.neededNote === true || isNameless(entry.note);
 	const bank = facts.source === "bank";
 	// A line whose day can't change (locked, or unlocked and still the bank's) is offered what covered its own day (MR-141).
 	// Money in is offered only "No envelope" and the funds (MR-135).
@@ -390,11 +396,13 @@ export function ledgerEditForm(
 						icon: "lock",
 						lead: "Locked.",
 						text: adminFix
-							? `The bank confirmed it as posted, so its ${fixedWords(true, envelopeOpen)} can't change and it can't be removed. ` +
+							? `The bank confirmed it as posted, so its ${fixedWords(envelopeOpen)} can't change and it can't be removed. ` +
 								(envelopeOpen ? ADMIN_FIX_WORDS : ADMIN_FIX_NOTE_WORDS) +
 								` ${UNLOCK_WORDS_ADMIN} Private is always available.`
-							: `The bank confirmed it as posted, so the ${fixedWords(noteOpen, envelopeOpen)} can't change and it can't be removed.` +
-								(noteOpen ? " The note stays open because it needed one, in case you get it wrong." : "") +
+							: `The bank confirmed it as posted, so the ${fixedWords(envelopeOpen)} can't change and it can't be removed.` +
+								(noteNeeded
+									? " The note stays open because it needed one, in case you get it wrong."
+									: ` ${NOTE_OPEN_WORDS}`) +
 								(envelopeOpen ? ENVELOPE_OPEN_WORDS : "") +
 								` ${unlockWordsFor(adminName(snapshot))} Private is always available.`,
 					}
@@ -454,7 +462,7 @@ export function ledgerEditForm(
 						? NEEDS_NOTE_HINT
 						: adminFix
 							? ADMIN_NOTE_HINT
-							: FIX_NOTE_HINT
+							: FIX_NOTE_HINT + LOCKED_NOTE_TAGS_HINT
 					: view.recurring
 						? RECURRING_NOTE_HINT
 						: (hints?.noteHint ?? ""),
@@ -546,15 +554,9 @@ const ADMIN_ENVELOPE_HINT =
 const ADMIN_NOTE_HINT =
 	"Fix the words if they are wrong. A #tag in the note has to agree with the envelope. Tags with amounts split the charge: #bfund #xmas:30.";
 
-/** The words for what a locked entry fixes: "amount, day, envelope, status and note", less what stays open. */
-function fixedWords(noteOpen: boolean, envelopeOpen: boolean): string {
-	const fixed = [
-		"amount",
-		"day",
-		...(envelopeOpen ? [] : ["envelope"]),
-		"status",
-		...(noteOpen ? [] : ["note"]),
-	];
+/** The words for what a locked entry fixes: "amount, day, envelope and status" (the note is always open, MR-290), less the envelope when it stays open. */
+function fixedWords(envelopeOpen: boolean): string {
+	const fixed = ["amount", "day", ...(envelopeOpen ? [] : ["envelope"]), "status"];
 	return `${fixed.slice(0, -1).join(", ")} and ${fixed.at(-1) ?? ""}`;
 }
 
@@ -767,7 +769,7 @@ export function ledgerEditCheck(
 	const rules = entryOf(entry, facts);
 	if (isLocked(rules)) {
 		return refused(
-			"That one is locked: the bank confirmed it. Only Private, and a note that was needed, can change.",
+			"That one is locked: the bank confirmed it. Only Private, the note and a missing envelope can change.",
 		);
 	}
 	// An unlocked line is still the bank's (MR-140): its amount is kept like a bank line's, and its day is not moved.
@@ -907,17 +909,14 @@ export function ledgerPrivateCheck(
 	const adminFix = locked && viewerIsAdmin(snapshot);
 	const wasNeeded = needsPaymentNote(entry.note);
 	const wasNameless = locked && isNameless(entry.note);
-	const noteOpen = locked && (adminFix || wasNeeded || wasNameless || facts.neededNote === true);
+	// Any locked line's note is open to anyone who can open the line at all (MR-290); the form's own save covers the rest.
+	const noteOpen = locked;
 	let note = entry.note;
 	if (request.note !== undefined) {
 		const typed = request.note.replace(/\s+/g, " ").trim();
 		if (typed !== entry.note) {
 			if (!noteOpen) {
-				return refused(
-					locked
-						? "The note can't change on a locked transaction, because it didn't need one."
-						: "Use Save changes on the edit form to change the note.",
-				);
+				return refused("Use Save changes on the edit form to change the note.");
 			}
 			const problems: AddProblem[] = [];
 			if (typed === "")

@@ -332,16 +332,82 @@ describe("the admin fixes a locked line directly", () => {
 });
 
 describe("a member cannot do the admin's fix", () => {
-	test("a line with an envelope and a name is refused in words, writing nothing", async () => {
+	test("a line with an envelope is refused a new envelope in words, writing nothing", async () => {
 		await lockedOld();
 		const audit = (await lines()).length;
 		const envelope = await read(await fix("morticia", { envelopeId: "shopping" }));
 		expect(envelope).toMatchObject({ ok: false, kind: "refused" });
-		const note = await read(await fix("morticia", { note: "Graveside Grocer - mine" }));
-		expect(note).toMatchObject({ ok: false, kind: "refused" });
 		expect(await row()).toMatchObject({ note: "Graveside Grocer", confirmed: true });
 		expect(await partsNow()).toEqual([["groceries", 8_740]]);
 		expect((await lines()).length).toBe(audit);
+	});
+
+	test("a member fixes the note of a locked line that never needed one (MR-290): only the words change, the lock stays", async () => {
+		await lockedOld();
+		const res = await read(await fix("morticia", { note: "Graveside Grocer - birthday cake" }));
+		expect(res.ok).toBe(true);
+		expect(await row()).toMatchObject({
+			note: "Graveside Grocer - birthday cake",
+			date: "2026-11-25",
+			amountCents: -8_740,
+			status: "posted",
+			confirmed: true,
+			unlocked: false,
+			neededNote: false,
+		});
+		expect(await partsNow()).toEqual([["groceries", 8_740]]);
+		const audit = await lines();
+		expect(audit).toHaveLength(1);
+		expect(JSON.parse(audit[0]?.after ?? "{}")).toEqual({
+			envelope: "groceries",
+			note: "changed",
+			what: LEDGER_AUDIT_NOTES.lockedNote,
+		});
+		expect(`${audit[0]?.before ?? ""}${audit[0]?.after ?? ""}`).not.toMatch(/\d|\$|cake|Grocer/);
+	});
+
+	test("a member's note keeps the rules: no blank, no bare Venmo, no new tag, no dropped tag", async () => {
+		await lockedOld();
+		const before = (await lines()).length;
+		for (const note of ["  ", "Venmo", "Graveside Grocer #shopping"]) {
+			expect(await read(await fix("morticia", { note }))).toMatchObject({ ok: false, kind: "fields" });
+		}
+		expect(await row()).toMatchObject({ note: "Graveside Grocer" });
+		await db().update(t.entries).set({ note: "Graveside Grocer #groceries" }).where(eq(t.entries.id, ID));
+		expect(await read(await fix("morticia", { note: "Graveside Grocer" }))).toMatchObject({
+			ok: false,
+			kind: "fields",
+		});
+		const ok = await read(await fix("morticia", { note: "Graveside Grocer, cake #groceries" }));
+		expect(ok.ok).toBe(true);
+		expect(await row()).toMatchObject({ note: "Graveside Grocer, cake #groceries", confirmed: true });
+		expect((await lines()).length).toBe(before + 1);
+	});
+
+	test("the admin and a member can each fix a bank line's Venmo note, whether or not it was flagged", async () => {
+		await lockedOld();
+		await db()
+			.update(t.entries)
+			.set({ note: "Venmo - dinner", neededNote: false })
+			.where(eq(t.entries.id, ID));
+		expect((await read(await fix("morticia", { note: "Venmo - dinner at the Raven" }))).ok).toBe(true);
+		expect((await read(await fix("gomez", { note: "Venmo - dinner at the Raven, split" }))).ok).toBe(true);
+		expect(await row()).toMatchObject({ note: "Venmo - dinner at the Raven, split", confirmed: true });
+	});
+
+	test("someone else's Private line and a line in someone else's private envelope stay closed to a member", async () => {
+		await lockedOld();
+		await db().update(t.entries).set({ privateBy: "gomez" }).where(eq(t.entries.id, ID));
+		const hidden = await read(await fix("morticia", { note: "Peeking" }));
+		expect(hidden).toMatchObject({ ok: false, kind: "refused" });
+		expect(hidden.message).toContain("Private");
+		await lockedOld();
+		await db().delete(t.entryParts).where(eq(t.entryParts.entryId, ID));
+		await db().insert(t.entryParts).values({ entryId: ID, position: 0, envelopeId: "trains", cents: 8_740 });
+		const before = (await lines()).length;
+		expect(await read(await fix("morticia", { note: "Peeking" }))).toMatchObject({ ok: false });
+		expect(await row()).toMatchObject({ note: "Graveside Grocer" });
+		expect((await lines()).length).toBe(before);
 	});
 
 	test("a line that has none still lets a member give it one, and then it stays open to fix again", async () => {

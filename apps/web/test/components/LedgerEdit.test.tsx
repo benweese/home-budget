@@ -143,17 +143,22 @@ test("a locked charge that needed a note: read-only facts and its reason, the no
 	expect(text).not.toContain("Pending and Posted transactions can't be removed");
 });
 
-test("a locked charge that didn't need a note and has no envelope: Private and the envelope are open", async () => {
+test("a locked charge that didn't need a note and has no envelope: the note, Private and the envelope are open (MR-290)", async () => {
 	const { root, text } = state("locked-no-note");
 	// The bank posted it a day after the day it sits on: said in the form's facts, beside Day.
 	const facts = root.querySelector(".ledger-facts")?.textContent ?? "";
 	expect(facts).toContain("Bank posted it");
 	expect(facts).toContain("Thu Dec 3");
 	expect(text).toContain("Locked.");
-	expect(text).toContain("so the amount, day, status and note can't change");
+	expect(text).toContain("so the amount, day and status can't change");
+	expect(text).toContain("The note stays open, so anyone can add to it or fix it.");
 	expect(text).toContain("The envelope stays open");
-	expect(root.querySelectorAll(".ledger-edit input:not([type=checkbox])").length).toBe(0);
-	// The envelope is the one field left, named and with its reason beside it.
+	// The note is a labelled text box with its words and the tags rule beside it; nothing else is an input but Private.
+	expect(root.querySelectorAll(".ledger-edit input:not([type=checkbox])").length).toBe(1);
+	await expect.element(page.getByRole("textbox", { name: "What is it?" })).toBeEnabled();
+	await expect.element(page.getByRole("textbox", { name: "What is it?" })).not.toHaveAttribute("readonly");
+	expect(text).toContain("You can still fix the note if you got it wrong. Its #tags stay as they are.");
+	// The envelope is the other field left, named and with its reason beside it.
 	await expect.element(page.getByLabelText("Which envelope?")).toBeEnabled();
 	expect(text).toContain("The bank confirmed it, but you can still say which envelope it was for.");
 	await expect.element(page.getByRole("checkbox", { name: "Private" })).toBeVisible();
@@ -551,7 +556,7 @@ test("a locked entry opens read-only; Private is saved on its own, with Undo", a
 		await expect.element(entryButton("Graveside Grocer").first()).toBeVisible();
 	});
 	// Tue Dec 1's grocer is the bank's, Posted and confirmed.
-	await userEvent.click(page.getByRole("button", { name: /^View Graveside Grocer.*\$87\.40/ }));
+	await userEvent.click(page.getByRole("button", { name: /^Edit Graveside Grocer.*\$87\.40/ }));
 	await expect.element(page.getByRole("heading", { name: "Graveside Grocer" })).toBeVisible();
 	expect(root.querySelector(".ledger-edit")?.textContent).toContain("Locked.");
 	// The admin can fix the note and envelope here (MR-141); the amount, day and status are not fields.
@@ -571,7 +576,7 @@ test("the admin fixes a locked line's envelope and note in one Save: it stays lo
 	await vi.waitFor(async () => {
 		await expect.element(entryButton("Graveside Grocer").first()).toBeVisible();
 	});
-	await userEvent.click(page.getByRole("button", { name: /^View Graveside Grocer.*\$87\.40/ }));
+	await userEvent.click(page.getByRole("button", { name: /^Edit Graveside Grocer.*\$87\.40/ }));
 	await userEvent.selectOptions(page.getByLabelText("Which envelope?"), "shopping");
 	await userEvent.fill(page.getByRole("combobox", { name: "What is it?" }), "Graveside Grocer - party");
 	await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
@@ -587,6 +592,36 @@ test("the admin fixes a locked line's envelope and note in one Save: it stays lo
 	await vi.waitFor(() => {
 		expect(document.activeElement).toBe(entryButton("Graveside Grocer - party").first().element());
 	});
+	await userEvent.click(page.getByRole("button", { name: "Undo saving Graveside Grocer" }));
+	await expect.element(page.getByText("Undone. Graveside Grocer is back as it was.")).toBeVisible();
+});
+
+test("a member fixes the note of a locked line that never needed one (MR-290): Save, the plain words, the lock stays, and Undo", async () => {
+	await page.viewport(1280, 900);
+	const { root, source } = await open({ as: "member" });
+	await vi.waitFor(async () => {
+		await expect.element(entryButton("Graveside Grocer").first()).toBeVisible();
+	});
+	await userEvent.click(page.getByRole("button", { name: /^Edit Graveside Grocer.*\$87\.40/ }));
+	const note = page.getByRole("combobox", { name: "What is it?" });
+	await expect.element(note).toBeEnabled();
+	await expect.element(note).toHaveValue("Graveside Grocer");
+	expect(root.querySelector(".ledger-edit")?.textContent).toContain(
+		"The note stays open, so anyone can add to it",
+	);
+	// A bare Venmo says it still names nothing, on the note, and writes nothing.
+	await userEvent.fill(note, "Venmo");
+	await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
+	await expect.element(page.getByText(/That still doesn't say what it was/)).toBeVisible();
+	expect(source.ledgerAudit()).toEqual([]);
+	await userEvent.fill(note, "Graveside Grocer - party");
+	await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
+	await expect.element(page.getByText("Saved. Graveside Grocer - party.")).toBeVisible();
+	expect(source.ledgerAudit()).toEqual(["Note changed on a locked line on the Lynx Ledger."]);
+	const row = [...root.querySelectorAll(".ledger-entry")].find((e) =>
+		e.textContent.includes("Graveside Grocer - party"),
+	);
+	expect(row?.textContent).toContain("Locked");
 	await userEvent.click(page.getByRole("button", { name: "Undo saving Graveside Grocer" }));
 	await expect.element(page.getByText("Undone. Graveside Grocer is back as it was.")).toBeVisible();
 });
@@ -780,7 +815,7 @@ test("on the page, a Friday purchase the bank posted on Wednesday says so, and i
 	);
 	expect(grocer?.textContent).toContain("Posted Wed Dec 2");
 	expect(grocer?.querySelector("button")?.textContent).toContain("Posted Wed Dec 2");
-	await userEvent.click(page.getByRole("button", { name: /^View Graveside Grocer.*\$112\.40/ }));
+	await userEvent.click(page.getByRole("button", { name: /^Edit Graveside Grocer.*\$112\.40/ }));
 	await expect.element(page.getByRole("heading", { name: "Graveside Grocer" })).toBeVisible();
 	const facts = root.querySelector(".ledger-facts")?.textContent ?? "";
 	expect(facts).toContain("Fri Nov 27");
@@ -791,7 +826,7 @@ test("on the page, a Friday purchase the bank posted on Wednesday says so, and i
 // ---------------------------------------------------------------------------------------------------------------
 // Unlock and lock again, on the page (MR-140)
 
-const graveside = () => page.getByRole("button", { name: /^View Graveside Grocer.*\$87\.40/ });
+const graveside = () => page.getByRole("button", { name: /^Edit Graveside Grocer.*\$87\.40/ });
 
 test("the admin unlocks a locked line: asked first, Keep it locked changes nothing and puts focus back, Yes opens it and says so", async () => {
 	await page.viewport(1280, 900);

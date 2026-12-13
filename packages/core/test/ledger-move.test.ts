@@ -192,7 +192,7 @@ describe("moving a transaction to another day", () => {
 describe("a move that is refused says why, after Not moved", () => {
 	it("refuses a locked entry", () => {
 		expect(messageOf(move("locked", "2026-12-04"))).toBe(
-			`${NOT_MOVED} That one is locked: the bank confirmed it. Only Private, and a note that was needed, can change.`,
+			`${NOT_MOVED} That one is locked: the bank confirmed it. Only Private, the note and a missing envelope can change.`,
 		);
 	});
 

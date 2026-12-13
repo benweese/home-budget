@@ -2181,7 +2181,7 @@ describe("the Money movements page (MR-122)", () => {
 	});
 });
 
-describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to MR-199)", () => {
+describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to MR-199, MR-290)", () => {
 	const gomez = ledgerSnapshot("gomez");
 	const morticia = ledgerSnapshot("morticia");
 	const column = (v: ReturnType<typeof ledgerView>, key: string) => {
@@ -2518,13 +2518,16 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to M
 
 	rule(
 		"MR-116",
-		"a locked transaction is read-only but for Private and a note that was needed; only the person who ticked Private unticks it",
+		"a locked transaction is read-only but for Private, its note (MR-290) and a missing envelope; only the person who ticked Private unticks it",
 		() => {
 			// What a member may do (the admin's own fix of a locked line is MR-141).
 			const grocer = idOf(gomez, "Graveside Grocer", "2026-11-30");
 			expect(ledgerEditForm(morticia, grocer, demoNow)).toMatchObject({
 				mode: "locked",
-				note: { editable: false },
+				note: { editable: true },
+				amount: { editable: false },
+				day: { editable: false },
+				status: { editable: false },
 				saveLabel: "Save",
 			});
 			const venmo = idOf(gomez, "Venmo", "2026-11-29");
@@ -2555,6 +2558,66 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to M
 			);
 			const herOwn = ledgerPrivateCheck(morticia, { entryId: gift, private: false }, demoNow);
 			expect(herOwn.ok && herOwn.plan.write.privateBy).toBeUndefined();
+		},
+	);
+
+	rule(
+		"MR-290",
+		"the note of every transaction line is open to both roles, locked and bank lines included; the amount, day, status, #tags and someone else's Private line stay closed",
+		() => {
+			const grocer = idOf(gomez, "Graveside Grocer", "2026-11-30");
+			for (const who of [gomez, morticia]) {
+				// A locked bank line that never needed a note: its words are open, the rest is the bank's.
+				const form = ledgerEditForm(who, grocer, demoNow);
+				expect(form).toMatchObject({
+					mode: "locked",
+					note: { editable: true, maxLength: 100 },
+					amount: { editable: false },
+					day: { editable: false },
+					status: { editable: false },
+				});
+				const saved = ledgerPrivateCheck(
+					who,
+					{ entryId: grocer, private: false, note: "  Graveside   Grocer - birthday cake " },
+					demoNow,
+				);
+				expect(saved.ok && saved.plan.confirmation).toBe("Saved. Graveside Grocer - birthday cake.");
+				expect(saved.ok && saved.plan.write).toMatchObject({
+					status: "posted",
+					confirmed: true,
+					unlocked: false,
+					neededNote: false,
+					note: "Graveside Grocer - birthday cake",
+				});
+			}
+			// The same rules as before still hold: not blank, not a bare Venmo, no new #tag.
+			const refusal = (note: string) => {
+				const r = ledgerPrivateCheck(morticia, { entryId: grocer, private: false, note }, demoNow);
+				return !r.ok && r.kind === "fields" ? r.problems.map((p) => p.message) : r;
+			};
+			expect(refusal("")).toEqual(["Add a short note first, so you know what it was."]);
+			expect(refusal("Venmo")).toEqual([
+				'That still doesn\'t say what it was. Add a few words, like "Venmo - dinner".',
+			]);
+			expect(refusal("Graveside Grocer #shopping")).toEqual([
+				"A locked transaction's #tags can't change. Keep the tags as they are.",
+			]);
+			// A Venmo line the bank named nothing for keeps its hint; Morticia's own Private gift is hers to fix, and Gomez can't open it.
+			const venmo = idOf(gomez, "Venmo", "2026-11-29");
+			expect(ledgerEditForm(morticia, venmo, demoNow)?.note).toMatchObject({
+				editable: true,
+				hint: 'Add a few words about what it was, like "Venmo - dinner".',
+			});
+			const gift = idOf(morticia, "Birthday present for Gomez", "2026-12-04");
+			expect(ledgerEditForm(morticia, gift, demoNow)?.note.editable).toBe(true);
+			expect(ledgerEditForm(gomez, gift, demoNow)).toMatchObject({
+				mode: "withheld",
+				note: { editable: false },
+			});
+			const peek = ledgerPrivateCheck(gomez, { entryId: gift, private: false, note: "Peeking" }, demoNow);
+			expect(!peek.ok && peek.kind === "refused" && peek.message).toBe(
+				"That one is Private. Only Morticia can change it.",
+			);
 		},
 	);
 

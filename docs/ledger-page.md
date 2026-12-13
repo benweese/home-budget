@@ -88,8 +88,9 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
 - **Status by hand.** You can set an unconfirmed entry to any status, both ways, for when the bank is slow. A Posted you
   set yourself shows "Awaiting the bank" and is not locked; the confirmation says "It locks once the bank confirms it."
 - **Locked (Posted and confirmed by the bank):** read-only, with the reason (the banner says who can unlock it: "Only Gomez can unlock it." for a Member, with the admin's name from the household's people). **Private** is always
-  open, with its own Save. For a Member the note stays open only when the entry needed one (a bare Venmo) or has no name, and stays
-  open after it is filled in, in case you got it wrong; the envelope only where it has none.
+  open, with its own Save. **The note is open on every locked line, for the admin and a Member alike (MR-290)**: a Member keeps the note's #tags as they are, and a line that
+  needed a note (a bare Venmo) or has no name keeps its hint and stays open after it is filled in; the envelope is open only where it has none.
+  The line's button says "Edit", and only someone else's Private line says "View".
 - **The admin fixes a locked line directly (MR-141).** For the admin a locked line's **Which envelope?** and **What is it?** are open
   in the normal form, with one **Save** and no unlock step; the amount, day and status are not fields. The envelope list is the
   one that covered the line's own day (closed ones included, archived ones not). The banner says so, and says to unlock "only to

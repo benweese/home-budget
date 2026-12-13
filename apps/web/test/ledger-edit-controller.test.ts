@@ -90,7 +90,7 @@ describe("a locked bank line with no envelope (a member)", () => {
 		const { ctrl } = await readyMember();
 		ctrl.openEntry(entryOf(ctrl, "Hearse insurance", "2026-12-02"));
 		const form = ctrl.load.value.kind === "ready" ? ctrl.load.value.edit : undefined;
-		expect(form).toMatchObject({ mode: "locked", envelope: { editable: true }, note: { editable: false } });
+		expect(form).toMatchObject({ mode: "locked", envelope: { editable: true }, note: { editable: true } });
 		expect(ctrl.eEnvelope.value).toBe("");
 		ctrl.setEditEnvelope("groceries");
 		await ctrl.saveEdit();
@@ -649,10 +649,10 @@ describe("the admin fixes a locked line's envelope and note (MR-141)", () => {
 		expect(mock.ledgerAudit()).toHaveLength(1);
 	});
 
-	it("a member's form for the same line stays as it was: nothing open", async () => {
+	it("a member's form for the same line keeps the envelope closed, and the note open (MR-290)", async () => {
 		const { ctrl } = await readyMember();
 		ctrl.openEntry(entryOf(ctrl, ...GROCER));
-		expect(formOf(ctrl)).toMatchObject({ envelope: { editable: false }, note: { editable: false } });
+		expect(formOf(ctrl)).toMatchObject({ envelope: { editable: false }, note: { editable: true } });
 	});
 });
 

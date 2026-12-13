@@ -690,6 +690,39 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				).toMatchObject({ ok: false });
 			});
 
+			it("a Member fixes the note of a locked line (MR-290): only the words change, and a bare Venmo or a new #tag is refused", async () => {
+				const source = await world.open("morticia");
+				const line = await lockedLine(source);
+				const before = await rowOf(source, line.id);
+				const note = `${line.note} ok`;
+				const bare = await source.setPrivate({
+					entryId: line.id,
+					private: false,
+					note: "Venmo",
+					requestId: requestId(),
+				});
+				expect(bare).toMatchObject({ ok: false, kind: "fields" });
+				const tagged = await source.setPrivate({
+					entryId: line.id,
+					private: false,
+					note: `${note} #newtagname`,
+					requestId: requestId(),
+				});
+				expect(tagged).toMatchObject({ ok: false, kind: "fields" });
+				expect(await rowOf(source, line.id)).toEqual(before);
+				const fixed = await source.setPrivate({
+					entryId: line.id,
+					private: false,
+					note,
+					requestId: requestId(),
+				});
+				expect(fixed.ok).toBe(true);
+				const after = await rowOf(source, line.id);
+				expect(after.entry).toEqual({ ...before.entry, note });
+				expect(after.facts).toMatchObject({ confirmed: true });
+				expect(after.facts?.unlocked).not.toBe(true);
+			});
+
 			it("a Member can't unlock or lock again: a 403, and nothing is written", async () => {
 				const admin = await world.open("gomez");
 				const line = await lockedLine(admin);

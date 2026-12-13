@@ -540,12 +540,22 @@ describe("Private on the ledger", () => {
 		expect(again.ok).toBe(true);
 	});
 
-	it("a locked row without a note to fill refuses a note from a member (the admin may fix it, MR-141)", async () => {
+	it("a locked row without a note to fill takes a member's note, and logs it in its own words (MR-290)", async () => {
 		const source = createMockDataSource({ now: demoNow, as: "member" });
 		const grocer = await entryNamed(source, "Graveside Grocer", "2026-12-01");
 		expect(
 			await source.setPrivate({ entryId: grocer.id, private: false, note: "Other", requestId: "p-8" }),
-		).toMatchObject({ ok: false, kind: "refused" });
+		).toMatchObject({ ok: true });
+		expect(source.ledgerAudit()).toEqual([LEDGER_AUDIT_NOTES.lockedNote]);
+		// A new #tag is still not a member's to add.
+		expect(
+			await source.setPrivate({
+				entryId: grocer.id,
+				private: false,
+				note: "Other #shopping",
+				requestId: "p-9",
+			}),
+		).toMatchObject({ ok: false, kind: "fields" });
 	});
 });
 

@@ -2771,7 +2771,7 @@ const ledgerEdits = () => [
 				// More than one day has a Nevermore Pharmacy: take the one on Wed Dec 2.
 				await p
 					.getByRole("region", { name: "Wed Dec 2" })
-					.getByRole("button", { name: /^View Nevermore Pharmacy/ })
+					.getByRole("button", { name: /^Edit Nevermore Pharmacy/ })
 					.focus();
 				await p.keyboard.press("Shift+ArrowUp");
 			},
@@ -2866,9 +2866,27 @@ const ledgerEdits = () => [
 			},
 			(p) => p.getByText("Posted Wed Dec 2").first().waitFor({ timeout: 5_000 }),
 			async (p) => {
-				await p.getByRole("button", { name: /^View Graveside Grocer.*\$112\.40/ }).click();
+				await p.getByRole("button", { name: /^Edit Graveside Grocer.*\$112\.40/ }).click();
 			},
 			(p) => p.getByText("Bank posted it").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: a locked line that never needed a note takes a new note, from anyone (the member)",
+		path: LEDGER_MEMBER,
+		run: onLedger(
+			async (p) => {
+				await p.getByLabel("Pick a day").fill("2026-11-27");
+				await p.getByRole("button", { name: "Show this day" }).click();
+			},
+			(p) => p.getByText("Posted Wed Dec 2").first().waitFor({ timeout: 5_000 }),
+			async (p) => {
+				await p.getByRole("button", { name: /^Edit Graveside Grocer.*\$112\.40/ }).click();
+			},
+			(p) => p.getByLabel("What is it?").waitFor({ timeout: 5_000 }),
+			(p) => p.getByLabel("What is it?").fill("Graveside Grocer - birthday cake"),
+			(p) => p.getByRole("button", { name: "Save", exact: true }).click(),
+			seeText(/Saved\. Graveside Grocer - birthday cake\./),
 		),
 	},
 	{

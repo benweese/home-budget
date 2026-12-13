@@ -26,6 +26,7 @@ import {
 	NOT_LOCKED,
 	NOT_UNLOCKED,
 	NOT_THERE,
+	STILL_NEEDS_NOTE,
 	onlyAdminWords,
 	RELOCK_HINT,
 	UNLOCK_NO,
@@ -446,7 +447,7 @@ describe("the edit form: a locked entry", () => {
 		expect(f.banner).toEqual({
 			icon: "lock",
 			lead: "Locked.",
-			text: "The bank confirmed it as posted, so the amount, day, status and note can't change and it can't be removed. The envelope stays open: it only labels the spending, it does not move money. Only Morticia can unlock it. Private is always available.",
+			text: "The bank confirmed it as posted, so the amount, day and status can't change and it can't be removed. The note stays open, so anyone can add to it or fix it. The envelope stays open: it only labels the spending, it does not move money. Only Morticia can unlock it. Private is always available.",
 		});
 		expect([
 			f.amount.editable,
@@ -454,7 +455,7 @@ describe("the edit form: a locked entry", () => {
 			f.day.editable,
 			f.envelope.editable,
 			f.status.editable,
-		]).toEqual([false, false, false, true, false]);
+		]).toEqual([false, true, false, true, false]);
 		expect(f.envelope.hint).toBe("The bank confirmed it, but you can still say which envelope it was for.");
 		expect(f.private).toBeDefined();
 		expect(f.saveLabel).toBe("Save");
@@ -476,11 +477,24 @@ describe("the edit form: a locked entry", () => {
 	it("keeps the note open after it is filled in", () => {
 		const f = form("filled");
 		expect(f.note.editable).toBe(true);
-		expect(f.note.hint).toBe("You can still fix the note if you got it wrong.");
+		expect(f.note.hint).toBe("You can still fix the note if you got it wrong. Its #tags stay as they are.");
 	});
 
-	it("has no note on any other locked entry", () => {
-		expect(form("plain").note.editable).toBe(false);
+	it("opens the note on every other locked entry too (MR-290), a bank line, a money movement and money in", () => {
+		for (const id of ["plain", "typed-locked", "locked-in", "transfer", "labelled"]) {
+			const f = form(id);
+			expect(f.mode).toBe("locked");
+			expect(f.note.editable).toBe(true);
+			expect(f.note.maxLength).toBe(100);
+			expect(f.saveLabel).toBe("Save");
+		}
+		expect(form("plain").banner?.text).toContain(
+			"can't change and it can't be removed. The note stays open, so anyone",
+		);
+	});
+
+	it("keeps the note closed on someone else's Private line, a withheld one", () => {
+		expect(form("hidden")).toMatchObject({ mode: "withheld", note: { editable: false } });
 	});
 
 	it("says a typed locked entry was typed by hand", () => {
@@ -1026,7 +1040,7 @@ describe("refusals", () => {
 
 	it("refuses a locked entry", () => {
 		expect(refused(ledgerEditCheck(snapshot, edit("locked", { note: "x" }), now))).toBe(
-			"That one is locked: the bank confirmed it. Only Private, and a note that was needed, can change.",
+			"That one is locked: the bank confirmed it. Only Private, the note and a missing envelope can change.",
 		);
 	});
 
@@ -1098,7 +1112,7 @@ describe("the envelope on a locked bank line", () => {
 		expect(f.mode).toBe("locked");
 		expect(f.envelope.editable).toBe(false);
 		expect(f.envelope.hint).toBeUndefined();
-		expect(f.banner?.text).toContain("so the amount, day, envelope, status and note can't change");
+		expect(f.banner?.text).toContain("so the amount, day, envelope and status can't change");
 		expect(f.banner?.text).not.toContain("The envelope stays open");
 	});
 
@@ -1301,8 +1315,8 @@ describe("a locked line with no name", () => {
 		expect(form("plain", withNote("plain", "   ")).note.editable).toBe(true);
 	});
 
-	it("keeps the note closed on a locked line that has a name", () => {
-		expect(form("typed-locked").note.editable).toBe(false);
+	it("keeps the note open on a locked line that has a name (MR-290)", () => {
+		expect(form("typed-locked").note.editable).toBe(true);
 	});
 
 	it("saves a name and an envelope on a typed line, and keeps them open to fix again", () => {
@@ -1451,14 +1465,72 @@ describe("Private (and the note) on a locked entry", () => {
 		expect(plan.confirmation).toBe("Saved. Venmo, private.");
 	});
 
-	it("refuses a note on a locked entry that didn't need one", () => {
-		expect(refused(ledgerPrivateCheck(snapshot, { entryId: "plain", private: false, note: "Chemist" }))).toBe(
-			"The note can't change on a locked transaction, because it didn't need one.",
+	it("saves a new note on a locked entry that never needed one, and changes nothing else (MR-290)", () => {
+		const plan = saved(
+			ledgerPrivateCheck(snapshot, { entryId: "plain", private: false, note: " Chemist  run " }),
 		);
+		expect(plan.write).toMatchObject({
+			entryId: "plain",
+			note: "Chemist run",
+			status: "posted",
+			confirmed: true,
+			unlocked: false,
+			neededNote: false,
+		});
+		expect(plan.write.amountCents).toBe(snapshot.ledger.entries.find((e) => e.id === "plain")?.amountCents);
+		expect(plan.confirmation).toBe("Saved. Chemist run.");
+		expect(plan.undone).toBe("Undone. Pharmacy is back as it was.");
 		// The same note (as it is) is fine.
 		expect(
 			saved(ledgerPrivateCheck(snapshot, { entryId: "plain", private: true, note: "Pharmacy" })).write.note,
 		).toBe("Pharmacy");
+	});
+
+	it("saves a note on every kind of locked line: typed, money in, a money movement, one with an envelope", () => {
+		for (const id of ["typed-locked", "locked-in", "transfer", "labelled", "locked"]) {
+			expect(
+				saved(ledgerPrivateCheck(snapshot, { entryId: id, private: false, note: "Fixed words" })).write.note,
+			).toBe("Fixed words");
+		}
+	});
+
+	it("still refuses a blank, an over-long and a bare Venmo note on a line that never needed one", () => {
+		const note = (text: string) =>
+			fields(ledgerPrivateCheck(snapshot, { entryId: "plain", private: false, note: text })).problems;
+		expect(note("  ")).toEqual([
+			{ field: "note", message: "Add a short note first, so you know what it was." },
+		]);
+		expect(note("x".repeat(101))).toEqual([
+			{ field: "note", message: "Keep the note under 100 characters." },
+		]);
+		expect(note("Venmo")).toEqual([{ field: "note", message: STILL_NEEDS_NOTE }]);
+		expect(
+			saved(ledgerPrivateCheck(snapshot, { entryId: "plain", private: false, note: "x".repeat(100) })).write
+				.note,
+		).toBe("x".repeat(100));
+	});
+
+	it("keeps the #tags of a line that never needed a note, for a member (MR-290)", () => {
+		const s = ledgerOf({
+			entries: [row("g", "2026-12-01", -100, { status: "posted", note: "Corner shop #groceries" })],
+			facts: [bank("g", { confirmed: true })],
+			envelopes: [groceries],
+		});
+		expect(
+			saved(ledgerPrivateCheck(s, { entryId: "g", private: false, note: "Corner shop, milk #groceries" }))
+				.write.note,
+		).toBe("Corner shop, milk #groceries");
+		for (const typed of ["Corner shop", "Corner shop #shopping", "Corner shop #groceries #xmas"]) {
+			expect(
+				fields(ledgerPrivateCheck(s, { entryId: "g", private: false, note: typed })).problems.at(0)?.message,
+			).toBe("A locked transaction's #tags can't change. Keep the tags as they are.");
+		}
+	});
+
+	it("refuses a note on someone else's Private line", () => {
+		expect(
+			refused(ledgerPrivateCheck(snapshot, { entryId: "hidden", private: false, note: "Chemist" })),
+		).toContain("Private");
 	});
 
 	it("sends an open entry's note to the edit form", () => {
@@ -2043,11 +2115,11 @@ describe("the admin's form on a locked line (MR-141)", () => {
 		expect(form("labelled", archivedLine).envelope.options.map((o) => o.value)).toContain("halloween");
 	});
 
-	it("gives a member none of it: the envelope stays closed once it has one and the note when it had a name", () => {
+	it("gives a member the note, not the envelope once it has one (MR-290)", () => {
 		asMember = true;
 		try {
 			const f = form("labelled", mixed);
-			expect([f.note.editable, f.envelope.editable]).toEqual([false, false]);
+			expect([f.note.editable, f.envelope.editable]).toEqual([true, false]);
 			expect(f.banner?.text).toContain("Only Morticia can unlock it.");
 			expect(refused(fix("labelled", { envelopeId: "shopping" }))).toBe(ENVELOPE_LOCKED);
 		} finally {

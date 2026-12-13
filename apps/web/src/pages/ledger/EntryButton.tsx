@@ -268,7 +268,7 @@ export interface EntryButtonProps {
 	/**
 	 * Opens the entry's edit form. Without it the entry is read-only text, not a button: a button that
 	 * does nothing would only mislead. With it the entry is one native button whose first words, for a screen reader, are
-	 * "Edit" (or "View" when it is locked, or Private and someone else's).
+	 * "Edit" (or "View" when it is Private and someone else's: a locked line takes a new note, so it says Edit).
 	 */
 	onOpen?: ((entry: LedgerEntryView) => void) | undefined;
 	/** The entry whose form is open: it gets the brand outline. */
@@ -338,7 +338,7 @@ export function EntryButton({ entry, onOpen, open = false, mover, reorder }: Ent
 					mover.onStep(entry.id, step);
 				}}
 			>
-				<span class="visually-hidden">{entry.lock || entry.withheld ? "View " : "Edit "}</span>
+				<span class="visually-hidden">{entry.withheld ? "View " : "Edit "}</span>
 				<EntryContent entry={entry} />
 			</button>
 			<EntryFlag entryId={entry.id} />

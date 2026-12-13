@@ -781,16 +781,23 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			if (first !== undefined) return Promise.resolve(first);
 			const checked = ledgerPrivateCheck(readLedger(), asked, clock);
 			if (!checked.ok) return Promise.resolve(checked);
-			// A locked line whose envelope or note changed says so in the log (MR-141), like the Worker's audit line.
+			// A locked line whose envelope or note changed says so in the log, like the Worker's audit line: the admin's fix (MR-141),
+			// a member's note alone (MR-290), anything else the plain Private words.
 			const was = rawState(asked.entryId);
 			const { write } = checked.plan;
-			const fixed =
-				was !== undefined &&
-				was.facts.confirmed &&
-				(write.note !== was.entry.note ||
-					JSON.stringify(write.parts.map((p) => p.envelopeId)) !==
-						JSON.stringify(was.entry.parts.map((p) => p.envelopeId)));
-			const done = saveEdit(checked.plan, fixed ? LEDGER_AUDIT_NOTES.fix : LEDGER_AUDIT_NOTES.private);
+			const locked = was !== undefined && was.facts.confirmed;
+			const envelopeChanged =
+				locked &&
+				JSON.stringify(write.parts.map((p) => p.envelopeId)) !==
+					JSON.stringify(was.entry.parts.map((p) => p.envelopeId));
+			const noteChanged = locked && write.note !== was.entry.note;
+			const words =
+				role === "admin" && (envelopeChanged || noteChanged)
+					? LEDGER_AUDIT_NOTES.fix
+					: noteChanged && !envelopeChanged
+						? LEDGER_AUDIT_NOTES.lockedNote
+						: LEDGER_AUDIT_NOTES.private;
+			const done = saveEdit(checked.plan, words);
 			if (done.ok) seenEdits.set(requestId, done);
 			return Promise.resolve(done);
 		},
