@@ -32,6 +32,13 @@ optional note, and the app records one dated, audited correction. Left and Owed 
 rewritten or deleted, and checking is untouched. It shows as its own line in the fund's history, and **Undo** (right after, or from
 that line) stops it counting while the row stays in the history ([MR-138](./money-rules)).
 
+A fund can also have a **goal** (MR-320): an amount to reach and, if you like, a day to reach it by. **Set a goal** is in the fund's More
+section (the admin and the member both have it; Change the goal once one is set; leave both fields empty to clear it). The fund's row
+then says where it stands in words and with an icon, never colour alone: "Ahead", "On track" or "Behind" ("$600.00 by Dec 20, you're
+$40.00 behind."), "Done" once it holds the amount, "Day passed" if the day went by short, or "No day set" with what is still to go.
+Underneath it says what to set aside each week to arrive on the day. The pace is a straight line from nothing on the fund's first day to the amount on the goal's day, with a dollar of slack. Ask Bob ("Are our funds on track?") and the Discord `/funds` line
+say the same words. A goal changes nothing about the fund's money. A savings plan (`/plans`) has its own goal and is not touched.
+
 **Both people change envelopes** (add, edit, close, reopen), with no approval step: the audit history records who did what (the signed-in person, never a role). The weekly envelopes are locked for both, and the page says so once above them ("The weekly envelopes can't be renamed or closed for good. Only the admin can close one for the week or change its amount."; both people read the same words). A fund's money is the exception: only the admin puts **money back from savings**, gives money back and **corrects what a fund has left** (and undoes a correction); a member has none of those buttons and the app refuses the call. Another person's private envelope has no buttons for anyone and says whose it is. An empty list says the same to both and has Add.
 
 ## What is on it

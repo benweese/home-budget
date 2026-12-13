@@ -52,6 +52,8 @@ import {
 	ARCHIVED_WORDS,
 	envelopeFormCheck,
 	fundCorrectionName,
+	fundGoal,
+	fundGoalCheck,
 	fundMoneyCheck,
 	fundSentence,
 	fundSettlement,
@@ -4295,6 +4297,38 @@ describe("Fund envelopes and archiving (MR-135, MR-136)", () => {
 			expect(run(fester)?.left).toBe(18_600);
 			// A correction without a note is just "Correction" in the fund's history.
 			expect(fundCorrectionName("")).toBe("Correction");
+		},
+	);
+
+	rule(
+		"MR-320",
+		"a fund's goal: where Left stands against a pace line from the first day to the goal's day, a dollar of slack, and what to set aside a week",
+		() => {
+			const fund = {
+				name: "Uncle Fester's gift",
+				balanceCents: 25_000,
+				startDay: d("2026-10-30"),
+				target: { cents: 60_000, date: d("2026-12-20") },
+			};
+			// 34 of 51 days gone: the pace line is $600.00 x 34 / 51 = $400.00, so $250.00 is $150.00 behind.
+			const behind = fundGoal(fund, demoToday);
+			expect(behind).toMatchObject({ state: "behind", gapCents: 15_000, daysLeft: 17, perWeekCents: 14_412 });
+			expect(behind.line).toBe("Uncle Fester's gift: $600.00 by Dec 20, you're $150.00 behind.");
+			expect(behind.pace).toBe("Set aside $144.12 a week to get there (3 weeks left).");
+			// A dollar either side of the line is on track; past it is ahead.
+			expect(fundGoal({ ...fund, balanceCents: 39_900 }, demoToday).state).toBe("on-track");
+			expect(fundGoal({ ...fund, balanceCents: 40_101 }, demoToday).state).toBe("ahead");
+			expect(fundGoal({ ...fund, balanceCents: 39_899 }, demoToday).state).toBe("behind");
+			// Reached, no day, and the day gone by.
+			expect(fundGoal({ ...fund, balanceCents: 60_000 }, demoToday).state).toBe("done");
+			expect(fundGoal({ ...fund, target: { cents: 60_000 } }, demoToday).state).toBe("no-date");
+			expect(fundGoal(fund, d("2026-12-21")).state).toBe("passed");
+			// The form: both blank clears it, a day alone is refused.
+			expect(fundGoalCheck({ today: demoToday }, { targetText: "", dateText: "" })).toEqual({
+				ok: true,
+				request: { goal: null },
+			});
+			expect(fundGoalCheck({ today: demoToday }, { targetText: "", dateText: "2026-12-20" }).ok).toBe(false);
 		},
 	);
 

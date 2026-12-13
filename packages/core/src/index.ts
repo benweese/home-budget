@@ -295,6 +295,24 @@ export {
 	type FundTally,
 } from "./fund.ts";
 export {
+	FUND_GOAL_LAST_DAY,
+	FUND_GOAL_MAX_CENTS,
+	FUND_GOAL_SLACK_CENTS,
+	fundGoal,
+	fundGoalCheck,
+	fundGoalDone,
+	fundGoalText,
+	type FundGoalCheck,
+	type FundGoalFacts,
+	type FundGoalField,
+	type FundGoalFund,
+	type FundGoalInput,
+	type FundGoalRequest,
+	type FundGoalState,
+	type FundGoalTarget,
+	type FundGoalView,
+} from "./fund-goal.ts";
+export {
 	editDistance,
 	NO_ENVELOPE_TAG,
 	NOTE_TAG_PATTERN,

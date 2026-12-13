@@ -145,6 +145,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/envelope-editor", access: "any" },
 	{ method: "POST", path: "/api/envelope-editor/:id/close", access: "any" },
 	{ method: "POST", path: "/api/envelope-editor/:id/reopen", access: "any" },
+	// A fund's goal (MR-320): set or clear it, Member and Admin alike like any change to a fund; checked again on the Worker's rows.
+	{ method: "POST", path: "/api/envelope-editor/:id/goal", access: "any" },
 	// A fund's money back from savings and its check back (MR-135): a typed entry tagged to the fund. The Admin's, with the correction.
 	{ method: "POST", path: "/api/envelope-editor/:id/fund-money", access: "admin", action: "fundMoney" },
 	// Correct what a fund has left, and undo one correction (MR-138): a dated, audited line; nothing old is rewritten. The Admin's:

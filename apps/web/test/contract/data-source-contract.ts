@@ -36,6 +36,7 @@ import {
 	partnerSnapshotSchema,
 	pullNowResultSchema,
 	reconcileSnapshotSchema,
+	FUND_GOAL_ONLY_WORDS,
 	WEEK_ROLLED_WORDS,
 } from "@home-budget/core/wire";
 import { describe, expect, it } from "vitest";
@@ -1095,6 +1096,39 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				const private1 = await member.closeEnvelope(hidden?.id ?? "", { requestId: requestId(), version: 0 });
 				expect(private1.kind).toBe("gone");
 				expect(await admin.envelopesEditorSnapshot()).toEqual(before);
+			});
+
+			it("both people set, read and clear the goal of a fund they made; a budget envelope and a past day are answered in words (MR-320)", async () => {
+				for (const who of ["morticia", "gomez"] as const) {
+					const source = await world.open(who);
+					const fund = await source.saveEnvelope({ ...body(), kind: "fund" });
+					const id = fund.kind === "saved" ? fund.id : "";
+					const goalOf = async () =>
+						(await source.envelopesEditorSnapshot()).envelopes.find((e) => e.id === id)?.fund?.goal;
+					expect(await goalOf()).toBeUndefined();
+					const set = await source.fundGoal(id, {
+						requestId: requestId(),
+						goal: { cents: 60_000, date: day("2026-12-20") },
+					});
+					expect(set).toEqual({ kind: "saved", message: "The goal is $600.00 by 2026-12-20." });
+					expect(await goalOf()).toEqual({ cents: 60_000, date: "2026-12-20" });
+					const past = await source.fundGoal(id, {
+						requestId: requestId(),
+						goal: { cents: 60_000, date: day("2026-12-01") },
+					});
+					expect(past).toMatchObject({ kind: "refused", first: "date" });
+					expect(await goalOf()).toEqual({ cents: 60_000, date: "2026-12-20" });
+					const made = await source.saveEnvelope(body());
+					const budgetId = made.kind === "saved" ? made.id : "";
+					expect(
+						await source.fundGoal(budgetId, { requestId: requestId(), goal: { cents: 1_000 } }),
+					).toMatchObject({ kind: "blocked", message: FUND_GOAL_ONLY_WORDS });
+					const same = requestId();
+					const first = await source.fundGoal(id, { requestId: same, goal: null });
+					expect(await source.fundGoal(id, { requestId: same, goal: null })).toEqual(first);
+					expect(first).toEqual({ kind: "saved", message: "The goal is cleared." });
+					expect(await goalOf()).toBeUndefined();
+				}
 			});
 
 			it("a Member can't put money into a fund, give some back, correct what it has left or undo a correction: 403 with the Worker's words, and nothing changes", async () => {

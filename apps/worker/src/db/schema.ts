@@ -230,6 +230,12 @@ export const envelopes = sqliteTable(
 		goalNote: text("goal_note"),
 		/** 1 = a private plan: hidden from the other person entirely, the admin included (they see only what is set aside). */
 		goalPrivate: bool("goal_private"),
+		/**
+		 * A fund's goal (MR-320): the amount to reach and, optionally, the day to reach it by. Separate from the plan columns above (a
+		 * savings plan has its own). Both null = no goal; a day needs an amount; only a fund has one.
+		 */
+		fundTargetCents: integer("fund_target_cents"),
+		fundTargetDate: text("fund_target_date"),
 	},
 	(t) => [
 		check("envelopes_kind", oneOf(t.kind, ENVELOPE_KINDS)),
@@ -253,6 +259,15 @@ export const envelopes = sqliteTable(
 		check(
 			"envelopes_goal_private",
 			sql`${t.goalPrivate} IS NULL OR ${t.goalPrivate} = 0 OR (${t.kind} = 'budget' AND ${t.private} = 1)`,
+		),
+		check(
+			"envelopes_fund_target",
+			sql`${t.fundTargetCents} IS NULL OR (typeof(${t.fundTargetCents}) = 'integer' AND ${t.fundTargetCents} BETWEEN 1 AND 9007199254740991
+				AND ${t.kind} = 'fund' AND ${t.goalTargetCents} IS NULL)`,
+		),
+		check(
+			"envelopes_fund_target_date",
+			sql`${t.fundTargetDate} IS NULL OR (${t.fundTargetCents} IS NOT NULL AND ${t.fundTargetDate} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(${t.fundTargetDate}) IS ${t.fundTargetDate})`,
 		),
 		check("envelopes_cadence", oneOf(t.cadence, CADENCE_KINDS)),
 		check(

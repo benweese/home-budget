@@ -19,6 +19,9 @@ import {
 	fundCorrectionCheck,
 	fundCorrectionDone,
 	fundEntryNote,
+	fundGoalCheck,
+	fundGoalDone,
+	fundGoalText,
 	fundLeftText,
 	fundMoneyCheck,
 	isArchived,
@@ -34,12 +37,15 @@ import {
 	ENVELOPE_STALE_WORDS,
 	FUND_CORRECTION_GONE_WORDS,
 	FUND_CORRECTION_ONLY_WORDS,
+	FUND_GOAL_ONLY_WORDS,
 	FUND_ONLY_WORDS,
 	envelopeChangeBodySchema,
 	envelopeChangeResultSchema,
 	envelopeSaveBodySchema,
 	envelopeSaveResultSchema,
 	envelopesSnapshotSchema,
+	fundGoalBodySchema,
+	fundGoalResultSchema,
 	fundCorrectionBodySchema,
 	fundCorrectionResultSchema,
 	fundCorrectionUndoBodySchema,
@@ -48,6 +54,8 @@ import {
 	fundMoneyResultSchema,
 	type EnvelopeChangeResult,
 	type EnvelopeSaveResult,
+	type FundGoalBody,
+	type FundGoalResult,
 	type FundCorrectionBody,
 	type FundCorrectionResult,
 	type FundCorrectionUndoBody,
@@ -62,6 +70,7 @@ import type { AppEnv, Clock, Viewer } from "../env.ts";
 import { envelopesSnapshotFrom, loadEnvelopeVersions, takenTags } from "../envelopes-data.ts";
 import {
 	closeChange,
+	goalChange,
 	closeUsedUpEnvelopes,
 	envelopeIdFor,
 	persistEnvelopeChange,
@@ -287,6 +296,20 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 		},
 	)
 
+	// Set or clear a fund's goal (MR-320): both people, like any change to a fund; a write like a save, with the audit line.
+	.post(
+		"/envelope-editor/:id/goal",
+		smallBody,
+		validate("param", idParam),
+		validate("json", fundGoalBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			return c.json(
+				await fundGoalWrite(c.get("db"), c.get("clock"), c.get("viewer"), id, c.req.valid("json")),
+			);
+		},
+	)
+
 	// Put money into a fund, or give some back (a check back): a typed entry tagged to the fund (MR-135).
 	.post(
 		"/envelope-editor/:id/fund-money",
@@ -329,6 +352,55 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 			);
 		},
 	);
+
+const FUND_GOAL_CHANGED_WORDS =
+	"The fund was changed by someone else first, so nothing was saved. Read it again and try again.";
+const FUND_GOAL_CLOSED_WORDS = "A closed fund takes no goal. Reopen it first.";
+
+/**
+ * Sets or clears a fund's goal. Core checks the form again (`fundGoalCheck`); `envelope-writes.ts` writes the two columns and one
+ * audit line (who, the old goal and the new) in one batch, while the fund's history is still as it was read. The same request id
+ * answers the same and writes once; another person's repeat is a 409. A budget envelope, a savings plan and a closed fund take none.
+ */
+async function fundGoalWrite(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	id: string,
+	body: FundGoalBody,
+): Promise<FundGoalResult> {
+	const request = JSON.stringify(["goal", id, body.goal]);
+	const first = await replayEnvelope(db, body.requestId, viewer, request, fundGoalResultSchema);
+	if (first !== undefined) return first;
+	const state = await readState(db, clock, viewer);
+	const found = target(state, clock, id, undefined);
+	if (found.kind !== "ok")
+		return { kind: found.kind === "gone" ? "gone" : "blocked", message: found.message };
+	const envelope = state.household.envelopes.find((e) => e.id === id);
+	if (envelope === undefined || envelope.kind !== "fund" || envelope.plan === true) {
+		return { kind: "blocked", message: FUND_GOAL_ONLY_WORDS };
+	}
+	if (envelope.closedOn !== undefined) return { kind: "blocked", message: FUND_GOAL_CLOSED_WORDS };
+	const checked = fundGoalCheck(
+		{ today: clock.today },
+		{ targetText: fundGoalText(body.goal ?? undefined), dateText: body.goal?.date ?? "" },
+	);
+	if (!checked.ok) return { kind: "refused", errors: checked.errors, first: checked.first };
+	const answer: FundGoalResult = { kind: "saved", message: fundGoalDone(checked.request) };
+	const written = await persistEnvelopeChange(db, {
+		requestId: body.requestId,
+		request,
+		viewer,
+		clock,
+		id,
+		version: state.versions.get(id) ?? 0,
+		change: goalChange(envelope.goal, checked.request.goal),
+		answer,
+	});
+	if (written) return answer;
+	const raced = await replayEnvelope(db, body.requestId, viewer, request, fundGoalResultSchema);
+	return raced ?? { kind: "blocked", message: FUND_GOAL_CHANGED_WORDS };
+}
 
 const FUND_CORRECTION_CHANGED_WORDS =
 	"The fund was corrected by someone else first, so nothing was written. Read its numbers again and try again.";

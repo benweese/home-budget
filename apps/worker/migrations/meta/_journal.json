@@ -176,6 +176,13 @@
       "when": 1797086400000,
       "tag": "0037_entry_flag_marks",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1797199411962,
+      "tag": "0040_fund_goals",
+      "breakpoints": true
     }
   ]
 }

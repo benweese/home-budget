@@ -9,7 +9,7 @@ these commands (see [What you can ask](#what-you-can-ask) for an example of each
 - `/balance` says what checking has today, when the bank last updated, and the next payday.
 - `/spend amount: … [envelope: …] [tax: …] [place: …]` answers "can we spend this?" the way the Can I spend this? page does, with the sales tax of the household's default place (or the place you pick) added unless you pick "No sales tax on this".
 - `/envelopes` shows what is left in each open envelope this week.
-- `/funds` shows what is in each fund and what savings owes checking.
+- `/funds` shows what is in each fund and what savings owes checking, and for a fund with a goal where it stands against it (MR-320).
 - `/bug text: …` reports a problem with the app: it is logged as a GitHub issue and the reply says its number (see [Report a problem](./report-a-problem.md); it does nothing until the bug reporter is set up, and says so).
 - `/help` lists what the bot can do (only commands that really exist).
 

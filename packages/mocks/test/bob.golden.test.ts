@@ -333,6 +333,39 @@ describe("funds (admin)", () => {
 		},
 	});
 
+	// The worked example of MR-320: the fund began Oct 30 and holds $250.00; a goal of $600.00 by Dec 20 puts today (Dec 3, 34 of 51 days
+	// in) at $600.00 x 34/51 = $400.00, so $250.00 is $150.00 behind; 17 days (3 weeks) left, $350.00 to go: $144.12 a week.
+	it("tells where a fund stands against its goal (MR-320)", () => {
+		const goalSnap = (goal: { cents: number; date?: string }): DashboardSnapshot => ({
+			...base,
+			ledger: {
+				...base.ledger,
+				envelopes: base.ledger.envelopes.map((e) =>
+					e.id === "fester"
+						? {
+								...e,
+								goal: { cents: goal.cents, ...(goal.date === undefined ? {} : { date: d(goal.date) }) },
+							}
+						: e,
+				),
+			},
+		});
+		const behind = say(
+			{ tool: "funds" },
+			{ dashboard: goalSnap({ cents: 60_000, date: "2026-12-20" }) },
+			gomez,
+		);
+		expect(behind).toBe(
+			"Uncle Fester's gift: $250.00 to start, $0.00 spent, $0.00 given back: $250.00 left. Nothing owed to checking. Goal: $600.00 by Dec 20, you're $150.00 behind. Set aside $144.12 a week to get there (3 weeks left).",
+		);
+		expect(say({ tool: "funds" }, { dashboard: goalSnap({ cents: 25_000 }) }, gomez)).toContain(
+			"Goal: Goal of $250.00 reached.",
+		);
+		expect(say({ tool: "funds" }, { dashboard: goalSnap({ cents: 60_000 }) }, gomez)).toContain(
+			"Goal: $600.00 goal, $350.00 to go. Add a day to see if you're on track.",
+		);
+	});
+
 	it("reads a fund from its first day, on its last day once that has passed, and not before it starts", () => {
 		const funds = (snap: DashboardSnapshot): string => say({ tool: "funds" }, { dashboard: snap }, gomez);
 		expect(funds(withFund({ start: "2026-12-03" }))).toContain("Uncle Fester's gift:");

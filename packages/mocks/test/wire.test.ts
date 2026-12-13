@@ -862,6 +862,27 @@ describe("the Envelopes page on the wire", () => {
 		}
 	});
 
+	it("a fund's goal survives JSON (with and without a day) and a bad amount or day is refused (MR-320)", () => {
+		const snapshot = envelopesSnapshot("gomez", "goals");
+		const goals = snapshot.envelopes.flatMap((e) => (e.fund?.goal === undefined ? [] : [e.fund.goal]));
+		expect(goals.length).toBeGreaterThanOrEqual(5);
+		expect(goals.some((g) => g.date === undefined)).toBe(true);
+		expect(envelopesSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		const good = plainObject(overTheWire(snapshot));
+		const fund = snapshot.envelopes.find((e) => e.fund?.goal !== undefined);
+		const withGoal = (goal: object) => ({
+			...good,
+			envelopes: [{ ...fund, fund: { ...fund?.fund, goal } }],
+		});
+		expect(envelopesSnapshotSchema.safeParse(withGoal({ cents: 100, date: "2026-12-20" })).success).toBe(
+			true,
+		);
+		expect(envelopesSnapshotSchema.safeParse(withGoal({ cents: 0 })).success).toBe(false);
+		expect(envelopesSnapshotSchema.safeParse(withGoal({ cents: 1.5 })).success).toBe(false);
+		expect(envelopesSnapshotSchema.safeParse(withGoal({ cents: 100_000_001 })).success).toBe(false);
+		expect(envelopesSnapshotSchema.safeParse(withGoal({ cents: 100, date: "soon" })).success).toBe(false);
+	});
+
 	it("refuses a row with a kind that doesn't exist or a day that isn't one", () => {
 		const good = plainObject(overTheWire(envelopesSnapshot("gomez")));
 		const rows = envelopesSnapshot("gomez").envelopes;
