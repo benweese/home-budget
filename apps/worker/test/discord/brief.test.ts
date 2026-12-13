@@ -1,5 +1,9 @@
 import {
 	dashboardHome,
+	factsAnswer,
+	PRIVATE_DESCRIPTION,
+	runBobTool,
+	type Envelope,
 	type EntryStatus,
 	formatDay,
 	parseIsoDate,
@@ -231,14 +235,93 @@ describe("the week ahead line", () => {
 		expect(weekLine(text)).toContain("under the $500.00 cushion");
 	});
 
-	test("never names a private bill: its amount counts, its name is nowhere in the line", async () => {
+	test("never names a private bill: its amount counts, no name, key or id text is anywhere in the brief or Bob's facts", async () => {
+		const snap = await snapshot();
+		const hush: Envelope = {
+			id: "env-zq9",
+			name: "Hush fund",
+			tag: "hushfund",
+			kind: "budget",
+			cadence: { kind: "weekly", amounts: [{ from: parseIsoDate("2026-11-24"), cents: 1_000 }] },
+			private: true,
+			createdBy: "gomez",
+			builtIn: false,
+		};
+		const secrets = [
+			// In a private envelope, by an id and a note nobody should read.
+			{
+				...planned("id-zq9-a", "2026-12-05", "Hush clinic fee", -12_300),
+				parts: [{ envelopeId: "env-zq9", cents: -12_300 }],
+			},
+			// Ticked Private by someone: the note is the whole Private description.
+			planned("id-zq9-b", "2026-12-06", PRIVATE_DESCRIPTION, -4_500),
+			// A note that still carries the hidden tag.
+			planned("id-zq9-c", "2026-12-07", "Hush dentist #private", -600),
+		];
+		const hidden: DashboardSnapshot = {
+			...snap,
+			ledger: {
+				...snap.ledger,
+				envelopes: [...snap.ledger.envelopes, hush],
+				entries: [...snap.ledger.entries, ...secrets],
+			},
+		};
+		const text = briefText(hidden, undefined, NOW);
+		// Their amounts count (3 seeded bills, $770.00, and these three: $174.00).
+		expect(weekLine(text)).toContain("6 bills due this week, $944.00 in all");
+		// The Bob tool's facts: the asker is the Discord household, a Member.
+		const household = { id: "discord-household", name: "Household", role: "member" as const };
+		const result = runBobTool({ tool: "week_ahead" }, { partner: hidden }, NOW, household);
+		if (!result.ok) throw new Error(result.reason);
+		const facts = JSON.stringify(result.facts);
+		const spoken = factsAnswer(result.facts).text;
+		expect(spoken).toContain("A private bill, \u2212$123.00");
+		for (const where of [text, facts, spoken]) {
+			for (const secret of [
+				"Hush",
+				"clinic",
+				"dentist",
+				"fee",
+				"id-zq9",
+				"zq9",
+				"env-",
+				"#private",
+				PRIVATE_DESCRIPTION,
+			]) {
+				expect(where.toLowerCase()).not.toContain(secret.toLowerCase());
+			}
+		}
+	});
+
+	test("a stale-balance warning still comes first, ahead of the week line", async () => {
+		const later = new Date("2026-12-07T13:00:00Z");
+		const lines = briefText(await snapshot(), undefined, later).split("\n");
+		const stale = lines.findIndex((l) => l.includes("out of date"));
+		const week = lines.findIndex((l) => l.startsWith("Week ahead:"));
+		expect(stale).toBe(2);
+		expect(week).toBe(3);
+	});
+
+	test("counts the line once against the length: one character short drops one row, not more", async () => {
+		const snap = await snapshot();
+		const full = briefText(snap, undefined, NOW);
+		const rowsOf = (t: string): number => t.split("\n").filter((l) => l.startsWith("• ")).length;
+		const trimmed = briefText(snap, undefined, NOW, full.length - 1);
+		expect(rowsOf(full) - rowsOf(trimmed)).toBe(1);
+		expect(trimmed.length).toBeLessThanOrEqual(full.length - 1);
+		expect(weekLine(trimmed)).toBe(weekLine(full));
+		expect(trimmed.split("\n").slice(0, 3)).toEqual(full.split("\n").slice(0, 3));
+	});
+
+	test("an overdue bill rolled into today counts in today's week and is worded the same as any bill", async () => {
 		const text = briefText(
-			await withEntries([planned("hid", "2026-12-05", "Private transaction", -12_300)]),
+			await withEntries([planned("late", "2026-12-01", "Late fee", -2_500)]),
 			undefined,
 			NOW,
 		);
-		expect(weekLine(text)).toContain("4 bills due this week, $893.00 in all");
-		expect(weekLine(text)).not.toMatch(/private/i);
+		// It lands today, the one bill of the day: 4 bills, one on today's date.
+		expect(weekLine(text)).toContain("4 bills due this week, $795.00 in all");
+		expect(text).toContain("• overdue: Late fee −$25.00 (was due Tue, Dec 1)");
 	});
 
 	test("is left out when no bill is due in the week", async () => {

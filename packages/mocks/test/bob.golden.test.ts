@@ -448,6 +448,43 @@ describe("week_ahead", () => {
 		expect(text).not.toMatch(/dentist|wednesday|cat food/i);
 	});
 
+	it("words an overdue bill as due today, with the day it was due, and the sentence agrees", () => {
+		const base = partnerSnapshot("morticia");
+		const snapshot: PartnerSnapshot = {
+			...base,
+			ledger: {
+				...base.ledger,
+				recurring: [],
+				entries: [
+					{
+						id: "late",
+						date: d("2026-12-01"),
+						amountCents: -2_500,
+						status: "planned",
+						note: "Overdue thing",
+						parts: [],
+					},
+				],
+			},
+		};
+		const out = week({ partner: snapshot }, morticia);
+		expect(out.at(0)).toMatch(/^1 bill due today, \$25\.00 in all; /);
+		expect(out.at(1)).toBe("Thu, Dec 3: A planned bill, \u2212$25.00 (was due Tue, Dec 1).");
+	});
+
+	it("says it cannot read the week, like every other tool, when the forecast cannot be built", () => {
+		const base = partnerSnapshot("morticia");
+		const broken: PartnerSnapshot = { ...base, ledger: { ...base.ledger, openingCents: 1.5 } };
+		expect(runBobTool({ tool: "week_ahead" }, { partner: broken }, demoNow, morticia)).toEqual({
+			ok: false,
+			reason: "failed",
+		});
+		expect(answerChip("week-ahead", { partner: broken }, demoNow, morticia)).toEqual({
+			kind: "unavailable",
+			text: BOB_NO_NUMBERS_WORDS,
+		});
+	});
+
 	it("says when the week dips under the cushion", () => {
 		const base = partnerSnapshot("morticia");
 		const snapshot: PartnerSnapshot = {

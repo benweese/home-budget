@@ -93,6 +93,15 @@ describe("the week ahead", () => {
 		expect(today.sentence.startsWith("2 bills due today, $301.00 in all; ")).toBe(true);
 	});
 
+	it("rolls an overdue bill into today and words it as due today, with the day it was due", () => {
+		const week = weekAhead(snap({ entries: [planned("late", "2026-12-01", -2_500)] }), NOW);
+		expect(week.count).toBe(1);
+		expect(week.sentence.startsWith("1 bill due today, $25.00 in all; ")).toBe(true);
+		expect(week.billDays.map((day) => [day.date, day.bills.map((b) => [b.amountCents, b.wasDue])])).toEqual([
+			["2026-12-03", [[-2_500, "2026-12-01"]]],
+		]);
+	});
+
 	it("says when the balance dips under the cushion, and below zero", () => {
 		const under = weekAhead(snap({ openingCents: 60_000, recurring: [bill("a", 5, -20_000)] }), NOW);
 		expect(under.dips).toBe(true);

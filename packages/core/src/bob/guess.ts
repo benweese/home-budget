@@ -33,7 +33,7 @@ const BALANCE =
 const PAYDAY =
 	/\b(?:payday|paycheck|paychecks|get paid|gets paid|paid next|when(?: are| do) we (?:get )?paid)\b/i;
 const UPCOMING = /\b(?:bills?|upcoming|coming up|due|recurring|what(?:'s| is) next)\b/i;
-const THIS_WEEK = /\b(?:this week|next week|next (?:7|seven) days|coming week|week ahead)\b/i;
+const THIS_WEEK = /\b(?:this week|next (?:7|seven) days|week ahead)\b/i;
 const WEEK_BILLS = /\b(?:bills?|due|coming(?: up)?|upcoming|week ahead)\b/i;
 const FUNDS = /\bfunds?\b/i;
 const ENVELOPES = /\b(?:envelopes?|left|remaining|budget|groceries|shopping|eating out)\b/i;
