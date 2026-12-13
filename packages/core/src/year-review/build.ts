@@ -1,5 +1,5 @@
 /**
- * The year in review (MR-280 to MR-289): where a calendar year's money went, as a view model. `buildYearReview(input, options)`
+ * The year in review (MR-291 to MR-300): where a calendar year's money went, as a view model. `buildYearReview(input, options)`
  * reads the household's entries the way Insights does (MR-230: money out only, no transfers, money movements or fund give-backs)
  * and gives spending by envelope, the top stores, what the funds saved, and seven insights, each with a plain sentence built here.
  * Pure and read-only: whole cents, no clock (the moment and time zone come in), and nothing asked of a model.

@@ -5,7 +5,7 @@ spent most at, what the funds saved, and seven short insights. The numbers and t
 (`year-review/`); the page that draws them is **Year in review** in the app.
 
 There is **no AI** in it. Every figure and every sentence is made by plain, tested rules from the household's own entries.
-The rules are MR-280 to MR-289 in [Money rules](./money-rules#year-in-review).
+The rules are MR-291 to MR-300 in [Money rules](./money-rules#year-in-review).
 
 ## Where it lives
 
@@ -42,7 +42,7 @@ and shows no figure. Both people see the card once it is set.
   2026" and says so. It never stretches a few months into a "year", and a pace ("a year at this pace") is only shown once
   28 days are covered.
 - **No history yet** reads as empty, and each insight says there is nothing to show, never a made-up number.
-- **An average month** is shown beside the total once 28 days are covered: the total at its own pace over twelve months of 365 days, in whole cents, rounded half up (MR-281).
+- **An average month** is shown beside the total once 28 days are covered: the total at its own pace over twelve months of 365 days, in whole cents, rounded half up (MR-292).
 
 ## What counts
 

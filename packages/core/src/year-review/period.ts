@@ -1,4 +1,4 @@
-/** The period a review covers, and how much of it the household's history reaches (MR-280). */
+/** The period a review covers, and how much of it the household's history reaches (MR-291). */
 
 import { compareDates, daysBetween, parseIsoDate, type IsoDate } from "../dates.ts";
 import { YEAR_REVIEW_FIRST_YEAR, type YearHistory, type YearPeriod } from "./types.ts";

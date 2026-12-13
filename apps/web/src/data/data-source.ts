@@ -719,7 +719,7 @@ export interface DataSource {
 	 */
 	getInsights(): Promise<InsightsView>;
 	/**
-	 * The Year in review page's one read (MR-280 to MR-289), both roles: where a calendar year's money went, summed and worded by
+	 * The Year in review page's one read (MR-291 to MR-300), both roles: where a calendar year's money went, summed and worded by
 	 * core on the server (or, on the demo, from the Addams household): the totals by envelope and store, what the funds saved and
 	 * seven insights, for the signed-in person (another person's private things keep their amount and lose their name). `year`
 	 * is a past year or this one; left out it is this year, up to today. Rejects with {@link DataSourceError} when it can't be read

@@ -1,5 +1,5 @@
 /**
- * Year in review: the shapes `buildYearReview` takes and gives (MR-280 to MR-289). Plain JSON throughout. Every amount is whole
+ * Year in review: the shapes `buildYearReview` takes and gives (MR-291 to MR-300). Plain JSON throughout. Every amount is whole
  * cents (a spending figure is a positive size, MR-160), every share a whole percent, every length of work whole tenths of an
  * hour, and every sentence is built in core from the figures beside it.
  */
@@ -330,7 +330,7 @@ export interface YearReviewView {
 	readonly totalCents: number;
 	readonly count: number;
 	/**
-	 * What an average month cost at this pace (MR-281): `totalCents * 365 / (12 * daysCovered)`, rounded half up. Left out under
+	 * What an average month cost at this pace (MR-292): `totalCents * 365 / (12 * daysCovered)`, rounded half up. Left out under
 	 * {@link LEAK_PACE_MIN_DAYS} days covered, where a pace says nothing.
 	 */
 	readonly perMonthCents?: number;

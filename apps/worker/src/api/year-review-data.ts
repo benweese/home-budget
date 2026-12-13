@@ -1,5 +1,5 @@
 /**
- * What the Year in review reads (MR-280 to MR-289), built from the household's rows. The Worker reads the entries from 13 weeks
+ * What the Year in review reads (MR-291 to MR-300), built from the household's rows. The Worker reads the entries from 13 weeks
  * before the period starts (so the runway can look back across New Year), plus the day of the very first entry, hides what the
  * viewer may not see the way Insights does (another person's private envelope: an opaque id and no name; a Private purchase: no
  * description), reads the checking balance and the money the open envelopes hold back exactly as Can-I-spend does, and hands the
