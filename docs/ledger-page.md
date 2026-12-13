@@ -125,6 +125,13 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   carry it), and focus stays on the button. A marked line shows **"Flag: look at this later"** under it, an ordinary flag disclosure with
   the reason and It's fine / Remind me in a week (see [Warning flags](./flags#look-at-this-later)). There is no such button in the list of
   days. A mark is not a tag.
+- **Your note (MR-270 to MR-272).** A group named **Note on this transaction** (above Look at this later) has one text box, **Your note**, its own
+  **Save note** button and a status line. Either person can write, change or take off a note on **any** line they can read: a bank line, a bare Venmo line
+  and a locked one included, with no unlock. It is kept **apart from the line's name** (which a bank pull or an alias may rewrite), so it is never overwritten,
+  and it changes nothing about the line. At most 200 characters, one line (an empty box and Save note take it off). Enter in the box saves the note, not the
+  form. The note shows as **"Note: ..."** under the line (outside its button), and Search finds a line by a word in it or a `#tag` in it. A `#tag` in a note is read
+  for search and tag counts only and never places money. Someone else's Private line shows no note and takes none. Each save leaves one audit line (who and
+  when, never the words); a save that changes nothing says so and writes nothing.
 - **Save changes** writes it. A box under the form says what was done ("Saved. Lurch Hardware, -$35.00, Charged.") with
   **Undo**; focus goes back to the entry's button.
 - **Remove this transaction** (Planned and Charged only; Pending and Posted say why there is no button) asks first:

@@ -329,6 +329,8 @@ export interface StoredEntry extends Entry {
 	readonly privateBy?: string;
 	/** The entry once needed a note: its note stays open after it locks. */
 	readonly neededNote?: boolean;
+	/** A note a person wrote about the line (MR-270); none = no note. Reconcile never writes it. */
+	readonly userNote?: string;
 	/** A fund's "check back": money out that goes back to the giver, not spending (MR-135). */
 	readonly fundReturn?: true;
 	/** Where the household put the line among its day's lines (MR-155); none = the usual order. Display only. */
@@ -371,6 +373,7 @@ export function entryRows(stored: StoredEntry): EntryRows {
 			createdBy: stored.createdBy ?? null,
 			privateBy: stored.privateBy ?? null,
 			neededNote: stored.neededNote ?? false,
+			userNote: stored.userNote ?? null,
 			unlocked: stored.unlocked === true,
 			fundReturn: stored.fundReturn === true ? 1 : null,
 			sortOrder: stored.sortOrder ?? null,
@@ -414,6 +417,7 @@ export function entryFromRows(
 		...(row.createdBy === null ? {} : { createdBy: row.createdBy }),
 		...(row.privateBy === null ? {} : { privateBy: row.privateBy }),
 		...(row.neededNote ? { neededNote: true } : {}),
+		...(row.userNote === null || row.userNote === "" ? {} : { userNote: row.userNote }),
 		...(row.unlocked ? { unlocked: true as const } : {}),
 		...(row.fundReturn === 1 ? { fundReturn: true as const } : {}),
 		...(row.sortOrder === null ? {} : { sortOrder: row.sortOrder }),

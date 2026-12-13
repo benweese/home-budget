@@ -150,6 +150,8 @@ export interface LedgerEntryView {
 	/** "Posted Wed Dec 9": the bank posted it on a different day from the one it sits on; none otherwise. */
 	readonly postedNote?: string;
 	readonly needsNote: boolean;
+	/** A note a person wrote about the line (MR-270); none when there is none or the description is withheld. */
+	readonly userNote?: string;
 }
 
 export interface LedgerContext {
@@ -265,6 +267,9 @@ export function entryView(
 			: { postedNote: `Posted ${shortDay(facts.postedOn)}` }),
 		// A withheld description says nothing, so neither does a "needs a note" born of it.
 		needsNote: !withheld && needsPaymentNote(entry.note),
+		...(withheld || facts.userNote === undefined || facts.userNote === ""
+			? {}
+			: { userNote: facts.userNote }),
 	};
 }
 

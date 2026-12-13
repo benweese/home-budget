@@ -57,6 +57,7 @@ import { RECONCILE_ACTIONS, RECONCILE_ITEM_KINDS, type ReconcileAction } from ".
 import type { ReconcilePageEntry, ReconcileSnapshot } from "./reconcile-page.ts";
 import type { LedgerEntryFacts, LedgerSnapshot } from "./ledger.ts";
 import { LEDGER_ORDER_MAX_LINES } from "./ledger-order.ts";
+import { LINE_NOTE_MAX, type LineNoteAnswer } from "./line-note.ts";
 import type { LedgerAddPlan, LedgerAddResult, LedgerNewEntry } from "./ledger-add.ts";
 import type {
 	LedgerEditPlan,
@@ -412,6 +413,7 @@ const ledgerEntryFacts: z.ZodType<LedgerEntryFacts> = z.object({
 	createdBy: opt(id),
 	privateBy: opt(id),
 	neededNote: opt(z.boolean()),
+	userNote: opt(z.string().max(LINE_NOTE_MAX)),
 	unlocked: opt(z.boolean()),
 	movement: opt(z.boolean()),
 	postedOn: opt(isoDateSchema),
@@ -931,6 +933,17 @@ export const ledgerReorderAnswerSchema: z.ZodType<LedgerReorderAnswer> = z.union
 	z.object({ ok: z.literal(false), kind: z.literal("same") }),
 	z.object({ ok: z.literal(false), kind: z.literal("stale"), message: text }),
 	z.object({ ok: z.literal(false), kind: z.literal("refused"), message: text }),
+]);
+
+/** `POST /api/ledger/transactions/:id/note`: the note as typed (the Worker checks it with core's `lineNoteCheck`) and the request id. */
+export const lineNoteBodySchema = z
+	.object({ note: z.string().max(LINE_NOTE_MAX * 4), requestId: requestIdSchema })
+	.strict();
+
+/** What a note write answers: kept (or already so), or words saying why not. Nothing here is an error. */
+export const lineNoteAnswerSchema: z.ZodType<LineNoteAnswer> = z.union([
+	z.object({ ok: z.literal(true), note: z.string().max(LINE_NOTE_MAX), repeat: z.boolean(), message: text }),
+	z.object({ ok: z.literal(false), message: text }),
 ]);
 
 export * from "./simplefin-wire.ts";

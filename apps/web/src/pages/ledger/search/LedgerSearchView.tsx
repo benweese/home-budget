@@ -93,6 +93,15 @@ function Line({ line }: { line: FoundLine }) {
 					</span>
 				</>
 			)}
+			{line.userNote !== undefined && (
+				<>
+					<Pause />
+					<span class="ls-note" data-line-note-text="">
+						<span class="ls-note-label">Note: </span>
+						{line.userNote}
+					</span>
+				</>
+			)}
 		</li>
 	);
 }

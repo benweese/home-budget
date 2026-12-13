@@ -176,6 +176,13 @@
       "when": 1797086400000,
       "tag": "0037_entry_flag_marks",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1797182281799,
+      "tag": "0038_entry_user_note",
+      "breakpoints": true
     }
   ]
 }

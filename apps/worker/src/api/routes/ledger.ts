@@ -20,6 +20,9 @@ import {
 	ledgerRemoveCheck,
 	ledgerUnlockCheck,
 	ledgerReorderCheck,
+	LINE_NOTE_WORDS,
+	type LineNoteAnswer,
+	lineNoteDecision,
 	LEDGER_AUDIT_NOTES,
 	LEDGER_ORDER_WORDS,
 	LEDGER_UNDONE_MESSAGE,
@@ -41,6 +44,8 @@ import {
 	ledgerRemoveAnswerSchema,
 	ledgerReorderAnswerSchema,
 	ledgerReorderBodySchema,
+	lineNoteAnswerSchema,
+	lineNoteBodySchema,
 	ledgerSnapshotSchema,
 	bulkFixAnswerSchema,
 	bulkFixBodySchema,
@@ -81,6 +86,7 @@ import {
 	persistRemove,
 	persistReorder,
 	persistUndoAdd,
+	persistUserNote,
 	replayLedger,
 	undoIdFor,
 	undoLedgerChange,
@@ -621,6 +627,74 @@ export const ledgerRoutes = new Hono<AppEnv>()
 			}
 			return c.json(
 				(await replayLedger(db, requestId, "reorder", viewer, clock, ledgerReorderAnswerSchema)) ?? answer,
+			);
+		},
+	)
+
+	// A note a person writes about any line (MR-270): open to both roles, on a line of any status (a bank line, a Venmo line and a
+	// locked one included), and it writes the one note column only: the line's name, amount, day, envelope and lock are never read as
+	// something to change. Core checks the words; a line private to someone else is refused, since its note could never be read by them.
+	.post(
+		"/ledger/transactions/:id/note",
+		smallBody,
+		validate("param", idParam),
+		validate("json", lineNoteBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId, note: typed } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const first = await replayLedger(db, requestId, "note", viewer, clock, lineNoteAnswerSchema);
+			if (first !== undefined) return c.json(first);
+			if (await usedElsewhere(db, requestId)) throw USED;
+			const before = await loadEntry(db, id);
+			if (before === undefined || before.row.archivedAt !== null) {
+				return c.json<LineNoteAnswer>({ ok: false, message: LINE_NOTE_WORDS.notThere });
+			}
+			const input = await readInput(db, clock, viewer);
+			const privacy = privacyFor(input.household, viewer);
+			if (privacy.entryHidden(id) || before.parts.some((p) => privacy.hides(p.envelopeId))) {
+				return c.json<LineNoteAnswer>({ ok: false, message: LINE_NOTE_WORDS.privateLine });
+			}
+			const kept = before.row.userNote ?? "";
+			const decided = lineNoteDecision(typed, kept);
+			if (!decided.ok) return c.json<LineNoteAnswer>(decided);
+			if (decided.repeat) {
+				return c.json<LineNoteAnswer>({
+					ok: true,
+					note: decided.note,
+					repeat: true,
+					message: decided.message,
+				});
+			}
+			const answer: LineNoteAnswer = {
+				ok: true,
+				note: decided.note,
+				repeat: false,
+				message: decided.message,
+			};
+			const done = await persistUserNote(db, {
+				requestId,
+				viewer,
+				clock,
+				entryId: id,
+				was: kept,
+				note: decided.note,
+				answer,
+			}).catch(async (error: unknown) => {
+				// The same request id arriving twice at once: the second insert is refused and it gets the first's answer.
+				if ((await replayLedger(db, requestId, "note", viewer, clock, lineNoteAnswerSchema)) !== undefined)
+					return true;
+				throw error;
+			});
+			if (!done) {
+				const raced = await replayLedger(db, requestId, "note", viewer, clock, lineNoteAnswerSchema);
+				if (raced !== undefined) return c.json(raced);
+				throw CHANGED;
+			}
+			return c.json(
+				(await replayLedger(db, requestId, "note", viewer, clock, lineNoteAnswerSchema)) ?? answer,
 			);
 		},
 	)

@@ -136,6 +136,10 @@ import {
 	ledgerBalance,
 	ledgerDangerJump,
 	ledgerView,
+	lineNoteCheck,
+	lineNoteDecision,
+	lineNoteForm,
+	textWithLineNote,
 	matchLine,
 	mortgageNoteKind,
 	mortgagePaydayShifts,
@@ -165,6 +169,7 @@ import {
 	withCanonical,
 	buildInsights,
 	type ForecastEntry,
+	type LedgerSnapshot,
 	type AliasRow,
 	type CashFlowResult,
 	type BankItem,
@@ -280,6 +285,8 @@ const NOT_COVERED: Readonly<Record<string, string>> = {
 	"MR-042":
 		"creator-owns is set by the app when an entry is made; core only sees the hand-set owner (MR-040)",
 	"MR-061": "its example uses illustrative balances; cash flow is unit-tested in core",
+	"MR-272":
+		"persistence: one audit line, a repeat writing once and two people at once are tested against the real database in apps/worker/test/api/line-note.test.ts",
 };
 
 const covered = new Set<string>();
@@ -3771,6 +3778,76 @@ describe("Savings plans (MR-220 to MR-227)", () => {
 		expect(page.closed.map((r) => r.name)).toEqual(["Garden gnome"]);
 		expect(page.setAsideCents).toBe(442_000);
 	});
+});
+
+describe("a person's note on a Ledger line (MR-270, MR-271)", () => {
+	const gloom: ForecastEntry = {
+		id: "gloom",
+		date: d("2026-12-02"),
+		amountCents: -640,
+		note: "Gloom Coffee",
+		status: "posted",
+		parts: [],
+	};
+	const gift: ForecastEntry = {
+		id: "gift",
+		date: d("2026-12-03"),
+		amountCents: -900,
+		note: "Surprise gift",
+		status: "charged",
+		parts: [],
+	};
+	const withNotes = (viewerId: "gomez" | "morticia"): LedgerSnapshot => ({
+		...ledgerSnapshot(viewerId),
+		viewerId,
+		ledger: { ...ledgerSnapshot(viewerId).ledger, entries: [gloom, gift] },
+		entryFacts: [
+			{ entryId: "gloom", source: "bank", confirmed: true, userNote: "Team coffee #xmas" },
+			{ entryId: "gift", source: "typed", confirmed: false, privateBy: "gomez", userNote: "For Morticia" },
+		],
+	});
+
+	rule(
+		"MR-270",
+		"a note is trimmed, at most 200 characters, apart from the line, and empty takes it off",
+		() => {
+			expect(lineNoteCheck("  Team   coffee #xmas ")).toEqual({ ok: true, note: "Team coffee #xmas" });
+			expect(lineNoteCheck("a".repeat(200)).ok).toBe(true);
+			expect(lineNoteCheck("a".repeat(201))).toEqual({
+				ok: false,
+				message: "Keep the note to 200 characters or fewer.",
+			});
+			expect(lineNoteDecision("", "Team coffee #xmas")).toMatchObject({ ok: true, note: "", repeat: false });
+			// The note rides beside the line: its own name and amount are as the bank left them.
+			const seen = withNotes("morticia");
+			expect(seen.ledger.entries.find((e) => e.id === "gloom")).toMatchObject({
+				note: "Gloom Coffee",
+				amountCents: -640,
+			});
+			expect(textWithLineNote("Gloom Coffee", "Team coffee #xmas")).toBe("Gloom Coffee Team coffee #xmas");
+		},
+	);
+
+	rule(
+		"MR-271",
+		"the note shows on the line and in search, and goes with a Private line's description",
+		() => {
+			const morticia = withNotes("morticia");
+			const line = ledgerView(morticia, demoNow, parseIsoDate("2026-12-02")).columns.flatMap(
+				(c) => c.entries,
+			);
+			expect(line.find((e) => e.id === "gloom")?.userNote).toBe("Team coffee #xmas");
+			const byTag = searchLedger(morticia, { ...NO_FILTERS, tag: "xmas", limit: 50 }, demoNow);
+			expect(byTag.days.flatMap((d) => d.lines.map((l) => l.id))).toEqual(["gloom"]);
+			// Someone else's Private line: no note on the line, none found, and no form to write one.
+			expect(line.find((e) => e.id === "gift")).not.toHaveProperty("userNote");
+			expect(searchLedger(morticia, { ...NO_FILTERS, text: "for morticia", limit: 50 }, demoNow).count).toBe(
+				0,
+			);
+			expect(lineNoteForm(morticia, "gift")).toBeUndefined();
+			expect(lineNoteForm(withNotes("gomez"), "gift")?.value).toBe("For Morticia");
+		},
+	);
 });
 
 describe("money rules guard", () => {

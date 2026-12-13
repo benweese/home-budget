@@ -229,6 +229,7 @@ describe("routes any signed-in person may call", () => {
 			"POST /api/flags/undo",
 			"POST /api/ledger/days/:date/order",
 			"POST /api/ledger/transactions",
+			"POST /api/ledger/transactions/:id/note",
 			"POST /api/ledger/transactions/:id/remove",
 			"POST /api/ledger/transactions/:id/undo-add",
 			"POST /api/ledger/undo/:id",
