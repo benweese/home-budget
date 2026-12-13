@@ -64,9 +64,15 @@ export interface LineNoteForm {
 
 /** The note box for a line, or none when the viewer may not write one (someone else's Private line, or no such line). */
 export function lineNoteForm(snapshot: LedgerSnapshot, entryId: string): LineNoteForm | undefined {
-	if (!snapshot.ledger.entries.some((e) => e.id === entryId)) return undefined;
+	const entry = snapshot.ledger.entries.find((e) => e.id === entryId);
+	if (entry === undefined) return undefined;
 	const facts = factsOf(snapshot, entryId);
 	if (isWithheldFrom(facts, snapshot.viewerId)) return undefined;
+	// A line drawing on someone else's private envelope is theirs to read and write (the Worker refuses it too).
+	const hidden = new Set(
+		snapshot.ledger.envelopes.filter((e) => e.private && e.createdBy !== snapshot.viewerId).map((e) => e.id),
+	);
+	if (entry.parts.some((p) => hidden.has(p.envelopeId))) return undefined;
 	return {
 		entryId,
 		legend: LINE_NOTE_WORDS.legend,
@@ -84,7 +90,7 @@ export type LineNoteAnswer =
 	| { readonly ok: false; readonly message: string };
 
 /** What a typed note does against what is kept: the check, then whether it changes anything (the Worker and the mock both ask). */
-export function lineNoteDecision(typed: string, kept: string): LineNoteAnswer & { readonly write?: true } {
+export function lineNoteDecision(typed: string, kept: string): LineNoteAnswer {
 	const checked = lineNoteCheck(typed);
 	if (!checked.ok) return { ok: false, message: checked.message };
 	if (checked.note === kept)
@@ -94,6 +100,5 @@ export function lineNoteDecision(typed: string, kept: string): LineNoteAnswer & 
 		note: checked.note,
 		repeat: false,
 		message: checked.note === "" ? LINE_NOTE_WORDS.cleared : LINE_NOTE_WORDS.saved,
-		write: true,
 	};
 }

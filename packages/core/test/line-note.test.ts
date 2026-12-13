@@ -14,7 +14,7 @@ import {
 	type LedgerEntryFacts,
 	type LedgerEntryView,
 } from "../src/index.ts";
-import { d, entry, ledgerOf, now } from "./ledger-fixture.ts";
+import { d, entry, ledgerOf, now, weekly } from "./ledger-fixture.ts";
 
 const lines = (facts: LedgerEntryFacts[]) =>
 	ledgerOf({
@@ -65,7 +65,6 @@ describe("what a typed note does against the kept one", () => {
 			note: "New",
 			repeat: false,
 			message: LINE_NOTE_WORDS.saved,
-			write: true,
 		});
 	});
 	it("says so and writes nothing when it is already that note", () => {
@@ -81,7 +80,6 @@ describe("what a typed note does against the kept one", () => {
 			ok: true,
 			note: "",
 			repeat: false,
-			write: true,
 			message: LINE_NOTE_WORDS.cleared,
 		});
 		expect(lineNoteDecision("", "")).toMatchObject({ ok: true, repeat: true });
@@ -104,6 +102,20 @@ describe("the note's form", () => {
 		});
 		expect(lineNoteForm(snapshot, "venmo")).toMatchObject({ value: "" });
 		expect(lineNoteForm({ ...snapshot, viewerId: "morticia" }, "bank")).toBeDefined();
+	});
+	it("is missing for a line drawing on someone else's private envelope", () => {
+		const snapshot = ledgerOf({
+			entries: [
+				entry("2026-12-03", -900, {
+					id: "pe",
+					note: "Surprise",
+					parts: [{ envelopeId: "gift", cents: -900 }],
+				}),
+			],
+			envelopes: [weekly("gift", "Morticia's surprise", 5_000, { private: true, createdBy: "morticia" })],
+		});
+		expect(lineNoteForm({ ...snapshot, viewerId: "gomez" }, "pe")).toBeUndefined();
+		expect(lineNoteForm({ ...snapshot, viewerId: "morticia" }, "pe")).toBeDefined();
 	});
 	it("is missing for a line that isn't there and for someone else's Private line", () => {
 		const snapshot = lines(FACTS);
