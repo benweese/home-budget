@@ -170,6 +170,16 @@ what is left in each envelope, the funds, the coming bills and **"Can you plan s
   that Bob then shows a few ways to save and nothing is saved until Confirm, and that the word "private" keeps the plan to the person. The
   example is read by the request patterns (a test). A chip is `{ call }` or `{ say }` (`BobChip`, `bobChipTool`).
 
+## Subscriptions (`subscriptions`, chip `subscriptions`, no model)
+
+The `subscriptions` tool (reads the Recurring snapshot, both people, in the app and in Discord's `/bob`) is core's `subscriptionAudit`
+([MR-251](./money-rules#subscriptions)): how many subscriptions are running, what they cost a month and a year (the Recurring
+page's own rule), each one with its amount and how often it falls, which went up in the last 12 months (old and new amount, the
+difference and percent, the day), and how many ended or start later (counted apart). Its chip is **"What subscriptions do we pay
+for?"**; other wordings include "how much do we spend on subscriptions?" and "did any subscription go up?". A typed question with the
+word "subscription" in it that is not one of the wordings is guessed to mean this tool (and can use it as a model would). Recurring items carry
+no Private mark, so none is hidden; core's `hiddenIds` option names one "A private subscription" when they do.
+
 ## The page
 
 Ask Bob is `/bob` in the app (both roles, "Ask Bob" in the Menu); the code is `apps/web/src/pages/bob/`. It is a chat (it reads and explains; a request that writes is only a suggestion to confirm) with one

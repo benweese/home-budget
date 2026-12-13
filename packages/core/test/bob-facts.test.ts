@@ -189,6 +189,7 @@ describe("the chips", () => {
 			"next-payday",
 			"left-this-week",
 			"funds",
+			"subscriptions",
 			"bills-coming",
 			"plan-savings",
 		]);

@@ -736,7 +736,7 @@ describe("the Cards page on the wire", () => {
 
 describe("the Recurring items page on the wire", () => {
 	it("every state of the snapshot survives JSON unchanged", () => {
-		for (const scenario of ["list", "empty", "problems", "history"] as const) {
+		for (const scenario of ["list", "empty", "problems", "history", "subscriptions"] as const) {
 			const snapshot = recurringSnapshot(scenario);
 			expect(recurringSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
 		}

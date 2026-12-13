@@ -60,6 +60,7 @@ export const BOB_TOOL_NAMES = [
 	"balances",
 	"envelopes",
 	"funds",
+	"subscriptions",
 	"upcoming",
 	"explain_low_point",
 	"next_payday",
@@ -84,6 +85,7 @@ export type BobToolCall =
 	| { readonly tool: "balances" }
 	| { readonly tool: "envelopes" }
 	| { readonly tool: "funds" }
+	| { readonly tool: "subscriptions" }
 	| { readonly tool: "upcoming" }
 	| { readonly tool: "explain_low_point" }
 	| { readonly tool: "next_payday" };

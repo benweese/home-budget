@@ -71,6 +71,7 @@ const spend = async (asker: BobAsker, question: string, args: string): Promise<s
 	);
 
 const CHIP_FOR: Record<Exclude<BobToolName, "can_i_spend">, string> = {
+	subscriptions: "subscriptions",
 	balances: "checking-today",
 	explain_low_point: "tightest-day",
 	next_payday: "next-payday",

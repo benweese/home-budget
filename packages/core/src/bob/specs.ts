@@ -61,6 +61,14 @@ export const BOB_TOOLS: readonly BobToolSpec[] = [
 		explain: true,
 	},
 	{
+		name: "subscriptions",
+		summary:
+			"The running subscriptions, what they cost a month and a year, and which went up in the last 12 months.",
+		roles: BOTH,
+		need: "recurring",
+		explain: true,
+	},
+	{
 		name: "upcoming",
 		summary: "The bills and paydays coming in the next 30 days.",
 		roles: BOTH,

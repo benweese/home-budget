@@ -6,6 +6,7 @@
 
 export const GOLDEN: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 	gomez: {
+		subscriptions: "No subscriptions are running.",
 		balances: [
 			"Checking today is $4,200.00.",
 			"The bank's posted balance is $4,821.50.",
@@ -53,6 +54,7 @@ export const GOLDEN: Readonly<Record<string, Readonly<Record<string, string>>>> 
 		].join("\n"),
 	},
 	morticia: {
+		subscriptions: "No subscriptions are running.",
 		balances: [
 			"Checking today is $4,200.00.",
 			"The bank's posted balance is $4,821.50.",
@@ -100,6 +102,7 @@ export const GOLDEN: Readonly<Record<string, Readonly<Record<string, string>>>> 
 		].join("\n"),
 	},
 	"discord-household": {
+		subscriptions: "No subscriptions are running.",
 		balances: [
 			"Checking today is $4,200.00.",
 			"The bank's posted balance is $4,821.50.",

@@ -42,6 +42,7 @@ describe("the suggested questions", () => {
 			"next-payday",
 			"left-this-week",
 			"funds",
+			"subscriptions",
 			"bills-coming",
 			"plan-savings",
 		]);
