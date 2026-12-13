@@ -147,7 +147,7 @@ this").
 - **A reminder is always a week.** The route takes any last day within a year, but the app offers one length. There is no "pick a day".
 - A **yearly** subscription can't be seen: the look-back is 120 days, shorter than a year. The rules are written for it and are tested
   with a wider window (a yearly price rise is seen only by a build that reads a longer look-back).
-- A **price rise** needs the old price to have been steady and the store's charges to follow one another: a different charge at the store between two old ones breaks the run, and a second rise right after the first isn't flagged until the new price has been charged twice. It is read for a store on the Recurring list too (its listed amount is the one gone stale).
+- A **price rise** needs the old price to have been steady and the store's charges to follow one another: a different charge at the store between two old ones breaks the run, and a second rise right after the first isn't flagged until the new price has been charged twice. It is read for a store on the Recurring list too (its listed amount is the one gone stale). The flag's facts (`oldCents`, `chargeCents`, `riseCents`, `every`, `lastOldDate`) and its one entry id are what a "update the recurring amount?" prompt reads; the flag holds no Recurring id, so the prompt matches the store to its item itself, and it exists only while the flag does (last 14 days, not for a charge Bigger than usual).
 - A flag **doesn't refresh itself** while a page is open; it reads when the page opens, after Undo, and on a reload. Editing a flagged
   Ledger line does not re-read the flags until the next visit.
 - A **custom envelope** that began more than 120 days ago is not judged (the spending before the look-back is not read).
