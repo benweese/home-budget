@@ -45,9 +45,9 @@ async function personOf(env: Bindings, now: Date, userId: string | undefined): P
 export const FAILED_TEXT = "Bob couldn't answer just now. Try again in a bit.";
 
 /** The text cut to fit one Discord message (never splitting a character in two). */
-export function fitToDiscord(text: string): string {
-	if (text.length <= MAX_REPLY_CHARS) return text;
-	const cut = text.slice(0, MAX_REPLY_CHARS - 1);
+export function fitToDiscord(text: string, max: number = MAX_REPLY_CHARS): string {
+	if (text.length <= max) return text;
+	const cut = text.slice(0, max - 1);
 	const last = cut.charCodeAt(cut.length - 1);
 	// A lone high surrogate is half a character.
 	const whole = last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
@@ -68,6 +68,17 @@ export function inWords(resetsAt: string, now: Date): string | undefined {
 }
 
 type Answer = Awaited<ReturnType<typeof askBob>>;
+
+/**
+ * The link line under an answer that has a link: `Open in What if: /what-if?raise=5`. The app has no setting for its public address
+ * (and none is written here), so it is the path inside the app, not a full address: Discord shows it as plain text. The text is cut
+ * to leave room for the line, so the link is never the part that is cut off.
+ */
+export function withLink(text: string, answer: Answer): string {
+	if (answer.kind !== "answer" || answer.link === undefined) return fitToDiscord(text);
+	const tail = `\n${answer.link.label}: ${answer.link.path}`;
+	return `${fitToDiscord(text, MAX_REPLY_CHARS - tail.length)}${tail}`;
+}
 
 function textFor(answer: Exclude<Answer, { kind: "proposal" }>, now: Date): string {
 	switch (answer.kind) {
@@ -113,7 +124,7 @@ export async function askBobForDiscordMessage(
 			};
 		}
 		const text = textFor(answer, now).trim();
-		return { content: fitToDiscord(text === "" ? FAILED_TEXT : text) };
+		return { content: text === "" ? FAILED_TEXT : withLink(text, answer) };
 	} catch {
 		return { content: FAILED_TEXT };
 	}
@@ -129,7 +140,11 @@ export async function askBobForDiscord(
 	try {
 		const answer = await ask(env, { asker: HOUSEHOLD_ASKER, question, channel: "discord" }, now);
 		const text = (answer.kind === "proposal" ? answer.text : textFor(answer, now)).trim();
-		return fitToDiscord(text === "" ? FAILED_TEXT : text);
+		return text === ""
+			? FAILED_TEXT
+			: answer.kind === "proposal"
+				? fitToDiscord(text)
+				: withLink(text, answer);
 	} catch {
 		return FAILED_TEXT;
 	}

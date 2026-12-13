@@ -12,6 +12,7 @@ import { bobChatFor } from "./bob-chat.ts";
 import type { ChipsState, Failed, Turn } from "./bob-controller.ts";
 import { DOCK_WORDS as D } from "./bob-dock-words.ts";
 import { BOB_WORDS as W } from "./bob-words.ts";
+import { BobAnswerLink } from "./BobLink.tsx";
 import { Message, Words } from "./BobPage.tsx";
 import { DockContext } from "./dock-context.ts";
 
@@ -185,6 +186,9 @@ export function AskBobDockView(props: AskBobDockViewProps) {
 						</Message>
 						<Message who="bob" kind={shown.answer.kind}>
 							<Words text={shown.answer.text} />
+							{shown.answer.kind === "answer" && shown.answer.link !== undefined && (
+								<BobAnswerLink link={shown.answer.link} />
+							)}
 							{shown.answer.kind === "proposal" && <p class="bob-back">{D.proposalElsewhere}</p>}
 							{shown.back !== undefined && <p class="bob-back">{shown.back}</p>}
 						</Message>

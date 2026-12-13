@@ -7,6 +7,7 @@ import {
 	askBobForDiscord,
 	fitToDiscord,
 	inWords,
+	withLink,
 } from "../../src/discord/ask-bob.ts";
 import { localBindings } from "../api/helpers.ts";
 
@@ -55,6 +56,38 @@ describe("askBobForDiscord", () => {
 				vi.fn<typeof askBob>(() => Promise.reject(new Error("boom"))),
 			),
 		).toBe(apology);
+	});
+});
+
+describe("an answer with a link", () => {
+	const link = { label: "Open in What if", path: "/what-if?raise=5" };
+
+	test("the plain text ends with the link line: the path inside the app, no made-up address", async () => {
+		const text = await askBobForDiscord(env, "q", NOW, answering({ kind: "answer", text: "Words.", link }));
+		expect(text).toBe("Words.\nOpen in What if: /what-if?raise=5");
+		expect(text).not.toContain("http");
+	});
+
+	test("a long answer is cut to leave room for the link, which is never the part that is cut", () => {
+		const long = "x".repeat(MAX_REPLY_CHARS + 500);
+		const out = withLink(long, { kind: "answer", text: long, link });
+		expect(out.length).toBeLessThanOrEqual(MAX_REPLY_CHARS);
+		expect(out.endsWith("\nOpen in What if: /what-if?raise=5")).toBe(true);
+		expect(out).toContain("…\nOpen");
+	});
+
+	test("an answer without a link, and any other kind, is only the text cut to fit", () => {
+		expect(withLink("a", { kind: "answer", text: "a" })).toBe("a");
+		expect(withLink("a", { kind: "refused", text: "a" })).toBe("a");
+		expect(withLink("y".repeat(2_001), { kind: "unavailable", text: "" })).toHaveLength(MAX_REPLY_CHARS);
+	});
+
+	test("the text exactly filling what is left is not cut", () => {
+		const tail = `\n${link.label}: ${link.path}`;
+		const exact = "z".repeat(MAX_REPLY_CHARS - tail.length);
+		const out = withLink(exact, { kind: "answer", text: exact, link });
+		expect(out).toBe(`${exact}${tail}`);
+		expect(out).toHaveLength(MAX_REPLY_CHARS);
 	});
 });
 

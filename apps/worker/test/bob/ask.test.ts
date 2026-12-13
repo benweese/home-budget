@@ -745,11 +745,23 @@ describe("a plain what-if question (answered with no model)", () => {
 		const raise = await q(morticia, "What if we get a 5% raise?", 90, { model });
 		expect(raise.kind).toBe("answer");
 		expect(textOf(raise)).toContain("A 5% raise for everyone's pay");
-		expect(textOf(raise)).toContain("If income stopped today you would last");
+		expect(textOf(raise)).toContain("Counting the income that still arrives,");
+		expect(raise.kind === "answer" ? raise.link : undefined).toEqual({
+			label: "Open in What if",
+			path: "/what-if?raise=5",
+		});
 		const loss = await q(morticia, "what if Gomez loses his job", 90, { model });
 		expect(textOf(loss)).toContain("Gomez's income stops");
+		expect(loss.kind === "answer" ? loss.link?.path : undefined).toBe("/what-if?loss=gomez");
 		const runway = await q(morticia, "how long would we last", 90, { model });
-		expect(textOf(runway)).toContain("If income stopped today,");
+		expect(textOf(runway)).toContain("As things stand,");
+		expect(textOf(runway)).toContain("If all income stopped today,");
+		expect(runway.kind === "answer" ? runway.link : "x").toBeUndefined();
+		const cuts = await q(morticia, "what can we cut if Gomez loses his job", 90, { model });
+		expect(textOf(cuts)).toContain("Trying this without saving anything: Gomez's income stops");
+		expect(cuts.kind === "answer" ? cuts.link?.path.startsWith("/what-if?loss=gomez") : false).toBe(true);
+		const plainCuts = await q(morticia, "what can we cut to stay afloat?", 90, { model });
+		expect(textOf(plainCuts)).toContain("Looking at the next 90 days as they are");
 		expect(model.seen).toHaveLength(0);
 	});
 

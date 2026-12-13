@@ -5,7 +5,7 @@
 
 import { signal } from "@preact/signals";
 import { PATHS } from "./paths.ts";
-import { normalizePath } from "./route-match.ts";
+import { addressFor, normalizePath } from "./route-match.ts";
 
 /** The path being shown. Set from the address bar at start-up and by `navigate`. */
 export const currentPath = signal(normalizePath(location.pathname));
@@ -23,12 +23,13 @@ const showPath = (next: string): void => {
 };
 
 /**
- * Goes to a path. The query string stays (it carries the mock switches), so a link inside the app keeps its
+ * Goes to a path, which may carry its own query (`/what-if?raise=5`: see `addressFor`). The page's query string stays (it carries the mock switches), so a link inside the app keeps its
  * `?mock=…`. `replace` swaps the history entry (a redirect), otherwise Back returns here.
  */
 export function navigate(path: string, options: { replace?: boolean } = {}): void {
-	const next = normalizePath(path);
-	const url = `${next}${location.search}`;
+	const { path: bare, search } = addressFor(path, location.search);
+	const next = normalizePath(bare);
+	const url = `${next}${search}`;
 	if (options.replace) history.replaceState(null, "", url);
 	else history.pushState(null, "", url);
 	showPath(next);

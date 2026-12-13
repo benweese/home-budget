@@ -8,7 +8,7 @@ import { z } from "zod";
 import { planProposalSchema } from "../plans/wire.ts";
 import { isIsoDate } from "../dates.ts";
 import type { BobChargeRequest, BobProposalPayload } from "./act-types.ts";
-import { BOB_QUESTION_MAX, BOB_TEXT_MAX, type BobAnswer } from "./types.ts";
+import { BOB_QUESTION_MAX, BOB_TEXT_MAX, type BobAnswer, type BobLink } from "./types.ts";
 
 // Zod must be jitless before any schema is built (the app's CSP forbids `eval`); see simplefin-wire.ts.
 z.config({ jitless: true });
@@ -35,8 +35,18 @@ const bobChoiceSchema = z.strictObject({
 	text: z.string().min(1).max(BOB_TEXT_MAX),
 });
 
+/** A link starts at the What if page and has no whitespace, so it can only be a path inside the app. */
+const bobLinkSchema: z.ZodType<BobLink> = z.strictObject({
+	label: z.string().min(1).max(60),
+	path: z
+		.string()
+		.min(1)
+		.max(2_100)
+		.refine((path) => path.startsWith("/what-if") && !/\s/.test(path), { error: "Not a What if path." }),
+});
+
 export const bobAnswerSchema: z.ZodType<BobAnswer> = z.union([
-	z.strictObject({ kind: z.literal("answer"), text }),
+	z.strictObject({ kind: z.literal("answer"), text, link: z.exactOptional(bobLinkSchema) }),
 	z.strictObject({
 		kind: z.literal("proposal"),
 		text,
