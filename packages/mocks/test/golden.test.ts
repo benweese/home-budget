@@ -95,6 +95,8 @@ import {
 	dashboardHome,
 	reconcilePage,
 	dateInZone,
+	whatIf,
+	runwayWeeks,
 	envelopeNameFor,
 	envelopeReserve,
 	envelopeSummary,
@@ -4666,3 +4668,45 @@ describe("What each store's amounts did (MR-211)", () => {
 function fail(): never {
 	throw new Error("expected a value");
 }
+
+describe("What if (MR-251, MR-252)", () => {
+	const snapshot = partnerSnapshot("morticia");
+	const today = parseIsoDate(dateInZone(demoNow, snapshot.timeZone));
+	const people = snapshot.people.map((p) => ({ id: p.id, name: p.name }));
+	const tried = (scenarios: Parameters<typeof whatIf>[1]) =>
+		whatIf({ forecast: { ...snapshot.ledger, today }, people }, scenarios);
+
+	rule("MR-251", "scenarios are tried in order on a copy of the forecast, and say what changed", () => {
+		const raise = tried([
+			{ id: "a", kind: "raise", from: today, change: { kind: "percent", basisPoints: 500 } },
+		]);
+		expect(raise.baseline.endCents).toBe(2_026_890);
+		expect(raise.scenario.endCents).toBe(2_157_140);
+		expect(raise.baseline.lowest).toEqual({ date: today, cents: 544_750 });
+		expect(raise.scenario.lowest).toEqual({ date: today, cents: 544_750 });
+		expect(raise.items.map((i) => i.effect)).toEqual(["$1,302.50 more over the 90 days."]);
+		expect(raise.tone).toBe("better");
+		const loss = tried([{ id: "a", kind: "job-loss", personId: "morticia", from: today }]);
+		expect(loss.scenario.endCents).toBe(1_591_890);
+		expect(loss.items.map((i) => i.effect)).toEqual(["$4,350.00 less over the 90 days."]);
+		expect(loss.tone).toBe("worse");
+		const skip = tried([{ id: "a", kind: "skip-bill", itemId: "crypt-insurance", which: "all" }]);
+		expect(skip.items.map((i) => i.effect)).toEqual(["$294.00 more over the 90 days."]);
+		expect(tried([]).tone).toBe("same");
+	});
+
+	rule("MR-252", "the runway is the bank balance over the average weekly outflow, rounded down", () => {
+		expect(runwayWeeks({ balanceCents: 90_000, outflowCents: 9_000, days: 90 })).toEqual({
+			kind: "weeks",
+			weeks: 128,
+		});
+		expect(runwayWeeks({ balanceCents: 1_000_000, outflowCents: 1_800_000, days: 90 })).toEqual({
+			kind: "weeks",
+			weeks: 7,
+		});
+		expect(runwayWeeks({ balanceCents: -1, outflowCents: 0, days: 90 })).toEqual({ kind: "weeks", weeks: 0 });
+		expect(runwayWeeks({ balanceCents: 1, outflowCents: 0, days: 90 })).toEqual({ kind: "no-end" });
+		expect(tried([]).baseline.runway).toEqual({ kind: "weeks", weeks: 6 });
+		expect(snapshot.ledger.openingCents).toBe(587_400);
+	});
+});

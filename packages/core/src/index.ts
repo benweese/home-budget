@@ -1437,3 +1437,4 @@ export {
 	type VaryingStore,
 	type VaryingTableView,
 } from "./varying-spend.ts";
+export * from "./what-if.ts";

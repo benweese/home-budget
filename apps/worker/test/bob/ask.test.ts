@@ -13,6 +13,7 @@ import {
 	askBob,
 	BOB_ASKER_RESTING_WORDS,
 	BOB_DIRECT_LIMIT_WORDS,
+	BOB_WHAT_IF_LIMIT_WORDS,
 	BOB_NO_MODEL_WORDS,
 	bobRestingWords,
 	cleanAskerName,
@@ -731,6 +732,81 @@ describe("a plain Can I spend question (answered with no model)", () => {
 			on(81),
 		);
 		expect(answer).toEqual({ kind: "unavailable", text: BOB_NO_NUMBERS_WORDS });
+	});
+});
+
+describe("a plain what-if question (answered with no model)", () => {
+	const textOf = (answer: BobAnswer): string => (answer.kind === "answer" ? answer.text : "");
+	const directRows = async (offset: number) =>
+		(await rows()).filter((r) => r.asked_on === dayOf(offset) && r.person_id?.startsWith("direct:"));
+
+	test("a raise, a job loss and the runway are answered from the household's numbers, and the model is never asked", async () => {
+		const model = never();
+		const raise = await q(morticia, "What if we get a 5% raise?", 90, { model });
+		expect(raise.kind).toBe("answer");
+		expect(textOf(raise)).toContain("A 5% raise for everyone's pay");
+		expect(textOf(raise)).toContain("If income stopped today you would last");
+		const loss = await q(morticia, "what if Gomez loses his job", 90, { model });
+		expect(textOf(loss)).toContain("Gomez's income stops");
+		const runway = await q(morticia, "how long would we last", 90, { model });
+		expect(textOf(runway)).toContain("If income stopped today,");
+		expect(model.seen).toHaveLength(0);
+	});
+
+	test("costs no neurons and writes nothing but one counted line, under the direct key", async () => {
+		await q(morticia, "what if we get a 3% raise", 91, { model: never() });
+		expect((await rows()).filter((r) => r.asked_on === dayOf(91))).toMatchObject([
+			{ person_id: "direct:morticia", kind: "ask", neurons: 0, model_calls: 0, channel: "app" },
+		]);
+		const usage = await usageOn(createDb(env.DB), { day: dayOf(91), now: on(91), personKey: "morticia" });
+		expect(usage).toEqual({ neurons: 0, asks: 0 });
+	});
+
+	test("works in Discord for the household, which has no person of its own: a name works, 'I' goes on to the model", async () => {
+		const named = await askBob(
+			bindings(),
+			{ asker: household, question: "what if Morticia loses her job", channel: "discord" },
+			on(92),
+			{ model: never() },
+		);
+		expect(textOf(named)).toContain("Morticia's income stops");
+		const me = await askBob(
+			bindings(),
+			{ asker: household, question: "what if I lose my job", channel: "discord" },
+			on(92),
+			{ model: never() },
+		);
+		expect(me.kind).not.toBe("answer");
+	});
+
+	test("works with no model bound at all", async () => {
+		const answer = await q(morticia, "how long would we last?", 93);
+		expect(answer.kind).toBe("answer");
+	});
+
+	test("the same abuse limit as the spend check: past it the asker rests until midnight", async () => {
+		const db = createDb(env.DB);
+		const day = dayOf(94);
+		for (let i = 0; i < DIRECT_ASKS_PER_DAY; i++) {
+			await db.run(
+				sql`INSERT INTO bob_asks (id, asked_on, asked_at, person_id, channel, kind, neurons, model_calls) VALUES (${crypto.randomUUID()}, ${day}, ${on(94).toISOString()}, 'direct:morticia', 'app', 'ask', 0, 0)`,
+			);
+		}
+		const stopped = await q(morticia, "what if we get a 5% raise", 94, { model: never() });
+		expect(stopped).toEqual({ kind: "resting", text: BOB_WHAT_IF_LIMIT_WORDS, resetsAt: wakes(94) });
+		expect((await directRows(94)).length).toBe(DIRECT_ASKS_PER_DAY);
+	});
+
+	test("tax and investing talk is still refused first", async () => {
+		const refused = await q(morticia, "what if we get a raise and owe taxes", 95, { model: never() });
+		expect(refused.kind).toBe("refused");
+		expect(await directRows(95)).toEqual([]);
+	});
+
+	test("a what-if it can't read goes on to the model as before", async () => {
+		const model = scripted(pick("envelopes"), firstFactOf);
+		await q(morticia, "what if we ate out less and also tell me about envelopes", 96, { model });
+		expect(model.seen.length).toBeGreaterThan(0);
 	});
 });
 

@@ -43,6 +43,7 @@ import { reportStates } from "./gallery-report.tsx";
 import { flagsStates, lookLaterStates } from "./gallery-flags.tsx";
 import { FlagsContext } from "./pages/flags/flags-context.ts";
 import { plansStates } from "./gallery-plans.tsx";
+import { whatIfStates } from "./gallery-what-if.tsx";
 import { insightsStates } from "./gallery-insights.tsx";
 import { spendTaxStates } from "./gallery-spend.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
@@ -1718,6 +1719,22 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						Undo, an answer that couldn't be sent, and a line marked to look at later, closed and open).
 					</p>
 					{flagsStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-what-if") && (
+				<section class="gallery-section" aria-labelledby="g-what-if">
+					<h2 id="g-what-if">What if page states</h2>
+					<p>
+						A first visit with no changes, one that helps, a raise, a job loss, changes that send the account
+						below zero, a mix of good and bad, a change that does nothing, a bill moved, several at once, the
+						form for each kind (with mistakes), and a household with no bills.
+					</p>
+					{whatIfStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

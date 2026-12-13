@@ -23,6 +23,7 @@ import { BobPage } from "./pages/bob/BobPage.tsx";
 import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
 import { ReportPage } from "./pages/report/ReportPage.tsx";
 import { PlansPage } from "./pages/plans/PlansPage.tsx";
+import { WhatIfPage } from "./pages/what-if/WhatIfPage.tsx";
 import { EnvelopeChargesPage } from "./pages/envelope-charges/EnvelopeChargesPage.tsx";
 import { MoneyMovementsPage } from "./pages/money-movements/MoneyMovementsPage.tsx";
 import { LedgerPage } from "./pages/ledger/LedgerPage.tsx";
@@ -302,6 +303,23 @@ export function PlansRoute({ load = getDataSource }: { load?: () => Promise<Data
 	);
 }
 
+/** What if: both people use it, and it only reads Partner's snapshot (nothing is saved), so it needs no role. */
+export function WhatIfRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <WhatIfPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">What if</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
 /** Report a problem: both people use it; it needs no role. It reads the page the person came from, to prefill which page it was about. */
 export function ReportRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const [state, retry] = useLoaded(load);
@@ -503,6 +521,12 @@ export const routes: readonly Route[] = [
 		title: "Savings plans",
 		nav: "Savings plans",
 		render: () => <PlansRoute />,
+	},
+	{
+		path: PATHS.whatIf,
+		title: "What if",
+		nav: "What if",
+		render: () => <WhatIfRoute />,
 	},
 	{
 		path: PATHS.bob,

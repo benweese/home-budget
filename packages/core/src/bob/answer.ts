@@ -29,6 +29,9 @@ import {
 } from "./spend-question.ts";
 import { BOB_TOOLS, bobRoleMayUse, bobToolSpec, bobToolsForRole, type BobToolSpec } from "./specs.ts";
 import { bobVerifiedAsker, runBobTool } from "./tools.ts";
+import { mayBeWhatIfQuestion, parseWhatIfQuestion, whatIfScenariosOf } from "./what-if-question.ts";
+import { whatIfAnswerText } from "./what-if-answer.ts";
+import { whatIf } from "../what-if.ts";
 import { validateAnswer } from "./validate.ts";
 import {
 	BOB_QUESTION_MAX,
@@ -304,6 +307,67 @@ export async function answerSpendQuestion(
 	}
 }
 
+/**
+ * The deterministic route for a plain what-if question (MR-251, MR-252): `parseWhatIfQuestion` reads it, core's `whatIf` runs it on the
+ * asker's own snapshot (nothing is saved) and the answer is the view's own words. No model is called. Nothing when the question is not
+ * a plain what-if.
+ */
+function whatIfQuestionRun(
+	question: string,
+	partner: PartnerSnapshot,
+	asker: BobAsker,
+	now: Date,
+	tally: Tally,
+): BobRun | undefined {
+	let today: string | undefined;
+	try {
+		today = dateInZone(now, partner.timeZone);
+	} catch {
+		return undefined;
+	}
+	const people = partner.people.map((p) => ({ id: p.id, name: p.name }));
+	const askerId = people.some((p) => p.id === asker.id) ? asker.id : undefined;
+	const parsed = parseWhatIfQuestion(question, { people, ...(askerId === undefined ? {} : { askerId }) });
+	if (parsed === undefined) return undefined;
+	const day = parseIsoDate(today);
+	const view = whatIf(
+		{ forecast: { ...partner.ledger, today: day }, people },
+		whatIfScenariosOf(parsed, day),
+	);
+	return run(tally, { kind: "answer", text: whatIfAnswerText(parsed, view) }, "facts");
+}
+
+/**
+ * A plain what-if question answered with no model, or nothing when the question is not one (then it goes the usual way). Loads only
+ * Partner's snapshot, and only once the question reads as a what-if. Like {@link answerSpendQuestion} the Worker calls it BEFORE it
+ * takes a place in the model's daily allowance. Never throws.
+ */
+export async function answerWhatIfQuestion(
+	input: Omit<BobQuestionInput, "model">,
+): Promise<BobRun | undefined> {
+	const tally: Tally = { calls: 0, input: 0, output: 0, neurons: 0, reported: 0, complete: true };
+	try {
+		const question = input.question.replace(/\s+/g, " ").trim();
+		if (question === "" || question.length > BOB_QUESTION_MAX) return undefined;
+		if (bobRefusalFor(question) !== undefined) return undefined;
+		// The grammar first, with nobody: most questions stop here and no data is read.
+		if (!mayBeWhatIfQuestion(question)) return undefined;
+		const partner = await load(input.snapshotFor.partner);
+		if (partner === undefined) {
+			return run(tally, { kind: "unavailable", text: BOB_NO_NUMBERS_WORDS }, "rules", {
+				fallback: "tool-failed",
+				detail: "no-data",
+			});
+		}
+		return whatIfQuestionRun(question, partner, bobVerifiedAsker(input.asker, partner), input.now, tally);
+	} catch {
+		return run(tally, { kind: "unavailable", text: BOB_NO_NUMBERS_WORDS }, "rules", {
+			fallback: "tool-failed",
+			detail: "error",
+		});
+	}
+}
+
 async function answerWith(input: BobQuestionInput, tally: Tally): Promise<BobRun> {
 	const { snapshotFor, now, model } = input;
 	const question = input.question.replace(/\s+/g, " ").trim();
@@ -326,6 +390,8 @@ async function answerWith(input: BobQuestionInput, tally: Tally): Promise<BobRun
 	// A plain "can I spend $12.50" is the app's own spend check, answered from the facts: no model, no cost.
 	const direct = spendQuestionRun(question, partner, asker, now, tally);
 	if (direct !== undefined) return direct;
+	const whatIfDirect = whatIfQuestionRun(question, partner, asker, now, tally);
+	if (whatIfDirect !== undefined) return whatIfDirect;
 	let today: string | undefined;
 	try {
 		today = dateInZone(now, partner.timeZone);

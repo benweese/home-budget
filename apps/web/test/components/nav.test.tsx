@@ -68,7 +68,15 @@ test("after a switch the foot follows the new person, and the Account page's Man
 			a.textContent.replace(/, \d+ flags?\d+$/, ""),
 		);
 	const foot = () => root.querySelector(".sidebar-foot-link")?.textContent;
-	const SIX = ["Can I spend this?", "Dashboard", "The Lynx Ledger", "Envelopes", "Savings plans", "Ask Bob"];
+	const SIX = [
+		"Can I spend this?",
+		"Dashboard",
+		"The Lynx Ledger",
+		"Envelopes",
+		"Savings plans",
+		"What if",
+		"Ask Bob",
+	];
 	await expect.poll(foot).toBe("Morticia Account and settings");
 	expect(bar()).toEqual(SIX);
 	await page.getByRole("button", { name: "Logged in as Morticia" }).click();

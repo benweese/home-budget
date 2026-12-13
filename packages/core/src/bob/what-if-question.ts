@@ -1,0 +1,203 @@
+/**
+ * "What if we get a 5% raise?" without a model (MR-251, MR-252, docs/bob.md). `parseWhatIfQuestion` reads the few ways a person asks a
+ * what-if and returns what it means, so Bob can answer from the app's own what-if view: no model, no neurons, the same words every
+ * time. Like the spend question it is strict: the WHOLE question has to fit, or nothing is returned and it goes on the usual way.
+ * Pure: the question, the household's people and who is asking come in; a plain description comes out.
+ *
+ * What it reads (a leading "hey Bob," and a closing "?" are fine):
+ * - a raise: "what if we get a 5% raise", "what if Gomez gets a $200 raise", "what if I got a 2.5 percent raise". A percent has at most
+ *   two decimals and is 0.01% to 1,000%; an amount is dollars and cents on each paycheck. A raise with no size is not read.
+ * - a job loss: "what if Morticia loses her job", "what if we both lose our jobs", "what if I get laid off", "what if Gomez and
+ *   Morticia lose their jobs". Always from today.
+ * - the runway: "how long would we last", "how long could we last without income", "how many weeks could we last if we lost our
+ *   jobs", "what is our runway".
+ * - who: "we" (or "we both", "both of us") is everyone; "I" is the asker (and not read when the asker isn't one of the people);
+ *   a name is that person; two names joined by "and" are both.
+ * A day, an "until", "next month", a second change or any other word is not read: the question goes on.
+ */
+
+import { WHAT_IF_MAX_CENTS, type WhatIfPerson, type WhatIfRaise, type WhatIfScenario } from "../what-if.ts";
+import type { IsoDate } from "../dates.ts";
+import { parseAmountText } from "../format.ts";
+import { BOB_QUESTION_MAX } from "./types.ts";
+
+export type ParsedWhatIf =
+	| {
+			readonly kind: "raise";
+			/** None = everyone's paychecks. */
+			readonly personIds?: readonly string[];
+			readonly change: WhatIfRaise;
+	  }
+	| { readonly kind: "job-loss"; readonly personIds: readonly string[] }
+	| { readonly kind: "runway" };
+
+export interface WhatIfQuestionOptions {
+	/** The household's people (their ids and names). */
+	readonly people: readonly WhatIfPerson[];
+	/** The person asking, when they are one of the people. */
+	readonly askerId?: string;
+}
+
+const PREFIX =
+	// eslint-disable-next-line security/detect-unsafe-regex -- a fixed list of words, run on a question of at most a few hundred characters
+	/^(?:(?:hey|hi|hello|yo|ok|okay|so|um|uh|well|please|bob|budget bob|quick question|question)\b[,:]?\s+)+/;
+const WHAT_IF = /^(?:what if|what happens if|what would happen if|what will happen if) /;
+
+// Each runway pattern is a whole question; the pieces are small and the question is at most 500 characters.
+const RUNWAY_ENDING =
+	"(?: (?:with no income|without (?:any )?income|without paychecks|if (?:our |the )?(?:income|pay|paychecks?) (?:stopped|stops|ended|ends|dried up|disappeared)|if we (?:stopped|stop) (?:getting|being) paid|if we (?:both )?(?:lost|lose) our jobs?|if (?:we|nobody) (?:got|get) paid|if no (?:money|income) (?:came|comes) in))?";
+const RUNWAY: readonly RegExp[] = [
+	new RegExp(
+		`^how (?:long|many weeks) (?:would|could|will|can|do|does) (?:we|our money|the money|our savings|it) (?:last|survive|make it|hold out|hold up)${RUNWAY_ENDING}$`,
+	),
+	new RegExp(`^how many weeks of runway do we have${RUNWAY_ENDING}$`),
+	/^(?:what is|what's|whats|what are) (?:our|the) runway$/,
+	/^how much runway (?:do we have|have we got)$/,
+];
+
+const LOSS_VERB = "(?:lose|loses|lost)";
+const OWN = "(?:her|his|their|my|our)";
+const LOSS: readonly RegExp[] = [
+	new RegExp(`^${LOSS_VERB} ${OWN} jobs?$`),
+	/^(?:get|gets|got) (?:laid off|fired|let go)$/,
+	/^(?:is|are|was|were) (?:laid off|fired|let go)$/,
+	new RegExp(`^(?:quit|quits) ${OWN} jobs?$`),
+];
+const RAISE =
+	/^(?:get|gets|got|receive|receives|received|were given|was given|are given|is given) (?:a|an) (.+?) (?:pay )?(?:raise|bump|increase)$/;
+// eslint-disable-next-line security/detect-unsafe-regex -- digit runs of at most four and two, no nesting that backtracks
+const PERCENT = /^(\d{1,4})(?:\.(\d{1,2}))? ?(?:%|percent)$/;
+const DOLLARS =
+	// eslint-disable-next-line security/detect-unsafe-regex -- digit runs and fixed words, anchored at both ends
+	/^\$ ?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?$|^(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})? ?(?:dollars?|bucks)$/;
+
+const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The percent in hundredths, or nothing for a size that is not 0.01% to 1,000%. */
+function percentOf(text: string): number | undefined {
+	const match = PERCENT.exec(text);
+	if (match === null) return undefined;
+	const basisPoints = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+	return basisPoints >= 1 && basisPoints <= 100_000 ? basisPoints : undefined;
+}
+
+/** The dollars in cents, or nothing for a size that isn't a clean amount more than zero. */
+function dollarsOf(text: string): number | undefined {
+	const match = DOLLARS.exec(text);
+	if (match === null) return undefined;
+	const whole = match[1] ?? match[3] ?? "";
+	const fraction = match[2] ?? match[4] ?? "";
+	const parsed = parseAmountText(`${whole}${fraction}`);
+	return "cents" in parsed && parsed.cents > 0 && parsed.cents <= WHAT_IF_MAX_CENTS
+		? parsed.cents
+		: undefined;
+}
+
+/**
+ * The people a subject names: everyone (`"everyone"`), the asker, one name or two names joined by "and"; nothing when the subject is
+ * not one of these (or the asker is not one of the people).
+ */
+function subjectOf(
+	text: string,
+	options: WhatIfQuestionOptions,
+): { readonly who: readonly string[] | "everyone"; readonly rest: string } | undefined {
+	for (const everyone of ["we both ", "both of us ", "we "]) {
+		if (text.startsWith(everyone)) return { who: "everyone", rest: text.slice(everyone.length) };
+	}
+	if (text.startsWith("i ")) {
+		return options.askerId !== undefined && options.people.some((p) => p.id === options.askerId)
+			? { who: [options.askerId], rest: text.slice(2) }
+			: undefined;
+	}
+	const names = options.people.map((p) => escape(p.name.toLowerCase())).filter((n) => n !== "");
+	if (names.length === 0) return undefined;
+	const name = `(${names.join("|")})`;
+	// eslint-disable-next-line security/detect-non-literal-regexp -- the people's names, escaped, in a fixed shape
+	const match = new RegExp(`^${name}(?: and ${name})? (.+)$`).exec(text);
+	if (match === null) return undefined;
+	const ids = [match[1], match[2]].flatMap((n) => {
+		const person = options.people.find((p) => p.name.toLowerCase() === n);
+		return person === undefined ? [] : [person.id];
+	});
+	const unique = [...new Set(ids)];
+	return unique.length === 0 ? undefined : { who: unique, rest: match[3] ?? "" };
+}
+
+/** The question's words with the greeting and the closing punctuation taken off, in lower case. */
+function plain(question: string): string {
+	return question
+		.normalize("NFKC")
+		.replace(/\s+/g, " ")
+		.trim()
+		.toLowerCase()
+		.replace(/[?!.\s]+$/, "")
+		.replace(PREFIX, "");
+}
+
+/** Whether the question opens the way a what-if does (no data needed): the cheap look before a snapshot is read. */
+export function mayBeWhatIfQuestion(question: string): boolean {
+	const text = plain(question);
+	return WHAT_IF.test(text) || RUNWAY.some((pattern) => pattern.test(text));
+}
+
+/** What a what-if question means, or nothing when it isn't one of the plain ones (see the file's header). */
+export function parseWhatIfQuestion(
+	question: string,
+	options: WhatIfQuestionOptions,
+): ParsedWhatIf | undefined {
+	const squashed = question.normalize("NFKC").replace(/\s+/g, " ").trim();
+	if (squashed === "" || squashed.length > BOB_QUESTION_MAX) return undefined;
+	const text = plain(squashed);
+	// One sentence: a break inside it means there is more than one thing being asked.
+	if (/[?!;]|\.(?=\s|$)/.test(text)) return undefined;
+	if (RUNWAY.some((pattern) => pattern.test(text))) return { kind: "runway" };
+	const lead = WHAT_IF.exec(text);
+	if (lead === null) return undefined;
+	const subject = subjectOf(text.slice(lead[0].length), options);
+	if (subject === undefined) return undefined;
+	const everyone = options.people.map((p) => p.id);
+	if (LOSS.some((pattern) => pattern.test(subject.rest))) {
+		const personIds = subject.who === "everyone" ? everyone : subject.who;
+		return personIds.length === 0 ? undefined : { kind: "job-loss", personIds };
+	}
+	const raise = RAISE.exec(subject.rest);
+	if (raise === null) return undefined;
+	const size = raise[1] ?? "";
+	const basisPoints = percentOf(size);
+	const cents = basisPoints === undefined ? dollarsOf(size) : undefined;
+	const change: WhatIfRaise | undefined =
+		basisPoints !== undefined
+			? { kind: "percent", basisPoints }
+			: cents !== undefined
+				? { kind: "amount", cents }
+				: undefined;
+	if (change === undefined) return undefined;
+	return subject.who === "everyone"
+		? { kind: "raise", change }
+		: { kind: "raise", personIds: subject.who, change };
+}
+
+/** The scenarios a parsed what-if stands for, from `today` (the runway has none: it is the baseline). */
+export function whatIfScenariosOf(parsed: ParsedWhatIf, today: IsoDate): WhatIfScenario[] {
+	switch (parsed.kind) {
+		case "runway":
+			return [];
+		case "job-loss":
+			return parsed.personIds.map((personId, i) => ({
+				id: `bob-${String(i + 1)}`,
+				kind: "job-loss",
+				personId,
+				from: today,
+			}));
+		case "raise":
+			return parsed.personIds === undefined
+				? [{ id: "bob-1", kind: "raise", from: today, change: parsed.change }]
+				: parsed.personIds.map((personId, i) => ({
+						id: `bob-${String(i + 1)}`,
+						kind: "raise",
+						personId,
+						from: today,
+						change: parsed.change,
+					}));
+	}
+}

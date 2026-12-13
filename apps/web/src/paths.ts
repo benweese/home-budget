@@ -12,6 +12,7 @@ export const PATHS = {
 	ledgerSearch: "/ledger/search",
 	envelopes: "/envelopes",
 	plans: "/plans",
+	whatIf: "/what-if",
 	bob: "/bob",
 	reconcile: "/reconcile",
 	aliases: "/aliases",

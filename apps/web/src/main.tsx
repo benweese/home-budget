@@ -15,6 +15,7 @@ import "./pages/reconcile/reconcile.css";
 import "./pages/settings/settings.css";
 import "./pages/account/account.css";
 import "./pages/report/report.css";
+import "./pages/what-if/what-if.css";
 import "./pages/aliases/aliases.css";
 import "./pages/aliases/tidy.css";
 import "./pages/cards/cards.css";
