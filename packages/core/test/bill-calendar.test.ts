@@ -279,6 +279,24 @@ describe("the bill calendar", () => {
 		expect(() => billCalendar(snap(), NOW, "December")).toThrow(RangeError);
 	});
 
+	it("names the month asked for, not the missing argument, when it is not YYYY-MM", () => {
+		expect(() => billCalendar(snap(), NOW, "2026-13")).toThrow(/2026-13/);
+	});
+
+	it("works at the ends of the calendar: no next month after 9999-12, no previous before 1000-01", () => {
+		const end = billCalendar(snap(), NOW, "9999-12");
+		expect(end.month).toBe("9999-12");
+		expect(end.last).toBe("9999-12-31");
+		expect(end.coverage).toBe("beyond");
+		expect(end.next).toBeUndefined();
+		expect(end.previous).toBe("9999-11");
+		const start = billCalendar(snap(), NOW, "1000-01");
+		expect(start.first).toBe("1000-01-01");
+		expect(start.coverage).toBe("past");
+		expect(start.next).toBe("1000-02");
+		expect(start.previous).toBeUndefined();
+	});
+
 	it("names a past-due bill's own day and counts it today", () => {
 		const cal = billCalendar(snap({ entries: [planned("late", "2026-12-01", -2_000)] }), NOW);
 		const today = cal.days.at(2);

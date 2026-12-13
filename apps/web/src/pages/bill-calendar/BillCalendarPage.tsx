@@ -170,7 +170,7 @@ export function BillCalendarView({ calendar, layout, onMonth }: BillCalendarView
 	const daysId = useId();
 	const summaryLabel = useLabelledBy(summaryId);
 	const daysLabel = useLabelledBy(daysId);
-	const note = coverageNote(calendar);
+	const note = coverageNote(calendar, layout);
 	const lowest = lowestWords(calendar);
 	const { previous, next } = calendar;
 	return (
@@ -195,11 +195,11 @@ export function BillCalendarView({ calendar, layout, onMonth }: BillCalendarView
 					{W.next}
 				</Button>
 			</div>
+			<p class="visually-hidden" role="status">
+				{W.shown(calendar.label)}
+			</p>
 			<section class="card bcal-summary" aria-labelledby={summaryLabel}>
 				<h2 id={summaryId}>{calendar.label}</h2>
-				<p class="visually-hidden" role="status">
-					{W.shown(calendar.label)}
-				</p>
 				{calendar.coverage === "full" || calendar.coverage === "partial" ? (
 					<dl class="bcal-figures">
 						<div>
@@ -244,7 +244,7 @@ export function BillCalendarView({ calendar, layout, onMonth }: BillCalendarView
 					<p class="bcal-empty">{W.emptyMonth(calendar.label)}</p>
 				)}
 				{note !== undefined && (
-					<Banner tone="info" title={calendar.coverage === "partial" ? "Part of this month" : "No forecast"}>
+					<Banner tone="info" title={calendar.coverage === "partial" ? W.partTitle : W.noForecastTitle}>
 						<p>{note}</p>
 					</Banner>
 				)}

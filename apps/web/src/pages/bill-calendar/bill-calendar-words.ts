@@ -44,6 +44,8 @@ export const BILL_CALENDAR_WORDS = {
 	loadTitle: "Couldn't load the bill calendar",
 	loadMessage: "Check the connection and try again.",
 	emptyMonth: (label: string) => `No bills are due in ${label}.`,
+	partTitle: "Part of this month",
+	noForecastTitle: "No forecast",
 	shown: (label: string) => `Showing ${label}`,
 	count: (n: number) => plural(n, "bill", "bills"),
 } as const;
@@ -56,15 +58,26 @@ export const LEVEL_WORDS: Readonly<Record<BalanceLevel, string>> = {
 };
 
 /** What the forecast does and doesn't cover, said for the month shown; none when it covers all of it. */
-export function coverageNote(calendar: BillCalendar): string | undefined {
+export function coverageNote(
+	calendar: BillCalendar,
+	layout: "table" | "agenda" = "table",
+): string | undefined {
 	const limit = `${formatDay(calendar.forecastTo)}, ${calendar.forecastTo.slice(0, 4)}`;
 	switch (calendar.coverage) {
 		case "full":
 			return undefined;
 		case "partial":
 			return calendar.days.some((day) => day.state === "beyond")
-				? `The forecast covers ${String(FORECAST_DAYS)} days, through ${limit}. Days after that have no bills or balances yet.`
-				: "Days before today are not shown. The Lynx Ledger has what already happened.";
+				? `The forecast covers ${String(FORECAST_DAYS)} days, through ${limit}. ${
+						layout === "agenda"
+							? "Days after that are left out of this list: they have no bills or balances yet."
+							: "Days after that are marked No forecast: they have no bills or balances yet."
+					}`
+				: `${
+						layout === "agenda"
+							? "Days before today are left out of this list."
+							: "Days before today are marked Passed."
+					} The Lynx Ledger has what already happened.`;
 		case "beyond":
 			return `${calendar.label} is past the forecast, which covers ${String(FORECAST_DAYS)} days from today, through ${limit}. No bills or balances are shown for it, because they would only be guesses.`;
 		case "past":

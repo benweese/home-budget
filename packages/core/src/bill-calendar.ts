@@ -139,9 +139,19 @@ export interface BillCalendar {
 	readonly next?: CalendarMonth;
 }
 
-/** The month's last day. */
+/** The month's last day: the day before the first of the next, or December 31 at the end of the calendar (9999-12). */
 function lastDayOf(month: CalendarMonth): IsoDate {
+	if (month === "9999-12") return parseIsoDate("9999-12-31");
 	return addDays(parseIsoDate(`${addMonths(month, 1)}-01`), -1);
+}
+
+/** The month `months` away, or none past the ends of the calendar (years 1000 to 9999). */
+function neighbour(month: CalendarMonth, months: number): CalendarMonth | undefined {
+	try {
+		return addMonths(month, months);
+	} catch {
+		return undefined;
+	}
 }
 
 const SUNDAY_FIRST = 7;
@@ -171,7 +181,7 @@ function incomeOf(
 export function billCalendar(snapshot: PartnerSnapshot, now: Date, month?: CalendarMonth): BillCalendar {
 	const today = dateInZone(now, snapshot.timeZone);
 	const shown = month ?? monthOf(today);
-	if (!isCalendarMonth(shown)) throw new RangeError(`Not a YYYY-MM month: ${JSON.stringify(month)}`);
+	if (!isCalendarMonth(shown)) throw new RangeError(`Not a YYYY-MM month: ${JSON.stringify(shown)}`);
 	const first = parseIsoDate(`${shown}-01`);
 	const last = lastDayOf(shown);
 	const forecast = buildForecast({ ...snapshot.ledger, today });
@@ -183,11 +193,9 @@ export function billCalendar(snapshot: PartnerSnapshot, now: Date, month?: Calen
 	const forecastDays = new Map(forecast.days.map((day) => [day.date, day]));
 	const billDays = new Map(window.days.map((day) => [day.date, day]));
 	const days: CalendarDay[] = [];
-	for (
-		let date = first, dayOfMonth = 1;
-		compareDates(date, last) <= 0;
-		date = addDays(date, 1), dayOfMonth++
-	) {
+	// Count the days rather than step past the last one, which does not exist on 9999-12-31.
+	for (let dayOfMonth = 1; dayOfMonth <= Number(last.slice(8, 10)); dayOfMonth++) {
+		const date = addDays(first, dayOfMonth - 1);
 		const base = { date, dayOfMonth, weekday: weekday(date), today: date === today };
 		const billDay = billDays.get(date);
 		const forecastDay = forecastDays.get(date);
@@ -233,8 +241,8 @@ export function billCalendar(snapshot: PartnerSnapshot, now: Date, month?: Calen
 	const weeks = Array.from({ length: cells.length / SUNDAY_FIRST }, (_, i) =>
 		cells.slice(i * SUNDAY_FIRST, (i + 1) * SUNDAY_FIRST),
 	);
-	const previous = addMonths(shown, -1);
-	const next = addMonths(shown, 1);
+	const previous = shown > monthOf(today) ? neighbour(shown, -1) : undefined;
+	const next = shown <= monthOf(forecast.last) ? neighbour(shown, 1) : undefined;
 	return {
 		month: shown,
 		label: calendarMonthLabel(shown),
@@ -251,7 +259,7 @@ export function billCalendar(snapshot: PartnerSnapshot, now: Date, month?: Calen
 		totalCents: window.totalCents,
 		incomeCents: days.reduce((sum, day) => sum + day.incomeCents, 0),
 		...(window.lowest === undefined ? {} : { lowest: window.lowest }),
-		...(shown > monthOf(today) ? { previous } : {}),
-		...(shown <= monthOf(forecast.last) ? { next } : {}),
+		...(previous === undefined ? {} : { previous }),
+		...(next === undefined ? {} : { next }),
 	};
 }

@@ -1997,7 +1997,7 @@ interactions.push(
 	{
 		name: "bill calendar: a month where the forecast ends",
 		path: "bill-calendar?as=member",
-		run: onBillCalendar(nextUntil("Days after that have no bills or balances yet")),
+		run: onBillCalendar(nextUntil("Days after that are")),
 	},
 	{
 		name: "bill calendar: a month beyond the forecast",

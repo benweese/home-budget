@@ -66,7 +66,8 @@ describe("the list of weeks (a phone)", () => {
 		const today = root.querySelector("[aria-current='date']");
 		expect(today?.textContent).toContain("Thu, Dec 3");
 		expect(today?.textContent).toContain("Today");
-		expect(root.textContent).toContain("Days before today are not shown");
+		expect(root.textContent).toContain("Days before today are left out of this list");
+		expect(root.textContent).not.toContain("marked Passed");
 	});
 
 	test("shows each bill with its amount as money out, and money in as money in", async () => {
@@ -124,10 +125,21 @@ describe("the list of weeks (a phone)", () => {
 		expect(root.querySelector(".bcal-figures")).toBeNull();
 	});
 
+	test("says in the table that the days outside the forecast are shown as passed or no forecast", async () => {
+		await page.viewport(1280, 900);
+		const early = view("table");
+		expect(early.textContent).toContain("Days before today are marked Passed");
+		expect(early.textContent).not.toContain("left out of this list");
+		const late = view("table", "2027-03");
+		expect(late.textContent).toContain("Days after that are marked No forecast");
+		expect(late.textContent).not.toContain("left out of this list");
+	});
+
 	test("says a month that ends where the forecast ends is covered only as far as it goes", async () => {
 		await page.viewport(402, 844);
 		const root = view("agenda", "2027-03");
-		expect(root.textContent).toContain("Days after that have no bills or balances yet");
+		expect(root.textContent).toContain("Days after that are left out of this list");
+		expect(root.textContent).not.toContain("marked No forecast");
 		expect(root.querySelectorAll(".bcal-day")).toHaveLength(2);
 	});
 
@@ -202,6 +214,27 @@ describe("the page", () => {
 		expect(root.querySelector("[role='status']")?.textContent).toBe("Showing January 2027");
 		await userEvent.click(page.getByRole("button", { name: "Previous month" }));
 		await expect.element(page.getByRole("heading", { level: 2, name: "December 2026" })).toBeVisible();
+	});
+
+	test("keeps one status line mounted across months, updates it on Previous and Next, and keeps focus on the pressed button", async () => {
+		await page.viewport(402, 844);
+		const root = mount(<BillCalendarPage source={createMockDataSource({ as: "member" })} />);
+		await expect.element(page.getByRole("heading", { level: 2, name: "December 2026" })).toBeVisible();
+		const status = root.querySelector("[role='status']");
+		expect(status?.textContent).toBe("Showing December 2026");
+		expect(root.querySelectorAll("[role='status']")).toHaveLength(1);
+		const next = page.getByRole("button", { name: "Next month" });
+		await userEvent.click(next);
+		await expect.element(page.getByRole("heading", { level: 2, name: "January 2027" })).toBeVisible();
+		expect(root.querySelector("[role='status']")).toBe(status);
+		expect(status?.textContent).toBe("Showing January 2027");
+		expect(document.activeElement).toBe(next.element());
+		const previous = page.getByRole("button", { name: "Previous month" });
+		await userEvent.click(previous);
+		await expect.element(page.getByRole("heading", { level: 2, name: "December 2026" })).toBeVisible();
+		expect(root.querySelector("[role='status']")).toBe(status);
+		expect(status?.textContent).toBe("Showing December 2026");
+		expect(document.activeElement).toBe(previous.element());
 	});
 
 	test("walks to the first month beyond the forecast and then can't go further", async () => {
