@@ -1,7 +1,8 @@
 /**
  * The warning flags' states for `/gallery`: the dashboard's Flags card (reading, can't read, nothing raised, a list as Gomez sees it with
  * both answers on each flag, more than fit, after "It's fine", after "Remind me in a week", an answer that failed) and a Lynx Ledger
- * line's flag (closed, open with both answers, after each answer, a failure).
+ * line's flag (closed, open with both answers, after each answer, a failure), a line someone marked "to look at later" (closed, open),
+ * and the Edit form's "Look at this later" group (not marked, marked, a press on its way, just marked, just taken off, a failure).
  * The flags are written out here with made-up names and amounts (the gallery is in every build, so it does not import the demo
  * household), and read through core's `flagsFor` as the app does.
  */
@@ -11,6 +12,7 @@ import {
 	bigChargeReason,
 	doubleChargeReason,
 	flagsFor,
+	lookLaterReason,
 	missingBillReason,
 	newSubscriptionReason,
 	paceReason,
@@ -159,6 +161,16 @@ const raised: RawFlag[] = [
 		name: "Crypt Streaming",
 		reasonFor: (name) => newSubscriptionReason(name, 999, "month", 2, day("2026-11-02")),
 	}),
+	draft({
+		id: "flag-look-later-gallery0007",
+		severity: "medium",
+		amountCents: -3_480,
+		date: "2026-12-02",
+		subject: { entryIds: ["led-053"] },
+		facts: { rule: "look-later", markedOn: day("2026-12-02") },
+		name: "Nevermore Pharmacy",
+		reasonFor: (name) => lookLaterReason("Morticia", name),
+	}),
 ];
 const viewFor = (viewerId: string, dismissed: ReadonlySet<string> = new Set()): FlagsView =>
 	flagsFor(raised, { viewerId, dismissed, now: NOW, timeZone: "America/New_York" });
@@ -172,6 +184,7 @@ function still(load: FlagsLoad, extra: (ctrl: FlagsController) => void = () => u
 			flagsSnapshot: () => new Promise<FlagsView>(() => undefined),
 			dismissFlag: () => new Promise(() => undefined),
 			undoDismissFlag: () => new Promise(() => undefined),
+			markEntryForLater: () => new Promise(() => undefined),
 		},
 		undefined,
 		() => undefined,
@@ -194,15 +207,20 @@ const remindedLine = (flag: Flag): DismissedLine => ({
 });
 
 /** A Ledger line carrying a flag (the line itself is only a stand-in: its own states are the Ledger's). */
-function ledgerLine(ctrl: FlagsController, open = false): ComponentChildren {
+function ledgerLine(
+	ctrl: FlagsController,
+	open = false,
+	entryId = "led-043",
+	name = "Corner grocery",
+): ComponentChildren {
 	return (
 		<FlagsContext.Provider value={ctrl}>
 			<ul class="ledger-entries">
 				<li class="ledger-entry ledger-entry--posted">
 					<div class="ledger-entry-body">
-						<span class="ledger-entry-name">Corner grocery</span>
+						<span class="ledger-entry-name">{name}</span>
 					</div>
-					<EntryFlag entryId="led-043" open={open} />
+					<EntryFlag entryId={entryId} open={open} />
 				</li>
 			</ul>
 		</FlagsContext.Provider>
@@ -271,6 +289,14 @@ export function flagsStates(): readonly { title: string; node: ComponentChildren
 				}),
 			),
 		},
+		{
+			title: "Ledger line: marked to look at later, closed",
+			node: ledgerLine(still(ready(gomez)), false, "led-053", "Nevermore Pharmacy"),
+		},
+		{
+			title: "Ledger line: marked to look at later, open, with both answers",
+			node: ledgerLine(still(ready(gomez)), true, "led-053", "Nevermore Pharmacy"),
+		},
 		{ title: "Ledger line: a flag, closed", node: ledgerLine(still(ready(gomez))) },
 		{ title: "Ledger line: a flag, open, with both answers", node: ledgerLine(still(ready(gomez)), true) },
 		{
@@ -297,6 +323,40 @@ export function flagsStates(): readonly { title: string; node: ComponentChildren
 				}),
 				true,
 			),
+		},
+	];
+}
+
+/** The Edit form's "Look at this later" group, in the states `/gallery` draws: the flags controller each one is wrapped in, for this entry. */
+export function lookLaterStates(entryId: string): readonly { title: string; ctrl: FlagsController }[] {
+	const base = viewFor("gomez");
+	const on = (marked: boolean): FlagsLoad => ready({ ...base, markedEntryIds: marked ? [entryId] : [] });
+	return [
+		{ title: "Edit transaction: Look at this later, not marked", ctrl: still(on(false)) },
+		{ title: "Edit transaction: Look at this later, marked", ctrl: still(on(true)) },
+		{
+			title: "Edit transaction: Look at this later, a press on its way",
+			ctrl: still(on(false), (ctrl) => {
+				ctrl.markBusy.value = new Set([entryId]);
+			}),
+		},
+		{
+			title: "Edit transaction: Look at this later, just marked",
+			ctrl: still(on(true), (ctrl) => {
+				ctrl.markStatus.value = { entryId, text: FLAG_WORDS.markedOn, failed: false };
+			}),
+		},
+		{
+			title: "Edit transaction: Look at this later, the mark just taken off",
+			ctrl: still(on(false), (ctrl) => {
+				ctrl.markStatus.value = { entryId, text: FLAG_WORDS.markedOff, failed: false };
+			}),
+		},
+		{
+			title: "Edit transaction: Look at this later, a press that couldn't be saved",
+			ctrl: still(on(false), (ctrl) => {
+				ctrl.markStatus.value = { entryId, text: FLAG_WORDS.markFailed, failed: true };
+			}),
 		},
 	];
 }

@@ -114,10 +114,12 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// Confirm or cancel a held Bob suggestion: only the person it was made for, in the channel it was made in (ADR 0030); see routes/bob.ts.
 	{ method: "POST", path: "/api/bob/proposals/:id/confirm", access: "any" },
 	{ method: "POST", path: "/api/bob/proposals/:id/cancel", access: "any" },
-	// Warning flags (MR-240 to MR-247): what is raised, and the household's dismiss and undo of one. Member and Admin; see routes/flags.ts.
+	// Warning flags (MR-240 to MR-250): what is raised, and the household's dismiss and undo of one. Member and Admin; see routes/flags.ts.
 	{ method: "GET", path: "/api/flags", access: "any" },
 	{ method: "POST", path: "/api/flags/dismiss", access: "any" },
 	{ method: "POST", path: "/api/flags/undo", access: "any" },
+	// A "look at this later" mark on a Ledger line, or taking it off (MR-248 to MR-250): either person, household-wide.
+	{ method: "POST", path: "/api/flags/marks", access: "any" },
 	// The Lynx Ledger: its snapshot and its writes (add, edit, Private, remove, Undo). Member and Admin; see routes/ledger.ts.
 	{ method: "GET", path: "/api/snapshot/ledger", access: "any" },
 	{ method: "POST", path: "/api/ledger/transactions", access: "any" },

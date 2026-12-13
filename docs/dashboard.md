@@ -17,7 +17,7 @@ other pages read. The page decides nothing: it only shows the answer, in words a
 4. **One status card:** the bank line with the Reconcile button and, under it, a line about payments that need a
    note (only when there are some).
 5. **Flags:** the warning flags (below): unusually big charges, likely double charges, new subscriptions, missing bills and
-   envelopes on pace to run out, each with a plain reason and two answers (It's fine, Remind me in a week). Both roles have it, on by default.
+   envelopes on pace to run out, and any Ledger line someone marked "to look at later", each with a plain reason and two answers (It's fine, Remind me in a week). Both roles have it, on by default.
    **At a glance:** one outlined card holding the four tiles (below).
 6. **Savings** and **Owed to family** (two outlined cards side by side on a wide screen), then **the balance chart** and
    **Envelopes this week**, each its own outlined card.

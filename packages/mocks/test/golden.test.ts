@@ -266,6 +266,7 @@ import {
 	envelopeFacts,
 	reunionFacts,
 	flagsInput,
+	demoMarks,
 } from "../src/index.ts";
 
 /** A made-up terminal number on a bank line, built from parts. */
@@ -3337,7 +3338,7 @@ describe("Envelope charges (MR-150)", () => {
 	});
 });
 
-describe("warning flags (MR-240 to MR-247)", () => {
+describe("warning flags (MR-240 to MR-250)", () => {
 	const raised = computeFlags(flagsInput());
 	const flagOf = (rule: string, name: string) => raised.find((f) => f.rule === rule && f.name === name);
 
@@ -3521,6 +3522,117 @@ describe("warning flags (MR-240 to MR-247)", () => {
 			// The view carries the household's own day, which is what the app counts the week from.
 			expect(shownTo("gomez", new Set()).today).toBe("2026-12-03");
 			expect(remindInAWeek(shownTo("gomez", new Set()).today).comesBackOn).toBe("2026-12-10");
+		},
+	);
+
+	rule(
+		"MR-248",
+		"a look-at-this-later mark is a note to look again: it changes no entry, and a mark that is off raises nothing",
+		() => {
+			// The demo's own mark is on the Nevermore Pharmacy line of Wed, Dec 2 ($34.80).
+			const marked = raised.find((f) => f.rule === "look-later");
+			expect(marked).toMatchObject({
+				amountCents: -3_480,
+				date: "2026-12-02",
+				subject: { entryIds: ["led-053"] },
+			});
+			// The same input with no marks has no such flag and every other flag unchanged; marks are the only difference.
+			const without = computeFlags({ ...flagsInput(), marks: [] });
+			expect(without.some((f) => f.rule === "look-later")).toBe(false);
+			expect(without.map((f) => f.id)).toEqual(
+				raised.filter((f) => f.rule !== "look-later").map((f) => f.id),
+			);
+			// The entries the rules read are the very ones given: nothing about the line is changed or copied back.
+			const input = flagsInput();
+			const before = JSON.stringify(input.entries);
+			computeFlags(input);
+			expect(JSON.stringify(input.entries)).toBe(before);
+			// A mark on a line that is not there raises nothing.
+			const [demo] = demoMarks;
+			if (demo === undefined) throw new Error("no demo mark");
+			expect(
+				computeFlags({ ...input, marks: [{ ...demo, id: "x", entryId: "led-none" }] }).some(
+					(f) => f.rule === "look-later",
+				),
+			).toBe(false);
+		},
+	);
+
+	rule(
+		"MR-249",
+		"a mark raises one Worth a look flag named for the line and the mark; the other person sees the amount, not the line's name",
+		() => {
+			const [mark] = demoMarks;
+			if (mark === undefined) throw new Error("no demo mark");
+			const flag = raised.find((f) => f.rule === "look-later");
+			expect(flag).toMatchObject({
+				severity: "medium",
+				title: "Marked to look at later",
+				chip: "Flag: look at this later",
+				reason: "Morticia marked Nevermore Pharmacy to look at later.",
+			});
+			// The id is the rule, the line and the mark's own id: a new mark is a new flag, and no name is in it.
+			const again = computeFlags({ ...flagsInput(), marks: [{ ...mark, id: "demo-mark-2" }] }).find(
+				(f) => f.rule === "look-later",
+			);
+			expect(again?.id).not.toBe(flag?.id);
+			expect(flag?.id).toMatch(/^flag-look-later-[0-9a-z]{11}$/);
+			// Gomez marks Morticia's private $210.00 Hemlock & Co. line: she sees the store, he sees "this" and the amount.
+			const privateLine = raised.find((f) => f.name === "Hemlock & Co." && f.rule === "big-charge")?.subject
+				.entryIds[0];
+			if (privateLine === undefined) throw new Error("no private line");
+			const both = computeFlags({
+				...flagsInput(),
+				marks: [
+					{
+						id: "g1",
+						entryId: privateLine,
+						markedBy: "gomez",
+						markedByName: "Gomez",
+						markedOn: parseIsoDate("2026-12-03"),
+					},
+				],
+			});
+			const now = new Date("2026-12-03T15:00:00Z");
+			const seen = (viewerId: string) =>
+				flagsFor(both, { now, timeZone: "America/New_York", viewerId, dismissed: new Set() }).flags.find(
+					(f) => f.rule === "look-later",
+				);
+			expect(seen("morticia")?.reason).toBe("Gomez marked Hemlock & Co. to look at later.");
+			expect(seen("gomez")).toMatchObject({
+				reason: "Gomez marked this to look at later.",
+				amountCents: -21_000,
+				hidden: true,
+			});
+			expect(JSON.stringify(seen("gomez"))).not.toContain("Hemlock");
+		},
+	);
+
+	rule(
+		"MR-250",
+		"a mark's flag sorts with the rest by severity then day, and the view lists every marked line even when its flag was answered",
+		() => {
+			const order = raised.filter((f) => f.severity === "medium").map((f) => f.date);
+			expect(order).toEqual([...order].sort().reverse());
+			const flag = raised.find((f) => f.rule === "look-later");
+			if (flag === undefined) throw new Error("no flag");
+			const now = new Date("2026-12-03T15:00:00Z");
+			const answered = flagsFor(raised, {
+				now,
+				timeZone: "America/New_York",
+				viewerId: "gomez",
+				dismissed: new Set([flag.id]),
+			});
+			expect(answered.flags.some((f) => f.id === flag.id)).toBe(false);
+			expect(answered.markedEntryIds).toEqual(["led-053"]);
+			// Nothing marked: nothing listed.
+			const none = flagsFor(computeFlags({ ...flagsInput(), marks: [] }), {
+				now,
+				timeZone: "America/New_York",
+				viewerId: "gomez",
+				dismissed: new Set(),
+			});
+			expect(none.markedEntryIds).toEqual([]);
 		},
 	);
 });
