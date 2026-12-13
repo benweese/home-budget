@@ -387,3 +387,68 @@ export function ruleAmountQuestion(form: OccurrenceForm, typed: string): RuleAmo
 		noHint: "This date keeps its own amount and the recurring amount stays as it is.",
 	};
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// "/bill <name> <amount>" (MR-258): find the next planned date of a named bill
+// ---------------------------------------------------------------------------------------------------------------
+
+/** What finding a bill's next planned date says. */
+export type NextBillResult =
+	| {
+			readonly ok: true;
+			readonly ref: OccurrenceRef;
+			/** The bill's own name (what the schedule calls it). */
+			readonly name: string;
+			/** The day it is planned for now. */
+			readonly date: IsoDate;
+			/** What the date says now, signed. */
+			readonly amountCents: number;
+	  }
+	| { readonly ok: false; readonly message: string };
+
+export const BILL_NOT_FOUND = (typed: string): string =>
+	`I couldn't find a planned bill called "${typed}". Use the name the Lynx Ledger shows.`;
+
+const nameKey = (text: string): string => text.toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * The next planned date of the money-out bill the words name, among the dates still coming that no transaction stands for and no one
+ * has skipped. The name matches whole (not case-sensitive) first, then as part of a name; two different names that both fit are
+ * asked about, never guessed. Paychecks, income, transfers and the mortgage's own lines are not bills here. Pure.
+ */
+export function nextBillOccurrence(snapshot: LedgerSnapshot, typed: string, now: Date): NextBillResult {
+	const wanted = nameKey(typed);
+	if (wanted === "") return { ok: false, message: "Say which bill, like /bill Water 84.50." };
+	const { forecast } = ledgerContext(snapshot, now);
+	const lines = forecast.days.flatMap((day) =>
+		day.lines.flatMap((line) =>
+			line.kind === "recurring" &&
+			line.amountCents < 0 &&
+			line.paycheck === undefined &&
+			line.itemId !== MORTGAGE_TRANSFER_ID
+				? [{ line, date: day.date, name: line.rule?.name ?? line.name }]
+				: [],
+		),
+	);
+	const whole = lines.filter((l) => nameKey(l.name) === wanted);
+	const found = whole.length > 0 ? whole : lines.filter((l) => nameKey(l.name).includes(wanted));
+	const names = [...new Set(found.map((l) => l.name))];
+	if (names.length === 0) return { ok: false, message: BILL_NOT_FOUND(typed.trim()) };
+	if (names.length > 1) {
+		const shown = names.slice(0, 5).join(", ");
+		return {
+			ok: false,
+			message: `More than one bill fits "${typed.trim()}": ${shown}${names.length > 5 ? ", and more" : ""}. Type more of the name.`,
+		};
+	}
+	// The earliest by day (lines run in day order already).
+	const next = found.at(0);
+	if (next === undefined) return { ok: false, message: BILL_NOT_FOUND(typed.trim()) };
+	return {
+		ok: true,
+		ref: { itemId: next.line.itemId, scheduled: next.line.scheduled },
+		name: next.name,
+		date: next.date,
+		amountCents: next.line.amountCents,
+	};
+}

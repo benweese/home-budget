@@ -325,7 +325,9 @@ function recurringView(
 						...(line.rule === undefined ? {} : { changedWords: changedWords(line, line.rule, date) }),
 						...(line.lastCharge === undefined
 							? {}
-							: { lastChargeWords: `Planned at the last charge. The schedule says ${signed(line.lastCharge.ruleCents)}.` }),
+							: {
+									lastChargeWords: `Planned at the last charge. The schedule says ${signed(line.lastCharge.ruleCents)}.`,
+								}),
 					},
 				}),
 		...(kind === undefined ? {} : { kind }),

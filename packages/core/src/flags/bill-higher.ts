@@ -43,7 +43,8 @@ export const billHigherReason = (
 	`${name ?? "A bill"} came to ${money(chargeCents)} on ${formatDay(date)}, ${money(chargeCents - ruleCents)} more than the recurring ${money(ruleCents)}. Update the recurring amount from now on?`;
 
 /** Whether this is a bill whose higher charge the rule watches: a watched bill that is not variable (MR-255 covers those). */
-export const isFixedBill = (item: FlagRecurring): boolean => isWatchedBill(item) && item.kind !== "variable bill";
+export const isFixedBill = (item: FlagRecurring): boolean =>
+	isWatchedBill(item) && item.kind !== "variable bill";
 
 export function billHigherFlags(input: FlagsInput, limits: FlagLimits): RawFlag[] {
 	const charges = chargesOf(input.entries, input.envelopes, input.today);

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+	BILL_NOT_FOUND,
 	OCCURRENCE_SET_MONTH_WORDS,
+	nextBillOccurrence,
 	RULE_AMOUNT_QUESTION,
 	buildForecast,
 	occurrenceEditCheck,
@@ -218,5 +220,93 @@ describe("the save that updates the amount from now on (MR-256)", () => {
 		};
 		const request = ruleAmountRequest(paid, 150_000, d("2026-12-20"), today);
 		expect(request).toMatchObject({ paycheck: "paycheck", schedule: { end: d("2027-06-20") } });
+	});
+});
+
+describe("nextBillOccurrence (MR-258)", () => {
+	const crypt: ForecastRecurring = {
+		id: "crypt",
+		name: "Crypt insurance",
+		amountCents: -12_000,
+		schedule: monthly,
+		kind: "fixed",
+	};
+	const cryptTwo: ForecastRecurring = { ...crypt, id: "crypt-two", name: "Crypt insurance" };
+	const gym: ForecastRecurring = {
+		id: "gym",
+		name: "Cryptic gym",
+		amountCents: -4_000,
+		schedule: { ...monthly, day: 25 },
+		kind: "subscription",
+	};
+	const pay: ForecastRecurring = {
+		id: "pay",
+		name: "Gallery pay",
+		amountCents: 145_000,
+		schedule: monthly,
+		paycheck: "paycheck",
+		kind: "income",
+	};
+	const snap = (items: ForecastRecurring[], overrides: OccurrenceOverride[] = []): LedgerSnapshot => {
+		const base = ledgerOf({ recurring: items });
+		return { ...base, ledger: { ...base.ledger, overrides } };
+	};
+
+	it("finds the next planned date by the whole name first, whatever the case or spacing", () => {
+		expect(nextBillOccurrence(snap([crypt, gym]), "  CRYPT   insurance ", now)).toEqual({
+			ok: true,
+			ref: { itemId: "crypt", scheduled: d("2026-12-20") },
+			name: "Crypt insurance",
+			date: d("2026-12-20"),
+			amountCents: -12_000,
+		});
+	});
+
+	it("skips a date that was skipped, and follows a date that was moved", () => {
+		const skipped: OccurrenceOverride = { itemId: "crypt", scheduled: d("2026-12-20"), action: "skip" };
+		expect(nextBillOccurrence(snap([crypt], [skipped]), "crypt", now)).toMatchObject({
+			ok: true,
+			ref: { scheduled: d("2027-01-20") },
+		});
+		const moved: OccurrenceOverride = {
+			itemId: "crypt",
+			scheduled: d("2026-12-20"),
+			action: "override",
+			day: d("2026-12-22"),
+			amountCents: -13_000,
+		};
+		expect(nextBillOccurrence(snap([crypt], [moved]), "crypt", now)).toMatchObject({
+			ok: true,
+			date: d("2026-12-22"),
+			amountCents: -13_000,
+		});
+	});
+
+	it("matches part of a name only when no whole name does, and asks when two names fit", () => {
+		expect(nextBillOccurrence(snap([crypt, gym]), "crypt insurance", now)).toMatchObject({ ok: true });
+		expect(nextBillOccurrence(snap([gym]), "gym", now)).toMatchObject({ ok: true, name: "Cryptic gym" });
+		expect(nextBillOccurrence(snap([crypt, gym]), "crypt", now)).toEqual({
+			ok: false,
+			message: 'More than one bill fits "crypt": Crypt insurance, Cryptic gym. Type more of the name.',
+		});
+	});
+
+	it("takes the earlier date of two items with one name", () => {
+		const later: ForecastRecurring = { ...cryptTwo, schedule: { ...monthly, day: 5 } };
+		expect(nextBillOccurrence(snap([crypt, later]), "crypt insurance", now)).toMatchObject({
+			ok: true,
+			ref: { itemId: "crypt-two", scheduled: d("2026-12-05") },
+		});
+	});
+
+	it("never takes a paycheck or money in, and says so when nothing fits or nothing was typed", () => {
+		expect(nextBillOccurrence(snap([pay]), "gallery pay", now)).toEqual({
+			ok: false,
+			message: BILL_NOT_FOUND("gallery pay"),
+		});
+		expect(nextBillOccurrence(snap([crypt]), "   ", now)).toEqual({
+			ok: false,
+			message: "Say which bill, like /bill Water 84.50.",
+		});
 	});
 });

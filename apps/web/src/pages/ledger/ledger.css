@@ -857,3 +857,13 @@
 .ledger-occurrence-only {
 	margin: var(--hb-space-1) 0;
 }
+
+/* "Update the recurring amount from now on?" (MR-256): a plain group under the status line, its buttons wrapping like the form's. */
+.ledger-rule-ask {
+	display: grid;
+	gap: var(--hb-space-2);
+	margin: var(--hb-space-2) 0;
+}
+.ledger-rule-ask p {
+	margin: 0;
+}

@@ -153,6 +153,7 @@ export async function respondToInteraction(
 		env,
 		now,
 		options,
+		userId,
 		ask: (question) => ask(env, question, now, userId),
 		report: (text) => report(env, text, now, userId),
 	});

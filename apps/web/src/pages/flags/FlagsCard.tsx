@@ -17,6 +17,11 @@ const answerLabel = (words: string, flag: Flag): string =>
 /** The visible words of the two answers. */
 export const FINE_WORDS = "It's fine";
 export const REMIND_WORDS = "Remind me in a week";
+/** The admin's third answer on a bill that came in higher: the rule changes from the charge's day on (MR-257). */
+export const UPDATE_RULE_WORDS = "Yes, update the recurring amount";
+/** The visible words of the two answers that leave the recurring amount alone: "It's fine" is "No, just this time". */
+export const NO_JUST_THIS_WORDS = "No, just this time";
+export const updateRuleLabel = (flag: Flag): string => answerLabel(UPDATE_RULE_WORDS, flag);
 
 /** The name of a flag's "It's fine" button for a screen reader: it starts with the visible words and tells two flags of one kind apart. */
 export const fineLabel = (flag: Flag): string => answerLabel(FINE_WORDS, flag);
@@ -38,11 +43,24 @@ export function FlagAnswers({
 	itemRef?: boolean;
 }) {
 	const busy = flags.busy.value.has(flag.id);
+	const updatable = flag.facts.rule === "bill-higher" && flags.canChangeRule.value;
 	return (
 		<div class="flag-actions">
+			{updatable && (
+				<Button
+					variant="secondary"
+					label={updateRuleLabel(flag)}
+					busy={busy}
+					onPress={() => {
+						void flags.updateRule(flag);
+					}}
+				>
+					{UPDATE_RULE_WORDS}
+				</Button>
+			)}
 			<Button
 				variant="secondary"
-				label={fineLabel(flag)}
+				label={updatable ? answerLabel(NO_JUST_THIS_WORDS, flag) : fineLabel(flag)}
 				busy={busy}
 				{...(itemRef
 					? {
@@ -55,7 +73,7 @@ export function FlagAnswers({
 					void flags.dismiss(flag);
 				}}
 			>
-				{FINE_WORDS}
+				{updatable ? NO_JUST_THIS_WORDS : FINE_WORDS}
 			</Button>
 			<Button
 				variant="secondary"
@@ -146,6 +164,7 @@ export function FlagsBody({ load, flags }: FlagsBodyProps) {
 
 function FlagsReady({ view, flags }: { view: FlagsView; flags: FlagsController }) {
 	const lines = flags.dismissedLines.value;
+	const ruleLines = flags.ruleLines.value;
 	const failure = flags.failure.value;
 	return (
 		<>
@@ -175,6 +194,22 @@ function FlagsReady({ view, flags }: { view: FlagsView; flags: FlagsController }
 					)}
 					<p class="dash-widget-sub">{view.checkedText}</p>
 				</>
+			)}
+			{ruleLines.length > 0 && (
+				<ul class="flag-undo-list" aria-label="Recurring amounts updated just now">
+					{ruleLines.map((line) => (
+						<li
+							key={line.flagId}
+							class="flag-undo"
+							tabIndex={-1}
+							ref={(element) => {
+								element?.setAttribute("data-flag-rule", line.flagId);
+							}}
+						>
+							<span>{line.text}</span>
+						</li>
+					))}
+				</ul>
 			)}
 			{lines.length > 0 && (
 				<ul class="flag-undo-list" aria-label="Answered just now">

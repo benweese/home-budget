@@ -285,6 +285,19 @@ this date. The recurring item and every other date stay as they are.").
   (`recurring_id` plus `scheduled_date`), a change or skip for that date is ignored (MR-253) and the transaction counts.
   A planned line that was changed and is then charged by the bank shows both until it is cleared, as any planned line does.
 
+### A bill that changes (MR-255 and MR-256)
+
+- A **variable bill** (the Recurring page's kind) plans what the bank last posted for it, when that is another amount than the
+  rule's: the line says "Planned at the last charge. The schedule says −$78.00." and its edit panel's button reads
+  **Set this month's amount**. The Recurring page's amount is untouched and stays the fallback.
+- After a date is saved at a new amount, the admin is asked **Update the recurring amount from now on?** with
+  **Yes, update the recurring amount** (the Recurring page's own save, from this date on, with its audit line and its history of
+  rows) and **No, just this time** (this date keeps its own amount). A Member is not asked. Both buttons are native and 44px tall,
+  and focus stays on the status line that says what happened.
+- A bill that the bank charged $1.00 or more over its amount raises the **A bill came in higher** flag under that line and on
+  the Flags card, with the same two answers ([Flags](./flags)).
+- In Discord, `/bill name amount` sets the next planned date of a bill ([Discord bot](./discord-bot)).
+
 ## What the server keeps
 
 - **Private is hidden by the server, not the page.** The person who ticked Private is stored on the transaction. Everyone

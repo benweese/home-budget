@@ -27,6 +27,9 @@ import {
 	ledgerOrderStep,
 	ledgerReorderCheck,
 	occurrenceEditCheck,
+	occurrenceForm,
+	nextBillOccurrence,
+	ruleAmountQuestion,
 	occurrenceRestoreCheck,
 	occurrenceSkipCheck,
 	envelopeCharges,
@@ -3875,6 +3878,107 @@ describe("planned dates of a recurring item (MR-251 to MR-253)", () => {
 				.find((day) => day.date === ref.scheduled)
 				?.lines.find((l) => l.kind === "entry" && l.entryId === stands.id),
 		).toMatchObject({ amountCents: -63_000 });
+	});
+});
+
+describe("a bill that changes (MR-255 to MR-258)", () => {
+	const gomez = ledgerSnapshot("gomez");
+	const today = dateInZone(demoNow, gomez.timeZone);
+	const water = (lastActualCents?: number) =>
+		buildForecast({
+			...gomez.ledger,
+			today,
+			recurring: gomez.ledger.recurring.map((item) =>
+				item.id === "water" && lastActualCents !== undefined ? { ...item, lastActualCents } : item,
+			),
+		}).days.flatMap((day) =>
+			day.lines.flatMap((l) =>
+				l.kind === "recurring" && l.itemId === "water" ? [[day.date, l.amountCents] as const] : [],
+			),
+		);
+
+	rule("MR-255", "a variable bill plans the last posted charge, and a fixed one never does", () => {
+		expect(water()).toEqual([
+			["2026-12-13", -7_800],
+			["2027-01-13", -7_800],
+			["2027-02-13", -7_800],
+		]);
+		expect(water(-8_450)).toEqual([
+			["2026-12-13", -8_450],
+			["2027-01-13", -8_450],
+			["2027-02-13", -8_450],
+		]);
+		// The hearse payment is a fixed bill: a last charge handed to it changes nothing.
+		const fixed = buildForecast({
+			...gomez.ledger,
+			today,
+			recurring: gomez.ledger.recurring.map((item) =>
+				item.id === "hearse-payment" ? { ...item, lastActualCents: -70_000 } : item,
+			),
+		});
+		const hearse = fixed.days.flatMap((day) =>
+			day.lines.flatMap((l) =>
+				l.kind === "recurring" && l.itemId === "hearse-payment" ? [l.amountCents] : [],
+			),
+		);
+		expect(hearse).toEqual([-61_200, -61_200, -61_200]);
+	});
+
+	rule("MR-256", "after a new amount the admin is asked whether to update the recurring amount", () => {
+		const form = occurrenceForm(gomez, { itemId: "hearse-payment", scheduled: d("2026-12-10") }, demoNow);
+		if (form === undefined) throw new Error("no form");
+		expect(ruleAmountQuestion(form, "640.00")).toMatchObject({
+			question: "Update the recurring amount from now on?",
+			detail: `This date is now ${MINUS}$640.00. The recurring amount is ${MINUS}$612.00.`,
+			yesLabel: "Yes, update the recurring amount",
+			noLabel: "No, just this time",
+		});
+		expect(ruleAmountQuestion(form, "612.00")).toBeUndefined();
+	});
+
+	rule("MR-257", "a charge $1.00 or more over a fixed bill raises a flag, and not a variable one", () => {
+		const base = flagsInput();
+		const higher = (kind: "fixed" | "variable bill", cents: number) =>
+			computeFlags({
+				...base,
+				recurring: [
+					{
+						id: "hearse-payment",
+						name: "Hearse payment",
+						amountCents: -61_200,
+						schedule: { unit: "month", every: 1, day: 10, start: addDays(base.today, -200), shift: "none" },
+						kind,
+					},
+				],
+				entries: [
+					{
+						id: "mr257-charge",
+						date: addDays(base.today, -2),
+						amountCents: -cents,
+						status: "posted",
+						note: "Hearse payment",
+						parts: [],
+					},
+				],
+			}).filter((f) => f.rule === "bill-higher");
+		expect(higher("fixed", 64_000).map((f) => f.reason)).toEqual([
+			"Hearse payment came to $640.00 on Tue, Dec 1, $28.00 more than the recurring $612.00. Update the recurring amount from now on?",
+		]);
+		expect(higher("fixed", 61_300)).toHaveLength(1);
+		expect(higher("fixed", 61_299)).toHaveLength(0);
+		expect(higher("variable bill", 64_000)).toHaveLength(0);
+	});
+
+	rule("MR-258", "/bill finds the next planned date of the named bill, and asks when two names fit", () => {
+		expect(nextBillOccurrence(gomez, "hearse payment", demoNow)).toMatchObject({
+			ok: true,
+			ref: { itemId: "hearse-payment", scheduled: "2026-12-10" },
+			name: "Hearse payment",
+			amountCents: -61_200,
+		});
+		const two = nextBillOccurrence(gomez, "hearse", demoNow);
+		expect(two.ok ? "" : two.message).toContain("More than one bill fits");
+		expect(nextBillOccurrence(gomez, "raven feed", demoNow)).toMatchObject({ ok: false });
 	});
 });
 

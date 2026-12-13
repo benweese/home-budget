@@ -335,3 +335,123 @@ describe("looks and reach", () => {
 		await userEvent.tab();
 	});
 });
+
+describe("a bill that came in higher (MR-257)", () => {
+	/** A flag for the first money-out item of the Recurring page, $25.00 over its amount. */
+	const higherFlag = async (source: DataSource) => {
+		const snapshot = await source.recurringSnapshot().catch(() => undefined);
+		const item = snapshot?.items.find((i) => i.amountCents < 0 && i.paycheck === undefined);
+		const day = parseIsoDate("2026-12-03");
+		const ruleCents = Math.abs(item?.amountCents ?? 10_000);
+		const flag: FlagsView["flags"][number] = {
+			id: "flag-bill-higher-0a1b2c3d4e5",
+			rule: "bill-higher",
+			severity: "low",
+			title: "A bill came in higher",
+			chip: "Flag: bill came in higher",
+			reason: "The bill came to more than the recurring amount. Update the recurring amount from now on?",
+			amountCents: -(ruleCents + 2_500),
+			date: day,
+			subject: { entryIds: [], recurringId: item?.id ?? "none" },
+			facts: {
+				rule: "bill-higher",
+				recurringId: item?.id ?? "none",
+				chargeCents: ruleCents + 2_500,
+				ruleCents,
+			},
+			name: item?.name ?? "The bill",
+			hidden: false,
+		};
+		return { flag, item, ruleCents };
+	};
+	const withFlag = (
+		source: DataSource,
+		flag: FlagsView["flags"][number],
+		gone: () => boolean,
+	): DataSource => ({
+		...source,
+		flagsSnapshot: async () => ({
+			...(await source.flagsSnapshot()),
+			flags: gone() ? [] : [flag],
+			moreCount: 0,
+		}),
+	});
+
+	test("the admin sees Yes and No, just this time; Yes saves the new amount and says so", async () => {
+		const source = admin();
+		const { flag, item, ruleCents } = await higherFlag(source);
+		let saved: Awaited<ReturnType<DataSource["saveRecurring"]>> | undefined;
+		const wrapped: DataSource = {
+			...withFlag(source, flag, () => saved !== undefined),
+			saveRecurring: async (body) => (saved = await source.saveRecurring(body)),
+		};
+		const { root } = await open(wrapped);
+		await waitForList(root);
+		await expect.element(page.getByRole("button", { name: /^No, just this time: / })).toBeVisible();
+		const yes = page.getByRole("button", { name: /^Yes, update the recurring amount: / });
+		await expect.element(yes).toBeVisible();
+		// The 44px target at 414 wide.
+		expect(yes.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+		await yes.click();
+		await vi.waitFor(() => {
+			expect(saved?.kind).toBe("saved");
+		});
+		await expect.element(page.getByText(/is now \$.* from .*Recurring page/).first()).toBeVisible();
+		// The new row starts on the charge's day (today at the earliest), at the charge's size.
+		const rows = (await source.recurringSnapshot()).items.filter((i) => i.name === item?.name);
+		const newest = rows.toSorted((a, b) => a.schedule.start.localeCompare(b.schedule.start)).at(-1);
+		expect(Math.abs(newest?.amountCents ?? 0)).toBe(ruleCents + 2_500);
+		// Focus lands on the line that says it was updated.
+		await vi.waitFor(() => {
+			expect(document.activeElement?.getAttribute("data-flag-rule")).toBe(flag.id);
+		});
+	});
+
+	test("No, just this time hides the flag like It's fine and leaves the amount alone", async () => {
+		const source = admin();
+		const { flag, item, ruleCents } = await higherFlag(source);
+		let dismissed = false;
+		const wrapped: DataSource = {
+			...withFlag(source, flag, () => dismissed),
+			dismissFlag: async (id, requestId, until) => {
+				dismissed = true;
+				return source.dismissFlag(id, requestId, until);
+			},
+		};
+		const { root } = await open(wrapped);
+		await waitForList(root);
+		await page.getByRole("button", { name: /^No, just this time: / }).click();
+		await vi.waitFor(() => {
+			expect(dismissed).toBe(true);
+		});
+		const after = (await source.recurringSnapshot()).items.find((i) => i.id === item?.id);
+		expect(Math.abs(after?.amountCents ?? 0)).toBe(ruleCents);
+	});
+
+	test("a Member has no Yes: the answers are the usual two", async () => {
+		const member = createMockDataSource({ as: "member" });
+		const { flag } = await higherFlag(admin());
+		const { root } = await open(withFlag(member, flag, () => false));
+		await waitForList(root);
+		expect(page.getByRole("button", { name: /^Yes, update the recurring amount/ }).elements()).toHaveLength(
+			0,
+		);
+		await expect.element(fineButtons().first()).toBeVisible();
+	});
+
+	test("a refused save says so, keeps the flag and offers the answers again", async () => {
+		const source = admin();
+		const { flag } = await higherFlag(source);
+		const wrapped: DataSource = {
+			...withFlag(source, flag, () => false),
+			saveRecurring: () => Promise.resolve({ kind: "stale", message: "That item changed." }),
+		};
+		const { root } = await open(wrapped);
+		await waitForList(root);
+		await page.getByRole("button", { name: /^Yes, update the recurring amount: / }).click();
+		await expect.element(page.getByRole("alert")).toBeVisible();
+		await expect
+			.element(page.getByRole("button", { name: /^Yes, update the recurring amount: / }))
+			.toBeVisible();
+	});
+});

@@ -161,6 +161,9 @@ function EntryContent({ entry }: { entry: LedgerEntryView }) {
 			{entry.occurrence?.changedWords !== undefined && (
 				<span class="ledger-entry-was">{entry.occurrence.changedWords}</span>
 			)}
+			{entry.occurrence?.lastChargeWords !== undefined && (
+				<span class="ledger-entry-was">{entry.occurrence.lastChargeWords}</span>
+			)}
 			<span class="ledger-entry-l2">
 				{chips.map((chip, i) => (
 					<span key={chip.key} class="ledger-chip-wrap">
