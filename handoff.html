@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Year in review: handoff</title>
+<style>:root{color-scheme:light dark;--bg:#fff;--fg:#1a1a1a;--mut:#555;--line:#ccc}@media(prefers-color-scheme:dark){:root{--bg:#121212;--fg:#eee;--mut:#aaa;--line:#444}}
+body{background:var(--bg);color:var(--fg);font:1rem/1.5 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1rem}img{max-width:100%;height:auto;border:1px solid var(--line)}code,pre{background:rgba(128,128,128,.15);padding:.1rem .3rem;overflow-wrap:anywhere}pre{padding:.6rem;overflow:auto}a{overflow-wrap:anywhere}h2{margin-top:2rem}</style></head><body>
+<h1>Year in review</h1>
+<h2>What got done</h2><ul>
+<li>A Year in review page (from Account): year to date, or any past year with history.</li>
+<li>Totals by envelope, top stores, what each fund saved.</li>
+<li>Seven insights, each a plain sentence from tested core rules: true hourly cost (needs an admin to set hours a week), leak finder (under $15.00, 4+ purchases), annualized subscriptions, runway, paycheck drift, envelope honesty, best and worst weeks.</li>
+<li>Bob answers each one with no AI, in the app and Discord, with chips.</li>
+<li>An off-by-default dashboard card.</li></ul>
+<h2>Pull requests (merge in this order; it is one stack, 3 deep)</h2><ol>
+<li><a href="https://github.com/benweese/home-budget/pull/299">#299</a>: core view model, MR-291 to MR-300.</li>
+<li><a href="https://github.com/benweese/home-budget/pull/303">#303</a>: Worker route, hours-a-week setting, page. Stacked on #299.</li>
+<li><a href="https://github.com/benweese/home-budget/pull/305">#305</a>: Bob answers (MR-301) and the dashboard card. Stacked on #303.</li></ol>
+<p>After each merge, merge <code>main</code> into the next branch and push (CI only starts then). #305 will conflict a little with #285 (both add Bob tools).</p>
+<pre class="mermaid">flowchart LR
+ main --> A["#299 core"] --> B["#303 page + setting"] --> C["#305 Bob + card"]
+ C -.-> D["#285 Bob tools (conflicts small)"]</pre>
+<pre class="mermaid">flowchart TD
+ E[entries, envelopes, aliases, recurring] --> V[core buildYearReview]
+ V --> R[GET /api/year-review] --> P[Year in review page]
+ V --> T[Bob year_review tool] --> Q[app + Discord answers]
+ V --> W[dashboard card]
+ S[hours_per_week setting] --> V</pre>
+<h2>Screens (dark, 402 and 1280 wide)</h2>
+<p>Page: figures, 402 px<br><img src="handoff-images/figures-402.png" alt="Year in review page, figures state, 402 pixels wide"></p>
+<p>Page: figures, 1280 px<br><img src="handoff-images/figures-1280.png" alt="Year in review page, figures state, 1280 pixels wide"></p>
+<p>Page: needs-setting, 402 px<br><img src="handoff-images/needs-setting-402.png" alt="Year in review page, needs-setting state, 402 pixels wide"></p>
+<p>Page: needs-setting, 1280 px<br><img src="handoff-images/needs-setting-1280.png" alt="Year in review page, needs-setting state, 1280 pixels wide"></p>
+<p>Page: not-enough-history, 402 px<br><img src="handoff-images/not-enough-history-402.png" alt="Year in review page, not-enough-history state, 402 pixels wide"></p>
+<p>Page: not-enough-history, 1280 px<br><img src="handoff-images/not-enough-history-1280.png" alt="Year in review page, not-enough-history state, 1280 pixels wide"></p>
+<p>Card: figures, 402 px<br><img src="handoff-images/card-figures-402.png" alt="Year in review dashboard card, figures state, 402 pixels wide"></p>
+<p>Card: figures, 1280 px<br><img src="handoff-images/card-figures-1280.png" alt="Year in review dashboard card, figures state, 1280 pixels wide"></p>
+<p>Card: not-enough-history, 402 px<br><img src="handoff-images/card-not-enough-history-402.png" alt="Year in review dashboard card, not-enough-history state, 402 pixels wide"></p>
+<p>Card: not-enough-history, 1280 px<br><img src="handoff-images/card-not-enough-history-1280.png" alt="Year in review dashboard card, not-enough-history state, 1280 pixels wide"></p>
+<p>Card: loading, 402 px<br><img src="handoff-images/card-loading-402.png" alt="Year in review dashboard card, loading state, 402 pixels wide"></p>
+<p>Card: loading, 1280 px<br><img src="handoff-images/card-loading-1280.png" alt="Year in review dashboard card, loading state, 1280 pixels wide"></p>
+<h2>Try it yourself</h2>
+<pre>git fetch origin
+git checkout feat/year-review-bob
+npm ci &amp;&amp; npm run dev:web</pre>
+<ol><li>Open Account, then "Year in review".</li><li>Add <code>?yearreview=no-hours</code> to see the needs-setting state (also <code>partial</code>, <code>one-month</code>, <code>empty</code>).</li><li>Ask Bob "what are my small leaks".</li><li>Dashboard, Add a widget, Year in review.</li><li>Admin: Settings, Household, Hours a week.</li></ol>
+<h2>Questions</h2><ul>
+<li>Hours a week under Household or Money? (I chose Household.)</li>
+<li>Should the Worker seed set hours? (No.)</li>
+<li>The runway function is shared with the what-if thread: keep whichever lands first.</li></ul>
+<h2>Skipped and why</h2><ul>
+<li>Screen recordings: not made in this run.</li>
+<li>The browser test project can't launch Chromium in the cloud session; component tests and app:a11y ran through a Chrome shim and passed. Confirm in CI.</li>
+<li>Runway/balance uses a windowed read (period start minus 13 weeks): a very old entry with roll state could drift from Can-I-spend.</li></ul>
+<script type="module">import m from "https://cdn.jsdelivr.net/npm/mermaid@11.4.0/dist/mermaid.esm.min.mjs";m.initialize({startOnLoad:true,theme:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"default"});</script>
+</body></html>
