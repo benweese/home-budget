@@ -128,7 +128,9 @@ describe("each state", () => {
 			expect(item?.querySelector(".hb-money")).not.toBeNull();
 			expect(item?.querySelector(".flag-title")?.tagName).toBe("H3");
 		}
-		expect(fineButtons().elements()).toHaveLength(items.length);
+		// A price that went up asks the admin a question: its "It's fine" reads "No, just this time" (MR-256).
+		const noButtons = page.getByRole("button", { name: /^No, just this time: / });
+		expect(fineButtons().elements().length + noButtons.elements().length).toBe(items.length);
 		expect(remindButtons().elements()).toHaveLength(items.length);
 	});
 });
@@ -280,11 +282,18 @@ describe("looks and reach", () => {
 		const { root, flags } = await open(admin());
 		await waitForList(root);
 		const buttons = [...root.querySelectorAll(".flag-actions button")];
-		expect(buttons).toHaveLength(viewOf(flags).flags.length * 2);
+		const asked = viewOf(flags).flags.filter((f) => f.rule === "price-up").length;
+		expect(asked).toBeGreaterThan(0);
+		expect(buttons).toHaveLength(viewOf(flags).flags.length * 2 + asked);
 		for (const button of buttons) {
 			const label = button.getAttribute("aria-label") ?? "";
 			expect(label.startsWith(button.textContent)).toBe(true);
-			expect(["It's fine", "Remind me in a week"]).toContain(button.textContent);
+			expect([
+				"It's fine",
+				"Remind me in a week",
+				"Yes, update the recurring amount",
+				"No, just this time",
+			]).toContain(button.textContent);
 		}
 		const names = buttons.map((b) => b.getAttribute("aria-label"));
 		expect(new Set(names).size).toBe(names.length);
@@ -336,28 +345,31 @@ describe("looks and reach", () => {
 	});
 });
 
-describe("a bill that came in higher (MR-257)", () => {
-	/** A flag for the first money-out item of the Recurring page, $25.00 over its amount. */
+describe("a price that went up asks to update the recurring amount (MR-256)", () => {
+	/** A price-went-up flag for the first money-out item of the Recurring page, a charge $25.00 over its amount. */
 	const higherFlag = async (source: DataSource) => {
 		const snapshot = await source.recurringSnapshot().catch(() => undefined);
 		const item = snapshot?.items.find((i) => i.amountCents < 0 && i.paycheck === undefined);
 		const day = parseIsoDate("2026-12-03");
 		const ruleCents = Math.abs(item?.amountCents ?? 10_000);
 		const flag: FlagsView["flags"][number] = {
-			id: "flag-bill-higher-0a1b2c3d4e5",
-			rule: "bill-higher",
+			id: "flag-price-up-0a1b2c3d4e5",
+			rule: "price-up",
 			severity: "low",
-			title: "A bill came in higher",
-			chip: "Flag: bill came in higher",
-			reason: "The bill came to more than the recurring amount. Update the recurring amount from now on?",
+			title: "The price went up",
+			chip: "Flag: price went up",
+			reason: "The bill went up by $25.00, compared with the charge before it.",
 			amountCents: -(ruleCents + 2_500),
 			date: day,
 			subject: { entryIds: [], recurringId: item?.id ?? "none" },
 			facts: {
-				rule: "bill-higher",
+				rule: "price-up",
 				recurringId: item?.id ?? "none",
 				chargeCents: ruleCents + 2_500,
-				ruleCents,
+				oldCents: ruleCents,
+				riseCents: 2_500,
+				risePercent: 25,
+				previousDate: parseIsoDate("2026-11-03"),
 			},
 			name: item?.name ?? "The bill",
 			hidden: false,
@@ -405,6 +417,33 @@ describe("a bill that came in higher (MR-257)", () => {
 		await vi.waitFor(() => {
 			expect(document.activeElement?.getAttribute("data-flag-rule")).toBe(flag.id);
 		});
+	});
+
+	test("Yes also answers the price flag, so it leaves the card with no Undo line", async () => {
+		const source = admin();
+		const { flag } = await higherFlag(source);
+		let answered: string | undefined;
+		let saved = false;
+		const wrapped: DataSource = {
+			...withFlag(source, flag, () => answered !== undefined),
+			saveRecurring: async (body) => {
+				const result = await source.saveRecurring(body);
+				saved = result.kind === "saved";
+				return result;
+			},
+			dismissFlag: (id) => {
+				answered = id;
+				return Promise.resolve({ kind: "done", flagId: id, repeat: false });
+			},
+		};
+		const { root } = await open(wrapped);
+		await waitForList(root);
+		await page.getByRole("button", { name: /^Yes, update the recurring amount: / }).click();
+		await vi.waitFor(() => {
+			expect(answered).toBe(flag.id);
+		});
+		expect(saved).toBe(true);
+		expect(page.getByRole("button", { name: /^Undo/ }).elements()).toHaveLength(0);
 	});
 
 	test("No, just this time hides the flag like It's fine and leaves the amount alone", async () => {

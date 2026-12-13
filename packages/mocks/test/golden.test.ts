@@ -3407,6 +3407,58 @@ describe("warning flags (MR-240 to MR-250)", () => {
 	);
 
 	rule(
+		"MR-280",
+		"a Recurring subscription's first posted charge at a price $1.00 and 5% higher is a price-up flag; medium at $5.00 or 20%",
+		() => {
+			const up = flagOf("price-up", "Gargoyle Gazette");
+			expect(up).toMatchObject({ severity: "medium", amountCents: -1_299, date: "2026-12-02" });
+			expect(up?.facts).toMatchObject({
+				rule: "price-up",
+				oldCents: 999,
+				chargeCents: 1_299,
+				riseCents: 300,
+				risePercent: 30,
+				previousDate: "2026-11-02",
+			});
+			expect(up?.reason).toBe(
+				"Gargoyle Gazette went from $9.99 to $12.99 (up $3.00, 30%), compared with the charge on Mon, Nov 2.",
+			);
+			expect(FLAG_LIMITS.priceUp).toEqual({
+				minRiseCents: 100,
+				minRisePercent: 5,
+				mediumRiseCents: 500,
+				mediumRisePercent: 20,
+			});
+		},
+	);
+
+	rule(
+		"MR-281",
+		"a charge that is already Bigger than usual is that rule's alone, and a variable bill or a varying item is never a price rise",
+		() => {
+			const input = flagsInput();
+			const gazette = input.recurring.find((r) => r.id === "gazette");
+			if (gazette === undefined) throw new Error("no gazette item");
+			const varying = computeFlags({
+				...input,
+				recurring: input.recurring.map((r) => (r.id === "gazette" ? { ...r, varies: true as const } : r)),
+			});
+			expect(varying.some((f) => f.rule === "price-up")).toBe(false);
+			const variable = computeFlags({
+				...input,
+				recurring: input.recurring.map((r) =>
+					r.id === "gazette" ? { ...r, kind: "variable bill" as const } : r,
+				),
+			});
+			expect(variable.some((f) => f.rule === "price-up")).toBe(false);
+			const entryId = raised.find((f) => f.rule === "price-up")?.subject.entryIds.at(0);
+			expect(raised.filter((f) => f.subject.entryIds.includes(entryId ?? "none")).map((f) => f.rule)).toEqual(
+				["price-up"],
+			);
+		},
+	);
+
+	rule(
 		"MR-243",
 		"a Recurring bill more than 5 days past its day, with no charge standing for it, has not shown up",
 		() => {
@@ -3934,39 +3986,6 @@ describe("a bill that changes (MR-255 to MR-258)", () => {
 			noLabel: "No, just this time",
 		});
 		expect(ruleAmountQuestion(form, "612.00")).toBeUndefined();
-	});
-
-	rule("MR-257", "a charge $1.00 or more over a fixed bill raises a flag, and not a variable one", () => {
-		const base = flagsInput();
-		const higher = (kind: "fixed" | "variable bill", cents: number) =>
-			computeFlags({
-				...base,
-				recurring: [
-					{
-						id: "hearse-payment",
-						name: "Hearse payment",
-						amountCents: -61_200,
-						schedule: { unit: "month", every: 1, day: 10, start: addDays(base.today, -200), shift: "none" },
-						kind,
-					},
-				],
-				entries: [
-					{
-						id: "mr257-charge",
-						date: addDays(base.today, -2),
-						amountCents: -cents,
-						status: "posted",
-						note: "Hearse payment",
-						parts: [],
-					},
-				],
-			}).filter((f) => f.rule === "bill-higher");
-		expect(higher("fixed", 64_000).map((f) => f.reason)).toEqual([
-			"Hearse payment came to $640.00 on Tue, Dec 1, $28.00 more than the recurring $612.00. Update the recurring amount from now on?",
-		]);
-		expect(higher("fixed", 61_300)).toHaveLength(1);
-		expect(higher("fixed", 61_299)).toHaveLength(0);
-		expect(higher("variable bill", 64_000)).toHaveLength(0);
 	});
 
 	rule("MR-258", "/bill finds the next planned date of the named bill, and asks when two names fit", () => {

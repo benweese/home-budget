@@ -294,8 +294,8 @@ this date. The recurring item and every other date stay as they are.").
   **Yes, update the recurring amount** (the Recurring page's own save, from this date on, with its audit line and its history of
   rows) and **No, just this time** (this date keeps its own amount). A Member is not asked. Both buttons are native and 44px tall,
   and focus stays on the status line that says what happened.
-- A bill that the bank charged $1.00 or more over its amount raises the **A bill came in higher** flag under that line and on
-  the Flags card, with the same two answers ([Flags](./flags)).
+- A **The price went up** flag on a bill or subscription ([Flags](./flags)) asks the same question, under that line and on the Flags
+  card, with the same two answers (**Yes, update the recurring amount** and **No, just this time**).
 - In Discord, `/bill name amount` sets the next planned date of a bill ([Discord bot](./discord-bot)).
 
 ## What the server keeps

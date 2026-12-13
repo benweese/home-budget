@@ -1,7 +1,7 @@
 export * from "./types.ts";
 export { computeFlags, flagsFor, flagForViewer, FLAGS_EMPTY_TEXT } from "./compute.ts";
 export type { FlagsForOptions, FlagsView } from "./compute.ts";
-export { flagId, stableHash, merchantKeyOf, RULE_WORDS } from "./shared.ts";
+export { flagId, stableHash, merchantKeyOf, chargeStandsForItem, RULE_WORDS } from "./shared.ts";
 export { bigChargeFlags, bigChargeReason, bigChargeSeverity } from "./big-charge.ts";
 export { doubleChargeFlags, doubleChargeReason, doubleChargeSeverity } from "./double-charge.ts";
 export {
@@ -18,16 +18,9 @@ export {
 	billPaid,
 	isWatchedBill,
 } from "./missing-bill.ts";
-export {
-	billHigherFlags,
-	billHigherReason,
-	billHigherSeverity,
-	chargeStandsForItem,
-	lastPostedCents,
-	isFixedBill,
-	BILL_HIGHER_MIN_OVER_CENTS,
-} from "./bill-higher.ts";
+export { lastPostedCents } from "./last-posted.ts";
 export { envelopePaceFlags, paceReason, paceSeverity, plannedReason } from "./envelope-pace.ts";
+export { priceUpFlags, priceUpReason, priceUpSeverity, risePercentOf, isPriceWatched } from "./price-up.ts";
 export { canaryHitFlags, canaryHitReason } from "./canary-hit.ts";
 export { lookLaterFlags, lookLaterReason, MARK_LIMIT, MARK_LIMIT_WORDS } from "./look-later.ts";
 export {

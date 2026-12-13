@@ -17,7 +17,7 @@ const answerLabel = (words: string, flag: Flag): string =>
 /** The visible words of the two answers. */
 export const FINE_WORDS = "It's fine";
 export const REMIND_WORDS = "Remind me in a week";
-/** The admin's third answer on a bill that came in higher: the rule changes from the charge's day on (MR-257). */
+/** The admin's third answer on a price that went up: the rule changes from the charge's day on (MR-256). */
 export const UPDATE_RULE_WORDS = "Yes, update the recurring amount";
 /** The visible words of the two answers that leave the recurring amount alone: "It's fine" is "No, just this time". */
 export const NO_JUST_THIS_WORDS = "No, just this time";
@@ -43,7 +43,7 @@ export function FlagAnswers({
 	itemRef?: boolean;
 }) {
 	const busy = flags.busy.value.has(flag.id);
-	const updatable = flag.facts.rule === "bill-higher" && flags.canChangeRule.value;
+	const updatable = flag.facts.rule === "price-up" && flags.canChangeRule.value;
 	return (
 		<div class="flag-actions">
 			{updatable && (

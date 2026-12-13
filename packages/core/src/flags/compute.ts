@@ -8,13 +8,13 @@ import { dateInZone, type IsoDate } from "../dates.ts";
 import { formatMoment } from "../format.ts";
 import { updatedAtOf } from "../freshness.ts";
 import { bigChargeFlags } from "./big-charge.ts";
-import { billHigherFlags } from "./bill-higher.ts";
 import { canaryHitFlags } from "./canary-hit.ts";
 import { doubleChargeFlags } from "./double-charge.ts";
 import { lookLaterFlags } from "./look-later.ts";
 import { envelopePaceFlags } from "./envelope-pace.ts";
 import { missingBillFlags } from "./missing-bill.ts";
 import { newSubscriptionFlags } from "./new-subscription.ts";
+import { priceUpFlags } from "./price-up.ts";
 import { compareFlags } from "./shared.ts";
 import { FLAG_LIMITS, type Flag, type FlagOptions, type FlagsInput, type RawFlag } from "./types.ts";
 
@@ -30,10 +30,10 @@ export function computeFlags(input: FlagsInput, options: FlagOptions = {}): RawF
 		...doubleChargeFlags(input, limits),
 		...newSubscriptionFlags(input, limits),
 		...missingBillFlags(input, limits),
-		...billHigherFlags(input, limits),
 		...envelopePaceFlags(input, limits),
 		...canaryHitFlags(input),
 		...lookLaterFlags(input),
+		...priceUpFlags(input, limits),
 	].sort(compareFlags);
 }
 

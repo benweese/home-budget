@@ -24,7 +24,7 @@ export type FlagsSource = Pick<
 	DataSource,
 	"flagsSnapshot" | "dismissFlag" | "undoDismissFlag" | "markEntryForLater"
 > &
-	/** The admin's "Yes, update the recurring amount" on a bill that came in higher (MR-257) needs these; a source without them offers no such button. */
+	/** The admin's "Yes, update the recurring amount" on a price that went up (MR-256) needs these; a source without them offers no such button. */
 	Partial<Pick<DataSource, "session" | "recurringSnapshot" | "saveRecurring">>;
 
 export type FlagsLoad =
@@ -291,13 +291,13 @@ export function createFlagsController(
 	};
 
 	/**
-	 * "Yes, update the recurring amount" on a bill that came in higher (MR-257), the admin's only: the same save the Recurring page
+	 * "Yes, update the recurring amount" on a price that went up (MR-256), the admin's only: the same save the Recurring page
 	 * sends for a new amount (core's `ruleAmountRequest`), so the old row ends the day before, the new one starts on the charge's day
-	 * and the audit line is the page's own. The flags are read again; the flag goes because the charge is no longer more than the rule.
+	 * and the audit line is the page's own. The flag is then answered (it has been dealt with) and the flags are read again.
 	 */
 	const updateRule = async (flag: Flag): Promise<void> => {
 		const facts = flag.facts;
-		if (facts.rule !== "bill-higher" || busy.value.has(flag.id) || !canChangeRule.value) return;
+		if (facts.rule !== "price-up" || busy.value.has(flag.id) || !canChangeRule.value) return;
 		const { recurringSnapshot, saveRecurring } = source;
 		if (recurringSnapshot === undefined || saveRecurring === undefined) return;
 		setBusy(flag.id, true);
@@ -324,6 +324,14 @@ export function createFlagsController(
 				});
 				await refresh();
 				return;
+			}
+			// The rule now says what the bank charged: the price flag is dealt with, so it leaves (no Undo line, the Recurring page changes it back).
+			try {
+				await source.dismissFlag(flag.id, idFor("ruledone", flag.id));
+			} catch {
+				// Left on the card if this fails: the amount is saved, and "No, just this time" still works.
+			} finally {
+				pendingIds.delete(`ruledone:${flag.id}`);
 			}
 			const text = FLAG_WORDS.ruleUpdated(flag.name ?? "The bill", facts.chargeCents, request.schedule.start);
 			batch(() => {
