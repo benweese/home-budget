@@ -67,18 +67,27 @@ jobs:
           persist-credentials: false
       # A pull request here and one in home-budget-e2e that share a branch name are a pair: the pair's tests run
       # together. With no same-named branch the tests stay on home-budget-e2e's main. Pull requests only: a push or
-      # a manual run (which may save the browser cache) never leaves main. A pull request never saves the cache.
+      # a manual run (which may save the browser cache) never leaves main, and neither does a pull request from a fork.
+      # A pull request never saves the cache.
       - name: Switch to this pull request's paired tests, if there are any
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         working-directory: e2e
         env:
           HEAD_REF: ${{ github.head_ref }}
         run: |
-          if [ -n "$HEAD_REF" ] && [ "$HEAD_REF" != "main" ] && git fetch --quiet --depth=1 origin "refs/heads/$HEAD_REF"; then
+          # Exit 2 means "no such branch": stay on main. Any other failure is a real error, so the run fails
+          # rather than quietly testing main against a paired pull request.
+          status=0
+          git ls-remote --exit-code --heads origin "refs/heads/$HEAD_REF" >/dev/null || status=$?
+          if [ "$status" -eq 0 ]; then
+            git fetch --quiet --depth=1 origin "refs/heads/$HEAD_REF"
             git checkout --quiet FETCH_HEAD
             echo "Tests from home-budget-e2e: $HEAD_REF"
-          else
+          elif [ "$status" -eq 2 ]; then
             echo "Tests from home-budget-e2e: main"
+          else
+            echo "::error::Could not look up the paired e2e branch (git exit $status)"
+            exit "$status"
           fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
