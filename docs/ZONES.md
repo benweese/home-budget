@@ -95,19 +95,18 @@ Patterns: `*` is any characters inside one folder, `**` crosses folders. Paths a
 
 ### Green
 
-| Zone  | Pattern                      | Why                                                                 |
-| ----- | ---------------------------- | ------------------------------------------------------------------- |
-| green | `apps/web/src/pages/**`      | Pages read through the data source; the tests cover each state      |
-| green | `apps/web/src/components/**` | Components, each with a component test                              |
-| green | `apps/web/src/toast/**`      | The change notices (Undo): a store and a host, with component tests |
-| green | `apps/web/test/**`           | Web tests                                                           |
-| green | `apps/landing/**`            | The script-free landing page                                        |
-| green | `packages/ui-tokens/**`      | Tokens and base styles; the accessibility run covers them           |
-| green | `docs/**`                    | The docs site (the red rows above win for their files)              |
-| green | `apps/web/public/**`         | Icons and the manifest (the headers file is red above)              |
-| green | `LICENSE`                    | The licence text                                                    |
-| green | `.vscode/**`                 | Editor suggestions                                                  |
-| green | `*.md`                       | Readmes and notes                                                   |
+| Zone  | Pattern                      | Why                                                            |
+| ----- | ---------------------------- | -------------------------------------------------------------- |
+| green | `apps/web/src/pages/**`      | Pages read through the data source; the tests cover each state |
+| green | `apps/web/src/components/**` | Components, each with a component test                         |
+| green | `apps/web/test/**`           | Web tests                                                      |
+| green | `apps/landing/**`            | The script-free landing page                                   |
+| green | `packages/ui-tokens/**`      | Tokens and base styles; the accessibility run covers them      |
+| green | `docs/**`                    | The docs site (the red rows above win for their files)         |
+| green | `apps/web/public/**`         | Icons and the manifest (the headers file is red above)         |
+| green | `LICENSE`                    | The licence text                                               |
+| green | `.vscode/**`                 | Editor suggestions                                             |
+| green | `*.md`                       | Readmes and notes                                              |
 
 A green row never lowers a path that a yellow or red row also matches, so a folder is only green when no other row
 covers it. (Discord's folder is yellow for that reason: its wording and its commands share files.)

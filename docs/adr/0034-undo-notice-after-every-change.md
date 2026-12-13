@@ -18,8 +18,18 @@ editing pages (tags, cards, aliases, recurring items, money movements, envelopes
   "It can't be undone." and why; it never offers a button that does nothing.
 - Undo of a save puts the old fields back, and only while those fields still read as the save left them (a row with a
   version is guarded by it; a row without one is read again and compared). A changed row says so and writes nothing.
+- A guarded Undo is atomic only where the server checks a version or answers `stale` for the write (envelopes, tags, cards,
+  recurring items). Everywhere else the Undo is read, compare, write, and a change made in the gap between the read and the
+  write is not seen and would be written over: aliases, money movements, the Ledger's alias offer, a flag's mark, savings plans,
+  Account name and picture. A move between envelopes compares the week and both envelopes' amounts first; after that only the
+  server's own "enough left" check guards it. The compare removes the usual case (a change made minutes ago); it does not
+  remove the race. The notice says "was changed again since" only for what the compare saw.
 - Undo of a delete makes the row again as a new row with the same details; the archived original stays archived (there is no
-  restore route).
+  restore route). Limits that follow: the new row has a new id and no edit history of its own (the audit trail shows the removal
+  and the new row, not one row coming back); if someone has taken the same Match meanwhile, the server refuses the new row and
+  the notice says so; the new row is saved plainly, so an alias does not apply itself to earlier entries again. Nothing else in
+  the schema points at an alias or money movement by id (entries are matched by their words), so nothing is left pointing at the
+  archived row. A recurring item with entries tied to it has no Undo for that reason.
 - Accessibility: no timer (a notice stays until it is dismissed, so a keyboard or screen-reader user is never
   rushed: WCAG 2.2.1 and 2.2.3), no animation, a polite `role=status` host, Undo and Dismiss native buttons of 44px or more
   with visible words, the host's height reserved in the page's bottom padding and scroll padding so it covers nothing, at most

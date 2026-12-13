@@ -39,7 +39,7 @@ import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { announceChange, outcomeOfResult } from "../../toast/toasts.ts";
 import { TOAST_WORDS } from "../../toast/toast-words.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
-import { aliasesList, type AliasesList } from "./aliases-list.ts";
+import { aliasKey, aliasesList, type AliasesList } from "./aliases-list.ts";
 import { ALIASES_WORDS as W } from "./aliases-words.ts";
 
 export type LoadState =
@@ -135,17 +135,6 @@ export const BLANK_FORM: AliasFormValues = {
 	cardPayment: false,
 	notes: "",
 };
-
-/** What a row says, whole: two rows that read the same have the same key (a row that someone changed since reads differently). */
-const aliasKey = (row: AliasRecord): string =>
-	JSON.stringify([
-		row.match,
-		row.merchant,
-		row.envelopeId ?? null,
-		row.owner ?? null,
-		row.cardPayment === true,
-		row.notes,
-	]);
 
 /** A saved row as the write that puts it there (nothing for "none" / "not set"); no id, so a write of it makes a new row. */
 const requestOf = (row: AliasRecord): AliasSaveRequest => ({

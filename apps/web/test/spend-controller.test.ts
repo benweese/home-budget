@@ -1138,21 +1138,57 @@ describe("the change notice after a move or a note", () => {
 		]);
 	});
 
-	it("Undo says why when the money has been spent since", async () => {
-		const { ctrl } = await ready();
-		const cardsNow = amounts(ctrl);
+	it("Undo refuses when either envelope's amount changed since, and moves nothing", async () => {
+		const { ctrl, mock } = await ready();
 		ctrl.setMoveFrom("shopping");
 		ctrl.setMoveTo("eatingout");
 		ctrl.setMoveAmount("10");
 		await ctrl.move();
-		// More than the destination now holds is asked to go back.
-		ctrl.setMoveFrom("eatingout");
-		ctrl.setMoveTo("groceries");
-		ctrl.setMoveAmount(String(((cardsNow["eatingout"] ?? 0) + 1_000) / 100));
+		// Another move touched Eating out after this one.
+		await mock.moveBetweenEnvelopes({
+			fromEnvelopeId: "eatingout",
+			toEnvelopeId: "groceries",
+			cents: 100,
+			requestId: "other-0001",
+		});
+		await pressUndo(last()?.id ?? 0);
+		expect(last()).toMatchObject({ phase: "failed", canRetry: false });
+		expect(last()?.text).toContain("It was changed again since, so nothing was put back.");
+		expect(mock.moves()).toHaveLength(2);
+	});
+
+	it("Undo refuses when the week rolled over since the move", async () => {
+		let rolled = false;
+		const { ctrl, mock } = await ready({}, (m) => ({
+			...m,
+			now: () => (rolled ? new Date(m.now().getTime() + 8 * 86_400_000) : m.now()),
+		}));
+		ctrl.setMoveFrom("shopping");
+		ctrl.setMoveTo("eatingout");
+		ctrl.setMoveAmount("10");
 		await ctrl.move();
-		await pressUndo(changeToasts.value.toasts.at(0)?.id ?? 0);
-		expect(changeToasts.value.toasts.at(0)).toMatchObject({ phase: "failed", canRetry: false });
-		expect(changeToasts.value.toasts.at(0)?.text).toMatch(/^Couldn't undo\. /);
+		rolled = true;
+		await pressUndo(last()?.id ?? 0);
+		expect(last()).toMatchObject({ phase: "failed", canRetry: false });
+		expect(last()?.text).toContain("It was changed again since");
+		expect(mock.moves()).toHaveLength(1);
+	});
+
+	it("Undo says the server's own words when it refuses the move back", async () => {
+		const { ctrl } = await ready({}, (m) => ({
+			...m,
+			moveBetweenEnvelopes: (request) =>
+				request.requestId === "req-2"
+					? Promise.resolve({ kind: "problem", problems: ["Eating out only has $3.00 left."] })
+					: m.moveBetweenEnvelopes(request),
+		}));
+		ctrl.setMoveFrom("shopping");
+		ctrl.setMoveTo("eatingout");
+		ctrl.setMoveAmount("10");
+		await ctrl.move();
+		await pressUndo(last()?.id ?? 0);
+		expect(last()).toMatchObject({ phase: "failed", canRetry: false });
+		expect(last()?.text).toBe("Couldn't undo. Eating out only has $3.00 left.");
 	});
 
 	it("a refused move offers nothing", async () => {

@@ -1362,6 +1362,40 @@ describe("Undo after a change (the change notice)", () => {
 		expect(back.at(0)?.envelopeId).toBe(before?.envelopeId);
 	});
 
+	it("Undo of a Remove is refused, in words, when a new alias took the same Match meanwhile", async () => {
+		const { ctrl, source } = await ready();
+		const before = await rowOf(source, "alias-2");
+		await ctrl.remove("alias-2");
+		const id = last()?.id ?? 0;
+		await source.saveAlias({
+			requestId: "other-0003",
+			match: before?.match ?? "",
+			merchant: "Somebody Else",
+			cardPayment: false,
+			notes: "",
+		});
+		await pressUndo(id);
+		expect(last()).toMatchObject({ phase: "failed", canRetry: false });
+		expect(last()?.text).not.toContain("Undone");
+		const sameMatch = (await source.aliasesSnapshot()).aliases.filter((a) => a.match === before?.match);
+		expect(sameMatch.map((a) => a.merchant)).toEqual(["Somebody Else"]);
+	});
+
+	it("Undo of a Remove sends the plain row: it never asks to apply the alias to earlier entries, and it is a new id", async () => {
+		const { ctrl, source } = await ready();
+		const before = await rowOf(source, "alias-2");
+		const send = vi.spyOn(source, "saveAlias");
+		await ctrl.remove("alias-2");
+		await pressUndo(last()?.id ?? 0);
+		const request = send.mock.calls.at(-1)?.[0];
+		expect(request).toBeDefined();
+		expect(request && "apply" in request).toBe(false);
+		expect(request && "id" in request).toBe(false);
+		const back = (await source.aliasesSnapshot()).aliases.find((a) => a.match === before?.match);
+		expect(back?.id).not.toBe("alias-2");
+		expect(back?.merchant).toBe(before?.merchant);
+	});
+
 	it("Undo after the alias was changed since writes nothing and says so", async () => {
 		const { ctrl, source } = await ready();
 		ctrl.openEdit("alias-2");

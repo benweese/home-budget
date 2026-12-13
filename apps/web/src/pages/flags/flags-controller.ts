@@ -8,6 +8,7 @@
 import { batch, computed, signal } from "@preact/signals";
 import { formatDay, remindInAWeek, type Flag, type FlagsView, type IsoDate } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
+import { TOAST_WORDS } from "../../toast/toast-words.ts";
 import { announceChange } from "../../toast/toasts.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { flagsGeneration, readFlagsShared, reportOpenFlags } from "./flags-count.ts";
@@ -299,6 +300,11 @@ export function createFlagsController(
 					"saved",
 					answer.marked ? "the mark to look later" : "taking off the mark",
 					async () => {
+						// Only while the mark still reads as the press left it (read, compare, then write: not atomic).
+						const now = await source.flagsSnapshot();
+						if (now.markedEntryIds.includes(entryId) !== answer.marked) {
+							return { kind: "refused", message: TOAST_WORDS.changedSince };
+						}
 						const back = await source.markEntryForLater(entryId, !answer.marked, makeRequestId());
 						if (back.kind === "unknown") return { kind: "refused", message: back.message };
 						markSaid.value = new Map(markSaid.value).set(entryId, back.marked);

@@ -1,7 +1,8 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { MAX_CHANGE_TOASTS } from "@home-budget/core";
-import { ToastHost } from "../../src/toast/ToastHost.tsx";
+import { signal } from "@preact/signals";
+import { ToastHost, tooTall } from "../../src/toast/ToastHost.tsx";
 import { announceChange, changeToasts, clearToasts } from "../../src/toast/toasts.ts";
 import { mount } from "./render.tsx";
 
@@ -192,4 +193,36 @@ test("too tall for the screen (the largest text): the notice joins the end of th
 	} finally {
 		Object.defineProperty(window, "innerHeight", { configurable: true, value: real });
 	}
+});
+
+test("the inline flip has hysteresis: it flips at a third of the screen and flips back only under a quarter", () => {
+	expect(tooTall(100, 600, false)).toBe(false);
+	expect(tooTall(201, 600, false)).toBe(true);
+	// Inline already: the same height that did not flip it on does not flip it off.
+	expect(tooTall(190, 600, true)).toBe(true);
+	expect(tooTall(150, 600, true)).toBe(false);
+	// Not inline: 190 is under a third, so it stays fixed.
+	expect(tooTall(190, 600, false)).toBe(false);
+});
+
+test("Undo still works after the page that made the change is gone (the host is the app's, not the page's)", async () => {
+	const onPage = signal(true);
+	const Shell = () => (
+		<>
+			{onPage.value && <p>The Tags page</p>}
+			<ToastHost />
+		</>
+	);
+	mount(<Shell />);
+	let undone = false;
+	announceChange("saved", "#bill", () => {
+		undone = true;
+		return Promise.resolve({ kind: "undone", message: "Back." });
+	});
+	await expect.element(page.getByText("Saved #bill.")).toBeVisible();
+	onPage.value = false;
+	await expect.element(page.getByText("The Tags page")).not.toBeInTheDocument();
+	await page.getByRole("button", { name: /^Undo/ }).click();
+	await expect.element(page.getByText("Undone. Back.")).toBeVisible();
+	expect(undone).toBe(true);
 });

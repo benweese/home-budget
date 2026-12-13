@@ -826,6 +826,18 @@ describe("the change notice after a mark", () => {
 		expect(ctrl.isMarked(DEMO_MARKED)).toBe(true);
 	});
 
+	it("Undo of a mark refuses when the mark was changed since, and writes nothing", async () => {
+		const mock = createMockDataSource({ as: "admin" });
+		const { ctrl } = await ready(mock);
+		await ctrl.setMark("led-055", true);
+		// Somebody else took the mark off before the Undo was pressed.
+		await mock.markEntryForLater("led-055", false, "other-0001");
+		await pressUndo(last()?.id ?? 0);
+		expect(last()).toMatchObject({ phase: "failed", canRetry: false });
+		expect(last()?.text).toContain("changed again since");
+		expect((await mock.flagsSnapshot()).markedEntryIds).not.toContain("led-055");
+	});
+
 	it("a press that changed nothing, or was refused, offers no Undo", async () => {
 		const { ctrl } = await ready();
 		await ctrl.setMark("led-055", false);

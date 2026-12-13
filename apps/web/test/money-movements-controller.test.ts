@@ -857,6 +857,24 @@ describe("Undo after a change (the change notice)", () => {
 		expect(back.at(0)?.moneyOut).toBe(before?.moneyOut);
 	});
 
+	it("Undo of a Remove is refused when a new row took the same words meanwhile, and the new id is not the old one", async () => {
+		const { ctrl, source } = await ready();
+		await ctrl.remove("movement-5");
+		const id = last()?.id ?? 0;
+		await source.saveMovement({
+			requestId: "other-0002",
+			match: "overdraft protection",
+			moneyOut: "savings out",
+		});
+		await pressUndo(id);
+		expect(last()).toMatchObject({ phase: "failed", canRetry: false });
+		const same = (await source.movementsSnapshot()).movements.filter(
+			(m) => m.match === "overdraft protection",
+		);
+		expect(same).toHaveLength(1);
+		expect(same.at(0)?.id).not.toBe("movement-5");
+	});
+
 	it("Undo after the row was changed since writes nothing and says so", async () => {
 		const { ctrl, source } = await ready();
 		ctrl.openEdit("movement-5");

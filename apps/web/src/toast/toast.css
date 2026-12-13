@@ -60,6 +60,13 @@
 	flex-wrap: wrap;
 	gap: var(--hb-space-2);
 }
+/* Increase Contrast (iOS): the tokens already make the border strong; the box also gets a heavier line so it stands off the page. */
+@media (prefers-contrast: more) {
+	.toast {
+		border-width: 3px;
+		border-color: var(--hb-color-text);
+	}
+}
 @media (forced-colors: active) {
 	.toast {
 		border-color: CanvasText;

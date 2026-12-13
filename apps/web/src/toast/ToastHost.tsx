@@ -4,11 +4,19 @@ import { Button } from "../components/Button.tsx";
 import { Icon, type IconName } from "../components/Icon.tsx";
 import { changeToasts, dismissToast, pressUndo, toastFocus } from "./toasts.ts";
 
-/** The custom property the host's measured height is published in: the page's bottom padding and scroll padding read it. */
 /** The host's class when its notices are too tall to be a fixed box. */
 const INLINE_CLASS = "toast-host--inline";
 
+/** The custom property the host's measured height is published in: the page's bottom padding and scroll padding read it. */
 export const TOAST_HEIGHT_PROPERTY = "--hb-toast-h";
+
+/**
+ * Whether the notices are too tall to be a fixed box: more than a third of the screen. Once inline, they stay inline until they
+ * are under a quarter, so a height that sits on the line (320px wide, where one word more wraps the text) can't flip back and forth.
+ */
+export function tooTall(height: number, viewport: number, wasInline: boolean): boolean {
+	return height > (wasInline ? viewport / 4 : viewport / 3);
+}
 
 const iconOf = (toast: ChangeToast): IconName => {
 	switch (toast.phase) {
@@ -52,15 +60,17 @@ export function ToastView({
 						Undo
 					</Button>
 				)}
-				<Button
-					variant="secondary"
-					label={`Dismiss: ${toast.text}`}
-					onPress={() => {
-						onDismiss(toast.id);
-					}}
-				>
-					Dismiss
-				</Button>
+				<span data-toast-dismiss="">
+					<Button
+						variant="secondary"
+						label={`Dismiss: ${toast.text}`}
+						onPress={() => {
+							onDismiss(toast.id);
+						}}
+					>
+						Dismiss
+					</Button>
+				</span>
 			</div>
 		</li>
 	);
@@ -81,7 +91,11 @@ export function ToastHost() {
 		const publish = (): void => {
 			// Notices that would fill more than a third of the screen (the largest text, a phone on its side) stop being a fixed
 			// box and sit at the end of the page, so they never take the screen from the page's own controls.
-			const tall = (el.firstElementChild?.getBoundingClientRect().height ?? 0) > window.innerHeight / 3;
+			const tall = tooTall(
+				el.firstElementChild?.getBoundingClientRect().height ?? 0,
+				window.innerHeight,
+				el.classList.contains(INLINE_CLASS),
+			);
 			el.classList.toggle(INLINE_CLASS, tall);
 			root.style.setProperty(
 				TOAST_HEIGHT_PROPERTY,
@@ -108,7 +122,7 @@ export function ToastHost() {
 			id === undefined
 				? document.getElementById("main")
 				: host.current?.querySelector<HTMLElement>(
-						`[data-toast="${String(id)}"] .hb-button-wrap:last-child button`,
+						`[data-toast="${String(id)}"] [data-toast-dismiss] button`,
 					);
 		target?.focus();
 	}, [id, seq]);

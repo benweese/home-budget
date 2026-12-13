@@ -76,3 +76,21 @@ export function editorFocusTarget(parts: EditorParts): "ask" | "merge-heading" |
 export function tryStartsOpen(text: string, answered: boolean): boolean {
 	return text !== "" || answered;
 }
+
+/** What an alias says, whole: two rows that read the same have the same key (a row that someone changed since reads differently). */
+export const aliasKey = (row: {
+	readonly match: string;
+	readonly merchant: string;
+	readonly envelopeId?: string | undefined;
+	readonly owner?: string | undefined;
+	readonly cardPayment?: boolean | undefined;
+	readonly notes: string;
+}): string =>
+	JSON.stringify([
+		row.match,
+		row.merchant,
+		row.envelopeId ?? null,
+		row.owner ?? null,
+		row.cardPayment === true,
+		row.notes,
+	]);

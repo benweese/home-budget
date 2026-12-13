@@ -110,9 +110,19 @@ export function outcomeOfResult(
 	if (worked.includes(result.kind)) return { kind: "undone", message: done };
 	if (result.kind === "stale") return { kind: "refused", message: TOAST_WORDS.changedSince };
 	if (result.kind === "gone") return { kind: "refused", message: TOAST_WORDS.gone };
-	const said =
-		"message" in result && typeof result.message === "string" && result.message !== ""
-			? result.message
+	// A refusal that names its fields (`errors` and `first`) says the first field's own words.
+	const first =
+		"errors" in result && "first" in result && typeof result.first === "string" && isTextMap(result.errors)
+			? result.errors[result.first]
 			: undefined;
+	const said =
+		first !== undefined && first !== ""
+			? first
+			: "message" in result && typeof result.message === "string" && result.message !== ""
+				? result.message
+				: undefined;
 	return { kind: "refused", message: said ?? TOAST_WORDS.refused };
 }
+
+const isTextMap = (value: unknown): value is Readonly<Record<string, string | undefined>> =>
+	typeof value === "object" && value !== null;

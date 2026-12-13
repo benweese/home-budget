@@ -514,6 +514,47 @@ describe("the change notice after the Ledger taught the aliases a name", () => {
 		expect(last()).toMatchObject({ phase: "failed", canRetry: false });
 	});
 
+	it("Undo refuses when any other field of the alias was changed since, not only the Match", async () => {
+		const { ctrl, mock } = await readyWithFreeRaven();
+		await openRaven(ctrl);
+		ctrl.setEditNote("Raven Roost Cafe");
+		ctrl.setRename(true);
+		await ctrl.saveEdit();
+		await settle();
+		const made = (await mock.aliasesSnapshot()).aliases.find((a) => a.merchant === "Raven Roost Cafe");
+		await mock.saveAlias({
+			requestId: "other-0002",
+			id: made?.id ?? "",
+			match: made?.match ?? "",
+			merchant: "Raven Roost Cafe",
+			cardPayment: true,
+			notes: "someone else's note",
+		});
+		await pressUndo(last()?.id ?? 0);
+		expect(last()).toMatchObject({ phase: "failed", canRetry: false });
+		expect(last()?.text).toContain("It was changed again since, so nothing was put back.");
+		expect((await mock.aliasesSnapshot()).aliases.find((a) => a.id === made?.id)?.notes).toBe(
+			"someone else's note",
+		);
+	});
+
+	it("Undo says the server's words for the field when it refuses the old values", async () => {
+		const { ctrl, mock } = await readyWithFreeRaven();
+		await openRaven(ctrl);
+		ctrl.setEditNote("hemlock & co");
+		ctrl.setRename(true);
+		await ctrl.saveEdit();
+		await settle();
+		// The mock is the source of the controller; make its next save (the Undo) refuse in the server's words.
+		const real = mock.saveAlias.bind(mock);
+		mock.saveAlias = () =>
+			Promise.resolve({ kind: "refused", errors: { match: "That match is already used." }, first: "match" });
+		await pressUndo(last()?.id ?? 0);
+		mock.saveAlias = real;
+		expect(last()).toMatchObject({ phase: "failed", canRetry: false });
+		expect(last()?.text).toBe("Couldn't undo. That match is already used.");
+	});
+
 	it("a rename that wasn't ticked offers nothing", async () => {
 		const { ctrl } = await readyWithFreeRaven();
 		await openRaven(ctrl);

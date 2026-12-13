@@ -34,6 +34,7 @@ import {
 	type AliasName,
 	type AliasesSnapshot,
 	type AliasRecord,
+	type AliasSaveRequest,
 	type PickerTag,
 	type EntryStatus,
 	type IsoDate,
@@ -54,7 +55,8 @@ import {
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { createDragState, neighbour } from "../../move/drag-move.ts";
 import { TOAST_WORDS } from "../../toast/toast-words.ts";
-import { announceChange } from "../../toast/toasts.ts";
+import { announceChange, outcomeOfResult } from "../../toast/toasts.ts";
+import { aliasKey } from "../aliases/aliases-list.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 
 export type LoadState =
@@ -689,18 +691,21 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 
 	/**
 	 * After the Ledger taught the aliases a name: Undo takes it back (a new alias is removed; a spelling is taken off the Match), but
-	 * only while the alias still reads as this save left it (the alias route has no version, so the row is read first).
+	 * only while the alias still reads, field for field, as this save left it (the alias route has no version, so the row is read
+	 * first, then compared, then written: not atomic, so a change in between is not seen).
 	 */
 	const offerUndoAlias = (
 		merchant: string,
-		match: string,
+		saved: AliasSaveRequest,
 		id: string,
 		before: AliasRecord | undefined,
 	): void => {
+		// The whole row as the save left it: any field changed since (not only the Match) is a change to respect.
+		const left = aliasKey(saved);
 		announceChange("saved", merchant, async () => {
 			const now = (await source.aliasesSnapshot()).aliases.find((a) => a.id === id);
 			if (now === undefined) return { kind: "refused", message: TOAST_WORDS.gone };
-			if (now.match !== match) return { kind: "refused", message: TOAST_WORDS.changedSince };
+			if (aliasKey(now) !== left) return { kind: "refused", message: TOAST_WORDS.changedSince };
 			const result =
 				before === undefined
 					? await source.removeAlias(id, makeRequestId())
@@ -717,9 +722,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			void loadTable();
 			namesRead = false;
 			void loadNames();
-			return result.kind === "saved" || result.kind === "removed"
-				? { kind: "undone", message: `${merchant} is back as it was.` }
-				: { kind: "refused", message: TOAST_WORDS.refused };
+			return outcomeOfResult(result, `${merchant} is back as it was.`, ["saved", "removed"]);
 		});
 	};
 
@@ -760,7 +763,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 					: undefined;
 			const result = await source.saveAlias({ ...fresh.request, requestId: makeRequestId() });
 			if (result.kind === "saved") {
-				offerUndoAlias(fresh.merchant, fresh.request.match, result.id, before);
+				offerUndoAlias(fresh.merchant, fresh.request, result.id, before);
 				// The table and the names changed: read them again for the next line.
 				void loadTable();
 				namesRead = false;

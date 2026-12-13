@@ -22,6 +22,7 @@ import {
 	type RecentlyAdded,
 	type SpendRequest,
 } from "@home-budget/core";
+import { TOAST_WORDS } from "../../toast/toast-words.ts";
 import { announceChange } from "../../toast/toasts.ts";
 import {
 	DataSourceError,
@@ -88,6 +89,26 @@ const NOTE_UNWRITABLE = "Couldn't reach the server, so the note wasn't saved. Tr
 /** The change notice's own words after a move or a note. */
 const MOVED_BACK = "The money is back where it was.";
 const CANT_UNDO_NOTE = "Change the note on the entry to go back.";
+
+/** The week and what is left in each named envelope, as one string: two reads of the same week and amounts are equal. */
+function moveKey(home: PartnerHome | undefined, ids: readonly string[]): string {
+	const cards = home === undefined ? [] : [...home.envelopes.cards, ...home.envelopes.more];
+	return JSON.stringify(
+		ids.map((id) => {
+			const card = cards.find((c) => c.id === id);
+			return card === undefined
+				? null
+				: [
+						card.periodStart,
+						card.periodEnd,
+						card.status,
+						card.leftCents ?? null,
+						card.overCents ?? null,
+						card.ofCents ?? null,
+					];
+		}),
+	);
+}
 
 /** A fresh id for one Add it (a retry reuses it). */
 export function newRequestId(): string {
@@ -468,7 +489,14 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 					toEnvelopeId: early.request.fromEnvelopeId,
 					cents: early.request.cents,
 				};
+				// The week and both envelopes' amounts as the move left them: an Undo runs only while they still read so (read, compare,
+				// then write: the server's own "enough left" check is the only guard between the read and the write).
+				const left = moveKey(readyData()?.home, [back.fromEnvelopeId, back.toEnvelopeId]);
 				announceChange("saved", `the move of ${formatMoney(early.request.cents)}`, async () => {
+					const now = partnerHome(await source.partnerSnapshot(), source.now());
+					if (moveKey(now, [back.fromEnvelopeId, back.toEnvelopeId]) !== left) {
+						return { kind: "refused", message: TOAST_WORDS.changedSince };
+					}
 					const undone = await source.moveBetweenEnvelopes({ ...back, requestId: makeRequestId() });
 					await refresh();
 					return undone.kind === "write"
