@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.2.0](https://github.com/benweese/home-budget/compare/v1.1.0...v1.2.0) (2026-12-13)
+
+
+### Features
+
+* a bottom tab bar with icons on phones ([#282](https://github.com/benweese/home-budget/issues/282)) ([3cd2ce4](https://github.com/benweese/home-budget/commit/3cd2ce434693b0c32c2581182b4917e7e8d7576b))
+* a flat sidebar and an Account page that holds Manage, Settings, Help and Log out ([#278](https://github.com/benweese/home-budget/issues/278)) ([4c811d8](https://github.com/benweese/home-budget/commit/4c811d8e77a2916a06877f08b3ec63ad26b27dd0))
+* answer a flag with It's fine or Remind me in a week, and show the open flag count ([#279](https://github.com/benweese/home-budget/issues/279)) ([621cde4](https://github.com/benweese/home-budget/commit/621cde4343d39497dca99e58ed7ddace21177dfc))
+* **bob:** savings chip and everyday wordings for Ask Bob ([#269](https://github.com/benweese/home-budget/issues/269)) ([5ad8fe8](https://github.com/benweese/home-budget/commit/5ad8fe816cbeb478d674b67c3394e7f7ce2f1e3a))
+* mark a Ledger line to look at later ([#281](https://github.com/benweese/home-budget/issues/281)) ([0f0caea](https://github.com/benweese/home-budget/commit/0f0caea3802d08f7a7a41149869ad5fe44f54f9b))
+* report a problem from the app and Discord ([#275](https://github.com/benweese/home-budget/issues/275)) ([c7add4a](https://github.com/benweese/home-budget/commit/c7add4a893cec588221750fb4fd990e6c98199c6))
+* **web:** Can I spend this? loads with the envelopes folded on a phone ([#284](https://github.com/benweese/home-budget/issues/284)) ([4385c10](https://github.com/benweese/home-budget/commit/4385c103a9490d14bc77b769d4faf31baee7185e))
+* **worker:** rate-limit writes and Bob questions, refuse cross-site writes, document hardening ([#277](https://github.com/benweese/home-budget/issues/277)) ([1e2a095](https://github.com/benweese/home-budget/commit/1e2a0958b780439744ec556bda28c133bc022dfb))
+
+
+### Bug fixes
+
+* remove the committed node_modules symlink and ignore it ([#270](https://github.com/benweese/home-budget/issues/270)) ([2f13358](https://github.com/benweese/home-budget/commit/2f133584287ddfaa720b36c3bf5ca9a18beff286))
+
+
+### Documentation
+
+* add a PR body template that leads with intent, zone, invariants and rollback ([#273](https://github.com/benweese/home-budget/issues/273)) ([236fbec](https://github.com/benweese/home-budget/commit/236fbec84a0828c476dfae1b09c77ca5563e1cfc))
+* add the zone map and label each PR with its highest zone ([#274](https://github.com/benweese/home-budget/issues/274)) ([0a95bb4](https://github.com/benweese/home-budget/commit/0a95bb446fc1bb876606a92254fd975f48b3d583))
+
 ## [1.1.0](https://github.com/benweese/home-budget/compare/v1.0.0...v1.1.0) (2026-12-12)
 
 
