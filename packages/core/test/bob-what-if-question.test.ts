@@ -295,3 +295,19 @@ describe("the words of an answer", () => {
 		expect(whatIfAnswerText(parsed, v).startsWith("Trying this without saving anything: ")).toBe(true);
 	});
 });
+
+describe("long runs of white space", () => {
+	it("reads a question padded with tabs and spaces like the plain one, quickly", () => {
+		const plainQuestion = parse("what if we get a 5% raise");
+		const started = Date.now();
+		for (const pad of ["\t", " ", "\t \n"]) {
+			expect(parse(`${pad.repeat(150)}what if we get a 5% raise?${pad.repeat(150)}`)).toEqual(plainQuestion);
+		}
+		expect(Date.now() - started).toBeLessThan(1000);
+	});
+
+	it("turns down a question that is only tabs and punctuation", () => {
+		expect(parse("\t".repeat(BOB_QUESTION_MAX - 1) + "?")).toBeUndefined();
+		expect(parse("?!. ".repeat(100))).toBeUndefined();
+	});
+});

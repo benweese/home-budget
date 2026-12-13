@@ -125,13 +125,22 @@ function subjectOf(
 
 /** The question's words with the greeting and the closing punctuation taken off, in lower case. */
 function plain(question: string): string {
-	return question
-		.normalize("NFKC")
-		.replace(/\s+/g, " ")
-		.trim()
-		.toLowerCase()
-		.replace(/[?!.\s]+$/, "")
-		.replace(PREFIX, "");
+	return stripClosing(collapseSpaces(question.normalize("NFKC")).toLowerCase()).replace(PREFIX, "");
+}
+
+/** The words joined by single spaces, with no leading or trailing space (a linear pass: no regex backtracking on long runs of white space). */
+function collapseSpaces(text: string): string {
+	return text
+		.split(/\s/)
+		.filter((word) => word !== "")
+		.join(" ");
+}
+
+/** The text without the question marks, full stops, exclamation marks and spaces at its end (a linear scan from the end). */
+function stripClosing(text: string): string {
+	let end = text.length;
+	while (end > 0 && "?!. \t\n\r\f\v".includes(text.charAt(end - 1))) end -= 1;
+	return text.slice(0, end);
 }
 
 /**
@@ -164,7 +173,7 @@ export function parseWhatIfQuestion(
 	question: string,
 	options: WhatIfQuestionOptions,
 ): ParsedWhatIf | undefined {
-	const squashed = question.normalize("NFKC").replace(/\s+/g, " ").trim();
+	const squashed = collapseSpaces(question.normalize("NFKC"));
 	if (squashed === "" || squashed.length > BOB_QUESTION_MAX) return undefined;
 	const text = plain(squashed);
 	// One sentence: a break inside it means there is more than one thing being asked.
