@@ -831,8 +831,8 @@ test("the gallery draws every state of the five Insights widgets (MR-230)", asyn
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-insights']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
-	// Five widgets times four states (figures, loading, error, not enough history), and four histories that change what is said.
-	expect(states).toHaveLength(24);
+	// Six widgets times four states (figures, loading, error, not enough history), and four histories that change what is said.
+	expect(states).toHaveLength(28);
 	const text = (el: Element | undefined) => el?.textContent.replace(/\s+/g, " ") ?? "";
 	for (const title of [
 		"Highlights",
@@ -840,6 +840,7 @@ test("the gallery draws every state of the five Insights widgets (MR-230)", asyn
 		"Spend by envelope",
 		"Top stores",
 		"Last few months",
+		"Tag totals",
 	]) {
 		const own = states.filter((s) => text(s).includes(title));
 		expect(own.length, title).toBeGreaterThanOrEqual(4);

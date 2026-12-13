@@ -203,6 +203,10 @@ import {
 	tagFormCheck,
 	tagNameProblem,
 	tagUsage,
+	pickerTagOf,
+	lineTagChips,
+	tagSearchPath,
+	tagTotalsView,
 	takenWordProblem,
 	tagArchiveCheck,
 	tagBasis,
@@ -4406,6 +4410,49 @@ describe("tags (MR-190 to MR-193)", () => {
 		expect(usage.untaggedCount).toBe(1);
 		expect(usage.unlisted).toEqual([]);
 	});
+
+	rule(
+		"MR-275",
+		"a defined tag in a note is one chip that searches for the word as written; other words are not",
+		() => {
+			const list = defined.map(pickerTagOf);
+			expect(lineTagChips("Dinner #gift #Gift #pumpkins #groceries", list, words)).toEqual([
+				{ tagId: "tag-3", label: "Gift", query: "gift" },
+			]);
+			expect(tagSearchPath("/ledger/search", "gift")).toBe("/ledger/search?tag=gift");
+		},
+	);
+
+	rule(
+		"MR-276",
+		"tag totals sum one row, count a line the viewer may not read as Private and never name its tag",
+		() => {
+			const list = defined.map(pickerTagOf);
+			const line = (date: string, amountCents: number, note: string, hidden = false) => ({
+				date: d(date),
+				amountCents,
+				note,
+				hidden,
+			});
+			const view = tagTotalsView(
+				[
+					line("2026-12-01", -1_200, "Power #bill"),
+					line("2026-12-02", -3_000, "Bday #bill #gift"),
+					line("2026-12-03", 500, "Return #gift"),
+					line("2026-12-04", -5_400, "Florist #gift", true),
+				],
+				list,
+				words,
+				{ from: d("2026-12-01"), to: d("2026-12-10") },
+				"December 2026, so far",
+			);
+			expect(view.rows.map((r) => [r.label, r.text])).toEqual([
+				["Bill", "2 lines, $42.00 out"],
+				["Gift", "2 lines, $30.00 out, $5.00 in"],
+			]);
+			expect(view.private?.text).toBe("1 line, $54.00 out");
+		},
+	);
 
 	rule(
 		"MR-193",

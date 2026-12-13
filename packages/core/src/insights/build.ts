@@ -7,6 +7,8 @@
  */
 
 import { compareDates, dateInZone, type IsoDate } from "../dates.ts";
+import type { TagTotalsView } from "../tag-totals.ts";
+import { tagTotalsView } from "../tag-totals.ts";
 import { highlightsOf } from "./highlights.ts";
 import { spendLines, type EnvelopeLabel, type SpendLine, type StoreLabel } from "./lines.ts";
 import {
@@ -262,6 +264,7 @@ export function buildInsights(input: InsightsInput, options: InsightsOptions): I
 	};
 	return {
 		...view,
+		...(input.tags === undefined ? {} : { tagTotals: tagTotalsOf(input, today, current) }),
 		highlights: highlightsOf({
 			view,
 			asked,
@@ -316,4 +319,25 @@ function storeShifts(
 			deltaCents,
 		}))
 		.sort((a, b) => b.deltaCents - a.deltaCents || compareText(a.name, b.name));
+}
+
+/** This month so far by defined tag (MR-276): money movements are not spending, and a line the viewer may not read is counted as Private. */
+function tagTotalsOf(input: InsightsInput, today: IsoDate, current: MonthKey): TagTotalsView {
+	const tags = input.tags ?? { defined: [], words: [], hiddenEntryIds: [] };
+	const moved = new Set(input.entryFacts.filter((f) => f.movement === true).map((f) => f.entryId));
+	const hidden = new Set(tags.hiddenEntryIds);
+	return tagTotalsView(
+		input.entries
+			.filter((entry) => !moved.has(entry.id))
+			.map((entry) => ({
+				date: entry.date,
+				amountCents: entry.amountCents,
+				note: entry.note,
+				hidden: hidden.has(entry.id),
+			})),
+		tags.defined,
+		tags.words,
+		{ from: monthStart(current), to: today },
+		`${insightMonthLabel(current)}, so far`,
+	);
 }
