@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What if mode: overnight handoff</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1b1d24;--mut:#555b6b;--card:#f4f5f9;--line:#d5d8e2;--acc:#3b44c4}
+@media (prefers-color-scheme:dark){:root{--bg:#14161c;--fg:#eceef5;--mut:#a3a9ba;--card:#1d2029;--line:#32364a;--acc:#9aa3ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:1rem/1.55 system-ui,sans-serif}
+main{max-width:60rem;margin:0 auto;padding:1rem}
+h1{font-size:1.7rem}h2{margin-top:2.2rem;font-size:1.3rem;border-bottom:1px solid var(--line);padding-bottom:.3rem}
+a{color:var(--acc)}code,pre{font-family:ui-monospace,monospace;font-size:.9rem}
+pre{background:var(--card);border:1px solid var(--line);padding:.8rem;overflow-x:auto;border-radius:.5rem}
+code{background:var(--card);padding:.05rem .3rem;border-radius:.25rem}pre code{padding:0;background:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:.6rem;padding:.8rem 1rem}
+.shots{display:flex;flex-wrap:wrap;gap:1rem}
+figure{margin:0;flex:1 1 14rem;min-width:0}
+figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:.4rem}
+.wide figure{flex-basis:100%}
+figcaption{color:var(--mut);font-size:.9rem}
+video{max-width:100%;width:20rem;border:1px solid var(--line);border-radius:.4rem}
+.mermaid{background:var(--card);border-radius:.5rem;padding:.5rem;overflow-x:auto}
+</style>
+</head>
+<body>
+<main>
+<h1>What if mode: overnight handoff</h1>
+<p class="card">Pull request: <a href="https://github.com/benweese/home-budget/pull/304">#304</a>, a draft (it touches a red file, the money rules). Local review done, all gates and all 8 accessibility shards green.</p>
+
+<h2>What was built</h2>
+<ul>
+<li>A new <strong>What if</strong> page. Try changes on the next 90 days and nothing is saved: skip or move a bill, a raise (a percent or dollars per paycheck) for one person or everyone, one person losing their job, a new regular expense or income, a one-time item.</li>
+<li>Changes stack (up to twelve), each can be removed, and the page shows the lowest balance, the end balance, the first day below zero, a plain sentence on better or worse off, a chart, and the <strong>runway</strong>: how many weeks the money lasts if income stopped.</li>
+<li>Ask Bob and Discord answer plain what-ifs ("what if we get a 5% raise", "what if Morticia loses her job", "how long would we last") with no model and no cost, in the same words the page uses.</li>
+<li>"Can I spend this?" is untouched. What if sits in the sidebar between Savings plans and Ask Bob; the phone's bottom bar stays at four tabs and the Menu.</li>
+<li>The review's three findings are fixed: a moved bill now gets skipped by a later "skip every time", Bob only takes a direct-question place for a what-if it can really read, and an unused word list was removed.</li>
+</ul>
+
+<h2>How it fits together</h2>
+<pre class="mermaid">
+flowchart LR
+  F["buildForecast (unchanged)"] --> W["whatIf: copy the lines, apply each change, re-sum"]
+  F --> R["runwayWeeks / forecastRunway"]
+  W --> V["WhatIfView"]
+  R --> V
+  V --> P["What if page (web)"]
+  V --> A["Ask Bob in the app (no model)"]
+  V --> D["Bob in Discord (no model)"]
+  Q["parseWhatIfQuestion: strict grammar"] --> A
+  Q --> D
+</pre>
+
+<h2>Screenshots</h2>
+<p>Mock data (the fictional Addams household), dark theme only, taken from the PR branch. The phone shots are full-page captures, so the bottom bar shows part-way down.</p>
+<h3>Phone (390 px)</h3>
+<div class="shots">
+<figure><img src="handoff-media/phone-1-empty.png" alt="Phone: What if page with no changes yet" loading="lazy"><figcaption>Empty</figcaption></figure>
+<figure><img src="handoff-media/phone-2-raise.png" alt="Phone: a 5 percent raise added, balance better off" loading="lazy"><figcaption>With a raise</figcaption></figure>
+<figure><img src="handoff-media/phone-3-job-loss.png" alt="Phone: raise plus a job loss, worse off" loading="lazy"><figcaption>Job loss</figcaption></figure>
+<figure><img src="handoff-media/phone-4-error.png" alt="Phone: error on an empty amount" loading="lazy"><figcaption>Error</figcaption></figure>
+</div>
+<h3>Desktop (1280 px)</h3>
+<div class="shots wide">
+<figure><img src="handoff-media/desktop-1-empty.png" alt="Desktop: What if page with no changes yet" loading="lazy"><figcaption>Empty</figcaption></figure>
+<figure><img src="handoff-media/desktop-2-raise.png" alt="Desktop: a raise added" loading="lazy"><figcaption>With a raise</figcaption></figure>
+<figure><img src="handoff-media/desktop-3-job-loss.png" alt="Desktop: raise plus a job loss" loading="lazy"><figcaption>Job loss</figcaption></figure>
+<figure><img src="handoff-media/desktop-4-error.png" alt="Desktop: error on an empty amount, focus on the field" loading="lazy"><figcaption>Error</figcaption></figure>
+</div>
+
+<h2>Video</h2>
+<p>About 15 seconds, silent: add a 5% raise, then a job loss, and watch the numbers move.</p>
+<video controls muted playsinline preload="metadata" src="handoff-media/what-if-demo.mp4">Your browser can't play this video; the file is handoff-media/what-if-demo.mp4.</video>
+
+<h2>Try it yourself</h2>
+<pre><code>git fetch &amp;&amp; git checkout feat/what-if-mode
+npm ci
+npm run dev:web      # builds the app; serve it with the local Worker (npm run dev:worker)</code></pre>
+<ol>
+<li>Open <code>/what-if?as=admin</code>. You see "No changes yet" and the 90-day chart.</li>
+<li>Pick "A raise", type 5, press "Add this change". The headline says better off.</li>
+<li>Pick "Someone loses their job", choose a person, add it. Both are listed and the numbers drop.</li>
+<li>Press Remove on the raise. Only the job loss stays.</li>
+<li>Pick "A one-time expense or income" and add it empty. One error, the amount field is focused.</li>
+<li>Open Ask Bob and ask "what if we get a 5% raise", then "how long would we last".</li>
+<li>All 16 page states: <code>/gallery?part=whatif</code>.</li>
+</ol>
+
+<h2>For the year in review: the runway function</h2>
+<pre><code>runwayWeeks(input: {
+  balanceCents: number;   // bank balance today; zero or below is no runway
+  outflowCents: number;   // everything out over `days`, positive cents
+  days: number;           // whole days, 1 or more
+}): { kind: "weeks"; weeks: number } | { kind: "no-end" }
+
+forecastRunway(forecast: Forecast): Runway   // for a built forecast</code></pre>
+<p>Exported from <code>@home-budget/core</code>. Weeks = floor(balance x days / (outflow x 7)); no outflow is "no end".</p>
+
+<h2>Questions for the owner</h2>
+<ol>
+<li><strong>Red file:</strong> <code>docs/money-rules.md</code> gains MR-251 (what-if) and MR-252 (runway). Please check the runway rule: floor(opening balance x 90 / (outflow x 7)), counting every negative forecast line and no income; zero or below is 0 weeks.</li>
+<li><strong>Navigation:</strong> is a seventh sidebar page fine, or should What if be a page that is left out of the navigation (reached from a link instead)?</li>
+</ol>
+
+<h2>Skipped or not done</h2>
+<ul>
+<li>No end-to-end PR. The e2e menu, tab-bar and account specs need "What if" added when this lands.</li>
+<li>A what-if naming someone outside the household still takes a direct-question place before the household is read.</li>
+<li>The controller maps a core problem to its field by the problem's wording; covered by tests, left as is.</li>
+<li>After adding a change, focus goes to the status line, which is also a live region; left as is.</li>
+<li>Phone screenshots are full-page captures (the bottom bar shows mid-page); real devices were not used.</li>
+</ul>
+</main>
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
+mermaid.initialize({startOnLoad:true,theme:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"default"});
+</script>
+</body>
+</html>
