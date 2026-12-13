@@ -145,6 +145,8 @@ export interface LedgerEntryView {
 		readonly scheduled: IsoDate;
 		readonly changed: boolean;
 		readonly changedWords?: string;
+		/** Set when the amount is the last charge the bank posted for a variable bill, not the rule's (MR-255). */
+		readonly lastChargeWords?: string;
 	};
 	/** What kind of line it is (Bill, Subscription, Income, Transfer, Other), or none when nothing says (MR-195). */
 	readonly kind?: EntryKind;
@@ -321,6 +323,9 @@ function recurringView(
 						scheduled: line.scheduled,
 						changed: line.rule !== undefined,
 						...(line.rule === undefined ? {} : { changedWords: changedWords(line, line.rule, date) }),
+						...(line.lastCharge === undefined
+							? {}
+							: { lastChargeWords: `Planned at the last charge. The schedule says ${signed(line.lastCharge.ruleCents)}.` }),
 					},
 				}),
 		...(kind === undefined ? {} : { kind }),

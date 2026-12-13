@@ -171,6 +171,7 @@ export const RULE_WORDS: Readonly<Record<FlagRule, { readonly title: string; rea
 	"double-charge": { title: "Possible double charge", chip: "Flag: possible double charge" },
 	"new-subscription": { title: "Looks like a new subscription", chip: "Flag: new subscription?" },
 	"missing-bill": { title: "A bill hasn't shown up", chip: "Flag: bill hasn't shown up" },
+	"bill-higher": { title: "A bill came in higher", chip: "Flag: bill came in higher" },
 	"envelope-pace": { title: "Envelope may run out", chip: "Flag: envelope may run out" },
 	"canary-hit": { title: "A canary token was caught", chip: "Flag: canary token caught" },
 	"look-later": { title: "Marked to look at later", chip: "Flag: look at this later" },

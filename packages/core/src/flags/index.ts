@@ -18,6 +18,15 @@ export {
 	billPaid,
 	isWatchedBill,
 } from "./missing-bill.ts";
+export {
+	billHigherFlags,
+	billHigherReason,
+	billHigherSeverity,
+	chargeStandsForItem,
+	lastPostedCents,
+	isFixedBill,
+	BILL_HIGHER_MIN_OVER_CENTS,
+} from "./bill-higher.ts";
 export { envelopePaceFlags, paceReason, paceSeverity, plannedReason } from "./envelope-pace.ts";
 export { canaryHitFlags, canaryHitReason } from "./canary-hit.ts";
 export { lookLaterFlags, lookLaterReason, MARK_LIMIT, MARK_LIMIT_WORDS } from "./look-later.ts";

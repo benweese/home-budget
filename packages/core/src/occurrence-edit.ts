@@ -42,6 +42,9 @@ export const OCCURRENCE_AUDIT_NOTES = {
 export const OCCURRENCE_GONE =
 	"That planned line isn't on the Ledger any more. It may have been posted, or the item changed. Reload the page.";
 
+/** The save button's words on a variable bill's line (MR-255). */
+export const OCCURRENCE_SET_MONTH_WORDS = "Set this month's amount";
+
 /** What an edit says about itself everywhere: the item and the schedule stay. */
 export const OCCURRENCE_ONLY_THIS =
 	"Changes only this date. The recurring item and every other date stay as they are.";
@@ -65,6 +68,12 @@ export interface OccurrenceForm {
 	readonly scheduleWords: string;
 	/** This date was changed on its own before: "Put it back to the schedule" is offered. */
 	readonly changed: boolean;
+	/** The item is a variable bill: the form says "Set this month's amount" (MR-255). */
+	readonly variable: boolean;
+	/** The amount is the last charge the bank posted, not the rule's: "Planned at the last charge, ..." (MR-255). */
+	readonly lastChargeWords?: string;
+	/** What the rule says, signed: the Recurring page's amount, which "Update the recurring amount from now on?" would change (MR-256). */
+	readonly ruleAmountCents: number;
 	readonly saveLabel: string;
 	readonly skipLabel: string;
 	readonly skipHint: string;
@@ -143,7 +152,7 @@ const centsText = (cents: number): string => {
 /** What the schedule says for a line: its own name and amount, or the ones a change replaced. */
 const ruleOf = (line: RecurringLine, date: IsoDate) => ({
 	name: line.rule?.name ?? line.name,
-	amountCents: line.rule?.amountCents ?? line.amountCents,
+	amountCents: line.rule?.amountCents ?? line.lastCharge?.ruleCents ?? line.amountCents,
 	actual: line.rule?.actual ?? date,
 });
 
@@ -170,7 +179,14 @@ export function occurrenceForm(
 		maxDate: found.last,
 		scheduleWords: `The schedule says ${rule.name}, ${signedMoney(rule.amountCents).text} on ${shortDay(rule.actual)}.`,
 		changed: line.rule !== undefined,
-		saveLabel: "Save for this date only",
+		variable: line.variable === true,
+		...(line.lastCharge === undefined
+			? {}
+			: {
+					lastChargeWords: `Planned at the last charge, ${signedMoney(line.amountCents).text}. The schedule says ${signedMoney(line.lastCharge.ruleCents).text}.`,
+				}),
+		ruleAmountCents: rule.amountCents,
+		saveLabel: line.variable === true ? OCCURRENCE_SET_MONTH_WORDS : "Save for this date only",
 		skipLabel: "Skip this one",
 		skipHint: `Skips only ${shortDay(date)}. You can put it back, and later dates still come.`,
 		putBackLabel: "Put it back to the schedule",
@@ -327,4 +343,47 @@ export function applyOccurrencePlan(
 		(o) => !(o.itemId === plan.ref.itemId && o.scheduled === plan.ref.scheduled),
 	);
 	return plan.override === undefined ? others : [...others, plan.override];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// "Update the recurring amount from now on?" (MR-256)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The question asked after one date's amount was set to another size. Asked only of the person who may change the rule. */
+export interface RuleAmountQuestion extends OccurrenceRef {
+	/** The new size and the rule's size, in cents with no sign. */
+	readonly newCents: number;
+	readonly ruleCents: number;
+	readonly question: string;
+	/** "This date is now $12.00. The rule says $10.00." */
+	readonly detail: string;
+	readonly yesLabel: string;
+	readonly noLabel: string;
+	/** What the "No" button leaves: the change for this date stays. */
+	readonly noHint: string;
+}
+
+export const RULE_AMOUNT_QUESTION = "Update the recurring amount from now on?";
+
+/**
+ * The question to ask after a save, or none when the saved size is the rule's (or not a size). `typed` is the Amount field as typed; the
+ * form is the one the person saved from. Pure: the page asks only an admin, because only an admin changes the Recurring page.
+ */
+export function ruleAmountQuestion(form: OccurrenceForm, typed: string): RuleAmountQuestion | undefined {
+	const parsed = parseAmountText(typed);
+	if ("problem" in parsed) return undefined;
+	const cents = parsed.cents;
+	if (cents <= 0) return undefined;
+	const ruleCents = Math.abs(form.ruleAmountCents);
+	if (cents === ruleCents) return undefined;
+	return {
+		...form.ref,
+		newCents: cents,
+		ruleCents,
+		question: RULE_AMOUNT_QUESTION,
+		detail: `This date is now ${signedMoney(form.ruleAmountCents < 0 ? -cents : cents).text}. The recurring amount is ${signedMoney(form.ruleAmountCents).text}.`,
+		yesLabel: "Yes, update the recurring amount",
+		noLabel: "No, just this time",
+		noHint: "This date keeps its own amount and the recurring amount stays as it is.",
+	};
 }

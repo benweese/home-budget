@@ -54,6 +54,12 @@ const facts: z.ZodType<FlagFacts> = z.union([
 		daysLate: days,
 	}),
 	z.strictObject({
+		rule: z.literal("bill-higher"),
+		recurringId: z.string().min(1).max(64),
+		chargeCents: cents,
+		ruleCents: cents,
+	}),
+	z.strictObject({
 		rule: z.literal("envelope-pace"),
 		basis: z.enum(["pace", "planned"]),
 		spentCents: cents,

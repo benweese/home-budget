@@ -8,6 +8,7 @@ import {
 	occurrenceSkipCheck,
 	overrideProblem,
 	OCCURRENCE_ONLY_THIS,
+	type ForecastEntry,
 	type ForecastRecurring,
 	type LedgerSnapshot,
 	type OccurrenceOverride,
@@ -36,7 +37,7 @@ const pay: ForecastRecurring = {
 const forecastOf = (
 	overrides: readonly OccurrenceOverride[] | undefined,
 	recurring = [crypt, pay],
-	entries = [],
+	entries: readonly ForecastEntry[] = [],
 ) =>
 	buildForecast({
 		today,

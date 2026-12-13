@@ -12,12 +12,13 @@ import type { IsoDate } from "../dates.ts";
 import type { Envelope, EnvelopeMove } from "../envelopes.ts";
 import type { ForecastEntry, ForecastRecurring } from "../forecast.ts";
 
-/** The seven rules, each its own pure function in this folder (the seventh is a person's own mark, not a comparison). */
+/** The eight rules, each its own pure function in this folder (the seventh is a person's own mark, not a comparison). */
 export const FLAG_RULES = [
 	"big-charge",
 	"double-charge",
 	"new-subscription",
 	"missing-bill",
+	"bill-higher",
 	"envelope-pace",
 	"canary-hit",
 	"look-later",
@@ -74,6 +75,13 @@ export type FlagFacts =
 			/** The day the bank should have seen it. */
 			readonly dueDate: IsoDate;
 			readonly daysLate: number;
+	  }
+	| {
+			readonly rule: "bill-higher";
+			readonly recurringId: string;
+			/** What the bank charged, and what the recurring item says (both sizes, no sign). */
+			readonly chargeCents: number;
+			readonly ruleCents: number;
 	  }
 	| {
 			readonly rule: "envelope-pace";
