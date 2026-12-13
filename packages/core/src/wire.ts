@@ -952,3 +952,4 @@ export * from "./bob/wire.ts";
 export * from "./flags/wire.ts";
 export * from "./plans/wire.ts";
 export * from "./insights/wire.ts";
+export * from "./year-review/wire.ts";

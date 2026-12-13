@@ -1031,6 +1031,7 @@ export {
 	RECURRING_GROUP_ORDER,
 	inWords,
 	monthlyCentsOf,
+	yearlyCentsOf,
 	recurringSummary,
 	type RecurringGroupId,
 	type RecurringGroupSummary,
@@ -1416,6 +1417,7 @@ export * from "./bug-report.ts";
 export * from "./flags/index.ts";
 export * from "./plans/index.ts";
 export * from "./insights/index.ts";
+export * from "./year-review/index.ts";
 
 export {
 	VARY_ENTRY_LIMIT,
