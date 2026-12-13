@@ -1,0 +1,37 @@
+/* "Always put X in Y?" after a fix. Sizes from tokens, so large text grows it; the buttons are the shared 44px ones; nothing moves. */
+.rule-offer {
+	display: grid;
+	gap: var(--hb-space-3);
+	min-width: 0;
+}
+.rule-offer-group {
+	display: grid;
+	gap: var(--hb-space-3);
+	min-width: 0;
+	padding: var(--hb-space-3);
+	border: 2px solid var(--hb-color-brand);
+	border-radius: var(--hb-radius-control);
+}
+.rule-offer-group:focus-visible,
+.rule-offer-status:focus-visible {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.rule-offer-question,
+.rule-offer-status p {
+	margin: 0;
+}
+.rule-offer-question {
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+.rule-offer-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-3);
+}
+@media (forced-colors: active) {
+	.rule-offer-group {
+		border-color: CanvasText;
+	}
+}

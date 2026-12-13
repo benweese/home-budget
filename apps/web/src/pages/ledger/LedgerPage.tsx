@@ -7,6 +7,7 @@ import { createLedgerController, type LedgerController } from "./ledger-controll
 import { createFlagsController } from "../flags/flags-controller.ts";
 import { FlagsContext } from "../flags/flags-context.ts";
 import { useFlagFocus } from "../flags/use-flag-focus.ts";
+import { RuleOffer } from "../rule-offer/RuleOffer.tsx";
 import { FindFixPanel } from "./find/FindFixPanel.tsx";
 import { LedgerReady, type LedgerActions, type LedgerUi } from "./LedgerView.tsx";
 
@@ -189,6 +190,7 @@ export function LedgerPage({ source }: { source: DataSource }) {
 						void ctrl.start();
 					}}
 				/>
+				<RuleOffer ctrl={ctrl.ruleOffer} />
 				{state.kind === "ready" && (
 					<LedgerReady
 						view={state.view}

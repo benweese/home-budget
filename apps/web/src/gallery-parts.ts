@@ -29,7 +29,7 @@ export const GALLERY_PARTS = {
 	reconcile: { title: "Reconcile", sections: ["g-reconcile"] },
 	dashboard: { title: "Dashboard", sections: ["g-dash", "g-dash-edit"] },
 	insights: { title: "Insights widgets", sections: ["g-insights"] },
-	ledger: { title: "Lynx Ledger", sections: ["g-ledger", "g-find", "g-search"] },
+	ledger: { title: "Lynx Ledger", sections: ["g-ledger", "g-find", "g-search", "g-rule-offer"] },
 	settings: { title: "Settings and Account", sections: ["g-settings", "g-account"] },
 	values: { title: "Settings editor", sections: ["g-values"] },
 	aliases: { title: "Aliases", sections: ["g-aliases"] },

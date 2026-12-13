@@ -10,6 +10,7 @@
 
 import { batch, computed, signal } from "@preact/signals";
 import {
+	aliasNameKey,
 	aliasRenameOffer,
 	aliasSuggestions,
 	isIsoDate,
@@ -23,6 +24,7 @@ import {
 	ledgerPrivateCheck,
 	ledgerRelockCheck,
 	ledgerRemoveCheck,
+	stripNoteTags,
 	ledgerUnlockCheck,
 	ledgerReorderCheck,
 	ledgerView,
@@ -53,6 +55,7 @@ import {
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { createDragState, neighbour } from "../../move/drag-move.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
+import { createRuleOffer } from "../rule-offer/rule-offer-controller.ts";
 
 export type LoadState =
 	| { readonly kind: "loading" }
@@ -247,6 +250,8 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		if (table === undefined || from === undefined || editId.value === undefined) return { kind: "none" };
 		return aliasRenameOffer(table, { from, to: eNote.value });
 	};
+	/** "Always put X in Y?" after a line is moved to another envelope: its own controller (one offer, shared with Find and fix). */
+	const ruleOffer = createRuleOffer(source, makeRequestId);
 	const renameOffer = computed(offerOf);
 	const offerKey = (offer: RenameOffer): string | undefined =>
 		offer.kind === "add-spelling" || offer.kind === "new-alias"
@@ -795,6 +800,17 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 				result.plan.undoName,
 				"saved",
 			);
+			// A line put in another envelope may teach the aliases (the admin only; core decides, and says nothing when it can't).
+			const viewer = current.snapshot.people.find((p) => p.id === current.snapshot.viewerId);
+			void ruleOffer.propose({
+				role: viewer?.role === "admin" ? "admin" : "member",
+				merchant: eNote.value,
+				renamed: aliasNameKey(stripNoteTags(eNote.value)) !== aliasNameKey(stripNoteTags(form.values.note)),
+				fromEnvelopeId: form.values.envelopeId,
+				toEnvelopeId: eEnvelope.value,
+				moneyOut: form.direction === "out",
+				private: ePrivate.value || form.values.private,
+			});
 		} catch (error) {
 			await sayStale(error, UNSAVABLE, false);
 		} finally {
@@ -1332,6 +1348,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		eSuggestions,
 		renameOffer,
 		renameChecked,
+		ruleOffer,
 		setRename: (on: boolean) => {
 			renameTick.value = on ? offerKey(renameOffer.value) : undefined;
 		},

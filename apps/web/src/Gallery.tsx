@@ -41,6 +41,7 @@ import { dockStates } from "./gallery-bob-dock.tsx";
 import { bobStates } from "./gallery-bob.tsx";
 import { reportStates } from "./gallery-report.tsx";
 import { flagsStates, lookLaterStates } from "./gallery-flags.tsx";
+import { ruleOfferStates } from "./gallery-rule-offer.tsx";
 import { FlagsContext } from "./pages/flags/flags-context.ts";
 import { plansStates } from "./gallery-plans.tsx";
 import { insightsStates } from "./gallery-insights.tsx";
@@ -1718,6 +1719,23 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						Undo, an answer that couldn't be sent, and a line marked to look at later, closed and open).
 					</p>
 					{flagsStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-rule-offer") && (
+				<section class="gallery-section" aria-labelledby="g-rule-offer">
+					<h2 id="g-rule-offer">Always put it there? (the offer after a fix)</h2>
+					<p>
+						After the admin moves a charge to another envelope (the Lynx Ledger edit form, or Find and fix
+						when the lines are one place) the offer asks whether to make it a rule: a new one, or a change to
+						the rule that already reads it. Nothing is drawn for a Member, a Private line, money in, a line
+						renamed in the same save, or a name no alias can take.
+					</p>
+					{ruleOfferStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>
