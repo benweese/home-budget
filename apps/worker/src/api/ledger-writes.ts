@@ -30,7 +30,7 @@ import { and, count, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { z } from "zod";
 import type { Db } from "../db/index.ts";
-import { ENTRY_SOURCES, ENTRY_STATUSES, MOVEMENT_KINDS } from "../db/enums.ts";
+import { ENTRY_SOURCES, ENTRY_STATUSES, MOVEMENT_KINDS, type MovementKind } from "../db/enums.ts";
 import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
 import type { Household } from "./load.ts";
@@ -61,6 +61,7 @@ const undoKey = (undoId: string): string => `undo:${undoId}`;
 /** What the three kinds of change are called in a stored request, so an id can't be reused for another kind. */
 export type LedgerRequestKind =
 	| "add"
+	| "borrow"
 	| "edit"
 	| "private"
 	| "remove"
@@ -382,7 +383,13 @@ export interface AddWrite {
 		readonly ownerId: string;
 		readonly privateBy?: string | undefined;
 		readonly parts: readonly { readonly envelopeId: string; readonly cents: number }[];
+		/** The money movement the entry is saved as (a planned mortgage borrow); none = read from the note later, like any typed one. */
+		readonly movementKind?: MovementKind | undefined;
 	};
+	/** The kind the stored request is filed under, so its id can't be reused for another change (the default is an add). */
+	readonly kind?: LedgerRequestKind;
+	/** The audit line's words. */
+	readonly words?: string;
 	/** What the person is told, stored so a repeat of the request says the same. */
 	readonly answer: { readonly entryId: string } & Record<string, unknown>;
 }
@@ -407,12 +414,17 @@ export async function persistAdd(db: Db, write: AddWrite): Promise<void> {
 			// The session person, whatever the plan or the request said.
 			createdBy: viewer.id,
 			privateBy: entry.privateBy ?? null,
+			...(entry.movementKind === undefined ? {} : { movementKind: entry.movementKind }),
 			createdAt: at,
 			updatedAt: at,
 		}),
 		...partRows(db, id, entry.parts, always),
-		auditLine(db, { at, actorId: viewer.id, action: "create", entryId: id, words: LEDGER_ADDED }, always),
-		requestRow(db, { requestId, kind: "add", viewer, entryId: id, answer, at }, always),
+		auditLine(
+			db,
+			{ at, actorId: viewer.id, action: "create", entryId: id, words: write.words ?? LEDGER_ADDED },
+			always,
+		),
+		requestRow(db, { requestId, kind: write.kind ?? "add", viewer, entryId: id, answer, at }, always),
 	]);
 }
 

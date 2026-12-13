@@ -98,6 +98,8 @@ import type {
 	FundCorrectionUndoResult,
 	FundMoneyBody,
 	FundMoneyResult,
+	BorrowCommitBody,
+	BorrowCommitResult,
 	MovementRemoveResult,
 	MovementSaveBody,
 	MovementSaveResult,
@@ -642,6 +644,18 @@ export interface DataSource {
 	 * no longer there comes back as `gone`. Hand in the `requestId` of the press so a retry writes once.
 	 */
 	removeMovement(id: string, requestId: string): Promise<MovementRemoveResult>;
+	/**
+	 * What "Plan a borrow" reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): Partner's snapshot,
+	 * whose ledger carries the Escrow and every pot entry, so core's `planBorrow` can preview a borrow with no request.
+	 */
+	borrowSnapshot(): Promise<Snapshot>;
+	/**
+	 * Plans the borrow for real (admin only, MR-285): the server plans it again on its own rows and writes one planned Mortgage
+	 * borrow only when the plan is not blocked (a warning needs `acknowledged`). The same request id answers the same and writes once.
+	 */
+	commitBorrow(body: BorrowCommitBody): Promise<BorrowCommitResult>;
+	/** Takes a planned borrow back (the Ledger's Undo): the same words as {@link DataSource.undoTransaction}. */
+	undoBorrow(entryId: string, requestId: string): Promise<UndoResult>;
 	/**
 	 * Bob's suggested questions for the signed-in person's role, in order (a Member is offered fewer than the admin). Rejects with
 	 * {@link DataSourceError} when they can't be read. Only the words come back: a chip is asked by sending its text to {@link askBob}.

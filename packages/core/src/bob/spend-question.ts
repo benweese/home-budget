@@ -136,7 +136,7 @@ const LEADS: readonly RegExp[] = [
 /** A condition, a time span, a bill, a comparison, a second thing to look up: not a plain "can I spend this". */
 const NOT_PLAIN_TEXT =
 	"how|what|when|why|which|who|whether|if|unless|until|after|before|since|while|instead|rather|payday|paycheck|paychecks|bill|bills|mortgage|balance|monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|weekend|weeks|month|months|year|years|daily|weekly|monthly|yearly|per|each|every|yesterday|next|last|later|soon|percent|minute|minutes|hour|hours|day|days|times|than|more|less|total|only|also|then|tell|show|explain|list|give|two|three|four|five|six|seven|eight|nine|ten|twelve|dozen|couple|pair|pairs|few|several|both|apiece";
-const NOT_PLAIN = new RegExp(
+export const NOT_PLAIN = new RegExp(
 	`\\b(?:${NOT_PLAIN_TEXT})\\b|\\d\\s?%|\\d{1,2}:\\d{2}|\\b\\d{1,2}\\s?(?:am|pm)\\b|\\bw\\/|\\/(?:week|month|day|year|mo|wk)\\b`,
 	"i",
 );
@@ -197,7 +197,7 @@ function monthDay(month: number, day: number, today: IsoDate): IsoDate | undefin
 }
 
 /** Reads the one day the question names; "unset" when it names none; undefined when it names one this can't read. */
-function dayOf(text: string, today: IsoDate | undefined): { rest: string; date: string } | undefined {
+export function dayOf(text: string, today: IsoDate | undefined): { rest: string; date: string } | undefined {
 	const found: string[] = [];
 	let rest = text.replace(NOISE, " ");
 	let bad = false;
@@ -251,7 +251,7 @@ function cents(digits: string): number | undefined {
 }
 
 /** The one amount the question names, in cents; undefined when there is none, more than one, or one that isn't clean. */
-function amountOf(text: string): number | undefined {
+export function amountOf(text: string): number | undefined {
 	const marked = [...text.matchAll(DOLLAR_SIGN), ...text.matchAll(DOLLAR_WORD)];
 	if (marked.length > 1) return undefined;
 	const only = marked.at(0);
