@@ -83,6 +83,17 @@
 .acct-form > * {
 	min-width: 0;
 }
+.acct-preview {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+/* The file picker is a native control: keep it a full-size target and let it use the card's width. */
+.acct-file {
+	min-height: 44px;
+	width: 100%;
+	max-width: 100%;
+}
 .acct-actions {
 	display: flex;
 	flex-wrap: wrap;
