@@ -26,6 +26,9 @@ import {
 	parseAliasProposal,
 	ledgerOrderStep,
 	ledgerReorderCheck,
+	occurrenceEditCheck,
+	occurrenceRestoreCheck,
+	occurrenceSkipCheck,
 	envelopeCharges,
 	partnerHome,
 	partnerCheck,
@@ -3770,6 +3773,106 @@ describe("Savings plans (MR-220 to MR-227)", () => {
 		]);
 		expect(page.closed.map((r) => r.name)).toEqual(["Garden gnome"]);
 		expect(page.setAsideCents).toBe(442_000);
+	});
+});
+
+describe("planned dates of a recurring item (MR-251 to MR-253)", () => {
+	const gomez = ledgerSnapshot("gomez");
+	const today = dateInZone(demoNow, gomez.timeZone);
+	const ref = { itemId: "hearse-payment", scheduled: "2026-12-10" as const };
+	const withOverrides = (overrides: NonNullable<typeof gomez.ledger.overrides>) => ({
+		...gomez,
+		ledger: { ...gomez.ledger, overrides },
+	});
+	const linesOf = (snapshot: typeof gomez) =>
+		buildForecast({ ...snapshot.ledger, today }).days.flatMap((day) =>
+			day.lines.flatMap((l) =>
+				l.kind === "recurring" && l.itemId === ref.itemId ? [[day.date, l.amountCents] as const] : [],
+			),
+		);
+
+	rule("MR-251", "an override changes or skips one date of an item, and no other date or the item", () => {
+		expect(linesOf(gomez)).toEqual([
+			["2026-12-10", -61_200],
+			["2027-01-10", -61_200],
+			["2027-02-10", -61_200],
+		]);
+		const skipped = withOverrides([{ ...ref, action: "skip" }]);
+		expect(linesOf(skipped)).toEqual([
+			["2027-01-10", -61_200],
+			["2027-02-10", -61_200],
+		]);
+		const changed = withOverrides([
+			{ ...ref, action: "override", amountCents: -64_000, day: "2026-12-12" as const },
+		]);
+		expect(linesOf(changed)).toEqual([
+			["2026-12-12", -64_000],
+			["2027-01-10", -61_200],
+			["2027-02-10", -61_200],
+		]);
+		const forecast = buildForecast({ ...changed.ledger, today });
+		const moved = forecast.days
+			.find((day) => day.date === "2026-12-12")
+			?.lines.find((l) => l.kind === "recurring" && l.itemId === ref.itemId);
+		expect(moved).toMatchObject({ rule: { amountCents: -61_200, actual: "2026-12-10" } });
+		expect(buildForecast({ ...skipped.ledger, today }).skipped).toEqual([
+			{ ...ref, name: "Hearse payment", actual: "2026-12-10", amountCents: -61_200 },
+		]);
+	});
+
+	rule("MR-252", "edit this one, skip this one and put it back say that only this date changes", () => {
+		const edit = occurrenceEditCheck(
+			gomez,
+			{ ...ref, amountText: "640.00", name: "Hearse payment", date: "2026-12-12" },
+			demoNow,
+		);
+		expect(edit).toMatchObject({
+			ok: true,
+			plan: {
+				confirmation:
+					"Changed Hearse payment for Sat Dec 12 only. The recurring item and every other date are unchanged.",
+			},
+		});
+		expect(occurrenceSkipCheck(gomez, ref, demoNow)).toMatchObject({
+			ok: true,
+			plan: {
+				confirmation:
+					"Skipped Hearse payment for Thu Dec 10 only. Later dates still come. Put it back any time.",
+			},
+		});
+		const skipped = withOverrides([{ ...ref, action: "skip" }]);
+		expect(occurrenceRestoreCheck(skipped, ref, demoNow)).toMatchObject({
+			ok: true,
+			plan: { confirmation: "Hearse payment is back on Thu Dec 10, as the schedule says." },
+		});
+		expect(occurrenceSkipCheck(gomez, { ...ref, scheduled: "2026-12-11" as const }, demoNow)).toMatchObject({
+			ok: false,
+			kind: "gone",
+		});
+	});
+
+	rule("MR-253", "an override is ignored once an entry stands for the date", () => {
+		const stands = {
+			id: "stands-for-dec-10",
+			date: ref.scheduled,
+			amountCents: -63_000,
+			status: "pending" as const,
+			note: "Hearse payment",
+			parts: [],
+			recurring: ref,
+		};
+		const snapshot = withOverrides([{ ...ref, action: "skip" }]);
+		const forecast = buildForecast({
+			...snapshot.ledger,
+			entries: [...snapshot.ledger.entries, stands],
+			today,
+		});
+		expect(forecast.skipped).toEqual([]);
+		expect(
+			forecast.days
+				.find((day) => day.date === ref.scheduled)
+				?.lines.find((l) => l.kind === "entry" && l.entryId === stands.id),
+		).toMatchObject({ amountCents: -63_000 });
 	});
 });
 

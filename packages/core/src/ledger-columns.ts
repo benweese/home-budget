@@ -135,6 +135,17 @@ export interface LedgerEntryView {
 	readonly unlocked: boolean;
 	readonly fromBank: boolean;
 	readonly recurring: boolean;
+	/**
+	 * A planned date of a recurring item with no entry behind it: the one occurrence Edit this one and Skip this one change (MR-251).
+	 * `changed` is true when this date was changed on its own; `changedWords` then says what the rule says instead. None on a real
+	 * entry, and on the forecast's own mortgage transfers.
+	 */
+	readonly occurrence?: {
+		readonly itemId: string;
+		readonly scheduled: IsoDate;
+		readonly changed: boolean;
+		readonly changedWords?: string;
+	};
 	/** What kind of line it is (Bill, Subscription, Income, Transfer, Other), or none when nothing says (MR-195). */
 	readonly kind?: EntryKind;
 	/** The Private tag (shown to everyone, whoever can read the description). */
@@ -302,11 +313,31 @@ function recurringView(
 		unlocked: false,
 		fromBank: false,
 		recurring: true,
+		...(line.itemId === MORTGAGE_TRANSFER_ID
+			? {}
+			: {
+					occurrence: {
+						itemId: line.itemId,
+						scheduled: line.scheduled,
+						changed: line.rule !== undefined,
+						...(line.rule === undefined ? {} : { changedWords: changedWords(line, line.rule, date) }),
+					},
+				}),
 		...(kind === undefined ? {} : { kind }),
 		private: false,
 		...(owner === undefined ? {} : { owner }),
 		needsNote: false,
 	};
+}
+
+/** What a date changed on its own says it differs by: "Changed for this date only. Usually \u2212$120.00." */
+function changedWords(line: RecurringLine, rule: NonNullable<RecurringLine["rule"]>, date: IsoDate): string {
+	const parts = [
+		...(line.amountCents === rule.amountCents ? [] : [`Usually ${signed(rule.amountCents)}`]),
+		...(line.name === rule.name ? [] : [`Usually called ${rule.name}`]),
+		...(rule.actual === date ? [] : [`Usually on ${shortDay(rule.actual)}`]),
+	];
+	return `Changed for this date only.${parts.length === 0 ? "" : ` ${parts.join(". ")}.`}`;
 }
 
 /** An entry as the entry rules read it. */
@@ -327,6 +358,21 @@ export type LedgerTagKind = "today" | "locked" | "weekend" | "payday" | "holiday
 export interface LedgerTag {
 	readonly kind: LedgerTagKind;
 	readonly text: string;
+}
+
+/** A planned date a person skipped (MR-251): it counts nothing, and can be put back. */
+export interface LedgerSkippedView {
+	/** `skipped:<item>:<day>`. */
+	readonly id: string;
+	readonly itemId: string;
+	readonly scheduled: IsoDate;
+	/** The day it would have fallen on. */
+	readonly date: IsoDate;
+	readonly name: string;
+	/** What it would have been: "\u2212$120.00". */
+	readonly amountText: string;
+	/** "Skipped for Fri Dec 4 only. The rest of the schedule is unchanged." */
+	readonly words: string;
 }
 
 export interface LedgerDay {
@@ -362,6 +408,8 @@ export interface LedgerDay {
 		readonly outText: string;
 	};
 	readonly entries: readonly LedgerEntryView[];
+	/** Planned dates of recurring items a person skipped on this column (MR-251), none when nothing was. */
+	readonly skipped: readonly LedgerSkippedView[];
 	/**
 	 * The day's own order (MR-155). `ids` are the lines that have a row, in the order they are drawn (the order a reorder
 	 * request names as what it was shown); `movable` are the ones a person can pick up (not another person's Private line); `available` is
@@ -438,6 +486,17 @@ export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 		line.kind === "recurring" ? [{ date: day.date, line }] : [],
 	);
 	const hasReserve = lines.some(({ line }) => line.kind === "reserve");
+	const skipped = forecast.skipped
+		.filter((s) => dates.includes(s.actual))
+		.map((s): LedgerSkippedView => ({
+			id: `skipped:${s.itemId}:${s.scheduled}`,
+			itemId: s.itemId,
+			scheduled: s.scheduled,
+			date: s.actual,
+			name: s.name,
+			amountText: signed(s.amountCents),
+			words: `Skipped for ${shortDay(s.actual)} only. The rest of the schedule is unchanged.`,
+		}));
 
 	// The usual order: the day, money in first, then as stored. The household's own order (MR-155) goes over it.
 	const usual = [
@@ -536,6 +595,7 @@ export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 			: { dipNote: `${shortDay(low.date)} dips to ${dip.text} (${dip.words.toLowerCase()}).` }),
 		totals: { inCents, inText: signedMoney(inCents).text, outCents, outText: signedMoney(-outCents).text },
 		entries: views,
+		skipped,
 		order: {
 			ids: real.map((v) => v.id),
 			movable,
