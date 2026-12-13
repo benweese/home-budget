@@ -22,6 +22,7 @@ import { RecurringPage } from "./pages/recurring/RecurringPage.tsx";
 import { BobPage } from "./pages/bob/BobPage.tsx";
 import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
 import { ReportPage } from "./pages/report/ReportPage.tsx";
+import { BillCalendarPage } from "./pages/bill-calendar/BillCalendarPage.tsx";
 import { PlansPage } from "./pages/plans/PlansPage.tsx";
 import { EnvelopeChargesPage } from "./pages/envelope-charges/EnvelopeChargesPage.tsx";
 import { MoneyMovementsPage } from "./pages/money-movements/MoneyMovementsPage.tsx";
@@ -285,6 +286,23 @@ export function EnvelopesRoute({ load = getDataSource }: { load?: () => Promise<
 	);
 }
 
+/** The Bill calendar: both people read it (it reads Partner's snapshot, which already holds back what a Member may not see), so it needs no role. */
+export function BillCalendarRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <BillCalendarPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Bill calendar</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
 /** Savings plans: both people read and write it, and the Worker decides who sees which plan, so it needs no role. */
 export function PlansRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const [state, retry] = useLoaded(load);
@@ -490,6 +508,12 @@ export const routes: readonly Route[] = [
 		title: "Search the Ledger",
 		navExcluded: "Reached from the Search link on the Lynx Ledger, never from the Menu",
 		render: () => <LedgerSearchRoute />,
+	},
+	{
+		path: PATHS.billCalendar,
+		title: "Bill calendar",
+		nav: "Bill calendar",
+		render: () => <BillCalendarRoute />,
 	},
 	{
 		path: PATHS.envelopes,

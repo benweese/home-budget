@@ -147,6 +147,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-report")).toBe(15);
 	expect(count("g-flags")).toBe(17);
 	expect(count("g-plans")).toBe(24);
+	expect(count("g-bill-calendar")).toBe(9);
 	expect(count("g-values")).toBe(56);
 	expect(count("g-dash")).toBe(17);
 	expect(count("g-ledger")).toBe(55);
@@ -299,7 +300,15 @@ test("the sidebar's states: the flat list, the badge, the foot's Account link in
 	};
 	const pages = (el: Element) =>
 		[...el.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) => a.textContent);
-	const SIX = ["Can I spend this?", "Dashboard", "The Lynx Ledger", "Envelopes", "Savings plans", "Ask Bob"];
+	const SIX = [
+		"Can I spend this?",
+		"Dashboard",
+		"The Lynx Ledger",
+		"Bill calendar",
+		"Envelopes",
+		"Savings plans",
+		"Ask Bob",
+	];
 	// The flat list: no group, summary or heading in it, the same six pages for both people, the current page marked.
 	const admin = state("Flat list for the admin");
 	expect(pages(admin)).toEqual(SIX);

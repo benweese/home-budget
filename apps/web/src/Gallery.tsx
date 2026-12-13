@@ -42,6 +42,7 @@ import { bobStates } from "./gallery-bob.tsx";
 import { reportStates } from "./gallery-report.tsx";
 import { flagsStates, lookLaterStates } from "./gallery-flags.tsx";
 import { FlagsContext } from "./pages/flags/flags-context.ts";
+import { billCalendarStates } from "./gallery-bill-calendar.tsx";
 import { plansStates } from "./gallery-plans.tsx";
 import { insightsStates } from "./gallery-insights.tsx";
 import { spendTaxStates } from "./gallery-spend.tsx";
@@ -1737,6 +1738,22 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						else's shared plan, changing your own, and a save on its way.
 					</p>
 					{plansStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-bill-calendar") && (
+				<section class="gallery-section" aria-labelledby="g-bill-calendar">
+					<h2 id="g-bill-calendar">Bill calendar page states</h2>
+					<p>
+						Loading, an error with Try again, a month as a list of weeks and as a table (where the page is
+						wide enough), a month with a day under the cushion and a day below zero, a month with nothing due,
+						a month where the forecast ends partway, and a month wholly beyond the forecast.
+					</p>
+					{billCalendarStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

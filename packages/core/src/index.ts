@@ -1448,3 +1448,16 @@ export {
 	type UpcomingBillsOptions,
 } from "./upcoming-bills.ts";
 export { WEEK_AHEAD_DAYS, weekAhead, weekAheadSentence, type WeekAhead } from "./week-ahead.ts";
+export {
+	addMonths,
+	billCalendar,
+	isCalendarMonth,
+	calendarMonthLabel,
+	monthOf,
+	type BillCalendar,
+	type CalendarDay,
+	type CalendarMonth,
+	type DayState,
+	type IncomeLine,
+	type MonthCoverage,
+} from "./bill-calendar.ts";
