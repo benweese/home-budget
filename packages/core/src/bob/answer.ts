@@ -29,9 +29,8 @@ import {
 } from "./spend-question.ts";
 import { BOB_TOOLS, bobRoleMayUse, bobToolSpec, bobToolsForRole, type BobToolSpec } from "./specs.ts";
 import { bobVerifiedAsker, runBobTool } from "./tools.ts";
-import { mayBeWhatIfQuestion, parseWhatIfQuestion, whatIfScenariosOf } from "./what-if-question.ts";
-import { whatIfAnswerText } from "./what-if-answer.ts";
-import { whatIf } from "../what-if.ts";
+import { mayBeWhatIfQuestion, parseWhatIfQuestion } from "./what-if-question.ts";
+import { whatIfAnswer } from "./what-if-answer.ts";
 import { validateAnswer } from "./validate.ts";
 import {
 	BOB_QUESTION_MAX,
@@ -330,11 +329,17 @@ function whatIfQuestionRun(
 	const parsed = parseWhatIfQuestion(question, { people, ...(askerId === undefined ? {} : { askerId }) });
 	if (parsed === undefined) return undefined;
 	const day = parseIsoDate(today);
-	const view = whatIf(
+	const answer = whatIfAnswer(
+		parsed,
 		{ forecast: { ...partner.ledger, today: day }, people },
-		whatIfScenariosOf(parsed, day),
+		day,
+		people.at(0)?.name,
 	);
-	return run(tally, { kind: "answer", text: whatIfAnswerText(parsed, view) }, "facts");
+	return run(
+		tally,
+		{ kind: "answer", text: answer.text, ...(answer.link === undefined ? {} : { link: answer.link }) },
+		"facts",
+	);
 }
 
 /**

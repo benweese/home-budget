@@ -21,6 +21,7 @@ export const WHAT_IF_WORDS = {
 		{ value: "move-bill", label: "Move a bill to another day" },
 		{ value: "raise", label: "A raise" },
 		{ value: "job-loss", label: "Someone loses their job" },
+		{ value: "income-stops", label: "All income stops" },
 		{ value: "new-recurring", label: "A new regular expense or income" },
 		{ value: "one-off", label: "A one-time expense or income" },
 	],
@@ -43,6 +44,7 @@ export const WHAT_IF_WORDS = {
 	personLabel: "Who?",
 	noPeople: "There is no one in the household to try this on.",
 	stopsLabel: "Their income stops on",
+	stopsAllLabel: "All income stops on",
 	nameLabel: "What is it called?",
 	nameHint: "A few words, up to 40 letters. It shows only on this page.",
 	directionLegend: "Which way does the money go?",
@@ -66,6 +68,9 @@ export const WHAT_IF_WORDS = {
 	added: (label: string) => `Added: ${label}.`,
 	removed: (label: string) => `Removed: ${label}.`,
 	removedAll: "Every change is removed.",
+	addedMany: (n: number) => `Added ${String(n)} changes.`,
+	loadedFromLink: (n: number) =>
+		`Opened with ${n === 1 ? "1 change" : `${String(n)} changes`} from a link. Nothing is saved: remove any you don't want.`,
 
 	resultTitle: "What changes",
 	factsCaption: "Now and with your changes",
@@ -77,7 +82,7 @@ export const WHAT_IF_WORDS = {
 	daysBelow: "Days below zero",
 	none: "None",
 	lastBalance: (day: string) => `Balance on ${day}`,
-	runway: "If income stopped",
+	runway: "How long the money lasts",
 	on: (day: string) => `on ${day}`,
 
 	chartTitle: "The balance, day by day",
@@ -89,4 +94,23 @@ export const WHAT_IF_WORDS = {
 	numbers: "Show the numbers",
 	numbersCaption: "The balance at the end of each day",
 	day: "Day",
+
+	cutsTitle: "Ways to cut",
+	cutsIntro:
+		"Cuts worked out from your own bills and envelopes, biggest saving first, for the changes above. Never the mortgage, Escrow, loans or savings. Adding one only adds it to your changes: nothing is saved.",
+	cutsErrorTitle: "Couldn't work out the cuts",
+	cutsErrorBody: "The rest of the page still works. Add or remove a change and try again.",
+	cutsNothingTitle: "Nothing to cut",
+	groups: {
+		subscription: "Subscription",
+		"variable bill": "Variable bill",
+		"flex spending": "Flex spending",
+		"big bill": "Big bill",
+		envelope: "Envelope",
+	},
+	addCut: "Add to what if",
+	addCutLabel: (name: string) => `Add to what if: ${name}`,
+	addChosen: (n: number) => (n === 1 ? "Add this cut" : `Add these ${String(n)} cuts`),
+	chosenTitle: "The smallest set",
+	listTitle: "Every cut, biggest first",
 } as const;

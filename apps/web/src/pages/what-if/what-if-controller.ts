@@ -1,9 +1,10 @@
 /**
  * Everything the What if page does, as signals: the snapshot, the list of changes, the form and its mistakes, and what the last press
  * said. It reads only through a {@link DataSource} (`partnerSnapshot`) and writes nothing anywhere: the changes live in this
- * controller and go when the page does. Every money rule is core's (`whatIf`, `whatIfProblem`, `parsePercentText`,
- * `parseAmountText`); the only thing here is turning what was typed into a scenario. The components only show these signals, so this is
- * also what the tests drive.
+ * controller and go when the page does. Every money rule is core's (`whatIf`, `whatIfCuts`, `whatIfProblem`, `parsePercentText`,
+ * `parseAmountText`, `scenariosFromQuery`); the only thing here is turning what was typed into a scenario. A link from Ask Bob
+ * (`/what-if?raise=5`) opens with its changes already in the list, read strictly by core, still removable, and never saved. The
+ * components only show these signals, so this is also what the tests drive.
  */
 
 import { batch, computed, signal } from "@preact/signals";
@@ -12,11 +13,14 @@ import {
 	dayFromText,
 	parseAmountText,
 	parsePercentText,
+	scenariosFromQuery,
 	whatIf,
 	whatIfBills,
+	whatIfCuts,
 	whatIfProblem,
 	WHAT_IF_MAX_SCENARIOS,
 	type IsoDate,
+	type WhatIfCuts,
 	type WhatIfInput,
 	type WhatIfScenario,
 	type WhatIfView,
@@ -24,12 +28,14 @@ import {
 import type { DataSource } from "../../data/data-source.ts";
 import { WHAT_IF_WORDS as W } from "./what-if-words.ts";
 
-export type FormKind = "skip-bill" | "move-bill" | "raise" | "job-loss" | "new-recurring" | "one-off";
+export type FormKind =
+	"skip-bill" | "move-bill" | "raise" | "job-loss" | "income-stops" | "new-recurring" | "one-off";
 export const FORM_KINDS: readonly FormKind[] = [
 	"skip-bill",
 	"move-bill",
 	"raise",
 	"job-loss",
+	"income-stops",
 	"new-recurring",
 	"one-off",
 ];
@@ -100,6 +106,12 @@ export interface Ready {
 	readonly people: readonly { readonly id: string; readonly name: string }[];
 }
 
+/** The ways to cut for the changes on the list: core's `whatIfCuts`, or nothing yet, or that it could not be worked out. */
+export type CutsState =
+	| { readonly kind: "loading" }
+	| { readonly kind: "error" }
+	| { readonly kind: "ready"; readonly cuts: WhatIfCuts };
+
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error" }
@@ -161,6 +173,17 @@ export function createWhatIfController(source: DataSource) {
 		return r === undefined ? undefined : whatIf(r.input, scenarios.value);
 	});
 
+	/** The ways to cut for what is on the list now. */
+	const cutsState = computed((): CutsState => {
+		const r = ready();
+		if (r === undefined) return { kind: "loading" };
+		try {
+			return { kind: "ready", cuts: whatIfCuts(r.input, scenarios.value) };
+		} catch {
+			return { kind: "error" };
+		}
+	});
+
 	/** The scenario the form holds, or the mistakes in it. */
 	function scenarioOf(d: Draft, r: Ready, id: string): { scenario: WhatIfScenario } | { errors: Errors } {
 		const day = (text: string, field: FieldId): IsoDate | Errors =>
@@ -214,6 +237,11 @@ export function createWhatIfController(source: DataSource) {
 				if (isErrors(from)) return { errors: from };
 				return { scenario: { id, kind: "job-loss", personId: d.personId, from } };
 			}
+			case "income-stops": {
+				const from = day(d.from, "from");
+				if (isErrors(from)) return { errors: from };
+				return { scenario: { id, kind: "income-stops", from } };
+			}
 			case "new-recurring":
 			case "one-off": {
 				const when = d.kind === "one-off" ? day(d.on, "on") : day(d.first, "first");
@@ -241,6 +269,30 @@ export function createWhatIfController(source: DataSource) {
 		}
 	}
 
+	/** Puts scenarios on the list (each with a new id), as many as fit; says so on the status, or says the list is full. */
+	function addMany(list: readonly WhatIfScenario[]): void {
+		if (list.length === 0) return;
+		const room = WHAT_IF_MAX_SCENARIOS - scenarios.value.length;
+		if (room <= 0) {
+			status.value = W.limit(WHAT_IF_MAX_SCENARIOS);
+			focusOn("status");
+			return;
+		}
+		const made = list.slice(0, room).map((scenario): WhatIfScenario => {
+			counter += 1;
+			return { ...scenario, id: `change-${String(counter)}` };
+		});
+		scenarios.value = [...scenarios.value, ...made];
+		const labels = made.map((m) => view.value?.items.find((i) => i.id === m.id)?.label ?? "");
+		status.value =
+			made.length === 1
+				? W.added(labels.at(0) ?? "")
+				: made.length < list.length
+					? `${W.addedMany(made.length)} ${W.limit(WHAT_IF_MAX_SCENARIOS)}`
+					: W.addedMany(made.length);
+		focusOn("status");
+	}
+
 	return {
 		load,
 		scenarios,
@@ -249,8 +301,12 @@ export function createWhatIfController(source: DataSource) {
 		status,
 		focus,
 		view,
-		/** Reads the snapshot (and says so when it can't). */
-		async open(): Promise<void> {
+		cuts: cutsState,
+		/**
+		 * Reads the snapshot (and says so when it can't). `search` is the page's query string: the changes a link from Ask Bob carries are
+		 * read by core (strictly: whatever it can't read is left out) and put on the list, unless the list already has changes.
+		 */
+		async open(search = ""): Promise<void> {
 			load.value = { kind: "loading" };
 			try {
 				const snapshot = await source.partnerSnapshot();
@@ -262,9 +318,14 @@ export function createWhatIfController(source: DataSource) {
 					bills: whatIfBills(snapshot.ledger.recurring),
 					people,
 				};
+				const fromLink = scenarios.value.length === 0 ? scenariosFromQuery(search, today) : [];
 				batch(() => {
 					load.value = { kind: "ready", ready: next };
 					draft.value = blankDraft(draft.value.kind, today, next);
+					if (fromLink.length > 0) {
+						scenarios.value = fromLink;
+						status.value = W.loadedFromLink(fromLink.length);
+					}
 				});
 			} catch {
 				load.value = { kind: "error" };
@@ -328,6 +389,19 @@ export function createWhatIfController(source: DataSource) {
 				status.value = W.removed(label);
 			});
 			focusOn("status");
+		},
+		/** Puts one way to cut on the list (by its id from {@link CutsState}), as a change that can be removed like any other. */
+		addCut(id: string): void {
+			const state = cutsState.value;
+			if (state.kind !== "ready") return;
+			const cut = state.cuts.cuts.find((c) => c.id === id);
+			if (cut !== undefined) addMany([cut.scenario]);
+		},
+		/** Puts the smallest set of cuts core chose on the list. */
+		addChosenCuts(): void {
+			const state = cutsState.value;
+			if (state.kind !== "ready") return;
+			addMany(state.cuts.chosen.map((c) => c.scenario));
 		},
 		/** Takes every change off the list. */
 		clear(): void {

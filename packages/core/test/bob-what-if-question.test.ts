@@ -96,7 +96,12 @@ describe("a job loss", () => {
 		["what if gomez and gomez lose their jobs", ["gomez"]],
 		["what if I get laid off", ["gomez"]],
 	])("%s", (question, ids) => {
-		expect(parse(question)).toEqual({ kind: "job-loss", personIds: ids });
+		const everyone = /\bwe\b/.test(question);
+		expect(parse(question)).toEqual({
+			kind: "job-loss",
+			personIds: ids,
+			...(everyone ? { everyone: true } : {}),
+		});
 	});
 
 	it.each([
@@ -115,18 +120,25 @@ describe("a job loss", () => {
 describe("the runway", () => {
 	it.each([
 		"how long would we last?",
-		"How long could we last without income",
-		"how long would we last if we lost our jobs",
 		"how long would our money last",
-		"how many weeks could we last if income stopped",
-		"how many weeks would we survive with no income",
 		"how many weeks of runway do we have",
 		"what is our runway",
 		"what's our runway?",
 		"how much runway do we have",
+	])("%s asks for the runway as it stands", (question) => {
+		expect(parse(question)).toEqual({ kind: "runway", withoutIncome: false });
+	});
+
+	it.each([
+		"How long could we last without income",
+		"how long would we last if we lost our jobs",
+		"how many weeks could we last if income stopped",
+		"how many weeks would we survive with no income",
 		"hey bob, how long would we last if we stopped getting paid",
-	])("%s", (question) => {
-		expect(parse(question)).toEqual({ kind: "runway" });
+		"how long would we last if our paychecks stopped",
+		"how many weeks of runway do we have without any income",
+	])("%s asks for the runway with all income stopped", (question) => {
+		expect(parse(question)).toEqual({ kind: "runway", withoutIncome: true });
 	});
 
 	it.each([
@@ -204,7 +216,21 @@ describe("whatIfScenariosOf", () => {
 			{ id: "bob-1", kind: "job-loss", personId: "a", from: today },
 			{ id: "bob-2", kind: "job-loss", personId: "b", from: today },
 		]);
-		expect(whatIfScenariosOf({ kind: "runway" }, today)).toEqual([]);
+		expect(whatIfScenariosOf({ kind: "runway", withoutIncome: false }, today)).toEqual([]);
+		expect(whatIfScenariosOf({ kind: "runway", withoutIncome: true }, today)).toEqual([
+			{ id: "bob-1", kind: "income-stops", from: today },
+		]);
+		// Everyone losing their jobs is all income stopping; two named people are one job loss each.
+		expect(whatIfScenariosOf({ kind: "job-loss", personIds: ["a", "b"], everyone: true }, today)).toEqual([
+			{ id: "bob-1", kind: "income-stops", from: today },
+		]);
+		expect(whatIfScenariosOf({ kind: "income-stops" }, today)).toEqual([
+			{ id: "bob-1", kind: "income-stops", from: today },
+		]);
+		expect(whatIfScenariosOf({ kind: "cut" }, today)).toEqual([]);
+		expect(whatIfScenariosOf({ kind: "cut", given: { kind: "job-loss", personIds: ["a"] } }, today)).toEqual([
+			{ id: "bob-1", kind: "job-loss", personId: "a", from: today },
+		]);
 	});
 });
 
@@ -261,19 +287,48 @@ describe("the words of an answer", () => {
 			{ forecast: { today, openingCents, entries: [], recurring, envelopes: [], moves: [] }, people },
 			[],
 		);
-	const runway = { kind: "runway" } as const;
+	const runway = { kind: "runway", withoutIncome: false } as const;
+	const without = { kind: "runway", withoutIncome: true } as const;
+	const stopped = (openingCents: number, recurring: ForecastRecurring[]) =>
+		whatIf({ forecast: { today, openingCents, entries: [], recurring, envelopes: [], moves: [] }, people }, [
+			{ id: "s", kind: "income-stops", from: today },
+		]);
 
 	it("at zero, under a week, some weeks, and no end", () => {
 		expect(whatIfAnswerText(runway, view(0, [bill]))).toContain("at or below zero today");
-		expect(whatIfAnswerText(runway, view(1, [bill]))).toContain(
-			"If income stopped today, you would last less than 1 week.",
+		expect(whatIfAnswerText(without, stopped(0, [bill]))).toContain("at or below zero today");
+		expect(whatIfAnswerText(without, stopped(1, [bill]))).toContain(
+			"If all income stopped today, the money would last less than 1 week.",
 		);
-		expect(whatIfAnswerText(runway, view(1_000_000, [bill]))).toMatch(
-			/If income stopped today, you would last about \d+ weeks\./,
+		expect(whatIfAnswerText(without, stopped(1_000_000, [bill]))).toMatch(
+			/If all income stopped today, the money would last about \d+ weeks\./,
 		);
-		expect(whatIfAnswerText(runway, view(1_000, []))).toContain(
-			"If income stopped today, there would be no end: nothing is going out.",
+		expect(whatIfAnswerText(without, stopped(1_000, []))).toContain(
+			"If all income stopped today, the money would not run out: what comes in covers what goes out.",
 		);
+	});
+
+	it("a plain runway shows the runway as it stands and with all income stopped", () => {
+		const paycheck: ForecastRecurring = {
+			id: "pay",
+			name: "Gomez's pay",
+			amountCents: 500_000,
+			paycheck: "paycheck",
+			ownerId: "gomez",
+			schedule: { unit: "month", every: 1, day: 14, start: parseIsoDate("2026-01-01"), shift: "none" },
+		};
+		const recurring = [bill, paycheck];
+		const text = whatIfAnswerText(runway, view(1_000_000, recurring), stopped(1_000_000, recurring));
+		const lines = text.split("\n");
+		expect(lines.at(0)).toBe(
+			"As things stand, the money would not run out: what comes in covers what goes out.",
+		);
+		expect(lines.at(1)).toMatch(/^If all income stopped today, the money would last about \d+ weeks\.$/);
+		expect(lines.at(2)).toContain("and the income it expects.");
+		// With no second view only the runway as it stands is said.
+		expect(whatIfAnswerText(runway, view(1_000_000, recurring)).split("\n")).toHaveLength(2);
+		// The question with all income stopped says it counts none.
+		expect(whatIfAnswerText(without, stopped(1_000_000, recurring))).toContain("with no income at all.");
 	});
 
 	it("a what-if starts with what was tried and saves nothing", () => {

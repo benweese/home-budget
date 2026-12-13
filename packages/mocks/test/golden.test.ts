@@ -96,6 +96,10 @@ import {
 	reconcilePage,
 	dateInZone,
 	whatIf,
+	whatIfCuts,
+	whatIfPath,
+	scenariosFromQuery,
+	forecastRunway,
 	runwayWeeks,
 	envelopeNameFor,
 	envelopeReserve,
@@ -4695,18 +4699,127 @@ describe("What if (MR-251, MR-252)", () => {
 		expect(tried([]).tone).toBe("same");
 	});
 
-	rule("MR-252", "the runway is the bank balance over the average weekly outflow, rounded down", () => {
-		expect(runwayWeeks({ balanceCents: 90_000, outflowCents: 9_000, days: 90 })).toEqual({
-			kind: "weeks",
-			weeks: 128,
-		});
-		expect(runwayWeeks({ balanceCents: 1_000_000, outflowCents: 1_800_000, days: 90 })).toEqual({
-			kind: "weeks",
-			weeks: 7,
-		});
-		expect(runwayWeeks({ balanceCents: -1, outflowCents: 0, days: 90 })).toEqual({ kind: "weeks", weeks: 0 });
-		expect(runwayWeeks({ balanceCents: 1, outflowCents: 0, days: 90 })).toEqual({ kind: "no-end" });
-		expect(tried([]).baseline.runway).toEqual({ kind: "weeks", weeks: 6 });
-		expect(snapshot.ledger.openingCents).toBe(587_400);
-	});
+	rule(
+		"MR-252",
+		"the runway follows the scenario: the balance over the average weekly net burn, rounded down",
+		() => {
+			// Old call shape: no income, the same weeks as before.
+			expect(runwayWeeks({ balanceCents: 90_000, outflowCents: 9_000, days: 90 })).toEqual({
+				kind: "weeks",
+				weeks: 128,
+			});
+			expect(runwayWeeks({ balanceCents: 1_000_000, outflowCents: 1_800_000, days: 90 })).toEqual({
+				kind: "weeks",
+				weeks: 7,
+			});
+			// Income that still arrives is taken off what goes out; covering it all is no end.
+			expect(
+				runwayWeeks({ balanceCents: 1_000_000, outflowCents: 1_800_000, incomeCents: 900_000, days: 90 }),
+			).toEqual({ kind: "weeks", weeks: 14 });
+			expect(
+				runwayWeeks({ balanceCents: 1_000_000, outflowCents: 1_800_000, incomeCents: 1_800_000, days: 90 }),
+			).toEqual({ kind: "no-end" });
+			expect(runwayWeeks({ balanceCents: -1, outflowCents: 0, days: 90 })).toEqual({
+				kind: "weeks",
+				weeks: 0,
+			});
+			expect(runwayWeeks({ balanceCents: 1, outflowCents: 0, days: 90 })).toEqual({ kind: "no-end" });
+			// The Addams household: the dividends and the gallery cover the bills, so there is no end as things stand.
+			expect(tried([]).baseline.runway).toEqual({ kind: "no-end" });
+			expect(snapshot.ledger.openingCents).toBe(587_400);
+			// One person's job loss keeps the other's paychecks (Gomez's dividends still arrive).
+			expect(
+				tried([{ id: "a", kind: "job-loss", personId: "morticia", from: today }]).scenario.runway,
+			).toEqual({ kind: "no-end" });
+			// All income stopping is the old question: about 6 weeks of the $5,874.00.
+			expect(tried([{ id: "a", kind: "income-stops", from: today }]).scenario.runway).toEqual({
+				kind: "weeks",
+				weeks: 6,
+			});
+			expect(forecastRunway(buildForecast({ ...snapshot.ledger, today }), { countIncome: false })).toEqual({
+				kind: "weeks",
+				weeks: 6,
+			});
+		},
+	);
+
+	rule(
+		"MR-253",
+		"what can be cut: subscriptions, flexible bills, big fixed bills and weekly envelopes, never the mortgage, loans or savings",
+		() => {
+			const cuts = whatIfCuts({ forecast: { ...snapshot.ledger, today }, people }, [
+				{ id: "a", kind: "income-stops", from: today },
+			]);
+			expect(cuts.cuts.map((c) => [c.name, c.group, c.basisPoints, c.savingsCents, c.monthlyCents])).toEqual([
+				["Groceries", "envelope", 2_500, 70_690, 23_563],
+				["Shopping", "envelope", 2_500, 28_450, 9_483],
+				["Eating out", "envelope", 2_500, 23_713, 7_904],
+				["Electric (Fester's light bulbs)", "variable bill", 2_500, 16_014, 5_338],
+				["Thing's manicure", "flex spending", 2_500, 4_375, 1_458],
+			]);
+			// Never: the set-aside, the transfer, the paychecks, the fund and the small fixed bill (Crypt insurance, $98.00).
+			const text = cuts.lines.map((l) => l.text).join("\n");
+			for (const never of ["set-aside", "allowance", "dividends", "gallery", "Crypt", "fester"]) {
+				expect(text.toLowerCase()).not.toContain(never === "fester" ? "fester's fund" : never.toLowerCase());
+			}
+		},
+	);
+
+	rule(
+		"MR-254",
+		"the smallest set of cuts that keeps the balance at zero or more, or the plain words that none does",
+		() => {
+			const stops: Parameters<typeof whatIf>[1] = [{ id: "a", kind: "income-stops", from: today }];
+			const gap = whatIfCuts({ forecast: { ...snapshot.ledger, today }, people }, stops);
+			// All income stopping leaves the Addams household $5,781.10 below zero at its lowest point; every cut that helps saves $1,432.42.
+			expect(gap.state).toBe("not-closable");
+			expect(gap.shortfallCents).toBe(578_110);
+			expect(gap.chosen.map((c) => c.name)).toEqual([
+				"Groceries",
+				"Shopping",
+				"Eating out",
+				"Electric (Fester's light bulbs)",
+				"Thing's manicure",
+			]);
+			expect(gap.chosenSavingsCents).toBe(143_242);
+			expect(gap.leftCents).toBe(434_868);
+			// A bigger balance closes it with fewer cuts, the largest saving first; with no shortfall nothing has to be cut.
+			const richer = (openingCents: number) =>
+				whatIfCuts({ forecast: { ...snapshot.ledger, today, openingCents }, people }, stops);
+			const small = richer(587_400 + 578_110 - 70_000);
+			expect(small.state).toBe("closed");
+			expect(small.chosen.map((c) => c.name)).toEqual(["Groceries"]);
+			expect(small.shortfallCents).toBe(70_000 - 0);
+			expect(richer(587_400 + 578_110).state).toBe("no-shortfall");
+			expect(whatIfCuts({ forecast: { ...snapshot.ledger, today }, people }, []).state).toBe("no-shortfall");
+		},
+	);
+
+	rule(
+		"MR-255",
+		"a what-if is a link: the scenarios as a strict query, read back the same, the rest left out",
+		() => {
+			const stopsAndCut: Parameters<typeof whatIf>[1] = [
+				{ id: "a", kind: "income-stops", from: today },
+				{ id: "b", kind: "cut", target: { kind: "envelope", id: "groceries" }, basisPoints: 2_500 },
+				{
+					id: "c",
+					kind: "raise",
+					personId: "gomez",
+					from: today,
+					change: { kind: "percent", basisPoints: 500 },
+				},
+			];
+			expect(whatIfPath(stopsAndCut, today)).toBe("/what-if?stop&cut-env=groceries,2500&raise=5,gomez");
+			expect(whatIfPath([], today)).toBe("/what-if");
+			const back = scenariosFromQuery("stop&cut-env=groceries,2500&raise=5,gomez", today);
+			expect(tried(back).scenario.endCents).toBe(tried(stopsAndCut).scenario.endCents);
+			// Unknown keys, unreadable values and more than twelve are left out, and nothing throws.
+			expect(scenariosFromQuery("as=admin&raise=abc&loss=&stop&junk", today).map((x) => x.kind)).toEqual([
+				"income-stops",
+			]);
+			expect(scenariosFromQuery(Array.from({ length: 20 }, () => "stop").join("&"), today)).toHaveLength(12);
+			expect(scenariosFromQuery("x".repeat(5_000), today)).toEqual([]);
+		},
+	);
 });

@@ -1,6 +1,6 @@
 # 0034. What if is the forecast with changes tried on a copy, and nothing is saved
 
-- **Status:** Accepted
+- **Status:** Accepted (the runway part is changed by [0035](./0035-what-if-runway-follows-the-scenario-links-and-cuts))
 - **Date:** 2026-12-13
 
 ## Context

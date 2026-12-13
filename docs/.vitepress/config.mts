@@ -129,6 +129,10 @@ export default defineConfig({
 						text: "0034 What if is a copy of the forecast",
 						link: "/adr/0034-what-if-is-a-copy-of-the-forecast",
 					},
+					{
+						text: "0035 The runway follows the scenario",
+						link: "/adr/0035-what-if-runway-follows-the-scenario-links-and-cuts",
+					},
 				],
 			},
 		],

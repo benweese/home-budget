@@ -8,12 +8,19 @@ import {
 	parseIsoDate,
 	whatIf,
 	whatIfBills,
+	whatIfCuts,
 	type ForecastRecurring,
 	type Schedule,
 	type WhatIfScenario,
 } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
-import { blankDraft, type Draft, type Errors, type Ready } from "./pages/what-if/what-if-controller.ts";
+import {
+	blankDraft,
+	type CutsState,
+	type Draft,
+	type Errors,
+	type Ready,
+} from "./pages/what-if/what-if-controller.ts";
 import { WhatIfView, type WhatIfUi } from "./pages/what-if/WhatIfPage.tsx";
 
 const d = parseIsoDate;
@@ -39,11 +46,17 @@ const recurring = [
 		"Gomez's dividends",
 		310_000,
 		{ unit: "week", every: 2, weekday: 5, start: d("2026-01-02"), shift: "before" },
-		{ paycheck: "paycheck", ownerId: "gomez" },
+		{ paycheck: "paycheck", ownerId: "gomez", kind: "income" },
 	),
-	item("gallery", "Morticia's gallery", 145_000, monthly(15), { paycheck: "paycheck", ownerId: "morticia" }),
-	item("crypt-insurance", "Crypt insurance", -9_800, monthly("last")),
-	item("electric", "Electric", -21_350, monthly(20)),
+	item("gallery", "Morticia's gallery", 145_000, monthly(15), {
+		paycheck: "paycheck",
+		ownerId: "morticia",
+		kind: "income",
+	}),
+	item("crypt-insurance", "Crypt insurance", -9_800, monthly("last"), { kind: "fixed" }),
+	item("electric", "Electric", -21_350, monthly(20), { kind: "variable bill" }),
+	item("streaming", "Raven streaming", -1_500, monthly(5), { kind: "subscription" }),
+	item("gym", "Mausoleum gym", -4_000, monthly(8), { kind: "subscription" }),
 ];
 const people = [
 	{ id: "gomez", name: "Gomez" },
@@ -65,6 +78,8 @@ const UI: WhatIfUi = {
 	onAdd: () => {},
 	onRemove: () => {},
 	onClear: () => {},
+	onAddCut: () => {},
+	onAddChosen: () => {},
 };
 
 const state = (
@@ -72,10 +87,25 @@ const state = (
 	scenarios: readonly WhatIfScenario[],
 	ui: Partial<WhatIfUi> = {},
 	r: Ready = ready,
+	cuts?: CutsState,
 ): { readonly title: string; readonly node: ComponentChildren } => ({
 	title,
-	node: <WhatIfView ready={r} view={whatIf(r.input, scenarios)} ui={{ ...UI, ...ui }} />,
+	node: (
+		<WhatIfView
+			ready={r}
+			view={whatIf(r.input, scenarios)}
+			cuts={cuts ?? { kind: "ready", cuts: whatIfCuts(r.input, scenarios) }}
+			ui={{ ...UI, ...ui }}
+		/>
+	),
 });
+
+/** The household with another bank balance (what decides whether the cuts close the gap). */
+const withOpening = (openingCents: number): Ready => ({
+	...ready,
+	input: { ...input, forecast: { ...input.forecast, openingCents } },
+});
+const STOPS: WhatIfScenario = { id: "s", kind: "income-stops", from: today };
 
 const draft = (over: Partial<Draft>): Draft => ({ ...blankDraft("skip-bill", today, ready), ...over });
 const errors = (found: Errors): Partial<WhatIfUi> => ({ errors: found });
@@ -151,4 +181,18 @@ export const whatIfStates = (): readonly { readonly title: string; readonly node
 		...errors({ on: "That day has already passed." }),
 	}),
 	state("What if: a household with no bills", [], {}, { ...ready, bills: [] }),
+	state("What if: the form for all income stopping", [], { draft: draft({ kind: "income-stops" }) }),
+	state("What if: all income stops, the ways to cut close the gap", [STOPS], {}, withOpening(80_000)),
+	state("What if: all income stops, even every cut leaves a gap", [STOPS], {}, withOpening(20_000)),
+	state("What if: ways to cut with no shortfall", []),
+	state(
+		"What if: nothing to cut",
+		[],
+		{},
+		{
+			...ready,
+			input: { ...input, forecast: { ...input.forecast, recurring: recurring.slice(0, 2) } },
+		},
+	),
+	state("What if: the ways to cut could not be worked out", [], {}, ready, { kind: "error" }),
 ];

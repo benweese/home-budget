@@ -144,3 +144,8 @@
 		stroke: CanvasText;
 	}
 }
+/* A way to cut: the same row as a change, with its group in quieter words. */
+.whatif-cut-group {
+	color: var(--hb-color-text-muted);
+	font-weight: 400;
+}

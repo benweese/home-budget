@@ -328,3 +328,168 @@ describe("the helpers", () => {
 		});
 	});
 });
+
+describe("opening from a link", () => {
+	const openWith = async (search: string) => {
+		const ctrl = createWhatIfController(createMockDataSource({ as: "member" }));
+		await ctrl.open(search);
+		return ctrl;
+	};
+
+	it("puts the changes the link carries on the list, with a status, and nothing else", async () => {
+		const ctrl = await openWith("?raise=5&loss=morticia");
+		expect(ctrl.scenarios.value.map((s) => s.kind)).toEqual(["raise", "job-loss"]);
+		expect(ctrl.view.value?.items.map((i) => i.label)).toEqual([
+			"A 5% raise for everyone's pay, from Thu, Dec 3",
+			"Morticia's income stops on Thu, Dec 3",
+		]);
+		expect(ctrl.status.value).toBe(W.loadedFromLink(2));
+		expect(ctrl.status.value).toContain("Nothing is saved");
+		expect(ctrl.focus.value.id).toBe("none");
+	});
+
+	it("each one can be removed like any other, and new ones still get their own ids", async () => {
+		const ctrl = await openWith("raise=5");
+		ctrl.remove("link-1");
+		expect(ctrl.scenarios.value).toEqual([]);
+		await ctrl.open("raise=5&stop");
+		expect(ctrl.scenarios.value).toHaveLength(2);
+		ctrl.setKind("one-off");
+		ctrl.set("label", "Roof");
+		ctrl.set("amount", "100");
+		ctrl.add();
+		expect(new Set(ctrl.scenarios.value.map((s) => s.id)).size).toBe(3);
+	});
+
+	it("says it in the singular for one change", () => {
+		expect(W.loadedFromLink(1)).toContain("1 change from a link");
+		expect(W.loadedFromLink(3)).toContain("3 changes from a link");
+	});
+
+	it("garbage, an unknown person and an empty query are read safely: left out, or listed with the reason", async () => {
+		for (const search of [
+			"",
+			"?",
+			"?nonsense",
+			"?raise=abc",
+			`?${"&".repeat(5_000)}`,
+			"?as=admin&mock=empty",
+		]) {
+			const ctrl = await openWith(search);
+			expect(ctrl.scenarios.value).toEqual([]);
+			expect(ctrl.status.value).toBe("");
+		}
+		const ctrl = await openWith("?loss=fester");
+		expect(ctrl.view.value?.items.at(0)).toMatchObject({
+			label: "A job loss",
+			applied: false,
+			effect: "Nothing to change: that person isn't in the household.",
+		});
+	});
+
+	it("reads at most twelve, and a changed list is not replaced when it is opened again", async () => {
+		const ctrl = await openWith(Array.from({ length: 20 }, () => "stop").join("&"));
+		expect(ctrl.scenarios.value).toHaveLength(12);
+		await ctrl.open("raise=5");
+		expect(ctrl.scenarios.value).toHaveLength(12);
+	});
+
+	it("writes nothing: only the snapshot is read", async () => {
+		const base = createMockDataSource({ as: "member" });
+		const calls: string[] = [];
+		const source = new Proxy(base, {
+			get: (target, key: string) => {
+				const value: unknown = Reflect.get(target, key);
+				if (typeof value !== "function") return value;
+				return (...args: unknown[]): unknown => {
+					calls.push(key);
+					return Reflect.apply(value, target, args);
+				};
+			},
+		});
+		const ctrl = createWhatIfController(source);
+		await ctrl.open("?raise=5&cut=crypt-insurance");
+		expect(new Set(calls)).toEqual(new Set(["partnerSnapshot", "now"]));
+	});
+});
+
+describe("all income stops, and the ways to cut", () => {
+	it("all income stops is added from its own form kind", async () => {
+		const { ctrl } = await opened();
+		expect(isFormKind("income-stops")).toBe(true);
+		ctrl.setKind("income-stops");
+		ctrl.add();
+		expect(ctrl.view.value?.items.at(0)?.label).toBe("All income stops on Thu, Dec 3");
+		expect(ctrl.errors.value).toEqual({});
+		ctrl.setKind("income-stops");
+		ctrl.set("from", "");
+		ctrl.add();
+		expect(ctrl.errors.value).toEqual({ from: W.pickDay });
+	});
+
+	it("the cuts follow the list: loading, then ready, and different once a change is added", async () => {
+		const source = createMockDataSource({ as: "member" });
+		const ctrl = createWhatIfController(source);
+		expect(ctrl.cuts.value).toEqual({ kind: "loading" });
+		await ctrl.open();
+		const before = ctrl.cuts.value;
+		expect(before.kind).toBe("ready");
+		ctrl.setKind("income-stops");
+		ctrl.add();
+		const after = ctrl.cuts.value;
+		expect(after.kind === "ready" && after.cuts.base.items).toHaveLength(1);
+	});
+
+	it("adds one way to cut as a change that can be removed, and what is left to save shrinks", async () => {
+		const { ctrl } = await opened();
+		const first = ctrl.cuts.value;
+		if (first.kind !== "ready") throw new Error("no cuts");
+		const cut = first.cuts.cuts.at(0);
+		if (cut === undefined) throw new Error("no cut to add");
+		ctrl.addCut(cut.id);
+		expect(ctrl.scenarios.value).toHaveLength(1);
+		expect(ctrl.scenarios.value.at(0)?.kind).toBe("cut");
+		expect(ctrl.status.value).toContain("Added: Cut ");
+		expect(ctrl.focus.value.id).toBe("status");
+		// What was cut is not cut again at the same size: the same item (if still offered) saves less.
+		const next = ctrl.cuts.value;
+		const again = next.kind === "ready" ? next.cuts.cuts.find((c) => c.id === cut.id) : undefined;
+		expect(again === undefined || again.savingsCents < cut.savingsCents).toBe(true);
+		ctrl.remove(ctrl.scenarios.value.at(0)?.id ?? "");
+		expect(ctrl.scenarios.value).toEqual([]);
+		ctrl.addCut("item:does-not-exist");
+		expect(ctrl.scenarios.value).toEqual([]);
+	});
+
+	it("adds the chosen set at once, as many as fit, and says when the list is full", async () => {
+		const { ctrl } = await opened();
+		ctrl.setKind("income-stops");
+		ctrl.add();
+		const state = ctrl.cuts.value;
+		if (state.kind !== "ready") throw new Error("no cuts");
+		expect(state.cuts.chosen.length).toBeGreaterThan(0);
+		ctrl.addChosenCuts();
+		expect(ctrl.scenarios.value.length).toBe(1 + state.cuts.chosen.length);
+		expect(ctrl.status.value).toBe(
+			state.cuts.chosen.length === 1 ? ctrl.status.value : W.addedMany(state.cuts.chosen.length),
+		);
+		// Fill the list to the limit, then adding says so and adds nothing.
+		for (let i = 0; i < 12; i++) {
+			ctrl.setKind("income-stops");
+			ctrl.add();
+		}
+		const size = ctrl.scenarios.value.length;
+		const open = ctrl.cuts.value;
+		const any = open.kind === "ready" ? open.cuts.cuts.at(0) : undefined;
+		if (any !== undefined) ctrl.addCut(any.id);
+		expect(ctrl.scenarios.value).toHaveLength(size);
+		expect(ctrl.status.value).toBe(W.limit(12));
+	});
+
+	it("does nothing before it is ready", () => {
+		const ctrl = createWhatIfController(createMockDataSource({ as: "member" }));
+		ctrl.addCut("item:x");
+		ctrl.addChosenCuts();
+		expect(ctrl.scenarios.value).toEqual([]);
+	});
+});

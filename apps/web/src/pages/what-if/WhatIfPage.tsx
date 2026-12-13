@@ -1,4 +1,11 @@
-import { formatDay, runwayWords, type WhatIfSide, type WhatIfView as View } from "@home-budget/core";
+import {
+	formatDay,
+	runwayClause,
+	runwayWords,
+	type WhatIfCut,
+	type WhatIfSide,
+	type WhatIfView as View,
+} from "@home-budget/core";
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
@@ -19,6 +26,7 @@ import {
 	type Errors,
 	type FieldId,
 	type FocusTarget,
+	type CutsState,
 	type FormKind,
 	type Ready,
 } from "./what-if-controller.ts";
@@ -36,6 +44,10 @@ export interface WhatIfUi {
 	readonly onAdd: () => void;
 	readonly onRemove: (id: string) => void;
 	readonly onClear: () => void;
+	/** Puts one way to cut (by its id) on the list. */
+	readonly onAddCut: (id: string) => void;
+	/** Puts the smallest set of cuts on the list. */
+	readonly onAddChosen: () => void;
 }
 
 const TONES: Record<View["tone"], BannerTone> = {
@@ -202,6 +214,8 @@ function Fields({ ready, ui, fieldId }: { ready: Ready; ui: WhatIfUi; fieldId: (
 					{day("from", W.stopsLabel, "from")}
 				</>
 			);
+		case "income-stops":
+			return <>{day("from", W.stopsAllLabel, "from")}</>;
 		case "new-recurring":
 			return (
 				<>
@@ -229,6 +243,98 @@ function Fields({ ready, ui, fieldId }: { ready: Ready; ui: WhatIfUi; fieldId: (
 				</>
 			);
 	}
+}
+
+/** One way to cut: what it is, what it saves and the runway with it, and a button that puts it on the list. */
+function CutRow({ cut, ui }: { cut: WhatIfCut; ui: WhatIfUi }) {
+	return (
+		<li class="whatif-item whatif-cut">
+			<div class="whatif-item-words">
+				<p class="whatif-item-label">
+					{cut.name} <span class="whatif-cut-group">({W.groups[cut.group]})</span>
+				</p>
+				<p class="whatif-item-effect">
+					<MoneyParts
+						parts={[
+							`${cut.how}: saves `,
+							{ cents: cut.savingsCents, plain: true },
+							" over the 90 days, about ",
+							{ cents: cut.monthlyCents, plain: true },
+							` a month: ${runwayClause(cut.runway)}.`,
+						]}
+					/>
+				</p>
+			</div>
+			<Button
+				variant="secondary"
+				label={W.addCutLabel(cut.name)}
+				onPress={() => {
+					ui.onAddCut(cut.id);
+				}}
+			>
+				{W.addCut}
+			</Button>
+		</li>
+	);
+}
+
+/**
+ * Ways to cut (MR-253, MR-254): what core's `whatIfCuts` found for the changes on the list. Every state says what it is: nothing to
+ * cut, no shortfall, a set that closes the gap, a set that cannot, or that the cuts could not be worked out.
+ */
+export function WaysToCut({ state, ui }: { state: CutsState; ui: WhatIfUi }) {
+	const headingId = useId();
+	const label = useLabelledBy(headingId);
+	return (
+		<section class="card whatif-card" aria-labelledby={label}>
+			<h2 id={headingId}>{W.cutsTitle}</h2>
+			<WaysBody state={state} ui={ui} />
+		</section>
+	);
+}
+
+function WaysBody({ state, ui }: { state: CutsState; ui: WhatIfUi }) {
+	if (state.kind === "loading") return <p class="whatif-empty">{W.cutsIntro}</p>;
+	if (state.kind === "error") {
+		return (
+			<Banner tone="bad" title={W.cutsErrorTitle}>
+				{W.cutsErrorBody}
+			</Banner>
+		);
+	}
+	const { cuts } = state;
+	const first = cuts.summary.at(0);
+	if (cuts.state === "nothing") {
+		return (
+			<Banner tone="info" title={W.cutsNothingTitle}>
+				{first !== undefined && <MoneyParts parts={first.parts} />}
+			</Banner>
+		);
+	}
+	const tone = cuts.state === "closed" ? "good" : cuts.state === "not-closable" ? "bad" : "info";
+	return (
+		<>
+			<p class="whatif-empty">{W.cutsIntro}</p>
+			<Banner tone={tone} title={first?.text ?? ""}>
+				{cuts.summary.slice(1).map((line) => (
+					<p key={line.text}>
+						<MoneyParts parts={line.parts} />
+					</p>
+				))}
+			</Banner>
+			{cuts.chosen.length > 0 && (
+				<div class="whatif-actions">
+					<Button onPress={ui.onAddChosen}>{W.addChosen(cuts.chosen.length)}</Button>
+				</div>
+			)}
+			<h3>{W.listTitle}</h3>
+			<ul class="whatif-items">
+				{cuts.cuts.map((cut) => (
+					<CutRow key={cut.id} cut={cut} ui={ui} />
+				))}
+			</ul>
+		</>
+	);
 }
 
 /** The facts side by side: now, and with the changes. */
@@ -270,7 +376,17 @@ function Facts({ view }: { view: View }) {
  * The page below its heading, from plain props (so `/gallery` and the tests show every state): the list of changes, the form to add
  * one, and what the changes do.
  */
-export function WhatIfView({ ready, view, ui }: { ready: Ready; view: View; ui: WhatIfUi }) {
+export function WhatIfView({
+	ready,
+	view,
+	cuts,
+	ui,
+}: {
+	ready: Ready;
+	view: View;
+	cuts: CutsState;
+	ui: WhatIfUi;
+}) {
 	const root = useRef<HTMLDivElement>(null);
 	// Field ids are made per view, so the gallery's many views never share one (a label points at its own field).
 	const uid = useId();
@@ -371,6 +487,7 @@ export function WhatIfView({ ready, view, ui }: { ready: Ready; view: View; ui: 
 					</div>
 				</form>
 			</section>
+			<WaysToCut state={cuts} ui={ui} />
 			<section class="card whatif-card" aria-labelledby={resultLabel}>
 				<h2 id={resultId}>{W.resultTitle}</h2>
 				<Banner tone={TONES[view.tone]} title={view.headline} />
@@ -445,7 +562,7 @@ export function WhatIfView({ ready, view, ui }: { ready: Ready; view: View; ui: 
 export function WhatIfPage({ source }: { source: DataSource }) {
 	const [ctrl] = useState(() => createWhatIfController(source));
 	useEffect(() => {
-		void ctrl.open();
+		void ctrl.open(location.search);
 	}, [ctrl]);
 	const state = ctrl.load.value;
 	const view = ctrl.view.value;
@@ -456,6 +573,7 @@ export function WhatIfPage({ source }: { source: DataSource }) {
 				<WhatIfView
 					ready={state.ready}
 					view={view}
+					cuts={ctrl.cuts.value}
 					ui={{
 						draft: ctrl.draft.value,
 						errors: ctrl.errors.value,
@@ -476,6 +594,12 @@ export function WhatIfPage({ source }: { source: DataSource }) {
 						onClear: () => {
 							ctrl.clear();
 						},
+						onAddCut: (id) => {
+							ctrl.addCut(id);
+						},
+						onAddChosen: () => {
+							ctrl.addChosenCuts();
+						},
 					}}
 				/>
 			) : (
@@ -484,7 +608,7 @@ export function WhatIfPage({ source }: { source: DataSource }) {
 					title={W.loadError}
 					message={W.loadErrorBody}
 					onRetry={() => {
-						void ctrl.open();
+						void ctrl.open(location.search);
 					}}
 				/>
 			)}

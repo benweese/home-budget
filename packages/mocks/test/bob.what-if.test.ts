@@ -32,9 +32,14 @@ describe("Bob answers what-ifs without a model", () => {
 			"Your lowest balance stays at $5,447.50 on Thu, Dec 3.",
 			"You stay above zero for all 90 days, as you do today.",
 			"On Tue, Mar 2 you would have $21,571.40 instead of $20,268.90: $1,302.50 more.",
-			"If income stopped today you would last about 6 weeks.",
+			"Counting the income that still arrives, the money would not run out: what comes in covers what goes out.",
 		]);
 		expect(run).toMatchObject({ modelCalls: 0, source: "facts", answer: { kind: "answer" } });
+		// The answer opens the What if page with the same raise already on its list.
+		expect(run?.answer.kind === "answer" ? run.answer.link : undefined).toEqual({
+			label: "Open in What if",
+			path: "/what-if?raise=5",
+		});
 	});
 
 	it("a job loss, for a person by name and for the asker", async () => {
@@ -46,7 +51,15 @@ describe("Bob answers what-ifs without a model", () => {
 		const self = await ask("what if I lose my job");
 		expect(self?.answer.text).toBe(named?.answer.text);
 		const both = await ask("what if we both lose our jobs");
-		expect(both?.answer.text).toContain("Gomez's income stops");
+		// Everyone losing their jobs is all income stopping, so paychecks nobody owns go too.
+		expect(both?.answer.text.split("\n").at(0)).toBe(
+			"Trying this without saving anything: All income stops on Thu, Dec 3.",
+		);
+		expect(both?.answer.text).toContain("the money would last about 6 weeks (no end now).");
+		expect(both?.answer.kind === "answer" ? both.answer.link?.path : undefined).toBe("/what-if?stop");
+		expect(named?.answer.kind === "answer" ? named.answer.link?.path : undefined).toBe(
+			"/what-if?loss=morticia",
+		);
 	});
 
 	it("'I' is nobody for a asker who is not one of the household's people", async () => {
@@ -57,9 +70,17 @@ describe("Bob answers what-ifs without a model", () => {
 	it("how long would we last", async () => {
 		const run = await ask("how long would we last");
 		expect(run?.answer.text.split("\n")).toEqual([
-			"If income stopped today, you would last about 6 weeks.",
+			"As things stand, the money would not run out: what comes in covers what goes out.",
+			"If all income stopped today, the money would last about 6 weeks.",
+			"That counts today's bank balance of $5,874.00 against everything the forecast takes out in the next 90 days (bills, planned charges and envelope money) and the income it expects.",
+		]);
+		expect(run?.answer.kind === "answer" ? run.answer.link : "none").toBeUndefined();
+		const without = await ask("how long would we last without income");
+		expect(without?.answer.text.split("\n")).toEqual([
+			"If all income stopped today, the money would last about 6 weeks.",
 			"That counts today's bank balance of $5,874.00 against everything the forecast takes out in the next 90 days (bills, planned charges and envelope money), with no income at all.",
 		]);
+		expect(without?.answer.kind === "answer" ? without.answer.link?.path : undefined).toBe("/what-if?stop");
 	});
 
 	it("a flat raise for one person", async () => {
@@ -68,6 +89,56 @@ describe("Bob answers what-ifs without a model", () => {
 			"Trying this without saving anything: A raise of $5.00 on each of Gomez's paychecks, from Thu, Dec 3.",
 		);
 		expect(run?.answer.text.split("\n")).toHaveLength(5);
+	});
+
+	it("what can we cut, after everyone's income stops: the gap, the set that still leaves a gap, the ranked cuts, the link", async () => {
+		const run = await ask("what can we cut if we both lose our jobs");
+		expect(run?.answer.text.split("\n")).toEqual([
+			"Trying this without saving anything: All income stops on Thu, Dec 3.",
+			"You would be short by $5,781.10 at the lowest point, on Sun, Feb 28.",
+			"Even with every cut that helps (Groceries, Shopping, Eating out, Electric (Fester's light bulbs) and Thing's manicure), which saves $1,432.42 over the 90 days, you would still be short by $4,348.68 at the lowest point.",
+			"Biggest cuts first:",
+			"1. Groceries (envelope): trim a quarter, saving $706.90 over the 90 days (about $235.63 a month). Runway: about 6 weeks.",
+			"2. Shopping (envelope): trim a quarter, saving $284.50 over the 90 days (about $94.83 a month). Runway: about 6 weeks.",
+			"3. Eating out (envelope): trim a quarter, saving $237.13 over the 90 days (about $79.04 a month). Runway: about 6 weeks.",
+			"4. Electric (Fester's light bulbs) (variable bill): trim a quarter, saving $160.14 over the 90 days (about $53.38 a month). Runway: about 6 weeks.",
+			"5. Thing's manicure (flex spending): trim a quarter, saving $43.75 over the 90 days (about $14.58 a month). Runway: about 6 weeks.",
+		]);
+		expect(run).toMatchObject({ modelCalls: 0, source: "facts" });
+		expect(run?.answer.kind === "answer" ? run.answer.link : undefined).toEqual({
+			label: "Open in What if",
+			path: "/what-if?stop&cut-env=groceries,2500&cut-env=shopping,2500&cut-env=eatingout,2500&cut=electric-fester-s-light-bulbs,2500&cut=thing-s-manicure,2500",
+		});
+	});
+
+	it("what can we cut with no change named: nothing has to be cut, and it says how to ask with one", async () => {
+		const plain = await ask("what can we cut to stay afloat");
+		const lines = plain?.answer.text.split("\n") ?? [];
+		expect(lines.slice(0, 3)).toEqual([
+			"Looking at the next 90 days as they are, without saving anything.",
+			"Nothing has to be cut: you stay above zero for all 90 days, with your lowest balance $5,447.50 on Thu, Dec 3.",
+			"These are the biggest cuts if you want more room:",
+		]);
+		expect(lines.at(-1)).toBe(
+			'To see this with a change, ask something like "what can we cut if Gomez loses their job".',
+		);
+		expect(plain?.answer.kind === "answer" ? plain.answer.link : "none").toBeUndefined();
+	});
+
+	it("never offers the mortgage, the Escrow transfer or Pugsley's allowance", async () => {
+		const run = await ask("what can we cut if we both lose our jobs");
+		for (const never of [
+			"Mortgage",
+			"mortgage",
+			"Escrow",
+			"trust",
+			"allowance",
+			"dividends",
+			"gallery",
+			"Crypt",
+		]) {
+			expect(run?.answer.text).not.toContain(never);
+		}
 	});
 
 	it("leaves other questions alone, and a refused one is refused", async () => {
