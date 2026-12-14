@@ -12,7 +12,7 @@ import type { IsoDate } from "../dates.ts";
 import type { Envelope, EnvelopeMove } from "../envelopes.ts";
 import type { ForecastEntry, ForecastRecurring } from "../forecast.ts";
 
-/** The seven rules, each its own pure function in this folder (the seventh is a person's own mark, not a comparison). */
+/** The eight rules, each its own pure function in this folder (the seventh is a person's own mark, not a comparison). */
 export const FLAG_RULES = [
 	"big-charge",
 	"double-charge",
@@ -21,6 +21,7 @@ export const FLAG_RULES = [
 	"envelope-pace",
 	"canary-hit",
 	"look-later",
+	"price-up",
 ] as const;
 export type FlagRule = (typeof FLAG_RULES)[number];
 
@@ -98,6 +99,19 @@ export type FlagFacts =
 			readonly rule: "look-later";
 			/** The household's day the mark was made. No name and no id: who marked it is in the reason, and ids never hold names. */
 			readonly markedOn: IsoDate;
+	  }
+	| {
+			readonly rule: "price-up";
+			/** The Recurring item whose charge went up. */
+			readonly recurringId: string;
+			/** The newer charge and the posted one before it. */
+			readonly chargeCents: number;
+			readonly oldCents: number;
+			readonly riseCents: number;
+			/** The rise as a share of the old charge, whole percent, rounded down. */
+			readonly risePercent: number;
+			/** The day the earlier charge posted. */
+			readonly previousDate: IsoDate;
 	  };
 
 /** What a flag is about, so a page can find it: the entries on the Ledger, the recurring item, the envelope. */
@@ -263,6 +277,15 @@ export interface FlagLimits {
 	};
 	/** At most this many flags are returned: the highest first. */
 	readonly maxFlags: number;
+	/** A Recurring Subscription or fixed bill whose newest posted charge rose against the one before it (MR-280). */
+	readonly priceUp: {
+		/** The rise must be at least this much AND at least `minRisePercent` of the earlier charge. */
+		readonly minRiseCents: number;
+		readonly minRisePercent: number;
+		/** Medium from a rise of this much, or of this percent of the earlier charge. */
+		readonly mediumRiseCents: number;
+		readonly mediumRisePercent: number;
+	};
 }
 
 /** The numbers the rules use (MR-240 to MR-244). */
@@ -281,6 +304,7 @@ export const FLAG_LIMITS: FlagLimits = {
 	missingBill: { graceDays: 5, lookbackDays: 21, amountToleranceTenthsPercent: 150, highCents: 30_000 },
 	envelopePace: { minElapsedDays: 3, minBudgetCents: 2_000, marginPercent: 10, highPercent: 25 },
 	maxFlags: 25,
+	priceUp: { minRiseCents: 100, minRisePercent: 5, mediumRiseCents: 500, mediumRisePercent: 20 },
 };
 
 /** What a caller may change: any number in the table. */
