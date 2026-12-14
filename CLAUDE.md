@@ -29,7 +29,7 @@ cash-flow app on Cloudflare Workers + D1 (TypeScript monorepo). Read README.md f
   CI runs only on pull requests whose base is `main` (and pushes to `main`), so a stacked PR has no checks until the lower
   one merges and GitHub retargets it: then push the merge of `main` into it, which starts them (a retarget alone doesn't).
 - Unit tests: Vitest. Worker code runs in workerd (`@cloudflare/vitest-plugin`); build-time packages in
-  Node. Coverage is Istanbul (V8 isn't supported by the Workers integration). E2E lives in home-budget-e2e.
+  Node. Coverage is Istanbul (V8 isn't supported by the Workers integration). E2E lives in home-budget-e2e; a PR here and one there with the same branch name run together in CI (else e2e `main`).
 - Claude plugins (benweese marketplace): docs, workflow, accessibility, privacy, guardrails — see README.
   `.claude/board.json` is local only (gitignored); never commit it.
 - A privacy or secret block on commit is a real finding: fix the line, never bypass it.
