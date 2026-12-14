@@ -46,13 +46,75 @@ function decodeEntity(whole: string, body: string): string {
 	return String.fromCodePoint(point);
 }
 
-/** An HTML body as plain words: scripts and styles dropped, tags become spaces, the usual entities decoded. */
+/** At most this many characters of a message body are ever read: a bill is a few kilobytes, a bomb is not. */
+export const BILL_MAX_TEXT_CHARS = 100_000;
+/** A tag longer than this (between `<` and `>`) is not a tag: its `<` is plain text. */
+const MAX_TAG_CHARS = 2000;
+const RAW_TEXT_OPEN = /<(script|style)\b/iy;
+const SCRIPT_CLOSE = /<\/script\s*>/gi;
+const STYLE_CLOSE = /<\/style\s*>/gi;
+
+/** The index just past the `>` of a tag that starts at `from` (a `<`), or -1 when it is not a tag. One bounded forward scan. */
+function tagEnd(html: string, from: number): number {
+	const stop = Math.min(html.length, from + MAX_TAG_CHARS);
+	for (let i = from + 1; i < stop; i++) {
+		const c = html.charCodeAt(i);
+		if (c === 62) return i + 1;
+		if (c === 60) return -1;
+	}
+	return -1;
+}
+
+/**
+ * Strips scripts, styles, comments and tags in ONE linear pass (each `<` is looked at once and scans a bounded distance), so no
+ * input can make it quadratic. An unclosed script, style or comment drops the rest, as a browser would.
+ */
+function stripMarkup(html: string): string {
+	const out: string[] = [];
+	let at = 0;
+	for (;;) {
+		const lt = html.indexOf("<", at);
+		if (lt === -1) {
+			out.push(html.slice(at));
+			break;
+		}
+		out.push(html.slice(at, lt));
+		if (html.startsWith("<!--", lt)) {
+			const close = html.indexOf("-->", lt + 4);
+			out.push(" ");
+			if (close === -1) break;
+			at = close + 3;
+			continue;
+		}
+		RAW_TEXT_OPEN.lastIndex = lt;
+		const raw = RAW_TEXT_OPEN.exec(html)?.at(1)?.toLowerCase();
+		if (raw !== undefined) {
+			const closer = raw === "script" ? SCRIPT_CLOSE : STYLE_CLOSE;
+			closer.lastIndex = lt;
+			const found = closer.exec(html);
+			out.push(" ");
+			if (found === null) break;
+			at = found.index + found[0].length;
+			continue;
+		}
+		const end = tagEnd(html, lt);
+		if (end === -1) {
+			out.push("<");
+			at = lt + 1;
+		} else {
+			out.push(" ");
+			at = end;
+		}
+	}
+	return out.join("");
+}
+
+/** An HTML body as plain words: scripts and styles dropped, tags become spaces, the usual entities decoded. Linear time. */
 export function htmlToText(html: string): string {
-	return html
-		.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, " ")
-		.replace(/<!--[\s\S]*?-->/g, " ")
-		.replace(/<[^>]*>/g, " ")
-		.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, decodeEntity);
+	return stripMarkup(html.slice(0, BILL_MAX_TEXT_CHARS * 2)).replace(
+		/&(#x?[0-9a-f]{1,8}|[a-z]{1,10});/gi,
+		decodeEntity,
+	);
 }
 
 /**
@@ -60,10 +122,12 @@ export function htmlToText(html: string): string {
  * message ("> ") are dropped and every run of white space becomes one space.
  */
 export function billText(text: string | undefined, html?: string): string {
-	const plain = text?.trim() ?? "";
-	const source = plain !== "" ? plain : html === undefined ? "" : htmlToText(html);
+	const plain = (text ?? "").slice(0, BILL_MAX_TEXT_CHARS).trim();
+	const source =
+		plain !== "" ? plain : html === undefined ? "" : htmlToText(html.slice(0, BILL_MAX_TEXT_CHARS));
 	return (
 		source
+			.slice(0, BILL_MAX_TEXT_CHARS)
 			// eslint-disable-next-line security/detect-unsafe-regex -- anchored per line, bounded by the line; runs on one email body
 			.replace(/^[ \t]*(?:>[ \t]*)+/gm, "")
 			.replace(/\s+/g, " ")
@@ -73,7 +137,7 @@ export function billText(text: string | undefined, html?: string): string {
 
 // A dollar amount: "$84.12", "$1,234.56", "$84". No third decimal, no "$12.5", no "$12,34".
 const MONEY = String.raw`\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?(?!\d|[.,]\d)`;
-const GAP = String.raw`(?:\s|[:*\-–—]|\bis\b)*`;
+const GAP = String.raw`(?:\s|[:*\-\u2212–—(]|\bis\b)*`;
 const LABELS = [
 	"total amount due",
 	"amount due",
@@ -86,7 +150,11 @@ const LABELS = [
 	"automatic payment of",
 ].join("|");
 // eslint-disable-next-line security/detect-non-literal-regexp -- built from this file's own constants, never from input
-const LABELLED = new RegExp(String.raw`\b(${LABELS})${GAP}${MONEY}`, "gi");
+const LABELLED = new RegExp(String.raw`\b(${LABELS})(${GAP})${MONEY}`, "gi");
+/** A sign or opening bracket right before the "$": a negative figure (a credit), never owed. */
+const NEGATIVE_GAP = /[-\u2212(]$/;
+/** "CR" or "credit" right after an amount: a credit balance, never owed. */
+const CREDIT_AFTER = /^\s?(?:cr\b|credit\b)/i;
 /** Words just before a label that make its amount a different figure: not the bill to pay now. */
 const OTHER_BEFORE = /\b(?:past|previous|prior|last|minimum|overdue|late)\b[^.]{0,12}$/i;
 /** Words just after an amount that make it money already paid or a perk. */
@@ -125,6 +193,11 @@ function validDue(month: number, day: number, year: number | undefined): BillDue
 	return isIsoDate(iso) ? { month, day, year } : undefined;
 }
 
+/** "03/04": both parts could be the month, so the day is unknown (US or not). Equal parts ("03/03") are the same either way. */
+function isAmbiguousSlash(a: number, b: number): boolean {
+	return a <= 12 && b <= 12 && a !== b;
+}
+
 function dueFrom(m: RegExpExecArray): BillDue | undefined {
 	if (m[1] !== undefined) return validDue(Number(m[2]), Number(m[3]), Number(m[1]));
 	if (m[4] !== undefined) {
@@ -147,6 +220,8 @@ const dueKey = (d: BillDue): string => `${String(d.year ?? "")}-${String(d.month
 function findDue(text: string): BillDue | undefined {
 	const found = new Map<string, BillDue>();
 	for (const m of text.matchAll(DATED)) {
+		// A date that could be read two ways poisons the lot: no date, so a person is asked.
+		if (m[4] !== undefined && isAmbiguousSlash(Number(m[4]), Number(m[5]))) return undefined;
 		const due = dueFrom(m);
 		if (due !== undefined) found.set(dueKey(due), due);
 	}
@@ -170,17 +245,22 @@ export function parseBillEmail(text: string | undefined, html?: string): BillPar
 	const words = billText(text, html);
 	const main = new Set<number>();
 	const other = new Set<number>();
+	let credit = false;
 	for (const m of words.matchAll(LABELLED)) {
-		const amount = cents(m[2] ?? "0", m[3]);
+		const amount = cents(m[3] ?? "0", m[4]);
 		const before = words.slice(Math.max(0, m.index - 24), m.index);
-		const after = words.slice(m.index + m[0].length);
+		const after = words.slice(m.index + m[0].length, m.index + m[0].length + 80);
+		if (NEGATIVE_GAP.test(m[2] ?? "") || CREDIT_AFTER.test(after)) {
+			credit = true;
+			continue;
+		}
 		if (PERK_AFTER.test(after)) continue;
 		if (OTHER_BEFORE.test(before) || PAID_AFTER.test(after)) other.add(amount);
 		else main.add(amount);
 	}
 	const [only, ...rest] = [...main];
 	if (only === undefined) return { ok: false, reason: "no-amount" };
-	if (rest.length > 0) return { ok: false, reason: "ambiguous-amount" };
+	if (rest.length > 0 || credit) return { ok: false, reason: "ambiguous-amount" };
 	if ([...other].some((amount) => amount !== only)) return { ok: false, reason: "ambiguous-amount" };
 	if (only === 0) return { ok: false, reason: "zero-amount" };
 	if (only > BILL_MAX_CENTS) return { ok: false, reason: "too-large" };

@@ -5,7 +5,9 @@
  * Email is weakly authenticated, so safety comes first (docs/bill-email.md, ADR 0050):
  *
  * - the envelope sender must be on the `BILL_EMAIL_ALLOWLIST` secret and a present `Authentication-Results` header must not
- *   say a check failed (`sender.ts`); anything else is dropped silently (no reply, no bounce) with one capped audit line;
+ *   say a check failed, and the header From must be that same address (`sender.ts`); anything else is dropped silently (no
+ *   reply, no bounce) with one capped audit line. The allowlist alone is spoofable (ADR 0050): the gates below limit the damage;
+ * - every audit line and every Discord post is capped per hour (`audit.ts`); the raw stream and the text read are bounded;
  * - a result that is ambiguous or unreadable is never guessed; a bill far from the last actual
  *   (more than 50% AND more than $100.00) is posted to Discord as "Check this bill" and not written;
  * - no email body, subject, sender or address is kept: an audit line holds the outcome, ids, a month, cents and a hash;
@@ -34,9 +36,17 @@ import { scheduleFromRow } from "../db/map.ts";
 import * as t from "../db/schema.ts";
 import { sendText } from "../notify/discord.ts";
 import type { Fetch } from "../simplefin/client.ts";
-import { alreadyHandled, auditBillEmail, messageRef, type BillEmailOutcome } from "./audit.ts";
+import {
+	alreadyHandled,
+	auditBillEmail,
+	auditFull,
+	mayPost,
+	messageRef,
+	type AuditDetail,
+	type BillEmailOutcome,
+} from "./audit.ts";
 import { setOccurrenceAmount, type OccurrenceResult } from "./occurrence.ts";
-import { authVerdict, parseAllowlist, senderAllowed } from "./sender.ts";
+import { authVerdict, bareAddress, headerFromAddress, parseAllowlist, senderAllowed } from "./sender.ts";
 
 /** The part of Cloudflare's `ForwardableEmailMessage` this handler uses (a test passes a plain object). */
 export interface InboundEmail {
@@ -49,8 +59,9 @@ export interface InboundEmail {
 /** A forwarded bill is a few kilobytes; anything over this is dropped unread. */
 export const MAX_BILL_EMAIL_BYTES = 1_048_576;
 
-/** How many characters of the body (and subject) the matcher looks at. */
+/** How many characters of the body the matcher looks at, and of the subject. */
 const HAYSTACK_CHARS = 6000;
+const SUBJECT_CHARS = 300;
 /** How far back a bill's last posted amount is looked for. */
 const LOOKBACK_DAYS = 400;
 
@@ -109,6 +120,36 @@ export async function loadBillItems(db: Db, today: IsoDate): Promise<readonly Bi
 	});
 }
 
+/**
+ * Reads at most `max` bytes of the message. `rawSize` is only what the sender's server said, so the stream itself is counted:
+ * past the limit the read is cancelled and `undefined` returned (the rest is never pulled).
+ */
+export async function readCapped(
+	stream: ReadableStream<Uint8Array>,
+	max: number,
+): Promise<Uint8Array | undefined> {
+	const reader = stream.getReader();
+	const chunks: Uint8Array[] = [];
+	let total = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		total += value.byteLength;
+		if (total > max) {
+			await reader.cancel().catch(() => undefined);
+			return undefined;
+		}
+		chunks.push(value);
+	}
+	const bytes = new Uint8Array(total);
+	let at = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, at);
+		at += chunk.byteLength;
+	}
+	return bytes;
+}
+
 async function say(env: Bindings, text: string, send: Fetch | undefined): Promise<void> {
 	await (send === undefined
 		? sendText(env.DISCORD_WEBHOOK_URL, text)
@@ -130,7 +171,8 @@ export async function handleBillEmail(
 		const allowlist = parseAllowlist(env.BILL_EMAIL_ALLOWLIST);
 		// Not set up: the feature is off, and nothing is read or written.
 		if (allowlist.length === 0) return "off";
-		db = createDb(env.DB);
+		const conn = createDb(env.DB);
+		db = conn;
 		const now = (deps.now ?? realNow)();
 		at = now.toISOString();
 		const headerId = message.headers.get("message-id") ?? "";
@@ -155,26 +197,43 @@ export async function handleBillEmail(
 			await auditBillEmail(db, at, ref, "drop", { reason: "too-large" });
 			return "drop";
 		}
+		// The header From must be the envelope sender: a forged envelope with a stranger's header (or the reverse) is dropped.
+		const fromHeader = headerFromAddress(message.headers.get("from"));
+		if (fromHeader === null || fromHeader !== bareAddress(message.from)) {
+			await auditBillEmail(db, at, ref, "drop", { reason: "from-mismatch" });
+			return "drop";
+		}
+		// Past the hour's line cap nothing more is read, written or posted (a line could not even be kept for it).
+		if (await auditFull(db, at)) return "drop";
 		if (await alreadyHandled(db, ref)) return "duplicate";
 
-		const mail = await PostalMime.parse(message.raw, {
+		const bytes = await readCapped(message.raw, MAX_BILL_EMAIL_BYTES);
+		if (bytes === undefined) {
+			await auditBillEmail(db, at, ref, "drop", { reason: "too-large" });
+			return "drop";
+		}
+		const mail = await PostalMime.parse(bytes, {
 			maxNestingDepth: 20,
 			maxPartCount: 50,
 			maxHeadersSize: 65_536,
 		});
+		const report = async (outcome: BillEmailOutcome, detail: AuditDetail, line: string): Promise<void> => {
+			const written = await auditBillEmail(conn, at, ref, outcome, detail);
+			if (written && (await mayPost(conn, at))) await say(env, line, deps.send);
+		};
 		const settingRows = await db.select(t.settingColumns).from(t.settings);
 		const clock = clockAt(now, false, settingRows);
 		const parsed = parseBillEmail(mail.text, mail.html);
 		if (!parsed.ok) {
-			await auditBillEmail(db, at, ref, "unread", { reason: parsed.reason });
-			await say(env, BILL_UNREAD_LINE, deps.send);
+			await report("unread", { reason: parsed.reason }, BILL_UNREAD_LINE);
 			return "unread";
 		}
 		const items = await loadBillItems(db, clock.today);
-		const haystack = `${mail.subject ?? subjectHeader} ${billText(mail.text, mail.html)}`.slice(
-			0,
-			HAYSTACK_CHARS,
-		);
+		const haystack =
+			`${(mail.subject ?? subjectHeader).slice(0, SUBJECT_CHARS)} ${billText(mail.text, mail.html)}`.slice(
+				0,
+				HAYSTACK_CHARS,
+			);
 		const found = matchBill({
 			haystack,
 			amountCents: parsed.amountCents,
@@ -183,11 +242,7 @@ export async function handleBillEmail(
 			items,
 		});
 		if (found.kind !== "match") {
-			await auditBillEmail(db, at, ref, "unmatched", {
-				reason: found.kind,
-				amountCents: parsed.amountCents,
-			});
-			await say(env, BILL_UNMATCHED_LINE, deps.send);
+			await report("unmatched", { reason: found.kind, amountCents: parsed.amountCents }, BILL_UNMATCHED_LINE);
 			return "unmatched";
 		}
 		const row = await db.select().from(t.recurring).where(eq(t.recurring.id, found.itemId)).get();
@@ -199,11 +254,10 @@ export async function handleBillEmail(
 			...(found.month === "" ? {} : { month: found.month }),
 		};
 		if (found.verdict !== "set") {
-			await auditBillEmail(db, at, ref, "check", { ...detail, reason: found.verdict.check });
-			await say(
-				env,
+			await report(
+				"check",
+				{ ...detail, reason: found.verdict.check },
 				billCheckLine(name, found.month, parsed.amountCents, found.expectedCents, found.verdict.check),
-				deps.send,
 			);
 			return "check";
 		}
@@ -214,12 +268,10 @@ export async function handleBillEmail(
 			ref,
 		});
 		if (result.applied) {
-			await auditBillEmail(db, at, ref, "set", detail);
-			await say(env, billSetLine(name, found.month, signed), deps.send);
+			await report("set", detail, billSetLine(name, found.month, signed));
 			return "set";
 		}
-		await auditBillEmail(db, at, ref, "proposed", detail);
-		await say(env, billProposedLine(name, found.month, signed), deps.send);
+		await report("proposed", detail, billProposedLine(name, found.month, signed));
 		return "proposed";
 	} catch (error) {
 		// Never throw: a throw would bounce the message. Leave one best-effort line with the error's class name only.

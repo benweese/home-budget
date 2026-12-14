@@ -10,11 +10,16 @@ The rules are MR-340 in [Money rules](./money-rules#forwarded-bills); the safety
 ## What happens when you forward a bill
 
 1. You forward the bill from **your own address** (one of the addresses on the allowlist) to `bills@<your domain>`.
-2. The Worker checks who sent it. An address that is not on the allowlist, or a message whose `Authentication-Results`
-   header says SPF, DKIM or DMARC failed, is **dropped without a reply** (one line in the audit log; nothing else).
+2. The Worker checks who sent it. An address that is not on the allowlist, a `From:` header that is not the same address as the
+   sender, or a message whose `Authentication-Results` header (when there is one) says SPF, DKIM or DMARC failed, is **dropped
+   without a reply** (one line in the audit log; nothing else). Cloudflare itself already turns away mail that fails the sender
+   domain's DMARC policy before it reaches the Worker; that is the extent of its checking, so the Worker does not rely on it.
+   **The allowlist alone can be forged**: what keeps a forged bill small is the checks in step 3 to 5, and today nothing is
+   ever written (see the note below).
 3. Bob reads the message. It looks only for a figure right after "amount due", "total due", "balance due", "amount owed",
    "payment of" or "autopay of", and for a date after "due", "pay by" or "will be drawn on". "Save $10" and "$5 off" are never
-   read. If two different amounts or two dates turn up, it reads nothing: it never guesses.
+   read, and neither is a credit (`-$50.00`, `($50.00)`, `$50.00 CR`). If two different amounts or two dates turn up, or a date
+   like `03/04/2026` could be March 4 or April 3, it reads nothing for that part: it never guesses.
 4. It finds the recurring bill whose **name** (or merchant name) appears in the email. Two bills from one vendor are told apart
    by the due day and then the amount.
 5. Then, in your Discord channel:
@@ -29,7 +34,9 @@ The rules are MR-340 in [Money rules](./money-rules#forwarded-bills); the safety
 > Everything else (the allowlist, the checks, the Check lines) works now.
 
 Nothing from the email is kept: no body, subject or address. The audit log holds the outcome, the bill's id, the month, the
-amount and a short hash of the message id. Sending the same message twice sets it once.
+amount and a short hash of the message id. Sending the same message twice sets it once (two copies arriving at the same instant
+can both get through; that is harmless). The Worker writes at most 20 audit lines and posts at most 5 Discord lines an hour: more
+mail than that in an hour is ignored until the hour has passed.
 
 ## Setup, click by click (once)
 
@@ -79,10 +86,10 @@ local `wrangler.jsonc` stays free of account details and no config here touches 
 
 ## Trying it locally (no account, no Email Routing)
 
-The tests call the handler with a fake message (`apps/worker/test/email/`). To try it by hand with `wrangler dev`, Cloudflare's
-local email endpoint accepts a raw message
-([Local development](https://developers.cloudflare.com/email-service/platform/changelog/)): set `BILL_EMAIL_ALLOWLIST=gomez@example.com`
-in `apps/worker/.dev.vars`, start `npm run dev -w @home-budget/worker`, then:
+The tests call the handler with a fake message (`apps/worker/test/email/`). To try it by hand, `wrangler dev` exposes a local
+email endpoint (see Cloudflare's [local development for Email Workers](https://developers.cloudflare.com/email-routing/email-workers/local-development/);
+the same example is in the [Email Service changelog](https://developers.cloudflare.com/email-service/platform/changelog/)).
+Set `BILL_EMAIL_ALLOWLIST=gomez@example.com` in `apps/worker/.dev.vars`, start `npm run dev -w @home-budget/worker`, then:
 
 ```sh
 curl -X POST 'http://localhost:8787/cdn-cgi/local/email' \
@@ -98,8 +105,9 @@ Amount due: $84.12
 Due Dec 15, 2026'
 ```
 
-**(unverified here:** this endpoint was read from Cloudflare's docs but not run in this change; the automated tests are what
-cover the handler.) Nothing is sent to Discord unless a webhook is set.
+The `From:` header must be the same address as `from=`. **(unverified here:** the endpoint and request shape follow the example in
+the changelog entry above; the dedicated local-development page was not reachable from this session and this command was not run
+in this change. The automated tests are what cover the handler.) Nothing is sent to Discord unless a webhook is set.
 
 ## Limits
 

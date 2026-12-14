@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { authVerdict, bareAddress, parseAllowlist, senderAllowed } from "../../src/email/sender.ts";
+import {
+	authVerdict,
+	bareAddress,
+	headerFromAddress,
+	parseAllowlist,
+	senderAllowed,
+} from "../../src/email/sender.ts";
 
 describe("the allowlist", () => {
 	test("is lower-cased addresses; blanks, bare words and malformed entries are dropped", () => {
@@ -54,5 +60,43 @@ describe("Authentication-Results", () => {
 
 	test("a failure in a second header (joined by a comma) still fails", () => {
 		expect(authVerdict("mx.example; spf=pass, mx2.example; dkim=fail")).toBe("fail");
+	});
+});
+
+describe("ASCII-only addresses", () => {
+	test("a non-ASCII address never matches (the Kelvin sign lower-cases to a plain k)", () => {
+		const kelvin = "\u212Aen@example.com";
+		expect(kelvin.toLowerCase()).toBe("ken@example.com");
+		expect(bareAddress(kelvin)).toBe("");
+		expect(bareAddress("ken@\u0435xample.com")).toBe("");
+		expect(senderAllowed(kelvin, ["ken@example.com"])).toBe(false);
+		expect(senderAllowed("", [""])).toBe(false);
+		expect(parseAllowlist(`${kelvin}, ken@example.com`)).toEqual(["ken@example.com"]);
+		expect(bareAddress("KEN@Example.COM")).toBe("ken@example.com");
+	});
+});
+
+describe("headerFromAddress", () => {
+	test.each([
+		["Gomez <Gomez@Example.com>", "gomez@example.com"],
+		["gomez@example.com", "gomez@example.com"],
+		['"Gomez, Esq." <gomez@example.com>', "gomez@example.com"],
+		['"a@b.example" <gomez@example.com>', "gomez@example.com"],
+		["Gomez (home) <gomez@example.com>", "gomez@example.com"],
+	])("%s", (header, address) => {
+		expect(headerFromAddress(header)).toBe(address);
+	});
+	test.each([
+		null,
+		"",
+		"nonsense",
+		"A <a@b.example>, C <c@d.example>",
+		"a@b.example; c@d.example",
+		"<a@b.example> <c@d.example>",
+		"A <a@@b.example>",
+		"\u212Aen@example.com",
+		`x <${"a".repeat(2000)}@b.example>`,
+	])("%s is no single address", (header) => {
+		expect(headerFromAddress(header)).toBeNull();
 	});
 });

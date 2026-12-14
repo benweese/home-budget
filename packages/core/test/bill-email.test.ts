@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import {
 	BILL_CHECK_MIN_CENTS,
 	BILL_MAX_CENTS,
+	BILL_MAX_TEXT_CHARS,
 	billCheckLine,
 	billMonthWords,
 	billNeedsCheck,
@@ -590,5 +591,120 @@ describe("the lines the household reads", () => {
 	it("says a proposal was only noted", () => {
 		expect(billProposedLine("Water", "2027-01", -4_000)).toContain("Found Water for January 2027 at $40.00");
 		expect(billMonthWords("2026-13")).toBe("2026-13 2026");
+	});
+});
+
+describe("parseBillEmail: credits and negative figures are never owed", () => {
+	test.each([
+		"Amount due: -$50.00",
+		"Amount due: −$50.00",
+		"Balance due -$50.00",
+		"Amount due: ($50.00)",
+		"Total due ($50.00)",
+		"Amount due: $50.00 CR",
+		"Amount due: $50.00CR",
+		"Amount due $50.00 cr.",
+		"Balance due: $50.00 credit",
+		"Amount due: $50.00 Credit balance",
+	])("%s gives no result", (text) => {
+		expect(amount(text)).toBe("no-amount");
+	});
+
+	test("a credit next to a real bill makes it ambiguous, never the real amount alone", () => {
+		expect(amount("Amount due: $84.12. Balance due: -$20.00")).toBe("ambiguous-amount");
+		expect(amount("Amount due: $84.12. Payment of $20.00 CR")).toBe("ambiguous-amount");
+		expect(amount("Amount due: $84.12. Balance due: $20.00 credit")).toBe("ambiguous-amount");
+		expect(amount("Amount due: $84.12. Balance due: \u2212$20.00")).toBe("ambiguous-amount");
+	});
+
+	test("a dash used as a separator is still fine", () => {
+		expect(amount("Amount due - $84.12")).toBe(8_412);
+		expect(amount("Amount due: $84.12 (autopay)")).toBe(8_412);
+	});
+});
+
+describe("parseBillEmail: ambiguous numeric dates are no date", () => {
+	const due = (text: string) => {
+		const r = parseBillEmail(`Amount due $10.00. ${text}`);
+		return r.ok ? r.due : "unread";
+	};
+	test.each(["Due 03/04/2026", "Due 03/04", "Due 3/4/26", "Pay by 12/11/2026", "Due 01/12"])(
+		"%s names no date",
+		(text) => {
+			expect(due(text)).toBeUndefined();
+		},
+	);
+	test.each([
+		["Due 03/13/2026", { month: 3, day: 13, year: 2026 }],
+		["Due 13/03/2026", undefined],
+		["Due 12/15", { month: 12, day: 15 }],
+		["Due 03/03/2026", { month: 3, day: 3, year: 2026 }],
+		["Due 2026-03-04", { month: 3, day: 4, year: 2026 }],
+		["Due Mar 4, 2026", { month: 3, day: 4, year: 2026 }],
+	])("%s", (text, expected) => {
+		expect(due(text)).toEqual(expected);
+	});
+	test("an ambiguous date beside a clear one gives no date at all", () => {
+		expect(due("Due 03/04/2026. Pay by Mar 4, 2026.")).toBeUndefined();
+	});
+});
+
+describe("hostile input finishes fast (the Worker's CPU limit cannot be caught)", () => {
+	const fast = (run: () => unknown, ms = 400) => {
+		const start = performance.now();
+		run();
+		expect(performance.now() - start).toBeLessThan(ms);
+	};
+	test("htmlToText on unclosed tags, scripts and comments", () => {
+		fast(() => htmlToText("<script ".repeat(30_000)));
+		fast(() => htmlToText("<style ".repeat(30_000)));
+		fast(() => htmlToText("<!-- ".repeat(100_000)));
+		fast(() => htmlToText("<a ".repeat(300_000)));
+		fast(() => htmlToText(`<${"a".repeat(1_000_000)}`));
+		fast(() => htmlToText("&".repeat(1_000_000)));
+		fast(() => htmlToText(`&${"a".repeat(1_000_000)}`));
+	});
+	test("a megabyte of each is read in bounded time", () => {
+		for (const piece of [
+			"<script ",
+			"<!-- ",
+			"<b ",
+			"<",
+			"&#x",
+			"amount due ",
+			"payment of $1 ",
+			"due 1/1 ",
+			"> ",
+		]) {
+			const big = piece.repeat(Math.ceil(1_048_576 / piece.length));
+			fast(() => parseBillEmail(undefined, big));
+			fast(() => parseBillEmail(big));
+		}
+	});
+	test("the text read is capped", () => {
+		expect(BILL_MAX_TEXT_CHARS).toBe(100_000);
+		const tail = "x".repeat(BILL_MAX_TEXT_CHARS);
+		expect(parseBillEmail(`${tail} Amount due: $84.12`).ok).toBe(false);
+		expect(billText(`${tail}${tail}`).length).toBeLessThanOrEqual(BILL_MAX_TEXT_CHARS);
+		expect(billText(undefined, `<p>${tail}</p><p>Amount due: $84.12</p>`)).not.toContain("84.12");
+	});
+});
+
+describe("htmlToText keeps behaving", () => {
+	test.each([
+		["<p>Amount due: <b>$84.12</b></p>", " Amount due:  $84.12  "],
+		["a<script>x<1</script>b", "a b"],
+		["a<STYLE type=x>p{}</Style >b", "a b"],
+		["a<!-- <b>no</b> -->b", "a b"],
+		["a<scripty>b</scripty>", "a b "],
+		["1 < 2 and 3 > 2", "1   2"],
+		["x < y", "x < y"],
+		[`a<a href="${"h".repeat(1500)}">b</a>`, "a b "],
+		[`a<a href="${"h".repeat(2500)}">b`, `a<a href="${"h".repeat(2500)}"> b`.replace("> b", ">b")],
+		["a&amp;b &#36;5 &#x24;6", "a&b $5 $6"],
+		["a<script>never closed", "a "],
+		["a<!-- never closed", "a "],
+	])("%s", (html, text) => {
+		expect(htmlToText(html)).toBe(text);
 	});
 });

@@ -1,12 +1,18 @@
 import { env } from "cloudflare:workers";
-import { and, eq } from "drizzle-orm";
-import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
+import { and, eq, like } from "drizzle-orm";
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import type { Bindings } from "../../src/api/env.ts";
 import { createDb } from "../../src/db/index.ts";
 import { entryRows, recurringRow } from "../../src/db/map.ts";
 import * as t from "../../src/db/schema.ts";
-import { DROP_LINES_PER_HOUR, messageRef } from "../../src/email/audit.ts";
+import {
+	AUDIT_LINES_PER_HOUR,
+	BILL_EMAIL_TABLE,
+	DROP_LINES_PER_HOUR,
+	POSTS_PER_HOUR,
+	messageRef,
+} from "../../src/email/audit.ts";
 import {
 	MAX_BILL_EMAIL_BYTES,
 	handleBillEmail,
@@ -27,7 +33,12 @@ const bindings = (over: Partial<Bindings> = {}): Bindings => ({
 	DISCORD_WEBHOOK_URL: HOOK,
 	...over,
 });
-const NOW = () => new Date("2026-12-10T15:00:00Z");
+// The hourly caps count audit lines (a log that is never deleted from), so each test gets its own hour, 130 minutes after the last.
+let clock = Date.parse("2026-12-01T00:00:00Z");
+beforeEach(() => {
+	clock += 130 * 60_000;
+});
+const NOW = () => new Date(clock);
 
 const POWER = "bill-email-power";
 const AT = "2026-12-01T00:00:00.000Z";
@@ -75,6 +86,8 @@ const streamOf = (text: string): ReadableStream<Uint8Array> => {
 let counter = 0;
 interface Mail {
 	from?: string;
+	/** The From: header's value when it is not "Gomez <envelope sender>"; null leaves the header out. */
+	fromHeader?: string | null;
 	subject?: string;
 	body?: string;
 	html?: string;
@@ -97,6 +110,7 @@ function mail(m: Mail = {}): InboundEmail {
 	];
 	const raw = lines.join("\r\n");
 	const headers = new Headers();
+	if (m.fromHeader !== null) headers.set("from", m.fromHeader ?? `Gomez <${m.from ?? GOMEZ}>`);
 	if (id !== null) headers.set("message-id", id);
 	if (m.auth !== undefined) headers.set("authentication-results", m.auth);
 	headers.set("subject", m.subject ?? "Fwd: Your Cobweb Power & Light bill");
@@ -122,6 +136,15 @@ const lines = async (action: string) =>
 		.select()
 		.from(t.auditLog)
 		.where(and(eq(t.auditLog.tableName, "bill_email"), eq(t.auditLog.action, action)));
+
+/** This test's hour of lines whose action matches (a LIKE pattern). */
+const thisHour = async (pattern: string) =>
+	(
+		await createDb(env.DB)
+			.select()
+			.from(t.auditLog)
+			.where(and(eq(t.auditLog.tableName, BILL_EMAIL_TABLE), like(t.auditLog.action, pattern)))
+	).filter((r) => r.at >= new Date(clock - 3_600_000).toISOString());
 
 describe("a bill from an allowed sender", () => {
 	test("a normal bill is found, recorded as a proposal (the override isn't on main yet) and said in Discord", async () => {
@@ -315,6 +338,53 @@ describe("mail that is not let in", () => {
 		expect(await handleBillEmail(m, bindings(), { now: NOW })).toBe("proposed");
 	});
 
+	test("the From header must be the envelope sender: a forged header or envelope is dropped", async () => {
+		const spy = spyFetch();
+		for (const fromHeader of [
+			"Gomez <evil@example.com>",
+			"evil@example.com",
+			null,
+			"Gomez <gomez@example.com>, Evil <evil@example.com>",
+			'"gomez@example.com" <evil@example.com>',
+			"not an address",
+			"Gomez <gomez@example.com.evil.example>",
+		]) {
+			const m = mail({ fromHeader });
+			const ref = await refOf(m);
+			expect(await handleBillEmail(m, bindings(), { now: NOW })).toBe("drop");
+			expect(
+				JSON.parse((await lines("bill-email-drop")).find((r) => r.recordId === ref)?.after ?? "null"),
+			).toEqual({ outcome: "drop", reason: "from-mismatch" });
+		}
+		expect(spy).not.toHaveBeenCalled();
+	});
+
+	test("a From header with a display name, quotes or a comment still matches the sender", async () => {
+		spyFetch();
+		for (const fromHeader of [
+			'"Gomez, Esq." <GOMEZ@example.com>',
+			"gomez@example.com",
+			"Gomez (home) <gomez@example.com>",
+		]) {
+			expect(await handleBillEmail(mail({ fromHeader }), bindings(), { now: NOW })).toBe("proposed");
+		}
+	});
+
+	test("a non-ASCII look-alike of an allowed address is dropped", async () => {
+		const spy = spyFetch();
+		const kelvin = "gomez@example.com".replace("g", String.fromCodePoint(0x212a));
+		expect(
+			await handleBillEmail(
+				mail({ from: kelvin, fromHeader: "Gomez <komez@example.com>" }),
+				bindings({ BILL_EMAIL_ALLOWLIST: "komez@example.com" }),
+				{
+					now: NOW,
+				},
+			),
+		).toBe("drop");
+		expect(spy).not.toHaveBeenCalled();
+	});
+
 	test("a message over the size limit is dropped without being read", async () => {
 		const spy = spyFetch();
 		const m = mail({ size: MAX_BILL_EMAIL_BYTES + 1 });
@@ -323,6 +393,39 @@ describe("mail that is not let in", () => {
 		const ok = mail({ size: MAX_BILL_EMAIL_BYTES });
 		expect(await handleBillEmail(ok, bindings(), { now: NOW })).toBe("proposed");
 	});
+
+	test("a stream bigger than the limit is dropped even when rawSize lies, and is never fully read", async () => {
+		const spy = spyFetch();
+		let pulled = 0;
+		const chunk = new Uint8Array(65_536).fill(97);
+		const raw = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				pulled += 1;
+				controller.enqueue(chunk);
+				if (pulled > 200) controller.close();
+			},
+		});
+		const m = { ...mail(), raw, rawSize: 100 };
+		const ref = await refOf(m);
+		expect(await handleBillEmail(m, bindings(), { now: NOW })).toBe("drop");
+		expect(pulled).toBeLessThan(20);
+		expect(spy).not.toHaveBeenCalled();
+		expect(
+			JSON.parse((await lines("bill-email-drop")).find((r) => r.recordId === ref)?.after ?? "null"),
+		).toEqual({ outcome: "drop", reason: "too-large" });
+	});
+
+	test.each(["<script ", "<!-- ", "<a ", "payment of $1 ", "&"])(
+		"a megabyte of %s cannot burn the CPU: it is read fast and ends as unread or unmatched",
+		async (piece) => {
+			spyFetch();
+			const html = piece.repeat(Math.floor(1_000_000 / piece.length));
+			const start = performance.now();
+			const outcome = await handleBillEmail(mail({ html }), bindings(), { now: NOW });
+			expect(performance.now() - start).toBeLessThan(3000);
+			expect(["unread", "unmatched", "check", "proposed"]).toContain(outcome);
+		},
+	);
 
 	test("with no allowlist secret the handler is off: nothing is read, written or sent", async () => {
 		const spy = spyFetch();
@@ -337,10 +440,50 @@ describe("mail that is not let in", () => {
 		expect((await createDb(env.DB).select().from(t.auditLog)).length).toBe(before);
 	});
 
+	test("every line is capped per hour: past the cap the mail is ignored unread, no line, no post", async () => {
+		const spy = spyFetch();
+		const db = createDb(env.DB);
+		for (let i = 0; i < AUDIT_LINES_PER_HOUR; i++) {
+			await db.insert(t.auditLog).values({
+				at: new Date(clock - 30 * 60_000).toISOString(),
+				actorKind: "system",
+				action: "bill-email-unread",
+				tableName: BILL_EMAIL_TABLE,
+				recordId: `seed-${String(i)}`,
+				after: "{}",
+			});
+		}
+		let called = false;
+		const setAmount = () => {
+			called = true;
+			return Promise.resolve({ applied: true });
+		};
+		expect(await handleBillEmail(mail(), bindings(), { now: NOW, setAmount })).toBe("drop");
+		expect(called).toBe(false);
+		expect(spy).not.toHaveBeenCalled();
+		expect((await thisHour("bill-email-%")).length).toBe(AUDIT_LINES_PER_HOUR);
+		// An hour later the cap has gone.
+		const later = () => new Date(clock + 31 * 60_000);
+		expect(await handleBillEmail(mail(), bindings(), { now: later })).toBe("proposed");
+	});
+
+	test("Discord posts are capped per hour; the audit lines still all get written", async () => {
+		const spy = spyFetch();
+		const total = POSTS_PER_HOUR + 3;
+		for (let i = 0; i < total; i++) {
+			expect(await handleBillEmail(mail({ body: "nothing to see" }), bindings(), { now: NOW })).toBe(
+				"unread",
+			);
+		}
+		expect(spy).toHaveBeenCalledTimes(POSTS_PER_HOUR);
+		expect((await thisHour("bill-email-unread")).length).toBe(total);
+	});
+
 	test("a flood of strangers can't fill the audit log", async () => {
 		spyFetch();
 		const hourAgo = () => new Date("2026-12-11T15:00:00Z");
 		const before = (await lines("bill-email-drop")).filter((r) => r.at >= "2026-12-11T14:00:00.000Z").length;
+		expect(DROP_LINES_PER_HOUR).toBeLessThan(AUDIT_LINES_PER_HOUR);
 		for (let i = 0; i < DROP_LINES_PER_HOUR + 10; i++) {
 			await handleBillEmail(mail({ from: `x${String(i)}@example.com` }), bindings(), { now: hourAgo });
 		}

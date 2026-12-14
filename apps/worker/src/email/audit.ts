@@ -10,8 +10,14 @@ import * as t from "../db/schema.ts";
 
 export const BILL_EMAIL_TABLE = "bill_email";
 
-/** How many lines for dropped mail (a stranger, a failed check) are written in an hour: a flood can't fill the log. */
-export const DROP_LINES_PER_HOUR = 20;
+/** How many lines of ANY kind the handler writes in an hour: nothing a flood sends can fill the log. */
+export const AUDIT_LINES_PER_HOUR = 20;
+/** Of those, how many may be for dropped mail (a stranger, a failed check): a flood of strangers can't use up the room for a real bill. */
+export const DROP_LINES_PER_HOUR = 10;
+/** How many Discord posts the handler makes in an hour. */
+export const POSTS_PER_HOUR = 5;
+/** The outcomes that post to Discord (one post each, while under the cap). */
+const POSTING = ["set", "proposed", "check", "unread", "unmatched"] as const;
 
 export type BillEmailOutcome =
 	"set" | "proposed" | "check" | "unread" | "unmatched" | "drop" | "duplicate" | "off" | "error";
@@ -31,7 +37,46 @@ export async function messageRef(parts: readonly string[]): Promise<string> {
 	return [...digest.slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Appends one line for the message. Dropped mail is capped per hour. Returns whether a line was written. */
+const hourBefore = (at: string): string => new Date(Date.parse(at) - 3_600_000).toISOString();
+
+async function countLines(db: Db, at: string, actions: readonly string[] | undefined): Promise<number> {
+	const row = await db
+		.select({ n: sql<number>`count(*)` })
+		.from(t.auditLog)
+		.where(
+			and(
+				eq(t.auditLog.tableName, BILL_EMAIL_TABLE),
+				actions === undefined
+					? sql`${t.auditLog.action} LIKE 'bill-email-%'`
+					: inArray(t.auditLog.action, [...actions]),
+				gte(t.auditLog.at, hourBefore(at)),
+			),
+		)
+		.get();
+	return row?.n ?? 0;
+}
+
+/** True when the hour's line cap is already used: the handler then ignores the message without reading it. */
+export async function auditFull(db: Db, at: string): Promise<boolean> {
+	return (await countLines(db, at, undefined)) >= AUDIT_LINES_PER_HOUR;
+}
+
+/** True while this hour's Discord posts (counted from the lines that post, this message's included) are within the cap. */
+export async function mayPost(db: Db, at: string): Promise<boolean> {
+	return (
+		(await countLines(
+			db,
+			at,
+			POSTING.map((o) => `bill-email-${o}`),
+		)) <= POSTS_PER_HOUR
+	);
+}
+
+/**
+ * Appends one line for the message. Every line is capped per hour (and dropped mail at less than that). Returns whether a line was
+ * written. The count and the insert are two statements, so two messages at the very same moment can overshoot a cap by a line or
+ * two (documented in ADR 0050).
+ */
 export async function auditBillEmail(
 	db: Db,
 	at: string,
@@ -39,21 +84,9 @@ export async function auditBillEmail(
 	outcome: BillEmailOutcome,
 	detail: AuditDetail = {},
 ): Promise<boolean> {
-	if (outcome === "drop") {
-		const since = new Date(Date.parse(at) - 3_600_000).toISOString();
-		const row = await db
-			.select({ n: sql<number>`count(*)` })
-			.from(t.auditLog)
-			.where(
-				and(
-					eq(t.auditLog.tableName, BILL_EMAIL_TABLE),
-					eq(t.auditLog.action, "bill-email-drop"),
-					gte(t.auditLog.at, since),
-				),
-			)
-			.get();
-		if ((row?.n ?? 0) >= DROP_LINES_PER_HOUR) return false;
-	}
+	if (await auditFull(db, at)) return false;
+	if (outcome === "drop" && (await countLines(db, at, ["bill-email-drop"])) >= DROP_LINES_PER_HOUR)
+		return false;
 	await db.insert(t.auditLog).values({
 		at,
 		actorKind: "system",
