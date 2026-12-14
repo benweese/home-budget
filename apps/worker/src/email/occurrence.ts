@@ -1,13 +1,17 @@
 /**
  * The ONE place the email handler sets a single month's amount of a recurring item: `setOccurrenceAmount`.
  *
- * Per-occurrence overrides (the `occurrence_changes` table and its write) are another change's work and are not on `main` yet.
- * Until they are, this file holds a STUB: it records what it would have set as an audit line (action `bill-email-proposal`) and
+ * Per-occurrence overrides are on `main` now (`persistOccurrence` in `api/ledger-writes.ts`, #293), but the email path can't call
+ * it as it stands, so this is still a STUB: it records what it would have set as an audit line (action `bill-email-proposal`) and
  * reports `applied: false`, so the household is told "found, nothing changed" and no amount is ever written to the item itself
- * (the rule tables are written by people only).
+ * (the rule tables are written by people only). Two gaps, both for the owner to decide (ADR 0050):
  *
- * TO SWITCH ON THE REAL THING: replace the body of `setOccurrenceAmount` with a call to the override writer (the occurrence
- * edit's `persistOccurrence` with an `override` plan for that item and month's scheduled day, actor = system) and return
+ * - `persistOccurrence` records a signed-in PERSON (an audit line with actor 'person' and a viewer id, a request id and the
+ *   viewer's own snapshot for the check); an email has no viewer, so a system actor needs a small change to that write; and
+ * - an override is keyed by the schedule's OWN date (`scheduled`), while the handler knows only the due date's month. Mapping the
+ *   month to that one occurrence (and refusing when there is none or an entry already stands for it) is part of the wiring.
+ *
+ * TO SWITCH ON THE REAL THING: replace the body of `setOccurrenceAmount` with a call to the override writer (`persistOccurrence` with an `override` plan for that item and that month's scheduled day, actor = system) and return
  * `{ applied: true }`. Nothing else in the handler changes. Keep the signature: the handler and its tests depend only on it.
  */
 

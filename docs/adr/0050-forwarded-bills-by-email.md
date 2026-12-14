@@ -47,8 +47,9 @@ bounces the message back to whoever sent it.
   a month, cents and the first 16 hex digits of SHA-256 of the message id. The same message id twice is handled once.
 - **Never throw:** every failure ends in an `error` audit line and a normal return, so mail is never bounced by a bug.
 - **One seam for the write:** `setOccurrenceAmount(env, recurringId, month, cents)` in `src/email/occurrence.ts` is the only
-  place a month is set. Per-occurrence overrides are separate work; until they are on `main` it is a stub that records a
-  proposal and says nothing changed. Swapping in the real writer changes that one function.
+  place a month is set. Per-occurrence overrides are on `main` now, but their writer records a signed-in person and is keyed by
+  the schedule's own date, and an email has neither; so it stays a stub that records a proposal and says nothing changed until the
+  owner decides how a system actor writes one (see the PR's question). Swapping in the real writer changes that one function.
 - **Check-then-act races, accepted:** the hour caps, the duplicate check and the line that follows are separate statements on
   D1, not one transaction. Two copies of the same message delivered at the same instant can both pass the duplicate check (two
   Discord lines; once the real writer is on, the same amount is set twice, which is harmless), and a burst can overshoot a cap by

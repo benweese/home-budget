@@ -29,7 +29,7 @@ The rules are MR-340 in [Money rules](./money-rules#forwarded-bills); the safety
    - **A big change, a far-off date, or no date:** "Check this bill: ..." and **nothing changes**. Set it by hand if it is right.
    - **Can't read it or can't tell which bill:** one line saying so; nothing changes.
 
-> **Today:** setting one month from an email waits for per-occurrence overrides to land. Until then Bob reads the bill, records
+> **Today:** setting one month from an email is not switched on: the per-occurrence writer needs a person and the schedule's own date, which an email does not have (ADR 0050). Until it is, Bob reads the bill, records
 > what it would have set, and says "Found ... Setting one month from an email isn't switched on yet, so nothing was changed."
 > Everything else (the allowlist, the checks, the Check lines) works now.
 
