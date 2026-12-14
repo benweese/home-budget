@@ -125,6 +125,10 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/flags/marks", access: "any" },
 	// The Lynx Ledger: its snapshot and its writes (add, edit, Private, remove, Undo). Member and Admin; see routes/ledger.ts.
 	{ method: "GET", path: "/api/snapshot/ledger", access: "any" },
+	// One planned date of a recurring item: edit it, skip it, put it back (MR-251 to MR-253). Member and Admin; never the item itself.
+	{ method: "POST", path: "/api/ledger/occurrences/edit", access: "any" },
+	{ method: "POST", path: "/api/ledger/occurrences/skip", access: "any" },
+	{ method: "POST", path: "/api/ledger/occurrences/restore", access: "any" },
 	{ method: "POST", path: "/api/ledger/transactions", access: "any" },
 	{ method: "PATCH", path: "/api/ledger/transactions/:id", access: "any" },
 	{ method: "PATCH", path: "/api/ledger/transactions/:id/private", access: "any" },

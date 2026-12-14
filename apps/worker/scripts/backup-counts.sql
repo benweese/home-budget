@@ -26,3 +26,4 @@ SELECT 'bob_asks' AS table_name, count(*) AS row_count FROM bob_asks;
 SELECT 'bob_proposals' AS table_name, count(*) AS row_count FROM bob_proposals;
 SELECT 'flag_dismissals' AS table_name, count(*) AS row_count FROM flag_dismissals;
 SELECT 'entry_flag_marks' AS table_name, count(*) AS row_count FROM entry_flag_marks;
+SELECT 'occurrence_changes' AS table_name, count(*) AS row_count FROM occurrence_changes;

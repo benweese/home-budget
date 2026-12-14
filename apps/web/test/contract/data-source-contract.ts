@@ -10,6 +10,7 @@
 
 import {
 	addDays,
+	buildForecast,
 	remindInAWeek,
 	dashboardHome,
 	dateInZone,
@@ -875,6 +876,138 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 						(e: unknown) => e,
 					);
 				expect(error).toBeInstanceOf(DataSourceError);
+			});
+		});
+
+		describe("one planned date of a recurring item (MR-251 to MR-253)", () => {
+			/** The first planned bill of the Ledger with a later date behind it, as the forecast has it. */
+			const pick = async (source: DataSource) => {
+				const snapshot = await source.ledgerSnapshot();
+				const today = dateInZone(source.now(), snapshot.timeZone);
+				const forecast = buildForecast({ ...snapshot.ledger, today });
+				const lines = forecast.days.flatMap((day) =>
+					day.lines.flatMap((line) =>
+						line.kind === "recurring" && line.paycheck === undefined && line.amountCents < 0
+							? [{ date: day.date, line }]
+							: [],
+					),
+				);
+				for (const one of lines) {
+					const rest = lines.filter((l) => l.line.itemId === one.line.itemId);
+					const next = rest.at(1);
+					if (next !== undefined && rest.at(0)?.line.scheduled === one.line.scheduled) {
+						return { ...one, next: next.line, today };
+					}
+				}
+				throw new Error("the household has no planned bill with two dates ahead");
+			};
+			const linesOf = async (source: DataSource, itemId: string) => {
+				const snapshot = await source.ledgerSnapshot();
+				const today = dateInZone(source.now(), snapshot.timeZone);
+				const forecast = buildForecast({ ...snapshot.ledger, today });
+				return {
+					forecast,
+					lines: forecast.days.flatMap((day) =>
+						day.lines.flatMap((line) =>
+							line.kind === "recurring" && line.itemId === itemId ? [{ date: day.date, line }] : [],
+						),
+					),
+				};
+			};
+
+			it("edits one date only, and Put it back takes the change away", async () => {
+				const source = await world.open("gomez");
+				const bill = await pick(source);
+				const ref = { itemId: bill.line.itemId, scheduled: bill.line.scheduled };
+				const size = (Math.abs(bill.line.amountCents) + 1_234) / 100;
+				const done = await source.editOccurrence({
+					...ref,
+					amountText: size.toFixed(2),
+					name: `${bill.line.name} (this time)`,
+					date: bill.date,
+					requestId: requestId(),
+				});
+				expect(done).toMatchObject({ ok: true, kind: "edit" });
+				const after = await linesOf(source, ref.itemId);
+				expect(after.lines.at(0)?.line).toMatchObject({
+					name: `${bill.line.name} (this time)`,
+					amountCents: bill.line.amountCents - 1_234,
+					rule: { amountCents: bill.line.amountCents },
+				});
+				expect(after.lines.at(1)?.line).toMatchObject({
+					amountCents: bill.next.amountCents,
+					name: bill.next.name,
+				});
+				expect(after.lines.at(1)?.line.rule).toBeUndefined();
+				const back = await source.restoreOccurrence({ ...ref, requestId: requestId() });
+				expect(back).toMatchObject({ ok: true, kind: "restore" });
+				expect((await linesOf(source, ref.itemId)).lines.at(0)?.line).toMatchObject({
+					name: bill.line.name,
+					amountCents: bill.line.amountCents,
+				});
+				expect(await source.restoreOccurrence({ ...ref, requestId: requestId() })).toMatchObject({
+					ok: false,
+					kind: "gone",
+				});
+			});
+
+			it("skips one date only, lists it as skipped, and puts it back", async () => {
+				const source = await world.open("morticia");
+				const bill = await pick(source);
+				const ref = { itemId: bill.line.itemId, scheduled: bill.line.scheduled };
+				expect(await source.skipOccurrence({ ...ref, requestId: requestId() })).toMatchObject({
+					ok: true,
+					kind: "skip",
+				});
+				const skipped = await linesOf(source, ref.itemId);
+				expect(skipped.forecast.skipped.map((s) => [s.itemId, s.scheduled])).toEqual([
+					[ref.itemId, ref.scheduled],
+				]);
+				expect(skipped.lines.at(0)?.line.scheduled).toBe(bill.next.scheduled);
+				await source.restoreOccurrence({ ...ref, requestId: requestId() });
+				expect((await linesOf(source, ref.itemId)).lines.at(0)?.line.scheduled).toBe(ref.scheduled);
+			});
+
+			it("says what is wrong on each field and writes nothing; a date that isn't there is said in words", async () => {
+				const source = await world.open("gomez");
+				const bill = await pick(source);
+				const ref = { itemId: bill.line.itemId, scheduled: bill.line.scheduled };
+				const bad = await source.editOccurrence({
+					...ref,
+					amountText: "x",
+					name: "",
+					date: "nope",
+					requestId: requestId(),
+				});
+				expect(bad).toMatchObject({ ok: false, kind: "fields", firstField: "amount" });
+				expect((await linesOf(source, ref.itemId)).lines.at(0)?.line.rule).toBeUndefined();
+				expect(
+					await source.skipOccurrence({
+						itemId: ref.itemId,
+						scheduled: "2020-01-01",
+						requestId: requestId(),
+					}),
+				).toMatchObject({ ok: false, kind: "gone" });
+			});
+
+			it("a repeat of the press writes once, and a request id is for one kind of change", async () => {
+				const source = await world.open("gomez");
+				const bill = await pick(source);
+				const ref = { itemId: bill.line.itemId, scheduled: bill.line.scheduled };
+				const id = requestId();
+				const first = await source.skipOccurrence({ ...ref, requestId: id });
+				expect(await source.skipOccurrence({ ...ref, requestId: id })).toEqual(first);
+				await expect(source.restoreOccurrence({ ...ref, requestId: id })).rejects.toBeInstanceOf(
+					DataSourceError,
+				);
+				await source.restoreOccurrence({ ...ref, requestId: requestId() });
+			});
+
+			it("fails in words when the server can't be reached", async () => {
+				const source = await world.failing();
+				await expect(
+					source.skipOccurrence({ itemId: "x", scheduled: "2026-12-20", requestId: requestId() }),
+				).rejects.toBeInstanceOf(DataSourceError);
 			});
 		});
 

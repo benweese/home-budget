@@ -1,0 +1,330 @@
+/**
+ * Edit this one, Skip this one and Put it back: the Ledger's way to change one planned date of a recurring item without
+ * touching the item (MR-251 to MR-254). Core decides, the caller writes: each check answers with a plan (the override to store,
+ * or none for "put it back"), words for the confirmation and the audit line's fixed words. The forecast (`buildForecast`)
+ * applies what is stored, so every reader of the forecast (the Ledger, the spend check, Bob, Discord) sees it with no extra step.
+ *
+ * - **Only an unplaced date:** a date an entry already stands for (the bank posted it, or it was placed) has its own line to
+ *   edit; its override, if any, is ignored while the entry exists (MR-253).
+ * - **The way the money goes never changes**, and a name or a day that equals the schedule's is not stored.
+ * - **A day moves at most {@link OCCURRENCE_MOVE_DAYS} days** from the schedule's own day, and never into the past.
+ */
+
+import { daysBetween, type IsoDate } from "./dates.ts";
+import { dayFromText, parseAmountText, signedMoney } from "./format.ts";
+import type { RecurringLine, SkippedOccurrence } from "./forecast.ts";
+import { ledgerContext, shortDay } from "./ledger-columns.ts";
+import type { LedgerSnapshot } from "./ledger.ts";
+import {
+	OCCURRENCE_MOVE_DAYS,
+	OCCURRENCE_NAME_MAX,
+	type OccurrenceOverride,
+} from "./occurrence-overrides.ts";
+import { MORTGAGE_TRANSFER_ID } from "./mortgage-split.ts";
+
+/** The largest amount a typed size may be (the same bound a request carries). */
+const MAX_CENTS = 1_000_000_000;
+
+/** An occurrence of a recurring item, by the item and the day its schedule gave it. */
+export interface OccurrenceRef {
+	readonly itemId: string;
+	readonly scheduled: IsoDate;
+}
+
+/** The audit line's fixed words: never an amount, a name or a day. */
+export const OCCURRENCE_AUDIT_NOTES = {
+	edit: "Changed one planned date",
+	skip: "Skipped one planned date",
+	restore: "Put one planned date back",
+} as const;
+
+/** Said when the date is no longer a planned, unplaced one (an entry stands for it now, or the item changed). */
+export const OCCURRENCE_GONE =
+	"That planned line isn't on the Ledger any more. It may have been posted, or the item changed. Reload the page.";
+
+/** What an edit says about itself everywhere: the item and the schedule stay. */
+export const OCCURRENCE_ONLY_THIS =
+	"Changes only this date. The recurring item and every other date stay as they are.";
+
+/** The form for one planned date, as words. */
+export interface OccurrenceForm {
+	readonly ref: OccurrenceRef;
+	/** "Edit this one: Crypt insurance". */
+	readonly title: string;
+	/** "Planned for Thu Dec 24." (the day it sits on now). */
+	readonly dayText: string;
+	/** {@link OCCURRENCE_ONLY_THIS}. */
+	readonly onlyThis: string;
+	readonly direction: "out" | "in";
+	readonly directionWords: string;
+	readonly values: { readonly amountText: string; readonly name: string; readonly date: IsoDate };
+	/** The earliest and latest day it may be moved to. */
+	readonly minDate: IsoDate;
+	readonly maxDate: IsoDate;
+	/** What the schedule says for this date: "The schedule says Crypt insurance, −$120.00 on Thu Dec 24." */
+	readonly scheduleWords: string;
+	/** This date was changed on its own before: "Put it back to the schedule" is offered. */
+	readonly changed: boolean;
+	readonly saveLabel: string;
+	readonly skipLabel: string;
+	readonly skipHint: string;
+	readonly putBackLabel: string;
+}
+
+export interface OccurrenceEditRequest extends OccurrenceRef {
+	/** Dollars and cents, as typed: the way the money goes is the item's, so a minus or plus is not read. */
+	readonly amountText: string;
+	readonly name: string;
+	readonly date: string;
+}
+
+export type OccurrenceField = "amount" | "name" | "day";
+
+export interface OccurrenceProblem {
+	readonly field: OccurrenceField;
+	readonly message: string;
+}
+
+/** What a check plans for the caller to write. `override` none = the stored change for this date is taken away. */
+export interface OccurrencePlan {
+	readonly ref: OccurrenceRef;
+	readonly kind: "edit" | "skip" | "restore";
+	readonly override?: OccurrenceOverride;
+	/** What the person is told, in words. */
+	readonly confirmation: string;
+	/** The audit line's fixed words. */
+	readonly audit: string;
+}
+
+export type OccurrenceResult =
+	| { readonly ok: true; readonly plan: OccurrencePlan }
+	| {
+			readonly ok: false;
+			readonly kind: "fields";
+			readonly problems: readonly OccurrenceProblem[];
+			readonly firstField: OccurrenceField;
+			readonly summary: string;
+	  }
+	| { readonly ok: false; readonly kind: "gone" | "same"; readonly message: string };
+
+interface Found {
+	readonly today: IsoDate;
+	readonly last: IsoDate;
+	/** The date as the forecast has it now; for a skipped one, the day it would have fallen on. */
+	readonly line: RecurringLine | undefined;
+	readonly skipped: SkippedOccurrence | undefined;
+}
+
+function find(
+	snapshot: LedgerSnapshot,
+	ref: OccurrenceRef,
+	now: Date,
+): (Found & { date: IsoDate }) | undefined {
+	if (ref.itemId === MORTGAGE_TRANSFER_ID) return undefined;
+	const { forecast } = ledgerContext(snapshot, now);
+	for (const day of forecast.days) {
+		for (const line of day.lines) {
+			if (line.kind === "recurring" && line.itemId === ref.itemId && line.scheduled === ref.scheduled) {
+				return { today: forecast.today, last: forecast.last, line, skipped: undefined, date: day.date };
+			}
+		}
+	}
+	const skipped = forecast.skipped.find((s) => s.itemId === ref.itemId && s.scheduled === ref.scheduled);
+	return skipped === undefined
+		? undefined
+		: { today: forecast.today, last: forecast.last, line: undefined, skipped, date: skipped.actual };
+}
+
+const centsText = (cents: number): string => {
+	const abs = Math.abs(cents);
+	return `${String(Math.floor(abs / 100))}.${String(abs % 100).padStart(2, "0")}`;
+};
+
+/** What the schedule says for a line: its own name and amount, or the ones a change replaced. */
+const ruleOf = (line: RecurringLine, date: IsoDate) => ({
+	name: line.rule?.name ?? line.name,
+	amountCents: line.rule?.amountCents ?? line.amountCents,
+	actual: line.rule?.actual ?? date,
+});
+
+/** The form for one planned date, or none when no such unplaced date is on the Ledger. A skipped date has no form: it is put back. */
+export function occurrenceForm(
+	snapshot: LedgerSnapshot,
+	ref: OccurrenceRef,
+	now: Date,
+): OccurrenceForm | undefined {
+	const found = find(snapshot, ref, now);
+	if (found?.line === undefined) return undefined;
+	const { line, date } = found;
+	const rule = ruleOf(line, date);
+	const direction = rule.amountCents < 0 ? "out" : "in";
+	return {
+		ref,
+		title: `Edit this one: ${rule.name}`,
+		dayText: `Planned for ${shortDay(date)}.`,
+		onlyThis: OCCURRENCE_ONLY_THIS,
+		direction,
+		directionWords: direction === "out" ? "Money out" : "Money in",
+		values: { amountText: centsText(line.amountCents), name: line.name, date },
+		minDate: found.today,
+		maxDate: found.last,
+		scheduleWords: `The schedule says ${rule.name}, ${signedMoney(rule.amountCents).text} on ${shortDay(rule.actual)}.`,
+		changed: line.rule !== undefined,
+		saveLabel: "Save for this date only",
+		skipLabel: "Skip this one",
+		skipHint: `Skips only ${shortDay(date)}. You can put it back, and later dates still come.`,
+		putBackLabel: "Put it back to the schedule",
+	};
+}
+
+/** Checks one edit of a planned date and plans its write. Problems come back one per field, in the form's order. */
+export function occurrenceEditCheck(
+	snapshot: LedgerSnapshot,
+	request: OccurrenceEditRequest,
+	now: Date,
+): OccurrenceResult {
+	const found = find(snapshot, request, now);
+	if (found?.line === undefined) return { ok: false, kind: "gone", message: OCCURRENCE_GONE };
+	const { line, date } = found;
+	const rule = ruleOf(line, date);
+	const problems: OccurrenceProblem[] = [];
+
+	const typed = parseAmountText(request.amountText);
+	let cents = 0;
+	if ("problem" in typed) problems.push({ field: "amount", message: typed.problem });
+	else if (typed.cents <= 0) problems.push({ field: "amount", message: "Enter an amount above $0.00." });
+	else if (typed.cents > MAX_CENTS) {
+		problems.push({ field: "amount", message: "That number is too large to work with." });
+	} else cents = typed.cents;
+
+	const name = request.name.trim();
+	if (name === "") problems.push({ field: "name", message: "Say what it is." });
+	else if (name.length > OCCURRENCE_NAME_MAX) {
+		problems.push({
+			field: "name",
+			message: `Keep the name under ${String(OCCURRENCE_NAME_MAX)} characters.`,
+		});
+	}
+
+	const typedDay = dayFromText(request.date);
+	const dayProblem = ((): string | undefined => {
+		if (typedDay === undefined) return "Pick a day.";
+		if (daysBetween(found.today, typedDay) < 0) return "Pick today or a day ahead.";
+		if (daysBetween(typedDay, found.last) < 0) return "That day is past what the Ledger plans ahead.";
+		if (Math.abs(daysBetween(request.scheduled, typedDay)) > OCCURRENCE_MOVE_DAYS) {
+			return `A planned date can move up to ${String(OCCURRENCE_MOVE_DAYS)} days from ${shortDay(request.scheduled)}.`;
+		}
+		return undefined;
+	})();
+	if (dayProblem !== undefined) problems.push({ field: "day", message: dayProblem });
+
+	const first = problems.at(0);
+	if (first !== undefined || typedDay === undefined) {
+		return {
+			ok: false,
+			kind: "fields",
+			problems,
+			firstField: first?.field ?? "day",
+			summary: `Nothing was saved. Fix the ${String(problems.length)} marked ${problems.length === 1 ? "field" : "fields"} and try again.`,
+		};
+	}
+
+	// The way the money goes is the item's: only the size is typed.
+	const amountCents = rule.amountCents < 0 ? -cents : cents;
+	const day = typedDay;
+	const override: OccurrenceOverride = {
+		itemId: request.itemId,
+		scheduled: request.scheduled,
+		action: "override",
+		...(amountCents === rule.amountCents ? {} : { amountCents }),
+		...(name === rule.name ? {} : { name }),
+		...(day === rule.actual ? {} : { day }),
+	};
+	if (override.amountCents === undefined && override.name === undefined && override.day === undefined) {
+		// Typed back to what the schedule says.
+		if (line.rule === undefined) {
+			return {
+				ok: false,
+				kind: "same",
+				message: "That is what the schedule says already, so nothing was saved.",
+			};
+		}
+		return {
+			ok: true,
+			plan: {
+				ref: request,
+				kind: "restore",
+				confirmation: `${rule.name} on ${shortDay(rule.actual)} is back to the schedule.`,
+				audit: OCCURRENCE_AUDIT_NOTES.restore,
+			},
+		};
+	}
+	return {
+		ok: true,
+		plan: {
+			ref: request,
+			kind: "edit",
+			override,
+			confirmation: `Changed ${name} for ${shortDay(day)} only. The recurring item and every other date are unchanged.`,
+			audit: OCCURRENCE_AUDIT_NOTES.edit,
+		},
+	};
+}
+
+/** Checks a skip of one planned date. */
+export function occurrenceSkipCheck(
+	snapshot: LedgerSnapshot,
+	ref: OccurrenceRef,
+	now: Date,
+): OccurrenceResult {
+	const found = find(snapshot, ref, now);
+	if (found?.line === undefined) return { ok: false, kind: "gone", message: OCCURRENCE_GONE };
+	const { line, date } = found;
+	const rule = ruleOf(line, date);
+	return {
+		ok: true,
+		plan: {
+			ref,
+			kind: "skip",
+			override: { itemId: ref.itemId, scheduled: ref.scheduled, action: "skip" },
+			confirmation: `Skipped ${rule.name} for ${shortDay(date)} only. Later dates still come. Put it back any time.`,
+			audit: OCCURRENCE_AUDIT_NOTES.skip,
+		},
+	};
+}
+
+/** Checks putting one planned date back to the schedule: it was skipped or changed on its own. */
+export function occurrenceRestoreCheck(
+	snapshot: LedgerSnapshot,
+	ref: OccurrenceRef,
+	now: Date,
+): OccurrenceResult {
+	const found = find(snapshot, ref, now);
+	const changed = found?.skipped !== undefined || found?.line?.rule !== undefined;
+	if (found === undefined || !changed) {
+		return { ok: false, kind: "gone", message: "There is nothing to put back there. Reload the page." };
+	}
+	const name = found.skipped?.name ?? (found.line === undefined ? "" : ruleOf(found.line, found.date).name);
+	const day =
+		found.skipped?.actual ?? (found.line === undefined ? found.date : ruleOf(found.line, found.date).actual);
+	return {
+		ok: true,
+		plan: {
+			ref,
+			kind: "restore",
+			confirmation: `${name} is back on ${shortDay(day)}, as the schedule says.`,
+			audit: OCCURRENCE_AUDIT_NOTES.restore,
+		},
+	};
+}
+
+/** The overrides after a plan: the stored change for the date replaced, or taken away. Used by the mock; the Worker writes a row. */
+export function applyOccurrencePlan(
+	overrides: readonly OccurrenceOverride[],
+	plan: OccurrencePlan,
+): readonly OccurrenceOverride[] {
+	const others = overrides.filter(
+		(o) => !(o.itemId === plan.ref.itemId && o.scheduled === plan.ref.scheduled),
+	);
+	return plan.override === undefined ? others : [...others, plan.override];
+}
