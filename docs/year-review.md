@@ -46,6 +46,33 @@ later day waits for that day); no database change was needed. Only an admin edit
 set, or while it holds anything else, the card says it needs a setting and where an admin sets it (in plain words, with no link),
 and shows no figure. Both people see the card once it is set.
 
+## Where it lives
+
+- **The page** is **Year in review**, a row on the **Account** page (under Settings and help) for both people. It is not in
+  the sidebar or the phone's tab bar, and no other page links to it.
+- **In order:** the year in numbers (spent so far, an average month, the number of purchases); the seven insights as cards
+  (a heading, the sentence first, then the figures it is made from); spending by envelope; top stores; what the funds saved.
+- **A year picker** (a native select) offers this year and each earlier year back to the year the history began. A household
+  whose history began this year has no picker.
+- **States:** loading, an error with Try again, a history that began part-way (a note saying since when), no history yet (a note,
+  and the cards saying what each needs), and each insight's own state: figures, needs a setting, or not enough history.
+- **Money is only drawn through the money component** (spending is money out, with its minus), never with colour alone, and there
+  are no charts: each figure is written. All sums and sentences are core's; the page adds only headings and labels.
+- **The Worker** answers `GET /api/year-review?year=YYYY` (either role, read-only, nothing is written or logged). A year before
+  2000, one that has not started, or one that is not four digits is a 400; with no `year` it is this year. The Worker reads the
+  entries from 13 weeks before the period starts (so the runway can look back over New Year), hides what the viewer may not read
+  the way Insights does, and starts the runway from the **same two figures Can I spend this? starts from**: today's checking
+  balance in the forecast, and what the open envelopes hold back (MR-054). While the bank has not reported checking, the runway
+  says the balances are not known.
+
+## The hours a week setting
+
+The true hourly cost needs the household's hours of work in a week: the Settings row **Hours worked in a week**
+(`hours_per_week`, under Household). It is a whole number from 1 to 80, optional, and dated like every setting (a change from a
+later day waits for that day); no database change was needed. Only an admin edits it ([Settings](./settings-page)). Until it is
+set, or while it holds anything else, the card says it needs a setting and where an admin sets it (in plain words, with no link),
+and shows no figure. Both people see the card once it is set.
+
 ## What it covers
 
 - **The period** is the calendar year in the household's time zone: this year from January 1 up to today, or a past
