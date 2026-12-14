@@ -25,6 +25,7 @@ import {
 	LEDGER_UNDO_GONE,
 	LEDGER_UNDO_STALE,
 	type LedgerEntryWrite,
+	type OccurrencePlan,
 } from "@home-budget/core";
 import { and, count, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -68,6 +69,9 @@ export type LedgerRequestKind =
 	| "undo-add"
 	| "undo"
 	| "reorder"
+	| "occurrence-edit"
+	| "occurrence-skip"
+	| "occurrence-restore"
 	| "unlock"
 	| "relock"
 	| "bulk-fix"
@@ -885,6 +889,76 @@ export async function persistReorder(db: Db, w: ReorderWrite): Promise<boolean> 
 					.set({ sortOrder: l.sortOrder })
 					.where(and(eq(t.entries.id, l.entryId), isNull(t.entries.archivedAt), wrote)),
 			),
+		db
+			.select({ key: t.ledgerWork.key })
+			.from(t.ledgerWork)
+			.where(and(eq(t.ledgerWork.key, key), eq(t.ledgerWork.createdAt, at))),
+	]);
+	return written.length > 0;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// One planned date of a recurring item (MR-251 to MR-253)
+
+export interface OccurrenceWrite {
+	readonly requestId: string;
+	readonly viewer: Viewer;
+	readonly clock: Clock;
+	readonly plan: OccurrencePlan;
+	/** The newest change row for this date when core checked (0 = none): the write is refused when another landed since. */
+	readonly newest: number;
+	/** What the person is told, stored so a repeat of the request says the same. */
+	readonly answer: unknown;
+}
+
+/** The newest `occurrence_changes` row id for a planned date, 0 when there is none. */
+export async function newestOccurrenceChange(db: Db, itemId: string, scheduled: string): Promise<number> {
+	const row = await db
+		.select({ id: sql<number>`COALESCE(MAX(${t.occurrenceChanges.id}), 0)` })
+		.from(t.occurrenceChanges)
+		.where(
+			and(eq(t.occurrenceChanges.recurringId, itemId), eq(t.occurrenceChanges.occurrenceDate, scheduled)),
+		)
+		.get();
+	return row?.id ?? 0;
+}
+
+/**
+ * Writes one change of a planned date: the change row, one content-free audit line and the request's answer, all or nothing. The rule
+ * (the `recurring` row) is never touched. Every statement is conditional on the item being live and on no other change having landed
+ * for the date since core read it, so a lost race leaves nothing behind. Returns false when it lost.
+ */
+export async function persistOccurrence(db: Db, w: OccurrenceWrite): Promise<boolean> {
+	const { requestId, viewer, clock, plan } = w;
+	const at = stamp(clock);
+	const key = requestKey(requestId);
+	const { itemId, scheduled } = plan.ref;
+	const o = plan.override;
+	const guard = sql`EXISTS (SELECT 1 FROM recurring WHERE id = ${itemId} AND archived_at IS NULL)
+		AND (SELECT COALESCE(MAX(id), 0) FROM occurrence_changes WHERE recurring_id = ${itemId} AND occurrence_date = ${scheduled}) = ${w.newest}`;
+	const written = await batchLast(db, [
+		purge(db, clock),
+		db.insert(t.auditLog).select(
+			sql`SELECT NULL, ${at}, 'person', ${viewer.id}, ${`occurrence-${plan.kind}`}, 'occurrence_changes', ${`${itemId}|${scheduled}`},
+				NULL, ${JSON.stringify({ what: plan.audit })}, NULL WHERE ${guard}`,
+		),
+		db.insert(t.occurrenceChanges).select(
+			sql`SELECT NULL, ${requestId}, ${itemId}, ${scheduled}, ${o === undefined ? "restore" : o.action},
+				${o?.amountCents ?? null}, ${o?.name ?? null}, ${o?.day ?? null}, ${viewer.id}, ${at} WHERE ${guard}`,
+		),
+		workRow(
+			db,
+			{
+				key,
+				kind: "request",
+				actorId: viewer.id,
+				entryId: `occurrence-${itemId}`,
+				payload: { kind: `occurrence-${plan.kind}`, answer: w.answer },
+				auditCount: 0,
+				at,
+			},
+			sql`EXISTS (SELECT 1 FROM occurrence_changes WHERE request_id = ${requestId} AND changed_at = ${at})`,
+		),
 		db
 			.select({ key: t.ledgerWork.key })
 			.from(t.ledgerWork)

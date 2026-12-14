@@ -23,6 +23,13 @@ import {
 	ledgerRemoveCheck,
 	ledgerUnlockCheck,
 	ledgerReorderCheck,
+	applyOccurrencePlan,
+	occurrenceEditCheck,
+	occurrenceRestoreCheck,
+	occurrenceSkipCheck,
+	OCCURRENCE_GONE,
+	isIsoDate,
+	type OccurrenceOverride,
 	withSortOrder,
 	LEDGER_REORDERED,
 	LEDGER_AUDIT_NOTES,
@@ -113,6 +120,9 @@ import {
 	type LedgerChangeUndoResult,
 	type LockTransactionRequest,
 	type LockTransactionResult,
+	type EditOccurrenceRequest,
+	type OccurrenceRefRequest,
+	type OccurrenceResult,
 	type ReorderDayRequest,
 	type ReorderDayResult,
 	type RemoveTransactionRequest,
@@ -311,7 +321,22 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const seenRemoves = new Map<string, RemoveTransactionResult>();
 	const seenLocks = new Map<string, LockTransactionResult>();
 	const seenLedgerUndos = new Map<string, LedgerChangeUndoResult>();
-	const claims = new Map<string, "edit" | "private" | "remove" | "undo" | "reorder" | "unlock" | "relock">();
+	const claims = new Map<
+		string,
+		| "edit"
+		| "private"
+		| "remove"
+		| "undo"
+		| "reorder"
+		| "unlock"
+		| "relock"
+		| "occurrence-edit"
+		| "occurrence-skip"
+		| "occurrence-restore"
+	>();
+	/** The planned dates of recurring items a person changed or skipped on their own (MR-251), the one in force for each, and the answers by request id. */
+	let occurrenceOverrides: readonly OccurrenceOverride[] = [];
+	const seenOccurrences = new Map<string, OccurrenceResult>();
 	/** The household's order of each day's lines (MR-155): a place per entry, `null` once the day went back to the usual order. */
 	const places = new Map<string, number | null>();
 	const seenReorders = new Map<string, ReorderDayResult>();
@@ -401,6 +426,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 					...written.map((w) => w.entry),
 				],
 				moves: [...scenic.ledger.moves, ...writtenMoves],
+				...(occurrenceOverrides.length === 0 ? {} : { overrides: occurrenceOverrides }),
 			},
 		};
 	};
@@ -502,6 +528,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 						...mine.map((w) => w.entry),
 					],
 					moves: [...start.ledger.moves, ...writtenMoves],
+					...(occurrenceOverrides.length === 0 ? {} : { overrides: occurrenceOverrides }),
 				},
 				entryFacts: [
 					...start.entryFacts.filter((f) => kept(f.entryId) && !editedSeeds.has(f.entryId)),
@@ -549,10 +576,47 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		ledgerUndos.set(id, { ...record, version: bump(record.entryId) });
 		return id;
 	};
+	/** One write of a planned date: the same press again gets the first answer; a check that passed is kept in force, its audit line noted. */
+	const occurrenceWrite = (
+		requestId: string,
+		kind: "occurrence-edit" | "occurrence-skip" | "occurrence-restore",
+		check: () => ReturnType<typeof occurrenceSkipCheck>,
+	): Promise<OccurrenceResult> => {
+		if (broken) return unreachable();
+		const mixed = claim(requestId, kind);
+		if (mixed !== undefined) return Promise.reject(mixed);
+		const first = seenOccurrences.get(requestId);
+		if (first !== undefined) return Promise.resolve(first);
+		const checked = check();
+		if (!checked.ok) return Promise.resolve(checked);
+		occurrenceOverrides = applyOccurrencePlan(occurrenceOverrides, checked.plan);
+		audit.push(checked.plan.audit);
+		const done: OccurrenceResult = {
+			ok: true,
+			kind: checked.plan.kind,
+			confirmation: checked.plan.confirmation,
+		};
+		seenOccurrences.set(requestId, done);
+		return Promise.resolve(done);
+	};
+	/** The schedule's own day, when what came in is one. */
+	const onDay = (text: string) => (isIsoDate(text) ? parseIsoDate(text) : undefined);
+	/** What a date that isn't a day says (the server refuses such a body before it gets this far). */
+	const gone = { ok: false, kind: "gone", message: OCCURRENCE_GONE } as const;
 	/** A request id belongs to one kind of write: using it for another is a mistake, refused in words like the server does. */
 	const claim = (
 		requestId: string,
-		kind: "edit" | "private" | "remove" | "undo" | "reorder" | "unlock" | "relock",
+		kind:
+			| "edit"
+			| "private"
+			| "remove"
+			| "undo"
+			| "reorder"
+			| "unlock"
+			| "relock"
+			| "occurrence-edit"
+			| "occurrence-skip"
+			| "occurrence-restore",
 	): DataSourceError | undefined => {
 		const first = claims.get(requestId);
 		if (first !== undefined && first !== kind) {
@@ -854,6 +918,33 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			};
 			seenReorders.set(requestId, done);
 			return Promise.resolve(done);
+		},
+		editOccurrence: (request: EditOccurrenceRequest): Promise<OccurrenceResult> => {
+			const { requestId, ...asked } = request;
+			return occurrenceWrite(requestId, "occurrence-edit", () => {
+				const day = onDay(asked.scheduled);
+				return day === undefined
+					? gone
+					: occurrenceEditCheck(readLedger(), { ...asked, scheduled: day }, clock);
+			});
+		},
+		skipOccurrence: (request: OccurrenceRefRequest): Promise<OccurrenceResult> => {
+			const { requestId, ...ref } = request;
+			return occurrenceWrite(requestId, "occurrence-skip", () => {
+				const day = onDay(ref.scheduled);
+				return day === undefined
+					? gone
+					: occurrenceSkipCheck(readLedger(), { itemId: ref.itemId, scheduled: day }, clock);
+			});
+		},
+		restoreOccurrence: (request: OccurrenceRefRequest): Promise<OccurrenceResult> => {
+			const { requestId, ...ref } = request;
+			return occurrenceWrite(requestId, "occurrence-restore", () => {
+				const day = onDay(ref.scheduled);
+				return day === undefined
+					? gone
+					: occurrenceRestoreCheck(readLedger(), { itemId: ref.itemId, scheduled: day }, clock);
+			});
 		},
 		addCharge: (request: AddChargeRequest): Promise<AddChargeResult> => {
 			if (broken) return unreachable();

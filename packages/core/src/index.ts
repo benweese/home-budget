@@ -571,6 +571,7 @@ export {
 	type ForecastRecurring,
 	type PaycheckKind,
 	type RecurringLine,
+	type SkippedOccurrence,
 	type RecurringLink,
 	type ReserveLine,
 	type DatedAmount,
@@ -1118,6 +1119,7 @@ export {
 	STATUS_WORDS,
 	type LedgerBalance,
 	type LedgerDay,
+	type LedgerSkippedView,
 	type LedgerEntryView,
 	type LedgerTag,
 	type LedgerTagKind,
@@ -1414,6 +1416,33 @@ export {
 	type LedgerFound,
 } from "./ledger-find.ts";
 export { LEDGER_ORDER_MAX_LINES, orderWithin } from "./ledger-order.ts";
+export {
+	occurrenceKey,
+	occurrenceLookback,
+	overridesByOccurrence,
+	overrideProblem,
+	OCCURRENCE_MOVE_DAYS,
+	OCCURRENCE_NAME_MAX,
+	type OccurrenceAction,
+	type OccurrenceOverride,
+} from "./occurrence-overrides.ts";
+export {
+	applyOccurrencePlan,
+	occurrenceEditCheck,
+	occurrenceForm,
+	occurrenceRestoreCheck,
+	occurrenceSkipCheck,
+	OCCURRENCE_AUDIT_NOTES,
+	OCCURRENCE_GONE,
+	OCCURRENCE_ONLY_THIS,
+	type OccurrenceEditRequest,
+	type OccurrenceField,
+	type OccurrenceForm,
+	type OccurrencePlan,
+	type OccurrenceProblem,
+	type OccurrenceRef,
+	type OccurrenceResult,
+} from "./occurrence-edit.ts";
 export {
 	ledgerCanReorder,
 	ledgerLinePlace,

@@ -26,6 +26,7 @@ import {
 	type StoredLayout,
 } from "./dashboard-arrange.ts";
 import type { DashboardSnapshot } from "./dashboard.ts";
+import { OCCURRENCE_NAME_MAX, type OccurrenceOverride } from "./occurrence-overrides.ts";
 import type { AddChargeResult } from "./dashboard.ts";
 import type { Envelope, EnvelopeMove, EnvelopePart, FundCorrection } from "./envelopes.ts";
 import type { EntryStatus } from "./entries.ts";
@@ -166,6 +167,15 @@ const recurring: z.ZodType<ForecastRecurring> = z.object({
 	ownerId: opt(id),
 });
 
+const occurrenceOverrideSchema: z.ZodType<OccurrenceOverride> = z.object({
+	itemId: id,
+	scheduled: isoDateSchema,
+	action: z.enum(["skip", "override"]),
+	amountCents: opt(centsSchema),
+	name: opt(z.string().min(1).max(OCCURRENCE_NAME_MAX)),
+	day: opt(isoDateSchema),
+});
+
 const fundCorrection: z.ZodType<FundCorrection> = z.object({
 	id,
 	date: isoDateSchema,
@@ -281,6 +291,7 @@ const partnerFields = {
 		envelopes: z.array(envelope),
 		moves: z.array(envelopeMove),
 		mortgageMonthly: opt(z.array(datedAmount)),
+		overrides: opt(z.array(occurrenceOverrideSchema)),
 	}),
 };
 
@@ -931,6 +942,50 @@ export const ledgerReorderAnswerSchema: z.ZodType<LedgerReorderAnswer> = z.union
 	z.object({ ok: z.literal(false), kind: z.literal("same") }),
 	z.object({ ok: z.literal(false), kind: z.literal("stale"), message: text }),
 	z.object({ ok: z.literal(false), kind: z.literal("refused"), message: text }),
+]);
+
+const occurrenceRef = { itemId: id, scheduled: isoDateSchema };
+
+/** Edit one planned date of a recurring item (MR-251): the size, the name and the day, as typed. */
+export const occurrenceEditBodySchema = z
+	.object({
+		...occurrenceRef,
+		amountText: z.string().max(40),
+		name: z.string().max(OCCURRENCE_NAME_MAX + 50),
+		date: z.string().max(10),
+		requestId: requestIdSchema,
+	})
+	.strict();
+
+/** Skip, or put back, one planned date. */
+export const occurrenceRefBodySchema = z.object({ ...occurrenceRef, requestId: requestIdSchema }).strict();
+
+/** What an occurrence write answers: saved (with the words), or an answer in words. A refusal is an answer, not an error. */
+export type OccurrenceAnswer =
+	| {
+			readonly ok: true;
+			readonly kind: "edit" | "skip" | "restore";
+			readonly confirmation: string;
+	  }
+	| {
+			readonly ok: false;
+			readonly kind: "fields";
+			readonly problems: readonly { readonly field: "amount" | "name" | "day"; readonly message: string }[];
+			readonly firstField: "amount" | "name" | "day";
+			readonly summary: string;
+	  }
+	| { readonly ok: false; readonly kind: "gone" | "same"; readonly message: string };
+
+export const occurrenceAnswerSchema: z.ZodType<OccurrenceAnswer> = z.union([
+	z.object({ ok: z.literal(true), kind: z.enum(["edit", "skip", "restore"]), confirmation: text }),
+	z.object({
+		ok: z.literal(false),
+		kind: z.literal("fields"),
+		problems: z.array(z.object({ field: z.enum(["amount", "name", "day"]), message: text })),
+		firstField: z.enum(["amount", "name", "day"]),
+		summary: text,
+	}),
+	z.object({ ok: z.literal(false), kind: z.enum(["gone", "same"]), message: text }),
 ]);
 
 export * from "./simplefin-wire.ts";

@@ -24,10 +24,14 @@ import {
 	ledgerRemoveCheck,
 	ledgerUnlockCheck,
 	ledgerReorderCheck,
+	occurrenceEditCheck,
+	occurrenceRestoreCheck,
+	occurrenceSkipCheck,
 	LEDGER_AUDIT_NOTES,
 	LEDGER_ORDER_WORDS,
 	LEDGER_UNDONE_MESSAGE,
 	NOT_THERE,
+	OCCURRENCE_GONE,
 	type LedgerAddResult,
 	type LedgerEditPlan,
 	type LedgerEditResult,
@@ -49,6 +53,9 @@ import {
 	ledgerReorderAnswerSchema,
 	ledgerReorderBodySchema,
 	ledgerSnapshotSchema,
+	occurrenceAnswerSchema,
+	occurrenceEditBodySchema,
+	occurrenceRefBodySchema,
 	bulkFixAnswerSchema,
 	bulkFixBodySchema,
 	bulkUndoAnswerSchema,
@@ -64,6 +71,7 @@ import {
 	type LedgerLockAnswer,
 	type LedgerRemoveAnswer,
 	type LedgerReorderAnswer,
+	type OccurrenceAnswer,
 	type UndoResult,
 } from "@home-budget/core/wire";
 import { and, eq } from "drizzle-orm";
@@ -81,10 +89,12 @@ import {
 	auditCountOf,
 	envelopeAuditName,
 	loadEntry,
+	newestOccurrenceChange,
 	notYours,
 	persistAdd,
 	persistChange,
 	persistLock,
+	persistOccurrence,
 	persistRemove,
 	persistReorder,
 	persistUndoAdd,
@@ -115,6 +125,45 @@ const LEDGER_ORDER_STALE = LEDGER_ORDER_WORDS.stale;
 const NOT_AVAILABLE = "That envelope isn't available. Reload the page.";
 const IN_PRIVATE_ENVELOPE = "That one is in someone else's private envelope. Only they can change it.";
 const TOO_LARGE = "That number is too large to work with. Check it, or ask the admin to add it.";
+
+/**
+ * One write of a planned date: a retry of the same press gets the first answer; core checks on the viewer's own snapshot; a plan that
+ * passed is persisted, and a lost race (another change for the date landed first) is "gone" in words, never an error.
+ */
+async function occurrenceWrite(
+	db: Db,
+	viewer: Viewer,
+	clock: Clock,
+	requestId: string,
+	kind: "edit" | "skip" | "restore",
+	ref: { readonly itemId: string; readonly scheduled: string },
+	check: (snapshot: ReturnType<typeof ledgerSnapshotOf>, now: Date) => ReturnType<typeof occurrenceSkipCheck>,
+): Promise<OccurrenceAnswer> {
+	const replay = () =>
+		replayLedger(db, requestId, `occurrence-${kind}`, viewer, clock, occurrenceAnswerSchema);
+	const first = await replay();
+	if (first !== undefined) return first;
+	if (await usedElsewhere(db, requestId)) throw USED;
+	const input = await readInput(db, clock, viewer);
+	const checked = check(ledgerSnapshotOf(input), clock.now);
+	if (!checked.ok) return checked;
+	const { plan } = checked;
+	const answer: OccurrenceAnswer = { ok: true, kind: plan.kind, confirmation: plan.confirmation };
+	const newest = await newestOccurrenceChange(db, ref.itemId, ref.scheduled);
+	const done = await persistOccurrence(db, { requestId, viewer, clock, plan, newest, answer }).catch(
+		async (error: unknown) => {
+			// The same request id arriving twice at once: the second insert is refused, and it gets the first's answer.
+			if ((await replay()) !== undefined) return true;
+			throw error;
+		},
+	);
+	if (!done) {
+		const raced = await replay();
+		if (raced !== undefined) return raced;
+		return { ok: false, kind: "gone", message: OCCURRENCE_GONE };
+	}
+	return (await replay()) ?? answer;
+}
 
 type FieldProblems = Extract<LedgerEditResult, { readonly kind: "fields" }>;
 
@@ -688,6 +737,45 @@ export const ledgerRoutes = new Hono<AppEnv>()
 			);
 		},
 	)
+
+	// Edit this one, Skip this one and Put it back (MR-251 to MR-253): one planned date of a recurring item, never the item. Open to both
+	// roles (the Ledger's own edit rules). Core checks it on the viewer's own snapshot; this persists a plan that passed.
+	.post("/ledger/occurrences/edit", smallBody, validate("json", occurrenceEditBodySchema), (c) => {
+		const { requestId, ...asked } = c.req.valid("json");
+		return occurrenceWrite(
+			c.get("db"),
+			c.get("viewer"),
+			c.get("clock"),
+			requestId,
+			"edit",
+			asked,
+			(snapshot, now) => occurrenceEditCheck(snapshot, asked, now),
+		).then((answer) => c.json(answer));
+	})
+	.post("/ledger/occurrences/skip", smallBody, validate("json", occurrenceRefBodySchema), (c) => {
+		const { requestId, ...ref } = c.req.valid("json");
+		return occurrenceWrite(
+			c.get("db"),
+			c.get("viewer"),
+			c.get("clock"),
+			requestId,
+			"skip",
+			ref,
+			(snapshot, now) => occurrenceSkipCheck(snapshot, ref, now),
+		).then((answer) => c.json(answer));
+	})
+	.post("/ledger/occurrences/restore", smallBody, validate("json", occurrenceRefBodySchema), (c) => {
+		const { requestId, ...ref } = c.req.valid("json");
+		return occurrenceWrite(
+			c.get("db"),
+			c.get("viewer"),
+			c.get("clock"),
+			requestId,
+			"restore",
+			ref,
+			(snapshot, now) => occurrenceRestoreCheck(snapshot, ref, now),
+		).then((answer) => c.json(answer));
+	})
 
 	// Undo of an edit, a Private change or a remove, right after it, by the person who made it.
 	.post(

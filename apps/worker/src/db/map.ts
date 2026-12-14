@@ -18,6 +18,7 @@ import {
 	type FundCorrection,
 	type IsoDate,
 	type MovementRow,
+	type OccurrenceOverride,
 	type RecurringItemKind,
 	type RollState,
 	type Schedule,
@@ -36,6 +37,7 @@ import type {
 	envelopes,
 	fundCorrections,
 	moneyMovements,
+	occurrenceChanges,
 	recurring,
 	rollState,
 	tags,
@@ -580,5 +582,23 @@ export function accountFromRow(row: Row<typeof accounts>): AccountRow {
 		last4: row.last4,
 		bankAccountId: row.bankAccountId,
 		...(parsed.length === 0 ? {} : { words: parsed }),
+	};
+}
+
+/**
+ * The change in force for one planned date (MR-251): the newest `occurrence_changes` row. A `restore` is no change, so it gives none;
+ * an override carries only the pieces it changes.
+ */
+export function occurrenceOverrideFromRow(
+	row: Row<typeof occurrenceChanges>,
+): OccurrenceOverride | undefined {
+	if (row.action === "restore") return undefined;
+	return {
+		itemId: row.recurringId,
+		scheduled: date(row.occurrenceDate),
+		action: row.action,
+		...(row.amountCents === null ? {} : { amountCents: row.amountCents }),
+		...(row.name === null ? {} : { name: row.name }),
+		...(row.newDate === null ? {} : { day: date(row.newDate) }),
 	};
 }

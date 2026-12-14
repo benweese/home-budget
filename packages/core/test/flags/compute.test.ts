@@ -33,10 +33,15 @@ function planted(): ReturnType<typeof input> {
 		charge(ago(28), 999, "Crypt Streaming"),
 		charge(ago(1), 999, "Crypt Streaming"),
 		charge("2026-12-01", 20000, "Graveside Grocer", { parts: [{ envelopeId: "groceries", cents: 20000 }] }),
+		charge(ago(33), 1000, "Gargoyle Gazette", { recurring: { itemId: "gazette", scheduled: ago(33) } }),
+		charge(ago(3), 1500, "Gargoyle Gazette", { recurring: { itemId: "gazette", scheduled: ago(3) } }),
 	];
 	return input({
 		entries,
-		recurring: [bill("electric", "Electric", 51350)],
+		recurring: [
+			bill("electric", "Electric", 51350),
+			bill("gazette", "Gargoyle Gazette", 1000, { kind: "subscription" }),
+		],
 		envelopes: [weekly("groceries", "Groceries", 22500)],
 		canaryHits: [{ id: "1", date: ago(0), prefix: "fak" }],
 		marks: [{ id: "7", entryId: "e001", markedBy: "gomez", markedByName: "Gomez", markedOn: ago(0) }],
