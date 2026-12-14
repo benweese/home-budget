@@ -13,6 +13,7 @@ import type {
 	FlagEntry,
 	FlagFacts,
 	FlagLimits,
+	FlagRecurring,
 	FlagRule,
 	FlagSeverity,
 	FlagSubject,
@@ -90,6 +91,16 @@ export interface Charge {
 	readonly name: string;
 	readonly cents: number;
 	readonly owners: readonly string[];
+}
+
+/**
+ * Whether a charge stands for a Recurring item: it is linked to the item (the entry's `recurring` link), or it is linked to no
+ * item and is at a store with the item's name. A charge linked to another item never stands for this one.
+ */
+export function chargeStandsForItem(item: Pick<FlagRecurring, "id" | "name">, charge: Charge): boolean {
+	const link = charge.entry.recurring;
+	if (link !== undefined) return link.itemId === item.id;
+	return keysMatch(canonicalKey(item.name), charge.key);
 }
 
 /** The people a private part of an entry belongs to: whoever ticked it Private, and the maker of any private envelope it draws on. */
@@ -174,6 +185,7 @@ export const RULE_WORDS: Readonly<Record<FlagRule, { readonly title: string; rea
 	"envelope-pace": { title: "Envelope may run out", chip: "Flag: envelope may run out" },
 	"canary-hit": { title: "A canary token was caught", chip: "Flag: canary token caught" },
 	"look-later": { title: "Marked to look at later", chip: "Flag: look at this later" },
+	"price-up": { title: "The price went up", chip: "Flag: price went up" },
 };
 
 /** What a rule hands {@link rawFlag}: the facts, the name, the subject, and the sentence for a name or for none. */

@@ -859,3 +859,25 @@
 		border-inline-start-color: CanvasText;
 	}
 }
+
+/* A planned date of a recurring item that a person skipped (MR-252): a plain line under the day's entries, with its Put it back. */
+.ledger-skipped-line {
+	border: 1px dashed var(--hb-color-border);
+	border-radius: var(--hb-radius-card);
+	padding: var(--hb-space-2) var(--hb-space-3);
+	display: grid;
+	gap: var(--hb-space-1);
+	justify-items: start;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.ledger-skipped-line p {
+	margin: 0;
+}
+.ledger-skipped-line:focus-visible {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.ledger-occurrence-only {
+	margin: var(--hb-space-1) 0;
+}
