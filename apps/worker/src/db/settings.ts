@@ -117,6 +117,7 @@ export const SETTING_KEYS = {
 	virtualCardOwner: "virtual_card_owner",
 	reconcileMode: "reconcile_mode",
 	sanityCap: "add_sanity_cap",
+	lowBalanceFloor: "low_balance_floor",
 	salesTaxPlace: "sales_tax_place",
 	adminPhone: "admin_phone",
 	/** The Discord user ids of the admin and the member (`discord/people.ts`). */
@@ -175,6 +176,18 @@ export function salesTaxPlaceOn(
 	day: IsoDate,
 ): { readonly placeId: string; readonly bad?: true } {
 	return taxPlaceFrom(optionalSettingOn(rows, SETTING_KEYS.salesTaxPlace, day)?.value);
+}
+
+/**
+ * The low-balance alert's floor in force on a day, in cents: the optional `low_balance_floor` row. None (no alert) when there is no row, it is
+ * turned off (blank), or the stored value isn't whole cents of 0 or more. Never throws: an alert that can't be read is no alert, and the
+ * hourly tick must not fail over it.
+ */
+export function lowBalanceFloorOn(rows: readonly SettingRow[], day: IsoDate): number | undefined {
+	const row = optionalSettingOn(rows, SETTING_KEYS.lowBalanceFloor, day);
+	if (row === undefined || !/^\d+$/.test(row.value)) return undefined;
+	const cents = Number(row.value);
+	return Number.isSafeInteger(cents) ? cents : undefined;
 }
 
 /** Reads every key the Worker needs as of `day`. Throws (naming the key) when one has no value in force. */

@@ -14,6 +14,9 @@
  * The same secret also carries the morning brief (`jobs/brief.ts`): once per household day, at the first tick from 07:00, with real
  * amounts, after the tick's own notice. It goes even when a job failed (the household still gets its morning message), and a
  * failed job is thrown right after it, every time: the brief never throws, so it can't swallow the failure.
+ *
+ * The low-balance alert (`jobs/low-balance.ts`) rides the same tick and secret: when the optional `low_balance_floor` Setting is set and the
+ * forecast dips under it within five days, ONE message per dip. It never throws either.
  */
 
 import { createDb, type Db } from "../db/index.ts";
@@ -23,6 +26,7 @@ import { joinNotices } from "../notify/overdue.ts";
 import { tickNotice } from "../notify/tick.ts";
 import { liveBodies } from "./bodies.ts";
 import { postDailyBrief } from "./brief.ts";
+import { postLowBalanceAlert } from "./low-balance.ts";
 import { endMortgageSetAsides } from "./mortgage-changeover.ts";
 import { runDueJobs } from "./dispatch.ts";
 import { markOverdueAlerted, pendingOverdueAlert, type OverdueAlert } from "./overdue.ts";
@@ -73,6 +77,8 @@ export async function scheduled(controller: Tick, env: Bindings): Promise<void> 
 				)
 			: undefined;
 	await postDailyBrief(env, db, env.DISCORD_WEBHOOK_URL, now);
+	// The low-balance alert (once per dip, quiet on old numbers) also never throws.
+	await postLowBalanceAlert(env, db, env.DISCORD_WEBHOOK_URL, now);
 	if (failure !== undefined) throw failure;
 }
 

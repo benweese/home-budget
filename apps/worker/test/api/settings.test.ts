@@ -544,6 +544,7 @@ describe("the catalog matches what the app reads", () => {
 		expect(optional).toEqual(
 			[
 				SETTING_KEYS.sanityCap,
+				SETTING_KEYS.lowBalanceFloor,
 				SETTING_KEYS.salesTaxPlace,
 				SETTING_KEYS.adminPhone,
 				SETTING_KEYS.discordUserAdmin,
@@ -567,6 +568,7 @@ describe("the catalog matches what the app reads", () => {
 			job_health_hour: "5",
 			job_pull_hours: "6, 12",
 			sales_tax_place: "omaha-ne",
+			low_balance_floor: "300",
 		};
 		for (const [key, text] of Object.entries(typed)) {
 			const spec = settingSpec(key);

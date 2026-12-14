@@ -186,6 +186,28 @@ dispatcher's table (no hour in Settings, no `JobKind`): it is a slot of its own,
   hasn't reported yet, a database that won't answer) nothing says so: it is tried again each hour until noon, then that day has none.
 - It does not touch `lastRuns`: `daily-brief@…` is not a job's `<job>@<slot>` line. The health check's "first job line" can be any line in the table, as before.
 
+## The low-balance alert
+
+The same tick also checks, after the brief, whether the forecast dips under a floor the household set (`apps/worker/src/jobs/low-balance.ts`, words in
+`src/discord/low-balance.ts`, the rule is [MR-350](./money-rules); what it says is in [The Discord bot](./discord-bot#the-low-balance-alert)).
+Like the brief it is not a job in the dispatcher's table (no hour, no `JobKind`, **no cron of its own**: it rides the one hourly trigger) and
+is **stateless**.
+
+- **On only when both are there:** the `DISCORD_WEBHOOK_URL` secret and the optional Setting `low_balance_floor` (whole cents, 0 or more). No
+  floor, a turned-off one or one that can't be read means no alert, and then the tick does not read the forecast for it.
+- **When:** at each tick from 07:00 up to, not including, 21:00 household time, so it never wakes anyone. Each tick asks core's `lowBalanceWarning` about **today and the next 5 days**.
+- **Once per dip:** a post is remembered by an audit line `low-balance@<dip date>@<n>` (table `scheduled_job`, action `alert`; `after` holds the
+  balance it was posted with), written only after Discord took the post, like the brief. The same dip day is posted again only when it now ends at
+  least **$50.00** lower than the lowest figure already posted for it (`n` counts the posts), and a dip on another day is a new dip. A failed post
+  leaves nothing behind and is tried again at the next tick. No migration.
+- **Quiet on old numbers:** when the dashboard would show its out-of-date banner, or has nothing to judge yet, nothing is sent (a stale balance
+  would raise a false alarm).
+- **After the brief, never throws:** a failed job is still thrown right after it, and the alert only waits for one Discord post (5 seconds at most).
+- **Known limits:** two ticks at the very same moment could both post a new dip (the line is written after, by design); if the line can't be
+  written after the post it is tried once more, and if that fails too the next tick posts the dip again. The look-ahead (5 days) and the $50.00 are
+  constants, not Settings. A bad stored floor says nothing (no `config-error` line): it just means no alert.
+- **See it without sending it:** `npm run discord:low-balance:preview -w @home-budget/worker -- 450000` prints it for the local database; nothing is sent or written.
+
 ## Trying it locally
 
 With the local server running, an Admin can run one tick at any moment. The Worker's notes show how to print a ready `curl` with `npm run dev:token -- gomez --curl /api/dev/run-jobs`; send it as a

@@ -25,7 +25,7 @@ history and is never touched.
 
 1. **Sections that open.** The page is a short **list of sections**, each a native button with its name and a one-line sum-up
    ("Cushion: $500.00, Escrow: $1,500.00 and 4 more"; Bank leads with "Bank connection: Connected"). In this order: **Money**
-   (cushion, escrow, owed to family, the Add it limit, the sales tax place), **Bank** (the SimpleFIN connection, a line that points to
+   (cushion, escrow, owed to family, the Add it limit, the low-balance alert floor, the sales tax place), **Bank** (the SimpleFIN connection, a line that points to
    the reconcile mode, the bank pull hours), **Jobs** (health-check hour, backup hour, roll cap), **People** (the admin's phone
    number, the admin's and the member's Discord user id, the virtual card owner), **Words the app looks for** (the mortgage, paycheck and tag words, then the bank's own wording
    under a warning that changing it changes how every bank line is read), **Household** (the time zone, and any setting that has no
@@ -65,7 +65,7 @@ history and is never touched.
 
 ## The rules
 
-- **Money** is typed as dollars and stored as whole cents; at most $10,000,000.00. The Add it limit must be above zero.
+- **Money** is typed as dollars and stored as whole cents; at most $10,000,000.00. The Add it limit must be above zero. The low-balance alert floor may be $0.00 (an alert only for a balance below zero); it is optional, and while it has no value, or is turned off, no alert is sent ([Discord](./discord-bot#the-low-balance-alert)).
 - **Hours** are 0 to 23 in the household's time zone. The pull hours are one to four different hours. The same check the
   hourly dispatcher uses (core's `jobScheduleProblems`) runs on them, so the page never accepts a schedule the dispatcher
   would refuse. The page does not enforce the order of the pulls, the backup and the health check; the help text says it.
@@ -148,4 +148,4 @@ only recorded as set) and the DELETE in one batch.
 ## In the demo
 
 The public demo keeps the rows in the tab only: what you save is in memory, and a reload starts again. The demo's switches are
-`?settings=list|bare|scheduled|off` (`off` starts with the Add it limit turned off). The phone number in the demo is made up.
+`?settings=list|bare|scheduled|off|floor` (`off` starts with the Add it limit turned off, `floor` with the low-balance alert floor set). The phone number in the demo is made up.

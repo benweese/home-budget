@@ -557,6 +557,20 @@ export {
 	type DatedAmount,
 } from "./forecast.ts";
 export {
+	LOW_BALANCE_LOOK_AHEAD_DAYS,
+	LOW_BALANCE_MAX_LOOK_AHEAD_DAYS,
+	LOW_BALANCE_MIN_LOOK_AHEAD_DAYS,
+	LOW_BALANCE_WORSEN_CENTS,
+	lowBalanceAlertDue,
+	lowBalanceWarning,
+	privateEntryIds,
+	type LowBalanceCause,
+	type LowBalanceDip,
+	type LowBalanceOptions,
+	type LowBalanceResult,
+	type LowBalanceUnknownReason,
+} from "./low-balance.ts";
+export {
 	CHART_PADDING_PERCENT,
 	dashboardAddCharge,
 	dashboardHome,

@@ -22,7 +22,7 @@ import {
 	type EnvelopeRowView,
 	type EnvelopesSnapshot,
 	type ForecastLine,
-	PRIVATE_DESCRIPTION,
+	privateEntryIds,
 	type IsoDate,
 } from "@home-budget/core";
 import { MAX_NOTICE_CHARS } from "../notify/discord.ts";
@@ -82,33 +82,10 @@ function dueOf(line: ForecastLine, date: IsoDate, hidden: ReadonlySet<string>): 
 	return undefined;
 }
 
-// The masked tag (privacy.ts PRIVATE_TAG) as a whole word (`#private`, any `:amount` after it), not the start of `#privateschool`.
-const HIDDEN_TAG = /(^|[^\w#])#private(?!\w)/i;
-
-/**
- * What the brief keeps the name of out (the household decision: a private bill shows its day and amount, never its name), found in the Member's-view
- * snapshot the way its masks leave it: an entry with a part in a private envelope (another person's is an opaque `private-N` id with
- * `private: true`), a Private transaction someone else ticked (its note is the whole {@link PRIVATE_DESCRIPTION}), or a note that still
- * carries a hidden tag (`#private`, as a second guard). Recurring items name no envelope, so none can be private.
- */
-function hiddenEntryIds(snapshot: DashboardSnapshot): ReadonlySet<string> {
-	const privateEnvelopes = new Set(snapshot.ledger.envelopes.filter((e) => e.private).map((e) => e.id));
-	return new Set(
-		snapshot.ledger.entries
-			.filter(
-				(e) =>
-					e.parts.some((p) => privateEnvelopes.has(p.envelopeId)) ||
-					e.note === PRIVATE_DESCRIPTION ||
-					HIDDEN_TAG.test(e.note),
-			)
-			.map((e) => e.id),
-	);
-}
-
 /** What is due today and in the next {@link BRIEF_DAYS_AHEAD} days, in the forecast's own order (day by day), a private line kept in its place but redacted ({@link RedactedDue}). */
 export function dueSoon(snapshot: DashboardSnapshot, today: IsoDate): DueLine[] {
 	const last = addDays(today, BRIEF_DAYS_AHEAD);
-	const hidden = hiddenEntryIds(snapshot);
+	const hidden = privateEntryIds(snapshot);
 	const forecast = buildForecast({ ...snapshot.ledger, today });
 	return forecast.days
 		.filter((day) => compareDates(day.date, last) <= 0)
