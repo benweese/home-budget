@@ -755,6 +755,30 @@
 	font-size: var(--hb-text-sm);
 	overflow-wrap: anywhere;
 }
+/* Tag chips (MR-275): links under a line, outside its button. 44px targets; they wrap, never clip. */
+.ledger-tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1);
+	margin: 0;
+	padding: 0 var(--hb-space-2) var(--hb-space-2);
+	list-style: none;
+}
+.ledger-tag {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	min-width: 2.75rem;
+	min-height: 2.75rem;
+	max-width: 100%;
+	padding: 0 var(--hb-space-3);
+	border: 1px solid var(--hb-color-border-strong);
+	border-radius: var(--hb-radius-control);
+	font-size: var(--hb-text-sm);
+	text-decoration: underline;
+	overflow-wrap: anywhere;
+}
 .ledger-chip--status {
 	font-weight: 700;
 }

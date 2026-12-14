@@ -430,6 +430,7 @@ describe("reading a stored layout (the migration)", () => {
 			"insights-envelopes",
 			"insights-stores",
 			"insights-trend",
+			"insights-tags",
 		]);
 		expect(layout.find((w) => w.id === "tiles")?.show.tiles).toEqual(["checking", "mortgage"]);
 		expect(layout.find((w) => w.id === "owed-to-family")?.hidden).toBe(true);
@@ -530,7 +531,13 @@ describe("reading a stored layout (the migration)", () => {
 		expect(place(old, "flags")).toEqual([0, 67, 3, 9]);
 		expect(place(old, "insights-highlights")).toEqual([0, 76, 3, 9]);
 		expect(old.find((w) => w.id === "insights-highlights")?.hidden).toBe(false);
-		for (const id of ["insights-month", "insights-envelopes", "insights-stores", "insights-trend"] as const) {
+		for (const id of [
+			"insights-month",
+			"insights-envelopes",
+			"insights-stores",
+			"insights-trend",
+			"insights-tags",
+		] as const) {
 			expect(old.find((w) => w.id === id)?.hidden).toBe(true);
 		}
 		// A gap too small for it (Savings hidden: one column wide) is not used; with the chart hidden everything under it rises

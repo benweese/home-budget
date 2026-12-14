@@ -168,6 +168,15 @@ export const MOVABLE_WIDGETS = [
 		phoneHidden: false,
 		startsFor: "nobody",
 	},
+	{
+		id: "insights-tags",
+		title: "Tag totals",
+		audience: "both",
+		cols: { min: 1, def: 1, max: 3 },
+		rows: { min: 6, def: 14, max: 40 },
+		phoneHidden: false,
+		startsFor: "nobody",
+	},
 ] as const satisfies readonly WidgetSpec[];
 
 export type MovableWidgetId = (typeof MOVABLE_WIDGETS)[number]["id"];
