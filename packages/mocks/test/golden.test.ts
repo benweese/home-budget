@@ -4554,9 +4554,9 @@ describe("showing money (MR-160)", () => {
 	});
 });
 
-describe("The subscription audit (MR-294)", () => {
+describe("The subscription audit (MR-360)", () => {
 	rule(
-		"MR-294",
+		"MR-360",
 		"4 subscriptions cost about $38.74 a month ($464.88 a year); Ghoulflix went up $3.00 (23%) on Oct 1; a price cut, an ended and a not-yet-started one are not counted as running",
 		() => {
 			const audit = subscriptionAudit(recurringSnapshot("subscriptions"));

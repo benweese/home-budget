@@ -173,7 +173,7 @@ what is left in each envelope, the funds, the coming bills and **"Can you plan s
 ## Subscriptions (`subscriptions`, chip `subscriptions`, no model)
 
 The `subscriptions` tool (reads the Recurring snapshot, both people, in the app and in Discord's `/bob`) is core's `subscriptionAudit`
-([MR-294](./money-rules#subscriptions)): how many subscriptions are running, what they cost a month and a year (the Recurring
+([MR-360](./money-rules#subscriptions)): how many subscriptions are running, what they cost a month and a year (the Recurring
 page's own rule), each one with its amount and how often it falls, which went up in the last 12 months (old and new amount, the
 difference and percent, the day), and how many ended or start later (counted apart). Its chip is **"What subscriptions do we pay
 for?"**; other wordings include "how much do we spend on subscriptions?" and "did any subscription go up?". A typed question with the
