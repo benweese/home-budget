@@ -16,6 +16,27 @@ export const MOVEMENTS_WORDS = {
 	unreadable: "Can't load the Money movements page right now. Check the connection and try again.",
 	unreachable: "Couldn't reach the server, so nothing changed. Try again.",
 
+	// Plan a borrow (MR-285)
+	borrowTitle: "Plan a borrow",
+	borrowIntro:
+		"See what taking money out of the mortgage pot would do before you save it. The paychecks still to come put it back.",
+	borrowLoading: "Loading the pot.",
+	borrowUnreadable: "Can't read the pot right now. Check the connection and reload the page.",
+	borrowAmount: "Amount to borrow",
+	borrowAmountHint: "In dollars and cents, like 150 or 150.00.",
+	borrowDay: "Day to borrow",
+	borrowDayHint: "Today or a later day.",
+	borrowSeen: "I have read this and want to plan it anyway",
+	borrowCommit: "Plan this borrow",
+	borrowFixFirst: "Fill in the amount and the day first.",
+	borrowBlocked: "This borrow isn't allowed. The reason is above.",
+	borrowSeeWarning: "Tick the box above to plan it anyway.",
+	borrowRefused: "Nothing was saved. The numbers changed, so look at the plan again.",
+	borrowSaved: "Borrow planned",
+	borrowSavedBody: "It is on the Lynx Ledger as a planned Mortgage borrow. Undo takes it back.",
+	borrowUndo: "Undo the planned borrow",
+	borrowUndone: "The planned borrow was taken back.",
+
 	// The list
 	listHeading: "The list",
 	filterLabel: "Find a money movement (Match, kind or person)",

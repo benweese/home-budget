@@ -122,6 +122,16 @@ export interface FlagSubject {
 	readonly envelopeId?: string;
 }
 
+/**
+ * A Member's request that the admin update the recurring amount behind a price that went up (MR-282). The name is the person's
+ * own, as the people table has it; `byYou` is true for the person it is sent to, so their page says "You asked" and the admin's
+ * says "Morticia asked you".
+ */
+export interface FlagAsk {
+	readonly byName: string;
+	readonly byYou: boolean;
+}
+
 /** A flag as a person is sent it. */
 export interface Flag {
 	/**
@@ -147,6 +157,8 @@ export interface Flag {
 	readonly name?: string;
 	/** True when the name is withheld because it is private to someone else: the amount and the reason stay. */
 	readonly hidden: boolean;
+	/** Set when a Member asked the admin to update the recurring amount (price went up only); absent until someone asks. */
+	readonly asked?: FlagAsk;
 }
 
 /** What the rules make: a {@link Flag} with its names, who they are private to, and how it reads with the names withheld. */

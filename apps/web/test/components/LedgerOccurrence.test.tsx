@@ -26,7 +26,10 @@ const planned = (root: HTMLElement): HTMLElement[] => [
 /** The first planned bill (money out) on show, and its own words. */
 const firstBill = (root: HTMLElement) => {
 	const line = planned(root).find(
-		(b) => b.querySelector(".ledger-entry-name") !== null && /−\$/.test(b.textContent),
+		(b) =>
+			b.querySelector(".ledger-entry-name") !== null &&
+			/−\$/.test(b.textContent) &&
+			!/mortgage/i.test(b.textContent),
 	);
 	if (line === undefined) throw new Error("no planned bill on show");
 	return {
@@ -203,4 +206,127 @@ test("on a phone at 320px with the panel open nothing scrolls sideways, and the 
 		const box = page.getByRole("button", { name }).element().getBoundingClientRect();
 		expect(box.height).toBeGreaterThanOrEqual(44);
 	}
+});
+
+// "Update the recurring amount from now on?" after a date's amount changes (MR-256).
+const ruleOf = async (source: DataSource, name: string) => {
+	const rows = (await source.recurringSnapshot()).items.filter((i) => i.name === name);
+	return rows.toSorted((a, b) => a.schedule.start.localeCompare(b.schedule.start)).at(-1);
+};
+
+/**
+ * The demo's Recurring page and its Ledger name their items with different ids, so a source that lets the Recurring page list the
+ * Ledger's item (by the id the line carries) stands in for the real one, where both read the same rows.
+ */
+function linked(source: DataSource): DataSource {
+	/** The page's id for each Ledger item id, by name. */
+	const pageIds = async (): Promise<Map<string, string>> => {
+		const ledger = (await source.ledgerSnapshot()).ledger.recurring;
+		const page = (await source.recurringSnapshot()).items;
+		return new Map(
+			ledger.flatMap((l) => {
+				const same = page.find((p) => p.name === l.name);
+				return same === undefined ? [] : [[l.id, same.id] as const];
+			}),
+		);
+	};
+	return {
+		...source,
+		recurringSnapshot: async () => {
+			const snapshot = await source.recurringSnapshot();
+			const byPage = new Map([...(await pageIds())].map(([ledgerId, pageId]) => [pageId, ledgerId]));
+			return { ...snapshot, items: snapshot.items.map((i) => ({ ...i, id: byPage.get(i.id) ?? i.id })) };
+		},
+		saveRecurring: async (body) => {
+			const pageId = body.id === undefined ? undefined : (await pageIds()).get(body.id);
+			const result = await source.saveRecurring(pageId === undefined ? body : { ...body, id: pageId });
+			return result;
+		},
+	};
+}
+
+async function openWith(as: "admin" | "member", wrap: (source: DataSource) => DataSource = (s) => s) {
+	await page.viewport(1280, 900);
+	const source = wrap(createMockDataSource({ as }));
+	const root = mount(<LedgerPage source={source} />);
+	await expect.element(page.getByRole("button", { name: "Add a transaction" }).first()).toBeVisible();
+	return { root, source };
+}
+
+test("after a new amount the admin is asked whether to update the recurring amount, with 44px answers and focus on the status", async () => {
+	const { root, source } = await openWith("admin", linked);
+	const { line, name } = firstBill(root);
+	const before = await ruleOf(source, name);
+	line.click();
+	await page.getByRole("textbox", { name: "Amount" }).fill("987.65");
+	await page.getByRole("button", { name: "Save for this date only" }).click();
+	await expect.element(page.getByText("Update the recurring amount from now on?")).toBeVisible();
+	await expect
+		.element(page.getByText(/^This date is now .*987\.65\. The recurring amount is /))
+		.toBeVisible();
+	const yes = page.getByRole("button", { name: "Yes, update the recurring amount" });
+	const no = page.getByRole("button", { name: "No, just this time" });
+	await expect.element(yes).toBeVisible();
+	await expect.element(no).toBeVisible();
+	expect(yes.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	expect(no.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	expect(document.activeElement).toBe(root.querySelector("[data-occurrence-status]"));
+	expect(root.querySelector('[role="group"]')?.textContent).toContain("No, just this time");
+	// No: the date keeps its own amount, the rule is untouched, and the question is gone.
+	await no.click();
+	await expect
+		.element(page.getByText("Kept for this date only. The recurring amount is unchanged."))
+		.toBeVisible();
+	expect(page.getByText("Update the recurring amount from now on?").elements()).toHaveLength(0);
+	expect((await ruleOf(source, name))?.amountCents).toBe(before?.amountCents);
+	expect(document.activeElement).toBe(root.querySelector("[data-occurrence-status]"));
+});
+
+test("Yes changes the recurring amount from this date on and says so", async () => {
+	const { root, source } = await openWith("admin", linked);
+	const { line, name, id } = firstBill(root);
+	const before = await ruleOf(source, name);
+	line.click();
+	await page.getByRole("textbox", { name: "Amount" }).fill("987.65");
+	await page.getByRole("button", { name: "Save for this date only" }).click();
+	await page.getByRole("button", { name: "Yes, update the recurring amount" }).click();
+	await expect.element(page.getByText(/is now \$987\.65 from .*Recurring page/)).toBeVisible();
+	const after = await ruleOf(source, name);
+	expect(Math.abs(after?.amountCents ?? 0)).toBe(98_765);
+	expect(after?.id).not.toBe(before?.id);
+	// The date reads the new amount. (The demo's Ledger keeps its own copy of the items, so only the Worker's test can see the
+	// date stop reading as changed once the rule says the same.)
+	expect(root.querySelector(`[data-entry-id="${CSS.escape(id)}"]`)?.textContent).toContain("987.65");
+	expect(page.getByText("Update the recurring amount from now on?").elements()).toHaveLength(0);
+});
+
+test("a Member is not asked: only an admin changes the Recurring page", async () => {
+	const { root } = await openWith("member");
+	firstBill(root).line.click();
+	await page.getByRole("textbox", { name: "Amount" }).fill("987.65");
+	await page.getByRole("button", { name: "Save for this date only" }).click();
+	await expect
+		.element(page.getByText(/only\. The recurring item and every other date are unchanged\./))
+		.toBeVisible();
+	expect(page.getByText("Update the recurring amount from now on?").elements()).toHaveLength(0);
+});
+
+test("a refused Yes says so, keeps the date's own amount and leaves the question to try again", async () => {
+	const { root } = await openWith("admin");
+	await page.viewport(1280, 900);
+	root.remove();
+	const real = createMockDataSource({ as: "admin" });
+	const source: DataSource = {
+		...real,
+		saveRecurring: () => Promise.resolve({ kind: "stale", message: "That item changed." }),
+	};
+	const mounted = mount(<LedgerPage source={source} />);
+	await expect.element(page.getByRole("button", { name: "Add a transaction" }).first()).toBeVisible();
+	const { line, id } = firstBill(mounted);
+	line.click();
+	await page.getByRole("textbox", { name: "Amount" }).fill("987.65");
+	await page.getByRole("button", { name: "Save for this date only" }).click();
+	await page.getByRole("button", { name: "Yes, update the recurring amount" }).click();
+	await expect.element(page.getByText(/recurring amount was not updated/)).toBeVisible();
+	expect(mounted.querySelector(`[data-entry-id="${CSS.escape(id)}"]`)?.textContent).toContain("987.65");
 });

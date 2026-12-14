@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
 	buildYearReview,
-	parseIsoDate,
 	type ForecastEntry,
 	type ForecastRecurring,
 	dashboardAddCharge,
@@ -10,6 +9,8 @@ import {
 	partnerCheck,
 	partnerMove,
 	partnerSaveNote,
+	parseIsoDate,
+	planBorrow,
 } from "@home-budget/core";
 import {
 	addChargeResultSchema,
@@ -84,6 +85,9 @@ import {
 	undoBodySchema,
 	undoResultSchema,
 	yearReviewViewSchema,
+	borrowCommitBodySchema,
+	borrowCommitResultSchema,
+	borrowPlanSchema,
 } from "@home-budget/core/wire";
 import {
 	aliases,
@@ -102,6 +106,7 @@ import {
 	demoNow,
 	ledgerSnapshot,
 	overSnapshot,
+	demoToday,
 	partnerSnapshot,
 	recentSnapshot,
 	reconcileSnapshot,
@@ -1059,6 +1064,56 @@ describe("the Settings editor on the wire", () => {
 			settingRemoveResultSchema.safeParse({ kind: "saved", key: "x", effectiveFrom: "2026-12-20" }).success,
 		).toBe(false);
 		expect(settingRemoveResultSchema.safeParse({ kind: "refused", errors: {}, first: "value" }).success).toBe(
+			false,
+		);
+	});
+});
+
+describe("Plan a borrow on the wire (MR-285)", () => {
+	const ledger = partnerSnapshot("gomez").ledger;
+	const withEscrow = { ...ledger, mortgageMonthly: [{ from: parseIsoDate("2026-01-01"), cents: 145_000 }] };
+	const planFor = (date: string, cents: number) =>
+		planBorrow(withEscrow, demoToday, 20_000, { date: parseIsoDate(date), cents });
+
+	it("every kind of plan survives JSON unchanged, and the commit answers carry it", () => {
+		for (const plan of [
+			planFor("2026-12-10", 15_000),
+			planFor("2026-12-03", 15_000),
+			planFor("2026-12-10", 0),
+		]) {
+			expect(borrowPlanSchema.parse(overTheWire(plan))).toEqual(plan);
+			expect(borrowCommitResultSchema.parse(overTheWire({ kind: "refused", plan }))).toEqual({
+				kind: "refused",
+				plan,
+			});
+			expect(borrowCommitResultSchema.parse(overTheWire({ kind: "saved", entryId: "e1", plan }))).toEqual({
+				kind: "saved",
+				entryId: "e1",
+				plan,
+			});
+		}
+	});
+
+	it("takes a commit body with a whole amount and nothing extra, and refuses the rest", () => {
+		const body = { requestId: "r1", date: "2026-12-10", cents: 15_000, acknowledged: false };
+		expect(borrowCommitBodySchema.safeParse(body).success).toBe(true);
+		expect(borrowCommitBodySchema.safeParse({ ...body, extra: 1 }).success).toBe(false);
+		expect(borrowCommitBodySchema.safeParse({ ...body, cents: 0 }).success).toBe(false);
+		expect(borrowCommitBodySchema.safeParse({ ...body, cents: 1.5 }).success).toBe(false);
+		expect(borrowCommitBodySchema.safeParse({ ...body, cents: 100_000_001 }).success).toBe(false);
+		expect(borrowCommitBodySchema.safeParse({ ...body, cents: 100_000_000 }).success).toBe(true);
+		expect(borrowCommitBodySchema.safeParse({ ...body, requestId: "" }).success).toBe(false);
+		expect(borrowCommitBodySchema.safeParse({ ...body, requestId: "x".repeat(55) }).success).toBe(false);
+		expect(borrowCommitBodySchema.safeParse({ ...body, acknowledged: undefined }).success).toBe(false);
+	});
+
+	it("refuses a plan with a status or an issue code that doesn't exist, or a day that isn't one", () => {
+		const plan = plainObject(overTheWire(planFor("2026-12-10", 15_000)));
+		expect(borrowPlanSchema.safeParse({ ...plan, status: "maybe" }).success).toBe(false);
+		expect(
+			borrowPlanSchema.safeParse({ ...plan, issues: [{ code: "x", severity: "note", text: "t" }] }).success,
+		).toBe(false);
+		expect(borrowPlanSchema.safeParse({ ...plan, request: { date: "2026-02-30", cents: 1 } }).success).toBe(
 			false,
 		);
 	});

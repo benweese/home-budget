@@ -12,6 +12,7 @@ import {
 	monthOf,
 	monthStart,
 	parseIsoDate,
+	pickerTagOf,
 	type Envelope,
 	type InsightsInput,
 	type InsightsView,
@@ -25,6 +26,7 @@ import type { Clock, Viewer } from "./env.ts";
 import { loadHousehold, type Household } from "./load.ts";
 import { forecastEntryOf } from "./model.ts";
 import { PRIVATE_NAME, privacyFor, type Privacy } from "./privacy.ts";
+import { loadTagRows, tagWordsOf } from "./tags-data.ts";
 import { settingsOn } from "./views.ts";
 
 /** Another person's private envelope as the viewer may know it: an opaque id and the name `Private`. */
@@ -33,6 +35,8 @@ const masked = (envelope: Envelope, privacy: Privacy): Envelope =>
 		? { ...envelope, id: privacy.id(envelope.id), name: PRIVATE_NAME, tag: privacy.id(envelope.id) }
 		: envelope;
 
+const hasUserNote = (entry: { readonly userNote?: string | undefined }): boolean =>
+	entry.userNote !== undefined && entry.userNote !== "";
 /**
  * What Insights (and the year in review, which reads the same entries) is given for one viewer: the entries and envelopes with
  * another person's private things hidden, the facts that mark a Private tick or a money movement, and the day the history began.
@@ -43,9 +47,10 @@ export function insightsInputOf(
 	privacy: Privacy,
 	viewer: Viewer,
 	firstDay: string | null | undefined,
+	tags?: InsightsInput["tags"],
 ): InsightsInput {
 	const entryFacts = household.entries.flatMap((entry): LedgerEntryFacts[] =>
-		entry.movementKind === undefined && entry.privateBy === undefined
+		entry.movementKind === undefined && entry.privateBy === undefined && !hasUserNote(entry)
 			? []
 			: [
 					{
@@ -54,6 +59,10 @@ export function insightsInputOf(
 						confirmed: entry.confirmed,
 						...(entry.movementKind === undefined ? {} : { movement: true }),
 						...(entry.privateBy === undefined ? {} : { privateBy: entry.privateBy }),
+						// A person's note is read for tag counts only (MR-270); a line the viewer may not read carries none.
+						...(!hasUserNote(entry) || privacy.entryHidden(entry.id)
+							? {}
+							: { userNote: privacy.note(entry.userNote ?? "") }),
 					},
 				],
 	);
@@ -77,6 +86,7 @@ export function insightsInputOf(
 		),
 		movements: household.movementRows,
 		words: settings.bankLineWords,
+		...(tags === undefined ? {} : { tags }),
 		...(firstDay == null ? {} : { historyStart: parseIsoDate(firstDay) }),
 	};
 }
@@ -90,17 +100,30 @@ export async function loadInsights(
 ): Promise<InsightsView> {
 	const asked = insightsMonthCount(months);
 	const from = monthStart(addMonths(monthOf(clock.today), -(asked - 1)));
-	const [household, first] = await Promise.all([
+	const [household, first, tagRows] = await Promise.all([
 		loadHousehold(db, { entriesFrom: from }),
 		db
 			.select({ day: min(t.entries.date) })
 			.from(t.entries)
 			.where(isNull(t.entries.archivedAt))
 			.get(),
+		loadTagRows(db),
 	]);
 	const settings = settingsOn(household, clock);
+	const privacy = privacyFor(household, viewer);
 	return buildInsights(
-		insightsInputOf(household, settings, privacyFor(household, viewer), viewer, first?.day),
+		insightsInputOf(household, settings, privacy, viewer, first?.day, {
+			// The tag totals card (MR-276): a line the viewer may not read (a Private purchase, or one drawing on another person's
+			// private envelope) is counted as Private, never sorted by tag.
+			defined: tagRows.map(pickerTagOf),
+			words: tagWordsOf(household, viewer, false),
+			hiddenEntryIds: household.entries
+				.filter(
+					(entry) =>
+						privacy.entryHidden(entry.id) || entry.parts.some((part) => privacy.hides(part.envelopeId)),
+				)
+				.map((entry) => entry.id),
+		}),
 		{ now: clock.now, months: asked },
 	);
 }

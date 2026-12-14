@@ -27,6 +27,9 @@ import {
 	ledgerOrderStep,
 	ledgerReorderCheck,
 	occurrenceEditCheck,
+	occurrenceForm,
+	nextBillOccurrence,
+	ruleAmountQuestion,
 	occurrenceRestoreCheck,
 	occurrenceSkipCheck,
 	envelopeCharges,
@@ -147,6 +150,7 @@ import {
 	mortgageNoteKind,
 	mortgagePaydayShifts,
 	mortgagePot,
+	planBorrow,
 	moveProblems,
 	newTypedEntry,
 	nextBusinessDay,
@@ -216,6 +220,10 @@ import {
 	tagFormCheck,
 	tagNameProblem,
 	tagUsage,
+	pickerTagOf,
+	lineTagChips,
+	tagSearchPath,
+	tagTotalsView,
 	takenWordProblem,
 	tagArchiveCheck,
 	tagBasis,
@@ -778,6 +786,37 @@ describe("The Escrow split (MR-181)", () => {
 					mortgageWords: settings.mortgageWords,
 				}).map((end) => [recurring[Number(end.id.slice("recurring-".length))]?.name, end.endOn]),
 			).toEqual([["Mortgage set-aside", "2026-12-02"]]);
+		},
+	);
+});
+
+describe("Plan a borrow (MR-285)", () => {
+	const on = {
+		...forecastInput,
+		mortgageMonthly: [{ from: d("2026-01-01"), cents: 145_000 }],
+	};
+	const plan = (date: string, cents: number) =>
+		planBorrow(on, demoToday, settings.cushionCents, { date: d(date), cents });
+
+	rule(
+		"MR-285",
+		"$150.00 on Dec 10: the pot $725.00 → $575.00, Dec 18's transfer $725.00 → $875.00; Dec 3 has no pot to borrow from",
+		() => {
+			const p = plan("2026-12-10", 15_000);
+			expect(p).toMatchObject({
+				status: "ok",
+				potBeforeCents: 72_500,
+				potAfterCents: 57_500,
+				refillTotalCents: 15_000,
+				shortCents: 0,
+			});
+			expect(p.refills).toEqual([
+				{ date: d("2026-12-18"), beforeCents: 72_500, afterCents: 87_500, extraCents: 15_000 },
+			]);
+			// Dec 3 is today and the Dec 4 set-aside hasn't happened: the pot is $0.00, so nothing can be borrowed.
+			const early = plan("2026-12-03", 15_000);
+			expect(early.status).toBe("blocked");
+			expect(early.issues.at(0)?.text).toBe("The pot only has $0.00 on Thu, Dec 3.");
 		},
 	);
 });
@@ -1565,12 +1604,13 @@ describe("the Recurring items page (MR-124)", () => {
 		() => {
 			const snapshot = recurringSnapshot();
 			const page = recurringPage(snapshot);
-			expect(page.countText).toBe("7 items.");
+			expect(page.countText).toBe("8 items.");
 			expect(page.problemText).toBe("");
 			expect(page.notes).toEqual([]);
 			expect(page.rows.map((r) => [r.name, r.amountText, r.scheduleText])).toEqual([
 				["Crypt insurance", "−$98.00", "On the last day of every month"],
 				["Electric (Fester's light bulbs)", "−$213.50", "On the 20th of every month"],
+				["Gargoyle Gazette", "−$9.99", "On the 2nd of every month"],
 				["Gomez's dividends", "$3,100.00", "Every 2 weeks on Friday"],
 				["Mortgage set-aside", "−$725.00", "Every 2 weeks on Friday"],
 				["Morticia's gallery", "$1,450.00", "On the 15th of every month"],
@@ -1625,7 +1665,7 @@ describe("the Recurring list by type (MR-171)", () => {
 	rule("MR-171", "the Addams items by type, each group's month, and the next day in words", () => {
 		const summary = recurringSummary(recurringSnapshot());
 		expect(summary.groups.map((g) => [g.heading, g.countText, g.monthlyText])).toEqual([
-			["Money out", "4 items", "About $1,932.89 a month out."],
+			["Money out", "5 items", "About $1,942.88 a month out."],
 			["Money in", "2 items", "About $8,166.67 a month in."],
 			["Transfers", "1 item", "About $43.33 a month out."],
 		]);
@@ -1636,6 +1676,7 @@ describe("the Recurring list by type (MR-171)", () => {
 			"Thing's manicure",
 			"Electric (Fester's light bulbs)",
 			"Crypt insurance",
+			"Gargoyle Gazette",
 		]);
 		const next = (name: string): string | undefined => {
 			const id = snapshot.items.find((i) => i.name === name)?.id;
@@ -1645,6 +1686,7 @@ describe("the Recurring list by type (MR-171)", () => {
 		expect(next("Thing's manicure")).toBe("Dec 5, in 2 days");
 		expect(next("Electric (Fester's light bulbs)")).toBe("Dec 20, in 2 weeks");
 		expect(next("Morticia's gallery")).toBe("Dec 15, in 1 week");
+		expect(next("Gargoyle Gazette")).toBe("Jan 2, 2027, in 4 weeks");
 		// An old row ended: its own group, no total.
 		const history = recurringSummary(recurringSnapshot("history"));
 		expect(history.groups.at(-1)).toMatchObject({ heading: "Ended", countText: "1 item", monthlyText: "" });
@@ -3469,17 +3511,17 @@ describe("warning flags (MR-240 to MR-250)", () => {
 		"a charge that is already Bigger than usual is that rule's alone, and a variable bill or a varying item is never a price rise",
 		() => {
 			const input = flagsInput();
-			const gazette = input.recurring.find((r) => r.id === "gazette");
+			const gazette = input.recurring.find((r) => r.name === "Gargoyle Gazette");
 			if (gazette === undefined) throw new Error("no gazette item");
 			const varying = computeFlags({
 				...input,
-				recurring: input.recurring.map((r) => (r.id === "gazette" ? { ...r, varies: true as const } : r)),
+				recurring: input.recurring.map((r) => (r.id === gazette.id ? { ...r, varies: true as const } : r)),
 			});
 			expect(varying.some((f) => f.rule === "price-up")).toBe(false);
 			const variable = computeFlags({
 				...input,
 				recurring: input.recurring.map((r) =>
-					r.id === "gazette" ? { ...r, kind: "variable bill" as const } : r,
+					r.id === gazette.id ? { ...r, kind: "variable bill" as const } : r,
 				),
 			});
 			expect(variable.some((f) => f.rule === "price-up")).toBe(false);
@@ -3487,6 +3529,40 @@ describe("warning flags (MR-240 to MR-250)", () => {
 			expect(raised.filter((f) => f.subject.entryIds.includes(entryId ?? "none")).map((f) => f.rule)).toEqual(
 				["price-up"],
 			);
+		},
+	);
+
+	rule(
+		"MR-282",
+		"a Member asks the admin to update the recurring amount: the price flag then says who asked, to each person in their own words",
+		() => {
+			const up = flagOf("price-up", "Gargoyle Gazette");
+			if (up === undefined) throw new Error("no price flag");
+			const options = { now: new Date("2026-12-03T15:00:00Z"), timeZone: "America/New_York" };
+			const asked = new Map([[up.id, { byId: "morticia", byName: "Morticia" }]]);
+			const seen = (viewerId: string, withAsk: boolean) =>
+				flagsFor(raised, {
+					...options,
+					viewerId,
+					dismissed: new Set(),
+					...(withAsk ? { asked } : {}),
+				}).flags.find((f) => f.id === up.id);
+			// Before anyone asks the flag carries nothing about it.
+			expect(seen("gomez", false)).not.toHaveProperty("asked");
+			// After: Morticia (who pressed) reads "you", Gomez (the admin) reads her name; the rest of the flag is the same.
+			expect(seen("morticia", true)?.asked).toEqual({ byName: "Morticia", byYou: true });
+			expect(seen("gomez", true)?.asked).toEqual({ byName: "Morticia", byYou: false });
+			expect({ ...seen("gomez", true), asked: undefined }).toEqual({
+				...seen("gomez", false),
+				asked: undefined,
+			});
+			// An ask for another flag changes nothing on this one.
+			const other = new Map([["flag-price-up-00000000000", { byId: "morticia", byName: "Morticia" }]]);
+			expect(
+				flagsFor(raised, { ...options, viewerId: "gomez", dismissed: new Set(), asked: other }).flags.find(
+					(f) => f.id === up.id,
+				),
+			).not.toHaveProperty("asked");
 		},
 	);
 
@@ -3747,7 +3823,7 @@ describe("Savings plans (MR-220 to MR-227)", () => {
 			morticia.planning.headroom.paycheckCents - 10_000,
 		);
 		const page = plansPage(morticia);
-		expect([page.freePaycheckCents, page.freeWeekCents]).toEqual([123_539, 62_890]);
+		expect([page.freePaycheckCents, page.freeWeekCents]).toEqual([123_164, 62_724]);
 	});
 
 	rule("MR-222", "$1,000.00 left with $300.00 free: the rounding and the last set-aside", () => {
@@ -4032,6 +4108,74 @@ describe("planned dates of a recurring item (MR-251 to MR-253)", () => {
 				.find((day) => day.date === ref.scheduled)
 				?.lines.find((l) => l.kind === "entry" && l.entryId === stands.id),
 		).toMatchObject({ amountCents: -63_000 });
+	});
+});
+
+describe("a bill that changes (MR-255 to MR-258)", () => {
+	const gomez = ledgerSnapshot("gomez");
+	const today = dateInZone(demoNow, gomez.timeZone);
+	const water = (lastActualCents?: number) =>
+		buildForecast({
+			...gomez.ledger,
+			today,
+			recurring: gomez.ledger.recurring.map((item) =>
+				item.id === "water" && lastActualCents !== undefined ? { ...item, lastActualCents } : item,
+			),
+		}).days.flatMap((day) =>
+			day.lines.flatMap((l) =>
+				l.kind === "recurring" && l.itemId === "water" ? [[day.date, l.amountCents] as const] : [],
+			),
+		);
+
+	rule("MR-255", "a variable bill plans the last posted charge, and a fixed one never does", () => {
+		expect(water()).toEqual([
+			["2026-12-13", -7_800],
+			["2027-01-13", -7_800],
+			["2027-02-13", -7_800],
+		]);
+		expect(water(-8_450)).toEqual([
+			["2026-12-13", -8_450],
+			["2027-01-13", -8_450],
+			["2027-02-13", -8_450],
+		]);
+		// The hearse payment is a fixed bill: a last charge handed to it changes nothing.
+		const fixed = buildForecast({
+			...gomez.ledger,
+			today,
+			recurring: gomez.ledger.recurring.map((item) =>
+				item.id === "hearse-payment" ? { ...item, lastActualCents: -70_000 } : item,
+			),
+		});
+		const hearse = fixed.days.flatMap((day) =>
+			day.lines.flatMap((l) =>
+				l.kind === "recurring" && l.itemId === "hearse-payment" ? [l.amountCents] : [],
+			),
+		);
+		expect(hearse).toEqual([-61_200, -61_200, -61_200]);
+	});
+
+	rule("MR-256", "after a new amount the admin is asked whether to update the recurring amount", () => {
+		const form = occurrenceForm(gomez, { itemId: "hearse-payment", scheduled: d("2026-12-10") }, demoNow);
+		if (form === undefined) throw new Error("no form");
+		expect(ruleAmountQuestion(form, "640.00")).toMatchObject({
+			question: "Update the recurring amount from now on?",
+			detail: `This date is now ${MINUS}$640.00. The recurring amount is ${MINUS}$612.00.`,
+			yesLabel: "Yes, update the recurring amount",
+			noLabel: "No, just this time",
+		});
+		expect(ruleAmountQuestion(form, "612.00")).toBeUndefined();
+	});
+
+	rule("MR-258", "/bill finds the next planned date of the named bill, and asks when two names fit", () => {
+		expect(nextBillOccurrence(gomez, "hearse payment", demoNow)).toMatchObject({
+			ok: true,
+			ref: { itemId: "hearse-payment", scheduled: "2026-12-10" },
+			name: "Hearse payment",
+			amountCents: -61_200,
+		});
+		const two = nextBillOccurrence(gomez, "hearse", demoNow);
+		expect(two.ok ? "" : two.message).toContain("More than one bill fits");
+		expect(nextBillOccurrence(gomez, "raven feed", demoNow)).toMatchObject({ ok: false });
 	});
 });
 
@@ -4668,6 +4812,49 @@ describe("tags (MR-190 to MR-193)", () => {
 		expect(usage.untaggedCount).toBe(1);
 		expect(usage.unlisted).toEqual([]);
 	});
+
+	rule(
+		"MR-275",
+		"a defined tag in a note is one chip that searches for the word as written; other words are not",
+		() => {
+			const list = defined.map(pickerTagOf);
+			expect(lineTagChips("Dinner #gift #Gift #pumpkins #groceries", list, words)).toEqual([
+				{ tagId: "tag-3", label: "Gift", query: "gift" },
+			]);
+			expect(tagSearchPath("/ledger/search", "gift")).toBe("/ledger/search?tag=gift");
+		},
+	);
+
+	rule(
+		"MR-276",
+		"tag totals sum one row, count a line the viewer may not read as Private and never name its tag",
+		() => {
+			const list = defined.map(pickerTagOf);
+			const line = (date: string, amountCents: number, note: string, hidden = false) => ({
+				date: d(date),
+				amountCents,
+				note,
+				hidden,
+			});
+			const view = tagTotalsView(
+				[
+					line("2026-12-01", -1_200, "Power #bill"),
+					line("2026-12-02", -3_000, "Bday #bill #gift"),
+					line("2026-12-03", 500, "Return #gift"),
+					line("2026-12-04", -5_400, "Florist #gift", true),
+				],
+				list,
+				words,
+				{ from: d("2026-12-01"), to: d("2026-12-10") },
+				"December 2026, so far",
+			);
+			expect(view.rows.map((r) => [r.label, r.text])).toEqual([
+				["Bill", "2 lines, $42.00 out"],
+				["Gift", "2 lines, $30.00 out, $5.00 in"],
+			]);
+			expect(view.private?.text).toBe("1 line, $54.00 out");
+		},
+	);
 
 	rule(
 		"MR-193",

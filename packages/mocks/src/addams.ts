@@ -144,6 +144,13 @@ export const recurring: readonly MockRecurringItem[] = [
 		kind: "transfer",
 		schedule: { unit: "week", every: 1, weekday: 0, start: d("2026-01-04"), shift: "none" },
 	},
+	{
+		// The Recurring page still says $9.99: the price flag (flags.ts) is for the $12.99 charge of Dec 2, and its "Yes, update the recurring amount" changes this.
+		name: "Gargoyle Gazette",
+		amountCents: -999,
+		kind: "subscription",
+		schedule: { unit: "month", every: 1, day: 2, start: d("2026-01-01"), shift: "none" },
+	},
 ];
 
 const weekly = (id: string, name: string, cents: number): Envelope => ({

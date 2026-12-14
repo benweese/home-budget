@@ -154,6 +154,7 @@ import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
 import { createMockSettings, type MockSettings } from "./mock-settings.ts";
 import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelope-editor.ts";
 import { createMockPlans, type MockPlans } from "./mock-plans.ts";
+import { createMockBorrow } from "./mock-borrow.ts";
 import { createMockMovements, type MockMovements } from "./mock-movements.ts";
 import { createMockSimplefin } from "./mock-simplefin.ts";
 
@@ -1170,6 +1171,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		...recurring,
 		...createMockFlags({
 			personId,
+			isAdmin: role === "admin",
 			now: base,
 			timeZone: reconcileStart.timeZone,
 			fail: () => (broken ? unreachable() : undefined),
@@ -1241,6 +1243,12 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			fail: () => (broken ? unreachable() : undefined),
 		}),
 		...createMockMovements(role, options.movements, () => (broken ? unreachable() : undefined)),
+		...createMockBorrow(
+			role,
+			() => read(),
+			() => clock,
+			() => (broken ? unreachable() : undefined),
+		),
 		now: () => clock,
 		writes: () => written.map((w) => ({ entryId: w.id, plan: w.plan })),
 		moves: () => writtenMoves,

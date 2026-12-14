@@ -32,7 +32,9 @@ import {
 } from "@home-budget/core";
 import {
 	dashboardSnapshotSchema,
+	FLAG_UNKNOWN_WORDS,
 	flagMarkAnswerSchema,
+	flagWriteAnswerSchema,
 	flagsViewSchema,
 	insightsViewSchema,
 	yearReviewViewSchema,
@@ -2234,6 +2236,65 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				);
 				expect(error).toBeInstanceOf(DataSourceError);
 				await source.undoDismissFlag(first.id, requestId());
+			});
+		});
+
+		describe("Ask the admin to update a price that went up (MR-282)", () => {
+			it("the admin has no ask: it is refused with a 403 and nothing is written", async () => {
+				const admin = await world.open("gomez");
+				const error: unknown = await admin
+					.askAdminToUpdateFlag("flag-price-up-zzzzzzzzzzz", requestId())
+					.then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+				expect(error).toBeInstanceOf(DataSourceError);
+				expect(error instanceof DataSourceError ? error.status : undefined).toBe(403);
+			});
+
+			it("a flag nothing raises is unknown with words, for a Member, and writes nothing", async () => {
+				const member = await world.open("morticia");
+				const answer = await member.askAdminToUpdateFlag("flag-price-up-zzzzzzzzzzz", requestId());
+				expect(flagWriteAnswerSchema.parse(JSON.parse(JSON.stringify(answer)))).toEqual({
+					kind: "unknown",
+					message: FLAG_UNKNOWN_WORDS,
+				});
+				const view = await member.flagsSnapshot();
+				expect(view.flags.some((f) => f.asked !== undefined)).toBe(false);
+			});
+
+			it("a flag of another kind cannot be asked about", async () => {
+				const member = await world.open("morticia");
+				const other = (await member.flagsSnapshot()).flags.find((f) => f.rule !== "price-up");
+				if (other === undefined) return;
+				expect((await member.askAdminToUpdateFlag(other.id, requestId())).kind).toBe("unknown");
+				expect((await member.flagsSnapshot()).flags.find((f) => f.id === other.id)?.asked).toBeUndefined();
+			});
+
+			it("a Member asks once: the flag then says who asked, the same press again is a repeat, and a new press writes nothing new", async () => {
+				const member = await world.open("morticia");
+				const price = (await member.flagsSnapshot()).flags.find((f) => f.rule === "price-up");
+				if (price === undefined) return;
+				const press = requestId();
+				const done = await member.askAdminToUpdateFlag(price.id, press);
+				expect(flagWriteAnswerSchema.parse(JSON.parse(JSON.stringify(done)))).toEqual({
+					kind: "done",
+					flagId: price.id,
+					repeat: false,
+				});
+				expect(await member.askAdminToUpdateFlag(price.id, press)).toMatchObject({
+					kind: "done",
+					repeat: true,
+				});
+				expect(await member.askAdminToUpdateFlag(price.id, requestId())).toMatchObject({
+					kind: "done",
+					repeat: true,
+				});
+				const after = (await member.flagsSnapshot()).flags.find((f) => f.id === price.id);
+				expect(after?.asked).toEqual({ byName: "Morticia", byYou: true });
+				expect(flagsViewSchema.parse(JSON.parse(JSON.stringify(await member.flagsSnapshot())))).toBeDefined();
+				// The ask answers nothing: the flag is still raised, with its usual answers.
+				expect(after).toBeDefined();
 			});
 		});
 

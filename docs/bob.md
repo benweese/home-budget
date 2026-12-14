@@ -152,6 +152,16 @@ second thing to look up, "how much can I spend"). Anything else, such as "can I 
 - **Private envelopes** work as everywhere: the envelope's name is matched only among the names the asker may see, and an answer shows
   the amount, never another person's private envelope's name.
 - **The demo** answers it with the same core function on the mock household, so it shows the real words.
+
+### A plain "Can I borrow" question (MR-285)
+
+`parseBorrowQuestion` (`packages/core/src/bob/borrow-question.ts`) reads "can I borrow $150", "could we borrow 150 from the
+mortgage pot", "is it ok to borrow $150 on Dec 10" under the same strict rules (one amount, at most one day, nothing that makes it
+another question) and `answerSpendQuestion` answers it from core's `planBorrow` on the asker's own Partner snapshot: the verdict,
+the pot before and after, what each paycheck still to come puts back, and what "Can I spend" would say today before and after. It
+ends with "Nothing was saved." It is **read-only**: a borrow is only saved by the admin's button on the Money movements page. Only an
+admin gets the numbers; a Member is told it is the admin's. It uses the same counted-asks line and works the same way while Bob rests.
+
 - **A chip "Can I spend…?"** is not offered: chips are fixed questions with no blanks, answered the same for everyone, and a chip
   that needs an amount doesn't fit that. The field's hint shows the example instead.
 
