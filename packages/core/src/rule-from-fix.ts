@@ -220,3 +220,12 @@ export function ruleDoneWords(
 }
 
 export const ruleOnceWords = (merchant: string): string => `Okay, just this once. No rule for ${merchant}.`;
+
+/** What ticking "Also apply to earlier entries" shows before Yes: the Aliases page's own count, in a sentence. */
+export function ruleApplyWords(count: number, capWords = ""): string {
+	const base =
+		count === 0
+			? "No earlier entries would change."
+			: `${String(count)} earlier ${count === 1 ? "entry" : "entries"} would change.`;
+	return capWords === "" ? base : `${base} ${capWords}`;
+}

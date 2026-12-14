@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { render } from "preact";
 import { page, userEvent } from "vitest/browser";
 import { RuleOfferView, type RuleOfferViewProps } from "../../src/pages/rule-offer/RuleOffer.tsx";
 import { galleryRuleQuestions, ruleOfferStates } from "../../src/gallery-rule-offer.tsx";
@@ -32,9 +33,53 @@ const props = (over: Partial<RuleOfferViewProps> = {}): RuleOfferViewProps => ({
 	...over,
 });
 
-test("draws nothing at all when there is no question and nothing said", () => {
+test("with no question and nothing said it shows no words, but its polite live region is already on the page", () => {
 	const root = mount(<RuleOfferView {...props()} />);
 	expect(root.textContent).toBe("");
+	const live = root.querySelectorAll('[aria-live="polite"]');
+	expect(live).toHaveLength(1);
+	expect(live.item(0).getAttribute("role")).toBeNull();
+	expect(root.querySelector('[role="status"]')).toBeNull();
+});
+
+test("the live region is the same element before and after the words arrive, so they are announced", () => {
+	const root = mount(<RuleOfferView {...props()} />);
+	const before = root.querySelector('[aria-live="polite"]');
+	render(<RuleOfferView {...props({ said: "Done." })} />, root);
+	expect(root.querySelector('[aria-live="polite"]')).toBe(before);
+	expect(before?.textContent).toBe("Done.");
+});
+
+test("ticking the box shows the count before Yes, and Yes is described by it", async () => {
+	const root = mount(node(/ticked/));
+	await expect.element(page.getByText("12 earlier entries would change.")).toBeVisible();
+	const yes = page.getByRole("button", { name: "Yes, always" }).element();
+	const count = root.querySelector(".rule-offer-count");
+	expect(yes.getAttribute("aria-describedby")).toBe(count?.id);
+	expect(count?.getAttribute("aria-live")).toBe("polite");
+});
+
+test("while counting, Yes is aria-disabled and keeps focus", async () => {
+	mount(node(/^Counting/));
+	await expect.element(page.getByText("Counting the earlier entries.")).toBeVisible();
+	const yes = page.getByRole("button", { name: "Yes, always" });
+	await expect.element(yes).toHaveAttribute("aria-disabled", "true");
+	const button = yes.element();
+	if (!(button instanceof HTMLElement)) throw new Error("not a button");
+	button.focus();
+	expect(document.activeElement).toBe(button);
+	button.click();
+	expect(document.activeElement).toBe(button);
+});
+
+test("a busy Yes is aria-disabled, not disabled: it keeps keyboard focus", () => {
+	const root = mount(<RuleOfferView {...props({ busy: true })} question={galleryRuleQuestions().fresh} />);
+	const yes = [...root.querySelectorAll("button")].find((b) => b.textContent === "Yes, always");
+	if (yes === undefined) throw new Error("no Yes");
+	expect(yes.hasAttribute("disabled")).toBe(false);
+	expect(yes.getAttribute("aria-disabled")).toBe("true");
+	yes.focus();
+	expect(document.activeElement).toBe(yes);
 });
 
 test("a new rule: a labelled group with the question, an unticked box, and the two answers", async () => {
@@ -83,7 +128,7 @@ test("each answer is said in words in a polite live region that stays on the pag
 		[/could not be saved/, "Couldn't reach the server, so the rule was not saved. Check the Aliases page."],
 	] as const) {
 		const root = mount(node(title));
-		const live = root.querySelector('[aria-live="polite"]');
+		const live = root.querySelector('.rule-offer-status[aria-live="polite"]');
 		expect(live?.textContent).toBe(words);
 		// Its own line: not a second role=status (the Ledger's edit form counts on one).
 		expect(root.querySelector('[role="status"]')).toBeNull();
@@ -165,5 +210,20 @@ test("on the Ledger, a Member is never asked", async () => {
 	const { root } = await moveLynx("member");
 	await expect.element(page.getByText(/Moved|Saved|Changed|Updated/).first()).toBeVisible();
 	expect(root.querySelector(".rule-offer-group")).toBeNull();
-	expect(root.querySelector(".rule-offer-status")).toBeNull();
+	expect(root.querySelector(".rule-offer-status")?.textContent).toBe("");
+});
+
+test("on the Ledger, ticking the box shows how many earlier entries would change before Yes is pressed", async () => {
+	const { root } = await moveLynx("admin");
+	await expect
+		.element(page.getByRole("group", { name: /^(Always put|Change the rule for) Lurch Hardware/ }))
+		.toBeVisible();
+	await userEvent.click(page.getByRole("checkbox", { name: "Also apply to earlier entries" }));
+	await vi.waitFor(() => {
+		expect(root.querySelector(".rule-offer-count")?.textContent).toMatch(
+			/^(No earlier entries|\d+ earlier entr(y|ies)) would change\./,
+		);
+	});
+	// Nothing is saved yet: the question is still there.
+	expect(root.querySelector(".rule-offer-group")).not.toBeNull();
 });

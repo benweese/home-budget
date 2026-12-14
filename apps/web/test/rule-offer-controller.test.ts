@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseIsoDate } from "@home-budget/core";
+import { parseIsoDate, ruleApplyWords } from "@home-budget/core";
 import { demoNow } from "@home-budget/mocks";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createLedgerController, type LedgerController } from "../src/pages/ledger/ledger-controller.ts";
@@ -68,6 +68,34 @@ describe("the offer after an edit moves a line to another envelope", () => {
 		await moveLine(member.ctrl, "The Raven's Roost", "2026-12-02");
 		expect(member.ctrl.ruleOffer.question.value).toBeUndefined();
 		expect(member.ctrl.ruleOffer.said.value).toBe("");
+	});
+
+	it("asks about what was saved, even if the form changes while the save is on its way", async () => {
+		const { ctrl, mock } = await ready();
+		ctrl.openEntry(entryOf(ctrl, "The Raven's Roost", "2026-12-02"));
+		await settle();
+		const state = ctrl.load.value;
+		if (state.kind !== "ready" || state.edit === undefined) throw new Error("no form");
+		const [saved, other] = state.edit.envelope.options.filter(
+			(o) => o.value !== "" && o.value !== state.edit?.values.envelopeId,
+		);
+		if (saved === undefined || other === undefined) throw new Error("fixture");
+		ctrl.setEditEnvelope(saved.value);
+		let release: () => void = () => undefined;
+		const edit = mock.editTransaction.bind(mock);
+		mock.editTransaction = async (body) => {
+			await new Promise<void>((r) => {
+				release = r;
+			});
+			return edit(body);
+		};
+		const pending = ctrl.saveEdit();
+		await settle();
+		ctrl.setEditEnvelope(other.value);
+		release();
+		await pending;
+		await settle();
+		expect(ctrl.ruleOffer.question.value?.question).toContain(`to ${saved.label}?`);
 	});
 
 	it("Yes changes that one alias (no second one), and says so", async () => {
@@ -140,20 +168,225 @@ describe("the offer after an edit moves a line to another envelope", () => {
 		);
 	});
 
-	it("Yes with the box ticked asks about earlier entries first and applies them; the box starts off", async () => {
+	it("ticking the box shows how many earlier entries would change before Yes, and Yes applies exactly that", async () => {
 		const { ctrl, mock } = await ready();
 		await moveLine(ctrl, "The Raven's Roost", "2026-12-02");
 		expect(ctrl.ruleOffer.applyEarlier.value).toBe(false);
-		ctrl.ruleOffer.setApplyEarlier(true);
+		expect(ctrl.ruleOffer.preview.value).toBeUndefined();
 		let asked = 0;
 		const original = mock.previewAliasApply.bind(mock);
 		mock.previewAliasApply = async (body) => {
 			asked += 1;
 			return original(body);
 		};
-		await ctrl.ruleOffer.yes();
+		const saved: (number | undefined)[] = [];
+		const save = mock.saveAlias.bind(mock);
+		mock.saveAlias = async (body) => {
+			saved.push(body.apply?.count);
+			return save(body);
+		};
+		ctrl.ruleOffer.setApplyEarlier(true);
+		expect(ctrl.ruleOffer.preview.value?.kind).toBe("counting");
+		await settle();
+		const shown = ctrl.ruleOffer.preview.value;
+		if (shown?.kind !== "ready") throw new Error("no preview");
+		expect(shown.words).toBe(ruleApplyWords(shown.count));
 		expect(asked).toBe(1);
+		await ctrl.ruleOffer.yes();
+		// Yes did not ask again: it applies the count that was shown.
+		expect(asked).toBe(1);
+		expect(saved).toEqual([shown.count > 0 ? shown.count : undefined]);
 		expect(ctrl.ruleOffer.said.value.startsWith("Done.")).toBe(true);
+	});
+
+	it("unticking takes the count away and Yes then writes the rule alone", async () => {
+		const { ctrl, mock } = await ready();
+		await moveLine(ctrl, "The Raven's Roost", "2026-12-02");
+		ctrl.ruleOffer.setApplyEarlier(true);
+		await settle();
+		ctrl.ruleOffer.setApplyEarlier(false);
+		expect(ctrl.ruleOffer.preview.value).toBeUndefined();
+		const saved: unknown[] = [];
+		const save = mock.saveAlias.bind(mock);
+		mock.saveAlias = async (body) => {
+			saved.push(body.apply);
+			return save(body);
+		};
+		await ctrl.ruleOffer.yes();
+		expect(saved).toEqual([undefined]);
+	});
+
+	it("Yes waits for the count, and says so when it could not be had, saving nothing", async () => {
+		const { ctrl, mock } = await ready();
+		await moveLine(ctrl, "The Raven's Roost", "2026-12-02");
+		let release: () => void = () => undefined;
+		const original = mock.previewAliasApply.bind(mock);
+		mock.previewAliasApply = async (body) => {
+			await new Promise<void>((r) => {
+				release = r;
+			});
+			return original(body);
+		};
+		let writes = 0;
+		const save = mock.saveAlias.bind(mock);
+		mock.saveAlias = async (body) => {
+			writes += 1;
+			return save(body);
+		};
+		ctrl.ruleOffer.setApplyEarlier(true);
+		await ctrl.ruleOffer.yes();
+		expect(writes).toBe(0);
+		expect(ctrl.ruleOffer.question.value).toBeDefined();
+		// Still counting: Yes is quiet, it does not say the count failed.
+		expect(ctrl.ruleOffer.said.value).toBe("");
+		release();
+		await settle();
+		mock.previewAliasApply = () => Promise.reject(new Error("offline"));
+		ctrl.ruleOffer.setApplyEarlier(false);
+		ctrl.ruleOffer.setApplyEarlier(true);
+		await settle();
+		expect(ctrl.ruleOffer.preview.value?.kind).toBe("problem");
+		await ctrl.ruleOffer.yes();
+		expect(writes).toBe(0);
+		expect(ctrl.ruleOffer.question.value).toBeDefined();
+		expect(ctrl.ruleOffer.said.value).toContain("Couldn't count the earlier entries");
+	});
+
+	it("a second offer that opens while Yes is in flight is not clobbered by the first answer", async () => {
+		const { ctrl, mock } = await ready();
+		await moveLine(ctrl, "The Raven's Roost", "2026-12-02");
+		const first = ctrl.ruleOffer.question.value;
+		let release: () => void = () => undefined;
+		const save = mock.saveAlias.bind(mock);
+		mock.saveAlias = async (body) => {
+			await new Promise<void>((r) => {
+				release = r;
+			});
+			return save(body);
+		};
+		const pending = ctrl.ruleOffer.yes();
+		await settle();
+		// A new fix proposes while the first Yes waits on the server.
+		await ctrl.ruleOffer.propose({
+			role: "admin",
+			merchant: "Gloom Coffee",
+			renamed: false,
+			fromEnvelopeId: "",
+			toEnvelopeId: first?.envelopeId ?? "",
+			moneyOut: true,
+			private: false,
+		});
+		const second = ctrl.ruleOffer.question.value;
+		expect(second?.merchant).toBe("Gloom Coffee");
+		const seq = ctrl.ruleOffer.saidSeq.value;
+		release();
+		await pending;
+		await settle();
+		// The new question stays, and focus is not pulled away from it.
+		expect(ctrl.ruleOffer.question.value).toBe(second);
+		expect(ctrl.ruleOffer.saidSeq.value).toBe(seq);
+		expect(ctrl.ruleOffer.busy.value).toBe(false);
+	});
+
+	it("a Yes pressed on a question that was replaced before the table came back writes nothing", async () => {
+		const { ctrl, mock } = await ready();
+		await moveLine(ctrl, "The Raven's Roost", "2026-12-02");
+		const first = ctrl.ruleOffer.question.value;
+		let writes = 0;
+		const save = mock.saveAlias.bind(mock);
+		mock.saveAlias = async (body) => {
+			writes += 1;
+			return save(body);
+		};
+		let release: () => void = () => undefined;
+		const table = mock.aliasesSnapshot.bind(mock);
+		mock.aliasesSnapshot = async () => {
+			await new Promise<void>((r) => {
+				release = r;
+			});
+			return table();
+		};
+		const pending = ctrl.ruleOffer.yes();
+		await ctrl.ruleOffer.propose({
+			role: "member",
+			merchant: "x",
+			renamed: false,
+			fromEnvelopeId: "",
+			toEnvelopeId: first?.envelopeId ?? "",
+			moneyOut: true,
+			private: false,
+		});
+		release();
+		await pending;
+		expect(writes).toBe(0);
+		expect(ctrl.ruleOffer.said.value).toBe("");
+	});
+
+	it("applies exactly the count shown: none when it was 0, and nothing is saved if the row changed since", async () => {
+		const stub = (count: number) => (mock: Awaited<ReturnType<typeof ready>>["mock"]) => {
+			const original = mock.previewAliasApply.bind(mock);
+			mock.previewAliasApply = async (body) => {
+				const real = await original(body);
+				return real.kind === "preview" ? { ...real, count } : real;
+			};
+		};
+		const zero = await ready();
+		await moveLine(zero.ctrl, "The Raven's Roost", "2026-12-02");
+		stub(0)(zero.mock);
+		zero.ctrl.ruleOffer.setApplyEarlier(true);
+		await settle();
+		expect(zero.ctrl.ruleOffer.preview.value?.words).toBe("No earlier entries would change.");
+		const sent: unknown[] = [];
+		const save = zero.mock.saveAlias.bind(zero.mock);
+		zero.mock.saveAlias = async (body) => {
+			sent.push(body.apply);
+			return save(body);
+		};
+		await zero.ctrl.ruleOffer.yes();
+		expect(sent).toEqual([undefined]);
+
+		const moved = await ready();
+		await moveLine(moved.ctrl, "The Raven's Roost", "2026-12-02");
+		stub(3)(moved.mock);
+		moved.ctrl.ruleOffer.setApplyEarlier(true);
+		await settle();
+		expect(moved.ctrl.ruleOffer.preview.value?.words).toBe("3 earlier entries would change.");
+		// Someone edits the same row's notes after the count was shown: the count is for another row, so nothing is saved.
+		const row = (await moved.mock.aliasesSnapshot()).aliases.find((a) => a.merchant === "The Raven's Roost");
+		if (row === undefined) throw new Error("fixture");
+		const writes: unknown[] = [];
+		const write = moved.mock.saveAlias.bind(moved.mock);
+		await write({
+			...row,
+			cardPayment: row.cardPayment === true,
+			notes: "edited meanwhile",
+			requestId: "other",
+		});
+		moved.mock.saveAlias = async (body) => {
+			writes.push(body);
+			return write(body);
+		};
+		await moved.ctrl.ruleOffer.yes();
+		expect(writes).toEqual([]);
+		expect(moved.ctrl.ruleOffer.said.value).toContain("The Aliases changed while this was open");
+	});
+
+	it("a count that comes back after the box was cleared is dropped", async () => {
+		const { ctrl, mock } = await ready();
+		await moveLine(ctrl, "The Raven's Roost", "2026-12-02");
+		let release: () => void = () => undefined;
+		const original = mock.previewAliasApply.bind(mock);
+		mock.previewAliasApply = async (body) => {
+			await new Promise<void>((r) => {
+				release = r;
+			});
+			return original(body);
+		};
+		ctrl.ruleOffer.setApplyEarlier(true);
+		ctrl.ruleOffer.setApplyEarlier(false);
+		release();
+		await settle();
+		expect(ctrl.ruleOffer.preview.value).toBeUndefined();
 	});
 
 	it("keeps the question and says so when the server can't be reached; a retry is the same press", async () => {

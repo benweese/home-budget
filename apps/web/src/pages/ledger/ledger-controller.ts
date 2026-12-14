@@ -55,7 +55,7 @@ import {
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { createDragState, neighbour } from "../../move/drag-move.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
-import { createRuleOffer } from "../rule-offer/rule-offer-controller.ts";
+import { createRuleOffer, type RuleInput } from "../rule-offer/rule-offer-controller.ts";
 
 export type LoadState =
 	| { readonly kind: "loading" }
@@ -777,6 +777,17 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		// The offer as it stands now, if the box is ticked: written after the line, never before it.
 		const offer = renameChecked.value ? renameOffer.value : undefined;
 		const offerNames = form.renameFrom === undefined ? undefined : { from: form.renameFrom, to: eNote.value };
+		// What the rule offer asks about, read now: the form can change (or close) while the save is on its way.
+		const viewer = current.snapshot.people.find((p) => p.id === current.snapshot.viewerId);
+		const ruleInput: RuleInput = {
+			role: viewer?.role === "admin" ? "admin" : "member",
+			merchant: eNote.value,
+			renamed: aliasNameKey(stripNoteTags(eNote.value)) !== aliasNameKey(stripNoteTags(form.values.note)),
+			fromEnvelopeId: form.values.envelopeId,
+			toEnvelopeId: eEnvelope.value,
+			moneyOut: form.direction === "out",
+			private: ePrivate.value || form.values.private,
+		};
 		saving.value = true;
 		batch(() => {
 			eErrors.value = {};
@@ -801,16 +812,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 				"saved",
 			);
 			// A line put in another envelope may teach the aliases (the admin only; core decides, and says nothing when it can't).
-			const viewer = current.snapshot.people.find((p) => p.id === current.snapshot.viewerId);
-			void ruleOffer.propose({
-				role: viewer?.role === "admin" ? "admin" : "member",
-				merchant: eNote.value,
-				renamed: aliasNameKey(stripNoteTags(eNote.value)) !== aliasNameKey(stripNoteTags(form.values.note)),
-				fromEnvelopeId: form.values.envelopeId,
-				toEnvelopeId: eEnvelope.value,
-				moneyOut: form.direction === "out",
-				private: ePrivate.value || form.values.private,
-			});
+			void ruleOffer.propose(ruleInput);
 		} catch (error) {
 			await sayStale(error, UNSAVABLE, false);
 		} finally {

@@ -936,6 +936,7 @@ export {
 	RULE_CHANGE_YES,
 	RULE_ONCE,
 	RULE_YES,
+	ruleApplyWords,
 	ruleDoneWords,
 	ruleFromFix,
 	ruleOnceWords,

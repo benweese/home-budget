@@ -1,11 +1,12 @@
 /**
  * The "Always put X in Y?" offer's states for `/gallery`: the question for a new rule, the question that changes an existing one,
- * the box ticked, a press on its way, and every answer (done, done with earlier entries applied, just this once, couldn't save).
+ * the box ticked (with its count, and while counting), a press on its way, and every answer (done, done with earlier entries applied, just this once, couldn't save).
  * Nothing is drawn for a Member, a Private line, money in or a name an alias can't take: the offer is simply not there. Worded by
  * core's `ruleFromFix` on a made-up Aliases table (the gallery is in every build, so it does not import the demo household).
  */
 
 import {
+	ruleApplyWords,
 	ruleDoneWords,
 	ruleFromFix,
 	ruleOnceWords,
@@ -85,7 +86,31 @@ export function ruleOfferStates(): readonly { readonly title: string; readonly n
 		},
 		{
 			title: "Also apply to earlier entries ticked",
-			node: <RuleOfferView {...base} question={fresh} applyEarlier={true} />,
+			node: (
+				<RuleOfferView
+					{...base}
+					question={fresh}
+					applyEarlier={true}
+					preview={{
+						kind: "ready",
+						words: ruleApplyWords(12),
+						asOf: "2026-12-03T12:00:00Z",
+						count: 12,
+						row: "",
+					}}
+				/>
+			),
+		},
+		{
+			title: "Counting the earlier entries (the box just ticked)",
+			node: (
+				<RuleOfferView
+					{...base}
+					question={fresh}
+					applyEarlier={true}
+					preview={{ kind: "counting", words: "Counting the earlier entries." }}
+				/>
+			),
 		},
 		{
 			title: "Saving the rule (a press on its way)",

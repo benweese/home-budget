@@ -73,3 +73,38 @@ describe("the offer after Find and fix", () => {
 		);
 	});
 });
+
+describe("the offer after Find and fix, with a Private line in the press", () => {
+	const run = async (makePrivate: boolean) => {
+		const mock = createMockDataSource({ now: demoNow, as: "admin" });
+		const target = (await mock.searchLedger(ALL)).rows.find(movable);
+		if (target === undefined || !target.fix.ok) throw new Error("no line");
+		const envelope = target.fix.envelopeIds.find((e) => e !== "" && e !== target.envelopeId) ?? "";
+		if (makePrivate) await mock.setPrivate({ entryId: target.id, private: true, requestId: "priv" });
+		const ctrl = createFindFixController(mock, NO_LIMIT, ids());
+		await ctrl.open();
+		ctrl.setField("q", target.name);
+		await ctrl.search();
+		const row = ctrl.rows.value.find((r) => r.id === target.id);
+		if (row === undefined) throw new Error("not found");
+		ctrl.pick(row.id, true);
+		ctrl.chooseEnvelope(envelope);
+		ctrl.review();
+		await ctrl.apply();
+		await settle();
+		return { ctrl, row };
+	};
+
+	it("asks when the line is not Private", async () => {
+		const { ctrl, row } = await run(false);
+		expect(row.private).toBeUndefined();
+		expect(ctrl.ruleOffer.question.value).toBeDefined();
+	});
+
+	it("asks nothing, and says nothing, when the line that moved is Private", async () => {
+		const { ctrl, row } = await run(true);
+		expect(row.private).toBe(true);
+		expect(ctrl.ruleOffer.question.value).toBeUndefined();
+		expect(ctrl.ruleOffer.said.value).toBe("");
+	});
+});

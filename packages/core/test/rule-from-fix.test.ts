@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	bulkRuleMerchant,
+	ruleApplyWords,
 	ruleDoneWords,
 	ruleFromFix,
 	ruleOnceWords,
@@ -191,5 +192,16 @@ describe("the words after an answer", () => {
 		);
 		expect(ruleDoneWords(offer, "")).toBe("Done. Later charges from Gloom Coffee go to Dining.");
 		expect(ruleOnceWords("Gloom Coffee")).toBe("Okay, just this once. No rule for Gloom Coffee.");
+	});
+});
+
+describe("ruleApplyWords", () => {
+	it("says how many earlier entries would change, before anything is saved", () => {
+		expect(ruleApplyWords(0)).toBe("No earlier entries would change.");
+		expect(ruleApplyWords(1)).toBe("1 earlier entry would change.");
+		expect(ruleApplyWords(12)).toBe("12 earlier entries would change.");
+		expect(ruleApplyWords(200, "Only the newest 200 are applied now. 35 more wait.")).toBe(
+			"200 earlier entries would change. Only the newest 200 are applied now. 35 more wait.",
+		);
 	});
 });

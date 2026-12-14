@@ -67,6 +67,7 @@ import {
 	aliasCatches,
 	aliasFormCheck,
 	aliasRenameOffer,
+	ruleApplyWords,
 	ruleFromFix,
 	aliasSuggestions,
 	aliasesPage,
@@ -1913,9 +1914,9 @@ describe("One alias per place, type-ahead and the rename offer (MR-200 to MR-202
 	);
 });
 
-describe("Always put it there? after a fix (MR-251)", () => {
+describe("Always put it there? after a fix (MR-326)", () => {
 	rule(
-		"MR-251",
+		"MR-326",
 		"a charge moved to another envelope offers a new rule, a change to the one that reads it, or nothing",
 		() => {
 			const table = aliasesSnapshot();
@@ -1957,6 +1958,9 @@ describe("Always put it there? after a fix (MR-251)", () => {
 				kind: "nothing",
 				why: "not-money-out",
 			});
+			// Ticking "Also apply to earlier entries" says the count before Yes.
+			expect(ruleApplyWords(12)).toBe("12 earlier entries would change.");
+			expect(ruleApplyWords(1)).toBe("1 earlier entry would change.");
 		},
 	);
 });

@@ -7,6 +7,7 @@
 
 import { batch, signal } from "@preact/signals";
 import {
+	ruleApplyWords,
 	ruleDoneWords,
 	ruleFromFix,
 	ruleOnceWords,
@@ -20,12 +21,29 @@ export type RuleQuestion = Extract<RuleFromFix, { kind: "offer" | "change" }>;
 export type RuleInput = Omit<RuleFromFixInput, "table">;
 
 const UNREACHABLE = "Couldn't reach the server, so the rule was not saved. Check the Aliases page.";
+const COUNT_FAILED =
+	"Couldn't count the earlier entries, so no rule was saved. Untick the box to save the rule alone, or tick it to try again.";
 const CHANGED = "The Aliases changed while this was open, so no rule was saved. Check the Aliases page.";
+
+/** What ticking "Also apply to earlier entries" has shown: counting, the count (kept so Yes applies exactly it), or no count. */
+export type EarlierPreview =
+	| { readonly kind: "counting"; readonly words: string }
+	| {
+			readonly kind: "ready";
+			readonly words: string;
+			readonly asOf: string;
+			readonly count: number;
+			/** The row the count was worked out for: Yes applies it only to the same row. */
+			readonly row: string;
+	  }
+	| { readonly kind: "problem"; readonly words: string };
 
 export function createRuleOffer(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const question = signal<RuleQuestion | undefined>(undefined);
 	/** The "Also apply to earlier entries" box: off every time an offer opens. */
 	const applyEarlier = signal(false);
+	/** The count behind that box, shown before Yes (set when the box is ticked, gone when it is not). */
+	const preview = signal<EarlierPreview | undefined>(undefined);
 	const busy = signal(false);
 	/** What the last answer said; it stays until the next offer. */
 	const said = signal("");
@@ -36,6 +54,7 @@ export function createRuleOffer(source: DataSource, makeRequestId: () => string 
 	/** The press's request id, made on the first Yes and kept until the server answers, so a retry writes once. */
 	let pressId: string | undefined;
 	let epoch = 0;
+	let previewSeq = 0;
 
 	const readTable = async () => {
 		try {
@@ -53,7 +72,9 @@ export function createRuleOffer(source: DataSource, makeRequestId: () => string 
 			question.value = undefined;
 			said.value = "";
 			applyEarlier.value = false;
+			preview.value = undefined;
 		});
+		previewSeq += 1;
 		if (next.role !== "admin") return;
 		const table = await readTable();
 		if (mine !== epoch) return;
@@ -70,63 +91,119 @@ export function createRuleOffer(source: DataSource, makeRequestId: () => string 
 	const finish = (text: string): void => {
 		batch(() => {
 			question.value = undefined;
+			preview.value = undefined;
 			said.value = text;
 			saidSeq.value += 1;
 		});
+	};
+
+	/** The box was ticked or cleared: ticked, ask the Aliases page's own question now, so the count is on the page before Yes. */
+	const setApplyEarlier = (on: boolean): void => {
+		applyEarlier.value = on;
+		previewSeq += 1;
+		const mine = previewSeq;
+		const asked = question.value;
+		if (!on || asked === undefined) {
+			preview.value = undefined;
+			return;
+		}
+		preview.value = { kind: "counting", words: "Counting the earlier entries." };
+		void (async () => {
+			let next: EarlierPreview;
+			try {
+				const result = await source.previewAliasApply(asked.request);
+				next =
+					result.kind === "preview"
+						? {
+								kind: "ready",
+								words: ruleApplyWords(result.count, result.capWords),
+								asOf: result.asOf,
+								count: result.count,
+								row: JSON.stringify(asked.request),
+							}
+						: {
+								kind: "problem",
+								words:
+									result.kind === "refused" ? (result.errors[result.first] ?? COUNT_FAILED) : result.message,
+							};
+			} catch {
+				next = { kind: "problem", words: COUNT_FAILED };
+			}
+			if (mine === previewSeq) preview.value = next;
+		})();
 	};
 
 	const once = (): void => {
 		const asked = question.value;
 		if (asked === undefined || busy.value) return;
 		epoch += 1;
+		previewSeq += 1;
+		preview.value = undefined;
 		finish(ruleOnceWords(asked.merchant));
 	};
 
-	/** Yes: the table is read again and the offer worked out afresh, so an old copy of a row is never written over a newer one. */
+	/**
+	 * Yes: the table is read again and the offer worked out afresh, so an old copy of a row is never written over a newer one.
+	 * With the box ticked it applies exactly the count that was shown. A new offer that opens while this waits is never clobbered.
+	 */
 	const yes = async (): Promise<void> => {
 		const asked = question.value;
-		if (asked === undefined || input === undefined || busy.value) return;
+		const given = input;
+		if (asked === undefined || given === undefined || busy.value) return;
+		const shown = preview.value;
+		if (applyEarlier.value && shown?.kind === "counting") return;
+		if (applyEarlier.value && shown?.kind !== "ready") {
+			said.value = COUNT_FAILED;
+			saidSeq.value += 1;
+			return;
+		}
+		const mine = epoch;
+		const current = (): boolean => mine === epoch;
 		busy.value = true;
 		try {
 			const table = await readTable();
+			if (!current()) return;
 			if (table === undefined) {
 				said.value = UNREACHABLE;
 				saidSeq.value += 1;
 				return;
 			}
-			const fresh = ruleFromFix({ ...input, table });
+			const fresh = ruleFromFix({ ...given, table });
 			if (
 				fresh.kind === "nothing" ||
 				fresh.kind !== asked.kind ||
 				fresh.envelopeId !== asked.envelopeId ||
-				(fresh.kind === "change" && asked.kind === "change" && fresh.aliasId !== asked.aliasId)
+				(fresh.kind === "change" && asked.kind === "change" && fresh.aliasId !== asked.aliasId) ||
+				(shown?.kind === "ready" && applyEarlier.value && shown.row !== JSON.stringify(fresh.request))
 			) {
 				finish(CHANGED);
 				return;
 			}
-			let apply: { readonly asOf: string; readonly count: number } | undefined;
-			if (applyEarlier.value) {
-				const preview = await source.previewAliasApply(fresh.request);
-				if (preview.kind === "preview" && preview.count > 0)
-					apply = { asOf: preview.asOf, count: preview.count };
-			}
+			const apply =
+				applyEarlier.value && shown?.kind === "ready" && shown.count > 0
+					? { asOf: shown.asOf, count: shown.count }
+					: undefined;
 			const result = await source.saveAlias({
 				...fresh.request,
 				requestId: (pressId ??= makeRequestId()),
 				...(apply === undefined ? {} : { apply }),
 			});
-			if (result.kind === "saved") {
-				finish(ruleDoneWords(fresh, result.applied?.words));
-			} else if (result.kind === "refused") {
-				finish(`The rule was not saved. ${result.errors[result.first] ?? "Check the Aliases page."}`);
-			} else {
-				finish(`The rule was not saved. ${result.message}`);
-			}
 			pressId = undefined;
+			const words =
+				result.kind === "saved"
+					? ruleDoneWords(fresh, result.applied?.words)
+					: result.kind === "refused"
+						? `The rule was not saved. ${result.errors[result.first] ?? "Check the Aliases page."}`
+						: `The rule was not saved. ${result.message}`;
+			if (current()) finish(words);
+			// Another offer opened meanwhile: say what was done, quietly, without taking its question or its focus.
+			else said.value = words;
 		} catch {
 			// The same press id is kept, so a second try writes once.
-			said.value = UNREACHABLE;
-			saidSeq.value += 1;
+			if (current()) {
+				said.value = UNREACHABLE;
+				saidSeq.value += 1;
+			}
 		} finally {
 			busy.value = false;
 		}
@@ -135,14 +212,13 @@ export function createRuleOffer(source: DataSource, makeRequestId: () => string 
 	return {
 		question,
 		applyEarlier,
+		preview,
 		busy,
 		said,
 		questionSeq,
 		saidSeq,
 		propose,
-		setApplyEarlier: (on: boolean): void => {
-			applyEarlier.value = on;
-		},
+		setApplyEarlier,
 		yes,
 		once,
 	};
