@@ -136,7 +136,7 @@ const TOO_LARGE = "That number is too large to work with. Check it, or ask the a
  * One write of a planned date: a retry of the same press gets the first answer; core checks on the viewer's own snapshot; a plan that
  * passed is persisted, and a lost race (another change for the date landed first) is "gone" in words, never an error.
  */
-async function occurrenceWrite(
+export async function occurrenceWrite(
 	db: Db,
 	viewer: Viewer,
 	clock: Clock,

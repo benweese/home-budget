@@ -754,6 +754,13 @@ export interface DataSource {
 	/** Shows a dismissed (or reminded) flag again (the Undo line). Same answers and request id as {@link DataSource.dismissFlag}. */
 	undoDismissFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
 	/**
+	 * A Member asks the admin to update the recurring amount behind a price that went up (MR-282): one press, kept once per flag (a
+	 * second press, by anyone, writes nothing and answers `repeat`), and the admin's flags then say who asked. Only a price-up flag
+	 * that is raised right now can be asked about, else `unknown` and nothing is written. The admin's own press rejects with a 403
+	 * {@link DataSourceError}: the update is theirs to make. Same request id rule as {@link DataSource.dismissFlag}.
+	 */
+	askAdminToUpdateFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
+	/**
 	 * Puts a "look at this later" mark on a Ledger line (`marked` true) or takes it off (false), for the whole household (MR-248): it
 	 * raises a flag of its own and never changes the line. A line that isn't on the Ledger comes back as `unknown` and nothing is
 	 * written; a line already that way is a `repeat` and nothing is written. Hand in the `requestId` of the press so a retry writes

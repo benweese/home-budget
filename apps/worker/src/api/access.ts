@@ -121,6 +121,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/flags", access: "any" },
 	{ method: "POST", path: "/api/flags/dismiss", access: "any" },
 	{ method: "POST", path: "/api/flags/undo", access: "any" },
+	// A Member asks the admin to update the recurring amount behind a price that went up (MR-282): any role may call it; the route refuses the admin (403) since the update is theirs.
+	{ method: "POST", path: "/api/flags/ask", access: "any" },
 	// A "look at this later" mark on a Ledger line, or taking it off (MR-248 to MR-250): either person, household-wide.
 	{ method: "POST", path: "/api/flags/marks", access: "any" },
 	// The Lynx Ledger: its snapshot and its writes (add, edit, Private, remove, Undo). Member and Admin; see routes/ledger.ts.
