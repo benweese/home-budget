@@ -3,6 +3,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { api } from "./api/app.ts";
 import type { AppEnv } from "./api/env.ts";
 import { notFound, onError } from "./api/errors.ts";
+import { email } from "./email/handler.ts";
 import { scheduled } from "./jobs/scheduled.ts";
 
 /** One year is the floor for HSTS preload; two years is chosen here. Subdomains are included, never "preload". */
@@ -40,7 +41,7 @@ const app = new Hono<AppEnv>()
 export type AppType = typeof app;
 
 /**
- * The Worker's entry: `fetch` (the app) and `scheduled` (the one hourly Cron Trigger, see `jobs/`). `app` itself is
+ * The Worker's entry: `fetch` (the app), `scheduled` (the one hourly Cron Trigger, see `jobs/`) and `email` (forwarded bills, see `email/`). `app` itself is
  * returned so tests can call `app.request`.
  */
-export default Object.assign(app, { scheduled });
+export default Object.assign(app, { scheduled, email });

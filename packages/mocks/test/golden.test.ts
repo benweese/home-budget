@@ -7,6 +7,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+	BILL_CHECK_MIN_CENTS,
+	billCheckLine,
+	billNeedsCheck,
+	billSetLine,
+	matchBill,
+	parseBillEmail,
+	type BillItem,
 	addDays,
 	computeFlags,
 	formatDay,
@@ -4659,6 +4666,80 @@ describe("What each store's amounts did (MR-211)", () => {
 			expect(rows.filter((r) => r.varying !== undefined).map((r) => r.merchant)).toEqual([
 				"Graveside Grocer",
 			]);
+		},
+	);
+});
+
+describe("Forwarded bills", () => {
+	rule(
+		"MR-340",
+		"a forwarded bill sets its month only when the vendor is clear and the amount is close; a big change is checked first",
+		() => {
+			const power = recurring.find((r) => r.name === "Electric (Fester's light bulbs)");
+			const insurance = recurring.find((r) => r.name === "Crypt insurance");
+			const items: BillItem[] = [power, insurance].map((r, i) => ({
+				id: `item-${String(i)}`,
+				names: [r?.name ?? ""],
+				amountCents: r?.amountCents ?? 0,
+				day: r?.schedule.unit === "month" ? r.schedule.day : undefined,
+				unit: "month",
+				paycheck: false,
+			}));
+			const body = (amount: string, due: string) =>
+				`Fwd: Electric (Fester's light bulbs) bill\nAmount due: ${amount}\nDue ${due}\nSave $10 when you go paperless.`;
+			const read = (text: string) => {
+				const parsed = parseBillEmail(text);
+				if (!parsed.ok) throw new Error(parsed.reason);
+				return {
+					parsed,
+					found: matchBill({
+						haystack: text,
+						amountCents: parsed.amountCents,
+						due: parsed.due,
+						today: demoToday,
+						items,
+					}),
+				};
+			};
+			// $224.00 against the usual $213.50: close, so it is set for December 2026 (the "save $10" offer is never read).
+			const normal = read(body("$224.00", "Dec 20, 2026"));
+			expect(normal.parsed).toEqual({
+				ok: true,
+				amountCents: 22_400,
+				due: { month: 12, day: 20, year: 2026 },
+			});
+			expect(normal.found).toMatchObject({
+				kind: "match",
+				itemId: "item-0",
+				month: "2026-12",
+				verdict: "set",
+			});
+			expect(billSetLine("Electric (Fester's light bulbs)", "2026-12", -22_400)).toBe(
+				"Set Electric (Fester's light bulbs) for December 2026 to $224.00 (from your email). To undo, put that month's line back to its usual amount on the Lynx Ledger.",
+			);
+			// $540.00: $326.50 more (153%), over both limits, so a person checks it first.
+			const big = read(body("$540.00", "Dec 20, 2026"));
+			expect(big.found).toMatchObject({ kind: "match", verdict: { check: "big-change" } });
+			expect(billCheckLine("Electric", "2026-12", 54_000, 21_350, "big-change")).toContain(
+				"Check this bill: Electric for December 2026 looks like $540.00 (usually about $213.50)",
+			);
+			// Both limits are strict: exactly $100.00 away, or exactly 50%, is still set.
+			expect(BILL_CHECK_MIN_CENTS).toBe(10_000);
+			expect(billNeedsCheck(11_000 + 10_000, 11_000)).toBe(false);
+			expect(billNeedsCheck(30_000 + 15_000, 30_000)).toBe(false);
+			expect(billNeedsCheck(30_000 + 15_001, 30_000)).toBe(true);
+			// Two different labelled amounts, or no date: never a guess.
+			expect(parseBillEmail("Amount due: $224.00. Total due: $230.00")).toEqual({
+				ok: false,
+				reason: "ambiguous-amount",
+			});
+			expect(read(`Electric (Fester's light bulbs)\nAmount due: $224.00`).found).toMatchObject({
+				verdict: { check: "no-date" },
+			});
+			// A vendor the household doesn't keep is no match.
+			expect(
+				matchBill({ haystack: "Ghoulflix", amountCents: 1_500, due: undefined, today: demoToday, items }),
+			).toEqual({ kind: "none" });
 		},
 	);
 });

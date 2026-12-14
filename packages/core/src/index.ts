@@ -1437,3 +1437,5 @@ export {
 	type VaryingStore,
 	type VaryingTableView,
 } from "./varying-spend.ts";
+export * from "./bill-email.ts";
+export * from "./bill-email-words.ts";

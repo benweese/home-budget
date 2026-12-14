@@ -45,6 +45,12 @@ export interface Bindings {
 	/** Optional: Bob's daily neuron cap as a plain whole number. Missing or odd → the default (`src/bob/neurons.ts`). */
 	readonly BOB_DAILY_NEURON_CAP?: string | undefined;
 	/**
+	 * A Worker secret (`wrangler secret put BILL_EMAIL_ALLOWLIST`): the household addresses (comma-separated) whose forwarded bills the
+	 * `email()` handler reads (`email/`). The envelope sender must match one exactly. Never a var, never in a config file, a log, a test
+	 * or an answer. Missing or empty → the email handler is off and reads nothing.
+	 */
+	readonly BILL_EMAIL_ALLOWLIST?: string | undefined;
+	/**
 	 * A Worker secret (`wrangler secret put CANARY_TOKENS`): made-up tripwire strings, comma-separated, 8 characters or more each. If one is
 	 * in what Bob is about to send to the model, the call is not made and a high flag is raised (`bob/canary.ts`, MR-246). Never a var,
 	 * never in a config file, a log, a test or an answer. Missing or empty → the guard does nothing.

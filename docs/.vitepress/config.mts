@@ -66,6 +66,7 @@ export default defineConfig({
 					{ text: "Deploying", link: "/deploy" },
 					{ text: "Operations runbook", link: "/ops-runbook" },
 					{ text: "The Discord bot", link: "/discord-bot" },
+					{ text: "Forward a bill by email", link: "/bill-email" },
 				],
 			},
 			{
@@ -124,6 +125,7 @@ export default defineConfig({
 					{ text: "0026 Discord bot", link: "/adr/0026-discord-bot-over-http-interactions" },
 					{ text: "0027 Bob: one model, facts-only", link: "/adr/0027-bob-one-model-facts-only-numbers" },
 					{ text: "0029 Savings plans on envelopes", link: "/adr/0029-savings-plans-on-envelopes" },
+					{ text: "0050 Forwarded bills by email", link: "/adr/0050-forwarded-bills-by-email" },
 				],
 			},
 		],
