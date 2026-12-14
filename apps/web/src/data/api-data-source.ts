@@ -68,6 +68,7 @@ import {
 	ledgerLockAnswerSchema,
 	ledgerRemoveAnswerSchema,
 	ledgerReorderAnswerSchema,
+	lineNoteAnswerSchema,
 	occurrenceAnswerSchema,
 	ledgerSnapshotSchema,
 	moveResultSchema,
@@ -185,6 +186,7 @@ import type {
 	SaveNoteRequest,
 	SaveNoteResult,
 	UndoResult,
+	LineNoteAnswer,
 } from "@home-budget/core";
 import type { AppType } from "@home-budget/worker";
 import { hc } from "hono/client";
@@ -207,6 +209,7 @@ import {
 	type LockTransactionResult,
 	type RemoveTransactionRequest,
 	type RemoveTransactionResult,
+	type LineNoteRequest,
 	type EditOccurrenceRequest,
 	type OccurrenceRefRequest,
 	type OccurrenceResult,
@@ -684,6 +687,17 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						},
 					}),
 					ledgerReorderAnswerSchema,
+				),
+			),
+
+		saveLineNote: (request: LineNoteRequest): Promise<LineNoteAnswer> =>
+			call(async () =>
+				parsed(
+					await client.api.ledger.transactions[":id"].note.$post({
+						param: { id: request.entryId },
+						json: { note: request.note, requestId: request.requestId },
+					}),
+					lineNoteAnswerSchema,
 				),
 			),
 

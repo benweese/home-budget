@@ -23,6 +23,9 @@ import {
 	ledgerRemoveCheck,
 	ledgerUnlockCheck,
 	ledgerReorderCheck,
+	LINE_NOTE_WORDS,
+	lineNoteDecision,
+	lineNoteForm,
 	applyOccurrencePlan,
 	occurrenceEditCheck,
 	occurrenceRestoreCheck,
@@ -51,6 +54,7 @@ import {
 	type EnvelopeMove,
 	type ForecastEntry,
 	type LedgerEntryFacts,
+	type LineNoteAnswer,
 	type LedgerEntryState,
 	type LedgerSnapshot,
 	type DashboardMode,
@@ -118,6 +122,7 @@ import {
 	type EditTransactionRequest,
 	type EditTransactionResult,
 	type LedgerChangeUndoResult,
+	type LineNoteRequest,
 	type LockTransactionRequest,
 	type LockTransactionResult,
 	type EditOccurrenceRequest,
@@ -328,6 +333,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		| "remove"
 		| "undo"
 		| "reorder"
+		| "note"
 		| "unlock"
 		| "relock"
 		| "occurrence-edit"
@@ -340,6 +346,9 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	/** The household's order of each day's lines (MR-155): a place per entry, `null` once the day went back to the usual order. */
 	const places = new Map<string, number | null>();
 	const seenReorders = new Map<string, ReorderDayResult>();
+	/** A person's note on a line (MR-270), by entry id; "" once it was taken off. Kept apart from the line, like the Worker's column. */
+	const userNotes = new Map<string, string>();
+	const seenNotes = new Map<string, LineNoteAnswer>();
 	const audit: string[] = [];
 	const seenTransactionUndos = new Map<string, UndoResult>();
 	const writtenMoves: EnvelopeMove[] = [];
@@ -507,6 +516,15 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		return withSortOrder(fact, places.get(fact.entryId));
 	};
 
+	/** A fact with the note a person wrote on it (or without it, once it was taken off). */
+	const withNote = (fact: LedgerEntryFacts): LedgerEntryFacts => {
+		const note = userNotes.get(fact.entryId);
+		if (note === undefined) return fact;
+		// eslint-disable-next-line @typescript-eslint/no-unused-vars -- removed on purpose
+		const { userNote, ...rest } = fact;
+		return note === "" ? rest : { ...rest, userNote: note };
+	};
+
 	/**
 	 * What the Lynx Ledger reads: the ledger household with everything written through any page on top (a transaction added
 	 * on the dashboard shows here, and the other way round), without the rows Undo took back. Another person's Private
@@ -534,7 +552,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 					...start.entryFacts.filter((f) => kept(f.entryId) && !editedSeeds.has(f.entryId)),
 					...[...editedSeeds.values()].filter((st) => kept(st.entry.id)).map((st) => st.facts),
 					...mine.map((w) => w.facts),
-				].map(withPlace),
+				].map((fact) => withNote(withPlace(fact))),
 			},
 			personId,
 		);
@@ -612,6 +630,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			| "remove"
 			| "undo"
 			| "reorder"
+			| "note"
 			| "unlock"
 			| "relock"
 			| "occurrence-edit"
@@ -918,6 +937,32 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			};
 			seenReorders.set(requestId, done);
 			return Promise.resolve(done);
+		},
+		saveLineNote: (request: LineNoteRequest): Promise<LineNoteAnswer> => {
+			if (broken) return unreachable();
+			const { entryId, note, requestId } = request;
+			const mixed = claim(requestId, "note");
+			if (mixed !== undefined) return Promise.reject(mixed);
+			const first = seenNotes.get(requestId);
+			if (first !== undefined) return Promise.resolve(first);
+			const snapshot = readLedger();
+			const form = lineNoteForm(snapshot, entryId);
+			// A line that isn't there, or is private to someone else, takes no note (the Worker says the same words).
+			const refused: LineNoteAnswer | undefined = !snapshot.ledger.entries.some((e) => e.id === entryId)
+				? { ok: false, message: LINE_NOTE_WORDS.notThere }
+				: form === undefined
+					? { ok: false, message: LINE_NOTE_WORDS.privateLine }
+					: undefined;
+			const decided = refused ?? lineNoteDecision(note, form?.value ?? "");
+			const answer: LineNoteAnswer = decided.ok
+				? { ok: true, note: decided.note, repeat: decided.repeat, message: decided.message }
+				: decided;
+			if (answer.ok && !answer.repeat) {
+				userNotes.set(entryId, answer.note);
+				audit.push(LINE_NOTE_WORDS.audit);
+			}
+			seenNotes.set(requestId, answer);
+			return Promise.resolve(answer);
 		},
 		editOccurrence: (request: EditOccurrenceRequest): Promise<OccurrenceResult> => {
 			const { requestId, ...asked } = request;

@@ -21,6 +21,7 @@
 import {
 	canUndo,
 	LEDGER_AUDIT_NOTES,
+	LINE_NOTE_WORDS,
 	LEDGER_REORDERED,
 	LEDGER_UNDO_GONE,
 	LEDGER_UNDO_STALE,
@@ -69,6 +70,7 @@ export type LedgerRequestKind =
 	| "undo-add"
 	| "undo"
 	| "reorder"
+	| "note"
 	| "occurrence-edit"
 	| "occurrence-skip"
 	| "occurrence-restore"
@@ -356,6 +358,8 @@ const entryRowSchema: z.ZodType<EntryRow> = z.object({
 	createdBy: nullable(z.string()),
 	privateBy: nullable(z.string()),
 	neededNote: z.boolean(),
+	// An Undo copy made before notes existed has none.
+	userNote: nullable(z.string()).default(null),
 	// An Undo copy made before the unlock existed has none: it was never unlocked.
 	unlocked: z.boolean().default(false),
 	fundReturn: nullable(z.literal(1)),
@@ -898,6 +902,21 @@ export async function persistReorder(db: Db, w: ReorderWrite): Promise<boolean> 
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// A person's note on a line (MR-270)
+
+export interface UserNoteWrite {
+	readonly requestId: string;
+	readonly viewer: Viewer;
+	readonly clock: Clock;
+	readonly entryId: string;
+	/** What the line's note was when it was read ("" = none): the write goes through only while it still is. */
+	readonly was: string;
+	/** What it becomes ("" = none): already checked by core. */
+	readonly note: string;
+	/** What the person is told, stored so a repeat of the request says the same. */
+	readonly answer: unknown;
+}
+
 // One planned date of a recurring item (MR-251 to MR-253)
 
 export interface OccurrenceWrite {
@@ -909,6 +928,38 @@ export interface OccurrenceWrite {
 	readonly newest: number;
 	/** What the person is told, stored so a repeat of the request says the same. */
 	readonly answer: unknown;
+}
+
+/**
+ * Writes a line's note: the audit line (who and when, in fixed words: never the note), the request's answer and the one column's
+ * update, all or nothing. It touches nothing else about the line, not even `updated_at` (an Undo of an earlier edit stays good), and
+ * every statement after the first stands or falls with the line still holding the note core read, so two people typing at once
+ * write one note and the second hears "changed". Returns false when it lost.
+ */
+export async function persistUserNote(db: Db, w: UserNoteWrite): Promise<boolean> {
+	const { requestId, viewer, clock, entryId } = w;
+	const at = stamp(clock);
+	const key = requestKey(requestId);
+	const still = sql`EXISTS (SELECT 1 FROM entries WHERE id = ${entryId} AND archived_at IS NULL
+		AND COALESCE(user_note, '') = ${w.was})`;
+	const wrote = sql`EXISTS (SELECT 1 FROM ledger_work WHERE key = ${key} AND created_at = ${at})`;
+	const written = await batchLast(db, [
+		purge(db, clock),
+		db.insert(t.auditLog).select(
+			sql`SELECT NULL, ${at}, 'person', ${viewer.id}, 'note', 'entry_user_note', ${entryId},
+				NULL, ${JSON.stringify({ what: LINE_NOTE_WORDS.audit, cleared: w.note === "" })}, NULL WHERE ${still}`,
+		),
+		requestRow(db, { requestId, kind: "note", viewer, entryId, answer: w.answer, at }, still),
+		db
+			.update(t.entries)
+			.set({ userNote: w.note === "" ? null : w.note })
+			.where(and(eq(t.entries.id, entryId), isNull(t.entries.archivedAt), wrote)),
+		db
+			.select({ key: t.ledgerWork.key })
+			.from(t.ledgerWork)
+			.where(and(eq(t.ledgerWork.key, key), eq(t.ledgerWork.createdAt, at))),
+	]);
+	return written.length > 0;
 }
 
 /** The newest `occurrence_changes` row id for a planned date, 0 when there is none. */
