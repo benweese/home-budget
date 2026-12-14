@@ -26,6 +26,9 @@ import {
 	parseAliasProposal,
 	ledgerOrderStep,
 	ledgerReorderCheck,
+	occurrenceEditCheck,
+	occurrenceRestoreCheck,
+	occurrenceSkipCheck,
 	envelopeCharges,
 	partnerHome,
 	partnerCheck,
@@ -136,6 +139,10 @@ import {
 	ledgerBalance,
 	ledgerDangerJump,
 	ledgerView,
+	lineNoteCheck,
+	lineNoteDecision,
+	lineNoteForm,
+	textWithLineNote,
 	matchLine,
 	mortgageNoteKind,
 	mortgagePaydayShifts,
@@ -171,6 +178,7 @@ import {
 	type ForecastRecurring,
 	type YearReviewInput,
 	type YearInsight,
+	type LedgerSnapshot,
 	type AliasRow,
 	type CashFlowResult,
 	type BankItem,
@@ -286,6 +294,10 @@ const NOT_COVERED: Readonly<Record<string, string>> = {
 	"MR-042":
 		"creator-owns is set by the app when an entry is made; core only sees the hand-set owner (MR-040)",
 	"MR-061": "its example uses illustrative balances; cash flow is unit-tested in core",
+	"MR-272":
+		"persistence: one audit line, a repeat writing once and two people at once are tested against the real database in apps/worker/test/api/line-note.test.ts",
+	"MR-254":
+		"one forecast serves every reader; the Worker tests (occurrence-changes) check the partner and ledger snapshots carry the overrides",
 };
 
 const covered = new Set<string>();
@@ -1338,6 +1350,29 @@ describe("recently added (MR-105)", () => {
 			expect(gomez.at(4)?.envelope).toBe("Gomez's train set");
 		},
 	);
+});
+
+describe("recently added in the ordinary demo (MR-105)", () => {
+	it("MR-105: the plain demo already shows four rows, newest first, without moving any balance", () => {
+		const morticia = recentlyAdded(partnerSnapshot("morticia"), demoNow).rows;
+		expect(
+			morticia.map((r) => [r.label, r.amountText, r.addedBy.name, r.addedText, r.canUndo, r.undoReason]),
+		).toEqual([
+			["The Raven's Roost", "−$26.50", "Morticia", "yesterday, 2:00 PM", false, "changed"],
+			["Private", "−$129.00", "Gomez", "yesterday, 8:00 AM", false, "not-yours"],
+			["Hemlock & Co.", "−$42.00", "Morticia", "Tue, Dec 1, 10:00 AM", false, "locked"],
+			["Venmo payment", "$65.00", "Gomez", "Mon, Nov 30, 10:00 AM", false, "not-yours"],
+		]);
+		const gomez = recentlyAdded(partnerSnapshot("gomez"), demoNow).rows;
+		expect(gomez.map((r) => [r.label, r.canUndo, r.undoReason])).toEqual([
+			["The Raven's Roost", false, "changed"],
+			["Model Rail Emporium", true, undefined],
+			["Hemlock & Co.", false, "locked"],
+			["Venmo payment", false, "changed"],
+		]);
+		// The bank's own Graveside Grocer line is not something anyone added, so it never shows.
+		expect(gomez.some((r) => r.label === "Graveside Grocer")).toBe(false);
+	});
 });
 
 describe("the Reconcile page (MR-106)", () => {
@@ -3405,6 +3440,58 @@ describe("warning flags (MR-240 to MR-250)", () => {
 	);
 
 	rule(
+		"MR-280",
+		"a Recurring subscription's first posted charge at a price $1.00 and 5% higher is a price-up flag; medium at $5.00 or 20%",
+		() => {
+			const up = flagOf("price-up", "Gargoyle Gazette");
+			expect(up).toMatchObject({ severity: "medium", amountCents: -1_299, date: "2026-12-02" });
+			expect(up?.facts).toMatchObject({
+				rule: "price-up",
+				oldCents: 999,
+				chargeCents: 1_299,
+				riseCents: 300,
+				risePercent: 30,
+				previousDate: "2026-11-02",
+			});
+			expect(up?.reason).toBe(
+				"Gargoyle Gazette went from $9.99 to $12.99 (up $3.00, 30%), compared with the charge on Mon, Nov 2.",
+			);
+			expect(FLAG_LIMITS.priceUp).toEqual({
+				minRiseCents: 100,
+				minRisePercent: 5,
+				mediumRiseCents: 500,
+				mediumRisePercent: 20,
+			});
+		},
+	);
+
+	rule(
+		"MR-281",
+		"a charge that is already Bigger than usual is that rule's alone, and a variable bill or a varying item is never a price rise",
+		() => {
+			const input = flagsInput();
+			const gazette = input.recurring.find((r) => r.id === "gazette");
+			if (gazette === undefined) throw new Error("no gazette item");
+			const varying = computeFlags({
+				...input,
+				recurring: input.recurring.map((r) => (r.id === "gazette" ? { ...r, varies: true as const } : r)),
+			});
+			expect(varying.some((f) => f.rule === "price-up")).toBe(false);
+			const variable = computeFlags({
+				...input,
+				recurring: input.recurring.map((r) =>
+					r.id === "gazette" ? { ...r, kind: "variable bill" as const } : r,
+				),
+			});
+			expect(variable.some((f) => f.rule === "price-up")).toBe(false);
+			const entryId = raised.find((f) => f.rule === "price-up")?.subject.entryIds.at(0);
+			expect(raised.filter((f) => f.subject.entryIds.includes(entryId ?? "none")).map((f) => f.rule)).toEqual(
+				["price-up"],
+			);
+		},
+	);
+
+	rule(
 		"MR-243",
 		"a Recurring bill more than 5 days past its day, with no charge standing for it, has not shown up",
 		() => {
@@ -3776,6 +3863,176 @@ describe("Savings plans (MR-220 to MR-227)", () => {
 		]);
 		expect(page.closed.map((r) => r.name)).toEqual(["Garden gnome"]);
 		expect(page.setAsideCents).toBe(442_000);
+	});
+});
+
+describe("a person's note on a Ledger line (MR-270, MR-271)", () => {
+	const gloom: ForecastEntry = {
+		id: "gloom",
+		date: d("2026-12-02"),
+		amountCents: -640,
+		note: "Gloom Coffee",
+		status: "posted",
+		parts: [],
+	};
+	const gift: ForecastEntry = {
+		id: "gift",
+		date: d("2026-12-03"),
+		amountCents: -900,
+		note: "Surprise gift",
+		status: "charged",
+		parts: [],
+	};
+	const withNotes = (viewerId: "gomez" | "morticia"): LedgerSnapshot => ({
+		...ledgerSnapshot(viewerId),
+		viewerId,
+		ledger: { ...ledgerSnapshot(viewerId).ledger, entries: [gloom, gift] },
+		entryFacts: [
+			{ entryId: "gloom", source: "bank", confirmed: true, userNote: "Team coffee #xmas" },
+			{ entryId: "gift", source: "typed", confirmed: false, privateBy: "gomez", userNote: "For Morticia" },
+		],
+	});
+
+	rule(
+		"MR-270",
+		"a note is trimmed, at most 200 characters, apart from the line, and empty takes it off",
+		() => {
+			expect(lineNoteCheck("  Team   coffee #xmas ")).toEqual({ ok: true, note: "Team coffee #xmas" });
+			expect(lineNoteCheck("a".repeat(200)).ok).toBe(true);
+			expect(lineNoteCheck("a".repeat(201))).toEqual({
+				ok: false,
+				message: "Keep the note to 200 characters or fewer.",
+			});
+			expect(lineNoteDecision("", "Team coffee #xmas")).toMatchObject({ ok: true, note: "", repeat: false });
+			// The note rides beside the line: its own name and amount are as the bank left them.
+			const seen = withNotes("morticia");
+			expect(seen.ledger.entries.find((e) => e.id === "gloom")).toMatchObject({
+				note: "Gloom Coffee",
+				amountCents: -640,
+			});
+			expect(textWithLineNote("Gloom Coffee", "Team coffee #xmas")).toBe("Gloom Coffee Team coffee #xmas");
+		},
+	);
+
+	rule(
+		"MR-271",
+		"the note shows on the line and in search, and goes with a Private line's description",
+		() => {
+			const morticia = withNotes("morticia");
+			const line = ledgerView(morticia, demoNow, parseIsoDate("2026-12-02")).columns.flatMap(
+				(c) => c.entries,
+			);
+			expect(line.find((e) => e.id === "gloom")?.userNote).toBe("Team coffee #xmas");
+			const byTag = searchLedger(morticia, { ...NO_FILTERS, tag: "xmas", limit: 50 }, demoNow);
+			expect(byTag.days.flatMap((d) => d.lines.map((l) => l.id))).toEqual(["gloom"]);
+			// Someone else's Private line: no note on the line, none found, and no form to write one.
+			expect(line.find((e) => e.id === "gift")).not.toHaveProperty("userNote");
+			expect(searchLedger(morticia, { ...NO_FILTERS, text: "for morticia", limit: 50 }, demoNow).count).toBe(
+				0,
+			);
+			expect(lineNoteForm(morticia, "gift")).toBeUndefined();
+			expect(lineNoteForm(withNotes("gomez"), "gift")?.value).toBe("For Morticia");
+		},
+	);
+});
+
+describe("planned dates of a recurring item (MR-251 to MR-253)", () => {
+	const gomez = ledgerSnapshot("gomez");
+	const today = dateInZone(demoNow, gomez.timeZone);
+	const ref = { itemId: "hearse-payment", scheduled: d("2026-12-10") };
+	const withOverrides = (overrides: NonNullable<typeof gomez.ledger.overrides>) => ({
+		...gomez,
+		ledger: { ...gomez.ledger, overrides },
+	});
+	const linesOf = (snapshot: typeof gomez) =>
+		buildForecast({ ...snapshot.ledger, today }).days.flatMap((day) =>
+			day.lines.flatMap((l) =>
+				l.kind === "recurring" && l.itemId === ref.itemId ? [[day.date, l.amountCents] as const] : [],
+			),
+		);
+
+	rule("MR-251", "an override changes or skips one date of an item, and no other date or the item", () => {
+		expect(linesOf(gomez)).toEqual([
+			["2026-12-10", -61_200],
+			["2027-01-10", -61_200],
+			["2027-02-10", -61_200],
+		]);
+		const skipped = withOverrides([{ ...ref, action: "skip" }]);
+		expect(linesOf(skipped)).toEqual([
+			["2027-01-10", -61_200],
+			["2027-02-10", -61_200],
+		]);
+		const changed = withOverrides([
+			{ ...ref, action: "override", amountCents: -64_000, day: d("2026-12-12") },
+		]);
+		expect(linesOf(changed)).toEqual([
+			["2026-12-12", -64_000],
+			["2027-01-10", -61_200],
+			["2027-02-10", -61_200],
+		]);
+		const forecast = buildForecast({ ...changed.ledger, today });
+		const moved = forecast.days
+			.find((day) => day.date === "2026-12-12")
+			?.lines.find((l) => l.kind === "recurring" && l.itemId === ref.itemId);
+		expect(moved).toMatchObject({ rule: { amountCents: -61_200, actual: "2026-12-10" } });
+		expect(buildForecast({ ...skipped.ledger, today }).skipped).toEqual([
+			{ ...ref, name: "Hearse payment", actual: "2026-12-10", amountCents: -61_200 },
+		]);
+	});
+
+	rule("MR-252", "edit this one, skip this one and put it back say that only this date changes", () => {
+		const edit = occurrenceEditCheck(
+			gomez,
+			{ ...ref, amountText: "640.00", name: "Hearse payment", date: "2026-12-12" },
+			demoNow,
+		);
+		expect(edit).toMatchObject({
+			ok: true,
+			plan: {
+				confirmation:
+					"Changed Hearse payment for Sat Dec 12 only. The recurring item and every other date are unchanged.",
+			},
+		});
+		expect(occurrenceSkipCheck(gomez, ref, demoNow)).toMatchObject({
+			ok: true,
+			plan: {
+				confirmation:
+					"Skipped Hearse payment for Thu Dec 10 only. Later dates still come. Put it back any time.",
+			},
+		});
+		const skipped = withOverrides([{ ...ref, action: "skip" }]);
+		expect(occurrenceRestoreCheck(skipped, ref, demoNow)).toMatchObject({
+			ok: true,
+			plan: { confirmation: "Hearse payment is back on Thu Dec 10, as the schedule says." },
+		});
+		expect(occurrenceSkipCheck(gomez, { ...ref, scheduled: d("2026-12-11") }, demoNow)).toMatchObject({
+			ok: false,
+			kind: "gone",
+		});
+	});
+
+	rule("MR-253", "an override is ignored once an entry stands for the date", () => {
+		const stands = {
+			id: "stands-for-dec-10",
+			date: ref.scheduled,
+			amountCents: -63_000,
+			status: "pending" as const,
+			note: "Hearse payment",
+			parts: [],
+			recurring: ref,
+		};
+		const snapshot = withOverrides([{ ...ref, action: "skip" }]);
+		const forecast = buildForecast({
+			...snapshot.ledger,
+			entries: [...snapshot.ledger.entries, stands],
+			today,
+		});
+		expect(forecast.skipped).toEqual([]);
+		expect(
+			forecast.days
+				.find((day) => day.date === ref.scheduled)
+				?.lines.find((l) => l.kind === "entry" && l.entryId === stands.id),
+		).toMatchObject({ amountCents: -63_000 });
 	});
 });
 

@@ -17,6 +17,8 @@ import {
 	scheduledDates,
 	aliasOwnerOf,
 	addDays,
+	compareDates,
+	OCCURRENCE_MOVE_DAYS,
 	type Entry,
 	type Forecast,
 	type ForecastEntry,
@@ -147,6 +149,9 @@ export function forecastRecurringOf(household: Household, settings: HouseholdSet
 	});
 }
 
+/** A weekend or holiday shift never moves a date further than this (core's schedule maths), so an override's scheduled day can lie this far before the forecast's look-back. */
+const SHIFT_DAYS = 7;
+
 /** The forecast's input from the stored household, as of `today`. */
 export function forecastInput(
 	household: Household,
@@ -162,6 +167,10 @@ export function forecastInput(
 		moves: household.moves.map((m) => m.move),
 		// The Escrow is the mortgage for one month: the forecast splits it across the paychecks (MR-181).
 		mortgageMonthly: settingCentsHistory(household.settingRows, SETTING_KEYS.escrow),
+		// A planned date a person changed or skipped on its own (MR-251); only those the forecast can still reach.
+		overrides: household.occurrenceOverrides.filter(
+			(o) => compareDates(o.scheduled, addDays(today, -(OCCURRENCE_MOVE_DAYS + SHIFT_DAYS))) >= 0,
+		),
 	};
 }
 
