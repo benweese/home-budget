@@ -4,6 +4,7 @@ import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { AskBobDock } from "../bob/AskBobDock.tsx";
 import type { DataSource } from "../../data/data-source.ts";
 import { createLedgerController, type LedgerController } from "./ledger-controller.ts";
+import { createOccurrenceController, type OccurrenceController } from "./occurrence-controller.ts";
 import { createFlagsController } from "../flags/flags-controller.ts";
 import { FlagsContext } from "../flags/flags-context.ts";
 import { useFlagFocus } from "../flags/use-flag-focus.ts";
@@ -73,8 +74,29 @@ function uiOf(ctrl: LedgerController): LedgerUi {
 	};
 }
 
+/** The planned-date panel's signals as plain values (read here, so a change of any of them draws the page again). */
+function occurrenceUiOf(occ: OccurrenceController): LedgerUi["occurrence"] {
+	if (!occ.shown.value) return undefined;
+	return {
+		form: occ.form.value,
+		ui: {
+			amount: occ.amount.value,
+			name: occ.name.value,
+			date: occ.date.value,
+			errors: occ.errors.value,
+			summary: occ.summary.value,
+			invalid: occ.invalid.value,
+			openSeq: occ.openSeq.value,
+			busy: occ.busy.value,
+			notice: occ.notice.value,
+			noticeSeq: occ.noticeSeq.value,
+		},
+	};
+}
+
 const actionsOf = (
 	ctrl: LedgerController,
+	occ: OccurrenceController,
 	source: DataSource,
 	today: IsoDate,
 	toggleFind: () => void,
@@ -97,8 +119,14 @@ const actionsOf = (
 	jumpDanger: ctrl.jumpDanger,
 	pick: ctrl.pick,
 	typePick: ctrl.typePick,
-	toggleAdd: ctrl.toggleAdd,
-	openAdd: ctrl.openAdd,
+	toggleAdd: () => {
+		occ.close();
+		ctrl.toggleAdd();
+	},
+	openAdd: (date) => {
+		occ.close();
+		ctrl.openAdd(date);
+	},
 	closeAdd: ctrl.closeAdd,
 	setDirection: ctrl.setDirection,
 	setAmount: ctrl.setAmount,
@@ -112,7 +140,28 @@ const actionsOf = (
 	undo: (entryId) => {
 		void ctrl.undo(entryId);
 	},
-	openEntry: ctrl.openEntry,
+	openEntry: (entry) => {
+		// One form at a time: a transaction's opens in the place of a planned date's.
+		occ.close();
+		ctrl.openEntry(entry);
+	},
+	occurrence: {
+		open: occ.openFor,
+		setAmount: occ.setAmount,
+		setName: occ.setName,
+		setDate: occ.setDate,
+		save: () => {
+			void occ.save();
+		},
+		skip: () => {
+			void occ.skip();
+		},
+		putBack: (ref) => {
+			void occ.putBack(ref);
+		},
+		close: occ.close,
+		dismiss: occ.dismiss,
+	},
 	move: {
 		drag: ctrl.drag,
 		drop: (entryId, dayKey) => {
@@ -166,6 +215,7 @@ const actionsOf = (
  */
 export function LedgerPage({ source }: { source: DataSource }) {
 	const [ctrl] = useState(() => createLedgerController(source));
+	const [occ] = useState(() => createOccurrenceController(source, ctrl));
 	// The flags on the lines read on their own: the page never waits for them, and a read that fails draws no flags.
 	const [flags] = useState(() => createFlagsController(source));
 	useEffect(() => {
@@ -175,7 +225,12 @@ export function LedgerPage({ source }: { source: DataSource }) {
 	useFlagFocus(flags);
 	const state = ctrl.load.value;
 	const [findOpen, setFindOpen] = useState(false);
-	const ui = { ...uiOf(ctrl), findOpen };
+	const ui = {
+		...uiOf(ctrl),
+		findOpen,
+		occurrence: occurrenceUiOf(occ),
+		occurrenceFocus: occ.focus.value,
+	};
 	return (
 		<FlagsContext.Provider value={flags}>
 			<div class="ledger">
@@ -196,7 +251,7 @@ export function LedgerPage({ source }: { source: DataSource }) {
 						editForm={state.edit}
 						adminName={state.snapshot.people.find((p) => p.role === "admin")?.name ?? ADMIN_FALLBACK_NAME}
 						ui={ui}
-						actions={actionsOf(ctrl, source, state.view.today, () => {
+						actions={actionsOf(ctrl, occ, source, state.view.today, () => {
 							setFindOpen((open) => !open);
 						})}
 					/>
