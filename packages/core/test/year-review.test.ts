@@ -6,6 +6,7 @@ import {
 	runwayWeeks,
 	weeksText,
 	yearlyCentsOf,
+	yearReviewYears,
 	type Envelope,
 	type ForecastEntry,
 	type ForecastRecurring,
@@ -118,6 +119,50 @@ const weekly7 = (first: string, count: number, cents: number, envelopeId = "groc
 		date.setUTCDate(date.getUTCDate() + i * 7);
 		return spend(date.toISOString().slice(0, 10), cents, "Graveside", envelopeId);
 	});
+
+describe("the average month", () => {
+	const entries = [spend("2026-11-20", 20_000, "Graveside"), spend("2026-12-02", 7_600, "Graveside")];
+	it("is the total at the period's own pace, rounded half up, from 28 days covered", () => {
+		// Nov 13 to Dec 10 is 28 days: 27,600 * 365 / (12 * 28) = 29,982.1
+		const month = view(entries, "2026-12-10", { historyStart: d("2026-11-13") });
+		expect(month.history.daysCovered).toBe(28);
+		expect(month.perMonthCents).toBe(29_982);
+		// 31 days: 27,600 * 365 / 372 = 27,080.6
+		expect(view(entries, "2026-12-10", { historyStart: d("2026-11-10") }).perMonthCents).toBe(27_081);
+	});
+
+	it("is left out under 28 days, and with no history", () => {
+		const short = view(entries, "2026-12-10", { historyStart: d("2026-11-14") });
+		expect(short.history.daysCovered).toBe(27);
+		expect(short).not.toHaveProperty("perMonthCents");
+		expect(view([], "2026-12-10")).not.toHaveProperty("perMonthCents");
+	});
+
+	it("covers a whole past year as twelve months of its own spending", () => {
+		const whole = view(
+			[spend("2025-03-01", 36_500, "Graveside")],
+			"2026-12-10",
+			{ historyStart: d("2025-01-01") },
+			2025,
+		);
+		expect(whole.history.daysCovered).toBe(365);
+		expect(whole.perMonthCents).toBe(3_042);
+	});
+});
+
+describe("the years a person may look back on", () => {
+	it("lists this year and each earlier one back to the first day on record, newest first", () => {
+		expect(yearReviewYears(d("2026-12-10"), d("2024-06-01"))).toEqual([2026, 2025, 2024]);
+		expect(yearReviewYears(d("2026-12-10"), d("2026-03-14"))).toEqual([2026]);
+		expect(yearReviewYears(d("2026-01-01"), d("2025-12-31"))).toEqual([2026, 2025]);
+	});
+
+	it("offers only this year with no history, and never a year before 2000 or after this one", () => {
+		expect(yearReviewYears(d("2026-12-10"), undefined)).toEqual([2026]);
+		expect(yearReviewYears(d("2002-05-01"), d("1990-01-01"))).toEqual([2002, 2001, 2000]);
+		expect(yearReviewYears(d("2026-12-10"), d("2031-01-01"))).toEqual([2026]);
+	});
+});
 
 describe("the period and how much history there is", () => {
 	it("is the year to date for this year, and the whole year for a past one", () => {

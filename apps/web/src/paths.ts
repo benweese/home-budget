@@ -12,6 +12,8 @@ export const PATHS = {
 	ledgerSearch: "/ledger/search",
 	envelopes: "/envelopes",
 	plans: "/plans",
+	/** Year in review: both people read it; reached from the Account page, never from the menu. */
+	yearReview: "/year-review",
 	bob: "/bob",
 	reconcile: "/reconcile",
 	aliases: "/aliases",

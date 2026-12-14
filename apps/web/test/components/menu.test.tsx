@@ -68,6 +68,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/money-movements",
 		"/account",
 		"/settings",
+		"/year-review",
 		"/report",
 	]);
 	// The Account page is the foot's link, the admin's editors, Settings and Report a problem are rows on the Account page, the rest the sidebar's list.
@@ -80,6 +81,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/recurring",
 		"/money-movements",
 		"/settings",
+		"/year-review",
 		"/report",
 	]);
 	for (const route of listed) {
@@ -107,7 +109,9 @@ test("the sidebar's list is the six everyday pages, in the order the owner chose
 test("every row on the Account page has a name and one plain line, the editors and Settings are the admin's, Report a problem is everyone's, and the editors are listed under Manage", () => {
 	const rows = routes.filter((r) => r.home === "account");
 	for (const route of rows) {
-		expect(route.audience, route.path).toBe(route.path === "/report" ? undefined : "admin");
+		expect(route.audience, route.path).toBe(
+			route.path === "/report" || route.path === "/year-review" ? undefined : "admin",
+		);
 		expect(route.nav?.trim().length ?? 0, route.path).toBeGreaterThan(2);
 		expect(route.about?.trim().length ?? 0, route.path).toBeGreaterThan(10);
 		// One plain line: a sentence, not a paragraph.
@@ -121,14 +125,22 @@ test("every row on the Account page has a name and one plain line, the editors a
 		["/recurring", "Manage"],
 		["/money-movements", "Manage"],
 		["/settings", "Settings and help"],
+		["/year-review", "Settings and help"],
 		["/report", "Settings and help"],
 	]);
-	// A Member is offered Report a problem and nothing of the admin's.
+	// A Member is offered Year in review and Report a problem, and nothing of the admin's.
 	expect(accountLinks(routes, "member").map((l) => [l.path, l.section])).toEqual([
+		["/year-review", "Settings and help"],
 		["/report", "Settings and help"],
 	]);
 	// While the role is not known: the same, so the page is always reachable.
-	expect(accountLinks(routes).map((l) => l.path)).toEqual(["/report"]);
+	expect(accountLinks(routes).map((l) => l.path)).toEqual(["/year-review", "/report"]);
+	// It is a row on the Account page and never a sidebar link.
+	expect(routes.find((r) => r.path === "/year-review")).toMatchObject({
+		home: "account",
+		nav: "Year in review",
+	});
+	expect(navLinks(routes, "/", "member").some((l) => l.path === "/year-review")).toBe(false);
 });
 
 // The guard against an orphaned page: nothing in the routes table may be left without a way in.

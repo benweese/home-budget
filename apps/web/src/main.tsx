@@ -28,6 +28,7 @@ import "./pages/money-movements/money-movements.css";
 import "./pages/bob/bob.css";
 import "./pages/flags/flags.css";
 import "./pages/plans/plans.css";
+import "./pages/year-review/year-review.css";
 import "./pages/bob/bob-dock.css";
 import { render } from "preact";
 import { App } from "./App.tsx";

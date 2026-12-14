@@ -18,6 +18,7 @@ import type {
 	BobAnswer,
 	CardsSnapshot,
 	InsightsView,
+	YearReviewView,
 	TagsSnapshot,
 	IsoDate,
 	RecurringSnapshot,
@@ -787,6 +788,14 @@ export interface DataSource {
 	 * be read; "not enough history yet" is an answer, not an error.
 	 */
 	getInsights(): Promise<InsightsView>;
+	/**
+	 * The Year in review page's one read (MR-291 to MR-300), both roles: where a calendar year's money went, summed and worded by
+	 * core on the server (or, on the demo, from the Addams household): the totals by envelope and store, what the funds saved and
+	 * seven insights, for the signed-in person (another person's private things keep their amount and lose their name). `year`
+	 * is a past year or this one; left out it is this year, up to today. Rejects with {@link DataSourceError} when it can't be read
+	 * (a year the server refuses included); "not enough history yet" and "needs a setting" are answers, not errors.
+	 */
+	getYearReview(year?: number): Promise<YearReviewView>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

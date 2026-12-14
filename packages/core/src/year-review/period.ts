@@ -61,3 +61,14 @@ export function yearHistory(
 				: `in ${String(period.year)}`,
 	};
 }
+
+/**
+ * The years a person may look back on, newest first: this one, and each earlier one back to the year the household's history
+ * began. A household with no history yet has only this year. A year with no entries in it before the first day is not offered.
+ */
+export function yearReviewYears(today: IsoDate, firstDay: IsoDate | undefined): number[] {
+	const thisYear = Number(today.slice(0, 4));
+	const first = firstDay === undefined ? thisYear : Number(firstDay.slice(0, 4));
+	const from = Math.max(YEAR_REVIEW_FIRST_YEAR, Math.min(first, thisYear));
+	return Array.from({ length: thisYear - from + 1 }, (_, i) => thisYear - i);
+}

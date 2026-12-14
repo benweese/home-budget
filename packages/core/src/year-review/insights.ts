@@ -16,7 +16,7 @@ import { scheduleProblems } from "../schedule.ts";
 import { yearlyCentsOf } from "../recurring-summary.ts";
 import { medianCents } from "../varying-spend.ts";
 import { envelopeWeek, type EnvelopeWeek } from "../weeks.ts";
-import { distinctEntries, inRange, sumCents, type YearContext } from "./context.ts";
+import { distinctEntries, inRange, roundDiv, sumCents, type YearContext } from "./context.ts";
 import { groupBy } from "./sections.ts";
 import { runwayWeeks } from "./runway.ts";
 import {
@@ -48,10 +48,6 @@ import {
 	type YearInsight,
 } from "./types.ts";
 import { hoursText, listWords, plural, signedPercent, weeksText } from "./words.ts";
-
-/** Whole cents `numerator / denominator`, rounded half up, for positive integers. */
-const roundDiv = (numerator: number, denominator: number): number =>
-	Math.floor((2 * numerator + denominator) / (2 * denominator));
 
 const money = formatMoney;
 

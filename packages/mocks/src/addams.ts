@@ -58,6 +58,8 @@ export const settings: {
 	readonly mortgageWords: readonly string[];
 	/** Words that make money in a paycheck, which reconcile keeps on its posted day. */
 	readonly paycheckWords: readonly string[];
+	/** The household's hours of work in a week: the optional `hours_per_week` row Year in review reads. */
+	readonly hoursPerWeek: number;
 	/** The admin's number for "Text <admin>" (a Settings row, never a column on people). Made up. */
 	readonly adminPhone: string;
 	/** Other spellings of tags: a tag the household uses -> the ways people type it. */
@@ -69,6 +71,7 @@ export const settings: {
 	familyLoanOwedCents: 1_300_000,
 	salesTaxPlace: DEFAULT_TAX_PLACE_ID,
 	familyLenderName: "Uncle Fester",
+	hoursPerWeek: 40,
 	mortgageWords: ["mortgage", "mortage"],
 	paycheckWords: ["payroll", "direct dep", "nightshade holdings"],
 	// Built from parts so no number-shaped run sits in the source: a made-up 555 line.
