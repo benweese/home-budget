@@ -68,6 +68,7 @@ import {
 	ledgerRemoveAnswerSchema,
 	ledgerReorderAnswerSchema,
 	lineNoteAnswerSchema,
+	occurrenceAnswerSchema,
 	ledgerSnapshotSchema,
 	moveResultSchema,
 	recurringEndResultSchema,
@@ -206,6 +207,9 @@ import {
 	type RemoveTransactionRequest,
 	type RemoveTransactionResult,
 	type LineNoteRequest,
+	type EditOccurrenceRequest,
+	type OccurrenceRefRequest,
+	type OccurrenceResult,
 	type ReorderDayRequest,
 	type ReorderDayResult,
 	type SetPrivateRequest,
@@ -692,6 +696,21 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					}),
 					lineNoteAnswerSchema,
 				),
+			),
+
+		editOccurrence: (request: EditOccurrenceRequest): Promise<OccurrenceResult> =>
+			call(async () =>
+				parsed(await client.api.ledger.occurrences.edit.$post({ json: request }), occurrenceAnswerSchema),
+			),
+
+		skipOccurrence: (request: OccurrenceRefRequest): Promise<OccurrenceResult> =>
+			call(async () =>
+				parsed(await client.api.ledger.occurrences.skip.$post({ json: request }), occurrenceAnswerSchema),
+			),
+
+		restoreOccurrence: (request: OccurrenceRefRequest): Promise<OccurrenceResult> =>
+			call(async () =>
+				parsed(await client.api.ledger.occurrences.restore.$post({ json: request }), occurrenceAnswerSchema),
 			),
 
 		addEntry: (request: AddEntryRequest): Promise<AddEntryResult> =>

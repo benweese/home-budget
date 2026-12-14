@@ -274,6 +274,24 @@ balance whatever order its lines are in.
   isn't dragged to another day. ..."). **Done reordering** takes the bars away and brings the usual line back.
 - The server's audit log says only "Reordered a day on the Lynx Ledger.", never which lines.
 
+## Change or skip one planned date (MR-251 to MR-254)
+
+A planned line that comes from a recurring item has no transaction behind it, so it used to have no Edit. Now each one
+is a button, "Edit this one: &lt;name>", and the panel it opens says in words that it changes only this date ("Changes only
+this date. The recurring item and every other date stay as they are.").
+
+- **Edit this one** changes the amount, the name or the day for that one date (the day within 31 days of the schedule's
+  own day, never before today). The line then says what changed ("Was $X, planned Dec 10"). The rule on the Recurring
+  page is untouched.
+- **Skip this one** takes the date out of the day and lists it under the day as "Skipped for &lt;day> only", with
+  **Put it back**. Later dates still come.
+- **Put it back** (also in the edit panel of a changed date) removes the change, so the date reads as the schedule says.
+- Both people may do this (it is the household's plan, not an admin setting). Each write is audited with fixed words and no
+  amounts, can be retried safely, and is kept in an append-only table (`occurrence_changes`; the newest row for a date wins).
+- **When the bank posts it:** the bank pull pairs with real transactions only. Once a transaction stands for the date
+  (`recurring_id` plus `scheduled_date`), a change or skip for that date is ignored (MR-253) and the transaction counts.
+  A planned line that was changed and is then charged by the bank shows both until it is cleared, as any planned line does.
+
 ## What the server keeps
 
 - **Private is hidden by the server, not the page.** The person who ticked Private is stored on the transaction. Everyone

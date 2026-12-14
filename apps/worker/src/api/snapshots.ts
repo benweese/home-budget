@@ -191,6 +191,9 @@ export function partnerSnapshotOf(input: SnapshotInput, options: SnapshotOptions
 			openingCents: ledger.openingCents,
 			recurring: ledger.recurring,
 			...(ledger.mortgageMonthly === undefined ? {} : { mortgageMonthly: ledger.mortgageMonthly }),
+			...(ledger.overrides === undefined || ledger.overrides.length === 0
+				? {}
+				: { overrides: ledger.overrides }),
 			// Only the entries the pages can read (`entriesForSnapshot`): a year of history is most of the response.
 			entries: (options.whole === true
 				? ledger.entries
