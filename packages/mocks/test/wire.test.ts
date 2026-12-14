@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
 	buildYearReview,
-	parseIsoDate,
 	type ForecastEntry,
 	type ForecastRecurring,
 	dashboardAddCharge,
