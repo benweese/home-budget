@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Overnight ideas handoff</title>
+<style>:root{color-scheme:light dark;--bg:#fff;--fg:#111;--mut:#555;--card:#f3f3f3}@media(prefers-color-scheme:dark){:root{--bg:#111;--fg:#eee;--mut:#aaa;--card:#1c1c1c}}
+body{font:1rem/1.5 system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:60rem;margin:0 auto;padding:1rem}
+section{background:var(--card);border-radius:.5rem;padding:.75rem 1rem;margin:1rem 0}.shots{display:flex;flex-wrap:wrap;gap:.5rem}.shots img{max-width:100%;height:auto;max-height:28rem;border:1px solid var(--mut)}
+a{color:inherit}code{background:var(--card);padding:0 .25rem}li{margin:.25rem 0}</style></head><body>
+<h1>Overnight ideas run: handoff</h1>
+<p>Seven ideas built, each as a draft PR with a paired e2e PR where there is UI. Nothing is merged. What-if mode, runway and Year in review moved to their own threads.</p>
+<h2>What got done</h2><section><h3>Week ahead</h3><p><b>#296 (+ e2e #80)</b></p><p>Bills due in the next 7 days, their total and the lowest-balance day. In the morning brief and in Ask Bob (app, demo and Discord), answered without AI.</p><div class="shots"><img src="img/week-ahead-ask-bob-week-ahead-admin-402.png" alt="Week ahead: ask bob week ahead admin 402" loading="lazy"><img src="img/week-ahead-ask-bob-week-ahead-member-1280.png" alt="Week ahead: ask bob week ahead member 1280" loading="lazy"></div></section><section><h3>Bill calendar</h3><p><b>#307 stacked on #296 (+ e2e #87)</b></p><p>Month view of what is due, with each day's ending balance marked under the cushion or below zero (icon plus words). Table on wide screens, list of weeks on phones and zoom.</p><div class="shots"><img src="img/bill-calendar-month-402.png" alt="Bill calendar: month 402" loading="lazy"><img src="img/bill-calendar-bad-balance-1280.png" alt="Bill calendar: bad balance 1280" loading="lazy"><img src="img/bill-calendar-bad-balance-320-300pct.png" alt="Bill calendar: bad balance 320 300pct" loading="lazy"></div></section><section><h3>Undo notice</h3><p><b>#300 (+ e2e #82)</b></p><p>A Saved / Deleted notice with Undo after edits and deletes across the app. No timer, no animation, polite status, 44px buttons. Says plainly when something cannot be undone.</p><div class="shots"><img src="img/undo-toast-phone-402-saved.png" alt="Undo notice: phone 402 saved" loading="lazy"><img src="img/undo-toast-phone-402-cant-be-undone.png" alt="Undo notice: phone 402 cant be undone" loading="lazy"><img src="img/undo-toast-desktop-1280-several.png" alt="Undo notice: desktop 1280 several" loading="lazy"></div></section><section><h3>Subscription audit</h3><p><b>#306 (+ e2e #86)</b></p><p>Count, monthly and yearly total, and which subscriptions went up in the last 12 months. Ask Bob chip and a read-only list on Recurring.</p><div class="shots"><img src="img/subscription-audit-ask-bob-subscriptions-admin-402.png" alt="Subscription audit: ask bob subscriptions admin 402" loading="lazy"><img src="img/subscription-audit-recurring-went-up-402.png" alt="Subscription audit: recurring went up 402" loading="lazy"></div></section><section><h3>Rule from a fix</h3><p><b>#310 (+ e2e #90)</b></p><p>After an admin moves a charge to another envelope: Always put this merchant there? Writes or changes the one alias for that place, with an optional apply-to-earlier-entries (preview count first, off by default).</p><div class="shots"><img src="img/rule-from-fix-402-01-new-rule.png" alt="Rule from a fix: 402 01 new rule" loading="lazy"><img src="img/rule-from-fix-402-02-change-rule.png" alt="Rule from a fix: 402 02 change rule" loading="lazy"><img src="img/rule-from-fix-402-03-apply-ticked.png" alt="Rule from a fix: 402 03 apply ticked" loading="lazy"></div></section><section><h3>Fund goals with dates</h3><p><b>#309 (+ e2e #89)</b></p><p>Target amount and date on a fund; the row says ahead, on track or behind by $X (icon plus words). Bob and the Discord funds line carry it.</p><div class="shots"><img src="img/fund-goals-list-goals-admin-phone-402.png" alt="Fund goals with dates: list goals admin phone 402" loading="lazy"><img src="img/fund-goals-form-set-goal-filled-phone-402.png" alt="Fund goals with dates: form set goal filled phone 402" loading="lazy"></div></section><section><h3>Low-balance alert</h3><p><b>#312 (+ e2e #91)</b></p><p>A floor in Settings. When the forecast dips under it in the next 5 days, one Discord ping per dip. Quiet when bank data is stale.</p><div class="shots"><img src="img/low-balance-settings-floor-4-set-402.png" alt="Low-balance alert: settings floor 4 set 402" loading="lazy"><img src="img/low-balance-discord-message.png" alt="Low-balance alert: discord message" loading="lazy"></div></section>
+<section><h3>Forward-the-bill-email</h3><p><b>#313 (worker only, red zone)</b></p><p>An Email Worker handler that reads a forwarded bill (amount due, due date), matches it to a recurring item and proposes that month's amount. Only allow-listed senders; strangers are dropped silently; odd or big changes become a "Check this bill" Discord line. It is still a <b>stub</b>: it does not write the amount yet, because the override code needs a signed-in person and a schedule date that an email has neither. Click-by-click setup is in <code>docs/bill-email.md</code>; some dashboard menu names could not be verified from here.</p></section>
+<h2>How the pieces fit</h2>
+<pre class="mermaid">flowchart LR
+F[forecast: buildForecast] --> U[upcomingBills]
+U --> W[weekAhead] --> B[Discord brief]
+W --> K[Ask Bob chip]
+U --> C[billCalendar page]
+F --> L[lowBalanceWarning] --> D[Discord ping]
+R[recurring items] --> S[subscriptionAudit] --> K
+S --> RP[Recurring page]
+M[bill email] --> P[parseBillEmail] --> Q[match + propose]</pre>
+<h2>Merge order (squash only)</h2>
+<ol>
+<li>e2e PRs first for each pair (the app job runs the e2e repo's matching branch, else main).</li>
+<li>#296 week ahead, then #307 bill calendar (stacked: merge main into it after #296 merges, push to start CI).</li>
+<li>#300 undo notice, #306 subscription audit, #309 fund goals, #310 rule from a fix, #312 low-balance alert, #313 bill email. All independent from main.</li>
+<li>Expect small conflicts in shared Bob files (chips, tools, specs, docs/bob.md, Gallery counts) and docs/money-rules.md: refresh each right before merging. Fund goals adds migration 0040 (renumber if another one lands first), ADR 0036; bill email takes ADR 0050; MR numbers 294, 320, 326, 340, 350 were chosen above everything on any branch.</li>
+</ol>
+<h3>PRs</h3><ul>
+<li>https://github.com/benweese/home-budget/pull/296 week ahead (e2e https://github.com/benweese/home-budget-e2e/pull/80)</li>
+<li>https://github.com/benweese/home-budget/pull/307 bill calendar, stacked on #296 (e2e .../pull/87)</li>
+<li>https://github.com/benweese/home-budget/pull/300 undo notice (e2e .../pull/82)</li>
+<li>https://github.com/benweese/home-budget/pull/306 subscription audit (e2e .../pull/86)</li>
+<li>https://github.com/benweese/home-budget/pull/309 fund goals (e2e .../pull/89)</li>
+<li>https://github.com/benweese/home-budget/pull/310 rule from a fix, red (e2e .../pull/90)</li>
+<li>https://github.com/benweese/home-budget/pull/312 low-balance alert, red (e2e .../pull/91)</li>
+<li>https://github.com/benweese/home-budget/pull/313 bill email, red</li></ul>
+<h2>Try it yourself</h2>
+<pre>git fetch &amp;&amp; git checkout feat/bill-calendar   # or any branch above
+npm ci &amp;&amp; npm run dev:web      # demo data, then open the page
+# Ask Bob: "what's coming up this week?"
+# Low balance preview: npm run discord:low-balance:preview -w @home-budget/worker -- 500000</pre>
+<h2>Questions for the owner</h2><ul>
+<li>Undo: is it fine that a page's own status line and the notice can both be announced? Ledger edit/remove keep their in-form Undo; also add the notice?</li>
+<li>Fund goals: pace is a straight line from $0 at the fund's first day. A fund that is spent from can read "Behind". Right yardstick?</li>
+<li>Bill calendar: Monday-first weeks? A link from the dashboard or the week-ahead answer?</li>
+<li>Bill email: limits (over 50% and over $100 off last actual, 10 days, 5 days) right? Accept no Authentication-Results header on the allow-list alone? Use a system actor so the override can write?</li>
+<li>Low balance: stale data stays silent (or post "may be out of date")?</li>
+<li>Red-zone PRs (#310, #312, #313) and the yellow row for <code>apps/web/src/toast/**</code> need the owner's call on zones.</li></ul>
+<h2>Skipped and why</h2><ul>
+<li>"This week" dashboard widget: not cheap (dashboard types, grid goldens); skipped.</li>
+<li>Screen recordings: not made. Screenshots only (more in the project files folder).</li>
+<li>Reviews: each was one pass by a fresh subagent that mostly ran core tests only; PR bodies say so. WebKit e2e projects were not run; some Gallery-wide a11y runs crashed for memory and CI covers them.</li>
+<li>Bill email override left as a stub; undo cannot cover some actions (listed in #300).</li></ul>
+<script type="module">import m from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";m.initialize({startOnLoad:true,theme:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"default"});</script>
+</body></html>
