@@ -252,7 +252,7 @@ describe("when Discord says no", () => {
 });
 
 describe("a line that can't be read", () => {
-	test("an audit line with no usable balance counts for the count, not for the comparison", async () => {
+	test("an audit line with no usable balance counts for the numbering, not for the comparison", async () => {
 		await setFloor("10000000");
 		const day = "2026-12-20";
 		for (const [n, after] of [
@@ -269,6 +269,22 @@ describe("a line that can't be read", () => {
 		const send = sender();
 		expect(await run(send, new Date("2026-12-20T15:00:00Z"))).toBe("sent");
 		expect(await lines()).toContain("low-balance@2026-12-20@5");
+	});
+
+	test("the next line is numbered after the highest one, so a gap in the numbers never makes the write a silent no-op", async () => {
+		await setFloor("10000000");
+		const day = "2026-12-21";
+		// Lines 1 and 3 exist (2 was never written): counting would pick 3, which is taken, and record() would ignore it.
+		for (const n of [1, 3]) {
+			await sql(
+				`INSERT INTO audit_log (at, actor_kind, action, table_name, record_id, after) VALUES ('2026-12-20T15:00:00.000Z', 'system', 'alert', 'scheduled_job', 'low-balance@${day}@${String(n)}', '{"balanceCents":99999999}')`,
+			);
+		}
+		const send = sender();
+		expect(await run(send, new Date("2026-12-21T15:00:00Z"))).toBe("sent");
+		expect(await lines()).toContain("low-balance@2026-12-21@4");
+		expect(await run(send, new Date("2026-12-21T16:00:00Z"))).toBe("done");
+		expect(send).toHaveBeenCalledTimes(1);
 	});
 });
 
@@ -306,7 +322,7 @@ describe("when the line can't be written after the post", () => {
 		expect(send).toHaveBeenCalledTimes(1);
 	});
 
-	test("two failed writes leave the dip open (it is posted again next tick: a known limit), and still say it was sent", async () => {
+	test("two failed writes leave the dip open (it is posted again every tick while the dip lasts: a known limit, see hourly-jobs), and still say it was sent", async () => {
 		const send = sender();
 		const { db, inserts } = flaky(2);
 		const at = new Date("2026-12-23T15:00:00Z");

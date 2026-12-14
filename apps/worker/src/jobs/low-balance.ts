@@ -62,10 +62,10 @@ export type LowBalanceOutcome =
 /** Whether `hour` (local, 0 to 23) is inside the window the alert may go in. */
 export const inAlertWindow = (hour: number): boolean => hour >= ALERT_FIRST_HOUR && hour < ALERT_LAST_HOUR;
 
-/** The balances (cents) this dip day was already posted with, from its audit lines; a line that can't be read counts as no balance. */
-async function alreadyPosted(db: Db, date: string): Promise<{ count: number; balances: number[] }> {
+/** The highest post number and the balances (cents) this dip day was already posted with, from its audit lines; a line that can't be read counts as no balance. */
+async function alreadyPosted(db: Db, date: string): Promise<{ highest: number; balances: number[] }> {
 	const rows = await db
-		.select({ after: t.auditLog.after })
+		.select({ recordId: t.auditLog.recordId, after: t.auditLog.after })
 		.from(t.auditLog)
 		.where(
 			and(eq(t.auditLog.tableName, JOB_RECORD_TABLE), like(t.auditLog.recordId, `low-balance@${date}@%`)),
@@ -80,7 +80,15 @@ async function alreadyPosted(db: Db, date: string): Promise<{ count: number; bal
 			return [];
 		}
 	});
-	return { count: rows.length, balances };
+	// The next line is numbered after the highest one, never by counting: `record` ignores an id that exists, so a gap in the numbers
+	// (a line that was never written) must not make the next write a silent no-op that posts the dip again every tick.
+	const highest = Math.max(
+		0,
+		...rows
+			.map((row) => Number(row.recordId.slice(row.recordId.lastIndexOf("@") + 1)))
+			.filter(Number.isSafeInteger),
+	);
+	return { highest, balances };
 }
 
 /** Writes the post's line, trying once more when the first write fails. Never throws. */
@@ -131,7 +139,7 @@ export async function postLowBalanceAlert(
 		// The address was checked above, so what is left is a post Discord refused.
 		if (sent !== "sent") return "failed";
 		const after = JSON.stringify({ job: "low-balance", date: dip.date, balanceCents: dip.balanceCents });
-		await remember(db, lowBalanceRecordId(dip.date, before.count + 1), after, now.toISOString());
+		await remember(db, lowBalanceRecordId(dip.date, before.highest + 1), after, now.toISOString());
 		return "sent";
 	} catch {
 		return "failed";
