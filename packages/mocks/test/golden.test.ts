@@ -1346,6 +1346,29 @@ describe("recently added (MR-105)", () => {
 	);
 });
 
+describe("recently added in the ordinary demo (MR-105)", () => {
+	it("MR-105: the plain demo already shows four rows, newest first, without moving any balance", () => {
+		const morticia = recentlyAdded(partnerSnapshot("morticia"), demoNow).rows;
+		expect(
+			morticia.map((r) => [r.label, r.amountText, r.addedBy.name, r.addedText, r.canUndo, r.undoReason]),
+		).toEqual([
+			["The Raven's Roost", "−$26.50", "Morticia", "yesterday, 2:00 PM", false, "changed"],
+			["Private", "−$129.00", "Gomez", "yesterday, 8:00 AM", false, "not-yours"],
+			["Hemlock & Co.", "−$42.00", "Morticia", "Tue, Dec 1, 10:00 AM", false, "locked"],
+			["Venmo payment", "$65.00", "Gomez", "Mon, Nov 30, 10:00 AM", false, "not-yours"],
+		]);
+		const gomez = recentlyAdded(partnerSnapshot("gomez"), demoNow).rows;
+		expect(gomez.map((r) => [r.label, r.canUndo, r.undoReason])).toEqual([
+			["The Raven's Roost", false, "changed"],
+			["Model Rail Emporium", true, undefined],
+			["Hemlock & Co.", false, "locked"],
+			["Venmo payment", false, "changed"],
+		]);
+		// The bank's own Graveside Grocer line is not something anyone added, so it never shows.
+		expect(gomez.some((r) => r.label === "Graveside Grocer")).toBe(false);
+	});
+});
+
 describe("the Reconcile page (MR-106)", () => {
 	rule("MR-106", "a live run, a dry run and each item of the Addams page read as the rule says", () => {
 		const items = reconcilePage(reconcileSnapshot("items"), demoNow);
