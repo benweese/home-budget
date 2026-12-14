@@ -147,6 +147,7 @@ import {
 	mortgageNoteKind,
 	mortgagePaydayShifts,
 	mortgagePot,
+	planBorrow,
 	moveProblems,
 	newTypedEntry,
 	nextBusinessDay,
@@ -773,6 +774,37 @@ describe("The Escrow split (MR-181)", () => {
 					mortgageWords: settings.mortgageWords,
 				}).map((end) => [recurring[Number(end.id.slice("recurring-".length))]?.name, end.endOn]),
 			).toEqual([["Mortgage set-aside", "2026-12-02"]]);
+		},
+	);
+});
+
+describe("Plan a borrow (MR-285)", () => {
+	const on = {
+		...forecastInput,
+		mortgageMonthly: [{ from: d("2026-01-01"), cents: 145_000 }],
+	};
+	const plan = (date: string, cents: number) =>
+		planBorrow(on, demoToday, settings.cushionCents, { date: d(date), cents });
+
+	rule(
+		"MR-285",
+		"$150.00 on Dec 10: the pot $725.00 → $575.00, Dec 18's transfer $725.00 → $875.00; Dec 3 has no pot to borrow from",
+		() => {
+			const p = plan("2026-12-10", 15_000);
+			expect(p).toMatchObject({
+				status: "ok",
+				potBeforeCents: 72_500,
+				potAfterCents: 57_500,
+				refillTotalCents: 15_000,
+				shortCents: 0,
+			});
+			expect(p.refills).toEqual([
+				{ date: d("2026-12-18"), beforeCents: 72_500, afterCents: 87_500, extraCents: 15_000 },
+			]);
+			// Dec 3 is today and the Dec 4 set-aside hasn't happened: the pot is $0.00, so nothing can be borrowed.
+			const early = plan("2026-12-03", 15_000);
+			expect(early.status).toBe("blocked");
+			expect(early.issues.at(0)?.text).toBe("The pot only has $0.00 on Thu, Dec 3.");
 		},
 	);
 });

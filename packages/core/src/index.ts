@@ -196,6 +196,25 @@ export {
 	type MortgageKind,
 } from "./mortgage.ts";
 export {
+	BORROW_MAX_CENTS,
+	BORROW_NOTE,
+	borrowAnswerText,
+	borrowEntryOf,
+	borrowFormCheck,
+	borrowHeadline,
+	borrowRows,
+	latestBorrowDate,
+	planBorrow,
+	type BorrowField,
+	type BorrowFormCheck,
+	type BorrowIssue,
+	type BorrowPlan,
+	type BorrowRefill,
+	type BorrowRow,
+	type BorrowRequest,
+	type BorrowStatus,
+} from "./borrow-plan.ts";
+export {
 	mortgageSetAsideEnds,
 	type RetireEnd,
 	type RetireInput,

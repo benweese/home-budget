@@ -133,6 +133,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "PATCH", path: "/api/ledger/transactions/:id", access: "any" },
 	{ method: "PATCH", path: "/api/ledger/transactions/:id/private", access: "any" },
 	{ method: "POST", path: "/api/ledger/transactions/:id/remove", access: "any" },
+	// Plan a borrow, the commit (MR-285): the Admin only; the plan is checked again on the Worker's own rows. See routes/ledger.ts.
+	{ method: "POST", path: "/api/ledger/borrow", access: "admin", action: "movements" },
 	// A note a person writes about any line, a bank line or a locked one included (MR-270): both roles.
 	{ method: "POST", path: "/api/ledger/transactions/:id/note", access: "any" },
 	{ method: "POST", path: "/api/ledger/transactions/:id/undo-add", access: "any" },
