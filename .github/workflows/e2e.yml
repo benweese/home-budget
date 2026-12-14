@@ -3,7 +3,7 @@
 # build, and the local-API project: a fresh local D1 and the stub login). The WebKit projects (iPhone, iPad) run on a
 # pull request that changes how the web app looks or behaves (apps/web, packages/ui-tokens, or this workflow), and when
 # started by hand: there is no nightly run any more, because code only changes in pull requests. The test code is
-# home-budget-e2e's main.
+# home-budget-e2e's main, unless it has a branch with this pull request's name (then that branch).
 # The browser download is cached (Chromium and WebKit under one key); only runs on main write the cache, never a pull
 # request, so a push to main is what keeps it warm.
 name: e2e
@@ -65,6 +65,22 @@ jobs:
           ref: main
           path: e2e
           persist-credentials: false
+      # A pull request here and one in home-budget-e2e that share a branch name are a pair: the pair's tests run
+      # together. With no same-named branch the tests stay on home-budget-e2e's main. Pull requests only: a push or
+      # a manual run (which may save the browser cache) never leaves main, and neither does a pull request from a fork.
+      # A pull request never saves the cache.
+      - name: Switch to this pull request's paired tests, if there are any
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        working-directory: e2e
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [ -n "$HEAD_REF" ] && [ "$HEAD_REF" != "main" ] && git fetch --quiet --depth=1 origin "refs/heads/$HEAD_REF"; then
+            git checkout --quiet FETCH_HEAD
+            echo "Tests from home-budget-e2e: $HEAD_REF"
+          else
+            echo "Tests from home-budget-e2e: main"
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
