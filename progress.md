@@ -12,3 +12,9 @@
 | Overnight-6 drafts | untouched, no refresh | #271 #280 #285 #287 #288 #290 #291 | |
 
 Next: one refresh pass right before Ben merges.
+
+## Update 2026-12-14
+Merged: #292, #293, #301, #294, #308, #302, #297, #295 (home-budget); e2e #77, #78, #83, #88.
+Still to merge (e2e, ready): #79 (after #295), #81, #84.
+Open for others: #309 must renumber its migration 0040 to 0041; overnight-6 drafts #271 #280 #285 #287 #288 #290 #291 untouched (#291 also uses 0038, renumber).
+Decisions (Ben): one-time edit holds until the bank charge posts, then the posted charge wins; Member can ask the admin on a price flag; demo has the Gargoyle Gazette and Recently added rows.
