@@ -609,8 +609,9 @@ describe("Recently added and Undo", () => {
 		return state.kind === "ready" ? state.recent.rows.map((r) => r.entryId) : [];
 	};
 
-	it("starts empty on the ordinary day, and has the seeded rows in the recent scenario", async () => {
-		expect(rowIds((await ready()).ctrl)).toEqual([]);
+	it("starts with the demo's four seeded rows, empty in the empty scenario, and has five in the recent scenario", async () => {
+		expect(rowIds((await ready()).ctrl)).toEqual(["entry-3", "entry-4", "entry-2", "pay-2"]);
+		expect(rowIds((await ready({ scenario: "empty" })).ctrl)).toEqual([]);
 		expect(rowIds((await ready({ scenario: "recent" })).ctrl)).toEqual([
 			"recent-socks",
 			"recent-tea",
@@ -621,7 +622,7 @@ describe("Recently added and Undo", () => {
 	});
 
 	it("Add it puts the entry on the list at once and offers Undo for it in the message", async () => {
-		const { ctrl } = await ready();
+		const { ctrl } = await ready({ scenario: "empty" });
 		fill(ctrl, "15", "socks");
 		ctrl.check();
 		await ctrl.add();
@@ -630,7 +631,7 @@ describe("Recently added and Undo", () => {
 	});
 
 	it("Undo from the message archives it, says so in the same box, and the list is empty again", async () => {
-		const { ctrl, mock } = await ready();
+		const { ctrl, mock } = await ready({ scenario: "empty" });
 		fill(ctrl, "15", "socks");
 		ctrl.check();
 		await ctrl.add();

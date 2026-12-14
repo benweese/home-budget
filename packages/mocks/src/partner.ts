@@ -125,6 +125,20 @@ function freshnessFor(viewerId: string): FreshnessInput {
 
 /** The snapshot Morticia (or Gomez, as `viewerId`) reads at `demoNow`. */
 export function partnerSnapshot(viewerId: "morticia" | "gomez" = "morticia"): PartnerSnapshot {
+	const at = (hoursAgo: number): string => new Date(demoNow.getTime() - hoursAgo * HOUR).toISOString();
+	const fact = (
+		entryId: string,
+		addedBy: "gomez" | "morticia",
+		hoursAgo: number,
+		extra: Partial<AddedFact> = {},
+	): AddedFact => ({
+		entryId,
+		addedBy,
+		addedAt: at(hoursAgo),
+		updatedAt: at(hoursAgo),
+		confirmed: false,
+		...extra,
+	});
 	return redactPrivate({
 		viewerId,
 		people: people.flatMap((p) =>
@@ -136,6 +150,14 @@ export function partnerSnapshot(viewerId: "morticia" | "gomez" = "morticia"): Pa
 		...adminLink,
 		freshness: freshnessFor(viewerId),
 		tagVocabulary,
+		// "Recently added" has rows in the plain demo: four of the entries above were added through the app (no new
+		// money). The Graveside Grocer line came from the bank, so nobody "added" it and it never shows there.
+		added: [
+			fact("entry-3", "morticia", 20),
+			fact("entry-4", "gomez", 26),
+			fact("entry-2", "morticia", 48, { confirmed: true, updatedAt: at(24) }),
+			fact("pay-2", "gomez", 72, { changedSince: true, updatedAt: at(70) }),
+		],
 		ledger: {
 			openingCents: forecastInput.openingCents,
 			entries: [...forecastInput.entries, ...paymentEntries],
@@ -157,11 +179,12 @@ export function staleSnapshot(snapshot: PartnerSnapshot): PartnerSnapshot {
 	};
 }
 
-/** Nothing to catch up on: no Venmo payments, no custom envelopes and no paychecks set up yet. */
+/** Nothing to catch up on: no Venmo payments, no custom envelopes, no paychecks set up yet and nothing added lately. */
 export function emptySnapshot(snapshot: PartnerSnapshot): PartnerSnapshot {
 	const { entries, recurring, envelopes } = snapshot.ledger;
 	return {
 		...snapshot,
+		added: [],
 		ledger: {
 			...snapshot.ledger,
 			entries: entries.filter((e) => !paymentEntries.some((p) => p.id === e.id)),
@@ -262,7 +285,6 @@ export function recentSnapshot(snapshot: PartnerSnapshot): PartnerSnapshot {
 	return {
 		...snapshot,
 		added: [
-			...(snapshot.added ?? []),
 			fact("recent-socks", "morticia", 1),
 			fact("recent-tea", "gomez", 20),
 			fact("recent-lunch", "morticia", 48, { confirmed: true, updatedAt: at(24) }),

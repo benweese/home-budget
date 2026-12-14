@@ -142,6 +142,7 @@ describe("the migrations", () => {
 			"bob_proposals_decided_final",
 			"flag_dismissals_no_update",
 			"entry_flag_marks_no_update",
+			"occurrence_changes_no_update",
 			...history.filter((n) => !replaceable.includes(n)).map((n) => `${n}_no_replace`),
 			...idTables.map((n) => `${n}_id_fixed`),
 			"settings_key_fixed",
@@ -153,6 +154,6 @@ describe("the migrations", () => {
 			"tags_name_key",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(23);
+		expect(history).toHaveLength(24);
 	});
 });

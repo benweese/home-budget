@@ -161,12 +161,17 @@ describe("a dry-run pull", () => {
 
 describe("a live pull", () => {
 	test("posts what posted, adds what is missing, moves what is pending and keeps the bank's balances", async () => {
+		// A person's note on a line the pull is about to post and match: the pull never touches it (MR-270).
+		await env.DB.prepare("UPDATE entries SET user_note = 'Lunch with the cousins' WHERE note = ?")
+			.bind("The Raven's Roost")
+			.run();
 		const { send } = bank(goodAnswer);
 		const line = await runPull(db(), "live", NOW, { settingsKey: TEST_KEY, send });
 		expect(line).toMatch(/^Pulled the bank \(live\)/);
 
 		const roost = await entryByNote("The Raven's Roost");
 		expect(roost).toMatchObject({
+			userNote: "Lunch with the cousins",
 			status: "posted",
 			confirmed: true,
 			postedOn: "2026-12-02",

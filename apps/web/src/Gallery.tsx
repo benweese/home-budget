@@ -42,6 +42,8 @@ import { bobStates } from "./gallery-bob.tsx";
 import { reportStates } from "./gallery-report.tsx";
 import { flagsStates, lookLaterStates } from "./gallery-flags.tsx";
 import { FlagsContext } from "./pages/flags/flags-context.ts";
+import { LineNoteContext } from "./pages/ledger/LineNote.tsx";
+import { galleryLineNoteStates } from "./gallery-line-note.ts";
 import { plansStates } from "./gallery-plans.tsx";
 import { insightsStates } from "./gallery-insights.tsx";
 import { yearReviewStates } from "./gallery-year-review.tsx";
@@ -2025,6 +2027,27 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 										/>
 									</div>
 								</FlagsContext.Provider>
+							</State>
+						));
+					})()}
+					{(() => {
+						const { view, form, adminName } = galleryLedger("default");
+						const edit = galleryEdit("planned");
+						const entryId = edit.form?.entryId ?? "";
+						return galleryLineNoteStates(entryId).map(({ title, context }) => (
+							<State key={title} title={title}>
+								<LineNoteContext.Provider value={context}>
+									<div class="ledger">
+										<LedgerReady
+											view={view}
+											form={form}
+											editForm={edit.form}
+											adminName={adminName}
+											ui={galleryLedgerUi(undefined, edit)}
+											actions={LEDGER_NO_ACTIONS}
+										/>
+									</div>
+								</LineNoteContext.Provider>
 							</State>
 						));
 					})()}

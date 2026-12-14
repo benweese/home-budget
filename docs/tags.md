@@ -18,6 +18,8 @@ are easy to tell apart.
 A tag's **name never changes** once saved, because notes already write it. Change its label or note, or archive it and add a new
 one. **Archive** takes it out of the pickers only: notes that say it still read it, and Restore puts it back. Nothing is deleted.
 
+A person's own **note** on a line (MR-270, [the Ledger](./ledger-page#edit-make-private-and-remove)) can carry `#tags` too: they are read for search and the tag counts (`textWithLineNote`) and never place money or set an owner; only the line's own note does that.
+
 A **mark** ("Look at this later" in a transaction's Edit form) is not a tag: a tag files money under what it was for and is written in the note; a mark is a separate note-to-self kept apart from the note, and it only raises a flag ([Warning flags](./flags#look-at-this-later)).
 
 ## Rules
