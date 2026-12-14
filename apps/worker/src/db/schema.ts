@@ -26,6 +26,8 @@ import {
 	ENTRY_STATUSES,
 	ENVELOPE_KINDS,
 	FLAG_DISMISSAL_KINDS,
+	OCCURRENCE_CHANGE_ACTIONS,
+	type OccurrenceChangeAction,
 	MOVEMENT_KINDS,
 	PAYCHECK_FLAGS,
 	RECURRING_KINDS,
@@ -1005,6 +1007,53 @@ export const entryFlagMarks = sqliteTable(
 	],
 );
 
+/**
+ * One planned date of a recurring item, changed or skipped on its own (MR-251 to MR-253). Append-only like the other logs
+ * (migration 0038's triggers): a change is a row, Put it back is a `restore` row, and the newest row for an (item, schedule day) says
+ * what is in force. The recurring rule is never touched. `occurrence_date` is the schedule's own day (before the shift), the day an entry's
+ * `scheduled_date` names. `amount_cents` is signed like the item's, `name` the line's words and `new_date` the day it falls on instead;
+ * a `skip` and a `restore` carry none of them, an `override` at least one. Who and when are the row's own columns.
+ */
+export const occurrenceChanges = sqliteTable(
+	"occurrence_changes",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		requestId: text("request_id").notNull(),
+		recurringId: text("recurring_id")
+			.notNull()
+			.references(() => recurring.id),
+		occurrenceDate: text("occurrence_date").notNull(),
+		action: text("action").$type<OccurrenceChangeAction>().notNull(),
+		amountCents: integer("amount_cents"),
+		name: text("name"),
+		newDate: text("new_date"),
+		changedBy: text("changed_by")
+			.notNull()
+			.references(() => people.id),
+		changedAt: text("changed_at").notNull(),
+	},
+	(t) => [
+		check("occurrence_changes_action", oneOf(t.action, OCCURRENCE_CHANGE_ACTIONS)),
+		check(
+			"occurrence_changes_occurrence_date",
+			sql`${t.occurrenceDate} IS NOT NULL AND ${isoDate(t.occurrenceDate)}`,
+		),
+		check("occurrence_changes_new_date", isoDate(t.newDate)),
+		check("occurrence_changes_amount", wholeCents(t.amountCents)),
+		check(
+			"occurrence_changes_shape",
+			sql`CASE ${t.action}
+				WHEN 'override' THEN (${t.amountCents} IS NOT NULL OR ${t.name} IS NOT NULL OR ${t.newDate} IS NOT NULL) AND ${t.amountCents} IS NOT 0
+				ELSE ${t.amountCents} IS NULL AND ${t.name} IS NULL AND ${t.newDate} IS NULL END`,
+		),
+		check("occurrence_changes_name", sql`${t.name} IS NULL OR length(${t.name}) BETWEEN 1 AND 100`),
+		check("occurrence_changes_changed_at", isoTimestamp(t.changedAt)),
+		check("occurrence_changes_request", sql`length(${t.requestId}) BETWEEN 8 AND 58`),
+		uniqueIndex("occurrence_changes_request_idx").on(t.requestId),
+		index("occurrence_changes_occurrence_idx").on(t.recurringId, t.occurrenceDate, t.id),
+	],
+);
+
 /** Every table, in an order where each table comes after the tables it points at (insert order for a seed). */
 export const TABLES = [
 	people,
@@ -1033,4 +1082,5 @@ export const TABLES = [
 	bobProposals,
 	flagDismissals,
 	entryFlagMarks,
+	occurrenceChanges,
 ] as const;
