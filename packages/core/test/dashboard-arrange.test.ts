@@ -54,6 +54,7 @@ const WIDE_USUAL = [
 	"insights-envelopes",
 	"insights-stores",
 	"insights-trend",
+	"insights-tags",
 	"year-review",
 ] as const;
 /** The Insights widgets, in the order the app lays them out (after everything else). */
@@ -63,6 +64,7 @@ const INSIGHTS = [
 	"insights-envelopes",
 	"insights-stores",
 	"insights-trend",
+	"insights-tags",
 	"year-review",
 ] as const;
 const PHONE_USUAL = [
@@ -80,6 +82,7 @@ const PHONE_USUAL = [
 	"insights-envelopes",
 	"insights-stores",
 	"insights-trend",
+	"insights-tags",
 	"year-review",
 ] as const;
 

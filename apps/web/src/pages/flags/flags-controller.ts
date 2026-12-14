@@ -6,7 +6,15 @@
  */
 
 import { batch, computed, signal } from "@preact/signals";
-import { formatDay, remindInAWeek, type Flag, type FlagsView, type IsoDate } from "@home-budget/core";
+import {
+	formatDay,
+	formatMoney,
+	remindInAWeek,
+	ruleAmountRequest,
+	type Flag,
+	type FlagsView,
+	type IsoDate,
+} from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { flagsGeneration, readFlagsShared, reportOpenFlags } from "./flags-count.ts";
@@ -15,7 +23,11 @@ import { flagsGeneration, readFlagsShared, reportOpenFlags } from "./flags-count
 export type FlagsSource = Pick<
 	DataSource,
 	"flagsSnapshot" | "dismissFlag" | "undoDismissFlag" | "markEntryForLater"
->;
+> &
+	/** A Member's "Ask the admin to update it" on a price that went up (MR-282) needs this; a source without it offers no such button. */
+	Partial<Pick<DataSource, "askAdminToUpdateFlag">> &
+	/** The admin's "Yes, update the recurring amount" on a price that went up (MR-256) needs these; a source without them offers no such button. */
+	Partial<Pick<DataSource, "session" | "recurringSnapshot" | "saveRecurring">>;
 
 export type FlagsLoad =
 	| { readonly kind: "loading" }
@@ -39,7 +51,24 @@ export const FLAG_WORDS = {
 	markedOn: "Marked to look at later. It shows in the Flags card and under the line.",
 	markedOff: "The mark is off. Nothing about the transaction changed.",
 	markFailed: "Couldn't save the mark, so nothing changed. Try again.",
+	/** The line after "Yes, update the recurring amount": nothing to undo here, the Recurring page changes it back. */
+	ruleUpdated: (name: string, chargeCents: number, from: IsoDate): string =>
+		`${name} is now ${formatMoney(chargeCents)} from ${formatDay(from)}. To change it back, use the Recurring page.`,
+	/** The line (and the status) after a Member's "Ask the admin to update it": it stays on the flag, for both people. */
+	askedYou: "You asked the admin to update the recurring amount.",
+	/** What the admin reads on the flag a Member asked about, and what another Member reads. */
+	askedAdmin: (name: string): string => `${name} asked you to update the recurring amount.`,
+	askedOther: (name: string): string => `${name} asked the admin to update the recurring amount.`,
+	askFailed: "Couldn't ask the admin, so nothing was sent. Try again.",
+	ruleFailed: "Couldn't update the recurring amount, so nothing changed. Try again.",
+	ruleStale: "That recurring item changed or is gone, so nothing was saved. The flags were checked again.",
 } as const;
+
+/** A recurring amount updated in this visit: the line that says so (it has no Undo). */
+export interface RuleLine {
+	readonly flagId: string;
+	readonly text: string;
+}
 
 /** What the Edit form's "Look at this later" line says about the last press for one Ledger line. */
 export interface MarkStatus {
@@ -89,8 +118,17 @@ export function createFlagsController(
 	 * that flag's Undo; an Undo brings the flag back, so focus goes to the flag's own control.
 	 */
 	const focus = signal<
-		{ readonly where: "undo" | "item"; readonly flagId: string; readonly seq: number } | undefined
+		| { readonly where: "undo" | "item" | "rule" | "ask"; readonly flagId: string; readonly seq: number }
+		| undefined
 	>(undefined);
+	/** Whether this person may change the Recurring page's amount (an admin, on a source that can). Read when the flags start. */
+	const canChangeRule = signal(false);
+	/** Whether this person is a Member on a source that can ask the admin (the "Ask the admin to update it" button). Read when the flags start. */
+	const canAsk = signal(false);
+	/** Whether the signed-in person is the admin (so the line on an asked flag says "Morticia asked you"); false until the session is read. */
+	const isAdmin = signal(false);
+	/** Recurring amounts updated in this visit, newest first. */
+	const ruleLines = signal<readonly RuleLine[]>([]);
 	/** Ledger lines with a mark press in flight (their button waits), and what the last press for a line said. */
 	const markBusy = signal<ReadonlySet<string>>(new Set());
 	const markStatus = signal<MarkStatus | undefined>(undefined);
@@ -100,7 +138,7 @@ export function createFlagsController(
 	 */
 	const markSaid = signal<ReadonlyMap<string, boolean>>(new Map());
 	let focusSeq = 0;
-	const focusOn = (where: "undo" | "item", flagId: string): void => {
+	const focusOn = (where: "undo" | "item" | "rule" | "ask", flagId: string): void => {
 		focusSeq += 1;
 		focus.value = { where, flagId, seq: focusSeq };
 	};
@@ -128,9 +166,29 @@ export function createFlagsController(
 		onView(view, since);
 	};
 
+	const readRole = async (): Promise<void> => {
+		if (source.session === undefined) return;
+		try {
+			const role = (await source.session()).role;
+			batch(() => {
+				isAdmin.value = role === "admin";
+				canChangeRule.value =
+					role === "admin" && source.recurringSnapshot !== undefined && source.saveRecurring !== undefined;
+				canAsk.value = role !== "admin" && source.askAdminToUpdateFlag !== undefined;
+			});
+		} catch {
+			batch(() => {
+				isAdmin.value = false;
+				canChangeRule.value = false;
+				canAsk.value = false;
+			});
+		}
+	};
+
 	/** Reads the flags. On a first load or a retry the card says "Checking…" until they arrive. */
 	const start = async (): Promise<void> => {
 		load.value = { kind: "loading" };
+		void readRole();
 		const since = flagsGeneration();
 		try {
 			setReady(await readFlagsShared(source), since);
@@ -249,6 +307,105 @@ export function createFlagsController(
 		}
 	};
 
+	/**
+	 * "Yes, update the recurring amount" on a price that went up (MR-256), the admin's only: the same save the Recurring page
+	 * sends for a new amount (core's `ruleAmountRequest`), so the old row ends the day before, the new one starts on the charge's day
+	 * and the audit line is the page's own. The flag is then answered (it has been dealt with) and the flags are read again.
+	 */
+	const updateRule = async (flag: Flag): Promise<void> => {
+		const facts = flag.facts;
+		if (facts.rule !== "price-up" || busy.value.has(flag.id) || !canChangeRule.value) return;
+		const { recurringSnapshot, saveRecurring } = source;
+		if (recurringSnapshot === undefined || saveRecurring === undefined) return;
+		setBusy(flag.id, true);
+		failure.value = undefined;
+		try {
+			const snapshot = await recurringSnapshot.call(source);
+			const record = snapshot.items.find((item) => item.id === facts.recurringId);
+			if (record === undefined) {
+				batch(() => {
+					say.value = FLAG_WORDS.ruleStale;
+					failure.value = { flagId: flag.id, kind: "dismiss", text: FLAG_WORDS.ruleStale };
+				});
+				await refresh();
+				return;
+			}
+			const request = ruleAmountRequest(record, facts.chargeCents, flag.date, snapshot.today);
+			const result = await saveRecurring.call(source, { ...request, requestId: idFor("rule", flag.id) });
+			pendingIds.delete(`rule:${flag.id}`);
+			if (result.kind !== "saved") {
+				const text = result.kind === "refused" ? FLAG_WORDS.ruleFailed : FLAG_WORDS.ruleStale;
+				batch(() => {
+					say.value = text;
+					failure.value = { flagId: flag.id, kind: "dismiss", text };
+				});
+				await refresh();
+				return;
+			}
+			// The rule now says what the bank charged: the price flag is dealt with, so it leaves (no Undo line, the Recurring page changes it back).
+			try {
+				await source.dismissFlag(flag.id, idFor("ruledone", flag.id));
+			} catch {
+				// Left on the card if this fails: the amount is saved, and "No, just this time" still works.
+			} finally {
+				pendingIds.delete(`ruledone:${flag.id}`);
+			}
+			const text = FLAG_WORDS.ruleUpdated(flag.name ?? "The bill", facts.chargeCents, request.schedule.start);
+			batch(() => {
+				ruleLines.value = [{ flagId: flag.id, text }, ...ruleLines.value.filter((l) => l.flagId !== flag.id)];
+				say.value = text;
+			});
+			await refresh();
+			focusOn("rule", flag.id);
+		} catch (error) {
+			const text = messageOf(error, FLAG_WORDS.ruleFailed);
+			batch(() => {
+				say.value = text;
+				failure.value = { flagId: flag.id, kind: "dismiss", text };
+			});
+		} finally {
+			setBusy(flag.id, false);
+		}
+	};
+
+	/**
+	 * A Member's "Ask the admin to update it" on a price that went up (MR-282): one press, kept once per flag by the server (a second
+	 * press, by anyone, writes nothing), and the flag then says "You asked the admin to update the recurring amount." to them and
+	 * "Morticia asked you to update the recurring amount." to the admin. It changes nothing on the Recurring page. A press that
+	 * fails keeps its request id, so pressing again writes once. The flags are read again so the line is what the server has, and
+	 * focus goes to that line (the press took its own button away).
+	 */
+	const askAdmin = async (flag: Flag): Promise<void> => {
+		const ask = source.askAdminToUpdateFlag;
+		if (flag.facts.rule !== "price-up" || flag.asked !== undefined || busy.value.has(flag.id)) return;
+		if (ask === undefined || !canAsk.value) return;
+		setBusy(flag.id, true);
+		failure.value = undefined;
+		try {
+			const written = await ask.call(source, flag.id, idFor("ask", flag.id));
+			pendingIds.delete(`ask:${flag.id}`);
+			say.value = written.kind === "done" ? FLAG_WORDS.askedYou : written.message;
+			await refresh();
+			if (written.kind === "done") focusOn("ask", flag.id);
+		} catch (error) {
+			const text = messageOf(error, FLAG_WORDS.askFailed);
+			batch(() => {
+				say.value = text;
+				failure.value = { flagId: flag.id, kind: "dismiss", text };
+			});
+		} finally {
+			setBusy(flag.id, false);
+		}
+	};
+
+	/** What the line on an asked flag says to this person, or none when nobody asked. */
+	const askedText = (flag: Flag): string | undefined => {
+		const asked = flag.asked;
+		if (asked === undefined) return undefined;
+		if (asked.byYou) return FLAG_WORDS.askedYou;
+		return isAdmin.value ? FLAG_WORDS.askedAdmin(asked.byName) : FLAG_WORDS.askedOther(asked.byName);
+	};
+
 	/** The shown flags that point at this Ledger line, highest first (a marked line can carry its mark and a flag the rules raised). */
 	const forEntry = (entryId: string): readonly Flag[] => {
 		const current = load.value;
@@ -317,6 +474,12 @@ export function createFlagsController(
 		dismissedForEntry,
 		isMarked,
 		setMark,
+		canChangeRule,
+		ruleLines,
+		updateRule,
+		canAsk,
+		askAdmin,
+		askedText,
 		markBusy,
 		markStatus,
 		/** The shown flags (empty until loaded). */

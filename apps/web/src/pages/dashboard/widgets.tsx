@@ -285,6 +285,7 @@ export const WIDGET_VIEWS: Readonly<Record<MovableWidgetId, WidgetView>> = {
 	"insights-envelopes": insights("insights-envelopes"),
 	"insights-stores": insights("insights-stores"),
 	"insights-trend": insights("insights-trend"),
+	"insights-tags": insights("insights-tags"),
 	// The Year in review card reads on its own (the controller's `yearReview`); with no controller (the gallery's plain views) it draws nothing.
 	"year-review": { render: ({ ctrl }) => (ctrl === undefined ? null : <YearReviewWidget ctrl={ctrl} />) },
 };

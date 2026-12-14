@@ -153,9 +153,9 @@ the admin only.
 
 **Flags** is a widget (`flags`, both roles): the list, "Nothing looks off." when there is none, and an Undo line under it after an answer. The Dashboard link in the sidebar shows how many flags are open. It reads on its own, so the page's numbers never wait for it. Details: [Warning flags](./flags).
 
-**The Insights widgets** (Highlights, This month vs last month, Spend by envelope, Top stores, Last few months) are
+**The Insights widgets** (Highlights, This month vs last month, Spend by envelope, Top stores, Last few months, Tag totals) are
 cards like the others: add, hide, move and size them the same way. Highlights is on from the start for both people; the other
-four are under **Add a widget**. A page with none of them never asks for them. They share one
+five are under **Add a widget**. A page with none of them never asks for them. They share one
 read, so five on the page are one request. See [Insights](./insights).
 
 **The Year in review card** (`year-review`, both roles, off to start with: it waits under **Add a widget**) is the year in three lines from

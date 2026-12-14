@@ -9,6 +9,10 @@
  */
 
 import {
+	BORROW_NOTE,
+	isIsoDate,
+	parseIsoDate,
+	planBorrow,
 	canUndo,
 	HOUSEHOLD,
 	ledgerSearch,
@@ -38,6 +42,9 @@ import {
 	type LedgerRemoveResult,
 } from "@home-budget/core";
 import {
+	borrowCommitBodySchema,
+	borrowCommitResultSchema,
+	type BorrowCommitResult,
 	ledgerAddAnswerSchema,
 	ledgerAddBodySchema,
 	ledgerChangeUndoAnswerSchema,
@@ -104,7 +111,7 @@ import {
 } from "../ledger-writes.ts";
 import { bulkFix, bulkUndo, hiddenFrom } from "../ledger-bulk.ts";
 import { dateParam, emptyQuery, idParam, validate } from "../schemas.ts";
-import { ledgerSnapshotOf } from "../snapshots.ts";
+import { ledgerSnapshotOf, partnerSnapshotOf } from "../snapshots.ts";
 import { entryIdFor } from "../writes.ts";
 import { readInput, smallBody } from "./pages.ts";
 
@@ -129,7 +136,7 @@ const TOO_LARGE = "That number is too large to work with. Check it, or ask the a
  * One write of a planned date: a retry of the same press gets the first answer; core checks on the viewer's own snapshot; a plan that
  * passed is persisted, and a lost race (another change for the date landed first) is "gone" in words, never an error.
  */
-async function occurrenceWrite(
+export async function occurrenceWrite(
 	db: Db,
 	viewer: Viewer,
 	clock: Clock,
@@ -274,6 +281,63 @@ export const ledgerRoutes = new Hono<AppEnv>()
 		}
 		return c.json(answer);
 	})
+
+	// Plan a borrow, the commit (MR-285): the Admin only. The plan is worked out again here, on the Worker's own rows, and a
+	// blocked one is refused (an answer, nothing written); a warning goes through only when the form said it was seen. What is
+	// written is one planned entry through the Ledger's add: money in on the day, saved as a Mortgage borrow, owned by the
+	// household, with an audit line, so Undo (`undo-add`) takes it back like any added line.
+	.post(
+		"/ledger/borrow",
+		requireAdmin("movements"),
+		smallBody,
+		validate("json", borrowCommitBodySchema),
+		async (c) => {
+			const { requestId, date, cents, acknowledged } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const first = await replayLedger(db, requestId, "borrow", viewer, clock, borrowCommitResultSchema);
+			if (first !== undefined) return c.json(first);
+			if (await usedElsewhere(db, requestId)) throw USED;
+
+			const input = await readInput(db, clock, viewer);
+			const partner = partnerSnapshotOf(input, { masked: false, whole: true });
+			const day = isIsoDate(date) ? parseIsoDate(date) : clock.today;
+			const plan = planBorrow(partner.ledger, clock.today, partner.cushionCents, {
+				date: day,
+				cents: isIsoDate(date) ? cents : 0,
+			});
+			if (plan.status === "blocked" || (plan.status === "warn" && !acknowledged)) {
+				return c.json<BorrowCommitResult>({ kind: "refused", plan });
+			}
+			const entryId = entryIdFor(requestId);
+			const answer: BorrowCommitResult & { readonly entryId: string } = { kind: "saved", entryId, plan };
+			try {
+				await persistAdd(db, {
+					requestId,
+					kind: "borrow",
+					viewer,
+					clock,
+					words: "Planned a mortgage borrow on the Money movements page.",
+					entry: {
+						date: day,
+						amountCents: cents,
+						note: BORROW_NOTE,
+						status: "planned",
+						ownerId: HOUSEHOLD,
+						parts: [],
+						movementKind: "mortgage borrow",
+					},
+					answer,
+				});
+			} catch (error) {
+				const raced = await replayLedger(db, requestId, "borrow", viewer, clock, borrowCommitResultSchema);
+				if (raced !== undefined) return c.json(raced);
+				throw error;
+			}
+			return c.json(answer);
+		},
+	)
 
 	// Edit an open transaction.
 	.patch(

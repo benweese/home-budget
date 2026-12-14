@@ -6,17 +6,32 @@
 
 import { batch, computed, signal } from "@preact/signals";
 import {
+	formatDay,
+	formatMoney,
 	occurrenceForm,
+	ruleAmountQuestion,
+	ruleAmountRequest,
 	type IsoDate,
 	type LedgerEntryView,
 	type OccurrenceField,
 	type OccurrenceRef,
+	type RuleAmountQuestion,
 } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import type { LedgerController } from "./ledger-controller.ts";
 
 export const OCCURRENCE_UNSAVABLE = "Couldn't reach the server, so nothing was changed. Try again.";
+
+/** What the "Update the recurring amount from now on?" answers say (MR-256). */
+export const RULE_WORDS = {
+	kept: "Kept for this date only. The recurring amount is unchanged.",
+	failed:
+		"Couldn't update the recurring amount, so nothing changed. This date keeps its own amount. Try again.",
+	gone: "That recurring item changed or is gone, so the recurring amount was not updated. This date keeps its own amount.",
+	updated: (name: string, cents: number, from: IsoDate): string =>
+		`${name} is now ${formatMoney(cents)} from ${formatDay(from)}. To change it back, use the Recurring page.`,
+} as const;
 
 export type OccurrenceFieldErrors = Readonly<Partial<Record<OccurrenceField, string>>>;
 
@@ -32,7 +47,7 @@ export interface OccurrenceFocus {
 	readonly seq: number;
 }
 
-type Press = "edit" | "skip" | "restore";
+type Press = "edit" | "skip" | "restore" | "rule";
 
 export function createOccurrenceController(
 	source: DataSource,
@@ -52,6 +67,13 @@ export function createOccurrenceController(
 	const notice = signal<OccurrenceNotice | undefined>(undefined);
 	const noticeSeq = signal(0);
 	const focus = signal<OccurrenceFocus | undefined>(undefined);
+	/** After a saved amount that is not the rule's, and only for a person who may change the rule: the question (MR-256). */
+	const question = signal<
+		| (RuleAmountQuestion & { readonly lineId: string; readonly name: string; readonly date: string })
+		| undefined
+	>(undefined);
+	/** Whether this person may change the Recurring page's amount: an admin, on a source that has the Recurring calls. */
+	const canChangeRule = signal<boolean | undefined>(undefined);
 	let invalidSeq = 0;
 	let focusSeq = 0;
 	/** The id of each kind of press still waiting for an answer: a retry of it reuses the id, so a double tap writes once. */
@@ -161,15 +183,15 @@ export function createOccurrenceController(
 		ref: OccurrenceRef,
 		lineId: string,
 		send: (requestId: string) => ReturnType<DataSource["editOccurrence"]>,
-	): Promise<void> => {
-		if (busy.value !== undefined) return;
+	): Promise<"edit" | "skip" | "restore" | undefined> => {
+		if (busy.value !== undefined) return undefined;
 		busy.value = press;
 		try {
 			const answer = await send(idFor(press));
 			pending.delete(press);
 			if (!answer.ok) {
 				await refuse(answer, lineId);
-				return;
+				return undefined;
 			}
 			const read = await ledger.refresh();
 			batch(() => {
@@ -183,6 +205,7 @@ export function createOccurrenceController(
 					lineId,
 				);
 			});
+			return answer.kind;
 		} catch (error) {
 			// Nothing was saved: the form stays as it was, and the id stays for a retry.
 			say(
@@ -193,6 +216,7 @@ export function createOccurrenceController(
 				},
 				lineId,
 			);
+			return undefined;
 		} finally {
 			busy.value = undefined;
 		}
@@ -202,15 +226,94 @@ export function createOccurrenceController(
 		const current = open.value;
 		if (current === undefined) return;
 		const { lineId, ...ref } = current;
-		await run("edit", ref, lineId, (requestId) =>
-			source.editOccurrence({
-				...ref,
-				amountText: amount.value,
-				name: name.value,
-				date: date.value,
-				requestId,
-			}),
+		const before = form.value;
+		const typed = amount.value;
+		const [shownName, shownDate] = [name.value, date.value];
+		const done = await run("edit", ref, lineId, (requestId) =>
+			source.editOccurrence({ ...ref, amountText: typed, name: shownName, date: shownDate, requestId }),
 		);
+		// A new amount that is not the recurring item's: ask whether it should be from now on (an admin's question).
+		if (done === "edit" && before !== undefined && (await mayChangeRule())) {
+			const asked = ruleAmountQuestion(before, typed);
+			if (asked !== undefined) question.value = { ...asked, lineId, name: shownName, date: shownDate };
+		}
+	};
+
+	const mayChangeRule = async (): Promise<boolean> => {
+		if (canChangeRule.value !== undefined) return canChangeRule.value;
+		let may: boolean;
+		try {
+			may = (await source.session()).role === "admin";
+		} catch {
+			may = false;
+		}
+		canChangeRule.value = may;
+		return may;
+	};
+
+	/** "No, just this time": the date keeps its own amount and the rule stays. */
+	const keepThisTime = (): void => {
+		const asked = question.value;
+		if (asked === undefined) return;
+		batch(() => {
+			question.value = undefined;
+			say({ kind: "done", text: RULE_WORDS.kept }, asked.lineId);
+		});
+	};
+
+	/**
+	 * "Yes, update the recurring amount": the same save the Recurring page sends for a new amount, from the date's own day on (core's
+	 * `ruleAmountRequest`). The new rule is a new row, so this date's own change goes with the old row and the date reads the rule. A
+	 * failure leaves the date as it was and the question open, so it can be tried again.
+	 */
+	const updateRule = async (): Promise<void> => {
+		const asked = question.value;
+		if (asked === undefined || busy.value !== undefined) return;
+		busy.value = "rule";
+		try {
+			const snapshot = await source.recurringSnapshot();
+			const record = snapshot.items.find((item) => item.id === asked.itemId);
+			if (record === undefined) {
+				batch(() => {
+					question.value = undefined;
+					say({ kind: "problem", text: RULE_WORDS.gone }, asked.lineId);
+				});
+				return;
+			}
+			const request = ruleAmountRequest(record, asked.newCents, asked.scheduled, snapshot.today);
+			const result = await source.saveRecurring({ ...request, requestId: idFor("rule") });
+			pending.delete("rule");
+			if (result.kind !== "saved") {
+				say(
+					{ kind: "problem", text: result.kind === "refused" ? RULE_WORDS.failed : RULE_WORDS.gone },
+					asked.lineId,
+				);
+				return;
+			}
+			// The new rule is a new row with an id of its own, so this date's change (kept under the old row's id) no longer applies:
+			// the date reads the rule, which now says the same amount.
+			const read = await ledger.refresh();
+			batch(() => {
+				question.value = undefined;
+				say(
+					{
+						kind: "done",
+						text: `${RULE_WORDS.updated(asked.name, asked.newCents, request.schedule.start)}${read ? "" : " Reload the page to see it."}`,
+					},
+					asked.lineId,
+				);
+			});
+		} catch (error) {
+			say(
+				{
+					kind: "problem",
+					text: error instanceof DataSourceError && error.message !== "" ? error.message : RULE_WORDS.failed,
+				},
+				asked.lineId,
+			);
+		} finally {
+			busy.value = undefined;
+		}
 	};
 	const skip = async (): Promise<void> => {
 		const current = open.value;
@@ -239,6 +342,9 @@ export function createOccurrenceController(
 		notice,
 		noticeSeq,
 		focus,
+		question,
+		keepThisTime,
+		updateRule,
 		form,
 		shown,
 		openFor,

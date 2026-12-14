@@ -34,6 +34,7 @@ import {
 	dateInZone,
 	addDays,
 	instantInZone,
+	isPlainBorrowQuestion,
 	isPlainSpendQuestion,
 	momentInZone,
 	parseYearReviewQuestion,
@@ -365,10 +366,11 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 
 	// The two grammars never overlap (a spend question opens with can/is/do/..., a request to write never does: core's
 	// `bob-grammar-order` test), so the order only decides which one is tried first. The spend check goes first because it is counted.
+	// A plain "Can I borrow $150?" is read the same way (MR-285): read-only, never saved.
 	// A plain "Can I spend $12.50?" (with or without "no tax"): the app's own spend check, worded from the facts. No model, no
 	// neurons, and not one of the asker's typed-question places, so it works while Bob is resting or no model is bound. It does
 	// leave one counted line, so a loop of them can't run up the database (`reserveDirectAsk`).
-	if (isPlainSpendQuestion(question)) {
+	if (isPlainSpendQuestion(question) || isPlainBorrowQuestion(question)) {
 		const stopped = await takeDirectPlace(db, clock, now, asker, input.channel);
 		if (stopped !== undefined) return stopped;
 		const direct = await answerSpendQuestion({

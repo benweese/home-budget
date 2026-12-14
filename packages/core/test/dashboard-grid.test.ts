@@ -430,6 +430,7 @@ describe("reading a stored layout (the migration)", () => {
 			"insights-envelopes",
 			"insights-stores",
 			"insights-trend",
+			"insights-tags",
 			"year-review",
 		]);
 		expect(layout.find((w) => w.id === "tiles")?.show.tiles).toEqual(["checking", "mortgage"]);
@@ -536,6 +537,7 @@ describe("reading a stored layout (the migration)", () => {
 			"insights-envelopes",
 			"insights-stores",
 			"insights-trend",
+			"insights-tags",
 			"year-review",
 		] as const) {
 			expect(old.find((w) => w.id === id)?.hidden).toBe(true);

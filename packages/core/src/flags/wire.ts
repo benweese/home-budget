@@ -109,6 +109,7 @@ export const flagSchema: z.ZodType<Flag> = z.strictObject({
 	facts,
 	name: opt(z.string().min(1).max(200)),
 	hidden: z.boolean(),
+	asked: opt(z.strictObject({ byName: z.string().min(1).max(200), byYou: z.boolean() })),
 });
 
 export const flagsViewSchema: z.ZodType<FlagsView> = z.strictObject({
@@ -148,6 +149,17 @@ export interface FlagUndoBody {
 }
 
 export const flagUndoBodySchema: z.ZodType<FlagUndoBody> = z.strictObject({
+	flagId: flagIdSchema,
+	requestId,
+});
+
+/** What `POST /api/flags/ask` takes: a Member asks the admin to update the recurring amount behind a price that went up (MR-282). */
+export interface FlagAskBody {
+	readonly flagId: string;
+	readonly requestId: string;
+}
+
+export const flagAskBodySchema: z.ZodType<FlagAskBody> = z.strictObject({
 	flagId: flagIdSchema,
 	requestId,
 });

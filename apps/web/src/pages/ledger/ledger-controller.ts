@@ -293,7 +293,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		readyData()?.form.incomeEnvelopeOptions.map((o) => o.value) ?? [""];
 
 	const make = (snapshot: LedgerSnapshot, focus: IsoDate | undefined) => {
-		const view = ledgerView(snapshot, source.now(), focus);
+		const view = ledgerView(snapshot, source.now(), focus, pickTags.value);
 		const id = editId.value;
 		const edit = id === undefined ? undefined : ledgerEditForm(snapshot, id, source.now());
 		return {
@@ -323,6 +323,9 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	const readTags = async (): Promise<void> => {
 		try {
 			pickTags.value = (await source.definedTags()).tags;
+			// The tag chips under the lines (MR-275) read the same list: draw the page again if it came after the ledger.
+			const now = readyData();
+			if (now !== undefined) load.value = make(now.snapshot, focusDate.value);
 		} catch {
 			/* no picker */
 		}

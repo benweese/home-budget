@@ -13,13 +13,15 @@
  * which way the answer was made, why a fallback happened).
  */
 
-import { dateInZone, parseIsoDate } from "../dates.ts";
+import { addDays, dateInZone, isIsoDate, parseIsoDate, type IsoDate } from "../dates.ts";
+import { borrowAnswerText, planBorrow } from "../borrow-plan.ts";
 import type { PartnerSnapshot } from "../partner.ts";
 import { bobName, factsAnswer } from "./facts.ts";
 import { envelopeNameFor } from "../envelopes.ts";
 import { questionNamesPlace } from "../sales-tax-places.ts";
 import { bobMentions, bobQuestionAmounts, bobQuestionSaysDay, guessToolCall } from "./guess.ts";
 import { BOB_NO_NUMBERS_WORDS } from "./chips.ts";
+import { isPlainBorrowQuestion, parseBorrowQuestion } from "./borrow-question.ts";
 import { yearReviewProblem } from "./year-review-question.ts";
 import { buildPrompts, explainPrompt, parseToolCall, bobStripThinking } from "./prompts.ts";
 import {
@@ -279,6 +281,37 @@ function spendQuestionRun(
 	return run(tally, factsAnswer(result.facts), "facts", { tool: "can_i_spend" });
 }
 
+/** What a Member is told when they ask whether a borrow works: the mortgage pot is the admin's. */
+export const BOB_BORROW_ADMIN_WORDS = "Only an admin can plan a borrow from the mortgage pot.";
+
+/**
+ * The deterministic route for "can I borrow $150" (MR-285): `parseBorrowQuestion` reads it, core's `planBorrow` works it out
+ * on the asker's own snapshot, and the answer is `borrowAnswerText`. Read-only: nothing is ever saved from here. A Member is
+ * told it is the admin's. Nothing when the question names a day this can't read.
+ */
+function borrowQuestionRun(
+	question: string,
+	partner: PartnerSnapshot,
+	asker: BobAsker,
+	now: Date,
+	tally: Tally,
+): BobRun | undefined {
+	let today: IsoDate;
+	try {
+		today = parseIsoDate(dateInZone(now, partner.timeZone));
+	} catch {
+		return undefined;
+	}
+	const parsed = parseBorrowQuestion(question, { today });
+	if (parsed === undefined) return undefined;
+	if (asker.role !== "admin") return run(tally, { kind: "answer", text: BOB_BORROW_ADMIN_WORDS }, "rules");
+	const named = parsed.date === undefined || parsed.date === "today" ? today : parsed.date;
+	const date = named === "tomorrow" ? addDays(today, 1) : isIsoDate(named) ? named : undefined;
+	if (date === undefined) return undefined;
+	const plan = planBorrow(partner.ledger, today, partner.cushionCents, { date, cents: parsed.cents });
+	return run(tally, { kind: "answer", text: borrowAnswerText(plan) }, "facts");
+}
+
 /**
  * A plain spend question answered with no model, or nothing when the question is not one (then it goes the usual way). Loads only
  * Partner's snapshot, and only once the question reads as a spend check. The Worker calls this BEFORE it takes a place in the
@@ -292,7 +325,9 @@ export async function answerSpendQuestion(
 		const question = input.question.replace(/\s+/g, " ").trim();
 		if (question === "" || question.length > BOB_QUESTION_MAX) return undefined;
 		// The grammar first, with any day: most questions stop here and no data is read.
-		if (bobRefusalFor(question) !== undefined || !isPlainSpendQuestion(question)) return undefined;
+		if (bobRefusalFor(question) !== undefined) return undefined;
+		const borrowing = isPlainBorrowQuestion(question);
+		if (!borrowing && !isPlainSpendQuestion(question)) return undefined;
 		const partner = await load(input.snapshotFor.partner);
 		if (partner === undefined) {
 			return run(tally, { kind: "unavailable", text: BOB_NO_NUMBERS_WORDS }, "rules", {
@@ -300,7 +335,10 @@ export async function answerSpendQuestion(
 				detail: "no-data",
 			});
 		}
-		return spendQuestionRun(question, partner, bobVerifiedAsker(input.asker, partner), input.now, tally);
+		const asker = bobVerifiedAsker(input.asker, partner);
+		return borrowing
+			? borrowQuestionRun(question, partner, asker, input.now, tally)
+			: spendQuestionRun(question, partner, asker, input.now, tally);
 	} catch {
 		return run(tally, { kind: "unavailable", text: BOB_NO_NUMBERS_WORDS }, "rules", {
 			fallback: "tool-failed",
@@ -331,6 +369,8 @@ async function answerWith(input: BobQuestionInput, tally: Tally): Promise<BobRun
 	// A plain "can I spend $12.50" is the app's own spend check, answered from the facts: no model, no cost.
 	const direct = spendQuestionRun(question, partner, asker, now, tally);
 	if (direct !== undefined) return direct;
+	const borrow = borrowQuestionRun(question, partner, asker, now, tally);
+	if (borrow !== undefined) return borrow;
 	let today: string | undefined;
 	try {
 		today = dateInZone(now, partner.timeZone);
