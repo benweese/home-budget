@@ -61,6 +61,8 @@ import {
 	addChargeRequestSchema,
 	dashboardSnapshotSchema,
 	ledgerSnapshotSchema,
+	lineNoteAnswerSchema,
+	lineNoteBodySchema,
 	MAX_REQUEST_CENTS,
 	moveRequestSchema,
 	moveResultSchema,
@@ -146,6 +148,27 @@ describe("the wire schemas accept exactly what core produces", () => {
 		expect(ledgerSnapshotSchema.safeParse(noFacts).success).toBe(false);
 		// Not strict: the Worker may say more.
 		expect(ledgerSnapshotSchema.safeParse(overTheWire({ ...snapshot, extra: 1 })).success).toBe(true);
+	});
+
+	it("a person's note rides in the facts and the note's request and answer are checked (MR-270)", () => {
+		const snapshot = ledgerSnapshot("gomez");
+		const [first] = snapshot.entryFacts;
+		if (first === undefined) throw new Error("the demo has facts");
+		const noted = { ...snapshot, entryFacts: [{ ...first, userNote: "Team coffee #xmas" }] };
+		expect(ledgerSnapshotSchema.parse(overTheWire(noted))).toEqual(noted);
+		const tooLong = { ...snapshot, entryFacts: [{ ...first, userNote: "a".repeat(201) }] };
+		expect(ledgerSnapshotSchema.safeParse(overTheWire(tooLong)).success).toBe(false);
+		expect(lineNoteBodySchema.safeParse({ note: "Hi", requestId: "request-0001" }).success).toBe(true);
+		expect(lineNoteBodySchema.safeParse({ note: "Hi", requestId: "request-0001", extra: 1 }).success).toBe(
+			false,
+		);
+		expect(lineNoteBodySchema.safeParse({ note: "a".repeat(801), requestId: "request-0001" }).success).toBe(
+			false,
+		);
+		const kept = { ok: true, note: "Hi", repeat: false, message: "Note saved." };
+		expect(lineNoteAnswerSchema.parse(kept)).toEqual(kept);
+		expect(lineNoteAnswerSchema.parse({ ok: false, message: "No." })).toEqual({ ok: false, message: "No." });
+		expect(lineNoteAnswerSchema.safeParse({ ok: true, note: "Hi" }).success).toBe(false);
 	});
 
 	it("the Recently-added facts survive JSON unchanged, for both people", () => {

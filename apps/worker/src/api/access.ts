@@ -125,10 +125,16 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/flags/marks", access: "any" },
 	// The Lynx Ledger: its snapshot and its writes (add, edit, Private, remove, Undo). Member and Admin; see routes/ledger.ts.
 	{ method: "GET", path: "/api/snapshot/ledger", access: "any" },
+	// One planned date of a recurring item: edit it, skip it, put it back (MR-251 to MR-253). Member and Admin; never the item itself.
+	{ method: "POST", path: "/api/ledger/occurrences/edit", access: "any" },
+	{ method: "POST", path: "/api/ledger/occurrences/skip", access: "any" },
+	{ method: "POST", path: "/api/ledger/occurrences/restore", access: "any" },
 	{ method: "POST", path: "/api/ledger/transactions", access: "any" },
 	{ method: "PATCH", path: "/api/ledger/transactions/:id", access: "any" },
 	{ method: "PATCH", path: "/api/ledger/transactions/:id/private", access: "any" },
 	{ method: "POST", path: "/api/ledger/transactions/:id/remove", access: "any" },
+	// A note a person writes about any line, a bank line or a locked one included (MR-270): both roles.
+	{ method: "POST", path: "/api/ledger/transactions/:id/note", access: "any" },
 	{ method: "POST", path: "/api/ledger/transactions/:id/undo-add", access: "any" },
 	{ method: "POST", path: "/api/ledger/undo/:id", access: "any" },
 	// Putting a day's lines in order (MR-155): display only, one order for the household. Member and Admin.

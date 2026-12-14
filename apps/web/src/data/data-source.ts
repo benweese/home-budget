@@ -26,6 +26,7 @@ import type {
 	LedgerAddRequest,
 	LedgerAddResult,
 	LedgerEditPlan,
+	LineNoteAnswer,
 	LedgerEditRequest,
 	LedgerEditResult,
 	LedgerLockPlan,
@@ -102,6 +103,7 @@ import type {
 	MovementSaveBody,
 	MovementSaveResult,
 	LedgerReorderAnswer,
+	OccurrenceAnswer,
 	PartnerAddAnswer,
 	RecurringEndResult,
 	RecurringRemoveResult,
@@ -272,6 +274,37 @@ export interface ReorderDayRequest {
  */
 export type ReorderDayResult = LedgerReorderAnswer;
 
+/** A person's note on one Ledger line (MR-270). `requestId` makes a retry of one press write once. */
+export interface LineNoteRequest {
+	readonly entryId: string;
+	/** The note as typed; core's `lineNoteCheck` trims it and "" takes it off. */
+	readonly note: string;
+	readonly requestId: string;
+}
+
+/** Edit one planned date of a recurring item: the size, the name and the day as typed (MR-251). `requestId` makes a retry write once. */
+export interface EditOccurrenceRequest {
+	readonly itemId: string;
+	readonly scheduled: string;
+	readonly amountText: string;
+	readonly name: string;
+	readonly date: string;
+	readonly requestId: string;
+}
+
+/** Skip, or put back, one planned date of a recurring item. `requestId` makes a retry write once. */
+export interface OccurrenceRefRequest {
+	readonly itemId: string;
+	readonly scheduled: string;
+	readonly requestId: string;
+}
+
+/**
+ * What an occurrence write answers: saved (with the words), or an answer in words that isn't an error (a mistake on a field, the date
+ * is not there any more, nothing differs). A failed save is a {@link DataSourceError}.
+ */
+export type OccurrenceResult = OccurrenceAnswer;
+
 /** What {@link DataSource.undoTransaction} says when it worked: the Lynx Ledger deletes the transaction for good, no copy kept. */
 export { LEDGER_UNDONE_MESSAGE };
 
@@ -360,6 +393,22 @@ export interface DataSource {
 	 * `stale`. Rejects with {@link DataSourceError} when it can't be saved.
 	 */
 	reorderLedgerDay(request: ReorderDayRequest): Promise<ReorderDayResult>;
+	/**
+	 * Writes (or takes off) a person's note on one Ledger line, a bank line or a locked one included, for either role (MR-270). Core's
+	 * `lineNoteDecision` decides; the note is kept apart from the line's name and nothing else about the line changes. A note that is
+	 * refused (too long, a line private to someone else, a line that is gone) and one that is already kept come back as words, not
+	 * errors. Rejects with {@link DataSourceError} when it can't be saved.
+	 */
+	saveLineNote(request: LineNoteRequest): Promise<LineNoteAnswer>;
+	/**
+	 * Changes one planned date of a recurring item, never the item (MR-251, MR-252; core's `occurrenceEditCheck` checks it on the source's
+	 * own numbers). Both roles. The Ledger reads it back on its next snapshot.
+	 */
+	editOccurrence(request: EditOccurrenceRequest): Promise<OccurrenceResult>;
+	/** Skips one planned date of a recurring item (core's `occurrenceSkipCheck`); later dates still come. */
+	skipOccurrence(request: OccurrenceRefRequest): Promise<OccurrenceResult>;
+	/** Puts one planned date back to what the schedule says: takes a skip or a change away (core's `occurrenceRestoreCheck`). */
+	restoreOccurrence(request: OccurrenceRefRequest): Promise<OccurrenceResult>;
 	/**
 	 * Add a charge: writes the entry as the person adding it, with no spend check and no pull (core's
 	 * `dashboardAddCharge`). A request that isn't good writes nothing and comes back as problems.
