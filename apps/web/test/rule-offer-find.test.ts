@@ -75,8 +75,15 @@ describe("the offer after Find and fix", () => {
 });
 
 describe("the offer after Find and fix, with a Private line in the press", () => {
-	const run = async (makePrivate: boolean) => {
+	const run = async (makePrivate: boolean, serverCount?: (fixed: number) => number) => {
 		const mock = createMockDataSource({ now: demoNow, as: "admin" });
+		if (serverCount !== undefined) {
+			const real = mock.bulkFixEnvelopes.bind(mock);
+			mock.bulkFixEnvelopes = async (body) => {
+				const answer = await real(body);
+				return answer.ok ? { ...answer, fixed: serverCount(answer.fixed) } : answer;
+			};
+		}
 		const target = (await mock.searchLedger(ALL)).rows.find(movable);
 		if (target === undefined || !target.fix.ok) throw new Error("no line");
 		const envelope = target.fix.envelopeIds.find((e) => e !== "" && e !== target.envelopeId) ?? "";
@@ -106,5 +113,10 @@ describe("the offer after Find and fix, with a Private line in the press", () =>
 		expect(row.private).toBe(true);
 		expect(ctrl.ruleOffer.question.value).toBeUndefined();
 		expect(ctrl.ruleOffer.said.value).toBe("");
+	});
+
+	it("asks nothing when the server fixed another number of lines than the ones that moved (some were skipped)", async () => {
+		const { ctrl } = await run(false, (fixed) => fixed + 1);
+		expect(ctrl.ruleOffer.question.value).toBeUndefined();
 	});
 });

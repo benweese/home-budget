@@ -389,6 +389,34 @@ describe("the offer after an edit moves a line to another envelope", () => {
 		expect(ctrl.ruleOffer.preview.value).toBeUndefined();
 	});
 
+	it("a retry after a failed Yes reuses the press id only for the same row", async () => {
+		const { ctrl, mock } = await ready();
+		await moveLine(ctrl, "The Raven's Roost", "2026-12-02");
+		const sent: string[] = [];
+		const original = mock.saveAlias.bind(mock);
+		let fail = true;
+		mock.saveAlias = async (body) => {
+			sent.push(body.requestId);
+			if (fail) throw new Error("offline");
+			return original(body);
+		};
+		await ctrl.ruleOffer.yes();
+		// Someone edits that alias's notes meanwhile: the row Yes would write is no longer the one the first try sent.
+		const row = (await mock.aliasesSnapshot()).aliases.find((a) => a.merchant === "The Raven's Roost");
+		if (row === undefined) throw new Error("fixture");
+		fail = false;
+		const direct = original.bind(mock);
+		await direct({
+			...row,
+			cardPayment: row.cardPayment === true,
+			notes: "edited meanwhile",
+			requestId: "other",
+		});
+		await ctrl.ruleOffer.yes();
+		expect(sent).toHaveLength(2);
+		expect(sent[1]).not.toBe(sent[0]);
+	});
+
 	it("keeps the question and says so when the server can't be reached; a retry is the same press", async () => {
 		const { ctrl, mock } = await ready();
 		await moveLine(ctrl, "The Raven's Roost", "2026-12-02");

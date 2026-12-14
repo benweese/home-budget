@@ -53,6 +53,8 @@ export function createRuleOffer(source: DataSource, makeRequestId: () => string 
 	let input: RuleInput | undefined;
 	/** The press's request id, made on the first Yes and kept until the server answers, so a retry writes once. */
 	let pressId: string | undefined;
+	/** The row that id was used for: a retry that would write a different row gets a new id (never the old one with new words). */
+	let pressRow: string | undefined;
 	let epoch = 0;
 	let previewSeq = 0;
 
@@ -183,6 +185,9 @@ export function createRuleOffer(source: DataSource, makeRequestId: () => string 
 				applyEarlier.value && shown?.kind === "ready" && shown.count > 0
 					? { asOf: shown.asOf, count: shown.count }
 					: undefined;
+			const row = JSON.stringify(fresh.request) + JSON.stringify(apply ?? null);
+			if (pressRow !== row) pressId = undefined;
+			pressRow = row;
 			const result = await source.saveAlias({
 				...fresh.request,
 				requestId: (pressId ??= makeRequestId()),

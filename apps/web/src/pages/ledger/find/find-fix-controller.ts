@@ -340,7 +340,11 @@ export function createFindFixController(
 				const moved = sent.filter(
 					(r) => r.fix.ok && r.fix.envelopeIds.includes(sentEnvelope) && r.envelopeId !== sentEnvelope,
 				);
-				const name = moved.every((r) => r.amountCents < 0) ? bulkRuleMerchant(moved) : undefined;
+				// The server says only how many it fixed: if that is not the number picked here, some were skipped, so ask nothing.
+				const name =
+					answer.fixed === moved.length && moved.every((r) => r.amountCents < 0)
+						? bulkRuleMerchant(moved)
+						: undefined;
 				if (name !== undefined) {
 					void ruleOffer.propose({
 						role: "admin",
