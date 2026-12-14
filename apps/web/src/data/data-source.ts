@@ -26,6 +26,7 @@ import type {
 	LedgerAddRequest,
 	LedgerAddResult,
 	LedgerEditPlan,
+	LineNoteAnswer,
 	LedgerEditRequest,
 	LedgerEditResult,
 	LedgerLockPlan,
@@ -273,6 +274,14 @@ export interface ReorderDayRequest {
  */
 export type ReorderDayResult = LedgerReorderAnswer;
 
+/** A person's note on one Ledger line (MR-270). `requestId` makes a retry of one press write once. */
+export interface LineNoteRequest {
+	readonly entryId: string;
+	/** The note as typed; core's `lineNoteCheck` trims it and "" takes it off. */
+	readonly note: string;
+	readonly requestId: string;
+}
+
 /** Edit one planned date of a recurring item: the size, the name and the day as typed (MR-251). `requestId` makes a retry write once. */
 export interface EditOccurrenceRequest {
 	readonly itemId: string;
@@ -384,6 +393,13 @@ export interface DataSource {
 	 * `stale`. Rejects with {@link DataSourceError} when it can't be saved.
 	 */
 	reorderLedgerDay(request: ReorderDayRequest): Promise<ReorderDayResult>;
+	/**
+	 * Writes (or takes off) a person's note on one Ledger line, a bank line or a locked one included, for either role (MR-270). Core's
+	 * `lineNoteDecision` decides; the note is kept apart from the line's name and nothing else about the line changes. A note that is
+	 * refused (too long, a line private to someone else, a line that is gone) and one that is already kept come back as words, not
+	 * errors. Rejects with {@link DataSourceError} when it can't be saved.
+	 */
+	saveLineNote(request: LineNoteRequest): Promise<LineNoteAnswer>;
 	/**
 	 * Changes one planned date of a recurring item, never the item (MR-251, MR-252; core's `occurrenceEditCheck` checks it on the source's
 	 * own numbers). Both roles. The Ledger reads it back on its next snapshot.

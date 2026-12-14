@@ -9,6 +9,8 @@
  */
 
 import {
+	LINE_NOTE_MAX,
+	LINE_NOTE_WORDS,
 	addDays,
 	buildForecast,
 	remindInAWeek,
@@ -721,6 +723,125 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				);
 				expect(error).toBeInstanceOf(DataSourceError);
 				expect((await source.relockTransaction({ entryId: line.id, requestId: requestId() })).ok).toBe(true);
+			});
+		});
+
+		describe.runIf(world.ledger === true)("The Lynx Ledger: a person's note on a line (MR-270)", () => {
+			const addLine = async (source: DataSource, note: string, over: Partial<LedgerAddRequest> = {}) => {
+				const added = await source.addTransaction({
+					direction: "out",
+					amountText: "4.20",
+					note,
+					date: "2026-12-03",
+					private: false,
+					...over,
+					requestId: requestId(),
+				});
+				if (!added.ok) throw new Error("the add should have worked");
+				return added.entryId;
+			};
+			const noteOf = async (source: DataSource, id: string) =>
+				(await source.ledgerSnapshot()).entryFacts.find((f) => f.entryId === id)?.userNote;
+
+			it("either person writes one on a line, it shows for both, and the line's own name stays", async () => {
+				const admin = await world.open("gomez");
+				const id = await addLine(admin, unique("noted "));
+				const nameBefore = (await admin.ledgerSnapshot()).ledger.entries.find((e) => e.id === id)?.note;
+				expect(
+					await admin.saveLineNote({ entryId: id, note: "  Paid  back ", requestId: requestId() }),
+				).toEqual({
+					ok: true,
+					note: "Paid back",
+					repeat: false,
+					message: LINE_NOTE_WORDS.saved,
+				});
+				expect(await noteOf(admin, id)).toBe("Paid back");
+				// Two sources of one household (the real Worker) show it to the other person and take theirs; the mock keeps one person each.
+				if (world.shared === true) {
+					const member = await world.open("morticia");
+					expect(await noteOf(member, id)).toBe("Paid back");
+					expect(
+						await member.saveLineNote({ entryId: id, note: "Paid back twice", requestId: requestId() }),
+					).toMatchObject({ ok: true, repeat: false });
+					expect(await noteOf(admin, id)).toBe("Paid back twice");
+				}
+				expect((await admin.ledgerSnapshot()).ledger.entries.find((e) => e.id === id)?.note).toBe(nameBefore);
+			});
+
+			it("a Member writes a note on a line too", async () => {
+				const member = await world.open("morticia");
+				const id = await addLine(member, unique("noted "));
+				expect(
+					await member.saveLineNote({ entryId: id, note: "Mine", requestId: requestId() }),
+				).toMatchObject({
+					ok: true,
+					repeat: false,
+				});
+				expect(await noteOf(member, id)).toBe("Mine");
+			});
+
+			it("takes a note off with empty text, says so when nothing changes, and a retry writes once", async () => {
+				const source = await world.open("gomez");
+				const id = await addLine(source, unique("noted "));
+				const rid = requestId();
+				const first = await source.saveLineNote({ entryId: id, note: "Keep", requestId: rid });
+				expect(await source.saveLineNote({ entryId: id, note: "Different", requestId: rid })).toEqual(first);
+				expect(await noteOf(source, id)).toBe("Keep");
+				expect(await source.saveLineNote({ entryId: id, note: "Keep", requestId: requestId() })).toEqual({
+					ok: true,
+					note: "Keep",
+					repeat: true,
+					message: LINE_NOTE_WORDS.same,
+				});
+				expect(await source.saveLineNote({ entryId: id, note: "", requestId: requestId() })).toMatchObject({
+					ok: true,
+					note: "",
+					message: LINE_NOTE_WORDS.cleared,
+				});
+				expect(await noteOf(source, id)).toBeUndefined();
+			});
+
+			it("refuses too long a note, a missing line and someone else's Private line, in words, writing nothing", async () => {
+				const admin = await world.open("gomez");
+				const id = await addLine(admin, unique("noted "));
+				expect(
+					await admin.saveLineNote({
+						entryId: id,
+						note: "x".repeat(LINE_NOTE_MAX + 1),
+						requestId: requestId(),
+					}),
+				).toEqual({ ok: false, message: LINE_NOTE_WORDS.tooLong });
+				expect(await noteOf(admin, id)).toBeUndefined();
+				expect(
+					await admin.saveLineNote({ entryId: "no-such-line", note: "Hi", requestId: requestId() }),
+				).toEqual({ ok: false, message: LINE_NOTE_WORDS.notThere });
+				const secret = await addLine(admin, unique("secret "), { private: true });
+				if (world.shared === true) {
+					const member = await world.open("morticia");
+					expect(
+						await member.saveLineNote({ entryId: secret, note: "Peek", requestId: requestId() }),
+					).toEqual({
+						ok: false,
+						message: LINE_NOTE_WORDS.privateLine,
+					});
+					expect(
+						(await admin.saveLineNote({ entryId: secret, note: "Mine", requestId: requestId() })).ok,
+					).toBe(true);
+					expect(await noteOf(member, secret)).toBeUndefined();
+				}
+			});
+
+			it("is found by a word in it and by a tag in it", async () => {
+				const source = await world.open("gomez");
+				const id = await addLine(source, unique("noted "));
+				const word = unique("zorble");
+				await source.saveLineNote({ entryId: id, note: `${word} for #xmas`, requestId: requestId() });
+				const found = await source.findLedgerLines({ ...NO_FILTERS, text: word, limit: 50 });
+				expect(found.days.flatMap((d) => d.lines.map((l) => [l.id, l.userNote]))).toEqual([
+					[id, `${word} for #xmas`],
+				]);
+				const tagged = await source.findLedgerLines({ ...NO_FILTERS, tag: "xmas", text: word, limit: 50 });
+				expect(tagged.count).toBe(1);
 			});
 		});
 

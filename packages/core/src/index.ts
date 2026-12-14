@@ -1104,6 +1104,17 @@ export {
 	type LedgerSnapshot,
 } from "./ledger.ts";
 export {
+	LINE_NOTE_MAX,
+	LINE_NOTE_WORDS,
+	lineNoteCheck,
+	lineNoteDecision,
+	lineNoteForm,
+	textWithLineNote,
+	type LineNoteAnswer,
+	type LineNoteCheck,
+	type LineNoteForm,
+} from "./line-note.ts";
+export {
 	EMPTY_DAY_WORDS,
 	ledgerBalance,
 	shortDay,

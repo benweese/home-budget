@@ -10,6 +10,7 @@ import { Icon } from "../../components/Icon.tsx";
 import { Money } from "../../components/Money.tsx";
 import { EntryFlag } from "../flags/EntryFlag.tsx";
 import { TagChips } from "./TagChips.tsx";
+import { LineNoteText } from "./LineNote.tsx";
 import { handleProps, pointerHandleProps, stepOfKey, type DragState } from "../../move/drag-move.ts";
 
 /** A comma that only a screen reader hears, between the chips of one entry (they are spans inside a button). */
@@ -333,6 +334,7 @@ export function EntryButton({
 				</div>
 				<TagChips chips={entry.tagChips ?? []} />
 				<EntryFlag entryId={entry.id} />
+				<LineNoteText note={entry.userNote} />
 			</li>
 		);
 	}
@@ -380,6 +382,7 @@ export function EntryButton({
 			</button>
 			<TagChips chips={entry.tagChips ?? []} />
 			<EntryFlag entryId={entry.id} />
+			<LineNoteText note={entry.userNote} />
 			{reorderHere !== undefined && <ReorderBar entry={entry} reorder={reorderHere} />}
 		</li>
 	);

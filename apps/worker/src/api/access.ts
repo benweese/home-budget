@@ -133,6 +133,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "PATCH", path: "/api/ledger/transactions/:id", access: "any" },
 	{ method: "PATCH", path: "/api/ledger/transactions/:id/private", access: "any" },
 	{ method: "POST", path: "/api/ledger/transactions/:id/remove", access: "any" },
+	// A note a person writes about any line, a bank line or a locked one included (MR-270): both roles.
+	{ method: "POST", path: "/api/ledger/transactions/:id/note", access: "any" },
 	{ method: "POST", path: "/api/ledger/transactions/:id/undo-add", access: "any" },
 	{ method: "POST", path: "/api/ledger/undo/:id", access: "any" },
 	// Putting a day's lines in order (MR-155): display only, one order for the household. Member and Admin.

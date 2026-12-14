@@ -165,6 +165,8 @@ export interface LedgerEntryView {
 	readonly needsNote: boolean;
 	/** The defined tags the line's note carries, as chips under the line (MR-275); none when the note is withheld or has none. */
 	readonly tagChips?: readonly LineTagChip[];
+	/** A note a person wrote about the line (MR-270); none when there is none or the description is withheld. */
+	readonly userNote?: string;
 }
 
 export interface LedgerContext {
@@ -295,6 +297,9 @@ export function entryView(
 		// A withheld description says nothing, so neither does a "needs a note" born of it.
 		needsNote: !withheld && needsPaymentNote(entry.note),
 		...(tagChips.length === 0 ? {} : { tagChips }),
+		...(withheld || facts.userNote === undefined || facts.userNote === ""
+			? {}
+			: { userNote: facts.userNote }),
 	};
 }
 

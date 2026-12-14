@@ -26,7 +26,8 @@ export type IconName =
 	| "spend"
 	| "ledger"
 	| "savings"
-	| "bob";
+	| "bob"
+	| "note";
 
 const paths: Record<IconName, string> = {
 	check: "M5 12.5l4.5 4.5L19 7.5",
@@ -66,6 +67,8 @@ const paths: Record<IconName, string> = {
 	// short legs and an eye. The ring and the gap are the only fine detail, so the heavier `bold` stroke still leaves a gap.
 	savings:
 		"M12.5 9.4H15.2L16.5 7L19.2 9.8C20.4 10.8 21.2 12.3 21.2 14.1C21.2 16.9 19.4 19 16.8 19.5H6.6C4 18.6 2.3 16.7 2.3 14.2C2.3 11.5 4.4 9.4 7 9.4H7.5M7.2 19.5v2.2M16 19.5v2.2M17.2 13.6h.01M10 2.1a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z",
+	// A page with a folded corner and two lines of writing: a person's note on a Ledger line (the word "Note" is beside it).
+	note: "M6 3.5h8.5L18 7v13.5H6zM14.5 3.5V7H18M9 11.5h6M9 15.5h6",
 	bob: "M5 4l3.5 3.5h7L19 4v9a7 7 0 0 1-14 0V4zM9.5 12h.01M14.5 12h.01M10.5 16h3",
 	// Two columns of three dots: a bar to drag a card by (its words say "Move").
 	grip: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",

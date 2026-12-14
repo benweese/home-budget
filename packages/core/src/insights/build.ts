@@ -9,6 +9,7 @@
 import { compareDates, dateInZone, type IsoDate } from "../dates.ts";
 import type { TagTotalsView } from "../tag-totals.ts";
 import { tagTotalsView } from "../tag-totals.ts";
+import { textWithLineNote } from "../line-note.ts";
 import { highlightsOf } from "./highlights.ts";
 import { spendLines, type EnvelopeLabel, type SpendLine, type StoreLabel } from "./lines.ts";
 import {
@@ -326,13 +327,15 @@ function tagTotalsOf(input: InsightsInput, today: IsoDate, current: MonthKey): T
 	const tags = input.tags ?? { defined: [], words: [], hiddenEntryIds: [] };
 	const moved = new Set(input.entryFacts.filter((f) => f.movement === true).map((f) => f.entryId));
 	const hidden = new Set(tags.hiddenEntryIds);
+	const userNotes = new Map(input.entryFacts.map((f) => [f.entryId, f.userNote]));
 	return tagTotalsView(
 		input.entries
 			.filter((entry) => !moved.has(entry.id))
 			.map((entry) => ({
 				date: entry.date,
 				amountCents: entry.amountCents,
-				note: entry.note,
+				// A person's own note keeps its tags counted (MR-270).
+				note: textWithLineNote(entry.note, userNotes.get(entry.id)),
 				hidden: hidden.has(entry.id),
 			})),
 		tags.defined,

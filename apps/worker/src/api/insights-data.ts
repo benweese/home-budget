@@ -33,6 +33,9 @@ const masked = (envelope: Envelope, privacy: Privacy): Envelope =>
 		? { ...envelope, id: privacy.id(envelope.id), name: PRIVATE_NAME, tag: privacy.id(envelope.id) }
 		: envelope;
 
+const hasUserNote = (entry: { readonly userNote?: string | undefined }): boolean =>
+	entry.userNote !== undefined && entry.userNote !== "";
+
 /** Reads the last `months` calendar months (this one included) and builds the page's view for `viewer`. */
 export async function loadInsights(
 	db: Db,
@@ -54,7 +57,7 @@ export async function loadInsights(
 	const settings = settingsOn(household, clock);
 	const privacy = privacyFor(household, viewer);
 	const entryFacts = household.entries.flatMap((entry): LedgerEntryFacts[] =>
-		entry.movementKind === undefined && entry.privateBy === undefined
+		entry.movementKind === undefined && entry.privateBy === undefined && !hasUserNote(entry)
 			? []
 			: [
 					{
@@ -63,6 +66,10 @@ export async function loadInsights(
 						confirmed: entry.confirmed,
 						...(entry.movementKind === undefined ? {} : { movement: true }),
 						...(entry.privateBy === undefined ? {} : { privateBy: entry.privateBy }),
+						// A person's note is read for tag counts only (MR-270); a line the viewer may not read carries none.
+						...(!hasUserNote(entry) || privacy.entryHidden(entry.id)
+							? {}
+							: { userNote: privacy.note(entry.userNote ?? "") }),
 					},
 				],
 	);

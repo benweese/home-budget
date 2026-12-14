@@ -22,6 +22,7 @@ import {
 	type LedgerFindQuery,
 	type LedgerFound,
 } from "./ledger-find.ts";
+import { LINE_NOTE_MAX } from "./line-note.ts";
 
 // See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
 z.config({ jitless: true });
@@ -124,6 +125,7 @@ const lineSchema: z.ZodType<FoundLine> = z.object({
 	envelope: z.string(),
 	owner: opt(z.object({ id: z.string(), name: z.string(), avatar: z.enum(AVATAR_KEYS).nullable() })),
 	recurring: z.boolean(),
+	userNote: opt(z.string().max(LINE_NOTE_MAX)),
 });
 
 const dayGroupSchema: z.ZodType<FoundDay> = z.object({
