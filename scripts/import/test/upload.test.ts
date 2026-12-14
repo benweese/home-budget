@@ -520,7 +520,8 @@ describe("export: refusals (nothing is written)", () => {
 		expect(ghost.exitCode).toBe(1);
 		expect(words(ghost)).toContain("FOREIGN KEY constraint failed");
 		nothingWritten(w2);
-	});
+		// two full loads of every migration: slower with each migration, so it gets more than the 5 s default
+	}, 30_000);
 
 	it("refuses when the migrated copy ends with rows the dump doesn't account for", () => {
 		const w = loadedWorld();

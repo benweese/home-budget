@@ -455,6 +455,11 @@ export const entries = sqliteTable(
 		/** The entry once needed a note (a bare Venmo): its note stays open to edit after it locks. */
 		neededNote: bool("needed_note").notNull().default(false),
 		/**
+		 * A note a person wrote about this line (MR-270), kept apart from `note` (the line's name, which reconcile and an alias
+		 * may rewrite): nothing automatic ever writes it, and it is the only column a note press touches. Null = none.
+		 */
+		userNote: text("user_note"),
+		/**
 		 * An admin unlocked this bank-matched Posted entry (MR-140): open to edit, still the bank's line, locked again by the next
 		 * bank check that matches it (or by the admin). Only ever 1 while Posted and not confirmed; every writer that moves the
 		 * status, confirms it or takes the bank's amount sets it back to 0.
@@ -980,7 +985,7 @@ export const flagDismissals = sqliteTable(
 
 /**
  * A Member's request that the admin update the recurring amount behind a price that went up (MR-282, docs/flags.md). Append-only like
- * the other logs (migration 0039's triggers) and never changes the Recurring page: the admin still presses Yes or No. One row per flag
+ * the other logs (migration 0040's triggers) and never changes the Recurring page: the admin still presses Yes or No. One row per flag
  * id at most (a unique index), so a second press, by anyone, asks nothing new. `flag_id` is a flag's stable id (a hash, no text from the
  * household) and is only written for a price-up flag the rules raise right then. `request_id` makes a press idempotent.
  */

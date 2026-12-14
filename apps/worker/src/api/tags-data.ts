@@ -9,6 +9,7 @@
  */
 
 import {
+	textWithLineNote,
 	HOUSEHOLD,
 	unlistedNoteTags,
 	withTagAliases,
@@ -71,7 +72,9 @@ export function tagsSnapshotOf(
 ): TagsSnapshot {
 	const privacy = privacyFor(household, viewer);
 	const words = tagWordsOf(household, viewer, false);
-	const notes = household.entries.map((e) => privacy.entryNote(e.id, e.note));
+	const notes = household.entries.map((e) =>
+		privacy.entryNote(e.id, textWithLineNote(e.note, privacy.entryHidden(e.id) ? undefined : e.userNote)),
+	);
 	return { tags, words, unlisted: unlistedNoteTags(notes, tags, words).slice(0, UNLISTED_MAX) };
 }
 

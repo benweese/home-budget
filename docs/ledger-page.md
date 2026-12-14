@@ -125,6 +125,13 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   carry it), and focus stays on the button. A marked line shows **"Flag: look at this later"** under it, an ordinary flag disclosure with
   the reason and It's fine / Remind me in a week (see [Warning flags](./flags#look-at-this-later)). There is no such button in the list of
   days. A mark is not a tag.
+- **Your note (MR-270 to MR-272).** A group named **Note on this transaction** (above Look at this later) has one text box, **Your note**, its own
+  **Save note** button and a status line. Either person can write, change or take off a note on **any** line they can read: a bank line, a bare Venmo line
+  and a locked one included, with no unlock. It is kept **apart from the line's name** (which a bank pull or an alias may rewrite), so it is never overwritten,
+  and it changes nothing about the line. At most 200 characters, one line (an empty box and Save note take it off). Enter in the box saves the note, not the
+  form. The note shows as **"Note: ..."** under the line (outside its button), and Search finds a line by a word in it or a `#tag` in it. A `#tag` in a note is read
+  for search and tag counts only and never places money. Someone else's Private line shows no note and takes none. Each save leaves one audit line (who and
+  when, never the words); a save that changes nothing says so and writes nothing.
 - **Save changes** writes it. A box under the form says what was done ("Saved. Lurch Hardware, -$35.00, Charged.") with
   **Undo**; focus goes back to the entry's button.
 - **Remove this transaction** (Planned and Charged only; Pending and Posted say why there is no button) asks first:
@@ -270,13 +277,13 @@ balance whatever order its lines are in.
 ## Change or skip one planned date (MR-251 to MR-254)
 
 A planned line that comes from a recurring item has no transaction behind it, so it used to have no Edit. Now each one
-is a button, "Edit this one: <name>", and the panel it opens says in words that it changes only this date ("Changes only
+is a button, "Edit this one: &lt;name>", and the panel it opens says in words that it changes only this date ("Changes only
 this date. The recurring item and every other date stay as they are.").
 
 - **Edit this one** changes the amount, the name or the day for that one date (the day within 31 days of the schedule's
   own day, never before today). The line then says what changed ("Was $X, planned Dec 10"). The rule on the Recurring
   page is untouched.
-- **Skip this one** takes the date out of the day and lists it under the day as "Skipped for <day> only", with
+- **Skip this one** takes the date out of the day and lists it under the day as "Skipped for &lt;day> only", with
   **Put it back**. Later dates still come.
 - **Put it back** (also in the edit panel of a changed date) removes the change, so the date reads as the schedule says.
 - Both people may do this (it is the household's plan, not an admin setting). Each write is audited with fixed words and no
