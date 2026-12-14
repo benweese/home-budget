@@ -574,7 +574,7 @@ describe("width, hide and add, and what a card shows", () => {
 		await settle();
 		ctrl.resetLayout("phone");
 		await settle();
-		expect(sent).toEqual(["wide:14", "phone:14", "phone:usual"]);
+		expect(sent).toEqual(["wide:15", "phone:15", "phone:usual"]);
 	});
 
 	it("does nothing before the page has loaded", () => {

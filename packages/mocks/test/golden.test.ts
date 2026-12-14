@@ -150,6 +150,7 @@ import {
 	mortgageNoteKind,
 	mortgagePaydayShifts,
 	mortgagePot,
+	planBorrow,
 	moveProblems,
 	newTypedEntry,
 	nextBusinessDay,
@@ -214,6 +215,10 @@ import {
 	tagFormCheck,
 	tagNameProblem,
 	tagUsage,
+	pickerTagOf,
+	lineTagChips,
+	tagSearchPath,
+	tagTotalsView,
 	takenWordProblem,
 	tagArchiveCheck,
 	tagBasis,
@@ -776,6 +781,37 @@ describe("The Escrow split (MR-181)", () => {
 					mortgageWords: settings.mortgageWords,
 				}).map((end) => [recurring[Number(end.id.slice("recurring-".length))]?.name, end.endOn]),
 			).toEqual([["Mortgage set-aside", "2026-12-02"]]);
+		},
+	);
+});
+
+describe("Plan a borrow (MR-285)", () => {
+	const on = {
+		...forecastInput,
+		mortgageMonthly: [{ from: d("2026-01-01"), cents: 145_000 }],
+	};
+	const plan = (date: string, cents: number) =>
+		planBorrow(on, demoToday, settings.cushionCents, { date: d(date), cents });
+
+	rule(
+		"MR-285",
+		"$150.00 on Dec 10: the pot $725.00 → $575.00, Dec 18's transfer $725.00 → $875.00; Dec 3 has no pot to borrow from",
+		() => {
+			const p = plan("2026-12-10", 15_000);
+			expect(p).toMatchObject({
+				status: "ok",
+				potBeforeCents: 72_500,
+				potAfterCents: 57_500,
+				refillTotalCents: 15_000,
+				shortCents: 0,
+			});
+			expect(p.refills).toEqual([
+				{ date: d("2026-12-18"), beforeCents: 72_500, afterCents: 87_500, extraCents: 15_000 },
+			]);
+			// Dec 3 is today and the Dec 4 set-aside hasn't happened: the pot is $0.00, so nothing can be borrowed.
+			const early = plan("2026-12-03", 15_000);
+			expect(early.status).toBe("blocked");
+			expect(early.issues.at(0)?.text).toBe("The pot only has $0.00 on Thu, Dec 3.");
 		},
 	);
 });
@@ -1347,6 +1383,29 @@ describe("recently added (MR-105)", () => {
 			expect(gomez.at(4)?.envelope).toBe("Gomez's train set");
 		},
 	);
+});
+
+describe("recently added in the ordinary demo (MR-105)", () => {
+	it("MR-105: the plain demo already shows four rows, newest first, without moving any balance", () => {
+		const morticia = recentlyAdded(partnerSnapshot("morticia"), demoNow).rows;
+		expect(
+			morticia.map((r) => [r.label, r.amountText, r.addedBy.name, r.addedText, r.canUndo, r.undoReason]),
+		).toEqual([
+			["The Raven's Roost", "−$26.50", "Morticia", "yesterday, 2:00 PM", false, "changed"],
+			["Private", "−$129.00", "Gomez", "yesterday, 8:00 AM", false, "not-yours"],
+			["Hemlock & Co.", "−$42.00", "Morticia", "Tue, Dec 1, 10:00 AM", false, "locked"],
+			["Venmo payment", "$65.00", "Gomez", "Mon, Nov 30, 10:00 AM", false, "not-yours"],
+		]);
+		const gomez = recentlyAdded(partnerSnapshot("gomez"), demoNow).rows;
+		expect(gomez.map((r) => [r.label, r.canUndo, r.undoReason])).toEqual([
+			["The Raven's Roost", false, "changed"],
+			["Model Rail Emporium", true, undefined],
+			["Hemlock & Co.", false, "locked"],
+			["Venmo payment", false, "changed"],
+		]);
+		// The bank's own Graveside Grocer line is not something anyone added, so it never shows.
+		expect(gomez.some((r) => r.label === "Graveside Grocer")).toBe(false);
+	});
 });
 
 describe("the Reconcile page (MR-106)", () => {
@@ -4748,6 +4807,49 @@ describe("tags (MR-190 to MR-193)", () => {
 		expect(usage.untaggedCount).toBe(1);
 		expect(usage.unlisted).toEqual([]);
 	});
+
+	rule(
+		"MR-275",
+		"a defined tag in a note is one chip that searches for the word as written; other words are not",
+		() => {
+			const list = defined.map(pickerTagOf);
+			expect(lineTagChips("Dinner #gift #Gift #pumpkins #groceries", list, words)).toEqual([
+				{ tagId: "tag-3", label: "Gift", query: "gift" },
+			]);
+			expect(tagSearchPath("/ledger/search", "gift")).toBe("/ledger/search?tag=gift");
+		},
+	);
+
+	rule(
+		"MR-276",
+		"tag totals sum one row, count a line the viewer may not read as Private and never name its tag",
+		() => {
+			const list = defined.map(pickerTagOf);
+			const line = (date: string, amountCents: number, note: string, hidden = false) => ({
+				date: d(date),
+				amountCents,
+				note,
+				hidden,
+			});
+			const view = tagTotalsView(
+				[
+					line("2026-12-01", -1_200, "Power #bill"),
+					line("2026-12-02", -3_000, "Bday #bill #gift"),
+					line("2026-12-03", 500, "Return #gift"),
+					line("2026-12-04", -5_400, "Florist #gift", true),
+				],
+				list,
+				words,
+				{ from: d("2026-12-01"), to: d("2026-12-10") },
+				"December 2026, so far",
+			);
+			expect(view.rows.map((r) => [r.label, r.text])).toEqual([
+				["Bill", "2 lines, $42.00 out"],
+				["Gift", "2 lines, $30.00 out, $5.00 in"],
+			]);
+			expect(view.private?.text).toBe("1 line, $54.00 out");
+		},
+	);
 
 	rule(
 		"MR-193",

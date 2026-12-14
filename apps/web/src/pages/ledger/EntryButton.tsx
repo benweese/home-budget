@@ -9,6 +9,7 @@ import { Button } from "../../components/Button.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Money } from "../../components/Money.tsx";
 import { EntryFlag } from "../flags/EntryFlag.tsx";
+import { TagChips } from "./TagChips.tsx";
 import { LineNoteText } from "./LineNote.tsx";
 import { handleProps, pointerHandleProps, stepOfKey, type DragState } from "../../move/drag-move.ts";
 
@@ -334,6 +335,7 @@ export function EntryButton({
 				<div class="ledger-entry-body">
 					<EntryContent entry={entry} />
 				</div>
+				<TagChips chips={entry.tagChips ?? []} />
 				<EntryFlag entryId={entry.id} />
 				<LineNoteText note={entry.userNote} />
 			</li>
@@ -381,6 +383,7 @@ export function EntryButton({
 				<span class="visually-hidden">{entry.lock || entry.withheld ? "View " : "Edit "}</span>
 				<EntryContent entry={entry} />
 			</button>
+			<TagChips chips={entry.tagChips ?? []} />
 			<EntryFlag entryId={entry.id} />
 			<LineNoteText note={entry.userNote} />
 			{reorderHere !== undefined && <ReorderBar entry={entry} reorder={reorderHere} />}

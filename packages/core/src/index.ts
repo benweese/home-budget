@@ -196,6 +196,25 @@ export {
 	type MortgageKind,
 } from "./mortgage.ts";
 export {
+	BORROW_MAX_CENTS,
+	BORROW_NOTE,
+	borrowAnswerText,
+	borrowEntryOf,
+	borrowFormCheck,
+	borrowHeadline,
+	borrowRows,
+	latestBorrowDate,
+	planBorrow,
+	type BorrowField,
+	type BorrowFormCheck,
+	type BorrowIssue,
+	type BorrowPlan,
+	type BorrowRefill,
+	type BorrowRow,
+	type BorrowRequest,
+	type BorrowStatus,
+} from "./borrow-plan.ts";
+export {
 	mortgageSetAsideEnds,
 	type RetireEnd,
 	type RetireInput,
@@ -335,6 +354,16 @@ export {
 	type TagWord,
 	type UnlistedTag,
 } from "./defined-tags.ts";
+export { lineTagChips, tagSearchPath, type LineTagChip } from "./tag-chips.ts";
+export {
+	TAG_TOTALS_PRIVATE,
+	TAG_TOTALS_ROWS,
+	tagFiguresText,
+	tagTotalsView,
+	type TagTotalRow,
+	type TagTotalsEntry,
+	type TagTotalsView,
+} from "./tag-totals.ts";
 export { pickTag, tagChoices, unpickTag, type TagChoice, type TagPick } from "./tag-picker.ts";
 export {
 	ENTRY_KINDS,

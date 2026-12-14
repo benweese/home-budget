@@ -54,6 +54,7 @@ const WIDE_USUAL = [
 	"insights-envelopes",
 	"insights-stores",
 	"insights-trend",
+	"insights-tags",
 ] as const;
 /** The Insights widgets, in the order the app lays them out (after everything else). */
 const INSIGHTS = [
@@ -62,6 +63,7 @@ const INSIGHTS = [
 	"insights-envelopes",
 	"insights-stores",
 	"insights-trend",
+	"insights-tags",
 ] as const;
 const PHONE_USUAL = [
 	"verdict",
@@ -78,6 +80,7 @@ const PHONE_USUAL = [
 	"insights-envelopes",
 	"insights-stores",
 	"insights-trend",
+	"insights-tags",
 ] as const;
 
 const layoutOf = (mode: DashboardMode, saved?: StoredLayout, role: "admin" | "member" = "admin") =>

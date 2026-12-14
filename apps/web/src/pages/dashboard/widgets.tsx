@@ -284,6 +284,7 @@ export const WIDGET_VIEWS: Readonly<Record<MovableWidgetId, WidgetView>> = {
 	"insights-envelopes": insights("insights-envelopes"),
 	"insights-stores": insights("insights-stores"),
 	"insights-trend": insights("insights-trend"),
+	"insights-tags": insights("insights-tags"),
 };
 
 /** One widget as the page reads it: the table's facts and the page's view together. */
