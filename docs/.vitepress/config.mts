@@ -51,6 +51,7 @@ export default defineConfig({
 					{ text: "The dashboard", link: "/dashboard" },
 					{ text: "Warning flags", link: "/flags" },
 					{ text: "Insights widgets", link: "/insights" },
+					{ text: "Year in review", link: "/year-review" },
 					{ text: "The Lynx Ledger", link: "/ledger-page" },
 					{ text: "The Reconcile page", link: "/reconcile-page" },
 					{ text: "The Aliases page", link: "/aliases-page" },
