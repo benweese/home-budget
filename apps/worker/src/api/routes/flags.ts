@@ -8,6 +8,7 @@
 
 import { SNOOZE_REFUSED_WORDS, snoozeAllowed } from "@home-budget/core";
 import {
+	flagAskBodySchema,
 	flagDismissBodySchema,
 	flagMarkAnswerSchema,
 	flagMarkBodySchema,
@@ -18,7 +19,14 @@ import {
 import { Hono } from "hono";
 import type { AppEnv } from "../env.ts";
 import { ApiError } from "../errors.ts";
-import { flagsViewFor, writeFlagRow, writeMark, type FlagWrite, type MarkWrite } from "../flags-data.ts";
+import {
+	flagsViewFor,
+	writeAsk,
+	writeFlagRow,
+	writeMark,
+	type FlagWrite,
+	type MarkWrite,
+} from "../flags-data.ts";
 import { emptyQuery, validate } from "../schemas.ts";
 import { smallBody } from "./pages.ts";
 
@@ -63,6 +71,20 @@ export const flagRoutes = new Hono<AppEnv>()
 			flagId,
 			requestId,
 		});
+		return c.json(answerOf(written));
+	})
+
+	// A Member asks the admin to update the recurring amount behind a price that went up (MR-282). The admin has the update itself.
+	.post("/flags/ask", smallBody, validate("json", flagAskBodySchema), async (c) => {
+		if (c.get("viewer").role === "admin") {
+			throw new ApiError(
+				403,
+				"forbidden",
+				"The admin can update the recurring amount directly. Nothing was changed.",
+			);
+		}
+		const { flagId, requestId } = c.req.valid("json");
+		const written = await writeAsk(c.get("db"), c.get("clock"), c.get("viewer"), { flagId, requestId });
 		return c.json(answerOf(written));
 	})
 

@@ -99,6 +99,8 @@ import type {
 	FundCorrectionUndoResult,
 	FundMoneyBody,
 	FundMoneyResult,
+	BorrowCommitBody,
+	BorrowCommitResult,
 	MovementRemoveResult,
 	MovementSaveBody,
 	MovementSaveResult,
@@ -692,6 +694,18 @@ export interface DataSource {
 	 */
 	removeMovement(id: string, requestId: string): Promise<MovementRemoveResult>;
 	/**
+	 * What "Plan a borrow" reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): Partner's snapshot,
+	 * whose ledger carries the Escrow and every pot entry, so core's `planBorrow` can preview a borrow with no request.
+	 */
+	borrowSnapshot(): Promise<Snapshot>;
+	/**
+	 * Plans the borrow for real (admin only, MR-285): the server plans it again on its own rows and writes one planned Mortgage
+	 * borrow only when the plan is not blocked (a warning needs `acknowledged`). The same request id answers the same and writes once.
+	 */
+	commitBorrow(body: BorrowCommitBody): Promise<BorrowCommitResult>;
+	/** Takes a planned borrow back (the Ledger's Undo): the same words as {@link DataSource.undoTransaction}. */
+	undoBorrow(entryId: string, requestId: string): Promise<UndoResult>;
+	/**
 	 * Bob's suggested questions for the signed-in person's role, in order (a Member is offered fewer than the admin). Rejects with
 	 * {@link DataSourceError} when they can't be read. Only the words come back: a chip is asked by sending its text to {@link askBob}.
 	 */
@@ -739,6 +753,13 @@ export interface DataSource {
 	dismissFlag(flagId: string, requestId: string, snoozeUntil?: IsoDate): Promise<FlagWriteAnswer>;
 	/** Shows a dismissed (or reminded) flag again (the Undo line). Same answers and request id as {@link DataSource.dismissFlag}. */
 	undoDismissFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
+	/**
+	 * A Member asks the admin to update the recurring amount behind a price that went up (MR-282): one press, kept once per flag (a
+	 * second press, by anyone, writes nothing and answers `repeat`), and the admin's flags then say who asked. Only a price-up flag
+	 * that is raised right now can be asked about, else `unknown` and nothing is written. The admin's own press rejects with a 403
+	 * {@link DataSourceError}: the update is theirs to make. Same request id rule as {@link DataSource.dismissFlag}.
+	 */
+	askAdminToUpdateFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
 	/**
 	 * Puts a "look at this later" mark on a Ledger line (`marked` true) or takes it off (false), for the whole household (MR-248): it
 	 * raises a flag of its own and never changes the line. A line that isn't on the Ledger comes back as `unknown` and nothing is

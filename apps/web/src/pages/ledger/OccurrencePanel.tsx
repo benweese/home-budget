@@ -1,5 +1,5 @@
-import type { OccurrenceField, OccurrenceForm, OccurrenceRef } from "@home-budget/core";
-import { useLayoutEffect, useRef } from "preact/hooks";
+import type { OccurrenceField, OccurrenceForm, OccurrenceRef, RuleAmountQuestion } from "@home-budget/core";
+import { useId, useLayoutEffect, useRef } from "preact/hooks";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { DateField } from "../../components/DateField.tsx";
@@ -20,8 +20,10 @@ export interface OccurrenceUi {
 	/** Counts up each time a date opens: focus goes to its first field. */
 	readonly openSeq: number;
 	/** The press that is on its way. */
-	readonly busy?: "edit" | "skip" | "restore" | undefined;
+	readonly busy?: "edit" | "skip" | "restore" | "rule" | undefined;
 	readonly notice?: OccurrenceNotice | undefined;
+	/** "Update the recurring amount from now on?", asked after a saved amount to the person who may change the rule (MR-256). */
+	readonly question?: RuleAmountQuestion | undefined;
 	/** Counts up on each notice: it takes focus. */
 	readonly noticeSeq: number;
 }
@@ -37,6 +39,10 @@ export interface OccurrenceActions {
 	readonly close: () => void;
 	/** Close on the line that says what was done. */
 	readonly dismiss: () => void;
+	/** "Yes, update the recurring amount": the rule changes from this date on. */
+	readonly updateRule: () => void;
+	/** "No, just this time": this date keeps its own amount, the rule stays. */
+	readonly keepThisTime: () => void;
 }
 
 export interface OccurrencePanelProps {
@@ -101,6 +107,9 @@ export function OccurrencePanel({ form, ui, actions, titleId }: OccurrencePanelP
 			<section class="card ledger-edit ledger-occurrence" aria-labelledby={labelledBy}>
 				<h2 id={titleId}>{OCCURRENCE_DONE_TITLE}</h2>
 				{status}
+				{ui.question !== undefined && (
+					<RuleQuestion question={ui.question} busy={ui.busy === "rule"} actions={actions} />
+				)}
 				<div class="ledger-add-buttons">
 					<Button variant="secondary" onPress={actions.dismiss}>
 						Close
@@ -118,6 +127,7 @@ export function OccurrencePanel({ form, ui, actions, titleId }: OccurrencePanelP
 			<p class="ledger-occurrence-only">
 				<strong>{form.onlyThis}</strong>
 			</p>
+			{form.lastChargeWords !== undefined && <p class="hb-hint">{form.lastChargeWords}</p>}
 			<p class="hb-hint">{form.scheduleWords}</p>
 			<form
 				class="ledger-add-form"
@@ -197,5 +207,35 @@ function PutBack({ busy, label, onPress }: { busy: boolean; label: string; onPre
 		<Button variant="secondary" busy={busy} onPress={onPress}>
 			{label}
 		</Button>
+	);
+}
+
+/** "Update the recurring amount from now on?" with its two answers: native buttons, the visible words in their names. */
+function RuleQuestion({
+	question,
+	busy,
+	actions,
+}: {
+	question: RuleAmountQuestion;
+	busy: boolean;
+	actions: OccurrenceActions;
+}) {
+	const headingId = useId();
+	return (
+		<div class="ledger-rule-ask" role="group" aria-labelledby={headingId}>
+			<p id={headingId}>
+				<strong>{question.question}</strong>
+			</p>
+			<p>{question.detail}</p>
+			<div class="ledger-add-buttons">
+				<Button busy={busy} onPress={actions.updateRule}>
+					{question.yesLabel}
+				</Button>
+				<Button variant="secondary" onPress={actions.keepThisTime}>
+					{question.noLabel}
+				</Button>
+			</div>
+			<p class="hb-hint">{question.noHint}</p>
+		</div>
 	);
 }

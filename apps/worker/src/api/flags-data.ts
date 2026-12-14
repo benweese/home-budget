@@ -19,6 +19,7 @@ import {
 	daysBetween,
 	flagsFor,
 	hidesOn,
+	type FlagAskedBy,
 	isIsoDate,
 	type FlagCanaryHit,
 	type FlagEntry,
@@ -228,15 +229,39 @@ export async function dismissedAmong(
 	return hidden;
 }
 
+/**
+ * Who asked the admin to update the recurring amount, for each given flag id (MR-282): the person's id and their name as the people
+ * table has it ("Someone" for a person who is gone). Only ids that have an ask are in the map.
+ */
+export async function askedAmong(db: Db, flagIds: readonly string[]): Promise<Map<string, FlagAskedBy>> {
+	const asked = new Map<string, FlagAskedBy>();
+	for (let at = 0; at < flagIds.length; at += ID_CHUNK) {
+		const rows = await db
+			.select({ flagId: t.flagAsks.flagId, byId: t.flagAsks.askedBy, byName: t.people.name })
+			.from(t.flagAsks)
+			.leftJoin(t.people, eq(t.people.id, t.flagAsks.askedBy))
+			.where(inArray(t.flagAsks.flagId, flagIds.slice(at, at + ID_CHUNK)));
+		for (const row of rows) asked.set(row.flagId, { byId: row.byId, byName: row.byName ?? "Someone" });
+	}
+	return asked;
+}
+
 /** What one person is sent: the raised flags, minus the dismissed, with what is private to someone else withheld. */
 export async function flagsViewFor(db: Db, clock: Clock, viewer: Viewer): Promise<FlagsView> {
 	const raised = await raisedFlags(db, clock);
-	const dismissed = await dismissedAmong(
+	const ids = raised.map((flag) => flag.id);
+	const dismissed = await dismissedAmong(db, ids, clock.today);
+	const asked = await askedAmong(
 		db,
-		raised.map((flag) => flag.id),
-		clock.today,
+		raised.filter((flag) => flag.rule === "price-up").map((flag) => flag.id),
 	);
-	return flagsFor(raised, { viewerId: viewer.id, dismissed, now: clock.now, timeZone: clock.timeZone });
+	return flagsFor(raised, {
+		viewerId: viewer.id,
+		dismissed,
+		asked,
+		now: clock.now,
+		timeZone: clock.timeZone,
+	});
 }
 
 /** What a write came to: the answer to send, or a request id that was used for something else. */
@@ -447,4 +472,73 @@ export async function writeMark(
 		return { kind: "answer", answer: await unwritten(db, entryId, marked) };
 	}
 	return { kind: "answer", answer: { kind: "done", entryId, marked, repeat: false } };
+}
+
+/** The row a request id already wrote on the asks log, if any. */
+async function earlierAsk(db: Db, requestId: string) {
+	const [row] = await db.select().from(t.flagAsks).where(eq(t.flagAsks.requestId, requestId)).limit(1);
+	return row;
+}
+
+interface AskOptions {
+	readonly flagId: string;
+	readonly requestId: string;
+}
+
+/** The answer to a request id that was already used: the same press again is a repeat, anything else a conflict. */
+function replayAsk(
+	row: NonNullable<Awaited<ReturnType<typeof earlierAsk>>>,
+	options: AskOptions,
+	viewer: Viewer,
+): FlagWrite {
+	return row.flagId === options.flagId && row.askedBy === viewer.id
+		? { kind: "answer", answer: { kind: "done", flagId: options.flagId, repeat: true } }
+		: { kind: "conflict" };
+}
+
+/**
+ * A Member asks the admin to update the recurring amount behind a price that went up (MR-282): one row on the asks log and its audit
+ * line, atomically. Only a price-up flag the rules raise right now can be asked about (any other id, or one nothing raises, answers
+ * `unknown` and writes nothing). A flag that already has an ask, by anyone, writes nothing and answers as a repeat, so the admin is
+ * told once; the statement itself checks that, so two presses at once write one row. It never changes the Recurring page or the flag's
+ * answer: the admin still presses Yes or No.
+ */
+export async function writeAsk(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	options: AskOptions,
+): Promise<FlagWrite> {
+	const { flagId, requestId } = options;
+	const first = await earlierAsk(db, requestId);
+	if (first !== undefined) return replayAsk(first, options, viewer);
+	const raised = await raisedFlags(db, clock);
+	if (!raised.some((flag) => flag.id === flagId && flag.rule === "price-up")) {
+		return { kind: "answer", answer: { kind: "unknown", message: FLAG_UNKNOWN_WORDS } };
+	}
+	const at = clock.now.toISOString();
+	try {
+		await db.batch([
+			db.insert(t.flagAsks).select(
+				sql`SELECT NULL, ${requestId}, ${flagId}, ${viewer.id}, ${at}
+					WHERE NOT EXISTS (SELECT 1 FROM flag_asks WHERE flag_id = ${flagId})`,
+			),
+			// Who asked and when; never what the flag was (no name or amount reaches the log).
+			db
+				.insert(t.auditLog)
+				.select(
+					sql`SELECT NULL, ${at}, 'person', ${viewer.id}, 'ask', 'flag_asks', ${flagId}, NULL, '{}', NULL WHERE changes() = 1`,
+				),
+		]);
+	} catch (error) {
+		// The same request id landing between the read and the write: answer as a repeat would.
+		const raced = await earlierAsk(db, requestId);
+		if (raced === undefined) throw error;
+		return replayAsk(raced, options, viewer);
+	}
+	// Written by this press or not (someone else's ask landed first): either way the admin has been asked once.
+	return {
+		kind: "answer",
+		answer: { kind: "done", flagId, repeat: (await earlierAsk(db, requestId)) === undefined },
+	};
 }

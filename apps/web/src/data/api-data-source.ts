@@ -52,6 +52,7 @@ import {
 	dashboardLayoutResultSchema,
 	dashboardSnapshotSchema,
 	insightsViewSchema,
+	borrowCommitResultSchema,
 	movementRemoveResultSchema,
 	movementSaveResultSchema,
 	movementsSnapshotSchema,
@@ -130,6 +131,8 @@ import type {
 	FundMoneyResult,
 	WeeklyAmountBody,
 	WeeklyAmountResult,
+	BorrowCommitBody,
+	BorrowCommitResult,
 	MovementRemoveResult,
 	MovementSaveBody,
 	MovementSaveResult,
@@ -988,6 +991,12 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(await sendJson(`${base}/api/flags/undo`, { flagId, requestId }), flagWriteAnswerSchema),
 			),
 
+		// A Member asks the admin to update the recurring amount behind a price that went up (MR-282).
+		askAdminToUpdateFlag: (flagId: string, requestId: string): Promise<FlagWriteAnswer> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/flags/ask`, { flagId, requestId }), flagWriteAnswerSchema),
+			),
+
 		// A "look at this later" mark on a Ledger line, or taking it off (MR-248): the answer is checked by core's wire schema.
 		markEntryForLater: (entryId: string, marked: boolean, requestId: string): Promise<FlagMarkAnswer> =>
 			call(async () =>
@@ -1253,6 +1262,24 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					movementRemoveResultSchema,
 				),
 			),
+		// Plan a borrow (MR-285): the preview reads Partner's snapshot; the commit and the Undo are the Ledger's own routes.
+		borrowSnapshot: (): Promise<Snapshot> =>
+			call(async () => parsed(await client.api.snapshot.partner.$get({ query: {} }), partnerSnapshotSchema)),
+
+		commitBorrow: (body: BorrowCommitBody): Promise<BorrowCommitResult> =>
+			call(async () => parsed(await sendJson(`${base}/api/ledger/borrow`, body), borrowCommitResultSchema)),
+
+		undoBorrow: (entryId: string, requestId: string): Promise<UndoResult> =>
+			call(async () =>
+				parsed(
+					await client.api.ledger.transactions[":id"]["undo-add"].$post({
+						param: { id: encodeURIComponent(entryId) },
+						json: { requestId },
+					}),
+					undoResultSchema,
+				),
+			),
+
 		saveDashboardLayout: (mode: DashboardMode, entries: readonly StoredEntry[] | null): Promise<void> =>
 			call(async () => {
 				await parsed(

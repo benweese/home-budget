@@ -13,7 +13,7 @@ describe("Savings plans on the Addams household (MR-220 to MR-226)", () => {
 		expect(page.closed.map((r) => [r.name, r.statusWords])).toEqual([["Garden gnome", "Closed"]]);
 		expect(page.hidden).toEqual([]);
 		expect(page.setAsideCents).toBe(442_000);
-		expect([page.freePaycheckCents, page.freeWeekCents]).toEqual([123_539, 62_890]);
+		expect([page.freePaycheckCents, page.freeWeekCents]).toEqual([123_164, 62_724]);
 		const greenhouse = page.open.find((r) => r.name === "Greenhouse for the roses");
 		expect(greenhouse?.nextText).toBe("Next set-aside: $700.00 on Fri, Dec 4.");
 		expect(greenhouse?.reviewWords).toBe(

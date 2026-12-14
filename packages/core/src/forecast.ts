@@ -94,6 +94,11 @@ export interface ForecastRecurring {
 	 * which holds the aliases; the forecast only carries it onto the item's lines.
 	 */
 	readonly ownerId?: string;
+	/**
+	 * What the bank last posted for this item, signed (MR-255). Set by the Worker for a variable bill only: when it is not the rule's
+	 * amount, the planned lines use it until the bank posts a new one. A single date can still be changed on its own (MR-251).
+	 */
+	readonly lastActualCents?: number;
 }
 
 /** A setting's amount from a day on (inclusive). The one in force is the latest `from`. */
@@ -152,6 +157,10 @@ export interface RecurringLine {
 	readonly ownerId?: string;
 	/** Set when this date was changed on its own (MR-251): what the rule says for it, so the line can say "was". */
 	readonly rule?: { readonly name: string; readonly amountCents: number; readonly actual: IsoDate };
+	/** The item is a variable bill: its amount changes from month to month (MR-255). */
+	readonly variable?: true;
+	/** Set when the amount is the last charge the bank posted, not the rule's (MR-255): what the rule says. */
+	readonly lastCharge?: { readonly ruleCents: number };
 }
 
 /** A recurring occurrence a person skipped (MR-251): it counts nothing, and is kept to be put back. */
@@ -346,7 +355,16 @@ export function buildForecast(input: ForecastInput): Forecast {
 			const actual = override?.day ?? ruleActual;
 			// Past the window, or already gone by: nothing to show (an unplaced occurrence of a past day is not counted).
 			if (compareDates(actual, today) < 0 || compareDates(actual, last) > 0) continue;
-			const amountCents = override?.amountCents ?? item.amountCents;
+			const variable = item.kind === "variable bill";
+			// A variable bill plans what the bank last posted for it, when that is another amount (MR-255).
+			const lastCharge =
+				variable &&
+				item.lastActualCents !== undefined &&
+				item.lastActualCents !== item.amountCents &&
+				Math.sign(item.lastActualCents) === Math.sign(item.amountCents)
+					? item.lastActualCents
+					: undefined;
+			const amountCents = override?.amountCents ?? lastCharge ?? item.amountCents;
 			const name = override?.name ?? item.name;
 			assertCents(amountCents, "amountCents");
 			mark(actual, item.paycheck);
@@ -361,6 +379,10 @@ export function buildForecast(input: ForecastInput): Forecast {
 				...(override === undefined
 					? {}
 					: { rule: { name: item.name, amountCents: item.amountCents, actual: ruleActual } }),
+				...(variable ? { variable: true as const } : {}),
+				...(lastCharge === undefined || override?.amountCents !== undefined
+					? {}
+					: { lastCharge: { ruleCents: item.amountCents } }),
 			});
 			if (item.setAside) potEntries.push({ date: actual, amountCents, kind: "set-aside" });
 		}

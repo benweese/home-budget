@@ -144,7 +144,7 @@ const SPEND = "spend";
 const check =
 	(amount, note, { day, envelope } = {}) =>
 	async (page) => {
-		await page.getByLabel("Amount").fill(amount);
+		await page.getByLabel("Amount", { exact: true }).fill(amount);
 		await page.getByLabel("What is it?").fill(note);
 		if (day) {
 			await page.getByRole("radio", { name: "Pick a day" }).click();
@@ -466,7 +466,7 @@ const pickCard = (title) => async (page) => {
 const addCharge =
 	(amount, note, { day } = {}) =>
 	async (page) => {
-		await page.getByLabel("Amount").fill(amount);
+		await page.getByLabel("Amount", { exact: true }).fill(amount);
 		await page.getByLabel("What is it?").fill(note);
 		if (day !== undefined) await page.getByLabel("Which day?").fill(day);
 		await page.getByRole("button", { name: "Add charge" }).click();
@@ -2812,7 +2812,7 @@ const ledgerEdits = () => [
 		forced: true,
 		run: onLedger(
 			pressEntry("Lurch Hardware"),
-			(p) => p.getByLabel("Amount").fill("abc"),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("abc"),
 			(p) => p.getByLabel("Which day?").fill("2030-01-01"),
 			press("Save changes"),
 			seeText(/^Nothing was saved/),
@@ -3108,7 +3108,7 @@ interactions.push(
 		path: LEDGER,
 		run: onLedger(
 			openAdd,
-			(p) => p.getByLabel("Amount").fill("12.50"),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("12.50"),
 			(p) => p.getByLabel("What is it?").fill("coffee"),
 			(p) => p.getByLabel("Which day?").fill("2026-12-01"),
 			press("Add transaction"),
@@ -3125,7 +3125,7 @@ interactions.push(
 		forced: true,
 		run: onLedger(
 			openAdd,
-			(p) => p.getByLabel("Amount").fill("6.40"),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("6.40"),
 			(p) => p.getByLabel("What is it?").fill("tea"),
 			press("Add transaction"),
 			(p) => p.getByRole("button", { name: "Undo adding tea" }).waitFor({ timeout: 5_000 }),

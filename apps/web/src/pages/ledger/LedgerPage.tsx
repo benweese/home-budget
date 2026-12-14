@@ -92,6 +92,7 @@ function occurrenceUiOf(occ: OccurrenceController): LedgerUi["occurrence"] {
 			busy: occ.busy.value,
 			notice: occ.notice.value,
 			noticeSeq: occ.noticeSeq.value,
+			question: occ.question.value,
 		},
 	};
 }
@@ -163,6 +164,10 @@ const actionsOf = (
 		},
 		close: occ.close,
 		dismiss: occ.dismiss,
+		updateRule: () => {
+			void occ.updateRule();
+		},
+		keepThisTime: occ.keepThisTime,
 	},
 	move: {
 		drag: ctrl.drag,
