@@ -366,6 +366,30 @@ describe("funds (admin)", () => {
 		);
 	});
 
+	// A private fund can only be one saved before funds were made shared: another person's reads as "Private", amounts only, no
+	// dates, as on the Envelopes page, so its goal (an amount, a day and a pace) is left out, but its maker still hears it.
+	it("leaves another person's private fund's goal out, and tells its maker (MR-320)", () => {
+		const privateFund = (madeBy: string): DashboardSnapshot => ({
+			...base,
+			ledger: {
+				...base.ledger,
+				envelopes: base.ledger.envelopes.map((e) =>
+					e.id === "fester"
+						? { ...e, private: true, createdBy: madeBy, goal: { cents: 60_000, date: d("2026-12-20") } }
+						: e,
+				),
+			},
+		});
+		const others = say({ tool: "funds" }, { dashboard: privateFund("morticia") }, gomez);
+		expect(others).toBe(
+			"Private: $250.00 to start, $0.00 spent, $0.00 given back: $250.00 left. Nothing owed to checking.",
+		);
+		expect(others).not.toMatch(/goal|\$600|Dec 20|behind|a week/i);
+		expect(say({ tool: "funds" }, { dashboard: privateFund("gomez") }, gomez)).toBe(
+			"Uncle Fester's gift: $250.00 to start, $0.00 spent, $0.00 given back: $250.00 left. Nothing owed to checking. Goal: $600.00 by Dec 20, you're $150.00 behind. Set aside $144.12 a week to get there (3 weeks left).",
+		);
+	});
+
 	it("reads a fund from its first day, on its last day once that has passed, and not before it starts", () => {
 		const funds = (snap: DashboardSnapshot): string => say({ tool: "funds" }, { dashboard: snap }, gomez);
 		expect(funds(withFund({ start: "2026-12-03" }))).toContain("Uncle Fester's gift:");

@@ -354,13 +354,15 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 	);
 
 const FUND_GOAL_CHANGED_WORDS =
-	"The fund was changed by someone else first, so nothing was saved. Read it again and try again.";
+	"The fund was being changed at the same moment, so nothing was saved. Try again.";
 const FUND_GOAL_CLOSED_WORDS = "A closed fund takes no goal. Reopen it first.";
 
 /**
  * Sets or clears a fund's goal. Core checks the form again (`fundGoalCheck`); `envelope-writes.ts` writes the two columns and one
  * audit line (who, the old goal and the new) in one batch, while the fund's history is still as it was read. The same request id
  * answers the same and writes once; another person's repeat is a 409. A budget envelope, a savings plan and a closed fund take none.
+ * The goal replaces what was there and carries no version from the page: the last save wins. The version read here only stops
+ * two writes landing at the same instant from tearing (the loser is told to try again).
  */
 async function fundGoalWrite(
 	db: Db,

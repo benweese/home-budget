@@ -289,12 +289,17 @@ function fundsFacts(snapshot: PartnerSnapshot, now: Date): readonly BobFact[] {
 		if (day === undefined) continue;
 		const figures = envelopeSummary(envelope, day, today, entries, moves, envelopes)?.fund;
 		if (figures === undefined) continue;
-		const name = envelopeNameFor(envelope, snapshot.viewerId) ?? "Private";
+		const viewerName = envelopeNameFor(envelope, snapshot.viewerId);
+		const name = viewerName ?? "Private";
 		const closed = envelope.closedOn === undefined ? "" : " (closed)";
 		const tally = fundTally(figures).tally;
 		// A goal (MR-320) is told for an open fund: where it stands against the amount and the day, then what to set aside.
+		// Another person's private fund shows its amounts only, no dates (as the Envelopes page shows it): its goal is left out.
 		const goal =
-			envelope.goal === undefined || envelope.closedOn !== undefined || envelope.cadence.kind !== "custom"
+			viewerName === undefined ||
+			envelope.goal === undefined ||
+			envelope.closedOn !== undefined ||
+			envelope.cadence.kind !== "custom"
 				? undefined
 				: fundGoal(
 						{

@@ -149,6 +149,11 @@ Click an envelope (its card on Partner's page, the dashboard or the Lynx Ledger,
   envelope picked on the line). A pull from savings only counts once it is tagged to the fund (MR-135); an untagged money
   movement is internal and never changes what is owed.
 - **A payback can't be marked private by itself.** A fund is never private, so its paybacks' notes are shown to everyone.
+- **A goal's pace reads what the fund holds, not what was put in (MR-320).** Left drops when a charge is tagged to the fund, and a
+  fund holds no dated record of deposits (raising its starting amount overwrites the old one), so the pace line can't be measured
+  from contributions. A fund that is spent on as it goes (gifts bought along the way) can read "Behind" against a goal to hold
+  the amount, which is true of the money held but may not be what the goal means. Leave the goal off such a fund, or set it on
+  the amount to hold on the day. Two people saving a goal one after the other: the last save wins (no version is checked).
 - **Archived is computed, not stored.** No job runs; the passing of the closing week is what archives an envelope.
 - **Auto-close is recorded when a charge is added from the pages or an envelope is written from this page.** A charge that
   arrives another way (the bank pull, the Ledger's add) shows the envelope as used up on the page straight away, but the closed day

@@ -188,4 +188,38 @@ describe("a fund's goal (MR-320)", () => {
 			await rows("SELECT fund_target_cents, fund_target_date FROM envelopes WHERE id = 'turnfund'"),
 		).toEqual([{ fund_target_cents: null, fund_target_date: null }]);
 	});
+	test("another person's private fund (one saved before funds were shared) is gone to them: no goal can be set, changed or cleared, by its id or its opaque one, and its goal is never read", async () => {
+		await sql(
+			`INSERT INTO envelopes (id, name, tag, kind, cadence, custom_start, custom_end, custom_cents, private, built_in, created_by, created_at, fund_target_cents, fund_target_date)
+			 VALUES ('hexfund', 'Hex nest egg', 'hexnest', 'fund', 'custom', '2026-12-01', '2027-03-31', 90000, 1, 0, 'morticia', '2026-12-01T12:00:00Z', 90000, '2027-03-31')`,
+		);
+		const goalOf = () =>
+			rows("SELECT fund_target_cents, fund_target_date FROM envelopes WHERE id = 'hexfund'");
+		const untouched = [{ fund_target_cents: 90_000, fund_target_date: "2027-03-31" }];
+		// Gomez reads an opaque row: amounts only, no name, kind, dates or goal.
+		const snapshot = envelopesSnapshotSchema.parse(
+			await (await call("/api/envelope-editor", { as: "gomez", now: NOW })).json(),
+		);
+		const seen = snapshot.envelopes.find((e) => e.hidden && e.madeBy === "Morticia");
+		expect(seen).toMatchObject({ name: null, kind: null, fund: null });
+		expect(JSON.stringify(snapshot)).not.toMatch(/Hex nest|hexnest|2027-03-31/);
+		const audits = await rows("SELECT COUNT(*) AS n FROM audit_log");
+		for (const id of ["hexfund", seen?.id ?? "none"]) {
+			for (const goal of [{ cents: 12_300, date: "2027-02-01" }, null]) {
+				expect((await setGoal("gomez", id, goal)).result, id).toMatchObject({ kind: "gone" });
+			}
+		}
+		expect(await goalOf()).toEqual(untouched);
+		expect(await rows("SELECT COUNT(*) AS n FROM audit_log")).toEqual(audits);
+		// Its maker reads and changes it as for any fund of hers.
+		const hers = envelopesSnapshotSchema.parse(
+			await (await call("/api/envelope-editor", { as: "morticia", now: NOW })).json(),
+		);
+		expect(hers.envelopes.find((e) => e.id === "hexfund")?.fund?.goal).toEqual({
+			cents: 90_000,
+			date: "2027-03-31",
+		});
+		expect((await setGoal("morticia", "hexfund", { cents: 95_000 })).result.kind).toBe("saved");
+		expect(await goalOf()).toEqual([{ fund_target_cents: 95_000, fund_target_date: null }]);
+	});
 });

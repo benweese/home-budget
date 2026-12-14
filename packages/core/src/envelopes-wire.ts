@@ -341,7 +341,7 @@ export const FUND_CORRECTION_GONE_WORDS = "That correction is already undone. Th
 
 /**
  * Setting or clearing a fund's goal: the press's id and the goal (`null` clears it). The goal replaces what was there, so it needs
- * no version: the last save wins, as a correction does.
+ * no version: the last save wins, as a correction does (the Worker alone refuses two writes at the same instant).
  */
 export interface FundGoalBody {
 	readonly requestId: string;
