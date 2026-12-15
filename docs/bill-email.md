@@ -58,7 +58,7 @@ the steps below say **(unverified)** where this page could not be checked agains
 it says `<your-domain>`; never put it in the repository. You need the Worker [deployed](./deploy) and a domain on your
 Cloudflare account.
 
-1. **Turn on Email Routing.** Open <https://dash.cloudflare.com/?to=/:account/email-service/routing> (**unverified** link; or
+1. **Turn on Email Routing.** Open [this link](https://dash.cloudflare.com/?to=/:account/email-service/routing) (**unverified** link; or
    go to your account, then **Compute & AI** > **Email Service** > **Email Routing**). Choose your domain, then **Enable Email
    Routing** (or **Get started**).
 2. **Add its DNS records.** Cloudflare lists the MX and SPF records it needs. Choose **Add records and enable**. **(unverified)**
@@ -79,7 +79,7 @@ rules create`, see `npx wrangler email routing --help`.)
 
 1. From an address on the allowlist, forward a real bill email (the whole message, not as an attachment) to `bills@<your-domain>`.
 2. Within a minute, the Discord channel (the one `DISCORD_WEBHOOK_URL` posts to) gets one line.
-3. Expect "Found <bill> for <month> ... nothing was changed" for a normal bill, "Check this bill: ..." for a big change or a
+3. Expect "Found `<bill>` for `<month>` ... nothing was changed" for a normal bill, "Check this bill: ..." for a big change or a
    missing/far date, or one line saying it could not read it or tell which bill. Any of these means it works.
 4. Mail from an address that is not on the allowlist gets **no reply and no Discord line** (on purpose; one audit line only).
 5. Nothing shows in Discord if `DISCORD_WEBHOOK_URL` is not set; the audit log still records it.
