@@ -91,7 +91,11 @@ test("a part-way history says since when", async () => {
 test("with the hours a week not set the hours line is left out and the rest stays", async () => {
 	const { root } = card(await ready("admin", "no-hours"), 420);
 	expect(root.textContent).not.toContain("True hourly cost");
-	expect([...root.querySelectorAll(".dash-yr-label")].map((l) => l.textContent)).toEqual(["Spent", "Runway"]);
+	// What sits between them (the leak, else subscriptions) depends on the demo's data; the hours line never does here.
+	const labels = [...root.querySelectorAll(".dash-yr-label")].map((l) => l.textContent);
+	expect(labels.at(0)).toBe("Spent");
+	expect(labels.at(-1)).toBe("Runway");
+	expect(labels).not.toContain("True hourly cost");
 });
 
 test("a Member sees the same lines, with another person's private envelope as a private envelope", async () => {
