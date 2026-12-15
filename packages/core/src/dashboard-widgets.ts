@@ -177,6 +177,15 @@ export const MOVABLE_WIDGETS = [
 		phoneHidden: false,
 		startsFor: "nobody",
 	},
+	{
+		id: "year-review",
+		title: "Year in review",
+		audience: "both",
+		cols: { min: 1, def: 2, max: 3 },
+		rows: { min: 6, def: 14, max: 30 },
+		phoneHidden: false,
+		startsFor: "nobody",
+	},
 ] as const satisfies readonly WidgetSpec[];
 
 export type MovableWidgetId = (typeof MOVABLE_WIDGETS)[number]["id"];

@@ -1669,7 +1669,9 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						The page for a full year (the numbers, the seven insights each with its sentence first and its
 						figures under it, spending by envelope, top stores and what the funds saved), a history that began
 						part-way, the hours a week not set, one month on record, no history yet, a past year, loading, an
-						error with Try again, and the year picker while another year loads.
+						error with Try again, and the year picker while another year loads. After them, the dashboard's
+						Year in review card: figures, a history that began part-way, the hours not set, not enough history
+						yet, loading and an error with Try again.
 					</p>
 					{yearReviewStates().map(({ title, node }) => (
 						<State key={title} title={title}>

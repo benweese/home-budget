@@ -112,6 +112,14 @@ test("both people are offered every suggested question in the fold", async () =>
 			"What is left in each envelope?",
 			"How are the funds doing?",
 			"What bills are coming up?",
+			"Show my year in review",
+			"How many hours did my spending cost?",
+			"What are my small leaks?",
+			"What do my subscriptions cost a year?",
+			"How long would my money last if income stopped?",
+			"Did my raise go to savings?",
+			"Which envelopes do I keep going over?",
+			"What were my best and worst weeks?",
 			"Can you plan savings for something?",
 		]);
 		for (const chip of chips) expect(chip.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);

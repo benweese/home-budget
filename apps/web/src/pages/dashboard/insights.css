@@ -42,6 +42,15 @@
 	overflow-wrap: anywhere;
 }
 
+/* The Year in review card: each line is a small name over core's own sentence. */
+.dash-yr-label {
+	display: block;
+	font-weight: 700;
+}
+.dash-yr-more {
+	color: var(--hb-color-text-muted);
+}
+
 /* A list of bars: name and amount on one line (the name wraps, the amount never breaks), the bar under them, then the notes. */
 .dash-bars {
 	display: grid;

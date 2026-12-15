@@ -93,6 +93,7 @@ describe("the widget table", () => {
 			["insights-stores", "Top stores", "both", [1, 2, 3], [6, 18, 40], false, null, "nobody"],
 			["insights-trend", "Last few months", "both", [1, 3, 3], [6, 16, 40], false, null, "nobody"],
 			["insights-tags", "Tag totals", "both", [1, 1, 3], [6, 14, 40], false, null, "nobody"],
+			["year-review", "Year in review", "both", [1, 2, 3], [6, 14, 30], false, null, "nobody"],
 		]);
 	});
 

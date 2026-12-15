@@ -1,7 +1,15 @@
-import type { YearInsightState } from "@home-budget/core";
+import { YEAR_INSIGHT_TITLES, type YearInsightState } from "@home-budget/core";
 
 /** "1 purchase", "3 purchases". */
 const count = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
+
+/** The fixed words of the dashboard's Year in review card; its lines are core's (`yearReviewCard`). */
+export const YEAR_CARD_WORDS = {
+	loadErrorTitle: "Couldn't load the year in review",
+	loading: "Loading…",
+	/** Said under the lines: the page has all seven, and no card links to it (the Account page is the one way in). */
+	more: "The whole review, with all seven insights, is on the Account page, under Year in review.",
+} as const;
 
 /**
  * Every fixed word of the Year in review page. The sentences about the household's money (what an insight found, what the funds
@@ -40,15 +48,7 @@ export const YEAR_REVIEW_WORDS = {
 	// The seven insights.
 	insightsHeading: "Seven things the year shows",
 	insightsIntro: "Each card says it in a sentence first, then shows the figures it is made from.",
-	insightTitles: {
-		"true-hourly-cost": "True hourly cost",
-		"leak-finder": "Leak finder",
-		"annualized-subscriptions": "Subscriptions over a year",
-		runway: "Runway",
-		"paycheck-drift": "Paycheck drift",
-		"envelope-honesty": "Envelope honesty",
-		"best-and-worst-weeks": "Best and worst weeks",
-	},
+	insightTitles: YEAR_INSIGHT_TITLES,
 	stateWords: {
 		figures: "",
 		"needs-setting": "Needs a setting",

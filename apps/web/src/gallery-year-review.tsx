@@ -20,6 +20,8 @@ import {
 import type { ComponentChildren } from "preact";
 import type { LoadState } from "./pages/year-review/year-review-controller.ts";
 import { YearReviewView as Page } from "./pages/year-review/YearReviewPage.tsx";
+import type { YearReviewState } from "./pages/dashboard/dashboard-controller.ts";
+import { YearReviewCardView } from "./pages/dashboard/year-review-widget.tsx";
 
 /** Thu Dec 3 2026, 10:00 in New York. */
 const NOW = new Date("2026-12-03T15:00:00Z");
@@ -200,6 +202,44 @@ function page(state: LoadState, selected: number | undefined, years: readonly nu
 	);
 }
 
+/** A full year with the hours set: what the dashboard card and the gallery's dashboard read. */
+let galleryYearReview: YearReviewView | undefined;
+
+/** Built when first asked for, not when the gallery loads: every gallery page imports this file, and few of them draw the card. */
+export function galleryYearReviewView(): YearReviewView {
+	galleryYearReview ??= build(inputFor(FIRST_OF_ALL, true, 40));
+	return galleryYearReview;
+}
+
+const cardReady = (view: YearReviewView): YearReviewState => ({ kind: "ready", view });
+
+/** The dashboard card in a box that is a size container, like a dashboard cell. */
+function card(state: YearReviewState): ComponentChildren {
+	return (
+		<div class="dash-w">
+			<YearReviewCardView state={state} onRetry={() => undefined} />
+		</div>
+	);
+}
+
+function cardStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
+	const states: readonly (readonly [string, YearReviewState])[] = [
+		["figures (the total, the hours it cost, the runway)", cardReady(galleryYearReviewView())],
+		["a history that began part-way (since when)", cardReady(build(inputFor(PART_WAY, true, 40)))],
+		["the hours a week not set (no hours line)", cardReady(build(inputFor(FIRST_OF_ALL, true, undefined)))],
+		["not enough history yet", cardReady(build(inputFor(THIS_MONTH, false, 40)))],
+		["loading", { kind: "loading" }],
+		[
+			"couldn't load (Try again)",
+			{
+				kind: "error",
+				message: "Can't load the year in review right now. Check the connection and try again.",
+			},
+		],
+	];
+	return states.map(([what, state]) => ({ title: `Dashboard card: ${what}`, node: card(state) }));
+}
+
 export function yearReviewStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	return [
 		{ title: "Loading", node: page({ kind: "loading" }, undefined, []) },
@@ -229,5 +269,6 @@ export function yearReviewStates(): readonly { readonly title: string; readonly 
 			title: "A past year (2025, whole and from September)",
 			node: page(ready(build(inputFor(FIRST_OF_ALL, true, 40), 2025)), 2025, YEARS),
 		},
+		...cardStates(),
 	];
 }

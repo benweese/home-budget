@@ -22,6 +22,7 @@ import {
 	answerChip,
 	answerQuestion,
 	answerSpendQuestion,
+	answerYearReviewQuestion,
 	bobChipFor,
 	bobChipTool,
 	bobRefusalFor,
@@ -36,6 +37,7 @@ import {
 	isPlainBorrowQuestion,
 	isPlainSpendQuestion,
 	momentInZone,
+	parseYearReviewQuestion,
 	type BobAnswer,
 	type BobChannel,
 	type BobAsker,
@@ -53,6 +55,7 @@ import { loadJobHealth } from "../api/reconcile-data.ts";
 import { recurringSnapshotOf } from "../api/recurring-data.ts";
 import { dashboardSnapshotOf, partnerSnapshotOf, type SnapshotInput } from "../api/snapshots.ts";
 import { settingsOn } from "../api/views.ts";
+import { loadYearReview } from "../api/year-review-data.ts";
 import { createDb, settingColumns, settings, type Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import { SETTING_KEYS } from "../db/settings.ts";
@@ -180,6 +183,35 @@ async function loaderFor(db: Db, clock: Clock, asker: BobAsker): Promise<BobSnap
 		// The bills list is for both people (the owner's rule). It holds only what a Member's own snapshot already carries
 		// (`ledger.recurring`: each item's name, amount and schedule), nothing private, and Bob reads only those three from it.
 		recurring: () => recurringSnapshotOf(household, clock),
+		// The year in review is read for the asker as the page reads it (private things masked), with the id it was built for, so a
+		// tool can check it is the asker's. Only read when a question needs it.
+		yearReview: async () => ({ viewerId: viewer.id, view: await loadYearReview(db, clock, viewer) }),
+	};
+}
+
+/**
+ * The asker's place for one no-model question (a plain spend check, a year in review question): one counted line of 0 neurons.
+ * Nothing when it was booked, or the resting answer when they have used up the day's number (`DIRECT_ASKS_PER_DAY`).
+ */
+async function takeDirectPlace(
+	db: Db,
+	clock: Clock,
+	now: Date,
+	asker: BobAsker,
+	channel: BobChannel,
+): Promise<BobAnswer | undefined> {
+	const placed = await reserveDirectAsk(db, {
+		day: clock.today,
+		at: now,
+		personKey: asker.id,
+		channel,
+		limit: DIRECT_ASKS_PER_DAY,
+	});
+	if (placed) return undefined;
+	return {
+		kind: "resting",
+		text: BOB_DIRECT_LIMIT_WORDS,
+		resetsAt: nextDayStart(now, clock.timeZone).toISOString(),
 	};
 }
 
@@ -198,6 +230,10 @@ async function chipSnapshots(loader: BobSnapshotLoader, need: BobNeed): Promise<
 			case "recurring": {
 				const recurring = await loader.recurring?.();
 				return recurring === undefined ? {} : { recurring };
+			}
+			case "year_review": {
+				const yearReview = await loader.yearReview?.();
+				return yearReview === undefined ? {} : { yearReview };
 			}
 		}
 	} catch {
@@ -335,20 +371,8 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 	// neurons, and not one of the asker's typed-question places, so it works while Bob is resting or no model is bound. It does
 	// leave one counted line, so a loop of them can't run up the database (`reserveDirectAsk`).
 	if (isPlainSpendQuestion(question) || isPlainBorrowQuestion(question)) {
-		const placed = await reserveDirectAsk(db, {
-			day: clock.today,
-			at: now,
-			personKey: asker.id,
-			channel: input.channel,
-			limit: DIRECT_ASKS_PER_DAY,
-		});
-		if (!placed) {
-			return {
-				kind: "resting",
-				text: BOB_DIRECT_LIMIT_WORDS,
-				resetsAt: nextDayStart(now, clock.timeZone).toISOString(),
-			};
-		}
+		const stopped = await takeDirectPlace(db, clock, now, asker, input.channel);
+		if (stopped !== undefined) return stopped;
 		const direct = await answerSpendQuestion({
 			question,
 			asker,
@@ -356,6 +380,22 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 			now,
 		});
 		if (direct !== undefined) return direct.answer;
+	}
+
+	// "How many hours did eating out cost?", "what are my small leaks?", "did my raise go to savings?": read by core's own patterns and
+	// answered with the Year in review's own sentences. No model, no neurons and no place in the asker's typed-question allowance, so
+	// it works while Bob rests or no model is bound (in Discord too: the same question, the same words). Nothing is written. Like the
+	// spend check it leaves one counted line, so a loop of these can't run up the database (each one builds the whole review).
+	if (parseYearReviewQuestion(question) !== undefined) {
+		const stopped = await takeDirectPlace(db, clock, now, asker, input.channel);
+		if (stopped !== undefined) return stopped;
+		const read = await answerYearReviewQuestion({
+			question,
+			asker,
+			snapshotFor: await loaderFor(db, clock, asker),
+			now,
+		});
+		if (read !== undefined) return read.answer;
 	}
 
 	// A request that writes ("add a charge of ...", "I want to buy ..."): read by patterns, no model, no neurons. The answer is a

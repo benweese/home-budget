@@ -147,6 +147,7 @@ export type DashboardWidgetId =
 	| "insights-stores"
 	| "insights-trend"
 	| "insights-tags"
+	| "year-review"
 	| "ask-bob";
 
 export interface DashboardWidget {
@@ -200,6 +201,7 @@ export function dashboardLayout(role: "admin" | "member", mode: DashboardMode): 
 		"insights-stores",
 		"insights-trend",
 		"insights-tags",
+		"year-review",
 	];
 	return placeUsual(
 		[

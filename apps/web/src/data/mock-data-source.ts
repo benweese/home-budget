@@ -1193,6 +1193,15 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			partner: read,
 			dashboard: readDashboard,
 			recurring: () => recurring.billsForBob(),
+			// The year in review as the page reads it (a pure function of the mock history, so a second copy of the mock is the same view).
+			yearReview: () =>
+				createMockYearReview({
+					role,
+					now: clock,
+					timeZone: reconcileStart.timeZone,
+					start: options.yearReview,
+					fail: () => (broken ? unreachable() : undefined),
+				}).getYearReview(),
 			fail: () => (broken ? unreachable() : undefined),
 			writes: {
 				plans: () => liveMock().plansSnapshot(),

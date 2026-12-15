@@ -55,6 +55,7 @@ const WIDE_USUAL = [
 	"insights-stores",
 	"insights-trend",
 	"insights-tags",
+	"year-review",
 ] as const;
 /** The Insights widgets, in the order the app lays them out (after everything else). */
 const INSIGHTS = [
@@ -64,6 +65,7 @@ const INSIGHTS = [
 	"insights-stores",
 	"insights-trend",
 	"insights-tags",
+	"year-review",
 ] as const;
 const PHONE_USUAL = [
 	"verdict",
@@ -81,6 +83,7 @@ const PHONE_USUAL = [
 	"insights-stores",
 	"insights-trend",
 	"insights-tags",
+	"year-review",
 ] as const;
 
 const layoutOf = (mode: DashboardMode, saved?: StoredLayout, role: "admin" | "member" = "admin") =>
@@ -440,7 +443,7 @@ describe("where a card sits, what is hidden and what a card shows", () => {
 				{ id: "savings", hidden: true },
 			],
 		};
-		const notInsights = (c: { id: string }) => !c.id.startsWith("insights-");
+		const notInsights = (c: { id: string }) => !c.id.startsWith("insights-") && c.id !== "year-review";
 		expect(
 			hiddenCards(layoutOf("wide", saved))
 				.filter(notInsights)

@@ -176,6 +176,7 @@ import {
 	withCanonical,
 	buildInsights,
 	buildYearReview,
+	yearReviewCard,
 	runwayWeeks,
 	type ForecastEntry,
 	type ForecastRecurring,
@@ -5112,7 +5113,7 @@ describe("What each store's amounts did (MR-211)", () => {
 	);
 });
 
-describe("the year in review (MR-291 to MR-300)", () => {
+describe("the year in review (MR-291 to MR-301)", () => {
 	let n = 0;
 	const out = (
 		day: string,
@@ -5553,6 +5554,76 @@ describe("the year in review (MR-291 to MR-300)", () => {
 			expect(r.sentence).toBe(
 				"The 3 cheapest weeks averaged $60.00 (3 purchases, 0 under $15.00); the 3 costliest averaged $265.00 (12 purchases, 9 under $15.00). Groceries differed most: $750.00 in the costliest weeks against $180.00 in the cheapest.",
 			);
+		},
+	);
+
+	rule(
+		"MR-301",
+		"the year in review's headline lines are the total, the leak finder (else the hours it cost, else the subscriptions) and the runway, each the insight's own sentence",
+		() => {
+			const roost = (day: string, cents: number) => out(day, cents, "Ravens Roost 12", "eatingout");
+			const entries = [
+				paid("2026-12-15", 145_000),
+				roost("2026-12-02", 450),
+				roost("2026-12-09", 475),
+				roost("2026-12-16", 500),
+				roost("2026-12-23", 1_499),
+				out("2026-12-10", 6_000, "Graveside 101", "groceries"),
+			];
+			const extra = {
+				historyStart: d("2026-12-01"),
+				hoursPerWeek: 40,
+				balances: { checkingCents: 200_000, heldBackCents: 50_000 },
+			};
+			const view = review(entries, "2026-12-28", extra);
+			expect(yearReviewCard(view)).toEqual({
+				state: "figures",
+				lines: [
+					{ id: "spent", label: "Spent", text: "You spent $89.24 since Dec 1, 2026, in 5 purchases." },
+					{
+						id: "leak-finder",
+						label: "Leak finder",
+						text: "Purchases under $15.00 at stores you went to 4 or more times added up to $29.24 in 4 purchases at 1 store since Dec 1, 2026. Most: The Raven's Roost ($29.24 in 4 purchases). At this pace that is $381.16 a year.",
+					},
+					{
+						id: "runway",
+						label: "Runway",
+						text: "If income stopped today, the $1,500.00 you can spend would last about 67.2 weeks at the average of $22.31 a week. This uses the 28 days of history there are, not the full 13 weeks.",
+					},
+				],
+			});
+			// No store leaks: the hours it cost take the second line.
+			const calm = review([entries[0] ?? fail(), entries[5] ?? fail()], "2026-12-28", extra);
+			const second = yearReviewCard(calm);
+			expect(second.state === "figures" ? second.lines.map((l) => l.id) : []).toEqual([
+				"spent",
+				"true-hourly-cost",
+				"runway",
+			]);
+			// No hours set and no store leaking: the subscriptions take the second line, and with none there is no second line.
+			const noHours = { historyStart: d("2026-12-01"), balances: extra.balances };
+			const chronicle: ForecastRecurring = {
+				id: "chronicle",
+				name: "Crypt Chronicle",
+				amountCents: -1_299,
+				kind: "subscription",
+				schedule: { unit: "month", every: 1, day: 3, start: d("2026-01-01"), shift: "none" },
+			};
+			const ids = (view: ReturnType<typeof review>): string[] => {
+				const card = yearReviewCard(view);
+				return card.state === "figures" ? card.lines.map((l) => l.id) : [];
+			};
+			const quiet = [entries[0] ?? fail(), entries[5] ?? fail()];
+			expect(ids(review(quiet, "2026-12-28", { ...noHours, recurring: [gallery, chronicle] }))).toEqual([
+				"spent",
+				"annualized-subscriptions",
+				"runway",
+			]);
+			expect(ids(review(quiet, "2026-12-28", noHours))).toEqual(["spent", "runway"]);
+			expect(yearReviewCard(review([], "2026-12-28"))).toEqual({
+				state: "not-enough-history",
+				text: "There is no history for 2026 so far yet, so there is nothing to show.",
+			});
 		},
 	);
 });
