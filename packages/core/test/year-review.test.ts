@@ -3,7 +3,7 @@ import {
 	buildYearReview,
 	hoursText,
 	parseIsoDate,
-	runwayWeeks,
+	runwayTenthsAtPace,
 	weeksText,
 	yearlyCentsOf,
 	yearReviewYears,
@@ -739,12 +739,12 @@ describe("annualized subscriptions", () => {
 
 describe("runway", () => {
 	it("is whole tenths of a week, rounded down, nothing when there is nothing to spend, and no pace without spending", () => {
-		expect(runwayWeeks(100_000, 8_000)).toBe(125);
-		expect(runwayWeeks(79_999, 8_000)).toBe(99);
-		expect(runwayWeeks(0, 8_000)).toBe(0);
-		expect(runwayWeeks(-5, 8_000)).toBe(0);
-		expect(runwayWeeks(100, 0)).toBeUndefined();
-		expect(runwayWeeks(100, -1)).toBeUndefined();
+		expect(runwayTenthsAtPace(100_000, 8_000)).toBe(125);
+		expect(runwayTenthsAtPace(79_999, 8_000)).toBe(99);
+		expect(runwayTenthsAtPace(0, 8_000)).toBe(0);
+		expect(runwayTenthsAtPace(-5, 8_000)).toBe(0);
+		expect(runwayTenthsAtPace(100, 0)).toBeUndefined();
+		expect(runwayTenthsAtPace(100, -1)).toBeUndefined();
 	});
 
 	// 91 days back from Dec 10 is Sep 11. $910.00 over 91 days is $70.00 a week.

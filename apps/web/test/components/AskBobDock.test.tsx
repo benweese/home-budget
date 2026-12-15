@@ -558,3 +558,20 @@ test("while Bob is thinking the status holds one short line and nothing else", a
 	expect(root.querySelector(".bob-dock-actions")).toBeNull();
 	expect(root.querySelector(".bob-dock-turn")).toBeNull();
 });
+
+test("a what-if answer in the box has the link too, as a native link", async () => {
+	await open(
+		{},
+		answering({
+			kind: "answer",
+			text: "Tried it.",
+			link: { label: "Open in What if", path: "/what-if?raise=5" },
+		}),
+	);
+	await field().fill("what if we get a 5% raise");
+	await askButton().click();
+	const link = page.getByRole("link", { name: "Open in What if", exact: true });
+	await expect.element(link).toBeVisible();
+	expect(link.element().getAttribute("href")).toBe("/what-if?raise=5");
+	expect(link.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+});

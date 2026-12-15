@@ -106,12 +106,26 @@ export interface BobProposalChoice {
 }
 
 /**
+ * A link an answer carries: a native link in the app (`/what-if?raise=5`) and a path in Discord. `path` starts with the What if
+ * page's own path and holds only the query core's codec writes (`what-if-query.ts`); `label` is what the link says.
+ */
+export interface BobLink {
+	readonly label: string;
+	readonly path: string;
+}
+
+/**
  * What Bob answers. `text` is plain text, safe to post as it is (no markup, no mentions, no links). `resetsAt` is when a
  * resting Bob wakes up: an ISO 8601 instant in UTC. Core only ever makes "answer", "refused" and "unavailable"; "resting"
  * is the Worker's neuron guard.
  */
 export type BobAnswer =
-	| { readonly kind: "answer"; readonly text: string }
+	| {
+			readonly kind: "answer";
+			readonly text: string;
+			/** Where to see it: a what-if opens the What if page with its scenarios loaded. */
+			readonly link?: BobLink;
+	  }
 	/**
 	 * Something to confirm (ADR 0030): `text` is core's own sentence(s); each choice is a proposal the Worker holds, named by
 	 * `id` (all a button ever sends), with `text` the exact words of what would be saved. One choice is a Confirm / Cancel

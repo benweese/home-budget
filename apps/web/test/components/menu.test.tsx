@@ -59,6 +59,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/ledger",
 		"/envelopes",
 		"/plans",
+		"/what-if",
 		"/bob",
 		"/reconcile",
 		"/aliases",
@@ -100,6 +101,7 @@ test("the sidebar's list is the six everyday pages, in the order the owner chose
 		["/ledger", "The Lynx Ledger"],
 		["/envelopes", "Envelopes"],
 		["/plans", "Savings plans"],
+		["/what-if", "What if"],
 		["/bob", "Ask Bob"],
 	]);
 	for (const route of inList) expect(route.audience, route.path).toBeUndefined();
@@ -222,15 +224,25 @@ test("desktop, admin: the sidebar is one flat list of the six everyday pages in 
 		"The Lynx Ledger",
 		"Envelopes",
 		"Savings plans",
+		"What if",
 		"Ask Bob",
 	]);
-	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual(["page", null, null, null, null, null]);
+	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([
+		"page",
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+	]);
 	expect(links.map((a) => a.getAttribute("href"))).toEqual([
 		"/spend?as=admin",
 		"/dashboard?as=admin",
 		"/ledger?as=admin",
 		"/envelopes?as=admin",
 		"/plans?as=admin",
+		"/what-if?as=admin",
 		"/bob?as=admin",
 	]);
 	// No title is a heading, and no Menu button is on a wide screen.
@@ -267,6 +279,7 @@ test("desktop, admin: on a Manage page no page link is marked, and the foot link
 	await page.viewport(1280, 900);
 	const root = await readyShell("/cards", "?as=admin");
 	expect(visibleNavLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([
+		null,
 		null,
 		null,
 		null,
@@ -321,6 +334,7 @@ test("desktop, member: the same six pages, no Reconcile, editors, Settings or Ma
 		"The Lynx Ledger",
 		"Envelopes",
 		"Savings plans",
+		"What if",
 		"Ask Bob",
 	]);
 	expect(texts([...root.querySelectorAll(".sidebar-foot a")])).toEqual(["Morticia Account and settings"]);
@@ -354,6 +368,7 @@ test("phone, admin: the Menu panel has the same six pages and the Account link u
 		"The Lynx Ledger",
 		"Envelopes",
 		"Savings plans",
+		"What if",
 		"Ask Bob",
 	]);
 	await expect
@@ -364,7 +379,7 @@ test("phone, admin: the Menu panel has the same six pages and the Account link u
 	await page.viewport(1280, 900);
 	// Widened, the panel closes and the same navigation is the sidebar column, with the same pages.
 	await expect.poll(() => root.querySelector("dialog.site-panel")).toBeNull();
-	await expect.poll(() => visibleNavLinks(root).length).toBe(6);
+	await expect.poll(() => visibleNavLinks(root).length).toBe(7);
 	expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
 	expect(root.querySelector(".tab-bar")).toBeNull();
 });
@@ -394,7 +409,7 @@ test("keyboard, desktop: Tab walks the six pages in order, then the Account link
 	if (!(first instanceof HTMLElement)) throw new Error("no sidebar");
 	first.focus();
 	const walked: (string | null | undefined)[] = [pageName(document.activeElement?.textContent)];
-	for (let i = 0; i < 6; i++) {
+	for (let i = 0; i < 7; i++) {
 		await userEvent.tab();
 		walked.push(pageName(document.activeElement?.textContent));
 	}
@@ -404,6 +419,7 @@ test("keyboard, desktop: Tab walks the six pages in order, then the Account link
 		"The Lynx Ledger",
 		"Envelopes",
 		"Savings plans",
+		"What if",
 		"Ask Bob",
 		// The foot link: the name, a hidden comma and the second line.
 		"Gomez Account and settings",

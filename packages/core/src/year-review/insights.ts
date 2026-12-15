@@ -18,7 +18,7 @@ import { medianCents } from "../varying-spend.ts";
 import { envelopeWeek, type EnvelopeWeek } from "../weeks.ts";
 import { distinctEntries, inRange, roundDiv, sumCents, type YearContext } from "./context.ts";
 import { groupBy } from "./sections.ts";
-import { runwayWeeks } from "./runway.ts";
+import { runwayTenthsAtPace } from "./runway.ts";
 import {
 	DRIFT_MIN_RAISE_PERCENT,
 	HONESTY_MIN_MONTHS,
@@ -286,7 +286,7 @@ export function runway(ctx: YearContext): RunwayInsight {
 	const spent = sumCents(ctx.all.lines.filter((l) => inRange(l.day, windowStart, ctx.today)));
 	const weekly = roundDiv(spent * 7, days);
 	const spendable = Math.max(0, balances.checkingCents - balances.heldBackCents);
-	const tenths = runwayWeeks(spendable, weekly);
+	const tenths = runwayTenthsAtPace(spendable, weekly);
 	if (tenths === undefined) {
 		return {
 			id,

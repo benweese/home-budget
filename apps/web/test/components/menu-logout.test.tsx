@@ -71,6 +71,7 @@ test("the real app's Account page ends with Log out, a plain link to the address
 		"The Lynx Ledger",
 		"Envelopes",
 		"Savings plans",
+		"What if",
 		"Ask Bob",
 	]);
 	// A member: no Manage list. The foot's link to this page is the current page.

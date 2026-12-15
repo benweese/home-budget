@@ -22,6 +22,8 @@ import {
 	answerChip,
 	answerQuestion,
 	answerSpendQuestion,
+	answerWhatIfQuestion,
+	mayBeWhatIfQuestion,
 	answerYearReviewQuestion,
 	bobChipFor,
 	bobChipTool,
@@ -92,6 +94,8 @@ export const BOB_NO_MODEL_WORDS =
 	"I can only answer the suggested questions here right now. Pick one from the list.";
 export const BOB_DIRECT_LIMIT_WORDS =
 	"You've asked me a lot of Can I spend questions today, so I'm resting for you until midnight. The suggested questions still work.";
+export const BOB_WHAT_IF_LIMIT_WORDS =
+	"You've asked me a lot of what-if and Can I spend questions today, so I'm resting for you until midnight. The suggested questions still work.";
 export const BOB_ASKER_RESTING_WORDS =
 	"You've asked me a lot of typed questions today, so I'm resting for you until midnight. The suggested questions still work.";
 
@@ -374,6 +378,33 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 		const stopped = await takeDirectPlace(db, clock, now, asker, input.channel);
 		if (stopped !== undefined) return stopped;
 		const direct = await answerSpendQuestion({
+			question,
+			asker,
+			snapshotFor: await loaderFor(db, clock, asker),
+			now,
+		});
+		if (direct !== undefined) return direct.answer;
+	}
+
+	// A plain what-if ("what if we get a 5% raise?", "how long would we last?"): core's what-if view on the asker's own snapshot, worded
+	// from its numbers. No model, no neurons, nothing saved, and not one of the typed-question places. It shares the direct questions'
+	// daily count with the spend check, so a loop of them can't run up the database.
+	if (mayBeWhatIfQuestion(question)) {
+		const placed = await reserveDirectAsk(db, {
+			day: clock.today,
+			at: now,
+			personKey: asker.id,
+			channel: input.channel,
+			limit: DIRECT_ASKS_PER_DAY,
+		});
+		if (!placed) {
+			return {
+				kind: "resting",
+				text: BOB_WHAT_IF_LIMIT_WORDS,
+				resetsAt: nextDayStart(now, clock.timeZone).toISOString(),
+			};
+		}
+		const direct = await answerWhatIfQuestion({
 			question,
 			asker,
 			snapshotFor: await loaderFor(db, clock, asker),

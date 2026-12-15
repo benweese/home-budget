@@ -730,3 +730,58 @@ test("the route says it couldn't load the page, with Try again, when the data so
 	await page.getByRole("button", { name: "Try again" }).click();
 	await expect.element(page.getByRole("button", { name: "When is the next payday?" })).toBeVisible();
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// An answer with a link (a what-if opens the What if page with its changes loaded)
+
+test("a what-if answer carries a native link with a visible name and a 44 pixel target, and nothing is saved by it", async () => {
+	history.replaceState(null, "", "/bob?as=admin");
+	const { root } = await open();
+	await chipsReady();
+	await ask("What if we get a 5% raise?");
+	const link = page.getByRole("link", { name: "Open in What if", exact: true });
+	await expect.element(link).toBeVisible();
+	const anchor = link.element();
+	expect(anchor.tagName).toBe("A");
+	expect(anchor.getAttribute("href")).toBe("/what-if?raise=5&as=admin");
+	expect(anchor.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	// It sits in the answer, after Bob's words.
+	expect(log(root).contains(anchor)).toBe(true);
+	history.replaceState(null, "", "/");
+});
+
+test("Open in What if keeps the page's own switches and goes to the page without a reload", async () => {
+	history.replaceState(null, "", "/bob?as=admin");
+	const { currentPath } = await import("../../src/router.ts");
+	await open();
+	await chipsReady();
+	await ask("what if Morticia loses her job");
+	await page.getByRole("link", { name: "Open in What if", exact: true }).click();
+	expect(currentPath.value).toBe("/what-if");
+	expect(location.search).toBe("?loss=morticia&as=admin");
+	history.replaceState(null, "", "/");
+});
+
+test("an answer with no link has none, and a link on a refusal is not drawn", async () => {
+	await open({}, answering({ kind: "answer", text: "Plain words." }));
+	await chipsReady();
+	await ask("How are we doing?");
+	await expect.element(page.getByText("Plain words.")).toBeVisible();
+	expect(page.getByRole("link", { name: "Open in What if" }).elements()).toHaveLength(0);
+});
+
+test("a link Bob's answer carries is drawn from the answer as given", async () => {
+	await open(
+		{},
+		answering({
+			kind: "answer",
+			text: "Looked at it.",
+			link: { label: "Open in What if", path: "/what-if?stop" },
+		}),
+	);
+	await chipsReady();
+	await ask("anything");
+	await expect
+		.element(page.getByRole("link", { name: "Open in What if", exact: true }))
+		.toHaveAttribute("href", expect.stringContaining("/what-if?stop"));
+});

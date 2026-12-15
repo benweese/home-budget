@@ -1516,3 +1516,6 @@ export {
 	type VaryingStore,
 	type VaryingTableView,
 } from "./varying-spend.ts";
+export * from "./what-if.ts";
+export * from "./what-if-cuts.ts";
+export * from "./what-if-query.ts";
