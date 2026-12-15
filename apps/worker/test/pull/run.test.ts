@@ -269,7 +269,8 @@ describe("a live pull", () => {
 		};
 		const { send } = bank(lagging);
 		await runPull(db(), "live", new Date("2026-12-03T21:30:00Z"), { settingsKey: TEST_KEY, send });
-		expect((await checking())?.balanceAsOf).toBe("2026-12-03T21:30:00.000Z");
+		// The stamp is the newest posted line's own moment, not the pull's: lines the app holds beyond it still add on top.
+		expect((await checking())?.balanceAsOf).toBe("2026-12-03T14:00:00.000Z");
 	});
 
 	test("a balance-date on the same day as the newest posted line stays the bank's own", async () => {

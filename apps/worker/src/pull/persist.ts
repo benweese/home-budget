@@ -78,19 +78,21 @@ export interface PullSave {
 const stamp = (now: string): string => now.replace(/[^0-9A-Za-z]/g, "");
 
 /**
- * When the stored balance counts as taken. The bank's own balance-date can lag the lines in the same answer (over a
- * weekend it may still say Friday while Monday's lines are posted), yet the balance already holds those lines. An as-of
- * day before a posted line's day would make the app add that line on top again, so such an answer is stamped with the
- * pull's own moment instead. This trusts the lines over the balance-date: a balance that really is stale (lines
- * posted after it that it does not hold) would now be under-counted; the answer can't tell the two apart.
+ * When the stored balance counts as taken: the later of the bank's own balance-date and its newest posted line. The
+ * balance-date can lag the lines in the same answer (over a weekend it may still say Friday while Monday's lines are
+ * posted), yet the balance already holds every posted line it lists. An as-of day before such a line would make the
+ * app add the line on top again. Pending lines never count. This trusts the lines over the balance-date: a balance
+ * that really is stale (lines posted after it that it does not hold) would be under-counted; the answer can't tell
+ * the two apart.
  */
 function balanceAsOf(bank: BankAccount, at: string): string {
 	if (bank.balanceAt === undefined) return at;
-	const day = bank.balanceDate;
-	const lag =
-		day !== undefined &&
-		bank.transactions.some((tx) => !tx.pending && tx.posted !== undefined && tx.posted > day);
-	return lag ? at : bank.balanceAt;
+	let latest = bank.balanceAt;
+	for (const tx of bank.transactions) {
+		if (!tx.pending && tx.postedAt !== undefined && Date.parse(tx.postedAt) > Date.parse(latest))
+			latest = tx.postedAt;
+	}
+	return latest;
 }
 
 /** `db.batch` wants a non-empty tuple; there is always at least the run row. */
