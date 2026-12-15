@@ -63,6 +63,7 @@ export default defineConfig({
 					{ text: "The Money movements page", link: "/money-movements-page" },
 					{ text: "Savings plans", link: "/savings-plans" },
 					{ text: "What if", link: "/what-if" },
+					{ text: "The Bill calendar", link: "/bill-calendar" },
 					{ text: "Report a problem", link: "/report-a-problem" },
 					{ text: "Bob", link: "/bob" },
 					{ text: "Deploying", link: "/deploy" },

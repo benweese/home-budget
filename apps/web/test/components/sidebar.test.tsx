@@ -151,6 +151,7 @@ const EVERYDAY = [
 	"Can I spend this?",
 	"Dashboard",
 	"The Lynx Ledger",
+	"Bill calendar",
 	"Envelopes",
 	"Savings plans",
 	"What if",

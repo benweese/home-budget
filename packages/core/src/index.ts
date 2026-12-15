@@ -1530,5 +1530,18 @@ export { WEEK_AHEAD_DAYS, weekAhead, weekAheadSentence, type WeekAhead } from ".
 export * from "./what-if.ts";
 export * from "./what-if-cuts.ts";
 export * from "./what-if-query.ts";
+export {
+	addMonths,
+	billCalendar,
+	isCalendarMonth,
+	calendarMonthLabel,
+	monthOf,
+	type BillCalendar,
+	type CalendarDay,
+	type CalendarMonth,
+	type DayState,
+	type IncomeLine,
+	type MonthCoverage,
+} from "./bill-calendar.ts";
 export * from "./bill-email.ts";
 export * from "./bill-email-words.ts";

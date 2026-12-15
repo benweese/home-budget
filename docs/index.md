@@ -28,6 +28,7 @@ these pages record the rules and why the app is built the way it is.
 - [The Money movements page](./money-movements-page): the admin's list of words that mean a transfer, a loan or an allowance, what a new Match would catch, and Try a bank line.
 - [Savings plans](./savings-plans): the planner: how long to save for something and what to set aside, goals on envelopes, private plans, and the one way a plan is written.
 - [What if](./what-if): try a raise, a job loss, a skipped bill or a new expense without saving anything, see the balance line move, and how long the money would last if income stopped.
+- [The Bill calendar](./bill-calendar): a month of what is due each day and what comes in, with each day's ending balance and where it stands against the cushion.
 - [Bob](./bob): the helper that explains the numbers and proposes small changes for you to confirm: how an answer is made, the tools, the chips, the validator that keeps every number from the facts, and how to add a tool.
 - [Money rules](./money-rules): the rules the money math follows, each with a worked example, and what is and isn't built.
 - [Importing the history](./import): the one-time tool that loads a spreadsheet download into the local database, checks it, and compares it with the bank, and writes the checked data as a file you load into the real app. The load itself isn't run by any tool here.
