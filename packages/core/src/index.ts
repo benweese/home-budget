@@ -1543,3 +1543,5 @@ export {
 	type IncomeLine,
 	type MonthCoverage,
 } from "./bill-calendar.ts";
+export * from "./bill-email.ts";
+export * from "./bill-email-words.ts";

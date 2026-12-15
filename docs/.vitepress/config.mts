@@ -69,6 +69,7 @@ export default defineConfig({
 					{ text: "Deploying", link: "/deploy" },
 					{ text: "Operations runbook", link: "/ops-runbook" },
 					{ text: "The Discord bot", link: "/discord-bot" },
+					{ text: "Forward a bill by email", link: "/bill-email" },
 				],
 			},
 			{
@@ -135,6 +136,7 @@ export default defineConfig({
 						text: "0035 The runway follows the scenario",
 						link: "/adr/0035-what-if-runway-follows-the-scenario-links-and-cuts",
 					},
+					{ text: "0050 Forwarded bills by email", link: "/adr/0050-forwarded-bills-by-email" },
 				],
 			},
 		],

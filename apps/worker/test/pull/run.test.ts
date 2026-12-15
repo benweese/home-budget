@@ -243,6 +243,89 @@ describe("a live pull", () => {
 		expect(await runAt("2026-12-03T21:00:00.000Z")).toMatchObject({ added: 0, updated: 0, matched: 3 });
 	});
 
+	test("a balance-date older than the pull's own posted lines is stamped with the newest posted line (no double count)", async () => {
+		// The bank's balance-date lags a day (Wed) while a line posted Thu: the balance already holds it, so the
+		// stored as-of must not sit before that line's day or the app adds the line on top again.
+		const lagging = {
+			...goodAnswer,
+			accounts: goodAnswer.accounts.map((a) =>
+				a.id === "acct-checking"
+					? {
+							...a,
+							"balance-date": epoch("2026-12-02T20:00:00Z"),
+							transactions: [
+								...a.transactions,
+								{
+									id: "t9",
+									posted: epoch("2026-12-03T14:00:00Z"),
+									amount: "-12.00",
+									description: "Cobweb Hardware",
+									pending: false,
+								},
+							],
+						}
+					: a,
+			),
+		};
+		const { send } = bank(lagging);
+		await runPull(db(), "live", new Date("2026-12-03T21:30:00Z"), { settingsKey: TEST_KEY, send });
+		// The stamp is the newest posted line's own moment, not the pull's: lines the app holds beyond it still add on top.
+		expect((await checking())?.balanceAsOf).toBe("2026-12-03T14:00:00.000Z");
+	});
+
+	test("a balance-date on the same day as the newest posted line stays the bank's own", async () => {
+		const sameDay = {
+			...goodAnswer,
+			accounts: goodAnswer.accounts.map((a) =>
+				a.id === "acct-checking"
+					? {
+							...a,
+							"balance-date": epoch("2026-12-03T20:00:00Z"),
+							transactions: [
+								...a.transactions,
+								{
+									id: "t8",
+									posted: epoch("2026-12-03T14:00:00Z"),
+									amount: "-3.00",
+									description: "Cobweb Hardware",
+									pending: false,
+								},
+							],
+						}
+					: a,
+			),
+		};
+		const { send } = bank(sameDay);
+		await runPull(db(), "live", new Date("2026-12-03T21:45:00Z"), { settingsKey: TEST_KEY, send });
+		expect((await checking())?.balanceAsOf).toBe("2026-12-03T20:00:00.000Z");
+	});
+
+	test("a line dated after the pull itself never pushes the stamp past the pull", async () => {
+		const ahead = {
+			...goodAnswer,
+			accounts: goodAnswer.accounts.map((a) =>
+				a.id === "acct-checking"
+					? {
+							...a,
+							transactions: [
+								...a.transactions,
+								{
+									id: "t7",
+									posted: epoch("2026-12-04T10:00:00Z"),
+									amount: "-1.00",
+									description: "Cobweb Hardware",
+									pending: false,
+								},
+							],
+						}
+					: a,
+			),
+		};
+		const { send } = bank(ahead);
+		await runPull(db(), "live", new Date("2026-12-03T21:55:00Z"), { settingsKey: TEST_KEY, send });
+		expect((await checking())?.balanceAsOf).toBe("2026-12-03T21:55:00.000Z");
+	});
+
 	test("an entry the bank never shows rolls forward behind it and is remembered", async () => {
 		// The planned manicure (Dec 5) is in the future: untouched. A Charged entry dated Dec 1 the bank doesn't know rolls.
 		await db().insert(t.entries).values({
