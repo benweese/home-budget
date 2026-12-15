@@ -6,8 +6,9 @@
  * reports `applied: false`, so the household is told "found, nothing changed" and no amount is ever written to the item itself
  * (the rule tables are written by people only). Two gaps, both for the owner to decide (ADR 0050):
  *
- * - `persistOccurrence` records a signed-in PERSON (an audit line with actor 'person' and a viewer id, a request id and the
- *   viewer's own snapshot for the check); an email has no viewer, so a system actor needs a small change to that write; and
+ * - `persistOccurrence` writes the change row and the request's work row with a signed-in PERSON: `occurrence_changes.changed_by` and
+ *   `ledger_work.actor_id` are NOT NULL foreign keys to `people`, and there is no system person. A system actor therefore needs a
+ *   migration (a nullable column or a reserved person row), which is a data-model decision for the owner, not something to slip in here; and
  * - an override is keyed by the schedule's OWN date (`scheduled`), while the handler knows only the due date's month. Mapping the
  *   month to that one occurrence (and refusing when there is none or an entry already stands for it) is part of the wiring.
  *

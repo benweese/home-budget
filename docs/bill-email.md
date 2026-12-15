@@ -29,7 +29,7 @@ The rules are MR-340 in [Money rules](./money-rules#forwarded-bills); the safety
    - **A big change, a far-off date, or no date:** "Check this bill: ..." and **nothing changes**. Set it by hand if it is right.
    - **Can't read it or can't tell which bill:** one line saying so; nothing changes.
 
-> **Today:** setting one month from an email is not switched on: the per-occurrence writer needs a person and the schedule's own date, which an email does not have (ADR 0050). Until it is, Bob reads the bill, records
+> **Today:** setting one month from an email is not switched on: the per-occurrence writer records a signed-in person (`changed_by` and the request row are NOT NULL keys to people, with no system person) and keys on the schedule's own date, which an email does not have (ADR 0050). Until it is, Bob reads the bill, records
 > what it would have set, and says "Found ... Setting one month from an email isn't switched on yet, so nothing was changed."
 > Everything else (the allowlist, the checks, the Check lines) works now.
 
@@ -38,43 +38,56 @@ amount and a short hash of the message id. Sending the same message twice sets i
 can both get through; that is harmless). The Worker writes at most 20 audit lines and posts at most 5 Discord lines an hour: more
 mail than that in an hour is ignored until the hour has passed.
 
+## What deploying does by itself
+
+Deploying this change does **nothing visible**. The Worker gains an `email` handler, but no mail reaches it until a routing rule
+sends an address to the Worker, and the handler reads nothing until the `BILL_EMAIL_ALLOWLIST` secret exists. There is no
+migration, no new binding and no change to the Worker's config or the deploy workflow: an `email()` export needs no
+`wrangler` setting, and a deploy leaves secrets and routing rules alone.
+
+Once both exist, for each email the Worker: checks the sender against the allowlist (otherwise drops it silently), reads the
+amount and date, finds the one recurring bill, and posts one line to Discord ("Found ...", "Check this bill ...", or "couldn't
+read it"). Today it **never changes an amount**: the per-month writer is a stub (see the note above), so a normal bill gets
+"Found ... nothing was changed".
+
 ## Setup, click by click (once)
 
-Steps marked **(unverified)** are menu paths this page could not confirm against a live dashboard; the Cloudflare documentation
-for Email Routing is the reference ([Email Routing rules](https://developers.cloudflare.com/email-service/configuration/email-routing-addresses/),
-[route your first email](https://developers.cloudflare.com/email-service/get-started/route-emails/)). Use your own domain
-where this says `<your domain>`; do not put it in the repository.
+Cloudflare's own pages are the reference ([route your first email](https://developers.cloudflare.com/email-service/get-started/route-emails/),
+[routing rules](https://developers.cloudflare.com/email-service/configuration/email-routing-addresses/)). Menu names move around:
+the steps below say **(unverified)** where this page could not be checked against the live dashboard. Use your own domain where
+it says `<your-domain>`; never put it in the repository. You need the Worker [deployed](./deploy) and a domain on your
+Cloudflare account.
 
-You need the Worker already [deployed](./deploy) and a domain on your Cloudflare account.
+1. **Turn on Email Routing.** Open <https://dash.cloudflare.com/?to=/:account/email-service/routing> (**unverified** link; or
+   go to your account, then **Compute & AI** > **Email Service** > **Email Routing**). Choose your domain, then **Enable Email
+   Routing** (or **Get started**).
+2. **Add its DNS records.** Cloudflare lists the MX and SPF records it needs. Choose **Add records and enable**. **(unverified)**
+   This changes where the domain's mail goes: do it only on a domain or subdomain that does not carry your everyday mail.
+3. **Create the bills address.** Open the **Routing Rules** tab > **Create address** (or **Create routing rule**). In
+   **Custom address** type `bills` (so it is `bills@<your-domain>`). **(unverified labels)**
+4. **Route it to the Worker.** In **Action** choose **Send to a Worker**, in **Destination** pick `home-budget` (the deployed
+   Worker's name), then **Save**. A Worker destination needs no verified address. (CLI alternative: `npx wrangler email routing
+rules create`, see `npx wrangler email routing --help`.)
+5. **Say who may send bills.** The `BILL_EMAIL_ALLOWLIST` secret is the household's addresses, comma-separated, for example
+   `gomez@example.com,morticia@example.com` (real addresses only here, never in a file). Either run in `apps/worker`:
+   `npx wrangler secret put BILL_EMAIL_ALLOWLIST -c wrangler.generated.jsonc`, paste the list, press Enter; or in the
+   dashboard open **Workers & Pages** > `home-budget` > **Settings** > **Variables and Secrets** > **Add**, Type **Secret**,
+   Variable name `BILL_EMAIL_ALLOWLIST`, paste the list, **Deploy** (**unverified** path). It must be a secret, not a variable.
+6. **Verify.** In **Email Routing** the address shows as active. Forward a bill (below).
 
-1. **Turn on Email Routing for your domain.** Open the [Cloudflare dashboard](https://dash.cloudflare.com/), select your account,
-   then go to **Compute** > **Email Service** > **Email Routing**
-   ([direct link](https://dash.cloudflare.com/?to=/:account/email-service/routing)), select your domain, and follow the
-   prompt to enable Email Routing. It asks to add its mail records to the domain's DNS: **(unverified)** accept them only if
-   you are not already using this domain for other email (they would replace where its mail goes). Use a domain or subdomain
-   that does not receive your everyday mail.
-2. **Make the bills address and send it to the Worker.** On the same page open the **Routing Rules** tab and choose **Create
-   routing rule**. In **Email pattern** type `bills` and pick your domain (that makes `bills@<your domain>`). In **Action**
-   choose **Send to a Worker**, and in **Worker** pick `home-budget` (the name of the deployed Worker). Choose **Save**.
-   A rule that sends to a Worker needs no verified destination address; a destination address is only for "Send to an
-   email" rules. (If you ever add one: **Destination Addresses**, enter the address, then open the verification email
-   Cloudflare sends and choose **Verify email address**.)
-3. **Say who may send bills.** Put the household's addresses in the `BILL_EMAIL_ALLOWLIST` secret, separated by commas, for
-   example `gomez@example.com,morticia@example.com` (use the real addresses only here, never in a file). Either:
-   - from a terminal in `apps/worker`: `npx wrangler secret put BILL_EMAIL_ALLOWLIST -c wrangler.generated.jsonc`, paste the
-     list when asked, press Enter (the same way as the other secrets in [Deploying](./deploy)); or
-   - in the dashboard: **Workers & Pages** > `home-budget` > **Settings** > **Variables and Secrets** > **Add**, type
-     **Secret**, name `BILL_EMAIL_ALLOWLIST` **(unverified path)**, paste the list, **Deploy**.
-     It must be a **secret**, not a plain variable. Without it the handler is off.
-4. **Check it.** Forward any bill from an allowed address to `bills@<your domain>`. Within a minute the Discord channel
-   (the one the `DISCORD_WEBHOOK_URL` secret posts to) gets one line. ✅ A line starting "Found", "Set" or "Check this bill",
-   or one saying it couldn't read the email, means it works. ✅ A message from any other address gets **no reply and no Discord
-   line** (that is on purpose). Nothing appears in Discord if `DISCORD_WEBHOOK_URL` is not set; the audit log still records it.
+### Test it by forwarding a bill
 
-To turn it off: delete the routing rule (step 2) or delete the `BILL_EMAIL_ALLOWLIST` secret.
+1. From an address on the allowlist, forward a real bill email (the whole message, not as an attachment) to `bills@<your-domain>`.
+2. Within a minute, the Discord channel (the one `DISCORD_WEBHOOK_URL` posts to) gets one line.
+3. Expect "Found <bill> for <month> ... nothing was changed" for a normal bill, "Check this bill: ..." for a big change or a
+   missing/far date, or one line saying it could not read it or tell which bill. Any of these means it works.
+4. Mail from an address that is not on the allowlist gets **no reply and no Discord line** (on purpose; one audit line only).
+5. Nothing shows in Discord if `DISCORD_WEBHOOK_URL` is not set; the audit log still records it.
 
-The Wrangler `addresses` setting could create the routing rule for you at deploy time, but this repository does not use it: the
-local `wrangler.jsonc` stays free of account details and no config here touches Email Routing or DNS.
+To turn it off: delete the routing rule (step 4) or delete the `BILL_EMAIL_ALLOWLIST` secret.
+
+The Wrangler `addresses` setting could create the routing rule at deploy time, but this repository does not use it: the local
+`wrangler.jsonc` stays free of account details and no config here touches Email Routing or DNS.
 
 ## Forwarding tips
 
