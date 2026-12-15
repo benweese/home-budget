@@ -1,4 +1,4 @@
-# Format, lint, typecheck and tests (Vitest; Worker code in workerd, Istanbul coverage) on every pull request to main
+# Format, lint, typecheck and tests (Vitest; Worker code in workerd; Istanbul coverage only on pushes to main) on every pull request to main
 # and on every push to main. A branch push without a pull request runs nothing (the PR runs it), and a newer push to a
 # PR cancels the run in flight. The "ci" job is a required check on main. The "docs" job builds the docs site and runs axe (WCAG 2.2
 # AA rules) on every page; it's required too. The "app" job is the required summary of the three "app shard" jobs,
@@ -50,7 +50,12 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=8192
       - run: npm run typecheck
-      - run: npm run test:coverage
+      # Coverage (Istanbul) makes the Worker tests about 3x slower, so only pushes to main and manual runs collect it;
+      # a pull request runs the same tests without it.
+      - if: github.event_name == 'pull_request'
+        run: npm test
+      - if: github.event_name != 'pull_request'
+        run: npm run test:coverage
       # Reports into the job summary only (the share of feat commits a revert or fix followed within 14 days). A failure
       # here never fails the required check.
       - run: npm run revert-rate
