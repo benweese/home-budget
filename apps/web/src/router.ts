@@ -3,9 +3,10 @@
  * adding one entry to `routes.tsx`; matching is in `route-match.ts`.
  */
 
+import { withoutScenarioPairs } from "@home-budget/core";
 import { signal } from "@preact/signals";
 import { PATHS } from "./paths.ts";
-import { normalizePath } from "./route-match.ts";
+import { addressFor, normalizePath } from "./route-match.ts";
 
 /** The path being shown. Set from the address bar at start-up and by `navigate`. */
 export const currentPath = signal(normalizePath(location.pathname));
@@ -23,12 +24,13 @@ const showPath = (next: string): void => {
 };
 
 /**
- * Goes to a path. The query string stays (it carries the mock switches), so a link inside the app keeps its
+ * Goes to a path, which may carry its own query (`/what-if?raise=5`: see `addressFor`). The page's query string stays (it carries the mock switches), so a link inside the app keeps its
  * `?mock=…`. `replace` swaps the history entry (a redirect), otherwise Back returns here.
  */
 export function navigate(path: string, options: { replace?: boolean } = {}): void {
-	const next = normalizePath(path);
-	const url = `${next}${location.search}`;
+	const { path: bare, search } = addressFor(path, location.search);
+	const next = normalizePath(bare);
+	const url = `${next}${search}`;
 	if (options.replace) history.replaceState(null, "", url);
 	else history.pushState(null, "", url);
 	showPath(next);
@@ -37,3 +39,13 @@ export function navigate(path: string, options: { replace?: boolean } = {}): voi
 window.addEventListener("popstate", () => {
 	showPath(normalizePath(location.pathname));
 });
+
+/**
+ * Takes the What if pairs out of the address bar (the page has read them): the address is the same page without them, so leaving the
+ * page and coming back does not bring back a change that was removed, and a reload starts empty. The history entry is replaced, not added.
+ */
+export function forgetScenarioPairs(): void {
+	const search = withoutScenarioPairs(location.search);
+	if (search !== location.search)
+		history.replaceState(null, "", `${location.pathname}${search}${location.hash}`);
+}

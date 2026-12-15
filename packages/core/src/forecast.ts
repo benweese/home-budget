@@ -42,6 +42,13 @@ import {
 	mortgageSplit,
 	monthlyMortgageForMonth,
 } from "./mortgage-split.ts";
+import {
+	occurrenceKey,
+	occurrenceLookback,
+	overridesByOccurrence,
+	OCCURRENCE_MOVE_DAYS,
+	type OccurrenceOverride,
+} from "./occurrence-overrides.ts";
 import { scheduledDates, type Occurrence, type Schedule } from "./schedule.ts";
 import { spendHorizon, type DailyBalance, type MortgageFacts } from "./spend.ts";
 import type { EntryStatus } from "./entries.ts";
@@ -87,6 +94,11 @@ export interface ForecastRecurring {
 	 * which holds the aliases; the forecast only carries it onto the item's lines.
 	 */
 	readonly ownerId?: string;
+	/**
+	 * What the bank last posted for this item, signed (MR-255). Set by the Worker for a variable bill only: when it is not the rule's
+	 * amount, the planned lines use it until the bank posts a new one. A single date can still be changed on its own (MR-251).
+	 */
+	readonly lastActualCents?: number;
 }
 
 /** A setting's amount from a day on (inclusive). The one in force is the latest `from`. */
@@ -112,6 +124,11 @@ export interface ForecastInput {
 	 * gets a share of it as a "Mortgage to trust" transfer, and an old set-aside item is not counted (the split replaces it).
 	 */
 	readonly mortgageMonthly?: readonly DatedAmount[];
+	/**
+	 * Single dates of a recurring item changed or skipped on their own (MR-251). The item's rule is untouched; an override
+	 * applies only while no entry stands for its occurrence.
+	 */
+	readonly overrides?: readonly OccurrenceOverride[];
 }
 
 /** An entry that counts on a day. */
@@ -138,6 +155,23 @@ export interface RecurringLine {
 	readonly paycheck?: PaycheckKind;
 	/** Whose it is (see {@link ForecastRecurring.ownerId}). */
 	readonly ownerId?: string;
+	/** Set when this date was changed on its own (MR-251): what the rule says for it, so the line can say "was". */
+	readonly rule?: { readonly name: string; readonly amountCents: number; readonly actual: IsoDate };
+	/** The item is a variable bill: its amount changes from month to month (MR-255). */
+	readonly variable?: true;
+	/** Set when the amount is the last charge the bank posted, not the rule's (MR-255): what the rule says. */
+	readonly lastCharge?: { readonly ruleCents: number };
+}
+
+/** A recurring occurrence a person skipped (MR-251): it counts nothing, and is kept to be put back. */
+export interface SkippedOccurrence {
+	readonly itemId: string;
+	readonly name: string;
+	readonly scheduled: IsoDate;
+	/** The day it would have fallen on (shift applied). */
+	readonly actual: IsoDate;
+	/** What it would have been, signed. */
+	readonly amountCents: number;
 }
 
 /** An envelope's reserve (negative: money held back). */
@@ -180,6 +214,8 @@ export interface Forecast {
 	readonly balances: readonly DailyBalance[];
 	/** Pot entries (all dates, plus the forecast's own trust transfers), shifted paydays and mortgage paydays. */
 	readonly mortgage: MortgageFacts;
+	/** The occurrences in the window a person skipped (MR-251), by the day they would have fallen on. They count nothing. */
+	readonly skipped: readonly SkippedOccurrence[];
 }
 
 function assertCents(cents: number, what: string): void {
@@ -202,8 +238,6 @@ export function amountInForce(amounts: readonly DatedAmount[], day: IsoDate): nu
 	}
 	return best?.off === true ? undefined : best?.cents;
 }
-
-const occurrenceKey = (itemId: string, scheduled: IsoDate): string => `${itemId}|${scheduled}`;
 
 /**
  * The 90 days from `input.today`. Pure: the same input always gives the same forecast. Throws on amounts that
@@ -229,6 +263,8 @@ export function buildForecast(input: ForecastInput): Forecast {
 	};
 
 	const items = new Map(input.recurring.map((item) => [item.id, item]));
+	const overrides = overridesByOccurrence(input.overrides);
+	const skipped: SkippedOccurrence[] = [];
 	const represented = new Set<string>();
 	const potEntries: MortgageEntry[] = [];
 
@@ -288,7 +324,12 @@ export function buildForecast(input: ForecastInput): Forecast {
 		if (item.paycheck === "mortgage paycheck") {
 			mortgageOccurrences.push(...scheduledDates(item.schedule, lockFrom, lockTo));
 		}
-		for (const { scheduled, actual } of scheduledDates(item.schedule, today, last)) {
+		// An item with an override is searched wider: one moved to a later day may start before today (MR-251).
+		const hasOverride = input.overrides?.some((o) => o.itemId === item.id) === true;
+		const found = hasOverride
+			? scheduledDates(item.schedule, occurrenceLookback(today), addDays(last, OCCURRENCE_MOVE_DAYS))
+			: scheduledDates(item.schedule, today, last);
+		for (const { scheduled, actual: ruleActual } of found) {
 			if (represented.has(occurrenceKey(item.id, scheduled))) continue;
 			// The monthly amount replaces the set-aside items: counting both would put the money in twice.
 			if (
@@ -298,16 +339,50 @@ export function buildForecast(input: ForecastInput): Forecast {
 			) {
 				continue;
 			}
-			const amountCents = item.amountCents;
+			const override = overrides.get(occurrenceKey(item.id, scheduled));
+			if (override?.action === "skip") {
+				if (compareDates(ruleActual, today) >= 0 && compareDates(ruleActual, last) <= 0) {
+					skipped.push({
+						itemId: item.id,
+						name: item.name,
+						scheduled,
+						actual: ruleActual,
+						amountCents: item.amountCents,
+					});
+				}
+				continue;
+			}
+			const actual = override?.day ?? ruleActual;
+			// Past the window, or already gone by: nothing to show (an unplaced occurrence of a past day is not counted).
+			if (compareDates(actual, today) < 0 || compareDates(actual, last) > 0) continue;
+			const variable = item.kind === "variable bill";
+			// A variable bill plans what the bank last posted for it, when that is another amount (MR-255).
+			const lastCharge =
+				variable &&
+				item.lastActualCents !== undefined &&
+				item.lastActualCents !== item.amountCents &&
+				Math.sign(item.lastActualCents) === Math.sign(item.amountCents)
+					? item.lastActualCents
+					: undefined;
+			const amountCents = override?.amountCents ?? lastCharge ?? item.amountCents;
+			const name = override?.name ?? item.name;
+			assertCents(amountCents, "amountCents");
 			mark(actual, item.paycheck);
 			put(index(actual), {
 				kind: "recurring",
 				itemId: item.id,
-				name: item.name,
+				name,
 				scheduled,
 				amountCents,
 				...(item.paycheck ? { paycheck: item.paycheck } : {}),
 				...(item.ownerId === undefined ? {} : { ownerId: item.ownerId }),
+				...(override === undefined
+					? {}
+					: { rule: { name: item.name, amountCents: item.amountCents, actual: ruleActual } }),
+				...(variable ? { variable: true as const } : {}),
+				...(lastCharge === undefined || override?.amountCents !== undefined
+					? {}
+					: { lastCharge: { ruleCents: item.amountCents } }),
 			});
 			if (item.setAside) potEntries.push({ date: actual, amountCents, kind: "set-aside" });
 		}
@@ -393,6 +468,7 @@ export function buildForecast(input: ForecastInput): Forecast {
 			shifts,
 			paydays: paydayDates,
 		},
+		skipped: skipped.sort((a, b) => compareDates(a.actual, b.actual)),
 	};
 }
 

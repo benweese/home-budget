@@ -135,6 +135,7 @@ const IDS: readonly InsightsWidgetId[] = [
 	"insights-envelopes",
 	"insights-stores",
 	"insights-trend",
+	"insights-tags",
 ];
 const NAMES: Readonly<Record<InsightsWidgetId, string>> = {
 	"insights-highlights": "Highlights",
@@ -142,6 +143,7 @@ const NAMES: Readonly<Record<InsightsWidgetId, string>> = {
 	"insights-envelopes": "Spend by envelope",
 	"insights-stores": "Top stores",
 	"insights-trend": "Last few months",
+	"insights-tags": "Tag totals",
 };
 
 /** A card in a box that is a size container, like a dashboard cell. */

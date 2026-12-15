@@ -1,5 +1,5 @@
 /**
- * Warning flags, put together: `computeFlags` runs the seven rules over one input and sorts what they raise; `flagsFor` turns that
+ * Warning flags, put together: `computeFlags` runs the eight rules over one input and sorts what they raise; `flagsFor` turns that
  * into what one person is sent (the dismissed ones taken out, the names of what is private to someone else withheld, the
  * highest ones kept). The Worker and the demo both call these two and nothing else: there is no flag logic outside this folder.
  */
@@ -14,11 +14,19 @@ import { lookLaterFlags } from "./look-later.ts";
 import { envelopePaceFlags } from "./envelope-pace.ts";
 import { missingBillFlags } from "./missing-bill.ts";
 import { newSubscriptionFlags } from "./new-subscription.ts";
+import { priceUpFlags } from "./price-up.ts";
 import { compareFlags } from "./shared.ts";
-import { FLAG_LIMITS, type Flag, type FlagOptions, type FlagsInput, type RawFlag } from "./types.ts";
+import {
+	FLAG_LIMITS,
+	type Flag,
+	type FlagAsk,
+	type FlagOptions,
+	type FlagsInput,
+	type RawFlag,
+} from "./types.ts";
 
 /**
- * Every flag the seven rules raise for this input, highest severity first, then newest day, then id. Not capped and not
+ * Every flag the eight rules raise for this input, highest severity first, then newest day, then id. Not capped and not
  * filtered: a dismissal is the caller's (the Worker keeps them), and `flagsFor` caps what is shown. Pure: the same input gives the
  * same flags with the same ids, in the same order.
  */
@@ -32,11 +40,14 @@ export function computeFlags(input: FlagsInput, options: FlagOptions = {}): RawF
 		...envelopePaceFlags(input, limits),
 		...canaryHitFlags(input),
 		...lookLaterFlags(input),
+		...priceUpFlags(input, limits),
 	].sort(compareFlags);
 }
 
 /** A flag as one person may see it: the name and the private envelope's id are withheld when it is private to someone else. */
-export function flagForViewer(raw: RawFlag, viewerId: string): Flag {
+export function flagForViewer(raw: RawFlag, viewerId: string, asked?: FlagAskedBy): Flag {
+	const ask: { asked?: FlagAsk } =
+		asked === undefined ? {} : { asked: { byName: asked.byName, byYou: asked.byId === viewerId } };
 	const hidden = raw.privateOwners.some((owner) => owner !== viewerId);
 	const base = {
 		id: raw.id,
@@ -48,9 +59,11 @@ export function flagForViewer(raw: RawFlag, viewerId: string): Flag {
 		date: raw.date,
 		facts: raw.facts,
 	};
-	if (hidden) return { ...base, reason: raw.masked.reason, subject: raw.masked.subject, hidden: true };
+	if (hidden)
+		return { ...base, ...ask, reason: raw.masked.reason, subject: raw.masked.subject, hidden: true };
 	return {
 		...base,
+		...ask,
 		reason: raw.reason,
 		subject: raw.subject,
 		...(raw.name === undefined ? {} : { name: raw.name }),
@@ -58,11 +71,19 @@ export function flagForViewer(raw: RawFlag, viewerId: string): Flag {
 	};
 }
 
+/** Who asked the admin to update a flag's recurring amount: the person's id (to tell "you" from someone else) and name. */
+export interface FlagAskedBy {
+	readonly byId: string;
+	readonly byName: string;
+}
+
 /** What `flagsFor` takes besides the flags. */
 export interface FlagsForOptions {
 	readonly viewerId: string;
 	/** Ids that are dismissed (and not snoozed away or undone): the Worker reads them. */
 	readonly dismissed: ReadonlySet<string>;
+	/** Flag ids a Member asked the admin to update (MR-282), with who asked. Left out = none. */
+	readonly asked?: ReadonlyMap<string, FlagAskedBy>;
 	readonly now: Date;
 	readonly timeZone: string;
 	readonly maxFlags?: number;
@@ -98,7 +119,9 @@ export function flagsFor(raw: readonly RawFlag[], options: FlagsForOptions): Fla
 	const open = raw.filter((flag) => !options.dismissed.has(flag.id));
 	return {
 		today,
-		flags: open.slice(0, max).map((flag) => flagForViewer(flag, options.viewerId)),
+		flags: open
+			.slice(0, max)
+			.map((flag) => flagForViewer(flag, options.viewerId, options.asked?.get(flag.id))),
 		moreCount: Math.max(0, open.length - max),
 		dismissedCount: raw.length - open.length,
 		markedEntryIds: raw.filter((flag) => flag.rule === "look-later").flatMap((flag) => flag.subject.entryIds),

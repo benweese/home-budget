@@ -84,6 +84,7 @@ const PAGES = [
 	"Bill calendar",
 	"Envelopes",
 	"Savings plans",
+	"What if",
 	"Ask Bob",
 ];
 /** What the sidebar says once the session is read: the pages, and the foot naming the person (the role changes the Account page's lists, not the sidebar). */

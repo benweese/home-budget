@@ -204,6 +204,7 @@ test("the Menu tab opens the modal panel with the whole list (Dashboard, Envelop
 		"Bill calendar",
 		"Envelopes",
 		"Savings plans",
+		"What if",
 		"Ask Bob",
 	]);
 	expect(dialog.querySelector(".sidebar-foot-link")?.textContent).toContain("Account and settings");

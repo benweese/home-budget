@@ -1,11 +1,12 @@
-# Format, lint, typecheck and tests (Vitest; Worker code in workerd, Istanbul coverage) on every pull request to main
+# Format, lint, typecheck and tests (Vitest; Worker code in workerd; Istanbul coverage only on pushes to main) on every pull request to main
 # and on every push to main. A branch push without a pull request runs nothing (the PR runs it), and a newer push to a
 # PR cancels the run in flight. The "ci" job is a required check on main. The "docs" job builds the docs site and runs axe (WCAG 2.2
 # AA rules) on every page; it's required too. The "app" job is the required summary of the three "app shard" jobs,
 # which each build the front end, run the Worker under `wrangler dev` and check a third of the shell: accessibility,
 # CSP (header + no violations), SPA fallback, API reachable. A pull request that touches nothing the app is built
 # from skips the shards (and "app" still passes). A push to main skips them too: the pull request just ran them, so
-# main runs only "ci" and "docs" on the merged result. A manual run ("Run workflow") runs everything. The full unsharded
+# main runs only "ci" and "docs" on the merged result. On a pull request "ci" is the summary of "static checks", "tests" and three
+# "worker shard" jobs, and "docs" runs only when the docs site's inputs changed (a skipped job passes a required check). A manual run ("Run workflow") runs everything. The full unsharded
 # run and the whole /gallery page run every night on main (app-a11y-nightly.yml).
 name: CI
 
@@ -25,8 +26,31 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ci:
-    name: ci
+  # Format, lint and typecheck run beside the tests, not before them (lint and typecheck are about three minutes together).
+  static:
+    name: static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      # ESLint's type-aware rules outgrow Node's default heap on bigger pull requests.
+      - run: npm run lint
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+      - run: npm run typecheck
+
+  checks:
+    name: tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -44,20 +68,63 @@ jobs:
       - run: npm ci
       # Component tests run in a real browser (Vitest browser mode).
       - run: npx playwright install --with-deps chromium
-      - run: npm run format:check
-      # ESLint's type-aware rules outgrow Node's default heap on bigger pull requests.
-      - run: npm run lint
-        env:
-          NODE_OPTIONS: --max-old-space-size=8192
-      - run: npm run typecheck
-      - run: npm run test:coverage
+      # Coverage (Istanbul) makes the Worker tests about 3x slower, so only pushes to main and manual runs collect it
+      # (everything in this job). A pull request runs the Worker tests in the three "worker shard" jobs and everything
+      # else in "tests", without coverage.
+      - if: github.event_name == 'pull_request'
+        run: npx vitest run --project '!worker'
+      - if: github.event_name != 'pull_request'
+        run: npm run test:coverage
       # Reports into the job summary only (the share of feat commits a revert or fix followed within 14 days). A failure
       # here never fails the required check.
       - run: npm run revert-rate
         continue-on-error: true
 
+  # The Worker tests (workerd, one isolated worker per file) are most of the test minutes, so a pull request runs them
+  # as three shards side by side. Pushes to main and manual runs run them in "tests", with coverage.
+  worker-shard:
+    name: worker shard ${{ matrix.shard }}
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/3", "2/3", "3/3"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run --project worker --shard=${{ matrix.shard }}
+
+  # The required check "ci": passes when "static checks", "tests" and every Worker shard passed (the shards are skipped outside pull
+  # requests). Required checks must keep one fixed name, so the pieces report into this.
+  ci:
+    name: ci
+    needs: [static, checks, worker-shard]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          STATIC: ${{ needs.static.result }}
+          CHECKS: ${{ needs.checks.result }}
+          SHARDS: ${{ needs.worker-shard.result }}
+        run: |
+          echo "static: $STATIC, tests: $CHECKS, worker shards: $SHARDS"
+          [ "$STATIC" = "success" ] && [ "$CHECKS" = "success" ] && { [ "$SHARDS" = "success" ] || [ "$SHARDS" = "skipped" ]; }
+
   docs:
     name: docs
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -86,6 +153,7 @@ jobs:
       contents: read
     outputs:
       app: ${{ steps.diff.outputs.app }}
+      docs: ${{ steps.diff.outputs.docs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,15 +166,24 @@ jobs:
         run: |
           if [ "$EVENT" = "push" ]; then
             echo "app=false" >> "$GITHUB_OUTPUT"
+            echo "docs=true" >> "$GITHUB_OUTPUT"
             echo "A push to main: the pull request ran the accessibility shards already."
             exit 0
           fi
           if [ "$EVENT" != "pull_request" ]; then
             echo "app=true" >> "$GITHUB_OUTPUT"
+            echo "docs=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
           echo "$files"
+          # The docs site is built from docs/ and the shared tokens, and checked by scripts/a11y-check.mjs.
+          if echo "$files" | grep -Eq '^(docs/|packages/ui-tokens/|scripts/|package\.json$|package-lock\.json$|\.nvmrc$|\.github/workflows/ci\.yml$)'; then
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing the docs site is built from changed: skipping the docs job."
+          fi
           if echo "$files" | grep -Eq '^(apps/(web|worker|landing)/|packages/|scripts/|package\.json$|package-lock\.json$|tsconfig[^/]*\.json$|\.nvmrc$|\.github/workflows/ci\.yml$)'; then
             echo "app=true" >> "$GITHUB_OUTPUT"
           else

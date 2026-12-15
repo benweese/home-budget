@@ -6,6 +6,7 @@ import {
 	DEFAULT_ACCOUNT_SECTION,
 	matchRoute,
 	navLinks,
+	addressFor,
 	normalizePath,
 	offeredTo,
 	routeParam,
@@ -248,5 +249,58 @@ describe("a page's badge", () => {
 		const admin: Route = { ...inbox, audience: "admin" };
 		expect(navLinks([admin], "/", "member", { "/inbox": 3 })).toEqual([]);
 		expect(navLinks([admin], "/", "admin", { "/inbox": 3 })[0]?.badge?.count).toBe(3);
+	});
+});
+
+describe("addressFor", () => {
+	it("a plain path keeps the page's own query, as it always did", () => {
+		expect(addressFor("/dashboard", "?as=admin&mock=empty")).toEqual({
+			path: "/dashboard",
+			search: "?as=admin&mock=empty",
+		});
+		expect(addressFor("/dashboard", "")).toEqual({ path: "/dashboard", search: "" });
+	});
+
+	it("a path with its own query puts it first and keeps the page's switches after it", () => {
+		expect(addressFor("/what-if?raise=5", "?as=admin")).toEqual({
+			path: "/what-if",
+			search: "?raise=5&as=admin",
+		});
+		expect(addressFor("/what-if?loss=morticia&cut=gym,2500", "?as=member&mock=empty")).toEqual({
+			path: "/what-if",
+			search: "?loss=morticia&cut=gym%2C2500&as=member&mock=empty",
+		});
+		expect(addressFor("/what-if?stop", "")).toEqual({ path: "/what-if", search: "?stop=" });
+	});
+
+	it("the link's own pair wins over the page's with the same key, and a repeated key is kept", () => {
+		expect(addressFor("/what-if?as=member&raise=5", "?as=admin&x=1")).toEqual({
+			path: "/what-if",
+			search: "?as=member&raise=5&x=1",
+		});
+		expect(addressFor("/what-if?loss=a&loss=b", "?loss=old")).toEqual({
+			path: "/what-if",
+			search: "?loss=a&loss=b",
+		});
+	});
+
+	it("the What if pairs are never carried over to another link: only the switches and other pairs are", () => {
+		expect(addressFor("/dashboard", "?as=admin&raise=5&cut-env=a&loss=x&mock=empty")).toEqual({
+			path: "/dashboard",
+			search: "?as=admin&mock=empty",
+		});
+		expect(addressFor("/what-if", "?raise=5&raise-cents=1&stop&skip=a&move=a,2027-01-01&cut=b")).toEqual({
+			path: "/what-if",
+			search: "",
+		});
+		expect(addressFor("/what-if?raise=7", "?as=member&raise=5&loss=x")).toEqual({
+			path: "/what-if",
+			search: "?raise=7&as=member",
+		});
+	});
+
+	it("an empty query after the question mark is no query", () => {
+		expect(addressFor("/what-if?", "")).toEqual({ path: "/what-if", search: "" });
+		expect(addressFor("/what-if?", "?as=admin")).toEqual({ path: "/what-if", search: "?as=admin" });
 	});
 });

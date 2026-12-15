@@ -26,6 +26,12 @@ import {
 	parseAliasProposal,
 	ledgerOrderStep,
 	ledgerReorderCheck,
+	occurrenceEditCheck,
+	occurrenceForm,
+	nextBillOccurrence,
+	ruleAmountQuestion,
+	occurrenceRestoreCheck,
+	occurrenceSkipCheck,
 	envelopeCharges,
 	partnerHome,
 	partnerCheck,
@@ -95,6 +101,12 @@ import {
 	dashboardHome,
 	reconcilePage,
 	dateInZone,
+	whatIf,
+	whatIfCuts,
+	whatIfPath,
+	scenariosFromQuery,
+	forecastRunway,
+	runwayWeeks,
 	envelopeNameFor,
 	envelopeReserve,
 	envelopeSummary,
@@ -136,10 +148,15 @@ import {
 	ledgerBalance,
 	ledgerDangerJump,
 	ledgerView,
+	lineNoteCheck,
+	lineNoteDecision,
+	lineNoteForm,
+	textWithLineNote,
 	matchLine,
 	mortgageNoteKind,
 	mortgagePaydayShifts,
 	mortgagePot,
+	planBorrow,
 	moveProblems,
 	newTypedEntry,
 	nextBusinessDay,
@@ -164,7 +181,14 @@ import {
 	unlockEntry,
 	withCanonical,
 	buildInsights,
+	buildYearReview,
+	yearReviewCard,
+	runwayTenthsAtPace,
 	type ForecastEntry,
+	type ForecastRecurring,
+	type YearReviewInput,
+	type YearInsight,
+	type LedgerSnapshot,
 	type AliasRow,
 	type CashFlowResult,
 	type BankItem,
@@ -203,6 +227,10 @@ import {
 	tagFormCheck,
 	tagNameProblem,
 	tagUsage,
+	pickerTagOf,
+	lineTagChips,
+	tagSearchPath,
+	tagTotalsView,
 	takenWordProblem,
 	tagArchiveCheck,
 	tagBasis,
@@ -280,6 +308,10 @@ const NOT_COVERED: Readonly<Record<string, string>> = {
 	"MR-042":
 		"creator-owns is set by the app when an entry is made; core only sees the hand-set owner (MR-040)",
 	"MR-061": "its example uses illustrative balances; cash flow is unit-tested in core",
+	"MR-272":
+		"persistence: one audit line, a repeat writing once and two people at once are tested against the real database in apps/worker/test/api/line-note.test.ts",
+	"MR-254":
+		"one forecast serves every reader; the Worker tests (occurrence-changes) check the partner and ledger snapshots carry the overrides",
 };
 
 const covered = new Set<string>();
@@ -761,6 +793,37 @@ describe("The Escrow split (MR-181)", () => {
 					mortgageWords: settings.mortgageWords,
 				}).map((end) => [recurring[Number(end.id.slice("recurring-".length))]?.name, end.endOn]),
 			).toEqual([["Mortgage set-aside", "2026-12-02"]]);
+		},
+	);
+});
+
+describe("Plan a borrow (MR-285)", () => {
+	const on = {
+		...forecastInput,
+		mortgageMonthly: [{ from: d("2026-01-01"), cents: 145_000 }],
+	};
+	const plan = (date: string, cents: number) =>
+		planBorrow(on, demoToday, settings.cushionCents, { date: d(date), cents });
+
+	rule(
+		"MR-285",
+		"$150.00 on Dec 10: the pot $725.00 → $575.00, Dec 18's transfer $725.00 → $875.00; Dec 3 has no pot to borrow from",
+		() => {
+			const p = plan("2026-12-10", 15_000);
+			expect(p).toMatchObject({
+				status: "ok",
+				potBeforeCents: 72_500,
+				potAfterCents: 57_500,
+				refillTotalCents: 15_000,
+				shortCents: 0,
+			});
+			expect(p.refills).toEqual([
+				{ date: d("2026-12-18"), beforeCents: 72_500, afterCents: 87_500, extraCents: 15_000 },
+			]);
+			// Dec 3 is today and the Dec 4 set-aside hasn't happened: the pot is $0.00, so nothing can be borrowed.
+			const early = plan("2026-12-03", 15_000);
+			expect(early.status).toBe("blocked");
+			expect(early.issues.at(0)?.text).toBe("The pot only has $0.00 on Thu, Dec 3.");
 		},
 	);
 });
@@ -1334,6 +1397,29 @@ describe("recently added (MR-105)", () => {
 	);
 });
 
+describe("recently added in the ordinary demo (MR-105)", () => {
+	it("MR-105: the plain demo already shows four rows, newest first, without moving any balance", () => {
+		const morticia = recentlyAdded(partnerSnapshot("morticia"), demoNow).rows;
+		expect(
+			morticia.map((r) => [r.label, r.amountText, r.addedBy.name, r.addedText, r.canUndo, r.undoReason]),
+		).toEqual([
+			["The Raven's Roost", "−$26.50", "Morticia", "yesterday, 2:00 PM", false, "changed"],
+			["Private", "−$129.00", "Gomez", "yesterday, 8:00 AM", false, "not-yours"],
+			["Hemlock & Co.", "−$42.00", "Morticia", "Tue, Dec 1, 10:00 AM", false, "locked"],
+			["Venmo payment", "$65.00", "Gomez", "Mon, Nov 30, 10:00 AM", false, "not-yours"],
+		]);
+		const gomez = recentlyAdded(partnerSnapshot("gomez"), demoNow).rows;
+		expect(gomez.map((r) => [r.label, r.canUndo, r.undoReason])).toEqual([
+			["The Raven's Roost", false, "changed"],
+			["Model Rail Emporium", true, undefined],
+			["Hemlock & Co.", false, "locked"],
+			["Venmo payment", false, "changed"],
+		]);
+		// The bank's own Graveside Grocer line is not something anyone added, so it never shows.
+		expect(gomez.some((r) => r.label === "Graveside Grocer")).toBe(false);
+	});
+});
+
 describe("the Reconcile page (MR-106)", () => {
 	rule("MR-106", "a live run, a dry run and each item of the Addams page read as the rule says", () => {
 		const items = reconcilePage(reconcileSnapshot("items"), demoNow);
@@ -1525,12 +1611,13 @@ describe("the Recurring items page (MR-124)", () => {
 		() => {
 			const snapshot = recurringSnapshot();
 			const page = recurringPage(snapshot);
-			expect(page.countText).toBe("7 items.");
+			expect(page.countText).toBe("8 items.");
 			expect(page.problemText).toBe("");
 			expect(page.notes).toEqual([]);
 			expect(page.rows.map((r) => [r.name, r.amountText, r.scheduleText])).toEqual([
 				["Crypt insurance", "−$98.00", "On the last day of every month"],
 				["Electric (Fester's light bulbs)", "−$213.50", "On the 20th of every month"],
+				["Gargoyle Gazette", "−$9.99", "On the 2nd of every month"],
 				["Gomez's dividends", "$3,100.00", "Every 2 weeks on Friday"],
 				["Mortgage set-aside", "−$725.00", "Every 2 weeks on Friday"],
 				["Morticia's gallery", "$1,450.00", "On the 15th of every month"],
@@ -1585,7 +1672,7 @@ describe("the Recurring list by type (MR-171)", () => {
 	rule("MR-171", "the Addams items by type, each group's month, and the next day in words", () => {
 		const summary = recurringSummary(recurringSnapshot());
 		expect(summary.groups.map((g) => [g.heading, g.countText, g.monthlyText])).toEqual([
-			["Money out", "4 items", "About $1,932.89 a month out."],
+			["Money out", "5 items", "About $1,942.88 a month out."],
 			["Money in", "2 items", "About $8,166.67 a month in."],
 			["Transfers", "1 item", "About $43.33 a month out."],
 		]);
@@ -1596,6 +1683,7 @@ describe("the Recurring list by type (MR-171)", () => {
 			"Thing's manicure",
 			"Electric (Fester's light bulbs)",
 			"Crypt insurance",
+			"Gargoyle Gazette",
 		]);
 		const next = (name: string): string | undefined => {
 			const id = snapshot.items.find((i) => i.name === name)?.id;
@@ -1605,6 +1693,7 @@ describe("the Recurring list by type (MR-171)", () => {
 		expect(next("Thing's manicure")).toBe("Dec 5, in 2 days");
 		expect(next("Electric (Fester's light bulbs)")).toBe("Dec 20, in 2 weeks");
 		expect(next("Morticia's gallery")).toBe("Dec 15, in 1 week");
+		expect(next("Gargoyle Gazette")).toBe("Jan 2, 2027, in 4 weeks");
 		// An old row ended: its own group, no total.
 		const history = recurringSummary(recurringSnapshot("history"));
 		expect(history.groups.at(-1)).toMatchObject({ heading: "Ended", countText: "1 item", monthlyText: "" });
@@ -3399,6 +3488,92 @@ describe("warning flags (MR-240 to MR-250)", () => {
 	);
 
 	rule(
+		"MR-280",
+		"a Recurring subscription's first posted charge at a price $1.00 and 5% higher is a price-up flag; medium at $5.00 or 20%",
+		() => {
+			const up = flagOf("price-up", "Gargoyle Gazette");
+			expect(up).toMatchObject({ severity: "medium", amountCents: -1_299, date: "2026-12-02" });
+			expect(up?.facts).toMatchObject({
+				rule: "price-up",
+				oldCents: 999,
+				chargeCents: 1_299,
+				riseCents: 300,
+				risePercent: 30,
+				previousDate: "2026-11-02",
+			});
+			expect(up?.reason).toBe(
+				"Gargoyle Gazette went from $9.99 to $12.99 (up $3.00, 30%), compared with the charge on Mon, Nov 2.",
+			);
+			expect(FLAG_LIMITS.priceUp).toEqual({
+				minRiseCents: 100,
+				minRisePercent: 5,
+				mediumRiseCents: 500,
+				mediumRisePercent: 20,
+			});
+		},
+	);
+
+	rule(
+		"MR-281",
+		"a charge that is already Bigger than usual is that rule's alone, and a variable bill or a varying item is never a price rise",
+		() => {
+			const input = flagsInput();
+			const gazette = input.recurring.find((r) => r.name === "Gargoyle Gazette");
+			if (gazette === undefined) throw new Error("no gazette item");
+			const varying = computeFlags({
+				...input,
+				recurring: input.recurring.map((r) => (r.id === gazette.id ? { ...r, varies: true as const } : r)),
+			});
+			expect(varying.some((f) => f.rule === "price-up")).toBe(false);
+			const variable = computeFlags({
+				...input,
+				recurring: input.recurring.map((r) =>
+					r.id === gazette.id ? { ...r, kind: "variable bill" as const } : r,
+				),
+			});
+			expect(variable.some((f) => f.rule === "price-up")).toBe(false);
+			const entryId = raised.find((f) => f.rule === "price-up")?.subject.entryIds.at(0);
+			expect(raised.filter((f) => f.subject.entryIds.includes(entryId ?? "none")).map((f) => f.rule)).toEqual(
+				["price-up"],
+			);
+		},
+	);
+
+	rule(
+		"MR-282",
+		"a Member asks the admin to update the recurring amount: the price flag then says who asked, to each person in their own words",
+		() => {
+			const up = flagOf("price-up", "Gargoyle Gazette");
+			if (up === undefined) throw new Error("no price flag");
+			const options = { now: new Date("2026-12-03T15:00:00Z"), timeZone: "America/New_York" };
+			const asked = new Map([[up.id, { byId: "morticia", byName: "Morticia" }]]);
+			const seen = (viewerId: string, withAsk: boolean) =>
+				flagsFor(raised, {
+					...options,
+					viewerId,
+					dismissed: new Set(),
+					...(withAsk ? { asked } : {}),
+				}).flags.find((f) => f.id === up.id);
+			// Before anyone asks the flag carries nothing about it.
+			expect(seen("gomez", false)).not.toHaveProperty("asked");
+			// After: Morticia (who pressed) reads "you", Gomez (the admin) reads her name; the rest of the flag is the same.
+			expect(seen("morticia", true)?.asked).toEqual({ byName: "Morticia", byYou: true });
+			expect(seen("gomez", true)?.asked).toEqual({ byName: "Morticia", byYou: false });
+			expect({ ...seen("gomez", true), asked: undefined }).toEqual({
+				...seen("gomez", false),
+				asked: undefined,
+			});
+			// An ask for another flag changes nothing on this one.
+			const other = new Map([["flag-price-up-00000000000", { byId: "morticia", byName: "Morticia" }]]);
+			expect(
+				flagsFor(raised, { ...options, viewerId: "gomez", dismissed: new Set(), asked: other }).flags.find(
+					(f) => f.id === up.id,
+				),
+			).not.toHaveProperty("asked");
+		},
+	);
+
+	rule(
 		"MR-243",
 		"a Recurring bill more than 5 days past its day, with no charge standing for it, has not shown up",
 		() => {
@@ -3655,7 +3830,7 @@ describe("Savings plans (MR-220 to MR-227)", () => {
 			morticia.planning.headroom.paycheckCents - 10_000,
 		);
 		const page = plansPage(morticia);
-		expect([page.freePaycheckCents, page.freeWeekCents]).toEqual([123_539, 62_890]);
+		expect([page.freePaycheckCents, page.freeWeekCents]).toEqual([123_164, 62_724]);
 	});
 
 	rule("MR-222", "$1,000.00 left with $300.00 free: the rounding and the last set-aside", () => {
@@ -3770,6 +3945,244 @@ describe("Savings plans (MR-220 to MR-227)", () => {
 		]);
 		expect(page.closed.map((r) => r.name)).toEqual(["Garden gnome"]);
 		expect(page.setAsideCents).toBe(442_000);
+	});
+});
+
+describe("a person's note on a Ledger line (MR-270, MR-271)", () => {
+	const gloom: ForecastEntry = {
+		id: "gloom",
+		date: d("2026-12-02"),
+		amountCents: -640,
+		note: "Gloom Coffee",
+		status: "posted",
+		parts: [],
+	};
+	const gift: ForecastEntry = {
+		id: "gift",
+		date: d("2026-12-03"),
+		amountCents: -900,
+		note: "Surprise gift",
+		status: "charged",
+		parts: [],
+	};
+	const withNotes = (viewerId: "gomez" | "morticia"): LedgerSnapshot => ({
+		...ledgerSnapshot(viewerId),
+		viewerId,
+		ledger: { ...ledgerSnapshot(viewerId).ledger, entries: [gloom, gift] },
+		entryFacts: [
+			{ entryId: "gloom", source: "bank", confirmed: true, userNote: "Team coffee #xmas" },
+			{ entryId: "gift", source: "typed", confirmed: false, privateBy: "gomez", userNote: "For Morticia" },
+		],
+	});
+
+	rule(
+		"MR-270",
+		"a note is trimmed, at most 200 characters, apart from the line, and empty takes it off",
+		() => {
+			expect(lineNoteCheck("  Team   coffee #xmas ")).toEqual({ ok: true, note: "Team coffee #xmas" });
+			expect(lineNoteCheck("a".repeat(200)).ok).toBe(true);
+			expect(lineNoteCheck("a".repeat(201))).toEqual({
+				ok: false,
+				message: "Keep the note to 200 characters or fewer.",
+			});
+			expect(lineNoteDecision("", "Team coffee #xmas")).toMatchObject({ ok: true, note: "", repeat: false });
+			// The note rides beside the line: its own name and amount are as the bank left them.
+			const seen = withNotes("morticia");
+			expect(seen.ledger.entries.find((e) => e.id === "gloom")).toMatchObject({
+				note: "Gloom Coffee",
+				amountCents: -640,
+			});
+			expect(textWithLineNote("Gloom Coffee", "Team coffee #xmas")).toBe("Gloom Coffee Team coffee #xmas");
+		},
+	);
+
+	rule(
+		"MR-271",
+		"the note shows on the line and in search, and goes with a Private line's description",
+		() => {
+			const morticia = withNotes("morticia");
+			const line = ledgerView(morticia, demoNow, parseIsoDate("2026-12-02")).columns.flatMap(
+				(c) => c.entries,
+			);
+			expect(line.find((e) => e.id === "gloom")?.userNote).toBe("Team coffee #xmas");
+			const byTag = searchLedger(morticia, { ...NO_FILTERS, tag: "xmas", limit: 50 }, demoNow);
+			expect(byTag.days.flatMap((d) => d.lines.map((l) => l.id))).toEqual(["gloom"]);
+			// Someone else's Private line: no note on the line, none found, and no form to write one.
+			expect(line.find((e) => e.id === "gift")).not.toHaveProperty("userNote");
+			expect(searchLedger(morticia, { ...NO_FILTERS, text: "for morticia", limit: 50 }, demoNow).count).toBe(
+				0,
+			);
+			expect(lineNoteForm(morticia, "gift")).toBeUndefined();
+			expect(lineNoteForm(withNotes("gomez"), "gift")?.value).toBe("For Morticia");
+		},
+	);
+});
+
+describe("planned dates of a recurring item (MR-251 to MR-253)", () => {
+	const gomez = ledgerSnapshot("gomez");
+	const today = dateInZone(demoNow, gomez.timeZone);
+	const ref = { itemId: "hearse-payment", scheduled: d("2026-12-10") };
+	const withOverrides = (overrides: NonNullable<typeof gomez.ledger.overrides>) => ({
+		...gomez,
+		ledger: { ...gomez.ledger, overrides },
+	});
+	const linesOf = (snapshot: typeof gomez) =>
+		buildForecast({ ...snapshot.ledger, today }).days.flatMap((day) =>
+			day.lines.flatMap((l) =>
+				l.kind === "recurring" && l.itemId === ref.itemId ? [[day.date, l.amountCents] as const] : [],
+			),
+		);
+
+	rule("MR-251", "an override changes or skips one date of an item, and no other date or the item", () => {
+		expect(linesOf(gomez)).toEqual([
+			["2026-12-10", -61_200],
+			["2027-01-10", -61_200],
+			["2027-02-10", -61_200],
+		]);
+		const skipped = withOverrides([{ ...ref, action: "skip" }]);
+		expect(linesOf(skipped)).toEqual([
+			["2027-01-10", -61_200],
+			["2027-02-10", -61_200],
+		]);
+		const changed = withOverrides([
+			{ ...ref, action: "override", amountCents: -64_000, day: d("2026-12-12") },
+		]);
+		expect(linesOf(changed)).toEqual([
+			["2026-12-12", -64_000],
+			["2027-01-10", -61_200],
+			["2027-02-10", -61_200],
+		]);
+		const forecast = buildForecast({ ...changed.ledger, today });
+		const moved = forecast.days
+			.find((day) => day.date === "2026-12-12")
+			?.lines.find((l) => l.kind === "recurring" && l.itemId === ref.itemId);
+		expect(moved).toMatchObject({ rule: { amountCents: -61_200, actual: "2026-12-10" } });
+		expect(buildForecast({ ...skipped.ledger, today }).skipped).toEqual([
+			{ ...ref, name: "Hearse payment", actual: "2026-12-10", amountCents: -61_200 },
+		]);
+	});
+
+	rule("MR-252", "edit this one, skip this one and put it back say that only this date changes", () => {
+		const edit = occurrenceEditCheck(
+			gomez,
+			{ ...ref, amountText: "640.00", name: "Hearse payment", date: "2026-12-12" },
+			demoNow,
+		);
+		expect(edit).toMatchObject({
+			ok: true,
+			plan: {
+				confirmation:
+					"Changed Hearse payment for Sat Dec 12 only. The recurring item and every other date are unchanged.",
+			},
+		});
+		expect(occurrenceSkipCheck(gomez, ref, demoNow)).toMatchObject({
+			ok: true,
+			plan: {
+				confirmation:
+					"Skipped Hearse payment for Thu Dec 10 only. Later dates still come. Put it back any time.",
+			},
+		});
+		const skipped = withOverrides([{ ...ref, action: "skip" }]);
+		expect(occurrenceRestoreCheck(skipped, ref, demoNow)).toMatchObject({
+			ok: true,
+			plan: { confirmation: "Hearse payment is back on Thu Dec 10, as the schedule says." },
+		});
+		expect(occurrenceSkipCheck(gomez, { ...ref, scheduled: d("2026-12-11") }, demoNow)).toMatchObject({
+			ok: false,
+			kind: "gone",
+		});
+	});
+
+	rule("MR-253", "an override is ignored once an entry stands for the date", () => {
+		const stands = {
+			id: "stands-for-dec-10",
+			date: ref.scheduled,
+			amountCents: -63_000,
+			status: "pending" as const,
+			note: "Hearse payment",
+			parts: [],
+			recurring: ref,
+		};
+		const snapshot = withOverrides([{ ...ref, action: "skip" }]);
+		const forecast = buildForecast({
+			...snapshot.ledger,
+			entries: [...snapshot.ledger.entries, stands],
+			today,
+		});
+		expect(forecast.skipped).toEqual([]);
+		expect(
+			forecast.days
+				.find((day) => day.date === ref.scheduled)
+				?.lines.find((l) => l.kind === "entry" && l.entryId === stands.id),
+		).toMatchObject({ amountCents: -63_000 });
+	});
+});
+
+describe("a bill that changes (MR-255 to MR-258)", () => {
+	const gomez = ledgerSnapshot("gomez");
+	const today = dateInZone(demoNow, gomez.timeZone);
+	const water = (lastActualCents?: number) =>
+		buildForecast({
+			...gomez.ledger,
+			today,
+			recurring: gomez.ledger.recurring.map((item) =>
+				item.id === "water" && lastActualCents !== undefined ? { ...item, lastActualCents } : item,
+			),
+		}).days.flatMap((day) =>
+			day.lines.flatMap((l) =>
+				l.kind === "recurring" && l.itemId === "water" ? [[day.date, l.amountCents] as const] : [],
+			),
+		);
+
+	rule("MR-255", "a variable bill plans the last posted charge, and a fixed one never does", () => {
+		expect(water()).toEqual([
+			["2026-12-13", -7_800],
+			["2027-01-13", -7_800],
+			["2027-02-13", -7_800],
+		]);
+		expect(water(-8_450)).toEqual([
+			["2026-12-13", -8_450],
+			["2027-01-13", -8_450],
+			["2027-02-13", -8_450],
+		]);
+		// The hearse payment is a fixed bill: a last charge handed to it changes nothing.
+		const fixed = buildForecast({
+			...gomez.ledger,
+			today,
+			recurring: gomez.ledger.recurring.map((item) =>
+				item.id === "hearse-payment" ? { ...item, lastActualCents: -70_000 } : item,
+			),
+		});
+		const hearse = fixed.days.flatMap((day) =>
+			day.lines.flatMap((l) =>
+				l.kind === "recurring" && l.itemId === "hearse-payment" ? [l.amountCents] : [],
+			),
+		);
+		expect(hearse).toEqual([-61_200, -61_200, -61_200]);
+	});
+
+	rule("MR-256", "after a new amount the admin is asked whether to update the recurring amount", () => {
+		const form = occurrenceForm(gomez, { itemId: "hearse-payment", scheduled: d("2026-12-10") }, demoNow);
+		if (form === undefined) throw new Error("no form");
+		expect(ruleAmountQuestion(form, "640.00")).toMatchObject({
+			question: "Update the recurring amount from now on?",
+			detail: `This date is now ${MINUS}$640.00. The recurring amount is ${MINUS}$612.00.`,
+			yesLabel: "Yes, update the recurring amount",
+			noLabel: "No, just this time",
+		});
+		expect(ruleAmountQuestion(form, "612.00")).toBeUndefined();
+	});
+
+	rule("MR-258", "/bill finds the next planned date of the named bill, and asks when two names fit", () => {
+		expect(nextBillOccurrence(gomez, "hearse payment", demoNow)).toMatchObject({
+			ok: true,
+			ref: { itemId: "hearse-payment", scheduled: "2026-12-10" },
+			name: "Hearse payment",
+			amountCents: -61_200,
+		});
+		const two = nextBillOccurrence(gomez, "hearse", demoNow);
+		expect(two.ok ? "" : two.message).toContain("More than one bill fits");
+		expect(nextBillOccurrence(gomez, "raven feed", demoNow)).toMatchObject({ ok: false });
 	});
 });
 
@@ -4408,6 +4821,49 @@ describe("tags (MR-190 to MR-193)", () => {
 	});
 
 	rule(
+		"MR-275",
+		"a defined tag in a note is one chip that searches for the word as written; other words are not",
+		() => {
+			const list = defined.map(pickerTagOf);
+			expect(lineTagChips("Dinner #gift #Gift #pumpkins #groceries", list, words)).toEqual([
+				{ tagId: "tag-3", label: "Gift", query: "gift" },
+			]);
+			expect(tagSearchPath("/ledger/search", "gift")).toBe("/ledger/search?tag=gift");
+		},
+	);
+
+	rule(
+		"MR-276",
+		"tag totals sum one row, count a line the viewer may not read as Private and never name its tag",
+		() => {
+			const list = defined.map(pickerTagOf);
+			const line = (date: string, amountCents: number, note: string, hidden = false) => ({
+				date: d(date),
+				amountCents,
+				note,
+				hidden,
+			});
+			const view = tagTotalsView(
+				[
+					line("2026-12-01", -1_200, "Power #bill"),
+					line("2026-12-02", -3_000, "Bday #bill #gift"),
+					line("2026-12-03", 500, "Return #gift"),
+					line("2026-12-04", -5_400, "Florist #gift", true),
+				],
+				list,
+				words,
+				{ from: d("2026-12-01"), to: d("2026-12-10") },
+				"December 2026, so far",
+			);
+			expect(view.rows.map((r) => [r.label, r.text])).toEqual([
+				["Bill", "2 lines, $42.00 out"],
+				["Gift", "2 lines, $30.00 out, $5.00 in"],
+			]);
+			expect(view.private?.text).toBe("1 line, $54.00 out");
+		},
+	);
+
+	rule(
 		"MR-193",
 		"the Tags page's checks: a changed row is stale, a gone row is gone, a twin label is refused",
 		() => {
@@ -4663,6 +5119,674 @@ describe("What each store's amounts did (MR-211)", () => {
 	);
 });
 
+describe("the year in review (MR-291 to MR-301)", () => {
+	let n = 0;
+	const out = (
+		day: string,
+		cents: number,
+		note: string,
+		envelopeId: string | null,
+		extra: Partial<ForecastEntry> = {},
+	): ForecastEntry => ({
+		id: `yr-${String((n += 1))}`,
+		date: d(day),
+		amountCents: -cents,
+		status: "posted",
+		note,
+		parts: envelopeId === null ? [] : [{ envelopeId, cents }],
+		...extra,
+	});
+	const gallery: ForecastRecurring = {
+		id: "gallery",
+		name: "Morticia's gallery",
+		amountCents: 145_000,
+		kind: "income",
+		paycheck: "paycheck",
+		schedule: { unit: "month", every: 1, day: 15, start: d("2026-01-01"), shift: "before" },
+	};
+	const paid = (day: string, cents: number): ForecastEntry => ({
+		id: `yr-${String((n += 1))}`,
+		date: d(day),
+		amountCents: cents,
+		status: "posted",
+		note: "Morticia's gallery",
+		parts: [],
+		recurring: { itemId: "gallery", scheduled: d(day) },
+	});
+	const input = (
+		entries: readonly ForecastEntry[],
+		extra: Partial<YearReviewInput> = {},
+	): YearReviewInput => ({
+		viewerId: "gomez",
+		timeZone: settings.timeZone,
+		envelopes,
+		entries,
+		entryFacts: [],
+		aliases,
+		movements: [...movementRows, { match: "to savings", moneyOut: "savings out", moneyIn: "savings in" }],
+		words: bankLineWords,
+		recurring: [gallery],
+		...extra,
+	});
+	const at = (day: string): Date => new Date(`${day}T17:00:00Z`);
+	const review = (
+		entries: readonly ForecastEntry[],
+		now: string,
+		extra: Partial<YearReviewInput> = {},
+		year?: number,
+	) => buildYearReview(input(entries, extra), { now: at(now), ...(year === undefined ? {} : { year }) });
+	const pick = <Id extends YearInsight["id"]>(
+		view: ReturnType<typeof review>,
+		id: Id,
+	): Extract<YearInsight, { id: Id }> => {
+		const found = view.insights.find((i): i is Extract<YearInsight, { id: Id }> => i.id === id);
+		if (found === undefined) throw new Error(`no ${id}`);
+		return found;
+	};
+	/** A weekly envelope of the household's, with its amount in force from the start of 2025 (the demo's start in November). */
+	const groceries2025: Envelope = {
+		...envelope("groceries"),
+		cadence: { kind: "weekly", amounts: [{ from: d("2025-01-01"), cents: 22_500 }] },
+	};
+
+	rule(
+		"MR-291",
+		"the review is the year so far, or a past year; a history that began on Mar 14 says since Mar 14, and nothing says a whole year",
+		() => {
+			const entries = [
+				out("2026-03-14", 8_000, "Graveside 101", "groceries"),
+				out("2026-06-02", 4_000, "Graveside 102", "groceries"),
+			];
+			const now = review(entries, "2026-12-10", { historyStart: d("2026-03-14") });
+			expect(now.period).toEqual({
+				year: 2026,
+				start: "2026-01-01",
+				end: "2026-12-10",
+				toDate: true,
+				label: "2026 so far",
+			});
+			expect(now.history).toMatchObject({
+				state: "partial",
+				daysCovered: 272,
+				coverText: "since Mar 14, 2026",
+			});
+			expect(now.totalCents).toBe(12_000);
+			expect(review(entries, "2026-12-10", { historyStart: d("2025-01-01") }).history).toMatchObject({
+				state: "full",
+				daysCovered: 344,
+				coverText: "so far in 2026",
+			});
+			expect(review(entries, "2026-12-10", { historyStart: d("2025-01-01") }, 2025)).toMatchObject({
+				totalCents: 0,
+				period: { end: "2025-12-31", label: "2025" },
+				history: { state: "empty" },
+			});
+			expect(review([], "2026-12-10").history.state).toBe("empty");
+			// 03:00 UTC on Jan 1 is still Dec 31 in the household's zone: that moment belongs to the year before.
+			expect(buildYearReview(input(entries), { now: new Date("2027-01-01T03:00:00Z") }).period.year).toBe(
+				2026,
+			);
+		},
+	);
+
+	rule(
+		"MR-292",
+		"spending by envelope and the top stores count money out only, name stores by alias, and count what Morticia ticked Private without naming it",
+		() => {
+			const hush = out("2026-12-04", 6_100, "Private transaction", "shopping");
+			const entries = [
+				out("2026-12-01", 12_000, "Graveside 101", "groceries"),
+				out("2026-12-02", 4_500, "Hemlock & Co 7", "shopping"),
+				out("2026-12-03", 3_000, "Ravens Roost 12", "eatingout"),
+				out("2026-12-03", 2_000, "ATM withdrawal", null),
+				hush,
+				out("2026-12-05", 50_000, "Online transfer to trust", null),
+				{ ...out("2026-12-06", 0, "Gomez's dividends", null), amountCents: 310_000 },
+				out("2026-12-06", 2_000, "Check back to Fester #fester", "fester", { fundReturn: true }),
+			];
+			const view = review(entries, "2026-12-10", {
+				historyStart: d("2026-12-01"),
+				entryFacts: [{ entryId: hush.id, source: "typed", confirmed: false, privateBy: "morticia" }],
+			});
+			expect(view.totalCents).toBe(27_600);
+			expect(view.byEnvelope.map((r) => [r.name, r.cents, r.sharePercent])).toEqual([
+				["Groceries", 12_000, 43],
+				["Shopping", 10_600, 38],
+				["Eating out", 3_000, 11],
+				["No envelope", 2_000, 7],
+			]);
+			expect(view.merchants.rows.map((r) => [r.name, r.cents, r.count])).toEqual([
+				["Graveside Grocer", 12_000, 1],
+				["Hemlock & Co.", 4_500, 1],
+				["The Raven's Roost", 3_000, 1],
+				["Cash", 2_000, 1],
+			]);
+			expect(view.merchants).toMatchObject({ privateCents: 6_100, privateCount: 1 });
+			expect(JSON.stringify(view)).not.toContain("Private transaction");
+			// Ten days covered is too few for a pace; 31 days (Nov 10 to Dec 10) at $276.00 is $270.81 an average month.
+			expect(view).not.toHaveProperty("perMonthCents");
+			const longer = review(entries, "2026-12-10", {
+				historyStart: d("2026-11-10"),
+				entryFacts: [{ entryId: hush.id, source: "typed", confirmed: false, privateBy: "morticia" }],
+			});
+			expect(longer.perMonthCents).toBe(27_081);
+		},
+	);
+
+	rule(
+		"MR-293",
+		"what a fund saved is its starting amount put in, less what was spent and given back; money in against it only pays checking back",
+		() => {
+			const entries = [
+				out("2026-11-20", 6_400, "Gift for Fester #fester", "fester"),
+				out("2026-11-25", 5_000, "Fund check back #fester", "fester", { fundReturn: true }),
+				{ ...out("2026-11-26", 2_000, "Back from savings #fester", "fester"), amountCents: 2_000 },
+			];
+			const view = review(entries, "2026-12-10", { historyStart: d("2026-01-01") });
+			expect(view.funds.rows).toEqual([
+				{
+					id: "fester",
+					name: "Uncle Fester's gift",
+					hidden: false,
+					putInCents: 25_000,
+					spentCents: 6_400,
+					returnedCents: 5_000,
+					paidBackCents: 2_000,
+					netCents: 13_600,
+				},
+			]);
+			expect(view.funds.sentence).toBe(
+				"The funds had $250.00 put in and $114.00 spent or given back so far in 2026: $136.00 more went in than came out.",
+			);
+		},
+	);
+
+	rule(
+		"MR-294",
+		"the true hourly cost turns spending into hours of work at the take-home pay of the days covered; it needs the household's hours a week",
+		() => {
+			const entries = [
+				paid("2026-12-15", 145_000),
+				out("2026-12-02", 22_500, "Graveside 101", "groceries"),
+				out("2026-12-03", 7_500, "Ravens Roost 12", "eatingout"),
+			];
+			const withHours = review(entries, "2026-12-20", { historyStart: d("2026-12-01"), hoursPerWeek: 40 });
+			const r = pick(withHours, "true-hourly-cost");
+			expect(r.figures).toMatchObject({
+				daysCovered: 20,
+				takeHomeCents: 145_000,
+				perHourCents: 1_269,
+				spendCents: 30_000,
+				spendHoursTenths: 236,
+			});
+			expect(r.figures?.envelopes.map((e) => [e.name, e.hoursTenths])).toEqual([
+				["Groceries", 177],
+				["Eating out", 59],
+			]);
+			expect(r.sentence).toBe(
+				"At 40 hours a week, your take-home pay came to $12.69 an hour since Dec 1, 2026, so $300.00 of spending cost 23.6 hours of work. Groceries cost 17.7 hours of work. Eating out cost 5.9 hours of work.",
+			);
+			expect(
+				pick(review(entries, "2026-12-20", { historyStart: d("2026-12-01") }), "true-hourly-cost").state,
+			).toBe("needs-setting");
+		},
+	);
+
+	rule(
+		"MR-295",
+		"the leak finder adds up purchases under $15.00 at stores with four or more, and shows a year at this pace from 28 days",
+		() => {
+			const roost = (day: string, cents: number) => out(day, cents, "Ravens Roost 12", "eatingout");
+			const entries = [
+				roost("2026-12-02", 450),
+				roost("2026-12-09", 475),
+				roost("2026-12-16", 500),
+				roost("2026-12-23", 1_499),
+				roost("2026-12-24", 1_500),
+				out("2026-12-10", 300, "Hemlock & Co 7", "shopping"),
+				out("2026-12-11", 300, "Hemlock & Co 7", "shopping"),
+				out("2026-12-12", 300, "Hemlock & Co 7", "shopping"),
+			];
+			const r = pick(review(entries, "2026-12-28", { historyStart: d("2026-12-01") }), "leak-finder");
+			expect(r.figures).toMatchObject({
+				stores: [{ name: "The Raven's Roost", cents: 2_924, count: 4 }],
+				totalCents: 2_924,
+				count: 4,
+				daysCovered: 28,
+				perYearCents: 38_116,
+			});
+			expect(r.sentence).toBe(
+				"Purchases under $15.00 at stores you went to 4 or more times added up to $29.24 in 4 purchases at 1 store since Dec 1, 2026. Most: The Raven's Roost ($29.24 in 4 purchases). At this pace that is $381.16 a year.",
+			);
+			expect(
+				pick(review(entries, "2026-12-27", { historyStart: d("2026-12-01") }), "leak-finder").figures
+					?.perYearCents,
+			).toBeUndefined();
+		},
+	);
+
+	rule(
+		"MR-296",
+		"a subscription costs its schedule over a year (weekly 52, every 2 weeks 26, monthly 12, yearly once), biggest first, and nothing is said about use",
+		() => {
+			const sub = (
+				id: string,
+				name: string,
+				cents: number,
+				schedule: ForecastRecurring["schedule"],
+			): ForecastRecurring => ({
+				id,
+				name,
+				amountCents: -cents,
+				kind: "subscription",
+				schedule,
+			});
+			const recurring = [
+				gallery,
+				sub("chronicle", "Crypt Chronicle", 1_299, {
+					unit: "month",
+					every: 1,
+					day: 3,
+					start: d("2026-01-01"),
+					shift: "none",
+				}),
+				sub("gym", "Vault Gym", 500, {
+					unit: "week",
+					every: 2,
+					weekday: 1,
+					start: d("2026-01-01"),
+					shift: "none",
+				}),
+				sub("radio", "Raven Radio", 5_999, {
+					unit: "year",
+					every: 1,
+					day: 5,
+					start: d("2026-01-01"),
+					shift: "none",
+				}),
+			];
+			const r = pick(
+				review([out("2026-12-02", 100, "Graveside 101", "groceries")], "2026-12-10", { recurring }),
+				"annualized-subscriptions",
+			);
+			expect(r.figures?.items.map((i) => [i.name, i.yearCents])).toEqual([
+				["Crypt Chronicle", 15_588],
+				["Vault Gym", 13_000],
+				["Raven Radio", 5_999],
+			]);
+			expect(r.figures?.totalYearCents).toBe(34_587);
+			expect(r.sentence).toBe(
+				"3 running subscriptions cost $345.87 a year. The biggest is Crypt Chronicle at $155.88 a year. This is what they cost, not how much they are used.",
+			);
+		},
+	);
+
+	rule(
+		"MR-297",
+		"the runway is the spendable money (checking less what is held back, never under 0) over the average week of the last 13 weeks, in tenths of a week, rounded down",
+		() => {
+			const days = ["04", "05", "06", "07", "08", "09", "10"].map((dd) =>
+				out(`2026-12-${dd}`, 5_000, "Graveside 101", "groceries"),
+			);
+			const balances = { checkingCents: 250_000, heldBackCents: 40_000 };
+			const r = pick(review(days, "2026-12-10", { historyStart: d("2026-12-04"), balances }), "runway");
+			expect(r.figures).toEqual({
+				spendableCents: 210_000,
+				weeklySpendCents: 35_000,
+				daysCovered: 7,
+				weeksTenths: 60,
+			});
+			expect(r.sentence).toBe(
+				"If income stopped today, the $2,100.00 you can spend would last about 6 weeks at the average of $350.00 a week. This uses the 7 days of history there are, not the full 13 weeks.",
+			);
+			expect(runwayTenthsAtPace(210_000, 35_000)).toBe(60);
+			expect(runwayTenthsAtPace(210_000, 0)).toBeUndefined();
+			expect(pick(review(days, "2026-12-10", { historyStart: d("2026-12-04") }), "runway").state).toBe(
+				"not-enough-history",
+			);
+		},
+	);
+
+	rule(
+		"MR-298",
+		"paycheck drift reads a raise of 3% or more between the first and last whole months, and says how much of it went to savings and to spending",
+		() => {
+			const months = ["01", "02", "03", "04", "05", "06", "07", "08"];
+			const entries = [
+				...months.map((m, i) => paid(`2026-${m}-15`, i < 4 ? 145_000 : 160_000)),
+				...months.map((m, i) => out(`2026-${m}-10`, i < 4 ? 100_000 : 110_000, "Graveside 101", "groceries")),
+				...months.map((m, i) =>
+					out(`2026-${m}-20`, i < 4 ? 10_000 : 17_500, "Online transfer to savings", null),
+				),
+			];
+			const r = pick(review(entries, "2026-09-01", { historyStart: d("2026-01-01") }), "paycheck-drift");
+			expect(r.figures).toMatchObject({
+				outcome: "raise",
+				firstAvgCents: 145_000,
+				secondAvgCents: 160_000,
+				raiseCents: 15_000,
+				raisePercent: 10,
+				savingsRiseCents: 7_500,
+				spendRiseCents: 10_000,
+				savingsSharePercent: 50,
+				spendSharePercent: 67,
+			});
+			expect(r.sentence).toBe(
+				"Paycheck money rose $150.00 a month (10%), from $1,450.00 to $1,600.00 (the first 4 whole months against the last 4). Of that raise, 50% went to savings, and 67% went to spending.",
+			);
+		},
+	);
+
+	rule(
+		"MR-299",
+		"an envelope that ran over its weekly amounts in 3 or more whole months and 60% of them reads as a budget that is too small, with a typical month as the suggestion",
+		() => {
+			const weeks = (first: string, count: number, cents: number): ForecastEntry[] =>
+				Array.from({ length: count }, (_, i) =>
+					out(
+						new Date(Date.UTC(2025, Number(first.slice(5, 7)) - 1, Number(first.slice(8)) + i * 7))
+							.toISOString()
+							.slice(0, 10),
+						cents,
+						"Graveside 101",
+						"groceries",
+					),
+				);
+			const entries = [
+				...weeks("2025-07-07", 4, 25_000),
+				...weeks("2025-08-04", 4, 25_000),
+				...weeks("2025-09-01", 5, 25_000),
+				...weeks("2025-10-06", 4, 25_000),
+				...weeks("2025-11-03", 4, 20_000),
+			];
+			const r = pick(
+				review(
+					entries,
+					"2026-02-01",
+					{ historyStart: d("2025-07-01"), envelopes: [groceries2025, ...envelopes.slice(1)] },
+					2025,
+				),
+				"envelope-honesty",
+			);
+			expect(r.figures?.wholeMonths).toBe(5);
+			expect(r.figures?.rows).toMatchObject([
+				{
+					id: "groceries",
+					monthsOver: 4,
+					monthsCounted: 5,
+					typicalMonthCents: 100_000,
+					budgetMonthCents: 94_500,
+				},
+			]);
+			expect(r.sentence).toBe(
+				"Groceries ran over in 4 of 5 months: the budget looks too small, not you. A typical month cost $1,000.00, against $945.00 budgeted.",
+			);
+		},
+	);
+
+	rule(
+		"MR-300",
+		"the three cheapest and costliest envelope weeks are set side by side: what they averaged, how many purchases and small ones, and the envelope that differed most",
+		() => {
+			const week = (day: string, groceriesCents: number, smalls: number): ForecastEntry[] => [
+				out(day, groceriesCents, "Graveside 101", "groceries"),
+				...Array.from({ length: smalls }, () => out(day, 500, "Ravens Roost 12", "eatingout")),
+			];
+			const entries = [
+				...week("2025-01-06", 5_000, 0),
+				...week("2025-01-13", 6_000, 0),
+				...week("2025-01-20", 7_000, 0),
+				...week("2025-01-27", 20_000, 3),
+				...week("2025-02-03", 30_000, 4),
+				...week("2025-02-10", 25_000, 2),
+				...week("2025-02-17", 12_000, 0),
+			];
+			const r = pick(
+				review(entries, "2026-02-01", { historyStart: d("2025-01-01") }, 2025),
+				"best-and-worst-weeks",
+			);
+			expect(r.figures?.cheap).toMatchObject({
+				weekStarts: ["2025-01-06", "2025-01-13", "2025-01-20"],
+				averageCents: 6_000,
+				purchaseCount: 3,
+				smallCount: 0,
+			});
+			expect(r.figures?.costly).toMatchObject({
+				weekStarts: ["2025-01-27", "2025-02-03", "2025-02-10"],
+				averageCents: 26_500,
+				purchaseCount: 12,
+				smallCount: 9,
+			});
+			expect(r.sentence).toBe(
+				"The 3 cheapest weeks averaged $60.00 (3 purchases, 0 under $15.00); the 3 costliest averaged $265.00 (12 purchases, 9 under $15.00). Groceries differed most: $750.00 in the costliest weeks against $180.00 in the cheapest.",
+			);
+		},
+	);
+
+	rule(
+		"MR-301",
+		"the year in review's headline lines are the total, the leak finder (else the hours it cost, else the subscriptions) and the runway, each the insight's own sentence",
+		() => {
+			const roost = (day: string, cents: number) => out(day, cents, "Ravens Roost 12", "eatingout");
+			const entries = [
+				paid("2026-12-15", 145_000),
+				roost("2026-12-02", 450),
+				roost("2026-12-09", 475),
+				roost("2026-12-16", 500),
+				roost("2026-12-23", 1_499),
+				out("2026-12-10", 6_000, "Graveside 101", "groceries"),
+			];
+			const extra = {
+				historyStart: d("2026-12-01"),
+				hoursPerWeek: 40,
+				balances: { checkingCents: 200_000, heldBackCents: 50_000 },
+			};
+			const view = review(entries, "2026-12-28", extra);
+			expect(yearReviewCard(view)).toEqual({
+				state: "figures",
+				lines: [
+					{ id: "spent", label: "Spent", text: "You spent $89.24 since Dec 1, 2026, in 5 purchases." },
+					{
+						id: "leak-finder",
+						label: "Leak finder",
+						text: "Purchases under $15.00 at stores you went to 4 or more times added up to $29.24 in 4 purchases at 1 store since Dec 1, 2026. Most: The Raven's Roost ($29.24 in 4 purchases). At this pace that is $381.16 a year.",
+					},
+					{
+						id: "runway",
+						label: "Runway",
+						text: "If income stopped today, the $1,500.00 you can spend would last about 67.2 weeks at the average of $22.31 a week. This uses the 28 days of history there are, not the full 13 weeks.",
+					},
+				],
+			});
+			// No store leaks: the hours it cost take the second line.
+			const calm = review([entries[0] ?? fail(), entries[5] ?? fail()], "2026-12-28", extra);
+			const second = yearReviewCard(calm);
+			expect(second.state === "figures" ? second.lines.map((l) => l.id) : []).toEqual([
+				"spent",
+				"true-hourly-cost",
+				"runway",
+			]);
+			// No hours set and no store leaking: the subscriptions take the second line, and with none there is no second line.
+			const noHours = { historyStart: d("2026-12-01"), balances: extra.balances };
+			const chronicle: ForecastRecurring = {
+				id: "chronicle",
+				name: "Crypt Chronicle",
+				amountCents: -1_299,
+				kind: "subscription",
+				schedule: { unit: "month", every: 1, day: 3, start: d("2026-01-01"), shift: "none" },
+			};
+			const ids = (view: ReturnType<typeof review>): string[] => {
+				const card = yearReviewCard(view);
+				return card.state === "figures" ? card.lines.map((l) => l.id) : [];
+			};
+			const quiet = [entries[0] ?? fail(), entries[5] ?? fail()];
+			expect(ids(review(quiet, "2026-12-28", { ...noHours, recurring: [gallery, chronicle] }))).toEqual([
+				"spent",
+				"annualized-subscriptions",
+				"runway",
+			]);
+			expect(ids(review(quiet, "2026-12-28", noHours))).toEqual(["spent", "runway"]);
+			expect(yearReviewCard(review([], "2026-12-28"))).toEqual({
+				state: "not-enough-history",
+				text: "There is no history for 2026 so far yet, so there is nothing to show.",
+			});
+		},
+	);
+});
+
 function fail(): never {
 	throw new Error("expected a value");
 }
+
+describe("What if (MR-302, MR-303)", () => {
+	const snapshot = partnerSnapshot("morticia");
+	const today = parseIsoDate(dateInZone(demoNow, snapshot.timeZone));
+	const people = snapshot.people.map((p) => ({ id: p.id, name: p.name }));
+	const tried = (scenarios: Parameters<typeof whatIf>[1]) =>
+		whatIf({ forecast: { ...snapshot.ledger, today }, people }, scenarios);
+
+	rule("MR-302", "scenarios are tried in order on a copy of the forecast, and say what changed", () => {
+		const raise = tried([
+			{ id: "a", kind: "raise", from: today, change: { kind: "percent", basisPoints: 500 } },
+		]);
+		expect(raise.baseline.endCents).toBe(2_023_893);
+		expect(raise.scenario.endCents).toBe(2_154_143);
+		expect(raise.baseline.lowest).toEqual({ date: today, cents: 544_750 });
+		expect(raise.scenario.lowest).toEqual({ date: today, cents: 544_750 });
+		expect(raise.items.map((i) => i.effect)).toEqual(["$1,302.50 more over the 90 days."]);
+		expect(raise.tone).toBe("better");
+		const loss = tried([{ id: "a", kind: "job-loss", personId: "morticia", from: today }]);
+		expect(loss.scenario.endCents).toBe(1_588_893);
+		expect(loss.items.map((i) => i.effect)).toEqual(["$4,350.00 less over the 90 days."]);
+		expect(loss.tone).toBe("worse");
+		const skip = tried([{ id: "a", kind: "skip-bill", itemId: "crypt-insurance", which: "all" }]);
+		expect(skip.items.map((i) => i.effect)).toEqual(["$294.00 more over the 90 days."]);
+		expect(tried([]).tone).toBe("same");
+	});
+
+	rule(
+		"MR-303",
+		"the runway follows the scenario: the balance over the average weekly net burn, rounded down",
+		() => {
+			// Old call shape: no income, the same weeks as before.
+			expect(runwayWeeks({ balanceCents: 90_000, outflowCents: 9_000, days: 90 })).toEqual({
+				kind: "weeks",
+				weeks: 128,
+			});
+			expect(runwayWeeks({ balanceCents: 1_000_000, outflowCents: 1_800_000, days: 90 })).toEqual({
+				kind: "weeks",
+				weeks: 7,
+			});
+			// Income that still arrives is taken off what goes out; covering it all is no end.
+			expect(
+				runwayWeeks({ balanceCents: 1_000_000, outflowCents: 1_800_000, incomeCents: 900_000, days: 90 }),
+			).toEqual({ kind: "weeks", weeks: 14 });
+			expect(
+				runwayWeeks({ balanceCents: 1_000_000, outflowCents: 1_800_000, incomeCents: 1_800_000, days: 90 }),
+			).toEqual({ kind: "no-end" });
+			expect(runwayWeeks({ balanceCents: -1, outflowCents: 0, days: 90 })).toEqual({
+				kind: "weeks",
+				weeks: 0,
+			});
+			expect(runwayWeeks({ balanceCents: 1, outflowCents: 0, days: 90 })).toEqual({ kind: "no-end" });
+			// The Addams household: the dividends and the gallery cover the bills, so there is no end as things stand.
+			expect(tried([]).baseline.runway).toEqual({ kind: "no-end" });
+			expect(snapshot.ledger.openingCents).toBe(587_400);
+			// One person's job loss keeps the other's paychecks (Gomez's dividends still arrive).
+			expect(
+				tried([{ id: "a", kind: "job-loss", personId: "morticia", from: today }]).scenario.runway,
+			).toEqual({ kind: "no-end" });
+			// All income stopping is the old question: about 6 weeks of the $5,874.00.
+			expect(tried([{ id: "a", kind: "income-stops", from: today }]).scenario.runway).toEqual({
+				kind: "weeks",
+				weeks: 6,
+			});
+			expect(forecastRunway(buildForecast({ ...snapshot.ledger, today }), { countIncome: false })).toEqual({
+				kind: "weeks",
+				weeks: 6,
+			});
+		},
+	);
+
+	rule(
+		"MR-304",
+		"what can be cut: subscriptions, flexible bills, big fixed bills and weekly envelopes, never the mortgage, loans or savings",
+		() => {
+			const cuts = whatIfCuts({ forecast: { ...snapshot.ledger, today }, people }, [
+				{ id: "a", kind: "income-stops", from: today },
+			]);
+			expect(cuts.cuts.map((c) => [c.name, c.group, c.basisPoints, c.savingsCents, c.monthlyCents])).toEqual([
+				["Groceries", "envelope", 2_500, 70_690, 23_563],
+				["Shopping", "envelope", 2_500, 28_450, 9_483],
+				["Eating out", "envelope", 2_500, 23_713, 7_904],
+				["Electric (Fester's light bulbs)", "variable bill", 2_500, 16_014, 5_338],
+				["Thing's manicure", "flex spending", 2_500, 4_375, 1_458],
+				["Gargoyle Gazette", "subscription", 10_000, 2_997, 999],
+			]);
+			// Never: the set-aside, the transfer, the paychecks, the fund and the small fixed bill (Crypt insurance, $98.00).
+			const text = cuts.lines.map((l) => l.text).join("\n");
+			for (const never of ["set-aside", "allowance", "dividends", "gallery", "Crypt", "fester"]) {
+				expect(text.toLowerCase()).not.toContain(never === "fester" ? "fester's fund" : never.toLowerCase());
+			}
+		},
+	);
+
+	rule(
+		"MR-305",
+		"the smallest set of cuts that keeps the balance at zero or more, or the plain words that none does",
+		() => {
+			const stops: Parameters<typeof whatIf>[1] = [{ id: "a", kind: "income-stops", from: today }];
+			const gap = whatIfCuts({ forecast: { ...snapshot.ledger, today }, people }, stops);
+			// All income stopping leaves the Addams household $5,811.07 below zero at its lowest point; every cut that helps saves $1,462.39.
+			expect(gap.state).toBe("not-closable");
+			expect(gap.shortfallCents).toBe(581_107);
+			expect(gap.chosen.map((c) => c.name)).toEqual([
+				"Groceries",
+				"Shopping",
+				"Eating out",
+				"Electric (Fester's light bulbs)",
+				"Thing's manicure",
+				"Gargoyle Gazette",
+			]);
+			expect(gap.chosenSavingsCents).toBe(146_239);
+			expect(gap.leftCents).toBe(434_868);
+			// A bigger balance closes it with fewer cuts, the largest saving first; with no shortfall nothing has to be cut.
+			const richer = (openingCents: number) =>
+				whatIfCuts({ forecast: { ...snapshot.ledger, today, openingCents }, people }, stops);
+			const small = richer(587_400 + 581_107 - 70_000);
+			expect(small.state).toBe("closed");
+			expect(small.chosen.map((c) => c.name)).toEqual(["Groceries"]);
+			expect(small.shortfallCents).toBe(70_000 - 0);
+			expect(richer(587_400 + 581_107).state).toBe("no-shortfall");
+			expect(whatIfCuts({ forecast: { ...snapshot.ledger, today }, people }, []).state).toBe("no-shortfall");
+		},
+	);
+
+	rule(
+		"MR-306",
+		"a what-if is a link: the scenarios as a strict query, read back the same, the rest left out",
+		() => {
+			const stopsAndCut: Parameters<typeof whatIf>[1] = [
+				{ id: "a", kind: "income-stops", from: today },
+				{ id: "b", kind: "cut", target: { kind: "envelope", id: "groceries" }, basisPoints: 2_500 },
+				{
+					id: "c",
+					kind: "raise",
+					personId: "gomez",
+					from: today,
+					change: { kind: "percent", basisPoints: 500 },
+				},
+			];
+			expect(whatIfPath(stopsAndCut, today)).toBe("/what-if?stop&cut-env=groceries,2500&raise=5,gomez");
+			expect(whatIfPath([], today)).toBe("/what-if");
+			const back = scenariosFromQuery("stop&cut-env=groceries,2500&raise=5,gomez", today);
+			expect(tried(back).scenario.endCents).toBe(tried(stopsAndCut).scenario.endCents);
+			// Unknown keys, unreadable values and more than twelve are left out, and nothing throws.
+			expect(scenariosFromQuery("as=admin&raise=abc&loss=&stop&junk", today).map((x) => x.kind)).toEqual([
+				"income-stops",
+			]);
+			expect(scenariosFromQuery(Array.from({ length: 20 }, () => "stop").join("&"), today)).toHaveLength(12);
+			expect(scenariosFromQuery("x".repeat(5_000), today)).toEqual([]);
+		},
+	);
+});

@@ -4,8 +4,15 @@
  * request; the data is household-sized, so the routes filter in memory.
  */
 
-import type { AccountRole, AliasRow, EnvelopeMove, IsoDate, MovementRow } from "@home-budget/core";
-import { and, asc, gte, inArray, isNull, or } from "drizzle-orm";
+import type {
+	AccountRole,
+	AliasRow,
+	EnvelopeMove,
+	IsoDate,
+	MovementRow,
+	OccurrenceOverride,
+} from "@home-budget/core";
+import { and, asc, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import {
@@ -14,6 +21,7 @@ import {
 	envelopeFromRows,
 	moveFromRow,
 	movementFromRow,
+	occurrenceOverrideFromRow,
 	recurringFromRow,
 	rollStateFromRow,
 	type RecurringItem,
@@ -53,6 +61,8 @@ export interface Household {
 	/** The Aliases table (not archived): a recurring item's usual owner comes from the alias its name fits (MR-186). */
 	readonly aliases: readonly AliasRow[];
 	readonly accounts: readonly AccountBalances[];
+	/** The planned dates of recurring items a person changed or skipped on their own, the newest change for each date (MR-251). */
+	readonly occurrenceOverrides: readonly OccurrenceOverride[];
 }
 
 /** Groups rows by a key, keeping their order. */
@@ -105,6 +115,7 @@ export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<
 		accountRows,
 		rollRows,
 		aliasRows,
+		changeRows,
 	] = await db.batch([
 		db.select().from(t.people).where(isNull(t.people.archivedAt)).orderBy(asc(t.people.id)),
 		db.select(t.settingColumns).from(t.settings),
@@ -140,6 +151,14 @@ export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<
 			.where(since === undefined ? undefined : inArray(t.rollState.entryId, keptEntryIds))
 			.orderBy(asc(t.rollState.entryId)),
 		db.select().from(t.aliases).where(isNull(t.aliases.archivedAt)).orderBy(asc(t.aliases.id)),
+		// The newest change for each planned date is the one in force (a `restore` row takes it away).
+		db
+			.select()
+			.from(t.occurrenceChanges)
+			.where(
+				sql`${t.occurrenceChanges.id} IN (SELECT MAX(id) FROM occurrence_changes GROUP BY recurring_id, occurrence_date)`,
+			)
+			.orderBy(asc(t.occurrenceChanges.id)),
 	]);
 	const partsByEntry = groupBy(partRows, (p) => p.entryId);
 	// The day each rolled entry started rolling from: an unposted charge keeps counting in the week it was spent in.
@@ -174,6 +193,7 @@ export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<
 		}),
 		movementRows: movementRows.map(movementFromRow),
 		aliases: aliasRows.map(aliasFromRow),
+		occurrenceOverrides: changeRows.flatMap((row) => occurrenceOverrideFromRow(row) ?? []),
 		accounts: accountRows.map((a) => ({
 			role: a.role,
 			balanceCents: a.balanceCents,

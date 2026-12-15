@@ -1,13 +1,16 @@
-import { ADMIN_FALLBACK_NAME, type IsoDate } from "@home-budget/core";
+import { ADMIN_FALLBACK_NAME, lineNoteForm, type IsoDate } from "@home-budget/core";
 import { useEffect, useState } from "preact/hooks";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { AskBobDock } from "../bob/AskBobDock.tsx";
 import type { DataSource } from "../../data/data-source.ts";
 import { createLedgerController, type LedgerController } from "./ledger-controller.ts";
+import { createOccurrenceController, type OccurrenceController } from "./occurrence-controller.ts";
 import { createFlagsController } from "../flags/flags-controller.ts";
 import { FlagsContext } from "../flags/flags-context.ts";
 import { useFlagFocus } from "../flags/use-flag-focus.ts";
 import { FindFixPanel } from "./find/FindFixPanel.tsx";
+import { createLineNoteController } from "./line-note-controller.ts";
+import { LineNoteContext, type LineNoteContextValue } from "./LineNote.tsx";
 import { LedgerReady, type LedgerActions, type LedgerUi } from "./LedgerView.tsx";
 
 /** The controller's signals as the plain values the view takes (read here, so a change of any of them draws the page again). */
@@ -73,8 +76,30 @@ function uiOf(ctrl: LedgerController): LedgerUi {
 	};
 }
 
+/** The planned-date panel's signals as plain values (read here, so a change of any of them draws the page again). */
+function occurrenceUiOf(occ: OccurrenceController): LedgerUi["occurrence"] {
+	if (!occ.shown.value) return undefined;
+	return {
+		form: occ.form.value,
+		ui: {
+			amount: occ.amount.value,
+			name: occ.name.value,
+			date: occ.date.value,
+			errors: occ.errors.value,
+			summary: occ.summary.value,
+			invalid: occ.invalid.value,
+			openSeq: occ.openSeq.value,
+			busy: occ.busy.value,
+			notice: occ.notice.value,
+			noticeSeq: occ.noticeSeq.value,
+			question: occ.question.value,
+		},
+	};
+}
+
 const actionsOf = (
 	ctrl: LedgerController,
+	occ: OccurrenceController,
 	source: DataSource,
 	today: IsoDate,
 	toggleFind: () => void,
@@ -97,8 +122,14 @@ const actionsOf = (
 	jumpDanger: ctrl.jumpDanger,
 	pick: ctrl.pick,
 	typePick: ctrl.typePick,
-	toggleAdd: ctrl.toggleAdd,
-	openAdd: ctrl.openAdd,
+	toggleAdd: () => {
+		occ.close();
+		ctrl.toggleAdd();
+	},
+	openAdd: (date) => {
+		occ.close();
+		ctrl.openAdd(date);
+	},
 	closeAdd: ctrl.closeAdd,
 	setDirection: ctrl.setDirection,
 	setAmount: ctrl.setAmount,
@@ -112,7 +143,32 @@ const actionsOf = (
 	undo: (entryId) => {
 		void ctrl.undo(entryId);
 	},
-	openEntry: ctrl.openEntry,
+	openEntry: (entry) => {
+		// One form at a time: a transaction's opens in the place of a planned date's.
+		occ.close();
+		ctrl.openEntry(entry);
+	},
+	occurrence: {
+		open: occ.openFor,
+		setAmount: occ.setAmount,
+		setName: occ.setName,
+		setDate: occ.setDate,
+		save: () => {
+			void occ.save();
+		},
+		skip: () => {
+			void occ.skip();
+		},
+		putBack: (ref) => {
+			void occ.putBack(ref);
+		},
+		close: occ.close,
+		dismiss: occ.dismiss,
+		updateRule: () => {
+			void occ.updateRule();
+		},
+		keepThisTime: occ.keepThisTime,
+	},
 	move: {
 		drag: ctrl.drag,
 		drop: (entryId, dayKey) => {
@@ -166,8 +222,11 @@ const actionsOf = (
  */
 export function LedgerPage({ source }: { source: DataSource }) {
 	const [ctrl] = useState(() => createLedgerController(source));
+	const [occ] = useState(() => createOccurrenceController(source, ctrl));
 	// The flags on the lines read on their own: the page never waits for them, and a read that fails draws no flags.
 	const [flags] = useState(() => createFlagsController(source));
+	// A person's note on a line (MR-270) is its own write; after a good one the page reads the ledger again, keeping the form open.
+	const [notes] = useState(() => createLineNoteController(source, () => ctrl.refresh(true)));
 	useEffect(() => {
 		void ctrl.start();
 		void flags.start();
@@ -175,33 +234,49 @@ export function LedgerPage({ source }: { source: DataSource }) {
 	useFlagFocus(flags);
 	const state = ctrl.load.value;
 	const [findOpen, setFindOpen] = useState(false);
-	const ui = { ...uiOf(ctrl), findOpen };
+	const ui = {
+		...uiOf(ctrl),
+		findOpen,
+		occurrence: occurrenceUiOf(occ),
+		occurrenceFocus: occ.focus.value,
+	};
+	const noteContext: LineNoteContextValue = {
+		controller: notes,
+		formFor: (entryId) => (state.kind === "ready" ? lineNoteForm(state.snapshot, entryId) : undefined),
+	};
+	const editing = ctrl.editId.value;
+	useEffect(() => {
+		// A different line opened (or the form shut): what was typed and said for the last one is dropped.
+		notes.reset();
+	}, [notes, editing]);
 	return (
 		<FlagsContext.Provider value={flags}>
-			<div class="ledger">
-				<h1 class="page-title">The Lynx Ledger</h1>
-				<AskBobDock source={source} />
-				<LoadStatus
-					state={state.kind}
-					title="Couldn't load the page"
-					message={state.kind === "error" ? state.message : ""}
-					onRetry={() => {
-						void ctrl.start();
-					}}
-				/>
-				{state.kind === "ready" && (
-					<LedgerReady
-						view={state.view}
-						form={state.form}
-						editForm={state.edit}
-						adminName={state.snapshot.people.find((p) => p.role === "admin")?.name ?? ADMIN_FALLBACK_NAME}
-						ui={ui}
-						actions={actionsOf(ctrl, source, state.view.today, () => {
-							setFindOpen((open) => !open);
-						})}
+			<LineNoteContext.Provider value={noteContext}>
+				<div class="ledger">
+					<h1 class="page-title">The Lynx Ledger</h1>
+					<AskBobDock source={source} />
+					<LoadStatus
+						state={state.kind}
+						title="Couldn't load the page"
+						message={state.kind === "error" ? state.message : ""}
+						onRetry={() => {
+							void ctrl.start();
+						}}
 					/>
-				)}
-			</div>
+					{state.kind === "ready" && (
+						<LedgerReady
+							view={state.view}
+							form={state.form}
+							editForm={state.edit}
+							adminName={state.snapshot.people.find((p) => p.role === "admin")?.name ?? ADMIN_FALLBACK_NAME}
+							ui={ui}
+							actions={actionsOf(ctrl, occ, source, state.view.today, () => {
+								setFindOpen((open) => !open);
+							})}
+						/>
+					)}
+				</div>
+			</LineNoteContext.Provider>
 		</FlagsContext.Provider>
 	);
 }

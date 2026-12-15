@@ -11,9 +11,9 @@ import {
 	type BobToolSpec,
 } from "../src/index.ts";
 
-/** Four tools kept for the admin, as the catalog once had them: proves the role gate still holds for the next admin-only tool. */
+/** Five tools kept for the admin, as the catalog once had them: proves the role gate still holds for the next admin-only tool. */
 const gated: readonly BobToolSpec[] = BOB_TOOLS.map((spec) =>
-	["balances", "funds", "upcoming", "week_ahead", "explain_low_point"].includes(spec.name)
+	["balances", "funds", "upcoming", "week_ahead", "explain_low_point", "year_review"].includes(spec.name)
 		? { ...spec, roles: ["admin"] }
 		: spec,
 );

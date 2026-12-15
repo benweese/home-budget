@@ -16,6 +16,7 @@ import {
 	monthOf,
 	PRIVATE_DESCRIPTION,
 	monthStart,
+	pickerTagOf,
 	type Envelope,
 	type ForecastEntry,
 	type InsightsInput,
@@ -23,6 +24,7 @@ import {
 	type LedgerEntryFacts,
 } from "@home-budget/core";
 import { aliases, bankLineWords, envelopes, movementRows, settings } from "./addams.ts";
+import { definedTagRecords, tagWords } from "./tags.ts";
 
 /** How many whole months before this one the history starts (this month and the three before it). */
 export const INSIGHTS_HISTORY_MONTHS_BACK = 3;
@@ -104,7 +106,7 @@ function history(today: IsoDate, first: IsoDate): Built {
 		}
 		if (back % 6 === 2) {
 			const cents = 2_400 + wobble(back, 13, 9);
-			add(back, -cents, "The Raven's Roost", [["eatingout", cents]]);
+			add(back, -cents, "The Raven's Roost #subscription", [["eatingout", cents]]);
 		}
 		if (back % 9 === 4) {
 			const cents = 3_100 + wobble(back, 7, 12) * 2;
@@ -121,8 +123,8 @@ function history(today: IsoDate, first: IsoDate): Built {
 				["shopping", 1_200],
 			]);
 		}
-		if (back % 29 === 11) add(back, -3_500, "Thing's manicure", []);
-		if (back % 17 === 6) add(back, -5_400, "Secret admirer florist", [["surprise", 5_400]]);
+		if (back % 29 === 11) add(back, -3_500, "Thing's manicure #gift", []);
+		if (back % 17 === 6) add(back, -5_400, "Secret admirer florist #gift", [["surprise", 5_400]]);
 		if (back % 37 === 13) {
 			add(back, -6_100, "Hush Hush Gifts", [["shopping", 6_100]], {}, { privateBy: "morticia" });
 		}
@@ -146,9 +148,11 @@ export function insightsInput(
 	today: IsoDate,
 	scenario: InsightsScenario = "history",
 	viewerId: "gomez" | "morticia" = "gomez",
+	/** The first day of the history, for a caller that needs longer than the usual four months (the year in review). */
+	firstDay?: IsoDate,
 ): InsightsInput {
 	const thisMonth = monthOf(today);
-	const first = monthStart(addMonths(thisMonth, -INSIGHTS_HISTORY_MONTHS_BACK));
+	const first = firstDay ?? monthStart(addMonths(thisMonth, -INSIGHTS_HISTORY_MONTHS_BACK));
 	const built = history(today, first);
 	const from: IsoDate =
 		scenario === "one-month"
@@ -184,5 +188,18 @@ export function insightsInput(
 		movements: movementRows,
 		words: bankLineWords,
 		historyStart: from,
+		// The tag totals card: the tag list, and the lines this person may not read (counted as Private, never sorted by tag).
+		tags: {
+			defined: definedTagRecords().map(pickerTagOf),
+			words: tagWords(),
+			hiddenEntryIds: built.entries
+				.filter(
+					(entry) =>
+						(ticked.get(entry.id) !== undefined && ticked.get(entry.id) !== viewerId) ||
+						entry.parts.some((p) => mask.id(p.envelopeId) !== p.envelopeId),
+				)
+				.filter((entry) => keptIds.has(entry.id))
+				.map((entry) => entry.id),
+		},
 	};
 }
