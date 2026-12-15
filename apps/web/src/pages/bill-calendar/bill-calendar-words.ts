@@ -17,13 +17,11 @@ const plural = (n: number, one: string, many: string): string => `${String(n)} $
 
 export const BILL_CALENDAR_WORDS = {
 	title: "Bill calendar",
-	intro: "What is due each day, what comes in, and where the balance ends the day.",
 	previous: "Previous month",
 	next: "Next month",
 	monthGroup: "Choose a month",
 	previousReason: "This is the current month. Days before today are in the Lynx Ledger.",
 	nextReason: "There is no forecast past this month.",
-	summaryTitle: "This month",
 	billsDue: "Bills due",
 	moneyIn: "Money in",
 	lowestDay: "Lowest day",
