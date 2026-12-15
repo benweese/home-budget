@@ -5,7 +5,7 @@
 # which each build the front end, run the Worker under `wrangler dev` and check a third of the shell: accessibility,
 # CSP (header + no violations), SPA fallback, API reachable. A pull request that touches nothing the app is built
 # from skips the shards (and "app" still passes). A push to main skips them too: the pull request just ran them, so
-# main runs only "ci" and "docs" on the merged result. On a pull request "ci" is the summary of "checks" and three
+# main runs only "ci" and "docs" on the merged result. On a pull request "ci" is the summary of "static checks", "tests" and three
 # "worker shard" jobs, and "docs" runs only when the docs site's inputs changed (a skipped job passes a required check). A manual run ("Run workflow") runs everything. The full unsharded
 # run and the whole /gallery page run every night on main (app-a11y-nightly.yml).
 name: CI
@@ -26,8 +26,31 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Format, lint and typecheck run beside the tests, not before them (lint and typecheck are about three minutes together).
+  static:
+    name: static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      # ESLint's type-aware rules outgrow Node's default heap on bigger pull requests.
+      - run: npm run lint
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+      - run: npm run typecheck
+
   checks:
-    name: checks
+    name: tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -45,15 +68,9 @@ jobs:
       - run: npm ci
       # Component tests run in a real browser (Vitest browser mode).
       - run: npx playwright install --with-deps chromium
-      - run: npm run format:check
-      # ESLint's type-aware rules outgrow Node's default heap on bigger pull requests.
-      - run: npm run lint
-        env:
-          NODE_OPTIONS: --max-old-space-size=8192
-      - run: npm run typecheck
       # Coverage (Istanbul) makes the Worker tests about 3x slower, so only pushes to main and manual runs collect it
       # (everything in this job). A pull request runs the Worker tests in the three "worker shard" jobs and everything
-      # else here, without coverage.
+      # else in "tests", without coverage.
       - if: github.event_name == 'pull_request'
         run: npx vitest run --project '!worker'
       - if: github.event_name != 'pull_request'
@@ -64,7 +81,7 @@ jobs:
         continue-on-error: true
 
   # The Worker tests (workerd, one isolated worker per file) are most of the test minutes, so a pull request runs them
-  # as three shards side by side. Pushes to main and manual runs run them in "checks", with coverage.
+  # as three shards side by side. Pushes to main and manual runs run them in "tests", with coverage.
   worker-shard:
     name: worker shard ${{ matrix.shard }}
     if: github.event_name == 'pull_request'
@@ -87,21 +104,22 @@ jobs:
       - run: npm ci
       - run: npx vitest run --project worker --shard=${{ matrix.shard }}
 
-  # The required check "ci": passes when "checks" and every Worker shard passed (the shards are skipped outside pull
+  # The required check "ci": passes when "static checks", "tests" and every Worker shard passed (the shards are skipped outside pull
   # requests). Required checks must keep one fixed name, so the pieces report into this.
   ci:
     name: ci
-    needs: [checks, worker-shard]
+    needs: [static, checks, worker-shard]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
+          STATIC: ${{ needs.static.result }}
           CHECKS: ${{ needs.checks.result }}
           SHARDS: ${{ needs.worker-shard.result }}
         run: |
-          echo "checks: $CHECKS, worker shards: $SHARDS"
-          [ "$CHECKS" = "success" ] && { [ "$SHARDS" = "success" ] || [ "$SHARDS" = "skipped" ]; }
+          echo "static: $STATIC, tests: $CHECKS, worker shards: $SHARDS"
+          [ "$STATIC" = "success" ] && [ "$CHECKS" = "success" ] && { [ "$SHARDS" = "success" ] || [ "$SHARDS" = "skipped" ]; }
 
   docs:
     name: docs
