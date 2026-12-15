@@ -1516,6 +1516,17 @@ export {
 	type VaryingStore,
 	type VaryingTableView,
 } from "./varying-spend.ts";
+export {
+	balanceLevel,
+	hiddenEntryIdsOf,
+	upcomingBills,
+	type BalanceLevel,
+	type BillDay,
+	type UpcomingBill,
+	type UpcomingBills,
+	type UpcomingBillsOptions,
+} from "./upcoming-bills.ts";
+export { WEEK_AHEAD_DAYS, weekAhead, weekAheadSentence, type WeekAhead } from "./week-ahead.ts";
 export * from "./what-if.ts";
 export * from "./what-if-cuts.ts";
 export * from "./what-if-query.ts";

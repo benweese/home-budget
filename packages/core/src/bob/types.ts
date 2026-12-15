@@ -64,6 +64,7 @@ export const BOB_TOOL_NAMES = [
 	"upcoming",
 	"explain_low_point",
 	"next_payday",
+	"week_ahead",
 	"year_review",
 ] as const;
 export type BobToolName = (typeof BOB_TOOL_NAMES)[number];
@@ -96,6 +97,7 @@ export type BobToolCall =
 	| { readonly tool: "upcoming" }
 	| { readonly tool: "explain_low_point" }
 	| { readonly tool: "next_payday" }
+	| { readonly tool: "week_ahead" }
 	| { readonly tool: "year_review"; readonly insight?: BobYearTopic };
 
 /** One thing to confirm: the proposal's id, its button's name and the exact words of what would be saved. */

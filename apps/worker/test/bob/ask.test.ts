@@ -114,6 +114,7 @@ describe("a suggested question (a chip)", () => {
 			"Why is the tightest day so low?",
 			"How are the funds doing?",
 			"What bills are coming up?",
+			"What is coming up this week?",
 		]) {
 			const answer = await q(morticia, label, 3, { model });
 			expect(answer.kind, label).toBe("answer");

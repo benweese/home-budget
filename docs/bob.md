@@ -84,16 +84,17 @@ that isn't in the facts. Four things limit what a name or note can do:
 
 ## The tools
 
-| Tool                | Tells                                                        | Reads            | Who  |
-| ------------------- | ------------------------------------------------------------ | ---------------- | ---- |
-| `can_i_spend`       | What the app's spend check says for an amount (and envelope) | partner snapshot | both |
-| `envelopes`         | What is left in each envelope this week, and custom ones     | partner snapshot | both |
-| `next_payday`       | The next payday and what it brings in                        | partner snapshot | both |
-| `balances`          | Checking today, the bank, the tightest day, payday, verdict  | dashboard        | both |
-| `funds`             | Each fund's tally and what savings owes checking             | partner snapshot | both |
-| `upcoming`          | The next ten bills and paydays in 30 days                    | recurring        | both |
-| `explain_low_point` | The paydays and biggest charges before the tightest day      | dashboard        | both |
-| `year_review`       | The year in review: the year in a few lines, or one insight  | year in review   | both |
+| Tool                | Tells                                                                                 | Reads            | Who  |
+| ------------------- | ------------------------------------------------------------------------------------- | ---------------- | ---- |
+| `can_i_spend`       | What the app's spend check says for an amount (and envelope)                          | partner snapshot | both |
+| `envelopes`         | What is left in each envelope this week, and custom ones                              | partner snapshot | both |
+| `next_payday`       | The next payday and what it brings in                                                 | partner snapshot | both |
+| `balances`          | Checking today, the bank, the tightest day, payday, verdict                           | dashboard        | both |
+| `funds`             | Each fund's tally and what savings owes checking                                      | partner snapshot | both |
+| `upcoming`          | The next ten bills and paydays in 30 days                                             | recurring        | both |
+| `week_ahead`        | The bills due in the next 7 days, their days and total, and the week's lowest balance | partner snapshot | both |
+| `explain_low_point` | The paydays and biggest charges before the tightest day                               | dashboard        | both |
+| `year_review`       | The year in review: the year in a few lines, or one insight                           | year in review   | both |
 
 **Both people get every tool and every chip** (the owner's rule: "let her have all the Bob questions"), in the app and in Discord. What
 differs is the asker's _view_, never the tool list:
@@ -211,10 +212,17 @@ one of the household's people; in Discord (one shared viewer) a name works and "
 ## Chips
 
 `BOB_CHIPS` is a fixed list. `bobChipsFor(role)` is what a role is offered, and `answerChip(chipId, snapshots, now, asker)`
-answers one in `factsAnswer`'s words. Both roles are offered all fifteen: checking today, why the tightest day is low, the next payday,
-what is left in each envelope, the funds, the coming bills, the eight year in review questions (**"Show my year in review"** and one for each
-insight) and **"Can you plan savings for something?"**.
+answers one in `factsAnswer`'s words. Both roles are offered all sixteen: checking today, why the tightest day is low, the next payday,
+what is left in each envelope, the funds, the coming bills, **"What's coming up this week?"** (the week ahead), the eight year in review questions
+(**"Show my year in review"** and one for each insight) and **"Can you plan savings for something?"**.
 
+- **The week ahead** (`week_ahead`, chip `week-ahead`, no model) is core's `weekAhead` (`week-ahead.ts`, built on `upcomingBills` in
+  `upcoming-bills.ts`) over the same forecast the dashboard builds: the bills (planned money out, and recurring occurrences no entry stands
+  for; not paychecks, money in, charges already made or envelope reserves) due today and the six days after, the count and total, which
+  bills fall on which day, and the week's lowest balance (and whether it is under the cushion or below zero). It reads the partner snapshot, so a
+  Member sees exactly what the Partner page's facts allow. A bill in a private envelope, or one someone ticked Private, shows its amount
+  and day as "A private bill" (the same rule as the morning brief); a planned entry is never named by its note ("A planned bill"); a
+  recurring item keeps its (cleaned) name. Wordings include "any bills this week?", "what's due this week?" and "how does the week ahead look?".
 - **Other wordings.** Each chip has `also`: other ways to ask it ("when do we get paid?", "what's in checking?", "any bills due?"). A typed
   question that is one of them is answered as the chip, with no model, no cap use and no row (`bobChipFor`, used by the Worker and the demo).
   `bobChipKey` ignores case, marks, spacing, "hey Bob, can you tell me" and a trailing "please"; the WHOLE question must be one wording, so

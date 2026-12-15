@@ -143,7 +143,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-envelopes-page")).toBe(58);
 	expect(count("g-weekly-amount")).toBe(14);
 	expect(count("g-movements")).toBe(35);
-	expect(count("g-bob")).toBe(40);
+	expect(count("g-bob")).toBe(41);
 	expect(count("g-report")).toBe(15);
 	expect(count("g-flags")).toBe(19);
 	expect(count("g-plans")).toBe(24);

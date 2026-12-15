@@ -57,7 +57,7 @@ const household: BobAsker = { id: "discord-household", name: "Household", role: 
 
 /** The old catalog: the four tools that used to be the admin's alone are admin-only again, to prove the gate still holds. */
 const gatedCatalog: readonly BobToolSpec[] = BOB_TOOLS.map((spec) =>
-	["balances", "funds", "upcoming", "explain_low_point", "year_review"].includes(spec.name)
+	["balances", "funds", "upcoming", "week_ahead", "explain_low_point", "year_review"].includes(spec.name)
 		? { ...spec, roles: ["admin"] }
 		: spec,
 );
@@ -301,7 +301,14 @@ describe("an asker with no person row", () => {
 			dashboard: dash,
 			recurring: recurringSnapshot(),
 		};
-		for (const tool of ["balances", "funds", "upcoming", "explain_low_point", "envelopes"] as const) {
+		for (const tool of [
+			"balances",
+			"funds",
+			"upcoming",
+			"week_ahead",
+			"explain_low_point",
+			"envelopes",
+		] as const) {
 			expect(runBobTool({ tool }, everything, demoNow, household).ok, tool).toBe(true);
 		}
 		// Even claiming to be the admin changes nothing: the asker is a Member (no admin row) and sees what a Member sees.
@@ -316,7 +323,7 @@ describe("an asker with no person row", () => {
 		const dashboard: DashboardSnapshot = { ...dashboardSnapshot("morticia"), viewerId: "discord-household" };
 		const adminSnaps: BobSnapshots = { partner: dashboard, dashboard, recurring: recurringSnapshot() };
 		for (const asker of [household, claiming]) {
-			for (const tool of ["balances", "funds", "upcoming", "explain_low_point"] as const) {
+			for (const tool of ["balances", "funds", "upcoming", "week_ahead", "explain_low_point"] as const) {
 				expect(runBobTool({ tool }, adminSnaps, demoNow, asker, gatedCatalog)).toEqual({
 					ok: false,
 					reason: "not-allowed",

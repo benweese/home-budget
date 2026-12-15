@@ -144,6 +144,7 @@ describe("a hostile model cannot get admin-only facts for a Member out of the to
 			["envelopes", "How are the envelopes doing?"],
 			["funds", "How are the funds?"],
 			["upcoming", "What bills are coming up?"],
+			["week_ahead", "What bills are coming up this week?"],
 			["next_payday", "When is payday?"],
 		] as const) {
 			for (const asker of [morticia, household]) {

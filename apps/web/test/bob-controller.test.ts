@@ -43,6 +43,7 @@ describe("the suggested questions", () => {
 			"left-this-week",
 			"funds",
 			"bills-coming",
+			"week-ahead",
 			"year-in-review",
 			"year-hours",
 			"year-leaks",

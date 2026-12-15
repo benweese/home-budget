@@ -27,6 +27,7 @@ import { taxPlaceWhere } from "../sales-tax-places.ts";
 import { partnerCheck, partnerHome, type PartnerCheckAnswer, type PartnerSnapshot } from "../partner.ts";
 import type { RecurringSnapshot } from "../recurring-page.ts";
 import { recurringUpcoming } from "../recurring-upcoming.ts";
+import { weekAhead } from "../week-ahead.ts";
 import type { YearReviewView } from "../year-review/types.ts";
 import { bobMoney, bobName, bobSentence } from "./facts.ts";
 import { yearReviewFacts } from "./year-review-tool.ts";
@@ -317,6 +318,34 @@ function upcomingFacts(snapshot: RecurringSnapshot): readonly BobFact[] {
 }
 
 /**
+ * The week's bills for Bob, from core's `weekAhead` (the forecast's own lines and balances; nothing is added here). A planned
+ * entry is never named by its note (free text, maybe Private): it is "A planned bill"; a private bill is "A private bill"; a
+ * recurring item keeps its (cleaned) name. A private bill's amount and day show, as in the morning brief.
+ */
+function weekAheadFacts(snapshot: PartnerSnapshot, now: Date): readonly BobFact[] {
+	const week = weekAhead(snapshot, now);
+	const lines = week.billDays.flatMap((day) => day.bills);
+	const shown = lines.slice(0, BOB_UPCOMING_LINES);
+	const home = partnerHome(snapshot, now);
+	const nameOf = (bill: (typeof lines)[number]): string =>
+		bill.private ? "A private bill" : bill.source === "entry" ? "A planned bill" : (bill.name ?? "A bill");
+	return [
+		fact("Week ahead", week.sentence, week.totalCents),
+		...shown.map((bill) =>
+			fact(
+				nameOf(bill),
+				`${formatDay(bill.date)}: ${nameOf(bill)}, ${bobMoney(bill.amountCents)}${bill.wasDue === undefined ? "" : ` (was due ${formatDay(bill.wasDue)})`}`,
+				bill.amountCents,
+			),
+		),
+		...(lines.length > shown.length
+			? [fact("Showing", `Showing the first ${String(BOB_UPCOMING_LINES)}, soonest first`)]
+			: []),
+		...staleFacts(home.banner),
+	];
+}
+
+/**
  * A line's name for a sentence. An entry is never named by its note (free text the household typed, which another person
  * may have marked Private, and which no model should read): it is "A paycheck" or "A transaction". A recurring item keeps
  * its name and an envelope's reserve its envelope's, both cleaned.
@@ -409,6 +438,7 @@ export const BOB_TOOL_RUNNERS: { readonly [Name in BobToolName]: BobRunner } = {
 	envelopes: { need: "partner", run: (snapshot, _call, now) => envelopesFacts(snapshot, now) },
 	next_payday: { need: "partner", run: (snapshot, _call, now) => paydayFacts(snapshot, now) },
 	funds: { need: "partner", run: (snapshot, _call, now) => fundsFacts(snapshot, now) },
+	week_ahead: { need: "partner", run: (snapshot, _call, now) => weekAheadFacts(snapshot, now) },
 	balances: { need: "dashboard", run: (snapshot, _call, now) => balancesFacts(snapshot, now) },
 	explain_low_point: { need: "dashboard", run: (snapshot, _call, now) => lowPointFacts(snapshot, now) },
 	// `upcoming` reads the Recurring page's snapshot, which carries no viewer: nothing here can check whose it is. It is

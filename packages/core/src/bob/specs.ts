@@ -68,6 +68,14 @@ export const BOB_TOOLS: readonly BobToolSpec[] = [
 		explain: true,
 	},
 	{
+		name: "week_ahead",
+		summary:
+			"The bills due in the next 7 days (today and six more), what they come to, the day each falls on and the lowest balance of the week.",
+		roles: BOTH,
+		need: "partner",
+		explain: true,
+	},
+	{
 		name: "explain_low_point",
 		summary: "Why the tightest day is as low as it is: the paydays and the biggest charges before it.",
 		roles: BOTH,

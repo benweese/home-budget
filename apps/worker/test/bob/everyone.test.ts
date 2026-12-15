@@ -78,6 +78,7 @@ const CHIP_FOR: Record<Exclude<BobToolName, "can_i_spend" | "year_review">, stri
 	envelopes: "left-this-week",
 	funds: "funds",
 	upcoming: "bills-coming",
+	week_ahead: "week-ahead",
 };
 
 /** What must never reach a person who didn't make the private thing: its name, tag, note, or the id that stands for it. */
