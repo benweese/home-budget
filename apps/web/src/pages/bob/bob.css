@@ -307,3 +307,7 @@
 		border-color: Highlight;
 	}
 }
+/* The link under an answer ("Open in What if"): a button-sized link, with a little room above it. */
+.bob-answer-link {
+	margin: var(--hb-space-3) 0 0;
+}

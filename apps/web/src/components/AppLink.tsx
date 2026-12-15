@@ -1,8 +1,9 @@
 import type { ComponentChildren } from "preact";
+import { addressFor } from "../route-match.ts";
 import { navigate } from "../router.ts";
 
 export interface AppLinkProps {
-	/** A path inside the app, like "/dashboard". */
+	/** A path inside the app, like "/dashboard", or a path with its own query, like "/what-if?raise=5". */
 	href: string;
 	children: ComponentChildren;
 	class?: string;
@@ -34,7 +35,7 @@ export function AppLink({
 	return (
 		<a
 			class={className}
-			href={`${href}${location.search}`}
+			href={`${addressFor(href, location.search).path}${addressFor(href, location.search).search}`}
 			aria-current={current ? "page" : currentSection ? "true" : undefined}
 			aria-describedby={describedBy}
 			onClick={(event) => {

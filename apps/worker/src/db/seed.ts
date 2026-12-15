@@ -82,6 +82,7 @@ const SETTING_LABELS = new Map<string, string>(
 		[SETTING_KEYS.escrow]: "Escrow",
 		[SETTING_KEYS.familyLoanOwed]: "Owed to family",
 		[SETTING_KEYS.familyLenderName]: "Who the family loan is owed to",
+		[SETTING_KEYS.hoursPerWeek]: "Hours worked in a week",
 		[SETTING_KEYS.mortgageWords]: "Mortgage words",
 		[SETTING_KEYS.paycheckWords]: "Paycheck words",
 		[SETTING_KEYS.virtualCardOwner]: "Virtual card owner",

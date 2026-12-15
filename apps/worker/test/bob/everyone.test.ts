@@ -70,7 +70,8 @@ const spend = async (asker: BobAsker, question: string, args: string): Promise<s
 		}),
 	);
 
-const CHIP_FOR: Record<Exclude<BobToolName, "can_i_spend">, string> = {
+/** The year in review has its own chips and test (`year-review.test.ts`), so it is left out here. */
+const CHIP_FOR: Record<Exclude<BobToolName, "can_i_spend" | "year_review">, string> = {
 	subscriptions: "subscriptions",
 	balances: "checking-today",
 	explain_low_point: "tightest-day",
@@ -78,6 +79,7 @@ const CHIP_FOR: Record<Exclude<BobToolName, "can_i_spend">, string> = {
 	envelopes: "left-this-week",
 	funds: "funds",
 	upcoming: "bills-coming",
+	week_ahead: "week-ahead",
 };
 
 /** What must never reach a person who didn't make the private thing: its name, tag, note, or the id that stands for it. */
@@ -89,6 +91,7 @@ describe("every tool answers for every role, with a private item present", () =>
 			expect(
 				bobChipsFor(role)
 					.flatMap((c) => bobChipTool(c) ?? [])
+					.filter((tool, i, all) => all.indexOf(tool) === i)
 					.toSorted(),
 			).toEqual(BOB_TOOL_NAMES.filter((n) => n !== "can_i_spend").toSorted());
 		}

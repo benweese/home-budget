@@ -143,7 +143,7 @@ test("list: the heading, the intro, the count, and each item with every fact in 
 	await ready();
 	await expect.element(page.getByRole("heading", { level: 1, name: W.title })).toBeVisible();
 	await expect.element(page.getByText(W.intro)).toBeVisible();
-	expect(rows(root)).toHaveLength(7);
+	expect(rows(root)).toHaveLength(8);
 	const mortgage = rowFor(root, "Mortgage set-aside");
 	// A compact row: the name, the amount and the next day, the status in words, and what it repeats as.
 	for (const words of ["Next Dec 4, tomorrow", "Fixed bill", "Every 2 weeks on Friday"]) {
@@ -158,7 +158,7 @@ test("list: the heading, the intro, the count, and each item with every fact in 
 	expect(amount?.classList.contains("hb-money--out")).toBe(true);
 	expect(amount && visibleText(amount)).toBe("\u2212$725.00");
 	expect(amount && spokenText(amount)).toBe("minus $725.00");
-	expect(root.querySelector(".hb-list-count")?.textContent).toContain("7");
+	expect(root.querySelector(".hb-list-count")?.textContent).toContain("8");
 	// Grouped by type, each group with its heading, count and month's share.
 	expect([...root.querySelectorAll(".rci-group-title")].map((h) => h.textContent)).toEqual([
 		"Money out",
@@ -166,7 +166,7 @@ test("list: the heading, the intro, the count, and each item with every fact in 
 		"Transfers",
 	]);
 	expect([...root.querySelectorAll(".rci-group-facts")].map((p) => p.textContent)).toEqual([
-		"4 items.About $1,932.89 a month out.",
+		"5 items.About $1,942.88 a month out.",
 		"2 items.About $8,166.67 a month in.",
 		"1 item.About $43.33 a month out.",
 	]);
@@ -176,6 +176,7 @@ test("list: the heading, the intro, the count, and each item with every fact in 
 		"Thing's manicure",
 		"Electric (Fester's light bulbs)",
 		"Crypt insurance",
+		"Gargoyle Gazette",
 		"Gomez's dividends",
 		"Morticia's gallery",
 		"Pugsley's allowance",
@@ -227,7 +228,7 @@ test("the filter narrows the list as it is typed; a filter that finds nothing sa
 	await expect.element(page.getByText(W.noneShown)).toBeVisible();
 	expect(rows(root)).toHaveLength(0);
 	await page.getByRole("button", { name: W.clearFilter }).click();
-	await expect.poll(() => rows(root).length).toBe(7);
+	await expect.poll(() => rows(root).length).toBe(8);
 	expect(typed(W.filterLabel).value).toBe("");
 });
 
@@ -235,21 +236,21 @@ test("the Kind filter shows one kind, the subscriptions line totals the running 
 	const { root } = await open({ recurring: "kinds" });
 	await ready();
 	await expect
-		.element(page.getByText("2 subscriptions cost about $24.24 a month ($290.88 a year)."))
+		.element(page.getByText("3 subscriptions cost about $34.23 a month ($410.76 a year)."))
 		.toBeVisible();
 	expect(chosen(W.kindFilterLabel).value).toBe("");
 	await choice(W.kindFilterLabel).selectOptions("subscription");
-	await expect.poll(() => rowTitles(root).sort()).toEqual(["Cobweb TV", "Spider times"]);
-	await expect.element(page.getByText("Showing 2 of 12.")).toBeVisible();
+	await expect.poll(() => rowTitles(root).sort()).toEqual(["Cobweb TV", "Gargoyle Gazette", "Spider times"]);
+	await expect.element(page.getByText("Showing 3 of 13.")).toBeVisible();
 	await choice(W.kindFilterLabel).selectOptions("other");
 	await expect.poll(() => rowTitles(root)).toEqual(["Cousin Itt's tip jar"]);
 	// The totals cover the whole table, not what the filter shows.
-	await expect.element(page.getByText(/^2 subscriptions cost about/)).toBeVisible();
+	await expect.element(page.getByText(/^3 subscriptions cost about/)).toBeVisible();
 	await choice(W.kindFilterLabel).selectOptions("flex");
 	await field(W.filterLabel).fill("zzzz");
 	await expect.element(page.getByText(W.noneShownBoth)).toBeVisible();
 	await page.getByRole("button", { name: W.clearFilter }).click();
-	await expect.poll(() => rows(root).length).toBe(12);
+	await expect.poll(() => rows(root).length).toBe(13);
 	expect(chosen(W.kindFilterLabel).value).toBe("");
 	expect(typed(W.filterLabel).value).toBe("");
 });
@@ -263,10 +264,16 @@ test("one bill that falls twice a month, once on each payday, is listed twice an
 	expect(root.textContent).not.toContain("runs at the same time");
 });
 
-test("a list with no subscriptions has no subscriptions line", async () => {
+test("a list with one subscription says so in the singular, and a list with none has no subscriptions line", async () => {
 	const { root } = await open();
 	await ready();
-	expect(root.querySelector(".rci-subscriptions")).toBeNull();
+	expect(root.querySelector(".rci-subscriptions")?.textContent).toBe(
+		"1 subscription costs about $9.99 a month ($119.88 a year).",
+	);
+	root.remove();
+	const none = await open({ recurring: "empty" });
+	await ready();
+	expect(none.root.querySelector(".rci-subscriptions")).toBeNull();
 });
 
 test("the kind picker in the form offers Subscription and Other", async () => {
@@ -288,7 +295,7 @@ test("the kind picker in the form offers Subscription and Other", async () => {
 test("problem rows: the count says how many need fixing, each row says why in words with an icon", async () => {
 	const { root } = await open({ recurring: "problems" });
 	await ready();
-	expect(rows(root)).toHaveLength(10);
+	expect(rows(root)).toHaveLength(11);
 	expect(root.querySelector(".hb-list-problem svg[aria-hidden=true]")).not.toBeNull();
 	const flagged = rows(root).filter((r) => r.querySelector(".rci-problems") !== null);
 	expect(flagged.map((r) => r.querySelector("h4")?.textContent).sort()).toEqual([
@@ -308,10 +315,10 @@ test("problem rows: the count says how many need fixing, each row says why in wo
 test("ended items are hidden until 'Show ended items' is ticked, and a new rule's old row is among them", async () => {
 	const { root } = await open({ recurring: "history" });
 	await ready();
-	expect(rows(root)).toHaveLength(7);
+	expect(rows(root)).toHaveLength(8);
 	expect(rowTitles(root).filter((t) => t === "Electric (Fester's light bulbs)")).toHaveLength(1);
 	await page.getByRole("checkbox", { name: W.showEnded }).click();
-	await expect.poll(() => rows(root).length).toBe(8);
+	await expect.poll(() => rows(root).length).toBe(9);
 	// Ended items are their own group, last, with no month's share.
 	const groups = [...root.querySelectorAll<HTMLElement>(".rci-group")];
 	const endedGroup = groups.at(-1);
@@ -879,9 +886,9 @@ test("when the list can't be read again after a save, the rows stay with a 'may 
 	await fillGood();
 	await saveButton().click();
 	await expect.element(page.getByText(W.staleTitle)).toBeVisible();
-	expect(rows(root)).toHaveLength(7);
+	expect(rows(root)).toHaveLength(8);
 	await page.getByRole("button", { name: W.tryAgain }).click();
-	await expect.poll(() => rows(root).length).toBe(8);
+	await expect.poll(() => rows(root).length).toBe(9);
 	expect(root.textContent).not.toContain(W.staleTitle);
 });
 
@@ -1089,7 +1096,7 @@ test("the data is not touched on the mock when the form is only looked at: openi
 	await fillGood();
 	await page.getByRole("button", { name: W.cancel, exact: true }).click();
 	const after = await source.recurringSnapshot();
-	expect(after.items).toHaveLength(7);
+	expect(after.items).toHaveLength(8);
 	expect(after.items.map((i) => i.name)).not.toContain("Cobweb dusting");
 });
 
@@ -1129,12 +1136,12 @@ test("Show: Needs fixing narrows the rows, keeps the whole-table counts, and 'Sh
 	await page.getByRole("button", { name: W.showProblems }).click();
 	await expect.poll(() => rows(root).length).toBe(3);
 	await expect.poll(() => document.activeElement).toBe(showRadio(W.showFixing).element());
-	expect(root.querySelector(".hb-list-count")?.textContent).toContain("Showing 2 of 9.");
+	expect(root.querySelector(".hb-list-count")?.textContent).toContain("Showing 2 of 10.");
 	expect(root.querySelector(".hb-list-count")?.textContent).toContain("3 need fixing.");
 	// The button is gone once the rows are narrowed.
 	expect(page.getByRole("button", { name: W.showProblems }).elements()).toHaveLength(0);
 	await showRadio(W.showAll).click();
-	await expect.poll(() => rows(root).length).toBe(10);
+	await expect.poll(() => rows(root).length).toBe(11);
 });
 
 test("Show: Needs fixing with nothing to fix says so and offers Show all, which focuses Show", async () => {
@@ -1144,7 +1151,7 @@ test("Show: Needs fixing with nothing to fix says so and offers Show all, which 
 	await expect.element(page.getByText(W.noneFixing)).toBeVisible();
 	expect(rows(root)).toHaveLength(0);
 	await page.getByRole("button", { name: W.showAllButton }).click();
-	await expect.poll(() => rows(root).length).toBe(7);
+	await expect.poll(() => rows(root).length).toBe(8);
 	await expect.poll(() => document.activeElement).toBe(showRadio(W.showAll).element());
 });
 
@@ -1167,7 +1174,7 @@ test("a search that finds nothing says 'No match' with a Clear button that empti
 	expect(rows(root)).toHaveLength(0);
 	expect(root.querySelector(".rci-group")).toBeNull();
 	await page.getByRole("button", { name: W.clearFilter }).click();
-	await expect.poll(() => rows(root).length).toBe(7);
+	await expect.poll(() => rows(root).length).toBe(8);
 	await expect.poll(() => document.activeElement).toBe(field(W.filterLabel).element());
 });
 
@@ -1189,7 +1196,7 @@ test("each group says its count and what it comes to in a month, whole-table, an
 	await field(W.filterLabel).fill("crypt");
 	await expect.poll(() => rows(root).length).toBe(1);
 	const facts = [...root.querySelectorAll(".rci-group-facts")].map((p) => p.textContent);
-	expect(facts).toEqual(["4 items.Showing 1 of 4.About $1,932.89 a month out."]);
+	expect(facts).toEqual(["5 items.Showing 1 of 5.About $1,942.88 a month out."]);
 });
 
 test("from 56rem each group is a real table: a caption, column headers, the Name as each row's header; and no compact list", async () => {
@@ -1225,6 +1232,8 @@ test("from 56rem each group is a real table: a caption, column headers, the Name
 		.toBeVisible();
 	// The group heading is a level-3 heading under the list's level 2.
 	expect([...root.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([
+		// The demo's Gargoyle Gazette is a subscription, so the audit's list sits above the groups.
+		"Subscriptions that went up",
 		"Money out",
 		"Money in",
 		"Transfers",
@@ -1240,7 +1249,7 @@ test("from 56rem Edit opens the form in a panel beside the list: the table stays
 	const panel = root.querySelector(".hb-panel");
 	expect(panel).not.toBeNull();
 	expect(rect(panel).left).toBeGreaterThan(rect(root.querySelector(".hb-table")).right - 1);
-	expect(root.querySelectorAll("tbody tr")).toHaveLength(7);
+	expect(root.querySelectorAll("tbody tr")).toHaveLength(8);
 	expect(root.querySelector("[role=dialog], dialog")).toBeNull();
 	expect(typed(W.nameLabel).value).toBe("Crypt insurance");
 	// The form's "when it falls" panel sits under the form in the same panel.
@@ -1337,7 +1346,7 @@ test("a phone shows compact rows, one rendering only: no table, rows are level-4
 	expect(root.querySelector(".hb-table")).toBeNull();
 	expect(root.querySelectorAll(".hb-rows")).toHaveLength(3);
 	expect(root.querySelectorAll("h3.hb-row-title")).toHaveLength(0);
-	expect(root.querySelectorAll("h4.hb-row-title")).toHaveLength(7);
+	expect(root.querySelectorAll("h4.hb-row-title")).toHaveLength(8);
 	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
 });
 
@@ -1468,11 +1477,11 @@ test("a same-name problem offers 'Edit this one' and 'End this one' for that row
 test("Show: Needs fixing when ended items are hidden and nothing is searched says 'Nothing needs fixing.' and counts against the open items", async () => {
 	const { root } = await open({ recurring: "history" });
 	await ready();
-	expect(root.querySelector(".hb-list-count")?.textContent).toContain("7 items.");
+	expect(root.querySelector(".hb-list-count")?.textContent).toContain("8 items.");
 	await showRadio(W.showFixing).click();
 	await expect.element(page.getByText(W.noneFixing, { exact: true })).toBeVisible();
 	expect(page.getByText(W.noneFixingMatching).elements()).toHaveLength(0);
-	expect(root.querySelector(".hb-list-count")?.textContent).toContain("Showing 0 of 7.");
+	expect(root.querySelector(".hb-list-count")?.textContent).toContain("Showing 0 of 8.");
 	await expect.element(page.getByRole("button", { name: W.showAllButton, exact: true })).toBeVisible();
 	expect(page.getByRole("button", { name: W.showAllMatching }).elements()).toHaveLength(0);
 	// Words that leave out some open items do make it "that match".
@@ -1492,7 +1501,7 @@ test("a new item added under Show: Needs fixing is seen: Show goes back to All a
 	await openAdd();
 	await fillGood();
 	await saveButton().click();
-	await expect.poll(() => rows(root).length).toBe(8);
+	await expect.poll(() => rows(root).length).toBe(9);
 	await expect.element(showRadio(W.showAll)).toBeChecked();
 	expect(rowTitles(root)).toContain("Cobweb dusting");
 	await expect.poll(() => document.activeElement).toBe(statusBox(root));
@@ -1501,7 +1510,7 @@ test("a new item added under Show: Needs fixing is seen: Show goes back to All a
 test("a search with the Show only kind alone says it is the kind; with words too, both", async () => {
 	await open();
 	await ready();
-	await choice(W.kindFilterLabel).selectOptions("subscription");
+	await choice(W.kindFilterLabel).selectOptions("other");
 	await expect.element(page.getByText(W.noneShownKind)).toBeVisible();
 	await field(W.filterLabel).fill("crypt");
 	await expect.element(page.getByText(W.noneShownBoth)).toBeVisible();
@@ -1915,7 +1924,7 @@ test("the All items view says which subscriptions went up, with the old and new 
 });
 
 test("with no subscription running, and with none that went up, the page is honest about it", async () => {
-	const none = await open({ recurring: "list" });
+	const none = await open({ recurring: "empty" });
 	await ready();
 	expect(none.root.querySelector(".rci-sub-rises")).toBeNull();
 	unmountAll();

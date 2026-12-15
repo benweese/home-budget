@@ -47,9 +47,10 @@ describe("the subscriptions answer", () => {
 	test("says the count, the month and the year, each subscription, what went up and what ended", async () => {
 		const answer = await ask(gomez, WORDINGS[0]);
 		expect(answer.text.split("\n")).toEqual([
-			// 15.99 x 12 + 1.50 x 52 = 191.88 + 78.00 = 269.88 a year; /12 = 22.49.
-			"2 subscriptions cost about $22.49 a month ($269.88 a year).",
+			// 15.99 x 12 + 9.99 x 12 (the demo's Gargoyle Gazette) + 1.50 x 52 = 191.88 + 119.88 + 78.00 = 389.76 a year; /12 = 32.48.
+			"3 subscriptions cost about $32.48 a month ($389.76 a year).",
 			"Ghoulflix: −$15.99 each month, about −$15.99 a month.",
+			"Gargoyle Gazette: −$9.99 each month, about −$9.99 a month.",
 			"Raven feed: −$1.50 each week, about −$6.50 a month.",
 			"1 subscription went up in the last 12 months.",
 			"Ghoulflix went up from −$12.99 to −$15.99, by $3.00 (23%), on Oct 1, 2026.",

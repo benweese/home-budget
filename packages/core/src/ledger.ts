@@ -51,6 +51,11 @@ export interface LedgerEntryFacts {
 	 * entry's note reads as closed once it locks.
 	 */
 	readonly neededNote?: boolean;
+	/**
+	 * A note a person wrote about the line (MR-270), apart from the line's own name: reconcile never writes it. Shown on the line and
+	 * searched. Absent = none. Another person's Private line carries none to the viewer.
+	 */
+	readonly userNote?: string;
 	/** The line is a money movement (savings, trust, a mortgage set-aside or payback), which never draws on an envelope. */
 	readonly movement?: boolean;
 	/**
@@ -85,6 +90,13 @@ export function factsOf(snapshot: LedgerSnapshot, entryId: string): LedgerEntryF
 	return snapshot.entryFacts.find((f) => f.entryId === entryId) ?? defaultFacts(entryId);
 }
 
+/** The facts without the person's note. */
+function withoutUserNote(facts: LedgerEntryFacts): LedgerEntryFacts {
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- removed on purpose
+	const { userNote, ...rest } = facts;
+	return rest;
+}
+
 /** Whether the description is withheld from this person: it is Private, and they are not the one who ticked it. */
 export const isWithheldFrom = (facts: LedgerEntryFacts, viewerId: string): boolean =>
 	facts.privateBy !== undefined && facts.privateBy !== viewerId;
@@ -103,6 +115,8 @@ export function redactLedgerFor(snapshot: LedgerSnapshot, viewerId: string): Led
 	if (withheld.size === 0) return snapshot;
 	return {
 		...snapshot,
+		// A note about someone else's Private line is theirs too: it goes with the description.
+		entryFacts: snapshot.entryFacts.map((f) => (withheld.has(f.entryId) ? withoutUserNote(f) : f)),
 		ledger: {
 			...snapshot.ledger,
 			entries: snapshot.ledger.entries.map((e) =>

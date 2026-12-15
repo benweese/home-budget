@@ -6,8 +6,8 @@
 
 import { describe, expect, it } from "vitest";
 import {
+	buildYearReview,
 	BOB_CHIPS,
-	bobChipFor,
 	guessToolCall,
 	subscriptionAudit,
 	bobChipTool,
@@ -26,6 +26,7 @@ import {
 	bobRefusalFor,
 	parseSpendQuestion,
 	bobChipsFor,
+	bobChipFor,
 	dashboardHome,
 	factsAnswer,
 	bobLoaderOf,
@@ -59,6 +60,7 @@ import {
 	overSnapshot,
 	partnerSnapshot,
 	recurringSnapshot,
+	yearReviewInput,
 	redLedgerSnapshot,
 	staleSnapshot,
 	tightSnapshot,
@@ -69,7 +71,16 @@ const d = parseIsoDate;
 const gomez: BobAsker = { id: "gomez", name: "Gomez", role: "admin" };
 const morticia: BobAsker = { id: "morticia", name: "Morticia", role: "member" };
 
-const adminSnaps: BobSnapshots = { dashboard: dashboardSnapshot("gomez"), recurring: recurringSnapshot() };
+/** The year in review, built for the asker as the Worker builds it (the Addams history, fifteen months, the hours a week set). */
+const yearReviewFor = (viewer: "gomez" | "morticia"): NonNullable<BobSnapshots["yearReview"]> => ({
+	viewerId: viewer,
+	view: buildYearReview(yearReviewInput(parseIsoDate("2026-12-03"), "full", viewer), { now: demoNow }),
+});
+const adminSnaps: BobSnapshots = {
+	dashboard: dashboardSnapshot("gomez"),
+	recurring: recurringSnapshot(),
+	yearReview: yearReviewFor("gomez"),
+};
 /** The worked examples below are the spend check before sales tax (a rate of 0); sales tax has its own examples (MR-182). */
 const untaxed = (snapshot: PartnerSnapshot): PartnerSnapshot => ({ ...snapshot, salesTaxPlace: "none" });
 const memberSnaps: BobSnapshots = { partner: untaxed(partnerSnapshot("morticia")) };
@@ -78,9 +89,18 @@ const memberAll: BobSnapshots = {
 	dashboard: dashboardSnapshot("morticia"),
 	recurring: recurringSnapshot(),
 	partner: untaxed(partnerSnapshot("morticia")),
+	yearReview: yearReviewFor("morticia"),
 };
 /** The old catalog, with the four tools that used to be the admin's alone made admin-only again: proves the role gate still holds. */
-const ADMIN_TOOLS = ["balances", "funds", "subscriptions", "upcoming", "explain_low_point"];
+const ADMIN_TOOLS = [
+	"balances",
+	"funds",
+	"subscriptions",
+	"upcoming",
+	"week_ahead",
+	"explain_low_point",
+	"year_review",
+];
 const gatedCatalog: readonly BobToolSpec[] = BOB_TOOLS.map((spec) =>
 	ADMIN_TOOLS.includes(spec.name) ? { ...spec, roles: ["admin"] } : spec,
 );
@@ -119,7 +139,9 @@ describe("subscriptions (both people)", () => {
 	});
 
 	it("says so when there are none, and when nothing is loaded", () => {
-		expect(say({ tool: "subscriptions" }, adminSnaps, gomez)).toBe("No subscriptions are running.");
+		expect(say({ tool: "subscriptions" }, { recurring: recurringSnapshot("empty") }, gomez)).toBe(
+			"No subscriptions are running.",
+		);
 		expect(say({ tool: "subscriptions" }, {}, gomez)).toBe("(no-data)");
 	});
 
@@ -436,6 +458,130 @@ describe("upcoming (admin)", () => {
 	it("says when nothing is due", () => {
 		const none = { recurring: { today: d("2026-12-03"), items: [] } };
 		expect(say({ tool: "upcoming" }, none, gomez)).toBe("Nothing is due in the next 30 days.");
+	});
+});
+
+describe("week_ahead", () => {
+	const week = (snaps: BobSnapshots, asker: BobAsker): string[] =>
+		lines(say({ tool: "week_ahead" }, snaps, asker));
+
+	it("words the seeded week for the admin and the member alike, with no model", () => {
+		const expected = [
+			"3 bills due this week, $770.00 in all; lowest balance is $5,447.50 on Thu, Dec 3, above the $500.00 cushion.",
+			"Fri, Dec 4: A planned bill, \u2212$725.00.",
+			"Sat, Dec 5: A planned bill, \u2212$35.00.",
+			"Sun, Dec 6: Pugsley's allowance, \u2212$10.00.",
+		];
+		expect(week({ partner: partnerSnapshot("gomez") }, gomez)).toEqual(expected);
+		expect(week(memberAll, morticia)).toEqual(expected);
+		expect(answerChip("week-ahead", memberAll, demoNow, morticia).text).toBe(expected.join("\n"));
+	});
+
+	it("carries the week's total and each bill as cents, so the validator can check every figure", () => {
+		const result = runBobTool({ tool: "week_ahead" }, memberAll, demoNow, morticia);
+		if (!result.ok) throw new Error(result.reason);
+		expect(result.facts.facts.map((f) => f.cents)).toEqual([-77_000, -72_500, -3_500, -1_000]);
+		const text = factsAnswer(result.facts).text.replaceAll("\n", " ");
+		expect(validateAnswer(text, result.facts)).toEqual({ ok: true });
+	});
+
+	it("never names an entry by its note, and keeps a private bill's amount and day but not its name", () => {
+		const base = partnerSnapshot("morticia");
+		const entry = (id: string, date: string, cents: number, note: string, envelopeId?: string) => ({
+			id,
+			date: d(date),
+			amountCents: cents,
+			status: "planned" as const,
+			note,
+			parts: envelopeId === undefined ? [] : [{ envelopeId, cents }],
+		});
+		const snapshot: PartnerSnapshot = {
+			...base,
+			ledger: {
+				...base.ledger,
+				recurring: [],
+				entries: [
+					entry("a", "2026-12-04", -4_200, "Dentist for Wednesday", "private-1"),
+					entry("b", "2026-12-05", -1_100, "Cat food"),
+				],
+				envelopes: [
+					...base.ledger.envelopes,
+					{
+						id: "private-1",
+						name: "Private",
+						tag: "private-1",
+						kind: "budget" as const,
+						cadence: { kind: "weekly" as const, amounts: [{ from: d("2026-11-24"), cents: 1_000 }] },
+						private: true,
+						createdBy: "gomez",
+						builtIn: false,
+					},
+				],
+			},
+		};
+		const text = week({ partner: snapshot }, morticia).join("\n");
+		expect(text).toContain("Fri, Dec 4: A private bill, \u2212$42.00.");
+		expect(text).toContain("Sat, Dec 5: A planned bill, \u2212$11.00.");
+		expect(text).not.toMatch(/dentist|wednesday|cat food/i);
+	});
+
+	it("words an overdue bill as due today, with the day it was due, and the sentence agrees", () => {
+		const base = partnerSnapshot("morticia");
+		const snapshot: PartnerSnapshot = {
+			...base,
+			ledger: {
+				...base.ledger,
+				recurring: [],
+				entries: [
+					{
+						id: "late",
+						date: d("2026-12-01"),
+						amountCents: -2_500,
+						status: "planned",
+						note: "Overdue thing",
+						parts: [],
+					},
+				],
+			},
+		};
+		const out = week({ partner: snapshot }, morticia);
+		expect(out.at(0)).toMatch(/^1 bill due today, \$25\.00 in all; /);
+		expect(out.at(1)).toBe("Thu, Dec 3: A planned bill, \u2212$25.00 (was due Tue, Dec 1).");
+	});
+
+	it("says it cannot read the week, like every other tool, when the forecast cannot be built", () => {
+		const base = partnerSnapshot("morticia");
+		const broken: PartnerSnapshot = { ...base, ledger: { ...base.ledger, openingCents: 1.5 } };
+		expect(runBobTool({ tool: "week_ahead" }, { partner: broken }, demoNow, morticia)).toEqual({
+			ok: false,
+			reason: "failed",
+		});
+		expect(answerChip("week-ahead", { partner: broken }, demoNow, morticia)).toEqual({
+			kind: "unavailable",
+			text: BOB_NO_NUMBERS_WORDS,
+		});
+	});
+
+	it("says when the week dips under the cushion", () => {
+		const base = partnerSnapshot("morticia");
+		const snapshot: PartnerSnapshot = {
+			...base,
+			ledger: { ...base.ledger, openingCents: 50_000 },
+		};
+		expect(week({ partner: snapshot }, morticia).at(0)).toContain("under the $500.00 cushion");
+	});
+
+	it("has the same words typed as a chip's other wordings", () => {
+		for (const question of [
+			"What's coming up this week?",
+			"any bills this week?",
+			"what's due this week",
+			"Hey Bob, what bills are due this week please",
+			"The week ahead",
+		]) {
+			expect(bobChipFor(question, "member")?.id, question).toBe("week-ahead");
+			expect(bobChipFor(question, "admin")?.id, question).toBe("week-ahead");
+		}
 	});
 });
 
@@ -1177,7 +1323,7 @@ describe("answerQuestion", () => {
 
 	it("says what each role can look up, and who the answer is not for", () => {
 		const all =
-			"I can look up balances, the tightest day and why, envelopes, funds, paydays and bills, and report what the spend check says. Try one of the suggested questions.";
+			"I can look up balances, the tightest day and why, envelopes, funds, paydays, bills and your year in review, and report what the spend check says. Try one of the suggested questions.";
 		expect(bobScopeWords("admin")).toBe(all);
 		expect(bobScopeWords("member")).toBe(all);
 		// A role that lacks a tool is told it can look up only some of the numbers.
@@ -1379,6 +1525,7 @@ describe("facts and the validator agree", () => {
 			[{ tool: "envelopes" }, adminSnaps, gomez],
 			[{ tool: "funds" }, adminSnaps, gomez],
 			[{ tool: "upcoming" }, adminSnaps, gomez],
+			[{ tool: "week_ahead" }, memberAll, morticia],
 			[{ tool: "explain_low_point" }, { dashboard: ledgerSnapshot("gomez") }, gomez],
 			[{ tool: "explain_low_point" }, { dashboard: redLedgerSnapshot(ledgerSnapshot("gomez")) }, gomez],
 			[{ tool: "next_payday" }, memberSnaps, morticia],
@@ -1454,6 +1601,68 @@ describe("can_i_spend with sales tax (MR-182)", () => {
 		expect(spend({ amountCents: 12_000, envelope: "groceries", tax: "none" }).slice(1, 3)).toEqual([
 			"The check says yes.",
 			"Groceries: $7.60 left after this.",
+		]);
+	});
+});
+
+describe("a plain borrow question is answered with no model (MR-285)", () => {
+	const admin = partnerSnapshot("gomez");
+	const withEscrow = {
+		...admin,
+		ledger: { ...admin.ledger, mortgageMonthly: [{ from: parseIsoDate("2026-01-01"), cents: 145_000 }] },
+	};
+	const input = (question: string, asker: BobAsker = gomez) => ({
+		question,
+		asker,
+		now: demoNow,
+		snapshotFor: loaders({ partner: withEscrow }),
+	});
+	const never: BobModel = {
+		complete: () => Promise.reject(new Error("the model must not be called")),
+	};
+
+	it("answers an admin from the plan, read-only, with no model call", async () => {
+		const run = await answerQuestion({ ...input("can I borrow $150 on Dec 10"), model: never });
+		expect(run).toMatchObject({ source: "facts", modelCalls: 0, reportedCalls: 0 });
+		expect(run.answer.text.split("\n")).toEqual([
+			"Yes: borrowing $150.00 on Thu, Dec 10 works.",
+			"The pot goes from $725.00 to $575.00 on Thu, Dec 10.",
+			"Each paycheck still to come puts back: $150.00 more on Fri, Dec 18.",
+			"Can I spend today: up to $4,947.50 now, $4,947.50 after.",
+			"Nothing was saved.",
+		]);
+	});
+
+	it("leaves a question Bob turns away (investing) to the usual refusal, not the borrow plan", async () => {
+		expect(await answerSpendQuestion(input("can I borrow $150 to invest"))).toBeUndefined();
+	});
+
+	it("reads today and tomorrow as the days they are", async () => {
+		const today = await answerSpendQuestion(input("can I borrow $150 today"));
+		expect(today?.answer.text.split("\n").at(0)).toBe("No: borrowing $150.00 on Thu, Dec 3 isn't allowed.");
+		const tomorrow = await answerSpendQuestion(input("can I borrow $150 tomorrow"));
+		expect(tomorrow?.answer.text.split("\n").at(0)).toBe("Yes: borrowing $150.00 on Fri, Dec 4 works.");
+	});
+
+	it("says no when there is nothing in the pot yet, and tells a Member it is the admin's", async () => {
+		const early = await answerSpendQuestion(input("can we borrow 150"));
+		expect(early?.answer.text.split("\n").slice(0, 2)).toEqual([
+			"No: borrowing $150.00 on Thu, Dec 3 isn't allowed.",
+			"The pot only has $0.00 on Thu, Dec 3.",
+		]);
+		const member = await answerSpendQuestion(input("can I borrow $150", morticia));
+		expect(member?.answer).toEqual({
+			kind: "answer",
+			text: "Only an admin can plan a borrow from the mortgage pot.",
+		});
+	});
+
+	it("never reads a spend question, or one with a day it can't place, as a borrow", async () => {
+		expect(await answerSpendQuestion(input("can I borrow $150 on Feb 30"))).toBeUndefined();
+		const past = await answerSpendQuestion(input("can I borrow $150 on 2026-12-01"));
+		expect(past?.answer.text.split("\n").slice(0, 2)).toEqual([
+			"No: borrowing $150.00 on Tue, Dec 1 isn't allowed.",
+			"Pick a day from today to Sun, Feb 28.",
 		]);
 	});
 });

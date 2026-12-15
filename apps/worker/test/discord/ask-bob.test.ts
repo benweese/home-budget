@@ -7,6 +7,7 @@ import {
 	askBobForDiscord,
 	fitToDiscord,
 	inWords,
+	withLink,
 } from "../../src/discord/ask-bob.ts";
 import { localBindings } from "../api/helpers.ts";
 
@@ -55,6 +56,52 @@ describe("askBobForDiscord", () => {
 				vi.fn<typeof askBob>(() => Promise.reject(new Error("boom"))),
 			),
 		).toBe(apology);
+	});
+});
+
+describe("an answer with a link", () => {
+	const link = { label: "Open in What if", path: "/what-if?raise=5" };
+
+	test("the plain text ends with the link line: the path inside the app, no made-up address", async () => {
+		const text = await askBobForDiscord(env, "q", NOW, answering({ kind: "answer", text: "Words.", link }));
+		expect(text).toBe("Words.\nOpen in What if: `/what-if?raise=5`");
+		expect(text).not.toContain("http");
+	});
+
+	test("a long answer is cut to leave room for the link, which is never the part that is cut", () => {
+		const long = "x".repeat(MAX_REPLY_CHARS + 500);
+		const out = withLink(long, { kind: "answer", text: long, link });
+		expect(out.endsWith("\nOpen in What if: `/what-if?raise=5`")).toBe(true);
+		expect(out.endsWith("`")).toBe(true);
+		expect(out).toContain("…\nOpen");
+	});
+
+	test("the path is in backticks so underscores are not italics, and a link as long as the message is dropped", () => {
+		const under = { label: "Open", path: "/what-if?raise_cents=5&cut_env=a_b" };
+		expect(withLink("W", { kind: "answer", text: "W", link: under })).toBe(
+			"W\nOpen: `/what-if?raise_cents=5&cut_env=a_b`",
+		);
+		const huge = { label: "Open", path: `/what-if?x=${"1".repeat(2_050)}` };
+		const out = withLink("Words", { kind: "answer", text: "Words", link: huge });
+		expect(out).toBe("Words");
+		const near = { label: "Open", path: `/what-if?x=${"1".repeat(1_975)}` };
+		const nearOut = withLink("Words ".repeat(50), { kind: "answer", text: "Words ".repeat(50), link: near });
+		expect(nearOut.length).toBeLessThanOrEqual(MAX_REPLY_CHARS);
+		expect(nearOut.endsWith(`\`${near.path}\``)).toBe(true);
+	});
+
+	test("an answer without a link, and any other kind, is only the text cut to fit", () => {
+		expect(withLink("a", { kind: "answer", text: "a" })).toBe("a");
+		expect(withLink("a", { kind: "refused", text: "a" })).toBe("a");
+		expect(withLink("y".repeat(2_001), { kind: "unavailable", text: "" })).toHaveLength(MAX_REPLY_CHARS);
+	});
+
+	test("the text exactly filling what is left is not cut", () => {
+		const tail = `\n${link.label}: \`${link.path}\``;
+		const exact = "z".repeat(MAX_REPLY_CHARS - tail.length);
+		const out = withLink(exact, { kind: "answer", text: exact, link });
+		expect(out).toBe(`${exact}${tail}`);
+		expect(out).toHaveLength(MAX_REPLY_CHARS);
 	});
 });
 

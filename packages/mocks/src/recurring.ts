@@ -110,7 +110,8 @@ export function recurringSnapshot(scenario: RecurringScenario = "list"): Recurri
 			return {
 				today: demoToday,
 				items: [
-					...items,
+					// Without the Gargoyle Gazette (the base list's own subscription, for the price flag): these are the audit's four.
+					...items.filter((i) => i.name !== "Gargoyle Gazette"),
 					// Four running subscriptions, one of which went up on Oct 1 (the old row ended Sep 30 and a new one began the next
 					// day), one that went down, and two that have stopped or not begun.
 					{

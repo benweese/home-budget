@@ -25,6 +25,7 @@ const ADMIN_CHIPS: readonly BobSuggestion[] = [
 	...MEMBER_CHIPS,
 	{ id: "funds", text: "How are the funds doing?" },
 	{ id: "bills-coming", text: "What bills are coming up?" },
+	{ id: "week-ahead", text: "What's coming up this week?" },
 	{ id: "plan-savings", text: "Can you plan savings for something?" },
 ];
 
@@ -50,6 +51,17 @@ const ENVELOPES = turn(
 		"Groceries: $120.00 left, of $200.00.",
 		"Shopping: $50.00 left, of $60.00.",
 		"Eating out: $40.00 left, of $70.00.",
+	].join("\n"),
+);
+
+const WEEK_AHEAD = turn(
+	9,
+	"What's coming up this week?",
+	[
+		"3 bills due this week, $300.00 in all; balance dips to $180.00 on Sat, Dec 5, under the $200.00 cushion.",
+		"Fri, Dec 4: Rent, \u2212$250.00.",
+		"Sat, Dec 5: A private bill, \u2212$40.00.",
+		"Sun, Dec 6: A planned bill, \u2212$10.00.",
 	].join("\n"),
 );
 
@@ -172,6 +184,11 @@ export function bobStates(): readonly { readonly title: string; readonly node: C
 		{
 			title: "A multi-line answer (each line kept, newest conversation on top)",
 			node: view(ready(ADMIN_CHIPS), { turns: [NEXT_PAYDAY, ENVELOPES] }),
+		},
+		{
+			title:
+				"A week-ahead answer (the bills by day, a private one with its amount only, and the lowest balance)",
+			node: view(ready(ADMIN_CHIPS), { turns: [WEEK_AHEAD] }),
 		},
 		{
 			title: "Resting: a friendly line and when Bob is back, on the household's clock",

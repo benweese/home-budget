@@ -42,6 +42,15 @@
 	overflow-wrap: anywhere;
 }
 
+/* The Year in review card: each line is a small name over core's own sentence. */
+.dash-yr-label {
+	display: block;
+	font-weight: 700;
+}
+.dash-yr-more {
+	color: var(--hb-color-text-muted);
+}
+
 /* A list of bars: name and amount on one line (the name wraps, the amount never breaks), the bar under them, then the notes. */
 .dash-bars {
 	display: grid;
@@ -97,6 +106,29 @@
 .dash-in-private,
 .dash-in-gap {
 	color: var(--hb-color-text-muted);
+}
+
+/* Tag totals: a name and its figures in words, one line each (they wrap on a narrow card, never clip). */
+.dash-tags {
+	display: grid;
+	gap: var(--hb-space-3);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.dash-tag-row {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: var(--hb-space-1) var(--hb-space-3);
+}
+.dash-tag-figures {
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+.dash-tag-row--private .dash-bar-name {
+	font-style: italic;
 }
 
 /* Top stores: two lists, side by side when the card has room for both. */

@@ -28,7 +28,10 @@ import { taxPlaceWhere } from "../sales-tax-places.ts";
 import { partnerCheck, partnerHome, type PartnerCheckAnswer, type PartnerSnapshot } from "../partner.ts";
 import type { RecurringSnapshot } from "../recurring-page.ts";
 import { recurringUpcoming } from "../recurring-upcoming.ts";
+import { weekAhead } from "../week-ahead.ts";
+import type { YearReviewView } from "../year-review/types.ts";
 import { bobMoney, bobName, bobSentence } from "./facts.ts";
+import { yearReviewFacts } from "./year-review-tool.ts";
 import { bobRoleMayUse, type BobToolSpec } from "./specs.ts";
 import type {
 	BobAsker,
@@ -361,6 +364,34 @@ function upcomingFacts(snapshot: RecurringSnapshot): readonly BobFact[] {
 }
 
 /**
+ * The week's bills for Bob, from core's `weekAhead` (the forecast's own lines and balances; nothing is added here). A planned
+ * entry is never named by its note (free text, maybe Private): it is "A planned bill"; a private bill is "A private bill"; a
+ * recurring item keeps its (cleaned) name. A private bill's amount and day show, as in the morning brief.
+ */
+function weekAheadFacts(snapshot: PartnerSnapshot, now: Date): readonly BobFact[] {
+	const week = weekAhead(snapshot, now);
+	const lines = week.billDays.flatMap((day) => day.bills);
+	const shown = lines.slice(0, BOB_UPCOMING_LINES);
+	const home = partnerHome(snapshot, now);
+	const nameOf = (bill: (typeof lines)[number]): string =>
+		bill.private ? "A private bill" : bill.source === "entry" ? "A planned bill" : (bill.name ?? "A bill");
+	return [
+		fact("Week ahead", week.sentence, week.totalCents),
+		...shown.map((bill) =>
+			fact(
+				nameOf(bill),
+				`${formatDay(bill.date)}: ${nameOf(bill)}, ${bobMoney(bill.amountCents)}${bill.wasDue === undefined ? "" : ` (was due ${formatDay(bill.wasDue)})`}`,
+				bill.amountCents,
+			),
+		),
+		...(lines.length > shown.length
+			? [fact("Showing", `Showing the first ${String(BOB_UPCOMING_LINES)}, soonest first`)]
+			: []),
+		...staleFacts(home.banner),
+	];
+}
+
+/**
  * A line's name for a sentence. An entry is never named by its note (free text the household typed, which another person
  * may have marked Private, and which no model should read): it is "A paycheck" or "A transaction". A recurring item keeps
  * its name and an envelope's reserve its envelope's, both cleaned.
@@ -434,6 +465,10 @@ export type BobRunner =
 	| {
 			readonly need: "recurring";
 			readonly run: (snapshot: RecurringSnapshot, call: BobToolCall, now: Date) => readonly BobFact[];
+	  }
+	| {
+			readonly need: "year_review";
+			readonly run: (view: YearReviewView, call: BobToolCall, now: Date) => readonly BobFact[];
 	  };
 
 /**
@@ -449,12 +484,19 @@ export const BOB_TOOL_RUNNERS: { readonly [Name in BobToolName]: BobRunner } = {
 	envelopes: { need: "partner", run: (snapshot, _call, now) => envelopesFacts(snapshot, now) },
 	next_payday: { need: "partner", run: (snapshot, _call, now) => paydayFacts(snapshot, now) },
 	funds: { need: "partner", run: (snapshot, _call, now) => fundsFacts(snapshot, now) },
+	week_ahead: { need: "partner", run: (snapshot, _call, now) => weekAheadFacts(snapshot, now) },
 	balances: { need: "dashboard", run: (snapshot, _call, now) => balancesFacts(snapshot, now) },
 	explain_low_point: { need: "dashboard", run: (snapshot, _call, now) => lowPointFacts(snapshot, now) },
 	// `upcoming` reads the Recurring page's snapshot, which carries no viewer: nothing here can check whose it is. It is
 	// admin-only (the role gate above), and the caller (the Worker) builds it for the admin as the page does.
 	upcoming: { need: "recurring", run: (snapshot) => upcomingFacts(snapshot) },
 	subscriptions: { need: "recurring", run: (snapshot) => subscriptionsFacts(snapshot) },
+	// The year in review carries no viewer of its own: the Worker wraps it with the id it was built for, and `runAllowed` checks that id
+	// against the asker. It only words what the view holds (`year-review-tool.ts`).
+	year_review: {
+		need: "year_review",
+		run: (view, call) => (call.tool === "year_review" ? yearReviewFacts(view, call) : []),
+	},
 };
 
 /**
@@ -516,6 +558,11 @@ function runAllowed(call: BobToolCall, snapshots: BobSnapshots, now: Date, asker
 			return snapshot === undefined
 				? { ok: false, reason: "no-data" }
 				: ok(call.tool, runner.run(withCleanItems(snapshot), call, now));
+		}
+		case "year_review": {
+			const viewed = snapshots.yearReview;
+			if (viewed === undefined) return { ok: false, reason: "no-data" };
+			return viewed.viewerId === asker.id ? ok(call.tool, runner.run(viewed.view, call, now)) : wrongViewer;
 		}
 	}
 }

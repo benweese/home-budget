@@ -19,13 +19,13 @@ async function charge(
 	date: string,
 	cents: number,
 	note: string,
-	over: { privateBy?: string; envelope?: string } = {},
+	over: { privateBy?: string; envelope?: string; recurringId?: string } = {},
 ) {
 	n += 1;
 	const id = `flag-test-${String(n).padStart(3, "0")}`;
 	await sql(
-		`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_by, private_by, created_at, updated_at)
-		 VALUES ('${id}', '${date}', -${String(cents)}, 'posted', 'typed', 1, '${note}', 'gomez', 'gomez', ${over.privateBy === undefined ? "NULL" : `'${over.privateBy}'`}, '2026-12-01T12:00:00Z', '2026-12-01T12:00:00Z')`,
+		`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_by, private_by, recurring_id, scheduled_date, created_at, updated_at)
+		 VALUES ('${id}', '${date}', -${String(cents)}, 'posted', 'typed', 1, '${note}', 'gomez', 'gomez', ${over.privateBy === undefined ? "NULL" : `'${over.privateBy}'`}, ${over.recurringId === undefined ? "NULL" : `'${over.recurringId}'`}, ${over.recurringId === undefined ? "NULL" : `'${date}'`}, '2026-12-01T12:00:00Z', '2026-12-01T12:00:00Z')`,
 	);
 	return id;
 }
@@ -111,6 +111,40 @@ describe("GET /api/flags", () => {
 		const flag = await flagFor("gomez", "new-subscription", "Ghoulflix");
 		expect(flag).toBeDefined();
 		expect(flag?.facts).toMatchObject({ rule: "new-subscription", chargeCents: 1_299, every: "month" });
+	});
+
+	test("the first posted charge at a higher price for a Recurring subscription is flagged as a price that went up, for its new charge alone", async () => {
+		await sql(
+			`INSERT INTO recurring (id, name, amount_cents, kind, unit, every, day_of_month, last_day, start_date, shift, created_at, subkind)
+			 VALUES ('gazette', 'Gargoyle Gazette', -999, 'fixed', 'month', 1, 2, 0, '2026-01-01', 'none', '2026-01-01T00:00:00Z', 'subscription')`,
+		);
+		await charge(ago(62), 999, "Gargoyle Gazette", { recurringId: "gazette" });
+		await charge(ago(31), 999, "Gargoyle Gazette", { recurringId: "gazette" });
+		const raised = await charge(ago(1), 1_299, "Gargoyle Gazette", { recurringId: "gazette" });
+		const flag = await flagFor("gomez", "price-up", "Gargoyle Gazette");
+		expect(flag).toMatchObject({
+			severity: "medium",
+			amountCents: -1_299,
+			subject: { entryIds: [raised], recurringId: "gazette" },
+			facts: { rule: "price-up", oldCents: 999, chargeCents: 1_299, risePercent: 30 },
+		});
+		expect(flag?.reason).toContain("Gargoyle Gazette went from $9.99 to $12.99 (up $3.00, 30%)");
+		// Both people see it: nothing about it is private.
+		expect(await flagFor("morticia", "price-up", "Gargoyle Gazette")).toBeDefined();
+	});
+
+	test("a charge that is not linked to a Recurring item, and a variable bill, raise no price flag", async () => {
+		await sql(
+			`INSERT INTO recurring (id, name, amount_cents, kind, unit, every, day_of_month, last_day, start_date, shift, created_at)
+			 VALUES ('power', 'Crypt Power', -9000, 'variable bill', 'month', 1, 2, 0, '2026-01-01', 'none', '2026-01-01T00:00:00Z')`,
+		);
+		await charge(ago(31), 9_000, "Crypt Power", { recurringId: "power" });
+		await charge(ago(1), 15_000, "Crypt Power", { recurringId: "power" });
+		await charge(ago(31), 999, "Gargoyle Weekly");
+		await charge(ago(1), 1_299, "Gargoyle Weekly");
+		const view = await read("gomez");
+		// (An earlier test in this file left its own price flag, for the Gazette.)
+		expect(view.flags.filter((f) => f.rule === "price-up").map((f) => f.name)).toEqual(["Gargoyle Gazette"]);
 	});
 
 	test("the missing bill's plain reason names how late it is", async () => {

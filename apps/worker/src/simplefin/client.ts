@@ -28,6 +28,8 @@ export interface BankTransaction {
 	readonly amountCents: number;
 	readonly description: string;
 	readonly posted?: IsoDate;
+	/** The moment the bank posted it (ISO); none while pending. */
+	readonly postedAt?: string;
 	readonly pending: boolean;
 }
 
@@ -181,7 +183,9 @@ export function readBankAnswer(json: unknown, timeZone: string): BankFetch {
 				amountCents: cents,
 				description: cleanBankText(tx.data.description),
 				pending,
-				...(day === undefined ? {} : { posted: day }),
+				...(day === undefined || posted === undefined
+					? {}
+					: { posted: day, postedAt: new Date(posted * 1000).toISOString() }),
 			});
 		}
 		const at = epoch(a.data["balance-date"]);
