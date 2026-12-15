@@ -11,6 +11,7 @@ import {
 	settingRemoveResultSchema,
 	settingSaveResultSchema,
 	settingsSnapshotSchema,
+	yearReviewViewSchema,
 	type SettingEditResult,
 	type SettingRemoveResult,
 	type SettingSaveResult,
@@ -656,5 +657,35 @@ describe("the sales tax place (MR-182) is a choice from the places and is kept a
 			expect((await save("sales_tax_place", typed, "2027-09-01")).kind).toBe("refused");
 		}
 		expect(await counts()).toEqual(before);
+	});
+});
+
+describe("the hours a week the year in review reads", () => {
+	test("the Admin sets whole hours from 1 to 80, and the review stops asking for them", async () => {
+		const stateOf = async (): Promise<string | undefined> => {
+			const res = await call("/api/year-review", { as: "morticia" });
+			const body = yearReviewViewSchema.parse(await res.json());
+			return body.insights.find((i) => i.id === "true-hourly-cost")?.state;
+		};
+		expect(await stateOf()).toBe("needs-setting");
+		for (const bad of ["0", "81", "37.5", "forty"]) {
+			expect(await save("hours_per_week", bad, TODAY), bad).toMatchObject({ kind: "refused" });
+		}
+		expect(await stateOf()).toBe("needs-setting");
+		expect(await save("hours_per_week", "40", TODAY)).toMatchObject({ kind: "saved" });
+		expect(await stateOf()).not.toBe("needs-setting");
+		// A change from a later day is waiting: the review still reads today's value.
+		expect(await save("hours_per_week", "1", LATER)).toMatchObject({ kind: "saved" });
+		expect(await stateOf()).not.toBe("needs-setting");
+	});
+
+	test("a Member may read the review but never changes the hours", async () => {
+		const res = await put("morticia", "hours_per_week", {
+			requestId: requestId(),
+			value: "40",
+			effectiveFrom: TODAY,
+			expected: "x",
+		});
+		expect(await refused(res)).toMatchObject({ status: 403, code: "forbidden" });
 	});
 });

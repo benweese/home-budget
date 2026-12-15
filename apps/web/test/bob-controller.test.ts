@@ -44,6 +44,14 @@ describe("the suggested questions", () => {
 			"funds",
 			"bills-coming",
 			"week-ahead",
+			"year-in-review",
+			"year-hours",
+			"year-leaks",
+			"year-subscriptions",
+			"year-runway",
+			"year-raise",
+			"year-over-budget",
+			"year-weeks",
 			"plan-savings",
 		]);
 	});

@@ -197,7 +197,15 @@ test("the Menu tab opens the modal panel with the whole list (Dashboard, Envelop
 	const withoutCount = (text: string | null): string | null => text?.replace(/, \d+ flags?\d+$/, "") ?? null;
 	expect(
 		[...dialog.querySelectorAll("nav[aria-label='Switch page'] a")].map((a) => withoutCount(a.textContent)),
-	).toEqual(["Can I spend this?", "Dashboard", "The Lynx Ledger", "Envelopes", "Savings plans", "Ask Bob"]);
+	).toEqual([
+		"Can I spend this?",
+		"Dashboard",
+		"The Lynx Ledger",
+		"Envelopes",
+		"Savings plans",
+		"What if",
+		"Ask Bob",
+	]);
 	expect(dialog.querySelector(".sidebar-foot-link")?.textContent).toContain("Account and settings");
 	// The tab bar is behind the dim page: the page behind the modal panel is inert.
 	expect(barOf(root).matches(":modal, :modal *")).toBe(false);

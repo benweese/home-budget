@@ -153,10 +153,16 @@ the admin only.
 
 **Flags** is a widget (`flags`, both roles): the list, "Nothing looks off." when there is none, and an Undo line under it after an answer. The Dashboard link in the sidebar shows how many flags are open. It reads on its own, so the page's numbers never wait for it. Details: [Warning flags](./flags).
 
-**The Insights widgets** (Highlights, This month vs last month, Spend by envelope, Top stores, Last few months) are
+**The Insights widgets** (Highlights, This month vs last month, Spend by envelope, Top stores, Last few months, Tag totals) are
 cards like the others: add, hide, move and size them the same way. Highlights is on from the start for both people; the other
-four are under **Add a widget**. A page with none of them never asks for them. They share one
+five are under **Add a widget**. A page with none of them never asks for them. They share one
 read, so five on the page are one request. See [Insights](./insights).
+
+**The Year in review card** (`year-review`, both roles, off to start with: it waits under **Add a widget**) is the year in three lines from
+the same figures as the [Year in review](./year-review) page: what was spent so far this year, the biggest leak (or, with the hours a week
+set, what spending cost in hours of work) and the runway if income stopped. Each line is a sentence from core. It says "not enough history
+yet" when nothing is on record, and shows loading and an error with Try again. It reads the review only once it is on the page. It has no
+link to the page: open **Year in review** from the **Account** page. Add, hide, move and resize it like any card.
 
 **For the next widget** (the inbox): a widget is one row in core's widget table
 (`packages/core/src/dashboard-widgets.ts`: id, title, who may have it, its least, usual and most columns and rows) and one

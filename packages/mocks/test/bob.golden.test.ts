@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+	buildYearReview,
 	BOB_CHIPS,
 	bobChipTool,
 	BOB_TOOLS,
@@ -57,6 +58,7 @@ import {
 	overSnapshot,
 	partnerSnapshot,
 	recurringSnapshot,
+	yearReviewInput,
 	redLedgerSnapshot,
 	staleSnapshot,
 	tightSnapshot,
@@ -67,7 +69,16 @@ const d = parseIsoDate;
 const gomez: BobAsker = { id: "gomez", name: "Gomez", role: "admin" };
 const morticia: BobAsker = { id: "morticia", name: "Morticia", role: "member" };
 
-const adminSnaps: BobSnapshots = { dashboard: dashboardSnapshot("gomez"), recurring: recurringSnapshot() };
+/** The year in review, built for the asker as the Worker builds it (the Addams history, fifteen months, the hours a week set). */
+const yearReviewFor = (viewer: "gomez" | "morticia"): NonNullable<BobSnapshots["yearReview"]> => ({
+	viewerId: viewer,
+	view: buildYearReview(yearReviewInput(parseIsoDate("2026-12-03"), "full", viewer), { now: demoNow }),
+});
+const adminSnaps: BobSnapshots = {
+	dashboard: dashboardSnapshot("gomez"),
+	recurring: recurringSnapshot(),
+	yearReview: yearReviewFor("gomez"),
+};
 /** The worked examples below are the spend check before sales tax (a rate of 0); sales tax has its own examples (MR-182). */
 const untaxed = (snapshot: PartnerSnapshot): PartnerSnapshot => ({ ...snapshot, salesTaxPlace: "none" });
 const memberSnaps: BobSnapshots = { partner: untaxed(partnerSnapshot("morticia")) };
@@ -76,9 +87,10 @@ const memberAll: BobSnapshots = {
 	dashboard: dashboardSnapshot("morticia"),
 	recurring: recurringSnapshot(),
 	partner: untaxed(partnerSnapshot("morticia")),
+	yearReview: yearReviewFor("morticia"),
 };
 /** The old catalog, with the four tools that used to be the admin's alone made admin-only again: proves the role gate still holds. */
-const ADMIN_TOOLS = ["balances", "funds", "upcoming", "week_ahead", "explain_low_point"];
+const ADMIN_TOOLS = ["balances", "funds", "upcoming", "week_ahead", "explain_low_point", "year_review"];
 const gatedCatalog: readonly BobToolSpec[] = BOB_TOOLS.map((spec) =>
 	ADMIN_TOOLS.includes(spec.name) ? { ...spec, roles: ["admin"] } : spec,
 );
@@ -1246,7 +1258,7 @@ describe("answerQuestion", () => {
 
 	it("says what each role can look up, and who the answer is not for", () => {
 		const all =
-			"I can look up balances, the tightest day and why, envelopes, funds, paydays and bills, and report what the spend check says. Try one of the suggested questions.";
+			"I can look up balances, the tightest day and why, envelopes, funds, paydays, bills and your year in review, and report what the spend check says. Try one of the suggested questions.";
 		expect(bobScopeWords("admin")).toBe(all);
 		expect(bobScopeWords("member")).toBe(all);
 		// A role that lacks a tool is told it can look up only some of the numbers.
@@ -1524,6 +1536,68 @@ describe("can_i_spend with sales tax (MR-182)", () => {
 		expect(spend({ amountCents: 12_000, envelope: "groceries", tax: "none" }).slice(1, 3)).toEqual([
 			"The check says yes.",
 			"Groceries: $7.60 left after this.",
+		]);
+	});
+});
+
+describe("a plain borrow question is answered with no model (MR-285)", () => {
+	const admin = partnerSnapshot("gomez");
+	const withEscrow = {
+		...admin,
+		ledger: { ...admin.ledger, mortgageMonthly: [{ from: parseIsoDate("2026-01-01"), cents: 145_000 }] },
+	};
+	const input = (question: string, asker: BobAsker = gomez) => ({
+		question,
+		asker,
+		now: demoNow,
+		snapshotFor: loaders({ partner: withEscrow }),
+	});
+	const never: BobModel = {
+		complete: () => Promise.reject(new Error("the model must not be called")),
+	};
+
+	it("answers an admin from the plan, read-only, with no model call", async () => {
+		const run = await answerQuestion({ ...input("can I borrow $150 on Dec 10"), model: never });
+		expect(run).toMatchObject({ source: "facts", modelCalls: 0, reportedCalls: 0 });
+		expect(run.answer.text.split("\n")).toEqual([
+			"Yes: borrowing $150.00 on Thu, Dec 10 works.",
+			"The pot goes from $725.00 to $575.00 on Thu, Dec 10.",
+			"Each paycheck still to come puts back: $150.00 more on Fri, Dec 18.",
+			"Can I spend today: up to $4,947.50 now, $4,947.50 after.",
+			"Nothing was saved.",
+		]);
+	});
+
+	it("leaves a question Bob turns away (investing) to the usual refusal, not the borrow plan", async () => {
+		expect(await answerSpendQuestion(input("can I borrow $150 to invest"))).toBeUndefined();
+	});
+
+	it("reads today and tomorrow as the days they are", async () => {
+		const today = await answerSpendQuestion(input("can I borrow $150 today"));
+		expect(today?.answer.text.split("\n").at(0)).toBe("No: borrowing $150.00 on Thu, Dec 3 isn't allowed.");
+		const tomorrow = await answerSpendQuestion(input("can I borrow $150 tomorrow"));
+		expect(tomorrow?.answer.text.split("\n").at(0)).toBe("Yes: borrowing $150.00 on Fri, Dec 4 works.");
+	});
+
+	it("says no when there is nothing in the pot yet, and tells a Member it is the admin's", async () => {
+		const early = await answerSpendQuestion(input("can we borrow 150"));
+		expect(early?.answer.text.split("\n").slice(0, 2)).toEqual([
+			"No: borrowing $150.00 on Thu, Dec 3 isn't allowed.",
+			"The pot only has $0.00 on Thu, Dec 3.",
+		]);
+		const member = await answerSpendQuestion(input("can I borrow $150", morticia));
+		expect(member?.answer).toEqual({
+			kind: "answer",
+			text: "Only an admin can plan a borrow from the mortgage pot.",
+		});
+	});
+
+	it("never reads a spend question, or one with a day it can't place, as a borrow", async () => {
+		expect(await answerSpendQuestion(input("can I borrow $150 on Feb 30"))).toBeUndefined();
+		const past = await answerSpendQuestion(input("can I borrow $150 on 2026-12-01"));
+		expect(past?.answer.text.split("\n").slice(0, 2)).toEqual([
+			"No: borrowing $150.00 on Tue, Dec 1 isn't allowed.",
+			"Pick a day from today to Sun, Feb 28.",
 		]);
 	});
 });

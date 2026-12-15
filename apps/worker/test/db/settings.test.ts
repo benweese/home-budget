@@ -211,6 +211,23 @@ describe("householdSettings, read from the seeded database", () => {
 		expect(over.settingsProblems).toEqual([expect.stringContaining("longer than 80 characters")]);
 	});
 
+	test("hours a week is optional, whole hours from 1 to 80, and an unreadable one is left out and said so", async () => {
+		const all = await db.select().from(t.settings);
+		const hours = (value: string) =>
+			householdSettings([...all, row("hours_per_week", "2026-12-03", value)], demoToday);
+		expect(householdSettings(all, demoToday)).not.toHaveProperty("hoursPerWeek");
+		expect(hours(" 40 ").hoursPerWeek).toBe(40);
+		expect(hours("1").hoursPerWeek).toBe(1);
+		expect(hours("80").hoursPerWeek).toBe(80);
+		expect(hours("").settingsProblems).toEqual([]);
+		expect(hours("")).not.toHaveProperty("hoursPerWeek");
+		for (const bad of ["0", "81", "37.5", "-4", "forty", "100"]) {
+			const read = hours(bad);
+			expect(read).not.toHaveProperty("hoursPerWeek");
+			expect(read.settingsProblems).toEqual([expect.stringContaining("from 1 to 80")]);
+		}
+	});
+
 	test("admin_phone is optional and only ever becomes the ready-made link, never a field of its own", async () => {
 		const rows = await db.select().from(t.settings);
 		const phone = rows.find((r) => r.key === "admin_phone");

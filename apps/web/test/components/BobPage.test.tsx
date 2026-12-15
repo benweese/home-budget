@@ -68,6 +68,14 @@ test("first visit: a heading, what Bob does, the suggested questions as buttons,
 		"How are the funds doing?",
 		"What bills are coming up?",
 		"What's coming up this week?",
+		"Show my year in review",
+		"How many hours did my spending cost?",
+		"What are my small leaks?",
+		"What do my subscriptions cost a year?",
+		"How long would my money last if income stopped?",
+		"Did my raise go to savings?",
+		"Which envelopes do I keep going over?",
+		"What were my best and worst weeks?",
 		"Can you plan savings for something?",
 	]);
 	// Native buttons that are 44px targets, in a real list.
@@ -109,6 +117,14 @@ test("the member is offered every question, the same as the admin", async () => 
 		"How are the funds doing?",
 		"What bills are coming up?",
 		"What's coming up this week?",
+		"Show my year in review",
+		"How many hours did my spending cost?",
+		"What are my small leaks?",
+		"What do my subscriptions cost a year?",
+		"How long would my money last if income stopped?",
+		"Did my raise go to savings?",
+		"Which envelopes do I keep going over?",
+		"What were my best and worst weeks?",
 		"Can you plan savings for something?",
 	]);
 });
@@ -483,7 +499,7 @@ test("Tab goes through the suggested questions, then the field, then the button,
 	const first = root.querySelector<HTMLElement>(".bob-chip-list button");
 	first?.focus();
 	const walked: (string | null | undefined)[] = [document.activeElement?.textContent];
-	for (let i = 0; i < 9; i++) {
+	for (let i = 0; i < 17; i++) {
 		await userEvent.tab();
 		walked.push(
 			document.activeElement instanceof HTMLInputElement
@@ -491,7 +507,7 @@ test("Tab goes through the suggested questions, then the field, then the button,
 				: document.activeElement?.textContent,
 		);
 	}
-	expect(walked.slice(0, 8)).toEqual([
+	expect(walked.slice(0, 16)).toEqual([
 		"How much is in checking today?",
 		"Why is the tightest day so low?",
 		"When is the next payday?",
@@ -499,9 +515,17 @@ test("Tab goes through the suggested questions, then the field, then the button,
 		"How are the funds doing?",
 		"What bills are coming up?",
 		"What's coming up this week?",
+		"Show my year in review",
+		"How many hours did my spending cost?",
+		"What are my small leaks?",
+		"What do my subscriptions cost a year?",
+		"How long would my money last if income stopped?",
+		"Did my raise go to savings?",
+		"Which envelopes do I keep going over?",
+		"What were my best and worst weeks?",
 		"Can you plan savings for something?",
 	]);
-	expect(walked.slice(8)).toEqual([`[${W.formLabel}]`, W.submit]);
+	expect(walked.slice(16)).toEqual([`[${W.formLabel}]`, W.submit]);
 });
 
 test("a chip is pressed with the keyboard: Enter and Space both ask", async () => {
@@ -732,4 +756,59 @@ test("the route says it couldn't load the page, with Try again, when the data so
 	await expect.element(page.getByText("Couldn't load the page")).toBeVisible();
 	await page.getByRole("button", { name: "Try again" }).click();
 	await expect.element(page.getByRole("button", { name: "When is the next payday?" })).toBeVisible();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// An answer with a link (a what-if opens the What if page with its changes loaded)
+
+test("a what-if answer carries a native link with a visible name and a 44 pixel target, and nothing is saved by it", async () => {
+	history.replaceState(null, "", "/bob?as=admin");
+	const { root } = await open();
+	await chipsReady();
+	await ask("What if we get a 5% raise?");
+	const link = page.getByRole("link", { name: "Open in What if", exact: true });
+	await expect.element(link).toBeVisible();
+	const anchor = link.element();
+	expect(anchor.tagName).toBe("A");
+	expect(anchor.getAttribute("href")).toBe("/what-if?raise=5&as=admin");
+	expect(anchor.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	// It sits in the answer, after Bob's words.
+	expect(log(root).contains(anchor)).toBe(true);
+	history.replaceState(null, "", "/");
+});
+
+test("Open in What if keeps the page's own switches and goes to the page without a reload", async () => {
+	history.replaceState(null, "", "/bob?as=admin");
+	const { currentPath } = await import("../../src/router.ts");
+	await open();
+	await chipsReady();
+	await ask("what if Morticia loses her job");
+	await page.getByRole("link", { name: "Open in What if", exact: true }).click();
+	expect(currentPath.value).toBe("/what-if");
+	expect(location.search).toBe("?loss=morticia&as=admin");
+	history.replaceState(null, "", "/");
+});
+
+test("an answer with no link has none, and a link on a refusal is not drawn", async () => {
+	await open({}, answering({ kind: "answer", text: "Plain words." }));
+	await chipsReady();
+	await ask("How are we doing?");
+	await expect.element(page.getByText("Plain words.")).toBeVisible();
+	expect(page.getByRole("link", { name: "Open in What if" }).elements()).toHaveLength(0);
+});
+
+test("a link Bob's answer carries is drawn from the answer as given", async () => {
+	await open(
+		{},
+		answering({
+			kind: "answer",
+			text: "Looked at it.",
+			link: { label: "Open in What if", path: "/what-if?stop" },
+		}),
+	);
+	await chipsReady();
+	await ask("anything");
+	await expect
+		.element(page.getByRole("link", { name: "Open in What if", exact: true }))
+		.toHaveAttribute("href", expect.stringContaining("/what-if?stop"));
 });

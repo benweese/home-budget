@@ -4,7 +4,7 @@
  */
 
 import { TAX_PLACES } from "../sales-tax-places.ts";
-import type { BobNeed, BobRole, BobToolName } from "./types.ts";
+import { BOB_YEAR_TOPICS, type BobNeed, type BobRole, type BobToolName } from "./types.ts";
 
 export interface BobToolSpec {
 	readonly name: BobToolName;
@@ -81,6 +81,16 @@ export const BOB_TOOLS: readonly BobToolSpec[] = [
 		roles: BOTH,
 		need: "dashboard",
 		explain: true,
+	},
+	{
+		name: "year_review",
+		summary:
+			"The year in review (the Year in review page and dashboard card): what was spent this year, the true hourly cost, the leak finder, subscriptions over a year, the runway, paycheck drift, envelope honesty, the best and worst weeks and what the funds saved.",
+		args: `"insight": one of ${BOB_YEAR_TOPICS.join(", ")}, only if the question names one; left out it is the year in a few lines`,
+		roles: BOTH,
+		need: "year_review",
+		// Each sentence is made by core from the household's own figures (store names come from bank lines), so no model rewords them.
+		explain: false,
 	},
 ];
 
