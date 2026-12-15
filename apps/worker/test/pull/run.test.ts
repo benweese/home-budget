@@ -272,6 +272,33 @@ describe("a live pull", () => {
 		expect((await checking())?.balanceAsOf).toBe("2026-12-03T21:30:00.000Z");
 	});
 
+	test("a balance-date on the same day as the newest posted line stays the bank's own", async () => {
+		const sameDay = {
+			...goodAnswer,
+			accounts: goodAnswer.accounts.map((a) =>
+				a.id === "acct-checking"
+					? {
+							...a,
+							"balance-date": epoch("2026-12-03T20:00:00Z"),
+							transactions: [
+								...a.transactions,
+								{
+									id: "t8",
+									posted: epoch("2026-12-03T14:00:00Z"),
+									amount: "-3.00",
+									description: "Cobweb Hardware",
+									pending: false,
+								},
+							],
+						}
+					: a,
+			),
+		};
+		const { send } = bank(sameDay);
+		await runPull(db(), "live", new Date("2026-12-03T21:45:00Z"), { settingsKey: TEST_KEY, send });
+		expect((await checking())?.balanceAsOf).toBe("2026-12-03T20:00:00.000Z");
+	});
+
 	test("an entry the bank never shows rolls forward behind it and is remembered", async () => {
 		// The planned manicure (Dec 5) is in the future: untouched. A Charged entry dated Dec 1 the bank doesn't know rolls.
 		await db().insert(t.entries).values({
