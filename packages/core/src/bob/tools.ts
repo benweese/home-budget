@@ -27,7 +27,9 @@ import { taxPlaceWhere } from "../sales-tax-places.ts";
 import { partnerCheck, partnerHome, type PartnerCheckAnswer, type PartnerSnapshot } from "../partner.ts";
 import type { RecurringSnapshot } from "../recurring-page.ts";
 import { recurringUpcoming } from "../recurring-upcoming.ts";
+import type { YearReviewView } from "../year-review/types.ts";
 import { bobMoney, bobName, bobSentence } from "./facts.ts";
+import { yearReviewFacts } from "./year-review-tool.ts";
 import { bobRoleMayUse, type BobToolSpec } from "./specs.ts";
 import type {
 	BobAsker,
@@ -388,6 +390,10 @@ export type BobRunner =
 	| {
 			readonly need: "recurring";
 			readonly run: (snapshot: RecurringSnapshot, call: BobToolCall, now: Date) => readonly BobFact[];
+	  }
+	| {
+			readonly need: "year_review";
+			readonly run: (view: YearReviewView, call: BobToolCall, now: Date) => readonly BobFact[];
 	  };
 
 /**
@@ -408,6 +414,12 @@ export const BOB_TOOL_RUNNERS: { readonly [Name in BobToolName]: BobRunner } = {
 	// `upcoming` reads the Recurring page's snapshot, which carries no viewer: nothing here can check whose it is. It is
 	// admin-only (the role gate above), and the caller (the Worker) builds it for the admin as the page does.
 	upcoming: { need: "recurring", run: (snapshot) => upcomingFacts(snapshot) },
+	// The year in review carries no viewer of its own: the Worker wraps it with the id it was built for, and `runAllowed` checks that id
+	// against the asker. It only words what the view holds (`year-review-tool.ts`).
+	year_review: {
+		need: "year_review",
+		run: (view, call) => (call.tool === "year_review" ? yearReviewFacts(view, call) : []),
+	},
 };
 
 /**
@@ -469,6 +481,11 @@ function runAllowed(call: BobToolCall, snapshots: BobSnapshots, now: Date, asker
 			return snapshot === undefined
 				? { ok: false, reason: "no-data" }
 				: ok(call.tool, runner.run(withCleanItems(snapshot), call, now));
+		}
+		case "year_review": {
+			const viewed = snapshots.yearReview;
+			if (viewed === undefined) return { ok: false, reason: "no-data" };
+			return viewed.viewerId === asker.id ? ok(call.tool, runner.run(viewed.view, call, now)) : wrongViewer;
 		}
 	}
 }

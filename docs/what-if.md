@@ -3,7 +3,7 @@
 A page to try changes without saving anything: skip a bill, move one, a raise, a job loss, all income stopping, a new expense, a one-off. The balance
 line for the next 90 days moves as you add and remove changes, and the page says in plain words what moved. It is at `/what-if`,
 named **What if** in the sidebar (on a phone, in the Menu's list), and both the admin and the member use it. The rules are
-[MR-251 to MR-255](./money-rules); the reasons for the shape are in [ADR 0034](./adr/0034-what-if-is-a-copy-of-the-forecast) and [ADR 0035](./adr/0035-what-if-runway-follows-the-scenario-links-and-cuts).
+[MR-302 to MR-306](./money-rules); the reasons for the shape are in [ADR 0034](./adr/0034-what-if-is-a-copy-of-the-forecast) and [ADR 0035](./adr/0035-what-if-runway-follows-the-scenario-links-and-cuts).
 
 ## In plain words
 
@@ -34,13 +34,13 @@ pure functions other pages can reuse.
 ## Ways to cut
 
 Below the changes the page lists **Ways to cut**: what core finds among your subscriptions, variable bills, flex spending, big fixed
-bills (a hundred dollars or more each time) and weekly envelopes, for the changes on the list, biggest saving first (MR-253). Never
+bills (a hundred dollars or more each time) and weekly envelopes, for the changes on the list, biggest saving first (MR-304). Never
 the mortgage, Escrow, loans, debt and payoffs, rent or a lease, savings, investing, retirement or funds, a paycheck or a transfer
 (an item is left alone when a word of its name starts with or contains one of those stems, with accents and camelCase read, so a few
 harmless items are missed on purpose: better a missed cut than offering the mortgage). Each says what it saves over the 90 days, about a month
 and what the runway would be; **Add to what if** puts it on the list as a change you can remove. When the changes send the balance
 below zero it also names the smallest set that gets it back to zero or more and offers one button for the set; when even every cut
-that helps leaves a gap it says so plainly and by how much (MR-254). The search runs over the 40 candidates that save the most, not
+that helps leaves a gap it says so plainly and by how much (MR-305). The search runs over the 40 candidates that save the most, not
 only the 12 shown (a chosen cut outside the 12 is listed too), and goes round again while a pass still adds a cut. With no shortfall it says nothing has to be cut, and with
 nothing to cut it says why. Nothing is saved, and nothing is worded by a model.
 
@@ -66,7 +66,7 @@ changes in its address (`/what-if?raise=5`, `/what-if?loss=morticia&cut=lair`); 
 page opens with them loaded. The page reads the address once, when it opens, then takes the changes out of the address bar (it keeps
 `as` and `mock`), and links inside the app never carry them, so a change you remove stays removed when you leave the page and come back; with the same checks as its own form: unknown parts are
 ignored, no more than 12 changes, and the changes are on the list like any other and can be removed. The address holds only ids,
-days and numbers, never a name or something you typed (MR-255). In Discord the reply ends with the same link as a path inside the app
+days and numbers, never a name or something you typed (MR-306). In Discord the reply ends with the same link as a path inside the app
 (``Open in What if: `/what-if?raise=5` ``, the path in backticks so underscores are not read as italics).
 
 ## How it is built

@@ -1,5 +1,5 @@
 /**
- * A what-if in an address (MR-255): the scenarios Bob worked out, as the query string of the What if page, and back. Bob's reply carries
+ * A what-if in an address (MR-306): the scenarios Bob worked out, as the query string of the What if page, and back. Bob's reply carries
  * `/what-if?raise=5` and the page opens with that raise already in its list (still removable; nothing is saved). The reader is strict
  * and never throws: whatever it can't read is left out, and the list is cut at {@link WHAT_IF_MAX_SCENARIOS}.
  *

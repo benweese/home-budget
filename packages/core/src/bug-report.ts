@@ -147,6 +147,7 @@ export const REPORT_PAGES = [
 	"envelopes",
 	"plans",
 	"what-if",
+	"year-review",
 	"bob",
 	"reconcile",
 	"aliases",

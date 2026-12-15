@@ -42,6 +42,7 @@ import {
 	searchEnvelopeChoices,
 	type SearchEnvelopeChoice,
 } from "./ledger-search.ts";
+import { textWithLineNote } from "./line-note.ts";
 import { HOUSEHOLD } from "./owners.ts";
 import { noteTags } from "./tags.ts";
 
@@ -453,6 +454,8 @@ export interface FoundLine {
 	/** Who it belongs to; none for the household. */
 	readonly owner?: { readonly id: string; readonly name: string; readonly avatar: AvatarKey | null };
 	readonly recurring: boolean;
+	/** A note a person wrote about the line (MR-270); none when there is none or the line's description is withheld. */
+	readonly userNote?: string;
 }
 
 export interface FoundDay {
@@ -546,6 +549,9 @@ export function searchLedger(
 		const note = withheld ? PRIVATE_DESCRIPTION : entry.note;
 		const merchant = withheld || extraOf?.hidden === true ? "" : (extraOf?.merchant ?? "");
 		const name = note.trim() !== "" ? note : merchant.trim() !== "" ? merchant : FIND_WORDS.noName;
+		// A person's note is read like the line's own words, but only when nothing hides the line.
+		const userNote = withheld || extraOf?.hidden === true ? "" : (facts.userNote ?? "");
+		const readable = textWithLineNote(note, userNote);
 		const candidate: Candidate = {
 			id: entry.id,
 			date: entry.date,
@@ -554,8 +560,8 @@ export function searchLedger(
 			envelopeIds: entry.parts.map((p) => p.envelopeId),
 			ownerId: facts.ownerId ?? HOUSEHOLD,
 			recurring: entry.recurring !== undefined,
-			hay: `${note} ${merchant}`.toLowerCase(),
-			tags: noteTags(note).map((tag) => normalizeTag(tag.name)),
+			hay: `${readable} ${merchant}`.toLowerCase(),
+			tags: noteTags(readable).map((tag) => normalizeTag(tag.name)),
 		};
 		if (!FILTERS.every((passes) => passes(candidate, prepared))) continue;
 		matched.push(candidate);
@@ -581,6 +587,7 @@ export function searchLedger(
 			envelope: names.length === 0 ? FIND_WORDS.noEnvelope : names.join(" + "),
 			...(owner === undefined ? {} : { owner: { id: owner.id, name: owner.name, avatar: owner.avatar } }),
 			recurring: candidate.recurring,
+			...(userNote === "" ? {} : { userNote }),
 		});
 	}
 

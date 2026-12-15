@@ -166,7 +166,7 @@ describe("the tool catalog", () => {
 	});
 
 	it("never lets a verdict be reworded", () => {
-		expect(BOB_TOOLS.filter((s) => !s.explain).map((s) => s.name)).toEqual(["can_i_spend"]);
+		expect(BOB_TOOLS.filter((s) => !s.explain).map((s) => s.name)).toEqual(["can_i_spend", "year_review"]);
 	});
 });
 
@@ -190,6 +190,14 @@ describe("the chips", () => {
 			"left-this-week",
 			"funds",
 			"bills-coming",
+			"year-in-review",
+			"year-hours",
+			"year-leaks",
+			"year-subscriptions",
+			"year-runway",
+			"year-raise",
+			"year-over-budget",
+			"year-weeks",
 			"plan-savings",
 		]);
 	});

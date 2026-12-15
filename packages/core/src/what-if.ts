@@ -1,5 +1,5 @@
 /**
- * What if (MR-251, MR-252): try changes without saving them and see the forecast move. Pure: the forecast's own input and a list of
+ * What if (MR-302, MR-303): try changes without saving them and see the forecast move. Pure: the forecast's own input and a list of
  * scenarios go in, a view model comes out. Nothing here writes, and the forecast itself ({@link buildForecast}) is not changed: the
  * baseline is the forecast as it is, and each scenario edits a copy of its lines.
  *
@@ -127,7 +127,7 @@ export interface RunwayInput {
 }
 
 /**
- * Runway (MR-252): the whole weeks the balance lasts at the average weekly net burn. The net burn is what goes out minus what still
+ * Runway (MR-303): the whole weeks the balance lasts at the average weekly net burn. The net burn is what goes out minus what still
  * comes in, both over the days they were counted in: a week's net burn is `(outflowCents - incomeCents) * 7 / days`, and the runway is
  * the balance divided by that, rounded down.
  * - A balance of zero or below is 0 weeks, whatever goes out.

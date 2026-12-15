@@ -31,7 +31,7 @@ describe("Bob answers what-ifs without a model", () => {
 			"Trying this without saving anything: A 5% raise for everyone's pay, from Thu, Dec 3.",
 			"Your lowest balance stays at $5,447.50 on Thu, Dec 3.",
 			"You stay above zero for all 90 days, as you do today.",
-			"On Tue, Mar 2 you would have $21,571.40 instead of $20,268.90: $1,302.50 more.",
+			"On Tue, Mar 2 you would have $21,541.43 instead of $20,238.93: $1,302.50 more.",
 			"Counting the income that still arrives, the money would not run out: what comes in covers what goes out.",
 		]);
 		expect(run).toMatchObject({ modelCalls: 0, source: "facts", answer: { kind: "answer" } });
@@ -47,7 +47,7 @@ describe("Bob answers what-ifs without a model", () => {
 		expect(named?.answer.text.split("\n").at(0)).toBe(
 			"Trying this without saving anything: Morticia's income stops on Thu, Dec 3.",
 		);
-		expect(named?.answer.text).toContain("$15,918.90 instead of $20,268.90: $4,350.00 less.");
+		expect(named?.answer.text).toContain("$15,888.93 instead of $20,238.93: $4,350.00 less.");
 		const self = await ask("what if I lose my job");
 		expect(self?.answer.text).toBe(named?.answer.text);
 		const both = await ask("what if we both lose our jobs");
@@ -95,19 +95,20 @@ describe("Bob answers what-ifs without a model", () => {
 		const run = await ask("what can we cut if we both lose our jobs");
 		expect(run?.answer.text.split("\n")).toEqual([
 			"Trying this without saving anything: All income stops on Thu, Dec 3.",
-			"You would be short by $5,781.10 at the lowest point, on Sun, Feb 28.",
-			"Even with every cut that helps (Groceries, Shopping, Eating out, Electric (Fester's light bulbs) and Thing's manicure), which saves $1,432.42 over the 90 days, you would still be short by $4,348.68 at the lowest point.",
+			"You would be short by $5,811.07 at the lowest point, on Tue, Mar 2.",
+			"Even with every cut that helps (Groceries, Shopping, Eating out, Electric (Fester's light bulbs), Thing's manicure and Gargoyle Gazette), which saves $1,462.39 over the 90 days, you would still be short by $4,348.68 at the lowest point.",
 			"Biggest cuts first:",
 			"1. Groceries (envelope): trim a quarter, saving $706.90 over the 90 days (about $235.63 a month). Runway: about 6 weeks.",
 			"2. Shopping (envelope): trim a quarter, saving $284.50 over the 90 days (about $94.83 a month). Runway: about 6 weeks.",
 			"3. Eating out (envelope): trim a quarter, saving $237.13 over the 90 days (about $79.04 a month). Runway: about 6 weeks.",
 			"4. Electric (Fester's light bulbs) (variable bill): trim a quarter, saving $160.14 over the 90 days (about $53.38 a month). Runway: about 6 weeks.",
 			"5. Thing's manicure (flex spending): trim a quarter, saving $43.75 over the 90 days (about $14.58 a month). Runway: about 6 weeks.",
+			"6. Gargoyle Gazette (subscription): cancel it, saving $29.97 over the 90 days (about $9.99 a month). Runway: about 6 weeks.",
 		]);
 		expect(run).toMatchObject({ modelCalls: 0, source: "facts" });
 		expect(run?.answer.kind === "answer" ? run.answer.link : undefined).toEqual({
 			label: "Open in What if",
-			path: "/what-if?stop&cut-env=groceries,2500&cut-env=shopping,2500&cut-env=eatingout,2500&cut=electric-fester-s-light-bulbs,2500&cut=thing-s-manicure,2500",
+			path: "/what-if?stop&cut-env=groceries,2500&cut-env=shopping,2500&cut-env=eatingout,2500&cut=electric-fester-s-light-bulbs,2500&cut=thing-s-manicure,2500&cut=gargoyle-gazette",
 		});
 	});
 

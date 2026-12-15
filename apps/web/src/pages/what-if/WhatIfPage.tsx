@@ -281,7 +281,7 @@ function CutRow({ cut, ui }: { cut: WhatIfCut; ui: WhatIfUi }) {
 }
 
 /**
- * Ways to cut (MR-253, MR-254): what core's `whatIfCuts` found for the changes on the list. Every state says what it is: nothing to
+ * Ways to cut (MR-304, MR-305): what core's `whatIfCuts` found for the changes on the list. Every state says what it is: nothing to
  * cut, no shortfall, a set that closes the gap, a set that cannot, or that the cuts could not be worked out.
  */
 export function WaysToCut({ state, ui }: { state: CutsState; ui: WhatIfUi }) {

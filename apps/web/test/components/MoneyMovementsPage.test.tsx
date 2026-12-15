@@ -887,7 +887,11 @@ const expectNoClippedCells = (root: HTMLElement, label: string): void => {
 test("'Try a bank line' leads the page: it comes before the list, in the page and in Tab order", async () => {
 	const { root } = await open();
 	await ready();
-	expect([...root.querySelectorAll("h2")].map((h) => h.textContent)).toEqual([W.tryHeading, W.listHeading]);
+	expect([...root.querySelectorAll("h2")].map((h) => h.textContent)).toEqual([
+		W.tryHeading,
+		W.listHeading,
+		W.borrowTitle,
+	]);
 	const bankLine = field(W.tryLabel).element();
 	const find = field(W.filterLabel).element();
 	expect(bankLine.compareDocumentPosition(find) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

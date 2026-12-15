@@ -24,6 +24,7 @@ import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
 import { ReportPage } from "./pages/report/ReportPage.tsx";
 import { PlansPage } from "./pages/plans/PlansPage.tsx";
 import { WhatIfPage } from "./pages/what-if/WhatIfPage.tsx";
+import { YearReviewPage } from "./pages/year-review/YearReviewPage.tsx";
 import { EnvelopeChargesPage } from "./pages/envelope-charges/EnvelopeChargesPage.tsx";
 import { MoneyMovementsPage } from "./pages/money-movements/MoneyMovementsPage.tsx";
 import { LedgerPage } from "./pages/ledger/LedgerPage.tsx";
@@ -310,6 +311,23 @@ export function WhatIfRoute({ load = getDataSource }: { load?: () => Promise<Dat
 	return (
 		<div class="route-note">
 			<h1 class="page-title">What if</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/** Year in review: both people read it and the Worker decides what each may see by name, so it needs no role. */
+export function YearReviewRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <YearReviewPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Year in review</h1>
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"
@@ -615,6 +633,15 @@ export const routes: readonly Route[] = [
 		home: "account",
 		about: "The bank connection, and the household's numbers and rules.",
 		render: () => <SettingsRoute />,
+	},
+	{
+		path: PATHS.yearReview,
+		title: "Year in review",
+		nav: "Year in review",
+		home: "account",
+		about:
+			"Where the year's money went: what each envelope took, the stores you spent most at, what the funds saved and seven short insights.",
+		render: () => <YearReviewRoute />,
 	},
 	{
 		path: PATHS.report,

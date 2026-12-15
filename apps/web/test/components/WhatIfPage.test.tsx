@@ -106,7 +106,7 @@ test("a raise: the percent field says its mistake, then the change moves the end
 	await add().click();
 	expect(visibleText(root)).toContain("A 5% raise for everyone's pay, from Thu, Dec 3");
 	expect(visibleText(root)).toContain("$1,302.50 more over the 90 days.");
-	expect(visibleText(root)).toContain("$21,571.40 instead of $20,268.90");
+	expect(visibleText(root)).toContain("$21,541.43 instead of $20,238.93");
 });
 
 test("a job loss for one person: worse off, the facts side by side and the runway", async () => {

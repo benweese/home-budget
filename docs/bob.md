@@ -93,6 +93,7 @@ that isn't in the facts. Four things limit what a name or note can do:
 | `funds`             | Each fund's tally and what savings owes checking             | partner snapshot | both |
 | `upcoming`          | The next ten bills and paydays in 30 days                    | recurring        | both |
 | `explain_low_point` | The paydays and biggest charges before the tightest day      | dashboard        | both |
+| `year_review`       | The year in review: the year in a few lines, or one insight  | year in review   | both |
 
 **Both people get every tool and every chip** (the owner's rule: "let her have all the Bob questions"), in the app and in Discord. What
 differs is the asker's _view_, never the tool list:
@@ -124,6 +125,33 @@ differs is the asker's _view_, never the tool list:
 - `can_i_spend` calls `partnerCheck` and says "The check says yes / ask Gomez / no". It echoes the amount, never text the
   asker typed, and says nothing was added or moved.
 
+## Year in review questions, with no model (MR-301)
+
+`parseYearReviewQuestion` (`packages/core/src/bob/year-review-question.ts`) reads the ordinary ways of asking about the year and returns
+the `year_review` call they mean, so Bob answers from the [Year in review](./year-review)'s own sentences: no model, no neurons, and it
+works while Bob is resting or no model is bound. The answer is the insight's own `sentence` from core, never worded again (`explain` is
+false): "How many hours did eating out cost?" (or any "how many hours did ... cost"), "what is my true hourly cost?", "what are my small
+leaks?", "what do my subscriptions cost a year?", "how long would my money last if income stopped?", "did my raise go to savings?",
+"which envelopes do I keep going over?", "what were my best and worst weeks?", "what did my funds save?" and "show my year in review" (the
+total, the leak or the hours it cost, and the runway). Each of the eight insights has a chip too, so each one is one tap.
+
+- **Strict like the spend question.** After the polite words ("hey Bob, can you show me ...", a trailing "please") are taken off, the WHOLE
+  question has to be one of the fixed shapes. A digit or a year ("my runway in 2025"), a condition ("if I bought a car"), a second thing to
+  look up or a store name fits none, and the question goes on to the model as before. The one open slot, the thing the hours were spent on,
+  is never read: the answer is always the true hourly cost's sentence, which names the envelopes that cost the most hours. Only the current
+  year is asked about.
+- **What it says when there is nothing to say.** Needs the hours a week: the sentence says where to set them (in Settings) and shows no
+  figure. Not enough history: the sentence says so. No history yet: one sentence that there is nothing to show.
+- **Private things stay private.** The Worker builds the review for the asker (`loadYearReview`, the same as the page), so another person's
+  private envelope reads "A private envelope" with its hours and a purchase the asker may not read is never named. A tool refuses a view
+  that is not the asker's. In Discord the asker is the one guest, a Member with no private envelopes.
+- **Where it is wired.** In the Worker (`ask.ts`) it comes after the chips and the spend check and before a request to write, takes one counted
+  "direct" line like the spend check (it builds the whole review), and books no neurons. Discord's `/bob` calls the same `askBob`, so the same
+  questions work there with no new command. A model's `year_review` pick is kept only when the question says the insight (`yearReviewProblem`).
+- **The tests:** `packages/core/test/bob-year-review-question.test.ts` (the shapes, near misses, hostile questions, a timed worst case),
+  `packages/mocks/test/bob-year-review.golden.test.ts` (each insight on the Addams household, the inverse: each chip's words are the
+  question and give the chip's answer), and `apps/worker/test/bob/year-review.test.ts` (the Worker, both people and the Discord guest).
+
 ## A plain "Can I spend" question, with no model
 
 `parseSpendQuestion` (`packages/core/src/bob/spend-question.ts`) reads the ordinary ways a person asks the spend check ("can I spend
@@ -152,6 +180,16 @@ second thing to look up, "how much can I spend"). Anything else, such as "can I 
 - **Private envelopes** work as everywhere: the envelope's name is matched only among the names the asker may see, and an answer shows
   the amount, never another person's private envelope's name.
 - **The demo** answers it with the same core function on the mock household, so it shows the real words.
+
+### A plain "Can I borrow" question (MR-285)
+
+`parseBorrowQuestion` (`packages/core/src/bob/borrow-question.ts`) reads "can I borrow $150", "could we borrow 150 from the
+mortgage pot", "is it ok to borrow $150 on Dec 10" under the same strict rules (one amount, at most one day, nothing that makes it
+another question) and `answerSpendQuestion` answers it from core's `planBorrow` on the asker's own Partner snapshot: the verdict,
+the pot before and after, what each paycheck still to come puts back, and what "Can I spend" would say today before and after. It
+ends with "Nothing was saved." It is **read-only**: a borrow is only saved by the admin's button on the Money movements page. Only an
+admin gets the numbers; a Member is told it is the admin's. It uses the same counted-asks line and works the same way while Bob rests.
+
 - **A chip "Can I spend…?"** is not offered: chips are fixed questions with no blanks, answered the same for everyone, and a chip
   that needs an amount doesn't fit that. The field's hint shows the example instead.
 
@@ -162,7 +200,7 @@ job", "what if our income stops", "how long would we last" and "what can we cut 
 the same strict way (the whole question has to fit; a day, a second change, or a raise with no size goes on to the model).
 `answerWhatIfQuestion` runs core's `whatIf` (or `whatIfCuts`) on the asker's own Partner snapshot and the answer is the view's own
 sentences (`what-if-answer.ts`), `source: "facts"`, no model call, nothing saved. The answer can carry a `link` (`BobLink`: a label and
-a `/what-if` path with the changes in a strict query, MR-255); the app draws it as a native link, "Open in What if", and Discord adds it
+a `/what-if` path with the changes in a strict query, MR-306); the app draws it as a native link, "Open in What if", and Discord adds it
 as a last line. It is tried right after the spend check, before the model's place is taken, so it works while Bob rests, and it shares
 the spend check's 300-a-day direct-question count (its own resting words, `BOB_WHAT_IF_LIMIT_WORDS`). The slot is taken when the question
 fits the grammar, not when the answer works out: a cuts question naming someone or something the household doesn't have uses a slot and
@@ -173,8 +211,9 @@ one of the household's people; in Discord (one shared viewer) a name works and "
 ## Chips
 
 `BOB_CHIPS` is a fixed list. `bobChipsFor(role)` is what a role is offered, and `answerChip(chipId, snapshots, now, asker)`
-answers one in `factsAnswer`'s words. Both roles are offered all seven: checking today, why the tightest day is low, the next payday,
-what is left in each envelope, the funds, the coming bills and **"Can you plan savings for something?"**.
+answers one in `factsAnswer`'s words. Both roles are offered all fifteen: checking today, why the tightest day is low, the next payday,
+what is left in each envelope, the funds, the coming bills, the eight year in review questions (**"Show my year in review"** and one for each
+insight) and **"Can you plan savings for something?"**.
 
 - **Other wordings.** Each chip has `also`: other ways to ask it ("when do we get paid?", "what's in checking?", "any bills due?"). A typed
   question that is one of them is answered as the chip, with no model, no cap use and no row (`bobChipFor`, used by the Worker and the demo).

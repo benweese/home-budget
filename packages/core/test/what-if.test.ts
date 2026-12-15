@@ -1344,7 +1344,7 @@ describe("boundaries", () => {
 	});
 });
 
-describe("runway follows the scenario (MR-252)", () => {
+describe("runway follows the scenario (MR-303)", () => {
 	it("income that still arrives counts: the net burn is what goes out minus what comes in", () => {
 		// 90 days: $900.00 in the bank, $90.00 out, $45.00 in: a net burn of $45.00, which is $3.50 a week: 257 weeks.
 		expect(runwayWeeks({ balanceCents: 90_000, outflowCents: 9_000, incomeCents: 4_500, days: 90 })).toEqual({

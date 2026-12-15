@@ -1,5 +1,5 @@
 /**
- * "What if we get a 5% raise?" without a model (MR-251, MR-252, docs/bob.md). `parseWhatIfQuestion` reads the few ways a person asks a
+ * "What if we get a 5% raise?" without a model (MR-302, MR-303, docs/bob.md). `parseWhatIfQuestion` reads the few ways a person asks a
  * what-if and returns what it means, so Bob can answer from the app's own what-if view: no model, no neurons, the same words every
  * time. Like the spend question it is strict: the WHOLE question has to fit, or nothing is returned and it goes on the usual way.
  * Pure: the question, the household's people and who is asking come in; a plain description comes out.

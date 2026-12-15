@@ -52,6 +52,8 @@ import {
 	dashboardLayoutResultSchema,
 	dashboardSnapshotSchema,
 	insightsViewSchema,
+	borrowCommitResultSchema,
+	yearReviewViewSchema,
 	movementRemoveResultSchema,
 	movementSaveResultSchema,
 	movementsSnapshotSchema,
@@ -67,6 +69,8 @@ import {
 	ledgerLockAnswerSchema,
 	ledgerRemoveAnswerSchema,
 	ledgerReorderAnswerSchema,
+	lineNoteAnswerSchema,
+	occurrenceAnswerSchema,
 	ledgerSnapshotSchema,
 	moveResultSchema,
 	recurringEndResultSchema,
@@ -128,6 +132,8 @@ import type {
 	FundMoneyResult,
 	WeeklyAmountBody,
 	WeeklyAmountResult,
+	BorrowCommitBody,
+	BorrowCommitResult,
 	MovementRemoveResult,
 	MovementSaveBody,
 	MovementSaveResult,
@@ -170,6 +176,7 @@ import type {
 	EnvelopesSnapshot,
 	DashboardSnapshot,
 	InsightsView,
+	YearReviewView,
 	IsoDate,
 	RecurringSnapshot,
 	LedgerSnapshot,
@@ -181,6 +188,7 @@ import type {
 	SaveNoteRequest,
 	SaveNoteResult,
 	UndoResult,
+	LineNoteAnswer,
 } from "@home-budget/core";
 import type { AppType } from "@home-budget/worker";
 import { hc } from "hono/client";
@@ -203,6 +211,10 @@ import {
 	type LockTransactionResult,
 	type RemoveTransactionRequest,
 	type RemoveTransactionResult,
+	type LineNoteRequest,
+	type EditOccurrenceRequest,
+	type OccurrenceRefRequest,
+	type OccurrenceResult,
 	type ReorderDayRequest,
 	type ReorderDayResult,
 	type SetPrivateRequest,
@@ -680,6 +692,32 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				),
 			),
 
+		saveLineNote: (request: LineNoteRequest): Promise<LineNoteAnswer> =>
+			call(async () =>
+				parsed(
+					await client.api.ledger.transactions[":id"].note.$post({
+						param: { id: request.entryId },
+						json: { note: request.note, requestId: request.requestId },
+					}),
+					lineNoteAnswerSchema,
+				),
+			),
+
+		editOccurrence: (request: EditOccurrenceRequest): Promise<OccurrenceResult> =>
+			call(async () =>
+				parsed(await client.api.ledger.occurrences.edit.$post({ json: request }), occurrenceAnswerSchema),
+			),
+
+		skipOccurrence: (request: OccurrenceRefRequest): Promise<OccurrenceResult> =>
+			call(async () =>
+				parsed(await client.api.ledger.occurrences.skip.$post({ json: request }), occurrenceAnswerSchema),
+			),
+
+		restoreOccurrence: (request: OccurrenceRefRequest): Promise<OccurrenceResult> =>
+			call(async () =>
+				parsed(await client.api.ledger.occurrences.restore.$post({ json: request }), occurrenceAnswerSchema),
+			),
+
 		addEntry: (request: AddEntryRequest): Promise<AddEntryResult> =>
 			call(async () =>
 				parsed(
@@ -955,6 +993,12 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(await sendJson(`${base}/api/flags/undo`, { flagId, requestId }), flagWriteAnswerSchema),
 			),
 
+		// A Member asks the admin to update the recurring amount behind a price that went up (MR-282).
+		askAdminToUpdateFlag: (flagId: string, requestId: string): Promise<FlagWriteAnswer> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/flags/ask`, { flagId, requestId }), flagWriteAnswerSchema),
+			),
+
 		// A "look at this later" mark on a Ledger line, or taking it off (MR-248): the answer is checked by core's wire schema.
 		markEntryForLater: (entryId: string, marked: boolean, requestId: string): Promise<FlagMarkAnswer> =>
 			call(async () =>
@@ -994,6 +1038,17 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		// The dashboard's Insights widgets: one read for all of them, already summed and worded by core on the server.
 		getInsights: (): Promise<InsightsView> =>
 			call(async () => parsed(await sendWithLogin(`${base}/api/insights`), insightsViewSchema)),
+
+		// The Year in review page: one read, summed and worded by core on the server. A year is a number the page offered.
+		getYearReview: (year?: number): Promise<YearReviewView> =>
+			call(async () =>
+				parsed(
+					await sendWithLogin(
+						`${base}/api/year-review${year === undefined ? "" : `?year=${encodeURIComponent(String(year))}`}`,
+					),
+					yearReviewViewSchema,
+				),
+			),
 
 		askBob: (question: string): Promise<BobAnswer> =>
 			call(async () => parsed(await sendJson(`${base}/api/bob`, { question }), bobAnswerSchema)),
@@ -1220,6 +1275,24 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					movementRemoveResultSchema,
 				),
 			),
+		// Plan a borrow (MR-285): the preview reads Partner's snapshot; the commit and the Undo are the Ledger's own routes.
+		borrowSnapshot: (): Promise<Snapshot> =>
+			call(async () => parsed(await client.api.snapshot.partner.$get({ query: {} }), partnerSnapshotSchema)),
+
+		commitBorrow: (body: BorrowCommitBody): Promise<BorrowCommitResult> =>
+			call(async () => parsed(await sendJson(`${base}/api/ledger/borrow`, body), borrowCommitResultSchema)),
+
+		undoBorrow: (entryId: string, requestId: string): Promise<UndoResult> =>
+			call(async () =>
+				parsed(
+					await client.api.ledger.transactions[":id"]["undo-add"].$post({
+						param: { id: encodeURIComponent(entryId) },
+						json: { requestId },
+					}),
+					undoResultSchema,
+				),
+			),
+
 		saveDashboardLayout: (mode: DashboardMode, entries: readonly StoredEntry[] | null): Promise<void> =>
 			call(async () => {
 				await parsed(

@@ -1,5 +1,5 @@
 /**
- * Bob's words for a what-if or a "what can we cut?" (MR-251 to MR-255): the what-if view's own sentences, one per line, with no model.
+ * Bob's words for a what-if or a "what can we cut?" (MR-302 to MR-306): the what-if view's own sentences, one per line, with no model.
  * Nothing is saved by a what-if and the answer says so; every figure in it comes from core's view (`whatIf`, `whatIfCuts`). The answer
  * also carries a link that opens the What if page with the same changes loaded (`what-if-query.ts`).
  */

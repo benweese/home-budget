@@ -42,9 +42,12 @@ import { bobStates } from "./gallery-bob.tsx";
 import { reportStates } from "./gallery-report.tsx";
 import { flagsStates, lookLaterStates } from "./gallery-flags.tsx";
 import { FlagsContext } from "./pages/flags/flags-context.ts";
+import { LineNoteContext } from "./pages/ledger/LineNote.tsx";
+import { galleryLineNoteStates } from "./gallery-line-note.ts";
 import { plansStates } from "./gallery-plans.tsx";
 import { whatIfStates } from "./gallery-what-if.tsx";
 import { insightsStates } from "./gallery-insights.tsx";
+import { yearReviewStates } from "./gallery-year-review.tsx";
 import { spendTaxStates } from "./gallery-spend.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
 import { sidebarStates } from "./gallery-sidebar.tsx";
@@ -1660,6 +1663,25 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				</section>
 			)}
 
+			{shown("g-year-review") && (
+				<section class="gallery-section" aria-labelledby="g-year-review">
+					<h2 id="g-year-review">Year in review page states</h2>
+					<p>
+						The page for a full year (the numbers, the seven insights each with its sentence first and its
+						figures under it, spending by envelope, top stores and what the funds saved), a history that began
+						part-way, the hours a week not set, one month on record, no history yet, a past year, loading, an
+						error with Try again, and the year picker while another year loads. After them, the dashboard's
+						Year in review card: figures, a history that began part-way, the hours not set, not enough history
+						yet, loading and an error with Try again.
+					</p>
+					{yearReviewStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
 			{shown("g-report") && (
 				<section class="gallery-section" aria-labelledby="g-report">
 					<h2 id="g-report">Report a problem page states</h2>
@@ -2024,6 +2046,27 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 										/>
 									</div>
 								</FlagsContext.Provider>
+							</State>
+						));
+					})()}
+					{(() => {
+						const { view, form, adminName } = galleryLedger("default");
+						const edit = galleryEdit("planned");
+						const entryId = edit.form?.entryId ?? "";
+						return galleryLineNoteStates(entryId).map(({ title, context }) => (
+							<State key={title} title={title}>
+								<LineNoteContext.Provider value={context}>
+									<div class="ledger">
+										<LedgerReady
+											view={view}
+											form={form}
+											editForm={edit.form}
+											adminName={adminName}
+											ui={galleryLedgerUi(undefined, edit)}
+											actions={LEDGER_NO_ACTIONS}
+										/>
+									</div>
+								</LineNoteContext.Provider>
 							</State>
 						));
 					})()}
