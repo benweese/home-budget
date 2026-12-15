@@ -203,7 +203,13 @@ function page(state: LoadState, selected: number | undefined, years: readonly nu
 }
 
 /** A full year with the hours set: what the dashboard card and the gallery's dashboard read. */
-export const GALLERY_YEAR_REVIEW: YearReviewView = build(inputFor(FIRST_OF_ALL, true, 40));
+let galleryYearReview: YearReviewView | undefined;
+
+/** Built when first asked for, not when the gallery loads: every gallery page imports this file, and few of them draw the card. */
+export function galleryYearReviewView(): YearReviewView {
+	galleryYearReview ??= build(inputFor(FIRST_OF_ALL, true, 40));
+	return galleryYearReview;
+}
 
 const cardReady = (view: YearReviewView): YearReviewState => ({ kind: "ready", view });
 
@@ -218,7 +224,7 @@ function card(state: YearReviewState): ComponentChildren {
 
 function cardStates(): readonly { readonly title: string; readonly node: ComponentChildren }[] {
 	const states: readonly (readonly [string, YearReviewState])[] = [
-		["figures (the total, the hours it cost, the runway)", cardReady(GALLERY_YEAR_REVIEW)],
+		["figures (the total, the hours it cost, the runway)", cardReady(galleryYearReviewView())],
 		["a history that began part-way (since when)", cardReady(build(inputFor(PART_WAY, true, 40)))],
 		["the hours a week not set (no hours line)", cardReady(build(inputFor(FIRST_OF_ALL, true, undefined)))],
 		["not enough history yet", cardReady(build(inputFor(THIS_MONTH, false, 40)))],
