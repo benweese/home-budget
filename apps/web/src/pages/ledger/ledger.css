@@ -755,6 +755,30 @@
 	font-size: var(--hb-text-sm);
 	overflow-wrap: anywhere;
 }
+/* Tag chips (MR-275): links under a line, outside its button. 44px targets; they wrap, never clip. */
+.ledger-tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1);
+	margin: 0;
+	padding: 0 var(--hb-space-2) var(--hb-space-2);
+	list-style: none;
+}
+.ledger-tag {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	min-width: 2.75rem;
+	min-height: 2.75rem;
+	max-width: 100%;
+	padding: 0 var(--hb-space-3);
+	border: 1px solid var(--hb-color-border-strong);
+	border-radius: var(--hb-radius-control);
+	font-size: var(--hb-text-sm);
+	text-decoration: underline;
+	overflow-wrap: anywhere;
+}
 .ledger-chip--status {
 	font-weight: 700;
 }
@@ -799,6 +823,59 @@
 
 /* Forced colours: the system palette replaces ours, so the shapes carry the meaning (dashed, dotted, thick, solid outlines;
    the bar is a thick border; the words and icons are all still there). */
+/* A person's note on a line (MR-270): under the line, outside its button, and the "Your note" group in the Edit form. Words and an icon,
+   never colour alone; every box can shrink and long words wrap, so 320px and the largest text never scroll sideways. */
+.ledger-line-note {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1) var(--hb-space-2);
+	min-width: 0;
+	margin: 0;
+	padding: var(--hb-space-2) var(--hb-space-3);
+	border-top: 1px solid var(--hb-color-divider);
+	color: var(--hb-color-text);
+}
+.ledger-line-note .hb-icon {
+	flex: none;
+}
+.ledger-line-note-label {
+	font-weight: 700;
+}
+.ledger-line-note-words {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.line-note {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	min-width: 0;
+}
+.line-note > p {
+	margin: 0;
+}
+.line-note-actions {
+	display: flex;
+	flex-wrap: wrap;
+	min-width: 0;
+}
+.line-note-actions .hb-button-wrap {
+	max-width: 100%;
+	min-width: 0;
+}
+.line-note-status {
+	display: flex;
+	align-items: baseline;
+	gap: var(--hb-space-2);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.line-note-status--failed {
+	color: var(--hb-color-bad);
+	font-weight: 700;
+}
+
 @media (forced-colors: active) {
 	.ledger-day {
 		border-color: CanvasText;
@@ -816,6 +893,12 @@
 	}
 	.ledger-entry--open {
 		border-color: Highlight;
+	}
+	.line-note-status--failed {
+		color: CanvasText;
+	}
+	.ledger-line-note {
+		border-color: CanvasText;
 	}
 	.ledger-day--drop,
 	.ledger-entry--held,
@@ -856,4 +939,14 @@
 }
 .ledger-occurrence-only {
 	margin: var(--hb-space-1) 0;
+}
+
+/* "Update the recurring amount from now on?" (MR-256): a plain group under the status line, its buttons wrapping like the form's. */
+.ledger-rule-ask {
+	display: grid;
+	gap: var(--hb-space-2);
+	margin: var(--hb-space-2) 0;
+}
+.ledger-rule-ask p {
+	margin: 0;
 }

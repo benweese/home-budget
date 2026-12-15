@@ -9,6 +9,8 @@
  */
 
 import {
+	LINE_NOTE_MAX,
+	LINE_NOTE_WORDS,
 	addDays,
 	buildForecast,
 	remindInAWeek,
@@ -30,9 +32,12 @@ import {
 } from "@home-budget/core";
 import {
 	dashboardSnapshotSchema,
+	FLAG_UNKNOWN_WORDS,
 	flagMarkAnswerSchema,
+	flagWriteAnswerSchema,
 	flagsViewSchema,
 	insightsViewSchema,
+	yearReviewViewSchema,
 	ledgerSnapshotSchema,
 	partnerSnapshotSchema,
 	pullNowResultSchema,
@@ -721,6 +726,125 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				);
 				expect(error).toBeInstanceOf(DataSourceError);
 				expect((await source.relockTransaction({ entryId: line.id, requestId: requestId() })).ok).toBe(true);
+			});
+		});
+
+		describe.runIf(world.ledger === true)("The Lynx Ledger: a person's note on a line (MR-270)", () => {
+			const addLine = async (source: DataSource, note: string, over: Partial<LedgerAddRequest> = {}) => {
+				const added = await source.addTransaction({
+					direction: "out",
+					amountText: "4.20",
+					note,
+					date: "2026-12-03",
+					private: false,
+					...over,
+					requestId: requestId(),
+				});
+				if (!added.ok) throw new Error("the add should have worked");
+				return added.entryId;
+			};
+			const noteOf = async (source: DataSource, id: string) =>
+				(await source.ledgerSnapshot()).entryFacts.find((f) => f.entryId === id)?.userNote;
+
+			it("either person writes one on a line, it shows for both, and the line's own name stays", async () => {
+				const admin = await world.open("gomez");
+				const id = await addLine(admin, unique("noted "));
+				const nameBefore = (await admin.ledgerSnapshot()).ledger.entries.find((e) => e.id === id)?.note;
+				expect(
+					await admin.saveLineNote({ entryId: id, note: "  Paid  back ", requestId: requestId() }),
+				).toEqual({
+					ok: true,
+					note: "Paid back",
+					repeat: false,
+					message: LINE_NOTE_WORDS.saved,
+				});
+				expect(await noteOf(admin, id)).toBe("Paid back");
+				// Two sources of one household (the real Worker) show it to the other person and take theirs; the mock keeps one person each.
+				if (world.shared === true) {
+					const member = await world.open("morticia");
+					expect(await noteOf(member, id)).toBe("Paid back");
+					expect(
+						await member.saveLineNote({ entryId: id, note: "Paid back twice", requestId: requestId() }),
+					).toMatchObject({ ok: true, repeat: false });
+					expect(await noteOf(admin, id)).toBe("Paid back twice");
+				}
+				expect((await admin.ledgerSnapshot()).ledger.entries.find((e) => e.id === id)?.note).toBe(nameBefore);
+			});
+
+			it("a Member writes a note on a line too", async () => {
+				const member = await world.open("morticia");
+				const id = await addLine(member, unique("noted "));
+				expect(
+					await member.saveLineNote({ entryId: id, note: "Mine", requestId: requestId() }),
+				).toMatchObject({
+					ok: true,
+					repeat: false,
+				});
+				expect(await noteOf(member, id)).toBe("Mine");
+			});
+
+			it("takes a note off with empty text, says so when nothing changes, and a retry writes once", async () => {
+				const source = await world.open("gomez");
+				const id = await addLine(source, unique("noted "));
+				const rid = requestId();
+				const first = await source.saveLineNote({ entryId: id, note: "Keep", requestId: rid });
+				expect(await source.saveLineNote({ entryId: id, note: "Different", requestId: rid })).toEqual(first);
+				expect(await noteOf(source, id)).toBe("Keep");
+				expect(await source.saveLineNote({ entryId: id, note: "Keep", requestId: requestId() })).toEqual({
+					ok: true,
+					note: "Keep",
+					repeat: true,
+					message: LINE_NOTE_WORDS.same,
+				});
+				expect(await source.saveLineNote({ entryId: id, note: "", requestId: requestId() })).toMatchObject({
+					ok: true,
+					note: "",
+					message: LINE_NOTE_WORDS.cleared,
+				});
+				expect(await noteOf(source, id)).toBeUndefined();
+			});
+
+			it("refuses too long a note, a missing line and someone else's Private line, in words, writing nothing", async () => {
+				const admin = await world.open("gomez");
+				const id = await addLine(admin, unique("noted "));
+				expect(
+					await admin.saveLineNote({
+						entryId: id,
+						note: "x".repeat(LINE_NOTE_MAX + 1),
+						requestId: requestId(),
+					}),
+				).toEqual({ ok: false, message: LINE_NOTE_WORDS.tooLong });
+				expect(await noteOf(admin, id)).toBeUndefined();
+				expect(
+					await admin.saveLineNote({ entryId: "no-such-line", note: "Hi", requestId: requestId() }),
+				).toEqual({ ok: false, message: LINE_NOTE_WORDS.notThere });
+				const secret = await addLine(admin, unique("secret "), { private: true });
+				if (world.shared === true) {
+					const member = await world.open("morticia");
+					expect(
+						await member.saveLineNote({ entryId: secret, note: "Peek", requestId: requestId() }),
+					).toEqual({
+						ok: false,
+						message: LINE_NOTE_WORDS.privateLine,
+					});
+					expect(
+						(await admin.saveLineNote({ entryId: secret, note: "Mine", requestId: requestId() })).ok,
+					).toBe(true);
+					expect(await noteOf(member, secret)).toBeUndefined();
+				}
+			});
+
+			it("is found by a word in it and by a tag in it", async () => {
+				const source = await world.open("gomez");
+				const id = await addLine(source, unique("noted "));
+				const word = unique("zorble");
+				await source.saveLineNote({ entryId: id, note: `${word} for #xmas`, requestId: requestId() });
+				const found = await source.findLedgerLines({ ...NO_FILTERS, text: word, limit: 50 });
+				expect(found.days.flatMap((d) => d.lines.map((l) => [l.id, l.userNote]))).toEqual([
+					[id, `${word} for #xmas`],
+				]);
+				const tagged = await source.findLedgerLines({ ...NO_FILTERS, tag: "xmas", text: word, limit: 50 });
+				expect(tagged.count).toBe(1);
 			});
 		});
 
@@ -2115,6 +2239,65 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("Ask the admin to update a price that went up (MR-282)", () => {
+			it("the admin has no ask: it is refused with a 403 and nothing is written", async () => {
+				const admin = await world.open("gomez");
+				const error: unknown = await admin
+					.askAdminToUpdateFlag("flag-price-up-zzzzzzzzzzz", requestId())
+					.then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+				expect(error).toBeInstanceOf(DataSourceError);
+				expect(error instanceof DataSourceError ? error.status : undefined).toBe(403);
+			});
+
+			it("a flag nothing raises is unknown with words, for a Member, and writes nothing", async () => {
+				const member = await world.open("morticia");
+				const answer = await member.askAdminToUpdateFlag("flag-price-up-zzzzzzzzzzz", requestId());
+				expect(flagWriteAnswerSchema.parse(JSON.parse(JSON.stringify(answer)))).toEqual({
+					kind: "unknown",
+					message: FLAG_UNKNOWN_WORDS,
+				});
+				const view = await member.flagsSnapshot();
+				expect(view.flags.some((f) => f.asked !== undefined)).toBe(false);
+			});
+
+			it("a flag of another kind cannot be asked about", async () => {
+				const member = await world.open("morticia");
+				const other = (await member.flagsSnapshot()).flags.find((f) => f.rule !== "price-up");
+				if (other === undefined) return;
+				expect((await member.askAdminToUpdateFlag(other.id, requestId())).kind).toBe("unknown");
+				expect((await member.flagsSnapshot()).flags.find((f) => f.id === other.id)?.asked).toBeUndefined();
+			});
+
+			it("a Member asks once: the flag then says who asked, the same press again is a repeat, and a new press writes nothing new", async () => {
+				const member = await world.open("morticia");
+				const price = (await member.flagsSnapshot()).flags.find((f) => f.rule === "price-up");
+				if (price === undefined) return;
+				const press = requestId();
+				const done = await member.askAdminToUpdateFlag(price.id, press);
+				expect(flagWriteAnswerSchema.parse(JSON.parse(JSON.stringify(done)))).toEqual({
+					kind: "done",
+					flagId: price.id,
+					repeat: false,
+				});
+				expect(await member.askAdminToUpdateFlag(price.id, press)).toMatchObject({
+					kind: "done",
+					repeat: true,
+				});
+				expect(await member.askAdminToUpdateFlag(price.id, requestId())).toMatchObject({
+					kind: "done",
+					repeat: true,
+				});
+				const after = (await member.flagsSnapshot()).flags.find((f) => f.id === price.id);
+				expect(after?.asked).toEqual({ byName: "Morticia", byYou: true });
+				expect(flagsViewSchema.parse(JSON.parse(JSON.stringify(await member.flagsSnapshot())))).toBeDefined();
+				// The ask answers nothing: the flag is still raised, with its usual answers.
+				expect(after).toBeDefined();
+			});
+		});
+
 		describe.runIf(world.ledger === true)(
 			"Look at this later: a mark on a Ledger line (MR-248 to MR-250)",
 			() => {
@@ -2421,6 +2604,59 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("Year in review", () => {
+			it("answers both people with a view the wire schema accepts, for this year up to the server's day", async () => {
+				for (const who of ["gomez", "morticia"] as const) {
+					const source = await world.open(who);
+					const view = yearReviewViewSchema.parse(await source.getYearReview());
+					expect(view.today).toBe(dateInZone(source.now(), view.timeZone));
+					expect(view.period).toMatchObject({ toDate: true, end: view.today });
+					expect(view.period.year).toBe(Number(view.today.slice(0, 4)));
+					expect(view.insights.map((i) => i.id)).toEqual([
+						"true-hourly-cost",
+						"leak-finder",
+						"annualized-subscriptions",
+						"runway",
+						"paycheck-drift",
+						"envelope-honesty",
+						"best-and-worst-weeks",
+					]);
+				}
+			});
+
+			it("answers a past year as a whole year, and the same year the same way twice", async () => {
+				const source = await world.open("gomez");
+				const thisYear = Number((await source.getYearReview()).today.slice(0, 4));
+				const past = yearReviewViewSchema.parse(await source.getYearReview(thisYear - 1));
+				expect(past.period).toMatchObject({ year: thisYear - 1, toDate: false });
+				expect(past.period.end).toBe(`${String(thisYear - 1)}-12-31`);
+				expect(await source.getYearReview(thisYear)).toEqual(await source.getYearReview());
+			});
+
+			it("refuses a year before 2000 or one that has not started", async () => {
+				const source = await world.open("morticia");
+				const thisYear = Number((await source.getYearReview()).today.slice(0, 4));
+				for (const year of [1999, thisYear + 1]) {
+					const refusal = await source.getYearReview(year).then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+					expect(refusal).toBeInstanceOf(DataSourceError);
+					expect(refusal instanceof DataSourceError && refusal.status).toBe(400);
+					expect(refusal instanceof DataSourceError && refusal.message.length > 0).toBe(true);
+				}
+			});
+
+			it("never names another person's private envelope, and writes nothing", async () => {
+				const source = await world.open("morticia");
+				const before = JSON.stringify(await source.dashboardSnapshot());
+				const view = await source.getYearReview();
+				// Gomez's train set is private to him: Morticia sees its amount as "Private" and not its name.
+				expect(JSON.stringify(view)).not.toMatch(/train set/i);
+				expect(JSON.stringify(await source.dashboardSnapshot())).toBe(before);
+			});
+		});
+
 		describe("failures", () => {
 			it("every read and write rejects with a DataSourceError that has words", async () => {
 				const source = await world.failing();
@@ -2428,6 +2664,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					partnerSnapshot: () => source.partnerSnapshot(),
 					dashboardSnapshot: () => source.dashboardSnapshot(),
 					getInsights: () => source.getInsights(),
+					getYearReview: () => source.getYearReview(),
 					saveDashboardLayout: () => source.saveDashboardLayout("wide", [{ id: "chart" }]),
 					addEntry: () =>
 						source.addEntry({ amountCents: 100, note: "x", date: "2026-12-03", requestId: requestId() }),

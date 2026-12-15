@@ -112,6 +112,15 @@ test("both people are offered every suggested question in the fold", async () =>
 			"What is left in each envelope?",
 			"How are the funds doing?",
 			"What bills are coming up?",
+			"What's coming up this week?",
+			"Show my year in review",
+			"How many hours did my spending cost?",
+			"What are my small leaks?",
+			"What do my subscriptions cost a year?",
+			"How long would my money last if income stopped?",
+			"Did my raise go to savings?",
+			"Which envelopes do I keep going over?",
+			"What were my best and worst weeks?",
 			"Can you plan savings for something?",
 		]);
 		for (const chip of chips) expect(chip.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
@@ -549,4 +558,21 @@ test("while Bob is thinking the status holds one short line and nothing else", a
 	await expect.element(page.getByText(W.thinking)).toBeVisible();
 	expect(root.querySelector(".bob-dock-actions")).toBeNull();
 	expect(root.querySelector(".bob-dock-turn")).toBeNull();
+});
+
+test("a what-if answer in the box has the link too, as a native link", async () => {
+	await open(
+		{},
+		answering({
+			kind: "answer",
+			text: "Tried it.",
+			link: { label: "Open in What if", path: "/what-if?raise=5" },
+		}),
+	);
+	await field().fill("what if we get a 5% raise");
+	await askButton().click();
+	const link = page.getByRole("link", { name: "Open in What if", exact: true });
+	await expect.element(link).toBeVisible();
+	expect(link.element().getAttribute("href")).toBe("/what-if?raise=5");
+	expect(link.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 });

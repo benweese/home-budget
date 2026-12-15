@@ -125,6 +125,13 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   carry it), and focus stays on the button. A marked line shows **"Flag: look at this later"** under it, an ordinary flag disclosure with
   the reason and It's fine / Remind me in a week (see [Warning flags](./flags#look-at-this-later)). There is no such button in the list of
   days. A mark is not a tag.
+- **Your note (MR-270 to MR-272).** A group named **Note on this transaction** (above Look at this later) has one text box, **Your note**, its own
+  **Save note** button and a status line. Either person can write, change or take off a note on **any** line they can read: a bank line, a bare Venmo line
+  and a locked one included, with no unlock. It is kept **apart from the line's name** (which a bank pull or an alias may rewrite), so it is never overwritten,
+  and it changes nothing about the line. At most 200 characters, one line (an empty box and Save note take it off). Enter in the box saves the note, not the
+  form. The note shows as **"Note: ..."** under the line (outside its button), and Search finds a line by a word in it or a `#tag` in it. A `#tag` in a note is read
+  for search and tag counts only and never places money. Someone else's Private line shows no note and takes none. Each save leaves one audit line (who and
+  when, never the words); a save that changes nothing says so and writes nothing.
 - **Save changes** writes it. A box under the form says what was done ("Saved. Lurch Hardware, -$35.00, Charged.") with
   **Undo**; focus goes back to the entry's button.
 - **Remove this transaction** (Planned and Charged only; Pending and Posted say why there is no button) asks first:
@@ -284,6 +291,19 @@ this date. The recurring item and every other date stay as they are.").
 - **When the bank posts it:** the bank pull pairs with real transactions only. Once a transaction stands for the date
   (`recurring_id` plus `scheduled_date`), a change or skip for that date is ignored (MR-253) and the transaction counts.
   A planned line that was changed and is then charged by the bank shows both until it is cleared, as any planned line does.
+
+### A bill that changes (MR-255 and MR-256)
+
+- A **variable bill** (the Recurring page's kind) plans what the bank last posted for it, when that is another amount than the
+  rule's: the line says "Planned at the last charge. The schedule says −$78.00." and its edit panel's button reads
+  **Set this month's amount**. The Recurring page's amount is untouched and stays the fallback.
+- After a date is saved at a new amount, the admin is asked **Update the recurring amount from now on?** with
+  **Yes, update the recurring amount** (the Recurring page's own save, from this date on, with its audit line and its history of
+  rows) and **No, just this time** (this date keeps its own amount). A Member is not asked. Both buttons are native and 44px tall,
+  and focus stays on the status line that says what happened.
+- A **The price went up** flag on a bill or subscription ([Flags](./flags)) asks the same question, under that line and on the Flags
+  card, with the same two answers (**Yes, update the recurring amount** and **No, just this time**).
+- In Discord, `/bill name amount` sets the next planned date of a bill ([Discord bot](./discord-bot)).
 
 ## What the server keeps
 

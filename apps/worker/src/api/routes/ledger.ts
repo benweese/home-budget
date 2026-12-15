@@ -9,6 +9,10 @@
  */
 
 import {
+	BORROW_NOTE,
+	isIsoDate,
+	parseIsoDate,
+	planBorrow,
 	canUndo,
 	HOUSEHOLD,
 	ledgerSearch,
@@ -20,6 +24,9 @@ import {
 	ledgerRemoveCheck,
 	ledgerUnlockCheck,
 	ledgerReorderCheck,
+	LINE_NOTE_WORDS,
+	type LineNoteAnswer,
+	lineNoteDecision,
 	occurrenceEditCheck,
 	occurrenceRestoreCheck,
 	occurrenceSkipCheck,
@@ -35,6 +42,9 @@ import {
 	type LedgerRemoveResult,
 } from "@home-budget/core";
 import {
+	borrowCommitBodySchema,
+	borrowCommitResultSchema,
+	type BorrowCommitResult,
 	ledgerAddAnswerSchema,
 	ledgerAddBodySchema,
 	ledgerChangeUndoAnswerSchema,
@@ -45,6 +55,8 @@ import {
 	ledgerRemoveAnswerSchema,
 	ledgerReorderAnswerSchema,
 	ledgerReorderBodySchema,
+	lineNoteAnswerSchema,
+	lineNoteBodySchema,
 	ledgerSnapshotSchema,
 	occurrenceAnswerSchema,
 	occurrenceEditBodySchema,
@@ -91,6 +103,7 @@ import {
 	persistRemove,
 	persistReorder,
 	persistUndoAdd,
+	persistUserNote,
 	replayLedger,
 	undoIdFor,
 	undoLedgerChange,
@@ -98,7 +111,7 @@ import {
 } from "../ledger-writes.ts";
 import { bulkFix, bulkUndo, hiddenFrom } from "../ledger-bulk.ts";
 import { dateParam, emptyQuery, idParam, validate } from "../schemas.ts";
-import { ledgerSnapshotOf } from "../snapshots.ts";
+import { ledgerSnapshotOf, partnerSnapshotOf } from "../snapshots.ts";
 import { entryIdFor } from "../writes.ts";
 import { readInput, smallBody } from "./pages.ts";
 
@@ -123,7 +136,7 @@ const TOO_LARGE = "That number is too large to work with. Check it, or ask the a
  * One write of a planned date: a retry of the same press gets the first answer; core checks on the viewer's own snapshot; a plan that
  * passed is persisted, and a lost race (another change for the date landed first) is "gone" in words, never an error.
  */
-async function occurrenceWrite(
+export async function occurrenceWrite(
 	db: Db,
 	viewer: Viewer,
 	clock: Clock,
@@ -268,6 +281,63 @@ export const ledgerRoutes = new Hono<AppEnv>()
 		}
 		return c.json(answer);
 	})
+
+	// Plan a borrow, the commit (MR-285): the Admin only. The plan is worked out again here, on the Worker's own rows, and a
+	// blocked one is refused (an answer, nothing written); a warning goes through only when the form said it was seen. What is
+	// written is one planned entry through the Ledger's add: money in on the day, saved as a Mortgage borrow, owned by the
+	// household, with an audit line, so Undo (`undo-add`) takes it back like any added line.
+	.post(
+		"/ledger/borrow",
+		requireAdmin("movements"),
+		smallBody,
+		validate("json", borrowCommitBodySchema),
+		async (c) => {
+			const { requestId, date, cents, acknowledged } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const first = await replayLedger(db, requestId, "borrow", viewer, clock, borrowCommitResultSchema);
+			if (first !== undefined) return c.json(first);
+			if (await usedElsewhere(db, requestId)) throw USED;
+
+			const input = await readInput(db, clock, viewer);
+			const partner = partnerSnapshotOf(input, { masked: false, whole: true });
+			const day = isIsoDate(date) ? parseIsoDate(date) : clock.today;
+			const plan = planBorrow(partner.ledger, clock.today, partner.cushionCents, {
+				date: day,
+				cents: isIsoDate(date) ? cents : 0,
+			});
+			if (plan.status === "blocked" || (plan.status === "warn" && !acknowledged)) {
+				return c.json<BorrowCommitResult>({ kind: "refused", plan });
+			}
+			const entryId = entryIdFor(requestId);
+			const answer: BorrowCommitResult & { readonly entryId: string } = { kind: "saved", entryId, plan };
+			try {
+				await persistAdd(db, {
+					requestId,
+					kind: "borrow",
+					viewer,
+					clock,
+					words: "Planned a mortgage borrow on the Money movements page.",
+					entry: {
+						date: day,
+						amountCents: cents,
+						note: BORROW_NOTE,
+						status: "planned",
+						ownerId: HOUSEHOLD,
+						parts: [],
+						movementKind: "mortgage borrow",
+					},
+					answer,
+				});
+			} catch (error) {
+				const raced = await replayLedger(db, requestId, "borrow", viewer, clock, borrowCommitResultSchema);
+				if (raced !== undefined) return c.json(raced);
+				throw error;
+			}
+			return c.json(answer);
+		},
+	)
 
 	// Edit an open transaction.
 	.patch(
@@ -674,6 +744,73 @@ export const ledgerRoutes = new Hono<AppEnv>()
 		},
 	)
 
+	// A note a person writes about any line (MR-270): open to both roles, on a line of any status (a bank line, a Venmo line and a
+	// locked one included), and it writes the one note column only: the line's name, amount, day, envelope and lock are never read as
+	// something to change. Core checks the words; a line private to someone else is refused, since its note could never be read by them.
+	.post(
+		"/ledger/transactions/:id/note",
+		smallBody,
+		validate("param", idParam),
+		validate("json", lineNoteBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId, note: typed } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const first = await replayLedger(db, requestId, "note", viewer, clock, lineNoteAnswerSchema);
+			if (first !== undefined) return c.json(first);
+			if (await usedElsewhere(db, requestId)) throw USED;
+			const before = await loadEntry(db, id);
+			if (before === undefined || before.row.archivedAt !== null) {
+				return c.json<LineNoteAnswer>({ ok: false, message: LINE_NOTE_WORDS.notThere });
+			}
+			const input = await readInput(db, clock, viewer);
+			const privacy = privacyFor(input.household, viewer);
+			if (privacy.entryHidden(id) || before.parts.some((p) => privacy.hides(p.envelopeId))) {
+				return c.json<LineNoteAnswer>({ ok: false, message: LINE_NOTE_WORDS.privateLine });
+			}
+			const kept = before.row.userNote ?? "";
+			const decided = lineNoteDecision(typed, kept);
+			if (!decided.ok) return c.json<LineNoteAnswer>(decided);
+			if (decided.repeat) {
+				return c.json<LineNoteAnswer>({
+					ok: true,
+					note: decided.note,
+					repeat: true,
+					message: decided.message,
+				});
+			}
+			const answer: LineNoteAnswer = {
+				ok: true,
+				note: decided.note,
+				repeat: false,
+				message: decided.message,
+			};
+			const done = await persistUserNote(db, {
+				requestId,
+				viewer,
+				clock,
+				entryId: id,
+				was: kept,
+				note: decided.note,
+				answer,
+			}).catch(async (error: unknown) => {
+				// The same request id arriving twice at once: the second insert is refused and it gets the first's answer.
+				if ((await replayLedger(db, requestId, "note", viewer, clock, lineNoteAnswerSchema)) !== undefined)
+					return true;
+				throw error;
+			});
+			if (!done) {
+				const raced = await replayLedger(db, requestId, "note", viewer, clock, lineNoteAnswerSchema);
+				if (raced !== undefined) return c.json(raced);
+				throw CHANGED;
+			}
+			return c.json(
+				(await replayLedger(db, requestId, "note", viewer, clock, lineNoteAnswerSchema)) ?? answer,
+			);
+		},
+	)
 	// Edit this one, Skip this one and Put it back (MR-251 to MR-253): one planned date of a recurring item, never the item. Open to both
 	// roles (the Ledger's own edit rules). Core checks it on the viewer's own snapshot; this persists a plan that passed.
 	.post("/ledger/occurrences/edit", smallBody, validate("json", occurrenceEditBodySchema), (c) => {

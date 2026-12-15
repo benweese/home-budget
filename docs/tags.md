@@ -18,6 +18,8 @@ are easy to tell apart.
 A tag's **name never changes** once saved, because notes already write it. Change its label or note, or archive it and add a new
 one. **Archive** takes it out of the pickers only: notes that say it still read it, and Restore puts it back. Nothing is deleted.
 
+A person's own **note** on a line (MR-270, [the Ledger](./ledger-page#edit-make-private-and-remove)) can carry `#tags` too: they are read for search and the tag counts (`textWithLineNote`) and never place money or set an owner; only the line's own note does that.
+
 A **mark** ("Look at this later" in a transaction's Edit form) is not a tag: a tag files money under what it was for and is written in the note; a mark is a separate note-to-self kept apart from the note, and it only raises a flag ([Warning flags](./flags#look-at-this-later)).
 
 ## Rules
@@ -66,7 +68,15 @@ returns:
 `untaggedCount` is the entries with no defined tag.
 
 Both days of the range count. An entry with two tags counts in full under each, so sum one row, never the rows. Money out and in are
-kept apart as positive cents. Nothing is stored; no page shows it yet.
+kept apart as positive cents. Nothing is stored. The **Tag totals** dashboard card (MR-276) shows it for this month so far: core's
+`tagTotalsView` (`tag-totals.ts`) wraps `tagUsage`, keeps eight rows, and counts a line the viewer may not read (a Private purchase,
+or one on another person's private envelope) in one **Private** row with no tag name. It rides on `GET /api/insights` as `tagTotals`.
+
+## Tag chips on a Ledger line
+
+A line whose note carries a tag from the list shows it under the line as a link to the Search page for that word (MR-275). Only
+defined tags make a chip (`lineTagChips` in `tag-chips.ts`); `ledgerView(snapshot, now, focus, tags)` puts them on each line's
+`tagChips`. The link is `/ledger/search?tag=word`, spelled the way the note spells it, because Search matches the word typed.
 
 ## Picking a tag while typing a note
 
@@ -96,6 +106,7 @@ Income); otherwise it has none.
   links it to an item). It doesn't yet: a bank line with no recurring item has no kind until it is made from one, apart from money in
   (Income) and a money movement (Transfer).
 - The Money movements page's own notes are about a rule, not a transaction, so they have no picker.
-- Insights doesn't use the tag counts yet (`tagUsage` is ready for it).
+- Tag totals and chips read each line's note only. A person's own note on a line (a separate PR) is not read by them until that lands.
+- A chip searches the word as the note spells it, so another spelling of the same tag is not found by it.
 - Notes that already say a word are not rewritten when a tag is added, archived or restored: the list changes how a word is read, never
   the note.

@@ -12,6 +12,8 @@
 import { bankHolidayName } from "./bank-calendar.ts";
 import { dateInZone, daysBetween, weekday, type IsoDate } from "./dates.ts";
 import { envelopeNameFor } from "./envelopes.ts";
+import type { PickerTag, TagWord } from "./defined-tags.ts";
+import { lineTagChips, type LineTagChip } from "./tag-chips.ts";
 import {
 	bankBalanceOnDay,
 	isLocked,
@@ -145,6 +147,8 @@ export interface LedgerEntryView {
 		readonly scheduled: IsoDate;
 		readonly changed: boolean;
 		readonly changedWords?: string;
+		/** Set when the amount is the last charge the bank posted for a variable bill, not the rule's (MR-255). */
+		readonly lastChargeWords?: string;
 	};
 	/** What kind of line it is (Bill, Subscription, Income, Transfer, Other), or none when nothing says (MR-195). */
 	readonly kind?: EntryKind;
@@ -161,6 +165,10 @@ export interface LedgerEntryView {
 	/** "Posted Wed Dec 9": the bank posted it on a different day from the one it sits on; none otherwise. */
 	readonly postedNote?: string;
 	readonly needsNote: boolean;
+	/** The defined tags the line's note carries, as chips under the line (MR-275); none when the note is withheld or has none. */
+	readonly tagChips?: readonly LineTagChip[];
+	/** A note a person wrote about the line (MR-270); none when there is none or the description is withheld. */
+	readonly userNote?: string;
 }
 
 export interface LedgerContext {
@@ -171,9 +179,17 @@ export interface LedgerContext {
 	readonly range: LedgerRange;
 	readonly viewerId: string;
 	readonly recurringById: ReadonlyMap<string, ForecastRecurring>;
+	/** The defined tag list the chips are read with (MR-275); empty = no chips. */
+	readonly definedTags: readonly PickerTag[];
+	/** The words that already mean something in a note (envelope and fund tags), which a chip never takes over. */
+	readonly tagWords: readonly TagWord[];
 }
 
-export function ledgerContext(snapshot: LedgerSnapshot, now: Date): LedgerContext {
+export function ledgerContext(
+	snapshot: LedgerSnapshot,
+	now: Date,
+	definedTags: readonly PickerTag[] = [],
+): LedgerContext {
 	const home = partnerHome(snapshot, now);
 	const today = dateInZone(now, snapshot.timeZone);
 	return {
@@ -184,6 +200,11 @@ export function ledgerContext(snapshot: LedgerSnapshot, now: Date): LedgerContex
 		range: ledgerRange(columnRules(today, snapshot.ledger.entries)),
 		viewerId: snapshot.viewerId,
 		recurringById: new Map(snapshot.ledger.recurring.map((r) => [r.id, r])),
+		definedTags,
+		tagWords: snapshot.ledger.envelopes.map((e): TagWord => ({
+			tag: e.tag,
+			kind: e.kind === "fund" ? "fund" : "envelope",
+		})),
 	};
 }
 
@@ -228,6 +249,7 @@ export function entryView(
 		facts.createdBy ?? ctx.snapshot.added?.find((a) => a.entryId === entry.id)?.addedBy,
 	);
 	const envelope = envelopeWords(ctx, entry);
+	const tagChips = withheld ? [] : lineTagChips(entry.note, ctx.definedTags, ctx.tagWords);
 	const kind = entryKindOf({
 		recurringKind:
 			entry.recurring === undefined ? undefined : ctx.recurringById.get(entry.recurring.itemId)?.kind,
@@ -276,6 +298,10 @@ export function entryView(
 			: { postedNote: `Posted ${shortDay(facts.postedOn)}` }),
 		// A withheld description says nothing, so neither does a "needs a note" born of it.
 		needsNote: !withheld && needsPaymentNote(entry.note),
+		...(tagChips.length === 0 ? {} : { tagChips }),
+		...(withheld || facts.userNote === undefined || facts.userNote === ""
+			? {}
+			: { userNote: facts.userNote }),
 	};
 }
 
@@ -321,6 +347,11 @@ function recurringView(
 						scheduled: line.scheduled,
 						changed: line.rule !== undefined,
 						...(line.rule === undefined ? {} : { changedWords: changedWords(line, line.rule, date) }),
+						...(line.lastCharge === undefined
+							? {}
+							: {
+									lastChargeWords: `Planned at the last charge. The schedule says ${signed(line.lastCharge.ruleCents)}.`,
+								}),
 					},
 				}),
 		...(kind === undefined ? {} : { kind }),

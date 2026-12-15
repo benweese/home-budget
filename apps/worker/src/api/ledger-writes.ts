@@ -21,6 +21,7 @@
 import {
 	canUndo,
 	LEDGER_AUDIT_NOTES,
+	LINE_NOTE_WORDS,
 	LEDGER_REORDERED,
 	LEDGER_UNDO_GONE,
 	LEDGER_UNDO_STALE,
@@ -31,7 +32,7 @@ import { and, count, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { z } from "zod";
 import type { Db } from "../db/index.ts";
-import { ENTRY_SOURCES, ENTRY_STATUSES, MOVEMENT_KINDS } from "../db/enums.ts";
+import { ENTRY_SOURCES, ENTRY_STATUSES, MOVEMENT_KINDS, type MovementKind } from "../db/enums.ts";
 import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
 import type { Household } from "./load.ts";
@@ -62,12 +63,14 @@ const undoKey = (undoId: string): string => `undo:${undoId}`;
 /** What the three kinds of change are called in a stored request, so an id can't be reused for another kind. */
 export type LedgerRequestKind =
 	| "add"
+	| "borrow"
 	| "edit"
 	| "private"
 	| "remove"
 	| "undo-add"
 	| "undo"
 	| "reorder"
+	| "note"
 	| "occurrence-edit"
 	| "occurrence-skip"
 	| "occurrence-restore"
@@ -355,6 +358,8 @@ const entryRowSchema: z.ZodType<EntryRow> = z.object({
 	createdBy: nullable(z.string()),
 	privateBy: nullable(z.string()),
 	neededNote: z.boolean(),
+	// An Undo copy made before notes existed has none.
+	userNote: nullable(z.string()).default(null),
 	// An Undo copy made before the unlock existed has none: it was never unlocked.
 	unlocked: z.boolean().default(false),
 	fundReturn: nullable(z.literal(1)),
@@ -386,7 +391,13 @@ export interface AddWrite {
 		readonly ownerId: string;
 		readonly privateBy?: string | undefined;
 		readonly parts: readonly { readonly envelopeId: string; readonly cents: number }[];
+		/** The money movement the entry is saved as (a planned mortgage borrow); none = read from the note later, like any typed one. */
+		readonly movementKind?: MovementKind | undefined;
 	};
+	/** The kind the stored request is filed under, so its id can't be reused for another change (the default is an add). */
+	readonly kind?: LedgerRequestKind;
+	/** The audit line's words. */
+	readonly words?: string;
 	/** What the person is told, stored so a repeat of the request says the same. */
 	readonly answer: { readonly entryId: string } & Record<string, unknown>;
 }
@@ -411,12 +422,17 @@ export async function persistAdd(db: Db, write: AddWrite): Promise<void> {
 			// The session person, whatever the plan or the request said.
 			createdBy: viewer.id,
 			privateBy: entry.privateBy ?? null,
+			...(entry.movementKind === undefined ? {} : { movementKind: entry.movementKind }),
 			createdAt: at,
 			updatedAt: at,
 		}),
 		...partRows(db, id, entry.parts, always),
-		auditLine(db, { at, actorId: viewer.id, action: "create", entryId: id, words: LEDGER_ADDED }, always),
-		requestRow(db, { requestId, kind: "add", viewer, entryId: id, answer, at }, always),
+		auditLine(
+			db,
+			{ at, actorId: viewer.id, action: "create", entryId: id, words: write.words ?? LEDGER_ADDED },
+			always,
+		),
+		requestRow(db, { requestId, kind: write.kind ?? "add", viewer, entryId: id, answer, at }, always),
 	]);
 }
 
@@ -886,6 +902,21 @@ export async function persistReorder(db: Db, w: ReorderWrite): Promise<boolean> 
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// A person's note on a line (MR-270)
+
+export interface UserNoteWrite {
+	readonly requestId: string;
+	readonly viewer: Viewer;
+	readonly clock: Clock;
+	readonly entryId: string;
+	/** What the line's note was when it was read ("" = none): the write goes through only while it still is. */
+	readonly was: string;
+	/** What it becomes ("" = none): already checked by core. */
+	readonly note: string;
+	/** What the person is told, stored so a repeat of the request says the same. */
+	readonly answer: unknown;
+}
+
 // One planned date of a recurring item (MR-251 to MR-253)
 
 export interface OccurrenceWrite {
@@ -897,6 +928,38 @@ export interface OccurrenceWrite {
 	readonly newest: number;
 	/** What the person is told, stored so a repeat of the request says the same. */
 	readonly answer: unknown;
+}
+
+/**
+ * Writes a line's note: the audit line (who and when, in fixed words: never the note), the request's answer and the one column's
+ * update, all or nothing. It touches nothing else about the line, not even `updated_at` (an Undo of an earlier edit stays good), and
+ * every statement after the first stands or falls with the line still holding the note core read, so two people typing at once
+ * write one note and the second hears "changed". Returns false when it lost.
+ */
+export async function persistUserNote(db: Db, w: UserNoteWrite): Promise<boolean> {
+	const { requestId, viewer, clock, entryId } = w;
+	const at = stamp(clock);
+	const key = requestKey(requestId);
+	const still = sql`EXISTS (SELECT 1 FROM entries WHERE id = ${entryId} AND archived_at IS NULL
+		AND COALESCE(user_note, '') = ${w.was})`;
+	const wrote = sql`EXISTS (SELECT 1 FROM ledger_work WHERE key = ${key} AND created_at = ${at})`;
+	const written = await batchLast(db, [
+		purge(db, clock),
+		db.insert(t.auditLog).select(
+			sql`SELECT NULL, ${at}, 'person', ${viewer.id}, 'note', 'entry_user_note', ${entryId},
+				NULL, ${JSON.stringify({ what: LINE_NOTE_WORDS.audit, cleared: w.note === "" })}, NULL WHERE ${still}`,
+		),
+		requestRow(db, { requestId, kind: "note", viewer, entryId, answer: w.answer, at }, still),
+		db
+			.update(t.entries)
+			.set({ userNote: w.note === "" ? null : w.note })
+			.where(and(eq(t.entries.id, entryId), isNull(t.entries.archivedAt), wrote)),
+		db
+			.select({ key: t.ledgerWork.key })
+			.from(t.ledgerWork)
+			.where(and(eq(t.ledgerWork.key, key), eq(t.ledgerWork.createdAt, at))),
+	]);
+	return written.length > 0;
 }
 
 /** The newest `occurrence_changes` row id for a planned date, 0 when there is none. */

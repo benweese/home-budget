@@ -37,6 +37,12 @@ export const GOLDEN: Readonly<Record<string, Readonly<Record<string, string>>>> 
 		funds: [
 			"Uncle Fester's gift: $250.00 to start, $0.00 spent, $0.00 given back: $250.00 left. Nothing owed to checking.",
 		].join("\n"),
+		week_ahead: [
+			"3 bills due this week, $770.00 in all; lowest balance is $4,200.00 on Thu, Dec 3, above the $500.00 cushion.",
+			"Fri, Dec 4: A planned bill, \u2212$725.00.",
+			"Sat, Dec 5: A planned bill, \u2212$35.00.",
+			"Sun, Dec 6: Pugsley's allowance, \u2212$10.00.",
+		].join("\n"),
 		upcoming: [
 			"15 coming up in the next 30 days.",
 			"Fri, Dec 4 (tomorrow): Gomez's dividends, $3,100.00.",
@@ -84,6 +90,12 @@ export const GOLDEN: Readonly<Record<string, Readonly<Record<string, string>>>> 
 		funds: [
 			"Uncle Fester's gift: $250.00 to start, $0.00 spent, $0.00 given back: $250.00 left. Nothing owed to checking.",
 		].join("\n"),
+		week_ahead: [
+			"3 bills due this week, $770.00 in all; lowest balance is $4,200.00 on Thu, Dec 3, above the $500.00 cushion.",
+			"Fri, Dec 4: A planned bill, \u2212$725.00.",
+			"Sat, Dec 5: A planned bill, \u2212$35.00.",
+			"Sun, Dec 6: Pugsley's allowance, \u2212$10.00.",
+		].join("\n"),
 		upcoming: [
 			"15 coming up in the next 30 days.",
 			"Fri, Dec 4 (tomorrow): Gomez's dividends, $3,100.00.",
@@ -130,6 +142,12 @@ export const GOLDEN: Readonly<Record<string, Readonly<Record<string, string>>>> 
 		].join("\n"),
 		funds: [
 			"Uncle Fester's gift: $250.00 to start, $0.00 spent, $0.00 given back: $250.00 left. Nothing owed to checking.",
+		].join("\n"),
+		week_ahead: [
+			"3 bills due this week, $770.00 in all; lowest balance is $4,200.00 on Thu, Dec 3, above the $500.00 cushion.",
+			"Fri, Dec 4: A planned bill, \u2212$725.00.",
+			"Sat, Dec 5: A planned bill, \u2212$35.00.",
+			"Sun, Dec 6: Pugsley's allowance, \u2212$10.00.",
 		].join("\n"),
 		upcoming: [
 			"15 coming up in the next 30 days.",

@@ -34,6 +34,9 @@ export const SPEND_TAX_NONE = "none";
 /** Discord takes at most 25 choices for one option; the table of tax places is far shorter, and a test holds it there. */
 export const MAX_OPTION_CHOICES = 25;
 
+/** The longest bill name `/bill` takes (the Recurring page's own longest name). */
+export const MAX_BILL_NAME_CHARS = 80;
+
 /** The longest envelope name or tag `/spend` takes (the Envelopes page's own longest name). */
 export const MAX_ENVELOPE_WORDS = 60;
 
@@ -136,6 +139,32 @@ export const COMMAND_ENTRIES: readonly CommandEntry[] = [
 			],
 		},
 		help: "/spend amount [envelope] [tax] [place]: can we spend this? Yes, No or Ask, with the reason. The sales tax of the usual place (or the place you pick) is added unless you pick no tax. It only checks; it never adds anything.",
+	},
+	{
+		definition: {
+			name: "bill",
+			type: CHAT_INPUT,
+			description: "Set what a bill will be this time (only the next planned date)",
+			options: [
+				{
+					type: STRING_OPTION,
+					name: "name",
+					description: "The bill, as the Lynx Ledger names it",
+					required: true,
+					min_length: 1,
+					max_length: MAX_BILL_NAME_CHARS,
+				},
+				{
+					type: NUMBER_OPTION,
+					name: "amount",
+					description: "Dollars, like 84.50",
+					required: true,
+					min_value: 0.01,
+					max_value: MAX_SPEND_DOLLARS,
+				},
+			],
+		},
+		help: "/bill name amount: set what a bill will be this time. It changes only the bill's next planned date, never the recurring amount, and the Lynx Ledger's Put it back undoes it.",
 	},
 	{
 		definition: {

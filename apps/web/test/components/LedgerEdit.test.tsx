@@ -555,7 +555,11 @@ test("a locked entry opens read-only; Private is saved on its own, with Undo", a
 	await expect.element(page.getByRole("heading", { name: "Graveside Grocer" })).toBeVisible();
 	expect(root.querySelector(".ledger-edit")?.textContent).toContain("Locked.");
 	// The admin can fix the note and envelope here (MR-141); the amount, day and status are not fields.
-	expect(root.querySelectorAll(".ledger-edit input:not([type=checkbox])").length).toBe(1);
+	// Its one open field is the line's name; the other box is the person's own note (MR-270), which every line takes.
+	expect(root.querySelectorAll(".ledger-edit input:not([type=checkbox])").length).toBe(2);
+	expect(
+		root.querySelectorAll(".ledger-edit input:not([type=checkbox]):not([data-line-note] input)").length,
+	).toBe(1);
 	expect(page.getByRole("textbox", { name: "Amount" }).elements().length).toBe(0);
 	await userEvent.click(page.getByRole("checkbox", { name: "Private" }));
 	await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));

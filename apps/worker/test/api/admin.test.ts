@@ -178,7 +178,7 @@ describe("the editor lists (Admin)", () => {
 	test("recurring items with their schedules", async () => {
 		const res = await gomez.api.recurring.$get({ query: {} });
 		const { recurring } = ok(res, await res.json());
-		expect(recurring).toHaveLength(7);
+		expect(recurring).toHaveLength(8);
 		expect(recurring.find((r) => r.id === "recurring-001")).toEqual({
 			id: "recurring-001",
 			name: "Gomez's dividends",

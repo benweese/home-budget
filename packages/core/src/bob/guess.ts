@@ -33,7 +33,10 @@ const BALANCE =
 const PAYDAY =
 	/\b(?:payday|paycheck|paychecks|get paid|gets paid|paid next|when(?: are| do) we (?:get )?paid)\b/i;
 const UPCOMING = /\b(?:bills?|upcoming|coming up|due|recurring|what(?:'s| is) next)\b/i;
+const THIS_WEEK = /\b(?:this week|next (?:7|seven) days|week ahead)\b/i;
+const WEEK_BILLS = /\b(?:bills?|due|coming(?: up)?|upcoming|week ahead)\b/i;
 const FUNDS = /\bfunds?\b/i;
+const YEAR_REVIEW = /\byear in review\b/i;
 const ENVELOPES = /\b(?:envelopes?|left|remaining|budget|groceries|shopping|eating out)\b/i;
 
 const isWordChar = (char: string | undefined): boolean => char !== undefined && /[\p{L}\p{N}]/u.test(char);
@@ -106,7 +109,7 @@ export function bobQuestionSaysDay(question: string, date: string): boolean {
 /**
  * The tool a question most likely means, or nothing. A question with exactly one amount and a spending word is a spend check
  * (an envelope the question names, from `envelopeNames`, rides along; "tomorrow" sets the day); a question that says why the
- * low point is low explains it; the rest go by keyword, the first match winning in the order balances, payday, bills, funds,
+ * low point is low explains it; the rest go by keyword, the first match winning in the order balances, payday, the week's bills, bills, funds,
  * envelopes.
  */
 export function guessToolCall(
@@ -132,9 +135,13 @@ function pick(question: string, envelopeNames: readonly string[]): BobToolCall |
 		};
 	}
 	if (amounts.length > 1 && SPEND.test(question)) return undefined;
+	if (YEAR_REVIEW.test(question)) return { tool: "year_review" };
 	if (WHY.test(question) && LOW.test(question)) return { tool: "explain_low_point" };
 	if (PAYDAY.test(question)) return { tool: "next_payday" };
 	if (BALANCE.test(question) || LOW.test(question)) return { tool: "balances" };
+	if (THIS_WEEK.test(question) && WEEK_BILLS.test(question) && !/\bleft\b/i.test(question)) {
+		return { tool: "week_ahead" };
+	}
 	if (UPCOMING.test(question)) return { tool: "upcoming" };
 	if (FUNDS.test(question)) return { tool: "funds" };
 	if (ENVELOPES.test(question)) return { tool: "envelopes" };

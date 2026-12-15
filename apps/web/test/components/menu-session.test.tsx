@@ -77,7 +77,15 @@ const menuTexts = (root: HTMLElement) =>
 		a.textContent.replace(/, \d+ flags?\d+$/, ""),
 	);
 
-const PAGES = ["Can I spend this?", "Dashboard", "The Lynx Ledger", "Envelopes", "Savings plans", "Ask Bob"];
+const PAGES = [
+	"Can I spend this?",
+	"Dashboard",
+	"The Lynx Ledger",
+	"Envelopes",
+	"Savings plans",
+	"What if",
+	"Ask Bob",
+];
 /** What the sidebar says once the session is read: the pages, and the foot naming the person (the role changes the Account page's lists, not the sidebar). */
 const ADMIN_MENU = [...PAGES, "Gomez Account and settings"];
 /** While it can't be read: the same pages and a plain Account link. */
@@ -94,7 +102,7 @@ async function openShell(path: string): Promise<HTMLElement> {
 test("the session can't be read: the page opens, the foot is a plain Account link, a quiet line says why, nothing is thrown", async () => {
 	const root = await openShell("/spend");
 	await expect.element(page.getByText("Couldn't load your name. Some links may be missing.")).toBeVisible();
-	await expect.poll(() => menuTexts(root).length).toBe(7);
+	await expect.poll(() => menuTexts(root).length).toBe(8);
 	expect(menuTexts(root)).toEqual(UNKNOWN_MENU);
 	expect(root.querySelector(".site-person button")).toBeNull();
 	// A rejection nobody caught is reported at the end of the task that made it: one more turn of the event loop is enough.

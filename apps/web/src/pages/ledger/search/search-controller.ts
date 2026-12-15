@@ -177,6 +177,15 @@ export function createLedgerSearchController(source: DataSource) {
 		if (done === "ok" && nextCursor.value === undefined) focusOn("results");
 	}
 
+	/** Asks for one tag (a chip under a Ledger line): puts it in the Tag field, opens More filters, and searches. */
+	async function searchTag(tag: string): Promise<void> {
+		batch(() => {
+			form.value = { ...EMPTY_FIND_FORM, tag };
+			moreOpen.value = true;
+		});
+		await search();
+	}
+
 	/** Puts the form back to nothing typed, reads every line again, and sends focus to the Find box. */
 	async function clear(): Promise<void> {
 		batch(() => {
@@ -189,6 +198,7 @@ export function createLedgerSearchController(source: DataSource) {
 
 	return {
 		open,
+		searchTag,
 		form,
 		errors,
 		moreOpen,
