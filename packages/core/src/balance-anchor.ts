@@ -9,7 +9,7 @@
  * up to today, go on top. Where an entry came from does not matter: a balance reported on one day cannot hold a line
  * the bank dated on a later day, whether the line was typed, loaded from a bank file after the balance was taken, or
  * confirmed by reconcile since. (A live pull rewrites the balance and its as-of together, so a fresh balance has
- * nothing after its day; the pull stamps the pull moment when the bank's own balance-date lags its lines, see
+ * nothing after its day; the pull stamps its newest posted line's moment when the bank's own balance-date lags its lines, see
  * `balanceAsOf` in the Worker's pull/persist.ts.) Pure.
  */
 

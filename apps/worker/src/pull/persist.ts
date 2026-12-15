@@ -92,7 +92,8 @@ function balanceAsOf(bank: BankAccount, at: string): string {
 		if (!tx.pending && tx.postedAt !== undefined && Date.parse(tx.postedAt) > Date.parse(latest))
 			latest = tx.postedAt;
 	}
-	return latest;
+	// A line dated after the pull itself (clock skew) must not push the stamp past the pull.
+	return Date.parse(latest) > Date.parse(at) ? at : latest;
 }
 
 /** `db.batch` wants a non-empty tuple; there is always at least the run row. */
