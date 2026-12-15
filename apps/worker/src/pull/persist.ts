@@ -81,7 +81,8 @@ const stamp = (now: string): string => now.replace(/[^0-9A-Za-z]/g, "");
  * When the stored balance counts as taken. The bank's own balance-date can lag the lines in the same answer (over a
  * weekend it may still say Friday while Monday's lines are posted), yet the balance already holds those lines. An as-of
  * day before a posted line's day would make the app add that line on top again, so such an answer is stamped with the
- * pull's own moment instead.
+ * pull's own moment instead. This trusts the lines over the balance-date: a balance that really is stale (lines
+ * posted after it that it does not hold) would now be under-counted; the answer can't tell the two apart.
  */
 function balanceAsOf(bank: BankAccount, at: string): string {
 	if (bank.balanceAt === undefined) return at;
