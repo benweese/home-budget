@@ -31,10 +31,10 @@ describe("the Addams bill calendar", () => {
 	it("January is fully inside the forecast", () => {
 		const cal = billCalendar(snap, demoNow, "2027-01");
 		expect(cal.coverage).toBe("full");
-		expect(cal.count).toBe(10);
-		expect(cal.totalCents).toBe(-184_650);
+		expect(cal.count).toBe(11);
+		expect(cal.totalCents).toBe(-185_649);
 		expect(cal.incomeCents).toBe(765_000);
-		expect(cal.lowest).toEqual({ date: "2027-01-10", cents: 1_139_690, level: "ok" });
+		expect(cal.lowest).toEqual({ date: "2027-01-10", cents: 1_138_691, level: "ok" });
 	});
 
 	it("March holds only its first two days of forecast, April is beyond it with no numbers", () => {
@@ -44,7 +44,7 @@ describe("the Addams bill calendar", () => {
 			"2027-03-01",
 			"2027-03-02",
 		]);
-		expect(march.lowest).toEqual({ date: "2027-03-01", cents: 2_026_890, level: "ok" });
+		expect(march.lowest).toEqual({ date: "2027-03-02", cents: 2_023_893, level: "ok" });
 		const april = billCalendar(snap, demoNow, "2027-04");
 		expect(april.coverage).toBe("beyond");
 		expect(april.count).toBe(0);

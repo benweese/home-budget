@@ -238,6 +238,7 @@ test("desktop, admin: the sidebar is one flat list of the six everyday pages in 
 		null,
 		null,
 		null,
+		null,
 	]);
 	expect(links.map((a) => a.getAttribute("href"))).toEqual([
 		"/spend?as=admin",
@@ -283,6 +284,7 @@ test("desktop, admin: on a Manage page no page link is marked, and the foot link
 	await page.viewport(1280, 900);
 	const root = await readyShell("/cards", "?as=admin");
 	expect(visibleNavLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([
+		null,
 		null,
 		null,
 		null,
@@ -385,7 +387,7 @@ test("phone, admin: the Menu panel has the same six pages and the Account link u
 	await page.viewport(1280, 900);
 	// Widened, the panel closes and the same navigation is the sidebar column, with the same pages.
 	await expect.poll(() => root.querySelector("dialog.site-panel")).toBeNull();
-	await expect.poll(() => visibleNavLinks(root).length).toBe(7);
+	await expect.poll(() => visibleNavLinks(root).length).toBe(8);
 	expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
 	expect(root.querySelector(".tab-bar")).toBeNull();
 });
@@ -415,7 +417,7 @@ test("keyboard, desktop: Tab walks the six pages in order, then the Account link
 	if (!(first instanceof HTMLElement)) throw new Error("no sidebar");
 	first.focus();
 	const walked: (string | null | undefined)[] = [pageName(document.activeElement?.textContent)];
-	for (let i = 0; i < 7; i++) {
+	for (let i = 0; i < 8; i++) {
 		await userEvent.tab();
 		walked.push(pageName(document.activeElement?.textContent));
 	}
