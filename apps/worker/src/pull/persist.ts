@@ -14,6 +14,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import { entryRows, type StoredEntry } from "../db/map.ts";
+import type { BankAccount } from "../simplefin/client.ts";
 import type { AccountMatch } from "./accounts.ts";
 
 export type RunOutcome = "ok" | "error" | "needs-relogin";
@@ -75,6 +76,21 @@ export interface PullSave {
 }
 
 const stamp = (now: string): string => now.replace(/[^0-9A-Za-z]/g, "");
+
+/**
+ * When the stored balance counts as taken. The bank's own balance-date can lag the lines in the same answer (over a
+ * weekend it may still say Friday while Monday's lines are posted), yet the balance already holds those lines. An as-of
+ * day before a posted line's day would make the app add that line on top again, so such an answer is stamped with the
+ * pull's own moment instead.
+ */
+function balanceAsOf(bank: BankAccount, at: string): string {
+	if (bank.balanceAt === undefined) return at;
+	const day = bank.balanceDate;
+	const lag =
+		day !== undefined &&
+		bank.transactions.some((tx) => !tx.pending && tx.posted !== undefined && tx.posted > day);
+	return lag ? at : bank.balanceAt;
+}
 
 /** `db.batch` wants a non-empty tuple; there is always at least the run row. */
 async function runBatch(db: Db, statements: readonly BatchItem<"sqlite">[]): Promise<unknown[]> {
@@ -308,7 +324,7 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 					.set({
 						balanceCents: bank.balanceCents,
 						availableCents: bank.availableCents,
-						balanceAsOf: bank.balanceAt ?? at,
+						balanceAsOf: balanceAsOf(bank, at),
 					})
 					.where(eq(t.accounts.id, match.row.id)),
 			);
