@@ -9,7 +9,13 @@
  * save writes nothing. A new envelope's id is made from the request id, so two copies of one press insert once.
  */
 
-import { envelopeSummary, shouldAutoClose, type EditorKind, type IsoDate } from "@home-budget/core";
+import {
+	envelopeSummary,
+	shouldAutoClose,
+	type EditorKind,
+	type FundGoalTarget,
+	type IsoDate,
+} from "@home-budget/core";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { z } from "zod";
@@ -194,9 +200,19 @@ export const updateChange = (before: EnvelopeFields, fields: EnvelopeFields): Ch
 		customEnd: fields.customEnd,
 		customCents: fields.customCents,
 		private: fields.private,
+		// A goal belongs to a fund (MR-320): an envelope made a budget carries none.
+		...(fields.kind === "fund" ? {} : { fundTargetCents: null, fundTargetDate: null }),
 	},
 	before,
 	after: fields,
+});
+
+/** Setting or clearing a fund's goal (MR-320): the amount and day replace what was there (null = none). */
+export const goalChange = (before: FundGoalTarget | undefined, goal: FundGoalTarget | null): Change => ({
+	action: "update",
+	set: { fundTargetCents: goal?.cents ?? null, fundTargetDate: goal?.date ?? null },
+	before: { goal: before ?? null },
+	after: { goal },
 });
 
 /** Closing: the closed day is today. */

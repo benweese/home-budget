@@ -9,6 +9,8 @@ import type { Envelope } from "../envelopes.ts";
 import type { ForecastEntry } from "../forecast.ts";
 import type { LedgerEntryFacts } from "../ledger.ts";
 import type { AliasRow, BankLineWords, MovementRow } from "../matching.ts";
+import type { PickerTag, TagWord } from "../defined-tags.ts";
+import type { TagTotalsView } from "../tag-totals.ts";
 import type { MonthKey } from "./months.ts";
 
 /** How many calendar months the page looks back, this one included, when none is asked for. */
@@ -48,6 +50,15 @@ export interface InsightsInput {
 	readonly movements: readonly MovementRow[];
 	readonly words: BankLineWords;
 	readonly historyStart?: IsoDate;
+	/**
+	 * What the tag totals card reads (MR-276): the defined tag list, the words that already mean something in notes, and the entries the
+	 * viewer may not read (their notes are masked already; their amounts still count, as Private). Left out: no tag totals in the view.
+	 */
+	readonly tags?: {
+		readonly defined: readonly PickerTag[];
+		readonly words: readonly TagWord[];
+		readonly hiddenEntryIds: readonly string[];
+	};
 }
 
 export interface InsightsOptions {
@@ -234,4 +245,6 @@ export interface InsightsView {
 	readonly topStores: TopStores;
 	readonly trend: readonly TrendRow[];
 	readonly highlights: readonly Highlight[];
+	/** This month's money by defined tag (MR-276); only when the input carried the tag list. */
+	readonly tagTotals?: TagTotalsView;
 }

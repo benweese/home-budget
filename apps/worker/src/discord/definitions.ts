@@ -7,7 +7,7 @@
  * letters, digits, `-` or `_`; a description is 1 to 100 characters.
  */
 
-import { TAX_PLACES } from "@home-budget/core";
+import { BUG_REPORT_LIMITS, TAX_PLACES } from "@home-budget/core";
 
 /** Discord's number for "slash command" and for a text option. */
 export const CHAT_INPUT = 1;
@@ -33,6 +33,9 @@ export const SPEND_TAX_NONE = "none";
 
 /** Discord takes at most 25 choices for one option; the table of tax places is far shorter, and a test holds it there. */
 export const MAX_OPTION_CHOICES = 25;
+
+/** The longest bill name `/bill` takes (the Recurring page's own longest name). */
+export const MAX_BILL_NAME_CHARS = 80;
 
 /** The longest envelope name or tag `/spend` takes (the Envelopes page's own longest name). */
 export const MAX_ENVELOPE_WORDS = 60;
@@ -139,6 +142,32 @@ export const COMMAND_ENTRIES: readonly CommandEntry[] = [
 	},
 	{
 		definition: {
+			name: "bill",
+			type: CHAT_INPUT,
+			description: "Set what a bill will be this time (only the next planned date)",
+			options: [
+				{
+					type: STRING_OPTION,
+					name: "name",
+					description: "The bill, as the Lynx Ledger names it",
+					required: true,
+					min_length: 1,
+					max_length: MAX_BILL_NAME_CHARS,
+				},
+				{
+					type: NUMBER_OPTION,
+					name: "amount",
+					description: "Dollars, like 84.50",
+					required: true,
+					min_value: 0.01,
+					max_value: MAX_SPEND_DOLLARS,
+				},
+			],
+		},
+		help: "/bill name amount: set what a bill will be this time. It changes only the bill's next planned date, never the recurring amount, and the Lynx Ledger's Put it back undoes it.",
+	},
+	{
+		definition: {
 			name: "envelopes",
 			type: CHAT_INPUT,
 			description: "What is left in each open envelope",
@@ -148,6 +177,24 @@ export const COMMAND_ENTRIES: readonly CommandEntry[] = [
 	{
 		definition: { name: "funds", type: CHAT_INPUT, description: "What is in each fund, and what is owed" },
 		help: "/funds: what is in each fund and what savings owes checking.",
+	},
+	{
+		definition: {
+			name: "bug",
+			type: CHAT_INPUT,
+			description: "Report a problem with the app",
+			options: [
+				{
+					type: STRING_OPTION,
+					name: "text",
+					description: "What went wrong? Don't type account numbers or amounts",
+					required: true,
+					min_length: 1,
+					max_length: BUG_REPORT_LIMITS.maxChars,
+				},
+			],
+		},
+		help: "/bug text: report a problem with the app. It is logged so it can be fixed. Don't type account numbers or amounts.",
 	},
 	{
 		definition: { name: "help", type: CHAT_INPUT, description: "See what Budget Bob can do here" },

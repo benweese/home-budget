@@ -8,15 +8,120 @@ import { useLabelledBy } from "../../components/StateScope.tsx";
 import type { FlagsController, FlagsLoad } from "./flags-controller.ts";
 import { useFlagFocus } from "./use-flag-focus.ts";
 
-/** The name a Dismiss button gives a screen reader: it starts with the visible word and tells two flags of one kind apart. */
-export const dismissLabel = (flag: Flag): string =>
+/** What a flag's answer buttons say, in full: the visible words, then which flag (two of one kind differ by amount and day). */
+const answerLabel = (words: string, flag: Flag): string =>
 	flag.amountCents === 0
-		? `Dismiss: ${flag.title}, ${formatDay(flag.date)}`
-		: `Dismiss: ${flag.title}, ${formatMoney(Math.abs(flag.amountCents))}, ${formatDay(flag.date)}`;
+		? `${words}: ${flag.title}, ${formatDay(flag.date)}`
+		: `${words}: ${flag.title}, ${formatMoney(Math.abs(flag.amountCents))}, ${formatDay(flag.date)}`;
 
-/** One flag: how much it matters in words, what it is, why, the amount, and Dismiss. */
-function FlagItem({ flag, flags }: { flag: Flag; flags: FlagsController }) {
+/** The visible words of the two answers. */
+export const FINE_WORDS = "It's fine";
+export const REMIND_WORDS = "Remind me in a week";
+/** The admin's third answer on a price that went up: the rule changes from the charge's day on (MR-256). */
+export const UPDATE_RULE_WORDS = "Yes, update the recurring amount";
+/** The visible words of the two answers that leave the recurring amount alone: "It's fine" is "No, just this time". */
+export const NO_JUST_THIS_WORDS = "No, just this time";
+/** A Member's way to ask the admin for that update (MR-282): one press, the flag then says who asked. */
+export const ASK_ADMIN_WORDS = "Ask the admin to update it";
+export const askAdminLabel = (flag: Flag): string => answerLabel(ASK_ADMIN_WORDS, flag);
+export const updateRuleLabel = (flag: Flag): string => answerLabel(UPDATE_RULE_WORDS, flag);
+
+/** The name of a flag's "It's fine" button for a screen reader: it starts with the visible words and tells two flags of one kind apart. */
+export const fineLabel = (flag: Flag): string => answerLabel(FINE_WORDS, flag);
+/** The name of a flag's "Remind me in a week" button, made the same way. */
+export const remindLabel = (flag: Flag): string => answerLabel(REMIND_WORDS, flag);
+
+/**
+ * The two answers to a flag, side by side where they fit and stacked where they don't (they wrap, so the largest text and a 320px
+ * screen never push the page sideways). "It's fine" carries `data-flag-item` when `itemRef` is set, so after an Undo focus comes back
+ * to the flag's own control.
+ */
+export function FlagAnswers({
+	flag,
+	flags,
+	itemRef = false,
+}: {
+	flag: Flag;
+	flags: FlagsController;
+	itemRef?: boolean;
+}) {
 	const busy = flags.busy.value.has(flag.id);
+	const updatable = flag.facts.rule === "price-up" && flags.canChangeRule.value;
+	const askable = flag.facts.rule === "price-up" && flag.asked === undefined && flags.canAsk.value;
+	const askedText = flag.facts.rule === "price-up" ? flags.askedText(flag) : undefined;
+	return (
+		<>
+			{askedText !== undefined && (
+				<p
+					class="flag-asked"
+					tabIndex={-1}
+					ref={(element) => {
+						element?.setAttribute("data-flag-ask", flag.id);
+					}}
+				>
+					<Icon name="info" />
+					<span>{askedText}</span>
+				</p>
+			)}
+			<div class="flag-actions">
+				{askable && (
+					<Button
+						variant="secondary"
+						label={askAdminLabel(flag)}
+						busy={busy}
+						onPress={() => {
+							void flags.askAdmin(flag);
+						}}
+					>
+						{ASK_ADMIN_WORDS}
+					</Button>
+				)}
+				{updatable && (
+					<Button
+						variant="secondary"
+						label={updateRuleLabel(flag)}
+						busy={busy}
+						onPress={() => {
+							void flags.updateRule(flag);
+						}}
+					>
+						{UPDATE_RULE_WORDS}
+					</Button>
+				)}
+				<Button
+					variant="secondary"
+					label={updatable ? answerLabel(NO_JUST_THIS_WORDS, flag) : fineLabel(flag)}
+					busy={busy}
+					{...(itemRef
+						? {
+								buttonRef: (element: HTMLButtonElement | null) => {
+									element?.setAttribute("data-flag-item", flag.id);
+								},
+							}
+						: {})}
+					onPress={() => {
+						void flags.dismiss(flag);
+					}}
+				>
+					{updatable ? NO_JUST_THIS_WORDS : FINE_WORDS}
+				</Button>
+				<Button
+					variant="secondary"
+					label={remindLabel(flag)}
+					busy={busy}
+					onPress={() => {
+						void flags.remind(flag);
+					}}
+				>
+					{REMIND_WORDS}
+				</Button>
+			</div>
+		</>
+	);
+}
+
+/** One flag: how much it matters in words, what it is, why, the amount, and its two answers. */
+function FlagItem({ flag, flags }: { flag: Flag; flags: FlagsController }) {
 	return (
 		<li class={`flag-item flag-item--${flag.severity}`}>
 			<p class="flag-top">
@@ -35,26 +140,12 @@ function FlagItem({ flag, flags }: { flag: Flag; flags: FlagsController }) {
 			</p>
 			<h3 class="flag-title">{flag.title}</h3>
 			<p class="flag-reason">{flag.reason}</p>
-			<p class="flag-actions">
-				<Button
-					variant="secondary"
-					label={dismissLabel(flag)}
-					busy={busy}
-					buttonRef={(element) => {
-						element?.setAttribute("data-flag-item", flag.id);
-					}}
-					onPress={() => {
-						void flags.dismiss(flag);
-					}}
-				>
-					Dismiss
-				</Button>
-			</p>
+			<FlagAnswers flag={flag} flags={flags} itemRef />
 		</li>
 	);
 }
 
-/** A dismissed flag, with the way back. */
+/** An answered flag (It's fine or Remind me), with the way back. */
 export function UndoLine({ flags, id, text }: { flags: FlagsController; id: string; text: string }) {
 	const busy = flags.busy.value.has(id);
 	return (
@@ -104,6 +195,7 @@ export function FlagsBody({ load, flags }: FlagsBodyProps) {
 
 function FlagsReady({ view, flags }: { view: FlagsView; flags: FlagsController }) {
 	const lines = flags.dismissedLines.value;
+	const ruleLines = flags.ruleLines.value;
 	const failure = flags.failure.value;
 	return (
 		<>
@@ -129,13 +221,29 @@ function FlagsReady({ view, flags }: { view: FlagsView; flags: FlagsController }
 						))}
 					</ul>
 					{view.moreCount > 0 && (
-						<p class="flag-more">{`And ${String(view.moreCount)} more. Dismiss one to see the next.`}</p>
+						<p class="flag-more">{`And ${String(view.moreCount)} more. Answer one to see the next.`}</p>
 					)}
 					<p class="dash-widget-sub">{view.checkedText}</p>
 				</>
 			)}
+			{ruleLines.length > 0 && (
+				<ul class="flag-undo-list" aria-label="Recurring amounts updated just now">
+					{ruleLines.map((line) => (
+						<li
+							key={line.flagId}
+							class="flag-undo"
+							tabIndex={-1}
+							ref={(element) => {
+								element?.setAttribute("data-flag-rule", line.flagId);
+							}}
+						>
+							<span>{line.text}</span>
+						</li>
+					))}
+				</ul>
+			)}
 			{lines.length > 0 && (
-				<ul class="flag-undo-list" aria-label="Dismissed just now">
+				<ul class="flag-undo-list" aria-label="Answered just now">
 					{lines.map((line) => (
 						<UndoLine key={line.flag.id} flags={flags} id={line.flag.id} text={line.text} />
 					))}

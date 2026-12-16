@@ -39,8 +39,19 @@ async function addSocks() {
 // ---------------------------------------------------------------------------------------------------------------
 // States of the list
 
-test("empty: says nothing was added lately, in words, with no list", async () => {
+test("the plain demo shows four rows: who added them, and what each can still do", async () => {
 	const { root } = await open();
+	expect(rows(root).map((li) => li.querySelector(".spend-recent-label")?.textContent)).toEqual([
+		"The Raven's Roost",
+		"Private",
+		"Hemlock & Co.",
+		"Venmo payment",
+	]);
+	await expect.element(page.getByText(/^Nothing added lately/)).not.toBeInTheDocument();
+});
+
+test("empty: says nothing was added lately, in words, with no list", async () => {
+	const { root } = await open({ scenario: "empty" });
 	await expect.element(page.getByText(/^Nothing added lately\./)).toBeVisible();
 	expect(rows(root)).toHaveLength(0);
 	expect(list(root).querySelector("ul")).toBeNull();
@@ -75,7 +86,7 @@ test("many, as the admin: sees the private envelope's name, and may undo the Mem
 });
 
 test("one: after Add it the list has the entry with an Undo button of at least 44px", async () => {
-	const { root } = await open({ tax: "off" });
+	const { root } = await open({ scenario: "empty", tax: "off" });
 	await addSocks();
 	await expect.element(page.getByText(/^Nothing added lately/)).not.toBeInTheDocument();
 	const items = rows(root);
@@ -164,7 +175,7 @@ test("while an Undo is on its way its button says so and presses do nothing", as
 // The Undo flows
 
 test("Add it offers Undo in its message; pressing it takes the entry back, says so, and focus is in the status box", async () => {
-	const { root } = await open({ tax: "off" });
+	const { root } = await open({ scenario: "empty", tax: "off" });
 	await addSocks();
 	await expect.element(page.getByText(/^Added \$15\.00 for "socks"/)).toBeVisible();
 	await page.getByRole("button", { name: "Undo adding socks, $15.00" }).click();

@@ -139,18 +139,21 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-aliases")).toBe(66);
 	expect(count("g-tidy")).toBe(22);
 	expect(count("g-cards")).toBe(39);
-	expect(count("g-recurring")).toBe(52);
-	expect(count("g-envelopes-page")).toBe(58);
+	expect(count("g-recurring")).toBe(55);
+	expect(count("g-envelopes-page")).toBe(64);
 	expect(count("g-weekly-amount")).toBe(14);
 	expect(count("g-movements")).toBe(35);
-	expect(count("g-bob")).toBe(40);
-	expect(count("g-flags")).toBe(12);
+	expect(count("g-bob")).toBe(41);
+	expect(count("g-report")).toBe(15);
+	expect(count("g-flags")).toBe(19);
 	expect(count("g-plans")).toBe(24);
-	expect(count("g-values")).toBe(56);
+	expect(count("g-bill-calendar")).toBe(9);
+	expect(count("g-values")).toBe(63);
 	expect(count("g-dash")).toBe(17);
-	expect(count("g-ledger")).toBe(56);
+	expect(count("g-ledger")).toBe(67);
 	expect(count("g-find")).toBe(16);
 	expect(count("g-search")).toBe(12);
+	expect(count("g-rule-offer")).toBe(9);
 });
 
 test("each state of the Lynx Ledger has a caption, and the Danger zone says its colour in words", async () => {
@@ -298,7 +301,15 @@ test("the sidebar's states: the flat list, the badge, the foot's Account link in
 	};
 	const pages = (el: Element) =>
 		[...el.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) => a.textContent);
-	const SIX = ["Can I spend this?", "Dashboard", "The Lynx Ledger", "Envelopes", "Savings plans", "Ask Bob"];
+	const SIX = [
+		"Can I spend this?",
+		"Dashboard",
+		"The Lynx Ledger",
+		"Bill calendar",
+		"Envelopes",
+		"Savings plans",
+		"Ask Bob",
+	];
 	// The flat list: no group, summary or heading in it, the same six pages for both people, the current page marked.
 	const admin = state("Flat list for the admin");
 	expect(pages(admin)).toEqual(SIX);
@@ -569,7 +580,7 @@ test("the Settings editor states show the form, every kind of mistake, going liv
 		"Disconnect the bank",
 		"There is a problem",
 		"No setting matches that.",
-		"Showing 1 of 25.",
+		"Showing 1 of 27.",
 		"Go to escrow",
 	]) {
 		expect(text, words).toContain(words);
@@ -646,11 +657,26 @@ test("the Flags states each have a caption, show the Private charge's amount wit
 	expect(gomez?.textContent).toContain("210.00");
 	const morticia = states.find((s) => s.textContent.includes("Morticia's list"));
 	expect(morticia?.textContent).toContain("Hemlock");
-	// The open Ledger line shows its reason and Dismiss; the closed one only its summary.
+	// The open Ledger line shows its reason and both answers; the closed one only its summary.
 	const closed = states.find((s) => s.textContent.includes("a flag, closed"));
 	expect(closed?.querySelector("details")?.hasAttribute("open")).toBe(false);
 	const open = states.find((s) => s.textContent.includes("a flag, open"));
 	expect(open?.querySelector("details")?.hasAttribute("open")).toBe(true);
+	expect(open?.textContent).toContain("It's fine");
+	expect(open?.textContent).toContain("Remind me in a week");
+	// A price that went up sits under its line like the other charge flags, with its reason and both answers.
+	const rise = states.find((s) => s.textContent.includes("a price that went up, open"));
+	expect(rise?.querySelector("details")?.hasAttribute("open")).toBe(true);
+	expect(rise?.textContent).toContain("Flag: price went up");
+	expect(rise?.textContent).toContain(
+		"Moat Fitness went from $45.00 to $49.00 (up $4.00, 8%), compared with the charge on Sun, Nov 1.",
+	);
+	expect(rise?.textContent).toContain("Remind me in a week");
+	// Each answer has its own Undo line, saying which it was and the day a reminder comes back.
+	expect(section?.textContent).toContain("It's fine: Bigger than usual.");
+	expect(section?.textContent).toContain(
+		"Reminded in a week: Bigger than usual. It comes back on Thu, Dec 10.",
+	);
 });
 
 test("the docked Ask Bob box has a state for each situation, each named for the box, and none of them moves focus", async () => {
@@ -823,8 +849,8 @@ test("the gallery draws every state of the five Insights widgets (MR-230)", asyn
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-insights']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
-	// Five widgets times four states (figures, loading, error, not enough history), and four histories that change what is said.
-	expect(states).toHaveLength(24);
+	// Six widgets times four states (figures, loading, error, not enough history), and four histories that change what is said.
+	expect(states).toHaveLength(28);
 	const text = (el: Element | undefined) => el?.textContent.replace(/\s+/g, " ") ?? "";
 	for (const title of [
 		"Highlights",
@@ -832,6 +858,7 @@ test("the gallery draws every state of the five Insights widgets (MR-230)", asyn
 		"Spend by envelope",
 		"Top stores",
 		"Last few months",
+		"Tag totals",
 	]) {
 		const own = states.filter((s) => text(s).includes(title));
 		expect(own.length, title).toBeGreaterThanOrEqual(4);

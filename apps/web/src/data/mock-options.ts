@@ -11,6 +11,7 @@ import type {
 	TagsScenario,
 	EnvelopesScenario,
 	InsightsScenario,
+	YearReviewScenario,
 	RecurringScenario,
 	MovementsScenario,
 	PlansScenario,
@@ -62,9 +63,9 @@ export interface MockOptions {
 	readonly cards?: CardsScenario;
 	/** Which list the Tags page starts with (`?tags=list|empty|problems`); none = the usual list. */
 	readonly tags?: TagsScenario;
-	/** Which table the Recurring items page starts with (`?recurring=list|empty|problems|history`); none = the usual list. */
+	/** Which table the Recurring items page starts with (`?recurring=list|empty|problems|history|kinds|subscriptions`); none = the usual list. */
 	readonly recurring?: RecurringScenario;
-	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off`); none = the usual rows. */
+	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off|floor`); none = the usual rows. */
 	readonly settings?: SettingsScenario;
 	/** Which envelopes the Envelopes page starts with (`?envelopes=list|empty`); none = the usual household. */
 	readonly envelopes?: EnvelopesScenario;
@@ -76,9 +77,17 @@ export interface MockOptions {
 	readonly place?: string;
 	/** Which table the Money movements page starts with (`?movements=list|empty|problems`); none = the usual list. */
 	readonly movements?: MovementsScenario;
+	/** How "Report a problem" starts (`?bugreport=on|off|limit|fail`): set up (the usual), not set up, over the hourly limit, or GitHub refusing. */
+	readonly bugReport?: MockBugReportStart;
 	/** How much history the Insights widgets have (`?insights=history|one-month|partial|empty`); none = four months. */
 	readonly insights?: InsightsScenario;
+	/** How much history the Year in review has (`?yearreview=full|partial|one-month|empty|no-hours`); none = fifteen months, with hours set. */
+	readonly yearReview?: YearReviewScenario;
 }
+
+/** The states "Report a problem" can start in on the mock (`?bugreport=...`). */
+export const MOCK_BUG_REPORT_STARTS = ["on", "off", "limit", "fail"] as const;
+export type MockBugReportStart = (typeof MOCK_BUG_REPORT_STARTS)[number];
 
 /** The histories the mock Insights widgets can start with (`?insights=...`). */
 export const MOCK_INSIGHTS_STARTS = [
@@ -88,6 +97,15 @@ export const MOCK_INSIGHTS_STARTS = [
 	"empty",
 ] as const satisfies readonly InsightsScenario[];
 
+/** The histories the mock Year in review can start with (`?yearreview=...`). */
+export const MOCK_YEAR_REVIEW_STARTS = [
+	"full",
+	"partial",
+	"one-month",
+	"empty",
+	"no-hours",
+] as const satisfies readonly YearReviewScenario[];
+
 /** The tables the mock Recurring items page can start with (`?recurring=...`). */
 export const MOCK_RECURRING_STARTS = [
 	"list",
@@ -95,6 +113,7 @@ export const MOCK_RECURRING_STARTS = [
 	"problems",
 	"history",
 	"kinds",
+	"subscriptions",
 ] as const satisfies readonly RecurringScenario[];
 /** The states the mock Settings editor can start in (`?settings=...`). */
 export const MOCK_SETTINGS_STARTS = [
@@ -102,10 +121,15 @@ export const MOCK_SETTINGS_STARTS = [
 	"bare",
 	"scheduled",
 	"off",
+	"floor",
 ] as const satisfies readonly SettingsScenario[];
 
 /** The households the mock Envelopes page can start with (`?envelopes=...`). */
-export const MOCK_ENVELOPES_STARTS = ["list", "empty"] as const satisfies readonly EnvelopesScenario[];
+export const MOCK_ENVELOPES_STARTS = [
+	"list",
+	"empty",
+	"goals",
+] as const satisfies readonly EnvelopesScenario[];
 
 /** The households the mock Savings plans page can start with (`?plans=...`). */
 export const MOCK_PLANS_STARTS = ["list", "empty", "lean"] as const satisfies readonly PlansScenario[];
@@ -148,6 +172,8 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const plans = MOCK_PLANS_STARTS.find((s) => s === params.get("plans"));
 	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
 	const insights = MOCK_INSIGHTS_STARTS.find((s) => s === params.get("insights"));
+	const yearReview = MOCK_YEAR_REVIEW_STARTS.find((s) => s === params.get("yearreview"));
+	const bugReport = MOCK_BUG_REPORT_STARTS.find((s) => s === params.get("bugreport"));
 	const place = TAX_PLACES.find((p) => p.id === params.get("place"))?.id;
 	const raw = params.get("now");
 	const now = raw === null || raw === "" ? undefined : new Date(raw);
@@ -166,6 +192,8 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(plans === undefined ? {} : { plans }),
 		...(movements === undefined ? {} : { movements }),
 		...(insights === undefined ? {} : { insights }),
+		...(yearReview === undefined ? {} : { yearReview }),
+		...(bugReport === undefined ? {} : { bugReport }),
 		...(params.get("tax") === "off" ? { tax: "off" as const } : {}),
 		...(place === undefined ? {} : { place }),
 	};

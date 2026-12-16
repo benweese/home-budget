@@ -9,8 +9,12 @@ export interface CommandInput {
 	readonly now: Date;
 	/** The options the person filled in, by name. */
 	readonly options: ReadonlyMap<string, string | number | boolean>;
+	/** The Discord user who typed the command, when Discord said who (a write is made as the person this maps to). */
+	readonly userId?: string | undefined;
 	/** Asks Bob (as the household, in the Member's view; a request that writes is proposed for the person the Discord user maps to) and returns the message to post, with its buttons when Bob proposed something. Never throws. */
 	readonly ask: (question: string) => Promise<string | DiscordMessage>;
+	/** Files a problem report (`/bug`) as the Discord user who typed it and returns the line to post. Never throws. */
+	readonly report: (text: string) => Promise<string>;
 }
 
 export type CommandReply =

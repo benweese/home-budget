@@ -19,7 +19,7 @@ import {
 import { demoToday, entries, envelopes, moves, people, settings } from "./addams.ts";
 
 /** The states the page shows: the usual household, and one with no custom or fund envelope yet. */
-export type EnvelopesScenario = "list" | "empty";
+export type EnvelopesScenario = "list" | "empty" | "goals";
 
 /** "Family reunion": a shared budget envelope, open now, with some spent. */
 export const reunionFacts = (): EnvelopeFacts => ({
@@ -38,6 +38,56 @@ export const reunionFacts = (): EnvelopeFacts => ({
 	builtIn: false,
 	version: 0,
 });
+
+const goalFund = (
+	id: string,
+	name: string,
+	start: string,
+	end: string,
+	cents: number,
+	leftCents: number,
+	goal: NonNullable<NonNullable<EnvelopeFacts["fund"]>["goal"]> | undefined,
+): EnvelopeFacts => ({
+	id,
+	name,
+	tag: id,
+	kind: "fund",
+	cadence: "custom",
+	start: parseIsoDate(start),
+	end: parseIsoDate(end),
+	amountCents: cents,
+	spentCents: cents - leftCents,
+	leftCents,
+	private: false,
+	createdBy: "morticia",
+	builtIn: false,
+	version: 0,
+	fund: {
+		startCents: cents,
+		spentCents: cents - leftCents,
+		returnedCents: 0,
+		paidBackCents: 0,
+		...(goal === undefined ? {} : { goal }),
+	},
+});
+
+/**
+ * The "goals" state (MR-320): Uncle Fester's gift gets a goal it is behind on, and four more funds show the other standings on the
+ * demo's day (Thu Dec 3, 2026): ahead, done, no day set, and the day passed. (A fund with no weekly amount is ahead when it
+ * holds more than the pace line from nothing on its first day to the amount on the goal's day.)
+ */
+export const goalFundFacts = (): EnvelopeFacts[] => [
+	goalFund("camp", "Summer camp fund", "2026-11-01", "2027-06-30", 48_000, 48_000, {
+		cents: 50_000,
+		date: parseIsoDate("2027-01-15"),
+	}),
+	goalFund("piano", "Piano fund", "2026-11-01", "2027-03-01", 20_000, 20_000, { cents: 20_000 }),
+	goalFund("bike", "Bike fund", "2026-11-15", "2027-05-01", 12_000, 12_000, { cents: 50_000 }),
+	goalFund("skates", "Skates fund", "2026-10-01", "2026-12-31", 30_000, 22_000, {
+		cents: 30_000,
+		date: parseIsoDate("2026-11-20"),
+	}),
+];
 
 /** The household's envelopes as facts, numbers from the envelope rules on the demo's entries and moves. */
 export function envelopeFacts(scenario: EnvelopesScenario = "list"): EnvelopeFacts[] {
@@ -73,12 +123,22 @@ export function envelopeFacts(scenario: EnvelopesScenario = "list"): EnvelopeFac
 								returnedCents: summary.fund.returned,
 								paidBackCents: summary.fund.paidBack,
 								...(summary.fund.adjusted === undefined ? {} : { adjustedCents: summary.fund.adjusted }),
+								...(envelope.goal === undefined ? {} : { goal: envelope.goal }),
 							},
 						}),
 			},
 		];
 	});
-	return scenario === "empty" ? facts : [...facts, reunionFacts()];
+	if (scenario === "empty") return facts;
+	if (scenario === "goals") {
+		const withGoal = facts.map((f) =>
+			f.id === "fester" && f.fund !== undefined
+				? { ...f, fund: { ...f.fund, goal: { cents: 60_000, date: parseIsoDate("2026-12-20") } } }
+				: f,
+		);
+		return [...withGoal, reunionFacts(), ...goalFundFacts()];
+	}
+	return [...facts, reunionFacts()];
 }
 
 /** Words a note already gives a meaning: `none`, `private`, each person's own tag and the household's, and the tags' other spellings. */

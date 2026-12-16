@@ -60,6 +60,7 @@ describe("the sections", () => {
 			"family_loan_owed",
 			"family_lender_name",
 			"add_sanity_cap",
+			"low_balance_floor",
 			"sales_tax_place",
 		]);
 		expect(keysIn("bank")).toEqual(["job_pull_hours"]);
@@ -70,7 +71,7 @@ describe("the sections", () => {
 			"discord_user_member",
 			"virtual_card_owner",
 		]);
-		expect(keysIn("household")).toEqual(["time_zone"]);
+		expect(keysIn("household")).toEqual(["hours_per_week", "time_zone"]);
 	});
 
 	it("keep going live with the risky changes, and the bank's own wording under the words", () => {
@@ -153,7 +154,7 @@ describe("the list of sections", () => {
 		const money = sectionEntry({ plan: plan("money"), shown: shownOf("money"), missing: [] });
 		expect(money.id).toBe("money");
 		expect(money.title).toBe("Money");
-		expect(money.summary).toBe("Cushion: $500.00, Escrow: Not set and 4 more");
+		expect(money.summary).toBe("Cushion: $500.00, Escrow: Not set and 5 more");
 		expect(money.flag).toBeUndefined();
 	});
 
@@ -164,7 +165,7 @@ describe("the list of sections", () => {
 
 	it("lists every setting when there are no more than two, with no 'and more'", () => {
 		const household = sectionEntry({ plan: plan("household"), shown: shownOf("household"), missing: [] });
-		expect(household.summary).toBe("Household time zone: Not set");
+		expect(household.summary).toBe("Hours worked in a week: Not set, Household time zone: Not set");
 	});
 
 	it("counts the bank's own wording with the words, and says 'and 1 more' for one left over", () => {
@@ -189,7 +190,7 @@ describe("the list of sections", () => {
 			missing: [],
 			fact: "Fact: Yes",
 		});
-		expect(many.summary).toBe("Fact: Yes, Cushion: $500.00 and 5 more");
+		expect(many.summary).toBe("Fact: Yes, Cushion: $500.00 and 6 more");
 	});
 
 	it("falls back to the section's own line when a search leaves it nothing to sum up", () => {

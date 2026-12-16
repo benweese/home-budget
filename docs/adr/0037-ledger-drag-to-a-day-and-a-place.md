@@ -1,4 +1,4 @@
-# 0034. Ledger: drag a line to a day and a place, with Move to a day
+# 0037. Ledger: drag a line to a day and a place, with Move to a day
 
 - **Status:** Accepted
 - **Date:** 2026-12-12

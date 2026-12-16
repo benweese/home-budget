@@ -1,0 +1,151 @@
+/* What if: one column in reading order, cards of at most 40rem (the chart's card a little wider). Colours, sizes and spacing come from the tokens; no animation. */
+
+.whatif {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.whatif > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.whatif-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	width: 100%;
+	max-width: 44rem;
+}
+.whatif-card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+	width: 100%;
+}
+.whatif-card > *,
+.whatif-body > * {
+	margin: 0;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.whatif-intro,
+.whatif-empty,
+.whatif-range,
+.whatif-item-effect {
+	color: var(--hb-color-text-muted);
+}
+.whatif-status:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.whatif-items,
+.whatif-lines,
+.whatif-legend {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: var(--hb-space-3);
+}
+.whatif-item {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--hb-space-3);
+}
+.whatif-item-words {
+	flex: 1 1 14rem;
+	min-width: 0;
+}
+.whatif-item-words > p {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.whatif-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+}
+.whatif-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-3);
+}
+.whatif-facts,
+.whatif-table {
+	width: 100%;
+	border-collapse: collapse;
+}
+.whatif-facts th,
+.whatif-facts td,
+.whatif-table th,
+.whatif-table td {
+	padding: var(--hb-space-2);
+	text-align: start;
+	vertical-align: top;
+	border-bottom: 1px solid var(--hb-color-divider);
+	overflow-wrap: anywhere;
+}
+.whatif-table caption {
+	text-align: start;
+	color: var(--hb-color-text-muted);
+	padding: var(--hb-space-2);
+}
+.whatif-chart {
+	display: block;
+	width: 100%;
+	height: auto;
+	max-height: 26rem;
+}
+.whatif-zero {
+	stroke: var(--hb-color-border);
+	stroke-width: 1;
+	vector-effect: non-scaling-stroke;
+}
+.whatif-line {
+	stroke-width: 3;
+	vector-effect: non-scaling-stroke;
+	stroke-linejoin: round;
+}
+.whatif-line--now {
+	stroke: var(--hb-color-text-muted);
+	stroke-dasharray: 8 6;
+}
+.whatif-line--with {
+	stroke: var(--hb-color-brand);
+}
+.whatif-legend li {
+	display: flex;
+	align-items: center;
+	gap: var(--hb-space-3);
+}
+.whatif-swatch {
+	flex: none;
+	inline-size: 2rem;
+	block-size: 0.5rem;
+}
+.whatif-numbers summary {
+	min-block-size: var(--hb-target-min);
+	display: flex;
+	align-items: center;
+	cursor: pointer;
+}
+@media (forced-colors: active) {
+	.whatif-zero,
+	.whatif-line--now,
+	.whatif-line--with {
+		stroke: CanvasText;
+	}
+}
+/* A way to cut: the same row as a change, with its group in quieter words. */
+.whatif-cut-group {
+	color: var(--hb-color-text-muted);
+	font-weight: 400;
+}

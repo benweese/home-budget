@@ -76,12 +76,17 @@ test("Help and Emergency stay out of the Switch page menu", async () => {
 	await expect.element(page.getByRole("heading", { level: 1, name: "Help" })).toBeVisible();
 	const nav = (await openPanel(root)).querySelector("nav[aria-label='Switch page']");
 	// One flat list (the Menu panel's): only the everyday pages (Account and what it leads to are behind the foot link).
-	expect([...(nav?.querySelectorAll("a") ?? [])].map((a) => a.textContent)).toEqual([
+	// The Dashboard link may carry the count of open flags (", 7 flags" for a screen reader, then the digits).
+	expect(
+		[...(nav?.querySelectorAll("a") ?? [])].map((a) => a.textContent.replace(/, \d+ flags?\d+$/, "")),
+	).toEqual([
 		"Can I spend this?",
 		"Dashboard",
 		"The Lynx Ledger",
+		"Bill calendar",
 		"Envelopes",
 		"Savings plans",
+		"What if",
 		"Ask Bob",
 	]);
 });
