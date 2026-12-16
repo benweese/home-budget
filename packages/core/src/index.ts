@@ -1564,9 +1564,13 @@ export {
 	type OccurrenceResult,
 } from "./occurrence-edit.ts";
 export {
+	isLedgerColumnKey,
 	ledgerCanReorder,
+	ledgerDrawn,
 	ledgerLinePlace,
 	ledgerOrderOnto,
+	ledgerOrderTo,
+	ledgerPlacedWords,
 	ledgerOrderStep,
 	ledgerReorderCheck,
 	ledgerWithPlaces,
@@ -1579,6 +1583,18 @@ export {
 	type LedgerReorderRequest,
 	type LedgerReorderResult,
 } from "./ledger-reorder.ts";
+export {
+	ledgerCanPlace,
+	ledgerPlaceCheck,
+	ledgerPlaceForm,
+	LEDGER_PLACE_WORDS,
+	type LedgerPlaceChoice,
+	type LedgerPlaceDayChoice,
+	type LedgerPlaceForm,
+	type LedgerPlacePick,
+	type LedgerPlaceRequest,
+	type LedgerPlaceResult,
+} from "./ledger-place.ts";
 export * from "./bob/index.ts";
 export * from "./bug-report.ts";
 export * from "./flags/index.ts";
