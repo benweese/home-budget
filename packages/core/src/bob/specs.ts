@@ -55,7 +55,8 @@ export const BOB_TOOLS: readonly BobToolSpec[] = [
 	},
 	{
 		name: "funds",
-		summary: "Each fund's balance and what savings owes checking for it.",
+		summary:
+			"Each fund's balance, what savings owes checking for it and, when it has a goal, whether it is on track.",
 		roles: BOTH,
 		need: "partner",
 		explain: true,

@@ -10,6 +10,7 @@
 
 import { z } from "zod";
 import { isIsoDate, type IsoDate } from "./dates.ts";
+import { FUND_GOAL_MAX_CENTS, type FundGoalTarget } from "./fund-goal.ts";
 import { MAX_ROW } from "./dashboard-grid.ts";
 import {
 	GRID_COLUMNS,
@@ -185,6 +186,11 @@ const fundCorrection: z.ZodType<FundCorrection> = z.object({
 	by: id,
 });
 
+const fundGoalTarget: z.ZodType<FundGoalTarget> = z.object({
+	cents: z.number().int().min(1).max(FUND_GOAL_MAX_CENTS),
+	date: opt(isoDateSchema),
+});
+
 const envelope: z.ZodType<Envelope> = z.object({
 	id,
 	name: text,
@@ -208,6 +214,7 @@ const envelope: z.ZodType<Envelope> = z.object({
 	builtIn: z.boolean(),
 	closedWeeks: opt(z.array(isoDateSchema)),
 	corrections: opt(z.array(fundCorrection)),
+	goal: opt(fundGoalTarget),
 });
 
 const envelopeMove: z.ZodType<EnvelopeMove> = z.object({

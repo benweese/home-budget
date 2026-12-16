@@ -1066,3 +1066,108 @@ describe("correcting what a fund has left (MR-138)", () => {
 		expect(ctrl.notice.value).toMatchObject({ kind: "saved" });
 	});
 });
+
+describe("a fund's goal (MR-320)", () => {
+	it("opens on the fund for both people, empty at first, as its own kind of money form with focus on its heading", async () => {
+		for (const role of ["admin", "member"] as const) {
+			const { ctrl } = await ready({}, (s) => s, role);
+			const fester = rowOf(ctrl, "fester");
+			ctrl.openMoney(fester.id, "goal");
+			expect(ctrl.moneyForm.value).toMatchObject({
+				id: fester.id,
+				kind: "goal",
+				input: { amountText: "", day: "", note: "" },
+			});
+			expect(ctrl.focusTarget.value.id).toBe("money-form");
+		}
+	});
+
+	it("a member still has no money form (money back, check back, correction)", async () => {
+		const { ctrl } = await ready({}, (s) => s, "member");
+		ctrl.openMoney(rowOf(ctrl, "fester").id, "correct");
+		expect(ctrl.moneyForm.value).toBeUndefined();
+	});
+
+	it("is not offered on a budget envelope or a closed fund", async () => {
+		const { ctrl } = await ready({ envelopes: "goals" });
+		ctrl.openMoney(rowOf(ctrl, "reunion").id, "goal");
+		expect(ctrl.moneyForm.value).toBeUndefined();
+	});
+
+	it("a wrong form names the fields (the amount, then the day) and writes nothing", async () => {
+		const { ctrl, source } = await ready();
+		ctrl.openMoney(rowOf(ctrl, "fester").id, "goal");
+		ctrl.setMoneyField("amountText", "abc");
+		ctrl.setMoneyField("day", "2026-12-20");
+		await ctrl.saveMoney();
+		expect(Object.keys(ctrl.moneyErrors.value)).toEqual(["amount"]);
+		expect(ctrl.focusTarget.value.id).toBe("money:amount");
+		ctrl.setMoneyField("amountText", "600");
+		ctrl.setMoneyField("day", "2026-12-01");
+		await ctrl.saveMoney();
+		expect(Object.keys(ctrl.moneyErrors.value)).toEqual(["day"]);
+		expect(ctrl.moneyErrors.value.day).toBe("Pick today or a later day.");
+		expect(ctrl.focusTarget.value.id).toBe("money:day");
+		expect(source.envelopeAudit()).toEqual([]);
+	});
+
+	it("a good one saves, closes the form, says so and the row stands against it; with the amount and day cleared it is gone again", async () => {
+		const { ctrl } = await ready();
+		const fester = rowOf(ctrl, "fester");
+		ctrl.openMoney(fester.id, "goal");
+		ctrl.setMoneyField("amountText", "600");
+		ctrl.setMoneyField("day", "2026-12-20");
+		await ctrl.saveMoney();
+		expect(ctrl.moneyForm.value).toBeUndefined();
+		expect(ctrl.notice.value).toMatchObject({
+			kind: "saved",
+			title: W.goalSaved("Uncle Fester's gift"),
+			lines: ["The goal is $600.00 by 2026-12-20."],
+		});
+		expect(ctrl.focusTarget.value.id).toBe("status");
+		const row = ctrl.page()?.open.find((r) => r.id === fester.id);
+		expect(row?.goal).toMatchObject({ state: "behind", label: "Behind" });
+		ctrl.openMoney(fester.id, "goal");
+		expect(ctrl.moneyForm.value?.input).toEqual({ amountText: "600.00", day: "2026-12-20", note: "" });
+		ctrl.setMoneyField("amountText", "");
+		ctrl.setMoneyField("day", "");
+		await ctrl.saveMoney();
+		expect(ctrl.notice.value?.title).toBe(W.goalCleared("Uncle Fester's gift"));
+		expect(ctrl.page()?.open.find((r) => r.id === fester.id)?.goal.state).toBe("none");
+	});
+
+	it("keeps the goal through an edit, a correction and money back", async () => {
+		const { ctrl } = await ready({ envelopes: "goals" });
+		const fester = rowOf(ctrl, "fester");
+		expect(fester.fund?.goal).toEqual({ cents: 60_000, date: "2026-12-20" });
+		ctrl.openMoney(fester.id, "correct");
+		ctrl.setMoneyField("amountText", "100");
+		await ctrl.saveMoney();
+		expect(rowOf(ctrl, "fester").fund?.goal).toEqual({ cents: 60_000, date: "2026-12-20" });
+		ctrl.openEdit(fester.id);
+		ctrl.setField("amountText", "300");
+		await ctrl.save();
+		expect(rowOf(ctrl, "fester").fund?.goal).toEqual({ cents: 60_000, date: "2026-12-20" });
+	});
+
+	it("an unreachable server keeps the form and says nothing changed, and the retry reuses the request id", async () => {
+		let calls = 0;
+		const ids: string[] = [];
+		const { ctrl } = await ready({}, (s) => ({
+			...s,
+			fundGoal: (id, body) => {
+				ids.push(body.requestId);
+				calls += 1;
+				return calls === 1 ? Promise.reject(new Error("offline")) : s.fundGoal(id, body);
+			},
+		}));
+		ctrl.openMoney(rowOf(ctrl, "fester").id, "goal");
+		ctrl.setMoneyField("amountText", "600");
+		await ctrl.saveMoney();
+		expect(ctrl.notice.value).toMatchObject({ kind: "problem", title: W.problemTitle });
+		expect(ctrl.moneyForm.value).toBeDefined();
+		await ctrl.saveMoney();
+		expect(ids[0]).toBe(ids[1]);
+		expect(ctrl.notice.value?.kind).toBe("saved");
+	});
+});

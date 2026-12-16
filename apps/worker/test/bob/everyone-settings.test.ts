@@ -7,7 +7,8 @@
 import { BOB_CHIPS, type BobAnswer, type BobAsker } from "@home-budget/core";
 import { beforeAll, describe, expect, test } from "vitest";
 import { askBob } from "../../src/bob/ask.ts";
-import { seedApi, sql } from "../api/helpers.ts";
+import { call, seedApi, sql } from "../api/helpers.ts";
+import { ask as discord } from "../discord/support.ts";
 import { bindings, everythingSeen, NOW, scripted } from "./support.ts";
 
 seedApi();
@@ -85,5 +86,35 @@ describe("another person's private fund is an amount and never a name", () => {
 	test("she sees her own fund by name, and nobody else is told it is closed or when it ran", async () => {
 		expect(textOf(await q(morticia, "How are the funds doing?"))).toContain("Hex nest egg");
 		expect(textOf(await q(household, "How are the funds doing?"))).not.toMatch(/closed/i);
+	});
+});
+
+describe("another person's private fund's goal is never told (MR-320)", () => {
+	const GOAL_WORDS = /goal|\$900\.00 by|Mar 31|behind|ahead|on track|a week to get there/i;
+
+	test("Bob's funds and /funds leave it out for everyone else, and its maker still hears it", async () => {
+		await sql(
+			"UPDATE envelopes SET fund_target_cents = 90000, fund_target_date = '2027-03-31' WHERE id = 'hexfund'",
+		);
+		try {
+			for (const asker of [gomez, household]) {
+				const text = textOf(await q(asker, "How are the funds doing?"));
+				expect(text, asker.id).toContain("Private");
+				expect(text, asker.id).not.toMatch(GOAL_WORDS);
+			}
+			expect((await discord("funds")).content).not.toMatch(GOAL_WORDS);
+			// The snapshots Bob and the pages read carry no goal for it either, so nothing downstream can tell it.
+			for (const path of ["/api/snapshot/partner", "/api/snapshot/dashboard", "/api/envelope-editor"]) {
+				const raw = await (await call(path, { as: "gomez", now: NOW.toISOString() })).text();
+				expect(raw, path).not.toMatch(/"goal"|hexnest|Hex nest/);
+			}
+			const hers = textOf(await q(morticia, "How are the funds doing?"));
+			expect(hers).toContain("Hex nest egg");
+			expect(hers).toMatch(/Goal: .*\$900\.00 by Mar 31/);
+		} finally {
+			await sql(
+				"UPDATE envelopes SET fund_target_cents = NULL, fund_target_date = NULL WHERE id = 'hexfund'",
+			);
+		}
 	});
 });

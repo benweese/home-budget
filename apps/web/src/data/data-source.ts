@@ -95,6 +95,8 @@ import type {
 	WeeklyAmountBody,
 	WeeklyAmountResult,
 	FundCorrectionBody,
+	FundGoalBody,
+	FundGoalResult,
 	FundCorrectionResult,
 	FundCorrectionUndoBody,
 	FundCorrectionUndoResult,
@@ -671,6 +673,12 @@ export interface DataSource {
 	 * `blocked` are answers too. Hand in the `requestId` of the press so a retry writes once.
 	 */
 	fundCorrection(id: string, body: FundCorrectionBody): Promise<FundCorrectionResult>;
+	/**
+	 * Sets or clears a fund's goal (MR-320), for the Admin and the Member alike: the body carries the amount and optional day, or
+	 * `null` to clear it. The server checks the form again; a form that isn't good comes back as `refused` with core's words per
+	 * field, and `gone` / `blocked` (a budget, a savings plan, a closed fund) are answers too. Hand in the press's `requestId`.
+	 */
+	fundGoal(id: string, body: FundGoalBody): Promise<FundGoalResult>;
 	/** Undoes one correction (admin only): it stops counting and stays in the fund's history. A correction already undone is `gone`. */
 	undoFundCorrection(
 		id: string,

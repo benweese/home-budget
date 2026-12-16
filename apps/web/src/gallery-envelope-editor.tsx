@@ -217,6 +217,44 @@ const EMPTY_HERS = snapshotOf(WEEKLY, "sam");
 const MIXED = snapshotOf([...WEEKLY, REUNION, OVERSPENT, OVER, LATER, PAST, OLD, SPENT_OLD]);
 const WEEK_CLOSED = snapshotOf([...WEEKLY, SHOPPING_CLOSED, REUNION]);
 const WEEK_OPEN = snapshotOf([...WEEKLY, SHOPPING_OPEN, REUNION]);
+/** A fund with a goal (MR-320), on the gallery's day (Thu Dec 3, 2026): it started on `from` with `startCents` and holds `leftCents`. */
+const goalFund = (
+	id: string,
+	name: string,
+	from: string,
+	startCents: number,
+	leftCents: number,
+	goal: { cents: number; date?: string },
+): EnvelopeFacts =>
+	facts({
+		id,
+		name,
+		tag: id,
+		kind: "fund",
+		createdBy: "sam",
+		start: d(from),
+		end: d("2027-06-30"),
+		amountCents: startCents,
+		spentCents: startCents - leftCents,
+		leftCents,
+		fund: {
+			startCents,
+			spentCents: startCents - leftCents,
+			returnedCents: 0,
+			paidBackCents: 0,
+			goal: { cents: goal.cents, ...(goal.date === undefined ? {} : { date: d(goal.date) }) },
+		},
+	});
+const GOAL_FUNDS = [
+	goalFund("xmas", "Christmas fund", "2026-10-30", 25_000, 25_000, { cents: 60_000, date: "2026-12-20" }),
+	goalFund("camp", "Summer camp fund", "2026-11-01", 48_000, 48_000, { cents: 50_000, date: "2027-01-15" }),
+	goalFund("trip", "Trip fund", "2026-11-01", 21_098, 21_098, { cents: 60_000, date: "2027-01-31" }),
+	goalFund("piano", "Piano fund", "2026-11-01", 20_000, 20_000, { cents: 20_000 }),
+	goalFund("bike", "Bike fund", "2026-11-15", 12_000, 12_000, { cents: 50_000 }),
+	goalFund("skates", "Skates fund", "2026-10-01", 30_000, 22_000, { cents: 30_000, date: "2026-11-20" }),
+];
+const GOALS = snapshotOf([...WEEKLY, ...GOAL_FUNDS]);
+const GOALS_MEMBER = snapshotOf([...WEEKLY, ...GOAL_FUNDS], "sam");
 const FUNDS = snapshotOf([...WEEKLY, GIFT, POTLUCK, SHORT_FUND]);
 
 export const UI: EnvelopesUi = {
@@ -332,6 +370,11 @@ function editing(
 /** A fund's money form open on `id`. */
 function money(id: string, kind: "deposit" | "return", values: Partial<MoneyForm["input"]> = {}): MoneyForm {
 	return { id, kind, input: { ...blankFundMoneyForm(TODAY), ...values } };
+}
+
+/** A fund's goal form open on `id` (MR-320): the amount to reach and the day, both typed. */
+function goalForm(id: string, values: Partial<MoneyForm["input"]> = {}): MoneyForm {
+	return { id, kind: "goal", input: { amountText: "", day: "", note: "", ...values } };
 }
 
 /** A fund's correction form open on `id`: what it should have left sits in the first field. */
@@ -483,6 +526,21 @@ const envelopeEditorStatesRaw = (): readonly (readonly [string, ComponentChildre
 	["The edit form, a fund", editing(FUNDS, "potluck")],
 	["The edit form beside the table (from 56rem)", editing(MAIN, "reunion", {}, {}, "table")],
 	["Close asking first", editing(MAIN, "reunion", {}, { confirmingClose: "reunion" })],
+	["Funds with goals: ahead, on track, behind, done, no day set and the day passed", view(GOALS)],
+	["Funds with goals, as the Member sees them", view(GOALS_MEMBER, {}, "list", "member")],
+	["Funds with goals, as a table (from 56rem)", view(GOALS, {}, "table")],
+	["A fund's goal form, none set yet", view(FUNDS, { money: goalForm("gift", {}) })],
+	[
+		"A fund's goal form, a past day",
+		view(GOALS, {
+			money: goalForm("xmas", { amountText: "600", day: "2026-12-01" }),
+			moneyErrors: { day: "Pick today or a later day." },
+		}),
+	],
+	[
+		"A fund's goal form beside the table (from 56rem)",
+		view(GOALS, { money: goalForm("xmas", { amountText: "600.00", day: "2026-12-20" }) }, "table"),
+	],
 	["A fund's add money form, nothing typed yet", view(FUNDS, { money: money("gift", "deposit") })],
 	[
 		"A fund's add money form, every field wrong",

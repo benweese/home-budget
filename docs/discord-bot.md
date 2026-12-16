@@ -10,7 +10,7 @@ these commands (see [What you can ask](#what-you-can-ask) for an example of each
 - `/bill name: … amount: …` sets what a bill will be this time: the amount of the bill's **next planned date**, the same as "Edit this one" on the Lynx Ledger (MR-258). It never changes the recurring amount. The reply says what was set and for which day, and that **Put it back** on the Lynx Ledger undoes it. It is the one command that writes, so the Discord user must be one of the two people the Settings name; anyone else is told so privately and nothing is saved. A name that fits two bills is asked about, and a name that fits none is said so, privately.
 - `/spend amount: … [envelope: …] [tax: …] [place: …]` answers "can we spend this?" the way the Can I spend this? page does, with the sales tax of the household's default place (or the place you pick) added unless you pick "No sales tax on this".
 - `/envelopes` shows what is left in each open envelope this week.
-- `/funds` shows what is in each fund and what savings owes checking.
+- `/funds` shows what is in each fund and what savings owes checking, and for a fund with a goal where it stands against it (MR-320).
 - `/bug text: …` reports a problem with the app: it is logged as a GitHub issue and the reply says its number (see [Report a problem](./report-a-problem.md); it does nothing until the bug reporter is set up, and says so).
 - `/help` lists what the bot can do (only commands that really exist).
 

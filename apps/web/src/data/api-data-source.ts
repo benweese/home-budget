@@ -44,6 +44,7 @@ import {
 	envelopeSaveResultSchema,
 	envelopesSnapshotSchema,
 	fundCorrectionResultSchema,
+	fundGoalResultSchema,
 	fundCorrectionUndoResultSchema,
 	planWriteResultSchema,
 	plansSnapshotSchema,
@@ -123,6 +124,8 @@ import type {
 	EnvelopeSaveBody,
 	EnvelopeSaveResult,
 	FundCorrectionBody,
+	FundGoalBody,
+	FundGoalResult,
 	FundCorrectionResult,
 	FundCorrectionUndoBody,
 	FundCorrectionUndoResult,
@@ -1236,6 +1239,17 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						note: body.note,
 					}),
 					fundCorrectionResultSchema,
+				),
+			),
+
+		fundGoal: (id: string, body: FundGoalBody): Promise<FundGoalResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelope-editor/${encodeURIComponent(id)}/goal`, {
+						requestId: body.requestId,
+						goal: body.goal,
+					}),
+					fundGoalResultSchema,
 				),
 			),
 

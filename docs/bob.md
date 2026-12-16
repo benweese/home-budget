@@ -84,17 +84,17 @@ that isn't in the facts. Four things limit what a name or note can do:
 
 ## The tools
 
-| Tool                | Tells                                                                                 | Reads            | Who  |
-| ------------------- | ------------------------------------------------------------------------------------- | ---------------- | ---- |
-| `can_i_spend`       | What the app's spend check says for an amount (and envelope)                          | partner snapshot | both |
-| `envelopes`         | What is left in each envelope this week, and custom ones                              | partner snapshot | both |
-| `next_payday`       | The next payday and what it brings in                                                 | partner snapshot | both |
-| `balances`          | Checking today, the bank, the tightest day, payday, verdict                           | dashboard        | both |
-| `funds`             | Each fund's tally and what savings owes checking                                      | partner snapshot | both |
-| `upcoming`          | The next ten bills and paydays in 30 days                                             | recurring        | both |
-| `week_ahead`        | The bills due in the next 7 days, their days and total, and the week's lowest balance | partner snapshot | both |
-| `explain_low_point` | The paydays and biggest charges before the tightest day                               | dashboard        | both |
-| `year_review`       | The year in review: the year in a few lines, or one insight                           | year in review   | both |
+| Tool                | Tells                                                                                    | Reads            | Who  |
+| ------------------- | ---------------------------------------------------------------------------------------- | ---------------- | ---- |
+| `can_i_spend`       | What the app's spend check says for an amount (and envelope)                             | partner snapshot | both |
+| `envelopes`         | What is left in each envelope this week, and custom ones                                 | partner snapshot | both |
+| `next_payday`       | The next payday and what it brings in                                                    | partner snapshot | both |
+| `balances`          | Checking today, the bank, the tightest day, payday, verdict                              | dashboard        | both |
+| `funds`             | Each fund's tally, what savings owes checking and, with a goal, where it stands (MR-320) | partner snapshot | both |
+| `upcoming`          | The next ten bills and paydays in 30 days                                                | recurring        | both |
+| `week_ahead`        | The bills due in the next 7 days, their days and total, and the week's lowest balance    | partner snapshot | both |
+| `explain_low_point` | The paydays and biggest charges before the tightest day                                  | dashboard        | both |
+| `year_review`       | The year in review: the year in a few lines, or one insight                              | year in review   | both |
 
 **Both people get every tool and every chip** (the owner's rule: "let her have all the Bob questions"), in the app and in Discord. What
 differs is the asker's _view_, never the tool list:
