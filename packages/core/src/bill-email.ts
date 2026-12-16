@@ -330,8 +330,35 @@ export function billWords(text: string): string {
 		.trim();
 }
 
-/** A name shorter than this (after {@link billWords}) is too common to find a vendor by: it never matches. */
-export const BILL_MIN_NAME_LENGTH = 4;
+/**
+ * A name with fewer letters than this (spaces and marks not counted, after {@link billWords}) is too common to find a vendor
+ * by: it never matches. A three-letter utility ("LES") can match as a whole word.
+ */
+export const BILL_MIN_NAME_LENGTH = 3;
+
+/**
+ * Three-letter (or shorter) words that are too common in a bill email to find a vendor by: a name that is exactly one of
+ * them never matches by itself ("Gas" alone, "Pay", "Inc"). Inside a longer name ("The Gas Co") they are only words.
+ */
+export const BILL_STOP_NAMES: readonly string[] = [
+	"the",
+	"and",
+	"for",
+	"you",
+	"our",
+	"inc",
+	"llc",
+	"ltd",
+	"pay",
+	"due",
+	"gas",
+	"com",
+	"net",
+	"www",
+	"new",
+	"all",
+	"not",
+];
 
 /** How far from the item's own day (in days) a due date may fall and still be "its" bill. */
 export const BILL_DAY_TOLERANCE = 10;
@@ -352,7 +379,11 @@ function hasName(words: string, item: BillItem): boolean {
 	const hay = ` ${words} `;
 	return item.names.some((name) => {
 		const w = billWords(name);
-		return w.length >= BILL_MIN_NAME_LENGTH && hay.includes(` ${w} `);
+		return (
+			w.replace(/ /g, "").length >= BILL_MIN_NAME_LENGTH &&
+			!BILL_STOP_NAMES.includes(w) &&
+			hay.includes(` ${w} `)
+		);
 	});
 }
 

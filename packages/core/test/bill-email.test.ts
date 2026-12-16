@@ -3,6 +3,7 @@ import {
 	BILL_CHECK_MIN_CENTS,
 	BILL_MAX_CENTS,
 	BILL_MAX_TEXT_CHARS,
+	BILL_STOP_NAMES,
 	billCheckLine,
 	billMonthWords,
 	billNeedsCheck,
@@ -313,6 +314,61 @@ describe("matchBill", () => {
 		});
 	});
 
+	it("a name of three letters matches as a whole word, like a utility called LES", () => {
+		const les = item({ id: "les", names: ["LES"], day: 15 });
+		const hit = matchBill({
+			...base,
+			haystack: "Fwd: LES bill\nLES amount due $84.12 due Dec 15",
+			items: [les],
+		});
+		expect(hit).toMatchObject({ kind: "match", itemId: "les" });
+		// Whole words only: never inside another word.
+		for (const hay of ["unless you pay", "lessons learned", "bles", "lesson les2", "alles"]) {
+			expect(matchBill({ ...base, haystack: hay, items: [les] })).toEqual({ kind: "none" });
+		}
+		// The same gates as any name: no readable date is a check, not a write.
+		expect(matchBill({ ...base, haystack: "les bill", due: undefined, items: [les] })).toMatchObject({
+			kind: "match",
+			verdict: { check: "no-date" },
+		});
+		// Spaces are not letters: "a b" is two letters.
+		expect(matchBill({ ...base, haystack: "a b", items: [item({ id: "ab", names: ["A B"] })] })).toEqual({
+			kind: "none",
+		});
+	});
+
+	it("a name of two letters never matches", () => {
+		expect(matchBill({ ...base, haystack: "ge bill", items: [item({ id: "ge", names: ["GE"] })] })).toEqual({
+			kind: "none",
+		});
+	});
+
+	it("a three-letter name needs exactly one candidate, else it is ambiguous", () => {
+		const a = item({ id: "a", names: ["LES"], day: 15 });
+		const b = item({ id: "b", names: ["Les water"], day: 15 });
+		expect(matchBill({ ...base, haystack: "les water bill, les", items: [a, b] })).toEqual({
+			kind: "ambiguous",
+		});
+	});
+
+	it("common three-letter words never match by themselves", () => {
+		for (const word of BILL_STOP_NAMES) {
+			expect(word.length).toBeLessThanOrEqual(3);
+			const hay = `please pay the ${word} now`;
+			expect(matchBill({ ...base, haystack: hay, items: [item({ id: "s", names: [word] })] })).toEqual({
+				kind: "none",
+			});
+			expect(
+				matchBill({ ...base, haystack: hay, items: [item({ id: "s", names: [word.toUpperCase()] })] }),
+			).toEqual({ kind: "none" });
+		}
+		// ... but inside a longer name they are just words.
+		expect(
+			matchBill({ ...base, haystack: "the gas co bill", items: [item({ id: "g", names: ["The Gas Co"] })] })
+				.kind,
+		).toBe("match");
+	});
+
 	it("a name of exactly four letters can match", () => {
 		expect(
 			matchBill({ ...base, haystack: "your pegs bill", items: [item({ id: "p", names: ["Pegs"] })] }).kind,
@@ -599,7 +655,7 @@ describe("the lines the household reads", () => {
 describe("the unmatched lines say what was looked for, never the email's words", () => {
 	it("a name it could not find: the amount, how many bills were compared, and what to do", () => {
 		expect(billUnmatchedLine(12_886, "none", 6)).toBe(
-			"Couldn't match this bill ($128.86) to a recurring bill, so nothing was changed. I compared it with 6 monthly or yearly bills on your Recurring list. I look for the vendor's name (at least 4 letters) from that list in the email's subject and body. Rename the item, or add the vendor's wording as an alias.",
+			"Couldn't match this bill ($128.86) to a recurring bill, so nothing was changed. I compared it with 6 monthly or yearly bills on your Recurring list. I look for the vendor's name (at least 3 letters) from that list in the email's subject and body. Rename the item, or add the vendor's wording as an alias.",
 		);
 	});
 

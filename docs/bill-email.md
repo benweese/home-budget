@@ -94,7 +94,7 @@ The Wrangler `addresses` setting could create the routing rule at deploy time, b
 
 - Forward **the whole message** (not as an attachment). A plain-text or HTML part is fine; a PDF attachment is not read.
 - The vendor's name has to appear in the email (the subject or body) and be a recurring bill's name or its merchant name in the
-  app. A bill named with fewer than four letters never matches: give it a longer name on the Recurring page.
+  app. A bill name of three letters (a utility called "LES") matches as a whole word, never inside another word ("unless", "lessons"). A name of fewer than three letters never matches, and neither does a name that is only a very common word ("the", "and", "for", "gas", "pay", "inc" and a few more): give it a longer name or an alias on the Recurring page.
 - Forward from the address on the allowlist. Mail "sent on behalf of" another address, or from a mailing list, may fail the
   sender check and is dropped.
 
@@ -146,7 +146,7 @@ and `post`. `post` is what happened to the Discord line, so you can tell "it nev
 
 | `outcome` / `reason`                                                       | Why                                                                                                                                 | What to do                                                                                                  |
 | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `unmatched` / `none`                                                       | No recurring bill's name appears as whole words in the email's subject or body. The Discord line says how many bills were compared. | Give the item a name that matches the vendor (at least 4 letters), or add the vendor's wording as an alias. |
+| `unmatched` / `none`                                                       | No recurring bill's name appears as whole words in the email's subject or body. The Discord line says how many bills were compared. | Give the item a name that matches the vendor (at least 3 letters), or add the vendor's wording as an alias. |
 | `unmatched` / `ambiguous`                                                  | More than one bill fits (two bills from one vendor with a similar day and amount).                                                  | Make the names more specific, or set the month by hand on the Lynx Ledger.                                  |
 | `unread` / `no-amount`, `ambiguous-amount`, `zero-amount`, `too-large`     | No single "amount due" figure was found.                                                                                            | Set it by hand; forward the whole message, not a PDF.                                                       |
 | `check` / `no-date`, `date-far`, `big-change`                              | Found the bill but a person should confirm.                                                                                         | Set it on the Lynx Ledger if it is right.                                                                   |

@@ -64,7 +64,7 @@ bounces the message back to whoever sent it.
 - A person with the allowlisted address (or control of that mailbox) can post a bill. That is the trust boundary; the threshold
   and the "set one month only, with an undo hint" keep a wrong or forged bill small and visible.
 - A bill the parser can't read gets one Discord line asking a person to set it by hand: nothing is guessed to be helpful.
-- A vendor with a name under 4 letters never matches (too common to trust); give the item a longer alias or set it by hand.
+- A vendor name matches only as whole words, and only with 3 or more letters (a utility called "LES" works; "unless" does not match it). Names under 3 letters, and names that are only a very common word (a short stop-list such as "the", "gas", "pay"), never match by themselves: give the item a longer alias or set it by hand. A 3-letter name still needs the same date and amount checks and exactly one candidate.
 - Email Routing setup is by hand in the Cloudflare dashboard (`docs/bill-email.md`); no config in this repository touches
   Email Routing, DNS or an account.
 

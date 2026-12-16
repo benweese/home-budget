@@ -281,7 +281,7 @@ describe("a bill from an allowed sender", () => {
 		const line = said(spy)[0] ?? "";
 		expect(line).toContain("Couldn't match this bill ($15.00)");
 		expect(line).toMatch(/I compared it with \d+ monthly or yearly bills on your Recurring list/);
-		expect(line).toContain("vendor's name (at least 4 letters)");
+		expect(line).toContain("vendor's name (at least 3 letters)");
 		// Nothing from the email is posted: not its subject, nor its vendor's words.
 		expect(line).not.toMatch(/ghoulflix/i);
 	});
