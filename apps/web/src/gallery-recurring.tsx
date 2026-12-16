@@ -15,6 +15,7 @@ import {
 	recurringPreview,
 	recurringSummary,
 	recurringUpcoming,
+	subscriptionAudit,
 	planWords,
 	type RecurringFormInput,
 	type RecurringRecord,
@@ -90,6 +91,48 @@ const ITEMS: readonly RecurringRecord[] = [
 	},
 ];
 const LIST: RecurringSnapshot = { today: TODAY, items: ITEMS };
+
+const SUBSCRIPTION = (
+	id: string,
+	name: string,
+	cents: number,
+	start: string,
+	end?: string,
+): RecurringRecord => ({
+	id,
+	name,
+	amountCents: cents,
+	kind: "subscription",
+	schedule: {
+		unit: "month",
+		every: 1,
+		day: 12,
+		start: day(start),
+		...(end === undefined ? {} : { end: day(end) }),
+		shift: "after",
+	},
+	entriesAhead: 0,
+});
+/** Two running subscriptions, one of which went up on Oct 1 (its old row ended Sep 30), and one that ended. */
+const SUBSCRIPTIONS_UP: RecurringSnapshot = {
+	today: TODAY,
+	items: [
+		...ITEMS,
+		SUBSCRIPTION("s-1", "Sample video", -1_299, "2026-01-01", "2026-09-30"),
+		SUBSCRIPTION("s-2", "Sample video", -1_599, "2026-10-01"),
+		SUBSCRIPTION("s-3", "Sample music", -1_100, "2026-01-01"),
+		SUBSCRIPTION("s-4", "Sample news", -900, "2025-01-01", "2026-06-30"),
+	],
+};
+/** Two running subscriptions and no price rise. */
+const SUBSCRIPTIONS_STEADY: RecurringSnapshot = {
+	today: TODAY,
+	items: [
+		...ITEMS,
+		SUBSCRIPTION("s-3", "Sample music", -1_100, "2026-01-01"),
+		SUBSCRIPTION("s-5", "Sample cloud", -299, "2026-02-01"),
+	],
+};
 function sampleItem(id: string): RecurringRecord {
 	const found = ITEMS.find((i) => i.id === id);
 	if (found === undefined) throw new Error(`No sample item ${id}`);
@@ -253,6 +296,7 @@ function view(
 			view={page}
 			list={recurringList(page, recurringSummary(snapshot), merged.show, snapshot.items.length)}
 			upcoming={recurringUpcoming(snapshot)}
+			subscriptions={subscriptionAudit(snapshot)}
 			editedRow={
 				editedId === undefined
 					? undefined
@@ -366,6 +410,9 @@ const STATES = (): readonly (readonly [string, ComponentChildren])[] => [
 		editor(LIST, editOf("r-4"), { confirmingRemove: "r-4" }),
 	],
 	["The list", view(LIST)],
+	["The list with subscriptions, one went up", view(SUBSCRIPTIONS_UP)],
+	["The list with subscriptions, one went up, as a table (from 56rem)", view(SUBSCRIPTIONS_UP, {}, "table")],
+	["The list with subscriptions, none went up", view(SUBSCRIPTIONS_STEADY)],
 	["The list as a table (from 56rem)", view(LIST, {}, "table")],
 	["The list with ended items shown", view(LIST, { showEnded: true })],
 	["The list with ended items shown, as a table", view(LIST, { showEnded: true }, "table")],

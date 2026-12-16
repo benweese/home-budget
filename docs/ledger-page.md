@@ -119,6 +119,19 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   The old name used is the line's note as reconcile kept it (the shortened merchant, without #tags), never the bank's raw text,
   which the app does not store.
 - **Someone else's Private transaction** opens as "Private transaction", read-only, and says only they can undo it.
+- **Look at this later (MR-248 to MR-250).** Under the Private box (and on a locked or someone else's Private line too: it changes
+  nothing about the line) a group named **Look at this later** holds ONE button, **Mark to look at later** or **Take the mark off**, with
+  the state in words and a status line of its own. It writes its own row, never the line (**Save changes** is not needed and does not
+  carry it), and focus stays on the button. A marked line shows **"Flag: look at this later"** under it, an ordinary flag disclosure with
+  the reason and It's fine / Remind me in a week (see [Warning flags](./flags#look-at-this-later)). There is no such button in the list of
+  days. A mark is not a tag.
+- **Your note (MR-270 to MR-272).** A group named **Note on this transaction** (above Look at this later) has one text box, **Your note**, its own
+  **Save note** button and a status line. Either person can write, change or take off a note on **any** line they can read: a bank line, a bare Venmo line
+  and a locked one included, with no unlock. It is kept **apart from the line's name** (which a bank pull or an alias may rewrite), so it is never overwritten,
+  and it changes nothing about the line. At most 200 characters, one line (an empty box and Save note take it off). Enter in the box saves the note, not the
+  form. The note shows as **"Note: ..."** under the line (outside its button), and Search finds a line by a word in it or a `#tag` in it. A `#tag` in a note is read
+  for search and tag counts only and never places money. Someone else's Private line shows no note and takes none. Each save leaves one audit line (who and
+  when, never the words); a save that changes nothing says so and writes nothing.
 - **Save changes** writes it. A box under the form says what was done ("Saved. Lurch Hardware, -$35.00, Charged.") with
   **Undo**; focus goes back to the entry's button.
 - **Remove this transaction** (Planned and Charged only; Pending and Posted say why there is no button) asks first:
@@ -127,7 +140,7 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
 - **Undo** sits in the box after a save or a remove and puts back exactly what was there. It works only until that entry is
   written to again, and says so in words if it can't ("Not undone"). The ledger says "deleted for good"; Partner's Recently
   added and Help keep their own word, "archived".
-- **Close** puts the form away and saves nothing.
+- **Close** puts the form away and saves nothing (a mark already made stays: it was written when pressed).
 
 **The bank's posted day.** Reconcile places a bank entry on the bank's posted day (a weekend folds into the next bank
 day). It can still sit on a different day than the bank posted it (older data, a line moved by hand, imported history).
@@ -260,6 +273,37 @@ balance whatever order its lines are in.
   form's day field still move it, and the line under the days' buttons says so ("While you are reordering, a transaction
   isn't dragged to another day. ..."). **Done reordering** takes the bars away and brings the usual line back.
 - The server's audit log says only "Reordered a day on the Lynx Ledger.", never which lines.
+
+## Change or skip one planned date (MR-251 to MR-254)
+
+A planned line that comes from a recurring item has no transaction behind it, so it used to have no Edit. Now each one
+is a button, "Edit this one: &lt;name>", and the panel it opens says in words that it changes only this date ("Changes only
+this date. The recurring item and every other date stay as they are.").
+
+- **Edit this one** changes the amount, the name or the day for that one date (the day within 31 days of the schedule's
+  own day, never before today). The line then says what changed ("Was $X, planned Dec 10"). The rule on the Recurring
+  page is untouched.
+- **Skip this one** takes the date out of the day and lists it under the day as "Skipped for &lt;day> only", with
+  **Put it back**. Later dates still come.
+- **Put it back** (also in the edit panel of a changed date) removes the change, so the date reads as the schedule says.
+- Both people may do this (it is the household's plan, not an admin setting). Each write is audited with fixed words and no
+  amounts, can be retried safely, and is kept in an append-only table (`occurrence_changes`; the newest row for a date wins).
+- **When the bank posts it:** the bank pull pairs with real transactions only. Once a transaction stands for the date
+  (`recurring_id` plus `scheduled_date`), a change or skip for that date is ignored (MR-253) and the transaction counts.
+  A planned line that was changed and is then charged by the bank shows both until it is cleared, as any planned line does.
+
+### A bill that changes (MR-255 and MR-256)
+
+- A **variable bill** (the Recurring page's kind) plans what the bank last posted for it, when that is another amount than the
+  rule's: the line says "Planned at the last charge. The schedule says −$78.00." and its edit panel's button reads
+  **Set this month's amount**. The Recurring page's amount is untouched and stays the fallback.
+- After a date is saved at a new amount, the admin is asked **Update the recurring amount from now on?** with
+  **Yes, update the recurring amount** (the Recurring page's own save, from this date on, with its audit line and its history of
+  rows) and **No, just this time** (this date keeps its own amount). A Member is not asked. Both buttons are native and 44px tall,
+  and focus stays on the status line that says what happened.
+- A **The price went up** flag on a bill or subscription ([Flags](./flags)) asks the same question, under that line and on the Flags
+  card, with the same two answers (**Yes, update the recurring amount** and **No, just this time**).
+- In Discord, `/bill name amount` sets the next planned date of a bill ([Discord bot](./discord-bot)).
 
 ## What the server keeps
 

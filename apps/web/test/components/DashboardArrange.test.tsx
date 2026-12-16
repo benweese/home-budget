@@ -74,10 +74,17 @@ test("Edit dashboard shows the toolbar, the hint, a button on every card and the
 	await expect
 		.element(page.getByText("Select a card to move or resize it. Every card has its own Hide button."))
 		.toBeVisible();
-	// The four Insights widgets that start off are what the add list offers (Highlights is already on).
+	// The five Insights widgets and the Year in review card that start off are what the hidden list offers (Highlights is already on).
 	expect(
 		[...root.querySelectorAll(".dash-hidden-list li > span:first-child")].map((span) => span.textContent),
-	).toEqual(["This month vs last month", "Spend by envelope", "Top stores", "Last few months"]);
+	).toEqual([
+		"This month vs last month",
+		"Spend by envelope",
+		"Top stores",
+		"Last few months",
+		"Tag totals",
+		"Year in review",
+	]);
 	await vi.waitFor(() => {
 		expect(root.querySelectorAll(".grid-stack-item")).toHaveLength(10);
 	});

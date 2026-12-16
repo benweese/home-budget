@@ -73,6 +73,23 @@
 	margin: 0;
 	font-weight: 600;
 }
+/* Which subscriptions went up: a heading, one sentence and a plain list; every amount is written, nothing is colour alone. */
+.rci-sub-rises {
+	display: grid;
+	gap: var(--hb-space-1);
+	min-width: 0;
+}
+.rci-sub-heading {
+	margin: 0;
+	font-size: 1rem;
+}
+.rci-sub-list {
+	margin: 0;
+	padding-inline-start: 1.25rem;
+	display: grid;
+	gap: var(--hb-space-1);
+	overflow-wrap: anywhere;
+}
 
 /* Groups: Money out, Money in, Transfers, Ended. A heading, a line with the count and the month's share, then the rows. */
 .rci-group {

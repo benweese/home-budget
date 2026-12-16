@@ -8,7 +8,7 @@ Member is allowed to see.
 There is **no AI** in them. Every figure and every sentence is made by plain, tested rules in `packages/core`
 (`insights/`) from the household's own entries. The rules are MR-230 in [Money rules](./money-rules#insights).
 
-## The five widgets
+## The six widgets
 
 | Widget                       | Id                    | What it shows                                                                               | Starts on for         |
 | ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------- | --------------------- |
@@ -17,8 +17,9 @@ There is **no AI** in them. Every figure and every sentence is made by plain, te
 | **Spend by envelope**        | `insights-envelopes`  | Each envelope's spending this month, its change on last month and its share                 | Nobody                |
 | **Top stores**               | `insights-stores`     | The five biggest stores this month, and over the last three months                          | Nobody                |
 | **Last few months**          | `insights-trend`      | The total of each month, then each envelope month by month                                  | Nobody                |
+| **Tag totals**               | `insights-tags`       | This month's lines per tag on the tag list, money out and in, and a Private row (MR-276)    | Nobody                |
 
-Both people start with Highlights; the other four are under **Hidden cards** while you are editing (see [Editing the dashboard](./dashboard#editing-the-dashboard)). A page with none of them on never asks for
+Both people start with Highlights; the other five are under **Hidden cards** while you are editing (see [Editing the dashboard](./dashboard#editing-the-dashboard)). A page with none of them on never asks for
 them.
 
 ## What counts as spending

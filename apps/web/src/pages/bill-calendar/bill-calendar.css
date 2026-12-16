@@ -1,0 +1,187 @@
+/* The Bill calendar. One column in reading order. Narrow (under 64rem of the page's own text size) the month is a list of
+   weeks, each a list of days: nothing is wider than the screen at 320px or 300% text. From 64rem it is a real table of seven
+   columns. A day's balance level is an icon and words (never colour alone); today is the word "Today" and a thick outline.
+   Sizes in rem, tracks minmax(0, 1fr), no animation, no inline styles (the CSP). Money colours come from `Money`. */
+
+.bcal {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	max-width: 80rem;
+}
+.bcal > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.bcal-months {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: start;
+	gap: var(--hb-space-3);
+}
+.bcal-summary {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+}
+.bcal-summary > * {
+	margin: 0;
+	min-width: 0;
+}
+.bcal-figures {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+	gap: var(--hb-space-3);
+	margin: 0;
+}
+.bcal-figures dt {
+	color: var(--hb-color-text-muted);
+}
+.bcal-figures dd {
+	margin: 0;
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+.bcal-empty {
+	color: var(--hb-color-text-muted);
+}
+.bcal-days-section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+
+/* What a day holds (the list's row and the table's cell). */
+.bcal-lines {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: var(--hb-space-2);
+}
+.bcal-lines li {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: var(--hb-space-1) var(--hb-space-3);
+}
+.bcal-name {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.bcal-was,
+.bcal-none,
+.bcal-ends-label {
+	color: var(--hb-color-text-muted);
+}
+.bcal-none,
+.bcal-ends,
+.bcal-lowest,
+.bcal-num {
+	margin: 0;
+}
+.bcal-ends {
+	margin-top: var(--hb-space-2);
+	overflow-wrap: anywhere;
+}
+.bcal-level {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--hb-space-1);
+	font-weight: 700;
+	margin-inline-start: var(--hb-space-2);
+}
+.bcal-ends--under-cushion .bcal-level {
+	color: var(--hb-color-tight);
+}
+.bcal-ends--below-zero .bcal-level {
+	color: var(--hb-color-bad);
+}
+.bcal-lowest {
+	display: flex;
+	align-items: center;
+	gap: var(--hb-space-1);
+	font-weight: 700;
+}
+.bcal-today {
+	display: inline-block;
+	padding: 0 var(--hb-space-2);
+	border: 2px solid var(--hb-color-brand);
+	border-radius: var(--hb-radius-pill);
+	font-size: var(--hb-text-sm);
+	font-weight: 700;
+}
+
+/* The list of weeks. */
+.bcal-agenda,
+.bcal-days {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.bcal-week > h3 {
+	margin: 0 0 var(--hb-space-2);
+	font-size: var(--hb-text-lg);
+}
+.bcal-day {
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	padding: var(--hb-space-3);
+	min-width: 0;
+}
+.bcal-day > h4 {
+	margin: 0 0 var(--hb-space-2);
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-2);
+}
+.bcal-day--today {
+	border-width: 3px;
+	border-color: var(--hb-color-brand);
+}
+
+/* The table. */
+.bcal-table {
+	width: 100%;
+	table-layout: fixed;
+	border-collapse: collapse;
+}
+.bcal-table th {
+	padding: var(--hb-space-2);
+	text-align: start;
+	border-bottom: 2px solid var(--hb-color-border-strong);
+	overflow-wrap: anywhere;
+}
+.bcal-cell,
+.bcal-blank {
+	vertical-align: top;
+	padding: var(--hb-space-2);
+	border: 1px solid var(--hb-color-border);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.bcal-cell.bcal-day--today {
+	border: 3px solid var(--hb-color-brand);
+}
+.bcal-num {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-1) var(--hb-space-2);
+	font-weight: 700;
+	margin-bottom: var(--hb-space-2);
+}
+@media (forced-colors: active) {
+	.bcal-today,
+	.bcal-day--today {
+		border-color: CanvasText;
+	}
+}

@@ -8,7 +8,12 @@ import {
 	stableHash,
 	type FlagEntry,
 } from "../../src/index.ts";
-import { flagDismissBodySchema, flagWriteAnswerSchema, flagsViewSchema } from "../../src/wire.ts";
+import {
+	flagAskBodySchema,
+	flagDismissBodySchema,
+	flagWriteAnswerSchema,
+	flagsViewSchema,
+} from "../../src/wire.ts";
 import { TODAY, ago, bill, charge, d, history, input, resetIds, weekly } from "./support.ts";
 
 beforeEach(resetIds);
@@ -33,12 +38,18 @@ function planted(): ReturnType<typeof input> {
 		charge(ago(28), 999, "Crypt Streaming"),
 		charge(ago(1), 999, "Crypt Streaming"),
 		charge("2026-12-01", 20000, "Graveside Grocer", { parts: [{ envelopeId: "groceries", cents: 20000 }] }),
+		charge(ago(33), 1000, "Gargoyle Gazette", { recurring: { itemId: "gazette", scheduled: ago(33) } }),
+		charge(ago(3), 1500, "Gargoyle Gazette", { recurring: { itemId: "gazette", scheduled: ago(3) } }),
 	];
 	return input({
 		entries,
-		recurring: [bill("electric", "Electric", 51350)],
+		recurring: [
+			bill("electric", "Electric", 51350),
+			bill("gazette", "Gargoyle Gazette", 1000, { kind: "subscription" }),
+		],
 		envelopes: [weekly("groceries", "Groceries", 22500)],
 		canaryHits: [{ id: "1", date: ago(0), prefix: "fak" }],
+		marks: [{ id: "7", entryId: "e001", markedBy: "gomez", markedByName: "Gomez", markedOn: ago(0) }],
 	});
 }
 
@@ -152,6 +163,59 @@ describe("flagsFor", () => {
 		expect(flagsFor(raw, options({ viewerId: "gomez" })).flags).toEqual(
 			flagsFor(raw, options({ viewerId: "morticia" })).flags,
 		);
+	});
+});
+
+describe("an ask to the admin (MR-282)", () => {
+	const priceRaw = () => computeFlags(planted()).filter((f) => f.rule === "price-up");
+
+	it("says who asked, and whether that is the person it is sent to; no ask leaves the field out", () => {
+		const raw = priceRaw();
+		expect(raw).toHaveLength(1);
+		const id = raw[0]?.id ?? "";
+		const asked = new Map([[id, { byId: "morticia", byName: "Morticia" }]]);
+		expect(flagsFor(raw, options({ viewerId: "gomez" })).flags[0]).not.toHaveProperty("asked");
+		expect(flagsFor(raw, options({ viewerId: "gomez", asked })).flags[0]?.asked).toEqual({
+			byName: "Morticia",
+			byYou: false,
+		});
+		expect(flagsFor(raw, options({ viewerId: "morticia", asked })).flags[0]?.asked).toEqual({
+			byName: "Morticia",
+			byYou: true,
+		});
+	});
+
+	it("an ask for another flag changes nothing, and a private flag keeps its ask with its names withheld", () => {
+		const raw = priceRaw();
+		const other = new Map([["flag-price-up-00000000000", { byId: "morticia", byName: "Morticia" }]]);
+		expect(flagsFor(raw, options({ asked: other })).flags[0]).not.toHaveProperty("asked");
+		const hiddenRaw = raw.map((flag) => ({ ...flag, privateOwners: ["morticia"] }));
+		const asked = new Map([[raw[0]?.id ?? "", { byId: "morticia", byName: "Morticia" }]]);
+		const flag = flagsFor(hiddenRaw, options({ viewerId: "gomez", asked })).flags[0];
+		expect(flag?.hidden).toBe(true);
+		expect(flag?.asked?.byName).toBe("Morticia");
+		expect(flag).not.toHaveProperty("name");
+	});
+
+	it("the wire takes the ask on a flag, and an ask body is a flag id and a request id only", () => {
+		const raw = priceRaw();
+		const asked = new Map([[raw[0]?.id ?? "", { byId: "morticia", byName: "Morticia" }]]);
+		const view = flagsFor(raw, options({ asked }));
+		expect(flagsViewSchema.parse(view)).toEqual(view);
+		const id = raw[0]?.id ?? "";
+		expect(flagAskBodySchema.parse({ flagId: id, requestId: "req-12345678" })).toEqual({
+			flagId: id,
+			requestId: "req-12345678",
+		});
+		for (const bad of [
+			{ flagId: "x", requestId: "req-12345678" },
+			{ flagId: id, requestId: "short" },
+			{ flagId: id, requestId: "req-12345678", extra: true },
+			{ flagId: id },
+		])
+			expect(() => flagAskBodySchema.parse(bad)).toThrow();
+		const badView = { ...view, flags: [{ ...view.flags[0], asked: { byName: "", byYou: true } }] };
+		expect(() => flagsViewSchema.parse(badView)).toThrow();
 	});
 });
 

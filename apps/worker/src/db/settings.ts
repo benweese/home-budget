@@ -6,6 +6,8 @@
 
 import {
 	DEFAULT_TAX_PLACE,
+	HOURS_PER_WEEK_MAX,
+	HOURS_PER_WEEK_MIN,
 	MAX_SETTING_TEXT,
 	parseIsoDate,
 	parseTagAliases,
@@ -112,11 +114,14 @@ export const SETTING_KEYS = {
 	escrow: "escrow",
 	familyLoanOwed: "family_loan_owed",
 	familyLenderName: "family_lender_name",
+	/** Whole hours the household works in a week (1 to 80): Year in review's true hourly cost. Optional. */
+	hoursPerWeek: "hours_per_week",
 	mortgageWords: "mortgage_words",
 	paycheckWords: "paycheck_words",
 	virtualCardOwner: "virtual_card_owner",
 	reconcileMode: "reconcile_mode",
 	sanityCap: "add_sanity_cap",
+	lowBalanceFloor: "low_balance_floor",
 	salesTaxPlace: "sales_tax_place",
 	adminPhone: "admin_phone",
 	/** The Discord user ids of the admin and the member (`discord/people.ts`). */
@@ -144,6 +149,8 @@ export interface HouseholdSettings {
 	readonly familyLoanOwedCents: number;
 	/** The optional `family_lender_name` row: who the family loan is owed to (the dashboard's "Owed to <name>"); left out when none. */
 	readonly familyLenderName?: string;
+	/** The optional `hours_per_week` row: whole hours from 1 to 80; left out when none, turned off or unreadable (the last is also in `settingsProblems`). */
+	readonly hoursPerWeek?: number;
 	readonly mortgageWords: readonly string[];
 	readonly paycheckWords: readonly string[];
 	readonly virtualCardOwner: string;
@@ -177,6 +184,32 @@ export function salesTaxPlaceOn(
 	return taxPlaceFrom(optionalSettingOn(rows, SETTING_KEYS.salesTaxPlace, day)?.value);
 }
 
+/**
+ * The low-balance alert's floor in force on a day, in cents: the optional `low_balance_floor` row. None (no alert) when there is no row, it is
+ * turned off (blank), or the stored value isn't whole cents of 0 or more (the alert then uses {@link lowBalanceLevelOn}). Never throws: an alert that can't be read is no alert, and the
+ * hourly tick must not fail over it.
+ */
+export function lowBalanceFloorOn(rows: readonly SettingRow[], day: IsoDate): number | undefined {
+	const row = optionalSettingOn(rows, SETTING_KEYS.lowBalanceFloor, day);
+	if (row === undefined || !/^\d+$/.test(row.value)) return undefined;
+	const cents = Number(row.value);
+	return Number.isSafeInteger(cents) ? cents : undefined;
+}
+
+/**
+ * What the low-balance alert measures against on a day, in cents: the floor when a usable `low_balance_floor` is in force, else the
+ * household's cushion, so the alert works without a second number to set. A floor that is blank (turned off) or isn't whole cents of 0
+ * or more counts as not set. None only when there is no usable cushion either. Never throws.
+ */
+export function lowBalanceLevelOn(rows: readonly SettingRow[], day: IsoDate): number | undefined {
+	const floor = lowBalanceFloorOn(rows, day);
+	if (floor !== undefined) return floor;
+	const row = settingOn(rows, SETTING_KEYS.cushion, day);
+	if (row === undefined || !/^\d+$/.test(row.value)) return undefined;
+	const cents = Number(row.value);
+	return Number.isSafeInteger(cents) ? cents : undefined;
+}
+
 /** Reads every key the Worker needs as of `day`. Throws (naming the key) when one has no value in force. */
 export function householdSettings(rows: readonly SettingRow[], day: IsoDate): HouseholdSettings {
 	const mode = settingText(rows, SETTING_KEYS.reconcileMode, day);
@@ -196,12 +229,19 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 	const typedLender = optionalSettingOn(rows, SETTING_KEYS.familyLenderName, day)?.value.trim();
 	const lenderTooLong = typedLender !== undefined && typedLender.length > MAX_SETTING_TEXT;
 	const lender = lenderTooLong ? undefined : typedLender;
+	const hoursRow = optionalSettingOn(rows, SETTING_KEYS.hoursPerWeek, day)?.value.trim();
+	const typedHours = hoursRow !== undefined && /^\d{1,2}$/.test(hoursRow) ? Number(hoursRow) : undefined;
+	const hoursPerWeek =
+		typedHours !== undefined && typedHours >= HOURS_PER_WEEK_MIN && typedHours <= HOURS_PER_WEEK_MAX
+			? typedHours
+			: undefined;
 	return {
 		timeZone: settingText(rows, SETTING_KEYS.timeZone, day),
 		cushionCents: settingCents(rows, SETTING_KEYS.cushion, day),
 		escrowCents: settingCents(rows, SETTING_KEYS.escrow, day),
 		familyLoanOwedCents: settingCents(rows, SETTING_KEYS.familyLoanOwed, day),
 		...(lender === undefined || lender === "" ? {} : { familyLenderName: lender }),
+		...(hoursPerWeek === undefined ? {} : { hoursPerWeek }),
 		mortgageWords: settingList(rows, SETTING_KEYS.mortgageWords, day),
 		paycheckWords: settingList(rows, SETTING_KEYS.paycheckWords, day),
 		virtualCardOwner: settingText(rows, SETTING_KEYS.virtualCardOwner, day),
@@ -225,6 +265,11 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 			...(lenderTooLong
 				? [
 						`The name of who the family loan is owed to in Settings is longer than ${String(MAX_SETTING_TEXT)} characters, so the dashboard card says "Owed to family".`,
+					]
+				: []),
+			...(hoursRow !== undefined && hoursPerWeek === undefined
+				? [
+						`The hours a week in Settings isn't a whole number from ${String(HOURS_PER_WEEK_MIN)} to ${String(HOURS_PER_WEEK_MAX)}, so Year in review asks for it again.`,
 					]
 				: []),
 			...aliases.problems,

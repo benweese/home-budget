@@ -1,5 +1,5 @@
 /**
- * The five Insights widgets (MR-230): Highlights, This month vs last month, Spend by envelope, Top stores and Last few months.
+ * The Insights widgets (MR-230): Highlights, This month vs last month, Spend by envelope, Top stores, Last few months and Tag totals.
  * Each is a card the dashboard's grid places like any other. They all read ONE `InsightsView` (core's `buildInsights`, summed on
  * the server), shared through the dashboard controller, so five widgets are one request. This file only draws: every figure, every
  * sentence, every percent and every bar width comes from core (`barPercents`, `changeText`, the highlight words).
@@ -15,6 +15,7 @@ import {
 	changeText,
 	COMPARE_GAP_WORDS,
 	EMPTY_WORDS,
+	TAG_TOTALS_PRIVATE,
 	trendWindow,
 	usualMonths,
 	widgetTitle,
@@ -305,12 +306,56 @@ function TrendBody({ view, months = usualMonths("wide") }: { view: InsightsView;
 	);
 }
 
+/**
+ * Tag totals (MR-276): this month's lines by tag from the household's list. Every figure and sentence comes from core's
+ * `tagTotalsView`; a line the viewer may not read is one row called Private, with no tag in it. A row is a list item, name first.
+ */
+function TagsBody({ view }: { view: InsightsView }) {
+	const totals = view.tagTotals;
+	if (totals === undefined) return <p>Tag totals aren't available right now.</p>;
+	return (
+		<>
+			<p class="dash-in-sub">{totals.rangeText}</p>
+			{totals.state === "empty" ? (
+				<p>{totals.emptyText}</p>
+			) : (
+				<ul class="dash-tags" role="list">
+					{totals.rows.map((row) => (
+						<li key={row.tagId} class="dash-tag-row">
+							<span class="dash-bar-name">{row.label}</span> <span class="dash-tag-figures">{row.text}</span>
+						</li>
+					))}
+					{totals.private !== undefined && (
+						<li class="dash-tag-row dash-tag-row--private">
+							<span class="dash-bar-name">{TAG_TOTALS_PRIVATE}</span>{" "}
+							<span class="dash-tag-figures">{totals.private.text}</span>
+						</li>
+					)}
+				</ul>
+			)}
+			{totals.moreCount > 0 && (
+				<p class="dash-in-whole">{`${String(totals.moreCount)} more tags not shown.`}</p>
+			)}
+			<p class="dash-in-whole">
+				{`${String(totals.untaggedCount)} ${totals.untaggedCount === 1 ? "line has" : "lines have"} no tag from the list.`}
+			</p>
+			{totals.unlistedCount > 0 && (
+				<p class="dash-in-whole">
+					{`${String(totals.unlistedCount)} ${totals.unlistedCount === 1 ? "word is" : "words are"} used in notes but not on the tag list.`}
+				</p>
+			)}
+			<p class="dash-in-gap">A line with two tags counts under each, so add up one row, never the rows.</p>
+		</>
+	);
+}
+
 const BODIES: Readonly<Record<InsightsWidgetId, (view: InsightsView, months: number) => ComponentChild>> = {
 	"insights-highlights": (view) => <HighlightsBody view={view} />,
 	"insights-month": (view) => <MonthBody view={view} />,
 	"insights-envelopes": (view) => <EnvelopesBody view={view} />,
 	"insights-stores": (view) => <StoresBody view={view} />,
 	"insights-trend": (view, months) => <TrendBody view={view} months={months} />,
+	"insights-tags": (view) => <TagsBody view={view} />,
 };
 
 // ---------------------------------------------------------------------------------------------------------------

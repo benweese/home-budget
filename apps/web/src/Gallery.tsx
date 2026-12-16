@@ -39,9 +39,17 @@ import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
 import { weeklyAmountStates } from "./gallery-weekly-amount.tsx";
 import { dockStates } from "./gallery-bob-dock.tsx";
 import { bobStates } from "./gallery-bob.tsx";
-import { flagsStates } from "./gallery-flags.tsx";
+import { reportStates } from "./gallery-report.tsx";
+import { flagsStates, lookLaterStates } from "./gallery-flags.tsx";
+import { ruleOfferStates } from "./gallery-rule-offer.tsx";
+import { FlagsContext } from "./pages/flags/flags-context.ts";
+import { LineNoteContext } from "./pages/ledger/LineNote.tsx";
+import { galleryLineNoteStates } from "./gallery-line-note.ts";
+import { billCalendarStates } from "./gallery-bill-calendar.tsx";
 import { plansStates } from "./gallery-plans.tsx";
+import { whatIfStates } from "./gallery-what-if.tsx";
 import { insightsStates } from "./gallery-insights.tsx";
+import { yearReviewStates } from "./gallery-year-review.tsx";
 import { spendTaxStates } from "./gallery-spend.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
 import { sidebarStates } from "./gallery-sidebar.tsx";
@@ -1672,6 +1680,42 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				</section>
 			)}
 
+			{shown("g-year-review") && (
+				<section class="gallery-section" aria-labelledby="g-year-review">
+					<h2 id="g-year-review">Year in review page states</h2>
+					<p>
+						The page for a full year (the numbers, the seven insights each with its sentence first and its
+						figures under it, spending by envelope, top stores and what the funds saved), a history that began
+						part-way, the hours a week not set, one month on record, no history yet, a past year, loading, an
+						error with Try again, and the year picker while another year loads. After them, the dashboard's
+						Year in review card: figures, a history that began part-way, the hours not set, not enough history
+						yet, loading and an error with Try again.
+					</p>
+					{yearReviewStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-report") && (
+				<section class="gallery-section" aria-labelledby="g-report">
+					<h2 id="g-report">Report a problem page states</h2>
+					<p>
+						A first visit with the page filled in, none to fill in, words typed, near and at the limit, Send
+						pressed with nothing typed, sending, sent with the number it was logged under, too many reports
+						this hour, GitHub not taking it, no connection, not set up (found on load and when sending) and
+						the demo.
+					</p>
+					{reportStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
 			{shown("g-bob") && (
 				<section class="gallery-section" aria-labelledby="g-bob">
 					<h2 id="g-bob">Ask Bob page states</h2>
@@ -1708,11 +1752,45 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 					<h2 id="g-flags">Warning flags states</h2>
 					<p>
 						The dashboard's Flags card (checking, couldn't read, nothing looks off, Gomez's list with a
-						Private charge that shows its amount and no name, Morticia's list, more than fit, after a Dismiss
-						with Undo, a Dismiss that couldn't be sent) and the flag under a Lynx Ledger line (closed, open,
-						after a Dismiss with Undo, a Dismiss that couldn't be sent).
+						Private charge that shows its amount and no name, Morticia's list, more than fit, after &quot;It's
+						fine&quot; and after &quot;Remind me in a week&quot; with Undo, an answer that couldn't be sent)
+						and the flag under a Lynx Ledger line (closed, open with both answers, after each answer with
+						Undo, an answer that couldn't be sent, and a line marked to look at later, closed and open).
 					</p>
 					{flagsStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-rule-offer") && (
+				<section class="gallery-section" aria-labelledby="g-rule-offer">
+					<h2 id="g-rule-offer">Always put it there? (the offer after a fix)</h2>
+					<p>
+						After the admin moves a charge to another envelope (the Lynx Ledger edit form, or Find and fix
+						when the lines are one place) the offer asks whether to make it a rule: a new one, or a change to
+						the rule that already reads it. Nothing is drawn for a Member, a Private line, money in, a line
+						renamed in the same save, or a name no alias can take.
+					</p>
+					{ruleOfferStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-what-if") && (
+				<section class="gallery-section" aria-labelledby="g-what-if">
+					<h2 id="g-what-if">What if page states</h2>
+					<p>
+						A first visit with no changes, one that helps, a raise, a job loss, changes that send the account
+						below zero, a mix of good and bad, a change that does nothing, a bill moved, several at once, the
+						form for each kind (with mistakes), and a household with no bills.
+					</p>
+					{whatIfStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>
@@ -1732,6 +1810,22 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						else's shared plan, changing your own, and a save on its way.
 					</p>
 					{plansStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-bill-calendar") && (
+				<section class="gallery-section" aria-labelledby="g-bill-calendar">
+					<h2 id="g-bill-calendar">Bill calendar page states</h2>
+					<p>
+						Loading, an error with Try again, a month as a list of weeks and as a table (where the page is
+						wide enough), a month with a day under the cushion and a day below zero, a month with nothing due,
+						a month where the forecast ends partway, and a month wholly beyond the forecast.
+					</p>
+					{billCalendarStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>
@@ -1809,8 +1903,10 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						The ledger read from made-up facts through core's view model: the Danger zone button as yellow,
 						red and all clear, a locked day, numbers that may be out of date, an empty calendar and the other
 						person's view. Then the "Add a transaction" form in each state, entries that open for editing, and
-						the page loading and failed, and the "Reorder lines" button off and on (a day in its own order, a
-						move that couldn't be saved). The page shows one day on a phone and five on a wide screen.
+						the page loading and failed, the "Reorder lines" button off and on (a day in its own order, a move
+						that couldn't be saved), and the Edit form's "Look at this later" group (not marked, marked, a
+						press on its way, just marked, the mark just taken off, a press that couldn't be saved). The page
+						shows one day on a phone and five on a wide screen.
 					</p>
 					{LEDGER_STATES.map(([which, title]) => {
 						const { view, form, adminName } = galleryLedger(which);
@@ -1986,6 +2082,47 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 								</div>
 							</State>
 						);
+					})()}
+					{(() => {
+						const { view, form, adminName } = galleryLedger("default");
+						const edit = galleryEdit("planned");
+						return lookLaterStates(edit.form?.entryId ?? "").map(({ title, ctrl }) => (
+							<State key={title} title={title}>
+								<FlagsContext.Provider value={ctrl}>
+									<div class="ledger">
+										<LedgerReady
+											view={view}
+											form={form}
+											editForm={edit.form}
+											adminName={adminName}
+											ui={galleryLedgerUi(undefined, edit)}
+											actions={LEDGER_NO_ACTIONS}
+										/>
+									</div>
+								</FlagsContext.Provider>
+							</State>
+						));
+					})()}
+					{(() => {
+						const { view, form, adminName } = galleryLedger("default");
+						const edit = galleryEdit("planned");
+						const entryId = edit.form?.entryId ?? "";
+						return galleryLineNoteStates(entryId).map(({ title, context }) => (
+							<State key={title} title={title}>
+								<LineNoteContext.Provider value={context}>
+									<div class="ledger">
+										<LedgerReady
+											view={view}
+											form={form}
+											editForm={edit.form}
+											adminName={adminName}
+											ui={galleryLedgerUi(undefined, edit)}
+											actions={LEDGER_NO_ACTIONS}
+										/>
+									</div>
+								</LineNoteContext.Provider>
+							</State>
+						));
 					})()}
 					<State title="Loading">
 						<LoadStatus state="loading" title="Couldn't load the page" message="" onRetry={() => {}} />
