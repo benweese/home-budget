@@ -120,6 +120,7 @@ jobs:
           path: e2e/playwright-report
           retention-days: 7
 
+  # Same setup as the e2e job above: keep the two in step.
   e2e-webkit:
     name: e2e WebKit (${{ matrix.project }})
     strategy:
@@ -205,7 +206,7 @@ jobs:
       # System libraries aren't cached, so they go in every time; the browser download is skipped on a cache hit.
       - if: steps.browsers.outputs.webkit == 'true'
         run: |
-          # Word splitting is wanted: BROWSERS is a list ("chromium" or "chromium webkit").
+          # BROWSERS is "webkit" here.
           # shellcheck disable=SC2086
           npx playwright install-deps $BROWSERS
         working-directory: e2e
@@ -234,7 +235,7 @@ jobs:
           APP_DIR: ${{ github.workspace }}
       - name: Say so when WebKit failed
         if: steps.browsers.outputs.webkit == 'true' && (steps.webkit-tests.outcome == 'failure')
-        run: echo "::warning title=WebKit tests failed::The iPhone/iPad projects failed or timed out. Chromium passed. Open the playwright-report artifact; the /gallery page is slow to load in WebKit (its axe scan runs in Chromium only)."
+        run: echo "::warning title=WebKit tests failed::The ${{ matrix.project }} project failed or timed out. Chromium passed. Open the playwright-report artifact; the /gallery page is slow to load in WebKit (its axe scan runs in Chromium only)."
       - if: steps.browsers.outputs.webkit == 'true' && (failure() || steps.webkit-tests.outcome == 'failure')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
