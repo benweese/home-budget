@@ -143,18 +143,24 @@ async function shell(who: "admin" | "member", width = 1280, path = "/spend"): Pr
 	return root;
 }
 
+/** A page's name without the count of open flags the Dashboard link may carry (", 7 flags" for a screen reader, then the digits). */
+const pageName = (text: string | null | undefined) => text?.replace(/, \d+ flags?\d+$/, "");
+const everydayLinks = (root: HTMLElement) => linkTexts(root, "Switch page").map(pageName);
+
 const EVERYDAY = [
 	"Can I spend this?",
 	"Dashboard",
 	"The Lynx Ledger",
+	"Bill calendar",
 	"Envelopes",
 	"Savings plans",
+	"What if",
 	"Ask Bob",
 ];
 
 test("the demo's admin and Member each see the same six pages in the same order, with no Manage link and no groups", async () => {
 	const root = await shell("admin");
-	expect(linkTexts(root, "Switch page")).toEqual(EVERYDAY);
+	expect(everydayLinks(root)).toEqual(EVERYDAY);
 	expect(
 		root.querySelector("nav[aria-label='Switch page'] details, nav[aria-label='Switch page'] summary"),
 	).toBeNull();
@@ -162,15 +168,15 @@ test("the demo's admin and Member each see the same six pages in the same order,
 	await page.getByRole("button", { name: "Logged in as Gomez" }).click();
 	await expect.element(page.getByRole("button", { name: "Logged in as Morticia" })).toBeVisible();
 	await expect.poll(() => root.querySelector(".sidebar-foot-name")?.textContent).toBe("Morticia");
-	expect(linkTexts(root, "Switch page")).toEqual(EVERYDAY);
+	expect(everydayLinks(root)).toEqual(EVERYDAY);
 });
 
 test("nothing is remembered on the device any more: pressing around the sidebar writes no storage", async () => {
 	localStorage.clear();
 	const root = await shell("admin");
-	await page.getByRole("link", { name: "Dashboard" }).click();
+	await page.getByRole("link", { name: /^Dashboard/ }).click();
 	await expect.poll(() => location.pathname).toBe("/dashboard");
-	expect(root.querySelector('a[aria-current="page"]')?.textContent).toBe("Dashboard");
+	expect(pageName(root.querySelector('a[aria-current="page"]')?.textContent)).toBe("Dashboard");
 	expect(Object.keys(localStorage).filter((k) => k.startsWith("hb-sidebar"))).toEqual([]);
 });
 

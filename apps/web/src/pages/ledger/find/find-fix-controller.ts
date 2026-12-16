@@ -13,6 +13,7 @@ import {
 	BULK_FIX_MAX,
 	bulkEnvelopeChoices,
 	bulkFixPreview,
+	bulkRuleMerchant,
 	EMPTY_SEARCH_FORM,
 	SEARCH_PAGE_DEFAULT,
 	SEARCH_PAGE_MAX,
@@ -30,6 +31,7 @@ import {
 } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../../data/data-source.ts";
 import { newRequestId } from "../../spend/spend-controller.ts";
+import { createRuleOffer } from "../../rule-offer/rule-offer-controller.ts";
 import { FIND_WORDS } from "./find-fix-words.ts";
 
 /** The value of the envelope picker before anything is chosen: there is no safe default, "No envelope" is a real choice. */
@@ -100,6 +102,8 @@ export function createFindFixController(
 	/** The batch the last press made and that can still be undone (a press with something fixed). */
 	const undoable = signal<string | undefined>(undefined);
 	const focus = signal<FindFocus>({ id: "results", seq: 0 });
+	/** "Always put X in Y?" after a press that moved lines of one place (the admin's own panel: always the admin). */
+	const ruleOffer = createRuleOffer(source, makeRequestId);
 
 	let generation = 0;
 	let pressId = makeRequestId();
@@ -302,6 +306,7 @@ export function createFindFixController(
 	async function apply(): Promise<void> {
 		if (confirm.value === undefined || applying.value) return;
 		const sent = pickedRows();
+		const sentEnvelope = envelopeChoice.value;
 		batch(() => {
 			applying.value = true;
 			// A new press takes the place of the last result, and of the last batch's Undo with it.
@@ -330,6 +335,28 @@ export function createFindFixController(
 			undoPress = makeRequestId();
 			if (answer.ok && answer.fixed > 0) onChanged();
 			if (answer.ok) await refresh();
+			if (answer.ok && answer.fixed > 0) {
+				// Only the lines that moved (not the ones already there or skipped), all money out and of one place.
+				const moved = sent.filter(
+					(r) => r.fix.ok && r.fix.envelopeIds.includes(sentEnvelope) && r.envelopeId !== sentEnvelope,
+				);
+				// The server says only how many it fixed: if that is not the number picked here, some were skipped, so ask nothing.
+				const name =
+					answer.fixed === moved.length && moved.every((r) => r.amountCents < 0)
+						? bulkRuleMerchant(moved)
+						: undefined;
+				if (name !== undefined) {
+					void ruleOffer.propose({
+						role: "admin",
+						merchant: name,
+						renamed: false,
+						fromEnvelopeId: moved.at(0)?.envelopeId ?? "",
+						toEnvelopeId: sentEnvelope,
+						moneyOut: true,
+						private: false,
+					});
+				}
+			}
 		} catch (error) {
 			// The same press is kept, so a retry writes once.
 			outcome.value = { kind: "problem", message: messageOf(error, FIND_WORDS.unreachable) };
@@ -383,6 +410,7 @@ export function createFindFixController(
 		stale,
 		picked,
 		envelopeChoice,
+		ruleOffer,
 		choiceError,
 		confirm,
 		applying,

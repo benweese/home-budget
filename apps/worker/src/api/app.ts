@@ -20,10 +20,12 @@ import { accountRoutes } from "./routes/account.ts";
 import { adminRoutes } from "./routes/admin.ts";
 import { aliasCleanupRoutes } from "./routes/alias-cleanup.ts";
 import { bobRoutes } from "./routes/bob.ts";
+import { bugReportRoutes } from "./routes/bug-report.ts";
 import { discordRoutes } from "./routes/discord.ts";
 import { envelopeEditorRoutes } from "./routes/envelope-editor.ts";
 import { flagRoutes } from "./routes/flags.ts";
 import { insightsRoutes } from "./routes/insights.ts";
+import { yearReviewRoutes } from "./routes/year-review.ts";
 import { envelopeWeekRoutes } from "./routes/envelope-week.ts";
 import { weeklyAmountRoutes } from "./routes/weekly-amount.ts";
 import { devJobRoutes, devRoutesOff } from "./routes/dev-jobs.ts";
@@ -69,12 +71,14 @@ export const api = new Hono<AppEnv>()
 	.route("/", readRoutes)
 	.route("/", pageRoutes)
 	.route("/", bobRoutes)
+	.route("/", bugReportRoutes)
 	.route("/", flagRoutes)
 	.route("/", aliasCleanupRoutes)
 	.route("/", ledgerRoutes)
 	.route("/", envelopeEditorRoutes)
 	.route("/", planRoutes)
 	.route("/", insightsRoutes)
+	.route("/", yearReviewRoutes)
 	.route("/", envelopeWeekRoutes)
 	.route("/", weeklyAmountRoutes)
 	.route("/", accountRoutes)

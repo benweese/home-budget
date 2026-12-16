@@ -26,6 +26,8 @@ import {
 	ENTRY_STATUSES,
 	ENVELOPE_KINDS,
 	FLAG_DISMISSAL_KINDS,
+	OCCURRENCE_CHANGE_ACTIONS,
+	type OccurrenceChangeAction,
 	MOVEMENT_KINDS,
 	PAYCHECK_FLAGS,
 	RECURRING_KINDS,
@@ -243,6 +245,12 @@ export const envelopes = sqliteTable(
 		goalNote: text("goal_note"),
 		/** 1 = a private plan: hidden from the other person entirely, the admin included (they see only what is set aside). */
 		goalPrivate: bool("goal_private"),
+		/**
+		 * A fund's goal (MR-320): the amount to reach and, optionally, the day to reach it by. Separate from the plan columns above (a
+		 * savings plan has its own). Both null = no goal; a day needs an amount; only a fund has one.
+		 */
+		fundTargetCents: integer("fund_target_cents"),
+		fundTargetDate: text("fund_target_date"),
 	},
 	(t) => [
 		check("envelopes_kind", oneOf(t.kind, ENVELOPE_KINDS)),
@@ -266,6 +274,15 @@ export const envelopes = sqliteTable(
 		check(
 			"envelopes_goal_private",
 			sql`${t.goalPrivate} IS NULL OR ${t.goalPrivate} = 0 OR (${t.kind} = 'budget' AND ${t.private} = 1)`,
+		),
+		check(
+			"envelopes_fund_target",
+			sql`${t.fundTargetCents} IS NULL OR (typeof(${t.fundTargetCents}) = 'integer' AND ${t.fundTargetCents} BETWEEN 1 AND 9007199254740991
+				AND ${t.kind} = 'fund' AND ${t.goalTargetCents} IS NULL)`,
+		),
+		check(
+			"envelopes_fund_target_date",
+			sql`${t.fundTargetDate} IS NULL OR (${t.fundTargetCents} IS NOT NULL AND ${t.fundTargetDate} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(${t.fundTargetDate}) IS ${t.fundTargetDate})`,
 		),
 		check("envelopes_cadence", oneOf(t.cadence, CADENCE_KINDS)),
 		check(
@@ -465,6 +482,11 @@ export const entries = sqliteTable(
 		privateBy: text("private_by").references(() => people.id),
 		/** The entry once needed a note (a bare Venmo): its note stays open to edit after it locks. */
 		neededNote: bool("needed_note").notNull().default(false),
+		/**
+		 * A note a person wrote about this line (MR-270), kept apart from `note` (the line's name, which reconcile and an alias
+		 * may rewrite): nothing automatic ever writes it, and it is the only column a note press touches. Null = none.
+		 */
+		userNote: text("user_note"),
 		/**
 		 * An admin unlocked this bank-matched Posted entry (MR-140): open to edit, still the bank's line, locked again by the next
 		 * bank check that matches it (or by the admin). Only ever 1 while Posted and not confirmed; every writer that moves the
@@ -989,6 +1011,108 @@ export const flagDismissals = sqliteTable(
 	],
 );
 
+/**
+ * A Member's request that the admin update the recurring amount behind a price that went up (MR-282, docs/flags.md). Append-only like
+ * the other logs (migration 0040's triggers) and never changes the Recurring page: the admin still presses Yes or No. One row per flag
+ * id at most (a unique index), so a second press, by anyone, asks nothing new. `flag_id` is a flag's stable id (a hash, no text from the
+ * household) and is only written for a price-up flag the rules raise right then. `request_id` makes a press idempotent.
+ */
+export const flagAsks = sqliteTable(
+	"flag_asks",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		requestId: text("request_id").notNull(),
+		flagId: text("flag_id").notNull(),
+		askedBy: text("asked_by")
+			.notNull()
+			.references(() => people.id),
+		at: text("at").notNull(),
+	},
+	(t) => [
+		check("flag_asks_at", isoTimestamp(t.at)),
+		check("flag_asks_request", sql`length(${t.requestId}) BETWEEN 8 AND 58`),
+		check("flag_asks_flag", sql`length(${t.flagId}) BETWEEN 10 AND 64`),
+		uniqueIndex("flag_asks_request_idx").on(t.requestId),
+		uniqueIndex("flag_asks_flag_idx").on(t.flagId),
+	],
+);
+
+/**
+ * "Look at this later" marks on Lynx Ledger lines (MR-248 to MR-250, docs/flags.md). Append-only like the other logs (migration 0037's
+ * triggers): putting a mark on is a row with `marked` = 1, taking it off a new row with `marked` = 0, and the newest row for an entry
+ * says which. Household-wide: either person marks or clears a line for both. A mark's own row id is what its flag's id is made from,
+ * so a new mark after one was taken off is a new flag. `entry_id` is deliberately not a foreign key: a Ledger Remove really deletes a
+ * Planned or Charged line, and a log is never deleted (the mark simply raises no flag while its line is gone). It never changes the entry.
+ */
+export const entryFlagMarks = sqliteTable(
+	"entry_flag_marks",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		requestId: text("request_id").notNull(),
+		entryId: text("entry_id").notNull(),
+		marked: bool("marked").notNull(),
+		markedBy: text("marked_by")
+			.notNull()
+			.references(() => people.id),
+		requestedAt: text("requested_at").notNull(),
+	},
+	(t) => [
+		check("entry_flag_marks_marked", isFlag(t.marked)),
+		check("entry_flag_marks_requested_at", isoTimestamp(t.requestedAt)),
+		check("entry_flag_marks_request", sql`length(${t.requestId}) BETWEEN 8 AND 58`),
+		check("entry_flag_marks_entry", sql`length(${t.entryId}) BETWEEN 1 AND 64`),
+		uniqueIndex("entry_flag_marks_request_idx").on(t.requestId),
+		index("entry_flag_marks_entry_idx").on(t.entryId, t.id),
+	],
+);
+
+/**
+ * One planned date of a recurring item, changed or skipped on its own (MR-251 to MR-253). Append-only like the other logs
+ * (migration 0038's triggers): a change is a row, Put it back is a `restore` row, and the newest row for an (item, schedule day) says
+ * what is in force. The recurring rule is never touched. `occurrence_date` is the schedule's own day (before the shift), the day an entry's
+ * `scheduled_date` names. `amount_cents` is signed like the item's, `name` the line's words and `new_date` the day it falls on instead;
+ * a `skip` and a `restore` carry none of them, an `override` at least one. Who and when are the row's own columns.
+ */
+export const occurrenceChanges = sqliteTable(
+	"occurrence_changes",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		requestId: text("request_id").notNull(),
+		recurringId: text("recurring_id")
+			.notNull()
+			.references(() => recurring.id),
+		occurrenceDate: text("occurrence_date").notNull(),
+		action: text("action").$type<OccurrenceChangeAction>().notNull(),
+		amountCents: integer("amount_cents"),
+		name: text("name"),
+		newDate: text("new_date"),
+		changedBy: text("changed_by")
+			.notNull()
+			.references(() => people.id),
+		changedAt: text("changed_at").notNull(),
+	},
+	(t) => [
+		check("occurrence_changes_action", oneOf(t.action, OCCURRENCE_CHANGE_ACTIONS)),
+		check(
+			"occurrence_changes_occurrence_date",
+			sql`${t.occurrenceDate} IS NOT NULL AND ${isoDate(t.occurrenceDate)}`,
+		),
+		check("occurrence_changes_new_date", isoDate(t.newDate)),
+		check("occurrence_changes_amount", wholeCents(t.amountCents)),
+		check(
+			"occurrence_changes_shape",
+			sql`CASE ${t.action}
+				WHEN 'override' THEN (${t.amountCents} IS NOT NULL OR ${t.name} IS NOT NULL OR ${t.newDate} IS NOT NULL) AND ${t.amountCents} IS NOT 0
+				ELSE ${t.amountCents} IS NULL AND ${t.name} IS NULL AND ${t.newDate} IS NULL END`,
+		),
+		check("occurrence_changes_name", sql`${t.name} IS NULL OR length(${t.name}) BETWEEN 1 AND 100`),
+		check("occurrence_changes_changed_at", isoTimestamp(t.changedAt)),
+		check("occurrence_changes_request", sql`length(${t.requestId}) BETWEEN 8 AND 58`),
+		uniqueIndex("occurrence_changes_request_idx").on(t.requestId),
+		index("occurrence_changes_occurrence_idx").on(t.recurringId, t.occurrenceDate, t.id),
+	],
+);
+
 /** Every table, in an order where each table comes after the tables it points at (insert order for a seed). */
 export const TABLES = [
 	people,
@@ -1016,4 +1140,7 @@ export const TABLES = [
 	bobAsks,
 	bobProposals,
 	flagDismissals,
+	flagAsks,
+	entryFlagMarks,
+	occurrenceChanges,
 ] as const;

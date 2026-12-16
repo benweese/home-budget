@@ -279,11 +279,14 @@ Discord. Nothing is sent until you set the secret, and the app, the demo and the
   balance, anything due in the next three days, and the envelopes and funds that need a look. Unlike the lines above it holds
   **real amounts** (your call, for a private server) and has no mark in front. It uses this same webhook: nothing more to set up,
   and removing the secret turns it off too.
+- **A low-balance alert**, when you have set a floor in Settings and the forecast ends a day under it within 5 days (see
+  [The low-balance alert](./discord-bot#the-low-balance-alert)): the day, the lowest balance and the bills behind it (a private bill by amount only), once for each dip.
+  Like the brief it holds real amounts and uses this same webhook.
 - A Setting whose value the app can't read (the key only, never the value), once a day.
 - A tick that broke before it could run anything: "The hourly tick itself failed (Error), so no job ran this hour."
 - A crashed request: "A request crashed: GET /api/entries/:id/note (Error)" (the route pattern, never the real address), at most once every ten minutes per server instance.
 
-**What is never sent (in the notices above; the morning brief is the one message that carries amounts):** an amount, a name, a note, bank text, an id, a token, a key or the webhook itself. Only job names,
+**What is never sent (in the notices above; the morning brief and the low-balance alert are the messages that carry amounts):** an amount, a name, a note, bank text, an id, a token, a key or the webhook itself. Only job names,
 codes and counts (a backup line has table, row and byte counts), and the app's own plain sentences ("The last backup is over 25 hours old."). The message also cannot
 mention anyone (`@everyone` is just text). This is on purpose: Discord is a third party, and the plan keeps personal data out
 of logs and chats. There is no household chat through it: the plan has no messaging feature (Signal or iMessage), and

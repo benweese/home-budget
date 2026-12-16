@@ -14,6 +14,14 @@ export const RECURRING_WORDS = {
 	unreadable: "Can't load the Recurring items page right now. Check the connection and try again.",
 	unreachable: "Couldn't reach the server, so nothing changed. Try again.",
 
+	// What the subscriptions cost and which went up (read-only; the sentences are core's)
+	risesHeading: "Subscriptions that went up",
+	/** One rise, after its name and the two amounts: the rise in money and percent, and the day it began. */
+	riseTail: (percent: number, since: string): string => `${String(percent)}% more, since ${since}.`,
+	riseFrom: "from",
+	riseTo: "to",
+	riseBy: "up",
+
 	// The two views
 	viewLegend: "View",
 	viewUpcoming: "Upcoming",

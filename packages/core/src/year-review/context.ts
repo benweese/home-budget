@@ -1,0 +1,65 @@
+/** What every section and insight reads: the spending lines of the period, who they belong to and how much history there is. */
+
+import { compareDates, dateInZone, type IsoDate } from "../dates.ts";
+import { spendLines, type SpendLine, type SpendLines } from "../insights/lines.ts";
+import type { YearHistory, YearPeriod, YearReviewInput, YearReviewOptions } from "./types.ts";
+import { yearHistory, yearPeriod } from "./period.ts";
+
+export interface YearContext {
+	readonly input: YearReviewInput;
+	readonly today: IsoDate;
+	readonly period: YearPeriod;
+	readonly history: YearHistory;
+	/** The first and last day the figures cover (undefined when the history is empty). */
+	readonly from: IsoDate | undefined;
+	readonly to: IsoDate;
+	/** Every spending line up to today, whatever the period (the runway looks back across it). */
+	readonly all: SpendLines;
+	/** The spending lines inside the period and the history. */
+	readonly lines: readonly SpendLine[];
+	/** What each purchase cost in all (its lines added up). */
+	readonly entryCents: ReadonlyMap<string, number>;
+}
+
+const earliest = (dates: readonly IsoDate[]): IsoDate | undefined =>
+	dates.reduce<IsoDate | undefined>(
+		(first, d) => (first === undefined || compareDates(d, first) < 0 ? d : first),
+		undefined,
+	);
+
+export const inRange = (day: IsoDate, from: IsoDate | undefined, to: IsoDate): boolean =>
+	from !== undefined && compareDates(from, day) <= 0 && compareDates(day, to) <= 0;
+
+export function yearContext(input: YearReviewInput, options: YearReviewOptions): YearContext {
+	const today = dateInZone(options.now, input.timeZone);
+	const period = yearPeriod(today, options.year);
+	const firstDay = input.historyStart ?? earliest(input.entries.map((entry) => entry.date));
+	const from =
+		firstDay === undefined ? undefined : compareDates(firstDay, period.start) > 0 ? firstDay : period.start;
+	const all = spendLines(input, today);
+	const lines = all.lines.filter((line) => inRange(line.day, from, period.end));
+	const hasData = lines.length > 0 || input.entries.some((entry) => inRange(entry.date, from, period.end));
+	const history = yearHistory(period, firstDay, hasData);
+	const entryCents = new Map<string, number>();
+	for (const line of all.lines)
+		entryCents.set(line.entryId, (entryCents.get(line.entryId) ?? 0) + line.cents);
+	return {
+		input,
+		today,
+		period,
+		history,
+		from: history.state === "empty" ? undefined : from,
+		to: period.end,
+		all,
+		lines: history.state === "empty" ? [] : lines,
+		entryCents,
+	};
+}
+
+export const sumCents = (lines: readonly SpendLine[]): number => lines.reduce((t, l) => t + l.cents, 0);
+export const distinctEntries = (lines: readonly SpendLine[]): number =>
+	new Set(lines.map((l) => l.entryId)).size;
+
+/** Whole cents `numerator / denominator`, rounded half up, for positive integers. */
+export const roundDiv = (numerator: number, denominator: number): number =>
+	Math.floor((2 * numerator + denominator) / (2 * denominator));

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	ARCHIVED_WORDS,
+	fundGoal,
 	amountText,
 	blankEnvelopeForm,
 	ENVELOPE_MAX_CENTS,
@@ -30,6 +31,8 @@ import {
 
 const d = parseIsoDate;
 const TODAY = d("2026-12-03");
+/** What a row says about a goal when it has none. */
+const NO_GOAL = fundGoal({ name: "", balanceCents: 0, startDay: TODAY }, TODAY);
 
 const facts = (over: Partial<EnvelopeFacts> & Pick<EnvelopeFacts, "id">): EnvelopeFacts => ({
 	name: over.id,
@@ -254,6 +257,8 @@ describe("envelopesPage (MR-130)", () => {
 			canReturn: false,
 			canCorrect: false,
 			settlement: "",
+			canGoal: false,
+			goal: NO_GOAL,
 			reason: "",
 		});
 	});
@@ -338,6 +343,8 @@ describe("envelopesPage (MR-130)", () => {
 			canReturn: false,
 			canCorrect: false,
 			settlement: "",
+			canGoal: false,
+			goal: NO_GOAL,
 			reason: "Only Gomez can change a private envelope.",
 		});
 		const hiddenNoAmount = envelopeRow(
@@ -381,6 +388,34 @@ describe("a row's key figures, details, alerts and note (compact rows)", () => {
 			fund: { startCents: 30_000, spentCents: 5_500, returnedCents: 5_000, paidBackCents: 2_000 },
 			...over,
 		});
+
+	it("a fund's goal (MR-320): the row carries where it stands, and Set a goal is offered to both people on an open fund only", () => {
+		const goal = { cents: 60_000, date: d("2026-12-20") };
+		const withGoal = fundRecord({
+			start: d("2026-11-01"),
+			end: d("2027-01-31"),
+			amountCents: 25_000,
+			spentCents: 0,
+			leftCents: 25_000,
+			fund: { startCents: 25_000, spentCents: 0, returnedCents: 0, paidBackCents: 0, goal },
+		});
+		for (const viewer of ["admin", "member"] as const) {
+			const row = envelopeRow(withGoal, TODAY, viewer);
+			expect(row.canGoal).toBe(true);
+			expect(row.goal).toMatchObject({ state: "behind", label: "Behind" });
+			// 32 of 49 days gone: the pace line is $600.00 x 32 / 49 = $391.83.
+			expect(row.goal.line).toBe("Gift fund: $600.00 by Dec 20, you're $141.83 behind.");
+		}
+		// No goal: no words, but the button is still offered.
+		expect(envelopeRow(fundRecord(), TODAY, "member")).toMatchObject({
+			canGoal: true,
+			goal: { state: "none" },
+		});
+		// A closed fund, a hidden one and a budget have no goal button and no goal words.
+		const closed = envelopeRow({ ...withGoal, closedOn: d("2026-12-01") }, TODAY, "admin");
+		expect(closed).toMatchObject({ canGoal: false, goal: { state: "none", line: "" } });
+		expect(envelopeRow(record(), TODAY, "admin")).toMatchObject({ canGoal: false });
+	});
 
 	it("key is Left, Spent and the total; details is what is left of the facts, in their order", () => {
 		const row = envelopeRow(record(), TODAY, "admin");
