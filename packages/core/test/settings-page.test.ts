@@ -119,6 +119,7 @@ describe("the catalog", () => {
 			"time_zone",
 			"add_sanity_cap",
 			"roll_cap_days",
+			"hours_per_week",
 			"tag_aliases",
 		]) {
 			expect(keys).toContain(key);
@@ -259,6 +260,10 @@ describe("the page's words", () => {
 		expect(limit?.currentText).toBe("Not set");
 		expect(limit?.inForce).toBe(false);
 		expect(limit?.fallbackText).toContain("no spending limit");
+		const floor = view.groups.flatMap((g) => g.rows).find((r) => r.key === "low_balance_floor");
+		expect(floor?.currentText).toBe("Not set");
+		expect(floor?.inForce).toBe(false);
+		expect(floor?.fallbackText).toBe("The alert uses your cushion.");
 		expect(view.missing).toEqual([]);
 		const bare = settingsPage(snap([raw("cushion", "2026-01-01", "1")]));
 		expect(bare.missing).toContain("Escrow");
@@ -292,6 +297,7 @@ describe("the page's words", () => {
 			"family_loan_owed",
 			"family_lender_name",
 			"add_sanity_cap",
+			"low_balance_floor",
 			"sales_tax_place",
 		]);
 	});
@@ -315,6 +321,9 @@ describe("the page's words", () => {
 		expect(t("cushion", "123456")).toBe("$1,234.56");
 		expect(t("roll_cap_days", "3")).toBe("3 business days");
 		expect(t("roll_cap_days", "1")).toBe("1 business day");
+		expect(t("hours_per_week", "40")).toBe("40 hours a week");
+		expect(t("hours_per_week", "1")).toBe("1 hour a week");
+		expect(t("hours_per_week", "80")).toBe("80 hours a week");
 		expect(t("reconcile_mode", "live")).toBe("Live: the app writes what the bank shows");
 		expect(t("virtual_card_owner", "morticia")).toBe("Morticia");
 		expect(t("virtual_card_owner", "someone")).toBe("someone");
@@ -337,6 +346,9 @@ describe("the page's words", () => {
 		};
 		expect(t("cushion", "abc")).toBe('Can\'t be read: "abc"');
 		expect(t("roll_cap_days", "x")).toContain("Can't be read");
+		expect(t("hours_per_week", "81")).toContain("Can't be read");
+		expect(t("hours_per_week", "0")).toContain("Can't be read");
+		expect(t("hours_per_week", "x")).toContain("Can't be read");
 		expect(t("reconcile_mode", "maybe")).toContain("Can't be read");
 		expect(t("job_health_hour", "99")).toContain("Can't be read");
 		expect(t("job_health_hour", "x")).toContain("Can't be read");
@@ -399,6 +411,21 @@ describe("the value checks", () => {
 		expect(stored("add_sanity_cap", "0.01")).toBe("1");
 	});
 
+	it("the low-balance floor is optional money: zero or more dollars, whole cents, and blank only through Turn off", () => {
+		const spec = settingSpec("low_balance_floor");
+		expect(spec).toMatchObject({ type: "cents", required: false, group: "money" });
+		expect(spec?.fallback).toBe("The alert uses your cushion.");
+		expect(stored("low_balance_floor", "300")).toBe("30000");
+		expect(stored("low_balance_floor", "$1,234.56")).toBe("123456");
+		expect(stored("low_balance_floor", "0")).toBe("0");
+		expect(stored("low_balance_floor", "0.01")).toBe("1");
+		expect(error("low_balance_floor", "-1")).toContain("dollars and cents");
+		expect(error("low_balance_floor", "12.345")).toContain("dollars and cents");
+		expect(error("low_balance_floor", "abc")).toContain("dollars and cents");
+		expect(error("low_balance_floor", "10000000.01")).toBe("That amount is too big.");
+		expect(error("low_balance_floor", "")).toBe("Enter a value. To have none, use Turn off.");
+	});
+
 	it("the sales tax place: one of the places or none, nothing else", () => {
 		expect(stored("sales_tax_place", "lincoln-ne")).toBe("lincoln-ne");
 		expect(stored("sales_tax_place", " sioux-falls-sd ")).toBe("sioux-falls-sd");
@@ -447,6 +474,20 @@ describe("the value checks", () => {
 		expect(error("roll_cap_days", "1.5")).toContain("whole number");
 		expect(error("roll_cap_days", "-1")).toContain("whole number");
 		expect(error("roll_cap_days", "1234")).toContain("whole number");
+	});
+
+	it("hours a week: whole hours from 1 to 80", () => {
+		expect(stored("hours_per_week", " 40 ")).toBe("40");
+		expect(stored("hours_per_week", "040")).toBe("40");
+		expect(stored("hours_per_week", "1")).toBe("1");
+		expect(stored("hours_per_week", "80")).toBe("80");
+		expect(error("hours_per_week", "0")).toContain("from 1 to 80");
+		expect(error("hours_per_week", "81")).toContain("from 1 to 80");
+		expect(error("hours_per_week", "37.5")).toContain("whole number");
+		expect(error("hours_per_week", "-4")).toContain("whole number");
+		expect(error("hours_per_week", "1234")).toContain("whole number");
+		expect(error("hours_per_week", "forty")).toContain("whole number");
+		expect(error("hours_per_week", "")).toBe("Enter a value. To have none, use Turn off.");
 	});
 
 	it("choices: only the fixed list, and only people with a login", () => {

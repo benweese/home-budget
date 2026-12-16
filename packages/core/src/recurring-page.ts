@@ -512,7 +512,7 @@ function comingDays(
 const COUNT_IN_LIST = 3;
 
 /** What one money-out item costs in a year, in whole cents: a weekly one comes 52 times a year, a monthly one 12, a yearly one once. */
-function yearlyCents(item: RecurringFields): number {
+export function yearlyCents(item: RecurringFields): number {
 	const s = item.schedule;
 	const perYear = s.unit === "week" ? 52 : s.unit === "month" ? 12 : 1;
 	return Math.round((Math.abs(item.amountCents) * perYear) / Math.max(1, s.every));
@@ -1324,3 +1324,38 @@ function sameRuleAsCurrent(parsed: Parsed, current: RecurringRecord): boolean {
 
 /** Today's weekday, for the tests' sake and the form's hints. */
 export const weekdayName = (date: IsoDate): string => WEEKDAY_NAMES.at(weekday(date)) ?? "";
+
+/**
+ * The save that changes only an item's amount, from a day on (MR-256: "Update the recurring amount from now on?"). It is the same
+ * request the Recurring page sends for an amount change, so the Worker's check, the audit line and the old-row-ends-the-day-before
+ * history are the page's own. `sizeCents` has no sign: the way the money goes is the item's. The new rule takes over on `from`, but
+ * never before the earliest day a change may start (today, or the day after the item's first day when that is later).
+ */
+export function ruleAmountRequest(
+	record: RecurringRecord,
+	sizeCents: number,
+	from: IsoDate,
+	today: IsoDate,
+): RecurringSaveRequest {
+	const afterStart = addDays(record.schedule.start, 1);
+	const earliest = compareDates(afterStart, today) > 0 ? afterStart : today;
+	const takesOver = compareDates(from, earliest) < 0 ? earliest : from;
+	const fields = recurringFieldsOf(record);
+	return {
+		id: record.id,
+		basis: recurringBasis(record),
+		...fields,
+		amountCents: record.amountCents < 0 ? -sizeCents : sizeCents,
+		schedule: { ...record.schedule, start: takesOver },
+	};
+}
+
+function recurringFieldsOf(record: RecurringRecord): RecurringFields {
+	return {
+		name: record.name,
+		amountCents: record.amountCents,
+		kind: record.kind,
+		...(record.paycheck === undefined ? {} : { paycheck: record.paycheck }),
+		schedule: record.schedule,
+	};
+}

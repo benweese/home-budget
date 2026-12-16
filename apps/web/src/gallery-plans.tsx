@@ -120,7 +120,7 @@ const planningOf = (hiddenPlans: readonly Plan[], from: IsoDate, lean = false): 
 		from,
 		headroom: lean
 			? { paycheckCents: 30_000, weekCents: 14_000 }
-			: { paycheckCents: 123_539, weekCents: 62_890 },
+			: { paycheckCents: 123_164, weekCents: 62_724 },
 		hiddenCommitted: { paycheckCents: 0, weekCents: 0 },
 	};
 	return { ...facts, hiddenCommitted: committedBy(hiddenPlans, facts) };

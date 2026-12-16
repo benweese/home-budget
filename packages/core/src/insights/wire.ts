@@ -61,6 +61,17 @@ const storeRow = z.strictObject({
 
 const rank = z.strictObject({ key: name, name, cents, count, sharePercent: count });
 
+const tagTotals = z.strictObject({
+	state: z.enum(["empty", "ok"]),
+	rangeText: text,
+	rows: z.array(z.strictObject({ tagId: name, label: name, count, outCents: count, inCents: count, text })),
+	moreCount: count,
+	private: opt(z.strictObject({ count, outCents: count, inCents: count, text })),
+	untaggedCount: count,
+	unlistedCount: count,
+	emptyText: opt(text),
+});
+
 export const insightsViewSchema: z.ZodType<InsightsView> = z.strictObject({
 	today: day,
 	timeZone: name,
@@ -123,4 +134,5 @@ export const insightsViewSchema: z.ZodType<InsightsView> = z.strictObject({
 			facts: z.record(z.string(), fact),
 		}),
 	),
+	tagTotals: opt(tagTotals),
 });

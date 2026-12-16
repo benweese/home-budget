@@ -174,6 +174,30 @@ describe("the page's words for turn off, edit and remove", () => {
 			if (SETTING_SPECS.find((s) => s.key === view.key)?.required) expect(view.canTurnOff).toBe(false);
 	});
 
+	it("the low-balance floor is read as money, can be turned off, and says what happens when it is", () => {
+		const set = settingsPage(snap([...BASE, raw("low_balance_floor", "2026-01-01", "30000")]));
+		const view = [...set.featured, ...set.groups.flatMap((g) => g.rows)].find(
+			(r) => r.key === "low_balance_floor",
+		);
+		expect(view).toMatchObject({ currentText: "$300.00", inForce: true, canTurnOff: true });
+		const off = settingsPage(
+			snap([
+				...BASE,
+				raw("low_balance_floor", "2026-01-01", "30000"),
+				raw("low_balance_floor", "2026-12-01", ""),
+			]),
+		);
+		const offView = [...off.featured, ...off.groups.flatMap((g) => g.rows)].find(
+			(r) => r.key === "low_balance_floor",
+		);
+		expect(offView).toMatchObject({
+			off: true,
+			currentText: "Turned off",
+			fallbackText: "The alert uses your cushion.",
+			canTurnOff: false,
+		});
+	});
+
 	it("says a key is off once its blank row is in force, and shows what the app does then", () => {
 		const turnedOff = settingsPage(snap([...BASE, raw("add_sanity_cap", "2026-12-01", "")]));
 		const view = [...turnedOff.featured, ...turnedOff.groups.flatMap((g) => g.rows)].find(

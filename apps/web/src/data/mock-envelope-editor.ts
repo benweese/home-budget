@@ -21,6 +21,9 @@ import {
 	envelopeWeek,
 	fundCorrectionCheck,
 	fundCorrectionDone,
+	fundGoalCheck,
+	fundGoalDone,
+	fundGoalText,
 	fundLeftText,
 	fundMoneyCheck,
 	isArchived,
@@ -40,6 +43,7 @@ import {
 	ENVELOPE_STALE_WORDS,
 	FUND_CORRECTION_GONE_WORDS,
 	FUND_CORRECTION_ONLY_WORDS,
+	FUND_GOAL_ONLY_WORDS,
 	FUND_ONLY_WORDS,
 	WEEK_ROLLED_WORDS,
 	type EnvelopeChangeBody,
@@ -51,6 +55,8 @@ import {
 	type FundCorrectionResult,
 	type FundCorrectionUndoBody,
 	type FundCorrectionUndoResult,
+	type FundGoalBody,
+	type FundGoalResult,
 	type FundMoneyBody,
 	type FundMoneyResult,
 	type WeeklyAmountBody,
@@ -77,6 +83,7 @@ export interface MockEnvelopeEditor {
 	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
 	saveWeeklyAmount(id: string, body: WeeklyAmountBody): Promise<WeeklyAmountResult>;
 	fundCorrection(id: string, body: FundCorrectionBody): Promise<FundCorrectionResult>;
+	fundGoal(id: string, body: FundGoalBody): Promise<FundGoalResult>;
 	undoFundCorrection(
 		id: string,
 		correctionId: string,
@@ -130,6 +137,7 @@ export function createMockEnvelopeEditor(options: {
 	const seenChanges = new Map<string, { readonly request: string; readonly result: EnvelopeChangeResult }>();
 	const seenMoney = new Map<string, FundMoneyResult>();
 	const seenCorrections = new Map<string, FundCorrectionResult>();
+	const seenGoals = new Map<string, FundGoalResult>();
 	const seenUndos = new Map<string, FundCorrectionUndoResult>();
 	/** A fund's corrections (MR-138), in the order made: the signed difference each took off Left, and whether Undo has stopped it. */
 	const corrections: { id: string; fundId: string; cents: number; undone: boolean }[] = [];
@@ -158,6 +166,7 @@ export function createMockEnvelopeEditor(options: {
 				returnedCents,
 				paidBackCents,
 				...(counted.length === 0 ? {} : { adjustedCents: adjusted }),
+				...(f.fund.goal === undefined ? {} : { goal: f.fund.goal }),
 			};
 			return {
 				...f,
@@ -202,6 +211,8 @@ export function createMockEnvelopeEditor(options: {
 			spentCents: before?.fund?.spentCents ?? spent,
 			returnedCents: before?.fund?.returnedCents ?? 0,
 			paidBackCents: before?.fund?.paidBackCents ?? 0,
+			// A fund keeps its goal through an edit (MR-320).
+			...(before?.fund?.goal === undefined ? {} : { goal: before.fund.goal }),
 		};
 		return {
 			amountCents: fund.startCents,
@@ -374,6 +385,49 @@ export function createMockEnvelopeEditor(options: {
 				audit.push(`${personId}: ${deposit ? "deposit" : "check back"} ${id}`);
 				const result: FundMoneyResult = { kind: "recorded", entryId: `fund-${body.requestId}` };
 				seenMoney.set(body.requestId, result);
+				return Promise.resolve(result);
+			}),
+
+		fundGoal: (id, body) =>
+			attempt(() => {
+				const first = seenGoals.get(body.requestId);
+				if (first !== undefined) return Promise.resolve(first);
+				const found = target(id, undefined);
+				if (found.kind !== "ok")
+					return Promise.resolve({
+						kind: found.kind === "gone" ? "gone" : "blocked",
+						message: found.message,
+					});
+				const raw = facts.find((f) => f.id === id);
+				if (raw?.fund === undefined)
+					return Promise.resolve({ kind: "blocked", message: FUND_GOAL_ONLY_WORDS });
+				if (raw.closedOn !== undefined)
+					return Promise.resolve({
+						kind: "blocked",
+						message: "A closed fund takes no goal. Reopen it first.",
+					});
+				const checked = fundGoalCheck(
+					{ today },
+					{ targetText: fundGoalText(body.goal ?? undefined), dateText: body.goal?.date ?? "" },
+				);
+				if (!checked.ok)
+					return Promise.resolve({ kind: "refused", errors: checked.errors, first: checked.first });
+				const { goal } = checked.request;
+				const { startCents, spentCents, returnedCents, paidBackCents, adjustedCents } = raw.fund;
+				replace(id, (f) => ({
+					...f,
+					fund: {
+						startCents,
+						spentCents,
+						returnedCents,
+						paidBackCents,
+						...(adjustedCents === undefined ? {} : { adjustedCents }),
+						...(goal === null ? {} : { goal }),
+					},
+				}));
+				audit.push(`${personId}: goal ${id}`);
+				const result: FundGoalResult = { kind: "saved", message: fundGoalDone(checked.request) };
+				seenGoals.set(body.requestId, result);
 				return Promise.resolve(result);
 			}),
 

@@ -14,8 +14,22 @@ beforeAll(async () => {
 	await db.insert(t.bobAsks).values(ask({ id: "ask-seed" }));
 	// Nobody has dismissed a flag in the seed: one line for the guard tests.
 	await db.insert(t.flagDismissals).values(dismissal({ requestId: "flagreq-seed" }));
+	// Nobody has asked the admin about a flag in the seed: one ask for the guard tests.
+	await db.insert(t.flagAsks).values(ask1({ requestId: "askreq-seed1" }));
+	// Nobody has marked a line to look at later in the seed: one mark for the guard tests.
+	await db.insert(t.entryFlagMarks).values(mark({ requestId: "markreq-seed" }));
+	// Nobody has changed a planned date in the seed: one change for the guard tests.
+	await db.insert(t.occurrenceChanges).values(await change({ requestId: "occreq-seed" }));
 	// Nothing is closed for a week in the seed: one closure for the guard tests.
 	await db.insert(t.envelopeClosures).values(closure({ weekStart: "2026-12-01" }));
+});
+
+const ask1 = (over: Partial<typeof t.flagAsks.$inferInsert> = {}): typeof t.flagAsks.$inferInsert => ({
+	requestId: `askreq-${crypto.randomUUID().slice(0, 12)}`,
+	flagId: `flag-price-up-${crypto.randomUUID().slice(0, 11)}`,
+	askedBy: "morticia",
+	at: TS,
+	...over,
 });
 
 const dismissal = (
@@ -26,6 +40,34 @@ const dismissal = (
 	kind: "dismissed",
 	personId: "gomez",
 	at: TS,
+	...over,
+});
+
+/** A change of one planned date of the seed's first recurring item (its id is made when the household is seeded). */
+const change = async (
+	over: Partial<typeof t.occurrenceChanges.$inferInsert> = {},
+): Promise<typeof t.occurrenceChanges.$inferInsert> => {
+	const item = await db.select({ id: t.recurring.id }).from(t.recurring).limit(1).get();
+	if (item === undefined) throw new Error("The seed has no recurring item.");
+	return {
+		requestId: `occreq-${crypto.randomUUID().slice(0, 12)}`,
+		recurringId: item.id,
+		occurrenceDate: "2026-12-20",
+		action: "skip",
+		changedBy: "gomez",
+		changedAt: TS,
+		...over,
+	};
+};
+
+const mark = (
+	over: Partial<typeof t.entryFlagMarks.$inferInsert> = {},
+): typeof t.entryFlagMarks.$inferInsert => ({
+	requestId: `markreq-${crypto.randomUUID().slice(0, 12)}`,
+	entryId: "entry-002",
+	marked: true,
+	markedBy: "gomez",
+	requestedAt: TS,
 	...over,
 });
 
@@ -322,6 +364,9 @@ describe("no delete path", () => {
 		"audit_log",
 		"bob_asks",
 		"flag_dismissals",
+		"flag_asks",
+		"entry_flag_marks",
+		"occurrence_changes",
 	];
 
 	test.each(protectedTables)("%s refuses DELETE", async (table) => {
@@ -364,6 +409,11 @@ describe("no delete path", () => {
 		expect(await failure(() => sqlRun("UPDATE pull_log SET ok = 0"))).toMatch(/append-only/);
 		expect(await failure(() => sqlRun("UPDATE bob_asks SET neurons = 0"))).toMatch(/append-only/);
 		expect(await failure(() => sqlRun("UPDATE flag_dismissals SET kind = 'undone'"))).toMatch(/append-only/);
+		expect(await failure(() => sqlRun("UPDATE flag_asks SET flag_id = 'x'"))).toMatch(/append-only/);
+		expect(await failure(() => sqlRun("UPDATE entry_flag_marks SET marked = 0"))).toMatch(/append-only/);
+		expect(await failure(() => sqlRun("UPDATE occurrence_changes SET action = 'restore'"))).toMatch(
+			/append-only/,
+		);
 	});
 
 	test("an entry's parts and roll state are working data and can be replaced", async () => {
@@ -866,6 +916,92 @@ describe("flag_dismissals", () => {
 	});
 });
 
+describe("flag_asks", () => {
+	test("take an ask for a flag", async () => {
+		await db.insert(t.flagAsks).values(ask1());
+	});
+
+	test("refuse a bad flag, moment, request id or person", async () => {
+		const bad: Partial<typeof t.flagAsks.$inferInsert>[] = [
+			{ at: "2026-12-04 09:00:00" },
+			{ requestId: "short" },
+			{ requestId: "r".repeat(59) },
+			{ flagId: "short" },
+			{ flagId: "f".repeat(65) },
+			{ askedBy: "nobody" },
+		];
+		for (const over of bad) {
+			expect(await failure(() => db.insert(t.flagAsks).values(ask1(over))), JSON.stringify(over)).toMatch(
+				/CHECK|constraint|FOREIGN/i,
+			);
+		}
+	});
+
+	test("one ask per flag and one row per press: a second ask for a flag, or a repeated request id, is refused", async () => {
+		const once = ask1({ requestId: "askreq-once-1" });
+		await db.insert(t.flagAsks).values(once);
+		expect(await failure(() => db.insert(t.flagAsks).values(once))).toMatch(/UNIQUE|constraint/i);
+		expect(await failure(() => db.insert(t.flagAsks).values(ask1({ flagId: once.flagId })))).toMatch(
+			/UNIQUE|constraint/i,
+		);
+	});
+
+	test("never replaced, updated or deleted", async () => {
+		expect(
+			await failure(() => sqlRun("INSERT OR REPLACE INTO flag_asks SELECT * FROM flag_asks LIMIT 1")),
+		).toMatch(/already exists|UNIQUE|constraint/i);
+		expect(await failure(() => sqlRun("DELETE FROM flag_asks"))).toMatch(/archived, never deleted/);
+	});
+});
+
+describe("entry_flag_marks", () => {
+	test("take a mark on and a mark off, for any line id (a removed line is not a foreign key)", async () => {
+		await db.insert(t.entryFlagMarks).values(mark());
+		await db.insert(t.entryFlagMarks).values(mark({ marked: false }));
+		await db.insert(t.entryFlagMarks).values(mark({ entryId: "a-line-that-was-removed" }));
+	});
+
+	test("refuse a bad flag, moment, request id, entry id or person", async () => {
+		const bad: Partial<typeof t.entryFlagMarks.$inferInsert>[] = [
+			{ requestedAt: "2026-12-04 09:00:00" },
+			{ requestId: "short" },
+			{ requestId: "r".repeat(59) },
+			{ entryId: "" },
+			{ entryId: "e".repeat(65) },
+			{ markedBy: "nobody" },
+		];
+		for (const over of bad) {
+			expect(
+				await failure(() => db.insert(t.entryFlagMarks).values(mark(over))),
+				JSON.stringify(over),
+			).toMatch(/CHECK|constraint|FOREIGN/i);
+		}
+		expect(
+			await failure(() =>
+				sqlRun(
+					`INSERT INTO entry_flag_marks (request_id, entry_id, marked, marked_by, requested_at)
+					 VALUES ('markreq-twos-1', 'entry-002', 2, 'gomez', '${TS}')`,
+				),
+			),
+		).toMatch(/CHECK|constraint/i);
+	});
+
+	test("one press, one row: the same request id again is refused", async () => {
+		const once = mark({ requestId: "markreq-once-1" });
+		await db.insert(t.entryFlagMarks).values(once);
+		expect(await failure(() => db.insert(t.entryFlagMarks).values(once))).toMatch(/UNIQUE|constraint/i);
+	});
+
+	test("never replaced, updated or deleted", async () => {
+		expect(
+			await failure(() =>
+				sqlRun("INSERT OR REPLACE INTO entry_flag_marks SELECT * FROM entry_flag_marks LIMIT 1"),
+			),
+		).toMatch(/already exists|UNIQUE|constraint/i);
+		expect(await failure(() => sqlRun("DELETE FROM entry_flag_marks"))).toMatch(/archived, never deleted/);
+	});
+});
+
 describe("envelope_closures", () => {
 	test("take a weekly envelope's week, closed and then reopened", async () => {
 		await db.insert(t.envelopeClosures).values(closure({ envelopeId: "eatingout", weekStart: "2026-12-15" }));
@@ -920,5 +1056,59 @@ describe("envelope_closures", () => {
 		expect(
 			await failure(() => db.insert(t.envelopeClosures).values(closure({ envelopeId: "fester" }))),
 		).toMatch(/Only a weekly envelope/);
+	});
+});
+
+describe("occurrence_changes", () => {
+	test("take a skip, a change of each piece and a restore", async () => {
+		await db.insert(t.occurrenceChanges).values(await change());
+		await db.insert(t.occurrenceChanges).values(await change({ action: "override", amountCents: -15_500 }));
+		await db.insert(t.occurrenceChanges).values(await change({ action: "override", name: "Renewal" }));
+		await db
+			.insert(t.occurrenceChanges)
+			.values(await change({ action: "override", newDate: "2026-12-23", amountCents: 9_900 }));
+		await db.insert(t.occurrenceChanges).values(await change({ action: "restore" }));
+	});
+
+	test("a skip and a restore carry no change, and an override carries one that means something", async () => {
+		const bad: Partial<typeof t.occurrenceChanges.$inferInsert>[] = [
+			{ action: "skip", amountCents: -100 },
+			{ action: "skip", name: "x" },
+			{ action: "restore", newDate: "2026-12-23" },
+			{ action: "override" },
+			{ action: "override", amountCents: 0 },
+			{ action: "override", name: "" },
+			{ action: "override", name: "n".repeat(101) },
+			{ action: "override", amountCents: -12.5 },
+			{ action: "override", newDate: "2026-02-30" },
+			{ action: "delete" as "skip" },
+			{ occurrenceDate: "2026-13-01" },
+			{ changedAt: "2026-12-04 09:00:00" },
+			{ requestId: "short" },
+			{ requestId: "r".repeat(59) },
+			{ recurringId: "recurring-999" },
+			{ changedBy: "nobody" },
+		];
+		for (const over of bad) {
+			expect(
+				await failure(async () => db.insert(t.occurrenceChanges).values(await change(over))),
+				JSON.stringify(over),
+			).toMatch(/CHECK|constraint|FOREIGN/i);
+		}
+	});
+
+	test("one press, one row: the same request id again is refused", async () => {
+		const once = await change({ requestId: "occreq-once-1" });
+		await db.insert(t.occurrenceChanges).values(once);
+		expect(await failure(() => db.insert(t.occurrenceChanges).values(once))).toMatch(/UNIQUE|constraint/i);
+	});
+
+	test("never replaced, updated or deleted", async () => {
+		expect(
+			await failure(() =>
+				sqlRun("INSERT OR REPLACE INTO occurrence_changes SELECT * FROM occurrence_changes LIMIT 1"),
+			),
+		).toMatch(/already exists|UNIQUE|constraint/i);
+		expect(await failure(() => sqlRun("DELETE FROM occurrence_changes"))).toMatch(/archived, never deleted/);
 	});
 });

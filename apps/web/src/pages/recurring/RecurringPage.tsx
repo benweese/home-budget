@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import {
 	UPCOMING_DAYS,
+	dayWithYear,
 	RECURRING_DAY_CHOICES,
 	RECURRING_FIELD_ORDER,
 	RECURRING_DIRECTION_CHOICES,
@@ -16,6 +17,7 @@ import {
 	type RecurringPage as RecurringPageView,
 	type RecurringRowView,
 	type RecurringUpcoming,
+	type SubscriptionAudit,
 	type UpcomingGroup,
 	type UpcomingLine,
 } from "@home-budget/core";
@@ -810,16 +812,42 @@ function noneShownWords(ui: RecurringUi): string {
 	return words && kind ? W.noneShownBoth : kind ? W.noneShownKind : W.noneShown;
 }
 
+/** Which running subscriptions went up in the last 12 months, with the old and new amount: read-only, from core's audit. */
+function SubscriptionRises({ audit }: { audit: SubscriptionAudit }) {
+	const titleId = useId();
+	return (
+		<div class="rci-sub-rises">
+			<h3 id={titleId} class="rci-sub-heading">
+				{W.risesHeading}
+			</h3>
+			<p class="rci-muted">{audit.risesSentence}</p>
+			{audit.rises.length > 0 && (
+				<ul class="rci-sub-list" aria-labelledby={titleId}>
+					{audit.rises.map((rise) => (
+						<li key={rise.id}>
+							<strong>{rise.name}</strong> {W.riseFrom} <Money cents={-rise.oldCents} /> {W.riseTo}{" "}
+							<Money cents={-rise.newCents} />, {W.riseBy} <Money cents={rise.diffCents} plain />,{" "}
+							{W.riseTail(rise.percent, dayWithYear(rise.since))}
+						</li>
+					))}
+				</ul>
+			)}
+		</div>
+	);
+}
+
 function ListCard({
 	view,
 	list,
 	ui,
 	table,
+	subscriptions,
 }: {
 	view: RecurringPageView;
 	list: RecurringList;
 	ui: RecurringUi;
 	table: boolean;
+	subscriptions?: SubscriptionAudit | undefined;
 }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
@@ -836,6 +864,7 @@ function ListCard({
 					: {})}
 			/>
 			{view.subscriptionText !== "" && <p class="rci-subscriptions">{view.subscriptionText}</p>}
+			{subscriptions !== undefined && subscriptions.count > 0 && <SubscriptionRises audit={subscriptions} />}
 			{list.kind !== "empty" && (
 				<ListToolbar
 					findLabel={W.filterLabel}
@@ -1113,6 +1142,8 @@ export interface RecurringViewProps {
 	readonly list: RecurringList | undefined;
 	/** What falls in the next 30 days (the Upcoming view); none until it has loaded. */
 	readonly upcoming: RecurringUpcoming | undefined;
+	/** What the subscriptions cost and which went up (core's audit of the whole table); none until it has loaded. */
+	readonly subscriptions?: SubscriptionAudit | undefined;
 	/** The item the form is open on, in core's words, whatever the list is narrowed to; none for a new item or no form. */
 	readonly editedRow: RecurringRowView | undefined;
 	/** Only for `/gallery` and tests: draw the table or the compact list at any width. The page reads the width. */
@@ -1129,6 +1160,7 @@ export function RecurringView({
 	view,
 	list,
 	upcoming,
+	subscriptions,
 	editedRow,
 	layout,
 	ui,
@@ -1231,7 +1263,7 @@ export function RecurringView({
 								{list.kind !== "empty" && ui.view === "upcoming" ? (
 									<UpcomingCard view={view} upcoming={upcoming} ui={ui} table={table} />
 								) : (
-									<ListCard view={view} list={list} ui={ui} table={table} />
+									<ListCard view={view} list={list} ui={ui} table={table} subscriptions={subscriptions} />
 								)}
 							</ListSplit>
 						</>
@@ -1252,6 +1284,7 @@ export function RecurringBody({ ctrl }: { ctrl: RecurringController }) {
 			view={ctrl.page()}
 			list={ctrl.list()}
 			upcoming={ctrl.upcoming()}
+			subscriptions={ctrl.subscriptions()}
 			editedRow={ctrl.editedRow()}
 			focus={ctrl.focusTarget.value}
 			ui={{
