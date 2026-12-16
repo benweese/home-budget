@@ -220,6 +220,8 @@ describe("the model's tool pick for the three tools", () => {
 		expect(guessToolCall("any flags open", "admin")).toEqual(flags);
 		expect(guessToolCall("why was this flagged", "member")).toEqual({ tool: "explain_flag" });
 		expect(guessToolCall("where does the money go", "member")).toEqual(insights);
+		// The year in review wins over the words it shares with Insights.
+		expect(guessToolCall("show my year in review insights", "member")).toEqual({ tool: "year_review" });
 		expect(guessToolCall("why is the tightest day low", "member")).toEqual({ tool: "explain_low_point" });
 	});
 });

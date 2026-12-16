@@ -138,9 +138,9 @@ function pick(question: string, envelopeNames: readonly string[]): BobToolCall |
 		};
 	}
 	if (amounts.length > 1 && SPEND.test(question)) return undefined;
+	if (YEAR_REVIEW.test(question)) return { tool: "year_review" };
 	if (FLAGS.test(question)) return WHY.test(question) ? { tool: "explain_flag" } : { tool: "flags" };
 	if (INSIGHTS.test(question)) return { tool: "insights" };
-	if (YEAR_REVIEW.test(question)) return { tool: "year_review" };
 	if (SUBSCRIPTIONS.test(question)) return { tool: "subscriptions" };
 	if (WHY.test(question) && LOW.test(question)) return { tool: "explain_low_point" };
 	if (PAYDAY.test(question)) return { tool: "next_payday" };

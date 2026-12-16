@@ -299,7 +299,7 @@ describe("explainFlag (MR-261)", () => {
 			"A charge is only checked for 14 days, so this flag stops being raised after Tue, Dec 15.",
 		);
 		// The name withheld from someone it is private to reads "This item".
-		const hidden = explainFlag({ ...sent(raw), name: undefined });
+		const hidden = explainFlag(sent(raw), "");
 		expect(hidden.compared[0]).toMatch(/^This item charged /);
 	});
 });

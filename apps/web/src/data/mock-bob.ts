@@ -2,9 +2,10 @@
  * Bob on the mock data source (the public demo and every test): the suggested questions and their answers come from core's
  * `bobChipsFor` and `answerChip` on the mock household, so they are the words the real app gives, with no AI at all. So is a
  * plain "Can I spend $12.50?", read by core's own `answerSpendQuestion` (the same no-model route the real app takes first, with the
- * household's sales tax). So is "what are my insights?", "any flags?" and "why is there a flag on Dec 3?", read by core's
- * `answerReadQuestion` from the same views the dashboard cards read. So is a typed request to write ("I want to buy a laptop for $400"), read by core's `bobAct`: a proposal to
- * household's sales tax). So is a plain what-if ("what if we get a 5% raise?", "how long would we last?"), read by core's `answerWhatIfQuestion`. So is a typed request to write ("I want to buy a laptop for $400"), read by core's `bobAct`: a proposal to
+ * household's sales tax). So is a plain what-if ("what if we get a 5% raise?", "how long would we last?"), read by core's
+ * `answerWhatIfQuestion`. So is "what are my insights?", "any flags?" and "why is there a flag on Dec 3?", read by core's
+ * `answerReadQuestion` from the same views the dashboard cards read. So is a plain question about the year, read by core's
+ * `answerYearReviewQuestion`. So is a typed request to write ("I want to buy a laptop for $400"), read by core's `bobAct`: a proposal to
  * confirm, or words about what is missing. Any other question typed in your own words gets a plain refusal in Bob's voice: the demo
  * has no model to ask, and says so.
  */
@@ -92,6 +93,14 @@ export function createMockBob(parts: MockBobParts): MockBob {
 					now: parts.now,
 				});
 				if (direct !== undefined) return direct.answer;
+				// A plain what-if ("what if we get a 5% raise?", "how long would we last?") is the app's own what-if view, with no model.
+				const whatIf = await answerWhatIfQuestion({
+					question,
+					asker: parts.asker,
+					snapshotFor: bobLoaderOf({ partner: parts.partner() }),
+					now: parts.now,
+				});
+				if (whatIf !== undefined) return whatIf.answer;
 				// "What are my insights?", "any flags?" and "why is there a flag on Dec 3?": read by core's own patterns and worded from
 				// the same Insights and Flags views the cards read (the real app answers them the same way), with no model.
 				if (parseReadQuestion(question) !== undefined) {
@@ -119,14 +128,6 @@ export function createMockBob(parts: MockBobParts): MockBob {
 					now: parts.now,
 				});
 				if (year !== undefined) return year.answer;
-				// A plain what-if ("what if we get a 5% raise?", "how long would we last?") is the app's own what-if view, with no model.
-				const whatIf = await answerWhatIfQuestion({
-					question,
-					asker: parts.asker,
-					snapshotFor: bobLoaderOf({ partner: parts.partner() }),
-					now: parts.now,
-				});
-				if (whatIf !== undefined) return whatIf.answer;
 				// A typed request to write is read by core, with no model: it is a proposal to confirm, or words about why not.
 				const outcome = await bobAct({
 					question,

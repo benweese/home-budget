@@ -90,22 +90,13 @@ that isn't in the facts. Four things limit what a name or note can do:
 | `envelopes`         | What is left in each envelope this week, and custom ones                                 | partner snapshot | both |
 | `next_payday`       | The next payday and what it brings in                                                    | partner snapshot | both |
 | `balances`          | Checking today, the bank, the tightest day, payday, verdict                              | dashboard        | both |
-| `funds`             | Each fund's tally and what savings owes checking                                         | partner snapshot | both |
-| `upcoming`          | The next ten bills and paydays in 30 days                                                | recurring        | both |
-| `explain_low_point` | The paydays and biggest charges before the tightest day                                  | dashboard        | both |
-| `insights`          | The Insights page's numbers: this month, envelopes, stores                               | insights         | both |
-| `flags`             | The open warning flags, highest first, in their own words                                | flags            | both |
-| `explain_flag`      | Why a flag was raised: the rule, the numbers, what clears it                             | flags            | both |
-| Tool                | Tells                                                                                    | Reads            | Who  |
-| ------------------- | ---------------------------------------------------------------------------------------- | ---------------- | ---- |
-| `can_i_spend`       | What the app's spend check says for an amount (and envelope)                             | partner snapshot | both |
-| `envelopes`         | What is left in each envelope this week, and custom ones                                 | partner snapshot | both |
-| `next_payday`       | The next payday and what it brings in                                                    | partner snapshot | both |
-| `balances`          | Checking today, the bank, the tightest day, payday, verdict                              | dashboard        | both |
 | `funds`             | Each fund's tally, what savings owes checking and, with a goal, where it stands (MR-320) | partner snapshot | both |
 | `upcoming`          | The next ten bills and paydays in 30 days                                                | recurring        | both |
 | `week_ahead`        | The bills due in the next 7 days, their days and total, and the week's lowest balance    | partner snapshot | both |
 | `explain_low_point` | The paydays and biggest charges before the tightest day                                  | dashboard        | both |
+| `insights`          | The Insights page's numbers: this month, envelopes, stores                               | insights         | both |
+| `flags`             | The open warning flags, highest first, in their own words                                | flags            | both |
+| `explain_flag`      | Why a flag was raised: the rule, the numbers, what clears it                             | flags            | both |
 | `year_review`       | The year in review: the year in a few lines, or one insight                              | year in review   | both |
 
 **Both people get every tool and every chip** (the owner's rule: "let her have all the Bob questions"), in the app and in Discord. What
@@ -216,7 +207,7 @@ leave a counted line, below), runs the tool as the asker and answers in `factsAn
 (`source: "facts"`, no model call). It is **strict on purpose**, like the spend question: an order is not a read and goes on as
 before. "Flag this charge", "flag the big charge", "please flag the envelope" and "now flag the missing bill" are orders (the word
 "flag" as a verb: at the start, or right before "any"), however much they sound like a kind of flag; Bob cannot flag
-anything, and a question that is not read here is not answered as if he had understood. "The bill flag" means the missing-bill flag. The Worker tries it right after the spend check (`apps/worker/src/bob/ask.ts`), the demo does the same in
+anything, and a question that is not read here is not answered as if he had understood. "The bill flag" means the missing-bill flag. The Worker tries it right after the spend and what-if checks (`apps/worker/src/bob/ask.ts`), the demo does the same in
 `mock-bob.ts`, and Discord's `/bob` gets it for free because it asks the same function.
 
 - **The numbers are the pages' own.** `insights` words the `InsightsView` (`buildInsights`, `docs/insights.md`) and `flags` the

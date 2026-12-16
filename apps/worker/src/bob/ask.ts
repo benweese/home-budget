@@ -202,8 +202,8 @@ async function loaderFor(db: Db, clock: Clock, asker: BobAsker): Promise<BobSnap
 }
 
 /**
- * The asker's place for one no-model question (a plain spend check, an insights or flags question): one counted line of 0 neurons.
- * The asker's place for one no-model question (a plain spend check, a year in review question): one counted line of 0 neurons.
+ * The asker's place for one no-model question (a plain spend check, an insights or flags question, a year in review question): one
+ * counted line of 0 neurons.
  * Nothing when it was booked, or the resting answer when they have used up the day's number (`DIRECT_ASKS_PER_DAY`).
  */
 async function takeDirectPlace(
