@@ -544,6 +544,9 @@
 	list-style: none;
 }
 .ledger-tag {
+	max-width: 100%;
+	box-sizing: border-box;
+	overflow-wrap: anywhere;
 	display: inline-flex;
 	gap: var(--hb-space-1);
 	align-items: baseline;
@@ -569,6 +572,9 @@
 	gap: var(--hb-space-2);
 	align-items: baseline;
 	font-weight: 700;
+	/* A flex item's text can't be narrower than its longest word: at the largest text "cushion" is wider than the 320px screen's
+	   column, so the line may break inside a word as a last resort (nothing is hidden). */
+	overflow-wrap: anywhere;
 }
 .ledger-io {
 	color: var(--hb-color-text-muted);
@@ -726,6 +732,11 @@
 	display: inline-flex;
 	align-items: baseline;
 	gap: var(--hb-space-1);
+	/* An amount is one unbreakable word: at the largest text on a 320px phone it can be wider than the entry, so it may break inside
+	   as a last resort, never push the page sideways. */
+	max-width: 100%;
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 .ledger-mark {
 	display: inline-flex;

@@ -5,7 +5,7 @@ import { LedgerPage } from "../../src/pages/ledger/LedgerPage.tsx";
 import { mount } from "./render.tsx";
 
 // The Lynx Ledger never scrolls sideways: not at 320px (the WCAG reflow width), not at 402px (the target phone), and not
-// at 200% or 300% text, on the page as it opens and with each of its panels open (Add a transaction, Danger zone, and the
+// at 200%, 300% or the largest (310%) text, on the page as it opens and with each of its panels open (Add a transaction, Danger zone, and the
 // admin's Find and fix with its list of lines). Real layout in Chromium; the widest element is named when one sticks out.
 
 afterEach(async () => {
@@ -13,7 +13,8 @@ afterEach(async () => {
 	await page.viewport(414, 800);
 });
 
-const SIZES = ["100%", "200%", "300%"] as const;
+// 310% is the app's largest text size (the one `npm run app:a11y` and the e2e specs use): a few words and amounts only break there.
+const SIZES = ["100%", "200%", "300%", "310%"] as const;
 const WIDTHS = [320, 402] as const;
 
 /** The elements of `root` whose right edge is past the screen's, widest reach first, as a short readable list. */
@@ -87,6 +88,19 @@ describe.each(WIDTHS)("at %ipx", (width) => {
 			// The lines are the point: each one has its checkbox, its words and its amount.
 			expect(root.querySelectorAll(".find-row").length).toBeGreaterThan(3);
 			expectNoSidewaysScroll(root, `${String(width)}px ${size}, Find and fix`);
+		},
+	);
+
+	test.each(["300%", "310%"] as const)(
+		"and %s text every day of the next fortnight, one after the other, does not scroll sideways",
+		async (size) => {
+			const root = await open(width, size);
+			// A phone shows one day: walk ahead a day at a time so every kind of day (money in, money out, a day under the cushion)
+			// has been on screen at this width and size.
+			for (let day = 0; day < 14; day += 1) {
+				expectNoSidewaysScroll(root, `${String(width)}px ${size}, day ${String(day)}`);
+				await userEvent.click(page.getByRole("button", { name: /^(Tomorrow|Day after)/ }).first());
+			}
 		},
 	);
 

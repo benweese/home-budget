@@ -14,6 +14,9 @@ import {
 /** Five tools kept for the admin, as the catalog once had them: proves the role gate still holds for the next admin-only tool. */
 const gated: readonly BobToolSpec[] = BOB_TOOLS.map((spec) =>
 	[
+		"insights",
+		"flags",
+		"explain_flag",
 		"balances",
 		"funds",
 		"subscriptions",
