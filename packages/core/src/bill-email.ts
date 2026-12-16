@@ -330,19 +330,60 @@ export function billWords(text: string): string {
 		.trim();
 }
 
-/** A name shorter than this (after {@link billWords}) is too common to find a vendor by: it never matches. */
-export const BILL_MIN_NAME_LENGTH = 4;
+/**
+ * A name with fewer letters than this (spaces and marks not counted, after {@link billWords}) is too common to find a vendor
+ * by: it never matches. A three-letter utility ("LES") can match as a whole word.
+ */
+export const BILL_MIN_NAME_LENGTH = 3;
+
+/**
+ * Three-letter (or shorter) words that are too common in a bill email to find a vendor by: a name that is exactly one of
+ * them never matches by itself ("Gas" alone, "Pay", "Inc"). Inside a longer name ("The Gas Co") they are only words.
+ */
+export const BILL_STOP_NAMES: readonly string[] = [
+	"the",
+	"and",
+	"for",
+	"you",
+	"our",
+	"inc",
+	"llc",
+	"ltd",
+	"pay",
+	"due",
+	"gas",
+	"com",
+	"net",
+	"www",
+	"new",
+	"all",
+	"not",
+];
 
 /** How far from the item's own day (in days) a due date may fall and still be "its" bill. */
 export const BILL_DAY_TOLERANCE = 10;
 /** The tighter nearness that tells two items of one vendor apart. */
 export const BILL_PICK_DAY_TOLERANCE = 5;
 
+/** Only a monthly or yearly item that takes money out and is not a paycheck can be a bill. */
+function canBeBill(item: BillItem): boolean {
+	return item.unit !== "week" && item.amountCents < 0 && !item.paycheck;
+}
+
+/** How many of these items {@link matchBill} can compare an email with (a count only: it says nothing about any one item). */
+export function countBillCandidates(items: readonly BillItem[]): number {
+	return items.filter(canBeBill).length;
+}
+
 function hasName(words: string, item: BillItem): boolean {
 	const hay = ` ${words} `;
 	return item.names.some((name) => {
 		const w = billWords(name);
-		return w.length >= BILL_MIN_NAME_LENGTH && hay.includes(` ${w} `);
+		return (
+			w.replace(/ /g, "").length >= BILL_MIN_NAME_LENGTH &&
+			!BILL_STOP_NAMES.includes(w) &&
+			hay.includes(` ${w} `)
+		);
 	});
 }
 
@@ -396,9 +437,7 @@ export function matchBill(input: {
 }): BillMatch {
 	const words = billWords(input.haystack);
 	const dueDay = input.due === undefined ? undefined : resolveDue(input.due, input.today);
-	let candidates = input.items.filter(
-		(i) => i.unit !== "week" && i.amountCents < 0 && !i.paycheck && hasName(words, i),
-	);
+	let candidates = input.items.filter((i) => canBeBill(i) && hasName(words, i));
 	if (candidates.length === 0) return { kind: "none" };
 	if (candidates.length > 1) {
 		if (dueDay !== undefined) {

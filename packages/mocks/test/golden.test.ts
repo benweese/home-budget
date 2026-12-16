@@ -5221,6 +5221,36 @@ describe("Forwarded bills", () => {
 			expect(read(`Electric (Fester's light bulbs)\nAmount due: $224.00`).found).toMatchObject({
 				verdict: { check: "no-date" },
 			});
+			// A three-letter vendor matches as a whole word only; a common word alone never does.
+			const les: BillItem = {
+				id: "item-les",
+				names: ["LES"],
+				amountCents: -8_000,
+				day: 15,
+				unit: "month",
+				paycheck: false,
+			};
+			expect(
+				matchBill({
+					haystack: "LES bill",
+					amountCents: 8_000,
+					due: undefined,
+					today: demoToday,
+					items: [les],
+				}),
+			).toMatchObject({ kind: "match", itemId: "item-les" });
+			expect(
+				matchBill({ haystack: "unless", amountCents: 8_000, due: undefined, today: demoToday, items: [les] }),
+			).toEqual({ kind: "none" });
+			expect(
+				matchBill({
+					haystack: "gas bill",
+					amountCents: 8_000,
+					due: undefined,
+					today: demoToday,
+					items: [{ ...les, names: ["Gas"] }],
+				}),
+			).toEqual({ kind: "none" });
 			// A vendor the household doesn't keep is no match.
 			expect(
 				matchBill({ haystack: "Ghoulflix", amountCents: 1_500, due: undefined, today: demoToday, items }),
