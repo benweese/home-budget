@@ -1548,6 +1548,7 @@ export {
 export * from "./bob/index.ts";
 export * from "./bug-report.ts";
 export * from "./flags/index.ts";
+export * from "./flags/explain.ts";
 export * from "./plans/index.ts";
 export * from "./insights/index.ts";
 export * from "./year-review/index.ts";

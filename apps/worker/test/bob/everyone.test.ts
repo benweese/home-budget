@@ -70,8 +70,11 @@ const spend = async (asker: BobAsker, question: string, args: string): Promise<s
 		}),
 	);
 
+/** The tools that are not a chip: the spend check takes an amount; Insights, flags and "why this flag" are asked in words (`flags-insights.test.ts`). */
+const NO_CHIP = ["can_i_spend", "insights", "flags", "explain_flag"] as const;
+
 /** The year in review has its own chips and test (`year-review.test.ts`), so it is left out here. */
-const CHIP_FOR: Record<Exclude<BobToolName, "can_i_spend" | "year_review">, string> = {
+const CHIP_FOR: Record<Exclude<BobToolName, (typeof NO_CHIP)[number] | "year_review">, string> = {
 	subscriptions: "subscriptions",
 	balances: "checking-today",
 	explain_low_point: "tightest-day",
@@ -86,14 +89,14 @@ const CHIP_FOR: Record<Exclude<BobToolName, "can_i_spend" | "year_review">, stri
 const PRIVATE_WORDS = /train|surprise|wrapping|cufflinks|anniversary|model rail|private-\d|#private/i;
 
 describe("every tool answers for every role, with a private item present", () => {
-	test("the chips cover every tool but the spend check, for both roles", () => {
+	test("the chips cover every tool but the ones asked in words, for both roles", () => {
 		for (const role of ["admin", "member"] as const) {
 			expect(
 				bobChipsFor(role)
 					.flatMap((c) => bobChipTool(c) ?? [])
 					.filter((tool, i, all) => all.indexOf(tool) === i)
 					.toSorted(),
-			).toEqual(BOB_TOOL_NAMES.filter((n) => n !== "can_i_spend").toSorted());
+			).toEqual(BOB_TOOL_NAMES.filter((n) => !NO_CHIP.some((no) => no === n)).toSorted());
 		}
 	});
 

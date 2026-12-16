@@ -35,6 +35,9 @@ export const missingBillReason = (
 ): string =>
 	`${name ?? "A bill"} (about ${money(cents)}) should have landed ${formatDay(due)} and hasn't shown up: it is ${plural(daysLate, "day")} late.`;
 
+/** A charge up to this many days before the day the bill falls still stands for it (the bank may post early). */
+export const BILL_EARLY_DAYS = 3;
+
 /** Whether some charge that happened stands for this time the item falls. */
 export function billPaid(
 	item: FlagRecurring,
@@ -43,7 +46,7 @@ export function billPaid(
 	limits: FlagLimits,
 ): boolean {
 	const itemKey = canonicalKey(item.name);
-	const from = addDays(time.actual, -3);
+	const from = addDays(time.actual, -BILL_EARLY_DAYS);
 	return entries.some((entry) => {
 		if (entry.status === "planned" || entry.amountCents >= 0) return false;
 		if (entry.recurring?.itemId === item.id && entry.recurring.scheduled === time.scheduled) return true;
