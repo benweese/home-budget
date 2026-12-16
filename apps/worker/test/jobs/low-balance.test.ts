@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { like } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 import { z } from "zod";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { createDb } from "../../src/db/index.ts";
@@ -89,19 +89,46 @@ describe("when the alert may go", () => {
 		expect(send).not.toHaveBeenCalled();
 	});
 
-	test("with no floor set, nothing is sent", async () => {
+	test("with no floor row the cushion is the level: it stays quiet above it and says so below it", async () => {
 		const send = sender();
-		expect(await run(send)).toBe("no-floor");
+		expect(await run(send)).toBe("clear");
 		expect(send).not.toHaveBeenCalled();
+		const [{ value } = { value: "" }] = await db()
+			.select({ value: t.settings.value })
+			.from(t.settings)
+			.where(eq(t.settings.key, "cushion"));
+		try {
+			await sql(`UPDATE settings SET value = '10000000' WHERE key = 'cushion'`);
+			// The preview reads the same level as the job and writes nothing (an audit line can't be taken back).
+			expect(await previewLowBalance(localBindings(), TEN)).toContain("under your $100,000.00 floor");
+		} finally {
+			await sql(`UPDATE settings SET value = '${value}' WHERE key = 'cushion'`);
+		}
 	});
 
-	test("a floor that is turned off (blank) or isn't whole cents is no floor", async () => {
+	test("a floor that is turned off (blank) or isn't whole cents is not set: the cushion is the level, and it is far below the balance", async () => {
 		const send = sender();
 		for (const value of ["", "abc", "-5", "12.5", "99999999999999999999"]) {
 			await setFloor(value);
-			expect(await run(send), value).toBe("no-floor");
+			expect(await run(send), value).toBe("clear");
 		}
 		expect(send).not.toHaveBeenCalled();
+	});
+
+	test("with no usable cushion either there is no alert", async () => {
+		const send = sender();
+		const [{ value } = { value: "" }] = await db()
+			.select({ value: t.settings.value })
+			.from(t.settings)
+			.where(eq(t.settings.key, "cushion"));
+		try {
+			await sql(`UPDATE settings SET value = 'abc' WHERE key = 'cushion'`);
+			await setFloor("");
+			expect(await run(send)).toBe("no-floor");
+			expect(send).not.toHaveBeenCalled();
+		} finally {
+			await sql(`UPDATE settings SET value = '${value}' WHERE key = 'cushion'`);
+		}
 	});
 
 	test("outside 07:00 to 21:00 local nothing is sent, even with a dip", async () => {
@@ -356,12 +383,21 @@ describe("the preview", () => {
 		expect(await lines()).toEqual(before);
 	});
 
-	test("with no floor anywhere it says so", async () => {
-		await setFloor("");
-		expect(await previewLowBalance(localBindings(), new Date("2026-12-03T15:00:00Z"))).toContain(
-			"No floor is set",
-		);
-		await setFloor("10000000");
+	test("with no floor and no usable cushion it says so", async () => {
+		const [{ value } = { value: "" }] = await db()
+			.select({ value: t.settings.value })
+			.from(t.settings)
+			.where(eq(t.settings.key, "cushion"));
+		try {
+			await setFloor("");
+			await sql(`UPDATE settings SET value = 'abc' WHERE key = 'cushion'`);
+			expect(await previewLowBalance(localBindings(), new Date("2026-12-03T15:00:00Z"))).toContain(
+				"No floor or cushion is set",
+			);
+		} finally {
+			await sql(`UPDATE settings SET value = '${value}' WHERE key = 'cushion'`);
+			await setFloor("10000000");
+		}
 	});
 });
 

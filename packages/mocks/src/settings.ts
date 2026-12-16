@@ -72,7 +72,7 @@ export function settingRows(scenario: SettingsScenario = "list"): SettingRowReco
 		row("tag_aliases", JSON.stringify(settings.tagAliases)),
 	];
 	if (scenario === "off") rows.push(row("add_sanity_cap", "", parseIsoDate("2026-12-01")));
-	// The low-balance alert is off unless the household sets a floor: "floor" has one ($300.00).
+	// The low-balance alert measures against the cushion unless the household sets a floor: "floor" has one ($300.00).
 	if (scenario === "floor") rows.push(row("low_balance_floor", "30000"));
 	if (scenario === "scheduled") {
 		rows.push(

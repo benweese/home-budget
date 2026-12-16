@@ -15,8 +15,8 @@
  * amounts, after the tick's own notice. It goes even when a job failed (the household still gets its morning message), and a
  * failed job is thrown right after it, every time: the brief never throws, so it can't swallow the failure.
  *
- * The low-balance alert (`jobs/low-balance.ts`) rides the same tick and secret: when the optional `low_balance_floor` Setting is set and the
- * forecast dips under it within five days, ONE message per dip. It never throws either.
+ * The low-balance alert (`jobs/low-balance.ts`) rides the same tick and secret: when the forecast dips under the optional `low_balance_floor` Setting
+ * (the cushion when none is set) within five days, ONE message per dip. It never throws either.
  */
 
 import { createDb, type Db } from "../db/index.ts";

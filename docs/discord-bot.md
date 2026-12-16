@@ -211,9 +211,9 @@ household in your local database (after `npm run db:reset:local -w @home-budget/
 
 ## The low-balance alert
 
-When the forecast says checking will **end a day under a floor you choose**, within the next 5 days, Budget Bob posts **one message** to the same
-channel, a few days before it happens, so there is time to move money or push a bill. It is **off until you set a floor**: Settings, Money, **Low-balance alert floor**
-(whole dollars, $0.00 or more; $0.00 means "only tell me about a balance below zero"; Turn off puts it back to no alert). It also needs the same webhook as the brief
+When the forecast says checking will **end a day under a floor**, within the next 5 days, Budget Bob posts **one message** to the same
+channel, a few days before it happens, so there is time to move money or push a bill. The floor is **your cushion** (Settings, Money, **cushion**) unless you set a separate one: Settings, Money, **Low-balance alert floor**
+(whole dollars, $0.00 or more; $0.00 means "only tell me about a balance below zero"; Turn off goes back to the cushion). It also needs the same webhook as the brief
 (`DISCORD_WEBHOOK_URL`), and there is nothing else to set up. It is the same Member's view as the brief: **a private bill shows its amount and never its name**, and nothing admin-only is in it.
 
 Example (illustrative: the made-up Addams household, with a $5,000.00 floor and two bills planned on Saturday):

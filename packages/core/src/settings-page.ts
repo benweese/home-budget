@@ -201,11 +201,11 @@ export const SETTING_SPECS: readonly SettingSpec[] = [
 		group: "money",
 		type: "cents",
 		required: false,
-		help: "When the forecast says checking will end a day under this amount within the next 5 days, Budget Bob posts one message in your Discord channel (once for each dip, and again only if it gets $50.00 or more worse). It says the day, the lowest balance and the bills behind it. It stays quiet when the bank numbers may be out of date. Turn it off to have no alert.",
+		help: "When the forecast says checking will end a day under this amount (your cushion, when you leave this empty) within the next 5 days, Budget Bob posts one message in your Discord channel (once for each dip, and again only if it gets $50.00 or more worse). It says the day, the lowest balance and the bills behind it. It stays quiet when the bank numbers may be out of date. Turn it off to go back to the cushion.",
 		fieldLabel: "Floor in dollars",
 		fieldHint:
 			"Whole dollars or dollars and cents, like 300 or 300.00. Use 0 to be told only about a balance below zero.",
-		fallback: "No low-balance alert is sent.",
+		fallback: "The alert uses your cushion.",
 	}),
 	spec({
 		key: "sales_tax_place",

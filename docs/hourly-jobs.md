@@ -193,8 +193,8 @@ The same tick also checks, after the brief, whether the forecast dips under a fl
 Like the brief it is not a job in the dispatcher's table (no hour, no `JobKind`, **no cron of its own**: it rides the one hourly trigger) and
 is **stateless**.
 
-- **On only when both are there:** the `DISCORD_WEBHOOK_URL` secret and the optional Setting `low_balance_floor` (whole cents, 0 or more). No
-  floor, a turned-off one or one that can't be read means no alert, and then the tick does not read the forecast for it.
+- **On only when both are there:** the `DISCORD_WEBHOOK_URL` secret and a level to measure against: the optional Setting `low_balance_floor` (whole cents, 0 or more), else the `cushion`. A blank or
+  unreadable floor counts as not set; with no usable cushion either there is no alert, and then the tick does not read the forecast for it.
 - **When:** at each tick from 07:00 up to, not including, 21:00 household time, so it never wakes anyone. Each tick asks core's `lowBalanceWarning` about **today and the next 5 days**.
 - **Once per dip:** a post is remembered by an audit line `low-balance@<dip date>@<n>` (table `scheduled_job`, action `alert`; `after` holds the
   balance it was posted with), written only after Discord took the post, like the brief. The same dip day is posted again only when it now ends at
@@ -205,7 +205,7 @@ is **stateless**.
 - **After the brief, never throws:** a failed job is still thrown right after it, and the alert only waits for one Discord post (5 seconds at most).
 - **Known limits:** two ticks at the very same moment could both post a new dip (the line is written after, by design); if the line can't be
   written after the post it is tried once more, and if that fails too the next tick posts the dip again. **That repeats hourly** (07:00 to 21:00 household time) for as long as the dip is inside the 5 days and the database still refuses the line; the alert keeps no count of its failed writes because the only place it could keep one is the same database. Two failed writes in a row mean the database itself is unwell, which the job-health notice is there to catch. The line is numbered after the highest one for that day, never by counting, so a gap in the numbers cannot stop a later write. A dip that clears and comes back the same day is the same dip: it is silent unless it ends at least $50.00 lower than the lowest figure already posted (MR-350). The audit table is read only by the jobs, never by a page or an API route, so the balance held in `after` is not shown to a member. The look-ahead (5 days) and the $50.00 are
-  constants, not Settings. A bad stored floor says nothing (no `config-error` line): it just means no alert.
+  constants, not Settings. A bad stored floor says nothing (no `config-error` line): it counts as not set, so the cushion is used.
 - **See it without sending it:** `npm run discord:low-balance:preview -w @home-budget/worker -- 450000` prints it for the local database; nothing is sent or written.
 
 ## Trying it locally
