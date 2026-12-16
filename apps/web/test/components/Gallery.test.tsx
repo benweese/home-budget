@@ -148,7 +148,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-flags")).toBe(19);
 	expect(count("g-plans")).toBe(24);
 	expect(count("g-bill-calendar")).toBe(9);
-	expect(count("g-values")).toBe(56);
+	expect(count("g-values")).toBe(63);
 	expect(count("g-dash")).toBe(17);
 	expect(count("g-ledger")).toBe(60);
 	expect(count("g-find")).toBe(16);
@@ -580,7 +580,7 @@ test("the Settings editor states show the form, every kind of mistake, going liv
 		"Disconnect the bank",
 		"There is a problem",
 		"No setting matches that.",
-		"Showing 1 of 26.",
+		"Showing 1 of 27.",
 		"Go to escrow",
 	]) {
 		expect(text, words).toContain(words);

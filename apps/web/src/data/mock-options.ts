@@ -65,7 +65,7 @@ export interface MockOptions {
 	readonly tags?: TagsScenario;
 	/** Which table the Recurring items page starts with (`?recurring=list|empty|problems|history|kinds|subscriptions`); none = the usual list. */
 	readonly recurring?: RecurringScenario;
-	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off`); none = the usual rows. */
+	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off|floor`); none = the usual rows. */
 	readonly settings?: SettingsScenario;
 	/** Which envelopes the Envelopes page starts with (`?envelopes=list|empty`); none = the usual household. */
 	readonly envelopes?: EnvelopesScenario;
@@ -121,6 +121,7 @@ export const MOCK_SETTINGS_STARTS = [
 	"bare",
 	"scheduled",
 	"off",
+	"floor",
 ] as const satisfies readonly SettingsScenario[];
 
 /** The households the mock Envelopes page can start with (`?envelopes=...`). */

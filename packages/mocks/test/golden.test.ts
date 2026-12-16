@@ -164,6 +164,9 @@ import {
 	lineNoteCheck,
 	lineNoteDecision,
 	lineNoteForm,
+	lowBalanceAlertDue,
+	lowBalanceWarning,
+	PRIVATE_DESCRIPTION,
 	textWithLineNote,
 	matchLine,
 	mortgageNoteKind,
@@ -4248,6 +4251,63 @@ describe("a bill that changes (MR-255 to MR-258)", () => {
 		expect(two.ok ? "" : two.message).toContain("More than one bill fits");
 		expect(nextBillOccurrence(gomez, "raven feed", demoNow)).toMatchObject({ ok: false });
 	});
+});
+
+describe("the low-balance warning (MR-350)", () => {
+	rule(
+		"MR-350",
+		"the first forecast day under the floor, a few days ahead, with the bills behind it (a private one by amount only), and one ping per dip",
+		() => {
+			const snapshot = dashboardSnapshot("morticia");
+			const planned = (id: string, note: string, cents: number) => ({
+				id,
+				date: d("2026-12-05"),
+				amountCents: cents,
+				status: "planned" as const,
+				note,
+				parts: [],
+			});
+			const withBills = {
+				...snapshot,
+				ledger: {
+					...snapshot.ledger,
+					entries: [
+						...snapshot.ledger.entries,
+						planned("golden-gargoyle", "Gargoyle repair", -280_000),
+						planned("golden-private", PRIVATE_DESCRIPTION, -15_000),
+					],
+				},
+			};
+			const options = { floorCents: 500_000, lookAheadDays: 5 };
+			const result = lowBalanceWarning(withBills, demoNow, options);
+			expect(result).toEqual({
+				kind: "dip",
+				dip: {
+					date: "2026-12-05",
+					balanceCents: 460_340,
+					daysAway: 2,
+					shortfallCents: 39_660,
+					alreadyBelow: false,
+					causes: [
+						{ amountCents: -280_000, name: "Gargoyle repair" },
+						{ amountCents: -15_000 },
+						{ amountCents: -3_500, name: "Thing's manicure" },
+					],
+				},
+			});
+			// The same figures with no bills: nothing under the floor in the next five days.
+			expect(lowBalanceWarning(snapshot, demoNow, options)).toEqual({ kind: "clear" });
+			// Once pinged at $4,603.40: the same balance is quiet, $49.99 worse is quiet, $50.00 worse pings again.
+			if (result.kind !== "dip") throw new Error("expected a dip");
+			expect(lowBalanceAlertDue(result.dip, [])).toBe(true);
+			expect(lowBalanceAlertDue(result.dip, [460_340])).toBe(false);
+			expect(lowBalanceAlertDue(result.dip, [465_339])).toBe(false);
+			expect(lowBalanceAlertDue(result.dip, [465_340])).toBe(true);
+			// Old numbers say nothing either way.
+			const old = { ...withBills, freshness: { mode: "live" as const, lastLiveOkAt: 0, needsReauth: false } };
+			expect(lowBalanceWarning(old, demoNow, options)).toEqual({ kind: "unknown", reason: "stale" });
+		},
+	);
 });
 
 describe("money rules guard", () => {

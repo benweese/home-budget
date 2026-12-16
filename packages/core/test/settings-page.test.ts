@@ -260,6 +260,10 @@ describe("the page's words", () => {
 		expect(limit?.currentText).toBe("Not set");
 		expect(limit?.inForce).toBe(false);
 		expect(limit?.fallbackText).toContain("no spending limit");
+		const floor = view.groups.flatMap((g) => g.rows).find((r) => r.key === "low_balance_floor");
+		expect(floor?.currentText).toBe("Not set");
+		expect(floor?.inForce).toBe(false);
+		expect(floor?.fallbackText).toBe("No low-balance alert is sent.");
 		expect(view.missing).toEqual([]);
 		const bare = settingsPage(snap([raw("cushion", "2026-01-01", "1")]));
 		expect(bare.missing).toContain("Escrow");
@@ -293,6 +297,7 @@ describe("the page's words", () => {
 			"family_loan_owed",
 			"family_lender_name",
 			"add_sanity_cap",
+			"low_balance_floor",
 			"sales_tax_place",
 		]);
 	});
@@ -404,6 +409,21 @@ describe("the value checks", () => {
 	it("the spending limit has to be more than zero", () => {
 		expect(error("add_sanity_cap", "0")).toContain("more than $0.00");
 		expect(stored("add_sanity_cap", "0.01")).toBe("1");
+	});
+
+	it("the low-balance floor is optional money: zero or more dollars, whole cents, and blank only through Turn off", () => {
+		const spec = settingSpec("low_balance_floor");
+		expect(spec).toMatchObject({ type: "cents", required: false, group: "money" });
+		expect(spec?.fallback).toBe("No low-balance alert is sent.");
+		expect(stored("low_balance_floor", "300")).toBe("30000");
+		expect(stored("low_balance_floor", "$1,234.56")).toBe("123456");
+		expect(stored("low_balance_floor", "0")).toBe("0");
+		expect(stored("low_balance_floor", "0.01")).toBe("1");
+		expect(error("low_balance_floor", "-1")).toContain("dollars and cents");
+		expect(error("low_balance_floor", "12.345")).toContain("dollars and cents");
+		expect(error("low_balance_floor", "abc")).toContain("dollars and cents");
+		expect(error("low_balance_floor", "10000000.01")).toBe("That amount is too big.");
+		expect(error("low_balance_floor", "")).toBe("Enter a value. To have none, use Turn off.");
 	});
 
 	it("the sales tax place: one of the places or none, nothing else", () => {
