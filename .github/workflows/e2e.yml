@@ -139,7 +139,7 @@ jobs:
           APP_DIR: ${{ github.workspace }}
       - name: Say so when WebKit failed
         if: steps.webkit-tests.outcome == 'failure'
-        run: echo "::warning title=WebKit tests failed::The iPhone/iPad projects failed. Chromium passed. Open the playwright-report artifact; the /gallery page is slow to load in WebKit (its axe scan runs in Chromium only)."
+        run: echo "::warning title=WebKit tests failed::The iPhone/iPad projects failed or timed out. Chromium passed. Open the playwright-report artifact; the /gallery page is slow to load in WebKit (its axe scan runs in Chromium only)."
       - if: failure() || steps.webkit-tests.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
