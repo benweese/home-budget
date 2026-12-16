@@ -130,7 +130,7 @@ import type {
 	BobProposalResult,
 } from "@home-budget/core/wire";
 
-import type { AvatarLooks } from "../avatar-looks.ts";
+import type { AvatarLooks } from "./avatar-look-types.ts";
 
 export type Role = "admin" | "member";
 

@@ -5,14 +5,9 @@
  */
 
 import { createContext } from "preact";
-import type { AvatarColour } from "@home-budget/core";
+import type { AvatarLooks } from "./data/avatar-look-types.ts";
 
-export interface AvatarLook {
-	readonly colour: AvatarColour | null;
-	readonly picture: string | null;
-}
-
-export type AvatarLooks = Readonly<Record<string, AvatarLook>>;
+export type { AvatarLook, AvatarLooks } from "./data/avatar-look-types.ts";
 
 /** Empty until the session is read: an avatar then shows the automatic colour and no picture, as it always did. */
 export const AvatarLooksContext = createContext<AvatarLooks>({});
