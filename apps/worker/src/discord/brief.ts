@@ -3,7 +3,8 @@
  * the bot's commands read (`household.ts`): private envelopes masked, nothing admin-only. Nothing here does a money rule: the
  * balance, the stale warning, the cushion count and the lowest day are core's `dashboardHome`; the envelope and fund lines are
  * the ones `/envelopes` and `/funds` say (`read-commands.ts`); the lines due soon are the lines of core's own forecast
- * (`buildForecast`, the one `dashboardHome` builds) for the next few days, picked and worded, never added up.
+ * (`buildForecast`, the one `dashboardHome` builds) for the next few days, picked and worded, never added up. The "Week ahead"
+ * line is core's `weekAhead` sentence (bills due in the next 7 days, their total and the week's lowest balance).
  *
  * Real amounts are allowed here (the household asked for this one message); the older job notices stay words and counts.
  * {@link briefText} is pure; {@link loadBrief} reads the household and never throws.
@@ -17,13 +18,14 @@ import {
 	envelopesPage,
 	formatDay,
 	formatMoment,
+	hiddenEntryIdsOf,
 	type DashboardSnapshot,
 	type EnvelopeFact,
 	type EnvelopeRowView,
 	type EnvelopesSnapshot,
 	type ForecastLine,
-	privateEntryIds,
 	type IsoDate,
+	weekAhead,
 } from "@home-budget/core";
 import { MAX_NOTICE_CHARS } from "../notify/discord.ts";
 import { echo, money } from "./format.ts";
@@ -85,7 +87,7 @@ function dueOf(line: ForecastLine, date: IsoDate, hidden: ReadonlySet<string>): 
 /** What is due today and in the next {@link BRIEF_DAYS_AHEAD} days, in the forecast's own order (day by day), a private line kept in its place but redacted ({@link RedactedDue}). */
 export function dueSoon(snapshot: DashboardSnapshot, today: IsoDate): DueLine[] {
 	const last = addDays(today, BRIEF_DAYS_AHEAD);
-	const hidden = privateEntryIds(snapshot);
+	const hidden = hiddenEntryIdsOf(snapshot.ledger);
 	const forecast = buildForecast({ ...snapshot.ledger, today });
 	return forecast.days
 		.filter((day) => compareDates(day.date, last) <= 0)
@@ -169,6 +171,7 @@ export function briefText(
 	max: number = BRIEF_MAX_CHARS,
 ): string {
 	const home = dashboardHome(dashboard, now);
+	const week = weekAhead(dashboard, now);
 	const { numbers, freshness, verdict } = home;
 	const updated =
 		freshness.updated === undefined ? "Not updated yet" : `Updated ${formatMoment(freshness.updated)}`;
@@ -186,6 +189,8 @@ export function briefText(
 							: ` Lowest is ${money(numbers.scariest.cents)} on ${formatDay(numbers.scariest.date)}.`),
 				]
 			: []),
+		// The week's bills in one line (core's `weekAhead`: the same forecast, a private bill's name never in it). Nothing due: nothing said.
+		...(week.count === 0 ? [] : [`Week ahead: ${week.sentence}`]),
 	];
 	const due = dueSoon(dashboard, home.today).map(dueLine);
 	// Another person's private envelope is listed as "Private" with its amounts, as the app shows it: never its name.

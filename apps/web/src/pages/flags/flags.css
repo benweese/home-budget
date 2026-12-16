@@ -61,6 +61,15 @@
 	max-width: 100%;
 	min-width: 0;
 }
+/* "Morticia asked you to update the recurring amount." on a price flag: words and an icon, never colour alone. */
+.flag-asked {
+	display: flex;
+	align-items: baseline;
+	gap: var(--hb-space-2);
+	margin: var(--hb-space-2) 0 0;
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
 .flag-more {
 	margin: var(--hb-space-3) 0 0;
 	color: var(--hb-color-text-muted);

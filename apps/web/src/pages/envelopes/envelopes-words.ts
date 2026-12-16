@@ -151,6 +151,24 @@ export const ENVELOPES_WORDS = {
 	workingUndo: "Undoing…",
 	undone: "Undid the correction.",
 
+	// A fund's goal (MR-320)
+	setGoal: "Set a goal",
+	changeGoal: "Change the goal",
+	setGoalLabel: (name: string): string => `Set a goal for ${name}`,
+	changeGoalLabel: (name: string): string => `Change the goal for ${name}`,
+	goalHeading: (name: string): string => `Goal for ${name}`,
+	goalAmountLabel: "Amount to reach",
+	goalAmountHint:
+		"In dollars, like 600 or 600.00. Leave this and the day empty to clear the goal. The fund's own money doesn't change: to add money, raise its starting amount.",
+	goalDayLabel: "Day to reach it by (optional)",
+	goalDayHint: "Today or later. With a day, the page says if you are ahead, on track or behind.",
+	saveGoal: "Save goal",
+	savingGoal: "Saving goal",
+	goalSaved: (name: string): string => `Saved the goal for ${name}.`,
+	goalCleared: (name: string): string => `Cleared the goal for ${name}.`,
+	goalTerm: "Goal",
+	goalPace: "Pace",
+
 	// What a press says (in the status box)
 	workingSave: "Saving…",
 	refusedTitle: "Nothing was saved",

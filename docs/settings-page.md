@@ -28,7 +28,7 @@ history and is never touched.
    (cushion, escrow, owed to family, the Add it limit, the low-balance alert floor, the sales tax place), **Bank** (the SimpleFIN connection, a line that points to
    the reconcile mode, the bank pull hours), **Jobs** (health-check hour, backup hour, roll cap), **People** (the admin's phone
    number, the admin's and the member's Discord user id, the virtual card owner), **Words the app looks for** (the mortgage, paycheck and tag words, then the bank's own wording
-   under a warning that changing it changes how every bank line is read), **Household** (the time zone, and any setting that has no
+   under a warning that changing it changes how every bank line is read), **Household** (the time zone, the hours worked in a week, and any setting that has no
    section of its own yet) and **Risky changes** last. A section that holds a required setting with no value says "Needs a value";
    Bank says "Needs a look" while the encryption key or the saved connection has a problem that stays until it is fixed.
 2. **One section at a time.** On a phone a press opens the section as a page of its own (its name takes focus) with **Back to
@@ -37,7 +37,7 @@ history and is never touched.
    beside it (the first is open, the one open is marked and `aria-current`); there is no Back, and choosing another section closes
    a form open in the first. Nothing is saved between visits: it starts on the list.
 3. **Find a setting.** One labelled field above the list of sections (a phone's section page has none: Back returns to it). It looks
-   at the name, what the setting does, its value now and what the app does while it has none, and says "Showing n of 22". Sections
+   at the name, what the setting does, its value now and what the app does while it has none, and says "Showing n of 26". Sections
    with nothing to show leave the list and a section's sum-up names only what matched. It never hides a required setting with no
    value or the row a form is open on. Nothing matching shows "No setting matches that" with a Clear button (focus goes back to the
    field).
@@ -70,6 +70,7 @@ history and is never touched.
   hourly dispatcher uses (core's `jobScheduleProblems`) runs on them, so the page never accepts a schedule the dispatcher
   would refuse. The page does not enforce the order of the pulls, the backup and the health check; the help text says it.
 - **The roll cap** is a whole number of business days, 0 to 30.
+- **Hours worked in a week** (`hours_per_week`, optional, in Household) is a whole number of hours, 1 to 80. [Year in review](./year-review) uses it for the true hourly cost, and nothing else does. It is dated like every setting, so a change from a later day waits for that day. **Turn off** (or never setting it) makes the insight say plainly that an admin has to set it, and where. The Admin edits it; both people see the review.
 - **A blank is refused in a save.** A key is never left with no value by accident. To have none, an optional key uses **Turn
   off**.
 - **Turn off** adds a new row from today or a later day whose value is blank. Every reader of an optional key reads a blank as

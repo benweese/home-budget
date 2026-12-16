@@ -43,21 +43,24 @@ describe("where the Discord bot's secrets are touched", () => {
 		expect(codeFilesWith(/(?:Object\.(?:keys|values|entries)|\.\.\.)\s*\(?\s*(?:c\.)?env\b/)).toEqual([]);
 	});
 
-	test("the webhook secret stays with the three files that read it; the brief is handed the address and only it posts, through sendText", () => {
+	test("the webhook secret stays with the four files that read it; the brief is handed the address and only it posts, through sendText", () => {
 		expect(codeFilesWith(/DISCORD_WEBHOOK_URL/)).toEqual([
 			"api/env.ts",
 			"api/errors.ts",
 			"bug-report/file.ts",
+			"email/handler.ts",
 			"jobs/scheduled.ts",
 		]);
 		expect(codeFilesWith(/\.DISCORD_WEBHOOK_URL\b/)).toEqual([
 			"api/errors.ts",
 			"bug-report/file.ts",
+			"email/handler.ts",
 			"jobs/scheduled.ts",
 		]);
 		// The brief is built in discord/brief.ts (no network at all) and sent from jobs/brief.ts; the low-balance alert is worded in
 		// discord/low-balance.ts (no network either) and sent from jobs/low-balance.ts. Those two jobs are the only callers of sendText.
 		expect(codeFilesWith(/\bsendText\(/)).toEqual([
+			"email/handler.ts",
 			"jobs/brief.ts",
 			"jobs/low-balance.ts",
 			"notify/discord.ts",

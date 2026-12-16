@@ -140,6 +140,8 @@ describe("the layout", () => {
 			["insights-envelopes", 2, true, true],
 			["insights-stores", 2, true, true],
 			["insights-trend", 3, true, true],
+			["insights-tags", 1, true, true],
+			["year-review", 2, true, true],
 			["ask-bob", 3, false, false],
 		]);
 	});
@@ -161,6 +163,8 @@ describe("the layout", () => {
 			["insights-envelopes", 1, true, true],
 			["insights-stores", 1, true, true],
 			["insights-trend", 1, true, true],
+			["insights-tags", 1, true, true],
+			["year-review", 1, true, true],
 			["ask-bob", 1, false, false],
 		]);
 	});
@@ -182,6 +186,8 @@ describe("the layout", () => {
 			"insights-envelopes",
 			"insights-stores",
 			"insights-trend",
+			"insights-tags",
+			"year-review",
 			"ask-bob",
 		]);
 		expect(
@@ -1499,7 +1505,7 @@ describe("the Insights widgets in the layout", () => {
 			.filter((w) => w.id.startsWith("insights-"))
 			.map((w) => [w.id, w.hidden]);
 
-	it("puts Highlights on for the admin and leaves the other four under Add a widget, on both screens", () => {
+	it("puts Highlights on for the admin and leaves the other five under Add a widget, on both screens", () => {
 		for (const mode of ["wide", "phone"] as const) {
 			expect(startState("admin", mode)).toEqual([
 				["insights-highlights", false],
@@ -1507,13 +1513,21 @@ describe("the Insights widgets in the layout", () => {
 				["insights-envelopes", true],
 				["insights-stores", true],
 				["insights-trend", true],
+				["insights-tags", true],
 			]);
 		}
 	});
 
-	it("starts a Member with Highlights on, and the other four Insights widgets under Add a widget", () => {
+	it("starts a Member with Highlights on, and the other five Insights widgets under Add a widget", () => {
 		for (const mode of ["wide", "phone"] as const) {
-			expect(startState("member", mode).map(([, hidden]) => hidden)).toEqual([false, true, true, true, true]);
+			expect(startState("member", mode).map(([, hidden]) => hidden)).toEqual([
+				false,
+				true,
+				true,
+				true,
+				true,
+				true,
+			]);
 		}
 		expect(widgetAllowed("insights-highlights", "member")).toBe(true);
 	});
@@ -1521,7 +1535,7 @@ describe("the Insights widgets in the layout", () => {
 	it("keeps the cards that existed as they were: only Owed to family starts hidden, on a phone", () => {
 		const hidden = (role: "admin" | "member", mode: "wide" | "phone") =>
 			dashboardLayout(role, mode)
-				.filter((w) => w.hidden && !w.id.startsWith("insights-"))
+				.filter((w) => w.hidden && !w.id.startsWith("insights-") && w.id !== "year-review")
 				.map((w) => w.id);
 		expect(hidden("admin", "wide")).toEqual([]);
 		expect(hidden("admin", "phone")).toEqual(["owed-to-family"]);

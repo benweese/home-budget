@@ -44,6 +44,7 @@ const SECTION_OF_KEY: Readonly<Record<string, SectionId>> = {
 	// Going live is the one everyday-looking value that is risky: it is shown with the other risky changes.
 	reconcile_mode: "risky",
 	time_zone: "household",
+	hours_per_week: "household",
 };
 
 /** The key that turns on live bank writes: it has its own place in the risky section. */

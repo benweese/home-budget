@@ -144,7 +144,7 @@ const SPEND = "spend";
 const check =
 	(amount, note, { day, envelope } = {}) =>
 	async (page) => {
-		await page.getByLabel("Amount").fill(amount);
+		await page.getByLabel("Amount", { exact: true }).fill(amount);
 		await page.getByLabel("What is it?").fill(note);
 		if (day) {
 			await page.getByRole("radio", { name: "Pick a day" }).click();
@@ -466,7 +466,7 @@ const pickCard = (title) => async (page) => {
 const addCharge =
 	(amount, note, { day } = {}) =>
 	async (page) => {
-		await page.getByLabel("Amount").fill(amount);
+		await page.getByLabel("Amount", { exact: true }).fill(amount);
 		await page.getByLabel("What is it?").fill(note);
 		if (day !== undefined) await page.getByLabel("Which day?").fill(day);
 		await page.getByRole("button", { name: "Add charge" }).click();
@@ -1964,6 +1964,49 @@ interactions.push(
 	},
 );
 
+// Bill calendar (/bill-calendar): this month for both people, the month where the forecast ends, and a month beyond it. The page
+// reads the demo's day, which an earlier page in the same browser may have moved, so these wait for the page and then walk
+// forward by what it says, never by a month's name.
+const onBillCalendar =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("heading", { name: "Bill calendar", level: 1 }).waitFor({ timeout: 10_000 });
+		await page.getByRole("button", { name: "Next month" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+/** Presses Next month until `text` is on the page (at most six months), so the walk follows the forecast, not a date. */
+const nextUntil = (text) => async (page) => {
+	for (let i = 0; i < 6; i++) {
+		if (await page.getByText(text).first().isVisible()) return;
+		await press("Next month")(page);
+	}
+	await page.getByText(text).first().waitFor({ timeout: 5_000 });
+};
+interactions.push(
+	{
+		name: "bill calendar: the Member's month",
+		path: "bill-calendar?as=member",
+		forced: true,
+		run: onBillCalendar(),
+	},
+	{
+		name: "bill calendar: the Admin's month",
+		path: "bill-calendar?as=admin",
+		run: onBillCalendar(),
+	},
+	{
+		name: "bill calendar: a month where the forecast ends",
+		path: "bill-calendar?as=member",
+		run: onBillCalendar(nextUntil("Days after that are")),
+	},
+	{
+		name: "bill calendar: a month beyond the forecast",
+		path: "bill-calendar?as=member",
+		forced: true,
+		run: onBillCalendar(nextUntil("past the forecast")),
+	},
+);
+
 // Savings plans (/plans): the Member's list, the Admin's (the private plan as an amount only), the form open, every mistake on its field, a Check with its options, a plan saved, nothing fitting, Close asking first and closing, money set aside, and the menu.
 const PLANS = "plans?as=member";
 const onPlans =
@@ -2812,7 +2855,7 @@ const ledgerEdits = () => [
 		forced: true,
 		run: onLedger(
 			pressEntry("Lurch Hardware"),
-			(p) => p.getByLabel("Amount").fill("abc"),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("abc"),
 			(p) => p.getByLabel("Which day?").fill("2030-01-01"),
 			press("Save changes"),
 			seeText(/^Nothing was saved/),
@@ -3108,7 +3151,7 @@ interactions.push(
 		path: LEDGER,
 		run: onLedger(
 			openAdd,
-			(p) => p.getByLabel("Amount").fill("12.50"),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("12.50"),
 			(p) => p.getByLabel("What is it?").fill("coffee"),
 			(p) => p.getByLabel("Which day?").fill("2026-12-01"),
 			press("Add transaction"),
@@ -3125,7 +3168,7 @@ interactions.push(
 		forced: true,
 		run: onLedger(
 			openAdd,
-			(p) => p.getByLabel("Amount").fill("6.40"),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("6.40"),
 			(p) => p.getByLabel("What is it?").fill("tea"),
 			press("Add transaction"),
 			(p) => p.getByRole("button", { name: "Undo adding tea" }).waitFor({ timeout: 5_000 }),
@@ -3314,6 +3357,10 @@ const result = await runA11yChecks({
 				"recurring?as=admin&recurring=problems",
 				"envelopes?as=admin",
 				"envelopes?as=member",
+				"bill-calendar?as=admin",
+				"bill-calendar?as=member",
+				"bill-calendar?as=admin&mock=bad",
+				"bill-calendar?as=member&mock=tight",
 				"envelopes/groceries?as=admin",
 				"envelopes/fester?as=admin",
 				"bob?as=admin",

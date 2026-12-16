@@ -28,11 +28,15 @@ import { smsLinkFor } from "./partner.ts";
 import { TAX_PLACE_CHOICES } from "./sales-tax-places.ts";
 import { DEFAULT_ROLL_CAP_DAYS } from "./roll.ts";
 import { parseTagAliases } from "./tags.ts";
+import { HOURS_PER_WEEK_MAX, HOURS_PER_WEEK_MIN } from "./year-review/types.ts";
 
 /** The biggest amount a money setting takes: $10,000,000.00 (the same ceiling as every cents number in a request). */
 export const MAX_SETTING_CENTS = 1_000_000_000;
 /** The most business days the roll cap takes. */
 export const MAX_ROLL_CAP_DAYS = 30;
+/** The household's hours of work in a week (Year in review's true hourly cost): a whole number from the first to the second. */
+export const MIN_HOURS_PER_WEEK = HOURS_PER_WEEK_MIN;
+export const MAX_HOURS_PER_WEEK = HOURS_PER_WEEK_MAX;
 /** How far ahead a change may start, in days. */
 export const MAX_SETTING_AHEAD_DAYS = 366;
 /** Longest short-text value, one word in a list, and most words in a list. */
@@ -47,6 +51,7 @@ export const SEALED_SETTING_KEYS: readonly string[] = ["simplefin_access"];
 export type SettingType =
 	| "cents"
 	| "count"
+	| "weekly-hours"
 	| "choice"
 	| "person"
 	| "text"
@@ -398,6 +403,17 @@ export const SETTING_SPECS: readonly SettingSpec[] = [
 		fieldHint: WORDS_HINT,
 	}),
 	spec({
+		key: "hours_per_week",
+		label: "Hours worked in a week",
+		group: "household",
+		type: "weekly-hours",
+		required: false,
+		help: "How many hours the household works in a week. Year in review uses it for the true hourly cost: what spending cost in hours of work. It is never used for anything else. Turn it off to have the insight say it needs this.",
+		fieldLabel: "Hours a week",
+		fieldHint: `A whole number from ${String(MIN_HOURS_PER_WEEK)} to ${String(MAX_HOURS_PER_WEEK)}.`,
+		fallback: "Year in review's true hourly cost says an admin needs to set this in Settings.",
+	}),
+	spec({
 		key: "time_zone",
 		label: "Household time zone",
 		group: "household",
@@ -607,6 +623,12 @@ export function settingValueText(
 		}
 		case "count": {
 			return /^\d+$/.test(stored) ? `${stored} business ${stored === "1" ? "day" : "days"}` : unreadable;
+		}
+		case "weekly-hours": {
+			const hours = Number(stored);
+			return /^\d{1,2}$/.test(stored) && hours >= MIN_HOURS_PER_WEEK && hours <= MAX_HOURS_PER_WEEK
+				? `${stored} ${stored === "1" ? "hour" : "hours"} a week`
+				: unreadable;
 		}
 		case "choice":
 			return s.choices?.find((c) => c.value === stored)?.label ?? unreadable;
@@ -945,6 +967,12 @@ export function settingValueCheck(
 			if (Number(typed) > MAX_ROLL_CAP_DAYS)
 				return bad(`That is too many: ${String(MAX_ROLL_CAP_DAYS)} at most.`);
 			return good(String(Number(typed)));
+		}
+		case "weekly-hours": {
+			const range = `Enter a whole number of hours from ${String(MIN_HOURS_PER_WEEK)} to ${String(MAX_HOURS_PER_WEEK)}.`;
+			if (!/^\d{1,3}$/.test(typed)) return bad(range);
+			const hours = Number(typed);
+			return hours < MIN_HOURS_PER_WEEK || hours > MAX_HOURS_PER_WEEK ? bad(range) : good(String(hours));
 		}
 		case "choice":
 			return s.choices?.some((c) => c.value === typed) === true

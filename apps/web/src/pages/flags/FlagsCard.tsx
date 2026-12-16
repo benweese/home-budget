@@ -17,6 +17,14 @@ const answerLabel = (words: string, flag: Flag): string =>
 /** The visible words of the two answers. */
 export const FINE_WORDS = "It's fine";
 export const REMIND_WORDS = "Remind me in a week";
+/** The admin's third answer on a price that went up: the rule changes from the charge's day on (MR-256). */
+export const UPDATE_RULE_WORDS = "Yes, update the recurring amount";
+/** The visible words of the two answers that leave the recurring amount alone: "It's fine" is "No, just this time". */
+export const NO_JUST_THIS_WORDS = "No, just this time";
+/** A Member's way to ask the admin for that update (MR-282): one press, the flag then says who asked. */
+export const ASK_ADMIN_WORDS = "Ask the admin to update it";
+export const askAdminLabel = (flag: Flag): string => answerLabel(ASK_ADMIN_WORDS, flag);
+export const updateRuleLabel = (flag: Flag): string => answerLabel(UPDATE_RULE_WORDS, flag);
 
 /** The name of a flag's "It's fine" button for a screen reader: it starts with the visible words and tells two flags of one kind apart. */
 export const fineLabel = (flag: Flag): string => answerLabel(FINE_WORDS, flag);
@@ -38,36 +46,77 @@ export function FlagAnswers({
 	itemRef?: boolean;
 }) {
 	const busy = flags.busy.value.has(flag.id);
+	const updatable = flag.facts.rule === "price-up" && flags.canChangeRule.value;
+	const askable = flag.facts.rule === "price-up" && flag.asked === undefined && flags.canAsk.value;
+	const askedText = flag.facts.rule === "price-up" ? flags.askedText(flag) : undefined;
 	return (
-		<div class="flag-actions">
-			<Button
-				variant="secondary"
-				label={fineLabel(flag)}
-				busy={busy}
-				{...(itemRef
-					? {
-							buttonRef: (element: HTMLButtonElement | null) => {
-								element?.setAttribute("data-flag-item", flag.id);
-							},
-						}
-					: {})}
-				onPress={() => {
-					void flags.dismiss(flag);
-				}}
-			>
-				{FINE_WORDS}
-			</Button>
-			<Button
-				variant="secondary"
-				label={remindLabel(flag)}
-				busy={busy}
-				onPress={() => {
-					void flags.remind(flag);
-				}}
-			>
-				{REMIND_WORDS}
-			</Button>
-		</div>
+		<>
+			{askedText !== undefined && (
+				<p
+					class="flag-asked"
+					tabIndex={-1}
+					ref={(element) => {
+						element?.setAttribute("data-flag-ask", flag.id);
+					}}
+				>
+					<Icon name="info" />
+					<span>{askedText}</span>
+				</p>
+			)}
+			<div class="flag-actions">
+				{askable && (
+					<Button
+						variant="secondary"
+						label={askAdminLabel(flag)}
+						busy={busy}
+						onPress={() => {
+							void flags.askAdmin(flag);
+						}}
+					>
+						{ASK_ADMIN_WORDS}
+					</Button>
+				)}
+				{updatable && (
+					<Button
+						variant="secondary"
+						label={updateRuleLabel(flag)}
+						busy={busy}
+						onPress={() => {
+							void flags.updateRule(flag);
+						}}
+					>
+						{UPDATE_RULE_WORDS}
+					</Button>
+				)}
+				<Button
+					variant="secondary"
+					label={updatable ? answerLabel(NO_JUST_THIS_WORDS, flag) : fineLabel(flag)}
+					busy={busy}
+					{...(itemRef
+						? {
+								buttonRef: (element: HTMLButtonElement | null) => {
+									element?.setAttribute("data-flag-item", flag.id);
+								},
+							}
+						: {})}
+					onPress={() => {
+						void flags.dismiss(flag);
+					}}
+				>
+					{updatable ? NO_JUST_THIS_WORDS : FINE_WORDS}
+				</Button>
+				<Button
+					variant="secondary"
+					label={remindLabel(flag)}
+					busy={busy}
+					onPress={() => {
+						void flags.remind(flag);
+					}}
+				>
+					{REMIND_WORDS}
+				</Button>
+			</div>
+		</>
 	);
 }
 
@@ -146,6 +195,7 @@ export function FlagsBody({ load, flags }: FlagsBodyProps) {
 
 function FlagsReady({ view, flags }: { view: FlagsView; flags: FlagsController }) {
 	const lines = flags.dismissedLines.value;
+	const ruleLines = flags.ruleLines.value;
 	const failure = flags.failure.value;
 	return (
 		<>
@@ -175,6 +225,22 @@ function FlagsReady({ view, flags }: { view: FlagsView; flags: FlagsController }
 					)}
 					<p class="dash-widget-sub">{view.checkedText}</p>
 				</>
+			)}
+			{ruleLines.length > 0 && (
+				<ul class="flag-undo-list" aria-label="Recurring amounts updated just now">
+					{ruleLines.map((line) => (
+						<li
+							key={line.flagId}
+							class="flag-undo"
+							tabIndex={-1}
+							ref={(element) => {
+								element?.setAttribute("data-flag-rule", line.flagId);
+							}}
+						>
+							<span>{line.text}</span>
+						</li>
+					))}
+				</ul>
 			)}
 			{lines.length > 0 && (
 				<ul class="flag-undo-list" aria-label="Answered just now">

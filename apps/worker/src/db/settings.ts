@@ -6,6 +6,8 @@
 
 import {
 	DEFAULT_TAX_PLACE,
+	HOURS_PER_WEEK_MAX,
+	HOURS_PER_WEEK_MIN,
 	MAX_SETTING_TEXT,
 	parseIsoDate,
 	parseTagAliases,
@@ -112,6 +114,8 @@ export const SETTING_KEYS = {
 	escrow: "escrow",
 	familyLoanOwed: "family_loan_owed",
 	familyLenderName: "family_lender_name",
+	/** Whole hours the household works in a week (1 to 80): Year in review's true hourly cost. Optional. */
+	hoursPerWeek: "hours_per_week",
 	mortgageWords: "mortgage_words",
 	paycheckWords: "paycheck_words",
 	virtualCardOwner: "virtual_card_owner",
@@ -145,6 +149,8 @@ export interface HouseholdSettings {
 	readonly familyLoanOwedCents: number;
 	/** The optional `family_lender_name` row: who the family loan is owed to (the dashboard's "Owed to <name>"); left out when none. */
 	readonly familyLenderName?: string;
+	/** The optional `hours_per_week` row: whole hours from 1 to 80; left out when none, turned off or unreadable (the last is also in `settingsProblems`). */
+	readonly hoursPerWeek?: number;
 	readonly mortgageWords: readonly string[];
 	readonly paycheckWords: readonly string[];
 	readonly virtualCardOwner: string;
@@ -209,12 +215,19 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 	const typedLender = optionalSettingOn(rows, SETTING_KEYS.familyLenderName, day)?.value.trim();
 	const lenderTooLong = typedLender !== undefined && typedLender.length > MAX_SETTING_TEXT;
 	const lender = lenderTooLong ? undefined : typedLender;
+	const hoursRow = optionalSettingOn(rows, SETTING_KEYS.hoursPerWeek, day)?.value.trim();
+	const typedHours = hoursRow !== undefined && /^\d{1,2}$/.test(hoursRow) ? Number(hoursRow) : undefined;
+	const hoursPerWeek =
+		typedHours !== undefined && typedHours >= HOURS_PER_WEEK_MIN && typedHours <= HOURS_PER_WEEK_MAX
+			? typedHours
+			: undefined;
 	return {
 		timeZone: settingText(rows, SETTING_KEYS.timeZone, day),
 		cushionCents: settingCents(rows, SETTING_KEYS.cushion, day),
 		escrowCents: settingCents(rows, SETTING_KEYS.escrow, day),
 		familyLoanOwedCents: settingCents(rows, SETTING_KEYS.familyLoanOwed, day),
 		...(lender === undefined || lender === "" ? {} : { familyLenderName: lender }),
+		...(hoursPerWeek === undefined ? {} : { hoursPerWeek }),
 		mortgageWords: settingList(rows, SETTING_KEYS.mortgageWords, day),
 		paycheckWords: settingList(rows, SETTING_KEYS.paycheckWords, day),
 		virtualCardOwner: settingText(rows, SETTING_KEYS.virtualCardOwner, day),
@@ -238,6 +251,11 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 			...(lenderTooLong
 				? [
 						`The name of who the family loan is owed to in Settings is longer than ${String(MAX_SETTING_TEXT)} characters, so the dashboard card says "Owed to family".`,
+					]
+				: []),
+			...(hoursRow !== undefined && hoursPerWeek === undefined
+				? [
+						`The hours a week in Settings isn't a whole number from ${String(HOURS_PER_WEEK_MIN)} to ${String(HOURS_PER_WEEK_MAX)}, so Year in review asks for it again.`,
 					]
 				: []),
 			...aliases.problems,

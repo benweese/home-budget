@@ -35,6 +35,8 @@ function fakeServer(
 	who: "member" | "admin" = "member",
 ) {
 	const calls: Call[] = [];
+	/** The query string of each call in `calls`, in the same order. */
+	const searches: string[] = [];
 	const send: typeof fetch = async (input, init) => {
 		const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost");
 		const call: Call = {
@@ -56,10 +58,12 @@ function fakeServer(
 			});
 		}
 		calls.push(call);
+		searches.push(url.search);
 		return answer(call);
 	};
 	return {
 		calls,
+		searches,
 		open: (extra: { readonly token?: string } = {}) =>
 			createApiDataSource({ base: "http://localhost", fetch: send, ...extra }),
 	};
@@ -2526,6 +2530,48 @@ describe("Insights", () => {
 		await expect(down.getInsights()).rejects.toBeInstanceOf(DataSourceError);
 		const broken = await fakeServer(() => json({ error: "Not today." }, 500)).open();
 		await expect(broken.getInsights()).rejects.toBeInstanceOf(DataSourceError);
+	});
+});
+
+describe("Year in review", () => {
+	it("reads GET /api/year-review, with the year when one is asked, and takes the view as core's schema has it", async () => {
+		const view = await createMockDataSource({ as: "member", now: demoNow }).getYearReview();
+		const server = fakeServer(() => json(view));
+		const source = await server.open();
+		expect(await source.getYearReview()).toEqual(view);
+		await source.getYearReview(2025);
+		expect(server.calls).toEqual([
+			{ method: "GET", path: "/api/year-review", body: undefined },
+			{ method: "GET", path: "/api/year-review", body: undefined },
+		]);
+		expect(server.searches).toEqual(["", "?year=2025"]);
+	});
+
+	it("never takes an answer that isn't a year in review (a missing part, a stray field, a wrong state)", async () => {
+		const view = await createMockDataSource({ as: "member", now: demoNow }).getYearReview();
+		const wrongState = { ...view, insights: view.insights.map((i) => ({ ...i, state: "maybe" })) };
+		for (const body of [
+			{ ...view, insights: undefined },
+			{ ...view, extra: 1 },
+			wrongState,
+			{ nothing: true },
+		]) {
+			const source = await fakeServer(() => json(body)).open();
+			await expect(source.getYearReview()).rejects.toBeInstanceOf(DataSourceError);
+		}
+	});
+
+	it("says in words that it can't reach the server, and gives the server's own words for a refused year", async () => {
+		const down = await fakeServer(() => {
+			throw new TypeError("network down");
+		}).open();
+		await expect(down.getYearReview()).rejects.toMatchObject({
+			message: "Can't reach the server right now.",
+		});
+		const refused = await fakeServer(() =>
+			json({ error: { code: "invalid_request", message: "Some of what you sent isn't valid." } }, 400),
+		).open();
+		await expect(refused.getYearReview(1999)).rejects.toMatchObject({ status: 400 });
 	});
 });
 
