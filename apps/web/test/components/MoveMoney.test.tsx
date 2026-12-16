@@ -248,10 +248,11 @@ test("works for the admin too, and the dollars-and-cents amount is read as typed
 
 test("a move does not appear in Recently added (it is not an entry)", async () => {
 	const { root } = await open();
+	const before = root.querySelectorAll(".spend-recent-row").length;
 	await fillMove("shopping", "eatingout", "10");
 	await press().click();
 	await expect.element(page.getByText("Moved $10.00 from Shopping to Eating out.")).toBeVisible();
-	expect(root.querySelectorAll(".spend-recent-row")).toHaveLength(0);
+	expect(root.querySelectorAll(".spend-recent-row")).toHaveLength(before);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

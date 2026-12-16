@@ -21,6 +21,7 @@ import { envelopeReserve, envelopeSummary } from "./envelopes.ts";
 import { daysUnder, scariestDay } from "./forecast.ts";
 import { formatMoment, formatMoney, partsText, type MoneyPart } from "./format.ts";
 import type { EnvelopeCard } from "./partner.ts";
+import type { PickerTag } from "./defined-tags.ts";
 import { envelopeWeek } from "./weeks.ts";
 import {
 	balanceOn,
@@ -320,8 +321,13 @@ export interface LedgerView {
  * Everything the Lynx Ledger shows at `now`, with `focusDate` (any day; held inside the ledger's days) in the middle of
  * the five columns. No `focusDate` = today's column. Throws when the snapshot's viewer or admin isn't among its people.
  */
-export function ledgerView(snapshot: LedgerSnapshot, now: Date, focusDate?: IsoDate): LedgerView {
-	const ctx = ledgerContext(snapshot, now);
+export function ledgerView(
+	snapshot: LedgerSnapshot,
+	now: Date,
+	focusDate?: IsoDate,
+	definedTags: readonly PickerTag[] = [],
+): LedgerView {
+	const ctx = ledgerContext(snapshot, now, definedTags);
 	const { home, today, range, forecast } = ctx;
 	const focusKey = columnKeyOf(clampToRange(focusDate ?? today, range), range.rules);
 	const win = ledgerWindow(focusKey, range);

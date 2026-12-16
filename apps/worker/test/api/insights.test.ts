@@ -132,6 +132,43 @@ describe("GET /api/insights", () => {
 		expect(morticia.byStore.some((s) => s.name === "Hush Hush Gifts")).toBe(true);
 	});
 
+	test("tag totals (MR-276): sums this month by defined tag, and counts what the viewer may not read as Private without its tag", async () => {
+		const baseline = insightsViewSchema.parse((await read("?months=3", "gomez")).body).tagTotals?.private;
+		// A list row whose word is an envelope's keeps the envelope's meaning: it is not counted as the tag.
+		await sql(
+			`INSERT INTO tags (id, name, label, note, created_at) VALUES ('t-trains', 'trains', 'Trains', '', '2026-11-01T00:00:00Z')`,
+		);
+		await charge("2026-12-02", 800, "Models #trains", "eatingout");
+		await charge("2026-12-01", 1_200, "Power #bill", "eatingout");
+		await charge("2026-12-02", 3_000, "Birthday #bill #gift", "eatingout");
+		await charge("2026-12-02", 5_400, "Florist #gift", "surprise");
+		await charge("2026-12-02", 700, "Hush #gift", "eatingout", { privateBy: "morticia" });
+		await charge("2026-11-20", 9_900, "Last month #bill", "eatingout");
+		await charge("2026-12-02", 99_000, "Transfer to trust #bill", null, { movement: "hobby transfer" });
+		const before = { entries: await count("entries"), audit: await count("audit_log") };
+
+		const gomez = insightsViewSchema.parse((await read("?months=3", "gomez")).body);
+		expect(gomez.tagTotals?.rows.map((r) => [r.label, r.count, r.outCents])).toEqual([
+			["Bill", 2, 4_200],
+			["Gift", 1, 3_000],
+		]);
+		// Another person's private envelope and a Private purchase: counted, never sorted by tag.
+		expect(gomez.tagTotals?.rows.some((r) => r.label === "Trains")).toBe(false);
+		// The two new lines (the florist's and the Private purchase) are added to what the seed already hid from him.
+		expect(gomez.tagTotals?.private?.count).toBe((baseline?.count ?? 0) + 2);
+		expect(gomez.tagTotals?.private?.outCents).toBe((baseline?.outCents ?? 0) + 6_100);
+		expect(JSON.stringify(gomez.tagTotals)).not.toMatch(/Florist|Hush|surprise/i);
+
+		const morticia = insightsViewSchema.parse((await read("?months=3", "morticia")).body);
+		expect(morticia.tagTotals?.rows.map((r) => [r.label, r.count, r.outCents])).toEqual([
+			["Gift", 3, 9_100],
+			["Bill", 2, 4_200],
+		]);
+		// Her own florist and purchase are sorted by tag; only Gomez's private train set is Private to her.
+		expect(morticia.tagTotals?.private?.outCents).toBeLessThan(gomez.tagTotals?.private?.outCents ?? 0);
+		expect({ entries: await count("entries"), audit: await count("audit_log") }).toEqual(before);
+	});
+
 	test("refuses a months value outside 2 to 12, and any other query", async () => {
 		for (const query of ["?months=1", "?months=13", "?months=2.5", "?months=", "?months=-3", "?other=1"]) {
 			const res = await call(`/api/insights${query}`, { as: "gomez" });

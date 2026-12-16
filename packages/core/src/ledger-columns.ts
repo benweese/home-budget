@@ -12,6 +12,8 @@
 import { bankHolidayName } from "./bank-calendar.ts";
 import { dateInZone, daysBetween, weekday, type IsoDate } from "./dates.ts";
 import { envelopeNameFor } from "./envelopes.ts";
+import type { PickerTag, TagWord } from "./defined-tags.ts";
+import { lineTagChips, type LineTagChip } from "./tag-chips.ts";
 import {
 	bankBalanceOnDay,
 	isLocked,
@@ -135,6 +137,19 @@ export interface LedgerEntryView {
 	readonly unlocked: boolean;
 	readonly fromBank: boolean;
 	readonly recurring: boolean;
+	/**
+	 * A planned date of a recurring item with no entry behind it: the one occurrence Edit this one and Skip this one change (MR-251).
+	 * `changed` is true when this date was changed on its own; `changedWords` then says what the rule says instead. None on a real
+	 * entry, and on the forecast's own mortgage transfers.
+	 */
+	readonly occurrence?: {
+		readonly itemId: string;
+		readonly scheduled: IsoDate;
+		readonly changed: boolean;
+		readonly changedWords?: string;
+		/** Set when the amount is the last charge the bank posted for a variable bill, not the rule's (MR-255). */
+		readonly lastChargeWords?: string;
+	};
 	/** What kind of line it is (Bill, Subscription, Income, Transfer, Other), or none when nothing says (MR-195). */
 	readonly kind?: EntryKind;
 	/** The Private tag (shown to everyone, whoever can read the description). */
@@ -150,6 +165,10 @@ export interface LedgerEntryView {
 	/** "Posted Wed Dec 9": the bank posted it on a different day from the one it sits on; none otherwise. */
 	readonly postedNote?: string;
 	readonly needsNote: boolean;
+	/** The defined tags the line's note carries, as chips under the line (MR-275); none when the note is withheld or has none. */
+	readonly tagChips?: readonly LineTagChip[];
+	/** A note a person wrote about the line (MR-270); none when there is none or the description is withheld. */
+	readonly userNote?: string;
 }
 
 export interface LedgerContext {
@@ -160,9 +179,17 @@ export interface LedgerContext {
 	readonly range: LedgerRange;
 	readonly viewerId: string;
 	readonly recurringById: ReadonlyMap<string, ForecastRecurring>;
+	/** The defined tag list the chips are read with (MR-275); empty = no chips. */
+	readonly definedTags: readonly PickerTag[];
+	/** The words that already mean something in a note (envelope and fund tags), which a chip never takes over. */
+	readonly tagWords: readonly TagWord[];
 }
 
-export function ledgerContext(snapshot: LedgerSnapshot, now: Date): LedgerContext {
+export function ledgerContext(
+	snapshot: LedgerSnapshot,
+	now: Date,
+	definedTags: readonly PickerTag[] = [],
+): LedgerContext {
 	const home = partnerHome(snapshot, now);
 	const today = dateInZone(now, snapshot.timeZone);
 	return {
@@ -173,6 +200,11 @@ export function ledgerContext(snapshot: LedgerSnapshot, now: Date): LedgerContex
 		range: ledgerRange(columnRules(today, snapshot.ledger.entries)),
 		viewerId: snapshot.viewerId,
 		recurringById: new Map(snapshot.ledger.recurring.map((r) => [r.id, r])),
+		definedTags,
+		tagWords: snapshot.ledger.envelopes.map((e): TagWord => ({
+			tag: e.tag,
+			kind: e.kind === "fund" ? "fund" : "envelope",
+		})),
 	};
 }
 
@@ -217,6 +249,7 @@ export function entryView(
 		facts.createdBy ?? ctx.snapshot.added?.find((a) => a.entryId === entry.id)?.addedBy,
 	);
 	const envelope = envelopeWords(ctx, entry);
+	const tagChips = withheld ? [] : lineTagChips(entry.note, ctx.definedTags, ctx.tagWords);
 	const kind = entryKindOf({
 		recurringKind:
 			entry.recurring === undefined ? undefined : ctx.recurringById.get(entry.recurring.itemId)?.kind,
@@ -265,6 +298,10 @@ export function entryView(
 			: { postedNote: `Posted ${shortDay(facts.postedOn)}` }),
 		// A withheld description says nothing, so neither does a "needs a note" born of it.
 		needsNote: !withheld && needsPaymentNote(entry.note),
+		...(tagChips.length === 0 ? {} : { tagChips }),
+		...(withheld || facts.userNote === undefined || facts.userNote === ""
+			? {}
+			: { userNote: facts.userNote }),
 	};
 }
 
@@ -302,11 +339,36 @@ function recurringView(
 		unlocked: false,
 		fromBank: false,
 		recurring: true,
+		...(line.itemId === MORTGAGE_TRANSFER_ID
+			? {}
+			: {
+					occurrence: {
+						itemId: line.itemId,
+						scheduled: line.scheduled,
+						changed: line.rule !== undefined,
+						...(line.rule === undefined ? {} : { changedWords: changedWords(line, line.rule, date) }),
+						...(line.lastCharge === undefined
+							? {}
+							: {
+									lastChargeWords: `Planned at the last charge. The schedule says ${signed(line.lastCharge.ruleCents)}.`,
+								}),
+					},
+				}),
 		...(kind === undefined ? {} : { kind }),
 		private: false,
 		...(owner === undefined ? {} : { owner }),
 		needsNote: false,
 	};
+}
+
+/** What a date changed on its own says it differs by: "Changed for this date only. Usually \u2212$120.00." */
+function changedWords(line: RecurringLine, rule: NonNullable<RecurringLine["rule"]>, date: IsoDate): string {
+	const parts = [
+		...(line.amountCents === rule.amountCents ? [] : [`Usually ${signed(rule.amountCents)}`]),
+		...(line.name === rule.name ? [] : [`Usually called ${rule.name}`]),
+		...(rule.actual === date ? [] : [`Usually on ${shortDay(rule.actual)}`]),
+	];
+	return `Changed for this date only.${parts.length === 0 ? "" : ` ${parts.join(". ")}.`}`;
 }
 
 /** An entry as the entry rules read it. */
@@ -327,6 +389,21 @@ export type LedgerTagKind = "today" | "locked" | "weekend" | "payday" | "holiday
 export interface LedgerTag {
 	readonly kind: LedgerTagKind;
 	readonly text: string;
+}
+
+/** A planned date a person skipped (MR-251): it counts nothing, and can be put back. */
+export interface LedgerSkippedView {
+	/** `skipped:<item>:<day>`. */
+	readonly id: string;
+	readonly itemId: string;
+	readonly scheduled: IsoDate;
+	/** The day it would have fallen on. */
+	readonly date: IsoDate;
+	readonly name: string;
+	/** What it would have been: "\u2212$120.00". */
+	readonly amountText: string;
+	/** "Skipped for Fri Dec 4 only. The rest of the schedule is unchanged." */
+	readonly words: string;
 }
 
 export interface LedgerDay {
@@ -362,6 +439,8 @@ export interface LedgerDay {
 		readonly outText: string;
 	};
 	readonly entries: readonly LedgerEntryView[];
+	/** Planned dates of recurring items a person skipped on this column (MR-251), none when nothing was. */
+	readonly skipped: readonly LedgerSkippedView[];
 	/**
 	 * The day's own order (MR-155). `ids` are the lines that have a row, in the order they are drawn (the order a reorder
 	 * request names as what it was shown); `movable` are the ones a person can pick up (not another person's Private line); `available` is
@@ -438,6 +517,17 @@ export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 		line.kind === "recurring" ? [{ date: day.date, line }] : [],
 	);
 	const hasReserve = lines.some(({ line }) => line.kind === "reserve");
+	const skipped = forecast.skipped
+		.filter((s) => dates.includes(s.actual))
+		.map((s): LedgerSkippedView => ({
+			id: `skipped:${s.itemId}:${s.scheduled}`,
+			itemId: s.itemId,
+			scheduled: s.scheduled,
+			date: s.actual,
+			name: s.name,
+			amountText: signed(s.amountCents),
+			words: `Skipped for ${shortDay(s.actual)} only. The rest of the schedule is unchanged.`,
+		}));
 
 	// The usual order: the day, money in first, then as stored. The household's own order (MR-155) goes over it.
 	const usual = [
@@ -536,6 +626,7 @@ export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 			: { dipNote: `${shortDay(low.date)} dips to ${dip.text} (${dip.words.toLowerCase()}).` }),
 		totals: { inCents, inText: signedMoney(inCents).text, outCents, outText: signedMoney(-outCents).text },
 		entries: views,
+		skipped,
 		order: {
 			ids: real.map((v) => v.id),
 			movable,

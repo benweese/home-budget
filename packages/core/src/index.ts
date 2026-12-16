@@ -196,6 +196,25 @@ export {
 	type MortgageKind,
 } from "./mortgage.ts";
 export {
+	BORROW_MAX_CENTS,
+	BORROW_NOTE,
+	borrowAnswerText,
+	borrowEntryOf,
+	borrowFormCheck,
+	borrowHeadline,
+	borrowRows,
+	latestBorrowDate,
+	planBorrow,
+	type BorrowField,
+	type BorrowFormCheck,
+	type BorrowIssue,
+	type BorrowPlan,
+	type BorrowRefill,
+	type BorrowRow,
+	type BorrowRequest,
+	type BorrowStatus,
+} from "./borrow-plan.ts";
+export {
 	mortgageSetAsideEnds,
 	type RetireEnd,
 	type RetireInput,
@@ -295,6 +314,24 @@ export {
 	type FundTally,
 } from "./fund.ts";
 export {
+	FUND_GOAL_LAST_DAY,
+	FUND_GOAL_MAX_CENTS,
+	FUND_GOAL_SLACK_CENTS,
+	fundGoal,
+	fundGoalCheck,
+	fundGoalDone,
+	fundGoalText,
+	type FundGoalCheck,
+	type FundGoalFacts,
+	type FundGoalField,
+	type FundGoalFund,
+	type FundGoalInput,
+	type FundGoalRequest,
+	type FundGoalState,
+	type FundGoalTarget,
+	type FundGoalView,
+} from "./fund-goal.ts";
+export {
 	editDistance,
 	NO_ENVELOPE_TAG,
 	NOTE_TAG_PATTERN,
@@ -335,6 +372,16 @@ export {
 	type TagWord,
 	type UnlistedTag,
 } from "./defined-tags.ts";
+export { lineTagChips, tagSearchPath, type LineTagChip } from "./tag-chips.ts";
+export {
+	TAG_TOTALS_PRIVATE,
+	TAG_TOTALS_ROWS,
+	tagFiguresText,
+	tagTotalsView,
+	type TagTotalRow,
+	type TagTotalsEntry,
+	type TagTotalsView,
+} from "./tag-totals.ts";
 export { pickTag, tagChoices, unpickTag, type TagChoice, type TagPick } from "./tag-picker.ts";
 export {
 	ENTRY_KINDS,
@@ -552,6 +599,7 @@ export {
 	type ForecastRecurring,
 	type PaycheckKind,
 	type RecurringLine,
+	type SkippedOccurrence,
 	type RecurringLink,
 	type ReserveLine,
 	type DatedAmount,
@@ -1003,6 +1051,7 @@ export {
 	recurringEndCheck,
 	recurringFormCheck,
 	recurringFormFor,
+	ruleAmountRequest,
 	recurringPage,
 	recurringPreview,
 	recurringProblems,
@@ -1046,12 +1095,22 @@ export {
 	RECURRING_GROUP_ORDER,
 	inWords,
 	monthlyCentsOf,
+	yearlyCentsOf,
 	recurringSummary,
 	type RecurringGroupId,
 	type RecurringGroupSummary,
 	type RecurringItemSummary,
 	type RecurringSummary,
 } from "./recurring-summary.ts";
+export {
+	PRIVATE_SUBSCRIPTION_NAME,
+	subscriptionAudit,
+	subscriptionRiseWords,
+	type SubscriptionAudit,
+	type SubscriptionAuditOptions,
+	type SubscriptionLine,
+	type SubscriptionRise,
+} from "./subscription-audit.ts";
 export {
 	ALLOWANCE,
 	MOVEMENT_CATCH_LIST_LIMIT,
@@ -1108,12 +1167,24 @@ export {
 	type LedgerSnapshot,
 } from "./ledger.ts";
 export {
+	LINE_NOTE_MAX,
+	LINE_NOTE_WORDS,
+	lineNoteCheck,
+	lineNoteDecision,
+	lineNoteForm,
+	textWithLineNote,
+	type LineNoteAnswer,
+	type LineNoteCheck,
+	type LineNoteForm,
+} from "./line-note.ts";
+export {
 	EMPTY_DAY_WORDS,
 	ledgerBalance,
 	shortDay,
 	STATUS_WORDS,
 	type LedgerBalance,
 	type LedgerDay,
+	type LedgerSkippedView,
 	type LedgerEntryView,
 	type LedgerTag,
 	type LedgerTagKind,
@@ -1411,6 +1482,40 @@ export {
 } from "./ledger-find.ts";
 export { LEDGER_ORDER_MAX_LINES, orderWithin } from "./ledger-order.ts";
 export {
+	occurrenceKey,
+	occurrenceLookback,
+	overridesByOccurrence,
+	overrideProblem,
+	OCCURRENCE_MOVE_DAYS,
+	OCCURRENCE_NAME_MAX,
+	type OccurrenceAction,
+	type OccurrenceOverride,
+} from "./occurrence-overrides.ts";
+export {
+	applyOccurrencePlan,
+	occurrenceEditCheck,
+	occurrenceForm,
+	occurrenceRestoreCheck,
+	occurrenceSkipCheck,
+	OCCURRENCE_AUDIT_NOTES,
+	OCCURRENCE_GONE,
+	OCCURRENCE_ONLY_THIS,
+	OCCURRENCE_SET_MONTH_WORDS,
+	BILL_NOT_FOUND,
+	nextBillOccurrence,
+	type NextBillResult,
+	RULE_AMOUNT_QUESTION,
+	ruleAmountQuestion,
+	type RuleAmountQuestion,
+	type OccurrenceEditRequest,
+	type OccurrenceField,
+	type OccurrenceForm,
+	type OccurrencePlan,
+	type OccurrenceProblem,
+	type OccurrenceRef,
+	type OccurrenceResult,
+} from "./occurrence-edit.ts";
+export {
 	ledgerCanReorder,
 	ledgerLinePlace,
 	ledgerOrderOnto,
@@ -1431,6 +1536,7 @@ export * from "./bug-report.ts";
 export * from "./flags/index.ts";
 export * from "./plans/index.ts";
 export * from "./insights/index.ts";
+export * from "./year-review/index.ts";
 
 export {
 	VARY_ENTRY_LIMIT,
@@ -1452,3 +1558,32 @@ export {
 	type VaryingStore,
 	type VaryingTableView,
 } from "./varying-spend.ts";
+export {
+	balanceLevel,
+	hiddenEntryIdsOf,
+	upcomingBills,
+	type BalanceLevel,
+	type BillDay,
+	type UpcomingBill,
+	type UpcomingBills,
+	type UpcomingBillsOptions,
+} from "./upcoming-bills.ts";
+export { WEEK_AHEAD_DAYS, weekAhead, weekAheadSentence, type WeekAhead } from "./week-ahead.ts";
+export * from "./what-if.ts";
+export * from "./what-if-cuts.ts";
+export * from "./what-if-query.ts";
+export {
+	addMonths,
+	billCalendar,
+	isCalendarMonth,
+	calendarMonthLabel,
+	monthOf,
+	type BillCalendar,
+	type CalendarDay,
+	type CalendarMonth,
+	type DayState,
+	type IncomeLine,
+	type MonthCoverage,
+} from "./bill-calendar.ts";
+export * from "./bill-email.ts";
+export * from "./bill-email-words.ts";

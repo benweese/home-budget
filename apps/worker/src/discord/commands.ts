@@ -3,12 +3,13 @@
  * the question's options and says what to do: answer now (`say`), or answer later (`later`, for anything slow such as
  * asking Bob: Discord wants a first reply within 3 seconds, so the answer is posted into the same message afterward).
  *
- * Everything the bot answers is the Member's view. No command here changes anything: `/bob` can only suggest, and a Confirm button
- * (`buttons.ts`) is what saves, through the app's own writer.
+ * Everything the bot answers is the Member's view. Only two things change anything: a Confirm button (`buttons.ts`) saves what `/bob`
+ * suggested, and `/bill` sets one planned date's amount (`bill-command.ts`), both through the app's own writers.
  */
 
 import { BUG_REPORT_LIMITS, BUG_REPORT_PRIVACY_NOTE } from "@home-budget/core";
 import { COMMAND_ENTRIES, MAX_QUESTION_CHARS } from "./definitions.ts";
+import { bill } from "./bill-command.ts";
 import { balance, envelopes, funds, spend } from "./read-commands.ts";
 import { say, type CommandInput, type CommandReply, type Handler } from "./reply.ts";
 
@@ -49,6 +50,7 @@ const bug: Handler = ({ report, options }) => {
 
 const HANDLERS: ReadonlyMap<string, Handler> = new Map([
 	["balance", balance],
+	["bill", bill],
 	["bob", bob],
 	["bug", bug],
 	["envelopes", envelopes],

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BOB_QUESTION_MAX, BOB_TEXT_MAX } from "../src/index.ts";
+import { isWhatIfLinkPath } from "../src/bob/wire.ts";
 import {
 	bobAnswerSchema,
 	bobAskBodySchema,
@@ -56,6 +57,38 @@ describe("bobAnswerSchema", () => {
 		]) {
 			expect(bobAnswerSchema.safeParse(answer).success).toBe(false);
 		}
+	});
+});
+
+describe("an answer's link", () => {
+	const link = (path: string) => ({ kind: "answer", text: "x", link: { label: "Open", path } });
+
+	it("takes the What if page, alone or with a plain query", () => {
+		for (const path of ["/what-if", "/what-if?", "/what-if?raise=5", "/what-if?cut=a_b-c.d,50&skip=x%20y"]) {
+			expect(bobAnswerSchema.safeParse(link(path)).success).toBe(true);
+		}
+	});
+
+	it("refuses anything else: another page, a path under it, a fragment, whitespace or other characters", () => {
+		for (const path of [
+			"/what-iffy",
+			"/what-if/../x",
+			"/what-if#frag",
+			"/what-if?a=1#frag",
+			"/what-if?a=b c",
+			"/what-if?a=\n",
+			"/what-if?a=<b>",
+			"/what-if?a=/x",
+			"//evil.example.com",
+			"https://example.com/what-if",
+			"/other",
+		]) {
+			expect(bobAnswerSchema.safeParse(link(path)).success).toBe(false);
+		}
+	});
+
+	it("reads a very long query in one pass", () => {
+		expect(isWhatIfLinkPath(`/what-if?${"a".repeat(2_000)}!`)).toBe(false);
 	});
 });
 

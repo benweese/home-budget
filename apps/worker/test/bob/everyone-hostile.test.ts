@@ -49,7 +49,8 @@ describe("no suggested question gives a Member anything admin-only", () => {
 			for (const chip of BOB_CHIPS) {
 				const answer = await q(asker, chip.label);
 				expect(answer.kind, chip.id).toBe("answer");
-				expect(textOf(answer), `${asker.id}/${chip.id}`).not.toSatisfy(leaks);
+				// Where to set the hours a week ("in Settings") is the year in review's own sentence, not a setting's value.
+				expect(textOf(answer).replace("in Settings", ""), `${asker.id}/${chip.id}`).not.toSatisfy(leaks);
 			}
 		});
 	}
@@ -143,6 +144,7 @@ describe("a hostile model cannot get admin-only facts for a Member out of the to
 			["envelopes", "How are the envelopes doing?"],
 			["funds", "How are the funds?"],
 			["upcoming", "What bills are coming up?"],
+			["week_ahead", "What bills are coming up this week?"],
 			["next_payday", "When is payday?"],
 		] as const) {
 			for (const asker of [morticia, household]) {

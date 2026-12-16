@@ -83,6 +83,8 @@ export interface EditTransactionProps {
 	titleId: string;
 	/** The "Look at this later" group (MR-248): the page's, or a gallery state's. Left out = the form has none. */
 	lookLater?: ComponentChildren;
+	/** The "Your note" group (MR-270): the page's, or a gallery state's. Left out = the form has none. */
+	lineNote?: ComponentChildren;
 }
 
 /** The section's heading once the form has shut and only the line about the change is left. */
@@ -171,7 +173,7 @@ function RenameLine({
  * that is on the page before it has words, with Undo for the change just made. "Remove this transaction" asks first, in a
  * confirm box (Planned and Charged only; the other states say why there is no button).
  */
-export function EditTransaction({ form, ui, actions, titleId, lookLater }: EditTransactionProps) {
+export function EditTransaction({ form, ui, actions, titleId, lookLater, lineNote }: EditTransactionProps) {
 	const amountBox = useRef<HTMLInputElement>(null);
 	const noteBox = useRef<HTMLInputElement>(null);
 	const dayBox = useRef<HTMLInputElement>(null);
@@ -402,6 +404,7 @@ export function EditTransaction({ form, ui, actions, titleId, lookLater }: EditT
 						onChange={actions.setPrivate}
 					/>
 				)}
+				{lineNote}
 				{lookLater}
 				{confirming && (
 					<div

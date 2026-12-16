@@ -17,6 +17,7 @@ import {
 	newSubscriptionReason,
 	paceReason,
 	parseIsoDate,
+	priceUpReason,
 	remindInAWeek,
 	type Flag,
 	type FlagFacts,
@@ -171,6 +172,24 @@ const raised: RawFlag[] = [
 		name: "Nevermore Pharmacy",
 		reasonFor: (name) => lookLaterReason("Morticia", name),
 	}),
+	draft({
+		id: "flag-price-up-gallery0008",
+		severity: "low",
+		amountCents: -4_900,
+		date: "2026-12-01",
+		subject: { entryIds: ["led-401"], recurringId: "moat-fitness" },
+		facts: {
+			rule: "price-up",
+			recurringId: "moat-fitness",
+			chargeCents: 4_900,
+			oldCents: 4_500,
+			riseCents: 400,
+			risePercent: 8,
+			previousDate: day("2026-11-01"),
+		},
+		name: "Moat Fitness",
+		reasonFor: (name) => priceUpReason(name, 4_500, 4_900, 400, 8, day("2026-11-01")),
+	}),
 ];
 const viewFor = (viewerId: string, dismissed: ReadonlySet<string> = new Set()): FlagsView =>
 	flagsFor(raised, { viewerId, dismissed, now: NOW, timeZone: "America/New_York" });
@@ -296,6 +315,14 @@ export function flagsStates(): readonly { title: string; node: ComponentChildren
 		{
 			title: "Ledger line: marked to look at later, open, with both answers",
 			node: ledgerLine(still(ready(gomez)), true, "led-053", "Nevermore Pharmacy"),
+		},
+		{
+			title: "Ledger line: a price that went up, closed",
+			node: ledgerLine(still(ready(gomez)), false, "led-401", "Moat Fitness"),
+		},
+		{
+			title: "Ledger line: a price that went up, open, with both answers",
+			node: ledgerLine(still(ready(gomez)), true, "led-401", "Moat Fitness"),
 		},
 		{ title: "Ledger line: a flag, closed", node: ledgerLine(still(ready(gomez))) },
 		{ title: "Ledger line: a flag, open, with both answers", node: ledgerLine(still(ready(gomez)), true) },
