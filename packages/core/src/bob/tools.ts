@@ -29,9 +29,13 @@ import { taxPlaceWhere } from "../sales-tax-places.ts";
 import { partnerCheck, partnerHome, type PartnerCheckAnswer, type PartnerSnapshot } from "../partner.ts";
 import type { RecurringSnapshot } from "../recurring-page.ts";
 import { recurringUpcoming } from "../recurring-upcoming.ts";
+import type { FlagsView } from "../flags/compute.ts";
+import type { InsightsView } from "../insights/types.ts";
+import { bobMoney, bobName, bobSentence } from "./facts.ts";
+import { explainFlagFacts, flagsFacts } from "./flags-tool.ts";
+import { insightsFacts } from "./insights-tool.ts";
 import { weekAhead } from "../week-ahead.ts";
 import type { YearReviewView } from "../year-review/types.ts";
-import { bobMoney, bobName, bobSentence } from "./facts.ts";
 import { yearReviewFacts } from "./year-review-tool.ts";
 import { bobRoleMayUse, type BobToolSpec } from "./specs.ts";
 import type {
@@ -489,6 +493,14 @@ export type BobRunner =
 			readonly run: (snapshot: RecurringSnapshot, call: BobToolCall, now: Date) => readonly BobFact[];
 	  }
 	| {
+			readonly need: "insights";
+			readonly run: (view: InsightsView, call: BobToolCall, now: Date) => readonly BobFact[];
+	  }
+	| {
+			readonly need: "flags";
+			readonly run: (view: FlagsView, call: BobToolCall, now: Date) => readonly BobFact[];
+	  }
+	| {
 			readonly need: "year_review";
 			readonly run: (view: YearReviewView, call: BobToolCall, now: Date) => readonly BobFact[];
 	  };
@@ -512,6 +524,14 @@ export const BOB_TOOL_RUNNERS: { readonly [Name in BobToolName]: BobRunner } = {
 	// `upcoming` reads the Recurring page's snapshot, which carries no viewer: nothing here can check whose it is. It is
 	// admin-only (the role gate above), and the caller (the Worker) builds it for the admin as the page does.
 	upcoming: { need: "recurring", run: (snapshot) => upcomingFacts(snapshot) },
+	// The Insights and Flags views carry no viewer of their own: the Worker wraps each with the id it was built for, and
+	// `runAllowed` checks that id against the asker. Both only word what the view holds (`insights-tool.ts`, `flags-tool.ts`).
+	insights: { need: "insights", run: (view) => insightsFacts(view) },
+	flags: { need: "flags", run: (view) => flagsFacts(view) },
+	explain_flag: {
+		need: "flags",
+		run: (view, call) => (call.tool === "explain_flag" ? explainFlagFacts(view, call) : []),
+	},
 	subscriptions: { need: "recurring", run: (snapshot) => subscriptionsFacts(snapshot) },
 	// The year in review carries no viewer of its own: the Worker wraps it with the id it was built for, and `runAllowed` checks that id
 	// against the asker. It only words what the view holds (`year-review-tool.ts`).
@@ -580,6 +600,16 @@ function runAllowed(call: BobToolCall, snapshots: BobSnapshots, now: Date, asker
 			return snapshot === undefined
 				? { ok: false, reason: "no-data" }
 				: ok(call.tool, runner.run(withCleanItems(snapshot), call, now));
+		}
+		case "insights": {
+			const viewed = snapshots.insights;
+			if (viewed === undefined) return { ok: false, reason: "no-data" };
+			return viewed.viewerId === asker.id ? ok(call.tool, runner.run(viewed.view, call, now)) : wrongViewer;
+		}
+		case "flags": {
+			const viewed = snapshots.flags;
+			if (viewed === undefined) return { ok: false, reason: "no-data" };
+			return viewed.viewerId === asker.id ? ok(call.tool, runner.run(viewed.view, call, now)) : wrongViewer;
 		}
 		case "year_review": {
 			const viewed = snapshots.yearReview;

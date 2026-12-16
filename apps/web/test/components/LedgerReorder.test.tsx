@@ -46,7 +46,7 @@ test("off by default: no bars, and a button to turn it on", async () => {
 	expect(root.querySelector(".ledger-reorder .ledger-move-hint")).toBeNull();
 });
 
-test("turning it on shows the hint, a bar on each line of a day with two or more to move, and says so", async () => {
+test("turning it on shows the hint, a bar on each line that can be picked up, and says so", async () => {
 	const root = await open();
 	await turnOn();
 	await expect.element(page.getByRole("button", { name: "Done reordering" })).toBeVisible();
@@ -58,8 +58,13 @@ test("turning it on shows the hint, a bar on each line of a day with two or more
 		"Nevermore Pharmacy, 2 of 3",
 		"The Raven's Roost, 3 of 3",
 	]);
-	// A day with one line to move has nothing to put in order; neither does a planned line or someone else's Private line.
-	expect(dayOf(root, "Sat Dec 5").querySelector("[data-reorder-bar]")).toBeNull();
+	// A day with one line to move has a bar for it (it can still go to another day) but no Move up or Move down; a planned
+	// occurrence with no row and someone else's Private line have no bar at all.
+	const sat = dayOf(root, "Sat Dec 5");
+	expect(sat.querySelectorAll("[data-reorder-bar]")).toHaveLength(1);
+	expect([...sat.querySelectorAll("[data-reorder-bar] button")].map((b) => b.textContent)).toEqual([
+		"Move to a day",
+	]);
 	expect(dayOf(root, "Fri Dec 4").querySelectorAll("[data-reorder-bar]")).toHaveLength(2);
 	expect(dayOf(root, "Fri Dec 4").querySelector('[data-reorder-bar="led-147"]')).toBeNull();
 	// Done takes them away again.
@@ -75,10 +80,13 @@ test("each Move button is named for its line and its place, and starts with the 
 	expect(names).toEqual([
 		"Move up, Hearse insurance, 1 of 3",
 		"Move down, Hearse insurance, 1 of 3",
+		"Move to a day, Hearse insurance, 1 of 3",
 		"Move up, Nevermore Pharmacy, 2 of 3",
 		"Move down, Nevermore Pharmacy, 2 of 3",
+		"Move to a day, Nevermore Pharmacy, 2 of 3",
 		"Move up, The Raven's Roost, 3 of 3",
 		"Move down, The Raven's Roost, 3 of 3",
+		"Move to a day, The Raven's Roost, 3 of 3",
 	]);
 	// SC 2.5.3: the name holds the visible text, so a person who says what they see is understood.
 	for (const button of buttons) {
@@ -87,13 +95,14 @@ test("each Move button is named for its line and its place, and starts with the 
 	expect(new Set(names).size).toBe(names.length);
 });
 
-test("the line under the day buttons stops promising a drag to another day while reordering is on", async () => {
+test("the line under the day buttons says how a line is dragged while reordering is on, and that buttons do the same", async () => {
 	const root = await open();
 	const hint = () => root.querySelector(".ledger-move-hint")?.textContent;
 	expect(hint()).toBe(LEDGER_MOVE_HINT);
 	await turnOn();
 	expect(hint()).toBe(LEDGER_MOVE_HINT_REORDERING);
 	expect(LEDGER_MOVE_HINT_REORDERING).not.toMatch(/drag it there/);
+	expect(LEDGER_MOVE_HINT_REORDERING).toMatch(/Move to a day/);
 	expect(LEDGER_MOVE_HINT_REORDERING).toMatch(/Shift with the left or right arrow/);
 	await page.getByRole("button", { name: "Done reordering" }).click();
 	expect(hint()).toBe(LEDGER_MOVE_HINT);
@@ -214,19 +223,7 @@ test("dragging a line by its handle onto another line puts it there", async () =
 	expect(live(root)).toBe("Moved The Raven's Roost up. It is now 1 of 3.");
 });
 
-test("a handle is dropped on a line of another day: nothing moves", async () => {
-	const root = await open();
-	await turnOn();
-	const grip = dayOf(root, WED).querySelector<HTMLElement>('[data-reorder-bar="led-054"] .ledger-grip');
-	const target = dayOf(root, "Thu Dec 3").querySelector<HTMLElement>('[data-reorder-id="led-055"]');
-	if (grip === null || target === null) throw new Error("no handle");
-	await userEvent.dragAndDrop(grip, target);
-	expect(namesIn(dayOf(root, WED))).toEqual(NORMAL);
-	expect(root.querySelector(".ledger-entry--held")).toBeNull();
-	expect(root.querySelector(".ledger-entry--over")).toBeNull();
-});
-
-test("while reordering a line isn't dragged to another day; Done gives that back", async () => {
+test("while reordering a line isn't picked up whole (its handle drags it); Done gives that back", async () => {
 	const root = await open();
 	const item = () =>
 		dayOf(root, "Thu Dec 3").querySelector<HTMLElement>('[data-entry-id="led-056"]')?.closest("li");

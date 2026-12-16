@@ -139,6 +139,15 @@ this").
   what is sent ("This charge is bigger than usual", not which store). The person it is private to sees everything. This is done
   by core before anything leaves the server, and a Worker test searches the Member's answer for the names.
 
+## Ask Bob about a flag
+
+Type "any flags?" or "why is there a flag on Dec 3?" (or "explain this flag") into the Ask Bob box, or ask the same on Discord, and
+[Bob](./bob#insights-flags-and-explain-this-flag-with-no-model) answers from this card's own flags with no model: the open ones,
+highest first, or why one was raised. **Why** is built from the flag's own numbers and the limits in the table above (`explainFlag`,
+MR-260): the money rule, what was compared, how it was rated and what would clear it. A private charge or envelope is explained with
+its amount and no name, exactly as the card shows it. The card itself has no Ask Bob button; it would edit the same files as the
+dismiss buttons.
+
 ## What it can't do yet
 
 - A **mark** is only for Ledger lines (not an envelope, a bill or a flag the rules raised), has no note of its own, and can't be
