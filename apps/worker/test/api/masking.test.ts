@@ -3,7 +3,11 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { API_ROUTES } from "../../src/api/access.ts";
 import { privacyFor, PRIVATE_NAME } from "../../src/api/privacy.ts";
 import type { Household } from "../../src/api/load.ts";
-import { auditHistoryPageSchema, envelopesSnapshotSchema, yearReviewViewSchema } from "@home-budget/core/wire";
+import {
+	auditHistoryPageSchema,
+	envelopesSnapshotSchema,
+	yearReviewViewSchema,
+} from "@home-budget/core/wire";
 import { call, client, ok, seedApi, sql } from "./helpers.ts";
 import { OTHER_KEY, TEST_KEY } from "../simplefin/keys.ts";
 
