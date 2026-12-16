@@ -1165,7 +1165,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		storedPhone: account.storedPhone,
 		accountAudit: account.accountAudit,
 		accountCards: account.accountCards,
-		...createMockAliases(role, options.aliases, () => (broken ? unreachable() : undefined)),
+		...createMockAliases(role, options.aliases, () => (broken ? unreachable() : undefined), options.cleanup),
 		...createMockCards(role, options.cards, () => (broken ? unreachable() : undefined)),
 		...createMockTags(role, options.tags, () => (broken ? unreachable() : undefined)),
 		...recurring,
@@ -1193,6 +1193,8 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			partner: read,
 			dashboard: readDashboard,
 			recurring: () => recurring.billsForBob(),
+			insights: () => liveMock().getInsights(),
+			flags: () => liveMock().flagsSnapshot(),
 			// The year in review as the page reads it (a pure function of the mock history, so a second copy of the mock is the same view).
 			yearReview: () =>
 				createMockYearReview({

@@ -1029,6 +1029,7 @@ export const occurrenceAnswerSchema: z.ZodType<OccurrenceAnswer> = z.union([
 export * from "./simplefin-wire.ts";
 export * from "./aliases-wire.ts";
 export * from "./aliases-cleanup-wire.ts";
+export * from "./cleanup-wizard-wire.ts";
 export * from "./cards-wire.ts";
 export * from "./tags-wire.ts";
 export * from "./recurring-wire.ts";

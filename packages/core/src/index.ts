@@ -971,6 +971,40 @@ export {
 	type CleanupSavePlan,
 } from "./aliases-cleanup.ts";
 export {
+	WIZARD_DAYS,
+	WIZARD_EXAMPLES,
+	WIZARD_ID_MAX,
+	WIZARD_LINE_LIMIT,
+	WIZARD_PLACE_MAX,
+	WIZARD_START,
+	WIZARD_TEXT_MAX,
+	WIZARD_WHY_MAX,
+	bobNameFor,
+	clipWords,
+	cleanupCommonMatch,
+	cleanupMatchText,
+	cleanupWizardPlan,
+	cleanupWizardSnapshot,
+	cleanupWizardView,
+	wizardMerchantsAfter,
+	wizardMove,
+	wizardReadNote,
+	wizardWindow,
+	type CleanupWizardInput,
+	type CleanupWizardSnapshot,
+	type WizardChoice,
+	type WizardElsewhere,
+	type WizardExample,
+	type WizardGroup,
+	type WizardLine,
+	type WizardMark,
+	type WizardMerchant,
+	type WizardMove,
+	type WizardPlan,
+	type WizardState,
+	type WizardView,
+} from "./cleanup-wizard.ts";
+export {
 	ALREADY_CLOSED_FOR_WEEK,
 	CLOSE_WEEK_NOT_FOR_YOU,
 	NOT_CLOSED_FOR_WEEK,
@@ -1543,9 +1577,13 @@ export {
 	type OccurrenceResult,
 } from "./occurrence-edit.ts";
 export {
+	isLedgerColumnKey,
 	ledgerCanReorder,
+	ledgerDrawn,
 	ledgerLinePlace,
 	ledgerOrderOnto,
+	ledgerOrderTo,
+	ledgerPlacedWords,
 	ledgerOrderStep,
 	ledgerReorderCheck,
 	ledgerWithPlaces,
@@ -1558,9 +1596,22 @@ export {
 	type LedgerReorderRequest,
 	type LedgerReorderResult,
 } from "./ledger-reorder.ts";
+export {
+	ledgerCanPlace,
+	ledgerPlaceCheck,
+	ledgerPlaceForm,
+	LEDGER_PLACE_WORDS,
+	type LedgerPlaceChoice,
+	type LedgerPlaceDayChoice,
+	type LedgerPlaceForm,
+	type LedgerPlacePick,
+	type LedgerPlaceRequest,
+	type LedgerPlaceResult,
+} from "./ledger-place.ts";
 export * from "./bob/index.ts";
 export * from "./bug-report.ts";
 export * from "./flags/index.ts";
+export * from "./flags/explain.ts";
 export * from "./plans/index.ts";
 export * from "./insights/index.ts";
 export * from "./year-review/index.ts";

@@ -6,6 +6,8 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { answerReadQuestion, bobLoaderOf, explainFlag, paceClearsAtBudget } from "@home-budget/core";
+import { flagsView, insightsView } from "./bob-views.ts";
 import {
 	BILL_CHECK_MIN_CENTS,
 	billCheckLine,
@@ -32,6 +34,9 @@ import {
 	aliasCleanupPlan,
 	parseAliasProposal,
 	ledgerOrderStep,
+	ledgerOrderTo,
+	ledgerPlaceCheck,
+	ledgerPlaceForm,
 	ledgerReorderCheck,
 	occurrenceEditCheck,
 	occurrenceForm,
@@ -253,6 +258,12 @@ import {
 	tagBlankForm,
 	tagSaveCheck,
 	unlistedNoteTags,
+	cleanupWizardPlan,
+	cleanupWizardSnapshot,
+	cleanupWizardView,
+	wizardWindow,
+	WIZARD_LINE_LIMIT,
+	WIZARD_START,
 } from "@home-budget/core";
 import {
 	ALIAS_VARY_NOW,
@@ -310,6 +321,10 @@ import {
 	envelopeFacts,
 	reunionFacts,
 	flagsInput,
+	cleanupWizardAccounts,
+	cleanupWizardLines,
+	cleanupWizardRead,
+	cleanupMortgageWords,
 	demoMarks,
 } from "../src/index.ts";
 
@@ -332,7 +347,7 @@ const NOT_COVERED: Readonly<Record<string, string>> = {
 
 const covered = new Set<string>();
 /** A fixture for one rule: registers its id for the guard. */
-const rule = (id: string, title: string, fn: () => void): void => {
+const rule = (id: string, title: string, fn: () => void | Promise<void>): void => {
 	if (covered.has(id)) throw new Error(`two fixtures for ${id}`);
 	covered.add(id);
 	it(`${id}: ${title}`, fn);
@@ -3407,6 +3422,63 @@ describe("reordering a day's lines (MR-155)", () => {
 	);
 });
 
+describe("putting a line on a day and a place in it (MR-155, MR-121)", () => {
+	const gomez = ledgerSnapshot("gomez");
+	const columns = ledgerView(gomez, demoNow).columns;
+	const column = (key: string) => {
+		const found = columns.find((c) => c.key === key);
+		if (found === undefined) throw new Error(`no column ${key}`);
+		return found;
+	};
+
+	// A second example of MR-155 (the rule's one fixture is above; this one is its "place on another day" paragraph).
+	it("MR-155 (a place on another day): the day move is the edit's, the place is the reorder's, and the words say where it really is", () => {
+		// Gloom Coffee (Thu Dec 3) to the second place of Sat Dec 5: the edit's own move, then a place there.
+		const request = { entryId: "led-056", toDay: "2026-12-05", position: 2 };
+		const checked = ledgerPlaceCheck(gomez, request, demoNow);
+		if (!checked.ok || checked.kind !== "move") throw new Error(JSON.stringify(checked));
+		expect(checked.move.request).toMatchObject({ entryId: "led-056", date: "2026-12-05" });
+		expect(checked.move.plan.confirmation).toBe("Moved Gloom Coffee to Sat Dec 5.");
+		// Once it has landed (the usual order puts it before Saturday's other line) the place is the reorder's.
+		const landed = ledgerView(
+			{
+				...gomez,
+				ledger: {
+					...gomez.ledger,
+					entries: gomez.ledger.entries.map((e) =>
+						e.id === "led-056" ? { ...e, date: checked.move.plan.write.date } : e,
+					),
+				},
+			},
+			demoNow,
+		).columns.find((c) => c.key === "2026-12-05");
+		if (landed === undefined) throw new Error("no Saturday");
+		const placed = ledgerOrderTo(landed, "led-056", 2);
+		if (!placed.ok) throw new Error(JSON.stringify(placed));
+		expect(placed.order).toEqual(["led-058", "led-056"]);
+		expect(placed.words).toBe("Moved Gloom Coffee to Sat Dec 5, position 2 of 3.");
+		// A day that is posted and locked, and a line the bank confirmed, take nothing.
+		expect(ledgerPlaceCheck(gomez, { ...request, toDay: "2026-12-01" }, demoNow)).toMatchObject({
+			ok: false,
+			kind: "refused",
+		});
+		expect(
+			ledgerPlaceCheck(gomez, { entryId: "led-053", toDay: "2026-12-03", position: 1 }, demoNow),
+		).toMatchObject({
+			ok: false,
+			kind: "refused",
+		});
+		// Inside its own day it is a reorder, and the place Gomez can't move (a Private line of Morticia's) stays.
+		const friday = column("2026-12-04");
+		const own = ledgerPlaceCheck(gomez, { entryId: "led-057", toDay: "2026-12-04", position: 3 }, demoNow);
+		expect(own).toMatchObject({ ok: true, kind: "order" });
+		const form = ledgerPlaceForm(columns, "led-056");
+		expect(form?.days.map((d) => d.key)).toEqual(columns.map((c) => c.key));
+		expect(form?.unlisted).toBe("Not listed: Tue Dec 1 (posted and locked).");
+		expect(friday.order.movable).not.toContain("led-147");
+	});
+});
+
 describe("Reconcile reads the Money movements table", () => {
 	// The Addams table plus a tag row for a cousin's loan (a Match may be typed as a tag).
 	const withTag: readonly MovementRow[] = [
@@ -4013,6 +4085,114 @@ describe("Savings plans (MR-220 to MR-227)", () => {
 		expect(page.closed.map((r) => r.name)).toEqual(["Garden gnome"]);
 		expect(page.setAsideCents).toBe(442_000);
 	});
+});
+
+describe("The merchant cleanup wizard (MR-228)", () => {
+	const must = <T>(value: T | undefined): T => {
+		if (value === undefined) throw new Error("missing");
+		return value;
+	};
+	const table = aliasesSnapshot("list");
+	const read = (scenario: Parameters<typeof cleanupWizardLines>[0]) =>
+		cleanupWizardSnapshot({
+			read: cleanupWizardRead,
+			snapshot: table,
+			lines: cleanupWizardLines(scenario),
+			accounts: cleanupWizardAccounts(),
+			mortgageWords: cleanupMortgageWords(),
+		});
+
+	rule(
+		"MR-228",
+		"the wizard steps through the names no alias catches, most lines first, one alias write each",
+		() => {
+			const snap = read("list");
+			expect(snap.groups.map((g) => [g.name, g.match, g.count])).toEqual([
+				["MOONLIT MARKET #4412", "MOONLIT MARKET", 4],
+				["COBWEB SUBSCRIPTION BOX #1021", "COBWEB SUBSCRIPTION BOX", 3],
+				["WITCH HAZEL APOTHECARY", "WITCH HAZEL APOTHECARY", 2],
+				["CAULDRON & CO", "CAULDRON & CO", 1],
+			]);
+			// Another person's private envelope: no step, no count, no name anywhere in the answer.
+			expect(JSON.stringify(snap)).not.toMatch(/SECRET|BAKERY|4_800|4800/);
+			expect(snap.looked).toBe(14);
+			expect(snap.elsewhere.map((e) => [e.name, e.count])).toEqual([
+				["Card", 1],
+				["&", 1],
+			]);
+			const first = snap.groups.at(0);
+			expect(first?.examples.map((e) => [e.date, e.amountCents])).toEqual([
+				["2026-12-02", -4_000],
+				["2026-11-26", -5_500],
+				["2026-11-19", -3_120],
+			]);
+			expect(first?.more).toBe(1);
+			// Saving a step is ONE write: a new alias for a new name, another spelling for a place that exists.
+			const fresh = cleanupWizardPlan(table, must(first), { kind: "new", name: "Moonlit Market" });
+			expect(fresh).toMatchObject({
+				ok: true,
+				created: true,
+				request: { match: "MOONLIT MARKET", merchant: "Moonlit Market" },
+			});
+			const existing = cleanupWizardPlan(table, must(snap.groups.at(3)), {
+				kind: "existing",
+				aliasId: "alias-3",
+			});
+			expect(existing).toMatchObject({
+				ok: true,
+				created: false,
+				request: { id: "alias-3", match: "Hemlock & Co | CAULDRON & CO", envelopeId: "shopping" },
+			});
+			// Once the alias is in the table the name is no longer on the list.
+			if (!fresh.ok) throw new Error("no plan");
+			const after = cleanupWizardSnapshot({
+				read: cleanupWizardRead,
+				snapshot: { ...table, aliases: [...table.aliases, { ...fresh.request, id: "alias-new" }] },
+				lines: cleanupWizardLines("list"),
+				accounts: cleanupWizardAccounts(),
+				mortgageWords: cleanupMortgageWords(),
+			});
+			expect(after.groups.map((g) => g.match)).not.toContain("MOONLIT MARKET");
+			expect(read("empty").groups).toEqual([]);
+			expect(cleanupWizardView(read("empty"), WIZARD_START).emptyTitle).toBe("Nothing to clean up");
+			expect(cleanupWizardView(snap, WIZARD_START).progress).toBe("1 of 4");
+			// The words catch every line of the name, even when the lines are as long as each other.
+			const spring = cleanupWizardSnapshot({
+				read: cleanupWizardRead,
+				snapshot: table,
+				lines: [
+					{
+						id: "s1",
+						date: parseIsoDate("2026-12-02"),
+						text: "SPRING VALLEY COFFEE ROASTERS 1",
+						amountCents: -500,
+						hidden: false,
+					},
+					{
+						id: "s2",
+						date: parseIsoDate("2026-12-01"),
+						text: "SPRING VALLEY COFFEE CART 2",
+						amountCents: -400,
+						hidden: false,
+					},
+				],
+			});
+			expect(spring.groups.map((g) => [g.match, g.count])).toEqual([["SPRING VALLEY COFFEE", 2]]);
+			// How far back it read: the demo's year, and the page says so; a cut read says the newest 3,000 were read.
+			expect(cleanupWizardView(snap, WIZARD_START).readNote).toBe(
+				"Read the lines back to Wed, Dec 3, 2025. Older lines are not checked.",
+			);
+			const window = wizardWindow(
+				Array.from({ length: WIZARD_LINE_LIMIT + 1 }, (_, i) => ({
+					id: `w${String(i)}`,
+					date: parseIsoDate(i === 0 ? "2026-01-10" : "2026-11-02"),
+				})),
+				parseIsoDate("2026-12-03"),
+			);
+			expect(window).toMatchObject({ truncated: true, since: "2026-11-02" });
+			expect(window.lines).toHaveLength(WIZARD_LINE_LIMIT);
+		},
+	);
 });
 
 describe("a person's note on a Ledger line (MR-270, MR-271)", () => {
@@ -6074,6 +6254,72 @@ describe("What if (MR-302, MR-303)", () => {
 			]);
 			expect(scenariosFromQuery(Array.from({ length: 20 }, () => "stop").join("&"), today)).toHaveLength(12);
 			expect(scenariosFromQuery("x".repeat(5_000), today)).toEqual([]);
+		},
+	);
+});
+
+describe("Bob reads Insights, the flags and why (MR-260, MR-261)", () => {
+	const readAs = async (who: "gomez" | "morticia", question: string): Promise<string[]> => {
+		const run = await answerReadQuestion({
+			question,
+			asker: { id: who, name: who, role: who === "gomez" ? "admin" : "member" },
+			snapshotFor: {
+				...bobLoaderOf({}),
+				insights: () => ({ viewerId: who, view: insightsView(who) }),
+				flags: () => ({ viewerId: who, view: flagsView(who) }),
+			},
+			now: new Date("2026-12-03T15:00:00Z"),
+		});
+		return (run?.answer.text ?? "").split("\n");
+	};
+
+	rule(
+		"MR-260",
+		"Bob words the Insights view and the open flags from the views' own fields, with another person's private things as an amount and no name, and no model",
+		async () => {
+			const gomez = await readAs("gomez", "What are my insights?");
+			expect(gomez).toContain(
+				"Dec 1 to 3, against Nov 1 to 3: \u2212$113.00 this month against \u2212$188.00 last month. Down $75.00 (40%) on last month. All of November 2026 came to \u2212$1,506.00.",
+			);
+			expect(gomez).toContain("Gomez's train set is down $129.00 (100%) on last month.");
+			const morticia = await readAs("morticia", "What are my insights?");
+			expect(morticia).toContain("A private envelope is down $129.00 (100%) on last month.");
+			expect(morticia.join("\n")).not.toMatch(/train set/i);
+			const hers = await readAs("morticia", "Any flags?");
+			expect(hers[0]).toBe("9 flags are open. Checked today, 10:00 AM.");
+			expect(hers).toContain(
+				"Check soon: Bigger than usual on Wed, Dec 2. This is 5.1x the usual at Hemlock & Co.: $210.00, where the usual is $41.00.",
+			);
+			const his = await readAs("gomez", "Any flags?");
+			expect(his).toContain(
+				"Check soon: Bigger than usual on Wed, Dec 2. This is 5.1x the usual at this store: $210.00, where the usual is $41.00.",
+			);
+			expect(his.join("\n")).not.toContain("Hemlock");
+		},
+	);
+
+	rule(
+		"MR-261",
+		"a flag is explained from its rule's own numbers: which rule, what it compared, why it is rated so and the day it stops or the budget that clears it",
+		async () => {
+			const text = await readAs("gomez", "Why is there a flag on Dec 3?");
+			expect(text.slice(0, 2)).toEqual([
+				"Check soon: Envelope may run out on Thu, Dec 3, from money rule MR-244.",
+				"Eating out holds $75.00 for this period and has used $46.00 in 3 of 7 days.",
+			]);
+			expect(text).toContain(
+				"It clears if the envelope held at least $97.58 for this period (it holds $75.00), for example when money is moved in.",
+			);
+			// One cent under still flags (the rule's own test: projected spending past 110% of what it holds), the amount itself does not.
+			expect(paceClearsAtBudget(10_733)).toBe(9_758);
+			expect(10_733 * 100 > 9_757 * 110).toBe(true);
+			expect(10_733 * 100 > 9_758 * 110).toBe(false);
+			const double = flagsView("gomez").flags.find((f) => f.rule === "double-charge");
+			if (double === undefined) throw new Error("no double charge flag");
+			expect(explainFlag(double).clears[0]).toBe(
+				"The second charge is only checked for 14 days, so this flag stops being raised after Wed, Dec 16.",
+			);
+			expect(explainFlag(double).ruleId).toBe("MR-241");
 		},
 	);
 });

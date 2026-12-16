@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	cleanupWizardSnapshot,
 	buildYearReview,
 	type ForecastEntry,
 	type ForecastRecurring,
@@ -18,6 +19,7 @@ import {
 	aliasApplyPreviewResultSchema,
 	aliasCleanupBodySchema,
 	aliasCleanupResultSchema,
+	cleanupWizardSnapshotSchema,
 	aliasMergeBodySchema,
 	aliasMergePreviewBodySchema,
 	aliasMergePreviewResultSchema,
@@ -111,6 +113,8 @@ import {
 	recentSnapshot,
 	reconcileSnapshot,
 	settingsSnapshot,
+	cleanupWizardLines,
+	cleanupWizardRead,
 } from "../src/index.ts";
 
 /** What travels: JSON text out and back, the way the Worker answers and the app reads. */
@@ -1240,6 +1244,39 @@ describe("Tidy up with Bob on the wire (MR-212 to MR-214)", () => {
 			{ kind: "maybe" },
 		]) {
 			expect(aliasCleanupResultSchema.safeParse(odd).success, JSON.stringify(odd)).toBe(false);
+		}
+	});
+});
+
+describe("The merchant cleanup wizard on the wire (MR-228)", () => {
+	const snapshot = cleanupWizardSnapshot({
+		read: cleanupWizardRead,
+		snapshot: aliasesSnapshot("list"),
+		lines: cleanupWizardLines("list"),
+	});
+
+	it("the Worker's answer round-trips, and every state reads", () => {
+		for (const scenario of ["list", "one", "empty", "elsewhere"] as const) {
+			const answer = cleanupWizardSnapshot({
+				read: cleanupWizardRead,
+				snapshot: aliasesSnapshot("list"),
+				lines: cleanupWizardLines(scenario),
+			});
+			expect(cleanupWizardSnapshotSchema.parse(JSON.parse(JSON.stringify(answer)))).toEqual(answer);
+		}
+	});
+
+	it("an odd answer does not read", () => {
+		const [group] = snapshot.groups;
+		for (const odd of [
+			{ ...snapshot, looked: -1 },
+			{ ...snapshot, groups: [{ ...group, count: 0 }] },
+			{ ...snapshot, groups: [{ ...group, examples: [{ date: "12/01", text: "x", amountCents: 1 }] }] },
+			{ ...snapshot, groups: [{ ...group, match: "x".repeat(81) }] },
+			{ ...snapshot, merchants: [{ aliasId: "", name: "x" }] },
+			{ groups: [] },
+		]) {
+			expect(cleanupWizardSnapshotSchema.safeParse(odd).success, JSON.stringify(odd)).toBe(false);
 		}
 	});
 });
