@@ -549,6 +549,7 @@ describe("the catalog matches what the app reads", () => {
 				SETTING_KEYS.discordUserAdmin,
 				SETTING_KEYS.discordUserMember,
 				SETTING_KEYS.familyLenderName,
+				SETTING_KEYS.hoursPerWeek,
 				SETTING_KEYS.tagAliases,
 				...Object.values(JOB_SETTING_KEYS),
 			].sort(),
@@ -567,6 +568,7 @@ describe("the catalog matches what the app reads", () => {
 			job_health_hour: "5",
 			job_pull_hours: "6, 12",
 			sales_tax_place: "omaha-ne",
+			hours_per_week: "40",
 		};
 		for (const [key, text] of Object.entries(typed)) {
 			const spec = settingSpec(key);

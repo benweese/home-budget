@@ -91,7 +91,7 @@ describe("the Addams forecast", () => {
 
 	it("ends Mar 2 with every Friday's reserve held (the last is Feb 26) and no stored rows", () => {
 		expect(forecast.last).toBe("2027-03-02");
-		expect(day("2027-03-02").endingCents).toBe(2_026_890);
+		expect(day("2027-03-02").endingCents).toBe(2_023_893);
 		// Mar 2 starts a week whose Friday (Mar 5) is past the 90 days: nothing is held for it yet.
 		expect(reserve(day("2027-03-02").lines, "groceries")).toBeUndefined();
 		expect(reserve(day("2027-02-26").lines, "groceries")).toBe(-22_500);

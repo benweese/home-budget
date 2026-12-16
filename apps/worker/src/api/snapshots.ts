@@ -191,6 +191,9 @@ export function partnerSnapshotOf(input: SnapshotInput, options: SnapshotOptions
 			openingCents: ledger.openingCents,
 			recurring: ledger.recurring,
 			...(ledger.mortgageMonthly === undefined ? {} : { mortgageMonthly: ledger.mortgageMonthly }),
+			...(ledger.overrides === undefined || ledger.overrides.length === 0
+				? {}
+				: { overrides: ledger.overrides }),
 			// Only the entries the pages can read (`entriesForSnapshot`): a year of history is most of the response.
 			entries: (options.whole === true
 				? ledger.entries
@@ -267,6 +270,7 @@ export function dashboardSnapshotOf(input: SnapshotInput, options: SnapshotOptio
  * envelopes stay.
  */
 export function ledgerSnapshotOf(input: SnapshotInput, options: SnapshotOptions = {}): LedgerSnapshot {
+	const privacy = options.masked === false ? OPEN : privacyFor(input.household, input.viewer);
 	const facts = input.household.entries.map((e): LedgerEntryFacts => ({
 		entryId: e.id,
 		source: e.source,
@@ -276,6 +280,8 @@ export function ledgerSnapshotOf(input: SnapshotInput, options: SnapshotOptions 
 		...(e.createdBy === undefined ? {} : { createdBy: e.createdBy }),
 		...(e.privateBy === undefined ? {} : { privateBy: e.privateBy }),
 		...(e.neededNote === true ? { neededNote: true } : {}),
+		// A person's note on someone else's Private line is theirs: it never leaves (core withholds it too).
+		...(e.userNote === undefined || privacy.entryHidden(e.id) ? {} : { userNote: privacy.note(e.userNote) }),
 		...(e.unlocked === true ? { unlocked: true } : {}),
 		...(e.movementKind === undefined ? {} : { movement: true }),
 		...(e.postedOn === undefined ? {} : { postedOn: e.postedOn }),

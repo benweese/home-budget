@@ -11,7 +11,7 @@ import { demoToday, recurring } from "./addams.ts";
 const d = parseIsoDate;
 
 /** The states the page shows: the usual list, no items yet, rows with problems, and one with a rule that changed once. */
-export type RecurringScenario = "list" | "empty" | "problems" | "history" | "kinds";
+export type RecurringScenario = "list" | "empty" | "problems" | "history" | "kinds" | "subscriptions";
 
 /** Entries already tied to an item and dated today or later (the page warns before a change leaves them behind). */
 const tied: Readonly<Record<string, number>> = { "Thing's manicure": 1, "Mortgage set-aside": 2 };
@@ -103,6 +103,101 @@ export function recurringSnapshot(scenario: RecurringScenario = "list"): Recurri
 						kind: "variable bill",
 						entriesAhead: 0,
 						schedule: { unit: "month", every: 1, day: 20, start: d("2026-11-01"), shift: "none" },
+					},
+				],
+			};
+		case "subscriptions":
+			return {
+				today: demoToday,
+				items: [
+					// Without the Gargoyle Gazette (the base list's own subscription, for the price flag): these are the audit's four.
+					...items.filter((i) => i.name !== "Gargoyle Gazette"),
+					// Four running subscriptions, one of which went up on Oct 1 (the old row ended Sep 30 and a new one began the next
+					// day), one that went down, and two that have stopped or not begun.
+					{
+						id: "recurring-040",
+						name: "Ghoulflix",
+						amountCents: -1_299,
+						kind: "subscription",
+						entriesAhead: 0,
+						schedule: {
+							unit: "month",
+							every: 1,
+							day: 12,
+							start: d("2026-01-01"),
+							end: d("2026-09-30"),
+							shift: "after",
+						},
+					},
+					{
+						id: "recurring-041",
+						name: "Ghoulflix",
+						amountCents: -1_599,
+						kind: "subscription",
+						entriesAhead: 0,
+						schedule: { unit: "month", every: 1, day: 12, start: d("2026-10-01"), shift: "after" },
+					},
+					{
+						id: "recurring-042",
+						name: "Spider times",
+						amountCents: -9_900,
+						kind: "subscription",
+						entriesAhead: 0,
+						schedule: { unit: "year", every: 1, day: 1, start: d("2026-03-01"), shift: "after" },
+					},
+					{
+						id: "recurring-043",
+						name: "Raven feed",
+						amountCents: -150,
+						kind: "subscription",
+						entriesAhead: 0,
+						schedule: { unit: "week", every: 1, weekday: 1, start: d("2026-01-05"), shift: "none" },
+					},
+					{
+						id: "recurring-044",
+						name: "Cobweb TV",
+						amountCents: -1_000,
+						kind: "subscription",
+						entriesAhead: 0,
+						schedule: {
+							unit: "month",
+							every: 1,
+							day: 3,
+							start: d("2025-01-01"),
+							end: d("2026-02-28"),
+							shift: "after",
+						},
+					},
+					{
+						id: "recurring-045",
+						name: "Cobweb TV",
+						amountCents: -800,
+						kind: "subscription",
+						entriesAhead: 0,
+						schedule: { unit: "month", every: 1, day: 3, start: d("2026-03-01"), shift: "after" },
+					},
+					{
+						id: "recurring-046",
+						name: "Crypt club",
+						amountCents: -2_000,
+						kind: "subscription",
+						entriesAhead: 0,
+						schedule: {
+							unit: "month",
+							every: 1,
+							day: 8,
+							start: d("2025-06-01"),
+							end: d("2026-08-31"),
+							shift: "after",
+						},
+					},
+					{
+						id: "recurring-047",
+						name: "Moat monitor",
+						amountCents: -700,
+						kind: "subscription",
+						entriesAhead: 0,
+						schedule: { unit: "month", every: 1, day: 20, start: d("2027-01-01"), shift: "after" },
 					},
 				],
 			};

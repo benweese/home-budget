@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.3.0](https://github.com/benweese/home-budget/compare/v1.2.0...v1.3.0) (2026-12-15)
+
+
+### Features
+
+* a flag when a Recurring subscription or bill's price goes up ([#301](https://github.com/benweese/home-budget/issues/301)) ([06634a1](https://github.com/benweese/home-budget/commit/06634a1015d36686ca54112b4c5608f922d0a252))
+* a person's own note on any Ledger line ([#294](https://github.com/benweese/home-budget/issues/294)) ([aa3fe11](https://github.com/benweese/home-budget/commit/aa3fe1110884c9f114b9b3149463026061cfa80e))
+* a person's own note on any Ledger line ([#294](https://github.com/benweese/home-budget/issues/294)) ([3334746](https://github.com/benweese/home-budget/commit/33347467bd8a7b180af09bf0b59a78abaf25ce53))
+* ask whether a changed bill amount should stay, and set bills from Discord ([#295](https://github.com/benweese/home-budget/issues/295)) ([5e98bff](https://github.com/benweese/home-budget/commit/5e98bff84214dd12af7aaf79a465e22be4098366))
+* **bob:** answer year in review questions and add a dashboard card ([#305](https://github.com/benweese/home-budget/issues/305)) ([69a2262](https://github.com/benweese/home-budget/commit/69a22629c43395e5db977e65b0a259886c20f22b))
+* change or skip one planned date of a recurring item ([#293](https://github.com/benweese/home-budget/issues/293)) ([19b1dc4](https://github.com/benweese/home-budget/commit/19b1dc461e01e9e691c5ff7532476ce37b21e970))
+* **core:** year in review view model ([#299](https://github.com/benweese/home-budget/issues/299)) ([e4102a3](https://github.com/benweese/home-budget/commit/e4102a3aa7e441694c695b63af249b596b67b54c))
+* **mortgage:** plan a borrow before saving it ([#302](https://github.com/benweese/home-budget/issues/302)) ([75cf586](https://github.com/benweese/home-budget/commit/75cf586d224e568aa3ae1f161c88a29168887edc))
+* read a forwarded bill email and set that month's amount, or ask for a check ([#313](https://github.com/benweese/home-budget/issues/313)) ([432869e](https://github.com/benweese/home-budget/commit/432869e26785a097493f5cc3db34d7d62e0aa106))
+* tag chips on Ledger lines and a Tag totals dashboard card ([#297](https://github.com/benweese/home-budget/issues/297)) ([3a13107](https://github.com/benweese/home-budget/commit/3a13107ff05cd05bf3b2ea5dafc74868bf4df487))
+* **web:** year in review page and hours-a-week setting ([#303](https://github.com/benweese/home-budget/issues/303)) ([93431af](https://github.com/benweese/home-budget/commit/93431afbaca59a05fd540ecb810a302220b6668f))
+* week ahead for Ask Bob and the morning brief ([#296](https://github.com/benweese/home-budget/issues/296)) ([cff5dbe](https://github.com/benweese/home-budget/commit/cff5dbe457a293aeefcf13c608098e7aa1237b59))
+* what-if mode with a runway ([#304](https://github.com/benweese/home-budget/issues/304)) ([406de54](https://github.com/benweese/home-budget/commit/406de54e757af2b0ffd8154ff667fc7062a3b028))
+
+
+### Bug fixes
+
+* **mocks:** show Recently added rows in the demo ([#308](https://github.com/benweese/home-budget/issues/308)) ([4aaeee1](https://github.com/benweese/home-budget/commit/4aaeee1a85b67746d45a7a82d4e4f0f7504ba7fb))
+* **worker:** stop counting posted lines twice when the bank balance-date lags ([#321](https://github.com/benweese/home-budget/issues/321)) ([97cb30f](https://github.com/benweese/home-budget/commit/97cb30fd6cb2e45289176cd5337135e109c8fb0a))
+
 ## [1.2.0](https://github.com/benweese/home-budget/compare/v1.1.0...v1.2.0) (2026-12-13)
 
 

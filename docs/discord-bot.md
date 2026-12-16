@@ -7,6 +7,7 @@ these commands (see [What you can ask](#what-you-can-ask) for an example of each
   for everyone** (balances, funds, the coming bills, why the tightest day is low, envelopes, payday and the spend check), always on
   the Member's view below.
 - `/balance` says what checking has today, when the bank last updated, and the next payday.
+- `/bill name: … amount: …` sets what a bill will be this time: the amount of the bill's **next planned date**, the same as "Edit this one" on the Lynx Ledger (MR-258). It never changes the recurring amount. The reply says what was set and for which day, and that **Put it back** on the Lynx Ledger undoes it. It is the one command that writes, so the Discord user must be one of the two people the Settings name; anyone else is told so privately and nothing is saved. A name that fits two bills is asked about, and a name that fits none is said so, privately.
 - `/spend amount: … [envelope: …] [tax: …] [place: …]` answers "can we spend this?" the way the Can I spend this? page does, with the sales tax of the household's default place (or the place you pick) added unless you pick "No sales tax on this".
 - `/envelopes` shows what is left in each open envelope this week.
 - `/funds` shows what is in each fund and what savings owes checking, and for a fund with a goal where it stands against it (MR-320).
@@ -162,6 +163,9 @@ for it and the server is private.
 - The checking balance today and when the bank last updated.
 - The app's own stale line, when the dashboard would show it to a Member: "Numbers may be out of date — ask" followed by the admin's name.
 - "Heads up", when the forecast dips under the cushion: the app's own sentence, and the lowest day.
+- "Week ahead", when a bill is due in the next 7 days (today and six more): one line from the app's own week-ahead reading: how many bills,
+  what they come to, and where the balance is lowest that week (and whether it dips under the cushion or below zero). It names no
+  bill, so a private one can't leak; with no bill due that week the line is left out.
 - The bills, paychecks and set-asides due **today and in the next three days**, with their names and amounts (a recurring item, or an
   entry still marked Planned; a charge that already happened isn't "due"). A planned item whose day has already passed is not
   passed off as today's: it reads `overdue: NAME (was due DATE)`, with its own date, at the top of the list.
@@ -178,6 +182,7 @@ Example (illustrative: the made-up Addams household, put together to show every 
 Good morning. Today is Thu, Dec 3.
 Checking today: $4,395.00. Updated today, 9:00 AM.
 Heads up: Never below zero through Tue, Mar 2. It dips under the $500.00 cushion on 2 days. Lowest is $483.38 on Mon, Dec 7.
+Week ahead: 5 bills due this week, $820.00 in all; balance dips to $483.38 on Mon, Dec 7, under the $500.00 cushion.
 Coming up (and overdue) through Sun, Dec 6:
 • overdue: Water bill −$50.00 (was due Tue, Dec 1)
 • Fri, Dec 4: Gomez's dividends $3,100.00 (paycheck)
@@ -338,7 +343,7 @@ npm run discord:register -w @home-budget/worker
 unset DISCORD_BOT_TOKEN
 ```
 
-✅ It prints "Registered 7 commands on the server: /bob, /balance, /spend, /envelopes, /funds, /bug, /help." and nothing else (it never prints the token). You don't have to
+✅ It prints "Registered 8 commands on the server: /bob, /balance, /spend, /bill, /envelopes, /funds, /bug, /help." and nothing else (it never prints the token). You don't have to
 run it again for a new or changed command: the [deploy workflow](./deploy.md#register-the-discord-commands-on-every-deploy) does it on
 every deploy (it needs the three secrets named there). The commands are registered for your one server only, so they show up at once.
 
@@ -409,7 +414,7 @@ hold it, so nothing else changes.
   find the person with `people.ts`, then `confirmProposal` / `cancelProposal` in `src/bob/proposals.ts`, answer by updating the message),
   `interactions.ts` (message components are type 3, answered type 7). Tests: `test/discord/buttons.test.ts`.
 - To add a command: add it to `definitions.ts` (with its `/help` line) and a handler in `commands.ts` (a test checks they
-  match), then run `discord:register`. Every command answers the Member's view; the number commands are read-only, and `/bob` can only suggest (the buttons in `buttons.ts` are the one way in that writes, and they run the app's own writer).
+  match), then run `discord:register`. Every command answers the Member's view; the number commands are read-only, and `/bob` can only suggest (the buttons in `buttons.ts` and `/bill` in `bill-command.ts` are the two ways in that write, and they run the app's own writers).
 - Tests sign requests with a key pair made in the test: no real key, token or id is anywhere in the repository.
 - Discord's own references: <https://discord.com/developers/docs/interactions/overview>,
   `/interactions/receiving-and-responding` and `/interactions/application-commands` under the same address.

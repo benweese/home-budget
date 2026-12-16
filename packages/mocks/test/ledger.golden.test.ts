@@ -45,7 +45,7 @@ describe("the Addams ledger is believable", () => {
 
 	it("rises and falls around the paydays between about $360 and $4,320 and never goes below zero", () => {
 		expect(Math.min(...cents)).toBe(36_495);
-		expect(Math.max(...cents)).toBe(431_805);
+		expect(Math.max(...cents)).toBe(429_807);
 		expect(cents.every((c) => c > 0)).toBe(true);
 	});
 
@@ -346,10 +346,10 @@ describe("a ledger that goes below zero", () => {
 			["Mon Dec 28: $353.40 (under the cushion)", "under"],
 			["Tue Dec 29: $310.35 (under the cushion)", "under"],
 			["Wed Dec 30: $276.25 (under the cushion)", "under"],
-			["Wed Jan 13: $444.25 (under the cushion)", "under"],
-			["Thu Jan 14: −$43.15 (below zero)", "below"],
-			["Wed Feb 10: $461.75 (under the cushion)", "under"],
-			["Thu Feb 11: $213.75 (under the cushion)", "under"],
+			["Wed Jan 13: $434.26 (under the cushion)", "under"],
+			["Thu Jan 14: −$53.14 (below zero)", "below"],
+			["Wed Feb 10: $441.77 (under the cushion)", "under"],
+			["Thu Feb 11: $193.77 (under the cushion)", "under"],
 		]);
 	});
 

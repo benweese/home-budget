@@ -10,6 +10,7 @@ import type { BobSuggestion, DataSource } from "../../data/data-source.ts";
 import { answerLines } from "./bob-lines.ts";
 import { bobChatFor } from "./bob-chat.ts";
 import type { ProposalState } from "./bob-proposals.ts";
+import { BobAnswerLink } from "./BobLink.tsx";
 import { ProposalCard } from "./ProposalCard.tsx";
 import {
 	type BobController,
@@ -95,6 +96,7 @@ function TurnItem({ turn, ui }: { turn: Turn; ui: BobUi }) {
 			</Message>
 			<Message who="bob" kind={turn.answer.kind}>
 				<Words text={answer.text} />
+				{answer.kind === "answer" && answer.link !== undefined && <BobAnswerLink link={answer.link} />}
 				{answer.kind === "proposal" && (
 					<ProposalCard
 						turnId={turn.id}

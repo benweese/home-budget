@@ -9,6 +9,8 @@ import { Button } from "../../components/Button.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Money } from "../../components/Money.tsx";
 import { EntryFlag } from "../flags/EntryFlag.tsx";
+import { TagChips } from "./TagChips.tsx";
+import { LineNoteText } from "./LineNote.tsx";
 import { handleProps, pointerHandleProps, stepOfKey, type DragState } from "../../move/drag-move.ts";
 
 /** A comma that only a screen reader hears, between the chips of one entry (they are spans inside a button). */
@@ -158,6 +160,12 @@ function EntryContent({ entry }: { entry: LedgerEntryView }) {
 				</span>
 			</span>
 			{entry.amountChanged !== undefined && <span class="ledger-entry-was">{entry.amountChanged.text}</span>}
+			{entry.occurrence?.changedWords !== undefined && (
+				<span class="ledger-entry-was">{entry.occurrence.changedWords}</span>
+			)}
+			{entry.occurrence?.lastChargeWords !== undefined && (
+				<span class="ledger-entry-was">{entry.occurrence.lastChargeWords}</span>
+			)}
 			<span class="ledger-entry-l2">
 				{chips.map((chip, i) => (
 					<span key={chip.key} class="ledger-chip-wrap">
@@ -271,6 +279,11 @@ export interface EntryButtonProps {
 	 * "Edit" (or "View" when it is locked, or Private and someone else's).
 	 */
 	onOpen?: ((entry: LedgerEntryView) => void) | undefined;
+	/**
+	 * Opens the Edit this one panel of a planned date of a recurring item (a line no entry stands for yet, MR-251). Without it such a
+	 * line is plain text.
+	 */
+	onOpenOccurrence?: ((entry: LedgerEntryView) => void) | undefined;
 	/** The entry whose form is open: it gets the brand outline. */
 	open?: boolean;
 	/** Without it the entry can't be moved from here. */
@@ -280,7 +293,14 @@ export interface EntryButtonProps {
 }
 
 /** One entry on a day: amount colour and sign, status as outline + icon + word, lock, clock and tags. */
-export function EntryButton({ entry, onOpen, open = false, mover, reorder }: EntryButtonProps) {
+export function EntryButton({
+	entry,
+	onOpen,
+	onOpenOccurrence,
+	open = false,
+	mover,
+	reorder,
+}: EntryButtonProps) {
 	const movable = mover !== undefined && ledgerCanMove(entry);
 	const reorderHere = reorder !== undefined && ledgerCanReorder(entry) ? reorder : undefined;
 	const ordering = reorderHere !== undefined;
@@ -288,14 +308,36 @@ export function EntryButton({ entry, onOpen, open = false, mover, reorder }: Ent
 		(movable && mover.drag.dragging.value === entry.id) || reorderHere?.drag.dragging.value === entry.id;
 	const over = reorderHere?.drag.over.value === entry.id;
 	const cls = `ledger-entry ledger-entry--${entry.status}${open ? " ledger-entry--open" : ""}${held ? " ledger-entry--held" : ""}${over ? " ledger-entry--over" : ""}`;
-	// A recurring occurrence no entry row stands for yet has nothing to open.
+	// A planned date of a recurring item with no entry row behind it: its own panel changes this one date only (MR-251).
+	if (entry.virtual && entry.occurrence !== undefined && onOpenOccurrence !== undefined) {
+		return (
+			<li class={cls}>
+				<button
+					type="button"
+					class="ledger-entry-body ledger-entry-button"
+					data-entry-id={entry.id}
+					aria-expanded={open ? "true" : undefined}
+					onClick={() => {
+						onOpenOccurrence(entry);
+					}}
+				>
+					<span class="visually-hidden">Edit this one: </span>
+					<EntryContent entry={entry} />
+				</button>
+				<EntryFlag entryId={entry.id} />
+			</li>
+		);
+	}
+	// Any other recurring occurrence no entry row stands for yet has nothing to open.
 	if (onOpen === undefined || entry.virtual) {
 		return (
 			<li class={cls}>
 				<div class="ledger-entry-body">
 					<EntryContent entry={entry} />
 				</div>
+				<TagChips chips={entry.tagChips ?? []} />
 				<EntryFlag entryId={entry.id} />
+				<LineNoteText note={entry.userNote} />
 			</li>
 		);
 	}
@@ -341,7 +383,9 @@ export function EntryButton({ entry, onOpen, open = false, mover, reorder }: Ent
 				<span class="visually-hidden">{entry.lock || entry.withheld ? "View " : "Edit "}</span>
 				<EntryContent entry={entry} />
 			</button>
+			<TagChips chips={entry.tagChips ?? []} />
 			<EntryFlag entryId={entry.id} />
+			<LineNoteText note={entry.userNote} />
 			{reorderHere !== undefined && <ReorderBar entry={entry} reorder={reorderHere} />}
 		</li>
 	);

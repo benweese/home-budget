@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addDays, parseIsoDate, type FlagsView } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
-import { createFlagsController, FLAG_WORDS } from "../src/pages/flags/flags-controller.ts";
+import { createFlagsController, FLAG_WORDS, type FlagsSource } from "../src/pages/flags/flags-controller.ts";
 import { navCounts } from "../src/nav-counts.ts";
 import { PATHS } from "../src/paths.ts";
 import { clearOpenFlags, openFlagsOf, readOpenFlags } from "../src/pages/flags/flags-count.ts";
@@ -796,5 +796,153 @@ describe("look at this later (MR-248 to MR-250)", () => {
 		expect(heard.at(-1)).toBe(start + 1);
 		await ctrl.setMark("led-055", false);
 		expect(heard.at(-1)).toBe(start);
+	});
+});
+
+describe("asking the admin to update a price that went up (MR-282)", () => {
+	const priceOf = (ctrl: ReturnType<typeof createFlagsController>) => {
+		const flag = viewOf(ctrl).flags.find((f) => f.rule === "price-up");
+		if (flag === undefined) throw new Error("no price flag");
+		return flag;
+	};
+	/** Waits for the session read the controller starts (it is not awaited by `start`). */
+	const settled = async () => {
+		await new Promise((resolve) => setTimeout(resolve, 0));
+	};
+
+	it("a Member can ask and the admin cannot; the admin can update and the Member cannot", async () => {
+		const member = await ready(createMockDataSource({ as: "member" }));
+		await settled();
+		expect(member.ctrl.canAsk.value).toBe(true);
+		expect(member.ctrl.canChangeRule.value).toBe(false);
+		const admin = await ready(createMockDataSource({ as: "admin" }));
+		await settled();
+		expect(admin.ctrl.canAsk.value).toBe(false);
+		expect(admin.ctrl.canChangeRule.value).toBe(true);
+	});
+
+	it("a source without the ask offers none", async () => {
+		const real = createMockDataSource({ as: "member" });
+		const without: FlagsSource = {
+			flagsSnapshot: () => real.flagsSnapshot(),
+			dismissFlag: (...args) => real.dismissFlag(...args),
+			undoDismissFlag: (...args) => real.undoDismissFlag(...args),
+			markEntryForLater: (...args) => real.markEntryForLater(...args),
+			session: () => real.session(),
+		};
+		const ctrl = createFlagsController(without, ids(), () => undefined);
+		await ctrl.start();
+		await settled();
+		expect(ctrl.canAsk.value).toBe(false);
+	});
+
+	it("the press asks once, reads again, and the flag then says so in the right words for each person", async () => {
+		const { ctrl, source } = await ready(createMockDataSource({ as: "member" }));
+		await settled();
+		const flag = priceOf(ctrl);
+		expect(ctrl.askedText(flag)).toBeUndefined();
+		await ctrl.askAdmin(flag);
+		expect(ctrl.say.value).toBe(FLAG_WORDS.askedYou);
+		expect(ctrl.askedText(priceOf(ctrl))).toBe(FLAG_WORDS.askedYou);
+		expect(ctrl.focus.value).toMatchObject({ where: "ask", flagId: flag.id });
+		expect(ctrl.busy.value.size).toBe(0);
+		// Another press does nothing: the flag is asked already.
+		let sent = 0;
+		const counting: DataSource = {
+			...source,
+			askAdminToUpdateFlag: (...args) => {
+				sent += 1;
+				return source.askAdminToUpdateFlag(...args);
+			},
+		};
+		const again = createFlagsController(counting, ids(), () => undefined);
+		await again.start();
+		await settled();
+		await again.askAdmin(priceOf(ctrl));
+		expect(sent).toBe(0);
+	});
+
+	it("the admin's flag reads who asked, and another Member's reads the same name without 'you'", async () => {
+		const { ctrl } = await ready(createMockDataSource({ as: "admin" }));
+		await settled();
+		expect(ctrl.askedText(priceOf(ctrl))).toBe(FLAG_WORDS.askedAdmin("Morticia"));
+		expect(FLAG_WORDS.askedOther("Wednesday")).toBe(
+			"Wednesday asked the admin to update the recurring amount.",
+		);
+	});
+
+	it("only a price flag is asked about, and a press waits while another is on its way", async () => {
+		const { ctrl, source } = await ready(createMockDataSource({ as: "member" }));
+		await settled();
+		const other = viewOf(ctrl).flags.find((f) => f.rule !== "price-up");
+		let sent = 0;
+		const counting: DataSource = {
+			...source,
+			askAdminToUpdateFlag: async (...args) => {
+				sent += 1;
+				await Promise.resolve();
+				return source.askAdminToUpdateFlag(...args);
+			},
+		};
+		const ctl = createFlagsController(counting, ids(), () => undefined);
+		await ctl.start();
+		await settled();
+		if (other !== undefined) await ctl.askAdmin(other);
+		expect(sent).toBe(0);
+		const flag = priceOf(ctl);
+		await Promise.all([ctl.askAdmin(flag), ctl.askAdmin(flag)]);
+		expect(sent).toBe(1);
+	});
+
+	it("the admin's controller never sends an ask, even when told to", async () => {
+		const real = createMockDataSource({ as: "admin" });
+		let sent = 0;
+		const counting: DataSource = {
+			...real,
+			// Nobody has asked on this read (the demo's admin starts with an ask), so only the person's role stands in the way.
+			flagsSnapshot: async () => {
+				const view = await real.flagsSnapshot();
+				return {
+					...view,
+					flags: view.flags.map((flag) => {
+						const unasked = { ...flag };
+						delete unasked.asked;
+						return unasked;
+					}),
+				};
+			},
+			askAdminToUpdateFlag: (...args) => {
+				sent += 1;
+				return real.askAdminToUpdateFlag(...args);
+			},
+		};
+		const { ctrl } = await ready(counting);
+		await settled();
+		await ctrl.askAdmin(priceOf(ctrl));
+		expect(sent).toBe(0);
+		expect(ctrl.say.value).toBe("");
+	});
+
+	it("a failure is said in words, keeps the button's press for a retry with the same id, and the next press writes once", async () => {
+		const real = createMockDataSource({ as: "member" });
+		const seen: string[] = [];
+		let fail = true;
+		const flaky: DataSource = {
+			...real,
+			askAdminToUpdateFlag: (flagId, requestId) => {
+				seen.push(requestId);
+				return fail ? Promise.reject(new Error("boom")) : real.askAdminToUpdateFlag(flagId, requestId);
+			},
+		};
+		const { ctrl } = await ready(flaky);
+		await settled();
+		const flag = priceOf(ctrl);
+		await ctrl.askAdmin(flag);
+		expect(ctrl.failure.value).toMatchObject({ flagId: flag.id, text: FLAG_WORDS.askFailed });
+		fail = false;
+		await ctrl.askAdmin(flag);
+		expect(seen[1]).toBe(seen[0]);
+		expect(ctrl.failure.value).toBeUndefined();
+		expect(ctrl.askedText(priceOf(ctrl))).toBe(FLAG_WORDS.askedYou);
 	});
 });

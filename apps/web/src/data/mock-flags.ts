@@ -21,6 +21,7 @@ import {
 	flagsFor,
 	hidesOn,
 	snoozeAllowed,
+	type FlagAskedBy,
 	type FlagEntry,
 	type FlagMark,
 	type FlagsView,
@@ -42,6 +43,8 @@ export interface MockFlagsParts {
 	/** The moment the flags are checked at (the demo's Thursday). */
 	readonly now: Date;
 	readonly timeZone: string;
+	/** Whether the signed-in person is the admin (the admin updates the amount themselves, so they have no ask). */
+	readonly isAdmin: boolean;
 	/** The mock's own failure switch (the `error` scenario rejects everything). */
 	readonly fail: () => Promise<never> | undefined;
 	/**
@@ -56,6 +59,7 @@ export interface MockFlags {
 	dismissFlag(flagId: string, requestId: string, snoozeUntil?: IsoDate): Promise<FlagWriteAnswer>;
 	undoDismissFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
 	markEntryForLater(entryId: string, marked: boolean, requestId: string): Promise<FlagMarkAnswer>;
+	askAdminToUpdateFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
 }
 
 const USED = "That request id was already used. Make a new request.";
@@ -117,6 +121,45 @@ export function createMockFlags(parts: MockFlagsParts): MockFlags {
 		newest.set(flagId, { kind, snoozeUntil: snoozeUntil ?? null });
 		return Promise.resolve({ kind: "done", flagId, repeat: false });
 	};
+	/** Who asked the admin about each price flag (one per flag, the first press), and what each request id did. */
+	const asks = new Map<string, FlagAskedBy>();
+	// The demo is one person at a time, so the admin's side starts with Morticia's ask already made (a Member's starts with none and can press it).
+	if (parts.isAdmin) {
+		for (const flag of raisedNow()) {
+			if (flag.rule === "price-up") asks.set(flag.id, { byId: "morticia", byName: "Morticia" });
+		}
+	}
+	const askPresses = new Map<string, { readonly flagId: string; readonly byId: string }>();
+	const ask = (flagId: string, requestId: string): Promise<FlagWriteAnswer> => {
+		const failed = parts.fail();
+		if (failed !== undefined) return failed;
+		if (parts.isAdmin) {
+			return Promise.reject(
+				new DataSourceError("The admin can update the recurring amount directly. Nothing was changed.", {
+					status: 403,
+					code: "forbidden",
+				}),
+			);
+		}
+		const before = askPresses.get(requestId);
+		if (before !== undefined) {
+			if (before.flagId !== flagId || before.byId !== parts.personId) {
+				return Promise.reject(new DataSourceError(USED, { status: 409, code: "conflict" }));
+			}
+			return Promise.resolve({ kind: "done", flagId, repeat: true });
+		}
+		if (!raisedNow().some((flag) => flag.id === flagId && flag.rule === "price-up")) {
+			return Promise.resolve({ kind: "unknown", message: FLAG_UNKNOWN_WORDS });
+		}
+		// One ask per flag: a second press, by anyone, tells the admin nothing new.
+		if (asks.has(flagId)) return Promise.resolve({ kind: "done", flagId, repeat: true });
+		askPresses.set(requestId, { flagId, byId: parts.personId });
+		asks.set(flagId, {
+			byId: parts.personId,
+			byName: people.find((person) => person.id === parts.personId)?.name ?? "Someone",
+		});
+		return Promise.resolve({ kind: "done", flagId, repeat: false });
+	};
 	const mark = (entryId: string, marked: boolean, requestId: string): Promise<FlagMarkAnswer> => {
 		const failed = parts.fail();
 		if (failed !== undefined) return failed;
@@ -152,6 +195,7 @@ export function createMockFlags(parts: MockFlagsParts): MockFlags {
 	};
 	return {
 		markEntryForLater: mark,
+		askAdminToUpdateFlag: ask,
 		flagsSnapshot: () =>
 			parts.fail() ??
 			Promise.resolve(
@@ -160,6 +204,7 @@ export function createMockFlags(parts: MockFlagsParts): MockFlags {
 					dismissed: new Set(
 						[...newest].filter(([, row]) => hidesOn(row, today())).map(([flagId]) => flagId),
 					),
+					asked: asks,
 					now: parts.now,
 					timeZone: parts.timeZone,
 				}),

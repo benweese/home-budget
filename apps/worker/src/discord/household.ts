@@ -36,7 +36,7 @@ export function withHousehold<S extends PartnerSnapshot>(snapshot: S): S {
 }
 
 /** The clock at `now`, on the household's time zone (the same rule every request's clock follows). */
-async function clockFor(db: Db, now: Date): Promise<Clock> {
+export async function clockFor(db: Db, now: Date): Promise<Clock> {
 	const rows = await db.select(settingColumns).from(settings).where(eq(settings.key, SETTING_KEYS.timeZone));
 	return clockAt(now, false, rows);
 }
