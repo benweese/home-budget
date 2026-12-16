@@ -165,11 +165,7 @@ jobs:
             if echo "$files" | grep -Eq '^(apps/web/|packages/ui-tokens/|\.github/workflows/e2e\.yml$)'; then webkit=true; fi
           fi
           echo "webkit=$webkit" >> "$GITHUB_OUTPUT"
-          if [ "$webkit" = "true" ] || [ "$EVENT" = "push" ]; then
-            echo "install=webkit" >> "$GITHUB_OUTPUT"
-          else
-            echo "install=webkit" >> "$GITHUB_OUTPUT"
-          fi
+          echo "install=webkit" >> "$GITHUB_OUTPUT"
           echo "WebKit tests: $webkit"
       - name: Check out the tests
         if: steps.browsers.outputs.webkit == 'true'
