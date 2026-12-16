@@ -96,6 +96,7 @@ const rowSchema: z.ZodType<LedgerSearchRow> = z.object({
 	stateText: z.string(),
 	envelopeId: z.string(),
 	envelopeLabel: z.string(),
+	private: opt(z.boolean()),
 	updatedAt: z.string(),
 	fix: fixSchema,
 });

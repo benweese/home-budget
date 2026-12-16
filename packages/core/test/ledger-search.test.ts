@@ -7,6 +7,7 @@ import {
 	bulkFixCheck,
 	bulkFixPreview,
 	bulkFixSummary,
+	bulkRuleMerchant,
 	bulkUndoSummary,
 	EMPTY_SEARCH_FORM,
 	ledgerSearch,
@@ -320,6 +321,18 @@ describe("ledgerSearch (MR-180)", () => {
 		const mine = ledgerSearch(snapshotOf("morticia"), extras, query({}), now);
 		expect(mine.rows.map((r) => r.id)).toContain("hidden");
 		expect(mine.rows.map((r) => r.id)).toContain("secret");
+	});
+
+	it("marks only the viewer's own Private line, so a bulk fix never offers a rule from it", () => {
+		const own = ledgerSearch(snapshotOf("morticia"), extras, query({}), now).rows;
+		expect(own.find((r) => r.id === "hidden")?.private).toBe(true);
+		expect(own.find((r) => r.id === "grocer")).not.toHaveProperty("private");
+		const grocer = own.find((r) => r.id === "grocer");
+		const hidden = own.find((r) => r.id === "hidden");
+		if (grocer === undefined || hidden === undefined) throw new Error("fixture");
+		// The same place twice, one of them Private: no rule.
+		expect(bulkRuleMerchant([grocer, { ...grocer, private: true }])).toBeUndefined();
+		expect(bulkRuleMerchant([grocer, { ...grocer }])).toBe("Grocer");
 	});
 
 	it("leaves out a line the server says is hidden, whatever it says", () => {

@@ -84,6 +84,8 @@ import {
 	aliasCatches,
 	aliasFormCheck,
 	aliasRenameOffer,
+	ruleApplyWords,
+	ruleFromFix,
 	aliasSuggestions,
 	aliasesPage,
 	cardFormCheck,
@@ -2008,6 +2010,57 @@ describe("One alias per place, type-ahead and the rename offer (MR-200 to MR-202
 			// Another alias already has the bank's words: blocked, in the Aliases page's own words.
 			const blocked = aliasRenameOffer(snapshot, { from: "Graveside", to: "Raven Roost Cafe" });
 			expect(blocked).toMatchObject({ kind: "blocked" });
+		},
+	);
+});
+
+describe("Always put it there? after a fix (MR-326)", () => {
+	rule(
+		"MR-326",
+		"a charge moved to another envelope offers a new rule, a change to the one that reads it, or nothing",
+		() => {
+			const table = aliasesSnapshot();
+			const base = {
+				role: "admin",
+				renamed: false,
+				fromEnvelopeId: "groceries",
+				toEnvelopeId: "eatingout",
+				moneyOut: true,
+				private: false,
+				table,
+			} as const;
+			// No alias reads "Gloom Coffee": one new alias, its Match the name.
+			expect(ruleFromFix({ ...base, merchant: "Gloom Coffee" })).toMatchObject({
+				kind: "offer",
+				question: "Always put Gloom Coffee in Eating out?",
+				request: { match: "Gloom Coffee", merchant: "Gloom Coffee", envelopeId: "eatingout" },
+			});
+			// An alias reads "Graveside Grocer" with Groceries: change that one row, never add a second.
+			const change = ruleFromFix({ ...base, merchant: "Graveside Grocer" });
+			expect(change).toMatchObject({
+				kind: "change",
+				question: "Change the rule for Graveside Grocer from Groceries to Eating out?",
+			});
+			// The rule that already says it, a Member, a Private line and money in: nothing.
+			expect(ruleFromFix({ ...base, merchant: "The Raven's Roost" })).toEqual({
+				kind: "nothing",
+				why: "same-rule",
+			});
+			expect(ruleFromFix({ ...base, merchant: "Gloom Coffee", role: "member" })).toEqual({
+				kind: "nothing",
+				why: "member",
+			});
+			expect(ruleFromFix({ ...base, merchant: "Gloom Coffee", private: true })).toEqual({
+				kind: "nothing",
+				why: "private-line",
+			});
+			expect(ruleFromFix({ ...base, merchant: "Gloom Coffee", moneyOut: false })).toEqual({
+				kind: "nothing",
+				why: "not-money-out",
+			});
+			// Ticking "Also apply to earlier entries" says the count before Yes.
+			expect(ruleApplyWords(12)).toBe("12 earlier entries would change.");
+			expect(ruleApplyWords(1)).toBe("1 earlier entry would change.");
 		},
 	);
 });

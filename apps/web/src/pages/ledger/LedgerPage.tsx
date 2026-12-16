@@ -8,6 +8,7 @@ import { createOccurrenceController, type OccurrenceController } from "./occurre
 import { createFlagsController } from "../flags/flags-controller.ts";
 import { FlagsContext } from "../flags/flags-context.ts";
 import { useFlagFocus } from "../flags/use-flag-focus.ts";
+import { RuleOffer } from "../rule-offer/RuleOffer.tsx";
 import { FindFixPanel } from "./find/FindFixPanel.tsx";
 import { createLineNoteController } from "./line-note-controller.ts";
 import { LineNoteContext, type LineNoteContextValue } from "./LineNote.tsx";
@@ -263,6 +264,7 @@ export function LedgerPage({ source }: { source: DataSource }) {
 							void ctrl.start();
 						}}
 					/>
+					<RuleOffer ctrl={ctrl.ruleOffer} />
 					{state.kind === "ready" && (
 						<LedgerReady
 							view={state.view}

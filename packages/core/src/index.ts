@@ -978,6 +978,21 @@ export {
 	type RenameOffer,
 } from "./aliases-names.ts";
 export {
+	bulkRuleMerchant,
+	RULE_APPLY_HINT,
+	RULE_APPLY_LABEL,
+	RULE_CHANGE_YES,
+	RULE_ONCE,
+	RULE_YES,
+	ruleApplyWords,
+	ruleDoneWords,
+	ruleFromFix,
+	ruleOnceWords,
+	type RuleFromFix,
+	type RuleFromFixInput,
+	type RuleNothingWhy,
+} from "./rule-from-fix.ts";
+export {
 	ALIAS_MAX_MATCH,
 	ALIAS_MAX_MATCH_ALL,
 	aliasNameClash,

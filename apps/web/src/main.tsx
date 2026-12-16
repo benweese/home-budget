@@ -32,6 +32,7 @@ import "./pages/plans/plans.css";
 import "./pages/year-review/year-review.css";
 import "./pages/bill-calendar/bill-calendar.css";
 import "./pages/bob/bob-dock.css";
+import "./pages/rule-offer/rule-offer.css";
 import { render } from "preact";
 import { App } from "./App.tsx";
 import { removeLegacySidebarMemory } from "./legacy-storage.ts";
