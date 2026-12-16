@@ -65,7 +65,7 @@ history and is never touched.
 
 ## The rules
 
-- **Money** is typed as dollars and stored as whole cents; at most $10,000,000.00. The Add it limit must be above zero. The low-balance alert floor may be $0.00 (an alert only for a balance below zero); it is optional, and while it has no value, or is turned off, no alert is sent ([Discord](./discord-bot#the-low-balance-alert)).
+- **Money** is typed as dollars and stored as whole cents; at most $10,000,000.00. The Add it limit must be above zero. The low-balance alert floor may be $0.00 (an alert only for a balance below zero); it is optional, and while it has no value, or is turned off, the alert measures against the cushion ([Discord](./discord-bot#the-low-balance-alert)).
 - **Hours** are 0 to 23 in the household's time zone. The pull hours are one to four different hours. The same check the
   hourly dispatcher uses (core's `jobScheduleProblems`) runs on them, so the page never accepts a schedule the dispatcher
   would refuse. The page does not enforce the order of the pulls, the backup and the health check; the help text says it.

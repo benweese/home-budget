@@ -186,7 +186,7 @@ export function salesTaxPlaceOn(
 
 /**
  * The low-balance alert's floor in force on a day, in cents: the optional `low_balance_floor` row. None (no alert) when there is no row, it is
- * turned off (blank), or the stored value isn't whole cents of 0 or more. Never throws: an alert that can't be read is no alert, and the
+ * turned off (blank), or the stored value isn't whole cents of 0 or more (the alert then uses {@link lowBalanceLevelOn}). Never throws: an alert that can't be read is no alert, and the
  * hourly tick must not fail over it.
  */
 export function lowBalanceFloorOn(rows: readonly SettingRow[], day: IsoDate): number | undefined {
