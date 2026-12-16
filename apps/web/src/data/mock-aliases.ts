@@ -11,6 +11,9 @@ import {
 	ALIAS_APPLY_CAP,
 	aliasApplyPlan,
 	aliasApplyResultWords,
+	cleanupWizardSnapshot,
+	envelopeNameFor,
+	wizardWindow,
 	aliasFormCheck,
 	aliasMergeApplyPlan,
 	aliasMergeCheck,
@@ -18,6 +21,7 @@ import {
 	type AliasApplyPlan,
 	type AliasRecord,
 	type AliasesSnapshot,
+	type CleanupWizardSnapshot,
 } from "@home-budget/core";
 import {
 	ALIAS_GONE_WORDS,
@@ -39,8 +43,12 @@ import {
 	aliasApplyEntries,
 	aliasVaryingStores,
 	aliasesSnapshot,
+	cleanupMortgageWords,
+	cleanupWizardAccounts,
+	cleanupWizardLines,
 	envelopes,
 	type AliasesScenario,
+	type CleanupScenario,
 } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 import { mockCleanupProposal } from "./mock-alias-cleanup.ts";
@@ -49,6 +57,8 @@ export interface MockAliases {
 	/** The names the Ledger suggests from (both roles): the admin also gets each Match; a Member never gets an alias on the admin's private envelope. */
 	aliasNames(): Promise<AliasNames>;
 	aliasesSnapshot(): Promise<AliasesSnapshot>;
+	/** The merchant cleanup wizard's steps (MR-228), read from the table as it is now, so a saved alias takes its name off the list. */
+	cleanupWizard(): Promise<CleanupWizardSnapshot>;
 	saveAlias(body: AliasSaveBody): Promise<AliasSaveResult>;
 	removeAlias(id: string, requestId: string): Promise<AliasRemoveResult>;
 	/** The question before a save: how many earlier entries the alias would change (nothing is written). */
@@ -70,6 +80,9 @@ export interface MockAliases {
 /** The moment the demo's question is asked at (the demo's own now). */
 const DEMO_ASKED_AT = "2026-12-03T15:00:00.000Z";
 
+/** Who the demo's admin is: the one person whose private envelopes the admin may see. */
+const VIEWER_ID = "gomez";
+
 const NOT_FOR_YOU = "Only the admin can use the Aliases page.";
 
 export function createMockAliases(
@@ -77,6 +90,8 @@ export function createMockAliases(
 	start: AliasesScenario | undefined,
 	/** The mock's own failure switch (the `error` scenario rejects everything). */
 	fail: () => Promise<never> | undefined,
+	/** Which names the cleanup wizard starts with (`?cleanup=list|one|empty|elsewhere`); none = several. */
+	cleanup?: CleanupScenario,
 ): MockAliases {
 	const seed = aliasesSnapshot(start ?? "list");
 	let rows: readonly AliasRecord[] = seed.aliases;
@@ -175,6 +190,24 @@ export function createMockAliases(
 			);
 		},
 		aliasesSnapshot: () => guard() ?? Promise.resolve(read()),
+		cleanupWizard: () => {
+			const blocked = guard();
+			if (blocked !== undefined) return blocked;
+			const window = wizardWindow(cleanupWizardLines(cleanup ?? "list"), ALIAS_APPLY_TODAY);
+			return Promise.resolve(
+				cleanupWizardSnapshot({
+					snapshot: read(),
+					lines: window.lines,
+					read: { since: window.since, truncated: window.truncated },
+					accounts: cleanupWizardAccounts(),
+					mortgageWords: cleanupMortgageWords(),
+					// Only another person's private envelope is hidden, as in the API: the admin's own is theirs to see.
+					hiddenEnvelopeIds: new Set(
+						envelopes.filter((e) => envelopeNameFor(e, VIEWER_ID) === undefined).map((e) => e.id),
+					),
+				}),
+			);
+		},
 		saveAlias: (body) => {
 			const blocked = guard();
 			if (blocked !== undefined) return blocked;

@@ -30,6 +30,7 @@ import {
 	aliasRemoveResultSchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
+	cleanupWizardSnapshotSchema,
 	bobAnswerSchema,
 	bobProposalResultSchema,
 	cardEndResultSchema,
@@ -174,6 +175,7 @@ import type {
 	MovementsSnapshot,
 	AddChargeResult,
 	AliasesSnapshot,
+	CleanupWizardSnapshot,
 	CardsSnapshot,
 	TagsSnapshot,
 	EnvelopesSnapshot,
@@ -834,6 +836,11 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 
 		aliasesSnapshot: (): Promise<AliasesSnapshot> =>
 			call(async () => parsed(await sendWithLogin(`${base}/api/aliases/snapshot`), aliasesSnapshotSchema)),
+
+		cleanupWizard: (): Promise<CleanupWizardSnapshot> =>
+			call(async () =>
+				parsed(await sendWithLogin(`${base}/api/aliases/cleanup-wizard`), cleanupWizardSnapshotSchema),
+			),
 
 		saveAlias: (body: AliasSaveBody): Promise<AliasSaveResult> =>
 			call(async () =>
