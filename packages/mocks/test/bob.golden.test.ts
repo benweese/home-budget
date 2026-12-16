@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 import {
 	buildYearReview,
 	BOB_CHIPS,
+	guessToolCall,
+	subscriptionAudit,
 	bobChipTool,
 	BOB_TOOLS,
 	BOB_CHIP_NOT_FOR_YOU,
@@ -90,7 +92,15 @@ const memberAll: BobSnapshots = {
 	yearReview: yearReviewFor("morticia"),
 };
 /** The old catalog, with the four tools that used to be the admin's alone made admin-only again: proves the role gate still holds. */
-const ADMIN_TOOLS = ["balances", "funds", "upcoming", "week_ahead", "explain_low_point", "year_review"];
+const ADMIN_TOOLS = [
+	"balances",
+	"funds",
+	"subscriptions",
+	"upcoming",
+	"week_ahead",
+	"explain_low_point",
+	"year_review",
+];
 const gatedCatalog: readonly BobToolSpec[] = BOB_TOOLS.map((spec) =>
 	ADMIN_TOOLS.includes(spec.name) ? { ...spec, roles: ["admin"] } : spec,
 );
@@ -101,6 +111,61 @@ function say(call: BobToolCall, snapshots: BobSnapshots, asker: BobAsker): strin
 	return result.ok ? factsAnswer(result.facts).text : `(${result.reason})`;
 }
 const lines = (text: string): string[] => text.split("\n");
+
+describe("subscriptions (both people)", () => {
+	const subsSnaps: BobSnapshots = { recurring: recurringSnapshot("subscriptions") };
+	// Worked by hand (MR-360): a year each is Ghoulflix $191.88, Spider times $99.00, Cobweb TV $96.00 and Raven feed $78.00.
+	const EXPECTED = [
+		"4 subscriptions cost about $38.74 a month ($464.88 a year).",
+		"Ghoulflix: −$15.99 each month, about −$15.99 a month.",
+		"Spider times: −$99.00 each year, about −$8.25 a month.",
+		"Cobweb TV: −$8.00 each month, about −$8.00 a month.",
+		"Raven feed: −$1.50 each week, about −$6.50 a month.",
+		"1 subscription went up in the last 12 months.",
+		"Ghoulflix went up from −$12.99 to −$15.99, by $3.00 (23%), on Oct 1, 2026.",
+		"1 ended subscription is not counted.",
+		"1 subscription starts later and is not counted yet.",
+	];
+
+	it("says what they cost, each one, what went up and what is not counted, the same for both people", () => {
+		for (const asker of [gomez, morticia])
+			expect(lines(say({ tool: "subscriptions" }, subsSnaps, asker))).toEqual(EXPECTED);
+	});
+
+	it("carries the signed cents of the month and of the rise", () => {
+		const result = runBobTool({ tool: "subscriptions" }, subsSnaps, demoNow, gomez);
+		const cents = result.ok ? result.facts.facts.map((f) => f.cents) : [];
+		expect(cents).toEqual([-3_874, -1_599, -825, -800, -650, undefined, 300, undefined, undefined]);
+	});
+
+	it("says so when there are none, and when nothing is loaded", () => {
+		expect(say({ tool: "subscriptions" }, { recurring: recurringSnapshot("empty") }, gomez)).toBe(
+			"No subscriptions are running.",
+		);
+		expect(say({ tool: "subscriptions" }, {}, gomez)).toBe("(no-data)");
+	});
+
+	it("answers its chip and each of its other wordings with no model", () => {
+		for (const question of [
+			"What subscriptions do we pay for?",
+			"how much do we spend on subscriptions",
+			"Did any subscription go up?",
+		]) {
+			expect(bobChipFor(question, "member")?.id, question).toBe("subscriptions");
+		}
+		expect(guessToolCall("which subscription is the dearest", "member")).toEqual({ tool: "subscriptions" });
+		expect(guessToolCall("can I afford a $10 subscription", "member")).toMatchObject({ tool: "can_i_spend" });
+	});
+
+	it("counts a private subscription's amount and never its name (core's hiddenIds)", () => {
+		const audit = subscriptionAudit(recurringSnapshot("subscriptions"), {
+			hiddenIds: new Set(["recurring-041"]),
+		});
+		expect(audit.monthlyCents).toBe(3_874);
+		expect(JSON.stringify(audit.lines)).not.toContain("Ghoulflix");
+		expect(JSON.stringify(audit.rises)).not.toContain("Ghoulflix");
+	});
+});
 
 describe("balances (admin)", () => {
 	it("says checking, the bank, the tightest day, payday and the verdict, as the dashboard's tiles do", () => {

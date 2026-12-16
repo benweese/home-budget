@@ -1232,6 +1232,8 @@ test("from 56rem each group is a real table: a caption, column headers, the Name
 		.toBeVisible();
 	// The group heading is a level-3 heading under the list's level 2.
 	expect([...root.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([
+		// The demo's Gargoyle Gazette is a subscription, so the audit's list sits above the groups.
+		"Subscriptions that went up",
 		"Money out",
 		"Money in",
 		"Transfers",
@@ -1897,4 +1899,44 @@ test("a table note and a stale list banner are above both views", async () => {
 	expect(root.textContent).toContain("No paycheck is set up");
 	await page.getByRole("radio", { name: W.viewAll }).click();
 	expect(root.textContent).toContain("No paycheck is set up");
+});
+
+test("the All items view says which subscriptions went up, with the old and new amount, the rise and the day", async () => {
+	const { root } = await open({ recurring: "subscriptions" });
+	await ready();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.risesHeading })).toBeVisible();
+	expect(visibleText(root)).toContain("4 subscriptions cost about $38.74 a month ($464.88 a year).");
+	expect(visibleText(root)).toContain("1 subscription went up in the last 12 months.");
+	await expect.element(page.getByRole("list", { name: W.risesHeading })).toBeVisible();
+	const items = [...root.querySelectorAll<HTMLElement>(".rci-sub-list li")];
+	expect(items).toHaveLength(1);
+	const item = items[0];
+	if (item === undefined) throw new Error("no rise");
+	// The amounts are written, money out with the minus, and the rise and its percent are words.
+	const text = visibleText(item);
+	expect(text).toContain("Ghoulflix");
+	expect(text).toContain("−$12.99");
+	expect(text).toContain("−$15.99");
+	expect(text).toContain("$3.00");
+	expect(text).toContain("23% more, since Oct 1, 2026.");
+	// A screen reader hears "minus", never the bare sign.
+	expect(spokenText(item)).toContain("minus $15.99");
+});
+
+test("with no subscription running, and with none that went up, the page is honest about it", async () => {
+	const none = await open({ recurring: "empty" });
+	await ready();
+	expect(none.root.querySelector(".rci-sub-rises")).toBeNull();
+	unmountAll();
+	const { root } = await open({ recurring: "kinds" });
+	await ready();
+	expect(root.querySelector(".rci-sub-rises")).not.toBeNull();
+	expect(visibleText(root)).toContain("No subscription went up in the last 12 months.");
+	expect(root.querySelectorAll(".rci-sub-list")).toHaveLength(0);
+});
+
+test("the Upcoming view does not carry the subscription rises (they belong to the list)", async () => {
+	const { root } = await open({ recurring: "subscriptions" });
+	await readyUpcoming();
+	expect(root.querySelector(".rci-sub-rises")).toBeNull();
 });

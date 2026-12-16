@@ -22,6 +22,7 @@ import { envelopeNameFor, envelopeSummary, isArchived, type Envelope } from "../
 import { buildForecast, type ForecastLine } from "../forecast.ts";
 import { fundSentence, fundTally } from "../fund.ts";
 import { formatDay } from "../format.ts";
+import { subscriptionAudit, subscriptionRiseWords } from "../subscription-audit.ts";
 import { salesTaxRateText } from "../sales-tax.ts";
 import { taxPlaceWhere } from "../sales-tax-places.ts";
 import { partnerCheck, partnerHome, type PartnerCheckAnswer, type PartnerSnapshot } from "../partner.ts";
@@ -298,6 +299,51 @@ function fundsFacts(snapshot: PartnerSnapshot, now: Date): readonly BobFact[] {
 	return lines.length === 0 ? [fact("Funds", "There are no funds right now")] : lines;
 }
 
+/**
+ * The household's subscriptions for Bob, from core's `subscriptionAudit` (the Recurring page's own rule for a month and a year, and
+ * its rows as the amount history): the count and cost, each running subscription, and the ones that went up in the last 12 months.
+ * Recurring items carry no Private mark, so none is hidden here; core's `hiddenIds` is there for when they do.
+ */
+function subscriptionsFacts(snapshot: RecurringSnapshot): readonly BobFact[] {
+	const audit = subscriptionAudit(snapshot);
+	const shown = audit.lines.slice(0, BOB_UPCOMING_LINES);
+	const rises = audit.rises.slice(0, BOB_UPCOMING_LINES);
+	const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
+	return [
+		fact("Subscriptions", audit.sentence, -audit.monthlyCents),
+		...shown.map((line) =>
+			fact(
+				bobName(line.name),
+				`${bobName(line.name)}: ${bobMoney(-line.amountCents)} ${line.cadenceText}, about ${bobMoney(-line.monthlyCents)} a month`,
+				-line.monthlyCents,
+			),
+		),
+		...(audit.lines.length > shown.length
+			? [fact("Showing", `Showing the ${String(shown.length)} biggest of ${String(audit.lines.length)}`)]
+			: []),
+		...(audit.lines.length === 0 ? [] : [fact("Went up", audit.risesSentence)]),
+		...rises.map((rise) =>
+			fact(bobName(rise.name), subscriptionRiseWords({ ...rise, name: bobName(rise.name) }), rise.diffCents),
+		),
+		...(audit.endedCount === 0
+			? []
+			: [
+					fact(
+						"Ended",
+						`${plural(audit.endedCount, "ended subscription is", "ended subscriptions are")} not counted`,
+					),
+				]),
+		...(audit.startsLaterCount === 0
+			? []
+			: [
+					fact(
+						"Starting later",
+						`${plural(audit.startsLaterCount, "subscription starts", "subscriptions start")} later and is not counted yet`,
+					),
+				]),
+	];
+}
+
 function upcomingFacts(snapshot: RecurringSnapshot): readonly BobFact[] {
 	const upcoming = recurringUpcoming(snapshot);
 	const lines = upcoming.groups.flatMap((group) => group.lines);
@@ -444,6 +490,7 @@ export const BOB_TOOL_RUNNERS: { readonly [Name in BobToolName]: BobRunner } = {
 	// `upcoming` reads the Recurring page's snapshot, which carries no viewer: nothing here can check whose it is. It is
 	// admin-only (the role gate above), and the caller (the Worker) builds it for the admin as the page does.
 	upcoming: { need: "recurring", run: (snapshot) => upcomingFacts(snapshot) },
+	subscriptions: { need: "recurring", run: (snapshot) => subscriptionsFacts(snapshot) },
 	// The year in review carries no viewer of its own: the Worker wraps it with the id it was built for, and `runAllowed` checks that id
 	// against the asker. It only words what the view holds (`year-review-tool.ts`).
 	year_review: {

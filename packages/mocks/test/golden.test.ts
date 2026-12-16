@@ -53,6 +53,8 @@ import {
 	recurringPreview,
 	recurringSummary,
 	recurringUpcoming,
+	subscriptionAudit,
+	subscriptionRiseWords,
 	aliasApplyPlan,
 	aliasMergeApplyPlan,
 	aliasMergeCheck,
@@ -5013,6 +5015,33 @@ describe("showing money (MR-160)", () => {
 		const keys = page.featured.concat(...page.groups.map((g) => g.rows)).map((r) => r.key);
 		expect(keys).toContain("family_lender_name");
 	});
+});
+
+describe("The subscription audit (MR-360)", () => {
+	rule(
+		"MR-360",
+		"4 subscriptions cost about $38.74 a month ($464.88 a year); Ghoulflix went up $3.00 (23%) on Oct 1; a price cut, an ended and a not-yet-started one are not counted as running",
+		() => {
+			const audit = subscriptionAudit(recurringSnapshot("subscriptions"));
+			// A year each: Ghoulflix 12 x 15.99 = 191.88, Spider times 99.00, Raven feed 52 x 1.50 = 78.00, Cobweb TV 12 x 8.00 = 96.00.
+			expect(audit.yearlyCents).toBe(46_488);
+			expect(audit.monthlyCents).toBe(3_874);
+			expect(audit.sentence).toBe("4 subscriptions cost about $38.74 a month ($464.88 a year).");
+			expect(audit.lines.map((l) => [l.name, l.monthlyCents])).toEqual([
+				["Ghoulflix", 1_599],
+				["Spider times", 825],
+				["Cobweb TV", 800],
+				["Raven feed", 650],
+			]);
+			// Cobweb TV went from $10.00 to $8.00 (down, so not listed); Crypt club ended; Moat monitor starts Jan 1.
+			expect(audit.rises.map(subscriptionRiseWords)).toEqual([
+				"Ghoulflix went up from −$12.99 to −$15.99, by $3.00 (23%), on Oct 1, 2026.",
+			]);
+			expect([audit.endedCount, audit.startsLaterCount]).toEqual([1, 1]);
+			// The Recurring page's own line says the same.
+			expect(recurringPage(recurringSnapshot("subscriptions")).subscriptionText).toBe(audit.sentence);
+		},
+	);
 });
 
 describe("Insights (MR-230)", () => {

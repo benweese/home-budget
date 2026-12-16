@@ -512,7 +512,7 @@ function comingDays(
 const COUNT_IN_LIST = 3;
 
 /** What one money-out item costs in a year, in whole cents: a weekly one comes 52 times a year, a monthly one 12, a yearly one once. */
-function yearlyCents(item: RecurringFields): number {
+export function yearlyCents(item: RecurringFields): number {
 	const s = item.schedule;
 	const perYear = s.unit === "week" ? 52 : s.unit === "month" ? 12 : 1;
 	return Math.round((Math.abs(item.amountCents) * perYear) / Math.max(1, s.every));

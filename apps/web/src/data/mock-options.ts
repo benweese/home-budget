@@ -63,7 +63,7 @@ export interface MockOptions {
 	readonly cards?: CardsScenario;
 	/** Which list the Tags page starts with (`?tags=list|empty|problems`); none = the usual list. */
 	readonly tags?: TagsScenario;
-	/** Which table the Recurring items page starts with (`?recurring=list|empty|problems|history`); none = the usual list. */
+	/** Which table the Recurring items page starts with (`?recurring=list|empty|problems|history|kinds|subscriptions`); none = the usual list. */
 	readonly recurring?: RecurringScenario;
 	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off`); none = the usual rows. */
 	readonly settings?: SettingsScenario;
@@ -113,6 +113,7 @@ export const MOCK_RECURRING_STARTS = [
 	"problems",
 	"history",
 	"kinds",
+	"subscriptions",
 ] as const satisfies readonly RecurringScenario[];
 /** The states the mock Settings editor can start in (`?settings=...`). */
 export const MOCK_SETTINGS_STARTS = [

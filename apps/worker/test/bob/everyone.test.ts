@@ -72,6 +72,7 @@ const spend = async (asker: BobAsker, question: string, args: string): Promise<s
 
 /** The year in review has its own chips and test (`year-review.test.ts`), so it is left out here. */
 const CHIP_FOR: Record<Exclude<BobToolName, "can_i_spend" | "year_review">, string> = {
+	subscriptions: "subscriptions",
 	balances: "checking-today",
 	explain_low_point: "tightest-day",
 	next_payday: "next-payday",

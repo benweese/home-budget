@@ -1070,6 +1070,15 @@ export {
 	type RecurringSummary,
 } from "./recurring-summary.ts";
 export {
+	PRIVATE_SUBSCRIPTION_NAME,
+	subscriptionAudit,
+	subscriptionRiseWords,
+	type SubscriptionAudit,
+	type SubscriptionAuditOptions,
+	type SubscriptionLine,
+	type SubscriptionRise,
+} from "./subscription-audit.ts";
+export {
 	ALLOWANCE,
 	MOVEMENT_CATCH_LIST_LIMIT,
 	MOVEMENT_FORM_FIELDS,
