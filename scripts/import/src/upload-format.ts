@@ -48,19 +48,22 @@ export const UPLOAD_TABLES: readonly UploadTable[] = [
 /**
  * Tables that never go up, each for a reason: the logs and the job state are this computer's own history (the real app
  * writes its own), and the roll state, Bob's daily question counts, the Ledger's undo and retry notes, the weeks an envelope was closed
- * for, Bob's held proposals (`bob_proposals`), a fund's corrections, the warning flags a person dismissed and a savings plan's set-asides (`plan_deposits`) (choices made in the app,
- * never in the Sheet: the spreadsheet history has no plans) and what a reconcile run wrote and an undo of it (`reconcile_changes`, `reconcile_undos`: the app's own history of its runs) are working data the app makes. A test fails when a migration adds a table that is
+ * for, Bob's held proposals (`bob_proposals`), a fund's corrections, the warning flags a person dismissed or asked the admin about, the "look at this later" marks, the planned dates a person changed or skipped (`occurrence_changes`) and a savings plan's set-asides (`plan_deposits`) (choices made in the app,
+ * never in the Sheet: the spreadsheet history has no plans) and what a reconcile run wrote and an undo of it (`reconcile_changes`, `reconcile_undos`) are working data the app makes. A test fails when a migration adds a table that is
  * in neither list, so a new table is always decided on purpose.
  */
 export const NOT_UPLOADED: readonly string[] = [
 	"audit_log",
 	"bob_asks",
 	"bob_proposals",
+	"entry_flag_marks",
 	"envelope_closures",
+	"flag_asks",
 	"flag_dismissals",
 	"fund_corrections",
 	"job_health",
 	"ledger_work",
+	"occurrence_changes",
 	"plan_deposits",
 	"pull_log",
 	"reconcile_changes",

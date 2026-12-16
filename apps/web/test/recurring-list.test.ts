@@ -18,14 +18,15 @@ describe("the grouped list the page draws", () => {
 		const { list, page } = listFor("list", "all");
 		expect(list.kind).toBe("rows");
 		expect(list.groups.map((g) => g.group.heading)).toEqual(["Money out", "Money in", "Transfers"]);
-		expect(list.groups.map((g) => g.rows.length)).toEqual([4, 2, 1]);
-		expect(list.rowCount).toBe(7);
+		expect(list.groups.map((g) => g.rows.length)).toEqual([5, 2, 1]);
+		expect(list.rowCount).toBe(8);
 		expect(list.countText).toBe(page.countText);
 		expect(list.groups.at(0)?.rows.map((r) => r.name)).toEqual([
 			"Mortgage set-aside",
 			"Thing's manicure",
 			"Electric (Fester's light bulbs)",
 			"Crypt insurance",
+			"Gargoyle Gazette",
 		]);
 	});
 
@@ -33,9 +34,9 @@ describe("the grouped list the page draws", () => {
 		const { list, page } = listFor("problems", "fixing");
 		expect(list.kind).toBe("rows");
 		expect(list.rowCount).toBe(3);
-		// The same base as "9 items.": the open items. The ended "Old gym" is drawn too (it has a problem) but isn't one of them.
-		expect(list.countText).toBe("Showing 2 of 9.");
-		expect(listFor("problems", "all").list.countText).toBe("9 items.");
+		// The same base as "10 items.": the open items. The ended "Old gym" is drawn too (it has a problem) but isn't one of them.
+		expect(list.countText).toBe("Showing 2 of 10.");
+		expect(listFor("problems", "all").list.countText).toBe("10 items.");
 		// The whole-table line is core's and never narrowed.
 		expect(page.problemText).toBe("3 need fixing.");
 		// A group keeps its whole-table count and total, whatever rows are drawn.
@@ -51,10 +52,10 @@ describe("the grouped list the page draws", () => {
 
 	it("counts against the open items, so hidden ended items don't make a count that disagrees with All", () => {
 		const all = listFor("history", "all");
-		expect(all.list.countText).toBe("7 items.");
+		expect(all.list.countText).toBe("8 items.");
 		const fixing = listFor("history", "fixing");
-		expect(fixing.list.countText).toBe("Showing 0 of 7.");
-		expect(fixing.page.rows).toHaveLength(7);
+		expect(fixing.list.countText).toBe("Showing 0 of 8.");
+		expect(fixing.page.rows).toHaveLength(8);
 	});
 
 	it("is not searching when only the ended items are hidden (Show: Needs fixing, no words)", () => {

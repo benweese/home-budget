@@ -1,5 +1,5 @@
 /**
- * Undo the last reconcile run (MR-250, MR-251). Pure: the run history, what each live run wrote to each entry and what those entries
+ * Undo the last reconcile run (MR-370, MR-371). Pure: the run history, what each live run wrote to each entry and what those entries
  * look like now go in; what can be taken back, what must be left alone and the plain words for both come out. Nothing here writes.
  *
  * - **Which run.** Only the newest live run that worked and wrote something (`added + updated > 0`), and only once. Hourly runs that
@@ -184,7 +184,7 @@ export function planUndo(input: UndoInput): UndoPlan {
 // ---------------------------------------------------------------------------------------------------------------
 // Never added again
 
-/** The bank lines a pull leaves out: those whose added entry an undo took back (MR-251). */
+/** The bank lines a pull leaves out: those whose added entry an undo took back (MR-371). */
 export function skippedBankLines(
 	changes: readonly {
 		readonly kind: UndoChangeKind;

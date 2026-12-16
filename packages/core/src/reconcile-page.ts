@@ -65,7 +65,7 @@ export interface RunFacts {
 	 * gave one), never bank text. None for a run that worked or a failure saved without one.
 	 */
 	readonly error: string | null;
-	/** ISO moment the admin took this run back (MR-250); none if never. */
+	/** ISO moment the admin took this run back (MR-370); none if never. */
 	readonly undoneAt?: string;
 }
 
@@ -114,7 +114,7 @@ export interface ReconcileSnapshot {
 	/** One line per account per pull. */
 	readonly pulls: readonly PullFacts[];
 	readonly people: readonly ReconcilePerson[];
-	/** What "Undo the last reconcile" can do right now (MR-250). Absent = nothing is known, read as nothing to undo. */
+	/** What "Undo the last reconcile" can do right now (MR-370). Absent = nothing is known, read as nothing to undo. */
 	readonly undo?: UndoOffer;
 	readonly needsAdmin: {
 		readonly amountDiffers: readonly ReconcilePageEntry[];
@@ -328,7 +328,7 @@ export interface RunRow {
 	/** "12 matched, 1 amount differs, ...". */
 	readonly summary: string;
 	readonly balanceText: string;
-	/** "Undone today, 3:10 AM." for a run the admin took back (MR-250); none otherwise. */
+	/** "Undone today, 3:10 AM." for a run the admin took back (MR-370); none otherwise. */
 	readonly undoneText: string | null;
 }
 
@@ -345,7 +345,7 @@ export interface PullRow {
 }
 
 export interface ReconcilePageView {
-	/** The "Undo the last reconcile" card: nothing to undo, ready (with its confirm step), or done (MR-250). */
+	/** The "Undo the last reconcile" card: nothing to undo, ready (with its confirm step), or done (MR-370). */
 	readonly undo: UndoView;
 	readonly mode: ReconcileMode;
 	readonly modeText: string;

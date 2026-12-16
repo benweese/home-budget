@@ -45,6 +45,12 @@ export interface Bindings {
 	/** Optional: Bob's daily neuron cap as a plain whole number. Missing or odd → the default (`src/bob/neurons.ts`). */
 	readonly BOB_DAILY_NEURON_CAP?: string | undefined;
 	/**
+	 * A Worker secret (`wrangler secret put BILL_EMAIL_ALLOWLIST`): the household addresses (comma-separated) whose forwarded bills the
+	 * `email()` handler reads (`email/`). The envelope sender must match one exactly. Never a var, never in a config file, a log, a test
+	 * or an answer. Missing or empty → the email handler is off and reads nothing.
+	 */
+	readonly BILL_EMAIL_ALLOWLIST?: string | undefined;
+	/**
 	 * A Worker secret (`wrangler secret put CANARY_TOKENS`): made-up tripwire strings, comma-separated, 8 characters or more each. If one is
 	 * in what Bob is about to send to the model, the call is not made and a high flag is raised (`bob/canary.ts`, MR-246). Never a var,
 	 * never in a config file, a log, a test or an answer. Missing or empty → the guard does nothing.
@@ -68,6 +74,17 @@ export interface Bindings {
 	 * answer. Missing or not an id → the bot answers nobody.
 	 */
 	readonly DISCORD_GUILD_ID?: string | undefined;
+	/**
+	 * A Worker secret (`wrangler secret put BUG_REPORT_TOKEN`): a fine-grained GitHub token with Issues: Read and write on ONE repository,
+	 * which files the issue for "Report a problem" and Discord's `/bug` (`bug-report/file.ts`, the only reader). Never a var, never in a
+	 * config file, a log or an answer. Missing or not a token → reporting is off (the page says so; nothing is sent).
+	 */
+	readonly BUG_REPORT_TOKEN?: string | undefined;
+	/**
+	 * A Worker secret (`wrangler secret put BUG_REPORT_REPO`): `<owner>/<repo>`, the repository the issues go to. A secret and not a
+	 * var because it names a private repository and no file here may. Missing or malformed → reporting is off.
+	 */
+	readonly BUG_REPORT_REPO?: string | undefined;
 }
 
 /** The signed-in person. */

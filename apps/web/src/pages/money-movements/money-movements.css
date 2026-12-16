@@ -211,3 +211,34 @@
 	font-weight: 700;
 	overflow-wrap: anywhere;
 }
+
+/* Plan a borrow (MR-285): one column, the fields stacked, the preview under them; each control is at least 44px (the shared fields). */
+.mov-borrow {
+	display: grid;
+	gap: var(--hb-space-3);
+	width: 100%;
+	max-width: 40rem;
+}
+.mov-borrow > * {
+	margin: 0;
+	min-width: 0;
+}
+.mov-borrow-form {
+	display: grid;
+	gap: var(--hb-space-3);
+	justify-items: start;
+}
+.mov-borrow-form > * {
+	max-width: 100%;
+	min-width: 0;
+}
+.mov-borrow-preview:empty,
+.mov-borrow-result:empty {
+	display: none;
+}
+.mov-borrow-preview,
+.mov-borrow-result {
+	display: grid;
+	gap: var(--hb-space-3);
+	width: 100%;
+}

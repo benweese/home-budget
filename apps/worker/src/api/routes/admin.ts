@@ -1492,7 +1492,7 @@ export const adminRoutes = new Hono<AppEnv>()
 		return c.json(answer);
 	})
 
-	// "Undo the last reconcile" (MR-250): admin only, once per run, idempotent on its request id. Every answer is a 200 in words,
+	// "Undo the last reconcile" (MR-370): admin only, once per run, idempotent on its request id. Every answer is a 200 in words,
 	// except another person's repeat of a request id (409).
 	.post(
 		"/reconcile/undo",
@@ -1505,7 +1505,7 @@ export const adminRoutes = new Hono<AppEnv>()
 		},
 	)
 
-	// The change history (MR-251): who did what and when, in words, by area and a page at a time. No amounts, notes or names.
+	// The change history (MR-371): who did what and when, in words, by area and a page at a time. No amounts, notes or names.
 	.get(
 		"/reconcile/history",
 		requireAdmin("reconcile"),

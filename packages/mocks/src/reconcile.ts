@@ -164,7 +164,7 @@ export const reconcileRecurring: ReadonlyMap<string, RecurringFacts> = new Map([
 ]);
 
 /**
- * What "Undo the last reconcile" offers in each state (MR-250). The ordinary state is ready with one line left alone (edited
+ * What "Undo the last reconcile" offers in each state (MR-370). The ordinary state is ready with one line left alone (edited
  * since); a clean run is ready with nothing to leave; no runs and a failed latest pull have nothing to take back.
  */
 const undoRun = (runRecord: RunFacts) => ({

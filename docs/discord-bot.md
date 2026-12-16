@@ -7,9 +7,11 @@ these commands (see [What you can ask](#what-you-can-ask) for an example of each
   for everyone** (balances, funds, the coming bills, why the tightest day is low, envelopes, payday and the spend check), always on
   the Member's view below.
 - `/balance` says what checking has today, when the bank last updated, and the next payday.
+- `/bill name: … amount: …` sets what a bill will be this time: the amount of the bill's **next planned date**, the same as "Edit this one" on the Lynx Ledger (MR-258). It never changes the recurring amount. The reply says what was set and for which day, and that **Put it back** on the Lynx Ledger undoes it. It is the one command that writes, so the Discord user must be one of the two people the Settings name; anyone else is told so privately and nothing is saved. A name that fits two bills is asked about, and a name that fits none is said so, privately.
 - `/spend amount: … [envelope: …] [tax: …] [place: …]` answers "can we spend this?" the way the Can I spend this? page does, with the sales tax of the household's default place (or the place you pick) added unless you pick "No sales tax on this".
 - `/envelopes` shows what is left in each open envelope this week.
-- `/funds` shows what is in each fund and what savings owes checking.
+- `/funds` shows what is in each fund and what savings owes checking, and for a fund with a goal where it stands against it (MR-320).
+- `/bug text: …` reports a problem with the app: it is logged as a GitHub issue and the reply says its number (see [Report a problem](./report-a-problem.md); it does nothing until the bug reporter is set up, and says so).
 - `/help` lists what the bot can do (only commands that really exist).
 
 Typing in Discord never saves anything by itself: the number commands only read, and `/bob` can only _suggest_ a charge or a
@@ -30,12 +32,12 @@ private envelope can't be picked in Discord (the viewer is nobody)**, not even y
 **Who sees what.** Discord and the app say the same numbers: a question asked here is answered from the same Member's snapshots the app gives
 the partner, so the two never disagree (`apps/worker/test/bob/everyone.test.ts` checks `/balance`, `/envelopes` and `/funds` against Bob).
 
-| Thing                                                                                 | In the app (admin) | In the app (Member) | In Discord (`/bob`, `/balance`, `/envelopes`, `/funds`, `/spend`, the morning brief) |
-| ------------------------------------------------------------------------------------- | ------------------ | ------------------- | ------------------------------------------------------------------------------------ |
-| Balances, funds, bills, the tightest day and why, paydays, envelopes                  | yes                | yes                 | yes                                                                                  |
-| Another person's private envelope or Private transaction                              | amount only        | amount only         | amount only (it is "Private", never named, and has no dates)                         |
-| Your own private envelope, by name                                                    | yes                | yes                 | no (the viewer is nobody in particular)                                              |
-| Bank-pull state, reconcile, Settings (but the cushion), aliases, cards, trust account | admin pages only   | no                  | no (never in a reply, a brief or a Bob answer)                                       |
+| Thing                                                                                                           | In the app (admin) | In the app (Member) | In Discord (`/bob`, `/balance`, `/envelopes`, `/funds`, `/spend`, the morning brief) |
+| --------------------------------------------------------------------------------------------------------------- | ------------------ | ------------------- | ------------------------------------------------------------------------------------ |
+| Balances, funds, bills, the tightest day and why, paydays, envelopes                                            | yes                | yes                 | yes                                                                                  |
+| Another person's private envelope or Private transaction                                                        | amount only        | amount only         | amount only (it is "Private", never named, and has no dates)                         |
+| Your own private envelope, by name                                                                              | yes                | yes                 | no (the viewer is nobody in particular)                                              |
+| Bank-pull state, reconcile, Settings (but the cushion and the low-balance floor), aliases, cards, trust account | admin pages only   | no                  | no (never in a reply, a brief or a Bob answer)                                       |
 
 **`/balance`**
 
@@ -161,6 +163,9 @@ for it and the server is private.
 - The checking balance today and when the bank last updated.
 - The app's own stale line, when the dashboard would show it to a Member: "Numbers may be out of date — ask" followed by the admin's name.
 - "Heads up", when the forecast dips under the cushion: the app's own sentence, and the lowest day.
+- "Week ahead", when a bill is due in the next 7 days (today and six more): one line from the app's own week-ahead reading: how many bills,
+  what they come to, and where the balance is lowest that week (and whether it dips under the cushion or below zero). It names no
+  bill, so a private one can't leak; with no bill due that week the line is left out.
 - The bills, paychecks and set-asides due **today and in the next three days**, with their names and amounts (a recurring item, or an
   entry still marked Planned; a charge that already happened isn't "due"). A planned item whose day has already passed is not
   passed off as today's: it reads `overdue: NAME (was due DATE)`, with its own date, at the top of the list.
@@ -177,6 +182,7 @@ Example (illustrative: the made-up Addams household, put together to show every 
 Good morning. Today is Thu, Dec 3.
 Checking today: $4,395.00. Updated today, 9:00 AM.
 Heads up: Never below zero through Tue, Mar 2. It dips under the $500.00 cushion on 2 days. Lowest is $483.38 on Mon, Dec 7.
+Week ahead: 5 bills due this week, $820.00 in all; balance dips to $483.38 on Mon, Dec 7, under the $500.00 cushion.
 Coming up (and overdue) through Sun, Dec 6:
 • overdue: Water bill −$50.00 (was due Tue, Dec 1)
 • Fri, Dec 4: Gomez's dividends $3,100.00 (paycheck)
@@ -202,6 +208,32 @@ never has the webhook address in it.
 **See it without sending it.** `npm run discord:brief:preview -w @home-budget/worker` prints what the brief would say for the
 household in your local database (after `npm run db:reset:local -w @home-budget/worker`), and sends nothing; add a moment
 (`-- 2026-12-03T15:00:00Z`) to see another day. It never reads the webhook.
+
+## The low-balance alert
+
+When the forecast says checking will **end a day under a floor**, within the next 5 days, Budget Bob posts **one message** to the same
+channel, a few days before it happens, so there is time to move money or push a bill. The floor is **your cushion** (Settings, Money, **cushion**) unless you set a separate one: Settings, Money, **Low-balance alert floor**
+(whole dollars, $0.00 or more; $0.00 means "only tell me about a balance below zero"; Turn off goes back to the cushion). It also needs the same webhook as the brief
+(`DISCORD_WEBHOOK_URL`), and there is nothing else to set up. It is the same Member's view as the brief: **a private bill shows its amount and never its name**, and nothing admin-only is in it.
+
+Example (illustrative: the made-up Addams household, with a $5,000.00 floor and two bills planned on Saturday):
+
+```text
+⚠️ Balance dips to $4,603.40 on Sat, Dec 5 (in 2 days), under your $5,000.00 floor.
+Behind it: Gargoyle repair −$2,800.00, a private bill −$150.00 and Thing's manicure −$35.00.
+Move money or push a bill.
+```
+
+- **The day** is the first one in today and the next 5 days that ends under the floor (a day that ends exactly at the floor is fine). The bills are that day's money-out
+  items, biggest first (three are named, then "and N more"); an envelope's held-back money is not a bill. If checking is already under the floor going into that day
+  it says "It is already under the floor going into that day." instead of blaming a bill. Money below zero reads with the minus, "−$12.50".
+- **Once per dip.** The same day is posted once. It is posted again only if it now ends **at least $50.00 lower** than the lowest figure already posted for that day, or when a different
+  day becomes the first dip. A better forecast, or a slightly worse one, says nothing.
+- **When.** At the hourly ticks from 07:00 to 21:00 household time, never at night. It is remembered by an audit line `low-balance@<date>@<n>`, written only after Discord took the message (see [Hourly jobs](./hourly-jobs#the-low-balance-alert)).
+- **Quiet on old numbers.** When the app says "Numbers may be out of date" (the bank hasn't been read lately), or there is nothing to judge yet, the alert stays silent rather than
+  guess from a stale balance. Fix the bank pull first; the pull-overdue notice already tells you.
+- **See it without sending it.** `npm run discord:low-balance:preview -w @home-budget/worker -- 450000` (a floor in cents; add a moment, `-- 450000 2026-12-03T15:00:00Z`)
+  prints what it would say for the household in your local database and sends nothing. It never reads the webhook.
 
 ## How it works, in plain words
 
@@ -337,7 +369,7 @@ npm run discord:register -w @home-budget/worker
 unset DISCORD_BOT_TOKEN
 ```
 
-✅ It prints "Registered 6 commands on the server: /bob, /balance, /spend, /envelopes, /funds, /help." and nothing else (it never prints the token). You don't have to
+✅ It prints "Registered 8 commands on the server: /bob, /balance, /spend, /bill, /envelopes, /funds, /bug, /help." and nothing else (it never prints the token). You don't have to
 run it again for a new or changed command: the [deploy workflow](./deploy.md#register-the-discord-commands-on-every-deploy) does it on
 every deploy (it needs the three secrets named there). The commands are registered for your one server only, so they show up at once.
 
@@ -408,7 +440,7 @@ hold it, so nothing else changes.
   find the person with `people.ts`, then `confirmProposal` / `cancelProposal` in `src/bob/proposals.ts`, answer by updating the message),
   `interactions.ts` (message components are type 3, answered type 7). Tests: `test/discord/buttons.test.ts`.
 - To add a command: add it to `definitions.ts` (with its `/help` line) and a handler in `commands.ts` (a test checks they
-  match), then run `discord:register`. Every command answers the Member's view; the number commands are read-only, and `/bob` can only suggest (the buttons in `buttons.ts` are the one way in that writes, and they run the app's own writer).
+  match), then run `discord:register`. Every command answers the Member's view; the number commands are read-only, and `/bob` can only suggest (the buttons in `buttons.ts` and `/bill` in `bill-command.ts` are the two ways in that write, and they run the app's own writers).
 - Tests sign requests with a key pair made in the test: no real key, token or id is anywhere in the repository.
 - Discord's own references: <https://discord.com/developers/docs/interactions/overview>,
   `/interactions/receiving-and-responding` and `/interactions/application-commands` under the same address.

@@ -17,7 +17,7 @@ import type { Fetch } from "../../src/simplefin/client.ts";
 import { TEST_KEY } from "../simplefin/keys.ts";
 import { call, seedApi } from "../api/helpers.ts";
 
-// Undo the last reconcile (MR-250, MR-251) against a real pull on the seeded D1. The tests run in order on one database.
+// Undo the last reconcile (MR-370, MR-371) against a real pull on the seeded D1. The tests run in order on one database.
 seedApi();
 
 const db = () => createDb(env.DB);
@@ -269,7 +269,7 @@ describe("undoing the run", () => {
 	});
 });
 
-describe("the next hourly pull does not put the undone line back (MR-251)", () => {
+describe("the next hourly pull does not put the undone line back (MR-371)", () => {
 	test("the bank still lists the coffee; no entry is added for it", async () => {
 		const before = (await db().select().from(t.entries)).length;
 		await runPull(db(), "live", new Date("2026-12-03T21:00:00Z"), {

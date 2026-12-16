@@ -400,7 +400,7 @@ function History({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 }
 
 /**
- * "Undo the last reconcile" (MR-250). Only an admin is ever shown this page. Nothing here is a bare destructive press: the button
+ * "Undo the last reconcile" (MR-370). Only an admin is ever shown this page. Nothing here is a bare destructive press: the button
  * asks first, in plain words, what will be taken back and what will be left alone, with "No, keep it" as the place focus lands.
  * The status box exists before its words, so the answer is announced.
  */
@@ -484,7 +484,7 @@ function ActivityRow({
 }
 
 /**
- * The change history (MR-251): who did what and when, by area, a page at a time. Read only, and it holds no amounts, notes or
+ * The change history (MR-371): who did what and when, by area, a page at a time. Read only, and it holds no amounts, notes or
  * names of anything: each line says that something of a kind changed. It is read the first time it is opened. From 40rem it is a
  * card with a heading; on a phone it is folded behind a native disclosure, like the run history.
  */

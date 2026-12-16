@@ -1,5 +1,5 @@
 /**
- * The change history the Reconcile page shows (MR-251) for the Addams household, newest first, at the demo's Thursday Dec 3. Every
+ * The change history the Reconcile page shows (MR-371) for the Addams household, newest first, at the demo's Thursday Dec 3. Every
  * line is who, what kind of thing and when: no names of merchants, envelopes or notes, and no amounts, because the real list has none.
  * 32 lines across every area, so the list pages ("Show more") and every filter has something to show.
  */

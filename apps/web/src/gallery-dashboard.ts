@@ -6,6 +6,7 @@
 
 import { DataSourceError } from "./data/data-source.ts";
 import { GALLERY_INSIGHTS } from "./gallery-insights.tsx";
+import { galleryYearReviewView } from "./gallery-year-review.tsx";
 import type { DashboardSource } from "./pages/dashboard/dashboard-controller.ts";
 import {
 	dashboardHome,
@@ -237,6 +238,7 @@ export function galleryDashboardSource(which: GalleryDashboard, failSaves = fals
 		},
 		addCharge: () => Promise.resolve({ kind: "problem", problems: ["Not in the gallery."] }),
 		getInsights: () => Promise.resolve(GALLERY_INSIGHTS),
+		getYearReview: () => Promise.resolve(galleryYearReviewView()),
 		now: () => GALLERY_NOW,
 	};
 }

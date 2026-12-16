@@ -90,3 +90,10 @@ export type ReconcileChangeKind = (typeof RECONCILE_CHANGE_KINDS)[number];
 /** What an undo did with one of those rows. */
 export const RECONCILE_UNDO_ROW_RESULTS = ["reverted", "edited", "gone"] as const;
 export type ReconcileUndoRowResult = (typeof RECONCILE_UNDO_ROW_RESULTS)[number];
+
+/**
+ * What a row of `occurrence_changes` says about one planned date of a recurring item (MR-251): `skip` takes the date out, `override`
+ * changes its amount, name or day, `restore` takes the change away. The newest row for a date is the one in force.
+ */
+export const OCCURRENCE_CHANGE_ACTIONS = ["skip", "override", "restore"] as const;
+export type OccurrenceChangeAction = (typeof OCCURRENCE_CHANGE_ACTIONS)[number];

@@ -54,7 +54,7 @@ export interface PullInput {
 	 */
 	readonly entryOwners?: ReadonlyMap<string, EntryOwnerFacts>;
 	/**
-	 * Bank lines this pull may not add again: the ones whose added entry the admin took back with "Undo the last reconcile" (MR-251),
+	 * Bank lines this pull may not add again: the ones whose added entry the admin took back with "Undo the last reconcile" (MR-371),
 	 * by the bank's own id. They are still read and matched (a planned entry can still confirm against one); only the new entry for
 	 * one is left out, and it is not counted as missing.
 	 */

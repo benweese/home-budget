@@ -10,6 +10,7 @@
 
 import { addDays, compareDates, weekday, type IsoDate } from "./dates.ts";
 import type { EntryStatus } from "./entries.ts";
+import type { FundGoalTarget } from "./fund-goal.ts";
 import { envelopeWeek } from "./weeks.ts";
 
 /** Funded from the household's own cash flow, or by money someone gave the household for a purpose. */
@@ -67,6 +68,8 @@ export interface Envelope {
 	readonly corrections?: readonly FundCorrection[];
 	/** Holds a savings plan (MR-220): it starts with nothing set aside, so it never closes by itself for having nothing left. */
 	readonly plan?: true;
+	/** A fund's goal (MR-320): an amount to reach and, optionally, a day to reach it by. Only a fund has one; absent when none is set. */
+	readonly goal?: FundGoalTarget;
 }
 
 /** One run of an envelope's cadence: a week, or the custom date range. Both days inclusive. */

@@ -42,7 +42,7 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
     touches the network.
 - **Rate limits and cross-site writes** (`api/rate-limit.ts`, `api/cross-site.ts`; numbers in `docs/security/hardening.md`): `limitWrites`
   runs after the login and the clock and answers a write (`POST`, `PUT`, `PATCH`, `DELETE`) over its person's limit with a 429
-  (`too_many_requests`, `Retry-After`, plain words; "wait about N minutes" past 90 seconds; not `rate_limited`, which the bug reporter uses) before the body is read. It counts DISTINCT `audit_log.at` moments for the
+  (`too_many_requests`, `Retry-After`, plain words; "wait about N minutes" past 90 seconds; not `report_limit`, which is the bug reporter's own five-an-hour limit; a report's `reserve` and `logged` lines share the request's moment, so it counts once, and the Report page says the general 429 in its own words) before the body is read. It counts DISTINCT `audit_log.at` moments for the
   person, so a write's audit lines must carry the request's `clock.now` (one request, one moment, however many lines), and
   a write that leaves no audit line is not counted. Bob's `POST /api/bob` checks its own per-minute count of `bob_asks` before
   `reserveAsk`. `refuseCrossSiteWrites` runs first: a write with `Sec-Fetch-Site` of `cross-site` or `same-site` is a 403, then `requireJsonBody`: a write with a body that isn't `application/json` is a 415 (`unsupported_media_type`), so a body-less schema never reads it as `{}`. The limit reads through the index `audit_log_actor_at_idx` (migration 0036). A new
@@ -130,12 +130,12 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
   made, found from the entry's create audit line) only while it is typed, Planned or Charged, never touched (`updated_at` =
   `created_at`, no later audit line) and not locked, and only for the person in `created_by` or the Admin (anyone else just reads "not yours", whatever the entry). A refusal is 200
   `{ kind: "refused", reason, message }` in plain words and writes nothing; success is `{ kind: "undone", entryId, movedBack, message }`.
-  **Undo the last reconcile** (`api/reconcile-undo.ts`, MR-250; Admin only, 403 before the body is read): `POST /api/reconcile/undo` (body `{ requestId, runId }`, `runId` the run the question named: any other newest run is a `stale` refusal that writes nothing; answers
+  **Undo the last reconcile** (`api/reconcile-undo.ts`, MR-370; Admin only, 403 before the body is read): `POST /api/reconcile/undo` (body `{ requestId, runId }`, `runId` the run the question named: any other newest run is a `stale` refusal that writes nothing; answers
   `{ kind: "done", reverted, leftEdited, leftGone, message }` or `{ kind: "refused", reason: "nothing" | "already" | "stale", message }`, both 200) works on the newest live ok run that wrote anything. One
   guarded `db.batch`, set-based (the audit inserts are also guarded on there being no undo line yet, so a retry of the same press can't write a second set): archive the lines the run added whose `updated_at` is still the run's, restore the changed columns from `before_json` (and `roll_state`), mark each row
   `reverted` / `edited` / `gone`, insert the `reconcile_undos` row, and write audit lines (one `undo` on `reconcile_runs`, content-free, and one `reconcile-undo` per entry). The guard is "no undo row for this run
   and no newer live run that wrote", so a race or a double press writes once; a repeat of the same `requestId` gets the first answer (another person's is 409). `GET /api/reconcile` carries
-  `undo` (core's `UndoOffer`) and each run's `undoneAt`. **The change history** (`api/audit-history-data.ts`, MR-251; Admin only): `GET /api/reconcile/history?area=&skip=` reads `audit_log` (and the runs, for their counts)
+  `undo` (core's `UndoOffer`) and each run's `undoneAt`. **The change history** (`api/audit-history-data.ts`, MR-371; Admin only): `GET /api/reconcile/history?area=&skip=` reads `audit_log` (and the runs, for their counts)
   newest first, 25 a time, by area; it leaves out `scheduled_job`, `ledger_work`, system lines on `entries` and the per-entry undo lines, and sends only who, area, verb, noun, when and counts: never `before_json` / `after_json`.
   `POST /api/reconcile/actions` (body `{ itemId, action, requestId }`, Admin only, 403 before the body is read): `itemId` is
   `<kind>:<entry id>`. Still coming restarts the roll cap (`roll_state.origin` = today); Skip this one / Drop this? archive the

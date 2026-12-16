@@ -1,5 +1,5 @@
 /**
- * The admin's change history (MR-251, the "Activity" list on the Reconcile page): the audit log and the reconcile runs, in plain
+ * The admin's change history (MR-371, the "Activity" list on the Reconcile page): the audit log and the reconcile runs, in plain
  * words. Pure: the Worker reads the rows and calls {@link classifyAuditLine}; this file says which area a line belongs to, what it
  * is called, and how the page words it. A line says who, what and when, and nothing more: no amounts, no merchant, note, envelope
  * or setting value, no id. The audit log's own before and after text is never sent to the page.

@@ -45,7 +45,7 @@ export interface RunView {
 	/** Bank − record at the posted-through day; null when the check couldn't run. */
 	readonly balanceDiffCents: number | null;
 	readonly error: string | null;
-	/** The moment the admin took this run back (MR-250); left out when never. */
+	/** The moment the admin took this run back (MR-370); left out when never. */
 	readonly undoneAt?: string;
 }
 
@@ -174,7 +174,7 @@ export function jobHealthView(
 }
 
 export interface ReconcileResponse {
-	/** What "Undo the last reconcile" can do right now (MR-250). */
+	/** What "Undo the last reconcile" can do right now (MR-370). */
 	readonly undo: UndoOffer;
 	readonly mode: ReconcileMode;
 	/** The household's time zone: the page shows run times on its clock. */

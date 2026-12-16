@@ -197,7 +197,7 @@ describe("planUndo: what is taken back and what is left alone", () => {
 	});
 });
 
-describe("bank lines an undo took back are never added again (MR-251)", () => {
+describe("bank lines an undo took back are never added again (MR-371)", () => {
 	it("lists only the added lines whose entry was really taken back", () => {
 		const ids = skippedBankLines([
 			{ kind: "added", undone: "reverted", bankLineId: "b-1" },

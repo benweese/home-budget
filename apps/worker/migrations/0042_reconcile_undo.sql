@@ -1,4 +1,4 @@
--- Undo the last reconcile run (docs/reconcile-page.md, MR-250 and MR-251). Additive: two new tables, no change to an existing one.
+-- Undo the last reconcile run (docs/reconcile-page.md, MR-370 and MR-371). Additive: two new tables, no change to an existing one.
 -- `reconcile_changes`: one row per entry a live run added or changed, with the entry's old values for a change. Written in the pull's
 -- own batch. Only `undone` ever changes, once. `reconcile_undos`: one row per run the admin took back. Neither is ever deleted.
 -- `entry_id` has no foreign key on purpose: a Ledger Remove really deletes a Planned line, and this log must never stop that (nor the

@@ -1,5 +1,5 @@
 /**
- * The admin's change history (MR-251): recent audit lines and reconcile runs, in the words core gives them. Read only.
+ * The admin's change history (MR-371): recent audit lines and reconcile runs, in the words core gives them. Read only.
  *
  * A line is only who, what kind of thing and when (`classifyAuditLine`): the audit log's own `before` and `after` text is never read
  * here except for an undo's two counts, so no amount, merchant, note, envelope, setting value or id reaches the page. What is left

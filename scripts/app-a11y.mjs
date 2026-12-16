@@ -144,7 +144,7 @@ const SPEND = "spend";
 const check =
 	(amount, note, { day, envelope } = {}) =>
 	async (page) => {
-		await page.getByLabel("Amount").fill(amount);
+		await page.getByLabel("Amount", { exact: true }).fill(amount);
 		await page.getByLabel("What is it?").fill(note);
 		if (day) {
 			await page.getByRole("radio", { name: "Pick a day" }).click();
@@ -171,6 +171,9 @@ const seeHeading = (name) => (page) =>
 /** A page link inside the header's "Switch page" menu (other links on a page can have the same words). */
 const menuLink = (page, name) =>
 	page.getByRole("navigation", { name: "Switch page" }).getByRole("link", { name, exact: true });
+/** The Dashboard link: its name carries the count of open flags once there is one ("Dashboard, 7 flags"), so it can't be matched exactly. */
+const dashboardMenuLink = (page) =>
+	page.getByRole("navigation", { name: "Switch page" }).getByRole("link", { name: "Dashboard" });
 /** Opens the page navigation where it is the phone's panel (the bottom tab bar's Menu tab, ADR 0033); on a wide screen the sidebar is already there. */
 const openPageMenu = async (page) => {
 	const button = page.locator("#tab-bar-menu");
@@ -463,7 +466,7 @@ const pickCard = (title) => async (page) => {
 const addCharge =
 	(amount, note, { day } = {}) =>
 	async (page) => {
-		await page.getByLabel("Amount").fill(amount);
+		await page.getByLabel("Amount", { exact: true }).fill(amount);
 		await page.getByLabel("What is it?").fill(note);
 		if (day !== undefined) await page.getByLabel("Which day?").fill(day);
 		await page.getByRole("button", { name: "Add charge" }).click();
@@ -674,7 +677,7 @@ interactions.push(
 				"Savings plans",
 				"Ask Bob",
 			])
-				await menuLink(p, name).waitFor();
+				await (name === "Dashboard" ? dashboardMenuLink(p) : menuLink(p, name)).waitFor();
 			const extra = await p
 				.getByRole("navigation", { name: "Switch page" })
 				.locator("summary, details")
@@ -1010,7 +1013,7 @@ interactions.push(
 				throw new Error("Partner's page still has an Open the dashboard link");
 			}
 			await openPageMenu(p);
-			await menuLink(p, "Dashboard").waitFor();
+			await dashboardMenuLink(p).waitFor();
 		}),
 	},
 	{
@@ -1937,6 +1940,115 @@ interactions.push(
 	},
 );
 
+// Report a problem (/report): the form with the page prefilled, a blank Send (the error on its field), words typed, sent (the logged number), the limit, a failed send, and the resting page when reporting isn't set up.
+const REPORT = "report?as=member";
+const onReport =
+	(...steps) =>
+	async (page) => {
+		await page
+			.getByLabel("What went wrong?")
+			.or(page.getByText("Reporting isn't set up yet"))
+			.first()
+			.waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const typeReport = (page) => page.getByLabel("What went wrong?").fill("The Save button does nothing.");
+interactions.push(
+	{
+		name: "report: the form",
+		path: REPORT,
+		forced: true,
+		run: onReport(),
+	},
+	{
+		name: "report: a blank Send says what is missing",
+		path: REPORT,
+		forced: true,
+		run: onReport(press("Send report"), (p) => p.getByText("Say what went wrong first.").first().waitFor()),
+	},
+	{
+		name: "report: words typed (the counter)",
+		path: REPORT,
+		run: onReport(typeReport, (p) =>
+			p
+				.getByText(/characters left/u)
+				.first()
+				.waitFor(),
+		),
+	},
+	{
+		name: "report: sent, with the logged number",
+		path: "report?as=admin",
+		forced: true,
+		run: onReport(typeReport, press("Send report"), (p) => p.getByText("Report sent").first().waitFor()),
+	},
+	{
+		name: "report: the limit",
+		path: "report?as=member&bugreport=limit",
+		forced: true,
+		run: onReport(typeReport, press("Send report"), (p) =>
+			p.getByText("That's enough reports for now").first().waitFor(),
+		),
+	},
+	{
+		name: "report: a failed send keeps the words",
+		path: "report?as=member&bugreport=fail",
+		forced: true,
+		run: onReport(typeReport, press("Send report"), (p) =>
+			p.getByText("The report wasn't sent").first().waitFor(),
+		),
+	},
+	{
+		name: "report: not set up",
+		path: "report?as=member&bugreport=off",
+		forced: true,
+		run: onReport(),
+	},
+);
+
+// Bill calendar (/bill-calendar): this month for both people, the month where the forecast ends, and a month beyond it. The page
+// reads the demo's day, which an earlier page in the same browser may have moved, so these wait for the page and then walk
+// forward by what it says, never by a month's name.
+const onBillCalendar =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("heading", { name: "Bill calendar", level: 1 }).waitFor({ timeout: 10_000 });
+		await page.getByRole("button", { name: "Next month" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+/** Presses Next month until `text` is on the page (at most six months), so the walk follows the forecast, not a date. */
+const nextUntil = (text) => async (page) => {
+	for (let i = 0; i < 6; i++) {
+		if (await page.getByText(text).first().isVisible()) return;
+		await press("Next month")(page);
+	}
+	await page.getByText(text).first().waitFor({ timeout: 5_000 });
+};
+interactions.push(
+	{
+		name: "bill calendar: the Member's month",
+		path: "bill-calendar?as=member",
+		forced: true,
+		run: onBillCalendar(),
+	},
+	{
+		name: "bill calendar: the Admin's month",
+		path: "bill-calendar?as=admin",
+		run: onBillCalendar(),
+	},
+	{
+		name: "bill calendar: a month where the forecast ends",
+		path: "bill-calendar?as=member",
+		run: onBillCalendar(nextUntil("Days after that are")),
+	},
+	{
+		name: "bill calendar: a month beyond the forecast",
+		path: "bill-calendar?as=member",
+		forced: true,
+		run: onBillCalendar(nextUntil("past the forecast")),
+	},
+);
+
 // Savings plans (/plans): the Member's list, the Admin's (the private plan as an amount only), the form open, every mistake on its field, a Check with its options, a plan saved, nothing fitting, Close asking first and closing, money set aside, and the menu.
 const PLANS = "plans?as=member";
 const onPlans =
@@ -2290,7 +2402,7 @@ interactions.push(
 		path: VALUES,
 		run: onValues(
 			(p) => p.getByRole("textbox", { name: "Find a setting" }).fill("cushion"),
-			(p) => p.getByText("Showing 1 of 25.", { exact: false }).waitFor({ timeout: 5_000 }),
+			(p) => p.getByText("Showing 2 of 27.", { exact: false }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -2785,7 +2897,7 @@ const ledgerEdits = () => [
 		forced: true,
 		run: onLedger(
 			pressEntry("Lurch Hardware"),
-			(p) => p.getByLabel("Amount").fill("abc"),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("abc"),
 			(p) => p.getByLabel("Which day?").fill("2030-01-01"),
 			press("Save changes"),
 			seeText(/^Nothing was saved/),
@@ -3081,7 +3193,7 @@ interactions.push(
 		path: LEDGER,
 		run: onLedger(
 			openAdd,
-			(p) => p.getByLabel("Amount").fill("12.50"),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("12.50"),
 			(p) => p.getByLabel("What is it?").fill("coffee"),
 			(p) => p.getByLabel("Which day?").fill("2026-12-01"),
 			press("Add transaction"),
@@ -3098,7 +3210,7 @@ interactions.push(
 		forced: true,
 		run: onLedger(
 			openAdd,
-			(p) => p.getByLabel("Amount").fill("6.40"),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("6.40"),
 			(p) => p.getByLabel("What is it?").fill("tea"),
 			press("Add transaction"),
 			(p) => p.getByRole("button", { name: "Undo adding tea" }).waitFor({ timeout: 5_000 }),
@@ -3228,12 +3340,18 @@ const result = await runA11yChecks({
 				"bob?as=admin&mock=error",
 				"bob",
 				"plans?as=member",
+				"report?as=member",
 				"plans?as=admin",
 				"plans?as=member&plans=empty",
 				"plans?as=member&plans=lean",
 				"plans?as=member&mock=loading",
 				"plans?as=member&mock=error",
 				"plans",
+				"report?as=member",
+				"report?as=admin",
+				"report?as=member&bugreport=off",
+				"report?as=member&mock=loading",
+				"report?as=member&mock=error",
 				"money-movements?as=admin",
 				"money-movements?as=admin&movements=empty",
 				"money-movements?as=admin&movements=problems",
@@ -3282,6 +3400,10 @@ const result = await runA11yChecks({
 				"recurring?as=admin&recurring=problems",
 				"envelopes?as=admin",
 				"envelopes?as=member",
+				"bill-calendar?as=admin",
+				"bill-calendar?as=member",
+				"bill-calendar?as=admin&mock=bad",
+				"bill-calendar?as=member&mock=tight",
 				"envelopes/groceries?as=admin",
 				"envelopes/fester?as=admin",
 				"bob?as=admin",

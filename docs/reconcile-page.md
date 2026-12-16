@@ -83,7 +83,7 @@ thousands of runs stays quick (core's view model sorts and counts them, and word
 ## Undo the last reconcile
 
 Reconcile writes on its own every hour: it adds the bank's new lines and fixes the amounts and days of the ones you typed in.
-If a run got something wrong, **Undo the last reconcile** takes back what that run wrote (MR-250).
+If a run got something wrong, **Undo the last reconcile** takes back what that run wrote (MR-370).
 
 - **Which run.** The newest live run that added or changed at least one line. Quiet runs, dry runs and failed runs wrote nothing, so
   they are skipped over. It is **once**: after an undo the card says `Undone <when>: ...` and the run in History says `Undone <when>.`.
@@ -113,7 +113,7 @@ If a run got something wrong, **Undo the last reconcile** takes back what that r
 
 A read-only list below History (folded behind "Activity: who changed what" on a phone, read when opened): the recent audit lines in
 plain words, newest first, 25 at a time with **Show more**, and a filter (native radio buttons) by area: Everything, Reconcile, Ledger
-lines, Names and rules, Envelopes and plans, Settings and bank, Accounts and people, Other (MR-251). A line says who (a person, or
+lines, Names and rules, Envelopes and plans, Settings and bank, Accounts and people, Other (MR-371). A line says who (a person, or
 "Reconcile" or "The app"), what ("changed an alias", "ran and added 1 line and changed 1 line") and when. It holds **no amounts, notes,
 or names of merchants or envelopes**, and never the before-and-after text the audit keeps; queued jobs and bookkeeping aren't listed.
 Reconcile runs and undos appear in it, and so do changes to aliases and settings.

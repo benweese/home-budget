@@ -7,7 +7,7 @@ import type { ReconcileSnapshot, UndoOffer } from "@home-budget/core";
 import { ReconcilePage } from "../../src/pages/reconcile/ReconcilePage.tsx";
 import { mount } from "./render.tsx";
 
-// "Undo the last reconcile" (MR-250) and the change history (MR-251) on the Reconcile page, in every state.
+// "Undo the last reconcile" (MR-370) and the change history (MR-371) on the Reconcile page, in every state.
 
 async function open(
 	options: MockOptions = {},

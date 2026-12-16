@@ -1,5 +1,5 @@
 /**
- * "Undo the last reconcile" (MR-250, MR-251): reading what can be taken back, and taking it back.
+ * "Undo the last reconcile" (MR-370, MR-371): reading what can be taken back, and taking it back.
  *
  * Core decides (`planUndo`: which run, which lines are still untouched); this file loads the facts and writes. The write is one
  * `db.batch` made only of SQL that decides again for itself, so a person's edit, a later pull or a second press between the read and

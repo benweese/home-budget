@@ -12,7 +12,7 @@ Morticia the member, Wednesday and Pugsley the kids. Every name, date and amount
 - No real values ever: invent new names, merchants and amounts in the same spirit.
 - `forecastInput` (with `openingBalanceCents`) is the forecast's input; `test/forecast.golden.test.ts` holds the golden
   90-day series (`test/forecast-golden.ts`).
-- `partnerSnapshot()` is what Partner's page reads (as Morticia, or Gomez); `staleSnapshot`, `emptySnapshot`, `overSnapshot`
+- `partnerSnapshot()` is what Partner's page reads (as Morticia, or Gomez); it carries four `added` facts on existing entries (the plain demo's "Recent adds" list: none moves a balance; the bank's own lines are never "added"), and `emptySnapshot` drops them; `staleSnapshot`, `emptySnapshot`, `overSnapshot`
   and `lockSnapshot` put it in each state. `test/partner.golden.test.ts` holds one worked example per answer.
 - `dashboardSnapshot()` is Partner's snapshot plus the dashboard's facts (`withDashboardFacts`); `tightSnapshot`,
   `badSnapshot` and `unlockedSnapshot` add the verdict and mortgage-window states. `test/dashboard.golden.test.ts`

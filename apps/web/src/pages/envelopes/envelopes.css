@@ -249,3 +249,15 @@
 .env-weekly-card .hb-table .hb-money {
 	white-space: nowrap;
 }
+
+/* A fund's goal line (MR-320): the word and icon in a chip, then the sentence, then the pace, each on its own when the row is narrow. */
+.env-goal {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-2) var(--hb-space-3);
+}
+
+.env-goal-term {
+	font-weight: 600;
+}

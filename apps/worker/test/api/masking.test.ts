@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { API_ROUTES } from "../../src/api/access.ts";
 import { privacyFor, PRIVATE_NAME } from "../../src/api/privacy.ts";
 import type { Household } from "../../src/api/load.ts";
-import { auditHistoryPageSchema, envelopesSnapshotSchema } from "@home-budget/core/wire";
+import { auditHistoryPageSchema, envelopesSnapshotSchema, yearReviewViewSchema } from "@home-budget/core/wire";
 import { call, client, ok, seedApi, sql } from "./helpers.ts";
 import { OTHER_KEY, TEST_KEY } from "../simplefin/keys.ts";
 
@@ -84,6 +84,9 @@ describe("a private envelope", () => {
 			"/api/dashboard",
 			"/api/dashboard?layout=admin",
 			"/api/dashboard?layout=member",
+			"/api/insights",
+			"/api/year-review",
+			"/api/year-review?year=2026",
 		];
 		for (const [as, secret] of [
 			["morticia", /train|trains/i],
@@ -94,6 +97,60 @@ describe("a private envelope", () => {
 				expect(res.status, `${as} ${path}`).toBe(200);
 				const body = await res.text();
 				expect(body, `${as} must not see the other person's private envelope in ${path}`).not.toMatch(secret);
+			}
+		}
+	});
+
+	// The $30.00 more in her envelope is the charge the file's `surprise` setup already made.
+	test("the year in review counts another person's private envelope and a purchase ticked Private, and names neither", async () => {
+		const buy = async (
+			id: string,
+			cents: number,
+			note: string,
+			envelope: string,
+			privateBy: string | null,
+		) => {
+			await sql(
+				`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_by, created_at, updated_at, private_by)
+				 VALUES ('${id}', '2026-12-02', -${String(cents)}, 'posted', 'typed', 0, '${note}', 'morticia', 'morticia', '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z', ${privateBy === null ? "NULL" : `'${privateBy}'`})`,
+			);
+			await sql(
+				`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) VALUES ('${id}', 0, '${envelope}', ${String(cents)})`,
+			);
+		};
+		await buy("yr-cobweb", 31_300, "Cobweb Boutique", "surprise", null);
+		await buy("yr-locomotive", 6_500, "Gomez Locomotive Ltd", "trains", null);
+		await buy("yr-hush", 4_100, "Hush Hush Gifts", "eatingout", "morticia");
+		await buy("yr-rail", 2_700, "Gomez Rail Sundries", "eatingout", "gomez");
+		const read = async (as: "gomez" | "morticia") =>
+			yearReviewViewSchema.parse(await (await call("/api/year-review", { as })).json());
+		const gomez = await read("gomez");
+		const gomezText = JSON.stringify(gomez);
+		// Gomez never reads Morticia's envelope or what she ticked Private: both count, as "Private" and as a private total.
+		expect(gomezText).not.toMatch(/Fester surprise|Cobweb|Hush|surprise/i);
+		expect(gomez.byEnvelope.find((r) => r.hidden)).toMatchObject({ name: "Private", cents: 31_300 + 3_000 });
+		expect(gomez.merchants.rows.some((r) => r.name === "Hush Hush Gifts")).toBe(false);
+		expect(gomez.merchants.privateCents).toBeGreaterThanOrEqual(4_100);
+		// His own private envelope and his own tick are named to him.
+		expect(gomez.byEnvelope.find((r) => r.id === "trains")).toMatchObject({ hidden: false });
+		expect(gomez.merchants.rows.some((r) => r.name.includes("Gomez Rail Sundries"))).toBe(true);
+		const morticia = await read("morticia");
+		const morticiaText = JSON.stringify(morticia);
+		expect(morticiaText).not.toMatch(/train|Locomotive|Model Rail|Gomez Rail/i);
+		expect(morticia.byEnvelope.find((r) => r.id === "surprise")).toMatchObject({
+			name: "Fester surprise",
+			hidden: false,
+			cents: 31_300 + 3_000,
+		});
+		expect(morticia.byEnvelope.some((r) => r.hidden && r.name === "Private")).toBe(true);
+		expect(morticia.merchants.rows.some((r) => r.name === "Hush Hush Gifts")).toBe(true);
+		expect(morticia.merchants.privateCents).toBeGreaterThanOrEqual(2_700);
+		// The totals are the same for both people; only what is named differs.
+		expect(morticia.totalCents).toBe(gomez.totalCents);
+		expect(morticia.count).toBe(gomez.count);
+		for (const view of [gomez, morticia]) {
+			for (const id of view.byEnvelope.filter((r) => r.hidden).map((r) => r.id)) {
+				expect(id).toMatch(/^private-\d+$/);
 			}
 		}
 	});
@@ -455,7 +512,7 @@ describe("a stored SimpleFIN connection never appears in any answer", () => {
 	});
 });
 
-describe("the change history and the undo offer (MR-250, MR-251)", () => {
+describe("the change history and the undo offer (MR-370, MR-371)", () => {
 	test("hold nothing of a private envelope or its charge, for the Admin either", async () => {
 		// Morticia's audit lines for the private charge hold its words, as the page editors' lines do.
 		await sql(

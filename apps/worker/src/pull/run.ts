@@ -87,7 +87,7 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 		db.select().from(t.accounts).where(isNull(t.accounts.archivedAt)).orderBy(asc(t.accounts.id)),
 		db.select().from(t.rollState).orderBy(asc(t.rollState.entryId)),
 		db.select().from(t.jobHealth),
-		// The bank lines whose added entry an undo took back: this pull leaves them out (MR-251).
+		// The bank lines whose added entry an undo took back: this pull leaves them out (MR-371).
 		db
 			.select({
 				kind: t.reconcileChanges.kind,
