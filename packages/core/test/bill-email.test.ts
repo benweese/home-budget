@@ -8,6 +8,8 @@ import {
 	billNeedsCheck,
 	billProposedLine,
 	billSetLine,
+	billUnmatchedLine,
+	countBillCandidates,
 	billText,
 	billWords,
 	htmlToText,
@@ -591,6 +593,49 @@ describe("the lines the household reads", () => {
 	it("says a proposal was only noted", () => {
 		expect(billProposedLine("Water", "2027-01", -4_000)).toContain("Found Water for January 2027 at $40.00");
 		expect(billMonthWords("2026-13")).toBe("2026-13 2026");
+	});
+});
+
+describe("the unmatched lines say what was looked for, never the email's words", () => {
+	it("a name it could not find: the amount, how many bills were compared, and what to do", () => {
+		expect(billUnmatchedLine(12_886, "none", 6)).toBe(
+			"Couldn't match this bill ($128.86) to a recurring bill, so nothing was changed. I compared it with 6 monthly or yearly bills on your Recurring list. I look for the vendor's name (at least 4 letters) from that list in the email's subject and body. Rename the item, or add the vendor's wording as an alias.",
+		);
+	});
+
+	it("one bill is singular, none says so, and a credit-sized figure shows as a size", () => {
+		expect(billUnmatchedLine(5_000, "none", 1)).toContain("compared it with 1 monthly or yearly bill on");
+		expect(billUnmatchedLine(5_000, "none", 0)).toContain("I found no monthly or yearly bills");
+		expect(billUnmatchedLine(5_000, "none", 0)).not.toContain("compared it with");
+		expect(billUnmatchedLine(-5_000, "none", 2)).toContain("($50.00)");
+	});
+
+	it("more than one fit: says so and asks for more specific names", () => {
+		expect(billUnmatchedLine(12_886, "ambiguous", 6)).toBe(
+			"This bill ($128.86) fits more than one of your recurring bills, so nothing was changed. Make the names more specific, or set it on the Lynx Ledger.",
+		);
+	});
+
+	it("counts only the items a bill can be (monthly or yearly, money out, not a paycheck)", () => {
+		const base = {
+			id: "a",
+			names: ["Water"],
+			amountCents: -4_000,
+			day: 1,
+			unit: "month",
+			paycheck: false,
+		} as const;
+		expect(
+			countBillCandidates([
+				base,
+				{ ...base, id: "b", unit: "year" },
+				{ ...base, id: "c", unit: "week" },
+				{ ...base, id: "d", amountCents: 4_000 },
+				{ ...base, id: "e", amountCents: 0 },
+				{ ...base, id: "f", paycheck: true },
+			]),
+		).toBe(2);
+		expect(countBillCandidates([])).toBe(0);
 	});
 });
 

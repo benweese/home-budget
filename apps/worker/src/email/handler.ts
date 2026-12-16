@@ -10,18 +10,20 @@
  * - every audit line and every Discord post is capped per hour (`audit.ts`); the raw stream and the text read are bounded;
  * - a result that is ambiguous or unreadable is never guessed; a bill far from the last actual
  *   (more than 50% AND more than $100.00) is posted to Discord as "Check this bill" and not written;
- * - no email body, subject, sender or address is kept: an audit line holds the outcome, ids, a month, cents and a hash;
+ * - no email body, subject, sender or address is kept: an audit line holds the outcome, ids, a month, cents, a hash and what
+ *   Discord answered (`post`);
  * - the handler NEVER throws (a throw bounces the mail back to the sender), never logs, and never replies.
  */
 
 import {
-	BILL_UNMATCHED_LINE,
 	BILL_UNREAD_LINE,
 	addDays,
 	billCheckLine,
 	billProposedLine,
 	billSetLine,
 	billText,
+	billUnmatchedLine,
+	countBillCandidates,
 	matchBill,
 	parseBillEmail,
 	type BillItem,
@@ -34,7 +36,7 @@ import type { Bindings } from "../api/env.ts";
 import { createDb, type Db } from "../db/index.ts";
 import { scheduleFromRow } from "../db/map.ts";
 import * as t from "../db/schema.ts";
-import { sendText } from "../notify/discord.ts";
+import { sendText, type SendResult } from "../notify/discord.ts";
 import type { Fetch } from "../simplefin/client.ts";
 import {
 	alreadyHandled,
@@ -43,6 +45,7 @@ import {
 	mayPost,
 	messageRef,
 	type AuditDetail,
+	type PostResult,
 	type BillEmailOutcome,
 } from "./audit.ts";
 import { setOccurrenceAmount, type OccurrenceResult } from "./occurrence.ts";
@@ -150,10 +153,15 @@ export async function readCapped(
 	return bytes;
 }
 
-async function say(env: Bindings, text: string, send: Fetch | undefined): Promise<void> {
-	await (send === undefined
-		? sendText(env.DISCORD_WEBHOOK_URL, text)
-		: sendText(env.DISCORD_WEBHOOK_URL, text, send));
+async function say(env: Bindings, text: string, send: Fetch | undefined): Promise<SendResult> {
+	try {
+		return await (send === undefined
+			? sendText(env.DISCORD_WEBHOOK_URL, text)
+			: sendText(env.DISCORD_WEBHOOK_URL, text, send));
+	} catch {
+		// `sendText` never throws; this keeps that promise here too.
+		return "failed";
+	}
 }
 
 /**
@@ -218,8 +226,11 @@ export async function handleBillEmail(
 			maxHeadersSize: 65_536,
 		});
 		const report = async (outcome: BillEmailOutcome, detail: AuditDetail, line: string): Promise<void> => {
-			const written = await auditBillEmail(conn, at, ref, outcome, detail);
-			if (written && (await mayPost(conn, at))) await say(env, line, deps.send);
+			// Post first, then write the line with Discord's answer: the audit log is append-only (a trigger refuses an UPDATE), and
+			// the line may not be added to afterwards. A message past the cap writes no line at all, so it posts nothing either.
+			if (await auditFull(conn, at)) return;
+			const post: PostResult = (await mayPost(conn, at)) ? await say(env, line, deps.send) : "capped";
+			await auditBillEmail(conn, at, ref, outcome, { ...detail, post });
 		};
 		const settingRows = await db.select(t.settingColumns).from(t.settings);
 		const clock = clockAt(now, false, settingRows);
@@ -242,7 +253,11 @@ export async function handleBillEmail(
 			items,
 		});
 		if (found.kind !== "match") {
-			await report("unmatched", { reason: found.kind, amountCents: parsed.amountCents }, BILL_UNMATCHED_LINE);
+			await report(
+				"unmatched",
+				{ reason: found.kind, amountCents: parsed.amountCents },
+				billUnmatchedLine(parsed.amountCents, found.kind, countBillCandidates(items)),
+			);
 			return "unmatched";
 		}
 		const row = await db.select().from(t.recurring).where(eq(t.recurring.id, found.itemId)).get();

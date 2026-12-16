@@ -27,14 +27,15 @@ The rules are MR-340 in [Money rules](./money-rules#forwarded-bills); the safety
      "Set Cobweb Power & Light for December 2026 to $84.12 (from your email). To undo, put that month's line back to its usual
      amount on the Lynx Ledger." Only that month changes; the bill's rule is never edited.
    - **A big change, a far-off date, or no date:** "Check this bill: ..." and **nothing changes**. Set it by hand if it is right.
-   - **Can't read it or can't tell which bill:** one line saying so; nothing changes.
+   - **Can't read it or can't tell which bill:** one line saying so (for a bill it can't place, it says what it looked for and how
+     many of your bills it compared with, never the email's own words); nothing changes. See [Troubleshooting](#troubleshooting).
 
 > **Today:** setting one month from an email is not switched on: the per-occurrence writer records a signed-in person (`changed_by` and the request row are NOT NULL keys to people, with no system person) and keys on the schedule's own date, which an email does not have (ADR 0050). Until it is, Bob reads the bill, records
 > what it would have set, and says "Found ... Setting one month from an email isn't switched on yet, so nothing was changed."
 > Everything else (the allowlist, the checks, the Check lines) works now.
 
 Nothing from the email is kept: no body, subject or address. The audit log holds the outcome, the bill's id, the month, the
-amount and a short hash of the message id. Sending the same message twice sets it once (two copies arriving at the same instant
+amount, what Discord answered and a short hash of the message id. Sending the same message twice sets it once (two copies arriving at the same instant
 can both get through; that is harmless). The Worker writes at most 20 audit lines and posts at most 5 Discord lines an hour: more
 mail than that in an hour is ignored until the hour has passed.
 
@@ -121,6 +122,39 @@ Due Dec 15, 2026'
 The `From:` header must be the same address as `from=`. **(unverified here:** the endpoint and request shape follow the example in
 the changelog entry above; the dedicated local-development page was not reachable from this session and this command was not run
 in this change. The automated tests are what cover the handler.) Nothing is sent to Discord unless a webhook is set.
+
+## Troubleshooting
+
+Forwarded a bill and nothing (or the wrong thing) came back? Read the newest audit lines. In the D1 console (**Storage & databases** >
+**D1** > your database > **Console**), run:
+
+```sql
+SELECT at, action, after FROM audit_log WHERE table_name='bill_email' ORDER BY id DESC LIMIT 5;
+```
+
+`action` is `bill-email-` plus the outcome. `after` is JSON: `outcome`, a `reason`, the bill's `recurringId`, `month`, `amountCents`
+and `post`. `post` is what happened to the Discord line, so you can tell "it never tried" from "Discord said no":
+
+| `post`      | Meaning                                                             | What to do                                                  |
+| ----------- | ------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `sent`      | Discord took the line.                                              | Look in the channel the webhook posts to.                   |
+| `off`       | `DISCORD_WEBHOOK_URL` is not set.                                   | Set the secret (see [Deploy](./deploy)).                    |
+| `bad-url`   | The secret is not a Discord webhook address.                        | Paste the full webhook URL again; no spaces, no extra path. |
+| `failed`    | Discord, the network or its rate limit said no.                     | Try again later; check the webhook still exists in Discord. |
+| `capped`    | 5 lines were already posted this hour.                              | Wait an hour; the audit lines are still all written.        |
+| (no `post`) | Nothing is posted for this outcome (a drop, a duplicate, an error). | See the next table.                                         |
+
+| `outcome` / `reason`                                                       | Why                                                                                                                                 | What to do                                                                                                  |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `unmatched` / `none`                                                       | No recurring bill's name appears as whole words in the email's subject or body. The Discord line says how many bills were compared. | Give the item a name that matches the vendor (at least 4 letters), or add the vendor's wording as an alias. |
+| `unmatched` / `ambiguous`                                                  | More than one bill fits (two bills from one vendor with a similar day and amount).                                                  | Make the names more specific, or set the month by hand on the Lynx Ledger.                                  |
+| `unread` / `no-amount`, `ambiguous-amount`, `zero-amount`, `too-large`     | No single "amount due" figure was found.                                                                                            | Set it by hand; forward the whole message, not a PDF.                                                       |
+| `check` / `no-date`, `date-far`, `big-change`                              | Found the bill but a person should confirm.                                                                                         | Set it on the Lynx Ledger if it is right.                                                                   |
+| `drop` / `sender-not-allowed`, `auth-failed`, `from-mismatch`, `too-large` | Stopped at the door, silently on purpose.                                                                                           | Forward from an address on the allowlist.                                                                   |
+| `error`                                                                    | A bug; `reason` is its class name.                                                                                                  | Report it; the mail was not bounced.                                                                        |
+| no line at all                                                             | The feature is off (no `BILL_EMAIL_ALLOWLIST`), or 20 lines were already written this hour.                                         | Set the secret, or wait an hour.                                                                            |
+
+The line is written just after the post, so a crash in between would leave a Discord line and no audit line.
 
 ## Limits
 

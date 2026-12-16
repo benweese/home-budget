@@ -338,6 +338,16 @@ export const BILL_DAY_TOLERANCE = 10;
 /** The tighter nearness that tells two items of one vendor apart. */
 export const BILL_PICK_DAY_TOLERANCE = 5;
 
+/** Only a monthly or yearly item that takes money out and is not a paycheck can be a bill. */
+function canBeBill(item: BillItem): boolean {
+	return item.unit !== "week" && item.amountCents < 0 && !item.paycheck;
+}
+
+/** How many of these items {@link matchBill} can compare an email with (a count only: it says nothing about any one item). */
+export function countBillCandidates(items: readonly BillItem[]): number {
+	return items.filter(canBeBill).length;
+}
+
 function hasName(words: string, item: BillItem): boolean {
 	const hay = ` ${words} `;
 	return item.names.some((name) => {
@@ -396,9 +406,7 @@ export function matchBill(input: {
 }): BillMatch {
 	const words = billWords(input.haystack);
 	const dueDay = input.due === undefined ? undefined : resolveDue(input.due, input.today);
-	let candidates = input.items.filter(
-		(i) => i.unit !== "week" && i.amountCents < 0 && !i.paycheck && hasName(words, i),
-	);
+	let candidates = input.items.filter((i) => canBeBill(i) && hasName(words, i));
 	if (candidates.length === 0) return { kind: "none" };
 	if (candidates.length > 1) {
 		if (dueDay !== undefined) {

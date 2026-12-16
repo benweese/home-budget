@@ -20,6 +20,7 @@ import {
 	type InboundEmail,
 } from "../../src/email/handler.ts";
 import app from "../../src/index.ts";
+import type { Fetch } from "../../src/simplefin/client.ts";
 import { localBindings, seedApi } from "../api/helpers.ts";
 
 seedApi();
@@ -169,6 +170,7 @@ describe("a bill from an allowed sender", () => {
 			amountCents: 8_412,
 			expectedCents: 8_412,
 			month: "2026-12",
+			post: "sent",
 		});
 		// The rule itself is never touched.
 		const rule = await createDb(env.DB).select().from(t.recurring).where(eq(t.recurring.id, POWER)).get();
@@ -262,7 +264,11 @@ describe("a bill from an allowed sender", () => {
 		expect(said(spy)).toHaveLength(1);
 		const ref = await refOf(m);
 		const row = (await lines("bill-email-unread")).find((r) => r.recordId === ref);
-		expect(JSON.parse(row?.after ?? "null")).toEqual({ outcome: "unread", reason: "ambiguous-amount" });
+		expect(JSON.parse(row?.after ?? "null")).toEqual({
+			outcome: "unread",
+			reason: "ambiguous-amount",
+			post: "sent",
+		});
 	});
 
 	test("a vendor it doesn't know is 'unmatched'", async () => {
@@ -272,7 +278,57 @@ describe("a bill from an allowed sender", () => {
 			body: "Ghoulflix\nAmount due: $15.00\nDue Dec 15, 2026",
 		});
 		expect(await handleBillEmail(m, bindings(), { now: NOW })).toBe("unmatched");
-		expect(said(spy)[0]).toContain("couldn't tell which of your recurring bills");
+		const line = said(spy)[0] ?? "";
+		expect(line).toContain("Couldn't match this bill ($15.00)");
+		expect(line).toMatch(/I compared it with \d+ monthly or yearly bills on your Recurring list/);
+		expect(line).toContain("vendor's name (at least 4 letters)");
+		// Nothing from the email is posted: not its subject, nor its vendor's words.
+		expect(line).not.toMatch(/ghoulflix/i);
+	});
+
+	test("the unmatched audit line keeps the reason and amount, and no email words", async () => {
+		spyFetch();
+		const m = mail({
+			subject: "Fwd: Ghoulflix bill",
+			body: "Ghoulflix\nAmount due: $15.00\nDue Dec 15, 2026",
+		});
+		expect(await handleBillEmail(m, bindings(), { now: NOW })).toBe("unmatched");
+		const ref = await refOf(m);
+		const row = (await lines("bill-email-unmatched")).find((r) => r.recordId === ref);
+		expect(JSON.parse(row?.after ?? "null")).toEqual({
+			outcome: "unmatched",
+			reason: "none",
+			amountCents: 1_500,
+			post: "sent",
+		});
+		expect(row?.after).not.toMatch(/ghoulflix/i);
+	});
+
+	test("two bills that fit equally are 'unmatched' with the 'more than one' line, and no vendor words", async () => {
+		const db = createDb(env.DB);
+		for (const id of ["bill-email-cable-a", "bill-email-cable-b"]) {
+			await db.insert(t.recurring).values(
+				recurringRow(
+					{
+						id,
+						name: "Spectral Cable",
+						amountCents: -5_000,
+						kind: "fixed",
+						schedule: { unit: "month", every: 1, start: "2026-01-20" as never, day: 20, shift: "none" },
+					},
+					AT,
+				),
+			);
+		}
+		const spy = spyFetch();
+		const m = mail({ subject: "Fwd: Spectral Cable", body: "Amount due: $50.00\nDue Dec 20, 2026" });
+		expect(await handleBillEmail(m, bindings(), { now: NOW })).toBe("unmatched");
+		const line = said(spy)[0] ?? "";
+		expect(line).toContain("This bill ($50.00) fits more than one of your recurring bills");
+		expect(line).not.toMatch(/spectral/i);
+		const ref = await refOf(m);
+		const row = (await lines("bill-email-unmatched")).find((r) => r.recordId === ref);
+		expect(JSON.parse(row?.after ?? "null")).toMatchObject({ reason: "ambiguous", post: "sent" });
 	});
 
 	test("the same message delivered twice is handled once", async () => {
@@ -299,6 +355,79 @@ describe("a bill from an allowed sender", () => {
 	test("a Discord outage never makes it throw", async () => {
 		vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("down"));
 		expect(await handleBillEmail(mail(), bindings(), { now: NOW })).toBe("proposed");
+	});
+});
+
+describe("the audit line says what Discord answered", () => {
+	const postOf = async (m: InboundEmail, action: string): Promise<unknown> => {
+		const ref = await refOf(m);
+		const rows = (await lines(action)).filter((r) => r.recordId === ref);
+		expect(rows).toHaveLength(1);
+		return (JSON.parse(rows[0]?.after ?? "null") as { post?: unknown }).post;
+	};
+	const answer =
+		(status: number): Fetch =>
+		() =>
+			Promise.resolve(new Response(null, { status }));
+
+	test.each([
+		["sent", bindings(), answer(204)],
+		["failed", bindings(), answer(429)],
+		["failed", bindings(), () => Promise.reject(new Error("down"))],
+		["off", { ...bindings(), DISCORD_WEBHOOK_URL: undefined }, answer(204)],
+		["bad-url", bindings({ DISCORD_WEBHOOK_URL: "https://example.com/not-a-hook" }), answer(204)],
+	] as const)("post: %s", async (post, env2, send) => {
+		const m = mail();
+		expect(await handleBillEmail(m, env2, { now: NOW, send })).toBe("proposed");
+		expect(await postOf(m, "bill-email-proposed")).toBe(post);
+	});
+
+	test("it is the same line, not a second one, and the amounts and ids stay", async () => {
+		const m = mail();
+		await handleBillEmail(m, bindings(), { now: NOW, send: answer(204) });
+		// The proposal writer's own `bill-email-proposal` line is the only other one; no second `proposed` line.
+		expect(await thisHour("bill-email-proposed")).toHaveLength(1);
+		const ref = await refOf(m);
+		const row = (await lines("bill-email-proposed")).find((r) => r.recordId === ref);
+		expect(JSON.parse(row?.after ?? "null")).toMatchObject({
+			outcome: "proposed",
+			recurringId: POWER,
+			amountCents: 8_412,
+			post: "sent",
+		});
+	});
+
+	test("past the hour's post cap the line says capped, and nothing is sent", async () => {
+		const send = vi.fn(answer(204));
+		const refs: InboundEmail[] = [];
+		for (let i = 0; i < POSTS_PER_HOUR + 1; i++) {
+			const m = mail({ body: "nothing to see" });
+			refs.push(m);
+			await handleBillEmail(m, bindings(), { now: NOW, send });
+		}
+		expect(send).toHaveBeenCalledTimes(POSTS_PER_HOUR);
+		const last = refs.at(-1);
+		expect(last).toBeDefined();
+		if (last) expect(await postOf(last, "bill-email-unread")).toBe("capped");
+		const first = refs.at(0);
+		if (first) expect(await postOf(first, "bill-email-unread")).toBe("sent");
+	});
+
+	test("a drop keeps its line as it was: no post field", async () => {
+		const send = vi.fn(answer(204));
+		const m = mail({ from: "stranger@example.com" });
+		await handleBillEmail(m, bindings(), { now: NOW, send });
+		expect(await postOf(m, "bill-email-drop")).toBeUndefined();
+		expect(send).not.toHaveBeenCalled();
+	});
+
+	test("a check line and an unread line get it too", async () => {
+		const check = mail({ body: "Amount due: $460.00\nDue Dec 15, 2026" });
+		expect(await handleBillEmail(check, bindings(), { now: NOW, send: answer(204) })).toBe("check");
+		expect(await postOf(check, "bill-email-check")).toBe("sent");
+		const unread = mail({ body: "nothing to see" });
+		expect(await handleBillEmail(unread, bindings(), { now: NOW, send: answer(500) })).toBe("unread");
+		expect(await postOf(unread, "bill-email-unread")).toBe("failed");
 	});
 });
 
