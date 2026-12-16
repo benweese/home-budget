@@ -53,7 +53,8 @@ jobs:
             if echo "$files" | grep -Eq '^(apps/web/|packages/ui-tokens/|\.github/workflows/e2e\.yml$)'; then webkit=true; fi
           fi
           echo "webkit=$webkit" >> "$GITHUB_OUTPUT"
-          if [ "$webkit" = "true" ] || [ "$EVENT" = "push" ]; then
+          # This job only runs Chromium: WebKit is installed here just to keep the cache warm (a push or a manual run).
+          if [ "$EVENT" = "push" ] || [ "$EVENT" = "workflow_dispatch" ]; then
             echo "install=chromium webkit" >> "$GITHUB_OUTPUT"
           else
             echo "install=chromium" >> "$GITHUB_OUTPUT"
