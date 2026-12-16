@@ -491,6 +491,10 @@ test("the skip link is the first thing Tab reaches, at every width, and it moves
 		const root = await shell("member", width);
 		(document.activeElement as HTMLElement | null)?.blur();
 		await userEvent.tab();
+		// The first real Tab of a page can be swallowed while the browser window takes focus: focus is still on the body, so
+		// press again (from the top of the page, so it still has to land on the skip link and nowhere else).
+		for (let tries = 0; tries < 3 && document.activeElement === document.body; tries += 1)
+			await userEvent.tab();
 		expect(document.activeElement?.textContent, `${String(width)}px`).toBe("Skip to main content");
 		expect(document.activeElement?.getAttribute("href")).toBe("#main");
 		await userEvent.keyboard("{Enter}");
