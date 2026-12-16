@@ -193,8 +193,8 @@ The same tick also checks, after the brief, whether the forecast dips under a fl
 Like the brief it is not a job in the dispatcher's table (no hour, no `JobKind`, **no cron of its own**: it rides the one hourly trigger) and
 is **stateless**.
 
-- **On only when both are there:** the `DISCORD_WEBHOOK_URL` secret and the optional Setting `low_balance_floor` (whole cents, 0 or more). No
-  floor, a turned-off one or one that can't be read means no alert, and then the tick does not read the forecast for it.
+- **On only when both are there:** the `DISCORD_WEBHOOK_URL` secret and a level to measure against: the optional Setting `low_balance_floor` (whole cents, 0 or more), else the `cushion`. A blank or
+  unreadable floor counts as not set; with no usable cushion either there is no alert, and then the tick does not read the forecast for it.
 - **When:** at each tick from 07:00 up to, not including, 21:00 household time, so it never wakes anyone. Each tick asks core's `lowBalanceWarning` about **today and the next 5 days**.
 - **Once per dip:** a post is remembered by an audit line `low-balance@<dip date>@<n>` (table `scheduled_job`, action `alert`; `after` holds the
   balance it was posted with), written only after Discord took the post, like the brief. The same dip day is posted again only when it now ends at

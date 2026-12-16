@@ -193,7 +193,7 @@ describe("the page's words for turn off, edit and remove", () => {
 		expect(offView).toMatchObject({
 			off: true,
 			currentText: "Turned off",
-			fallbackText: "No low-balance alert is sent.",
+			fallbackText: "The alert uses your cushion.",
 			canTurnOff: false,
 		});
 	});

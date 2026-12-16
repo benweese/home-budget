@@ -2,13 +2,13 @@
  * The low-balance alert's schedule (MR-350, `docs/hourly-jobs.md`): at most ONE Discord message per dip, from the hourly tick.
  *
  * Stateless like the morning brief (no table, no migration, no cron of its own): each tick, inside {@link ALERT_FIRST_HOUR}:00 to
- * {@link ALERT_LAST_HOUR}:00 household time and only when the webhook secret is set and the optional `low_balance_floor` Setting has a
- * value, it asks core's `lowBalanceWarning` about the next five days. A dip is posted when it is new, and remembered by an audit line
+ * {@link ALERT_LAST_HOUR}:00 household time and only when the webhook secret is set and there is a level to measure against (the optional
+ * `low_balance_floor` Setting, else the cushion), it asks core's `lowBalanceWarning` about the next five days. A dip is posted when it is new, and remembered by an audit line
  * `low-balance@<dip date>@<n>` (table `scheduled_job`, written ONLY after Discord took the post; its `after` holds the balance it was posted with, so
  * core's `lowBalanceAlertDue` can tell a worse dip from the same one). A failed post leaves nothing behind and is tried again at the next tick.
  *
- * Quiet on purpose: old or missing bank data says nothing (`unknown`), so a stale balance never raises a false alarm; a floor that isn't
- * set, or can't be read, is no alert. Never throws, never logs, never changes what the tick did. The caller passes the webhook in
+ * Quiet on purpose: old or missing bank data says nothing (`unknown`), so a stale balance never raises a false alarm; a household with neither a floor nor a
+ * cushion gets no alert. Never throws, never logs, never changes what the tick did. The caller passes the webhook in
  * (only `scheduled.ts` reads the secret).
  */
 
@@ -21,7 +21,7 @@ import {
 import { and, eq, like } from "drizzle-orm";
 import { clockAt } from "../api/clock.ts";
 import type { Bindings } from "../api/env.ts";
-import { lowBalanceFloorOn } from "../db/settings.ts";
+import { lowBalanceLevelOn } from "../db/settings.ts";
 import { createDb, type Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import { dashboardView } from "../discord/household.ts";
@@ -44,7 +44,7 @@ export type LowBalanceOutcome =
 	| "off"
 	/** Before 07:00 or from 21:00 on (local). */
 	| "not-now"
-	/** No floor is set (or it is turned off, or unreadable). */
+	/** Neither a floor nor a usable cushion is set. */
 	| "no-floor"
 	/** The numbers couldn't be read: nothing was sent. */
 	| "no-data"
@@ -117,7 +117,7 @@ export async function postLowBalanceAlert(
 		const rows = await db.select(t.settingColumns).from(t.settings);
 		const { timeZone, today } = clockAt(now, false, rows);
 		if (!inAlertWindow(momentInZone(now, timeZone).hour)) return "not-now";
-		const floorCents = lowBalanceFloorOn(rows, today);
+		const floorCents = lowBalanceLevelOn(rows, today);
 		if (floorCents === undefined) return "no-floor";
 		let snapshot;
 		try {
@@ -154,9 +154,9 @@ export async function postLowBalanceAlert(
 export async function previewLowBalance(env: Bindings, now: Date, floorCents?: number): Promise<string> {
 	try {
 		const rows = await createDb(env.DB).select(t.settingColumns).from(t.settings);
-		const floor = floorCents ?? lowBalanceFloorOn(rows, clockAt(now, false, rows).today);
+		const floor = floorCents ?? lowBalanceLevelOn(rows, clockAt(now, false, rows).today);
 		if (floor === undefined)
-			return "No floor is set: nothing would be sent. Pass one, in cents, to see a dip.";
+			return "No floor or cushion is set: nothing would be sent. Pass a floor, in cents, to see a dip.";
 		const result = lowBalanceWarning(await dashboardView(env, now), now, {
 			floorCents: floor,
 			lookAheadDays: LOW_BALANCE_LOOK_AHEAD_DAYS,

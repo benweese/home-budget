@@ -6,6 +6,7 @@ import { seedAddams } from "../../src/db/seed.ts";
 import {
 	householdSettings,
 	lowBalanceFloorOn,
+	lowBalanceLevelOn,
 	optionalSettingOn,
 	settingCents,
 	settingCount,
@@ -343,5 +344,37 @@ describe("lowBalanceFloorOn: the optional low-balance alert floor", () => {
 
 	test("the newest row wins", () => {
 		expect(lowBalanceFloorOn([floor("30000"), floor("45000", "2026-12-01")], d("2026-12-03"))).toBe(45_000);
+	});
+});
+
+describe("lowBalanceLevelOn: the floor, or the cushion when none is set", () => {
+	const floor = (value: string, from = "2026-01-01") => row("low_balance_floor", from, value);
+	const cushion = (value: string, from = "2026-01-01") => row("cushion", from, value);
+
+	test("a floor wins over the cushion, zero included", () => {
+		expect(lowBalanceLevelOn([cushion("50000"), floor("30000")], d("2026-12-03"))).toBe(30_000);
+		expect(lowBalanceLevelOn([cushion("50000"), floor("0")], d("2026-12-03"))).toBe(0);
+	});
+
+	test("with no floor row in force the cushion is the level", () => {
+		expect(lowBalanceLevelOn([cushion("50000")], d("2026-12-03"))).toBe(50_000);
+		expect(lowBalanceLevelOn([cushion("50000"), floor("30000", "2026-12-04")], d("2026-12-03"))).toBe(50_000);
+		expect(lowBalanceLevelOn([cushion("40000"), cushion("50000", "2026-12-01")], d("2026-12-03"))).toBe(
+			50_000,
+		);
+	});
+
+	test("a floor that was turned off (blank) or is unreadable counts as not set: the cushion", () => {
+		expect(lowBalanceLevelOn([cushion("50000"), floor("")], d("2026-12-03"))).toBe(50_000);
+		expect(lowBalanceLevelOn([cushion("50000"), floor("abc")], d("2026-12-03"))).toBe(50_000);
+	});
+
+	test("never throws: no cushion, or one that isn't whole cents of zero or more, is no alert", () => {
+		expect(lowBalanceLevelOn([], d("2026-12-03"))).toBeUndefined();
+		expect(lowBalanceLevelOn([cushion("abc")], d("2026-12-03"))).toBeUndefined();
+		expect(lowBalanceLevelOn([cushion("-100")], d("2026-12-03"))).toBeUndefined();
+		expect(
+			lowBalanceLevelOn([cushion("2026-12-04"), cushion("50000", "2026-12-04")], d("2026-12-03")),
+		).toBeUndefined();
 	});
 });

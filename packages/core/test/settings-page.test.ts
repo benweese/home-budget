@@ -263,7 +263,7 @@ describe("the page's words", () => {
 		const floor = view.groups.flatMap((g) => g.rows).find((r) => r.key === "low_balance_floor");
 		expect(floor?.currentText).toBe("Not set");
 		expect(floor?.inForce).toBe(false);
-		expect(floor?.fallbackText).toBe("No low-balance alert is sent.");
+		expect(floor?.fallbackText).toBe("The alert uses your cushion.");
 		expect(view.missing).toEqual([]);
 		const bare = settingsPage(snap([raw("cushion", "2026-01-01", "1")]));
 		expect(bare.missing).toContain("Escrow");
@@ -414,7 +414,7 @@ describe("the value checks", () => {
 	it("the low-balance floor is optional money: zero or more dollars, whole cents, and blank only through Turn off", () => {
 		const spec = settingSpec("low_balance_floor");
 		expect(spec).toMatchObject({ type: "cents", required: false, group: "money" });
-		expect(spec?.fallback).toBe("No low-balance alert is sent.");
+		expect(spec?.fallback).toBe("The alert uses your cushion.");
 		expect(stored("low_balance_floor", "300")).toBe("30000");
 		expect(stored("low_balance_floor", "$1,234.56")).toBe("123456");
 		expect(stored("low_balance_floor", "0")).toBe("0");

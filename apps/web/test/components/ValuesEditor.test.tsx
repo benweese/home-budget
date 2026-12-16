@@ -972,14 +972,16 @@ test("Find a setting narrows the list of sections, says how many settings show, 
 	const { root } = await open();
 	await readyClosed();
 	await findBox().fill("cushion");
-	await expect.element(page.getByText("Showing 1 of 27.", { exact: false })).toBeVisible();
+	await expect.element(page.getByText("Showing 2 of 27.", { exact: false })).toBeVisible();
 	// Sections with nothing to show are gone from the list, and the one left sums up only what matched.
 	expect(sectionButtons(root).map((b) => b.querySelector(".sv-section-name")?.textContent)).toEqual([
 		"Money",
 	]);
-	expect(root.querySelector(".sv-section-sum")?.textContent).toBe("Cushion: $500.00");
+	expect(root.querySelector(".sv-section-sum")?.textContent).toBe(
+		"Cushion: $500.00, Low-balance alert floor: Not set",
+	);
 	await openSection("Money");
-	expect(rowTitles(root)).toEqual(["Cushion"]);
+	expect(rowTitles(root)).toEqual(["Cushion", "Low-balance alert floor"]);
 	await page.getByRole("button", { name: P.backToSections }).click();
 	await findBox().fill("zzzz");
 	await expect.element(page.getByText("No setting matches that.", { exact: false })).toBeVisible();
@@ -1015,7 +1017,7 @@ test("a required setting with no value is a banner that links to its row, flags 
 	await findBox().fill("cushion");
 	await page.getByRole("link", { name: "Go to escrow" }).click();
 	await expect.element(changeButton("escrow")).toHaveFocus();
-	expect(rowTitles(root)).toEqual(["Cushion", "Escrow"]);
+	expect(rowTitles(root)).toEqual(["Cushion", "Escrow", "Low-balance alert floor"]);
 	expect(rowOf(root, "Escrow").querySelector(".sv-value")?.textContent).toBe("Not set");
 	// Inside its section the banner is out of the way (it is the list's).
 	expect(banner?.isConnected).toBe(false);
@@ -1331,7 +1333,7 @@ test("the floor is in Money, 'Not set', with what the app does meanwhile and a C
 	await ready();
 	const row = rowOf(root, "Low-balance alert floor");
 	expect(row.querySelector(".sv-value")?.textContent).toBe("Not set");
-	expect(row.textContent).toContain("No low-balance alert is sent.");
+	expect(row.textContent).toContain("The alert uses your cushion.");
 	await expect.element(changeButton(FLOOR)).toBeVisible();
 	expect(buttonsIn(row).some((b) => /^Turn off/.test(b))).toBe(false);
 });
@@ -1420,5 +1422,5 @@ test("a floor that was turned off says Turned off and that no alert is sent", as
 	await openSection("Money");
 	const row = rowOf(root, "Low-balance alert floor");
 	expect(row.querySelector(".sv-value")?.textContent).toBe("Turned off");
-	expect(row.textContent).toContain("No low-balance alert is sent.");
+	expect(row.textContent).toContain("The alert uses your cushion.");
 });

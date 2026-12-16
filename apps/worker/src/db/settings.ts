@@ -196,6 +196,20 @@ export function lowBalanceFloorOn(rows: readonly SettingRow[], day: IsoDate): nu
 	return Number.isSafeInteger(cents) ? cents : undefined;
 }
 
+/**
+ * What the low-balance alert measures against on a day, in cents: the floor when a usable `low_balance_floor` is in force, else the
+ * household's cushion, so the alert works without a second number to set. A floor that is blank (turned off) or isn't whole cents of 0
+ * or more counts as not set. None only when there is no usable cushion either. Never throws.
+ */
+export function lowBalanceLevelOn(rows: readonly SettingRow[], day: IsoDate): number | undefined {
+	const floor = lowBalanceFloorOn(rows, day);
+	if (floor !== undefined) return floor;
+	const row = settingOn(rows, SETTING_KEYS.cushion, day);
+	if (row === undefined || !/^\d+$/.test(row.value)) return undefined;
+	const cents = Number(row.value);
+	return Number.isSafeInteger(cents) ? cents : undefined;
+}
+
 /** Reads every key the Worker needs as of `day`. Throws (naming the key) when one has no value in force. */
 export function householdSettings(rows: readonly SettingRow[], day: IsoDate): HouseholdSettings {
 	const mode = settingText(rows, SETTING_KEYS.reconcileMode, day);
