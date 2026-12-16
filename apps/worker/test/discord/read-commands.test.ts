@@ -216,6 +216,24 @@ describe("what the Discord numbers are: the same as the Partner page's", () => {
 		expect(reply.content).toContain("Started with $250.00, $250.00 left, Owed to checking $0.00.");
 	});
 
+	test("/funds says where a fund stands against its goal, in core's words (MR-320)", async () => {
+		await env.DB.prepare(
+			"UPDATE envelopes SET fund_target_cents = 60000, fund_target_date = '2026-12-20' WHERE id = 'fester'",
+		).run();
+		try {
+			const snapshot = envelopesSnapshotSchema.parse(await asMorticia("/api/envelope-editor"));
+			const row = envelopesPage(snapshot, "member").open.find((r) => r.id === "fester");
+			expect(row?.goal.state).toBe("behind");
+			const reply = await ask("funds");
+			expect(reply.content).toContain(`Goal: ${row?.goal.short ?? "missing"} ${row?.goal.pace ?? "missing"}`);
+			expect(reply.content).toContain("behind");
+		} finally {
+			await env.DB.prepare(
+				"UPDATE envelopes SET fund_target_cents = NULL, fund_target_date = NULL WHERE id = 'fester'",
+			).run();
+		}
+	});
+
 	test.each([
 		["12.5", { amount: 12.5 }],
 		["an envelope by name", { amount: 12.5, envelope: "Groceries" }],

@@ -173,6 +173,7 @@ describe("the tool catalog", () => {
 			"insights",
 			"flags",
 			"explain_flag",
+			"year_review",
 		]);
 	});
 });
@@ -196,7 +197,17 @@ describe("the chips", () => {
 			"next-payday",
 			"left-this-week",
 			"funds",
+			"subscriptions",
 			"bills-coming",
+			"week-ahead",
+			"year-in-review",
+			"year-hours",
+			"year-leaks",
+			"year-subscriptions",
+			"year-runway",
+			"year-raise",
+			"year-over-budget",
+			"year-weeks",
 			"plan-savings",
 		]);
 	});
@@ -408,6 +419,10 @@ describe("guessToolCall", () => {
 		expect(g("when do we get paid next")).toEqual({ tool: "next_payday" });
 		expect(g("what bills are coming up")).toEqual({ tool: "upcoming" });
 		expect(g("how are the funds")).toEqual({ tool: "funds" });
+		expect(g("any bills this week?")).toEqual({ tool: "week_ahead" });
+		// The week ahead is today and six days: "next week" and "coming week" are another stretch, so they go to the upcoming list.
+		expect(g("what bills are due next week")).toEqual({ tool: "upcoming" });
+		expect(g("what is coming up the coming week")).toEqual({ tool: "upcoming" });
 		expect(g("how much is left in groceries")).toEqual({ tool: "envelopes" });
 		expect(g("tell me a joke")).toBeUndefined();
 	});

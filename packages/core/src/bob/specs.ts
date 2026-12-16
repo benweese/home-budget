@@ -5,7 +5,7 @@
 
 import { FLAG_RULES } from "../flags/types.ts";
 import { TAX_PLACES } from "../sales-tax-places.ts";
-import type { BobNeed, BobRole, BobToolName } from "./types.ts";
+import { BOB_YEAR_TOPICS, type BobNeed, type BobRole, type BobToolName } from "./types.ts";
 
 export interface BobToolSpec {
 	readonly name: BobToolName;
@@ -56,9 +56,18 @@ export const BOB_TOOLS: readonly BobToolSpec[] = [
 	},
 	{
 		name: "funds",
-		summary: "Each fund's balance and what savings owes checking for it.",
+		summary:
+			"Each fund's balance, what savings owes checking for it and, when it has a goal, whether it is on track.",
 		roles: BOTH,
 		need: "partner",
+		explain: true,
+	},
+	{
+		name: "subscriptions",
+		summary:
+			"The running subscriptions, what they cost a month and a year, and which went up in the last 12 months.",
+		roles: BOTH,
+		need: "recurring",
 		explain: true,
 	},
 	{
@@ -66,6 +75,14 @@ export const BOB_TOOLS: readonly BobToolSpec[] = [
 		summary: "The bills and paydays coming in the next 30 days.",
 		roles: BOTH,
 		need: "recurring",
+		explain: true,
+	},
+	{
+		name: "week_ahead",
+		summary:
+			"The bills due in the next 7 days (today and six more), what they come to, the day each falls on and the lowest balance of the week.",
+		roles: BOTH,
+		need: "partner",
 		explain: true,
 	},
 	{
@@ -98,6 +115,16 @@ export const BOB_TOOLS: readonly BobToolSpec[] = [
 		args: `"date": "today", "yesterday", YYYY-MM-DD or MM-DD, only if the question names a day; "rule": one of ${FLAG_RULES.join(", ")}, only if the question says which kind of flag`,
 		roles: BOTH,
 		need: "flags",
+		explain: false,
+	},
+	{
+		name: "year_review",
+		summary:
+			"The year in review (the Year in review page and dashboard card): what was spent this year, the true hourly cost, the leak finder, subscriptions over a year, the runway, paycheck drift, envelope honesty, the best and worst weeks and what the funds saved.",
+		args: `"insight": one of ${BOB_YEAR_TOPICS.join(", ")}, only if the question names one; left out it is the year in a few lines`,
+		roles: BOTH,
+		need: "year_review",
+		// Each sentence is made by core from the household's own figures (store names come from bank lines), so no model rewords them.
 		explain: false,
 	},
 ];

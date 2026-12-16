@@ -13,7 +13,8 @@
  * which way the answer was made, why a fallback happened).
  */
 
-import { dateInZone, parseIsoDate } from "../dates.ts";
+import { addDays, dateInZone, isIsoDate, parseIsoDate, type IsoDate } from "../dates.ts";
+import { borrowAnswerText, planBorrow } from "../borrow-plan.ts";
 import type { PartnerSnapshot } from "../partner.ts";
 import { bobName, factsAnswer } from "./facts.ts";
 import { envelopeNameFor } from "../envelopes.ts";
@@ -21,6 +22,8 @@ import { questionNamesPlace } from "../sales-tax-places.ts";
 import { bobMentions, bobQuestionAmounts, bobQuestionSaysDay, guessToolCall } from "./guess.ts";
 import { BOB_NO_NUMBERS_WORDS } from "./chips.ts";
 import { explainFlagProblem, questionNarrowsFlags } from "./read-question.ts";
+import { isPlainBorrowQuestion, parseBorrowQuestion } from "./borrow-question.ts";
+import { yearReviewProblem } from "./year-review-question.ts";
 import { buildPrompts, explainPrompt, parseToolCall, bobStripThinking } from "./prompts.ts";
 import {
 	bobQuestionSaysNoTax,
@@ -30,6 +33,8 @@ import {
 } from "./spend-question.ts";
 import { BOB_TOOLS, bobRoleMayUse, bobToolSpec, bobToolsForRole, type BobToolSpec } from "./specs.ts";
 import { bobVerifiedAsker, runBobTool } from "./tools.ts";
+import { mayBeWhatIfQuestion, parseWhatIfQuestion } from "./what-if-question.ts";
+import { whatIfAnswer } from "./what-if-answer.ts";
 import { validateAnswer } from "./validate.ts";
 import {
 	BOB_QUESTION_MAX,
@@ -99,7 +104,7 @@ export const BOB_NO_TOOL_WORDS =
 
 /** What Bob can look at, for a question he can't map to a tool. */
 const ALL_SCOPE =
-	"I can look up balances, the tightest day and why, envelopes, funds, paydays, bills, spending insights and warning flags (and why one was raised), and report what the spend check says.";
+	"I can look up balances, the tightest day and why, envelopes, funds, paydays, bills, spending insights, warning flags (and why one was raised) and your year in review, and report what the spend check says.";
 /** Said to a role that may not use every tool (no tool is the admin's alone today, so nobody hears it yet). */
 const SOME_SCOPE =
 	"I can look up some of the household's numbers here, and report what the spend check says.";
@@ -225,6 +230,10 @@ async function snapshotsFor(
 			const flags = await load(loader.flags);
 			return flags === undefined ? {} : { flags };
 		}
+		case "year_review": {
+			const yearReview = await load(loader.yearReview);
+			return yearReview === undefined ? {} : { yearReview };
+		}
 	}
 }
 
@@ -283,6 +292,37 @@ function spendQuestionRun(
 	return run(tally, factsAnswer(result.facts), "facts", { tool: "can_i_spend" });
 }
 
+/** What a Member is told when they ask whether a borrow works: the mortgage pot is the admin's. */
+export const BOB_BORROW_ADMIN_WORDS = "Only an admin can plan a borrow from the mortgage pot.";
+
+/**
+ * The deterministic route for "can I borrow $150" (MR-285): `parseBorrowQuestion` reads it, core's `planBorrow` works it out
+ * on the asker's own snapshot, and the answer is `borrowAnswerText`. Read-only: nothing is ever saved from here. A Member is
+ * told it is the admin's. Nothing when the question names a day this can't read.
+ */
+function borrowQuestionRun(
+	question: string,
+	partner: PartnerSnapshot,
+	asker: BobAsker,
+	now: Date,
+	tally: Tally,
+): BobRun | undefined {
+	let today: IsoDate;
+	try {
+		today = parseIsoDate(dateInZone(now, partner.timeZone));
+	} catch {
+		return undefined;
+	}
+	const parsed = parseBorrowQuestion(question, { today });
+	if (parsed === undefined) return undefined;
+	if (asker.role !== "admin") return run(tally, { kind: "answer", text: BOB_BORROW_ADMIN_WORDS }, "rules");
+	const named = parsed.date === undefined || parsed.date === "today" ? today : parsed.date;
+	const date = named === "tomorrow" ? addDays(today, 1) : isIsoDate(named) ? named : undefined;
+	if (date === undefined) return undefined;
+	const plan = planBorrow(partner.ledger, today, partner.cushionCents, { date, cents: parsed.cents });
+	return run(tally, { kind: "answer", text: borrowAnswerText(plan) }, "facts");
+}
+
 /**
  * A plain spend question answered with no model, or nothing when the question is not one (then it goes the usual way). Loads only
  * Partner's snapshot, and only once the question reads as a spend check. The Worker calls this BEFORE it takes a place in the
@@ -296,7 +336,9 @@ export async function answerSpendQuestion(
 		const question = input.question.replace(/\s+/g, " ").trim();
 		if (question === "" || question.length > BOB_QUESTION_MAX) return undefined;
 		// The grammar first, with any day: most questions stop here and no data is read.
-		if (bobRefusalFor(question) !== undefined || !isPlainSpendQuestion(question)) return undefined;
+		if (bobRefusalFor(question) !== undefined) return undefined;
+		const borrowing = isPlainBorrowQuestion(question);
+		if (!borrowing && !isPlainSpendQuestion(question)) return undefined;
 		const partner = await load(input.snapshotFor.partner);
 		if (partner === undefined) {
 			return run(tally, { kind: "unavailable", text: BOB_NO_NUMBERS_WORDS }, "rules", {
@@ -304,7 +346,77 @@ export async function answerSpendQuestion(
 				detail: "no-data",
 			});
 		}
-		return spendQuestionRun(question, partner, bobVerifiedAsker(input.asker, partner), input.now, tally);
+		const asker = bobVerifiedAsker(input.asker, partner);
+		return borrowing
+			? borrowQuestionRun(question, partner, asker, input.now, tally)
+			: spendQuestionRun(question, partner, asker, input.now, tally);
+	} catch {
+		return run(tally, { kind: "unavailable", text: BOB_NO_NUMBERS_WORDS }, "rules", {
+			fallback: "tool-failed",
+			detail: "error",
+		});
+	}
+}
+
+/**
+ * The deterministic route for a plain what-if question (MR-302, MR-303): `parseWhatIfQuestion` reads it, core's `whatIf` runs it on the
+ * asker's own snapshot (nothing is saved) and the answer is the view's own words. No model is called. Nothing when the question is not
+ * a plain what-if.
+ */
+function whatIfQuestionRun(
+	question: string,
+	partner: PartnerSnapshot,
+	asker: BobAsker,
+	now: Date,
+	tally: Tally,
+): BobRun | undefined {
+	let today: string | undefined;
+	try {
+		today = dateInZone(now, partner.timeZone);
+	} catch {
+		return undefined;
+	}
+	const people = partner.people.map((p) => ({ id: p.id, name: p.name }));
+	const askerId = people.some((p) => p.id === asker.id) ? asker.id : undefined;
+	const parsed = parseWhatIfQuestion(question, { people, ...(askerId === undefined ? {} : { askerId }) });
+	if (parsed === undefined) return undefined;
+	const day = parseIsoDate(today);
+	const answer = whatIfAnswer(
+		parsed,
+		{ forecast: { ...partner.ledger, today: day }, people },
+		day,
+		people.at(0)?.name,
+	);
+	return run(
+		tally,
+		{ kind: "answer", text: answer.text, ...(answer.link === undefined ? {} : { link: answer.link }) },
+		"facts",
+	);
+}
+
+/**
+ * A plain what-if question answered with no model, or nothing when the question is not one (then it goes the usual way). Loads only
+ * Partner's snapshot, and only once the question reads as a what-if. Like {@link answerSpendQuestion} the Worker calls it BEFORE it
+ * takes a place in the model's daily allowance. Never throws.
+ */
+export async function answerWhatIfQuestion(
+	input: Omit<BobQuestionInput, "model">,
+): Promise<BobRun | undefined> {
+	const tally: Tally = { calls: 0, input: 0, output: 0, neurons: 0, reported: 0, complete: true };
+	try {
+		const question = input.question.replace(/\s+/g, " ").trim();
+		if (question === "" || question.length > BOB_QUESTION_MAX) return undefined;
+		if (bobRefusalFor(question) !== undefined) return undefined;
+		// The grammar first, with nobody: most questions stop here and no data is read.
+		if (!mayBeWhatIfQuestion(question)) return undefined;
+		const partner = await load(input.snapshotFor.partner);
+		if (partner === undefined) {
+			return run(tally, { kind: "unavailable", text: BOB_NO_NUMBERS_WORDS }, "rules", {
+				fallback: "tool-failed",
+				detail: "no-data",
+			});
+		}
+		return whatIfQuestionRun(question, partner, bobVerifiedAsker(input.asker, partner), input.now, tally);
 	} catch {
 		return run(tally, { kind: "unavailable", text: BOB_NO_NUMBERS_WORDS }, "rules", {
 			fallback: "tool-failed",
@@ -335,6 +447,10 @@ async function answerWith(input: BobQuestionInput, tally: Tally): Promise<BobRun
 	// A plain "can I spend $12.50" is the app's own spend check, answered from the facts: no model, no cost.
 	const direct = spendQuestionRun(question, partner, asker, now, tally);
 	if (direct !== undefined) return direct;
+	const borrow = borrowQuestionRun(question, partner, asker, now, tally);
+	if (borrow !== undefined) return borrow;
+	const whatIfDirect = whatIfQuestionRun(question, partner, asker, now, tally);
+	if (whatIfDirect !== undefined) return whatIfDirect;
 	let today: string | undefined;
 	try {
 		today = dateInZone(now, partner.timeZone);
@@ -359,7 +475,9 @@ async function answerWith(input: BobQuestionInput, tally: Tally): Promise<BobRun
 			// The model may not make up what a spend check is about: it takes the amount, the envelope and the day only
 			// when the question itself gave them.
 			const problem =
-				spendProblem(parsed.call, question, partner) ?? explainFlagProblem(parsed.call, question);
+				spendProblem(parsed.call, question, partner) ??
+				explainFlagProblem(parsed.call, question) ??
+				yearReviewProblem(parsed.call, question);
 			if (problem === undefined) call = parsed.call;
 			else {
 				fallback = "bad-tool-call";

@@ -36,6 +36,8 @@ export const FLAG_RULE_IDS: Readonly<Record<FlagRule, string>> = {
 	"missing-bill": "MR-243",
 	"envelope-pace": "MR-244",
 	"canary-hit": "MR-246",
+	"look-later": "MR-249",
+	"price-up": "MR-280",
 };
 
 /** One flag, explained. Every field is whole sentences with the figures already written. */
@@ -233,6 +235,48 @@ function canaryHit(facts: Extract<FlagFacts, { rule: "canary-hit" }>, flag: Flag
 	};
 }
 
+function lookLater(facts: Extract<FlagFacts, { rule: "look-later" }>, flag: Flag): Pieces {
+	return {
+		compared: [
+			`This flag was set by hand: a person marked this line to look at later on ${formatDay(facts.markedOn)}. The line is from ${formatDay(flag.date)}.`,
+			"No rule compared any numbers. A mark never changes the line, its money, its envelope or its lock.",
+		],
+		rated: rated(
+			flag,
+			`A mark is always "${FLAG_SEVERITY_WORDS.medium}": a person chose to look again, it is not a warning about money.`,
+		),
+		clears: [
+			'Taking the mark off the line clears it. Answering "It\'s fine" hides it for good, and "Remind me in a week" hides it until it comes back.',
+			"Marking the line again after taking the mark off is a new flag, raised even if the first was answered.",
+		],
+	};
+}
+
+function priceUp(
+	facts: Extract<FlagFacts, { rule: "price-up" }>,
+	flag: Flag,
+	name: string | undefined,
+	limits: FlagLimits,
+): Pieces {
+	const rule = limits.priceUp;
+	const item = name || "This item";
+	return {
+		compared: [
+			`${item} charged ${money(facts.chargeCents)} on ${formatDay(flag.date)}, and ${money(facts.oldCents)} on ${formatDay(facts.previousDate)}, the posted charge before it.`,
+			`That is ${money(facts.riseCents)} more, up ${String(facts.risePercent)}%.`,
+			`The rule flags a Recurring subscription or fixed bill whose newest posted charge is at least ${money(rule.minRiseCents)} and at least ${String(rule.minRisePercent)}% above the one before, from the last ${String(limits.recentDays)} days.`,
+		],
+		rated: rated(
+			flag,
+			`A rise of ${money(rule.mediumRiseCents)} or more, or of ${String(rule.mediumRisePercent)}% or more, is "${FLAG_SEVERITY_WORDS.medium}", and anything under that is "${FLAG_SEVERITY_WORDS.low}".`,
+		),
+		clears: [
+			`A charge is only checked for ${String(limits.recentDays)} days, so this flag stops being raised after ${formatDay(addDays(flag.date, limits.recentDays))}.`,
+			"The next charge at the same price is no rise against the one before it, so the flag stops by itself then. It also goes if the item is marked as varying or the charge is changed or removed.",
+		],
+	};
+}
+
 function piecesOf(flag: Flag, name: string | undefined, limits: FlagLimits): Pieces {
 	const facts = flag.facts;
 	switch (facts.rule) {
@@ -248,6 +292,10 @@ function piecesOf(flag: Flag, name: string | undefined, limits: FlagLimits): Pie
 			return envelopePace(facts, flag, name, limits);
 		case "canary-hit":
 			return canaryHit(facts, flag);
+		case "look-later":
+			return lookLater(facts, flag);
+		case "price-up":
+			return priceUp(facts, flag, name, limits);
 	}
 }
 

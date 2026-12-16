@@ -120,6 +120,8 @@ const RULE_WORDS: readonly (readonly [FlagRule, RegExp])[] = [
 	["missing-bill", /\b(?:missing bill|late bill|bill hasnt shown up|bill has not shown up|bills?)\b/g],
 	["envelope-pace", /\b(?:envelope may run out|running out|run out|envelope pace|envelope)\b/g],
 	["canary-hit", /\bcanary(?: token)?\b/g],
+	["look-later", /\blook at (?:this )?later\b/g],
+	["price-up", /\bprice (?:went up|increase)\b/g],
 ];
 
 interface Parts {

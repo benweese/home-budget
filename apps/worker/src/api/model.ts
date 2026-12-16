@@ -17,6 +17,10 @@ import {
 	scheduledDates,
 	aliasOwnerOf,
 	addDays,
+	compareDates,
+	OCCURRENCE_MOVE_DAYS,
+	lastPostedCents,
+	type FlagEntry,
 	type Entry,
 	type Forecast,
 	type ForecastEntry,
@@ -121,8 +125,30 @@ export function forecastEntriesOf(household: Household, settings: HouseholdSetti
 }
 
 /** The forecast's recurring items from the stored household. */
-export function forecastRecurringOf(household: Household, settings: HouseholdSettings): ForecastRecurring[] {
+export function forecastRecurringOf(
+	household: Household,
+	settings: HouseholdSettings,
+	today?: IsoDate,
+): ForecastRecurring[] {
+	// What the bank last posted for each variable bill (MR-255): only read for a forecast, which knows today.
+	const posted =
+		today === undefined || !household.recurring.some((item) => item.kind === "variable bill")
+			? []
+			: forecastEntriesOf(household, settings).flatMap((entry, i): FlagEntry[] => {
+					const row = household.entries.at(i);
+					return entry.status === "posted" && entry.amountCents < 0
+						? [
+								{
+									...entry,
+									...(row?.merchant === undefined ? {} : { merchant: row.merchant }),
+									...(row?.movementKind === undefined ? {} : { movement: true as const }),
+								},
+							]
+						: [];
+				});
 	return household.recurring.map((item): ForecastRecurring => {
+		const lastActual =
+			today === undefined || item.kind !== "variable bill" ? undefined : lastPostedCents(item, posted, today);
 		// A recurring item has no owner of its own: the alias its name fits gives its usual owner (MR-186).
 		const ownerId = aliasOwnerOf(
 			item.name,
@@ -139,6 +165,7 @@ export function forecastRecurringOf(household: Household, settings: HouseholdSet
 			...(item.paycheck === undefined ? {} : { paycheck: item.paycheck }),
 			...(ownerId === undefined ? {} : { ownerId }),
 			kind: item.kind,
+			...(lastActual === undefined ? {} : { lastActualCents: lastActual }),
 			...(mortgageNoteKind(item.name, item.amountCents, household.movementRows, settings.mortgageWords) ===
 			"set-aside"
 				? { setAside: true }
@@ -146,6 +173,9 @@ export function forecastRecurringOf(household: Household, settings: HouseholdSet
 		};
 	});
 }
+
+/** A weekend or holiday shift never moves a date further than this (core's schedule maths), so an override's scheduled day can lie this far before the forecast's look-back. */
+const SHIFT_DAYS = 7;
 
 /** The forecast's input from the stored household, as of `today`. */
 export function forecastInput(
@@ -157,11 +187,15 @@ export function forecastInput(
 		today,
 		openingCents: checkingOpeningCents(household, today, settings.timeZone),
 		entries: forecastEntriesOf(household, settings),
-		recurring: forecastRecurringOf(household, settings),
+		recurring: forecastRecurringOf(household, settings, today),
 		envelopes: household.envelopes,
 		moves: household.moves.map((m) => m.move),
 		// The Escrow is the mortgage for one month: the forecast splits it across the paychecks (MR-181).
 		mortgageMonthly: settingCentsHistory(household.settingRows, SETTING_KEYS.escrow),
+		// A planned date a person changed or skipped on its own (MR-251); only those the forecast can still reach.
+		overrides: household.occurrenceOverrides.filter(
+			(o) => compareDates(o.scheduled, addDays(today, -(OCCURRENCE_MOVE_DAYS + SHIFT_DAYS))) >= 0,
+		),
 	};
 }
 

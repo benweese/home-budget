@@ -84,18 +84,29 @@ that isn't in the facts. Four things limit what a name or note can do:
 
 ## The tools
 
-| Tool                | Tells                                                        | Reads            | Who  |
-| ------------------- | ------------------------------------------------------------ | ---------------- | ---- |
-| `can_i_spend`       | What the app's spend check says for an amount (and envelope) | partner snapshot | both |
-| `envelopes`         | What is left in each envelope this week, and custom ones     | partner snapshot | both |
-| `next_payday`       | The next payday and what it brings in                        | partner snapshot | both |
-| `balances`          | Checking today, the bank, the tightest day, payday, verdict  | dashboard        | both |
-| `funds`             | Each fund's tally and what savings owes checking             | partner snapshot | both |
-| `upcoming`          | The next ten bills and paydays in 30 days                    | recurring        | both |
-| `explain_low_point` | The paydays and biggest charges before the tightest day      | dashboard        | both |
-| `insights`          | The Insights page's numbers: this month, envelopes, stores   | insights         | both |
-| `flags`             | The open warning flags, highest first, in their own words    | flags            | both |
-| `explain_flag`      | Why a flag was raised: the rule, the numbers, what clears it | flags            | both |
+| Tool                | Tells                                                                                    | Reads            | Who  |
+| ------------------- | ---------------------------------------------------------------------------------------- | ---------------- | ---- |
+| `can_i_spend`       | What the app's spend check says for an amount (and envelope)                             | partner snapshot | both |
+| `envelopes`         | What is left in each envelope this week, and custom ones                                 | partner snapshot | both |
+| `next_payday`       | The next payday and what it brings in                                                    | partner snapshot | both |
+| `balances`          | Checking today, the bank, the tightest day, payday, verdict                              | dashboard        | both |
+| `funds`             | Each fund's tally and what savings owes checking                                         | partner snapshot | both |
+| `upcoming`          | The next ten bills and paydays in 30 days                                                | recurring        | both |
+| `explain_low_point` | The paydays and biggest charges before the tightest day                                  | dashboard        | both |
+| `insights`          | The Insights page's numbers: this month, envelopes, stores                               | insights         | both |
+| `flags`             | The open warning flags, highest first, in their own words                                | flags            | both |
+| `explain_flag`      | Why a flag was raised: the rule, the numbers, what clears it                             | flags            | both |
+| Tool                | Tells                                                                                    | Reads            | Who  |
+| ------------------- | ---------------------------------------------------------------------------------------- | ---------------- | ---- |
+| `can_i_spend`       | What the app's spend check says for an amount (and envelope)                             | partner snapshot | both |
+| `envelopes`         | What is left in each envelope this week, and custom ones                                 | partner snapshot | both |
+| `next_payday`       | The next payday and what it brings in                                                    | partner snapshot | both |
+| `balances`          | Checking today, the bank, the tightest day, payday, verdict                              | dashboard        | both |
+| `funds`             | Each fund's tally, what savings owes checking and, with a goal, where it stands (MR-320) | partner snapshot | both |
+| `upcoming`          | The next ten bills and paydays in 30 days                                                | recurring        | both |
+| `week_ahead`        | The bills due in the next 7 days, their days and total, and the week's lowest balance    | partner snapshot | both |
+| `explain_low_point` | The paydays and biggest charges before the tightest day                                  | dashboard        | both |
+| `year_review`       | The year in review: the year in a few lines, or one insight                              | year in review   | both |
 
 **Both people get every tool and every chip** (the owner's rule: "let her have all the Bob questions"), in the app and in Discord. What
 differs is the asker's _view_, never the tool list:
@@ -127,6 +138,33 @@ differs is the asker's _view_, never the tool list:
 - `can_i_spend` calls `partnerCheck` and says "The check says yes / ask Gomez / no". It echoes the amount, never text the
   asker typed, and says nothing was added or moved.
 
+## Year in review questions, with no model (MR-301)
+
+`parseYearReviewQuestion` (`packages/core/src/bob/year-review-question.ts`) reads the ordinary ways of asking about the year and returns
+the `year_review` call they mean, so Bob answers from the [Year in review](./year-review)'s own sentences: no model, no neurons, and it
+works while Bob is resting or no model is bound. The answer is the insight's own `sentence` from core, never worded again (`explain` is
+false): "How many hours did eating out cost?" (or any "how many hours did ... cost"), "what is my true hourly cost?", "what are my small
+leaks?", "what do my subscriptions cost a year?", "how long would my money last if income stopped?", "did my raise go to savings?",
+"which envelopes do I keep going over?", "what were my best and worst weeks?", "what did my funds save?" and "show my year in review" (the
+total, the leak or the hours it cost, and the runway). Each of the eight insights has a chip too, so each one is one tap.
+
+- **Strict like the spend question.** After the polite words ("hey Bob, can you show me ...", a trailing "please") are taken off, the WHOLE
+  question has to be one of the fixed shapes. A digit or a year ("my runway in 2025"), a condition ("if I bought a car"), a second thing to
+  look up or a store name fits none, and the question goes on to the model as before. The one open slot, the thing the hours were spent on,
+  is never read: the answer is always the true hourly cost's sentence, which names the envelopes that cost the most hours. Only the current
+  year is asked about.
+- **What it says when there is nothing to say.** Needs the hours a week: the sentence says where to set them (in Settings) and shows no
+  figure. Not enough history: the sentence says so. No history yet: one sentence that there is nothing to show.
+- **Private things stay private.** The Worker builds the review for the asker (`loadYearReview`, the same as the page), so another person's
+  private envelope reads "A private envelope" with its hours and a purchase the asker may not read is never named. A tool refuses a view
+  that is not the asker's. In Discord the asker is the one guest, a Member with no private envelopes.
+- **Where it is wired.** In the Worker (`ask.ts`) it comes after the chips and the spend check and before a request to write, takes one counted
+  "direct" line like the spend check (it builds the whole review), and books no neurons. Discord's `/bob` calls the same `askBob`, so the same
+  questions work there with no new command. A model's `year_review` pick is kept only when the question says the insight (`yearReviewProblem`).
+- **The tests:** `packages/core/test/bob-year-review-question.test.ts` (the shapes, near misses, hostile questions, a timed worst case),
+  `packages/mocks/test/bob-year-review.golden.test.ts` (each insight on the Addams household, the inverse: each chip's words are the
+  question and give the chip's answer), and `apps/worker/test/bob/year-review.test.ts` (the Worker, both people and the Discord guest).
+
 ## A plain "Can I spend" question, with no model
 
 `parseSpendQuestion` (`packages/core/src/bob/spend-question.ts`) reads the ordinary ways a person asks the spend check ("can I spend
@@ -155,6 +193,16 @@ second thing to look up, "how much can I spend"). Anything else, such as "can I 
 - **Private envelopes** work as everywhere: the envelope's name is matched only among the names the asker may see, and an answer shows
   the amount, never another person's private envelope's name.
 - **The demo** answers it with the same core function on the mock household, so it shows the real words.
+
+### A plain "Can I borrow" question (MR-285)
+
+`parseBorrowQuestion` (`packages/core/src/bob/borrow-question.ts`) reads "can I borrow $150", "could we borrow 150 from the
+mortgage pot", "is it ok to borrow $150 on Dec 10" under the same strict rules (one amount, at most one day, nothing that makes it
+another question) and `answerSpendQuestion` answers it from core's `planBorrow` on the asker's own Partner snapshot: the verdict,
+the pot before and after, what each paycheck still to come puts back, and what "Can I spend" would say today before and after. It
+ends with "Nothing was saved." It is **read-only**: a borrow is only saved by the admin's button on the Money movements page. Only an
+admin gets the numbers; a Member is told it is the admin's. It uses the same counted-asks line and works the same way while Bob rests.
+
 - **A chip "Can I spend…?"** is not offered: chips are fixed questions with no blanks, answered the same for everyone, and a chip
   that needs an amount doesn't fit that. The field's hint shows the example instead.
 
@@ -175,7 +223,7 @@ anything, and a question that is not read here is not answered as if he had unde
   `FlagsView` (`flagsFor`, `docs/flags.md`); neither re-derives anything. Both go through the page's masking, so another person's
   private envelope reads "Private" (amount, never name) and a private purchase is a hidden flag with an amount and no store.
 - **"Explain this flag" is deterministic** (`explainFlag`, `packages/core/src/flags/explain.ts`, MR-260). It is built from the flag's
-  own facts and the same limits the rule used (`FLAG_LIMITS`): which money rule raised it (MR-240 to MR-246), the numbers compared,
+  own facts and the same limits the rule used (`FLAG_LIMITS`): which money rule raised it (MR-240 to MR-246, MR-249, MR-280), the numbers compared,
   how it was rated, and what would clear it ("it clears if the envelope held at least $X", "it stops being raised after Dec 16").
   With no day or kind in the question it explains the highest open flag; a day ("on Dec 3", "yesterday") or a kind ("the double
   charge flag") picks the ones that match, as many as fit in one message, and names the others. No match says so and lists what is open.
@@ -196,12 +244,35 @@ anything, and a question that is not read here is not answered as if he had unde
   card, and the reason for a flag's dismissed or snoozed state (the Flags view gives only a count of answered ones).
   The Flags page does not link to Bob; ask in the Ask Bob box or on Discord.
 
+## A plain what-if question, with no model
+
+`parseWhatIfQuestion` (`packages/core/src/bob/what-if-question.ts`) reads "what if we get a 5% raise", "what if Morticia loses her
+job", "what if our income stops", "how long would we last" and "what can we cut to stay afloat" (also "...if Morticia loses her job")
+the same strict way (the whole question has to fit; a day, a second change, or a raise with no size goes on to the model).
+`answerWhatIfQuestion` runs core's `whatIf` (or `whatIfCuts`) on the asker's own Partner snapshot and the answer is the view's own
+sentences (`what-if-answer.ts`), `source: "facts"`, no model call, nothing saved. The answer can carry a `link` (`BobLink`: a label and
+a `/what-if` path with the changes in a strict query, MR-306); the app draws it as a native link, "Open in What if", and Discord adds it
+as a last line. It is tried right after the spend check, before the model's place is taken, so it works while Bob rests, and it shares
+the spend check's 300-a-day direct-question count (its own resting words, `BOB_WHAT_IF_LIMIT_WORDS`). The slot is taken when the question
+fits the grammar, not when the answer works out: a cuts question naming someone or something the household doesn't have uses a slot and
+then goes on to the model. The link's path is checked on the wire: `/what-if`, or `/what-if?` and plain query characters only. "I" is the asker when they are
+one of the household's people; in Discord (one shared viewer) a name works and "I" goes on. The demo answers the same way. See
+[What if](./what-if).
+
 ## Chips
 
 `BOB_CHIPS` is a fixed list. `bobChipsFor(role)` is what a role is offered, and `answerChip(chipId, snapshots, now, asker)`
-answers one in `factsAnswer`'s words. Both roles are offered all seven: checking today, why the tightest day is low, the next payday,
-what is left in each envelope, the funds, the coming bills and **"Can you plan savings for something?"**.
+answers one in `factsAnswer`'s words. Both roles are offered all sixteen: checking today, why the tightest day is low, the next payday,
+what is left in each envelope, the funds, the coming bills, **"What's coming up this week?"** (the week ahead), the eight year in review questions
+(**"Show my year in review"** and one for each insight) and **"Can you plan savings for something?"**.
 
+- **The week ahead** (`week_ahead`, chip `week-ahead`, no model) is core's `weekAhead` (`week-ahead.ts`, built on `upcomingBills` in
+  `upcoming-bills.ts`) over the same forecast the dashboard builds: the bills (planned money out, and recurring occurrences no entry stands
+  for; not paychecks, money in, charges already made or envelope reserves) due today and the six days after, the count and total, which
+  bills fall on which day, and the week's lowest balance (and whether it is under the cushion or below zero). It reads the partner snapshot, so a
+  Member sees exactly what the Partner page's facts allow. A bill in a private envelope, or one someone ticked Private, shows its amount
+  and day as "A private bill" (the same rule as the morning brief); a planned entry is never named by its note ("A planned bill"); a
+  recurring item keeps its (cleaned) name. Wordings include "any bills this week?", "what's due this week?" and "how does the week ahead look?".
 - **Other wordings.** Each chip has `also`: other ways to ask it ("when do we get paid?", "what's in checking?", "any bills due?"). A typed
   question that is one of them is answered as the chip, with no model, no cap use and no row (`bobChipFor`, used by the Worker and the demo).
   `bobChipKey` ignores case, marks, spacing, "hey Bob, can you tell me" and a trailing "please"; the WHOLE question must be one wording, so
@@ -210,6 +281,16 @@ what is left in each envelope, the funds, the coming bills and **"Can you plan s
 - **The savings chip** reads no tool: it says fixed words (`BOB_SAVINGS_WORDS`): what to say (what, the cost, an optional day) with an example,
   that Bob then shows a few ways to save and nothing is saved until Confirm, and that the word "private" keeps the plan to the person. The
   example is read by the request patterns (a test). A chip is `{ call }` or `{ say }` (`BobChip`, `bobChipTool`).
+
+## Subscriptions (`subscriptions`, chip `subscriptions`, no model)
+
+The `subscriptions` tool (reads the Recurring snapshot, both people, in the app and in Discord's `/bob`) is core's `subscriptionAudit`
+([MR-360](./money-rules#subscriptions)): how many subscriptions are running, what they cost a month and a year (the Recurring
+page's own rule), each one with its amount and how often it falls, which went up in the last 12 months (old and new amount, the
+difference and percent, the day), and how many ended or start later (counted apart). Its chip is **"What subscriptions do we pay
+for?"**; other wordings include "how much do we spend on subscriptions?" and "did any subscription go up?". A typed question with the
+word "subscription" in it that is not one of the wordings is guessed to mean this tool (and can use it as a model would). Recurring items carry
+no Private mark, so none is hidden; core's `hiddenIds` option names one "A private subscription" when they do.
 
 ## The page
 
@@ -499,7 +580,7 @@ turns up in what Bob is about to send to the model, something is leaking.
   (`action = canary_block`: the time, the channel, the token's **first 3 characters**). Once a question has tripped it, the rest of that
   question's calls are stopped without a second line.
 - **The flag.** The Flags card shows a **high** flag ("A canary token was caught", MR-246) for 30 days, one per household day. It is
-  household-wide like every flag, so Dismiss hides it for both people.
+  household-wide like every flag, so "It's fine" hides it for both people.
 - **Off by default.** With no secret, an empty one, or only short entries, the guard does nothing and the model is called as always.
 - **What is never written.** The token itself, in a log, the audit line, a flag, an error or an answer. The tests use obviously fake
   tokens.

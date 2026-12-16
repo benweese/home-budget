@@ -143,14 +143,16 @@ describe("insights (MR-260)", () => {
 describe("flags (MR-260)", () => {
 	it("lists the open flags, as the Flags card does", async () => {
 		expect(lines(await answer("Any flags?", gomez))).toEqual([
-			"7 flags are open. Checked today, 10:00 AM.",
+			"9 flags are open. Checked today, 10:00 AM.",
 			"Check soon: Envelope may run out on Thu, Dec 3. Eating out has used $46.00 of $75.00 in 3 of 7 days. At that pace it ends near $107.33.",
 			"Check soon: Envelope may run out on Thu, Dec 3. Shopping has used $74.10 of $90.00 in 3 of 7 days. At that pace it ends near $172.90.",
 			"Check soon: Bigger than usual on Wed, Dec 2. This is 5.1x the usual at this store: $210.00, where the usual is $41.00.",
 			"Worth a look: Possible double charge on Wed, Dec 2. Crypt Coffee Cart charged $23.50 twice, on Tue, Dec 1 and Wed, Dec 2.",
+			"Worth a look: Marked to look at later on Wed, Dec 2. Morticia marked Nevermore Pharmacy to look at later.",
+			"Worth a look: The price went up on Wed, Dec 2. Gargoyle Gazette went from $9.99 to $12.99 (up $3.00, 30%), compared with the charge on Mon, Nov 2.",
 			"Worth a look: A bill hasn't shown up on Tue, Nov 24. Moat cleaning (about $155.00) should have landed Tue, Nov 24 and hasn't shown up: it is 9 days late.",
 			"Just so you know: Looks like a new subscription on Thu, Dec 3. Ghoulflix has charged $12.99 3 times, about monthly, since Mon, Oct 5, and it is not on your Recurring list.",
-			"Just so you know: Bigger than usual on Fri, Nov 27. This is 3.1x the usual at Graveside Grocer: $112.40, where the usual is $36.67.",
+			"Showing the highest 8 of 9.",
 		]);
 	});
 
@@ -178,7 +180,7 @@ describe("flags (MR-260)", () => {
 		expect(lines(run?.answer.text ?? "")).toEqual([
 			"Nothing looks off.",
 			"Checked today, 10:00 AM.",
-			"7 flags were answered and are hidden for now.",
+			"9 flags were answered and are hidden for now.",
 		]);
 	});
 });
@@ -230,7 +232,7 @@ describe("explain a flag (MR-261)", () => {
 	it("explains the highest flag when nothing is named", async () => {
 		const text = lines(await answer("explain this flag", gomez));
 		expect(text[0]).toBe("Check soon: Envelope may run out on Thu, Dec 3, from money rule MR-244.");
-		expect(text.at(-1)).toMatch(/^6 more flags fit: /);
+		expect(text.at(-1)).toMatch(/^8 more flags fit: /);
 	});
 });
 

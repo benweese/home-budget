@@ -1204,22 +1204,28 @@ test("the keyboard reaches every control in reading order, and nothing hidden", 
 	await open();
 	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 	const stops: string[] = [];
-	for (let i = 0; i < 25; i++) {
+	for (let i = 0; i < 40; i++) {
 		await userEvent.tab();
 		const el = document.activeElement;
 		if (el === null || el === document.body) break;
-		const label =
+		const raw =
 			el instanceof HTMLInputElement || el instanceof HTMLSelectElement
 				? (el.labels?.[0]?.textContent ?? el.tagName)
 				: el.textContent;
+		// A flag has two answers: both are named "Flag answer" so the flags count as one run of stops. The price flag's admin question
+		// (Yes, update the recurring amount / No, just this time) sits between them.
+		const label = raw === "It's fine" || raw === "Remind me in a week" ? "Flag answer" : raw;
 		// A native date field has a stop for each of month, day and year: one entry for the field.
 		if (stops.at(-1) !== label.trim()) stops.push(label.trim());
 	}
-	// Every flag has its own Dismiss: one stop here, so each is counted once.
-	expect(stops.slice(0, 11)).toEqual([
+	// Every flag has its own two answers: one run of stops here, so they are counted once.
+	expect(stops.slice(0, 14)).toEqual([
 		"Edit dashboard",
 		"Reconcile",
-		"Dismiss",
+		"Flag answer",
+		"Yes, update the recurring amount",
+		"No, just this time",
+		"Flag answer",
 		"Show the numbers",
 		"Envelopes this week",
 		"Amount",

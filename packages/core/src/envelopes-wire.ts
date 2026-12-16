@@ -24,6 +24,12 @@ import {
 	type FundMoneyKind,
 } from "./fund.ts";
 import { isIsoDate, type IsoDate } from "./dates.ts";
+import {
+	FUND_GOAL_LAST_DAY,
+	FUND_GOAL_MAX_CENTS,
+	type FundGoalField,
+	type FundGoalTarget,
+} from "./fund-goal.ts";
 import { weeklyLaterSchema } from "./weekly-amount-wire.ts";
 
 // See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
@@ -41,6 +47,7 @@ const fundFactsSchema: z.ZodType<FundFacts> = z.object({
 	returnedCents: z.number().int(),
 	paidBackCents: z.number().int(),
 	adjustedCents: opt(z.number().int()),
+	goal: opt(z.object({ cents: z.number().int().min(1).max(FUND_GOAL_MAX_CENTS), date: opt(isoDateSchema) })),
 });
 
 const recordSchema: z.ZodType<EnvelopeRecord> = z.object({
@@ -328,3 +335,57 @@ export const fundCorrectionUndoResultSchema: z.ZodType<FundCorrectionUndoResult>
 export const FUND_CORRECTION_ONLY_WORDS = "Only a fund can be corrected.";
 /** Said when the correction to undo is not there (it was undone already, or never was). */
 export const FUND_CORRECTION_GONE_WORDS = "That correction is already undone. The list has been read again.";
+
+// ---------------------------------------------------------------------------------------------------------------
+// A fund's goal (MR-320)
+
+/**
+ * Setting or clearing a fund's goal: the press's id and the goal (`null` clears it). The goal replaces what was there, so it needs
+ * no version: the last save wins, as a correction does (the Worker alone refuses two writes at the same instant).
+ */
+export interface FundGoalBody {
+	readonly requestId: string;
+	readonly goal: FundGoalTarget | null;
+}
+
+export const fundGoalBodySchema: z.ZodType<FundGoalBody> = z
+	.object({
+		requestId: z.string().min(8).max(50),
+		goal: nullable(
+			z
+				.object({
+					cents: z.number().int().min(1).max(FUND_GOAL_MAX_CENTS),
+					date: opt(
+						isoDateSchema.refine((day) => day <= FUND_GOAL_LAST_DAY, { error: "Pick a day before 2101." }),
+					),
+				})
+				.strict(),
+		),
+	})
+	.strict();
+
+const GOAL_FIELDS = ["target", "date"] as const satisfies readonly FundGoalField[];
+
+export type FundGoalResult =
+	| { readonly kind: "saved"; readonly message: string }
+	| {
+			readonly kind: "refused";
+			readonly errors: Readonly<Partial<Record<FundGoalField, string>>>;
+			readonly first: FundGoalField;
+	  }
+	| { readonly kind: "gone"; readonly message: string }
+	| { readonly kind: "blocked"; readonly message: string };
+
+export const fundGoalResultSchema: z.ZodType<FundGoalResult> = z.union([
+	z.object({ kind: z.literal("saved"), message: z.string() }),
+	z.object({
+		kind: z.literal("refused"),
+		errors: z.partialRecord(z.enum(GOAL_FIELDS), z.string()),
+		first: z.enum(GOAL_FIELDS),
+	}),
+	z.object({ kind: z.literal("gone"), message: z.string() }),
+	z.object({ kind: z.literal("blocked"), message: z.string() }),
+]);
+
+/** Said when a goal can't be set: not a fund (a budget envelope or a savings plan has its own), or no longer there. */
+export const FUND_GOAL_ONLY_WORDS = "Only a fund takes a goal. A savings plan has its own.";

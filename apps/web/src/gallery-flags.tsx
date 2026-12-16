@@ -1,6 +1,8 @@
 /**
- * The warning flags' states for `/gallery`: the dashboard's Flags card (reading, can't read, nothing raised, a list as Gomez sees it,
- * more than fit, after a Dismiss, a Dismiss that failed) and a Lynx Ledger line's flag (closed, open, after a Dismiss, a failure).
+ * The warning flags' states for `/gallery`: the dashboard's Flags card (reading, can't read, nothing raised, a list as Gomez sees it with
+ * both answers on each flag, more than fit, after "It's fine", after "Remind me in a week", an answer that failed) and a Lynx Ledger
+ * line's flag (closed, open with both answers, after each answer, a failure), a line someone marked "to look at later" (closed, open),
+ * and the Edit form's "Look at this later" group (not marked, marked, a press on its way, just marked, just taken off, a failure).
  * The flags are written out here with made-up names and amounts (the gallery is in every build, so it does not import the demo
  * household), and read through core's `flagsFor` as the app does.
  */
@@ -10,10 +12,13 @@ import {
 	bigChargeReason,
 	doubleChargeReason,
 	flagsFor,
+	lookLaterReason,
 	missingBillReason,
 	newSubscriptionReason,
 	paceReason,
 	parseIsoDate,
+	priceUpReason,
+	remindInAWeek,
 	type Flag,
 	type FlagFacts,
 	type FlagSeverity,
@@ -25,6 +30,7 @@ import type { ComponentChildren } from "preact";
 import {
 	FLAG_WORDS,
 	createFlagsController,
+	type DismissedLine,
 	type FlagsController,
 	type FlagsLoad,
 } from "./pages/flags/flags-controller.ts";
@@ -156,17 +162,52 @@ const raised: RawFlag[] = [
 		name: "Crypt Streaming",
 		reasonFor: (name) => newSubscriptionReason(name, 999, "month", 2, day("2026-11-02")),
 	}),
+	draft({
+		id: "flag-look-later-gallery0007",
+		severity: "medium",
+		amountCents: -3_480,
+		date: "2026-12-02",
+		subject: { entryIds: ["led-053"] },
+		facts: { rule: "look-later", markedOn: day("2026-12-02") },
+		name: "Nevermore Pharmacy",
+		reasonFor: (name) => lookLaterReason("Morticia", name),
+	}),
+	draft({
+		id: "flag-price-up-gallery0008",
+		severity: "low",
+		amountCents: -4_900,
+		date: "2026-12-01",
+		subject: { entryIds: ["led-401"], recurringId: "moat-fitness" },
+		facts: {
+			rule: "price-up",
+			recurringId: "moat-fitness",
+			chargeCents: 4_900,
+			oldCents: 4_500,
+			riseCents: 400,
+			risePercent: 8,
+			previousDate: day("2026-11-01"),
+		},
+		name: "Moat Fitness",
+		reasonFor: (name) => priceUpReason(name, 4_500, 4_900, 400, 8, day("2026-11-01")),
+	}),
 ];
 const viewFor = (viewerId: string, dismissed: ReadonlySet<string> = new Set()): FlagsView =>
 	flagsFor(raised, { viewerId, dismissed, now: NOW, timeZone: "America/New_York" });
+const gomezView = (): FlagsView => viewFor("gomez");
 
 /** A controller that holds what the gallery says and does nothing when pressed. */
 function still(load: FlagsLoad, extra: (ctrl: FlagsController) => void = () => undefined): FlagsController {
-	const ctrl = createFlagsController({
-		flagsSnapshot: () => new Promise<FlagsView>(() => undefined),
-		dismissFlag: () => new Promise(() => undefined),
-		undoDismissFlag: () => new Promise(() => undefined),
-	});
+	// A gallery state never reads, and it does not feed the sidebar's count either.
+	const ctrl = createFlagsController(
+		{
+			flagsSnapshot: () => new Promise<FlagsView>(() => undefined),
+			dismissFlag: () => new Promise(() => undefined),
+			undoDismissFlag: () => new Promise(() => undefined),
+			markEntryForLater: () => new Promise(() => undefined),
+		},
+		undefined,
+		() => undefined,
+	);
 	ctrl.load.value = load;
 	extra(ctrl);
 	return ctrl;
@@ -175,18 +216,30 @@ function still(load: FlagsLoad, extra: (ctrl: FlagsController) => void = () => u
 const ready = (view: FlagsView): FlagsLoad => ({ kind: "ready", view });
 const card = (ctrl: FlagsController): ComponentChildren => <FlagsCard flags={ctrl} />;
 
-const lineFor = (flag: Flag) => ({ flag, text: FLAG_WORDS.dismissed(flag.title) });
+/** The Undo line after "It's fine". */
+const fineLine = (flag: Flag): DismissedLine => ({ flag, answer: "fine", text: FLAG_WORDS.fine(flag.title) });
+/** The Undo line after "Remind me in a week", on the gallery's Thursday (a week on: Thu, Dec 10). */
+const remindedLine = (flag: Flag): DismissedLine => ({
+	flag,
+	answer: "week",
+	text: FLAG_WORDS.reminded(flag.title, remindInAWeek(gomezView().today).comesBackOn),
+});
 
 /** A Ledger line carrying a flag (the line itself is only a stand-in: its own states are the Ledger's). */
-function ledgerLine(ctrl: FlagsController, open = false): ComponentChildren {
+function ledgerLine(
+	ctrl: FlagsController,
+	open = false,
+	entryId = "led-043",
+	name = "Corner grocery",
+): ComponentChildren {
 	return (
 		<FlagsContext.Provider value={ctrl}>
 			<ul class="ledger-entries">
 				<li class="ledger-entry ledger-entry--posted">
 					<div class="ledger-entry-body">
-						<span class="ledger-entry-name">Corner grocery</span>
+						<span class="ledger-entry-name">{name}</span>
 					</div>
-					<EntryFlag entryId="led-043" open={open} />
+					<EntryFlag entryId={entryId} open={open} />
 				</li>
 			</ul>
 		</FlagsContext.Provider>
@@ -198,7 +251,8 @@ export function flagsStates(): readonly { title: string; node: ComponentChildren
 	const bigLine = gomez.flags.find((f) => f.subject.entryIds.includes("led-043"));
 	if (bigLine === undefined) throw new Error("the demo has no flag on its Ledger line");
 	const first = gomez.flags.at(0);
-	if (first === undefined) throw new Error("the demo has no flags");
+	const second = gomez.flags.at(1);
+	if (first === undefined || second === undefined) throw new Error("the demo has too few flags");
 	const dismissedFirst = viewFor("gomez", new Set([first.id]));
 	return [
 		{ title: "Card: checking for flags", node: card(still({ kind: "loading" })) },
@@ -223,39 +277,113 @@ export function flagsStates(): readonly { title: string; node: ComponentChildren
 			node: card(still(ready({ ...gomez, flags: gomez.flags.slice(0, 3), moreCount: 4 }))),
 		},
 		{
-			title: "Card: after a Dismiss, with Undo",
+			title: 'Card: after "It\'s fine", with Undo',
 			node: card(
 				still(ready(dismissedFirst), (ctrl) => {
-					ctrl.dismissedLines.value = [lineFor(first)];
+					ctrl.dismissedLines.value = [fineLine(first)];
 				}),
 			),
 		},
 		{
-			title: "Card: a Dismiss that couldn't be sent",
+			title: 'Card: after "Remind me in a week", with Undo and the day it comes back',
+			node: card(
+				still(ready(dismissedFirst), (ctrl) => {
+					ctrl.dismissedLines.value = [remindedLine(first)];
+				}),
+			),
+		},
+		{
+			title: "Card: both answers just given (an Undo line for each)",
+			node: card(
+				still(ready(viewFor("gomez", new Set([first.id, second.id]))), (ctrl) => {
+					ctrl.dismissedLines.value = [remindedLine(second), fineLine(first)];
+				}),
+			),
+		},
+		{
+			title: "Card: an answer that couldn't be sent",
 			node: card(
 				still(ready(gomez), (ctrl) => {
 					ctrl.failure.value = { flagId: first.id, kind: "dismiss", text: FLAG_WORDS.dismissFailed };
 				}),
 			),
 		},
-		{ title: "Ledger line: a flag, closed", node: ledgerLine(still(ready(gomez))) },
-		{ title: "Ledger line: a flag, open", node: ledgerLine(still(ready(gomez)), true) },
 		{
-			title: "Ledger line: after a Dismiss, with Undo",
+			title: "Ledger line: marked to look at later, closed",
+			node: ledgerLine(still(ready(gomez)), false, "led-053", "Nevermore Pharmacy"),
+		},
+		{
+			title: "Ledger line: marked to look at later, open, with both answers",
+			node: ledgerLine(still(ready(gomez)), true, "led-053", "Nevermore Pharmacy"),
+		},
+		{
+			title: "Ledger line: a price that went up, closed",
+			node: ledgerLine(still(ready(gomez)), false, "led-401", "Moat Fitness"),
+		},
+		{
+			title: "Ledger line: a price that went up, open, with both answers",
+			node: ledgerLine(still(ready(gomez)), true, "led-401", "Moat Fitness"),
+		},
+		{ title: "Ledger line: a flag, closed", node: ledgerLine(still(ready(gomez))) },
+		{ title: "Ledger line: a flag, open, with both answers", node: ledgerLine(still(ready(gomez)), true) },
+		{
+			title: 'Ledger line: after "It\'s fine", with Undo',
 			node: ledgerLine(
 				still(ready({ ...gomez, flags: gomez.flags.filter((f) => f.id !== bigLine.id) }), (ctrl) => {
-					ctrl.dismissedLines.value = [lineFor(bigLine)];
+					ctrl.dismissedLines.value = [fineLine(bigLine)];
 				}),
 			),
 		},
 		{
-			title: "Ledger line: a Dismiss that couldn't be sent",
+			title: 'Ledger line: after "Remind me in a week", with Undo and the day it comes back',
+			node: ledgerLine(
+				still(ready({ ...gomez, flags: gomez.flags.filter((f) => f.id !== bigLine.id) }), (ctrl) => {
+					ctrl.dismissedLines.value = [remindedLine(bigLine)];
+				}),
+			),
+		},
+		{
+			title: "Ledger line: an answer that couldn't be sent",
 			node: ledgerLine(
 				still(ready(gomez), (ctrl) => {
 					ctrl.failure.value = { flagId: bigLine.id, kind: "dismiss", text: FLAG_WORDS.dismissFailed };
 				}),
 				true,
 			),
+		},
+	];
+}
+
+/** The Edit form's "Look at this later" group, in the states `/gallery` draws: the flags controller each one is wrapped in, for this entry. */
+export function lookLaterStates(entryId: string): readonly { title: string; ctrl: FlagsController }[] {
+	const base = viewFor("gomez");
+	const on = (marked: boolean): FlagsLoad => ready({ ...base, markedEntryIds: marked ? [entryId] : [] });
+	return [
+		{ title: "Edit transaction: Look at this later, not marked", ctrl: still(on(false)) },
+		{ title: "Edit transaction: Look at this later, marked", ctrl: still(on(true)) },
+		{
+			title: "Edit transaction: Look at this later, a press on its way",
+			ctrl: still(on(false), (ctrl) => {
+				ctrl.markBusy.value = new Set([entryId]);
+			}),
+		},
+		{
+			title: "Edit transaction: Look at this later, just marked",
+			ctrl: still(on(true), (ctrl) => {
+				ctrl.markStatus.value = { entryId, text: FLAG_WORDS.markedOn, failed: false };
+			}),
+		},
+		{
+			title: "Edit transaction: Look at this later, the mark just taken off",
+			ctrl: still(on(false), (ctrl) => {
+				ctrl.markStatus.value = { entryId, text: FLAG_WORDS.markedOff, failed: false };
+			}),
+		},
+		{
+			title: "Edit transaction: Look at this later, a press that couldn't be saved",
+			ctrl: still(on(false), (ctrl) => {
+				ctrl.markStatus.value = { entryId, text: FLAG_WORDS.markFailed, failed: true };
+			}),
 		},
 	];
 }

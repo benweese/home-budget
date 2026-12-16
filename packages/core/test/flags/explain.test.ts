@@ -9,6 +9,8 @@ import {
 	doubleChargeFlags,
 	envelopePaceFlags,
 	explainFlag,
+	lookLaterFlags,
+	priceUpFlags,
 	flagForViewer,
 	missingBillFlags,
 	newSubscriptionFlags,
@@ -16,7 +18,7 @@ import {
 	type Flag,
 	type RawFlag,
 } from "../../src/index.ts";
-import { bill, charge, d, history, input, resetIds, weekly } from "./support.ts";
+import { TODAY, ago, bill, charge, d, history, input, resetIds, weekly } from "./support.ts";
 
 beforeEach(resetIds);
 
@@ -243,7 +245,62 @@ describe("explainFlag (MR-261)", () => {
 			"MR-243",
 			"MR-244",
 			"MR-246",
+			"MR-249",
+			"MR-280",
 		]);
+	});
+
+	it("explains a mark a person set by hand: no numbers were compared, and how to clear it", () => {
+		const entry = charge(ago(3), 4000, "Graveside Grocer");
+		const raw = lookLaterFlags(
+			input({
+				entries: [entry],
+				marks: [
+					{ id: "41", entryId: entry.id, markedBy: "morticia", markedByName: "Morticia", markedOn: TODAY },
+				],
+			}),
+		).at(0);
+		const explained = explainFlag(sent(raw));
+		expect(explained).toMatchObject({ rule: "look-later", ruleId: "MR-249", severity: "medium" });
+		expect(explained.compared).toEqual([
+			"This flag was set by hand: a person marked this line to look at later on Thu, Dec 3. The line is from Mon, Nov 30.",
+			"No rule compared any numbers. A mark never changes the line, its money, its envelope or its lock.",
+		]);
+		expect(explained.rated).toBe(
+			'It is rated "Worth a look". A mark is always "Worth a look": a person chose to look again, it is not a warning about money.',
+		);
+		expect(explained.clears).toEqual([
+			'Taking the mark off the line clears it. Answering "It\'s fine" hides it for good, and "Remind me in a week" hides it until it comes back.',
+			"Marking the line again after taking the mark off is a new flag, raised even if the first was answered.",
+		]);
+	});
+
+	it("explains a price that went up from the two charges and the rule's own limits", () => {
+		const gazette = bill("gazette", "Gargoyle Gazette", 999, { kind: "subscription" });
+		const paid = (days: number, cents: number) =>
+			charge(ago(days), cents, "Gargoyle Gazette", {
+				recurring: { itemId: "gazette", scheduled: ago(days) },
+			});
+		const raw = priceUpFlags(
+			input({ entries: [paid(33, 999), paid(2, 1299)], recurring: [gazette] }),
+			FLAG_LIMITS,
+		).at(0);
+		const explained = explainFlag(sent(raw));
+		expect(explained).toMatchObject({ rule: "price-up", ruleId: "MR-280", severity: "medium" });
+		expect(explained.compared).toEqual([
+			"Gargoyle Gazette charged $12.99 on Tue, Dec 1, and $9.99 on Sat, Oct 31, the posted charge before it.",
+			"That is $3.00 more, up 30%.",
+			"The rule flags a Recurring subscription or fixed bill whose newest posted charge is at least $1.00 and at least 5% above the one before, from the last 14 days.",
+		]);
+		expect(explained.rated).toBe(
+			'It is rated "Worth a look". A rise of $5.00 or more, or of 20% or more, is "Worth a look", and anything under that is "Just so you know".',
+		);
+		expect(explained.clears[0]).toBe(
+			"A charge is only checked for 14 days, so this flag stops being raised after Tue, Dec 15.",
+		);
+		// The name withheld from someone it is private to reads "This item".
+		const hidden = explainFlag({ ...sent(raw), name: undefined });
+		expect(hidden.compared[0]).toMatch(/^This item charged /);
 	});
 });
 

@@ -64,6 +64,7 @@ const view = (flags: readonly Flag[], over: Partial<FlagsView> = {}): FlagsView 
 	flags,
 	moreCount: 0,
 	dismissedCount: 0,
+	markedEntryIds: [],
 	checkedText: "Checked today, 10:00 AM.",
 	emptyText: "Nothing looks off.",
 	...over,

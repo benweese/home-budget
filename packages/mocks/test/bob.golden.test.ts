@@ -6,7 +6,10 @@
 
 import { describe, expect, it } from "vitest";
 import {
+	buildYearReview,
 	BOB_CHIPS,
+	guessToolCall,
+	subscriptionAudit,
 	bobChipTool,
 	BOB_TOOLS,
 	BOB_CHIP_NOT_FOR_YOU,
@@ -23,6 +26,7 @@ import {
 	bobRefusalFor,
 	parseSpendQuestion,
 	bobChipsFor,
+	bobChipFor,
 	dashboardHome,
 	factsAnswer,
 	bobLoaderOf,
@@ -56,6 +60,7 @@ import {
 	overSnapshot,
 	partnerSnapshot,
 	recurringSnapshot,
+	yearReviewInput,
 	redLedgerSnapshot,
 	staleSnapshot,
 	tightSnapshot,
@@ -67,7 +72,16 @@ const d = parseIsoDate;
 const gomez: BobAsker = { id: "gomez", name: "Gomez", role: "admin" };
 const morticia: BobAsker = { id: "morticia", name: "Morticia", role: "member" };
 
-const adminSnaps: BobSnapshots = { dashboard: dashboardSnapshot("gomez"), recurring: recurringSnapshot() };
+/** The year in review, built for the asker as the Worker builds it (the Addams history, fifteen months, the hours a week set). */
+const yearReviewFor = (viewer: "gomez" | "morticia"): NonNullable<BobSnapshots["yearReview"]> => ({
+	viewerId: viewer,
+	view: buildYearReview(yearReviewInput(parseIsoDate("2026-12-03"), "full", viewer), { now: demoNow }),
+});
+const adminSnaps: BobSnapshots = {
+	dashboard: dashboardSnapshot("gomez"),
+	recurring: recurringSnapshot(),
+	yearReview: yearReviewFor("gomez"),
+};
 /** The worked examples below are the spend check before sales tax (a rate of 0); sales tax has its own examples (MR-182). */
 const untaxed = (snapshot: PartnerSnapshot): PartnerSnapshot => ({ ...snapshot, salesTaxPlace: "none" });
 const memberSnaps: BobSnapshots = { partner: untaxed(partnerSnapshot("morticia")) };
@@ -78,16 +92,20 @@ const memberAll: BobSnapshots = {
 	partner: untaxed(partnerSnapshot("morticia")),
 	insights: insightsOf("morticia"),
 	flags: flagsOf("morticia"),
+	yearReview: yearReviewFor("morticia"),
 };
 /** The old catalog, with the four tools that used to be the admin's alone made admin-only again: proves the role gate still holds. */
 const ADMIN_TOOLS = [
 	"balances",
 	"funds",
-	"upcoming",
-	"explain_low_point",
 	"insights",
 	"flags",
 	"explain_flag",
+	"subscriptions",
+	"upcoming",
+	"week_ahead",
+	"explain_low_point",
+	"year_review",
 ];
 const gatedCatalog: readonly BobToolSpec[] = BOB_TOOLS.map((spec) =>
 	ADMIN_TOOLS.includes(spec.name) ? { ...spec, roles: ["admin"] } : spec,
@@ -99,6 +117,61 @@ function say(call: BobToolCall, snapshots: BobSnapshots, asker: BobAsker): strin
 	return result.ok ? factsAnswer(result.facts).text : `(${result.reason})`;
 }
 const lines = (text: string): string[] => text.split("\n");
+
+describe("subscriptions (both people)", () => {
+	const subsSnaps: BobSnapshots = { recurring: recurringSnapshot("subscriptions") };
+	// Worked by hand (MR-360): a year each is Ghoulflix $191.88, Spider times $99.00, Cobweb TV $96.00 and Raven feed $78.00.
+	const EXPECTED = [
+		"4 subscriptions cost about $38.74 a month ($464.88 a year).",
+		"Ghoulflix: −$15.99 each month, about −$15.99 a month.",
+		"Spider times: −$99.00 each year, about −$8.25 a month.",
+		"Cobweb TV: −$8.00 each month, about −$8.00 a month.",
+		"Raven feed: −$1.50 each week, about −$6.50 a month.",
+		"1 subscription went up in the last 12 months.",
+		"Ghoulflix went up from −$12.99 to −$15.99, by $3.00 (23%), on Oct 1, 2026.",
+		"1 ended subscription is not counted.",
+		"1 subscription starts later and is not counted yet.",
+	];
+
+	it("says what they cost, each one, what went up and what is not counted, the same for both people", () => {
+		for (const asker of [gomez, morticia])
+			expect(lines(say({ tool: "subscriptions" }, subsSnaps, asker))).toEqual(EXPECTED);
+	});
+
+	it("carries the signed cents of the month and of the rise", () => {
+		const result = runBobTool({ tool: "subscriptions" }, subsSnaps, demoNow, gomez);
+		const cents = result.ok ? result.facts.facts.map((f) => f.cents) : [];
+		expect(cents).toEqual([-3_874, -1_599, -825, -800, -650, undefined, 300, undefined, undefined]);
+	});
+
+	it("says so when there are none, and when nothing is loaded", () => {
+		expect(say({ tool: "subscriptions" }, { recurring: recurringSnapshot("empty") }, gomez)).toBe(
+			"No subscriptions are running.",
+		);
+		expect(say({ tool: "subscriptions" }, {}, gomez)).toBe("(no-data)");
+	});
+
+	it("answers its chip and each of its other wordings with no model", () => {
+		for (const question of [
+			"What subscriptions do we pay for?",
+			"how much do we spend on subscriptions",
+			"Did any subscription go up?",
+		]) {
+			expect(bobChipFor(question, "member")?.id, question).toBe("subscriptions");
+		}
+		expect(guessToolCall("which subscription is the dearest", "member")).toEqual({ tool: "subscriptions" });
+		expect(guessToolCall("can I afford a $10 subscription", "member")).toMatchObject({ tool: "can_i_spend" });
+	});
+
+	it("counts a private subscription's amount and never its name (core's hiddenIds)", () => {
+		const audit = subscriptionAudit(recurringSnapshot("subscriptions"), {
+			hiddenIds: new Set(["recurring-041"]),
+		});
+		expect(audit.monthlyCents).toBe(3_874);
+		expect(JSON.stringify(audit.lines)).not.toContain("Ghoulflix");
+		expect(JSON.stringify(audit.rises)).not.toContain("Ghoulflix");
+	});
+});
 
 describe("balances (admin)", () => {
 	it("says checking, the bank, the tightest day, payday and the verdict, as the dashboard's tiles do", () => {
@@ -344,6 +417,63 @@ describe("funds (admin)", () => {
 		},
 	});
 
+	// The worked example of MR-320: the fund began Oct 30 and holds $250.00; a goal of $600.00 by Dec 20 puts today (Dec 3, 34 of 51 days
+	// in) at $600.00 x 34/51 = $400.00, so $250.00 is $150.00 behind; 17 days (3 weeks) left, $350.00 to go: $144.12 a week.
+	it("tells where a fund stands against its goal (MR-320)", () => {
+		const goalSnap = (goal: { cents: number; date?: string }): DashboardSnapshot => ({
+			...base,
+			ledger: {
+				...base.ledger,
+				envelopes: base.ledger.envelopes.map((e) =>
+					e.id === "fester"
+						? {
+								...e,
+								goal: { cents: goal.cents, ...(goal.date === undefined ? {} : { date: d(goal.date) }) },
+							}
+						: e,
+				),
+			},
+		});
+		const behind = say(
+			{ tool: "funds" },
+			{ dashboard: goalSnap({ cents: 60_000, date: "2026-12-20" }) },
+			gomez,
+		);
+		expect(behind).toBe(
+			"Uncle Fester's gift: $250.00 to start, $0.00 spent, $0.00 given back: $250.00 left. Nothing owed to checking. Goal: $600.00 by Dec 20, you're $150.00 behind. Set aside $144.12 a week to get there (3 weeks left).",
+		);
+		expect(say({ tool: "funds" }, { dashboard: goalSnap({ cents: 25_000 }) }, gomez)).toContain(
+			"Goal: Goal of $250.00 reached.",
+		);
+		expect(say({ tool: "funds" }, { dashboard: goalSnap({ cents: 60_000 }) }, gomez)).toContain(
+			"Goal: $600.00 goal, $350.00 to go. Add a day to see if you're on track.",
+		);
+	});
+
+	// A private fund can only be one saved before funds were made shared: another person's reads as "Private", amounts only, no
+	// dates, as on the Envelopes page, so its goal (an amount, a day and a pace) is left out, but its maker still hears it.
+	it("leaves another person's private fund's goal out, and tells its maker (MR-320)", () => {
+		const privateFund = (madeBy: string): DashboardSnapshot => ({
+			...base,
+			ledger: {
+				...base.ledger,
+				envelopes: base.ledger.envelopes.map((e) =>
+					e.id === "fester"
+						? { ...e, private: true, createdBy: madeBy, goal: { cents: 60_000, date: d("2026-12-20") } }
+						: e,
+				),
+			},
+		});
+		const others = say({ tool: "funds" }, { dashboard: privateFund("morticia") }, gomez);
+		expect(others).toBe(
+			"Private: $250.00 to start, $0.00 spent, $0.00 given back: $250.00 left. Nothing owed to checking.",
+		);
+		expect(others).not.toMatch(/goal|\$600|Dec 20|behind|a week/i);
+		expect(say({ tool: "funds" }, { dashboard: privateFund("gomez") }, gomez)).toBe(
+			"Uncle Fester's gift: $250.00 to start, $0.00 spent, $0.00 given back: $250.00 left. Nothing owed to checking. Goal: $600.00 by Dec 20, you're $150.00 behind. Set aside $144.12 a week to get there (3 weeks left).",
+		);
+	});
+
 	it("reads a fund from its first day, on its last day once that has passed, and not before it starts", () => {
 		const funds = (snap: DashboardSnapshot): string => say({ tool: "funds" }, { dashboard: snap }, gomez);
 		expect(funds(withFund({ start: "2026-12-03" }))).toContain("Uncle Fester's gift:");
@@ -391,6 +521,130 @@ describe("upcoming (admin)", () => {
 	it("says when nothing is due", () => {
 		const none = { recurring: { today: d("2026-12-03"), items: [] } };
 		expect(say({ tool: "upcoming" }, none, gomez)).toBe("Nothing is due in the next 30 days.");
+	});
+});
+
+describe("week_ahead", () => {
+	const week = (snaps: BobSnapshots, asker: BobAsker): string[] =>
+		lines(say({ tool: "week_ahead" }, snaps, asker));
+
+	it("words the seeded week for the admin and the member alike, with no model", () => {
+		const expected = [
+			"3 bills due this week, $770.00 in all; lowest balance is $5,447.50 on Thu, Dec 3, above the $500.00 cushion.",
+			"Fri, Dec 4: A planned bill, \u2212$725.00.",
+			"Sat, Dec 5: A planned bill, \u2212$35.00.",
+			"Sun, Dec 6: Pugsley's allowance, \u2212$10.00.",
+		];
+		expect(week({ partner: partnerSnapshot("gomez") }, gomez)).toEqual(expected);
+		expect(week(memberAll, morticia)).toEqual(expected);
+		expect(answerChip("week-ahead", memberAll, demoNow, morticia).text).toBe(expected.join("\n"));
+	});
+
+	it("carries the week's total and each bill as cents, so the validator can check every figure", () => {
+		const result = runBobTool({ tool: "week_ahead" }, memberAll, demoNow, morticia);
+		if (!result.ok) throw new Error(result.reason);
+		expect(result.facts.facts.map((f) => f.cents)).toEqual([-77_000, -72_500, -3_500, -1_000]);
+		const text = factsAnswer(result.facts).text.replaceAll("\n", " ");
+		expect(validateAnswer(text, result.facts)).toEqual({ ok: true });
+	});
+
+	it("never names an entry by its note, and keeps a private bill's amount and day but not its name", () => {
+		const base = partnerSnapshot("morticia");
+		const entry = (id: string, date: string, cents: number, note: string, envelopeId?: string) => ({
+			id,
+			date: d(date),
+			amountCents: cents,
+			status: "planned" as const,
+			note,
+			parts: envelopeId === undefined ? [] : [{ envelopeId, cents }],
+		});
+		const snapshot: PartnerSnapshot = {
+			...base,
+			ledger: {
+				...base.ledger,
+				recurring: [],
+				entries: [
+					entry("a", "2026-12-04", -4_200, "Dentist for Wednesday", "private-1"),
+					entry("b", "2026-12-05", -1_100, "Cat food"),
+				],
+				envelopes: [
+					...base.ledger.envelopes,
+					{
+						id: "private-1",
+						name: "Private",
+						tag: "private-1",
+						kind: "budget" as const,
+						cadence: { kind: "weekly" as const, amounts: [{ from: d("2026-11-24"), cents: 1_000 }] },
+						private: true,
+						createdBy: "gomez",
+						builtIn: false,
+					},
+				],
+			},
+		};
+		const text = week({ partner: snapshot }, morticia).join("\n");
+		expect(text).toContain("Fri, Dec 4: A private bill, \u2212$42.00.");
+		expect(text).toContain("Sat, Dec 5: A planned bill, \u2212$11.00.");
+		expect(text).not.toMatch(/dentist|wednesday|cat food/i);
+	});
+
+	it("words an overdue bill as due today, with the day it was due, and the sentence agrees", () => {
+		const base = partnerSnapshot("morticia");
+		const snapshot: PartnerSnapshot = {
+			...base,
+			ledger: {
+				...base.ledger,
+				recurring: [],
+				entries: [
+					{
+						id: "late",
+						date: d("2026-12-01"),
+						amountCents: -2_500,
+						status: "planned",
+						note: "Overdue thing",
+						parts: [],
+					},
+				],
+			},
+		};
+		const out = week({ partner: snapshot }, morticia);
+		expect(out.at(0)).toMatch(/^1 bill due today, \$25\.00 in all; /);
+		expect(out.at(1)).toBe("Thu, Dec 3: A planned bill, \u2212$25.00 (was due Tue, Dec 1).");
+	});
+
+	it("says it cannot read the week, like every other tool, when the forecast cannot be built", () => {
+		const base = partnerSnapshot("morticia");
+		const broken: PartnerSnapshot = { ...base, ledger: { ...base.ledger, openingCents: 1.5 } };
+		expect(runBobTool({ tool: "week_ahead" }, { partner: broken }, demoNow, morticia)).toEqual({
+			ok: false,
+			reason: "failed",
+		});
+		expect(answerChip("week-ahead", { partner: broken }, demoNow, morticia)).toEqual({
+			kind: "unavailable",
+			text: BOB_NO_NUMBERS_WORDS,
+		});
+	});
+
+	it("says when the week dips under the cushion", () => {
+		const base = partnerSnapshot("morticia");
+		const snapshot: PartnerSnapshot = {
+			...base,
+			ledger: { ...base.ledger, openingCents: 50_000 },
+		};
+		expect(week({ partner: snapshot }, morticia).at(0)).toContain("under the $500.00 cushion");
+	});
+
+	it("has the same words typed as a chip's other wordings", () => {
+		for (const question of [
+			"What's coming up this week?",
+			"any bills this week?",
+			"what's due this week",
+			"Hey Bob, what bills are due this week please",
+			"The week ahead",
+		]) {
+			expect(bobChipFor(question, "member")?.id, question).toBe("week-ahead");
+			expect(bobChipFor(question, "admin")?.id, question).toBe("week-ahead");
+		}
 	});
 });
 
@@ -1132,7 +1386,7 @@ describe("answerQuestion", () => {
 
 	it("says what each role can look up, and who the answer is not for", () => {
 		const all =
-			"I can look up balances, the tightest day and why, envelopes, funds, paydays, bills, spending insights and warning flags (and why one was raised), and report what the spend check says. Try one of the suggested questions.";
+			"I can look up balances, the tightest day and why, envelopes, funds, paydays, bills, spending insights, warning flags (and why one was raised) and your year in review, and report what the spend check says. Try one of the suggested questions.";
 		expect(bobScopeWords("admin")).toBe(all);
 		expect(bobScopeWords("member")).toBe(all);
 		// A role that lacks a tool is told it can look up only some of the numbers.
@@ -1334,6 +1588,7 @@ describe("facts and the validator agree", () => {
 			[{ tool: "envelopes" }, adminSnaps, gomez],
 			[{ tool: "funds" }, adminSnaps, gomez],
 			[{ tool: "upcoming" }, adminSnaps, gomez],
+			[{ tool: "week_ahead" }, memberAll, morticia],
 			[{ tool: "explain_low_point" }, { dashboard: ledgerSnapshot("gomez") }, gomez],
 			[{ tool: "explain_low_point" }, { dashboard: redLedgerSnapshot(ledgerSnapshot("gomez")) }, gomez],
 			[{ tool: "next_payday" }, memberSnaps, morticia],
@@ -1409,6 +1664,68 @@ describe("can_i_spend with sales tax (MR-182)", () => {
 		expect(spend({ amountCents: 12_000, envelope: "groceries", tax: "none" }).slice(1, 3)).toEqual([
 			"The check says yes.",
 			"Groceries: $7.60 left after this.",
+		]);
+	});
+});
+
+describe("a plain borrow question is answered with no model (MR-285)", () => {
+	const admin = partnerSnapshot("gomez");
+	const withEscrow = {
+		...admin,
+		ledger: { ...admin.ledger, mortgageMonthly: [{ from: parseIsoDate("2026-01-01"), cents: 145_000 }] },
+	};
+	const input = (question: string, asker: BobAsker = gomez) => ({
+		question,
+		asker,
+		now: demoNow,
+		snapshotFor: loaders({ partner: withEscrow }),
+	});
+	const never: BobModel = {
+		complete: () => Promise.reject(new Error("the model must not be called")),
+	};
+
+	it("answers an admin from the plan, read-only, with no model call", async () => {
+		const run = await answerQuestion({ ...input("can I borrow $150 on Dec 10"), model: never });
+		expect(run).toMatchObject({ source: "facts", modelCalls: 0, reportedCalls: 0 });
+		expect(run.answer.text.split("\n")).toEqual([
+			"Yes: borrowing $150.00 on Thu, Dec 10 works.",
+			"The pot goes from $725.00 to $575.00 on Thu, Dec 10.",
+			"Each paycheck still to come puts back: $150.00 more on Fri, Dec 18.",
+			"Can I spend today: up to $4,947.50 now, $4,947.50 after.",
+			"Nothing was saved.",
+		]);
+	});
+
+	it("leaves a question Bob turns away (investing) to the usual refusal, not the borrow plan", async () => {
+		expect(await answerSpendQuestion(input("can I borrow $150 to invest"))).toBeUndefined();
+	});
+
+	it("reads today and tomorrow as the days they are", async () => {
+		const today = await answerSpendQuestion(input("can I borrow $150 today"));
+		expect(today?.answer.text.split("\n").at(0)).toBe("No: borrowing $150.00 on Thu, Dec 3 isn't allowed.");
+		const tomorrow = await answerSpendQuestion(input("can I borrow $150 tomorrow"));
+		expect(tomorrow?.answer.text.split("\n").at(0)).toBe("Yes: borrowing $150.00 on Fri, Dec 4 works.");
+	});
+
+	it("says no when there is nothing in the pot yet, and tells a Member it is the admin's", async () => {
+		const early = await answerSpendQuestion(input("can we borrow 150"));
+		expect(early?.answer.text.split("\n").slice(0, 2)).toEqual([
+			"No: borrowing $150.00 on Thu, Dec 3 isn't allowed.",
+			"The pot only has $0.00 on Thu, Dec 3.",
+		]);
+		const member = await answerSpendQuestion(input("can I borrow $150", morticia));
+		expect(member?.answer).toEqual({
+			kind: "answer",
+			text: "Only an admin can plan a borrow from the mortgage pot.",
+		});
+	});
+
+	it("never reads a spend question, or one with a day it can't place, as a borrow", async () => {
+		expect(await answerSpendQuestion(input("can I borrow $150 on Feb 30"))).toBeUndefined();
+		const past = await answerSpendQuestion(input("can I borrow $150 on 2026-12-01"));
+		expect(past?.answer.text.split("\n").slice(0, 2)).toEqual([
+			"No: borrowing $150.00 on Tue, Dec 1 isn't allowed.",
+			"Pick a day from today to Sun, Feb 28.",
 		]);
 	});
 });

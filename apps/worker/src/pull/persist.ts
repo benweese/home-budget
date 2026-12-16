@@ -14,6 +14,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import { entryRows, type StoredEntry } from "../db/map.ts";
+import type { BankAccount } from "../simplefin/client.ts";
 import type { AccountMatch } from "./accounts.ts";
 
 export type RunOutcome = "ok" | "error" | "needs-relogin";
@@ -75,6 +76,25 @@ export interface PullSave {
 }
 
 const stamp = (now: string): string => now.replace(/[^0-9A-Za-z]/g, "");
+
+/**
+ * When the stored balance counts as taken: the later of the bank's own balance-date and its newest posted line. The
+ * balance-date can lag the lines in the same answer (over a weekend it may still say Friday while Monday's lines are
+ * posted), yet the balance already holds every posted line it lists. An as-of day before such a line would make the
+ * app add the line on top again. Pending lines never count. This trusts the lines over the balance-date: a balance
+ * that really is stale (lines posted after it that it does not hold) would be under-counted; the answer can't tell
+ * the two apart.
+ */
+function balanceAsOf(bank: BankAccount, at: string): string {
+	if (bank.balanceAt === undefined) return at;
+	let latest = bank.balanceAt;
+	for (const tx of bank.transactions) {
+		if (!tx.pending && tx.postedAt !== undefined && Date.parse(tx.postedAt) > Date.parse(latest))
+			latest = tx.postedAt;
+	}
+	// A line dated after the pull itself (clock skew) must not push the stamp past the pull.
+	return Date.parse(latest) > Date.parse(at) ? at : latest;
+}
 
 /** `db.batch` wants a non-empty tuple; there is always at least the run row. */
 async function runBatch(db: Db, statements: readonly BatchItem<"sqlite">[]): Promise<unknown[]> {
@@ -308,7 +328,7 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 					.set({
 						balanceCents: bank.balanceCents,
 						availableCents: bank.availableCents,
-						balanceAsOf: bank.balanceAt ?? at,
+						balanceAsOf: balanceAsOf(bank, at),
 					})
 					.where(eq(t.accounts.id, match.row.id)),
 			);
