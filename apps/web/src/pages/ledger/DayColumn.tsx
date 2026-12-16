@@ -4,6 +4,7 @@ import {
 	type IsoDate,
 	type LedgerDay,
 	type LedgerEntryView,
+	type OccurrenceRef,
 } from "@home-budget/core";
 import { useId } from "preact/hooks";
 import { Button } from "../../components/Button.tsx";
@@ -21,6 +22,10 @@ export interface DayColumnProps {
 	onAdd: (date: IsoDate) => void;
 	/** Opens an entry's edit form. Without it entries are plain text. */
 	onOpenEntry?: ((entry: LedgerEntryView) => void) | undefined;
+	/** Opens the Edit this one panel of a planned date of a recurring item (MR-251). Without it such a line is plain text. */
+	onOpenOccurrence?: ((entry: LedgerEntryView) => void) | undefined;
+	/** Puts a skipped planned date back (MR-252). Without it the day's skipped dates are listed with no button. */
+	onPutBack?: ((ref: OccurrenceRef) => void) | undefined;
 	/** The entry whose form is open: it gets the brand outline. */
 	openEntryId?: string | undefined;
 	/** Moving entries between days: drag onto this day, or Shift and an arrow on an entry. Without it, nothing moves. */
@@ -31,7 +36,17 @@ export interface DayColumnProps {
 }
 
 /** One day: its date, tags, end-of-day balance with words, In and Out, the entries and its own Add button. */
-export function DayColumn({ day, focused, onAdd, onOpenEntry, openEntryId, mover, reorder }: DayColumnProps) {
+export function DayColumn({
+	day,
+	focused,
+	onAdd,
+	onOpenEntry,
+	onOpenOccurrence,
+	onPutBack,
+	openEntryId,
+	mover,
+	reorder,
+}: DayColumnProps) {
 	const headingId = useId();
 	const labelledBy = useLabelledBy(headingId);
 	const tone = day.end?.tone ?? "ok";
@@ -110,6 +125,7 @@ export function DayColumn({ day, focused, onAdd, onOpenEntry, openEntryId, mover
 						key={entry.id}
 						entry={entry}
 						onOpen={onOpenEntry}
+						onOpenOccurrence={onOpenOccurrence}
 						open={entry.id === openEntryId}
 						mover={mover}
 						reorder={
@@ -124,6 +140,25 @@ export function DayColumn({ day, focused, onAdd, onOpenEntry, openEntryId, mover
 								: undefined
 						}
 					/>
+				))}
+				{day.skipped.map((skipped) => (
+					<li key={skipped.id} class="ledger-skipped-line" data-entry-id={skipped.id} tabIndex={-1}>
+						<p>
+							<strong>{skipped.name}</strong> <span class="hb-amount">{skipped.amountText}</span>
+						</p>
+						<p class="hb-hint">{skipped.words}</p>
+						{onPutBack !== undefined && (
+							<Button
+								variant="secondary"
+								label={`Put it back: ${skipped.name}, ${day.weekdayText} ${day.dateText}`}
+								onPress={() => {
+									onPutBack({ itemId: skipped.itemId, scheduled: skipped.scheduled });
+								}}
+							>
+								Put it back
+							</Button>
+						)}
+					</li>
 				))}
 			</ul>
 			{day.emptyText !== "" && <p class="ledger-empty">{day.emptyText}</p>}

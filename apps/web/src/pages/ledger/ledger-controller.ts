@@ -10,6 +10,7 @@
 
 import { batch, computed, signal } from "@preact/signals";
 import {
+	aliasNameKey,
 	aliasRenameOffer,
 	aliasSuggestions,
 	isIsoDate,
@@ -23,6 +24,7 @@ import {
 	ledgerPrivateCheck,
 	ledgerRelockCheck,
 	ledgerRemoveCheck,
+	stripNoteTags,
 	ledgerUnlockCheck,
 	ledgerReorderCheck,
 	ledgerView,
@@ -53,6 +55,7 @@ import {
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { createDragState, neighbour } from "../../move/drag-move.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
+import { createRuleOffer, type RuleInput } from "../rule-offer/rule-offer-controller.ts";
 
 export type LoadState =
 	| { readonly kind: "loading" }
@@ -247,6 +250,8 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		if (table === undefined || from === undefined || editId.value === undefined) return { kind: "none" };
 		return aliasRenameOffer(table, { from, to: eNote.value });
 	};
+	/** "Always put X in Y?" after a line is moved to another envelope: its own controller (one offer, shared with Find and fix). */
+	const ruleOffer = createRuleOffer(source, makeRequestId);
 	const renameOffer = computed(offerOf);
 	const offerKey = (offer: RenameOffer): string | undefined =>
 		offer.kind === "add-spelling" || offer.kind === "new-alias"
@@ -293,7 +298,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		readyData()?.form.incomeEnvelopeOptions.map((o) => o.value) ?? [""];
 
 	const make = (snapshot: LedgerSnapshot, focus: IsoDate | undefined) => {
-		const view = ledgerView(snapshot, source.now(), focus);
+		const view = ledgerView(snapshot, source.now(), focus, pickTags.value);
 		const id = editId.value;
 		const edit = id === undefined ? undefined : ledgerEditForm(snapshot, id, source.now());
 		return {
@@ -323,6 +328,9 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	const readTags = async (): Promise<void> => {
 		try {
 			pickTags.value = (await source.definedTags()).tags;
+			// The tag chips under the lines (MR-275) read the same list: draw the page again if it came after the ledger.
+			const now = readyData();
+			if (now !== undefined) load.value = make(now.snapshot, focusDate.value);
 		} catch {
 			/* no picker */
 		}
@@ -772,6 +780,17 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		// The offer as it stands now, if the box is ticked: written after the line, never before it.
 		const offer = renameChecked.value ? renameOffer.value : undefined;
 		const offerNames = form.renameFrom === undefined ? undefined : { from: form.renameFrom, to: eNote.value };
+		// What the rule offer asks about, read now: the form can change (or close) while the save is on its way.
+		const viewer = current.snapshot.people.find((p) => p.id === current.snapshot.viewerId);
+		const ruleInput: RuleInput = {
+			role: viewer?.role === "admin" ? "admin" : "member",
+			merchant: eNote.value,
+			renamed: aliasNameKey(stripNoteTags(eNote.value)) !== aliasNameKey(stripNoteTags(form.values.note)),
+			fromEnvelopeId: form.values.envelopeId,
+			toEnvelopeId: eEnvelope.value,
+			moneyOut: form.direction === "out",
+			private: ePrivate.value || form.values.private,
+		};
 		saving.value = true;
 		batch(() => {
 			eErrors.value = {};
@@ -795,6 +814,8 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 				result.plan.undoName,
 				"saved",
 			);
+			// A line put in another envelope may teach the aliases (the admin only; core decides, and says nothing when it can't).
+			void ruleOffer.propose(ruleInput);
 		} catch (error) {
 			await sayStale(error, UNSAVABLE, false);
 		} finally {
@@ -1332,6 +1353,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		eSuggestions,
 		renameOffer,
 		renameChecked,
+		ruleOffer,
 		setRename: (on: boolean) => {
 			renameTick.value = on ? offerKey(renameOffer.value) : undefined;
 		},

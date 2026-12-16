@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { computeFlags, flagsFor } from "@home-budget/core";
 import { flagsInput, flagsToday } from "../src/flags.ts";
+import { recurringRecords } from "../src/recurring.ts";
 
 describe("the demo's flags", () => {
 	const raised = computeFlags(flagsInput());
@@ -8,10 +9,19 @@ describe("the demo's flags", () => {
 
 	test("plant one flag of every kind, and nothing for the near-misses", () => {
 		expect(new Set(raised.map((f) => f.rule))).toEqual(
-			new Set(["big-charge", "double-charge", "new-subscription", "missing-bill", "envelope-pace"]),
+			new Set([
+				"big-charge",
+				"double-charge",
+				"new-subscription",
+				"price-up",
+				"missing-bill",
+				"envelope-pace",
+				"look-later",
+			]),
 		);
 		expect(of("double-charge").map((f) => f.name)).toEqual(["Crypt Coffee Cart"]);
 		expect(of("new-subscription").map((f) => f.name)).toEqual(["Ghoulflix"]);
+		expect(of("price-up").map((f) => f.name)).toEqual(["Gargoyle Gazette"]);
 		expect(of("missing-bill").map((f) => f.name)).toEqual(["Moat cleaning"]);
 		// The two Moat Cleaners lines are a day apart for different amounts: neither a double charge nor a big one.
 		expect(raised.some((f) => f.name === "Moat Cleaners")).toBe(false);
@@ -43,5 +53,20 @@ describe("the demo's flags", () => {
 		expect(hidden?.name).toBeUndefined();
 		expect(JSON.stringify(gomez)).not.toContain("Hemlock");
 		expect(morticia.flags.find((f) => f.amountCents === -21_000)?.name).toBe("Hemlock & Co.");
+	});
+
+	test("the price flag is linked to the Gargoyle Gazette on the Recurring list, at its old $9.99", () => {
+		const item = recurringRecords().find((r) => r.name === "Gargoyle Gazette");
+		expect(item).toMatchObject({ amountCents: -999, kind: "subscription" });
+		const [flag] = of("price-up");
+		expect(flag?.facts).toMatchObject({
+			rule: "price-up",
+			recurringId: item?.id,
+			oldCents: 999,
+			chargeCents: 1_299,
+		});
+		expect(flag?.subject.recurringId).toBe(item?.id);
+		// One item of that name in what the flags read, not a second one beside the Recurring page's.
+		expect(flagsInput().recurring.filter((r) => r.name === "Gargoyle Gazette")).toHaveLength(1);
 	});
 });

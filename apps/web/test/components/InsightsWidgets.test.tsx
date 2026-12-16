@@ -1,5 +1,11 @@
-import { ARRANGE_WORDS, EMPTY_WORDS, type InsightsView } from "@home-budget/core";
-import { demoNow } from "@home-budget/mocks";
+import {
+	ARRANGE_WORDS,
+	buildInsights,
+	EMPTY_WORDS,
+	parseIsoDate,
+	type InsightsView,
+} from "@home-budget/core";
+import { demoNow, insightsInput } from "@home-budget/mocks";
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { DataSourceError, type DataSource } from "../../src/data/data-source.ts";
@@ -31,6 +37,7 @@ const IDS: readonly InsightsWidgetId[] = [
 	"insights-envelopes",
 	"insights-stores",
 	"insights-trend",
+	"insights-tags",
 ];
 const TITLES = [
 	"Highlights",
@@ -38,6 +45,7 @@ const TITLES = [
 	"Spend by envelope",
 	"Top stores",
 	"Last few months",
+	"Tag totals",
 ] as const;
 
 const viewOf = (
@@ -95,7 +103,7 @@ test("Highlights: a list of plain sentences, three to five of them", async () =>
 	await expect.element(page.getByRole("list").first()).toBeVisible();
 });
 
-test.each(IDS.slice(1))(
+test.each(IDS.slice(1, 5))(
 	"%s: every bar has its amount written beside it, and the bar itself is only a picture",
 	async (id) => {
 		const { root } = card(id, await ready(), 420);
@@ -220,6 +228,58 @@ test("a Member sees their own private envelope by name and not the admin's", asy
 	expect(member.root.textContent).not.toMatch(/train set/i);
 	const admin = card("insights-trend", await ready("admin"), 420);
 	expect(admin.root.textContent).not.toContain("Surprise gifts");
+});
+
+test("Tag totals: each tag's lines and money in words, with a Private row for what the viewer may not read (MR-276)", async () => {
+	// On Dec 10 the household's history has a tagged florist line on Morticia's private envelope in the month.
+	const onDec10 = (as: "gomez" | "morticia"): InsightsState => ({
+		kind: "ready",
+		view: buildInsights(insightsInput(parseIsoDate("2026-12-10"), "history", as), {
+			now: new Date("2026-12-10T15:00:00Z"),
+		}),
+	});
+	const admin = card("insights-tags", onDec10("gomez"), 420);
+	const rows = [...admin.root.querySelectorAll(".dash-tag-row")].map((row) =>
+		row.textContent.replace(/\s+/g, " ").trim(),
+	);
+	expect(
+		rows.some((r) => /^Subscription \d+ lines?, \$[\d,]+\.\d\d out/.test(r)),
+		rows.join("|"),
+	).toBe(true);
+	// Gomez may not read Morticia's private florist line: its amount is in Private, and no Gift row shows its tag.
+	expect(rows.some((r) => r.startsWith("Private 1 line, $54.00 out"))).toBe(true);
+	expect(rows.some((r) => r.startsWith("Gift"))).toBe(false);
+	expect(admin.root.textContent).toContain("so far");
+	await expect.element(page.getByRole("list").first()).toBeVisible();
+	const member = card("insights-tags", onDec10("morticia"), 420);
+	const theirs = [...member.root.querySelectorAll(".dash-tag-row")].map((row) =>
+		row.textContent.replace(/\s+/g, " ").trim(),
+	);
+	expect(theirs.some((r) => r.startsWith("Gift 1 line, $54.00 out"))).toBe(true);
+});
+
+test("Tag totals: a card with no tag lines says what to do, not an empty box", async () => {
+	const state = await ready("admin");
+	if (state.kind !== "ready") throw new Error("not ready");
+	const empty = {
+		...state,
+		view: {
+			...state.view,
+			tagTotals: {
+				state: "empty",
+				rangeText: "December 2026, so far",
+				rows: [],
+				moreCount: 0,
+				untaggedCount: 4,
+				unlistedCount: 0,
+				emptyText:
+					"No lines carry a tag from the tag list this month. Add a #tag from the list to a line's note.",
+			},
+		},
+	} satisfies InsightsState;
+	const { root } = card("insights-tags", empty, 420);
+	expect(root.textContent).toContain("No lines carry a tag");
+	expect(root.querySelectorAll(".dash-tag-row")).toHaveLength(0);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

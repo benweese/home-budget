@@ -42,6 +42,7 @@ import { AddCharge } from "./AddCharge.tsx";
 import { BalanceChart, ChartNumbers } from "./BalanceChart.tsx";
 import type { DashboardController } from "./dashboard-controller.ts";
 import { InsightsWidget, type InsightsWidgetId } from "./insights-widgets.tsx";
+import { YearReviewWidget } from "./year-review-widget.tsx";
 
 /** What a widget's view is given. `ctrl` is missing where the page is shown without a form (the gallery). */
 export interface WidgetContext {
@@ -284,6 +285,9 @@ export const WIDGET_VIEWS: Readonly<Record<MovableWidgetId, WidgetView>> = {
 	"insights-envelopes": insights("insights-envelopes"),
 	"insights-stores": insights("insights-stores"),
 	"insights-trend": insights("insights-trend"),
+	"insights-tags": insights("insights-tags"),
+	// The Year in review card reads on its own (the controller's `yearReview`); with no controller (the gallery's plain views) it draws nothing.
+	"year-review": { render: ({ ctrl }) => (ctrl === undefined ? null : <YearReviewWidget ctrl={ctrl} />) },
 };
 
 /** One widget as the page reads it: the table's facts and the page's view together. */

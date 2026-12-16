@@ -174,10 +174,13 @@ describe("following today", () => {
 		const snapshot = await source.partnerSnapshot();
 		expect(snapshot.ledger.entries.find((e) => e.id === "new-1")?.date).toBe(THURSDAY);
 		const rows = recentlyAdded(snapshot, source.now()).rows;
-		expect(rows.map((r) => [r.entryId, r.date, r.canUndo])).toEqual([["new-1", THURSDAY, true]]);
+		// The demo's own four seeded rows come after it, moved by the same weeks.
+		expect(rows.map((r) => r.entryId)).toEqual(["new-1", "entry-3", "entry-4", "entry-2", "pay-2"]);
+		expect(rows.at(0)).toMatchObject({ date: THURSDAY, canUndo: true });
 		const undone = await source.undo("new-1", "undo-0001");
 		expect(undone).toMatchObject({ kind: "undone", entryId: "new-1" });
-		expect(recentlyAdded(await source.partnerSnapshot(), source.now()).rows).toEqual([]);
+		const after = recentlyAdded(await source.partnerSnapshot(), source.now()).rows;
+		expect(after.map((r) => r.entryId)).toEqual(["entry-3", "entry-4", "entry-2", "pay-2"]);
 	});
 
 	it("a charge from the dashboard and a move between envelopes write on the moved week", async () => {

@@ -37,6 +37,8 @@ function fakeServer(
 	who: "member" | "admin" = "member",
 ) {
 	const calls: Call[] = [];
+	/** The query string of each call in `calls`, in the same order. */
+	const searches: string[] = [];
 	const send: typeof fetch = async (input, init) => {
 		const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost");
 		const call: Call = {
@@ -58,10 +60,12 @@ function fakeServer(
 			});
 		}
 		calls.push(call);
+		searches.push(url.search);
 		return answer(call);
 	};
 	return {
 		calls,
+		searches,
 		open: (extra: { readonly token?: string } = {}) =>
 			createApiDataSource({ base: "http://localhost", fetch: send, ...extra }),
 	};
@@ -2548,6 +2552,48 @@ describe("Insights", () => {
 	});
 });
 
+describe("Year in review", () => {
+	it("reads GET /api/year-review, with the year when one is asked, and takes the view as core's schema has it", async () => {
+		const view = await createMockDataSource({ as: "member", now: demoNow }).getYearReview();
+		const server = fakeServer(() => json(view));
+		const source = await server.open();
+		expect(await source.getYearReview()).toEqual(view);
+		await source.getYearReview(2025);
+		expect(server.calls).toEqual([
+			{ method: "GET", path: "/api/year-review", body: undefined },
+			{ method: "GET", path: "/api/year-review", body: undefined },
+		]);
+		expect(server.searches).toEqual(["", "?year=2025"]);
+	});
+
+	it("never takes an answer that isn't a year in review (a missing part, a stray field, a wrong state)", async () => {
+		const view = await createMockDataSource({ as: "member", now: demoNow }).getYearReview();
+		const wrongState = { ...view, insights: view.insights.map((i) => ({ ...i, state: "maybe" })) };
+		for (const body of [
+			{ ...view, insights: undefined },
+			{ ...view, extra: 1 },
+			wrongState,
+			{ nothing: true },
+		]) {
+			const source = await fakeServer(() => json(body)).open();
+			await expect(source.getYearReview()).rejects.toBeInstanceOf(DataSourceError);
+		}
+	});
+
+	it("says in words that it can't reach the server, and gives the server's own words for a refused year", async () => {
+		const down = await fakeServer(() => {
+			throw new TypeError("network down");
+		}).open();
+		await expect(down.getYearReview()).rejects.toMatchObject({
+			message: "Can't reach the server right now.",
+		});
+		const refused = await fakeServer(() =>
+			json({ error: { code: "invalid_request", message: "Some of what you sent isn't valid." } }, 400),
+		).open();
+		await expect(refused.getYearReview(1999)).rejects.toMatchObject({ status: 400 });
+	});
+});
+
 describe("Bob", () => {
 	/** The Worker's own answer for `GET /api/bob/chips`: `{ chips: [{ id, label }] }`, made from core's list as its route does. */
 	const WORKER_CHIPS = {
@@ -2791,6 +2837,53 @@ describe("the Tags page and the pickers' list", () => {
 			() => down.archiveTag("tag-1", { requestId: "press-tag-0005", basis: "b", archived: true }),
 		]) {
 			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
+		}
+	});
+});
+
+describe("Report a problem", () => {
+	const error = (code: string, status: number) => json({ error: { code, message: "Plain words." } }, status);
+
+	it("reads whether it is set up from GET /api/bug-report", async () => {
+		const server = fakeServer(() => json({ on: true }));
+		expect(await (await server.open()).bugReportStatus()).toEqual({ on: true });
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/bug-report", body: undefined }]);
+		const odd = fakeServer(() => json({ on: "yes" }));
+		await expect((await odd.open()).bugReportStatus()).rejects.toBeInstanceOf(DataSourceError);
+	});
+
+	it("sends exactly the words and the page, and answers the number it was logged under", async () => {
+		const server = fakeServer(() => json({ number: 12 }));
+		const result = await (await server.open()).sendBugReport({ text: "It broke", page: "/ledger" });
+		expect(result).toEqual({ kind: "logged", number: 12 });
+		expect(server.calls).toEqual([
+			{ method: "POST", path: "/api/bug-report", body: { text: "It broke", page: "/ledger" } },
+		]);
+	});
+
+	it.each([
+		["not set up (503)", error("not_set_up", 503), { kind: "off" }],
+		["over the hour (429)", error("report_limit", 429), { kind: "limit" }],
+		["GitHub refusing (502)", error("upstream_failed", 502), { kind: "failed" }],
+		["refused words (400)", error("invalid_request", 400), { kind: "refused", message: "Plain words." }],
+	])("%s is an answer, not an error", async (_name, response, expected) => {
+		const server = fakeServer(() => response);
+		expect(await (await server.open()).sendBugReport({ text: "It broke" })).toEqual(expected);
+	});
+
+	it("any other failure, an odd answer or no connection is a DataSourceError", async () => {
+		for (const response of [
+			error("internal", 500),
+			error("unauthorized", 401),
+			// A general write limit (a 429 of any other code) is not this route's hourly limit: it is an error, never "limit".
+			error("rate_limited", 429),
+			json({ number: "twelve" }),
+			json({ number: 0 }),
+		]) {
+			const server = fakeServer(() => response);
+			await expect((await server.open()).sendBugReport({ text: "It broke" })).rejects.toBeInstanceOf(
+				DataSourceError,
+			);
 		}
 	});
 });

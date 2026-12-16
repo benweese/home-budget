@@ -37,6 +37,7 @@ import {
 	type Show,
 } from "./money-movements-controller.ts";
 import { movementFacts, outCell, type MovementsList } from "./money-movements-list.ts";
+import { BorrowPlanner } from "./BorrowPlanner.tsx";
 import { MOVEMENTS_WORDS as W, sentence } from "./money-movements-words.ts";
 
 /** Everything the page needs besides the list: what is typed, what is on its way, what to say, and what a press does. */
@@ -773,6 +774,7 @@ function AdminMovements({ source }: { source: DataSource }) {
 		<div class="mov">
 			<h1 class="page-title">{W.title}</h1>
 			<MovementsBody ctrl={ctrl} />
+			<BorrowPlanner source={source} />
 		</div>
 	);
 }

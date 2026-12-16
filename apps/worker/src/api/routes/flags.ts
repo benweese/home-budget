@@ -6,9 +6,12 @@
  * `unknown` that writes nothing, so a guessed or stale id leaves no trace. Every write is idempotent on its `requestId`.
  */
 
-import { addDays } from "@home-budget/core";
+import { SNOOZE_REFUSED_WORDS, snoozeAllowed } from "@home-budget/core";
 import {
+	flagAskBodySchema,
 	flagDismissBodySchema,
+	flagMarkAnswerSchema,
+	flagMarkBodySchema,
 	flagUndoBodySchema,
 	flagWriteAnswerSchema,
 	flagsViewSchema,
@@ -16,18 +19,27 @@ import {
 import { Hono } from "hono";
 import type { AppEnv } from "../env.ts";
 import { ApiError } from "../errors.ts";
-import { flagsViewFor, writeFlagRow, type FlagWrite } from "../flags-data.ts";
+import {
+	flagsViewFor,
+	writeAsk,
+	writeFlagRow,
+	writeMark,
+	type FlagWrite,
+	type MarkWrite,
+} from "../flags-data.ts";
 import { emptyQuery, validate } from "../schemas.ts";
 import { smallBody } from "./pages.ts";
-
-/** The furthest day a dismissal may be hidden until: a year out (the app sends none, which is for good). */
-export const MAX_SNOOZE_DAYS = 365;
 
 const USED = new ApiError(409, "conflict", "That request id was already used. Make a new request.");
 
 const answerOf = (written: FlagWrite) => {
 	if (written.kind === "conflict") throw USED;
 	return flagWriteAnswerSchema.parse(written.answer);
+};
+
+const markAnswerOf = (written: MarkWrite) => {
+	if (written.kind === "conflict") throw USED;
+	return flagMarkAnswerSchema.parse(written.answer);
 };
 
 export const flagRoutes = new Hono<AppEnv>()
@@ -39,15 +51,9 @@ export const flagRoutes = new Hono<AppEnv>()
 	.post("/flags/dismiss", smallBody, validate("json", flagDismissBodySchema), async (c) => {
 		const { flagId, requestId, snoozeUntil } = c.req.valid("json");
 		const clock = c.get("clock");
-		if (
-			snoozeUntil !== undefined &&
-			(snoozeUntil <= clock.today || snoozeUntil > addDays(clock.today, MAX_SNOOZE_DAYS))
-		) {
-			throw new ApiError(
-				400,
-				"invalid_request",
-				"Pick a day after today and within a year, or leave it out.",
-			);
+		// A last day must be after today and within a year (core's rule, MR-247); none is for good.
+		if (snoozeUntil !== undefined && !snoozeAllowed(clock.today, snoozeUntil)) {
+			throw new ApiError(400, "invalid_request", SNOOZE_REFUSED_WORDS);
 		}
 		const written = await writeFlagRow(c.get("db"), clock, c.get("viewer"), {
 			kind: "dismissed",
@@ -66,4 +72,29 @@ export const flagRoutes = new Hono<AppEnv>()
 			requestId,
 		});
 		return c.json(answerOf(written));
+	})
+
+	// A Member asks the admin to update the recurring amount behind a price that went up (MR-282). The admin has the update itself.
+	.post("/flags/ask", smallBody, validate("json", flagAskBodySchema), async (c) => {
+		if (c.get("viewer").role === "admin") {
+			throw new ApiError(
+				403,
+				"forbidden",
+				"The admin can update the recurring amount directly. Nothing was changed.",
+			);
+		}
+		const { flagId, requestId } = c.req.valid("json");
+		const written = await writeAsk(c.get("db"), c.get("clock"), c.get("viewer"), { flagId, requestId });
+		return c.json(answerOf(written));
+	})
+
+	// A "look at this later" mark on a Ledger line, or taking it off (MR-248): either role, household-wide, never touches the entry.
+	.post("/flags/marks", smallBody, validate("json", flagMarkBodySchema), async (c) => {
+		const { entryId, marked, requestId } = c.req.valid("json");
+		const written = await writeMark(c.get("db"), c.get("clock"), c.get("viewer"), {
+			entryId,
+			marked,
+			requestId,
+		});
+		return c.json(markAnswerOf(written));
 	});

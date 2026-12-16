@@ -19,6 +19,7 @@ import type {
 	BobAnswer,
 	CardsSnapshot,
 	InsightsView,
+	YearReviewView,
 	TagsSnapshot,
 	IsoDate,
 	RecurringSnapshot,
@@ -27,6 +28,7 @@ import type {
 	LedgerAddRequest,
 	LedgerAddResult,
 	LedgerEditPlan,
+	LineNoteAnswer,
 	LedgerEditRequest,
 	LedgerEditResult,
 	LedgerLockPlan,
@@ -54,11 +56,14 @@ import type {
 	UndoResult,
 } from "@home-budget/core";
 import type {
+	FlagMarkAnswer,
 	FlagWriteAnswer,
 	BulkFixAnswer,
 	BulkUndoAnswer,
 	AccountChangeBody,
 	AccountResult,
+	BugReportBody,
+	BugReportStatus,
 	PlanWriteResult,
 	AliasApplyPreviewBody,
 	AliasCleanupBody,
@@ -91,15 +96,20 @@ import type {
 	WeeklyAmountBody,
 	WeeklyAmountResult,
 	FundCorrectionBody,
+	FundGoalBody,
+	FundGoalResult,
 	FundCorrectionResult,
 	FundCorrectionUndoBody,
 	FundCorrectionUndoResult,
 	FundMoneyBody,
 	FundMoneyResult,
+	BorrowCommitBody,
+	BorrowCommitResult,
 	MovementRemoveResult,
 	MovementSaveBody,
 	MovementSaveResult,
 	LedgerReorderAnswer,
+	OccurrenceAnswer,
 	PartnerAddAnswer,
 	RecurringEndResult,
 	RecurringRemoveResult,
@@ -270,6 +280,37 @@ export interface ReorderDayRequest {
  */
 export type ReorderDayResult = LedgerReorderAnswer;
 
+/** A person's note on one Ledger line (MR-270). `requestId` makes a retry of one press write once. */
+export interface LineNoteRequest {
+	readonly entryId: string;
+	/** The note as typed; core's `lineNoteCheck` trims it and "" takes it off. */
+	readonly note: string;
+	readonly requestId: string;
+}
+
+/** Edit one planned date of a recurring item: the size, the name and the day as typed (MR-251). `requestId` makes a retry write once. */
+export interface EditOccurrenceRequest {
+	readonly itemId: string;
+	readonly scheduled: string;
+	readonly amountText: string;
+	readonly name: string;
+	readonly date: string;
+	readonly requestId: string;
+}
+
+/** Skip, or put back, one planned date of a recurring item. `requestId` makes a retry write once. */
+export interface OccurrenceRefRequest {
+	readonly itemId: string;
+	readonly scheduled: string;
+	readonly requestId: string;
+}
+
+/**
+ * What an occurrence write answers: saved (with the words), or an answer in words that isn't an error (a mistake on a field, the date
+ * is not there any more, nothing differs). A failed save is a {@link DataSourceError}.
+ */
+export type OccurrenceResult = OccurrenceAnswer;
+
 /** What {@link DataSource.undoTransaction} says when it worked: the Lynx Ledger deletes the transaction for good, no copy kept. */
 export { LEDGER_UNDONE_MESSAGE };
 
@@ -358,6 +399,22 @@ export interface DataSource {
 	 * `stale`. Rejects with {@link DataSourceError} when it can't be saved.
 	 */
 	reorderLedgerDay(request: ReorderDayRequest): Promise<ReorderDayResult>;
+	/**
+	 * Writes (or takes off) a person's note on one Ledger line, a bank line or a locked one included, for either role (MR-270). Core's
+	 * `lineNoteDecision` decides; the note is kept apart from the line's name and nothing else about the line changes. A note that is
+	 * refused (too long, a line private to someone else, a line that is gone) and one that is already kept come back as words, not
+	 * errors. Rejects with {@link DataSourceError} when it can't be saved.
+	 */
+	saveLineNote(request: LineNoteRequest): Promise<LineNoteAnswer>;
+	/**
+	 * Changes one planned date of a recurring item, never the item (MR-251, MR-252; core's `occurrenceEditCheck` checks it on the source's
+	 * own numbers). Both roles. The Ledger reads it back on its next snapshot.
+	 */
+	editOccurrence(request: EditOccurrenceRequest): Promise<OccurrenceResult>;
+	/** Skips one planned date of a recurring item (core's `occurrenceSkipCheck`); later dates still come. */
+	skipOccurrence(request: OccurrenceRefRequest): Promise<OccurrenceResult>;
+	/** Puts one planned date back to what the schedule says: takes a skip or a change away (core's `occurrenceRestoreCheck`). */
+	restoreOccurrence(request: OccurrenceRefRequest): Promise<OccurrenceResult>;
 	/**
 	 * Add a charge: writes the entry as the person adding it, with no spend check and no pull (core's
 	 * `dashboardAddCharge`). A request that isn't good writes nothing and comes back as problems.
@@ -623,6 +680,12 @@ export interface DataSource {
 	 * `blocked` are answers too. Hand in the `requestId` of the press so a retry writes once.
 	 */
 	fundCorrection(id: string, body: FundCorrectionBody): Promise<FundCorrectionResult>;
+	/**
+	 * Sets or clears a fund's goal (MR-320), for the Admin and the Member alike: the body carries the amount and optional day, or
+	 * `null` to clear it. The server checks the form again; a form that isn't good comes back as `refused` with core's words per
+	 * field, and `gone` / `blocked` (a budget, a savings plan, a closed fund) are answers too. Hand in the press's `requestId`.
+	 */
+	fundGoal(id: string, body: FundGoalBody): Promise<FundGoalResult>;
 	/** Undoes one correction (admin only): it stops counting and stays in the fund's history. A correction already undone is `gone`. */
 	undoFundCorrection(
 		id: string,
@@ -647,6 +710,18 @@ export interface DataSource {
 	 */
 	removeMovement(id: string, requestId: string): Promise<MovementRemoveResult>;
 	/**
+	 * What "Plan a borrow" reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): Partner's snapshot,
+	 * whose ledger carries the Escrow and every pot entry, so core's `planBorrow` can preview a borrow with no request.
+	 */
+	borrowSnapshot(): Promise<Snapshot>;
+	/**
+	 * Plans the borrow for real (admin only, MR-285): the server plans it again on its own rows and writes one planned Mortgage
+	 * borrow only when the plan is not blocked (a warning needs `acknowledged`). The same request id answers the same and writes once.
+	 */
+	commitBorrow(body: BorrowCommitBody): Promise<BorrowCommitResult>;
+	/** Takes a planned borrow back (the Ledger's Undo): the same words as {@link DataSource.undoTransaction}. */
+	undoBorrow(entryId: string, requestId: string): Promise<UndoResult>;
+	/**
 	 * Bob's suggested questions for the signed-in person's role, in order (a Member is offered fewer than the admin). Rejects with
 	 * {@link DataSourceError} when they can't be read. Only the words come back: a chip is asked by sending its text to {@link askBob}.
 	 */
@@ -668,19 +743,46 @@ export interface DataSource {
 	/** Cancels what Bob proposed (all of its choices): nothing is saved. */
 	bobProposalCancel(id: string): Promise<BobProposalResult>;
 	/**
+	 * Whether "Report a problem" is set up (the Worker has what it needs to file a GitHub issue). Both roles read it; the page shows a
+	 * resting state when it is not. Rejects with {@link DataSourceError} when it can't be read.
+	 */
+	bugReportStatus(): Promise<BugReportStatus>;
+	/**
+	 * Sends one problem report (both roles). The server cleans the words (core's `scrubReportText`) and files one issue; every way it can
+	 * fail (not set up, over the hourly limit, GitHub refusing, blank words) is an answer, not an error. The words are never read back.
+	 * Rejects with {@link DataSourceError} only when the server can't be reached.
+	 */
+	sendBugReport(body: BugReportBody): Promise<BugReportResult>;
+	/**
 	 * The warning flags raised right now for the signed-in person (core's `flagsFor`): not dismissed, highest first, with the name
 	 * of anything private to someone else withheld (the amount shows). Both roles read it. Rejects with {@link DataSourceError}
 	 * when it can't be read.
 	 */
 	flagsSnapshot(): Promise<FlagsView>;
 	/**
-	 * Dismisses a flag for the whole household (either person hides it for both). A flag that isn't raised any more comes back as
-	 * `unknown` and nothing is written. Hand in the `requestId` of the press so a retry writes once. Rejects with
-	 * {@link DataSourceError} when it can't be reached.
+	 * Answers a flag for the whole household (either person hides it for both). With no `snoozeUntil` it is hidden for good ("It's
+	 * fine"); with one it is hidden through that day and raised again the day after ("Remind me in a week", core's `remindInAWeek`),
+	 * and the day must be after today and within a year or it rejects. A flag that isn't raised any more comes back as `unknown`
+	 * and nothing is written. Hand in the `requestId` of the press so a retry writes once. Rejects with {@link DataSourceError}
+	 * when it can't be reached.
 	 */
-	dismissFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
-	/** Shows a dismissed flag again (the Undo line after Dismiss). Same answers and request id as {@link DataSource.dismissFlag}. */
+	dismissFlag(flagId: string, requestId: string, snoozeUntil?: IsoDate): Promise<FlagWriteAnswer>;
+	/** Shows a dismissed (or reminded) flag again (the Undo line). Same answers and request id as {@link DataSource.dismissFlag}. */
 	undoDismissFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
+	/**
+	 * A Member asks the admin to update the recurring amount behind a price that went up (MR-282): one press, kept once per flag (a
+	 * second press, by anyone, writes nothing and answers `repeat`), and the admin's flags then say who asked. Only a price-up flag
+	 * that is raised right now can be asked about, else `unknown` and nothing is written. The admin's own press rejects with a 403
+	 * {@link DataSourceError}: the update is theirs to make. Same request id rule as {@link DataSource.dismissFlag}.
+	 */
+	askAdminToUpdateFlag(flagId: string, requestId: string): Promise<FlagWriteAnswer>;
+	/**
+	 * Puts a "look at this later" mark on a Ledger line (`marked` true) or takes it off (false), for the whole household (MR-248): it
+	 * raises a flag of its own and never changes the line. A line that isn't on the Ledger comes back as `unknown` and nothing is
+	 * written; a line already that way is a `repeat` and nothing is written. Hand in the `requestId` of the press so a retry writes
+	 * once. Rejects with {@link DataSourceError} when it can't be reached.
+	 */
+	markEntryForLater(entryId: string, marked: boolean, requestId: string): Promise<FlagMarkAnswer>;
 	/**
 	 * Everything the Savings plans page reads (both roles): the viewer's own plans and everyone's shared ones in full, the other
 	 * person's private plans as the amount set aside and nothing else, and what the household can carry (core's `PlansSnapshot`).
@@ -701,6 +803,14 @@ export interface DataSource {
 	 * be read; "not enough history yet" is an answer, not an error.
 	 */
 	getInsights(): Promise<InsightsView>;
+	/**
+	 * The Year in review page's one read (MR-291 to MR-300), both roles: where a calendar year's money went, summed and worded by
+	 * core on the server (or, on the demo, from the Addams household): the totals by envelope and store, what the funds saved and
+	 * seven insights, for the signed-in person (another person's private things keep their amount and lose their name). `year`
+	 * is a past year or this one; left out it is this year, up to today. Rejects with {@link DataSourceError} when it can't be read
+	 * (a year the server refuses included); "not enough history yet" and "needs a setting" are answers, not errors.
+	 */
+	getYearReview(year?: number): Promise<YearReviewView>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }
@@ -710,6 +820,18 @@ export interface BobSuggestion {
 	readonly id: string;
 	readonly text: string;
 }
+
+/** What sending a problem report came to: logged under a number, or one of the ways it can't be (none carries the report back). */
+export type BugReportResult =
+	| { readonly kind: "logged"; readonly number: number }
+	/** The Worker has no GitHub token or repository: reporting is not set up. */
+	| { readonly kind: "off" }
+	/** This person has sent their reports for the hour. */
+	| { readonly kind: "limit" }
+	/** GitHub didn't take it (or couldn't be reached from the Worker): nothing was saved. */
+	| { readonly kind: "failed" }
+	/** The words themselves were refused (blank, or nothing left once numbers and amounts were taken out): a sentence to show on the field. */
+	| { readonly kind: "refused"; readonly message: string };
 
 /** What a failed API call knew: the HTTP status and the API's error code (the mock has neither). */
 export interface DataSourceErrorDetails {

@@ -22,7 +22,11 @@ import { TagsPage } from "./pages/tags/TagsPage.tsx";
 import { RecurringPage } from "./pages/recurring/RecurringPage.tsx";
 import { BobPage } from "./pages/bob/BobPage.tsx";
 import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
+import { ReportPage } from "./pages/report/ReportPage.tsx";
+import { BillCalendarPage } from "./pages/bill-calendar/BillCalendarPage.tsx";
 import { PlansPage } from "./pages/plans/PlansPage.tsx";
+import { WhatIfPage } from "./pages/what-if/WhatIfPage.tsx";
+import { YearReviewPage } from "./pages/year-review/YearReviewPage.tsx";
 import { EnvelopeChargesPage } from "./pages/envelope-charges/EnvelopeChargesPage.tsx";
 import { MoneyMovementsPage } from "./pages/money-movements/MoneyMovementsPage.tsx";
 import { LedgerPage } from "./pages/ledger/LedgerPage.tsx";
@@ -36,7 +40,7 @@ import { sessionChanged } from "./session-refresh.ts";
 import { SettingsPage } from "./pages/settings/SettingsPage.tsx";
 import { SpendPage } from "./pages/spend/SpendPage.tsx";
 import { ENVELOPE_CHARGES_ROUTE, PATHS } from "./paths.ts";
-import { navigate } from "./router.ts";
+import { cameFrom, navigate } from "./router.ts";
 import { accountLinks, type Route } from "./route-match.ts";
 import { useLoaded } from "./use-loaded.ts";
 
@@ -309,6 +313,23 @@ export function EnvelopesRoute({ load = getDataSource }: { load?: () => Promise<
 	);
 }
 
+/** The Bill calendar: both people read it (it reads Partner's snapshot, which already holds back what a Member may not see), so it needs no role. */
+export function BillCalendarRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <BillCalendarPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Bill calendar</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
 /** Savings plans: both people read and write it, and the Worker decides who sees which plan, so it needs no role. */
 export function PlansRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const [state, retry] = useLoaded(load);
@@ -316,6 +337,59 @@ export function PlansRoute({ load = getDataSource }: { load?: () => Promise<Data
 	return (
 		<div class="route-note">
 			<h1 class="page-title">Savings plans</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/** What if: both people use it, and it only reads Partner's snapshot (nothing is saved), so it needs no role. */
+export function WhatIfRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <WhatIfPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">What if</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/** Year in review: both people read it and the Worker decides what each may see by name, so it needs no role. */
+export function YearReviewRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <YearReviewPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Year in review</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/** Report a problem: both people use it; it needs no role. It reads the page the person came from, to prefill which page it was about. */
+export function ReportRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") {
+		return <ReportPage source={state.value} cameFrom={cameFrom.value} demo={MOCK_MODE} />;
+	}
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Report a problem</h1>
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"
@@ -478,6 +552,9 @@ export const routes: readonly Route[] = [
 		title: "Dashboard",
 		askBobDock: true,
 		nav: "Dashboard",
+		// The count of open warning flags (`flags-count.ts`): "3" drawn, ", 3 flags" in words, ", 1 flag" for one.
+		badgeNoun: "flags",
+		badgeNounOne: "flag",
 		render: () => <DashboardRoute />,
 	},
 	{
@@ -494,6 +571,12 @@ export const routes: readonly Route[] = [
 		render: () => <LedgerSearchRoute />,
 	},
 	{
+		path: PATHS.billCalendar,
+		title: "Bill calendar",
+		nav: "Bill calendar",
+		render: () => <BillCalendarRoute />,
+	},
+	{
 		path: PATHS.envelopes,
 		title: "Envelopes",
 		askBobDock: true,
@@ -505,6 +588,12 @@ export const routes: readonly Route[] = [
 		title: "Savings plans",
 		nav: "Savings plans",
 		render: () => <PlansRoute />,
+	},
+	{
+		path: PATHS.whatIf,
+		title: "What if",
+		nav: "What if",
+		render: () => <WhatIfRoute />,
 	},
 	{
 		path: PATHS.bob,
@@ -603,6 +692,23 @@ export const routes: readonly Route[] = [
 		home: "account",
 		about: "The bank connection, and the household's numbers and rules.",
 		render: () => <SettingsRoute />,
+	},
+	{
+		path: PATHS.yearReview,
+		title: "Year in review",
+		nav: "Year in review",
+		home: "account",
+		about:
+			"Where the year's money went: what each envelope took, the stores you spent most at, what the funds saved and seven short insights.",
+		render: () => <YearReviewRoute />,
+	},
+	{
+		path: PATHS.report,
+		title: "Report a problem",
+		nav: "Report a problem",
+		home: "account",
+		about: "Something broken, confusing or missing? Say what went wrong and it is sent to be fixed.",
+		render: () => <ReportRoute />,
 	},
 	{
 		path: PATHS.help,
