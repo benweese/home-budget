@@ -130,13 +130,16 @@ jobs:
         id: webkit-tests
         if: steps.browsers.outputs.webkit == 'true'
         continue-on-error: true
+        # Its own limit, below the job's: a slow WebKit run is stopped here, so the report still uploads and the job
+        # isn't cancelled at 25 minutes (which turned the whole check red even though Chromium passed).
+        timeout-minutes: 14
         run: npx playwright test --project=iphone --project=ipad
         working-directory: e2e
         env:
           APP_DIR: ${{ github.workspace }}
       - name: Say so when WebKit failed
         if: steps.webkit-tests.outcome == 'failure'
-        run: echo "::warning title=WebKit tests failed::The iPhone/iPad projects failed. Chromium passed. Open the playwright-report artifact; known cause so far is the /gallery page timing out on load in WebKit."
+        run: echo "::warning title=WebKit tests failed::The iPhone/iPad projects failed. Chromium passed. Open the playwright-report artifact; the /gallery page is slow to load in WebKit (its axe scan runs in Chromium only)."
       - if: failure() || steps.webkit-tests.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
