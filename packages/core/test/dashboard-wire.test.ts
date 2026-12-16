@@ -125,7 +125,6 @@ describe("the widget table", () => {
 			],
 			["insights-tags", "Tag totals", "both", [1, 1, 3], [1, 2, 5], [6, 14, 40], false, null, "nobody"],
 			["year-review", "Year in review", "both", [1, 2, 3], [1, 3, 5], [6, 14, 30], false, null, "nobody"],
-
 		]);
 	});
 
