@@ -3,7 +3,7 @@
  * It answers what the Worker answers: a save is checked again by core's `settingFormCheck` on the mock's own rows (a refusal, a
  * stale save and an unknown key come back as answers; going live asks first and holds to it), and a good save adds a NEW row
  * (nothing is ever edited). The same request id answers the same way and writes once. The admin's phone number is masked in
- * every snapshot, like the Worker's. The table starts as `?settings=list|bare|scheduled|off|floor` says. A Member's calls reject 403.
+ * every snapshot, like the Worker's. The table starts as `?settings=list|bare|scheduled|off` says. A Member's calls reject 403.
  */
 
 import {

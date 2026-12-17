@@ -25,10 +25,10 @@ describe("the days", () => {
 });
 
 describe("the alert's words", () => {
-	test("one bill: the day, the balance, the floor, the bill and what to do", () => {
+	test("one bill: the day, the balance, the cushion, the bill and what to do", () => {
 		expect(lowBalanceText(dip(), 50_000)).toBe(
 			[
-				"⚠️ Balance dips to $380.00 on Thu, Dec 10 (in 3 days), under your $500.00 floor.",
+				"⚠️ Balance dips to $380.00 on Thu, Dec 10 (in 3 days), under your $500.00 cushion.",
 				"Behind it: Water bill −$250.00.",
 				"Move money or push a bill.",
 			].join("\n"),
@@ -40,7 +40,7 @@ describe("the alert's words", () => {
 			lowBalanceText(dip({ balanceCents: -1_250 }), 0)
 				.split("\n")
 				.at(0),
-		).toBe("⚠️ Balance dips to −$12.50 on Thu, Dec 10 (in 3 days), under your $0.00 floor.");
+		).toBe("⚠️ Balance dips to −$12.50 on Thu, Dec 10 (in 3 days), under your $0.00 cushion.");
 	});
 
 	test("two bills read with 'and'; three with commas; more are counted, never listed", () => {
@@ -72,12 +72,12 @@ describe("the alert's words", () => {
 		expect(text).not.toMatch(/undefined/);
 	});
 
-	test("a balance already under the floor says so instead of blaming a bill", () => {
+	test("a balance already under the cushion says so instead of blaming a bill", () => {
 		const text = lowBalanceText(dip({ alreadyBelow: true, causes: [], daysAway: 0 }), 50_000);
 		expect(text).toBe(
 			[
-				"⚠️ Balance dips to $380.00 on Thu, Dec 10 (today), under your $500.00 floor.",
-				"It is already under the floor going into that day.",
+				"⚠️ Balance dips to $380.00 on Thu, Dec 10 (today), under your $500.00 cushion.",
+				"It is already under the cushion going into that day.",
 				"Move money or push a bill.",
 			].join("\n"),
 		);

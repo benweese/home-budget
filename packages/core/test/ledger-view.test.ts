@@ -1049,8 +1049,8 @@ describe("the danger list", () => {
 		expect(danger.tone).toBe("yellow");
 		expect(danger.headline).toBe("2 days under the $500.00 cushion");
 		expect(danger.items.map((i) => [i.date, i.text, i.tone])).toEqual([
-			["2026-12-09", "Wed Dec 9: $400.00 (under the cushion)", "under"],
-			["2026-12-10", "Thu Dec 10: $400.00 (under the cushion)", "under"],
+			["2026-12-09", "Wed Dec 9: $400.00 ($100.00 under the cushion)", "under"],
+			["2026-12-10", "Thu Dec 10: $400.00 ($100.00 under the cushion)", "under"],
 		]);
 		expect(danger.items.map((i) => i.cents)).toEqual([40_000, 40_000]);
 	});
@@ -1070,8 +1070,8 @@ describe("the danger list", () => {
 		expect(danger.tone).toBe("red");
 		expect(danger.headline).toBe("2 days under the $500.00 cushion, at least one below zero");
 		expect(danger.items.map((i) => i.text)).toEqual([
-			"Wed Dec 9: −$100.00 (below zero)",
-			"Thu Dec 10: −$100.00 (below zero)",
+			"Wed Dec 9: −$100.00 (below zero, $600.00 under the cushion)",
+			"Thu Dec 10: −$100.00 (below zero, $600.00 under the cushion)",
 		]);
 		const mixed = ledgerOf({
 			entries: [
@@ -1112,8 +1112,8 @@ describe("the danger list", () => {
 			["2026-12-06", "2026-12-06", 40_000],
 		]);
 		expect(danger.items.map((i) => i.text)).toEqual([
-			"Sat Dec 5: $400.00 (under the cushion)",
-			"Sun Dec 6: $400.00 (under the cushion)",
+			"Sat Dec 5: $400.00 ($100.00 under the cushion)",
+			"Sun Dec 6: $400.00 ($100.00 under the cushion)",
 		]);
 		expect(danger.headline).toBe("2 days under the $500.00 cushion");
 		expect(danger.items.at(0)?.announcement).toBe(
@@ -1127,7 +1127,7 @@ describe("the danger list", () => {
 			],
 		});
 		expect(ledgerView(recovers, now).danger.items.map((i) => i.text)).toEqual([
-			"Sat Dec 5: $400.00 (under the cushion)",
+			"Sat Dec 5: $400.00 ($100.00 under the cushion)",
 		]);
 		// Below zero on a weekend day turns the item, and the button, red.
 		const red = ledgerOf({

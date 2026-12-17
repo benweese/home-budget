@@ -121,7 +121,6 @@ export const SETTING_KEYS = {
 	virtualCardOwner: "virtual_card_owner",
 	reconcileMode: "reconcile_mode",
 	sanityCap: "add_sanity_cap",
-	lowBalanceFloor: "low_balance_floor",
 	salesTaxPlace: "sales_tax_place",
 	adminPhone: "admin_phone",
 	/** The Discord user ids of the admin and the member (`discord/people.ts`). */
@@ -185,25 +184,11 @@ export function salesTaxPlaceOn(
 }
 
 /**
- * The low-balance alert's floor in force on a day, in cents: the optional `low_balance_floor` row. None (no alert) when there is no row, it is
- * turned off (blank), or the stored value isn't whole cents of 0 or more (the alert then uses {@link lowBalanceLevelOn}). Never throws: an alert that can't be read is no alert, and the
- * hourly tick must not fail over it.
+ * What the low-balance alert measures against on a day, in cents: the household's cushion (`cushion` row in force). None (no alert)
+ * when there is no cushion, or the stored value isn't whole cents of 0 or more. Never throws: an alert that can't be read is no alert,
+ * and the hourly tick must not fail over it.
  */
-export function lowBalanceFloorOn(rows: readonly SettingRow[], day: IsoDate): number | undefined {
-	const row = optionalSettingOn(rows, SETTING_KEYS.lowBalanceFloor, day);
-	if (row === undefined || !/^\d+$/.test(row.value)) return undefined;
-	const cents = Number(row.value);
-	return Number.isSafeInteger(cents) ? cents : undefined;
-}
-
-/**
- * What the low-balance alert measures against on a day, in cents: the floor when a usable `low_balance_floor` is in force, else the
- * household's cushion, so the alert works without a second number to set. A floor that is blank (turned off) or isn't whole cents of 0
- * or more counts as not set. None only when there is no usable cushion either. Never throws.
- */
-export function lowBalanceLevelOn(rows: readonly SettingRow[], day: IsoDate): number | undefined {
-	const floor = lowBalanceFloorOn(rows, day);
-	if (floor !== undefined) return floor;
+export function lowBalanceCushionOn(rows: readonly SettingRow[], day: IsoDate): number | undefined {
 	const row = settingOn(rows, SETTING_KEYS.cushion, day);
 	if (row === undefined || !/^\d+$/.test(row.value)) return undefined;
 	const cents = Number(row.value);

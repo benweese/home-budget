@@ -984,6 +984,15 @@ function evaluateWith(ctx: Context, c: Clean, pullCents = 0): Evaluated {
 	};
 }
 
+/**
+ * Why an "ask" needs what it does: the day is already under the cushion before this purchase, and the purchase comes on top
+ * (" Mon, Dec 21 is already $74.06 under the $100.00 cushion, plus $182.33 for this."). Nothing when the day is at or above it.
+ */
+export function underWords(cash: Extract<CashFlowResult, { status: "ask" }>, cushionCents: number): string {
+	if (cash.alreadyUnder <= 0) return "";
+	return ` ${formatDay(cash.needBy)} is already ${formatMoney(cash.alreadyUnder)} under the ${formatMoney(cushionCents)} cushion, plus ${formatMoney(cash.shortfall - cash.alreadyUnder)} for this.`;
+}
+
 /** A pull as a move row: only offered for this week, so the move is for the week it is made in. */
 const pullMove = (ctx: Context, from: string, to: string, cents: number): EnvelopeMove => ({
 	periodStart: envelopeWeek(ctx.today).start,
@@ -1114,7 +1123,7 @@ function answerOf(e: Evaluated): PartnerCheckAnswer {
 			const cash = a.cash;
 			const need =
 				cash?.status === "ask"
-					? `You'd need ${formatMoney(cash.shortfall)} from the mortgage pot by ${formatDay(cash.needBy)}.`
+					? `You'd need ${formatMoney(cash.shortfall)} from the mortgage pot by ${formatDay(cash.needBy)}.${underWords(cash, ctx.snapshot.cushionCents)}`
 					: "";
 			return {
 				...base,
@@ -1128,7 +1137,7 @@ function answerOf(e: Evaluated): PartnerCheckAnswer {
 						ctx,
 						`Can I spend ${what}?` +
 							(cash?.status === "ask"
-								? ` It needs ${formatMoney(cash.shortfall)} from the mortgage pot by ${formatDay(cash.needBy)}.`
+								? ` It needs ${formatMoney(cash.shortfall)} from the mortgage pot by ${formatDay(cash.needBy)}.${underWords(cash, ctx.snapshot.cushionCents)}`
 								: ""),
 					),
 				),

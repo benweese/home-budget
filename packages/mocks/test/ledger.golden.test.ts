@@ -339,17 +339,17 @@ describe("a ledger that goes below zero", () => {
 		expect(v.danger.tone).toBe("red");
 		expect(v.danger.headline).toBe("11 days under the $500.00 cushion, at least one below zero");
 		expect(v.danger.items.map((i) => [i.text, i.tone])).toEqual([
-			["Fri Dec 11: $297.05 (under the cushion)", "under"],
-			["Sat Dec 12: $273.15 (under the cushion)", "under"],
-			["Sun Dec 13: $145.80 (under the cushion)", "under"],
-			["Mon Dec 14: −$335.05 (below zero)", "below"],
-			["Mon Dec 28: $353.40 (under the cushion)", "under"],
-			["Tue Dec 29: $310.35 (under the cushion)", "under"],
-			["Wed Dec 30: $276.25 (under the cushion)", "under"],
-			["Wed Jan 13: $434.26 (under the cushion)", "under"],
-			["Thu Jan 14: −$53.14 (below zero)", "below"],
-			["Wed Feb 10: $441.77 (under the cushion)", "under"],
-			["Thu Feb 11: $193.77 (under the cushion)", "under"],
+			["Fri Dec 11: $297.05 ($202.95 under the cushion)", "under"],
+			["Sat Dec 12: $273.15 ($226.85 under the cushion)", "under"],
+			["Sun Dec 13: $145.80 ($354.20 under the cushion)", "under"],
+			["Mon Dec 14: −$335.05 (below zero, $835.05 under the cushion)", "below"],
+			["Mon Dec 28: $353.40 ($146.60 under the cushion)", "under"],
+			["Tue Dec 29: $310.35 ($189.65 under the cushion)", "under"],
+			["Wed Dec 30: $276.25 ($223.75 under the cushion)", "under"],
+			["Wed Jan 13: $434.26 ($65.74 under the cushion)", "under"],
+			["Thu Jan 14: −$53.14 (below zero, $553.14 under the cushion)", "below"],
+			["Wed Feb 10: $441.77 ($58.23 under the cushion)", "under"],
+			["Thu Feb 11: $193.77 ($306.23 under the cushion)", "under"],
 		]);
 	});
 

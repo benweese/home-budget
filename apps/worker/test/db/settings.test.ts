@@ -5,8 +5,7 @@ import * as t from "../../src/db/schema.ts";
 import { seedAddams } from "../../src/db/seed.ts";
 import {
 	householdSettings,
-	lowBalanceFloorOn,
-	lowBalanceLevelOn,
+	lowBalanceCushionOn,
 	optionalSettingOn,
 	settingCents,
 	settingCount,
@@ -321,60 +320,28 @@ describe("householdSettings, read from the seeded database", () => {
 	});
 });
 
-describe("lowBalanceFloorOn: the optional low-balance alert floor", () => {
-	const floor = (value: string, from = "2026-01-01") => row("low_balance_floor", from, value);
-
-	test("is the whole cents in force, zero included", () => {
-		expect(lowBalanceFloorOn([floor("30000")], d("2026-12-03"))).toBe(30_000);
-		expect(lowBalanceFloorOn([floor("0")], d("2026-12-03"))).toBe(0);
-	});
-
-	test("is none with no row, a row that hasn't started, or a turned-off (blank) row", () => {
-		expect(lowBalanceFloorOn([], d("2026-12-03"))).toBeUndefined();
-		expect(lowBalanceFloorOn([floor("30000", "2026-12-04")], d("2026-12-03"))).toBeUndefined();
-		expect(lowBalanceFloorOn([floor("30000"), floor("", "2026-12-01")], d("2026-12-03"))).toBeUndefined();
-		expect(lowBalanceFloorOn([floor("30000"), floor("", "2026-12-04")], d("2026-12-03"))).toBe(30_000);
-	});
-
-	test("never throws: a value that isn't whole cents of zero or more is no floor", () => {
-		for (const value of ["abc", "-5", "1.5", " 5", "1e3", "99999999999999999999"]) {
-			expect(lowBalanceFloorOn([floor(value)], d("2026-12-03")), value).toBeUndefined();
-		}
-	});
-
-	test("the newest row wins", () => {
-		expect(lowBalanceFloorOn([floor("30000"), floor("45000", "2026-12-01")], d("2026-12-03"))).toBe(45_000);
-	});
-});
-
-describe("lowBalanceLevelOn: the floor, or the cushion when none is set", () => {
-	const floor = (value: string, from = "2026-01-01") => row("low_balance_floor", from, value);
+describe("lowBalanceCushionOn: what the low-balance alert measures against", () => {
 	const cushion = (value: string, from = "2026-01-01") => row("cushion", from, value);
 
-	test("a floor wins over the cushion, zero included", () => {
-		expect(lowBalanceLevelOn([cushion("50000"), floor("30000")], d("2026-12-03"))).toBe(30_000);
-		expect(lowBalanceLevelOn([cushion("50000"), floor("0")], d("2026-12-03"))).toBe(0);
-	});
-
-	test("with no floor row in force the cushion is the level", () => {
-		expect(lowBalanceLevelOn([cushion("50000")], d("2026-12-03"))).toBe(50_000);
-		expect(lowBalanceLevelOn([cushion("50000"), floor("30000", "2026-12-04")], d("2026-12-03"))).toBe(50_000);
-		expect(lowBalanceLevelOn([cushion("40000"), cushion("50000", "2026-12-01")], d("2026-12-03"))).toBe(
+	test("is the cushion in force, in whole cents, zero included", () => {
+		expect(lowBalanceCushionOn([cushion("50000")], d("2026-12-03"))).toBe(50_000);
+		expect(lowBalanceCushionOn([cushion("0")], d("2026-12-03"))).toBe(0);
+		expect(lowBalanceCushionOn([cushion("40000"), cushion("50000", "2026-12-01")], d("2026-12-03"))).toBe(
 			50_000,
 		);
 	});
 
-	test("a floor that was turned off (blank) or is unreadable counts as not set: the cushion", () => {
-		expect(lowBalanceLevelOn([cushion("50000"), floor("")], d("2026-12-03"))).toBe(50_000);
-		expect(lowBalanceLevelOn([cushion("50000"), floor("abc")], d("2026-12-03"))).toBe(50_000);
+	test("a low_balance_floor row left over from before is ignored", () => {
+		const floor = row("low_balance_floor", "2026-01-01", "30000");
+		expect(lowBalanceCushionOn([cushion("50000"), floor], d("2026-12-03"))).toBe(50_000);
+		expect(lowBalanceCushionOn([floor], d("2026-12-03"))).toBeUndefined();
 	});
 
 	test("never throws: no cushion, or one that isn't whole cents of zero or more, is no alert", () => {
-		expect(lowBalanceLevelOn([], d("2026-12-03"))).toBeUndefined();
-		expect(lowBalanceLevelOn([cushion("abc")], d("2026-12-03"))).toBeUndefined();
-		expect(lowBalanceLevelOn([cushion("-100")], d("2026-12-03"))).toBeUndefined();
-		expect(
-			lowBalanceLevelOn([cushion("2026-12-04"), cushion("50000", "2026-12-04")], d("2026-12-03")),
-		).toBeUndefined();
+		expect(lowBalanceCushionOn([], d("2026-12-03"))).toBeUndefined();
+		expect(lowBalanceCushionOn([cushion("50000", "2026-12-04")], d("2026-12-03"))).toBeUndefined();
+		for (const value of ["abc", "-100", "1.5", " 5", "1e3", "", "99999999999999999999"]) {
+			expect(lowBalanceCushionOn([cushion(value)], d("2026-12-03")), value).toBeUndefined();
+		}
 	});
 });

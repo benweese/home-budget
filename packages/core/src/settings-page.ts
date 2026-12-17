@@ -196,18 +196,6 @@ export const SETTING_SPECS: readonly SettingSpec[] = [
 		fallback: "Add it has no spending limit.",
 	}),
 	spec({
-		key: "low_balance_floor",
-		label: "Low-balance alert floor",
-		group: "money",
-		type: "cents",
-		required: false,
-		help: "When the forecast says checking will end a day under this amount (your cushion, when you leave this empty) within the next 5 days, Budget Bob posts one message in your Discord channel (once for each dip, and again only if it gets $50.00 or more worse). It says the day, the lowest balance and the bills behind it. It stays quiet when the bank numbers may be out of date. Turn it off to go back to the cushion.",
-		fieldLabel: "Floor in dollars",
-		fieldHint:
-			"Whole dollars or dollars and cents, like 300 or 300.00. Use 0 to be told only about a balance below zero.",
-		fallback: "The alert uses your cushion.",
-	}),
-	spec({
 		key: "sales_tax_place",
 		label: "Sales tax place",
 		group: "money",
@@ -519,7 +507,7 @@ export function settingRecordOf(
 }
 
 /** Keys the app no longer reads: their rows stay in the table (history) but are not listed as "also in the table". */
-const RETIRED_SETTING_KEYS: readonly string[] = ["set_aside", "mortgage_monthly"];
+const RETIRED_SETTING_KEYS: readonly string[] = ["set_aside", "mortgage_monthly", "low_balance_floor"];
 
 /**
  * The page's data from the stored rows. A key in the table that isn't in the catalog is only named (in `other`); a sealed

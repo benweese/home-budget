@@ -26,13 +26,13 @@ function joined(items: readonly string[], more: number): string {
 	return `${all.slice(0, -1).join(", ")} and ${all.at(-1) ?? ""}`;
 }
 
-/** The alert for a dip under `floorCents`, in three short lines (the second only when there is a bill to blame). */
-export function lowBalanceText(dip: LowBalanceDip, floorCents: number): string {
+/** The alert for a dip under `cushionCents`, in three short lines (the second only when there is a bill to blame). */
+export function lowBalanceText(dip: LowBalanceDip, cushionCents: number): string {
 	const lines = [
-		`⚠️ Balance dips to ${money(dip.balanceCents)} on ${formatDay(dip.date)} (${whenWords(dip.daysAway)}), under your ${money(floorCents)} floor.`,
+		`⚠️ Balance dips to ${money(dip.balanceCents)} on ${formatDay(dip.date)} (${whenWords(dip.daysAway)}), under your ${money(cushionCents)} cushion.`,
 	];
 	if (dip.alreadyBelow) {
-		lines.push("It is already under the floor going into that day.");
+		lines.push("It is already under the cushion going into that day.");
 	} else if (dip.causes.length > 0) {
 		const shown = dip.causes.slice(0, LOW_BALANCE_MAX_CAUSES).map(causeWords);
 		lines.push(`Behind it: ${joined(shown, dip.causes.length - shown.length)}.`);

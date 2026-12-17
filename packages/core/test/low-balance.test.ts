@@ -80,9 +80,9 @@ const snap = (
 	ledger: { ...base.ledger, ...ledger },
 });
 
-const FLOOR = 50_000;
+const CUSHION = 50_000;
 const opts = (over: Partial<LowBalanceOptions> = {}): LowBalanceOptions => ({
-	floorCents: FLOOR,
+	cushionCents: CUSHION,
 	lookAheadDays: LOW_BALANCE_LOOK_AHEAD_DAYS,
 	...over,
 });
@@ -103,22 +103,24 @@ describe("the constants", () => {
 });
 
 describe("when there is no dip", () => {
-	it("is clear for a forecast that stays above the floor", () => {
+	it("is clear for a forecast that stays above the cushion", () => {
 		expect(warn(snap({ entries: [planned("bill", "2026-12-05", -20_000)] }))).toEqual({ kind: "clear" });
 	});
 
-	it("is clear when a day ends exactly at the floor, and a dip with one cent less", () => {
+	it("is clear when a day ends exactly at the cushion, and a dip with one cent less", () => {
 		expect(warn(snap({ entries: [planned("bill", "2026-12-05", -50_000)] }))).toEqual({ kind: "clear" });
 		const dip = dipOf(warn(snap({ entries: [planned("bill", "2026-12-05", -50_001)] })));
 		expect(dip.balanceCents).toBe(49_999);
 		expect(dip.shortfallCents).toBe(1);
 	});
 
-	it("a floor of zero is only about a balance below zero", () => {
-		expect(warn(snap({ entries: [planned("bill", "2026-12-05", -100_000)] }), { floorCents: 0 })).toEqual({
+	it("a cushion of zero is only about a balance below zero", () => {
+		expect(warn(snap({ entries: [planned("bill", "2026-12-05", -100_000)] }), { cushionCents: 0 })).toEqual({
 			kind: "clear",
 		});
-		const dip = dipOf(warn(snap({ entries: [planned("bill", "2026-12-05", -100_001)] }), { floorCents: 0 }));
+		const dip = dipOf(
+			warn(snap({ entries: [planned("bill", "2026-12-05", -100_001)] }), { cushionCents: 0 }),
+		);
 		expect(dip.balanceCents).toBe(-1);
 		expect(dip.shortfallCents).toBe(1);
 	});
@@ -127,7 +129,7 @@ describe("when there is no dip", () => {
 describe("the first dip in the window", () => {
 	const entries = [planned("big", "2026-12-05", -60_000, "Big bill")];
 
-	it("names the day, the balance, how far away it is and how far under the floor", () => {
+	it("names the day, the balance, how far away it is and how far under the cushion", () => {
 		const dip = dipOf(warn(snap({ entries })));
 		expect(dip).toEqual({
 			date: "2026-12-05",
@@ -139,7 +141,7 @@ describe("the first dip in the window", () => {
 		});
 	});
 
-	it("is the earliest under-floor day, not the lowest", () => {
+	it("is the earliest under-cushion day, not the lowest", () => {
 		const dip = dipOf(
 			warn(snap({ entries: [planned("a", "2026-12-04", -60_000), planned("b", "2026-12-06", -30_000)] })),
 		);
@@ -180,16 +182,16 @@ describe("the first dip in the window", () => {
 		expect(dip.causes).toEqual([{ amountCents: -70_000, name: "Late bill" }]);
 	});
 
-	it("is already below when the balance starts under the floor: no bill to blame", () => {
+	it("is already below when the balance starts under the cushion: no bill to blame", () => {
 		const dip = dipOf(
 			warn(snap({ openingCents: 30_000, entries: [planned("small", "2026-12-04", -1_000)] })),
 		);
 		expect(dip).toMatchObject({ date: "2026-12-03", daysAway: 0, alreadyBelow: true, causes: [] });
 	});
 
-	it("a balance exactly at the floor going into the day is not already below it", () => {
+	it("a balance exactly at the cushion going into the day is not already below it", () => {
 		const dip = dipOf(
-			warn(snap({ openingCents: FLOOR, entries: [planned("one", "2026-12-03", -1, "Penny bill")] })),
+			warn(snap({ openingCents: CUSHION, entries: [planned("one", "2026-12-03", -1, "Penny bill")] })),
 		);
 		expect(dip).toMatchObject({ date: "2026-12-03", balanceCents: 49_999, alreadyBelow: false });
 		expect(dip.causes).toEqual([{ amountCents: -1, name: "Penny bill" }]);
@@ -203,7 +205,7 @@ describe("the first dip in the window", () => {
 		expect(result.causes).toHaveLength(1);
 	});
 
-	it("is a dip for a day that ends under the floor after a payday lifted it before", () => {
+	it("is a dip for a day that ends under the cushion after a payday lifted it before", () => {
 		const entries = [
 			planned("pay", "2026-12-04", 200_000, "Dividends"),
 			planned("rent", "2026-12-05", -260_000, "Rent"),
@@ -356,11 +358,11 @@ describe("old or missing bank data says nothing either way", () => {
 
 describe("asking badly is a bug, not data", () => {
 	const s = snap();
-	it("refuses a floor that isn't whole cents of zero or more", () => {
-		for (const floorCents of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53]) {
-			expect(() => warn(s, { floorCents })).toThrow(RangeError);
+	it("refuses a cushion that isn't whole cents of zero or more", () => {
+		for (const cushionCents of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53]) {
+			expect(() => warn(s, { cushionCents })).toThrow(RangeError);
 		}
-		expect(() => warn(s, { floorCents: 0 })).not.toThrow();
+		expect(() => warn(s, { cushionCents: 0 })).not.toThrow();
 	});
 
 	it("refuses a look-ahead that isn't a whole number from 1 to 14", () => {
@@ -377,7 +379,7 @@ describe("once per dip", () => {
 		date: d("2026-12-05"),
 		balanceCents,
 		daysAway: 2,
-		shortfallCents: FLOOR - balanceCents,
+		shortfallCents: CUSHION - balanceCents,
 		alreadyBelow: false,
 		causes: [],
 	});

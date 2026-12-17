@@ -195,7 +195,7 @@ describe("the cushion means one thing", () => {
 			if (home.freshness.stale || home.verdict.noVerdict !== undefined) {
 				return;
 			}
-			const result = lowBalanceWarning(snap, now, { floorCents: snap.cushionCents, lookAheadDays: 14 });
+			const result = lowBalanceWarning(snap, now, { cushionCents: snap.cushionCents, lookAheadDays: 14 });
 			const firstUnder = forecast.days.slice(0, 15).find((day) => day.endingCents < snap.cushionCents);
 			if (firstUnder === undefined) {
 				expect(result.kind).toBe("clear");

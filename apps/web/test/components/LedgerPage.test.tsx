@@ -144,7 +144,7 @@ test("Danger zone lists its day, and a press jumps to it with focus on its headi
 	const list = root.querySelector(".ledger-danger-list");
 	expect(list?.textContent).toContain("1 day under the $500.00 cushion:");
 	expect([...(list?.querySelectorAll("li") ?? [])].map((li) => li.textContent)).toEqual([
-		"Mon Dec 14: $364.95 (under the cushion)",
+		"Mon Dec 14: $364.95 ($135.05 under the cushion)",
 	]);
 	await userEvent.click(page.getByRole("button", { name: "Danger zone" }));
 	await vi.waitFor(() => {

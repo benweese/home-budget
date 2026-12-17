@@ -49,16 +49,9 @@ const lines = async (): Promise<string[]> =>
 		.map((row) => row.id)
 		.sort();
 
-/** The floor in cents, or a blank string for turned off. The one row is changed in place (a key's day never moves). */
-let floorRow = false;
-async function setFloor(value: string): Promise<void> {
-	if (floorRow) await sql(`UPDATE settings SET value = '${value}' WHERE key = 'low_balance_floor'`);
-	else {
-		await sql(
-			`INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('low_balance_floor', '2026-12-01', '${value}', 'Low-balance alert floor', '')`,
-		);
-		floorRow = true;
-	}
+/** Sets the cushion, in cents as text (anything else tests an unreadable one). The one row is changed in place (a key's day never moves). */
+async function setCushion(value: string): Promise<void> {
+	await sql(`UPDATE settings SET value = '${value}' WHERE key = 'cushion'`);
 }
 
 const bill = (id: string, date: string, note: string, cents: number, privateBy?: string): string =>
@@ -89,7 +82,7 @@ describe("when the alert may go", () => {
 		expect(send).not.toHaveBeenCalled();
 	});
 
-	test("with no floor row the cushion is the level: it stays quiet above it and says so below it", async () => {
+	test("the cushion is the level: it stays quiet above it and says so below it", async () => {
 		const send = sender();
 		expect(await run(send)).toBe("clear");
 		expect(send).not.toHaveBeenCalled();
@@ -100,39 +93,31 @@ describe("when the alert may go", () => {
 		try {
 			await sql(`UPDATE settings SET value = '10000000' WHERE key = 'cushion'`);
 			// The preview reads the same level as the job and writes nothing (an audit line can't be taken back).
-			expect(await previewLowBalance(localBindings(), TEN)).toContain("under your $100,000.00 floor");
+			expect(await previewLowBalance(localBindings(), TEN)).toContain("under your $100,000.00 cushion");
 		} finally {
 			await sql(`UPDATE settings SET value = '${value}' WHERE key = 'cushion'`);
 		}
 	});
 
-	test("a floor that is turned off (blank) or isn't whole cents is not set: the cushion is the level, and it is far below the balance", async () => {
-		const send = sender();
-		for (const value of ["", "abc", "-5", "12.5", "99999999999999999999"]) {
-			await setFloor(value);
-			expect(await run(send), value).toBe("clear");
-		}
-		expect(send).not.toHaveBeenCalled();
-	});
-
-	test("with no usable cushion either there is no alert", async () => {
+	test("a cushion that isn't whole cents is not usable: there is no alert", async () => {
 		const send = sender();
 		const [{ value } = { value: "" }] = await db()
 			.select({ value: t.settings.value })
 			.from(t.settings)
 			.where(eq(t.settings.key, "cushion"));
 		try {
-			await sql(`UPDATE settings SET value = 'abc' WHERE key = 'cushion'`);
-			await setFloor("");
-			expect(await run(send)).toBe("no-floor");
+			for (const bad of ["", "abc", "-5", "12.5", "99999999999999999999"]) {
+				await setCushion(bad);
+				expect(await run(send), bad).toBe("no-cushion");
+			}
 			expect(send).not.toHaveBeenCalled();
 		} finally {
-			await sql(`UPDATE settings SET value = '${value}' WHERE key = 'cushion'`);
+			await setCushion(value);
 		}
 	});
 
 	test("outside 07:00 to 21:00 local nothing is sent, even with a dip", async () => {
-		await setFloor("10000000");
+		await setCushion("10000000");
 		const send = sender();
 		expect(await run(send, new Date("2026-12-03T11:00:00Z"))).toBe("not-now");
 		expect(await run(send, new Date("2026-12-04T02:00:00Z"))).toBe("not-now");
@@ -142,8 +127,8 @@ describe("when the alert may go", () => {
 });
 
 describe("what it says and when", () => {
-	test("a floor the forecast stays above is clear", async () => {
-		await setFloor("100000");
+	test("a cushion the forecast stays above is clear", async () => {
+		await setCushion("100000");
 		const send = sender();
 		expect(await run(send)).toBe("clear");
 		expect(send).not.toHaveBeenCalled();
@@ -152,13 +137,13 @@ describe("what it says and when", () => {
 	test("a dip two days out says the day, the balance, the bills and what to do, once", async () => {
 		await sql(bill("lb-gargoyle", "2026-12-05", "Gargoyle repair", -250_000));
 		await sql(bill("lb-hush", "2026-12-05", "Hush gift for Morticia", -9_000, "morticia"));
-		await setFloor("420000");
+		await setCushion("420000");
 		const send = sender();
 		expect(await run(send)).toBe("sent");
 		const [text] = said(send);
 		expect(text).toBe(
 			[
-				"⚠️ Balance dips to $3,910.90 on Sat, Dec 5 (in 2 days), under your $4,200.00 floor.",
+				"⚠️ Balance dips to $3,910.90 on Sat, Dec 5 (in 2 days), under your $4,200.00 cushion.",
 				"Behind it: Gargoyle repair −$2,500.00, a private bill −$90.00 and Thing's manicure −$35.00.",
 				"Move money or push a bill.",
 			].join("\n"),
@@ -218,14 +203,14 @@ describe("what it says and when", () => {
 		await sql(`UPDATE entries SET date = '2026-12-05' WHERE id IN ('lb-gargoyle', 'lb-hush')`);
 	});
 
-	test("a balance already under the floor says so, with no bill to blame", async () => {
-		await setFloor("10000000");
+	test("a balance already under the cushion says so, with no bill to blame", async () => {
+		await setCushion("10000000");
 		const send = sender();
 		expect(await run(send)).toBe("sent");
 		expect(said(send).at(0)).toBe(
 			[
-				"⚠️ Balance dips to $4,395.00 on Thu, Dec 3 (today), under your $100,000.00 floor.",
-				"It is already under the floor going into that day.",
+				"⚠️ Balance dips to $4,395.00 on Thu, Dec 3 (today), under your $100,000.00 cushion.",
+				"It is already under the cushion going into that day.",
 				"Move money or push a bill.",
 			].join("\n"),
 		);
@@ -234,7 +219,7 @@ describe("what it says and when", () => {
 
 describe("old numbers say nothing", () => {
 	test("a stale bank read sends nothing, however low the forecast is, and says nothing is remembered", async () => {
-		await setFloor("10000000");
+		await setCushion("10000000");
 		const before = await lines();
 		await sql(`UPDATE job_health SET last_good_live_run_at = '2026-11-01T00:00:00.000Z'`);
 		const send = sender();
@@ -255,7 +240,7 @@ describe("old numbers say nothing", () => {
 
 describe("when Discord says no", () => {
 	test("a failed post is remembered as nothing and tried again at the next tick; a good one is remembered", async () => {
-		await setFloor("10000000");
+		await setCushion("10000000");
 		await sql(`UPDATE job_health SET last_good_live_run_at = '2099-01-01T00:00:00.000Z'`);
 		// A day that has no line yet: the dip is that very day, so its key is its own.
 		const at = new Date("2026-12-09T15:00:00Z");
@@ -280,7 +265,7 @@ describe("when Discord says no", () => {
 
 describe("a line that can't be read", () => {
 	test("an audit line with no usable balance counts for the numbering, not for the comparison", async () => {
-		await setFloor("10000000");
+		await setCushion("10000000");
 		const day = "2026-12-20";
 		for (const [n, after] of [
 			[1, "null"],
@@ -292,14 +277,14 @@ describe("a line that can't be read", () => {
 				`INSERT INTO audit_log (at, actor_kind, action, table_name, record_id, after) VALUES ('2026-12-19T15:00:00.000Z', 'system', 'alert', 'scheduled_job', 'low-balance@${day}@${String(n)}', '${after}')`,
 			);
 		}
-		// Today is the 20th with a floor far above the balance: the dip is today, the next line is the fifth, and it is posted.
+		// Today is the 20th with a cushion far above the balance: the dip is today, the next line is the fifth, and it is posted.
 		const send = sender();
 		expect(await run(send, new Date("2026-12-20T15:00:00Z"))).toBe("sent");
 		expect(await lines()).toContain("low-balance@2026-12-20@5");
 	});
 
 	test("the next line is numbered after the highest one, so a gap in the numbers never makes the write a silent no-op", async () => {
-		await setFloor("10000000");
+		await setCushion("10000000");
 		const day = "2026-12-21";
 		// Lines 1 and 3 exist (2 was never written): counting would pick 3, which is taken, and record() would ignore it.
 		for (const n of [1, 3]) {
@@ -369,10 +354,10 @@ describe("the preview", () => {
 			"Balance dips to $4,395.00 on Thu, Dec 3 (today)",
 		);
 		expect(await previewLowBalance(localBindings(), at, 100_000)).toBe(
-			"No day in the next 5 days ends under the floor.",
+			"No day in the next 5 days ends under the cushion.",
 		);
-		// The Setting is the default (it was left at a very high floor by the tests above).
-		expect(await previewLowBalance(localBindings(), at)).toContain("under your $100,000.00 floor");
+		// The cushion is the default (it was left at a very high cushion by the tests above).
+		expect(await previewLowBalance(localBindings(), at)).toContain("under your $100,000.00 cushion");
 		await sql(`UPDATE job_health SET last_good_live_run_at = '2026-11-01T00:00:00.000Z'`);
 		expect(await previewLowBalance(localBindings(), at, 450_000)).toBe(
 			"The bank numbers are old or missing, so nothing would be sent.",
@@ -383,20 +368,19 @@ describe("the preview", () => {
 		expect(await lines()).toEqual(before);
 	});
 
-	test("with no floor and no usable cushion it says so", async () => {
+	test("with no usable cushion it says so", async () => {
 		const [{ value } = { value: "" }] = await db()
 			.select({ value: t.settings.value })
 			.from(t.settings)
 			.where(eq(t.settings.key, "cushion"));
 		try {
-			await setFloor("");
-			await sql(`UPDATE settings SET value = 'abc' WHERE key = 'cushion'`);
+			await setCushion("abc");
 			expect(await previewLowBalance(localBindings(), new Date("2026-12-03T15:00:00Z"))).toContain(
-				"No floor or cushion is set",
+				"No cushion is set",
 			);
 		} finally {
-			await sql(`UPDATE settings SET value = '${value}' WHERE key = 'cushion'`);
-			await setFloor("10000000");
+			await setCushion(value);
+			await setCushion("10000000");
 		}
 	});
 });
@@ -406,7 +390,7 @@ describe("on the hourly tick", () => {
 		const spy = vi.spyOn(globalThis, "fetch").mockImplementation(NO_CONTENT);
 		const bindings = { ...localBindings(), DISCORD_WEBHOOK_URL: HOOK };
 		await sql(bill("lb-tick", "2026-12-12", "Gargoyle repair", -900_000));
-		// Dec 11 at 10:00: a $9,000.00 bill tomorrow is under the $100,000.00 floor from the start, so the dip is already there.
+		// Dec 11 at 10:00: a $9,000.00 bill tomorrow is under the $100,000.00 cushion from the start, so the dip is already there.
 		const at = Date.parse("2026-12-11T15:00:00Z");
 		await app.scheduled({ scheduledTime: at }, bindings);
 		await app.scheduled({ scheduledTime: at + 3_600_000 }, bindings);
