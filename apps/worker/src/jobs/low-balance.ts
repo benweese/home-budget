@@ -2,12 +2,11 @@
  * The low-balance alert's schedule (MR-350, `docs/hourly-jobs.md`): at most ONE Discord message per dip, from the hourly tick.
  *
  * Stateless like the morning brief (no table, no migration, no cron of its own): each tick, inside {@link ALERT_FIRST_HOUR}:00 to
- * {@link ALERT_LAST_HOUR}:00 household time and only when the webhook secret is set and there is a level to measure against (the optional
- * `low_balance_floor` Setting, else the cushion), it asks core's `lowBalanceWarning` about the next five days. A dip is posted when it is new, and remembered by an audit line
+ * {@link ALERT_LAST_HOUR}:00 household time and only when the webhook secret is set and there is a cushion to measure against, it asks core's `lowBalanceWarning` about the next five days. A dip is posted when it is new, and remembered by an audit line
  * `low-balance@<dip date>@<n>` (table `scheduled_job`, written ONLY after Discord took the post; its `after` holds the balance it was posted with, so
  * core's `lowBalanceAlertDue` can tell a worse dip from the same one). A failed post leaves nothing behind and is tried again at the next tick.
  *
- * Quiet on purpose: old or missing bank data says nothing (`unknown`), so a stale balance never raises a false alarm; a household with neither a floor nor a
+ * Quiet on purpose: old or missing bank data says nothing (`unknown`), so a stale balance never raises a false alarm; a household with no usable
  * cushion gets no alert. Never throws, never logs, never changes what the tick did. The caller passes the webhook in
  * (only `scheduled.ts` reads the secret).
  */
@@ -21,7 +20,7 @@ import {
 import { and, eq, like } from "drizzle-orm";
 import { clockAt } from "../api/clock.ts";
 import type { Bindings } from "../api/env.ts";
-import { lowBalanceLevelOn } from "../db/settings.ts";
+import { lowBalanceCushionOn } from "../db/settings.ts";
 import { createDb, type Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import { dashboardView } from "../discord/household.ts";
@@ -44,13 +43,13 @@ export type LowBalanceOutcome =
 	| "off"
 	/** Before 07:00 or from 21:00 on (local). */
 	| "not-now"
-	/** Neither a floor nor a usable cushion is set. */
-	| "no-floor"
+	/** There is no usable cushion. */
+	| "no-cushion"
 	/** The numbers couldn't be read: nothing was sent. */
 	| "no-data"
 	/** The bank data is old or missing: nothing is said either way. */
 	| "unknown"
-	/** No day in the next five ends under the floor. */
+	/** No day in the next five ends under the cushion. */
 	| "clear"
 	/** A dip, but this one (or one as bad) was already posted. */
 	| "done"
@@ -117,8 +116,8 @@ export async function postLowBalanceAlert(
 		const rows = await db.select(t.settingColumns).from(t.settings);
 		const { timeZone, today } = clockAt(now, false, rows);
 		if (!inAlertWindow(momentInZone(now, timeZone).hour)) return "not-now";
-		const floorCents = lowBalanceLevelOn(rows, today);
-		if (floorCents === undefined) return "no-floor";
+		const cushionCents = lowBalanceCushionOn(rows, today);
+		if (cushionCents === undefined) return "no-cushion";
 		let snapshot;
 		try {
 			snapshot = await dashboardView(env, now);
@@ -127,7 +126,7 @@ export async function postLowBalanceAlert(
 			return "no-data";
 		}
 		const result = lowBalanceWarning(snapshot, now, {
-			floorCents,
+			cushionCents,
 			lookAheadDays: LOW_BALANCE_LOOK_AHEAD_DAYS,
 		});
 		if (result.kind === "unknown") return "unknown";
@@ -135,7 +134,7 @@ export async function postLowBalanceAlert(
 		const { dip } = result;
 		const before = await alreadyPosted(db, dip.date);
 		if (!lowBalanceAlertDue(dip, before.balances)) return "done";
-		const sent = await sendText(webhookUrl, lowBalanceText(dip, floorCents), send);
+		const sent = await sendText(webhookUrl, lowBalanceText(dip, cushionCents), send);
 		// The address was checked above, so what is left is a post Discord refused.
 		if (sent !== "sent") return "failed";
 		const after = JSON.stringify({ job: "low-balance", date: dip.date, balanceCents: dip.balanceCents });
@@ -147,24 +146,24 @@ export async function postLowBalanceAlert(
 }
 
 /**
- * What the alert would say at `now` for a floor of `floorCents` (the Setting's value when none is given), for the preview script: the
+ * What the alert would say at `now` for a cushion of `cushionCents` (the Settings cushion when none is given), for the preview script: the
  * text, or a plain sentence saying why there is none. Reads only; sends and writes nothing; ignores the hour window and the audit
  * lines (a repeat would be silent, but the preview shows what the dip says).
  */
-export async function previewLowBalance(env: Bindings, now: Date, floorCents?: number): Promise<string> {
+export async function previewLowBalance(env: Bindings, now: Date, cushionCents?: number): Promise<string> {
 	try {
 		const rows = await createDb(env.DB).select(t.settingColumns).from(t.settings);
-		const floor = floorCents ?? lowBalanceLevelOn(rows, clockAt(now, false, rows).today);
-		if (floor === undefined)
-			return "No floor or cushion is set: nothing would be sent. Pass a floor, in cents, to see a dip.";
+		const cushion = cushionCents ?? lowBalanceCushionOn(rows, clockAt(now, false, rows).today);
+		if (cushion === undefined)
+			return "No cushion is set: nothing would be sent. Pass a cushion, in cents, to see a dip.";
 		const result = lowBalanceWarning(await dashboardView(env, now), now, {
-			floorCents: floor,
+			cushionCents: cushion,
 			lookAheadDays: LOW_BALANCE_LOOK_AHEAD_DAYS,
 		});
 		if (result.kind === "unknown") return "The bank numbers are old or missing, so nothing would be sent.";
 		if (result.kind === "clear")
-			return `No day in the next ${String(LOW_BALANCE_LOOK_AHEAD_DAYS)} days ends under the floor.`;
-		return lowBalanceText(result.dip, floor);
+			return `No day in the next ${String(LOW_BALANCE_LOOK_AHEAD_DAYS)} days ends under the cushion.`;
+		return lowBalanceText(result.dip, cushion);
 	} catch {
 		return "The numbers can't be read yet (the bank hasn't reported checking, or the local database isn't set up: run db:reset:local).";
 	}

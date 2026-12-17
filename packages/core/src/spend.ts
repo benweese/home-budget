@@ -46,6 +46,8 @@ export type CashFlowResult =
 			readonly horizon: IsoDate;
 			readonly lowest: LowPoint;
 			readonly shortfall: number;
+			/** How far under the cushion that day already ends before this purchase (0 when it is at or above it); the rest of `shortfall` is the purchase. */
+			readonly alreadyUnder: number;
 			readonly needBy: IsoDate;
 			readonly pot: number;
 	  }
@@ -124,6 +126,7 @@ export function checkCashFlow(
 		horizon,
 		lowest,
 		shortfall: cushionCents - lowest.cents,
+		alreadyUnder: Math.max(0, cushionCents - (lowest.cents + amountCents)),
 		needBy: lowest.date,
 		pot: potOn(lowest.date),
 	};

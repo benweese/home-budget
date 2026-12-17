@@ -1,14 +1,14 @@
 /**
- * The low-balance warning (MR-350): a few days before the forecast dips under a floor the household set in Settings, say so, once.
+ * The low-balance warning (MR-350): a few days before the forecast dips under the household's cushion (the Settings number), say so, once.
  *
  * Pure: the snapshot, the moment and the options come in; the answer says what the forecast shows. Nothing here sends anything or
  * remembers anything (the Worker's job posts it and keeps the audit line that stops a repeat). It reads the same forecast the
  * dashboard builds (`buildForecast`), so the warning and the dashboard's own numbers can't disagree.
  *
  * - The window is today and the {@link LOW_BALANCE_LOOK_AHEAD_DAYS} days after it (1 to 14 when a caller asks for another).
- * - A day is **under the floor** when its ending balance is below it, not equal to it. A floor of $0.00 warns about a balance below zero.
+ * - A day is **under the cushion** when its ending balance is below it, not equal to it. A cushion of $0.00 warns about a balance below zero.
  * - The warning is for the **first** such day in the window. Its causes are the money-out lines of that day, biggest first, but only when
- *   the day before was still at or above the floor (a balance already under the floor has no one bill to blame: `alreadyBelow`).
+ *   the day before was still at or above the cushion (a balance already under the cushion has no one bill to blame: `alreadyBelow`).
  * - **Private lines keep their amount and lose their name** (the household's rule for Discord): a cause of a private line has no `name`.
  * - **No verdict on old or missing bank data:** when the dashboard would show its stale banner, or has nothing to judge yet (the bank
  *   hasn't been read, no paycheck is set up), the answer is `unknown`, never a dip and never "all clear".
@@ -33,7 +33,7 @@ export const LOW_BALANCE_WORSEN_CENTS = 5000;
 
 export interface LowBalanceOptions {
 	/** The balance to stay at or above, in whole cents, 0 or more. */
-	readonly floorCents: number;
+	readonly cushionCents: number;
 	/** How many days past today to look: a whole number from 1 to 14. */
 	readonly lookAheadDays: number;
 }
@@ -47,15 +47,15 @@ export interface LowBalanceCause {
 }
 
 export interface LowBalanceDip {
-	/** The first day in the window whose ending balance is under the floor; also the dip's key. */
+	/** The first day in the window whose ending balance is under the cushion; also the dip's key. */
 	readonly date: IsoDate;
 	/** That day's ending balance. */
 	readonly balanceCents: number;
 	/** 0 is today. */
 	readonly daysAway: number;
-	/** How far under the floor it ends (always more than 0). */
+	/** How far under the cushion it ends (always more than 0). */
 	readonly shortfallCents: number;
-	/** The balance was already under the floor when the day began (today's opening included), so no bill of this day is the cause. */
+	/** The balance was already under the cushion when the day began (today's opening included), so no bill of this day is the cause. */
 	readonly alreadyBelow: boolean;
 	/** The day's money-out entries and recurring items, biggest first, then by name; empty when `alreadyBelow`. */
 	readonly causes: readonly LowBalanceCause[];
@@ -64,7 +64,7 @@ export interface LowBalanceDip {
 export type LowBalanceUnknownReason = "stale" | "no-data";
 
 export type LowBalanceResult =
-	/** No day in the window ends under the floor. */
+	/** No day in the window ends under the cushion. */
 	| { readonly kind: "clear" }
 	/** The bank data is old or missing, so nothing can be said either way. */
 	| { readonly kind: "unknown"; readonly reason: LowBalanceUnknownReason }
@@ -112,7 +112,7 @@ function byWeight(a: LowBalanceCause, b: LowBalanceCause): number {
 }
 
 /**
- * What the forecast says about the floor at `now`. Throws a RangeError for a floor that isn't whole cents (0 or more) or a
+ * What the forecast says about the cushion at `now`. Throws a RangeError for a cushion that isn't whole cents (0 or more) or a
  * look-ahead that isn't a whole number from 1 to 14: those are a caller's bug, not data.
  */
 export function lowBalanceWarning(
@@ -120,9 +120,9 @@ export function lowBalanceWarning(
 	now: Date,
 	options: LowBalanceOptions,
 ): LowBalanceResult {
-	const { floorCents, lookAheadDays } = options;
-	if (!Number.isSafeInteger(floorCents) || floorCents < 0) {
-		throw new RangeError(`The floor must be whole cents, 0 or more: ${String(floorCents)}`);
+	const { cushionCents, lookAheadDays } = options;
+	if (!Number.isSafeInteger(cushionCents) || cushionCents < 0) {
+		throw new RangeError(`The cushion must be whole cents, 0 or more: ${String(cushionCents)}`);
 	}
 	if (
 		!Number.isInteger(lookAheadDays) ||
@@ -142,8 +142,8 @@ export function lowBalanceWarning(
 	let before = forecast.openingCents;
 	for (const day of forecast.days) {
 		if (compareDates(day.date, last) > 0) break;
-		if (day.endingCents < floorCents) {
-			const alreadyBelow = before < floorCents;
+		if (day.endingCents < cushionCents) {
+			const alreadyBelow = before < cushionCents;
 			const hidden = privateEntryIds(snapshot);
 			const causes = alreadyBelow
 				? []
@@ -154,7 +154,7 @@ export function lowBalanceWarning(
 					date: day.date,
 					balanceCents: day.endingCents,
 					daysAway: daysBetween(home.today, day.date),
-					shortfallCents: floorCents - day.endingCents,
+					shortfallCents: cushionCents - day.endingCents,
 					alreadyBelow,
 					causes,
 				},

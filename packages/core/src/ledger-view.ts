@@ -32,6 +32,7 @@ import {
 	type LedgerBalance,
 	type LedgerContext,
 	type LedgerDay,
+	type LedgerTone,
 } from "./ledger-columns.ts";
 import { clampToRange, columnKeyOf, LEDGER_COLUMNS, ledgerWindow, stepColumns } from "./ledger-days.ts";
 import type { LedgerSnapshot } from "./ledger.ts";
@@ -64,7 +65,7 @@ export interface LedgerHeader {
 // ---------------------------------------------------------------------------------------------------------------
 // Danger zone
 
-/** One day under the cushion: "Mon Dec 7: $483.38 (under the cushion)". */
+/** One day under the cushion: "Mon Dec 7: $483.38 ($16.62 under the cushion)". */
 export interface LedgerDangerDay {
 	readonly date: IsoDate;
 	readonly cents: number;
@@ -84,7 +85,7 @@ export interface LedgerDangerItem {
 	readonly tone: "under" | "below";
 	/** Every day of the column under the cushion, earliest first, each with its own balance. */
 	readonly days: readonly LedgerDangerDay[];
-	/** The days' words joined: "Thu Dec 3: $483.38 (under the cushion)"; "Sat Dec 5: $120.00 (under the cushion); Sun Dec 6: $95.00 (under the cushion)". */
+	/** The days' words joined: "Thu Dec 3: $483.38 ($16.62 under the cushion)"; "Sat Dec 5: $120.00 ($380.00 under the cushion); Sun Dec 6: $95.00 ($405.00 under the cushion)". */
 	readonly text: string;
 	/** What the live region says on a jump: "Danger zone 1 of 2: Thu Dec 3. End of day $483.38, $16.62 under the cushion." */
 	readonly announcement: string;
@@ -138,6 +139,12 @@ const joinDays = (days: readonly IsoDate[]): string => {
 		: `${names.slice(0, -1).join(", ")} and ${names.slice(-1).join("")}`;
 };
 
+/** The words after a danger day's balance: how far under the cushion it is ("$16.62 under the cushion"), and "below zero" first when it is. */
+function dangerWords(tone: LedgerTone, cents: number, cushion: number): string {
+	const under = `${formatMoney(cushion - cents)} under the cushion`;
+	return tone === "below" ? `below zero, ${under}` : under;
+}
+
 function dangerOf(ctx: LedgerContext): LedgerDanger {
 	const cushion = ctx.snapshot.cushionCents;
 	const byColumn = new Map<IsoDate, LedgerDangerDay[]>();
@@ -147,7 +154,7 @@ function dangerOf(ctx: LedgerContext): LedgerDanger {
 			date: day.date,
 			cents: day.cents,
 			tone: balance.tone === "below" ? "below" : "under",
-			text: `${shortDay(day.date)}: ${balance.text} (${balance.words.toLowerCase()})`,
+			text: `${shortDay(day.date)}: ${balance.text} (${dangerWords(balance.tone, day.cents, cushion)})`,
 		};
 		const key = columnKeyOf(day.date, ctx.range.rules);
 		byColumn.set(key, [...(byColumn.get(key) ?? []), entry]);

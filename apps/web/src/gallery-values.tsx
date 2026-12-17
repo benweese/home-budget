@@ -257,12 +257,6 @@ function removeAsk(snapshot: SettingsSnapshot, key: string, day: string, extra: 
 }
 
 const OFF = snapshotOf([...usualRows(), row("add_sanity_cap", "", "2026-12-01")]);
-const FLOOR = snapshotOf([...usualRows(), row("low_balance_floor", "30000")]);
-const FLOOR_OFF = snapshotOf([
-	...usualRows(),
-	row("low_balance_floor", "30000"),
-	row("low_balance_floor", "", "2026-12-01"),
-]);
 
 const LIVE = (() => {
 	const start = settingFormStart(LIST, "reconcile_mode");
@@ -363,13 +357,6 @@ export const valuesStates = (): readonly (readonly [string, ComponentChildren])[
 		editor(LIST, "sales_tax_place", "omaha-ne"),
 	],
 	["The sales tax place form, something that is not a place", refused(LIST, "sales_tax_place", "atlantis")],
-	["The low-balance alert floor, set (Money open)", view(FLOOR, {}, inSection("money"))],
-	["The low-balance alert floor, turned off", view(FLOOR_OFF, {}, inSection("money"))],
-	["The low-balance alert floor form, a good amount", editor(LIST, "low_balance_floor", "250")],
-	["The low-balance alert floor form, zero is allowed", editor(LIST, "low_balance_floor", "0")],
-	["The low-balance alert floor form, a negative amount", refused(LIST, "low_balance_floor", "-5")],
-	["The low-balance alert floor form, not an amount", refused(LIST, "low_balance_floor", "abc")],
-	["Turn off the low-balance alert, from today", offForm(FLOOR, "low_balance_floor")],
 	["The spending limit, turned off", view(OFF, {}, inSection("money"))],
 	["Turn off the spending limit, from today", offForm(LIST, "add_sanity_cap")],
 	["Turn off the spending limit, a day that has gone by", offForm(LIST, "add_sanity_cap", {}, "2026-12-01")],

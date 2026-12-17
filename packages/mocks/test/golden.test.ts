@@ -2473,7 +2473,7 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to M
 			const { danger } = ledgerView(gomez, demoNow);
 			expect(danger.tone).toBe("yellow");
 			// The Thursdays before a Friday no longer hold that week's envelope money, so Jan 14 and Feb 11 stay above the cushion.
-			expect(danger.items.map((i) => i.text)).toEqual(["Mon Dec 14: $364.95 (under the cushion)"]);
+			expect(danger.items.map((i) => i.text)).toEqual(["Mon Dec 14: $364.95 ($135.05 under the cushion)"]);
 			const red = ledgerView(redLedgerSnapshot(gomez), demoNow).danger;
 			const jump = ledgerDangerJump(red, d("2026-12-14"));
 			expect(jump?.item.announcement).toBe(
@@ -2488,9 +2488,9 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to M
 					.filter((i) => ["2026-12-12", "2026-12-13", "2026-12-14"].includes(i.columnKey))
 					.map((i) => i.text),
 			).toEqual([
-				"Sat Dec 12: $273.15 (under the cushion)",
-				"Sun Dec 13: $145.80 (under the cushion)",
-				"Mon Dec 14: −$335.05 (below zero)",
+				"Sat Dec 12: $273.15 ($226.85 under the cushion)",
+				"Sun Dec 13: $145.80 ($354.20 under the cushion)",
+				"Mon Dec 14: −$335.05 (below zero, $835.05 under the cushion)",
 			]);
 			const none = ledgerView(emptyLedgerSnapshot(gomez), demoNow).danger;
 			expect(none).toMatchObject({
@@ -4573,7 +4573,7 @@ describe("a bill that changes (MR-255 to MR-258)", () => {
 describe("the low-balance warning (MR-350)", () => {
 	rule(
 		"MR-350",
-		"the first forecast day under the floor, a few days ahead, with the bills behind it (a private one by amount only), and one ping per dip",
+		"the first forecast day under the cushion, a few days ahead, with the bills behind it (a private one by amount only), and one ping per dip",
 		() => {
 			const snapshot = dashboardSnapshot("morticia");
 			const planned = (id: string, note: string, cents: number) => ({
@@ -4595,7 +4595,7 @@ describe("the low-balance warning (MR-350)", () => {
 					],
 				},
 			};
-			const options = { floorCents: 500_000, lookAheadDays: 5 };
+			const options = { cushionCents: 500_000, lookAheadDays: 5 };
 			const result = lowBalanceWarning(withBills, demoNow, options);
 			expect(result).toEqual({
 				kind: "dip",
@@ -4612,7 +4612,7 @@ describe("the low-balance warning (MR-350)", () => {
 					],
 				},
 			});
-			// The same figures with no bills: nothing under the floor in the next five days.
+			// The same figures with no bills: nothing under the cushion in the next five days.
 			expect(lowBalanceWarning(snapshot, demoNow, options)).toEqual({ kind: "clear" });
 			// Once pinged at $4,603.40: the same balance is quiet, $49.99 worse is quiet, $50.00 worse pings again.
 			if (result.kind !== "dip") throw new Error("expected a dip");

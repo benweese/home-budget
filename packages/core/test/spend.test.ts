@@ -87,9 +87,21 @@ describe("checkCashFlow", () => {
 			horizon: "2026-12-15",
 			lowest: { date: "2026-12-12", cents: 30_000 },
 			shortfall: 20_000,
+			alreadyUnder: 10_000,
 			needBy: "2026-12-12",
 			pot: 70_000,
 		});
+	});
+
+	it("an ask's shortfall is the purchase plus how far under the cushion the day already is", () => {
+		// 12-12 ends at $400.00 before the purchase: $100.00 under the $500.00 cushion. A $182.33 purchase adds on top.
+		const r = check(18_233, today, balances("2026-12-03", "2026-12-15", 80_000, { "2026-12-12": 40_000 }));
+		expect(r).toMatchObject({ status: "ask", shortfall: 28_233, alreadyUnder: 10_000 });
+	});
+
+	it("an ask on a day that was at the cushion has nothing already under it", () => {
+		const r = check(10_000, today, balances("2026-12-03", "2026-12-15", 60_000, { "2026-12-12": 50_000 }));
+		expect(r).toMatchObject({ status: "ask", shortfall: 10_000, alreadyUnder: 0 });
 	});
 
 	it("no when that day's pot can't cover the shortfall", () => {
