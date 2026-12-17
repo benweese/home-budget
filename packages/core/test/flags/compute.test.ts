@@ -46,6 +46,9 @@ function planted(): ReturnType<typeof input> {
 		recurring: [
 			bill("electric", "Electric", 51350),
 			bill("gazette", "Gargoyle Gazette", 1000, { kind: "subscription" }),
+			bill("plates", "Hearse registration", 60000, {
+				schedule: { unit: "year", every: 1, day: 15, start: d("2025-02-01"), shift: "none" },
+			}),
 		],
 		envelopes: [weekly("groceries", "Groceries", 22500)],
 		canaryHits: [{ id: "1", date: ago(0), prefix: "fak" }],

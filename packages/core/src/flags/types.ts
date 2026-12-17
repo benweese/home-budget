@@ -12,7 +12,7 @@ import type { IsoDate } from "../dates.ts";
 import type { Envelope, EnvelopeMove } from "../envelopes.ts";
 import type { ForecastEntry, ForecastRecurring } from "../forecast.ts";
 
-/** The eight rules, each its own pure function in this folder (the seventh is a person's own mark, not a comparison). */
+/** The nine rules, each its own pure function in this folder (the seventh is a person's own mark, not a comparison). */
 export const FLAG_RULES = [
 	"big-charge",
 	"double-charge",
@@ -22,6 +22,7 @@ export const FLAG_RULES = [
 	"canary-hit",
 	"look-later",
 	"price-up",
+	"big-bill",
 ] as const;
 export type FlagRule = (typeof FLAG_RULES)[number];
 
@@ -112,6 +113,22 @@ export type FlagFacts =
 			readonly risePercent: number;
 			/** The day the earlier charge posted. */
 			readonly previousDate: IsoDate;
+	  }
+	| {
+			readonly rule: "big-bill";
+			readonly recurringId: string;
+			/** What the bill is expected to cost (an estimate when `estimate`). */
+			readonly amountCents: number;
+			/** The day the bank should see it. */
+			readonly dueDate: IsoDate;
+			readonly daysAway: number;
+			/** Which warning: 90 (31 to 90 days out) or 30 (30 days or less). */
+			readonly stage: 30 | 90;
+			readonly estimate: boolean;
+			/** Paychecks landing before the bill's day. */
+			readonly paychecksLeft: number;
+			/** What to set aside from each, rounded up; the whole amount when no paycheck is left. */
+			readonly perPaycheckCents: number;
 	  };
 
 /** What a flag is about, so a page can find it: the entries on the Ledger, the recurring item, the envelope. */
@@ -290,6 +307,15 @@ export interface FlagLimits {
 	/** At most this many flags are returned: the highest first. */
 	readonly maxFlags: number;
 	/** A Recurring Subscription or fixed bill whose newest posted charge rose against the one before it (MR-280). */
+	/** A bill that comes once a year or less often (MR-380). */
+	readonly bigBill: {
+		/** Only a bill of at least this much. */
+		readonly minCents: number;
+		/** The first warning, this many days before the bill (low). */
+		readonly farDays: number;
+		/** The second warning, this many days before (medium). */
+		readonly nearDays: number;
+	};
 	readonly priceUp: {
 		/** The rise must be at least this much AND at least `minRisePercent` of the earlier charge. */
 		readonly minRiseCents: number;
@@ -316,6 +342,7 @@ export const FLAG_LIMITS: FlagLimits = {
 	missingBill: { graceDays: 5, lookbackDays: 21, amountToleranceTenthsPercent: 150, highCents: 30_000 },
 	envelopePace: { minElapsedDays: 3, minBudgetCents: 2_000, marginPercent: 10, highPercent: 25 },
 	maxFlags: 25,
+	bigBill: { minCents: 10_000, farDays: 90, nearDays: 30 },
 	priceUp: { minRiseCents: 100, minRisePercent: 5, mediumRiseCents: 500, mediumRisePercent: 20 },
 };
 

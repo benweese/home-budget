@@ -38,6 +38,7 @@ export const FLAG_RULE_IDS: Readonly<Record<FlagRule, string>> = {
 	"canary-hit": "MR-246",
 	"look-later": "MR-249",
 	"price-up": "MR-280",
+	"big-bill": "MR-380",
 };
 
 /** One flag, explained. Every field is whole sentences with the figures already written. */
@@ -277,6 +278,36 @@ function priceUp(
 	};
 }
 
+function bigBill(
+	facts: Extract<FlagFacts, { rule: "big-bill" }>,
+	flag: Flag,
+	name: string | undefined,
+	limits: FlagLimits,
+): Pieces {
+	const rule = limits.bigBill;
+	const item = name || "This bill";
+	const amount = facts.estimate
+		? `about ${money(facts.amountCents)}, an estimate (what the bank last posted for it, or its own amount)`
+		: money(facts.amountCents);
+	return {
+		compared: [
+			`${item} comes once a year or less often, costs ${amount} and is due ${formatDay(facts.dueDate)}, ${plural(facts.daysAway, "day")} from the day this flag was worked out.`,
+			facts.paychecksLeft === 0
+				? "No paycheck lands before the bill's day, so the whole amount is the figure to set aside."
+				: `${plural(facts.paychecksLeft, "paycheck")} land before it, so ${money(facts.amountCents)} over ${String(facts.paychecksLeft)}, rounded up to the cent, is ${money(facts.perPaycheckCents)} each.`,
+			`The rule reads a Recurring item that takes money out yearly or every 12 months or more, of at least ${money(rule.minCents)}.`,
+		],
+		rated: rated(
+			flag,
+			`From ${String(rule.farDays)} days before the bill it is "${FLAG_SEVERITY_WORDS.low}", and from ${String(rule.nearDays)} days before it is "${FLAG_SEVERITY_WORDS.medium}". It is never higher: it gives notice, it does not judge.`,
+		),
+		clears: [
+			'A charge that posts for that time of the bill clears it. Answering "It\'s fine" hides this warning only; the one at 30 days is its own flag.',
+			"It also goes if the item is ended, changed to a smaller amount than the rule's size, or moved out of the next 90 days.",
+		],
+	};
+}
+
 function piecesOf(flag: Flag, name: string | undefined, limits: FlagLimits): Pieces {
 	const facts = flag.facts;
 	switch (facts.rule) {
@@ -296,6 +327,8 @@ function piecesOf(flag: Flag, name: string | undefined, limits: FlagLimits): Pie
 			return lookLater(facts, flag);
 		case "price-up":
 			return priceUp(facts, flag, name, limits);
+		case "big-bill":
+			return bigBill(facts, flag, name, limits);
 	}
 }
 

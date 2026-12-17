@@ -79,6 +79,51 @@ describe("a flag about no money", () => {
 	});
 });
 
+describe("a big bill coming", () => {
+	test("shows the bill, its day, the amount and what to set aside, with both answers named by amount and day", async () => {
+		const source = admin();
+		const big: FlagsView["flags"][number] = {
+			id: "flag-big-bill-0a1b2c3d4e5",
+			rule: "big-bill",
+			severity: "low",
+			title: "A big bill is coming",
+			chip: "Flag: big bill coming",
+			reason:
+				"Hearse registration ($480.00) is due Mon, Feb 15, in 74 days: set aside $80.00 a paycheck (6 paychecks before then).",
+			amountCents: -48_000,
+			date: parseIsoDate("2027-02-15"),
+			subject: { entryIds: [], recurringId: "hearse-registration" },
+			facts: {
+				rule: "big-bill",
+				recurringId: "hearse-registration",
+				amountCents: 48_000,
+				dueDate: parseIsoDate("2027-02-15"),
+				daysAway: 74,
+				stage: 90,
+				estimate: false,
+				paychecksLeft: 6,
+				perPaycheckCents: 8_000,
+			},
+			name: "Hearse registration",
+			hidden: false,
+		};
+		const only: DataSource = {
+			...source,
+			flagsSnapshot: async () => ({ ...(await source.flagsSnapshot()), flags: [big], moreCount: 0 }),
+		};
+		const { root } = await open(only);
+		await waitForList(root);
+		expect(root.textContent).toContain("A big bill is coming");
+		expect(root.textContent).toContain("Just so you know");
+		expect(root.textContent).toContain("set aside $80.00 a paycheck (6 paychecks before then)");
+		await expect
+			.element(page.getByRole("button", { name: "It's fine: A big bill is coming, $480.00, Mon, Feb 15" }))
+			.toBeVisible();
+		// No update-the-recurring-amount or ask buttons: those belong to a price rise only.
+		expect(root.textContent).not.toContain("update the recurring amount");
+	});
+});
+
 describe("each state", () => {
 	test("loading says so in a status, then the list replaces it", async () => {
 		const { root } = await open(admin());
