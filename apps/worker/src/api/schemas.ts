@@ -8,7 +8,7 @@ import { zValidator } from "@hono/zod-validator";
 import type { ValidationTargets } from "hono";
 import { z } from "zod";
 import { ENTRY_SOURCES, ENTRY_STATUSES } from "../db/enums.ts";
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 import type { AppEnv } from "./env.ts";
 import { ApiError, errorBody, type Issue } from "./errors.ts";
 import { LAYOUTS } from "./dashboard.ts";
@@ -79,7 +79,7 @@ export const issuesOf = (error: { readonly issues: readonly z.core.$ZodIssue[] }
 
 /** Checks path parameters in a route registered from a table (where Hono's own typing can't follow). */
 export const checkParams = (schema: z.ZodType) =>
-	createMiddleware<AppEnv>(async (c, next) => {
+	defineMiddleware<AppEnv>(async (c, next) => {
 		const result = schema.safeParse(c.req.param());
 		if (!result.success) {
 			throw new ApiError(

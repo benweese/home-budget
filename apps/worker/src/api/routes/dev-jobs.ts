@@ -7,7 +7,7 @@
  */
 
 import { Hono } from "hono";
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 import { NOW_OVERRIDE_ALLOWED, realNow } from "../clock.ts";
 import { requireAdmin } from "../auth.ts";
 import type { AppEnv } from "../env.ts";
@@ -23,7 +23,7 @@ export const DEV_TICK_MAX_SKEW_HOURS = 6;
  * the 404 without a login. It reveals only that the `dev` prefix is special (every other unknown path is a 401 before the
  * login), and no data; everything else still fails closed.
  */
-export const devRoutesOff = createMiddleware<AppEnv>(async (c, next) => {
+export const devRoutesOff = defineMiddleware<AppEnv>(async (c, next) => {
 	if (c.env.NOW_OVERRIDE !== NOW_OVERRIDE_ALLOWED) {
 		throw new ApiError(404, "not_found", "There is nothing at that address.");
 	}

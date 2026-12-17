@@ -263,6 +263,81 @@ describe("price-up (MR-280)", () => {
 	});
 });
 
+describe("the most specific item wins a charge", () => {
+	const one = (entry: FlagEntry) => {
+		const [c] = chargesOf([entry], [], TODAY);
+		if (c === undefined) throw new Error("no charge");
+		return c;
+	};
+	const items = [
+		{ id: "plain", name: "Gargoyle" },
+		{ id: "plus", name: "Gargoyle Plus" },
+		{ id: "kids", name: "Gargoyle Kids" },
+	];
+	const owner = (store: string, list = items) =>
+		list
+			.filter((item) => chargeStandsForItem(item, one(charge(ago(3), 999, store)), list))
+			.map((item) => item.id);
+
+	it("gives a charge to the longest name it contains, and the plain name only when nothing longer fits", () => {
+		expect(owner("Gargoyle Plus")).toEqual(["plus"]);
+		expect(owner("Gargoyle Kids")).toEqual(["kids"]);
+		expect(owner("Gargoyle")).toEqual(["plain"]);
+		expect(owner("Gargoyle Plus Annual")).toEqual(["plus"]);
+	});
+
+	it("falls back to the plain item for a charge with a different second word", () => {
+		expect(owner("Gargoyle Books")).toEqual(["plain"]);
+	});
+
+	it("does not guess when a short charge fits two longer items and no plain one", () => {
+		expect(owner("Gargoyle", items.slice(1))).toEqual([]);
+	});
+
+	it("prefers a name inside the charge over a longer name that holds the charge", () => {
+		const list = [
+			{ id: "plain", name: "Gargoyle" },
+			{ id: "extra", name: "Gargoyle Plus Extra" },
+		];
+		expect(owner("Gargoyle Plus", list)).toEqual(["plain"]);
+	});
+
+	it("does not guess between two different names the charge contains equally", () => {
+		const list = [
+			{ id: "ab", name: "Alpha Beta" },
+			{ id: "bg", name: "Beta Gamma" },
+		];
+		expect(owner("Alpha Beta Gamma", list)).toEqual([]);
+	});
+
+	it("keeps same-named items together (the Recurring page allows them)", () => {
+		const twins = [
+			{ id: "a", name: "Gargoyle" },
+			{ id: "b", name: "Gargoyle" },
+		];
+		expect(owner("Gargoyle", twins)).toEqual(["a", "b"]);
+	});
+
+	it("raises one price flag for a charge even when two items share its name", () => {
+		const twins = [
+			bill("a", "Gargoyle", 999, { kind: "subscription" }),
+			bill("b", "Gargoyle", 999, { kind: "subscription" }),
+		];
+		const flags = run([charge(ago(33), 999, "Gargoyle"), charge(ago(2), 1299, "Gargoyle")], twins);
+		expect(flags).toHaveLength(1);
+		expect(new Set(flags.map((f) => f.id)).size).toBe(1);
+	});
+
+	it("raises one price flag for a charge, not one per item", () => {
+		const list = [
+			bill("plain", "Gargoyle", 500, { kind: "subscription" }),
+			bill("plus", "Gargoyle Plus", 999, { kind: "subscription" }),
+		];
+		const flags = run([charge(ago(33), 999, "Gargoyle Plus"), charge(ago(2), 1299, "Gargoyle Plus")], list);
+		expect(flags.map((f) => f.subject.recurringId)).toEqual(["plus"]);
+	});
+});
+
 describe("chargeStandsForItem (MR-280)", () => {
 	const item = { id: ITEM, name: "Gargoyle Gazette" };
 	const one = (entry: FlagEntry) => {

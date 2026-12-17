@@ -23,7 +23,7 @@
 
 import { sql } from "drizzle-orm";
 import type { Context } from "hono";
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 import type { Db } from "../db/index.ts";
 import type { AppEnv } from "./env.ts";
 import { errorBody } from "./errors.ts";
@@ -111,7 +111,7 @@ const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  * Behind the login and the clock: a write method from a person over their write limit stops here, before the body is read
  * or anything is validated. Reads and the safe methods pass untouched.
  */
-export const limitWrites = createMiddleware<AppEnv>(async (c, next) => {
+export const limitWrites = defineMiddleware<AppEnv>(async (c, next) => {
 	if (!WRITE_METHODS.has(c.req.method)) return next();
 	const wait = await writeWait(c.get("db"), c.get("viewer").id, c.get("clock").now);
 	if (wait !== undefined) return tooFast(c, "write", wait);

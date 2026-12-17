@@ -15,10 +15,11 @@ export function lastPostedCents(
 	item: Pick<FlagRecurring, "id" | "name" | "amountCents">,
 	entries: readonly FlagEntry[],
 	today: IsoDate,
+	items: readonly Pick<FlagRecurring, "id" | "name">[] = [],
 ): number | undefined {
 	let best: Charge | undefined;
 	for (const charge of chargesOf(entries, [], today)) {
-		if (charge.entry.status !== "posted" || !chargeStandsForItem(item, charge)) continue;
+		if (charge.entry.status !== "posted" || !chargeStandsForItem(item, charge, items)) continue;
 		// Oldest first, so the last one that stands wins.
 		if (best === undefined || compareDates(charge.entry.date, best.entry.date) >= 0) best = charge;
 	}

@@ -57,15 +57,18 @@ export function priceUpFlags(input: FlagsInput, limits: FlagLimits): RawFlag[] {
 	// A charge Bigger than usual (MR-240) already raised is that rule's alone (MR-281).
 	const bigger = new Set(bigChargeFlags(input, limits).flatMap((flag) => flag.subject.entryIds));
 	const out: RawFlag[] = [];
+	// One charge is one flag, even when two items share a name: a second would carry the same id and be shown twice.
+	const flagged = new Set<string>();
 	// Posted money out, not a movement, a mortgage entry or a fund's money back, oldest first (as `chargesOf` hands them).
 	const posted = chargesOf(input.entries, input.envelopes, input.today).filter(
 		(c) => c.entry.status === "posted",
 	);
 	for (const item of input.recurring.filter(isPriceWatched)) {
 		// A bank line counts when it is linked to the item, or linked to none and at the item's store (MR-280).
-		const own = posted.filter((c) => chargeStandsForItem(item, c));
+		const own = posted.filter((c) => chargeStandsForItem(item, c, input.recurring));
 		for (const [i, { entry, owners: entryOwners }] of own.entries()) {
-			if (!isRecent(entry.date, input.today, limits) || bigger.has(entry.id)) continue;
+			if (!isRecent(entry.date, input.today, limits) || bigger.has(entry.id) || flagged.has(entry.id))
+				continue;
 			// Two charges for one item on one day are one purchase twice (a double charge's business), not a price.
 			if (own.some((o) => o.entry.id !== entry.id && compareDates(o.entry.date, entry.date) === 0)) continue;
 			const owners = entryOwners;
@@ -79,6 +82,7 @@ export function priceUpFlags(input: FlagsInput, limits: FlagLimits): RawFlag[] {
 			const riseCents = newCents - oldCents;
 			if (riseCents < rule.minRiseCents || riseCents * 100 < oldCents * rule.minRisePercent) continue;
 			const risePercent = risePercentOf(oldCents, riseCents);
+			flagged.add(entry.id);
 			out.push(
 				rawFlag({
 					rule: "price-up",
