@@ -13,6 +13,7 @@ import "./pages/ledger/find/find.css";
 import "./pages/ledger/search/search.css";
 import "./pages/reconcile/reconcile.css";
 import "./pages/settings/settings.css";
+import "./pages/setup/setup.css";
 import "./pages/account/account.css";
 import "./pages/report/report.css";
 import "./pages/what-if/what-if.css";

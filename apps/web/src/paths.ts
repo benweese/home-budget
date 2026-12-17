@@ -25,6 +25,7 @@ export const PATHS = {
 	recurring: "/recurring",
 	moneyMovements: "/money-movements",
 	settings: "/settings",
+	setup: "/setup",
 	account: "/account",
 	/** Report a problem: under the avatar menu, for both roles. */
 	report: "/report",

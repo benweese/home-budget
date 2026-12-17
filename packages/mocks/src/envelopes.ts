@@ -18,8 +18,11 @@ import {
 } from "@home-budget/core";
 import { demoToday, entries, envelopes, moves, people, settings } from "./addams.ts";
 
-/** The states the page shows: the usual household, and one with no custom or fund envelope yet. */
-export type EnvelopesScenario = "list" | "empty" | "goals";
+/**
+ * The states the page shows: the usual household, one with no custom or fund envelope yet, one with fund goals, and a brand new one
+ * (`unset`: no custom envelope, and the weekly ones hold no amount yet: the household the setup wizard starts from).
+ */
+export type EnvelopesScenario = "list" | "empty" | "goals" | "unset";
 
 /** "Family reunion": a shared budget envelope, open now, with some spent. */
 export const reunionFacts = (): EnvelopeFacts => ({
@@ -92,7 +95,7 @@ export const goalFundFacts = (): EnvelopeFacts[] => [
 /** The household's envelopes as facts, numbers from the envelope rules on the demo's entries and moves. */
 export function envelopeFacts(scenario: EnvelopesScenario = "list"): EnvelopeFacts[] {
 	const facts = envelopes.flatMap((envelope): EnvelopeFacts[] => {
-		if (scenario === "empty" && !envelope.builtIn) return [];
+		if ((scenario === "empty" || scenario === "unset") && !envelope.builtIn) return [];
 		const at: IsoDate = envelope.cadence.kind === "custom" ? envelope.cadence.start : demoToday;
 		const summary = envelopeSummary(envelope, at, demoToday, entries, moves, envelopes);
 		if (summary === undefined) throw new RangeError(`No period for ${envelope.id}`);
@@ -105,9 +108,9 @@ export function envelopeFacts(scenario: EnvelopesScenario = "list"): EnvelopeFac
 				kind: envelope.kind,
 				cadence: cadence.kind,
 				...(cadence.kind === "custom" ? { start: cadence.start, end: cadence.end } : {}),
-				amountCents: summary.budget ?? null,
-				spentCents: summary.spent,
-				leftCents: summary.left ?? null,
+				amountCents: scenario === "unset" ? null : (summary.budget ?? null),
+				spentCents: scenario === "unset" ? 0 : summary.spent,
+				leftCents: scenario === "unset" ? null : (summary.left ?? null),
 				...(envelope.closedOn === undefined ? {} : { closedOn: envelope.closedOn }),
 				private: envelope.private,
 				createdBy: envelope.createdBy,
@@ -129,7 +132,7 @@ export function envelopeFacts(scenario: EnvelopesScenario = "list"): EnvelopeFac
 			},
 		];
 	});
-	if (scenario === "empty") return facts;
+	if (scenario === "empty" || scenario === "unset") return facts;
 	if (scenario === "goals") {
 		const withGoal = facts.map((f) =>
 			f.id === "fester" && f.fund !== undefined

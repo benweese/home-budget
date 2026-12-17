@@ -31,6 +31,7 @@ export const GALLERY_PARTS = {
 	insights: { title: "Insights widgets", sections: ["g-insights"] },
 	ledger: { title: "Lynx Ledger", sections: ["g-ledger", "g-find", "g-search", "g-rule-offer"] },
 	settings: { title: "Settings and Account", sections: ["g-settings", "g-account"] },
+	setup: { title: "Household setup", sections: ["g-setup"] },
 	values: { title: "Settings editor", sections: ["g-values"] },
 	aliases: { title: "Aliases", sections: ["g-aliases"] },
 	tidy: { title: "Tidy up with Bob", sections: ["g-tidy"] },

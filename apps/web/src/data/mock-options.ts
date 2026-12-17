@@ -69,9 +69,9 @@ export interface MockOptions {
 	readonly tags?: TagsScenario;
 	/** Which table the Recurring items page starts with (`?recurring=list|empty|problems|history|kinds|subscriptions`); none = the usual list. */
 	readonly recurring?: RecurringScenario;
-	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off|floor`); none = the usual rows. */
+	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off|floor|unset|fresh`); none = the usual rows. */
 	readonly settings?: SettingsScenario;
-	/** Which envelopes the Envelopes page starts with (`?envelopes=list|empty`); none = the usual household. */
+	/** Which envelopes the Envelopes page starts with (`?envelopes=list|empty|goals|unset`); none = the usual household. */
 	readonly envelopes?: EnvelopesScenario;
 	/** Which plans the Savings plans page starts with (`?plans=list|empty|lean`); none = the usual household. */
 	readonly plans?: PlansScenario;
@@ -126,12 +126,15 @@ export const MOCK_SETTINGS_STARTS = [
 	"scheduled",
 	"off",
 	"floor",
+	"unset",
+	"fresh",
 ] as const satisfies readonly SettingsScenario[];
 
 /** The households the mock Envelopes page can start with (`?envelopes=...`). */
 export const MOCK_ENVELOPES_STARTS = [
 	"list",
 	"empty",
+	"unset",
 	"goals",
 ] as const satisfies readonly EnvelopesScenario[];
 
@@ -168,6 +171,22 @@ export const MOCK_MOVEMENTS_STARTS = [
 export const MOCK_SIMPLEFIN_STARTS = ["connected", "nokey", "badkey", "unreadable"] as const;
 export type MockSimplefinStart = (typeof MOCK_SIMPLEFIN_STARTS)[number];
 
+/**
+ * The household the first-run setup wizard starts from (`?setup=empty|partial|done`). It only fills in the switches that were not
+ * given, so a page switch on the same address still wins: `empty` is a new household (no bank, no paycheck, no weekly amount, and no
+ * setting has a value, as on a new database), `partial` has the bank and the paychecks but nothing else, `done` has everything.
+ */
+export const MOCK_SETUP_STARTS = ["empty", "partial", "done"] as const;
+export type MockSetupStart = (typeof MOCK_SETUP_STARTS)[number];
+
+const SETUP_DEFAULTS: Readonly<
+	Record<MockSetupStart, Pick<MockOptions, "simplefin" | "recurring" | "envelopes" | "settings">>
+> = {
+	empty: { recurring: "empty", envelopes: "unset", settings: "fresh" },
+	partial: { simplefin: "connected", envelopes: "unset", settings: "unset" },
+	done: { simplefin: "connected" },
+};
+
 /** Reads the switches from a query string. With `enabled` false (not mock mode) every one is ignored. */
 export function mockOptionsFromSearch(search: string, enabled: boolean): MockOptions {
 	if (!enabled) return {};
@@ -185,6 +204,8 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const plans = MOCK_PLANS_STARTS.find((s) => s === params.get("plans"));
 	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
 	const insights = MOCK_INSIGHTS_STARTS.find((s) => s === params.get("insights"));
+	const setup = MOCK_SETUP_STARTS.find((s) => s === params.get("setup"));
+	const fromSetup = setup === undefined ? {} : SETUP_DEFAULTS[setup];
 	const yearReview = MOCK_YEAR_REVIEW_STARTS.find((s) => s === params.get("yearreview"));
 	const bugReport = MOCK_BUG_REPORT_STARTS.find((s) => s === params.get("bugreport"));
 	const place = TAX_PLACES.find((p) => p.id === params.get("place"))?.id;
@@ -195,14 +216,30 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(as === undefined ? {} : { as }),
 		...(now === undefined || Number.isNaN(now.getTime()) ? {} : { now }),
 		...(params.get("avatars") === "none" ? { noAvatars: true } : {}),
-		...(simplefin === undefined ? {} : { simplefin }),
+		...(simplefin === undefined
+			? fromSetup.simplefin === undefined
+				? {}
+				: { simplefin: fromSetup.simplefin }
+			: { simplefin }),
 		...(aliases === undefined ? {} : { aliases }),
 		...(cleanup === undefined ? {} : { cleanup }),
 		...(cards === undefined ? {} : { cards }),
 		...(tags === undefined ? {} : { tags }),
-		...(recurring === undefined ? {} : { recurring }),
-		...(settings === undefined ? {} : { settings }),
-		...(envelopes === undefined ? {} : { envelopes }),
+		...(recurring === undefined
+			? fromSetup.recurring === undefined
+				? {}
+				: { recurring: fromSetup.recurring }
+			: { recurring }),
+		...(settings === undefined
+			? fromSetup.settings === undefined
+				? {}
+				: { settings: fromSetup.settings }
+			: { settings }),
+		...(envelopes === undefined
+			? fromSetup.envelopes === undefined
+				? {}
+				: { envelopes: fromSetup.envelopes }
+			: { envelopes }),
 		...(plans === undefined ? {} : { plans }),
 		...(movements === undefined ? {} : { movements }),
 		...(insights === undefined ? {} : { insights }),

@@ -1,0 +1,121 @@
+/* The Household setup wizard: one card, one step at a time. Sizes in rem, tracks minmax(0, 1fr), nothing wider than the screen. */
+.setup {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.setup-card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	max-width: 40rem;
+	box-sizing: border-box;
+}
+.setup-card > * {
+	min-width: 0;
+	margin: 0;
+}
+.setup-where {
+	color: var(--hb-color-text-muted);
+}
+.setup-heading:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+/* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
+.setup-status:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+.setup-status:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.setup-working,
+.setup-stale {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}
+.setup-form,
+.setup-block,
+.setup-list {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	justify-items: start;
+	min-width: 0;
+}
+.setup-form > *,
+.setup-block > *,
+.setup-list > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+	margin: 0;
+}
+.setup-form .hb-field {
+	width: 100%;
+}
+.setup-nav {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+.setup-steps,
+.setup-people,
+.setup-paychecks,
+.setup-starters {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: var(--hb-space-2);
+	width: 100%;
+}
+.setup-step {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	padding: var(--hb-space-3);
+}
+.setup-step p {
+	margin: 0;
+}
+.setup-step-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-2);
+}
+.setup-state {
+	color: var(--hb-color-text-muted);
+}
+.setup-step--done .hb-icon {
+	color: var(--hb-color-good);
+}
+.setup-step[aria-current="step"] {
+	border-width: 2px;
+}
+.setup-starters {
+	display: flex;
+	flex-wrap: wrap;
+}
+.setup-now {
+	display: grid;
+	gap: var(--hb-space-1);
+}
+/* The banner on Can I spend this? and the dashboard. */
+.setup-banner-link {
+	margin-top: var(--hb-space-2);
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+/* A mistake's words can hold a long name ("America/New_York"): at the largest text it breaks inside the word rather than push the page sideways. */
+.setup-form .hb-error-text {
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
