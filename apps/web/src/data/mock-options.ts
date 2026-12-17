@@ -204,8 +204,10 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const plans = MOCK_PLANS_STARTS.find((s) => s === params.get("plans"));
 	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
 	const insights = MOCK_INSIGHTS_STARTS.find((s) => s === params.get("insights"));
-	"unset",
-	"goals",
+	const setup = MOCK_SETUP_STARTS.find((s) => s === params.get("setup"));
+	const fromSetup = setup === undefined ? {} : SETUP_DEFAULTS[setup];
+	const yearReview = MOCK_YEAR_REVIEW_STARTS.find((s) => s === params.get("yearreview"));
+	const bugReport = MOCK_BUG_REPORT_STARTS.find((s) => s === params.get("bugreport"));
 	const place = TAX_PLACES.find((p) => p.id === params.get("place"))?.id;
 	const raw = params.get("now");
 	const now = raw === null || raw === "" ? undefined : new Date(raw);
