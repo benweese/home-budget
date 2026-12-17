@@ -7,7 +7,19 @@
  * ({@link phoneEndOf}). No sentence here repeats what was typed.
  */
 
-import { AVATAR_INITIALS, AVATAR_KEYS, AVATAR_NAMES, isAvatarKey, type AvatarKey } from "./avatars.ts";
+import {
+	AVATAR_COLOUR_NAMES,
+	AVATAR_COLOURS,
+	AVATAR_INITIALS,
+	AVATAR_KEYS,
+	AVATAR_NAMES,
+	avatarColourFor,
+	isAvatarColour,
+	isAvatarKey,
+	type AvatarColour,
+	type AvatarKey,
+} from "./avatars.ts";
+import { checkAvatarPicture } from "./avatar-picture.ts";
 
 /** Longest name, in characters (after trimming). */
 export const ACCOUNT_NAME_MAX = 40;
@@ -29,7 +41,12 @@ export interface AccountCard {
  */
 export interface AccountProfile {
 	readonly name: string;
+	/** The icon on the avatar (null = their initials). */
 	readonly avatar: AvatarKey | null;
+	/** The colour picked (null = the automatic one). */
+	readonly colour: AvatarColour | null;
+	/** The picture they uploaded, as a data address, or null. When there is one it is what shows; the colour and icon are kept for when it is removed. */
+	readonly picture: string | null;
 	readonly phoneEnd: string | null;
 	readonly cards: readonly AccountCard[];
 }
@@ -121,14 +138,14 @@ export function accountCardCheck(
 	return good(last4);
 }
 
-/** One picture in the picker: its stored `key` (none = initials), the value the radio holds and its written name. */
+/** One icon in the picker: its stored `key` (none = initials), the value the radio holds and its written name. */
 export interface AvatarChoice {
 	readonly value: string;
 	readonly label: string;
 	readonly key: AvatarKey | null;
 }
 
-/** Every built-in avatar by its written name, then Initials. */
+/** Every built-in icon by its written name, then Initials. */
 export function avatarChoices(): readonly AvatarChoice[] {
 	return [
 		...AVATAR_KEYS.map(
@@ -139,18 +156,103 @@ export function avatarChoices(): readonly AvatarChoice[] {
 	];
 }
 
-export const AVATAR_WORDS = { unknown: "Pick one of the pictures, or Initials." } as const;
+/** One colour in the picker: the key it stores and its written name. */
+export interface AvatarColourChoice {
+	readonly value: AvatarColour;
+	readonly label: string;
+}
 
-/** A picked picture: a built-in key, or Initials (stored as none). Anything else, an image address included, is refused. */
+/** Every colour of the palette by its written name. */
+export function avatarColourChoices(): readonly AvatarColourChoice[] {
+	// eslint-disable-next-line security/detect-object-injection -- the key is one of AVATAR_COLOURS
+	return AVATAR_COLOURS.map((value) => ({ value, label: AVATAR_COLOUR_NAMES[value] }));
+}
+
+export const AVATAR_WORDS = {
+	unknown: "Pick one of the icons, or Initials.",
+	unknownColour: "Pick one of the colours.",
+} as const;
+
+/** A picked icon: a built-in key, or Initials (stored as none). Anything else, an image address included, is refused. */
 export function accountAvatarCheck(choice: string): AccountCheck<AvatarKey | null> {
 	if (choice === AVATAR_INITIALS) return good(null);
 	if (isAvatarKey(choice)) return good(choice);
 	return bad(AVATAR_WORDS.unknown);
 }
 
-/** What the name field and the picker start with: what is saved. */
-export function accountDraft(profile: AccountProfile): { readonly name: string; readonly avatar: string } {
-	return { name: profile.name, avatar: profile.avatar ?? AVATAR_INITIALS };
+/** A picked colour: one of the palette's keys. */
+export function accountColourCheck(choice: string): AccountCheck<AvatarColour> {
+	return isAvatarColour(choice) ? good(choice) : bad(AVATAR_WORDS.unknownColour);
+}
+
+/** What the avatar form sends: the icon's value, and (each only when it is being set) the colour and the picture (`null` removes it). */
+export interface AvatarChange {
+	readonly avatar: string;
+	readonly colour?: string;
+	readonly picture?: string | null;
+}
+
+/** A good avatar change: each part that is left out stays as it is. */
+export interface AvatarSet {
+	readonly avatar: AvatarKey | null;
+	readonly colour?: AvatarColour;
+	readonly picture?: string | null;
+}
+
+/** The whole avatar form at once: the icon, the colour if sent, and the picture if sent (checked by `checkAvatarPicture`). */
+export function accountAvatarChangeCheck(change: AvatarChange): AccountCheck<AvatarSet> {
+	const icon = accountAvatarCheck(change.avatar);
+	if (!icon.ok) return icon;
+	let colour: AvatarColour | undefined;
+	if (change.colour !== undefined) {
+		const checked = accountColourCheck(change.colour);
+		if (!checked.ok) return checked;
+		colour = checked.value;
+	}
+	let picture: string | null | undefined;
+	if (change.picture !== undefined && change.picture !== null) {
+		const checked = checkAvatarPicture(change.picture);
+		if (!checked.ok) return bad(checked.error);
+		picture = checked.value.dataUrl;
+	} else if (change.picture === null) {
+		picture = null;
+	}
+	return good({
+		avatar: icon.value,
+		...(colour === undefined ? {} : { colour }),
+		...(picture === undefined ? {} : { picture }),
+	});
+}
+
+/** The three things that make up a person's avatar as saved. */
+export interface AvatarLookNow {
+	readonly avatar: AvatarKey | null;
+	readonly colour: AvatarColour | null;
+	readonly picture: string | null;
+}
+
+/** What the avatar is after a good change: each part that was sent replaces the saved one, each part left out stays. */
+export function applyAvatarSet(current: AvatarLookNow, set: AvatarSet): AvatarLookNow {
+	return {
+		avatar: set.avatar,
+		colour: set.colour === undefined ? current.colour : set.colour,
+		picture: set.picture === undefined ? current.picture : set.picture,
+	};
+}
+
+/**
+ * What the form starts with: what is saved. A person with no colour picked starts on their automatic one, so the picker always
+ * shows a colour chosen and saving never changes the colour by accident when only the icon was changed.
+ */
+export function accountDraft(
+	profile: AccountProfile,
+	personId: string,
+): { readonly name: string; readonly avatar: string; readonly colour: AvatarColour } {
+	return {
+		name: profile.name,
+		avatar: profile.avatar ?? AVATAR_INITIALS,
+		colour: avatarColourFor({ id: personId, avatar: profile.avatar }, profile.colour),
+	};
 }
 
 /**
@@ -159,7 +261,7 @@ export function accountDraft(profile: AccountProfile): { readonly name: string; 
  */
 export const ACCOUNT_AUDIT_NOTES = {
 	name: "changed name",
-	avatar: "changed picture",
+	avatar: "changed avatar",
 	phone: "changed phone",
 	phoneRemoved: "removed phone",
 	cardAdded: "added a card",

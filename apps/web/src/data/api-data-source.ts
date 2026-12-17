@@ -162,7 +162,7 @@ import type {
 	TagSaveBody,
 	TagSaveResult,
 } from "@home-budget/core/wire";
-import { AVATAR_KEYS } from "@home-budget/core";
+import { AVATAR_COLOURS, AVATAR_KEYS, AVATAR_PICTURE_MAX_CHARS, avatarPictureOf } from "@home-budget/core";
 import type {
 	AuditHistoryPage,
 	PlanProposal,
@@ -258,8 +258,23 @@ const meSchema = z.object({
 	person: z.object({ id: z.string(), name: z.string() }),
 	role: z.enum(["admin", "member"]),
 });
+/** A person's uploaded picture: checked again here with core's own check, so a bad one never reaches an `<img>` (it reads as none). */
+const pictureSchema = z
+	.string()
+	.max(AVATAR_PICTURE_MAX_CHARS)
+	.nullable()
+	.transform((picture) => avatarPictureOf(picture));
 const peopleSchema = z.object({
-	people: z.array(z.object({ id: z.string(), name: z.string(), avatar: z.enum(AVATAR_KEYS).nullable() })),
+	people: z.array(
+		z.object({
+			id: z.string(),
+			name: z.string(),
+			avatar: z.enum(AVATAR_KEYS).nullable(),
+			// A server that doesn't send them yet (the web app can be a deploy ahead or behind) means nobody has picked: none.
+			colour: z.enum(AVATAR_COLOURS).nullable().catch(null),
+			picture: pictureSchema.catch(null),
+		}),
+	),
 });
 /** What `GET /api/bob/chips` answers: `{ chips: [{ id, label }] }`. The label is the chip's words; other fields are not read. */
 const bobChipsSchema = z
@@ -498,6 +513,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		personId: me.person.id,
 		displayNames: Object.fromEntries(people.people.map((p) => [p.id, p.name])),
 		avatars: Object.fromEntries(people.people.map((p) => [p.id, p.avatar])),
+		looks: Object.fromEntries(people.people.map((p) => [p.id, { colour: p.colour, picture: p.picture }])),
 		// The local test setup signs in with a stub token and has no Access to log out of.
 		...(options.token === undefined ? { signOutUrl: SIGN_OUT_URL } : {}),
 	};
@@ -508,6 +524,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 			...session,
 			displayNames: { ...session.displayNames, [session.personId]: profile.name },
 			avatars: { ...session.avatars, [session.personId]: profile.avatar },
+			looks: { ...session.looks, [session.personId]: { colour: profile.colour, picture: profile.picture } },
 		};
 	};
 	const accountAnswer = async (answer: Response): Promise<AccountResult> => {

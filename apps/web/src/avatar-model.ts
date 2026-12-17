@@ -1,21 +1,35 @@
 /**
  * What an avatar badge needs to know about a person, as pure functions (no drawing): the initials, and which of the
- * six badge colours a person gets. The drawings live in `components/Avatar.tsx`.
+ * eight badge colours a person gets. The drawings live in `components/Avatar.tsx`.
  */
 
-import { AVATAR_KEYS, type AvatarKey } from "@home-budget/core";
+import {
+	AVATAR_COLOURS,
+	autoAvatarColour,
+	avatarColourFor,
+	type AvatarColour,
+	type AvatarKey,
+} from "@home-budget/core";
 
-/** A person as the avatar sees them: a name to write, a built-in avatar key (or none), and a stable id. */
+/**
+ * A person as the avatar sees them: a name to write, an icon key (or none), and a stable id. The colour and the picture are
+ * the person's own choices: a field set here (even to `null`) is what is drawn, and one left out is looked up by `id` in the
+ * household's looks (`AvatarLooks`), so a list of owners never has to carry them.
+ */
 export interface AvatarPerson {
-	/** Picks the colour of the initials badge, so the same person always gets the same one. */
+	/** Picks the automatic colour of the badge, so the same person always gets the same one, and finds their look. */
 	readonly id: string;
 	readonly name: string;
 	/** null = show the person's initials. */
 	readonly avatar: AvatarKey | null;
+	/** The colour picked (null = the automatic one). Left out = the household's look for this id. */
+	readonly colour?: AvatarColour | null;
+	/** The uploaded picture's data address (null = none). Left out = the household's look for this id. */
+	readonly picture?: string | null;
 }
 
-/** How many badge colours there are: one per built-in avatar (the CSS has `--hb-color-avatar1` to `avatar6`; a test checks the count). */
-export const TONE_COUNT = AVATAR_KEYS.length;
+/** How many badge colours there are (the CSS has `--hb-color-avatar1` to `avatar8`; a test checks the count). */
+export const TONE_COUNT = AVATAR_COLOURS.length;
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -43,19 +57,12 @@ export function initialsOf(name: string): string {
 	return letters === "" ? "?" : letters;
 }
 
-/** The badge colour (0 to 5) of a person with no avatar key: a stable pick from their id. */
+/** The automatic badge colour (0 to 5) of a person with no colour picked: a stable pick from their id. */
 export function toneOfPerson(id: string): number {
-	let sum = 0;
-	for (const char of id) sum += char.codePointAt(0) ?? 0;
-	return sum % TONE_COUNT;
+	return AVATAR_COLOURS.indexOf(autoAvatarColour(id, null));
 }
 
-/** The badge colour (0 to 5) of a built-in avatar: each one keeps its own. */
-export function toneOfAvatar(key: AvatarKey): number {
-	return AVATAR_KEYS.indexOf(key);
-}
-
-/** The badge colour (0 to 5) a person's badge is drawn in. */
-export function toneOf(person: AvatarPerson): number {
-	return person.avatar === null ? toneOfPerson(person.id) : toneOfAvatar(person.avatar);
+/** The badge colour (0 to 7) a person's badge is drawn in: the one picked, else the automatic one (an original badge keeps its own). */
+export function toneOf(person: AvatarPerson, colour: AvatarColour | null = person.colour ?? null): number {
+	return AVATAR_COLOURS.indexOf(avatarColourFor(person, colour));
 }

@@ -37,7 +37,7 @@ part of WCAG, so nothing here is described as "compliant".
 - People's avatars are decoration: the name is always written beside them, the picture is hidden from screen
   readers (`aria-hidden`), it is never the only way to tell people apart, it uses system colours and a visible ring in
   forced colours, and it follows the page under Smart Invert (nothing special: inline SVG does invert there, and the
-  shape and ring stay readable).
+  shape and ring stay readable). The colour a person picks is from a fixed palette of eight, each with the dark icon or initials on it at 4.5:1 or better and itself 3:1 against every surface (a test checks both palettes); the icon or initials always show, and forced colours replace the colour with system colours and keep the icon. An uploaded picture is a round image with empty alt text and the same ring; its name is always written beside it. The Account page's pickers are native radio groups with visible labels (each choice 44px), a labelled file input, and a status box that says when the picture is ready, saved, removed or refused.
 
 ### Interaction
 

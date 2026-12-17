@@ -18,5 +18,6 @@ export * from "./movements.ts";
 export * from "./flags.ts";
 export * from "./plans.ts";
 export * from "./insights.ts";
+export * from "./avatar-pictures.ts";
 export * from "./cleanup-wizard.ts";
 export * from "./year-review.ts";

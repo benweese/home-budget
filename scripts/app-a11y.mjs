@@ -192,6 +192,11 @@ const openAccountPage = async (page) => {
 };
 /** A row of the Account page's lists (the admin's editors, Settings, Help and emergency). */
 const accountRow = (page, name) => page.locator(".acct-links").getByRole("link", { name, exact: true });
+// A valid 1x1 PNG, for the upload states.
+const TINY_PNG = Buffer.from(
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+	"base64",
+);
 const press = (name) => (page) => page.getByRole("button", { name }).click();
 const interactions = [
 	{ name: "spend: Yes", path: SPEND, forced: true, run: onSpend(check("40", "shoes"), seeHeading("Yes")) },
@@ -1062,12 +1067,39 @@ interactions.push(
 		),
 	},
 	{
-		name: "account: a picture picked and saved",
+		name: "account: an avatar colour and icon picked and saved",
 		path: ACCOUNT,
 		run: onAccount(
+			(p) => p.getByRole("radio", { name: "Teal" }).click(),
 			(p) => p.getByRole("radio", { name: "Leaf" }).click(),
-			press("Save picture"),
-			(p) => p.getByText("Saved. Your picture is now leaf.").waitFor({ timeout: 5_000 }),
+			press("Save avatar"),
+			(p) => p.getByText("Saved. Your avatar is updated.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a picture chosen (shrunk in the browser, not sent yet)",
+		path: ACCOUNT,
+		run: onAccount(
+			(p) =>
+				p.getByLabel("Or upload your own picture").setInputFiles({
+					name: "me.png",
+					mimeType: "image/png",
+					buffer: TINY_PNG,
+				}),
+			(p) => p.getByText("Your picture is ready.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a file that is not a picture (the mistake on its field)",
+		path: ACCOUNT,
+		run: onAccount(
+			(p) =>
+				p.getByLabel("Or upload your own picture").setInputFiles({
+					name: "notes.txt",
+					mimeType: "text/plain",
+					buffer: Buffer.from("not a picture"),
+				}),
+			(p) => p.locator('[aria-invalid="true"]').first().waitFor({ timeout: 5_000 }),
 		),
 	},
 	{

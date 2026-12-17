@@ -1,7 +1,12 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { avatarChoices, type AccountField, type AccountProfile } from "@home-budget/core";
-import { Avatar } from "../../components/Avatar.tsx";
+import {
+	avatarChoices,
+	avatarColourChoices,
+	type AccountField,
+	type AccountProfile,
+} from "@home-budget/core";
+import { Avatar, AvatarName } from "../../components/Avatar.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { ChoiceField } from "../../components/ChoiceField.tsx";
@@ -18,6 +23,7 @@ import {
 	type FocusTarget,
 	type FormErrors,
 	type Notice,
+	type FormTextField,
 } from "./account-controller.ts";
 import { ACCOUNT_WORDS as W } from "./account-words.ts";
 
@@ -32,9 +38,14 @@ export interface AccountUi {
 	/** The card whose removal is on its way. */
 	readonly removingCard: string | undefined;
 	readonly notices: Readonly<Partial<Record<AccountField, Notice | undefined>>>;
-	readonly onField: (field: keyof AccountForm, value: string) => void;
+	readonly onField: (field: FormTextField, value: string) => void;
 	readonly onSaveName: () => void;
 	readonly onSaveAvatar: () => void;
+	/** Whether the icon, colour or picture differs from what is saved (Cancel is offered only then). */
+	readonly dirtyAvatar: boolean;
+	readonly onPickPicture: (file: File) => void;
+	readonly onRemovePicture: () => void;
+	readonly onCancelAvatar: () => void;
 	readonly onSavePhone: () => void;
 	readonly onAskRemovePhone: () => void;
 	readonly onCancelRemovePhone: () => void;
@@ -132,12 +143,36 @@ function NameSection({ ui }: { ui: AccountUi }) {
 	);
 }
 
-function PictureSection({ ui, person }: { ui: AccountUi; person: AvatarPerson }) {
+function PictureSection({
+	ui,
+	person,
+	profile,
+}: {
+	ui: AccountUi;
+	person: AvatarPerson;
+	profile: AccountProfile;
+}) {
 	const busy = ui.busy === "avatar";
-	const options = avatarChoices().map((choice) => ({
+	const draft = ui.form.picture;
+	const reading = draft.kind === "reading";
+	const dirty = ui.dirtyAvatar;
+	const uploadId = useId();
+	const hintId = `${uploadId}-hint`;
+	const picture = draft.kind === "new" ? draft.url : draft.kind === "remove" ? null : profile.picture;
+	// What the form says now: the icon and colour picked (a value that isn't one falls back to the saved ones), and the picture the
+	// form would leave: this is also what the preview and every choice's little badge draw.
+	const icon = avatarChoices().find((choice) => choice.value === ui.form.avatar)?.key ?? null;
+	const colour = avatarColourChoices().find((choice) => choice.value === ui.form.colour)?.value ?? null;
+	const now: AvatarPerson = { ...person, name: profile.name, avatar: icon, colour, picture: null };
+	const colours = avatarColourChoices().map((choice) => ({
 		value: choice.value,
 		label: choice.label,
-		adornment: <Avatar person={{ ...person, avatar: choice.key }} />,
+		adornment: <Avatar person={{ ...now, colour: choice.value }} />,
+	}));
+	const icons = avatarChoices().map((choice) => ({
+		value: choice.value,
+		label: choice.label,
+		adornment: <Avatar person={{ ...now, avatar: choice.key }} />,
 	}));
 	return (
 		<Section title={W.pictureHeading} intro={W.pictureIntro}>
@@ -149,21 +184,73 @@ function PictureSection({ ui, person }: { ui: AccountUi; person: AvatarPerson })
 					ui.onSaveAvatar();
 				}}
 			>
+				<div class="acct-preview">
+					<span class="hb-label">{W.previewLabel}</span>
+					<AvatarName person={{ ...now, picture }}>{W.previewNote(profile.name)}</AvatarName>
+					{picture !== null && <p class="acct-note">{W.uploadReplaces}</p>}
+				</div>
 				<div data-acct-focus="field:avatar">
 					<ChoiceField
-						legend={W.pictureLegend}
-						value={ui.form.avatar}
-						options={options}
+						legend={W.colourLegend}
+						value={ui.form.colour}
+						options={colours}
 						onChange={(value) => {
-							ui.onField("avatar", value);
+							ui.onField("colour", value);
 						}}
 					/>
-					{ui.errors.avatar !== undefined && <Banner tone="caution" title={ui.errors.avatar} />}
 				</div>
+				<ChoiceField
+					legend={W.pictureLegend}
+					value={ui.form.avatar}
+					options={icons}
+					onChange={(value) => {
+						ui.onField("avatar", value);
+					}}
+				/>
+				<div class="hb-field" data-acct-focus="field:upload">
+					<label class="hb-label" for={uploadId}>
+						{W.uploadLabel}
+					</label>
+					<input
+						id={uploadId}
+						class="hb-input acct-file"
+						type="file"
+						accept="image/jpeg,image/png,image/webp"
+						aria-describedby={hintId}
+						aria-invalid={ui.errors.avatar === undefined ? undefined : "true"}
+						onChange={(event) => {
+							const input = event.currentTarget;
+							const file = input.files?.item(0);
+							// Cleared so the same file can be picked again after a mistake.
+							if (file !== null && file !== undefined) {
+								ui.onPickPicture(file);
+								input.value = "";
+							}
+						}}
+					/>
+					<p class="hb-hint" id={hintId}>
+						{W.uploadHint}
+					</p>
+				</div>
+				{ui.errors.avatar !== undefined && <Banner tone="caution" title={ui.errors.avatar} />}
 				<div class="acct-actions">
 					<Button submit busy={busy} {...waiting(ui, busy)}>
 						{busy ? W.saving : W.pictureSave}
 					</Button>
+					{dirty && (
+						<Button onPress={ui.onCancelAvatar} variant="secondary" {...waiting(ui, false)}>
+							{W.cancel}
+						</Button>
+					)}
+					{picture !== null && (
+						<Button
+							onPress={ui.onRemovePicture}
+							variant="secondary"
+							{...(reading ? { unavailableReason: W.uploadReading } : waiting(ui, false))}
+						>
+							{W.removePicture}
+						</Button>
+					)}
 				</div>
 			</form>
 			<StatusBox section="avatar" notice={ui.notices.avatar} />
@@ -366,7 +453,7 @@ export function AccountDetailsView({
 			{state === "ready" && profile !== undefined && (
 				<>
 					<NameSection ui={ui} />
-					<PictureSection ui={ui} person={{ ...person, name: profile.name }} />
+					<PictureSection ui={ui} person={person} profile={profile} />
 					<PhoneSection ui={ui} profile={profile} />
 					<CardsSection ui={ui} profile={profile} />
 				</>
@@ -399,6 +486,12 @@ export function AccountDetailsBody({ ctrl, person }: { ctrl: AccountController; 
 				onSaveAvatar: () => {
 					void ctrl.saveAvatar();
 				},
+				dirtyAvatar: ctrl.avatarDirty(),
+				onPickPicture: (file) => {
+					void ctrl.pickPicture(file);
+				},
+				onRemovePicture: ctrl.removePicture,
+				onCancelAvatar: ctrl.cancelAvatar,
 				onSavePhone: () => {
 					void ctrl.savePhone();
 				},
@@ -437,7 +530,10 @@ export function AccountDetails({
 	onChanged?: (profile: AccountProfile) => void;
 }) {
 	const [ctrl] = useState(() =>
-		createAccountController(source, onChanged === undefined ? {} : { onChanged }),
+		createAccountController(source, {
+			personId: person.id,
+			...(onChanged === undefined ? {} : { onChanged }),
+		}),
 	);
 	useEffect(() => {
 		void ctrl.start();
