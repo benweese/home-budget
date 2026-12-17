@@ -153,6 +153,7 @@ export const REPORT_PAGES = [
 	"reconcile",
 	"aliases",
 	"cleanup",
+	"setup",
 	"cards",
 	"tags",
 	"recurring",

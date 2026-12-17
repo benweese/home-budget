@@ -95,7 +95,7 @@ export const goalFundFacts = (): EnvelopeFacts[] => [
 /** The household's envelopes as facts, numbers from the envelope rules on the demo's entries and moves. */
 export function envelopeFacts(scenario: EnvelopesScenario = "list"): EnvelopeFacts[] {
 	const facts = envelopes.flatMap((envelope): EnvelopeFacts[] => {
-		if (scenario !== "list" && !envelope.builtIn) return [];
+		if ((scenario === "empty" || scenario === "unset") && !envelope.builtIn) return [];
 		const at: IsoDate = envelope.cadence.kind === "custom" ? envelope.cadence.start : demoToday;
 		const summary = envelopeSummary(envelope, at, demoToday, entries, moves, envelopes);
 		if (summary === undefined) throw new RangeError(`No period for ${envelope.id}`);
