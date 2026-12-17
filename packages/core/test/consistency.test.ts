@@ -63,7 +63,7 @@ const weeklyGroceries: Envelope = {
 function household(seed: number, viewerId = "gomez"): DashboardSnapshot {
 	const r = rng(seed);
 	const int = (lo: number, hi: number): number => lo + Math.floor(r() * (hi - lo + 1));
-	const pick = <T>(xs: readonly T[]): T => xs.at(int(0, xs.length - 1)) as T;
+	const pick = <T>(xs: readonly T[]): T => xs[int(0, xs.length - 1)] as T;
 	const entries: ForecastEntry[] = [];
 	for (let i = 0; i < int(0, 8); i++) {
 		const status = pick(["planned", "charged", "pending", "posted"] as const);
@@ -83,7 +83,13 @@ function household(seed: number, viewerId = "gomez"): DashboardSnapshot {
 			name: "Paycheck",
 			amountCents: int(150_000, 400_000),
 			paycheck: "paycheck",
-			schedule: { unit: "week", every: 2, weekday: int(1, 5), start: d("2026-01-02"), shift: "before" },
+			schedule: {
+				unit: "week",
+				every: 2,
+				weekday: pick([1, 2, 3, 4, 5] as const),
+				start: d("2026-01-02"),
+				shift: "before",
+			},
 		},
 	];
 	for (let i = 0; i < int(1, 4); i++) {
