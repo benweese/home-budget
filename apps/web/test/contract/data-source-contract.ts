@@ -2696,6 +2696,17 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				}
 			});
 
+			it("reads as many months as it is asked for, and the sentences don't change with them", async () => {
+				const source = await world.open("gomez");
+				const usual = await source.getInsights();
+				const wide = await source.getInsights(12);
+				const narrow = await source.getInsights(3);
+				expect(narrow.months.length).toBeLessThanOrEqual(3);
+				expect(wide.months.length).toBeGreaterThanOrEqual(usual.months.length);
+				expect(wide.months.at(-1)).toMatchObject({ current: true });
+				expect(wide.highlights).toEqual(usual.highlights);
+			});
+
 			it("never names another person's private envelope, and writes nothing", async () => {
 				const source = await world.open("morticia");
 				const before = JSON.stringify(await source.dashboardSnapshot());

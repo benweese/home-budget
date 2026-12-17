@@ -24,6 +24,7 @@ export const CARD_SELECTORS = [
 	"[data-arrange-bar]",
 	".dash-tile",
 	".dash-w",
+	"[data-edit-hide]",
 ] as const;
 
 const escapeForRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

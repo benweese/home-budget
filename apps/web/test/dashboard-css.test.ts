@@ -84,6 +84,15 @@ describe("the dashboard's layout rules (the Lynx Ledger look)", () => {
 		expect(body(css, ".dash-grid-widgets")).toContain("grid-template-columns: minmax(0, 1fr)");
 	});
 
+	it("five columns come only from the page's own say-so (data-columns), inside the 56rem rule, never from a media query of its own", () => {
+		expect(body(wide, '.dash-grid-widgets[data-columns="5"]')).toContain(
+			"grid-template-columns: repeat(5, minmax(0, 1fr))",
+		);
+		// One column below 56rem: the five-column rule is not outside the wide rules.
+		expect(css.slice(0, css.indexOf("@media (min-width: 56rem)"))).not.toContain("data-columns");
+		expect(css).not.toContain("min-width: 90rem");
+	});
+
 	it("a card is a size container, so what it holds follows its own width", () => {
 		expect(body(css, ".dash-w")).toContain("container-type: inline-size");
 	});

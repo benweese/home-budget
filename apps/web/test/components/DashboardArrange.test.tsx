@@ -71,8 +71,10 @@ test("Edit dashboard shows the toolbar, the hint, a button on every card and the
 		ARRANGE_WORDS.editing.wide,
 		ARRANGE_WORDS.hint.wide,
 	]);
-	await expect.element(page.getByText("Select a card to move, resize or hide it.")).toBeVisible();
-	// The five Insights widgets and the Year in review card that start off are what the add list offers (Highlights is already on).
+	await expect
+		.element(page.getByText("Select a card to move or resize it. Every card has its own Hide button."))
+		.toBeVisible();
+	// The five Insights widgets and the Year in review card that start off are what the hidden list offers (Highlights is already on).
 	expect(
 		[...root.querySelectorAll(".dash-hidden-list li > span:first-child")].map((span) => span.textContent),
 	).toEqual([
@@ -221,18 +223,35 @@ test("Taller and Shorter change the rows, a card is as short as its words allow 
 	);
 });
 
-test("Hide takes the card off, says so, offers Undo, and the card shows in the add list", async () => {
+test("Hide, on the card itself with no card picked first, takes it off, says so, offers Undo, and lists it under Hidden cards", async () => {
 	const { root, source } = await edit();
-	await select("Savings").click();
+	// Every card has its own Hide button, named for it, a 44px target, right after the button that picks the card.
+	const hide = root.querySelector<HTMLElement>('[data-edit-hide="savings"]');
+	expect(hide?.getAttribute("aria-label")).toBe("Hide Savings");
+	expect(hide?.textContent).toContain("Hide");
+	expect(hide?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	expect(hide?.previousElementSibling?.getAttribute("data-edit-select")).toBe("savings");
+	expect(root.querySelectorAll("[data-edit-select]").length).toBeGreaterThan(0);
+	expect(root.querySelectorAll("[data-edit-hide]")).toHaveLength(
+		root.querySelectorAll("[data-edit-select]").length,
+	);
+	expect(root.querySelector(".dash-toolbar h2")?.textContent).toBe("Edit a card");
 	await page.getByRole("button", { name: "Hide Savings" }).click();
 	await vi.waitFor(() => {
 		expect(root.querySelector(`.grid-stack-item[data-dash-id="savings"]`)).toBeNull();
 	});
-	await expect.element(page.getByText(/^Hid Savings\./).first()).toBeVisible();
+	await expect
+		.element(page.getByText("Savings hidden. Add it back from Hidden cards or press Undo.").first())
+		.toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Undo hiding Savings" })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Add Savings" })).toBeVisible();
-	// The toolbar has nothing selected any more.
-	await expect.element(page.getByText("Select a card to move, resize or hide it.")).toBeVisible();
+	// Focus went to the card after it, so a keyboard user carries on down the page; nothing was picked, so the toolbar is as it was.
+	await vi.waitFor(() => {
+		expect(document.activeElement?.getAttribute("data-edit-select")).toBe("owed-to-family");
+	});
+	await expect
+		.element(page.getByText("Select a card to move or resize it. Every card has its own Hide button."))
+		.toBeVisible();
 	await settle();
 	expect(await entryOf(source, "savings")).toMatchObject({ hidden: true });
 	// Undo puts it back where it was and saves that.
@@ -252,12 +271,11 @@ test("Hide takes the card off, says so, offers Undo, and the card shows in the a
 
 test("Add puts a hidden widget in the first free place, selects it and moves focus to its card", async () => {
 	const { root } = await edit();
-	await select("Owed to Uncle Fester").click();
 	await page.getByRole("button", { name: "Hide Owed to Uncle Fester" }).click();
 	await vi.waitFor(() => {
 		expect(root.querySelector(`.grid-stack-item[data-dash-id="owed-to-family"]`)).toBeNull();
 	});
-	await expect.element(page.getByRole("heading", { name: "Add a widget" })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "Hidden cards" })).toBeVisible();
 	await page.getByRole("button", { name: "Add Owed to Uncle Fester" }).click();
 	await expect
 		.element(page.getByText(/^Added Owed to family\. It is now \d+ of 10, in column \d\.$/).first())
@@ -441,7 +459,7 @@ test("on a phone there is no drag grid: each card has a bar with its place, Move
 	expect(root.querySelector('[data-arrange-bar="savings"]')?.getAttribute("aria-label")).toMatch(
 		/^Savings, \d of 9$/,
 	);
-	await expect.element(page.getByRole("heading", { name: "Add a widget" })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "Hidden cards" })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Add Owed to Uncle Fester" })).toBeVisible();
 	expect(page.getByLabelText("Width of Savings").elements()).toHaveLength(0);
 });
@@ -467,15 +485,23 @@ test("on a phone Move up and Move down move the card and keep focus on the butto
 	});
 });
 
-test("on a phone Hide offers Undo and the Add list; Add puts a card back at the end with focus on its bar", async () => {
+test("on a phone Hide puts an Undo where the card was, with focus on it; Add puts a card back at the end with focus on its bar", async () => {
 	const { root } = await edit(414);
 	await page.getByRole("button", { name: "Hide Savings" }).click();
 	await vi.waitFor(() => {
 		expect(root.querySelector(".dash-w--savings")).toBeNull();
 	});
 	await expect.element(page.getByRole("button", { name: "Undo hiding Savings" })).toBeVisible();
+	await expect.element(page.getByText("Savings is hidden.")).toBeVisible();
+	// One Undo only: the one in the page where the card was (the edit bar's own is for the wide grid).
+	expect(page.getByRole("button", { name: "Undo hiding Savings" }).elements()).toHaveLength(1);
+	expect(
+		root
+			.querySelector(".dash-undo-note")
+			?.contains(page.getByRole("button", { name: "Undo hiding Savings" }).element()),
+	).toBe(true);
 	await vi.waitFor(() => {
-		expect(document.activeElement?.getAttribute("aria-label")).toBe("Add Savings");
+		expect(document.activeElement?.getAttribute("aria-label")).toBe("Undo hiding Savings");
 	});
 	await page.getByRole("button", { name: "Add Savings" }).click();
 	await vi.waitFor(() => {

@@ -103,6 +103,20 @@ function EditFrame({
 					ctrl.moveBy(id, dir, "card");
 				}}
 			></button>
+			{/* Hide, right on the card: no need to pick it first. A native button after the picking one, so Tab goes from a card's
+			    button to its Hide, then on to the next card. */}
+			<button
+				type="button"
+				class="dash-edit-hide"
+				data-edit-hide={id}
+				aria-label={`Hide ${title}`}
+				onClick={() => {
+					ctrl.hideCard("wide", id);
+				}}
+			>
+				<Icon name="eye-off" />
+				<span>Hide</span>
+			</button>
 		</div>
 	);
 }
@@ -173,20 +187,25 @@ function LiveGrid({
 	useEffect(() => {
 		const el = container.current;
 		if (el === null) return undefined;
-		const made = startGrid(lib, el, {
-			onStart: (id) => {
-				if (isMovableWidget(id)) ctrl.select(id);
+		const made = startGrid(
+			lib,
+			el,
+			{
+				onStart: (id) => {
+					if (isMovableWidget(id)) ctrl.select(id);
+				},
+				onStop: (id, raw) => {
+					ctrl.gridChange(id, raw);
+				},
 			},
-			onStop: (id, raw) => {
-				ctrl.gridChange(id, raw);
-			},
-		});
+			home.columns,
+		);
 		handle.current = made;
 		return () => {
 			made?.destroy();
 			handle.current = undefined;
 		};
-	}, [lib, ctrl]);
+	}, [lib, ctrl, home.columns]);
 
 	// The rows each card's words need change with the width (the window, the text size) and with what a card shows.
 	useEffect(() => {

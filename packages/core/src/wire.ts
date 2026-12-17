@@ -15,6 +15,7 @@ import { MAX_ROW } from "./dashboard-grid.ts";
 import {
 	GRID_COLUMNS,
 	isMovableWidget,
+	LEGACY_COLUMNS,
 	maxSpanOf,
 	minSpanOf,
 	MOVABLE_WIDGETS,
@@ -328,7 +329,7 @@ const movableWidgetSchema = z.custom<MovableWidgetId>(
 const storedEntrySchema: z.ZodType<StoredEntry> = z
 	.object({
 		id: movableWidgetSchema,
-		span: opt(z.union([z.literal(1), z.literal(2), z.literal(3)])),
+		span: opt(z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)])),
 		h: opt(z.number().int().min(1).max(MAX_ROW)),
 		x: opt(
 			z
@@ -347,6 +348,9 @@ const storedEntrySchema: z.ZodType<StoredEntry> = z
 				.refine((tiles) => new Set(tiles).size === tiles.length, { error: "Each tile may be listed once." }),
 		),
 		chartDays: opt(z.union([z.literal(30), z.literal(60), z.literal(90)])),
+		months: opt(z.union([z.literal(3), z.literal(6), z.literal(12)])),
+		// How many columns `x` and `span` count in: five on the five-column grid, left out for the old three.
+		cols: opt(z.literal(5)),
 	})
 	.strict();
 
@@ -357,12 +361,23 @@ const layoutEntries = z
 	.refine((entries) => new Set(entries.map((e) => e.id)).size === entries.length, {
 		error: "Each card may be listed once.",
 	})
-	.refine((entries) => entries.every((e) => e.span === undefined || e.span >= minSpanOf(e.id)), {
-		error: "A card is too narrow.",
+	.refine((entries) => entries.every((e) => (e.cols === undefined) === (entries.at(0)?.cols === undefined)), {
+		error: "Every card of a list counts in the same columns.",
 	})
-	.refine((entries) => entries.every((e) => e.span === undefined || e.span <= maxSpanOf(e.id)), {
-		error: "A card is too wide.",
-	})
+	.refine(
+		(entries) =>
+			entries.every((e) => e.span === undefined || e.span >= minSpanOf(e.id, e.cols ?? LEGACY_COLUMNS)),
+		{
+			error: "A card is too narrow.",
+		},
+	)
+	.refine(
+		(entries) =>
+			entries.every((e) => e.span === undefined || e.span <= maxSpanOf(e.id, e.cols ?? LEGACY_COLUMNS)),
+		{
+			error: "A card is too wide.",
+		},
+	)
 	.refine(
 		(entries) =>
 			entries.every((e) => {
@@ -376,7 +391,10 @@ const layoutEntries = z
 	})
 	.refine(
 		(entries) =>
-			entries.every((e) => e.x === undefined || e.x + (e.span ?? usualSpan(e.id, "wide")) <= GRID_COLUMNS),
+			entries.every((e) => {
+				const columns = e.cols ?? LEGACY_COLUMNS;
+				return e.x === undefined || e.x + (e.span ?? usualSpan(e.id, "wide", columns)) <= columns;
+			}),
 		{
 			error: "A card runs off the right edge.",
 		},
