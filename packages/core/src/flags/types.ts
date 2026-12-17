@@ -12,7 +12,7 @@ import type { IsoDate } from "../dates.ts";
 import type { Envelope, EnvelopeMove } from "../envelopes.ts";
 import type { ForecastEntry, ForecastRecurring } from "../forecast.ts";
 
-/** The eight rules, each its own pure function in this folder (the seventh is a person's own mark, not a comparison). */
+/** The nine rules, each its own pure function in this folder (the seventh is a person's own mark, not a comparison). */
 export const FLAG_RULES = [
 	"big-charge",
 	"double-charge",
@@ -22,6 +22,7 @@ export const FLAG_RULES = [
 	"canary-hit",
 	"look-later",
 	"price-up",
+	"probably-ended",
 ] as const;
 export type FlagRule = (typeof FLAG_RULES)[number];
 
@@ -112,6 +113,18 @@ export type FlagFacts =
 			readonly risePercent: number;
 			/** The day the earlier charge posted. */
 			readonly previousDate: IsoDate;
+	  }
+	| {
+			readonly rule: "probably-ended";
+			readonly recurringId: string;
+			/** What the item takes each time (positive cents). */
+			readonly amountCents: number;
+			/** How many days in a row it should have landed with no charge (the rule's own count). */
+			readonly cycles: number;
+			/** The first and the last of those days (as the bank would see them). */
+			readonly firstDueDate: IsoDate;
+			readonly lastDueDate: IsoDate;
+			readonly daysSinceLast: number;
 	  };
 
 /** What a flag is about, so a page can find it: the entries on the Ledger, the recurring item, the envelope. */
@@ -298,6 +311,18 @@ export interface FlagLimits {
 		readonly mediumRiseCents: number;
 		readonly mediumRisePercent: number;
 	};
+	/** A bill unpaid this many times running is "probably ended" (MR-390). */
+	readonly probablyEnded: {
+		/** How many times in a row it should have landed with nothing standing for it. */
+		readonly cycles: number;
+		/** All of them must fall within this many days before today (the entries reach back about 120). */
+		readonly lookbackDays: number;
+		/**
+		 * A charge this close to the bill's amount (tenths of a percent: 20 = 2%) stands for it when no name or link does. Much
+		 * tighter than "A bill hasn't shown up" (15%): over three months a wide net would catch some other charge every time.
+		 */
+		readonly amountToleranceTenthsPercent: number;
+	};
 }
 
 /** The numbers the rules use (MR-240 to MR-244). */
@@ -317,6 +342,7 @@ export const FLAG_LIMITS: FlagLimits = {
 	envelopePace: { minElapsedDays: 3, minBudgetCents: 2_000, marginPercent: 10, highPercent: 25 },
 	maxFlags: 25,
 	priceUp: { minRiseCents: 100, minRisePercent: 5, mediumRiseCents: 500, mediumRisePercent: 20 },
+	probablyEnded: { cycles: 3, lookbackDays: 110, amountToleranceTenthsPercent: 20 },
 };
 
 /** What a caller may change: any number in the table. */

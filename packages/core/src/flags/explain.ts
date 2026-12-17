@@ -38,6 +38,7 @@ export const FLAG_RULE_IDS: Readonly<Record<FlagRule, string>> = {
 	"canary-hit": "MR-246",
 	"look-later": "MR-249",
 	"price-up": "MR-280",
+	"probably-ended": "MR-390",
 };
 
 /** One flag, explained. Every field is whole sentences with the figures already written. */
@@ -277,6 +278,31 @@ function priceUp(
 	};
 }
 
+function probablyEnded(
+	facts: Extract<FlagFacts, { rule: "probably-ended" }>,
+	flag: Flag,
+	name: string | undefined,
+	limits: FlagLimits,
+): Pieces {
+	const item = name || "This bill";
+	const grace = limits.missingBill.graceDays;
+	return {
+		compared: [
+			`${item} (about ${money(facts.amountCents)}) should have landed ${String(facts.cycles)} times in a row, from ${formatDay(facts.firstDueDate)} to ${formatDay(facts.lastDueDate)}, and no charge stands for any of them.`,
+			`A charge stands for a day when it names the bill and that day, or sits at a store with the bill's name, or is within the bill's own amount, from ${String(BILL_EARLY_DAYS)} days before the day (the same test as "A bill hasn't shown up").`,
+			`The rule counts the last ${String(facts.cycles)} days the bill should have landed that are more than ${String(grace)} days past and inside the last ${String(limits.probablyEnded.lookbackDays)} days.`,
+		],
+		rated: rated(
+			flag,
+			`It is always "${FLAG_SEVERITY_WORDS.low}": it is a question about the bill, not a warning about money. It takes the place of "A bill hasn't shown up" for the same bill.`,
+		),
+		clears: [
+			'"Yes, it ended" gives the bill a last day (the day before the first one missed) and the flag goes. "No, it\'s still going" hides it for good.',
+			"A charge that stands for any of the last days it should have landed clears it, and so does giving the bill a last day or marking it as varying.",
+		],
+	};
+}
+
 function piecesOf(flag: Flag, name: string | undefined, limits: FlagLimits): Pieces {
 	const facts = flag.facts;
 	switch (facts.rule) {
@@ -296,6 +322,8 @@ function piecesOf(flag: Flag, name: string | undefined, limits: FlagLimits): Pie
 			return lookLater(facts, flag);
 		case "price-up":
 			return priceUp(facts, flag, name, limits);
+		case "probably-ended":
+			return probablyEnded(facts, flag, name, limits);
 	}
 }
 

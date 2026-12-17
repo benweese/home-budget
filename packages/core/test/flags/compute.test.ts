@@ -40,11 +40,16 @@ function planted(): ReturnType<typeof input> {
 		charge("2026-12-01", 20000, "Graveside Grocer", { parts: [{ envelopeId: "groceries", cents: 20000 }] }),
 		charge(ago(33), 1000, "Gargoyle Gazette", { recurring: { itemId: "gazette", scheduled: ago(33) } }),
 		charge(ago(3), 1500, "Gargoyle Gazette", { recurring: { itemId: "gazette", scheduled: ago(3) } }),
+		// The electric bill was paid in September and October, so November is only late; the gym was paid never, so it probably ended.
+		...["2026-09-20", "2026-10-20"].map((date) =>
+			charge(date, 51350, "Electric", { recurring: { itemId: "electric", scheduled: d(date) } }),
+		),
 	];
 	return input({
 		entries,
 		recurring: [
 			bill("electric", "Electric", 51350),
+			bill("gym", "Gargoyle Gym", 61200, { kind: "subscription" }),
 			bill("gazette", "Gargoyle Gazette", 1000, { kind: "subscription" }),
 		],
 		envelopes: [weekly("groceries", "Groceries", 22500)],

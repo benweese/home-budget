@@ -23,6 +23,10 @@ export const UPDATE_RULE_WORDS = "Yes, update the recurring amount";
 export const NO_JUST_THIS_WORDS = "No, just this time";
 /** A Member's way to ask the admin for that update (MR-282): one press, the flag then says who asked. */
 export const ASK_ADMIN_WORDS = "Ask the admin to update it";
+/** The admin's answers on a bill that probably ended (MR-390): it gets a last day, or it goes on. */
+export const ENDED_WORDS = "Yes, it ended";
+export const STILL_GOING_WORDS = "No, it's still going";
+export const endedLabel = (flag: Flag): string => answerLabel(ENDED_WORDS, flag);
 export const askAdminLabel = (flag: Flag): string => answerLabel(ASK_ADMIN_WORDS, flag);
 export const updateRuleLabel = (flag: Flag): string => answerLabel(UPDATE_RULE_WORDS, flag);
 
@@ -48,6 +52,7 @@ export function FlagAnswers({
 	const busy = flags.busy.value.has(flag.id);
 	const updatable = flag.facts.rule === "price-up" && flags.canChangeRule.value;
 	const askable = flag.facts.rule === "price-up" && flag.asked === undefined && flags.canAsk.value;
+	const endable = flag.facts.rule === "probably-ended" && flags.canEndRule.value;
 	const askedText = flag.facts.rule === "price-up" ? flags.askedText(flag) : undefined;
 	return (
 		<>
@@ -76,6 +81,18 @@ export function FlagAnswers({
 						{ASK_ADMIN_WORDS}
 					</Button>
 				)}
+				{endable && (
+					<Button
+						variant="secondary"
+						label={endedLabel(flag)}
+						busy={busy}
+						onPress={() => {
+							void flags.endRule(flag);
+						}}
+					>
+						{ENDED_WORDS}
+					</Button>
+				)}
 				{updatable && (
 					<Button
 						variant="secondary"
@@ -90,7 +107,13 @@ export function FlagAnswers({
 				)}
 				<Button
 					variant="secondary"
-					label={updatable ? answerLabel(NO_JUST_THIS_WORDS, flag) : fineLabel(flag)}
+					label={
+						updatable
+							? answerLabel(NO_JUST_THIS_WORDS, flag)
+							: endable
+								? answerLabel(STILL_GOING_WORDS, flag)
+								: fineLabel(flag)
+					}
 					busy={busy}
 					{...(itemRef
 						? {
@@ -103,7 +126,7 @@ export function FlagAnswers({
 						void flags.dismiss(flag);
 					}}
 				>
-					{updatable ? NO_JUST_THIS_WORDS : FINE_WORDS}
+					{updatable ? NO_JUST_THIS_WORDS : endable ? STILL_GOING_WORDS : FINE_WORDS}
 				</Button>
 				<Button
 					variant="secondary"
@@ -234,7 +257,7 @@ function FlagsReady({ view, flags }: { view: FlagsView; flags: FlagsController }
 				</>
 			)}
 			{ruleLines.length > 0 && (
-				<ul class="flag-undo-list" aria-label="Recurring amounts updated just now">
+				<ul class="flag-undo-list" aria-label="Recurring changes made just now">
 					{ruleLines.map((line) => (
 						<li
 							key={line.flagId}

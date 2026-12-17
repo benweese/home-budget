@@ -1,5 +1,5 @@
 /**
- * Warning flags, put together: `computeFlags` runs the eight rules over one input and sorts what they raise; `flagsFor` turns that
+ * Warning flags, put together: `computeFlags` runs the nine rules over one input and sorts what they raise; `flagsFor` turns that
  * into what one person is sent (the dismissed ones taken out, the names of what is private to someone else withheld, the
  * highest ones kept). The Worker and the demo both call these two and nothing else: there is no flag logic outside this folder.
  */
@@ -15,6 +15,7 @@ import { envelopePaceFlags } from "./envelope-pace.ts";
 import { missingBillFlags } from "./missing-bill.ts";
 import { newSubscriptionFlags } from "./new-subscription.ts";
 import { priceUpFlags } from "./price-up.ts";
+import { probablyEndedFlags } from "./probably-ended.ts";
 import { compareFlags } from "./shared.ts";
 import {
 	FLAG_LIMITS,
@@ -26,21 +27,29 @@ import {
 } from "./types.ts";
 
 /**
- * Every flag the eight rules raise for this input, highest severity first, then newest day, then id. Not capped and not
+ * Every flag the nine rules raise for this input, highest severity first, then newest day, then id. Not capped and not
  * filtered: a dismissal is the caller's (the Worker keeps them), and `flagsFor` caps what is shown. Pure: the same input gives the
  * same flags with the same ids, in the same order.
  */
 export function computeFlags(input: FlagsInput, options: FlagOptions = {}): RawFlag[] {
 	const limits = options.limits ?? FLAG_LIMITS;
+	const ended = probablyEndedFlags(input, limits);
+	// A bill that went unpaid three times running is one question ("Probably ended?"), not that and "hasn't shown up" too (MR-391).
+	const endedItems = new Set(
+		ended.flatMap((flag) => (flag.subject.recurringId === undefined ? [] : [flag.subject.recurringId])),
+	);
 	return [
 		...bigChargeFlags(input, limits),
 		...doubleChargeFlags(input, limits),
 		...newSubscriptionFlags(input, limits),
-		...missingBillFlags(input, limits),
+		...missingBillFlags(input, limits).filter(
+			(flag) => flag.subject.recurringId === undefined || !endedItems.has(flag.subject.recurringId),
+		),
 		...envelopePaceFlags(input, limits),
 		...canaryHitFlags(input),
 		...lookLaterFlags(input),
 		...priceUpFlags(input, limits),
+		...ended,
 	].sort(compareFlags);
 }
 

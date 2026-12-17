@@ -46,6 +46,10 @@ function household(storeName = "Graveside Grocer"): RawFlag[] {
 		charge("2026-12-02", 21000, "Hemlock", { privateBy: "morticia" }),
 		charge("2026-12-01", 2350, "Crypt Coffee Cart"),
 		charge("2026-12-02", 2350, "Crypt Coffee Cart"),
+		// Paid in September and October, so November is only late (three misses in a row would read "Probably ended?").
+		...["2026-09-24", "2026-10-24"].map((day) =>
+			charge(day, 15500, "Moat cleaning", { recurring: { itemId: "moat", scheduled: d(day) } }),
+		),
 	];
 	const recurring = [
 		bill("moat", "Moat cleaning", 15500, {
@@ -233,6 +237,9 @@ describe("the explain_flag tool (MR-261)", () => {
 			charge("2026-11-05", 1299, "M".repeat(80)),
 			charge("2026-12-03", 1299, "M".repeat(80)),
 			charge("2026-09-01", 900, "Early"),
+			...["2026-09-24", "2026-10-24"].map((day) =>
+				charge(day, 15500, "L".repeat(80), { recurring: { itemId: "late", scheduled: d(day) } }),
+			),
 		];
 		const raised = computeFlags(
 			input({
@@ -241,13 +248,23 @@ describe("the explain_flag tool (MR-261)", () => {
 					bill("moat", "B".repeat(80), 15500, {
 						schedule: { unit: "month", every: 1, day: 24, start: d("2026-01-01"), shift: "none" },
 					}),
+					bill("late", "L".repeat(80), 15500, {
+						schedule: { unit: "month", every: 1, day: 24, start: d("2026-01-01"), shift: "none" },
+					}),
 				],
 				envelopes: [weekly("groceries", "E".repeat(80), 22500)],
 				canaryHits: [{ id: "1", date: d("2026-12-03"), prefix: "fak" }],
 			}),
 		);
 		expect(new Set(raised.map((f) => f.rule))).toEqual(
-			new Set(["big-charge", "double-charge", "new-subscription", "missing-bill", "canary-hit"]),
+			new Set([
+				"big-charge",
+				"double-charge",
+				"new-subscription",
+				"missing-bill",
+				"probably-ended",
+				"canary-hit",
+			]),
 		);
 		for (const raw of raised) {
 			const only = flagsFor([raw], { viewerId: "gomez", dismissed: new Set(), now: NOW, timeZone: ZONE });

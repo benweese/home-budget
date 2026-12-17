@@ -7,8 +7,10 @@
 
 import { batch, computed, signal } from "@preact/signals";
 import {
+	endDayFor,
 	formatDay,
 	formatMoney,
+	recurringBasis,
 	remindInAWeek,
 	ruleAmountRequest,
 	type Flag,
@@ -26,8 +28,8 @@ export type FlagsSource = Pick<
 > &
 	/** A Member's "Ask the admin to update it" on a price that went up (MR-282) needs this; a source without it offers no such button. */
 	Partial<Pick<DataSource, "askAdminToUpdateFlag">> &
-	/** The admin's "Yes, update the recurring amount" on a price that went up (MR-256) needs these; a source without them offers no such button. */
-	Partial<Pick<DataSource, "session" | "recurringSnapshot" | "saveRecurring">>;
+	/** The admin's "Yes, update the recurring amount" on a price that went up (MR-256), and "Yes, it ended" on a bill that probably ended (MR-390), need these; a source without them offers no such button. */
+	Partial<Pick<DataSource, "session" | "recurringSnapshot" | "saveRecurring" | "endRecurring">>;
 
 export type FlagsLoad =
 	| { readonly kind: "loading" }
@@ -63,6 +65,11 @@ export const FLAG_WORDS = {
 	ruleRefused: (why: string): string => `Couldn't update the recurring amount, so nothing changed. ${why}`,
 	ruleFailed: "Couldn't update the recurring amount, so nothing changed. Try again.",
 	ruleStale: "That recurring item changed or is gone, so nothing was saved. The flags were checked again.",
+	/** The line after "Yes, it ended" on a bill that probably ended: nothing to undo here, the Recurring page clears the last day. */
+	ended: (name: string, last: IsoDate): string =>
+		`${name} now ends on ${formatDay(last)}. To bring it back, clear its last day on the Recurring page.`,
+	endRefused: (why: string): string => `Couldn't give it a last day, so nothing changed. ${why}`,
+	endFailed: "Couldn't give it a last day, so nothing changed. Try again.",
 } as const;
 
 /** A recurring amount updated in this visit: the line that says so (it has no Undo). */
@@ -124,6 +131,8 @@ export function createFlagsController(
 	>(undefined);
 	/** Whether this person may change the Recurring page's amount (an admin, on a source that can). Read when the flags start. */
 	const canChangeRule = signal(false);
+	/** Whether this person may give a Recurring item a last day (an admin, on a source that can): "Yes, it ended" on a bill that probably ended. */
+	const canEndRule = signal(false);
 	/** Whether this person is a Member on a source that can ask the admin (the "Ask the admin to update it" button). Read when the flags start. */
 	const canAsk = signal(false);
 	/** Whether the signed-in person is the admin (so the line on an asked flag says "Morticia asked you"); false until the session is read. */
@@ -175,12 +184,15 @@ export function createFlagsController(
 				isAdmin.value = role === "admin";
 				canChangeRule.value =
 					role === "admin" && source.recurringSnapshot !== undefined && source.saveRecurring !== undefined;
+				canEndRule.value =
+					role === "admin" && source.recurringSnapshot !== undefined && source.endRecurring !== undefined;
 				canAsk.value = role !== "admin" && source.askAdminToUpdateFlag !== undefined;
 			});
 		} catch {
 			batch(() => {
 				isAdmin.value = false;
 				canChangeRule.value = false;
+				canEndRule.value = false;
 				canAsk.value = false;
 			});
 		}
@@ -377,6 +389,64 @@ export function createFlagsController(
 	};
 
 	/**
+	 * "Yes, it ended" on a bill that probably ended (MR-390), the admin's only: the Recurring page's own End save, with the last day
+	 * the day before the first one missed (core's `endDayFor`). The item then has a last day, so the rules stop raising the flag by
+	 * themselves (no answer is written) and the flags are read again. A refusal says why; a changed or missing item is read again.
+	 */
+	const endRule = async (flag: Flag): Promise<void> => {
+		const facts = flag.facts;
+		if (facts.rule !== "probably-ended" || busy.value.has(flag.id) || !canEndRule.value) return;
+		const { recurringSnapshot, endRecurring } = source;
+		if (recurringSnapshot === undefined || endRecurring === undefined) return;
+		setBusy(flag.id, true);
+		failure.value = undefined;
+		const fail = async (text: string): Promise<void> => {
+			batch(() => {
+				say.value = text;
+				failure.value = { flagId: flag.id, kind: "dismiss", text };
+			});
+			await refresh();
+		};
+		try {
+			const snapshot = await recurringSnapshot.call(source);
+			const record = snapshot.items.find((item) => item.id === facts.recurringId);
+			if (record === undefined) {
+				await fail(FLAG_WORDS.ruleStale);
+				return;
+			}
+			const last = endDayFor(record, facts.firstDueDate);
+			const result = await endRecurring.call(
+				source,
+				record.id,
+				idFor("end", flag.id),
+				recurringBasis(record),
+				last,
+			);
+			pendingIds.delete(`end:${flag.id}`);
+			if (result.kind === "ended") {
+				const text = FLAG_WORDS.ended(flag.name ?? "The bill", last);
+				batch(() => {
+					ruleLines.value = [
+						{ flagId: flag.id, text },
+						...ruleLines.value.filter((l) => l.flagId !== flag.id),
+					];
+					say.value = text;
+				});
+				await refresh();
+				focusOn("rule", flag.id);
+			} else if (result.kind === "refused") {
+				await fail(FLAG_WORDS.endRefused(result.message));
+			} else {
+				await fail(FLAG_WORDS.ruleStale);
+			}
+		} catch (error) {
+			await fail(messageOf(error, FLAG_WORDS.endFailed));
+		} finally {
+			setBusy(flag.id, false);
+		}
+	};
+
+	/**
 	 * A Member's "Ask the admin to update it" on a price that went up (MR-282): one press, kept once per flag by the server (a second
 	 * press, by anyone, writes nothing), and the flag then says "You asked the admin to update the recurring amount." to them and
 	 * "Morticia asked you to update the recurring amount." to the admin. It changes nothing on the Recurring page. A press that
@@ -485,6 +555,8 @@ export function createFlagsController(
 		canChangeRule,
 		ruleLines,
 		updateRule,
+		canEndRule,
+		endRule,
 		canAsk,
 		askAdmin,
 		askedText,
