@@ -15,7 +15,7 @@
 
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 import { respondToInteraction, interactionSchema } from "../../discord/interactions.ts";
 import { verifyDiscordSignature } from "../../discord/verify.ts";
 import { realNow } from "../clock.ts";
@@ -28,7 +28,7 @@ const BODY_LIMIT_BYTES = 64 * 1024;
 /** The `DISCORD_PUBLIC_KEY` secret without any pasted spaces or new lines; "" when it isn't set. */
 const publicKeyOf = (env: Bindings): string => env.DISCORD_PUBLIC_KEY?.trim() ?? "";
 
-const botIsOff = createMiddleware<AppEnv>(async (c, next) => {
+const botIsOff = defineMiddleware<AppEnv>(async (c, next) => {
 	if (publicKeyOf(c.env) === "") throw new ApiError(404, "not_found", "There is nothing at that address.");
 	await next();
 });
@@ -36,7 +36,7 @@ const botIsOff = createMiddleware<AppEnv>(async (c, next) => {
 const SIGNATURE_HEADER = /^[0-9a-fA-F]{128}$/;
 
 /** Turns away a request that can't possibly be signed before its body is read. The real check is `verifyDiscordSignature`. */
-const looksSigned = createMiddleware<AppEnv>(async (c, next) => {
+const looksSigned = defineMiddleware<AppEnv>(async (c, next) => {
 	const signature = c.req.header("X-Signature-Ed25519") ?? "";
 	const timestamp = c.req.header("X-Signature-Timestamp") ?? "";
 	if (!SIGNATURE_HEADER.test(signature) || timestamp === "")

@@ -12,7 +12,7 @@
 
 import { dateInZone, parseIsoDate } from "@home-budget/core";
 import { eq } from "drizzle-orm";
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 import { settingColumns, settings } from "../db/index.ts";
 import { SETTING_KEYS, settingOn, type SettingRow } from "../db/settings.ts";
 import type { AppEnv, Clock } from "./env.ts";
@@ -51,7 +51,7 @@ export function parseNow(value: string): Date | undefined {
  * Checks the `X-Now` header on every API request, before anyone signs in: a server that doesn't allow the override
  * says so to everyone, the same way. Sets `nowOverride`.
  */
-export const readNowHeader = createMiddleware<AppEnv>(async (c, next) => {
+export const readNowHeader = defineMiddleware<AppEnv>(async (c, next) => {
 	const value = c.req.header(NOW_HEADER);
 	if (value === undefined) {
 		c.set("nowOverride", undefined);
@@ -93,7 +93,7 @@ export function clockAt(now: Date, overridden: boolean, settingRows: readonly Se
 }
 
 /** Sets `clock` for the request: the real time, or the accepted override. Runs after sign-in. */
-export const readClock = createMiddleware<AppEnv>(async (c, next) => {
+export const readClock = defineMiddleware<AppEnv>(async (c, next) => {
 	const rows = await c
 		.get("db")
 		.select(settingColumns)
