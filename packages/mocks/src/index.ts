@@ -5,6 +5,7 @@ export * from "./partner.ts";
 export * from "./dashboard.ts";
 export * from "./sheet-download.ts";
 export * from "./reconcile.ts";
+export * from "./audit-history.ts";
 export * from "./aliases.ts";
 export * from "./settings.ts";
 export * from "./envelopes.ts";

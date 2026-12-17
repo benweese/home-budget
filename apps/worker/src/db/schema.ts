@@ -26,6 +26,7 @@ import {
 	ENTRY_STATUSES,
 	ENVELOPE_KINDS,
 	FLAG_DISMISSAL_KINDS,
+	RECONCILE_CHANGE_KINDS,
 	OCCURRENCE_CHANGE_ACTIONS,
 	type OccurrenceChangeAction,
 	MOVEMENT_KINDS,
@@ -44,6 +45,8 @@ import type {
 	FlagDismissalKind,
 	MovementKind,
 	PaycheckFlag,
+	ReconcileChangeKind,
+	ReconcileUndoRowResult,
 	RecurringKind,
 	RecurringSubkind,
 	Role,
@@ -1012,6 +1015,71 @@ export const flagDismissals = sqliteTable(
 );
 
 /**
+ * What one live reconcile run wrote to one entry, kept so the admin can take the run back (docs/reconcile-page.md "Undo the last
+ * run", MR-370). One row per entry a live pull added (`added`) or changed (`changed`, with the entry as it was in `before_json`,
+ * and its roll state), written in the pull's own batch and only for a change that landed. `bank_line_id` is the bank's own id for
+ * the line an `added` entry came from (an opaque id: no amount, date or name). `undone` is the one thing that changes, once: what
+ * the undo did with the row (`reverted`, or left alone because it was `edited` since or is `gone`); a bank line whose added entry was
+ * `reverted` is never added again by a pull (MR-371). Append-only otherwise (migration 0042's triggers).
+ */
+export const reconcileChanges = sqliteTable(
+	"reconcile_changes",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		runId: text("run_id")
+			.notNull()
+			.references(() => reconcileRuns.id),
+		// No foreign key: a Ledger Remove deletes a Planned line for real, and this log must never stop that. A missing entry is "gone".
+		entryId: text("entry_id").notNull(),
+		kind: text("kind").$type<ReconcileChangeKind>().notNull(),
+		bankLineId: text("bank_line_id"),
+		/** JSON of the entry columns a pull changes, and its roll state, as they were; only for a `changed` row. */
+		beforeJson: text("before_json"),
+		undone: text("undone").$type<ReconcileUndoRowResult>(),
+	},
+	(t) => [
+		check("reconcile_changes_kind", oneOf(t.kind, RECONCILE_CHANGE_KINDS)),
+		check(
+			"reconcile_changes_undone",
+			sql`${t.undone} IS NULL OR ${t.undone} IN ('reverted', 'edited', 'gone')`,
+		),
+		check(
+			"reconcile_changes_shape",
+			sql`(${t.kind} = 'added' AND ${t.beforeJson} IS NULL AND ${t.bankLineId} IS NOT NULL) OR (${t.kind} = 'changed' AND ${t.beforeJson} IS NOT NULL AND json_valid(${t.beforeJson}) AND ${t.bankLineId} IS NULL)`,
+		),
+		uniqueIndex("reconcile_changes_run_entry_idx").on(t.runId, t.entryId),
+		index("reconcile_changes_entry_idx").on(t.entryId),
+		index("reconcile_changes_skip_idx").on(t.kind, t.undone),
+	],
+);
+
+/**
+ * One row for a run the admin took back: who, when, what the undo did, and the request id that makes a press idempotent.
+ * A run is undone once (`run_id` is the key). Append-only (migration 0042's triggers).
+ */
+export const reconcileUndos = sqliteTable(
+	"reconcile_undos",
+	{
+		runId: text("run_id")
+			.primaryKey()
+			.references(() => reconcileRuns.id),
+		requestId: text("request_id").notNull(),
+		personId: text("person_id")
+			.notNull()
+			.references(() => people.id),
+		at: text("at").notNull(),
+		reverted: integer("reverted").notNull(),
+		leftAlone: integer("left_alone").notNull(),
+	},
+	(t) => [
+		check("reconcile_undos_at", isoTimestamp(t.at)),
+		check("reconcile_undos_counts", sql`${t.reverted} >= 0 AND ${t.leftAlone} >= 0`),
+		check("reconcile_undos_request", sql`length(${t.requestId}) BETWEEN 8 AND 58`),
+		uniqueIndex("reconcile_undos_request_idx").on(t.requestId),
+	],
+);
+
+/**
  * A Member's request that the admin update the recurring amount behind a price that went up (MR-282, docs/flags.md). Append-only like
  * the other logs (migration 0040's triggers) and never changes the Recurring page: the admin still presses Yes or No. One row per flag
  * id at most (a unique index), so a second press, by anyone, asks nothing new. `flag_id` is a flag's stable id (a hash, no text from the
@@ -1135,6 +1203,8 @@ export const TABLES = [
 	accounts,
 	reconcileRuns,
 	pullLog,
+	reconcileChanges,
+	reconcileUndos,
 	jobHealth,
 	auditLog,
 	bobAsks,

@@ -2,7 +2,7 @@
   "version": "6",
   "dialect": "sqlite",
   "id": "f955d3ae-c2b7-4d1f-83e3-75a4fe8dcb10",
-  "prevId": "d3406091-36ed-4669-9f78-23ec9018bcd8",
+  "prevId": "07d50d9c-2825-4be8-bb31-c529fb687b81",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -1818,6 +1818,93 @@
         }
       }
     },
+    "flag_asks": {
+      "name": "flag_asks",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "flag_id": {
+          "name": "flag_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "asked_by": {
+          "name": "asked_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "at": {
+          "name": "at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "flag_asks_request_idx": {
+          "name": "flag_asks_request_idx",
+          "columns": [
+            "request_id"
+          ],
+          "isUnique": true
+        },
+        "flag_asks_flag_idx": {
+          "name": "flag_asks_flag_idx",
+          "columns": [
+            "flag_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "flag_asks_asked_by_people_id_fk": {
+          "name": "flag_asks_asked_by_people_id_fk",
+          "tableFrom": "flag_asks",
+          "tableTo": "people",
+          "columnsFrom": [
+            "asked_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "flag_asks_at": {
+          "name": "flag_asks_at",
+          "value": "(\"flag_asks\".\"at\" IS NULL OR (substr(\"flag_asks\".\"at\", 11, 1) = 'T'\n\t\tAND substr(\"flag_asks\".\"at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"flag_asks\".\"at\", 1, 10)) IS substr(\"flag_asks\".\"at\", 1, 10)\n\t\tAND substr(\"flag_asks\".\"at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"flag_asks\".\"at\", 12, 8)) IS substr(\"flag_asks\".\"at\", 12, 8)\n\t\tAND ((length(\"flag_asks\".\"at\") = 20 AND substr(\"flag_asks\".\"at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"flag_asks\".\"at\") BETWEEN 22 AND 30 AND substr(\"flag_asks\".\"at\", 20, 1) = '.' AND substr(\"flag_asks\".\"at\", -1) = 'Z'\n\t\t\t\tAND substr(\"flag_asks\".\"at\", 21, length(\"flag_asks\".\"at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "flag_asks_request": {
+          "name": "flag_asks_request",
+          "value": "length(\"flag_asks\".\"request_id\") BETWEEN 8 AND 58"
+        },
+        "flag_asks_flag": {
+          "name": "flag_asks_flag",
+          "value": "length(\"flag_asks\".\"flag_id\") BETWEEN 10 AND 64"
+        }
+      }
+    },
     "flag_dismissals": {
       "name": "flag_dismissals",
       "columns": {
@@ -2876,6 +2963,116 @@
         }
       }
     },
+    "reconcile_changes": {
+      "name": "reconcile_changes",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "entry_id": {
+          "name": "entry_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bank_line_id": {
+          "name": "bank_line_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "before_json": {
+          "name": "before_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "undone": {
+          "name": "undone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "reconcile_changes_run_entry_idx": {
+          "name": "reconcile_changes_run_entry_idx",
+          "columns": [
+            "run_id",
+            "entry_id"
+          ],
+          "isUnique": true
+        },
+        "reconcile_changes_entry_idx": {
+          "name": "reconcile_changes_entry_idx",
+          "columns": [
+            "entry_id"
+          ],
+          "isUnique": false
+        },
+        "reconcile_changes_skip_idx": {
+          "name": "reconcile_changes_skip_idx",
+          "columns": [
+            "kind",
+            "undone"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "reconcile_changes_run_id_reconcile_runs_id_fk": {
+          "name": "reconcile_changes_run_id_reconcile_runs_id_fk",
+          "tableFrom": "reconcile_changes",
+          "tableTo": "reconcile_runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "reconcile_changes_kind": {
+          "name": "reconcile_changes_kind",
+          "value": "\"reconcile_changes\".\"kind\" IN ('added', 'changed')"
+        },
+        "reconcile_changes_undone": {
+          "name": "reconcile_changes_undone",
+          "value": "\"reconcile_changes\".\"undone\" IS NULL OR \"reconcile_changes\".\"undone\" IN ('reverted', 'edited', 'gone')"
+        },
+        "reconcile_changes_shape": {
+          "name": "reconcile_changes_shape",
+          "value": "(\"reconcile_changes\".\"kind\" = 'added' AND \"reconcile_changes\".\"before_json\" IS NULL AND \"reconcile_changes\".\"bank_line_id\" IS NOT NULL) OR (\"reconcile_changes\".\"kind\" = 'changed' AND \"reconcile_changes\".\"before_json\" IS NOT NULL AND json_valid(\"reconcile_changes\".\"before_json\") AND \"reconcile_changes\".\"bank_line_id\" IS NULL)"
+        }
+      }
+    },
     "reconcile_runs": {
       "name": "reconcile_runs",
       "columns": {
@@ -3046,6 +3243,106 @@
         "reconcile_runs_dry_writes": {
           "name": "reconcile_runs_dry_writes",
           "value": "\"reconcile_runs\".\"mode\" = 'live' OR (\"reconcile_runs\".\"added\" = 0 AND \"reconcile_runs\".\"updated\" = 0)"
+        }
+      }
+    },
+    "reconcile_undos": {
+      "name": "reconcile_undos",
+      "columns": {
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "at": {
+          "name": "at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reverted": {
+          "name": "reverted",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "left_alone": {
+          "name": "left_alone",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "reconcile_undos_request_idx": {
+          "name": "reconcile_undos_request_idx",
+          "columns": [
+            "request_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "reconcile_undos_run_id_reconcile_runs_id_fk": {
+          "name": "reconcile_undos_run_id_reconcile_runs_id_fk",
+          "tableFrom": "reconcile_undos",
+          "tableTo": "reconcile_runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "reconcile_undos_person_id_people_id_fk": {
+          "name": "reconcile_undos_person_id_people_id_fk",
+          "tableFrom": "reconcile_undos",
+          "tableTo": "people",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "reconcile_undos_at": {
+          "name": "reconcile_undos_at",
+          "value": "(\"reconcile_undos\".\"at\" IS NULL OR (substr(\"reconcile_undos\".\"at\", 11, 1) = 'T'\n\t\tAND substr(\"reconcile_undos\".\"at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"reconcile_undos\".\"at\", 1, 10)) IS substr(\"reconcile_undos\".\"at\", 1, 10)\n\t\tAND substr(\"reconcile_undos\".\"at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"reconcile_undos\".\"at\", 12, 8)) IS substr(\"reconcile_undos\".\"at\", 12, 8)\n\t\tAND ((length(\"reconcile_undos\".\"at\") = 20 AND substr(\"reconcile_undos\".\"at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"reconcile_undos\".\"at\") BETWEEN 22 AND 30 AND substr(\"reconcile_undos\".\"at\", 20, 1) = '.' AND substr(\"reconcile_undos\".\"at\", -1) = 'Z'\n\t\t\t\tAND substr(\"reconcile_undos\".\"at\", 21, length(\"reconcile_undos\".\"at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "reconcile_undos_counts": {
+          "name": "reconcile_undos_counts",
+          "value": "\"reconcile_undos\".\"reverted\" >= 0 AND \"reconcile_undos\".\"left_alone\" >= 0"
+        },
+        "reconcile_undos_request": {
+          "name": "reconcile_undos_request",
+          "value": "length(\"reconcile_undos\".\"request_id\") BETWEEN 8 AND 58"
         }
       }
     },
@@ -3420,93 +3717,6 @@
         "tags_archived_at": {
           "name": "tags_archived_at",
           "value": "(\"tags\".\"archived_at\" IS NULL OR (substr(\"tags\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"tags\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"tags\".\"archived_at\", 1, 10)) IS substr(\"tags\".\"archived_at\", 1, 10)\n\t\tAND substr(\"tags\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"tags\".\"archived_at\", 12, 8)) IS substr(\"tags\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"tags\".\"archived_at\") = 20 AND substr(\"tags\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"tags\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"tags\".\"archived_at\", 20, 1) = '.' AND substr(\"tags\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"tags\".\"archived_at\", 21, length(\"tags\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
-        }
-      }
-    },
-    "flag_asks": {
-      "name": "flag_asks",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": true
-        },
-        "request_id": {
-          "name": "request_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "flag_id": {
-          "name": "flag_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "asked_by": {
-          "name": "asked_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "at": {
-          "name": "at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "flag_asks_request_idx": {
-          "name": "flag_asks_request_idx",
-          "columns": [
-            "request_id"
-          ],
-          "isUnique": true
-        },
-        "flag_asks_flag_idx": {
-          "name": "flag_asks_flag_idx",
-          "columns": [
-            "flag_id"
-          ],
-          "isUnique": true
-        }
-      },
-      "foreignKeys": {
-        "flag_asks_asked_by_people_id_fk": {
-          "name": "flag_asks_asked_by_people_id_fk",
-          "tableFrom": "flag_asks",
-          "tableTo": "people",
-          "columnsFrom": [
-            "asked_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "flag_asks_at": {
-          "name": "flag_asks_at",
-          "value": "(\"flag_asks\".\"at\" IS NULL OR (substr(\"flag_asks\".\"at\", 11, 1) = 'T'\n\t\tAND substr(\"flag_asks\".\"at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"flag_asks\".\"at\", 1, 10)) IS substr(\"flag_asks\".\"at\", 1, 10)\n\t\tAND substr(\"flag_asks\".\"at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"flag_asks\".\"at\", 12, 8)) IS substr(\"flag_asks\".\"at\", 12, 8)\n\t\tAND ((length(\"flag_asks\".\"at\") = 20 AND substr(\"flag_asks\".\"at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"flag_asks\".\"at\") BETWEEN 22 AND 30 AND substr(\"flag_asks\".\"at\", 20, 1) = '.' AND substr(\"flag_asks\".\"at\", -1) = 'Z'\n\t\t\t\tAND substr(\"flag_asks\".\"at\", 21, length(\"flag_asks\".\"at\") - 21) NOT GLOB '*[^0-9]*'))))"
-        },
-        "flag_asks_request": {
-          "name": "flag_asks_request",
-          "value": "length(\"flag_asks\".\"request_id\") BETWEEN 8 AND 58"
-        },
-        "flag_asks_flag": {
-          "name": "flag_asks_flag",
-          "value": "length(\"flag_asks\".\"flag_id\") BETWEEN 10 AND 64"
         }
       }
     }
