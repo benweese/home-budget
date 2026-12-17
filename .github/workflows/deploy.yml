@@ -170,6 +170,7 @@ jobs:
             # (a visible type, a "!" breaking mark, a BREAKING CHANGE footer) still waits for the refresh.
             # Subject line only for the type test (jq's ^ also matches at every line start in the body). One page of 100
             # commits; a longer gap is treated as not refreshed.
+            # shellcheck disable=SC2016 # $s and $m are jq variables, not shell ones
             visible=$(gh api "repos/$GH_REPO/compare/$parent...$main_sha?per_page=100" --jq '
               if .total_commits > (.commits | length) then "(more than 100 commits behind)" else
                 .commits[].commit.message
