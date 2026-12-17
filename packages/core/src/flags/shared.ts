@@ -94,13 +94,49 @@ export interface Charge {
 }
 
 /**
+ * How well a store key fits an item's name key, for choosing between items: 0 when they are not the same place, else higher is
+ * more specific. The same name beats a name the store key contains ("Gargoyle Plus" holds "Gargoyle"), and the longer of those
+ * wins; an item name that merely contains the store key ("Gargoyle Plus" for a bare "Gargoyle") is the weakest fit.
+ */
+export function matchScore(itemKey: string, storeKey: string): number {
+	if (!keysMatch(itemKey, storeKey)) return 0;
+	if (itemKey === storeKey) return 1_000_000;
+	return storeKey.includes(itemKey) ? 1000 + itemKey.length : itemKey.length;
+}
+
+/**
  * Whether a charge stands for a Recurring item: it is linked to the item (the entry's `recurring` link), or it is linked to no
  * item and is at a store with the item's name. A charge linked to another item never stands for this one.
+ *
+ * When `items` (every item the household keeps) is given, an unlinked charge stands only for the most specific item that fits it
+ * (see {@link matchScore}): "Gargoyle Plus" is the Plus item's, never plain Gargoyle's, and plain Gargoyle gets only what no
+ * longer name claims. Items with the same name share a charge. No name is special: it is the length of the match that decides.
  */
-export function chargeStandsForItem(item: Pick<FlagRecurring, "id" | "name">, charge: Charge): boolean {
+export function chargeStandsForItem(
+	item: Pick<FlagRecurring, "id" | "name">,
+	charge: Charge,
+	items: readonly Pick<FlagRecurring, "id" | "name">[] = [],
+): boolean {
 	const link = charge.entry.recurring;
 	if (link !== undefined) return link.itemId === item.id;
-	return keysMatch(canonicalKey(item.name), charge.key);
+	return keyStandsForItem(item, charge.key, items);
+}
+
+/** {@link chargeStandsForItem}'s name test alone, for a store key: the item fits it and no other item fits it better. */
+export function keyStandsForItem(
+	item: Pick<FlagRecurring, "name">,
+	key: string,
+	items: readonly Pick<FlagRecurring, "name">[] = [],
+): boolean {
+	const mine = canonicalKey(item.name);
+	const own = matchScore(mine, key);
+	if (own === 0) return false;
+	return items.every((other) => {
+		const theirKey = canonicalKey(other.name);
+		const theirs = matchScore(theirKey, key);
+		// A tie between different names ("Gargoyle Plus" and "Gargoyle Kids" for a bare "Gargoyle") is a guess: neither takes it.
+		return theirs < own || (theirs === own && theirKey === mine);
+	});
 }
 
 /** The people a private part of an entry belongs to: whoever ticked it Private, and the maker of any private envelope it draws on. */

@@ -148,7 +148,9 @@ export function forecastRecurringOf(
 				});
 	return household.recurring.map((item): ForecastRecurring => {
 		const lastActual =
-			today === undefined || item.kind !== "variable bill" ? undefined : lastPostedCents(item, posted, today);
+			today === undefined || item.kind !== "variable bill"
+				? undefined
+				: lastPostedCents(item, posted, today, household.recurring);
 		// A recurring item has no owner of its own: the alias its name fits gives its usual owner (MR-186).
 		const ownerId = aliasOwnerOf(
 			item.name,

@@ -43,3 +43,18 @@ describe("lastPostedCents (MR-255)", () => {
 		expect(one && chargeStandsForItem(water, one)).toBe(true);
 	});
 });
+
+describe("lastPostedCents with a longer-named item (the most specific wins)", () => {
+	const plain = bill("plain", "Gargoyle", 500, { kind: "variable bill" });
+	const plus = bill("plus", "Gargoyle Plus", 900, { kind: "variable bill" });
+	const entries = [charge(ago(2), 1_200, "Gargoyle Plus")];
+
+	it("does not give a Plus charge to the plain item once it knows the Plus item", () => {
+		expect(lastPostedCents(plain, entries, TODAY, [plain, plus])).toBeUndefined();
+		expect(lastPostedCents(plus, entries, TODAY, [plain, plus])).toBe(-1_200);
+	});
+
+	it("still gives a plain charge to the plain item", () => {
+		expect(lastPostedCents(plain, [charge(ago(2), 700, "Gargoyle")], TODAY, [plain, plus])).toBe(-700);
+	});
+});

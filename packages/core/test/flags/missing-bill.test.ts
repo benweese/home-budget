@@ -218,3 +218,26 @@ describe("missing-bill (MR-243)", () => {
 		).toBe(true);
 	});
 });
+
+describe("missing-bill with a longer-named item (the most specific wins)", () => {
+	const plain = bill("plain", "Gargoyle", 999, { kind: "subscription" });
+	const plus = bill("plus", "Gargoyle Plus", 1999, { kind: "subscription" });
+	const paidPlus = [charge(ago(14), 1_500, "Gargoyle Plus")];
+
+	it("does not let a Plus charge pay the plain bill, so the plain bill is missing", () => {
+		const flags = run([plain, plus], paidPlus).map((f) => f.subject.recurringId);
+		expect(flags).toContain("plain");
+		expect(flags).not.toContain("plus");
+	});
+
+	it("does not let a Plus charge pay the plain bill by amount either", () => {
+		const near = [charge(ago(14), 999, "Gargoyle Plus")];
+		expect(run([plain, plus], near).map((f) => f.subject.recurringId)).toContain("plain");
+	});
+
+	it("does not call two bills paid by one charge that fits both equally", () => {
+		const kids = bill("kids", "Gargoyle Kids", 1999, { kind: "subscription" });
+		const ids = run([plus, kids], [charge(ago(14), 1_500, "Gargoyle")]).map((f) => f.subject.recurringId);
+		expect(ids).toEqual(expect.arrayContaining(["plus", "kids"]));
+	});
+});
