@@ -16,7 +16,7 @@
  */
 
 import { isNull, and, eq } from "drizzle-orm";
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 import { createDb, people, type Role } from "../db/index.ts";
 import { adminActionLabel, type AdminAction } from "./access.ts";
 import type { AppEnv, Viewer } from "./env.ts";
@@ -62,7 +62,7 @@ export function stubSubject(token: string): string | undefined {
 const signIn = (): ApiError => new ApiError(401, "unauthorized", "Sign in to use the budget.");
 
 /** Reads the login, finds the person and sets `viewer` and `db`. Every API route but `/api/health` runs behind it. */
-export const authenticate = createMiddleware<AppEnv>(async (c, next) => {
+export const authenticate = defineMiddleware<AppEnv>(async (c, next) => {
 	const assertion = c.req.header(ACCESS_JWT_HEADER);
 	if (assertion === undefined) throw signIn();
 	const stubMode = isStubMode(c.env.AUTH_MODE);
@@ -99,7 +99,7 @@ export const authenticate = createMiddleware<AppEnv>(async (c, next) => {
  * person learns nothing about the route's inputs.
  */
 export function requireRole(role: Role, action: AdminAction) {
-	return createMiddleware<AppEnv>(async (c, next) => {
+	return defineMiddleware<AppEnv>(async (c, next) => {
 		if (role === "admin" && c.get("viewer").role !== "admin") {
 			throw new ApiError(403, "forbidden", `Only an Admin can ${adminActionLabel(action)}.`);
 		}
