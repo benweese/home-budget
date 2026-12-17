@@ -12,18 +12,19 @@
 
 import { batch, signal } from "@preact/signals";
 import {
-	accountAvatarCheck,
+	accountAvatarChangeCheck,
 	accountCardCheck,
 	accountDraft,
 	accountNameCheck,
 	accountPhoneCheck,
-	avatarChoices,
+	checkAvatarSource,
 	type AccountField,
 	type AccountProfile,
 } from "@home-budget/core";
 import type { AccountResult } from "@home-budget/core/wire";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
+import { shrinkPicture } from "./shrink-picture.ts";
 import { ACCOUNT_WORDS as W } from "./account-words.ts";
 
 export type LoadState =
@@ -31,13 +32,30 @@ export type LoadState =
 	| { readonly kind: "error"; readonly message: string }
 	| { readonly kind: "ready"; readonly profile: AccountProfile };
 
+/**
+ * What the avatar's picture is doing: left as saved, a new one picked and shrunk but not saved yet, a person's Remove picture
+ * pressed but not saved yet, or a picked file being shrunk right now.
+ */
+export type PictureDraft =
+	| { readonly kind: "keep" }
+	| { readonly kind: "new"; readonly url: string }
+	| { readonly kind: "remove" }
+	| { readonly kind: "reading" };
+
 /** What is typed and picked. The phone and the card are always what is being typed now: they start empty. */
 export interface AccountForm {
 	readonly name: string;
+	/** The icon's value (a key, or `initials`). */
 	readonly avatar: string;
+	/** The colour's key. */
+	readonly colour: string;
+	readonly picture: PictureDraft;
 	readonly phone: string;
 	readonly card: string;
 }
+
+/** The fields that hold typed or picked text (the picture's draft has its own methods). */
+export type FormTextField = Exclude<keyof AccountForm, "picture">;
 
 export type FormErrors = Readonly<Partial<Record<AccountField, string>>>;
 
@@ -70,11 +88,24 @@ export function createAccountController(
 		/** Told whenever the profile is saved or read after a save: the shell's header reads the session again. */
 		readonly onChanged?: (profile: AccountProfile) => void;
 		readonly makeRequestId?: () => string;
+		/** Whose profile this is: the automatic colour is picked from the id, so the picker starts on the colour already shown. */
+		readonly personId?: string;
+		/** Shrinks a picked file to the small square that is saved. The browser's canvas by default; a test hands in its own. */
+		readonly shrink?: typeof shrinkPicture;
 	} = {},
 ) {
 	const makeRequestId = options.makeRequestId ?? newRequestId;
+	const personId = options.personId ?? "";
+	const shrink = options.shrink ?? shrinkPicture;
 	const load = signal<LoadState>({ kind: "loading" });
-	const form = signal<AccountForm>({ name: "", avatar: "initials", phone: "", card: "" });
+	const form = signal<AccountForm>({
+		name: "",
+		avatar: "initials",
+		colour: "violet",
+		picture: { kind: "keep" },
+		phone: "",
+		card: "",
+	});
 	const errors = signal<FormErrors>({});
 	/** The section whose save is on its way. */
 	const busy = signal<AccountField | undefined>(undefined);
@@ -108,13 +139,15 @@ export function createAccountController(
 	 * section is left alone.
 	 */
 	const adopt = (profile: AccountProfile, reset: readonly ("name" | "avatar")[]): void => {
-		const draft = accountDraft(profile);
+		const draft = accountDraft(profile, personId);
 		batch(() => {
 			load.value = { kind: "ready", profile };
 			form.value = {
 				...form.value,
 				...(reset.includes("name") ? { name: draft.name } : {}),
-				...(reset.includes("avatar") ? { avatar: draft.avatar } : {}),
+				...(reset.includes("avatar")
+					? { avatar: draft.avatar, colour: draft.colour, picture: { kind: "keep" as const } }
+					: {}),
 			};
 		});
 		options.onChanged?.(profile);
@@ -124,10 +157,17 @@ export function createAccountController(
 		load.value = { kind: "loading" };
 		try {
 			const profile = await source.accountProfile();
-			const draft = accountDraft(profile);
+			const draft = accountDraft(profile, personId);
 			batch(() => {
 				load.value = { kind: "ready", profile };
-				form.value = { name: draft.name, avatar: draft.avatar, phone: "", card: "" };
+				form.value = {
+					name: draft.name,
+					avatar: draft.avatar,
+					colour: draft.colour,
+					picture: { kind: "keep" },
+					phone: "",
+					card: "",
+				};
 			});
 		} catch (error) {
 			load.value = { kind: "error", message: messageOf(error, W.unreadable) };
@@ -136,11 +176,11 @@ export function createAccountController(
 
 	// Typing is never swallowed, even while a save is on its way (the characters would snap back). The buttons say they are
 	// waiting instead, and an answer only resets a field that hasn't been touched since the press.
-	const setField = (field: keyof AccountForm, value: string): void => {
+	const setField = (field: FormTextField, value: string): void => {
 		batch(() => {
 			form.value = { ...form.value, [field]: value };
 			// A mistake is cleared as soon as its field is touched; the form is checked again at the next save.
-			clearError(field);
+			clearError(field === "colour" ? "avatar" : field);
 		});
 	};
 
@@ -204,9 +244,97 @@ export function createAccountController(
 		}
 	};
 
+	/** What the avatar form holds that differs from what is saved: the icon, the colour or the picture. */
+	const avatarDirty = (): boolean => {
+		const profile = profileOf();
+		if (profile === undefined) return false;
+		const draft = accountDraft(profile, personId);
+		return (
+			form.value.avatar !== draft.avatar ||
+			form.value.colour !== draft.colour ||
+			form.value.picture.kind !== "keep"
+		);
+	};
+
+	/** A picked file: its kind and size are checked, then it is shrunk in the browser. Nothing is sent until Save. */
+	const pickPicture = async (file: File): Promise<void> => {
+		if (profileOf() === undefined || inFlight() || form.value.picture.kind === "reading") return;
+		const before = form.value.picture;
+		const source = checkAvatarSource(file);
+		if (!source.ok) {
+			batch(() => {
+				errors.value = { ...errors.value, avatar: source.error };
+				say("avatar", undefined);
+			});
+			moveFocus("field:upload");
+			return;
+		}
+		batch(() => {
+			clearError("avatar");
+			form.value = { ...form.value, picture: { kind: "reading" } };
+			say("avatar", { kind: "working", title: W.uploadReading, lines: [] });
+		});
+		const shrunk = await shrink(file);
+		if (!shrunk.ok) {
+			batch(() => {
+				form.value = { ...form.value, picture: before };
+				errors.value = { ...errors.value, avatar: shrunk.error };
+				say("avatar", undefined);
+			});
+			moveFocus("field:upload");
+			return;
+		}
+		batch(() => {
+			form.value = { ...form.value, picture: { kind: "new", url: shrunk.url } };
+			say("avatar", { kind: "saved", title: W.uploadReady, lines: [] });
+		});
+		moveFocus("status:avatar");
+	};
+
+	/** Remove picture: the picture goes back to none (the colour and icon show) once saved. Nothing is sent yet. */
+	const removePicture = (): void => {
+		const profile = profileOf();
+		if (profile === undefined || inFlight() || form.value.picture.kind === "reading") return;
+		batch(() => {
+			clearError("avatar");
+			form.value = {
+				...form.value,
+				picture: profile.picture === null ? { kind: "keep" } : { kind: "remove" },
+			};
+			say(
+				"avatar",
+				profile.picture === null ? undefined : { kind: "saved", title: W.removePending, lines: [] },
+			);
+		});
+		moveFocus("field:upload");
+	};
+
+	/** Cancel: the icon, colour and picture go back to what is saved. */
+	const cancelAvatar = (): void => {
+		const profile = profileOf();
+		if (profile === undefined || inFlight()) return;
+		const draft = accountDraft(profile, personId);
+		batch(() => {
+			clearError("avatar");
+			form.value = { ...form.value, avatar: draft.avatar, colour: draft.colour, picture: { kind: "keep" } };
+			say("avatar", undefined);
+		});
+		moveFocus("field:avatar");
+	};
+
 	const saveAvatar = async (): Promise<void> => {
-		if (profileOf() === undefined || inFlight()) return;
-		const check = accountAvatarCheck(form.value.avatar);
+		const profile = profileOf();
+		if (profile === undefined || inFlight() || form.value.picture.kind === "reading") return;
+		const picture = form.value.picture;
+		const check = accountAvatarChangeCheck({
+			avatar: form.value.avatar,
+			colour: form.value.colour,
+			...(picture.kind === "new"
+				? { picture: picture.url }
+				: picture.kind === "remove"
+					? { picture: null }
+					: {}),
+		});
 		if (!check.ok) {
 			batch(() => {
 				errors.value = { ...errors.value, avatar: check.error };
@@ -215,20 +343,37 @@ export function createAccountController(
 			moveFocus("field:avatar");
 			return;
 		}
-		const sentChoice = form.value.avatar;
+		const sent = form.value;
 		batch(() => {
 			clearError("avatar");
 			busy.value = "avatar";
 			say("avatar", { kind: "working", title: W.saving, lines: [] });
 		});
 		try {
-			const result = await source.saveAccountProfile({ field: "avatar", avatar: sentChoice });
-			const label = avatarChoices().find((c) => c.key === check.value)?.label ?? "";
+			const result = await source.saveAccountProfile({
+				field: "avatar",
+				avatar: sent.avatar,
+				colour: sent.colour,
+				...(picture.kind === "new"
+					? { picture: picture.url }
+					: picture.kind === "remove"
+						? { picture: null }
+						: {}),
+			});
+			const untouched =
+				form.value.avatar === sent.avatar &&
+				form.value.colour === sent.colour &&
+				form.value.picture === sent.picture;
 			settle(
 				"avatar",
 				result,
-				() => W.pictureSaved(label),
-				form.value.avatar === sentChoice ? ["avatar"] : [],
+				(saved) =>
+					picture.kind === "new"
+						? W.pictureSavedPicture
+						: picture.kind === "remove" || (saved.picture === null && profile.picture !== null)
+							? W.pictureSavedRemoved
+							: W.pictureSaved,
+				untouched ? ["avatar"] : [],
 			);
 		} catch (error) {
 			problem("avatar", error);
@@ -390,6 +535,10 @@ export function createAccountController(
 		start,
 		setField,
 		saveName,
+		avatarDirty,
+		pickPicture,
+		removePicture,
+		cancelAvatar,
 		saveAvatar,
 		savePhone,
 		askRemovePhone,

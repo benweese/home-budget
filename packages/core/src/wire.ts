@@ -10,10 +10,12 @@
 
 import { z } from "zod";
 import { isIsoDate, type IsoDate } from "./dates.ts";
+import { FUND_GOAL_MAX_CENTS, type FundGoalTarget } from "./fund-goal.ts";
 import { MAX_ROW } from "./dashboard-grid.ts";
 import {
 	GRID_COLUMNS,
 	isMovableWidget,
+	LEGACY_COLUMNS,
 	maxSpanOf,
 	minSpanOf,
 	MOVABLE_WIDGETS,
@@ -26,6 +28,7 @@ import {
 	type StoredLayout,
 } from "./dashboard-arrange.ts";
 import type { DashboardSnapshot } from "./dashboard.ts";
+import { OCCURRENCE_NAME_MAX, type OccurrenceOverride } from "./occurrence-overrides.ts";
 import type { AddChargeResult } from "./dashboard.ts";
 import type { Envelope, EnvelopeMove, EnvelopePart, FundCorrection } from "./envelopes.ts";
 import type { EntryStatus } from "./entries.ts";
@@ -55,8 +58,18 @@ import { SMS_LINK_START } from "./partner.ts";
 import { MAX_SALES_TAX_BP, type PriceBreakdown } from "./sales-tax.ts";
 import { RECONCILE_ACTIONS, RECONCILE_ITEM_KINDS, type ReconcileAction } from "./reconcile-items.ts";
 import type { ReconcilePageEntry, ReconcileSnapshot } from "./reconcile-page.ts";
+import {
+	AUDIT_AREAS,
+	AUDIT_FILTERS,
+	AUDIT_NOUNS,
+	AUDIT_VERBS,
+	type AuditFilter,
+	type AuditHistoryPage,
+} from "./audit-history.ts";
+import type { UndoOffer } from "./reconcile-undo.ts";
 import type { LedgerEntryFacts, LedgerSnapshot } from "./ledger.ts";
 import { LEDGER_ORDER_MAX_LINES } from "./ledger-order.ts";
+import { LINE_NOTE_MAX, type LineNoteAnswer } from "./line-note.ts";
 import type { LedgerAddPlan, LedgerAddResult, LedgerNewEntry } from "./ledger-add.ts";
 import type {
 	LedgerEditPlan,
@@ -166,12 +179,26 @@ const recurring: z.ZodType<ForecastRecurring> = z.object({
 	ownerId: opt(id),
 });
 
+const occurrenceOverrideSchema: z.ZodType<OccurrenceOverride> = z.object({
+	itemId: id,
+	scheduled: isoDateSchema,
+	action: z.enum(["skip", "override"]),
+	amountCents: opt(centsSchema),
+	name: opt(z.string().min(1).max(OCCURRENCE_NAME_MAX)),
+	day: opt(isoDateSchema),
+});
+
 const fundCorrection: z.ZodType<FundCorrection> = z.object({
 	id,
 	date: isoDateSchema,
 	cents: centsSchema.refine((cents) => cents !== 0, { error: "A correction is never 0." }),
 	note: z.string().max(200),
 	by: id,
+});
+
+const fundGoalTarget: z.ZodType<FundGoalTarget> = z.object({
+	cents: z.number().int().min(1).max(FUND_GOAL_MAX_CENTS),
+	date: opt(isoDateSchema),
 });
 
 const envelope: z.ZodType<Envelope> = z.object({
@@ -197,6 +224,7 @@ const envelope: z.ZodType<Envelope> = z.object({
 	builtIn: z.boolean(),
 	closedWeeks: opt(z.array(isoDateSchema)),
 	corrections: opt(z.array(fundCorrection)),
+	goal: opt(fundGoalTarget),
 });
 
 const envelopeMove: z.ZodType<EnvelopeMove> = z.object({
@@ -281,6 +309,7 @@ const partnerFields = {
 		envelopes: z.array(envelope),
 		moves: z.array(envelopeMove),
 		mortgageMonthly: opt(z.array(datedAmount)),
+		overrides: opt(z.array(occurrenceOverrideSchema)),
 	}),
 };
 
@@ -300,7 +329,7 @@ const movableWidgetSchema = z.custom<MovableWidgetId>(
 const storedEntrySchema: z.ZodType<StoredEntry> = z
 	.object({
 		id: movableWidgetSchema,
-		span: opt(z.union([z.literal(1), z.literal(2), z.literal(3)])),
+		span: opt(z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)])),
 		h: opt(z.number().int().min(1).max(MAX_ROW)),
 		x: opt(
 			z
@@ -319,6 +348,9 @@ const storedEntrySchema: z.ZodType<StoredEntry> = z
 				.refine((tiles) => new Set(tiles).size === tiles.length, { error: "Each tile may be listed once." }),
 		),
 		chartDays: opt(z.union([z.literal(30), z.literal(60), z.literal(90)])),
+		months: opt(z.union([z.literal(3), z.literal(6), z.literal(12)])),
+		// How many columns `x` and `span` count in: five on the five-column grid, left out for the old three.
+		cols: opt(z.literal(5)),
 	})
 	.strict();
 
@@ -329,12 +361,23 @@ const layoutEntries = z
 	.refine((entries) => new Set(entries.map((e) => e.id)).size === entries.length, {
 		error: "Each card may be listed once.",
 	})
-	.refine((entries) => entries.every((e) => e.span === undefined || e.span >= minSpanOf(e.id)), {
-		error: "A card is too narrow.",
+	.refine((entries) => entries.every((e) => (e.cols === undefined) === (entries.at(0)?.cols === undefined)), {
+		error: "Every card of a list counts in the same columns.",
 	})
-	.refine((entries) => entries.every((e) => e.span === undefined || e.span <= maxSpanOf(e.id)), {
-		error: "A card is too wide.",
-	})
+	.refine(
+		(entries) =>
+			entries.every((e) => e.span === undefined || e.span >= minSpanOf(e.id, e.cols ?? LEGACY_COLUMNS)),
+		{
+			error: "A card is too narrow.",
+		},
+	)
+	.refine(
+		(entries) =>
+			entries.every((e) => e.span === undefined || e.span <= maxSpanOf(e.id, e.cols ?? LEGACY_COLUMNS)),
+		{
+			error: "A card is too wide.",
+		},
+	)
 	.refine(
 		(entries) =>
 			entries.every((e) => {
@@ -348,7 +391,10 @@ const layoutEntries = z
 	})
 	.refine(
 		(entries) =>
-			entries.every((e) => e.x === undefined || e.x + (e.span ?? usualSpan(e.id, "wide")) <= GRID_COLUMNS),
+			entries.every((e) => {
+				const columns = e.cols ?? LEGACY_COLUMNS;
+				return e.x === undefined || e.x + (e.span ?? usualSpan(e.id, "wide", columns)) <= columns;
+			}),
 		{
 			error: "A card runs off the right edge.",
 		},
@@ -412,6 +458,7 @@ const ledgerEntryFacts: z.ZodType<LedgerEntryFacts> = z.object({
 	createdBy: opt(id),
 	privateBy: opt(id),
 	neededNote: opt(z.boolean()),
+	userNote: opt(z.string().max(LINE_NOTE_MAX)),
 	unlocked: opt(z.boolean()),
 	movement: opt(z.boolean()),
 	postedOn: opt(isoDateSchema),
@@ -663,6 +710,84 @@ export const reconcileActionResultSchema: z.ZodType<ReconcileActionResult> = z.u
 ]);
 
 // ---------------------------------------------------------------------------------------------------------------
+// Undo the last reconcile (MR-370) and the change history (MR-371). Both admin only.
+
+/**
+ * `POST /api/reconcile/undo`: one press, with its request id and the run the question named (`runId`, from the offer the admin read).
+ * A press for any other run than the newest that wrote something is refused as `stale`.
+ */
+export const reconcileUndoBodySchema = z.object({ requestId: requestIdSchema, runId: id }).strict();
+
+/** Why an undo wasn't done. `stale`: the run isn't the newest that wrote anything any more, or its lines changed under the press. */
+export const RECONCILE_UNDO_REFUSALS = ["nothing", "already", "stale"] as const;
+export type ReconcileUndoRefusal = (typeof RECONCILE_UNDO_REFUSALS)[number];
+
+export type ReconcileUndoResult =
+	| {
+			readonly kind: "done";
+			readonly reverted: number;
+			readonly leftEdited: number;
+			readonly leftGone: number;
+			readonly message: string;
+	  }
+	| { readonly kind: "refused"; readonly reason: ReconcileUndoRefusal; readonly message: string };
+
+export const reconcileUndoResultSchema: z.ZodType<ReconcileUndoResult> = z.union([
+	z.object({
+		kind: z.literal("done"),
+		reverted: z.number().int().nonnegative(),
+		leftEdited: z.number().int().nonnegative(),
+		leftGone: z.number().int().nonnegative(),
+		message: text,
+	}),
+	z.object({ kind: z.literal("refused"), reason: z.enum(RECONCILE_UNDO_REFUSALS), message: text }),
+]);
+
+const count = z.number().int().nonnegative().max(1_000_000);
+const undoRun = z.object({ runId: id, startedAt: momentSchema, added: count, changed: count });
+
+export const undoOfferSchema: z.ZodType<UndoOffer> = z.union([
+	z.object({
+		kind: z.literal("none"),
+		reason: z.enum(["never", "not-recorded", "nothing-left"]),
+		run: opt(undoRun),
+	}),
+	z.object({
+		kind: z.literal("ready"),
+		run: undoRun,
+		revertAdded: count,
+		revertChanged: count,
+		leftEdited: count,
+		leftGone: count,
+	}),
+	z.object({ kind: z.literal("undone"), run: undoRun, at: momentSchema, reverted: count, leftAlone: count }),
+]);
+
+/** `GET /api/reconcile/history?area=&skip=`: which area, and how many lines to skip (the page is fixed). */
+export const auditHistoryQuerySchema = z.object({
+	area: z.enum(AUDIT_FILTERS).default("all"),
+	skip: z.coerce.number().int().min(0).max(5000).default(0),
+});
+
+export const auditHistoryPageSchema: z.ZodType<AuditHistoryPage> = z.object({
+	lines: z.array(
+		z.object({
+			id: z.string().min(1).max(80),
+			at: momentSchema,
+			actor: id.nullable(),
+			area: z.enum(AUDIT_AREAS),
+			verb: z.enum(AUDIT_VERBS),
+			noun: z.enum(AUDIT_NOUNS),
+			counts: opt(z.tuple([count, count])),
+		}),
+	),
+	total: count,
+	hasMore: z.boolean(),
+});
+
+export type { AuditFilter };
+
+// ---------------------------------------------------------------------------------------------------------------
 // What the Reconcile page reads (admin only)
 
 const reconcileEntry: z.ZodType<ReconcilePageEntry> = z.object({
@@ -710,6 +835,7 @@ const runFacts = z.object({
 	updated: z.number().int().nonnegative(),
 	balanceDiffCents: centsSchema.nullable(),
 	error: z.string().max(500).nullable(),
+	undoneAt: opt(momentSchema),
 });
 
 /**
@@ -733,6 +859,7 @@ export const reconcileSnapshotSchema: z.ZodType<ReconcileSnapshot> = z.object({
 		}),
 	),
 	people: z.array(z.object({ id, name: z.string().max(100), avatar: z.enum(AVATAR_KEYS).nullable() })),
+	undo: opt(undoOfferSchema),
 	needsAdmin: z.object({
 		amountDiffers: z.array(reconcileEntry),
 		dropAsks: z.array(
@@ -933,9 +1060,65 @@ export const ledgerReorderAnswerSchema: z.ZodType<LedgerReorderAnswer> = z.union
 	z.object({ ok: z.literal(false), kind: z.literal("refused"), message: text }),
 ]);
 
+/** `POST /api/ledger/transactions/:id/note`: the note as typed (the Worker checks it with core's `lineNoteCheck`) and the request id. */
+export const lineNoteBodySchema = z
+	.object({ note: z.string().max(LINE_NOTE_MAX * 4), requestId: requestIdSchema })
+	.strict();
+
+/** What a note write answers: kept (or already so), or words saying why not. Nothing here is an error. */
+export const lineNoteAnswerSchema: z.ZodType<LineNoteAnswer> = z.union([
+	z.object({ ok: z.literal(true), note: z.string().max(LINE_NOTE_MAX), repeat: z.boolean(), message: text }),
+	z.object({ ok: z.literal(false), message: text }),
+]);
+
+const occurrenceRef = { itemId: id, scheduled: isoDateSchema };
+
+/** Edit one planned date of a recurring item (MR-251): the size, the name and the day, as typed. */
+export const occurrenceEditBodySchema = z
+	.object({
+		...occurrenceRef,
+		amountText: z.string().max(40),
+		name: z.string().max(OCCURRENCE_NAME_MAX + 50),
+		date: z.string().max(10),
+		requestId: requestIdSchema,
+	})
+	.strict();
+
+/** Skip, or put back, one planned date. */
+export const occurrenceRefBodySchema = z.object({ ...occurrenceRef, requestId: requestIdSchema }).strict();
+
+/** What an occurrence write answers: saved (with the words), or an answer in words. A refusal is an answer, not an error. */
+export type OccurrenceAnswer =
+	| {
+			readonly ok: true;
+			readonly kind: "edit" | "skip" | "restore";
+			readonly confirmation: string;
+	  }
+	| {
+			readonly ok: false;
+			readonly kind: "fields";
+			readonly problems: readonly { readonly field: "amount" | "name" | "day"; readonly message: string }[];
+			readonly firstField: "amount" | "name" | "day";
+			readonly summary: string;
+	  }
+	| { readonly ok: false; readonly kind: "gone" | "same"; readonly message: string };
+
+export const occurrenceAnswerSchema: z.ZodType<OccurrenceAnswer> = z.union([
+	z.object({ ok: z.literal(true), kind: z.enum(["edit", "skip", "restore"]), confirmation: text }),
+	z.object({
+		ok: z.literal(false),
+		kind: z.literal("fields"),
+		problems: z.array(z.object({ field: z.enum(["amount", "name", "day"]), message: text })),
+		firstField: z.enum(["amount", "name", "day"]),
+		summary: text,
+	}),
+	z.object({ ok: z.literal(false), kind: z.enum(["gone", "same"]), message: text }),
+]);
+
 export * from "./simplefin-wire.ts";
 export * from "./aliases-wire.ts";
 export * from "./aliases-cleanup-wire.ts";
+export * from "./cleanup-wizard-wire.ts";
 export * from "./cards-wire.ts";
 export * from "./tags-wire.ts";
 export * from "./recurring-wire.ts";
@@ -943,11 +1126,14 @@ export * from "./settings-wire.ts";
 export * from "./envelopes-wire.ts";
 export * from "./weekly-amount-wire.ts";
 export * from "./movements-wire.ts";
+export * from "./borrow-wire.ts";
 export * from "./pull-now-wire.ts";
 export * from "./account-wire.ts";
+export * from "./bug-report-wire.ts";
 export * from "./ledger-search-wire.ts";
 export * from "./ledger-find-wire.ts";
 export * from "./bob/wire.ts";
 export * from "./flags/wire.ts";
 export * from "./plans/wire.ts";
 export * from "./insights/wire.ts";
+export * from "./year-review/wire.ts";

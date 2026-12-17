@@ -24,6 +24,7 @@ import {
 	RECURRING_FIELD_ORDER,
 	recurringSummary,
 	recurringUpcoming,
+	subscriptionAudit,
 	type PreviewReport,
 	type RecurringEndCheck,
 	type RecurringFormCheck,
@@ -35,6 +36,7 @@ import {
 	type RecurringSnapshot,
 	type RecurringSummary,
 	type RecurringUpcoming,
+	type SubscriptionAudit,
 } from "@home-budget/core";
 import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
@@ -188,6 +190,18 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		if (upcomingMemo?.snapshot === snapshot) return upcomingMemo.upcoming;
 		const built = recurringUpcoming(snapshot);
 		upcomingMemo = { snapshot, upcoming: built };
+		return built;
+	};
+
+	/** What the subscriptions cost and which went up, from the whole table; kept for as long as the table is the same one. */
+	let subscriptionsMemo:
+		{ readonly snapshot: RecurringSnapshot; readonly audit: SubscriptionAudit } | undefined;
+	const subscriptions = (): SubscriptionAudit | undefined => {
+		const snapshot = snapshotOf();
+		if (snapshot === undefined) return undefined;
+		if (subscriptionsMemo?.snapshot === snapshot) return subscriptionsMemo.audit;
+		const built = subscriptionAudit(snapshot);
+		subscriptionsMemo = { snapshot, audit: built };
 		return built;
 	};
 
@@ -783,6 +797,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		summary,
 		list,
 		upcoming,
+		subscriptions,
 		check,
 		warnings,
 		plan,

@@ -29,6 +29,7 @@ import {
 import { STATUS_WORDS } from "./ledger-columns.ts";
 import { factsOf, isWithheldFrom, type LedgerSnapshot } from "./ledger.ts";
 import { ADMIN_FALLBACK_NAME } from "./partner.ts";
+import { textWithLineNote } from "./line-note.ts";
 import { noteTags } from "./tags.ts";
 import type { EntryStatus } from "./entries.ts";
 
@@ -196,6 +197,8 @@ export interface SearchableLine {
 	readonly date: IsoDate;
 	readonly amountCents: number;
 	readonly note: string;
+	/** A note a person wrote about the line (MR-270): searched like the note, and its tags count too. */
+	readonly userNote?: string | undefined;
 	/** The bank's own words for the merchant, when it has some. */
 	readonly merchant?: string | undefined;
 	/** The envelopes the line draws on (none = no envelope). */
@@ -243,11 +246,11 @@ function matches(
 		if (line.envelopeIds.length > 0) return false;
 	} else if (query.envelope !== "" && !line.envelopeIds.includes(query.envelope)) return false;
 	if (words.length > 0) {
-		const hay = `${line.note} ${line.merchant ?? ""}`.toLowerCase();
+		const hay = `${textWithLineNote(line.note, line.userNote)} ${line.merchant ?? ""}`.toLowerCase();
 		if (!words.every((word) => hay.includes(word))) return false;
 	}
 	if (tags.length > 0) {
-		const has = noteTags(line.note).map((tag) => normalizeTag(tag.name));
+		const has = noteTags(textWithLineNote(line.note, line.userNote)).map((tag) => normalizeTag(tag.name));
 		if (!tags.some((tag) => has.includes(tag))) return false;
 	}
 	return true;
@@ -311,6 +314,8 @@ export interface LedgerSearchRow {
 	readonly envelopeId: string;
 	/** "Groceries", "No envelope" or "Several envelopes". */
 	readonly envelopeLabel: string;
+	/** Set (true) only on a Private line, so a rule is never offered from it (alias names are household-visible). */
+	readonly private?: boolean;
 	/** The line's version: a fix is skipped when the line changed since this was read. */
 	readonly updatedAt: string;
 	/** Whether the line can be put in another envelope here, and the envelopes that covered its day (`""` = none). */
@@ -396,6 +401,7 @@ export function ledgerSearch(
 				date: entry.date,
 				amountCents: entry.amountCents,
 				note: entry.note,
+				userNote: facts.userNote,
 				merchant: extra.get(entry.id)?.merchant,
 				envelopeIds: ids,
 				status: entry.status,
@@ -425,6 +431,7 @@ export function ledgerSearch(
 						: (label.get(only) ?? SEARCH_WORDS.earlierEnvelope),
 			updatedAt: extra.get(line.id)?.updatedAt ?? "",
 			fix: lockedEnvelopeFix(snapshot, line.id, now),
+			...(facts.privateBy === undefined ? {} : { private: true }),
 		};
 	});
 	return {
@@ -443,7 +450,7 @@ export function ledgerSearch(
 /** The lines a person ticked, as the picker and the question read them (the rows of the last search). */
 export type PickedRow = Pick<
 	LedgerSearchRow,
-	"id" | "dayText" | "name" | "amountCents" | "envelopeId" | "envelopeLabel" | "fix"
+	"id" | "dayText" | "name" | "amountCents" | "envelopeId" | "envelopeLabel" | "fix" | "private"
 >;
 
 export interface BulkEnvelopeChoice extends SearchEnvelopeChoice {

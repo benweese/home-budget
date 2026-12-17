@@ -13,7 +13,9 @@ import {
 	addWidget,
 	applyGridChange,
 	hideWidget,
+	INSIGHTS_DEFAULT_MONTHS,
 	isMovableWidget,
+	LEGACY_COLUMNS,
 	MOVABLE_WIDGETS,
 	moveWidgetBy,
 	moveWidgetStep,
@@ -26,6 +28,7 @@ import {
 	type DashboardHome,
 	type DashboardMode,
 	type DashboardSnapshot,
+	type GridColumns,
 	type InsightsView,
 	type LayoutEdit,
 	type MovableWidgetId,
@@ -34,6 +37,7 @@ import {
 	type StoredEntry,
 	type StoredLayout,
 	type WidgetSpan,
+	type YearReviewView,
 	widgetTitle,
 } from "@home-budget/core";
 import { DataSourceError, type AddChargeRequest, type DataSource } from "../../data/data-source.ts";
@@ -55,6 +59,16 @@ export type InsightsState =
 	| { readonly kind: "error"; readonly message: string }
 	| { readonly kind: "ready"; readonly view: InsightsView };
 
+/**
+ * What the Year in review card reads (MR-301): the same view the page reads, asked for only once the card is on the dashboard. `idle`
+ * is before the card is on the page, so a dashboard without it never asks.
+ */
+export type YearReviewState =
+	| { readonly kind: "idle" }
+	| { readonly kind: "loading" }
+	| { readonly kind: "error"; readonly message: string }
+	| { readonly kind: "ready"; readonly view: YearReviewView };
+
 /** What the last press told the person (in words, announced as a status). */
 export type Notice =
 	| { readonly kind: "added"; readonly text: string }
@@ -62,6 +76,7 @@ export type Notice =
 
 const UNREADABLE = "Can't load the numbers right now. Check the connection and try again.";
 const INSIGHTS_UNREADABLE = "Can't load the insights right now. Check the connection and try again.";
+const YEAR_REVIEW_UNREADABLE = "Can't load the year in review right now. Check the connection and try again.";
 const UNWRITABLE = "Couldn't reach the server, so nothing was added. Try again.";
 const BEHIND = " The numbers on this page may be out of date: reload the page.";
 
@@ -71,7 +86,7 @@ const messageOf = (error: unknown, fallback: string): string =>
 /** The part of the data source the dashboard reads and writes through (the gallery gives it a small in-memory one). */
 export type DashboardSource = Pick<
 	DataSource,
-	"dashboardSnapshot" | "saveDashboardLayout" | "addCharge" | "now" | "getInsights"
+	"dashboardSnapshot" | "saveDashboardLayout" | "addCharge" | "now" | "getInsights" | "getYearReview"
 >;
 
 export function createDashboardController(
@@ -79,28 +94,48 @@ export function createDashboardController(
 	makeRequestId: () => string = newRequestId,
 	/** What the Flags card reads and writes through (the page's own source); none = no Flags card content. */
 	flagsSource?: FlagsSource,
+	/** How many columns a wide screen draws now (three, or five from 90rem of page): the wide layout is the person's on that many. */
+	initialColumns: GridColumns = LEGACY_COLUMNS,
 ) {
 	const load = signal<LoadState>({ kind: "loading" });
+	/** The columns the wide layout is drawn on. The saved layout is never changed by it; only what an edit saves counts in it. */
+	const columns = signal<GridColumns>(initialColumns);
 	const flags = flagsSource === undefined ? undefined : createFlagsController(flagsSource, makeRequestId);
 
 	// The Insights widgets' one shared read. Every widget on the page asks for it when it appears; only the first ask reads.
 	const insights = signal<InsightsState>({ kind: "idle" });
+	/** How many months the view on screen was read with (0 until one has been): a card that shows more waits for a wider read. */
+	const insightsRead = signal(0);
 	let insightsRun = 0;
+	/** How many months the read that is on screen (or on its way) covers: a card that shows more months than it asks for a wider one. */
+	let insightsMonths = 0;
 	/**
 	 * Reads the insights unless they are already read or being read (`force`: Try again after a failure). A newer ask makes an
-	 * older answer that arrives late be ignored.
+	 * older answer that arrives late be ignored. `months` is how many the asking card shows: the read covers at least the usual
+	 * six, and more when a card needs them (twelve), so it reads again only when a card asks for more than it has. A wider read
+	 * keeps the view that is on screen (every Insights card stays as it was) until the new one lands, and a failure keeps it too:
+	 * only a first read shows "Loading".
 	 */
-	const loadInsights = async (force = false): Promise<void> => {
+	const loadInsights = async (force = false, months = INSIGHTS_DEFAULT_MONTHS): Promise<void> => {
 		const now = insights.value.kind;
-		if (!force && (now === "loading" || now === "ready")) return;
+		const wanted = Math.max(INSIGHTS_DEFAULT_MONTHS, months);
+		if (!force && (now === "loading" || now === "ready") && insightsMonths >= wanted) return;
 		const run = (insightsRun += 1);
-		insights.value = { kind: "loading" };
+		const keep = now === "ready";
+		const before = insightsMonths;
+		insightsMonths = wanted;
+		if (!keep) insights.value = { kind: "loading" };
 		try {
-			const view = await source.getInsights();
-			if (run === insightsRun) insights.value = { kind: "ready", view };
+			const view = await source.getInsights(wanted);
+			if (run === insightsRun) {
+				insights.value = { kind: "ready", view };
+				insightsRead.value = wanted;
+			}
 		} catch (error) {
-			if (run === insightsRun)
-				insights.value = { kind: "error", message: messageOf(error, INSIGHTS_UNREADABLE) };
+			if (run !== insightsRun) return;
+			// The six months that were on screen stay, and the next ask for twelve tries again.
+			if (keep) insightsMonths = before;
+			else insights.value = { kind: "error", message: messageOf(error, INSIGHTS_UNREADABLE) };
 		}
 	};
 	/** After a write that changes spending: reads again without hiding what is on screen; a failure keeps what was there. */
@@ -108,8 +143,36 @@ export function createDashboardController(
 		if (insights.value.kind !== "ready") return;
 		const run = (insightsRun += 1);
 		try {
-			const view = await source.getInsights();
+			const view = await source.getInsights(insightsMonths);
 			if (run === insightsRun) insights.value = { kind: "ready", view };
+		} catch {
+			// The old figures stay; they were true when read.
+		}
+	};
+
+	// The Year in review card's read. Only the card asks, when it appears; a newer ask makes an older answer that arrives late be ignored.
+	const yearReview = signal<YearReviewState>({ kind: "idle" });
+	let yearReviewRun = 0;
+	const loadYearReview = async (force = false): Promise<void> => {
+		const now = yearReview.value.kind;
+		if (!force && (now === "loading" || now === "ready")) return;
+		const run = (yearReviewRun += 1);
+		yearReview.value = { kind: "loading" };
+		try {
+			const view = await source.getYearReview();
+			if (run === yearReviewRun) yearReview.value = { kind: "ready", view };
+		} catch (error) {
+			if (run === yearReviewRun)
+				yearReview.value = { kind: "error", message: messageOf(error, YEAR_REVIEW_UNREADABLE) };
+		}
+	};
+	/** After a write that changes spending: reads again without hiding what is on screen; a failure keeps what was there. */
+	const refreshYearReview = async (): Promise<void> => {
+		if (yearReview.value.kind !== "ready") return;
+		const run = (yearReviewRun += 1);
+		try {
+			const view = await source.getYearReview();
+			if (run === yearReviewRun) yearReview.value = { kind: "ready", view };
 		} catch {
 			// The old figures stay; they were true when read.
 		}
@@ -151,6 +214,7 @@ export function createDashboardController(
 		| { readonly where: "hidden"; readonly id: MovableWidgetId; readonly seq: number }
 		| { readonly where: "card"; readonly id: MovableWidgetId; readonly seq: number }
 		| { readonly where: "toolbar"; readonly seq: number }
+		| { readonly where: "undo"; readonly seq: number }
 		| { readonly where: "edit"; readonly seq: number }
 		| undefined
 	>(undefined);
@@ -201,7 +265,7 @@ export function createDashboardController(
 
 	const readNow = async (): Promise<{ snapshot: DashboardSnapshot; home: DashboardHome }> => {
 		const snapshot = await source.dashboardSnapshot();
-		return { snapshot, home: dashboardHome(snapshot, source.now()) };
+		return { snapshot, home: dashboardHome(snapshot, source.now(), columns.value) };
 	};
 
 	/**
@@ -221,7 +285,7 @@ export function createDashboardController(
 			wide: pending.wide === undefined ? confirmed.wide : pending.wide,
 			phone: pending.phone === undefined ? confirmed.phone : pending.phone,
 		});
-		return { snapshot, home: dashboardHome(snapshot, source.now()) };
+		return { snapshot, home: dashboardHome(snapshot, source.now(), columns.value) };
 	};
 
 	/** Reads the page's data. On a first load or a retry the page shows "Loading…" until it arrives. */
@@ -294,6 +358,7 @@ export function createDashboardController(
 			if (result.kind === "write") {
 				const fresh = await refresh();
 				void refreshInsights();
+				void refreshYearReview();
 				batch(() => {
 					if (amount.value === sent.amount) amount.value = "";
 					if (note.value === sent.note) note.value = "";
@@ -324,7 +389,7 @@ export function createDashboardController(
 		const current = load.value;
 		if (current.kind !== "ready") return;
 		const snapshot = withLayouts(current.snapshot, layouts);
-		load.value = { kind: "ready", snapshot, home: dashboardHome(snapshot, source.now()) };
+		load.value = { kind: "ready", snapshot, home: dashboardHome(snapshot, source.now(), columns.value) };
 	};
 
 	/** Says something in the live region; the same words twice in a row still announce (a trailing no-break space changes the text). */
@@ -406,7 +471,7 @@ export function createDashboardController(
 	const moveCard = (mode: DashboardMode, id: string, step: -1 | 1, focusDir?: "up" | "down"): void => {
 		const layout = layoutOf(mode);
 		if (layout === undefined || !isMovableWidget(id)) return;
-		takeEdit(mode, moveWidgetStep(layout, mode, id, step), {
+		takeEdit(mode, moveWidgetStep(layout, mode, id, step, columns.value), {
 			where: "bar",
 			id,
 			dir: focusDir ?? (step < 0 ? "up" : "down"),
@@ -420,7 +485,7 @@ export function createDashboardController(
 		if (layout === undefined) return;
 		takeEdit(
 			"wide",
-			moveWidgetBy(layout, "wide", id, dir),
+			moveWidgetBy(layout, "wide", id, dir, columns.value),
 			focus === "card" ? { where: "card", id, seq: 0 } : undefined,
 		);
 	};
@@ -428,7 +493,7 @@ export function createDashboardController(
 	/** Gives a card a width (a wide screen). */
 	const setSpan = (mode: DashboardMode, id: MovableWidgetId, span: WidgetSpan): void => {
 		const layout = layoutOf(mode);
-		if (layout !== undefined) takeEdit(mode, setWidgetSpan(layout, mode, id, span));
+		if (layout !== undefined) takeEdit(mode, setWidgetSpan(layout, mode, id, span, columns.value));
 	};
 
 	/**
@@ -444,7 +509,7 @@ export function createDashboardController(
 			arrangeWords(`${widgetTitle(id)} is as short as its words allow.`);
 			return;
 		}
-		takeEdit("wide", setWidgetRows(layout, "wide", id, rows));
+		takeEdit("wide", setWidgetRows(layout, "wide", id, rows, columns.value));
 	};
 
 	/** The height a card is drawn at now: what it is stored with, or what its words need if that is more. */
@@ -461,7 +526,7 @@ export function createDashboardController(
 		const layout = layoutOf("wide");
 		gridEpoch.value += 1;
 		if (layout === undefined || !isMovableWidget(id)) return;
-		const taken = takeEdit("wide", applyGridChange(layout, "wide", id, raw, needed.value), {
+		const taken = takeEdit("wide", applyGridChange(layout, "wide", id, raw, needed.value, columns.value), {
 			where: "card",
 			id,
 			seq: 0,
@@ -473,15 +538,29 @@ export function createDashboardController(
 		}
 	};
 
-	/** Hides a card; focus goes to its Add button in the hidden list, and the status line offers Undo. */
+	/**
+	 * Hides a card straight from the card (no need to pick it first). Where focus goes: on a phone, to the Undo that takes
+	 * the card's place in the page; on the wide grid, to the card that follows it (or the one before, when it was last), so
+	 * a keyboard user can go on down the page. The status line says what happened and where the card went; Undo is offered.
+	 */
 	const hideCard = (mode: DashboardMode, id: MovableWidgetId): void => {
 		const layout = layoutOf(mode);
 		if (layout === undefined) return;
 		const before = shownLayouts()[mode];
-		const taken = takeEdit(mode, hideWidget(layout, mode, id), { where: "hidden", id, seq: 0 });
+		const drawn = layout.filter((w) => w.shown && !w.hidden && isMovableWidget(w.id));
+		const at = drawn.findIndex((w) => w.id === id);
+		const next = (drawn.at(at + 1) ?? drawn.at(at - 1))?.id;
+		const focus: NonNullable<typeof arrangeFocus.value> | undefined =
+			mode === "phone"
+				? { where: "undo", seq: 0 }
+				: next !== undefined && isMovableWidget(next)
+					? { where: "card", id: next, seq: 0 }
+					: undefined;
+		const taken = takeEdit(mode, hideWidget(layout, mode, id, columns.value), focus);
 		if (!taken) return;
 		batch(() => {
-			if (selected.value === id) selected.value = undefined;
+			if (selected.value === id)
+				selected.value = next !== undefined && isMovableWidget(next) ? next : undefined;
 			undoable.value = { mode, entries: before, id, title: widgetTitle(id) };
 		});
 	};
@@ -523,7 +602,7 @@ export function createDashboardController(
 		if (layout === undefined) return;
 		const taken = takeEdit(
 			mode,
-			addWidget(layout, mode, id),
+			addWidget(layout, mode, id, columns.value),
 			mode === "wide" ? { where: "card", id, seq: 0 } : { where: "bar", id, dir: "up", seq: 0 },
 		);
 		if (taken && mode === "wide") selected.value = id;
@@ -532,7 +611,7 @@ export function createDashboardController(
 	/** Changes what a card shows. */
 	const setShow = (mode: DashboardMode, id: MovableWidgetId, change: ShowChange): void => {
 		const layout = layoutOf(mode);
-		if (layout !== undefined) takeEdit(mode, setWidgetShow(layout, mode, id, change));
+		if (layout !== undefined) takeEdit(mode, setWidgetShow(layout, mode, id, change, columns.value));
 	};
 
 	/** Back to the app's own layout for one screen (saved as none). */
@@ -565,12 +644,34 @@ export function createDashboardController(
 		needed.value = next;
 	};
 
+	/** Draws the wide layout on this many columns (the window crossed 90rem of page): what is saved is not touched. */
+	const setColumns = (next: GridColumns): void => {
+		if (columns.value === next) return;
+		batch(() => {
+			columns.value = next;
+			selected.value = undefined;
+			const current = load.value;
+			if (current.kind === "ready") {
+				load.value = {
+					kind: "ready",
+					snapshot: current.snapshot,
+					home: dashboardHome(current.snapshot, source.now(), next),
+				};
+			}
+		});
+	};
+
 	return {
 		load,
 		flags,
+		columns,
+		setColumns,
 		start,
 		insights,
 		loadInsights,
+		insightsRead,
+		yearReview,
+		loadYearReview,
 		arranging,
 		arrangeSay,
 		arrangeFocus,

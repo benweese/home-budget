@@ -141,6 +141,17 @@ export function monthlyCentsOf(item: Pick<RecurringRecord, "amountCents" | "sche
 	return roundedShare(amountCents, perYear, schedule.every * 12);
 }
 
+/**
+ * An item's cost in a year, in signed cents: what it comes to in a year, rounded to the cent like `monthlyCentsOf` (a weekly item 52
+ * times, a monthly one 12, a yearly one once, each divided by its every-N). An item that can't fall is 0. The year in review reads it.
+ */
+export function yearlyCentsOf(item: Pick<RecurringRecord, "amountCents" | "schedule">): number {
+	const { schedule, amountCents } = item;
+	if (scheduleProblems(schedule).length > 0) return 0;
+	const perYear = schedule.unit === "week" ? 52 : schedule.unit === "month" ? 12 : 1;
+	return roundedShare(amountCents, perYear, schedule.every);
+}
+
 function groupOf(item: RecurringRecord): Exclude<RecurringGroupId, "ended"> {
 	if (item.kind === "transfer") return "transfers";
 	if (item.amountCents === 0) return item.kind === "income" ? "in" : "out";

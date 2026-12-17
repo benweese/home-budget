@@ -18,6 +18,7 @@ const PAGES: readonly NavLink[] = [
 	{ path: "/spend", label: "Can I spend this?", current: false, desktopOnly: false },
 	{ path: "/dashboard", label: "Dashboard", current: false, desktopOnly: false },
 	{ path: "/ledger", label: "The Lynx Ledger", current: false, desktopOnly: false },
+	{ path: "/bill-calendar", label: "Bill calendar", current: false, desktopOnly: false },
 	{ path: "/envelopes", label: "Envelopes", current: false, desktopOnly: false },
 	{ path: "/plans", label: "Savings plans", current: false, desktopOnly: false },
 	{ path: "/bob", label: "Ask Bob", current: false, desktopOnly: false },

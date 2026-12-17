@@ -16,6 +16,8 @@ import {
 	envelopesPage,
 	formFromRecord,
 	fundCorrectionCheck,
+	fundGoalCheck,
+	fundGoalText,
 	fundMoneyCheck,
 	suggestEnvelopeTag,
 	weekOpensAgain,
@@ -46,10 +48,11 @@ export type Editing = { readonly kind: "new" } | { readonly kind: "edit"; readon
 export type FormErrors = Readonly<Partial<Record<EnvelopeFormField, string>>>;
 
 /**
- * The "Money back from savings", "Give money back" or "Correct what's left" form is open on the fund `id`. A correction reuses the
- * form's three fields: `amountText` is what the fund should have LEFT.
+ * The "Money back from savings", "Give money back", "Correct what's left" or "Set a goal" form is open on the fund `id`. A correction
+ * reuses the form's three fields: `amountText` is what the fund should have LEFT. A goal reuses two: `amountText` is the amount to
+ * reach and `day` the day to reach it by ("" = none); its note is unused.
  */
-export type MoneyFormKind = FundMoneyKind | "correct";
+export type MoneyFormKind = FundMoneyKind | "correct" | "goal";
 export interface MoneyForm {
 	readonly id: string;
 	readonly kind: MoneyFormKind;
@@ -87,6 +90,12 @@ const toMoneyErrors = (errors: Readonly<Partial<Record<"left" | "day" | "note", 
 	...(errors.left === undefined ? {} : { amount: errors.left }),
 	...(errors.day === undefined ? {} : { day: errors.day }),
 	...(errors.note === undefined ? {} : { note: errors.note }),
+});
+
+/** The goal form's field names as the money form's inputs know them: the amount sits in "amount", the day in "day". */
+const goalErrorsOf = (errors: Readonly<Partial<Record<"target" | "date", string>>>): MoneyErrors => ({
+	...(errors.target === undefined ? {} : { amount: errors.target }),
+	...(errors.date === undefined ? {} : { day: errors.date }),
 });
 
 const messageOf = (error: unknown, fallback: string): string =>
@@ -423,18 +432,22 @@ export function createEnvelopesController(
 		const snapshot = snapshotOf();
 		const row = snapshot?.envelopes.find((e) => e.id === id);
 		if (snapshot === undefined || row === undefined || row.fund === null || row.hidden || inFlight()) return;
-		if (!mayMoveMoney) return;
+		// A fund's goal is for both people, like any change to a fund (MR-132); its money is the admin's.
+		if (kind === "goal" ? row.closedOn !== null : !mayMoveMoney) return;
+		const goal = row.fund.goal;
 		batch(() => {
 			moneyForm.value = {
 				id,
 				kind,
 				input:
-					kind === "correct"
-						? (() => {
-								const left = blankFundCorrectionForm(snapshot.today, row.leftCents ?? 0);
-								return { amountText: left.leftText, day: left.day, note: left.note };
-							})()
-						: blankFundMoneyForm(snapshot.today),
+					kind === "goal"
+						? { amountText: fundGoalText(goal), day: goal?.date ?? "", note: "" }
+						: kind === "correct"
+							? (() => {
+									const left = blankFundCorrectionForm(snapshot.today, row.leftCents ?? 0);
+									return { amountText: left.leftText, day: left.day, note: left.note };
+								})()
+							: blankFundMoneyForm(snapshot.today),
 			};
 			moneyErrors.value = {};
 			madeCorrection.value = undefined;
@@ -470,6 +483,73 @@ export function createEnvelopesController(
 				);
 			}
 		});
+	};
+
+	/** The goal form's Save: core checks it, the source writes it, and the status box says what was saved. */
+	const saveGoal = async (
+		open: MoneyForm,
+		today: EnvelopesSnapshot["today"],
+		row: EnvelopeRecord,
+	): Promise<void> => {
+		const checked = fundGoalCheck({ today }, { targetText: open.input.amountText, dateText: open.input.day });
+		if (!checked.ok) {
+			const errors = goalErrorsOf(checked.errors);
+			batch(() => {
+				moneyErrors.value = errors;
+				notice.value = undefined;
+			});
+			focusMistakes(errors, checked.first === "target" ? "amount" : "day", "money");
+			return;
+		}
+		const { request } = checked;
+		const key = `goal|${open.id}|${JSON.stringify(request)}`;
+		for (const known of [...requestIds.keys()])
+			if (known.startsWith("goal|") && known !== key) requestIds.delete(known);
+		const requestId = requestIdFor(key);
+		batch(() => {
+			moneyErrors.value = {};
+			moneySaving.value = true;
+			notice.value = { kind: "working", title: W.workingMoney, lines: [] };
+		});
+		try {
+			const result = await source.fundGoal(open.id, { requestId, goal: request.goal });
+			requestIds.delete(key);
+			await refresh();
+			if (result.kind === "saved") {
+				batch(() => {
+					moneyForm.value = undefined;
+					notice.value = {
+						kind: "saved",
+						title: request.goal === null ? W.goalCleared(row.name ?? "") : W.goalSaved(row.name ?? ""),
+						lines: [result.message],
+					};
+				});
+				moveFocus("status");
+			} else if (result.kind === "refused") {
+				const errors = goalErrorsOf(result.errors);
+				batch(() => {
+					moneyErrors.value = errors;
+					notice.value = { kind: "refused", title: W.refusedTitle, lines: [W.moneyRefusedBody] };
+				});
+				moveFocus(`money:${result.first === "target" ? "amount" : "day"}`);
+			} else {
+				batch(() => {
+					moneyForm.value = undefined;
+					notice.value = {
+						kind: "gone",
+						title: result.kind === "gone" ? W.goneTitle : W.blockedTitle,
+						lines: [result.message],
+					};
+				});
+				moveFocus("status");
+			}
+		} catch (error) {
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
+			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			moveFocus("status");
+		} finally {
+			moneySaving.value = false;
+		}
 	};
 
 	/** The correction form's Save: core checks it, the source writes it, and the status box says what changed and offers Undo. */
@@ -589,6 +669,10 @@ export function createEnvelopesController(
 		const snapshot = snapshotOf();
 		const row = moneyTarget();
 		if (open === undefined || snapshot === undefined || row === undefined || inFlight()) return;
+		if (open.kind === "goal") {
+			await saveGoal(open, snapshot.today, row);
+			return;
+		}
 		if (open.kind === "correct") {
 			await saveCorrection(open, snapshot.today, row);
 			return;

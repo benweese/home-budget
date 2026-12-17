@@ -22,7 +22,9 @@ const shown = (el: Element): boolean =>
 	el.checkVisibility({ checkVisibilityCSS: true, contentVisibilityAuto: true });
 const visibleNavLinks = (root: HTMLElement) =>
 	[...root.querySelectorAll('nav[aria-label="Switch page"] a')].filter(shown);
-const texts = (els: readonly Element[]) => els.map((el) => el.textContent);
+/** A page's name without the count of open flags the Dashboard link may carry (", 7 flags" for a screen reader, then the digits). */
+const pageName = (text: string | null | undefined) => text?.replace(/, \d+ flags?\d+$/, "");
+const texts = (els: readonly Element[]) => els.map((el) => pageName(el.textContent));
 
 /** Opens the shell at a path on the mock (the query carries the role and any scenario). */
 async function openShell(path: string, search: string): Promise<HTMLElement> {
@@ -55,11 +57,14 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/spend",
 		"/dashboard",
 		"/ledger",
+		"/bill-calendar",
 		"/envelopes",
 		"/plans",
+		"/what-if",
 		"/bob",
 		"/reconcile",
 		"/aliases",
+		"/cleanup",
 		"/cards",
 		"/tags",
 		"/recurring",
@@ -67,18 +72,23 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/money-movements",
 		"/account",
 		"/settings",
+		"/year-review",
+		"/report",
 	]);
-	// The Account page is the foot's link, the admin's editors and Settings are rows on the Account page, the rest the sidebar's list.
+	// The Account page is the foot's link, the admin's editors, Settings and Report a problem are rows on the Account page, the rest the sidebar's list.
 	expect(listed.filter((r) => r.home === "foot").map((r) => r.path)).toEqual(["/account"]);
 	expect(listed.filter((r) => r.home === "account").map((r) => r.path)).toEqual([
 		"/reconcile",
 		"/aliases",
+		"/cleanup",
 		"/cards",
 		"/tags",
 		"/recurring",
 		"/setup",
 		"/money-movements",
 		"/settings",
+		"/year-review",
+		"/report",
 	]);
 	for (const route of listed) {
 		expect(matchRoute(routes, route.path)).toBe(route);
@@ -94,18 +104,22 @@ test("the sidebar's list is the six everyday pages, in the order the owner chose
 		["/spend", "Can I spend this?"],
 		["/dashboard", "Dashboard"],
 		["/ledger", "The Lynx Ledger"],
+		["/bill-calendar", "Bill calendar"],
 		["/envelopes", "Envelopes"],
 		["/plans", "Savings plans"],
+		["/what-if", "What if"],
 		["/bob", "Ask Bob"],
 	]);
 	for (const route of inList) expect(route.audience, route.path).toBeUndefined();
 	expect(routes.some((r) => r.nav === "Manage")).toBe(false);
 });
 
-test("every row on the Account page is the admin's, has a name and one plain line, and the editors are listed under Manage", () => {
+test("every row on the Account page has a name and one plain line, the editors and Settings are the admin's, Report a problem is everyone's, and the editors are listed under Manage", () => {
 	const rows = routes.filter((r) => r.home === "account");
 	for (const route of rows) {
-		expect(route.audience, route.path).toBe("admin");
+		expect(route.audience, route.path).toBe(
+			route.path === "/report" || route.path === "/year-review" ? undefined : "admin",
+		);
 		expect(route.nav?.trim().length ?? 0, route.path).toBeGreaterThan(2);
 		expect(route.about?.trim().length ?? 0, route.path).toBeGreaterThan(10);
 		// One plain line: a sentence, not a paragraph.
@@ -114,15 +128,29 @@ test("every row on the Account page is the admin's, has a name and one plain lin
 	expect(accountLinks(routes, "admin").map((l) => [l.path, l.section])).toEqual([
 		["/reconcile", "Manage"],
 		["/aliases", "Manage"],
+		["/cleanup", "Manage"],
 		["/cards", "Manage"],
 		["/tags", "Manage"],
 		["/recurring", "Manage"],
 		["/setup", "Manage"],
 		["/money-movements", "Manage"],
 		["/settings", "Settings and help"],
+		["/year-review", "Settings and help"],
+		["/report", "Settings and help"],
 	]);
-	expect(accountLinks(routes, "member")).toEqual([]);
-	expect(accountLinks(routes)).toEqual([]);
+	// A Member is offered Year in review and Report a problem, and nothing of the admin's.
+	expect(accountLinks(routes, "member").map((l) => [l.path, l.section])).toEqual([
+		["/year-review", "Settings and help"],
+		["/report", "Settings and help"],
+	]);
+	// While the role is not known: the same, so the page is always reachable.
+	expect(accountLinks(routes).map((l) => l.path)).toEqual(["/year-review", "/report"]);
+	// It is a row on the Account page and never a sidebar link.
+	expect(routes.find((r) => r.path === "/year-review")).toMatchObject({
+		home: "account",
+		nav: "Year in review",
+	});
+	expect(navLinks(routes, "/", "member").some((l) => l.path === "/year-review")).toBe(false);
 });
 
 // The guard against an orphaned page: nothing in the routes table may be left without a way in.
@@ -177,6 +205,7 @@ test("only the admin is offered Reconcile, Aliases, Cards, Tags, Recurring, Hous
 	expect(routes.filter((r) => r.audience !== undefined).map((r) => [r.path, r.audience])).toEqual([
 		["/reconcile", "admin"],
 		["/aliases", "admin"],
+		["/cleanup", "admin"],
 		["/cards", "admin"],
 		["/tags", "admin"],
 		["/recurring", "admin"],
@@ -203,17 +232,30 @@ test("desktop, admin: the sidebar is one flat list of the six everyday pages in 
 		"Can I spend this?",
 		"Dashboard",
 		"The Lynx Ledger",
+		"Bill calendar",
 		"Envelopes",
 		"Savings plans",
+		"What if",
 		"Ask Bob",
 	]);
-	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual(["page", null, null, null, null, null]);
+	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([
+		"page",
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+	]);
 	expect(links.map((a) => a.getAttribute("href"))).toEqual([
 		"/spend?as=admin",
 		"/dashboard?as=admin",
 		"/ledger?as=admin",
+		"/bill-calendar?as=admin",
 		"/envelopes?as=admin",
 		"/plans?as=admin",
+		"/what-if?as=admin",
 		"/bob?as=admin",
 	]);
 	// No title is a heading, and no Menu button is on a wide screen.
@@ -250,6 +292,8 @@ test("desktop, admin: on a Manage page no page link is marked, and the foot link
 	await page.viewport(1280, 900);
 	const root = await readyShell("/cards", "?as=admin");
 	expect(visibleNavLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([
+		null,
+		null,
 		null,
 		null,
 		null,
@@ -302,8 +346,10 @@ test("desktop, member: the same six pages, no Reconcile, editors, Settings or Ma
 		"Can I spend this?",
 		"Dashboard",
 		"The Lynx Ledger",
+		"Bill calendar",
 		"Envelopes",
 		"Savings plans",
+		"What if",
 		"Ask Bob",
 	]);
 	expect(texts([...root.querySelectorAll(".sidebar-foot a")])).toEqual(["Morticia Account and settings"]);
@@ -316,6 +362,7 @@ test("desktop, member: the same six pages, no Reconcile, editors, Settings or Ma
 		"/reconcile",
 		"/settings",
 		"/aliases",
+		"/cleanup",
 		"/cards",
 		"/tags",
 		"/recurring",
@@ -336,8 +383,10 @@ test("phone, admin: the Menu panel has the same six pages and the Account link u
 		"Can I spend this?",
 		"Dashboard",
 		"The Lynx Ledger",
+		"Bill calendar",
 		"Envelopes",
 		"Savings plans",
+		"What if",
 		"Ask Bob",
 	]);
 	await expect
@@ -348,7 +397,7 @@ test("phone, admin: the Menu panel has the same six pages and the Account link u
 	await page.viewport(1280, 900);
 	// Widened, the panel closes and the same navigation is the sidebar column, with the same pages.
 	await expect.poll(() => root.querySelector("dialog.site-panel")).toBeNull();
-	await expect.poll(() => visibleNavLinks(root).length).toBe(6);
+	await expect.poll(() => visibleNavLinks(root).length).toBe(8);
 	expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
 	expect(root.querySelector(".tab-bar")).toBeNull();
 });
@@ -368,7 +417,7 @@ test("menu entries and the foot link are 44px tall targets with their written na
 	const root = await readyShell("/spend", "?as=admin");
 	for (const a of visibleNavLinks(root)) expect(a.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 	expect(root.querySelector(".sidebar-foot-link")?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-	await expect.element(page.getByRole("link", { name: "Dashboard" })).toBeVisible();
+	await expect.element(page.getByRole("link", { name: /^Dashboard/ })).toBeVisible();
 });
 
 test("keyboard, desktop: Tab walks the six pages in order, then the Account link; Enter on the Account link opens it", async () => {
@@ -377,17 +426,19 @@ test("keyboard, desktop: Tab walks the six pages in order, then the Account link
 	const first = root.querySelector('nav[aria-label="Switch page"] a');
 	if (!(first instanceof HTMLElement)) throw new Error("no sidebar");
 	first.focus();
-	const walked: (string | null | undefined)[] = [document.activeElement?.textContent];
-	for (let i = 0; i < 6; i++) {
+	const walked: (string | null | undefined)[] = [pageName(document.activeElement?.textContent)];
+	for (let i = 0; i < 8; i++) {
 		await userEvent.tab();
-		walked.push(document.activeElement?.textContent);
+		walked.push(pageName(document.activeElement?.textContent));
 	}
 	expect(walked).toEqual([
 		"Can I spend this?",
 		"Dashboard",
 		"The Lynx Ledger",
+		"Bill calendar",
 		"Envelopes",
 		"Savings plans",
+		"What if",
 		"Ask Bob",
 		// The foot link: the name, a hidden comma and the second line.
 		"Gomez Account and settings",

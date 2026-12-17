@@ -4,18 +4,28 @@
  * `Gallery.tsx` so that file stays a list. The picture choices are the real built-in badges beside their written names.
  */
 
-import { CARD_WORDS, NAME_WORDS, PHONE_WORDS, type AccountProfile } from "@home-budget/core";
+import { CARD_WORDS, NAME_WORDS, PHONE_WORDS, PICTURE_WORDS, type AccountProfile } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
 import type { AvatarPerson } from "./avatar-model.ts";
+import { GALLERY_PICTURE } from "./gallery-picture.ts";
 import { AccountDetailsView, type AccountUi } from "./pages/account/AccountDetails.tsx";
 import { ACCOUNT_WORDS as W } from "./pages/account/account-words.ts";
 
 const PERSON: AvatarPerson = { id: "sample-1", name: "Sample One", avatar: "badge-3" };
 
-const BARE: AccountProfile = { name: "Sample One", avatar: "badge-3", phoneEnd: null, cards: [] };
+const BARE: AccountProfile = {
+	name: "Sample One",
+	avatar: "badge-3",
+	colour: null,
+	picture: null,
+	phoneEnd: null,
+	cards: [],
+};
 const FULL: AccountProfile = {
 	name: "Sample One",
 	avatar: "badge-3",
+	colour: null,
+	picture: null,
 	phoneEnd: "0042",
 	cards: [
 		{ id: "c-1", last4: "0007" },
@@ -23,8 +33,21 @@ const FULL: AccountProfile = {
 	],
 };
 
+const PICTURED: AccountProfile = { ...FULL, picture: GALLERY_PICTURE, colour: "teal", avatar: "bobcat" };
+
 const UI: AccountUi = {
-	form: { name: "Sample One", avatar: "badge-3", phone: "", card: "" },
+	form: {
+		name: "Sample One",
+		avatar: "badge-3",
+		colour: "pink",
+		picture: { kind: "keep" },
+		phone: "",
+		card: "",
+	},
+	dirtyAvatar: false,
+	onPickPicture: () => {},
+	onRemovePicture: () => {},
+	onCancelAvatar: () => {},
 	errors: {},
 	busy: undefined,
 	confirming: undefined,
@@ -88,7 +111,51 @@ export const accountStates = (): readonly (readonly [string, ComponentChildren])
 		view(FULL, { busy: "name", notices: { name: { kind: "working", title: W.nameSaving, lines: [] } } }),
 	],
 	["The name, saved", view(FULL, { notices: { name: saved(W.nameSaved("Sample One")) } })],
-	["The picture, saved", view(FULL, { notices: { avatar: saved(W.pictureSaved("Leaf")) } })],
+	[
+		"The avatar, a colour and an icon picked, not saved yet",
+		view(FULL, { form: { ...UI.form, avatar: "bobcat", colour: "teal" }, dirtyAvatar: true }),
+	],
+	[
+		"The avatar, saving",
+		view(FULL, {
+			busy: "avatar",
+			form: { ...UI.form, avatar: "bobcat", colour: "teal" },
+			dirtyAvatar: true,
+			notices: { avatar: { kind: "working", title: W.saving, lines: [] } },
+		}),
+	],
+	["The avatar, saved", view(FULL, { notices: { avatar: saved(W.pictureSaved) } })],
+	[
+		"The avatar, a picture saved (Remove picture offered)",
+		view(PICTURED, { notices: { avatar: saved(W.pictureSavedPicture) } }),
+	],
+	[
+		"The avatar, a new picture picked, not saved yet",
+		view(FULL, {
+			form: { ...UI.form, picture: { kind: "new", url: GALLERY_PICTURE } },
+			dirtyAvatar: true,
+			notices: { avatar: saved(W.uploadReady) },
+		}),
+	],
+	[
+		"The avatar, getting a picture ready",
+		view(FULL, {
+			form: { ...UI.form, picture: { kind: "reading" } },
+			dirtyAvatar: true,
+			notices: { avatar: { kind: "working", title: W.uploadReading, lines: [] } },
+		}),
+	],
+	[
+		"The avatar, Remove picture pressed, not saved yet",
+		view(PICTURED, {
+			form: { ...UI.form, picture: { kind: "remove" } },
+			dirtyAvatar: true,
+			notices: { avatar: saved(W.removePending) },
+		}),
+	],
+	["The avatar, a file that is the wrong type", view(FULL, { errors: { avatar: PICTURE_WORDS.wrongType } })],
+	["The avatar, a file that is too big", view(FULL, { errors: { avatar: PICTURE_WORDS.tooBigFile } })],
+	["The avatar, a picture that can't be read", view(FULL, { errors: { avatar: PICTURE_WORDS.unreadable } })],
 	[
 		"The phone, a number that isn't one",
 		view(FULL, { form: { ...UI.form, phone: "12" }, errors: { phone: PHONE_WORDS.shape } }),

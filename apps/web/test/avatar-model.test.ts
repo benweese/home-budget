@@ -1,7 +1,7 @@
-import { AVATAR_KEYS } from "@home-budget/core";
+import { AUTO_COLOUR_COUNT, AVATAR_COLOURS, AVATAR_KEYS } from "@home-budget/core";
 import { AVATAR_TONES } from "@home-budget/ui-tokens";
 import { describe, expect, it } from "vitest";
-import { initialsOf, TONE_COUNT, toneOf, toneOfAvatar, toneOfPerson } from "../src/avatar-model.ts";
+import { initialsOf, TONE_COUNT, toneOf, toneOfPerson } from "../src/avatar-model.ts";
 
 describe("initialsOf", () => {
 	it("is the first letter of the first two words, upper-case", () => {
@@ -45,16 +45,19 @@ describe("initialsOf", () => {
 });
 
 describe("badge colours", () => {
-	it("there is one colour per built-in avatar and the CSS tokens have exactly as many", () => {
-		expect(TONE_COUNT).toBe(AVATAR_KEYS.length);
+	it("there is one colour in the palette per token, and the CSS tokens have exactly as many", () => {
+		expect(TONE_COUNT).toBe(AVATAR_COLOURS.length);
 		expect(TONE_COUNT).toBe(AVATAR_TONES.length);
+		expect(TONE_COUNT).toBe(8);
 	});
 
-	it("each built-in avatar keeps its own colour, in the key's order", () => {
-		expect(AVATAR_KEYS.map(toneOfAvatar)).toEqual([0, 1, 2, 3, 4, 5]);
+	it("each original icon keeps its own colour, in the key's order", () => {
+		expect(AVATAR_KEYS.slice(0, 6).map((avatar) => toneOf({ id: "x", name: "X", avatar }))).toEqual([
+			0, 1, 2, 3, 4, 5,
+		]);
 	});
 
-	it("a person with no avatar gets a stable colour from their id, always one of the six", () => {
+	it("a person with no icon gets a stable colour from their id, always one of the first six", () => {
 		expect(toneOfPerson("gomez")).toBe(toneOfPerson("gomez"));
 		// Fixed examples: the sum of the code points, modulo six ("a" is 97, "b" 98, "ab" 195).
 		expect(toneOfPerson("a")).toBe(1);
@@ -64,12 +67,20 @@ describe("badge colours", () => {
 		for (const id of ["gomez", "morticia", "wednesday", "pugsley", "x", "a-very-long-id-1234567890"]) {
 			const tone = toneOfPerson(id);
 			expect(tone).toBeGreaterThanOrEqual(0);
-			expect(tone).toBeLessThan(TONE_COUNT);
+			expect(tone).toBeLessThan(AUTO_COLOUR_COUNT);
 		}
 	});
 
-	it("an avatar key decides the colour when there is one, the id only when there is none", () => {
+	it("an original icon decides the colour when none is picked, the id only when there is none, and a new icon uses the id", () => {
 		expect(toneOf({ id: "a", name: "A", avatar: "badge-4" })).toBe(3);
 		expect(toneOf({ id: "a", name: "A", avatar: null })).toBe(1);
+		expect(toneOf({ id: "a", name: "A", avatar: "bobcat" })).toBe(1);
+	});
+
+	it("a picked colour wins over all of those, and the last two colours are only ever picked", () => {
+		expect(toneOf({ id: "a", name: "A", avatar: "badge-4", colour: "silver" })).toBe(7);
+		expect(toneOf({ id: "a", name: "A", avatar: null, colour: "green" })).toBe(6);
+		expect(toneOf({ id: "a", name: "A", avatar: null, colour: null })).toBe(1);
+		expect(toneOf({ id: "a", name: "A", avatar: null }, "pink")).toBe(2);
 	});
 });

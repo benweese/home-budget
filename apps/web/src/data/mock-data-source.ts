@@ -23,6 +23,16 @@ import {
 	ledgerRemoveCheck,
 	ledgerUnlockCheck,
 	ledgerReorderCheck,
+	LINE_NOTE_WORDS,
+	lineNoteDecision,
+	lineNoteForm,
+	applyOccurrencePlan,
+	occurrenceEditCheck,
+	occurrenceRestoreCheck,
+	occurrenceSkipCheck,
+	OCCURRENCE_GONE,
+	isIsoDate,
+	type OccurrenceOverride,
 	withSortOrder,
 	LEDGER_REORDERED,
 	LEDGER_AUDIT_NOTES,
@@ -44,6 +54,7 @@ import {
 	type EnvelopeMove,
 	type ForecastEntry,
 	type LedgerEntryFacts,
+	type LineNoteAnswer,
 	type LedgerEntryState,
 	type LedgerSnapshot,
 	type DashboardMode,
@@ -57,13 +68,21 @@ import {
 	type SaveNoteRequest,
 	type SaveNoteResult,
 	type SpendRequest,
+	type UndoOffer,
 	type UndoResult,
+	type AuditHistoryPage,
+	type AuditLineFacts,
+	pageAuditLines,
+	undoDoneWords,
+	UNDO_NONE_WORDS,
+	UNDO_STALE_WORDS,
 } from "@home-budget/core";
 import {
 	pullNowDoneWords,
 	pullNowRefusal,
 	type PullNowResult,
 	type ReconcileActionResult,
+	type ReconcileUndoResult,
 } from "@home-budget/core/wire";
 import {
 	badSnapshot,
@@ -86,6 +105,7 @@ import {
 	shiftDashboardFacts,
 	shiftDay,
 	shiftEpoch,
+	auditHistoryLines,
 	shiftPartnerSnapshot,
 	shiftReconcileRecurring,
 	shiftReconcileSnapshot,
@@ -111,15 +131,21 @@ import {
 	type EditTransactionRequest,
 	type EditTransactionResult,
 	type LedgerChangeUndoResult,
+	type LineNoteRequest,
 	type LockTransactionRequest,
 	type LockTransactionResult,
+	type EditOccurrenceRequest,
+	type OccurrenceRefRequest,
+	type OccurrenceResult,
 	type ReorderDayRequest,
 	type ReorderDayResult,
 	type RemoveTransactionRequest,
 	type RemoveTransactionResult,
 	type SetPrivateRequest,
 	type MoveEnvelopesRequest,
+	type AuditHistoryQuery,
 	type ReconcileActionRequest,
+	type ReconcileUndoRequest,
 	type Session,
 	type Snapshot,
 } from "./data-source.ts";
@@ -131,12 +157,15 @@ import { createMockBulkFix } from "./mock-bulk-fix.ts";
 import { createMockCards, type MockCards } from "./mock-cards.ts";
 import { createMockTags, type MockTags } from "./mock-tags.ts";
 import { createMockBob } from "./mock-bob.ts";
+import { createMockBugReports, type MockBugReports } from "./mock-bug-report.ts";
 import { createMockFlags } from "./mock-flags.ts";
 import { createMockInsights } from "./mock-insights.ts";
+import { createMockYearReview } from "./mock-year-review.ts";
 import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
 import { createMockSettings, type MockSettings } from "./mock-settings.ts";
 import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelope-editor.ts";
 import { createMockPlans, type MockPlans } from "./mock-plans.ts";
+import { createMockBorrow } from "./mock-borrow.ts";
 import { createMockMovements, type MockMovements } from "./mock-movements.ts";
 import { createMockSimplefin } from "./mock-simplefin.ts";
 
@@ -168,6 +197,8 @@ export interface MockDataSource extends DataSource {
 	storedPhone: MockAccount["storedPhone"];
 	/** What the Worker would write in the audit log for each change on the Account page, in order: fixed words, never the value. */
 	accountAudit: MockAccount["accountAudit"];
+	/** What the demo "logged" as problem reports (cleaned words and page), for tests. */
+	bugReportsLogged: MockBugReports["bugReportsLogged"];
 	/** Every card row, a removed one too (archived, never deleted). */
 	accountCards: MockAccount["accountCards"];
 	/** The card rows the Cards page removed (archived, not deleted), oldest first. */
@@ -203,6 +234,7 @@ export interface MockReconcileWrite {
 const SHOES: SpendRequest = { amountCents: 4_000, note: "shoes", date: "2026-12-03" };
 
 const SUGGESTED: Readonly<Record<MockScenario, SpendRequest>> = {
+	undone: SHOES,
 	stale: SHOES,
 	empty: SHOES,
 	error: SHOES,
@@ -227,6 +259,7 @@ const RECONCILE_SCENARIO: Partial<Record<MockScenario, ReconcileScenario>> = {
 	noruns: "none",
 	cleanrun: "clean",
 	failedpull: "failed",
+	undone: "undone",
 };
 
 const NOT_FOR_YOU = "Only the admin can use the Reconcile page.";
@@ -307,10 +340,29 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const seenRemoves = new Map<string, RemoveTransactionResult>();
 	const seenLocks = new Map<string, LockTransactionResult>();
 	const seenLedgerUndos = new Map<string, LedgerChangeUndoResult>();
-	const claims = new Map<string, "edit" | "private" | "remove" | "undo" | "reorder" | "unlock" | "relock">();
+	const claims = new Map<
+		string,
+		| "edit"
+		| "private"
+		| "remove"
+		| "undo"
+		| "reorder"
+		| "note"
+		| "unlock"
+		| "relock"
+		| "occurrence-edit"
+		| "occurrence-skip"
+		| "occurrence-restore"
+	>();
+	/** The planned dates of recurring items a person changed or skipped on their own (MR-251), the one in force for each, and the answers by request id. */
+	let occurrenceOverrides: readonly OccurrenceOverride[] = [];
+	const seenOccurrences = new Map<string, OccurrenceResult>();
 	/** The household's order of each day's lines (MR-155): a place per entry, `null` once the day went back to the usual order. */
 	const places = new Map<string, number | null>();
 	const seenReorders = new Map<string, ReorderDayResult>();
+	/** A person's note on a line (MR-270), by entry id; "" once it was taken off. Kept apart from the line, like the Worker's column. */
+	const userNotes = new Map<string, string>();
+	const seenNotes = new Map<string, LineNoteAnswer>();
 	const audit: string[] = [];
 	const seenTransactionUndos = new Map<string, UndoResult>();
 	const writtenMoves: EnvelopeMove[] = [];
@@ -346,13 +398,56 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 
 	/** Pull now is being answered (a second press meanwhile is refused as busy, like the Worker's two-minute claim). */
 	let pullingNow = false;
+	/** The moment "Undo the last reconcile" worked (the "undone" scenario starts with it done): an undo is once only. */
+	let undoneAt: string | undefined =
+		reconcileStart.undo?.kind === "undone" ? reconcileStart.undo.at : undefined;
+	/** The answer each undo press got, by request id (a retry gets the first answer). */
+	const seenUndoPresses = new Map<string, ReconcileUndoResult>();
+	/** The change history (newest first): an undo adds its own line at the top. */
+	const historyLines = (): AuditLineFacts[] => {
+		const start = auditHistoryLines().map((l) => ({
+			...l,
+			at: new Date(shiftEpoch(Date.parse(l.at), days)).toISOString(),
+		}));
+		const offer = reconcileRead().undo;
+		return undoneAt !== undefined && offer?.kind === "undone" && reconcileStart.undo?.kind !== "undone"
+			? [
+					{
+						id: "audit-undo",
+						at: undoneAt,
+						actor: personId,
+						area: "reconcile" as const,
+						verb: "undid" as const,
+						noun: "reconcile-run" as const,
+						counts: [offer.reverted, offer.leftAlone] as const,
+					},
+					...start,
+				]
+			: start;
+	};
 
 	const reconcileRead = (): ReconcileSnapshot => {
 		const { needsAdmin } = reconcileStart;
 		const waiting = <T extends { readonly entryId: string }>(items: readonly T[]): T[] =>
 			items.filter((i) => !reconcileArchived.has(i.entryId) && !reconcileRestarted.has(i.entryId));
+		const offer = reconcileStart.undo;
+		const undo: UndoOffer | undefined =
+			undoneAt !== undefined && offer?.kind === "ready"
+				? {
+						kind: "undone",
+						run: offer.run,
+						at: undoneAt,
+						reverted: offer.revertAdded + offer.revertChanged,
+						leftAlone: offer.leftEdited + offer.leftGone,
+					}
+				: offer;
+		const undoneRun = undo?.kind === "undone" ? undo.run.runId : undefined;
 		return {
 			...reconcileStart,
+			...(undo === undefined ? {} : { undo }),
+			runs: reconcileStart.runs.map((r) =>
+				r.id === undoneRun && undoneAt !== undefined ? { ...r, undoneAt } : r,
+			),
 			needsAdmin: {
 				amountDiffers: needsAdmin.amountDiffers.filter((e) => !reconcileArchived.has(e.id)),
 				dropAsks: waiting(needsAdmin.dropAsks),
@@ -397,6 +492,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 					...written.map((w) => w.entry),
 				],
 				moves: [...scenic.ledger.moves, ...writtenMoves],
+				...(occurrenceOverrides.length === 0 ? {} : { overrides: occurrenceOverrides }),
 			},
 		};
 	};
@@ -477,6 +573,15 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		return withSortOrder(fact, places.get(fact.entryId));
 	};
 
+	/** A fact with the note a person wrote on it (or without it, once it was taken off). */
+	const withNote = (fact: LedgerEntryFacts): LedgerEntryFacts => {
+		const note = userNotes.get(fact.entryId);
+		if (note === undefined) return fact;
+		// eslint-disable-next-line @typescript-eslint/no-unused-vars -- removed on purpose
+		const { userNote, ...rest } = fact;
+		return note === "" ? rest : { ...rest, userNote: note };
+	};
+
 	/**
 	 * What the Lynx Ledger reads: the ledger household with everything written through any page on top (a transaction added
 	 * on the dashboard shows here, and the other way round), without the rows Undo took back. Another person's Private
@@ -498,12 +603,13 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 						...mine.map((w) => w.entry),
 					],
 					moves: [...start.ledger.moves, ...writtenMoves],
+					...(occurrenceOverrides.length === 0 ? {} : { overrides: occurrenceOverrides }),
 				},
 				entryFacts: [
 					...start.entryFacts.filter((f) => kept(f.entryId) && !editedSeeds.has(f.entryId)),
 					...[...editedSeeds.values()].filter((st) => kept(st.entry.id)).map((st) => st.facts),
 					...mine.map((w) => w.facts),
-				].map(withPlace),
+				].map((fact) => withNote(withPlace(fact))),
 			},
 			personId,
 		);
@@ -545,10 +651,48 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		ledgerUndos.set(id, { ...record, version: bump(record.entryId) });
 		return id;
 	};
+	/** One write of a planned date: the same press again gets the first answer; a check that passed is kept in force, its audit line noted. */
+	const occurrenceWrite = (
+		requestId: string,
+		kind: "occurrence-edit" | "occurrence-skip" | "occurrence-restore",
+		check: () => ReturnType<typeof occurrenceSkipCheck>,
+	): Promise<OccurrenceResult> => {
+		if (broken) return unreachable();
+		const mixed = claim(requestId, kind);
+		if (mixed !== undefined) return Promise.reject(mixed);
+		const first = seenOccurrences.get(requestId);
+		if (first !== undefined) return Promise.resolve(first);
+		const checked = check();
+		if (!checked.ok) return Promise.resolve(checked);
+		occurrenceOverrides = applyOccurrencePlan(occurrenceOverrides, checked.plan);
+		audit.push(checked.plan.audit);
+		const done: OccurrenceResult = {
+			ok: true,
+			kind: checked.plan.kind,
+			confirmation: checked.plan.confirmation,
+		};
+		seenOccurrences.set(requestId, done);
+		return Promise.resolve(done);
+	};
+	/** The schedule's own day, when what came in is one. */
+	const onDay = (text: string) => (isIsoDate(text) ? parseIsoDate(text) : undefined);
+	/** What a date that isn't a day says (the server refuses such a body before it gets this far). */
+	const gone = { ok: false, kind: "gone", message: OCCURRENCE_GONE } as const;
 	/** A request id belongs to one kind of write: using it for another is a mistake, refused in words like the server does. */
 	const claim = (
 		requestId: string,
-		kind: "edit" | "private" | "remove" | "undo" | "reorder" | "unlock" | "relock",
+		kind:
+			| "edit"
+			| "private"
+			| "remove"
+			| "undo"
+			| "reorder"
+			| "note"
+			| "unlock"
+			| "relock"
+			| "occurrence-edit"
+			| "occurrence-skip"
+			| "occurrence-restore",
 	): DataSourceError | undefined => {
 		const first = claims.get(requestId);
 		if (first !== undefined && first !== kind) {
@@ -684,6 +828,9 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 				personId,
 				displayNames: Object.fromEntries(account.accountPeople().map((p) => [p.id, p.name])),
 				avatars: Object.fromEntries(account.accountPeople().map((p) => [p.id, p.avatar])),
+				looks: Object.fromEntries(
+					account.accountPeople().map((p) => [p.id, { colour: p.colour, picture: p.picture }]),
+				),
 			}),
 		partnerSnapshot: () => (broken ? unreachable() : Promise.resolve(read())),
 		dashboardSnapshot: () => (broken ? unreachable() : Promise.resolve(readDashboard())),
@@ -851,6 +998,59 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			seenReorders.set(requestId, done);
 			return Promise.resolve(done);
 		},
+		saveLineNote: (request: LineNoteRequest): Promise<LineNoteAnswer> => {
+			if (broken) return unreachable();
+			const { entryId, note, requestId } = request;
+			const mixed = claim(requestId, "note");
+			if (mixed !== undefined) return Promise.reject(mixed);
+			const first = seenNotes.get(requestId);
+			if (first !== undefined) return Promise.resolve(first);
+			const snapshot = readLedger();
+			const form = lineNoteForm(snapshot, entryId);
+			// A line that isn't there, or is private to someone else, takes no note (the Worker says the same words).
+			const refused: LineNoteAnswer | undefined = !snapshot.ledger.entries.some((e) => e.id === entryId)
+				? { ok: false, message: LINE_NOTE_WORDS.notThere }
+				: form === undefined
+					? { ok: false, message: LINE_NOTE_WORDS.privateLine }
+					: undefined;
+			const decided = refused ?? lineNoteDecision(note, form?.value ?? "");
+			const answer: LineNoteAnswer = decided.ok
+				? { ok: true, note: decided.note, repeat: decided.repeat, message: decided.message }
+				: decided;
+			if (answer.ok && !answer.repeat) {
+				userNotes.set(entryId, answer.note);
+				audit.push(LINE_NOTE_WORDS.audit);
+			}
+			seenNotes.set(requestId, answer);
+			return Promise.resolve(answer);
+		},
+		editOccurrence: (request: EditOccurrenceRequest): Promise<OccurrenceResult> => {
+			const { requestId, ...asked } = request;
+			return occurrenceWrite(requestId, "occurrence-edit", () => {
+				const day = onDay(asked.scheduled);
+				return day === undefined
+					? gone
+					: occurrenceEditCheck(readLedger(), { ...asked, scheduled: day }, clock);
+			});
+		},
+		skipOccurrence: (request: OccurrenceRefRequest): Promise<OccurrenceResult> => {
+			const { requestId, ...ref } = request;
+			return occurrenceWrite(requestId, "occurrence-skip", () => {
+				const day = onDay(ref.scheduled);
+				return day === undefined
+					? gone
+					: occurrenceSkipCheck(readLedger(), { itemId: ref.itemId, scheduled: day }, clock);
+			});
+		},
+		restoreOccurrence: (request: OccurrenceRefRequest): Promise<OccurrenceResult> => {
+			const { requestId, ...ref } = request;
+			return occurrenceWrite(requestId, "occurrence-restore", () => {
+				const day = onDay(ref.scheduled);
+				return day === undefined
+					? gone
+					: occurrenceRestoreCheck(readLedger(), { itemId: ref.itemId, scheduled: day }, clock);
+			});
+		},
 		addCharge: (request: AddChargeRequest): Promise<AddChargeResult> => {
 			if (broken) return unreachable();
 			const { requestId, ...spend } = request;
@@ -958,6 +1158,40 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			}
 			return { kind: "done", mode, message: pullNowDoneWords(mode, MOCK_PULL_LINE) };
 		},
+		reconcileUndo: (request: ReconcileUndoRequest): Promise<ReconcileUndoResult> => {
+			if (broken) return unreachable();
+			if (role !== "admin") return Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
+			const first = seenUndoPresses.get(request.requestId);
+			if (first !== undefined) return Promise.resolve(first);
+			const offer = reconcileRead().undo;
+			let result: ReconcileUndoResult;
+			if (offer === undefined || offer.kind === "none") {
+				const reason = offer?.reason ?? "never";
+				result = { kind: "refused", reason: "nothing", message: UNDO_NONE_WORDS[reason] };
+			} else if (offer.kind === "undone") {
+				result = { kind: "refused", reason: "already", message: "That run was already undone." };
+			} else if (offer.run.runId !== request.runId) {
+				// The newest run isn't the one the question named: nothing is written.
+				result = { kind: "refused", reason: "stale", message: UNDO_STALE_WORDS };
+			} else {
+				undoneAt = clock.toISOString();
+				const reverted = offer.revertAdded + offer.revertChanged;
+				result = {
+					kind: "done",
+					reverted,
+					leftEdited: offer.leftEdited,
+					leftGone: offer.leftGone,
+					message: undoDoneWords(reverted, offer.leftEdited, offer.leftGone),
+				};
+			}
+			seenUndoPresses.set(request.requestId, result);
+			return Promise.resolve(result);
+		},
+		auditHistory: (query: AuditHistoryQuery): Promise<AuditHistoryPage> => {
+			if (broken) return unreachable();
+			if (role !== "admin") return Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
+			return Promise.resolve(pageAuditLines(historyLines(), query.area, query.skip));
+		},
 		reconcileAction: (request: ReconcileActionRequest): Promise<ReconcileActionResult> => {
 			if (broken) return unreachable();
 			if (role !== "admin") return Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
@@ -1024,16 +1258,24 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		storedPhone: account.storedPhone,
 		accountAudit: account.accountAudit,
 		accountCards: account.accountCards,
-		...createMockAliases(role, options.aliases, () => (broken ? unreachable() : undefined)),
+		...createMockAliases(role, options.aliases, () => (broken ? unreachable() : undefined), options.cleanup),
 		...createMockCards(role, options.cards, () => (broken ? unreachable() : undefined)),
 		...createMockTags(role, options.tags, () => (broken ? unreachable() : undefined)),
 		...recurring,
 		...createMockFlags({
 			personId,
+			isAdmin: role === "admin",
 			now: base,
 			timeZone: reconcileStart.timeZone,
 			fail: () => (broken ? unreachable() : undefined),
+			lineOf: (entryId) => {
+				const state = rawState(entryId);
+				if (state === undefined) return undefined;
+				const by = state.facts.privateBy;
+				return by === undefined ? state.entry : { ...state.entry, privateBy: by };
+			},
 		}),
+		...createMockBugReports(options.bugReport, () => (broken ? unreachable() : undefined)),
 		...createMockBob({
 			asker: {
 				id: personId,
@@ -1044,6 +1286,17 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			partner: read,
 			dashboard: readDashboard,
 			recurring: () => recurring.billsForBob(),
+			insights: () => liveMock().getInsights(),
+			flags: () => liveMock().flagsSnapshot(),
+			// The year in review as the page reads it (a pure function of the mock history, so a second copy of the mock is the same view).
+			yearReview: () =>
+				createMockYearReview({
+					role,
+					now: clock,
+					timeZone: reconcileStart.timeZone,
+					start: options.yearReview,
+					fail: () => (broken ? unreachable() : undefined),
+				}).getYearReview(),
 			fail: () => (broken ? unreachable() : undefined),
 			writes: {
 				plans: () => liveMock().plansSnapshot(),
@@ -1062,6 +1315,13 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			now: clock,
 			timeZone: reconcileStart.timeZone,
 			start: options.insights,
+			fail: () => (broken ? unreachable() : undefined),
+		}),
+		...createMockYearReview({
+			role,
+			now: clock,
+			timeZone: reconcileStart.timeZone,
+			start: options.yearReview,
 			fail: () => (broken ? unreachable() : undefined),
 		}),
 		...createMockSettings(
@@ -1087,6 +1347,12 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			fail: () => (broken ? unreachable() : undefined),
 		}),
 		...createMockMovements(role, options.movements, () => (broken ? unreachable() : undefined)),
+		...createMockBorrow(
+			role,
+			() => read(),
+			() => clock,
+			() => (broken ? unreachable() : undefined),
+		),
 		now: () => clock,
 		writes: () => written.map((w) => ({ entryId: w.id, plan: w.plan })),
 		moves: () => writtenMoves,

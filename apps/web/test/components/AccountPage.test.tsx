@@ -160,6 +160,7 @@ test("the route says it couldn't load, with Try again, when the session can't be
 const ADMIN_ROWS = [
 	["Reconcile", "Check the bank's latest lines against what was entered."],
 	["Aliases", "Bank words that name a merchant, and the envelope they usually go to."],
+	["Merchant cleanup", "Walk the merchants the bank names, one at a time, and give each a clean name."],
 	["Cards", "Which card ends in which four digits, and who it belongs to."],
 	["Tags", "The tags the household chose on purpose, like bill or subscription."],
 	["Recurring", "Bills and paychecks that come back every week or month."],
@@ -175,12 +176,17 @@ const rowsOf = (list: Element | null | undefined) =>
 		row.querySelector(".acct-link-about")?.textContent,
 	]);
 
-test("the admin's page lists Manage (the seven editors) then Settings and help (Settings, Help and emergency), each row a name and one plain line", async () => {
+test("the admin's page lists Manage (the seven editors) then Settings and help (Settings, Year in review, Report a problem, Help and emergency), each row a name and one plain line", async () => {
 	const root = mount(<AccountPage facts={real} links={accountLinks(routes, "admin")} />);
 	const sections = [...root.querySelectorAll(".acct-links")];
 	expect(sections.map((s) => s.querySelector("h2")?.textContent)).toEqual(["Manage", "Settings and help"]);
 	expect(rowsOf(sections[0])).toEqual(ADMIN_ROWS);
-	expect(rowsOf(sections[1]).map((row) => row[0])).toEqual(["Settings", "Help and emergency"]);
+	expect(rowsOf(sections[1]).map((row) => row[0])).toEqual([
+		"Settings",
+		"Year in review",
+		"Report a problem",
+		"Help and emergency",
+	]);
 	for (const row of rowsOf(sections[1])) expect(row[1]?.length ?? 0).toBeGreaterThan(10);
 	// Real links to the pages, named by the page's name alone; the plain line describes it.
 	await expect
@@ -197,7 +203,7 @@ test("the admin's page lists Manage (the seven editors) then Settings and help (
 	expect(root.querySelectorAll("h1")).toHaveLength(1);
 });
 
-test("a Member's page has no Manage and no Settings: Help and emergency only", () => {
+test("a Member's page has no Manage and no Settings: Year in review, Report a problem and Help and emergency only", () => {
 	const root = mount(
 		<AccountPage
 			facts={{ ...real, person: morticia, role: "member" }}
@@ -206,7 +212,11 @@ test("a Member's page has no Manage and no Settings: Help and emergency only", (
 	);
 	const sections = [...root.querySelectorAll(".acct-links")];
 	expect(sections.map((s) => s.querySelector("h2")?.textContent)).toEqual(["Settings and help"]);
-	expect(rowsOf(sections[0]).map((row) => row[0])).toEqual(["Help and emergency"]);
+	expect(rowsOf(sections[0]).map((row) => row[0])).toEqual([
+		"Year in review",
+		"Report a problem",
+		"Help and emergency",
+	]);
 	expect(root.textContent).not.toContain("Manage");
 });
 

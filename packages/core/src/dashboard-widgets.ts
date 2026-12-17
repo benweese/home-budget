@@ -8,9 +8,23 @@
 
 import type { DashboardWidgetId, TileId } from "./dashboard.ts";
 
-/** How many of the grid's columns a card takes (a wide screen is three; a phone is one). */
-export type WidgetSpan = 1 | 2 | 3;
-export const GRID_COLUMNS = 3;
+/** How many of the grid's columns a card takes (a wide screen is three or five; a phone is one). */
+export type WidgetSpan = 1 | 2 | 3 | 4 | 5;
+
+/**
+ * The column counts a wide layout is drawn at: five from 90rem of page, three below that (and from 56rem); a phone is one
+ * column and has its own layout. A saved layout says how many columns it was made at (`cols` on its entries; none means three,
+ * which is how every layout saved before the five-column grid was made), so none of them changes meaning.
+ */
+export const GRID_COLUMN_CHOICES = [3, 5] as const;
+export type GridColumns = (typeof GRID_COLUMN_CHOICES)[number];
+/** The columns of a layout saved without saying (before the five-column grid), and what the pure functions assume when not told. */
+export const LEGACY_COLUMNS: GridColumns = 3;
+/** The widest the grid goes. */
+export const GRID_COLUMNS: GridColumns = 5;
+
+/** Whether a number is a column count the grid is drawn at. */
+export const isGridColumns = (n: unknown): n is GridColumns => GRID_COLUMN_CHOICES.some((c) => c === n);
 
 /** One kind of size: the least, the usual and the most. Whole numbers. */
 export interface SizeRange {
@@ -19,8 +33,8 @@ export interface SizeRange {
 	readonly max: number;
 }
 
-/** A card's settings, which `WidgetShow` holds: the tiles At a glance draws, the days the chart covers. */
-export type WidgetSettingsKind = "tiles" | "chart";
+/** A card's settings, which `WidgetShow` holds: the tiles At a glance draws, the days the chart covers, the months Last few months covers. */
+export type WidgetSettingsKind = "tiles" | "chart" | "months";
 
 /** One row of the table. */
 export interface WidgetSpec {
@@ -29,14 +43,16 @@ export interface WidgetSpec {
 	readonly title: string;
 	/** `both`: the admin and the member may have it; `admin`: only the admin (a member's layout never holds it). */
 	readonly audience: "admin" | "both";
-	/** Columns on a wide screen. A phone is always one. */
+	/** Columns on a wide screen drawn three across. A phone is always one. */
 	readonly cols: SizeRange;
+	/** Columns on a wide screen drawn five across (from 90rem of page). */
+	readonly cols5: SizeRange;
 	/** Rows on a wide screen (a row is 2rem tall). A phone's card is as tall as what is in it. */
 	readonly rows: SizeRange;
 	/** Starts hidden on a phone (it needs a wider screen; Add brings it). */
 	readonly phoneHidden: boolean;
 	/**
-	 * Who has it on from the start. Left out: everyone who may have it. `nobody`: nobody; it waits under "Add a widget" for
+	 * Who has it on from the start. Left out: everyone who may have it. `nobody`: nobody; it waits under "Hidden cards" for
 	 * whoever wants it.
 	 */
 	readonly startsFor?: "nobody";
@@ -55,6 +71,7 @@ export const MOVABLE_WIDGETS = [
 		title: "Verdict",
 		audience: "both",
 		cols: { min: 1, def: 3, max: 3 },
+		cols5: { min: 1, def: 5, max: 5 },
 		rows: { min: 3, def: 5, max: 12 },
 		phoneHidden: false,
 	},
@@ -63,6 +80,7 @@ export const MOVABLE_WIDGETS = [
 		title: "Bank status",
 		audience: "both",
 		cols: { min: 1, def: 3, max: 3 },
+		cols5: { min: 1, def: 5, max: 5 },
 		rows: { min: 2, def: 4, max: 12 },
 		phoneHidden: false,
 	},
@@ -71,6 +89,7 @@ export const MOVABLE_WIDGETS = [
 		title: "Flags",
 		audience: "both",
 		cols: { min: 1, def: 3, max: 3 },
+		cols5: { min: 1, def: 5, max: 5 },
 		rows: { min: 4, def: 9, max: 40 },
 		phoneHidden: false,
 	},
@@ -79,6 +98,7 @@ export const MOVABLE_WIDGETS = [
 		title: "At a glance",
 		audience: "both",
 		cols: { min: 1, def: 3, max: 3 },
+		cols5: { min: 1, def: 5, max: 5 },
 		rows: { min: 4, def: 6, max: 20 },
 		phoneHidden: false,
 		settings: "tiles",
@@ -88,6 +108,7 @@ export const MOVABLE_WIDGETS = [
 		title: "Savings",
 		audience: "both",
 		cols: { min: 1, def: 1, max: 3 },
+		cols5: { min: 1, def: 2, max: 5 },
 		rows: { min: 3, def: 5, max: 12 },
 		phoneHidden: false,
 	},
@@ -96,6 +117,7 @@ export const MOVABLE_WIDGETS = [
 		title: "Owed to family",
 		audience: "both",
 		cols: { min: 1, def: 1, max: 3 },
+		cols5: { min: 1, def: 1, max: 5 },
 		rows: { min: 3, def: 5, max: 12 },
 		phoneHidden: true,
 	},
@@ -104,6 +126,7 @@ export const MOVABLE_WIDGETS = [
 		title: "Balance chart",
 		audience: "both",
 		cols: { min: 2, def: 3, max: 3 },
+		cols5: { min: 3, def: 5, max: 5 },
 		rows: { min: 10, def: 24, max: 40 },
 		phoneHidden: false,
 		settings: "chart",
@@ -113,6 +136,7 @@ export const MOVABLE_WIDGETS = [
 		title: "Envelopes this week",
 		audience: "both",
 		cols: { min: 1, def: 3, max: 3 },
+		cols5: { min: 1, def: 5, max: 5 },
 		rows: { min: 4, def: 10, max: 40 },
 		phoneHidden: false,
 	},
@@ -121,6 +145,7 @@ export const MOVABLE_WIDGETS = [
 		title: "Add a charge",
 		audience: "both",
 		cols: { min: 1, def: 1, max: 3 },
+		cols5: { min: 1, def: 2, max: 5 },
 		rows: { min: 8, def: 18, max: 30 },
 		phoneHidden: false,
 	},
@@ -129,6 +154,7 @@ export const MOVABLE_WIDGETS = [
 		title: "Highlights",
 		audience: "both",
 		cols: { min: 1, def: 3, max: 3 },
+		cols5: { min: 1, def: 5, max: 5 },
 		rows: { min: 4, def: 9, max: 24 },
 		phoneHidden: false,
 	},
@@ -137,6 +163,7 @@ export const MOVABLE_WIDGETS = [
 		title: "This month vs last month",
 		audience: "both",
 		cols: { min: 1, def: 1, max: 3 },
+		cols5: { min: 1, def: 2, max: 5 },
 		rows: { min: 6, def: 12, max: 30 },
 		phoneHidden: false,
 		startsFor: "nobody",
@@ -146,6 +173,7 @@ export const MOVABLE_WIDGETS = [
 		title: "Spend by envelope",
 		audience: "both",
 		cols: { min: 1, def: 2, max: 3 },
+		cols5: { min: 1, def: 3, max: 5 },
 		rows: { min: 6, def: 16, max: 40 },
 		phoneHidden: false,
 		startsFor: "nobody",
@@ -155,6 +183,7 @@ export const MOVABLE_WIDGETS = [
 		title: "Top stores",
 		audience: "both",
 		cols: { min: 1, def: 2, max: 3 },
+		cols5: { min: 1, def: 3, max: 5 },
 		rows: { min: 6, def: 18, max: 40 },
 		phoneHidden: false,
 		startsFor: "nobody",
@@ -164,7 +193,29 @@ export const MOVABLE_WIDGETS = [
 		title: "Last few months",
 		audience: "both",
 		cols: { min: 1, def: 3, max: 3 },
+		cols5: { min: 1, def: 5, max: 5 },
 		rows: { min: 6, def: 16, max: 40 },
+		phoneHidden: false,
+		startsFor: "nobody",
+		settings: "months",
+	},
+	{
+		id: "insights-tags",
+		title: "Tag totals",
+		audience: "both",
+		cols: { min: 1, def: 1, max: 3 },
+		cols5: { min: 1, def: 2, max: 5 },
+		rows: { min: 6, def: 14, max: 40 },
+		phoneHidden: false,
+		startsFor: "nobody",
+	},
+	{
+		id: "year-review",
+		title: "Year in review",
+		audience: "both",
+		cols: { min: 1, def: 2, max: 3 },
+		cols5: { min: 1, def: 3, max: 5 },
+		rows: { min: 6, def: 14, max: 30 },
 		phoneHidden: false,
 		startsFor: "nobody",
 	},
@@ -189,14 +240,32 @@ export const TILE_CHOICES = [
 export const CHART_DAYS = [30, 60, 90] as const;
 export type ChartDays = (typeof CHART_DAYS)[number];
 
-/** What a card shows, once settled: the tiles drawn and the days the chart covers. Only some cards use each. */
+/**
+ * "Last few months": how many months it shows. Saved per person and per screen like the chart's days. The usual is short on a
+ * phone (three) and longer on a wide screen (six), because the card is one bar per month and, under By envelope, one per month for
+ * every envelope: six months of that is a long scroll on a phone.
+ */
+export const TREND_MONTHS = [3, 6, 12] as const;
+export type TrendMonths = (typeof TREND_MONTHS)[number];
+
+/** The months the card shows when nobody changed it: three on a phone, six on a wide screen. */
+export const usualMonths = (mode: "wide" | "phone"): TrendMonths => (mode === "phone" ? 3 : 6);
+
+/** What a card shows, once settled: the tiles drawn, the days the chart covers, the months the trend covers. Only some cards use each. */
 export interface WidgetShow {
 	readonly tiles: readonly TileId[];
 	readonly chartDays: ChartDays;
+	readonly months: TrendMonths;
 }
 
-/** What a card shows when nobody changed it. */
-export const USUAL_SHOW: WidgetShow = { tiles: TILE_CHOICES.map((t) => t.id), chartDays: 90 };
+/** What a card shows when nobody changed it on a wide screen (`usualShow` says it for either screen). */
+export const USUAL_SHOW: WidgetShow = { tiles: TILE_CHOICES.map((t) => t.id), chartDays: 90, months: 6 };
+
+/** What a card shows when nobody changed it, on this screen. */
+export const usualShow = (mode: "wide" | "phone"): WidgetShow => ({
+	...USUAL_SHOW,
+	months: usualMonths(mode),
+});
 
 const specOf = (id: MovableWidgetId, specs: readonly WidgetSpec[] = MOVABLE_WIDGETS): WidgetSpec =>
 	specs.find((w) => w.id === id) ?? MOVABLE_WIDGETS[0];
@@ -205,27 +274,38 @@ const specOf = (id: MovableWidgetId, specs: readonly WidgetSpec[] = MOVABLE_WIDG
 export const widgetTitle = (id: DashboardWidgetId): string =>
 	MOVABLE_WIDGETS.find((w) => w.id === id)?.title ?? id;
 
-/** What a card's settings may change: At a glance its tiles, the chart its days; every other card has none. */
+/** What a card's settings may change: At a glance its tiles, the chart its days, Last few months its months; every other card has none. */
 export const settingsKindOf = (id: MovableWidgetId): WidgetSettingsKind | undefined => specOf(id).settings;
 
-/** The narrowest a card may be on a wide screen: 1 for most, 2 for the chart. */
-export const minSpanOf = (id: MovableWidgetId): WidgetSpan => spanOf(specOf(id).cols.min);
+/** The least, usual and most columns a card may take, in a grid of this many columns. */
+const colsOf = (id: MovableWidgetId, columns: GridColumns): SizeRange =>
+	columns === 5 ? specOf(id).cols5 : specOf(id).cols;
+
+const spanOf = (n: number): WidgetSpan => (n <= 1 ? 1 : n >= 5 ? 5 : n === 2 ? 2 : n === 3 ? 3 : 4);
+
+/** The narrowest a card may be on a wide screen of this many columns: 1 for most, two thirds (or three fifths) for the chart. */
+export const minSpanOf = (id: MovableWidgetId, columns: GridColumns = LEGACY_COLUMNS): WidgetSpan =>
+	spanOf(colsOf(id, columns).min);
 
 /** The widest a card may be. */
-export const maxSpanOf = (id: MovableWidgetId): WidgetSpan => spanOf(specOf(id).cols.max);
-
-const spanOf = (n: number): WidgetSpan => (n <= 1 ? 1 : n >= 3 ? 3 : 2);
+export const maxSpanOf = (id: MovableWidgetId, columns: GridColumns = LEGACY_COLUMNS): WidgetSpan =>
+	spanOf(colsOf(id, columns).max);
 
 /** The widths a card may take on a wide screen, narrowest first. */
-export const spansOf = (id: MovableWidgetId): readonly WidgetSpan[] =>
-	([1, 2, 3] as const).filter((s) => s >= minSpanOf(id) && s <= maxSpanOf(id));
+export const spansOf = (id: MovableWidgetId, columns: GridColumns = LEGACY_COLUMNS): readonly WidgetSpan[] =>
+	([1, 2, 3, 4, 5] as const).filter(
+		(s) => s >= minSpanOf(id, columns) && s <= maxSpanOf(id, columns) && s <= columns,
+	);
 
 /** The fewest, usual and most rows a card may take on a wide screen. */
 export const rowsOf = (id: MovableWidgetId): SizeRange => specOf(id).rows;
 
 /** A card's width on a wide screen when nobody changed it; a phone is always one column. */
-export const usualSpan = (id: MovableWidgetId, mode: "wide" | "phone"): WidgetSpan =>
-	mode === "wide" ? spanOf(specOf(id).cols.def) : 1;
+export const usualSpan = (
+	id: MovableWidgetId,
+	mode: "wide" | "phone",
+	columns: GridColumns = LEGACY_COLUMNS,
+): WidgetSpan => (mode === "wide" ? spanOf(colsOf(id, columns).def) : 1);
 
 /** A card's height in rows when nobody changed it. */
 export const usualRows = (id: MovableWidgetId): number => specOf(id).rows.def;
@@ -236,7 +316,7 @@ export const startsHidden = (id: MovableWidgetId, mode: "wide" | "phone"): boole
 
 /**
  * Whether a card starts hidden on a screen: for a phone (`startsHidden`), or because the table says it starts for nobody (the
- * Insights widgets: Highlights is on for everyone, the rest wait under "Add a widget"). It is the same for both roles.
+ * Insights widgets: Highlights is on for everyone, the rest wait under "Hidden cards"). It is the same for both roles.
  */
 export const startsHiddenFor = (id: MovableWidgetId, mode: "wide" | "phone"): boolean =>
 	startsHidden(id, mode) || specOf(id).startsFor === "nobody";

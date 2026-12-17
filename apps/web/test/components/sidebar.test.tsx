@@ -143,18 +143,24 @@ async function shell(who: "admin" | "member", width = 1280, path = "/spend"): Pr
 	return root;
 }
 
+/** A page's name without the count of open flags the Dashboard link may carry (", 7 flags" for a screen reader, then the digits). */
+const pageName = (text: string | null | undefined) => text?.replace(/, \d+ flags?\d+$/, "");
+const everydayLinks = (root: HTMLElement) => linkTexts(root, "Switch page").map(pageName);
+
 const EVERYDAY = [
 	"Can I spend this?",
 	"Dashboard",
 	"The Lynx Ledger",
+	"Bill calendar",
 	"Envelopes",
 	"Savings plans",
+	"What if",
 	"Ask Bob",
 ];
 
 test("the demo's admin and Member each see the same six pages in the same order, with no Manage link and no groups", async () => {
 	const root = await shell("admin");
-	expect(linkTexts(root, "Switch page")).toEqual(EVERYDAY);
+	expect(everydayLinks(root)).toEqual(EVERYDAY);
 	expect(
 		root.querySelector("nav[aria-label='Switch page'] details, nav[aria-label='Switch page'] summary"),
 	).toBeNull();
@@ -162,15 +168,15 @@ test("the demo's admin and Member each see the same six pages in the same order,
 	await page.getByRole("button", { name: "Logged in as Gomez" }).click();
 	await expect.element(page.getByRole("button", { name: "Logged in as Morticia" })).toBeVisible();
 	await expect.poll(() => root.querySelector(".sidebar-foot-name")?.textContent).toBe("Morticia");
-	expect(linkTexts(root, "Switch page")).toEqual(EVERYDAY);
+	expect(everydayLinks(root)).toEqual(EVERYDAY);
 });
 
 test("nothing is remembered on the device any more: pressing around the sidebar writes no storage", async () => {
 	localStorage.clear();
 	const root = await shell("admin");
-	await page.getByRole("link", { name: "Dashboard" }).click();
+	await page.getByRole("link", { name: /^Dashboard/ }).click();
 	await expect.poll(() => location.pathname).toBe("/dashboard");
-	expect(root.querySelector('a[aria-current="page"]')?.textContent).toBe("Dashboard");
+	expect(pageName(root.querySelector('a[aria-current="page"]')?.textContent)).toBe("Dashboard");
 	expect(Object.keys(localStorage).filter((k) => k.startsWith("hb-sidebar"))).toEqual([]);
 });
 
@@ -217,7 +223,7 @@ test("pressing the foot opens the Account page, and there the link is the curren
 });
 
 test("on Settings or a Manage page the foot has the current-section marks, but no aria-current", async () => {
-	for (const path of ["/settings", "/aliases", "/money-movements"]) {
+	for (const path of ["/settings", "/aliases", "/cleanup", "/money-movements"]) {
 		const root = await shell("admin", 1280, path);
 		const foot = root.querySelector(".sidebar-foot-link");
 		expect(foot?.getAttribute("aria-current"), path).toBeNull();
@@ -485,6 +491,10 @@ test("the skip link is the first thing Tab reaches, at every width, and it moves
 		const root = await shell("member", width);
 		(document.activeElement as HTMLElement | null)?.blur();
 		await userEvent.tab();
+		// The first real Tab of a page can be swallowed while the browser window takes focus: focus is still on the body, so
+		// press again (from the top of the page, so it still has to land on the skip link and nowhere else).
+		for (let tries = 0; tries < 3 && document.activeElement === document.body; tries += 1)
+			await userEvent.tab();
 		expect(document.activeElement?.textContent, `${String(width)}px`).toBe("Skip to main content");
 		expect(document.activeElement?.getAttribute("href")).toBe("#main");
 		await userEvent.keyboard("{Enter}");

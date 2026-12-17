@@ -161,12 +161,17 @@ describe("a dry-run pull", () => {
 
 describe("a live pull", () => {
 	test("posts what posted, adds what is missing, moves what is pending and keeps the bank's balances", async () => {
+		// A person's note on a line the pull is about to post and match: the pull never touches it (MR-270).
+		await env.DB.prepare("UPDATE entries SET user_note = 'Lunch with the cousins' WHERE note = ?")
+			.bind("The Raven's Roost")
+			.run();
 		const { send } = bank(goodAnswer);
 		const line = await runPull(db(), "live", NOW, { settingsKey: TEST_KEY, send });
 		expect(line).toMatch(/^Pulled the bank \(live\)/);
 
 		const roost = await entryByNote("The Raven's Roost");
 		expect(roost).toMatchObject({
+			userNote: "Lunch with the cousins",
 			status: "posted",
 			confirmed: true,
 			postedOn: "2026-12-02",
@@ -236,6 +241,89 @@ describe("a live pull", () => {
 		await runPull(db(), "live", new Date("2026-12-03T21:00:00Z"), { settingsKey: TEST_KEY, send });
 		expect((await db().select().from(t.entries)).length).toBe(entries);
 		expect(await runAt("2026-12-03T21:00:00.000Z")).toMatchObject({ added: 0, updated: 0, matched: 3 });
+	});
+
+	test("a balance-date older than the pull's own posted lines is stamped with the newest posted line (no double count)", async () => {
+		// The bank's balance-date lags a day (Wed) while a line posted Thu: the balance already holds it, so the
+		// stored as-of must not sit before that line's day or the app adds the line on top again.
+		const lagging = {
+			...goodAnswer,
+			accounts: goodAnswer.accounts.map((a) =>
+				a.id === "acct-checking"
+					? {
+							...a,
+							"balance-date": epoch("2026-12-02T20:00:00Z"),
+							transactions: [
+								...a.transactions,
+								{
+									id: "t9",
+									posted: epoch("2026-12-03T14:00:00Z"),
+									amount: "-12.00",
+									description: "Cobweb Hardware",
+									pending: false,
+								},
+							],
+						}
+					: a,
+			),
+		};
+		const { send } = bank(lagging);
+		await runPull(db(), "live", new Date("2026-12-03T21:30:00Z"), { settingsKey: TEST_KEY, send });
+		// The stamp is the newest posted line's own moment, not the pull's: lines the app holds beyond it still add on top.
+		expect((await checking())?.balanceAsOf).toBe("2026-12-03T14:00:00.000Z");
+	});
+
+	test("a balance-date on the same day as the newest posted line stays the bank's own", async () => {
+		const sameDay = {
+			...goodAnswer,
+			accounts: goodAnswer.accounts.map((a) =>
+				a.id === "acct-checking"
+					? {
+							...a,
+							"balance-date": epoch("2026-12-03T20:00:00Z"),
+							transactions: [
+								...a.transactions,
+								{
+									id: "t8",
+									posted: epoch("2026-12-03T14:00:00Z"),
+									amount: "-3.00",
+									description: "Cobweb Hardware",
+									pending: false,
+								},
+							],
+						}
+					: a,
+			),
+		};
+		const { send } = bank(sameDay);
+		await runPull(db(), "live", new Date("2026-12-03T21:45:00Z"), { settingsKey: TEST_KEY, send });
+		expect((await checking())?.balanceAsOf).toBe("2026-12-03T20:00:00.000Z");
+	});
+
+	test("a line dated after the pull itself never pushes the stamp past the pull", async () => {
+		const ahead = {
+			...goodAnswer,
+			accounts: goodAnswer.accounts.map((a) =>
+				a.id === "acct-checking"
+					? {
+							...a,
+							transactions: [
+								...a.transactions,
+								{
+									id: "t7",
+									posted: epoch("2026-12-04T10:00:00Z"),
+									amount: "-1.00",
+									description: "Cobweb Hardware",
+									pending: false,
+								},
+							],
+						}
+					: a,
+			),
+		};
+		const { send } = bank(ahead);
+		await runPull(db(), "live", new Date("2026-12-03T21:55:00Z"), { settingsKey: TEST_KEY, send });
+		expect((await checking())?.balanceAsOf).toBe("2026-12-03T21:55:00.000Z");
 	});
 
 	test("an entry the bank never shows rolls forward behind it and is remembered", async () => {

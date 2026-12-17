@@ -62,9 +62,22 @@ test("the demo login in the shell flips to the other person without a reload, an
 
 test("after a switch the foot follows the new person, and the Account page's Manage list appears for the admin and goes for the member", async () => {
 	const root = await shell("member", 1280, 900);
-	const bar = () => [...root.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) => a.textContent);
+	const bar = () =>
+		[...root.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) =>
+			// The Dashboard link may carry the count of open flags (", 7 flags" for a screen reader, then the digits).
+			a.textContent.replace(/, \d+ flags?\d+$/, ""),
+		);
 	const foot = () => root.querySelector(".sidebar-foot-link")?.textContent;
-	const SIX = ["Can I spend this?", "Dashboard", "The Lynx Ledger", "Envelopes", "Savings plans", "Ask Bob"];
+	const SIX = [
+		"Can I spend this?",
+		"Dashboard",
+		"The Lynx Ledger",
+		"Bill calendar",
+		"Envelopes",
+		"Savings plans",
+		"What if",
+		"Ask Bob",
+	];
 	await expect.poll(foot).toBe("Morticia Account and settings");
 	expect(bar()).toEqual(SIX);
 	await page.getByRole("button", { name: "Logged in as Morticia" }).click();

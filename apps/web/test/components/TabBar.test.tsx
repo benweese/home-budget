@@ -193,12 +193,18 @@ test("the Menu tab opens the modal panel with the whole list (Dashboard, Envelop
 	expect(menu?.getAttribute("aria-expanded")).toBe("true");
 	expect(menu?.getAttribute("aria-controls")).toBe(dialog.id);
 	expect(dialog.matches(":modal")).toBe(true);
-	expect([...dialog.querySelectorAll("nav[aria-label='Switch page'] a")].map((a) => a.textContent)).toEqual([
+	// The Dashboard link carries the count of open flags once they are read ("Dashboard, 8 flags8"): the page's name is what is checked.
+	const withoutCount = (text: string | null): string | null => text?.replace(/, \d+ flags?\d+$/, "") ?? null;
+	expect(
+		[...dialog.querySelectorAll("nav[aria-label='Switch page'] a")].map((a) => withoutCount(a.textContent)),
+	).toEqual([
 		"Can I spend this?",
 		"Dashboard",
 		"The Lynx Ledger",
+		"Bill calendar",
 		"Envelopes",
 		"Savings plans",
+		"What if",
 		"Ask Bob",
 	]);
 	expect(dialog.querySelector(".sidebar-foot-link")?.textContent).toContain("Account and settings");

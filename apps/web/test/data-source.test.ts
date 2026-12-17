@@ -152,6 +152,7 @@ describe("each scenario puts the page in its state", () => {
 		noruns: "yes",
 		cleanrun: "yes",
 		failedpull: "yes",
+		undone: "yes",
 		// The Lynx Ledger's states: Partner's page is the ordinary Thursday.
 		red: "yes",
 		clear: "yes",
@@ -556,6 +557,10 @@ describe("undo on the mock source", () => {
 		const before = await source.partnerSnapshot();
 		expect(recentlyAdded(before, source.now()).rows.map((r) => [r.entryId, r.canUndo])).toEqual([
 			["new-1", true],
+			["entry-3", false],
+			["entry-4", false],
+			["entry-2", false],
+			["pay-2", false],
 		]);
 
 		const result = await source.undo("new-1", "undo-0001");
@@ -567,7 +572,12 @@ describe("undo on the mock source", () => {
 		});
 		const after = await source.partnerSnapshot();
 		expect(after.ledger.entries.some((e) => e.id === "new-1")).toBe(false);
-		expect(recentlyAdded(after, source.now()).rows).toEqual([]);
+		expect(recentlyAdded(after, source.now()).rows.map((r) => r.entryId)).toEqual([
+			"entry-3",
+			"entry-4",
+			"entry-2",
+			"pay-2",
+		]);
 	});
 
 	it("a second Undo of it is already undone, and a retry of the same press replays the first answer", async () => {
@@ -652,7 +662,7 @@ describe("undo on the mock source", () => {
 			status: 409,
 			message: "That request id was already used to add this entry. Make a new request to undo it.",
 		});
-		expect(recentlyAdded(await source.partnerSnapshot(), source.now()).rows).toHaveLength(1);
+		expect(recentlyAdded(await source.partnerSnapshot(), source.now()).rows).toHaveLength(5);
 	});
 
 	it("every undo rejects with words when the source is down", async () => {

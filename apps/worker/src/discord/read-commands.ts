@@ -179,10 +179,18 @@ export function fundLine(row: EnvelopeRowView): string {
 	return `• ${plain(row.title)}${closed}: ${facts.join(", ")}.${settle}`;
 }
 
+/** A fund's line with where it stands against its goal (MR-320), when it has one; the words are core's, never the bot's. */
+export function fundGoalLine(row: EnvelopeRowView): string {
+	const goal = row.goal;
+	return goal.state === "none"
+		? fundLine(row)
+		: `${fundLine(row)} Goal: ${[goal.short, goal.pace].filter((t) => t !== "").join(" ")}`;
+}
+
 export const funds: Handler = guarded(async ({ env, now }) => {
 	const page = envelopesPage(await envelopesView(env, now), "member");
 	// A fund is never private, and another person's private envelope's row carries no "Fund" chip (its kind is hidden).
 	const rows = [...page.open, ...page.closed].filter((r) => r.chips.includes("Fund"));
 	if (rows.length === 0) return say(NO_FUNDS);
-	return say(listReply(["What's in each fund, and what savings owes checking:"], rows.map(fundLine)));
+	return say(listReply(["What's in each fund, and what savings owes checking:"], rows.map(fundGoalLine)));
 });

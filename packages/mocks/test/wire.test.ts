@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+	cleanupWizardSnapshot,
+	buildYearReview,
+	type ForecastEntry,
+	type ForecastRecurring,
 	dashboardAddCharge,
 	MAX_SETTING_TEXT,
 	partnerAdd,
 	partnerCheck,
 	partnerMove,
 	partnerSaveNote,
+	parseIsoDate,
+	planBorrow,
 } from "@home-budget/core";
 import {
 	addChargeResultSchema,
@@ -13,6 +19,7 @@ import {
 	aliasApplyPreviewResultSchema,
 	aliasCleanupBodySchema,
 	aliasCleanupResultSchema,
+	cleanupWizardSnapshotSchema,
 	aliasMergeBodySchema,
 	aliasMergePreviewBodySchema,
 	aliasMergePreviewResultSchema,
@@ -57,6 +64,8 @@ import {
 	addChargeRequestSchema,
 	dashboardSnapshotSchema,
 	ledgerSnapshotSchema,
+	lineNoteAnswerSchema,
+	lineNoteBodySchema,
 	MAX_REQUEST_CENTS,
 	moveRequestSchema,
 	moveResultSchema,
@@ -65,6 +74,11 @@ import {
 	reconcileActionBodySchema,
 	reconcileActionResultSchema,
 	reconcileSnapshotSchema,
+	reconcileUndoBodySchema,
+	reconcileUndoResultSchema,
+	auditHistoryPageSchema,
+	auditHistoryQuerySchema,
+	undoOfferSchema,
 	saveNoteRequestSchema,
 	saveNoteResultSchema,
 	settingEditBodySchema,
@@ -77,23 +91,36 @@ import {
 	settingsSnapshotSchema,
 	undoBodySchema,
 	undoResultSchema,
+	yearReviewViewSchema,
+	borrowCommitBodySchema,
+	borrowCommitResultSchema,
+	borrowPlanSchema,
 } from "@home-budget/core/wire";
 import {
+	aliases,
+	bankLineWords,
+	envelopes,
+	movementRows,
+	settings,
 	aliasesSnapshot,
 	cardsSnapshot,
 	tagsSnapshot,
 	recurringSnapshot,
 	envelopesSnapshot,
 	movementsSnapshot,
+	auditHistoryLines,
 	dashboardSnapshot,
 	demoAdminPhone,
 	demoNow,
 	ledgerSnapshot,
 	overSnapshot,
+	demoToday,
 	partnerSnapshot,
 	recentSnapshot,
 	reconcileSnapshot,
 	settingsSnapshot,
+	cleanupWizardLines,
+	cleanupWizardRead,
 } from "../src/index.ts";
 
 /** What travels: JSON text out and back, the way the Worker answers and the app reads. */
@@ -136,6 +163,27 @@ describe("the wire schemas accept exactly what core produces", () => {
 		expect(ledgerSnapshotSchema.safeParse(noFacts).success).toBe(false);
 		// Not strict: the Worker may say more.
 		expect(ledgerSnapshotSchema.safeParse(overTheWire({ ...snapshot, extra: 1 })).success).toBe(true);
+	});
+
+	it("a person's note rides in the facts and the note's request and answer are checked (MR-270)", () => {
+		const snapshot = ledgerSnapshot("gomez");
+		const [first] = snapshot.entryFacts;
+		if (first === undefined) throw new Error("the demo has facts");
+		const noted = { ...snapshot, entryFacts: [{ ...first, userNote: "Team coffee #xmas" }] };
+		expect(ledgerSnapshotSchema.parse(overTheWire(noted))).toEqual(noted);
+		const tooLong = { ...snapshot, entryFacts: [{ ...first, userNote: "a".repeat(201) }] };
+		expect(ledgerSnapshotSchema.safeParse(overTheWire(tooLong)).success).toBe(false);
+		expect(lineNoteBodySchema.safeParse({ note: "Hi", requestId: "request-0001" }).success).toBe(true);
+		expect(lineNoteBodySchema.safeParse({ note: "Hi", requestId: "request-0001", extra: 1 }).success).toBe(
+			false,
+		);
+		expect(lineNoteBodySchema.safeParse({ note: "a".repeat(801), requestId: "request-0001" }).success).toBe(
+			false,
+		);
+		const kept = { ok: true, note: "Hi", repeat: false, message: "Note saved." };
+		expect(lineNoteAnswerSchema.parse(kept)).toEqual(kept);
+		expect(lineNoteAnswerSchema.parse({ ok: false, message: "No." })).toEqual({ ok: false, message: "No." });
+		expect(lineNoteAnswerSchema.safeParse({ ok: true, note: "Hi" }).success).toBe(false);
 	});
 
 	it("the Recently-added facts survive JSON unchanged, for both people", () => {
@@ -397,6 +445,49 @@ describe("the undo and Reconcile button wire shapes", () => {
 			reconcileSnapshotSchema.safeParse({ ...withExtras, note: "the server may say more" }).success,
 		).toBe(true);
 		expect(reconcileSnapshotSchema.safeParse({ ...withExtras, mode: "paused" }).success).toBe(false);
+	});
+
+	it("the Reconcile page's undo offer survives JSON in every state, and a run's undone date comes with it", () => {
+		for (const scenario of ["items", "clean", "none", "failed", "undone"] as const) {
+			const snapshot = reconcileSnapshot(scenario);
+			expect(snapshot.undo).toBeDefined();
+			expect(undoOfferSchema.parse(overTheWire(snapshot.undo))).toEqual(snapshot.undo);
+			expect(reconcileSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		}
+		expect(reconcileSnapshot("undone").runs.some((r) => r.undoneAt !== undefined)).toBe(true);
+	});
+
+	it("Undo (MR-370): a strict body with a request id and the run the question named; answers round-trip; a refusal names one of three reasons", () => {
+		const body = { requestId: "request-0001", runId: "run-1" };
+		expect(reconcileUndoBodySchema.safeParse(body).success).toBe(true);
+		expect(reconcileUndoBodySchema.safeParse({ ...body, extra: 1 }).success).toBe(false);
+		// Both are required: a press that names no run can't be checked against the newest one.
+		expect(reconcileUndoBodySchema.safeParse({ requestId: "request-0001" }).success).toBe(false);
+		expect(reconcileUndoBodySchema.safeParse({ runId: "run-1" }).success).toBe(false);
+		expect(reconcileUndoBodySchema.safeParse({}).success).toBe(false);
+		const done = { kind: "done", reverted: 2, leftEdited: 1, leftGone: 0, message: "Done." } as const;
+		expect(reconcileUndoResultSchema.parse(overTheWire(done))).toEqual(done);
+		for (const reason of ["nothing", "already", "stale"] as const) {
+			const refused = { kind: "refused", reason, message: "No." } as const;
+			expect(reconcileUndoResultSchema.parse(overTheWire(refused))).toEqual(refused);
+		}
+		expect(
+			reconcileUndoResultSchema.safeParse({ kind: "refused", reason: "other", message: "No." }).success,
+		).toBe(false);
+	});
+
+	it("the change history (MR-371): the query has defaults and limits; the page round-trips and carries nothing but facts", () => {
+		expect(auditHistoryQuerySchema.parse({})).toEqual({ area: "all", skip: 0 });
+		expect(auditHistoryQuerySchema.parse({ area: "rules", skip: "25" })).toEqual({ area: "rules", skip: 25 });
+		expect(auditHistoryQuerySchema.safeParse({ area: "money" }).success).toBe(false);
+		expect(auditHistoryQuerySchema.safeParse({ skip: "-1" }).success).toBe(false);
+		const lines = auditHistoryLines();
+		const page = { lines: lines.slice(0, 25), total: lines.length, hasMore: true };
+		expect(auditHistoryPageSchema.parse(overTheWire(page))).toEqual(page);
+		const first = page.lines.at(0);
+		if (first === undefined) throw new Error("no lines");
+		const sneaky = { ...page, lines: [{ ...first, note: "a memo" }] };
+		expect(JSON.stringify(auditHistoryPageSchema.parse(overTheWire(sneaky)))).not.toContain("memo");
 	});
 
 	it("the Reconcile page's data is refused when a moment isn't a moment or the zone isn't a zone", () => {
@@ -736,7 +827,7 @@ describe("the Cards page on the wire", () => {
 
 describe("the Recurring items page on the wire", () => {
 	it("every state of the snapshot survives JSON unchanged", () => {
-		for (const scenario of ["list", "empty", "problems", "history"] as const) {
+		for (const scenario of ["list", "empty", "problems", "history", "subscriptions"] as const) {
 			const snapshot = recurringSnapshot(scenario);
 			expect(recurringSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
 		}
@@ -860,6 +951,27 @@ describe("the Envelopes page on the wire", () => {
 				expect(envelopesSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
 			}
 		}
+	});
+
+	it("a fund's goal survives JSON (with and without a day) and a bad amount or day is refused (MR-320)", () => {
+		const snapshot = envelopesSnapshot("gomez", "goals");
+		const goals = snapshot.envelopes.flatMap((e) => (e.fund?.goal === undefined ? [] : [e.fund.goal]));
+		expect(goals.length).toBeGreaterThanOrEqual(5);
+		expect(goals.some((g) => g.date === undefined)).toBe(true);
+		expect(envelopesSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		const good = plainObject(overTheWire(snapshot));
+		const fund = snapshot.envelopes.find((e) => e.fund?.goal !== undefined);
+		const withGoal = (goal: object) => ({
+			...good,
+			envelopes: [{ ...fund, fund: { ...fund?.fund, goal } }],
+		});
+		expect(envelopesSnapshotSchema.safeParse(withGoal({ cents: 100, date: "2026-12-20" })).success).toBe(
+			true,
+		);
+		expect(envelopesSnapshotSchema.safeParse(withGoal({ cents: 0 })).success).toBe(false);
+		expect(envelopesSnapshotSchema.safeParse(withGoal({ cents: 1.5 })).success).toBe(false);
+		expect(envelopesSnapshotSchema.safeParse(withGoal({ cents: 100_000_001 })).success).toBe(false);
+		expect(envelopesSnapshotSchema.safeParse(withGoal({ cents: 100, date: "soon" })).success).toBe(false);
 	});
 
 	it("refuses a row with a kind that doesn't exist or a day that isn't one", () => {
@@ -1031,6 +1143,56 @@ describe("the Settings editor on the wire", () => {
 	});
 });
 
+describe("Plan a borrow on the wire (MR-285)", () => {
+	const ledger = partnerSnapshot("gomez").ledger;
+	const withEscrow = { ...ledger, mortgageMonthly: [{ from: parseIsoDate("2026-01-01"), cents: 145_000 }] };
+	const planFor = (date: string, cents: number) =>
+		planBorrow(withEscrow, demoToday, 20_000, { date: parseIsoDate(date), cents });
+
+	it("every kind of plan survives JSON unchanged, and the commit answers carry it", () => {
+		for (const plan of [
+			planFor("2026-12-10", 15_000),
+			planFor("2026-12-03", 15_000),
+			planFor("2026-12-10", 0),
+		]) {
+			expect(borrowPlanSchema.parse(overTheWire(plan))).toEqual(plan);
+			expect(borrowCommitResultSchema.parse(overTheWire({ kind: "refused", plan }))).toEqual({
+				kind: "refused",
+				plan,
+			});
+			expect(borrowCommitResultSchema.parse(overTheWire({ kind: "saved", entryId: "e1", plan }))).toEqual({
+				kind: "saved",
+				entryId: "e1",
+				plan,
+			});
+		}
+	});
+
+	it("takes a commit body with a whole amount and nothing extra, and refuses the rest", () => {
+		const body = { requestId: "r1", date: "2026-12-10", cents: 15_000, acknowledged: false };
+		expect(borrowCommitBodySchema.safeParse(body).success).toBe(true);
+		expect(borrowCommitBodySchema.safeParse({ ...body, extra: 1 }).success).toBe(false);
+		expect(borrowCommitBodySchema.safeParse({ ...body, cents: 0 }).success).toBe(false);
+		expect(borrowCommitBodySchema.safeParse({ ...body, cents: 1.5 }).success).toBe(false);
+		expect(borrowCommitBodySchema.safeParse({ ...body, cents: 100_000_001 }).success).toBe(false);
+		expect(borrowCommitBodySchema.safeParse({ ...body, cents: 100_000_000 }).success).toBe(true);
+		expect(borrowCommitBodySchema.safeParse({ ...body, requestId: "" }).success).toBe(false);
+		expect(borrowCommitBodySchema.safeParse({ ...body, requestId: "x".repeat(55) }).success).toBe(false);
+		expect(borrowCommitBodySchema.safeParse({ ...body, acknowledged: undefined }).success).toBe(false);
+	});
+
+	it("refuses a plan with a status or an issue code that doesn't exist, or a day that isn't one", () => {
+		const plan = plainObject(overTheWire(planFor("2026-12-10", 15_000)));
+		expect(borrowPlanSchema.safeParse({ ...plan, status: "maybe" }).success).toBe(false);
+		expect(
+			borrowPlanSchema.safeParse({ ...plan, issues: [{ code: "x", severity: "note", text: "t" }] }).success,
+		).toBe(false);
+		expect(borrowPlanSchema.safeParse({ ...plan, request: { date: "2026-02-30", cents: 1 } }).success).toBe(
+			false,
+		);
+	});
+});
+
 describe("the Money movements page on the wire", () => {
 	it("every state of the snapshot survives JSON unchanged", () => {
 		for (const scenario of ["list", "empty", "problems"] as const) {
@@ -1132,5 +1294,156 @@ describe("Tidy up with Bob on the wire (MR-212 to MR-214)", () => {
 		]) {
 			expect(aliasCleanupResultSchema.safeParse(odd).success, JSON.stringify(odd)).toBe(false);
 		}
+	});
+});
+
+describe("The merchant cleanup wizard on the wire (MR-228)", () => {
+	const snapshot = cleanupWizardSnapshot({
+		read: cleanupWizardRead,
+		snapshot: aliasesSnapshot("list"),
+		lines: cleanupWizardLines("list"),
+	});
+
+	it("the Worker's answer round-trips, and every state reads", () => {
+		for (const scenario of ["list", "one", "empty", "elsewhere"] as const) {
+			const answer = cleanupWizardSnapshot({
+				read: cleanupWizardRead,
+				snapshot: aliasesSnapshot("list"),
+				lines: cleanupWizardLines(scenario),
+			});
+			expect(cleanupWizardSnapshotSchema.parse(JSON.parse(JSON.stringify(answer)))).toEqual(answer);
+		}
+	});
+
+	it("an odd answer does not read", () => {
+		const [group] = snapshot.groups;
+		for (const odd of [
+			{ ...snapshot, looked: -1 },
+			{ ...snapshot, groups: [{ ...group, count: 0 }] },
+			{ ...snapshot, groups: [{ ...group, examples: [{ date: "12/01", text: "x", amountCents: 1 }] }] },
+			{ ...snapshot, groups: [{ ...group, match: "x".repeat(81) }] },
+			{ ...snapshot, merchants: [{ aliasId: "", name: "x" }] },
+			{ groups: [] },
+		]) {
+			expect(cleanupWizardSnapshotSchema.safeParse(odd).success, JSON.stringify(odd)).toBe(false);
+		}
+	});
+});
+
+describe("the year in review on the wire (MR-291 to MR-300)", () => {
+	const d = parseIsoDate;
+	const out = (id: string, day: string, cents: number, note: string, envelopeId: string): ForecastEntry => ({
+		id,
+		date: d(day),
+		amountCents: -cents,
+		status: "posted",
+		note,
+		parts: [{ envelopeId, cents }],
+	});
+	const gallery: ForecastRecurring = {
+		id: "gallery",
+		name: "Morticia's gallery",
+		amountCents: 145_000,
+		kind: "income",
+		paycheck: "paycheck",
+		schedule: { unit: "month", every: 1, day: 15, start: d("2025-01-01"), shift: "none" },
+	};
+	const chronicle: ForecastRecurring = {
+		id: "chronicle",
+		name: "Crypt Chronicle",
+		amountCents: -1_299,
+		kind: "subscription",
+		schedule: { unit: "month", every: 1, day: 3, start: d("2025-01-01"), shift: "none" },
+	};
+	// A groceries week every Monday from Jul 7, and a small purchase at the Raven's Roost every Tuesday of it, so every insight has figures.
+	const entries: ForecastEntry[] = [];
+	for (let week = 0; week < 22; week++) {
+		const monday = new Date(Date.UTC(2025, 6, 7 + week * 7)).toISOString().slice(0, 10);
+		const tuesday = new Date(Date.UTC(2025, 6, 8 + week * 7)).toISOString().slice(0, 10);
+		entries.push(out(`g${String(week)}`, monday, 21_000 + (week % 5) * 900, "Graveside 101", "groceries"));
+		entries.push(out(`r${String(week)}`, tuesday, 450 + (week % 3) * 100, "Ravens Roost 12", "eatingout"));
+	}
+	for (const [i, m] of ["07", "08", "09", "10", "11"].entries()) {
+		entries.push({
+			id: `p${m}`,
+			date: d(`2025-${m}-15`),
+			amountCents: i < 2 ? 145_000 : 160_000,
+			status: "posted",
+			note: "Morticia's gallery",
+			parts: [],
+			recurring: { itemId: "gallery", scheduled: d(`2025-${m}-15`) },
+		});
+	}
+	const base = {
+		viewerId: "gomez",
+		timeZone: settings.timeZone,
+		envelopes: [
+			...envelopes.slice(0, 3).map((e) => ({
+				...e,
+				cadence: { kind: "weekly" as const, amounts: [{ from: d("2025-01-01"), cents: 18_000 }] },
+			})),
+			...envelopes.slice(3),
+		],
+		entryFacts: [],
+		aliases,
+		movements: movementRows,
+		words: bankLineWords,
+		historyStart: d("2025-07-01"),
+	};
+
+	it("round-trips a year with figures in every insight, an empty one, and a past one", () => {
+		const full = buildYearReview(
+			{
+				...base,
+				entries,
+				recurring: [gallery, chronicle],
+				hoursPerWeek: 40,
+				balances: { checkingCents: 400_000, heldBackCents: 50_000 },
+			},
+			{ now: new Date("2025-12-10T17:00:00Z") },
+		);
+		expect(full.insights.map((i) => i.state)).toEqual(Array(7).fill("figures"));
+		expect(yearReviewViewSchema.parse(overTheWire(full))).toEqual(full);
+		const empty = buildYearReview(
+			{ ...base, entries: [], recurring: [], historyStart: d("2025-07-01") },
+			{ now: new Date("2025-12-10T17:00:00Z") },
+		);
+		expect(empty.history.state).toBe("empty");
+		expect(yearReviewViewSchema.parse(overTheWire(empty))).toEqual(empty);
+		const past = buildYearReview(
+			{ ...base, entries, recurring: [gallery, chronicle] },
+			{ now: new Date("2026-02-10T17:00:00Z"), year: 2025 },
+		);
+		expect(past.insights.at(0)?.state).toBe("needs-setting");
+		expect(yearReviewViewSchema.parse(overTheWire(past))).toEqual(past);
+	});
+
+	it("refuses what is not the shape", () => {
+		const view = buildYearReview(
+			{ ...base, entries, recurring: [gallery], hoursPerWeek: 40 },
+			{ now: new Date("2025-12-10T17:00:00Z") },
+		);
+		const wire = (): Record<string, unknown> => {
+			const parsed: unknown = JSON.parse(JSON.stringify(view));
+			if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+				throw new Error("not an object");
+			return Object.fromEntries(Object.entries(parsed));
+		};
+		const refused = (change: (v: Record<string, unknown>) => void): boolean => {
+			const v = wire();
+			change(v);
+			return yearReviewViewSchema.safeParse(v).success;
+		};
+		expect(refused((v) => (v.extra = 1))).toBe(false);
+		expect(refused((v) => (v.totalCents = 1.5))).toBe(false);
+		expect(refused((v) => (v.insights = [{ id: "mystery", state: "figures", sentence: "x" }]))).toBe(false);
+		expect(refused((v) => (v.insights = [{ id: "runway", state: "maybe", sentence: "x" }]))).toBe(false);
+		expect(
+			refused(
+				(v) =>
+					(v.insights = [{ id: "runway", state: "figures", sentence: "x", figures: { spendableCents: 1 } }]),
+			),
+		).toBe(false);
+		expect(refused(() => undefined)).toBe(true);
 	});
 });

@@ -7,6 +7,9 @@ import { z } from "zod";
 import { isIsoDate, type IsoDate } from "../dates.ts";
 import { FLAG_RULES, FLAG_SEVERITIES, type Flag, type FlagFacts, type FlagSubject } from "./types.ts";
 import type { FlagsView } from "./compute.ts";
+import { MARK_LIMIT_WORDS } from "./look-later.ts";
+
+export { MARK_LIMIT_WORDS };
 
 // See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
 z.config({ jitless: true });
@@ -65,6 +68,19 @@ const facts: z.ZodType<FlagFacts> = z.union([
 		count: days,
 		prefixes: z.array(z.string().min(1).max(3)).max(100),
 	}),
+	z.strictObject({
+		rule: z.literal("look-later"),
+		markedOn: day,
+	}),
+	z.strictObject({
+		rule: z.literal("price-up"),
+		recurringId: z.string().min(1).max(64),
+		chargeCents: cents,
+		oldCents: cents,
+		riseCents: cents,
+		risePercent: days,
+		previousDate: day,
+	}),
 ]);
 
 const id64 = z.string().min(1).max(64);
@@ -93,6 +109,7 @@ export const flagSchema: z.ZodType<Flag> = z.strictObject({
 	facts,
 	name: opt(z.string().min(1).max(200)),
 	hidden: z.boolean(),
+	asked: opt(z.strictObject({ byName: z.string().min(1).max(200), byYou: z.boolean() })),
 });
 
 export const flagsViewSchema: z.ZodType<FlagsView> = z.strictObject({
@@ -100,6 +117,7 @@ export const flagsViewSchema: z.ZodType<FlagsView> = z.strictObject({
 	flags: z.array(flagSchema).max(100),
 	moreCount: days,
 	dismissedCount: days,
+	markedEntryIds: z.array(id64).max(100),
 	checkedText: text,
 	emptyText: text,
 });
@@ -112,7 +130,10 @@ const requestId = z
 export interface FlagDismissBody {
 	readonly flagId: string;
 	readonly requestId: string;
-	/** Hide it until this day (the app sends none: a dismissal is for good). */
+	/**
+	 * The last day it stays hidden; it is raised again the day after (the app sends none for "It's fine", which is for good, and a
+	 * week out for "Remind me in a week"). After today and within a year.
+	 */
 	readonly snoozeUntil?: IsoDate;
 }
 
@@ -132,8 +153,19 @@ export const flagUndoBodySchema: z.ZodType<FlagUndoBody> = z.strictObject({
 	requestId,
 });
 
+/** What `POST /api/flags/ask` takes: a Member asks the admin to update the recurring amount behind a price that went up (MR-282). */
+export interface FlagAskBody {
+	readonly flagId: string;
+	readonly requestId: string;
+}
+
+export const flagAskBodySchema: z.ZodType<FlagAskBody> = z.strictObject({
+	flagId: flagIdSchema,
+	requestId,
+});
+
 /**
- * The answer to a dismiss or an undo: `done` (it is hidden / shown again now, `repeat` when the same press was already
+ * The answer to answering a flag ("It's fine" or a reminder: the `dismiss` route) or to an undo: `done` (it is hidden / shown again now, `repeat` when the same press was already
  * answered), or `unknown`: no such flag is raised right now (a stale page, or an id that was never one), and nothing was written.
  */
 export type FlagWriteAnswer =
@@ -145,5 +177,36 @@ export const FLAG_UNKNOWN_WORDS = "That flag isn't raised any more. Nothing was 
 
 export const flagWriteAnswerSchema: z.ZodType<FlagWriteAnswer> = z.union([
 	z.strictObject({ kind: z.literal("done"), flagId: flagIdSchema, repeat: z.boolean() }),
+	z.strictObject({ kind: z.literal("unknown"), message: text }),
+]);
+
+/** What `POST /api/flags/marks` takes: put a "look at this later" mark on a Ledger line, or take it off (MR-248). */
+export interface FlagMarkBody {
+	readonly entryId: string;
+	/** True = mark it, false = take the mark off. */
+	readonly marked: boolean;
+	readonly requestId: string;
+}
+
+export const flagMarkBodySchema: z.ZodType<FlagMarkBody> = z.strictObject({
+	entryId: id64,
+	marked: z.boolean(),
+	requestId,
+});
+
+/**
+ * The answer to a mark press: `done` (the line is marked / not marked now; `repeat` when the same press was already written, or
+ * the line already was that way, so nothing new was written), or `unknown`: nothing was written and the message says why (no such
+ * line, removed or never there: {@link MARK_UNKNOWN_WORDS}; or a new mark refused because the most at once are on: {@link MARK_LIMIT_WORDS}).
+ */
+export type FlagMarkAnswer =
+	| { readonly kind: "done"; readonly entryId: string; readonly marked: boolean; readonly repeat: boolean }
+	| { readonly kind: "unknown"; readonly message: string };
+
+/** The words for a line that is not on the Ledger. */
+export const MARK_UNKNOWN_WORDS = "That transaction isn't on the Ledger any more. Nothing was changed.";
+
+export const flagMarkAnswerSchema: z.ZodType<FlagMarkAnswer> = z.union([
+	z.strictObject({ kind: z.literal("done"), entryId: id64, marked: z.boolean(), repeat: z.boolean() }),
 	z.strictObject({ kind: z.literal("unknown"), message: text }),
 ]);

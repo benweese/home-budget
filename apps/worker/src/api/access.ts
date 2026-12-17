@@ -114,16 +114,31 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// Confirm or cancel a held Bob suggestion: only the person it was made for, in the channel it was made in (ADR 0030); see routes/bob.ts.
 	{ method: "POST", path: "/api/bob/proposals/:id/confirm", access: "any" },
 	{ method: "POST", path: "/api/bob/proposals/:id/cancel", access: "any" },
-	// Warning flags (MR-240 to MR-245): what is raised, and the household's dismiss and undo of one. Member and Admin; see routes/flags.ts.
+	// Report a problem: whether it is set up, and one report (files one GitHub issue; see routes/bug-report.ts). Member and Admin.
+	{ method: "GET", path: "/api/bug-report", access: "any" },
+	{ method: "POST", path: "/api/bug-report", access: "any" },
+	// Warning flags (MR-240 to MR-250): what is raised, and the household's dismiss and undo of one. Member and Admin; see routes/flags.ts.
 	{ method: "GET", path: "/api/flags", access: "any" },
 	{ method: "POST", path: "/api/flags/dismiss", access: "any" },
 	{ method: "POST", path: "/api/flags/undo", access: "any" },
+	// A Member asks the admin to update the recurring amount behind a price that went up (MR-282): any role may call it; the route refuses the admin (403) since the update is theirs.
+	{ method: "POST", path: "/api/flags/ask", access: "any" },
+	// A "look at this later" mark on a Ledger line, or taking it off (MR-248 to MR-250): either person, household-wide.
+	{ method: "POST", path: "/api/flags/marks", access: "any" },
 	// The Lynx Ledger: its snapshot and its writes (add, edit, Private, remove, Undo). Member and Admin; see routes/ledger.ts.
 	{ method: "GET", path: "/api/snapshot/ledger", access: "any" },
+	// One planned date of a recurring item: edit it, skip it, put it back (MR-251 to MR-253). Member and Admin; never the item itself.
+	{ method: "POST", path: "/api/ledger/occurrences/edit", access: "any" },
+	{ method: "POST", path: "/api/ledger/occurrences/skip", access: "any" },
+	{ method: "POST", path: "/api/ledger/occurrences/restore", access: "any" },
 	{ method: "POST", path: "/api/ledger/transactions", access: "any" },
 	{ method: "PATCH", path: "/api/ledger/transactions/:id", access: "any" },
 	{ method: "PATCH", path: "/api/ledger/transactions/:id/private", access: "any" },
 	{ method: "POST", path: "/api/ledger/transactions/:id/remove", access: "any" },
+	// Plan a borrow, the commit (MR-285): the Admin only; the plan is checked again on the Worker's own rows. See routes/ledger.ts.
+	{ method: "POST", path: "/api/ledger/borrow", access: "admin", action: "movements" },
+	// A note a person writes about any line, a bank line or a locked one included (MR-270): both roles.
+	{ method: "POST", path: "/api/ledger/transactions/:id/note", access: "any" },
 	{ method: "POST", path: "/api/ledger/transactions/:id/undo-add", access: "any" },
 	{ method: "POST", path: "/api/ledger/undo/:id", access: "any" },
 	// Putting a day's lines in order (MR-155): display only, one order for the household. Member and Admin.
@@ -133,6 +148,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/envelopes/:id/reopen-week", access: "admin", action: "closeWeek" },
 	// The Insights widgets' one read (MR-230): where the money is going, built for whoever asks (private amounts shown, names hidden). Member and Admin; see routes/insights.ts.
 	{ method: "GET", path: "/api/insights", access: "any" },
+	// The Year in review's one read (MR-291 to MR-300): the year's spending by envelope and store, the funds and seven insights, built for whoever asks. Member and Admin; see routes/year-review.ts.
+	{ method: "GET", path: "/api/year-review", access: "any" },
 	// The Envelopes page (MR-130 to MR-133): Member and Admin both read its data and save, close or reopen a custom or fund
 	// envelope (MR-132); no approval step, the audit line names the signed-in person. What stays locked for both (a weekly envelope,
 	// an archived one) and for both (another person's private envelope) is decided on the Worker's rows in routes/envelope-editor.ts.
@@ -140,6 +157,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/envelope-editor", access: "any" },
 	{ method: "POST", path: "/api/envelope-editor/:id/close", access: "any" },
 	{ method: "POST", path: "/api/envelope-editor/:id/reopen", access: "any" },
+	// A fund's goal (MR-320): set or clear it, Member and Admin alike like any change to a fund; checked again on the Worker's rows.
+	{ method: "POST", path: "/api/envelope-editor/:id/goal", access: "any" },
 	// A fund's money back from savings and its check back (MR-135): a typed entry tagged to the fund. The Admin's, with the correction.
 	{ method: "POST", path: "/api/envelope-editor/:id/fund-money", access: "admin", action: "fundMoney" },
 	// Correct what a fund has left, and undo one correction (MR-138): a dated, audited line; nothing old is rewritten. The Admin's:
@@ -187,6 +206,9 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/reconcile/actions", access: "admin", action: "reconcile" },
 	// "Pull now": runs the bank pull and reconcile on demand, in the mode Settings say. Admin only, written for real.
 	{ method: "POST", path: "/api/reconcile/pull", access: "admin", action: "reconcile" },
+	// "Undo the last reconcile" (MR-370) and the change history (MR-371): Admin only. The undo is written for real, once per run.
+	{ method: "POST", path: "/api/reconcile/undo", access: "admin", action: "reconcile" },
+	{ method: "GET", path: "/api/reconcile/history", access: "admin", action: "reconcile" },
 	{ method: "GET", path: "/api/recurring", access: "admin", action: "recurring" },
 	// The Recurring items page (MR-124): its data, saving an item (new, changed or a new rule), ending one and removing (archiving) one.
 	{ method: "GET", path: "/api/recurring/snapshot", access: "admin", action: "recurring" },
@@ -200,6 +222,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/aliases/snapshot", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/apply-preview", access: "admin", action: "aliases" },
+	{ method: "GET", path: "/api/aliases/cleanup-wizard", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/cleanup-proposal", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/merge", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/merge-preview", access: "admin", action: "aliases" },

@@ -7,10 +7,12 @@
 import { TAX_PLACES } from "@home-budget/core";
 import type {
 	AliasesScenario,
+	CleanupScenario,
 	CardsScenario,
 	TagsScenario,
 	EnvelopesScenario,
 	InsightsScenario,
+	YearReviewScenario,
 	RecurringScenario,
 	MovementsScenario,
 	PlansScenario,
@@ -34,6 +36,7 @@ export const MOCK_SCENARIOS = [
 	"noruns",
 	"cleanrun",
 	"failedpull",
+	"undone",
 	"red",
 	"clear",
 ] as const;
@@ -58,15 +61,17 @@ export interface MockOptions {
 	readonly simplefin?: MockSimplefinStart;
 	/** Which table the Aliases page starts with (`?aliases=list|empty|problems`); none = the usual list. */
 	readonly aliases?: AliasesScenario;
+	/** Which names the Merchant cleanup wizard starts with (`?cleanup=list|one|empty|elsewhere`); none = several. */
+	readonly cleanup?: CleanupScenario;
 	/** Which table the Cards page starts with (`?cards=list|empty|problems`); none = the usual list. */
 	readonly cards?: CardsScenario;
 	/** Which list the Tags page starts with (`?tags=list|empty|problems`); none = the usual list. */
 	readonly tags?: TagsScenario;
-	/** Which table the Recurring items page starts with (`?recurring=list|empty|problems|history`); none = the usual list. */
+	/** Which table the Recurring items page starts with (`?recurring=list|empty|problems|history|kinds|subscriptions`); none = the usual list. */
 	readonly recurring?: RecurringScenario;
-	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off|unset|fresh`); none = the usual rows. */
+	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off|floor|unset|fresh`); none = the usual rows. */
 	readonly settings?: SettingsScenario;
-	/** Which envelopes the Envelopes page starts with (`?envelopes=list|empty|unset`); none = the usual household. */
+	/** Which envelopes the Envelopes page starts with (`?envelopes=list|empty|goals|unset`); none = the usual household. */
 	readonly envelopes?: EnvelopesScenario;
 	/** Which plans the Savings plans page starts with (`?plans=list|empty|lean`); none = the usual household. */
 	readonly plans?: PlansScenario;
@@ -76,9 +81,17 @@ export interface MockOptions {
 	readonly place?: string;
 	/** Which table the Money movements page starts with (`?movements=list|empty|problems`); none = the usual list. */
 	readonly movements?: MovementsScenario;
+	/** How "Report a problem" starts (`?bugreport=on|off|limit|fail`): set up (the usual), not set up, over the hourly limit, or GitHub refusing. */
+	readonly bugReport?: MockBugReportStart;
 	/** How much history the Insights widgets have (`?insights=history|one-month|partial|empty`); none = four months. */
 	readonly insights?: InsightsScenario;
+	/** How much history the Year in review has (`?yearreview=full|partial|one-month|empty|no-hours`); none = fifteen months, with hours set. */
+	readonly yearReview?: YearReviewScenario;
 }
+
+/** The states "Report a problem" can start in on the mock (`?bugreport=...`). */
+export const MOCK_BUG_REPORT_STARTS = ["on", "off", "limit", "fail"] as const;
+export type MockBugReportStart = (typeof MOCK_BUG_REPORT_STARTS)[number];
 
 /** The histories the mock Insights widgets can start with (`?insights=...`). */
 export const MOCK_INSIGHTS_STARTS = [
@@ -88,6 +101,15 @@ export const MOCK_INSIGHTS_STARTS = [
 	"empty",
 ] as const satisfies readonly InsightsScenario[];
 
+/** The histories the mock Year in review can start with (`?yearreview=...`). */
+export const MOCK_YEAR_REVIEW_STARTS = [
+	"full",
+	"partial",
+	"one-month",
+	"empty",
+	"no-hours",
+] as const satisfies readonly YearReviewScenario[];
+
 /** The tables the mock Recurring items page can start with (`?recurring=...`). */
 export const MOCK_RECURRING_STARTS = [
 	"list",
@@ -95,6 +117,7 @@ export const MOCK_RECURRING_STARTS = [
 	"problems",
 	"history",
 	"kinds",
+	"subscriptions",
 ] as const satisfies readonly RecurringScenario[];
 /** The states the mock Settings editor can start in (`?settings=...`). */
 export const MOCK_SETTINGS_STARTS = [
@@ -102,6 +125,7 @@ export const MOCK_SETTINGS_STARTS = [
 	"bare",
 	"scheduled",
 	"off",
+	"floor",
 	"unset",
 	"fresh",
 ] as const satisfies readonly SettingsScenario[];
@@ -111,6 +135,7 @@ export const MOCK_ENVELOPES_STARTS = [
 	"list",
 	"empty",
 	"unset",
+	"goals",
 ] as const satisfies readonly EnvelopesScenario[];
 
 /** The households the mock Savings plans page can start with (`?plans=...`). */
@@ -122,6 +147,14 @@ export const MOCK_ALIASES_STARTS = [
 	"empty",
 	"problems",
 ] as const satisfies readonly AliasesScenario[];
+
+/** The names the mock Merchant cleanup wizard can start with (`?cleanup=...`). */
+export const MOCK_CLEANUP_STARTS = [
+	"list",
+	"one",
+	"empty",
+	"elsewhere",
+] as const satisfies readonly CleanupScenario[];
 
 /** The tables the mock Cards page can start with (`?cards=...`). */
 export const MOCK_CARDS_STARTS = ["list", "empty", "problems"] as const satisfies readonly CardsScenario[];
@@ -162,6 +195,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const as = (["member", "admin"] as const).find((r) => r === params.get("as"));
 	const simplefin = MOCK_SIMPLEFIN_STARTS.find((s) => s === params.get("simplefin"));
 	const aliases = MOCK_ALIASES_STARTS.find((s) => s === params.get("aliases"));
+	const cleanup = MOCK_CLEANUP_STARTS.find((s) => s === params.get("cleanup"));
 	const cards = MOCK_CARDS_STARTS.find((s) => s === params.get("cards"));
 	const tags = MOCK_TAGS_STARTS.find((s) => s === params.get("tags"));
 	const recurring = MOCK_RECURRING_STARTS.find((s) => s === params.get("recurring"));
@@ -170,8 +204,8 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const plans = MOCK_PLANS_STARTS.find((s) => s === params.get("plans"));
 	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
 	const insights = MOCK_INSIGHTS_STARTS.find((s) => s === params.get("insights"));
-	const setup = MOCK_SETUP_STARTS.find((s) => s === params.get("setup"));
-	const fromSetup = setup === undefined ? {} : SETUP_DEFAULTS[setup];
+	"unset",
+	"goals",
 	const place = TAX_PLACES.find((p) => p.id === params.get("place"))?.id;
 	const raw = params.get("now");
 	const now = raw === null || raw === "" ? undefined : new Date(raw);
@@ -186,6 +220,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 				: { simplefin: fromSetup.simplefin }
 			: { simplefin }),
 		...(aliases === undefined ? {} : { aliases }),
+		...(cleanup === undefined ? {} : { cleanup }),
 		...(cards === undefined ? {} : { cards }),
 		...(tags === undefined ? {} : { tags }),
 		...(recurring === undefined
@@ -206,6 +241,8 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(plans === undefined ? {} : { plans }),
 		...(movements === undefined ? {} : { movements }),
 		...(insights === undefined ? {} : { insights }),
+		...(yearReview === undefined ? {} : { yearReview }),
+		...(bugReport === undefined ? {} : { bugReport }),
 		...(params.get("tax") === "off" ? { tax: "off" as const } : {}),
 		...(place === undefined ? {} : { place }),
 	};

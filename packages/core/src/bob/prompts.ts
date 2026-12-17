@@ -6,10 +6,12 @@
 
 import { isIsoDate } from "../dates.ts";
 import { parseAmountText } from "../format.ts";
+import { FLAG_RULES } from "../flags/types.ts";
 import { taxPlaceById } from "../sales-tax-places.ts";
 import { bobRoleMayUse, type BobToolSpec } from "./specs.ts";
 import {
 	BOB_TOOL_NAMES,
+	BOB_YEAR_TOPICS,
 	type BobAsker,
 	type BobFact,
 	type BobFacts,
@@ -194,6 +196,39 @@ function spendCall(args: Record<string, unknown>): BobToolCall | undefined {
 	};
 }
 
+/** The days a flag question may carry: today, yesterday, a full day or a month and day (any year). */
+export function isFlagDay(date: unknown): date is string {
+	return (
+		typeof date === "string" &&
+		(date === "today" ||
+			date === "yesterday" ||
+			isIsoDate(date) ||
+			(/^\d{2}-\d{2}$/.test(date) && isIsoDate(`2024-${date}`)))
+	);
+}
+
+function explainFlagCall(args: Record<string, unknown>): BobToolCall | undefined {
+	if (!hasOnly(args, ["date", "rule"])) return undefined;
+	const date = args["date"];
+	const rule = args["rule"];
+	if (date !== undefined && !isFlagDay(date)) return undefined;
+	const found = FLAG_RULES.find((candidate) => candidate === rule);
+	if (rule !== undefined && found === undefined) return undefined;
+	return {
+		tool: "explain_flag",
+		...(typeof date === "string" ? { date } : {}),
+		...(found === undefined ? {} : { rule: found }),
+	};
+}
+
+function yearReviewCall(args: Record<string, unknown>): BobToolCall | undefined {
+	if (!hasOnly(args, ["insight"])) return undefined;
+	const insight = args["insight"];
+	const found = BOB_YEAR_TOPICS.find((candidate) => candidate === insight);
+	if (insight !== undefined && found === undefined) return undefined;
+	return { tool: "year_review", ...(found === undefined ? {} : { insight: found }) };
+}
+
 /**
  * Reads the model's tool pick. Strict about what it accepts: one JSON object with a known tool and exactly that tool's
  * arguments, nothing extra; tolerant only of a code fence, a thinking block and a sentence around the object. A tool the
@@ -218,6 +253,14 @@ export function parseToolCall(
 	const args = raw ?? {};
 	if (tool === "can_i_spend") {
 		const call = spendCall(args);
+		return call === undefined ? { ok: false, reason: "bad-args", tool } : { ok: true, call };
+	}
+	if (tool === "explain_flag") {
+		const call = explainFlagCall(args);
+		return call === undefined ? { ok: false, reason: "bad-args", tool } : { ok: true, call };
+	}
+	if (tool === "year_review") {
+		const call = yearReviewCall(args);
 		return call === undefined ? { ok: false, reason: "bad-args", tool } : { ok: true, call };
 	}
 	if (Object.keys(args).length > 0) return { ok: false, reason: "bad-args", tool };

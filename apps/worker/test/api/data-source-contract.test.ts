@@ -19,6 +19,7 @@ import {
 	MOVEMENT_GONE_WORDS,
 	aliasNamesSchema,
 	aliasesSnapshotSchema,
+	cleanupWizardSnapshotSchema,
 	cardsSnapshotSchema,
 	dashboardSnapshotSchema,
 	envelopesSnapshotSchema,
@@ -590,6 +591,13 @@ describe("the API source: the Aliases page", () => {
 		]) {
 			expect((await failure(call)).status).toBe(403);
 		}
+	});
+
+	it("reads the merchant cleanup wizard's steps as the admin, and a Member's read rejects 403", async () => {
+		const wizard = await (await open("gomez")).cleanupWizard();
+		expect(cleanupWizardSnapshotSchema.safeParse(wizard).success).toBe(true);
+		expect(wizard.merchants.length).toBeGreaterThan(0);
+		expect((await failure(() => open("morticia").then((member) => member.cleanupWizard()))).status).toBe(403);
 	});
 
 	it("reads the names for the type-ahead as either person: the admin's with each Match, a Member's without", async () => {

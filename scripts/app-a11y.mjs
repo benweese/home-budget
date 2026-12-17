@@ -144,7 +144,7 @@ const SPEND = "spend";
 const check =
 	(amount, note, { day, envelope } = {}) =>
 	async (page) => {
-		await page.getByLabel("Amount").fill(amount);
+		await page.getByLabel("Amount", { exact: true }).fill(amount);
 		await page.getByLabel("What is it?").fill(note);
 		if (day) {
 			await page.getByRole("radio", { name: "Pick a day" }).click();
@@ -171,6 +171,9 @@ const seeHeading = (name) => (page) =>
 /** A page link inside the header's "Switch page" menu (other links on a page can have the same words). */
 const menuLink = (page, name) =>
 	page.getByRole("navigation", { name: "Switch page" }).getByRole("link", { name, exact: true });
+/** The Dashboard link: its name carries the count of open flags once there is one ("Dashboard, 7 flags"), so it can't be matched exactly. */
+const dashboardMenuLink = (page) =>
+	page.getByRole("navigation", { name: "Switch page" }).getByRole("link", { name: "Dashboard" });
 /** Opens the page navigation where it is the phone's panel (the bottom tab bar's Menu tab, ADR 0033); on a wide screen the sidebar is already there. */
 const openPageMenu = async (page) => {
 	const button = page.locator("#tab-bar-menu");
@@ -189,6 +192,11 @@ const openAccountPage = async (page) => {
 };
 /** A row of the Account page's lists (the admin's editors, Settings, Help and emergency). */
 const accountRow = (page, name) => page.locator(".acct-links").getByRole("link", { name, exact: true });
+// A valid 1x1 PNG, for the upload states.
+const TINY_PNG = Buffer.from(
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+	"base64",
+);
 const press = (name) => (page) => page.getByRole("button", { name }).click();
 const interactions = [
 	{ name: "spend: Yes", path: SPEND, forced: true, run: onSpend(check("40", "shoes"), seeHeading("Yes")) },
@@ -452,7 +460,7 @@ const editDashboard = async (page) => {
 	// The drag editor is loaded the first time; its cards are on the page once it has taken them on.
 	if (isWide(page)) await page.locator(".grid-stack-item").first().waitFor({ timeout: 10_000 });
 };
-/** On the wide grid a card is picked (the button over it) before its toolbar acts on it; on a phone every card has its own bar. */
+/** On the wide grid a card is picked (the button over it) before its Move, Width and Height toolbar acts on it; on a phone every card has its own bar. Hide needs no pick: every card has its own. */
 const pickCard = (title) => async (page) => {
 	if (isWide(page))
 		await page
@@ -463,7 +471,7 @@ const pickCard = (title) => async (page) => {
 const addCharge =
 	(amount, note, { day } = {}) =>
 	async (page) => {
-		await page.getByLabel("Amount").fill(amount);
+		await page.getByLabel("Amount", { exact: true }).fill(amount);
 		await page.getByLabel("What is it?").fill(note);
 		if (day !== undefined) await page.getByLabel("Which day?").fill(day);
 		await page.getByRole("button", { name: "Add charge" }).click();
@@ -492,7 +500,7 @@ interactions.push(
 		run: onDash((p) => p.getByText("Show the numbers").click()),
 	},
 	{
-		name: "dashboard: Edit dashboard, the edit controls, Move, Width, Hide and Add a widget showing",
+		name: "dashboard: Edit dashboard, the edit controls, Move, Width, Hide on each card and the Hidden cards list showing",
 		path: DASH,
 		forced: true,
 		run: onDash(editDashboard, pickCard("Balance chart"), (p) =>
@@ -514,11 +522,10 @@ interactions.push(
 		),
 	},
 	{
-		name: "dashboard: a card hidden, Undo and the Add a widget list with its Add button",
+		name: "dashboard: a card hidden with its own Hide, Undo and the Hidden cards list with its Add button",
 		path: DASH,
 		run: onDash(
 			editDashboard,
-			pickCard("Savings"),
 			(p) => p.getByRole("button", { name: "Hide Savings" }).click(),
 			(p) => p.getByRole("button", { name: "Add Savings" }).waitFor({ timeout: 5_000 }),
 			(p) => p.getByRole("button", { name: "Undo hiding Savings" }).waitFor({ timeout: 5_000 }),
@@ -674,7 +681,7 @@ interactions.push(
 				"Savings plans",
 				"Ask Bob",
 			])
-				await menuLink(p, name).waitFor();
+				await (name === "Dashboard" ? dashboardMenuLink(p) : menuLink(p, name)).waitFor();
 			const extra = await p
 				.getByRole("navigation", { name: "Switch page" })
 				.locator("summary, details")
@@ -885,6 +892,48 @@ interactions.push(
 		),
 	},
 	{
+		name: "reconcile: Undo the last reconcile asks first",
+		path: RECON,
+		forced: true,
+		run: onReconcile(press("Undo the last reconcile"), (p) =>
+			p.getByRole("button", { name: /^Yes, undo it/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: Undo the last reconcile, then Yes, undo it",
+		path: RECON,
+		run: onReconcile(press("Undo the last reconcile"), press(/^Yes, undo it/), (p) =>
+			p
+				.getByText(/^Undone\. /)
+				.first()
+				.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: the last run was already undone",
+		path: `${RECON}&mock=undone`,
+		run: onReconcile((p) =>
+			p
+				.getByText(/^Undone /)
+				.first()
+				.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: the Activity list opened (a phone's folded disclosure, Show more and a filter)",
+		path: RECON,
+		run: onReconcile(
+			async (p) => {
+				const fold = p.locator("details.rec-activity-fold");
+				if ((await fold.count()) > 0 && (await fold.getAttribute("open")) === null)
+					await fold.locator("summary").click();
+			},
+			(p) => p.getByText(/^Showing 25 of 32 changes\./).waitFor({ timeout: 5_000 }),
+			(p) => p.getByRole("radio", { name: "Reconcile", exact: true }).check(),
+			(p) => p.getByText(/^Showing \d+ of \d+ changes\./).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
 		name: "reconcile: the history opened (a phone's folded disclosure, the pulls table and Show more)",
 		path: RECON,
 		run: onReconcile(openHistory, (p) =>
@@ -968,7 +1017,7 @@ interactions.push(
 				throw new Error("Partner's page still has an Open the dashboard link");
 			}
 			await openPageMenu(p);
-			await menuLink(p, "Dashboard").waitFor();
+			await dashboardMenuLink(p).waitFor();
 		}),
 	},
 	{
@@ -1018,12 +1067,39 @@ interactions.push(
 		),
 	},
 	{
-		name: "account: a picture picked and saved",
+		name: "account: an avatar colour and icon picked and saved",
 		path: ACCOUNT,
 		run: onAccount(
+			(p) => p.getByRole("radio", { name: "Teal" }).click(),
 			(p) => p.getByRole("radio", { name: "Leaf" }).click(),
-			press("Save picture"),
-			(p) => p.getByText("Saved. Your picture is now leaf.").waitFor({ timeout: 5_000 }),
+			press("Save avatar"),
+			(p) => p.getByText("Saved. Your avatar is updated.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a picture chosen (shrunk in the browser, not sent yet)",
+		path: ACCOUNT,
+		run: onAccount(
+			(p) =>
+				p.getByLabel("Or upload your own picture").setInputFiles({
+					name: "me.png",
+					mimeType: "image/png",
+					buffer: TINY_PNG,
+				}),
+			(p) => p.getByText("Your picture is ready.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a file that is not a picture (the mistake on its field)",
+		path: ACCOUNT,
+		run: onAccount(
+			(p) =>
+				p.getByLabel("Or upload your own picture").setInputFiles({
+					name: "notes.txt",
+					mimeType: "text/plain",
+					buffer: Buffer.from("not a picture"),
+				}),
+			(p) => p.locator('[aria-invalid="true"]').first().waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -1895,6 +1971,115 @@ interactions.push(
 	},
 );
 
+// Report a problem (/report): the form with the page prefilled, a blank Send (the error on its field), words typed, sent (the logged number), the limit, a failed send, and the resting page when reporting isn't set up.
+const REPORT = "report?as=member";
+const onReport =
+	(...steps) =>
+	async (page) => {
+		await page
+			.getByLabel("What went wrong?")
+			.or(page.getByText("Reporting isn't set up yet"))
+			.first()
+			.waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const typeReport = (page) => page.getByLabel("What went wrong?").fill("The Save button does nothing.");
+interactions.push(
+	{
+		name: "report: the form",
+		path: REPORT,
+		forced: true,
+		run: onReport(),
+	},
+	{
+		name: "report: a blank Send says what is missing",
+		path: REPORT,
+		forced: true,
+		run: onReport(press("Send report"), (p) => p.getByText("Say what went wrong first.").first().waitFor()),
+	},
+	{
+		name: "report: words typed (the counter)",
+		path: REPORT,
+		run: onReport(typeReport, (p) =>
+			p
+				.getByText(/characters left/u)
+				.first()
+				.waitFor(),
+		),
+	},
+	{
+		name: "report: sent, with the logged number",
+		path: "report?as=admin",
+		forced: true,
+		run: onReport(typeReport, press("Send report"), (p) => p.getByText("Report sent").first().waitFor()),
+	},
+	{
+		name: "report: the limit",
+		path: "report?as=member&bugreport=limit",
+		forced: true,
+		run: onReport(typeReport, press("Send report"), (p) =>
+			p.getByText("That's enough reports for now").first().waitFor(),
+		),
+	},
+	{
+		name: "report: a failed send keeps the words",
+		path: "report?as=member&bugreport=fail",
+		forced: true,
+		run: onReport(typeReport, press("Send report"), (p) =>
+			p.getByText("The report wasn't sent").first().waitFor(),
+		),
+	},
+	{
+		name: "report: not set up",
+		path: "report?as=member&bugreport=off",
+		forced: true,
+		run: onReport(),
+	},
+);
+
+// Bill calendar (/bill-calendar): this month for both people, the month where the forecast ends, and a month beyond it. The page
+// reads the demo's day, which an earlier page in the same browser may have moved, so these wait for the page and then walk
+// forward by what it says, never by a month's name.
+const onBillCalendar =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("heading", { name: "Bill calendar", level: 1 }).waitFor({ timeout: 10_000 });
+		await page.getByRole("button", { name: "Next month" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+/** Presses Next month until `text` is on the page (at most six months), so the walk follows the forecast, not a date. */
+const nextUntil = (text) => async (page) => {
+	for (let i = 0; i < 6; i++) {
+		if (await page.getByText(text).first().isVisible()) return;
+		await press("Next month")(page);
+	}
+	await page.getByText(text).first().waitFor({ timeout: 5_000 });
+};
+interactions.push(
+	{
+		name: "bill calendar: the Member's month",
+		path: "bill-calendar?as=member",
+		forced: true,
+		run: onBillCalendar(),
+	},
+	{
+		name: "bill calendar: the Admin's month",
+		path: "bill-calendar?as=admin",
+		run: onBillCalendar(),
+	},
+	{
+		name: "bill calendar: a month where the forecast ends",
+		path: "bill-calendar?as=member",
+		run: onBillCalendar(nextUntil("Days after that are")),
+	},
+	{
+		name: "bill calendar: a month beyond the forecast",
+		path: "bill-calendar?as=member",
+		forced: true,
+		run: onBillCalendar(nextUntil("past the forecast")),
+	},
+);
+
 // Savings plans (/plans): the Member's list, the Admin's (the private plan as an amount only), the form open, every mistake on its field, a Check with its options, a plan saved, nothing fitting, Close asking first and closing, money set aside, and the menu.
 const PLANS = "plans?as=member";
 const onPlans =
@@ -2248,7 +2433,7 @@ interactions.push(
 		path: VALUES,
 		run: onValues(
 			(p) => p.getByRole("textbox", { name: "Find a setting" }).fill("cushion"),
-			(p) => p.getByText("Showing 1 of 25.", { exact: false }).waitFor({ timeout: 5_000 }),
+			(p) => p.getByText("Showing 2 of 27.", { exact: false }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -2722,6 +2907,65 @@ const ledgerEdits = () => [
 		),
 	},
 	{
+		// The button way to a day and a place (no drag): the form is on screen when the scan runs, so axe checks its two selects.
+		name: "ledger: Move to a day opens a form (Day, Place in the day, Move, Cancel)",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			showDay("2026-12-03"),
+			press("Reorder lines"),
+			press(/^Move to a day, Gloom Coffee, 2 of 2/),
+			(p) => p.getByRole("group", { name: "Move Gloom Coffee" }).waitFor({ timeout: 5_000 }),
+			(p) => p.getByLabel("Place in the day").waitFor({ timeout: 5_000 }),
+			seeText(/^Not listed: Tue Dec 1 \(posted and locked\)\./),
+		),
+	},
+	{
+		name: "ledger: Move to a day puts a line on another day at a place, said with Undo",
+		path: LEDGER,
+		run: onLedger(
+			showDay("2026-12-03"),
+			press("Reorder lines"),
+			press(/^Move to a day, Gloom Coffee, 2 of 2/),
+			(p) => p.getByLabel("Day", { exact: true }).selectOption("2026-12-05"),
+			(p) => p.getByLabel("Place in the day").selectOption("2"),
+			press("Move Gloom Coffee"),
+			seeText(/^Moved Gloom Coffee to Sat Dec 5, position 2 of \d+\./),
+			(p) => p.getByRole("button", { name: "Undo moving Gloom Coffee" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		// A real mouse drag of the handle onto a line of another day (wide screens only: a phone shows one day).
+		name: "ledger: a line dragged by its handle onto a line of another day (wide screens)",
+		path: LEDGER,
+		run: onLedger(showDay("2026-12-03"), press("Reorder lines"), async (p) => {
+			if (!isWide(p)) return;
+			// Both the handle and the line to drop on must be on screen: a real mouse can't reach past the window.
+			const gripAt = p.locator('[data-reorder-bar="led-056"] .ledger-grip');
+			await gripAt.scrollIntoViewIfNeeded();
+			const first = await gripAt.boundingBox();
+			const second = await p.locator('[data-reorder-id="led-058"]').boundingBox();
+			if (first === null || second === null) throw new Error("no handle or no line to drop on");
+			// Scroll so the middle between the two is on screen.
+			const viewHeight = p.viewportSize()?.height ?? 800;
+			await p.evaluate(
+				(by) => window.scrollBy(0, by),
+				(first.y + first.height / 2 + second.y + second.height / 2) / 2 - viewHeight / 2,
+			);
+			const grip = await gripAt.boundingBox();
+			const target = await p.locator('[data-reorder-id="led-058"]').boundingBox();
+			if (grip === null || target === null) throw new Error("no handle or no line to drop on");
+			await p.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+			await p.mouse.down();
+			await p.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 12 });
+			await p.mouse.up();
+			await p
+				.getByText(/^Moved Gloom Coffee to Sat Dec 5, position \d+ of \d+\./)
+				.first()
+				.waitFor({ timeout: 5_000 });
+		}),
+	},
+	{
 		name: "ledger: a move onto a locked day is refused in words",
 		path: LEDGER,
 		run: onLedger(
@@ -2743,7 +2987,7 @@ const ledgerEdits = () => [
 		forced: true,
 		run: onLedger(
 			pressEntry("Lurch Hardware"),
-			(p) => p.getByLabel("Amount").fill("abc"),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("abc"),
 			(p) => p.getByLabel("Which day?").fill("2030-01-01"),
 			press("Save changes"),
 			seeText(/^Nothing was saved/),
@@ -3039,7 +3283,7 @@ interactions.push(
 		path: LEDGER,
 		run: onLedger(
 			openAdd,
-			(p) => p.getByLabel("Amount").fill("12.50"),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("12.50"),
 			(p) => p.getByLabel("What is it?").fill("coffee"),
 			(p) => p.getByLabel("Which day?").fill("2026-12-01"),
 			press("Add transaction"),
@@ -3056,7 +3300,7 @@ interactions.push(
 		forced: true,
 		run: onLedger(
 			openAdd,
-			(p) => p.getByLabel("Amount").fill("6.40"),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("6.40"),
 			(p) => p.getByLabel("What is it?").fill("tea"),
 			press("Add transaction"),
 			(p) => p.getByRole("button", { name: "Undo adding tea" }).waitFor({ timeout: 5_000 }),
@@ -3129,6 +3373,7 @@ const result = await runA11yChecks({
 				"reconcile?as=admin&mock=noruns",
 				"reconcile?as=admin&mock=cleanrun",
 				"reconcile?as=admin&mock=failedpull",
+				"reconcile?as=admin&mock=undone",
 				"reconcile?as=admin&mock=loading",
 				"reconcile?as=admin&mock=error",
 				"reconcile",
@@ -3185,12 +3430,18 @@ const result = await runA11yChecks({
 				"bob?as=admin&mock=error",
 				"bob",
 				"plans?as=member",
+				"report?as=member",
 				"plans?as=admin",
 				"plans?as=member&plans=empty",
 				"plans?as=member&plans=lean",
 				"plans?as=member&mock=loading",
 				"plans?as=member&mock=error",
 				"plans",
+				"report?as=member",
+				"report?as=admin",
+				"report?as=member&bugreport=off",
+				"report?as=member&mock=loading",
+				"report?as=member&mock=error",
 				"money-movements?as=admin",
 				"money-movements?as=admin&movements=empty",
 				"money-movements?as=admin&movements=problems",
@@ -3239,6 +3490,10 @@ const result = await runA11yChecks({
 				"recurring?as=admin&recurring=problems",
 				"envelopes?as=admin",
 				"envelopes?as=member",
+				"bill-calendar?as=admin",
+				"bill-calendar?as=member",
+				"bill-calendar?as=admin&mock=bad",
+				"bill-calendar?as=member&mock=tight",
 				"envelopes/groceries?as=admin",
 				"envelopes/fester?as=admin",
 				"bob?as=admin",

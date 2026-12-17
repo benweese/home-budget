@@ -3,7 +3,11 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { API_ROUTES } from "../../src/api/access.ts";
 import { privacyFor, PRIVATE_NAME } from "../../src/api/privacy.ts";
 import type { Household } from "../../src/api/load.ts";
-import { envelopesSnapshotSchema } from "@home-budget/core/wire";
+import {
+	auditHistoryPageSchema,
+	envelopesSnapshotSchema,
+	yearReviewViewSchema,
+} from "@home-budget/core/wire";
 import { call, client, ok, seedApi, sql } from "./helpers.ts";
 import { OTHER_KEY, TEST_KEY } from "../simplefin/keys.ts";
 
@@ -84,6 +88,9 @@ describe("a private envelope", () => {
 			"/api/dashboard",
 			"/api/dashboard?layout=admin",
 			"/api/dashboard?layout=member",
+			"/api/insights",
+			"/api/year-review",
+			"/api/year-review?year=2026",
 		];
 		for (const [as, secret] of [
 			["morticia", /train|trains/i],
@@ -94,6 +101,60 @@ describe("a private envelope", () => {
 				expect(res.status, `${as} ${path}`).toBe(200);
 				const body = await res.text();
 				expect(body, `${as} must not see the other person's private envelope in ${path}`).not.toMatch(secret);
+			}
+		}
+	});
+
+	// The $30.00 more in her envelope is the charge the file's `surprise` setup already made.
+	test("the year in review counts another person's private envelope and a purchase ticked Private, and names neither", async () => {
+		const buy = async (
+			id: string,
+			cents: number,
+			note: string,
+			envelope: string,
+			privateBy: string | null,
+		) => {
+			await sql(
+				`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_by, created_at, updated_at, private_by)
+				 VALUES ('${id}', '2026-12-02', -${String(cents)}, 'posted', 'typed', 0, '${note}', 'morticia', 'morticia', '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z', ${privateBy === null ? "NULL" : `'${privateBy}'`})`,
+			);
+			await sql(
+				`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) VALUES ('${id}', 0, '${envelope}', ${String(cents)})`,
+			);
+		};
+		await buy("yr-cobweb", 31_300, "Cobweb Boutique", "surprise", null);
+		await buy("yr-locomotive", 6_500, "Gomez Locomotive Ltd", "trains", null);
+		await buy("yr-hush", 4_100, "Hush Hush Gifts", "eatingout", "morticia");
+		await buy("yr-rail", 2_700, "Gomez Rail Sundries", "eatingout", "gomez");
+		const read = async (as: "gomez" | "morticia") =>
+			yearReviewViewSchema.parse(await (await call("/api/year-review", { as })).json());
+		const gomez = await read("gomez");
+		const gomezText = JSON.stringify(gomez);
+		// Gomez never reads Morticia's envelope or what she ticked Private: both count, as "Private" and as a private total.
+		expect(gomezText).not.toMatch(/Fester surprise|Cobweb|Hush|surprise/i);
+		expect(gomez.byEnvelope.find((r) => r.hidden)).toMatchObject({ name: "Private", cents: 31_300 + 3_000 });
+		expect(gomez.merchants.rows.some((r) => r.name === "Hush Hush Gifts")).toBe(false);
+		expect(gomez.merchants.privateCents).toBeGreaterThanOrEqual(4_100);
+		// His own private envelope and his own tick are named to him.
+		expect(gomez.byEnvelope.find((r) => r.id === "trains")).toMatchObject({ hidden: false });
+		expect(gomez.merchants.rows.some((r) => r.name.includes("Gomez Rail Sundries"))).toBe(true);
+		const morticia = await read("morticia");
+		const morticiaText = JSON.stringify(morticia);
+		expect(morticiaText).not.toMatch(/train|Locomotive|Model Rail|Gomez Rail/i);
+		expect(morticia.byEnvelope.find((r) => r.id === "surprise")).toMatchObject({
+			name: "Fester surprise",
+			hidden: false,
+			cents: 31_300 + 3_000,
+		});
+		expect(morticia.byEnvelope.some((r) => r.hidden && r.name === "Private")).toBe(true);
+		expect(morticia.merchants.rows.some((r) => r.name === "Hush Hush Gifts")).toBe(true);
+		expect(morticia.merchants.privateCents).toBeGreaterThanOrEqual(2_700);
+		// The totals are the same for both people; only what is named differs.
+		expect(morticia.totalCents).toBe(gomez.totalCents);
+		expect(morticia.count).toBe(gomez.count);
+		for (const view of [gomez, morticia]) {
+			for (const id of view.byEnvelope.filter((r) => r.hidden).map((r) => r.id)) {
+				expect(id).toMatch(/^private-\d+$/);
 			}
 		}
 	});
@@ -157,6 +218,47 @@ describe("a private envelope", () => {
 		expect(ids).not.toContain("surprise");
 		expect(ids).not.toContain("private-1");
 		expect(ids).not.toContain("private-2");
+	});
+
+	test("the cleanup wizard (admin only) leaves a Member's private lines out whole: no step, no count, no example", async () => {
+		// Three bank lines in her private envelope, one of them also tagged in its note, and one ticked Private.
+		for (const [id, note, envelope, privateBy] of [
+			["entry-960", "WRAPPING PAPER BAZAAR", "surprise", undefined],
+			["entry-961", "WRAPPING PAPER BAZAAR", "surprise", undefined],
+			["entry-962", "WRAPPING PAPER BAZAAR #surprise", undefined, undefined],
+			["entry-963", "WRAPPING PAPER BAZAAR", undefined, "morticia"],
+		] as const) {
+			await sql(
+				`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, private_by, created_at, updated_at)
+				 VALUES ('${id}', '2026-12-02', -1800, 'posted', 'bank', 0, '${note}', 'morticia', ${privateBy === undefined ? "NULL" : `'${privateBy}'`}, '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z')`,
+			);
+			if (envelope !== undefined) {
+				await sql(
+					`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) VALUES ('${id}', 0, '${envelope}', 1800)`,
+				);
+			}
+		}
+		const res = await call("/api/aliases/cleanup-wizard", { as: "gomez" });
+		expect(res.status).toBe(200);
+		const body = await res.text();
+		expect(body).not.toMatch(/WRAPPING|BAZAAR|surprise|1800/i);
+		expect((await call("/api/aliases/cleanup-wizard", { as: "morticia" })).status).toBe(403);
+	});
+
+	test("the cleanup wizard never prints the name of an alias tied to another person's private envelope", async () => {
+		// An alias for her private envelope and a line its words fit: whatever the wizard says about that line, the alias's name
+		// is not in it (core's own test covers the wording).
+		await sql(
+			`INSERT INTO aliases (id, match, merchant, envelope_id, created_at)
+			 VALUES ('alias-960', 'MOTH BALL EMPORIUM', 'Hidden Moth Gift', 'surprise', '2026-12-01T12:00:00Z')`,
+		);
+		await sql(
+			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_at, updated_at)
+			 VALUES ('entry-964', '2026-12-02', -1800, 'posted', 'bank', 0, 'MOTH BALL EMPORIUM', 'household', '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z')`,
+		);
+		const res = await call("/api/aliases/cleanup-wizard", { as: "gomez" });
+		expect(res.status).toBe(200);
+		expect(await res.text()).not.toMatch(/Hidden Moth/i);
 	});
 
 	test("the weekly amounts of an envelope carry no name to leak", async () => {
@@ -452,5 +554,43 @@ describe("a stored SimpleFIN connection never appears in any answer", () => {
 		}
 		const gone = await call("/api/simplefin", { as: "gomez", method: "DELETE", bindings: withKey });
 		expect(leak(await gone.text())).toBeUndefined();
+	});
+});
+
+describe("the change history and the undo offer (MR-370, MR-371)", () => {
+	test("hold nothing of a private envelope or its charge, for the Admin either", async () => {
+		// Morticia's audit lines for the private charge hold its words, as the page editors' lines do.
+		await sql(
+			`INSERT INTO audit_log (at, actor_kind, actor_id, action, table_name, record_id, before, after)
+			 VALUES ('2026-12-02T12:00:00.000Z', 'person', 'morticia', 'create', 'entries', 'entry-950', NULL,
+			 '{"note":"Wrapping paper #surprise:30","envelope":"Fester surprise","amountCents":-3000}')`,
+		);
+		await sql(
+			`INSERT INTO audit_log (at, actor_kind, actor_id, action, table_name, record_id, before, after)
+			 VALUES ('2026-12-02T12:01:00.000Z', 'person', 'morticia', 'update', 'envelopes', 'surprise',
+			 '{"name":"Fester surprise"}', '{"name":"Fester surprise two"}')`,
+		);
+		for (const path of [
+			"/api/reconcile/history",
+			"/api/reconcile/history?area=lines",
+			"/api/reconcile/history?area=envelopes",
+		]) {
+			const res = await call(path, { as: "gomez" });
+			expect(res.status, path).toBe(200);
+			const text = await res.text();
+			expect(text, path).not.toMatch(/Fester|Wrapping|surprise|entry-950|3000|30\.00/);
+		}
+		// The undo offer is counts and a run's id only.
+		const offer: unknown = JSON.parse(await (await call("/api/reconcile", { as: "gomez" })).text());
+		expect(
+			JSON.stringify(typeof offer === "object" && offer !== null && "undo" in offer ? offer.undo : offer),
+		).not.toMatch(/Fester|Wrapping|surprise|entry-/);
+		// It does list that something changed, by whom, and nothing more.
+		const raw: unknown = JSON.parse(
+			await (await call("/api/reconcile/history?area=envelopes", { as: "gomez" })).text(),
+		);
+		const first = auditHistoryPageSchema.parse(raw).lines.at(0);
+		expect(first).toMatchObject({ actor: "morticia", verb: "changed", noun: "envelope" });
+		expect(Object.keys(first ?? {}).sort()).toEqual(["actor", "area", "at", "id", "noun", "verb"]);
 	});
 });

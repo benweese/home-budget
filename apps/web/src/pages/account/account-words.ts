@@ -19,12 +19,27 @@ export const ACCOUNT_WORDS = {
 	nameSaving: "Saving…",
 	nameSaved: (name: string): string => `Saved. You are now ${name}.`,
 
-	// Your picture
-	pictureHeading: "Your picture",
-	pictureIntro: "Pick one of the built-in pictures, or show your initials. The app doesn't take photos.",
-	pictureLegend: "Picture",
-	pictureSave: "Save picture",
-	pictureSaved: (label: string): string => `Saved. Your picture is now ${label.toLowerCase()}.`,
+	// Your avatar: a colour and an icon, or your own picture
+	pictureHeading: "Your avatar",
+	pictureIntro:
+		"Pick a colour and an icon, or upload your own picture. The icon or your initials always show on the colour. Everyone in the household can see it.",
+	pictureLegend: "Icon",
+	colourLegend: "Colour",
+	previewLabel: "How it looks",
+	previewNote: (name: string): string => `This is ${name}'s avatar.`,
+	uploadLabel: "Or upload your own picture",
+	uploadHint:
+		"A JPEG, PNG or WebP under 10 MB. The app crops it to a square and shrinks it to 96 pixels. Where and when it was taken is left out.",
+	uploadReading: "Getting your picture ready…",
+	uploadReady: "Your picture is ready. It is used when you save.",
+	uploadReplaces: "Your picture shows instead of the colour and icon. Remove it to go back to them.",
+	removePicture: "Remove picture",
+	removePending: "Your picture will be removed when you save.",
+	cancel: "Cancel",
+	pictureSave: "Save avatar",
+	pictureSaved: "Saved. Your avatar is updated.",
+	pictureSavedPicture: "Saved. Your picture is your avatar.",
+	pictureSavedRemoved: "Saved. Your picture is gone, and your colour and icon show again.",
 
 	// Your phone
 	phoneHeading: "Your phone",

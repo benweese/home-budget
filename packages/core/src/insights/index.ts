@@ -1,6 +1,7 @@
 export * from "./build.ts";
 export * from "./highlights.ts";
 export * from "./months.ts";
+export * from "./trend.ts";
 export * from "./types.ts";
 export {
 	barPercents,

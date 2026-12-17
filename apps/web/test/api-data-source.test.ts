@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { RECONCILE_ACTIONS, bobChipsFor, parseIsoDate } from "@home-budget/core";
+import { RECONCILE_ACTIONS, bobChipsFor, cleanupWizardSnapshot, parseIsoDate } from "@home-budget/core";
 import type { RecurringSaveBody } from "@home-budget/core/wire";
+import { PICTURE_JPEG, PICTURE_PNG } from "@home-budget/mocks";
 import {
 	aliasesSnapshot,
+	cleanupWizardLines,
+	cleanupWizardRead,
 	cardsSnapshot,
 	demoNow,
 	envelopesSnapshot,
@@ -33,8 +36,14 @@ interface Call {
 function fakeServer(
 	answer: (call: Call) => Response | Promise<Response>,
 	who: "member" | "admin" = "member",
+	people: readonly unknown[] = [
+		{ id: "gomez", name: "Gomez", avatar: "badge-1" },
+		{ id: "morticia", name: "Morticia", avatar: null },
+	],
 ) {
 	const calls: Call[] = [];
+	/** The query string of each call in `calls`, in the same order. */
+	const searches: string[] = [];
 	const send: typeof fetch = async (input, init) => {
 		const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost");
 		const call: Call = {
@@ -48,18 +57,15 @@ function fakeServer(
 				: json({ person: { id: "morticia", name: "Morticia" }, role: "member" });
 		}
 		if (call.path === "/api/people") {
-			return json({
-				people: [
-					{ id: "gomez", name: "Gomez", avatar: "badge-1" },
-					{ id: "morticia", name: "Morticia", avatar: null },
-				],
-			});
+			return json({ people });
 		}
 		calls.push(call);
+		searches.push(url.search);
 		return answer(call);
 	};
 	return {
 		calls,
+		searches,
 		open: (extra: { readonly token?: string } = {}) =>
 			createApiDataSource({ base: "http://localhost", fetch: send, ...extra }),
 	};
@@ -1013,6 +1019,21 @@ describe("the Aliases page", () => {
 		expect(server.calls).toEqual([{ method: "GET", path: "/api/aliases/snapshot", body: undefined }]);
 	});
 
+	it("reads GET /api/aliases/cleanup-wizard for the cleanup wizard and sends nothing with it", async () => {
+		const wizard = cleanupWizardSnapshot({
+			read: cleanupWizardRead,
+			snapshot: table,
+			lines: cleanupWizardLines("list"),
+		});
+		const server = admin(() => json(wizard));
+		expect(await (await server.open()).cleanupWizard()).toEqual(wizard);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/aliases/cleanup-wizard", body: undefined }]);
+		const odd = await admin(() => json({ groups: "none", secret: "do-not-quote" })).open();
+		const error: unknown = await odd.cleanupWizard().catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(DataSourceError);
+		expect(String(error)).not.toContain("do-not-quote");
+	});
+
 	it("reads GET /api/aliases/names for the type-ahead and sends nothing with it", async () => {
 		const names = { names: [{ name: "Cobweb Subscription Box", match: "Cobweb" }, { name: "Crypt Card" }] };
 		const server = admin(() => json(names));
@@ -1321,6 +1342,7 @@ describe("the Aliases page", () => {
 		const source = await fakeServer(forbidden).open();
 		for (const call of [
 			() => source.aliasesSnapshot(),
+			() => source.cleanupWizard(),
 			() => source.saveAlias(body),
 			() => source.removeAlias("alias-1", "press-alias-0004"),
 		]) {
@@ -1347,6 +1369,7 @@ describe("the Aliases page", () => {
 		}).open();
 		for (const call of [
 			() => down.aliasesSnapshot(),
+			() => down.cleanupWizard(),
 			() => down.saveAlias(body),
 			() => down.removeAlias("alias-1", "press-alias-0005"),
 		]) {
@@ -2276,6 +2299,8 @@ describe("the Account page's calls", () => {
 	const PROFILE = {
 		name: "Morticia",
 		avatar: "badge-2",
+		colour: null,
+		picture: null,
 		phoneEnd: "4567",
 		cards: [{ id: "card-9", last4: "1031" }],
 	};
@@ -2330,6 +2355,53 @@ describe("the Account page's calls", () => {
 		answer = { kind: "refused", field: "name", error: "Enter your name." };
 		await source.saveAccountProfile({ field: "name", name: "" });
 		expect((await source.session()).displayNames["morticia"]).toBe("Morticia Addams");
+	});
+
+	it("the avatar's colour and picture go in the same PUT, and the session carries them at once, for everyone's avatars", async () => {
+		const answer = {
+			kind: "saved",
+			profile: { ...PROFILE, avatar: "bobcat", colour: "green", picture: PICTURE_PNG },
+		};
+		const server = fakeServer(() => json(answer));
+		const source = await server.open();
+		await source.saveAccountProfile({
+			field: "avatar",
+			avatar: "bobcat",
+			colour: "green",
+			picture: PICTURE_PNG,
+		});
+		expect(server.calls).toEqual([
+			{
+				method: "PUT",
+				path: "/api/account",
+				body: { field: "avatar", avatar: "bobcat", colour: "green", picture: PICTURE_PNG },
+			},
+		]);
+		const session = await source.session();
+		expect(session.looks["morticia"]).toEqual({ colour: "green", picture: PICTURE_PNG });
+		expect(session.avatars["morticia"]).toBe("bobcat");
+		// Gomez is untouched.
+		expect(session.looks["gomez"]).toEqual({ colour: null, picture: null });
+	});
+
+	it("reads everyone's colour and picture from the people list; a bad picture or colour reads as none, and a server that sends neither is fine", async () => {
+		const server = fakeServer(() => json({}), "member", [
+			{ id: "gomez", name: "Gomez", avatar: "badge-1", colour: "pink", picture: PICTURE_JPEG },
+			{
+				id: "morticia",
+				name: "Morticia",
+				avatar: null,
+				colour: "red",
+				picture: "https://example.test/me.png",
+			},
+			{ id: "wednesday", name: "Wednesday", avatar: null },
+		]);
+		const session = await (await server.open()).session();
+		expect(session.looks).toEqual({
+			gomez: { colour: "pink", picture: PICTURE_JPEG },
+			morticia: { colour: null, picture: null },
+			wednesday: { colour: null, picture: null },
+		});
 	});
 
 	it("adds a card with the digits and the press's id, and removes one by its id in the body", async () => {
@@ -2526,6 +2598,48 @@ describe("Insights", () => {
 		await expect(down.getInsights()).rejects.toBeInstanceOf(DataSourceError);
 		const broken = await fakeServer(() => json({ error: "Not today." }, 500)).open();
 		await expect(broken.getInsights()).rejects.toBeInstanceOf(DataSourceError);
+	});
+});
+
+describe("Year in review", () => {
+	it("reads GET /api/year-review, with the year when one is asked, and takes the view as core's schema has it", async () => {
+		const view = await createMockDataSource({ as: "member", now: demoNow }).getYearReview();
+		const server = fakeServer(() => json(view));
+		const source = await server.open();
+		expect(await source.getYearReview()).toEqual(view);
+		await source.getYearReview(2025);
+		expect(server.calls).toEqual([
+			{ method: "GET", path: "/api/year-review", body: undefined },
+			{ method: "GET", path: "/api/year-review", body: undefined },
+		]);
+		expect(server.searches).toEqual(["", "?year=2025"]);
+	});
+
+	it("never takes an answer that isn't a year in review (a missing part, a stray field, a wrong state)", async () => {
+		const view = await createMockDataSource({ as: "member", now: demoNow }).getYearReview();
+		const wrongState = { ...view, insights: view.insights.map((i) => ({ ...i, state: "maybe" })) };
+		for (const body of [
+			{ ...view, insights: undefined },
+			{ ...view, extra: 1 },
+			wrongState,
+			{ nothing: true },
+		]) {
+			const source = await fakeServer(() => json(body)).open();
+			await expect(source.getYearReview()).rejects.toBeInstanceOf(DataSourceError);
+		}
+	});
+
+	it("says in words that it can't reach the server, and gives the server's own words for a refused year", async () => {
+		const down = await fakeServer(() => {
+			throw new TypeError("network down");
+		}).open();
+		await expect(down.getYearReview()).rejects.toMatchObject({
+			message: "Can't reach the server right now.",
+		});
+		const refused = await fakeServer(() =>
+			json({ error: { code: "invalid_request", message: "Some of what you sent isn't valid." } }, 400),
+		).open();
+		await expect(refused.getYearReview(1999)).rejects.toMatchObject({ status: 400 });
 	});
 });
 
@@ -2772,6 +2886,53 @@ describe("the Tags page and the pickers' list", () => {
 			() => down.archiveTag("tag-1", { requestId: "press-tag-0005", basis: "b", archived: true }),
 		]) {
 			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
+		}
+	});
+});
+
+describe("Report a problem", () => {
+	const error = (code: string, status: number) => json({ error: { code, message: "Plain words." } }, status);
+
+	it("reads whether it is set up from GET /api/bug-report", async () => {
+		const server = fakeServer(() => json({ on: true }));
+		expect(await (await server.open()).bugReportStatus()).toEqual({ on: true });
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/bug-report", body: undefined }]);
+		const odd = fakeServer(() => json({ on: "yes" }));
+		await expect((await odd.open()).bugReportStatus()).rejects.toBeInstanceOf(DataSourceError);
+	});
+
+	it("sends exactly the words and the page, and answers the number it was logged under", async () => {
+		const server = fakeServer(() => json({ number: 12 }));
+		const result = await (await server.open()).sendBugReport({ text: "It broke", page: "/ledger" });
+		expect(result).toEqual({ kind: "logged", number: 12 });
+		expect(server.calls).toEqual([
+			{ method: "POST", path: "/api/bug-report", body: { text: "It broke", page: "/ledger" } },
+		]);
+	});
+
+	it.each([
+		["not set up (503)", error("not_set_up", 503), { kind: "off" }],
+		["over the hour (429)", error("report_limit", 429), { kind: "limit" }],
+		["GitHub refusing (502)", error("upstream_failed", 502), { kind: "failed" }],
+		["refused words (400)", error("invalid_request", 400), { kind: "refused", message: "Plain words." }],
+	])("%s is an answer, not an error", async (_name, response, expected) => {
+		const server = fakeServer(() => response);
+		expect(await (await server.open()).sendBugReport({ text: "It broke" })).toEqual(expected);
+	});
+
+	it("any other failure, an odd answer or no connection is a DataSourceError", async () => {
+		for (const response of [
+			error("internal", 500),
+			error("unauthorized", 401),
+			// A general write limit (a 429 of any other code) is not this route's hourly limit: it is an error, never "limit".
+			error("rate_limited", 429),
+			json({ number: "twelve" }),
+			json({ number: 0 }),
+		]) {
+			const server = fakeServer(() => response);
+			await expect((await server.open()).sendBugReport({ text: "It broke" })).rejects.toBeInstanceOf(
+				DataSourceError,
+			);
 		}
 	});
 });

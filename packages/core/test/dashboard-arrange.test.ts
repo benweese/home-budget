@@ -54,6 +54,8 @@ const WIDE_USUAL = [
 	"insights-envelopes",
 	"insights-stores",
 	"insights-trend",
+	"insights-tags",
+	"year-review",
 ] as const;
 /** The Insights widgets, in the order the app lays them out (after everything else). */
 const INSIGHTS = [
@@ -62,6 +64,8 @@ const INSIGHTS = [
 	"insights-envelopes",
 	"insights-stores",
 	"insights-trend",
+	"insights-tags",
+	"year-review",
 ] as const;
 const PHONE_USUAL = [
 	"verdict",
@@ -78,6 +82,8 @@ const PHONE_USUAL = [
 	"insights-envelopes",
 	"insights-stores",
 	"insights-trend",
+	"insights-tags",
+	"year-review",
 ] as const;
 
 const layoutOf = (mode: DashboardMode, saved?: StoredLayout, role: "admin" | "member" = "admin") =>
@@ -245,7 +251,7 @@ describe("replacing one screen's saved list", () => {
 });
 
 describe("which cards have settings", () => {
-	it("is At a glance (its tiles) and the balance chart (its days), and no other", () => {
+	it("is At a glance (its tiles), the balance chart (its days) and Last few months (its months), and no other", () => {
 		expect(MOVABLE_WIDGETS.map((w) => [w.id, settingsKindOf(w.id)])).toEqual([
 			["verdict", undefined],
 			["job-health", undefined],
@@ -256,7 +262,7 @@ describe("which cards have settings", () => {
 			["chart", "chart"],
 			["envelopes", undefined],
 			["add-charge", undefined],
-			...INSIGHTS.map((id) => [id, undefined]),
+			...INSIGHTS.map((id) => [id, id === "insights-trend" ? "months" : undefined]),
 		]);
 	});
 });
@@ -437,7 +443,7 @@ describe("where a card sits, what is hidden and what a card shows", () => {
 				{ id: "savings", hidden: true },
 			],
 		};
-		const notInsights = (c: { id: string }) => !c.id.startsWith("insights-");
+		const notInsights = (c: { id: string }) => !c.id.startsWith("insights-") && c.id !== "year-review";
 		expect(
 			hiddenCards(layoutOf("wide", saved))
 				.filter(notInsights)
@@ -555,9 +561,9 @@ describe("giving a card a width", () => {
 describe("hiding and adding a card", () => {
 	const wide = layoutOf("wide");
 
-	it("hides a card, which then has no place and is offered under Add a widget", () => {
+	it("hides a card, which then has no place and is offered under Hidden cards", () => {
 		const done = applied("wide", hideWidget(wide, "wide", "savings"));
-		expect(done.words).toBe("Hid Savings. Add puts it back, under Add a widget.");
+		expect(done.words).toBe("Savings hidden. Add it back from Hidden cards or press Undo.");
 		expect(seen(done.layout)).not.toContain("savings");
 		expect(hiddenCards(done.layout).map((c) => c.id)).toEqual(["savings", ...INSIGHTS.slice(1)]);
 		expect(widgetPlace(done.layout, "chart")?.words).toBe("7 of 9");

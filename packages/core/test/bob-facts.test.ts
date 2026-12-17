@@ -165,8 +165,16 @@ describe("the tool catalog", () => {
 		expect(() => bobToolSpec("balances", [])).toThrow(RangeError);
 	});
 
-	it("never lets a verdict be reworded", () => {
-		expect(BOB_TOOLS.filter((s) => !s.explain).map((s) => s.name)).toEqual(["can_i_spend"]);
+	it("never lets a verdict be reworded, nor the words that carry a store's name from a bank line", () => {
+		// The spend check's verdict is never reworded; Insights and the flags name stores from the household's own bank lines, so
+		// their own words are the answer and no model reads them.
+		expect(BOB_TOOLS.filter((s) => !s.explain).map((s) => s.name)).toEqual([
+			"can_i_spend",
+			"insights",
+			"flags",
+			"explain_flag",
+			"year_review",
+		]);
 	});
 });
 
@@ -189,7 +197,17 @@ describe("the chips", () => {
 			"next-payday",
 			"left-this-week",
 			"funds",
+			"subscriptions",
 			"bills-coming",
+			"week-ahead",
+			"year-in-review",
+			"year-hours",
+			"year-leaks",
+			"year-subscriptions",
+			"year-runway",
+			"year-raise",
+			"year-over-budget",
+			"year-weeks",
 			"plan-savings",
 		]);
 	});
@@ -401,6 +419,10 @@ describe("guessToolCall", () => {
 		expect(g("when do we get paid next")).toEqual({ tool: "next_payday" });
 		expect(g("what bills are coming up")).toEqual({ tool: "upcoming" });
 		expect(g("how are the funds")).toEqual({ tool: "funds" });
+		expect(g("any bills this week?")).toEqual({ tool: "week_ahead" });
+		// The week ahead is today and six days: "next week" and "coming week" are another stretch, so they go to the upcoming list.
+		expect(g("what bills are due next week")).toEqual({ tool: "upcoming" });
+		expect(g("what is coming up the coming week")).toEqual({ tool: "upcoming" });
 		expect(g("how much is left in groceries")).toEqual({ tool: "envelopes" });
 		expect(g("tell me a joke")).toBeUndefined();
 	});

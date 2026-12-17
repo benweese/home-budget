@@ -1,14 +1,16 @@
 import type { ComponentChildren } from "preact";
+import { useContext } from "preact/hooks";
 import type { AvatarKey } from "@home-budget/core";
+import { AvatarLooksContext } from "../avatar-looks.ts";
 import { initialsOf, toneOf, type AvatarPerson } from "../avatar-model.ts";
 
 /**
- * The built-in avatars: small original badges drawn right here as inline SVG (nothing is downloaded). Each is a plain
- * shape on a 40 × 40 badge, in the badge's own colour. The data only ever holds the key (`AvatarKey`, from core).
+ * The built-in icons: small original drawings made right here as inline SVG (nothing is downloaded). Each is a plain
+ * shape on a 40 × 40 badge, in the colour the person picked. The data only ever holds the key (`AvatarKey`, from core).
  * `Record<AvatarKey, …>` makes a new key in core a type error until it is drawn here.
  *
- * Shapes are filled with the glyph colour (`hb-avatar-glyph`); a "cut" is drawn in the badge colour, to show a vein
- * or a line through a shape.
+ * Shapes are filled with the glyph colour (`hb-avatar-glyph`); a "cut" is a line drawn in the badge colour, to show a vein,
+ * an eye or a whisker; a "ring" is an outline in the badge colour (an owl's eye).
  */
 const SHAPES: Record<AvatarKey, ComponentChildren> = {
 	// A diamond.
@@ -38,18 +40,93 @@ const SHAPES: Record<AvatarKey, ComponentChildren> = {
 	),
 	// Two hills.
 	"badge-6": <path class="hb-avatar-glyph" d="M7.5 29 16 13.5 21.5 23 25 17.5 32.5 29Z" />,
+	// The bobcat: a face with pointed ears, closed eyes, a nose and cheek ruffs (Bob).
+	bobcat: (
+		<>
+			<path
+				class="hb-avatar-glyph"
+				d="M9 9.5 16.5 14.5Q20 13.5 23.5 14.5L31 9.5 31.5 20.5Q31.5 31 20 32 8.5 31 8.5 20.5Z"
+			/>
+			<path
+				class="hb-avatar-cut"
+				d="M13.5 20.5h4M22.5 20.5h4M18.5 25.5h3M20 25.5v2.5M10 25.5h3.5M26.5 25.5H30"
+			/>
+		</>
+	),
+	// An owl: ear tufts, two big eyes and a beak.
+	owl: (
+		<>
+			<path class="hb-avatar-glyph" d="M10.5 9 16 13.5H24L29.5 9V24Q29.5 32 20 32 10.5 32 10.5 24Z" />
+			<circle class="hb-avatar-ring" cx="15.5" cy="20.5" r="3.6" />
+			<circle class="hb-avatar-ring" cx="24.5" cy="20.5" r="3.6" />
+			<path class="hb-avatar-cut" d="M20 24.5v3.5" />
+		</>
+	),
+	// A fish, facing left, with an eye.
+	fish: (
+		<>
+			<path
+				class="hb-avatar-glyph"
+				d="M6.5 20Q13 11.5 22 14.5 25 16 26.5 18L33.5 12.5V27.5L26.5 22Q25 24 22 25.5 13 28.5 6.5 20Z"
+			/>
+			<path class="hb-avatar-cut" d="M12.5 18v2.5" />
+		</>
+	),
+	// A bird, facing left, with a beak, an eye and a wing.
+	bird: (
+		<>
+			<path
+				class="hb-avatar-glyph"
+				d="M5.5 17 11.5 14.5Q13.5 10 18.5 10 24 10 25 15.5 33.5 14.5 34.5 18 31 19 29.5 20.5 28 29 19.5 29 11 29 11 20.5Z"
+			/>
+			<path class="hb-avatar-cut" d="M14.5 15.5v2.2M15.5 22Q20 26.5 26 21.5" />
+		</>
+	),
+	// A paw print: one pad and four toes.
+	paw: (
+		<>
+			<ellipse class="hb-avatar-glyph" cx="20" cy="25" rx="7.5" ry="6" />
+			<ellipse class="hb-avatar-glyph" cx="10.8" cy="19.5" rx="2.8" ry="3.6" />
+			<ellipse class="hb-avatar-glyph" cx="16.2" cy="13.5" rx="2.8" ry="3.8" />
+			<ellipse class="hb-avatar-glyph" cx="23.8" cy="13.5" rx="2.8" ry="3.8" />
+			<ellipse class="hb-avatar-glyph" cx="29.2" cy="19.5" rx="2.8" ry="3.6" />
+		</>
+	),
+	// A heart.
+	heart: (
+		<path
+			class="hb-avatar-glyph"
+			d="M20 31C8 22.5 9 12 15.5 12 18 12 19.5 13.5 20 15 20.5 13.5 22 12 24.5 12 31 12 32 22.5 20 31Z"
+		/>
+	),
+	// A five-point star.
+	star: (
+		<path
+			class="hb-avatar-glyph"
+			d="M20 8.3 23.1 16.6 31.9 16.9 24.9 22.4 27.3 30.9 20 26 12.7 30.9 15.1 22.4 8.1 16.9 16.9 16.6Z"
+		/>
+	),
 };
 
 /**
- * A person's avatar: a round badge, always the same size (2rem, so it grows with the text), drawn from the person's
- * built-in avatar key, or their initials on a badge coloured from a stable pick when they have none.
+ * A person's avatar: a round badge, always the same size (2rem, so it grows with the text), in one of two forms. Their own
+ * picture, when they uploaded one, is a round `<img>` with no alt text (decoration, like the SVG's `aria-hidden`). Otherwise
+ * it is a colour (the one they picked, else an automatic one) with their icon or their initials drawn on it. The icon or the
+ * initials always show, so the person is never told apart by colour alone; in forced colours the colour goes and the icon
+ * stays, with a visible ring.
  *
  * It is decoration. The person's name is always written next to it ({@link AvatarName}), so the picture is hidden from
- * screen readers (`aria-hidden`, not focusable: the SVG equivalent of `alt=""`) and carries no meaning of its own.
- * Colours come from the tokens (`--hb-color-avatar-*`); forced colours use system colours with a visible ring.
+ * screen readers and carries no meaning of its own. The colour and picture come from the person when they say (a preview in
+ * the Account page's picker), else from the household's looks by id. Colours come from the tokens (`--hb-color-avatar-*`).
  */
 export function Avatar({ person }: { person: AvatarPerson }) {
-	const tone = toneOf(person) + 1;
+	const look = useContext(AvatarLooksContext)[person.id];
+	const colour = person.colour === undefined ? (look?.colour ?? null) : person.colour;
+	const picture = person.picture === undefined ? (look?.picture ?? null) : person.picture;
+	if (picture !== null) {
+		return <img class="hb-avatar hb-avatar-picture" src={picture} alt="" data-avatar="picture" />;
+	}
+	const tone = toneOf(person, colour) + 1;
 	return (
 		<svg
 			class={`hb-avatar hb-avatar--tone-${String(tone)}`}

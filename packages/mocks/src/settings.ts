@@ -17,7 +17,7 @@ import { bankLineWords, demoToday, ownerSettings, people, settings } from "./add
  * The states the page shows: the usual rows, a household that has only the required ones, one with changes waiting, and one
  * whose Add it limit has been turned off (a blank row in force).
  */
-export type SettingsScenario = "list" | "bare" | "scheduled" | "off" | "unset" | "fresh";
+export type SettingsScenario = "list" | "bare" | "scheduled" | "off" | "floor" | "unset" | "fresh";
 
 /** One stored row, as the Worker holds it (a day, the stored text and the label it had). */
 export interface SettingRowRecord {
@@ -73,10 +73,13 @@ export function settingRows(scenario: SettingsScenario = "list"): SettingRowReco
 		...requiredRows(),
 		row("add_sanity_cap", "10000000"),
 		row("family_lender_name", settings.familyLenderName),
+		row("hours_per_week", String(settings.hoursPerWeek)),
 		row("admin_phone", settings.adminPhone),
 		row("tag_aliases", JSON.stringify(settings.tagAliases)),
 	];
 	if (scenario === "off") rows.push(row("add_sanity_cap", "", parseIsoDate("2026-12-01")));
+	// The low-balance alert measures against the cushion unless the household sets a floor: "floor" has one ($300.00).
+	if (scenario === "floor") rows.push(row("low_balance_floor", "30000"));
 	if (scenario === "scheduled") {
 		rows.push(
 			row("cushion", "60000", parseIsoDate("2026-12-20")),

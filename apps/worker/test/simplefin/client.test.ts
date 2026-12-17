@@ -101,7 +101,14 @@ describe("readBankAnswer", () => {
 		expect(a?.balanceDate).toBe("2026-12-03");
 		expect(a?.balanceAt).toBe("2026-12-03T05:30:00.000Z");
 		expect(a?.transactions).toEqual([
-			{ id: "7", amountCents: -125, description: "Cobweb Cafe", pending: false, posted: "2026-12-02" },
+			{
+				id: "7",
+				amountCents: -125,
+				description: "Cobweb Cafe",
+				pending: false,
+				posted: "2026-12-02",
+				postedAt: "2026-12-03T03:00:00.000Z",
+			},
 			{ id: "p", amountCents: -200, description: "Pending thing", pending: true },
 			{ id: "q", amountCents: 300, description: "No posted day, not marked pending", pending: true },
 		]);
