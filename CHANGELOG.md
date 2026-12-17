@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.4.0](https://github.com/benweese/home-budget/compare/v1.3.0...v1.4.0) (2026-12-17)
+
+
+### Features
+
+* bill calendar page ([#307](https://github.com/benweese/home-budget/issues/307)) ([3d513ff](https://github.com/benweese/home-budget/commit/3d513ff21e46cf125eccffdf6bf7db6e72b4e04f))
+* **bob:** read Insights and flags, and explain why a flag was raised ([#285](https://github.com/benweese/home-budget/issues/285)) ([0a7961c](https://github.com/benweese/home-budget/commit/0a7961c421dfe1e5f1bd2a171cf3137c3fe104fc))
+* **envelopes:** goals with dates on funds ([#309](https://github.com/benweese/home-budget/issues/309)) ([b649026](https://github.com/benweese/home-budget/commit/b6490267b7f22c1e2f3976b2ffae304c85710529))
+* low-balance alert in Discord when the forecast dips under a floor ([#312](https://github.com/benweese/home-budget/issues/312)) ([85e2de0](https://github.com/benweese/home-budget/commit/85e2de0f5015a328d37bfbed4aa73af8c2f5a0c0))
+* merchant cleanup wizard for the admin ([#271](https://github.com/benweese/home-budget/issues/271)) ([e2932d4](https://github.com/benweese/home-budget/commit/e2932d4ab78fb581f8a695a471a36bb8eda717e6))
+* offer to make a rule when a charge is moved to another envelope ([#310](https://github.com/benweese/home-budget/issues/310)) ([035e88d](https://github.com/benweese/home-budget/commit/035e88dacb2a62654776fe06aee0c33bb33757a4))
+* **reconcile:** undo the last reconcile and an admin change history ([#280](https://github.com/benweese/home-budget/issues/280)) ([8781d50](https://github.com/benweese/home-budget/commit/8781d50a08e83ec82c46e081d52b987354d74adc))
+* subscription audit in Ask Bob and on the Recurring page ([#306](https://github.com/benweese/home-budget/issues/306)) ([4a58837](https://github.com/benweese/home-budget/commit/4a58837bc1eb122d4320b4612b6927fe9ca72b7a))
+* **web:** a Household setup wizard for the admin ([#286](https://github.com/benweese/home-budget/issues/286)) ([581911e](https://github.com/benweese/home-budget/commit/581911e651df35bb99b9a54a4e86e7d1d566acd5))
+* **web:** drag a Ledger line to a day and a place, with a Move to a day form ([#288](https://github.com/benweese/home-budget/issues/288)) ([2203ffb](https://github.com/benweese/home-budget/commit/2203ffb2163b411688ad9d5ce23a1dce821466b2))
+* **web:** five dashboard columns on a wide desktop, Hide on every card, months setting for Last few months ([#287](https://github.com/benweese/home-budget/issues/287)) ([0e9294b](https://github.com/benweese/home-budget/commit/0e9294bf7f6331f389d665f6b380c202a764042d))
+* **web:** pick an avatar colour and icon, or upload a picture ([#291](https://github.com/benweese/home-budget/issues/291)) ([b98abcc](https://github.com/benweese/home-budget/commit/b98abcc20a8d98cf0a7a44434ee0853704e95e02))
+
+
+### Bug fixes
+
+* **discord:** the low-balance alert uses the cushion when no floor is set ([#325](https://github.com/benweese/home-budget/issues/325)) ([e43408b](https://github.com/benweese/home-budget/commit/e43408bae5c26ca026a88c400c7313642c41f321))
+* **flags:** the most specific recurring item wins a charge ([#329](https://github.com/benweese/home-budget/issues/329)) ([17875a9](https://github.com/benweese/home-budget/commit/17875a9057493a1640f6863ff3ab03046ea64c55))
+* say how far under the cushion a day is, and drop the unused low-balance floor ([#331](https://github.com/benweese/home-budget/issues/331)) ([570c320](https://github.com/benweese/home-budget/commit/570c320cd2aec4c4a44360525aaae17bd2e043ca))
+* say why a forwarded bill didn't post or match ([#324](https://github.com/benweese/home-budget/issues/324)) ([d8ff9e7](https://github.com/benweese/home-budget/commit/d8ff9e701ebcdbf0816de637634bcce76f99c07c))
+* **web:** the Lynx Ledger never scrolls sideways at the largest text on a 320px phone ([#290](https://github.com/benweese/home-budget/issues/290)) ([76e55e2](https://github.com/benweese/home-budget/commit/76e55e206d199905f83cce151e5d384620253e64))
+
 ## [1.3.0](https://github.com/benweese/home-budget/compare/v1.2.0...v1.3.0) (2026-12-15)
 
 
