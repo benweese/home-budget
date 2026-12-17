@@ -3344,7 +3344,7 @@ describe("customizing the dashboard (MR-120)", () => {
 			const top = moveWidgetStep(usual.layouts.wide, "wide", "verdict", -1);
 			expect(top).toEqual({ ok: false, kind: "end", words: "Verdict is already first." });
 			expect(drawn(usual.layouts.phone)).not.toContain("owed-to-family");
-			// Highlights (MR-230) is on for both people; the other four Insights cards wait under Add a widget for both.
+			// Highlights (MR-230) is on for both people; the other four Insights cards wait under Hidden cards for both.
 			expect(drawn(usual.layouts.wide).filter((id) => id.startsWith("insights-"))).toEqual([
 				"insights-highlights",
 			]);

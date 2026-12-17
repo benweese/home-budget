@@ -20,7 +20,7 @@ or keyboard alternative on the same screen.
   saved. The layout model is pure and tested in `packages/core` (`dashboard-grid.ts`, `dashboard-widgets.ts`); the buttons,
   Shift with an arrow, Add, Hide and Undo are the same functions, so the picture and the model cannot drift.
 - **Buttons next to the drag (SC 2.5.7, no exemption).** In edit mode on a wide screen the toolbar for the picked card has
-  Move left, right, up and down, a Width select, Shorter and Taller, and Hide; "Add a widget" lists what is hidden. Shift with
+  Move left, right, up and down, a Width select, Shorter and Taller, and Hide; "Hidden cards" (first called "Add a widget") lists what is hidden. Shift with
   an arrow on a card moves it too. Each says what it did in a `role="status"` line.
 - **Static outside edit mode.** The page draws a CSS grid from the stored places (`--dash-col`, `--dash-row`, `--dash-span`,
   `--dash-rows`) with no script positioning anything. The library is a dynamic import (`import("gridstack")`, its own chunk)
@@ -51,8 +51,9 @@ or keyboard alternative on the same screen.
 - **Preact 11:** no flicker, lost focus or stale props in the component and real-Chromium tests (a trusted mouse drag and a
   corner drag, saved layout checked). Focus is set explicitly after a drag (the library cancels the mouse-down that would have
   focused the card's button).
-- **Zoom and 320px:** the grid is wide screens only (from 56rem), so 200% to 300% zoom and 320px are the phone layout, which
-  has no library and no sideways scroll.
+- **Zoom and 320px:** the grid is wide screens only (from 56rem), so a window made narrow by zoom (200% halves its CSS width,
+  300% takes a third) and 320px are the phone layout when under 56rem, which has no library and no sideways scroll. Zoom never
+  makes five cramped columns: five need 90rem of page, and zoom only shrinks the rem count.
 
 ## Consequences
 
@@ -61,3 +62,19 @@ or keyboard alternative on the same screen.
 - Gridstack has no keyboard story of its own; ours (buttons, Shift and arrows) is the only one, by design.
 - Unverified: WebKit (CI runs Chromium only); a touch drag on iPad is not designed for, and the buttons are the way there.
 - A later widget (flags, inbox, insights) is one row in core's widget table and one view in the web registry.
+
+## Update: five columns on a wide desktop
+
+- **Columns:** the grid is three columns from 56rem and five from 90rem of page (the page's own rem, so larger text counts as a
+  narrower window). The page says which in `data-columns`, the CSS follows it, and the library is started with `column` set to it
+  (`EditGrid` is keyed by the number, so crossing 90rem while editing starts it again). A phone, and a window zoom has made narrower
+  than 56rem, stay one column with the phone's own layout; zoom never makes five cramped columns.
+- **Stored format, still additive, still no migration:** a wide entry gains an optional `cols` (5; none means 3, which is what every
+  layout saved before is). All the cards of a list agree. A layout is drawn as saved on the columns it was made on and on the other
+  number by core's `mapColumns` (each card keeps its share of the row, rounded; rows and heights are kept; a collision is pushed
+  down and settled), so looking never writes and nothing already saved changes meaning. Only an edit saves, and it saves what the
+  person was looking at. The card widths (`cols5` beside `cols` in the widget table) are chosen so the three-column usual row
+  (1, 1, 1) and the five-column one (2, 1, 2) are each other's mapping.
+- **Not chosen:** a separate stored layout per column count (react-grid-layout's breakpoints): two more things to keep in step for
+  every person, for a screen size most people cross rarely; and a 60-column fine grid, which would have turned every stored width
+  into a different number.

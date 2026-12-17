@@ -3,6 +3,7 @@
  * saved), put through a few steps so each state of the editor is drawn by the code that draws it for real.
  */
 
+import type { DashboardMode, GridColumns } from "@home-budget/core";
 import { useEffect, useState } from "preact/hooks";
 import { galleryDashboardSource } from "./gallery-dashboard.ts";
 import { createDashboardController } from "./pages/dashboard/dashboard-controller.ts";
@@ -11,16 +12,28 @@ import { WIDE_SCREEN, useMatchMedia } from "./use-match-media.ts";
 
 export type EditStep = "edit" | "pick-savings" | "hide-savings" | "move-chart";
 
+/** Which screen a state draws: the window's own (the default), a phone's layout, or five columns (when the window is wide enough for a grid at all). */
+export type EditScreen = "window" | "phone" | "five";
+
 export function GalleryDashboardEdit({
 	steps,
 	failSaves,
+	screen = "window",
 }: {
 	steps: readonly EditStep[];
 	failSaves: boolean;
+	screen?: EditScreen;
 }) {
-	const [ctrl] = useState(() => createDashboardController(galleryDashboardSource("okay", failSaves)));
+	const [ctrl] = useState(() =>
+		createDashboardController(
+			galleryDashboardSource("okay", failSaves),
+			undefined,
+			undefined,
+			screen === "five" ? 5 : 3,
+		),
+	);
 	const wide = useMatchMedia(WIDE_SCREEN);
-	const mode = wide ? "wide" : "phone";
+	const mode: DashboardMode = screen !== "phone" && wide ? "wide" : "phone";
 	const state = ctrl.load.value;
 	const [done, setDone] = useState(false);
 	useEffect(() => {
@@ -40,5 +53,7 @@ export function GalleryDashboardEdit({
 		}
 	}, [state.kind, done, steps, ctrl, mode]);
 	if (state.kind !== "ready") return <p>Loading.</p>;
-	return <DashboardReady ctrl={ctrl} home={state.home} />;
+	const columns: GridColumns = screen === "five" ? 5 : 3;
+	const pin = screen === "window" ? undefined : screen === "phone" ? { mode, columns } : { columns };
+	return <DashboardReady ctrl={ctrl} home={state.home} pin={pin} />;
 }

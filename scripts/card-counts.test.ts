@@ -10,11 +10,13 @@ describe("hardCodedCardCounts", () => {
 			'expect(root.querySelectorAll(".grid-stack-item")).toHaveLength(10);',
 			"expect(root.querySelectorAll('.dash-tile').length).toBe(4);",
 			'expect(root.querySelectorAll("[data-arrange-bar]")).toHaveLength(9);',
+			'expect(root.querySelectorAll("[data-edit-hide]")).toHaveLength(10);',
 		].join("\n");
 		expect(hardCodedCardCounts(text)).toEqual([
 			{ line: 1, selector: ".grid-stack-item", count: 10 },
 			{ line: 2, selector: ".dash-tile", count: 4 },
 			{ line: 3, selector: "[data-arrange-bar]", count: 9 },
+			{ line: 4, selector: "[data-edit-hide]", count: 10 },
 		]);
 	});
 

@@ -13,13 +13,13 @@ There is **no AI** in them. Every figure and every sentence is made by plain, te
 | Widget                       | Id                    | What it shows                                                                               | Starts on for         |
 | ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------- | --------------------- |
 | **Highlights**               | `insights-highlights` | Three to five plain sentences: what changed, what rose most, the biggest store and envelope | Both people           |
-| **This month vs last month** | `insights-month`      | This month's days so far against the same days of last month, and last month's whole figure | Nobody (Add a widget) |
+| **This month vs last month** | `insights-month`      | This month's days so far against the same days of last month, and last month's whole figure | Nobody (Hidden cards) |
 | **Spend by envelope**        | `insights-envelopes`  | Each envelope's spending this month, its change on last month and its share                 | Nobody                |
 | **Top stores**               | `insights-stores`     | The five biggest stores this month, and over the last three months                          | Nobody                |
 | **Last few months**          | `insights-trend`      | The total of each month, then each envelope month by month                                  | Nobody                |
 | **Tag totals**               | `insights-tags`       | This month's lines per tag on the tag list, money out and in, and a Private row (MR-276)    | Nobody                |
 
-Both people start with Highlights; the other five are under **Add a widget**. A page with none of them on never asks for
+Both people start with Highlights; the other five are under **Hidden cards** while you are editing (see [Editing the dashboard](./dashboard#editing-the-dashboard)). A page with none of them on never asks for
 them.
 
 ## What counts as spending
@@ -64,7 +64,8 @@ read another person's private name by asking for it.
 
 ## Where it lives
 
-- `packages/core/src/insights/`: `buildInsights(input, { now, months? })` makes the whole view (`InsightsView`: the months,
+- `packages/core/src/insights/`: `trendWindow(view, months)` cuts the view to the last few months one card shows (each envelope's row
+  cut to the same months, with the "only N months so far" note). `buildInsights(input, { now, months? })` makes the whole view (`InsightsView`: the months,
   this-month comparison, envelope rows, store rows, top stores, the trend and `highlights`). Each highlight has a stable
   `kind` and its `facts` (`HIGHLIGHT_KINDS`: `month-vs-last`, `envelope-up`, `envelope-down`, `top-store`, `top-envelope`,
   `monthly-average`, `quiet-month`, `history-short`, `history-empty`), so another part of the app (Bob) can say the
@@ -75,6 +76,21 @@ read another person's private name by asking for it.
   route), one shared read in the dashboard controller, and the widgets in `pages/dashboard/insights-widgets.tsx`.
   The mock's history can be changed with `?insights=history|one-month|partial|empty` for trying the states.
 
+## How many months Last few months shows
+
+Its card has a setting, **Months Last few months shows**: **Last 3 months**, **Last 6 months** or **Last 12 months**. It starts at
+three on a phone, where the card is one bar per month and, under By envelope, one per month for each envelope, and at six on a
+wide screen. It is saved for you and for the screen you set it on, the same way the balance chart's 30, 60 or 90 days is: your
+phone's choice is not your desktop's, and Morticia has her own. The card says what it shows ("Showing the last 3 months.") and,
+when the household has less history than you asked for, says so plainly ("Only 4 months of history so far.") and shows what
+there is. The other four widgets, and the sentences in Highlights, always look at the usual six months, so choosing twelve for
+this card changes nothing else on the page; the page reads twelve months only when a card asks for them, in one read for the most months any card on it wants.
+While a wider read is on its way (you just chose 12), every Insights card keeps the figures it had, and Last few months says what
+those cover; if the wider read fails the old figures stay and the next ask tries again. Only the first read shows "Loading".
+
+To keep the card short, By envelope lists the three envelopes that spent the most in those months, each month on a plain line; the
+rest wait under **Other envelopes (N)**, a native fold (not the same words as the Envelopes card's **More envelopes**, so the two are never mixed up on one page).
+
 ## Ask Bob
 
 Type "what are my insights?" into the Ask Bob box, or ask it on Discord, and [Bob](./bob#insights-flags-and-explain-this-flag-with-no-model)
@@ -84,5 +100,4 @@ the top three stores, "Private purchases, names hidden" and the month by month l
 
 ## Not yet
 
-- A widget setting for how many months to show (the widgets use six).
 - Money movements, income and savings progress are not part of it: this is spending.

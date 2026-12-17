@@ -1072,8 +1072,15 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 			}),
 
 		// The dashboard's Insights widgets: one read for all of them, already summed and worded by core on the server.
-		getInsights: (): Promise<InsightsView> =>
-			call(async () => parsed(await sendWithLogin(`${base}/api/insights`), insightsViewSchema)),
+		getInsights: (months?: number): Promise<InsightsView> =>
+			call(async () =>
+				parsed(
+					await sendWithLogin(
+						`${base}/api/insights${months === undefined ? "" : `?months=${String(months)}`}`,
+					),
+					insightsViewSchema,
+				),
+			),
 
 		// The Year in review page: one read, summed and worded by core on the server. A year is a number the page offered.
 		getYearReview: (year?: number): Promise<YearReviewView> =>

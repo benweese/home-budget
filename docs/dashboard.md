@@ -23,7 +23,7 @@ other pages read. The page decides nothing: it only shows the answer, in words a
    **Envelopes this week**, each its own outlined card.
 7. **Add a charge,** a card that stops at 40rem wide.
 8. **Highlights** (both people's pages start with it): a few plain sentences about where the money went. It is one of five
-   [Insights widgets](./insights); the other four start off and are added with **Add a widget**.
+   [Insights widgets](./insights); the other four start off and are added from **Hidden cards**.
 9. **Help and Emergency links** at the very end.
 
 On a phone every part is there except **Owed to family**, which needs a wider screen, and everything runs in one column.
@@ -130,22 +130,33 @@ nothing can be dragged by accident. What you can do:
   **Move right**, **Move up** and **Move down** in the edit bar (a step trades places with the nearest widget that way, or
   moves one column when nothing is in the way). Shift with an arrow on a picked widget does the same. A widget that has
   nowhere to go says so ("Savings can't go higher.").
-- **Resize.** Drag the corner of a widget, or use the **Width** choice (1, 2 or 3 columns) and **Shorter** and **Taller** in the
-  edit bar. A widget is never shorter than its words need, and the balance chart is at least 2 columns wide. A larger
-  text size makes a widget taller by itself instead of cutting its words off.
-- **Hide and Add.** **Hide** takes a widget off, says so and offers **Undo**. **Add a widget** (above the grid) lists the
-  hidden ones; **Add** puts one in the first free place for its size. The last widget left can't be hidden.
-- **Settings** (At a glance and the balance chart only): which of the four tiles show (at least one), and whether the
-  chart covers 30, 60 or 90 days.
+- **Resize.** Drag the corner of a widget, or use the **Width** choice (1 to 3 columns on three columns, 1 to 5 on five) and
+  **Shorter** and **Taller** in the edit bar. A widget is never shorter than its words need, and the balance chart is at least
+  2 of 3 columns wide (3 of 5). A larger text size makes a widget taller by itself instead of cutting its words off.
+- **Hide, right on the card.** While you are editing, every widget has its own **Hide** button (on its top right corner on a
+  wide screen, in its bar on a phone): no need to pick the widget first. It says "Savings hidden. Add it back from Hidden
+  cards or press Undo." and offers **Undo** (in the edit bar on a wide screen; on a phone, right where the widget was). Focus moves on to the
+  next widget, so a keyboard can go on down the page. The last widget left can't be hidden.
+- **Hidden cards.** The list above the grid shows what you hid; **Add** puts one in the first free place for its size.
+- **Settings** (At a glance, the balance chart and Last few months): which of the four tiles show (at least one), whether the
+  chart covers 30, 60 or 90 days, and how many months Last few months shows (3, 6 or 12; three on a phone and six on a wide
+  screen until you change it, saved for each screen on its own, like the chart's days).
 - **Back to the usual layout** resets the screen you are editing.
 
 Dragging is only a shortcut: every drag has a button next to it, so nothing needs a drag (WCAG 2.2 SC 2.5.7). The edit bar
 sticks to the top of a tall window so its buttons are never far from the widget; every move, resize, hide and add is said
 in a status line, and a save that fails puts the layout back, says so and offers **Try again**.
 
-**Two layouts.** A wide screen and a phone each have their own layout for each person, and the page shows the one that fits
-the screen. "Edit dashboard" edits the one you are looking at and says which ("You are editing the desktop layout"); to
-change the other, open the page on that kind of screen. A phone is one column: each widget has its own bar with **Move up**,
+**Two layouts.** A wide screen and a phone each have their own layout for each person (so it is per person **and** per
+device), and the page shows the one that fits the screen. "Edit dashboard" edits the one you are looking at and says which
+("You are editing the desktop layout"); to change the other, open the page on that kind of screen.
+
+**Three or five columns.** A wide screen is three columns from 56rem and five columns from 90rem (a full-size desktop; the
+sidebar takes 15rem of it, so each column is at least 14rem). Larger text counts as a narrower window, and browser zoom shrinks the window in CSS pixels, so
+it never makes five cramped columns (a narrow enough window is the phone's one column). The layout you save remembers how many columns
+you made it on. Seen on the other number of columns it is drawn by a fixed rule (every card keeps its share of the row, its
+row and its height) and **nothing is saved by looking**: your three-column layout from before is still there, and shows
+on five columns with the same cards in the same order. Only an edit saves, and it saves what you were looking at. A phone is one column: each widget has its own bar with **Move up**,
 **Move down** and **Hide**, and no dragging. The phone starts without Owed to family: Add brings it. See MR-120.
 
 Each edit is saved for that person only (the Member's page keeps its own layouts). A Member never gets a widget that is for
@@ -155,10 +166,10 @@ the admin only.
 
 **The Insights widgets** (Highlights, This month vs last month, Spend by envelope, Top stores, Last few months, Tag totals) are
 cards like the others: add, hide, move and size them the same way. Highlights is on from the start for both people; the other
-five are under **Add a widget**. A page with none of them never asks for them. They share one
+five are under **Hidden cards**. A page with none of them never asks for them. They share one
 read, so five on the page are one request. See [Insights](./insights).
 
-**The Year in review card** (`year-review`, both roles, off to start with: it waits under **Add a widget**) is the year in three lines from
+**The Year in review card** (`year-review`, both roles, off to start with: it waits under **Hidden cards**) is the year in three lines from
 the same figures as the [Year in review](./year-review) page: what was spent so far this year, the biggest leak (or, with the hours a week
 set, what spending cost in hours of work) and the runway if income stopped. Each line is a sentence from core. It says "not enough history
 yet" when nothing is on record, and shows loading and an error with Try again. It reads the review only once it is on the page. It has no
