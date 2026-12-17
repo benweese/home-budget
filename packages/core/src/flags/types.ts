@@ -306,7 +306,6 @@ export interface FlagLimits {
 	};
 	/** At most this many flags are returned: the highest first. */
 	readonly maxFlags: number;
-	/** A Recurring Subscription or fixed bill whose newest posted charge rose against the one before it (MR-280). */
 	/** A bill that comes once a year or less often (MR-380). */
 	readonly bigBill: {
 		/** Only a bill of at least this much. */
@@ -316,6 +315,7 @@ export interface FlagLimits {
 		/** The second warning, this many days before (medium). */
 		readonly nearDays: number;
 	};
+	/** A Recurring Subscription or fixed bill whose newest posted charge rose against the one before it (MR-280). */
 	readonly priceUp: {
 		/** The rise must be at least this much AND at least `minRisePercent` of the earlier charge. */
 		readonly minRiseCents: number;

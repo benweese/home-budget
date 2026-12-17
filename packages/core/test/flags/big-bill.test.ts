@@ -11,6 +11,7 @@ import {
 	type FlagEntry,
 	type FlagRecurring,
 } from "../../src/index.ts";
+import { flagSchema } from "../../src/flags/wire.ts";
 import { ago, bill, charge, d, input, resetIds } from "./support.ts";
 
 beforeEach(resetIds);
@@ -132,6 +133,31 @@ describe("big-bill warnings (MR-380)", () => {
 
 	it("leaves out a bill marked as income, even with money going out", () => {
 		expect(run([yearly(2, 15, 60_000, { kind: "income" })])).toHaveLength(0);
+	});
+
+	it("puts a shifted bill on the bank's day", () => {
+		// Sat Feb 13 2027 is the scheduled day; "after" skips Mon Feb 15 (a bank holiday) to Tue Feb 16.
+		const item = yearly(2, 13, 60_000, {
+			schedule: { unit: "year", every: 1, day: 13, start: d("2025-02-01"), shift: "after" },
+		});
+		const [flag] = run([item]);
+		expect(flag?.date).toBe(d("2027-02-16"));
+		expect(flag?.facts).toMatchObject({ dueDate: "2027-02-16", daysAway: 75 });
+	});
+
+	it("skips a variable bill whose last posted amount is under $100.00, whatever its own amount", () => {
+		expect(run([yearly(2, 15, 60_000, { kind: "variable bill", lastActualCents: -5_000 })])).toHaveLength(0);
+	});
+
+	it("makes a flag the wire schema accepts, for both stages and an estimate", () => {
+		for (const day of ["2026-12-03", "2027-01-20"]) {
+			const raw = bigBillFlags(
+				input({ today: d(day), recurring: [yearly(2, 15, 60_000, { varies: true }), pay()] }),
+				FLAG_LIMITS,
+			);
+			expect(raw).toHaveLength(1);
+			for (const flag of raw) expect(flagSchema.safeParse(flagForViewer(flag, "gomez")).success).toBe(true);
+		}
 	});
 
 	it("draws the stage lines at exactly 90, 31, 30 and 0 days", () => {
