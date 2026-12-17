@@ -11,7 +11,7 @@ import { addDays, compareDates, daysBetween } from "../dates.ts";
 import { canonicalKey } from "../merchants.ts";
 import { formatDay } from "../format.ts";
 import { scheduledDates, type Occurrence } from "../schedule.ts";
-import { flagId, keysMatch, merchantKeyOf, money, plural, rawFlag } from "./shared.ts";
+import { flagId, keyStandsForItem, matchScore, merchantKeyOf, money, plural, rawFlag } from "./shared.ts";
 import type { FlagEntry, FlagLimits, FlagRecurring, FlagSeverity, FlagsInput, RawFlag } from "./types.ts";
 
 /** Whether the item is a bill this rule watches: money out that is not a paycheck, income, a transfer or the old set-aside. */
@@ -44,6 +44,7 @@ export function billPaid(
 	time: Occurrence,
 	entries: readonly FlagEntry[],
 	limits: FlagLimits,
+	items: readonly FlagRecurring[] = [],
 ): boolean {
 	const itemKey = canonicalKey(item.name);
 	const from = addDays(time.actual, -BILL_EARLY_DAYS);
@@ -55,7 +56,8 @@ export function billPaid(
 		if (entry.recurring !== undefined && entry.recurring.itemId !== item.id) return false;
 		if (compareDates(entry.date, from) < 0) return false;
 		const key = merchantKeyOf(entry);
-		if (key !== undefined && keysMatch(itemKey, key)) return true;
+		// A store that fits this item's name is this bill's only when no other item fits it better (Gargoyle Plus claims a Gargoyle Plus charge).
+		if (key !== undefined && matchScore(itemKey, key) > 0) return keyStandsForItem(item, key, items);
 		const diff = Math.abs(entry.amountCents - item.amountCents);
 		return diff * 1000 <= Math.abs(item.amountCents) * limits.missingBill.amountToleranceTenthsPercent;
 	});
@@ -72,7 +74,7 @@ export function missingBillFlags(input: FlagsInput, limits: FlagLimits): RawFlag
 			addDays(input.today, -(rule.graceDays + 1)),
 		);
 		const latest = times.at(-1);
-		if (latest === undefined || billPaid(item, latest, input.entries, limits)) continue;
+		if (latest === undefined || billPaid(item, latest, input.entries, limits, input.recurring)) continue;
 		const daysLate = daysBetween(latest.actual, input.today);
 		out.push(
 			rawFlag({
