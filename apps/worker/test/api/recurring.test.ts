@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
 	parseIsoDate,
 	recurringBasis,
+	ruleAmountRequest,
 	type RecurringRecord,
 	type RecurringSnapshot,
 } from "@home-budget/core";
@@ -883,3 +884,19 @@ describe("two items with one name", () => {
 });
 
 const weekly2 = (start: string) => ({ unit: "week", every: 2, weekday: 2, start, shift: "none" }) as const;
+
+describe("the flag's Yes, update the recurring amount", () => {
+	test("a running subscription takes the charged amount from today, and the old row ends the day before", async () => {
+		const monthly = { unit: "month", every: 1, day: 5, start: "2026-09-05", shift: "none" } as const;
+		const sub = await made1({ name: fresh(), amountCents: -999, kind: "subscription", schedule: monthly });
+		const snap = await snapshot();
+		const request = ruleAmountRequest(sub, 1_299, parseIsoDate("2026-12-02"), snap.today);
+		const res = await post("gomez", { ...request, requestId: requestId() });
+		expect(res.status).toBe(200);
+		const answer = recurringSaveResultSchema.parse(await res.json());
+		expect(answer).toMatchObject({ kind: "saved", change: "changed" });
+		if (answer.kind !== "saved") return;
+		expect((await item(answer.id))?.amountCents).toBe(-1_299);
+		expect((await item(sub.id))?.schedule.end).toBe("2026-12-02");
+	});
+});

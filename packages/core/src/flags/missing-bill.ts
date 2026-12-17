@@ -8,7 +8,6 @@
  */
 
 import { addDays, compareDates, daysBetween } from "../dates.ts";
-import { canonicalKey } from "../merchants.ts";
 import { formatDay } from "../format.ts";
 import { scheduledDates, type Occurrence } from "../schedule.ts";
 import { flagId, keyStandsForItem, matchScore, merchantKeyOf, money, plural, rawFlag } from "./shared.ts";
@@ -46,7 +45,6 @@ export function billPaid(
 	limits: FlagLimits,
 	items: readonly FlagRecurring[] = [],
 ): boolean {
-	const itemKey = canonicalKey(item.name);
 	const from = addDays(time.actual, -BILL_EARLY_DAYS);
 	return entries.some((entry) => {
 		if (entry.status === "planned" || entry.amountCents >= 0) return false;
@@ -57,7 +55,7 @@ export function billPaid(
 		if (compareDates(entry.date, from) < 0) return false;
 		const key = merchantKeyOf(entry);
 		// A store that fits this item's name is this bill's only when no other item fits it better (Gargoyle Plus claims a Gargoyle Plus charge).
-		if (key !== undefined && matchScore(itemKey, key) > 0) return keyStandsForItem(item, key, items);
+		if (key !== undefined && matchScore(item.name, key) > 0) return keyStandsForItem(item, key, items);
 		const diff = Math.abs(entry.amountCents - item.amountCents);
 		return diff * 1000 <= Math.abs(item.amountCents) * limits.missingBill.amountToleranceTenthsPercent;
 	});
