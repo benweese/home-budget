@@ -314,6 +314,8 @@ export interface LedgerSearchRow {
 	readonly envelopeId: string;
 	/** "Groceries", "No envelope" or "Several envelopes". */
 	readonly envelopeLabel: string;
+	/** Set (true) only on a Private line, so a rule is never offered from it (alias names are household-visible). */
+	readonly private?: boolean;
 	/** The line's version: a fix is skipped when the line changed since this was read. */
 	readonly updatedAt: string;
 	/** Whether the line can be put in another envelope here, and the envelopes that covered its day (`""` = none). */
@@ -429,6 +431,7 @@ export function ledgerSearch(
 						: (label.get(only) ?? SEARCH_WORDS.earlierEnvelope),
 			updatedAt: extra.get(line.id)?.updatedAt ?? "",
 			fix: lockedEnvelopeFix(snapshot, line.id, now),
+			...(facts.privateBy === undefined ? {} : { private: true }),
 		};
 	});
 	return {
@@ -447,7 +450,7 @@ export function ledgerSearch(
 /** The lines a person ticked, as the picker and the question read them (the rows of the last search). */
 export type PickedRow = Pick<
 	LedgerSearchRow,
-	"id" | "dayText" | "name" | "amountCents" | "envelopeId" | "envelopeLabel" | "fix"
+	"id" | "dayText" | "name" | "amountCents" | "envelopeId" | "envelopeLabel" | "fix" | "private"
 >;
 
 export interface BulkEnvelopeChoice extends SearchEnvelopeChoice {

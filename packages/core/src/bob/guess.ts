@@ -36,8 +36,11 @@ const UPCOMING = /\b(?:bills?|upcoming|coming up|due|recurring|what(?:'s| is) ne
 const THIS_WEEK = /\b(?:this week|next (?:7|seven) days|week ahead)\b/i;
 const WEEK_BILLS = /\b(?:bills?|due|coming(?: up)?|upcoming|week ahead)\b/i;
 const FUNDS = /\bfunds?\b/i;
+const INSIGHTS = /\b(?:insights?|where (?:is|does) (?:the|our|my) money (?:going|go))\b/i;
+const FLAGS = /\b(?:flags?|flagged)\b/i;
 const YEAR_REVIEW = /\byear in review\b/i;
 const ENVELOPES = /\b(?:envelopes?|left|remaining|budget|groceries|shopping|eating out)\b/i;
+const SUBSCRIPTIONS = /\b(?:subscriptions?|subscribed)\b/i;
 
 const isWordChar = (char: string | undefined): boolean => char !== undefined && /[\p{L}\p{N}]/u.test(char);
 
@@ -136,6 +139,9 @@ function pick(question: string, envelopeNames: readonly string[]): BobToolCall |
 	}
 	if (amounts.length > 1 && SPEND.test(question)) return undefined;
 	if (YEAR_REVIEW.test(question)) return { tool: "year_review" };
+	if (FLAGS.test(question)) return WHY.test(question) ? { tool: "explain_flag" } : { tool: "flags" };
+	if (INSIGHTS.test(question)) return { tool: "insights" };
+	if (SUBSCRIPTIONS.test(question)) return { tool: "subscriptions" };
 	if (WHY.test(question) && LOW.test(question)) return { tool: "explain_low_point" };
 	if (PAYDAY.test(question)) return { tool: "next_payday" };
 	if (BALANCE.test(question) || LOW.test(question)) return { tool: "balances" };

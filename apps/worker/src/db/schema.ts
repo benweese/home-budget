@@ -26,6 +26,7 @@ import {
 	ENTRY_STATUSES,
 	ENVELOPE_KINDS,
 	FLAG_DISMISSAL_KINDS,
+	RECONCILE_CHANGE_KINDS,
 	OCCURRENCE_CHANGE_ACTIONS,
 	type OccurrenceChangeAction,
 	MOVEMENT_KINDS,
@@ -44,6 +45,8 @@ import type {
 	FlagDismissalKind,
 	MovementKind,
 	PaycheckFlag,
+	ReconcileChangeKind,
+	ReconcileUndoRowResult,
 	RecurringKind,
 	RecurringSubkind,
 	Role,
@@ -74,10 +77,23 @@ export const people = sqliteTable(
 		/** What the login service calls this person (Access identity). Set by the owner; never in git. */
 		accessSubject: text("access_subject").unique(),
 		/**
-		 * One of the app's built-in avatar keys (`AVATAR_KEYS` in core), never an image. Empty = show initials. Not
-		 * CHECKed on purpose: a key the app doesn't know is read as empty (`avatarOf`), so the list can change in code alone.
+		 * One of the app's built-in icon keys (`AVATAR_KEYS` in core). Empty = show initials. Not CHECKed on purpose: a key
+		 * the app doesn't know is read as empty (`avatarOf`), so the list can change in code alone.
 		 */
 		avatar: text("avatar"),
+		/**
+		 * The colour this person picked for their avatar (`AVATAR_COLOURS` in core). Empty = the automatic colour. Not CHECKed on
+		 * purpose, like `avatar`: a colour the app doesn't know is read as empty (`avatarColourOf`).
+		 */
+		avatarColour: text("avatar_colour"),
+		/**
+		 * The picture this person uploaded: a `data:image/jpeg|png|webp;base64,...` address of at most 10 KB decoded, written
+		 * only by the Account page after core's `checkAvatarPicture`. Empty = no picture (the colour and icon show). It is
+		 * read with the rest of the row on every request, so the cap is small; it is never put in a snapshot, never logged.
+		 * Not CHECKed on purpose: it is read back through `checkAvatarPicture` too (`pictureOf`), so a row that was edited by
+		 * hand and is no longer a good picture is shown as no picture.
+		 */
+		avatarPicture: text("avatar_picture"),
 		/**
 		 * This person's own order of the dashboard's cards (MR-120): a JSON list of card ids. Empty = the app's own order.
 		 * Not CHECKed on purpose: it is read through `cleanDashboardOrder`, so an id the app no longer knows is left out
@@ -232,6 +248,12 @@ export const envelopes = sqliteTable(
 		goalNote: text("goal_note"),
 		/** 1 = a private plan: hidden from the other person entirely, the admin included (they see only what is set aside). */
 		goalPrivate: bool("goal_private"),
+		/**
+		 * A fund's goal (MR-320): the amount to reach and, optionally, the day to reach it by. Separate from the plan columns above (a
+		 * savings plan has its own). Both null = no goal; a day needs an amount; only a fund has one.
+		 */
+		fundTargetCents: integer("fund_target_cents"),
+		fundTargetDate: text("fund_target_date"),
 	},
 	(t) => [
 		check("envelopes_kind", oneOf(t.kind, ENVELOPE_KINDS)),
@@ -255,6 +277,15 @@ export const envelopes = sqliteTable(
 		check(
 			"envelopes_goal_private",
 			sql`${t.goalPrivate} IS NULL OR ${t.goalPrivate} = 0 OR (${t.kind} = 'budget' AND ${t.private} = 1)`,
+		),
+		check(
+			"envelopes_fund_target",
+			sql`${t.fundTargetCents} IS NULL OR (typeof(${t.fundTargetCents}) = 'integer' AND ${t.fundTargetCents} BETWEEN 1 AND 9007199254740991
+				AND ${t.kind} = 'fund' AND ${t.goalTargetCents} IS NULL)`,
+		),
+		check(
+			"envelopes_fund_target_date",
+			sql`${t.fundTargetDate} IS NULL OR (${t.fundTargetCents} IS NOT NULL AND ${t.fundTargetDate} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(${t.fundTargetDate}) IS ${t.fundTargetDate})`,
 		),
 		check("envelopes_cadence", oneOf(t.cadence, CADENCE_KINDS)),
 		check(
@@ -984,6 +1015,71 @@ export const flagDismissals = sqliteTable(
 );
 
 /**
+ * What one live reconcile run wrote to one entry, kept so the admin can take the run back (docs/reconcile-page.md "Undo the last
+ * run", MR-370). One row per entry a live pull added (`added`) or changed (`changed`, with the entry as it was in `before_json`,
+ * and its roll state), written in the pull's own batch and only for a change that landed. `bank_line_id` is the bank's own id for
+ * the line an `added` entry came from (an opaque id: no amount, date or name). `undone` is the one thing that changes, once: what
+ * the undo did with the row (`reverted`, or left alone because it was `edited` since or is `gone`); a bank line whose added entry was
+ * `reverted` is never added again by a pull (MR-371). Append-only otherwise (migration 0042's triggers).
+ */
+export const reconcileChanges = sqliteTable(
+	"reconcile_changes",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		runId: text("run_id")
+			.notNull()
+			.references(() => reconcileRuns.id),
+		// No foreign key: a Ledger Remove deletes a Planned line for real, and this log must never stop that. A missing entry is "gone".
+		entryId: text("entry_id").notNull(),
+		kind: text("kind").$type<ReconcileChangeKind>().notNull(),
+		bankLineId: text("bank_line_id"),
+		/** JSON of the entry columns a pull changes, and its roll state, as they were; only for a `changed` row. */
+		beforeJson: text("before_json"),
+		undone: text("undone").$type<ReconcileUndoRowResult>(),
+	},
+	(t) => [
+		check("reconcile_changes_kind", oneOf(t.kind, RECONCILE_CHANGE_KINDS)),
+		check(
+			"reconcile_changes_undone",
+			sql`${t.undone} IS NULL OR ${t.undone} IN ('reverted', 'edited', 'gone')`,
+		),
+		check(
+			"reconcile_changes_shape",
+			sql`(${t.kind} = 'added' AND ${t.beforeJson} IS NULL AND ${t.bankLineId} IS NOT NULL) OR (${t.kind} = 'changed' AND ${t.beforeJson} IS NOT NULL AND json_valid(${t.beforeJson}) AND ${t.bankLineId} IS NULL)`,
+		),
+		uniqueIndex("reconcile_changes_run_entry_idx").on(t.runId, t.entryId),
+		index("reconcile_changes_entry_idx").on(t.entryId),
+		index("reconcile_changes_skip_idx").on(t.kind, t.undone),
+	],
+);
+
+/**
+ * One row for a run the admin took back: who, when, what the undo did, and the request id that makes a press idempotent.
+ * A run is undone once (`run_id` is the key). Append-only (migration 0042's triggers).
+ */
+export const reconcileUndos = sqliteTable(
+	"reconcile_undos",
+	{
+		runId: text("run_id")
+			.primaryKey()
+			.references(() => reconcileRuns.id),
+		requestId: text("request_id").notNull(),
+		personId: text("person_id")
+			.notNull()
+			.references(() => people.id),
+		at: text("at").notNull(),
+		reverted: integer("reverted").notNull(),
+		leftAlone: integer("left_alone").notNull(),
+	},
+	(t) => [
+		check("reconcile_undos_at", isoTimestamp(t.at)),
+		check("reconcile_undos_counts", sql`${t.reverted} >= 0 AND ${t.leftAlone} >= 0`),
+		check("reconcile_undos_request", sql`length(${t.requestId}) BETWEEN 8 AND 58`),
+		uniqueIndex("reconcile_undos_request_idx").on(t.requestId),
+	],
+);
+
+/**
  * A Member's request that the admin update the recurring amount behind a price that went up (MR-282, docs/flags.md). Append-only like
  * the other logs (migration 0040's triggers) and never changes the Recurring page: the admin still presses Yes or No. One row per flag
  * id at most (a unique index), so a second press, by anyone, asks nothing new. `flag_id` is a flag's stable id (a hash, no text from the
@@ -1107,6 +1203,8 @@ export const TABLES = [
 	accounts,
 	reconcileRuns,
 	pullLog,
+	reconcileChanges,
+	reconcileUndos,
 	jobHealth,
 	auditLog,
 	bobAsks,

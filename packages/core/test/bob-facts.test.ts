@@ -165,8 +165,16 @@ describe("the tool catalog", () => {
 		expect(() => bobToolSpec("balances", [])).toThrow(RangeError);
 	});
 
-	it("never lets a verdict be reworded", () => {
-		expect(BOB_TOOLS.filter((s) => !s.explain).map((s) => s.name)).toEqual(["can_i_spend", "year_review"]);
+	it("never lets a verdict be reworded, nor the words that carry a store's name from a bank line", () => {
+		// The spend check's verdict is never reworded; Insights and the flags name stores from the household's own bank lines, so
+		// their own words are the answer and no model reads them.
+		expect(BOB_TOOLS.filter((s) => !s.explain).map((s) => s.name)).toEqual([
+			"can_i_spend",
+			"insights",
+			"flags",
+			"explain_flag",
+			"year_review",
+		]);
 	});
 });
 
@@ -189,6 +197,7 @@ describe("the chips", () => {
 			"next-payday",
 			"left-this-week",
 			"funds",
+			"subscriptions",
 			"bills-coming",
 			"week-ahead",
 			"year-in-review",

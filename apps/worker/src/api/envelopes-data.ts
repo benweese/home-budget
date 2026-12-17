@@ -84,6 +84,7 @@ export function envelopeFactsOf(
 								returnedCents: summary.fund.returned,
 								paidBackCents: summary.fund.paidBack,
 								...(summary.fund.adjusted === undefined ? {} : { adjustedCents: summary.fund.adjusted }),
+								...(e.goal === undefined ? {} : { goal: e.goal }),
 							},
 						}),
 				...(e.closedOn === undefined ? {} : { closedOn: e.closedOn }),

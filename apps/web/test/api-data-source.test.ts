@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { RECONCILE_ACTIONS, bobChipsFor, parseIsoDate } from "@home-budget/core";
+import { RECONCILE_ACTIONS, bobChipsFor, cleanupWizardSnapshot, parseIsoDate } from "@home-budget/core";
 import type { RecurringSaveBody } from "@home-budget/core/wire";
+import { PICTURE_JPEG, PICTURE_PNG } from "@home-budget/mocks";
 import {
 	aliasesSnapshot,
+	cleanupWizardLines,
+	cleanupWizardRead,
 	cardsSnapshot,
 	demoNow,
 	envelopesSnapshot,
@@ -33,6 +36,10 @@ interface Call {
 function fakeServer(
 	answer: (call: Call) => Response | Promise<Response>,
 	who: "member" | "admin" = "member",
+	people: readonly unknown[] = [
+		{ id: "gomez", name: "Gomez", avatar: "badge-1" },
+		{ id: "morticia", name: "Morticia", avatar: null },
+	],
 ) {
 	const calls: Call[] = [];
 	/** The query string of each call in `calls`, in the same order. */
@@ -50,12 +57,7 @@ function fakeServer(
 				: json({ person: { id: "morticia", name: "Morticia" }, role: "member" });
 		}
 		if (call.path === "/api/people") {
-			return json({
-				people: [
-					{ id: "gomez", name: "Gomez", avatar: "badge-1" },
-					{ id: "morticia", name: "Morticia", avatar: null },
-				],
-			});
+			return json({ people });
 		}
 		calls.push(call);
 		searches.push(url.search);
@@ -1017,6 +1019,21 @@ describe("the Aliases page", () => {
 		expect(server.calls).toEqual([{ method: "GET", path: "/api/aliases/snapshot", body: undefined }]);
 	});
 
+	it("reads GET /api/aliases/cleanup-wizard for the cleanup wizard and sends nothing with it", async () => {
+		const wizard = cleanupWizardSnapshot({
+			read: cleanupWizardRead,
+			snapshot: table,
+			lines: cleanupWizardLines("list"),
+		});
+		const server = admin(() => json(wizard));
+		expect(await (await server.open()).cleanupWizard()).toEqual(wizard);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/aliases/cleanup-wizard", body: undefined }]);
+		const odd = await admin(() => json({ groups: "none", secret: "do-not-quote" })).open();
+		const error: unknown = await odd.cleanupWizard().catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(DataSourceError);
+		expect(String(error)).not.toContain("do-not-quote");
+	});
+
 	it("reads GET /api/aliases/names for the type-ahead and sends nothing with it", async () => {
 		const names = { names: [{ name: "Cobweb Subscription Box", match: "Cobweb" }, { name: "Crypt Card" }] };
 		const server = admin(() => json(names));
@@ -1325,6 +1342,7 @@ describe("the Aliases page", () => {
 		const source = await fakeServer(forbidden).open();
 		for (const call of [
 			() => source.aliasesSnapshot(),
+			() => source.cleanupWizard(),
 			() => source.saveAlias(body),
 			() => source.removeAlias("alias-1", "press-alias-0004"),
 		]) {
@@ -1351,6 +1369,7 @@ describe("the Aliases page", () => {
 		}).open();
 		for (const call of [
 			() => down.aliasesSnapshot(),
+			() => down.cleanupWizard(),
 			() => down.saveAlias(body),
 			() => down.removeAlias("alias-1", "press-alias-0005"),
 		]) {
@@ -2280,6 +2299,8 @@ describe("the Account page's calls", () => {
 	const PROFILE = {
 		name: "Morticia",
 		avatar: "badge-2",
+		colour: null,
+		picture: null,
 		phoneEnd: "4567",
 		cards: [{ id: "card-9", last4: "1031" }],
 	};
@@ -2334,6 +2355,53 @@ describe("the Account page's calls", () => {
 		answer = { kind: "refused", field: "name", error: "Enter your name." };
 		await source.saveAccountProfile({ field: "name", name: "" });
 		expect((await source.session()).displayNames["morticia"]).toBe("Morticia Addams");
+	});
+
+	it("the avatar's colour and picture go in the same PUT, and the session carries them at once, for everyone's avatars", async () => {
+		const answer = {
+			kind: "saved",
+			profile: { ...PROFILE, avatar: "bobcat", colour: "green", picture: PICTURE_PNG },
+		};
+		const server = fakeServer(() => json(answer));
+		const source = await server.open();
+		await source.saveAccountProfile({
+			field: "avatar",
+			avatar: "bobcat",
+			colour: "green",
+			picture: PICTURE_PNG,
+		});
+		expect(server.calls).toEqual([
+			{
+				method: "PUT",
+				path: "/api/account",
+				body: { field: "avatar", avatar: "bobcat", colour: "green", picture: PICTURE_PNG },
+			},
+		]);
+		const session = await source.session();
+		expect(session.looks["morticia"]).toEqual({ colour: "green", picture: PICTURE_PNG });
+		expect(session.avatars["morticia"]).toBe("bobcat");
+		// Gomez is untouched.
+		expect(session.looks["gomez"]).toEqual({ colour: null, picture: null });
+	});
+
+	it("reads everyone's colour and picture from the people list; a bad picture or colour reads as none, and a server that sends neither is fine", async () => {
+		const server = fakeServer(() => json({}), "member", [
+			{ id: "gomez", name: "Gomez", avatar: "badge-1", colour: "pink", picture: PICTURE_JPEG },
+			{
+				id: "morticia",
+				name: "Morticia",
+				avatar: null,
+				colour: "red",
+				picture: "https://example.test/me.png",
+			},
+			{ id: "wednesday", name: "Wednesday", avatar: null },
+		]);
+		const session = await (await server.open()).session();
+		expect(session.looks).toEqual({
+			gomez: { colour: "pink", picture: PICTURE_JPEG },
+			morticia: { colour: null, picture: null },
+			wednesday: { colour: null, picture: null },
+		});
 	});
 
 	it("adds a card with the digits and the press's id, and removes one by its id in the body", async () => {

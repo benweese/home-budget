@@ -1,5 +1,5 @@
 /**
- * The dashboard's widgets as the page draws them. A wide screen is a CSS grid of three columns: each card sits at the
+ * The dashboard's widgets as the page draws them. A wide screen is a CSS grid of three columns (five from 90rem of page): each card sits at the
  * column, row, width and height of its layout entry (`--dash-col` and friends, set through the CSSOM, which the app's CSP
  * allows), and a row grows with its words, so nothing is ever clipped. A phone is one column in the layout's order.
  * No script positions anything here; the grid library is only loaded while editing (`EditGrid`).
@@ -19,6 +19,8 @@ import { cardBody } from "./widgets.tsx";
 export interface CardDress {
 	/** Drawn above the card's content, inside its cell. */
 	readonly above?: (widget: DashboardWidget) => ComponentChild;
+	/** Drawn where a card the person just hid was (a phone's Undo line); nothing is drawn for a hidden card without it. */
+	readonly hiddenSlot?: (widget: DashboardWidget) => ComponentChild;
 	/** Drawn instead of the card's content (the content is passed in). */
 	readonly wrap?: (widget: DashboardWidget, body: ComponentChild) => ComponentChild;
 }
@@ -46,7 +48,17 @@ export function ViewGrid({
 			cells.push(<div key={widget.id} hidden data-reserved={widget.id} />);
 			continue;
 		}
-		if (widget.hidden) continue;
+		if (widget.hidden) {
+			const slot = dress.hiddenSlot?.(widget);
+			if (slot !== undefined && slot !== null) {
+				cells.push(
+					<div key={widget.id} class="dash-w dash-w--note" data-dash-note={widget.id}>
+						{slot}
+					</div>,
+				);
+			}
+			continue;
+		}
 		const body = cardBody(widget, layout, home, ctrl);
 		if (body === null) continue;
 		const inner = dress.wrap === undefined ? body : dress.wrap(widget, body);
@@ -84,7 +96,7 @@ export function ViewGrid({
 	return (
 		<>
 			{loose}
-			<div class="dash-grid-widgets" data-mode={mode}>
+			<div class="dash-grid-widgets" data-mode={mode} data-columns={wide ? home.columns : 1}>
 				{cells}
 			</div>
 		</>

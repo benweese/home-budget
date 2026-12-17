@@ -21,6 +21,7 @@
 import {
 	answerChip,
 	answerQuestion,
+	answerReadQuestion,
 	answerSpendQuestion,
 	answerWhatIfQuestion,
 	mayBeWhatIfQuestion,
@@ -39,6 +40,7 @@ import {
 	isPlainBorrowQuestion,
 	isPlainSpendQuestion,
 	momentInZone,
+	parseReadQuestion,
 	parseYearReviewQuestion,
 	type BobAnswer,
 	type BobChannel,
@@ -52,6 +54,8 @@ import {
 import { and, eq, isNull } from "drizzle-orm";
 import { clockAt } from "../api/clock.ts";
 import type { Bindings, Clock, Viewer } from "../api/env.ts";
+import { flagsViewFor } from "../api/flags-data.ts";
+import { loadInsights } from "../api/insights-data.ts";
 import { loadHousehold } from "../api/load.ts";
 import { loadJobHealth } from "../api/reconcile-data.ts";
 import { recurringSnapshotOf } from "../api/recurring-data.ts";
@@ -187,6 +191,10 @@ async function loaderFor(db: Db, clock: Clock, asker: BobAsker): Promise<BobSnap
 		// The bills list is for both people (the owner's rule). It holds only what a Member's own snapshot already carries
 		// (`ledger.recurring`: each item's name, amount and schedule), nothing private, and Bob reads only those three from it.
 		recurring: () => recurringSnapshotOf(household, clock),
+		// Insights and the flags are read for the asker as their pages read them (private things masked), each with the id it was
+		// built for, so a tool can check it is the asker's. Only read when a question needs them.
+		insights: async () => ({ viewerId: viewer.id, view: await loadInsights(db, clock, viewer) }),
+		flags: async () => ({ viewerId: viewer.id, view: await flagsViewFor(db, clock, viewer) }),
 		// The year in review is read for the asker as the page reads it (private things masked), with the id it was built for, so a
 		// tool can check it is the asker's. Only read when a question needs it.
 		yearReview: async () => ({ viewerId: viewer.id, view: await loadYearReview(db, clock, viewer) }),
@@ -194,7 +202,8 @@ async function loaderFor(db: Db, clock: Clock, asker: BobAsker): Promise<BobSnap
 }
 
 /**
- * The asker's place for one no-model question (a plain spend check, a year in review question): one counted line of 0 neurons.
+ * The asker's place for one no-model question (a plain spend check, an insights or flags question, a year in review question): one
+ * counted line of 0 neurons.
  * Nothing when it was booked, or the resting answer when they have used up the day's number (`DIRECT_ASKS_PER_DAY`).
  */
 async function takeDirectPlace(
@@ -234,6 +243,14 @@ async function chipSnapshots(loader: BobSnapshotLoader, need: BobNeed): Promise<
 			case "recurring": {
 				const recurring = await loader.recurring?.();
 				return recurring === undefined ? {} : { recurring };
+			}
+			case "insights": {
+				const insights = await loader.insights?.();
+				return insights === undefined ? {} : { insights };
+			}
+			case "flags": {
+				const flags = await loader.flags?.();
+				return flags === undefined ? {} : { flags };
 			}
 			case "year_review": {
 				const yearReview = await loader.yearReview?.();
@@ -411,6 +428,22 @@ async function ask(env: Bindings, input: BobAskInput, now: Date, deps: AskDeps):
 			now,
 		});
 		if (direct !== undefined) return direct.answer;
+	}
+
+	// "What are my insights?", "any flags?", "why is there a flag on Dec 3?": read by core's own patterns and answered from the
+	// Insights and Flags views, worded from facts. No model, no neurons and no place in the asker's typed-question allowance, so it
+	// works while Bob rests or no model is bound. Nothing is written. Like the spend check it leaves one counted line, so a loop of
+	// these can't run up the database: each one loads the household and then the view.
+	if (parseReadQuestion(question) !== undefined) {
+		const stopped = await takeDirectPlace(db, clock, now, asker, input.channel);
+		if (stopped !== undefined) return stopped;
+		const read = await answerReadQuestion({
+			question,
+			asker,
+			snapshotFor: await loaderFor(db, clock, asker),
+			now,
+		});
+		if (read !== undefined) return read.answer;
 	}
 
 	// "How many hours did eating out cost?", "what are my small leaks?", "did my raise go to savings?": read by core's own patterns and

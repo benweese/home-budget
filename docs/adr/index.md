@@ -41,4 +41,6 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0033](./0033-phone-bottom-tab-bar)                               | A bottom tab bar of five icons on a phone, with the Menu as the fifth                | Accepted |
 | [0034](./0034-what-if-is-a-copy-of-the-forecast)                  | What if is the forecast with changes tried on a copy, and nothing is saved           | Accepted |
 | [0035](./0035-what-if-runway-follows-the-scenario-links-and-cuts) | The runway follows the scenario, Bob links to the page, and cuts are ranked by core  | Accepted |
+| [0036](./0036-fund-goals-on-funds)                                | A fund's goal is two columns on the fund, worded by core                             | Accepted |
+| [0037](./0037-ledger-drag-to-a-day-and-a-place)                   | Ledger: drag a line to a day and a place, with Move to a day; no second drag library | Accepted |
 | [0050](./0050-forwarded-bills-by-email)                           | Forwarded bills by email: allowlist, no guessing, a threshold, no bodies kept        | Accepted |

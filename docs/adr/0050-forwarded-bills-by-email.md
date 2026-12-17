@@ -29,7 +29,7 @@ bounces the message back to whoever sent it.
 - **What if not:** a silent drop, never a reply (a reply tells a stranger the address works, and `setReject` is a bounce).
 - **Caps, per hour:** at most 20 audit lines of any kind (10 of them for dropped mail, so strangers can't use up the room for a
   real bill) and 5 Discord posts. Past the 20-line cap a message is ignored before it is read: no parse, no write, no post, no
-  line. Past 5 posts the lines are still written and nothing more is posted until the hour passes (a real bill is then only in the
+  line. Past 5 posts the lines are still written (with `post: "capped"`) and nothing more is posted until the hour passes (a real bill is then only in the
   audit log; set it on the Ledger).
 - **Bounded work:** the raw stream is counted as it is read (not trusted from `rawSize`) and cancelled at 1 MiB; at most 100,000
   characters of text or HTML are read; the HTML-to-text pass is one linear scan (a tag is at most 2,000 characters, an unclosed
@@ -44,7 +44,9 @@ bounces the message back to whoever sent it.
   due date is far from the item's day, or that has no date) is not written: Discord gets "Check this bill" and a person sets it.
   A normal result sets **that month's occurrence only**, never the recurring rule (rule tables are written by people only).
 - **Keep nothing:** no body, subject, sender or address is stored. An audit line holds the outcome, a reason word, the item's id,
-  a month, cents and the first 16 hex digits of SHA-256 of the message id. The same message id twice is handled once.
+  a month, cents, what Discord answered (`post`: `sent`, `off`, `bad-url`, `failed` or `capped`) and the first 16 hex digits of
+  SHA-256 of the message id. The same message id twice is handled once. The `audit_log` is append-only (a trigger refuses an
+  UPDATE), so the line is written **after** the post, with its answer: a crash between the two leaves a post and no line.
 - **Never throw:** every failure ends in an `error` audit line and a normal return, so mail is never bounced by a bug.
 - **One seam for the write:** `setOccurrenceAmount(env, recurringId, month, cents)` in `src/email/occurrence.ts` is the only
   place a month is set. Per-occurrence overrides are on `main` now, but their writer records a signed-in person and is keyed by
@@ -62,7 +64,7 @@ bounces the message back to whoever sent it.
 - A person with the allowlisted address (or control of that mailbox) can post a bill. That is the trust boundary; the threshold
   and the "set one month only, with an undo hint" keep a wrong or forged bill small and visible.
 - A bill the parser can't read gets one Discord line asking a person to set it by hand: nothing is guessed to be helpful.
-- A vendor with a name under 4 letters never matches (too common to trust); give the item a longer alias or set it by hand.
+- A vendor name matches only as whole words, and only with 3 or more letters (a utility called "LES" works; "unless" does not match it). Names under 3 letters, and names that are only a very common word (a short stop-list such as "the", "gas", "pay"), never match by themselves: give the item a longer alias or set it by hand. A 3-letter name still needs the same date and amount checks and exactly one candidate.
 - Email Routing setup is by hand in the Cloudflare dashboard (`docs/bill-email.md`); no config in this repository touches
   Email Routing, DNS or an account.
 

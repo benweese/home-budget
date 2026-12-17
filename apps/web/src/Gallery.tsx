@@ -1,7 +1,14 @@
 import {
+	AVATAR_COLOUR_NAMES,
+	AVATAR_COLOURS,
 	AVATAR_KEYS,
+	AVATAR_NAMES,
+	auditHistoryView,
+	ledgerPlaceForm,
 	parseIsoDate,
 	reconcilePage,
+	type AuditFilter,
+	type AuditLineFacts,
 	type PartnerHelp,
 	type RecentRow,
 	type ReconcileSnapshot,
@@ -12,6 +19,7 @@ import { useEffect, useId, useState } from "preact/hooks";
 import type { AvatarPerson } from "./avatar-model.ts";
 import { AnswerCard } from "./components/AnswerCard.tsx";
 import { AvatarName } from "./components/Avatar.tsx";
+import { GALLERY_PICTURE } from "./gallery-picture.ts";
 import { Banner } from "./components/Banner.tsx";
 import { Button } from "./components/Button.tsx";
 import { ChoiceField } from "./components/ChoiceField.tsx";
@@ -28,6 +36,7 @@ import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { accountStates } from "./gallery-account.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
 import { tidyStates } from "./gallery-tidy.tsx";
+import { cleanupStates } from "./gallery-cleanup.tsx";
 import { findStates } from "./gallery-find.tsx";
 import { searchStates } from "./gallery-search.tsx";
 import { cardsStates } from "./gallery-cards.tsx";
@@ -41,9 +50,11 @@ import { dockStates } from "./gallery-bob-dock.tsx";
 import { bobStates } from "./gallery-bob.tsx";
 import { reportStates } from "./gallery-report.tsx";
 import { flagsStates, lookLaterStates } from "./gallery-flags.tsx";
+import { ruleOfferStates } from "./gallery-rule-offer.tsx";
 import { FlagsContext } from "./pages/flags/flags-context.ts";
 import { LineNoteContext } from "./pages/ledger/LineNote.tsx";
 import { galleryLineNoteStates } from "./gallery-line-note.ts";
+import { billCalendarStates } from "./gallery-bill-calendar.tsx";
 import { plansStates } from "./gallery-plans.tsx";
 import { whatIfStates } from "./gallery-what-if.tsx";
 import { insightsStates } from "./gallery-insights.tsx";
@@ -68,7 +79,7 @@ import {
 	type GalleryLedger,
 } from "./gallery-ledger.ts";
 import { DashboardReady } from "./pages/dashboard/DashboardPage.tsx";
-import { GalleryDashboardEdit, type EditStep } from "./gallery-dashboard-edit.tsx";
+import { GalleryDashboardEdit, type EditScreen, type EditStep } from "./gallery-dashboard-edit.tsx";
 import { BreaksCard } from "./pages/help/BreaksCard.tsx";
 import { DayColumn } from "./pages/ledger/DayColumn.tsx";
 import { LedgerReady, ReorderSwitch, type LedgerActions } from "./pages/ledger/LedgerView.tsx";
@@ -77,12 +88,14 @@ import { galleryEnvelopes, type GalleryEnvelopes } from "./gallery-envelopes.ts"
 import { EnvelopeCardsView } from "./pages/spend/EnvelopeCards.tsx";
 import { MoveMoneyView, type MoveMoneyViewProps } from "./pages/spend/MoveMoney.tsx";
 import { ReconcileView, type ReconcileUi } from "./pages/reconcile/ReconcilePage.tsx";
+import type { ActivityState } from "./pages/reconcile/reconcile-controller.ts";
 import { SettingsView, type SettingsUi } from "./pages/settings/SettingsPage.tsx";
 import { SIMPLEFIN_REFUSAL_WORDS, type SimplefinStatus } from "@home-budget/core/wire";
 import { RecentList, type RecentListProps } from "./pages/spend/RecentlyAdded.tsx";
 import { SelectField } from "./components/SelectField.tsx";
 import { TextField } from "./components/TextField.tsx";
 import { createDragState } from "./move/drag-move.ts";
+import { dayTarget } from "./pages/ledger/EntryButton.tsx";
 
 const ICONS: readonly (readonly [IconName, string])[] = [
 	["check", "Okay"],
@@ -116,6 +129,27 @@ const INITIALS_PEOPLE: readonly AvatarPerson[] = [
 	{ id: "sample-c", name: "Cam", avatar: null },
 	{ id: "sample-d", name: "Dee Ellis", avatar: null },
 ];
+/** Every palette colour, with the person's initials on it: the colour is never the only sign (the letters are always there). */
+const COLOUR_PEOPLE: readonly AvatarPerson[] = AVATAR_COLOURS.map((colour, i) => ({
+	id: `sample-colour-${String(i + 1)}`,
+	name: `${AVATAR_COLOUR_NAMES[colour]} Sample`,
+	avatar: null,
+	colour,
+}));
+/** Every new icon on a picked colour, and an uploaded picture. */
+const NEW_ICON_PEOPLE: readonly AvatarPerson[] = AVATAR_KEYS.slice(6).map((key, i) => ({
+	id: `sample-icon-${String(i + 1)}`,
+	name: `${AVATAR_NAMES[key]} on ${AVATAR_COLOUR_NAMES[AVATAR_COLOURS.at(i + 1) ?? "teal"]}`,
+	avatar: key,
+	colour: AVATAR_COLOURS.at(i + 1) ?? "teal",
+}));
+const PICTURE_PERSON: AvatarPerson = {
+	id: "sample-picture",
+	name: "Picture Sample",
+	avatar: "bobcat",
+	colour: "teal",
+	picture: GALLERY_PICTURE,
+};
 const LONG_NAME: AvatarPerson = {
 	id: "sample-long",
 	name: "Maximilian Alexander Bartholomew Montgomery-Featherstonehaugh",
@@ -325,6 +359,101 @@ const RECON_MANY: ReconcileSnapshot = {
 	),
 	pulls: [],
 };
+// "Undo the last reconcile" (MR-370): the offers the card shows, built on the same run as the history above.
+const RECON_UNDO_RUN = {
+	runId: "g1",
+	startedAt: "2026-12-03T08:00:00Z",
+	added: 3,
+	changed: 2,
+};
+const RECON_UNDO_READY: ReconcileSnapshot = {
+	...RECON_BASE,
+	undo: { kind: "ready", run: RECON_UNDO_RUN, revertAdded: 3, revertChanged: 2, leftEdited: 0, leftGone: 0 },
+};
+const RECON_UNDO_PARTLY: ReconcileSnapshot = {
+	...RECON_BASE,
+	undo: { kind: "ready", run: RECON_UNDO_RUN, revertAdded: 2, revertChanged: 1, leftEdited: 2, leftGone: 1 },
+};
+const RECON_UNDO_DONE: ReconcileSnapshot = {
+	...RECON_BASE,
+	runs: RECON_RUNS.map((r) => (r.id === "g1" ? { ...r, undoneAt: "2026-12-03T09:30:00Z" } : r)),
+	undo: { kind: "undone", run: RECON_UNDO_RUN, at: "2026-12-03T09:30:00Z", reverted: 3, leftAlone: 2 },
+};
+const RECON_UNDO_NOTHING: ReconcileSnapshot = {
+	...RECON_BASE,
+	undo: { kind: "none", reason: "nothing-left", run: RECON_UNDO_RUN },
+};
+const RECON_UNDO_OLD: ReconcileSnapshot = { ...RECON_BASE, undo: { kind: "none", reason: "not-recorded" } };
+const RECON_UNDO_NEVER: ReconcileSnapshot = { ...RECON_NONE, undo: { kind: "none", reason: "never" } };
+
+// The change history (MR-371): lines are who, what kind of thing and when. No amounts, notes or names.
+const reconLine = (
+	n: number,
+	at: string,
+	actor: string | null,
+	area: AuditLineFacts["area"],
+	verb: AuditLineFacts["verb"],
+	noun: AuditLineFacts["noun"],
+	counts?: readonly [number, number],
+): AuditLineFacts => ({
+	id: `a${String(n)}`,
+	at,
+	actor,
+	area,
+	verb,
+	noun,
+	...(counts === undefined ? {} : { counts }),
+});
+const RECON_LINES: AuditLineFacts[] = [
+	reconLine(1, "2026-12-03T09:30:00Z", "sample-1", "reconcile", "undid", "reconcile-run", [3, 2]),
+	reconLine(2, "2026-12-03T08:00:00Z", null, "reconcile", "ran", "reconcile-run", [3, 2]),
+	reconLine(3, "2026-12-02T22:30:00Z", "sample-2", "lines", "changed", "line"),
+	reconLine(4, "2026-12-02T20:00:00Z", null, "reconcile", "failed", "reconcile-run"),
+	reconLine(5, "2026-12-02T18:10:00Z", "sample-1", "rules", "added", "alias"),
+	reconLine(6, "2026-12-02T16:00:00Z", "sample-1", "settings", "changed", "setting"),
+	reconLine(7, "2026-12-02T15:00:00Z", "sample-2", "envelopes", "added", "envelope-move"),
+];
+const RECON_LINES_MANY: AuditLineFacts[] = Array.from({ length: 40 }, (_, i) =>
+	reconLine(
+		100 + i,
+		new Date(Date.UTC(2026, 11, 3, 8, 0) - i * 3_600_000).toISOString(),
+		i % 3 === 0 ? null : "sample-1",
+		i % 3 === 0 ? "reconcile" : "lines",
+		i % 3 === 0 ? "ran" : "added",
+		i % 3 === 0 ? "reconcile-run" : "line",
+		i % 3 === 0 ? [1, 0] : undefined,
+	),
+);
+const reconActivity = (
+	state: ActivityState,
+	over: Partial<ReconcileUi["activity"]> = {},
+	filter: AuditFilter = "all",
+): ReconcileUi["activity"] => ({
+	state,
+	view:
+		state.kind === "ready"
+			? auditHistoryView(
+					{ lines: state.lines, total: state.total, hasMore: state.hasMore },
+					filter,
+					RECON_NOW,
+					"America/New_York",
+				)
+			: undefined,
+	people: RECON_PEOPLE,
+	onOpen: () => {},
+	onFilter: () => {},
+	onMore: () => {},
+	onRetry: () => {},
+	...over,
+});
+const RECON_ACTIVITY_READY = reconActivity({
+	kind: "ready",
+	lines: RECON_LINES,
+	total: RECON_LINES.length,
+	hasMore: false,
+	loadingMore: false,
+});
+
 const RECON_UI: ReconcileUi = {
 	pressed: undefined,
 	confirming: undefined,
@@ -338,6 +467,8 @@ const RECON_UI: ReconcileUi = {
 	onFilter: () => {},
 	onShowMore: () => {},
 	onRefresh: () => {},
+	undo: { step: "idle", notice: undefined, onAsk: () => {}, onConfirm: () => {}, onCancel: () => {} },
+	activity: reconActivity({ kind: "closed" }),
 };
 // Made-up SimpleFIN settings for the gallery: the status and what the page says after each kind of press.
 const SET_STATUS: SimplefinStatus = {
@@ -473,16 +604,30 @@ const DASH_EDIT_STATES: readonly {
 	readonly title: string;
 	readonly steps: readonly EditStep[];
 	readonly failSaves?: boolean;
+	readonly screen?: EditScreen;
 }[] = [
 	{ title: "Edit dashboard: off (the button above the cards)", steps: [] },
-	{ title: "Edit dashboard: on, no card picked (the edit bar and Add a widget)", steps: ["edit"] },
 	{
-		title: "Edit dashboard: on, Savings picked (Move, Width, Height and Hide for it)",
+		title: "Edit dashboard: on, no card picked (the edit bar, Hide on every card and the Hidden cards list)",
+		steps: ["edit"],
+	},
+	{
+		title: "Edit dashboard: on, Savings picked (Move, Width and Height for it, and its Hide)",
 		steps: ["edit", "pick-savings"],
 	},
 	{
-		title: "Edit dashboard: Savings hidden (Undo, and Add under Add a widget)",
+		title: "Edit dashboard: Savings hidden (Undo, and Add under Hidden cards)",
 		steps: ["edit", "hide-savings"],
+	},
+	{
+		title: "Edit dashboard on five columns (a wide window): Hide on every card, one fifth of the row wide",
+		steps: ["edit"],
+		screen: "five",
+	},
+	{
+		title: "Phone: Savings hidden (its note and Undo where the card was, Hide in every other card's bar)",
+		steps: ["edit", "hide-savings"],
+		screen: "phone",
 	},
 	{
 		title: "Edit dashboard: a move that couldn't be saved (the layout goes back, the status line says so)",
@@ -627,9 +772,28 @@ const LEDGER_REORDER_ACTIONS: LedgerActions = {
 		toggle: () => {},
 		step: () => {},
 		onto: () => {},
+		onDay: () => {},
 		reset: () => {},
+		place: { open: () => {}, day: () => {}, position: () => {}, move: () => {}, cancel: () => {} },
 	},
 };
+
+/** The Move to a day button and form, and a drag in progress (made-up data: nothing is saved). */
+const LEDGER_PLACE_STATES: readonly (readonly [
+	"open" | "other-day" | "refused" | "same-place" | "locked-line" | "dragging" | "dragging-over-day",
+	string,
+])[] = [
+	["open", "Move to a day: open on a line (Day, Place in the day, Move and Cancel)"],
+	["other-day", "Move to a day: another day picked (the end of it is the place)"],
+	["same-place", "Move to a day: the pick is where the line already is (Move says why it can't)"],
+	["refused", "Move to a day: refused (the reason is in the form)"],
+	["locked-line", "Move to a day: a bank-confirmed line stays on its day (the other days are not listed)"],
+	["dragging", "Dragging a line: held (dashed outline), over a line of another day (brand outline)"],
+	[
+		"dragging-over-day",
+		"Dragging a line: over the empty part of another day (that day has the brand outline)",
+	],
+];
 
 /** Each state of the shared envelope widget: made-up facts, a phone or a wide screen (whatever the real one is), open or not. */
 const ENVELOPE_STATES: readonly {
@@ -724,6 +888,81 @@ function EnvelopeState({ which, narrow, startOpen }: Omit<(typeof ENVELOPE_STATE
  * One state of a view that the gallery shows several times: a visible caption, which also names the view's landmarks
  * (see StateScope), so a screen reader can tell the copies apart.
  */
+/** One state of the Move to a day form or of a drag in progress, on two days of the made-up ledger. */
+function GalleryPlaceState({
+	mode,
+	title,
+}: {
+	mode: (typeof LEDGER_PLACE_STATES)[number][0];
+	title: string;
+}) {
+	const { view } = galleryLedger("default");
+	const days = view.columns.filter((day) => day.order.movable.length >= 1).slice(0, 2);
+	const first = days.at(0);
+	const second = days.at(1);
+	const locked = view.columns.flatMap((day) => day.entries).find((e) => e.lock);
+	const held =
+		mode === "locked-line" ? locked : first?.entries.find((e) => first.order.movable.includes(e.id));
+	const drag = createDragState();
+	if (held !== undefined && mode.startsWith("dragging")) drag.dragging.value = held.id;
+	if (mode === "dragging") drag.over.value = second?.entries.at(0)?.id;
+	if (mode === "dragging-over-day" && second !== undefined) drag.over.value = dayTarget(second.key);
+	const own = held === undefined ? undefined : ledgerPlaceForm(view.columns, held.id);
+	const pick =
+		mode === "open"
+			? { position: own?.position === 1 ? 2 : 1 }
+			: mode === "other-day" || mode === "refused"
+				? { dayKey: second?.key }
+				: {};
+	const open = mode.startsWith("dragging") || mode === "same-place" ? undefined : held;
+	const form =
+		held === undefined || open === undefined
+			? undefined
+			: ledgerPlaceForm(view.columns, held.id, mode === "locked-line" ? {} : pick);
+	const withPlace = () => {
+		const reorder = LEDGER_REORDER_ACTIONS.reorder;
+		if (reorder === undefined) return undefined;
+		return {
+			drag,
+			onStep: reorder.step,
+			onOnto: reorder.onto,
+			onDay: reorder.onDay,
+			onReset: reorder.reset,
+			place: {
+				onOpen: reorder.place.open,
+				onDay: reorder.place.day,
+				onPosition: reorder.place.position,
+				onMove: reorder.place.move,
+				onCancel: reorder.place.cancel,
+				openId: held?.id,
+				form: mode === "same-place" ? own : form,
+				error:
+					mode === "refused"
+						? `Not moved. ${second?.weekdayText ?? ""} ${second?.dateText ?? ""} is posted and locked, so nothing can be moved onto it. Pick another day.`
+						: "",
+			},
+		};
+	};
+	return (
+		<State title={title}>
+			<div class="ledger">
+				<div class="ledger-days">
+					{days.map((day) => (
+						<DayColumn
+							key={day.key}
+							day={day}
+							focused
+							onAdd={() => {}}
+							onOpenEntry={() => {}}
+							reorder={withPlace()}
+						/>
+					))}
+				</div>
+			</div>
+		</State>
+	);
+}
+
 function State({ title, children }: { title: string; children: ComponentChildren }) {
 	const id = useId();
 	return (
@@ -930,6 +1169,28 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						))}
 					</ul>
 					<p>
+						The palette: each colour carries the person's initials, so no one is told apart by colour alone.
+					</p>
+					<ul class="gallery-row">
+						{COLOUR_PEOPLE.map((p) => (
+							<li key={p.id}>
+								<AvatarName person={p} />
+							</li>
+						))}
+					</ul>
+					<p>The animals and shapes added with the colour picker, each on a picked colour.</p>
+					<ul class="gallery-row">
+						{NEW_ICON_PEOPLE.map((p) => (
+							<li key={p.id}>
+								<AvatarName person={p} />
+							</li>
+						))}
+					</ul>
+					<p>An uploaded picture instead of a colour and an icon: round, with the same ring.</p>
+					<p>
+						<AvatarName person={PICTURE_PERSON} />
+					</p>
+					<p>
 						<AvatarName person={LONG_NAME} />
 					</p>
 				</section>
@@ -1111,7 +1372,10 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						Items waiting (every kind), only entries to read, bank pulls off in Settings, a long history with
 						Show more (and with every run shown), a clean run, no runs yet, a failed latest pull, a dry-run
 						setting with a filtered history, Drop this? asking first, the words after a press (done, refused,
-						a problem), a button on its way, a list that may be out of date, loading and an error.
+						a problem), a button on its way, a list that may be out of date, Undo the last reconcile (ready,
+						asking first, on its way, done, partly skipped, refused, a problem and every reason for nothing to
+						undo), the change history (a short list, Show more, an empty area, loading, an error), loading and
+						an error.
 					</p>
 					<State title="Items waiting, every kind">
 						<ReconcileView
@@ -1297,6 +1561,247 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 							message=""
 							view={reconView(RECON_BASE)}
 							ui={{ ...RECON_UI, stale: true }}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo the last reconcile: ready">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_READY)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo: asking first">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_READY)}
+							ui={{ ...RECON_UI, undo: { ...RECON_UI.undo, step: "confirming", notice: undefined } }}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo: asking first, some lines will be left alone">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_PARTLY)}
+							ui={{ ...RECON_UI, undo: { ...RECON_UI.undo, step: "confirming", notice: undefined } }}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo: on its way">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_READY)}
+							ui={{
+								...RECON_UI,
+								undo: { ...RECON_UI.undo, step: "working", notice: { kind: "working", text: "Undoing…" } },
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo: done, some lines left alone">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_DONE)}
+							ui={{
+								...RECON_UI,
+								undo: {
+									...RECON_UI.undo,
+									step: "idle",
+									notice: {
+										kind: "done",
+										text: "Undone. 3 lines taken back. 2 lines were edited since, so they were left alone.",
+									},
+								},
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo: refused, already undone">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_DONE)}
+							ui={{
+								...RECON_UI,
+								undo: {
+									...RECON_UI.undo,
+									step: "idle",
+									notice: { kind: "refused", text: "That run was already undone." },
+								},
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo: couldn't reach the server">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_READY)}
+							ui={{
+								...RECON_UI,
+								undo: {
+									...RECON_UI.undo,
+									step: "confirming",
+									notice: {
+										kind: "problem",
+										text: "Couldn't reach the server, so nothing changed. Try again.",
+									},
+								},
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo: nothing left to take back">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_NOTHING)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo: the last run is from before Undo existed">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_OLD)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Undo: nothing has been written yet">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_UNDO_NEVER)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Activity: who changed what">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_CLEAN)}
+							ui={{ ...RECON_UI, activity: RECON_ACTIVITY_READY }}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Activity: a long list with Show more">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_CLEAN)}
+							ui={{
+								...RECON_UI,
+								activity: reconActivity({
+									kind: "ready",
+									lines: RECON_LINES_MANY.slice(0, 25),
+									total: 40,
+									hasMore: true,
+									loadingMore: false,
+								}),
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Activity: every change shown">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_CLEAN)}
+							ui={{
+								...RECON_UI,
+								activity: reconActivity({
+									kind: "ready",
+									lines: RECON_LINES_MANY.slice(0, 7),
+									total: 7,
+									hasMore: false,
+									loadingMore: false,
+								}),
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Activity: nothing in this area">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_CLEAN)}
+							ui={{
+								...RECON_UI,
+								activity: reconActivity(
+									{ kind: "ready", lines: [], total: 0, hasMore: false, loadingMore: false },
+									{},
+									"rules",
+								),
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Activity: loading">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_CLEAN)}
+							ui={{ ...RECON_UI, activity: reconActivity({ kind: "loading" }) }}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Activity: couldn't load">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_CLEAN)}
+							ui={{
+								...RECON_UI,
+								activity: reconActivity({
+									kind: "error",
+									message: "Can't load the change history right now. Check the connection and try again.",
+								}),
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Activity: the next page couldn't be read">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_CLEAN)}
+							ui={{
+								...RECON_UI,
+								activity: reconActivity({
+									kind: "ready",
+									lines: RECON_LINES,
+									total: 40,
+									hasMore: true,
+									loadingMore: false,
+									problem: "Can't load the change history right now. Check the connection and try again.",
+								}),
+							}}
 							focus={RECON_FOCUS}
 							onRetry={() => {}}
 						/>
@@ -1508,6 +2013,24 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				</section>
 			)}
 
+			{shown("g-cleanup") && (
+				<section class="gallery-section" aria-labelledby="g-cleanup">
+					<h2 id="g-cleanup">Merchant cleanup states</h2>
+					<p>
+						The wizard on the Merchant cleanup page: loading and couldn't load, a step (nothing typed, a name
+						and words typed with "also apply" ticked, a place that exists picked, the fields refused, no place
+						picked), Bob's name idea (a chip, reading, resting, no idea), saving, saved with the next step, a
+						save that failed, a skipped and a saved step seen again, the last step, a single name, the end,
+						nothing to clean up and only names an alias can't fix.
+					</p>
+					{cleanupStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
 			{shown("g-cards") && (
 				<section class="gallery-section" aria-labelledby="g-cards">
 					<h2 id="g-cards">Cards page states</h2>
@@ -1653,7 +2176,8 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 					<p>
 						Each of the five dashboard widgets (Highlights, This month vs last month, Spend by envelope, Top
 						stores, Last few months) with four months of figures, loading, an error with Try again and "not
-						enough history yet"; and the one-month and part-way histories where they change what is said.
+						enough history yet"; and the one-month and part-way histories where they change what is said; and
+						Last few months set to 3 and to 12 months.
 					</p>
 					{insightsStates().map(({ title, node }) => (
 						<State key={title} title={title}>
@@ -1748,6 +2272,23 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				</section>
 			)}
 
+			{shown("g-rule-offer") && (
+				<section class="gallery-section" aria-labelledby="g-rule-offer">
+					<h2 id="g-rule-offer">Always put it there? (the offer after a fix)</h2>
+					<p>
+						After the admin moves a charge to another envelope (the Lynx Ledger edit form, or Find and fix
+						when the lines are one place) the offer asks whether to make it a rule: a new one, or a change to
+						the rule that already reads it. Nothing is drawn for a Member, a Private line, money in, a line
+						renamed in the same save, or a name no alias can take.
+					</p>
+					{ruleOfferStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
 			{shown("g-what-if") && (
 				<section class="gallery-section" aria-labelledby="g-what-if">
 					<h2 id="g-what-if">What if page states</h2>
@@ -1776,6 +2317,22 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						else's shared plan, changing your own, and a save on its way.
 					</p>
 					{plansStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-bill-calendar") && (
+				<section class="gallery-section" aria-labelledby="g-bill-calendar">
+					<h2 id="g-bill-calendar">Bill calendar page states</h2>
+					<p>
+						Loading, an error with Try again, a month as a list of weeks and as a table (where the page is
+						wide enough), a month with a day under the cushion and a day below zero, a month with nothing due,
+						a month where the forecast ends partway, and a month wholly beyond the forecast.
+					</p>
+					{billCalendarStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>
@@ -1828,14 +2385,18 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 					<h2 id="g-dash-edit">Edit dashboard states</h2>
 					<p>
 						The dashboard with its Edit dashboard button, from a made-up household kept in memory: nothing is
-						saved. On a wide screen the cards are a three-column grid with a name tab, a corner to drag and
-						one edit bar (Move, Width, Height, Hide) that acts on the picked card; on a phone each card has
-						its own bar. The drag editor loads when editing starts.
+						saved. On a wide screen the cards are a three-column grid (five on a big window) with a name tab,
+						a corner to drag and one edit bar (Move, Width, Height, Hide) that acts on the picked card; on a
+						phone each card has its own bar. The drag editor loads when editing starts.
 					</p>
 					{DASH_EDIT_STATES.map((state) => (
 						<State key={state.title} title={state.title}>
 							<div class="dash">
-								<GalleryDashboardEdit steps={state.steps} failSaves={state.failSaves === true} />
+								<GalleryDashboardEdit
+									steps={state.steps}
+									failSaves={state.failSaves === true}
+									screen={state.screen ?? "window"}
+								/>
 							</div>
 						</State>
 					))}
@@ -1939,7 +2500,18 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 																	drag: reorder.drag,
 																	onStep: reorder.step,
 																	onOnto: reorder.onto,
+																	onDay: reorder.onDay,
 																	onReset: reorder.reset,
+																	place: {
+																		onOpen: reorder.place.open,
+																		onDay: reorder.place.day,
+																		onPosition: reorder.place.position,
+																		onMove: reorder.place.move,
+																		onCancel: reorder.place.cancel,
+																		openId: undefined,
+																		form: undefined,
+																		error: "",
+																	},
 																}
 													}
 												/>
@@ -1949,6 +2521,9 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 							</State>
 						);
 					})}
+					{LEDGER_PLACE_STATES.map(([mode, title]) => (
+						<GalleryPlaceState key={title} mode={mode} title={title} />
+					))}
 					{LEDGER_ALIAS_ADD_STATES.map(([which, title]) => {
 						const { view, form, adminName } = galleryLedger("default");
 						return (

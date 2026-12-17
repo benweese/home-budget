@@ -10,6 +10,7 @@
 
 import { batch, computed, signal } from "@preact/signals";
 import {
+	aliasNameKey,
 	aliasRenameOffer,
 	aliasSuggestions,
 	isIsoDate,
@@ -18,11 +19,19 @@ import {
 	ledgerDangerJump,
 	ledgerEditCheck,
 	ledgerEditForm,
+	ledgerCanPlace,
+	ledgerDrawn,
 	ledgerOrderOnto,
 	ledgerOrderStep,
+	ledgerOrderTo,
+	LEDGER_PLACE_WORDS,
+	ledgerPlaceCheck,
+	ledgerPlaceForm,
+	ledgerPlacedWords,
 	ledgerPrivateCheck,
 	ledgerRelockCheck,
 	ledgerRemoveCheck,
+	stripNoteTags,
 	ledgerUnlockCheck,
 	ledgerReorderCheck,
 	ledgerView,
@@ -46,6 +55,7 @@ import {
 	type LedgerEditRequest,
 	type LedgerEditResult,
 	type LedgerEntryView,
+	type LedgerPlaceForm,
 	type LedgerSnapshot,
 	type LedgerView,
 	type RenameOffer,
@@ -53,6 +63,7 @@ import {
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { createDragState, neighbour } from "../../move/drag-move.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
+import { createRuleOffer, type RuleInput } from "../rule-offer/rule-offer-controller.ts";
 
 export type LoadState =
 	| { readonly kind: "loading" }
@@ -113,6 +124,11 @@ export interface EditFocus {
 
 /** The field with a mistake on it, in the form's words; each `field` is one of core's. */
 export type FieldErrors = Readonly<Partial<Record<AddField, string>>>;
+
+/** A place asked for while a save is still going. */
+export const PLACE_BUSY = `${NOT_MOVED} Another change is still saving. Try again in a moment.`;
+/** Added to a move's words when the line landed on its day but the place could not be saved (the day is too long to put in order). */
+export const PLACE_NOT_TAKEN = "It could not be put in that place.";
 
 export const UNREADABLE = "Can't load the ledger right now. Check the connection and try again.";
 export const UNSAVABLE = "Couldn't reach the server, so nothing was saved. Try again.";
@@ -247,6 +263,8 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		if (table === undefined || from === undefined || editId.value === undefined) return { kind: "none" };
 		return aliasRenameOffer(table, { from, to: eNote.value });
 	};
+	/** "Always put X in Y?" after a line is moved to another envelope: its own controller (one offer, shared with Find and fix). */
+	const ruleOffer = createRuleOffer(source, makeRequestId);
 	const renameOffer = computed(offerOf);
 	const offerKey = (offer: RenameOffer): string | undefined =>
 		offer.kind === "add-spelling" || offer.kind === "new-alias"
@@ -775,6 +793,17 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		// The offer as it stands now, if the box is ticked: written after the line, never before it.
 		const offer = renameChecked.value ? renameOffer.value : undefined;
 		const offerNames = form.renameFrom === undefined ? undefined : { from: form.renameFrom, to: eNote.value };
+		// What the rule offer asks about, read now: the form can change (or close) while the save is on its way.
+		const viewer = current.snapshot.people.find((p) => p.id === current.snapshot.viewerId);
+		const ruleInput: RuleInput = {
+			role: viewer?.role === "admin" ? "admin" : "member",
+			merchant: eNote.value,
+			renamed: aliasNameKey(stripNoteTags(eNote.value)) !== aliasNameKey(stripNoteTags(form.values.note)),
+			fromEnvelopeId: form.values.envelopeId,
+			toEnvelopeId: eEnvelope.value,
+			moneyOut: form.direction === "out",
+			private: ePrivate.value || form.values.private,
+		};
 		saving.value = true;
 		batch(() => {
 			eErrors.value = {};
@@ -798,6 +827,8 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 				result.plan.undoName,
 				"saved",
 			);
+			// A line put in another envelope may teach the aliases (the admin only; core decides, and says nothing when it can't).
+			void ruleOffer.propose(ruleInput);
 		} catch (error) {
 			await sayStale(error, UNSAVABLE, false);
 		} finally {
@@ -998,7 +1029,8 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	const refusedMove = (text: string): void => {
 		batch(() => {
 			eSay({ kind: "problem", text, quiet: true });
-			announcement.value = text;
+			// The same refusal twice in a row is still said (a trailing no-break space changes the text).
+			announcement.value = announcement.value === text ? `${text}\u00a0` : text;
 		});
 	};
 
@@ -1011,22 +1043,22 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	 * Moves an entry to the column `toKey` (a drop on it, or a key). Core checks it first and says why not; a day the entry is
 	 * already in is left alone. The page reads again, the entry's button takes focus on its new day, and Undo is offered.
 	 */
-	const moveEntry = async (entryId: string, toKey: IsoDate): Promise<void> => {
+	const moveEntry = async (entryId: string, toKey: IsoDate, position?: number): Promise<boolean> => {
 		const current = readyData();
-		if (current === undefined || moving.value || adding.value || editWriteOut()) return;
+		if (current === undefined || moving.value || adding.value || editWriteOut()) return false;
 		const columns = current.view.columns;
 		const from = columns.find((c) => c.entries.some((e) => e.id === entryId));
 		const to = columns.find((c) => c.key === toKey);
-		if (from === undefined || to === undefined || from.key === to.key) return;
+		if (from === undefined || to === undefined || from.key === to.key) return false;
 		// An open edit form holds typed values for its own transaction: a move would leave them stale.
 		if (editId.value !== undefined) {
 			refusedMove(MOVE_FORM_OPEN);
-			return;
+			return false;
 		}
 		const checked = ledgerMoveCheck(current.snapshot, { entryId, toDate: to.add.defaultDate }, source.now());
 		if (!checked.ok) {
 			if (checked.kind === "refused") refusedMove(checked.message);
-			return;
+			return false;
 		}
 		const pendingKey = `${entryId}>${checked.request.date}`;
 		const press = pendingMoves.get(pendingKey) ?? makeRequestId();
@@ -1038,11 +1070,15 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			if (!result.ok) {
 				const words = result.kind === "fields" ? (result.problems.at(0)?.message ?? "") : result.message;
 				refusedMove(`${NOT_MOVED} ${words}`);
-				return;
+				return false;
 			}
 			const fresh = await refresh();
 			batch(() => {
-				const text = checked.plan.confirmation;
+				// Dropped at a place (or picked in "Move to a day"): the line has landed at the end of its new day, so take the place.
+				const text =
+					position === undefined
+						? checked.plan.confirmation
+						: landAt(entryId, to.key, position, checked.plan.confirmation);
 				const said = fresh ? text : withBehind(text);
 				eSay({ kind: "saved", text: said, undoId: result.undoId, undoName: checked.plan.undoName });
 				// The status box may arrive with these words (a node that arrives with words is not read), so the page's own
@@ -1050,10 +1086,155 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 				announcement.value = said;
 				focusAfter("entry", entryId);
 			});
+			return true;
 		} catch (error) {
 			refusedMove(messageOf(error, UNMOVABLE));
+			return false;
 		} finally {
 			moving.value = false;
+		}
+	};
+
+	// ---------------------------------------------------------------------------------------------------------------
+	// Putting a line on a day AND at a place in it (MR-155, MR-121): a drop on a line of another day or on a day, or the
+	// "Move to a day" form. Core says what to ask for (`ledgerPlaceCheck`, `ledgerOrderTo`); the two writes are the Ledger's own:
+	// the edit that changes the day, then the day's reorder.
+
+	/** The "Move to a day" form: which line it is for and what is picked so far (a day, a place in it). */
+	const placing = signal<
+		| {
+				readonly entryId: string;
+				readonly dayKey?: string | undefined;
+				readonly position?: number | undefined;
+		  }
+		| undefined
+	>(undefined);
+	/** Why the last "Move" was refused, shown in the form itself. */
+	const placeError = signal("");
+	/** Where focus goes back to: the form's first field when it opens, its button when it closes. */
+	const placeFocus = signal<
+		{ readonly entryId: string; readonly target: "day" | "open"; readonly seq: number } | undefined
+	>(undefined);
+	let placeFocusSeq = 0;
+	const focusPlace = (entryId: string, target: "day" | "open"): void => {
+		placeFocusSeq += 1;
+		placeFocus.value = { entryId, target, seq: placeFocusSeq };
+	};
+	/** The form for the line it is open on (core's days and places), or none. */
+	const placeForm = computed((): LedgerPlaceForm | undefined => {
+		const open = placing.value;
+		const state = readyData();
+		if (open === undefined || state === undefined) return undefined;
+		return ledgerPlaceForm(state.view.columns, open.entryId, open);
+	});
+
+	/** After a line has landed on a day: put it at `position` there, and say the day and the place it really holds. */
+	const landAt = (entryId: string, dayKey: IsoDate, position: number, plain: string): string => {
+		const current = readyData();
+		const day = current?.view.columns.find((c) => c.key === dayKey);
+		if (current === undefined || day === undefined) return plain;
+		const move = ledgerOrderTo(day, entryId, position);
+		if (move.ok) {
+			return commitOrder(current, day, move.order, move.words) ? move.words : `${plain} ${PLACE_NOT_TAKEN}`;
+		}
+		// Already where it was asked to go (the usual order put it there): nothing to save, the place is still said.
+		const drawn = ledgerDrawn(day);
+		const at = drawn.findIndex((e) => e.id === entryId);
+		return at === -1 ? plain : ledgerPlacedWords(nameIn(day, entryId), dayKey, at + 1, drawn.length);
+	};
+	const nameIn = (day: LedgerDay, entryId: string): string =>
+		day.entries.find((e) => e.id === entryId)?.name ?? "That line";
+
+	/**
+	 * Puts a line on a day at a place: on its own day that is a reorder, on another day the move and then the place. Says why not
+	 * when core refuses, or when the line already is there. True when it was done; false when it was not, so a form can stay open.
+	 */
+	const placeEntry = async (entryId: string, toKey: string, position: number): Promise<boolean> => {
+		const current = readyData();
+		if (current === undefined) return false;
+		if (moving.value || adding.value || editWriteOut()) {
+			refusedMove(PLACE_BUSY);
+			return false;
+		}
+		if (editId.value !== undefined) {
+			refusedMove(MOVE_FORM_OPEN);
+			return false;
+		}
+		const checked = ledgerPlaceCheck(current.snapshot, { entryId, toDay: toKey, position }, source.now());
+		if (!checked.ok) {
+			// Refused, or the line already is where this puts it: either way the words are said, and a form stays open on them.
+			refusedMove(checked.kind === "same" ? `${NOT_MOVED} ${LEDGER_PLACE_WORDS.stays}` : checked.message);
+			return false;
+		}
+		if (checked.kind === "order") {
+			const day = current.view.columns.find((c) => c.key === checked.day);
+			if (day === undefined) return false;
+			commitOrder(current, day, checked.order.order, checked.order.words, { entryId, target: "entry" });
+			return true;
+		}
+		return moveEntry(entryId, checked.day, checked.position);
+	};
+
+	/** A line dropped on the empty part of a day (reorder mode): the end of that day. */
+	const placeOnDay = (entryId: string, dayKey: IsoDate): void => {
+		const day = readyData()?.view.columns.find((c) => c.key === dayKey);
+		if (day === undefined) return;
+		const own = day.entries.some((e) => e.id === entryId);
+		void placeEntry(entryId, dayKey, day.entries.length + (own ? 0 : 1));
+	};
+
+	const openPlace = (entryId: string): void => {
+		const state = readyData();
+		if (state === undefined || editId.value !== undefined) {
+			if (editId.value !== undefined) refusedMove(MOVE_FORM_OPEN);
+			return;
+		}
+		const entry = state.view.columns.flatMap((c) => c.entries).find((e) => e.id === entryId);
+		if (entry === undefined || !ledgerCanPlace(entry)) return;
+		batch(() => {
+			placeError.value = "";
+			placing.value = { entryId };
+			focusPlace(entryId, "day");
+		});
+	};
+	const closePlace = (): void => {
+		const open = placing.value;
+		batch(() => {
+			placing.value = undefined;
+			placeError.value = "";
+			if (open !== undefined) focusPlace(open.entryId, "open");
+		});
+	};
+	/** The day select changed: the place goes back to that day's default. */
+	const pickPlaceDay = (value: string): void => {
+		const open = placing.value;
+		if (open === undefined) return;
+		batch(() => {
+			placeError.value = "";
+			placing.value = { entryId: open.entryId, dayKey: value };
+		});
+	};
+	const pickPlacePosition = (value: string): void => {
+		const open = placing.value;
+		const form = placeForm.value;
+		if (open === undefined || form === undefined) return;
+		batch(() => {
+			placeError.value = "";
+			placing.value = { entryId: open.entryId, dayKey: form.dayKey, position: Number(value) };
+		});
+	};
+	/** Move: does what the form says. The form closes when it was done, and stays (with the reason) when it was refused. */
+	const submitPlace = async (): Promise<void> => {
+		const form = placeForm.value;
+		if (form === undefined || form.unchanged) return;
+		const before = eNoticeSeq.value;
+		const done = await placeEntry(form.entryId, form.dayKey, form.position);
+		if (done) {
+			placing.value = undefined;
+			placeError.value = "";
+		} else {
+			// The words of THIS attempt (a notice written since the press, never an older one): every refusal on the way says its reason.
+			placeError.value = (eNoticeSeq.value === before ? undefined : eNotice.value?.text) ?? NOT_MOVED;
 		}
 	};
 
@@ -1170,7 +1351,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		order: readonly string[] | undefined,
 		words: string,
 		focus?: { readonly entryId: string; readonly target: "up" | "down" | "entry" },
-	): void => {
+	): boolean => {
 		const expected = day.order.ids;
 		const checked = ledgerReorderCheck(
 			current.snapshot,
@@ -1179,7 +1360,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		);
 		if (!checked.ok) {
 			if (checked.kind !== "same") refusedOrder(checked.message);
-			return;
+			return false;
 		}
 		batch(() => {
 			show(ledgerWithPlaces(current.snapshot, checked.plan.places));
@@ -1190,6 +1371,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			}
 		});
 		queueSave(day.key, expected, order, checked.plan.places);
+		return true;
 	};
 
 	const dayOf = (current: Extract<LoadState, { kind: "ready" }>, entryId: string): LedgerDay | undefined =>
@@ -1214,9 +1396,15 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		const current = readyData();
 		if (current === undefined) return;
 		const day = dayOf(current, entryId);
-		if (day === undefined || dayOf(current, ontoId) !== day) return;
-		const move = ledgerOrderOnto(day, entryId, ontoId);
-		if (move.ok) commitOrder(current, day, move.order, move.words);
+		const onto = dayOf(current, ontoId);
+		if (day === undefined || onto === undefined) return;
+		if (onto === day) {
+			const move = ledgerOrderOnto(day, entryId, ontoId);
+			if (move.ok) commitOrder(current, day, move.order, move.words);
+			return;
+		}
+		// A line of another day: land on that day in the place the line held (it takes the place and the rest move down).
+		void placeEntry(entryId, onto.key, ledgerDrawn(onto).findIndex((e) => e.id === ontoId) + 1);
 	};
 
 	/** "Back to the usual order" for one day (saved as no places). */
@@ -1234,6 +1422,8 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			drag.dragging.value = undefined;
 			drag.over.value = undefined;
 			reorderFocus.value = undefined;
+			placing.value = undefined;
+			placeError.value = "";
 			// Said as the handles appear (the hint is not live); on Done the old line goes, unless it is a failure.
 			if (on) orderWords(`Reordering. ${LEDGER_ORDER_WORDS.on}`);
 			else if (!sayIsFailure) announcement.value = "";
@@ -1249,6 +1439,17 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		reorderFocus,
 		reorderStep,
 		reorderOnto,
+		placeOnDay,
+		placing,
+		placeForm,
+		placeError,
+		placeFocus,
+		openPlace,
+		closePlace,
+		pickPlaceDay,
+		pickPlacePosition,
+		submitPlace,
+		placeEntry,
 		resetOrder,
 		toggleReordering,
 		focusDate,
@@ -1335,6 +1536,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		eSuggestions,
 		renameOffer,
 		renameChecked,
+		ruleOffer,
 		setRename: (on: boolean) => {
 			renameTick.value = on ? offerKey(renameOffer.value) : undefined;
 		},

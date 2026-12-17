@@ -18,17 +18,19 @@
  */
 
 import {
-	USUAL_SHOW,
+	LEGACY_COLUMNS,
 	dashboardLayoutFor,
 	isUsualLayout,
 	placeUsual,
 	startsHiddenFor,
 	usualRows,
+	usualShow,
 	usualSpan,
 	isMovableWidget,
 	widgetAllowed,
 	type ChartDays,
 	type DashboardMode,
+	type GridColumns,
 	type StoredLayout,
 	type WidgetShow,
 	type WidgetSpan,
@@ -154,13 +156,13 @@ export interface DashboardWidget {
 	readonly id: DashboardWidgetId;
 	/** False for a reserved spot: its place is kept, nothing is drawn or announced. */
 	readonly shown: boolean;
-	/** How many of the grid's three columns it takes on a wide screen (always 1 on a phone). */
+	/** How many of the grid's columns (three, or five from 90rem of page) it takes on a wide screen (always 1 on a phone). */
 	readonly span: WidgetSpan;
-	/** Its column (0 to 2) and row on a wide screen's grid, and how many rows tall it is there (a phone's card is as tall as its words). */
+	/** Its column (0 to 2 on three columns, 0 to 4 on five) and row on a wide screen's grid, and how many rows tall it is there (a phone's card is as tall as its words). */
 	readonly x: number;
 	readonly y: number;
 	readonly h: number;
-	/** The person hid it: it isn't drawn, and is offered under "Add a widget". */
+	/** The person hid it: it isn't drawn, and is offered under "Hidden cards". */
 	readonly hidden: boolean;
 	/** What it shows (the tiles drawn, the days the chart covers); only At a glance and the chart read it. */
 	readonly show: WidgetShow;
@@ -168,23 +170,27 @@ export interface DashboardWidget {
 
 /**
  * The dashboard's own layout for a role and screen, top to bottom (the Sheet's page order, with Savings, Owed to family and
- * the envelopes added). A wide screen is a 3-column grid: the verdict, bank status, At a glance, the chart and the envelopes
+ * the envelopes added). A wide screen is a grid of three columns (five from 90rem of page, `columns`): the verdict, bank status, At a glance, the chart and the envelopes
  * take a full row, and Savings, Owed to family and Add a charge share one. A phone is one column and starts without Owed to
  * family. Flags comes under the bank status for both; Ask Bob's reserved spot sits at the bottom of both. A person's saved layout is laid over this
  * by `dashboardLayoutFor`.
  */
-export function dashboardLayout(role: "admin" | "member", mode: DashboardMode): readonly DashboardWidget[] {
+export function dashboardLayout(
+	role: "admin" | "member",
+	mode: DashboardMode,
+	columns: GridColumns = LEGACY_COLUMNS,
+): readonly DashboardWidget[] {
 	const card = (id: DashboardWidgetId): DashboardWidget => {
 		const movable = isMovableWidget(id);
 		return {
 			id,
 			shown: true,
-			span: movable ? usualSpan(id, mode) : mode === "wide" ? 3 : 1,
+			span: movable ? usualSpan(id, mode, columns) : mode === "wide" ? columns : 1,
 			x: 0,
 			y: 0,
 			h: movable ? usualRows(id) : 1,
 			hidden: movable && startsHiddenFor(id, mode),
-			show: USUAL_SHOW,
+			show: usualShow(mode),
 		};
 	};
 	const spot = (id: DashboardWidgetId): DashboardWidget => ({ ...card(id), shown: false, hidden: false });
@@ -193,7 +199,7 @@ export function dashboardLayout(role: "admin" | "member", mode: DashboardMode): 
 	const only = (...ids: DashboardWidgetId[]): DashboardWidget[] => ids.filter(allowed).map(card);
 	const tail: DashboardWidgetId[] =
 		mode === "wide" ? ["add-charge", "chart", "envelopes"] : ["chart", "envelopes", "add-charge"];
-	// The Insights widgets come last: Highlights is on for the admin, the other four wait under "Add a widget".
+	// The Insights widgets come last: Highlights is on for the admin, the other four wait under "Hidden cards".
 	const insights: DashboardWidgetId[] = [
 		"insights-highlights",
 		"insights-month",
@@ -211,6 +217,7 @@ export function dashboardLayout(role: "admin" | "member", mode: DashboardMode): 
 			spot("ask-bob"),
 		],
 		mode,
+		columns,
 	);
 }
 
@@ -834,6 +841,8 @@ export interface DashboardHome {
 	readonly today: IsoDate;
 	readonly viewer: { readonly id: string; readonly name: string; readonly isAdmin: boolean };
 	readonly admin: { readonly id: string; readonly name: string };
+	/** How many columns `layouts.wide` is drawn on: three, or five from 90rem of page. */
+	readonly columns: GridColumns;
 	/** The viewer's layout for each screen: ordered widgets with their width, whether hidden and what they show. */
 	readonly layouts: Readonly<Record<DashboardMode, readonly DashboardWidget[]>>;
 	/** A layout is not the app's own: the viewer changed it (so "Back to the usual layout" has something to do). */
@@ -889,7 +898,12 @@ export function staleBanner(isAdmin: boolean, adminName: string): { readonly tex
 }
 
 /** Everything the dashboard shows, at `now`. Throws when the snapshot's viewer or admin isn't among its people. */
-export function dashboardHome(snapshot: DashboardSnapshot, now: Date): DashboardHome {
+export function dashboardHome(
+	snapshot: DashboardSnapshot,
+	now: Date,
+	/** How many columns a wide screen draws (three, or five from 90rem of page): `layouts.wide` is the person's layout on that many. */
+	columns: GridColumns = LEGACY_COLUMNS,
+): DashboardHome {
 	// Partner's home already knows who the viewer and admin are, the envelope cards and the freshness.
 	const home = partnerHome(snapshot, now);
 	const today = dateInZone(now, snapshot.timeZone);
@@ -909,7 +923,7 @@ export function dashboardHome(snapshot: DashboardSnapshot, now: Date): Dashboard
 	const partner = snapshot.people.find((p) => p.role === "member");
 	const role = viewer.isAdmin ? "admin" : "member";
 	const layouts = {
-		wide: dashboardLayoutFor(role, "wide", snapshot.dashboardLayout, snapshot.dashboardOrder),
+		wide: dashboardLayoutFor(role, "wide", snapshot.dashboardLayout, snapshot.dashboardOrder, columns),
 		phone: dashboardLayoutFor(role, "phone", snapshot.dashboardLayout, snapshot.dashboardOrder),
 	};
 	const noVerdict = noVerdictOf(
@@ -922,9 +936,10 @@ export function dashboardHome(snapshot: DashboardSnapshot, now: Date): Dashboard
 		today,
 		viewer,
 		admin,
+		columns,
 		layouts,
 		customized: {
-			wide: !isUsualLayout(role, "wide", layouts.wide),
+			wide: !isUsualLayout(role, "wide", layouts.wide, columns),
 			phone: !isUsualLayout(role, "phone", layouts.phone),
 		},
 		verdict: verdictOf(forecast, snapshot.cushionCents, noVerdict),

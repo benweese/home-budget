@@ -1,7 +1,7 @@
 /**
  * The Year in review dashboard card (MR-301): the year in three lines, from the same core view the Year in review page reads
  * (`yearReviewCard`: the year's total, the leak finder or the hours it cost, and the runway). Each line is core's own sentence, so
- * this file only draws. It is not on by default (it waits under "Add a widget"), and it asks the controller for the review only once
+ * this file only draws. It is not on by default (it waits under "Hidden cards"), and it asks the controller for the review only once
  * it is on the page, so a dashboard without it asks for nothing. It has no link: the Account page is the one way to the page.
  * States: loading, an error with Try again, not enough history yet, and the lines.
  */

@@ -28,7 +28,7 @@ The rules are MR-291 to MR-301 in [Money rules](./money-rules#year-in-review).
 
 ## On the dashboard and in Bob
 
-- **The dashboard card** is **Year in review**, one of the cards under **Add a widget** (nobody has it to start with). Three lines, from core's
+- **The dashboard card** is **Year in review**, one of the cards under **Hidden cards** (nobody has it to start with). Three lines, from core's
   `yearReviewCard`: the year's total ("You spent ... so far in 2026, in N purchases."), the leak finder when a store leaks (else what spending
   cost in hours of work, else what subscriptions cost a year, else no line) and the runway. Nothing on record says so in one sentence. It
   loads the review only when it is on the page, shows loading and an error with Try again, and has no link: the Account page is the one

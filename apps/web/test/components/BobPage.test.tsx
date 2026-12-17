@@ -66,6 +66,7 @@ test("first visit: a heading, what Bob does, the suggested questions as buttons,
 		"When is the next payday?",
 		"What is left in each envelope?",
 		"How are the funds doing?",
+		"What subscriptions do we pay for?",
 		"What bills are coming up?",
 		"What's coming up this week?",
 		"Show my year in review",
@@ -115,6 +116,7 @@ test("the member is offered every question, the same as the admin", async () => 
 		"When is the next payday?",
 		"What is left in each envelope?",
 		"How are the funds doing?",
+		"What subscriptions do we pay for?",
 		"What bills are coming up?",
 		"What's coming up this week?",
 		"Show my year in review",
@@ -499,7 +501,7 @@ test("Tab goes through the suggested questions, then the field, then the button,
 	const first = root.querySelector<HTMLElement>(".bob-chip-list button");
 	first?.focus();
 	const walked: (string | null | undefined)[] = [document.activeElement?.textContent];
-	for (let i = 0; i < 17; i++) {
+	for (let i = 0; i < 18; i++) {
 		await userEvent.tab();
 		walked.push(
 			document.activeElement instanceof HTMLInputElement
@@ -507,12 +509,13 @@ test("Tab goes through the suggested questions, then the field, then the button,
 				: document.activeElement?.textContent,
 		);
 	}
-	expect(walked.slice(0, 16)).toEqual([
+	expect(walked.slice(0, 17)).toEqual([
 		"How much is in checking today?",
 		"Why is the tightest day so low?",
 		"When is the next payday?",
 		"What is left in each envelope?",
 		"How are the funds doing?",
+		"What subscriptions do we pay for?",
 		"What bills are coming up?",
 		"What's coming up this week?",
 		"Show my year in review",
@@ -525,7 +528,7 @@ test("Tab goes through the suggested questions, then the field, then the button,
 		"What were my best and worst weeks?",
 		"Can you plan savings for something?",
 	]);
-	expect(walked.slice(16)).toEqual([`[${W.formLabel}]`, W.submit]);
+	expect(walked.slice(17)).toEqual([`[${W.formLabel}]`, W.submit]);
 });
 
 test("a chip is pressed with the keyboard: Enter and Space both ask", async () => {

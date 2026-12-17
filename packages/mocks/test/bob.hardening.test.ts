@@ -57,7 +57,18 @@ const household: BobAsker = { id: "discord-household", name: "Household", role: 
 
 /** The old catalog: the four tools that used to be the admin's alone are admin-only again, to prove the gate still holds. */
 const gatedCatalog: readonly BobToolSpec[] = BOB_TOOLS.map((spec) =>
-	["balances", "funds", "upcoming", "week_ahead", "explain_low_point", "year_review"].includes(spec.name)
+	[
+		"insights",
+		"flags",
+		"explain_flag",
+		"balances",
+		"funds",
+		"subscriptions",
+		"upcoming",
+		"week_ahead",
+		"explain_low_point",
+		"year_review",
+	].includes(spec.name)
 		? { ...spec, roles: ["admin"] }
 		: spec,
 );

@@ -217,8 +217,11 @@ test("Last few months: the total of each month, then each envelope's months, cur
 	const { root } = card("insights-trend", await ready(), 420);
 	expect(root.textContent).toContain("(so far)");
 	expect(root.querySelectorAll(".dash-trend-item").length).toBeGreaterThan(1);
-	// The Private envelope of someone else is a row named Private, with its amounts.
-	expect(root.querySelector(".dash-trend")?.textContent).toContain("Private");
+	// Three envelopes show; the rest wait under a native fold, where the Private envelope of someone else is a row named Private.
+	expect(root.querySelector("ul.dash-trend")?.querySelectorAll(":scope > .dash-trend-item")).toHaveLength(3);
+	const fold = root.querySelector("details.dash-trend-more");
+	expect(fold?.querySelector("summary")?.textContent).toMatch(/^Other envelopes \(\d+\)$/);
+	expect(fold?.textContent).toContain("Private");
 	expect(root.textContent).not.toContain("Surprise gifts");
 });
 
@@ -417,6 +420,98 @@ test("five widgets on one controller are one request, and all five show the same
 	expect(asked.count).toBe(1);
 });
 
+test("Last few months set to 12 keeps the six months on screen, and no 'only so far' note, until the twelve are read", async () => {
+	const mock = createMockDataSource({ as: "admin", now: demoNow });
+	let release: (() => void) | undefined;
+	const source: DataSource = {
+		...mock,
+		getInsights: async (months) => {
+			if (months === 12)
+				await new Promise<void>((resolve) => {
+					release = resolve;
+				});
+			return mock.getInsights(months);
+		},
+	};
+	const ctrl = createDashboardController(source);
+	await ctrl.loadInsights(false, 6);
+	const root = mount(
+		<>
+			<InsightsWidget id="insights-highlights" ctrl={ctrl} />
+			<InsightsWidget id="insights-trend" ctrl={ctrl} months={12} />
+		</>,
+	);
+	const showing = () => root.querySelector(".dash-in-showing")?.textContent ?? "";
+	await vi.waitFor(() => {
+		expect(release).toBeDefined();
+	});
+	// The twelve are on their way: every card still has its figures, and the card says what it shows now, not what it will.
+	expect(root.querySelector(".dash-sentences")).not.toBeNull();
+	expect(showing()).toMatch(/^Showing the last 6 months\./);
+	expect(showing()).not.toContain("12");
+	release?.();
+	await vi.waitFor(() => {
+		expect(showing()).toMatch(/^Showing the last 12 months\./);
+	});
+	expect(root.querySelector(".dash-sentences")).not.toBeNull();
+});
+
+test("Highlights and a Last few months card set to 12 are one request, for twelve months", async () => {
+	await page.viewport(1280, 3200);
+	const mock = createMockDataSource({ as: "admin", now: demoNow });
+	const asked: (number | undefined)[] = [];
+	const source: DataSource = {
+		...mock,
+		getInsights: (months) => {
+			asked.push(months);
+			return mock.getInsights(months);
+		},
+	};
+	// Set up: the card is added to the wide layout and set to twelve months (saved), then the page opens on it.
+	const setup = createDashboardController(source);
+	await setup.start();
+	setup.addCard("wide", "insights-trend");
+	setup.setShow("wide", "insights-trend", { months: 12 });
+	await vi.waitFor(async () => {
+		const wide = (await source.dashboardSnapshot()).dashboardLayout?.wide ?? [];
+		expect(wide.find((e) => e.id === "insights-trend")?.months).toBe(12);
+	});
+	const root = mount(<DashboardPage source={source} />);
+	await expect.element(page.getByRole("region", { name: "Last few months" })).toBeVisible();
+	await vi.waitFor(() => {
+		expect(root.querySelector(".dash-in-showing")?.textContent).toMatch(/^Showing the last 12 months\./);
+	});
+	expect(asked).toEqual([12]);
+});
+
+test("a hidden Last few months card set to 12 does not widen the read", async () => {
+	await page.viewport(1280, 3200);
+	const mock = createMockDataSource({ as: "admin", now: demoNow });
+	const asked: (number | undefined)[] = [];
+	const source: DataSource = {
+		...mock,
+		getInsights: (months) => {
+			asked.push(months);
+			return mock.getInsights(months);
+		},
+	};
+	const setup = createDashboardController(source);
+	await setup.start();
+	setup.addCard("wide", "insights-trend");
+	setup.setShow("wide", "insights-trend", { months: 12 });
+	setup.hideCard("wide", "insights-trend");
+	await vi.waitFor(async () => {
+		const wide = (await source.dashboardSnapshot()).dashboardLayout?.wide ?? [];
+		expect(wide.find((e) => e.id === "insights-trend")?.hidden).toBe(true);
+	});
+	const root = mount(<DashboardPage source={source} />);
+	await expect.element(page.getByRole("region", { name: "Highlights" })).toBeVisible();
+	await vi.waitFor(() => {
+		expect(root.querySelector(".dash-sentences")).not.toBeNull();
+	});
+	expect(asked).toEqual([6]);
+});
+
 test("Try again on one widget reads again; focus goes to that widget's status box and the other widgets follow the new answer", async () => {
 	const { source, asked } = counted("admin", true);
 	const ctrl = createDashboardController(source);
@@ -460,7 +555,7 @@ test("the dashboard starts an admin and a Member with Highlights and nothing els
 	expect(member.asked.count).toBe(1);
 });
 
-test("edit mode: the Insights widgets are offered under Add a widget, and Add puts one in the grid with its figures", async () => {
+test("edit mode: the Insights widgets are offered under Hidden cards, and Add puts one in the grid with its figures", async () => {
 	await page.viewport(1280, 3200);
 	const { source, asked } = counted("admin");
 	const root = mount(<DashboardPage source={source} />);

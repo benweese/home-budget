@@ -70,45 +70,161 @@ test("every control is native and has a visible label; the fields start from wha
 	expect(root.querySelectorAll("[aria-hidden=true] a, [aria-hidden=true] button")).toHaveLength(0);
 });
 
-test("the picture is a group of radios: every built-in badge drawn beside its written name, then Initials", async () => {
+test("the avatar has two groups of radios, colour and icon: every choice drawn beside its written name, 44px high", async () => {
 	const { root } = await open();
-	const group = page.getByRole("group", { name: "Picture" });
-	await expect.element(group).toBeVisible();
-	const names = ["Diamond", "Crescent moon", "Leaf", "Waves", "Sparkle", "Hills", "Initials"];
-	for (const name of names)
+	await expect.element(page.getByRole("group", { name: "Colour" })).toBeVisible();
+	await expect.element(page.getByRole("group", { name: "Icon" })).toBeVisible();
+	for (const name of ["Violet", "Teal", "Pink", "Blue", "Sand", "Orange", "Green", "Silver"])
 		await expect.element(page.getByRole("radio", { name, exact: true })).toBeInTheDocument();
+	for (const name of [
+		"Diamond",
+		"Crescent moon",
+		"Bobcat",
+		"Owl",
+		"Fish",
+		"Bird",
+		"Paw print",
+		"Heart",
+		"Star",
+		"Initials",
+	])
+		await expect.element(page.getByRole("radio", { name, exact: true })).toBeInTheDocument();
+	// Morticia has her crescent moon and no colour picked: the picker starts on the colour her badge already has.
 	await expect.element(page.getByRole("radio", { name: "Crescent moon", exact: true })).toBeChecked();
+	await expect.element(page.getByRole("radio", { name: "Teal", exact: true })).toBeChecked();
+	const colours = [...root.querySelectorAll(".hb-choice-group:nth-of-type(1) .hb-choice")];
 	const labels = [...root.querySelectorAll(".hb-choice")];
-	expect(labels).toHaveLength(7);
+	expect(labels).toHaveLength(8 + 14);
+	expect(colours.length).toBeGreaterThan(0);
 	for (const label of labels) {
 		const svg = label.querySelector("svg.hb-avatar");
 		expect(svg?.getAttribute("aria-hidden")).toBe("true");
 		expect(label.textContent.trim().length).toBeGreaterThan(0);
+		// Nothing is told by colour alone: each colour's badge carries the person's icon, each icon is a shape.
+		expect(
+			label.querySelector("svg.hb-avatar path, svg.hb-avatar text, svg.hb-avatar ellipse"),
+		).not.toBeNull();
+		expect(label.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 	}
-	expect(labels.map((l) => l.querySelector("svg")?.getAttribute("data-avatar"))).toEqual([
+	expect(labels.slice(8).map((l) => l.querySelector("svg")?.getAttribute("data-avatar"))).toEqual([
 		"badge-1",
 		"badge-2",
 		"badge-3",
 		"badge-4",
 		"badge-5",
 		"badge-6",
+		"bobcat",
+		"owl",
+		"fish",
+		"bird",
+		"paw",
+		"heart",
+		"star",
 		"initials",
 	]);
-	// Nothing is told by colour alone: the chosen one is a ring with a dot, and it is the checked radio.
-	for (const label of labels) expect(label.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 });
 
-test("picking a picture and saving it says so, in its own status box, which takes focus", async () => {
+test("the preview shows how the avatar will look with the name, and follows each pick before anything is saved", async () => {
 	const { root, source } = await open();
-	await page.getByRole("radio", { name: "Sparkle", exact: true }).click();
-	await button("Save picture").click();
-	await expect.poll(() => statusBox(root, "avatar").textContent).toContain("Your picture is now sparkle.");
+	const preview = (): Element | null => root.querySelector(".acct-preview svg.hb-avatar");
+	expect(preview()?.getAttribute("data-avatar")).toBe("badge-2");
+	await page.getByRole("radio", { name: "Bobcat", exact: true }).click();
+	await page.getByRole("radio", { name: "Silver", exact: true }).click();
+	expect(preview()?.getAttribute("data-avatar")).toBe("bobcat");
+	expect(preview()?.getAttribute("class")).toContain("hb-avatar--tone-8");
+	expect(root.querySelector(".acct-preview")?.textContent).toContain("Morticia");
+	// Nothing was saved.
+	expect((await source.session()).avatars["morticia"]).toBe("badge-2");
+});
+
+test("picking a colour and an icon and saving says so, in its own status box, which takes focus", async () => {
+	const { root, source } = await open();
+	await page.getByRole("radio", { name: "Bobcat", exact: true }).click();
+	await page.getByRole("radio", { name: "Green", exact: true }).click();
+	await button("Save avatar").click();
+	await expect.poll(() => statusBox(root, "avatar").textContent).toContain(W.pictureSaved);
 	expect(document.activeElement).toBe(statusBox(root, "avatar"));
-	expect((await source.session()).avatars["morticia"]).toBe("badge-5");
+	const session = await source.session();
+	expect(session.avatars["morticia"]).toBe("bobcat");
+	expect(session.looks["morticia"]).toEqual({ colour: "green", picture: null });
 	await page.getByRole("radio", { name: "Initials", exact: true }).click();
-	await button("Save picture").click();
-	await expect.poll(() => statusBox(root, "avatar").textContent).toContain("now initials");
-	expect((await source.session()).avatars["morticia"]).toBeNull();
+	await button("Save avatar").click();
+	await expect.poll(async () => (await source.session()).avatars["morticia"]).toBeNull();
+});
+
+test("Cancel shows only once something is changed, and puts the choices back", async () => {
+	const { root } = await open();
+	expect(button("Cancel").elements()).toHaveLength(0);
+	await page.getByRole("radio", { name: "Owl", exact: true }).click();
+	await expect.element(button("Cancel")).toBeVisible();
+	await button("Cancel").click();
+	await expect.element(page.getByRole("radio", { name: "Crescent moon", exact: true })).toBeChecked();
+	expect(button("Cancel").elements()).toHaveLength(0);
+	expect(root.querySelector(".acct-preview svg.hb-avatar")?.getAttribute("data-avatar")).toBe("badge-2");
+});
+
+/** A real picture the browser can decode: a small wide canvas drawn in two colours, as a PNG file. */
+async function pngFile(name = "me.png"): Promise<File> {
+	const canvas = document.createElement("canvas");
+	canvas.width = 300;
+	canvas.height = 120;
+	const context = canvas.getContext("2d");
+	if (context === null) throw new Error("no canvas");
+	context.fillStyle = "#3b6fd4";
+	context.fillRect(0, 0, 300, 120);
+	context.fillStyle = "#f5c542";
+	context.fillRect(100, 0, 100, 120);
+	const blob = await new Promise<Blob | null>((done) => {
+		canvas.toBlob(done, "image/png");
+	});
+	if (blob === null) throw new Error("no blob");
+	return new File([blob], name, { type: "image/png" });
+}
+
+test("an uploaded picture is shrunk in the browser, previewed as a round picture, and saved only on Save; Remove goes back", async () => {
+	const { root, source } = await open();
+	const input = page.getByLabelText("Or upload your own picture");
+	await expect.element(input).toHaveAttribute("type", "file");
+	await userEvent.upload(input, await pngFile());
+	await expect.poll(() => statusBox(root, "avatar").textContent).toContain(W.uploadReady);
+	const shown = root.querySelector<HTMLImageElement>(".acct-preview img.hb-avatar");
+	expect(shown?.getAttribute("alt")).toBe("");
+	expect(shown?.getAttribute("src")).toMatch(/^data:image\/jpeg;base64,/);
+	expect(root.querySelector(".acct-preview")?.textContent).toContain(W.uploadReplaces);
+	expect(shown?.getBoundingClientRect().width).toBe(32);
+	expect((await source.session()).looks["morticia"]?.picture).toBeNull();
+	await button("Save avatar").click();
+	await expect.poll(() => statusBox(root, "avatar").textContent).toContain(W.pictureSavedPicture);
+	const saved = (await source.session()).looks["morticia"]?.picture ?? "";
+	expect(saved).toMatch(/^data:image\/jpeg;base64,/);
+	// The saved picture is a 96 by 96 square, whatever was picked.
+	const size = await new Promise<{ w: number; h: number }>((done) => {
+		const probe = new Image();
+		probe.onload = () => {
+			done({ w: probe.naturalWidth, h: probe.naturalHeight });
+		};
+		probe.src = saved;
+	});
+	expect(size).toEqual({ w: 96, h: 96 });
+	await button("Remove picture").click();
+	await expect.poll(() => statusBox(root, "avatar").textContent).toContain(W.removePending);
+	expect(root.querySelector(".acct-preview img")).toBeNull();
+	await button("Save avatar").click();
+	await expect.poll(() => statusBox(root, "avatar").textContent).toContain(W.pictureSavedRemoved);
+	expect((await source.session()).looks["morticia"]?.picture).toBeNull();
+	expect(button("Remove picture").elements()).toHaveLength(0);
+});
+
+test("a file that isn't a JPEG, PNG or WebP, or can't be read, is refused in words next to the field", async () => {
+	const { root } = await open();
+	const input = page.getByLabelText("Or upload your own picture");
+	await userEvent.upload(input, new File(["<svg/>"], "me.svg", { type: "image/svg+xml" }));
+	await expect.element(page.getByText("Use a JPEG, PNG or WebP picture.")).toBeVisible();
+	expect(root.querySelector(".acct-preview img")).toBeNull();
+	await userEvent.upload(input, new File(["not a picture"], "me.png", { type: "image/png" }));
+	await expect.element(page.getByText("The app couldn't read that picture. Pick another one.")).toBeVisible();
+	expect(input.element().getAttribute("aria-invalid")).toBe("true");
+	expect(input.element().getAttribute("accept")).toBe("image/jpeg,image/png,image/webp");
 });
 
 test("a good name is saved and the status box takes focus; the sections keep their own words", async () => {
@@ -270,7 +386,7 @@ test("while a save is on its way typing is kept, and every other save button say
 	expect(typed("Name").value).toBe("Morticia Addamses");
 	// The pressed button and the other sections' buttons are aria-disabled, and the others say why.
 	expect(button("Saving…").element().getAttribute("aria-disabled")).toBe("true");
-	const picture = button("Save picture").element();
+	const picture = button("Save avatar").element();
 	expect(picture.getAttribute("aria-disabled")).toBe("true");
 	expect(root.textContent).toContain(W.waitForSave);
 	const describedBy = picture.getAttribute("aria-describedby") ?? "";
@@ -284,7 +400,7 @@ test("while a save is on its way typing is kept, and every other save button say
 		.toContain("Saved. You are now Morticia Addams.");
 	expect(typed("Name").value).toBe("Morticia Addamses");
 	expect(root.textContent).not.toContain(W.waitForSave);
-	expect(button("Save picture").element().getAttribute("aria-disabled")).toBeNull();
+	expect(button("Save avatar").element().getAttribute("aria-disabled")).toBeNull();
 	expect(sent).toEqual(["name"]);
 	expect(statusBox(root, "avatar").textContent).toBe("");
 });
@@ -390,7 +506,7 @@ test("the Account route shows the new name in the name card and the header right
 	await expect.poll(() => header()).toContain("Morticia Addams");
 	await expect.poll(() => root.querySelector(".acct-row dd")?.textContent).toContain("Morticia Addams");
 	await page.getByRole("radio", { name: "Leaf", exact: true }).click();
-	await button("Save picture").click();
+	await button("Save avatar").click();
 	await expect
 		.poll(() => root.querySelector("header svg.hb-avatar")?.getAttribute("data-avatar"))
 		.toBe("badge-3");

@@ -21,6 +21,7 @@ import { envelopeNameFor } from "../envelopes.ts";
 import { questionNamesPlace } from "../sales-tax-places.ts";
 import { bobMentions, bobQuestionAmounts, bobQuestionSaysDay, guessToolCall } from "./guess.ts";
 import { BOB_NO_NUMBERS_WORDS } from "./chips.ts";
+import { explainFlagProblem, questionNarrowsFlags } from "./read-question.ts";
 import { isPlainBorrowQuestion, parseBorrowQuestion } from "./borrow-question.ts";
 import { yearReviewProblem } from "./year-review-question.ts";
 import { buildPrompts, explainPrompt, parseToolCall, bobStripThinking } from "./prompts.ts";
@@ -103,7 +104,7 @@ export const BOB_NO_TOOL_WORDS =
 
 /** What Bob can look at, for a question he can't map to a tool. */
 const ALL_SCOPE =
-	"I can look up balances, the tightest day and why, envelopes, funds, paydays, bills and your year in review, and report what the spend check says.";
+	"I can look up balances, the tightest day and why, envelopes, funds, paydays, bills, spending insights, warning flags (and why one was raised) and your year in review, and report what the spend check says.";
 /** Said to a role that may not use every tool (no tool is the admin's alone today, so nobody hears it yet). */
 const SOME_SCOPE =
 	"I can look up some of the household's numbers here, and report what the spend check says.";
@@ -220,6 +221,14 @@ async function snapshotsFor(
 		case "recurring": {
 			const recurring = await load(loader.recurring);
 			return recurring === undefined ? {} : { recurring };
+		}
+		case "insights": {
+			const insights = await load(loader.insights);
+			return insights === undefined ? {} : { insights };
+		}
+		case "flags": {
+			const flags = await load(loader.flags);
+			return flags === undefined ? {} : { flags };
 		}
 		case "year_review": {
 			const yearReview = await load(loader.yearReview);
@@ -466,7 +475,9 @@ async function answerWith(input: BobQuestionInput, tally: Tally): Promise<BobRun
 			// The model may not make up what a spend check is about: it takes the amount, the envelope and the day only
 			// when the question itself gave them.
 			const problem =
-				spendProblem(parsed.call, question, partner) ?? yearReviewProblem(parsed.call, question);
+				spendProblem(parsed.call, question, partner) ??
+				explainFlagProblem(parsed.call, question) ??
+				yearReviewProblem(parsed.call, question);
 			if (problem === undefined) call = parsed.call;
 			else {
 				fallback = "bad-tool-call";
@@ -491,6 +502,8 @@ async function answerWith(input: BobQuestionInput, tally: Tally): Promise<BobRun
 	if (call === undefined) {
 		const names = partner.ledger.envelopes.flatMap((e) => (e.private ? [] : [e.name]));
 		call = guessToolCall(question, asker.role, names, input.catalog);
+		// The guess can't carry a day or a kind, so for a question that names one the list is safer than the wrong flag explained.
+		if (call?.tool === "explain_flag" && questionNarrowsFlags(question)) call = { tool: "flags" };
 		if (call === undefined) {
 			return run(tally, { kind: "unavailable", text: BOB_NO_TOOL_WORDS }, "rules", {
 				fallback: fallback ?? "no-tool",

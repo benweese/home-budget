@@ -1505,7 +1505,7 @@ describe("the Insights widgets in the layout", () => {
 			.filter((w) => w.id.startsWith("insights-"))
 			.map((w) => [w.id, w.hidden]);
 
-	it("puts Highlights on for the admin and leaves the other five under Add a widget, on both screens", () => {
+	it("puts Highlights on for the admin and leaves the other five under Hidden cards, on both screens", () => {
 		for (const mode of ["wide", "phone"] as const) {
 			expect(startState("admin", mode)).toEqual([
 				["insights-highlights", false],
@@ -1518,7 +1518,7 @@ describe("the Insights widgets in the layout", () => {
 		}
 	});
 
-	it("starts a Member with Highlights on, and the other five Insights widgets under Add a widget", () => {
+	it("starts a Member with Highlights on, and the other five Insights widgets under Hidden cards", () => {
 		for (const mode of ["wide", "phone"] as const) {
 			expect(startState("member", mode).map(([, hidden]) => hidden)).toEqual([
 				false,

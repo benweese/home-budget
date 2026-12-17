@@ -6,6 +6,11 @@
 
 export const GOLDEN: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 	gomez: {
+		subscriptions: [
+			"1 subscription costs about $9.99 a month ($119.88 a year).",
+			"Gargoyle Gazette: \u2212$9.99 each month, about \u2212$9.99 a month.",
+			"No subscription went up in the last 12 months.",
+		].join("\n"),
 		balances: [
 			"Checking today is $4,200.00.",
 			"The bank's posted balance is $4,821.50.",
@@ -59,6 +64,11 @@ export const GOLDEN: Readonly<Record<string, Readonly<Record<string, string>>>> 
 		].join("\n"),
 	},
 	morticia: {
+		subscriptions: [
+			"1 subscription costs about $9.99 a month ($119.88 a year).",
+			"Gargoyle Gazette: \u2212$9.99 each month, about \u2212$9.99 a month.",
+			"No subscription went up in the last 12 months.",
+		].join("\n"),
 		balances: [
 			"Checking today is $4,200.00.",
 			"The bank's posted balance is $4,821.50.",
@@ -112,6 +122,11 @@ export const GOLDEN: Readonly<Record<string, Readonly<Record<string, string>>>> 
 		].join("\n"),
 	},
 	"discord-household": {
+		subscriptions: [
+			"1 subscription costs about $9.99 a month ($119.88 a year).",
+			"Gargoyle Gazette: \u2212$9.99 each month, about \u2212$9.99 a month.",
+			"No subscription went up in the last 12 months.",
+		].join("\n"),
 		balances: [
 			"Checking today is $4,200.00.",
 			"The bank's posted balance is $4,821.50.",

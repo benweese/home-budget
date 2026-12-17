@@ -3,7 +3,7 @@
  * Amounts are shown as sizes ("$84.12"); the sign of money out is not part of these sentences.
  */
 
-import type { BillCheckWhy } from "./bill-email.ts";
+import { BILL_MIN_NAME_LENGTH, type BillCheckWhy } from "./bill-email.ts";
 import { formatMoney } from "./format.ts";
 
 const MONTH_WORDS = [
@@ -59,5 +59,21 @@ export function billProposedLine(name: string, month: string, cents: number): st
 
 export const BILL_UNREAD_LINE =
 	"I couldn't read a bill amount from that email, so nothing was changed. Set it on the Lynx Ledger.";
-export const BILL_UNMATCHED_LINE =
-	"I read a bill in that email but couldn't tell which of your recurring bills it is, so nothing was changed.";
+
+/** Why a bill email was read but no one recurring item was picked: no name was found, or more than one fit. */
+export type BillUnmatchedWhy = "none" | "ambiguous";
+
+/**
+ * The line posted when a bill was read but not matched. It says what Bob looked for (never any of the email's own words: nothing
+ * from the email is posted) and how many bills it compared with, so the person can tell a missing name from a wrong one.
+ */
+export function billUnmatchedLine(cents: number, why: BillUnmatchedWhy, billCount: number): string {
+	if (why === "ambiguous") {
+		return `This bill (${size(cents)}) fits more than one of your recurring bills, so nothing was changed. Make the names more specific, or set it on the Lynx Ledger.`;
+	}
+	const compared =
+		billCount > 0
+			? `I compared it with ${String(billCount)} monthly or yearly bill${billCount === 1 ? "" : "s"} on your Recurring list.`
+			: "I found no monthly or yearly bills that take money out on your Recurring list to compare it with.";
+	return `Couldn't match this bill (${size(cents)}) to a recurring bill, so nothing was changed. ${compared} I look for the vendor's name (at least ${String(BILL_MIN_NAME_LENGTH)} letters) from that list in the email's subject and body. Rename the item, or add the vendor's wording as an alias.`;
+}

@@ -1,14 +1,33 @@
-import { CARD_WORDS, NAME_WORDS, PHONE_WORDS, type AccountProfile } from "@home-budget/core";
+import {
+	AVATAR_SOURCE_MAX_BYTES,
+	CARD_WORDS,
+	NAME_WORDS,
+	PHONE_WORDS,
+	PICTURE_WORDS,
+	type AccountProfile,
+} from "@home-budget/core";
+import { PICTURE_PNG } from "@home-budget/mocks";
 import { describe, expect, it, vi } from "vitest";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource, type MockDataSource } from "../src/data/mock-data-source.ts";
 import type { MockOptions } from "../src/data/mock-options.ts";
 import { createAccountController } from "../src/pages/account/account-controller.ts";
+import type { shrinkPicture as Shrink } from "../src/pages/account/shrink-picture.ts";
 import { ACCOUNT_WORDS as W } from "../src/pages/account/account-words.ts";
 
 // Digit runs are built from parts: nothing here is a real phone or card number.
 const PHONE = ["555", "010", "4567"].join("");
 const CARD = ["77", "01"].join("");
+
+/** A stand-in for the browser's canvas: a file named "bad" can't be read, "huge" is still too big, any other gives a picture. */
+const fakeShrink: typeof Shrink = (file) => {
+	const name = file instanceof File ? file.name : "";
+	if (name === "bad") return Promise.resolve({ ok: false, error: PICTURE_WORDS.unreadable });
+	if (name === "huge") return Promise.resolve({ ok: false, error: PICTURE_WORDS.tooBig });
+	return Promise.resolve({ ok: true, url: PICTURE_PNG });
+};
+const upload = (name: string, type = "image/png", size = 100): File =>
+	new File([new Uint8Array(size)], name, { type });
 
 async function ready(
 	options: MockOptions = {},
@@ -19,6 +38,8 @@ async function ready(
 	const source = wrap(mock);
 	let n = 0;
 	const ctrl = createAccountController(source, {
+		personId: "morticia",
+		shrink: fakeShrink,
 		makeRequestId: () => `request-${String((n += 1)).padStart(4, "0")}`,
 		...(onChanged === undefined ? {} : { onChanged }),
 	});
@@ -35,11 +56,19 @@ const profileOf = (ctrl: Ctrl): AccountProfile => {
 
 describe("loading", () => {
 	it("starts loading, then ready with the form filled from what is saved; the phone and card fields start empty", async () => {
-		const ctrl = createAccountController(createMockDataSource({ as: "member" }));
+		const ctrl = createAccountController(createMockDataSource({ as: "member" }), { personId: "morticia" });
 		expect(ctrl.load.value.kind).toBe("loading");
 		await ctrl.start();
 		expect(profileOf(ctrl)).toMatchObject({ name: "Morticia", avatar: "badge-2", phoneEnd: null });
-		expect(ctrl.form.value).toEqual({ name: "Morticia", avatar: "badge-2", phone: "", card: "" });
+		// Morticia has no colour picked: the form starts on her automatic one, so the picker always shows a colour chosen.
+		expect(ctrl.form.value).toEqual({
+			name: "Morticia",
+			avatar: "badge-2",
+			colour: "teal",
+			picture: { kind: "keep" },
+			phone: "",
+			card: "",
+		});
 	});
 
 	it("Initials is the choice when there is no picture", async () => {
@@ -165,42 +194,211 @@ describe("the name", () => {
 	});
 });
 
-describe("the picture", () => {
-	it("saves a built-in picture, then Initials, and leaves a typed name alone", async () => {
+describe("the avatar: colour and icon", () => {
+	it("saves an icon and a colour together, then Initials, and leaves a typed name alone", async () => {
 		const { ctrl, mock } = await ready();
 		ctrl.setField("name", "half typed");
-		ctrl.setField("avatar", "badge-5");
+		ctrl.setField("avatar", "bobcat");
+		ctrl.setField("colour", "green");
+		expect(ctrl.avatarDirty()).toBe(true);
 		await ctrl.saveAvatar();
-		expect(profileOf(ctrl).avatar).toBe("badge-5");
+		expect(profileOf(ctrl)).toMatchObject({ avatar: "bobcat", colour: "green", picture: null });
 		expect(ctrl.form.value.name).toBe("half typed");
-		expect(ctrl.notices.value.avatar).toEqual({ kind: "saved", title: W.pictureSaved("Sparkle"), lines: [] });
+		expect(ctrl.avatarDirty()).toBe(false);
+		expect(ctrl.notices.value.avatar).toEqual({ kind: "saved", title: W.pictureSaved, lines: [] });
 		expect(ctrl.focusTarget.value.id).toBe("status:avatar");
 		ctrl.setField("avatar", "initials");
 		await ctrl.saveAvatar();
 		expect(profileOf(ctrl).avatar).toBeNull();
-		expect(ctrl.notices.value.avatar?.title).toBe(W.pictureSaved("Initials"));
-		expect((await mock.session()).avatars["morticia"]).toBeNull();
+		expect(profileOf(ctrl).colour).toBe("green");
+		const session = await mock.session();
+		expect(session.avatars["morticia"]).toBeNull();
+		expect(session.looks["morticia"]).toEqual({ colour: "green", picture: null });
+		expect(mock.accountAudit()).toEqual(["changed avatar", "changed avatar"]);
 	});
 
-	it("a value that isn't a picture is shown on the picture field and sends nothing", async () => {
+	it("changing only the icon keeps the colour the person was seeing (an automatic one is saved as picked)", async () => {
+		const { ctrl } = await ready();
+		expect(ctrl.form.value.colour).toBe("teal");
+		ctrl.setField("avatar", "owl");
+		await ctrl.saveAvatar();
+		expect(profileOf(ctrl)).toMatchObject({ avatar: "owl", colour: "teal" });
+	});
+
+	it("a value that isn't an icon is shown on the avatar field and sends nothing", async () => {
 		const { ctrl, mock } = await ready();
 		const send = vi.spyOn(mock, "saveAccountProfile");
 		ctrl.setField("avatar", "https://example.com/me.png");
 		await ctrl.saveAvatar();
-		expect(ctrl.errors.value.avatar).toBe("Pick one of the pictures, or Initials.");
+		expect(ctrl.errors.value.avatar).toBe("Pick one of the icons, or Initials.");
 		expect(ctrl.focusTarget.value.id).toBe("field:avatar");
 		expect(send).not.toHaveBeenCalled();
 	});
 
-	it("a mistake clears what the section said last (its old 'Saved' is not left beside the mistake)", async () => {
+	it("a colour that isn't in the palette is refused the same way", async () => {
+		const { ctrl, mock } = await ready();
+		const send = vi.spyOn(mock, "saveAccountProfile");
+		ctrl.setField("colour", "#ff0000");
+		await ctrl.saveAvatar();
+		expect(ctrl.errors.value.avatar).toBe("Pick one of the colours.");
+		expect(send).not.toHaveBeenCalled();
+	});
+
+	it("a mistake clears what the section said last, and touching the colour or icon clears the mistake", async () => {
 		const { ctrl } = await ready();
 		ctrl.setField("avatar", "badge-5");
 		await ctrl.saveAvatar();
 		expect(ctrl.notices.value.avatar?.kind).toBe("saved");
 		ctrl.setField("avatar", "https://example.com/me.png");
 		await ctrl.saveAvatar();
-		expect(ctrl.errors.value.avatar).toBe("Pick one of the pictures, or Initials.");
+		expect(ctrl.errors.value.avatar).toBe("Pick one of the icons, or Initials.");
 		expect(ctrl.notices.value.avatar).toBeUndefined();
+		ctrl.setField("colour", "pink");
+		expect(ctrl.errors.value.avatar).toBeUndefined();
+	});
+
+	it("says it is saving while the answer is on its way, and a lost connection keeps the choice", async () => {
+		const { ctrl } = await ready({}, (s) => ({
+			...s,
+			saveAccountProfile: () => Promise.reject(new DataSourceError("Couldn't reach the server.")),
+		}));
+		ctrl.setField("avatar", "fish");
+		const saving = ctrl.saveAvatar();
+		expect(ctrl.busy.value).toBe("avatar");
+		expect(ctrl.notices.value.avatar).toEqual({ kind: "working", title: W.saving, lines: [] });
+		await saving;
+		expect(ctrl.busy.value).toBeUndefined();
+		expect(ctrl.notices.value.avatar?.kind).toBe("problem");
+		expect(ctrl.form.value.avatar).toBe("fish");
+		expect(ctrl.avatarDirty()).toBe(true);
+	});
+
+	it("Cancel puts the icon, the colour and the picture back to what is saved and says nothing", async () => {
+		const { ctrl } = await ready();
+		ctrl.setField("avatar", "fish");
+		ctrl.setField("colour", "silver");
+		await ctrl.pickPicture(upload("me.png"));
+		expect(ctrl.avatarDirty()).toBe(true);
+		ctrl.cancelAvatar();
+		expect(ctrl.form.value).toMatchObject({ avatar: "badge-2", colour: "teal", picture: { kind: "keep" } });
+		expect(ctrl.avatarDirty()).toBe(false);
+		expect(ctrl.notices.value.avatar).toBeUndefined();
+		expect(ctrl.focusTarget.value.id).toBe("field:avatar");
+	});
+});
+
+describe("the avatar: an uploaded picture", () => {
+	it("a picked file is shrunk, held as a draft with a note, and sent only on Save", async () => {
+		const { ctrl, mock } = await ready();
+		const send = vi.spyOn(mock, "saveAccountProfile");
+		const picking = ctrl.pickPicture(upload("me.png"));
+		expect(ctrl.form.value.picture).toEqual({ kind: "reading" });
+		expect(ctrl.notices.value.avatar).toEqual({ kind: "working", title: W.uploadReading, lines: [] });
+		await picking;
+		expect(ctrl.form.value.picture).toEqual({ kind: "new", url: PICTURE_PNG });
+		expect(ctrl.notices.value.avatar).toEqual({ kind: "saved", title: W.uploadReady, lines: [] });
+		expect(ctrl.focusTarget.value.id).toBe("status:avatar");
+		expect(ctrl.avatarDirty()).toBe(true);
+		expect(send).not.toHaveBeenCalled();
+		await ctrl.saveAvatar();
+		expect(send).toHaveBeenCalledWith({
+			field: "avatar",
+			avatar: "badge-2",
+			colour: "teal",
+			picture: PICTURE_PNG,
+		});
+		expect(profileOf(ctrl).picture).toBe(PICTURE_PNG);
+		expect(ctrl.form.value.picture).toEqual({ kind: "keep" });
+		expect(ctrl.notices.value.avatar?.title).toBe(W.pictureSavedPicture);
+		expect((await mock.session()).looks["morticia"]?.picture).toBe(PICTURE_PNG);
+		// The audit words hold no picture.
+		expect(mock.accountAudit()).toEqual(["changed avatar"]);
+	});
+
+	it("Remove picture goes back to the colour and icon once saved, and saving without touching the picture keeps it", async () => {
+		const { ctrl, mock } = await ready();
+		await ctrl.pickPicture(upload("me.png"));
+		await ctrl.saveAvatar();
+		// Only the icon changes: the picture is not sent, so it stays.
+		const send = vi.spyOn(mock, "saveAccountProfile");
+		ctrl.setField("avatar", "owl");
+		await ctrl.saveAvatar();
+		expect(send).toHaveBeenLastCalledWith({ field: "avatar", avatar: "owl", colour: "teal" });
+		expect(profileOf(ctrl)).toMatchObject({ avatar: "owl", picture: PICTURE_PNG });
+		ctrl.removePicture();
+		expect(ctrl.form.value.picture).toEqual({ kind: "remove" });
+		expect(ctrl.notices.value.avatar).toEqual({ kind: "saved", title: W.removePending, lines: [] });
+		expect(ctrl.focusTarget.value.id).toBe("field:upload");
+		expect(profileOf(ctrl).picture).toBe(PICTURE_PNG);
+		await ctrl.saveAvatar();
+		expect(send).toHaveBeenLastCalledWith({ field: "avatar", avatar: "owl", colour: "teal", picture: null });
+		expect(profileOf(ctrl)).toMatchObject({ avatar: "owl", colour: "teal", picture: null });
+		expect(ctrl.notices.value.avatar?.title).toBe(W.pictureSavedRemoved);
+	});
+
+	it("Remove picture on a picture that was only just picked simply drops it", async () => {
+		const { ctrl } = await ready();
+		await ctrl.pickPicture(upload("me.png"));
+		ctrl.removePicture();
+		expect(ctrl.form.value.picture).toEqual({ kind: "keep" });
+		expect(ctrl.notices.value.avatar).toBeUndefined();
+		expect(ctrl.avatarDirty()).toBe(false);
+	});
+
+	it("a file of the wrong type or over the size limit is refused with words, before anything is read", async () => {
+		const { ctrl } = await ready();
+		const shrink = vi.fn(fakeShrink);
+		const own = createAccountController(createMockDataSource({ as: "member" }), {
+			personId: "morticia",
+			shrink,
+		});
+		await own.start();
+		await own.pickPicture(upload("a.svg", "image/svg+xml"));
+		expect(own.errors.value.avatar).toBe(PICTURE_WORDS.wrongType);
+		expect(own.focusTarget.value.id).toBe("field:upload");
+		await own.pickPicture(upload("a.png", "image/png", AVATAR_SOURCE_MAX_BYTES + 1));
+		expect(own.errors.value.avatar).toBe(PICTURE_WORDS.tooBigFile);
+		expect(shrink).not.toHaveBeenCalled();
+		expect(own.form.value.picture).toEqual({ kind: "keep" });
+		expect(ctrl.errors.value.avatar).toBeUndefined();
+	});
+
+	it("a picture that can't be read, or is still too big when shrunk, leaves the form as it was, with the words", async () => {
+		const { ctrl } = await ready();
+		await ctrl.pickPicture(upload("bad"));
+		expect(ctrl.errors.value.avatar).toBe(PICTURE_WORDS.unreadable);
+		expect(ctrl.form.value.picture).toEqual({ kind: "keep" });
+		expect(ctrl.notices.value.avatar).toBeUndefined();
+		await ctrl.pickPicture(upload("huge"));
+		expect(ctrl.errors.value.avatar).toBe(PICTURE_WORDS.tooBig);
+		// A good file after that clears the mistake.
+		await ctrl.pickPicture(upload("me.png"));
+		expect(ctrl.errors.value.avatar).toBeUndefined();
+		// A failed pick after a good one keeps the good one.
+		await ctrl.pickPicture(upload("bad"));
+		expect(ctrl.form.value.picture).toEqual({ kind: "new", url: PICTURE_PNG });
+	});
+
+	it("does nothing while a save is on its way or a file is being read", async () => {
+		const { ctrl } = await ready();
+		const first = ctrl.pickPicture(upload("me.png"));
+		const others = [ctrl.pickPicture(upload("other.png")), ctrl.saveAvatar()];
+		ctrl.removePicture();
+		expect(ctrl.form.value.picture).toEqual({ kind: "reading" });
+		await Promise.all([first, ...others]);
+		expect(ctrl.form.value.picture.kind).toBe("new");
+	});
+
+	it("a refusal from the server (the Worker checks again) is shown on the avatar field and the draft stays", async () => {
+		const { ctrl } = await ready({}, (s) => ({
+			...s,
+			saveAccountProfile: () =>
+				Promise.resolve({ kind: "refused", field: "avatar", error: PICTURE_WORDS.unreadable }),
+		}));
+		await ctrl.pickPicture(upload("me.png"));
+		await ctrl.saveAvatar();
+		expect(ctrl.errors.value.avatar).toBe(PICTURE_WORDS.unreadable);
+		expect(ctrl.form.value.picture).toEqual({ kind: "new", url: PICTURE_PNG });
 	});
 });
 
