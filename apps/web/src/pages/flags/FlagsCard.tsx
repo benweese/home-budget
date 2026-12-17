@@ -141,6 +141,13 @@ function FlagItem({ flag, flags }: { flag: Flag; flags: FlagsController }) {
 			<h3 class="flag-title">{flag.title}</h3>
 			<p class="flag-reason">{flag.reason}</p>
 			<FlagAnswers flag={flag} flags={flags} itemRef />
+			{/* A failed answer says so here, beside the buttons that were pressed, not only at the top of a card that may be out of sight. */}
+			{flags.failure.value?.flagId === flag.id && (
+				<p class="flag-failure" role="alert">
+					<Icon name="alert" />
+					<span>{flags.failure.value.text}</span>
+				</p>
+			)}
 		</li>
 	);
 }
@@ -199,7 +206,7 @@ function FlagsReady({ view, flags }: { view: FlagsView; flags: FlagsController }
 	const failure = flags.failure.value;
 	return (
 		<>
-			{failure !== undefined && (
+			{failure !== undefined && !view.flags.some((flag) => flag.id === failure.flagId) && (
 				<p class="flag-failure" role="alert">
 					<Icon name="alert" />
 					<span>{failure.text}</span>

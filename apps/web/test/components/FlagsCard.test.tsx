@@ -498,6 +498,53 @@ describe("a price that went up asks to update the recurring amount (MR-256)", ()
 	});
 });
 
+describe("a refused rule update says why, beside the flag", () => {
+	test("the refusal's own words show under the flag that was answered, not only at the top", async () => {
+		const source = admin();
+		const snapshot = await source.recurringSnapshot();
+		const item = snapshot.items.find((i) => i.amountCents < 0 && i.paycheck === undefined);
+		const flag: FlagsView["flags"][number] = {
+			id: "flag-price-up-0a1b2c3d4e5",
+			rule: "price-up",
+			severity: "low",
+			title: "The price went up",
+			chip: "Flag: price went up",
+			reason: "The bill went up.",
+			amountCents: -12_650,
+			date: parseIsoDate("2026-12-03"),
+			subject: { entryIds: [], recurringId: item?.id ?? "none" },
+			facts: {
+				rule: "price-up",
+				recurringId: item?.id ?? "none",
+				chargeCents: 12_650,
+				oldCents: 10_540,
+				riseCents: 2_110,
+				risePercent: 20,
+				previousDate: parseIsoDate("2026-11-06"),
+			},
+			name: item?.name ?? "The bill",
+			hidden: false,
+		};
+		const wrapped: DataSource = {
+			...source,
+			flagsSnapshot: async () => ({ ...(await source.flagsSnapshot()), flags: [flag], moreCount: 0 }),
+			saveRecurring: () =>
+				Promise.resolve({
+					kind: "refused",
+					errors: { effective: "This item ended on Nov 6, 2026." },
+					first: "effective",
+				}),
+		};
+		const { root } = await open(wrapped);
+		await waitForList(root);
+		await page.getByRole("button", { name: /^Yes, update the recurring amount: / }).click();
+		await expect.element(page.getByText(/This item ended on Nov 6, 2026\./).first()).toBeVisible();
+		// It sits inside the flag's own card.
+		const inItem = root.querySelector("li.flag-item .flag-failure");
+		expect(inItem).not.toBeNull();
+	});
+});
+
 describe("a Member asks the admin to update the recurring amount (MR-282)", () => {
 	const member = () => createMockDataSource({ as: "member" });
 	const priceFlag = (): FlagsView["flags"][number] => ({

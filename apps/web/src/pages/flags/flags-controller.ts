@@ -60,6 +60,7 @@ export const FLAG_WORDS = {
 	askedAdmin: (name: string): string => `${name} asked you to update the recurring amount.`,
 	askedOther: (name: string): string => `${name} asked the admin to update the recurring amount.`,
 	askFailed: "Couldn't ask the admin, so nothing was sent. Try again.",
+	ruleRefused: (why: string): string => `Couldn't update the recurring amount, so nothing changed. ${why}`,
 	ruleFailed: "Couldn't update the recurring amount, so nothing changed. Try again.",
 	ruleStale: "That recurring item changed or is gone, so nothing was saved. The flags were checked again.",
 } as const;
@@ -334,7 +335,14 @@ export function createFlagsController(
 			const result = await saveRecurring.call(source, { ...request, requestId: idFor("rule", flag.id) });
 			pendingIds.delete(`rule:${flag.id}`);
 			if (result.kind !== "saved") {
-				const text = result.kind === "refused" ? FLAG_WORDS.ruleFailed : FLAG_WORDS.ruleStale;
+				// A refusal says why (for example the item ended before today): the person is told, not left with "Try again".
+				const why = result.kind === "refused" ? result.errors[result.first] : undefined;
+				const text =
+					result.kind === "refused"
+						? why === undefined
+							? FLAG_WORDS.ruleFailed
+							: FLAG_WORDS.ruleRefused(why)
+						: FLAG_WORDS.ruleStale;
 				batch(() => {
 					say.value = text;
 					failure.value = { flagId: flag.id, kind: "dismiss", text };

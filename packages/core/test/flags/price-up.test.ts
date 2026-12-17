@@ -294,6 +294,31 @@ describe("the most specific item wins a charge", () => {
 		expect(owner("Gargoyle", items.slice(1))).toEqual([]);
 	});
 
+	it("never gives a plain charge to a longer-named item, so ordinary purchases at that store raise no price flag", () => {
+		const only = [{ id: "plus", name: "Gargoyle Plus" }];
+		expect(owner("Gargoyle", only)).toEqual([]);
+		const flags = run(
+			[charge(ago(33), 535, "Gargoyle"), charge(ago(2), 9537, "Gargoyle")],
+			[bill("plus", "Gargoyle Plus", 999, { kind: "subscription" })],
+		);
+		expect(flags).toEqual([]);
+	});
+
+	it("still takes a charge cut to the first words of a longer note-style item name", () => {
+		const long = [{ id: "bulbs", name: "Electric (Fester's light bulbs)" }];
+		expect(owner("Electric Festers Light", long)).toEqual(["bulbs"]);
+	});
+
+	it("keeps a short name (Gym) from matching inside a longer store name, and a three-word item from matching a shorter note", () => {
+		expect(owner("Gymnasium Annual", [{ id: "gym", name: "Gym" }])).toEqual([]);
+		expect(owner("Alpha Beta", [{ id: "abg", name: "Alpha Beta Gamma" }])).toEqual([]);
+	});
+
+	it("keeps a plain one-word store from matching a long item name that merely starts with it", () => {
+		expect(owner("Gargoyle", [{ id: "long", name: "Gargoyle Plus Kids Annual" }])).toEqual([]);
+		expect(owner("Gargo", [{ id: "long", name: "Gargoyle Plus Kids Annual" }])).toEqual([]);
+	});
+
 	it("prefers a name inside the charge over a longer name that holds the charge", () => {
 		const list = [
 			{ id: "plain", name: "Gargoyle" },

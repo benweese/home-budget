@@ -93,15 +93,28 @@ export interface Charge {
 	readonly owners: readonly string[];
 }
 
+/** How many words of a note make a store key when no alias read the charge (see {@link merchantKeyOf}). */
+const NOTE_KEY_WORDS = 3;
+
 /**
- * How well a store key fits an item's name key, for choosing between items: 0 when they are not the same place, else higher is
- * more specific. The same name beats a name the store key contains ("Gargoyle Plus" holds "Gargoyle"), and the longer of those
- * wins; an item name that merely contains the store key ("Gargoyle Plus" for a bare "Gargoyle") is the weakest fit.
+ * How well a store key fits an item's name, for choosing between items: 0 when the store is not the item's place, else higher is
+ * more specific. The same name beats a longer store name that holds the item's name ("Gargoyle Plus Annual" holds "Gargoyle Plus"
+ * and "Gargoyle"), and the longer item name wins. The store must hold the item's whole name: a plain "Gargoyle" charge is never a
+ * "Gargoyle Plus" charge, however alike they look. The one reverse case is a store key cut to the first words of a note: it is the
+ * start of an item name of more words than that ("Electric (Fester's light bulbs)"), the weakest fit.
  */
-export function matchScore(itemKey: string, storeKey: string): number {
-	if (!keysMatch(itemKey, storeKey)) return 0;
+export function matchScore(itemName: string, storeKey: string): number {
+	const words = matchWords(itemName);
+	const itemKey = words.join("");
+	if (itemKey === "" || storeKey === "") return 0;
 	if (itemKey === storeKey) return 1_000_000;
-	return storeKey.includes(itemKey) ? 1000 + itemKey.length : itemKey.length;
+	// Held inside a longer store name only from five characters, so "gym" is not "gymnasium".
+	if (itemKey.length >= 5 && storeKey.includes(itemKey)) return itemKey.length;
+	const cut = words
+		.filter((w) => !/\d/.test(w))
+		.slice(0, NOTE_KEY_WORDS)
+		.join("");
+	return words.length > NOTE_KEY_WORDS && storeKey.length >= 5 && storeKey === cut ? 1 : 0;
 }
 
 /**
@@ -129,12 +142,12 @@ export function keyStandsForItem(
 	items: readonly Pick<FlagRecurring, "name">[] = [],
 ): boolean {
 	const mine = canonicalKey(item.name);
-	const own = matchScore(mine, key);
+	const own = matchScore(item.name, key);
 	if (own === 0) return false;
 	return items.every((other) => {
 		const theirKey = canonicalKey(other.name);
-		const theirs = matchScore(theirKey, key);
-		// A tie between different names ("Gargoyle Plus" and "Gargoyle Kids" for a bare "Gargoyle") is a guess: neither takes it.
+		const theirs = matchScore(other.name, key);
+		// A tie between different names (two items the charge holds equally) is a guess: neither takes it.
 		return theirs < own || (theirs === own && theirKey === mine);
 	});
 }
