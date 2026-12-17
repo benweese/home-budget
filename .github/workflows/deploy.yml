@@ -168,12 +168,16 @@ jobs:
             # release-please never refreshes the PR for commits its config hides (chore, ci, test, build, refactor, style),
             # so it stays "behind" for good. That is fine: those commits have nothing for the changelog. Anything else
             # (a visible type, a "!" breaking mark, a BREAKING CHANGE footer) still waits for the refresh.
-            visible=$(gh api "repos/$GH_REPO/compare/$parent...$main_sha" --jq '
-              .commits[].commit.message
-                | select((test("^(chore|ci|test|build|refactor|style)(\\([^)]*\\))?: "; "") | not)
-                  or test("^[a-z]+(\\([^)]*\\))?!:"; "")
-                  or test("BREAKING[ -]CHANGE"))
-                | split("\n")[0]')
+            # Subject line only for the type test (jq's ^ also matches at every line start in the body). One page of 100
+            # commits; a longer gap is treated as not refreshed.
+            visible=$(gh api "repos/$GH_REPO/compare/$parent...$main_sha?per_page=100" --jq '
+              if .total_commits > (.commits | length) then "(more than 100 commits behind)" else
+                .commits[].commit.message
+                | . as $m | split("\n")[0] as $s
+                | select(($s | test("^(chore|ci|test|build|refactor|style)(\\([^)]*\\))?: ") | not)
+                  or ($s | test("^[a-z]+(\\([^)]*\\))?!:"))
+                  or ($m | test("BREAKING[ -]CHANGE")))
+                | $s end')
             if [ -n "$visible" ]; then
               echo "::error::Release PR #$number is behind main (release-please hasn't refreshed it yet). Nothing was released or deployed: wait for the release-please run to finish, then run again."
               printf 'Not yet in the release PR:\n%s\n' "$visible"
