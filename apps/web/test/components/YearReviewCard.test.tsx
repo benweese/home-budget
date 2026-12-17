@@ -182,7 +182,7 @@ test("the dashboard does not start with the card, and asks nothing for it", asyn
 	}
 });
 
-test("edit mode: the card is offered under Add a widget, and Add puts it in the grid with its lines, read once", async () => {
+test("edit mode: the card is offered under Hidden cards, and Add puts it in the grid with its lines, read once", async () => {
 	await page.viewport(1280, 3200);
 	const { source, asked } = counted("admin");
 	const root = mount(<DashboardPage source={source} />);

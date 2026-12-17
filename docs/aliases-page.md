@@ -71,6 +71,8 @@ The page is built from the shared **list kit** (the same parts the Money movemen
    more)** asks again. The result is announced in the status box: "Applied to 12 entries.", or "10 applied, 2 changed meanwhile
    and were skipped." (shown as a caution) when someone changed an entry after the question was asked.
 
+The [Merchant cleanup page](./cleanup-page) is the guided way to name the bank names no alias catches yet: one step per name, each saved through the routes below.
+
 ## One alias per place (MR-200)
 
 An alias is a place: its **name** is the one the app uses, and its **Match** holds every way the bank writes it, separated by a `|`
@@ -165,6 +167,21 @@ person's edit after the entry was created, other than an apply, holds the envelo
   meanwhile, which are counted as skipped. So an entry the admin was never shown is not pulled in behind a changed one. If an
   entry stops qualifying between the question and the save (for example the bank locks it), the entries behind it move up into
   the window: they qualified when the question was asked too, and nothing changed on them since.
+
+## Always put it there? (MR-326)
+
+Not on this page, but it writes to it. When the admin moves a charge to another envelope on the Lynx Ledger (the edit form's Save, or
+Find and fix, when every line that moved is one place), a labelled group asks **"Always put X in Y?"** with **Yes, always** and **Just this
+once**, or, when an alias already reads the name, **"Change the rule for X from A to B?"** with **Yes, change it**. It is the same alias save
+as this page's (one alias per place, MR-200): Yes makes one alias with the name as its Match, or writes the existing row back whole with
+only its envelope changed. It is **admin only** (a Member is asked nothing, like the rest of the Aliases), never offered for a Private
+line, money in, a line renamed in the same save (the rename offer, MR-202, takes that), or an envelope an alias may not name. **Also apply to
+earlier entries** is a box, off every time: ticking it asks this page's question at once and shows "N earlier entries would change." before Yes
+(Yes waits for the count), and Yes applies exactly that count in the same write (MR-123). **No version travels with the save:** `POST /aliases`
+has none, so, as on this page itself, the last write wins; Yes reads the table again just before it writes and saves only if the same
+question still comes out, which narrows the window but cannot close it.
+The group stays until it is answered (no timer); focus goes to it when it opens and to its status line after the answer. `rule-offer/` in the
+web app, core's `ruleFromFix` (`rule-from-fix.ts`).
 
 ## Merging several aliases into one
 

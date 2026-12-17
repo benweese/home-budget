@@ -37,10 +37,11 @@ describe("where the SimpleFIN secret is touched", () => {
 });
 
 describe("where the Discord webhook secret is touched", () => {
-	test("DISCORD_WEBHOOK_URL is a binding read in three places (the hourly trigger, the crash alert and the problem report's logged line), never a literal", () => {
+	test("DISCORD_WEBHOOK_URL is a binding read in four places (the hourly trigger, the crash alert, the problem report's logged line and the forwarded-bill email handler), never a literal", () => {
 		expect(filesWith(/\.DISCORD_WEBHOOK_URL\b/)).toEqual([
 			"api/errors.ts",
 			"bug-report/file.ts",
+			"email/handler.ts",
 			"jobs/scheduled.ts",
 		]);
 		expect(filesWith(/DISCORD_WEBHOOK_URL\??:\s*string/)).toEqual(["api/env.ts"]);

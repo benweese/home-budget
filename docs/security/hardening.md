@@ -74,7 +74,10 @@ same-origin`, `Origin-Agent-Cluster: ?1`, `X-DNS-Prefetch-Control: off`, `X-Down
 - The app's static files (`apps/web/public/_headers`): HSTS with `includeSubDomains`, `X-Frame-Options: DENY`, a CSP that allows
   only this origin, plus `data:` for images (`img-src 'self' data:`), (no inline script or style, no frames, no plugins, `base-uri 'none'`, `form-action 'self'`), `nosniff`,
   `Referrer-Policy: no-referrer`, the same closed `Permissions-Policy` and `Cross-Origin-Opener-Policy: same-origin`. The
-  CSP is also evaluated in `apps/web/test/csp-eval.test.ts` and the a11y and CSP scripts under `scripts/`.
+  CSP is also evaluated in `apps/web/test/csp-eval.test.ts` and the a11y and CSP scripts under `scripts/`. The `data:` allowance is what
+  people's uploaded avatar pictures use (`<img src="data:image/jpeg|png|webp;base64,...">`): the address is one core's `checkAvatarPicture`
+  accepted (never SVG or GIF, at most 10 KB, bytes checked) and the web app checks it again before it reaches an `<img>`. No image host
+  is ever added: nothing is fetched from elsewhere. A picture is never logged and never in a snapshot.
 - The landing page (`apps/landing/public/_headers`) has the same set with a CSP that allows no script at all. Its HSTS has
   no `includeSubDomains` (the app's has it); that is how the file is written today, not a decision recorded anywhere.
 

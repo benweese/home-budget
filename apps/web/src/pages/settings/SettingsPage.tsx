@@ -271,7 +271,7 @@ export function SettingsView({ state, message, status, ui, focus, onRetry }: Set
 }
 
 /** What the page's controller says, as the plain props the panels take. */
-function uiOf(ctrl: SettingsController): SettingsUi {
+export function uiOf(ctrl: SettingsController): SettingsUi {
 	return {
 		token: ctrl.token.value,
 		tokenError: ctrl.tokenError.value,

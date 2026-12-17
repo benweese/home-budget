@@ -151,8 +151,10 @@ const EVERYDAY = [
 	"Can I spend this?",
 	"Dashboard",
 	"The Lynx Ledger",
+	"Bill calendar",
 	"Envelopes",
 	"Savings plans",
+	"What if",
 	"Ask Bob",
 ];
 
@@ -221,7 +223,7 @@ test("pressing the foot opens the Account page, and there the link is the curren
 });
 
 test("on Settings or a Manage page the foot has the current-section marks, but no aria-current", async () => {
-	for (const path of ["/settings", "/aliases", "/money-movements"]) {
+	for (const path of ["/settings", "/aliases", "/cleanup", "/money-movements"]) {
 		const root = await shell("admin", 1280, path);
 		const foot = root.querySelector(".sidebar-foot-link");
 		expect(foot?.getAttribute("aria-current"), path).toBeNull();
@@ -489,6 +491,10 @@ test("the skip link is the first thing Tab reaches, at every width, and it moves
 		const root = await shell("member", width);
 		(document.activeElement as HTMLElement | null)?.blur();
 		await userEvent.tab();
+		// The first real Tab of a page can be swallowed while the browser window takes focus: focus is still on the body, so
+		// press again (from the top of the page, so it still has to land on the skip link and nowhere else).
+		for (let tries = 0; tries < 3 && document.activeElement === document.body; tries += 1)
+			await userEvent.tab();
 		expect(document.activeElement?.textContent, `${String(width)}px`).toBe("Skip to main content");
 		expect(document.activeElement?.getAttribute("href")).toBe("#main");
 		await userEvent.keyboard("{Enter}");

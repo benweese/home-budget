@@ -65,13 +65,14 @@ export function startGrid(
 	lib: GridstackModule,
 	container: HTMLElement,
 	events: GridEvents,
+	columns: number,
 ): GridHandle | undefined {
 	let drawing = false;
 	/** A drag or a resize is going on: the grid owns the cards' places until it ends, so nothing is drawn over it. */
 	let gesture = false;
 	const grid: GridStack | null = lib.GridStack.init(
 		{
-			column: 3,
+			column: columns,
 			// Gravity: a card rises while the cell above it is free, like core's `settle`.
 			mode: "top",
 			cellHeight: `${String(CELL_REM)}rem`,
@@ -85,7 +86,7 @@ export function startGrid(
 			alwaysShowResizeHandle: true,
 			acceptWidgets: false,
 			// The page's own stylesheet places a phone's cards; the grid is only ever started on a wide screen.
-			columnOpts: { columnMax: 3 },
+			columnOpts: { columnMax: columns },
 		},
 		container,
 	);

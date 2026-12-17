@@ -6,7 +6,7 @@ The Cloudflare Worker: a Hono app for `/api/*` over D1 (Drizzle). Each rule says
 
 - **Editing `wrangler.jsonc`:** run `npm run cf-typegen -w @home-budget/worker` and commit `worker-configuration.d.ts`; keep `nodejs_compat` (the test pool adds it silently, so only production notices a missing flag).
 - **Adding a binding:** `AI` goes only in the generated demo and production configs, never in `wrangler.jsonc` (it makes `wrangler dev` and the test pool ask for a Cloudflare login) and never in `public-demo`, which takes no binding or variable at all (a stranger may only be handed files).
-- **Secrets** (`SETTINGS_KEY`, `BACKUP_KEY`, `DISCORD_*`, `BUG_REPORT_TOKEN`, `BUG_REPORT_REPO`): Worker secrets in `Bindings`, never vars, never in a config file, never logged. A leak in a committed file is permanent.
+- **Secrets** (`SETTINGS_KEY`, `BACKUP_KEY`, `DISCORD_*`, `BUG_REPORT_TOKEN`, `BUG_REPORT_REPO`, `BILL_EMAIL_ALLOWLIST`): Worker secrets in `Bindings`, never vars, never in a config file, never logged. A leak in a committed file is permanent.
 - **`AUTH_MODE=stub` and `NOW_OVERRIDE=allowed`** live only in the local `wrangler.jsonc` and test bindings. In a deployed config they turn off token verification and let anyone set the clock.
 - **`src/index.ts` exports** only the app and `AppType`: workerd treats every export of the main module as an entrypoint. `scheduled` is attached with `Object.assign`.
 - **A migration that adds a column or table the Worker reads** (`api/load.ts` reads every `people` column) is applied to D1 before the Worker that uses it is deployed; the other order is safe.

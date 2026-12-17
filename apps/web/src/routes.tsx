@@ -16,13 +16,16 @@ import { HelpPage } from "./pages/help/HelpPage.tsx";
 import { loadHelp, loadRole } from "./pages/help/load.ts";
 import { DashboardPage } from "./pages/dashboard/DashboardPage.tsx";
 import { AliasesPage } from "./pages/aliases/AliasesPage.tsx";
+import { CleanupPage } from "./pages/cleanup/CleanupPage.tsx";
 import { CardsPage } from "./pages/cards/CardsPage.tsx";
 import { TagsPage } from "./pages/tags/TagsPage.tsx";
 import { RecurringPage } from "./pages/recurring/RecurringPage.tsx";
 import { BobPage } from "./pages/bob/BobPage.tsx";
 import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
 import { ReportPage } from "./pages/report/ReportPage.tsx";
+import { BillCalendarPage } from "./pages/bill-calendar/BillCalendarPage.tsx";
 import { PlansPage } from "./pages/plans/PlansPage.tsx";
+import { WhatIfPage } from "./pages/what-if/WhatIfPage.tsx";
 import { YearReviewPage } from "./pages/year-review/YearReviewPage.tsx";
 import { EnvelopeChargesPage } from "./pages/envelope-charges/EnvelopeChargesPage.tsx";
 import { MoneyMovementsPage } from "./pages/money-movements/MoneyMovementsPage.tsx";
@@ -35,6 +38,7 @@ import { LogOutFallback } from "./pages/account/LogOutFallback.tsx";
 import type { AvatarPerson } from "./avatar-model.ts";
 import { sessionChanged } from "./session-refresh.ts";
 import { SettingsPage } from "./pages/settings/SettingsPage.tsx";
+import { SetupPage } from "./pages/setup/SetupPage.tsx";
 import { SpendPage } from "./pages/spend/SpendPage.tsx";
 import { ENVELOPE_CHARGES_ROUTE, PATHS } from "./paths.ts";
 import { cameFrom, navigate } from "./router.ts";
@@ -167,6 +171,30 @@ export function SettingsRoute({ load = getDataSource }: { load?: () => Promise<D
 }
 
 /**
+ * Household setup: needs to know the role first. The admin gets the wizard; anyone else gets a plain "This page is for the admin"
+ * note and none of the household's data is read. It fits a phone, so no desktop-only wrapper.
+ */
+export function SetupRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const loadWho = useCallback(
+		() => load().then(async (source) => ({ source, role: (await source.session()).role })),
+		[load],
+	);
+	const [state, retry] = useLoaded(loadWho);
+	if (state.kind === "ready") return <SetupPage role={state.value.role} source={state.value.source} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Household setup</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/**
  * Aliases: needs to know the role first. The admin gets the page; anyone else gets a plain "This page is for the admin" note and
  * the page's data is never read. It fits a phone (stacked cards), so no desktop-only wrapper.
  */
@@ -180,6 +208,30 @@ export function AliasesRoute({ load = getDataSource }: { load?: () => Promise<Da
 	return (
 		<div class="route-note">
 			<h1 class="page-title">Aliases</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/**
+ * Merchant cleanup: needs to know the role first. The admin gets the wizard; anyone else gets a plain "This page is for the admin" note and
+ * the page's data is never read. It fits a phone (one card at a time), so no desktop-only wrapper.
+ */
+export function CleanupRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const loadWho = useCallback(
+		() => load().then(async (source) => ({ source, role: (await source.session()).role })),
+		[load],
+	);
+	const [state, retry] = useLoaded(loadWho);
+	if (state.kind === "ready") return <CleanupPage role={state.value.role} source={state.value.source} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Merchant cleanup</h1>
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"
@@ -286,6 +338,23 @@ export function EnvelopesRoute({ load = getDataSource }: { load?: () => Promise<
 	);
 }
 
+/** The Bill calendar: both people read it (it reads Partner's snapshot, which already holds back what a Member may not see), so it needs no role. */
+export function BillCalendarRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <BillCalendarPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Bill calendar</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
 /** Savings plans: both people read and write it, and the Worker decides who sees which plan, so it needs no role. */
 export function PlansRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const [state, retry] = useLoaded(load);
@@ -293,6 +362,23 @@ export function PlansRoute({ load = getDataSource }: { load?: () => Promise<Data
 	return (
 		<div class="route-note">
 			<h1 class="page-title">Savings plans</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/** What if: both people use it, and it only reads Partner's snapshot (nothing is saved), so it needs no role. */
+export function WhatIfRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <WhatIfPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">What if</h1>
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"
@@ -437,7 +523,13 @@ export function AccountRoute({ load = getDataSource }: { load?: () => Promise<Da
 					source={source}
 					person={person}
 					onChanged={(profile) => {
-						setSaved({ ...facts.person, name: profile.name, avatar: profile.avatar });
+						setSaved({
+							...facts.person,
+							name: profile.name,
+							avatar: profile.avatar,
+							colour: profile.colour,
+							picture: profile.picture,
+						});
 						sessionChanged();
 					}}
 				/>
@@ -510,6 +602,12 @@ export const routes: readonly Route[] = [
 		render: () => <LedgerSearchRoute />,
 	},
 	{
+		path: PATHS.billCalendar,
+		title: "Bill calendar",
+		nav: "Bill calendar",
+		render: () => <BillCalendarRoute />,
+	},
+	{
 		path: PATHS.envelopes,
 		title: "Envelopes",
 		askBobDock: true,
@@ -521,6 +619,12 @@ export const routes: readonly Route[] = [
 		title: "Savings plans",
 		nav: "Savings plans",
 		render: () => <PlansRoute />,
+	},
+	{
+		path: PATHS.whatIf,
+		title: "What if",
+		nav: "What if",
+		render: () => <WhatIfRoute />,
 	},
 	{
 		path: PATHS.bob,
@@ -555,6 +659,16 @@ export const routes: readonly Route[] = [
 		render: () => <AliasesRoute />,
 	},
 	{
+		path: PATHS.cleanup,
+		title: "Merchant cleanup",
+		nav: "Merchant cleanup",
+		audience: "admin",
+		home: "account",
+		accountSection: "Manage",
+		about: "Walk the merchants the bank names, one at a time, and give each a clean name.",
+		render: () => <CleanupRoute />,
+	},
+	{
 		path: PATHS.cards,
 		title: "Cards",
 		nav: "Cards",
@@ -583,6 +697,16 @@ export const routes: readonly Route[] = [
 		accountSection: "Manage",
 		about: "Bills and paychecks that come back every week or month.",
 		render: () => <RecurringRoute />,
+	},
+	{
+		path: PATHS.setup,
+		title: "Household setup",
+		nav: "Household setup",
+		audience: "admin",
+		home: "account",
+		accountSection: "Manage",
+		about: "Step by step: the bank, paydays, envelopes and the few numbers a new household needs.",
+		render: () => <SetupRoute />,
 	},
 	{
 		path: PATHS.moneyMovements,

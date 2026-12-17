@@ -20,13 +20,17 @@ these pages record the rules and why the app is built the way it is.
 - [The Lynx Ledger](./ledger-page): the day-by-day view, the Danger zone, moving between days and Add a transaction.
 - [The Reconcile page](./reconcile-page): what each button does, what needs a decision, the last run and the run history.
 - [The Aliases page](./aliases-page): the admin's list of bank words that name a merchant, what a new Match would catch, and Try a bank line.
+- [The Merchant cleanup page](./cleanup-page): the admin's step-by-step screen for bank names no alias catches: name each place once, skip, or go back; one alias per step.
 - [The Cards page](./cards-page): the admin's list of cards (last four digits, whose, from which day to which day), End and Remove, and a look-up of whose a pasted bank line is.
 - [The Tags page](./tags): the household's short list of tags on purpose (Bill, Subscription, Gift), how a note's `#word` is read against it, and the usage numbers for Insights.
 - [The Recurring items page](./recurring-page): the admin's list of bills, paychecks and transfers that repeat, with add, change, End and Remove, and when each rule falls.
 - [The Settings editor](./settings-page): the admin's form for the household settings: effective-dated changes, going live asking first, and the admin's phone number kept masked.
 - [The Envelopes page](./envelopes-page): making, changing, closing and reopening custom and fund envelopes, private ones, and what the server checks.
 - [The Money movements page](./money-movements-page): the admin's list of words that mean a transfer, a loan or an allowance, what a new Match would catch, and Try a bank line.
+- [The Household setup wizard](./setup-wizard): the admin's first run, step by step: people, bank, paydays, envelopes and settings, saved through the pages' own routes, and the note that asks to finish.
 - [Savings plans](./savings-plans): the planner: how long to save for something and what to set aside, goals on envelopes, private plans, and the one way a plan is written.
+- [What if](./what-if): try a raise, a job loss, a skipped bill or a new expense without saving anything, see the balance line move, and how long the money would last if income stopped.
+- [The Bill calendar](./bill-calendar): a month of what is due each day and what comes in, with each day's ending balance and where it stands against the cushion.
 - [Bob](./bob): the helper that explains the numbers and proposes small changes for you to confirm: how an answer is made, the tools, the chips, the validator that keeps every number from the facts, and how to add a tool.
 - [Money rules](./money-rules): the rules the money math follows, each with a worked example, and what is and isn't built.
 - [Importing the history](./import): the one-time tool that loads a spreadsheet download into the local database, checks it, and compares it with the bank, and writes the checked data as a file you load into the real app. The load itself isn't run by any tool here.
@@ -36,6 +40,7 @@ these pages record the rules and why the app is built the way it is.
 - [Operations runbook](./ops-runbook): the nightly encrypted backup, the restore drill, key custody, the monthly off-site copy and the alerts.
 - [Report a problem](./report-a-problem): the Account page's row and Discord's `/bug` that file one GitHub issue, what is cleaned out of the words, the hourly limit, and the click-by-click setup.
 - [The Discord bot](./discord-bot): the `/bob`, `/bug` and `/help` slash commands in your private server, how to set the bot up click by click, and why its one address is public.
+- [Forward a bill by email](./bill-email): forward a bill to the app's bills address and Bob sets that month's amount, or asks you to check it; the click-by-click setup and the safety rules.
 - Developer notes, moved out of the folders' `CLAUDE.md` files: the Worker ([config and database](./dev/worker-setup), [the API](./dev/worker-api), [page by page](./dev/worker-pages), [bank, jobs and backup](./dev/worker-jobs), [Discord and Bob](./dev/worker-bots)), the web app ([shell and data source](./dev/web-shell), [page by page](./dev/web-pages)), [core, module by module](./dev/core-modules) and [lint](./dev/lint).
 - [Threat model](./security/threat-model): the risks, what controls them today and what's still missing.
 - [Hardening status](./security/hardening): what is built (cookies, headers, rate limits, secrets, input, audit log), what is not and why, and where each is proved.

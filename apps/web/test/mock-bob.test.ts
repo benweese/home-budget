@@ -40,6 +40,24 @@ describe("asking a suggested question", () => {
 		expect(answer.text.length).toBeGreaterThan(20);
 	});
 
+	it("answers the week ahead for either person, from the forecast, by the chip's label or any of its wordings", async () => {
+		for (const as of ["admin", "member"] as const) {
+			const source = createMockDataSource({ as });
+			const label = await source.askBob("What's coming up this week?");
+			expect(label.kind).toBe("answer");
+			expect(label.text.split("\n").at(0)).toBe(
+				"3 bills due this week, $770.00 in all; lowest balance is $5,447.50 on Thu, Dec 3, above the $500.00 cushion.",
+			);
+			for (const wording of [
+				"any bills this week?",
+				"what's due this week",
+				"What is coming up this week?",
+			]) {
+				expect(await source.askBob(wording), `${as}: ${wording}`).toEqual(label);
+			}
+		}
+	});
+
 	it("takes the words as they are shown, whatever the case or spacing", async () => {
 		const source = createMockDataSource({ as: "member" });
 		const exact = await source.askBob("When is the next payday?");

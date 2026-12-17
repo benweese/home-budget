@@ -13,7 +13,18 @@ import {
 
 /** Five tools kept for the admin, as the catalog once had them: proves the role gate still holds for the next admin-only tool. */
 const gated: readonly BobToolSpec[] = BOB_TOOLS.map((spec) =>
-	["balances", "funds", "upcoming", "explain_low_point", "year_review"].includes(spec.name)
+	[
+		"insights",
+		"flags",
+		"explain_flag",
+		"balances",
+		"funds",
+		"subscriptions",
+		"upcoming",
+		"week_ahead",
+		"explain_low_point",
+		"year_review",
+	].includes(spec.name)
 		? { ...spec, roles: ["admin"] }
 		: spec,
 );
@@ -49,7 +60,14 @@ describe("buildPrompts", () => {
 		expect(user?.role).toBe("user");
 		for (const name of ["can_i_spend", "envelopes", "next_payday", "none"])
 			expect(system?.content).toContain(name);
-		for (const name of ["balances", "funds", "upcoming", "explain_low_point"]) {
+		for (const name of [
+			"balances",
+			"funds",
+			"subscriptions",
+			"upcoming",
+			"week_ahead",
+			"explain_low_point",
+		]) {
 			expect(system?.content).not.toContain(name);
 		}
 		expect(system?.content).toMatch(/read-only/i);

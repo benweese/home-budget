@@ -972,14 +972,16 @@ test("Find a setting narrows the list of sections, says how many settings show, 
 	const { root } = await open();
 	await readyClosed();
 	await findBox().fill("cushion");
-	await expect.element(page.getByText("Showing 1 of 26.", { exact: false })).toBeVisible();
+	await expect.element(page.getByText("Showing 2 of 27.", { exact: false })).toBeVisible();
 	// Sections with nothing to show are gone from the list, and the one left sums up only what matched.
 	expect(sectionButtons(root).map((b) => b.querySelector(".sv-section-name")?.textContent)).toEqual([
 		"Money",
 	]);
-	expect(root.querySelector(".sv-section-sum")?.textContent).toBe("Cushion: $500.00");
+	expect(root.querySelector(".sv-section-sum")?.textContent).toBe(
+		"Cushion: $500.00, Low-balance alert floor: Not set",
+	);
 	await openSection("Money");
-	expect(rowTitles(root)).toEqual(["Cushion"]);
+	expect(rowTitles(root)).toEqual(["Cushion", "Low-balance alert floor"]);
 	await page.getByRole("button", { name: P.backToSections }).click();
 	await findBox().fill("zzzz");
 	await expect.element(page.getByText("No setting matches that.", { exact: false })).toBeVisible();
@@ -1015,7 +1017,7 @@ test("a required setting with no value is a banner that links to its row, flags 
 	await findBox().fill("cushion");
 	await page.getByRole("link", { name: "Go to escrow" }).click();
 	await expect.element(changeButton("escrow")).toHaveFocus();
-	expect(rowTitles(root)).toEqual(["Cushion", "Escrow"]);
+	expect(rowTitles(root)).toEqual(["Cushion", "Escrow", "Low-balance alert floor"]);
 	expect(rowOf(root, "Escrow").querySelector(".sv-value")?.textContent).toBe("Not set");
 	// Inside its section the banner is out of the way (it is the list's).
 	expect(banner?.isConnected).toBe(false);
@@ -1319,4 +1321,106 @@ test("the first screen of a phone holds the heading, Find a setting and the firs
 	expect(
 		root.querySelector<HTMLElement>(".sv-find")?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY,
 	).toBeLessThan(500);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The low-balance alert floor (Money): optional money, zero or more, off until set
+
+const FLOOR = "low-balance alert floor";
+
+test("the floor is in Money, 'Not set', with what the app does meanwhile and a Change button but no Turn off", async () => {
+	const { root } = await open();
+	await ready();
+	const row = rowOf(root, "Low-balance alert floor");
+	expect(row.querySelector(".sv-value")?.textContent).toBe("Not set");
+	expect(row.textContent).toContain("The alert uses your cushion.");
+	await expect.element(changeButton(FLOOR)).toBeVisible();
+	expect(buttonsIn(row).some((b) => /^Turn off/.test(b))).toBe(false);
+});
+
+test("a floor that is set shows as money and offers Turn off (under Risky changes)", async () => {
+	const { root } = await open({ settings: "floor" });
+	await ready();
+	expect(rowOf(root, "Low-balance alert floor").querySelector(".sv-value")?.textContent).toBe("$300.00");
+	await page.getByRole("button", { name: P.backToSections }).click();
+	await openSection("Risky changes");
+	await expect.element(turnOffButton(FLOOR)).toBeVisible();
+});
+
+test("the form has a labelled dollars field and a hint, and a good amount says what will happen", async () => {
+	const { root } = await open();
+	await ready();
+	await changeButton(FLOOR).click();
+	const field = page.getByRole("form").getByRole("textbox", { name: "Floor in dollars" });
+	await expect.element(field).toBeVisible();
+	await field.fill("250");
+	expect(root.querySelector(".sv-preview")?.textContent).toContain("$250.00");
+	expect(root.querySelector("[aria-invalid=true]")).toBeNull();
+});
+
+test("saving sends the dollars as typed and shows the new value as money", async () => {
+	const { sent, wrap } = recording(() => Promise.resolve({ kind: "stale", message: "Changed." }));
+	await open({}, wrap);
+	await ready();
+	await changeButton(FLOOR).click();
+	await valueField("Floor in dollars").fill("250");
+	await saveButton().click();
+	await flush();
+	expect(sent.at(0)?.key).toBe("low_balance_floor");
+	expect(sent.at(0)?.body.value).toBe("250");
+});
+
+test("a saved floor reads back as money", async () => {
+	const { root } = await open();
+	await ready();
+	await changeButton(FLOOR).click();
+	await valueField("Floor in dollars").fill("250");
+	await saveButton().click();
+	await expect.element(page.getByText(W.savedTitle("Low-balance alert floor"))).toBeVisible();
+	expect(rowOf(root, "Low-balance alert floor").querySelector(".sv-value")?.textContent).toBe("$250.00");
+});
+
+test("zero is allowed: it is an alert only for a balance below zero", async () => {
+	const { root } = await open();
+	await ready();
+	await changeButton(FLOOR).click();
+	await valueField("Floor in dollars").fill("0");
+	expect(root.querySelector(".sv-preview")?.textContent).toContain("$0.00");
+	expect(root.querySelector("[aria-invalid=true]")).toBeNull();
+});
+
+test("a negative amount or words are refused under the field, with the field marked invalid and nothing sent", async () => {
+	const { sent, wrap } = recording(() => Promise.resolve({ kind: "stale", message: "x" }));
+	await open({}, wrap);
+	await ready();
+	await changeButton(FLOOR).click();
+	for (const typed of ["-5", "abc"]) {
+		await valueField("Floor in dollars").fill(typed);
+		await saveButton().click();
+		expect(inputOf("Floor in dollars").getAttribute("aria-invalid")).toBe("true");
+		await expect.element(page.getByText(/dollars and cents/).first()).toBeVisible();
+	}
+	await flush();
+	expect(sent).toHaveLength(0);
+});
+
+test("Turn off asks only for the day and says the alert stops", async () => {
+	const { root } = await open({ settings: "floor" });
+	await ready("Risky changes");
+	await turnOffButton(FLOOR).click();
+	expect(root.querySelector("form.sv-form input[type=date]")).not.toBeNull();
+	expect(root.querySelector(".sv-preview")?.textContent).toContain("turned off");
+});
+
+test("a floor that was turned off says Turned off and that no alert is sent", async () => {
+	const { root } = await open({ settings: "floor" });
+	await ready("Risky changes");
+	await turnOffButton(FLOOR).click();
+	await page.getByRole("button", { name: W.saveOff }).click();
+	await flush();
+	await page.getByRole("button", { name: P.backToSections }).click();
+	await openSection("Money");
+	const row = rowOf(root, "Low-balance alert floor");
+	expect(row.querySelector(".sv-value")?.textContent).toBe("Turned off");
+	expect(row.textContent).toContain("The alert uses your cushion.");
 });

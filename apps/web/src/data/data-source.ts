@@ -8,12 +8,15 @@
 
 import { LEDGER_UNDONE_MESSAGE } from "@home-budget/core";
 import type {
+	AuditFilter,
+	AuditHistoryPage,
 	AccountProfile,
 	FlagsView,
 	DashboardMode,
 	StoredEntry,
 	AddChargeResult,
 	AliasesSnapshot,
+	CleanupWizardSnapshot,
 	AvatarKey,
 	BobAnswer,
 	CardsSnapshot,
@@ -95,6 +98,8 @@ import type {
 	WeeklyAmountBody,
 	WeeklyAmountResult,
 	FundCorrectionBody,
+	FundGoalBody,
+	FundGoalResult,
 	FundCorrectionResult,
 	FundCorrectionUndoBody,
 	FundCorrectionUndoResult,
@@ -113,6 +118,7 @@ import type {
 	RecurringSaveBody,
 	RecurringSaveResult,
 	PullNowResult,
+	ReconcileUndoResult,
 	ReconcileActionResult,
 	SettingEditBody,
 	SettingEditResult,
@@ -127,17 +133,21 @@ import type {
 	BobProposalResult,
 } from "@home-budget/core/wire";
 
+import type { AvatarLooks } from "./avatar-look-types.ts";
+
 export type Role = "admin" | "member";
 
 /**
  * Who is using the app. `displayNames` maps every person id to the name shown (never hard-coded in a page);
- * `avatars` maps every person id to their built-in avatar key, or null for "show initials".
+ * `avatars` maps every person id to their built-in icon key, or null for "show initials"; `looks` adds each one's colour and picture.
  */
 export interface Session {
 	readonly role: Role;
 	readonly personId: string;
 	readonly displayNames: Readonly<Record<string, string>>;
 	readonly avatars: Readonly<Record<string, AvatarKey | null>>;
+	/** Every person id's picked colour and uploaded picture (not private: everyone sees everyone's avatar). */
+	readonly looks: AvatarLooks;
 	/**
 	 * Where Log out goes. Only the real app has one (Cloudflare Access ends the login there); the demo and the local
 	 * test setup have no login, so it is left out and the app shows no Log out.
@@ -173,6 +183,18 @@ export interface MoveEnvelopesRequest extends MoveRequest {
 }
 
 /** One Reconcile button on one item (`itemId` is core's `reconcileItemId`), with the id of the press so a retry writes once. */
+/** One press of "Undo the last reconcile": the run the question named, and the id of the press (a retry reuses it). */
+export interface ReconcileUndoRequest {
+	readonly requestId: string;
+	readonly runId: string;
+}
+
+/** Which area of the change history, and how many lines to skip (the page size is fixed). */
+export interface AuditHistoryQuery {
+	readonly area: AuditFilter;
+	readonly skip: number;
+}
+
 export interface ReconcileActionRequest {
 	readonly itemId: string;
 	readonly action: ReconcileAction;
@@ -453,6 +475,17 @@ export interface DataSource {
 	 */
 	pullNow(): Promise<PullNowResult>;
 	/**
+	 * Undo the last reconcile (admin only; MR-370): takes back what the newest live run that wrote anything added and changed, for
+	 * the lines nothing has touched since, once. A refusal (nothing to undo, already undone, the page was out of date) is an
+	 * answer with words, not an error. Hand in the press's `requestId` so a retry of it writes once.
+	 */
+	reconcileUndo(request: ReconcileUndoRequest): Promise<ReconcileUndoResult>;
+	/**
+	 * The change history (admin only; MR-371): who did what and when, in words, one filter and one page at a time (newest first).
+	 * Read only; no amounts, notes or names of merchants or envelopes.
+	 */
+	auditHistory(query: AuditHistoryQuery): Promise<AuditHistoryPage>;
+	/**
 	 * Settings: is a SimpleFIN connection stored and readable, and is the encryption key in place (admin only: a Member's call
 	 * rejects 403). Never the connection itself: there is no field for it.
 	 */
@@ -497,6 +530,12 @@ export interface DataSource {
 	 * core's `aliasesPage`, `aliasCatches` and `tryLine` word it.
 	 */
 	aliasesSnapshot(): Promise<AliasesSnapshot>;
+	/**
+	 * The merchant cleanup wizard's steps (admin only: a Member's read rejects with {@link DataSourceError} status 403): the bank
+	 * names no alias catches, a few lines each, the names an alias can't fix, and the places to pick from. Another person's private
+	 * lines are left out whole. Saving a step is {@link saveAlias} (with {@link previewAliasApply} for "also apply to earlier entries").
+	 */
+	cleanupWizard(): Promise<CleanupWizardSnapshot>;
 	/**
 	 * Saves one alias (admin only): a new row, or the row named by `id`. The server checks the fields again on its own rows:
 	 * a form that isn't good comes back as `refused` with the same per-field words as core's `aliasFormCheck`, and a row that
@@ -671,6 +710,12 @@ export interface DataSource {
 	 * `blocked` are answers too. Hand in the `requestId` of the press so a retry writes once.
 	 */
 	fundCorrection(id: string, body: FundCorrectionBody): Promise<FundCorrectionResult>;
+	/**
+	 * Sets or clears a fund's goal (MR-320), for the Admin and the Member alike: the body carries the amount and optional day, or
+	 * `null` to clear it. The server checks the form again; a form that isn't good comes back as `refused` with core's words per
+	 * field, and `gone` / `blocked` (a budget, a savings plan, a closed fund) are answers too. Hand in the press's `requestId`.
+	 */
+	fundGoal(id: string, body: FundGoalBody): Promise<FundGoalResult>;
 	/** Undoes one correction (admin only): it stops counting and stays in the fund's history. A correction already undone is `gone`. */
 	undoFundCorrection(
 		id: string,
@@ -785,9 +830,11 @@ export interface DataSource {
 	 * What the dashboard's Insights widgets show (MR-230): this month and the few before it, summed by core on the server (or,
 	 * on the demo, from the Addams household), for the signed-in person (another person's private things keep their amount and
 	 * lose their name). One read serves every Insights widget on the page. Rejects with {@link DataSourceError} when it can't
-	 * be read; "not enough history yet" is an answer, not an error.
+	 * be read; "not enough history yet" is an answer, not an error. `months` is how many calendar months to read, this one
+	 * included (2 to 12; left out, the usual six): a card that shows twelve asks for twelve, and the sentences and the other
+	 * cards read the same whatever it is.
 	 */
-	getInsights(): Promise<InsightsView>;
+	getInsights(months?: number): Promise<InsightsView>;
 	/**
 	 * The Year in review page's one read (MR-291 to MR-300), both roles: where a calendar year's money went, summed and worded by
 	 * core on the server (or, on the demo, from the Addams household): the totals by envelope and store, what the funds saved and

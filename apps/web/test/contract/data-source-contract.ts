@@ -40,8 +40,11 @@ import {
 	yearReviewViewSchema,
 	ledgerSnapshotSchema,
 	partnerSnapshotSchema,
+	auditHistoryPageSchema,
 	pullNowResultSchema,
 	reconcileSnapshotSchema,
+	reconcileUndoResultSchema,
+	FUND_GOAL_ONLY_WORDS,
 	WEEK_ROLLED_WORDS,
 } from "@home-budget/core/wire";
 import { describe, expect, it } from "vitest";
@@ -1354,6 +1357,39 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				expect(await admin.envelopesEditorSnapshot()).toEqual(before);
 			});
 
+			it("both people set, read and clear the goal of a fund they made; a budget envelope and a past day are answered in words (MR-320)", async () => {
+				for (const who of ["morticia", "gomez"] as const) {
+					const source = await world.open(who);
+					const fund = await source.saveEnvelope({ ...body(), kind: "fund" });
+					const id = fund.kind === "saved" ? fund.id : "";
+					const goalOf = async () =>
+						(await source.envelopesEditorSnapshot()).envelopes.find((e) => e.id === id)?.fund?.goal;
+					expect(await goalOf()).toBeUndefined();
+					const set = await source.fundGoal(id, {
+						requestId: requestId(),
+						goal: { cents: 60_000, date: day("2026-12-20") },
+					});
+					expect(set).toEqual({ kind: "saved", message: "The goal is $600.00 by 2026-12-20." });
+					expect(await goalOf()).toEqual({ cents: 60_000, date: "2026-12-20" });
+					const past = await source.fundGoal(id, {
+						requestId: requestId(),
+						goal: { cents: 60_000, date: day("2026-12-01") },
+					});
+					expect(past).toMatchObject({ kind: "refused", first: "date" });
+					expect(await goalOf()).toEqual({ cents: 60_000, date: "2026-12-20" });
+					const made = await source.saveEnvelope(body());
+					const budgetId = made.kind === "saved" ? made.id : "";
+					expect(
+						await source.fundGoal(budgetId, { requestId: requestId(), goal: { cents: 1_000 } }),
+					).toMatchObject({ kind: "blocked", message: FUND_GOAL_ONLY_WORDS });
+					const same = requestId();
+					const first = await source.fundGoal(id, { requestId: same, goal: null });
+					expect(await source.fundGoal(id, { requestId: same, goal: null })).toEqual(first);
+					expect(first).toEqual({ kind: "saved", message: "The goal is cleared." });
+					expect(await goalOf()).toBeUndefined();
+				}
+			});
+
 			it("a Member can't put money into a fund, give some back, correct what it has left or undo a correction: 403 with the Worker's words, and nothing changes", async () => {
 				const member = await world.open("morticia");
 				const admin = await world.open("gomez");
@@ -1802,6 +1838,72 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					);
 				expect(other).toBeInstanceOf(DataSourceError);
 				if (other instanceof DataSourceError) expect(other.status).toBe(409);
+			});
+
+			it("Undo the last reconcile and the change history: a Member is refused both with a 403", async () => {
+				const source = await world.open("morticia");
+				const undo: unknown = await source.reconcileUndo({ requestId: requestId(), runId: "run-1" }).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(undo).toBeInstanceOf(DataSourceError);
+				if (undo instanceof DataSourceError) expect(undo.status).toBe(403);
+				const history: unknown = await source.auditHistory({ area: "all", skip: 0 }).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(history).toBeInstanceOf(DataSourceError);
+				if (history instanceof DataSourceError) expect(history.status).toBe(403);
+			});
+
+			it("the admin's page says whether there is something to undo, in a shape that fits the wire", async () => {
+				const snapshot = await (await world.open("gomez")).reconcileSnapshot();
+				expect(snapshot.undo).toBeDefined();
+				expect(["none", "ready", "undone"]).toContain(snapshot.undo?.kind);
+			});
+
+			it("Undo answers in words that fit the wire shape, and the same press answered again gives the same answer (MR-370)", async () => {
+				const source = await world.open("gomez");
+				const id = requestId();
+				const offered = (await source.reconcileSnapshot()).undo;
+				const runId = offered?.kind === "ready" ? offered.run.runId : "run-1";
+				const first = await source.reconcileUndo({ requestId: id, runId });
+				expect(reconcileUndoResultSchema.safeParse(first).success).toBe(true);
+				expect(first.message).not.toBe("");
+				expect(await source.reconcileUndo({ requestId: id, runId })).toEqual(first);
+			});
+
+			it("an Undo press that names another run than the newest is refused as stale and writes nothing", async () => {
+				const source = await world.open("gomez");
+				const before = (await source.reconcileSnapshot()).undo;
+				const answer = await source.reconcileUndo({ requestId: requestId(), runId: "run-not-the-newest" });
+				expect(reconcileUndoResultSchema.safeParse(answer).success).toBe(true);
+				// A page with nothing to undo says that first; otherwise the run is the one that is wrong.
+				if (before?.kind === "ready") expect(answer).toMatchObject({ kind: "refused", reason: "stale" });
+				expect((await source.reconcileSnapshot()).undo).toEqual(before);
+			});
+
+			it("the change history is newest first, content-free, pages, and filters by area (MR-371)", async () => {
+				const source = await world.open("gomez");
+				const all = await source.auditHistory({ area: "all", skip: 0 });
+				expect(auditHistoryPageSchema.safeParse(all).success).toBe(true);
+				expect(all.lines.length).toBeLessThanOrEqual(25);
+				const times = all.lines.map((l) => l.at);
+				expect([...times].sort().reverse()).toEqual(times);
+				const rest = await source.auditHistory({ area: "all", skip: all.lines.length });
+				expect(rest.total).toBe(all.total);
+				expect(rest.lines.map((l) => l.id)).not.toEqual(expect.arrayContaining(all.lines.map((l) => l.id)));
+				const reconcile = await source.auditHistory({ area: "reconcile", skip: 0 });
+				expect(reconcile.lines.every((l) => l.area === "reconcile")).toBe(true);
+				expect(reconcile.total).toBeLessThanOrEqual(all.total);
+				// Nothing the audit doesn't hold: no field beyond who, what, when and counts.
+				for (const l of all.lines) {
+					expect(
+						Object.keys(l).filter(
+							(k) => !["id", "at", "actor", "area", "verb", "noun", "counts"].includes(k),
+						),
+					).toEqual([]);
+				}
 			});
 
 			it("a button that doesn't belong to the item's kind is refused", async () => {
@@ -2592,6 +2694,17 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					expect(view.months.at(-1)).toMatchObject({ current: true });
 					expect(view.highlights.length).toBeGreaterThan(0);
 				}
+			});
+
+			it("reads as many months as it is asked for, and the sentences don't change with them", async () => {
+				const source = await world.open("gomez");
+				const usual = await source.getInsights();
+				const wide = await source.getInsights(12);
+				const narrow = await source.getInsights(3);
+				expect(narrow.months.length).toBeLessThanOrEqual(3);
+				expect(wide.months.length).toBeGreaterThanOrEqual(usual.months.length);
+				expect(wide.months.at(-1)).toMatchObject({ current: true });
+				expect(wide.highlights).toEqual(usual.highlights);
 			});
 
 			it("never names another person's private envelope, and writes nothing", async () => {

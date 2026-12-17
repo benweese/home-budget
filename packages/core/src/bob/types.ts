@@ -4,6 +4,9 @@
  */
 
 import type { DashboardSnapshot } from "../dashboard.ts";
+import type { FlagRule } from "../flags/types.ts";
+import type { FlagsView } from "../flags/compute.ts";
+import type { InsightsView } from "../insights/types.ts";
 import type { PartnerSnapshot } from "../partner.ts";
 import type { RecurringSnapshot } from "../recurring-page.ts";
 import { YEAR_INSIGHT_IDS, type YearReviewView } from "../year-review/types.ts";
@@ -61,9 +64,14 @@ export const BOB_TOOL_NAMES = [
 	"balances",
 	"envelopes",
 	"funds",
+	"subscriptions",
 	"upcoming",
 	"explain_low_point",
 	"next_payday",
+	"insights",
+	"flags",
+	"explain_flag",
+	"week_ahead",
 	"year_review",
 ] as const;
 export type BobToolName = (typeof BOB_TOOL_NAMES)[number];
@@ -93,9 +101,20 @@ export type BobToolCall =
 	| { readonly tool: "balances" }
 	| { readonly tool: "envelopes" }
 	| { readonly tool: "funds" }
+	| { readonly tool: "subscriptions" }
 	| { readonly tool: "upcoming" }
 	| { readonly tool: "explain_low_point" }
 	| { readonly tool: "next_payday" }
+	| { readonly tool: "insights" }
+	| { readonly tool: "flags" }
+	| {
+			readonly tool: "explain_flag";
+			/** Only the flags on this day: `YYYY-MM-DD`, `MM-DD` (any year), "today" or "yesterday". Left out, the highest flags. */
+			readonly date?: string;
+			/** Only the flags of this kind. */
+			readonly rule?: FlagRule;
+	  }
+	| { readonly tool: "week_ahead" }
 	| { readonly tool: "year_review"; readonly insight?: BobYearTopic };
 
 /** One thing to confirm: the proposal's id, its button's name and the exact words of what would be saved. */
@@ -106,12 +125,26 @@ export interface BobProposalChoice {
 }
 
 /**
+ * A link an answer carries: a native link in the app (`/what-if?raise=5`) and a path in Discord. `path` starts with the What if
+ * page's own path and holds only the query core's codec writes (`what-if-query.ts`); `label` is what the link says.
+ */
+export interface BobLink {
+	readonly label: string;
+	readonly path: string;
+}
+
+/**
  * What Bob answers. `text` is plain text, safe to post as it is (no markup, no mentions, no links). `resetsAt` is when a
  * resting Bob wakes up: an ISO 8601 instant in UTC. Core only ever makes "answer", "refused" and "unavailable"; "resting"
  * is the Worker's neuron guard.
  */
 export type BobAnswer =
-	| { readonly kind: "answer"; readonly text: string }
+	| {
+			readonly kind: "answer";
+			readonly text: string;
+			/** Where to see it: a what-if opens the What if page with its scenarios loaded. */
+			readonly link?: BobLink;
+	  }
 	/**
 	 * Something to confirm (ADR 0030): `text` is core's own sentence(s); each choice is a proposal the Worker holds, named by
 	 * `id` (all a button ever sends), with `text` the exact words of what would be saved. One choice is a Confirm / Cancel
@@ -128,11 +161,11 @@ export type BobAnswer =
 	| { readonly kind: "unavailable"; readonly text: string };
 
 /** Which snapshot a tool reads. The smallest that serves it. */
-export type BobNeed = "partner" | "dashboard" | "recurring" | "year_review";
+export type BobNeed = "partner" | "dashboard" | "recurring" | "insights" | "flags" | "year_review";
 
 /**
- * A view the Worker built for one person, with that person's id beside it: the year in review carries no viewer of its own, so the
- * tool checks the id against the asker (as it does for a Partner snapshot) before it says a word.
+ * A view the Worker built for one person, with that person's id beside it: an Insights, Flags or year-in-review view carries no
+ * viewer of its own, so the tool checks the id against the asker (as it does for a Partner snapshot) before it says a word.
  */
 export interface BobViewed<T> {
 	readonly viewerId: string;
@@ -148,6 +181,8 @@ export interface BobSnapshots {
 	readonly partner?: PartnerSnapshot;
 	readonly dashboard?: DashboardSnapshot;
 	readonly recurring?: RecurringSnapshot;
+	readonly insights?: BobViewed<InsightsView>;
+	readonly flags?: BobViewed<FlagsView>;
 	readonly yearReview?: BobViewed<YearReviewView>;
 }
 
@@ -158,6 +193,8 @@ export interface BobSnapshotLoader {
 	readonly partner: () => MaybePromise<PartnerSnapshot | undefined>;
 	readonly dashboard?: () => MaybePromise<DashboardSnapshot | undefined>;
 	readonly recurring?: () => MaybePromise<RecurringSnapshot | undefined>;
+	readonly insights?: () => MaybePromise<BobViewed<InsightsView> | undefined>;
+	readonly flags?: () => MaybePromise<BobViewed<FlagsView> | undefined>;
 	readonly yearReview?: () => MaybePromise<BobViewed<YearReviewView> | undefined>;
 }
 
@@ -167,6 +204,8 @@ export function bobLoaderOf(snapshots: BobSnapshots): BobSnapshotLoader {
 		partner: () => snapshots.partner ?? snapshots.dashboard,
 		dashboard: () => snapshots.dashboard,
 		recurring: () => snapshots.recurring,
+		insights: () => snapshots.insights,
+		flags: () => snapshots.flags,
 		yearReview: () => snapshots.yearReview,
 	};
 }

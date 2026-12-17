@@ -242,7 +242,7 @@ What stays out, on purpose:
   people in the real app yourself, after the load (below). The demo's `dev-…` logins are refused outright.
 - **The sealed SimpleFIN value** (it is sealed with the local key and means nothing there). Connect the bank under
   Settings in the real app.
-- **The logs and job state** (`audit_log`, `pull_log`, `reconcile_runs`, `job_health`) and the **roll state**: they are
+- **The logs and job state** (`audit_log`, `pull_log`, `reconcile_runs`, `reconcile_changes`, `reconcile_undos`, `job_health`) and the **roll state**: they are
   this computer's own history. The real app writes its own.
 
 Text with a semicolon, `--`, `/*` or a control character is written as hex (`CAST(X'…' AS TEXT)`), so a tool that splits

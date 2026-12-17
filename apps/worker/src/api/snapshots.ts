@@ -129,9 +129,9 @@ const peopleOf = (household: Household): PartnerPerson[] =>
  */
 const masked = (envelope: Envelope, privacy: Privacy): Envelope => {
 	if (!privacy.hides(envelope.id)) return envelope;
-	// A fund's corrections carry notes: they never go with a masked envelope (MR-138).
+	// A fund's corrections carry notes (MR-138) and its goal an amount, a day and a pace (MR-320): neither goes with a masked envelope.
 	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- taken out of the copy on purpose
-	const { corrections: _notes, ...rest } = envelope;
+	const { corrections: _notes, goal: _goal, ...rest } = envelope;
 	const hidden = {
 		...rest,
 		id: privacy.id(envelope.id),

@@ -1143,6 +1143,73 @@ test("Correct what's left: the button is named from its visible words, the form 
 	]);
 });
 
+test("a fund's goal: Set a goal opens a form with focus on its heading, a past day names its field, a good save shows the status line with a word and an icon, and Change the goal clears it", async () => {
+	const { root, source } = await open();
+	await ready();
+	const name = "Uncle Fester's gift";
+	// No goal yet: the row says nothing about one.
+	expect(rowOf(root, name).querySelector(".env-goal")).toBeNull();
+	await edit(name).click();
+	const button = page.getByRole("button", { name: W.setGoalLabel(name), exact: true });
+	expect(button.element().textContent.trim()).toBe(W.setGoal);
+	expect(W.setGoalLabel(name).startsWith(W.setGoal)).toBe(true);
+	await button.click();
+	const heading = page.getByRole("heading", { name: W.goalHeading(name) });
+	await expect.poll(() => document.activeElement).toBe(heading.element());
+	// There is no note field on this form.
+	expect(page.getByLabelText(W.moneyNoteLabel).elements()).toHaveLength(0);
+	await field(W.goalAmountLabel).fill("600");
+	await page.getByLabelText(W.goalDayLabel).fill("2026-12-01");
+	await page.getByRole("button", { name: W.saveGoal }).click();
+	await expect.element(page.getByText("Pick today or a later day.")).toBeVisible();
+	expect(source.envelopeAudit()).toEqual([]);
+	await page.getByLabelText(W.goalDayLabel).fill("2026-12-20");
+	await page.getByRole("button", { name: W.saveGoal }).click();
+	await expect.element(page.getByText(W.goalSaved(name))).toBeVisible();
+	expect(document.activeElement).toBe(statusBox(root));
+	expect(root.querySelector("form")).toBeNull();
+	const line = rowOf(root, name).querySelector(".env-goal");
+	expect(line?.textContent).toContain("Behind");
+	expect(line?.textContent).toContain("$600.00 by Dec 20, you're $150.00 behind.");
+	// Not colour alone: the warning icon sits in the chip with the word.
+	expect(line?.querySelector(".hb-chip svg")).not.toBeNull();
+	await edit(name).click();
+	await page.getByRole("button", { name: W.changeGoalLabel(name), exact: true }).click();
+	expect(typed(W.goalAmountLabel).value).toBe("600.00");
+	await field(W.goalAmountLabel).fill("");
+	await page.getByLabelText(W.goalDayLabel).fill("");
+	await page.getByRole("button", { name: W.saveGoal }).click();
+	await expect.element(page.getByText(W.goalCleared(name))).toBeVisible();
+	expect(rowOf(root, name).querySelector(".env-goal")).toBeNull();
+	expect(source.envelopeAudit().map((l) => l.replace(/^gomez: /, ""))).toEqual([
+		"goal fester",
+		"goal fester",
+	]);
+});
+
+test("a member sets a fund's goal too, while the fund's money buttons stay the admin's", async () => {
+	const { root } = await open({}, (s) => s, "member");
+	await ready();
+	const name = "Uncle Fester's gift";
+	await edit(name).click();
+	await page.getByRole("button", { name: W.setGoalLabel(name), exact: true }).click();
+	await field(W.goalAmountLabel).fill("400");
+	await page.getByRole("button", { name: W.saveGoal }).click();
+	await expect.element(page.getByText(W.goalSaved(name))).toBeVisible();
+	expect(rowOf(root, name).querySelector(".env-goal")?.textContent).toContain("Goal");
+	// A goal with no day says what is to go and asks for a day.
+	expect(rowOf(root, name).querySelector(".env-goal")?.textContent).toContain("Add a day");
+	expect(page.getByRole("button", { name: W.correct }).elements()).toHaveLength(0);
+});
+
+test("a goal on a budget envelope is not offered: only a fund has Set a goal", async () => {
+	await open();
+	await ready();
+	await edit("Family reunion").click();
+	await expect.element(more("Close", "Family reunion")).toBeVisible();
+	expect(page.getByRole("button", { name: /^Set a goal/ }).elements()).toHaveLength(0);
+});
+
 test("a member sees no money buttons on a fund (money back from savings, give money back, Correct what's left), only Edit and Close", async () => {
 	await open({}, (s) => s, "member");
 	await ready();

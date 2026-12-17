@@ -157,6 +157,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/envelope-editor", access: "any" },
 	{ method: "POST", path: "/api/envelope-editor/:id/close", access: "any" },
 	{ method: "POST", path: "/api/envelope-editor/:id/reopen", access: "any" },
+	// A fund's goal (MR-320): set or clear it, Member and Admin alike like any change to a fund; checked again on the Worker's rows.
+	{ method: "POST", path: "/api/envelope-editor/:id/goal", access: "any" },
 	// A fund's money back from savings and its check back (MR-135): a typed entry tagged to the fund. The Admin's, with the correction.
 	{ method: "POST", path: "/api/envelope-editor/:id/fund-money", access: "admin", action: "fundMoney" },
 	// Correct what a fund has left, and undo one correction (MR-138): a dated, audited line; nothing old is rewritten. The Admin's:
@@ -204,6 +206,9 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/reconcile/actions", access: "admin", action: "reconcile" },
 	// "Pull now": runs the bank pull and reconcile on demand, in the mode Settings say. Admin only, written for real.
 	{ method: "POST", path: "/api/reconcile/pull", access: "admin", action: "reconcile" },
+	// "Undo the last reconcile" (MR-370) and the change history (MR-371): Admin only. The undo is written for real, once per run.
+	{ method: "POST", path: "/api/reconcile/undo", access: "admin", action: "reconcile" },
+	{ method: "GET", path: "/api/reconcile/history", access: "admin", action: "reconcile" },
 	{ method: "GET", path: "/api/recurring", access: "admin", action: "recurring" },
 	// The Recurring items page (MR-124): its data, saving an item (new, changed or a new rule), ending one and removing (archiving) one.
 	{ method: "GET", path: "/api/recurring/snapshot", access: "admin", action: "recurring" },
@@ -217,6 +222,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/aliases/snapshot", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/apply-preview", access: "admin", action: "aliases" },
+	{ method: "GET", path: "/api/aliases/cleanup-wizard", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/cleanup-proposal", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/merge", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/merge-preview", access: "admin", action: "aliases" },
