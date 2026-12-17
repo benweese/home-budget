@@ -10,6 +10,7 @@ import {
 	parseIsoDate,
 	promoReminders,
 	type Debt,
+	type DebtKind,
 	type DebtInput,
 } from "../src/index.ts";
 
@@ -42,10 +43,10 @@ describe("addMonthsClamped", () => {
 
 describe("isPayoffTarget", () => {
 	it("takes extra money only on a card, a loan and a store deal", () => {
-		expect(["revolving", "installment", "promo_purchase"].every((k) => isPayoffTarget(k as never))).toBe(
-			true,
-		);
-		expect(["fixed_term", "managed_plan", "informal"].some((k) => isPayoffTarget(k as never))).toBe(false);
+		const takes: DebtKind[] = ["revolving", "installment", "promo_purchase"];
+		const leaves: DebtKind[] = ["fixed_term", "managed_plan", "informal"];
+		expect(takes.every(isPayoffTarget)).toBe(true);
+		expect(leaves.some(isPayoffTarget)).toBe(false);
 	});
 });
 
@@ -213,7 +214,9 @@ describe("debtCheck", () => {
 			balanceCents: 50_000,
 			minimumCents: 0,
 		};
-		expect(debtCheck({ ...person, aprBp: 500 })).toMatchObject({ ok: false, first: "apr" });
+		const refused = debtCheck({ ...person, aprBp: 500 });
+		expect(refused).toMatchObject({ ok: false, first: "apr" });
+		if (!refused.ok) expect(refused.errors.apr).toContain("blank (or 0)");
 		expect(debtCheck({ ...person, aprBp: 0 }).ok).toBe(true);
 		expect(debtCheck({ ...person, endDate: "2028-01-01" })).toMatchObject({ ok: false, first: "endDate" });
 		const plan: DebtInput = {
@@ -231,7 +234,10 @@ describe("debtCheck", () => {
 		expect(bad).toMatchObject({ ok: false, first: "name" });
 		if (!bad.ok) expect(Object.keys(bad.errors).sort()).toEqual(["balance", "minimum", "name"]);
 		expect(debtCheck(ok({ endDate: "", promoDeadline: "" })).ok).toBe(true);
-		expect(debtCheck(ok({ kind: "bogus" as never }))).toMatchObject({ ok: false });
+		// A kind the types refuse can still arrive in a request body: set it the way a parsed body would.
+		const bogus = ok();
+		Reflect.set(bogus, "kind", "bogus");
+		expect(debtCheck(bogus)).toMatchObject({ ok: false, first: "kind" });
 	});
 });
 

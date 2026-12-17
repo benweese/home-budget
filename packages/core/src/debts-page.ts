@@ -240,8 +240,8 @@ function summaryOf(snapshot: DebtsSnapshot, active: readonly Debt[]): PayoffSumm
 	);
 	if (plan.order.length > 1)
 		lines.push(`Paid off in this order: ${plan.order.map((c) => c.name).join(", ")}.`);
-	if (snowball.status === "paid_off" && active.filter((d) => isPayoffTarget(d.kind)).length > 1) {
-		const saved = result.savedInterestCents;
+	const saved = result.savedInterestCents;
+	if (saved !== undefined && active.filter((d) => isPayoffTarget(d.kind)).length > 1) {
 		lines.push(
 			saved > 0
 				? `Highest rate first saves ${formatMoney(saved)} in interest over paying the smallest balance first.`
@@ -252,7 +252,7 @@ function summaryOf(snapshot: DebtsSnapshot, active: readonly Debt[]): PayoffSumm
 	}
 	return {
 		state: "paid_off",
-		headline: `Debt-free in ${monthsText(plan.months)}${free === undefined ? "" : `, by ${dayWords(free)}`},${extra}.`,
+		headline: `${plan.warnings.some((w) => w.kind === "no_payment") ? "All debts with a set payment are paid off" : "Debt-free"} in ${monthsText(plan.months)}${free === undefined ? "" : `, by ${dayWords(free)}`},${extra}.`,
 		lines,
 		warnings,
 		plan,

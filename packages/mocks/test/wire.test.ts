@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
 	cleanupWizardSnapshot,
 	buildYearReview,
+	debtCheck,
+	promoReminders,
+	simulatePayoff,
+	type Debt,
 	type ForecastEntry,
 	type ForecastRecurring,
 	dashboardAddCharge,
@@ -95,6 +99,11 @@ import {
 	borrowCommitBodySchema,
 	borrowCommitResultSchema,
 	borrowPlanSchema,
+	debtInputSchema,
+	debtSchema,
+	debtsSnapshotSchema,
+	payoffResultSchema,
+	promoReminderSchema,
 } from "@home-budget/core/wire";
 import {
 	aliases,
@@ -1445,5 +1454,129 @@ describe("the year in review on the wire (MR-291 to MR-300)", () => {
 			),
 		).toBe(false);
 		expect(refused(() => undefined)).toBe(true);
+	});
+});
+
+describe("debts on the wire (MR-390 to MR-395)", () => {
+	const debts: Debt[] = [
+		{
+			id: "card",
+			name: "Example Card",
+			kind: "revolving",
+			balanceCents: 120_000,
+			aprBp: 2499,
+			minimumCents: 3500,
+			deferredInterestCents: 0,
+			status: "active",
+		},
+		{
+			id: "auto",
+			name: "Sample Auto Loan",
+			kind: "fixed_term",
+			balanceCents: 900_000,
+			aprBp: 0,
+			minimumCents: 30_000,
+			endDate: parseIsoDate("2029-06-30"),
+			deferredInterestCents: 0,
+			status: "active",
+		},
+		{
+			id: "sofa",
+			name: "Sample Furniture",
+			kind: "promo_purchase",
+			balanceCents: 60_000,
+			aprBp: 2999,
+			minimumCents: 2000,
+			promoDeadline: parseIsoDate("2027-01-15"),
+			deferredInterestCents: 5000,
+			status: "active",
+		},
+		{
+			id: "friend",
+			name: "Loan from a friend",
+			kind: "informal",
+			balanceCents: 25_000,
+			aprBp: 0,
+			minimumCents: 0,
+			deferredInterestCents: 0,
+			status: "active",
+		},
+		{
+			id: "old",
+			name: "Old Card",
+			kind: "revolving",
+			balanceCents: 0,
+			aprBp: 1999,
+			minimumCents: 2500,
+			deferredInterestCents: 0,
+			status: "paid_off",
+			endedAt: parseIsoDate("2026-10-01"),
+		},
+	];
+
+	it("a debt and the snapshot survive JSON unchanged, with and without the optional days", () => {
+		for (const debt of debts) expect(debtSchema.parse(overTheWire(debt))).toEqual(debt);
+		const snapshot = { today: demoToday, debts, extraCents: 20_000, paychecksLeft: { sofa: 2 } };
+		expect(debtsSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+	});
+
+	it("refuses a debt with a bad kind, day, rate or amount", () => {
+		const good = plainObject(overTheWire(debts.at(2)));
+		expect(debtSchema.safeParse(good).success).toBe(true);
+		for (const change of [
+			{ kind: "gift" },
+			{ promoDeadline: "soon" },
+			{ aprBp: 10_001 },
+			{ aprBp: 24.5 },
+			{ balanceCents: -1 },
+			{ balanceCents: 1.5 },
+			{ status: "gone" },
+			{ name: "" },
+		]) {
+			expect(debtSchema.safeParse({ ...good, ...change }).success).toBe(false);
+		}
+	});
+
+	it("what the form sends survives JSON, and a bad kind is refused", () => {
+		const input = {
+			name: "Sample Furniture",
+			kind: "promo_purchase",
+			balanceCents: 60_000,
+			aprBp: 2999,
+			minimumCents: 2000,
+			promoDeadline: "2027-01-15",
+			deferredInterestCents: 5000,
+		};
+		expect(debtInputSchema.parse(overTheWire(input))).toEqual(input);
+		expect(debtCheck(debtInputSchema.parse(input)).ok).toBe(true);
+		expect(debtInputSchema.safeParse({ ...input, kind: "gift" }).success).toBe(false);
+		expect(debtInputSchema.safeParse({ ...input, aprBp: 1.5 }).success).toBe(false);
+	});
+
+	it("the payoff plans and the reminders survive JSON, with a warning of each kind", () => {
+		const result = simulatePayoff({ today: demoToday, debts, extraCents: 20_000 });
+		expect(result.plan.warnings.map((w) => w.kind)).toContain("no_payment");
+		expect(payoffResultSchema.parse(overTheWire(result))).toEqual(result);
+		const missed = simulatePayoff({
+			today: demoToday,
+			debts: debts.filter((x) => x.id === "sofa"),
+			extraCents: 0,
+		});
+		expect(missed.plan.warnings.map((w) => w.kind)).toContain("deferred_interest");
+		expect(payoffResultSchema.parse(overTheWire(missed))).toEqual(missed);
+		const never = simulatePayoff({
+			today: demoToday,
+			debts: debts.slice(0, 1).map((x) => ({ ...x, minimumCents: 100 })),
+			extraCents: 0,
+		});
+		expect(never.plan.status).toBe("never");
+		expect(never.savedInterestCents).toBeUndefined();
+		expect(payoffResultSchema.parse(overTheWire(never))).toEqual(never);
+		const reminders = promoReminders(debts, demoToday, { sofa: 2 });
+		expect(reminders.length).toBeGreaterThan(0);
+		for (const r of reminders) expect(promoReminderSchema.parse(overTheWire(r))).toEqual(r);
+		expect(payoffResultSchema.safeParse({ ...plainObject(overTheWire(result)), snowball: 1 }).success).toBe(
+			false,
+		);
 	});
 });

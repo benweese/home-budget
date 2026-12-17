@@ -41,6 +41,7 @@ export interface Debt {
 	/** What is paid each month (0 = no set payment). */
 	readonly minimumCents: number;
 	/** The day the last payment falls (fixed term, installment, payment plan). */
+	/** Shown on the page only: the payoff plan never reads it (it runs on the balance and the payment). */
 	readonly endDate?: IsoDate | undefined;
 	/** A promo purchase's deadline: the last day to pay it in full without the deferred interest. */
 	readonly promoDeadline?: IsoDate | undefined;
@@ -132,7 +133,7 @@ const isCents = (n: number): boolean => Number.isSafeInteger(n) && n >= 0 && n <
  * - revolving needs a rate and a payment of more than $0.00, and has no end day;
  * - a promo purchase needs a rate (what is charged back if the deadline is missed), a deadline and a payment of more than $0.00; the interest so far is optional;
  * - a payment plan needs a payment of more than $0.00 and may have a rate and an end day;
- * - money owed to a person has no rate, no end day and no deadline, and may have no set payment.
+ * - money owed to a person has no rate (blank or 0 is fine, anything else is refused), no end day and no deadline, and may have no set payment.
  * A field that does not apply to the kind is refused rather than dropped, so nothing is saved that the page did not show.
  */
 export function debtCheck(input: DebtInput): DebtCheck {
@@ -154,7 +155,7 @@ export function debtCheck(input: DebtInput): DebtCheck {
 	} else if (!Number.isSafeInteger(input.aprBp) || input.aprBp < 0 || input.aprBp > DEBT_MAX_APR_BP) {
 		errors.apr = "Enter a yearly rate from 0% to 100%.";
 	} else if (noApr && input.aprBp !== 0) {
-		errors.apr = "Money owed to a person has no rate here. Leave it blank.";
+		errors.apr = "Money owed to a person has no rate here. Leave it blank (or 0).";
 	}
 
 	const needsPayment = kind !== "informal";

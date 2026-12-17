@@ -164,6 +164,47 @@ describe("simulatePayoff: kinds that take no extra", () => {
 			},
 		]);
 	});
+	it("a store deal with no deadline is not in a deal: its rate runs and nothing deferred is charged (MR-392)", () => {
+		const r = run([
+			debt({
+				id: "deal",
+				kind: "promo_purchase",
+				balanceCents: 100_000,
+				aprBp: 2400,
+				minimumCents: 10_000,
+				deferredInterestCents: 5000,
+			}),
+		]);
+		const same = run([card("deal", 100_000, 2400, 10_000)]);
+		expect(r.plan.deferredChargedCents).toBe(0);
+		expect(r.plan.warnings).toEqual([]);
+		expect(r.plan.totalInterestCents).toBe(same.plan.totalInterestCents);
+		expect(r.plan.totalPaidCents).toBe(same.plan.totalPaidCents);
+		expect(r.plan.months).toBe(same.plan.months);
+	});
+	it("the month the deferred interest is charged, that month's interest runs on balance plus deferred (MR-392)", () => {
+		const r = run([
+			debt({
+				id: "deal",
+				kind: "promo_purchase",
+				balanceCents: 100_000,
+				aprBp: 2400,
+				minimumCents: 10_000,
+				deferredInterestCents: 5000,
+				promoDeadline: d("2026-12-01"),
+			}),
+		]);
+		// Month 1: 100,000 + 5,000 deferred = 105,000; interest on that is 2,100 (not 2,000).
+		expect(r.plan.steps.at(0)?.payments.at(0)).toMatchObject({ interestCents: 7100, paidCents: 10_000 });
+		expect(r.plan.steps.at(0)?.payments.at(0)?.balanceCents).toBe(97_100);
+		expect(r.plan.deferredChargedCents).toBe(5000);
+	});
+	it("says nothing is saved when either plan does not pay off", () => {
+		const r = run([card("c", 100_000, 2400, 1000), card("d", 5000, 0, 500)]);
+		expect(r.plan.status).toBe("never");
+		expect(r.savedInterestCents).toBeUndefined();
+		expect(run([card("c", 20_000, 0, 5000)]).savedInterestCents).toBe(0);
+	});
 	it("paid-off debts and debts with nothing owed are ignored", () => {
 		const r = run([
 			card("card", 20_000, 0, 5000),

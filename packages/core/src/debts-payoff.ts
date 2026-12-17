@@ -15,7 +15,9 @@
  *    goes to the smallest balance first and ignores deadlines, so its warnings show what that costs.
  *
  * Month `m` falls on the same day of the month as `today`, `m` months on (the last day when a month is shorter). A promo purchase is
- * on time when the month it reaches $0 falls on or before its deadline.
+ * on time when the month it reaches $0 falls on or before its deadline. The month the deferred interest is charged, that month's
+ * interest (step 2) runs on the balance plus the deferred interest. A promo purchase with no deadline is not in a deal. A debt's
+ * `endDate` is only shown: the plan never reads it.
  */
 
 import { addMonthsClamped, isPayoffTarget, monthlyInterestCents, type Debt } from "./debts.ts";
@@ -103,8 +105,11 @@ export interface PayoffPlan {
 export interface PayoffResult {
 	readonly plan: PayoffPlan;
 	readonly snowball: PayoffPlan;
-	/** The interest the main plan saves against the snowball (negative when it costs more). */
-	readonly savedInterestCents: number;
+	/**
+	 * The interest the main plan saves against the snowball (negative when it costs more). Only given when both plans pay every
+	 * debt off: a plan that never finishes has no total to compare.
+	 */
+	readonly savedInterestCents?: number;
 }
 
 interface Live {
@@ -141,11 +146,13 @@ function runPlan(input: PayoffInput, strategy: PayoffStrategy): PayoffPlan {
 			});
 			continue;
 		}
+		// A store deal with no deadline is not in a deal: its rate runs from the start and nothing is held back.
+		const inDeal = debt.kind === "promo_purchase" && debt.promoDeadline !== undefined;
 		live.push({
 			debt,
 			balance: debt.balanceCents,
-			deferred: debt.kind === "promo_purchase" ? debt.deferredInterestCents : 0,
-			dealOver: debt.kind !== "promo_purchase",
+			deferred: inDeal ? debt.deferredInterestCents : 0,
+			dealOver: !inDeal,
 		});
 	}
 	if (live.length === 0) {
@@ -330,7 +337,9 @@ export function simulatePayoff(input: PayoffInput): PayoffResult {
 	return {
 		plan,
 		snowball,
-		savedInterestCents: snowball.totalInterestCents - plan.totalInterestCents,
+		...(plan.status === "paid_off" && snowball.status === "paid_off"
+			? { savedInterestCents: snowball.totalInterestCents - plan.totalInterestCents }
+			: {}),
 	};
 }
 

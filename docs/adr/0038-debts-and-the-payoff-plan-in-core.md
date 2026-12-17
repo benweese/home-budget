@@ -20,7 +20,8 @@ loan already computes itself from tags and is a different thing.
   snowball (smallest balance first, deadlines ignored) is computed by the same code and returned beside it. A freed payment goes
   into the extra pool the same month.
 - **A missed deadline is a result, not an error.** The interest the deal held back (what the owner typed from the statement, plus
-  what the plan counts since) is added to the balance and a warning is returned. A plan that cannot finish in 600 months is
+  what the plan counts since) is added to the balance and a warning is returned. The month it is charged, that month's interest also runs on the balance plus
+  the deferred interest (the charge comes first, then the month's interest). A store deal with no deadline is not in a deal. A plan that cannot finish in 600 months is
   returned as "never pays off" with the debts named.
 - **Reminders and the page are pure too.** `promoReminders` takes the paychecks left as a number the caller counts from the
   schedule; `debtsPage` returns every word and sum for the page.

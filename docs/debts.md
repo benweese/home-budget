@@ -13,7 +13,12 @@ reminders that reach people are built on these seams in later parts.
   the debts that take it. A store deal that must be cleared by its deadline is looked after first; the rest goes to the
   **highest rate first**. When a debt is paid off its payment goes on to the next one. The plan is shown beside **paying the
   smallest balance first**, with what the first saves in interest.
-- **A missed store-deal deadline** adds the interest it held back to what you owe, and the plan says so in a warning.
+- **A missed store-deal deadline** adds the interest it held back to what you owe, and the plan says so in a warning. That
+  month's interest is worked out on the new, larger balance. A store deal with no deadline is not a deal: its rate runs from the
+  start.
+- **A debt with no set payment** is left out of the date with a warning, and the page then says "All debts with a set payment
+  are paid off in ..." rather than "Debt-free". The interest saved over the smallest-balance-first plan is shown only when both
+  plans pay everything off.
 - **A debt that is never paid off** (the payment does not beat the interest) says so and gives no date.
 - **Reminders** for a store deal come at 60 and 30 days before the deadline, and after it, with what to set aside from each
   paycheck left.
@@ -39,6 +44,9 @@ reminders that reach people are built on these seams in later parts.
   months on.
 - A store deal needs its balance divided by the months left each month to be cleared on time. In the main plan the deals needing
   the most get their share of the extra money first.
+- **The end day is shown only.** The plan runs on the balance, the rate and the payment; it never reads a debt's end day, so a
+  payment too small to finish by that day still shows its real payoff date.
+- Money owed to a person takes a blank rate or 0; any other rate is refused.
 - The snowball plan ignores deadlines on purpose, so its warnings show what going by balance alone would cost.
 
 ## Where it lives

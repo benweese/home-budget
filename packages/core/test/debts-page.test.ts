@@ -212,7 +212,7 @@ describe("debtsPage (MR-393)", () => {
 	it("summarises the payoff, with the snowball beside it", () => {
 		expect(page.payoff?.state).toBe("paid_off");
 		expect(page.payoff?.headline).toBe(
-			"Debt-free in 2 years, 6 months, by Jun 3, 2029, with $200.00 extra a month.",
+			"All debts with a set payment are paid off in 2 years, 6 months, by Jun 3, 2029, with $200.00 extra a month.",
 		);
 		// Hand-checked: the deal is cleared by month 6, the card in month 8, the loan in month 30; $118.80 of interest in all.
 		expect(page.payoff?.lines.at(0)).toBe("You pay $118.80 in interest.");
@@ -220,6 +220,15 @@ describe("debtsPage (MR-393)", () => {
 			"Paid off in this order: Sample Furniture, Example Card, Sample Auto Loan.",
 		);
 		expect(page.payoff?.snowball.status).toBe("paid_off");
+	});
+
+	it("claims debt-free only when every debt has a set payment", () => {
+		const withPayment = household.filter((x) => x.id !== "friend");
+		const p = debtsPage(snap(withPayment, { extraCents: 20_000, paychecksLeft: { sofa: 12 } }), "admin");
+		expect(p.payoff?.headline).toBe(
+			"Debt-free in 2 years, 6 months, by Jun 3, 2029, with $200.00 extra a month.",
+		);
+		expect(p.payoff?.warnings).toEqual([]);
 	});
 
 	it("says the minimums-only case in words", () => {
