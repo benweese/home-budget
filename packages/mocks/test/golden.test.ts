@@ -81,6 +81,12 @@ import {
 	fundCorrectionName,
 	fundGoal,
 	fundGoalCheck,
+	debtCheck,
+	debtsPage,
+	monthlyInterestCents,
+	promoReminders,
+	simulatePayoff,
+	type Debt,
 	fundMoneyCheck,
 	fundSentence,
 	fundSettlement,
@@ -4623,6 +4629,213 @@ describe("the low-balance warning (MR-350)", () => {
 			// Old numbers say nothing either way.
 			const old = { ...withBills, freshness: { mode: "live" as const, lastLiveOkAt: 0, needsReauth: false } };
 			expect(lowBalanceWarning(old, demoNow, options)).toEqual({ kind: "unknown", reason: "stale" });
+		},
+	);
+});
+
+describe("Debts (MR-390 to MR-395)", () => {
+	const debt = (over: Partial<Debt> & Pick<Debt, "id" | "kind" | "balanceCents" | "minimumCents">): Debt => ({
+		name: over.id,
+		aprBp: 0,
+		deferredInterestCents: 0,
+		status: "active",
+		...over,
+	});
+	const card = (id: string, balanceCents: number, aprBp: number, minimumCents: number): Debt =>
+		debt({ id, kind: "revolving", balanceCents, aprBp, minimumCents });
+	const furniture = debt({
+		id: "sofa",
+		name: "Sample Furniture",
+		kind: "promo_purchase",
+		balanceCents: 60_000,
+		aprBp: 2999,
+		minimumCents: 2000,
+		promoDeadline: d("2027-06-03"),
+		deferredInterestCents: 5000,
+	});
+
+	rule(
+		"MR-390",
+		"interest is a twelfth of the yearly rate in basis points, a half cent up; a kind refuses fields it does not use",
+		() => {
+			expect(monthlyInterestCents(120_000, 2499)).toBe(2499);
+			expect(monthlyInterestCents(60_000, 2999)).toBe(1500);
+			expect(monthlyInterestCents(100_000, 2400)).toBe(2000);
+			expect(
+				debtCheck({
+					name: "Sample Auto Loan",
+					kind: "fixed_term",
+					balanceCents: 900_000,
+					minimumCents: 30_000,
+				}),
+			).toMatchObject({
+				ok: false,
+				first: "endDate",
+				errors: { endDate: "Pick the day of the last payment." },
+			});
+			expect(
+				debtCheck({
+					name: "Sample Furniture",
+					kind: "promo_purchase",
+					balanceCents: 60_000,
+					aprBp: 2999,
+					minimumCents: 2000,
+				}),
+			).toMatchObject({ ok: false, first: "promoDeadline" });
+			expect(
+				debtCheck({
+					name: "Example Card",
+					kind: "revolving",
+					balanceCents: 1,
+					aprBp: 1,
+					minimumCents: 1,
+					endDate: "2028-01-01",
+				}),
+			).toMatchObject({
+				ok: false,
+				first: "endDate",
+			});
+		},
+	);
+
+	rule(
+		"MR-391",
+		"the plan pays minimums, then the extra to the highest rate, and a paid-off debt's payment moves on; the snowball sits beside it",
+		() => {
+			const one = simulatePayoff({
+				today: demoToday,
+				debts: [card("c", 100_000, 2400, 10_000)],
+				extraCents: 0,
+			});
+			expect(one.plan).toMatchObject({ months: 12, totalInterestCents: 12_704, totalPaidCents: 112_704 });
+			expect(one.plan.steps.map((s) => s.balanceCents)).toEqual([
+				92_000, 83_840, 75_517, 67_027, 58_368, 49_535, 40_526, 31_337, 21_964, 12_403, 2651, 0,
+			]);
+			const freed = simulatePayoff({
+				today: demoToday,
+				debts: [
+					debt({ id: "loan", kind: "fixed_term", balanceCents: 30_000, minimumCents: 10_000 }),
+					card("card", 20_000, 1200, 2000),
+				],
+				extraCents: 0,
+			});
+			expect(freed.plan).toMatchObject({ months: 5, totalInterestCents: 718 });
+			expect(freed.plan.order.map((c) => [c.debtId, c.month])).toEqual([
+				["loan", 3],
+				["card", 5],
+			]);
+			const two = simulatePayoff({
+				today: demoToday,
+				debts: [card("a", 20_000, 1200, 2000), card("b", 50_000, 3000, 2000)],
+				extraCents: 6000,
+			});
+			expect(two.plan).toMatchObject({ months: 8, totalInterestCents: 6130 });
+			expect(two.snowball).toMatchObject({ months: 8, totalInterestCents: 7284 });
+			expect(two.savedInterestCents).toBe(1154);
+			expect(two.plan.order.map((c) => [c.debtId, c.month])).toEqual([
+				["b", 7],
+				["a", 8],
+			]);
+			const never = simulatePayoff({
+				today: demoToday,
+				debts: [card("c", 100_000, 2400, 1000)],
+				extraCents: 0,
+			});
+			expect(never.plan).toMatchObject({ status: "never", months: 600 });
+		},
+	);
+
+	rule(
+		"MR-392",
+		"a store deal is cleared by its deadline first; a missed deadline adds the interest held back and warns",
+		() => {
+			const withCard = simulatePayoff({
+				today: demoToday,
+				debts: [furniture, card("rev", 100_000, 2400, 3000)],
+				extraCents: 20_000,
+			});
+			expect(withCard.plan.steps.at(0)?.payments.map((p) => [p.debtId, p.paidCents])).toEqual([
+				["sofa", 10_000],
+				["rev", 15_000],
+			]);
+			expect(withCard.plan.order.map((c) => [c.debtId, c.month])).toEqual([
+				["sofa", 6],
+				["rev", 7],
+			]);
+			expect(withCard.plan.warnings).toEqual([]);
+			const missed = simulatePayoff({ today: demoToday, debts: [furniture], extraCents: 0 });
+			expect(missed.plan.warnings).toEqual([
+				expect.objectContaining({ kind: "deferred_interest", debtId: "sofa", addedCents: 13_250 }),
+			]);
+			expect(missed.plan).toMatchObject({
+				months: 65,
+				totalInterestCents: 69_460,
+				deferredChargedCents: 13_250,
+			});
+		},
+	);
+
+	rule(
+		"MR-393",
+		"the page sorts the deal first, totals what is owed, names the next deadline and the debt-free date",
+		() => {
+			const debts = [
+				debt({
+					id: "card",
+					name: "Example Card",
+					kind: "revolving",
+					balanceCents: 120_000,
+					aprBp: 2499,
+					minimumCents: 3500,
+				}),
+				debt({
+					id: "auto",
+					name: "Sample Auto Loan",
+					kind: "fixed_term",
+					balanceCents: 900_000,
+					minimumCents: 30_000,
+					endDate: d("2029-06-30"),
+				}),
+				{ ...furniture, name: "Sample Furniture" },
+			];
+			const page = debtsPage({ today: demoToday, debts, extraCents: 20_000, paychecksLeft: {} }, "admin");
+			expect(page.active.map((r) => r.name)).toEqual([
+				"Sample Furniture",
+				"Example Card",
+				"Sample Auto Loan",
+			]);
+			expect(page.totals.text).toBe("You owe $10,800.00 and the payments are $355.00 a month.");
+			expect(page.nextPromo?.text).toBe("Sample Furniture: the deal ends Jun 3, 2027, in 182 days.");
+			expect(page.payoff?.headline).toBe(
+				"Debt-free in 2 years, 6 months, by Jun 3, 2029, with $200.00 extra a month.",
+			);
+			expect(page.payoff?.lines.at(0)).toBe("You pay $118.80 in interest.");
+		},
+	);
+
+	rule("MR-394", "both people see every debt; only the admin may change one", () => {
+		const debts = [card("c", 10_000, 1000, 1000)];
+		const snapshot = { today: demoToday, debts, extraCents: 0, paychecksLeft: {} };
+		expect(debtsPage(snapshot, "admin").canEdit).toBe(true);
+		expect(debtsPage(snapshot, "member").canEdit).toBe(false);
+		expect(debtsPage(snapshot, "member").active).toEqual(debtsPage(snapshot, "admin").active);
+	});
+
+	rule(
+		"MR-395",
+		"a store deal reminds at 60 and 30 days and after, with what to set aside from each paycheck",
+		() => {
+			const deal = { ...furniture, balanceCents: 90_001, promoDeadline: d("2027-02-01") };
+			const on = (day: string) => promoReminders([deal], d(day), { sofa: 4 });
+			expect(on("2026-12-01")).toEqual([]);
+			expect(on("2026-12-03").at(0)).toMatchObject({ stage: "sixty", daysLeft: 60 });
+			expect(on("2027-01-02").at(0)).toMatchObject({
+				stage: "thirty",
+				daysLeft: 30,
+				neededPerPaycheckCents: 22_501,
+			});
+			expect(on("2027-01-02").at(0)?.text).toContain("set aside $225.01 from each of the 4 paychecks left");
+			expect(on("2027-02-04").at(0)).toMatchObject({ stage: "past_due", daysLeft: -3 });
 		},
 	);
 });

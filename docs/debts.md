@@ -1,0 +1,50 @@
+# Debts
+
+A place to list what the household owes and see **when it will be paid off**: cards, loans, store deals with a deadline, payment
+plans and money owed to a person. The app works out the dates and amounts ([MR-390 to MR-395](./money-rules)); nobody has to do
+the arithmetic. This is part 1: the pure maths and the page's words in `packages/core`. The saved list, the page and the
+reminders that reach people are built on these seams in later parts.
+
+## In plain words
+
+- **Each debt** has a name, a kind, what is owed, the monthly payment, and the yearly rate where it has one. A loan or fixed
+  payments have an **end day**; a store deal has a **deadline** and the interest built up so far (from the statement).
+- **The payoff plan** pays every minimum each month, then puts the extra money (an amount the household sets aside each month) on
+  the debts that take it. A store deal that must be cleared by its deadline is looked after first; the rest goes to the
+  **highest rate first**. When a debt is paid off its payment goes on to the next one. The plan is shown beside **paying the
+  smallest balance first**, with what the first saves in interest.
+- **A missed store-deal deadline** adds the interest it held back to what you owe, and the plan says so in a warning.
+- **A debt that is never paid off** (the payment does not beat the interest) says so and gives no date.
+- **Reminders** for a store deal come at 60 and 30 days before the deadline, and after it, with what to set aside from each
+  paycheck left.
+- **Both people** see every debt; only the admin adds or changes one, or marks it paid off. Nothing is deleted: a paid-off debt
+  keeps its row, with the day it was paid.
+- **Not here:** the family loan keeps computing itself from its tags and is not copied into this list. A store or Apple card is a
+  debt entered by hand and never a ledger line.
+
+## How the plan works
+
+| Kind             | Plain name           | Rate               | Ends             | Takes extra money    |
+| ---------------- | -------------------- | ------------------ | ---------------- | -------------------- |
+| `fixed_term`     | Fixed payments       | optional (none)    | end day          | no                   |
+| `installment`    | Loan with an end day | yes                | end day          | yes                  |
+| `revolving`      | Credit card          | yes                | no               | yes                  |
+| `promo_purchase` | Store deal           | yes (charged back) | deadline         | yes (deadline first) |
+| `managed_plan`   | Payment plan         | optional           | optional end day | no                   |
+| `informal`       | Owed to a person     | none               | none             | no                   |
+
+- Money is whole cents and a rate is whole basis points (2499 is 24.99%). A month's interest is the balance times the rate over
+  120,000, a half cent rounding up.
+- The plan plays forward month by month for at most 600 months. Month `m` falls on the same day of the month as today, `m`
+  months on.
+- A store deal needs its balance divided by the months left each month to be cleared on time. In the main plan the deals needing
+  the most get their share of the extra money first.
+- The snowball plan ignores deadlines on purpose, so its warnings show what going by balance alone would cost.
+
+## Where it lives
+
+- `packages/core/src/debts.ts`: the kinds, `debtCheck`, `monthlyInterestCents`, `addMonthsClamped`, `promoReminders`.
+- `packages/core/src/debts-payoff.ts`: `simulatePayoff` and the plan it returns.
+- `packages/core/src/debts-page.ts`: `debtsPage`, the page's view model, for an admin or a member.
+- Tests: `packages/core/test/debts*.test.ts`, and the golden fixtures for MR-390 to MR-395 in `packages/mocks/test/golden.test.ts`.
+- Decision: [ADR 0038](./adr/0038-debts-and-the-payoff-plan-in-core).
