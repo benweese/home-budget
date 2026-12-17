@@ -165,8 +165,26 @@ jobs:
           parent=$(gh api "repos/$GH_REPO/commits/$sha" --jq '.parents[0].sha')
           main_sha=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')
           if [ "$parent" != "$main_sha" ]; then
-            echo "::error::Release PR #$number is behind main (release-please hasn't refreshed it yet). Nothing was released or deployed: wait for the release-please run to finish, then run again."
-            exit 1
+            # release-please never refreshes the PR for commits its config hides (chore, ci, test, build, refactor, style),
+            # so it stays "behind" for good. That is fine: those commits have nothing for the changelog. Anything else
+            # (a visible type, a "!" breaking mark, a BREAKING CHANGE footer) still waits for the refresh.
+            # Subject line only for the type test (jq's ^ also matches at every line start in the body). One page of 100
+            # commits; a longer gap is treated as not refreshed.
+            # shellcheck disable=SC2016 # $s and $m are jq variables, not shell ones
+            visible=$(gh api "repos/$GH_REPO/compare/$parent...$main_sha?per_page=100" --jq '
+              if .total_commits > (.commits | length) then "(more than 100 commits behind)" else
+                .commits[].commit.message
+                | . as $m | split("\n")[0] as $s
+                | select(($s | test("^(chore|ci|test|build|refactor|style)(\\([^)]*\\))?: ") | not)
+                  or ($s | test("^[a-z]+(\\([^)]*\\))?!:"))
+                  or ($m | test("BREAKING[ -]CHANGE")))
+                | $s end')
+            if [ -n "$visible" ]; then
+              echo "::error::Release PR #$number is behind main (release-please hasn't refreshed it yet). Nothing was released or deployed: wait for the release-please run to finish, then run again."
+              printf 'Not yet in the release PR:\n%s\n' "$visible"
+              exit 1
+            fi
+            echo "Release PR #$number is behind main only by commits the changelog hides; releasing it."
           fi
           {
             echo "### Releasing"

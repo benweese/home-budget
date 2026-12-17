@@ -33,6 +33,7 @@ import "../../src/pages/bill-calendar/bill-calendar.css";
 import "../../src/pages/bob/bob-dock.css";
 import "../../src/pages/rule-offer/rule-offer.css";
 import "../../src/pages/account/account.css";
+import "../../src/pages/setup/setup.css";
 import "../../src/pages/report/report.css";
 import "../../src/pages/what-if/what-if.css";
 import "../../src/app.css";

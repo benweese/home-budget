@@ -284,7 +284,7 @@ A release is made only as part of a deploy; nothing merges or publishes by itsel
 3. After you approve, the run merges the open release PR (squash; the ruleset on `main` refuses unless its required checks are
    green, which stops the run with nothing released and nothing deployed), then release-please tags the version and publishes the
    GitHub Release, and the rest of the run builds and deploys **that tag**. The run's summary names the PR it merged. If
-   the PR is behind `main` (release-please hasn't refreshed it yet) or the release isn't found right after the merge, the run
+   the PR is behind `main` by a commit the changelog lists (release-please hasn't refreshed it yet; hidden ones like `chore` or `ci` don't count) or the release isn't found right after the merge, the run
    stops; wait a minute and run again.
 4. Every deploy is a new version. With no release PR to merge (and no hand-merged one still untagged), the run stops with
    "Nothing new to release" and changes nothing. Merge something to `main` first; release-please opens its PR after each merge. Only `feat`, `fix`, `perf`, `revert` and `docs`

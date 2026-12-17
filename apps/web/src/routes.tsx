@@ -38,6 +38,7 @@ import { LogOutFallback } from "./pages/account/LogOutFallback.tsx";
 import type { AvatarPerson } from "./avatar-model.ts";
 import { sessionChanged } from "./session-refresh.ts";
 import { SettingsPage } from "./pages/settings/SettingsPage.tsx";
+import { SetupPage } from "./pages/setup/SetupPage.tsx";
 import { SpendPage } from "./pages/spend/SpendPage.tsx";
 import { ENVELOPE_CHARGES_ROUTE, PATHS } from "./paths.ts";
 import { cameFrom, navigate } from "./router.ts";
@@ -159,6 +160,30 @@ export function SettingsRoute({ load = getDataSource }: { load?: () => Promise<D
 	return (
 		<div class="route-note">
 			<h1 class="page-title">Settings</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/**
+ * Household setup: needs to know the role first. The admin gets the wizard; anyone else gets a plain "This page is for the admin"
+ * note and none of the household's data is read. It fits a phone, so no desktop-only wrapper.
+ */
+export function SetupRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const loadWho = useCallback(
+		() => load().then(async (source) => ({ source, role: (await source.session()).role })),
+		[load],
+	);
+	const [state, retry] = useLoaded(loadWho);
+	if (state.kind === "ready") return <SetupPage role={state.value.role} source={state.value.source} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Household setup</h1>
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"
@@ -672,6 +697,16 @@ export const routes: readonly Route[] = [
 		accountSection: "Manage",
 		about: "Bills and paychecks that come back every week or month.",
 		render: () => <RecurringRoute />,
+	},
+	{
+		path: PATHS.setup,
+		title: "Household setup",
+		nav: "Household setup",
+		audience: "admin",
+		home: "account",
+		accountSection: "Manage",
+		about: "Step by step: the bank, paydays, envelopes and the few numbers a new household needs.",
+		render: () => <SetupRoute />,
 	},
 	{
 		path: PATHS.moneyMovements,

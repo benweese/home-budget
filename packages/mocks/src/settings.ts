@@ -17,7 +17,7 @@ import { bankLineWords, demoToday, ownerSettings, people, settings } from "./add
  * The states the page shows: the usual rows, a household that has only the required ones, one with changes waiting, and one
  * whose Add it limit has been turned off (a blank row in force).
  */
-export type SettingsScenario = "list" | "bare" | "scheduled" | "off" | "floor";
+export type SettingsScenario = "list" | "bare" | "scheduled" | "off" | "floor" | "unset" | "fresh";
 
 /** One stored row, as the Worker holds it (a day, the stored text and the label it had). */
 export interface SettingRowRecord {
@@ -62,6 +62,12 @@ function requiredRows(): SettingRowRecord[] {
 /** The stored rows in a state. The cushion has a history; "scheduled" also has changes waiting for a day. */
 export function settingRows(scenario: SettingsScenario = "list"): SettingRowRecord[] {
 	if (scenario === "bare") return requiredRows();
+	// A new household: the time zone, cushion and escrow (what the setup wizard asks for) have no value yet.
+	// A brand new database: no setting has a value at all (the wizard only asks for some of them).
+	if (scenario === "fresh") return [];
+	if (scenario === "unset") {
+		return requiredRows().filter((r) => !["time_zone", "cushion", "escrow"].includes(r.key));
+	}
 	const rows = [
 		row("cushion", "40000", parseIsoDate("2025-09-01")),
 		...requiredRows(),

@@ -34,6 +34,7 @@ import { LinkButton } from "./components/LinkButton.tsx";
 import { MoneyGallery } from "./gallery-money.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { accountStates } from "./gallery-account.tsx";
+import { setupBannerStates, setupStates } from "./gallery-setup.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
 import { tidyStates } from "./gallery-tidy.tsx";
 import { cleanupStates } from "./gallery-cleanup.tsx";
@@ -1937,6 +1938,28 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 					</State>
 					{accountStates().map(([title, node]) => (
 						<State key={title} title={`Your details: ${title}`}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-setup") && (
+				<section class="gallery-section" aria-labelledby="g-setup">
+					<h2 id="g-setup">Household setup states</h2>
+					<p>
+						The admin's first-run wizard, one step at a time: Welcome and who is in the household, the bank,
+						paydays, envelopes, settings and the summary, each with nothing done, done and with mistakes, then
+						saving, saved, someone else's change and a list that may be out of date. Then the Finish setting
+						up notice on Can I spend this? and the dashboard, and what a Member is shown.
+					</p>
+					{setupStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+					{setupBannerStates().map(([title, node]) => (
+						<State key={title} title={title}>
 							{node}
 						</State>
 					))}
