@@ -1,5 +1,5 @@
 /**
- * The five Insights widgets (MR-230): Highlights, This month vs last month, Spend by envelope, Top stores and Last few months.
+ * The Insights widgets (MR-230): Highlights, This month vs last month, Spend by envelope, Top stores, Last few months and Tag totals.
  * Each is a card the dashboard's grid places like any other. They all read ONE `InsightsView` (core's `buildInsights`, summed on
  * the server), shared through the dashboard controller, so five widgets are one request. This file only draws: every figure, every
  * sentence, every percent and every bar width comes from core (`barPercents`, `changeText`, the highlight words).
@@ -16,6 +16,8 @@ import {
 	COMPARE_GAP_WORDS,
 	EMPTY_WORDS,
 	TAG_TOTALS_PRIVATE,
+	trendWindow,
+	usualMonths,
 	widgetTitle,
 	type InsightsView,
 	type MovableWidgetId,
@@ -215,18 +217,65 @@ function StoresBody({ view }: { view: InsightsView }) {
 	);
 }
 
-function TrendBody({ view }: { view: InsightsView }) {
+const monthName = (m: InsightsView["months"][number]): string =>
+	`${m.short}${m.current ? " (so far)" : ""}${m.coverage === "from-mid-month" ? " (history began part-way)" : ""}`;
+
+/** How many envelopes Last few months lists before the rest wait under "Other envelopes" (a phone's card stays short). */
+const TREND_ENVELOPES_SHOWN = 3;
+
+function TrendList({
+	rows,
+	months,
+}: {
+	readonly rows: ReturnType<typeof trendWindow>["rows"];
+	readonly months: ReturnType<typeof trendWindow>["months"];
+}) {
+	return (
+		<ul class="dash-trend" role="list">
+			{rows.map((row) => {
+				const scale = barPercents(row.cents);
+				return (
+					<li key={row.id} class="dash-trend-item">
+						<p class="dash-trend-head">
+							<span class="dash-bar-name">{row.kind === "fund" ? `${row.name} (a fund)` : row.name}</span>
+							<span>
+								In all: <Money cents={-row.totalCents} />
+							</span>
+						</p>
+						<Bars>
+							{months.map((m, i) => (
+								<BarRow
+									key={m.month}
+									name={monthName(m)}
+									cents={row.cents.at(i) ?? 0}
+									percent={scale.at(i) ?? 0}
+									dim={!m.current}
+								/>
+							))}
+						</Bars>
+					</li>
+				);
+			})}
+		</ul>
+	);
+}
+
+function TrendBody({ view, months = usualMonths("wide") }: { view: InsightsView; months?: number }) {
 	const first = useId();
 	const second = useId();
-	const monthName = (m: InsightsView["months"][number]): string =>
-		`${m.short}${m.current ? " (so far)" : ""}${m.coverage === "from-mid-month" ? " (history began part-way)" : ""}`;
-	const totals = barPercents(view.months.map((m) => m.totalCents));
+	// Only the months the card is set to: core cuts the view (and each envelope's row) to the same last few.
+	const shown = trendWindow(view, months);
+	const totals = barPercents(shown.months.map((m) => m.totalCents));
 	return (
 		<>
+			<p class="dash-in-showing">
+				{shown.showing}
+				{shown.note === undefined ? "" : ` ${shown.note}`}
+			</p>
 			<div class="dash-in-part">
 				<h3 id={first}>All spending</h3>
 				<Bars labelledBy={first}>
-					{view.months.map((m, i) => (
+					{shown.months.map((m, i) => (
 						<BarRow
 							key={m.month}
 							name={monthName(m)}
@@ -239,37 +288,18 @@ function TrendBody({ view }: { view: InsightsView }) {
 			</div>
 			<div class="dash-in-part">
 				<h3 id={second}>By envelope</h3>
-				{view.trend.length === 0 ? (
+				{shown.rows.length === 0 ? (
 					<p>No envelope has had spending yet.</p>
 				) : (
-					<ul class="dash-trend" role="list">
-						{view.trend.map((row) => {
-							const scale = barPercents(row.cents);
-							return (
-								<li key={row.id} class="dash-trend-item">
-									<p class="dash-trend-head">
-										<span class="dash-bar-name">
-											{row.kind === "fund" ? `${row.name} (a fund)` : row.name}
-										</span>
-										<span>
-											In all: <Money cents={-row.totalCents} />
-										</span>
-									</p>
-									<Bars>
-										{view.months.map((m, i) => (
-											<BarRow
-												key={m.month}
-												name={monthName(m)}
-												cents={row.cents.at(i) ?? 0}
-												percent={scale.at(i) ?? 0}
-												dim={!m.current}
-											/>
-										))}
-									</Bars>
-								</li>
-							);
-						})}
-					</ul>
+					<>
+						<TrendList rows={shown.rows.slice(0, TREND_ENVELOPES_SHOWN)} months={shown.months} />
+						{shown.rows.length > TREND_ENVELOPES_SHOWN && (
+							<details class="dash-trend-more">
+								<summary>{`Other envelopes (${String(shown.rows.length - TREND_ENVELOPES_SHOWN)})`}</summary>
+								<TrendList rows={shown.rows.slice(TREND_ENVELOPES_SHOWN)} months={shown.months} />
+							</details>
+						)}
+					</>
 				)}
 			</div>
 		</>
@@ -319,12 +349,12 @@ function TagsBody({ view }: { view: InsightsView }) {
 	);
 }
 
-const BODIES: Readonly<Record<InsightsWidgetId, (view: InsightsView) => ComponentChild>> = {
+const BODIES: Readonly<Record<InsightsWidgetId, (view: InsightsView, months: number) => ComponentChild>> = {
 	"insights-highlights": (view) => <HighlightsBody view={view} />,
 	"insights-month": (view) => <MonthBody view={view} />,
 	"insights-envelopes": (view) => <EnvelopesBody view={view} />,
 	"insights-stores": (view) => <StoresBody view={view} />,
-	"insights-trend": (view) => <TrendBody view={view} />,
+	"insights-trend": (view, months) => <TrendBody view={view} months={months} />,
 	"insights-tags": (view) => <TagsBody view={view} />,
 };
 
@@ -396,10 +426,13 @@ export function InsightsWidgetView({
 	id,
 	state,
 	onRetry,
+	months = usualMonths("wide"),
 }: {
 	readonly id: InsightsWidgetId;
 	readonly state: InsightsState;
 	readonly onRetry: () => void;
+	/** How many months Last few months shows (the card's own setting; the other four ignore it). */
+	readonly months?: number;
 }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
@@ -407,7 +440,7 @@ export function InsightsWidgetView({
 		<section class={`card dash-insight dash-insight--${id}`} aria-labelledby={labelledBy}>
 			<h2 id={titleId}>{widgetTitle(id)}</h2>
 			<Status state={state} onRetry={onRetry}>
-				{BODIES[id]}
+				{(view) => BODIES[id](view, months)}
 			</Status>
 		</section>
 	);
@@ -420,19 +453,31 @@ export function InsightsWidgetView({
 export function InsightsWidget({
 	id,
 	ctrl,
+	months = usualMonths("wide"),
+	pageMonths = 0,
 }: {
 	readonly id: InsightsWidgetId;
 	readonly ctrl: DashboardController;
+	/** How many months Last few months shows: the read covers at least that many (twelve is a wider read than the usual six). */
+	readonly months?: number;
+	/** The most months any Last few months card on the page shows: every card asks for that, so the page makes one read. */
+	readonly pageMonths?: number;
 }) {
+	// Only Last few months needs more than the usual read for itself; the others ask for what the page's widest card needs.
+	const needs = Math.max(pageMonths, id === "insights-trend" ? months : 0);
 	useLayoutEffect(() => {
-		void ctrl.loadInsights();
-	}, [ctrl]);
+		void ctrl.loadInsights(false, needs);
+	}, [ctrl, needs]);
+	// While a wider read is on its way the old view stays, so the card shows what that view covers (and does not say "only 6
+	// months so far" about a read that is still going); once the wider one lands it shows what it was set to.
+	const read = ctrl.insightsRead.value;
 	return (
 		<InsightsWidgetView
 			id={id}
 			state={ctrl.insights.value}
+			months={Math.min(months, read)}
 			onRetry={() => {
-				void ctrl.loadInsights(true);
+				void ctrl.loadInsights(true, needs);
 			}}
 		/>
 	);

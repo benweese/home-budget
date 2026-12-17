@@ -15,7 +15,8 @@
  */
 
 import { addDays, compareDates, isIsoDate, type IsoDate } from "./dates.ts";
-import { fundSettlement } from "./fund.ts";
+import { fundSettlement, fundTally } from "./fund.ts";
+import { fundGoal, type FundGoalTarget, type FundGoalView } from "./fund-goal.ts";
 import { CLOSED_WEEK_WORDS, isArchived, reopenableThrough } from "./envelopes.ts";
 import { envelopeWeek } from "./weeks.ts";
 import { formatMoney, parseAmountText, partsText, type MoneyPart } from "./format.ts";
@@ -42,6 +43,8 @@ export interface FundFacts {
 	readonly paidBackCents: number;
 	/** The sum of the fund's corrections (MR-138): signed, taken off what is left when positive. Left out when it has none. */
 	readonly adjustedCents?: number;
+	/** The fund's goal (MR-320); left out when it has none. */
+	readonly goal?: FundGoalTarget;
 }
 
 /** What one envelope is, before anyone's privacy is applied: the stored fields plus the numbers the envelope rules gave. */
@@ -276,6 +279,10 @@ export interface EnvelopeRowView {
 	readonly canReturn: boolean;
 	/** A fund the viewer may correct what is left of (MR-138): the admin, on a fund they may change. */
 	readonly canCorrect: boolean;
+	/** Where an open fund stands against its goal (MR-320); state "none" (and no words) for anything else. */
+	readonly goal: FundGoalView;
+	/** A fund the viewer may set a goal on (MR-320): an open fund they may change, the admin or the member alike. */
+	readonly canGoal: boolean;
 	/** A fund's settlement line ("Move $12.00 from savings to checking."), once the fund is over; empty otherwise. */
 	readonly settlement: string;
 	/** Why there are no buttons (or why Reopen can't be used), as visible words; empty when nothing needs saying. */
@@ -411,6 +418,22 @@ function alertsOf(e: EnvelopeRecord, today: IsoDate): readonly string[] {
 	return [...(isOver(e) ? ["Over its amount"] : []), ...(isPastEnd(e, today) ? ["Past its last day"] : [])];
 }
 
+/** An open fund's standing against its goal (MR-320): none for a closed fund, a budget, or a fund with no goal. */
+export function fundGoalOf(e: EnvelopeRecord, today: IsoDate): FundGoalView {
+	const fund = e.fund;
+	if (fund === null || e.hidden || e.closedOn !== null || e.name === null || e.start === null) {
+		return fundGoal({ name: "", balanceCents: 0, startDay: today }, today);
+	}
+	const { tally } = fundTally({
+		start: fund.startCents,
+		spent: fund.spentCents,
+		returned: fund.returnedCents,
+		paidBack: fund.paidBackCents,
+		...(fund.adjustedCents === undefined ? {} : { adjusted: fund.adjustedCents }),
+	});
+	return fundGoal({ name: e.name, balanceCents: tally, startDay: e.start, target: fund.goal }, today);
+}
+
 /** One envelope as a row. A member's row has the same words, numbers and buttons as the admin's; only the weekly reason differs (MR-132). */
 export function envelopeRow(e: EnvelopeRecord, today: IsoDate, viewer: EnvelopeViewer): EnvelopeRowView {
 	const chips: string[] = [];
@@ -507,6 +530,8 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate, viewer: EnvelopeV
 		canDeposit: fund && viewer === "admin",
 		canReturn: fund && viewer === "admin" && e.leftCents !== null && e.leftCents > 0,
 		canCorrect: fund && viewer === "admin",
+		goal: fundGoalOf(e, today),
+		canGoal: fund && e.closedOn === null,
 		settlement,
 		reason,
 		...(weekAction === undefined ? {} : { weekAction }),

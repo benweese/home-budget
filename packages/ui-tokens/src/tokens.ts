@@ -40,7 +40,7 @@ export const color = {
 	/** Focus ring colour (drawn 3px wide). */
 	focus: "#8b9cf4",
 	/**
-	 * The six badge colours of the people's avatars (and of the initials badge). Decoration only: the person's name is
+	 * The eight badge colours of the people's avatars (and of the initials badge; the automatic pick uses the first six). Decoration only: the person's name is
 	 * always written beside the badge. Each clears 4.5:1 with `onBrand` drawn on it and 3:1 on both surfaces.
 	 */
 	avatar1: "#b79af0",
@@ -49,9 +49,11 @@ export const color = {
 	avatar4: "#6fb4ee",
 	avatar5: "#d4c07a",
 	avatar6: "#f0a070",
+	avatar7: "#8fd19e",
+	avatar8: "#c4cad3",
 } as const;
 
-/** The avatar badge colours, in order (`avatar1` to `avatar6`). */
+/** The avatar badge colours, in order (`avatar1` to `avatar8`, the order of core's `AVATAR_COLOURS`). */
 export const AVATAR_TONES = [
 	"avatar1",
 	"avatar2",
@@ -59,6 +61,8 @@ export const AVATAR_TONES = [
 	"avatar4",
 	"avatar5",
 	"avatar6",
+	"avatar7",
+	"avatar8",
 ] as const satisfies readonly ColorName[];
 
 export type ColorName = keyof typeof color;

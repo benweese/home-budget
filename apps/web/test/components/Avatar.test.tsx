@@ -1,8 +1,10 @@
-import { AVATAR_KEYS } from "@home-budget/core";
+import { AVATAR_COLOURS, AVATAR_KEYS } from "@home-budget/core";
+import { PICTURE_PNG } from "@home-budget/mocks";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import "../../src/app.css";
 import { Avatar, AvatarName } from "../../src/components/Avatar.tsx";
+import { AvatarLooksContext } from "../../src/avatar-looks.ts";
 import type { AvatarPerson } from "../../src/avatar-model.ts";
 import { mount } from "./render.tsx";
 
@@ -44,18 +46,82 @@ test("initials only: the person's initials on a badge of the same size and a col
 	expect(svgOf(initials).getAttribute("class")).toMatch(/hb-avatar--tone-[1-6]/);
 });
 
-test("every built-in avatar draws something, in its own badge colour, at the same size", () => {
+test("every built-in icon draws something, in the colour of the person, at the same size, and each looks different", () => {
 	const seen = new Set<string>();
-	for (const [index, key] of AVATAR_KEYS.entries()) {
-		const root = mount(<Avatar person={{ id: "x", name: "X", avatar: key }} />);
+	for (const key of AVATAR_KEYS) {
+		const root = mount(<Avatar person={{ id: "x", name: "X", avatar: key, colour: "teal" }} />);
 		const svg = svgOf(root);
-		expect(svg.querySelectorAll("path").length).toBeGreaterThan(0);
+		expect(svg.querySelectorAll("path, ellipse, circle").length).toBeGreaterThan(1);
 		expect(svg.getBoundingClientRect().width).toBe(32);
-		expect(svg.getAttribute("class")).toContain(`hb-avatar--tone-${String(index + 1)}`);
+		expect(svg.getAttribute("class")).toContain("hb-avatar--tone-2");
 		seen.add(svg.innerHTML);
 	}
-	// Six different drawings.
 	expect(seen.size).toBe(AVATAR_KEYS.length);
+});
+
+test("an original icon keeps its own colour when none is picked, and a picked colour wins", () => {
+	const original = svgOf(mount(<Avatar person={{ id: "x", name: "X", avatar: "badge-4" }} />));
+	expect(original.getAttribute("class")).toContain("hb-avatar--tone-4");
+	const picked = svgOf(
+		mount(<Avatar person={{ id: "x", name: "X", avatar: "badge-4", colour: "silver" }} />),
+	);
+	expect(picked.getAttribute("class")).toContain("hb-avatar--tone-8");
+});
+
+test("every palette colour puts the dark glyph on a colour that is 4.5:1 or better, so the icon is always readable", () => {
+	for (const [index, colour] of AVATAR_COLOURS.entries()) {
+		const root = mount(<Avatar person={{ id: "x", name: "Xavier", avatar: null, colour }} />);
+		const disc = getComputedStyle(root.querySelector(".hb-avatar-disc") ?? root).fill;
+		const text = getComputedStyle(root.querySelector(".hb-avatar-initials") ?? root).fill;
+		expect(svgOf(root).getAttribute("class")).toContain(`hb-avatar--tone-${String(index + 1)}`);
+		expect(contrast(text, disc), colour).toBeGreaterThanOrEqual(4.5);
+	}
+});
+
+/** WCAG contrast of two `rgb(r, g, b)` strings. */
+function contrast(a: string, b: string): number {
+	const light = (rgb: string): number => {
+		const [r = 0, g = 0, bl = 0] = (rgb.match(/\d+/g) ?? []).map((n) => {
+			const v = Number(n) / 255;
+			return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+		});
+		return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+	};
+	const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x);
+	return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
+}
+
+test("an uploaded picture is a round image with no alt text (decoration), the same size as the badge", () => {
+	const root = mount(<AvatarName person={{ ...gomez, picture: PICTURE_PNG }} />);
+	const img = root.querySelector("img");
+	expect(img?.getAttribute("alt")).toBe("");
+	expect(img?.getAttribute("src")).toBe(PICTURE_PNG);
+	expect(img?.getAttribute("data-avatar")).toBe("picture");
+	expect(root.querySelector("svg")).toBeNull();
+	const box = img?.getBoundingClientRect();
+	expect(box?.width).toBe(32);
+	expect(box?.height).toBe(32);
+	expect(getComputedStyle(img ?? root).borderRadius).toBe("50%");
+	expect(root.textContent).toContain("Gomez");
+});
+
+test("the household's looks fill in the colour and picture of a person who doesn't carry them, and the person's own say wins", () => {
+	const looks = {
+		gomez: { colour: "green", picture: null },
+		wednesday: { colour: null, picture: PICTURE_PNG },
+	} as const;
+	const inLooks = (person: AvatarPerson) =>
+		mount(
+			<AvatarLooksContext.Provider value={looks}>
+				<Avatar person={person} />
+			</AvatarLooksContext.Provider>,
+		);
+	expect(svgOf(inLooks(gomez)).getAttribute("class")).toContain("hb-avatar--tone-7");
+	expect(inLooks(wednesday).querySelector("img")?.getAttribute("src")).toBe(PICTURE_PNG);
+	// A person who says (even `null`) is not looked up: a preview of one choice shows exactly that choice.
+	expect(svgOf(inLooks({ ...gomez, colour: "pink" })).getAttribute("class")).toContain("hb-avatar--tone-3");
+	expect(inLooks({ ...wednesday, picture: null }).querySelector("img")).toBeNull();
+	expect(svgOf(inLooks({ ...gomez, colour: null })).getAttribute("class")).toContain("hb-avatar--tone-1");
 });
 
 test("the badge colour is the token for that tone, and the glyph is the dark 'on brand' colour", () => {

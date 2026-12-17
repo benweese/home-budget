@@ -30,6 +30,7 @@ import {
 	aliasRemoveResultSchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
+	cleanupWizardSnapshotSchema,
 	bobAnswerSchema,
 	bobProposalResultSchema,
 	cardEndResultSchema,
@@ -44,6 +45,7 @@ import {
 	envelopeSaveResultSchema,
 	envelopesSnapshotSchema,
 	fundCorrectionResultSchema,
+	fundGoalResultSchema,
 	fundCorrectionUndoResultSchema,
 	planWriteResultSchema,
 	plansSnapshotSchema,
@@ -81,6 +83,8 @@ import {
 	partnerSnapshotSchema,
 	pullNowResultSchema,
 	reconcileActionResultSchema,
+	reconcileUndoResultSchema,
+	auditHistoryPageSchema,
 	reconcileSnapshotSchema,
 	saveNoteResultSchema,
 	simplefinConnectResultSchema,
@@ -123,6 +127,8 @@ import type {
 	EnvelopeSaveBody,
 	EnvelopeSaveResult,
 	FundCorrectionBody,
+	FundGoalBody,
+	FundGoalResult,
 	FundCorrectionResult,
 	FundCorrectionUndoBody,
 	FundCorrectionUndoResult,
@@ -138,6 +144,7 @@ import type {
 	MovementSaveBody,
 	MovementSaveResult,
 	ReconcileActionResult,
+	ReconcileUndoResult,
 	RecurringEndResult,
 	RecurringRemoveResult,
 	RecurringSaveBody,
@@ -155,8 +162,9 @@ import type {
 	TagSaveBody,
 	TagSaveResult,
 } from "@home-budget/core/wire";
-import { AVATAR_KEYS } from "@home-budget/core";
+import { AVATAR_COLOURS, AVATAR_KEYS, AVATAR_PICTURE_MAX_CHARS, avatarPictureOf } from "@home-budget/core";
 import type {
+	AuditHistoryPage,
 	PlanProposal,
 	PlansSnapshot,
 	BobAnswer,
@@ -171,6 +179,7 @@ import type {
 	MovementsSnapshot,
 	AddChargeResult,
 	AliasesSnapshot,
+	CleanupWizardSnapshot,
 	CardsSnapshot,
 	TagsSnapshot,
 	EnvelopesSnapshot,
@@ -219,7 +228,9 @@ import {
 	type ReorderDayResult,
 	type SetPrivateRequest,
 	type MoveEnvelopesRequest,
+	type AuditHistoryQuery,
 	type ReconcileActionRequest,
+	type ReconcileUndoRequest,
 	type DataSource,
 	type Session,
 	type Snapshot,
@@ -247,8 +258,23 @@ const meSchema = z.object({
 	person: z.object({ id: z.string(), name: z.string() }),
 	role: z.enum(["admin", "member"]),
 });
+/** A person's uploaded picture: checked again here with core's own check, so a bad one never reaches an `<img>` (it reads as none). */
+const pictureSchema = z
+	.string()
+	.max(AVATAR_PICTURE_MAX_CHARS)
+	.nullable()
+	.transform((picture) => avatarPictureOf(picture));
 const peopleSchema = z.object({
-	people: z.array(z.object({ id: z.string(), name: z.string(), avatar: z.enum(AVATAR_KEYS).nullable() })),
+	people: z.array(
+		z.object({
+			id: z.string(),
+			name: z.string(),
+			avatar: z.enum(AVATAR_KEYS).nullable(),
+			// A server that doesn't send them yet (the web app can be a deploy ahead or behind) means nobody has picked: none.
+			colour: z.enum(AVATAR_COLOURS).nullable().catch(null),
+			picture: pictureSchema.catch(null),
+		}),
+	),
 });
 /** What `GET /api/bob/chips` answers: `{ chips: [{ id, label }] }`. The label is the chip's words; other fields are not read. */
 const bobChipsSchema = z
@@ -487,6 +513,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		personId: me.person.id,
 		displayNames: Object.fromEntries(people.people.map((p) => [p.id, p.name])),
 		avatars: Object.fromEntries(people.people.map((p) => [p.id, p.avatar])),
+		looks: Object.fromEntries(people.people.map((p) => [p.id, { colour: p.colour, picture: p.picture }])),
 		// The local test setup signs in with a stub token and has no Access to log out of.
 		...(options.token === undefined ? { signOutUrl: SIGN_OUT_URL } : {}),
 	};
@@ -497,6 +524,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 			...session,
 			displayNames: { ...session.displayNames, [session.personId]: profile.name },
 			avatars: { ...session.avatars, [session.personId]: profile.avatar },
+			looks: { ...session.looks, [session.personId]: { colour: profile.colour, picture: profile.picture } },
 		};
 	};
 	const accountAnswer = async (answer: Response): Promise<AccountResult> => {
@@ -812,6 +840,26 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		pullNow: () =>
 			call(async () => parsed(await client.api.reconcile.pull.$post({ query: {} }), pullNowResultSchema)),
 
+		reconcileUndo: (request: ReconcileUndoRequest): Promise<ReconcileUndoResult> =>
+			call(async () =>
+				parsed(
+					await client.api.reconcile.undo.$post({
+						json: { requestId: request.requestId, runId: request.runId },
+					}),
+					reconcileUndoResultSchema,
+				),
+			),
+
+		auditHistory: (query: AuditHistoryQuery): Promise<AuditHistoryPage> =>
+			call(async () =>
+				parsed(
+					await client.api.reconcile.history.$get({
+						query: { area: query.area, skip: String(query.skip) },
+					}),
+					auditHistoryPageSchema,
+				),
+			),
+
 		simplefinStatus: () =>
 			call(async () => parsed(await client.api.simplefin.$get({ query: {} }), simplefinStatusSchema)),
 
@@ -831,6 +879,11 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 
 		aliasesSnapshot: (): Promise<AliasesSnapshot> =>
 			call(async () => parsed(await sendWithLogin(`${base}/api/aliases/snapshot`), aliasesSnapshotSchema)),
+
+		cleanupWizard: (): Promise<CleanupWizardSnapshot> =>
+			call(async () =>
+				parsed(await sendWithLogin(`${base}/api/aliases/cleanup-wizard`), cleanupWizardSnapshotSchema),
+			),
 
 		saveAlias: (body: AliasSaveBody): Promise<AliasSaveResult> =>
 			call(async () =>
@@ -1036,8 +1089,15 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 			}),
 
 		// The dashboard's Insights widgets: one read for all of them, already summed and worded by core on the server.
-		getInsights: (): Promise<InsightsView> =>
-			call(async () => parsed(await sendWithLogin(`${base}/api/insights`), insightsViewSchema)),
+		getInsights: (months?: number): Promise<InsightsView> =>
+			call(async () =>
+				parsed(
+					await sendWithLogin(
+						`${base}/api/insights${months === undefined ? "" : `?months=${String(months)}`}`,
+					),
+					insightsViewSchema,
+				),
+			),
 
 		// The Year in review page: one read, summed and worded by core on the server. A year is a number the page offered.
 		getYearReview: (year?: number): Promise<YearReviewView> =>
@@ -1236,6 +1296,17 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						note: body.note,
 					}),
 					fundCorrectionResultSchema,
+				),
+			),
+
+		fundGoal: (id: string, body: FundGoalBody): Promise<FundGoalResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelope-editor/${encodeURIComponent(id)}/goal`, {
+						requestId: body.requestId,
+						goal: body.goal,
+					}),
+					fundGoalResultSchema,
 				),
 			),
 

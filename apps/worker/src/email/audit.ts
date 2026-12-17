@@ -7,6 +7,7 @@
 import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
+import type { SendResult } from "../notify/discord.ts";
 
 export const BILL_EMAIL_TABLE = "bill_email";
 
@@ -22,12 +23,20 @@ const POSTING = ["set", "proposed", "check", "unread", "unmatched"] as const;
 export type BillEmailOutcome =
 	"set" | "proposed" | "check" | "unread" | "unmatched" | "drop" | "duplicate" | "off" | "error";
 
+/**
+ * What became of the Discord line for a message: Discord's own answer, or `capped` when the hour's post cap was used up. A message
+ * that posts nothing (a dropped one, a duplicate, an error) has no `post` field at all.
+ */
+export type PostResult = SendResult | "capped";
+
 export interface AuditDetail {
 	readonly reason?: string;
 	readonly recurringId?: string;
 	readonly month?: string;
 	readonly amountCents?: number;
 	readonly expectedCents?: number;
+	/** Whether the Discord line went out, and if not, why (the line is written after the post, so it can hold the answer). */
+	readonly post?: PostResult;
 }
 
 /** A short, stable, non-reversible reference for a message: the first 16 hex digits of the SHA-256 of its id. */
@@ -61,14 +70,17 @@ export async function auditFull(db: Db, at: string): Promise<boolean> {
 	return (await countLines(db, at, undefined)) >= AUDIT_LINES_PER_HOUR;
 }
 
-/** True while this hour's Discord posts (counted from the lines that post, this message's included) are within the cap. */
+/**
+ * True while this hour's Discord posts (counted from the lines that post, NOT yet including this message's, which is written
+ * after the post) are under the cap.
+ */
 export async function mayPost(db: Db, at: string): Promise<boolean> {
 	return (
 		(await countLines(
 			db,
 			at,
 			POSTING.map((o) => `bill-email-${o}`),
-		)) <= POSTS_PER_HOUR
+		)) < POSTS_PER_HOUR
 	);
 }
 

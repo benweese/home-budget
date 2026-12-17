@@ -7,6 +7,8 @@ import type {
 	EnvelopeRowView,
 	EnvelopesPage as EnvelopesPageView,
 	EnvelopeFormInput,
+	FundGoalState,
+	FundGoalView,
 	FundMoneyField,
 	FundMoneyInput,
 	WeekAction,
@@ -20,7 +22,7 @@ import { Chip } from "../../components/Chip.tsx";
 import { DataList, CompactRow, type ListColumn } from "../../components/DataList.tsx";
 import { DateField } from "../../components/DateField.tsx";
 import { ErrorSummary } from "../../components/ErrorSummary.tsx";
-import { Icon } from "../../components/Icon.tsx";
+import { Icon, type IconName } from "../../components/Icon.tsx";
 import { ListSplit, useWideList } from "../../components/ListSplit.tsx";
 import { ListCounts, EmptyState } from "../../components/ListStates.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
@@ -237,6 +239,36 @@ export function DetailsList({ row }: { row: Pick<EnvelopeRowView, "details"> }) 
 	);
 }
 
+const GOAL_ICON: Readonly<Record<Exclude<FundGoalState, "none">, IconName>> = {
+	ahead: "chevron-up",
+	"on-track": "check",
+	done: "check",
+	behind: "alert",
+	passed: "alert",
+	"no-date": "calendar",
+};
+
+/**
+ * A fund's standing against its goal (MR-320): the word and an icon in a chip, then core's sentence and what to set aside. Never
+ * colour alone: Behind and Day passed carry the warning icon and the caution outline, and the words say it.
+ */
+function GoalLine({ goal }: { goal: FundGoalView }) {
+	if (goal.state === "none") return null;
+	return (
+		<span class="env-goal">
+			<span class="env-goal-term">{W.goalTerm}</span>
+			<Chip
+				tone={goal.state === "behind" || goal.state === "passed" ? "caution" : "neutral"}
+				icon={GOAL_ICON[goal.state]}
+			>
+				{goal.label}
+			</Chip>
+			<span>{goal.short}</span>
+			{goal.pace !== "" && <span class="env-muted">{goal.pace}</span>}
+		</span>
+	);
+}
+
 /**
  * What a row says in words besides its figures: where it stands (when that isn't just "Open."), a fund's settlement, and why there is
  * no Edit. The weekly card says why once, above its rows, so its rows leave `reason` out.
@@ -246,6 +278,7 @@ function RowWords({ row, reason }: { row: EnvelopeRowView; reason: boolean }) {
 		<>
 			{row.note !== "" && <span class="env-note">{row.note}</span>}
 			{row.settlement !== "" && <span class="env-note">{row.settlement}</span>}
+			<GoalLine goal={row.goal} />
 			{reason && row.reason !== "" && <p class="env-muted">{row.reason}</p>}
 		</>
 	);
@@ -404,7 +437,8 @@ function MoreActions({ row, ui, level }: { row: EnvelopeRowView; ui: EnvelopesUi
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	const Title = level === 3 ? "h3" : "h4";
-	if (!row.canDeposit && !row.canReturn && !row.canCorrect && !row.canClose && !row.canReopen) return null;
+	if (!row.canDeposit && !row.canReturn && !row.canCorrect && !row.canGoal && !row.canClose && !row.canReopen)
+		return null;
 	const busy = ui.changing === row.id;
 	return (
 		<section class="env-more" aria-labelledby={labelledBy}>
@@ -450,6 +484,19 @@ function MoreActions({ row, ui, level }: { row: EnvelopeRowView; ui: EnvelopesUi
 								label={W.correctLabel(row.title)}
 							>
 								{W.correct}
+							</Button>
+						</span>
+					)}
+					{row.canGoal && (
+						<span data-env-focus={`goal:${row.id}`}>
+							<Button
+								onPress={() => {
+									ui.onOpenMoney(row.id, "goal");
+								}}
+								variant="secondary"
+								label={row.goal.state === "none" ? W.setGoalLabel(row.title) : W.changeGoalLabel(row.title)}
+							>
+								{row.goal.state === "none" ? W.setGoal : W.changeGoal}
 							</Button>
 						</span>
 					)}
@@ -507,6 +554,7 @@ function MoneyFormView({
 	const idOf = (field: FundMoneyField): string => `${base}-${field}`;
 	const deposit = form.kind === "deposit";
 	const correct = form.kind === "correct";
+	const goal = form.kind === "goal";
 	const mistakes = MONEY_ORDER.flatMap((field) => {
 		const message = ui.moneyErrors[field];
 		return message === undefined ? [] : [{ key: field, fieldId: idOf(field), message }];
@@ -528,7 +576,13 @@ function MoneyFormView({
 					</Button>
 				)}
 				<Heading level={covering ? 2 : 3} id={headingId} tabIndex={-1} data-env-focus="money-heading">
-					{correct ? W.correctHeading(title) : deposit ? W.depositHeading(title) : W.returnHeading(title)}
+					{goal
+						? W.goalHeading(title)
+						: correct
+							? W.correctHeading(title)
+							: deposit
+								? W.depositHeading(title)
+								: W.returnHeading(title)}
 				</Heading>
 				<ErrorSummary
 					items={mistakes}
@@ -542,8 +596,16 @@ function MoneyFormView({
 				<div data-env-focus="money:amount">
 					<TextField
 						id={idOf("amount")}
-						label={correct ? W.correctAmountLabel : W.moneyAmountLabel}
-						hint={correct ? W.correctAmountHint : deposit ? W.depositAmountHint : W.returnAmountHint}
+						label={goal ? W.goalAmountLabel : correct ? W.correctAmountLabel : W.moneyAmountLabel}
+						hint={
+							goal
+								? W.goalAmountHint
+								: correct
+									? W.correctAmountHint
+									: deposit
+										? W.depositAmountHint
+										: W.returnAmountHint
+						}
 						value={form.input.amountText}
 						onInput={(value) => {
 							ui.onMoneyField("amountText", value);
@@ -556,8 +618,10 @@ function MoneyFormView({
 				<div data-env-focus="money:day">
 					<DateField
 						id={idOf("day")}
-						label={correct ? W.correctDayLabel : W.moneyDayLabel}
-						hint={correct ? W.correctDayHint : deposit ? W.depositDayHint : W.returnDayHint}
+						label={goal ? W.goalDayLabel : correct ? W.correctDayLabel : W.moneyDayLabel}
+						hint={
+							goal ? W.goalDayHint : correct ? W.correctDayHint : deposit ? W.depositDayHint : W.returnDayHint
+						}
 						value={form.input.day}
 						onInput={(value) => {
 							ui.onMoneyField("day", value);
@@ -565,38 +629,52 @@ function MoneyFormView({
 						error={ui.moneyErrors.day}
 					/>
 				</div>
-				<div data-env-focus="money:note">
-					<TextField
-						id={idOf("note")}
-						label={correct ? W.correctNoteLabel : W.moneyNoteLabel}
-						hint={correct ? W.correctNoteHint : W.moneyNoteHint}
-						value={form.input.note}
-						onInput={(value) => {
-							ui.onMoneyField("note", value);
-						}}
-						autoComplete="off"
-						error={ui.moneyErrors.note}
-					/>
-				</div>
+				{!goal && (
+					<div data-env-focus="money:note">
+						<TextField
+							id={idOf("note")}
+							label={correct ? W.correctNoteLabel : W.moneyNoteLabel}
+							hint={correct ? W.correctNoteHint : W.moneyNoteHint}
+							value={form.input.note}
+							onInput={(value) => {
+								ui.onMoneyField("note", value);
+							}}
+							autoComplete="off"
+							error={ui.moneyErrors.note}
+						/>
+					</div>
+				)}
 				<div class="env-actions">
 					<Button
 						submit
 						busy={ui.moneySaving}
 						label={
 							ui.moneySaving
-								? correct
-									? W.savingCorrection
-									: deposit
-										? W.savingDeposit
-										: W.savingReturn
+								? goal
+									? W.savingGoal
+									: correct
+										? W.savingCorrection
+										: deposit
+											? W.savingDeposit
+											: W.savingReturn
+								: goal
+									? W.saveGoal
+									: correct
+										? W.saveCorrection
+										: deposit
+											? W.saveDeposit
+											: W.saveReturn
+						}
+					>
+						{ui.moneySaving
+							? W.saving
+							: goal
+								? W.saveGoal
 								: correct
 									? W.saveCorrection
 									: deposit
 										? W.saveDeposit
-										: W.saveReturn
-						}
-					>
-						{ui.moneySaving ? W.saving : correct ? W.saveCorrection : deposit ? W.saveDeposit : W.saveReturn}
+										: W.saveReturn}
 					</Button>
 					<Button onPress={ui.onCancelMoney} variant="secondary" busy={ui.moneySaving}>
 						{W.cancelMoney}
@@ -958,7 +1036,7 @@ export function EnvelopesView({ state, message, view, layout, ui, focus, onRetry
 					? "money-heading"
 					: focus.id;
 		// A row's own button can be gone (the row closed, or its form replaced the button): the list's heading is the place to be.
-		const fallbacks = /^(edit|add|keep|close|reopen|deposit|giveback|week):|^add$/.test(id)
+		const fallbacks = /^(edit|add|keep|close|reopen|deposit|giveback|goal|week):|^add$/.test(id)
 			? ["list-heading"]
 			: [];
 		[id, ...fallbacks].some(focusOn);

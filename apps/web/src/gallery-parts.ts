@@ -29,11 +29,12 @@ export const GALLERY_PARTS = {
 	reconcile: { title: "Reconcile", sections: ["g-reconcile"] },
 	dashboard: { title: "Dashboard", sections: ["g-dash", "g-dash-edit"] },
 	insights: { title: "Insights widgets", sections: ["g-insights"] },
-	ledger: { title: "Lynx Ledger", sections: ["g-ledger", "g-find", "g-search"] },
+	ledger: { title: "Lynx Ledger", sections: ["g-ledger", "g-find", "g-search", "g-rule-offer"] },
 	settings: { title: "Settings and Account", sections: ["g-settings", "g-account"] },
 	values: { title: "Settings editor", sections: ["g-values"] },
 	aliases: { title: "Aliases", sections: ["g-aliases"] },
 	tidy: { title: "Tidy up with Bob", sections: ["g-tidy"] },
+	cleanup: { title: "Merchant cleanup", sections: ["g-cleanup"] },
 	cards: { title: "Cards", sections: ["g-cards"] },
 	tags: { title: "Tags", sections: ["g-tags"] },
 	recurring: { title: "Recurring items", sections: ["g-recurring"] },
@@ -46,6 +47,7 @@ export const GALLERY_PARTS = {
 	plans: { title: "Savings plans", sections: ["g-plans"] },
 	whatif: { title: "What if", sections: ["g-what-if"] },
 	yearReview: { title: "Year in review", sections: ["g-year-review"] },
+	billCalendar: { title: "Bill calendar", sections: ["g-bill-calendar"] },
 } as const satisfies Record<string, { title: string; sections: readonly string[] }>;
 
 export type GalleryPartName = keyof typeof GALLERY_PARTS;

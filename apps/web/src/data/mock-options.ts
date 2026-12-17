@@ -7,6 +7,7 @@
 import { TAX_PLACES } from "@home-budget/core";
 import type {
 	AliasesScenario,
+	CleanupScenario,
 	CardsScenario,
 	TagsScenario,
 	EnvelopesScenario,
@@ -35,6 +36,7 @@ export const MOCK_SCENARIOS = [
 	"noruns",
 	"cleanrun",
 	"failedpull",
+	"undone",
 	"red",
 	"clear",
 ] as const;
@@ -59,13 +61,15 @@ export interface MockOptions {
 	readonly simplefin?: MockSimplefinStart;
 	/** Which table the Aliases page starts with (`?aliases=list|empty|problems`); none = the usual list. */
 	readonly aliases?: AliasesScenario;
+	/** Which names the Merchant cleanup wizard starts with (`?cleanup=list|one|empty|elsewhere`); none = several. */
+	readonly cleanup?: CleanupScenario;
 	/** Which table the Cards page starts with (`?cards=list|empty|problems`); none = the usual list. */
 	readonly cards?: CardsScenario;
 	/** Which list the Tags page starts with (`?tags=list|empty|problems`); none = the usual list. */
 	readonly tags?: TagsScenario;
-	/** Which table the Recurring items page starts with (`?recurring=list|empty|problems|history`); none = the usual list. */
+	/** Which table the Recurring items page starts with (`?recurring=list|empty|problems|history|kinds|subscriptions`); none = the usual list. */
 	readonly recurring?: RecurringScenario;
-	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off`); none = the usual rows. */
+	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off|floor`); none = the usual rows. */
 	readonly settings?: SettingsScenario;
 	/** Which envelopes the Envelopes page starts with (`?envelopes=list|empty`); none = the usual household. */
 	readonly envelopes?: EnvelopesScenario;
@@ -113,6 +117,7 @@ export const MOCK_RECURRING_STARTS = [
 	"problems",
 	"history",
 	"kinds",
+	"subscriptions",
 ] as const satisfies readonly RecurringScenario[];
 /** The states the mock Settings editor can start in (`?settings=...`). */
 export const MOCK_SETTINGS_STARTS = [
@@ -120,10 +125,15 @@ export const MOCK_SETTINGS_STARTS = [
 	"bare",
 	"scheduled",
 	"off",
+	"floor",
 ] as const satisfies readonly SettingsScenario[];
 
 /** The households the mock Envelopes page can start with (`?envelopes=...`). */
-export const MOCK_ENVELOPES_STARTS = ["list", "empty"] as const satisfies readonly EnvelopesScenario[];
+export const MOCK_ENVELOPES_STARTS = [
+	"list",
+	"empty",
+	"goals",
+] as const satisfies readonly EnvelopesScenario[];
 
 /** The households the mock Savings plans page can start with (`?plans=...`). */
 export const MOCK_PLANS_STARTS = ["list", "empty", "lean"] as const satisfies readonly PlansScenario[];
@@ -134,6 +144,14 @@ export const MOCK_ALIASES_STARTS = [
 	"empty",
 	"problems",
 ] as const satisfies readonly AliasesScenario[];
+
+/** The names the mock Merchant cleanup wizard can start with (`?cleanup=...`). */
+export const MOCK_CLEANUP_STARTS = [
+	"list",
+	"one",
+	"empty",
+	"elsewhere",
+] as const satisfies readonly CleanupScenario[];
 
 /** The tables the mock Cards page can start with (`?cards=...`). */
 export const MOCK_CARDS_STARTS = ["list", "empty", "problems"] as const satisfies readonly CardsScenario[];
@@ -158,6 +176,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const as = (["member", "admin"] as const).find((r) => r === params.get("as"));
 	const simplefin = MOCK_SIMPLEFIN_STARTS.find((s) => s === params.get("simplefin"));
 	const aliases = MOCK_ALIASES_STARTS.find((s) => s === params.get("aliases"));
+	const cleanup = MOCK_CLEANUP_STARTS.find((s) => s === params.get("cleanup"));
 	const cards = MOCK_CARDS_STARTS.find((s) => s === params.get("cards"));
 	const tags = MOCK_TAGS_STARTS.find((s) => s === params.get("tags"));
 	const recurring = MOCK_RECURRING_STARTS.find((s) => s === params.get("recurring"));
@@ -178,6 +197,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(params.get("avatars") === "none" ? { noAvatars: true } : {}),
 		...(simplefin === undefined ? {} : { simplefin }),
 		...(aliases === undefined ? {} : { aliases }),
+		...(cleanup === undefined ? {} : { cleanup }),
 		...(cards === undefined ? {} : { cards }),
 		...(tags === undefined ? {} : { tags }),
 		...(recurring === undefined ? {} : { recurring }),

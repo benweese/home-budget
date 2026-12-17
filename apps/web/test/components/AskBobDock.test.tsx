@@ -111,6 +111,7 @@ test("both people are offered every suggested question in the fold", async () =>
 			"When is the next payday?",
 			"What is left in each envelope?",
 			"How are the funds doing?",
+			"What subscriptions do we pay for?",
 			"What bills are coming up?",
 			"What's coming up this week?",
 			"Show my year in review",

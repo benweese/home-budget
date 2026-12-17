@@ -21,15 +21,21 @@ import { dashboardHome, type DashboardSnapshot } from "../dashboard.ts";
 import { envelopeNameFor, envelopeSummary, isArchived, type Envelope } from "../envelopes.ts";
 import { buildForecast, type ForecastLine } from "../forecast.ts";
 import { fundSentence, fundTally } from "../fund.ts";
+import { fundGoal } from "../fund-goal.ts";
 import { formatDay } from "../format.ts";
+import { subscriptionAudit, subscriptionRiseWords } from "../subscription-audit.ts";
 import { salesTaxRateText } from "../sales-tax.ts";
 import { taxPlaceWhere } from "../sales-tax-places.ts";
 import { partnerCheck, partnerHome, type PartnerCheckAnswer, type PartnerSnapshot } from "../partner.ts";
 import type { RecurringSnapshot } from "../recurring-page.ts";
 import { recurringUpcoming } from "../recurring-upcoming.ts";
+import type { FlagsView } from "../flags/compute.ts";
+import type { InsightsView } from "../insights/types.ts";
+import { bobMoney, bobName, bobSentence } from "./facts.ts";
+import { explainFlagFacts, flagsFacts } from "./flags-tool.ts";
+import { insightsFacts } from "./insights-tool.ts";
 import { weekAhead } from "../week-ahead.ts";
 import type { YearReviewView } from "../year-review/types.ts";
-import { bobMoney, bobName, bobSentence } from "./facts.ts";
 import { yearReviewFacts } from "./year-review-tool.ts";
 import { bobRoleMayUse, type BobToolSpec } from "./specs.ts";
 import type {
@@ -291,11 +297,77 @@ function fundsFacts(snapshot: PartnerSnapshot, now: Date): readonly BobFact[] {
 		if (day === undefined) continue;
 		const figures = envelopeSummary(envelope, day, today, entries, moves, envelopes)?.fund;
 		if (figures === undefined) continue;
-		const name = envelopeNameFor(envelope, snapshot.viewerId) ?? "Private";
+		const viewerName = envelopeNameFor(envelope, snapshot.viewerId);
+		const name = viewerName ?? "Private";
 		const closed = envelope.closedOn === undefined ? "" : " (closed)";
-		lines.push(fact(name, `${name}${closed}: ${fundSentence(figures)}`, fundTally(figures).tally));
+		const tally = fundTally(figures).tally;
+		// A goal (MR-320) is told for an open fund: where it stands against the amount and the day, then what to set aside.
+		// Another person's private fund shows its amounts only, no dates (as the Envelopes page shows it): its goal is left out.
+		const goal =
+			viewerName === undefined ||
+			envelope.goal === undefined ||
+			envelope.closedOn !== undefined ||
+			envelope.cadence.kind !== "custom"
+				? undefined
+				: fundGoal(
+						{
+							name,
+							balanceCents: tally,
+							startDay: envelope.cadence.start,
+							target: envelope.goal,
+						},
+						today,
+					);
+		const goalText =
+			goal === undefined ? "" : ` Goal: ${[goal.short, goal.pace].filter((t) => t !== "").join(" ")}`;
+		lines.push(fact(name, `${name}${closed}: ${fundSentence(figures)}${goalText}`, tally));
 	}
 	return lines.length === 0 ? [fact("Funds", "There are no funds right now")] : lines;
+}
+
+/**
+ * The household's subscriptions for Bob, from core's `subscriptionAudit` (the Recurring page's own rule for a month and a year, and
+ * its rows as the amount history): the count and cost, each running subscription, and the ones that went up in the last 12 months.
+ * Recurring items carry no Private mark, so none is hidden here; core's `hiddenIds` is there for when they do.
+ */
+function subscriptionsFacts(snapshot: RecurringSnapshot): readonly BobFact[] {
+	const audit = subscriptionAudit(snapshot);
+	const shown = audit.lines.slice(0, BOB_UPCOMING_LINES);
+	const rises = audit.rises.slice(0, BOB_UPCOMING_LINES);
+	const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
+	return [
+		fact("Subscriptions", audit.sentence, -audit.monthlyCents),
+		...shown.map((line) =>
+			fact(
+				bobName(line.name),
+				`${bobName(line.name)}: ${bobMoney(-line.amountCents)} ${line.cadenceText}, about ${bobMoney(-line.monthlyCents)} a month`,
+				-line.monthlyCents,
+			),
+		),
+		...(audit.lines.length > shown.length
+			? [fact("Showing", `Showing the ${String(shown.length)} biggest of ${String(audit.lines.length)}`)]
+			: []),
+		...(audit.lines.length === 0 ? [] : [fact("Went up", audit.risesSentence)]),
+		...rises.map((rise) =>
+			fact(bobName(rise.name), subscriptionRiseWords({ ...rise, name: bobName(rise.name) }), rise.diffCents),
+		),
+		...(audit.endedCount === 0
+			? []
+			: [
+					fact(
+						"Ended",
+						`${plural(audit.endedCount, "ended subscription is", "ended subscriptions are")} not counted`,
+					),
+				]),
+		...(audit.startsLaterCount === 0
+			? []
+			: [
+					fact(
+						"Starting later",
+						`${plural(audit.startsLaterCount, "subscription starts", "subscriptions start")} later and is not counted yet`,
+					),
+				]),
+	];
 }
 
 function upcomingFacts(snapshot: RecurringSnapshot): readonly BobFact[] {
@@ -421,6 +493,14 @@ export type BobRunner =
 			readonly run: (snapshot: RecurringSnapshot, call: BobToolCall, now: Date) => readonly BobFact[];
 	  }
 	| {
+			readonly need: "insights";
+			readonly run: (view: InsightsView, call: BobToolCall, now: Date) => readonly BobFact[];
+	  }
+	| {
+			readonly need: "flags";
+			readonly run: (view: FlagsView, call: BobToolCall, now: Date) => readonly BobFact[];
+	  }
+	| {
 			readonly need: "year_review";
 			readonly run: (view: YearReviewView, call: BobToolCall, now: Date) => readonly BobFact[];
 	  };
@@ -444,6 +524,15 @@ export const BOB_TOOL_RUNNERS: { readonly [Name in BobToolName]: BobRunner } = {
 	// `upcoming` reads the Recurring page's snapshot, which carries no viewer: nothing here can check whose it is. It is
 	// admin-only (the role gate above), and the caller (the Worker) builds it for the admin as the page does.
 	upcoming: { need: "recurring", run: (snapshot) => upcomingFacts(snapshot) },
+	// The Insights and Flags views carry no viewer of their own: the Worker wraps each with the id it was built for, and
+	// `runAllowed` checks that id against the asker. Both only word what the view holds (`insights-tool.ts`, `flags-tool.ts`).
+	insights: { need: "insights", run: (view) => insightsFacts(view) },
+	flags: { need: "flags", run: (view) => flagsFacts(view) },
+	explain_flag: {
+		need: "flags",
+		run: (view, call) => (call.tool === "explain_flag" ? explainFlagFacts(view, call) : []),
+	},
+	subscriptions: { need: "recurring", run: (snapshot) => subscriptionsFacts(snapshot) },
 	// The year in review carries no viewer of its own: the Worker wraps it with the id it was built for, and `runAllowed` checks that id
 	// against the asker. It only words what the view holds (`year-review-tool.ts`).
 	year_review: {
@@ -511,6 +600,16 @@ function runAllowed(call: BobToolCall, snapshots: BobSnapshots, now: Date, asker
 			return snapshot === undefined
 				? { ok: false, reason: "no-data" }
 				: ok(call.tool, runner.run(withCleanItems(snapshot), call, now));
+		}
+		case "insights": {
+			const viewed = snapshots.insights;
+			if (viewed === undefined) return { ok: false, reason: "no-data" };
+			return viewed.viewerId === asker.id ? ok(call.tool, runner.run(viewed.view, call, now)) : wrongViewer;
+		}
+		case "flags": {
+			const viewed = snapshots.flags;
+			if (viewed === undefined) return { ok: false, reason: "no-data" };
+			return viewed.viewerId === asker.id ? ok(call.tool, runner.run(viewed.view, call, now)) : wrongViewer;
 		}
 		case "year_review": {
 			const viewed = snapshots.yearReview;

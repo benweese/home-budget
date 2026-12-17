@@ -10,7 +10,14 @@
  * docs/security/threat-model.md; the admin frees a card (docs/data-model.md).
  */
 
-import { avatarOf, phoneEndOf, type AccountProfile, type IsoDate } from "@home-budget/core";
+import {
+	avatarColourOf,
+	avatarOf,
+	avatarPictureOf,
+	phoneEndOf,
+	type AccountProfile,
+	type IsoDate,
+} from "@home-budget/core";
 import { asc, isNull } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
@@ -44,6 +51,9 @@ export async function loadAccount(
 		profile: {
 			name: me.name,
 			avatar: avatarOf(me.avatar),
+			colour: avatarColourOf(me.avatarColour),
+			// A row that is no longer a good picture reads as none, so the page never draws what the check would refuse.
+			picture: avatarPictureOf(me.avatarPicture),
 			phoneEnd: phoneEndOf(me.phone),
 			cards: cards
 				.filter((c) => c.owner === personId && inUse(c.toDate, today))

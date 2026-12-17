@@ -277,6 +277,15 @@ export function envelopeFromRows(
 		},
 		// Only a fund reads them (MR-138); one with none carries nothing.
 		...(row.kind === "fund" && own.length > 0 ? { corrections: own } : {}),
+		// A fund's goal (MR-320): an amount and, when set, a day.
+		...(row.kind === "fund" && row.fundTargetCents !== null
+			? {
+					goal: {
+						cents: cents(row.fundTargetCents, `Envelope ${row.id} goal`),
+						...(row.fundTargetDate === null ? {} : { date: date(row.fundTargetDate) }),
+					},
+				}
+			: {}),
 	};
 }
 

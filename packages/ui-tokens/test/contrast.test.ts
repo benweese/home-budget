@@ -82,10 +82,21 @@ describe("Increase Contrast reaches the enhanced level (WCAG 1.4.6, 7:1)", () =>
 });
 
 describe("avatar badge colours", () => {
-	test("there are six, all different, so two people rarely share a badge colour", () => {
+	test("there are eight, all different, so two people rarely share a badge colour", () => {
 		const hexes = AVATAR_TONES.map((t) => color[t]);
-		expect(hexes).toHaveLength(6);
-		expect(new Set(hexes).size).toBe(6);
+		expect(hexes).toHaveLength(8);
+		expect(new Set(hexes).size).toBe(8);
+	});
+
+	test("every colour clears WCAG AA with the glyph or initials drawn on it (4.5:1) and as a shape on every surface (3:1), in both palettes", () => {
+		for (const palette of [color, colorMoreContrast]) {
+			for (const tone of AVATAR_TONES) {
+				expect(contrastRatio(palette.onBrand, palette[tone])).toBeGreaterThanOrEqual(MIN_TEXT);
+				for (const surface of ["bg", "surfaceRaised", "surfaceInner"] as const) {
+					expect(contrastRatio(palette[tone], palette[surface])).toBeGreaterThanOrEqual(MIN_UI);
+				}
+			}
+		}
 	});
 
 	test("each tone is in the pair list against both surfaces and with the glyph colour, so the contrast test above covers it", () => {

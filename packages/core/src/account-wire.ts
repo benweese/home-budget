@@ -6,7 +6,8 @@
  */
 
 import { z } from "zod";
-import { AVATAR_KEYS } from "./avatars.ts";
+import { AVATAR_COLOURS, AVATAR_KEYS } from "./avatars.ts";
+import { AVATAR_PICTURE_MAX_CHARS } from "./avatar-picture.ts";
 import type { AccountCard, AccountField, AccountProfile } from "./account-form.ts";
 
 // See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
@@ -20,6 +21,9 @@ const cardSchema: z.ZodType<AccountCard> = z.object({
 export const accountProfileSchema: z.ZodType<AccountProfile> = z.object({
 	name: z.string().max(200),
 	avatar: z.enum(AVATAR_KEYS).nullable(),
+	colour: z.enum(AVATAR_COLOURS).nullable(),
+	// Only the shape here; the Worker stored it only after `checkAvatarPicture`.
+	picture: z.string().startsWith("data:image/").max(AVATAR_PICTURE_MAX_CHARS).nullable(),
 	phoneEnd: z
 		.string()
 		.regex(/^[0-9]{4}$/)
@@ -28,17 +32,29 @@ export const accountProfileSchema: z.ZodType<AccountProfile> = z.object({
 });
 
 /**
- * One change to the person's own details. A name is as typed (the check trims it); an avatar is the picker's value (a key or
- * `initials`); a phone is as typed, or `null` to remove it. What is typed travels once, in the request, and is never answered back.
+ * One change to the person's own details. A name is as typed (the check trims it); an avatar is the picker's icon (a key or
+ * `initials`) with, each only when it is being set, the colour's key and the picture (a data address, or `null` to remove it); a phone is as typed, or `null` to remove it. What is typed travels once, in the request, and is never answered back.
  */
 export type AccountChangeBody =
 	| { readonly field: "name"; readonly name: string }
-	| { readonly field: "avatar"; readonly avatar: string }
+	| {
+			readonly field: "avatar";
+			readonly avatar: string;
+			readonly colour?: string;
+			readonly picture?: string | null;
+	  }
 	| { readonly field: "phone"; readonly phone: string | null };
 
 export const accountChangeBodySchema: z.ZodType<AccountChangeBody> = z.union([
 	z.object({ field: z.literal("name"), name: z.string().max(400) }).strict(),
-	z.object({ field: z.literal("avatar"), avatar: z.string().max(100) }).strict(),
+	z
+		.object({
+			field: z.literal("avatar"),
+			avatar: z.string().max(100),
+			colour: z.exactOptional(z.string().max(100)),
+			picture: z.exactOptional(z.string().max(AVATAR_PICTURE_MAX_CHARS).nullable()),
+		})
+		.strict(),
 	z.object({ field: z.literal("phone"), phone: z.string().max(100).nullable() }).strict(),
 ]);
 

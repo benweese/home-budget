@@ -10,10 +10,12 @@
 
 import { z } from "zod";
 import { isIsoDate, type IsoDate } from "./dates.ts";
+import { FUND_GOAL_MAX_CENTS, type FundGoalTarget } from "./fund-goal.ts";
 import { MAX_ROW } from "./dashboard-grid.ts";
 import {
 	GRID_COLUMNS,
 	isMovableWidget,
+	LEGACY_COLUMNS,
 	maxSpanOf,
 	minSpanOf,
 	MOVABLE_WIDGETS,
@@ -56,6 +58,15 @@ import { SMS_LINK_START } from "./partner.ts";
 import { MAX_SALES_TAX_BP, type PriceBreakdown } from "./sales-tax.ts";
 import { RECONCILE_ACTIONS, RECONCILE_ITEM_KINDS, type ReconcileAction } from "./reconcile-items.ts";
 import type { ReconcilePageEntry, ReconcileSnapshot } from "./reconcile-page.ts";
+import {
+	AUDIT_AREAS,
+	AUDIT_FILTERS,
+	AUDIT_NOUNS,
+	AUDIT_VERBS,
+	type AuditFilter,
+	type AuditHistoryPage,
+} from "./audit-history.ts";
+import type { UndoOffer } from "./reconcile-undo.ts";
 import type { LedgerEntryFacts, LedgerSnapshot } from "./ledger.ts";
 import { LEDGER_ORDER_MAX_LINES } from "./ledger-order.ts";
 import { LINE_NOTE_MAX, type LineNoteAnswer } from "./line-note.ts";
@@ -185,6 +196,11 @@ const fundCorrection: z.ZodType<FundCorrection> = z.object({
 	by: id,
 });
 
+const fundGoalTarget: z.ZodType<FundGoalTarget> = z.object({
+	cents: z.number().int().min(1).max(FUND_GOAL_MAX_CENTS),
+	date: opt(isoDateSchema),
+});
+
 const envelope: z.ZodType<Envelope> = z.object({
 	id,
 	name: text,
@@ -208,6 +224,7 @@ const envelope: z.ZodType<Envelope> = z.object({
 	builtIn: z.boolean(),
 	closedWeeks: opt(z.array(isoDateSchema)),
 	corrections: opt(z.array(fundCorrection)),
+	goal: opt(fundGoalTarget),
 });
 
 const envelopeMove: z.ZodType<EnvelopeMove> = z.object({
@@ -312,7 +329,7 @@ const movableWidgetSchema = z.custom<MovableWidgetId>(
 const storedEntrySchema: z.ZodType<StoredEntry> = z
 	.object({
 		id: movableWidgetSchema,
-		span: opt(z.union([z.literal(1), z.literal(2), z.literal(3)])),
+		span: opt(z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)])),
 		h: opt(z.number().int().min(1).max(MAX_ROW)),
 		x: opt(
 			z
@@ -331,6 +348,9 @@ const storedEntrySchema: z.ZodType<StoredEntry> = z
 				.refine((tiles) => new Set(tiles).size === tiles.length, { error: "Each tile may be listed once." }),
 		),
 		chartDays: opt(z.union([z.literal(30), z.literal(60), z.literal(90)])),
+		months: opt(z.union([z.literal(3), z.literal(6), z.literal(12)])),
+		// How many columns `x` and `span` count in: five on the five-column grid, left out for the old three.
+		cols: opt(z.literal(5)),
 	})
 	.strict();
 
@@ -341,12 +361,23 @@ const layoutEntries = z
 	.refine((entries) => new Set(entries.map((e) => e.id)).size === entries.length, {
 		error: "Each card may be listed once.",
 	})
-	.refine((entries) => entries.every((e) => e.span === undefined || e.span >= minSpanOf(e.id)), {
-		error: "A card is too narrow.",
+	.refine((entries) => entries.every((e) => (e.cols === undefined) === (entries.at(0)?.cols === undefined)), {
+		error: "Every card of a list counts in the same columns.",
 	})
-	.refine((entries) => entries.every((e) => e.span === undefined || e.span <= maxSpanOf(e.id)), {
-		error: "A card is too wide.",
-	})
+	.refine(
+		(entries) =>
+			entries.every((e) => e.span === undefined || e.span >= minSpanOf(e.id, e.cols ?? LEGACY_COLUMNS)),
+		{
+			error: "A card is too narrow.",
+		},
+	)
+	.refine(
+		(entries) =>
+			entries.every((e) => e.span === undefined || e.span <= maxSpanOf(e.id, e.cols ?? LEGACY_COLUMNS)),
+		{
+			error: "A card is too wide.",
+		},
+	)
 	.refine(
 		(entries) =>
 			entries.every((e) => {
@@ -360,7 +391,10 @@ const layoutEntries = z
 	})
 	.refine(
 		(entries) =>
-			entries.every((e) => e.x === undefined || e.x + (e.span ?? usualSpan(e.id, "wide")) <= GRID_COLUMNS),
+			entries.every((e) => {
+				const columns = e.cols ?? LEGACY_COLUMNS;
+				return e.x === undefined || e.x + (e.span ?? usualSpan(e.id, "wide", columns)) <= columns;
+			}),
 		{
 			error: "A card runs off the right edge.",
 		},
@@ -676,6 +710,84 @@ export const reconcileActionResultSchema: z.ZodType<ReconcileActionResult> = z.u
 ]);
 
 // ---------------------------------------------------------------------------------------------------------------
+// Undo the last reconcile (MR-370) and the change history (MR-371). Both admin only.
+
+/**
+ * `POST /api/reconcile/undo`: one press, with its request id and the run the question named (`runId`, from the offer the admin read).
+ * A press for any other run than the newest that wrote something is refused as `stale`.
+ */
+export const reconcileUndoBodySchema = z.object({ requestId: requestIdSchema, runId: id }).strict();
+
+/** Why an undo wasn't done. `stale`: the run isn't the newest that wrote anything any more, or its lines changed under the press. */
+export const RECONCILE_UNDO_REFUSALS = ["nothing", "already", "stale"] as const;
+export type ReconcileUndoRefusal = (typeof RECONCILE_UNDO_REFUSALS)[number];
+
+export type ReconcileUndoResult =
+	| {
+			readonly kind: "done";
+			readonly reverted: number;
+			readonly leftEdited: number;
+			readonly leftGone: number;
+			readonly message: string;
+	  }
+	| { readonly kind: "refused"; readonly reason: ReconcileUndoRefusal; readonly message: string };
+
+export const reconcileUndoResultSchema: z.ZodType<ReconcileUndoResult> = z.union([
+	z.object({
+		kind: z.literal("done"),
+		reverted: z.number().int().nonnegative(),
+		leftEdited: z.number().int().nonnegative(),
+		leftGone: z.number().int().nonnegative(),
+		message: text,
+	}),
+	z.object({ kind: z.literal("refused"), reason: z.enum(RECONCILE_UNDO_REFUSALS), message: text }),
+]);
+
+const count = z.number().int().nonnegative().max(1_000_000);
+const undoRun = z.object({ runId: id, startedAt: momentSchema, added: count, changed: count });
+
+export const undoOfferSchema: z.ZodType<UndoOffer> = z.union([
+	z.object({
+		kind: z.literal("none"),
+		reason: z.enum(["never", "not-recorded", "nothing-left"]),
+		run: opt(undoRun),
+	}),
+	z.object({
+		kind: z.literal("ready"),
+		run: undoRun,
+		revertAdded: count,
+		revertChanged: count,
+		leftEdited: count,
+		leftGone: count,
+	}),
+	z.object({ kind: z.literal("undone"), run: undoRun, at: momentSchema, reverted: count, leftAlone: count }),
+]);
+
+/** `GET /api/reconcile/history?area=&skip=`: which area, and how many lines to skip (the page is fixed). */
+export const auditHistoryQuerySchema = z.object({
+	area: z.enum(AUDIT_FILTERS).default("all"),
+	skip: z.coerce.number().int().min(0).max(5000).default(0),
+});
+
+export const auditHistoryPageSchema: z.ZodType<AuditHistoryPage> = z.object({
+	lines: z.array(
+		z.object({
+			id: z.string().min(1).max(80),
+			at: momentSchema,
+			actor: id.nullable(),
+			area: z.enum(AUDIT_AREAS),
+			verb: z.enum(AUDIT_VERBS),
+			noun: z.enum(AUDIT_NOUNS),
+			counts: opt(z.tuple([count, count])),
+		}),
+	),
+	total: count,
+	hasMore: z.boolean(),
+});
+
+export type { AuditFilter };
+
+// ---------------------------------------------------------------------------------------------------------------
 // What the Reconcile page reads (admin only)
 
 const reconcileEntry: z.ZodType<ReconcilePageEntry> = z.object({
@@ -723,6 +835,7 @@ const runFacts = z.object({
 	updated: z.number().int().nonnegative(),
 	balanceDiffCents: centsSchema.nullable(),
 	error: z.string().max(500).nullable(),
+	undoneAt: opt(momentSchema),
 });
 
 /**
@@ -746,6 +859,7 @@ export const reconcileSnapshotSchema: z.ZodType<ReconcileSnapshot> = z.object({
 		}),
 	),
 	people: z.array(z.object({ id, name: z.string().max(100), avatar: z.enum(AVATAR_KEYS).nullable() })),
+	undo: opt(undoOfferSchema),
 	needsAdmin: z.object({
 		amountDiffers: z.array(reconcileEntry),
 		dropAsks: z.array(
@@ -1004,6 +1118,7 @@ export const occurrenceAnswerSchema: z.ZodType<OccurrenceAnswer> = z.union([
 export * from "./simplefin-wire.ts";
 export * from "./aliases-wire.ts";
 export * from "./aliases-cleanup-wire.ts";
+export * from "./cleanup-wizard-wire.ts";
 export * from "./cards-wire.ts";
 export * from "./tags-wire.ts";
 export * from "./recurring-wire.ts";

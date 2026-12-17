@@ -6,6 +6,8 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { answerReadQuestion, bobLoaderOf, explainFlag, paceClearsAtBudget } from "@home-budget/core";
+import { flagsView, insightsView } from "./bob-views.ts";
 import {
 	BILL_CHECK_MIN_CENTS,
 	billCheckLine,
@@ -15,6 +17,13 @@ import {
 	parseBillEmail,
 	type BillItem,
 	addDays,
+	auditHistoryView,
+	classifyAuditLine,
+	withoutSkippedAdds,
+	planUndo,
+	skippedBankLines,
+	undoDoneWords,
+	type UndoInput,
 	computeFlags,
 	formatDay,
 	hidesOn,
@@ -32,6 +41,9 @@ import {
 	aliasCleanupPlan,
 	parseAliasProposal,
 	ledgerOrderStep,
+	ledgerOrderTo,
+	ledgerPlaceCheck,
+	ledgerPlaceForm,
 	ledgerReorderCheck,
 	occurrenceEditCheck,
 	occurrenceForm,
@@ -53,6 +65,8 @@ import {
 	recurringPreview,
 	recurringSummary,
 	recurringUpcoming,
+	subscriptionAudit,
+	subscriptionRiseWords,
 	aliasApplyPlan,
 	aliasMergeApplyPlan,
 	aliasMergeCheck,
@@ -65,6 +79,8 @@ import {
 	ARCHIVED_WORDS,
 	envelopeFormCheck,
 	fundCorrectionName,
+	fundGoal,
+	fundGoalCheck,
 	fundMoneyCheck,
 	fundSentence,
 	fundSettlement,
@@ -80,6 +96,8 @@ import {
 	aliasCatches,
 	aliasFormCheck,
 	aliasRenameOffer,
+	ruleApplyWords,
+	ruleFromFix,
 	aliasSuggestions,
 	aliasesPage,
 	cardFormCheck,
@@ -158,6 +176,9 @@ import {
 	lineNoteCheck,
 	lineNoteDecision,
 	lineNoteForm,
+	lowBalanceAlertDue,
+	lowBalanceWarning,
+	PRIVATE_DESCRIPTION,
 	textWithLineNote,
 	matchLine,
 	mortgageNoteKind,
@@ -244,6 +265,12 @@ import {
 	tagBlankForm,
 	tagSaveCheck,
 	unlistedNoteTags,
+	cleanupWizardPlan,
+	cleanupWizardSnapshot,
+	cleanupWizardView,
+	wizardWindow,
+	WIZARD_LINE_LIMIT,
+	WIZARD_START,
 } from "@home-budget/core";
 import {
 	ALIAS_VARY_NOW,
@@ -301,6 +328,10 @@ import {
 	envelopeFacts,
 	reunionFacts,
 	flagsInput,
+	cleanupWizardAccounts,
+	cleanupWizardLines,
+	cleanupWizardRead,
+	cleanupMortgageWords,
 	demoMarks,
 } from "../src/index.ts";
 
@@ -323,7 +354,7 @@ const NOT_COVERED: Readonly<Record<string, string>> = {
 
 const covered = new Set<string>();
 /** A fixture for one rule: registers its id for the guard. */
-const rule = (id: string, title: string, fn: () => void): void => {
+const rule = (id: string, title: string, fn: () => void | Promise<void>): void => {
 	if (covered.has(id)) throw new Error(`two fixtures for ${id}`);
 	covered.add(id);
 	it(`${id}: ${title}`, fn);
@@ -2008,6 +2039,57 @@ describe("One alias per place, type-ahead and the rename offer (MR-200 to MR-202
 	);
 });
 
+describe("Always put it there? after a fix (MR-326)", () => {
+	rule(
+		"MR-326",
+		"a charge moved to another envelope offers a new rule, a change to the one that reads it, or nothing",
+		() => {
+			const table = aliasesSnapshot();
+			const base = {
+				role: "admin",
+				renamed: false,
+				fromEnvelopeId: "groceries",
+				toEnvelopeId: "eatingout",
+				moneyOut: true,
+				private: false,
+				table,
+			} as const;
+			// No alias reads "Gloom Coffee": one new alias, its Match the name.
+			expect(ruleFromFix({ ...base, merchant: "Gloom Coffee" })).toMatchObject({
+				kind: "offer",
+				question: "Always put Gloom Coffee in Eating out?",
+				request: { match: "Gloom Coffee", merchant: "Gloom Coffee", envelopeId: "eatingout" },
+			});
+			// An alias reads "Graveside Grocer" with Groceries: change that one row, never add a second.
+			const change = ruleFromFix({ ...base, merchant: "Graveside Grocer" });
+			expect(change).toMatchObject({
+				kind: "change",
+				question: "Change the rule for Graveside Grocer from Groceries to Eating out?",
+			});
+			// The rule that already says it, a Member, a Private line and money in: nothing.
+			expect(ruleFromFix({ ...base, merchant: "The Raven's Roost" })).toEqual({
+				kind: "nothing",
+				why: "same-rule",
+			});
+			expect(ruleFromFix({ ...base, merchant: "Gloom Coffee", role: "member" })).toEqual({
+				kind: "nothing",
+				why: "member",
+			});
+			expect(ruleFromFix({ ...base, merchant: "Gloom Coffee", private: true })).toEqual({
+				kind: "nothing",
+				why: "private-line",
+			});
+			expect(ruleFromFix({ ...base, merchant: "Gloom Coffee", moneyOut: false })).toEqual({
+				kind: "nothing",
+				why: "not-money-out",
+			});
+			// Ticking "Also apply to earlier entries" says the count before Yes.
+			expect(ruleApplyWords(12)).toBe("12 earlier entries would change.");
+			expect(ruleApplyWords(1)).toBe("1 earlier entry would change.");
+		},
+	);
+});
+
 describe("Tidy up the aliases with Bob (MR-212 to MR-214)", () => {
 	// The Addams table plus three spellings of one company, one alias tied to a private envelope, and two bank names no alias catches.
 	const table = () => {
@@ -3262,7 +3344,7 @@ describe("customizing the dashboard (MR-120)", () => {
 			const top = moveWidgetStep(usual.layouts.wide, "wide", "verdict", -1);
 			expect(top).toEqual({ ok: false, kind: "end", words: "Verdict is already first." });
 			expect(drawn(usual.layouts.phone)).not.toContain("owed-to-family");
-			// Highlights (MR-230) is on for both people; the other four Insights cards wait under Add a widget for both.
+			// Highlights (MR-230) is on for both people; the other four Insights cards wait under Hidden cards for both.
 			expect(drawn(usual.layouts.wide).filter((id) => id.startsWith("insights-"))).toEqual([
 				"insights-highlights",
 			]);
@@ -3345,6 +3427,63 @@ describe("reordering a day's lines (MR-155)", () => {
 			expect(step.ok && step.words).toMatch(/^Moved .+ down\. It is now \d+ of \d+\.$/);
 		},
 	);
+});
+
+describe("putting a line on a day and a place in it (MR-155, MR-121)", () => {
+	const gomez = ledgerSnapshot("gomez");
+	const columns = ledgerView(gomez, demoNow).columns;
+	const column = (key: string) => {
+		const found = columns.find((c) => c.key === key);
+		if (found === undefined) throw new Error(`no column ${key}`);
+		return found;
+	};
+
+	// A second example of MR-155 (the rule's one fixture is above; this one is its "place on another day" paragraph).
+	it("MR-155 (a place on another day): the day move is the edit's, the place is the reorder's, and the words say where it really is", () => {
+		// Gloom Coffee (Thu Dec 3) to the second place of Sat Dec 5: the edit's own move, then a place there.
+		const request = { entryId: "led-056", toDay: "2026-12-05", position: 2 };
+		const checked = ledgerPlaceCheck(gomez, request, demoNow);
+		if (!checked.ok || checked.kind !== "move") throw new Error(JSON.stringify(checked));
+		expect(checked.move.request).toMatchObject({ entryId: "led-056", date: "2026-12-05" });
+		expect(checked.move.plan.confirmation).toBe("Moved Gloom Coffee to Sat Dec 5.");
+		// Once it has landed (the usual order puts it before Saturday's other line) the place is the reorder's.
+		const landed = ledgerView(
+			{
+				...gomez,
+				ledger: {
+					...gomez.ledger,
+					entries: gomez.ledger.entries.map((e) =>
+						e.id === "led-056" ? { ...e, date: checked.move.plan.write.date } : e,
+					),
+				},
+			},
+			demoNow,
+		).columns.find((c) => c.key === "2026-12-05");
+		if (landed === undefined) throw new Error("no Saturday");
+		const placed = ledgerOrderTo(landed, "led-056", 2);
+		if (!placed.ok) throw new Error(JSON.stringify(placed));
+		expect(placed.order).toEqual(["led-058", "led-056"]);
+		expect(placed.words).toBe("Moved Gloom Coffee to Sat Dec 5, position 2 of 3.");
+		// A day that is posted and locked, and a line the bank confirmed, take nothing.
+		expect(ledgerPlaceCheck(gomez, { ...request, toDay: "2026-12-01" }, demoNow)).toMatchObject({
+			ok: false,
+			kind: "refused",
+		});
+		expect(
+			ledgerPlaceCheck(gomez, { entryId: "led-053", toDay: "2026-12-03", position: 1 }, demoNow),
+		).toMatchObject({
+			ok: false,
+			kind: "refused",
+		});
+		// Inside its own day it is a reorder, and the place Gomez can't move (a Private line of Morticia's) stays.
+		const friday = column("2026-12-04");
+		const own = ledgerPlaceCheck(gomez, { entryId: "led-057", toDay: "2026-12-04", position: 3 }, demoNow);
+		expect(own).toMatchObject({ ok: true, kind: "order" });
+		const form = ledgerPlaceForm(columns, "led-056");
+		expect(form?.days.map((d) => d.key)).toEqual(columns.map((c) => c.key));
+		expect(form?.unlisted).toBe("Not listed: Tue Dec 1 (posted and locked).");
+		expect(friday.order.movable).not.toContain("led-147");
+	});
 });
 
 describe("Reconcile reads the Money movements table", () => {
@@ -3819,6 +3958,136 @@ describe("warning flags (MR-240 to MR-250)", () => {
 	);
 });
 
+describe("undoing a reconcile and its history (MR-370, MR-371)", () => {
+	const RUN_AT = "2026-12-04T08:00:00.000Z";
+	const input = (more: Partial<UndoInput> = {}): UndoInput => ({
+		runs: [
+			{
+				id: "run-3",
+				startedAt: "2026-12-04T09:00:00.000Z",
+				mode: "live",
+				outcome: "ok",
+				added: 0,
+				updated: 0,
+			},
+			{ id: "run-2", startedAt: RUN_AT, mode: "live", outcome: "ok", added: 1, updated: 1 },
+			{
+				id: "run-1",
+				startedAt: "2026-12-03T08:00:00.000Z",
+				mode: "live",
+				outcome: "ok",
+				added: 2,
+				updated: 0,
+			},
+		],
+		recorded: new Set(["run-1", "run-2"]),
+		undone: new Map(),
+		changes: [
+			{ runId: "run-2", entryId: "coffee", kind: "added", undone: null },
+			{ runId: "run-2", entryId: "roost", kind: "changed", undone: null },
+			{ runId: "run-1", entryId: "older", kind: "added", undone: null },
+		],
+		entries: new Map([
+			["coffee", { archived: false, updatedAt: RUN_AT }],
+			["roost", { archived: false, updatedAt: "2026-12-04T09:30:00.000Z" }],
+			["older", { archived: false, updatedAt: "2026-12-03T08:00:00.000Z" }],
+		]),
+		...more,
+	});
+
+	rule(
+		"MR-370",
+		"only the newest run that wrote something is undone, once; a line edited since is left alone; a locked added line is taken back",
+		() => {
+			const plan = planUndo(input());
+			// The quiet 9:00 run is skipped over; the older run is never offered.
+			expect(plan.runId).toBe("run-2");
+			expect(plan.revert).toEqual([{ entryId: "coffee", kind: "added" }]);
+			expect(plan.leave).toEqual([{ entryId: "roost", kind: "changed", why: "edited" }]);
+			expect(plan.offer).toMatchObject({
+				kind: "ready",
+				revertAdded: 1,
+				revertChanged: 0,
+				leftEdited: 1,
+				leftGone: 0,
+			});
+			// Removed since: counted as gone, not as edited.
+			const gone = planUndo(input({ entries: new Map([["roost", { archived: true, updatedAt: RUN_AT }]]) }));
+			expect(gone.leave.map((l) => [l.entryId, l.why])).toEqual([
+				["coffee", "gone"],
+				["roost", "gone"],
+			]);
+			expect(gone.offer).toMatchObject({ kind: "none", reason: "nothing-left" });
+			// Once: after an undo the same run answers "undone" and plans nothing, and no older run is offered.
+			const again = planUndo(
+				input({
+					undone: new Map([["run-2", { at: "2026-12-04T10:00:00.000Z", reverted: 1, leftAlone: 1 }]]),
+				}),
+			);
+			expect(again.offer).toMatchObject({ kind: "undone", reverted: 1, leftAlone: 1 });
+			expect([again.revert, again.leave]).toEqual([[], []]);
+			expect(undoDoneWords(1, 1, 0)).toContain("1 line was edited since");
+			// A run from before change rows existed can't be taken back.
+			expect(planUndo(input({ recorded: new Set(["run-1"]) })).offer).toMatchObject({
+				kind: "none",
+				reason: "not-recorded",
+			});
+		},
+	);
+
+	rule(
+		"MR-371",
+		"a bank line whose added entry was taken back is never added again by a later pull, but still matches; the history says who, what and when and holds no amount or name",
+		() => {
+			const bank = (id: string, amountCents: number): BankItem => ({
+				id,
+				amountCents,
+				description: "CRYPT COFFEE CART",
+				pending: false,
+			});
+			const lines = [bank("bank-coffee", -450), bank("bank-coffee-2", -475)];
+			const skipped = skippedBankLines([
+				{ kind: "added", undone: "reverted", bankLineId: "bank-coffee" },
+				{ kind: "added", undone: "edited", bankLineId: "bank-other" },
+				{ kind: "changed", undone: "reverted", bankLineId: null },
+				{ kind: "added", undone: null, bankLineId: "bank-later" },
+			]);
+			expect([...skipped]).toEqual(["bank-coffee"]);
+			// Only the add is left out: the line is still read, so it can match a planned entry.
+			expect(
+				withoutSkippedAdds(
+					lines.map((bank) => ({ bank })),
+					skipped,
+				).map((a) => a.bank.id),
+			).toEqual(["bank-coffee-2"]);
+			expect(classifyAuditLine("scheduled_job", "create")).toBeUndefined();
+			const view = auditHistoryView(
+				{
+					lines: [
+						{
+							id: "audit-1",
+							at: "2026-12-04T08:00:00Z",
+							actor: null,
+							area: "reconcile",
+							verb: "ran",
+							noun: "reconcile-run",
+							counts: [1, 1],
+						},
+					],
+					total: 1,
+					hasMore: false,
+				},
+				"all",
+				new Date("2026-12-04T15:00:00Z"),
+				"America/New_York",
+			);
+			expect(view.rows.map((r) => r.what)).toEqual(["ran and added 1 line and changed 1 line."]);
+			expect(view.statusText).toBe("Showing 1 of 1 change.");
+			expect(JSON.stringify(view)).not.toMatch(/\$|[0-9]{3,}/);
+		},
+	);
+});
+
 describe("Savings plans (MR-220 to MR-227)", () => {
 	const morticia = plansSnapshotOf("morticia", planFixtures(), demoToday);
 	const gomezSnap = plansSnapshotOf("gomez", planFixtures(), demoToday);
@@ -3953,6 +4222,114 @@ describe("Savings plans (MR-220 to MR-227)", () => {
 		expect(page.closed.map((r) => r.name)).toEqual(["Garden gnome"]);
 		expect(page.setAsideCents).toBe(442_000);
 	});
+});
+
+describe("The merchant cleanup wizard (MR-228)", () => {
+	const must = <T>(value: T | undefined): T => {
+		if (value === undefined) throw new Error("missing");
+		return value;
+	};
+	const table = aliasesSnapshot("list");
+	const read = (scenario: Parameters<typeof cleanupWizardLines>[0]) =>
+		cleanupWizardSnapshot({
+			read: cleanupWizardRead,
+			snapshot: table,
+			lines: cleanupWizardLines(scenario),
+			accounts: cleanupWizardAccounts(),
+			mortgageWords: cleanupMortgageWords(),
+		});
+
+	rule(
+		"MR-228",
+		"the wizard steps through the names no alias catches, most lines first, one alias write each",
+		() => {
+			const snap = read("list");
+			expect(snap.groups.map((g) => [g.name, g.match, g.count])).toEqual([
+				["MOONLIT MARKET #4412", "MOONLIT MARKET", 4],
+				["COBWEB SUBSCRIPTION BOX #1021", "COBWEB SUBSCRIPTION BOX", 3],
+				["WITCH HAZEL APOTHECARY", "WITCH HAZEL APOTHECARY", 2],
+				["CAULDRON & CO", "CAULDRON & CO", 1],
+			]);
+			// Another person's private envelope: no step, no count, no name anywhere in the answer.
+			expect(JSON.stringify(snap)).not.toMatch(/SECRET|BAKERY|4_800|4800/);
+			expect(snap.looked).toBe(14);
+			expect(snap.elsewhere.map((e) => [e.name, e.count])).toEqual([
+				["Card", 1],
+				["&", 1],
+			]);
+			const first = snap.groups.at(0);
+			expect(first?.examples.map((e) => [e.date, e.amountCents])).toEqual([
+				["2026-12-02", -4_000],
+				["2026-11-26", -5_500],
+				["2026-11-19", -3_120],
+			]);
+			expect(first?.more).toBe(1);
+			// Saving a step is ONE write: a new alias for a new name, another spelling for a place that exists.
+			const fresh = cleanupWizardPlan(table, must(first), { kind: "new", name: "Moonlit Market" });
+			expect(fresh).toMatchObject({
+				ok: true,
+				created: true,
+				request: { match: "MOONLIT MARKET", merchant: "Moonlit Market" },
+			});
+			const existing = cleanupWizardPlan(table, must(snap.groups.at(3)), {
+				kind: "existing",
+				aliasId: "alias-3",
+			});
+			expect(existing).toMatchObject({
+				ok: true,
+				created: false,
+				request: { id: "alias-3", match: "Hemlock & Co | CAULDRON & CO", envelopeId: "shopping" },
+			});
+			// Once the alias is in the table the name is no longer on the list.
+			if (!fresh.ok) throw new Error("no plan");
+			const after = cleanupWizardSnapshot({
+				read: cleanupWizardRead,
+				snapshot: { ...table, aliases: [...table.aliases, { ...fresh.request, id: "alias-new" }] },
+				lines: cleanupWizardLines("list"),
+				accounts: cleanupWizardAccounts(),
+				mortgageWords: cleanupMortgageWords(),
+			});
+			expect(after.groups.map((g) => g.match)).not.toContain("MOONLIT MARKET");
+			expect(read("empty").groups).toEqual([]);
+			expect(cleanupWizardView(read("empty"), WIZARD_START).emptyTitle).toBe("Nothing to clean up");
+			expect(cleanupWizardView(snap, WIZARD_START).progress).toBe("1 of 4");
+			// The words catch every line of the name, even when the lines are as long as each other.
+			const spring = cleanupWizardSnapshot({
+				read: cleanupWizardRead,
+				snapshot: table,
+				lines: [
+					{
+						id: "s1",
+						date: parseIsoDate("2026-12-02"),
+						text: "SPRING VALLEY COFFEE ROASTERS 1",
+						amountCents: -500,
+						hidden: false,
+					},
+					{
+						id: "s2",
+						date: parseIsoDate("2026-12-01"),
+						text: "SPRING VALLEY COFFEE CART 2",
+						amountCents: -400,
+						hidden: false,
+					},
+				],
+			});
+			expect(spring.groups.map((g) => [g.match, g.count])).toEqual([["SPRING VALLEY COFFEE", 2]]);
+			// How far back it read: the demo's year, and the page says so; a cut read says the newest 3,000 were read.
+			expect(cleanupWizardView(snap, WIZARD_START).readNote).toBe(
+				"Read the lines back to Wed, Dec 3, 2025. Older lines are not checked.",
+			);
+			const window = wizardWindow(
+				Array.from({ length: WIZARD_LINE_LIMIT + 1 }, (_, i) => ({
+					id: `w${String(i)}`,
+					date: parseIsoDate(i === 0 ? "2026-01-10" : "2026-11-02"),
+				})),
+				parseIsoDate("2026-12-03"),
+			);
+			expect(window).toMatchObject({ truncated: true, since: "2026-11-02" });
+			expect(window.lines).toHaveLength(WIZARD_LINE_LIMIT);
+		},
+	);
 });
 
 describe("a person's note on a Ledger line (MR-270, MR-271)", () => {
@@ -4191,6 +4568,63 @@ describe("a bill that changes (MR-255 to MR-258)", () => {
 		expect(two.ok ? "" : two.message).toContain("More than one bill fits");
 		expect(nextBillOccurrence(gomez, "raven feed", demoNow)).toMatchObject({ ok: false });
 	});
+});
+
+describe("the low-balance warning (MR-350)", () => {
+	rule(
+		"MR-350",
+		"the first forecast day under the floor, a few days ahead, with the bills behind it (a private one by amount only), and one ping per dip",
+		() => {
+			const snapshot = dashboardSnapshot("morticia");
+			const planned = (id: string, note: string, cents: number) => ({
+				id,
+				date: d("2026-12-05"),
+				amountCents: cents,
+				status: "planned" as const,
+				note,
+				parts: [],
+			});
+			const withBills = {
+				...snapshot,
+				ledger: {
+					...snapshot.ledger,
+					entries: [
+						...snapshot.ledger.entries,
+						planned("golden-gargoyle", "Gargoyle repair", -280_000),
+						planned("golden-private", PRIVATE_DESCRIPTION, -15_000),
+					],
+				},
+			};
+			const options = { floorCents: 500_000, lookAheadDays: 5 };
+			const result = lowBalanceWarning(withBills, demoNow, options);
+			expect(result).toEqual({
+				kind: "dip",
+				dip: {
+					date: "2026-12-05",
+					balanceCents: 460_340,
+					daysAway: 2,
+					shortfallCents: 39_660,
+					alreadyBelow: false,
+					causes: [
+						{ amountCents: -280_000, name: "Gargoyle repair" },
+						{ amountCents: -15_000 },
+						{ amountCents: -3_500, name: "Thing's manicure" },
+					],
+				},
+			});
+			// The same figures with no bills: nothing under the floor in the next five days.
+			expect(lowBalanceWarning(snapshot, demoNow, options)).toEqual({ kind: "clear" });
+			// Once pinged at $4,603.40: the same balance is quiet, $49.99 worse is quiet, $50.00 worse pings again.
+			if (result.kind !== "dip") throw new Error("expected a dip");
+			expect(lowBalanceAlertDue(result.dip, [])).toBe(true);
+			expect(lowBalanceAlertDue(result.dip, [460_340])).toBe(false);
+			expect(lowBalanceAlertDue(result.dip, [465_339])).toBe(false);
+			expect(lowBalanceAlertDue(result.dip, [465_340])).toBe(true);
+			// Old numbers say nothing either way.
+			const old = { ...withBills, freshness: { mode: "live" as const, lastLiveOkAt: 0, needsReauth: false } };
+			expect(lowBalanceWarning(old, demoNow, options)).toEqual({ kind: "unknown", reason: "stale" });
+		},
+	);
 });
 
 describe("money rules guard", () => {
@@ -4718,6 +5152,38 @@ describe("Fund envelopes and archiving (MR-135, MR-136)", () => {
 		},
 	);
 
+	rule(
+		"MR-320",
+		"a fund's goal: where Left stands against a pace line from the first day to the goal's day, a dollar of slack, and what to set aside a week",
+		() => {
+			const fund = {
+				name: "Uncle Fester's gift",
+				balanceCents: 25_000,
+				startDay: d("2026-10-30"),
+				target: { cents: 60_000, date: d("2026-12-20") },
+			};
+			// 34 of 51 days gone: the pace line is $600.00 x 34 / 51 = $400.00, so $250.00 is $150.00 behind.
+			const behind = fundGoal(fund, demoToday);
+			expect(behind).toMatchObject({ state: "behind", gapCents: 15_000, daysLeft: 17, perWeekCents: 14_412 });
+			expect(behind.line).toBe("Uncle Fester's gift: $600.00 by Dec 20, you're $150.00 behind.");
+			expect(behind.pace).toBe("Set aside $144.12 a week to get there (3 weeks left).");
+			// A dollar either side of the line is on track; past it is ahead.
+			expect(fundGoal({ ...fund, balanceCents: 39_900 }, demoToday).state).toBe("on-track");
+			expect(fundGoal({ ...fund, balanceCents: 40_101 }, demoToday).state).toBe("ahead");
+			expect(fundGoal({ ...fund, balanceCents: 39_899 }, demoToday).state).toBe("behind");
+			// Reached, no day, and the day gone by.
+			expect(fundGoal({ ...fund, balanceCents: 60_000 }, demoToday).state).toBe("done");
+			expect(fundGoal({ ...fund, target: { cents: 60_000 } }, demoToday).state).toBe("no-date");
+			expect(fundGoal(fund, d("2026-12-21")).state).toBe("passed");
+			// The form: both blank clears it, a day alone is refused.
+			expect(fundGoalCheck({ today: demoToday }, { targetText: "", dateText: "" })).toEqual({
+				ok: true,
+				request: { goal: null },
+			});
+			expect(fundGoalCheck({ today: demoToday }, { targetText: "", dateText: "2026-12-20" }).ok).toBe(false);
+		},
+	);
+
 	rule("MR-136", "a closed envelope is archived once its closing week (Tue to Mon) has passed", () => {
 		// Closed Wed Dec 2: reopenable through Mon Dec 7, archived from Tue Dec 8.
 		expect(reopenableThrough(d("2026-12-02"))).toBe("2026-12-07");
@@ -5015,6 +5481,33 @@ describe("showing money (MR-160)", () => {
 	});
 });
 
+describe("The subscription audit (MR-360)", () => {
+	rule(
+		"MR-360",
+		"4 subscriptions cost about $38.74 a month ($464.88 a year); Ghoulflix went up $3.00 (23%) on Oct 1; a price cut, an ended and a not-yet-started one are not counted as running",
+		() => {
+			const audit = subscriptionAudit(recurringSnapshot("subscriptions"));
+			// A year each: Ghoulflix 12 x 15.99 = 191.88, Spider times 99.00, Raven feed 52 x 1.50 = 78.00, Cobweb TV 12 x 8.00 = 96.00.
+			expect(audit.yearlyCents).toBe(46_488);
+			expect(audit.monthlyCents).toBe(3_874);
+			expect(audit.sentence).toBe("4 subscriptions cost about $38.74 a month ($464.88 a year).");
+			expect(audit.lines.map((l) => [l.name, l.monthlyCents])).toEqual([
+				["Ghoulflix", 1_599],
+				["Spider times", 825],
+				["Cobweb TV", 800],
+				["Raven feed", 650],
+			]);
+			// Cobweb TV went from $10.00 to $8.00 (down, so not listed); Crypt club ended; Moat monitor starts Jan 1.
+			expect(audit.rises.map(subscriptionRiseWords)).toEqual([
+				"Ghoulflix went up from −$12.99 to −$15.99, by $3.00 (23%), on Oct 1, 2026.",
+			]);
+			expect([audit.endedCount, audit.startsLaterCount]).toEqual([1, 1]);
+			// The Recurring page's own line says the same.
+			expect(recurringPage(recurringSnapshot("subscriptions")).subscriptionText).toBe(audit.sentence);
+		},
+	);
+});
+
 describe("Insights (MR-230)", () => {
 	const spend = (
 		id: string,
@@ -5192,6 +5685,36 @@ describe("Forwarded bills", () => {
 			expect(read(`Electric (Fester's light bulbs)\nAmount due: $224.00`).found).toMatchObject({
 				verdict: { check: "no-date" },
 			});
+			// A three-letter vendor matches as a whole word only; a common word alone never does.
+			const les: BillItem = {
+				id: "item-les",
+				names: ["LES"],
+				amountCents: -8_000,
+				day: 15,
+				unit: "month",
+				paycheck: false,
+			};
+			expect(
+				matchBill({
+					haystack: "LES bill",
+					amountCents: 8_000,
+					due: undefined,
+					today: demoToday,
+					items: [les],
+				}),
+			).toMatchObject({ kind: "match", itemId: "item-les" });
+			expect(
+				matchBill({ haystack: "unless", amountCents: 8_000, due: undefined, today: demoToday, items: [les] }),
+			).toEqual({ kind: "none" });
+			expect(
+				matchBill({
+					haystack: "gas bill",
+					amountCents: 8_000,
+					due: undefined,
+					today: demoToday,
+					items: [{ ...les, names: ["Gas"] }],
+				}),
+			).toEqual({ kind: "none" });
 			// A vendor the household doesn't keep is no match.
 			expect(
 				matchBill({ haystack: "Ghoulflix", amountCents: 1_500, due: undefined, today: demoToday, items }),
@@ -5868,6 +6391,72 @@ describe("What if (MR-302, MR-303)", () => {
 			]);
 			expect(scenariosFromQuery(Array.from({ length: 20 }, () => "stop").join("&"), today)).toHaveLength(12);
 			expect(scenariosFromQuery("x".repeat(5_000), today)).toEqual([]);
+		},
+	);
+});
+
+describe("Bob reads Insights, the flags and why (MR-260, MR-261)", () => {
+	const readAs = async (who: "gomez" | "morticia", question: string): Promise<string[]> => {
+		const run = await answerReadQuestion({
+			question,
+			asker: { id: who, name: who, role: who === "gomez" ? "admin" : "member" },
+			snapshotFor: {
+				...bobLoaderOf({}),
+				insights: () => ({ viewerId: who, view: insightsView(who) }),
+				flags: () => ({ viewerId: who, view: flagsView(who) }),
+			},
+			now: new Date("2026-12-03T15:00:00Z"),
+		});
+		return (run?.answer.text ?? "").split("\n");
+	};
+
+	rule(
+		"MR-260",
+		"Bob words the Insights view and the open flags from the views' own fields, with another person's private things as an amount and no name, and no model",
+		async () => {
+			const gomez = await readAs("gomez", "What are my insights?");
+			expect(gomez).toContain(
+				"Dec 1 to 3, against Nov 1 to 3: \u2212$113.00 this month against \u2212$188.00 last month. Down $75.00 (40%) on last month. All of November 2026 came to \u2212$1,506.00.",
+			);
+			expect(gomez).toContain("Gomez's train set is down $129.00 (100%) on last month.");
+			const morticia = await readAs("morticia", "What are my insights?");
+			expect(morticia).toContain("A private envelope is down $129.00 (100%) on last month.");
+			expect(morticia.join("\n")).not.toMatch(/train set/i);
+			const hers = await readAs("morticia", "Any flags?");
+			expect(hers[0]).toBe("9 flags are open. Checked today, 10:00 AM.");
+			expect(hers).toContain(
+				"Check soon: Bigger than usual on Wed, Dec 2. This is 5.1x the usual at Hemlock & Co.: $210.00, where the usual is $41.00.",
+			);
+			const his = await readAs("gomez", "Any flags?");
+			expect(his).toContain(
+				"Check soon: Bigger than usual on Wed, Dec 2. This is 5.1x the usual at this store: $210.00, where the usual is $41.00.",
+			);
+			expect(his.join("\n")).not.toContain("Hemlock");
+		},
+	);
+
+	rule(
+		"MR-261",
+		"a flag is explained from its rule's own numbers: which rule, what it compared, why it is rated so and the day it stops or the budget that clears it",
+		async () => {
+			const text = await readAs("gomez", "Why is there a flag on Dec 3?");
+			expect(text.slice(0, 2)).toEqual([
+				"Check soon: Envelope may run out on Thu, Dec 3, from money rule MR-244.",
+				"Eating out holds $75.00 for this period and has used $46.00 in 3 of 7 days.",
+			]);
+			expect(text).toContain(
+				"It clears if the envelope held at least $97.58 for this period (it holds $75.00), for example when money is moved in.",
+			);
+			// One cent under still flags (the rule's own test: projected spending past 110% of what it holds), the amount itself does not.
+			expect(paceClearsAtBudget(10_733)).toBe(9_758);
+			expect(10_733 * 100 > 9_757 * 110).toBe(true);
+			expect(10_733 * 100 > 9_758 * 110).toBe(false);
+			const double = flagsView("gomez").flags.find((f) => f.rule === "double-charge");
+			if (double === undefined) throw new Error("no double charge flag");
+			expect(explainFlag(double).clears[0]).toBe(
+				"The second charge is only checked for 14 days, so this flag stops being raised after Wed, Dec 16.",
+			);
+			expect(explainFlag(double).ruleId).toBe("MR-241");
 		},
 	);
 });

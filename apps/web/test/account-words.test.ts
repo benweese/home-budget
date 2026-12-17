@@ -8,7 +8,7 @@ function allWords(): [string, string][] {
 	// Letters stand in for digits: no sentence in the file may hold a run of digits, even a sample.
 	out.push(
 		["nameSaved", W.nameSaved("Morticia Addams")],
-		["pictureSaved", W.pictureSaved("Crescent moon")],
+		["previewNote", W.previewNote("Morticia Addams")],
 		["phoneEnds", W.phoneEnds("WXYZ")],
 		["phoneSaved", W.phoneSaved("WXYZ")],
 		["cardEnding", W.cardEnding("WXYZ")],
@@ -50,9 +50,10 @@ describe("the page's words", () => {
 		expect(W.phoneRemove).toBe("Remove my phone");
 	});
 
-	it("says plainly that a removed card is kept, not deleted, and that photos aren't taken", () => {
+	it("says plainly that a removed card is kept, not deleted, and that the whole household sees the avatar", () => {
 		expect(W.cardRemoveQuestion("WXYZ")).toContain("kept, not deleted");
-		expect(W.pictureIntro).toContain("doesn't take photos");
+		expect(W.pictureIntro).toContain("Everyone in the household can see it");
+		expect(W.uploadHint).toContain("Where and when it was taken is left out");
 	});
 
 	it("a visible button name is the start of its longer accessible name", () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	cleanupWizardSnapshot,
 	buildYearReview,
 	type ForecastEntry,
 	type ForecastRecurring,
@@ -18,6 +19,7 @@ import {
 	aliasApplyPreviewResultSchema,
 	aliasCleanupBodySchema,
 	aliasCleanupResultSchema,
+	cleanupWizardSnapshotSchema,
 	aliasMergeBodySchema,
 	aliasMergePreviewBodySchema,
 	aliasMergePreviewResultSchema,
@@ -72,6 +74,11 @@ import {
 	reconcileActionBodySchema,
 	reconcileActionResultSchema,
 	reconcileSnapshotSchema,
+	reconcileUndoBodySchema,
+	reconcileUndoResultSchema,
+	auditHistoryPageSchema,
+	auditHistoryQuerySchema,
+	undoOfferSchema,
 	saveNoteRequestSchema,
 	saveNoteResultSchema,
 	settingEditBodySchema,
@@ -101,6 +108,7 @@ import {
 	recurringSnapshot,
 	envelopesSnapshot,
 	movementsSnapshot,
+	auditHistoryLines,
 	dashboardSnapshot,
 	demoAdminPhone,
 	demoNow,
@@ -111,6 +119,8 @@ import {
 	recentSnapshot,
 	reconcileSnapshot,
 	settingsSnapshot,
+	cleanupWizardLines,
+	cleanupWizardRead,
 } from "../src/index.ts";
 
 /** What travels: JSON text out and back, the way the Worker answers and the app reads. */
@@ -435,6 +445,49 @@ describe("the undo and Reconcile button wire shapes", () => {
 			reconcileSnapshotSchema.safeParse({ ...withExtras, note: "the server may say more" }).success,
 		).toBe(true);
 		expect(reconcileSnapshotSchema.safeParse({ ...withExtras, mode: "paused" }).success).toBe(false);
+	});
+
+	it("the Reconcile page's undo offer survives JSON in every state, and a run's undone date comes with it", () => {
+		for (const scenario of ["items", "clean", "none", "failed", "undone"] as const) {
+			const snapshot = reconcileSnapshot(scenario);
+			expect(snapshot.undo).toBeDefined();
+			expect(undoOfferSchema.parse(overTheWire(snapshot.undo))).toEqual(snapshot.undo);
+			expect(reconcileSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		}
+		expect(reconcileSnapshot("undone").runs.some((r) => r.undoneAt !== undefined)).toBe(true);
+	});
+
+	it("Undo (MR-370): a strict body with a request id and the run the question named; answers round-trip; a refusal names one of three reasons", () => {
+		const body = { requestId: "request-0001", runId: "run-1" };
+		expect(reconcileUndoBodySchema.safeParse(body).success).toBe(true);
+		expect(reconcileUndoBodySchema.safeParse({ ...body, extra: 1 }).success).toBe(false);
+		// Both are required: a press that names no run can't be checked against the newest one.
+		expect(reconcileUndoBodySchema.safeParse({ requestId: "request-0001" }).success).toBe(false);
+		expect(reconcileUndoBodySchema.safeParse({ runId: "run-1" }).success).toBe(false);
+		expect(reconcileUndoBodySchema.safeParse({}).success).toBe(false);
+		const done = { kind: "done", reverted: 2, leftEdited: 1, leftGone: 0, message: "Done." } as const;
+		expect(reconcileUndoResultSchema.parse(overTheWire(done))).toEqual(done);
+		for (const reason of ["nothing", "already", "stale"] as const) {
+			const refused = { kind: "refused", reason, message: "No." } as const;
+			expect(reconcileUndoResultSchema.parse(overTheWire(refused))).toEqual(refused);
+		}
+		expect(
+			reconcileUndoResultSchema.safeParse({ kind: "refused", reason: "other", message: "No." }).success,
+		).toBe(false);
+	});
+
+	it("the change history (MR-371): the query has defaults and limits; the page round-trips and carries nothing but facts", () => {
+		expect(auditHistoryQuerySchema.parse({})).toEqual({ area: "all", skip: 0 });
+		expect(auditHistoryQuerySchema.parse({ area: "rules", skip: "25" })).toEqual({ area: "rules", skip: 25 });
+		expect(auditHistoryQuerySchema.safeParse({ area: "money" }).success).toBe(false);
+		expect(auditHistoryQuerySchema.safeParse({ skip: "-1" }).success).toBe(false);
+		const lines = auditHistoryLines();
+		const page = { lines: lines.slice(0, 25), total: lines.length, hasMore: true };
+		expect(auditHistoryPageSchema.parse(overTheWire(page))).toEqual(page);
+		const first = page.lines.at(0);
+		if (first === undefined) throw new Error("no lines");
+		const sneaky = { ...page, lines: [{ ...first, note: "a memo" }] };
+		expect(JSON.stringify(auditHistoryPageSchema.parse(overTheWire(sneaky)))).not.toContain("memo");
 	});
 
 	it("the Reconcile page's data is refused when a moment isn't a moment or the zone isn't a zone", () => {
@@ -774,7 +827,7 @@ describe("the Cards page on the wire", () => {
 
 describe("the Recurring items page on the wire", () => {
 	it("every state of the snapshot survives JSON unchanged", () => {
-		for (const scenario of ["list", "empty", "problems", "history"] as const) {
+		for (const scenario of ["list", "empty", "problems", "history", "subscriptions"] as const) {
 			const snapshot = recurringSnapshot(scenario);
 			expect(recurringSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
 		}
@@ -898,6 +951,27 @@ describe("the Envelopes page on the wire", () => {
 				expect(envelopesSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
 			}
 		}
+	});
+
+	it("a fund's goal survives JSON (with and without a day) and a bad amount or day is refused (MR-320)", () => {
+		const snapshot = envelopesSnapshot("gomez", "goals");
+		const goals = snapshot.envelopes.flatMap((e) => (e.fund?.goal === undefined ? [] : [e.fund.goal]));
+		expect(goals.length).toBeGreaterThanOrEqual(5);
+		expect(goals.some((g) => g.date === undefined)).toBe(true);
+		expect(envelopesSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		const good = plainObject(overTheWire(snapshot));
+		const fund = snapshot.envelopes.find((e) => e.fund?.goal !== undefined);
+		const withGoal = (goal: object) => ({
+			...good,
+			envelopes: [{ ...fund, fund: { ...fund?.fund, goal } }],
+		});
+		expect(envelopesSnapshotSchema.safeParse(withGoal({ cents: 100, date: "2026-12-20" })).success).toBe(
+			true,
+		);
+		expect(envelopesSnapshotSchema.safeParse(withGoal({ cents: 0 })).success).toBe(false);
+		expect(envelopesSnapshotSchema.safeParse(withGoal({ cents: 1.5 })).success).toBe(false);
+		expect(envelopesSnapshotSchema.safeParse(withGoal({ cents: 100_000_001 })).success).toBe(false);
+		expect(envelopesSnapshotSchema.safeParse(withGoal({ cents: 100, date: "soon" })).success).toBe(false);
 	});
 
 	it("refuses a row with a kind that doesn't exist or a day that isn't one", () => {
@@ -1219,6 +1293,39 @@ describe("Tidy up with Bob on the wire (MR-212 to MR-214)", () => {
 			{ kind: "maybe" },
 		]) {
 			expect(aliasCleanupResultSchema.safeParse(odd).success, JSON.stringify(odd)).toBe(false);
+		}
+	});
+});
+
+describe("The merchant cleanup wizard on the wire (MR-228)", () => {
+	const snapshot = cleanupWizardSnapshot({
+		read: cleanupWizardRead,
+		snapshot: aliasesSnapshot("list"),
+		lines: cleanupWizardLines("list"),
+	});
+
+	it("the Worker's answer round-trips, and every state reads", () => {
+		for (const scenario of ["list", "one", "empty", "elsewhere"] as const) {
+			const answer = cleanupWizardSnapshot({
+				read: cleanupWizardRead,
+				snapshot: aliasesSnapshot("list"),
+				lines: cleanupWizardLines(scenario),
+			});
+			expect(cleanupWizardSnapshotSchema.parse(JSON.parse(JSON.stringify(answer)))).toEqual(answer);
+		}
+	});
+
+	it("an odd answer does not read", () => {
+		const [group] = snapshot.groups;
+		for (const odd of [
+			{ ...snapshot, looked: -1 },
+			{ ...snapshot, groups: [{ ...group, count: 0 }] },
+			{ ...snapshot, groups: [{ ...group, examples: [{ date: "12/01", text: "x", amountCents: 1 }] }] },
+			{ ...snapshot, groups: [{ ...group, match: "x".repeat(81) }] },
+			{ ...snapshot, merchants: [{ aliasId: "", name: "x" }] },
+			{ groups: [] },
+		]) {
+			expect(cleanupWizardSnapshotSchema.safeParse(odd).success, JSON.stringify(odd)).toBe(false);
 		}
 	});
 });

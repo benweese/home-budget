@@ -4,7 +4,14 @@
  * detail.
  */
 
-import { addDays, avatarOf, daysBetween, type IsoDate } from "@home-budget/core";
+import {
+	addDays,
+	avatarColourOf,
+	avatarOf,
+	avatarPictureOf,
+	daysBetween,
+	type IsoDate,
+} from "@home-budget/core";
 import { aliasNamesSchema } from "@home-budget/core/wire";
 import { Hono } from "hono";
 import { permissionsFor } from "../access.ts";
@@ -62,8 +69,11 @@ export const readRoutes = new Hono<AppEnv>()
 			people: household.people.map((p) => ({
 				id: p.id,
 				name: p.name,
-				// One of the built-in avatar keys, or null (show initials). Never an image.
+				// The avatar is not private: the icon (null = initials), the colour picked (null = automatic) and the uploaded picture
+				// (null = none). The picture is here, once per page load, and in no snapshot: at most 10 KB a person.
 				avatar: avatarOf(p.avatar),
+				colour: avatarColourOf(p.avatarColour),
+				picture: avatarPictureOf(p.avatarPicture),
 				// No role = no login (a child). The login's identity never leaves the database.
 				role: p.role,
 				tag: p.tag,

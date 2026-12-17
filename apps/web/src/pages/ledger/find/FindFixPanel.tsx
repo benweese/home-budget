@@ -2,6 +2,7 @@ import type { IsoDate } from "@home-budget/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { DataSource } from "../../../data/data-source.ts";
 import { createFindFixController, type FindFixController } from "./find-fix-controller.ts";
+import { RuleOffer } from "../../rule-offer/RuleOffer.tsx";
 import { FindFixView, type FindActions, type FindUi } from "./FindFixView.tsx";
 
 /** The controller's signals as the plain values the view takes (read here, so a change of any of them draws the panel again). */
@@ -92,6 +93,7 @@ export function FindFixPanel({
 	return (
 		<div ref={box}>
 			<FindFixView ui={uiOf(ctrl)} actions={actionsOf(ctrl, onClose)} />
+			<RuleOffer ctrl={ctrl.ruleOffer} />
 		</div>
 	);
 }

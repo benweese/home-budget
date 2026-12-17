@@ -9,7 +9,7 @@
  * insert once.
  */
 
-import { ACCOUNT_AUDIT_NOTES, ACCOUNT_CARDS_MAX, type AvatarKey } from "@home-budget/core";
+import { ACCOUNT_AUDIT_NOTES, ACCOUNT_CARDS_MAX, type AvatarColour, type AvatarKey } from "@home-budget/core";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
@@ -30,8 +30,14 @@ const line = (at: string, viewer: Viewer, action: string, table: string, recordI
 	after: JSON.stringify({ what }),
 });
 
-type PersonChange =
-	{ readonly name: string } | { readonly avatar: AvatarKey | null } | { readonly phone: string | null };
+/** The columns of the avatar, written together: the icon, the colour and the picture (each null when there is none). */
+export interface AvatarColumns {
+	readonly avatar: AvatarKey | null;
+	readonly avatarColour: AvatarColour | null;
+	readonly avatarPicture: string | null;
+}
+
+type PersonChange = { readonly name: string } | AvatarColumns | { readonly phone: string | null };
 
 const notesFor = (change: PersonChange): string => {
 	if ("name" in change) return ACCOUNT_AUDIT_NOTES.name;

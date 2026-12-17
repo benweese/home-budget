@@ -72,6 +72,7 @@ test("after a switch the foot follows the new person, and the Account page's Man
 		"Can I spend this?",
 		"Dashboard",
 		"The Lynx Ledger",
+		"Bill calendar",
 		"Envelopes",
 		"Savings plans",
 		"What if",

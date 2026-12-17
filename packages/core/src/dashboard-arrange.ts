@@ -1,8 +1,10 @@
 /**
  * The dashboard's widget grid (MR-120): which cards a person can move, resize, hide and add, how a saved layout is applied
  * to the app's own layout, and every edit (a move, a width, a hide, an add, a setting) with the words for it. Pure. A
- * person keeps TWO layouts, one for a wide screen (a 3-column grid; a card spans 1 to 3 columns) and one for a phone (one
- * column), so Gomez's dashboard and Morticia's can differ, and a person's phone can differ from their desktop. The Worker
+ * person keeps TWO layouts, one for a wide screen (a grid of three columns, or of five from 90rem of page; a card spans 1 to
+ * that many) and one for a phone (one column), so Gomez's dashboard and Morticia's can differ, and a person's phone can differ
+ * from their desktop. A wide layout remembers the column count it was made at and is shown on the other one by a fixed rule
+ * (`mapColumns`), so no saved layout is ever rewritten just by looking at it on another screen. The Worker
  * stores them on the person; the page only reads and writes them.
  *
  * The fixed layout (`dashboardLayout`) stays the truth about what exists and for whom. A saved layout only decides, for the
@@ -18,6 +20,8 @@ import {
 	adoptGrid,
 	clampItem,
 	flowItems,
+	mapColumns,
+	mapSpan,
 	readingOrder,
 	removeItem,
 	resizeTo,
@@ -31,8 +35,11 @@ import {
 } from "./dashboard-grid.ts";
 import {
 	CHART_DAYS,
+	GRID_COLUMN_CHOICES,
 	GRID_COLUMNS,
+	isGridColumns,
 	isMovableWidget,
+	LEGACY_COLUMNS,
 	MOVABLE_WIDGETS,
 	maxSpanOf,
 	minSpanOf,
@@ -42,13 +49,18 @@ import {
 	startsHidden,
 	startsHiddenFor,
 	TILE_CHOICES,
+	TREND_MONTHS,
 	USUAL_SHOW,
+	usualMonths,
 	usualRows,
+	usualShow,
 	usualSpan,
 	widgetAllowed,
 	widgetTitle,
 	type ChartDays,
+	type GridColumns,
 	type MovableWidgetId,
+	type TrendMonths,
 	type WidgetShow,
 	type WidgetSpan,
 	type WidgetSpec,
@@ -57,8 +69,11 @@ import {
 // The widget table lives in dashboard-widgets.ts; these are re-exported so the page keeps one import.
 export {
 	CHART_DAYS,
+	GRID_COLUMN_CHOICES,
 	GRID_COLUMNS,
+	isGridColumns,
 	isMovableWidget,
+	LEGACY_COLUMNS,
 	MOVABLE_WIDGETS,
 	maxSpanOf,
 	minSpanOf,
@@ -68,29 +83,36 @@ export {
 	startsHidden,
 	startsHiddenFor,
 	TILE_CHOICES,
+	TREND_MONTHS,
 	USUAL_SHOW,
+	usualMonths,
 	usualRows,
+	usualShow,
 	usualSpan,
 	widgetAllowed,
 	widgetTitle,
 };
-export type { ChartDays, MovableWidgetId, WidgetShow, WidgetSpan };
+export type { ChartDays, GridColumns, MovableWidgetId, TrendMonths, WidgetShow, WidgetSpan };
 
-/** Which of the two layouts: a wide screen (from 56rem) or a phone. */
+/** Which of the two layouts: a wide screen (from 56rem) or a phone. A wide one is drawn at three or five columns (`GridColumns`). */
 export type DashboardMode = "wide" | "phone";
 export const DASHBOARD_MODES: readonly DashboardMode[] = ["wide", "phone"];
 
-const columnsOf = (mode: DashboardMode): number => (mode === "wide" ? GRID_COLUMNS : 1);
+const columnsOf = (mode: DashboardMode, columns: GridColumns): number => (mode === "wide" ? columns : 1);
 
 // ---------------------------------------------------------------------------------------------------------------
 // What is stored
 
 /**
  * One card of a saved layout. Only what differs from the usual is kept: a width other than the usual (`span`, in
- * columns), a height other than the usual (`h`, in rows), `hidden`, the tiles when not all four, the days when not 90.
- * A wide layout that was moved on the grid also has `x` (column, 0 to 2) and `y` (row) for every card it shows; a list
+ * columns), a height other than the usual (`h`, in rows), `hidden`, the tiles when not all four, the days when not 90, the
+ * months when not the screen's usual (three on a phone, six on a wide screen).
+ * A wide layout that was moved on the grid also has `x` (column) and `y` (row) for every card it shows; a list
  * without them (saved before the grid, or any phone list) is read as cards flowing in order. The list is the movable
  * cards in the order they sit (reading order: top to bottom, left to right).
+ *
+ * `cols` says how many columns `x` and `span` count in: 5 for a layout made on the five-column grid, and left out for the
+ * three-column grid, which is what every list saved before the five-column grid is. All the cards of a list agree.
  */
 export interface StoredEntry {
 	readonly id: MovableWidgetId;
@@ -101,6 +123,8 @@ export interface StoredEntry {
 	readonly hidden?: true;
 	readonly tiles?: readonly TileId[];
 	readonly chartDays?: ChartDays;
+	readonly months?: TrendMonths;
+	readonly cols?: 5;
 }
 
 /** A person's saved layouts: each mode is there only when they customized it. */
@@ -109,26 +133,45 @@ export interface StoredLayout {
 	readonly phone?: readonly StoredEntry[];
 }
 
-const isSpan = (n: unknown): n is WidgetSpan => n === 1 || n === 2 || n === 3;
+const isSpan = (n: unknown): n is WidgetSpan => n === 1 || n === 2 || n === 3 || n === 4 || n === 5;
 const isChartDays = (n: unknown): n is ChartDays => CHART_DAYS.some((d) => d === n);
+const isTrendMonths = (n: unknown): n is TrendMonths => TREND_MONTHS.some((m) => m === n);
 const isWhole = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n);
 const isRecord = (v: unknown): v is Record<string, unknown> =>
 	typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** The columns a stored entry counts in: five when it says so, three (the old grid) when it says nothing. */
+const entryColumns = (raw: unknown): GridColumns => (isRecord(raw) && raw["cols"] === 5 ? 5 : LEGACY_COLUMNS);
+
+/** The columns a list counts in: the first card's, because a list is saved whole by one screen (so its cards agree). */
+export function storedColumns(entries: readonly unknown[] | undefined): GridColumns {
+	const first: unknown = entries?.at(0);
+	return entryColumns(first);
+}
+
 /** One stored entry, whatever was stored: a bad width, tile list or day count is left out (the usual one stands). */
-function cleanEntry(raw: unknown): StoredEntry | undefined {
+function cleanEntry(raw: unknown, mode: DashboardMode, columns: GridColumns): StoredEntry | undefined {
 	if (!isRecord(raw)) return undefined;
-	const { id, span, h, x, y, hidden, tiles, chartDays } = raw;
+	const { id, span, h, x, y, hidden, tiles, chartDays, months } = raw;
 	if (typeof id !== "string" || !isMovableWidget(id)) return undefined;
+	// A card that counts in other columns than its list has no usable width or place: it flows at the usual width.
+	const sameGrid = entryColumns(raw) === columns;
 	const tileList: readonly unknown[] = Array.isArray(tiles) ? tiles : [];
 	const goodTiles = TILE_CHOICES.map((t) => t.id).filter((t) => tileList.includes(t));
-	const goodSpan = isSpan(span) && span >= minSpanOf(id) && span <= maxSpanOf(id) ? span : undefined;
+	const goodSpan =
+		sameGrid &&
+		isSpan(span) &&
+		span >= minSpanOf(id, columns) &&
+		span <= maxSpanOf(id, columns) &&
+		span <= columns
+			? span
+			: undefined;
 	const rows = rowsOf(id);
 	const goodRows = isWhole(h) && h >= rows.min && h <= rows.max ? h : undefined;
 	// A place only counts as a pair, inside the grid for the card's width.
-	const width = goodSpan ?? usualSpan(id, "wide");
+	const width = goodSpan ?? usualSpan(id, "wide", columns);
 	const placed =
-		isWhole(x) && isWhole(y) && x >= 0 && x + width <= GRID_COLUMNS && y >= 0 && y <= MAX_ROW
+		sameGrid && isWhole(x) && isWhole(y) && x >= 0 && x + width <= columns && y >= 0 && y <= MAX_ROW
 			? { x, y }
 			: undefined;
 	return {
@@ -139,17 +182,21 @@ function cleanEntry(raw: unknown): StoredEntry | undefined {
 		...(hidden === true ? { hidden: true as const } : {}),
 		...(goodTiles.length > 0 && goodTiles.length < TILE_CHOICES.length ? { tiles: goodTiles } : {}),
 		...(isChartDays(chartDays) && chartDays !== 90 ? { chartDays } : {}),
+		...(isTrendMonths(months) && months !== usualMonths(mode) ? { months } : {}),
+		...(mode === "wide" && columns === 5 ? { cols: 5 as const } : {}),
 	};
 }
 
 /** One mode's list: known cards, each once, in the order stored; none when nothing usable is there. */
-function cleanEntries(stored: unknown): readonly StoredEntry[] | undefined {
+function cleanEntries(stored: unknown, mode: DashboardMode): readonly StoredEntry[] | undefined {
 	if (!Array.isArray(stored)) return undefined;
+	const list: readonly unknown[] = stored;
+	// A phone is one column whatever a stored list says.
+	const columns: GridColumns = mode === "wide" ? storedColumns(list) : LEGACY_COLUMNS;
 	const seen = new Set<string>();
 	const out: StoredEntry[] = [];
-	const list: readonly unknown[] = stored;
 	for (const raw of list) {
-		const entry = cleanEntry(raw);
+		const entry = cleanEntry(raw, mode, columns);
 		if (entry !== undefined && !seen.has(entry.id)) {
 			seen.add(entry.id);
 			out.push(entry);
@@ -161,8 +208,8 @@ function cleanEntries(stored: unknown): readonly StoredEntry[] | undefined {
 /** What a stored layout says, whatever was stored: a bad value reads as "not customized". */
 export function cleanDashboardLayout(stored: unknown): StoredLayout {
 	if (!isRecord(stored)) return {};
-	const wide = cleanEntries(stored["wide"]);
-	const phone = cleanEntries(stored["phone"]);
+	const wide = cleanEntries(stored["wide"], "wide");
+	const phone = cleanEntries(stored["phone"], "phone");
 	return { ...(wide === undefined ? {} : { wide }), ...(phone === undefined ? {} : { phone }) };
 }
 
@@ -172,7 +219,7 @@ export function withStoredMode(
 	mode: DashboardMode,
 	entries: readonly StoredEntry[] | null,
 ): StoredLayout {
-	const mine = entries === null ? undefined : cleanEntries(entries);
+	const mine = entries === null ? undefined : cleanEntries(entries, mode);
 	const wide = mode === "wide" ? mine : saved.wide;
 	const phone = mode === "phone" ? mine : saved.phone;
 	return { ...(wide === undefined ? {} : { wide }), ...(phone === undefined ? {} : { phone }) };
@@ -260,6 +307,7 @@ function withEntry(w: DashboardWidget, entry: StoredEntry, mode: DashboardMode):
 		show: {
 			tiles: entry.tiles ?? w.show.tiles,
 			chartDays: entry.chartDays ?? w.show.chartDays,
+			months: entry.months ?? w.show.months,
 		},
 	};
 }
@@ -289,16 +337,20 @@ function withItems(layout: readonly DashboardWidget[], items: readonly GridItem[
 	return withOrder(placed, [...seen, ...rest]);
 }
 
-const spanFrom = (w: number): WidgetSpan => (w <= 1 ? 1 : w >= 3 ? 3 : 2);
+const spanFrom = (w: number): WidgetSpan => (w <= 1 ? 1 : w >= 5 ? 5 : w === 2 ? 2 : w === 3 ? 3 : 4);
 
 /** The cards drawn flowed in the order they sit (the way a list with no places was always drawn). */
-function flowed(layout: readonly DashboardWidget[], mode: DashboardMode): DashboardWidget[] {
+function flowed(
+	layout: readonly DashboardWidget[],
+	mode: DashboardMode,
+	columns: GridColumns = LEGACY_COLUMNS,
+): DashboardWidget[] {
 	const seen = layout.filter(isSeen);
 	const items = flowItems(
 		seen.flatMap((w) =>
 			isMovableWidget(w.id) ? [{ id: w.id, w: mode === "wide" ? w.span : 1, h: w.h }] : [],
 		),
-		columnsOf(mode),
+		columnsOf(mode, columns),
 	);
 	return layout.map((w) => {
 		const item = items.find((i) => i.id === w.id);
@@ -307,29 +359,53 @@ function flowed(layout: readonly DashboardWidget[], mode: DashboardMode): Dashbo
 }
 
 /** The app's own layout with every card drawn put in its place (flowed in order). `dashboardLayout` calls this. */
-export const placeUsual = (layout: readonly DashboardWidget[], mode: DashboardMode): DashboardWidget[] =>
-	flowed(layout, mode);
+export const placeUsual = (
+	layout: readonly DashboardWidget[],
+	mode: DashboardMode,
+	columns: GridColumns = LEGACY_COLUMNS,
+): DashboardWidget[] => flowed(layout, mode, columns);
 
 /**
  * The layout a person sees in one mode: the app's own layout with their saved one laid over it. With none saved for
  * this mode, the old single order (if they had one) seeds the order. A wide list with a place for every card it shows is
  * laid out as saved (clamped, nothing overlapping, as high as it goes); any other list flows in its order, which is what
  * a list saved before the grid always meant. A card that is new goes in the first free place.
+ *
+ * A wide list is laid out on the columns it was saved at (`storedColumns`), then, when the screen draws another number of
+ * columns, mapped onto them by `mapColumns`: the same share of the row for each card, nothing stored is changed.
  */
 export function dashboardLayoutFor(
 	role: "admin" | "member",
 	mode: DashboardMode,
 	saved: unknown,
 	legacyOrder?: unknown,
+	columns: GridColumns = LEGACY_COLUMNS,
 ): readonly DashboardWidget[] {
-	const base = dashboardLayout(role, mode);
 	// Whatever was stored is read the same way: a bad width, tile list or id never gets here.
 	const cleaned = cleanDashboardLayout(saved);
 	const entries = mode === "wide" ? cleaned.wide : cleaned.phone;
-	const baseIds = movableOrder(base);
 	if (entries === undefined) {
-		return flowed(withOrder(base, arrangedIds(baseIds, cleanDashboardOrder(legacyOrder))), mode);
+		const base = dashboardLayout(role, mode, columns);
+		return flowed(
+			withOrder(base, arrangedIds(movableOrder(base), cleanDashboardOrder(legacyOrder))),
+			mode,
+			columns,
+		);
 	}
+	const at = mode === "wide" ? storedColumns(entries) : LEGACY_COLUMNS;
+	const laid = layoutOnColumns(role, mode, entries, at);
+	return mode === "wide" && at !== columns ? remap(laid, at, columns) : laid;
+}
+
+/** A saved list laid over the app's own layout, on the columns the list was saved at. */
+function layoutOnColumns(
+	role: "admin" | "member",
+	mode: DashboardMode,
+	entries: readonly StoredEntry[],
+	columns: GridColumns,
+): readonly DashboardWidget[] {
+	const base = dashboardLayout(role, mode, columns);
+	const baseIds = movableOrder(base);
 	const order = arrangedIds(
 		baseIds,
 		entries.map((e) => e.id),
@@ -344,21 +420,37 @@ export function dashboardLayoutFor(
 	);
 	const known = drawn.filter((w) => entries.some((e) => e.id === w.id));
 	// Every card the list knows has a place: use them. (A card the list doesn't know is new, and added below.)
-	if (mode !== "wide" || known.length === 0 || withPlace.length !== known.length) return flowed(laid, mode);
+	if (mode !== "wide" || known.length === 0 || withPlace.length !== known.length) {
+		return flowed(laid, mode, columns);
+	}
 	let items = settle(
 		withPlace.flatMap((w) => {
 			const e = entries.find((x) => x.id === w.id);
 			return isMovableWidget(w.id) && e !== undefined
-				? [clampItem({ id: w.id, x: e.x ?? 0, y: e.y ?? 0, w: w.span, h: w.h })]
+				? [clampItem({ id: w.id, x: e.x ?? 0, y: e.y ?? 0, w: w.span, h: w.h }, columns)]
 				: [];
 		}),
 	);
 	for (const w of drawn) {
 		if (isMovableWidget(w.id) && !items.some((i) => i.id === w.id)) {
-			items = addItem(items, w.id, { w: w.span, h: w.h });
+			items = addItem(items, w.id, { w: w.span, h: w.h }, columns);
 		}
 	}
 	return withItems(laid, items);
+}
+
+/**
+ * A wide layout drawn on `from` columns, drawn on `to`: the cards drawn are mapped by `mapColumns`; a card that isn't drawn (hidden)
+ * keeps the share of the row it would come back with.
+ */
+function remap(layout: readonly DashboardWidget[], from: GridColumns, to: GridColumns): DashboardWidget[] {
+	const items = mapColumns(itemsOf(layout), from, to);
+	const placed = withItems(layout, items);
+	return placed.map((w) => {
+		// A line that belongs to no card is as wide as the grid; a card that is hidden is mapped like the others.
+		if (!isMovableWidget(w.id)) return { ...w, span: spanFrom(to) };
+		return isSeen(w) ? w : { ...w, span: spanFrom(mapSpan(w.id, w.span, from, to)) };
+	});
 }
 
 /**
@@ -366,19 +458,26 @@ export function dashboardLayoutFor(
  * settings. On a wide screen every card drawn also has its column and row. `hidden` is spelled out positively and absent
  * means shown, so a card the app starts hidden (Owed to family on a phone) that the person shows is stored as shown.
  */
-function storable(layout: readonly DashboardWidget[], mode: DashboardMode): StoredEntry[] {
+function storable(
+	layout: readonly DashboardWidget[],
+	mode: DashboardMode,
+	columns: GridColumns = LEGACY_COLUMNS,
+): StoredEntry[] {
 	return layout.flatMap((w): StoredEntry[] => {
 		if (!isMovableWidget(w.id)) return [];
 		const id = w.id;
 		return [
 			{
 				id,
-				...(mode === "wide" && w.span !== usualSpan(id, mode) ? { span: w.span } : {}),
+				...(mode === "wide" && w.span !== usualSpan(id, mode, columns) ? { span: w.span } : {}),
 				...(mode === "wide" && w.h !== usualRows(id) ? { h: w.h } : {}),
 				...(mode === "wide" && !w.hidden ? { x: w.x, y: w.y } : {}),
 				...(w.hidden ? { hidden: true as const } : {}),
 				...(w.show.tiles.length === TILE_CHOICES.length ? {} : { tiles: w.show.tiles }),
 				...(w.show.chartDays === 90 ? {} : { chartDays: w.show.chartDays }),
+				...(w.show.months === usualMonths(mode) ? {} : { months: w.show.months }),
+				// The count the places are in, only where it isn't the old three (every list saved before the five-column grid).
+				...(mode === "wide" && columns === 5 ? { cols: 5 as const } : {}),
 			},
 		];
 	});
@@ -389,9 +488,11 @@ export function isUsualLayout(
 	role: "admin" | "member",
 	mode: DashboardMode,
 	layout: readonly DashboardWidget[],
+	columns: GridColumns = LEGACY_COLUMNS,
 ): boolean {
 	return (
-		JSON.stringify(storable(layout, mode)) === JSON.stringify(storable(dashboardLayout(role, mode), mode))
+		JSON.stringify(storable(layout, mode, columns)) ===
+		JSON.stringify(storable(dashboardLayout(role, mode, columns), mode, columns))
 	);
 }
 
@@ -403,7 +504,7 @@ export const sameOrder = (a: readonly string[], b: readonly string[]): boolean =
 const seenCards = (layout: readonly DashboardWidget[]): MovableWidgetId[] =>
 	layout.flatMap((w) => (isSeen(w) && isMovableWidget(w.id) ? [w.id] : []));
 
-/** The cards the person hid, in the order they sit: what the "Add a widget" list offers. */
+/** The cards the person hid, in the order they sit: what the "Hidden cards" list offers. */
 export const hiddenCards = (
 	layout: readonly DashboardWidget[],
 ): readonly { readonly id: MovableWidgetId; readonly title: string }[] =>
@@ -447,9 +548,10 @@ const done = (
 	layout: readonly DashboardWidget[],
 	mode: DashboardMode,
 	words: string,
+	columns: GridColumns,
 ): { readonly ok: true; readonly entries: StoredEntry[]; readonly words: string } => ({
 	ok: true,
-	entries: storable(layout, mode),
+	entries: storable(layout, mode, columns),
 	words,
 });
 
@@ -476,6 +578,7 @@ export function moveWidgetStep(
 	mode: DashboardMode,
 	id: MovableWidgetId,
 	step: -1 | 1,
+	columns: GridColumns = LEGACY_COLUMNS,
 ): LayoutEdit {
 	const seen = seenCards(layout);
 	const at = seen.indexOf(id);
@@ -491,8 +594,8 @@ export function moveWidgetStep(
 	}
 	// On a wide screen the cards flow again in the new order (the old way of laying them out, kept as a step by order).
 	const reordered = withOrder(layout, reorder(movableOrder(layout), id, neighbour));
-	const next = mode === "wide" ? flowed(reordered, mode) : reordered;
-	return done(next, mode, movedWords(next, mode, id, step < 0 ? "up" : "down"));
+	const next = mode === "wide" ? flowed(reordered, mode, columns) : reordered;
+	return done(next, mode, movedWords(next, mode, id, step < 0 ? "up" : "down"), columns);
 }
 
 /** How a card that can't take a step is told so: "can't go higher". */
@@ -518,15 +621,16 @@ export function moveWidgetBy(
 	mode: DashboardMode,
 	id: MovableWidgetId,
 	dir: Direction,
+	columns: GridColumns = LEGACY_COLUMNS,
 ): LayoutEdit {
 	const items = itemsOf(layout);
 	if (mode !== "wide" || !items.some((i) => i.id === id)) return { ok: false, kind: "same" };
-	const next = stepItem(items, id, dir);
+	const next = stepItem(items, id, dir, columns);
 	if (next === undefined) {
 		return { ok: false, kind: "end", words: `${widgetTitle(id)} can't go ${cantGo(dir)}.` };
 	}
 	const moved = withItems(layout, next);
-	return done(moved, mode, movedWords(moved, mode, id, dir));
+	return done(moved, mode, movedWords(moved, mode, id, dir), columns);
 }
 
 /** The words for a card that changed size: "Savings is now 2 columns wide and 5 rows tall." (only what changed). */
@@ -548,21 +652,22 @@ export function setWidgetSpan(
 	mode: DashboardMode,
 	id: MovableWidgetId,
 	span: WidgetSpan,
+	columns: GridColumns = LEGACY_COLUMNS,
 ): LayoutEdit {
 	const current = layout.find((w) => w.id === id);
 	if (mode !== "wide" || current === undefined || current.span === span) return { ok: false, kind: "same" };
-	if (span < minSpanOf(id)) {
+	if (span < minSpanOf(id, columns)) {
 		return {
 			ok: false,
 			kind: "refused",
-			words: `${widgetTitle(id)} needs at least ${spanWords(minSpanOf(id))}.`,
+			words: `${widgetTitle(id)} needs at least ${spanWords(minSpanOf(id, columns))}.`,
 		};
 	}
-	if (span > maxSpanOf(id)) {
+	if (span > maxSpanOf(id, columns)) {
 		return {
 			ok: false,
 			kind: "refused",
-			words: `${widgetTitle(id)} takes at most ${spanWords(maxSpanOf(id))}.`,
+			words: `${widgetTitle(id)} takes at most ${spanWords(maxSpanOf(id, columns))}.`,
 		};
 	}
 	if (!isSeen(current)) {
@@ -571,14 +676,15 @@ export function setWidgetSpan(
 			layout.map((w) => (w.id === id ? { ...w, span } : w)),
 			mode,
 			`${widgetTitle(id)} is now ${spanWords(span)} wide.`,
+			columns,
 		);
 	}
 	const items = itemsOf(layout);
 	const before = items.find((i) => i.id === id);
-	const next = resizeTo(items, id, { w: span });
+	const next = resizeTo(items, id, { w: span }, columns);
 	const after = next.find((i) => i.id === id);
 	if (before === undefined || after === undefined) return { ok: false, kind: "same" };
-	return done(withItems(layout, next), mode, sizeWords(id, before, after));
+	return done(withItems(layout, next), mode, sizeWords(id, before, after), columns);
 }
 
 /** Gives a card a height in rows (a wide screen only). Under its least or over its most says so; the same height changes nothing. */
@@ -587,6 +693,7 @@ export function setWidgetRows(
 	mode: DashboardMode,
 	id: MovableWidgetId,
 	rows: number,
+	columns: GridColumns = LEGACY_COLUMNS,
 ): LayoutEdit {
 	const current = layout.find((w) => w.id === id);
 	if (mode !== "wide" || current === undefined || !isSeen(current) || current.h === rows) {
@@ -609,10 +716,10 @@ export function setWidgetRows(
 	}
 	const items = itemsOf(layout);
 	const before = items.find((i) => i.id === id);
-	const next = resizeTo(items, id, { h: rows });
+	const next = resizeTo(items, id, { h: rows }, columns);
 	const after = next.find((i) => i.id === id);
 	if (before === undefined || after === undefined) return { ok: false, kind: "same" };
-	return done(withItems(layout, next), mode, sizeWords(id, before, after));
+	return done(withItems(layout, next), mode, sizeWords(id, before, after), columns);
 }
 
 /**
@@ -626,16 +733,17 @@ export function applyGridChange(
 	id: MovableWidgetId,
 	raw: readonly unknown[],
 	needed: RowsNeeded = {},
+	columns: GridColumns = LEGACY_COLUMNS,
 ): LayoutEdit {
 	const items = itemsOf(layout);
 	const before = items.find((i) => i.id === id);
 	if (mode !== "wide" || before === undefined) return { ok: false, kind: "same" };
-	const next = adoptGrid(items, raw, GRID_COLUMNS, undefined, needed);
+	const next = adoptGrid(items, raw, columns, undefined, needed);
 	const after = next.find((i) => i.id === id);
 	if (after === undefined || sameGrid(items, next)) return { ok: false, kind: "same" };
 	const resized = after.w !== before.w || after.h !== before.h;
 	const moved = withItems(layout, next);
-	return done(moved, mode, resized ? sizeWords(id, before, after) : movedWords(moved, mode, id, ""));
+	return done(moved, mode, resized ? sizeWords(id, before, after) : movedWords(moved, mode, id, ""), columns);
 }
 
 /** Takes a card off the dashboard (it stays in the list of hidden cards, with what it showed). */
@@ -643,6 +751,7 @@ export function hideWidget(
 	layout: readonly DashboardWidget[],
 	mode: DashboardMode,
 	id: MovableWidgetId,
+	columns: GridColumns = LEGACY_COLUMNS,
 ): LayoutEdit {
 	const current = layout.find((w) => w.id === id);
 	if (current === undefined || !isSeen(current)) return { ok: false, kind: "same" };
@@ -652,7 +761,7 @@ export function hideWidget(
 	}
 	const hidden = layout.map((w) => (w.id === id ? { ...w, hidden: true } : w));
 	const next = mode === "wide" ? withItems(hidden, removeItem(itemsOf(layout), id)) : hidden;
-	return done(next, mode, `Hid ${widgetTitle(id)}. Add puts it back, under Add a widget.`);
+	return done(next, mode, `${widgetTitle(id)} hidden. Add it back from Hidden cards or press Undo.`, columns);
 }
 
 /** Puts a hidden card back: on a wide screen in the first free place for its size, on a phone at the end. */
@@ -660,6 +769,7 @@ export function addWidget(
 	layout: readonly DashboardWidget[],
 	mode: DashboardMode,
 	id: MovableWidgetId,
+	columns: GridColumns = LEGACY_COLUMNS,
 ): LayoutEdit {
 	const current = layout.find((w) => w.id === id);
 	if (current === undefined || !current.shown || !current.hidden) return { ok: false, kind: "same" };
@@ -668,12 +778,12 @@ export function addWidget(
 	const shown = layout.map((w) => (w.id === id ? { ...w, hidden: false } : w));
 	let next: DashboardWidget[];
 	if (mode === "wide") {
-		next = withItems(shown, addItem(itemsOf(layout), id, { w: current.span, h: current.h }));
+		next = withItems(shown, addItem(itemsOf(layout), id, { w: current.span, h: current.h }, columns));
 	} else {
 		// After the last card drawn; with none drawn, where it already is.
 		next = lastSeen === undefined ? shown : withOrder(shown, reorderAfter(order, id, lastSeen));
 	}
-	return done(next, mode, `Added ${widgetTitle(id)}.${placeWords(next, mode, id)}`);
+	return done(next, mode, `Added ${widgetTitle(id)}.${placeWords(next, mode, id)}`, columns);
 }
 
 /** The movable ids with `id` taken out and put right after `after`. */
@@ -688,7 +798,10 @@ function reorderAfter(
 }
 
 /** What a card's settings may change. */
-export type ShowChange = { readonly tiles: readonly TileId[] } | { readonly chartDays: ChartDays };
+export type ShowChange =
+	| { readonly tiles: readonly TileId[] }
+	| { readonly chartDays: ChartDays }
+	| { readonly months: TrendMonths };
 
 /**
  * Changes what a card shows. At a glance keeps at least one tile (a card with nothing in it would only confuse); the tile
@@ -699,6 +812,7 @@ export function setWidgetShow(
 	mode: DashboardMode,
 	id: MovableWidgetId,
 	change: ShowChange,
+	columns: GridColumns = LEGACY_COLUMNS,
 ): LayoutEdit {
 	const current = layout.find((w) => w.id === id);
 	if (current === undefined) return { ok: false, kind: "same" };
@@ -714,6 +828,19 @@ export function setWidgetShow(
 			next,
 			mode,
 			`At a glance now shows ${String(tiles.length)} ${tiles.length === 1 ? "tile" : "tiles"}.`,
+			columns,
+		);
+	}
+	if ("months" in change) {
+		if (settingsKindOf(id) !== "months" || current.show.months === change.months) {
+			return { ok: false, kind: "same" };
+		}
+		const next = layout.map((w) => (w.id === id ? { ...w, show: { ...w.show, months: change.months } } : w));
+		return done(
+			next,
+			mode,
+			`${widgetTitle(id)} now shows the last ${String(change.months)} months.`,
+			columns,
 		);
 	}
 	if (settingsKindOf(id) !== "chart" || current.show.chartDays === change.chartDays) {
@@ -722,7 +849,7 @@ export function setWidgetShow(
 	const next = layout.map((w) =>
 		w.id === id ? { ...w, show: { ...w.show, chartDays: change.chartDays } } : w,
 	);
-	return done(next, mode, `The balance chart now covers the next ${String(change.chartDays)} days.`);
+	return done(next, mode, `The balance chart now covers the next ${String(change.chartDays)} days.`, columns);
 }
 
 /** The tiles a card draws, in the tiles' own order. */
@@ -730,6 +857,14 @@ export const tilesShown = <T extends { readonly id: TileId }>(
 	tiles: readonly T[],
 	show: WidgetShow,
 ): readonly T[] => tiles.filter((t) => show.tiles.includes(t.id));
+
+/** Which layout is being edited, in words: the desktop's on three or five columns, or the phone's. */
+export const editingWords = (mode: DashboardMode, columns: GridColumns): string =>
+	mode === "phone"
+		? ARRANGE_WORDS.editing.phone
+		: columns === 5
+			? ARRANGE_WORDS.editing.wide5
+			: ARRANGE_WORDS.editing.wide;
 
 /** What the customize controls say, in the words the page uses. */
 export const ARRANGE_WORDS = {
@@ -742,9 +877,9 @@ export const ARRANGE_WORDS = {
 	reset: "Back to the usual layout",
 	resetDone: "Back in the usual layout.",
 	hint: {
-		wide: "Press a card to select it, then drag it to move it or drag its corner to resize it. The buttons do the same without dragging: Move, Width, Height and Hide. Add puts a hidden widget back. Changes are saved for you only.",
+		wide: "Press a card to select it, then drag it to move it or drag its corner to resize it. The buttons do the same without dragging: Move, Width, Height and Hide. Every card also has its own Hide button. Hidden cards are listed under Hidden cards, where Add puts one back. Changes are saved for you only.",
 		phone:
-			"Use each card's Move up, Move down and Hide buttons. Add puts a hidden widget back. Changes are saved for you only.",
+			"Use each card's Move up, Move down and Hide buttons. Hidden cards are listed under Hidden cards, where Add puts one back. Changes are saved for you only.",
 	},
 	saveFailed: "Couldn't reach the server, so that wasn't saved. Try again.",
 	tryAgain: "Try again",
@@ -752,7 +887,9 @@ export const ARRANGE_WORDS = {
 	undo: "Undo",
 	undone: "is back where it was.",
 	editing: {
-		wide: "You are editing the desktop layout, three columns wide. Your phone has its own layout: open this page on your phone to change it.",
+		wide: "You are editing the desktop layout, three columns wide. A window 90rem wide or more draws five columns, and what you change here is saved as you see it. Your phone has its own layout: open this page on your phone to change it.",
+		wide5:
+			"You are editing the desktop layout, five columns wide. A narrower window draws three columns from the same layout. Your phone has its own layout: open this page on your phone to change it.",
 		phone:
 			"You are editing the phone layout, one column. Your desktop has its own layout: open this page on a wide screen to change it.",
 	},

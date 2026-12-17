@@ -133,25 +133,27 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-recent")).toBe(7);
 	expect(count("g-spend-tax")).toBe(11);
 	expect(count("g-move")).toBe(8);
-	expect(count("g-reconcile")).toBe(18);
+	expect(count("g-reconcile")).toBe(35);
 	expect(count("g-settings")).toBe(15);
-	expect(count("g-account")).toBe(28);
+	expect(count("g-account")).toBe(37);
 	expect(count("g-aliases")).toBe(66);
 	expect(count("g-tidy")).toBe(22);
 	expect(count("g-cards")).toBe(39);
-	expect(count("g-recurring")).toBe(52);
-	expect(count("g-envelopes-page")).toBe(58);
+	expect(count("g-recurring")).toBe(55);
+	expect(count("g-envelopes-page")).toBe(64);
 	expect(count("g-weekly-amount")).toBe(14);
 	expect(count("g-movements")).toBe(35);
 	expect(count("g-bob")).toBe(41);
 	expect(count("g-report")).toBe(15);
 	expect(count("g-flags")).toBe(19);
 	expect(count("g-plans")).toBe(24);
-	expect(count("g-values")).toBe(56);
+	expect(count("g-bill-calendar")).toBe(9);
+	expect(count("g-values")).toBe(63);
 	expect(count("g-dash")).toBe(17);
-	expect(count("g-ledger")).toBe(60);
+	expect(count("g-ledger")).toBe(67);
 	expect(count("g-find")).toBe(16);
 	expect(count("g-search")).toBe(12);
+	expect(count("g-rule-offer")).toBe(9);
 });
 
 test("each state of the Lynx Ledger has a caption, and the Danger zone says its colour in words", async () => {
@@ -299,7 +301,15 @@ test("the sidebar's states: the flat list, the badge, the foot's Account link in
 	};
 	const pages = (el: Element) =>
 		[...el.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) => a.textContent);
-	const SIX = ["Can I spend this?", "Dashboard", "The Lynx Ledger", "Envelopes", "Savings plans", "Ask Bob"];
+	const SIX = [
+		"Can I spend this?",
+		"Dashboard",
+		"The Lynx Ledger",
+		"Bill calendar",
+		"Envelopes",
+		"Savings plans",
+		"Ask Bob",
+	];
 	// The flat list: no group, summary or heading in it, the same six pages for both people, the current page marked.
 	const admin = state("Flat list for the admin");
 	expect(pages(admin)).toEqual(SIX);
@@ -570,7 +580,7 @@ test("the Settings editor states show the form, every kind of mistake, going liv
 		"Disconnect the bank",
 		"There is a problem",
 		"No setting matches that.",
-		"Showing 1 of 26.",
+		"Showing 1 of 27.",
 		"Go to escrow",
 	]) {
 		expect(text, words).toContain(words);
@@ -789,6 +799,30 @@ test("the dashboard states name the lender from Settings, or say family when the
 	expect(paidOff && visibleText(paidOff)).toBe("$0.00");
 });
 
+test("the edit dashboard states include five columns and a phone with a card hidden (its note and Undo)", async () => {
+	await page.viewport(1500, 3200);
+	const root = mount(<Gallery part="dashboard" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-dash-edit']");
+	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
+	const named = (words: string) => states.find((s) => s.textContent.includes(words));
+	const five = named("five columns");
+	const phone = named("Phone: Savings hidden");
+	expect(five, "a five-column state").toBeDefined();
+	expect(phone, "a phone state with a card hidden").toBeDefined();
+	// Wait for the lazy editor (a wide card's own Hide button) or the phone's bars to be drawn.
+	await expect
+		.poll(() => five?.querySelectorAll("button[aria-label^='Hide ']").length ?? 0, { timeout: 40_000 })
+		.toBeGreaterThan(5);
+	expect(five?.querySelector(".dash-grid-widgets")?.getAttribute("data-columns")).toBe("5");
+	await expect
+		.poll(() => phone?.querySelector(".dash-undo-note")?.textContent ?? "", { timeout: 40_000 })
+		.toContain("Savings is hidden.");
+	expect(phone?.querySelector(".dash-undo-note button")?.textContent).toBe("Undo");
+	// The other cards still have their own Hide in their bar.
+	expect(phone?.querySelector("button[aria-label^='Hide ']")).not.toBeNull();
+});
+
 /** The section ids drawn on a gallery (full, or one part). */
 const sectionIds = (root: HTMLElement) =>
 	[...root.querySelectorAll("main section.gallery-section, section.gallery-section")].map((el) =>
@@ -839,8 +873,10 @@ test("the gallery draws every state of the five Insights widgets (MR-230)", asyn
 	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-insights']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
-	// Six widgets times four states (figures, loading, error, not enough history), and four histories that change what is said.
-	expect(states).toHaveLength(28);
+	// Six widgets times four states (figures, loading, error, not enough history), four histories that change what is said,
+	// and Last few months set to 3 months, to 12 months (more than the history) and to 3 with one month of history.
+	expect(states).toHaveLength(31);
+
 	const text = (el: Element | undefined) => el?.textContent.replace(/\s+/g, " ") ?? "";
 	for (const title of [
 		"Highlights",
@@ -865,6 +901,13 @@ test("the gallery draws every state of the five Insights widgets (MR-230)", asyn
 			title,
 		).toBe(true);
 	}
+	// The months setting: three months, twelve months (says only four are on record), and three with one month of history.
+	const trend = states.filter((s) => text(s).includes("Last few months: set to"));
+	expect(trend.map((s) => s.querySelector(".dash-in-showing")?.textContent)).toEqual([
+		"Showing the last 3 months.",
+		"Showing the last 12 months. Only 4 months of history so far.",
+		"Showing the last 3 months. Only this month so far.",
+	]);
 	// The sample household's figures are written, never a bar alone.
 	for (const bar of section?.querySelectorAll(".dash-bar") ?? []) {
 		expect(bar.querySelector(".dash-bar-amount")?.textContent).toMatch(/\$/);

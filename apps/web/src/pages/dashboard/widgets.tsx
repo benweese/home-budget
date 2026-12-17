@@ -14,6 +14,7 @@ import {
 	CHART_DAYS,
 	MOVABLE_WIDGETS,
 	TILE_CHOICES,
+	TREND_MONTHS,
 	isMovableWidget,
 	formatMoment,
 	tilesShown,
@@ -23,6 +24,7 @@ import {
 	type DashboardMode,
 	type DashboardWidget,
 	type MovableWidgetId,
+	type TrendMonths,
 	type WidgetSpec,
 } from "@home-budget/core";
 import type { ComponentChild } from "preact";
@@ -49,6 +51,8 @@ export interface WidgetContext {
 	readonly home: DashboardHome;
 	readonly widget: DashboardWidget;
 	readonly ctrl: DashboardController | undefined;
+	/** The most months any Last few months card on this screen is set to (0 when there is none): the Insights read covers them all at once. */
+	readonly insightsMonths: number;
 }
 
 /** What a widget settings control is given: the context, the layout it edits and the controller that saves. */
@@ -258,9 +262,32 @@ function ChartSettings({ id, widget, mode, ctrl }: SettingsContext) {
 	);
 }
 
+const MONTH_CHOICES = TREND_MONTHS.map((m) => ({ value: String(m), label: `Last ${String(m)} months` }));
+
+/** Last few months: how many months it shows (saved per person and per screen, like the chart's days). */
+function MonthsSettings({ id, widget, mode, ctrl }: SettingsContext) {
+	return (
+		<div class="dash-settings-body">
+			<SelectField
+				label="Months Last few months shows"
+				value={String(widget.show.months)}
+				options={MONTH_CHOICES}
+				onChange={(value) => {
+					const months = TREND_MONTHS.find((m) => String(m) === value);
+					if (months !== undefined) ctrl.setShow(mode, id, { months: months satisfies TrendMonths });
+				}}
+			/>
+		</div>
+	);
+}
+
 /** An Insights card (MR-230): it reads the dashboard controller's one shared read, so with no controller (the gallery's dashboard states) it draws nothing. */
-const insights = (id: InsightsWidgetId): WidgetView => ({
-	render: ({ ctrl }) => (ctrl === undefined ? null : <InsightsWidget id={id} ctrl={ctrl} />),
+const insights = (id: InsightsWidgetId, settingsView?: WidgetView["settingsView"]): WidgetView => ({
+	render: ({ ctrl, widget, insightsMonths }) =>
+		ctrl === undefined ? null : (
+			<InsightsWidget id={id} ctrl={ctrl} months={widget.show.months} pageMonths={insightsMonths} />
+		),
+	...(settingsView === undefined ? {} : { settingsView }),
 });
 
 /** Every widget's view. A new id in the core table is a type error here until it has one. */
@@ -284,7 +311,7 @@ export const WIDGET_VIEWS: Readonly<Record<MovableWidgetId, WidgetView>> = {
 	"insights-month": insights("insights-month"),
 	"insights-envelopes": insights("insights-envelopes"),
 	"insights-stores": insights("insights-stores"),
-	"insights-trend": insights("insights-trend"),
+	"insights-trend": insights("insights-trend", MonthsSettings),
 	"insights-tags": insights("insights-tags"),
 	// The Year in review card reads on its own (the controller's `yearReview`); with no controller (the gallery's plain views) it draws nothing.
 	"year-review": { render: ({ ctrl }) => (ctrl === undefined ? null : <YearReviewWidget ctrl={ctrl} />) },
@@ -326,5 +353,17 @@ export function cardBody(
 		);
 	}
 	if (!isMovableWidget(widget.id)) return null;
-	return WIDGET_VIEWS[widget.id].render({ home, widget, ctrl, noteInStatus: isShown("needs-note") });
+	// Every Insights card asks for the same read, wide enough for the widest Last few months card on this screen, so a page with
+	// Highlights and a twelve-month card makes one request (six, then twelve, would be two).
+	const insightsMonths = layout.reduce(
+		(most, w) => (w.id === "insights-trend" && w.shown && !w.hidden ? Math.max(most, w.show.months) : most),
+		0,
+	);
+	return WIDGET_VIEWS[widget.id].render({
+		home,
+		widget,
+		ctrl,
+		insightsMonths,
+		noteInStatus: isShown("needs-note"),
+	});
 }

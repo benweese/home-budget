@@ -1,4 +1,4 @@
-import { ADMIN_FALLBACK_NAME, lineNoteForm, type IsoDate } from "@home-budget/core";
+import { ADMIN_FALLBACK_NAME, isIsoDate, lineNoteForm, type IsoDate } from "@home-budget/core";
 import { useEffect, useState } from "preact/hooks";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { AskBobDock } from "../bob/AskBobDock.tsx";
@@ -8,6 +8,7 @@ import { createOccurrenceController, type OccurrenceController } from "./occurre
 import { createFlagsController } from "../flags/flags-controller.ts";
 import { FlagsContext } from "../flags/flags-context.ts";
 import { useFlagFocus } from "../flags/use-flag-focus.ts";
+import { RuleOffer } from "../rule-offer/RuleOffer.tsx";
 import { FindFixPanel } from "./find/FindFixPanel.tsx";
 import { createLineNoteController } from "./line-note-controller.ts";
 import { LineNoteContext, type LineNoteContextValue } from "./LineNote.tsx";
@@ -71,6 +72,11 @@ function uiOf(ctrl: LedgerController): LedgerUi {
 			ctrl.eUndoing.value !== undefined,
 		reordering: ctrl.reordering.value,
 		reorderFocus: ctrl.reorderFocus.value,
+		place:
+			ctrl.placing.value === undefined
+				? undefined
+				: { entryId: ctrl.placing.value.entryId, form: ctrl.placeForm.value, error: ctrl.placeError.value },
+		placeFocus: ctrl.placeFocus.value,
 		editOpenId: ctrl.editId.value,
 		editFocus: ctrl.eFocus.value,
 	};
@@ -181,7 +187,19 @@ const actionsOf = (
 		toggle: ctrl.toggleReordering,
 		step: ctrl.reorderStep,
 		onto: ctrl.reorderOnto,
+		onDay: (entryId, dayKey) => {
+			if (isIsoDate(dayKey)) ctrl.placeOnDay(entryId, dayKey);
+		},
 		reset: ctrl.resetOrder,
+		place: {
+			open: ctrl.openPlace,
+			day: ctrl.pickPlaceDay,
+			position: ctrl.pickPlacePosition,
+			move: () => {
+				void ctrl.submitPlace();
+			},
+			cancel: ctrl.closePlace,
+		},
 	},
 	edit: {
 		setAmount: ctrl.setEditAmount,
@@ -263,6 +281,7 @@ export function LedgerPage({ source }: { source: DataSource }) {
 							void ctrl.start();
 						}}
 					/>
+					<RuleOffer ctrl={ctrl.ruleOffer} />
 					{state.kind === "ready" && (
 						<LedgerReady
 							view={state.view}

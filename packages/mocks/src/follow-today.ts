@@ -38,6 +38,7 @@ import {
 	type PullFacts,
 	type ReconcilePageEntry,
 	type ReconcileSnapshot,
+	type UndoOffer,
 	type RecurringFacts,
 	type RunFacts,
 	type Schedule,
@@ -216,7 +217,17 @@ function shiftPageEntry(entry: ReconcilePageEntry, days: number): ReconcilePageE
 }
 
 function shiftRun(run: RunFacts, days: number): RunFacts {
-	return { ...run, startedAt: shiftInstant(run.startedAt, days) };
+	return {
+		...run,
+		startedAt: shiftInstant(run.startedAt, days),
+		...(run.undoneAt === undefined ? {} : { undoneAt: shiftInstant(run.undoneAt, days) }),
+	};
+}
+
+function shiftUndo(undo: UndoOffer | undefined, days: number): UndoOffer | undefined {
+	if (undo === undefined || undo.kind === "none") return undo;
+	const run = { ...undo.run, startedAt: shiftInstant(undo.run.startedAt, days) };
+	return undo.kind === "ready" ? { ...undo, run } : { ...undo, run, at: shiftInstant(undo.at, days) };
 }
 
 function shiftPull(pull: PullFacts, days: number): PullFacts {
@@ -231,8 +242,10 @@ function shiftPull(pull: PullFacts, days: number): PullFacts {
 export function shiftReconcileSnapshot(snapshot: ReconcileSnapshot, days: number): ReconcileSnapshot {
 	if (days === 0) return snapshot;
 	const { needsAdmin } = snapshot;
+	const undo = shiftUndo(snapshot.undo, days);
 	return {
 		...snapshot,
+		...(undo === undefined ? {} : { undo }),
 		runs: snapshot.runs.map((r) => shiftRun(r, days)),
 		pulls: snapshot.pulls.map((p) => shiftPull(p, days)),
 		needsAdmin: {
