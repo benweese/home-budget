@@ -141,6 +141,9 @@ describe("the migrations", () => {
 			"bob_proposals_payload_fixed",
 			"bob_proposals_decided_final",
 			"flag_dismissals_no_update",
+			"reconcile_undos_no_update",
+			"reconcile_changes_fixed",
+			"reconcile_changes_undone_once",
 			"flag_asks_no_update",
 			"entry_flag_marks_no_update",
 			"occurrence_changes_no_update",
@@ -155,6 +158,6 @@ describe("the migrations", () => {
 			"tags_name_key",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(25);
+		expect(history).toHaveLength(27);
 	});
 });

@@ -538,6 +538,48 @@ A recurring item (a bill, a subscription, a paycheck) puts a planned line on the
 - **MR-350: The low-balance warning.** The **floor** is the household's cushion setting unless a separate one is set in Settings (`low_balance_floor`, whole cents, $0.00 or more; blank or unreadable counts as not set). When the forecast (the one the dashboard shows, MR-100) has a day in **today and the next 5 days** that **ends under the floor** (strictly under: a day that ends exactly at the floor is fine; a floor of $0.00 is only about a balance below zero), the app posts one Discord message about the **first such day**: the day, how far away it is, the balance it ends at, and the bills behind it. The bills are the day's money-out entries and recurring items, biggest first, and **a private line keeps its amount and loses its name** (the Discord rule, as in the morning brief). They are named only when the day before ended at or above the floor; a balance already under the floor says so instead. An envelope's held-back money is not a bill. **Old or missing bank data says nothing either way:** with the dashboard's out-of-date banner showing, or nothing to judge yet (the bank never read, no paycheck set up), no message is sent, because a wrong balance would raise a false alarm. **One ping per dip:** a dip is the day, and it is posted once; the same day is posted again only when it now ends at least **$50.00** lower than the lowest figure already posted for it, and a dip on another day is a new dip. **A dip that clears and comes back is the same dip:** if the forecast climbs back over the floor (a paycheck lands early, a bill is pushed) and later dips again on the same day, nothing is sent unless it now ends at least $50.00 lower than the lowest figure already posted for that day. Nothing is remembered about the dip clearing. The look-ahead and the $50.00 are constants (`LOW_BALANCE_LOOK_AHEAD_DAYS`, `LOW_BALANCE_WORSEN_CENTS`), not Settings.
   - Example: on Thu, Dec 3 the Addams household is forecast at $7,553.40 on Sat, Dec 5 (after Thing's manicure, −$35.00) before a $2,800.00 Gargoyle repair and a private $150.00 bill planned that day. With a floor of $5,000.00 the first day under it is Sat, Dec 5 (2 days away), ending at $4,603.40, which is $396.60 under; the bills behind it are the Gargoyle repair −$2,800.00, a private bill −$150.00 (no name) and Thing's manicure −$35.00. It is posted once; a second post for the same day needs it to end at $4,553.40 or less.
 
+## Undoing a reconcile
+
+An admin can take back what the last reconcile wrote. The pure parts are in `packages/core/src/reconcile-undo.ts` (`undoTarget`,
+`planUndo`, `skippedBankLines`, `withoutSkippedAdds`) and `audit-history.ts`; the Worker's are `apps/worker/src/api/reconcile-undo.ts` and
+`audit-history-data.ts`. Nothing about an amount or a name is kept for it: the change rows hold ids and, for a changed line, the
+columns it had before. ([Reconcile page](./reconcile-page#undo-the-last-reconcile))
+
+- **MR-370: Undo the last reconcile.** Only **the newest live run that worked and wrote something** (added or changed at least one line) can
+  be undone, and **once**. Quiet hourly runs, dry runs and failed runs wrote nothing and are skipped over; after an undo the page says
+  `Undone <when>.` and offers nothing older. A line is taken back **only if nothing has touched it since the run**: it is not archived and
+  its `updated_at` is still the run's own moment (a person's edit, an unlock, a later run and an earlier undo all move it, so one
+  comparison covers them). A line that was edited since is **left alone and counted** ("1 line was edited since, left alone"); one that
+  was removed since is counted as gone. A **lock** alone is not a reason to leave a line: the run locks every line it adds, and undoing
+  the run is the one thing that takes them back. Taking back means: a line the run **added** is **archived** (never deleted); a line the run
+  **changed** gets back the columns it had before (and its roll-forward state, but only where that state is still what the run left: a later
+  quiet run may have rewritten it); bank balances are facts from the bank and are not changed. A run that only moved a roll-forward state
+  (no change to the entry itself) is **neither recorded nor undone**. A run's "changed" count is the changes that **landed**: a run whose
+  changes all lost a race to a person's edit wrote nothing, and is never the run offered. **The press names the run:** the confirm question
+  is about one run, and the press carries its id; if a pull has written since the page was read, the newest run is another one and the
+  press is refused as out of date, writing nothing. Everything is written in **one guarded batch** that only takes effect if no newer
+  live run wrote since and no undo of this run exists, so a double press or a race writes once (audit lines included); the same request
+  id answers the same words. The change rows keep a small `before_json` (about 300 to 400 bytes) for every rolled or changed line and are
+  never purged (about 1 MB a year at household scale). Only an admin can see or press it
+  (a Member gets a 403 and no mention of it).
+  - Example: Dec 4's run added the Crypt Coffee Cart line and changed the Raven's Roost line; after it, Morticia edited the Roost line.
+    Undo archives the coffee line, leaves the Roost line alone and says "Undone. 1 line taken back. 1 line was edited since, so it was
+    left alone." A second press is refused as already undone.
+
+- **MR-371: The change history, and bank lines an undo took back are not added again.** The history is a read-only list of audit
+  lines, newest first, **25 at a time**, filtered by area (Reconcile, Ledger lines, Names and rules, Envelopes and plans, Settings and bank,
+  Accounts and people, Other). Each line is **who, what kind of change, what kind of thing and when**, in plain words, with at most two counts
+  for a reconcile run (added and changed): **never an amount, a note, a merchant or an envelope's name, and never the before-and-after
+  text** the audit also keeps. Work the app does for itself (queued jobs, ledger bookkeeping) and the per-line lines an undo writes are not
+  listed. Only an admin can read it. **Never added again:** when an undo takes back a line a run **added**, the bank line it came from
+  (its opaque id) is remembered, and later pulls **never create a new entry for it**. The line is still read and matched like any other,
+  so after an alias fix it can confirm the planned entry it belongs to (the usual reason to undo); it is just not counted as one to add.
+  A blank bank id names no line in particular and is not remembered. A line the run only **changed** is not remembered: if the bank still shows it the same way, the next pull applies the change
+  again as a new run (which can be undone in turn). Nobody can un-skip a bank line from the app; the admin adds the line by hand in the Ledger.
+  - Example: the run that added the Crypt Coffee Cart line is undone; the 9:00 pull sees the same bank line and adds nothing for it, while
+    a new bank line for a different amount at the same store is added as usual. The history shows "Reconcile: ran and added 1 line and changed
+    1 line", then the undo with the time and who pressed it, and no amount.
+
 ## Savings plans
 
 A savings plan answers "I want something that costs this much: how long do I have, and what do I set aside?" In `packages/core/src/plans/`: `slots.ts` (the set-aside days and the headroom), `plan.ts` (`planSavings`), `review.ts` (`reviewPlan`), `proposal.ts` (the one write path's checks) and `page.ts` (the page's view model). The app does all of the arithmetic in whole cents; Bob and the page only word what these functions return. Nothing here moves money: a plan is a note on an envelope and the saved money it has set aside.
