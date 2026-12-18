@@ -96,7 +96,7 @@ buttons that add or change a debt.
 
 ## The API (Worker)
 
-Debts live in the `debts` table (migration 0045). All routes sit under `/api/debts`; the shapes are the schemas in
+Debts live in the `debts` table (migration 0048). All routes sit under `/api/debts`; the shapes are the schemas in
 `packages/core/src/debts-api-wire.ts`, imported from `@home-budget/core/wire`.
 
 | Route                          | Who              | Body                                           | Answer                  |

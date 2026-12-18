@@ -25,9 +25,11 @@ import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
 import { ReportPage } from "./pages/report/ReportPage.tsx";
 import { BillCalendarPage } from "./pages/bill-calendar/BillCalendarPage.tsx";
 import { DebtsPage } from "./pages/debts/DebtsPage.tsx";
+import { PlannedPage } from "./pages/planned/PlannedPage.tsx";
 import { PlansPage } from "./pages/plans/PlansPage.tsx";
 import { WhatIfPage } from "./pages/what-if/WhatIfPage.tsx";
 import { YearReviewPage } from "./pages/year-review/YearReviewPage.tsx";
+import { RecapPage } from "./pages/recap/RecapPage.tsx";
 import { EnvelopeChargesPage } from "./pages/envelope-charges/EnvelopeChargesPage.tsx";
 import { MoneyMovementsPage } from "./pages/money-movements/MoneyMovementsPage.tsx";
 import { LedgerPage } from "./pages/ledger/LedgerPage.tsx";
@@ -390,6 +392,23 @@ export function DebtsRoute({ load = getDataSource }: { load?: () => Promise<Data
 	);
 }
 
+/** Planned costs: both people use it (the adder or the admin changes a row), so it needs no role here. */
+export function PlannedCostsRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <PlannedPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Planned costs</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
 /** What if: both people use it, and it only reads Partner's snapshot (nothing is saved), so it needs no role. */
 export function WhatIfRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const [state, retry] = useLoaded(load);
@@ -397,6 +416,23 @@ export function WhatIfRoute({ load = getDataSource }: { load?: () => Promise<Dat
 	return (
 		<div class="route-note">
 			<h1 class="page-title">What if</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/** Monthly recap: both people read it and the Worker decides what each may see by name, so it needs no role. */
+export function RecapRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <RecapPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Monthly recap</h1>
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"
@@ -645,6 +681,12 @@ export const routes: readonly Route[] = [
 		render: () => <DebtsRoute />,
 	},
 	{
+		path: PATHS.planned,
+		title: "Planned costs",
+		nav: "Planned costs",
+		render: () => <PlannedCostsRoute />,
+	},
+	{
 		path: PATHS.whatIf,
 		title: "What if",
 		nav: "What if",
@@ -766,6 +808,15 @@ export const routes: readonly Route[] = [
 		about:
 			"Where the year's money went: what each envelope took, the stores you spent most at, what the funds saved and seven short insights.",
 		render: () => <YearReviewRoute />,
+	},
+	{
+		path: PATHS.recap,
+		title: "Monthly recap",
+		nav: "Monthly recap",
+		home: "account",
+		about:
+			"How last month went against the average of the six before it, by envelope and store, and who spent it.",
+		render: () => <RecapRoute />,
 	},
 	{
 		path: PATHS.report,

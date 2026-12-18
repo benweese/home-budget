@@ -205,6 +205,7 @@ test("the Menu tab opens the modal panel with the whole list (Dashboard, Envelop
 		"Envelopes",
 		"Savings plans",
 		"Debts",
+		"Planned costs",
 		"What if",
 		"Ask Bob",
 	]);

@@ -25,7 +25,7 @@ const mark = (entryId: string, over: Partial<FlagMark> = {}): FlagMark => ({
 
 const NOW = new Date("2026-12-03T20:00:00Z");
 const viewFor = (viewerId: string, raw: ReturnType<typeof computeFlags>, dismissed = new Set<string>()) =>
-	flagsFor(raw, { viewerId, dismissed, now: NOW, timeZone: "America/New_York" });
+	flagsFor(raw, { viewerIsAdmin: true, viewerId, dismissed, now: NOW, timeZone: "America/New_York" });
 
 describe("look-later (MR-248 to MR-250)", () => {
 	it("raises nothing without marks, and nothing for a mark whose line is not there", () => {
@@ -181,6 +181,7 @@ describe("look-later (MR-248 to MR-250)", () => {
 		);
 		const answered = new Set([raw[0]?.id ?? ""]);
 		const view = flagsFor(raw, {
+			viewerIsAdmin: true,
 			viewerId: "gomez",
 			dismissed: answered,
 			now: NOW,

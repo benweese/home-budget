@@ -237,6 +237,7 @@ describe("big-charge (MR-240)", () => {
 		];
 		const raw = computeFlags(input({ entries }));
 		const other = flagsFor(raw, {
+			viewerIsAdmin: true,
 			viewerId: "gomez",
 			dismissed: new Set(),
 			now: new Date("2026-12-03T20:00:00Z"),
@@ -249,6 +250,7 @@ describe("big-charge (MR-240)", () => {
 		);
 		expect(JSON.stringify(other)).not.toContain("Gloom");
 		const owner = flagsFor(raw, {
+			viewerIsAdmin: true,
 			viewerId: "morticia",
 			dismissed: new Set(),
 			now: new Date("2026-12-03T20:00:00Z"),
@@ -295,6 +297,7 @@ describe("big-charge (MR-240)", () => {
 		expect(raw[0]?.name?.length).toBeLessThanOrEqual(80);
 		expect(raw[0]?.name?.endsWith("…")).toBe(true);
 		const view = flagsFor(raw, {
+			viewerIsAdmin: true,
 			viewerId: "gomez",
 			dismissed: new Set(),
 			now: new Date("2026-12-03T20:00:00Z"),

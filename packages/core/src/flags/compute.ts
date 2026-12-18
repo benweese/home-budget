@@ -1,5 +1,5 @@
 /**
- * Warning flags, put together: `computeFlags` runs the eight rules over one input and sorts what they raise; `flagsFor` turns that
+ * Warning flags, put together: `computeFlags` runs the ten rules over one input and sorts what they raise; `flagsFor` turns that
  * into what one person is sent (the dismissed ones taken out, the names of what is private to someone else withheld, the
  * highest ones kept). The Worker and the demo both call these two and nothing else: there is no flag logic outside this folder.
  */
@@ -7,26 +7,30 @@
 import { dateInZone, type IsoDate } from "../dates.ts";
 import { formatMoment } from "../format.ts";
 import { updatedAtOf } from "../freshness.ts";
+import { bigBillFlags } from "./big-bill.ts";
 import { bigChargeFlags } from "./big-charge.ts";
 import { canaryHitFlags } from "./canary-hit.ts";
 import { doubleChargeFlags } from "./double-charge.ts";
+import { largeDepositFlags } from "./large-deposit.ts";
 import { lookLaterFlags } from "./look-later.ts";
 import { envelopePaceFlags } from "./envelope-pace.ts";
 import { missingBillFlags } from "./missing-bill.ts";
 import { newSubscriptionFlags } from "./new-subscription.ts";
 import { priceUpFlags } from "./price-up.ts";
+import { probablyEndedFlags } from "./probably-ended.ts";
 import { compareFlags } from "./shared.ts";
 import {
 	FLAG_LIMITS,
 	type Flag,
 	type FlagAsk,
 	type FlagOptions,
+	type FlagRule,
 	type FlagsInput,
 	type RawFlag,
 } from "./types.ts";
 
 /**
- * Every flag the eight rules raise for this input, highest severity first, then newest day, then id. Not capped and not
+ * Every flag the ten rules raise for this input, highest severity first, then newest day, then id. Not capped and not
  * filtered: a dismissal is the caller's (the Worker keeps them), and `flagsFor` caps what is shown. Pure: the same input gives the
  * same flags with the same ids, in the same order.
  */
@@ -41,6 +45,9 @@ export function computeFlags(input: FlagsInput, options: FlagOptions = {}): RawF
 		...canaryHitFlags(input),
 		...lookLaterFlags(input),
 		...priceUpFlags(input, limits),
+		...largeDepositFlags(input, limits),
+		...bigBillFlags(input, limits),
+		...probablyEndedFlags(input, limits),
 	].sort(compareFlags);
 }
 
@@ -80,6 +87,8 @@ export interface FlagAskedBy {
 /** What `flagsFor` takes besides the flags. */
 export interface FlagsForOptions {
 	readonly viewerId: string;
+	/** Whether the viewer is the admin: a flag about savings (the large-deposit rule) is sent to the admin only (MR-401). */
+	readonly viewerIsAdmin: boolean;
 	/** Ids that are dismissed (and not snoozed away or undone): the Worker reads them. */
 	readonly dismissed: ReadonlySet<string>;
 	/** Flag ids a Member asked the admin to update (MR-282), with who asked. Left out = none. */
@@ -112,19 +121,41 @@ export interface FlagsView {
 
 export const FLAGS_EMPTY_TEXT = "Nothing looks off.";
 
+/** The rules whose flags only the admin is sent: they speak of savings. */
+export const ADMIN_ONLY_RULES: ReadonlySet<FlagRule> = new Set<FlagRule>(["large-deposit"]);
+
 /** The flags one person is sent. */
 export function flagsFor(raw: readonly RawFlag[], options: FlagsForOptions): FlagsView {
 	const max = options.maxFlags ?? FLAG_LIMITS.maxFlags;
 	const today = dateInZone(options.now, options.timeZone);
-	const open = raw.filter((flag) => !options.dismissed.has(flag.id));
+	const seen = raw.filter((flag) => options.viewerIsAdmin || !ADMIN_ONLY_RULES.has(flag.rule));
+	// A bill with an open "Probably ended?" question has no "hasn't shown up" flag too (MR-391). Answering the question ("No, it's still
+	// going") brings the late-bill flag back, so a bill that goes on being unpaid is never left with no flag at all.
+	const askedItems = new Set(
+		seen.flatMap((flag) =>
+			flag.rule === "probably-ended" &&
+			!options.dismissed.has(flag.id) &&
+			flag.subject.recurringId !== undefined
+				? [flag.subject.recurringId]
+				: [],
+		),
+	);
+	const shadowed = (flag: RawFlag): boolean =>
+		flag.rule === "missing-bill" &&
+		flag.subject.recurringId !== undefined &&
+		askedItems.has(flag.subject.recurringId);
+	const considered = seen.filter((flag) => !shadowed(flag));
+	const open = considered.filter((flag) => !options.dismissed.has(flag.id));
 	return {
 		today,
 		flags: open
 			.slice(0, max)
 			.map((flag) => flagForViewer(flag, options.viewerId, options.asked?.get(flag.id))),
 		moreCount: Math.max(0, open.length - max),
-		dismissedCount: raw.length - open.length,
-		markedEntryIds: raw.filter((flag) => flag.rule === "look-later").flatMap((flag) => flag.subject.entryIds),
+		dismissedCount: considered.length - open.length,
+		markedEntryIds: seen
+			.filter((flag) => flag.rule === "look-later")
+			.flatMap((flag) => flag.subject.entryIds),
 		checkedText: `Checked ${formatMoment(updatedAtOf(options.now.getTime(), today, options.timeZone))}.`,
 		emptyText: FLAGS_EMPTY_TEXT,
 	};

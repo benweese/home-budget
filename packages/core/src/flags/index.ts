@@ -1,5 +1,5 @@
 export * from "./types.ts";
-export { computeFlags, flagsFor, flagForViewer, FLAGS_EMPTY_TEXT } from "./compute.ts";
+export { computeFlags, flagsFor, ADMIN_ONLY_RULES, flagForViewer, FLAGS_EMPTY_TEXT } from "./compute.ts";
 export type { FlagAskedBy, FlagsForOptions, FlagsView } from "./compute.ts";
 export { flagId, stableHash, merchantKeyOf, chargeStandsForItem, RULE_WORDS } from "./shared.ts";
 export { bigChargeFlags, bigChargeReason, bigChargeSeverity } from "./big-charge.ts";
@@ -21,6 +21,16 @@ export {
 export { lastPostedCents } from "./last-posted.ts";
 export { envelopePaceFlags, paceReason, paceSeverity, plannedReason } from "./envelope-pace.ts";
 export { priceUpFlags, priceUpReason, priceUpSeverity, risePercentOf, isPriceWatched } from "./price-up.ts";
+export { largeDepositFlags, largeDepositReason, largeDepositSeverity } from "./large-deposit.ts";
+export {
+	bigBillFlags,
+	bigBillReason,
+	bigBillSeverity,
+	bigBillStage,
+	isBigBillItem,
+	perPaycheckCents,
+} from "./big-bill.ts";
+export { probablyEndedFlags, probablyEndedReason, endDayFor } from "./probably-ended.ts";
 export { canaryHitFlags, canaryHitReason } from "./canary-hit.ts";
 export { lookLaterFlags, lookLaterReason, MARK_LIMIT, MARK_LIMIT_WORDS } from "./look-later.ts";
 export {

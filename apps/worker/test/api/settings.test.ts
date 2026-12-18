@@ -548,6 +548,7 @@ describe("the catalog matches what the app reads", () => {
 				SETTING_KEYS.adminPhone,
 				SETTING_KEYS.discordUserAdmin,
 				SETTING_KEYS.discordUserMember,
+				SETTING_KEYS.backupFundTarget,
 				SETTING_KEYS.familyLenderName,
 				SETTING_KEYS.hoursPerWeek,
 				SETTING_KEYS.tagAliases,

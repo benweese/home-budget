@@ -375,8 +375,8 @@ export function mortgageResponse(
 }
 
 export interface ForecastLineView {
-	readonly kind: "entry" | "recurring" | "reserve";
-	/** The entry's id, the recurring item's id or the envelope's id. */
+	readonly kind: "entry" | "recurring" | "planned-cost" | "reserve";
+	/** The entry's id, the recurring item's id, the planned cost's id or the envelope's id. */
 	readonly refId: string;
 	/** An entry's note or a recurring item's name; null for a reserve. */
 	readonly label: string | null;
@@ -456,6 +456,17 @@ export function forecastResponse(
 						status: null,
 						pastDue: false,
 						paycheck: line.paycheck ?? null,
+					};
+				}
+				if (line.kind === "planned-cost") {
+					return {
+						kind: "planned-cost",
+						refId: line.plannedId,
+						label: line.name,
+						amountCents: line.amountCents,
+						status: null,
+						pastDue: line.pastDue,
+						paycheck: null,
 					};
 				}
 				return {

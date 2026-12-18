@@ -2353,6 +2353,102 @@ interactions.push(
 	},
 );
 
+// Planned costs (/planned-costs): the admin's list (every row his), the Member's (only her own rows), no list yet, the list out of date, the add form and every
+// mistake on its field, a cost saved, a change, Remove asking first and removing, and the menu.
+const PLANNED = "planned-costs?as=admin&planned=list";
+const onPlanned =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("heading", { name: "Needs", level: 2 }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+interactions.push(
+	{
+		name: "planned costs: the admin's list with a Yes, a No and a Needs a day",
+		path: PLANNED,
+		forced: true,
+		run: onPlanned(),
+	},
+	{
+		name: "planned costs: the Member's list",
+		path: "planned-costs?as=member&planned=list",
+		forced: true,
+		run: onPlanned(),
+	},
+	{
+		name: "planned costs: numbers out of date",
+		path: "planned-costs?as=admin&planned=list&mock=stale",
+		run: onPlanned(),
+	},
+	{
+		name: "planned costs: nothing planned yet",
+		path: "planned-costs?as=admin&planned=empty",
+		run: async (p) => {
+			await p.getByRole("heading", { name: "Nothing planned yet" }).waitFor({ timeout: 10_000 });
+		},
+	},
+	{
+		name: "planned costs: Add a planned cost open",
+		path: PLANNED,
+		forced: true,
+		run: onPlanned(press("Add a planned cost"), (p) =>
+			p.getByRole("heading", { name: "Add a planned cost", level: 2 }).waitFor(),
+		),
+	},
+	{
+		name: "planned costs: every mistake on its field, with the summary",
+		path: PLANNED,
+		run: onPlanned(press("Add a planned cost"), press("Save"), (p) =>
+			p.getByRole("heading", { name: "There is a problem" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "planned costs: a cost saved",
+		path: PLANNED,
+		forced: true,
+		run: onPlanned(
+			press("Add a planned cost"),
+			async (p) => {
+				await p.getByLabel("What is it?").fill("Mausoleum paint");
+				await p.getByLabel("What does it cost?").fill("75.50");
+				await p.getByRole("radio", { name: "Want", exact: true }).check();
+				await p.getByLabel("Event").fill("Spring sale");
+			},
+			press("Save"),
+			(p) => p.getByText("Saved.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "planned costs: Change a cost",
+		path: PLANNED,
+		run: onPlanned(press(/^Change: Gargoyle repair/), (p) =>
+			p.getByRole("heading", { name: "Change this planned cost", level: 2 }).waitFor(),
+		),
+	},
+	{
+		name: "planned costs: Remove asks first",
+		path: PLANNED,
+		run: onPlanned(press(/^Remove: Chandelier/), (p) =>
+			p.getByText("Remove this planned cost?").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "planned costs: Remove then Yes, remove it",
+		path: PLANNED,
+		run: onPlanned(press(/^Remove: Chandelier/), press(/^Yes, remove it: Chandelier/), (p) =>
+			p.getByText("Removed.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "planned costs: the Menu lists Planned costs for both",
+		path: PLANNED,
+		run: onPlanned(async (p) => {
+			await openPageMenu(p);
+			await p.getByRole("link", { name: "Planned costs" }).first().waitFor();
+		}),
+	},
+);
+
 // The docked Ask Bob box (under the heading of Can I spend this?, the Dashboard, the Ledger and Envelopes): its suggested questions in the
 // fold, an answer in place, a typed question (the demo says it needs the real app), Ask with nothing typed, Close, and the Member's box.
 const dockField = (page) => page.getByRole("textbox", { name: "Ask Bob", exact: true });
@@ -2568,7 +2664,7 @@ interactions.push(
 		path: VALUES,
 		run: onValues(
 			(p) => p.getByRole("textbox", { name: "Find a setting" }).fill("cushion"),
-			(p) => p.getByText("Showing 1 of 26.", { exact: false }).waitFor({ timeout: 5_000 }),
+			(p) => p.getByText("Showing 1 of 27.", { exact: false }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -3577,6 +3673,13 @@ const result = await runA11yChecks({
 				"debts?as=admin&mock=loading",
 				"debts?as=admin&mock=error",
 				"plans",
+				"planned-costs?as=admin&planned=list",
+				"planned-costs?as=member&planned=list",
+				"planned-costs?as=admin&planned=empty",
+				"planned-costs?as=admin&planned=list&mock=stale",
+				"planned-costs?as=admin&mock=loading",
+				"planned-costs?as=admin&mock=error",
+				"planned-costs",
 				"report?as=member",
 				"report?as=admin",
 				"report?as=member&bugreport=off",

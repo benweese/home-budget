@@ -100,13 +100,15 @@ page shows only connected or not connected, and a disconnect sets the column bac
 
 ### Matching words
 
-| Table             | What it holds                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------ |
-| `aliases`         | Words that pick out a merchant, with its usual envelope and owner.                   |
-| `money_movements` | Words that mean a kind of money movement (the kinds themselves are fixed in code).   |
-| `cards`           | A card's last four digits and whose it is, with dates.                               |
-| `tags`            | The defined tag list: a name, a label and a note for each, and when it was archived. |
-| `accounts`        | Which bank account is checking, savings or the trust, and the bank's last balances.  |
+| Table             | What it holds                                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `aliases`         | Words that pick out a merchant, with its usual envelope and owner.                                                                   |
+| `money_movements` | Words that mean a kind of money movement (the kinds themselves are fixed in code).                                                   |
+| `cards`           | A card's last four digits and whose it is, with dates.                                                                               |
+| `tags`            | The defined tag list: a name, a label and a note for each, and when it was archived.                                                 |
+| `planned_costs`   | Costs the household plans for: a name, an amount, a day or an event, need or want, who added it, and when it was removed (archived). |
+| `sale_events`     | A one-off sale: name, word, first and last day (both included) and budget in cents.                                                  |
+| `accounts`        | Which bank account is checking, savings or the trust, and the bank's last balances.                                                  |
 
 ### The bank and what reconcile did
 
@@ -124,7 +126,7 @@ page shows only connected or not connected, and a disconnect sets the column bac
 | `entry_flag_marks`   | The "look at this later" marks on Ledger lines (MR-248 to MR-250): one row per press (the line's id, marked or taken off, who, when). The newest row for a line says which; the household's, so either person marks for both. Never changed after it is written, and the line id is not a foreign key (a removed line keeps its history).                                                                                                                                                                                                                                                                                     |
 | `occurrence_changes` | One planned date of a recurring item changed or skipped on its own (MR-251 to MR-253): one row per press (the item, the schedule's own day, skip / override / restore, the new amount, name or day, who, when). The newest row for an (item, day) is in force; Put it back is a `restore` row. The recurring item is never touched. Never changed after it is written.                                                                                                                                                                                                                                                        |
 | `bob_proposals`      | What Bob suggested that writes (ADR 0030): who it is for, the channel, the payload core made, the words shown, a status and the answer; a row is decided once and kept (never deleted or replaced), an Undo is a row that points at the one it takes back. A suggestion lasts 15 minutes.                                                                                                                                                                                                                                                                                                                                     |
-| `debts`              | What the household owes (MR-420 to MR-425, migration 0045): a name, a kind, the balance and the day it was entered, the rate in basis points, the monthly payment, an end day or a store deal's deadline, the interest held back so far, the status (active or paid off) and the day it was paid off, and the recurring item that pays it (one item belongs to one debt, ever). Edited in place with an audit line; never deleted: paying off sets the status, the day and a balance of 0. The CHECKs say what core's `debtCheck` says.                                                                                       |
+| `debts`              | What the household owes (MR-420 to MR-425, migration 0048): a name, a kind, the balance and the day it was entered, the rate in basis points, the monthly payment, an end day or a store deal's deadline, the interest held back so far, the status (active or paid off) and the day it was paid off, and the recurring item that pays it (one item belongs to one debt, ever). Edited in place with an audit line; never deleted: paying off sets the status, the day and a balance of 0. The CHECKs say what core's `debtCheck` says.                                                                                       |
 
 ### What is computed, never stored
 
@@ -178,7 +180,9 @@ The app has two roles, set on the person's row in `people`. A person with no rol
 | Undo an entry they added                                                                            | Yes   | Yes    |
 | Undo an entry somebody else added                                                                   | Yes   | No     |
 | Read Settings and the recurring items, aliases, cards, tags, money movements                        | Yes   | No     |
-| Read the tags to pick from (the ones not archived)                                                  | Yes   | Yes    |
+| Read the tags to pick from (the ones not archived, and the sale events on now or coming)            | Yes   | Yes    |
+| Read the sale events and what is left of each budget                                                | Yes   | Yes    |
+| Add or change a sale event                                                                          | Yes   | No     |
 | Read the SimpleFIN status and weekly envelope amounts                                               | Yes   | No     |
 | Paste a SimpleFIN setup token, or disconnect SimpleFIN                                              | Yes   | No     |
 | Add, change, close or reopen a custom or fund envelope, or put money into a fund                    | Yes   | Yes    |

@@ -54,6 +54,8 @@ export const settings: {
 	readonly salesTaxPlace: string;
 	/** Who the family loan is owed to: the optional `family_lender_name` Settings row (a made-up relative). */
 	readonly familyLenderName: string;
+	/** The backup fund target (the optional `backup_fund_target` row), in cents. */
+	readonly backupFundTargetCents: number;
 	/** Words that make a note or transfer memo mortgage money (typos included). */
 	readonly mortgageWords: readonly string[];
 	/** Words that make money in a paycheck, which reconcile keeps on its posted day. */
@@ -71,6 +73,7 @@ export const settings: {
 	familyLoanOwedCents: 1_300_000,
 	salesTaxPlace: DEFAULT_TAX_PLACE_ID,
 	familyLenderName: "Uncle Fester",
+	backupFundTargetCents: 1_000_000,
 	hoursPerWeek: 40,
 	mortgageWords: ["mortgage", "mortage"],
 	paycheckWords: ["payroll", "direct dep", "nightshade holdings"],

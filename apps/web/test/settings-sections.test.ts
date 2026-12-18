@@ -59,6 +59,7 @@ describe("the sections", () => {
 			"escrow",
 			"family_loan_owed",
 			"family_lender_name",
+			"backup_fund_target",
 			"add_sanity_cap",
 			"sales_tax_place",
 		]);
@@ -153,7 +154,7 @@ describe("the list of sections", () => {
 		const money = sectionEntry({ plan: plan("money"), shown: shownOf("money"), missing: [] });
 		expect(money.id).toBe("money");
 		expect(money.title).toBe("Money");
-		expect(money.summary).toBe("Cushion: $500.00, Escrow: Not set and 4 more");
+		expect(money.summary).toBe("Cushion: $500.00, Escrow: Not set and 5 more");
 		expect(money.flag).toBeUndefined();
 	});
 
@@ -189,7 +190,7 @@ describe("the list of sections", () => {
 			missing: [],
 			fact: "Fact: Yes",
 		});
-		expect(many.summary).toBe("Fact: Yes, Cushion: $500.00 and 5 more");
+		expect(many.summary).toBe("Fact: Yes, Cushion: $500.00 and 6 more");
 	});
 
 	it("falls back to the section's own line when a search leaves it nothing to sum up", () => {

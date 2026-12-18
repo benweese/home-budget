@@ -14,6 +14,7 @@ export const ADMIN_ACTIONS = {
 	aliases: "see or change the aliases",
 	cards: "see or change the cards",
 	tags: "see or change the defined tag list",
+	saleEvents: "add or change a sale event",
 	movements: "see or change the money movements",
 	simplefin: "see or change the SimpleFIN connection",
 	unlock: "unlock or lock again an entry, or unlock a day",
@@ -47,6 +48,7 @@ export function permissionsFor(role: "admin" | "member"): Record<AdminAction, bo
 		aliases: admin,
 		cards: admin,
 		tags: admin,
+		saleEvents: admin,
 		movements: admin,
 		simplefin: admin,
 		unlock: admin,
@@ -152,6 +154,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/insights", access: "any" },
 	// The Year in review's one read (MR-291 to MR-300): the year's spending by envelope and store, the funds and seven insights, built for whoever asks. Member and Admin; see routes/year-review.ts.
 	{ method: "GET", path: "/api/year-review", access: "any" },
+	// The monthly recap's one read (MR-410 to MR-416): one month against the average of the six before it, and who spent it, built for whoever asks (private amounts shown, names hidden). Member and Admin; see routes/recap.ts.
+	{ method: "GET", path: "/api/recap", access: "any" },
 	// The Envelopes page (MR-130 to MR-133): Member and Admin both read its data and save, close or reopen a custom or fund
 	// envelope (MR-132); no approval step, the audit line names the signed-in person. What stays locked for both (a weekly envelope,
 	// an archived one) and for both (another person's private envelope) is decided on the Worker's rows in routes/envelope-editor.ts.
@@ -245,6 +249,13 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/tags/snapshot", access: "admin", action: "tags" },
 	{ method: "POST", path: "/api/tags", access: "admin", action: "tags" },
 	{ method: "POST", path: "/api/tags/:id/archive", access: "admin", action: "tags" },
+	// Planned costs (MR-430 to MR-435): any signed-in person reads and adds; changing or removing a row is the adder's or the admin's, decided in the check. See routes/planned-costs.ts.
+	{ method: "GET", path: "/api/planned-costs", access: "any" },
+	{ method: "POST", path: "/api/planned-costs", access: "any" },
+	{ method: "POST", path: "/api/planned-costs/:id/remove", access: "any" },
+	// Sale events (MR-440 to MR-443): everyone reads what is left of each budget; only the Admin adds or changes one. See routes/sale-events.ts.
+	{ method: "GET", path: "/api/sale-events", access: "any" },
+	{ method: "POST", path: "/api/sale-events", access: "admin", action: "saleEvents" },
 	{ method: "GET", path: "/api/money-movements", access: "admin", action: "movements" },
 	// The Money movements page (MR-122): its data, saving a row and removing (archiving) one. Written for real.
 	{ method: "GET", path: "/api/money-movements/snapshot", access: "admin", action: "movements" },

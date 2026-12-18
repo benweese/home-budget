@@ -22,7 +22,9 @@ import type {
 	CardsSnapshot,
 	InsightsView,
 	YearReviewView,
+	RecapView,
 	TagsSnapshot,
+	PlannedCostsData,
 	IsoDate,
 	RecurringSnapshot,
 	EnvelopesSnapshot,
@@ -86,7 +88,14 @@ import type {
 	CardSaveBody,
 	CardSaveResult,
 	DefinedTagsList,
+	SaleEventSaveBody,
+	SaleEventSaveResult,
+	SaleEventsPage,
 	TagArchiveBody,
+	PlannedRemoveBody,
+	PlannedRemoveResult,
+	PlannedSaveBody,
+	PlannedSaveResult,
 	TagArchiveResult,
 	TagSaveBody,
 	TagSaveResult,
@@ -337,6 +346,12 @@ export type OccurrenceResult = OccurrenceAnswer;
 
 /** What {@link DataSource.undoTransaction} says when it worked: the Lynx Ledger deletes the transaction for good, no copy kept. */
 export { LEDGER_UNDONE_MESSAGE };
+
+/** What the Monthly recap is asked for. */
+export interface RecapAsk {
+	readonly month?: string | undefined;
+	readonly ownerId?: string | undefined;
+}
 
 export interface DataSource {
 	session(): Promise<Session>;
@@ -611,6 +626,20 @@ export interface DataSource {
 	 */
 	tagsSnapshot(): Promise<TagsSnapshot>;
 	/**
+	 * Everything the Planned costs page reads (both roles): Partner's snapshot, whose forecast already holds the needs that have a day, and
+	 * the list of planned costs (MR-430 to MR-435).
+	 */
+	plannedCosts(): Promise<PlannedCostsData>;
+	/**
+	 * Saves one planned cost (both roles; a change or remove is the adder's or the admin's): a new row, or the row named by `id` with the
+	 * `basis` the person saw. The server checks again on its own rows: a form that isn't good comes back `refused` with core's per-field words,
+	 * a row that changed since is `stale`, one that isn't there `gone`, someone else's `not yours`, and a full list `full`. A repeat of one
+	 * request id answers the same and writes once; the same id for another request rejects with a 409.
+	 */
+	savePlannedCost(body: PlannedSaveBody): Promise<PlannedSaveResult>;
+	/** Removes (archives) one planned cost, with the same answers as a save (`gone`, `stale`, `not yours`) and the same request-id rule. */
+	removePlannedCost(id: string, body: PlannedRemoveBody): Promise<PlannedRemoveResult>;
+	/**
 	 * Saves one tag row (admin only): a new row, or the row named by `id` (with the `basis` the person saw; only its label and note
 	 * change). The server checks again on its own rows: a form that isn't good comes back `refused` with core's per-field words, a
 	 * row that changed since it was read as `stale`, one that is no longer there as `gone` (all answers, not errors). Hand in the
@@ -622,6 +651,18 @@ export interface DataSource {
 	 * old notes still read it. A changed row comes back `stale`, a missing one `gone`. Hand in the press's `requestId`.
 	 */
 	archiveTag(id: string, body: TagArchiveBody): Promise<TagArchiveResult>;
+	/**
+	 * The Sale events section (anyone signed in): core's view of every event with what is left of its budget, and (admin only) what the
+	 * form checks against. Plain JSON. Rejects with {@link DataSourceError} when it can't be read.
+	 */
+	saleEvents(): Promise<SaleEventsPage>;
+	/**
+	 * Saves one sale event (admin only: a Member's save rejects with status 403): a new one, or the one named by `id` (with the `basis`
+	 * the person saw; its word never changes). The server checks again on its own rows: a form that isn't good comes back `refused`
+	 * with core's per-field words, a row that changed since it was read `stale`, one that is no longer there `gone` (answers, not
+	 * errors). Hand in the press's `requestId` so a retry writes once.
+	 */
+	saveSaleEvent(body: SaleEventSaveBody): Promise<SaleEventSaveResult>;
 	/**
 	 * Everything the Recurring items page reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): today and
 	 * the active items, each with the entries tied to it. Plain JSON; core's `recurringPage`, `recurringFormCheck` and `recurringPreview`
@@ -865,6 +906,14 @@ export interface DataSource {
 	 * (a year the server refuses included); "not enough history yet" and "needs a setting" are answers, not errors.
 	 */
 	getYearReview(year?: number): Promise<YearReviewView>;
+	/**
+	 * The Monthly recap page's one read (MR-410 to MR-416), both roles: one calendar month's spending against the average of the
+	 * months before it, and who spent it, summed and worded by core on the server (or, on the demo, from the Addams household).
+	 * `month` is `YYYY-MM` (left out: last month); `ownerId` is a person's id or `household` (left out: everyone). Another person's
+	 * private things keep their amount and lose their name. Rejects with {@link DataSourceError} when it can't be read (a month that
+	 * has not started or a person who is not in the household included); "no history yet" is an answer, not an error.
+	 */
+	getRecap(ask?: RecapAsk): Promise<RecapView>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

@@ -61,6 +61,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/envelopes",
 		"/plans",
 		"/debts",
+		"/planned-costs",
 		"/what-if",
 		"/bob",
 		"/reconcile",
@@ -74,6 +75,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/account",
 		"/settings",
 		"/year-review",
+		"/recap",
 		"/report",
 	]);
 	// The Account page is the foot's link, the admin's editors, Settings and Report a problem are rows on the Account page, the rest the sidebar's list.
@@ -89,6 +91,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/money-movements",
 		"/settings",
 		"/year-review",
+		"/recap",
 		"/report",
 	]);
 	for (const route of listed) {
@@ -99,7 +102,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 	expect(new Set(routes.map((r) => r.path)).size).toBe(routes.length);
 });
 
-test("the sidebar's list is the six everyday pages, in the order the owner chose, for both roles (no group, no Manage link)", () => {
+test("the sidebar's list is the everyday pages, in the order the owner chose, for both roles (no group, no Manage link)", () => {
 	const inList = routes.filter((r) => r.nav !== undefined && r.home === undefined);
 	expect(inList.map((r) => [r.path, r.nav])).toEqual([
 		["/spend", "Can I spend this?"],
@@ -109,6 +112,7 @@ test("the sidebar's list is the six everyday pages, in the order the owner chose
 		["/envelopes", "Envelopes"],
 		["/plans", "Savings plans"],
 		["/debts", "Debts"],
+		["/planned-costs", "Planned costs"],
 		["/what-if", "What if"],
 		["/bob", "Ask Bob"],
 	]);
@@ -120,7 +124,9 @@ test("every row on the Account page has a name and one plain line, the editors a
 	const rows = routes.filter((r) => r.home === "account");
 	for (const route of rows) {
 		expect(route.audience, route.path).toBe(
-			route.path === "/report" || route.path === "/year-review" ? undefined : "admin",
+			route.path === "/report" || route.path === "/year-review" || route.path === "/recap"
+				? undefined
+				: "admin",
 		);
 		expect(route.nav?.trim().length ?? 0, route.path).toBeGreaterThan(2);
 		expect(route.about?.trim().length ?? 0, route.path).toBeGreaterThan(10);
@@ -138,15 +144,17 @@ test("every row on the Account page has a name and one plain line, the editors a
 		["/money-movements", "Manage"],
 		["/settings", "Settings and help"],
 		["/year-review", "Settings and help"],
+		["/recap", "Settings and help"],
 		["/report", "Settings and help"],
 	]);
-	// A Member is offered Year in review and Report a problem, and nothing of the admin's.
+	// A Member is offered Year in review, Monthly recap and Report a problem, and nothing of the admin's.
 	expect(accountLinks(routes, "member").map((l) => [l.path, l.section])).toEqual([
 		["/year-review", "Settings and help"],
+		["/recap", "Settings and help"],
 		["/report", "Settings and help"],
 	]);
 	// While the role is not known: the same, so the page is always reachable.
-	expect(accountLinks(routes).map((l) => l.path)).toEqual(["/year-review", "/report"]);
+	expect(accountLinks(routes).map((l) => l.path)).toEqual(["/year-review", "/recap", "/report"]);
 	// It is a row on the Account page and never a sidebar link.
 	expect(routes.find((r) => r.path === "/year-review")).toMatchObject({
 		home: "account",
@@ -225,7 +233,7 @@ test("every address the app links to is a real route", () => {
 // ---------------------------------------------------------------------------------------------------------------
 // The sidebar, per role
 
-test("desktop, admin: the sidebar is one flat list of the six everyday pages in order, no groups, no Manage; the page you are on is marked", async () => {
+test("desktop, admin: the sidebar is one flat list of the everyday pages in order, no groups, no Manage; the page you are on is marked", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=admin");
 	expect(root.querySelector('nav[aria-label="Switch page"] :is(details, summary)')).toBeNull();
@@ -238,6 +246,7 @@ test("desktop, admin: the sidebar is one flat list of the six everyday pages in 
 		"Envelopes",
 		"Savings plans",
 		"Debts",
+		"Planned costs",
 		"What if",
 		"Ask Bob",
 	]);
@@ -260,6 +269,7 @@ test("desktop, admin: the sidebar is one flat list of the six everyday pages in 
 		"/envelopes?as=admin",
 		"/plans?as=admin",
 		"/debts?as=admin",
+		"/planned-costs?as=admin",
 		"/what-if?as=admin",
 		"/bob?as=admin",
 	]);
@@ -345,7 +355,7 @@ test("on Reconcile the sidebar's list marks nothing (Reconcile is reached from t
 	await expect.element(page.getByRole("heading", { level: 1, name: "Reconcile" })).toBeVisible();
 });
 
-test("desktop, member: the same six pages, no Reconcile, editors, Settings or Manage anywhere in the sidebar; the foot is Account", async () => {
+test("desktop, member: the same pages, no Reconcile, editors, Settings or Manage anywhere in the sidebar; the foot is Account", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=member");
 	expect(texts(visibleNavLinks(root))).toEqual([
@@ -356,6 +366,7 @@ test("desktop, member: the same six pages, no Reconcile, editors, Settings or Ma
 		"Envelopes",
 		"Savings plans",
 		"Debts",
+		"Planned costs",
 		"What if",
 		"Ask Bob",
 	]);
@@ -380,7 +391,7 @@ test("desktop, member: the same six pages, no Reconcile, editors, Settings or Ma
 	}
 });
 
-test("phone, admin: the Menu panel has the same six pages and the Account link under them", async () => {
+test("phone, admin: the Menu panel has the same pages and the Account link under them", async () => {
 	await page.viewport(390, 844);
 	const root = await readyShell("/spend", "?as=admin");
 	// Closed: the navigation is not in the page at all, and the bottom bar has the Menu tab.
@@ -394,6 +405,7 @@ test("phone, admin: the Menu panel has the same six pages and the Account link u
 		"Envelopes",
 		"Savings plans",
 		"Debts",
+		"Planned costs",
 		"What if",
 		"Ask Bob",
 	]);
@@ -428,7 +440,7 @@ test("menu entries and the foot link are 44px tall targets with their written na
 	await expect.element(page.getByRole("link", { name: /^Dashboard/ })).toBeVisible();
 });
 
-test("keyboard, desktop: Tab walks the six pages in order, then the Account link; Enter on the Account link opens it", async () => {
+test("keyboard, desktop: Tab walks the pages in order, then the Account link; Enter on the Account link opens it", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=admin");
 	const first = root.querySelector('nav[aria-label="Switch page"] a');
@@ -447,6 +459,7 @@ test("keyboard, desktop: Tab walks the six pages in order, then the Account link
 		"Envelopes",
 		"Savings plans",
 		"Debts",
+		"Planned costs",
 		"What if",
 		"Ask Bob",
 		// The foot link: the name, a hidden comma and the second line.

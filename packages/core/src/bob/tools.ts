@@ -428,6 +428,9 @@ function lineName(line: ForecastLine, envelopes: readonly Envelope[], viewerId: 
 			return line.paycheck === undefined ? "A transaction" : "A paycheck";
 		case "recurring":
 			return line.name;
+		// A planned cost's name is free text the household typed, so Bob never reads it either.
+		case "planned-cost":
+			return "A planned cost";
 		case "reserve": {
 			const envelope = envelopes.find((e) => e.id === line.envelopeId);
 			const name = envelope === undefined ? "Private" : (envelopeNameFor(envelope, viewerId) ?? "Private");

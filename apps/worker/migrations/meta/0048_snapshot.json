@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "d645148a-01eb-4e61-bf6b-ee595abc4c6f",
-  "prevId": "bbdaf80b-8b3f-403f-ab50-905975b07dcf",
+  "id": "17ee88a3-59fc-40ff-b698-77247b4fe3aa",
+  "prevId": "6dd38e6a-4cb4-4a44-adde-0e0e6d478bd6",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -3796,6 +3796,86 @@
         }
       }
     },
+    "sale_events": {
+      "name": "sale_events",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tag": {
+          "name": "tag",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "start_date": {
+          "name": "start_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end_date": {
+          "name": "end_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "budget_cents": {
+          "name": "budget_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "sale_events_name": {
+          "name": "sale_events_name",
+          "value": "length(trim(\"sale_events\".\"name\")) BETWEEN 1 AND 40"
+        },
+        "sale_events_tag": {
+          "name": "sale_events_tag",
+          "value": "length(\"sale_events\".\"tag\") BETWEEN 1 AND 30 AND \"sale_events\".\"tag\" GLOB '[a-z]*' AND \"sale_events\".\"tag\" NOT GLOB '*[^a-z-]*' AND \"sale_events\".\"tag\" NOT GLOB '*--*' AND \"sale_events\".\"tag\" NOT GLOB '*-'"
+        },
+        "sale_events_dates": {
+          "name": "sale_events_dates",
+          "value": "\"sale_events\".\"start_date\" IS NOT NULL AND (\"sale_events\".\"start_date\" IS NULL OR (\"sale_events\".\"start_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"sale_events\".\"start_date\") IS \"sale_events\".\"start_date\")) AND (\"sale_events\".\"end_date\" IS NULL OR (\"sale_events\".\"end_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"sale_events\".\"end_date\") IS \"sale_events\".\"end_date\")) AND \"sale_events\".\"end_date\" >= \"sale_events\".\"start_date\" AND julianday(\"sale_events\".\"end_date\") - julianday(\"sale_events\".\"start_date\") < 60"
+        },
+        "sale_events_budget": {
+          "name": "sale_events_budget",
+          "value": "typeof(\"sale_events\".\"budget_cents\") = 'integer' AND \"sale_events\".\"budget_cents\" BETWEEN 1 AND 10000000"
+        },
+        "sale_events_created_at": {
+          "name": "sale_events_created_at",
+          "value": "(\"sale_events\".\"created_at\" IS NULL OR (substr(\"sale_events\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"sale_events\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"sale_events\".\"created_at\", 1, 10)) IS substr(\"sale_events\".\"created_at\", 1, 10)\n\t\tAND substr(\"sale_events\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"sale_events\".\"created_at\", 12, 8)) IS substr(\"sale_events\".\"created_at\", 12, 8)\n\t\tAND ((length(\"sale_events\".\"created_at\") = 20 AND substr(\"sale_events\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"sale_events\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"sale_events\".\"created_at\", 20, 1) = '.' AND substr(\"sale_events\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"sale_events\".\"created_at\", 21, length(\"sale_events\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
     "settings": {
       "name": "settings",
       "columns": {
@@ -3941,6 +4021,126 @@
         "tags_archived_at": {
           "name": "tags_archived_at",
           "value": "(\"tags\".\"archived_at\" IS NULL OR (substr(\"tags\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"tags\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"tags\".\"archived_at\", 1, 10)) IS substr(\"tags\".\"archived_at\", 1, 10)\n\t\tAND substr(\"tags\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"tags\".\"archived_at\", 12, 8)) IS substr(\"tags\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"tags\".\"archived_at\") = 20 AND substr(\"tags\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"tags\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"tags\".\"archived_at\", 20, 1) = '.' AND substr(\"tags\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"tags\".\"archived_at\", 21, length(\"tags\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        }
+      }
+    },
+    "planned_costs": {
+      "name": "planned_costs",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "planned_on": {
+          "name": "planned_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "event": {
+          "name": "event",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "added_by": {
+          "name": "added_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "planned_costs_added_by_people_id_fk": {
+          "name": "planned_costs_added_by_people_id_fk",
+          "tableFrom": "planned_costs",
+          "tableTo": "people",
+          "columnsFrom": [
+            "added_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "planned_costs_name": {
+          "name": "planned_costs_name",
+          "value": "length(trim(\"planned_costs\".\"name\")) BETWEEN 1 AND 200"
+        },
+        "planned_costs_amount": {
+          "name": "planned_costs_amount",
+          "value": "(\"planned_costs\".\"amount_cents\" IS NULL OR (typeof(\"planned_costs\".\"amount_cents\") = 'integer' AND \"planned_costs\".\"amount_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND \"planned_costs\".\"amount_cents\" BETWEEN 1 AND 100000000"
+        },
+        "planned_costs_kind": {
+          "name": "planned_costs_kind",
+          "value": "\"planned_costs\".\"kind\" IN ('need', 'want')"
+        },
+        "planned_costs_day": {
+          "name": "planned_costs_day",
+          "value": "(\"planned_costs\".\"planned_on\" IS NULL OR (\"planned_costs\".\"planned_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"planned_costs\".\"planned_on\") IS \"planned_costs\".\"planned_on\"))"
+        },
+        "planned_costs_event": {
+          "name": "planned_costs_event",
+          "value": "\"planned_costs\".\"event\" IS NULL OR length(trim(\"planned_costs\".\"event\")) BETWEEN 1 AND 120"
+        },
+        "planned_costs_when": {
+          "name": "planned_costs_when",
+          "value": "\"planned_costs\".\"planned_on\" IS NOT NULL OR \"planned_costs\".\"event\" IS NOT NULL"
+        },
+        "planned_costs_created_at": {
+          "name": "planned_costs_created_at",
+          "value": "(\"planned_costs\".\"created_at\" IS NULL OR (substr(\"planned_costs\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"planned_costs\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"planned_costs\".\"created_at\", 1, 10)) IS substr(\"planned_costs\".\"created_at\", 1, 10)\n\t\tAND substr(\"planned_costs\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"planned_costs\".\"created_at\", 12, 8)) IS substr(\"planned_costs\".\"created_at\", 12, 8)\n\t\tAND ((length(\"planned_costs\".\"created_at\") = 20 AND substr(\"planned_costs\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"planned_costs\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"planned_costs\".\"created_at\", 20, 1) = '.' AND substr(\"planned_costs\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"planned_costs\".\"created_at\", 21, length(\"planned_costs\".\"created_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "planned_costs_archived_at": {
+          "name": "planned_costs_archived_at",
+          "value": "(\"planned_costs\".\"archived_at\" IS NULL OR (substr(\"planned_costs\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"planned_costs\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"planned_costs\".\"archived_at\", 1, 10)) IS substr(\"planned_costs\".\"archived_at\", 1, 10)\n\t\tAND substr(\"planned_costs\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"planned_costs\".\"archived_at\", 12, 8)) IS substr(\"planned_costs\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"planned_costs\".\"archived_at\") = 20 AND substr(\"planned_costs\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"planned_costs\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"planned_costs\".\"archived_at\", 20, 1) = '.' AND substr(\"planned_costs\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"planned_costs\".\"archived_at\", 21, length(\"planned_costs\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
         }
       }
     }

@@ -45,6 +45,7 @@ import {
 } from "./envelopes-controller.ts";
 import { coversList, editedId, editorFocusTarget, editorOpen } from "./envelopes-list.ts";
 import { ENVELOPES_WORDS as W } from "./envelopes-words.ts";
+import { SaleEventsSection } from "./SaleEvents.tsx";
 import type { WeeklyAmountController } from "./weekly-amount-controller.ts";
 import { createWeeklyAmountController } from "./weekly-amount-controller.ts";
 import {
@@ -1206,6 +1207,8 @@ export function EnvelopesPage({ role, source }: { role: Role; source: DataSource
 			<h1 class="page-title">{W.title}</h1>
 			<AskBobDock source={source} />
 			<EnvelopesBody ctrl={ctrl} weekly={weekly} />
+			{/* Under the envelopes once they have loaded: while the page itself is loading or has failed, it says so once. */}
+			{ctrl.load.value.kind === "ready" && <SaleEventsSection role={role} source={source} />}
 		</div>
 	);
 }

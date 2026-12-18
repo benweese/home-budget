@@ -21,6 +21,7 @@ beforeEach(resetIds);
 const NOW = new Date("2026-12-03T20:00:00Z");
 const options = (over = {}) => ({
 	viewerId: "gomez",
+	viewerIsAdmin: true,
 	dismissed: new Set<string>(),
 	now: NOW,
 	timeZone: "America/New_York",
@@ -33,6 +34,7 @@ function planted(): ReturnType<typeof input> {
 		charge(ago(100), 500, "Anchor Co"),
 		...history("Graveside Grocer", [2800, 2900, 3000, 3200]),
 		charge(ago(1), 8700, "Graveside Grocer"),
+		charge(ago(2), -150_000, "Crypt Revenue Refund"),
 		charge(ago(2), 4250, "Raven Eats"),
 		charge(ago(2), 4250, "Raven Eats"),
 		charge(ago(28), 999, "Crypt Streaming"),
@@ -40,12 +42,20 @@ function planted(): ReturnType<typeof input> {
 		charge("2026-12-01", 20000, "Graveside Grocer", { parts: [{ envelopeId: "groceries", cents: 20000 }] }),
 		charge(ago(33), 1000, "Gargoyle Gazette", { recurring: { itemId: "gazette", scheduled: ago(33) } }),
 		charge(ago(3), 1500, "Gargoyle Gazette", { recurring: { itemId: "gazette", scheduled: ago(3) } }),
+		// The electric bill was paid in September and October, so November is only late; the gym was paid never, so it probably ended.
+		...["2026-09-20", "2026-10-20"].map((date) =>
+			charge(date, 51350, "Electric", { recurring: { itemId: "electric", scheduled: d(date) } }),
+		),
 	];
 	return input({
 		entries,
 		recurring: [
 			bill("electric", "Electric", 51350),
+			bill("gym", "Gargoyle Gym", 61200, { kind: "subscription" }),
 			bill("gazette", "Gargoyle Gazette", 1000, { kind: "subscription" }),
+			bill("plates", "Hearse registration", 60000, {
+				schedule: { unit: "year", every: 1, day: 15, start: d("2025-02-01"), shift: "none" },
+			}),
 		],
 		envelopes: [weekly("groceries", "Groceries", 22500)],
 		canaryHits: [{ id: "1", date: ago(0), prefix: "fak" }],
@@ -97,9 +107,13 @@ describe("computeFlags", () => {
 	});
 });
 
+/** The planted flags as `flagsFor` counts them: the gym's "hasn't shown up" flag gives way to its "Probably ended?" question (MR-391). */
+const shown = () =>
+	computeFlags(planted()).filter((f) => !(f.rule === "missing-bill" && f.subject.recurringId === "gym"));
+
 describe("flagsFor", () => {
 	it("filters the dismissed ones and counts them", () => {
-		const raw = computeFlags(planted());
+		const raw = shown();
 		const view = flagsFor(raw, options({ dismissed: new Set([raw[0]?.id ?? ""]) }));
 		expect(view.flags).toHaveLength(raw.length - 1);
 		expect(view.flags.map((f) => f.id)).not.toContain(raw[0]?.id);
@@ -107,7 +121,7 @@ describe("flagsFor", () => {
 	});
 
 	it("caps what is shown, after the dismissed are out, and says how many more", () => {
-		const raw = computeFlags(planted());
+		const raw = shown();
 		expect(raw.length).toBeGreaterThan(3);
 		const view = flagsFor(raw, options({ maxFlags: 3 }));
 		expect(view.flags).toHaveLength(3);
@@ -138,12 +152,12 @@ describe("flagsFor", () => {
 		const envelopes = [{ ...weekly("gift", "Surprise party", 22500), private: true, createdBy: "morticia" }];
 		const raw = computeFlags(input({ entries, envelopes }));
 		expect(raw.length).toBeGreaterThanOrEqual(2);
-		const mine = flagsFor(raw, options({ viewerId: "gomez" }));
+		const mine = flagsFor(raw, options({ viewerIsAdmin: true, viewerId: "gomez" }));
 		const text = JSON.stringify(mine);
 		for (const secret of ["Hidden", "Boutique", "Surprise", '"gift"']) expect(text).not.toContain(secret);
 		expect(mine.flags.every((f) => f.hidden)).toBe(true);
 		expect(mine.flags.every((f) => f.amountCents < 0)).toBe(true);
-		const hers = flagsFor(raw, options({ viewerId: "morticia" }));
+		const hers = flagsFor(raw, options({ viewerIsAdmin: true, viewerId: "morticia" }));
 		expect(JSON.stringify(hers)).toContain("Hidden Boutique");
 		expect(hers.flags.every((f) => !f.hidden)).toBe(true);
 	});
@@ -154,14 +168,16 @@ describe("flagsFor", () => {
 			charge(ago(2), 4250, "Hidden Boutique"),
 		];
 		const raw = computeFlags(input({ entries }));
-		expect(flagsFor(raw, options({ viewerId: "gomez" })).flags[0]?.hidden).toBe(true);
-		expect(flagsFor(raw, options({ viewerId: "morticia" })).flags[0]?.hidden).toBe(false);
+		expect(flagsFor(raw, options({ viewerIsAdmin: true, viewerId: "gomez" })).flags[0]?.hidden).toBe(true);
+		expect(flagsFor(raw, options({ viewerIsAdmin: true, viewerId: "morticia" })).flags[0]?.hidden).toBe(
+			false,
+		);
 	});
 
 	it("a flag that nobody made private is the same for both people", () => {
 		const raw = computeFlags(planted());
-		expect(flagsFor(raw, options({ viewerId: "gomez" })).flags).toEqual(
-			flagsFor(raw, options({ viewerId: "morticia" })).flags,
+		expect(flagsFor(raw, options({ viewerIsAdmin: true, viewerId: "gomez" })).flags).toEqual(
+			flagsFor(raw, options({ viewerIsAdmin: true, viewerId: "morticia" })).flags,
 		);
 	});
 });
@@ -174,12 +190,18 @@ describe("an ask to the admin (MR-282)", () => {
 		expect(raw).toHaveLength(1);
 		const id = raw[0]?.id ?? "";
 		const asked = new Map([[id, { byId: "morticia", byName: "Morticia" }]]);
-		expect(flagsFor(raw, options({ viewerId: "gomez" })).flags[0]).not.toHaveProperty("asked");
-		expect(flagsFor(raw, options({ viewerId: "gomez", asked })).flags[0]?.asked).toEqual({
-			byName: "Morticia",
-			byYou: false,
-		});
-		expect(flagsFor(raw, options({ viewerId: "morticia", asked })).flags[0]?.asked).toEqual({
+		expect(flagsFor(raw, options({ viewerIsAdmin: true, viewerId: "gomez" })).flags[0]).not.toHaveProperty(
+			"asked",
+		);
+		expect(flagsFor(raw, options({ viewerIsAdmin: true, viewerId: "gomez", asked })).flags[0]?.asked).toEqual(
+			{
+				byName: "Morticia",
+				byYou: false,
+			},
+		);
+		expect(
+			flagsFor(raw, options({ viewerIsAdmin: true, viewerId: "morticia", asked })).flags[0]?.asked,
+		).toEqual({
 			byName: "Morticia",
 			byYou: true,
 		});
@@ -191,7 +213,7 @@ describe("an ask to the admin (MR-282)", () => {
 		expect(flagsFor(raw, options({ asked: other })).flags[0]).not.toHaveProperty("asked");
 		const hiddenRaw = raw.map((flag) => ({ ...flag, privateOwners: ["morticia"] }));
 		const asked = new Map([[raw[0]?.id ?? "", { byId: "morticia", byName: "Morticia" }]]);
-		const flag = flagsFor(hiddenRaw, options({ viewerId: "gomez", asked })).flags[0];
+		const flag = flagsFor(hiddenRaw, options({ viewerIsAdmin: true, viewerId: "gomez", asked })).flags[0];
 		expect(flag?.hidden).toBe(true);
 		expect(flag?.asked?.byName).toBe("Morticia");
 		expect(flag).not.toHaveProperty("name");

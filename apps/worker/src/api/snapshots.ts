@@ -194,6 +194,7 @@ export function partnerSnapshotOf(input: SnapshotInput, options: SnapshotOptions
 			...(ledger.overrides === undefined || ledger.overrides.length === 0
 				? {}
 				: { overrides: ledger.overrides }),
+			...(ledger.plannedCosts === undefined ? {} : { plannedCosts: ledger.plannedCosts }),
 			// Only the entries the pages can read (`entriesForSnapshot`): a year of history is most of the response.
 			entries: (options.whole === true
 				? ledger.entries
@@ -253,6 +254,9 @@ export function dashboardSnapshotOf(input: SnapshotInput, options: SnapshotOptio
 			? {}
 			: { savings: { cents: savings.balanceCents, asOfAt: savedAt } }),
 		familyLoanOwed: settingCentsHistory(household.settingRows, SETTING_KEYS.familyLoanOwed),
+		...(input.viewer.role !== "admin" || input.settings.backupFundTargetCents === undefined
+			? {}
+			: { backupFundTargetCents: input.settings.backupFundTargetCents }),
 		...(input.settings.familyLenderName === undefined
 			? {}
 			: { familyLenderName: input.settings.familyLenderName }),
@@ -284,6 +288,7 @@ export function ledgerSnapshotOf(input: SnapshotInput, options: SnapshotOptions 
 		...(e.userNote === undefined || privacy.entryHidden(e.id) ? {} : { userNote: privacy.note(e.userNote) }),
 		...(e.unlocked === true ? { unlocked: true } : {}),
 		...(e.movementKind === undefined ? {} : { movement: true }),
+		...(e.movementKind === "savings in" ? { savingsIn: true } : {}),
 		...(e.postedOn === undefined ? {} : { postedOn: e.postedOn }),
 		...(e.sortOrder === undefined ? {} : { sortOrder: e.sortOrder }),
 	}));

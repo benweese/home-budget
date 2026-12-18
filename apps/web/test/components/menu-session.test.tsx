@@ -85,6 +85,7 @@ const PAGES = [
 	"Envelopes",
 	"Savings plans",
 	"Debts",
+	"Planned costs",
 	"What if",
 	"Ask Bob",
 ];

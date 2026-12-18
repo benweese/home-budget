@@ -38,9 +38,14 @@ import {
 	cardSaveResultSchema,
 	cardsSnapshotSchema,
 	definedTagsListSchema,
+	saleEventSaveResultSchema,
+	saleEventsPageSchema,
 	tagArchiveResultSchema,
 	tagSaveResultSchema,
 	tagsSnapshotSchema,
+	plannedCostsDataSchema,
+	plannedRemoveResultSchema,
+	plannedSaveResultSchema,
 	envelopeChangeResultSchema,
 	envelopeSaveResultSchema,
 	envelopesSnapshotSchema,
@@ -58,6 +63,7 @@ import {
 	insightsViewSchema,
 	borrowCommitResultSchema,
 	yearReviewViewSchema,
+	recapViewSchema,
 	movementRemoveResultSchema,
 	movementSaveResultSchema,
 	movementsSnapshotSchema,
@@ -128,6 +134,10 @@ import type {
 	CardSaveBody,
 	CardSaveResult,
 	DefinedTagsList,
+	PlannedRemoveBody,
+	PlannedRemoveResult,
+	PlannedSaveBody,
+	PlannedSaveResult,
 	EnvelopeChangeBody,
 	WeekChangeBody,
 	EnvelopeChangeResult,
@@ -164,6 +174,9 @@ import type {
 	SettingSaveBody,
 	SettingSaveResult,
 	BobProposalResult,
+	SaleEventSaveBody,
+	SaleEventSaveResult,
+	SaleEventsPage,
 	TagArchiveBody,
 	TagArchiveResult,
 	TagSaveBody,
@@ -189,10 +202,12 @@ import type {
 	CleanupWizardSnapshot,
 	CardsSnapshot,
 	TagsSnapshot,
+	PlannedCostsData,
 	EnvelopesSnapshot,
 	DashboardSnapshot,
 	InsightsView,
 	YearReviewView,
+	RecapView,
 	IsoDate,
 	RecurringSnapshot,
 	LedgerSnapshot,
@@ -217,6 +232,7 @@ import {
 	type AddTransactionRequest,
 	type AddTransactionResult,
 	type BobSuggestion,
+	type RecapAsk,
 	type BugReportResult,
 	type BulkFixRequest,
 	type BulkUndoRequest,
@@ -410,6 +426,20 @@ function tagSaveJson(body: TagSaveBody): Record<string, unknown> {
 		name: body.name,
 		label: body.label,
 		note: body.note,
+	};
+}
+
+/** The sale event save's body with exactly the fields the Worker's strict schema takes (nothing stray rides along). */
+function saleEventSaveJson(body: SaleEventSaveBody): Record<string, unknown> {
+	return {
+		requestId: body.requestId,
+		...(body.id === undefined ? {} : { id: body.id }),
+		...(body.basis === undefined ? {} : { basis: body.basis }),
+		name: body.name,
+		tag: body.tag,
+		start: body.start,
+		end: body.end,
+		budgetCents: body.budgetCents,
 	};
 }
 
@@ -989,6 +1019,37 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		tagsSnapshot: (): Promise<TagsSnapshot> =>
 			call(async () => parsed(await sendWithLogin(`${base}/api/tags/snapshot`), tagsSnapshotSchema)),
 
+		plannedCosts: (): Promise<PlannedCostsData> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/planned-costs`), plannedCostsDataSchema)),
+
+		savePlannedCost: (body: PlannedSaveBody): Promise<PlannedSaveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/planned-costs`, {
+						requestId: body.requestId,
+						...(body.id === undefined ? {} : { id: body.id }),
+						...(body.basis === undefined ? {} : { basis: body.basis }),
+						name: body.name,
+						amountCents: body.amountCents,
+						kind: body.kind,
+						date: body.date,
+						event: body.event,
+					}),
+					plannedSaveResultSchema,
+				),
+			),
+
+		removePlannedCost: (id: string, body: PlannedRemoveBody): Promise<PlannedRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/planned-costs/${encodeURIComponent(id)}/remove`, {
+						requestId: body.requestId,
+						basis: body.basis,
+					}),
+					plannedRemoveResultSchema,
+				),
+			),
+
 		saveTag: (body: TagSaveBody): Promise<TagSaveResult> =>
 			call(async () => parsed(await sendJson(`${base}/api/tags`, tagSaveJson(body)), tagSaveResultSchema)),
 
@@ -1002,6 +1063,15 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					}),
 					tagArchiveResultSchema,
 				),
+			),
+
+		// The Sale events section: everyone reads, the admin saves.
+		saleEvents: (): Promise<SaleEventsPage> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/sale-events`), saleEventsPageSchema)),
+
+		saveSaleEvent: (body: SaleEventSaveBody): Promise<SaleEventSaveResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/sale-events`, saleEventSaveJson(body)), saleEventSaveResultSchema),
 			),
 
 		// The Recurring items routes, the same way (the id is URL-encoded by hand).
@@ -1120,6 +1190,19 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					yearReviewViewSchema,
 				),
 			),
+
+		// The Monthly recap page: one read, summed and worded by core on the server. A month is `YYYY-MM`, an owner an id the page offered.
+		getRecap: (ask?: RecapAsk): Promise<RecapView> =>
+			call(async () => {
+				const query = new URLSearchParams();
+				if (ask?.month !== undefined) query.set("month", ask.month);
+				if (ask?.ownerId !== undefined) query.set("owner", ask.ownerId);
+				const text = query.toString();
+				return parsed(
+					await sendWithLogin(`${base}/api/recap${text === "" ? "" : `?${text}`}`),
+					recapViewSchema,
+				);
+			}),
 
 		askBob: (question: string): Promise<BobAnswer> =>
 			call(async () => parsed(await sendJson(`${base}/api/bob`, { question }), bobAnswerSchema)),

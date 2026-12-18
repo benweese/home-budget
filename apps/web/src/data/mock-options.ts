@@ -9,14 +9,17 @@ import type {
 	AliasesScenario,
 	CleanupScenario,
 	CardsScenario,
+	SaleEventsScenario,
 	TagsScenario,
 	EnvelopesScenario,
 	InsightsScenario,
 	YearReviewScenario,
+	RecapScenario,
 	RecurringScenario,
 	MovementsScenario,
 	PlansScenario,
 	DebtsScenario,
+	PlannedScenario,
 	SettingsScenario,
 } from "@home-budget/mocks";
 import type { Role } from "./data-source.ts";
@@ -68,6 +71,8 @@ export interface MockOptions {
 	readonly cards?: CardsScenario;
 	/** Which list the Tags page starts with (`?tags=list|empty|problems`); none = the usual list. */
 	readonly tags?: TagsScenario;
+	/** Which sale events the Envelopes page's Sale events section starts with (`?sales=list|empty`); none = the usual list. */
+	readonly sales?: SaleEventsScenario;
 	/** Which table the Recurring items page starts with (`?recurring=list|empty|problems|history|kinds|subscriptions`); none = the usual list. */
 	readonly recurring?: RecurringScenario;
 	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off|unset|fresh`); none = the usual rows. */
@@ -78,6 +83,8 @@ export interface MockOptions {
 	readonly plans?: PlansScenario;
 	/** Which debts the Debts page starts with (`?debts=list|empty|promo|never|kinds`); none = the usual household. */
 	readonly debts?: DebtsScenario;
+	/** Which planned costs the Planned costs page starts with (`?planned=list|empty`); none = nothing planned, so every other page reads the ordinary household. */
+	readonly planned?: PlannedScenario;
 	/** `?tax=off`: a household whose sales tax rate is 0, so the checks add no tax and the page has no "No sales tax" box (MR-182). */
 	readonly tax?: "off";
 	/** `?place=omaha-ne`: the household's default tax place (an id from core's table of tax places); none = the app's default. */
@@ -90,6 +97,8 @@ export interface MockOptions {
 	readonly insights?: InsightsScenario;
 	/** How much history the Year in review has (`?yearreview=full|partial|one-month|empty|no-hours`); none = fifteen months, with hours set. */
 	readonly yearReview?: YearReviewScenario;
+	/** How much history the Monthly recap has (`?recap=full|short|thin|one-month|empty`); none = eight months. */
+	readonly recap?: RecapScenario;
 }
 
 /** The states "Report a problem" can start in on the mock (`?bugreport=...`). */
@@ -112,6 +121,15 @@ export const MOCK_YEAR_REVIEW_STARTS = [
 	"empty",
 	"no-hours",
 ] as const satisfies readonly YearReviewScenario[];
+
+/** The histories the mock Monthly recap can start with (`?recap=...`). */
+export const MOCK_RECAP_STARTS = [
+	"full",
+	"short",
+	"thin",
+	"one-month",
+	"empty",
+] as const satisfies readonly RecapScenario[];
 
 /** The tables the mock Recurring items page can start with (`?recurring=...`). */
 export const MOCK_RECURRING_STARTS = [
@@ -152,6 +170,9 @@ export const MOCK_DEBTS_STARTS = [
 /** The households the mock Savings plans page can start with (`?plans=...`). */
 export const MOCK_PLANS_STARTS = ["list", "empty", "lean"] as const satisfies readonly PlansScenario[];
 
+/** The lists the mock Planned costs page can start with (`?planned=...`). */
+export const MOCK_PLANNED_STARTS = ["list", "empty"] as const satisfies readonly PlannedScenario[];
+
 /** The tables the mock Aliases page can start with (`?aliases=...`). */
 export const MOCK_ALIASES_STARTS = [
 	"list",
@@ -171,6 +192,8 @@ export const MOCK_CLEANUP_STARTS = [
 export const MOCK_CARDS_STARTS = ["list", "empty", "problems"] as const satisfies readonly CardsScenario[];
 /** The lists the mock Tags page can start with (`?tags=...`). */
 export const MOCK_TAGS_STARTS = ["list", "empty", "problems"] as const satisfies readonly TagsScenario[];
+/** The lists the mock Sale events section can start with (`?sales=...`). */
+export const MOCK_SALES_STARTS = ["list", "empty"] as const satisfies readonly SaleEventsScenario[];
 /** The tables the mock Money movements page can start with (`?movements=...`). */
 export const MOCK_MOVEMENTS_STARTS = [
 	"list",
@@ -209,16 +232,19 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const cleanup = MOCK_CLEANUP_STARTS.find((s) => s === params.get("cleanup"));
 	const cards = MOCK_CARDS_STARTS.find((s) => s === params.get("cards"));
 	const tags = MOCK_TAGS_STARTS.find((s) => s === params.get("tags"));
+	const sales = MOCK_SALES_STARTS.find((s) => s === params.get("sales"));
 	const recurring = MOCK_RECURRING_STARTS.find((s) => s === params.get("recurring"));
 	const settings = MOCK_SETTINGS_STARTS.find((s) => s === params.get("settings"));
 	const envelopes = MOCK_ENVELOPES_STARTS.find((s) => s === params.get("envelopes"));
 	const plans = MOCK_PLANS_STARTS.find((s) => s === params.get("plans"));
 	const debts = MOCK_DEBTS_STARTS.find((s) => s === params.get("debts"));
+	const planned = MOCK_PLANNED_STARTS.find((s) => s === params.get("planned"));
 	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
 	const insights = MOCK_INSIGHTS_STARTS.find((s) => s === params.get("insights"));
 	const setup = MOCK_SETUP_STARTS.find((s) => s === params.get("setup"));
 	const fromSetup = setup === undefined ? {} : SETUP_DEFAULTS[setup];
 	const yearReview = MOCK_YEAR_REVIEW_STARTS.find((s) => s === params.get("yearreview"));
+	const recap = MOCK_RECAP_STARTS.find((s) => s === params.get("recap"));
 	const bugReport = MOCK_BUG_REPORT_STARTS.find((s) => s === params.get("bugreport"));
 	const place = TAX_PLACES.find((p) => p.id === params.get("place"))?.id;
 	const raw = params.get("now");
@@ -237,6 +263,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(cleanup === undefined ? {} : { cleanup }),
 		...(cards === undefined ? {} : { cards }),
 		...(tags === undefined ? {} : { tags }),
+		...(sales === undefined ? {} : { sales }),
 		...(recurring === undefined
 			? fromSetup.recurring === undefined
 				? {}
@@ -254,9 +281,11 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 			: { envelopes }),
 		...(plans === undefined ? {} : { plans }),
 		...(debts === undefined ? {} : { debts }),
+		...(planned === undefined ? {} : { planned }),
 		...(movements === undefined ? {} : { movements }),
 		...(insights === undefined ? {} : { insights }),
 		...(yearReview === undefined ? {} : { yearReview }),
+		...(recap === undefined ? {} : { recap }),
 		...(bugReport === undefined ? {} : { bugReport }),
 		...(params.get("tax") === "off" ? { tax: "off" as const } : {}),
 		...(place === undefined ? {} : { place }),

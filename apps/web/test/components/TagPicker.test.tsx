@@ -41,7 +41,15 @@ test("the add form has a Tags group under the note: one native checkbox for each
 		.getByRole("checkbox")
 		.elements()
 		.map((el) => el.closest("label")?.textContent);
-	expect(names).toEqual(["Bill", "Gift", "Subscription"]);
+	// The tag list, then the sale events on now or coming (MR-443).
+	expect(names).toEqual([
+		"Bill",
+		"Gift",
+		"Subscription",
+		"Cobweb Clearance",
+		"Cyber Week",
+		"Gnome Garden Sale",
+	]);
 	for (const el of group().getByRole("checkbox").elements()) expect(el).toHaveProperty("checked", false);
 	await expect.element(group()).toHaveAccessibleDescription(TAG_PICKER_WORDS.hint);
 	// One full-width row below the grid that holds the note, in the page's reading order: note, then Tags, then the envelope.
@@ -74,7 +82,10 @@ test("a tag typed in the note shows ticked, by its name or label in any case, an
 	await note().fill("Dinner #Gift #pumpkins");
 	await expect.element(box("Gift")).toBeChecked();
 	await expect.element(box("Bill")).not.toBeChecked();
-	expect(group().getByRole("checkbox").elements()).toHaveLength(3);
+	expect(group().getByRole("checkbox").elements()).toHaveLength(6);
+	// A sale event's word reads the same way.
+	await note().fill("Pans #Cyber-Week");
+	await expect.element(box("Cyber Week")).toBeChecked();
 	await note().fill("Dinner #SUBSCRIPTION");
 	await expect.element(box("Subscription")).toBeChecked();
 	await expect.element(box("Gift")).not.toBeChecked();

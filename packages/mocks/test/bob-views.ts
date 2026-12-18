@@ -27,6 +27,7 @@ export const insightsOf = (who: Who, scenario?: InsightsScenario): BobViewed<Ins
 
 export const flagsView = (who: string, dismissed: ReadonlySet<string> = new Set()): FlagsView =>
 	flagsFor(computeFlags(flagsInput()), {
+		viewerIsAdmin: who === "gomez",
 		viewerId: who,
 		dismissed,
 		now: demoNow,

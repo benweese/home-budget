@@ -28,6 +28,7 @@ const LINKS: readonly NavLink[] = [
 	link("/ledger", "The Lynx Ledger"),
 	link("/envelopes", "Envelopes"),
 	link("/plans", "Savings plans"),
+	link("/planned-costs", "Planned costs"),
 	link("/bob", "Ask Bob"),
 ];
 
@@ -48,6 +49,7 @@ test("the page list is ONE nav holding ONE flat list of links, in the order give
 		"The Lynx Ledger",
 		"Envelopes",
 		"Savings plans",
+		"Planned costs",
 		"Ask Bob",
 	]);
 });
@@ -155,11 +157,12 @@ const EVERYDAY = [
 	"Envelopes",
 	"Savings plans",
 	"Debts",
+	"Planned costs",
 	"What if",
 	"Ask Bob",
 ];
 
-test("the demo's admin and Member each see the same six pages in the same order, with no Manage link and no groups", async () => {
+test("the demo's admin and Member each see the same pages in the same order, with no Manage link and no groups", async () => {
 	const root = await shell("admin");
 	expect(everydayLinks(root)).toEqual(EVERYDAY);
 	expect(
