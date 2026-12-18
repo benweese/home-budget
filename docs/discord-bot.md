@@ -209,6 +209,21 @@ never has the webhook address in it.
 household in your local database (after `npm run db:reset:local -w @home-budget/worker`), and sends nothing; add a moment
 (`-- 2026-12-03T15:00:00Z`) to see another day. It never reads the webhook.
 
+## The monthly recap
+
+**`/recap [month] [who]`** answers at once, in the same shared household view as the other number commands: last month (or the
+month you name: "november", "nov 2025" or `2026-11`) set against the average of the six months before it, by envelope, by store
+and for Flex (money no envelope took), and who spent it. `who` is a person's name, `household` or `everyone`, and limits the
+whole recap to them. Another person's private envelope reads "Private" with its amount, and a purchase ticked Private is
+counted and never named. A month or a name it can't read gets a private line, never a guess. It is the same recap as the
+[Monthly recap](./recap) page, in words, trimmed to fit one message ("…and N more").
+
+On the **1st of each month**, from 08:00 household time (an hour after the morning brief; given up at noon), Budget Bob also posts
+last month's recap on its own, to the same webhook channel as the brief. It is on whenever `DISCORD_WEBHOOK_URL` is set, with no
+setting. It is sent once a month (it is remembered only after Discord took it, so a failed post is tried again at the next hour that
+morning), and says nothing for a month with no history or nothing spent. Like the brief it has real amounts, mentions nobody and stays
+under 1800 characters.
+
 ## The low-balance alert
 
 When the forecast says checking will **end a day under your cushion**, within the next 5 days, Budget Bob posts **one message** to the same
