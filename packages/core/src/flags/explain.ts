@@ -38,6 +38,8 @@ export const FLAG_RULE_IDS: Readonly<Record<FlagRule, string>> = {
 	"canary-hit": "MR-246",
 	"look-later": "MR-249",
 	"price-up": "MR-280",
+	"big-bill": "MR-380",
+	"probably-ended": "MR-390",
 };
 
 /** One flag, explained. Every field is whole sentences with the figures already written. */
@@ -277,6 +279,61 @@ function priceUp(
 	};
 }
 
+function bigBill(
+	facts: Extract<FlagFacts, { rule: "big-bill" }>,
+	flag: Flag,
+	name: string | undefined,
+	limits: FlagLimits,
+): Pieces {
+	const rule = limits.bigBill;
+	const item = name || "This bill";
+	const amount = facts.estimate
+		? `about ${money(facts.amountCents)}, an estimate (what the bank last posted for it, or its own amount)`
+		: money(facts.amountCents);
+	return {
+		compared: [
+			`${item} comes once a year or less often, costs ${amount} and is due ${formatDay(facts.dueDate)}, ${plural(facts.daysAway, "day")} from the day this flag was worked out.`,
+			facts.paychecksLeft === 0
+				? "No paycheck lands before the bill's day, so the whole amount is the figure to set aside."
+				: `${plural(facts.paychecksLeft, "paycheck")} land before it, so ${money(facts.amountCents)} over ${String(facts.paychecksLeft)}, rounded up to the cent, is ${money(facts.perPaycheckCents)} each.`,
+			`The rule reads a Recurring item that takes money out yearly or every 12 months or more, of at least ${money(rule.minCents)}.`,
+		],
+		rated: rated(
+			flag,
+			`From ${String(rule.farDays)} days before the bill it is "${FLAG_SEVERITY_WORDS.low}", and from ${String(rule.nearDays)} days before it is "${FLAG_SEVERITY_WORDS.medium}". It is never higher: it gives notice, it does not judge.`,
+		),
+		clears: [
+			'A charge that posts for that time of the bill clears it. Answering "It\'s fine" hides this warning only; the one at 30 days is its own flag.',
+			"It also goes if the item is ended, changed to a smaller amount than the rule's size, or moved out of the next 90 days.",
+		],
+	};
+}
+
+function probablyEnded(
+	facts: Extract<FlagFacts, { rule: "probably-ended" }>,
+	flag: Flag,
+	name: string | undefined,
+	limits: FlagLimits,
+): Pieces {
+	const item = name || "This bill";
+	const grace = limits.missingBill.graceDays;
+	return {
+		compared: [
+			`${item} (about ${money(facts.amountCents)}) should have landed ${String(facts.cycles)} times in a row, from ${formatDay(facts.firstDueDate)} to ${formatDay(facts.lastDueDate)}, and no charge stands for any of them.`,
+			`A charge stands for a day when it names the bill and that day, or sits at a store with the bill's name, or is within the bill's own amount, from ${String(BILL_EARLY_DAYS)} days before the day (the same test as "A bill hasn't shown up").`,
+			`The rule counts the last ${String(facts.cycles)} days the bill should have landed that are more than ${String(grace)} days past and inside the last ${String(limits.probablyEnded.lookbackDays)} days.`,
+		],
+		rated: rated(
+			flag,
+			`It is always "${FLAG_SEVERITY_WORDS.low}": it is a question about the bill, not a warning about money. It takes the place of "A bill hasn't shown up" for the same bill.`,
+		),
+		clears: [
+			'"Yes, it ended" gives the bill a last day (the day before the first one missed) and the flag goes. "No, it\'s still going" hides it for good.',
+			"A charge that stands for any of the last days it should have landed clears it, and so does giving the bill a last day or marking it as varying.",
+		],
+	};
+}
+
 function piecesOf(flag: Flag, name: string | undefined, limits: FlagLimits): Pieces {
 	const facts = flag.facts;
 	switch (facts.rule) {
@@ -296,6 +353,10 @@ function piecesOf(flag: Flag, name: string | undefined, limits: FlagLimits): Pie
 			return lookLater(facts, flag);
 		case "price-up":
 			return priceUp(facts, flag, name, limits);
+		case "big-bill":
+			return bigBill(facts, flag, name, limits);
+		case "probably-ended":
+			return probablyEnded(facts, flag, name, limits);
 	}
 }
 

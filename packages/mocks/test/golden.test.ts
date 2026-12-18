@@ -3654,6 +3654,41 @@ describe("warning flags (MR-240 to MR-250)", () => {
 	);
 
 	rule(
+		"MR-390",
+		"a Recurring bill unpaid on its last three days (each over 5 days ago) with no last day is a low 'Probably ended?' flag",
+		() => {
+			const ended = flagOf("probably-ended", "Vulture club dues");
+			expect(ended).toMatchObject({ severity: "low", amountCents: -6_125, date: "2026-11-14" });
+			expect(ended?.facts).toMatchObject({
+				rule: "probably-ended",
+				cycles: 3,
+				firstDueDate: "2026-09-14",
+				lastDueDate: "2026-11-14",
+				daysSinceLast: 19,
+			});
+			expect(ended?.reason).toBe(
+				"Vulture club dues (about $61.25) hasn't shown up the last 3 times it should have, from Mon, Sep 14 to Sat, Nov 14. It may have ended.",
+			);
+			expect(FLAG_LIMITS.probablyEnded).toEqual({
+				cycles: 3,
+				lookbackDays: 110,
+				amountToleranceTenthsPercent: 20,
+			});
+		},
+	);
+
+	rule(
+		"MR-391",
+		"a bill with a 'Probably ended?' flag has no 'hasn't shown up' flag; one paid on any of its last three days stays under the latter",
+		() => {
+			expect(raised.some((f) => f.rule === "missing-bill" && f.name === "Vulture club dues")).toBe(false);
+			// Moat cleaning was paid in September and October, so November is only late.
+			expect(flagOf("missing-bill", "Moat cleaning")).toBeDefined();
+			expect(raised.some((f) => f.rule === "probably-ended" && f.name === "Moat cleaning")).toBe(false);
+		},
+	);
+
+	rule(
 		"MR-280",
 		"a Recurring subscription's first posted charge at a price $1.00 and 5% higher is a price-up flag; medium at $5.00 or 20%",
 		() => {
@@ -3736,6 +3771,50 @@ describe("warning flags (MR-240 to MR-250)", () => {
 					(f) => f.id === up.id,
 				),
 			).not.toHaveProperty("asked");
+		},
+	);
+
+	rule(
+		"MR-380",
+		"a Recurring bill that comes once a year or less, of $150.00 or more, is warned about 90 days ahead (low) and 30 days ahead (medium), with what to set aside per paycheck",
+		() => {
+			const yearly = (id: string, name: string, cents: number, month: number, over = {}) => ({
+				id,
+				name,
+				amountCents: -cents,
+				schedule: {
+					unit: "year" as const,
+					every: 1,
+					day: 15,
+					start: parseIsoDate(`2025-${String(month).padStart(2, "0")}-01`),
+					shift: "none" as const,
+				},
+				kind: "fixed" as const,
+				...over,
+			});
+			const base = flagsInput();
+			const run = (items: ReturnType<typeof yearly>[]) =>
+				computeFlags({ ...base, recurring: [...base.recurring, ...items] }).filter(
+					(f) => f.rule === "big-bill",
+				);
+			// Feb 15 is 74 days out: the 90-day warning. Dec 28 style dates are 30 or less: the 30-day one.
+			const [far] = run([yearly("reg", "Hearse registration", 48_000, 2)]);
+			expect(far).toMatchObject({ severity: "low", amountCents: -48_000, date: "2027-02-15" });
+			expect(far?.facts).toMatchObject({ rule: "big-bill", stage: 90, daysAway: 74, estimate: false });
+			expect(far?.reason).toMatch(
+				/^Hearse registration \(\$480\.00\) is due Mon, Feb 15, in 74 days: set aside \$[\d,.]+ a paycheck \(\d+ paychecks? before then\)\.$/,
+			);
+			const [near] = run([yearly("reg", "Hearse registration", 48_000, 12)]);
+			expect(near?.facts).toMatchObject({ stage: 30, daysAway: 12 });
+			expect(near?.severity).toBe("medium");
+			// Under $100.00 and a monthly bill raise nothing; a variable bill is an estimate from what the bank last posted.
+			expect(run([yearly("small", "Gargoyle fan club", 14_999, 2)])).toHaveLength(0);
+			const [guess] = run([
+				yearly("var", "Crypt tax", 48_000, 2, { kind: "variable bill", lastActualCents: -52_000 }),
+			]);
+			expect(guess).toMatchObject({ amountCents: -52_000, facts: { estimate: true } });
+			expect(guess?.reason).toContain("about $520.00, an estimate from the last one");
+			expect(FLAG_LIMITS.bigBill).toEqual({ minCents: 15_000, farDays: 90, nearDays: 30 });
 		},
 	);
 
@@ -6663,7 +6742,7 @@ describe("Bob reads Insights, the flags and why (MR-260, MR-261)", () => {
 			expect(morticia).toContain("A private envelope is down $129.00 (100%) on last month.");
 			expect(morticia.join("\n")).not.toMatch(/train set/i);
 			const hers = await readAs("morticia", "Any flags?");
-			expect(hers[0]).toBe("9 flags are open. Checked today, 10:00 AM.");
+			expect(hers[0]).toBe("10 flags are open. Checked today, 10:00 AM.");
 			expect(hers).toContain(
 				"Check soon: Bigger than usual on Wed, Dec 2. This is 5.1x the usual at Hemlock & Co.: $210.00, where the usual is $41.00.",
 			);
