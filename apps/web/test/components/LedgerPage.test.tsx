@@ -469,3 +469,17 @@ test("an empty household still draws five calm days", async () => {
 	const { root } = await open({ as: "admin", scenario: "empty" });
 	expect(root.querySelectorAll(".ledger-day").length).toBe(5);
 });
+
+test("a day with an envelope hold says so beside In and Out, so the day adds up; a day without one doesn't", async () => {
+	const { root } = await open();
+	await page.viewport(1280, 900);
+	await vi.waitFor(() => {
+		expect(shownDays(root).length).toBe(5);
+	});
+	const io = (day: string): string =>
+		[...root.querySelectorAll(".ledger-day")]
+			.find((e) => e.querySelector("h2")?.textContent === day)
+			?.querySelector(".ledger-io")?.textContent ?? "";
+	expect(io("Thu Dec 3")).toMatch(/Out .*· Held for envelopes /);
+	expect(io("Wed Dec 2")).not.toContain("Held");
+});

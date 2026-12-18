@@ -314,6 +314,21 @@ describe("balances and totals", () => {
 		expect(c.end?.cents).toBe(100_000 - 20_000 + 5_000 - 2_000);
 	});
 
+	it("say what the envelopes hold back on the day, so the day's arithmetic adds up", () => {
+		// The week's $200 hold lands on Fri Dec 4. Start of day $1,000.00 (Dec 3 ends there), out $20.00, held $200.00.
+		const s = ledgerOf({
+			envelopes: [weekly("groceries", "Groceries", 20_000)],
+			entries: [entry("2026-12-04", -2_000, { status: "planned" })],
+		});
+		const v = ledgerView(s, now);
+		const c = col(v, "2026-12-04");
+		expect(c.heldCents).toBe(20_000);
+		expect(col(v, "2026-12-03").end?.cents).toBe(100_000);
+		expect(c.end?.cents).toBe(100_000 - c.totals.outCents - c.heldCents);
+		// A day with no hold says nothing: no row for the screen to draw.
+		expect(col(v, "2026-12-03").heldCents).toBe(0);
+	});
+
 	it("add up a folded column's days, and give it the last day's balance", () => {
 		const s = ledgerOf({
 			entries: [
