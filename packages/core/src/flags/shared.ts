@@ -236,6 +236,7 @@ export const RULE_WORDS: Readonly<Record<FlagRule, { readonly title: string; rea
 	"look-later": { title: "Marked to look at later", chip: "Flag: look at this later" },
 	"price-up": { title: "The price went up", chip: "Flag: price went up" },
 	"large-deposit": { title: "Large deposit", chip: "Flag: large deposit" },
+	"big-bill": { title: "A big bill is coming", chip: "Flag: big bill coming" },
 	"probably-ended": { title: "Probably ended?", chip: "Flag: probably ended?" },
 };
 

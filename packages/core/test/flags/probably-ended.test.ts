@@ -127,6 +127,7 @@ describe("probably-ended (MR-390)", () => {
 		const view = (dismissed: string[] = []) =>
 			flagsFor(raised, {
 				viewerId: "gomez",
+				viewerIsAdmin: true,
 				dismissed: new Set(dismissed),
 				now: new Date("2026-12-03T18:00:00Z"),
 				timeZone: "America/Chicago",
