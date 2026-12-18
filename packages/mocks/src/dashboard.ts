@@ -29,6 +29,8 @@ export function withDashboardFacts(snapshot: PartnerSnapshot): DashboardSnapshot
 			{ from: d("2026-12-01"), cents: settings.familyLoanOwedCents },
 		],
 		familyLenderName: settings.familyLenderName,
+		// Only the admin's snapshot carries the backup fund target (MR-400), as the Worker's does.
+		...(snapshot.viewerId === "gomez" ? { backupFundTargetCents: settings.backupFundTargetCents } : {}),
 	};
 }
 

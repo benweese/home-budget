@@ -22,6 +22,7 @@ export const FLAG_RULES = [
 	"canary-hit",
 	"look-later",
 	"price-up",
+	"large-deposit",
 	"big-bill",
 	"probably-ended",
 ] as const;
@@ -114,6 +115,12 @@ export type FlagFacts =
 			readonly risePercent: number;
 			/** The day the earlier charge posted. */
 			readonly previousDate: IsoDate;
+	  }
+	| {
+			readonly rule: "large-deposit";
+			readonly depositCents: number;
+			/** What was moved to savings on or after the deposit's day (less than half of it, or the flag would be gone). */
+			readonly movedCents: number;
 	  }
 	| {
 			readonly rule: "big-bill";
@@ -209,6 +216,8 @@ export interface FlagEntry extends ForecastEntry {
 	readonly movement?: true;
 	/** The person who ticked it Private: only they see the name. */
 	readonly privateBy?: string;
+	/** Money out the Money movements table reads as savings out (a transfer to savings): the large-deposit rule reads it as "handled". */
+	readonly savingsOut?: true;
 }
 
 /** A recurring item as the rules read it. */
@@ -339,6 +348,19 @@ export interface FlagLimits {
 		readonly mediumRiseCents: number;
 		readonly mediumRisePercent: number;
 	};
+	/** A large unusual deposit into checking (MR-401). */
+	readonly largeDeposit: {
+		/** A deposit of at least this much. */
+		readonly minCents: number;
+		/** Medium from this much. */
+		readonly mediumCents: number;
+		/** An earlier deposit from the same source this many days back (or fewer) makes it usual. */
+		readonly lookbackDays: number;
+		/** ...when it is at least this percent of the new deposit. */
+		readonly usualPercent: number;
+		/** Savings-out money on or after the deposit adding up to this percent of it means it was handled. */
+		readonly handledPercent: number;
+	};
 	/** A bill unpaid this many times running is "probably ended" (MR-390). */
 	readonly probablyEnded: {
 		/** How many times in a row it should have landed with nothing standing for it. */
@@ -371,6 +393,13 @@ export const FLAG_LIMITS: FlagLimits = {
 	maxFlags: 25,
 	bigBill: { minCents: 15_000, farDays: 90, nearDays: 30 },
 	priceUp: { minRiseCents: 100, minRisePercent: 5, mediumRiseCents: 500, mediumRisePercent: 20 },
+	largeDeposit: {
+		minCents: 100_000,
+		mediumCents: 500_000,
+		lookbackDays: 120,
+		usualPercent: 50,
+		handledPercent: 50,
+	},
 	probablyEnded: { cycles: 3, lookbackDays: 110, amountToleranceTenthsPercent: 20 },
 };
 

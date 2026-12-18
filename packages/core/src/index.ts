@@ -1317,6 +1317,7 @@ export {
 export {
 	LINE_NOTE_MAX,
 	LINE_NOTE_WORDS,
+	SAVINGS_IN_REASON_WORDS,
 	lineNoteCheck,
 	lineNoteDecision,
 	lineNoteForm,
@@ -1698,6 +1699,16 @@ export {
 export * from "./bob/index.ts";
 export * from "./bug-report.ts";
 export * from "./flags/index.ts";
+export {
+	BACKUP_FUND_TARGET_MAX_CENTS,
+	BACKUP_FUND_WORDS,
+	backupFundTargetOk,
+	backupFundView,
+	fundsHeldCents,
+	type BackupFundFacts,
+	type BackupFundState,
+	type BackupFundView,
+} from "./backup-fund.ts";
 export * from "./flags/explain.ts";
 export * from "./plans/index.ts";
 export * from "./insights/index.ts";

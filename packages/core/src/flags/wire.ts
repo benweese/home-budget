@@ -82,6 +82,11 @@ const facts: z.ZodType<FlagFacts> = z.union([
 		previousDate: day,
 	}),
 	z.strictObject({
+		rule: z.literal("large-deposit"),
+		depositCents: cents,
+		movedCents: cents,
+	}),
+	z.strictObject({
 		rule: z.literal("big-bill"),
 		recurringId: z.string().min(1).max(64),
 		amountCents: cents,

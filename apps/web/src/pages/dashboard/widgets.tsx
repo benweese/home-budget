@@ -175,6 +175,20 @@ function Savings({ home }: { home: DashboardHome }) {
 					<p class="dash-widget-sub">As of {formatMoment(savings.asOf)}</p>
 				</>
 			)}
+			{savings.backup !== undefined && savings.backup.state !== "no-target" && (
+				<div class="dash-backup">
+					<p class="dash-backup-text">{savings.backup.text}</p>
+					{savings.backup.state !== "no-savings" && (
+						<progress
+							class="dash-backup-bar"
+							max={100}
+							value={savings.backup.percent}
+							aria-label="Backup fund progress"
+							aria-valuetext={`${String(savings.backup.percent)} percent of the target`}
+						/>
+					)}
+				</div>
+			)}
 		</section>
 	);
 }

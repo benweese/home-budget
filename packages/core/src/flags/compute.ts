@@ -11,6 +11,7 @@ import { bigBillFlags } from "./big-bill.ts";
 import { bigChargeFlags } from "./big-charge.ts";
 import { canaryHitFlags } from "./canary-hit.ts";
 import { doubleChargeFlags } from "./double-charge.ts";
+import { largeDepositFlags } from "./large-deposit.ts";
 import { lookLaterFlags } from "./look-later.ts";
 import { envelopePaceFlags } from "./envelope-pace.ts";
 import { missingBillFlags } from "./missing-bill.ts";
@@ -23,6 +24,7 @@ import {
 	type Flag,
 	type FlagAsk,
 	type FlagOptions,
+	type FlagRule,
 	type FlagsInput,
 	type RawFlag,
 } from "./types.ts";
@@ -43,6 +45,7 @@ export function computeFlags(input: FlagsInput, options: FlagOptions = {}): RawF
 		...canaryHitFlags(input),
 		...lookLaterFlags(input),
 		...priceUpFlags(input, limits),
+		...largeDepositFlags(input, limits),
 		...bigBillFlags(input, limits),
 		...probablyEndedFlags(input, limits),
 	].sort(compareFlags);
@@ -84,6 +87,8 @@ export interface FlagAskedBy {
 /** What `flagsFor` takes besides the flags. */
 export interface FlagsForOptions {
 	readonly viewerId: string;
+	/** Whether the viewer is the admin: a flag about savings (the large-deposit rule) is sent to the admin only (MR-401). */
+	readonly viewerIsAdmin: boolean;
 	/** Ids that are dismissed (and not snoozed away or undone): the Worker reads them. */
 	readonly dismissed: ReadonlySet<string>;
 	/** Flag ids a Member asked the admin to update (MR-282), with who asked. Left out = none. */
@@ -116,14 +121,18 @@ export interface FlagsView {
 
 export const FLAGS_EMPTY_TEXT = "Nothing looks off.";
 
+/** The rules whose flags only the admin is sent: they speak of savings. */
+export const ADMIN_ONLY_RULES: ReadonlySet<FlagRule> = new Set<FlagRule>(["large-deposit"]);
+
 /** The flags one person is sent. */
 export function flagsFor(raw: readonly RawFlag[], options: FlagsForOptions): FlagsView {
 	const max = options.maxFlags ?? FLAG_LIMITS.maxFlags;
 	const today = dateInZone(options.now, options.timeZone);
+	const seen = raw.filter((flag) => options.viewerIsAdmin || !ADMIN_ONLY_RULES.has(flag.rule));
 	// A bill with an open "Probably ended?" question has no "hasn't shown up" flag too (MR-391). Answering the question ("No, it's still
 	// going") brings the late-bill flag back, so a bill that goes on being unpaid is never left with no flag at all.
 	const askedItems = new Set(
-		raw.flatMap((flag) =>
+		seen.flatMap((flag) =>
 			flag.rule === "probably-ended" &&
 			!options.dismissed.has(flag.id) &&
 			flag.subject.recurringId !== undefined
@@ -135,7 +144,7 @@ export function flagsFor(raw: readonly RawFlag[], options: FlagsForOptions): Fla
 		flag.rule === "missing-bill" &&
 		flag.subject.recurringId !== undefined &&
 		askedItems.has(flag.subject.recurringId);
-	const considered = raw.filter((flag) => !shadowed(flag));
+	const considered = seen.filter((flag) => !shadowed(flag));
 	const open = considered.filter((flag) => !options.dismissed.has(flag.id));
 	return {
 		today,
@@ -144,7 +153,9 @@ export function flagsFor(raw: readonly RawFlag[], options: FlagsForOptions): Fla
 			.map((flag) => flagForViewer(flag, options.viewerId, options.asked?.get(flag.id))),
 		moreCount: Math.max(0, open.length - max),
 		dismissedCount: considered.length - open.length,
-		markedEntryIds: raw.filter((flag) => flag.rule === "look-later").flatMap((flag) => flag.subject.entryIds),
+		markedEntryIds: seen
+			.filter((flag) => flag.rule === "look-later")
+			.flatMap((flag) => flag.subject.entryIds),
 		checkedText: `Checked ${formatMoment(updatedAtOf(options.now.getTime(), today, options.timeZone))}.`,
 		emptyText: FLAGS_EMPTY_TEXT,
 	};

@@ -192,7 +192,13 @@ const raised: RawFlag[] = [
 	}),
 ];
 const viewFor = (viewerId: string, dismissed: ReadonlySet<string> = new Set()): FlagsView =>
-	flagsFor(raised, { viewerId, dismissed, now: NOW, timeZone: "America/New_York" });
+	flagsFor(raised, {
+		viewerId,
+		viewerIsAdmin: viewerId === "gomez",
+		dismissed,
+		now: NOW,
+		timeZone: "America/New_York",
+	});
 const gomezView = (): FlagsView => viewFor("gomez");
 
 /** A controller that holds what the gallery says and does nothing when pressed. */
