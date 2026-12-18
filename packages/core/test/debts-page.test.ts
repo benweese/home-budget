@@ -140,11 +140,11 @@ describe("debtsPage (MR-423)", () => {
 			daysToDeadline: 182,
 		});
 		expect(sofa?.facts).toEqual([
-			{ term: "Owed", text: "$600.00" },
-			{ term: "Payment", text: "$20.00 a month" },
-			{ term: "Rate if the deadline is missed", text: "29.99% a year" },
-			{ term: "Deadline", text: "Jun 3, 2027" },
-			{ term: "Interest held back so far", text: "$50.00" },
+			{ id: "owed", term: "Owed", text: "$600.00" },
+			{ id: "payment", term: "Payment", text: "$20.00 a month" },
+			{ id: "rate", term: "Rate if the deadline is missed", text: "29.99% a year" },
+			{ id: "deadline", term: "Deadline", text: "Jun 3, 2027" },
+			{ id: "deferred_interest", term: "Interest held back so far", text: "$50.00" },
 		]);
 		const auto = page.active.find((r) => r.id === "auto");
 		expect(auto).toMatchObject({
@@ -152,7 +152,7 @@ describe("debtsPage (MR-423)", () => {
 			summary: "Fixed payments, last payment Jun 30, 2029",
 			promoText: "",
 		});
-		expect(auto?.facts.at(-1)).toEqual({ term: "Last payment", text: "Jun 30, 2029" });
+		expect(auto?.facts.at(-1)).toEqual({ id: "last_payment", term: "Last payment", text: "Jun 30, 2029" });
 		const friend = page.active.find((r) => r.id === "friend");
 		expect(friend).toMatchObject({
 			rateText: "",
@@ -392,6 +392,44 @@ describe("debtsPage (MR-423)", () => {
 		);
 		expect(p.paidOff.map((r) => r.id)).toEqual(["y", "x", "z"]);
 		expect(p.paidOff.at(2)?.summary).toBe("Paid off");
+	});
+});
+
+describe("row ids and promoNear", () => {
+	it("gives every fact a unique typed id and a term", () => {
+		const all = debtsPage(snap(household, { extraCents: 0 }), "admin");
+		const ids = new Set<string>();
+		for (const row of [...all.active, ...all.paidOff]) {
+			const own = row.facts.map((f) => f.id);
+			expect(new Set(own).size).toBe(own.length);
+			for (const fact of row.facts) {
+				expect(fact.id).toMatch(/^(owed|payment|rate|last_payment|deadline|deferred_interest)$/);
+				expect(fact.term).not.toBe("");
+				ids.add(fact.id);
+			}
+		}
+		expect([...ids].sort()).toEqual([
+			"deadline",
+			"deferred_interest",
+			"last_payment",
+			"owed",
+			"payment",
+			"rate",
+		]);
+	});
+	it("flags a deal at 60 days or fewer (the first reminder), not before, not once paid off", () => {
+		const row = (deadline: string, over: Partial<Debt> = {}) =>
+			debtsPage(snap([{ ...pick("sofa"), promoDeadline: d(deadline), ...over }]), "admin").active.at(0);
+		expect(row("2027-02-01")?.daysToDeadline).toBe(60);
+		expect(row("2027-02-01")?.promoNear).toBe(true);
+		expect(row("2027-02-02")?.promoNear).toBe(false);
+		expect(row("2026-12-01")?.promoNear).toBe(true);
+		const paid = debtsPage(
+			snap([{ ...pick("sofa"), status: "paid_off", promoDeadline: d("2027-01-01") }]),
+			"admin",
+		).paidOff.at(0);
+		expect(paid?.promoNear).toBe(false);
+		expect(debtsPage(snap(household), "admin").active.find((r) => r.id === "card")?.promoNear).toBe(false);
 	});
 });
 
