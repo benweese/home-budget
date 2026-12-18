@@ -16,7 +16,7 @@ import {
 
 const d = parseIsoDate;
 
-describe("monthlyInterestCents (MR-391)", () => {
+describe("monthlyInterestCents (MR-421)", () => {
 	it("is a twelfth of the yearly rate, a half cent rounding up", () => {
 		expect(monthlyInterestCents(100_000, 2400)).toBe(2000);
 		expect(monthlyInterestCents(100_000, 2499)).toBe(2083); // 2082.5
@@ -257,7 +257,7 @@ const today = d("2026-12-03");
 const on = (date: string, debt: Debt = promo(), paychecks: Record<string, number> = { p1: 4 }) =>
 	promoReminders([debt], d(date), paychecks);
 
-describe("promoReminders (MR-395)", () => {
+describe("promoReminders (MR-425)", () => {
 	it("is quiet more than 60 days out, starts at 60 and again at 30", () => {
 		expect(on("2026-12-01")).toEqual([]); // 62 days
 		expect(on("2026-12-02")).toEqual([]); // 61 days

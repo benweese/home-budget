@@ -4633,7 +4633,7 @@ describe("the low-balance warning (MR-350)", () => {
 	);
 });
 
-describe("Debts (MR-390 to MR-395)", () => {
+describe("Debts (MR-420 to MR-425)", () => {
 	const debt = (over: Partial<Debt> & Pick<Debt, "id" | "kind" | "balanceCents" | "minimumCents">): Debt => ({
 		name: over.id,
 		aprBp: 0,
@@ -4655,7 +4655,7 @@ describe("Debts (MR-390 to MR-395)", () => {
 	});
 
 	rule(
-		"MR-390",
+		"MR-420",
 		"interest is a twelfth of the yearly rate in basis points, a half cent up; a kind refuses fields it does not use",
 		() => {
 			expect(monthlyInterestCents(120_000, 2499)).toBe(2499);
@@ -4699,7 +4699,7 @@ describe("Debts (MR-390 to MR-395)", () => {
 	);
 
 	rule(
-		"MR-391",
+		"MR-421",
 		"the plan pays minimums, then the extra to the highest rate, and a paid-off debt's payment moves on; the snowball sits beside it",
 		() => {
 			const one = simulatePayoff({
@@ -4746,7 +4746,7 @@ describe("Debts (MR-390 to MR-395)", () => {
 	);
 
 	rule(
-		"MR-392",
+		"MR-422",
 		"a store deal is cleared by its deadline first; a missed deadline adds the interest held back and warns",
 		() => {
 			const withCard = simulatePayoff({
@@ -4776,7 +4776,7 @@ describe("Debts (MR-390 to MR-395)", () => {
 	);
 
 	rule(
-		"MR-393",
+		"MR-423",
 		"the page sorts the deal first, totals what is owed, names the next deadline and the debt-free date",
 		() => {
 			const debts = [
@@ -4813,7 +4813,7 @@ describe("Debts (MR-390 to MR-395)", () => {
 		},
 	);
 
-	rule("MR-394", "both people see every debt; only the admin may change one", () => {
+	rule("MR-424", "both people see every debt; only the admin may change one", () => {
 		const debts = [card("c", 10_000, 1000, 1000)];
 		const snapshot = { today: demoToday, debts, extraCents: 0, paychecksLeft: {} };
 		expect(debtsPage(snapshot, "admin").canEdit).toBe(true);
@@ -4822,7 +4822,7 @@ describe("Debts (MR-390 to MR-395)", () => {
 	});
 
 	rule(
-		"MR-395",
+		"MR-425",
 		"a store deal reminds at 60 and 30 days and after, with what to set aside from each paycheck",
 		() => {
 			const deal = { ...furniture, balanceCents: 90_001, promoDeadline: d("2027-02-01") };

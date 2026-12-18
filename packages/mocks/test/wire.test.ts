@@ -1457,7 +1457,7 @@ describe("the year in review on the wire (MR-291 to MR-300)", () => {
 	});
 });
 
-describe("debts on the wire (MR-390 to MR-395)", () => {
+describe("debts on the wire (MR-420 to MR-425)", () => {
 	const debts: Debt[] = [
 		{
 			id: "card",

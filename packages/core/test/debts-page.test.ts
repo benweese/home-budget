@@ -73,7 +73,7 @@ const pick = (id: string): Debt => {
 	return found;
 };
 
-describe("debtsPage (MR-393)", () => {
+describe("debtsPage (MR-423)", () => {
 	const page = debtsPage(snap(household, { extraCents: 20_000, paychecksLeft: { sofa: 12 } }), "admin");
 
 	it("sorts what needs a look first: the deal by its deadline, then the highest rate, then the biggest balance", () => {

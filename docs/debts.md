@@ -1,7 +1,7 @@
 # Debts
 
 A place to list what the household owes and see **when it will be paid off**: cards, loans, store deals with a deadline, payment
-plans and money owed to a person. The app works out the dates and amounts ([MR-390 to MR-395](./money-rules)); nobody has to do
+plans and money owed to a person. The app works out the dates and amounts ([MR-420 to MR-425](./money-rules)); nobody has to do
 the arithmetic. This is part 1: the pure maths and the page's words in `packages/core`. The saved list, the page and the
 reminders that reach people are built on these seams in later parts.
 
@@ -54,5 +54,5 @@ reminders that reach people are built on these seams in later parts.
 - `packages/core/src/debts.ts`: the kinds, `debtCheck`, `monthlyInterestCents`, `addMonthsClamped`, `promoReminders`.
 - `packages/core/src/debts-payoff.ts`: `simulatePayoff` and the plan it returns.
 - `packages/core/src/debts-page.ts`: `debtsPage`, the page's view model, for an admin or a member.
-- Tests: `packages/core/test/debts*.test.ts`, and the golden fixtures for MR-390 to MR-395 in `packages/mocks/test/golden.test.ts`.
+- Tests: `packages/core/test/debts*.test.ts`, and the golden fixtures for MR-420 to MR-425 in `packages/mocks/test/golden.test.ts`.
 - Decision: [ADR 0038](./adr/0038-debts-and-the-payoff-plan-in-core).
