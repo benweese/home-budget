@@ -58,11 +58,13 @@ describe("where the Discord bot's secrets are touched", () => {
 			"jobs/scheduled.ts",
 		]);
 		// The brief is built in discord/brief.ts (no network at all) and sent from jobs/brief.ts; the low-balance alert is worded in
-		// discord/low-balance.ts (no network either) and sent from jobs/low-balance.ts. Those two jobs are the only callers of sendText.
+		// discord/low-balance.ts (no network either) and sent from jobs/low-balance.ts; the monthly recap is worded in discord/recap.ts and sent from
+		// jobs/recap.ts. Those three jobs are the only callers of sendText.
 		expect(codeFilesWith(/\bsendText\(/)).toEqual([
 			"email/handler.ts",
 			"jobs/brief.ts",
 			"jobs/low-balance.ts",
+			"jobs/recap.ts",
 			"notify/discord.ts",
 		]);
 		expect(
@@ -71,7 +73,9 @@ describe("where the Discord bot's secrets are touched", () => {
 					file.startsWith("discord/brief") ||
 					file === "jobs/brief.ts" ||
 					file === "discord/low-balance.ts" ||
-					file === "jobs/low-balance.ts",
+					file === "jobs/low-balance.ts" ||
+					file === "discord/recap.ts" ||
+					file === "jobs/recap.ts",
 			),
 		).toEqual([]);
 		for (const file of [
@@ -79,6 +83,8 @@ describe("where the Discord bot's secrets are touched", () => {
 			"jobs/brief.ts",
 			"discord/low-balance.ts",
 			"jobs/low-balance.ts",
+			"discord/recap.ts",
+			"jobs/recap.ts",
 		]) {
 			const text = files.find(([name]) => name === file)?.[1] ?? "";
 			expect(text, file).not.toMatch(/\bconsole\s*\./);

@@ -122,6 +122,9 @@ const RULE_WORDS: readonly (readonly [FlagRule, RegExp])[] = [
 	["canary-hit", /\bcanary(?: token)?\b/g],
 	["look-later", /\blook at (?:this )?later\b/g],
 	["price-up", /\bprice (?:went up|increase)\b/g],
+	["large-deposit", /\b(?:large|big) deposit\b/g],
+	["big-bill", /\b(?:big bill|annual bill|yearly bill)\b/g],
+	["probably-ended", /\b(?:probably ended|may have ended|ended bill)\b/g],
 ];
 
 interface Parts {

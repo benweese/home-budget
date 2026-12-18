@@ -21,6 +21,7 @@
  * new row from a day whose value is blank, which every reader of an optional key reads as "none". A required key never offers it.
  */
 
+import { BACKUP_FUND_TARGET_MAX_CENTS } from "./backup-fund.ts";
 import { addDays, daysBetween, isIsoDate, type IsoDate } from "./dates.ts";
 import { formatDay, formatMoney, formatTime, parseAmountText } from "./format.ts";
 import { DEFAULT_JOB_SCHEDULE, jobScheduleProblems, MAX_PULLS_PER_DAY } from "./job-dispatch.ts";
@@ -183,6 +184,17 @@ export const SETTING_SPECS: readonly SettingSpec[] = [
 		fieldLabel: "Name",
 		fieldHint: "A first name or a family name, like Aunt Hester. One line.",
 		fallback: 'The dashboard card says "Owed to family".',
+	}),
+	spec({
+		key: "backup_fund_target",
+		label: "Backup fund target",
+		group: "money",
+		type: "cents",
+		required: false,
+		help: "How much you want in savings as a backup (not counting money held in funds). The admin's Savings card on the dashboard shows how far savings is from it. It never moves money. Turn it off to hide the progress.",
+		fieldLabel: "Target in dollars",
+		fieldHint: "More than zero, up to $1,000,000.00. Whole dollars or dollars and cents.",
+		fallback: "The Savings card shows no backup fund progress.",
 	}),
 	spec({
 		key: "add_sanity_cap",
@@ -946,6 +958,14 @@ export function settingValueCheck(
 			if (amount.cents > MAX_SETTING_CENTS) return bad("That amount is too big.");
 			if (s.key === "add_sanity_cap" && amount.cents === 0) {
 				return bad("The limit has to be more than $0.00, or it would refuse every purchase.");
+			}
+			if (
+				s.key === "backup_fund_target" &&
+				(amount.cents === 0 || amount.cents > BACKUP_FUND_TARGET_MAX_CENTS)
+			) {
+				return bad(
+					"The target has to be more than $0.00 and at most $1,000,000.00. To have none, use Turn off.",
+				);
 			}
 			return good(String(amount.cents));
 		}

@@ -721,6 +721,77 @@ export const tags = sqliteTable(
 );
 
 /**
+ * Planned costs (MR-430 to MR-435): things the household knows it will pay for. A **need** with a day feeds the forecast; a **want** gets a
+ * "can we afford it?" answer. `planned_on` is a day, `event` a free-text name (a sale event's own table may link it later); a row needs one
+ * of the two. `amount_cents` is the cost itself, above 0. Edited in place by the person who added it or the admin (the audit log keeps what it
+ * was); removed means archived, never deleted. Its triggers are migration 0046's.
+ */
+export const plannedCosts = sqliteTable(
+	"planned_costs",
+	{
+		id: text("id").primaryKey(),
+		name: text("name").notNull(),
+		amountCents: integer("amount_cents").notNull(),
+		kind: text("kind").$type<"need" | "want">().notNull(),
+		plannedOn: text("planned_on"),
+		event: text("event"),
+		addedBy: text("added_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("planned_costs_name", sql`length(trim(${t.name})) BETWEEN 1 AND 200`),
+		check(
+			"planned_costs_amount",
+			sql`${wholeCents(t.amountCents)} AND ${t.amountCents} BETWEEN 1 AND 100000000`,
+		),
+		check("planned_costs_kind", oneOf(t.kind, ["need", "want"])),
+		check("planned_costs_day", isoDate(t.plannedOn)),
+		check("planned_costs_event", sql`${t.event} IS NULL OR length(trim(${t.event})) BETWEEN 1 AND 120`),
+		check("planned_costs_when", sql`${t.plannedOn} IS NOT NULL OR ${t.event} IS NOT NULL`),
+		check("planned_costs_created_at", isoTimestamp(t.createdAt)),
+		check("planned_costs_archived_at", isoTimestamp(t.archivedAt)),
+	],
+);
+
+/**
+ * Sale events (MR-440): a one-off sale with a first and a last day (both included), a budget in whole cents and the `#word` a note
+ * writes to draw it down. Nothing about an entry changes: the event only reads the notes. The word never changes once saved (a
+ * trigger holds it) and may be used again by a later event once the days don't overlap (the Worker checks that on its own rows). A
+ * row is edited in place, never deleted; whether it is on, coming or closed is worked out from today, never stored.
+ */
+export const saleEvents = sqliteTable(
+	"sale_events",
+	{
+		id: text("id").primaryKey(),
+		name: text("name").notNull(),
+		tag: text("tag").notNull(),
+		startDate: text("start_date").notNull(),
+		endDate: text("end_date").notNull(),
+		budgetCents: integer("budget_cents").notNull(),
+		createdAt: text("created_at").notNull(),
+	},
+	(t) => [
+		check("sale_events_name", sql`length(trim(${t.name})) BETWEEN 1 AND 40`),
+		check(
+			"sale_events_tag",
+			sql`length(${t.tag}) BETWEEN 1 AND 30 AND ${t.tag} GLOB '[a-z]*' AND ${t.tag} NOT GLOB '*[^a-z-]*' AND ${t.tag} NOT GLOB '*--*' AND ${t.tag} NOT GLOB '*-'`,
+		),
+		check(
+			"sale_events_dates",
+			sql`${t.startDate} IS NOT NULL AND ${isoDate(t.startDate)} AND ${isoDate(t.endDate)} AND ${t.endDate} >= ${t.startDate} AND julianday(${t.endDate}) - julianday(${t.startDate}) < 60`,
+		),
+		check(
+			"sale_events_budget",
+			sql`typeof(${t.budgetCents}) = 'integer' AND ${t.budgetCents} BETWEEN 1 AND 10000000`,
+		),
+		check("sale_events_created_at", isoTimestamp(t.createdAt)),
+	],
+);
+
+/**
  * The Accounts settings list: which connected bank account is checking, savings or the trust, by last 4. Also the
  * bank's last reported balances (the only balances stored; the forecast's balances are computed).
  */
@@ -1200,6 +1271,8 @@ export const TABLES = [
 	moneyMovements,
 	cards,
 	tags,
+	saleEvents,
+	plannedCosts,
 	accounts,
 	reconcileRuns,
 	pullLog,

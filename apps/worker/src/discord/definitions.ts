@@ -40,6 +40,9 @@ export const MAX_BILL_NAME_CHARS = 80;
 /** The longest envelope name or tag `/spend` takes (the Envelopes page's own longest name). */
 export const MAX_ENVELOPE_WORDS = 60;
 
+/** The longest month or person `/recap` takes. */
+export const MAX_RECAP_WORDS = 40;
+
 /** One option. A text option has the length limits; a number option has the value limits (Discord checks both before sending). */
 export interface CommandOptionDefinition {
 	readonly type: number;
@@ -177,6 +180,32 @@ export const COMMAND_ENTRIES: readonly CommandEntry[] = [
 	{
 		definition: { name: "funds", type: CHAT_INPUT, description: "What is in each fund, and what is owed" },
 		help: "/funds: what is in each fund and what savings owes checking.",
+	},
+	{
+		definition: {
+			name: "recap",
+			type: CHAT_INPUT,
+			description: "Last month against the six before it, and who spent it",
+			options: [
+				{
+					type: STRING_OPTION,
+					name: "month",
+					description: "A month's name or 2026-11 (last month if left out)",
+					required: false,
+					min_length: 1,
+					max_length: MAX_RECAP_WORDS,
+				},
+				{
+					type: STRING_OPTION,
+					name: "who",
+					description: "A person's name, household, or everyone (the usual)",
+					required: false,
+					min_length: 1,
+					max_length: MAX_RECAP_WORDS,
+				},
+			],
+		},
+		help: "/recap [month] [who]: last month's spending against the average of the six months before it (by envelope, store and Flex), and who spent it. Pick a month by name or 2026-11, and one person or the household.",
 	},
 	{
 		definition: {

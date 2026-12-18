@@ -194,13 +194,13 @@ test("each row's Edit button names the envelope, so a list of buttons can be tol
 	await open();
 	await ready();
 	await expect.element(edit("Family reunion")).toBeVisible();
-	expect(page.getByRole("button", { name: /^Edit / }).elements()).toHaveLength(4);
-	expect(
-		page
-			.getByRole("button", { name: /^Edit / })
-			.elements()[0]
-			?.getBoundingClientRect().height,
-	).toBeGreaterThanOrEqual(44);
+	// The Sale events section's own Edit buttons are another thing: see SaleEvents.test.tsx.
+	const rowEdits = page
+		.getByRole("button", { name: /^Edit / })
+		.elements()
+		.filter((button) => button.closest(".sale") === null);
+	expect(rowEdits).toHaveLength(4);
+	expect(rowEdits[0]?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 	// Close, Reopen and the fund's buttons are not on the rows any more.
 	// (The weekly envelopes' "Close this week" buttons are another thing: see below.)
 	expect(page.getByRole("button", { name: /^(Close|Reopen) (?!this week)/ }).elements()).toHaveLength(0);

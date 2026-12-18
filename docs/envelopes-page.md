@@ -164,3 +164,7 @@ Click an envelope (its card on Partner's page, the dashboard or the Lynx Ledger,
 - **Charges page: weeks reach back about seven weeks** (the data the page reads carries every entry that far; older posted lines are left out of the snapshot). Fixing an old week needs a longer window.
 - **Charges page: a line does not link to its Ledger day**, because the Ledger has no address for a day yet.
 - **Charges page: a charge can't be edited from it.** Edit it in the Lynx Ledger.
+
+## Sale events
+
+Under the envelopes the page has a **Sale events** section: a one-off sale with a budget that tagged purchases draw down, in words ([Sale events](./sale-events), MR-440 to MR-443). It has nothing to do with an envelope's own money.

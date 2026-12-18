@@ -90,6 +90,7 @@ export function flagsInputOf(
 			...entry,
 			...(row?.merchant === undefined ? {} : { merchant: row.merchant }),
 			...(row?.movementKind === undefined ? {} : { movement: true as const }),
+			...(row?.movementKind === "savings out" ? { savingsOut: true as const } : {}),
 			...(row?.privateBy === undefined ? {} : { privateBy: row.privateBy }),
 		};
 	});
@@ -257,6 +258,7 @@ export async function flagsViewFor(db: Db, clock: Clock, viewer: Viewer): Promis
 	);
 	return flagsFor(raised, {
 		viewerId: viewer.id,
+		viewerIsAdmin: viewer.role === "admin",
 		dismissed,
 		asked,
 		now: clock.now,

@@ -14,6 +14,7 @@ describe("GET /api/settings (Admin)", () => {
 		expect(body.settings.map((s) => s.key)).toEqual([
 			"add_sanity_cap",
 			"admin_phone",
+			"backup_fund_target",
 			"bank_card_word",
 			"bank_debit_leads",
 			"bank_place_codes",

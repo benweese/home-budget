@@ -49,9 +49,21 @@ describe("reading", () => {
 		for (const as of ["admin", "member"] as const) {
 			const list = await createMockDataSource({ as }).definedTags();
 			expect(definedTagsListSchema.safeParse(list).success).toBe(true);
-			expect(list.tags.map((t) => t.name)).toEqual(["bill", "gift", "subscription"]);
+			// The tag list by label, then the sale events on now or coming (MR-443).
+			expect(list.tags.map((t) => t.name)).toEqual([
+				"bill",
+				"gift",
+				"subscription",
+				"cobweb-clearance",
+				"cyber-week",
+				"gnome-sale",
+			]);
 		}
-		expect((await admin("empty").definedTags()).tags).toEqual([]);
+		expect((await admin("empty").definedTags()).tags.map((t) => t.name)).toEqual([
+			"cobweb-clearance",
+			"cyber-week",
+			"gnome-sale",
+		]);
 		for (const row of (await admin("list").definedTags()).tags) expect(row).not.toHaveProperty("note");
 	});
 

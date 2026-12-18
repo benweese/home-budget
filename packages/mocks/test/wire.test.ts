@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	cleanupWizardSnapshot,
+	buildMonthlyRecap,
 	buildYearReview,
 	debtCheck,
 	promoReminders,
@@ -16,6 +17,7 @@ import {
 	partnerSaveNote,
 	parseIsoDate,
 	planBorrow,
+	plannedNeedsOf,
 } from "@home-budget/core";
 import {
 	addChargeResultSchema,
@@ -46,7 +48,15 @@ import {
 	tagArchiveResultSchema,
 	tagSaveBodySchema,
 	tagSaveResultSchema,
+	saleEventSaveBodySchema,
+	saleEventSaveResultSchema,
+	saleEventsPageSchema,
 	tagsSnapshotSchema,
+	plannedCostsDataSchema,
+	plannedRemoveBodySchema,
+	plannedRemoveResultSchema,
+	plannedSaveBodySchema,
+	plannedSaveResultSchema,
 	recurringEndBodySchema,
 	recurringEndResultSchema,
 	recurringRemoveBodySchema,
@@ -95,6 +105,7 @@ import {
 	settingsSnapshotSchema,
 	undoBodySchema,
 	undoResultSchema,
+	recapViewSchema,
 	yearReviewViewSchema,
 	borrowCommitBodySchema,
 	borrowCommitResultSchema,
@@ -113,6 +124,8 @@ import {
 	settings,
 	aliasesSnapshot,
 	cardsSnapshot,
+	saleEventContext,
+	saleEventsPageView,
 	tagsSnapshot,
 	recurringSnapshot,
 	envelopesSnapshot,
@@ -130,6 +143,8 @@ import {
 	settingsSnapshot,
 	cleanupWizardLines,
 	cleanupWizardRead,
+	plannedCostFixtures,
+	recapInput,
 } from "../src/index.ts";
 
 /** What travels: JSON text out and back, the way the Worker answers and the app reads. */
@@ -692,6 +707,62 @@ describe("the Aliases page on the wire", () => {
 		expect(aliasRemoveResultSchema.safeParse({ kind: "removed" }).success).toBe(true);
 		expect(aliasRemoveResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
 		expect(aliasRemoveResultSchema.safeParse({ kind: "saved" }).success).toBe(false);
+	});
+});
+
+describe("the Sale events section on the wire", () => {
+	it("every state of the page survives JSON unchanged, for the admin (with the form's data) and a member (without)", () => {
+		for (const scenario of ["list", "empty"] as const) {
+			const admin = { view: saleEventsPageView(scenario, true), form: saleEventContext() };
+			expect(saleEventsPageSchema.parse(overTheWire(admin))).toEqual(admin);
+			const member = { view: saleEventsPageView(scenario, false) };
+			expect(saleEventsPageSchema.parse(overTheWire(member))).toEqual(member);
+		}
+	});
+
+	it("refuses a page with a status that doesn't exist, a day that isn't a day or a percent past 100", () => {
+		const good = plainObject(overTheWire({ view: saleEventsPageView("list", false) }));
+		expect(saleEventsPageSchema.safeParse(good).success).toBe(true);
+		const view = plainObject(good["view"]);
+		const row = plainObject(Array.isArray(view["rows"]) ? view["rows"][0] : undefined);
+		const withRow = (over: Record<string, unknown>) => ({ view: { ...view, rows: [{ ...row, ...over }] } });
+		expect(saleEventsPageSchema.safeParse(withRow({ status: "mystery" })).success).toBe(false);
+		expect(saleEventsPageSchema.safeParse(withRow({ usedPercent: 101 })).success).toBe(false);
+		expect(
+			saleEventsPageSchema.safeParse(withRow({ fields: { ...plainObject(row["fields"]), start: "soon" } }))
+				.success,
+		).toBe(false);
+	});
+
+	it("takes a save with the press's id and nothing extra, and every answer kind", () => {
+		const save = {
+			requestId: "r1",
+			name: "Cyber Week",
+			tag: "cyber-week",
+			start: "2026-12-01",
+			end: "2026-12-07",
+			budgetCents: 15000,
+		};
+		expect(saleEventSaveBodySchema.safeParse(save).success).toBe(true);
+		expect(saleEventSaveBodySchema.safeParse({ ...save, id: "sale-1", basis: "b" }).success).toBe(true);
+		expect(saleEventSaveBodySchema.safeParse({ ...save, extra: 1 }).success).toBe(false);
+		expect(saleEventSaveBodySchema.safeParse({ ...save, budgetCents: 1.5 }).success).toBe(false);
+		expect(saleEventSaveBodySchema.safeParse({ ...save, budgetCents: -1 }).success).toBe(false);
+		for (const answer of [
+			{ kind: "saved", id: "sale-1", change: "created" },
+			{ kind: "refused", errors: { budget: "No." }, first: "budget" },
+			{ kind: "stale", message: "Changed." },
+			{ kind: "gone", message: "Gone." },
+		]) {
+			expect(saleEventSaveResultSchema.parse(answer)).toEqual(answer);
+		}
+		expect(
+			saleEventSaveResultSchema.safeParse({ kind: "refused", errors: { colour: "No." }, first: "name" })
+				.success,
+		).toBe(false);
+		expect(saleEventSaveResultSchema.safeParse({ kind: "saved", id: "x", change: "deleted" }).success).toBe(
+			false,
+		);
 	});
 });
 
@@ -1578,5 +1649,116 @@ describe("debts on the wire (MR-420 to MR-425)", () => {
 		expect(payoffResultSchema.safeParse({ ...plainObject(overTheWire(result)), snowball: 1 }).success).toBe(
 			false,
 		);
+	});
+});
+
+describe("the Planned costs page on the wire (MR-430 to MR-435)", () => {
+	const costs = plannedCostFixtures("list");
+
+	it("the page's data survives JSON unchanged, with the needs in the ledger", () => {
+		const snapshot = partnerSnapshot("gomez");
+		const data = {
+			snapshot: { ...snapshot, ledger: { ...snapshot.ledger, plannedCosts: plannedNeedsOf(costs) } },
+			costs,
+		};
+		expect(plannedCostsDataSchema.parse(overTheWire(data))).toEqual(data);
+		expect(plannedCostsDataSchema.parse(overTheWire({ snapshot, costs: [] })).costs).toEqual([]);
+	});
+
+	it("refuses a cost that isn't one", () => {
+		const snapshot = partnerSnapshot("gomez");
+		const bad = (cost: object) => plannedCostsDataSchema.safeParse({ snapshot, costs: [cost] }).success;
+		const good = costs.at(0);
+		expect(bad({ ...good })).toBe(true);
+		expect(bad({ ...good, amountCents: 0 })).toBe(false);
+		expect(bad({ ...good, amountCents: 1.5 })).toBe(false);
+		expect(bad({ ...good, kind: "maybe" })).toBe(false);
+		expect(bad({ ...good, date: "2026-02-30" })).toBe(false);
+		const withNeedOfZero = {
+			snapshot: {
+				...snapshot,
+				ledger: {
+					...snapshot.ledger,
+					plannedCosts: [{ id: "a", name: "A", costCents: 0, date: "2026-12-10" }],
+				},
+			},
+			costs: [],
+		};
+		expect(plannedCostsDataSchema.safeParse(withNeedOfZero).success).toBe(false);
+	});
+
+	it("takes a save and a remove with the press's id and nothing extra", () => {
+		const save = {
+			requestId: "r1",
+			name: "Repair",
+			amountCents: 100,
+			kind: "need",
+			date: "2026-12-10",
+			event: null,
+		};
+		expect(plannedSaveBodySchema.safeParse(save).success).toBe(true);
+		expect(plannedSaveBodySchema.safeParse({ ...save, id: "p1", basis: "b" }).success).toBe(true);
+		expect(plannedSaveBodySchema.safeParse({ ...save, extra: 1 }).success).toBe(false);
+		expect(plannedSaveBodySchema.safeParse({ ...save, kind: "x" }).success).toBe(false);
+		expect(plannedSaveBodySchema.safeParse({ ...save, date: "tomorrow" }).success).toBe(false);
+		expect(plannedSaveBodySchema.safeParse({ ...save, requestId: "" }).success).toBe(false);
+		expect(plannedRemoveBodySchema.safeParse({ requestId: "r2", basis: "b" }).success).toBe(true);
+		expect(plannedRemoveBodySchema.safeParse({ requestId: "r2" }).success).toBe(false);
+	});
+
+	it("every answer round-trips", () => {
+		const saves = [
+			{ kind: "saved", id: "p1", change: "created" },
+			{ kind: "refused", errors: { name: "x" }, first: "name" },
+			{ kind: "stale", message: "m" },
+			{ kind: "gone", message: "m" },
+			{ kind: "not yours", message: "m" },
+			{ kind: "full", message: "m" },
+		];
+		for (const answer of saves) expect(plannedSaveResultSchema.parse(overTheWire(answer))).toEqual(answer);
+		const removes = [
+			{ kind: "removed", same: false },
+			{ kind: "stale", message: "m" },
+			{ kind: "not yours", message: "m" },
+		];
+		for (const answer of removes)
+			expect(plannedRemoveResultSchema.parse(overTheWire(answer))).toEqual(answer);
+		expect(plannedRemoveResultSchema.safeParse({ kind: "full", message: "m" }).success).toBe(false);
+	});
+});
+
+describe("the monthly recap on the wire", () => {
+	const now = new Date("2026-12-03T17:00:00Z");
+	it("round trips each state and each viewer", () => {
+		for (const scenario of ["full", "short", "thin", "one-month", "empty"] as const) {
+			for (const viewer of ["gomez", "morticia"] as const) {
+				const view = buildMonthlyRecap(recapInput(demoToday, scenario, viewer), { now });
+				expect(recapViewSchema.parse(overTheWire(view))).toEqual(view);
+			}
+		}
+		const hers = buildMonthlyRecap(recapInput(demoToday, "full"), { now, ownerId: "morticia" });
+		expect(recapViewSchema.parse(overTheWire(hers))).toEqual(hers);
+		const current = buildMonthlyRecap(recapInput(demoToday, "full"), { now, month: "2026-12" });
+		expect(recapViewSchema.parse(overTheWire(current))).toEqual(current);
+	});
+
+	it("refuses what is not the shape", () => {
+		const view = buildMonthlyRecap(recapInput(demoToday, "full"), { now });
+		const refused = (change: (v: Record<string, unknown>) => void): boolean => {
+			const parsed: unknown = JSON.parse(JSON.stringify(view));
+			if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+				throw new Error("not an object");
+			const v = Object.fromEntries(Object.entries(parsed));
+			change(v);
+			return recapViewSchema.safeParse(v).success;
+		};
+		expect(refused(() => undefined)).toBe(true);
+		expect(refused((v) => (v.extra = 1))).toBe(false);
+		expect(refused((v) => (v.totalCents = 1.5))).toBe(false);
+		expect(refused((v) => (v.month = "2026-13"))).toBe(false);
+		expect(refused((v) => (v.state = "maybe"))).toBe(false);
+		expect(
+			refused((v) => (v.sentences = [{ kind: "mystery", text: "x", namesPerson: false, facts: {} }])),
+		).toBe(false);
 	});
 });

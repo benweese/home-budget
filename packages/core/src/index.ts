@@ -731,6 +731,8 @@ export {
 	type ForecastDay,
 	type ForecastEntry,
 	type ForecastInput,
+	type ForecastPlannedCost,
+	type PlannedCostLine,
 	type ForecastLine,
 	type ForecastRecurring,
 	type PaycheckKind,
@@ -1369,6 +1371,7 @@ export {
 export {
 	LINE_NOTE_MAX,
 	LINE_NOTE_WORDS,
+	SAVINGS_IN_REASON_WORDS,
 	lineNoteCheck,
 	lineNoteDecision,
 	lineNoteForm,
@@ -1750,10 +1753,21 @@ export {
 export * from "./bob/index.ts";
 export * from "./bug-report.ts";
 export * from "./flags/index.ts";
+export {
+	BACKUP_FUND_TARGET_MAX_CENTS,
+	BACKUP_FUND_WORDS,
+	backupFundTargetOk,
+	backupFundView,
+	fundsHeldCents,
+	type BackupFundFacts,
+	type BackupFundState,
+	type BackupFundView,
+} from "./backup-fund.ts";
 export * from "./flags/explain.ts";
 export * from "./plans/index.ts";
 export * from "./insights/index.ts";
 export * from "./year-review/index.ts";
+export * from "./recap/index.ts";
 
 export {
 	VARY_ENTRY_LIMIT,
@@ -1851,3 +1865,71 @@ export {
 } from "./bill-calendar.ts";
 export * from "./bill-email.ts";
 export * from "./bill-email-words.ts";
+
+export {
+	PLANNED_AHEAD_DAYS,
+	PLANNED_EVENT_MAX,
+	PLANNED_FIELD_ORDER,
+	PLANNED_FULL_WORDS,
+	PLANNED_GONE_WORDS,
+	PLANNED_MAX_ACTIVE,
+	PLANNED_MAX_CENTS,
+	PLANNED_NAME_MAX,
+	PLANNED_NOT_YOURS_WORDS,
+	PLANNED_STALE_WORDS,
+	canChangePlanned,
+	plannedBasis,
+	plannedBlankForm,
+	plannedCostsPage,
+	plannedFieldsOf,
+	plannedFormCheck,
+	plannedFormFor,
+	plannedNeedsOf,
+	plannedRemoveCheck,
+	plannedSaveCheck,
+	tidyPlannedText,
+	wantAnswer,
+	type PlannedCost,
+	type PlannedCostsData,
+	type PlannedCostsPage,
+	type PlannedErrors,
+	type PlannedField,
+	type PlannedFields,
+	type PlannedFormCheck,
+	type PlannedFormInput,
+	type PlannedKind,
+	type PlannedPlan,
+	type PlannedRemoveCheck,
+	type PlannedRemoveRequest,
+	type PlannedRowView,
+	type PlannedSaveCheck,
+	type PlannedSaveRequest,
+	type PlannedViewer,
+	type WantAnswer,
+	type WantAnswerKind,
+	type WantContext,
+} from "./planned-costs.ts";
+export {
+	SALE_EVENT_LIMITS,
+	SALE_EVENT_WORDS,
+	saleEventBasis,
+	saleEventFormCheck,
+	saleEventPickerTags,
+	saleEventSaveCheck,
+	saleEventSpend,
+	saleEventStatus,
+	saleEventsView,
+	type SaleEvent,
+	type SaleEventContext,
+	type SaleEventEntry,
+	type SaleEventField,
+	type SaleEventFields,
+	type SaleEventFormCheck,
+	type SaleEventFormInput,
+	type SaleEventPlan,
+	type SaleEventRow,
+	type SaleEventSaveCheck,
+	type SaleEventSaveRequest,
+	type SaleEventStatus,
+	type SaleEventsView,
+} from "./sale-events.ts";
