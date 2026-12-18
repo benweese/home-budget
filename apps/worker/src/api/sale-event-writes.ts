@@ -166,3 +166,22 @@ export async function persistSaleEventEdit(db: Db, write: EditSaleEventWrite): P
 	const changed = results.at(1);
 	return Array.isArray(changed) && changed.length > 0;
 }
+
+/** Whether the row is still exactly as the page read it, so a refused edit is a word clash and not an old read. */
+export async function saleEventStillAsRead(db: Db, id: string, before: SaleEventFields): Promise<boolean> {
+	const rows = await db
+		.select({ id: t.saleEvents.id })
+		.from(t.saleEvents)
+		.where(
+			and(
+				eq(t.saleEvents.id, id),
+				eq(t.saleEvents.name, before.name),
+				eq(t.saleEvents.tag, before.tag),
+				eq(t.saleEvents.startDate, before.start),
+				eq(t.saleEvents.endDate, before.end),
+				eq(t.saleEvents.budgetCents, before.budgetCents),
+			),
+		)
+		.limit(1);
+	return rows.length > 0;
+}

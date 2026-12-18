@@ -19,6 +19,7 @@ import type { AppEnv } from "../env.ts";
 import {
 	persistNewSaleEvent,
 	persistSaleEventEdit,
+	saleEventStillAsRead,
 	replaySaleEvent,
 	saleEventIdFor,
 } from "../sale-event-writes.ts";
@@ -116,6 +117,17 @@ export const saleEventRoutes = new Hono<AppEnv>()
 			if (done) return c.json(edited);
 			const raced = await again();
 			if (raced !== undefined) return raced;
+			// The row is as the page read it, so the edit was refused for the word: another event holds it on those days.
+			if (await saleEventStillAsRead(db, plan.id, plan.before)) {
+				const clash: SaleEventSaveResult = {
+					kind: "refused",
+					errors: {
+						tag: `#${plan.fields.tag} is already used by another sale event on some of those days.`,
+					},
+					first: "tag",
+				};
+				return c.json(clash);
+			}
 			const stale: SaleEventSaveResult = { kind: "stale", message: SALE_EVENT_WORDS.stale };
 			return c.json(stale);
 		},

@@ -7,6 +7,8 @@ import {
 	saleEventsPageSchema,
 	type SaleEventsPage,
 } from "@home-budget/core/wire";
+import { createDb } from "../../src/db/index.ts";
+import { saleEventStillAsRead } from "../../src/api/sale-event-writes.ts";
 import { call, seedApi, type Who } from "./helpers.ts";
 
 seedApi();
@@ -312,6 +314,21 @@ describe("the Sale events section (MR-440 to MR-443)", () => {
 		});
 		const fresh = saleEventBasis(row.fields);
 		expect(fresh).toBe(row.basis);
+	});
+
+	test("a refused edit is told apart from an old read: the row is either as it was read or it is not", async () => {
+		const answer = await save(
+			good({ name: "Race Me", tag: "race-me", start: "2027-04-01", end: "2027-04-03" }),
+		);
+		if (answer.kind !== "saved") throw new Error("not saved");
+		const row = await rowOf(answer.id);
+		const db = createDb(env.DB);
+		expect(await saleEventStillAsRead(db, row.id, row.fields)).toBe(true);
+		expect(
+			await saleEventStillAsRead(db, row.id, { ...row.fields, budgetCents: row.fields.budgetCents + 1 }),
+		).toBe(false);
+		expect(await saleEventStillAsRead(db, "sale-nope", row.fields)).toBe(false);
+		expect(await saleEventStillAsRead(db, row.id, { ...row.fields, end: row.fields.start })).toBe(false);
 	});
 
 	test("the pickers offer the events that are on or coming, and not the closed ones", async () => {
