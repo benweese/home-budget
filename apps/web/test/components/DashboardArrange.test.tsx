@@ -14,9 +14,27 @@ afterEach(async () => {
 	await page.viewport(414, 800);
 });
 
+/**
+ * The arranging tests are about where cards sit and how tall they are, with Savings as the subject: they read the page without the
+ * backup fund's line (MR-380, no target) and without its Large deposit flag (MR-381), so the Savings and Flags cards are the heights
+ * their words needed before those were on them.
+ */
+const withoutBackupTarget = <T extends DataSource>(mock: T): T => ({
+	...mock,
+	dashboardSnapshot: async () => {
+		// eslint-disable-next-line @typescript-eslint/no-unused-vars -- taken out of the snapshot on purpose
+		const { backupFundTargetCents: _target, ...rest } = await mock.dashboardSnapshot();
+		return rest;
+	},
+	flagsSnapshot: async () => {
+		const view = await mock.flagsSnapshot();
+		return { ...view, flags: view.flags.filter((flag) => flag.rule !== "large-deposit") };
+	},
+});
+
 async function open(
 	width = 1280,
-	wrap: (m: DataSource) => DataSource = (m) => m,
+	wrap: (m: DataSource) => DataSource = withoutBackupTarget,
 	as: "admin" | "member" = "admin",
 ) {
 	await page.viewport(width, width > 800 ? 3200 : 1000);

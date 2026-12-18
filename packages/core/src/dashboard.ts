@@ -35,6 +35,7 @@ import {
 	type WidgetShow,
 	type WidgetSpan,
 } from "./dashboard-arrange.ts";
+import { backupFundView, fundsHeldCents, type BackupFundView } from "./backup-fund.ts";
 import { bankHolidayName, isClearingWeekend } from "./bank-calendar.ts";
 import { dateInZone, daysBetween, type IsoDate } from "./dates.ts";
 import {
@@ -108,6 +109,11 @@ export interface DashboardSnapshot extends PartnerSnapshot {
 	readonly savings?: SavingsFacts;
 	/** The `family_loan_owed` setting (typed by hand), effective-dated. */
 	readonly familyLoanOwed: readonly DatedAmount[];
+	/**
+	 * The optional `backup_fund_target` setting, in cents (MR-380): the admin's Savings card shows progress against it. Only the
+	 * admin's snapshot carries it; a Member's leaves it out. None = no target, and the card shows nothing about it.
+	 */
+	readonly backupFundTargetCents?: number;
 	/** The optional `family_lender_name` setting: who the family loan is owed to. None = "family". Never in the code. */
 	readonly familyLenderName?: string;
 	/** Entries a money movement row reads as family loan in / payback: they add to and take from the amount (MR-137). */
@@ -758,6 +764,8 @@ export interface SavingsWidget {
 	readonly asOf?: UpdatedAt;
 	/** "Savings: $8,400.00 · as of today, 7:00 AM", or "Savings: not set up yet". */
 	readonly text: string;
+	/** Where the backup fund stands against the admin's target (MR-380); none when no target is set or the viewer isn't the admin. */
+	readonly backup?: BackupFundView;
 }
 
 export interface OwedToFamilyWidget {
@@ -783,13 +791,30 @@ export interface OwedToFamilyWidget {
 
 function savingsOf(snapshot: DashboardSnapshot, today: IsoDate): SavingsWidget {
 	const { savings } = snapshot;
-	if (savings === undefined) return { status: "not set up", text: "Savings: not set up yet" };
+	const target = snapshot.backupFundTargetCents;
+	const backup =
+		target === undefined
+			? {}
+			: {
+					backup: backupFundView({
+						targetCents: target,
+						savingsCents: savings?.cents,
+						fundsHeldCents: fundsHeldCents(
+							snapshot.ledger.envelopes,
+							snapshot.ledger.entries,
+							snapshot.ledger.moves,
+							today,
+						),
+					}),
+				};
+	if (savings === undefined) return { status: "not set up", text: "Savings: not set up yet", ...backup };
 	const asOf = updatedAtOf(savings.asOfAt, today, snapshot.timeZone);
 	return {
 		status: "ok",
 		cents: savings.cents,
 		asOf,
 		text: `Savings: ${signedMoney(savings.cents).text} · as of ${formatMoment(asOf)}`,
+		...backup,
 	};
 }
 

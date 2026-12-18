@@ -81,6 +81,11 @@ const facts: z.ZodType<FlagFacts> = z.union([
 		risePercent: days,
 		previousDate: day,
 	}),
+	z.strictObject({
+		rule: z.literal("large-deposit"),
+		depositCents: cents,
+		movedCents: cents,
+	}),
 ]);
 
 const id64 = z.string().min(1).max(64);

@@ -7,6 +7,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { answerReadQuestion, bobLoaderOf, explainFlag, paceClearsAtBudget } from "@home-budget/core";
+import {
+	backupFundView,
+	fundsHeldCents,
+	largeDepositFlags,
+	SAVINGS_IN_REASON_WORDS,
+} from "@home-budget/core";
 import { flagsView, insightsView } from "./bob-views.ts";
 import {
 	BILL_CHECK_MIN_CENTS,
@@ -3696,6 +3702,7 @@ describe("warning flags (MR-240 to MR-250)", () => {
 			const seen = (viewerId: string, withAsk: boolean) =>
 				flagsFor(raised, {
 					...options,
+					viewerIsAdmin: true,
 					viewerId,
 					dismissed: new Set(),
 					...(withAsk ? { asked } : {}),
@@ -3712,9 +3719,13 @@ describe("warning flags (MR-240 to MR-250)", () => {
 			// An ask for another flag changes nothing on this one.
 			const other = new Map([["flag-price-up-00000000000", { byId: "morticia", byName: "Morticia" }]]);
 			expect(
-				flagsFor(raised, { ...options, viewerId: "gomez", dismissed: new Set(), asked: other }).flags.find(
-					(f) => f.id === up.id,
-				),
+				flagsFor(raised, {
+					...options,
+					viewerIsAdmin: true,
+					viewerId: "gomez",
+					dismissed: new Set(),
+					asked: other,
+				}).flags.find((f) => f.id === up.id),
 			).not.toHaveProperty("asked");
 		},
 	);
@@ -3759,8 +3770,18 @@ describe("warning flags (MR-240 to MR-250)", () => {
 			const options = { now, timeZone: "America/New_York" };
 			const hemlock = flagOf("big-charge", "Hemlock & Co.");
 			if (hemlock === undefined) throw new Error("no private flag");
-			const gomez = flagsFor(raised, { ...options, viewerId: "gomez", dismissed: new Set() });
-			const morticia = flagsFor(raised, { ...options, viewerId: "morticia", dismissed: new Set() });
+			const gomez = flagsFor(raised, {
+				...options,
+				viewerIsAdmin: true,
+				viewerId: "gomez",
+				dismissed: new Set(),
+			});
+			const morticia = flagsFor(raised, {
+				...options,
+				viewerIsAdmin: false,
+				viewerId: "morticia",
+				dismissed: new Set(),
+			});
 			const seenByGomez = gomez.flags.find((f) => f.id === hemlock.id);
 			expect(seenByGomez).toMatchObject({ hidden: true, amountCents: -21_000 });
 			expect(seenByGomez?.name).toBeUndefined();
@@ -3772,11 +3793,17 @@ describe("warning flags (MR-240 to MR-250)", () => {
 			// Dismissed ones are counted, not shown, for whoever asks; the cap counts what is left.
 			const dismissed = new Set([hemlock.id]);
 			for (const viewerId of ["gomez", "morticia"]) {
-				const view = flagsFor(raised, { ...options, viewerId, dismissed });
+				const view = flagsFor(raised, { ...options, viewerIsAdmin: true, viewerId, dismissed });
 				expect(view.flags.some((f) => f.id === hemlock.id)).toBe(false);
 				expect(view.dismissedCount).toBe(1);
 			}
-			const capped = flagsFor(raised, { ...options, viewerId: "gomez", dismissed: new Set(), maxFlags: 3 });
+			const capped = flagsFor(raised, {
+				...options,
+				viewerIsAdmin: true,
+				viewerId: "gomez",
+				dismissed: new Set(),
+				maxFlags: 3,
+			});
 			expect(capped.flags).toHaveLength(3);
 			expect(capped.moreCount).toBe(raised.length - 3);
 			expect(gomez.checkedText).toBe("Checked today, 10:00 AM.");
@@ -3837,7 +3864,7 @@ describe("warning flags (MR-240 to MR-250)", () => {
 			if (hemlock === undefined) throw new Error("no flag");
 			const now = new Date("2026-12-03T15:00:00Z");
 			const shownTo = (viewerId: string, dismissed: ReadonlySet<string>) =>
-				flagsFor(raised, { now, timeZone: "America/New_York", viewerId, dismissed });
+				flagsFor(raised, { now, timeZone: "America/New_York", viewerIsAdmin: true, viewerId, dismissed });
 			expect(shownTo("morticia", new Set([hemlock.id])).flags.some((f) => f.id === hemlock.id)).toBe(false);
 			expect(shownTo("morticia", new Set()).flags.some((f) => f.id === hemlock.id)).toBe(true);
 			// The view carries the household's own day, which is what the app counts the week from.
@@ -3916,9 +3943,13 @@ describe("warning flags (MR-240 to MR-250)", () => {
 			});
 			const now = new Date("2026-12-03T15:00:00Z");
 			const seen = (viewerId: string) =>
-				flagsFor(both, { now, timeZone: "America/New_York", viewerId, dismissed: new Set() }).flags.find(
-					(f) => f.rule === "look-later",
-				);
+				flagsFor(both, {
+					now,
+					timeZone: "America/New_York",
+					viewerIsAdmin: true,
+					viewerId,
+					dismissed: new Set(),
+				}).flags.find((f) => f.rule === "look-later");
 			expect(seen("morticia")?.reason).toBe("Gomez marked Hemlock & Co. to look at later.");
 			expect(seen("gomez")).toMatchObject({
 				reason: "Gomez marked this to look at later.",
@@ -3941,6 +3972,7 @@ describe("warning flags (MR-240 to MR-250)", () => {
 			const answered = flagsFor(raised, {
 				now,
 				timeZone: "America/New_York",
+				viewerIsAdmin: true,
 				viewerId: "gomez",
 				dismissed: new Set([flag.id]),
 			});
@@ -3950,6 +3982,7 @@ describe("warning flags (MR-240 to MR-250)", () => {
 			const none = flagsFor(computeFlags({ ...flagsInput(), marks: [] }), {
 				now,
 				timeZone: "America/New_York",
+				viewerIsAdmin: true,
 				viewerId: "gomez",
 				dismissed: new Set(),
 			});
@@ -4623,6 +4656,152 @@ describe("the low-balance warning (MR-350)", () => {
 			// Old numbers say nothing either way.
 			const old = { ...withBills, freshness: { mode: "live" as const, lastLiveOkAt: 0, needsReauth: false } };
 			expect(lowBalanceWarning(old, demoNow, options)).toEqual({ kind: "unknown", reason: "stale" });
+		},
+	);
+});
+
+describe("the backup fund (MR-380 to MR-382)", () => {
+	rule(
+		"MR-380",
+		"the backup fund is savings less what the open funds hold, against the admin's target: percent rounded down, never automatic, admin only",
+		() => {
+			const gomez = dashboardHome(dashboardSnapshot("gomez"), demoNow).savings;
+			expect(gomez.backup).toMatchObject({
+				state: "building",
+				heldCents: 815_000,
+				fundsHeldCents: 25_000,
+				remainingCents: 185_000,
+				percent: 81,
+				label: "Building",
+			});
+			expect(gomez.backup?.text).toBe("Backup fund: $8,150.00 of $10,000.00 (81%). $1,850.00 to go.");
+			// Morticia's dashboard has no target in her snapshot, so nothing about the backup fund.
+			expect(dashboardHome(dashboardSnapshot("morticia"), demoNow).savings).not.toHaveProperty("backup");
+			// The funds' money in the demo: the gift fund's $250.00, from the snapshot's own envelopes and entries.
+			const { ledger } = dashboardSnapshot("gomez");
+			expect(fundsHeldCents(ledger.envelopes, ledger.entries, ledger.moves, demoToday)).toBe(25_000);
+			// One cent short is 99%, the target itself is reached.
+			expect(
+				backupFundView({ targetCents: 1_000_000, savingsCents: 999_999, fundsHeldCents: 0 }),
+			).toMatchObject({
+				state: "building",
+				percent: 99,
+				remainingCents: 1,
+			});
+			expect(
+				backupFundView({ targetCents: 1_000_000, savingsCents: 1_000_000, fundsHeldCents: 0 }).text,
+			).toBe("Backup fund: $10,000.00 of $10,000.00 (100%). The target is reached.");
+			// Funds holding more than savings leave nothing, and no target says so.
+			expect(
+				backupFundView({ targetCents: 1_000_000, savingsCents: 10_000, fundsHeldCents: 50_000 }).heldCents,
+			).toBe(0);
+			expect(backupFundView({ savingsCents: 840_000, fundsHeldCents: 0 }).text).toBe(
+				"Backup fund: no target set. Set one in Settings.",
+			);
+		},
+	);
+
+	rule(
+		"MR-381",
+		"a large unusual deposit is a low or medium flag for the admin only, never automatic, cleared by moving half of it to savings",
+		() => {
+			const raised = computeFlags(flagsInput());
+			const deposit = raised.find((f) => f.rule === "large-deposit");
+			expect(deposit).toMatchObject({
+				severity: "low",
+				amountCents: 150_000,
+				date: "2026-12-02",
+				name: "Crypt Revenue Refund",
+				facts: { rule: "large-deposit", depositCents: 150_000, movedCents: 0 },
+			});
+			expect(deposit?.reason).toBe(
+				"A deposit of $1,500.00 from Crypt Revenue Refund on Wed, Dec 2 is not one of the usual ones. Move some to savings for the backup fund? Budget Bob never moves money: do it at your bank, and this clears when the transfer shows up.",
+			);
+			// The same $1,200.00 from the same place each month is the usual.
+			expect(raised.some((f) => f.name === "Gargoyle Annuity")).toBe(false);
+			expect(FLAG_LIMITS.largeDeposit).toEqual({
+				minCents: 100_000,
+				mediumCents: 500_000,
+				lookbackDays: 120,
+				usualPercent: 50,
+				handledPercent: 50,
+			});
+			// Admin only: Morticia is never sent it.
+			const options = {
+				now: new Date("2026-12-03T15:00:00Z"),
+				timeZone: "America/New_York",
+				dismissed: new Set<string>(),
+			};
+			expect(
+				flagsFor(raised, { ...options, viewerIsAdmin: true, viewerId: "gomez" }).flags.some(
+					(f) => f.rule === "large-deposit",
+				),
+			).toBe(true);
+			expect(
+				flagsFor(raised, { ...options, viewerIsAdmin: false, viewerId: "morticia" }).flags.some(
+					(f) => f.rule === "large-deposit",
+				),
+			).toBe(false);
+			// Moving $750.00 to savings on Dec 3 clears it; $749.99 does not.
+			const input = flagsInput();
+			const moved = (cents: number) => ({
+				id: "moved",
+				date: parseIsoDate("2026-12-03"),
+				amountCents: -cents,
+				status: "posted" as const,
+				note: "Online transfer to savings",
+				parts: [],
+				movement: true as const,
+				savingsOut: true as const,
+			});
+			const run = (cents: number) =>
+				largeDepositFlags({ ...input, entries: [...input.entries, moved(cents)] }, FLAG_LIMITS);
+			expect(run(75_000)).toEqual([]);
+			expect(run(74_999).map((f) => f.facts)).toEqual([
+				{ rule: "large-deposit", depositCents: 150_000, movedCents: 74_999 },
+			]);
+		},
+	);
+
+	rule(
+		"MR-382",
+		"a line that pulled money from savings asks why in its note box, optionally; the answer is the line's note",
+		() => {
+			const base = ledgerSnapshot("gomez");
+			const pull = {
+				id: "pull",
+				date: parseIsoDate("2026-12-03"),
+				amountCents: 30_000,
+				status: "posted" as const,
+				note: "Online transfer from savings",
+				parts: [],
+			};
+			const snapshot = (savingsIn: boolean, userNote?: string): LedgerSnapshot => ({
+				...base,
+				ledger: { ...base.ledger, entries: [pull] },
+				entryFacts: [
+					{
+						entryId: "pull",
+						source: "bank",
+						confirmed: true,
+						movement: true,
+						...(savingsIn ? { savingsIn: true } : {}),
+						...(userNote === undefined ? {} : { userNote }),
+					},
+				],
+			});
+			expect(lineNoteForm(snapshot(true), "pull")).toMatchObject({
+				legend: "Why did you pull this from savings?",
+				label: "Reason (optional)",
+				saveLabel: "Save reason",
+				value: "",
+				maxLength: 200,
+			});
+			expect(SAVINGS_IN_REASON_WORDS.hint).toContain("You can skip it");
+			// Skipping keeps nothing; the reason is the note, so it is read back as the note, and any other line keeps the usual words.
+			expect(lineNoteDecision("   ", "")).toMatchObject({ ok: true, note: "", repeat: true });
+			expect(lineNoteForm(snapshot(true, "Car repair"), "pull")?.value).toBe("Car repair");
+			expect(lineNoteForm(snapshot(false), "pull")?.label).toBe("Your note");
 		},
 	);
 });

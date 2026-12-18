@@ -87,6 +87,12 @@ function extraEntries(): FlagEntry[] {
 		planted("2026-10-16", 4_300, "Hemlock & Co.", { privateBy: "morticia" }),
 		planted("2026-11-10", 3_900, "Hemlock & Co.", { privateBy: "morticia" }),
 		planted("2026-12-02", 21_000, "Hemlock & Co.", { privateBy: "morticia" }),
+		// A large unusual deposit (MR-381): a refund nobody expected. Money in, so the amount is negative here (these builders take money out).
+		planted("2026-12-02", -150_000, "Crypt Revenue Refund"),
+		// Near-miss: the same amount from the same place each month is the usual, not a surprise.
+		planted("2026-10-05", -120_000, "Gargoyle Annuity"),
+		planted("2026-11-04", -120_000, "Gargoyle Annuity"),
+		planted("2026-12-02", -120_000, "Gargoyle Annuity"),
 		// A price that went up: a Recurring subscription's two posted charges at $9.99, then the first at $12.99.
 		planted("2026-10-02", 999, "Gargoyle Gazette", {
 			recurring: { itemId: gazetteId, scheduled: d("2026-10-02") },

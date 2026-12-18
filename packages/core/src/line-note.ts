@@ -27,6 +27,17 @@ export const LINE_NOTE_WORDS = {
 	audit: "Note changed on the Lynx Ledger.",
 } as const;
 
+/**
+ * The same box on a line that pulled money from savings (MR-382): it asks why, in a few words. Answering is optional (an empty box
+ * keeps no note), it is saved as the line's note like any other, and it changes nothing about the money. The year in review reads these.
+ */
+export const SAVINGS_IN_REASON_WORDS = {
+	legend: "Why did you pull this from savings?",
+	label: "Reason (optional)",
+	hint: "A few words, like car repair. You can skip it. It is saved as the note on this transaction and changes nothing about the money.",
+	save: "Save reason",
+} as const;
+
 /** What a note is after the check: the text to keep (trimmed, spaces collapsed), "" meaning "no note". */
 export type LineNoteCheck =
 	{ readonly ok: true; readonly note: string } | { readonly ok: false; readonly message: string };
@@ -73,14 +84,15 @@ export function lineNoteForm(snapshot: LedgerSnapshot, entryId: string): LineNot
 		snapshot.ledger.envelopes.filter((e) => e.private && e.createdBy !== snapshot.viewerId).map((e) => e.id),
 	);
 	if (entry.parts.some((p) => hidden.has(p.envelopeId))) return undefined;
+	const words = facts.savingsIn === true && entry.amountCents > 0 ? SAVINGS_IN_REASON_WORDS : LINE_NOTE_WORDS;
 	return {
 		entryId,
-		legend: LINE_NOTE_WORDS.legend,
-		label: LINE_NOTE_WORDS.label,
-		hint: LINE_NOTE_WORDS.hint,
+		legend: words.legend,
+		label: words.label,
+		hint: words.hint,
 		value: facts.userNote ?? "",
 		maxLength: LINE_NOTE_MAX,
-		saveLabel: LINE_NOTE_WORDS.save,
+		saveLabel: words.save,
 	};
 }
 

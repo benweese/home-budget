@@ -12,7 +12,7 @@ import type { IsoDate } from "../dates.ts";
 import type { Envelope, EnvelopeMove } from "../envelopes.ts";
 import type { ForecastEntry, ForecastRecurring } from "../forecast.ts";
 
-/** The eight rules, each its own pure function in this folder (the seventh is a person's own mark, not a comparison). */
+/** The nine rules, each its own pure function in this folder (the seventh is a person's own mark, not a comparison). */
 export const FLAG_RULES = [
 	"big-charge",
 	"double-charge",
@@ -22,6 +22,7 @@ export const FLAG_RULES = [
 	"canary-hit",
 	"look-later",
 	"price-up",
+	"large-deposit",
 ] as const;
 export type FlagRule = (typeof FLAG_RULES)[number];
 
@@ -112,6 +113,12 @@ export type FlagFacts =
 			readonly risePercent: number;
 			/** The day the earlier charge posted. */
 			readonly previousDate: IsoDate;
+	  }
+	| {
+			readonly rule: "large-deposit";
+			readonly depositCents: number;
+			/** What was moved to savings on or after the deposit's day (less than half of it, or the flag would be gone). */
+			readonly movedCents: number;
 	  };
 
 /** What a flag is about, so a page can find it: the entries on the Ledger, the recurring item, the envelope. */
@@ -177,6 +184,8 @@ export interface FlagEntry extends ForecastEntry {
 	readonly movement?: true;
 	/** The person who ticked it Private: only they see the name. */
 	readonly privateBy?: string;
+	/** Money out the Money movements table reads as savings out (a transfer to savings): the large-deposit rule reads it as "handled". */
+	readonly savingsOut?: true;
 }
 
 /** A recurring item as the rules read it. */
@@ -298,6 +307,19 @@ export interface FlagLimits {
 		readonly mediumRiseCents: number;
 		readonly mediumRisePercent: number;
 	};
+	/** A large unusual deposit into checking (MR-381). */
+	readonly largeDeposit: {
+		/** A deposit of at least this much. */
+		readonly minCents: number;
+		/** Medium from this much. */
+		readonly mediumCents: number;
+		/** An earlier deposit from the same source this many days back (or fewer) makes it usual. */
+		readonly lookbackDays: number;
+		/** ...when it is at least this percent of the new deposit. */
+		readonly usualPercent: number;
+		/** Savings-out money on or after the deposit adding up to this percent of it means it was handled. */
+		readonly handledPercent: number;
+	};
 }
 
 /** The numbers the rules use (MR-240 to MR-244). */
@@ -317,6 +339,13 @@ export const FLAG_LIMITS: FlagLimits = {
 	envelopePace: { minElapsedDays: 3, minBudgetCents: 2_000, marginPercent: 10, highPercent: 25 },
 	maxFlags: 25,
 	priceUp: { minRiseCents: 100, minRisePercent: 5, mediumRiseCents: 500, mediumRisePercent: 20 },
+	largeDeposit: {
+		minCents: 100_000,
+		mediumCents: 500_000,
+		lookbackDays: 120,
+		usualPercent: 50,
+		handledPercent: 50,
+	},
 };
 
 /** What a caller may change: any number in the table. */

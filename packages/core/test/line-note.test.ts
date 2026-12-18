@@ -8,6 +8,7 @@ import {
 	lineNoteDecision,
 	lineNoteForm,
 	redactLedgerFor,
+	SAVINGS_IN_REASON_WORDS,
 	searchLedger,
 	textWithLineNote,
 	NO_FILTERS,
@@ -89,6 +90,37 @@ describe("what a typed note does against the kept one", () => {
 			ok: false,
 			message: LINE_NOTE_WORDS.tooLong,
 		});
+	});
+});
+
+describe("the reason box on a Savings in line (MR-382)", () => {
+	const pull = (cents: number, savingsIn: boolean) =>
+		ledgerOf({
+			entries: [entry("2026-12-03", cents, { id: "pull", note: "Transfer from savings", status: "posted" })],
+			facts: [
+				{
+					entryId: "pull",
+					source: "bank",
+					confirmed: true,
+					movement: true,
+					...(savingsIn ? { savingsIn } : {}),
+				},
+			],
+		});
+	it("asks why on money pulled from savings, optional, with the note's own limits", () => {
+		expect(lineNoteForm(pull(30_000, true), "pull")).toEqual({
+			entryId: "pull",
+			legend: "Why did you pull this from savings?",
+			label: "Reason (optional)",
+			hint: SAVINGS_IN_REASON_WORDS.hint,
+			value: "",
+			maxLength: LINE_NOTE_MAX,
+			saveLabel: "Save reason",
+		});
+	});
+	it("keeps the usual words on a line that is not money in from savings, even if marked", () => {
+		expect(lineNoteForm(pull(30_000, false), "pull")?.label).toBe(LINE_NOTE_WORDS.label);
+		expect(lineNoteForm(pull(-30_000, true), "pull")?.label).toBe(LINE_NOTE_WORDS.label);
 	});
 });
 

@@ -409,6 +409,7 @@ const dashboardFields = {
 	escrow: z.array(datedAmount),
 	savings: opt(z.object({ cents: centsSchema, asOfAt: z.number().int() })),
 	familyLoanOwed: z.array(datedAmount),
+	backupFundTargetCents: opt(centsSchema),
 	familyLenderName: opt(z.string().max(MAX_SETTING_TEXT)),
 	familyLoanMoves: opt(z.array(z.object({ date: isoDateSchema, cents: z.number().int() }))),
 	settingsProblems: opt(z.array(text)),
@@ -461,6 +462,7 @@ const ledgerEntryFacts: z.ZodType<LedgerEntryFacts> = z.object({
 	userNote: opt(z.string().max(LINE_NOTE_MAX)),
 	unlocked: opt(z.boolean()),
 	movement: opt(z.boolean()),
+	savingsIn: opt(z.boolean()),
 	postedOn: opt(isoDateSchema),
 	sortOrder: opt(z.number().int().min(0)),
 });

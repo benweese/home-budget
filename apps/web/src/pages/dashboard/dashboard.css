@@ -989,3 +989,21 @@
 		border-color: Highlight;
 	}
 }
+
+/* The backup fund's progress under the Savings balance (MR-380): a sentence that says it all, and a native bar that repeats it. */
+.dash-backup {
+	margin-block-start: var(--hb-space-3);
+}
+
+.dash-backup-text {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.dash-backup-bar {
+	display: block;
+	inline-size: 100%;
+	block-size: 1rem;
+	margin-block-start: var(--hb-space-2);
+	accent-color: var(--hb-color-brand);
+}

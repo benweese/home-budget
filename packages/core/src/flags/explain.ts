@@ -38,6 +38,7 @@ export const FLAG_RULE_IDS: Readonly<Record<FlagRule, string>> = {
 	"canary-hit": "MR-246",
 	"look-later": "MR-249",
 	"price-up": "MR-280",
+	"large-deposit": "MR-381",
 };
 
 /** One flag, explained. Every field is whole sentences with the figures already written. */
@@ -277,6 +278,30 @@ function priceUp(
 	};
 }
 
+function largeDeposit(
+	facts: Extract<FlagFacts, { rule: "large-deposit" }>,
+	flag: Flag,
+	name: string | undefined,
+	limits: FlagLimits,
+): Pieces {
+	const rule = limits.largeDeposit;
+	return {
+		compared: [
+			`${name ? `${name} put` : "A source put"} ${money(facts.depositCents)} into checking on ${formatDay(flag.date)}.`,
+			`The rule flags money in of ${money(rule.minCents)} or more from the last ${String(limits.recentDays)} days that is not a paycheck or other Recurring item, a money movement or a fund's money, and that the same source has not matched with at least ${String(rule.usualPercent)}% as much in the last ${String(rule.lookbackDays)} days.`,
+			`Only the admin is sent it, and the app never moves money: it only suggests moving some to savings for the backup fund.`,
+		],
+		rated: rated(
+			flag,
+			`${money(rule.mediumCents)} or more is "${FLAG_SEVERITY_WORDS.medium}", and anything under that is "${FLAG_SEVERITY_WORDS.low}".`,
+		),
+		clears: [
+			`It clears by itself once transfers to savings dated on or after the deposit add up to ${String(rule.handledPercent)}% of it or more (${money(facts.movedCents)} so far).`,
+			`"It's fine" hides it for both people. It also stops being raised after ${formatDay(addDays(flag.date, limits.recentDays))}.`,
+		],
+	};
+}
+
 function piecesOf(flag: Flag, name: string | undefined, limits: FlagLimits): Pieces {
 	const facts = flag.facts;
 	switch (facts.rule) {
@@ -296,6 +321,8 @@ function piecesOf(flag: Flag, name: string | undefined, limits: FlagLimits): Pie
 			return lookLater(facts, flag);
 		case "price-up":
 			return priceUp(facts, flag, name, limits);
+		case "large-deposit":
+			return largeDeposit(facts, flag, name, limits);
 	}
 }
 

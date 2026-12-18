@@ -58,6 +58,8 @@ export interface LedgerEntryFacts {
 	readonly userNote?: string;
 	/** The line is a money movement (savings, trust, a mortgage set-aside or payback), which never draws on an envelope. */
 	readonly movement?: boolean;
+	/** The line is money pulled from savings into checking (the "Savings in" movement, MR-382): its note box asks why, and the answer is optional. */
+	readonly savingsIn?: boolean;
 	/**
 	 * The day the bank posted a bank-sourced entry. An entry can sit on another day than the one the bank posted it
 	 * (older data, a line moved by hand, imported history), so this is how the ledger says when the bank actually posted it. None for a typed entry. Only words:

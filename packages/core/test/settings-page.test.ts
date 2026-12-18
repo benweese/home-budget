@@ -294,6 +294,7 @@ describe("the page's words", () => {
 		expect(view.groups.find((g) => g.id === "money")?.rows.map((r) => r.key)).toEqual([
 			"family_loan_owed",
 			"family_lender_name",
+			"backup_fund_target",
 			"add_sanity_cap",
 			"sales_tax_place",
 		]);
@@ -406,6 +407,11 @@ describe("the value checks", () => {
 	it("the spending limit has to be more than zero", () => {
 		expect(error("add_sanity_cap", "0")).toContain("more than $0.00");
 		expect(stored("add_sanity_cap", "0.01")).toBe("1");
+		// The backup fund target (MR-380): from $0.01 to $1,000,000.00.
+		expect(error("backup_fund_target", "0")).toContain("more than $0.00");
+		expect(error("backup_fund_target", "1000000.01")).toContain("at most $1,000,000.00");
+		expect(stored("backup_fund_target", "0.01")).toBe("1");
+		expect(stored("backup_fund_target", "1000000")).toBe("100000000");
 	});
 
 	it("the sales tax place: one of the places or none, nothing else", () => {

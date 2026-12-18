@@ -201,6 +201,7 @@ export function createMockFlags(parts: MockFlagsParts): MockFlags {
 			Promise.resolve(
 				flagsFor(raisedNow(), {
 					viewerId: parts.personId,
+					viewerIsAdmin: parts.isAdmin,
 					dismissed: new Set(
 						[...newest].filter(([, row]) => hidesOn(row, today())).map(([flagId]) => flagId),
 					),
