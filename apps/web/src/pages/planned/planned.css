@@ -1,0 +1,111 @@
+/* The Planned costs page (both people read and write it): the count and the list of needs, then the wants, each with its answer.
+   One column in reading order on a phone; from 40rem the cards sit two across. Colours, sizes and spacing come from the tokens; no
+   animation; no inline styles (the CSP). */
+
+.planned {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.planned > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.planned-body,
+.planned-main,
+.planned-section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	width: 100%;
+	max-width: 80rem;
+}
+.planned-body > *,
+.planned-main > *,
+.planned-section > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.planned-main[hidden] {
+	display: none;
+}
+.planned-muted {
+	color: var(--hb-color-text-muted);
+	margin: 0;
+}
+.planned-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+@media (min-width: 40rem) {
+	.planned-list {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+.planned-card {
+	display: grid;
+	gap: var(--hb-space-2);
+	align-content: start;
+	min-width: 0;
+}
+.planned-card > * {
+	margin: 0;
+	min-width: 0;
+}
+.planned-name {
+	overflow-wrap: anywhere;
+}
+.planned-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+.planned-figures {
+	font-size: 1.125rem;
+}
+.planned-figure {
+	font-weight: 600;
+}
+.planned-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-3);
+}
+.planned-fields {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	max-width: 36rem;
+}
+.planned-form > * {
+	margin: 0;
+}
+.planned-error {
+	color: var(--hb-color-bad);
+	font-weight: 600;
+	margin: var(--hb-space-1) 0 0;
+}
+.planned-notice-box:empty {
+	display: none;
+}
+.planned-working {
+	margin: 0;
+}
+.planned-stale {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+.planned-empty > * {
+	margin: 0 0 var(--hb-space-2);
+}

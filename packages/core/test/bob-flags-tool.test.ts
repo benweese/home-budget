@@ -35,7 +35,7 @@ const view = (
 	raw: readonly RawFlag[],
 	viewerId = "gomez",
 	dismissed: ReadonlySet<string> = new Set(),
-): FlagsView => flagsFor(raw, { viewerId, dismissed, now: NOW, timeZone: ZONE });
+): FlagsView => flagsFor(raw, { viewerIsAdmin: true, viewerId, dismissed, now: NOW, timeZone: ZONE });
 
 /** A household with one flag of every kind, a private big charge among them. */
 function household(storeName = "Graveside Grocer"): RawFlag[] {
@@ -267,7 +267,13 @@ describe("the explain_flag tool (MR-261)", () => {
 			]),
 		);
 		for (const raw of raised) {
-			const only = flagsFor([raw], { viewerId: "gomez", dismissed: new Set(), now: NOW, timeZone: ZONE });
+			const only = flagsFor([raw], {
+				viewerIsAdmin: true,
+				viewerId: "gomez",
+				dismissed: new Set(),
+				now: NOW,
+				timeZone: ZONE,
+			});
 			const text = textOf({ tool: "explain_flag" }, only);
 			expect(text.length, raw.rule).toBeLessThanOrEqual(BOB_TEXT_MAX);
 			expect(text.split("\n").length, raw.rule).toBe(explainFlagFacts(only, { tool: "explain_flag" }).length);

@@ -47,6 +47,7 @@ export const GALLERY_PARTS = {
 	report: { title: "Report a problem", sections: ["g-report"] },
 	flags: { title: "Flags", sections: ["g-flags"] },
 	plans: { title: "Savings plans", sections: ["g-plans"] },
+	planned: { title: "Planned costs", sections: ["g-planned"] },
 	whatif: { title: "What if", sections: ["g-what-if"] },
 	yearReview: { title: "Year in review", sections: ["g-year-review"] },
 	recap: { title: "Monthly recap", sections: ["g-recap"] },

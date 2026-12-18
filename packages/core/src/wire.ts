@@ -32,7 +32,9 @@ import { OCCURRENCE_NAME_MAX, type OccurrenceOverride } from "./occurrence-overr
 import type { AddChargeResult } from "./dashboard.ts";
 import type { Envelope, EnvelopeMove, EnvelopePart, FundCorrection } from "./envelopes.ts";
 import type { EntryStatus } from "./entries.ts";
-import type { ForecastEntry, ForecastRecurring, DatedAmount } from "./forecast.ts";
+import type { PlannedCostsData } from "./planned-costs.ts";
+import { plannedCostSchema } from "./planned-wire.ts";
+import type { ForecastEntry, ForecastPlannedCost, ForecastRecurring, DatedAmount } from "./forecast.ts";
 import { RECURRING_ITEM_KINDS } from "./recurring-page.ts";
 import { AVATAR_KEYS } from "./avatars.ts";
 import type { FreshnessFacts, FreshnessInput, MemberFreshnessFacts } from "./freshness.ts";
@@ -236,6 +238,13 @@ const envelopeMove: z.ZodType<EnvelopeMove> = z.object({
 	madeOn: isoDateSchema,
 });
 
+const plannedForecastCost: z.ZodType<ForecastPlannedCost> = z.object({
+	id,
+	name: text,
+	costCents: centsSchema.refine((cents) => cents > 0, { error: "A planned cost is above 0." }),
+	date: isoDateSchema,
+});
+
 const datedAmount: z.ZodType<DatedAmount> = z.object({
 	from: isoDateSchema,
 	cents: centsSchema,
@@ -310,8 +319,15 @@ const partnerFields = {
 		moves: z.array(envelopeMove),
 		mortgageMonthly: opt(z.array(datedAmount)),
 		overrides: opt(z.array(occurrenceOverrideSchema)),
+		plannedCosts: opt(z.array(plannedForecastCost)),
 	}),
 };
+
+/** What the Planned costs page reads: Partner's snapshot (its forecast holds the needs) and the list. */
+export const plannedCostsDataSchema: z.ZodType<PlannedCostsData> = z.object({
+	snapshot: z.lazy(() => partnerSnapshotSchema),
+	costs: z.array(plannedCostSchema),
+});
 
 /** What Partner's page reads. */
 export const partnerSnapshotSchema: z.ZodType<PartnerSnapshot> = z.object({
@@ -409,6 +425,7 @@ const dashboardFields = {
 	escrow: z.array(datedAmount),
 	savings: opt(z.object({ cents: centsSchema, asOfAt: z.number().int() })),
 	familyLoanOwed: z.array(datedAmount),
+	backupFundTargetCents: opt(centsSchema),
 	familyLenderName: opt(z.string().max(MAX_SETTING_TEXT)),
 	familyLoanMoves: opt(z.array(z.object({ date: isoDateSchema, cents: z.number().int() }))),
 	settingsProblems: opt(z.array(text)),
@@ -461,6 +478,7 @@ const ledgerEntryFacts: z.ZodType<LedgerEntryFacts> = z.object({
 	userNote: opt(z.string().max(LINE_NOTE_MAX)),
 	unlocked: opt(z.boolean()),
 	movement: opt(z.boolean()),
+	savingsIn: opt(z.boolean()),
 	postedOn: opt(isoDateSchema),
 	sortOrder: opt(z.number().int().min(0)),
 });
@@ -1122,6 +1140,7 @@ export * from "./cleanup-wizard-wire.ts";
 export * from "./cards-wire.ts";
 export * from "./sale-events-wire.ts";
 export * from "./tags-wire.ts";
+export * from "./planned-wire.ts";
 export * from "./recurring-wire.ts";
 export * from "./settings-wire.ts";
 export * from "./envelopes-wire.ts";

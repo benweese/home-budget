@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
 import { addDays, parseIsoDate, remindInAWeek } from "@home-budget/core";
-import { flagsViewSchema, flagWriteAnswerSchema } from "@home-budget/core/wire";
+import { flagsViewSchema, flagWriteAnswerSchema, ledgerSnapshotSchema } from "@home-budget/core/wire";
 import { FLAG_HISTORY_DAYS } from "../../src/api/flags-data.ts";
 import { loadHousehold } from "../../src/api/load.ts";
 import { createDb } from "../../src/db/index.ts";
@@ -417,4 +417,57 @@ describe("dismiss and undo", () => {
 
 test("the clock the flags use is the request's own (NOW)", () => {
 	expect(NOW).toBe("2026-12-03T15:00:00Z");
+});
+
+describe("the large deposit flag and the backup fund (MR-400, MR-401, MR-402)", () => {
+	let m = 0;
+	async function money(
+		date: string,
+		cents: number,
+		note: string,
+		over: { movementKind?: string } = {},
+	): Promise<string> {
+		m += 1;
+		const id = `deposit-test-${String(m).padStart(3, "0")}`;
+		await sql(
+			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_by, movement_kind, created_at, updated_at)
+			 VALUES ('${id}', '${date}', ${String(cents)}, 'posted', 'typed', 1, '${note}', 'gomez', 'gomez', ${over.movementKind === undefined ? "NULL" : `'${over.movementKind}'`}, '2026-12-01T12:00:00Z', '2026-12-01T12:00:00Z')`,
+		);
+		return id;
+	}
+
+	test("a large unusual deposit is sent to the admin and never to the member; moving half to savings clears it", async () => {
+		const id = await money(ago(2), 150_000, "Crypt Revenue Refund");
+		const admin = (await read("gomez")).flags.find((f) => f.rule === "large-deposit");
+		expect(admin).toMatchObject({
+			amountCents: 150_000,
+			name: "Crypt Revenue Refund",
+			subject: { entryIds: [id] },
+		});
+		expect((await read("morticia")).flags.some((f) => f.rule === "large-deposit")).toBe(false);
+		// Accepting is the household's move at the bank: a savings-out line of half of it clears the flag, and the app wrote nothing.
+		const before = await count("entries");
+		await money(ago(1), -75_000, "Online transfer to savings", { movementKind: "savings out" });
+		expect(await count("entries")).toBe(before + 1);
+		expect((await read("gomez")).flags.some((f) => f.rule === "large-deposit")).toBe(false);
+	});
+
+	test("it can be dismissed like any flag, and the member is told nothing", async () => {
+		await money(ago(3), 200_000, "Gargoyle Sale Proceeds");
+		const flag = (await read("gomez")).flags.find((f) => f.name === "Gargoyle Sale Proceeds");
+		if (flag === undefined) throw new Error("planted flag missing");
+		const res = await post("/api/flags/dismiss", "gomez", { flagId: flag.id, requestId: requestId() });
+		expect(res.status).toBe(200);
+		expect((await read("gomez")).flags.some((f) => f.id === flag.id)).toBe(false);
+	});
+
+	test("the ledger snapshot carries the target for the admin only, and marks a savings-in line for the reason box", async () => {
+		const id = await money(ago(1), 30_000, "Online transfer from savings", { movementKind: "savings in" });
+		const get = async (as: Who) =>
+			ledgerSnapshotSchema.parse(await (await call("/api/snapshot/ledger", { as })).json());
+		const admin = await get("gomez");
+		expect(admin.backupFundTargetCents).toBe(1_000_000);
+		expect(admin.entryFacts.find((f) => f.entryId === id)).toMatchObject({ movement: true, savingsIn: true });
+		expect(await get("morticia")).not.toHaveProperty("backupFundTargetCents");
+	});
 });

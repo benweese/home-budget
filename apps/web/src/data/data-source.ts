@@ -24,6 +24,7 @@ import type {
 	YearReviewView,
 	RecapView,
 	TagsSnapshot,
+	PlannedCostsData,
 	IsoDate,
 	RecurringSnapshot,
 	EnvelopesSnapshot,
@@ -91,6 +92,10 @@ import type {
 	SaleEventSaveResult,
 	SaleEventsPage,
 	TagArchiveBody,
+	PlannedRemoveBody,
+	PlannedRemoveResult,
+	PlannedSaveBody,
+	PlannedSaveResult,
 	TagArchiveResult,
 	TagSaveBody,
 	TagSaveResult,
@@ -615,6 +620,20 @@ export interface DataSource {
 	 * archived one too), the words that already mean something in notes, and the unknown words the notes use (MR-193).
 	 */
 	tagsSnapshot(): Promise<TagsSnapshot>;
+	/**
+	 * Everything the Planned costs page reads (both roles): Partner's snapshot, whose forecast already holds the needs that have a day, and
+	 * the list of planned costs (MR-430 to MR-435).
+	 */
+	plannedCosts(): Promise<PlannedCostsData>;
+	/**
+	 * Saves one planned cost (both roles; a change or remove is the adder's or the admin's): a new row, or the row named by `id` with the
+	 * `basis` the person saw. The server checks again on its own rows: a form that isn't good comes back `refused` with core's per-field words,
+	 * a row that changed since is `stale`, one that isn't there `gone`, someone else's `not yours`, and a full list `full`. A repeat of one
+	 * request id answers the same and writes once; the same id for another request rejects with a 409.
+	 */
+	savePlannedCost(body: PlannedSaveBody): Promise<PlannedSaveResult>;
+	/** Removes (archives) one planned cost, with the same answers as a save (`gone`, `stale`, `not yours`) and the same request-id rule. */
+	removePlannedCost(id: string, body: PlannedRemoveBody): Promise<PlannedRemoveResult>;
 	/**
 	 * Saves one tag row (admin only): a new row, or the row named by `id` (with the `basis` the person saw; only its label and note
 	 * change). The server checks again on its own rows: a form that isn't good comes back `refused` with core's per-field words, a

@@ -55,6 +55,7 @@ describe("canary-hit (MR-246)", () => {
 		const raw = computeFlags(input({ canaryHits: [hit("1", 0)] }));
 		expect(raw.map((f) => f.rule)).toEqual(["canary-hit"]);
 		const view = flagsFor(raw, {
+			viewerIsAdmin: true,
 			viewerId: "morticia",
 			dismissed: new Set<string>(),
 			now: new Date("2026-12-03T20:00:00Z"),

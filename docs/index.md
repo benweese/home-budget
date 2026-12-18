@@ -30,6 +30,7 @@ these pages record the rules and why the app is built the way it is.
 - [Sale events](./sale-events): a one-off sale (Black Friday) with its own budget: tag purchases with its word, read what is left in words, a warning when over, and the leftover once it has closed.
 - [The Money movements page](./money-movements-page): the admin's list of words that mean a transfer, a loan or an allowance, what a new Match would catch, and Try a bank line.
 - [The Household setup wizard](./setup-wizard): the admin's first run, step by step: people, bank, paydays, envelopes and settings, saved through the pages' own routes, and the note that asks to finish.
+- [Planned costs](./planned-costs): costs the household knows are coming: needs feed the forecast on their day, and a want gets a "Can we afford it?" answer.
 - [Savings plans](./savings-plans): the planner: how long to save for something and what to set aside, goals on envelopes, private plans, and the one way a plan is written.
 - [What if](./what-if): try a raise, a job loss, a skipped bill or a new expense without saving anything, see the balance line move, and how long the money would last if income stopped.
 - [The Bill calendar](./bill-calendar): a month of what is due each day and what comes in, with each day's ending balance and where it stands against the cushion.

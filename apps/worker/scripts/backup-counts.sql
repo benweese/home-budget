@@ -17,6 +17,7 @@ SELECT 'aliases' AS table_name, count(*) AS row_count FROM aliases;
 SELECT 'money_movements' AS table_name, count(*) AS row_count FROM money_movements;
 SELECT 'cards' AS table_name, count(*) AS row_count FROM cards;
 SELECT 'tags' AS table_name, count(*) AS row_count FROM tags;
+SELECT 'planned_costs' AS table_name, count(*) AS row_count FROM planned_costs;
 SELECT 'sale_events' AS table_name, count(*) AS row_count FROM sale_events;
 SELECT 'accounts' AS table_name, count(*) AS row_count FROM accounts;
 SELECT 'reconcile_runs' AS table_name, count(*) AS row_count FROM reconcile_runs;

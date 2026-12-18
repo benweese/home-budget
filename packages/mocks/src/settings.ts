@@ -73,6 +73,7 @@ export function settingRows(scenario: SettingsScenario = "list"): SettingRowReco
 		...requiredRows(),
 		row("add_sanity_cap", "10000000"),
 		row("family_lender_name", settings.familyLenderName),
+		row("backup_fund_target", String(settings.backupFundTargetCents)),
 		row("hours_per_week", String(settings.hoursPerWeek)),
 		row("admin_phone", settings.adminPhone),
 		row("tag_aliases", JSON.stringify(settings.tagAliases)),

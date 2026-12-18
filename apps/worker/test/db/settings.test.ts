@@ -134,6 +134,7 @@ describe("householdSettings, read from the seeded database", () => {
 			cushionCents: mockSettings.cushionCents,
 			escrowCents: mockSettings.escrowCents,
 			familyLenderName: mockSettings.familyLenderName,
+			backupFundTargetCents: mockSettings.backupFundTargetCents,
 			familyLoanOwedCents: mockSettings.familyLoanOwedCents,
 			mortgageWords: mockSettings.mortgageWords,
 			paycheckWords: mockSettings.paycheckWords,

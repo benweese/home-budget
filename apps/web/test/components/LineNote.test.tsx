@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { LINE_NOTE_WORDS } from "@home-budget/core";
+import { LINE_NOTE_WORDS, SAVINGS_IN_REASON_WORDS } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../src/data/data-source.ts";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import { LedgerPage } from "../../src/pages/ledger/LedgerPage.tsx";
@@ -214,4 +214,51 @@ describe.each([320, 402] as const)("at %ipx", (width) => {
 			}
 		},
 	);
+});
+
+describe("the reason box on a line that pulled money from savings (MR-402)", () => {
+	const form = {
+		entryId: "pull",
+		legend: SAVINGS_IN_REASON_WORDS.legend,
+		label: SAVINGS_IN_REASON_WORDS.label,
+		hint: SAVINGS_IN_REASON_WORDS.hint,
+		value: "",
+		maxLength: 200,
+		saveLabel: SAVINGS_IN_REASON_WORDS.save,
+	};
+	const props = {
+		form,
+		text: "",
+		busy: false,
+		status: "",
+		failed: false,
+		lineName: "Transfer from savings",
+		onInput: () => undefined,
+		onSave: () => undefined,
+	};
+
+	test("asks why in its own words, says it can be skipped, and keeps a 44px Save reason button", async () => {
+		const root = mount(<LineNote {...props} />);
+		await expect
+			.element(page.getByRole("group", { name: "Why did you pull this from savings?" }))
+			.toBeVisible();
+		await expect.element(page.getByRole("textbox", { name: "Reason (optional)" })).toBeVisible();
+		await expect.element(page.getByText(/You can skip it/)).toBeVisible();
+		const button = page.getByRole("button", { name: "Save reason: Transfer from savings" });
+		expect(button.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+		expect(root.querySelector("[data-line-note-status]")?.textContent).toBe("");
+	});
+
+	test("shows the reason that is kept, and the status line says what a press did", async () => {
+		const root = mount(
+			<LineNote {...props} form={{ ...form, value: "Car repair" }} text="Car repair" status="Note saved." />,
+		);
+		await expect.element(page.getByRole("textbox", { name: "Reason (optional)" })).toHaveValue("Car repair");
+		expect(root.querySelector("[data-line-note-status]")?.textContent).toBe("Note saved.");
+	});
+
+	test("a failed save is said and not hidden", () => {
+		const root = mount(<LineNote {...props} status="That did not save. Try again." failed />);
+		expect(root.querySelector("[data-line-note-status]")?.textContent).toBe("That did not save. Try again.");
+	});
 });

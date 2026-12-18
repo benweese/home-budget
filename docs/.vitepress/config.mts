@@ -66,6 +66,7 @@ export default defineConfig({
 					{ text: "The Money movements page", link: "/money-movements-page" },
 					{ text: "The Household setup wizard", link: "/setup-wizard" },
 					{ text: "Savings plans", link: "/savings-plans" },
+					{ text: "Planned costs", link: "/planned-costs" },
 					{ text: "What if", link: "/what-if" },
 					{ text: "The Bill calendar", link: "/bill-calendar" },
 					{ text: "Report a problem", link: "/report-a-problem" },
