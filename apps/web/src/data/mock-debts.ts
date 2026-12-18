@@ -24,6 +24,7 @@ import {
 	type DebtMeta,
 	type DebtPaidOffBody,
 	type DebtsResponse,
+	type DebtWriteField,
 	type DebtWriteResult,
 } from "@home-budget/core/wire";
 import { dateInZone } from "@home-budget/core";
@@ -145,12 +146,12 @@ export function createMockDebts(options: {
 
 	const refused = (
 		errors: Extract<DebtWriteResult, { result: "refused" }>["errors"],
-		first: string,
+		first: DebtWriteField,
 	): DebtWriteResult => ({
 		result: "refused",
 		message: CHECK_WORDS,
 		errors,
-		first: first as keyof typeof errors,
+		first,
 	});
 
 	const write = (run: () => DebtWriteResult): Promise<DebtWriteResult> => {
