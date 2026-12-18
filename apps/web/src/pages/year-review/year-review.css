@@ -63,14 +63,7 @@
 	min-width: 0;
 	display: grid;
 }
-/* A last card with no partner takes the full row instead of leaving a hole beside it. */
-@media (min-width: 48rem) {
-	.yr-cards > li:last-child:nth-child(odd) {
-		grid-column: 1 / -1;
-	}
-}
 .yr-card {
-	height: 100%;
 	box-sizing: border-box;
 }
 .yr-sentence {
@@ -98,7 +91,7 @@
 }
 
 /* Figures: a label, then the figure. */
-.yr-card .yr-figures {
+.yr-card > .yr-figures:not(:first-child) {
 	padding-top: var(--hb-space-3);
 	border-top: 1px solid var(--hb-color-border);
 }
