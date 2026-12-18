@@ -85,8 +85,9 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   labels, hints and errors each line up too, so a long hint or an error under one field never moves its neighbour's box. The
   columns are measured in rem on the form's own width: three from 34rem (What is it? a half wider than the other two), two from 28rem, one below that, so a phone, a 320px
   screen and large text (300%) get one full-width column and never scroll sideways. Tab order is the order drawn.
-- **Status by hand.** You can set an unconfirmed entry to any status, both ways, for when the bank is slow. A Posted you
-  set yourself shows "Awaiting the bank" and is not locked; the confirmation says "It locks once the bank confirms it."
+- **Status by hand.** You can set an unconfirmed entry to Planned, Charged or Pending, both ways. You can't set Posted:
+  only the bank's check posts a line, so the posted balance is always the bank's. (An old hand-set Posted shows "Awaiting
+  the bank" and is not locked until the bank confirms it; it can be set back to Charged or Pending.)
 - **Locked (Posted and confirmed by the bank):** read-only, with the reason (the banner says who can unlock it: "Only Gomez can unlock it." for a Member, with the admin's name from the household's people). **Private** is always
   open, with its own Save. For a Member the note stays open only when the entry needed one (a bare Venmo) or has no name, and stays
   open after it is filled in, in case you got it wrong; the envelope only where it has none.

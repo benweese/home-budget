@@ -181,6 +181,7 @@ export {
 	isLocked,
 	isLockedDay,
 	newTypedEntry,
+	ONLY_BANK_POSTS,
 	isUnlocked,
 	recordBalanceOnDay,
 	relockEntry,

@@ -90,8 +90,8 @@ test("a Planned charge: every field is open, the title names it, and Save change
 	const statuses = [...root.querySelectorAll<HTMLSelectElement>(".ledger-edit select")]
 		.filter((el) => el.value === "planned")
 		.flatMap((el) => [...el.options]);
-	expect(statuses.map((o) => o.textContent)).toEqual(["Planned", "Charged", "Pending", "Posted"]);
-	expect(text).toContain("You can set any status by hand, for when the bank is slow.");
+	expect(statuses.map((o) => o.textContent)).toEqual(["Planned", "Charged", "Pending"]);
+	expect(text).toContain("You can set Planned, Charged or Pending by hand.");
 	await expect.element(page.getByRole("checkbox", { name: "Private" })).not.toBeChecked();
 	await expect.element(page.getByRole("button", { name: "Save changes" })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Remove this transaction" })).toBeVisible();
@@ -119,7 +119,7 @@ test("a Posted charge set by hand is still open, and says it waits for the bank"
 	const { root, text } = state("posted-by-hand");
 	await expect.element(page.getByRole("textbox", { name: "Amount" })).not.toHaveAttribute("readonly");
 	await expect.element(page.getByLabelText("Status")).toHaveValue("posted");
-	expect(text).toContain("Posted locks once the bank confirms it.");
+	expect(text).toContain("it locks once the bank confirms it.");
 	expect(page.getByRole("button", { name: "Remove this transaction" }).elements().length).toBe(0);
 	expect(root.querySelector(".ledger-entry--open")?.textContent).toContain("Awaiting the bank");
 	expect(root.querySelector(".ledger-entry--open")?.textContent).not.toContain("Locked.");
@@ -403,19 +403,13 @@ test("saving a change updates the balance in place, says so with Undo, and focus
 	});
 });
 
-test("a hand-set Posted shows Awaiting the bank and no lock, and says it locks once the bank confirms it", async () => {
-	const { root } = await open();
+test("Posted is not a choice on a Charged line: only the bank posts a line", async () => {
+	await open();
 	await userEvent.click(entryButton("Lurch Hardware"));
-	await userEvent.selectOptions(page.getByLabelText("Status"), "posted");
-	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
-	await expect
-		.element(page.getByText("Saved. Lurch Hardware, −$32.10, Posted. It locks once the bank confirms it."))
-		.toBeVisible();
-	const row = [...root.querySelectorAll(".ledger-entry")].find((e) =>
-		e.textContent.includes("Lurch Hardware"),
+	const options = [...page.getByLabelText("Status").element().querySelectorAll("option")].map(
+		(o) => o.textContent,
 	);
-	expect(row?.textContent).toContain("Awaiting the bank");
-	expect(row?.textContent).not.toContain("Locked.");
+	expect(options).toEqual(["Planned", "Charged", "Pending"]);
 });
 
 test("mistakes name every bad field, summarise them, and focus goes to the first; nothing is written", async () => {

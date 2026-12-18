@@ -54,6 +54,8 @@ This does not change the decisions above. It records what the editing change add
   the bank keeps its own moves. Only a bank-confirmed Posted entry is locked. A Posted a person sets is stored
   unconfirmed and shows "Awaiting the bank". `changeStatus(entry, to, by)` took over from the old `TRANSITIONS` table;
   reconcile is its only other caller and behaves as before (only the wording of a skipped move changed).
+  Later change: a person can no longer set Posted by hand, only Planned, Charged or Pending (MR-030); an old hand-set
+  Posted keeps working until reconcile confirms it.
 - **Rules in core.** `ledger-edit.ts` holds the form's values, fields and words, the three checks (edit, Private, remove)
   and the write that applies them (MR-115, MR-116, MR-117). It reuses the Add form's field checks (`checkLedgerFields`),
   so a charge is judged the same way whichever form it came from.

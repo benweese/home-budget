@@ -148,6 +148,7 @@ import {
 	mortgageSetAsideEnds,
 	canonicalizeAll,
 	changeStatus,
+	ONLY_BANK_POSTS,
 	checkEnvelope,
 	confirmByReconcile,
 	dashboardHome,
@@ -483,18 +484,17 @@ describe("Schedules", () => {
 describe("Entries", () => {
 	rule(
 		"MR-030",
-		"new entries start Charged or Planned; a person moves an unconfirmed entry to any status; the bank's own moves; a hand-set Posted stays unconfirmed",
+		"new entries start Charged or Planned; a person moves an unconfirmed entry to any status but Posted; the bank's own moves; only the bank posts",
 		() => {
 			const hemlock = newTypedEntry(d("2026-12-01"), -4_200, demoToday);
 			const opera = newTypedEntry(d("2026-12-12"), -6_000, demoToday);
 			expect(hemlock.status).toBe("charged");
 			expect(opera.status).toBe("planned");
-			// By hand: any status, both ways.
+			// By hand: Planned, Charged or Pending, both ways; never Posted (only the bank posts a line).
 			expect(changeStatus(opera, "charged", "hand").ok).toBe(true);
-			expect(changeStatus(opera, "posted", "hand").ok).toBe(true);
+			expect(changeStatus(opera, "posted", "hand").ok).toBe(false);
 			expect(changeStatus({ ...hemlock, status: "pending" }, "charged", "hand").ok).toBe(true);
-			const byHand = changeStatus(hemlock, "posted", "hand");
-			expect(byHand.ok && byHand.entry.confirmed).toBe(false);
+			expect(changeStatus(hemlock, "posted", "hand")).toEqual({ ok: false, reason: ONLY_BANK_POSTS });
 			// The bank: a matched Planned entry posts, and a vanished Pending one goes back to Charged, but it never says Planned
 			// became merely Charged.
 			expect(changeStatus(opera, "charged", "bank").ok).toBe(false);
@@ -2637,7 +2637,7 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to M
 
 	rule(
 		"MR-115",
-		"an unlocked transaction edits in every field; the bank's amount and a locked day are kept; any status by hand, Posted unconfirmed",
+		"an unlocked transaction edits in every field; the bank's amount and a locked day are kept; Planned, Charged or Pending by hand, never Posted",
 		() => {
 			const hardware = idOf(gomez, "Lurch Hardware", "2026-12-03");
 			const open = ledgerEditForm(gomez, hardware, demoNow);
@@ -2654,14 +2654,17 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180, MR-196 to M
 				note: "Lurch Hardware",
 				date: "2026-12-03",
 				envelopeId: "shopping",
-				status: "posted",
+				status: "pending",
 				private: false,
 			} as const;
 			const hand = ledgerEditCheck(gomez, request, demoNow);
-			expect(hand.ok && hand.plan.confirmation).toBe(
-				"Saved. Lurch Hardware, −$35.00, Posted. It locks once the bank confirms it.",
-			);
+			expect(hand.ok && hand.plan.confirmation).toBe("Saved. Lurch Hardware, −$35.00, Pending.");
 			expect(hand.ok && hand.plan.write).toMatchObject({ amountCents: -3_500, confirmed: false });
+			// Posted is the bank's: a person cannot set it.
+			const post = ledgerEditCheck(gomez, { ...request, status: "posted" }, demoNow);
+			expect(!post.ok && post.kind === "refused" && post.message).toBe(
+				"Only the bank posts a line. It moves to Posted when the bank's check sees it.",
+			);
 			// The bank's pending charge keeps the bank's amount and can be set back to Charged by hand.
 			const roost = idOf(gomez, "The Raven's Roost", "2026-12-02");
 			expect(ledgerEditForm(gomez, roost, demoNow)).toMatchObject({

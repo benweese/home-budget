@@ -274,19 +274,21 @@ const statusOn = async (source: ReturnType<typeof createMockDataSource>, id: str
 };
 
 describe("editing a household transaction", () => {
-	it("saves the change, shows it on the ledger, and a hand-set Posted stays unconfirmed (not locked)", async () => {
+	it("saves the change and shows it on the ledger; a person can set Pending but never Posted", async () => {
 		const source = createMockDataSource({ now: demoNow, as: "admin" });
 		const hardware = await entryNamed(source, "Lurch Hardware", "2026-12-03");
 		const result = await source.editTransaction(
-			editOf(hardware.id, { amountText: "35.00", status: "posted" }),
+			editOf(hardware.id, { amountText: "35.00", status: "pending" }),
 		);
 		expect(result.ok).toBe(true);
 		const { entry, facts } = await statusOn(source, hardware.id);
-		expect(entry).toMatchObject({ amountCents: -3_500, status: "posted" });
+		expect(entry).toMatchObject({ amountCents: -3_500, status: "pending" });
 		expect(facts).toMatchObject({ confirmed: false, source: "typed" });
 		const view = ledgerView(await source.ledgerSnapshot(), source.now());
 		const shown = view.columns.flatMap((c) => c.entries).find((e) => e.id === hardware.id);
-		expect(shown).toMatchObject({ amountText: "−$35.00", awaitingBank: true, lock: false });
+		expect(shown).toMatchObject({ amountText: "−$35.00", lock: false });
+		const posted = await source.editTransaction(editOf(hardware.id, { status: "posted", requestId: "p-1" }));
+		expect(posted).toMatchObject({ ok: false, kind: "refused" });
 	});
 
 	it("moves the balances: the day it left and the day it landed on", async () => {
@@ -614,7 +616,7 @@ describe("removing and Undo", () => {
 		const hardware = await entryNamed(source, "Lurch Hardware", "2026-12-03");
 		const before = await statusOn(source, hardware.id);
 		const edited = await source.editTransaction(
-			editOf(hardware.id, { amountText: "50.00", status: "posted", private: true, requestId: "u-e1" }),
+			editOf(hardware.id, { amountText: "50.00", status: "pending", private: true, requestId: "u-e1" }),
 		);
 		if (!edited.ok) throw new Error("edit");
 		expect(await source.undoLedgerChange(edited.undoId, "u-4")).toEqual({
