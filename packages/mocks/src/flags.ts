@@ -87,7 +87,7 @@ function extraEntries(): FlagEntry[] {
 		planted("2026-10-16", 4_300, "Hemlock & Co.", { privateBy: "morticia" }),
 		planted("2026-11-10", 3_900, "Hemlock & Co.", { privateBy: "morticia" }),
 		planted("2026-12-02", 21_000, "Hemlock & Co.", { privateBy: "morticia" }),
-		// A large unusual deposit (MR-381): a refund nobody expected. Money in, so the amount is negative here (these builders take money out).
+		// A large unusual deposit (MR-401): a refund nobody expected. Money in, so the amount is negative here (these builders take money out).
 		planted("2026-12-02", -150_000, "Crypt Revenue Refund"),
 		// Near-miss: the same amount from the same place each month is the usual, not a surprise.
 		planted("2026-10-05", -120_000, "Gargoyle Annuity"),

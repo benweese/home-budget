@@ -20,7 +20,7 @@ const deposit = (days: number, cents: number, note: string, over: Partial<FlagEn
 	charge(ago(days), -cents, note, over);
 const run = (entries: FlagEntry[], over = {}) => largeDepositFlags(input({ entries, ...over }), FLAG_LIMITS);
 
-describe("large-deposit (MR-381)", () => {
+describe("large-deposit (MR-401)", () => {
 	it("planted: a $1,500.00 refund nobody expected is flagged, with the numbers and the sentence", () => {
 		const [flag] = run([deposit(2, 150_000, "Crypt Revenue Refund")]);
 		expect(flag).toMatchObject({
@@ -184,7 +184,7 @@ describe("large-deposit (MR-381)", () => {
 		const flag = raw.find((f) => f.rule === "large-deposit");
 		if (flag === undefined) throw new Error("no flag");
 		const why = explainFlag(flagForViewer(flag, "gomez"));
-		expect(why.ruleId).toBe("MR-381");
+		expect(why.ruleId).toBe("MR-401");
 		expect(why.compared.join(" ")).toContain("$1,000.00");
 		expect(why.clears.join(" ")).toContain("50%");
 		expect(TODAY).toBeDefined();

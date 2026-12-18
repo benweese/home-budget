@@ -38,7 +38,7 @@ export const FLAG_RULE_IDS: Readonly<Record<FlagRule, string>> = {
 	"canary-hit": "MR-246",
 	"look-later": "MR-249",
 	"price-up": "MR-280",
-	"large-deposit": "MR-381",
+	"large-deposit": "MR-401",
 };
 
 /** One flag, explained. Every field is whole sentences with the figures already written. */

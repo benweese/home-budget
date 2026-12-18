@@ -417,7 +417,7 @@ test("the clock the flags use is the request's own (NOW)", () => {
 	expect(NOW).toBe("2026-12-03T15:00:00Z");
 });
 
-describe("the large deposit flag and the backup fund (MR-380, MR-381, MR-382)", () => {
+describe("the large deposit flag and the backup fund (MR-400, MR-401, MR-402)", () => {
 	let m = 0;
 	async function money(
 		date: string,

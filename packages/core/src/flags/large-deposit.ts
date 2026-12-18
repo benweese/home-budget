@@ -1,5 +1,5 @@
 /**
- * MR-381, a large deposit worth a thought: money that came into checking, is $1,000.00 or more, and is nothing the household
+ * MR-401, a large deposit worth a thought: money that came into checking, is $1,000.00 or more, and is nothing the household
  * usually gets (a tax refund, a gift, a sale). It suggests "move some to the backup fund?" and nothing else: the app never moves
  * money, so the answer is the household's, at its bank. "It's fine" hides the flag (the usual dismissal); moving the money clears it
  * by itself, because a savings-out transfer (a money movement) dated on or after the deposit that adds up to at least half of it

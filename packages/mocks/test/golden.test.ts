@@ -4660,9 +4660,9 @@ describe("the low-balance warning (MR-350)", () => {
 	);
 });
 
-describe("the backup fund (MR-380 to MR-382)", () => {
+describe("the backup fund (MR-400 to MR-402)", () => {
 	rule(
-		"MR-380",
+		"MR-400",
 		"the backup fund is savings less what the open funds hold, against the admin's target: percent rounded down, never automatic, admin only",
 		() => {
 			const gomez = dashboardHome(dashboardSnapshot("gomez"), demoNow).savings;
@@ -4702,7 +4702,7 @@ describe("the backup fund (MR-380 to MR-382)", () => {
 	);
 
 	rule(
-		"MR-381",
+		"MR-401",
 		"a large unusual deposit is a low or medium flag for the admin only, never automatic, cleared by moving half of it to savings",
 		() => {
 			const raised = computeFlags(flagsInput());
@@ -4764,7 +4764,7 @@ describe("the backup fund (MR-380 to MR-382)", () => {
 	);
 
 	rule(
-		"MR-382",
+		"MR-402",
 		"a line that pulled money from savings asks why in its note box, optionally; the answer is the line's note",
 		() => {
 			const base = ledgerSnapshot("gomez");

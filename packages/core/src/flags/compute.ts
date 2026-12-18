@@ -83,7 +83,7 @@ export interface FlagAskedBy {
 /** What `flagsFor` takes besides the flags. */
 export interface FlagsForOptions {
 	readonly viewerId: string;
-	/** Whether the viewer is the admin: a flag about savings (the large-deposit rule) is sent to the admin only (MR-381). */
+	/** Whether the viewer is the admin: a flag about savings (the large-deposit rule) is sent to the admin only (MR-401). */
 	readonly viewerIsAdmin: boolean;
 	/** Ids that are dismissed (and not snoozed away or undone): the Worker reads them. */
 	readonly dismissed: ReadonlySet<string>;

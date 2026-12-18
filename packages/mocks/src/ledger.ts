@@ -90,7 +90,7 @@ interface Row {
 	readonly by?: string;
 	readonly envelope?: string;
 	readonly privateBy?: string;
-	/** Money pulled from savings into checking (the "Savings in" movement): its note box asks why (MR-382). */
+	/** Money pulled from savings into checking (the "Savings in" movement): its note box asks why (MR-402). */
 	readonly savingsIn?: boolean;
 	/** The recurring item and scheduled day this entry stands for. */
 	readonly stands?: readonly [string, string];

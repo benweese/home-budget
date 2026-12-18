@@ -216,7 +216,7 @@ describe.each([320, 402] as const)("at %ipx", (width) => {
 	);
 });
 
-describe("the reason box on a line that pulled money from savings (MR-382)", () => {
+describe("the reason box on a line that pulled money from savings (MR-402)", () => {
 	const form = {
 		entryId: "pull",
 		legend: SAVINGS_IN_REASON_WORDS.legend,

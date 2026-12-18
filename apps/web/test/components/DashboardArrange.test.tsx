@@ -16,7 +16,7 @@ afterEach(async () => {
 
 /**
  * The arranging tests are about where cards sit and how tall they are, with Savings as the subject: they read the page without the
- * backup fund's line (MR-380, no target) and without its Large deposit flag (MR-381), so the Savings and Flags cards are the heights
+ * backup fund's line (MR-400, no target) and without its Large deposit flag (MR-401), so the Savings and Flags cards are the heights
  * their words needed before those were on them.
  */
 const withoutBackupTarget = <T extends DataSource>(mock: T): T => ({

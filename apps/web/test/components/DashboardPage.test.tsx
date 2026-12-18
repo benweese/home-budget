@@ -1283,7 +1283,7 @@ test("the needs-a-note line has no icon-only meaning and is gone when nothing ne
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// The backup fund on the Savings card (MR-380)
+// The backup fund on the Savings card (MR-400)
 
 test("Savings shows the backup fund's progress for the admin: the sentence, and a bar that says the same", async () => {
 	const { root } = await open();

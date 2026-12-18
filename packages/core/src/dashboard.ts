@@ -110,7 +110,7 @@ export interface DashboardSnapshot extends PartnerSnapshot {
 	/** The `family_loan_owed` setting (typed by hand), effective-dated. */
 	readonly familyLoanOwed: readonly DatedAmount[];
 	/**
-	 * The optional `backup_fund_target` setting, in cents (MR-380): the admin's Savings card shows progress against it. Only the
+	 * The optional `backup_fund_target` setting, in cents (MR-400): the admin's Savings card shows progress against it. Only the
 	 * admin's snapshot carries it; a Member's leaves it out. None = no target, and the card shows nothing about it.
 	 */
 	readonly backupFundTargetCents?: number;
@@ -764,7 +764,7 @@ export interface SavingsWidget {
 	readonly asOf?: UpdatedAt;
 	/** "Savings: $8,400.00 · as of today, 7:00 AM", or "Savings: not set up yet". */
 	readonly text: string;
-	/** Where the backup fund stands against the admin's target (MR-380); none when no target is set or the viewer isn't the admin. */
+	/** Where the backup fund stands against the admin's target (MR-400); none when no target is set or the viewer isn't the admin. */
 	readonly backup?: BackupFundView;
 }
 

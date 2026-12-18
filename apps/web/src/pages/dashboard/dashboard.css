@@ -990,7 +990,7 @@
 	}
 }
 
-/* The backup fund's progress under the Savings balance (MR-380): a sentence that says it all, and a native bar that repeats it. */
+/* The backup fund's progress under the Savings balance (MR-400): a sentence that says it all, and a native bar that repeats it. */
 .dash-backup {
 	margin-block-start: var(--hb-space-3);
 }

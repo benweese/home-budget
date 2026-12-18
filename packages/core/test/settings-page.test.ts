@@ -407,7 +407,7 @@ describe("the value checks", () => {
 	it("the spending limit has to be more than zero", () => {
 		expect(error("add_sanity_cap", "0")).toContain("more than $0.00");
 		expect(stored("add_sanity_cap", "0.01")).toBe("1");
-		// The backup fund target (MR-380): from $0.01 to $1,000,000.00.
+		// The backup fund target (MR-400): from $0.01 to $1,000,000.00.
 		expect(error("backup_fund_target", "0")).toContain("more than $0.00");
 		expect(error("backup_fund_target", "1000000.01")).toContain("at most $1,000,000.00");
 		expect(stored("backup_fund_target", "0.01")).toBe("1");

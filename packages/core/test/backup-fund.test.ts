@@ -29,7 +29,7 @@ const spend = (envelopeId: string, cents: number): EnvelopeEntry => ({
 });
 const today = d("2026-12-03");
 
-describe("backupFundView (MR-380)", () => {
+describe("backupFundView (MR-400)", () => {
 	it("no target: says so, and does not name a state of progress", () => {
 		const v = backupFundView({ savingsCents: 840_000, fundsHeldCents: 0 });
 		expect(v).toMatchObject({ state: "no-target", targetCents: 0, percent: 0, label: "No target" });
@@ -94,7 +94,7 @@ describe("backupFundView (MR-380)", () => {
 	});
 });
 
-describe("fundsHeldCents (MR-380, MR-135)", () => {
+describe("fundsHeldCents (MR-400, MR-135)", () => {
 	it("adds what each open fund has left: its start less what was spent", () => {
 		const envelopes = [fund("gift", 25_000), fund("trip", 100_000)];
 		expect(fundsHeldCents(envelopes, [spend("gift", 6_400)], [], today)).toBe(18_600 + 100_000);

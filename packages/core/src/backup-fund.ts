@@ -1,5 +1,5 @@
 /**
- * The backup fund (MR-380): the part of savings that is nobody's purpose but "if things go wrong", and how far it is from the target
+ * The backup fund (MR-400): the part of savings that is nobody's purpose but "if things go wrong", and how far it is from the target
  * the admin set. Pure: nothing here reads or writes a database, and nothing here moves money. Savings is the bank's own balance;
  * money held for a purpose (a fund, MR-135) sits in savings too, so it is taken off before anything counts toward the backup fund:
  * **backup fund = savings − what the open funds still hold**, never below 0. A savings plan's holder (MR-220) is not read.

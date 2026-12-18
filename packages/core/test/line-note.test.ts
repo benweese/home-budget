@@ -93,7 +93,7 @@ describe("what a typed note does against the kept one", () => {
 	});
 });
 
-describe("the reason box on a Savings in line (MR-382)", () => {
+describe("the reason box on a Savings in line (MR-402)", () => {
 	const pull = (cents: number, savingsIn: boolean) =>
 		ledgerOf({
 			entries: [entry("2026-12-03", cents, { id: "pull", note: "Transfer from savings", status: "posted" })],

@@ -115,7 +115,7 @@ export const SETTING_KEYS = {
 	escrow: "escrow",
 	familyLoanOwed: "family_loan_owed",
 	familyLenderName: "family_lender_name",
-	/** The optional backup fund target in cents (MR-380): 1 to $1,000,000.00; none when left out, turned off or unreadable. */
+	/** The optional backup fund target in cents (MR-400): 1 to $1,000,000.00; none when left out, turned off or unreadable. */
 	backupFundTarget: "backup_fund_target",
 	/** Whole hours the household works in a week (1 to 80): Year in review's true hourly cost. Optional. */
 	hoursPerWeek: "hours_per_week",

@@ -24,7 +24,7 @@ describe("the demo's flags", () => {
 		expect(of("new-subscription").map((f) => f.name)).toEqual(["Ghoulflix"]);
 		expect(of("price-up").map((f) => f.name)).toEqual(["Gargoyle Gazette"]);
 		expect(of("missing-bill").map((f) => f.name)).toEqual(["Moat cleaning"]);
-		// MR-381: the refund nobody expected, not the annuity that pays the same amount each month.
+		// MR-401: the refund nobody expected, not the annuity that pays the same amount each month.
 		expect(of("large-deposit").map((f) => f.name)).toEqual(["Crypt Revenue Refund"]);
 		expect(raised.some((f) => f.name === "Gargoyle Annuity")).toBe(false);
 		// The two Moat Cleaners lines are a day apart for different amounts: neither a double charge nor a big one.

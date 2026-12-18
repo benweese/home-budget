@@ -307,7 +307,7 @@ export interface FlagLimits {
 		readonly mediumRiseCents: number;
 		readonly mediumRisePercent: number;
 	};
-	/** A large unusual deposit into checking (MR-381). */
+	/** A large unusual deposit into checking (MR-401). */
 	readonly largeDeposit: {
 		/** A deposit of at least this much. */
 		readonly minCents: number;
