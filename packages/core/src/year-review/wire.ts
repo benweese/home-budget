@@ -54,6 +54,7 @@ const hourly = z.strictObject({
 			hoursPerWeek: count,
 			daysCovered: count,
 			takeHomeCents: cents,
+			paycheckCount: count,
 			perHourCents: cents,
 			spendCents: cents,
 			spendHoursTenths: count,
