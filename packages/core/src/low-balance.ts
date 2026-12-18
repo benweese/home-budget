@@ -96,7 +96,9 @@ export function privateEntryIds(snapshot: DashboardSnapshot): ReadonlySet<string
 
 function causeOf(line: ForecastLine, hidden: ReadonlySet<string>): LowBalanceCause | undefined {
 	if (line.kind === "reserve" || line.amountCents >= 0) return undefined;
-	if (line.kind === "recurring") return { amountCents: line.amountCents, name: line.name };
+	if (line.kind === "recurring" || line.kind === "planned-cost") {
+		return { amountCents: line.amountCents, name: line.name };
+	}
 	return hidden.has(line.entryId)
 		? { amountCents: line.amountCents }
 		: { amountCents: line.amountCents, name: line.note };

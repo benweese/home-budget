@@ -29,6 +29,7 @@ import {
 	type Forecast,
 	type ForecastEntry,
 	type ForecastRecurring,
+	type PlannedCostLine,
 	type RecurringLine,
 } from "./forecast.ts";
 import { formatDay, signedMoney } from "./format.ts";
@@ -361,6 +362,32 @@ function recurringView(
 	};
 }
 
+/** A planned need (MR-390): shown as a Planned money-out line, with no row behind it and nothing to edit here (the Planned costs page changes it). */
+function plannedCostView(line: PlannedCostLine, date: IsoDate, key: IsoDate): LedgerEntryView {
+	return {
+		id: `planned-cost:${line.plannedId}`,
+		virtual: true,
+		date,
+		...(date === key ? {} : { foldedTag: shortDay(date).slice(0, 3) }),
+		name: line.name,
+		withheld: false,
+		direction: "out",
+		directionWords: "Money out",
+		amountCents: line.amountCents,
+		amountText: signed(line.amountCents),
+		status: "planned",
+		statusWord: STATUS_WORDS.planned,
+		lock: false,
+		clock: false,
+		awaitingBank: false,
+		unlocked: false,
+		fromBank: false,
+		recurring: false,
+		private: false,
+		needsNote: false,
+	};
+}
+
 /** What a date changed on its own says it differs by: "Changed for this date only. Usually \u2212$120.00." */
 function changedWords(line: RecurringLine, rule: NonNullable<RecurringLine["rule"]>, date: IsoDate): string {
 	const parts = [
@@ -516,6 +543,9 @@ export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 	const virtual = lines.flatMap(({ day, line }) =>
 		line.kind === "recurring" ? [{ date: day.date, line }] : [],
 	);
+	const planned = lines.flatMap(({ day, line }) =>
+		line.kind === "planned-cost" ? [{ date: day.date, line }] : [],
+	);
 	const hasReserve = lines.some(({ line }) => line.kind === "reserve");
 	const skipped = forecast.skipped
 		.filter((s) => dates.includes(s.actual))
@@ -533,6 +563,7 @@ export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 	const usual = [
 		...realEntries.map((e) => entryView(ctx, e, factsFor(e), key)),
 		...virtual.map(({ date, line }) => recurringView(ctx, line, date, key)),
+		...planned.map(({ date, line }) => plannedCostView(line, date, key)),
 	]
 		.map((view, order) => ({ view, order }))
 		.sort(
@@ -558,6 +589,7 @@ export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 		endCents !== undefined &&
 		bankCents !== undefined &&
 		virtual.length === 0 &&
+		planned.length === 0 &&
 		!hasReserve &&
 		isLockedDay(
 			realEntries.map((e) => entryOf(e, factsFor(e))),

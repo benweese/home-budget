@@ -238,6 +238,10 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/tags/snapshot", access: "admin", action: "tags" },
 	{ method: "POST", path: "/api/tags", access: "admin", action: "tags" },
 	{ method: "POST", path: "/api/tags/:id/archive", access: "admin", action: "tags" },
+	// Planned costs (MR-390 to MR-395): any signed-in person reads and adds; changing or removing a row is the adder's or the admin's, decided in the check. See routes/planned-costs.ts.
+	{ method: "GET", path: "/api/planned-costs", access: "any" },
+	{ method: "POST", path: "/api/planned-costs", access: "any" },
+	{ method: "POST", path: "/api/planned-costs/:id/remove", access: "any" },
 	{ method: "GET", path: "/api/money-movements", access: "admin", action: "movements" },
 	// The Money movements page (MR-122): its data, saving a row and removing (archiving) one. Written for real.
 	{ method: "GET", path: "/api/money-movements/snapshot", access: "admin", action: "movements" },

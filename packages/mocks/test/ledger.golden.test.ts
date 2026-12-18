@@ -12,6 +12,7 @@ import {
 	dateInZone,
 	ledgerView,
 	parseIsoDate,
+	plannedNeedsOf,
 	redactLedgerFor,
 	type LedgerSnapshot,
 	type LedgerView,
@@ -24,6 +25,7 @@ import {
 	ledgerSnapshot,
 	overLedgerSnapshot,
 	redLedgerSnapshot,
+	plannedCostFixtures,
 } from "../src/index.ts";
 
 const d = parseIsoDate;
@@ -385,5 +387,30 @@ describe("the ledger agrees with the dashboard", () => {
 		expect(v.viewer).toEqual({ id: "morticia", name: "Morticia", isAdmin: false });
 		expect(v.header.checking.cents).toBe(ledgerView(gomez, demoNow).header.checking.cents);
 		expect(dateInZone(demoNow, gomez.timeZone)).toBe(today);
+	});
+});
+
+describe("a planned need on the Lynx Ledger (MR-390)", () => {
+	const withNeeds: LedgerSnapshot = {
+		...gomez,
+		ledger: { ...gomez.ledger, plannedCosts: plannedNeedsOf(plannedCostFixtures("list")) },
+	};
+
+	it("is a read-only Planned money-out line on its day, and the day's balance carries it", () => {
+		const plain = ledgerView(gomez, demoNow, d("2026-12-10"));
+		const view = ledgerView(withNeeds, demoNow, d("2026-12-10"));
+		const entries = column(view, "2026-12-10").entries;
+		const line = entries.find((e) => e.name === "Gargoyle repair");
+		expect(line).toMatchObject({
+			id: "planned-cost:planned-roof",
+			virtual: true,
+			recurring: false,
+			direction: "out",
+			amountCents: -25_000,
+			status: "planned",
+		});
+		expect(line?.occurrence).toBeUndefined();
+		const before = column(plain, "2026-12-10").entries.length;
+		expect(entries.length).toBe(before + 1);
 	});
 });

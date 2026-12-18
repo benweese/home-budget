@@ -53,6 +53,14 @@ import {
 	occurrenceSkipCheck,
 	envelopeCharges,
 	partnerHome,
+	plannedBasis,
+	plannedCostsPage,
+	plannedFormCheck,
+	plannedNeedsOf,
+	plannedRemoveCheck,
+	plannedSaveCheck,
+	PLANNED_MAX_ACTIVE,
+	type PlannedCost,
 	partnerCheck,
 	weekChangeCheck,
 	envelopeRow,
@@ -309,6 +317,7 @@ import {
 	overLedgerSnapshot,
 	ownerSettings,
 	partnerSnapshot,
+	plannedCostFixtures,
 	recentSnapshot,
 	redLedgerSnapshot,
 	recurring,
@@ -6459,4 +6468,188 @@ describe("Bob reads Insights, the flags and why (MR-260, MR-261)", () => {
 			expect(explainFlag(double).ruleId).toBe("MR-241");
 		},
 	);
+});
+
+describe("planned costs (MR-390 to MR-395)", () => {
+	const costs = plannedCostFixtures("list");
+	const withNeeds = (id: "gomez" | "morticia", list = costs) => {
+		const snap = partnerSnapshot(id);
+		return { ...snap, ledger: { ...snap.ledger, plannedCosts: plannedNeedsOf(list) } };
+	};
+	const pageFor = (id: "gomez" | "morticia", list = costs) =>
+		plannedCostsPage({ snapshot: withNeeds(id, list), costs: list }, demoNow);
+
+	rule(
+		"MR-390",
+		"a need with a day is money out on its day; an event-only need and every want count for nothing",
+		() => {
+			const plain = partnerSnapshot("gomez");
+			const before = buildForecast({ ...plain.ledger, today: d("2026-12-03") });
+			const after = buildForecast({ ...withNeeds("gomez").ledger, today: d("2026-12-03") });
+			const diff = (day: string) =>
+				(after.days.find((x) => x.date === day)?.endingCents ?? 0) -
+				(before.days.find((x) => x.date === day)?.endingCents ?? 0);
+			expect(diff("2026-12-09")).toBe(0);
+			expect(diff("2026-12-10")).toBe(-25_000);
+			expect(diff("2026-12-17")).toBe(-25_000);
+			expect(diff("2026-12-18")).toBe(-145_000);
+			expect(diff("2027-03-02")).toBe(-145_000);
+			expect(plannedNeedsOf(costs).map((n) => n.id)).toEqual(["planned-roof", "planned-tuition"]);
+			const roof = after.days
+				.find((x) => x.date === "2026-12-10")
+				?.lines.find((l) => l.kind === "planned-cost");
+			expect(roof).toMatchObject({ name: "Gargoyle repair", amountCents: -25_000, pastDue: false });
+		},
+	);
+
+	rule("MR-391", "the adder and the admin change a cost; another person does not; the list is capped", () => {
+		const roof = costs.at(0);
+		if (roof === undefined) throw new Error("no fixture");
+		const request = {
+			id: roof.id,
+			basis: plannedBasis(roof),
+			name: roof.name,
+			amountCents: 30_000,
+			kind: roof.kind,
+			date: roof.date ?? null,
+			event: null,
+		};
+		const today = d("2026-12-03");
+		expect(plannedSaveCheck(costs, { id: "gomez", role: "admin" }, request, today).ok).toBe(true);
+		expect(plannedSaveCheck(costs, { id: "morticia", role: "member" }, request, today)).toMatchObject({
+			ok: false,
+			kind: "not yours",
+		});
+		const hers = costs.find((c) => c.addedBy === "morticia");
+		if (hers === undefined) throw new Error("no fixture");
+		expect(
+			plannedRemoveCheck(costs, { id: "gomez", role: "admin" }, { id: hers.id, basis: plannedBasis(hers) })
+				.ok,
+		).toBe(true);
+		expect(
+			plannedRemoveCheck(
+				costs,
+				{ id: "morticia", role: "member" },
+				{ id: hers.id, basis: plannedBasis(hers) },
+			).ok,
+		).toBe(true);
+		expect(
+			plannedRemoveCheck(
+				costs,
+				{ id: "morticia", role: "member" },
+				{ id: roof.id, basis: plannedBasis(roof) },
+			),
+		).toMatchObject({ kind: "not yours" });
+		const full = Array.from({ length: PLANNED_MAX_ACTIVE }, (_, i) => ({ ...roof, id: `p-${String(i)}` }));
+		expect(
+			plannedSaveCheck(
+				full,
+				{ id: "gomez", role: "admin" },
+				{
+					name: request.name,
+					amountCents: request.amountCents,
+					kind: request.kind,
+					date: request.date,
+					event: request.event,
+				},
+				today,
+			),
+		).toMatchObject({
+			kind: "full",
+			message: "The list holds at most 100 planned costs. Remove one first.",
+		});
+	});
+
+	rule("MR-392", "a want is Yes, No or needs a day, over the forecast that holds the needs", () => {
+		const page = pageFor("gomez");
+		const answers = page.wants.map((w) => [w.name, w.answer?.headline]);
+		expect(answers).toEqual([
+			["Telescope for the tower", "Yes"],
+			["Haunted pipe organ", "No"],
+			["Chandelier", "Needs a day"],
+		]);
+		expect(page.wants.at(0)?.answer?.reason).toBe(
+			"Afterwards the lowest balance through Tue, Dec 15 is $6,713.40 on Sun, Dec 13, at or above the $500.00 cushion.",
+		);
+		expect(page.wants.at(1)?.answer?.reason).toBe(
+			"Not right now. The mortgage pot can't cover it on Mon, Dec 14. That day would end $2,606.60 under the $500.00 cushion.",
+		);
+		// Old bank numbers ask the admin, whatever the forecast says.
+		const stale = { ...withNeeds("morticia"), freshness: { trouble: true } };
+		const old = plannedCostsPage({ snapshot: stale, costs }, demoNow);
+		expect(old.wants.at(0)?.answer).toMatchObject({
+			headline: "Ask Gomez",
+			reason: "Numbers may be out of date. Ask Gomez.",
+		});
+	});
+
+	rule("MR-393", "each mistake is on its own field, and the day must be real and not past", () => {
+		const today = d("2026-12-03");
+		const bad = plannedFormCheck({ name: " ", amountText: "0", kind: "", date: "", event: "" }, today);
+		expect(bad).toEqual({
+			ok: false,
+			first: "name",
+			errors: {
+				name: "Enter what it is, like Gargoyle repair.",
+				amount: "Enter an amount above $0.00.",
+				kind: "Pick need or want.",
+				date: "Give a day, or the event it waits for.",
+			},
+		});
+		const past = plannedFormCheck(
+			{ name: "A", amountText: "1", kind: "need", date: "2026-12-02", event: "" },
+			today,
+		);
+		expect(past).toMatchObject({ ok: false, errors: { date: "Pick today or a later day." } });
+	});
+
+	rule(
+		"MR-394",
+		"needs and wants are listed apart, soonest first, with the forecast's words and the total",
+		() => {
+			const page = pageFor("morticia");
+			expect(page.needs.map((n) => n.name)).toEqual([
+				"Gargoyle repair",
+				"Nevermore tuition",
+				"Crypt insurance top-up",
+			]);
+			expect(page.needs.map((n) => n.forecastText)).toEqual([
+				"The forecast counts it on Thu, Dec 10.",
+				"The forecast counts it on Fri, Dec 18.",
+				"Waiting for a day. It isn't in the forecast until it has one.",
+			]);
+			expect(page.countText).toBe("3 needs, 3 wants.");
+			expect(page.needsCountedText).toBe("2 needs are counted in the next 90 days: $1,450.00.");
+			// Morticia may change her own and not Gomez's.
+			expect(page.needs.map((n) => n.canChange)).toEqual([false, true, false]);
+			expect(pageFor("gomez").needs.every((n) => n.canChange)).toBe(true);
+			expect(pageFor("gomez", []).empty).toBe(true);
+		},
+	);
+
+	rule("MR-395", "a planned need is named in the low-balance warning like a recurring bill", () => {
+		const snapshot = dashboardSnapshot("morticia");
+		const need: PlannedCost = {
+			id: "golden-gargoyle",
+			name: "Gargoyle repair",
+			amountCents: 280_000,
+			kind: "need",
+			date: d("2026-12-05"),
+			addedBy: "gomez",
+		};
+		const withNeed = { ...snapshot, ledger: { ...snapshot.ledger, plannedCosts: plannedNeedsOf([need]) } };
+		const result = lowBalanceWarning(withNeed, demoNow, { cushionCents: 500_000, lookAheadDays: 5 });
+		expect(result).toMatchObject({
+			kind: "dip",
+			dip: {
+				date: "2026-12-05",
+				balanceCents: 475_340,
+				shortfallCents: 24_660,
+				causes: [
+					{ amountCents: -280_000, name: "Gargoyle repair" },
+					{ amountCents: -3_500, name: "Thing's manicure" },
+				],
+			},
+		});
+	});
 });

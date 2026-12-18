@@ -41,6 +41,9 @@ import {
 	tagArchiveResultSchema,
 	tagSaveResultSchema,
 	tagsSnapshotSchema,
+	plannedCostsDataSchema,
+	plannedRemoveResultSchema,
+	plannedSaveResultSchema,
 	envelopeChangeResultSchema,
 	envelopeSaveResultSchema,
 	envelopesSnapshotSchema,
@@ -121,6 +124,10 @@ import type {
 	CardSaveBody,
 	CardSaveResult,
 	DefinedTagsList,
+	PlannedRemoveBody,
+	PlannedRemoveResult,
+	PlannedSaveBody,
+	PlannedSaveResult,
 	EnvelopeChangeBody,
 	WeekChangeBody,
 	EnvelopeChangeResult,
@@ -182,6 +189,7 @@ import type {
 	CleanupWizardSnapshot,
 	CardsSnapshot,
 	TagsSnapshot,
+	PlannedCostsData,
 	EnvelopesSnapshot,
 	DashboardSnapshot,
 	InsightsView,
@@ -977,6 +985,37 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 
 		tagsSnapshot: (): Promise<TagsSnapshot> =>
 			call(async () => parsed(await sendWithLogin(`${base}/api/tags/snapshot`), tagsSnapshotSchema)),
+
+		plannedCosts: (): Promise<PlannedCostsData> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/planned-costs`), plannedCostsDataSchema)),
+
+		savePlannedCost: (body: PlannedSaveBody): Promise<PlannedSaveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/planned-costs`, {
+						requestId: body.requestId,
+						...(body.id === undefined ? {} : { id: body.id }),
+						...(body.basis === undefined ? {} : { basis: body.basis }),
+						name: body.name,
+						amountCents: body.amountCents,
+						kind: body.kind,
+						date: body.date,
+						event: body.event,
+					}),
+					plannedSaveResultSchema,
+				),
+			),
+
+		removePlannedCost: (id: string, body: PlannedRemoveBody): Promise<PlannedRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/planned-costs/${encodeURIComponent(id)}/remove`, {
+						requestId: body.requestId,
+						basis: body.basis,
+					}),
+					plannedRemoveResultSchema,
+				),
+			),
 
 		saveTag: (body: TagSaveBody): Promise<TagSaveResult> =>
 			call(async () => parsed(await sendJson(`${base}/api/tags`, tagSaveJson(body)), tagSaveResultSchema)),

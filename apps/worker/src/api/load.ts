@@ -4,6 +4,7 @@
  * request; the data is household-sized, so the routes filter in memory.
  */
 
+import { isIsoDate } from "@home-budget/core";
 import type {
 	AccountRole,
 	AliasRow,
@@ -11,6 +12,7 @@ import type {
 	IsoDate,
 	MovementRow,
 	OccurrenceOverride,
+	PlannedCost,
 } from "@home-budget/core";
 import { and, asc, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
@@ -63,6 +65,8 @@ export interface Household {
 	readonly accounts: readonly AccountBalances[];
 	/** The planned dates of recurring items a person changed or skipped on their own, the newest change for each date (MR-251). */
 	readonly occurrenceOverrides: readonly OccurrenceOverride[];
+	/** The planned costs that aren't removed (MR-390): the needs with a day go into the forecast. */
+	readonly plannedCosts: readonly PlannedCost[];
 }
 
 /** Groups rows by a key, keeping their order. */
@@ -116,6 +120,7 @@ export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<
 		rollRows,
 		aliasRows,
 		changeRows,
+		plannedRows,
 	] = await db.batch([
 		db.select().from(t.people).where(isNull(t.people.archivedAt)).orderBy(asc(t.people.id)),
 		db.select(t.settingColumns).from(t.settings),
@@ -159,6 +164,7 @@ export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<
 				sql`${t.occurrenceChanges.id} IN (SELECT MAX(id) FROM occurrence_changes GROUP BY recurring_id, occurrence_date)`,
 			)
 			.orderBy(asc(t.occurrenceChanges.id)),
+		db.select().from(t.plannedCosts).where(isNull(t.plannedCosts.archivedAt)).orderBy(asc(t.plannedCosts.id)),
 	]);
 	const partsByEntry = groupBy(partRows, (p) => p.entryId);
 	// The day each rolled entry started rolling from: an unposted charge keeps counting in the week it was spent in.
@@ -194,11 +200,25 @@ export async function loadHousehold(db: Db, options: LoadOptions = {}): Promise<
 		movementRows: movementRows.map(movementFromRow),
 		aliases: aliasRows.map(aliasFromRow),
 		occurrenceOverrides: changeRows.flatMap((row) => occurrenceOverrideFromRow(row) ?? []),
+		plannedCosts: plannedRows.map(plannedCostFromRow),
 		accounts: accountRows.map((a) => ({
 			role: a.role,
 			balanceCents: a.balanceCents,
 			availableCents: a.availableCents,
 			asOf: a.balanceAsOf,
 		})),
+	};
+}
+
+/** A stored planned cost as core reads it (a stored day or event that is empty is left out). */
+export function plannedCostFromRow(row: Row<typeof t.plannedCosts>): PlannedCost {
+	return {
+		id: row.id,
+		name: row.name,
+		amountCents: row.amountCents,
+		kind: row.kind,
+		...(row.plannedOn !== null && isIsoDate(row.plannedOn) ? { date: row.plannedOn } : {}),
+		...(row.event === null ? {} : { event: row.event }),
+		addedBy: row.addedBy,
 	};
 }

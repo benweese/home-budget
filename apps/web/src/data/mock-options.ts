@@ -16,6 +16,7 @@ import type {
 	RecurringScenario,
 	MovementsScenario,
 	PlansScenario,
+	PlannedScenario,
 	SettingsScenario,
 } from "@home-budget/mocks";
 import type { Role } from "./data-source.ts";
@@ -75,6 +76,8 @@ export interface MockOptions {
 	readonly envelopes?: EnvelopesScenario;
 	/** Which plans the Savings plans page starts with (`?plans=list|empty|lean`); none = the usual household. */
 	readonly plans?: PlansScenario;
+	/** Which planned costs the Planned costs page starts with (`?planned=list|empty`); none = nothing planned, so every other page reads the ordinary household. */
+	readonly planned?: PlannedScenario;
 	/** `?tax=off`: a household whose sales tax rate is 0, so the checks add no tax and the page has no "No sales tax" box (MR-182). */
 	readonly tax?: "off";
 	/** `?place=omaha-ne`: the household's default tax place (an id from core's table of tax places); none = the app's default. */
@@ -140,6 +143,9 @@ export const MOCK_ENVELOPES_STARTS = [
 /** The households the mock Savings plans page can start with (`?plans=...`). */
 export const MOCK_PLANS_STARTS = ["list", "empty", "lean"] as const satisfies readonly PlansScenario[];
 
+/** The lists the mock Planned costs page can start with (`?planned=...`). */
+export const MOCK_PLANNED_STARTS = ["list", "empty"] as const satisfies readonly PlannedScenario[];
+
 /** The tables the mock Aliases page can start with (`?aliases=...`). */
 export const MOCK_ALIASES_STARTS = [
 	"list",
@@ -201,6 +207,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const settings = MOCK_SETTINGS_STARTS.find((s) => s === params.get("settings"));
 	const envelopes = MOCK_ENVELOPES_STARTS.find((s) => s === params.get("envelopes"));
 	const plans = MOCK_PLANS_STARTS.find((s) => s === params.get("plans"));
+	const planned = MOCK_PLANNED_STARTS.find((s) => s === params.get("planned"));
 	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
 	const insights = MOCK_INSIGHTS_STARTS.find((s) => s === params.get("insights"));
 	const setup = MOCK_SETUP_STARTS.find((s) => s === params.get("setup"));
@@ -240,6 +247,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 				: { envelopes: fromSetup.envelopes }
 			: { envelopes }),
 		...(plans === undefined ? {} : { plans }),
+		...(planned === undefined ? {} : { planned }),
 		...(movements === undefined ? {} : { movements }),
 		...(insights === undefined ? {} : { insights }),
 		...(yearReview === undefined ? {} : { yearReview }),

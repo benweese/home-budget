@@ -109,6 +109,17 @@ export interface DatedAmount {
 	readonly off?: true;
 }
 
+/**
+ * A planned need as the forecast reads it (MR-390): a cost the household knows is coming on a day. `costCents` is the cost itself (above 0);
+ * the forecast counts it as money out. A want is never here, and a need with no day is left out by the caller.
+ */
+export interface ForecastPlannedCost {
+	readonly id: string;
+	readonly name: string;
+	readonly costCents: number;
+	readonly date: IsoDate;
+}
+
 export interface ForecastInput {
 	/** The first day of the forecast, in the household time zone. */
 	readonly today: IsoDate;
@@ -129,6 +140,8 @@ export interface ForecastInput {
 	 * applies only while no entry stands for its occurrence.
 	 */
 	readonly overrides?: readonly OccurrenceOverride[];
+	/** The planned needs that have a day (MR-390). Each is money out on its day; one dated before today counts today. */
+	readonly plannedCosts?: readonly ForecastPlannedCost[];
 }
 
 /** An entry that counts on a day. */
@@ -182,7 +195,21 @@ export interface ReserveLine {
 	readonly amountCents: number;
 }
 
-export type ForecastLine = EntryLine | RecurringLine | ReserveLine;
+/** A planned need (MR-390): money out on its day, with no entry or recurring item behind it. */
+export interface PlannedCostLine {
+	readonly kind: "planned-cost";
+	readonly plannedId: string;
+	readonly name: string;
+	/** Negative: money out. */
+	readonly amountCents: number;
+	/** The day the need was planned for. Differs from the line's day only when it's past due. */
+	readonly plannedFor: IsoDate;
+	/** Dated before today: counted today. */
+	readonly pastDue: boolean;
+	readonly paycheck?: undefined;
+}
+
+export type ForecastLine = EntryLine | RecurringLine | ReserveLine | PlannedCostLine;
 
 export interface DayFlags {
 	readonly today: boolean;
@@ -200,7 +227,7 @@ export interface ForecastDay {
 	/** The sum of the day's lines. */
 	readonly changeCents: number;
 	readonly flags: DayFlags;
-	/** What makes up the day: entries first, then recurring items, then reserves. */
+	/** What makes up the day: entries first, then recurring items, then planned needs, then reserves. */
 	readonly lines: readonly ForecastLine[];
 }
 
@@ -404,6 +431,22 @@ export function buildForecast(input: ForecastInput): Forecast {
 		potEntries.push({ date: transfer.actual, amountCents: -transfer.cents, kind: "set-aside" });
 	}
 
+	for (const cost of input.plannedCosts ?? []) {
+		assertCents(cost.costCents, "costCents");
+		if (cost.costCents <= 0)
+			throw new RangeError(`A planned cost must be above $0: ${String(cost.costCents)}`);
+		if (compareDates(cost.date, last) > 0) continue;
+		const pastDue = compareDates(cost.date, today) < 0;
+		put(pastDue ? 0 : index(cost.date), {
+			kind: "planned-cost",
+			plannedId: cost.id,
+			name: cost.name,
+			amountCents: -cost.costCents,
+			plannedFor: cost.date,
+			pastDue,
+		});
+	}
+
 	const entriesIndex = entriesByDate(input.entries);
 	for (const envelope of input.envelopes) {
 		// From the week holding today: an earlier week's Friday has passed, so it holds nothing.
@@ -436,6 +479,7 @@ export function buildForecast(input: ForecastInput): Forecast {
 		const ordered = [
 			...dayLines.filter((l) => l.kind === "entry"),
 			...dayLines.filter((l) => l.kind === "recurring"),
+			...dayLines.filter((l) => l.kind === "planned-cost"),
 			...dayLines.filter((l) => l.kind === "reserve"),
 		];
 		const changeCents = ordered.reduce((sum, l) => sum + l.amountCents, 0);
