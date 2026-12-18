@@ -141,6 +141,7 @@ describe("the migrations", () => {
 			"bob_asks_no_update",
 			"bob_proposals_payload_fixed",
 			"bob_proposals_decided_final",
+			"debts_paid_off_final",
 			"flag_dismissals_no_update",
 			"reconcile_undos_no_update",
 			"reconcile_changes_fixed",

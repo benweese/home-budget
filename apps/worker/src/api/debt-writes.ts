@@ -13,7 +13,8 @@
  * Nothing is deleted. Marking a debt paid off sets `status`, `ended_at` and a balance of 0 (the audit line keeps the balance it had),
  * and ends the recurring item that pays it with the Recurring page's own writers (`persistItemEnd`, or `persistItemRemove` for an item
  * that has not started yet), never a second copy of that code. The item is ended first: if the debt's own write then loses a race, a
- * retry finds the item already ended and finishes the debt.
+ * retry finds the item already ended and finishes the debt. The cost: a debt write that then loses a race (the debt changed in
+ * between) leaves the bill ended and the debt still active; see "Known limits" in docs/debts.md.
  *
  * A debt may be linked to an existing recurring item (a bill, not income) that no other debt uses; the link is only a pointer and
  * the debt's own payment amount is the one the plan runs on. Making a recurring rule from a debt is not done here (a debt has no
@@ -59,6 +60,8 @@ const LINK_WORDS = {
 	gone: "That payment is not on the Recurring items list any more.",
 	income: "A paycheck or other money in can't be the payment on a debt. Pick a bill, or leave this blank.",
 	taken: "Another debt already uses that payment.",
+	/** For a lost race where the row can't say whether the item was removed or taken meanwhile. */
+	unusable: "That payment can't be used any more.",
 } as const;
 
 async function sha256(text: string): Promise<string> {
@@ -154,9 +157,12 @@ async function linkProblem(db: Db, clock: Clock, recurringId: string): Promise<s
 	return undefined;
 }
 
-/** The SQL twin of {@link linkProblem}: the recurring item is still active, and no other debt holds it. */
-const linkStillOk = (recurringId: string | null, debtId: string) =>
-	recurringId === null
+/**
+ * The SQL twin of {@link linkProblem}: the recurring item is still active, and no other debt holds it. It applies only to a NEW link
+ * (`isNew`): a link the debt already holds is left alone, so a bill removed on the Recurring page later never blocks a rename.
+ */
+const linkStillOk = (recurringId: string | null, debtId: string, isNew: boolean) =>
+	recurringId === null || !isNew
 		? sql`1`
 		: sql`EXISTS (SELECT 1 FROM recurring WHERE id = ${recurringId} AND archived_at IS NULL)
 			AND NOT EXISTS (SELECT 1 FROM debts WHERE recurring_id = ${recurringId} AND id <> ${debtId})`;
@@ -237,7 +243,7 @@ export async function addDebt(
 					answer,
 				},
 			},
-			sql`${requestUnseen(requestId)} AND ${linkStillOk(recurringId, id)}`,
+			sql`${requestUnseen(requestId)} AND ${linkStillOk(recurringId, id, true)}`,
 		),
 		// The columns are in the table's order.
 		db.insert(t.debts).select(
@@ -248,7 +254,7 @@ export async function addDebt(
 	]);
 	if (isResult(done)) return done;
 	const saved = await db.select({ id: t.debts.id }).from(t.debts).where(eq(t.debts.id, id)).get();
-	return saved === undefined ? refusedLink(LINK_WORDS.taken) : answer;
+	return saved === undefined ? refusedLink(LINK_WORDS.unusable) : answer;
 }
 
 /**
@@ -270,14 +276,15 @@ export async function editDebt(
 	if (first !== undefined) return first;
 	const row = (await loadDebtRows(db)).find((r) => r.id === debtId);
 	if (row === undefined) return { result: "gone", message: DEBT_GONE_WORDS };
-	if (row.updatedAt !== basis) return { result: "stale", message: DEBT_STALE_WORDS };
 	if (row.status === "paid_off") {
 		return { result: "refused", message: DEBT_PAID_OFF_WORDS, errors: {}, first: null };
 	}
+	if (row.updatedAt !== basis) return { result: "stale", message: DEBT_STALE_WORDS };
 	const checked = debtCheck(input);
 	if (!checked.ok) return refusedFrom(checked);
 	const link = recurringId === undefined ? row.recurringId : recurringId;
-	if (link !== null && link !== row.recurringId) {
+	const linkIsNew = link !== null && link !== row.recurringId;
+	if (link !== null && linkIsNew) {
 		const problem = await linkProblem(db, clock, link);
 		if (problem !== undefined) return refusedLink(problem);
 	}
@@ -311,7 +318,7 @@ export async function editDebt(
 					answer,
 				},
 			},
-			sql`${stillSo} AND ${requestUnseen(requestId)} AND ${linkStillOk(link, debtId)}`,
+			sql`${stillSo} AND ${requestUnseen(requestId)} AND ${linkStillOk(link, debtId, linkIsNew)}`,
 		),
 		db
 			.update(t.debts)

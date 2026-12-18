@@ -426,6 +426,36 @@ describe("linking a debt to the recurring item that pays it", () => {
 		});
 	});
 
+	test("a link that was already saved still saves an edit after its bill was removed on the Recurring page", async () => {
+		const item = await bill(started);
+		const id = await added(CARD, { recurringId: item });
+		await env.DB.prepare(`UPDATE recurring SET archived_at = '2026-12-03T14:00:00.000Z' WHERE id = ?`)
+			.bind(item)
+			.run();
+		const basis = await basisOf(id);
+		expect((await answer(await edit(id, basis, { ...CARD, name: "Renamed" }))).result).toBe("saved");
+		expect((await debtOf(id)).name).toBe("Renamed");
+		expect((await read()).meta[id]?.recurringId).toBe(item);
+	});
+
+	test("a new link to a bill removed in between is refused, not saved", async () => {
+		const item = await bill(started);
+		await env.DB.prepare(`UPDATE recurring SET archived_at = '2026-12-03T14:00:00.000Z' WHERE id = ?`)
+			.bind(item)
+			.run();
+		const id = await added();
+		const result = await answer(await edit(id, await basisOf(id), CARD, { recurringId: item }));
+		expect(result).toMatchObject({ result: "refused", first: "recurring" });
+	});
+
+	test("a paid-off debt answers refused even when the page was stale", async () => {
+		const id = await added();
+		const basis = await basisOf(id);
+		await answer(await payOff(id, basis));
+		const result = await answer(await edit(id, basis, { ...CARD, name: "Late" }));
+		expect(result).toMatchObject({ result: "refused" });
+	});
+
 	test("an edit keeps the link when it says nothing, and unlinks on null, freeing the bill", async () => {
 		const item = await bill(started);
 		const id = await added(CARD, { recurringId: item });

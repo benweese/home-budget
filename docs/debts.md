@@ -86,3 +86,5 @@ Debts live in the `debts` table (migration 0045). All routes sit under `/api/deb
 - Two presses at once on different request ids can both pass the check; the second is `stale` in SQL (the row changed), never a double write.
 - The audit history page lists debt changes under "Other".
 - The balance is typed by the owner (there is no bank link for it); the plan runs on the balance as entered.
+- Marking a debt paid off ends its recurring item first, then writes the debt. If the debt write then loses a race (the debt changed in between), the bill stays ended and the debt stays active; a retry finds the bill already ended and finishes the debt.
+- A debt's link to a bill is checked when it is made or changed. Once saved, a bill later removed on the Recurring page does not block edits to the debt; paying the debt off finds nothing to end.

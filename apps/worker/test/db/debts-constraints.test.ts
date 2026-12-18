@@ -140,4 +140,14 @@ describe("debts: the table says what core's debtCheck says", () => {
 			/never changes/,
 		);
 	});
+
+	test("paid off is final: the status never moves back", async () => {
+		await insert({ id: "final-1", status: "paid_off", ended_at: "2026-12-02", balance_cents: 0 });
+		expect(
+			await failure(() => sqlRun("UPDATE debts SET status = 'active', ended_at = NULL WHERE id = 'final-1'")),
+		).toMatch(/is paid off is final/);
+		expect(await failure(() => sqlRun("UPDATE debts SET status = 'paid_off' WHERE id = 'final-1'"))).toMatch(
+			/is paid off is final/,
+		);
+	});
 });

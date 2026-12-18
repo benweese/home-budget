@@ -55,3 +55,5 @@ CREATE TRIGGER `debts_no_delete` BEFORE DELETE ON `debts` BEGIN SELECT RAISE(ABO
 CREATE TRIGGER `debts_no_replace` BEFORE INSERT ON `debts` WHEN EXISTS (SELECT 1 FROM `debts` WHERE id = NEW.id) BEGIN SELECT RAISE(ABORT, 'A row with that key already exists: rows are archived, never replaced'); END;
 --> statement-breakpoint
 CREATE TRIGGER `debts_id_fixed` BEFORE UPDATE OF `id` ON `debts` BEGIN SELECT RAISE(ABORT, 'An id never changes'); END;
+--> statement-breakpoint
+CREATE TRIGGER `debts_paid_off_final` BEFORE UPDATE OF `status` ON `debts` WHEN OLD.status = 'paid_off' BEGIN SELECT RAISE(ABORT, 'A debt that is paid off is final: it never goes back'); END;
