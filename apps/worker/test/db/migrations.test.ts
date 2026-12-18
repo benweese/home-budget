@@ -164,6 +164,6 @@ describe("the migrations", () => {
 			"sale_events_created_fixed",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(28);
+		expect(history).toHaveLength(29);
 	});
 });
