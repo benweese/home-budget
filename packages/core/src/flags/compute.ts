@@ -16,6 +16,7 @@ import { envelopePaceFlags } from "./envelope-pace.ts";
 import { missingBillFlags } from "./missing-bill.ts";
 import { newSubscriptionFlags } from "./new-subscription.ts";
 import { priceUpFlags } from "./price-up.ts";
+import { probablyEndedFlags } from "./probably-ended.ts";
 import { compareFlags } from "./shared.ts";
 import {
 	FLAG_LIMITS,
@@ -44,6 +45,7 @@ export function computeFlags(input: FlagsInput, options: FlagOptions = {}): RawF
 		...lookLaterFlags(input),
 		...priceUpFlags(input, limits),
 		...largeDepositFlags(input, limits),
+		...probablyEndedFlags(input, limits),
 	].sort(compareFlags);
 }
 
@@ -125,14 +127,30 @@ export function flagsFor(raw: readonly RawFlag[], options: FlagsForOptions): Fla
 	const max = options.maxFlags ?? FLAG_LIMITS.maxFlags;
 	const today = dateInZone(options.now, options.timeZone);
 	const seen = raw.filter((flag) => options.viewerIsAdmin || !ADMIN_ONLY_RULES.has(flag.rule));
-	const open = seen.filter((flag) => !options.dismissed.has(flag.id));
+	// A bill with an open "Probably ended?" question has no "hasn't shown up" flag too (MR-391). Answering the question ("No, it's still
+	// going") brings the late-bill flag back, so a bill that goes on being unpaid is never left with no flag at all.
+	const askedItems = new Set(
+		seen.flatMap((flag) =>
+			flag.rule === "probably-ended" &&
+			!options.dismissed.has(flag.id) &&
+			flag.subject.recurringId !== undefined
+				? [flag.subject.recurringId]
+				: [],
+		),
+	);
+	const shadowed = (flag: RawFlag): boolean =>
+		flag.rule === "missing-bill" &&
+		flag.subject.recurringId !== undefined &&
+		askedItems.has(flag.subject.recurringId);
+	const considered = seen.filter((flag) => !shadowed(flag));
+	const open = considered.filter((flag) => !options.dismissed.has(flag.id));
 	return {
 		today,
 		flags: open
 			.slice(0, max)
 			.map((flag) => flagForViewer(flag, options.viewerId, options.asked?.get(flag.id))),
 		moreCount: Math.max(0, open.length - max),
-		dismissedCount: seen.length - open.length,
+		dismissedCount: considered.length - open.length,
 		markedEntryIds: seen
 			.filter((flag) => flag.rule === "look-later")
 			.flatMap((flag) => flag.subject.entryIds),

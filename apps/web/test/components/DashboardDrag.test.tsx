@@ -29,7 +29,7 @@ const withoutBackupTarget = <T extends DataSource>(mock: T): T => ({
 });
 
 async function openEditor() {
-	await page.viewport(1280, 3200);
+	await page.viewport(1280, 4400);
 	const source = withoutBackupTarget(createMockDataSource({ as: "admin" }));
 	const root = mount(<DashboardPage source={source} />);
 	await expect.element(page.getByRole("button", { name: ARRANGE_WORDS.open })).toBeVisible();

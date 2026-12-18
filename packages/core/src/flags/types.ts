@@ -23,6 +23,7 @@ export const FLAG_RULES = [
 	"look-later",
 	"price-up",
 	"large-deposit",
+	"probably-ended",
 ] as const;
 export type FlagRule = (typeof FLAG_RULES)[number];
 
@@ -119,6 +120,20 @@ export type FlagFacts =
 			readonly depositCents: number;
 			/** What was moved to savings on or after the deposit's day (less than half of it, or the flag would be gone). */
 			readonly movedCents: number;
+	  }
+	| {
+			readonly rule: "probably-ended";
+			readonly recurringId: string;
+			/** What the item takes each time (positive cents). */
+			readonly amountCents: number;
+			/** How many days in a row it should have landed with no charge (the rule's own count). */
+			readonly cycles: number;
+			/** The first and the last of those days (as the bank would see them). */
+			readonly firstDueDate: IsoDate;
+			/** The first one's scheduled day (before any shift to a business day): the day an end day must come before. */
+			readonly firstScheduledDate: IsoDate;
+			readonly lastDueDate: IsoDate;
+			readonly daysSinceLast: number;
 	  };
 
 /** What a flag is about, so a page can find it: the entries on the Ledger, the recurring item, the envelope. */
@@ -320,6 +335,18 @@ export interface FlagLimits {
 		/** Savings-out money on or after the deposit adding up to this percent of it means it was handled. */
 		readonly handledPercent: number;
 	};
+	/** A bill unpaid this many times running is "probably ended" (MR-390). */
+	readonly probablyEnded: {
+		/** How many times in a row it should have landed with nothing standing for it. */
+		readonly cycles: number;
+		/** All of them must fall within this many days before today (the entries reach back about 120). */
+		readonly lookbackDays: number;
+		/**
+		 * A charge this close to the bill's amount (tenths of a percent: 20 = 2%) stands for it when no name or link does. Much
+		 * tighter than "A bill hasn't shown up" (15%): over three months a wide net would catch some other charge every time.
+		 */
+		readonly amountToleranceTenthsPercent: number;
+	};
 }
 
 /** The numbers the rules use (MR-240 to MR-244). */
@@ -346,6 +373,7 @@ export const FLAG_LIMITS: FlagLimits = {
 		usualPercent: 50,
 		handledPercent: 50,
 	},
+	probablyEnded: { cycles: 3, lookbackDays: 110, amountToleranceTenthsPercent: 20 },
 };
 
 /** What a caller may change: any number in the table. */

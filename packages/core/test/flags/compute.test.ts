@@ -42,11 +42,16 @@ function planted(): ReturnType<typeof input> {
 		charge("2026-12-01", 20000, "Graveside Grocer", { parts: [{ envelopeId: "groceries", cents: 20000 }] }),
 		charge(ago(33), 1000, "Gargoyle Gazette", { recurring: { itemId: "gazette", scheduled: ago(33) } }),
 		charge(ago(3), 1500, "Gargoyle Gazette", { recurring: { itemId: "gazette", scheduled: ago(3) } }),
+		// The electric bill was paid in September and October, so November is only late; the gym was paid never, so it probably ended.
+		...["2026-09-20", "2026-10-20"].map((date) =>
+			charge(date, 51350, "Electric", { recurring: { itemId: "electric", scheduled: d(date) } }),
+		),
 	];
 	return input({
 		entries,
 		recurring: [
 			bill("electric", "Electric", 51350),
+			bill("gym", "Gargoyle Gym", 61200, { kind: "subscription" }),
 			bill("gazette", "Gargoyle Gazette", 1000, { kind: "subscription" }),
 		],
 		envelopes: [weekly("groceries", "Groceries", 22500)],
@@ -99,9 +104,13 @@ describe("computeFlags", () => {
 	});
 });
 
+/** The planted flags as `flagsFor` counts them: the gym's "hasn't shown up" flag gives way to its "Probably ended?" question (MR-391). */
+const shown = () =>
+	computeFlags(planted()).filter((f) => !(f.rule === "missing-bill" && f.subject.recurringId === "gym"));
+
 describe("flagsFor", () => {
 	it("filters the dismissed ones and counts them", () => {
-		const raw = computeFlags(planted());
+		const raw = shown();
 		const view = flagsFor(raw, options({ dismissed: new Set([raw[0]?.id ?? ""]) }));
 		expect(view.flags).toHaveLength(raw.length - 1);
 		expect(view.flags.map((f) => f.id)).not.toContain(raw[0]?.id);
@@ -109,7 +118,7 @@ describe("flagsFor", () => {
 	});
 
 	it("caps what is shown, after the dismissed are out, and says how many more", () => {
-		const raw = computeFlags(planted());
+		const raw = shown();
 		expect(raw.length).toBeGreaterThan(3);
 		const view = flagsFor(raw, options({ maxFlags: 3 }));
 		expect(view.flags).toHaveLength(3);

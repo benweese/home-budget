@@ -11,6 +11,7 @@
  * - a new subscription: Ghoulflix, the same $12.99 every month since October, not on the Recurring list;
  * - a price that went up: Gargoyle Gazette, a Recurring subscription that posted $9.99 on Oct 2 and Nov 2, then $12.99 on Dec 2 (MR-280);
  * - a missing bill: Moat cleaning, a Recurring item whose November day passed with no charge;
+ * - a bill that probably ended: Vulture club dues, a Recurring subscription that has not posted for three months running (MR-390);
  * - an envelope on pace to run out: Groceries and Gomez's train set (which only Gomez sees by name);
  * - a "look at this later" mark: Morticia's, on the Nevermore Pharmacy line of Dec 2 (MR-248 to MR-250).
  * Near-misses: a second Moat Cleaners line a day later for another amount, and a monthly Gloom Coffee that is not for one amount.
@@ -93,6 +94,13 @@ function extraEntries(): FlagEntry[] {
 		planted("2026-10-05", -120_000, "Gargoyle Annuity"),
 		planted("2026-11-04", -120_000, "Gargoyle Annuity"),
 		planted("2026-12-02", -120_000, "Gargoyle Annuity"),
+		// Moat cleaning paid in September and October, so only November is late (three misses in a row would read "Probably ended?").
+		planted("2026-09-24", 15_500, "Moat cleaning", {
+			recurring: { itemId: "moat-cleaning", scheduled: d("2026-09-24") },
+		}),
+		planted("2026-10-24", 15_500, "Moat cleaning", {
+			recurring: { itemId: "moat-cleaning", scheduled: d("2026-10-24") },
+		}),
 		// A price that went up: a Recurring subscription's two posted charges at $9.99, then the first at $12.99.
 		planted("2026-10-02", 999, "Gargoyle Gazette", {
 			recurring: { itemId: gazetteId, scheduled: d("2026-10-02") },
@@ -120,6 +128,14 @@ const flagRecurring = (): FlagRecurring[] => [
 		amountCents: -15_500,
 		schedule: { unit: "month", every: 1, day: 24, start: d("2026-01-01"), shift: "none" },
 		kind: "fixed",
+	},
+	{
+		// Nothing has posted for it since the summer: Sep 14, Oct 14 and Nov 14 all passed (MR-390).
+		id: "vulture-club",
+		name: "Vulture club dues",
+		amountCents: -6_125,
+		schedule: { unit: "month", every: 1, day: 14, start: d("2026-01-01"), shift: "none" },
+		kind: "subscription",
 	},
 ];
 

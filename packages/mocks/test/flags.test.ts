@@ -15,6 +15,7 @@ describe("the demo's flags", () => {
 				"new-subscription",
 				"price-up",
 				"missing-bill",
+				"probably-ended",
 				"envelope-pace",
 				"look-later",
 				"large-deposit",
@@ -27,6 +28,7 @@ describe("the demo's flags", () => {
 		// MR-401: the refund nobody expected, not the annuity that pays the same amount each month.
 		expect(of("large-deposit").map((f) => f.name)).toEqual(["Crypt Revenue Refund"]);
 		expect(raised.some((f) => f.name === "Gargoyle Annuity")).toBe(false);
+		expect(of("probably-ended").map((f) => f.name)).toEqual(["Vulture club dues"]);
 		// The two Moat Cleaners lines are a day apart for different amounts: neither a double charge nor a big one.
 		expect(raised.some((f) => f.name === "Moat Cleaners")).toBe(false);
 		// Pugsley's allowance is a transfer, not a bill that can go missing.

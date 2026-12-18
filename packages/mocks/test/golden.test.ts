@@ -3649,6 +3649,41 @@ describe("warning flags (MR-240 to MR-250)", () => {
 	);
 
 	rule(
+		"MR-390",
+		"a Recurring bill unpaid on its last three days (each over 5 days ago) with no last day is a low 'Probably ended?' flag",
+		() => {
+			const ended = flagOf("probably-ended", "Vulture club dues");
+			expect(ended).toMatchObject({ severity: "low", amountCents: -6_125, date: "2026-11-14" });
+			expect(ended?.facts).toMatchObject({
+				rule: "probably-ended",
+				cycles: 3,
+				firstDueDate: "2026-09-14",
+				lastDueDate: "2026-11-14",
+				daysSinceLast: 19,
+			});
+			expect(ended?.reason).toBe(
+				"Vulture club dues (about $61.25) hasn't shown up the last 3 times it should have, from Mon, Sep 14 to Sat, Nov 14. It may have ended.",
+			);
+			expect(FLAG_LIMITS.probablyEnded).toEqual({
+				cycles: 3,
+				lookbackDays: 110,
+				amountToleranceTenthsPercent: 20,
+			});
+		},
+	);
+
+	rule(
+		"MR-391",
+		"a bill with a 'Probably ended?' flag has no 'hasn't shown up' flag; one paid on any of its last three days stays under the latter",
+		() => {
+			expect(raised.some((f) => f.rule === "missing-bill" && f.name === "Vulture club dues")).toBe(false);
+			// Moat cleaning was paid in September and October, so November is only late.
+			expect(flagOf("missing-bill", "Moat cleaning")).toBeDefined();
+			expect(raised.some((f) => f.rule === "probably-ended" && f.name === "Moat cleaning")).toBe(false);
+		},
+	);
+
+	rule(
 		"MR-280",
 		"a Recurring subscription's first posted charge at a price $1.00 and 5% higher is a price-up flag; medium at $5.00 or 20%",
 		() => {
@@ -6831,7 +6866,7 @@ describe("Bob reads Insights, the flags and why (MR-260, MR-261)", () => {
 			expect(morticia).toContain("A private envelope is down $129.00 (100%) on last month.");
 			expect(morticia.join("\n")).not.toMatch(/train set/i);
 			const hers = await readAs("morticia", "Any flags?");
-			expect(hers[0]).toBe("9 flags are open. Checked today, 10:00 AM.");
+			expect(hers[0]).toBe("10 flags are open. Checked today, 10:00 AM.");
 			expect(hers).toContain(
 				"Check soon: Bigger than usual on Wed, Dec 2. This is 5.1x the usual at Hemlock & Co.: $210.00, where the usual is $41.00.",
 			);

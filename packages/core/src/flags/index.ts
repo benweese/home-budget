@@ -22,6 +22,7 @@ export { lastPostedCents } from "./last-posted.ts";
 export { envelopePaceFlags, paceReason, paceSeverity, plannedReason } from "./envelope-pace.ts";
 export { priceUpFlags, priceUpReason, priceUpSeverity, risePercentOf, isPriceWatched } from "./price-up.ts";
 export { largeDepositFlags, largeDepositReason, largeDepositSeverity } from "./large-deposit.ts";
+export { probablyEndedFlags, probablyEndedReason, endDayFor } from "./probably-ended.ts";
 export { canaryHitFlags, canaryHitReason } from "./canary-hit.ts";
 export { lookLaterFlags, lookLaterReason, MARK_LIMIT, MARK_LIMIT_WORDS } from "./look-later.ts";
 export {

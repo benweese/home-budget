@@ -86,6 +86,16 @@ const facts: z.ZodType<FlagFacts> = z.union([
 		depositCents: cents,
 		movedCents: cents,
 	}),
+	z.strictObject({
+		rule: z.literal("probably-ended"),
+		recurringId: z.string().min(1).max(64),
+		amountCents: cents,
+		cycles: days,
+		firstDueDate: day,
+		firstScheduledDate: day,
+		lastDueDate: day,
+		daysSinceLast: days,
+	}),
 ]);
 
 const id64 = z.string().min(1).max(64);

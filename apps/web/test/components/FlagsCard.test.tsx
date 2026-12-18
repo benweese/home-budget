@@ -133,7 +133,11 @@ describe("each state", () => {
 		}
 		// A price that went up asks the admin a question: its "It's fine" reads "No, just this time" (MR-256).
 		const noButtons = page.getByRole("button", { name: /^No, just this time: / });
-		expect(fineButtons().elements().length + noButtons.elements().length).toBe(items.length);
+		// A bill that probably ended asks too: its "It's fine" reads "No, it's still going" (MR-390).
+		const stillGoing = page.getByRole("button", { name: /^No, it's still going: / });
+		expect(fineButtons().elements().length + noButtons.elements().length + stillGoing.elements().length).toBe(
+			items.length,
+		);
 		expect(remindButtons().elements()).toHaveLength(items.length);
 	});
 });
@@ -228,7 +232,10 @@ describe("It's fine, Remind me in a week and Undo", () => {
 		await waitForList(root);
 		let guard = 0;
 		while (root.querySelector(".flag-item") !== null && guard++ < 20) {
-			await (guard % 2 === 0 ? fineButtons() : remindButtons()).first().click();
+			const noRoom = page.getByRole("button", {
+				name: /^(?:It's fine|No, it's still going|No, just this time): /,
+			});
+			await (guard % 2 === 0 ? noRoom : remindButtons()).first().click();
 			await vi.waitFor(() => {
 				expect(document.activeElement?.getAttribute("data-flag-undo")).not.toBeNull();
 			});
@@ -285,7 +292,9 @@ describe("looks and reach", () => {
 		const { root, flags } = await open(admin());
 		await waitForList(root);
 		const buttons = [...root.querySelectorAll(".flag-actions button")];
-		const asked = viewOf(flags).flags.filter((f) => f.rule === "price-up").length;
+		const asked = viewOf(flags).flags.filter(
+			(f) => f.rule === "price-up" || f.rule === "probably-ended",
+		).length;
 		expect(asked).toBeGreaterThan(0);
 		expect(buttons).toHaveLength(viewOf(flags).flags.length * 2 + asked);
 		for (const button of buttons) {
@@ -296,6 +305,8 @@ describe("looks and reach", () => {
 				"Remind me in a week",
 				"Yes, update the recurring amount",
 				"No, just this time",
+				"Yes, it ended",
+				"No, it's still going",
 			]).toContain(button.textContent);
 		}
 		const names = buttons.map((b) => b.getAttribute("aria-label"));
@@ -771,5 +782,177 @@ describe("a Member asks the admin to update the recurring amount (MR-282)", () =
 			byName: "Morticia",
 			byYou: false,
 		});
+	});
+});
+
+describe("a bill that probably ended asks whether to give it a last day (MR-390)", () => {
+	/** A probably-ended flag for the first money-out item of the Recurring page, its three misses starting Sep 20. */
+	const endedFlag = async (source: DataSource) => {
+		const snapshot = await source.recurringSnapshot();
+		const item = snapshot.items.find((i) => i.amountCents < 0 && i.paycheck === undefined);
+		if (item === undefined) throw new Error("the mock Recurring page has no bill");
+		const flag: FlagsView["flags"][number] = {
+			id: "flag-probably-ended-0a1b2c3d4e5",
+			rule: "probably-ended",
+			severity: "low",
+			title: "Probably ended?",
+			chip: "Flag: probably ended?",
+			reason: "The bill hasn't shown up the last 3 times it should have. It may have ended.",
+			amountCents: item.amountCents,
+			date: parseIsoDate("2026-11-20"),
+			subject: { entryIds: [], recurringId: item.id },
+			facts: {
+				rule: "probably-ended",
+				recurringId: item.id,
+				amountCents: Math.abs(item.amountCents),
+				cycles: 3,
+				firstDueDate: parseIsoDate("2026-09-20"),
+				firstScheduledDate: parseIsoDate("2026-09-20"),
+				lastDueDate: parseIsoDate("2026-11-20"),
+				daysSinceLast: 13,
+			},
+			name: item.name,
+			hidden: false,
+		};
+		return { flag, item };
+	};
+	const withFlag = (
+		source: DataSource,
+		flag: FlagsView["flags"][number],
+		gone: () => boolean,
+	): DataSource => ({
+		...source,
+		flagsSnapshot: async () => ({
+			...(await source.flagsSnapshot()),
+			flags: gone() ? [] : [flag],
+			moreCount: 0,
+		}),
+	});
+
+	test("the admin sees Yes, it ended and No, it's still going; Yes gives the item its last day and says so", async () => {
+		const source = admin();
+		const { flag, item } = await endedFlag(source);
+		let ended: string | undefined;
+		const wrapped: DataSource = {
+			...withFlag(source, flag, () => ended !== undefined),
+			endRecurring: async (id, requestId, basis, on) => {
+				const result = await source.endRecurring(id, requestId, basis, on);
+				ended = on ?? "none";
+				return result;
+			},
+		};
+		const { root } = await open(wrapped);
+		await waitForList(root);
+		await expect.element(page.getByRole("button", { name: /^No, it's still going: / })).toBeVisible();
+		const yes = page.getByRole("button", { name: /^Yes, it ended: / });
+		await expect.element(yes).toBeVisible();
+		expect(yes.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+		await yes.click();
+		// The day before the first one it missed.
+		await vi.waitFor(() => {
+			expect(ended).toBe("2026-09-19");
+		});
+		await expect.element(page.getByText(/now ends on .*Recurring page/).first()).toBeVisible();
+		const after = (await source.recurringSnapshot()).items.find((i) => i.id === item.id);
+		expect(after?.schedule.end).toBe("2026-09-19");
+		await vi.waitFor(() => {
+			expect(document.activeElement?.getAttribute("data-flag-rule")).toBe(flag.id);
+		});
+	});
+
+	test("No, it's still going is the ordinary answer and leaves the item alone", async () => {
+		const source = admin();
+		const { flag, item } = await endedFlag(source);
+		let dismissed = false;
+		const wrapped: DataSource = {
+			...withFlag(source, flag, () => dismissed),
+			dismissFlag: async (id, requestId, until) => {
+				dismissed = true;
+				return source.dismissFlag(id, requestId, until);
+			},
+		};
+		const { root } = await open(wrapped);
+		await waitForList(root);
+		await page.getByRole("button", { name: /^No, it's still going: / }).click();
+		await vi.waitFor(() => {
+			expect(dismissed).toBe(true);
+		});
+		const after = (await source.recurringSnapshot()).items.find((i) => i.id === item.id);
+		expect(after?.schedule.end).toBe(item.schedule.end);
+	});
+
+	test("a Member has no Yes: the answers are the usual two", async () => {
+		const { flag } = await endedFlag(admin());
+		const { root } = await open(withFlag(createMockDataSource({ as: "member" }), flag, () => false));
+		await waitForList(root);
+		expect(page.getByRole("button", { name: /^Yes, it ended/ }).elements()).toHaveLength(0);
+		expect(page.getByRole("button", { name: /^No, it's still going/ }).elements()).toHaveLength(0);
+		await expect.element(fineButtons().first()).toBeVisible();
+	});
+
+	test("a refused End says why, keeps the flag and offers the answers again", async () => {
+		const source = admin();
+		const { flag } = await endedFlag(source);
+		const wrapped: DataSource = {
+			...withFlag(source, flag, () => false),
+			endRecurring: () => Promise.resolve({ kind: "refused", message: "It can't end before it starts." }),
+		};
+		const { root } = await open(wrapped);
+		await waitForList(root);
+		await page.getByRole("button", { name: /^Yes, it ended: / }).click();
+		await expect.element(page.getByRole("alert")).toBeVisible();
+		await expect
+			.element(page.getByRole("alert"))
+			.toHaveTextContent("Couldn't give it a last day, so nothing changed. It can't end before it starts.");
+		await expect.element(page.getByRole("button", { name: /^Yes, it ended: / })).toBeVisible();
+	});
+
+	test("an item that changed says so, ends nothing and reads the flags again", async () => {
+		const source = admin();
+		const { flag, item } = await endedFlag(source);
+		let reads = 0;
+		const wrapped: DataSource = {
+			...withFlag(source, flag, () => false),
+			flagsSnapshot: () => {
+				reads += 1;
+				return withFlag(source, flag, () => false).flagsSnapshot();
+			},
+			endRecurring: () => Promise.resolve({ kind: "stale", message: "That item changed." }),
+		};
+		const { root } = await open(wrapped);
+		await waitForList(root);
+		const before = reads;
+		await page.getByRole("button", { name: /^Yes, it ended: / }).click();
+		await expect
+			.element(page.getByRole("alert"))
+			.toHaveTextContent(
+				"That recurring item changed or is gone, so nothing was saved. The flags were checked again.",
+			);
+		expect(reads).toBeGreaterThan(before);
+		const after = (await source.recurringSnapshot()).items.find((i) => i.id === item.id);
+		expect(after?.schedule.end).toBe(item.schedule.end);
+	});
+
+	test("an item that is gone from the Recurring page says so and ends nothing", async () => {
+		const source = admin();
+		const { flag } = await endedFlag(source);
+		let ended = false;
+		const wrapped: DataSource = {
+			...withFlag(source, flag, () => false),
+			recurringSnapshot: async () => ({ ...(await source.recurringSnapshot()), items: [] }),
+			endRecurring: () => {
+				ended = true;
+				return source.endRecurring("x", "y", "z", null);
+			},
+		};
+		const { root } = await open(wrapped);
+		await waitForList(root);
+		await page.getByRole("button", { name: /^Yes, it ended: / }).click();
+		await expect
+			.element(page.getByRole("alert"))
+			.toHaveTextContent(
+				"That recurring item changed or is gone, so nothing was saved. The flags were checked again.",
+			);
+		expect(ended).toBe(false);
 	});
 });
