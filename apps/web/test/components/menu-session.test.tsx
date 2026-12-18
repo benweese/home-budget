@@ -105,7 +105,7 @@ async function openShell(path: string): Promise<HTMLElement> {
 test("the session can't be read: the page opens, the foot is a plain Account link, a quiet line says why, nothing is thrown", async () => {
 	const root = await openShell("/spend");
 	await expect.element(page.getByText("Couldn't load your name. Some links may be missing.")).toBeVisible();
-	await expect.poll(() => menuTexts(root).length).toBe(10);
+	await expect.poll(() => menuTexts(root).length).toBe(11);
 	expect(menuTexts(root)).toEqual(UNKNOWN_MENU);
 	expect(root.querySelector(".site-person button")).toBeNull();
 	// A rejection nobody caught is reported at the end of the task that made it: one more turn of the event loop is enough.
