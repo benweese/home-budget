@@ -402,6 +402,7 @@ export {
 	DEBT_KIND_WORDS,
 	debtsPage,
 	type DebtFact,
+	type DebtFactId,
 	type DebtKindWords,
 	type DebtRow,
 	type DebtsPage,
@@ -900,7 +901,10 @@ export {
 	formatMoment,
 	formatTime,
 	parseAmountText,
+	centsInputText,
+	parseRateText,
 	type AmountText,
+	type RateText,
 } from "./format.ts";
 export {
 	isMemberFreshness,
