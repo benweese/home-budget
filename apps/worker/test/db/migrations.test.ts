@@ -130,6 +130,7 @@ describe("the migrations", () => {
 			"money_movements",
 			"cards",
 			"tags",
+			"sale_events",
 			"accounts",
 			"reconcile_runs",
 		];
@@ -156,8 +157,10 @@ describe("the migrations", () => {
 			"envelope_closures_weekly_only",
 			"tags_name_fixed",
 			"tags_name_key",
+			"sale_events_tag_fixed",
+			"sale_events_created_fixed",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(27);
+		expect(history).toHaveLength(28);
 	});
 });

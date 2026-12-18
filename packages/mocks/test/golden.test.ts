@@ -271,6 +271,13 @@ import {
 	wizardWindow,
 	WIZARD_LINE_LIMIT,
 	WIZARD_START,
+	SALE_EVENT_WORDS,
+	saleEventFormCheck,
+	saleEventPickerTags,
+	saleEventSaveCheck,
+	saleEventSpend,
+	saleEventStatus,
+	saleEventsView,
 } from "@home-budget/core";
 import {
 	ALIAS_VARY_NOW,
@@ -291,6 +298,9 @@ import {
 	aliasesSnapshot,
 	cardsSnapshot,
 	definedTagRecords,
+	saleEventContext,
+	saleEventEntries,
+	saleEventRecords,
 	tagWords,
 	tagsSnapshot,
 	recurringSnapshot,
@@ -5201,6 +5211,184 @@ describe("Fund envelopes and archiving (MR-135, MR-136)", () => {
 		expect(reopenCheck(science, demoToday)).toEqual({ ok: true });
 		expect(reopenCheck(science, d("2026-12-08"))).toEqual({ ok: false, message: ARCHIVED_WORDS });
 	});
+});
+
+describe("sale events (MR-380 to MR-383)", () => {
+	const events = saleEventRecords();
+	const by = (name: string) => {
+		const found = events.find((e) => e.name === name);
+		if (found === undefined) throw new Error(`no ${name}`);
+		return found;
+	};
+	const line = (date: string, amountCents: number, note: string) => ({
+		date: d(date),
+		amountCents,
+		note,
+		hidden: false,
+	});
+
+	rule(
+		"MR-380",
+		"a sale event's word, days and budget are checked, and a word may come back once the days don't overlap",
+		() => {
+			const context = saleEventContext();
+			const form = {
+				name: "Black Friday",
+				tag: "black-friday",
+				start: "2027-11-26",
+				end: "2027-11-30",
+				budget: "400",
+			};
+			// Next year's sale reuses the word: it doesn't overlap this year's.
+			expect(saleEventFormCheck(context, form)).toMatchObject({ ok: true });
+			expect(saleEventFormCheck(context, { ...form, start: "2026-11-30", end: "2026-12-02" })).toMatchObject({
+				ok: false,
+				first: "tag",
+			});
+			expect(saleEventFormCheck(context, { ...form, tag: "groceries" })).toMatchObject({
+				ok: false,
+				errors: {
+					tag: "#groceries is already an envelope's tag, and that meaning stays. Pick another word.",
+				},
+			});
+			expect(saleEventFormCheck(context, { ...form, tag: "gift" })).toMatchObject({
+				ok: false,
+				errors: { tag: "#gift is already on the tag list. Pick another word." },
+			});
+			expect(saleEventFormCheck(context, { ...form, end: "2027-11-25" })).toMatchObject({
+				ok: false,
+				errors: { end: "The last day can't be before the first day." },
+			});
+			expect(saleEventFormCheck(context, { ...form, end: "2028-01-30" })).toMatchObject({
+				ok: false,
+				first: "end",
+			});
+			expect(saleEventFormCheck(context, { ...form, budget: "0" })).toMatchObject({
+				ok: false,
+				first: "budget",
+			});
+			// Black Friday's saved budget changes in place; the same save again changes nothing.
+			const friday = by("Black Friday");
+			const view = saleEventsView({ today: demoToday, isAdmin: true, events, entries: saleEventEntries() });
+			const basis = view.rows.find((r) => r.id === friday.id)?.basis;
+			const edit = {
+				id: friday.id,
+				...(basis === undefined ? {} : { basis }),
+				name: friday.name,
+				tag: friday.tag,
+				start: friday.start,
+				end: friday.end,
+				budgetCents: 45000,
+			};
+			expect(saleEventSaveCheck(context, edit)).toMatchObject({ ok: true, plan: { kind: "edit" } });
+			expect(saleEventSaveCheck(context, { ...edit, budgetCents: friday.budgetCents })).toEqual({
+				ok: true,
+				plan: { kind: "same", id: friday.id },
+			});
+			expect(saleEventSaveCheck(context, { ...edit, basis: "old" })).toMatchObject({
+				ok: false,
+				kind: "stale",
+			});
+		},
+	);
+
+	rule(
+		"MR-381",
+		"a sale is on from its first to its last day, and tagged money out on those days draws it down",
+		() => {
+			const friday = by("Black Friday");
+			const spend = saleEventSpend(friday, [
+				line("2026-11-27", -12500, "toaster #black-friday"),
+				line("2026-11-28", -9800, "lamp #black-friday"),
+				line("2026-11-30", -4500, "box #black-friday"),
+				line("2026-11-25", -999, "too early #black-friday"),
+				line("2026-12-01", -999, "too late #black-friday"),
+				line("2026-11-29", -999, "longer word #black-friday-extra"),
+			]);
+			expect(spend).toEqual({ spentCents: 26800, lineCount: 3 });
+			expect(
+				saleEventSpend(friday, [
+					line("2026-11-27", -26800, "all #black-friday"),
+					line("2026-11-29", 2000, "refund #black-friday"),
+				]).spentCents,
+			).toBe(24800);
+			expect(saleEventStatus(friday, d("2026-11-25"))).toBe("upcoming");
+			expect(saleEventStatus(friday, d("2026-11-26"))).toBe("active");
+			expect(saleEventStatus(friday, d("2026-11-30"))).toBe("active");
+			expect(saleEventStatus(friday, d("2026-12-01"))).toBe("closed");
+			// A line the viewer may not read isn't counted for them.
+			expect(
+				saleEventSpend(friday, [{ ...line("2026-11-27", -5000, "x #black-friday"), hidden: true }]),
+			).toEqual({
+				spentCents: 0,
+				lineCount: 0,
+			});
+		},
+	);
+
+	rule(
+		"MR-382",
+		"what is left is told in words, over budget warns, and a closed sale reports its leftover",
+		() => {
+			const rows = saleEventsView({
+				today: demoToday,
+				isAdmin: true,
+				events,
+				entries: saleEventEntries(),
+			}).rows;
+			const row = (name: string) => {
+				const found = rows.find((r) => r.name === name);
+				if (found === undefined) throw new Error(`no ${name}`);
+				return found;
+			};
+			expect(row("Cyber Week")).toMatchObject({
+				spentText: "$75.00 spent on 2 lines",
+				figuresText: "$75.00 left of $150.00",
+				usedPercent: 50,
+				statusText: "On now, ends Mon, Dec 7",
+			});
+			expect(row("Cobweb Clearance")).toMatchObject({
+				over: true,
+				figuresText: "$15.00 over the $50.00 budget",
+				warningText: "Over budget by $15.00. Nothing is stopped; this is only a heads-up.",
+				usedPercent: 100,
+			});
+			expect(row("Gnome Garden Sale")).toMatchObject({
+				statusText: "Starts Sat, Dec 5",
+				spentText: SALE_EVENT_WORDS.nothingSpent,
+			});
+			expect(row("Black Friday")).toMatchObject({
+				status: "closed",
+				leftoverText: "Closed with $132.00 left over.",
+			});
+			expect(rows.map((r) => r.name)).toEqual([
+				"Cobweb Clearance",
+				"Cyber Week",
+				"Gnome Garden Sale",
+				"Black Friday",
+			]);
+		},
+	);
+
+	rule(
+		"MR-383",
+		"everyone reads, only the admin changes, and the pickers offer the sales on or coming",
+		() => {
+			const entries = saleEventEntries();
+			expect(saleEventsView({ today: demoToday, isAdmin: true, events, entries }).canEdit).toBe(true);
+			expect(saleEventsView({ today: demoToday, isAdmin: false, events, entries }).canEdit).toBe(false);
+			expect(saleEventPickerTags(events, demoToday).map((t) => t.label)).toEqual([
+				"Cobweb Clearance",
+				"Cyber Week",
+				"Gnome Garden Sale",
+			]);
+			// A private purchase counts for the person who may read it and not for the other.
+			const secret = { ...line("2026-12-02", -3000, "x #cyber-week"), hidden: true };
+			const cyber = by("Cyber Week");
+			expect(saleEventSpend(cyber, [...entries, secret]).spentCents).toBe(7500);
+			expect(saleEventSpend(cyber, [...entries, { ...secret, hidden: false }]).spentCents).toBe(10500);
+		},
+	);
 });
 
 describe("tags (MR-190 to MR-193)", () => {

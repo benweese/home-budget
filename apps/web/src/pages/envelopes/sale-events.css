@@ -1,0 +1,90 @@
+/* The Sale events section of the Envelopes page (MR-380 to MR-383): a heading, one card per event with its figures in words and a
+   native progress bar, then the admin's form. Colours, sizes and spacing come from the tokens; no animation; no inline styles
+   (the CSP). A bar is never the only way to read an amount: the words above it say it. */
+
+.sale {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+	width: 100%;
+	max-width: 80rem;
+	margin-top: var(--hb-space-4);
+}
+.sale > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.sale-heading {
+	font-size: var(--hb-text-lg);
+}
+.sale-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+	gap: var(--hb-space-3);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.sale-row {
+	display: grid;
+	gap: var(--hb-space-2);
+	align-content: start;
+	min-width: 0;
+}
+.sale-name {
+	margin: 0;
+	font-size: var(--hb-text-md);
+}
+.sale-status {
+	margin: 0;
+	font-weight: 700;
+}
+.sale-figures {
+	margin: 0;
+	font-size: var(--hb-text-lg);
+}
+.sale-leftover {
+	margin: 0;
+	font-weight: 700;
+}
+.sale-bar {
+	appearance: none;
+	box-sizing: border-box;
+	width: 100%;
+	height: 0.75rem;
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-card);
+	background: var(--hb-color-surface-inner);
+	accent-color: var(--hb-color-brand);
+	overflow: hidden;
+}
+.sale-bar::-webkit-progress-bar {
+	background: var(--hb-color-surface-inner);
+}
+.sale-bar::-webkit-progress-value {
+	background: var(--hb-color-brand);
+}
+.sale-bar::-moz-progress-bar {
+	background: var(--hb-color-brand);
+}
+.sale-bar[data-over="true"]::-webkit-progress-value {
+	background: var(--hb-color-bad);
+}
+.sale-bar[data-over="true"]::-moz-progress-bar {
+	background: var(--hb-color-bad);
+}
+.sale-form {
+	max-width: 40rem;
+}
+@media (forced-colors: active) {
+	.sale-bar {
+		accent-color: Highlight;
+		border-color: CanvasText;
+	}
+	.sale-bar::-webkit-progress-value,
+	.sale-bar::-moz-progress-bar {
+		background: Highlight;
+	}
+}

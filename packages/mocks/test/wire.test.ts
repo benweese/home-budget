@@ -42,6 +42,9 @@ import {
 	tagArchiveResultSchema,
 	tagSaveBodySchema,
 	tagSaveResultSchema,
+	saleEventSaveBodySchema,
+	saleEventSaveResultSchema,
+	saleEventsPageSchema,
 	tagsSnapshotSchema,
 	recurringEndBodySchema,
 	recurringEndResultSchema,
@@ -104,6 +107,8 @@ import {
 	settings,
 	aliasesSnapshot,
 	cardsSnapshot,
+	saleEventContext,
+	saleEventsPageView,
 	tagsSnapshot,
 	recurringSnapshot,
 	envelopesSnapshot,
@@ -683,6 +688,62 @@ describe("the Aliases page on the wire", () => {
 		expect(aliasRemoveResultSchema.safeParse({ kind: "removed" }).success).toBe(true);
 		expect(aliasRemoveResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
 		expect(aliasRemoveResultSchema.safeParse({ kind: "saved" }).success).toBe(false);
+	});
+});
+
+describe("the Sale events section on the wire", () => {
+	it("every state of the page survives JSON unchanged, for the admin (with the form's data) and a member (without)", () => {
+		for (const scenario of ["list", "empty"] as const) {
+			const admin = { view: saleEventsPageView(scenario, true), form: saleEventContext() };
+			expect(saleEventsPageSchema.parse(overTheWire(admin))).toEqual(admin);
+			const member = { view: saleEventsPageView(scenario, false) };
+			expect(saleEventsPageSchema.parse(overTheWire(member))).toEqual(member);
+		}
+	});
+
+	it("refuses a page with a status that doesn't exist, a day that isn't a day or a percent past 100", () => {
+		const good = plainObject(overTheWire({ view: saleEventsPageView("list", false) }));
+		expect(saleEventsPageSchema.safeParse(good).success).toBe(true);
+		const view = plainObject(good["view"]);
+		const row = plainObject(Array.isArray(view["rows"]) ? view["rows"][0] : undefined);
+		const withRow = (over: Record<string, unknown>) => ({ view: { ...view, rows: [{ ...row, ...over }] } });
+		expect(saleEventsPageSchema.safeParse(withRow({ status: "mystery" })).success).toBe(false);
+		expect(saleEventsPageSchema.safeParse(withRow({ usedPercent: 101 })).success).toBe(false);
+		expect(
+			saleEventsPageSchema.safeParse(withRow({ fields: { ...plainObject(row["fields"]), start: "soon" } }))
+				.success,
+		).toBe(false);
+	});
+
+	it("takes a save with the press's id and nothing extra, and every answer kind", () => {
+		const save = {
+			requestId: "r1",
+			name: "Cyber Week",
+			tag: "cyber-week",
+			start: "2026-12-01",
+			end: "2026-12-07",
+			budgetCents: 15000,
+		};
+		expect(saleEventSaveBodySchema.safeParse(save).success).toBe(true);
+		expect(saleEventSaveBodySchema.safeParse({ ...save, id: "sale-1", basis: "b" }).success).toBe(true);
+		expect(saleEventSaveBodySchema.safeParse({ ...save, extra: 1 }).success).toBe(false);
+		expect(saleEventSaveBodySchema.safeParse({ ...save, budgetCents: 1.5 }).success).toBe(false);
+		expect(saleEventSaveBodySchema.safeParse({ ...save, budgetCents: -1 }).success).toBe(false);
+		for (const answer of [
+			{ kind: "saved", id: "sale-1", change: "created" },
+			{ kind: "refused", errors: { budget: "No." }, first: "budget" },
+			{ kind: "stale", message: "Changed." },
+			{ kind: "gone", message: "Gone." },
+		]) {
+			expect(saleEventSaveResultSchema.parse(answer)).toEqual(answer);
+		}
+		expect(
+			saleEventSaveResultSchema.safeParse({ kind: "refused", errors: { colour: "No." }, first: "name" })
+				.success,
+		).toBe(false);
+		expect(saleEventSaveResultSchema.safeParse({ kind: "saved", id: "x", change: "deleted" }).success).toBe(
+			false,
+		);
 	});
 });
 

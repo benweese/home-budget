@@ -11,6 +11,7 @@ import {
 	type AliasRow,
 	type CardRow,
 	type DefinedTag,
+	type SaleEvent,
 	type Entry,
 	type Envelope,
 	type EnvelopeMove,
@@ -40,6 +41,7 @@ import type {
 	occurrenceChanges,
 	recurring,
 	rollState,
+	saleEvents,
 	tags,
 } from "./schema.ts";
 
@@ -613,5 +615,17 @@ export function occurrenceOverrideFromRow(
 		...(row.amountCents === null ? {} : { amountCents: row.amountCents }),
 		...(row.name === null ? {} : { name: row.name }),
 		...(row.newDate === null ? {} : { day: date(row.newDate) }),
+	};
+}
+
+/** A sale event as the `sale_events` table stores it (MR-380). */
+export function saleEventFromRow(row: Row<typeof saleEvents>): SaleEvent {
+	return {
+		id: row.id,
+		name: row.name,
+		tag: row.tag,
+		start: date(row.startDate),
+		end: date(row.endDate),
+		budgetCents: row.budgetCents,
 	};
 }

@@ -225,6 +225,13 @@
       "when": 1797250002000,
       "tag": "0044_drop_low_balance_floor",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "6",
+      "when": 1797548320165,
+      "tag": "0047_sale_events",
+      "breakpoints": true
     }
   ]
 }

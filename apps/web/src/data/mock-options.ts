@@ -9,6 +9,7 @@ import type {
 	AliasesScenario,
 	CleanupScenario,
 	CardsScenario,
+	SaleEventsScenario,
 	TagsScenario,
 	EnvelopesScenario,
 	InsightsScenario,
@@ -67,6 +68,8 @@ export interface MockOptions {
 	readonly cards?: CardsScenario;
 	/** Which list the Tags page starts with (`?tags=list|empty|problems`); none = the usual list. */
 	readonly tags?: TagsScenario;
+	/** Which sale events the Envelopes page's Sale events section starts with (`?sales=list|empty`); none = the usual list. */
+	readonly sales?: SaleEventsScenario;
 	/** Which table the Recurring items page starts with (`?recurring=list|empty|problems|history|kinds|subscriptions`); none = the usual list. */
 	readonly recurring?: RecurringScenario;
 	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off|unset|fresh`); none = the usual rows. */
@@ -159,6 +162,8 @@ export const MOCK_CLEANUP_STARTS = [
 export const MOCK_CARDS_STARTS = ["list", "empty", "problems"] as const satisfies readonly CardsScenario[];
 /** The lists the mock Tags page can start with (`?tags=...`). */
 export const MOCK_TAGS_STARTS = ["list", "empty", "problems"] as const satisfies readonly TagsScenario[];
+/** The lists the mock Sale events section can start with (`?sales=...`). */
+export const MOCK_SALES_STARTS = ["list", "empty"] as const satisfies readonly SaleEventsScenario[];
 /** The tables the mock Money movements page can start with (`?movements=...`). */
 export const MOCK_MOVEMENTS_STARTS = [
 	"list",
@@ -197,6 +202,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const cleanup = MOCK_CLEANUP_STARTS.find((s) => s === params.get("cleanup"));
 	const cards = MOCK_CARDS_STARTS.find((s) => s === params.get("cards"));
 	const tags = MOCK_TAGS_STARTS.find((s) => s === params.get("tags"));
+	const sales = MOCK_SALES_STARTS.find((s) => s === params.get("sales"));
 	const recurring = MOCK_RECURRING_STARTS.find((s) => s === params.get("recurring"));
 	const settings = MOCK_SETTINGS_STARTS.find((s) => s === params.get("settings"));
 	const envelopes = MOCK_ENVELOPES_STARTS.find((s) => s === params.get("envelopes"));
@@ -224,6 +230,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(cleanup === undefined ? {} : { cleanup }),
 		...(cards === undefined ? {} : { cards }),
 		...(tags === undefined ? {} : { tags }),
+		...(sales === undefined ? {} : { sales }),
 		...(recurring === undefined
 			? fromSetup.recurring === undefined
 				? {}

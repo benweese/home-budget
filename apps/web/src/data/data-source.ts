@@ -86,6 +86,9 @@ import type {
 	CardSaveBody,
 	CardSaveResult,
 	DefinedTagsList,
+	SaleEventSaveBody,
+	SaleEventSaveResult,
+	SaleEventsPage,
 	TagArchiveBody,
 	TagArchiveResult,
 	TagSaveBody,
@@ -617,6 +620,18 @@ export interface DataSource {
 	 * old notes still read it. A changed row comes back `stale`, a missing one `gone`. Hand in the press's `requestId`.
 	 */
 	archiveTag(id: string, body: TagArchiveBody): Promise<TagArchiveResult>;
+	/**
+	 * The Sale events section (anyone signed in): core's view of every event with what is left of its budget, and (admin only) what the
+	 * form checks against. Plain JSON. Rejects with {@link DataSourceError} when it can't be read.
+	 */
+	saleEvents(): Promise<SaleEventsPage>;
+	/**
+	 * Saves one sale event (admin only: a Member's save rejects with status 403): a new one, or the one named by `id` (with the `basis`
+	 * the person saw; its word never changes). The server checks again on its own rows: a form that isn't good comes back `refused`
+	 * with core's per-field words, a row that changed since it was read `stale`, one that is no longer there `gone` (answers, not
+	 * errors). Hand in the press's `requestId` so a retry writes once.
+	 */
+	saveSaleEvent(body: SaleEventSaveBody): Promise<SaleEventSaveResult>;
 	/**
 	 * Everything the Recurring items page reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): today and
 	 * the active items, each with the entries tied to it. Plain JSON; core's `recurringPage`, `recurringFormCheck` and `recurringPreview`
