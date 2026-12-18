@@ -3766,6 +3766,50 @@ describe("warning flags (MR-240 to MR-250)", () => {
 	);
 
 	rule(
+		"MR-380",
+		"a Recurring bill that comes once a year or less, of $150.00 or more, is warned about 90 days ahead (low) and 30 days ahead (medium), with what to set aside per paycheck",
+		() => {
+			const yearly = (id: string, name: string, cents: number, month: number, over = {}) => ({
+				id,
+				name,
+				amountCents: -cents,
+				schedule: {
+					unit: "year" as const,
+					every: 1,
+					day: 15,
+					start: parseIsoDate(`2025-${String(month).padStart(2, "0")}-01`),
+					shift: "none" as const,
+				},
+				kind: "fixed" as const,
+				...over,
+			});
+			const base = flagsInput();
+			const run = (items: ReturnType<typeof yearly>[]) =>
+				computeFlags({ ...base, recurring: [...base.recurring, ...items] }).filter(
+					(f) => f.rule === "big-bill",
+				);
+			// Feb 15 is 74 days out: the 90-day warning. Dec 28 style dates are 30 or less: the 30-day one.
+			const [far] = run([yearly("reg", "Hearse registration", 48_000, 2)]);
+			expect(far).toMatchObject({ severity: "low", amountCents: -48_000, date: "2027-02-15" });
+			expect(far?.facts).toMatchObject({ rule: "big-bill", stage: 90, daysAway: 74, estimate: false });
+			expect(far?.reason).toMatch(
+				/^Hearse registration \(\$480\.00\) is due Mon, Feb 15, in 74 days: set aside \$[\d,.]+ a paycheck \(\d+ paychecks? before then\)\.$/,
+			);
+			const [near] = run([yearly("reg", "Hearse registration", 48_000, 12)]);
+			expect(near?.facts).toMatchObject({ stage: 30, daysAway: 12 });
+			expect(near?.severity).toBe("medium");
+			// Under $100.00 and a monthly bill raise nothing; a variable bill is an estimate from what the bank last posted.
+			expect(run([yearly("small", "Gargoyle fan club", 14_999, 2)])).toHaveLength(0);
+			const [guess] = run([
+				yearly("var", "Crypt tax", 48_000, 2, { kind: "variable bill", lastActualCents: -52_000 }),
+			]);
+			expect(guess).toMatchObject({ amountCents: -52_000, facts: { estimate: true } });
+			expect(guess?.reason).toContain("about $520.00, an estimate from the last one");
+			expect(FLAG_LIMITS.bigBill).toEqual({ minCents: 15_000, farDays: 90, nearDays: 30 });
+		},
+	);
+
+	rule(
 		"MR-243",
 		"a Recurring bill more than 5 days past its day, with no charge standing for it, has not shown up",
 		() => {
