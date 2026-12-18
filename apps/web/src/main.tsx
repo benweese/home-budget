@@ -33,6 +33,7 @@ import "./pages/flags/flags.css";
 import "./pages/plans/plans.css";
 import "./pages/planned/planned.css";
 import "./pages/year-review/year-review.css";
+import "./pages/recap/recap.css";
 import "./pages/bill-calendar/bill-calendar.css";
 import "./pages/bob/bob-dock.css";
 import "./pages/rule-offer/rule-offer.css";

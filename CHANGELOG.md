@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1](https://github.com/benweese/home-budget/compare/v1.4.0...v1.4.1) (2026-12-17)
+
+
+### Bug fixes
+
+* **flags:** a plain store name no longer matches a longer recurring item ([#332](https://github.com/benweese/home-budget/issues/332)) ([79d7430](https://github.com/benweese/home-budget/commit/79d74304d7b0a624c3473c9e68c57b35dde75a17))
+
 ## [1.4.0](https://github.com/benweese/home-budget/compare/v1.3.0...v1.4.0) (2026-12-17)
 
 

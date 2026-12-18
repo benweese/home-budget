@@ -28,6 +28,7 @@ import { PlannedPage } from "./pages/planned/PlannedPage.tsx";
 import { PlansPage } from "./pages/plans/PlansPage.tsx";
 import { WhatIfPage } from "./pages/what-if/WhatIfPage.tsx";
 import { YearReviewPage } from "./pages/year-review/YearReviewPage.tsx";
+import { RecapPage } from "./pages/recap/RecapPage.tsx";
 import { EnvelopeChargesPage } from "./pages/envelope-charges/EnvelopeChargesPage.tsx";
 import { MoneyMovementsPage } from "./pages/money-movements/MoneyMovementsPage.tsx";
 import { LedgerPage } from "./pages/ledger/LedgerPage.tsx";
@@ -407,6 +408,23 @@ export function WhatIfRoute({ load = getDataSource }: { load?: () => Promise<Dat
 	);
 }
 
+/** Monthly recap: both people read it and the Worker decides what each may see by name, so it needs no role. */
+export function RecapRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <RecapPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Monthly recap</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
 /** Year in review: both people read it and the Worker decides what each may see by name, so it needs no role. */
 export function YearReviewRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const [state, retry] = useLoaded(load);
@@ -766,6 +784,15 @@ export const routes: readonly Route[] = [
 		about:
 			"Where the year's money went: what each envelope took, the stores you spent most at, what the funds saved and seven short insights.",
 		render: () => <YearReviewRoute />,
+	},
+	{
+		path: PATHS.recap,
+		title: "Monthly recap",
+		nav: "Monthly recap",
+		home: "account",
+		about:
+			"How last month went against the average of the six before it, by envelope and store, and who spent it.",
+		render: () => <RecapRoute />,
 	},
 	{
 		path: PATHS.report,

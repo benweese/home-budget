@@ -2643,6 +2643,60 @@ describe("Year in review", () => {
 	});
 });
 
+describe("Monthly recap", () => {
+	it("reads GET /api/recap, with the month and the owner when they are asked, and takes the view as core's schema has it", async () => {
+		const view = await createMockDataSource({ as: "member", now: demoNow }).getRecap();
+		const server = fakeServer(() => json(view));
+		const source = await server.open();
+		expect(await source.getRecap()).toEqual(view);
+		await source.getRecap({ month: "2026-10" });
+		await source.getRecap({ ownerId: "morticia" });
+		await source.getRecap({ month: "2026-09", ownerId: "household" });
+		await source.getRecap({});
+		expect(server.calls.every((c) => c.method === "GET" && c.path === "/api/recap")).toBe(true);
+		expect(server.searches).toEqual([
+			"",
+			"?month=2026-10",
+			"?owner=morticia",
+			"?month=2026-09&owner=household",
+			"",
+		]);
+	});
+
+	it("never takes an answer that isn't a recap (a missing part, a stray field, a wrong state)", async () => {
+		const view = await createMockDataSource({ as: "member", now: demoNow }).getRecap();
+		for (const body of [
+			{ ...view, whoSpent: undefined },
+			{ ...view, extra: 1 },
+			{ ...view, state: "maybe" },
+			{ ...view, totalCents: 1.5 },
+			{ nothing: true },
+		]) {
+			const source = await fakeServer(() => json(body)).open();
+			await expect(source.getRecap()).rejects.toBeInstanceOf(DataSourceError);
+		}
+	});
+
+	it("says in words that it can't reach the server, and gives the server's own words for a refused month", async () => {
+		const down = await fakeServer(() => {
+			throw new TypeError("network down");
+		}).open();
+		await expect(down.getRecap()).rejects.toMatchObject({ message: "Can't reach the server right now." });
+		const refused = await fakeServer(() =>
+			json({ error: { code: "invalid_request", message: "Some of what you sent isn't valid." } }, 400),
+		).open();
+		await expect(refused.getRecap({ month: "2099-01" })).rejects.toMatchObject({ status: 400 });
+	});
+
+	it("sends nothing but the two words a person picked, encoded", async () => {
+		const view = await createMockDataSource({ as: "member", now: demoNow }).getRecap();
+		const server = fakeServer(() => json(view));
+		const source = await server.open();
+		await source.getRecap({ ownerId: "a b&c=d" });
+		expect(server.searches).toEqual(["?owner=a+b%26c%3Dd"]);
+	});
+});
+
 describe("Bob", () => {
 	/** The Worker's own answer for `GET /api/bob/chips`: `{ chips: [{ id, label }] }`, made from core's list as its route does. */
 	const WORKER_CHIPS = {

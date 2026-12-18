@@ -161,6 +161,7 @@ import { createMockBob } from "./mock-bob.ts";
 import { createMockBugReports, type MockBugReports } from "./mock-bug-report.ts";
 import { createMockFlags } from "./mock-flags.ts";
 import { createMockInsights } from "./mock-insights.ts";
+import { createMockRecap } from "./mock-recap.ts";
 import { createMockYearReview } from "./mock-year-review.ts";
 import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
 import { createMockSettings, type MockSettings } from "./mock-settings.ts";
@@ -1343,6 +1344,13 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			now: clock,
 			timeZone: reconcileStart.timeZone,
 			start: options.yearReview,
+			fail: () => (broken ? unreachable() : undefined),
+		}),
+		...createMockRecap({
+			role,
+			now: clock,
+			timeZone: reconcileStart.timeZone,
+			start: options.recap,
 			fail: () => (broken ? unreachable() : undefined),
 		}),
 		...createMockSettings(

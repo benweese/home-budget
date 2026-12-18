@@ -1,0 +1,147 @@
+/* The Monthly recap page (both people read it): a sentence first, then the figures, in one column in reading order. A figure is
+   always written out; there are no charts, so nothing here depends on colour. Colours, sizes and spacing come from the tokens; no
+   animation; no inline styles (the CSP). Sizes are rem and tracks are minmax(0, 1fr), so large text never scrolls the page sideways. */
+
+.rc {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	max-width: 60rem;
+}
+.rc > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.rc-intro,
+.rc-muted {
+	color: var(--hb-color-text-muted);
+}
+
+/* The two filters sit side by side when there is room for both (rem, so larger text counts as a narrower screen). */
+.rc-filters {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+	gap: var(--hb-space-3);
+}
+.rc-filter {
+	display: grid;
+	gap: var(--hb-space-2);
+	align-content: start;
+	min-width: 0;
+}
+.rc-filter > * {
+	min-width: 0;
+	margin: 0;
+}
+.rc-showing {
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+
+/* The status box stays in the page while empty, so words that arrive in it are announced. */
+.rc-status:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+
+.rc-section,
+.rc-limit {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+}
+.rc-section > *,
+.rc-limit > * {
+	min-width: 0;
+	margin: 0;
+}
+.rc-sentence {
+	font-size: var(--hb-text-lg);
+	overflow-wrap: anywhere;
+}
+.rc-line {
+	overflow-wrap: anywhere;
+}
+
+/* Figures: a label, then the figure. */
+.rc-figures {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+	gap: var(--hb-space-3);
+	margin: 0;
+}
+.rc-figures--big .rc-figure dd {
+	font-size: var(--hb-text-lg);
+}
+.rc-figure {
+	display: grid;
+	gap: var(--hb-space-1);
+	align-content: start;
+	min-width: 0;
+}
+.rc-figure dt {
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+.rc-figure dd {
+	margin: 0;
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+
+/* A row: a name and what it spent, with a line of words under (its share, the change and the average). */
+.rc-rows {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: var(--hb-space-2);
+}
+.rc-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--hb-space-1) var(--hb-space-3);
+	padding: var(--hb-space-2) var(--hb-space-3);
+	background: var(--hb-color-bg);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+}
+.rc-row-name {
+	flex: 1 1 10rem;
+	min-width: 0;
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+.rc-row-amount {
+	flex: 0 1 auto;
+	min-width: 0;
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+.rc-row-note {
+	flex: 1 0 100%;
+	min-width: 0;
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+	overflow-wrap: anywhere;
+}
+
+/* Forced colours: borders and text come from the system, which is all that carries the shape. */
+@media (forced-colors: active) {
+	.rc-row {
+		border-color: CanvasText;
+	}
+}
+
+/* Increase Contrast: the muted words already go to full strength (the tokens do it); the row edges follow them. */
+@media (prefers-contrast: more) {
+	.rc-row {
+		border-color: var(--hb-color-text);
+	}
+}

@@ -59,6 +59,7 @@ import {
 	insightsViewSchema,
 	borrowCommitResultSchema,
 	yearReviewViewSchema,
+	recapViewSchema,
 	movementRemoveResultSchema,
 	movementSaveResultSchema,
 	movementsSnapshotSchema,
@@ -194,6 +195,7 @@ import type {
 	DashboardSnapshot,
 	InsightsView,
 	YearReviewView,
+	RecapView,
 	IsoDate,
 	RecurringSnapshot,
 	LedgerSnapshot,
@@ -218,6 +220,7 @@ import {
 	type AddTransactionRequest,
 	type AddTransactionResult,
 	type BobSuggestion,
+	type RecapAsk,
 	type BugReportResult,
 	type BulkFixRequest,
 	type BulkUndoRequest,
@@ -1148,6 +1151,19 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					yearReviewViewSchema,
 				),
 			),
+
+		// The Monthly recap page: one read, summed and worded by core on the server. A month is `YYYY-MM`, an owner an id the page offered.
+		getRecap: (ask?: RecapAsk): Promise<RecapView> =>
+			call(async () => {
+				const query = new URLSearchParams();
+				if (ask?.month !== undefined) query.set("month", ask.month);
+				if (ask?.ownerId !== undefined) query.set("owner", ask.ownerId);
+				const text = query.toString();
+				return parsed(
+					await sendWithLogin(`${base}/api/recap${text === "" ? "" : `?${text}`}`),
+					recapViewSchema,
+				);
+			}),
 
 		askBob: (question: string): Promise<BobAnswer> =>
 			call(async () => parsed(await sendJson(`${base}/api/bob`, { question }), bobAnswerSchema)),

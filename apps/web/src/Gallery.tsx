@@ -61,6 +61,7 @@ import { plansStates } from "./gallery-plans.tsx";
 import { whatIfStates } from "./gallery-what-if.tsx";
 import { insightsStates } from "./gallery-insights.tsx";
 import { yearReviewStates } from "./gallery-year-review.tsx";
+import { recapStates } from "./gallery-recap.tsx";
 import { spendTaxStates } from "./gallery-spend.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
 import { sidebarStates } from "./gallery-sidebar.tsx";
@@ -2223,6 +2224,24 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						yet, loading and an error with Try again.
 					</p>
 					{yearReviewStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-recap") && (
+				<section class="gallery-section" aria-labelledby="g-recap">
+					<h2 id="g-recap">Monthly recap page states</h2>
+					<p>
+						The page for a full recap (the month against the average of the six before it, by envelope and
+						store, Flex and who spent it), one person only, the household's own spending only, a month still
+						going, a short history, not enough earlier months to compare, a history that began part-way,
+						nothing spent, no history for the month, loading, an error with Try again, and another month while
+						the pickers stay.
+					</p>
+					{recapStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>
