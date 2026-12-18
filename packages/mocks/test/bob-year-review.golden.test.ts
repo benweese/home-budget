@@ -80,7 +80,7 @@ describe("the year in review, in Bob's words (MR-301)", () => {
 	it("says the year in a few lines: the total, the hours it cost, the runway and where the rest is", () => {
 		expect(lines(say(full, gomez))).toEqual([
 			"You spent $14,974.00 so far in 2026, in 248 purchases.",
-			"At 40 hours a week, your take-home pay came to $40.24 an hour so far in 2026, so $14,974.00 of spending cost 372.1 hours of work. Groceries cost 190.8 hours of work. Shopping cost 55.5 hours of work. Gomez's train set cost 48.1 hours of work. Eating out cost 40.4 hours of work. A private envelope cost 26.8 hours of work.",
+			"Take-home pay was $77,500.00 from 25 paychecks over 48.1 weeks so far in 2026. At 40 household hours a week that is $40.24 an hour, so $14,974.00 of spending cost 372.1 hours of work. Groceries cost 190.8 hours of work. Shopping cost 55.5 hours of work. Gomez's train set cost 48.1 hours of work. Eating out cost 40.4 hours of work. A private envelope cost 26.8 hours of work.",
 			"If income stopped today, the $5,550.00 you can spend would last about 17.3 weeks at the average of $319.69 a week.",
 			BOB_YEAR_PAGE_WORDS + ".",
 		]);
@@ -110,7 +110,7 @@ describe("the year in review, in Bob's words (MR-301)", () => {
 
 	it("worded in full for the Addams household", () => {
 		expect(say(full, gomez, "true-hourly-cost")).toBe(
-			"At 40 hours a week, your take-home pay came to $40.24 an hour so far in 2026, so $14,974.00 of spending cost 372.1 hours of work. Groceries cost 190.8 hours of work. Shopping cost 55.5 hours of work. Gomez's train set cost 48.1 hours of work. Eating out cost 40.4 hours of work. A private envelope cost 26.8 hours of work.",
+			"Take-home pay was $77,500.00 from 25 paychecks over 48.1 weeks so far in 2026. At 40 household hours a week that is $40.24 an hour, so $14,974.00 of spending cost 372.1 hours of work. Groceries cost 190.8 hours of work. Shopping cost 55.5 hours of work. Gomez's train set cost 48.1 hours of work. Eating out cost 40.4 hours of work. A private envelope cost 26.8 hours of work.",
 		);
 		expect(say(full, gomez, "runway")).toBe(
 			"If income stopped today, the $5,550.00 you can spend would last about 17.3 weeks at the average of $319.69 a week.",

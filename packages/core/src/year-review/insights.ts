@@ -12,6 +12,7 @@ import { UNNAMED_STORE_KEY } from "../insights/lines.ts";
 import { addMonths, monthOf, monthStart, type MonthKey } from "../insights/months.ts";
 import { NO_ENVELOPE_ROW_ID, PRIVATE_ENVELOPE_NAME } from "../insights/types.ts";
 import { compareText } from "../insights/words.ts";
+import { stripNoteTags } from "../tags.ts";
 import { scheduleProblems } from "../schedule.ts";
 import { yearlyCentsOf } from "../recurring-summary.ts";
 import { medianCents } from "../varying-spend.ts";
@@ -32,6 +33,7 @@ import {
 	LEAK_ROWS,
 	RUNWAY_DAYS,
 	RUNWAY_MIN_DAYS,
+	TAKE_HOME_MIN_CENTS,
 	WEEK_GROUP,
 	type DriftInsight,
 	type HonestyInsight,
@@ -64,17 +66,31 @@ function notEnough(ctx: YearContext, what: string): string {
 // Paychecks and months, shared by the hourly cost and the drift
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Money in from a recurring item flagged as a paycheck, inside the period and the history. */
+/**
+ * Take-home pay inside the period and the history (MR-291): money in that is a paycheck. That is a line made from a recurring
+ * item flagged as a paycheck, and also a deposit no recurring item made (a bank line the import or the pull brought in) of at
+ * least {@link TAKE_HOME_MIN_CENTS}, so an unlinked paycheck is not skipped. A money movement (savings in, a loan, a borrow, a
+ * mortgage pot entry), a line made from an item that is not a paycheck, money in tagged to an envelope, and anything not yet happened never count.
+ */
 function paychecks(ctx: YearContext): { readonly date: IsoDate; readonly cents: number }[] {
 	const flagged = new Set(ctx.input.recurring.filter((r) => r.paycheck !== undefined).map((r) => r.id));
+	const facts = new Map(ctx.input.entryFacts.map((f) => [f.entryId, f]));
 	return ctx.input.entries
-		.filter(
-			(entry) =>
-				entry.amountCents > 0 &&
-				entry.recurring !== undefined &&
-				flagged.has(entry.recurring.itemId) &&
-				inRange(entry.date, ctx.from, ctx.to),
-		)
+		.filter((entry) => {
+			if (entry.amountCents <= 0 || entry.status === "planned" || entry.mortgage !== undefined) return false;
+			if (!inRange(entry.date, ctx.from, ctx.to)) return false;
+			if (entry.recurring !== undefined) return flagged.has(entry.recurring.itemId);
+			// Money in tagged to an envelope (a fund paid back, a reimbursement) is not pay.
+			// Money in tagged to an envelope (a fund paid back, a reimbursement) is not pay.
+			if (entry.amountCents < TAKE_HOME_MIN_CENTS || entry.parts.length > 0) return false;
+			if (facts.get(entry.id)?.movement === true) return false;
+			return (
+				entryMovement(
+					{ note: stripNoteTags(entry.note), amountCents: entry.amountCents },
+					ctx.input.movements,
+				) === undefined
+			);
+		})
 		.map((entry) => ({ date: entry.date, cents: entry.amountCents }));
 }
 
@@ -109,7 +125,8 @@ export function trueHourlyCost(ctx: YearContext): TrueHourlyInsight {
 			sentence: `Set how many hours a week the household works (a whole number from ${String(HOURS_PER_WEEK_MIN)} to ${String(HOURS_PER_WEEK_MAX)}) in Settings, and this shows what spending cost in hours of work.`,
 		};
 	}
-	const takeHome = paychecks(ctx).reduce((t, p) => t + p.cents, 0);
+	const pays = paychecks(ctx);
+	const takeHome = pays.reduce((t, p) => t + p.cents, 0);
 	if (ctx.history.state === "empty" || takeHome <= 0) {
 		return {
 			id,
@@ -144,7 +161,7 @@ export function trueHourlyCost(ctx: YearContext): TrueHourlyInsight {
 		.map((e) => `${who(e.name, e.hidden)} cost ${hoursText(e.hoursTenths)} of work.`)
 		.join(" ");
 	const sentence =
-		`At ${String(hours)} hours a week, your take-home pay came to ${money(perHour)} an hour ${ctx.history.coverText}, so ${money(spend)} of spending cost ${hoursText(tenths(spend))} of work.` +
+		`Take-home pay was ${money(takeHome)} from ${plural(pays.length, "paycheck", "paychecks")} over ${weeksText(roundDiv(days * 10, 7))} ${ctx.history.coverText}. At ${String(hours)} household hours a week that is ${money(perHour)} an hour, so ${money(spend)} of spending cost ${hoursText(tenths(spend))} of work.` +
 		(named === "" ? "" : ` ${named}`);
 	return {
 		id,
@@ -154,6 +171,7 @@ export function trueHourlyCost(ctx: YearContext): TrueHourlyInsight {
 			hoursPerWeek: hours,
 			daysCovered: days,
 			takeHomeCents: takeHome,
+			paycheckCount: pays.length,
 			perHourCents: perHour,
 			spendCents: spend,
 			spendHoursTenths: tenths(spend),

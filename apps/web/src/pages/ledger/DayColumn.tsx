@@ -128,6 +128,12 @@ export function DayColumn({
 				{day.dipNote !== undefined && <p class="ledger-note">{day.dipNote}</p>}
 				<p class="ledger-io hb-amount">
 					In <Money cents={day.totals.inCents} /> · Out <Money cents={-day.totals.outCents} />
+					{day.heldCents > 0 && (
+						<>
+							{" "}
+							· Held for envelopes <Money cents={-day.heldCents} />
+						</>
+					)}
 				</p>
 			</div>
 			<ul class="ledger-entries">

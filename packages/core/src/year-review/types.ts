@@ -28,6 +28,8 @@ export const RUNWAY_WEEKS = 13;
 export const RUNWAY_DAYS = RUNWAY_WEEKS * 7;
 /** With fewer days of history than this the runway says there is not enough yet. */
 export const RUNWAY_MIN_DAYS = 7;
+/** A deposit no recurring item made counts as take-home from this much ($200.00): smaller ones are refunds and gifts. */
+export const TAKE_HOME_MIN_CENTS = 20_000;
 /** Rows in the top-merchants list. */
 export const YEAR_TOP_MERCHANTS = 10;
 /** Envelopes the true hourly cost names besides the total. */
@@ -171,6 +173,8 @@ export interface TrueHourlyFigures {
 	readonly daysCovered: number;
 	/** Paycheck money in during the period. */
 	readonly takeHomeCents: number;
+	/** How many paychecks make up the take-home. */
+	readonly paycheckCount: number;
 	/** Take-home pay for one hour of work, rounded to the cent. */
 	readonly perHourCents: number;
 	readonly spendCents: number;

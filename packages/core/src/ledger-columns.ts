@@ -466,6 +466,12 @@ export interface LedgerDay {
 		readonly outText: string;
 	};
 	readonly entries: readonly LedgerEntryView[];
+	/**
+	 * What the envelopes hold back on the column's days (the weekly reserves land on a Friday): money that is in the day's
+	 * balance but is no line, so In and Out leave it out. Shown beside them so "start of day, less out, less held" adds up.
+	 * Positive; zero when nothing is held.
+	 */
+	readonly heldCents: number;
 	/** Planned dates of recurring items a person skipped on this column (MR-251), none when nothing was. */
 	readonly skipped: readonly LedgerSkippedView[];
 	/**
@@ -547,6 +553,10 @@ export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 		line.kind === "planned-cost" ? [{ date: day.date, line }] : [],
 	);
 	const hasReserve = lines.some(({ line }) => line.kind === "reserve");
+	const heldCents = lines.reduce(
+		(sum, { line }) => (line.kind === "reserve" ? sum - line.amountCents : sum),
+		0,
+	);
 	const skipped = forecast.skipped
 		.filter((s) => dates.includes(s.actual))
 		.map((s): LedgerSkippedView => ({
@@ -658,6 +668,7 @@ export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 			: { dipNote: `${shortDay(low.date)} dips to ${dip.text} (${dip.words.toLowerCase()}).` }),
 		totals: { inCents, inText: signedMoney(inCents).text, outCents, outText: signedMoney(-outCents).text },
 		entries: views,
+		heldCents,
 		skipped,
 		order: {
 			ids: real.map((v) => v.id),

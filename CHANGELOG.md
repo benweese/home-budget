@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.0](https://github.com/benweese/home-budget/compare/v1.4.1...v1.5.0) (2026-12-18)
+
+
+### Features
+
+* backup fund target and progress, large deposit suggestion, reason on savings pulls ([#338](https://github.com/benweese/home-budget/issues/338)) ([14d174a](https://github.com/benweese/home-budget/commit/14d174a96c0ed1c164e9eb9687f2cde63d16f6c8))
+* **core:** debts, the payoff plan and promo reminders ([#335](https://github.com/benweese/home-budget/issues/335)) ([baae954](https://github.com/benweese/home-budget/commit/baae954f4cda7337d1194180d1060d56c30c8ff3))
+* **core:** warn about big yearly bills 90 and 30 days ahead ([#334](https://github.com/benweese/home-budget/issues/334)) ([9eb4ebd](https://github.com/benweese/home-budget/commit/9eb4ebd1c217f812e813f39d22d29d2986db8b06))
+* **flags:** flag a recurring bill that has gone unpaid three times as probably ended ([#337](https://github.com/benweese/home-budget/issues/337)) ([eb9cabb](https://github.com/benweese/home-budget/commit/eb9cabb2aadc58015fa5d031378ef2d74dfeec6f))
+* planned costs, needs in the forecast and a "can we afford it?" answer for wants ([#342](https://github.com/benweese/home-budget/issues/342)) ([382381f](https://github.com/benweese/home-budget/commit/382381fed1b877ae1b99c2011d9d159cdaa41055))
+* **recap:** monthly recap and who spent it ([#336](https://github.com/benweese/home-budget/issues/336)) ([892b025](https://github.com/benweese/home-budget/commit/892b0255364cee0151d479fb4f41c32c0d5c2b1e))
+* sale events on the Envelopes page ([#339](https://github.com/benweese/home-budget/issues/339)) ([2bc2621](https://github.com/benweese/home-budget/commit/2bc2621193fc42bcb9798313f728e45ba8068507))
+
+
+### Bug fixes
+
+* year in review counts every paycheck and leaves fund spending out ([#345](https://github.com/benweese/home-budget/issues/345)) ([8cd6846](https://github.com/benweese/home-budget/commit/8cd68465814dfd4f69dbfdb58f75f224c4781f90))
+
 ## [1.4.1](https://github.com/benweese/home-budget/compare/v1.4.0...v1.4.1) (2026-12-17)
 
 
