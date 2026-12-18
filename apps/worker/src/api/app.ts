@@ -33,6 +33,7 @@ import { devJobRoutes, devRoutesOff } from "./routes/dev-jobs.ts";
 import { ledgerRoutes } from "./routes/ledger.ts";
 import { pageRoutes } from "./routes/pages.ts";
 import { planRoutes } from "./routes/plans.ts";
+import { plannedCostRoutes } from "./routes/planned-costs.ts";
 import { readRoutes } from "./routes/read.ts";
 import { tagRoutes } from "./routes/tags.ts";
 
@@ -78,6 +79,7 @@ export const api = new Hono<AppEnv>()
 	.route("/", ledgerRoutes)
 	.route("/", envelopeEditorRoutes)
 	.route("/", planRoutes)
+	.route("/", plannedCostRoutes)
 	.route("/", insightsRoutes)
 	.route("/", yearReviewRoutes)
 	.route("/", recapRoutes)

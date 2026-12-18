@@ -20,8 +20,25 @@ beforeAll(async () => {
 	await db.insert(t.entryFlagMarks).values(mark({ requestId: "markreq-seed" }));
 	// Nobody has changed a planned date in the seed: one change for the guard tests.
 	await db.insert(t.occurrenceChanges).values(await change({ requestId: "occreq-seed" }));
+	// Nothing is planned in the seed: one planned cost for the guard tests.
+	await db.insert(t.plannedCosts).values(planned({ id: "planned-seed" }));
 	// Nothing is closed for a week in the seed: one closure for the guard tests.
 	await db.insert(t.envelopeClosures).values(closure({ weekStart: "2026-12-01" }));
+});
+
+const planned = (
+	over: Partial<typeof t.plannedCosts.$inferInsert> = {},
+): typeof t.plannedCosts.$inferInsert => ({
+	id: `planned-${crypto.randomUUID().slice(0, 12)}`,
+	name: "Gargoyle repair",
+	amountCents: 25_000,
+	kind: "need",
+	plannedOn: "2026-12-20",
+	event: null,
+	addedBy: "morticia",
+	createdAt: TS,
+	archivedAt: null,
+	...over,
 });
 
 const ask1 = (over: Partial<typeof t.flagAsks.$inferInsert> = {}): typeof t.flagAsks.$inferInsert => ({
@@ -367,6 +384,7 @@ describe("no delete path", () => {
 		"flag_asks",
 		"entry_flag_marks",
 		"occurrence_changes",
+		"planned_costs",
 	];
 
 	test.each(protectedTables)("%s refuses DELETE", async (table) => {
@@ -382,6 +400,49 @@ describe("no delete path", () => {
 		// bob/proposals.test.ts, reconcile_changes and reconcile_undos in pull/undo.test.ts).
 		expect(protectedTables).toHaveLength(t.TABLES.length - 8);
 		expect(t.TABLES.map((x) => getTableName(x))).toEqual(expect.arrayContaining(protectedTables));
+	});
+
+	test("a planned cost holds only what the rules allow, and is archived once, never deleted", async () => {
+		const bad: Partial<typeof t.plannedCosts.$inferInsert>[] = [
+			{ name: "   " },
+			{ amountCents: 0 },
+			{ amountCents: -5 },
+			{ amountCents: 100_000_001 },
+			{ amountCents: 10.5 },
+			{ plannedOn: "2026-02-30" },
+			{ plannedOn: null, event: null },
+			{ event: "" },
+			{ event: "x".repeat(121) },
+			{ addedBy: "nobody" },
+			{ createdAt: "yesterday" },
+		];
+		for (const over of bad) {
+			expect(
+				await failure(() => db.insert(t.plannedCosts).values(planned(over))),
+				JSON.stringify(over),
+			).toMatch(/constraint|FOREIGN KEY/i);
+		}
+		expect(
+			await failure(() =>
+				sqlRun(
+					`INSERT INTO planned_costs (id, name, amount_cents, kind, planned_on, added_by, created_at) VALUES ('planned-k', 'x', 100, 'maybe', '2026-12-20', 'gomez', '${TS}')`,
+				),
+			),
+		).toMatch(/constraint/i);
+		// An event alone, a day alone and both are fine.
+		await db.insert(t.plannedCosts).values(planned({ plannedOn: null, event: "Spring sale" }));
+		await db.insert(t.plannedCosts).values(planned({ event: "Spring sale" }));
+		expect(await failure(() => db.insert(t.plannedCosts).values(planned({ id: "planned-seed" })))).toMatch(
+			/never replaced|constraint/i,
+		);
+		expect(
+			await failure(() => sqlRun(`UPDATE planned_costs SET added_by = 'gomez' WHERE id = 'planned-seed'`)),
+		).toMatch(/never change/);
+		await sqlRun(`UPDATE planned_costs SET amount_cents = 30000 WHERE id = 'planned-seed'`);
+		await sqlRun(`UPDATE planned_costs SET archived_at = '${TS}' WHERE id = 'planned-seed'`);
+		expect(
+			await failure(() => sqlRun(`UPDATE planned_costs SET archived_at = NULL WHERE id = 'planned-seed'`)),
+		).toMatch(/stays removed/);
 	});
 
 	test("a fund's correction can be undone (marked) but never deleted, replaced or renumbered", async () => {

@@ -76,6 +76,7 @@ import {
 	undoDoneWords,
 	UNDO_NONE_WORDS,
 	UNDO_STALE_WORDS,
+	type PlannedCost,
 } from "@home-budget/core";
 import {
 	pullNowDoneWords,
@@ -166,6 +167,7 @@ import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
 import { createMockSettings, type MockSettings } from "./mock-settings.ts";
 import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelope-editor.ts";
 import { createMockPlans, type MockPlans } from "./mock-plans.ts";
+import { createMockPlanned } from "./mock-planned.ts";
 import { createMockBorrow } from "./mock-borrow.ts";
 import { createMockMovements, type MockMovements } from "./mock-movements.ts";
 import { createMockSimplefin } from "./mock-simplefin.ts";
@@ -206,6 +208,8 @@ export interface MockDataSource extends DataSource {
 	archivedCards: MockCards["archivedCards"];
 	/** Every tag row, an archived one too (archived, never deleted). */
 	allTags: MockTags["allTags"];
+	/** Every planned cost that is not removed, for tests to look at. */
+	allPlanned: () => readonly PlannedCost[];
 	/** The recurring items the Recurring items page removed (archived, not deleted), oldest first. */
 	archivedRecurring: MockRecurring["archivedRecurring"];
 	/** The Aliases page's earlier entries as they are now (an apply changes them), and a way to change one after the question. */
@@ -458,6 +462,17 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		};
 	};
 
+	/** The planned costs (MR-430): their needs that have a day are in every page's forecast; the page's own data reads the household as the mock shows it. */
+	const planned = createMockPlanned({
+		personId,
+		role,
+		start: options.planned,
+		clock,
+		days,
+		snapshot: () => read(),
+		fail: () => (broken ? unreachable() : undefined),
+	});
+
 	const readAll = (): Snapshot => {
 		const start = shiftPartnerSnapshot(partnerSnapshot(personId), days);
 		const scenic =
@@ -494,6 +509,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 				],
 				moves: [...scenic.ledger.moves, ...writtenMoves],
 				...(occurrenceOverrides.length === 0 ? {} : { overrides: occurrenceOverrides }),
+				...(planned.plannedNeeds().length === 0 ? {} : { plannedCosts: planned.plannedNeeds() }),
 			},
 		};
 	};
@@ -605,6 +621,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 					],
 					moves: [...start.ledger.moves, ...writtenMoves],
 					...(occurrenceOverrides.length === 0 ? {} : { overrides: occurrenceOverrides }),
+					...(planned.plannedNeeds().length === 0 ? {} : { plannedCosts: planned.plannedNeeds() }),
 				},
 				entryFacts: [
 					...start.entryFacts.filter((f) => kept(f.entryId) && !editedSeeds.has(f.entryId)),
@@ -1262,6 +1279,10 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		...createMockAliases(role, options.aliases, () => (broken ? unreachable() : undefined), options.cleanup),
 		...createMockCards(role, options.cards, () => (broken ? unreachable() : undefined)),
 		...createMockTags(role, options.tags, () => (broken ? unreachable() : undefined)),
+		plannedCosts: () => planned.plannedCosts(),
+		savePlannedCost: (body) => planned.savePlannedCost(body),
+		removePlannedCost: (id, body) => planned.removePlannedCost(id, body),
+		allPlanned: () => planned.allPlanned(),
 		...recurring,
 		...createMockFlags({
 			personId,

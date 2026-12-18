@@ -194,6 +194,7 @@ export function partnerSnapshotOf(input: SnapshotInput, options: SnapshotOptions
 			...(ledger.overrides === undefined || ledger.overrides.length === 0
 				? {}
 				: { overrides: ledger.overrides }),
+			...(ledger.plannedCosts === undefined ? {} : { plannedCosts: ledger.plannedCosts }),
 			// Only the entries the pages can read (`entriesForSnapshot`): a year of history is most of the response.
 			entries: (options.whole === true
 				? ledger.entries

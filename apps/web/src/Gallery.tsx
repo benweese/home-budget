@@ -56,6 +56,7 @@ import { FlagsContext } from "./pages/flags/flags-context.ts";
 import { LineNoteContext } from "./pages/ledger/LineNote.tsx";
 import { galleryLineNoteStates } from "./gallery-line-note.ts";
 import { billCalendarStates } from "./gallery-bill-calendar.tsx";
+import { plannedStates } from "./gallery-planned.tsx";
 import { plansStates } from "./gallery-plans.tsx";
 import { whatIfStates } from "./gallery-what-if.tsx";
 import { insightsStates } from "./gallery-insights.tsx";
@@ -2359,6 +2360,23 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						else's shared plan, changing your own, and a save on its way.
 					</p>
 					{plansStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-planned") && (
+				<section class="gallery-section" aria-labelledby="g-planned">
+					<h2 id="g-planned">Planned costs page states</h2>
+					<p>
+						Loading, an error with Try again, none yet, Gomez's list and Morticia's (who changes only her own
+						rows), numbers out of date, a want that needs Gomez's yes, a want past the forecast, a full list,
+						Remove asking first, every notice, a list that may be out of date, and the form: nothing typed,
+						every field wrong, filled in, changing a row, and a save on its way.
+					</p>
+					{plannedStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

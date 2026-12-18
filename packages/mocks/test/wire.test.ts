@@ -13,6 +13,7 @@ import {
 	partnerSaveNote,
 	parseIsoDate,
 	planBorrow,
+	plannedNeedsOf,
 } from "@home-budget/core";
 import {
 	addChargeResultSchema,
@@ -44,6 +45,11 @@ import {
 	tagSaveBodySchema,
 	tagSaveResultSchema,
 	tagsSnapshotSchema,
+	plannedCostsDataSchema,
+	plannedRemoveBodySchema,
+	plannedRemoveResultSchema,
+	plannedSaveBodySchema,
+	plannedSaveResultSchema,
 	recurringEndBodySchema,
 	recurringEndResultSchema,
 	recurringRemoveBodySchema,
@@ -123,6 +129,7 @@ import {
 	settingsSnapshot,
 	cleanupWizardLines,
 	cleanupWizardRead,
+	plannedCostFixtures,
 	recapInput,
 } from "../src/index.ts";
 
@@ -1448,6 +1455,81 @@ describe("the year in review on the wire (MR-291 to MR-300)", () => {
 			),
 		).toBe(false);
 		expect(refused(() => undefined)).toBe(true);
+	});
+});
+
+describe("the Planned costs page on the wire (MR-430 to MR-435)", () => {
+	const costs = plannedCostFixtures("list");
+
+	it("the page's data survives JSON unchanged, with the needs in the ledger", () => {
+		const snapshot = partnerSnapshot("gomez");
+		const data = {
+			snapshot: { ...snapshot, ledger: { ...snapshot.ledger, plannedCosts: plannedNeedsOf(costs) } },
+			costs,
+		};
+		expect(plannedCostsDataSchema.parse(overTheWire(data))).toEqual(data);
+		expect(plannedCostsDataSchema.parse(overTheWire({ snapshot, costs: [] })).costs).toEqual([]);
+	});
+
+	it("refuses a cost that isn't one", () => {
+		const snapshot = partnerSnapshot("gomez");
+		const bad = (cost: object) => plannedCostsDataSchema.safeParse({ snapshot, costs: [cost] }).success;
+		const good = costs.at(0);
+		expect(bad({ ...good })).toBe(true);
+		expect(bad({ ...good, amountCents: 0 })).toBe(false);
+		expect(bad({ ...good, amountCents: 1.5 })).toBe(false);
+		expect(bad({ ...good, kind: "maybe" })).toBe(false);
+		expect(bad({ ...good, date: "2026-02-30" })).toBe(false);
+		const withNeedOfZero = {
+			snapshot: {
+				...snapshot,
+				ledger: {
+					...snapshot.ledger,
+					plannedCosts: [{ id: "a", name: "A", costCents: 0, date: "2026-12-10" }],
+				},
+			},
+			costs: [],
+		};
+		expect(plannedCostsDataSchema.safeParse(withNeedOfZero).success).toBe(false);
+	});
+
+	it("takes a save and a remove with the press's id and nothing extra", () => {
+		const save = {
+			requestId: "r1",
+			name: "Repair",
+			amountCents: 100,
+			kind: "need",
+			date: "2026-12-10",
+			event: null,
+		};
+		expect(plannedSaveBodySchema.safeParse(save).success).toBe(true);
+		expect(plannedSaveBodySchema.safeParse({ ...save, id: "p1", basis: "b" }).success).toBe(true);
+		expect(plannedSaveBodySchema.safeParse({ ...save, extra: 1 }).success).toBe(false);
+		expect(plannedSaveBodySchema.safeParse({ ...save, kind: "x" }).success).toBe(false);
+		expect(plannedSaveBodySchema.safeParse({ ...save, date: "tomorrow" }).success).toBe(false);
+		expect(plannedSaveBodySchema.safeParse({ ...save, requestId: "" }).success).toBe(false);
+		expect(plannedRemoveBodySchema.safeParse({ requestId: "r2", basis: "b" }).success).toBe(true);
+		expect(plannedRemoveBodySchema.safeParse({ requestId: "r2" }).success).toBe(false);
+	});
+
+	it("every answer round-trips", () => {
+		const saves = [
+			{ kind: "saved", id: "p1", change: "created" },
+			{ kind: "refused", errors: { name: "x" }, first: "name" },
+			{ kind: "stale", message: "m" },
+			{ kind: "gone", message: "m" },
+			{ kind: "not yours", message: "m" },
+			{ kind: "full", message: "m" },
+		];
+		for (const answer of saves) expect(plannedSaveResultSchema.parse(overTheWire(answer))).toEqual(answer);
+		const removes = [
+			{ kind: "removed", same: false },
+			{ kind: "stale", message: "m" },
+			{ kind: "not yours", message: "m" },
+		];
+		for (const answer of removes)
+			expect(plannedRemoveResultSchema.parse(overTheWire(answer))).toEqual(answer);
+		expect(plannedRemoveResultSchema.safeParse({ kind: "full", message: "m" }).success).toBe(false);
 	});
 });
 
