@@ -2,8 +2,7 @@
 
 A place to list what the household owes and see **when it will be paid off**: cards, loans, store deals with a deadline, payment
 plans and money owed to a person. The app works out the dates and amounts ([MR-420 to MR-425](./money-rules)); nobody has to do
-the arithmetic. This is part 2: the pure maths and the page's words in `packages/core`, and now the saved list and its API in the Worker. The page
-itself is built on these seams in a later part.
+the arithmetic. The pure maths and the page's words are in `packages/core`, the saved list and its API in the Worker, and the page itself in `apps/web`.
 
 ## In plain words
 
@@ -56,6 +55,44 @@ itself is built on these seams in a later part.
 - `packages/core/src/debts-page.ts`: `debtsPage`, the page's view model, for an admin or a member.
 - Tests: `packages/core/test/debts*.test.ts`, and the golden fixtures for MR-420 to MR-425 in `packages/mocks/test/golden.test.ts`.
 - Decision: [ADR 0038](./adr/0038-debts-and-the-payoff-plan-in-core).
+
+## Using the Debts page
+
+**Debts** is in the page list on the side (and in the Menu on a phone), after Savings plans. Everyone in the household can read it; only the admin sees the
+buttons that add or change a debt.
+
+- **At the top**, a store deal that ends within 60 days gets a reminder card: how many days are left, how much you owe, and how much to set aside from each
+  paycheck left before the deadline to pay it in full. At 30 days it says so again, and after the deadline it says the deal has ended and to check the
+  statement. The reminder always says the stage in words ("Ends within 60 days", "Ends within 30 days", "Past the deadline").
+- **Totals** show what is owed in all and what the monthly payments add up to. Both are drawn as money out, red with a minus. The page says the balances are
+  what was last typed in, and that the plan counts from today.
+- **The payoff plan** says in a sentence when everything is paid off, or that it never is at these payments. Type an amount in **Extra each month** to see
+  the date move as you type (a screen reader is told the new plan when you leave the field, not at each key); the plan is worked out on the page from the same maths the server uses, so nothing is saved by trying a number. Under it, two
+  ways to pay are side by side: **Highest rate first** (the plan) and **Smallest balance first**, each with its date, the time left, the interest and the
+  order the debts are cleared. Warnings are in plain words: a debt with no set payment is left out of the date, and a missed store-deal deadline says what
+  was added back.
+- **Each debt** is a card: its name, its kind in words, what is owed, the payment, the rate and the deadline or last day. A store deal shows how many days
+  its deal has left. A debt paid off moves to **Paid off** with the day it was paid.
+- **Add a debt** (admin): pick the kind first and the form shows only what that kind has. A credit card has a rate and a payment; a loan also has the day of
+  the last payment; a store deal has a deadline and the interest held back so far; a payment plan has an optional rate and end day; money owed to a person
+  has no rate. Every field has a visible label and a hint. A mistake is written under its own field and listed at the top of the form, in the same words
+  the server uses. You may link the debt to a bill on the Recurring items list, so that marking it paid off also ends that bill.
+- **Change** (admin) opens the same form with what is saved. If someone changed the debt meanwhile, the page says so and reads the list again.
+- **Mark paid off** (admin) asks first, on the page (a group named by its question, with a button named for the debt, "Yes, mark &lt;name&gt; paid off"): it sets the balance to $0.00, ends the linked payment today and keeps the debt on the list as paid off.
+  A paid-off debt cannot be changed.
+
+## On the web (developers)
+
+- The page is `apps/web/src/pages/debts/`: `debts-controller.ts` (signals over the data source), `DebtsPage.tsx` (a pure `DebtsView` that the gallery's
+  `g-debts` states and the component tests draw), `debts-form.ts` (the typed text into cents and basis points, then core's `debtCheck`; which fields each kind
+  shows is `DEBT_FORM_FIELDS`, and a test holds it to what `debtCheck` accepts) and `debts-words.ts`.
+- The data source has `debts(extraCents)`, `addDebt`, `editDebt` and `markDebtPaidOff`. The mock (`data/mock-debts.ts`) uses the same core checks as the
+  Worker and `?debts=list|empty|promo|never|kinds` picks a household. The shared contract test runs the same cases against the mock and the Worker.
+- The extra money is typed on the page, and `debtsPage` runs again on the snapshot the Worker returned, so the plan moves without a request; the next read
+  asks the server with the amount typed.
+- The form's list of payments to link comes from the Recurring items read (admin only), minus the ones another debt uses and any paycheck. If that read
+  fails the form says so and leaves an existing link as it is.
+- Not here: the Help page has no index of pages, so Debts has no Help entry; the family loan is not in this list.
 
 ## The API (Worker)
 

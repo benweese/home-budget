@@ -18,6 +18,7 @@ import type {
 	RecurringScenario,
 	MovementsScenario,
 	PlansScenario,
+	DebtsScenario,
 	PlannedScenario,
 	SettingsScenario,
 } from "@home-budget/mocks";
@@ -80,6 +81,8 @@ export interface MockOptions {
 	readonly envelopes?: EnvelopesScenario;
 	/** Which plans the Savings plans page starts with (`?plans=list|empty|lean`); none = the usual household. */
 	readonly plans?: PlansScenario;
+	/** Which debts the Debts page starts with (`?debts=list|empty|promo|never|kinds`); none = the usual household. */
+	readonly debts?: DebtsScenario;
 	/** Which planned costs the Planned costs page starts with (`?planned=list|empty`); none = nothing planned, so every other page reads the ordinary household. */
 	readonly planned?: PlannedScenario;
 	/** `?tax=off`: a household whose sales tax rate is 0, so the checks add no tax and the page has no "No sales tax" box (MR-182). */
@@ -155,6 +158,15 @@ export const MOCK_ENVELOPES_STARTS = [
 	"goals",
 ] as const satisfies readonly EnvelopesScenario[];
 
+/** The households the mock Debts page can start with (`?debts=...`). */
+export const MOCK_DEBTS_STARTS = [
+	"list",
+	"empty",
+	"promo",
+	"never",
+	"kinds",
+] as const satisfies readonly DebtsScenario[];
+
 /** The households the mock Savings plans page can start with (`?plans=...`). */
 export const MOCK_PLANS_STARTS = ["list", "empty", "lean"] as const satisfies readonly PlansScenario[];
 
@@ -225,6 +237,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const settings = MOCK_SETTINGS_STARTS.find((s) => s === params.get("settings"));
 	const envelopes = MOCK_ENVELOPES_STARTS.find((s) => s === params.get("envelopes"));
 	const plans = MOCK_PLANS_STARTS.find((s) => s === params.get("plans"));
+	const debts = MOCK_DEBTS_STARTS.find((s) => s === params.get("debts"));
 	const planned = MOCK_PLANNED_STARTS.find((s) => s === params.get("planned"));
 	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
 	const insights = MOCK_INSIGHTS_STARTS.find((s) => s === params.get("insights"));
@@ -267,6 +280,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 				: { envelopes: fromSetup.envelopes }
 			: { envelopes }),
 		...(plans === undefined ? {} : { plans }),
+		...(debts === undefined ? {} : { debts }),
 		...(planned === undefined ? {} : { planned }),
 		...(movements === undefined ? {} : { movements }),
 		...(insights === undefined ? {} : { insights }),

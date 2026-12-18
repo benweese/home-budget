@@ -60,6 +60,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/bill-calendar",
 		"/envelopes",
 		"/plans",
+		"/debts",
 		"/planned-costs",
 		"/what-if",
 		"/bob",
@@ -110,6 +111,7 @@ test("the sidebar's list is the everyday pages, in the order the owner chose, fo
 		["/bill-calendar", "Bill calendar"],
 		["/envelopes", "Envelopes"],
 		["/plans", "Savings plans"],
+		["/debts", "Debts"],
 		["/planned-costs", "Planned costs"],
 		["/what-if", "What if"],
 		["/bob", "Ask Bob"],
@@ -243,12 +245,14 @@ test("desktop, admin: the sidebar is one flat list of the everyday pages in orde
 		"Bill calendar",
 		"Envelopes",
 		"Savings plans",
+		"Debts",
 		"Planned costs",
 		"What if",
 		"Ask Bob",
 	]);
 	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([
 		"page",
+		null,
 		null,
 		null,
 		null,
@@ -265,6 +269,7 @@ test("desktop, admin: the sidebar is one flat list of the everyday pages in orde
 		"/bill-calendar?as=admin",
 		"/envelopes?as=admin",
 		"/plans?as=admin",
+		"/debts?as=admin",
 		"/planned-costs?as=admin",
 		"/what-if?as=admin",
 		"/bob?as=admin",
@@ -303,6 +308,7 @@ test("desktop, admin: on a Manage page no page link is marked, and the foot link
 	await page.viewport(1280, 900);
 	const root = await readyShell("/cards", "?as=admin");
 	expect(visibleNavLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([
+		null,
 		null,
 		null,
 		null,
@@ -361,6 +367,7 @@ test("desktop, member: the same pages, no Reconcile, editors, Settings or Manage
 		"Bill calendar",
 		"Envelopes",
 		"Savings plans",
+		"Debts",
 		"Planned costs",
 		"What if",
 		"Ask Bob",
@@ -399,6 +406,7 @@ test("phone, admin: the Menu panel has the same pages and the Account link under
 		"Bill calendar",
 		"Envelopes",
 		"Savings plans",
+		"Debts",
 		"Planned costs",
 		"What if",
 		"Ask Bob",
@@ -411,7 +419,7 @@ test("phone, admin: the Menu panel has the same pages and the Account link under
 	await page.viewport(1280, 900);
 	// Widened, the panel closes and the same navigation is the sidebar column, with the same pages.
 	await expect.poll(() => root.querySelector("dialog.site-panel")).toBeNull();
-	await expect.poll(() => visibleNavLinks(root).length).toBe(9);
+	await expect.poll(() => visibleNavLinks(root).length).toBe(10);
 	expect(root.querySelectorAll('nav[aria-label="Switch page"]')).toHaveLength(1);
 	expect(root.querySelector(".tab-bar")).toBeNull();
 });
@@ -441,7 +449,7 @@ test("keyboard, desktop: Tab walks the pages in order, then the Account link; En
 	if (!(first instanceof HTMLElement)) throw new Error("no sidebar");
 	first.focus();
 	const walked: (string | null | undefined)[] = [pageName(document.activeElement?.textContent)];
-	for (let i = 0; i < 9; i++) {
+	for (let i = 0; i < 10; i++) {
 		await userEvent.tab();
 		walked.push(pageName(document.activeElement?.textContent));
 	}
@@ -452,6 +460,7 @@ test("keyboard, desktop: Tab walks the pages in order, then the Account link; En
 		"Bill calendar",
 		"Envelopes",
 		"Savings plans",
+		"Debts",
 		"Planned costs",
 		"What if",
 		"Ask Bob",

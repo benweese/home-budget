@@ -29,6 +29,7 @@ import "../../src/pages/money-movements/money-movements.css";
 import "../../src/pages/bob/bob.css";
 import "../../src/pages/flags/flags.css";
 import "../../src/pages/plans/plans.css";
+import "../../src/pages/debts/debts.css";
 import "../../src/pages/planned/planned.css";
 import "../../src/pages/year-review/year-review.css";
 import "../../src/pages/recap/recap.css";

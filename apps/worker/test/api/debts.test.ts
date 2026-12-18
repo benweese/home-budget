@@ -221,7 +221,7 @@ describe("GET /api/debts", () => {
 
 describe("POST /api/debts", () => {
 	test("adds a debt of each kind, and the audit line says who, when, and the row after", async () => {
-		const shapes: object[] = [
+		const shapes: { name: string; [field: string]: unknown }[] = [
 			CARD,
 			{
 				name: "Test Loan",
@@ -263,7 +263,7 @@ describe("POST /api/debts", () => {
 			});
 			expect(String(lines[0]?.at)).toBe("2026-12-03T15:00:00.000Z");
 			expect(JSON.parse(String(lines[0]?.after))).toMatchObject({
-				name: (debt as { name: string }).name,
+				name: debt.name,
 				recurringId: null,
 			});
 		}

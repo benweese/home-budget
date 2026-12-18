@@ -1,0 +1,221 @@
+/* The Debts page (both people read it, the admin changes it): store-deal reminders first, then what is owed, the payoff plan and its
+   comparison, then each debt. One column in reading order on a phone; from 40rem the debts sit two across. Money out is red with a
+   minus (the Money component); every status has words. Colours, sizes and spacing come from the tokens; no animation; no inline
+   styles (the CSP). */
+
+.debts {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.debts > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.debts-body,
+.debts-main,
+.debts-section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+}
+.debts-body {
+	width: 100%;
+	max-width: 80rem;
+}
+.debts-section {
+	gap: var(--hb-space-3);
+}
+.debts-main[hidden] {
+	display: none;
+}
+.debts-body > *,
+.debts-main > *,
+.debts-section > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.debts-muted {
+	color: var(--hb-color-text-muted);
+	margin: 0;
+}
+
+/* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
+.debts-notice-box:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+.debts-notice-box:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.debts-working {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}
+.debts-stale {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+
+.debts-glance,
+.debts-payoff {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	max-width: 56rem;
+}
+.debts-glance > *,
+.debts-payoff > * {
+	margin: 0;
+	min-width: 0;
+}
+.debts-headline {
+	font-size: var(--hb-text-lg);
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+.debts-warnings ul {
+	margin: 0;
+	padding-inline-start: 1.25rem;
+}
+.debts-compare-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+@media (min-width: 40rem) {
+	.debts-compare-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+.debts-plan-block {
+	display: grid;
+	gap: var(--hb-space-2);
+	align-content: start;
+}
+.debts-plan-block > * {
+	margin: 0;
+	min-width: 0;
+}
+
+.debts-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+@media (min-width: 40rem) {
+	.debts-list {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+	}
+}
+.debts-card,
+.debts-reminder {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	align-content: start;
+	min-width: 0;
+}
+.debts-card > *,
+.debts-reminder > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
+.debts-reminder[data-stage="past_due"] {
+	border-top: 4px solid var(--hb-color-bad);
+}
+.debts-reminder[data-stage="thirty"] {
+	border-top: 4px solid var(--hb-color-tight);
+}
+.debts-name,
+.debts-line {
+	overflow-wrap: anywhere;
+}
+.debts-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1) var(--hb-space-2);
+}
+.debts-facts {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+	margin: 0;
+}
+.debts-fact {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: var(--hb-space-1) var(--hb-space-3);
+}
+.debts-fact dt {
+	color: var(--hb-color-text-muted);
+}
+.debts-fact dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.debts-card[data-status="paid_off"] {
+	opacity: 1;
+}
+.debts-add {
+	justify-self: start;
+}
+.debts-empty {
+	display: grid;
+	gap: var(--hb-space-2);
+	max-width: 40rem;
+}
+.debts-empty > * {
+	margin: 0;
+}
+.debts-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+.debts-actions > span {
+	max-width: 100%;
+}
+.debts-confirm {
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+}
+.debts-confirm > * {
+	margin: 0;
+}
+
+.debts-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+	max-width: 40rem;
+}
+.debts-form > *,
+.debts-fields > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
+.debts-fields {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}

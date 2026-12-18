@@ -103,6 +103,7 @@ import {
 	reconcileRecurring,
 	reconcileSnapshot,
 	followDays,
+	recurringSnapshot,
 	shiftLedgerSnapshot,
 	shiftDashboardFacts,
 	shiftDay,
@@ -168,6 +169,7 @@ import { createMockYearReview } from "./mock-year-review.ts";
 import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
 import { createMockSettings, type MockSettings } from "./mock-settings.ts";
 import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelope-editor.ts";
+import { createMockDebts, type MockDebts } from "./mock-debts.ts";
 import { createMockPlans, type MockPlans } from "./mock-plans.ts";
 import { createMockPlanned } from "./mock-planned.ts";
 import { createMockBorrow } from "./mock-borrow.ts";
@@ -224,6 +226,7 @@ export interface MockDataSource extends DataSource {
 	/** What the Worker would write in the audit log for each Envelopes change, in order: who, what, and the envelope's id. */
 	envelopeAudit: MockEnvelopeEditor["envelopeAudit"];
 	planAudit: MockPlans["planAudit"];
+	debtAudit: MockDebts["debtAudit"];
 	/** The money movements the Money movements page removed (archived, not deleted), oldest first. */
 	archivedMovements: MockMovements["archivedMovements"];
 	/**
@@ -1399,6 +1402,15 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			start: options.plans,
 			clock,
 			days,
+			fail: () => (broken ? unreachable() : undefined),
+		}),
+		...createMockDebts({
+			role,
+			start: options.debts,
+			clock,
+			timeZone: reconcileStart.timeZone,
+			days,
+			recurringItems: () => recurringSnapshot(options.recurring ?? "list").items,
 			fail: () => (broken ? unreachable() : undefined),
 		}),
 		...createMockMovements(role, options.movements, () => (broken ? unreachable() : undefined)),

@@ -24,6 +24,7 @@ import { BobPage } from "./pages/bob/BobPage.tsx";
 import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
 import { ReportPage } from "./pages/report/ReportPage.tsx";
 import { BillCalendarPage } from "./pages/bill-calendar/BillCalendarPage.tsx";
+import { DebtsPage } from "./pages/debts/DebtsPage.tsx";
 import { PlannedPage } from "./pages/planned/PlannedPage.tsx";
 import { PlansPage } from "./pages/plans/PlansPage.tsx";
 import { WhatIfPage } from "./pages/what-if/WhatIfPage.tsx";
@@ -374,6 +375,23 @@ export function PlansRoute({ load = getDataSource }: { load?: () => Promise<Data
 	);
 }
 
+/** Debts: both people read the household's list (the Worker answers the role in `page.canEdit`), so it needs no role here. */
+export function DebtsRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <DebtsPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Debts</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
 /** Planned costs: both people use it (the adder or the admin changes a row), so it needs no role here. */
 export function PlannedCostsRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const [state, retry] = useLoaded(load);
@@ -655,6 +673,12 @@ export const routes: readonly Route[] = [
 		title: "Savings plans",
 		nav: "Savings plans",
 		render: () => <PlansRoute />,
+	},
+	{
+		path: PATHS.debts,
+		title: "Debts",
+		nav: "Debts",
+		render: () => <DebtsRoute />,
 	},
 	{
 		path: PATHS.planned,

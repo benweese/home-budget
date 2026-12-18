@@ -52,6 +52,8 @@ import {
 	fundCorrectionResultSchema,
 	fundGoalResultSchema,
 	fundCorrectionUndoResultSchema,
+	debtsResponseSchema,
+	debtWriteResultSchema,
 	planWriteResultSchema,
 	plansSnapshotSchema,
 	fundMoneyResultSchema,
@@ -107,6 +109,11 @@ import type {
 	AccountResult,
 	BugReportBody,
 	BugReportStatus,
+	DebtCreateBody,
+	DebtEditBody,
+	DebtPaidOffBody,
+	DebtsResponse,
+	DebtWriteResult,
 	PlanWriteResult,
 	AliasApplyPreviewBody,
 	AliasCleanupBody,
@@ -519,7 +526,11 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 	};
 	const client = hc<AppType>(base, { fetch: sendWithLogin });
 	/** A POST with a JSON body, for the routes the typed client doesn't know yet. */
-	const sendJson = (url: string, body: unknown, method: "POST" | "PUT" = "POST"): Promise<Response> =>
+	const sendJson = (
+		url: string,
+		body: unknown,
+		method: "POST" | "PUT" | "PATCH" = "POST",
+	): Promise<Response> =>
 		sendWithLogin(url, {
 			method,
 			headers: { "Content-Type": "application/json" },
@@ -1285,6 +1296,35 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		writePlan: (requestId: string, proposal: PlanProposal): Promise<PlanWriteResult> =>
 			call(async () =>
 				parsed(await sendJson(`${base}/api/plans`, { requestId, proposal }), planWriteResultSchema),
+			),
+
+		// The Debts routes: one read (the extra money a month in the query) and three admin writes. A refusal, a stale debt and a gone
+		// one are 200 answers; a Member's write is a 403 the Worker gives before it reads the body.
+		debts: (extraCents: number): Promise<DebtsResponse> =>
+			call(async () =>
+				parsed(
+					await sendWithLogin(`${base}/api/debts?extra=${encodeURIComponent(String(extraCents))}`),
+					debtsResponseSchema,
+				),
+			),
+
+		addDebt: (body: DebtCreateBody): Promise<DebtWriteResult> =>
+			call(async () => parsed(await sendJson(`${base}/api/debts`, body), debtWriteResultSchema)),
+
+		editDebt: (id: string, body: DebtEditBody): Promise<DebtWriteResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/debts/${encodeURIComponent(id)}`, body, "PATCH"),
+					debtWriteResultSchema,
+				),
+			),
+
+		markDebtPaidOff: (id: string, body: DebtPaidOffBody): Promise<DebtWriteResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/debts/${encodeURIComponent(id)}/paid-off`, body),
+					debtWriteResultSchema,
+				),
 			),
 
 		// The Envelopes routes, the same way (by path, the id URL-encoded by hand).

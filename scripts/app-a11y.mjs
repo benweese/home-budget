@@ -2080,6 +2080,141 @@ interactions.push(
 	},
 );
 
+// Debts (/debts): the Member's list (read only), the admin's with its buttons, a store-deal reminder at 60 days and at 30 days and past due, a plan that never pays off, extra money typed, every kind's form, a mistake on its field, a debt added, Mark paid off asking first, and nothing yet.
+const DEBTS = "debts?as=admin";
+const onDebts =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("heading", { name: "What you owe", level: 2 }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const pickKind = (label) => async (page) => {
+	await page.getByLabel("What kind of debt is it?").selectOption({ label });
+};
+interactions.push(
+	{
+		name: "debts: the Member's list, read only",
+		path: "debts?as=member",
+		forced: true,
+		run: onDebts((p) => p.getByText("Only the admin adds or changes a debt.").waitFor({ timeout: 5_000 })),
+	},
+	{
+		name: "debts: the admin's list with a store deal reminder",
+		path: DEBTS,
+		forced: true,
+		run: onDebts((p) => p.getByRole("heading", { name: "Store deals to watch" }).waitFor({ timeout: 5_000 })),
+	},
+	{
+		name: "debts: reminders at 30 days and past the deadline",
+		path: "debts?as=admin&debts=promo",
+		run: onDebts((p) => p.getByText("Past the deadline").first().waitFor({ timeout: 5_000 })),
+	},
+	{
+		name: "debts: a debt that never pays off",
+		path: "debts?as=member&debts=never",
+		forced: true,
+		run: onDebts((p) =>
+			p.getByText("Does not pay off at these payments").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "debts: one of every kind",
+		path: "debts?as=admin&debts=kinds",
+		run: onDebts(),
+	},
+	{
+		name: "debts: extra money a month typed",
+		path: DEBTS,
+		run: onDebts(
+			(p) => p.getByLabel("Extra each month").fill("250"),
+			(p) => p.getByText("with $250.00 extra a month").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "debts: extra money that is not an amount",
+		path: DEBTS,
+		run: onDebts(
+			(p) => p.getByLabel("Extra each month").fill("lots"),
+			(p) => p.getByText("like 12.50").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "debts: Add a debt open (a credit card)",
+		path: DEBTS,
+		forced: true,
+		run: onDebts(press("Add a debt"), (p) =>
+			p.getByRole("heading", { name: "Add a debt", level: 2 }).waitFor(),
+		),
+	},
+	{
+		name: "debts: the form for a store deal",
+		path: DEBTS,
+		run: onDebts(press("Add a debt"), pickKind("Store deal"), (p) =>
+			p.getByLabel("Deadline of the deal").waitFor(),
+		),
+	},
+	{
+		name: "debts: the form for a loan with an end day",
+		path: DEBTS,
+		run: onDebts(press("Add a debt"), pickKind("Loan with an end day"), (p) =>
+			p.getByLabel("Day of the last payment").waitFor(),
+		),
+	},
+	{
+		name: "debts: the form for money owed to a person",
+		path: DEBTS,
+		run: onDebts(press("Add a debt"), pickKind("Owed to a person")),
+	},
+	{
+		name: "debts: every mistake on its field",
+		path: DEBTS,
+		forced: true,
+		run: onDebts(press("Add a debt"), press("Save the debt"), (p) =>
+			p.getByText("Type a name for this debt.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "debts: a debt added",
+		path: DEBTS,
+		run: onDebts(
+			press("Add a debt"),
+			(p) => p.getByLabel("Name", { exact: true }).fill("Test Card"),
+			(p) => p.getByLabel("What is owed now").fill("500"),
+			(p) => p.getByLabel("Yearly rate (%)").fill("20"),
+			(p) => p.getByLabel("Payment each month").fill("25"),
+			press("Save the debt"),
+			(p) => p.getByRole("heading", { name: "Test Card" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "debts: Change a debt",
+		path: DEBTS,
+		run: onDebts(press("Change Example Card"), (p) =>
+			p.getByRole("heading", { name: "Change this debt" }).waitFor(),
+		),
+	},
+	{
+		name: "debts: Mark paid off asks first",
+		path: DEBTS,
+		forced: true,
+		run: onDebts(press("Mark paid off: Uncle Fester"), (p) =>
+			p.getByText("Mark this debt paid off?").waitFor(),
+		),
+	},
+	{
+		name: "debts: marked paid off",
+		path: DEBTS,
+		run: onDebts(press("Mark paid off: Uncle Fester"), press("Yes, mark Uncle Fester paid off"), (p) =>
+			p.getByText("Marked paid off.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "debts: none yet",
+		path: "debts?as=admin&debts=empty",
+		run: onDebts((p) => p.getByRole("heading", { name: "No debts yet" }).waitFor()),
+	},
+);
+
 // Savings plans (/plans): the Member's list, the Admin's (the private plan as an amount only), the form open, every mistake on its field, a Check with its options, a plan saved, nothing fitting, Close asking first and closing, money set aside, and the menu.
 const PLANS = "plans?as=member";
 const onPlans =
@@ -3532,6 +3667,11 @@ const result = await runA11yChecks({
 				"plans?as=member&plans=lean",
 				"plans?as=member&mock=loading",
 				"plans?as=member&mock=error",
+				"debts?as=admin",
+				"debts?as=member",
+				"debts?as=admin&debts=empty",
+				"debts?as=admin&mock=loading",
+				"debts?as=admin&mock=error",
 				"plans",
 				"planned-costs?as=admin&planned=list",
 				"planned-costs?as=member&planned=list",
