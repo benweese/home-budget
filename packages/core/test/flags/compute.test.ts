@@ -102,9 +102,13 @@ describe("computeFlags", () => {
 	});
 });
 
+/** The planted flags as `flagsFor` counts them: the gym's "hasn't shown up" flag gives way to its "Probably ended?" question (MR-391). */
+const shown = () =>
+	computeFlags(planted()).filter((f) => !(f.rule === "missing-bill" && f.subject.recurringId === "gym"));
+
 describe("flagsFor", () => {
 	it("filters the dismissed ones and counts them", () => {
-		const raw = computeFlags(planted());
+		const raw = shown();
 		const view = flagsFor(raw, options({ dismissed: new Set([raw[0]?.id ?? ""]) }));
 		expect(view.flags).toHaveLength(raw.length - 1);
 		expect(view.flags.map((f) => f.id)).not.toContain(raw[0]?.id);
@@ -112,7 +116,7 @@ describe("flagsFor", () => {
 	});
 
 	it("caps what is shown, after the dismissed are out, and says how many more", () => {
-		const raw = computeFlags(planted());
+		const raw = shown();
 		expect(raw.length).toBeGreaterThan(3);
 		const view = flagsFor(raw, options({ maxFlags: 3 }));
 		expect(view.flags).toHaveLength(3);

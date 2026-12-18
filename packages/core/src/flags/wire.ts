@@ -87,6 +87,7 @@ const facts: z.ZodType<FlagFacts> = z.union([
 		amountCents: cents,
 		cycles: days,
 		firstDueDate: day,
+		firstScheduledDate: day,
 		lastDueDate: day,
 		daysSinceLast: days,
 	}),

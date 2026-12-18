@@ -807,6 +807,7 @@ describe("a bill that probably ended asks whether to give it a last day (MR-390)
 				amountCents: Math.abs(item.amountCents),
 				cycles: 3,
 				firstDueDate: parseIsoDate("2026-09-20"),
+				firstScheduledDate: parseIsoDate("2026-09-20"),
 				lastDueDate: parseIsoDate("2026-11-20"),
 				daysSinceLast: 13,
 			},
@@ -906,16 +907,52 @@ describe("a bill that probably ended asks whether to give it a last day (MR-390)
 		await expect.element(page.getByRole("button", { name: /^Yes, it ended: / })).toBeVisible();
 	});
 
-	test("an item that changed or is gone says so and ends nothing", async () => {
+	test("an item that changed says so, ends nothing and reads the flags again", async () => {
 		const source = admin();
-		const { flag } = await endedFlag(source);
+		const { flag, item } = await endedFlag(source);
+		let reads = 0;
 		const wrapped: DataSource = {
 			...withFlag(source, flag, () => false),
+			flagsSnapshot: () => {
+				reads += 1;
+				return withFlag(source, flag, () => false).flagsSnapshot();
+			},
 			endRecurring: () => Promise.resolve({ kind: "stale", message: "That item changed." }),
 		};
 		const { root } = await open(wrapped);
 		await waitForList(root);
+		const before = reads;
 		await page.getByRole("button", { name: /^Yes, it ended: / }).click();
-		await expect.element(page.getByRole("alert")).toBeVisible();
+		await expect
+			.element(page.getByRole("alert"))
+			.toHaveTextContent(
+				"That recurring item changed or is gone, so nothing was saved. The flags were checked again.",
+			);
+		expect(reads).toBeGreaterThan(before);
+		const after = (await source.recurringSnapshot()).items.find((i) => i.id === item.id);
+		expect(after?.schedule.end).toBe(item.schedule.end);
+	});
+
+	test("an item that is gone from the Recurring page says so and ends nothing", async () => {
+		const source = admin();
+		const { flag } = await endedFlag(source);
+		let ended = false;
+		const wrapped: DataSource = {
+			...withFlag(source, flag, () => false),
+			recurringSnapshot: async () => ({ ...(await source.recurringSnapshot()), items: [] }),
+			endRecurring: () => {
+				ended = true;
+				return source.endRecurring("x", "y", "z", null);
+			},
+		};
+		const { root } = await open(wrapped);
+		await waitForList(root);
+		await page.getByRole("button", { name: /^Yes, it ended: / }).click();
+		await expect
+			.element(page.getByRole("alert"))
+			.toHaveTextContent(
+				"That recurring item changed or is gone, so nothing was saved. The flags were checked again.",
+			);
+		expect(ended).toBe(false);
 	});
 });

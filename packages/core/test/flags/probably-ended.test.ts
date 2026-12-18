@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
 	FLAG_LIMITS,
 	computeFlags,
+	flagsFor,
 	endDayFor,
 	explainFlag,
 	flagForViewer,
@@ -39,6 +40,7 @@ describe("probably-ended (MR-390)", () => {
 				amountCents: 4500,
 				cycles: 3,
 				firstDueDate: d("2026-09-20"),
+				firstScheduledDate: d("2026-09-20"),
 				lastDueDate: d("2026-11-20"),
 				daysSinceLast: 13,
 			},
@@ -103,8 +105,9 @@ describe("probably-ended (MR-390)", () => {
 	});
 
 	it("stays quiet when the entries start after the first of the three days", () => {
-		expect(run([gym()], [], { entriesFrom: d("2026-09-21") })).toEqual([]);
-		expect(run([gym()], [], { entriesFrom: d("2026-09-20") })).toHaveLength(1);
+		// A charge may post up to 3 days early, so the entries must reach back 3 days before the first of the three.
+		expect(run([gym()], [], { entriesFrom: d("2026-09-18") })).toEqual([]);
+		expect(run([gym()], [], { entriesFrom: d("2026-09-17") })).toHaveLength(1);
 	});
 
 	it("leaves alone what the missing-bill rule leaves alone, and an item with a last day", () => {
@@ -120,17 +123,49 @@ describe("probably-ended (MR-390)", () => {
 		const waterPaid = ["2026-09-20", "2026-10-20"].map((date) =>
 			charge(date, 7800, "Water", { recurring: { itemId: "water", scheduled: d(date) } }),
 		);
-		const rules = computeFlags(input({ recurring: [gym(), other], entries: waterPaid })).map(
-			(f) => `${f.rule}:${f.subject.recurringId ?? ""}`,
-		);
+		const raised = computeFlags(input({ recurring: [gym(), other], entries: waterPaid }));
+		const view = (dismissed: string[] = []) =>
+			flagsFor(raised, {
+				viewerId: "gomez",
+				dismissed: new Set(dismissed),
+				now: new Date("2026-12-03T18:00:00Z"),
+				timeZone: "America/Chicago",
+			});
+		const rules = view().flags.map((f) => `${f.rule}:${f.subject.recurringId ?? ""}`);
 		expect(rules).toContain("probably-ended:gym");
 		expect(rules).not.toContain("missing-bill:gym");
 		expect(rules).toContain("missing-bill:water");
+		// The shadowed flag is hidden, not "answered": it is not counted as dismissed.
+		expect(view().dismissedCount).toBe(0);
+		// Answering the question ("No, it's still going") brings the late-bill flag back: never no flag at all.
+		const ended = raised.find((f) => f.rule === "probably-ended")?.id ?? "";
+		const after = view([ended]);
+		expect(after.flags.map((f) => `${f.rule}:${f.subject.recurringId ?? ""}`)).toContain("missing-bill:gym");
+		expect(after.dismissedCount).toBe(1);
 		// A bill paid once in the three is only late, as before.
 		const late = computeFlags(input({ recurring: [gym()], entries: [paid("2026-09-20")] })).map(
 			(f) => f.rule,
 		);
 		expect(late).toEqual(["missing-bill"]);
+	});
+
+	it("ends before the first missed SCHEDULED day, which a shift to a business day may have moved", () => {
+		// Sat, Sep 19 shifted after is Mon, Sep 21: the end day must come before the 19th, not the 21st.
+		const shifted = (shift: "after" | "before") =>
+			gym({ schedule: { unit: "month", every: 1, day: 19, start: d("2026-01-01"), shift } });
+		const after = run([shifted("after")])[0];
+		expect(after?.facts).toMatchObject({
+			firstScheduledDate: d("2026-09-19"),
+			firstDueDate: d("2026-09-21"),
+		});
+		const facts = after?.facts;
+		if (facts?.rule !== "probably-ended") throw new Error("not a probably-ended flag");
+		expect(endDayFor(shifted("after"), facts.firstScheduledDate)).toEqual(d("2026-09-18"));
+		// Shifted before, a Sunday's day moves back to the Friday: the scheduled day is still the one that counts.
+		const before = run([
+			gym({ schedule: { unit: "month", every: 1, day: 20, start: d("2026-01-01"), shift: "before" } }),
+		])[0]?.facts;
+		expect(before).toMatchObject({ firstScheduledDate: d("2026-09-20"), firstDueDate: d("2026-09-18") });
 	});
 
 	it("ends an item the day before the first one missed, never before it starts", () => {

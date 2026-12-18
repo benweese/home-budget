@@ -123,6 +123,8 @@ export type FlagFacts =
 			readonly cycles: number;
 			/** The first and the last of those days (as the bank would see them). */
 			readonly firstDueDate: IsoDate;
+			/** The first one's scheduled day (before any shift to a business day): the day an end day must come before. */
+			readonly firstScheduledDate: IsoDate;
 			readonly lastDueDate: IsoDate;
 			readonly daysSinceLast: number;
 	  };

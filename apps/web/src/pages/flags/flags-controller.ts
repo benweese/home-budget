@@ -414,7 +414,7 @@ export function createFlagsController(
 				await fail(FLAG_WORDS.ruleStale);
 				return;
 			}
-			const last = endDayFor(record, facts.firstDueDate);
+			const last = endDayFor(record, facts.firstScheduledDate);
 			const result = await endRecurring.call(
 				source,
 				record.id,

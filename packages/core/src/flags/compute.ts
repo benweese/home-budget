@@ -33,23 +33,16 @@ import {
  */
 export function computeFlags(input: FlagsInput, options: FlagOptions = {}): RawFlag[] {
 	const limits = options.limits ?? FLAG_LIMITS;
-	const ended = probablyEndedFlags(input, limits);
-	// A bill that went unpaid three times running is one question ("Probably ended?"), not that and "hasn't shown up" too (MR-391).
-	const endedItems = new Set(
-		ended.flatMap((flag) => (flag.subject.recurringId === undefined ? [] : [flag.subject.recurringId])),
-	);
 	return [
 		...bigChargeFlags(input, limits),
 		...doubleChargeFlags(input, limits),
 		...newSubscriptionFlags(input, limits),
-		...missingBillFlags(input, limits).filter(
-			(flag) => flag.subject.recurringId === undefined || !endedItems.has(flag.subject.recurringId),
-		),
+		...missingBillFlags(input, limits),
 		...envelopePaceFlags(input, limits),
 		...canaryHitFlags(input),
 		...lookLaterFlags(input),
 		...priceUpFlags(input, limits),
-		...ended,
+		...probablyEndedFlags(input, limits),
 	].sort(compareFlags);
 }
 
@@ -125,14 +118,30 @@ export const FLAGS_EMPTY_TEXT = "Nothing looks off.";
 export function flagsFor(raw: readonly RawFlag[], options: FlagsForOptions): FlagsView {
 	const max = options.maxFlags ?? FLAG_LIMITS.maxFlags;
 	const today = dateInZone(options.now, options.timeZone);
-	const open = raw.filter((flag) => !options.dismissed.has(flag.id));
+	// A bill with an open "Probably ended?" question has no "hasn't shown up" flag too (MR-391). Answering the question ("No, it's still
+	// going") brings the late-bill flag back, so a bill that goes on being unpaid is never left with no flag at all.
+	const askedItems = new Set(
+		raw.flatMap((flag) =>
+			flag.rule === "probably-ended" &&
+			!options.dismissed.has(flag.id) &&
+			flag.subject.recurringId !== undefined
+				? [flag.subject.recurringId]
+				: [],
+		),
+	);
+	const shadowed = (flag: RawFlag): boolean =>
+		flag.rule === "missing-bill" &&
+		flag.subject.recurringId !== undefined &&
+		askedItems.has(flag.subject.recurringId);
+	const considered = raw.filter((flag) => !shadowed(flag));
+	const open = considered.filter((flag) => !options.dismissed.has(flag.id));
 	return {
 		today,
 		flags: open
 			.slice(0, max)
 			.map((flag) => flagForViewer(flag, options.viewerId, options.asked?.get(flag.id))),
 		moreCount: Math.max(0, open.length - max),
-		dismissedCount: raw.length - open.length,
+		dismissedCount: considered.length - open.length,
 		markedEntryIds: raw.filter((flag) => flag.rule === "look-later").flatMap((flag) => flag.subject.entryIds),
 		checkedText: `Checked ${formatMoment(updatedAtOf(options.now.getTime(), today, options.timeZone))}.`,
 		emptyText: FLAGS_EMPTY_TEXT,
