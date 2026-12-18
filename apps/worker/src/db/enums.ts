@@ -14,7 +14,7 @@ import type {
 	Shift,
 	Cadence,
 } from "@home-budget/core";
-import { MOVEMENT_KINDS } from "@home-budget/core";
+import { DEBT_KINDS, MOVEMENT_KINDS } from "@home-budget/core";
 
 /** Returns the list unchanged, but only compiles when it names every member of `T`. */
 export function allOf<T extends string>(): <const L extends readonly T[]>(
@@ -97,3 +97,9 @@ export type ReconcileUndoRowResult = (typeof RECONCILE_UNDO_ROW_RESULTS)[number]
  */
 export const OCCURRENCE_CHANGE_ACTIONS = ["skip", "override", "restore"] as const;
 export type OccurrenceChangeAction = (typeof OCCURRENCE_CHANGE_ACTIONS)[number];
+
+/** The kinds of debt (`debts.kind`, MR-390): fixed in core, the table's CHECK spells out the same words. */
+export { DEBT_KINDS };
+
+/** Whether a debt is still owed (`debts.status`). A debt is never deleted: paying it off sets `paid_off` and the day. */
+export const DEBT_STATUSES = ["active", "paid_off"] as const;

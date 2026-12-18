@@ -22,6 +22,8 @@ import {
 	BOB_ASK_KINDS,
 	BOB_CHANNELS,
 	CADENCE_KINDS,
+	DEBT_KINDS,
+	DEBT_STATUSES,
 	ENTRY_SOURCES,
 	ENTRY_STATUSES,
 	ENVELOPE_KINDS,
@@ -444,6 +446,74 @@ export const planDeposits = sqliteTable(
 		check("plan_deposits_created_at", isoTimestamp(t.createdAt)),
 		check("plan_deposits_archived_at", isoTimestamp(t.archivedAt)),
 		index("plan_deposits_envelope").on(t.envelopeId),
+	],
+);
+
+/**
+ * What the household owes (MR-390 to MR-395, ADR 0038): a card, a loan, a store deal with a deadline, a payment plan or money owed to
+ * a person. Edited in place (each change has an audit line with the row before and after); NEVER deleted: paying a debt off sets
+ * `status = 'paid_off'` and `ended_at`. The CHECKs mirror core's `debtCheck`, so a row the check would refuse cannot be saved by any
+ * other route. `balance_as_of` is the day the balance was last entered (the plan runs from today's date on that balance).
+ * `recurring_id` links the debt to the recurring item that pays it (null = none); paying the debt off ends that item.
+ */
+export const debts = sqliteTable(
+	"debts",
+	{
+		id: text("id").primaryKey(),
+		name: text("name").notNull(),
+		kind: text("kind").$type<(typeof DEBT_KINDS)[number]>().notNull(),
+		balanceCents: integer("balance_cents").notNull(),
+		balanceAsOf: text("balance_as_of").notNull(),
+		/** The yearly rate in basis points (2499 = 24.99%); 0 for none. */
+		aprBp: integer("apr_bp").notNull().default(0),
+		minimumCents: integer("minimum_cents").notNull(),
+		endDate: text("end_date"),
+		promoDeadline: text("promo_deadline"),
+		deferredInterestCents: integer("deferred_interest_cents").notNull().default(0),
+		status: text("status").$type<(typeof DEBT_STATUSES)[number]>().notNull().default("active"),
+		endedAt: text("ended_at"),
+		recurringId: text("recurring_id").references(() => recurring.id),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		check("debts_name", sql`length(${t.name}) BETWEEN 1 AND 60 AND ${t.name} = trim(${t.name})`),
+		check("debts_kind", oneOf(t.kind, DEBT_KINDS)),
+		check("debts_balance", sql`${wholeCents(t.balanceCents)} AND ${t.balanceCents} BETWEEN 0 AND 100000000`),
+		check("debts_balance_as_of", sql`${isoDate(t.balanceAsOf)} AND ${t.balanceAsOf} IS NOT NULL`),
+		check(
+			"debts_apr",
+			sql`typeof(${t.aprBp}) = 'integer' AND ${t.aprBp} BETWEEN 0 AND 10000 AND (${t.kind} <> 'informal' OR ${t.aprBp} = 0)`,
+		),
+		check(
+			"debts_minimum",
+			sql`${wholeCents(t.minimumCents)} AND ${t.minimumCents} BETWEEN 0 AND 100000000 AND (${t.kind} = 'informal' OR ${t.minimumCents} > 0)`,
+		),
+		check(
+			"debts_end_date",
+			sql`${isoDate(t.endDate)} AND (${t.endDate} IS NULL OR (${t.kind} IN ('fixed_term', 'installment', 'managed_plan') AND ${t.endDate} <= '2100-12-31')) AND (${t.kind} NOT IN ('fixed_term', 'installment') OR ${t.endDate} IS NOT NULL)`,
+		),
+		check(
+			"debts_promo_deadline",
+			sql`${isoDate(t.promoDeadline)} AND ((${t.kind} = 'promo_purchase' AND ${t.promoDeadline} IS NOT NULL AND ${t.promoDeadline} <= '2100-12-31') OR (${t.kind} <> 'promo_purchase' AND ${t.promoDeadline} IS NULL))`,
+		),
+		check(
+			"debts_deferred_interest",
+			sql`${wholeCents(t.deferredInterestCents)} AND ${t.deferredInterestCents} BETWEEN 0 AND 100000000 AND (${t.kind} = 'promo_purchase' OR ${t.deferredInterestCents} = 0)`,
+		),
+		check("debts_status", oneOf(t.status, DEBT_STATUSES)),
+		check(
+			"debts_ended_at",
+			sql`${isoDate(t.endedAt)} AND ((${t.status} = 'paid_off') = (${t.endedAt} IS NOT NULL))`,
+		),
+		check("debts_created_at", sql`${isoTimestamp(t.createdAt)} AND ${t.createdAt} IS NOT NULL`),
+		check("debts_updated_at", sql`${isoTimestamp(t.updatedAt)} AND ${t.updatedAt} IS NOT NULL`),
+		// A payment rule belongs to one debt, ever.
+		uniqueIndex("debts_recurring_idx").on(t.recurringId),
+		index("debts_status_idx").on(t.status),
 	],
 );
 
@@ -1213,4 +1283,5 @@ export const TABLES = [
 	flagAsks,
 	entryFlagMarks,
 	occurrenceChanges,
+	debts,
 ] as const;

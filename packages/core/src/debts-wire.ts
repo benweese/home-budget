@@ -52,17 +52,19 @@ export const debtSchema: z.ZodType<Debt> = z.object({
 	endedAt: opt(day),
 });
 
-/** What the form sends. The length of the name and the kind's own rules are `debtCheck`'s, so only the shape is checked here. */
-export const debtInputSchema: z.ZodType<DebtInput> = z.object({
-	name: z.string().max(2_000),
-	kind,
-	balanceCents: z.number().int(),
-	aprBp: opt(z.number().int()),
-	minimumCents: z.number().int(),
-	endDate: opt(z.string().max(32)),
-	promoDeadline: opt(z.string().max(32)),
-	deferredInterestCents: opt(z.number().int()),
-});
+/** What the form sends. The length of the name and the kind's own rules are `debtCheck`'s, so only the shape is checked here (and a key it does not know is refused, never dropped). */
+export const debtInputSchema: z.ZodType<DebtInput> = z
+	.object({
+		name: z.string().max(2_000),
+		kind,
+		balanceCents: z.number().int(),
+		aprBp: opt(z.number().int()),
+		minimumCents: z.number().int(),
+		endDate: opt(z.string().max(32)),
+		promoDeadline: opt(z.string().max(32)),
+		deferredInterestCents: opt(z.number().int()),
+	})
+	.strict();
 
 export const debtsSnapshotSchema: z.ZodType<DebtsSnapshot> = z.object({
 	today: day,

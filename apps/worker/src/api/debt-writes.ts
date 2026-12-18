@@ -1,0 +1,469 @@
+/**
+ * The writes behind the Debts page (MR-390 to MR-395, ADR 0038): add a debt, change one, mark one paid off. Admin only (the route
+ * calls `requireAdmin` first). Core decides what a debt may be (`debtCheck`, run again here on the Worker's own words, and the table's
+ * CHECKs say the same); this file persists exactly that, in one `db.batch`, with an audit line that holds the row before and after, the
+ * request id, a hash of what was asked and the answer. So a repeat of the same press (same request id) gets the first answer back and
+ * writes nothing; the same id for something else, or from someone else, is a 409.
+ *
+ * A change goes through only while the row is still as the page read it: the audit line is written only when the row's `updated_at`
+ * is the `basis` the page sent and no line has this request id, and the UPDATE only when that line exists. A page that went stale
+ * between the check and the write writes nothing and is told `stale`. A new debt's id is made from the request id, so two copies of
+ * one press can only insert once.
+ *
+ * Nothing is deleted. Marking a debt paid off sets `status`, `ended_at` and a balance of 0 (the audit line keeps the balance it had),
+ * and ends the recurring item that pays it with the Recurring page's own writers (`persistItemEnd`, or `persistItemRemove` for an item
+ * that has not started yet), never a second copy of that code. The item is ended first: if the debt's own write then loses a race, a
+ * retry finds the item already ended and finishes the debt.
+ *
+ * A debt may be linked to an existing recurring item (a bill, not income) that no other debt uses; the link is only a pointer and
+ * the debt's own payment amount is the one the plan runs on. Making a recurring rule from a debt is not done here (a debt has no
+ * payment day).
+ */
+
+import {
+	debtCheck,
+	recurringBasis,
+	recurringEndCheck,
+	recurringRemoveCheck,
+	type DebtCheck,
+	type DebtInput,
+	type IsoDate,
+	type RecurringRecord,
+} from "@home-budget/core";
+import {
+	DEBT_GONE_WORDS,
+	DEBT_PAID_OFF_WORDS,
+	DEBT_STALE_WORDS,
+	debtWriteResultSchema,
+	type DebtWriteResult,
+} from "@home-budget/core/wire";
+import { and, eq, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
+import type { Db } from "../db/index.ts";
+import * as t from "../db/schema.ts";
+import type { Clock, Viewer } from "./env.ts";
+import { ApiError } from "./errors.ts";
+import { loadDebtRows } from "./debts-data.ts";
+import { auditWhen } from "./item-writes.ts";
+import { loadRecurringSnapshot } from "./recurring-data.ts";
+import { persistItemEnd, persistItemRemove } from "./recurring-writes.ts";
+
+/** The id a new debt gets from the request that made it; its own prefix, so it never meets a seeded id. */
+export const debtIdFor = (requestId: string): string => `debt-${requestId}`;
+/** The request id the recurring writers get when a debt's payment is ended (theirs must differ from the debt's own audit line's). */
+const endRequestIdFor = (requestId: string): string => `debt-end-${requestId}`;
+
+const USED = "That request id was already used for something else. Make a new request.";
+const SAVED = "Saved.";
+const LINK_WORDS = {
+	gone: "That payment is not on the Recurring items list any more.",
+	income: "A paycheck or other money in can't be the payment on a debt. Pick a bill, or leave this blank.",
+	taken: "Another debt already uses that payment.",
+} as const;
+
+async function sha256(text: string): Promise<string> {
+	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** The first answer a request id got, or undefined when it has none yet. */
+async function replayOf(
+	db: Db,
+	requestId: string,
+	viewer: Viewer,
+	requestHash: string,
+): Promise<DebtWriteResult | undefined> {
+	const line = await db
+		.select({ after: t.auditLog.after, actorId: t.auditLog.actorId })
+		.from(t.auditLog)
+		.where(
+			and(
+				eq(t.auditLog.tableName, "debts"),
+				sql`json_extract(${t.auditLog.after}, '$.requestId') = ${requestId}`,
+			),
+		)
+		.get();
+	if (line === undefined) return undefined;
+	const used = new ApiError(409, "conflict", USED);
+	if (line.actorId !== viewer.id) throw used;
+	let parsed: unknown;
+	try {
+		parsed = line.after === null ? undefined : JSON.parse(line.after);
+	} catch {
+		parsed = undefined;
+	}
+	if (typeof parsed !== "object" || parsed === null) throw used;
+	if (!("request" in parsed) || parsed.request !== requestHash) throw used;
+	const result = debtWriteResultSchema.safeParse("answer" in parsed ? parsed.answer : undefined);
+	if (!result.success) throw used;
+	return result.data;
+}
+
+const refusedFrom = (checked: Extract<DebtCheck, { ok: false }>): DebtWriteResult => ({
+	result: "refused",
+	message: "Some of what you entered needs another look.",
+	errors: checked.errors,
+	first: checked.first,
+});
+
+const refusedLink = (message: string): DebtWriteResult => ({
+	result: "refused",
+	message: "Some of what you entered needs another look.",
+	errors: { recurring: message },
+	first: "recurring",
+});
+
+/** A "create" audit line (no row before it: `before` is SQL NULL, like the other create lines), written only when `when` holds. */
+const auditCreate = (
+	db: Db,
+	line: { readonly at: string; readonly actorId: string; readonly recordId: string; readonly after: unknown },
+	when: ReturnType<typeof sql>,
+): BatchItem<"sqlite"> =>
+	db
+		.insert(t.auditLog)
+		.select(
+			sql`SELECT NULL, ${line.at}, 'person', ${line.actorId}, 'create', 'debts', ${line.recordId}, NULL, ${JSON.stringify(line.after)}, NULL WHERE ${when}`,
+		);
+
+/** The debt's own fields as the audit line keeps them. */
+const fieldsOf = (row: typeof t.debts.$inferSelect) => ({
+	name: row.name,
+	kind: row.kind,
+	balanceCents: row.balanceCents,
+	aprBp: row.aprBp,
+	minimumCents: row.minimumCents,
+	endDate: row.endDate,
+	promoDeadline: row.promoDeadline,
+	deferredInterestCents: row.deferredInterestCents,
+	status: row.status,
+	endedAt: row.endedAt,
+	recurringId: row.recurringId,
+});
+
+/** The link as asked, checked against the recurring items now (a bill, active, and not another debt's). */
+async function linkProblem(db: Db, clock: Clock, recurringId: string): Promise<string | undefined> {
+	const item = (await loadRecurringSnapshot(db, clock)).items.find((i) => i.id === recurringId);
+	if (item === undefined) return LINK_WORDS.gone;
+	if (item.kind === "income" || item.paycheck !== undefined) return LINK_WORDS.income;
+	const other = await db
+		.select({ id: t.debts.id })
+		.from(t.debts)
+		.where(eq(t.debts.recurringId, recurringId))
+		.get();
+	if (other !== undefined) return LINK_WORDS.taken;
+	return undefined;
+}
+
+/** The SQL twin of {@link linkProblem}: the recurring item is still active, and no other debt holds it. */
+const linkStillOk = (recurringId: string | null, debtId: string) =>
+	recurringId === null
+		? sql`1`
+		: sql`EXISTS (SELECT 1 FROM recurring WHERE id = ${recurringId} AND archived_at IS NULL)
+			AND NOT EXISTS (SELECT 1 FROM debts WHERE recurring_id = ${recurringId} AND id <> ${debtId})`;
+
+/** This request's audit line for the debt, written at this moment. */
+const lineWritten = (id: string, requestId: string, at: string) =>
+	sql`EXISTS (SELECT 1 FROM audit_log WHERE table_name = 'debts' AND record_id = ${id} AND at = ${at} AND json_extract(after, '$.requestId') = ${requestId})`;
+
+const requestUnseen = (requestId: string) =>
+	sql`NOT EXISTS (SELECT 1 FROM audit_log WHERE table_name = 'debts' AND json_extract(after, '$.requestId') = ${requestId})`;
+
+interface Common {
+	readonly db: Db;
+	readonly clock: Clock;
+	readonly viewer: Viewer;
+	readonly requestId: string;
+}
+
+/** Runs a batch; a second copy of one press (or a lost race on the link) answers with the first answer, else the error stands. */
+async function runBatch(
+	c: Common,
+	hash: string,
+	statements: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]],
+): Promise<unknown[] | DebtWriteResult> {
+	try {
+		return await c.db.batch(statements);
+	} catch (error) {
+		const raced = await replayOf(c.db, c.requestId, c.viewer, hash);
+		if (raced === undefined) throw error;
+		return raced;
+	}
+}
+
+const isResult = (value: unknown[] | DebtWriteResult): value is DebtWriteResult => !Array.isArray(value);
+
+/** Adds a debt. The answer is `saved` (with the new id) or `refused` with core's words per field; neither is an error. */
+export async function addDebt(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	requestId: string,
+	input: DebtInput,
+	recurringId: string | null,
+): Promise<DebtWriteResult> {
+	const hash = await sha256(JSON.stringify(["add", input, recurringId]));
+	const first = await replayOf(db, requestId, viewer, hash);
+	if (first !== undefined) return first;
+	const checked = debtCheck(input);
+	if (!checked.ok) return refusedFrom(checked);
+	const id = debtIdFor(requestId);
+	if (recurringId !== null) {
+		const problem = await linkProblem(db, clock, recurringId);
+		if (problem !== undefined) return refusedLink(problem);
+	}
+	const at = clock.now.toISOString();
+	const d = checked.debt;
+	const answer: DebtWriteResult = { result: "saved", debtId: id, message: SAVED };
+	const common: Common = { db, clock, viewer, requestId };
+	const done = await runBatch(common, hash, [
+		auditCreate(
+			db,
+			{
+				at,
+				actorId: viewer.id,
+				recordId: id,
+				after: {
+					name: d.name,
+					kind: d.kind,
+					balanceCents: d.balanceCents,
+					aprBp: d.aprBp,
+					minimumCents: d.minimumCents,
+					endDate: d.endDate ?? null,
+					promoDeadline: d.promoDeadline ?? null,
+					deferredInterestCents: d.deferredInterestCents,
+					recurringId,
+					requestId,
+					request: hash,
+					answer,
+				},
+			},
+			sql`${requestUnseen(requestId)} AND ${linkStillOk(recurringId, id)}`,
+		),
+		// The columns are in the table's order.
+		db.insert(t.debts).select(
+			sql`SELECT ${id}, ${d.name}, ${d.kind}, ${d.balanceCents}, ${clock.today}, ${d.aprBp}, ${d.minimumCents}, ${d.endDate ?? null},
+				${d.promoDeadline ?? null}, ${d.deferredInterestCents}, 'active', NULL, ${recurringId}, ${viewer.id}, ${at}, ${at}
+				WHERE ${lineWritten(id, requestId, at)}`,
+		),
+	]);
+	if (isResult(done)) return done;
+	const saved = await db.select({ id: t.debts.id }).from(t.debts).where(eq(t.debts.id, id)).get();
+	return saved === undefined ? refusedLink(LINK_WORDS.taken) : answer;
+}
+
+/**
+ * Changes an active debt. `recurringId` undefined keeps the link, null unlinks it. A paid-off debt is final (`refused`), a missing one
+ * is `gone`, and a row changed since the page read it (`basis` is its `updated_at`) is `stale`.
+ */
+export async function editDebt(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	requestId: string,
+	debtId: string,
+	basis: string,
+	input: DebtInput,
+	recurringId: string | null | undefined,
+): Promise<DebtWriteResult> {
+	const hash = await sha256(JSON.stringify(["edit", debtId, basis, input, recurringId ?? "keep"]));
+	const first = await replayOf(db, requestId, viewer, hash);
+	if (first !== undefined) return first;
+	const row = (await loadDebtRows(db)).find((r) => r.id === debtId);
+	if (row === undefined) return { result: "gone", message: DEBT_GONE_WORDS };
+	if (row.updatedAt !== basis) return { result: "stale", message: DEBT_STALE_WORDS };
+	if (row.status === "paid_off") {
+		return { result: "refused", message: DEBT_PAID_OFF_WORDS, errors: {}, first: null };
+	}
+	const checked = debtCheck(input);
+	if (!checked.ok) return refusedFrom(checked);
+	const link = recurringId === undefined ? row.recurringId : recurringId;
+	if (link !== null && link !== row.recurringId) {
+		const problem = await linkProblem(db, clock, link);
+		if (problem !== undefined) return refusedLink(problem);
+	}
+	const at = clock.now.toISOString();
+	const d = checked.debt;
+	const answer: DebtWriteResult = { result: "saved", debtId, message: SAVED };
+	const common: Common = { db, clock, viewer, requestId };
+	const stillSo = sql`EXISTS (SELECT 1 FROM debts WHERE id = ${debtId} AND updated_at = ${basis} AND status = 'active')`;
+	const done = await runBatch(common, hash, [
+		auditWhen(
+			db,
+			{
+				at,
+				actorId: viewer.id,
+				action: "update",
+				table: "debts",
+				recordId: debtId,
+				before: fieldsOf(row),
+				after: {
+					name: d.name,
+					kind: d.kind,
+					balanceCents: d.balanceCents,
+					aprBp: d.aprBp,
+					minimumCents: d.minimumCents,
+					endDate: d.endDate ?? null,
+					promoDeadline: d.promoDeadline ?? null,
+					deferredInterestCents: d.deferredInterestCents,
+					recurringId: link,
+					requestId,
+					request: hash,
+					answer,
+				},
+			},
+			sql`${stillSo} AND ${requestUnseen(requestId)} AND ${linkStillOk(link, debtId)}`,
+		),
+		db
+			.update(t.debts)
+			.set({
+				name: d.name,
+				kind: d.kind,
+				balanceCents: d.balanceCents,
+				// The balance is "as of" the day it was last typed: an edit that leaves it alone keeps the day.
+				balanceAsOf: sql`CASE WHEN ${t.debts.balanceCents} IS ${d.balanceCents} THEN ${t.debts.balanceAsOf} ELSE ${clock.today} END`,
+				aprBp: d.aprBp,
+				minimumCents: d.minimumCents,
+				endDate: d.endDate ?? null,
+				promoDeadline: d.promoDeadline ?? null,
+				deferredInterestCents: d.deferredInterestCents,
+				recurringId: link,
+				updatedAt: at,
+			})
+			.where(
+				and(
+					eq(t.debts.id, debtId),
+					eq(t.debts.updatedAt, basis),
+					eq(t.debts.status, "active"),
+					lineWritten(debtId, requestId, at),
+				),
+			)
+			.returning({ id: t.debts.id }),
+	]);
+	if (isResult(done)) return done;
+	const changed = done.at(1);
+	return Array.isArray(changed) && changed.length > 0
+		? answer
+		: { result: "stale", message: DEBT_STALE_WORDS };
+}
+
+/**
+ * Ends the recurring item that pays a debt that is now paid off, with the Recurring page's own writers: its last day is today (the
+ * payment that cleared the debt may fall today), or the item is removed (archived) when it has not started yet. An item that already
+ * ends on or before today is left alone. Returns whether an item was changed, or `"changed"` when it was edited under us.
+ */
+async function endPayment(c: Common, item: RecurringRecord): Promise<"ended" | "already" | "changed"> {
+	const { db, clock, viewer, requestId } = c;
+	const today: IsoDate = clock.today;
+	if (item.schedule.end !== undefined && item.schedule.end <= today) return "already";
+	const endRequest = endRequestIdFor(requestId);
+	const answer = { kind: "ended" };
+	const snapshot = await loadRecurringSnapshot(db, clock);
+	const basis = recurringBasis(item);
+	if (item.schedule.start > today) {
+		const checked = recurringRemoveCheck(snapshot, { id: item.id, basis });
+		if (!checked.ok) return "changed";
+		const done = await persistItemRemove(db, {
+			id: item.id,
+			requestId: endRequest,
+			request: JSON.stringify(["remove", item.id, basis]),
+			viewer,
+			clock,
+			before: checked.before,
+			answer: { kind: "removed" },
+		});
+		return done ? "ended" : "changed";
+	}
+	const checked = recurringEndCheck(snapshot, { id: item.id, basis, on: today });
+	if (!checked.ok) return "changed";
+	const done = await persistItemEnd(db, {
+		id: item.id,
+		requestId: endRequest,
+		request: JSON.stringify(["end", item.id, basis, today]),
+		viewer,
+		clock,
+		before: checked.plan.before,
+		endOn: today,
+		answer,
+	});
+	return done ? "ended" : "changed";
+}
+
+/** Marks a debt paid off: `status`, `ended_at` (today) and a balance of 0, and ends its payment rule. Never a delete. */
+export async function markPaidOff(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	requestId: string,
+	debtId: string,
+	basis: string,
+): Promise<DebtWriteResult> {
+	const hash = await sha256(JSON.stringify(["paid-off", debtId, basis]));
+	const first = await replayOf(db, requestId, viewer, hash);
+	if (first !== undefined) return first;
+	const row = (await loadDebtRows(db)).find((r) => r.id === debtId);
+	if (row === undefined) return { result: "gone", message: DEBT_GONE_WORDS };
+	if (row.status === "paid_off") {
+		return { result: "refused", message: DEBT_PAID_OFF_WORDS, errors: {}, first: null };
+	}
+	if (row.updatedAt !== basis) return { result: "stale", message: DEBT_STALE_WORDS };
+
+	const common: Common = { db, clock, viewer, requestId };
+	let recurringEnded = false;
+	if (row.recurringId !== null) {
+		const item = (await loadRecurringSnapshot(db, clock)).items.find((i) => i.id === row.recurringId);
+		if (item !== undefined) {
+			const ended = await endPayment(common, item);
+			if (ended === "changed") return { result: "stale", message: DEBT_STALE_WORDS };
+			recurringEnded = ended === "ended";
+		}
+	}
+
+	const at = clock.now.toISOString();
+	const answer: DebtWriteResult = { result: "saved", debtId, message: SAVED, recurringEnded };
+	const done = await runBatch(common, hash, [
+		auditWhen(
+			db,
+			{
+				at,
+				actorId: viewer.id,
+				action: "update",
+				table: "debts",
+				recordId: debtId,
+				before: fieldsOf(row),
+				after: {
+					...fieldsOf(row),
+					balanceCents: 0,
+					status: "paid_off",
+					endedAt: clock.today,
+					requestId,
+					request: hash,
+					answer,
+				},
+			},
+			sql`EXISTS (SELECT 1 FROM debts WHERE id = ${debtId} AND updated_at = ${basis} AND status = 'active') AND ${requestUnseen(requestId)}`,
+		),
+		db
+			.update(t.debts)
+			.set({
+				status: "paid_off",
+				endedAt: clock.today,
+				balanceCents: 0,
+				balanceAsOf: clock.today,
+				updatedAt: at,
+			})
+			.where(
+				and(
+					eq(t.debts.id, debtId),
+					eq(t.debts.updatedAt, basis),
+					eq(t.debts.status, "active"),
+					lineWritten(debtId, requestId, at),
+				),
+			)
+			.returning({ id: t.debts.id }),
+	]);
+	if (isResult(done)) return done;
+	const changed = done.at(1);
+	return Array.isArray(changed) && changed.length > 0
+		? answer
+		: { result: "stale", message: DEBT_STALE_WORDS };
+}

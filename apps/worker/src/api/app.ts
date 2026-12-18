@@ -21,6 +21,7 @@ import { adminRoutes } from "./routes/admin.ts";
 import { aliasCleanupRoutes } from "./routes/alias-cleanup.ts";
 import { bobRoutes } from "./routes/bob.ts";
 import { bugReportRoutes } from "./routes/bug-report.ts";
+import { debtRoutes } from "./routes/debts.ts";
 import { discordRoutes } from "./routes/discord.ts";
 import { envelopeEditorRoutes } from "./routes/envelope-editor.ts";
 import { flagRoutes } from "./routes/flags.ts";
@@ -77,6 +78,7 @@ export const api = new Hono<AppEnv>()
 	.route("/", ledgerRoutes)
 	.route("/", envelopeEditorRoutes)
 	.route("/", planRoutes)
+	.route("/", debtRoutes)
 	.route("/", insightsRoutes)
 	.route("/", yearReviewRoutes)
 	.route("/", envelopeWeekRoutes)

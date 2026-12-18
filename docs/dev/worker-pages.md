@@ -1,6 +1,6 @@
 # Worker notes: page by page
 
-Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session stays short. One section per page's routes, loaders and writes: Aliases, Tags, Cards, Recurring, Settings, Account, Envelopes, Owed to family, Money movements, the Lynx Ledger, Savings plans and Warning flags. The rules are unchanged; the folder's `CLAUDE.md` keeps the short list of rules that prevent real mistakes and links here.
+Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session stays short. One section per page's routes, loaders and writes: Aliases, Tags, Cards, Recurring, Settings, Account, Envelopes, Owed to family, Money movements, the Lynx Ledger, Savings plans, Debts and Warning flags. The rules are unchanged; the folder's `CLAUDE.md` keeps the short list of rules that prevent real mistakes and links here.
 
 ## Aliases page (`api/aliases-data.ts`, `api/alias-writes.ts`, `api/routes/admin.ts`; `docs/aliases-page.md`, MR-118)
 
@@ -121,6 +121,13 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
 ## Savings plans (`api/plan-writes.ts`, `api/plans-data.ts`, `api/routes/plans.ts`, ADR 0029)
 
 - **Savings plans** (`api/plan-writes.ts`, `api/plans-data.ts`, `api/routes/plans.ts`, migration 0033, ADR 0029): ONE write function, `applyPlanProposal`, for every plan change (the route today, Bob and Discord later); it runs core's `planProposalCheck`, writes in one batch (plan holder = an envelope with goal columns; its amount is recomputed from `plan_deposits` in that batch) and saves the request id with a content-free audit line. Reads go through `loadPlansSnapshot` (core's `plansSnapshotFor`): another person's private plan is `{ savedCents }` only, and an id the person may not read is `gone`, the same as a missing one. Never log or audit a plan's words. Tests: `test/api/plans.test.ts` (hostile requests included).
+
+## Debts (`api/debt-writes.ts`, `api/debts-data.ts`, `api/routes/debts.ts`, migration 0045, ADR 0038)
+
+- **Debts** (table `debts`): `GET /api/debts?extra=<cents>` is for everyone signed in (core's `debtsPage` for the caller's role, the snapshot it ran on, and per debt a `basis` and the linked `recurringId`); `POST /api/debts`, `PATCH /api/debts/:id` and `POST /api/debts/:id/paid-off` are the admin's (`requireAdmin("debts")`, a member gets 403 before the body is read). A write runs core's `debtCheck` on the Worker's own words (the table's CHECKs say the same) and answers 200 with `saved`, `refused` (core's words per field), `stale` or `gone`; the row is edited in place, one `db.batch` with a guarded audit line (before and after, request id, a hash of the request, the answer), so a repeat of the same press gets the first answer and the same id for something else, or from another person, is a 409. `basis` is the row's `updated_at`: a change since is `stale` in SQL as well as in the check.
+- **Paid off** sets `status`, `ended_at` and a balance of 0 (the audit line keeps what was owed); a debt is never deleted and a paid-off one is final. It ends the linked recurring item with the Recurring page's own writers (`persistItemEnd` on today, or `persistItemRemove` for an item not started yet), first, so a retry after a lost race finds the item ended and finishes the debt. Adding or editing may _link_ an existing bill (not a paycheck, active, not another debt's); it never makes a rule, because a debt has no payment day.
+- **Reminders** come from core's `promoReminders` inside `page.reminders`, with the paychecks left before each deadline counted by core's `paydaysBetween` over the real recurring schedules (`paychecksLeftBefore`). They are not yet raised as a warning flag or an Alerts line.
+- Tests: `test/api/debts.test.ts`, `test/db/debts-constraints.test.ts`.
 
 ## Warning flags (`api/flags-data.ts`, `api/routes/flags.ts`; `docs/flags.md`, MR-240 to MR-250)
 

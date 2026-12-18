@@ -367,6 +367,7 @@ describe("no delete path", () => {
 		"flag_asks",
 		"entry_flag_marks",
 		"occurrence_changes",
+		"debts",
 	];
 
 	test.each(protectedTables)("%s refuses DELETE", async (table) => {

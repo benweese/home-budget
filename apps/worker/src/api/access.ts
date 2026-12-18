@@ -22,6 +22,7 @@ export const ADMIN_ACTIONS = {
 	weeklyAmounts: "see or change weekly envelope amounts",
 	fundMoney:
 		"change a fund's money: money back from savings, giving money back, or correcting what it has left",
+	debts: "add or change a debt, or mark one paid off",
 } as const;
 
 export type AdminAction = keyof typeof ADMIN_ACTIONS;
@@ -53,6 +54,7 @@ export function permissionsFor(role: "admin" | "member"): Record<AdminAction, bo
 		closeWeek: admin,
 		weeklyAmounts: admin,
 		fundMoney: admin,
+		debts: admin,
 	};
 }
 
@@ -179,6 +181,11 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// (make, change, close, reopen, set money aside). Member and Admin; see routes/plans.ts.
 	{ method: "GET", path: "/api/plans", access: "any" },
 	{ method: "POST", path: "/api/plans", access: "any" },
+	// The Debts page (MR-390 to MR-395): everyone signed in reads the household's debts; add, change and mark paid off are the admin's.
+	{ method: "GET", path: "/api/debts", access: "any" },
+	{ method: "POST", path: "/api/debts", access: "admin", action: "debts" },
+	{ method: "PATCH", path: "/api/debts/:id", access: "admin", action: "debts" },
+	{ method: "POST", path: "/api/debts/:id/paid-off", access: "admin", action: "debts" },
 	// Unlock one locked line and lock it again (MR-140): the Admin only, written for real; see routes/ledger.ts.
 	{ method: "POST", path: "/api/entries/:id/unlock", access: "admin", action: "unlock" },
 	{ method: "POST", path: "/api/entries/:id/relock", access: "admin", action: "unlock" },

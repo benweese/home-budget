@@ -125,6 +125,7 @@ describe("the migrations", () => {
 			"fund_corrections",
 			"plan_deposits",
 			"bob_proposals",
+			"debts",
 			"entries",
 			"aliases",
 			"money_movements",
@@ -158,6 +159,6 @@ describe("the migrations", () => {
 			"tags_name_key",
 		].sort();
 		expect(names).toEqual(expected);
-		expect(history).toHaveLength(27);
+		expect(history).toHaveLength(28);
 	});
 });
