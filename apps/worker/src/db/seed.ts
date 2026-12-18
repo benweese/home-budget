@@ -251,7 +251,7 @@ export function addamsSeedRows(): SeedRows {
 			name: debt.name,
 			kind: debt.kind,
 			balanceCents: debt.balanceCents,
-			balanceAsOf: debt.endedAt ?? "2026-12-01",
+			balanceAsOf: debt.balanceAsOf,
 			aprBp: debt.aprBp,
 			minimumCents: debt.minimumCents,
 			endDate: debt.endDate ?? null,

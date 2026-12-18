@@ -43,6 +43,7 @@ export const debtSchema: z.ZodType<Debt> = z.object({
 	name: z.string().min(1).max(DEBT_NAME_MAX),
 	kind,
 	balanceCents: cents,
+	balanceAsOf: day,
 	aprBp: apr,
 	minimumCents: cents,
 	endDate: opt(day),

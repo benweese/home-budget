@@ -61,6 +61,7 @@ const basisOf = (held: Held): string => `v${String(held.version)}`;
 
 const shiftDebt = (debt: Debt, days: number): Debt => ({
 	...debt,
+	balanceAsOf: shiftDay(debt.balanceAsOf, days),
 	...(debt.endDate === undefined ? {} : { endDate: shiftDay(debt.endDate, days) }),
 	...(debt.promoDeadline === undefined ? {} : { promoDeadline: shiftDay(debt.promoDeadline, days) }),
 	...(debt.endedAt === undefined ? {} : { endedAt: shiftDay(debt.endedAt, days) }),
@@ -187,7 +188,10 @@ export function createMockDebts(options: {
 					if (problem !== undefined) return refused({ recurring: problem }, "recurring");
 				}
 				const id = `debt-${body.requestId}`;
-				rows = [...rows, { debt: { id, ...checked.debt, status: "active" }, recurringId, version: 1 }];
+				rows = [
+					...rows,
+					{ debt: { id, ...checked.debt, balanceAsOf: today, status: "active" }, recurringId, version: 1 },
+				];
 				audit.push(`create ${id}`);
 				return remember(body.requestId, request, { result: "saved", debtId: id, message: SAVED });
 			}),
@@ -211,7 +215,13 @@ export function createMockDebts(options: {
 					if (problem !== undefined) return refused({ recurring: problem }, "recurring");
 				}
 				const next: Held = {
-					debt: { id, ...checked.debt, status: "active" },
+					debt: {
+						id,
+						...checked.debt,
+						// The day moves only when the balance was typed in again (the Worker does the same).
+						balanceAsOf: held.debt.balanceCents === checked.debt.balanceCents ? held.debt.balanceAsOf : today,
+						status: "active",
+					},
 					recurringId: link,
 					version: held.version + 1,
 				};
@@ -232,7 +242,7 @@ export function createMockDebts(options: {
 					return { result: "refused", message: DEBT_PAID_OFF_WORDS, errors: {}, first: null };
 				if (basisOf(held) !== body.basis) return { result: "stale", message: DEBT_STALE_WORDS };
 				const next: Held = {
-					debt: { ...held.debt, balanceCents: 0, status: "paid_off", endedAt: today },
+					debt: { ...held.debt, balanceCents: 0, balanceAsOf: today, status: "paid_off", endedAt: today },
 					recurringId: held.recurringId,
 					version: held.version + 1,
 				};

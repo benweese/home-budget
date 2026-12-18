@@ -6,6 +6,7 @@ const today = d("2026-12-03");
 
 const debt = (over: Partial<Debt> & Pick<Debt, "id" | "kind" | "balanceCents" | "minimumCents">): Debt => ({
 	name: over.id,
+	balanceAsOf: d("2026-12-01"),
 	aprBp: 0,
 	deferredInterestCents: 0,
 	status: "active",

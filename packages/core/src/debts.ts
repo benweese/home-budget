@@ -36,6 +36,8 @@ export interface Debt {
 	readonly kind: DebtKind;
 	/** What is owed now. */
 	readonly balanceCents: number;
+	/** The day (in the household's time zone) the balance was last typed in; the page shows it, nothing is worked out from it. */
+	readonly balanceAsOf: IsoDate;
 	/** The yearly rate in basis points; 0 for none. For a promo purchase it is the rate charged back if the deadline is missed. */
 	readonly aprBp: number;
 	/** What is paid each month (0 = no set payment). */

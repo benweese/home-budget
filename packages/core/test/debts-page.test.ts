@@ -14,6 +14,7 @@ const today = d("2026-12-03");
 
 const debt = (over: Partial<Debt> & Pick<Debt, "id" | "kind" | "balanceCents" | "minimumCents">): Debt => ({
 	name: over.id,
+	balanceAsOf: d("2026-12-01"),
 	aprBp: 0,
 	deferredInterestCents: 0,
 	status: "active",
@@ -441,5 +442,50 @@ describe("aprText", () => {
 		expect(aprText(5)).toBe("0.05%");
 		expect(aprText(0)).toBe("0%");
 		expect(aprText(10_000)).toBe("100%");
+	});
+});
+
+describe("the day each balance was last typed in", () => {
+	it("says 'Balance as of' and the plain day on an active debt, from the debt's own day", () => {
+		const page = debtsPage(
+			snap([
+				debt({
+					id: "a",
+					kind: "revolving",
+					balanceCents: 100,
+					minimumCents: 10,
+					balanceAsOf: d("2026-11-02"),
+				}),
+				debt({ id: "b", kind: "informal", balanceCents: 50, minimumCents: 0, balanceAsOf: d("2026-12-03") }),
+			]),
+			"member",
+		);
+		const text = Object.fromEntries(page.active.map((r) => [r.id, r.asOfText]));
+		expect(text).toEqual({ a: "Balance as of Nov 2, 2026", b: "Balance as of Dec 3, 2026" });
+	});
+
+	it("is the same for an admin and a member and never calls a balance old", () => {
+		const debts = [
+			debt({ id: "a", kind: "revolving", balanceCents: 100, minimumCents: 10, balanceAsOf: d("2025-01-09") }),
+		];
+		expect(debtsPage(snap(debts), "admin").active.at(0)?.asOfText).toBe("Balance as of Jan 9, 2025");
+		expect(debtsPage(snap(debts), "member").active.at(0)?.asOfText).toBe("Balance as of Jan 9, 2025");
+	});
+
+	it("leaves a paid-off debt without one (its balance is zero and the card says when it was paid)", () => {
+		const page = debtsPage(
+			snap([
+				debt({
+					id: "old",
+					kind: "fixed_term",
+					balanceCents: 0,
+					minimumCents: 0,
+					status: "paid_off",
+					endedAt: d("2026-10-15"),
+				}),
+			]),
+			"member",
+		);
+		expect(page.paidOff.at(0)?.asOfText).toBe("");
 	});
 });

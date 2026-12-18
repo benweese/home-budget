@@ -75,6 +75,8 @@ export interface DebtRow {
 	readonly status: "active" | "paid_off";
 	/** What is owed, as plain money ("$1,200.00"). */
 	readonly balanceText: string;
+	/** "Balance as of Dec 1, 2026": the day the balance was last typed in. Empty for a paid-off debt. */
+	readonly asOfText: string;
 	/** "24.99% a year", "No interest" or "". */
 	readonly rateText: string;
 	/** "$25.00 a month" or "No set payment". */
@@ -199,6 +201,7 @@ function rowOf(debt: Debt, today: IsoDate): DebtRow {
 		kindHelp: words.help,
 		status: debt.status,
 		balanceText: formatMoney(debt.balanceCents),
+		asOfText: paidOff ? "" : `Balance as of ${dayWords(debt.balanceAsOf)}`,
 		rateText: rate,
 		paymentText: debt.minimumCents > 0 ? `${formatMoney(debt.minimumCents)} a month` : "No set payment",
 		summary,

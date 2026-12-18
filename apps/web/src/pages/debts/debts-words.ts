@@ -11,7 +11,7 @@ export const DEBTS_WORDS = {
 	glance: "Totals",
 	totalOwed: "Owed in all",
 	totalPayments: "Payments each month",
-	asOf: "Balances are what was last typed in; the plan counts from",
+	asOf: "Each balance is what was last typed in, on the day shown on its card. The plan counts from",
 	planHeading: "The payoff plan",
 	extraLabel: "Extra each month",
 	extraHint: "Money set aside on top of the payments, in dollars. Leave 0 to pay only what is due.",
