@@ -1606,6 +1606,9 @@ describe("debts on the wire (MR-420 to MR-425)", () => {
 			{ aprBp: 24.5 },
 			{ balanceCents: -1 },
 			{ balanceCents: 1.5 },
+			{ balanceAsOf: "soon" },
+			{ balanceAsOf: "2026-02-30" },
+			{ balanceAsOf: undefined },
 			{ status: "gone" },
 			{ name: "" },
 		]) {
