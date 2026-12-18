@@ -145,7 +145,7 @@ describe("big-bill warnings (MR-380)", () => {
 		expect(flag?.facts).toMatchObject({ dueDate: "2027-02-16", daysAway: 75 });
 	});
 
-	it("skips a variable bill whose last posted amount is under $100.00, whatever its own amount", () => {
+	it("skips a variable bill whose last posted amount is under $150.00, whatever its own amount", () => {
 		expect(run([yearly(2, 15, 60_000, { kind: "variable bill", lastActualCents: -5_000 })])).toHaveLength(0);
 	});
 
@@ -175,9 +175,9 @@ describe("big-bill warnings (MR-380)", () => {
 		expect(at(0)).toMatchObject({ stage: 30, daysAway: 0 });
 	});
 
-	it("is quiet for a bill under $100.00, and warns at exactly $100.00", () => {
-		expect(run([yearly(2, 15, 9_999)])).toHaveLength(0);
-		expect(run([yearly(2, 15, 10_000)])).toHaveLength(1);
+	it("is quiet for a bill under $150.00, and warns at exactly $150.00", () => {
+		expect(run([yearly(2, 15, 14_999)])).toHaveLength(0);
+		expect(run([yearly(2, 15, 15_000)])).toHaveLength(1);
 	});
 
 	it("reads a monthly or weekly bill as no big bill, but every 12 months or more as one", () => {

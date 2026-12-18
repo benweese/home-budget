@@ -1,6 +1,6 @@
 /**
  * MR-380, a big bill is coming: a Recurring item that takes money out only once a year or less often (a yearly schedule, or every 12
- * months or more) and costs at least $100.00. It is flagged from 90 days before its day ("low", just so you know) and again from 30
+ * months or more) and costs at least $150.00. It is flagged from 90 days before its day ("low", just so you know) and again from 30
  * days before ("medium", worth a look), each stage its own flag, with what to set aside per paycheck to have it ready.
  *
  * The amount is the item's. A variable bill, or an item marked as varying, uses what the bank last posted for it (`lastActualCents`,

@@ -342,7 +342,7 @@ export const FLAG_LIMITS: FlagLimits = {
 	missingBill: { graceDays: 5, lookbackDays: 21, amountToleranceTenthsPercent: 150, highCents: 30_000 },
 	envelopePace: { minElapsedDays: 3, minBudgetCents: 2_000, marginPercent: 10, highPercent: 25 },
 	maxFlags: 25,
-	bigBill: { minCents: 10_000, farDays: 90, nearDays: 30 },
+	bigBill: { minCents: 15_000, farDays: 90, nearDays: 30 },
 	priceUp: { minRiseCents: 100, minRisePercent: 5, mediumRiseCents: 500, mediumRisePercent: 20 },
 };
 

@@ -3721,7 +3721,7 @@ describe("warning flags (MR-240 to MR-250)", () => {
 
 	rule(
 		"MR-380",
-		"a Recurring bill that comes once a year or less, of $100.00 or more, is warned about 90 days ahead (low) and 30 days ahead (medium), with what to set aside per paycheck",
+		"a Recurring bill that comes once a year or less, of $150.00 or more, is warned about 90 days ahead (low) and 30 days ahead (medium), with what to set aside per paycheck",
 		() => {
 			const yearly = (id: string, name: string, cents: number, month: number, over = {}) => ({
 				id,
@@ -3753,13 +3753,13 @@ describe("warning flags (MR-240 to MR-250)", () => {
 			expect(near?.facts).toMatchObject({ stage: 30, daysAway: 12 });
 			expect(near?.severity).toBe("medium");
 			// Under $100.00 and a monthly bill raise nothing; a variable bill is an estimate from what the bank last posted.
-			expect(run([yearly("small", "Gargoyle fan club", 9_999, 2)])).toHaveLength(0);
+			expect(run([yearly("small", "Gargoyle fan club", 14_999, 2)])).toHaveLength(0);
 			const [guess] = run([
 				yearly("var", "Crypt tax", 48_000, 2, { kind: "variable bill", lastActualCents: -52_000 }),
 			]);
 			expect(guess).toMatchObject({ amountCents: -52_000, facts: { estimate: true } });
 			expect(guess?.reason).toContain("about $520.00, an estimate from the last one");
-			expect(FLAG_LIMITS.bigBill).toEqual({ minCents: 10_000, farDays: 90, nearDays: 30 });
+			expect(FLAG_LIMITS.bigBill).toEqual({ minCents: 15_000, farDays: 90, nearDays: 30 });
 		},
 	);
 
