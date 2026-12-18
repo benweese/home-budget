@@ -13,6 +13,7 @@ import type {
 	EnvelopesScenario,
 	InsightsScenario,
 	YearReviewScenario,
+	RecapScenario,
 	RecurringScenario,
 	MovementsScenario,
 	PlansScenario,
@@ -87,6 +88,8 @@ export interface MockOptions {
 	readonly insights?: InsightsScenario;
 	/** How much history the Year in review has (`?yearreview=full|partial|one-month|empty|no-hours`); none = fifteen months, with hours set. */
 	readonly yearReview?: YearReviewScenario;
+	/** How much history the Monthly recap has (`?recap=full|short|thin|one-month|empty`); none = eight months. */
+	readonly recap?: RecapScenario;
 }
 
 /** The states "Report a problem" can start in on the mock (`?bugreport=...`). */
@@ -109,6 +112,15 @@ export const MOCK_YEAR_REVIEW_STARTS = [
 	"empty",
 	"no-hours",
 ] as const satisfies readonly YearReviewScenario[];
+
+/** The histories the mock Monthly recap can start with (`?recap=...`). */
+export const MOCK_RECAP_STARTS = [
+	"full",
+	"short",
+	"thin",
+	"one-month",
+	"empty",
+] as const satisfies readonly RecapScenario[];
 
 /** The tables the mock Recurring items page can start with (`?recurring=...`). */
 export const MOCK_RECURRING_STARTS = [
@@ -206,6 +218,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const setup = MOCK_SETUP_STARTS.find((s) => s === params.get("setup"));
 	const fromSetup = setup === undefined ? {} : SETUP_DEFAULTS[setup];
 	const yearReview = MOCK_YEAR_REVIEW_STARTS.find((s) => s === params.get("yearreview"));
+	const recap = MOCK_RECAP_STARTS.find((s) => s === params.get("recap"));
 	const bugReport = MOCK_BUG_REPORT_STARTS.find((s) => s === params.get("bugreport"));
 	const place = TAX_PLACES.find((p) => p.id === params.get("place"))?.id;
 	const raw = params.get("now");
@@ -243,6 +256,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(movements === undefined ? {} : { movements }),
 		...(insights === undefined ? {} : { insights }),
 		...(yearReview === undefined ? {} : { yearReview }),
+		...(recap === undefined ? {} : { recap }),
 		...(bugReport === undefined ? {} : { bugReport }),
 		...(params.get("tax") === "off" ? { tax: "off" as const } : {}),
 		...(place === undefined ? {} : { place }),

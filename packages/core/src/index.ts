@@ -1713,6 +1713,7 @@ export * from "./flags/explain.ts";
 export * from "./plans/index.ts";
 export * from "./insights/index.ts";
 export * from "./year-review/index.ts";
+export * from "./recap/index.ts";
 
 export {
 	VARY_ENTRY_LIMIT,
