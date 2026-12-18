@@ -390,7 +390,7 @@ describe("the ledger agrees with the dashboard", () => {
 	});
 });
 
-describe("a planned need on the Lynx Ledger (MR-390)", () => {
+describe("a planned need on the Lynx Ledger (MR-430)", () => {
 	const withNeeds: LedgerSnapshot = {
 		...gomez,
 		ledger: { ...gomez.ledger, plannedCosts: plannedNeedsOf(plannedCostFixtures("list")) },

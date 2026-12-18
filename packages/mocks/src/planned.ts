@@ -1,5 +1,5 @@
 /**
- * The planned costs the Addams household has written down (MR-390 to MR-395): two needs with a day, one that waits for an event, and
+ * The planned costs the Addams household has written down (MR-430 to MR-435): two needs with a day, one that waits for an event, and
  * three wants (one the money is there for, one that is not, one with no day yet). The page shows a household with none (`empty`) or these
  * (`list`). Every name and amount is made up; each call builds a fresh copy and nothing is stored. The people are Gomez (admin) and
  * Morticia (member).

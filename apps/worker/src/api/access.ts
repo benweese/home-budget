@@ -238,7 +238,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/tags/snapshot", access: "admin", action: "tags" },
 	{ method: "POST", path: "/api/tags", access: "admin", action: "tags" },
 	{ method: "POST", path: "/api/tags/:id/archive", access: "admin", action: "tags" },
-	// Planned costs (MR-390 to MR-395): any signed-in person reads and adds; changing or removing a row is the adder's or the admin's, decided in the check. See routes/planned-costs.ts.
+	// Planned costs (MR-430 to MR-435): any signed-in person reads and adds; changing or removing a row is the adder's or the admin's, decided in the check. See routes/planned-costs.ts.
 	{ method: "GET", path: "/api/planned-costs", access: "any" },
 	{ method: "POST", path: "/api/planned-costs", access: "any" },
 	{ method: "POST", path: "/api/planned-costs/:id/remove", access: "any" },

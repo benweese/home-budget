@@ -1,5 +1,5 @@
 /**
- * The Planned costs page on the wire (MR-390): the write requests (save, remove) and what they answer. A refused save carries the same
+ * The Planned costs page on the wire (MR-430): the write requests (save, remove) and what they answer. A refused save carries the same
  * per-field words as `plannedFormCheck`, because the Worker runs the same check on its own rows; a refusal, a stale page, a row that is
  * gone, a row that isn't yours and a full list are answers, not errors. The page's snapshot is in `wire.ts` (it holds Partner's).
  */

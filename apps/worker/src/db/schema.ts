@@ -721,7 +721,7 @@ export const tags = sqliteTable(
 );
 
 /**
- * Planned costs (MR-390 to MR-395): things the household knows it will pay for. A **need** with a day feeds the forecast; a **want** gets a
+ * Planned costs (MR-430 to MR-435): things the household knows it will pay for. A **need** with a day feeds the forecast; a **want** gets a
  * "can we afford it?" answer. `planned_on` is a day, `event` a free-text name (a sale event's own table may link it later); a row needs one
  * of the two. `amount_cents` is the cost itself, above 0. Edited in place by the person who added it or the admin (the audit log keeps what it
  * was); removed means archived, never deleted. Its triggers are migration 0046's.

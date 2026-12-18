@@ -2688,7 +2688,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
-		describe("the Planned costs page: a person adds, changes and removes their own (MR-390 to MR-395)", () => {
+		describe("the Planned costs page: a person adds, changes and removes their own (MR-430 to MR-435)", () => {
 			let n = 0;
 			const requestId = (): string => `contract-planned-${unique("p")}-${String(++n)}`;
 			const day = (iso: string) => parseIsoDate(iso);

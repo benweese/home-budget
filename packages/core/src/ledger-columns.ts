@@ -362,7 +362,7 @@ function recurringView(
 	};
 }
 
-/** A planned need (MR-390): shown as a Planned money-out line, with no row behind it and nothing to edit here (the Planned costs page changes it). */
+/** A planned need (MR-430): shown as a Planned money-out line, with no row behind it and nothing to edit here (the Planned costs page changes it). */
 function plannedCostView(line: PlannedCostLine, date: IsoDate, key: IsoDate): LedgerEntryView {
 	return {
 		id: `planned-cost:${line.plannedId}`,

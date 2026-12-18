@@ -21,9 +21,9 @@ first, and the row is kept in the history; it just leaves the list and the forec
 
 ## Rules
 
-[MR-390 to MR-395](./money-rules#planned-costs) have the rules and worked examples: what a planned cost is and which kind feeds the
-forecast (MR-390), who may change one (MR-391), the want's answer (MR-392), what a form accepts (MR-393), what the page shows (MR-394) and
-the low-balance warning (MR-395).
+[MR-430 to MR-435](./money-rules#planned-costs) have the rules and worked examples: what a planned cost is and which kind feeds the
+forecast (MR-430), who may change one (MR-431), the want's answer (MR-432), what a form accepts (MR-433), what the page shows (MR-434) and
+the low-balance warning (MR-435).
 
 ## Where it lives
 

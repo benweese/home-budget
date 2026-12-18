@@ -200,7 +200,7 @@ export function forecastInput(
 		overrides: household.occurrenceOverrides.filter(
 			(o) => compareDates(o.scheduled, addDays(today, -(OCCURRENCE_MOVE_DAYS + SHIFT_DAYS))) >= 0,
 		),
-		// Planned needs with a day (MR-390): money out on their day, like any planned item.
+		// Planned needs with a day (MR-430): money out on their day, like any planned item.
 		...(plannedCosts.length === 0 ? {} : { plannedCosts }),
 	};
 }

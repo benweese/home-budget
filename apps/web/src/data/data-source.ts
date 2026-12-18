@@ -612,7 +612,7 @@ export interface DataSource {
 	tagsSnapshot(): Promise<TagsSnapshot>;
 	/**
 	 * Everything the Planned costs page reads (both roles): Partner's snapshot, whose forecast already holds the needs that have a day, and
-	 * the list of planned costs (MR-390 to MR-395).
+	 * the list of planned costs (MR-430 to MR-435).
 	 */
 	plannedCosts(): Promise<PlannedCostsData>;
 	/**

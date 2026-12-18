@@ -6470,7 +6470,7 @@ describe("Bob reads Insights, the flags and why (MR-260, MR-261)", () => {
 	);
 });
 
-describe("planned costs (MR-390 to MR-395)", () => {
+describe("planned costs (MR-430 to MR-435)", () => {
 	const costs = plannedCostFixtures("list");
 	const withNeeds = (id: "gomez" | "morticia", list = costs) => {
 		const snap = partnerSnapshot(id);
@@ -6480,7 +6480,7 @@ describe("planned costs (MR-390 to MR-395)", () => {
 		plannedCostsPage({ snapshot: withNeeds(id, list), costs: list }, demoNow);
 
 	rule(
-		"MR-390",
+		"MR-430",
 		"a need with a day is money out on its day; an event-only need and every want count for nothing",
 		() => {
 			const plain = partnerSnapshot("gomez");
@@ -6502,7 +6502,7 @@ describe("planned costs (MR-390 to MR-395)", () => {
 		},
 	);
 
-	rule("MR-391", "the adder and the admin change a cost; another person does not; the list is capped", () => {
+	rule("MR-431", "the adder and the admin change a cost; another person does not; the list is capped", () => {
 		const roof = costs.at(0);
 		if (roof === undefined) throw new Error("no fixture");
 		const request = {
@@ -6560,7 +6560,7 @@ describe("planned costs (MR-390 to MR-395)", () => {
 		});
 	});
 
-	rule("MR-392", "a want is Yes, No or needs a day, over the forecast that holds the needs", () => {
+	rule("MR-432", "a want is Yes, No or needs a day, over the forecast that holds the needs", () => {
 		const page = pageFor("gomez");
 		const answers = page.wants.map((w) => [w.name, w.answer?.headline]);
 		expect(answers).toEqual([
@@ -6583,7 +6583,7 @@ describe("planned costs (MR-390 to MR-395)", () => {
 		});
 	});
 
-	rule("MR-393", "each mistake is on its own field, and the day must be real and not past", () => {
+	rule("MR-433", "each mistake is on its own field, and the day must be real and not past", () => {
 		const today = d("2026-12-03");
 		const bad = plannedFormCheck({ name: " ", amountText: "0", kind: "", date: "", event: "" }, today);
 		expect(bad).toEqual({
@@ -6604,7 +6604,7 @@ describe("planned costs (MR-390 to MR-395)", () => {
 	});
 
 	rule(
-		"MR-394",
+		"MR-434",
 		"needs and wants are listed apart, soonest first, with the forecast's words and the total",
 		() => {
 			const page = pageFor("morticia");
@@ -6627,7 +6627,7 @@ describe("planned costs (MR-390 to MR-395)", () => {
 		},
 	);
 
-	rule("MR-395", "a planned need is named in the low-balance warning like a recurring bill", () => {
+	rule("MR-435", "a planned need is named in the low-balance warning like a recurring bill", () => {
 		const snapshot = dashboardSnapshot("morticia");
 		const need: PlannedCost = {
 			id: "golden-gargoyle",

@@ -14,7 +14,7 @@ const input = (over: Partial<ForecastInput> = {}): ForecastInput => ({
 	...over,
 });
 
-describe("planned needs in the forecast (MR-390)", () => {
+describe("planned needs in the forecast (MR-430)", () => {
 	it("counts a need on its day, as money out, after the entries and recurring items", () => {
 		const forecast = buildForecast(
 			input({

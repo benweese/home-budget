@@ -65,7 +65,7 @@ export interface Household {
 	readonly accounts: readonly AccountBalances[];
 	/** The planned dates of recurring items a person changed or skipped on their own, the newest change for each date (MR-251). */
 	readonly occurrenceOverrides: readonly OccurrenceOverride[];
-	/** The planned costs that aren't removed (MR-390): the needs with a day go into the forecast. */
+	/** The planned costs that aren't removed (MR-430): the needs with a day go into the forecast. */
 	readonly plannedCosts: readonly PlannedCost[];
 }
 

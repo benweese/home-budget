@@ -110,7 +110,7 @@ export interface DatedAmount {
 }
 
 /**
- * A planned need as the forecast reads it (MR-390): a cost the household knows is coming on a day. `costCents` is the cost itself (above 0);
+ * A planned need as the forecast reads it (MR-430): a cost the household knows is coming on a day. `costCents` is the cost itself (above 0);
  * the forecast counts it as money out. A want is never here, and a need with no day is left out by the caller.
  */
 export interface ForecastPlannedCost {
@@ -140,7 +140,7 @@ export interface ForecastInput {
 	 * applies only while no entry stands for its occurrence.
 	 */
 	readonly overrides?: readonly OccurrenceOverride[];
-	/** The planned needs that have a day (MR-390). Each is money out on its day; one dated before today counts today. */
+	/** The planned needs that have a day (MR-430). Each is money out on its day; one dated before today counts today. */
 	readonly plannedCosts?: readonly ForecastPlannedCost[];
 }
 
@@ -195,7 +195,7 @@ export interface ReserveLine {
 	readonly amountCents: number;
 }
 
-/** A planned need (MR-390): money out on its day, with no entry or recurring item behind it. */
+/** A planned need (MR-430): money out on its day, with no entry or recurring item behind it. */
 export interface PlannedCostLine {
 	readonly kind: "planned-cost";
 	readonly plannedId: string;

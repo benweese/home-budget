@@ -1,5 +1,5 @@
 /**
- * Planned costs (MR-390 to MR-395): things the household knows it will pay for, and whether it can afford the ones it only wants.
+ * Planned costs (MR-430 to MR-435): things the household knows it will pay for, and whether it can afford the ones it only wants.
  *
  * A planned cost has a name, an amount, a day or an event name (or both), a kind (a need or a want) and who added it.
  * - A **need** feeds the forecast: with a day it is money out on that day, like any planned item (`plannedNeedsOf`, read by
@@ -61,7 +61,7 @@ export interface PlannedCostsData {
 // ---------------------------------------------------------------------------------------------------------------
 // The forecast
 
-/** The needs that have a day, as the forecast reads them (MR-390). A want, and a need with only an event, are left out. */
+/** The needs that have a day, as the forecast reads them (MR-430). A want, and a need with only an event, are left out. */
 export function plannedNeedsOf(costs: readonly PlannedCost[]): ForecastPlannedCost[] {
 	return costs.flatMap((c): ForecastPlannedCost[] =>
 		c.kind === "need" && c.date !== undefined
@@ -389,7 +389,7 @@ function cashReason(cash: CashFlowResult, cushionCents: number, amountCents: num
 }
 
 /**
- * "Can we afford it?" for a want (MR-392): the same cash-flow check "Can I spend this?" runs, for the want's whole amount on its day, over the
+ * "Can we afford it?" for a want (MR-432): the same cash-flow check "Can I spend this?" runs, for the want's whole amount on its day, over the
  * forecast that already holds every need. Yes when no day from then to the horizon ends under the cushion (exactly the cushion is
  * fine); No when a day under it is in the mortgage lock window, or the pot can't cover it; Ask the admin when only the pot can. Old numbers
  * ask the admin, whatever the forecast says. A want with no day can't be checked ("Needs a day"). A day that has gone by is checked
@@ -520,7 +520,7 @@ function needText(cost: PlannedCost, today: IsoDate, last: IsoDate): string {
 
 /**
  * Everything the Planned costs page shows, at `now`: needs and wants apart, each earliest day first; for a need whether the forecast counts it, for a
- * want its "Can we afford it?" answer (MR-392). A person is the one who added it; `canChange` says whether the viewer may edit or remove it.
+ * want its "Can we afford it?" answer (MR-432). A person is the one who added it; `canChange` says whether the viewer may edit or remove it.
  */
 export function plannedCostsPage(data: PlannedCostsData, now: Date): PlannedCostsPage {
 	const { snapshot, costs } = data;

@@ -1455,7 +1455,7 @@ describe("the year in review on the wire (MR-291 to MR-300)", () => {
 	});
 });
 
-describe("the Planned costs page on the wire (MR-390 to MR-395)", () => {
+describe("the Planned costs page on the wire (MR-430 to MR-435)", () => {
 	const costs = plannedCostFixtures("list");
 
 	it("the page's data survives JSON unchanged, with the needs in the ledger", () => {
