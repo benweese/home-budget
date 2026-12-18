@@ -1,0 +1,610 @@
+import { expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { DataSourceError, type DataSource, type Role } from "../../src/data/data-source.ts";
+import { createMockDataSource } from "../../src/data/mock-data-source.ts";
+import type { MockOptions } from "../../src/data/mock-options.ts";
+import { DebtsPage } from "../../src/pages/debts/DebtsPage.tsx";
+import { DEBTS_WORDS as W } from "../../src/pages/debts/debts-words.ts";
+import { DebtsRoute } from "../../src/routes.tsx";
+import { mount, spokenText } from "./render.tsx";
+
+/** The page as `as`, in a mock state. `wrap` changes what the source does. */
+async function open(
+	options: MockOptions = {},
+	as: Role = "member",
+	width = 402,
+	wrap: (source: DataSource) => DataSource = (s) => s,
+) {
+	await page.viewport(width, 874);
+	const mock = createMockDataSource({ ...options, as });
+	const root = mount(<DebtsPage source={wrap(mock)} />);
+	await expect.element(page.getByRole("heading", { level: 1, name: W.title })).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.yourDebts })).toBeVisible();
+	return { root, source: mock };
+}
+
+const card = (name: string) =>
+	page.getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name }) });
+const addButton = () => page.getByRole("button", { name: W.add, exact: true });
+const headline = (root: HTMLElement) => root.querySelector(".debts-headline")?.textContent ?? "";
+
+// ---------------------------------------------------------------------------------------------------------------
+// States
+
+test("loading, then an error with Try again that reads it again", async () => {
+	await page.viewport(402, 874);
+	let tries = 0;
+	const source = createMockDataSource({ as: "member" });
+	const flaky: DataSource = {
+		...source,
+		debts: (extra) => {
+			tries += 1;
+			return tries === 1 ? Promise.reject(new DataSourceError("Down.")) : source.debts(extra);
+		},
+	};
+	mount(<DebtsPage source={flaky} />);
+	await expect.element(page.getByText(W.loadErrorTitle)).toBeVisible();
+	await page.getByRole("button", { name: "Try again" }).click();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.yourDebts })).toBeVisible();
+	expect(tries).toBe(2);
+});
+
+test("the route says Loading until the data source is ready, and has one h1", async () => {
+	await page.viewport(402, 874);
+	const root = mount(<DebtsRoute load={() => new Promise<DataSource>(() => undefined)} />);
+	await expect.element(page.getByText("Loading…")).toBeVisible();
+	expect(root.querySelectorAll("h1")).toHaveLength(1);
+});
+
+test("the error scenario shows the error state, not an empty list", async () => {
+	await page.viewport(402, 874);
+	mount(<DebtsPage source={createMockDataSource({ scenario: "error", as: "member" })} />);
+	await expect.element(page.getByText(W.loadErrorTitle)).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.yourDebts })).not.toBeInTheDocument();
+});
+
+test("no debts yet: the admin is told what to add and has one button, a Member just reads the words", async () => {
+	const admin = await open({ debts: "empty" }, "admin");
+	await expect.element(page.getByRole("heading", { level: 3, name: W.emptyTitle })).toBeVisible();
+	expect(admin.root.textContent).toContain("No debts yet. Add a card, a loan or a store deal");
+	await expect.element(addButton()).toBeVisible();
+	expect(admin.root.querySelector(".debts-payoff")).toBeNull();
+});
+
+test("no debts yet, as a Member: no Add button and the Member's words", async () => {
+	const { root } = await open({ debts: "empty" }, "member");
+	expect(root.textContent).toContain("No debts have been added yet.");
+	expect(root.querySelectorAll("button")).toHaveLength(0);
+});
+
+test("the household's debts: one card each, a paid-off one apart, and the kinds in plain words", async () => {
+	const { root } = await open();
+	for (const name of [
+		"Example Card",
+		"Sample Auto Loan",
+		"Sample Furniture Deal",
+		"Sample Roof Plan",
+		"Uncle Fester",
+	]) {
+		await expect.element(card(name).first()).toBeVisible();
+	}
+	const paid = page.getByRole("heading", { level: 2, name: W.paidOffHeading });
+	await expect.element(paid).toBeVisible();
+	await expect.element(card("Sample Appliance Plan").first()).toBeVisible();
+	const text = root.textContent;
+	for (const kind of [
+		"Credit card",
+		"Loan with an end day",
+		"Store deal",
+		"Payment plan",
+		"Owed to a person",
+	]) {
+		expect(text).toContain(kind);
+	}
+});
+
+test("each kind of debt shows only what it has: a rate on a card, a deadline on a store deal, none on money owed to a person", async () => {
+	const { root } = await open({ debts: "kinds" });
+	const facts = (name: string): string => {
+		const item = [...root.querySelectorAll(".debts-card")].find(
+			(c) => c.querySelector("h3")?.textContent === name,
+		);
+		return item?.querySelector(".debts-facts")?.textContent ?? "";
+	};
+	expect(facts("Example Card")).toContain("23.99% a year");
+	expect(facts("Sample Furniture Deal")).toContain("Deadline");
+	expect(facts("Sample Furniture Deal")).toContain("Interest held back so far");
+	expect(facts("Sample Auto Loan")).toContain("Last payment");
+	expect(facts("Uncle Fester")).not.toContain("Rate");
+	expect(facts("Uncle Fester")).toContain("No set payment");
+	expect(facts("Sample Appliance Plan")).toContain("Last payment");
+});
+
+test("what is owed and what is paid are money out: red with a minus, and a screen reader hears it", async () => {
+	const { root } = await open();
+	const glance = root.querySelector(".debts-glance");
+	expect(glance?.textContent).toContain("$21,610.00");
+	expect(glance?.querySelectorAll(".hb-money--out").length).toBeGreaterThanOrEqual(2);
+	expect(spokenText(glance ?? root)).toContain("minus $21,610.00");
+	const owed = [...root.querySelectorAll(".debts-card")]
+		.find((c) => c.querySelector("h3")?.textContent === "Example Card")
+		?.querySelector(".hb-money--out");
+	expect(owed?.textContent).toContain("$2,450.00");
+	expect(owed?.textContent).toContain("−");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Reminders and the plan
+
+test("a store deal within 60 days has a reminder at the top, with the amount to set aside from each paycheck", async () => {
+	const { root } = await open();
+	const heading = page.getByRole("heading", { level: 2, name: W.remindersHeading });
+	await expect.element(heading).toBeVisible();
+	const all = [...root.querySelectorAll("h2")].map((h) => h.textContent);
+	expect(all.indexOf(W.remindersHeading)).toBeLessThan(all.indexOf(W.glance));
+	const reminder = root.querySelector(".debts-reminder");
+	expect(reminder?.textContent).toContain("Sample Furniture Deal");
+	expect(reminder?.textContent).toContain(W.reminderSixty);
+	expect(reminder?.textContent).toContain(W.perPaycheck);
+	expect(reminder?.textContent).toContain("6 paychecks");
+});
+
+test("a deal at 30 days and one past its deadline both have reminders, the late one first, each in words", async () => {
+	const { root } = await open({ debts: "promo" });
+	const items = [...root.querySelectorAll(".debts-reminder")];
+	expect(items).toHaveLength(2);
+	expect(items[0]?.getAttribute("data-stage")).toBe("past_due");
+	expect(items[0]?.textContent).toContain(W.reminderPastDue);
+	expect(items[0]?.textContent).toContain("Sample Garden Deal");
+	expect(items[1]?.textContent).toContain(W.reminderThirty);
+});
+
+test("no store deal near its deadline: no reminders section", async () => {
+	const { root } = await open({ debts: "never" });
+	expect(root.querySelector(".debts-reminder")).toBeNull();
+	expect(root.textContent).not.toContain(W.remindersHeading);
+});
+
+test("the plan says when everything is paid off, and sets the two ways to pay side by side", async () => {
+	const { root } = await open();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.planHeading })).toBeVisible();
+	expect(headline(root)).toMatch(
+		/^(Debt-free|All debts with a set payment are paid off) in .*paying only the minimums\.$/,
+	);
+	await expect.element(page.getByRole("heading", { level: 4, name: W.avalancheTitle })).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 4, name: W.snowballTitle })).toBeVisible();
+	expect(root.querySelector(".debts-compare")?.textContent).toContain(W.interest);
+});
+
+test("typing extra money a month moves the plan, and typing it away puts the plan back", async () => {
+	const { root } = await open();
+	const before = headline(root);
+	const extra = page.getByRole("textbox", { name: W.extraLabel });
+	await extra.fill("500");
+	await expect.poll(() => headline(root)).toContain("with $500.00 extra a month");
+	expect(headline(root)).not.toBe(before);
+	await extra.fill("");
+	await expect.poll(() => headline(root)).toBe(before);
+});
+
+test("an amount that isn't money is said in words and the plan keeps the last good one", async () => {
+	const { root } = await open();
+	const extra = page.getByRole("textbox", { name: W.extraLabel });
+	await extra.fill("250");
+	await expect.poll(() => headline(root)).toContain("$250.00 extra");
+	await extra.fill("lots");
+	await expect.element(page.getByText(/Enter an amount in dollars and cents/)).toBeVisible();
+	expect(headline(root)).toContain("$250.00 extra");
+	expect(extra.element().getAttribute("aria-invalid")).toBe("true");
+});
+
+test("a debt that never pays off says so in plain words, with no date", async () => {
+	const { root } = await open({ debts: "never" });
+	expect(headline(root)).toContain("not everything is paid off");
+	expect(root.querySelector(".debts-payoff")?.getAttribute("data-state")).toBe("never");
+	expect(root.querySelector(".debts-compare")?.textContent).toContain(W.neverPays);
+	expect(headline(root)).not.toMatch(/by [A-Z][a-z]{2} \d/);
+});
+
+test("a store deal's card says how long its deal has, in a chip within 60 days and in a plain line further off", async () => {
+	const { root } = await open({}, "admin");
+	const furniture = [...root.querySelectorAll(".debts-card")].find(
+		(c) => c.querySelector("h3")?.textContent === "Sample Furniture Deal",
+	);
+	expect(furniture?.querySelector(".hb-chip--caution")?.textContent).toBe("The deal ends in 59 days.");
+	expect(furniture?.querySelector(".debts-line:not(.debts-muted)")).toBeNull();
+	await addButton().click();
+	await nameField().fill("Far Deal");
+	await page.getByRole("combobox", { name: W.kind }).selectOptions("promo_purchase");
+	await balanceField().fill("100");
+	await rateField().fill("20");
+	await paymentField().fill("10");
+	await page.getByLabelText(W.promoDeadline).fill("2027-06-30");
+	await saveButton().click();
+	await expect
+		.poll(
+			() =>
+				root.querySelector(".debts-card[data-kind='promo_purchase'] .debts-line:not(.debts-muted)")
+					?.textContent,
+		)
+		.toMatch(/^The deal ends in \d+ days\.$/);
+	const far = [...root.querySelectorAll(".debts-card")].find(
+		(c) => c.querySelector("h3")?.textContent === "Far Deal",
+	);
+	expect(far?.querySelector(".hb-chip--caution")).toBeNull();
+});
+
+test("a store deal's interest held back is money out too", async () => {
+	const { root } = await open();
+	const furniture = [...root.querySelectorAll(".debts-card")].find(
+		(c) => c.querySelector("h3")?.textContent === "Sample Furniture Deal",
+	);
+	const held = [...(furniture?.querySelectorAll(".debts-fact") ?? [])].find(
+		(f) => f.querySelector("dt")?.textContent === "Interest held back so far",
+	);
+	expect(held?.querySelector(".hb-money--out")?.textContent).toContain("$124.00");
+});
+
+test("a reminder at 60 days is neutral, in words", async () => {
+	const { root } = await open();
+	expect(root.querySelector(".debts-reminder .hb-chip--neutral")?.textContent).toContain(W.reminderSixty);
+});
+
+test("a reminder at 30 days or past due is a caution, in words either way", async () => {
+	const late = await open({ debts: "promo" });
+	const chips = [...late.root.querySelectorAll(".debts-reminder .hb-chip")];
+	expect(chips.map((c) => c.className.includes("hb-chip--caution"))).toEqual([true, true]);
+});
+
+test("with no debts there are no totals, and with only money owed to a person there is no payment to plan and no comparison", async () => {
+	const none = await open({ debts: "empty" }, "admin");
+	expect(none.root.textContent).not.toContain(W.glance);
+	await addButton().click();
+	await nameField().fill("Cousin");
+	await page.getByRole("combobox", { name: W.kind }).selectOptions("informal");
+	await balanceField().fill("100");
+	await saveButton().click();
+	await expect
+		.element(page.getByText("No monthly payment is set, so there is no payoff date yet."))
+		.toBeVisible();
+	expect(none.root.querySelector(".debts-payoff")?.getAttribute("data-state")).toBe("none");
+	expect(none.root.querySelector(".debts-compare")).toBeNull();
+	expect(none.root.textContent).toContain(W.glance);
+});
+
+test("a card says its kind once, and a paid-off card says Paid off in a chip", async () => {
+	const { root } = await open({}, "admin");
+	const text = (name: string) =>
+		[...root.querySelectorAll(".debts-card")].find((c) => c.querySelector("h3")?.textContent === name);
+	expect(text("Example Card")?.textContent.split("Credit card")).toHaveLength(2);
+	expect(text("Sample Appliance Plan")?.querySelector(".hb-chip")?.nextElementSibling?.textContent).toContain(
+		W.paidOffHeading,
+	);
+});
+
+test("a household with none paid off has no Paid off list", async () => {
+	const none = await open({ debts: "empty" }, "admin");
+	expect([...none.root.querySelectorAll("h2")].map((h) => h.textContent)).not.toContain(W.paidOffHeading);
+});
+
+test("one debt with a payment has a plan with no warnings and no order line", async () => {
+	const { root } = await open({ debts: "empty" }, "admin");
+	await addButton().click();
+	await nameField().fill("Only Card");
+	await balanceField().fill("500");
+	await rateField().fill("20");
+	await paymentField().fill("100");
+	await saveButton().click();
+	await expect.element(card("Only Card").first()).toBeVisible();
+	expect(root.querySelector(".debts-payoff")?.getAttribute("data-state")).toBe("paid_off");
+	expect(root.querySelector(".debts-warnings")).toBeNull();
+	expect(root.textContent).not.toContain(W.order);
+});
+
+test("an optional field says it is optional: the payment of money owed to a person, and a payment plan's end day", async () => {
+	const { root } = await open({}, "admin");
+	await addButton().click();
+	const kind = page.getByRole("combobox", { name: W.kind });
+	await expect.element(page.getByText(W.minimumHint, { exact: true })).toBeVisible();
+	await kind.selectOptions("informal");
+	await expect.element(page.getByText(W.minimumHintOptional, { exact: true })).toBeVisible();
+	await kind.selectOptions("managed_plan");
+	await expect.element(page.getByText(W.endDateHintOptional, { exact: true })).toBeVisible();
+	await kind.selectOptions("installment");
+	await expect.element(page.getByText(W.endDateHintOptional, { exact: true })).not.toBeInTheDocument();
+	expect(root.querySelector(".debts-form")).not.toBeNull();
+});
+
+test("a debt with no set payment is left out of the date, and the warning says so", async () => {
+	const { root } = await open();
+	expect(root.querySelector(".debts-warnings")?.textContent).toContain(
+		"Uncle Fester has no monthly payment set",
+	);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Who may change
+
+test("a Member reads everything and has no Add, Change or Mark paid off button, only the words", async () => {
+	const { root } = await open({}, "member");
+	expect(root.querySelectorAll("button")).toHaveLength(0);
+	expect(root.textContent).toContain(W.memberNote);
+	await expect.element(card("Example Card").first()).toBeVisible();
+});
+
+test("the admin has Add, and Change and Mark paid off on each active debt (named for it) but not on a paid-off one", async () => {
+	const { root } = await open({}, "admin");
+	await expect.element(addButton()).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Change Example Card" })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Mark paid off: Example Card" })).toBeVisible();
+	expect(root.querySelectorAll(".debts-card[data-status='paid_off'] button")).toHaveLength(0);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The form
+
+const nameField = () => page.getByRole("textbox", { name: W.name, exact: true });
+const balanceField = () => page.getByRole("textbox", { name: W.balance });
+const paymentField = () => page.getByRole("textbox", { name: W.minimum });
+const rateField = () => page.getByRole("textbox", { name: W.apr });
+const saveButton = () => page.getByRole("button", { name: W.save, exact: true });
+
+test("the form has a visible label on every field and only the fields the kind has", async () => {
+	const { root } = await open({}, "admin");
+	await addButton().click();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.addHeading })).toBeVisible();
+	const kind = page.getByRole("combobox", { name: W.kind });
+	// A credit card: a rate and a payment, no end day or deadline.
+	await expect.element(rateField()).toBeVisible();
+	expect(root.textContent).not.toContain(W.promoDeadline);
+	expect(root.textContent).not.toContain(W.endDate);
+	await kind.selectOptions("promo_purchase");
+	await expect.element(page.getByLabelText(W.promoDeadline)).toBeVisible();
+	await expect.element(page.getByRole("textbox", { name: W.deferred })).toBeVisible();
+	await kind.selectOptions("installment");
+	await expect.element(page.getByLabelText(W.endDate)).toBeVisible();
+	expect(root.textContent).not.toContain(W.promoDeadline);
+	await kind.selectOptions("informal");
+	expect(root.textContent).not.toContain(W.apr);
+	await expect.element(paymentField()).toBeVisible();
+	await kind.selectOptions("managed_plan");
+	await expect.element(rateField()).toBeVisible();
+	for (const input of root.querySelectorAll("input, select")) {
+		expect(root.querySelector(`label[for="${input.id}"]`), input.outerHTML).not.toBeNull();
+	}
+});
+
+test("pressing Save on an empty form lists what to fix, moves focus to the first problem, and writes nothing", async () => {
+	const { root, source } = await open({}, "admin");
+	await addButton().click();
+	await saveButton().click();
+	await expect.element(page.getByText("Type a name for this debt.").first()).toBeVisible();
+	expect(root.querySelector("[role='alert'], .hb-error-summary")).not.toBeNull();
+	await expect.poll(() => document.activeElement?.id.endsWith("-name")).toBe(true);
+	expect(source.debtAudit()).toEqual([]);
+});
+
+test("a rate typed on a kind that takes none can't get through: the kind decides what is sent", async () => {
+	const { source } = await open({}, "admin");
+	await addButton().click();
+	await nameField().fill("Cousin");
+	await page.getByRole("combobox", { name: W.kind }).selectOptions("informal");
+	await balanceField().fill("100");
+	await saveButton().click();
+	await expect.element(page.getByText("Saved.")).toBeVisible();
+	expect(source.debtAudit()).toHaveLength(1);
+	const added = (await source.debts(0)).snapshot.debts.find((d) => d.name === "Cousin");
+	expect(added).toMatchObject({ kind: "informal", aprBp: 0, balanceCents: 10_000, minimumCents: 0 });
+});
+
+test("adding a card: Saved, back on the list with the new card, focus on the status, and it is in the plan", async () => {
+	const { root } = await open({}, "admin");
+	await addButton().click();
+	await nameField().fill("Test Card");
+	await balanceField().fill("1,200.50");
+	await rateField().fill("19.99");
+	await paymentField().fill("50");
+	await saveButton().click();
+	await expect.element(page.getByText("Saved.")).toBeVisible();
+	await expect.element(card("Test Card").first()).toBeVisible();
+	expect(root.querySelector(".debts-card [class*='hb-money--out']")).not.toBeNull();
+	expect(root.querySelector(".debts-payoff")?.textContent).toContain("Test Card");
+	expect(document.activeElement?.getAttribute("data-debts-focus")).toBe("status");
+});
+
+test("a refusal from the server is written on its field, in the server's words", async () => {
+	const { root } = await open({}, "admin", 402, (s) => ({
+		...s,
+		addDebt: () =>
+			Promise.resolve({
+				result: "refused",
+				message: "Some of what you entered needs another look.",
+				errors: { recurring: "Another debt already uses that payment." },
+				first: "recurring",
+			}),
+	}));
+	await addButton().click();
+	await nameField().fill("Test Card");
+	await balanceField().fill("10");
+	await rateField().fill("10");
+	await paymentField().fill("5");
+	await saveButton().click();
+	await expect.element(page.getByText("Another debt already uses that payment.").first()).toBeVisible();
+	expect(root.querySelector(".debts-form")).not.toBeNull();
+});
+
+test("a debt changed by someone else meanwhile (stale) says so and reads the list again", async () => {
+	const { root } = await open({}, "admin", 402, (s) => ({
+		...s,
+		editDebt: () =>
+			Promise.resolve({
+				result: "stale",
+				message: "This debt was changed since you opened it. Reload the page and try again.",
+			}),
+	}));
+	await page.getByRole("button", { name: "Change Example Card" }).click();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.editHeading })).toBeVisible();
+	await nameField().fill("Renamed");
+	await page.getByRole("button", { name: W.saveChanges }).click();
+	await expect.element(page.getByText(/was changed since you opened it/)).toBeVisible();
+	expect(root.querySelector(".debts-form")).toBeNull();
+});
+
+test("a debt that is gone says so", async () => {
+	await open({}, "admin", 402, (s) => ({
+		...s,
+		editDebt: () => Promise.resolve({ result: "gone", message: "That debt is not on the list any more." }),
+	}));
+	await page.getByRole("button", { name: "Change Example Card" }).click();
+	await page.getByRole("button", { name: W.saveChanges }).click();
+	await expect.element(page.getByText("That debt is not on the list any more.")).toBeVisible();
+});
+
+test("a write that can't be sent says so and keeps the form to retry", async () => {
+	const { root } = await open({}, "admin", 402, (s) => ({
+		...s,
+		addDebt: () => Promise.reject(new DataSourceError("Couldn't reach the server.")),
+	}));
+	await addButton().click();
+	await nameField().fill("Test Card");
+	await balanceField().fill("10");
+	await rateField().fill("10");
+	await paymentField().fill("5");
+	await saveButton().click();
+	await expect.element(page.getByText("Couldn't reach the server.")).toBeVisible();
+	expect(root.querySelector(".debts-form")).not.toBeNull();
+});
+
+test("Change starts from what is saved, and Cancel returns focus to that debt's Change button", async () => {
+	const { root } = await open({}, "admin");
+	await page.getByRole("button", { name: "Change Sample Furniture Deal" }).click();
+	expect(nameField().element()).toHaveProperty("value", "Sample Furniture Deal");
+	expect(balanceField().element()).toHaveProperty("value", "960.00");
+	expect(rateField().element()).toHaveProperty("value", "29.99");
+	expect(page.getByLabelText(W.promoDeadline).element()).toHaveProperty("value", "2027-01-31");
+	await page.getByRole("button", { name: W.cancel }).click();
+	expect(root.querySelector(".debts-form")).toBeNull();
+	await expect
+		.poll(() => document.activeElement?.getAttribute("aria-label"))
+		.toBe("Change Sample Furniture Deal");
+});
+
+test("the form offers the bills a payment can link, never a paycheck, and a link that couldn't be read says so", async () => {
+	const { root } = await open({}, "admin");
+	await addButton().click();
+	const select = page.getByRole("combobox", { name: W.recurring });
+	await expect.element(select).toBeVisible();
+	const options = [...root.querySelectorAll("select option")].map((o) => o.textContent);
+	expect(options).toContain(W.recurringNone);
+	expect(options.length).toBeGreaterThan(1);
+	for (const income of ["Gomez's paycheck", "Morticia's paycheck"]) expect(options).not.toContain(income);
+});
+
+test("a list of payments that couldn't be read says so, and the debt can still be saved", async () => {
+	await open({}, "admin", 402, (s) => ({
+		...s,
+		recurringSnapshot: () => Promise.reject(new DataSourceError("Down.")),
+	}));
+	await addButton().click();
+	await expect.element(page.getByText(W.recurringUnread)).toBeVisible();
+	await expect.element(saveButton()).toBeVisible();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Marking paid off
+
+test("Mark paid off asks first in the page (no window dialog): Keep it goes back, Yes moves the debt to Paid off", async () => {
+	const { root } = await open({}, "admin");
+	await page.getByRole("button", { name: "Mark paid off: Uncle Fester" }).click();
+	await expect.element(page.getByText(W.paidOffAsk)).toBeVisible();
+	await expect.poll(() => document.activeElement?.textContent).toBe(W.paidOffKeep);
+	await page.getByRole("button", { name: W.paidOffKeep }).click();
+	await expect.element(page.getByText(W.paidOffAsk)).not.toBeInTheDocument();
+	await expect
+		.poll(() => document.activeElement?.getAttribute("aria-label"))
+		.toBe(`${W.markPaidOff}: Uncle Fester`);
+	await page.getByRole("button", { name: "Mark paid off: Uncle Fester" }).click();
+	await page.getByRole("button", { name: W.paidOffYes }).click();
+	await expect.element(page.getByText("Marked paid off.")).toBeVisible();
+	const paid = root.querySelector(".debts-card[data-status='paid_off'] h3");
+	expect(
+		[...root.querySelectorAll(".debts-card[data-status='paid_off'] h3")].map((h) => h.textContent),
+	).toContain("Uncle Fester");
+	expect(paid).not.toBeNull();
+	expect(root.querySelector(".debts-card[data-status='active'] h3")?.textContent).not.toBe("Uncle Fester");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Words and size
+
+test("a list that couldn't be read again after a write says it may be out of date", async () => {
+	let reads = 0;
+	await open({}, "admin", 402, (s) => ({
+		...s,
+		debts: (extra) => {
+			reads += 1;
+			return reads > 1 ? Promise.reject(new DataSourceError("Down.")) : s.debts(extra);
+		},
+	}));
+	await page.getByRole("button", { name: "Mark paid off: Uncle Fester" }).click();
+	await page.getByRole("button", { name: W.paidOffYes }).click();
+	await expect.element(page.getByText(W.staleList)).toBeVisible();
+	await expect.element(page.getByRole("button", { name: W.readAgain })).toBeVisible();
+});
+
+const SIZES = [
+	{ label: "402px", width: 402, height: 874 },
+	{ label: "320px", width: 320, height: 568 },
+	{ label: "300% zoom (134px)", width: 134, height: 291 },
+	{ label: "desktop 1280px", width: 1280, height: 900 },
+] as const;
+
+for (const { label, width, height } of SIZES) {
+	test(`${label}: the list and the form never scroll sideways`, async () => {
+		const { root } = await open({ debts: "promo" }, "admin", width);
+		await page.viewport(width, height);
+		const html = document.documentElement;
+		expect(html.scrollWidth, `${label} list`).toBeLessThanOrEqual(html.clientWidth);
+		await addButton().click();
+		await nameField().fill("A very long name for a debt that should wrap rather than push the page sideways");
+		await page.getByRole("combobox", { name: W.kind }).selectOptions("promo_purchase");
+		await saveButton().click();
+		expect(html.scrollWidth, `${label} form`).toBeLessThanOrEqual(html.clientWidth);
+		for (const el of root.querySelectorAll<HTMLElement>("*")) {
+			if (!el.checkVisibility() || el.closest(".visually-hidden") !== null) continue;
+			expect(el.getBoundingClientRect().right, `${label}: ${el.tagName} ${el.className}`).toBeLessThanOrEqual(
+				html.clientWidth + 1,
+			);
+		}
+	});
+}
+
+test("at the largest text size on a phone nothing scrolls sideways", async () => {
+	document.documentElement.style.setProperty("font-size", "310%", "important");
+	try {
+		await open({ debts: "promo" }, "admin", 390);
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+		await addButton().click();
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+	} finally {
+		document.documentElement.style.removeProperty("font-size");
+	}
+});
+
+test("every press target is at least 44px high", async () => {
+	const { root } = await open({}, "admin");
+	for (const target of root.querySelectorAll<HTMLElement>("button")) {
+		if (!target.checkVisibility()) continue;
+		expect(target.getBoundingClientRect().height, target.textContent).toBeGreaterThanOrEqual(44);
+	}
+});
+
+test("the page makes no animation and no fixed box at the bottom of the screen", async () => {
+	const { root } = await open({}, "admin");
+	for (const el of root.querySelectorAll<HTMLElement>("*")) {
+		const style = getComputedStyle(el);
+		expect(style.position, el.className).not.toBe("fixed");
+		expect(style.animationName, el.className).toBe("none");
+	}
+	await userEvent.keyboard("{Tab}");
+});

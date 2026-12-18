@@ -56,6 +56,7 @@ import { FlagsContext } from "./pages/flags/flags-context.ts";
 import { LineNoteContext } from "./pages/ledger/LineNote.tsx";
 import { galleryLineNoteStates } from "./gallery-line-note.ts";
 import { billCalendarStates } from "./gallery-bill-calendar.tsx";
+import { debtsStates } from "./gallery-debts.tsx";
 import { plansStates } from "./gallery-plans.tsx";
 import { whatIfStates } from "./gallery-what-if.tsx";
 import { insightsStates } from "./gallery-insights.tsx";
@@ -2340,6 +2341,25 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						else's shared plan, changing your own, and a save on its way.
 					</p>
 					{plansStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-debts") && (
+				<section class="gallery-section" aria-labelledby="g-debts">
+					<h2 id="g-debts">Debts page states</h2>
+					<p>
+						Loading, an error with Try again, no debts yet (the admin and a Member), the admin's list and a
+						Member's read-only list, one of every kind, store deal reminders at 30 days and past the deadline,
+						a debt that never pays off, extra money typed and one that is not an amount, a write on its way,
+						Mark paid off asking first, every notice, a list that may be out of date, and the form: nothing
+						typed, every field wrong, a store deal, a loan, money owed to a person, a payment plan, a refused
+						link, an unread Recurring items list, changing a debt and a save on its way.
+					</p>
+					{debtsStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

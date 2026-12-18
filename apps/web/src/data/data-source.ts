@@ -97,6 +97,11 @@ import type {
 	EnvelopeSaveResult,
 	WeeklyAmountBody,
 	WeeklyAmountResult,
+	DebtCreateBody,
+	DebtEditBody,
+	DebtPaidOffBody,
+	DebtsResponse,
+	DebtWriteResult,
 	FundCorrectionBody,
 	FundGoalBody,
 	FundGoalResult,
@@ -826,6 +831,23 @@ export interface DataSource {
 	 * the same words either way), all answers and not errors. Hand in the `requestId` of the press so a retry writes once.
 	 */
 	writePlan(requestId: string, proposal: PlanProposal): Promise<PlanWriteResult>;
+	/**
+	 * Everything the Debts page reads (both roles, the household's one list): the snapshot core's `debtsPage` ran on, the page for
+	 * the viewer's role (`page.canEdit` says whether the add / change / paid-off buttons show), and by debt id what to send back with
+	 * a change. `extraCents` is the money a month to plan with on top of the payments (0 or more). Rejects with
+	 * {@link DataSourceError} when it can't be read.
+	 */
+	debts(extraCents: number): Promise<DebtsResponse>;
+	/**
+	 * Adds a debt (admin only: a Member's call rejects with {@link DataSourceError} status 403). The server checks it again with
+	 * core's `debtCheck`: it comes back `saved` or `refused` (core's words per field), both answers and not errors. Hand in the
+	 * `requestId` of the press so a retry writes once.
+	 */
+	addDebt(body: DebtCreateBody): Promise<DebtWriteResult>;
+	/** Changes an active debt (admin only). `basis` is the debt's `meta.basis` as read: a debt changed since comes back `stale`. */
+	editDebt(id: string, body: DebtEditBody): Promise<DebtWriteResult>;
+	/** Marks a debt paid off (admin only): its row stays, with the day, and the payment it is linked to ends. */
+	markDebtPaidOff(id: string, body: DebtPaidOffBody): Promise<DebtWriteResult>;
 	/**
 	 * What the dashboard's Insights widgets show (MR-230): this month and the few before it, summed by core on the server (or,
 	 * on the demo, from the Addams household), for the signed-in person (another person's private things keep their amount and

@@ -4,7 +4,7 @@
  * builds a fresh copy; the Worker's seed loads the same rows into the debts table so the demo and the local database show them.
  */
 
-import { parseIsoDate, type Debt, type DebtsSnapshot } from "@home-budget/core";
+import { addDays, parseIsoDate, type Debt, type DebtsSnapshot } from "@home-budget/core";
 import { demoToday } from "./addams.ts";
 
 const d = parseIsoDate;
@@ -89,4 +89,69 @@ export function debtsSnapshot(extraCents = 0): DebtsSnapshot {
 		// Gomez's paycheck every other Friday and Morticia's on the 15th: paydays on Dec 4, 15, 18 and 31 and Jan 15 and 29.
 		paychecksLeft: { "debt-003": 6 },
 	};
+}
+
+/** Which household the demo's Debts page starts with (`?debts=...`): the usual list, none, deals near and past their deadline, a debt that never pays off, or one of every kind. */
+export type DebtsScenario = "list" | "empty" | "promo" | "never" | "kinds";
+
+/** The debts and the paychecks left before each store deal's deadline, for one scenario. Each call builds a fresh copy. */
+export function debtsScenario(scenario: DebtsScenario = "list"): {
+	readonly debts: readonly Debt[];
+	readonly paychecksLeft: Readonly<Record<string, number>>;
+} {
+	const base = debtFixtures();
+	switch (scenario) {
+		case "list":
+			return { debts: base, paychecksLeft: { "debt-003": 6 } };
+		case "empty":
+			return { debts: [], paychecksLeft: {} };
+		case "promo": {
+			// The furniture deal ends in 21 days (the 30-day reminder, three paydays left), a store card's deal ended 13 days ago.
+			const debts = base.map((debt) =>
+				debt.id === "debt-003" ? { ...debt, promoDeadline: addDays(demoToday, 21) } : debt,
+			);
+			debts.push({
+				id: "debt-007",
+				name: "Sample Garden Deal",
+				kind: "promo_purchase",
+				balanceCents: 30_000,
+				aprBp: 2799,
+				minimumCents: 5_000,
+				promoDeadline: addDays(demoToday, -13),
+				deferredInterestCents: 6_200,
+				status: "active",
+			});
+			return { debts, paychecksLeft: { "debt-003": 3 } };
+		}
+		case "never": {
+			// One card whose month's interest (about $225) is more than its $150 payment, and no other payment to hand on, so it is never paid off.
+			const debts = base
+				.filter((debt) => debt.id === "debt-001" || debt.id === "debt-005" || debt.id === "debt-006")
+				.map((debt) =>
+					debt.id === "debt-001"
+						? { ...debt, balanceCents: 900_000, aprBp: 2999, minimumCents: 15_000 }
+						: debt,
+				);
+			return { debts, paychecksLeft: {} };
+		}
+		case "kinds": {
+			// The appliance plan is still running, so all six kinds are active.
+			const debts = base.map((debt) =>
+				debt.id === "debt-006"
+					? {
+							id: debt.id,
+							name: debt.name,
+							kind: debt.kind,
+							balanceCents: 54_000,
+							aprBp: 0,
+							minimumCents: debt.minimumCents,
+							endDate: parseIsoDate("2027-06-15"),
+							deferredInterestCents: 0,
+							status: "active" as const,
+						}
+					: debt,
+			);
+			return { debts, paychecksLeft: { "debt-003": 6 } };
+		}
+	}
 }

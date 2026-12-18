@@ -23,6 +23,7 @@ import {
 	partnerHome,
 	recentlyAdded,
 	PLAN_GONE_WORDS,
+	type DebtInput,
 	type PlanFields,
 	NO_FILTERS,
 	type LedgerAddRequest,
@@ -32,6 +33,7 @@ import {
 } from "@home-budget/core";
 import {
 	dashboardSnapshotSchema,
+	debtsResponseSchema,
 	FLAG_UNKNOWN_WORDS,
 	flagMarkAnswerSchema,
 	flagWriteAnswerSchema,
@@ -2682,6 +2684,171 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				expect(Number.isInteger(planning.headroom.paycheckCents)).toBe(true);
 				expect(planning.headroom.paycheckCents).toBeGreaterThanOrEqual(0);
 				expect(planning.paydays.length).toBeGreaterThan(3);
+			});
+		});
+
+		describe("the Debts page: everyone reads the household's list, only the admin writes", () => {
+			const input = (name: string, over: Partial<DebtInput> = {}): DebtInput => ({
+				name,
+				kind: "revolving",
+				balanceCents: 120_000,
+				aprBp: 1999,
+				minimumCents: 4_000,
+				...over,
+			});
+			const findDebt = async (source: DataSource, id: string) => {
+				const response = await source.debts(0);
+				const row = [...response.page.active, ...response.page.paidOff].find((r) => r.id === id);
+				return { response, row };
+			};
+			const add = async (
+				source: DataSource,
+				name: string,
+				over: Partial<DebtInput> = {},
+			): Promise<string> => {
+				const made = await source.addDebt({ requestId: requestId(), debt: input(name, over) });
+				expect(made.result).toBe("saved");
+				return made.result === "saved" ? made.debtId : "";
+			};
+
+			it("both people read the same debts with the wire schema's shape, and only the admin's page can edit", async () => {
+				const admin = debtsResponseSchema.parse(await (await world.open("gomez")).debts(0));
+				const member = debtsResponseSchema.parse(await (await world.open("morticia")).debts(0));
+				expect(admin.page.canEdit).toBe(true);
+				expect(member.page.canEdit).toBe(false);
+				expect(member.page.active.map((r) => r.id)).toEqual(admin.page.active.map((r) => r.id));
+				expect(Object.keys(admin.meta).sort()).toEqual(admin.snapshot.debts.map((d) => d.id).sort());
+				expect(admin.snapshot.extraCents).toBe(0);
+			});
+
+			it("the extra money a month goes into the plan, and a bigger amount never pays off later", async () => {
+				const source = await world.open("morticia");
+				const plain = await source.debts(0);
+				const more = await source.debts(50_000);
+				expect(more.snapshot.extraCents).toBe(50_000);
+				const months = (r: typeof plain): number => r.page.payoff?.plan.months ?? 0;
+				expect(months(more)).toBeLessThanOrEqual(months(plain));
+			});
+
+			it("a debt the admin adds is on the list for both, with its basis, and a bad form is refused in core's words and writes nothing", async () => {
+				const source = await world.open("gomez");
+				const before = (await source.debts(0)).page.active.length;
+				const refused = await source.addDebt({ requestId: requestId(), debt: input("   ") });
+				expect(refused).toMatchObject({ result: "refused", first: "name" });
+				expect(refused.result === "refused" && refused.errors.name).toBeTruthy();
+				expect((await source.debts(0)).page.active).toHaveLength(before);
+				const name = unique("Contract Card ");
+				const id = await add(source, name);
+				const { response, row } = await findDebt(source, id);
+				expect(row?.name).toBe(name);
+				expect(response.meta[id]?.basis).toBeTruthy();
+				if (world.shared === true) {
+					const theirs = await findDebt(await world.open("morticia"), id);
+					expect(theirs.row?.name).toBe(name);
+				}
+			});
+
+			it("the same press twice writes once, and the same request id for something else is a 409", async () => {
+				const source = await world.open("gomez");
+				const request = requestId();
+				const debt = input(unique("Contract Twice "));
+				const first = await source.addDebt({ requestId: request, debt });
+				const repeat = await source.addDebt({ requestId: request, debt });
+				expect(first.result).toBe("saved");
+				expect(repeat).toEqual(first);
+				const copies = (await source.debts(0)).page.active.filter((r) => r.name === debt.name);
+				expect(copies).toHaveLength(1);
+				const other = await source
+					.addDebt({ requestId: request, debt: input(unique("Contract Other ")) })
+					.then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+				expect(other).toBeInstanceOf(DataSourceError);
+				expect(other instanceof DataSourceError && other.status).toBe(409);
+			});
+
+			it("a change needs the debt's basis: a change with a basis that isn't the debt's is stale and writes nothing", async () => {
+				const source = await world.open("gomez");
+				const id = await add(source, unique("Contract Change "));
+				const basis = (await source.debts(0)).meta[id]?.basis ?? "";
+				const changed = await source.editDebt(id, {
+					requestId: requestId(),
+					basis,
+					debt: input("Contract Renamed", { balanceCents: 100_000 }),
+				});
+				expect(changed).toMatchObject({ result: "saved", debtId: id });
+				// The Worker's basis is the row's change time and the contract's clock stands still, so the old basis is stood in for by one
+				// that was never the debt's: either way the debt is not what this press read.
+				const stale = await source.editDebt(id, {
+					requestId: requestId(),
+					basis: `${basis}-old`,
+					debt: input("Contract Lost", { balanceCents: 1 }),
+				});
+				expect(stale.result).toBe("stale");
+				const { row } = await findDebt(source, id);
+				expect(row?.name).toBe("Contract Renamed");
+			});
+
+			it("a debt that isn't there is gone", async () => {
+				const source = await world.open("gomez");
+				const result = await source.editDebt("debt-never-there", {
+					requestId: requestId(),
+					basis: "none",
+					debt: input("Nothing"),
+				});
+				expect(result.result).toBe("gone");
+				const paid = await source.markDebtPaidOff("debt-never-there", {
+					requestId: requestId(),
+					basis: "none",
+				});
+				expect(paid.result).toBe("gone");
+			});
+
+			it("marking a debt paid off keeps its row with a balance of $0.00, and a paid-off debt can't be changed", async () => {
+				const source = await world.open("gomez");
+				const id = await add(source, unique("Contract Paid "));
+				const basis = (await source.debts(0)).meta[id]?.basis ?? "";
+				const paid = await source.markDebtPaidOff(id, { requestId: requestId(), basis });
+				expect(paid).toMatchObject({ result: "saved", debtId: id });
+				const after = await source.debts(0);
+				const row = after.page.paidOff.find((r) => r.id === id);
+				expect(row?.status).toBe("paid_off");
+				expect(after.page.active.find((r) => r.id === id)).toBeUndefined();
+				expect(after.snapshot.debts.find((d) => d.id === id)).toMatchObject({
+					balanceCents: 0,
+					status: "paid_off",
+				});
+				const again = await source.editDebt(id, {
+					requestId: requestId(),
+					basis: after.meta[id]?.basis ?? "",
+					debt: input("Contract Late"),
+				});
+				expect(again.result).toBe("refused");
+			});
+
+			it("a Member can't add, change or pay off a debt: a 403, and nothing changes", async () => {
+				const admin = await world.open("gomez");
+				const id = await add(admin, unique("Contract Guard "));
+				const before = await admin.debts(0);
+				const basis = before.meta[id]?.basis ?? "";
+				const member = await world.open("morticia");
+				const writes = [
+					() => member.addDebt({ requestId: requestId(), debt: input("Contract Sneaky") }),
+					() => member.editDebt(id, { requestId: requestId(), basis, debt: input("Contract Sneaky") }),
+					() => member.markDebtPaidOff(id, { requestId: requestId(), basis }),
+				];
+				for (const write of writes) {
+					const error = await write().then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+					expect(error).toBeInstanceOf(DataSourceError);
+					expect(error instanceof DataSourceError && error.status).toBe(403);
+				}
+				expect((await admin.debts(0)).page.active.map((r) => r.id)).toEqual(
+					before.page.active.map((r) => r.id),
+				);
 			});
 		});
 

@@ -154,6 +154,7 @@ const EVERYDAY = [
 	"Bill calendar",
 	"Envelopes",
 	"Savings plans",
+	"Debts",
 	"What if",
 	"Ask Bob",
 ];

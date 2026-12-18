@@ -146,6 +146,7 @@ export const REPORT_PAGES = [
 	"ledger",
 	"envelopes",
 	"plans",
+	"debts",
 	"what-if",
 	"year-review",
 	"bill-calendar",
