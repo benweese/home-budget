@@ -38,6 +38,7 @@ import {
 	flagsViewSchema,
 	insightsViewSchema,
 	yearReviewViewSchema,
+	recapViewSchema,
 	ledgerSnapshotSchema,
 	partnerSnapshotSchema,
 	auditHistoryPageSchema,
@@ -2860,6 +2861,54 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("Monthly recap", () => {
+			it("answers both people with a view the wire schema accepts, for last month up to the server's day", async () => {
+				for (const who of ["gomez", "morticia"] as const) {
+					const source = await world.open(who);
+					const view = recapViewSchema.parse(await source.getRecap());
+					expect(view.today).toBe(dateInZone(source.now(), view.timeZone));
+					expect(view.current).toBe(false);
+					expect(view.ownerId).toBeNull();
+					expect(view.choices.length).toBeGreaterThan(0);
+					expect(view.owners.at(-1)).toEqual({ id: "household", name: "Household", person: false });
+				}
+			});
+
+			it("takes a month, an owner or both, and answers the same ask the same way twice", async () => {
+				const source = await world.open("gomez");
+				const last = recapViewSchema.parse(await source.getRecap());
+				const so_far = recapViewSchema.parse(await source.getRecap({ month: last.choices.at(0)?.month }));
+				expect(so_far).toMatchObject({ current: true, month: last.choices.at(0)?.month });
+				const hers = recapViewSchema.parse(await source.getRecap({ ownerId: "morticia" }));
+				expect(hers.ownerId).toBe("morticia");
+				expect(hers.whoSpent.every((o) => o.ownerId === "morticia")).toBe(true);
+				const house = recapViewSchema.parse(await source.getRecap({ ownerId: "household" }));
+				expect(house.whoSpent.every((o) => o.ownerId === "household")).toBe(true);
+				expect(await source.getRecap({ month: last.month })).toEqual(last);
+			});
+
+			it("refuses a month that is not one or has not started, and a person who is not there", async () => {
+				const source = await world.open("morticia");
+				for (const ask of [{ month: "2026-13" }, { month: "2099-01" }, { ownerId: "nobody-here" }]) {
+					const refusal = await source.getRecap(ask).then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+					expect(refusal, JSON.stringify(ask)).toBeInstanceOf(DataSourceError);
+					expect(refusal instanceof DataSourceError && refusal.status).toBe(400);
+					expect(refusal instanceof DataSourceError && refusal.message.length > 0).toBe(true);
+				}
+			});
+
+			it("never names another person's private envelope, and writes nothing", async () => {
+				const source = await world.open("morticia");
+				const before = JSON.stringify(await source.dashboardSnapshot());
+				const view = await source.getRecap();
+				expect(JSON.stringify(view)).not.toMatch(/train set/i);
+				expect(JSON.stringify(await source.dashboardSnapshot())).toBe(before);
+			});
+		});
+
 		describe("failures", () => {
 			it("every read and write rejects with a DataSourceError that has words", async () => {
 				const source = await world.failing();
@@ -2868,6 +2917,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					dashboardSnapshot: () => source.dashboardSnapshot(),
 					getInsights: () => source.getInsights(),
 					getYearReview: () => source.getYearReview(),
+					getRecap: () => source.getRecap(),
 					saveDashboardLayout: () => source.saveDashboardLayout("wide", [{ id: "chart" }]),
 					addEntry: () =>
 						source.addEntry({ amountCents: 100, note: "x", date: "2026-12-03", requestId: requestId() }),

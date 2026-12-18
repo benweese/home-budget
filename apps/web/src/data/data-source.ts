@@ -22,6 +22,7 @@ import type {
 	CardsSnapshot,
 	InsightsView,
 	YearReviewView,
+	RecapView,
 	TagsSnapshot,
 	IsoDate,
 	RecurringSnapshot,
@@ -335,6 +336,12 @@ export type OccurrenceResult = OccurrenceAnswer;
 
 /** What {@link DataSource.undoTransaction} says when it worked: the Lynx Ledger deletes the transaction for good, no copy kept. */
 export { LEDGER_UNDONE_MESSAGE };
+
+/** What the Monthly recap is asked for. */
+export interface RecapAsk {
+	readonly month?: string | undefined;
+	readonly ownerId?: string | undefined;
+}
 
 export interface DataSource {
 	session(): Promise<Session>;
@@ -858,6 +865,14 @@ export interface DataSource {
 	 * (a year the server refuses included); "not enough history yet" and "needs a setting" are answers, not errors.
 	 */
 	getYearReview(year?: number): Promise<YearReviewView>;
+	/**
+	 * The Monthly recap page's one read (MR-410 to MR-416), both roles: one calendar month's spending against the average of the
+	 * months before it, and who spent it, summed and worded by core on the server (or, on the demo, from the Addams household).
+	 * `month` is `YYYY-MM` (left out: last month); `ownerId` is a person's id or `household` (left out: everyone). Another person's
+	 * private things keep their amount and lose their name. Rejects with {@link DataSourceError} when it can't be read (a month that
+	 * has not started or a person who is not in the household included); "no history yet" is an answer, not an error.
+	 */
+	getRecap(ask?: RecapAsk): Promise<RecapView>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

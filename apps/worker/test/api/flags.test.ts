@@ -55,11 +55,13 @@ describe("GET /api/flags", () => {
 		expect(view.emptyText).toBe("Nothing looks off.");
 	});
 
-	test("the seed's own pace and missing-bill flags, with severity words and plain reasons", async () => {
+	test("the seed's own pace and probably-ended flags, with severity words and plain reasons", async () => {
 		const view = await read("gomez");
 		const rules = view.flags.map((f) => f.rule);
 		expect(rules).toContain("envelope-pace");
-		expect(rules).toContain("missing-bill");
+		// The seed's Recurring items have no charges behind them, so each unpaid one is "Probably ended?" (MR-390), not just late (MR-391).
+		expect(rules).toContain("probably-ended");
+		expect(rules).not.toContain("missing-bill");
 		for (const flag of view.flags) {
 			expect(flag.reason.length).toBeGreaterThan(10);
 			expect(["low", "medium", "high"]).toContain(flag.severity);
@@ -147,9 +149,9 @@ describe("GET /api/flags", () => {
 		expect(view.flags.filter((f) => f.rule === "price-up").map((f) => f.name)).toEqual(["Gargoyle Gazette"]);
 	});
 
-	test("the missing bill's plain reason names how late it is", async () => {
-		const flag = (await read("gomez")).flags.find((f) => f.rule === "missing-bill");
-		expect(flag?.reason).toMatch(/days late/);
+	test("the probably-ended reason names the three days it should have landed", async () => {
+		const flag = (await read("gomez")).flags.find((f) => f.rule === "probably-ended");
+		expect(flag?.reason).toMatch(/the last 3 times it should have, from .+ to .+\. It may have ended\.$/);
 	});
 });
 
@@ -272,7 +274,7 @@ describe("dismiss and undo", () => {
 	});
 
 	test("a snooze hides it only until its day, and is refused when it is not after today or past a year", async () => {
-		const flag = (await read("gomez")).flags.find((f) => f.rule === "missing-bill");
+		const flag = (await read("gomez")).flags.find((f) => f.rule === "probably-ended");
 		if (flag === undefined) throw new Error("seed flag missing");
 		for (const bad of ["2026-12-03", "2026-12-02", "2027-12-05"]) {
 			const res = await post("/api/flags/dismiss", "gomez", {
@@ -297,7 +299,7 @@ describe("dismiss and undo", () => {
 
 	test("Remind me in a week (MR-247): hidden through the 6 days after today, back on the 7th, and the newest row decides", async () => {
 		const first = await read("gomez");
-		const flag = first.flags.find((f) => f.rule === "missing-bill");
+		const flag = first.flags.find((f) => f.rule === "probably-ended");
 		if (flag === undefined) throw new Error("seed flag missing");
 		const { hiddenThrough, comesBackOn } = remindInAWeek(first.today);
 		expect([hiddenThrough, comesBackOn]).toEqual(["2026-12-09", "2026-12-10"]);

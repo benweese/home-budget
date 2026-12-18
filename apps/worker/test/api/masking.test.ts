@@ -91,6 +91,10 @@ describe("a private envelope", () => {
 			"/api/insights",
 			"/api/year-review",
 			"/api/year-review?year=2026",
+			// The monthly recap: amounts under their owner, never a private envelope's name or a Private purchase's store.
+			"/api/recap",
+			"/api/recap?month=2026-12",
+			"/api/recap?owner=morticia",
 		];
 		for (const [as, secret] of [
 			["morticia", /train|trains/i],

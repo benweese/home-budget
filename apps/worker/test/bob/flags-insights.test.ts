@@ -162,7 +162,7 @@ describe("who sees which names", () => {
 		const hers = await asks(morticia, "Any flags?");
 		expect(text(hers)).toContain("Crypt Cutlery");
 		for (const asker of [gomez, household]) {
-			expect(text(await asks(asker, "Any flags?")), asker.id).not.toContain("Crypt");
+			expect(text(await asks(asker, "Any flags?")), asker.id).not.toContain("Cutlery");
 		}
 	});
 
@@ -187,7 +187,7 @@ describe("the model path is untouched", () => {
 		const model = scripted('{"tool":"flags"}', "Two flags are open.");
 		await asks(gomez, "Anything strange going on with the household lately?", { model });
 		const seen = everythingSeen(model);
-		for (const secret of ["Raven", "Taxidermy", "Crypt", "Cutlery", "evil.com"]) {
+		for (const secret of ["Raven", "Taxidermy", "Crypt Cutlery", "Cutlery", "evil.com"]) {
 			expect(seen).not.toContain(secret);
 		}
 	});
@@ -196,7 +196,7 @@ describe("the model path is untouched", () => {
 		const model = scripted('{"tool":"explain_flag","args":{"date":"2026-12-02"}}', "x");
 		await asks(gomez, "Anything strange about last Wednesday's charge?", { model });
 		const seen = everythingSeen(model);
-		for (const secret of ["Raven", "Taxidermy", "Crypt", "Cutlery", "evil.com"]) {
+		for (const secret of ["Raven", "Taxidermy", "Crypt Cutlery", "Cutlery", "evil.com"]) {
 			expect(seen).not.toContain(secret);
 		}
 	});

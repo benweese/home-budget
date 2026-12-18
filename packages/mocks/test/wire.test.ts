@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	cleanupWizardSnapshot,
+	buildMonthlyRecap,
 	buildYearReview,
 	type ForecastEntry,
 	type ForecastRecurring,
@@ -94,6 +95,7 @@ import {
 	settingsSnapshotSchema,
 	undoBodySchema,
 	undoResultSchema,
+	recapViewSchema,
 	yearReviewViewSchema,
 	borrowCommitBodySchema,
 	borrowCommitResultSchema,
@@ -126,6 +128,7 @@ import {
 	settingsSnapshot,
 	cleanupWizardLines,
 	cleanupWizardRead,
+	recapInput,
 } from "../src/index.ts";
 
 /** What travels: JSON text out and back, the way the Worker answers and the app reads. */
@@ -1506,5 +1509,41 @@ describe("the year in review on the wire (MR-291 to MR-300)", () => {
 			),
 		).toBe(false);
 		expect(refused(() => undefined)).toBe(true);
+	});
+});
+
+describe("the monthly recap on the wire", () => {
+	const now = new Date("2026-12-03T17:00:00Z");
+	it("round trips each state and each viewer", () => {
+		for (const scenario of ["full", "short", "thin", "one-month", "empty"] as const) {
+			for (const viewer of ["gomez", "morticia"] as const) {
+				const view = buildMonthlyRecap(recapInput(demoToday, scenario, viewer), { now });
+				expect(recapViewSchema.parse(overTheWire(view))).toEqual(view);
+			}
+		}
+		const hers = buildMonthlyRecap(recapInput(demoToday, "full"), { now, ownerId: "morticia" });
+		expect(recapViewSchema.parse(overTheWire(hers))).toEqual(hers);
+		const current = buildMonthlyRecap(recapInput(demoToday, "full"), { now, month: "2026-12" });
+		expect(recapViewSchema.parse(overTheWire(current))).toEqual(current);
+	});
+
+	it("refuses what is not the shape", () => {
+		const view = buildMonthlyRecap(recapInput(demoToday, "full"), { now });
+		const refused = (change: (v: Record<string, unknown>) => void): boolean => {
+			const parsed: unknown = JSON.parse(JSON.stringify(view));
+			if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+				throw new Error("not an object");
+			const v = Object.fromEntries(Object.entries(parsed));
+			change(v);
+			return recapViewSchema.safeParse(v).success;
+		};
+		expect(refused(() => undefined)).toBe(true);
+		expect(refused((v) => (v.extra = 1))).toBe(false);
+		expect(refused((v) => (v.totalCents = 1.5))).toBe(false);
+		expect(refused((v) => (v.month = "2026-13"))).toBe(false);
+		expect(refused((v) => (v.state = "maybe"))).toBe(false);
+		expect(
+			refused((v) => (v.sentences = [{ kind: "mystery", text: "x", namesPerson: false, facts: {} }])),
+		).toBe(false);
 	});
 });

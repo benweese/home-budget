@@ -22,3 +22,4 @@ export * from "./avatar-pictures.ts";
 export * from "./cleanup-wizard.ts";
 export * from "./year-review.ts";
 export * from "./sale-events.ts";
+export * from "./recap.ts";
