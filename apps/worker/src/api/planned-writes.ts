@@ -8,7 +8,7 @@
  * when that line exists. A new row's id is made from the request id, so two copies of one press can only insert once.
  */
 
-import type { PlannedFields } from "@home-budget/core";
+import { PLANNED_MAX_ACTIVE, type PlannedFields } from "@home-budget/core";
 import { and, eq, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { z } from "zod";
@@ -97,7 +97,10 @@ export interface NewPlannedWrite extends Common {
 	readonly fields: PlannedFields;
 }
 
-/** Inserts a new row and its audit line, in one batch, only while no line has this request id. Returns the new id, or undefined when nothing was written. */
+/**
+ * Inserts a new row and its audit line, in one batch, only while no line has this request id and the list is below its limit (core checked the
+ * limit too, but two presses at once can both pass that check). Returns the new id, or undefined when nothing was written.
+ */
 export async function persistNewPlanned(db: Db, write: NewPlannedWrite): Promise<string | undefined> {
 	const { requestId, request, viewer, clock, fields, answer } = write;
 	const id = plannedIdFor(requestId);
@@ -107,7 +110,8 @@ export async function persistNewPlanned(db: Db, write: NewPlannedWrite): Promise
 			.insert(t.plannedCosts)
 			.select(
 				sql`SELECT ${id}, ${fields.name}, ${fields.amountCents}, ${fields.kind}, ${fields.date}, ${fields.event}, ${viewer.id}, ${at}, NULL
-					WHERE ${requestUnseen(requestId)}`,
+					WHERE ${requestUnseen(requestId)}
+					AND (SELECT count(*) FROM planned_costs WHERE archived_at IS NULL) < ${PLANNED_MAX_ACTIVE}`,
 			)
 			.returning({ id: t.plannedCosts.id }),
 		// The audit line of a create has no `before` (a real NULL, not the text "null"), so it is written here rather than by `auditWhen`.

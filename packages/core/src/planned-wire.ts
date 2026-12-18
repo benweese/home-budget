@@ -52,6 +52,7 @@ export const plannedSaveBodySchema: z.ZodType<PlannedSaveBody> = z.strictObject(
 	id: z.exactOptional(z.string().min(1).max(64)),
 	basis: z.exactOptional(z.string().min(1).max(1_000)),
 	name: z.string().max(PLANNED_NAME_MAX * 2),
+	// The same bound as MAX_REQUEST_CENTS in wire.ts (which re-exports this file, so it can't be imported back); core's check gives the friendly refusal above $1,000,000.00.
 	amountCents: z.number().int().max(1_000_000_000),
 	kind: z.enum(["need", "want"]),
 	date: z.union([isoDay, z.null()]),

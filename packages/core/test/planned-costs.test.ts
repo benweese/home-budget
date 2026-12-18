@@ -4,6 +4,7 @@ import {
 	parseIsoDate,
 	plannedBasis,
 	plannedFormCheck,
+	plannedFormFor,
 	plannedNeedsOf,
 	plannedRemoveCheck,
 	plannedSaveCheck,
@@ -53,6 +54,15 @@ describe("plannedNeedsOf", () => {
 		expect(plannedNeedsOf(list)).toEqual([
 			{ id: "p1", name: "Gargoyle repair", costCents: 25_000, date: "2026-12-10" },
 		]);
+	});
+});
+
+describe("plannedFormFor", () => {
+	it("writes the amount in dollars and cents from whole cents", () => {
+		expect(plannedFormFor(cost({ amountCents: 25_000 })).amountText).toBe("250.00");
+		expect(plannedFormFor(cost({ amountCents: 5 })).amountText).toBe("0.05");
+		expect(plannedFormFor(cost({ amountCents: 123_456 })).amountText).toBe("1234.56");
+		expect(plannedFormFor(cost({ amountCents: 100_000_000 })).amountText).toBe("1000000.00");
 	});
 });
 

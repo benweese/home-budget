@@ -137,7 +137,7 @@ export const plannedFormFor = (cost: PlannedCost): PlannedFormInput => ({
 	id: cost.id,
 	basis: plannedBasis(cost),
 	name: cost.name,
-	amountText: (cost.amountCents / 100).toFixed(2),
+	amountText: `${String(Math.trunc(cost.amountCents / 100))}.${String(cost.amountCents % 100).padStart(2, "0")}`,
 	kind: cost.kind,
 	date: cost.date ?? "",
 	event: cost.event ?? "",

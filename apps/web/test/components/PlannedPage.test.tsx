@@ -303,6 +303,27 @@ test("a save that fails says so and keeps the form, and a retry reuses the reque
 	expect(ids[0]).toBe(ids[1]);
 });
 
+test("a save refused because the list is full says so and keeps what was typed", async () => {
+	await open({ planned: "empty" }, (source) => ({
+		...source,
+		savePlannedCost: () =>
+			Promise.resolve({
+				kind: "full",
+				message: "The list holds at most 100 planned costs. Remove one first.",
+			}),
+	}));
+	await openAdd();
+	await fill("Mausoleum paint", "75.50");
+	await page.getByRole("radio", { name: W.need, exact: true }).click();
+	await page.getByLabelText(W.date).fill("2026-12-20");
+	await button(W.save).click();
+	await expect
+		.element(page.getByText("The list holds at most 100 planned costs. Remove one first."))
+		.toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.addHeading })).toBeVisible();
+	await expect.element(field(W.name)).toHaveValue("Mausoleum paint");
+});
+
 test("change: the form opens filled in, and saving a new amount shows it", async () => {
 	const { root } = await open();
 	await ready();

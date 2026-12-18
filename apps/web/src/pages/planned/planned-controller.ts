@@ -205,6 +205,10 @@ export function createPlannedController(source: DataSource, makeRequestId: () =>
 					notice.value = undefined;
 				});
 				moveFocus(`field:${result.first}`);
+			} else if (result.kind === "full") {
+				// What was typed stays: a row removed elsewhere makes room, and the same press can be tried again.
+				notice.value = { kind: "refused", title: result.message };
+				moveFocus("status");
 			} else {
 				batch(() => {
 					closeForm();

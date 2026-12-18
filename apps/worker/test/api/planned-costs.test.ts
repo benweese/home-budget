@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
 import {
+	parseIsoDate,
 	plannedBasis,
 	plannedCostsPage,
 	type PlannedCost,
@@ -13,6 +14,8 @@ import {
 	plannedRemoveResultSchema,
 	plannedSaveResultSchema,
 } from "@home-budget/core/wire";
+import { createDb } from "../../src/db/index.ts";
+import { persistNewPlanned } from "../../src/api/planned-writes.ts";
 import { call, refused, seedApi, type Who } from "./helpers.ts";
 
 seedApi();
@@ -266,5 +269,26 @@ describe("the limit", () => {
 			basis: plannedBasis(first),
 		});
 		expect(edit).toMatchObject({ kind: "saved", change: "edited" });
+	});
+
+	test("the insert refuses a row past the limit on its own, so two presses at once can't make 101", async () => {
+		const rows = await count("planned_costs");
+		const active = (await data()).costs.length;
+		expect(active).toBe(PLANNED_MAX_ACTIVE);
+		const written = await persistNewPlanned(createDb(env.DB), {
+			requestId: "planned-request-race",
+			request: "{}",
+			viewer: { id: "gomez", name: "Gomez", role: "admin" },
+			clock: {
+				now: new Date("2026-12-03T15:00:00Z"),
+				today: parseIsoDate("2026-12-03"),
+				timeZone: "America/New_York",
+				overridden: false,
+			},
+			fields: { name: "Race", amountCents: 100, kind: "need", date: null, event: "A sale" },
+			answer: { kind: "saved", id: "planned-planned-request-race", change: "created" },
+		});
+		expect(written).toBeUndefined();
+		expect(await count("planned_costs")).toBe(rows);
 	});
 });

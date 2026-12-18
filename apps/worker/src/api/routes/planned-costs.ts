@@ -6,7 +6,12 @@
  * core's `canChangePlanned`, applied here on the stored row, never on anything the body says.
  */
 
-import { plannedRemoveCheck, plannedSaveCheck, PLANNED_STALE_WORDS } from "@home-budget/core";
+import {
+	plannedRemoveCheck,
+	plannedSaveCheck,
+	PLANNED_FULL_WORDS,
+	PLANNED_STALE_WORDS,
+} from "@home-budget/core";
 import {
 	plannedCostsDataSchema,
 	plannedRemoveBodySchema,
@@ -89,7 +94,9 @@ export const plannedCostRoutes = new Hono<AppEnv>()
 				if (id !== undefined) return c.json(created);
 				const raced = await again();
 				if (raced !== undefined) return raced;
-				throw new Error("A planned cost was not written and no earlier copy of the press was found");
+				// Not written and no earlier copy of this press: the list filled up between core's check and the insert.
+				const full: PlannedSaveResult = { kind: "full", message: PLANNED_FULL_WORDS };
+				return c.json(full);
 			} catch (error) {
 				// Two copies of one press: the second insert is refused, and the first one's answer is the answer.
 				const raced = await again();
