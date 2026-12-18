@@ -27,7 +27,11 @@ const id = z.string().min(1).max(64);
 const requestId = z.string().min(1).max(54);
 const sum = z.number().int();
 
-const fact: z.ZodType<DebtFact> = z.object({ term: z.string(), text: z.string() });
+const fact: z.ZodType<DebtFact> = z.object({
+	id: z.enum(["owed", "payment", "rate", "last_payment", "deadline", "deferred_interest"]),
+	term: z.string(),
+	text: z.string(),
+});
 
 const row: z.ZodType<DebtRow> = z.object({
 	id,
@@ -43,6 +47,7 @@ const row: z.ZodType<DebtRow> = z.object({
 	facts: z.array(fact),
 	promoText: z.string(),
 	daysToDeadline: opt(sum),
+	promoNear: z.boolean(),
 });
 
 const totals: z.ZodType<DebtTotals> = z.object({
