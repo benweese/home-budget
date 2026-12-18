@@ -1,5 +1,5 @@
 /**
- * The Sale events section's routes (MR-380 to MR-383): the read (anyone signed in; the admin also gets what the form checks against)
+ * The Sale events section's routes (MR-440 to MR-443): the read (anyone signed in; the admin also gets what the form checks against)
  * and the save (the Admin only, `requireAdmin("saleEvents")`, before the body is read). Core decides every write
  * (`saleEventSaveCheck`) on the Worker's own rows, so the words and the limits are the mock's; `sale-event-writes.ts` persists only
  * what passed. A check that doesn't pass is 200 data (`refused`, `stale`, `gone`) and writes nothing. Every write is idempotent on its

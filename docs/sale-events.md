@@ -25,8 +25,8 @@ It lives on the **Envelopes** page, in a section called **Sale events** under th
 
 ## Rules
 
-[MR-380 to MR-383](./money-rules#sale-events) have the rules and worked examples: what an event is and what its word can be
-(MR-380), what draws a budget down and when it is on (MR-381), what is left in words (MR-382) and who sees and changes it (MR-383).
+[MR-440 to MR-443](./money-rules#sale-events) have the rules and worked examples: what an event is and what its word can be
+(MR-440), what draws a budget down and when it is on (MR-441), what is left in words (MR-442) and who sees and changes it (MR-443).
 
 ## Where it lives
 

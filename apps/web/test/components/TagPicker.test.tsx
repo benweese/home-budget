@@ -41,7 +41,7 @@ test("the add form has a Tags group under the note: one native checkbox for each
 		.getByRole("checkbox")
 		.elements()
 		.map((el) => el.closest("label")?.textContent);
-	// The tag list, then the sale events on now or coming (MR-383).
+	// The tag list, then the sale events on now or coming (MR-443).
 	expect(names).toEqual([
 		"Bill",
 		"Gift",

@@ -1,5 +1,5 @@
 /**
- * Sale events (MR-380 to MR-383): a one-off sale (Black Friday) with a name, a first and a last day, a budget and a `#word`. A purchase
+ * Sale events (MR-440 to MR-443): a one-off sale (Black Friday) with a name, a first and a last day, a budget and a `#word`. A purchase
  * is tagged by writing the word in its note, exactly like every other tag, so nothing about an entry changes: the event only reads the
  * notes. The money drawn down is the tagged lines' spending on the event's days; what is left (the budget minus that) is told in words,
  * and an event is closed the day after its last day (computed, never stored). Going over is a warning, never a block. Pure: the events,

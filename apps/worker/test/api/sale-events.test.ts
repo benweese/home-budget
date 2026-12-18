@@ -79,7 +79,7 @@ const buy = async (
 	}
 };
 
-describe("the Sale events section (MR-380 to MR-383)", () => {
+describe("the Sale events section (MR-440 to MR-443)", () => {
 	test("starts empty, in words for each role, and only the admin gets the form's data", async () => {
 		const admin = await page("gomez");
 		expect(admin.view).toMatchObject({ state: "empty", canEdit: true, rows: [] });

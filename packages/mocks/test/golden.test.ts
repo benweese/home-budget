@@ -5213,7 +5213,7 @@ describe("Fund envelopes and archiving (MR-135, MR-136)", () => {
 	});
 });
 
-describe("sale events (MR-380 to MR-383)", () => {
+describe("sale events (MR-440 to MR-443)", () => {
 	const events = saleEventRecords();
 	const by = (name: string) => {
 		const found = events.find((e) => e.name === name);
@@ -5228,7 +5228,7 @@ describe("sale events (MR-380 to MR-383)", () => {
 	});
 
 	rule(
-		"MR-380",
+		"MR-440",
 		"a sale event's word, days and budget are checked, and a word may come back once the days don't overlap",
 		() => {
 			const context = saleEventContext();
@@ -5293,7 +5293,7 @@ describe("sale events (MR-380 to MR-383)", () => {
 	);
 
 	rule(
-		"MR-381",
+		"MR-441",
 		"a sale is on from its first to its last day, and tagged money out on those days draws it down",
 		() => {
 			const friday = by("Black Friday");
@@ -5327,7 +5327,7 @@ describe("sale events (MR-380 to MR-383)", () => {
 	);
 
 	rule(
-		"MR-382",
+		"MR-442",
 		"what is left is told in words, over budget warns, and a closed sale reports its leftover",
 		() => {
 			const rows = saleEventsView({
@@ -5371,7 +5371,7 @@ describe("sale events (MR-380 to MR-383)", () => {
 	);
 
 	rule(
-		"MR-383",
+		"MR-443",
 		"everyone reads, only the admin changes, and the pickers offer the sales on or coming",
 		() => {
 			const entries = saleEventEntries();

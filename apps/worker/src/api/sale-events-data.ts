@@ -1,5 +1,5 @@
 /**
- * What the Sale events section reads (MR-380 to MR-383), built from the household's rows: every event, and the lines that carry an
+ * What the Sale events section reads (MR-440 to MR-443), built from the household's rows: every event, and the lines that carry an
  * event's word, as the viewer may read them. A line the viewer may not read (a Private purchase, or one drawing on another person's
  * private envelope) is never counted, because its note says nothing to them. The admin also gets what the form checks against: every
  * event, the words that already mean something and the tag list.

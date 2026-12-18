@@ -721,7 +721,7 @@ export const tags = sqliteTable(
 );
 
 /**
- * Sale events (MR-380): a one-off sale with a first and a last day (both included), a budget in whole cents and the `#word` a note
+ * Sale events (MR-440): a one-off sale with a first and a last day (both included), a budget in whole cents and the `#word` a note
  * writes to draw it down. Nothing about an entry changes: the event only reads the notes. The word never changes once saved (a
  * trigger holds it) and may be used again by a later event once the days don't overlap (the Worker checks that on its own rows). A
  * row is edited in place, never deleted; whether it is on, coming or closed is worked out from today, never stored.

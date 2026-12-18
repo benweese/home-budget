@@ -1,5 +1,5 @@
 /**
- * Sale events on the wire (MR-380 to MR-383): the section's page (the view every signed-in person reads, and for the admin what the
+ * Sale events on the wire (MR-440 to MR-443): the section's page (the view every signed-in person reads, and for the admin what the
  * form checks against), the write request and what it answers. A refused save carries the same per-field words as
  * `saleEventFormCheck`, because the Worker runs the same check on its own rows; a refusal, a stale row and a row that is gone are
  * answers, not errors.

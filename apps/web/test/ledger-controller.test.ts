@@ -784,7 +784,7 @@ describe("the small rules behind adding and Undo", () => {
 describe("the tag list for the pickers (MR-194)", () => {
 	it("is read with the page: the tags on the list that aren't archived, in the list's order", async () => {
 		const { ctrl } = await ready();
-		// The tag list, then the sale events that are on or coming (MR-383).
+		// The tag list, then the sale events that are on or coming (MR-443).
 		expect(ctrl.pickTags.value.map((t) => t.name)).toEqual([
 			"bill",
 			"gift",

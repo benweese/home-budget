@@ -1,5 +1,5 @@
 /**
- * What the Sale events section reads for the Addams household (MR-380 to MR-383): four made-up sale events around the demo day
+ * What the Sale events section reads for the Addams household (MR-440 to MR-443): four made-up sale events around the demo day
  * (Dec 3, 2026) and the tagged lines that draw them down. One is closed with money left over, one is on now with room, one is on now
  * and over its budget, one is coming. Every name and figure here is made up. Each call builds a fresh copy.
  */

@@ -203,7 +203,7 @@ export interface SaleEventsViewProps {
 }
 
 /**
- * The Sale events section (MR-380 to MR-383): every event with what is left of its budget, in words and a native progress bar. Pure:
+ * The Sale events section (MR-440 to MR-443): every event with what is left of its budget, in words and a native progress bar. Pure:
  * state, the page's data, `ui` and focus come in, so `/gallery` and the tests can draw every state (loading, error, empty, on now,
  * coming, closed with a leftover, over budget). The admin adds and changes events; everyone reads.
  */

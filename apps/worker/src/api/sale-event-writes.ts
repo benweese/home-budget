@@ -1,5 +1,5 @@
 /**
- * The writes behind the Sale events section (MR-380): a new event, and a change to an event's name, days or budget. Like
+ * The writes behind the Sale events section (MR-440): a new event, and a change to an event's name, days or budget. Like
  * `tag-writes.ts`: core decides (`saleEventSaveCheck`), this file persists exactly that in one `db.batch`, with an audit line that also
  * keeps the request id, what was asked and the answer, so a repeat of the same request gets the first answer back and writes
  * nothing. Nothing is deleted, and an event's word never changes (a trigger holds it).

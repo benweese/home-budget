@@ -1,5 +1,5 @@
 /**
- * The Sale events section's states for `/gallery` (MR-380 to MR-383): each is the pure `SaleEventsView` on the Addams household's
+ * The Sale events section's states for `/gallery` (MR-440 to MR-443): each is the pure `SaleEventsView` on the Addams household's
  * made-up sales, read through core's own view model and checks so the words are the real ones.
  */
 

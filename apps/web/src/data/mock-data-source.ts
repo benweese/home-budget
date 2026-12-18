@@ -771,7 +771,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		() => dateInZone(clock, reconcileStart.timeZone),
 	);
 
-	// The tag pickers also offer the sale events that are on or coming (MR-383), unless the list already has the word.
+	// The tag pickers also offer the sale events that are on or coming (MR-443), unless the list already has the word.
 	const mockTags = createMockTags(role, options.tags, () => (broken ? unreachable() : undefined));
 	const mockSales = createMockSaleEvents(
 		role,

@@ -1,4 +1,4 @@
-/* The Sale events section of the Envelopes page (MR-380 to MR-383): a heading, one card per event with its figures in words and a
+/* The Sale events section of the Envelopes page (MR-440 to MR-443): a heading, one card per event with its figures in words and a
    native progress bar, then the admin's form. Colours, sizes and spacing come from the tokens; no animation; no inline styles
    (the CSP). A bar is never the only way to read an amount: the words above it say it. */
 

@@ -167,4 +167,4 @@ Click an envelope (its card on Partner's page, the dashboard or the Lynx Ledger,
 
 ## Sale events
 
-Under the envelopes the page has a **Sale events** section: a one-off sale with a budget that tagged purchases draw down, in words ([Sale events](./sale-events), MR-380 to MR-383). It has nothing to do with an envelope's own money.
+Under the envelopes the page has a **Sale events** section: a one-off sale with a budget that tagged purchases draw down, in words ([Sale events](./sale-events), MR-440 to MR-443). It has nothing to do with an envelope's own money.

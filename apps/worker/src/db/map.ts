@@ -618,7 +618,7 @@ export function occurrenceOverrideFromRow(
 	};
 }
 
-/** A sale event as the `sale_events` table stores it (MR-380). */
+/** A sale event as the `sale_events` table stores it (MR-440). */
 export function saleEventFromRow(row: Row<typeof saleEvents>): SaleEvent {
 	return {
 		id: row.id,

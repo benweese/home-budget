@@ -57,7 +57,7 @@ export const tagRoutes = new Hono<AppEnv>()
 		const words = tagWordsOf(household, c.get("viewer"), true);
 		const free = rows.filter((r) => !r.archived && takenWordProblem(r.name, words) === undefined);
 		const listed = free.sort(byLabel).map(pickerTagOf);
-		// The sale events on now or coming are offered like any tag (MR-383), unless the list or another meaning already has the word.
+		// The sale events on now or coming are offered like any tag (MR-443), unless the list or another meaning already has the word.
 		const taken = new Set(listed.map((t) => tagKey(t.name)));
 		const sales = saleEventPickerTags(events, c.get("clock").today).filter(
 			(t) => !taken.has(tagKey(t.name)) && takenWordProblem(t.name, words) === undefined,

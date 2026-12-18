@@ -35,7 +35,7 @@ const line = (date: string, amountCents: number, note: string, hidden = false): 
 	hidden,
 });
 
-describe("saleEventStatus (MR-381)", () => {
+describe("saleEventStatus (MR-441)", () => {
 	it("is upcoming before the first day, active from it to the last day, closed the day after", () => {
 		expect(saleEventStatus(friday, day("2026-11-26"))).toBe("upcoming");
 		expect(saleEventStatus(friday, day("2026-11-27"))).toBe("active");
@@ -50,7 +50,7 @@ describe("saleEventStatus (MR-381)", () => {
 	});
 });
 
-describe("saleEventSpend (MR-381)", () => {
+describe("saleEventSpend (MR-441)", () => {
 	it("adds the money out of every line that carries the event's word, both end days included", () => {
 		const spend = saleEventSpend(friday, [
 			line("2026-11-26", -999, "Too early #black-friday"),
@@ -104,7 +104,7 @@ describe("saleEventSpend (MR-381)", () => {
 	});
 });
 
-describe("saleEventsView (MR-381, MR-382)", () => {
+describe("saleEventsView (MR-441, MR-442)", () => {
 	const entries = [
 		line("2026-11-27", -4500, "Toaster #black-friday"),
 		line("2026-11-28", -3000, "Lamp #black-friday"),
@@ -266,7 +266,7 @@ describe("saleEventsView (MR-381, MR-382)", () => {
 	});
 });
 
-describe("saleEventPickerTags (MR-383)", () => {
+describe("saleEventPickerTags (MR-443)", () => {
 	const closed = {
 		...friday,
 		id: "sale-0",
@@ -324,7 +324,7 @@ describe("saleEventPickerTags (MR-383)", () => {
 	});
 });
 
-describe("saleEventFormCheck (MR-380)", () => {
+describe("saleEventFormCheck (MR-440)", () => {
 	const words: TagWord[] = [
 		{ tag: "groceries", kind: "envelope" },
 		{ tag: "gomez", kind: "owner" },
@@ -472,7 +472,7 @@ describe("saleEventFormCheck (MR-380)", () => {
 	});
 });
 
-describe("saleEventSaveCheck (MR-380)", () => {
+describe("saleEventSaveCheck (MR-440)", () => {
 	const ctx: SaleEventContext = { events: [friday], words: [], defined: [] };
 	const body = {
 		name: "Cyber Monday",

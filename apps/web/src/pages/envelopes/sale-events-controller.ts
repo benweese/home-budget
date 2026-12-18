@@ -1,5 +1,5 @@
 /**
- * The Sale events section of the Envelopes page (MR-380 to MR-383), as signals: the load, which form is open, what is typed, what is
+ * The Sale events section of the Envelopes page (MR-440 to MR-443), as signals: the load, which form is open, what is typed, what is
  * on its way and what to say. It reads and writes only through a {@link DataSource} and hands every rule to `@home-budget/core`
  * (`saleEventsView` is built by the server, `saleEventFormCheck` checks the form). Nothing here decides what a budget is, who may
  * change one or what is left.

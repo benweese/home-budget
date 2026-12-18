@@ -49,7 +49,7 @@ describe("reading", () => {
 		for (const as of ["admin", "member"] as const) {
 			const list = await createMockDataSource({ as }).definedTags();
 			expect(definedTagsListSchema.safeParse(list).success).toBe(true);
-			// The tag list by label, then the sale events on now or coming (MR-383).
+			// The tag list by label, then the sale events on now or coming (MR-443).
 			expect(list.tags.map((t) => t.name)).toEqual([
 				"bill",
 				"gift",

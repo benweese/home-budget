@@ -10,7 +10,7 @@ import { SALE_EVENTS_WORDS as W } from "../../src/pages/envelopes/sale-events-wo
 import { SaleEventsView, type SaleEventsUi } from "../../src/pages/envelopes/SaleEvents.tsx";
 import { mount } from "./render.tsx";
 
-// The Sale events section in a real browser (MR-380 to MR-383): every state the view can be in, then the page it sits on.
+// The Sale events section in a real browser (MR-440 to MR-443): every state the view can be in, then the page it sits on.
 
 const noop = (): void => undefined;
 const ui = (over: Partial<SaleEventsUi> = {}): SaleEventsUi => ({

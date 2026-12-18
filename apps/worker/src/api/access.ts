@@ -240,7 +240,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/tags/snapshot", access: "admin", action: "tags" },
 	{ method: "POST", path: "/api/tags", access: "admin", action: "tags" },
 	{ method: "POST", path: "/api/tags/:id/archive", access: "admin", action: "tags" },
-	// Sale events (MR-380 to MR-383): everyone reads what is left of each budget; only the Admin adds or changes one. See routes/sale-events.ts.
+	// Sale events (MR-440 to MR-443): everyone reads what is left of each budget; only the Admin adds or changes one. See routes/sale-events.ts.
 	{ method: "GET", path: "/api/sale-events", access: "any" },
 	{ method: "POST", path: "/api/sale-events", access: "admin", action: "saleEvents" },
 	{ method: "GET", path: "/api/money-movements", access: "admin", action: "movements" },

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { DataSourceError } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 
-// The mock's Sale events (MR-380 to MR-383). The Worker runs the same cases through its own tests.
+// The mock's Sale events (MR-440 to MR-443). The Worker runs the same cases through its own tests.
 
 let n = 0;
 const rid = (): string => `sale-mock-${String(++n).padStart(4, "0")}`;
