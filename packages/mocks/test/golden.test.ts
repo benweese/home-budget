@@ -6,7 +6,16 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { answerReadQuestion, bobLoaderOf, explainFlag, paceClearsAtBudget } from "@home-budget/core";
+import {
+	answerReadQuestion,
+	bobLoaderOf,
+	buildMonthlyRecap,
+	explainFlag,
+	paceClearsAtBudget,
+	recapMonthFromWords,
+	type RecapInput,
+	type RecapView,
+} from "@home-budget/core";
 import { flagsView, insightsView } from "./bob-views.ts";
 import {
 	BILL_CHECK_MIN_CENTS,
@@ -348,6 +357,8 @@ const NOT_COVERED: Readonly<Record<string, string>> = {
 	"MR-061": "its example uses illustrative balances; cash flow is unit-tested in core",
 	"MR-272":
 		"persistence: one audit line, a repeat writing once and two people at once are tested against the real database in apps/worker/test/api/line-note.test.ts",
+	"MR-417":
+		"Discord is the Worker's: /recap and the post on the 1st are tested against the real database in apps/worker/test/discord/recap.test.ts and test/jobs/monthly-recap.test.ts",
 	"MR-254":
 		"one forecast serves every reader; the Worker tests (occurrence-changes) check the partner and ledger snapshots carry the overrides",
 };
@@ -4623,6 +4634,226 @@ describe("the low-balance warning (MR-350)", () => {
 			// Old numbers say nothing either way.
 			const old = { ...withBills, freshness: { mode: "live" as const, lastLiveOkAt: 0, needsReauth: false } };
 			expect(lowBalanceWarning(old, demoNow, options)).toEqual({ kind: "unknown", reason: "stale" });
+		},
+	);
+});
+
+describe("the monthly recap (MR-410 to MR-416)", () => {
+	let n = 0;
+	/** One purchase, with who owns it. */
+	const buy = (
+		day: string,
+		cents: number,
+		note: string,
+		envelopeId: string | null,
+		owner: string,
+		extra: Partial<ForecastEntry> = {},
+	): { readonly entry: ForecastEntry; readonly owner: string } => ({
+		owner,
+		entry: {
+			id: `rc-${String((n += 1))}`,
+			date: d(day),
+			amountCents: -cents,
+			status: "posted",
+			note,
+			parts: envelopeId === null ? [] : [{ envelopeId, cents }],
+			...extra,
+		},
+	});
+	const prior = ["2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10"];
+	const buys = (): ReturnType<typeof buy>[] => [
+		...prior.map((m) => buy(`${m}-05`, 10_000, "Graveside 101", "groceries", "gomez")),
+		buy("2026-09-28", 6_000, "Hemlock & Co.", "shopping", "morticia"),
+		buy("2026-10-25", 3_000, "Hemlock & Co.", "shopping", "morticia"),
+		buy("2026-11-03", 20_000, "Graveside 101", "groceries", "gomez"),
+		buy("2026-11-08", 5_000, "Hemlock & Co.", "shopping", "morticia"),
+		buy("2026-11-20", 1_500, "Corner Kiosk", null, "household"),
+	];
+	const people = [
+		{ id: "gomez", name: "Gomez" },
+		{ id: "morticia", name: "Morticia" },
+	];
+	const inputOf = (list: ReturnType<typeof buy>[], extra: Partial<RecapInput> = {}): RecapInput => ({
+		viewerId: "gomez",
+		timeZone: settings.timeZone,
+		envelopes,
+		entries: list.map((b) => b.entry),
+		entryFacts: [],
+		aliases,
+		movements: movementRows,
+		words: bankLineWords,
+		entryOwners: Object.fromEntries(list.map((b) => [b.entry.id, b.owner])),
+		people,
+		historyStart: d("2026-01-01"),
+		...extra,
+	});
+	const recap = (
+		list: ReturnType<typeof buy>[],
+		options: { month?: string; ownerId?: string } = {},
+		extra: Partial<RecapInput> = {},
+	): RecapView =>
+		buildMonthlyRecap(inputOf(list, extra), { now: new Date("2026-12-10T17:00:00Z"), ...options });
+
+	rule(
+		"MR-410",
+		"the recap is of last month unless a month is asked for; a month still going says so far, and a month before the history has no history",
+		() => {
+			const view = recap(buys());
+			expect(view).toMatchObject({ month: "2026-11", label: "November 2026", current: false, state: "ok" });
+			expect(view.sentences[0]?.text).toContain("in November 2026,");
+			expect(recap(buys(), { month: "2027-05" }).month).toBe("2026-11");
+			const so_far = recap([...buys(), buy("2026-12-04", 9_000, "Graveside 101", "groceries", "gomez")], {
+				month: "2026-12",
+			});
+			expect(so_far).toMatchObject({ current: true, days: 10 });
+			expect(so_far.sentences[0]?.text).toContain("$90.00 in December 2026 so far (Dec 1 to 10)");
+			expect(recap(buys(), { month: "2026-12" }).sentences[0]?.text).toBe(
+				"Nothing has been spent in December 2026 so far.",
+			);
+			expect(recap(buys(), { month: "2025-12" }).state).toBe("no-history");
+			expect(recap(buys().slice(0, 6), { month: "2026-11" }).state).toBe("nothing-spent");
+			const now = "2026-12";
+			expect(recapMonthFromWords("december", now)).toBe("2026-12");
+			expect(recapMonthFromWords("nov 2025", now)).toBe("2025-11");
+			expect(recapMonthFromWords("2027-05", now)).toBeUndefined();
+			expect(recapMonthFromWords("someday", now)).toBeUndefined();
+		},
+	);
+
+	rule(
+		"MR-411",
+		"the average is over the six months before that the history covers from their first day, needs two, and rounds half up",
+		() => {
+			const view = recap(buys());
+			expect(view.compare).toMatchObject({
+				state: "ok",
+				averageLabel: "6-month average",
+				averageCents: 11_500,
+				changeCents: 15_000,
+				changePercent: 130,
+				text: "Up $150.00 (130%) on the 6-month average",
+			});
+			expect(view.sentences[0]?.text).toBe(
+				"The household spent $265.00 in November 2026, $150.00 (130%) more than the 6-month average ($115.00).",
+			);
+			// A history that began on Oct 1: one month before November, so no average.
+			const short = recap(buys(), {}, { historyStart: d("2026-10-01") });
+			expect(short.compare.state).toBe("not-enough-history");
+			expect(short.compare.months).toEqual(["2026-10"]);
+			// A history that began mid-August leaves August out: September and October average to $145.00.
+			const mid = recap(buys(), {}, { historyStart: d("2026-08-15") });
+			expect(mid.compare).toMatchObject({ months: ["2026-09", "2026-10"], averageCents: 14_500 });
+		},
+	);
+
+	rule(
+		"MR-412",
+		"envelopes come first, biggest first, each against its own average; another person's private envelope reads Private with its amount",
+		() => {
+			const view = recap(buys());
+			expect(view.envelopes[0]).toMatchObject({
+				name: "Groceries",
+				spentCents: 20_000,
+				sharePercent: 75,
+				averageCents: 10_000,
+				changeText: "Up $100.00 (100%) on the 6-month average",
+			});
+			expect(view.envelopes[1]).toMatchObject({
+				name: "Shopping",
+				spentCents: 5_000,
+				changeText: "Up $35.00 (233%) on the 6-month average",
+			});
+			const secret: Envelope = {
+				...envelope("shopping"),
+				id: "private-1",
+				name: "Private",
+				private: true,
+				createdBy: "morticia",
+			};
+			const hidden = recap(
+				[...buys(), buy("2026-11-09", 7_000, "Secret admirer florist", "private-1", "morticia")],
+				{},
+				{ envelopes: [...envelopes, secret] },
+			);
+			expect(hidden.envelopes.find((e) => e.id === "private-1")).toMatchObject({
+				name: "Private",
+				hidden: true,
+				spentCents: 7_000,
+			});
+			expect(JSON.stringify(hidden)).not.toMatch(/florist/);
+		},
+	);
+
+	rule(
+		"MR-413",
+		"the top ten stores are named as Insights names them, the rest are added up, and a purchase the viewer may not read is only ever Private purchases",
+		() => {
+			const view = recap(buys());
+			expect(view.stores.find((s) => s.name === "Graveside Grocer")).toMatchObject({
+				spentCents: 20_000,
+				averageCents: 10_000,
+			});
+			const many = [
+				...buys(),
+				...Array.from({ length: 12 }, (_, i) =>
+					buy("2026-11-12", 100 + i, `Shop ${String.fromCharCode(65 + i)}`, "shopping", "gomez"),
+				),
+			];
+			expect(recap(many).stores).toHaveLength(10);
+			// Twelve new shops, Graveside Grocer, Hemlock & Co. and Corner Kiosk are fifteen stores: ten named, five added up.
+			expect(recap(many).otherStores?.count).toBe(5);
+			const ticked = recap(
+				[
+					...buys(),
+					buy("2026-11-11", 4_100, "Hush Hush Gifts", "shopping", "morticia", { note: PRIVATE_DESCRIPTION }),
+				],
+				{},
+			);
+			expect(ticked.privateStore).toMatchObject({ name: "Private purchases", spentCents: 4_100 });
+			expect(JSON.stringify(ticked)).not.toMatch(/Hush/);
+		},
+	);
+
+	rule("MR-414", "money no envelope took is Flex, apart from the envelopes, against its own average", () => {
+		const view = recap(buys());
+		expect(view.flex).toMatchObject({
+			spentCents: 1_500,
+			averageCents: 0,
+			sharePercent: 6,
+			changeText: "New: nothing in the 6-month average",
+		});
+		expect(view.envelopes.map((e) => e.id)).not.toContain("no-envelope");
+		expect(view.envelopes.reduce((total, e) => total + e.spentCents, 0) + view.flex.spentCents).toBe(
+			view.totalCents,
+		);
+	});
+
+	rule(
+		"MR-415",
+		"who spent it: each owner's amount, share and change against their own average, adding up to the month",
+		() => {
+			const view = recap(buys());
+			expect(view.whoSpent.map((o) => [o.ownerId, o.spentCents, o.sharePercent, o.averageCents])).toEqual([
+				["gomez", 20_000, 75, 10_000],
+				["morticia", 5_000, 19, 1_500],
+				["household", 1_500, 6, 0],
+			]);
+			expect(view.whoSpent.reduce((total, o) => total + o.spentCents, 0)).toBe(view.totalCents);
+			expect(view.whoSpent[0]?.changeText).toBe("Up $100.00 (100%) on the 6-month average");
+		},
+	);
+
+	rule(
+		"MR-416",
+		"one owner limits every section and its average; the recap has no card breakdown and says so",
+		() => {
+			const hers = recap(buys(), { ownerId: "morticia" });
+			expect(hers).toMatchObject({ totalCents: 5_000, ownerName: "Morticia" });
+			expect(hers.compare.averageCents).toBe(1_500);
+			expect(hers.envelopes.map((e) => e.id)).toEqual(["shopping"]);
+			expect(hers.whoSpent.map((o) => [o.ownerId, o.sharePercent])).toEqual([["morticia", 100]]);
+			expect(recap(buys(), { ownerId: "household" }).totalCents).toBe(1_500);
+			expect(hers.cardLimitText).toContain("not which card");
 		},
 	);
 });
