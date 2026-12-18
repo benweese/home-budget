@@ -6,7 +6,7 @@ the arithmetic. The pure maths and the page's words are in `packages/core`, the 
 
 ## In plain words
 
-- **Each debt** has a name, a kind, what is owed, the monthly payment, and the yearly rate where it has one. A loan or fixed
+- **Each debt** has a name, a kind, what is owed (and the day that was typed in), the monthly payment, and the yearly rate where it has one. A loan or fixed
   payments have an **end day**; a store deal has a **deadline** and the interest built up so far (from the statement).
 - **The payoff plan** pays every minimum each month, then puts the extra money (an amount the household sets aside each month) on
   the debts that take it. A store deal that must be cleared by its deadline is looked after first; the rest goes to the
@@ -64,14 +64,14 @@ buttons that add or change a debt.
 - **At the top**, a store deal that ends within 60 days gets a reminder card: how many days are left, how much you owe, and how much to set aside from each
   paycheck left before the deadline to pay it in full. At 30 days it says so again, and after the deadline it says the deal has ended and to check the
   statement. The reminder always says the stage in words ("Ends within 60 days", "Ends within 30 days", "Past the deadline").
-- **Totals** show what is owed in all and what the monthly payments add up to. Both are drawn as money out, red with a minus. The page says the balances are
-  what was last typed in, and that the plan counts from today.
+- **Totals** show what is owed in all and what the monthly payments add up to. Both are drawn as money out, red with a minus. The page says each balance is
+  what was last typed in, on the day shown on its card, and that the plan counts from today.
 - **The payoff plan** says in a sentence when everything is paid off, or that it never is at these payments. Type an amount in **Extra each month** to see
   the date move as you type (a screen reader is told the new plan when you leave the field, not at each key); the plan is worked out on the page from the same maths the server uses, so nothing is saved by trying a number. Under it, two
   ways to pay are side by side: **Highest rate first** (the plan) and **Smallest balance first**, each with its date, the time left, the interest and the
   order the debts are cleared. Warnings are in plain words: a debt with no set payment is left out of the date, and a missed store-deal deadline says what
   was added back.
-- **Each debt** is a card: its name, its kind in words, what is owed, the payment, the rate and the deadline or last day. A store deal shows how many days
+- **Each debt** is a card: its name, its kind in words, what is owed, a small line such as "Balance as of Dec 1, 2026" (the day the balance was last typed in, in the household's time zone; saving a change that leaves the balance alone keeps the day; a paid-off debt has no such line; nothing says a balance is out of date), the payment, the rate and the deadline or last day. A store deal shows how many days
   its deal has left. A debt paid off moves to **Paid off** with the day it was paid.
 - **Add a debt** (admin): pick the kind first and the form shows only what that kind has. A credit card has a rate and a payment; a loan also has the day of
   the last payment; a store deal has a deadline and the interest held back so far; a payment plan has an optional rate and end day; money owed to a person

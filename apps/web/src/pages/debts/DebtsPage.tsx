@@ -270,6 +270,7 @@ function DebtCard({
 				)}
 			</div>
 			{row.summary !== row.kindLabel && <p class="debts-line debts-muted">{row.summary}</p>}
+			{row.asOfText !== "" && <p class="debts-line debts-muted debts-asof">{row.asOfText}</p>}
 			<dl class="debts-facts">
 				{row.facts.map((fact) => (
 					<div key={fact.term} class="debts-fact">

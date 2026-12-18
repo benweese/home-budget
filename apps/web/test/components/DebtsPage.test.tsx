@@ -103,6 +103,47 @@ test("the household's debts: one card each, a paid-off one apart, and the kinds 
 	}
 });
 
+test("each active debt says the day its balance was last typed in, in plain words, and a paid-off one does not", async () => {
+	const { root } = await open();
+	const asOf = (name: string) =>
+		card(name)
+			.last()
+			.getByText(/^Balance as of /);
+	await expect.element(asOf("Example Card")).toHaveTextContent("Balance as of Dec 1, 2026");
+	await expect.element(asOf("Sample Auto Loan")).toHaveTextContent("Balance as of Nov 20, 2026");
+	await expect.element(asOf("Sample Furniture Deal")).toHaveTextContent("Balance as of Dec 3, 2026");
+	await expect.element(asOf("Sample Roof Plan")).toHaveTextContent("Balance as of Oct 28, 2026");
+	await expect.element(asOf("Uncle Fester")).toHaveTextContent("Balance as of Nov 9, 2026");
+	expect(root.textContent.match(/Balance as of /g)).toHaveLength(5);
+	expect(root.textContent).not.toMatch(/out of date|stale|old balance/i);
+});
+
+for (const as of ["member", "admin"] as const) {
+	test(`${as}: the day shows on every active card and the page note says where it comes from`, async () => {
+		const { root } = await open({}, as);
+		expect(root.textContent.match(/Balance as of /g)).toHaveLength(5);
+		expect(root.textContent).toContain(W.asOf);
+		expect(root.textContent).not.toContain("Balances are what was last typed in");
+	});
+}
+
+test("a balance typed in again takes today's day, and one left alone keeps its own", async () => {
+	await open({}, "admin");
+	const asOf = () =>
+		card("Example Card")
+			.first()
+			.getByText(/^Balance as of /);
+	await page.getByRole("button", { name: "Change Example Card" }).click();
+	await paymentField().fill("80");
+	await page.getByRole("button", { name: W.saveChanges }).click();
+	await expect.element(page.getByText("Saved.")).toBeVisible();
+	await expect.element(asOf()).toHaveTextContent("Balance as of Dec 1, 2026");
+	await page.getByRole("button", { name: "Change Example Card" }).click();
+	await balanceField().fill("2,000");
+	await page.getByRole("button", { name: W.saveChanges }).click();
+	await expect.element(asOf()).toHaveTextContent("Balance as of Dec 3, 2026");
+});
+
 test("each kind of debt shows only what it has: a rate on a card, a deadline on a store deal, none on money owed to a person", async () => {
 	const { root } = await open({ debts: "kinds" });
 	const facts = (name: string): string => {

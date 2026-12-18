@@ -270,6 +270,20 @@ describe("POST /api/debts", () => {
 		expect(await count("debts")).toBe(before + shapes.length);
 	});
 
+	test("the page says the day each balance was entered: the seeded days, then today for a new debt, the same for both people", async () => {
+		const id = await added();
+		const admin = await read();
+		const member = await read("morticia");
+		const text = (r: DebtsResponse, debtId: string) => r.page.active.find((x) => x.id === debtId)?.asOfText;
+		expect(text(admin, "debt-001")).toBe("Balance as of Dec 1, 2026");
+		expect(text(admin, "debt-002")).toBe("Balance as of Nov 20, 2026");
+		expect(text(admin, id)).toBe("Balance as of Dec 3, 2026");
+		expect(member.page.active.map((r) => r.asOfText)).toEqual(admin.page.active.map((r) => r.asOfText));
+		expect((await debtOf(id)).balanceAsOf).toBe(TODAY);
+		expect(admin.page.paidOff.length).toBeGreaterThan(0);
+		expect(admin.page.paidOff.every((r) => r.asOfText === "")).toBe(true);
+	});
+
 	test("saves the row as core read it: whole cents, the rate in basis points, the day the balance was entered", async () => {
 		const id = await added({ ...CARD, name: "  Padded Card  " });
 		const [row] = await rows(`SELECT * FROM debts WHERE id = '${id}'`);
