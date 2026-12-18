@@ -15,6 +15,7 @@ describe("the demo's flags", () => {
 				"new-subscription",
 				"price-up",
 				"missing-bill",
+				"probably-ended",
 				"envelope-pace",
 				"look-later",
 			]),
@@ -23,6 +24,7 @@ describe("the demo's flags", () => {
 		expect(of("new-subscription").map((f) => f.name)).toEqual(["Ghoulflix"]);
 		expect(of("price-up").map((f) => f.name)).toEqual(["Gargoyle Gazette"]);
 		expect(of("missing-bill").map((f) => f.name)).toEqual(["Moat cleaning"]);
+		expect(of("probably-ended").map((f) => f.name)).toEqual(["Vulture club dues"]);
 		// The two Moat Cleaners lines are a day apart for different amounts: neither a double charge nor a big one.
 		expect(raised.some((f) => f.name === "Moat Cleaners")).toBe(false);
 		// Pugsley's allowance is a transfer, not a bill that can go missing.
