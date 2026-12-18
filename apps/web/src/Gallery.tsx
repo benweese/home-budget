@@ -46,6 +46,7 @@ import { recurringStates } from "./gallery-recurring.tsx";
 import { envelopeChargesStates } from "./gallery-envelope-charges.tsx";
 import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
+import { saleEventsStates } from "./gallery-sale-events.tsx";
 import { weeklyAmountStates } from "./gallery-weekly-amount.tsx";
 import { dockStates } from "./gallery-bob-dock.tsx";
 import { bobStates } from "./gallery-bob.tsx";
@@ -2169,6 +2170,24 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						failed.
 					</p>
 					{weeklyAmountStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-sale-events") && (
+				<section class="gallery-section" aria-labelledby="g-sale-events">
+					<h2 id="g-sale-events">Sale events states</h2>
+					<p>
+						The Sale events section of the Envelopes page: loading, a list that could not be read, empty (for
+						the admin and a member), a sale on now, one coming, one closed with a leftover and one over its
+						budget, the form (blank, filled in, wrong, a word that clashes over the days, changing a saved
+						sale), a save on its way, after saving, a refusal, a sale that changed first and a call that
+						failed.
+					</p>
+					{saleEventsStates().map(([title, node]) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

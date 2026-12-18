@@ -41,6 +41,7 @@ export const GALLERY_PARTS = {
 	recurring: { title: "Recurring items", sections: ["g-recurring"] },
 	envelopes: { title: "Envelopes", sections: ["g-envelopes-page", "g-envelope-charges"] },
 	weekly: { title: "Envelopes: weekly amounts", sections: ["g-weekly-amount"] },
+	sales: { title: "Envelopes: sale events", sections: ["g-sale-events"] },
 	movements: { title: "Money movements", sections: ["g-movements"] },
 	bob: { title: "Ask Bob", sections: ["g-bob"] },
 	report: { title: "Report a problem", sections: ["g-report"] },

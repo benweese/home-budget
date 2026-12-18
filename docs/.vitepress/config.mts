@@ -62,6 +62,7 @@ export default defineConfig({
 					{ text: "The Recurring items page", link: "/recurring-page" },
 					{ text: "The Settings editor", link: "/settings-page" },
 					{ text: "The Envelopes page", link: "/envelopes-page" },
+					{ text: "Sale events", link: "/sale-events" },
 					{ text: "The Money movements page", link: "/money-movements-page" },
 					{ text: "The Household setup wizard", link: "/setup-wizard" },
 					{ text: "Savings plans", link: "/savings-plans" },

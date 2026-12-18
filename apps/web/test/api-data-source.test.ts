@@ -10,6 +10,8 @@ import {
 	demoNow,
 	envelopesSnapshot,
 	recurringSnapshot,
+	saleEventContext,
+	saleEventsPageView,
 	movementsSnapshot,
 	settingsSnapshot,
 	tagsSnapshot,
@@ -2939,6 +2941,72 @@ describe("the Tags page and the pickers' list", () => {
 			() => down.saveTag(body),
 			() => down.archiveTag("tag-1", { requestId: "press-tag-0005", basis: "b", archived: true }),
 		]) {
+			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
+		}
+	});
+});
+
+describe("the Sale events section", () => {
+	const admin = (answer: Parameters<typeof fakeServer>[0]) => fakeServer(answer, "admin");
+	const body = {
+		requestId: "press-sale-0001",
+		name: "Cyber Week",
+		tag: "cyber-week",
+		start: "2026-12-01",
+		end: "2026-12-07",
+		budgetCents: 15_000,
+	} as const;
+
+	it("reads GET /api/sale-events, and an answer that isn't the section's page is refused in words, quoting nothing", async () => {
+		const page = { view: saleEventsPageView("list", true), form: saleEventContext() };
+		const server = admin(() => json(page));
+		expect(await (await server.open()).saleEvents()).toEqual(page);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/sale-events", body: undefined }]);
+		for (const odd of [{ view: "none", secret: "do-not-quote" }, [], "text"]) {
+			const error: unknown = await (
+				await admin(() => json(odd)).open()
+			)
+				.saleEvents()
+				.catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(DataSourceError);
+			expect(String(error)).toContain("wasn't what this page expects");
+			expect(String(error)).not.toContain("do-not-quote");
+		}
+	});
+
+	it("a save posts exactly the event's fields and the press's request id, and nothing stray rides along", async () => {
+		const answer = { kind: "saved", id: "sale-9", change: "created" };
+		const server = admin(() => json(answer));
+		const source = await server.open();
+		const withStray = { ...body, stray: "x" };
+		expect(await source.saveSaleEvent(withStray)).toEqual(answer);
+		await source.saveSaleEvent({ ...body, id: "sale-9", basis: "what it was" });
+		expect(server.calls).toEqual([
+			{ method: "POST", path: "/api/sale-events", body },
+			{ method: "POST", path: "/api/sale-events", body: { ...body, id: "sale-9", basis: "what it was" } },
+		]);
+	});
+
+	it("keeps every answer kind, and refuses an unknown field name or kind", async () => {
+		for (const answer of [
+			{ kind: "refused", errors: { budget: "Too big." }, first: "budget" },
+			{ kind: "stale", message: "Changed." },
+			{ kind: "gone", message: "Gone." },
+		]) {
+			expect(await (await admin(() => json(answer)).open()).saveSaleEvent(body)).toEqual(answer);
+		}
+		for (const odd of [{ kind: "refused", errors: { colour: "red" }, first: "name" }, { kind: "maybe" }]) {
+			await expect((await admin(() => json(odd)).open()).saveSaleEvent(body)).rejects.toThrow(
+				"wasn't what this page expects",
+			);
+		}
+	});
+
+	it("a server that can't be reached says so, whichever call", async () => {
+		const down = await fakeServer(() => {
+			throw new TypeError("network");
+		}, "admin").open();
+		for (const call of [() => down.saleEvents(), () => down.saveSaleEvent(body)]) {
 			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
 		}
 	});

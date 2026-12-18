@@ -27,6 +27,7 @@ these pages record the rules and why the app is built the way it is.
 - [The Recurring items page](./recurring-page): the admin's list of bills, paychecks and transfers that repeat, with add, change, End and Remove, and when each rule falls.
 - [The Settings editor](./settings-page): the admin's form for the household settings: effective-dated changes, going live asking first, and the admin's phone number kept masked.
 - [The Envelopes page](./envelopes-page): making, changing, closing and reopening custom and fund envelopes, private ones, and what the server checks.
+- [Sale events](./sale-events): a one-off sale (Black Friday) with its own budget: tag purchases with its word, read what is left in words, a warning when over, and the leftover once it has closed.
 - [The Money movements page](./money-movements-page): the admin's list of words that mean a transfer, a loan or an allowance, what a new Match would catch, and Try a bank line.
 - [The Household setup wizard](./setup-wizard): the admin's first run, step by step: people, bank, paydays, envelopes and settings, saved through the pages' own routes, and the note that asks to finish.
 - [Planned costs](./planned-costs): costs the household knows are coming: needs feed the forecast on their day, and a want gets a "Can we afford it?" answer.

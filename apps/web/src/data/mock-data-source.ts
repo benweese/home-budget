@@ -12,6 +12,7 @@ import {
 	withStoredMode,
 	dashboardAddCharge,
 	dateInZone,
+	tagKey,
 	HOUSEHOLD,
 	ledgerAddCheck,
 	ledgerEditCheck,
@@ -156,6 +157,7 @@ import { createMockAccount, type MockAccount } from "./mock-account.ts";
 import { createMockAliases, type MockAliases } from "./mock-aliases.ts";
 import { createMockBulkFix } from "./mock-bulk-fix.ts";
 import { createMockCards, type MockCards } from "./mock-cards.ts";
+import { createMockSaleEvents } from "./mock-sale-events.ts";
 import { createMockTags, type MockTags } from "./mock-tags.ts";
 import { createMockBob } from "./mock-bob.ts";
 import { createMockBugReports, type MockBugReports } from "./mock-bug-report.ts";
@@ -208,6 +210,8 @@ export interface MockDataSource extends DataSource {
 	archivedCards: MockCards["archivedCards"];
 	/** Every tag row, an archived one too (archived, never deleted). */
 	allTags: MockTags["allTags"];
+	/** Every sale event as the section holds it now, for tests. */
+	allSaleEvents: ReturnType<typeof createMockSaleEvents>["allSaleEvents"];
 	/** Every planned cost that is not removed, for tests to look at. */
 	allPlanned: () => readonly PlannedCost[];
 	/** The recurring items the Recurring items page removed (archived, not deleted), oldest first. */
@@ -785,6 +789,28 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		() => dateInZone(clock, reconcileStart.timeZone),
 	);
 
+	// The tag pickers also offer the sale events that are on or coming (MR-443), unless the list already has the word.
+	const mockTags = createMockTags(role, options.tags, () => (broken ? unreachable() : undefined));
+	const mockSales = createMockSaleEvents(
+		role,
+		options.sales,
+		() => dateInZone(clock, reconcileStart.timeZone),
+		() => (broken ? unreachable() : undefined),
+	);
+	const tagsAndSales = {
+		...mockTags,
+		definedTags: async () => {
+			const listed = await mockTags.definedTags();
+			const taken = new Set(listed.tags.map((t) => tagKey(t.name)));
+			return {
+				tags: [...listed.tags, ...mockSales.saleEventTags().filter((t) => !taken.has(tagKey(t.name)))],
+			};
+		},
+		saleEvents: () => mockSales.saleEvents(),
+		saveSaleEvent: (body: Parameters<typeof mockSales.saveSaleEvent>[0]) => mockSales.saveSaleEvent(body),
+		allSaleEvents: () => mockSales.allSaleEvents(),
+	};
+
 	const undoLedgerChange = (undoId: string, requestId: string): Promise<LedgerChangeUndoResult> => {
 		if (broken) return unreachable();
 		const mixed = claim(requestId, "undo");
@@ -1278,7 +1304,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		accountCards: account.accountCards,
 		...createMockAliases(role, options.aliases, () => (broken ? unreachable() : undefined), options.cleanup),
 		...createMockCards(role, options.cards, () => (broken ? unreachable() : undefined)),
-		...createMockTags(role, options.tags, () => (broken ? unreachable() : undefined)),
+		...tagsAndSales,
 		plannedCosts: () => planned.plannedCosts(),
 		savePlannedCost: (body) => planned.savePlannedCost(body),
 		removePlannedCost: (id, body) => planned.removePlannedCost(id, body),

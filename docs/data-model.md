@@ -107,6 +107,7 @@ page shows only connected or not connected, and a disconnect sets the column bac
 | `cards`           | A card's last four digits and whose it is, with dates.                                                                               |
 | `tags`            | The defined tag list: a name, a label and a note for each, and when it was archived.                                                 |
 | `planned_costs`   | Costs the household plans for: a name, an amount, a day or an event, need or want, who added it, and when it was removed (archived). |
+| `sale_events`     | A one-off sale: name, word, first and last day (both included) and budget in cents.                                                  |
 | `accounts`        | Which bank account is checking, savings or the trust, and the bank's last balances.                                                  |
 
 ### The bank and what reconcile did
@@ -178,7 +179,9 @@ The app has two roles, set on the person's row in `people`. A person with no rol
 | Undo an entry they added                                                                            | Yes   | Yes    |
 | Undo an entry somebody else added                                                                   | Yes   | No     |
 | Read Settings and the recurring items, aliases, cards, tags, money movements                        | Yes   | No     |
-| Read the tags to pick from (the ones not archived)                                                  | Yes   | Yes    |
+| Read the tags to pick from (the ones not archived, and the sale events on now or coming)            | Yes   | Yes    |
+| Read the sale events and what is left of each budget                                                | Yes   | Yes    |
+| Add or change a sale event                                                                          | Yes   | No     |
 | Read the SimpleFIN status and weekly envelope amounts                                               | Yes   | No     |
 | Paste a SimpleFIN setup token, or disconnect SimpleFIN                                              | Yes   | No     |
 | Add, change, close or reopen a custom or fund envelope, or put money into a fund                    | Yes   | Yes    |

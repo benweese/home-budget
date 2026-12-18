@@ -2901,6 +2901,96 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("Sale events", () => {
+			// A word no other run has used (letters and hyphens only: a tag word can't hold a digit).
+			const wordFor = (): string => {
+				counter += 1;
+				const letters = "abcdefghijklmnopqrstuvwxyz";
+				return `contract-${letters.charAt(counter % 26)}${letters.charAt(Math.floor(counter / 26) % 26)}-sale`;
+			};
+			const body = (tag: string, over: object = {}) => ({
+				requestId: requestId(),
+				name: `Contract ${tag}`,
+				tag,
+				start: "2027-06-01",
+				end: "2027-06-03",
+				budgetCents: 12_000,
+				...over,
+			});
+
+			it("everyone reads the list; only the admin gets the form's data", async () => {
+				const admin = await (await world.open("gomez")).saleEvents();
+				expect(admin.view.canEdit).toBe(true);
+				expect(admin.form).toBeDefined();
+				const member = await (await world.open("morticia")).saleEvents();
+				expect(member.view.canEdit).toBe(false);
+				expect(member.form).toBeUndefined();
+			});
+
+			it("the admin adds an event, edits it in place, and a repeat of a press writes once", async () => {
+				const source = await world.open("gomez");
+				const tag = wordFor();
+				const first = body(tag);
+				const created = await source.saveSaleEvent(first);
+				expect(created).toMatchObject({ kind: "saved", change: "created" });
+				expect(await source.saveSaleEvent(first)).toEqual(created);
+				const rows = (await source.saleEvents()).view.rows.filter((r) => r.tagText === `#${tag}`);
+				expect(rows).toHaveLength(1);
+				const row = rows.at(0);
+				if (row === undefined) throw new Error("no row");
+				expect(row).toMatchObject({
+					status: "upcoming",
+					spentCents: 0,
+					remainingCents: 12_000,
+					figuresText: "$120.00 left of $120.00",
+				});
+				const edit = {
+					requestId: requestId(),
+					id: row.id,
+					basis: row.basis,
+					...row.fields,
+					budgetCents: 15_000,
+				};
+				expect(await source.saveSaleEvent(edit)).toEqual({ kind: "saved", id: row.id, change: "edited" });
+				const after = (await source.saleEvents()).view.rows.find((r) => r.id === row.id);
+				expect(after).toMatchObject({ budgetCents: 15_000, tagText: `#${tag}` });
+				// The old read is stale now, and nothing is written.
+				expect(await source.saveSaleEvent({ ...edit, requestId: requestId() })).toMatchObject({
+					kind: "stale",
+				});
+				expect(
+					await source.saveSaleEvent({ ...edit, requestId: requestId(), id: "sale-nope" }),
+				).toMatchObject({
+					kind: "gone",
+				});
+			});
+
+			it("a word that already means something is refused in words and writes nothing", async () => {
+				const source = await world.open("gomez");
+				const before = (await source.saleEvents()).view.rows.length;
+				const refused = await source.saveSaleEvent(body("groceries"));
+				expect(refused).toMatchObject({ kind: "refused", first: "tag" });
+				expect((await source.saleEvents()).view.rows.length).toBe(before);
+			});
+
+			it("a Member can't save one", async () => {
+				const source = await world.open("morticia");
+				const error: unknown = await source.saveSaleEvent(body(wordFor())).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(error).toBeInstanceOf(DataSourceError);
+				if (error instanceof DataSourceError) expect(error.status).toBe(403);
+			});
+
+			it("an event on or coming is offered to the tag pickers", async () => {
+				const source = await world.open("gomez");
+				const tag = wordFor();
+				await source.saveSaleEvent(body(tag));
+				expect((await source.definedTags()).tags.map((t) => t.name)).toContain(tag);
+			});
+		});
+
 		describe("Monthly recap", () => {
 			it("answers both people with a view the wire schema accepts, for last month up to the server's day", async () => {
 				for (const who of ["gomez", "morticia"] as const) {
@@ -2999,6 +3089,16 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 						source.reconcileAction({ itemId: "didnt-post:entry-x", action: "skip", requestId: requestId() }),
 					moveBetweenEnvelopes: () =>
 						source.moveBetweenEnvelopes({ fromEnvelopeId: "shopping", toEnvelopeId: "eatingout", cents: 1 }),
+					saleEvents: () => source.saleEvents(),
+					saveSaleEvent: () =>
+						source.saveSaleEvent({
+							requestId: requestId(),
+							name: "x",
+							tag: "xx",
+							start: "2027-06-01",
+							end: "2027-06-02",
+							budgetCents: 100,
+						}),
 				};
 				for (const [method, attempt] of Object.entries(attempts)) {
 					const error: unknown = await attempt().then(

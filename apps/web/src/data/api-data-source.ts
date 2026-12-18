@@ -38,6 +38,8 @@ import {
 	cardSaveResultSchema,
 	cardsSnapshotSchema,
 	definedTagsListSchema,
+	saleEventSaveResultSchema,
+	saleEventsPageSchema,
 	tagArchiveResultSchema,
 	tagSaveResultSchema,
 	tagsSnapshotSchema,
@@ -165,6 +167,9 @@ import type {
 	SettingSaveBody,
 	SettingSaveResult,
 	BobProposalResult,
+	SaleEventSaveBody,
+	SaleEventSaveResult,
+	SaleEventsPage,
 	TagArchiveBody,
 	TagArchiveResult,
 	TagSaveBody,
@@ -414,6 +419,20 @@ function tagSaveJson(body: TagSaveBody): Record<string, unknown> {
 		name: body.name,
 		label: body.label,
 		note: body.note,
+	};
+}
+
+/** The sale event save's body with exactly the fields the Worker's strict schema takes (nothing stray rides along). */
+function saleEventSaveJson(body: SaleEventSaveBody): Record<string, unknown> {
+	return {
+		requestId: body.requestId,
+		...(body.id === undefined ? {} : { id: body.id }),
+		...(body.basis === undefined ? {} : { basis: body.basis }),
+		name: body.name,
+		tag: body.tag,
+		start: body.start,
+		end: body.end,
+		budgetCents: body.budgetCents,
 	};
 }
 
@@ -1033,6 +1052,15 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					}),
 					tagArchiveResultSchema,
 				),
+			),
+
+		// The Sale events section: everyone reads, the admin saves.
+		saleEvents: (): Promise<SaleEventsPage> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/sale-events`), saleEventsPageSchema)),
+
+		saveSaleEvent: (body: SaleEventSaveBody): Promise<SaleEventSaveResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/sale-events`, saleEventSaveJson(body)), saleEventSaveResultSchema),
 			),
 
 		// The Recurring items routes, the same way (the id is URL-encoded by hand).

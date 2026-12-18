@@ -1138,6 +1138,7 @@ export * from "./aliases-wire.ts";
 export * from "./aliases-cleanup-wire.ts";
 export * from "./cleanup-wizard-wire.ts";
 export * from "./cards-wire.ts";
+export * from "./sale-events-wire.ts";
 export * from "./tags-wire.ts";
 export * from "./planned-wire.ts";
 export * from "./recurring-wire.ts";
