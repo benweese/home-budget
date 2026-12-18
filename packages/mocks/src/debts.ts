@@ -1,5 +1,5 @@
 /**
- * What the Addams household owes (MR-390 to MR-395), at the demo's Thursday Dec 3: a card, a car loan, a store deal that ends soon, a
+ * What the Addams household owes (MR-420 to MR-425), at the demo's Thursday Dec 3: a card, a car loan, a store deal that ends soon, a
  * payment plan, money owed to a relative and one debt already paid off. Every lender, name and amount here is made up. Each call
  * builds a fresh copy; the Worker's seed loads the same rows into the debts table so the demo and the local database show them.
  */

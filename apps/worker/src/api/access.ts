@@ -181,7 +181,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// (make, change, close, reopen, set money aside). Member and Admin; see routes/plans.ts.
 	{ method: "GET", path: "/api/plans", access: "any" },
 	{ method: "POST", path: "/api/plans", access: "any" },
-	// The Debts page (MR-390 to MR-395): everyone signed in reads the household's debts; add, change and mark paid off are the admin's.
+	// The Debts page (MR-420 to MR-425): everyone signed in reads the household's debts; add, change and mark paid off are the admin's.
 	{ method: "GET", path: "/api/debts", access: "any" },
 	{ method: "POST", path: "/api/debts", access: "admin", action: "debts" },
 	{ method: "PATCH", path: "/api/debts/:id", access: "admin", action: "debts" },

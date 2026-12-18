@@ -1,5 +1,5 @@
 /**
- * What the Debts page reads (MR-390 to MR-395, ADR 0038): the debts as saved, the paychecks left before each store deal's deadline, and
+ * What the Debts page reads (MR-420 to MR-425, ADR 0038): the debts as saved, the paychecks left before each store deal's deadline, and
  * the page for the caller's role. The money maths is core's (`debtsPage`, `simulatePayoff`, `promoReminders`); this file only reads rows
  * and counts paydays with core's own schedule code (`paydaysBetween`), the same one the savings plans use.
  *

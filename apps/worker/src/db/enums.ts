@@ -98,7 +98,7 @@ export type ReconcileUndoRowResult = (typeof RECONCILE_UNDO_ROW_RESULTS)[number]
 export const OCCURRENCE_CHANGE_ACTIONS = ["skip", "override", "restore"] as const;
 export type OccurrenceChangeAction = (typeof OCCURRENCE_CHANGE_ACTIONS)[number];
 
-/** The kinds of debt (`debts.kind`, MR-390): fixed in core, the table's CHECK spells out the same words. */
+/** The kinds of debt (`debts.kind`, MR-420): fixed in core, the table's CHECK spells out the same words. */
 export { DEBT_KINDS };
 
 /** Whether a debt is still owed (`debts.status`). A debt is never deleted: paying it off sets `paid_off` and the day. */

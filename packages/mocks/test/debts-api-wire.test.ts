@@ -17,7 +17,7 @@ const overTheWire = (value: unknown): unknown => JSON.parse(JSON.stringify(value
 
 const input = { name: "Test Card", kind: "revolving", balanceCents: 50_000, aprBp: 1999, minimumCents: 2500 };
 
-describe("the Debts API on the wire (MR-390 to MR-395)", () => {
+describe("the Debts API on the wire (MR-420 to MR-425)", () => {
 	it("the demo's household survives JSON as the page and as the whole answer", () => {
 		for (const role of ["admin", "member"] as const) {
 			const page = debtsPage(debtsSnapshot(20_000), role);

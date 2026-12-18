@@ -1,4 +1,4 @@
--- Debts (MR-390 to MR-395, ADR 0038): what the household owes. Additive only: one new table, no other table is touched (drizzle-kit
+-- Debts (MR-420 to MR-425, ADR 0038): what the household owes. Additive only: one new table, no other table is touched (drizzle-kit
 -- also offered a rebuild of `envelopes` from an old drift in its snapshot; that is NOT applied, as a rebuild drops the guard triggers
 -- of 0001 and 0002). A debt is edited in place and NEVER deleted: paying it off sets `status` and `ended_at`. The CHECKs mirror core's
 -- `debtCheck`. `recurring_id` links the recurring item that pays it; one item belongs to one debt, ever.

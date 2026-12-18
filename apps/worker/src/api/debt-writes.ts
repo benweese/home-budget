@@ -1,5 +1,5 @@
 /**
- * The writes behind the Debts page (MR-390 to MR-395, ADR 0038): add a debt, change one, mark one paid off. Admin only (the route
+ * The writes behind the Debts page (MR-420 to MR-425, ADR 0038): add a debt, change one, mark one paid off. Admin only (the route
  * calls `requireAdmin` first). Core decides what a debt may be (`debtCheck`, run again here on the Worker's own words, and the table's
  * CHECKs say the same); this file persists exactly that, in one `db.batch`, with an audit line that holds the row before and after, the
  * request id, a hash of what was asked and the answer. So a repeat of the same press (same request id) gets the first answer back and

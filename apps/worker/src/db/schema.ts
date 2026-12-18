@@ -450,7 +450,7 @@ export const planDeposits = sqliteTable(
 );
 
 /**
- * What the household owes (MR-390 to MR-395, ADR 0038): a card, a loan, a store deal with a deadline, a payment plan or money owed to
+ * What the household owes (MR-420 to MR-425, ADR 0038): a card, a loan, a store deal with a deadline, a payment plan or money owed to
  * a person. Edited in place (each change has an audit line with the row before and after); NEVER deleted: paying a debt off sets
  * `status = 'paid_off'` and `ended_at`. The CHECKs mirror core's `debtCheck`, so a row the check would refuse cannot be saved by any
  * other route. `balance_as_of` is the day the balance was last entered (the plan runs from today's date on that balance).

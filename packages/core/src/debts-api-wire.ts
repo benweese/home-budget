@@ -1,5 +1,5 @@
 /**
- * The Debts page's API on the wire (MR-390 to MR-395): what `GET /api/debts` answers, what the three writes send and what they answer.
+ * The Debts page's API on the wire (MR-420 to MR-425): what `GET /api/debts` answers, what the three writes send and what they answer.
  * The money rules themselves are in `debts.ts`, `debts-payoff.ts` and `debts-page.ts`; this file only says what crosses the wire.
  *
  * - `GET /api/debts?extra=<cents>`: {@link DebtsResponse}. `snapshot` is what the page's maths ran on, `page` is core's `debtsPage` for the

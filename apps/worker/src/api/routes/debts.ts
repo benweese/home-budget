@@ -1,5 +1,5 @@
 /**
- * The Debts page's routes (MR-390 to MR-395, ADR 0038): everyone signed in reads the household's debts; adding one, changing one and
+ * The Debts page's routes (MR-420 to MR-425, ADR 0038): everyone signed in reads the household's debts; adding one, changing one and
  * marking one paid off are the admin's (a member gets 403 before the body is read). The money maths is core's (`debtsPage`); the writes
  * are `debt-writes.ts`. A check that doesn't pass is 200 data (`refused`, `stale`, `gone`) and writes nothing.
  */
