@@ -6,7 +6,14 @@
  * Who may do what (MR-424): both people see every debt; only the admin adds, changes or marks one paid off (`canEdit`).
  */
 
-import { isPayoffTarget, promoReminders, type Debt, type DebtKind, type PromoReminder } from "./debts.ts";
+import {
+	isPayoffTarget,
+	PROMO_FIRST_REMINDER_DAYS,
+	promoReminders,
+	type Debt,
+	type DebtKind,
+	type PromoReminder,
+} from "./debts.ts";
 import { monthsText, simulatePayoff, type PayoffPlan } from "./debts-payoff.ts";
 import { daysBetween, type IsoDate } from "./dates.ts";
 import { formatMoney } from "./format.ts";
@@ -50,7 +57,11 @@ export const DEBT_KIND_WORDS: Readonly<Record<DebtKind, DebtKindWords>> = {
 	informal: { label: "Owed to a person", help: "No rate and no end day. Paid when you can." },
 };
 
+/** Which fact a line is, so a page never matches on the words. */
+export type DebtFactId = "owed" | "payment" | "rate" | "last_payment" | "deadline" | "deferred_interest";
+
 export interface DebtFact {
+	readonly id: DebtFactId;
 	readonly term: string;
 	readonly text: string;
 }
@@ -74,6 +85,8 @@ export interface DebtRow {
 	/** "Not paid in full by the deadline, interest is charged back" style note for a promo; empty otherwise. */
 	readonly promoText: string;
 	readonly daysToDeadline?: number;
+	/** An active store deal whose deadline is within the first reminder (60 days) or already past. */
+	readonly promoNear: boolean;
 }
 
 export interface DebtTotals {
@@ -138,8 +151,9 @@ function rowOf(debt: Debt, today: IsoDate): DebtRow {
 	const words = DEBT_KIND_WORDS[debt.kind];
 	const paidOff = debt.status === "paid_off";
 	const facts: DebtFact[] = [
-		{ term: "Owed", text: formatMoney(debt.balanceCents) },
+		{ id: "owed", term: "Owed", text: formatMoney(debt.balanceCents) },
 		{
+			id: "payment",
 			term: "Payment",
 			text: debt.minimumCents > 0 ? `${formatMoney(debt.minimumCents)} a month` : "No set payment",
 		},
@@ -147,18 +161,24 @@ function rowOf(debt: Debt, today: IsoDate): DebtRow {
 	const rate = rateOf(debt);
 	if (rate !== "")
 		facts.push({
+			id: "rate",
 			term: debt.kind === "promo_purchase" ? "Rate if the deadline is missed" : "Rate",
 			text: rate,
 		});
-	if (debt.endDate !== undefined) facts.push({ term: "Last payment", text: dayWords(debt.endDate) });
+	if (debt.endDate !== undefined)
+		facts.push({ id: "last_payment", term: "Last payment", text: dayWords(debt.endDate) });
 	let daysToDeadline: number | undefined;
 	let promoText = "";
 	let summary = words.label;
 	if (debt.promoDeadline !== undefined) {
 		daysToDeadline = daysBetween(today, debt.promoDeadline);
-		facts.push({ term: "Deadline", text: dayWords(debt.promoDeadline) });
+		facts.push({ id: "deadline", term: "Deadline", text: dayWords(debt.promoDeadline) });
 		if (debt.deferredInterestCents > 0) {
-			facts.push({ term: "Interest held back so far", text: formatMoney(debt.deferredInterestCents) });
+			facts.push({
+				id: "deferred_interest",
+				term: "Interest held back so far",
+				text: formatMoney(debt.deferredInterestCents),
+			});
 		}
 		if (!paidOff) {
 			promoText =
@@ -185,6 +205,7 @@ function rowOf(debt: Debt, today: IsoDate): DebtRow {
 		facts,
 		promoText,
 		...(daysToDeadline === undefined ? {} : { daysToDeadline }),
+		promoNear: !paidOff && daysToDeadline !== undefined && daysToDeadline <= PROMO_FIRST_REMINDER_DAYS,
 	};
 }
 
