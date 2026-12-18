@@ -164,7 +164,7 @@ describe("simulatePayoff: kinds that take no extra", () => {
 			},
 		]);
 	});
-	it("a store deal with no deadline is not in a deal: its rate runs and nothing deferred is charged (MR-392)", () => {
+	it("a store deal with no deadline is not in a deal: its rate runs and nothing deferred is charged (MR-422)", () => {
 		const r = run([
 			debt({
 				id: "deal",
@@ -182,7 +182,7 @@ describe("simulatePayoff: kinds that take no extra", () => {
 		expect(r.plan.totalPaidCents).toBe(same.plan.totalPaidCents);
 		expect(r.plan.months).toBe(same.plan.months);
 	});
-	it("the month the deferred interest is charged, that month's interest runs on balance plus deferred (MR-392)", () => {
+	it("the month the deferred interest is charged, that month's interest runs on balance plus deferred (MR-422)", () => {
 		const r = run([
 			debt({
 				id: "deal",
@@ -234,7 +234,7 @@ describe("simulatePayoff: kinds that take no extra", () => {
 	});
 });
 
-describe("simulatePayoff: a store deal with a deadline (MR-392)", () => {
+describe("simulatePayoff: a store deal with a deadline (MR-422)", () => {
 	const deadline = d("2027-06-03"); // month 6 falls on it
 	const deal = (over: Partial<Debt> = {}): Debt =>
 		debt({

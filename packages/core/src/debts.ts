@@ -1,5 +1,5 @@
 /**
- * Debts (MR-390): what the household owes, the checks on one debt, and the promo-deadline reminders. Pure: nothing here reads or
+ * Debts (MR-420): what the household owes, the checks on one debt, and the promo-deadline reminders. Pure: nothing here reads or
  * writes a database; the Worker runs the same checks again on its own rows. The payoff maths is in `debts-payoff.ts` and the
  * page's words in `debts-page.ts`.
  *

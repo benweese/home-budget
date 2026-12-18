@@ -11,7 +11,7 @@ loan already computes itself from tags and is a different thing.
 
 ## Decision
 
-- **A debt has a kind**, and the kind decides which fields it has and whether it takes extra money (MR-390). A field the kind
+- **A debt has a kind**, and the kind decides which fields it has and whether it takes extra money (MR-420). A field the kind
   doesn't use is refused, never dropped.
 - **Cents and basis points, no floats.** A rate is an integer number of basis points and a month's interest is
   `round-half-up(balance * apr / 120000)`. Nothing stored is a float, and the maths lives only in `packages/core`.

@@ -1,10 +1,10 @@
 /**
- * The payoff plan (MR-391): month by month, what each debt is paid, what interest it adds and when it reaches $0, with a snowball
+ * The payoff plan (MR-421): month by month, what each debt is paid, what interest it adds and when it reaches $0, with a snowball
  * plan beside the main one. Pure and exact (integer cents, rates in basis points).
  *
  * One month, in order, for every debt that still owes something:
  * 1. A promo purchase whose deadline is before this month's day and that still owes something has its deferred interest added to
- *    the balance, and a warning is raised (MR-392).
+ *    the balance, and a warning is raised (MR-422).
  * 2. Interest: `round-half-up(balance * aprBp / 120000)` is added (none on a promo purchase still inside its deal).
  * 3. Each debt is paid its minimum (never more than it owes).
  * 4. The pool is the extra money plus the minimums of every debt in the plan, less the minimums just paid. So a debt that reaches

@@ -1,9 +1,9 @@
 /**
- * The Debts page (MR-393): what is owed, sorted by what needs a look first, the totals, the next promo deadline, the payoff summary
+ * The Debts page (MR-423): what is owed, sorted by what needs a look first, the totals, the next promo deadline, the payoff summary
  * and the reminders. Pure: a plain snapshot comes in, the page's words come out. The payoff maths is `simulatePayoff` and the
  * reminders are `promoReminders`; nothing is decided here.
  *
- * Who may do what (MR-394): both people see every debt; only the admin adds, changes or marks one paid off (`canEdit`).
+ * Who may do what (MR-424): both people see every debt; only the admin adds, changes or marks one paid off (`canEdit`).
  */
 
 import { isPayoffTarget, promoReminders, type Debt, type DebtKind, type PromoReminder } from "./debts.ts";
