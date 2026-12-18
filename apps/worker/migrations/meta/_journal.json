@@ -239,6 +239,13 @@
       "when": 1797548320165,
       "tag": "0047_sale_events",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1797551839902,
+      "tag": "0048_debts",
+      "breakpoints": true
     }
   ]
 }

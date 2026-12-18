@@ -45,6 +45,6 @@ The Cloudflare Worker: a Hono app for `/api/*` over D1 (Drizzle). Each rule says
 ## Notes (read before touching that area)
 
 - Config, headers, database: `docs/dev/worker-setup.md` · routes, auth, snapshots, writes: `docs/dev/worker-api.md`
-- Per-page routes and writes (Aliases, Tags, Cards, Recurring, Settings, Account, Envelopes, Money movements, Ledger, Savings plans, Flags): `docs/dev/worker-pages.md`
+- Per-page routes and writes (Aliases, Tags, Cards, Recurring, Settings, Account, Envelopes, Money movements, Ledger, Savings plans, Debts, Flags): `docs/dev/worker-pages.md`
 - SimpleFIN, hourly jobs, bank pull, job health, backup: `docs/dev/worker-jobs.md` · Discord, Bob, morning brief, Escrow change-over: `docs/dev/worker-bots.md`
 - Tables, roles and sign-in: `docs/data-model.md` (keep it in step with `schema.ts`, `access.ts`, `auth.ts`, `clock.ts`)

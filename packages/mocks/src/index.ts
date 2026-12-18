@@ -22,5 +22,6 @@ export * from "./insights.ts";
 export * from "./avatar-pictures.ts";
 export * from "./cleanup-wizard.ts";
 export * from "./year-review.ts";
+export * from "./debts.ts";
 export * from "./sale-events.ts";
 export * from "./recap.ts";

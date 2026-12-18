@@ -15,6 +15,7 @@ import {
 	auditLines,
 	bankLineWords,
 	cards as mockCards,
+	debtFixtures,
 	definedTagRecords,
 	entryRecords,
 	envelopes as mockEnvelopes,
@@ -70,6 +71,7 @@ export interface SeedRows {
 	readonly pullLog: Insert<typeof t.pullLog>[];
 	readonly jobHealth: Insert<typeof t.jobHealth>[];
 	readonly auditLog: Insert<typeof t.auditLog>[];
+	readonly debts: Insert<typeof t.debts>[];
 }
 
 /** The day the seeded settings take effect (Settings are effective-dated). */
@@ -244,6 +246,24 @@ export function addamsSeedRows(): SeedRows {
 			after: a.after === undefined ? null : JSON.stringify(a.after),
 			runId: a.runId ?? null,
 		})),
+		debts: debtFixtures().map((debt, i) => ({
+			id: debt.id,
+			name: debt.name,
+			kind: debt.kind,
+			balanceCents: debt.balanceCents,
+			balanceAsOf: debt.endedAt ?? "2026-12-01",
+			aprBp: debt.aprBp,
+			minimumCents: debt.minimumCents,
+			endDate: debt.endDate ?? null,
+			promoDeadline: debt.promoDeadline ?? null,
+			deferredInterestCents: debt.deferredInterestCents,
+			status: debt.status,
+			endedAt: debt.endedAt ?? null,
+			recurringId: null,
+			createdBy: "gomez",
+			createdAt: `2026-11-${String(i + 1).padStart(2, "0")}T15:00:00.000Z`,
+			updatedAt: `2026-11-${String(i + 1).padStart(2, "0")}T15:00:00.000Z`,
+		})),
 	};
 }
 
@@ -297,6 +317,7 @@ export function seedTables(rows: SeedRows = addamsSeedRows()): SeedTable[] {
 		seedTable(t.pullLog, rows.pullLog),
 		seedTable(t.jobHealth, rows.jobHealth),
 		seedTable(t.auditLog, rows.auditLog),
+		seedTable(t.debts, rows.debts),
 	];
 }
 

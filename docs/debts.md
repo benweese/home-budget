@@ -2,8 +2,8 @@
 
 A place to list what the household owes and see **when it will be paid off**: cards, loans, store deals with a deadline, payment
 plans and money owed to a person. The app works out the dates and amounts ([MR-420 to MR-425](./money-rules)); nobody has to do
-the arithmetic. This is part 1: the pure maths and the page's words in `packages/core`. The saved list, the page and the
-reminders that reach people are built on these seams in later parts.
+the arithmetic. This is part 2: the pure maths and the page's words in `packages/core`, and now the saved list and its API in the Worker. The page
+itself is built on these seams in a later part.
 
 ## In plain words
 
@@ -56,3 +56,35 @@ reminders that reach people are built on these seams in later parts.
 - `packages/core/src/debts-page.ts`: `debtsPage`, the page's view model, for an admin or a member.
 - Tests: `packages/core/test/debts*.test.ts`, and the golden fixtures for MR-420 to MR-425 in `packages/mocks/test/golden.test.ts`.
 - Decision: [ADR 0038](./adr/0038-debts-and-the-payoff-plan-in-core).
+
+## The API (Worker)
+
+Debts live in the `debts` table (migration 0048). All routes sit under `/api/debts`; the shapes are the schemas in
+`packages/core/src/debts-api-wire.ts`, imported from `@home-budget/core/wire`.
+
+| Route                          | Who              | Body                                           | Answer                  |
+| ------------------------------ | ---------------- | ---------------------------------------------- | ----------------------- |
+| `GET /api/debts?extra=<cents>` | everyone         |                                                | `debtsResponseSchema`   |
+| `POST /api/debts`              | admin (403 else) | `debtCreateBodySchema`                         | `debtWriteResultSchema` |
+| `PATCH /api/debts/:id`         | admin            | `debtEditBodySchema` (with the debt's `basis`) | `debtWriteResultSchema` |
+| `POST /api/debts/:id/paid-off` | admin            | `debtPaidOffBodySchema` (with `basis`)         | `debtWriteResultSchema` |
+
+- `GET` answers `{ snapshot, page, meta }`: the snapshot the maths ran on (today, every debt, `extraCents`, the paychecks left before each store
+  deal's deadline), core's `debtsPage` for the caller's role (`page.canEdit`, the rows, totals, the payoff plan and `page.reminders`), and `meta` by debt id
+  (`basis` to send back with a change, and the `recurringId` that pays it). `extra` is the money a month to plan with on top of the payments (default 0).
+- A write answers 200 with `saved` (the debt's id), `refused` (core's words per field, plus `recurring` for the payment link), `stale` (the debt changed
+  since the page read it) or `gone`. A repeat of one press (same `requestId`) gets the first answer back and writes nothing.
+- **Paying off** sets the status, the day and a balance of 0, keeps the row and ends the payment rule it is linked to (its last day is today, or it is
+  removed when it has not started). A paid-off debt cannot be changed.
+- **Linking a payment:** a debt may point at an existing bill on the Recurring items page (not a paycheck, and not another debt's). Nothing here makes a
+  recurring rule.
+
+### Known limits
+
+- A debt does not create its payment rule: it has no payment day, so adding a rule stays on the Recurring items page and the debt only links to it.
+- The 60 and 30 day reminders are in `page.reminders` for the Debts page. They are not yet raised as a warning flag or in the Alerts feed.
+- Two presses at once on different request ids can both pass the check; the second is `stale` in SQL (the row changed), never a double write.
+- The audit history page lists debt changes under "Other".
+- The balance is typed by the owner (there is no bank link for it); the plan runs on the balance as entered.
+- Marking a debt paid off ends its recurring item first, then writes the debt. If the debt write then loses a race (the debt changed in between), the bill stays ended and the debt stays active; a retry finds the bill already ended and finishes the debt.
+- A debt's link to a bill is checked when it is made or changed. Once saved, a bill later removed on the Recurring page does not block edits to the debt; paying the debt off finds nothing to end.
