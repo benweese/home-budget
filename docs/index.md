@@ -16,6 +16,7 @@ these pages record the rules and why the app is built the way it is.
 - [Help and Emergency](./help-and-emergency): the plain-language pages for the people who use the app, and how they are built.
 - [Partner's page](./partner-page): "Can I spend this?" for the member: the answers, Add it, Undo, Move money and the message to the admin.
 - [Year in review](./year-review): where a year's money went: by envelope and store, what the funds saved, and seven plain-English insights, with what counts, privacy and limits.
+- [Monthly recap](./recap): how last month went against the average of the six before it, by envelope, store and owner, on the page and in Discord, with what counts, privacy and limits.
 - [The dashboard](./dashboard): the admin's page, from the verdict at the top to Add a charge, and what a member sees of it.
 - [The Lynx Ledger](./ledger-page): the day-by-day view, the Danger zone, moving between days and Add a transaction.
 - [The Reconcile page](./reconcile-page): what each button does, what needs a decision, the last run and the run history.
@@ -26,8 +27,10 @@ these pages record the rules and why the app is built the way it is.
 - [The Recurring items page](./recurring-page): the admin's list of bills, paychecks and transfers that repeat, with add, change, End and Remove, and when each rule falls.
 - [The Settings editor](./settings-page): the admin's form for the household settings: effective-dated changes, going live asking first, and the admin's phone number kept masked.
 - [The Envelopes page](./envelopes-page): making, changing, closing and reopening custom and fund envelopes, private ones, and what the server checks.
+- [Sale events](./sale-events): a one-off sale (Black Friday) with its own budget: tag purchases with its word, read what is left in words, a warning when over, and the leftover once it has closed.
 - [The Money movements page](./money-movements-page): the admin's list of words that mean a transfer, a loan or an allowance, what a new Match would catch, and Try a bank line.
 - [The Household setup wizard](./setup-wizard): the admin's first run, step by step: people, bank, paydays, envelopes and settings, saved through the pages' own routes, and the note that asks to finish.
+- [Planned costs](./planned-costs): costs the household knows are coming: needs feed the forecast on their day, and a want gets a "Can we afford it?" answer.
 - [Savings plans](./savings-plans): the planner: how long to save for something and what to set aside, goals on envelopes, private plans, and the one way a plan is written.
 - [What if](./what-if): try a raise, a job loss, a skipped bill or a new expense without saving anything, see the balance line move, and how long the money would last if income stopped.
 - [Debts](./debts): what the household owes, when each debt is paid off, the plan that clears store deals before their deadlines, and what to set aside from each paycheck.

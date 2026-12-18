@@ -6,7 +6,14 @@
  * writes an audit line (who did it).
  */
 
-import { TAG_STALE_WORDS, tagArchiveCheck, tagSaveCheck, takenWordProblem } from "@home-budget/core";
+import {
+	TAG_STALE_WORDS,
+	saleEventPickerTags,
+	tagArchiveCheck,
+	tagKey,
+	tagSaveCheck,
+	takenWordProblem,
+} from "@home-budget/core";
 import {
 	definedTagsListSchema,
 	pickerTagOf,
@@ -23,6 +30,7 @@ import { requireAdmin } from "../auth.ts";
 import type { AppEnv } from "../env.ts";
 import { emptyQuery, idParam, validate } from "../schemas.ts";
 import { loadHousehold } from "../load.ts";
+import { loadSaleEventRows } from "../sale-events-data.ts";
 import { loadTagRows, loadTagsForCheck, loadTagsSnapshot, tagWordsOf } from "../tags-data.ts";
 import { persistNewTag, persistTagArchive, persistTagEdit, replayTag, tagIdFor } from "../tag-writes.ts";
 import { smallBody } from "./pages.ts";
@@ -41,10 +49,20 @@ export const tagRoutes = new Hono<AppEnv>()
 	// Any signed-in person.
 	.get("/tags", validate("query", emptyQuery), async (c) => {
 		const db = c.get("db");
-		const [rows, household] = await Promise.all([loadTagRows(db), loadHousehold(db)]);
+		const [rows, household, events] = await Promise.all([
+			loadTagRows(db),
+			loadHousehold(db),
+			loadSaleEventRows(db),
+		]);
 		const words = tagWordsOf(household, c.get("viewer"), true);
 		const free = rows.filter((r) => !r.archived && takenWordProblem(r.name, words) === undefined);
-		return c.json(definedTagsListSchema.parse({ tags: free.sort(byLabel).map(pickerTagOf) }));
+		const listed = free.sort(byLabel).map(pickerTagOf);
+		// The sale events on now or coming are offered like any tag (MR-443), unless the list or another meaning already has the word.
+		const taken = new Set(listed.map((t) => tagKey(t.name)));
+		const sales = saleEventPickerTags(events, c.get("clock").today).filter(
+			(t) => !taken.has(tagKey(t.name)) && takenWordProblem(t.name, words) === undefined,
+		);
+		return c.json(definedTagsListSchema.parse({ tags: [...listed, ...sales] }));
 	})
 
 	// The Tags page's data: every row, the words that already mean something, and the unknown words the notes use.

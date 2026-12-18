@@ -81,6 +81,32 @@ const facts: z.ZodType<FlagFacts> = z.union([
 		risePercent: days,
 		previousDate: day,
 	}),
+	z.strictObject({
+		rule: z.literal("large-deposit"),
+		depositCents: cents,
+		movedCents: cents,
+	}),
+	z.strictObject({
+		rule: z.literal("big-bill"),
+		recurringId: z.string().min(1).max(64),
+		amountCents: cents,
+		dueDate: day,
+		daysAway: days,
+		stage: z.union([z.literal(30), z.literal(90)]),
+		estimate: z.boolean(),
+		paychecksLeft: days,
+		perPaycheckCents: cents,
+	}),
+	z.strictObject({
+		rule: z.literal("probably-ended"),
+		recurringId: z.string().min(1).max(64),
+		amountCents: cents,
+		cycles: days,
+		firstDueDate: day,
+		firstScheduledDate: day,
+		lastDueDate: day,
+		daysSinceLast: days,
+	}),
 ]);
 
 const id64 = z.string().min(1).max(64);

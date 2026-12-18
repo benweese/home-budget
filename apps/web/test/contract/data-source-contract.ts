@@ -23,6 +23,8 @@ import {
 	partnerHome,
 	recentlyAdded,
 	PLAN_GONE_WORDS,
+	plannedBasis,
+	type PlannedCost,
 	type PlanFields,
 	NO_FILTERS,
 	type LedgerAddRequest,
@@ -30,6 +32,7 @@ import {
 	movableOrder,
 	WEEKLY_LOCKED,
 } from "@home-budget/core";
+import type { PlannedSaveBody } from "@home-budget/core/wire";
 import {
 	dashboardSnapshotSchema,
 	FLAG_UNKNOWN_WORDS,
@@ -38,6 +41,7 @@ import {
 	flagsViewSchema,
 	insightsViewSchema,
 	yearReviewViewSchema,
+	recapViewSchema,
 	ledgerSnapshotSchema,
 	partnerSnapshotSchema,
 	auditHistoryPageSchema,
@@ -2685,6 +2689,133 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("the Planned costs page: a person adds, changes and removes their own (MR-430 to MR-435)", () => {
+			let n = 0;
+			const requestId = (): string => `contract-planned-${unique("p")}-${String(++n)}`;
+			const day = (iso: string) => parseIsoDate(iso);
+			const save = (source: DataSource, over: Partial<PlannedSaveBody> = {}) =>
+				source.savePlannedCost({
+					requestId: requestId(),
+					name: unique("Crypt roof"),
+					amountCents: 25_000,
+					kind: "need",
+					date: day("2026-12-10"),
+					event: null,
+					...over,
+				});
+			const added = async (source: DataSource, over: Partial<PlannedSaveBody> = {}) => {
+				const answer = await save(source, over);
+				if (answer.kind !== "saved") throw new Error(`not saved: ${JSON.stringify(answer)}`);
+				const found = (await source.plannedCosts()).costs.find((c) => c.id === answer.id);
+				if (found === undefined) throw new Error("not listed");
+				return found;
+			};
+			const edit = (c: PlannedCost, over: Partial<PlannedSaveBody> = {}): PlannedSaveBody => ({
+				requestId: requestId(),
+				id: c.id,
+				basis: plannedBasis(c),
+				name: c.name,
+				amountCents: c.amountCents,
+				kind: c.kind,
+				date: c.date ?? null,
+				event: c.event ?? null,
+				...over,
+			});
+
+			it("reads the household's snapshot and the list, with who added each", async () => {
+				for (const who of ["gomez", "morticia"] as const) {
+					const source = await world.open(who);
+					const mine = await added(source, { name: unique("Shared") });
+					const read = await source.plannedCosts();
+					expect(read.costs.find((c) => c.id === mine.id)).toEqual(mine);
+					expect(read.snapshot.viewerId).toBe(who);
+					expect(mine.addedBy).toBe(who);
+				}
+			});
+
+			it("a need with a day is money out in the forecast every page reads; a want and an event-only need are not", async () => {
+				const source = await world.open("gomez");
+				const when = "2026-12-14";
+				const forecastEnd = async (): Promise<number> => {
+					const snapshot = (await source.plannedCosts()).snapshot;
+					const forecast = buildForecast({ ...snapshot.ledger, today: day("2026-12-03") });
+					return forecast.days.find((x) => x.date === when)?.endingCents ?? 0;
+				};
+				const before = await forecastEnd();
+				await added(source, { amountCents: 33_300, date: day(when) });
+				expect(await forecastEnd()).toBe(before - 33_300);
+				await added(source, { kind: "want", amountCents: 44_400, date: day(when) });
+				await added(source, { amountCents: 55_500, date: null, event: "Spring sale" });
+				expect(await forecastEnd()).toBe(before - 33_300);
+				// The Lynx Ledger's own read holds the same need.
+				const ledger = await source.ledgerSnapshot();
+				expect(ledger.ledger.plannedCosts?.some((c) => c.costCents === 33_300)).toBe(true);
+			});
+
+			it("refuses a mistake with core's words and writes nothing", async () => {
+				const source = await world.open("gomez");
+				const before = (await source.plannedCosts()).costs.length;
+				const answer = await save(source, { name: " ", amountCents: 0, date: null, event: null });
+				expect(answer).toMatchObject({ kind: "refused", first: "name" });
+				expect((await source.plannedCosts()).costs.length).toBe(before);
+			});
+
+			it("a change from a page that is out of date is stale, a row that isn't there is gone, no change writes nothing", async () => {
+				const source = await world.open("morticia");
+				const row = await added(source);
+				expect(await source.savePlannedCost(edit(row, { amountCents: 26_000 }))).toMatchObject({
+					kind: "saved",
+					change: "edited",
+				});
+				expect(await source.savePlannedCost(edit(row, { amountCents: 27_000 }))).toMatchObject({
+					kind: "stale",
+				});
+				expect(await source.savePlannedCost(edit(row, { id: "planned-never-there" }))).toMatchObject({
+					kind: "gone",
+				});
+				const now = (await source.plannedCosts()).costs.find((c) => c.id === row.id);
+				if (now === undefined) throw new Error("not listed");
+				expect(await source.savePlannedCost(edit(now))).toMatchObject({ kind: "saved", change: "same" });
+			});
+
+			it("a repeat of one press writes once; the same id for another request is a 409", async () => {
+				const source = await world.open("gomez");
+				const body: PlannedSaveBody = {
+					requestId: requestId(),
+					name: unique("Press once"),
+					amountCents: 1_000,
+					kind: "want",
+					date: day("2026-12-20"),
+					event: null,
+				};
+				const a = await source.savePlannedCost(body);
+				const b = await source.savePlannedCost(body);
+				expect(b).toEqual(a);
+				expect((await source.plannedCosts()).costs.filter((c) => c.name === body.name).length).toBe(1);
+				await expect(source.savePlannedCost({ ...body, amountCents: 2_000 })).rejects.toMatchObject({
+					status: 409,
+				});
+			});
+
+			it("remove takes a cost off the list and the forecast; a stale or repeated one is an answer; a repeat writes once", async () => {
+				const source = await world.open("morticia");
+				const mine = await added(source, { amountCents: 77_700, date: day("2026-12-16") });
+				expect(
+					await source.removePlannedCost(mine.id, { requestId: requestId(), basis: "stale" }),
+				).toMatchObject({ kind: "stale" });
+				const press = { requestId: requestId(), basis: plannedBasis(mine) };
+				const a = await source.removePlannedCost(mine.id, press);
+				expect(a).toEqual({ kind: "removed", same: false });
+				expect(await source.removePlannedCost(mine.id, press)).toEqual(a);
+				const read = await source.plannedCosts();
+				expect(read.costs.some((c) => c.id === mine.id)).toBe(false);
+				expect((read.snapshot.ledger.plannedCosts ?? []).some((c) => c.costCents === 77_700)).toBe(false);
+				expect(
+					await source.removePlannedCost(mine.id, { requestId: requestId(), basis: plannedBasis(mine) }),
+				).toMatchObject({ kind: "gone" });
+			});
+		});
+
 		describe("Insights (the dashboard's five widgets share this one read)", () => {
 			it("answers both people with a view the wire schema accepts, for the server's day and this month", async () => {
 				for (const who of ["gomez", "morticia"] as const) {
@@ -2770,6 +2901,144 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("Sale events", () => {
+			// A word no other run has used (letters and hyphens only: a tag word can't hold a digit).
+			const wordFor = (): string => {
+				counter += 1;
+				const letters = "abcdefghijklmnopqrstuvwxyz";
+				return `contract-${letters.charAt(counter % 26)}${letters.charAt(Math.floor(counter / 26) % 26)}-sale`;
+			};
+			const body = (tag: string, over: object = {}) => ({
+				requestId: requestId(),
+				name: `Contract ${tag}`,
+				tag,
+				start: "2027-06-01",
+				end: "2027-06-03",
+				budgetCents: 12_000,
+				...over,
+			});
+
+			it("everyone reads the list; only the admin gets the form's data", async () => {
+				const admin = await (await world.open("gomez")).saleEvents();
+				expect(admin.view.canEdit).toBe(true);
+				expect(admin.form).toBeDefined();
+				const member = await (await world.open("morticia")).saleEvents();
+				expect(member.view.canEdit).toBe(false);
+				expect(member.form).toBeUndefined();
+			});
+
+			it("the admin adds an event, edits it in place, and a repeat of a press writes once", async () => {
+				const source = await world.open("gomez");
+				const tag = wordFor();
+				const first = body(tag);
+				const created = await source.saveSaleEvent(first);
+				expect(created).toMatchObject({ kind: "saved", change: "created" });
+				expect(await source.saveSaleEvent(first)).toEqual(created);
+				const rows = (await source.saleEvents()).view.rows.filter((r) => r.tagText === `#${tag}`);
+				expect(rows).toHaveLength(1);
+				const row = rows.at(0);
+				if (row === undefined) throw new Error("no row");
+				expect(row).toMatchObject({
+					status: "upcoming",
+					spentCents: 0,
+					remainingCents: 12_000,
+					figuresText: "$120.00 left of $120.00",
+				});
+				const edit = {
+					requestId: requestId(),
+					id: row.id,
+					basis: row.basis,
+					...row.fields,
+					budgetCents: 15_000,
+				};
+				expect(await source.saveSaleEvent(edit)).toEqual({ kind: "saved", id: row.id, change: "edited" });
+				const after = (await source.saleEvents()).view.rows.find((r) => r.id === row.id);
+				expect(after).toMatchObject({ budgetCents: 15_000, tagText: `#${tag}` });
+				// The old read is stale now, and nothing is written.
+				expect(await source.saveSaleEvent({ ...edit, requestId: requestId() })).toMatchObject({
+					kind: "stale",
+				});
+				expect(
+					await source.saveSaleEvent({ ...edit, requestId: requestId(), id: "sale-nope" }),
+				).toMatchObject({
+					kind: "gone",
+				});
+			});
+
+			it("a word that already means something is refused in words and writes nothing", async () => {
+				const source = await world.open("gomez");
+				const before = (await source.saleEvents()).view.rows.length;
+				const refused = await source.saveSaleEvent(body("groceries"));
+				expect(refused).toMatchObject({ kind: "refused", first: "tag" });
+				expect((await source.saleEvents()).view.rows.length).toBe(before);
+			});
+
+			it("a Member can't save one", async () => {
+				const source = await world.open("morticia");
+				const error: unknown = await source.saveSaleEvent(body(wordFor())).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(error).toBeInstanceOf(DataSourceError);
+				if (error instanceof DataSourceError) expect(error.status).toBe(403);
+			});
+
+			it("an event on or coming is offered to the tag pickers", async () => {
+				const source = await world.open("gomez");
+				const tag = wordFor();
+				await source.saveSaleEvent(body(tag));
+				expect((await source.definedTags()).tags.map((t) => t.name)).toContain(tag);
+			});
+		});
+
+		describe("Monthly recap", () => {
+			it("answers both people with a view the wire schema accepts, for last month up to the server's day", async () => {
+				for (const who of ["gomez", "morticia"] as const) {
+					const source = await world.open(who);
+					const view = recapViewSchema.parse(await source.getRecap());
+					expect(view.today).toBe(dateInZone(source.now(), view.timeZone));
+					expect(view.current).toBe(false);
+					expect(view.ownerId).toBeNull();
+					expect(view.choices.length).toBeGreaterThan(0);
+					expect(view.owners.at(-1)).toEqual({ id: "household", name: "Household", person: false });
+				}
+			});
+
+			it("takes a month, an owner or both, and answers the same ask the same way twice", async () => {
+				const source = await world.open("gomez");
+				const last = recapViewSchema.parse(await source.getRecap());
+				const so_far = recapViewSchema.parse(await source.getRecap({ month: last.choices.at(0)?.month }));
+				expect(so_far).toMatchObject({ current: true, month: last.choices.at(0)?.month });
+				const hers = recapViewSchema.parse(await source.getRecap({ ownerId: "morticia" }));
+				expect(hers.ownerId).toBe("morticia");
+				expect(hers.whoSpent.every((o) => o.ownerId === "morticia")).toBe(true);
+				const house = recapViewSchema.parse(await source.getRecap({ ownerId: "household" }));
+				expect(house.whoSpent.every((o) => o.ownerId === "household")).toBe(true);
+				expect(await source.getRecap({ month: last.month })).toEqual(last);
+			});
+
+			it("refuses a month that is not one or has not started, and a person who is not there", async () => {
+				const source = await world.open("morticia");
+				for (const ask of [{ month: "2026-13" }, { month: "2099-01" }, { ownerId: "nobody-here" }]) {
+					const refusal = await source.getRecap(ask).then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+					expect(refusal, JSON.stringify(ask)).toBeInstanceOf(DataSourceError);
+					expect(refusal instanceof DataSourceError && refusal.status).toBe(400);
+					expect(refusal instanceof DataSourceError && refusal.message.length > 0).toBe(true);
+				}
+			});
+
+			it("never names another person's private envelope, and writes nothing", async () => {
+				const source = await world.open("morticia");
+				const before = JSON.stringify(await source.dashboardSnapshot());
+				const view = await source.getRecap();
+				expect(JSON.stringify(view)).not.toMatch(/train set/i);
+				expect(JSON.stringify(await source.dashboardSnapshot())).toBe(before);
+			});
+		});
+
 		describe("failures", () => {
 			it("every read and write rejects with a DataSourceError that has words", async () => {
 				const source = await world.failing();
@@ -2778,6 +3047,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					dashboardSnapshot: () => source.dashboardSnapshot(),
 					getInsights: () => source.getInsights(),
 					getYearReview: () => source.getYearReview(),
+					getRecap: () => source.getRecap(),
 					saveDashboardLayout: () => source.saveDashboardLayout("wide", [{ id: "chart" }]),
 					addEntry: () =>
 						source.addEntry({ amountCents: 100, note: "x", date: "2026-12-03", requestId: requestId() }),
@@ -2819,6 +3089,16 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 						source.reconcileAction({ itemId: "didnt-post:entry-x", action: "skip", requestId: requestId() }),
 					moveBetweenEnvelopes: () =>
 						source.moveBetweenEnvelopes({ fromEnvelopeId: "shopping", toEnvelopeId: "eatingout", cents: 1 }),
+					saleEvents: () => source.saleEvents(),
+					saveSaleEvent: () =>
+						source.saveSaleEvent({
+							requestId: requestId(),
+							name: "x",
+							tag: "xx",
+							start: "2027-06-01",
+							end: "2027-06-02",
+							budgetCents: 100,
+						}),
 				};
 				for (const [method, attempt] of Object.entries(attempts)) {
 					const error: unknown = await attempt().then(

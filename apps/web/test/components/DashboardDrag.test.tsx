@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { cdp, page } from "vitest/browser";
 import { ARRANGE_WORDS, type StoredEntry } from "@home-budget/core";
+import type { DataSource } from "../../src/data/data-source.ts";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import { DashboardPage } from "../../src/pages/dashboard/DashboardPage.tsx";
 import { mount } from "./render.tsx";
@@ -9,9 +10,27 @@ import { mount } from "./render.tsx";
 // its corner to resize it, and what is saved is core's reading of what the grid library said. The buttons that do the same
 // are in DashboardArrange.test.tsx.
 
+/**
+ * The arranging tests are about where cards sit and how tall they are, with Savings as the subject: they read the page without the
+ * backup fund's line (MR-400, no target) and without its Large deposit flag (MR-401), so the Savings and Flags cards are the heights
+ * their words needed before those were on them.
+ */
+const withoutBackupTarget = <T extends DataSource>(mock: T): T => ({
+	...mock,
+	dashboardSnapshot: async () => {
+		// eslint-disable-next-line @typescript-eslint/no-unused-vars -- taken out of the snapshot on purpose
+		const { backupFundTargetCents: _target, ...rest } = await mock.dashboardSnapshot();
+		return rest;
+	},
+	flagsSnapshot: async () => {
+		const view = await mock.flagsSnapshot();
+		return { ...view, flags: view.flags.filter((flag) => flag.rule !== "large-deposit") };
+	},
+});
+
 async function openEditor() {
-	await page.viewport(1280, 3200);
-	const source = createMockDataSource({ as: "admin" });
+	await page.viewport(1280, 4400);
+	const source = withoutBackupTarget(createMockDataSource({ as: "admin" }));
 	const root = mount(<DashboardPage source={source} />);
 	await expect.element(page.getByRole("button", { name: ARRANGE_WORDS.open })).toBeVisible();
 	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();

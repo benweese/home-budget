@@ -142,11 +142,13 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-recurring")).toBe(55);
 	expect(count("g-envelopes-page")).toBe(64);
 	expect(count("g-weekly-amount")).toBe(14);
+	expect(count("g-sale-events")).toBe(16);
 	expect(count("g-movements")).toBe(35);
 	expect(count("g-bob")).toBe(41);
 	expect(count("g-report")).toBe(15);
 	expect(count("g-flags")).toBe(19);
 	expect(count("g-plans")).toBe(24);
+	expect(count("g-planned")).toBe(20);
 	expect(count("g-bill-calendar")).toBe(9);
 	expect(count("g-values")).toBe(56);
 	expect(count("g-dash")).toBe(17);
@@ -309,6 +311,7 @@ test("the sidebar's states: the flat list, the badge, the foot's Account link in
 		"Bill calendar",
 		"Envelopes",
 		"Savings plans",
+		"Planned costs",
 		"Ask Bob",
 	];
 	// The flat list: no group, summary or heading in it, the same six pages for both people, the current page marked.
@@ -581,7 +584,7 @@ test("the Settings editor states show the form, every kind of mistake, going liv
 		"Disconnect the bank",
 		"There is a problem",
 		"No setting matches that.",
-		"Showing 1 of 26.",
+		"Showing 1 of 27.",
 		"Go to escrow",
 	]) {
 		expect(text, words).toContain(words);

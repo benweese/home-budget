@@ -46,6 +46,7 @@ import { recurringStates } from "./gallery-recurring.tsx";
 import { envelopeChargesStates } from "./gallery-envelope-charges.tsx";
 import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
+import { saleEventsStates } from "./gallery-sale-events.tsx";
 import { weeklyAmountStates } from "./gallery-weekly-amount.tsx";
 import { dockStates } from "./gallery-bob-dock.tsx";
 import { bobStates } from "./gallery-bob.tsx";
@@ -56,10 +57,12 @@ import { FlagsContext } from "./pages/flags/flags-context.ts";
 import { LineNoteContext } from "./pages/ledger/LineNote.tsx";
 import { galleryLineNoteStates } from "./gallery-line-note.ts";
 import { billCalendarStates } from "./gallery-bill-calendar.tsx";
+import { plannedStates } from "./gallery-planned.tsx";
 import { plansStates } from "./gallery-plans.tsx";
 import { whatIfStates } from "./gallery-what-if.tsx";
 import { insightsStates } from "./gallery-insights.tsx";
 import { yearReviewStates } from "./gallery-year-review.tsx";
+import { recapStates } from "./gallery-recap.tsx";
 import { spendTaxStates } from "./gallery-spend.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
 import { sidebarStates } from "./gallery-sidebar.tsx";
@@ -2174,6 +2177,24 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				</section>
 			)}
 
+			{shown("g-sale-events") && (
+				<section class="gallery-section" aria-labelledby="g-sale-events">
+					<h2 id="g-sale-events">Sale events states</h2>
+					<p>
+						The Sale events section of the Envelopes page: loading, a list that could not be read, empty (for
+						the admin and a member), a sale on now, one coming, one closed with a leftover and one over its
+						budget, the form (blank, filled in, wrong, a word that clashes over the days, changing a saved
+						sale), a save on its way, after saving, a refusal, a sale that changed first and a call that
+						failed.
+					</p>
+					{saleEventsStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
 			{shown("g-envelope-charges") && (
 				<section class="gallery-section" aria-labelledby="g-envelope-charges">
 					<h2 id="g-envelope-charges">Envelope charges states</h2>
@@ -2222,6 +2243,24 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						yet, loading and an error with Try again.
 					</p>
 					{yearReviewStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-recap") && (
+				<section class="gallery-section" aria-labelledby="g-recap">
+					<h2 id="g-recap">Monthly recap page states</h2>
+					<p>
+						The page for a full recap (the month against the average of the six before it, by envelope and
+						store, Flex and who spent it), one person only, the household's own spending only, a month still
+						going, a short history, not enough earlier months to compare, a history that began part-way,
+						nothing spent, no history for the month, loading, an error with Try again, and another month while
+						the pickers stay.
+					</p>
+					{recapStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>
@@ -2340,6 +2379,23 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						else's shared plan, changing your own, and a save on its way.
 					</p>
 					{plansStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-planned") && (
+				<section class="gallery-section" aria-labelledby="g-planned">
+					<h2 id="g-planned">Planned costs page states</h2>
+					<p>
+						Loading, an error with Try again, none yet, Gomez's list and Morticia's (who changes only her own
+						rows), numbers out of date, a want that needs Gomez's yes, a want past the forecast, a full list,
+						Remove asking first, every notice, a list that may be out of date, and the form: nothing typed,
+						every field wrong, filled in, changing a row, and a save on its way.
+					</p>
+					{plannedStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

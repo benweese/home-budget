@@ -784,7 +784,15 @@ describe("the small rules behind adding and Undo", () => {
 describe("the tag list for the pickers (MR-194)", () => {
 	it("is read with the page: the tags on the list that aren't archived, in the list's order", async () => {
 		const { ctrl } = await ready();
-		expect(ctrl.pickTags.value.map((t) => t.name)).toEqual(["bill", "gift", "subscription"]);
+		// The tag list, then the sale events that are on or coming (MR-443).
+		expect(ctrl.pickTags.value.map((t) => t.name)).toEqual([
+			"bill",
+			"gift",
+			"subscription",
+			"cobweb-clearance",
+			"cyber-week",
+			"gnome-sale",
+		]);
 		expect(ctrl.pickTags.value.every((t) => !t.archived)).toBe(true);
 	});
 
@@ -806,7 +814,7 @@ describe("the tag list for the pickers (MR-194)", () => {
 		expect(ctrl.pickTags.value).toEqual([]);
 		release();
 		await new Promise((resolve) => setTimeout(resolve, 0));
-		expect(ctrl.pickTags.value).toHaveLength(3);
+		expect(ctrl.pickTags.value).toHaveLength(6);
 	});
 
 	it("leaves the page working with no picker when the list can't be read, and keeps what it had on a later failure", async () => {
@@ -820,11 +828,11 @@ describe("the tag list for the pickers (MR-194)", () => {
 		down = false;
 		await ctrl.start();
 		await new Promise((resolve) => setTimeout(resolve, 0));
-		expect(ctrl.pickTags.value).toHaveLength(3);
+		expect(ctrl.pickTags.value).toHaveLength(6);
 		down = true;
 		await ctrl.start();
 		await new Promise((resolve) => setTimeout(resolve, 0));
-		expect(ctrl.pickTags.value).toHaveLength(3);
+		expect(ctrl.pickTags.value).toHaveLength(6);
 		expect(ctrl.load.value.kind).toBe("ready");
 	});
 });

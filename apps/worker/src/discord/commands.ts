@@ -11,6 +11,7 @@ import { BUG_REPORT_LIMITS, BUG_REPORT_PRIVACY_NOTE } from "@home-budget/core";
 import { COMMAND_ENTRIES, MAX_QUESTION_CHARS } from "./definitions.ts";
 import { bill } from "./bill-command.ts";
 import { balance, envelopes, funds, spend } from "./read-commands.ts";
+import { recap } from "./recap-command.ts";
 import { say, type CommandInput, type CommandReply, type Handler } from "./reply.ts";
 
 export type { CommandInput, CommandReply };
@@ -56,6 +57,7 @@ const HANDLERS: ReadonlyMap<string, Handler> = new Map([
 	["envelopes", envelopes],
 	["funds", funds],
 	["help", help],
+	["recap", recap],
 	["spend", spend],
 ]);
 

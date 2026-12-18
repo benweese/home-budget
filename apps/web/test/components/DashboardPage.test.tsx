@@ -1213,18 +1213,21 @@ test("the keyboard reaches every control in reading order, and nothing hidden", 
 				? (el.labels?.[0]?.textContent ?? el.tagName)
 				: el.textContent;
 		// A flag has two answers: both are named "Flag answer" so the flags count as one run of stops. The price flag's admin question
-		// (Yes, update the recurring amount / No, just this time) sits between them.
+		// (Yes, update the recurring amount / No, just this time) sits between them, and so does the probably-ended one (Yes, it ended / No, it's still going).
 		const label = raw === "It's fine" || raw === "Remind me in a week" ? "Flag answer" : raw;
 		// A native date field has a stop for each of month, day and year: one entry for the field.
 		if (stops.at(-1) !== label.trim()) stops.push(label.trim());
 	}
 	// Every flag has its own two answers: one run of stops here, so they are counted once.
-	expect(stops.slice(0, 14)).toEqual([
+	expect(stops.slice(0, 17)).toEqual([
 		"Edit dashboard",
 		"Reconcile",
 		"Flag answer",
 		"Yes, update the recurring amount",
 		"No, just this time",
+		"Flag answer",
+		"Yes, it ended",
+		"No, it's still going",
 		"Flag answer",
 		"Show the numbers",
 		"Envelopes this week",
@@ -1280,4 +1283,67 @@ test("the needs-a-note line has no icon-only meaning and is gone when nothing ne
 	await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();
 	expect(root.querySelector(".dash-needs-note")).toBeNull();
 	expect(root.textContent).not.toContain("Venmo");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The backup fund on the Savings card (MR-400)
+
+test("Savings shows the backup fund's progress for the admin: the sentence, and a bar that says the same", async () => {
+	const { root } = await open();
+	const card = root.querySelector(".dash-savings");
+	expect(card?.querySelector(".dash-backup-text")?.textContent).toBe(
+		"Backup fund: $8,150.00 of $10,000.00 (81%). $1,850.00 to go.",
+	);
+	const bar = card?.querySelector("progress");
+	expect(bar?.getAttribute("aria-label")).toBe("Backup fund progress");
+	expect(bar?.value).toBe(81);
+	expect(bar?.max).toBe(100);
+});
+
+test("a Member's Savings has no backup fund line, and nothing is in her page's words", async () => {
+	const { root } = await open({ as: "member" });
+	expect(root.querySelector(".dash-backup")).toBeNull();
+	expect(root.textContent).not.toContain("Backup fund");
+});
+
+test("the backup fund on the card in each answer: reached, savings not connected, and nothing when no target is set", async () => {
+	const home = await homeOf();
+	const withBackup = (backup: NonNullable<typeof home.savings.backup>) => ({
+		...home,
+		savings: { ...home.savings, backup },
+	});
+	const base = home.savings.backup;
+	if (base === undefined) throw new Error("the demo has a target");
+	const reached = mount(
+		<DashboardReady
+			home={withBackup({
+				...base,
+				state: "reached",
+				percent: 100,
+				remainingCents: 0,
+				text: "Backup fund: $10,000.00 of $10,000.00 (100%). The target is reached.",
+			})}
+		/>,
+	);
+	expect(reached.querySelector(".dash-backup-text")?.textContent).toContain("The target is reached.");
+	expect(reached.querySelector("progress")?.value).toBe(100);
+	unmountAll();
+	const unconnected = mount(
+		<DashboardReady
+			home={withBackup({
+				...base,
+				state: "no-savings",
+				percent: 0,
+				text: "Backup fund: savings isn't connected yet.",
+			})}
+		/>,
+	);
+	expect(unconnected.querySelector(".dash-backup-text")?.textContent).toBe(
+		"Backup fund: savings isn't connected yet.",
+	);
+	expect(unconnected.querySelector("progress")).toBeNull();
+	unmountAll();
+	// No target in the snapshot (a Member's, or none set): the card has no backup fund part at all.
+	const none = mount(<DashboardReady home={await homeOf({ as: "member" })} />);
+	expect(none.querySelector(".dash-backup")).toBeNull();
 });

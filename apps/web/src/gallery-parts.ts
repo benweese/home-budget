@@ -41,13 +41,16 @@ export const GALLERY_PARTS = {
 	recurring: { title: "Recurring items", sections: ["g-recurring"] },
 	envelopes: { title: "Envelopes", sections: ["g-envelopes-page", "g-envelope-charges"] },
 	weekly: { title: "Envelopes: weekly amounts", sections: ["g-weekly-amount"] },
+	sales: { title: "Envelopes: sale events", sections: ["g-sale-events"] },
 	movements: { title: "Money movements", sections: ["g-movements"] },
 	bob: { title: "Ask Bob", sections: ["g-bob"] },
 	report: { title: "Report a problem", sections: ["g-report"] },
 	flags: { title: "Flags", sections: ["g-flags"] },
 	plans: { title: "Savings plans", sections: ["g-plans"] },
+	planned: { title: "Planned costs", sections: ["g-planned"] },
 	whatif: { title: "What if", sections: ["g-what-if"] },
 	yearReview: { title: "Year in review", sections: ["g-year-review"] },
+	recap: { title: "Monthly recap", sections: ["g-recap"] },
 	billCalendar: { title: "Bill calendar", sections: ["g-bill-calendar"] },
 } as const satisfies Record<string, { title: string; sections: readonly string[] }>;
 

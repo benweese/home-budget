@@ -132,6 +132,9 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   form. The note shows as **"Note: ..."** under the line (outside its button), and Search finds a line by a word in it or a `#tag` in it. A `#tag` in a note is read
   for search and tag counts only and never places money. Someone else's Private line shows no note and takes none. Each save leaves one audit line (who and
   when, never the words); a save that changes nothing says so and writes nothing.
+- **A reason on a "Savings in" line (MR-402).** On a line that pulled money from savings into checking, the same box is worded as a question: the group is
+  **Why did you pull this from savings?**, the box **Reason (optional)** and the button **Save reason**. It is skippable (nothing is asked again), it is
+  the line's note (up to 200 characters, an empty box keeps none) and it changes nothing about the money. The Year in review will read these later.
 - **Save changes** writes it. A box under the form says what was done ("Saved. Lurch Hardware, -$35.00, Charged.") with
   **Undo**; focus goes back to the entry's button.
 - **Remove this transaction** (Planned and Charged only; Pending and Posted say why there is no button) asks first:

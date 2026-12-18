@@ -20,6 +20,7 @@ import {
 	compareDates,
 	OCCURRENCE_MOVE_DAYS,
 	lastPostedCents,
+	plannedNeedsOf,
 	type FlagEntry,
 	type Entry,
 	type Forecast,
@@ -185,6 +186,7 @@ export function forecastInput(
 	today: IsoDate,
 	settings: HouseholdSettings = householdSettings(household.settingRows, today),
 ): ForecastInput {
+	const plannedCosts = plannedNeedsOf(household.plannedCosts);
 	return {
 		today,
 		openingCents: checkingOpeningCents(household, today, settings.timeZone),
@@ -198,6 +200,8 @@ export function forecastInput(
 		overrides: household.occurrenceOverrides.filter(
 			(o) => compareDates(o.scheduled, addDays(today, -(OCCURRENCE_MOVE_DAYS + SHIFT_DAYS))) >= 0,
 		),
+		// Planned needs with a day (MR-430): money out on their day, like any planned item.
+		...(plannedCosts.length === 0 ? {} : { plannedCosts }),
 	};
 }
 

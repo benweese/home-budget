@@ -90,6 +90,8 @@ interface Row {
 	readonly by?: string;
 	readonly envelope?: string;
 	readonly privateBy?: string;
+	/** Money pulled from savings into checking (the "Savings in" movement): its note box asks why (MR-402). */
+	readonly savingsIn?: boolean;
 	/** The recurring item and scheduled day this entry stands for. */
 	readonly stands?: readonly [string, string];
 }
@@ -275,6 +277,7 @@ const ahead: Row[] = [
 		date: "2026-11-05",
 		cents: 25_000,
 		note: "Transfer from savings",
+		savingsIn: true,
 		status: "posted",
 		owner: HOUSEHOLD,
 		by: "gomez",
@@ -307,6 +310,7 @@ const rowEntries = (rows: readonly Row[]): { entries: ForecastEntry[]; facts: Le
 			...(row.owner === undefined || row.owner === HOUSEHOLD ? {} : { ownerId: row.owner }),
 			...(row.by === undefined ? {} : { createdBy: row.by }),
 			...(row.privateBy === undefined ? {} : { privateBy: row.privateBy }),
+			...(row.savingsIn === true ? { savingsIn: true } : {}),
 		});
 	});
 	return { entries, facts };
