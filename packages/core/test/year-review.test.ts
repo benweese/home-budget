@@ -422,11 +422,10 @@ describe("what the funds saved", () => {
 		expect(v.funds.sentence).toBe(
 			"The funds had $250.00 put in and $129.00 spent or given back so far in 2026: $121.00 more went in than came out.",
 		);
-		// A fund's spending is also spending (it was paid from checking), a check back is not.
-		expect(v.byEnvelope.map((r) => [r.id, r.cents])).toEqual([
-			["fester", 6_400],
-			["old", 1_500],
-		]);
+		// A fund's spending is not the household's spending (money put aside or given paid for it), and neither is a check back.
+		expect(v.byEnvelope).toEqual([]);
+		expect(v.totalCents).toBe(0);
+		expect(v.count).toBe(0);
 	});
 
 	it("counts a correction as spending from its day, and a fund begun last year as put in last year", () => {
@@ -508,6 +507,7 @@ describe("true hourly cost", () => {
 			hoursPerWeek: 40,
 			daysCovered: 10,
 			takeHomeCents: 140_000,
+			paycheckCount: 1,
 			perHourCents: 2_450,
 			spendCents: 26_000,
 			spendHoursTenths: 106,
@@ -517,7 +517,7 @@ describe("true hourly cost", () => {
 			],
 		});
 		expect(r.sentence).toBe(
-			"At 40 hours a week, your take-home pay came to $24.50 an hour since Dec 1, 2026, so $260.00 of spending cost 10.6 hours of work. Groceries cost 8.2 hours of work. Shopping cost 2 hours of work.",
+			"Take-home pay was $1,400.00 from 1 paycheck over 1.4 weeks since Dec 1, 2026. At 40 household hours a week that is $24.50 an hour, so $260.00 of spending cost 10.6 hours of work. Groceries cost 8.2 hours of work. Shopping cost 2 hours of work.",
 		);
 	});
 
@@ -568,6 +568,106 @@ describe("true hourly cost", () => {
 			"true-hourly-cost",
 		);
 		expect(early.state).toBe("not-enough-history");
+	});
+
+	it("counts a paycheck no recurring item made, but not a refund, a movement or a planned line", () => {
+		const bank = (
+			id: string,
+			date: string,
+			cents: number,
+			note: string,
+			extra: Partial<ForecastEntry> = {},
+		): ForecastEntry => ({
+			id,
+			date: d(date),
+			amountCents: cents,
+			status: "posted",
+			note,
+			parts: [],
+			...extra,
+		});
+		const entries = [
+			bank("p1", "2026-12-03", 120_000, "PAYROLL GALLERY"),
+			bank("p2", "2026-12-04", 80_000, "PAYROLL GRAVEYARD"),
+			bank("refund", "2026-12-05", 4_500, "Graveside refund"),
+			bank("sav", "2026-12-06", 90_000, "from savings to savings"),
+			bank("fact", "2026-12-06", 70_000, "Odd deposit"),
+			bank("paidback", "2026-12-07", 25_000, "Back from Gift fund", {
+				parts: [{ envelopeId: "gift", cents: 25_000 }],
+			}),
+			bank("plan", "2026-12-07", 100_000, "PAYROLL LATER", { status: "planned" }),
+			bank("mort", "2026-12-07", 60_000, "Set-aside", { mortgage: "set-aside" }),
+			spend("2026-12-02", 100, "x"),
+		];
+		const r = insight(
+			view(entries, "2026-12-10", {
+				...from,
+				hoursPerWeek: 40,
+				entryFacts: [{ entryId: "fact", source: "bank", confirmed: true, movement: true }],
+			}),
+			"true-hourly-cost",
+		);
+		expect(r.figures).toMatchObject({ takeHomeCents: 200_000, paycheckCount: 2 });
+	});
+
+	it("counts an unlinked deposit from exactly the minimum and not a cent below", () => {
+		const dep = (id: string, cents: number): ForecastEntry => ({
+			id,
+			date: d("2026-12-03"),
+			amountCents: cents,
+			status: "posted",
+			note: "PAYROLL",
+			parts: [],
+		});
+		const take = (cents: number): number | undefined =>
+			insight(
+				view([dep("a", cents), pay("2026-12-04", 100_000)], "2026-12-10", { ...from, hoursPerWeek: 40 }),
+				"true-hourly-cost",
+			).figures?.takeHomeCents;
+		expect(take(19_999)).toBe(100_000);
+		expect(take(20_000)).toBe(120_000);
+	});
+
+	it("measures an 80-hour household week against a realistic take-home", () => {
+		const r = insight(
+			view(
+				[pay("2026-12-05", 300_000), pay("2026-12-12", 300_000), spend("2026-12-02", 100, "x")],
+				"2026-12-14",
+				{
+					...from,
+					hoursPerWeek: 80,
+				},
+			),
+			"true-hourly-cost",
+		);
+		expect(r.figures).toMatchObject({ takeHomeCents: 600_000, daysCovered: 14, perHourCents: 3_750 });
+	});
+
+	it("leaves a fund's spending out of what was spent, the count and the hours", () => {
+		const fund: Envelope = {
+			id: "gift",
+			name: "Gift fund",
+			tag: "gift",
+			kind: "fund",
+			cadence: { kind: "custom", start: d("2026-12-01"), end: d("2027-01-31"), cents: 50_000 },
+			private: false,
+			createdBy: "morticia",
+			builtIn: false,
+		};
+		const v = view(
+			[
+				pay("2026-12-05", 140_000),
+				spend("2026-12-03", 10_000, "Graveside"),
+				spend("2026-12-04", 30_000, "Toys", "gift"),
+			],
+			"2026-12-10",
+			{ ...from, hoursPerWeek: 40, envelopes: [...ENVELOPES, fund] },
+		);
+		expect(v.totalCents).toBe(10_000);
+		expect(v.count).toBe(1);
+		expect(v.byEnvelope.map((r) => r.id)).toEqual(["groceries"]);
+		expect(insight(v, "true-hourly-cost").figures?.spendCents).toBe(10_000);
+		expect(v.funds.spentCents).toBe(30_000);
 	});
 
 	it("words an hour and a part of one", () => {

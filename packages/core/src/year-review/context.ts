@@ -15,7 +15,7 @@ export interface YearContext {
 	readonly to: IsoDate;
 	/** Every spending line up to today, whatever the period (the runway looks back across it). */
 	readonly all: SpendLines;
-	/** The spending lines inside the period and the history. */
+	/** The spending lines inside the period and the history, fund spending left out (it has its own section). */
 	readonly lines: readonly SpendLine[];
 	/** What each purchase cost in all (its lines added up). */
 	readonly entryCents: ReadonlyMap<string, number>;
@@ -37,7 +37,12 @@ export function yearContext(input: YearReviewInput, options: YearReviewOptions):
 	const from =
 		firstDay === undefined ? undefined : compareDates(firstDay, period.start) > 0 ? firstDay : period.start;
 	const all = spendLines(input, today);
-	const lines = all.lines.filter((line) => inRange(line.day, from, period.end));
+	// A fund is paid for by money put aside or given to the household, so its spending is not what the household spent (MR-291):
+	// it is told in the funds section instead. The runway still reads `all`, since the money did leave checking.
+	const fundIds = new Set(input.envelopes.filter((e) => e.kind === "fund").map((e) => e.id));
+	const lines = all.lines.filter(
+		(line) => inRange(line.day, from, period.end) && !fundIds.has(line.envelopeId),
+	);
 	const hasData = lines.length > 0 || input.entries.some((entry) => inRange(entry.date, from, period.end));
 	const history = yearHistory(period, firstDay, hasData);
 	const entryCents = new Map<string, number>();

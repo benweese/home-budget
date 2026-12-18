@@ -6816,6 +6816,7 @@ describe("the year in review (MR-291 to MR-301)", () => {
 			expect(r.figures).toMatchObject({
 				daysCovered: 20,
 				takeHomeCents: 145_000,
+				paycheckCount: 1,
 				perHourCents: 1_269,
 				spendCents: 30_000,
 				spendHoursTenths: 236,
@@ -6825,7 +6826,7 @@ describe("the year in review (MR-291 to MR-301)", () => {
 				["Eating out", 59],
 			]);
 			expect(r.sentence).toBe(
-				"At 40 hours a week, your take-home pay came to $12.69 an hour since Dec 1, 2026, so $300.00 of spending cost 23.6 hours of work. Groceries cost 17.7 hours of work. Eating out cost 5.9 hours of work.",
+				"Take-home pay was $1,450.00 from 1 paycheck over 2.9 weeks since Dec 1, 2026. At 40 household hours a week that is $12.69 an hour, so $300.00 of spending cost 23.6 hours of work. Groceries cost 17.7 hours of work. Eating out cost 5.9 hours of work.",
 			);
 			expect(
 				pick(review(entries, "2026-12-20", { historyStart: d("2026-12-01") }), "true-hourly-cost").state,
