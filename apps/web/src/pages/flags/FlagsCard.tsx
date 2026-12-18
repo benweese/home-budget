@@ -257,7 +257,7 @@ function FlagsReady({ view, flags }: { view: FlagsView; flags: FlagsController }
 				</>
 			)}
 			{ruleLines.length > 0 && (
-				<ul class="flag-undo-list" aria-label="Recurring changes made just now">
+				<ul class="flag-undo-list" aria-label="Recurring amounts updated just now">
 					{ruleLines.map((line) => (
 						<li
 							key={line.flagId}
