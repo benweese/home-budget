@@ -1,0 +1,445 @@
+import { describe, expect, it } from "vitest";
+import {
+	aprText,
+	debtsPage,
+	DEBT_KIND_WORDS,
+	DEBT_KINDS,
+	parseIsoDate,
+	type Debt,
+	type DebtsSnapshot,
+} from "../src/index.ts";
+
+const d = parseIsoDate;
+const today = d("2026-12-03");
+
+const debt = (over: Partial<Debt> & Pick<Debt, "id" | "kind" | "balanceCents" | "minimumCents">): Debt => ({
+	name: over.id,
+	aprBp: 0,
+	deferredInterestCents: 0,
+	status: "active",
+	...over,
+});
+const snap = (debts: Debt[], over: Partial<DebtsSnapshot> = {}): DebtsSnapshot => ({
+	today,
+	debts,
+	extraCents: 0,
+	paychecksLeft: {},
+	...over,
+});
+
+const household: Debt[] = [
+	debt({
+		id: "card",
+		name: "Example Card",
+		kind: "revolving",
+		balanceCents: 120_000,
+		aprBp: 2499,
+		minimumCents: 3500,
+	}),
+	debt({
+		id: "auto",
+		name: "Sample Auto Loan",
+		kind: "fixed_term",
+		balanceCents: 900_000,
+		minimumCents: 30_000,
+		endDate: d("2029-06-30"),
+	}),
+	debt({
+		id: "sofa",
+		name: "Sample Furniture",
+		kind: "promo_purchase",
+		balanceCents: 60_000,
+		aprBp: 2999,
+		minimumCents: 2000,
+		promoDeadline: d("2027-06-03"),
+		deferredInterestCents: 5000,
+	}),
+	debt({ id: "friend", name: "Loan from a friend", kind: "informal", balanceCents: 25_000, minimumCents: 0 }),
+	debt({
+		id: "old",
+		name: "Old Card",
+		kind: "revolving",
+		balanceCents: 1000,
+		aprBp: 1999,
+		minimumCents: 500,
+		status: "paid_off",
+		endedAt: d("2026-10-15"),
+	}),
+];
+
+const pick = (id: string): Debt => {
+	const found = household.find((x) => x.id === id);
+	if (found === undefined) throw new Error(`no ${id}`);
+	return found;
+};
+
+describe("debtsPage (MR-423)", () => {
+	const page = debtsPage(snap(household, { extraCents: 20_000, paychecksLeft: { sofa: 12 } }), "admin");
+
+	it("sorts what needs a look first: the deal by its deadline, then the highest rate, then the biggest balance", () => {
+		expect(page.active.map((r) => r.id)).toEqual(["sofa", "card", "auto", "friend"]);
+		expect(page.paidOff.map((r) => r.id)).toEqual(["old"]);
+		const tied = debtsPage(
+			snap([
+				debt({ id: "b", name: "B", kind: "revolving", balanceCents: 100, aprBp: 1000, minimumCents: 10 }),
+				debt({ id: "a", name: "A", kind: "revolving", balanceCents: 100, aprBp: 1000, minimumCents: 10 }),
+				debt({ id: "big", name: "Big", kind: "revolving", balanceCents: 900, aprBp: 1000, minimumCents: 10 }),
+				debt({ id: "hi", name: "Hi", kind: "revolving", balanceCents: 1, aprBp: 1001, minimumCents: 10 }),
+				debt({
+					id: "d2",
+					name: "D2",
+					kind: "promo_purchase",
+					balanceCents: 5,
+					aprBp: 100,
+					minimumCents: 1,
+					promoDeadline: d("2027-08-01"),
+				}),
+				debt({
+					id: "d1",
+					name: "D1",
+					kind: "promo_purchase",
+					balanceCents: 5,
+					aprBp: 100,
+					minimumCents: 1,
+					promoDeadline: d("2027-07-01"),
+				}),
+			]),
+			"member",
+		);
+		expect(tied.active.map((r) => r.id)).toEqual(["d1", "d2", "hi", "big", "a", "b"]);
+	});
+
+	it("debts alike in everything but the id keep id order, and one cent of extra is still extra", () => {
+		const twin = (id: string) =>
+			debt({ id, name: "Twin", kind: "revolving", balanceCents: 100, aprBp: 1000, minimumCents: 10 });
+		expect(
+			debtsPage(snap([twin("y"), twin("x")], { extraCents: 1 }), "admin").active.map((r) => r.id),
+		).toEqual(["x", "y"]);
+		expect(debtsPage(snap([twin("x")], { extraCents: 1 }), "admin").payoff?.headline).toContain(
+			"with $0.01 extra a month",
+		);
+	});
+
+	it("totals what is owed and paid each month, active debts only", () => {
+		expect(page.totals).toEqual({
+			balanceCents: 1_105_000,
+			minimumCents: 35_500,
+			text: "You owe $11,050.00 and the payments are $355.00 a month.",
+		});
+	});
+
+	it("words each debt in plain language", () => {
+		const sofa = page.active.find((r) => r.id === "sofa");
+		expect(sofa).toMatchObject({
+			kindLabel: "Store deal",
+			balanceText: "$600.00",
+			rateText: "29.99% a year",
+			paymentText: "$20.00 a month",
+			summary: "Store deal, deadline Jun 3, 2027",
+			promoText: "The deal ends in 182 days.",
+			daysToDeadline: 182,
+		});
+		expect(sofa?.facts).toEqual([
+			{ id: "owed", term: "Owed", text: "$600.00" },
+			{ id: "payment", term: "Payment", text: "$20.00 a month" },
+			{ id: "rate", term: "Rate if the deadline is missed", text: "29.99% a year" },
+			{ id: "deadline", term: "Deadline", text: "Jun 3, 2027" },
+			{ id: "deferred_interest", term: "Interest held back so far", text: "$50.00" },
+		]);
+		const auto = page.active.find((r) => r.id === "auto");
+		expect(auto).toMatchObject({
+			rateText: "No interest",
+			summary: "Fixed payments, last payment Jun 30, 2029",
+			promoText: "",
+		});
+		expect(auto?.facts.at(-1)).toEqual({ id: "last_payment", term: "Last payment", text: "Jun 30, 2029" });
+		const friend = page.active.find((r) => r.id === "friend");
+		expect(friend).toMatchObject({
+			rateText: "",
+			paymentText: "No set payment",
+			summary: "Owed to a person",
+		});
+		expect(friend?.facts.map((f) => f.term)).toEqual(["Owed", "Payment"]);
+		expect(page.paidOff.at(0)).toMatchObject({
+			summary: "Paid off on Oct 15, 2026",
+			status: "paid_off",
+			promoText: "",
+		});
+	});
+
+	it("has plain words for every kind", () => {
+		for (const kind of DEBT_KINDS) {
+			expect(DEBT_KIND_WORDS[kind].label).not.toBe("");
+			expect(DEBT_KIND_WORDS[kind].help.endsWith(".")).toBe(true);
+		}
+	});
+
+	it("shows the interest held back only when there is some", () => {
+		const deal = (deferredInterestCents: number) =>
+			debtsPage(snap([{ ...pick("sofa"), deferredInterestCents }]), "admin")
+				.active.at(0)
+				?.facts.map((f) => f.term);
+		expect(deal(0)).not.toContain("Interest held back so far");
+		expect(deal(1)).toContain("Interest held back so far");
+	});
+
+	it("a deal with nothing owed is not the next deadline", () => {
+		const empty = { ...pick("sofa"), balanceCents: 0 };
+		expect(debtsPage(snap([empty, pick("card")]), "admin")).not.toHaveProperty("nextPromo");
+	});
+
+	it("names the next promo deadline and has the reminders", () => {
+		expect(page.nextPromo).toEqual({
+			debtId: "sofa",
+			name: "Sample Furniture",
+			deadline: "2027-06-03",
+			daysLeft: 182,
+			text: "Sample Furniture: the deal ends Jun 3, 2027, in 182 days.",
+		});
+		expect(page.reminders).toEqual([]);
+		const near = debtsPage(
+			{ ...snap(household, { paychecksLeft: { sofa: 3 } }), today: d("2027-05-10") },
+			"admin",
+		);
+		expect(near.reminders).toHaveLength(1);
+		expect(near.reminders.at(0)).toMatchObject({
+			stage: "thirty",
+			daysLeft: 24,
+			neededPerPaycheckCents: 20_000,
+		});
+	});
+
+	it("summarises the payoff, with the snowball beside it", () => {
+		expect(page.payoff?.state).toBe("paid_off");
+		expect(page.payoff?.headline).toBe(
+			"All debts with a set payment are paid off in 2 years, 6 months, by Jun 3, 2029, with $200.00 extra a month.",
+		);
+		// Hand-checked: the deal is cleared by month 6, the card in month 8, the loan in month 30; $118.80 of interest in all.
+		expect(page.payoff?.lines.at(0)).toBe("You pay $118.80 in interest.");
+		expect(page.payoff?.lines.at(1)).toBe(
+			"Paid off in this order: Sample Furniture, Example Card, Sample Auto Loan.",
+		);
+		expect(page.payoff?.snowball.status).toBe("paid_off");
+	});
+
+	it("claims debt-free only when every debt has a set payment", () => {
+		const withPayment = household.filter((x) => x.id !== "friend");
+		const p = debtsPage(snap(withPayment, { extraCents: 20_000, paychecksLeft: { sofa: 12 } }), "admin");
+		expect(p.payoff?.headline).toBe(
+			"Debt-free in 2 years, 6 months, by Jun 3, 2029, with $200.00 extra a month.",
+		);
+		expect(p.payoff?.warnings).toEqual([]);
+	});
+
+	it("says the minimums-only case in words", () => {
+		const p = debtsPage(
+			snap([
+				debt({
+					id: "c",
+					name: "Example Card",
+					kind: "revolving",
+					balanceCents: 100_000,
+					aprBp: 2400,
+					minimumCents: 10_000,
+				}),
+			]),
+			"admin",
+		);
+		expect(p.payoff?.headline).toBe("Debt-free in 1 year, by Dec 3, 2027, paying only the minimums.");
+		// One debt that takes extra money has nothing to compare.
+		expect(p.payoff?.lines).toEqual(["You pay $127.04 in interest."]);
+		expect(p.totals.text).toBe("You owe $1,000.00 and the payments are $100.00 a month.");
+	});
+
+	it("reports deferred interest in the summary and the warnings", () => {
+		const p = debtsPage(snap([pick("sofa")]), "admin");
+		expect(p.payoff?.lines.at(0)).toBe("You pay $694.60 in interest, $132.50 of it deferred interest.");
+		expect(p.payoff?.warnings).toEqual([
+			"Sample Furniture is not paid off by its deadline, so $132.50 of deferred interest is added to what you owe.",
+		]);
+	});
+
+	it("compares to the snowball in words", () => {
+		const two = debtsPage(
+			snap(
+				[
+					debt({
+						id: "a",
+						name: "A",
+						kind: "revolving",
+						balanceCents: 20_000,
+						aprBp: 1200,
+						minimumCents: 2000,
+					}),
+					debt({
+						id: "b",
+						name: "B",
+						kind: "revolving",
+						balanceCents: 50_000,
+						aprBp: 3000,
+						minimumCents: 2000,
+					}),
+				],
+				{ extraCents: 6000 },
+			),
+			"member",
+		);
+		expect(two.payoff?.lines).toEqual([
+			"You pay $61.30 in interest.",
+			"Paid off in this order: B, A.",
+			"Highest rate first saves $11.54 in interest over paying the smallest balance first.",
+		]);
+		const same = debtsPage(
+			snap(
+				[
+					debt({
+						id: "a",
+						name: "A",
+						kind: "revolving",
+						balanceCents: 20_000,
+						aprBp: 1200,
+						minimumCents: 2000,
+					}),
+					debt({
+						id: "b",
+						name: "B",
+						kind: "revolving",
+						balanceCents: 50_000,
+						aprBp: 1200,
+						minimumCents: 2000,
+					}),
+				],
+				{ extraCents: 6000 },
+			),
+			"member",
+		);
+		expect(same.payoff?.lines.at(-1)).toBe("Paying the smallest balance first costs the same in interest.");
+	});
+
+	it("says so when it will never be paid off, and when no payment is set", () => {
+		const never = debtsPage(
+			snap([
+				debt({
+					id: "c",
+					name: "Example Card",
+					kind: "revolving",
+					balanceCents: 100_000,
+					aprBp: 2400,
+					minimumCents: 1000,
+				}),
+			]),
+			"admin",
+		);
+		expect(never.payoff).toMatchObject({
+			state: "never",
+			headline: "At these payments paying only the minimums, not everything is paid off in 50 years.",
+		});
+		expect(never.payoff?.warnings).toHaveLength(1);
+		const none = debtsPage(snap([pick("friend")]), "admin");
+		expect(none.payoff?.state).toBe("none");
+		expect(none.payoff?.headline).toBe("No monthly payment is set, so there is no payoff date yet.");
+	});
+
+	it("both people read; only the admin edits", () => {
+		expect(debtsPage(snap(household), "admin").canEdit).toBe(true);
+		const member = debtsPage(snap(household), "member");
+		expect(member.canEdit).toBe(false);
+		expect(member.active.map((r) => r.id)).toEqual(page.active.map((r) => r.id));
+	});
+
+	it("the empty page says what to do (admin) or that nothing is there (member)", () => {
+		const empty = debtsPage(snap([]), "admin");
+		expect(empty).toMatchObject({
+			empty: true,
+			countText: "No debts right now.",
+			emptyText: "No debts yet. Add a card, a loan or a store deal to see when each is paid off.",
+			payoff: null,
+			active: [],
+			totals: { balanceCents: 0, minimumCents: 0 },
+		});
+		expect(empty).not.toHaveProperty("nextPromo");
+		expect(debtsPage(snap([]), "member").emptyText).toBe("No debts have been added yet.");
+	});
+
+	it("only paid-off debts: not empty, no payoff, nothing owed", () => {
+		const done = debtsPage(snap([pick("old")]), "admin");
+		expect(done).toMatchObject({ empty: false, countText: "No debts right now.", payoff: null });
+		expect(done.paidOff).toHaveLength(1);
+	});
+
+	it("counts debts", () => {
+		expect(page.countText).toBe("4 debts.");
+		expect(debtsPage(snap([pick("card")]), "admin").countText).toBe("1 debt.");
+	});
+
+	it("a deal past its deadline reads as ended", () => {
+		const late = debtsPage(snap([pick("sofa")], { today: d("2027-06-10") }), "admin");
+		expect(late.active.at(0)?.promoText).toBe("The deal ended 7 days ago.");
+		expect(late.nextPromo?.text).toBe("Sample Furniture: the deal ended 7 days ago.");
+		const same = debtsPage(snap([pick("sofa")], { today: d("2027-06-03") }), "admin");
+		expect(same.active.at(0)?.promoText).toBe("The deal ends today.");
+		expect(same.nextPromo?.text).toBe("Sample Furniture: the deal ends today.");
+	});
+
+	it("paid-off debts are newest first", () => {
+		const p = debtsPage(
+			snap([
+				{ ...pick("old"), id: "x", name: "X", endedAt: d("2026-01-01") },
+				{ ...pick("old"), id: "y", name: "Y", endedAt: d("2026-09-01") },
+				{ ...pick("old"), id: "z", name: "Z", endedAt: undefined },
+			]),
+			"admin",
+		);
+		expect(p.paidOff.map((r) => r.id)).toEqual(["y", "x", "z"]);
+		expect(p.paidOff.at(2)?.summary).toBe("Paid off");
+	});
+});
+
+describe("row ids and promoNear", () => {
+	it("gives every fact a unique typed id and a term", () => {
+		const all = debtsPage(snap(household, { extraCents: 0 }), "admin");
+		const ids = new Set<string>();
+		for (const row of [...all.active, ...all.paidOff]) {
+			const own = row.facts.map((f) => f.id);
+			expect(new Set(own).size).toBe(own.length);
+			for (const fact of row.facts) {
+				expect(fact.id).toMatch(/^(owed|payment|rate|last_payment|deadline|deferred_interest)$/);
+				expect(fact.term).not.toBe("");
+				ids.add(fact.id);
+			}
+		}
+		expect([...ids].sort()).toEqual([
+			"deadline",
+			"deferred_interest",
+			"last_payment",
+			"owed",
+			"payment",
+			"rate",
+		]);
+	});
+	it("flags a deal at 60 days or fewer (the first reminder), not before, not once paid off", () => {
+		const row = (deadline: string, over: Partial<Debt> = {}) =>
+			debtsPage(snap([{ ...pick("sofa"), promoDeadline: d(deadline), ...over }]), "admin").active.at(0);
+		expect(row("2027-02-01")?.daysToDeadline).toBe(60);
+		expect(row("2027-02-01")?.promoNear).toBe(true);
+		expect(row("2027-02-02")?.promoNear).toBe(false);
+		expect(row("2026-12-01")?.promoNear).toBe(true);
+		const paid = debtsPage(
+			snap([{ ...pick("sofa"), status: "paid_off", promoDeadline: d("2027-01-01") }]),
+			"admin",
+		).paidOff.at(0);
+		expect(paid?.promoNear).toBe(false);
+		expect(debtsPage(snap(household), "admin").active.find((r) => r.id === "card")?.promoNear).toBe(false);
+	});
+});
+
+describe("aprText", () => {
+	it("shows basis points as a percent", () => {
+		expect(aprText(2499)).toBe("24.99%");
+		expect(aprText(1200)).toBe("12%");
+		expect(aprText(1250)).toBe("12.5%");
+		expect(aprText(5)).toBe("0.05%");
+		expect(aprText(0)).toBe("0%");
+		expect(aprText(10_000)).toBe("100%");
+	});
+});

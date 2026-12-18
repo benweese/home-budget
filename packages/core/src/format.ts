@@ -117,6 +117,24 @@ export function parseAmountText(text: string): AmountText {
 	return { cents };
 }
 
+/** Whole cents as typed dollars for an input: 12050 -> "120.50". */
+export function centsInputText(cents: number): string {
+	const whole = Math.trunc(cents / 100);
+	return `${String(whole)}.${String(cents - whole * 100).padStart(2, "0")}`;
+}
+
+export type RateText = { readonly basisPoints: number | undefined } | { readonly problem: string };
+
+/** A yearly rate as typed ("24.99", "5%", "0"): whole basis points, or a problem. Blank is no rate. Never a float. */
+export function parseRateText(text: string): RateText {
+	const clean = text.replace(/[%\s]/g, "");
+	if (clean === "") return { basisPoints: undefined };
+	// eslint-disable-next-line security/detect-unsafe-regex -- digit runs of at most three and two, anchored at both ends
+	const match = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(clean);
+	if (match === null) return { problem: "Enter a yearly rate like 24.99 (0 if there is none)." };
+	return { basisPoints: Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0")) };
+}
+
 /** A day typed or picked as text, as a date; undefined when it isn't a real `YYYY-MM-DD`. */
 export function dayFromText(text: string): IsoDate | undefined {
 	return isIsoDate(text) ? text : undefined;

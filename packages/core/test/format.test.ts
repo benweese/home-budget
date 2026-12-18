@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	centsInputText,
 	dayFromText,
 	formatDay,
 	formatMoment,
@@ -9,6 +10,7 @@ import {
 	moneyDirection,
 	parseAmountText,
 	parseIsoDate,
+	parseRateText,
 	partsText,
 	signedMoney,
 } from "../src/index.ts";
@@ -149,5 +151,38 @@ describe("formatMoment", () => {
 		expect(formatMoment(at(0, 9, 2))).toBe("today, 9:02 AM");
 		expect(formatMoment(at(1, 18, 30))).toBe("yesterday, 6:30 PM");
 		expect(formatMoment(at(2, 0, 5))).toBe("Mon, Nov 30, 12:05 AM");
+	});
+});
+
+describe("centsInputText", () => {
+	it.each([
+		[0, "0.00"],
+		[5, "0.05"],
+		[12_050, "120.50"],
+		[100, "1.00"],
+	])("%i is %s", (cents, text) => {
+		expect(centsInputText(cents)).toBe(text);
+	});
+	it("round-trips through parseAmountText", () => {
+		expect(parseAmountText(centsInputText(123_456))).toEqual({ cents: 123_456 });
+	});
+});
+
+describe("parseRateText", () => {
+	it.each([
+		["24.99", 2499],
+		["5%", 500],
+		[" 12.5 % ", 1250],
+		["0", 0],
+		["100", 10_000],
+		["0.05", 5],
+	])("%j is %i basis points", (text, basisPoints) => {
+		expect(parseRateText(text)).toEqual({ basisPoints });
+	});
+	it("treats blank as no rate", () => {
+		expect(parseRateText("  ")).toEqual({ basisPoints: undefined });
+	});
+	it.each(["abc", "-5", "1.234", "1.", "1000", "1e2", "5,5"])("%j is a problem", (text) => {
+		expect(parseRateText(text)).toEqual({ problem: "Enter a yearly rate like 24.99 (0 if there is none)." });
 	});
 });
