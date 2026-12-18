@@ -57,18 +57,32 @@
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
 	gap: var(--hb-space-3);
-	align-items: start;
+	align-items: stretch;
 }
 .yr-cards > li {
 	min-width: 0;
+	display: grid;
+}
+/* A last card with no partner takes the full row instead of leaving a hole beside it. */
+@media (min-width: 48rem) {
+	.yr-cards > li:last-child:nth-child(odd) {
+		grid-column: 1 / -1;
+	}
 }
 .yr-card {
 	height: 100%;
 	box-sizing: border-box;
 }
 .yr-sentence {
+	font-size: var(--hb-text-md);
+	line-height: 1.5;
+	max-width: 60ch;
+	hyphens: manual;
+	overflow-wrap: break-word;
+}
+/* The headline sentence of a total is the one place that reads larger. */
+.yr-section > .yr-sentence {
 	font-size: var(--hb-text-lg);
-	overflow-wrap: anywhere;
 }
 .yr-state {
 	font-weight: 700;
@@ -84,6 +98,10 @@
 }
 
 /* Figures: a label, then the figure. */
+.yr-card .yr-figures {
+	padding-top: var(--hb-space-3);
+	border-top: 1px solid var(--hb-color-border);
+}
 .yr-figures {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
