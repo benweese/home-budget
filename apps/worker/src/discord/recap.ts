@@ -57,7 +57,7 @@ export function recapText(view: RecapView, max: number = RECAP_MAX_CHARS): strin
 	if (view.state !== "ok") return [...head, NOTHING_WORDS[view.state]].join("\n");
 	// The total's own sentence, the one the page says (the figures are core's); then Flex, if any money had no envelope.
 	const first = view.sentences.find((s) => s.kind === "total");
-	if (first !== undefined) head.push(first.text);
+	if (first !== undefined) head.push(plain(first.text));
 	if (view.flex.spentCents > 0) {
 		head.push(
 			`Flex (no envelope): ${withChange(`${spent(view.flex.spentCents)}, ${String(view.flex.sharePercent)}%`, view.flex.changeText)}`,
@@ -127,7 +127,7 @@ export async function loadRecapText(
 			ownerId =
 				lower === RECAP_HOUSEHOLD_OWNER
 					? RECAP_HOUSEHOLD_OWNER
-					: people.find((p) => p.name.toLowerCase() === lower || p.id === lower)?.id;
+					: people.find((p) => p.name.toLowerCase() === lower || p.id.toLowerCase() === lower)?.id;
 			if (ownerId === undefined) {
 				return {
 					kind: "problem",

@@ -21,7 +21,7 @@ const NAMES = [
 ] as const;
 
 const indexOfName = (word: string): number =>
-	NAMES.findIndex((names) => (names as readonly string[]).includes(word));
+	NAMES.findIndex((names) => names.some((name) => name === word));
 
 /**
  * The month `text` means, or `undefined` when it is not one. A year-month (`2026-11`), a month's name with or without a year
