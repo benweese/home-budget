@@ -67,7 +67,7 @@ buttons that add or change a debt.
 - **Totals** show what is owed in all and what the monthly payments add up to. Both are drawn as money out, red with a minus. The page says the balances are
   what was last typed in, and that the plan counts from today.
 - **The payoff plan** says in a sentence when everything is paid off, or that it never is at these payments. Type an amount in **Extra each month** to see
-  the date move as you type; the plan is worked out on the page from the same maths the server uses, so nothing is saved by trying a number. Under it, two
+  the date move as you type (a screen reader is told the new plan when you leave the field, not at each key); the plan is worked out on the page from the same maths the server uses, so nothing is saved by trying a number. Under it, two
   ways to pay are side by side: **Highest rate first** (the plan) and **Smallest balance first**, each with its date, the time left, the interest and the
   order the debts are cleared. Warnings are in plain words: a debt with no set payment is left out of the date, and a missed store-deal deadline says what
   was added back.
@@ -78,7 +78,7 @@ buttons that add or change a debt.
   has no rate. Every field has a visible label and a hint. A mistake is written under its own field and listed at the top of the form, in the same words
   the server uses. You may link the debt to a bill on the Recurring items list, so that marking it paid off also ends that bill.
 - **Change** (admin) opens the same form with what is saved. If someone changed the debt meanwhile, the page says so and reads the list again.
-- **Mark paid off** (admin) asks first, on the page: it sets the balance to $0.00, ends the linked payment today and keeps the debt on the list as paid off.
+- **Mark paid off** (admin) asks first, on the page (a group named by its question, with a button named for the debt, "Yes, mark &lt;name&gt; paid off"): it sets the balance to $0.00, ends the linked payment today and keeps the debt on the list as paid off.
   A paid-off debt cannot be changed.
 
 ## On the web (developers)

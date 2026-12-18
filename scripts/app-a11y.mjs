@@ -2204,7 +2204,7 @@ interactions.push(
 	{
 		name: "debts: marked paid off",
 		path: DEBTS,
-		run: onDebts(press("Mark paid off: Uncle Fester"), press("Yes, mark it paid off"), (p) =>
+		run: onDebts(press("Mark paid off: Uncle Fester"), press("Yes, mark Uncle Fester paid off"), (p) =>
 			p.getByText("Marked paid off.").waitFor({ timeout: 5_000 }),
 		),
 	},

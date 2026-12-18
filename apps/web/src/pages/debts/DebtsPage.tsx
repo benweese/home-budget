@@ -4,6 +4,7 @@ import {
 	formatDay,
 	monthsText,
 	type Debt,
+	type DebtFact,
 	type IsoDate,
 	type DebtRow,
 	type DebtsPage as DebtsPageView,
@@ -45,6 +46,9 @@ export interface DebtsUi {
 	readonly stale: boolean;
 	readonly extraText: string;
 	readonly extraProblem: string | undefined;
+	/** What the plan's status line last told a screen reader. */
+	readonly announced: string;
+	readonly onExtraDone: () => void;
 	readonly onExtra: (text: string) => void;
 	readonly onAdd: () => void;
 	readonly onEdit: (id: string) => void;
@@ -80,16 +84,16 @@ function NoticeBanner({ notice }: { notice: Notice }) {
 }
 
 /** A debt's figure for a fact the row words as plain money: drawn through Money (what is owed and what is paid are money out). */
-export function factValue(fact: { readonly term: string; readonly text: string }, debt: Debt | undefined) {
+export function factValue(fact: DebtFact, debt: Debt | undefined) {
 	if (debt === undefined) return fact.text;
-	if (fact.term === "Owed") return <Money cents={-debt.balanceCents} />;
-	if (fact.term === "Payment" && debt.minimumCents > 0)
+	if (fact.id === "owed") return <Money cents={-debt.balanceCents} />;
+	if (fact.id === "payment" && debt.minimumCents > 0)
 		return (
 			<>
 				<Money cents={-debt.minimumCents} /> a month
 			</>
 		);
-	if (fact.term === "Interest held back so far") return <Money cents={-debt.deferredInterestCents} />;
+	if (fact.id === "deferred_interest") return <Money cents={-debt.deferredInterestCents} />;
 	return fact.text;
 }
 
@@ -184,7 +188,12 @@ function PayoffSection({ view, ui }: { view: DebtsPageView; ui: DebtsUi }) {
 	return (
 		<section class="card debts-payoff" aria-labelledby={labelledBy} data-state={payoff.state}>
 			<h2 id={headingId}>{W.planHeading}</h2>
-			<div data-debts-focus="extra">
+			<div
+				data-debts-focus="extra"
+				onFocusOut={() => {
+					ui.onExtraDone();
+				}}
+			>
 				<TextField
 					id={inputId}
 					label={W.extraLabel}
@@ -195,8 +204,11 @@ function PayoffSection({ view, ui }: { view: DebtsPageView; ui: DebtsUi }) {
 					onInput={ui.onExtra}
 				/>
 			</div>
-			<p class="debts-headline" role="status">
+			<p class="debts-headline" data-testid="debts-headline">
 				{payoff.headline}
+			</p>
+			<p class="visually-hidden" role="status">
+				{ui.announced}
 			</p>
 			{payoff.lines.map((line) => (
 				<p key={line} class="debts-line">
@@ -239,6 +251,7 @@ function DebtCard({
 	ui: DebtsUi;
 }) {
 	const headingId = useId();
+	const askId = useId();
 	const busy = ui.changing === row.id;
 	const confirming = ui.confirmingPaidOff === row.id;
 	const active = row.status === "active";
@@ -250,7 +263,7 @@ function DebtCard({
 			<div class="debts-chips">
 				<Chip>{row.kindLabel}</Chip>
 				{row.status === "paid_off" && <Chip icon="check">{W.paidOffHeading}</Chip>}
-				{row.daysToDeadline !== undefined && active && row.daysToDeadline <= 60 && (
+				{active && row.promoNear && (
 					<Chip tone="caution" icon="alert">
 						{row.promoText}
 					</Chip>
@@ -265,15 +278,13 @@ function DebtCard({
 					</div>
 				))}
 			</dl>
-			{active && row.promoText !== "" && (row.daysToDeadline === undefined || row.daysToDeadline > 60) && (
-				<p class="debts-line">{row.promoText}</p>
-			)}
+			{active && row.promoText !== "" && !row.promoNear && <p class="debts-line">{row.promoText}</p>}
 			{canEdit &&
 				active &&
 				(confirming ? (
-					<div class="debts-confirm">
+					<div class="debts-confirm" role="group" aria-labelledby={askId}>
 						<p>
-							<strong>{W.paidOffAsk}</strong> {W.paidOffWords}
+							<strong id={askId}>{W.paidOffAsk}</strong> {W.paidOffWords}
 						</p>
 						<div class="debts-actions">
 							<span data-debts-focus={`keep:${row.id}`}>
@@ -293,7 +304,7 @@ function DebtCard({
 									ui.onPaidOff(row.id);
 								}}
 							>
-								{W.paidOffYes}
+								{W.paidOffYes(row.name)}
 							</Button>
 						</div>
 					</div>
@@ -597,7 +608,11 @@ export function DebtsView({ state, message, view, debts, today, ui, focus, onRet
 	};
 	useLayoutEffect(() => {
 		if (focus.seq === 0) return;
-		const fallbacks = /^(edit|add|keep|paid):|^add$/.test(focus.id) ? ["list-heading"] : [];
+		const fallbacks = /^(edit|add|keep|paid):|^add$/.test(focus.id)
+			? ["list-heading"]
+			: /^field:|^summary$/.test(focus.id)
+				? ["form-heading"]
+				: [];
 		[focus.id, ...fallbacks].some(focusOn);
 	}, [focus.id, focus.seq]);
 	const covering = ui.form !== undefined;
@@ -652,6 +667,8 @@ export function DebtsBody({ ctrl }: { ctrl: DebtsController }) {
 				stale: ctrl.staleList.value,
 				extraText: ctrl.extraText.value,
 				extraProblem: ctrl.extraProblem.value,
+				announced: ctrl.announced.value,
+				onExtraDone: ctrl.announce,
 				onExtra: ctrl.setExtra,
 				onAdd: ctrl.openAdd,
 				onEdit: ctrl.openEdit,

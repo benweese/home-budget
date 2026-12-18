@@ -9,11 +9,9 @@ import {
 import { describe, expect, it } from "vitest";
 import {
 	blankDebtForm,
-	centsText,
 	debtFormOf,
 	debtFormRead,
 	DEBT_FORM_FIELDS,
-	parseRateText,
 	type DebtFormInput,
 } from "../src/pages/debts/debts-form.ts";
 
@@ -27,41 +25,6 @@ const filled = (kind: DebtKind): DebtFormInput => ({
 	promoDeadline: "2027-06-30",
 	deferredText: "5",
 	recurringId: "",
-});
-
-describe("parseRateText", () => {
-	it.each([
-		["24.99", 2499],
-		["5", 500],
-		["5%", 500],
-		[" 2.5 % ", 250],
-		["0", 0],
-		["0.05", 5],
-		["100", 10_000],
-	])("reads %s as %i basis points", (text, bp) => {
-		expect(parseRateText(text)).toEqual({ basisPoints: bp });
-	});
-
-	it("reads blank as no rate", () => {
-		expect(parseRateText("")).toEqual({ basisPoints: undefined });
-		expect(parseRateText("  ")).toEqual({ basisPoints: undefined });
-	});
-
-	it.each(["abc", "1.234", "-5", "1,5", "5.", ".5", "1e3", "1000"])("refuses %s in words", (text) => {
-		expect(parseRateText(text)).toHaveProperty("problem");
-	});
-});
-
-describe("centsText", () => {
-	it.each([
-		[0, "0.00"],
-		[5, "0.05"],
-		[100, "1.00"],
-		[12_050, "120.50"],
-		[100_000_000, "1000000.00"],
-	])("%i is %s", (cents, text) => {
-		expect(centsText(cents)).toBe(text);
-	});
 });
 
 describe("the form shows exactly the fields core's check accepts for each kind", () => {

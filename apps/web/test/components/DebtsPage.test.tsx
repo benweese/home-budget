@@ -187,6 +187,17 @@ test("typing extra money a month moves the plan, and typing it away puts the pla
 	await expect.poll(() => headline(root)).toBe(before);
 });
 
+test("the status line stays quiet while the extra money is typed and says the plan when the field is left", async () => {
+	const { root } = await open();
+	const status = () => root.querySelector(".debts-payoff [role='status']")?.textContent ?? "";
+	const extra = page.getByRole("textbox", { name: W.extraLabel });
+	await extra.fill("500");
+	await expect.poll(() => headline(root)).toContain("$500.00 extra");
+	expect(status()).toBe("");
+	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+	await expect.poll(status).toContain("$500.00 extra");
+});
+
 test("an amount that isn't money is said in words and the plan keeps the last good one", async () => {
 	const { root } = await open();
 	const extra = page.getByRole("textbox", { name: W.extraLabel });
@@ -517,6 +528,8 @@ test("Mark paid off asks first in the page (no window dialog): Keep it goes back
 	const { root } = await open({}, "admin");
 	await page.getByRole("button", { name: "Mark paid off: Uncle Fester" }).click();
 	await expect.element(page.getByText(W.paidOffAsk)).toBeVisible();
+	await expect.element(page.getByRole("group", { name: W.paidOffAsk })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Yes, mark Uncle Fester paid off" })).toBeVisible();
 	await expect.poll(() => document.activeElement?.textContent).toBe(W.paidOffKeep);
 	await page.getByRole("button", { name: W.paidOffKeep }).click();
 	await expect.element(page.getByText(W.paidOffAsk)).not.toBeInTheDocument();
@@ -524,7 +537,7 @@ test("Mark paid off asks first in the page (no window dialog): Keep it goes back
 		.poll(() => document.activeElement?.getAttribute("aria-label"))
 		.toBe(`${W.markPaidOff}: Uncle Fester`);
 	await page.getByRole("button", { name: "Mark paid off: Uncle Fester" }).click();
-	await page.getByRole("button", { name: W.paidOffYes }).click();
+	await page.getByRole("button", { name: W.paidOffYes("Uncle Fester") }).click();
 	await expect.element(page.getByText("Marked paid off.")).toBeVisible();
 	const paid = root.querySelector(".debts-card[data-status='paid_off'] h3");
 	expect(
@@ -547,7 +560,7 @@ test("a list that couldn't be read again after a write says it may be out of dat
 		},
 	}));
 	await page.getByRole("button", { name: "Mark paid off: Uncle Fester" }).click();
-	await page.getByRole("button", { name: W.paidOffYes }).click();
+	await page.getByRole("button", { name: W.paidOffYes("Uncle Fester") }).click();
 	await expect.element(page.getByText(W.staleList)).toBeVisible();
 	await expect.element(page.getByRole("button", { name: W.readAgain })).toBeVisible();
 });

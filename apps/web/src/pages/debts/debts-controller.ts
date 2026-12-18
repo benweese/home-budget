@@ -8,7 +8,14 @@
  */
 
 import { batch, signal } from "@preact/signals";
-import { debtsPage, parseAmountText, type Debt, type DebtsPage } from "@home-budget/core";
+import {
+	centsInputText,
+	debtsPage,
+	parseAmountText,
+	type Debt,
+	type DebtKind,
+	type DebtsPage,
+} from "@home-budget/core";
 import {
 	DEBTS_EXTRA_MAX_CENTS,
 	type DebtsResponse,
@@ -19,7 +26,6 @@ import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import {
 	blankDebtForm,
-	centsText,
 	debtFormOf,
 	debtFormRead,
 	DEBT_FORM_FIELDS,
@@ -87,6 +93,29 @@ const KEY_OF = {
 	recurringId: "recurring",
 } as const satisfies Record<keyof DebtFormInput, DebtWriteField>;
 
+/** Whether the form has a control for `field` with this kind (and this list of payments), so focus can land on it. */
+function isShown(
+	field: DebtWriteField,
+	kind: DebtKind,
+	links: readonly LinkOption[] | "unread" | undefined,
+): boolean {
+	const shows = DEBT_FORM_FIELDS[kind];
+	switch (field) {
+		case "apr":
+			return shows.apr !== "none";
+		case "endDate":
+			return shows.endDate !== "none";
+		case "promoDeadline":
+			return shows.promoDeadline;
+		case "deferredInterest":
+			return shows.deferred;
+		case "recurring":
+			return Array.isArray(links);
+		default:
+			return true;
+	}
+}
+
 export function createDebtsController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const form = signal<DebtForm | undefined>(undefined);
@@ -102,7 +131,11 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 	const extraProblem = signal<string | undefined>(undefined);
 	/** The payments the form may link: undefined until asked, `"unread"` when the Recurring items list couldn't be read. */
 	const linkOptions = signal<readonly LinkOption[] | "unread" | undefined>(undefined);
+	/** What the screen reader was last told about the plan (said when the extra money is left, not at every key). */
+	const announced = signal("");
 	let formRequest: string | undefined;
+	/** Only the admin changes anything: a member (or an unread page) can't open, save or confirm, whatever calls these. */
+	const mayEdit = (): boolean => page()?.canEdit === true;
 
 	const moveFocus = (id: string): void => {
 		focusTarget.value = { id, seq: focusTarget.value.seq + 1 };
@@ -139,7 +172,7 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 			const response = await read();
 			batch(() => {
 				load.value = { kind: "ready", response };
-				extraText.value = centsText(response.snapshot.extraCents);
+				extraText.value = centsInputText(response.snapshot.extraCents);
 				extraCents.value = response.snapshot.extraCents;
 				extraProblem.value = undefined;
 				staleList.value = false;
@@ -202,6 +235,7 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 	};
 
 	const openAdd = (): void => {
+		if (!mayEdit()) return;
 		batch(() => {
 			notice.value = undefined;
 			confirmingPaidOff.value = undefined;
@@ -214,6 +248,7 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 	};
 
 	const openEdit = (id: string): void => {
+		if (!mayEdit()) return;
 		const debt = debtOf(id);
 		if (debt === undefined || debt.status === "paid_off") return;
 		const meta = responseOf()?.meta[id];
@@ -242,6 +277,8 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 	const setField = <K extends keyof DebtFormInput>(field: K, value: DebtFormInput[K]): void => {
 		const current = form.value;
 		if (current === undefined) return;
+		// Any edit is a new write: the next Save is not a retry of an earlier one.
+		formRequest = undefined;
 		let input: DebtFormInput = { ...current.input, [field]: value };
 		if (field === "kind") {
 			const shows = DEBT_FORM_FIELDS[input.kind];
@@ -270,11 +307,23 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 
 	const save = async (): Promise<void> => {
 		const current = form.value;
-		if (current === undefined || saving.value) return;
+		if (current === undefined || saving.value || !mayEdit()) return;
 		const read = debtFormRead(current.input);
 		if (!read.ok) {
 			form.value = { ...current, errors: read.errors };
 			moveFocus(`field:${read.first}`);
+			return;
+		}
+		const basis = current.mode.kind === "edit" ? responseOf()?.meta[current.mode.id]?.basis : "";
+		if (basis === undefined) {
+			// Nothing to say the edit is based on: never post an empty basis, read the list again instead.
+			formRequest = undefined;
+			batch(() => {
+				closeForm();
+				notice.value = { kind: "stale", title: W.basisMissing, lines: [] };
+			});
+			await refresh();
+			moveFocus("status");
 			return;
 		}
 		const links = linkOptions.value;
@@ -287,7 +336,7 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 				current.mode.kind === "edit"
 					? await source.editDebt(current.mode.id, {
 							requestId: formRequest,
-							basis: responseOf()?.meta[current.mode.id]?.basis ?? "",
+							basis,
 							debt: read.input,
 							// A list of payments that couldn't be read can't show the link, so it is left as it is.
 							...(links === undefined || links === "unread" ? {} : { recurringId }),
@@ -303,12 +352,23 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 				moveFocus("status");
 			} else if (result.result === "refused") {
 				formRequest = undefined;
-				const onField = result.first !== null && FORM_FIELDS.has(result.first) ? result.first : undefined;
+				const first = result.first;
+				const named = first !== null && FORM_FIELDS.has(first) ? first : undefined;
+				const shown = named !== undefined && isShown(named, current.input.kind, linkOptions.value);
 				batch(() => {
 					form.value = { ...current, errors: result.errors };
-					notice.value = onField === undefined ? noticeFrom(result) : undefined;
+					notice.value = named === undefined ? noticeFrom(result) : undefined;
 				});
-				moveFocus(onField === undefined ? "status" : `field:${onField}`);
+				// A field the kind doesn't show has no place to land: the error summary (or the form's heading) takes focus.
+				moveFocus(
+					named === undefined
+						? "status"
+						: shown
+							? `field:${named}`
+							: Object.keys(result.errors).length > 0
+								? "summary"
+								: "form-heading",
+				);
 			} else {
 				formRequest = undefined;
 				batch(() => {
@@ -335,8 +395,17 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 
 	const markPaidOff = async (id: string): Promise<void> => {
 		if (changing.value !== undefined) return;
+		if (!mayEdit()) return;
 		const basis = responseOf()?.meta[id]?.basis;
-		if (basis === undefined) return;
+		if (basis === undefined) {
+			batch(() => {
+				confirmingPaidOff.value = undefined;
+				notice.value = { kind: "stale", title: W.basisMissing, lines: [] };
+			});
+			await refresh();
+			moveFocus("status");
+			return;
+		}
 		changing.value = id;
 		notice.value = { kind: "working", title: W.working, lines: [] };
 		const requestId = paidOffRequests.get(id) ?? makeRequestId();
@@ -398,7 +467,13 @@ export function createDebtsController(source: DataSource, makeRequestId: () => s
 		goToField: (field: string): void => {
 			moveFocus(`field:${field}`);
 		},
+		/** Says the plan's headline to a screen reader (called when the extra money is left, not on each key). */
+		announce: (): void => {
+			announced.value = page()?.payoff?.headline ?? "";
+		},
+		announced,
 		askPaidOff: (id: string): void => {
+			if (!mayEdit()) return;
 			batch(() => {
 				confirmingPaidOff.value = id;
 				notice.value = undefined;

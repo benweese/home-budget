@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createDebtsController } from "../src/pages/debts/debts-controller.ts";
+import { DEBTS_WORDS as W } from "../src/pages/debts/debts-words.ts";
 
 const admin = () => createMockDataSource({ as: "admin", now: demoNow });
 let n = 0;
@@ -325,6 +326,117 @@ describe("the Debts controller", () => {
 		expect(ctrl.page()?.canEdit).toBe(false);
 		const empty = await started(createMockDataSource({ as: "member", now: demoNow, debts: "empty" }));
 		expect(empty.page()?.emptyText).toBe("No debts have been added yet.");
+	});
+
+	it("a Member's controller can't open a form, ask to mark paid off, or write, whatever calls it", async () => {
+		const member = createMockDataSource({ as: "member", now: demoNow });
+		const writes: string[] = [];
+		const ctrl = await started({
+			...member,
+			addDebt: (body) => {
+				writes.push("add");
+				return member.addDebt(body);
+			},
+			editDebt: (id, body) => {
+				writes.push("edit");
+				return member.editDebt(id, body);
+			},
+			markDebtPaidOff: (id, body) => {
+				writes.push("paid");
+				return member.markDebtPaidOff(id, body);
+			},
+		});
+		ctrl.openAdd();
+		ctrl.openEdit("debt-001");
+		ctrl.askPaidOff("debt-001");
+		await ctrl.save();
+		await ctrl.markPaidOff("debt-001");
+		expect(ctrl.form.value).toBeUndefined();
+		expect(ctrl.confirmingPaidOff.value).toBeUndefined();
+		expect(ctrl.notice.value).toBeUndefined();
+		expect(writes).toEqual([]);
+	});
+
+	it("any edit of the form is a new write: the next Save gets a new request id, an unchanged retry keeps it", async () => {
+		const source = admin();
+		const seen: string[] = [];
+		const ctrl = await started({
+			...source,
+			addDebt: (body) => {
+				seen.push(body.requestId);
+				return Promise.reject(new DataSourceError("Couldn't reach the server."));
+			},
+		});
+		ctrl.openAdd();
+		fillCard(ctrl);
+		await ctrl.save();
+		await ctrl.save();
+		expect(seen[1]).toBe(seen[0]);
+		ctrl.setField("balanceText", "600");
+		await ctrl.save();
+		expect(seen[2]).not.toBe(seen[0]);
+	});
+
+	it("an edit or a paid-off press with no basis to send reads the list again and says it may have changed", async () => {
+		const source = admin();
+		const writes: string[] = [];
+		const ctrl = await started({
+			...source,
+			debts: (extra) => source.debts(extra).then((r) => ({ ...r, meta: {} })),
+			editDebt: (id, body) => {
+				writes.push("edit");
+				return source.editDebt(id, body);
+			},
+			markDebtPaidOff: (id, body) => {
+				writes.push("paid");
+				return source.markDebtPaidOff(id, body);
+			},
+		});
+		ctrl.openEdit("debt-001");
+		ctrl.setField("name", "Renamed");
+		await ctrl.save();
+		expect(ctrl.notice.value).toMatchObject({ kind: "stale", title: W.basisMissing });
+		expect(ctrl.form.value).toBeUndefined();
+		ctrl.askPaidOff("debt-001");
+		await ctrl.markPaidOff("debt-001");
+		expect(ctrl.notice.value).toMatchObject({ kind: "stale", title: W.basisMissing });
+		expect(ctrl.confirmingPaidOff.value).toBeUndefined();
+		expect(ctrl.focusTarget.value.id).toBe("status");
+		expect(writes).toEqual([]);
+	});
+
+	it("a refusal on a field this kind doesn't show puts focus on the summary (or the form's heading), not a missing field", async () => {
+		const source = admin();
+		let errors: Record<string, string> = { apr: "Not for this kind." };
+		const ctrl = await started({
+			...source,
+			addDebt: () =>
+				Promise.resolve({ result: "refused", message: "Look again.", errors, first: "apr" } as const),
+		});
+		ctrl.openAdd();
+		fillCard(ctrl);
+		ctrl.setField("kind", "informal");
+		ctrl.setField("minimumText", "");
+		await ctrl.save();
+		expect(ctrl.focusTarget.value.id).toBe("summary");
+		errors = {};
+		ctrl.setField("name", "Other");
+		await ctrl.save();
+		expect(ctrl.focusTarget.value.id).toBe("form-heading");
+		ctrl.setField("kind", "revolving");
+		await ctrl.save();
+		expect(ctrl.focusTarget.value.id).toBe("field:apr");
+	});
+
+	it("the plan's headline is announced when the extra money is left, not at each key", async () => {
+		const ctrl = await started();
+		expect(ctrl.announced.value).toBe("");
+		ctrl.setExtra("3");
+		ctrl.setExtra("30");
+		expect(ctrl.announced.value).toBe("");
+		ctrl.announce();
+		expect(ctrl.announced.value).toBe(ctrl.page()?.payoff?.headline);
+		expect(ctrl.announced.value).toContain("$30.00 extra");
 	});
 
 	it("a second press while a save is on its way sends nothing", async () => {

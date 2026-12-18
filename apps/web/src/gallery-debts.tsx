@@ -160,6 +160,8 @@ const ui = (over: Partial<DebtsUi> = {}): DebtsUi => ({
 	stale: false,
 	extraText: "0.00",
 	extraProblem: undefined,
+	announced: "",
+	onExtraDone: none,
 	onExtra: none,
 	onAdd: none,
 	onEdit: none,

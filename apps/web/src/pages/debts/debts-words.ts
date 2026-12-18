@@ -39,7 +39,7 @@ export const DEBTS_WORDS = {
 	paidOffAsk: "Mark this debt paid off?",
 	paidOffWords:
 		"Its balance goes to $0.00 and the payment linked to it ends today. The debt stays on the list as paid off, and it can't be changed after.",
-	paidOffYes: "Yes, mark it paid off",
+	paidOffYes: (name: string): string => `Yes, mark ${name} paid off`,
 	paidOffKeep: "Keep it",
 	save: "Save the debt",
 	saveChanges: "Save the changes",
@@ -71,6 +71,7 @@ export const DEBTS_WORDS = {
 		"The Recurring items list couldn't be read, so a payment can't be picked now. The debt can still be saved.",
 	problems: "Fix these first",
 	emptyTitle: "No debts yet",
+	basisMissing: "This debt may have changed, so it was not saved. The list is being read again.",
 	gone: "That debt isn't on the list any more.",
 	staleList: "This list may be out of date. Reload the page to read it again.",
 	readAgain: "Read it again",
