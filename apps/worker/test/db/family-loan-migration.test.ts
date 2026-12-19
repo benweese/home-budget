@@ -54,7 +54,8 @@ describe("migration 0049: the family loan moves into Debts", () => {
 			setting("family_loan_owed", "2026-06-01", "1300000"),
 			setting("family_loan_owed", "2999-01-01", "5"),
 			setting("family_lender_name", "2026-01-01", "Old Name"),
-			setting("family_lender_name", "2026-06-01", "  Uncle Fester  "),
+			// Padded so the cut at 60 characters lands in spaces: the name is trimmed again (the table's name check refuses a trailing space).
+			setting("family_lender_name", "2026-06-01", `  Uncle Fester${" ".repeat(48)}tail`),
 		]);
 		await run();
 		expect(await first("SELECT * FROM debts")).toMatchObject({

@@ -67,7 +67,7 @@ export interface Household {
 	readonly occurrenceOverrides: readonly OccurrenceOverride[];
 	/** The planned costs that aren't removed (MR-430): the needs with a day go into the forecast. */
 	readonly plannedCosts: readonly PlannedCost[];
-	/** The active debt marked as the family loan (MR-137), as saved; none when no debt is. Its balance is the typed one: `familyLoanOwedOn` adds the tagged moves. */
+	/** The active debt marked as the family loan (MR-137), as saved; none when no debt is. Its balance is the typed one: `owedToFamilyCents` adds the tagged moves. */
 	readonly familyLoanDebt?: Debt;
 }
 

@@ -44,7 +44,7 @@ export function familyLoanMove(
 }
 
 /**
- * What is owed on `today`: the Settings amount in force, plus the moves dated after the day that amount took effect
+ * What is owed on `today`: the amount in force, plus the moves dated after the day that amount took effect
  * and up to today (a move on that day is already in the number typed). None when no amount is set (or it is off):
  * moves alone never make a balance. It can go below 0 when more is paid back than was owed; the page says so.
  */

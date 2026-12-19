@@ -3,10 +3,10 @@
 ALTER TABLE `debts` ADD `tracks_family_loan` integer DEFAULT false NOT NULL CONSTRAINT "debts_family_loan" CHECK(`tracks_family_loan` IN (0, 1) AND (`tracks_family_loan` = 0 OR `kind` = 'informal'));--> statement-breakpoint
 CREATE UNIQUE INDEX `debts_family_loan_idx` ON `debts` (`tracks_family_loan`) WHERE `tracks_family_loan` = 1 AND `status` = 'active';--> statement-breakpoint
 -- What Settings held becomes the debt: the amount in force today, from the day it took effect (so the tagged moves after that day still count),
--- named for the lender (or "Family loan"). Nothing is made when no amount was set, it is $0.00 or less, or there is no admin to own it.
+-- named for the lender (or "Family"). Nothing is made when no amount was set, it is $0.00 or less, or there is no admin to own it.
 INSERT INTO `debts` (`id`, `name`, `kind`, `balance_cents`, `balance_as_of`, `apr_bp`, `minimum_cents`, `deferred_interest_cents`, `status`, `tracks_family_loan`, `created_by`, `created_at`, `updated_at`)
 SELECT 'debt-family-loan',
-  COALESCE((SELECT substr(trim(`value`), 1, 60) FROM `settings` WHERE `key` = 'family_lender_name' AND `effective_from` <= date('now') AND trim(`value`) <> '' ORDER BY `effective_from` DESC LIMIT 1), 'Family'),
+  COALESCE((SELECT trim(substr(trim(`value`), 1, 60)) FROM `settings` WHERE `key` = 'family_lender_name' AND `effective_from` <= date('now') AND trim(`value`) <> '' ORDER BY `effective_from` DESC LIMIT 1), 'Family'),
   'informal', CAST(a.`value` AS integer), a.`effective_from`, 0, 0, 0, 'active', 1,
   (SELECT `id` FROM `people` WHERE `role` = 'admin' ORDER BY `id` LIMIT 1),
   strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
