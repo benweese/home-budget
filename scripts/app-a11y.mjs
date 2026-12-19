@@ -3050,14 +3050,14 @@ const ledgerEdits = () => [
 		),
 	},
 	{
-		name: "ledger: set Posted by hand, Saved with Undo",
+		name: "ledger: set Pending by hand, Saved with Undo",
 		path: LEDGER,
 		forced: true,
 		run: onLedger(
 			pressEntry("Lurch Hardware"),
-			(p) => p.getByLabel("Status").selectOption("posted"),
+			(p) => p.getByLabel("Status").selectOption("pending"),
 			press("Save changes"),
-			seeText(/It locks once the bank confirms it/),
+			seeText(/Saved\. Lurch Hardware, .*Pending\./),
 			(p) => p.getByRole("button", { name: "Undo editing Lurch Hardware" }).waitFor({ timeout: 5_000 }),
 		),
 	},

@@ -6,7 +6,7 @@
  * What is open, by state (MR-115):
  *
  * - **Open** (Planned, Charged, Pending, or Posted and not yet confirmed by the bank): amount, what it is, day, envelope,
- *   status (any of the four, by hand) and Private. A bank-sourced entry's amount is the bank's: read-only. Income has no
+ *   status (Planned, Charged or Pending by hand, never Posted) and Private. A bank-sourced entry's amount is the bank's: read-only. Income has no
  *   envelope. Which way the money goes (out or in) is not changed by editing. A recurring item's entry changes that one entry
  *   only. An entry split across envelopes keeps its split: its amount and envelope are read-only.
  * - **Locked** (Posted and confirmed by the bank): read-only, except Private, the note when the entry needed one or has no
@@ -107,7 +107,7 @@ export const UNLOCKED_DAY_REFUSED =
 
 /** What the status note says on every entry that isn't locked. */
 export const STATUS_HINT =
-	"You can set any status by hand, for when the bank is slow. The bank updates it too, and Posted locks once the bank confirms it.";
+	"You can set Planned, Charged or Pending by hand. Only the bank's check moves a line to Posted, and it locks once the bank confirms it.";
 /** Added for a Pending entry the bank brought in. */
 export const PENDING_BANK_HINT = " If it drops off the bank's feed, the bank moves it back to Charged.";
 export const BANK_AMOUNT_HINT = "The bank sets this amount.";
@@ -141,7 +141,7 @@ export const LEDGER_UNDO_STALE = "That changed after you saved it, so it can't b
 /** What undoing a just-added transaction says when it worked: the ledger deletes it for good, no copy kept. */
 export const LEDGER_UNDONE_MESSAGE = "Undone. It is deleted for good: no copy is kept.";
 
-/** All four statuses, in the order a transaction moves through them. */
+/** All four statuses, in the order a transaction moves through them (the form lists Posted only on a Posted line). */
 const STATUS_OPTIONS: readonly { readonly value: EntryStatus; readonly label: string }[] = [
 	{ value: "planned", label: "Planned" },
 	{ value: "charged", label: "Charged" },
@@ -479,7 +479,8 @@ export function ledgerEditForm(
 		},
 		status: {
 			editable: mode === "open",
-			options: STATUS_OPTIONS,
+			// Posted is the bank's to set: it is listed only on a line that already is Posted (an old hand-set one).
+			options: STATUS_OPTIONS.filter((o) => o.value !== "posted" || entry.status === "posted"),
 			hint: unlocked
 				? UNLOCKED_STATUS_HINT
 				: STATUS_HINT + (entry.status === "pending" && bank ? PENDING_BANK_HINT : ""),
@@ -750,8 +751,8 @@ function privateByAfter(facts: LedgerEntryFacts, viewerId: string, ticked: boole
 /**
  * Checks one edit of an open transaction and plans its write (MR-115). The field checks are the add form's (an amount of
  * whole cents above zero and under the cap, a note, a day from 28 days back to 120 ahead, an envelope that covers the day,
- * tags that agree), and a day that is posted and locked takes nothing moved onto it. The status is any of the four: a hand
- * move goes through `changeStatus`, so a hand-set Posted is stored unconfirmed. A locked or someone else's Private
+ * tags that agree), and a day that is posted and locked takes nothing moved onto it. The status is Planned, Charged or Pending: a
+ * hand move goes through `changeStatus`, which refuses Posted (only the bank posts a line). A locked or someone else's Private
  * transaction is refused (a locked one has {@link ledgerPrivateCheck}).
  */
 export function ledgerEditCheck(

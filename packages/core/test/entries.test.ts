@@ -7,6 +7,7 @@ import {
 	isLocked,
 	isLockedDay,
 	newTypedEntry,
+	ONLY_BANK_POSTS,
 	parseIsoDate,
 	recordBalanceOnDay,
 	setBankAmount,
@@ -58,23 +59,37 @@ describe("newTypedEntry", () => {
 
 describe("changeStatus", () => {
 	const STATUSES: readonly EntryStatus[] = ["planned", "charged", "pending", "posted"];
-	// A person moves an unconfirmed entry to any other status, both ways (this replaced the old one-way table).
+	// A person moves an unconfirmed entry to any other status but Posted, both ways: only the bank posts a line.
 	const byHand = STATUSES.flatMap((from) =>
-		STATUSES.filter((to) => to !== from).map((to): [EntryStatus, EntryStatus] => [from, to]),
+		STATUSES.filter((to) => to !== from && to !== "posted").map((to): [EntryStatus, EntryStatus] => [
+			from,
+			to,
+		]),
 	);
+	const towardsPosted = STATUSES.filter((from) => from !== "posted");
 
 	it.each(byHand)("lets a person move %s to %s by hand", (from, to) => {
 		expect(ok(changeStatus(entry({ status: from }), to, "hand")).status).toBe(to);
 	});
 
-	it("stores a hand-set Posted as unconfirmed (Awaiting the bank)", () => {
-		const moved = ok(changeStatus(entry({ status: "charged" }), "posted", "hand"));
+	it.each(towardsPosted)(
+		"never lets a person move %s to Posted by hand: only the bank posts a line",
+		(from) => {
+			expect(changeStatus(entry({ status: from }), "posted", "hand")).toEqual({
+				ok: false,
+				reason: ONLY_BANK_POSTS,
+			});
+		},
+	);
+
+	it("leaves the bank's own move to Posted as it was, unconfirmed until reconcile confirms it", () => {
+		const moved = ok(changeStatus(entry({ status: "charged" }), "posted", "bank"));
 		expect(moved.confirmed).toBe(false);
 		expect(isLocked(moved)).toBe(false);
 	});
 
 	it("clears a stale confirmation when a person moves an entry by hand", () => {
-		const moved = ok(changeStatus(entry({ status: "pending", confirmed: true }), "posted", "hand"));
+		const moved = ok(changeStatus(entry({ status: "pending", confirmed: true }), "charged", "hand"));
 		expect(moved.confirmed).toBe(false);
 	});
 

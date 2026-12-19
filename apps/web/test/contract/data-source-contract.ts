@@ -509,17 +509,20 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				expect((await rowOf(source, id)).entry?.amountCents).toBe(-1_250);
 			});
 
-			it("any status by hand, and a hand-set Posted is stored unconfirmed", async () => {
+			it("Planned, Charged and Pending by hand, but never Posted: only the bank posts a line", async () => {
 				const source = await world.open("gomez");
 				const note = unique("ledger status ");
 				const id = await add(source, note);
-				for (const status of ["posted", "pending", "charged", "planned"] as const) {
+				for (const status of ["pending", "charged", "planned"] as const) {
 					const result = await source.editTransaction(same(id, note, { status }));
 					expect(result.ok).toBe(true);
 					const row = await rowOf(source, id);
 					expect(row.entry?.status).toBe(status);
 					expect(row.facts?.confirmed).toBe(false);
 				}
+				const posted = await source.editTransaction(same(id, note, { status: "posted" }));
+				expect(posted).toMatchObject({ ok: false, kind: "refused" });
+				expect((await rowOf(source, id)).entry?.status).toBe("planned");
 			});
 
 			it("mistakes come back on their fields and write nothing", async () => {

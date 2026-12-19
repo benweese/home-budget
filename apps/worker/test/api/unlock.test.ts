@@ -359,9 +359,11 @@ describe("an unlocked line edits by the usual rules, but keeps the bank's amount
 		const res = await edit(id, { status: "charged", note: "Graveside Grocer" });
 		expect(res.status).toBe(200);
 		expect(await row(id)).toMatchObject({ status: "charged", confirmed: false, unlocked: false });
-		// Put it back for the tests after: Posted by hand is unconfirmed and not unlocked.
-		await edit(id, { status: "posted" });
-		expect(await row(id)).toMatchObject({ status: "posted", confirmed: false, unlocked: false });
+		// Posted is the bank's to set: a person can't put it back.
+		const back = await edit(id, { status: "posted" });
+		expect(back.status).toBe(200);
+		expect(await back.json()).toMatchObject({ ok: false, kind: "refused" });
+		expect(await row(id)).toMatchObject({ status: "charged", confirmed: false, unlocked: false });
 	});
 
 	test("the database refuses an unlocked line that is not Posted and unconfirmed", async () => {

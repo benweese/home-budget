@@ -14,8 +14,8 @@ Moved out of `packages/core/CLAUDE.md` so the file that loads on every session s
   date after the shift). A rule change never edits a schedule in place: `changeSchedule` ends it the day before
   and starts the new one, so history keeps the old rule.
 - **Entries:** status Planned, Charged, Pending, Posted. `changeStatus(entry, to, by)`: a person (`by` "hand") moves an
-  unconfirmed entry to any other status, both ways, and the result is unconfirmed (a hand-set Posted is "Awaiting the
-  bank"); the bank (`BANK_MOVES`: planned or charged to pending or posted, pending to posted or charged) keeps its own
+  unconfirmed entry between Planned, Charged and Pending, both ways, and never to Posted (`ONLY_BANK_POSTS`; an old
+  hand-set Posted is "Awaiting the bank" until reconcile confirms it); the bank (`BANK_MOVES`: planned or charged to pending or posted, pending to posted or charged) keeps its own
   moves and refuses the rest ("posted → pending happens only by hand"); a confirmed Posted is locked and takes no move
   (MR-030). Source typed / bank, Amount changed keeps the amount before. Locks are computed, never stored:
   locked = Posted + confirmed by reconcile; unlocking clears the confirmation and sets `Entry.unlocked` (MR-140: `unlockEntry` / `relockEntry`; reconcile's `confirmByReconcile`, a hand `changeStatus` and a changing `setBankAmount` clear the mark). Who may unlock is `ledgerUnlockCheck` / `ledgerRelockCheck` (the viewer must be the admin) and the Worker's `requireAdmin`.

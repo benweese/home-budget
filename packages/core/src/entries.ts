@@ -94,16 +94,20 @@ const BANK_MOVES: readonly (readonly [EntryStatus, EntryStatus])[] = [
 	["pending", "charged"],
 ];
 
+/** What a refused move to Posted by hand says: only the bank's check posts a line. */
+export const ONLY_BANK_POSTS =
+	"Only the bank posts a line. It moves to Posted when the bank's check sees it.";
+
 /**
- * Moves an entry to a new status (MR-030). A person can move an entry that is not locked to any other status, both ways,
- * by hand: the bank is sometimes slow, so there has to be a manual way. A hand-set Posted is stored unconfirmed ("Awaiting
- * the bank"): only reconcile confirms an entry, and that is what locks it. The bank moves a Planned or Charged entry on to
- * Pending or Posted, a Pending one to Posted, and a Pending one back to Charged when its bank item vanishes; it never moves
- * an entry backwards otherwise. A locked entry (Posted and confirmed) can't change, by anyone.
+ * Moves an entry to a new status (MR-030). A person can move an entry that is not locked to Planned, Charged or Pending, both
+ * ways, by hand, but never to Posted: only the bank (reconcile) posts a line, so the posted balance is always the bank's. The
+ * bank moves a Planned or Charged entry on to Pending or Posted, a Pending one to Posted, and a Pending one back to
+ * Charged when its bank item vanishes; it never moves an entry backwards otherwise. A locked entry (Posted and confirmed) can't change, by anyone.
  */
 export function changeStatus(entry: Entry, to: EntryStatus, by: StatusChangeBy): EntryChange {
 	if (isLocked(entry)) return { ok: false, reason: "The entry is locked" };
 	if (entry.status === to) return { ok: false, reason: `An entry can't go from ${entry.status} to ${to}` };
+	if (by === "hand" && to === "posted") return { ok: false, reason: ONLY_BANK_POSTS };
 	// A move by hand ends an unlock: the entry is no longer a Posted bank-matched one.
 	if (by === "hand") return { ok: true, entry: { ...withoutUnlocked(entry), status: to, confirmed: false } };
 	if (!BANK_MOVES.some(([from, next]) => from === entry.status && next === to)) {

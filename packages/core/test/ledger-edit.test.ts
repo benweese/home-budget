@@ -48,6 +48,7 @@ import {
 	type LedgerEntryFacts,
 	type LedgerPrivateRequest,
 	type LedgerSnapshot,
+	ONLY_BANK_POSTS,
 } from "../src/index.ts";
 import { d, ledgerOf, now, today, weekly } from "./ledger-fixture.ts";
 
@@ -318,16 +319,24 @@ describe("the edit form: a Planned charge", () => {
 		expect(f.envelope.options.map((o) => o.value)).toEqual(["", "groceries", "shopping"]);
 	});
 
-	it("offers all four statuses with the hand-set note", () => {
+	it("offers Planned, Charged and Pending by hand, and says only the bank posts a line", () => {
 		expect(f.status.options).toEqual([
 			{ value: "planned", label: "Planned" },
 			{ value: "charged", label: "Charged" },
 			{ value: "pending", label: "Pending" },
-			{ value: "posted", label: "Posted" },
 		]);
 		expect(f.status.hint).toBe(
-			"You can set any status by hand, for when the bank is slow. The bank updates it too, and Posted locks once the bank confirms it.",
+			"You can set Planned, Charged or Pending by hand. Only the bank's check moves a line to Posted, and it locks once the bank confirms it.",
 		);
+	});
+
+	it("lists Posted only on a line that already is Posted (an old hand-set one)", () => {
+		expect(form("hand").status.options.map((o) => o.value)).toEqual([
+			"planned",
+			"charged",
+			"pending",
+			"posted",
+		]);
 	});
 
 	it("has Save changes, Close and a Remove with its confirm words", () => {
@@ -693,9 +702,7 @@ describe("saving an edit", () => {
 	});
 
 	it("keeps the bank's amount whatever was typed", () => {
-		const plan = saved(
-			ledgerEditCheck(snapshot, edit("pending", { amountText: "999.99", status: "posted" }), now),
-		);
+		const plan = saved(ledgerEditCheck(snapshot, edit("pending", { amountText: "999.99" }), now));
 		expect(plan.write.amountCents).toBe(-2_650);
 		expect(plan.write.parts).toEqual([{ envelopeId: "shopping", cents: 2_650 }]);
 		// A blank or unreadable amount doesn't matter either: the bank's is kept.
@@ -780,10 +787,15 @@ describe("saving an edit", () => {
 });
 
 describe("a status moved by hand", () => {
-	it.each(["planned", "charged", "pending", "posted"] as const)("takes a Planned one to %s", (status) => {
+	it.each(["charged", "pending"] as const)("takes a Planned one to %s", (status) => {
 		const plan = saved(ledgerEditCheck(snapshot, edit("planned", { status }), now));
 		expect(plan.write.status).toBe(status);
 		expect(plan.write.confirmed).toBe(false);
+	});
+
+	it.each(["planned", "charged", "pending"])("refuses a move of a %s line to Posted by hand", (id) => {
+		const result = ledgerEditCheck(snapshot, edit(id, { status: "posted" }), now);
+		expect(result).toMatchObject({ ok: false, message: ONLY_BANK_POSTS });
 	});
 
 	it("moves a Pending bank charge back to Charged by hand", () => {
@@ -801,15 +813,14 @@ describe("a status moved by hand", () => {
 		);
 	});
 
-	it("stores a hand-set Posted as unconfirmed and says it locks once the bank confirms", () => {
-		const plan = saved(ledgerEditCheck(snapshot, edit("charged", { status: "posted" }), now));
-		expect(plan.write.confirmed).toBe(false);
-		expect(plan.confirmation).toBe(
-			"Saved. Lurch Hardware, −$32.10, Posted. It locks once the bank confirms it.",
+	it("saves an old hand-set Posted line with its status unchanged, and still lets it go back to Charged", () => {
+		expect(
+			saved(ledgerEditCheck(snapshot, edit("hand", { status: "posted", amountText: "20" }), now)).write
+				.status,
+		).toBe("posted");
+		expect(saved(ledgerEditCheck(snapshot, edit("hand", { status: "charged" }), now)).write.status).toBe(
+			"charged",
 		);
-		const state = ledgerEntryState(snapshot, "charged");
-		if (state === undefined) throw new Error("no state");
-		expect(applyLedgerWrite(state, plan.write).facts.confirmed).toBe(false);
 	});
 
 	it("says a Posted entry that is still unconfirmed locks once the bank confirms it", () => {
@@ -1542,13 +1553,13 @@ describe("applying a write and putting it back", () => {
 		const before = ledgerEntryState(snapshot, "planned");
 		if (before === undefined) throw new Error("no state");
 		const plan = saved(
-			ledgerEditCheck(snapshot, edit("planned", { amountText: "50", private: true, status: "posted" }), now),
+			ledgerEditCheck(snapshot, edit("planned", { amountText: "50", private: true, status: "pending" }), now),
 		);
 		const after = applyLedgerWrite(before, plan.write);
 		expect(after.entry).toMatchObject({
 			id: "planned",
 			amountCents: -5_000,
-			status: "posted",
+			status: "pending",
 			parts: [{ envelopeId: "groceries", cents: 5_000 }],
 		});
 		expect(after.facts).toMatchObject({ entryId: "planned", privateBy: "gomez", confirmed: false });
