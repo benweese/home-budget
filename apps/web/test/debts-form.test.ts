@@ -122,6 +122,7 @@ describe("debtFormOf", () => {
 		name: "Sample Furniture Deal",
 		kind: "promo_purchase",
 		balanceCents: 96_000,
+		balanceAsOf: parseIsoDate("2026-12-01"),
 		aprBp: 2999,
 		minimumCents: 8_000,
 		promoDeadline: parseIsoDate("2027-01-31"),

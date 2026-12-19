@@ -41,6 +41,7 @@ const row: z.ZodType<DebtRow> = z.object({
 	kindHelp: z.string(),
 	status: z.enum(["active", "paid_off"]),
 	balanceText: z.string(),
+	asOfText: z.string(),
 	rateText: z.string(),
 	paymentText: z.string(),
 	summary: z.string(),

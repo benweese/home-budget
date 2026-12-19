@@ -30,6 +30,7 @@ export function debtOfRow(row: DebtRow): Debt {
 		name: row.name,
 		kind: row.kind,
 		balanceCents: row.balanceCents,
+		balanceAsOf: parseIsoDate(row.balanceAsOf),
 		aprBp: row.aprBp,
 		minimumCents: row.minimumCents,
 		deferredInterestCents: row.deferredInterestCents,

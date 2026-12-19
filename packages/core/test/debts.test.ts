@@ -246,6 +246,7 @@ const promo = (over: Partial<Debt> = {}): Debt => ({
 	name: "Sample Furniture",
 	kind: "promo_purchase",
 	balanceCents: 90_000,
+	balanceAsOf: d("2026-12-01"),
 	aprBp: 2999,
 	minimumCents: 3000,
 	promoDeadline: d("2027-02-01"),

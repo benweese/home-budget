@@ -4779,6 +4779,7 @@ describe("the low-balance warning (MR-350)", () => {
 describe("Debts (MR-420 to MR-425)", () => {
 	const debt = (over: Partial<Debt> & Pick<Debt, "id" | "kind" | "balanceCents" | "minimumCents">): Debt => ({
 		name: over.id,
+		balanceAsOf: d("2026-12-01"),
 		aprBp: 0,
 		deferredInterestCents: 0,
 		status: "active",
