@@ -47,7 +47,6 @@ const BASE: Raw[] = [
 	raw("cushion", "2025-09-01", "40000", "Cushion"),
 	raw("cushion", "2026-01-01", "50000", "Cushion"),
 	raw("escrow", "2026-01-01", "150000"),
-	raw("family_loan_owed", "2026-01-01", "1300000"),
 	raw("mortgage_words", "2026-01-01", JSON.stringify(["mortgage", "mortage"])),
 	raw("paycheck_words", "2026-01-01", JSON.stringify(["payroll"])),
 	raw("virtual_card_owner", "2026-01-01", "gomez"),
@@ -292,8 +291,6 @@ describe("the page's words", () => {
 			"household",
 		]);
 		expect(view.groups.find((g) => g.id === "money")?.rows.map((r) => r.key)).toEqual([
-			"family_loan_owed",
-			"family_lender_name",
 			"backup_fund_target",
 			"add_sanity_cap",
 			"sales_tax_place",

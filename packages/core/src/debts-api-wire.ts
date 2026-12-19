@@ -49,6 +49,7 @@ const row: z.ZodType<DebtRow> = z.object({
 	promoText: z.string(),
 	daysToDeadline: opt(sum),
 	promoNear: z.boolean(),
+	tracksFamilyLoan: z.boolean(),
 });
 
 const totals: z.ZodType<DebtTotals> = z.object({
@@ -205,6 +206,7 @@ export const debtWriteResultSchema: z.ZodType<DebtWriteResult> = z.union([
 				"endDate",
 				"promoDeadline",
 				"deferredInterest",
+				"familyLoan",
 				"recurring",
 			]),
 			z.string(),
@@ -219,6 +221,7 @@ export const debtWriteResultSchema: z.ZodType<DebtWriteResult> = z.union([
 				"endDate",
 				"promoDeadline",
 				"deferredInterest",
+				"familyLoan",
 				"recurring",
 			])
 			.nullable(),

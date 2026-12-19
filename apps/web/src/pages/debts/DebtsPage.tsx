@@ -15,6 +15,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hook
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { Chip } from "../../components/Chip.tsx";
+import { CheckboxField } from "../../components/CheckboxField.tsx";
 import { DateField } from "../../components/DateField.tsx";
 import { ErrorSummary } from "../../components/ErrorSummary.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
@@ -359,6 +360,7 @@ function DebtFormView({ ui }: { ui: DebtsUi }) {
 			["endDate", W.endDate],
 			["promoDeadline", W.promoDeadline],
 			["deferredInterest", W.deferred],
+			["familyLoan", W.familyLoan],
 			["recurring", W.recurring],
 		] as const
 	).flatMap(([field]) => {
@@ -498,6 +500,18 @@ function DebtFormView({ ui }: { ui: DebtsUi }) {
 							error={errors.deferredInterest}
 							onInput={(value) => {
 								ui.onField("deferredText", value);
+							}}
+						/>
+					</div>
+				)}
+				{shows.familyLoan && (
+					<div data-debts-focus="field:familyLoan">
+						<CheckboxField
+							label={W.familyLoan}
+							hint={errors.familyLoan ?? W.familyLoanHint}
+							checked={input.tracksFamilyLoan}
+							onChange={(checked) => {
+								ui.onField("tracksFamilyLoan", checked);
 							}}
 						/>
 					</div>

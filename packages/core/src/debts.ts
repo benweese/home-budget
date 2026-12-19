@@ -52,6 +52,11 @@ export interface Debt {
 	readonly status: "active" | "paid_off";
 	/** The day a paid-off debt was marked paid. */
 	readonly endedAt?: IsoDate | undefined;
+	/**
+	 * This is the family loan (money owed to a person only): the Money movements table's "family loan in" adds to its balance and
+	 * "family loan payback" takes from it (MR-137), and the dashboard's Owed card reads it. At most one active debt is.
+	 */
+	readonly tracksFamilyLoan?: boolean | undefined;
 }
 
 /** Which kinds take extra money (everything else is paid its minimum and no more). */
@@ -80,7 +85,15 @@ export function addMonthsClamped(date: IsoDate, months: number): IsoDate {
 // ---------------------------------------------------------------------------------------------------------------
 
 export type DebtField =
-	"name" | "kind" | "balance" | "apr" | "minimum" | "endDate" | "promoDeadline" | "deferredInterest";
+	| "name"
+	| "kind"
+	| "balance"
+	| "apr"
+	| "minimum"
+	| "endDate"
+	| "promoDeadline"
+	| "deferredInterest"
+	| "familyLoan";
 
 /** What the form sends, already read into numbers (the page parses the typed text). */
 export interface DebtInput {
@@ -92,6 +105,7 @@ export interface DebtInput {
 	readonly endDate?: string | undefined;
 	readonly promoDeadline?: string | undefined;
 	readonly deferredInterestCents?: number | undefined;
+	readonly tracksFamilyLoan?: boolean | undefined;
 }
 
 /** The debt as it would be saved. */
@@ -104,6 +118,8 @@ export interface DebtDraft {
 	readonly endDate?: IsoDate;
 	readonly promoDeadline?: IsoDate;
 	readonly deferredInterestCents: number;
+	/** Only ever `true` (a debt that isn't the family loan carries nothing). */
+	readonly tracksFamilyLoan?: true;
 }
 
 export type DebtCheck =
@@ -124,6 +140,7 @@ const FIELD_ORDER: readonly DebtField[] = [
 	"endDate",
 	"promoDeadline",
 	"deferredInterest",
+	"familyLoan",
 ];
 
 const isCents = (n: number): boolean => Number.isSafeInteger(n) && n >= 0 && n <= DEBT_MAX_CENTS;
@@ -135,7 +152,8 @@ const isCents = (n: number): boolean => Number.isSafeInteger(n) && n >= 0 && n <
  * - revolving needs a rate and a payment of more than $0.00, and has no end day;
  * - a promo purchase needs a rate (what is charged back if the deadline is missed), a deadline and a payment of more than $0.00; the interest so far is optional;
  * - a payment plan needs a payment of more than $0.00 and may have a rate and an end day;
- * - money owed to a person has no rate (blank or 0 is fine, anything else is refused), no end day and no deadline, and may have no set payment.
+ * - money owed to a person has no rate (blank or 0 is fine, anything else is refused), no end day and no deadline, and may have no set payment;
+ *   only that kind may be marked as the family loan (`tracksFamilyLoan`).
  * A field that does not apply to the kind is refused rather than dropped, so nothing is saved that the page did not show.
  */
 export function debtCheck(input: DebtInput): DebtCheck {
@@ -192,6 +210,10 @@ export function debtCheck(input: DebtInput): DebtCheck {
 		errors.deferredInterest = "Only a store deal builds up deferred interest. Leave it blank.";
 	}
 
+	if (input.tracksFamilyLoan === true && kind !== "informal") {
+		errors.familyLoan = "Only money owed to a person can be the family loan.";
+	}
+
 	const first = FIELD_ORDER.find((field) => Object.hasOwn(errors, field));
 	if (first !== undefined) return { ok: false, errors, first };
 	const debt: DebtDraft = {
@@ -203,6 +225,7 @@ export function debtCheck(input: DebtInput): DebtCheck {
 		deferredInterestCents: deferred,
 		...(endDate === undefined ? {} : { endDate }),
 		...(promoDeadline === undefined ? {} : { promoDeadline }),
+		...(input.tracksFamilyLoan === true ? { tracksFamilyLoan: true as const } : {}),
 	};
 	return { ok: true, debt };
 }

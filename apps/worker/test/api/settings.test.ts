@@ -192,17 +192,17 @@ describe("PUT /api/settings/:key", () => {
 	});
 
 	test("a change from a later day is scheduled: today's value stays", async () => {
-		const result = await save("family_loan_owed", "12000", { effectiveFrom: "2027-01-15" });
+		const result = await save("cushion", "12000", { effectiveFrom: "2027-01-15" });
 		expect(result).toMatchObject({ kind: "saved", effectiveFrom: "2027-01-15" });
 		const snap = await snapshot();
-		const record = snap.settings.find((s) => s.key === "family_loan_owed");
+		const record = snap.settings.find((s) => s.key === "cushion");
 		expect(record?.rows.map((r) => [r.effectiveFrom, r.value])).toEqual([
-			["2026-01-01", "1300000"],
+			["2026-01-01", "50000"],
 			["2027-01-15", "1200000"],
 		]);
 		const stored = await settingRowsWhere();
-		expect(householdSettings(stored, parseIsoDate(TODAY)).familyLoanOwedCents).toBe(1_300_000);
-		expect(householdSettings(stored, parseIsoDate("2027-01-15")).familyLoanOwedCents).toBe(1_200_000);
+		expect(householdSettings(stored, parseIsoDate(TODAY)).cushionCents).toBe(50_000);
+		expect(householdSettings(stored, parseIsoDate("2027-01-15")).cushionCents).toBe(1_200_000);
 	});
 
 	test("writes one audit line with the value, the day and what was asked", async () => {
@@ -549,7 +549,6 @@ describe("the catalog matches what the app reads", () => {
 				SETTING_KEYS.discordUserAdmin,
 				SETTING_KEYS.discordUserMember,
 				SETTING_KEYS.backupFundTarget,
-				SETTING_KEYS.familyLenderName,
 				SETTING_KEYS.hoursPerWeek,
 				SETTING_KEYS.tagAliases,
 				...Object.values(JOB_SETTING_KEYS),

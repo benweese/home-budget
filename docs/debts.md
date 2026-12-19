@@ -23,8 +23,11 @@ the arithmetic. The pure maths and the page's words are in `packages/core`, the 
   paycheck left.
 - **Both people** see every debt; only the admin adds or changes one, or marks it paid off. Nothing is deleted: a paid-off debt
   keeps its row, with the day it was paid.
-- **Not here:** the family loan keeps computing itself from its tags and is not copied into this list. A store or Apple card is a
-  debt entered by hand and never a ledger line.
+- **The family loan is here** (MR-137): a debt of the kind "Owed to a person" with "This is the family loan" ticked. Its balance is live:
+  what was typed, plus the Ledger's family-loan lines (borrowed adds, paid back takes off) after that day, up to today, held at
+  $0.00 on this page if more was paid back than was owed (the dashboard's Owed card says who owes whom). Saving it again with a
+  balance starts it over from today. Only one active debt can be the family loan. A store or Apple card is a debt entered by hand
+  and never a ledger line.
 
 ## How the plan works
 

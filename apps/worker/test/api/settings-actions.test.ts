@@ -188,13 +188,13 @@ describe("turning an optional key off", () => {
 
 	test("the same press twice answers the same and writes once; the same id for another change is a 409", async () => {
 		const id = requestId();
-		const expected = await versionOf("family_lender_name");
-		const first = await turnOff("family_lender_name", LATER, { requestId: id, expected });
+		const expected = await versionOf("backup_fund_target");
+		const first = await turnOff("backup_fund_target", LATER, { requestId: id, expected });
 		expect(first.kind).toBe("saved");
 		const before = await counts();
-		expect(await turnOff("family_lender_name", LATER, { requestId: id, expected })).toEqual(first);
+		expect(await turnOff("backup_fund_target", LATER, { requestId: id, expected })).toEqual(first);
 		expect(await counts()).toEqual(before);
-		const other = await post("gomez", "family_lender_name/off", {
+		const other = await post("gomez", "backup_fund_target/off", {
 			requestId: id,
 			effectiveFrom: "2026-12-21",
 			expected,
@@ -240,8 +240,8 @@ describe("turning an optional key off", () => {
 		expect(JSON.stringify(phone)).not.toContain("0199");
 	});
 
-	test("a turned-off lender name leaves the dashboard and the forecast working", async () => {
-		expect((await turnOff("family_lender_name", "2026-12-04")).kind).toBe("saved");
+	test("a turned-off backup fund target leaves the dashboard and the forecast working", async () => {
+		expect((await turnOff("backup_fund_target", "2026-12-04")).kind).toBe("saved");
 		for (const path of ["/api/snapshot/dashboard", "/api/forecast", "/api/snapshot/partner"]) {
 			const res = await call(path, { as: "gomez" });
 			expect(res.status, path).toBe(200);
@@ -286,12 +286,12 @@ describe("editing a change that waits for a later day", () => {
 	});
 
 	test("a row in force, one that starts today, and a day with no row are 'gone' and nothing is written", async () => {
-		await save("family_loan_owed", "$100", TODAY);
+		await save("backup_fund_target", "$100", TODAY);
 		const before = await counts();
-		const started = await edit("family_loan_owed", TODAY, "$200");
+		const started = await edit("backup_fund_target", TODAY, "$200");
 		expect(started).toEqual({ kind: "gone", message: SETTING_STARTED_WORDS });
-		expect(await edit("family_loan_owed", "2026-01-01", "$200")).toMatchObject({ kind: "gone" });
-		expect(await edit("family_loan_owed", "2027-01-01", "$200")).toMatchObject({ kind: "gone" });
+		expect(await edit("backup_fund_target", "2026-01-01", "$200")).toMatchObject({ kind: "gone" });
+		expect(await edit("backup_fund_target", "2027-01-01", "$200")).toMatchObject({ kind: "gone" });
 		expect(await counts()).toEqual(before);
 	});
 

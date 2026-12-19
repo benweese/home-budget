@@ -93,7 +93,7 @@ describe("the plan from the fake download", () => {
 			movements: 4,
 		});
 		expect(p.peopleToAdd.map((x) => x.id)).toEqual(["gomez", "morticia", "pugsley", "wednesday"]);
-		expect(p.settings).toHaveLength(25);
+		expect(p.settings).toHaveLength(24);
 		expect(p.missingSettings).toEqual([]);
 		expect(p.envelopes.map((e) => [e.tag, e.name, e.existingId])).toEqual([
 			["groceries", "Groceries", undefined],

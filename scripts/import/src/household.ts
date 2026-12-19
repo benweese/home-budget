@@ -42,6 +42,7 @@ const schema = z
 			.max(50),
 		ownerNames: z.record(z.string(), z.string()).optional(),
 		virtualCardOwner: z.string().optional(),
+		// No longer read: the family loan is a debt on the Debts page now. Accepted so an older file still loads.
 		familyLoanOwedCents: z.number().int().optional(),
 		mortgageWords: words.optional(),
 		paycheckWords: words.optional(),
@@ -106,7 +107,6 @@ export function parseHousehold(text: string): HouseholdParse {
 		...(v.timeZone === undefined ? {} : { timeZone: v.timeZone }),
 		...(v.ownerNames === undefined ? {} : { ownerNames: v.ownerNames }),
 		...(v.virtualCardOwner === undefined ? {} : { virtualCardOwner: v.virtualCardOwner }),
-		...(v.familyLoanOwedCents === undefined ? {} : { familyLoanOwedCents: v.familyLoanOwedCents }),
 		...(v.mortgageWords === undefined ? {} : { mortgageWords: v.mortgageWords }),
 		...(v.paycheckWords === undefined ? {} : { paycheckWords: v.paycheckWords }),
 		...(v.bankLineWords === undefined ? {} : { bankLineWords: v.bankLineWords }),

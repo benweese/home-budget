@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	familyLoanDebtOwed,
 	familyLoanMove,
 	familyLoanOwed,
 	parseIsoDate,
@@ -103,5 +104,41 @@ describe("familyLoanOwed (MR-137)", () => {
 		expect(familyLoanOwed([{ from: d("2026-12-20"), cents: 5 }], moves, d("2026-12-05"))).toBeUndefined();
 		const off: DatedAmount[] = [...amounts, { from: d("2026-12-03"), cents: 0, off: true }];
 		expect(familyLoanOwed(off, moves, d("2026-12-05"))).toBeUndefined();
+	});
+});
+
+describe("familyLoanDebtOwed (MR-137)", () => {
+	const loan = {
+		status: "active",
+		tracksFamilyLoan: true,
+		balanceCents: 1_300_000,
+		balanceAsOf: d("2026-12-01"),
+	} as const;
+	const move = (date: string, cents: number) => ({ date: d(date), cents });
+
+	it("starts from the balance typed on the debt and applies the moves after its day, up to today", () => {
+		const moves = [
+			move("2026-12-01", -50_000),
+			move("2026-12-02", -25_000),
+			move("2026-12-04", 10_000),
+			move("2026-12-09", -99_000),
+		];
+		expect(familyLoanDebtOwed(loan, moves, d("2026-12-05"))).toBe(1_285_000);
+		expect(familyLoanDebtOwed(loan, [], d("2026-12-05"))).toBe(1_300_000);
+	});
+
+	it("goes below zero when more is paid back than was owed (the dashboard says so)", () => {
+		expect(familyLoanDebtOwed(loan, [move("2026-12-02", -1_350_000)], d("2026-12-05"))).toBe(-50_000);
+	});
+
+	it("is none for no debt, a debt that isn't the family loan, a paid-off one, or one typed in after today", () => {
+		expect(familyLoanDebtOwed(undefined, [], d("2026-12-05"))).toBeUndefined();
+		expect(familyLoanDebtOwed({ ...loan, tracksFamilyLoan: false }, [], d("2026-12-05"))).toBeUndefined();
+		const unmarked = { status: "active", balanceCents: 1_300_000, balanceAsOf: d("2026-12-01") } as const;
+		expect(familyLoanDebtOwed(unmarked, [], d("2026-12-05"))).toBeUndefined();
+		expect(familyLoanDebtOwed({ ...loan, status: "paid_off" }, [], d("2026-12-05"))).toBeUndefined();
+		expect(
+			familyLoanDebtOwed({ ...loan, balanceAsOf: d("2026-12-06") }, [], d("2026-12-05")),
+		).toBeUndefined();
 	});
 });

@@ -473,6 +473,8 @@ export const debts = sqliteTable(
 		status: text("status").$type<(typeof DEBT_STATUSES)[number]>().notNull().default("active"),
 		endedAt: text("ended_at"),
 		recurringId: text("recurring_id").references(() => recurring.id),
+		/** This is the family loan (MR-137): tagged money in and out move its balance. Only money owed to a person; one active at most. */
+		tracksFamilyLoan: bool("tracks_family_loan").notNull().default(false),
 		createdBy: text("created_by")
 			.notNull()
 			.references(() => people.id),
@@ -480,6 +482,13 @@ export const debts = sqliteTable(
 		updatedAt: text("updated_at").notNull(),
 	},
 	(t) => [
+		check(
+			"debts_family_loan",
+			sql`${t.tracksFamilyLoan} IN (0, 1) AND (${t.tracksFamilyLoan} = 0 OR ${t.kind} = 'informal')`,
+		),
+		uniqueIndex("debts_family_loan_idx")
+			.on(t.tracksFamilyLoan)
+			.where(sql`${t.tracksFamilyLoan} = 1 AND ${t.status} = 'active'`),
 		check("debts_name", sql`length(${t.name}) BETWEEN 1 AND 60 AND ${t.name} = trim(${t.name})`),
 		check("debts_kind", oneOf(t.kind, DEBT_KINDS)),
 		check("debts_balance", sql`${wholeCents(t.balanceCents)} AND ${t.balanceCents} BETWEEN 0 AND 100000000`),

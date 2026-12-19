@@ -64,6 +64,9 @@ export const DEBTS_WORDS = {
 	promoDeadlineHint: "The last day to pay it in full without the interest charged back.",
 	deferred: "Interest held back so far",
 	deferredHint: "Optional. The amount the statement shows. Leave blank if it shows none.",
+	familyLoan: "This is the family loan",
+	familyLoanHint:
+		"Money you tag as a family loan in the Ledger changes this balance (borrowed adds, paid back takes off), and the dashboard's Owed card reads it. Only one debt can be the family loan.",
 	recurring: "Payment on the Recurring items list",
 	recurringHint: "Optional. Links this debt to the bill that pays it, so marking it paid off ends that bill.",
 	recurringNone: "None",

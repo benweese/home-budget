@@ -49,10 +49,11 @@ export const settings: {
 	readonly timeZone: string;
 	readonly cushionCents: number;
 	readonly escrowCents: number;
+	/** What the family loan debt (the Debts page) owes on the demo's first day. */
 	readonly familyLoanOwedCents: number;
 	/** The household's default tax place (the optional `sales_tax_place` row): the app's own default, so the demo shows tax. */
 	readonly salesTaxPlace: string;
-	/** Who the family loan is owed to: the optional `family_lender_name` Settings row (a made-up relative). */
+	/** Who the family loan is owed to: the name of the family loan debt (a made-up relative). */
 	readonly familyLenderName: string;
 	/** The backup fund target (the optional `backup_fund_target` row), in cents. */
 	readonly backupFundTargetCents: number;

@@ -585,7 +585,7 @@ test("the Settings editor states show the form, every kind of mistake, going liv
 		"Disconnect the bank",
 		"There is a problem",
 		"No setting matches that.",
-		"Showing 1 of 27.",
+		"Showing 1 of 25.",
 		"Go to escrow",
 	]) {
 		expect(text, words).toContain(words);

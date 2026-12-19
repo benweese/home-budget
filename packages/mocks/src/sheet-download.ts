@@ -244,7 +244,6 @@ export function fakeHousehold(): HouseholdFacts {
 			{ id: "wednesday", name: "Wednesday", tag: "wednesday" },
 		],
 		virtualCardOwner: "gomez",
-		familyLoanOwedCents: 1_300_000,
 		mortgageWords: ["mortgage", "mortage"],
 		paycheckWords: ["dividends", "gallery", "nightshade holdings"],
 		bankLineWords: {

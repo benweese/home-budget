@@ -8,8 +8,8 @@
 
 import {
 	debtsPage,
+	familyLoanDebtOwed,
 	paydaysBetween,
-	parseIsoDate,
 	type Debt,
 	type DebtsSnapshot,
 	type IsoDate,
@@ -19,27 +19,10 @@ import { asc } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
-import { loadHousehold, type Household } from "./load.ts";
+import { debtOfRow, loadHousehold, type Household } from "./load.ts";
+import { familyLoanMovesOf } from "./model.ts";
 
 type DebtRow = typeof t.debts.$inferSelect;
-
-/** The debt a row holds. */
-export function debtOfRow(row: DebtRow): Debt {
-	return {
-		id: row.id,
-		name: row.name,
-		kind: row.kind,
-		balanceCents: row.balanceCents,
-		balanceAsOf: parseIsoDate(row.balanceAsOf),
-		aprBp: row.aprBp,
-		minimumCents: row.minimumCents,
-		deferredInterestCents: row.deferredInterestCents,
-		status: row.status,
-		...(row.endDate === null ? {} : { endDate: parseIsoDate(row.endDate) }),
-		...(row.promoDeadline === null ? {} : { promoDeadline: parseIsoDate(row.promoDeadline) }),
-		...(row.endedAt === null ? {} : { endedAt: parseIsoDate(row.endedAt) }),
-	};
-}
 
 /** Every debt row, oldest first (a paid-off debt stays: nothing is deleted). */
 export const loadDebtRows = (db: Db): Promise<DebtRow[]> =>
@@ -78,7 +61,13 @@ export function debtsSnapshotFrom(
 	clock: Clock,
 	extraCents: number,
 ): DebtsSnapshot {
-	const debts = rows.map(debtOfRow);
+	const moves = familyLoanMovesOf(household);
+	const debts = rows.map((row) => {
+		const debt = debtOfRow(row);
+		const owed = familyLoanDebtOwed(debt, moves, clock.today);
+		// The family loan is live: what was typed, plus the tagged money in and out since. A debt is never below $0.00 (the dashboard card says when more was paid back than was owed).
+		return owed === undefined ? debt : { ...debt, balanceCents: Math.max(0, owed), balanceAsOf: clock.today };
+	});
 	return {
 		today: clock.today,
 		debts,

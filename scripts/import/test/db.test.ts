@@ -85,7 +85,7 @@ describe("applyPlan on a fresh migrated database", () => {
 		expect(r).toMatchObject({
 			run: 1,
 			runId: "imp-1",
-			settingsWritten: 25,
+			settingsWritten: 24,
 			weeklyWritten: 4,
 			peopleAdded: 4,
 			envelopesAdded: 3,
@@ -229,7 +229,7 @@ describe("running it again", () => {
 			envelope_moves: 1,
 			money_movements: 4,
 		});
-		expect(again).toMatchObject({ peopleAdded: 0, envelopesAdded: 0, weeklyWritten: 0, settingsWritten: 25 });
+		expect(again).toMatchObject({ peopleAdded: 0, envelopesAdded: 0, weeklyWritten: 0, settingsWritten: 24 });
 		expect(readCounts(db, 2)).toEqual(plannedCounts(plan));
 		expect(readCounts(db, 1)).toMatchObject({ entries: 0, aliases: 0, accounts: 0 });
 		expect(count(db, "SELECT count(*) FROM entries WHERE archived_at IS NULL")).toBe(33);
@@ -237,7 +237,7 @@ describe("running it again", () => {
 		expect(count(db, "SELECT count(*) FROM envelopes")).toBe(3);
 		expect(count(db, "SELECT count(*) FROM people")).toBe(4);
 		// The migration's own empty simplefin_access row is not the import's.
-		expect(count(db, "SELECT count(*) FROM settings WHERE key != 'simplefin_access'")).toBe(25);
+		expect(count(db, "SELECT count(*) FROM settings WHERE key != 'simplefin_access'")).toBe(24);
 		expect(count(db, "SELECT count(*) FROM envelope_weekly_amounts")).toBe(4);
 		expect(count(db, "SELECT count(*) FROM accounts WHERE archived_at IS NULL")).toBe(3);
 		expect(db.prepare("SELECT archived_at FROM entries WHERE id = 'imp-1-entry-0'").get()).toEqual({

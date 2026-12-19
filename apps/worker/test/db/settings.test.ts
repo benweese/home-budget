@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { bankLineWords, demoToday, ownerSettings, settings as mockSettings } from "@home-budget/mocks";
-import { DEFAULT_TAX_PLACE_ID, MAX_SETTING_TEXT, parseIsoDate } from "@home-budget/core";
+import { DEFAULT_TAX_PLACE_ID, parseIsoDate } from "@home-budget/core";
 import * as t from "../../src/db/schema.ts";
 import { seedAddams } from "../../src/db/seed.ts";
 import {
@@ -133,9 +133,7 @@ describe("householdSettings, read from the seeded database", () => {
 			timeZone: mockSettings.timeZone,
 			cushionCents: mockSettings.cushionCents,
 			escrowCents: mockSettings.escrowCents,
-			familyLenderName: mockSettings.familyLenderName,
 			backupFundTargetCents: mockSettings.backupFundTargetCents,
-			familyLoanOwedCents: mockSettings.familyLoanOwedCents,
 			mortgageWords: mockSettings.mortgageWords,
 			paycheckWords: mockSettings.paycheckWords,
 			virtualCardOwner: ownerSettings.virtualCardOwner,
@@ -199,18 +197,6 @@ describe("householdSettings, read from the seeded database", () => {
 			]);
 			expect(JSON.stringify(read.settingsProblems)).not.toContain(value);
 		}
-	});
-
-	test("the lender's name is trimmed, and one over the editor's cap is left out and said so (it can't break the snapshot)", async () => {
-		const all = await db.select().from(t.settings);
-		const named = (value: string) =>
-			householdSettings([...all, row("family_lender_name", "2026-12-03", value)], demoToday);
-		const atCap = "A".repeat(MAX_SETTING_TEXT);
-		expect(named(`  ${atCap}  `).familyLenderName).toBe(atCap);
-		expect(named(`  ${atCap}  `).settingsProblems).toEqual([]);
-		const over = named("A".repeat(MAX_SETTING_TEXT + 1));
-		expect(over).not.toHaveProperty("familyLenderName");
-		expect(over.settingsProblems).toEqual([expect.stringContaining("longer than 80 characters")]);
 	});
 
 	test("hours a week is optional, whole hours from 1 to 80, and an unreadable one is left out and said so", async () => {

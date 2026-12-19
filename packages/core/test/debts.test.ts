@@ -320,3 +320,35 @@ describe("promoReminders (MR-425)", () => {
 		expect(list.map((r) => r.name)).toEqual(["C Deal", "A Deal", "Z Deal", "B Deal"]);
 	});
 });
+
+describe("debtCheck: the family loan", () => {
+	const loan = { name: "Uncle Fester", kind: "informal", balanceCents: 1_300_000, minimumCents: 0 } as const;
+
+	it("lets money owed to a person be marked as the family loan, and carries the mark", () => {
+		const checked = debtCheck({ ...loan, tracksFamilyLoan: true });
+		expect(checked.ok && checked.debt.tracksFamilyLoan).toBe(true);
+	});
+
+	it("carries nothing when it isn't marked (true is the only value a draft holds)", () => {
+		for (const tracksFamilyLoan of [undefined, false]) {
+			const checked = debtCheck({ ...loan, tracksFamilyLoan });
+			expect(checked.ok && checked.debt).not.toHaveProperty("tracksFamilyLoan");
+		}
+	});
+
+	it("refuses the mark on any other kind, naming the field", () => {
+		const checked = debtCheck({
+			name: "Example Card",
+			kind: "revolving",
+			balanceCents: 100_000,
+			aprBp: 2000,
+			minimumCents: 5_000,
+			tracksFamilyLoan: true,
+		});
+		expect(checked).toEqual({
+			ok: false,
+			errors: { familyLoan: "Only money owed to a person can be the family loan." },
+			first: "familyLoan",
+		});
+	});
+});

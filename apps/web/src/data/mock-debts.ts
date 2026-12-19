@@ -129,6 +129,13 @@ export function createMockDebts(options: {
 		return undefined;
 	};
 
+	/** Another active debt is already the family loan (only one can be). */
+	const familyLoanTaken = (exceptDebtId: string | undefined): boolean =>
+		rows.some(
+			(r) => r.debt.tracksFamilyLoan === true && r.debt.status === "active" && r.debt.id !== exceptDebtId,
+		);
+	const FAMILY_LOAN_TAKEN = "Another debt is already the family loan. Only one debt can be.";
+
 	const remember = (requestId: string, request: string, result: DebtWriteResult): DebtWriteResult => {
 		seen.set(requestId, {
 			request,
@@ -182,6 +189,8 @@ export function createMockDebts(options: {
 				if (again !== undefined) return again;
 				const checked = debtCheck(body.debt);
 				if (!checked.ok) return refused(checked.errors, checked.first);
+				if (checked.debt.tracksFamilyLoan === true && familyLoanTaken(undefined))
+					return refused({ familyLoan: FAMILY_LOAN_TAKEN }, "familyLoan");
 				const recurringId = body.recurringId ?? null;
 				if (recurringId !== null) {
 					const problem = linkProblem(recurringId, undefined);
@@ -209,6 +218,8 @@ export function createMockDebts(options: {
 				if (basisOf(held) !== body.basis) return { result: "stale", message: DEBT_STALE_WORDS };
 				const checked = debtCheck(body.debt);
 				if (!checked.ok) return refused(checked.errors, checked.first);
+				if (checked.debt.tracksFamilyLoan === true && familyLoanTaken(id))
+					return refused({ familyLoan: FAMILY_LOAN_TAKEN }, "familyLoan");
 				const link = body.recurringId === undefined ? held.recurringId : body.recurringId;
 				if (link !== null && link !== held.recurringId) {
 					const problem = linkProblem(link, id);

@@ -148,7 +148,7 @@ export const readRoutes = new Hono<AppEnv>()
 	.get("/balances", validate("query", emptyQuery), async (c) => {
 		const clock = c.get("clock");
 		const household = await loadHousehold(c.get("db"));
-		return c.json(balancesResponse(household, clock, c.get("viewer"), settingsOn(household, clock)));
+		return c.json(balancesResponse(household, clock, c.get("viewer")));
 	})
 
 	.get("/mortgage", validate("query", emptyQuery), async (c) => {

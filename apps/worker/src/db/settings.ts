@@ -8,7 +8,6 @@ import {
 	DEFAULT_TAX_PLACE,
 	HOURS_PER_WEEK_MAX,
 	HOURS_PER_WEEK_MIN,
-	MAX_SETTING_TEXT,
 	parseIsoDate,
 	parseTagAliases,
 	smsLinkFor,
@@ -113,8 +112,6 @@ export const SETTING_KEYS = {
 	timeZone: "time_zone",
 	cushion: "cushion",
 	escrow: "escrow",
-	familyLoanOwed: "family_loan_owed",
-	familyLenderName: "family_lender_name",
 	/** The optional backup fund target in cents (MR-400): 1 to $1,000,000.00; none when left out, turned off or unreadable. */
 	backupFundTarget: "backup_fund_target",
 	/** Whole hours the household works in a week (1 to 80): Year in review's true hourly cost. Optional. */
@@ -148,9 +145,6 @@ export interface HouseholdSettings {
 	readonly timeZone: string;
 	readonly cushionCents: number;
 	readonly escrowCents: number;
-	readonly familyLoanOwedCents: number;
-	/** The optional `family_lender_name` row: who the family loan is owed to (the dashboard's "Owed to <name>"); left out when none. */
-	readonly familyLenderName?: string;
 	/** The optional `backup_fund_target` row, in cents; left out when none, turned off or not a usable amount. */
 	readonly backupFundTargetCents?: number;
 	/** The optional `hours_per_week` row: whole hours from 1 to 80; left out when none, turned off or unreadable (the last is also in `settingsProblems`). */
@@ -214,11 +208,6 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 	const aliasRow = optionalSettingOn(rows, SETTING_KEYS.tagAliases, day);
 	const aliases = aliasRow === undefined ? { aliases: {}, problems: [] } : parseTagAliases(aliasRow.value);
 	const taxPlace = salesTaxPlaceOn(rows, day);
-	// The editor stops at MAX_SETTING_TEXT characters and the wire schema (core `wire.ts`) holds the snapshot to the same
-	// cap, so a longer stored value (written by hand) is left out and said so, never allowed to break the dashboard.
-	const typedLender = optionalSettingOn(rows, SETTING_KEYS.familyLenderName, day)?.value.trim();
-	const lenderTooLong = typedLender !== undefined && typedLender.length > MAX_SETTING_TEXT;
-	const lender = lenderTooLong ? undefined : typedLender;
 	const targetRow = optionalSettingOn(rows, SETTING_KEYS.backupFundTarget, day)?.value.trim();
 	const typedTarget = targetRow !== undefined && /^\d{1,10}$/.test(targetRow) ? Number(targetRow) : undefined;
 	const backupFundTarget =
@@ -233,8 +222,6 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 		timeZone: settingText(rows, SETTING_KEYS.timeZone, day),
 		cushionCents: settingCents(rows, SETTING_KEYS.cushion, day),
 		escrowCents: settingCents(rows, SETTING_KEYS.escrow, day),
-		familyLoanOwedCents: settingCents(rows, SETTING_KEYS.familyLoanOwed, day),
-		...(lender === undefined || lender === "" ? {} : { familyLenderName: lender }),
 		...(backupFundTarget === undefined ? {} : { backupFundTargetCents: backupFundTarget }),
 		...(hoursPerWeek === undefined ? {} : { hoursPerWeek }),
 		mortgageWords: settingList(rows, SETTING_KEYS.mortgageWords, day),
@@ -256,11 +243,6 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 				: []),
 			...(phone !== undefined && adminSmsLink === undefined
 				? ["The admin's phone number in Settings isn't a phone number, so there is no Text link."]
-				: []),
-			...(lenderTooLong
-				? [
-						`The name of who the family loan is owed to in Settings is longer than ${String(MAX_SETTING_TEXT)} characters, so the dashboard card says "Owed to family".`,
-					]
 				: []),
 			...(hoursRow !== undefined && hoursPerWeek === undefined
 				? [

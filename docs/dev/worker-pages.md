@@ -89,7 +89,7 @@ Moved out of `apps/worker/CLAUDE.md` so the file that loads on every session sta
 
 ## Owed to family (`api/model.ts` `familyLoanMovesOf`, `owedToFamilyCents`; core `family-loan.ts`, MR-137)
 
-- The Settings amount (`family_loan_owed`) is the start; entries core reads as a family loan in / payback (`familyLoanMove`: saved `movementKind`, else the note against the Money movements rows) add and take off after the amount's day, up to today (Planned and later days wait). `GET /api/balances` and the dashboard snapshot (`familyLoanMoves`, only when there are some) use the same number. Test: `test/api/family-loan.test.ts`.
+- The active debt marked `tracks_family_loan` (`Household.familyLoanDebt`, read by `loadHousehold`) is the start: `familyLoanDebtOwed` takes its balance as of its day; entries core reads as a family loan in / payback (`familyLoanMove`: saved `movementKind`, else the note against the Money movements rows) add and take off after the amount's day, up to today (Planned and later days wait). `GET /api/balances` and the dashboard snapshot (`familyLoanMoves`, only when there are some) use the same number. Test: `test/api/family-loan.test.ts`.
 
 ## Money movements page (`api/movements-data.ts`, `api/movement-writes.ts`, `api/routes/admin.ts`; `docs/money-movements-page.md`, MR-122)
 

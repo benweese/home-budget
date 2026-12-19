@@ -132,7 +132,7 @@ export function dashboardResponse(layout: Layout, input: DashboardInput): Dashbo
 		forecast.days.length,
 		privacyFor(household, viewer),
 	);
-	const balances = balancesResponse(household, clock, viewer, settings);
+	const balances = balancesResponse(household, clock, viewer);
 	const account = (role: "checking" | "savings") => balances.accounts.find((a) => a.role === role) ?? null;
 	const envelopes = envelopesResponse(household, clock, viewer, clock.today, false);
 	const notes = entryViews(household, clock, viewer, needsNoteEntries(household, clock.today));

@@ -1,11 +1,12 @@
 /**
- * What the household owes the family (MR-137). The Settings amount (`family_loan_owed`, typed by hand) is where it
- * starts. From the day after that amount took effect, every entry a money movement row reads as "family loan in"
+ * What the household owes the family (MR-137). The family loan is a debt on the Debts page (money owed to a person, marked as the
+ * family loan): its typed balance, as of the day it was typed, is where it starts. From the day after that, every entry a money movement row reads as "family loan in"
  * (money borrowed) adds to it and every "family loan payback" takes from it. Pure: the Worker lists the entries'
  * moves, core adds them up.
  */
 
 import type { IsoDate } from "./dates.ts";
+import type { Debt } from "./debts.ts";
 import { compareDates } from "./dates.ts";
 import type { EntryStatus } from "./entries.ts";
 import type { DatedAmount } from "./forecast.ts";
@@ -65,4 +66,18 @@ export function familyLoanOwed(
 		if (compareDates(move.date, from) > 0 && compareDates(move.date, today) <= 0) owed += move.cents;
 	}
 	return owed;
+}
+
+/**
+ * What the family loan is on `today`, read from its debt: the balance typed in as of its day, plus the moves after that day, up to today.
+ * None when there is no such debt, it is not active, or it is not marked as the family loan. Not held at zero: more paid back than was
+ * owed shows as below zero (the dashboard says so), while the Debts page shows $0.00 for it (a debt is never negative).
+ */
+export function familyLoanDebtOwed(
+	debt: Pick<Debt, "status" | "tracksFamilyLoan" | "balanceCents" | "balanceAsOf"> | undefined,
+	moves: readonly FamilyLoanMove[],
+	today: IsoDate,
+): number | undefined {
+	if (debt === undefined || debt.status !== "active" || debt.tracksFamilyLoan !== true) return undefined;
+	return familyLoanOwed([{ from: debt.balanceAsOf, cents: debt.balanceCents }], moves, today);
 }
