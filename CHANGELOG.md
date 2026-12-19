@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.6.0](https://github.com/benweese/home-budget/compare/v1.5.0...v1.6.0) (2026-12-19)
+
+
+### Features
+
+* only the bank posts a line; a person cannot set Posted ([#349](https://github.com/benweese/home-budget/issues/349)) ([3f5e33d](https://github.com/benweese/home-budget/commit/3f5e33d4f7537e05c039159502c5eb0a4ef15117))
+* show what the envelopes hold on each Ledger day ([#347](https://github.com/benweese/home-budget/issues/347)) ([60a6d0f](https://github.com/benweese/home-budget/commit/60a6d0fc3fcab1124705288ff39b403a17b96c23))
+* **web:** Debts page and payoff planner ([#343](https://github.com/benweese/home-budget/issues/343)) ([0143767](https://github.com/benweese/home-budget/commit/014376713ce51d3c5d5e3abe17e662be444c3777))
+* **web:** show the day each debt balance was last typed in ([#351](https://github.com/benweese/home-budget/issues/351)) ([9ae7d16](https://github.com/benweese/home-budget/commit/9ae7d16d6ae91c8d689c0d7de606709c73f784e1))
+* **worker:** debts API, table and demo data ([#340](https://github.com/benweese/home-budget/issues/340)) ([6da52e4](https://github.com/benweese/home-budget/commit/6da52e4623739230ce341bf5111360146f4763b0))
+
+
+### Bug fixes
+
+* year in review layout, cards in step and a calmer sentence size ([#346](https://github.com/benweese/home-budget/issues/346)) ([dab8c29](https://github.com/benweese/home-budget/commit/dab8c298a393da7b7cc33f9a4b6d4c361120c0ef))
+
 ## [1.5.0](https://github.com/benweese/home-budget/compare/v1.4.1...v1.5.0) (2026-12-18)
 
 
