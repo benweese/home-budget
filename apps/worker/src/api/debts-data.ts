@@ -7,6 +7,7 @@
  */
 
 import {
+	debtLiveCents,
 	debtsPage,
 	familyLoanDebtOwed,
 	paydaysBetween,
@@ -22,7 +23,7 @@ import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
 import { debtOfRow, loadHousehold, type Household } from "./load.ts";
-import { familyLoanMovesOf } from "./model.ts";
+import { debtTagMovesOf, familyLoanMovesOf } from "./model.ts";
 
 type DebtRow = typeof t.debts.$inferSelect;
 
@@ -80,8 +81,12 @@ export function debtsSnapshotFrom(
 	plan?: PlanRow,
 ): DebtsSnapshot {
 	const moves = familyLoanMovesOf(household);
+	const tagMoves = debtTagMovesOf(household);
 	const debts = rows.map((row) => {
 		const debt = debtOfRow(row);
+		// A tagged debt is live too (MR-485): what was typed, plus the Ledger lines with its tag after that day. `balanceAsOf` stays the typed day.
+		const live = debtLiveCents(debt, tagMoves, clock.today);
+		if (live !== undefined) return { ...debt, balanceCents: live };
 		const owed = familyLoanDebtOwed(debt, moves, clock.today);
 		// The family loan is live: what was typed, plus the tagged money in and out since. A debt is never below $0.00 (the dashboard card says when more was paid back than was owed).
 		return owed === undefined ? debt : { ...debt, balanceCents: Math.max(0, owed), balanceAsOf: clock.today };

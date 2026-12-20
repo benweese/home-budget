@@ -275,6 +275,7 @@ const freshness: z.ZodType<FreshnessInput> = z.union([
 const tagVocabulary: z.ZodType<TagVocabulary> = z.object({
 	envelopes: z.array(z.object({ tag: text, envelopeId: id })),
 	owners: z.array(z.object({ tag: text, ownerId: id })),
+	debts: z.exactOptional(z.array(z.object({ tag: text, debtId: id }))),
 });
 
 const person: z.ZodType<PartnerPerson> = z.object({

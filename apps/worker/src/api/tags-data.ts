@@ -56,6 +56,8 @@ export function tagWordsOf(household: Household, viewer: Viewer, withHidden: boo
 	return [
 		...envelopes,
 		...all.owners.map((o): TagWord => ({ tag: o.tag, kind: "owner" })),
+		// A debt's tag (MR-484): the Debts page is the household's, so every viewer may know the word.
+		...household.debtTags.map((d): TagWord => ({ tag: d.tag, kind: "debt" })),
 		// What a note says in place of a hidden envelope's tag.
 		{ tag: PRIVATE_TAG.slice(1), kind: "hidden" },
 	];

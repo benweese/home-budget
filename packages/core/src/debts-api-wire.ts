@@ -60,6 +60,8 @@ const row: z.ZodType<DebtRow> = z.object({
 	promoNear: z.boolean(),
 	tracksFamilyLoan: z.boolean(),
 	planText: z.string(),
+	tagText: z.string(),
+	tagHelp: z.string(),
 });
 
 const planDebtRow: z.ZodType<PlanDebtRow> = z.object({
@@ -271,6 +273,7 @@ export const debtWriteResultSchema: z.ZodType<DebtWriteResult> = z.union([
 				"deferredInterest",
 				"familyLoan",
 				"plan",
+				"tag",
 				"recurring",
 			]),
 			z.string(),
@@ -287,6 +290,7 @@ export const debtWriteResultSchema: z.ZodType<DebtWriteResult> = z.union([
 				"deferredInterest",
 				"familyLoan",
 				"plan",
+				"tag",
 				"recurring",
 			])
 			.nullable(),

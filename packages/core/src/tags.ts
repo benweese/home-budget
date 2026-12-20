@@ -15,6 +15,11 @@ export const NO_ENVELOPE_TAG = "none";
 export interface TagVocabulary {
 	readonly envelopes: readonly { readonly tag: string; readonly envelopeId: string }[];
 	readonly owners: readonly { readonly tag: string; readonly ownerId: OwnerId }[];
+	/**
+	 * The tags of debts on the Debts page (MR-484), left out when there are none. A debt's tag in a note is a part of a split like `#none`: it
+	 * takes its amount out of the envelopes and, in `debtParts`, moves that debt's balance (MR-485).
+	 */
+	readonly debts?: readonly { readonly tag: string; readonly debtId: string }[];
 }
 
 /**
@@ -29,11 +34,19 @@ export interface LookAlikeTag {
 	readonly suggestion: string;
 }
 
+/** The part of a payment or charge a debt's tag takes, in positive cents. */
+export interface DebtPart {
+	readonly debtId: string;
+	readonly cents: number;
+}
+
 export interface NoteTags {
 	/** The owner tag's owner, when exactly one owner tag is used correctly. */
 	readonly owner?: OwnerId;
 	/** The envelope parts the tags give (no parts for `#none`), when the envelope tags work out. */
 	readonly envelopeParts?: EnvelopePart[];
+	/** What each debt's tag takes of the amount (MR-486); left out when no debt tag is used or the split doesn't work out. */
+	readonly debtParts?: DebtPart[];
 	/** Envelope tags that don't work out (they block a save; the import lists them for review). */
 	readonly splitProblems: string[];
 	/** An owner tag with an amount, or two owners. */
@@ -137,8 +150,14 @@ export function readNoteTags(note: string, amountCents: number, vocabulary: TagV
 		const key = o.tag.toLowerCase();
 		if (!ownerByTag.has(key)) ownerByTag.set(key, { id: o.ownerId, tag: o.tag });
 	}
+	const debtByTag = new Map<string, { id: string; tag: string }>();
+	for (const debt of vocabulary.debts ?? []) {
+		const key = normalize(debt.tag);
+		if (!debtByTag.has(key)) debtByTag.set(key, { id: debt.debtId, tag: debt.tag });
+	}
 	const known: { key: string; tag: string }[] = [
 		...[...envelopeByTag].map(([key, e]) => ({ key, tag: e.tag })),
+		...[...debtByTag].map(([key, d]) => ({ key, tag: d.tag })),
 		{ key: NO_ENVELOPE_TAG, tag: NO_ENVELOPE_TAG },
 		...[...ownerByTag].map(([key, o]) => ({ key, tag: o.tag })),
 	];
@@ -150,6 +169,7 @@ export function readNoteTags(note: string, amountCents: number, vocabulary: TagV
 	// Split parts are labelled with the tag as typed, so problems name it; `undefined` id = #none.
 	const split: { label: string; cents?: number }[] = [];
 	const idByLabel = new Map<string, string | undefined>();
+	const debtByLabel = new Map<string, string>();
 
 	for (const tag of noteTags(note)) {
 		const owner = ownerByTag.get(tag.name.toLowerCase());
@@ -161,9 +181,11 @@ export function readNoteTags(note: string, amountCents: number, vocabulary: TagV
 		const name = normalize(tag.name);
 		const isNone = name === NO_ENVELOPE_TAG;
 		const envelope = isNone ? undefined : envelopeByTag.get(name);
-		if (isNone || envelope !== undefined) {
+		const debt = isNone || envelope !== undefined ? undefined : debtByTag.get(name);
+		if (isNone || envelope !== undefined || debt !== undefined) {
 			const label = `#${tag.name}`;
 			idByLabel.set(label, envelope?.id);
+			if (debt !== undefined) debtByLabel.set(label, debt.id);
 			if (!tag.part) {
 				split.push({ label });
 				continue;
@@ -180,6 +202,7 @@ export function readNoteTags(note: string, amountCents: number, vocabulary: TagV
 	if (owners.length > 1) ownerProblems.push("two owners in one note: keep one");
 
 	let envelopeParts: EnvelopePart[] | undefined;
+	let debtParts: DebtPart[] | undefined;
 	if (split.length > 0 && splitProblems.length === 0) {
 		const resolved = resolveSplit(
 			amountCents,
@@ -196,6 +219,12 @@ export function readNoteTags(note: string, amountCents: number, vocabulary: TagV
 				if (id !== undefined) totals.set(id, (totals.get(id) ?? 0) + part.cents);
 			}
 			envelopeParts = [...totals].map(([envelopeId, cents]) => ({ envelopeId, cents }));
+			const owed = new Map<string, number>();
+			for (const part of resolved.parts) {
+				const debtId = debtByLabel.get(part.envelopeId);
+				if (debtId !== undefined) owed.set(debtId, (owed.get(debtId) ?? 0) + part.cents);
+			}
+			if (owed.size > 0) debtParts = [...owed].map(([debtId, cents]) => ({ debtId, cents }));
 		}
 	}
 
@@ -203,6 +232,7 @@ export function readNoteTags(note: string, amountCents: number, vocabulary: TagV
 	return {
 		...(owner === undefined ? {} : { owner }),
 		...(envelopeParts === undefined ? {} : { envelopeParts }),
+		...(debtParts === undefined ? {} : { debtParts }),
 		splitProblems,
 		ownerProblems,
 		lookAlikes,
@@ -296,5 +326,8 @@ export function withTagAliases(
 			}
 		}
 	}
-	return { vocabulary: { envelopes, owners }, problems };
+	return {
+		vocabulary: { envelopes, owners, ...(vocabulary.debts === undefined ? {} : { debts: vocabulary.debts }) },
+		problems,
+	};
 }

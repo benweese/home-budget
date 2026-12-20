@@ -8,6 +8,7 @@
  */
 
 import { daysBetween, isIsoDate, parseIsoDate, type IsoDate } from "./dates.ts";
+import { tagNameProblem, tidyTagName } from "./defined-tags.ts";
 import { formatMoney } from "./format.ts";
 
 export const DEBT_KINDS = [
@@ -26,6 +27,8 @@ export const DEBT_MAX_CENTS = 100_000_000;
 export const DEBT_MAX_APR_BP = 10_000;
 /** The longest a name may be. */
 export const DEBT_NAME_MAX = 60;
+/** The longest a debt's tag may be (the tag list's own limit). */
+export const DEBT_TAG_MAX = 30;
 /** The last day a debt's end or deadline may name (the API's own range for a day). */
 export const DEBT_LAST_DAY = "2100-12-31";
 
@@ -62,7 +65,16 @@ export interface Debt {
 	 * `minimumCents` is the monthly amount the agency applies to it. It is never a payoff target: extra money does not reach it (MR-481).
 	 */
 	readonly planId?: string | undefined;
+	/**
+	 * The debt's tag (MR-484), without the `#`: a Ledger note that carries it moves this balance (MR-485). None when the debt has no tag. The
+	 * family loan has none: it moves by the Money movements words (MR-137).
+	 */
+	readonly tag?: string | undefined;
 }
+
+/** Said when the debt that tracks the family loan is given a tag. */
+export const TAG_FAMILY_LOAN_WORDS =
+	"The family loan moves by the Money movements words, so it takes no tag. Leave this blank, or untick the family loan.";
 
 /** The kinds that may be enrolled in a debt management plan (MR-480): the ones an agency takes in. */
 export const isPlanKind = (kind: DebtKind): boolean => kind === "revolving" || kind === "installment";
@@ -102,7 +114,8 @@ export type DebtField =
 	| "promoDeadline"
 	| "deferredInterest"
 	| "familyLoan"
-	| "plan";
+	| "plan"
+	| "tag";
 
 /** What the form sends, already read into numbers (the page parses the typed text). */
 export interface DebtInput {
@@ -117,6 +130,8 @@ export interface DebtInput {
 	readonly tracksFamilyLoan?: boolean | undefined;
 	/** The debt is to be enrolled in the active debt management plan (the plan's id travels beside it, not in it). */
 	readonly inPlan?: boolean | undefined;
+	/** The word a Ledger note types after `#` to move this debt (blank = none). Whether it is free is the Worker's check (`debtTagProblem`). */
+	readonly tag?: string | undefined;
 }
 
 /** The debt as it would be saved. */
@@ -133,6 +148,8 @@ export interface DebtDraft {
 	readonly tracksFamilyLoan?: true;
 	/** Only ever `true` (a debt outside a plan carries nothing). */
 	readonly inPlan?: true;
+	/** The tag, tidied (lower case, no `#`); left out when there is none. */
+	readonly tag?: string;
 }
 
 export type DebtCheck =
@@ -154,6 +171,7 @@ const FIELD_ORDER: readonly DebtField[] = [
 	"endDate",
 	"promoDeadline",
 	"deferredInterest",
+	"tag",
 	"familyLoan",
 ];
 
@@ -171,7 +189,8 @@ const isCents = (n: number): boolean => Number.isSafeInteger(n) && n >= 0 && n <
  * - a promo purchase needs a rate (what is charged back if the deadline is missed), a deadline and a payment of more than $0.00; the interest so far is optional;
  * - a payment plan needs a payment of more than $0.00 and may have a rate and an end day;
  * - money owed to a person has no rate (blank or 0 is fine, anything else is refused), no end day and no deadline, and may have no set payment;
- *   only that kind may be marked as the family loan (`tracksFamilyLoan`);
+ *   only that kind may be marked as the family loan (`tracksFamilyLoan`), and the family loan has no tag;
+ * - any kind may have a tag (MR-484): lower case letters and single hyphens, up to 30 characters, a leading `#` dropped;
  * - a debt in a debt management plan (`inPlan`) is a credit card or a loan with an end day only (MR-480); its rate is the plan's (0 is fine) and its payment
  *   the monthly amount the agency applies to it, so the rules above hold for it as they do for the kind.
  * A field that does not apply to the kind is refused rather than dropped, so nothing is saved that the page did not show.
@@ -238,6 +257,15 @@ export function debtCheck(input: DebtInput): DebtCheck {
 		errors.plan = PLAN_KIND_WORDS;
 	}
 
+	const tag = tidyTagName(input.tag ?? "");
+	if (tag !== "") {
+		if (input.tracksFamilyLoan === true) errors.tag = TAG_FAMILY_LOAN_WORDS;
+		else {
+			const problem = tagNameProblem(tag);
+			if (problem !== undefined) errors.tag = problem;
+		}
+	}
+
 	const first = FIELD_ORDER.find((field) => Object.hasOwn(errors, field));
 	if (first !== undefined) return { ok: false, errors, first };
 	const debt: DebtDraft = {
@@ -251,6 +279,7 @@ export function debtCheck(input: DebtInput): DebtCheck {
 		...(promoDeadline === undefined ? {} : { promoDeadline }),
 		...(input.tracksFamilyLoan === true ? { tracksFamilyLoan: true as const } : {}),
 		...(input.inPlan === true ? { inPlan: true as const } : {}),
+		...(tag === "" ? {} : { tag }),
 	};
 	return { ok: true, debt };
 }

@@ -72,7 +72,7 @@ const eventSchema: z.ZodType<SaleEvent> = z.object({
 
 const wordSchema: z.ZodType<TagWord> = z.object({
 	tag: z.string(),
-	kind: z.enum(["envelope", "fund", "owner", "hidden"]),
+	kind: z.enum(["envelope", "fund", "owner", "debt", "hidden"]),
 });
 
 const pickerSchema: z.ZodType<PickerTag> = z.object({

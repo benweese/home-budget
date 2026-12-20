@@ -103,6 +103,7 @@ function everyTag(household: Household): TagVocabulary {
 			...household.people.map((p) => ({ tag: p.tag, ownerId: p.id })),
 			{ tag: HOUSEHOLD, ownerId: HOUSEHOLD },
 		],
+		...(household.debtTags.length === 0 ? {} : { debts: household.debtTags }),
 	};
 }
 
@@ -114,7 +115,11 @@ function vocabularyFor(household: Household, privacy: Privacy, settings: Househo
 	// The spellings go onto the whole vocabulary first: a spelling that repeats a hidden envelope's tag is then a clash and
 	// is skipped, so it can't put that tag's text in the viewer's list. Only then do hidden envelopes drop out.
 	const all = withTagAliases(everyTag(household), settings.tagAliases).vocabulary;
-	return { envelopes: all.envelopes.filter((e) => !privacy.hides(e.envelopeId)), owners: all.owners };
+	return {
+		envelopes: all.envelopes.filter((e) => !privacy.hides(e.envelopeId)),
+		owners: all.owners,
+		...(all.debts === undefined ? {} : { debts: all.debts }),
+	};
 }
 
 const peopleOf = (household: Household): PartnerPerson[] =>

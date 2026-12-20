@@ -96,6 +96,10 @@ export interface DebtRow {
 	readonly tracksFamilyLoan: boolean;
 	/** "In the Example plan" for an active debt enrolled in the active plan; empty otherwise. */
 	readonly planText: string;
+	/** "#examplecard" for an active debt with a tag (MR-484); empty otherwise. */
+	readonly tagText: string;
+	/** One line on what the tag does (MR-485); empty with no tag. */
+	readonly tagHelp: string;
 }
 
 /** One debt inside the plan: its rate in the plan, its monthly amount and when it is paid off. */
@@ -197,6 +201,12 @@ const rateOf = (debt: Debt): string => {
 	return debt.aprBp === 0 ? "No interest" : `${aprText(debt.aprBp)} a year`;
 };
 
+/** Added to "Balance as of ..." on a tagged debt: the number on the card is the typed balance plus the Ledger lines since. */
+export const TAGGED_BALANCE_WORDS = " plus tagged Ledger lines";
+/** What a tag does, in one line (MR-485). */
+export const DEBT_TAG_HELP =
+	"A Ledger note with this tag lowers the balance when money goes out and raises it when money comes in.";
+
 const daysWord = (n: number): string => `${String(n)} ${n === 1 ? "day" : "days"}`;
 
 function rowOf(debt: Debt, today: IsoDate, plan: DebtPlan | undefined): DebtRow {
@@ -204,6 +214,8 @@ function rowOf(debt: Debt, today: IsoDate, plan: DebtPlan | undefined): DebtRow 
 	const paidOff = debt.status === "paid_off";
 	// An active debt enrolled in the active plan: its rate and amount are the plan's.
 	const inPlan = !paidOff && plan !== undefined && debt.planId === plan.id;
+	// An active debt with a tag: its balance is live (MR-485). A paid-off debt's tag stays its own but moves nothing.
+	const tagged = !paidOff && debt.tag !== undefined;
 	const facts: DebtFact[] = [
 		{ id: "owed", term: "Owed", text: formatMoney(debt.balanceCents) },
 		{
@@ -257,7 +269,9 @@ function rowOf(debt: Debt, today: IsoDate, plan: DebtPlan | undefined): DebtRow 
 		kindHelp: words.help,
 		status: debt.status,
 		balanceText: formatMoney(debt.balanceCents),
-		asOfText: paidOff ? "" : `Balance as of ${dayWords(debt.balanceAsOf)}`,
+		asOfText: paidOff
+			? ""
+			: `Balance as of ${dayWords(debt.balanceAsOf)}${tagged ? TAGGED_BALANCE_WORDS : ""}`,
 		rateText: rate,
 		paymentText: debt.minimumCents > 0 ? `${formatMoney(debt.minimumCents)} a month` : "No set payment",
 		summary,
@@ -267,6 +281,8 @@ function rowOf(debt: Debt, today: IsoDate, plan: DebtPlan | undefined): DebtRow 
 		promoNear: !paidOff && daysToDeadline !== undefined && daysToDeadline <= PROMO_FIRST_REMINDER_DAYS,
 		tracksFamilyLoan: !paidOff && debt.tracksFamilyLoan === true,
 		planText: inPlan ? `In the ${plan.name} plan` : "",
+		tagText: tagged ? `#${debt.tag ?? ""}` : "",
+		tagHelp: tagged ? DEBT_TAG_HELP : "",
 	};
 }
 

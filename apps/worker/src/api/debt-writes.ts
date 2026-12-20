@@ -24,6 +24,7 @@
 
 import {
 	debtCheck,
+	debtTagProblem,
 	planBillWords,
 	recurringBasis,
 	recurringEndCheck,
@@ -47,6 +48,8 @@ import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
 import { ApiError } from "./errors.ts";
 import { loadDebtRows } from "./debts-data.ts";
+import { loadHousehold } from "./load.ts";
+import { loadTagRows, tagWordsOf } from "./tags-data.ts";
 import { auditWhen } from "./item-writes.ts";
 import { loadRecurringSnapshot } from "./recurring-data.ts";
 import { persistItemEnd, persistItemRemove } from "./recurring-writes.ts";
@@ -154,6 +157,7 @@ const fieldsOf = (row: typeof t.debts.$inferSelect) => ({
 	recurringId: row.recurringId,
 	tracksFamilyLoan: row.tracksFamilyLoan,
 	planId: row.planId,
+	tag: row.tag,
 });
 
 const FAMILY_LOAN_TAKEN = "Another debt is already the family loan. Only one debt can be.";
@@ -176,6 +180,29 @@ const refusedFamilyLoan = (): DebtWriteResult => ({
 	errors: { familyLoan: FAMILY_LOAN_TAKEN },
 	first: "familyLoan",
 });
+
+const refusedTag = (message: string): DebtWriteResult => ({
+	result: "refused",
+	message: "Some of what you entered needs another look.",
+	errors: { tag: message },
+	first: "tag",
+});
+
+/**
+ * Why the tag can't be used, or undefined: it must mean nothing else yet (an envelope's, a fund's, a person's, `#none`, a private
+ * envelope's (said without naming it), a word on the tag list, another debt's). `debtId` is the debt being saved, whose own tag is
+ * not "taken". Paid-off debts keep their tags, like closed envelopes.
+ */
+async function tagProblem(db: Db, viewer: Viewer, debtId: string, tag: string): Promise<string | undefined> {
+	const [household, defined] = await Promise.all([loadHousehold(db), loadTagRows(db)]);
+	const others = household.debtTags.filter((d) => d.debtId !== debtId);
+	return debtTagProblem(tag, {
+		// The other debts' words are said by the check below ("Another debt already uses ..."), so they are left out of the words.
+		words: tagWordsOf({ ...household, debtTags: [] }, viewer, true),
+		definedNames: defined.map((r) => r.name),
+		otherDebtTags: others.map((d) => d.tag),
+	});
+}
 
 const PLAN_WORDS = {
 	gone: "That plan is not there any more.",
@@ -291,6 +318,10 @@ export async function addDebt(
 		if (problem !== undefined) return refusedPlan(problem);
 	}
 	if (checked.debt.tracksFamilyLoan === true && (await familyLoanTaken(db, id))) return refusedFamilyLoan();
+	if (checked.debt.tag !== undefined) {
+		const problem = await tagProblem(db, viewer, id, checked.debt.tag);
+		if (problem !== undefined) return refusedTag(problem);
+	}
 	if (recurringId !== null) {
 		const problem = await linkProblem(db, clock, recurringId);
 		if (problem !== undefined) return refusedLink(problem);
@@ -318,6 +349,7 @@ export async function addDebt(
 					tracksFamilyLoan: d.tracksFamilyLoan === true,
 					recurringId,
 					planId,
+					tag: d.tag ?? null,
 					requestId,
 					request: hash,
 					answer,
@@ -328,7 +360,7 @@ export async function addDebt(
 		// The columns are in the table's order.
 		db.insert(t.debts).select(
 			sql`SELECT ${id}, ${d.name}, ${d.kind}, ${d.balanceCents}, ${clock.today}, ${d.aprBp}, ${d.minimumCents}, ${d.endDate ?? null},
-				${d.promoDeadline ?? null}, ${d.deferredInterestCents}, 'active', NULL, ${recurringId}, ${d.tracksFamilyLoan === true ? 1 : 0}, ${planId}, ${viewer.id}, ${at}, ${at}
+				${d.promoDeadline ?? null}, ${d.deferredInterestCents}, 'active', NULL, ${recurringId}, ${d.tracksFamilyLoan === true ? 1 : 0}, ${planId}, ${d.tag ?? null}, ${viewer.id}, ${at}, ${at}
 				WHERE ${lineWritten(id, requestId, at)}`,
 		),
 	]);
@@ -375,6 +407,10 @@ export async function editDebt(
 	if (!checked.ok) return refusedFrom(checked);
 	if (checked.debt.tracksFamilyLoan === true && (await familyLoanTaken(db, debtId)))
 		return refusedFamilyLoan();
+	if (checked.debt.tag !== undefined) {
+		const problem = await tagProblem(db, viewer, debtId, checked.debt.tag);
+		if (problem !== undefined) return refusedTag(problem);
+	}
 	const link = recurringId === undefined ? row.recurringId : recurringId;
 	const ownBill = planBillWords(plan !== null, link !== null);
 	if (ownBill !== undefined) return refusedPlan(ownBill, "recurring");
@@ -415,6 +451,7 @@ export async function editDebt(
 					tracksFamilyLoan: d.tracksFamilyLoan === true,
 					recurringId: link,
 					planId: plan,
+					tag: d.tag ?? null,
 					requestId,
 					request: hash,
 					answer,
@@ -428,8 +465,9 @@ export async function editDebt(
 				name: d.name,
 				kind: d.kind,
 				balanceCents: d.balanceCents,
-				// The balance is "as of" the day it was last typed: an edit that leaves it alone keeps the day.
-				balanceAsOf: sql`CASE WHEN ${t.debts.balanceCents} IS ${d.balanceCents} THEN ${t.debts.balanceAsOf} ELSE ${clock.today} END`,
+				// The balance is "as of" the day it was last typed: an edit that leaves it alone keeps the day. A new or changed tag starts counting
+				// from today too (a tagged debt's balance is live, MR-485), so lines from before it was tagged are never pulled in.
+				balanceAsOf: sql`CASE WHEN ${t.debts.balanceCents} IS ${d.balanceCents} AND ${t.debts.tag} IS ${d.tag ?? null} THEN ${t.debts.balanceAsOf} ELSE ${clock.today} END`,
 				aprBp: d.aprBp,
 				minimumCents: d.minimumCents,
 				endDate: d.endDate ?? null,
@@ -438,6 +476,7 @@ export async function editDebt(
 				tracksFamilyLoan: d.tracksFamilyLoan === true,
 				recurringId: link,
 				planId: plan,
+				tag: d.tag ?? null,
 				updatedAt: at,
 			})
 			.where(

@@ -12,6 +12,7 @@ import {
 	DEBT_MAX_APR_BP,
 	DEBT_MAX_CENTS,
 	DEBT_NAME_MAX,
+	DEBT_TAG_MAX,
 	type Debt,
 	type DebtInput,
 	type PromoReminder,
@@ -54,6 +55,7 @@ export const debtSchema: z.ZodType<Debt> = z.object({
 	endedAt: opt(day),
 	tracksFamilyLoan: opt(z.boolean()),
 	planId: opt(id),
+	tag: opt(z.string().min(1).max(DEBT_TAG_MAX)),
 });
 
 /** A debt management plan as the snapshot carries it (MR-480). */
@@ -78,6 +80,7 @@ export const debtInputSchema: z.ZodType<DebtInput> = z
 		deferredInterestCents: opt(z.number().int()),
 		tracksFamilyLoan: opt(z.boolean()),
 		inPlan: opt(z.boolean()),
+		tag: opt(z.string().max(2_000)),
 	})
 	.strict();
 

@@ -364,6 +364,15 @@ export {
 	type FundGoalView,
 } from "./fund-goal.ts";
 export {
+	debtLiveCents,
+	debtTagMoves,
+	debtTagProblem,
+	debtTagWords,
+	type DebtTagContext,
+	type DebtTagEntry,
+	type DebtTagMove,
+} from "./debt-tag.ts";
+export {
 	addMonthsClamped,
 	DEBT_KINDS,
 	DEBT_LAST_DAY,
@@ -378,6 +387,7 @@ export {
 	PROMO_FIRST_REMINDER_DAYS,
 	PROMO_SECOND_REMINDER_DAYS,
 	promoReminders,
+	TAG_FAMILY_LOAN_WORDS,
 	type Debt,
 	type DebtCheck,
 	type DebtDraft,
@@ -572,6 +582,7 @@ export {
 	tagKey,
 	tagSpellings,
 	withTagAliases,
+	type DebtPart,
 	type LookAlikeTag,
 	type NoteTags,
 	type TagAliases,

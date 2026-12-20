@@ -654,3 +654,53 @@ describe("debtsPage: the debt management plan section (MR-482)", () => {
 		expect(two.payoff?.lines.join(" ")).toContain("smallest balance first");
 	});
 });
+
+describe("a debt with a tag on the page (MR-484, MR-485)", () => {
+	const tagged = debt({
+		id: "t",
+		name: "Tagged Card",
+		kind: "revolving",
+		balanceCents: 76_000,
+		aprBp: 2400,
+		minimumCents: 3500,
+		tag: "examplecard",
+	});
+	const plain = debt({
+		id: "p",
+		name: "Plain Card",
+		kind: "revolving",
+		balanceCents: 5_000,
+		minimumCents: 500,
+	});
+
+	it("says the balance is the typed one plus the tagged Ledger lines, and shows the tag with a line on what it does", () => {
+		const row = debtsPage(snap([tagged, plain]), "admin").active.find((r) => r.id === "t");
+		expect(row).toMatchObject({
+			balanceText: "$760.00",
+			asOfText: "Balance as of Dec 1, 2026 plus tagged Ledger lines",
+			tagText: "#examplecard",
+			tagHelp:
+				"A Ledger note with this tag lowers the balance when money goes out and raises it when money comes in.",
+		});
+	});
+
+	it("leaves an untagged debt's words alone", () => {
+		const row = debtsPage(snap([tagged, plain]), "member").active.find((r) => r.id === "p");
+		expect(row).toMatchObject({ asOfText: "Balance as of Dec 1, 2026", tagText: "", tagHelp: "" });
+	});
+
+	it("a paid-off debt shows no tag line and no balance line", () => {
+		const done = { ...tagged, status: "paid_off" as const, balanceCents: 0, endedAt: d("2026-12-02") };
+		expect(debtsPage(snap([done]), "admin").paidOff.at(0)).toMatchObject({
+			asOfText: "",
+			tagText: "",
+			tagHelp: "",
+		});
+	});
+
+	it("the payoff plan runs on the balance it is given, so a smaller live balance gives an earlier date", () => {
+		const before = debtsPage(snap([{ ...tagged, balanceCents: 100_000 }]), "admin").payoff;
+		const after = debtsPage(snap([tagged]), "admin").payoff;
+		expect(after?.plan.months).toBeLessThan(before?.plan.months ?? 0);
+	});
+});

@@ -125,7 +125,10 @@ import {
 	debtPlanCheck,
 	planBillWords,
 	planSummary,
+	debtLiveCents,
 	debtsPage,
+	debtTagMoves,
+	debtTagProblem,
 	monthlyInterestCents,
 	promoReminders,
 	simulatePayoff,
@@ -5184,6 +5187,132 @@ describe("Debt management plan (MR-480 to MR-483)", () => {
 			).toBe(false);
 		},
 	);
+});
+
+describe("Debt tags (MR-484 to MR-487)", () => {
+	const typed = d("2026-12-01");
+	const store: Debt = {
+		id: "store",
+		name: "Sample Store Card",
+		kind: "revolving",
+		balanceCents: 50_000,
+		balanceAsOf: typed,
+		aprBp: 899,
+		minimumCents: 12_000,
+		deferredInterestCents: 0,
+		status: "active",
+		tag: "examplecard",
+	};
+	const vocabulary = {
+		...tagVocabulary,
+		debts: [
+			{ tag: "examplecard", debtId: "store" },
+			{ tag: "plana", debtId: "a" },
+			{ tag: "planb", debtId: "b" },
+		],
+	};
+	const line = (
+		date: string,
+		amountCents: number,
+		note: string,
+		status: "posted" | "planned" = "posted",
+	) => ({
+		date: d(date),
+		amountCents,
+		status,
+		note,
+	});
+
+	rule("MR-484", "a tag has the list's shape, means nothing else yet, and the family loan has none", () => {
+		const context = {
+			words: [
+				{ tag: "groceries", kind: "envelope" as const },
+				{ tag: "fester", kind: "fund" as const },
+			],
+			definedNames: ["bill"],
+			otherDebtTags: [],
+		};
+		expect(debtTagProblem("examplecard", context)).toBeUndefined();
+		expect(debtTagProblem("groceries", context)).toBe(
+			"#groceries is already an envelope's tag, and that meaning stays. Pick another word.",
+		);
+		expect(debtTagProblem("bill", context)).toBe("#bill is already on the tag list. Pick another word.");
+		expect(debtTagProblem("fester", context)).toContain("a fund's tag");
+		const loan = debtCheck({
+			name: "Family",
+			kind: "informal",
+			balanceCents: 1,
+			minimumCents: 0,
+			tracksFamilyLoan: true,
+			tag: "family",
+		});
+		expect(loan.ok ? "" : loan.errors.tag).toBe(
+			"The family loan moves by the Money movements words, so it takes no tag. Leave this blank, or untick the family loan.",
+		);
+	});
+
+	rule(
+		"MR-485",
+		"tagged lines after the typed day, up to today, move the live balance; $0.00 at least",
+		() => {
+			const moves = [
+				line("2026-12-01", -10_000, "Payment #examplecard"),
+				line("2026-12-04", -20_000, "Payment #examplecard"),
+				line("2026-12-06", 3_000, "Refund #examplecard"),
+				line("2026-12-08", -9_000, "Payment #examplecard", "planned"),
+				line("2026-12-11", -7_000, "Payment #examplecard"),
+			].flatMap((entry) => debtTagMoves(entry, vocabulary));
+			expect(debtLiveCents(store, moves, d("2026-12-10"))).toBe(33_000);
+			const card = debtsPage(
+				{
+					today: d("2026-12-10"),
+					debts: [{ ...store, balanceCents: 33_000 }],
+					extraCents: 0,
+					paychecksLeft: {},
+				},
+				"member",
+			).active.at(0);
+			expect(card?.asOfText).toBe("Balance as of Dec 1, 2026 plus tagged Ledger lines");
+			expect(
+				debtLiveCents(store, [{ debtId: "store", date: d("2026-12-02"), cents: -90_000 }], d("2026-12-10")),
+			).toBe(0);
+		},
+	);
+
+	rule("MR-486", "one payment is split across debts by tag, a bare tag taking the rest", () => {
+		expect(debtTagMoves(line("2026-12-10", -20_000, "Agency payment #plana:120 #planb"), vocabulary)).toEqual(
+			[
+				{ debtId: "a", date: d("2026-12-10"), cents: -12_000 },
+				{ debtId: "b", date: d("2026-12-10"), cents: -8_000 },
+			],
+		);
+		expect(debtTagMoves(line("2026-12-10", -10_000, "Mixed #groceries:30 #plana"), vocabulary)).toEqual([
+			{ debtId: "a", date: d("2026-12-10"), cents: -7_000 },
+		]);
+	});
+
+	rule("MR-487", "the payoff plan runs on the live balance, so a tagged payment shortens it", () => {
+		const card: Debt = {
+			...store,
+			id: "c",
+			tag: undefined,
+			balanceCents: 30_000,
+			aprBp: 1200,
+			minimumCents: 20_000,
+		};
+		const months = (balance: number): number | undefined =>
+			debtsPage(
+				{
+					today: d("2026-12-10"),
+					debts: [{ ...card, balanceCents: balance }],
+					extraCents: 0,
+					paychecksLeft: {},
+				},
+				"admin",
+			).payoff?.plan.months;
+		expect(months(30_000)).toBe(2);
+		expect(months(18_000)).toBe(1);
+	});
 });
 
 describe("Taxes (MR-444 to MR-456)", () => {

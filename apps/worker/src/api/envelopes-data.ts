@@ -116,9 +116,14 @@ export function takenTags(household: Household, privacy: Privacy, forViewer: boo
 		forViewer && hiddenTags.has(normalizeEnvelopeTag(tag)) ? [] : [tag, ...words],
 	);
 	const own = new Set(envelopeTags.map((x) => normalizeEnvelopeTag(x.tag)));
-	const words = ["none", "private", "household", ...household.people.map((p) => p.tag), ...spellings].filter(
-		(w) => !own.has(normalizeEnvelopeTag(w)),
-	);
+	const words = [
+		"none",
+		"private",
+		"household",
+		...household.people.map((p) => p.tag),
+		...household.debtTags.map((d) => d.tag),
+		...spellings,
+	].filter((w) => !own.has(normalizeEnvelopeTag(w)));
 	return [...envelopeTags, ...words.map((tag): TakenTag => ({ tag, word: true }))];
 }
 
